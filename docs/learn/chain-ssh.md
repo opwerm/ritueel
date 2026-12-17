@@ -1,6 +1,6 @@
 # SSH
 
-This page assumes the [basics](/learn/what-is-a-root/#keys-from-zero) and [the custody chain](/learn/custody-chain/).
+This page assumes the [basics](what-is-a-root.mdx#keys-from-zero) and [the custody chain](custody-chain.md).
 
 SSH has two ways to answer "may this key log in?". The first is a list of keys. The second is a certificate authority. They are different custody chains.
 
@@ -44,4 +44,4 @@ Because hosts hold the CA's public key directly, rotating a CA key means updatin
 
 ## Where ritueel fits
 
-ritueel holds the break-glass SSH CA offline, like a root, and builds the signed **SSH CA key list**, which your own pipeline publishes ([reference](/reference/ssh-ca-key-list/)). The CA keys that issue day-to-day certificates stay with the system that holds them. An OpenPGP authentication subkey can also serve as an SSH key; see [the OpenPGP chain](/learn/chain-openpgp/) and the [guide](/guides/openpgp-ssh-authentication/).
+ritueel holds the break-glass SSH CA offline, like a root, and builds the signed **SSH CA key list**, which your own pipeline publishes ([reference](../reference/ssh-ca-key-list.md)). The CA keys that issue day-to-day certificates stay with the system that holds them. An OpenPGP authentication subkey can also serve as an SSH key; see [the OpenPGP chain](chain-openpgp.md) and the [guide](../guides/openpgp-ssh-authentication.md).

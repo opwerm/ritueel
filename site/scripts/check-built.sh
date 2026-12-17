@@ -151,9 +151,17 @@ site/scripts/check-edit-links.mjs "$dist" || bad "an edit link does not point at
 # The site keeps no redirects: an old address answers with the not-found page.
 [ ! -e "$dist/_redirects" ] || bad "$dist/_redirects exists: the site keeps no redirects"
 
-# The links of the built pages into the repository (the files the pages link on GitHub, the rewritten
-# ones among them): each file exists, and each #anchor of a Markdown file is one of its headings.
+# The links of the built pages into the repository (the files the pages link on GitHub, the ones the
+# sync resolved among them): each file exists, and each #anchor of a Markdown file is one of its headings.
 site/scripts/check-github-links.mjs "$dist" || bad "a link into the repository on GitHub names a missing file or heading (above)"
+
+# No link of a built page names a Markdown file by its path: the sync resolves every such link into
+# the page's address or into an address on GitHub, so an href that ends in .md or .mdx (and an
+# optional #fragment) is only allowed when it is an address on another host.
+if bare=$(grep -rEo 'href="[^"]*\.mdx?(#[^"]*)?"' "$dist" --include='*.html' | grep -Ev 'href="https?://'); then
+  echo "$bare" >&2
+  bad "a built page links a Markdown file by its path (above, file and value); the sync should have resolved it"
+fi
 
 # The project status page: a card for every milestone row of the roadmap.
 if [ -s "$dist/status/index.html" ]; then

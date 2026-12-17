@@ -2,9 +2,9 @@
 
 import Figure from '../../site/src/components/Figure.astro';
 
-*Design phase: ritueel is in design and has no release ([roadmap](/roadmap/)); nothing on this page is built, and the picture shows the design, not a program. What the page says about ritueel is what [record 0002](../decisions/0002-where-a-key-lives.md) says. The facts about passkeys were read on 2026-11-11 and nothing was measured on a card.*
+*Design phase: ritueel is in design and has no release ([roadmap](../roadmap.md)); nothing on this page is built, and the picture shows the design, not a program. What the page says about ritueel is what [record 0002](../decisions/0002-where-a-key-lives.md) says. The facts about passkeys were read on 2026-11-11 and nothing was measured on a card.*
 
-This page assumes you know what a key pair is ([keys from zero](/learn/what-is-a-root/#keys-from-zero)) and what a passkey is ([how passkeys work](/learn/how-passkeys-work/)).
+This page assumes you know what a key pair is ([keys from zero](what-is-a-root.mdx#keys-from-zero)) and what a passkey is ([how passkeys work](how-passkeys-work.mdx)).
 
 ## What a key file is
 
@@ -18,11 +18,11 @@ A key file is the home of drills, tests and development, and of a person's own O
 
 ## How a key file is opened
 
-Two kinds of key file exist. A key file for a holder with root cards has two ways in: a passkey on each root card named for the file, any one of which is enough, and a recovery key kept apart from the cards ([record 0002](../decisions/0002-where-a-key-lives.md), rules 19, 20 and 21). A key file for a holder without cards is opened by a passphrase alone, and it holds only the passphrase recipient, because age v1 requires such a recipient to be the only one ([record 0002](../decisions/0002-where-a-key-lives.md), rule 22). So one file never has both a passkey and a passphrase. [Question 4 of "Choosing where a root lives"](/learn/choosing-where-a-root-lives/#4-how-will-the-key-file-be-opened) says when to use which. The rest of this page follows the file for root cards, which is the default.
+Two kinds of key file exist. A key file for a holder with root cards has two ways in: a passkey on each root card named for the file, any one of which is enough, and a recovery key kept apart from the cards ([record 0002](../decisions/0002-where-a-key-lives.md), rules 19, 20 and 21). A key file for a holder without cards is opened by a passphrase alone, and it holds only the passphrase recipient, because age v1 requires such a recipient to be the only one ([record 0002](../decisions/0002-where-a-key-lives.md), rule 22). So one file never has both a passkey and a passphrase. [Question 4 of "Choosing where a root lives"](choosing-where-a-root-lives.mdx#4-how-will-the-key-file-be-opened) says when to use which. The rest of this page follows the file for root cards, which is the default.
 
 ## A passkey that opens a key file
 
-This is the use that ritueel's design rests on ([record 0002](../decisions/0002-where-a-key-lives.md)). There is no site and no signature. A program, not a browser, talks to the card over USB, and asks it for the secret of a passkey (see "A secret from a passkey" under [Passkeys in brief](/learn/how-passkeys-work/#passkeys-in-brief)).
+This is the use that ritueel's design rests on ([record 0002](../decisions/0002-where-a-key-lives.md)). There is no site and no signature. A program, not a browser, talks to the card over USB, and asks it for the secret of a passkey (see "A secret from a passkey" under [Passkeys in brief](how-passkeys-work.mdx#passkeys-in-brief)).
 
 ritueel locks key files with age, a small file-encryption format. A file can be locked to several recipients, each of which can open it alone. The key file has two: an **unlock key** and a recovery key. The private half of the unlock key is wrapped, and a passkey on each card named as a way to open the file unwraps it. Any one of those cards is enough, and a file may name more than two. The secret is not used on the file itself. It unwraps a second key, the unlock key, so that locking a new file needs no card.
 
@@ -30,7 +30,7 @@ ritueel locks key files with age, a small file-encryption format. A file can be 
   A passkey on a root card opens a key file. There is no site and no signature. Decided in [record 0002](../decisions/0002-where-a-key-lives.md), not yet proven.
 </Figure>
 
-The passkey is of the [second kind](/learn/how-passkeys-work/#passkeys-in-brief), so a key handle has to be given to the card; where it is kept is not decided. The record says the unlock key's private half is in memory at each unlock.
+The passkey is of the [second kind](how-passkeys-work.mdx#passkeys-in-brief), so a key handle has to be given to the card; where it is kept is not decided. The record says the unlock key's private half is in memory at each unlock.
 
 Writing a new key file needs no card, because the public half of the unlock key is a recipient. Browsers can do the same with the same standard, which they call PRF. ritueel does not unlock in its browser page, which runs on your own machine, because the browser would hand the secret to the page's script.
 

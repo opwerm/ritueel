@@ -3,8 +3,9 @@
 // https://github.com/truvity/ritueel/(blob|tree)/main/<path>[#fragment].
 //
 // lychee.toml leaves them out (a page that a pull request adds has no address on `main` yet), and
-// the link plugin (site/lib/docs-links.mjs) writes a link to a file on GitHub for every link to a
-// page that the site does not publish, so this check stands in for lychee on exactly those links:
+// the sync script (site/scripts/sync-content.mjs, with site/lib/links.mjs) writes a link to a file
+// on GitHub for every link to a page that the site does not publish, so this check stands in for
+// lychee on exactly those links:
 //
 // - <path> is a file of the checkout (a directory, for `tree`);
 // - the #fragment of a link to a Markdown file is one of the ids GitHub gives its headings; a

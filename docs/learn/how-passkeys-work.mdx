@@ -2,9 +2,9 @@
 
 import Figure from '../../site/src/components/Figure.astro';
 
-*Design phase: ritueel is in design and has no release ([roadmap](/roadmap/)); nothing on this page is built, and the pictures show the design and what the standards document, not a program. The facts were read on 2026-11-10 and again on 2026-11-11 in Yubico's documentation, in the FIDO and WebAuthn standards and in tool source, and nothing was measured on a card. Firmware numbers matter: a YubiKey 5 with older firmware does less.*
+*Design phase: ritueel is in design and has no release ([roadmap](../roadmap.md)); nothing on this page is built, and the pictures show the design and what the standards document, not a program. The facts were read on 2026-11-10 and again on 2026-11-11 in Yubico's documentation, in the FIDO and WebAuthn standards and in tool source, and nothing was measured on a card. Firmware numbers matter: a YubiKey 5 with older firmware does less.*
 
-This page is the FIDO2 side of a YubiKey 5. Read [How a YubiKey holds keys](/learn/how-a-yubikey-holds-keys/) first: it shows what the card holds and how PIV and OpenPGP work, and it assumes the [basics](/learn/what-is-a-root/#keys-from-zero). This page teaches what a passkey is, how a sign-in goes, and what the PIN and the touch protect. How a passkey on a card can open a key file is on [a key in a file](/learn/a-key-in-a-file/). To see where passkeys sit among the places a root can live, read [choosing where a root lives](/learn/choosing-where-a-root-lives/).
+This page is the FIDO2 side of a YubiKey 5. Read [How a YubiKey holds keys](how-a-yubikey-holds-keys.mdx) first: it shows what the card holds and how PIV and OpenPGP work, and it assumes the [basics](what-is-a-root.mdx#keys-from-zero). This page teaches what a passkey is, how a sign-in goes, and what the PIN and the touch protect. How a passkey on a card can open a key file is on [a key in a file](a-key-in-a-file.mdx). To see where passkeys sit among the places a root can live, read [choosing where a root lives](choosing-where-a-root-lives.mdx).
 
 ## Passkeys in brief
 
@@ -28,7 +28,7 @@ A passkey not kept on the card is rebuilt from a **key handle** (the standards c
 
 **A secret from a passkey.** A program can also ask a card for a secret that only that passkey on that card makes for a given input. The standard calls it hmac-secret, and browsers call it PRF. The card refuses to give it without a touch. The same passkey with the same input gives the same secret, and it depends on whether the PIN was checked, not on the PIN's value (CTAP 2.2, section 12.7; Yubico's hmac-secret deep dive).
 
-**What the card says when a passkey is made.** Its attestation carries the model identifier (the AAGUID). Yubico states that a serial number is not shared (Securing WebAuthn with Attestation). With enterprise attestation, the serial number can be sent to a site that the card's list names: from firmware 5.7 (Yubico FIDO page). A FIDO reset turns it off again, and `ykman` turns it on. Compare [PIV](/learn/how-a-yubikey-holds-keys/#one-piv-slot-up-close): a PIV key's certificate names this card's serial number, and a passkey's names only the model.
+**What the card says when a passkey is made.** Its attestation carries the model identifier (the AAGUID). Yubico states that a serial number is not shared (Securing WebAuthn with Attestation). With enterprise attestation, the serial number can be sent to a site that the card's list names: from firmware 5.7 (Yubico FIDO page). A FIDO reset turns it off again, and `ykman` turns it on. Compare [PIV](how-a-yubikey-holds-keys.mdx#one-piv-slot-up-close): a PIV key's certificate names this card's serial number, and a passkey's names only the model.
 
 **One loss ends every passkey.** One FIDO reset wipes every passkey on a card. Yubico's guide to PRF says a lost authenticator means lost data, and recommends wrapping a key for several authenticators.
 
@@ -66,7 +66,7 @@ The two are different checks, and the card says which it did. The answer is in t
 
 | | Shows | Does not show |
 |---|---|---|
-| **The touch** | Someone is at the card now, as for [a PIV signature](/learn/how-a-yubikey-holds-keys/#how-a-piv-signature-happens). | Who it is, or which passkey it was for. |
+| **The touch** | Someone is at the card now, as for [a PIV signature](how-a-yubikey-holds-keys.mdx#how-a-piv-signature-happens). | Who it is, or which passkey it was for. |
 | **The PIN** | The person knows the FIDO2 PIN. One PIN guards every passkey on the card. | Who the person is. It shows only that they know the PIN. |
 
 What each protects, in a loss:
@@ -88,7 +88,7 @@ Two things follow.
 - **What crossed the network is useless later,** because the next challenge is different.
 - **A fake site at another address** would get a signature that the real site refuses.
 
-Next: [how a KMS key works](/learn/how-a-kms-key-works/).
+Next: [how a KMS key works](how-a-kms-key-works.md).
 
 ## Sources
 

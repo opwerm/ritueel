@@ -2,11 +2,11 @@
 
 import Figure from '../../site/src/components/Figure.astro';
 
-*Design phase: ritueel has no release. Its OpenPGP-card store is planned for M3 and its PIV store for M3 and M6 ([roadmap](/roadmap/)); nothing on this page is built. The facts were read on 2026-11-10 in Yubico's documentation, in the FIDO and WebAuthn standards and in tool source; measurements on cards are in the [research notes](../research/index.md). The pictures show what Yubico documents, not a ritueel tool. Firmware numbers matter: older firmware does less.*
+*Design phase: ritueel has no release. Its OpenPGP-card store is planned for M3 and its PIV store for M3 and M6 ([roadmap](../roadmap.md)); nothing on this page is built. The facts were read on 2026-11-10 in Yubico's documentation, in the FIDO and WebAuthn standards and in tool source; measurements on cards are in the [research notes](../research/index.md). The pictures show what Yubico documents, not a ritueel tool. Firmware numbers matter: older firmware does less.*
 
 You are told the root is "on a YubiKey". What is in that card, what can wipe it, and what can it prove? This page opens a YubiKey 5 and shows what it holds, what limits it and how a signature happens.
 
-This page assumes the [basics](/learn/what-is-a-root/#keys-from-zero) and [the custody chain](/learn/custody-chain/). It is link 1 of that chain, the card that holds a root, and [how a KMS key works](/learn/how-a-kms-key-works/) asks the same questions of a cloud key.
+This page assumes the [basics](what-is-a-root.mdx#keys-from-zero) and [the custody chain](custody-chain.md). It is link 1 of that chain, the card that holds a root, and [how a KMS key works](how-a-kms-key-works.md) asks the same questions of a cloud key.
 
 ## What is inside
 
@@ -86,7 +86,7 @@ Three things follow:
 
 **OpenPGP.** Three keys and no more: sign, decrypt, authenticate. So one identity per card. `gpg`, `git` and SSH through `gpg-agent` use it directly, without a PKCS#11 module, which a key in a PIV slot needs. Each key has its own touch setting. A key made on the card can be vouched for, as in PIV. Kinds: RSA up to 4096, P-256, P-384, P-521, Ed25519 (to sign and authenticate) and X25519 (to decrypt).
 
-**FIDO2 (passkeys).** Passkeys have their own page: [How passkeys work](/learn/how-passkeys-work/).
+**FIDO2 (passkeys).** Passkeys have their own page: [How passkeys work](how-passkeys-work.mdx).
 
 ## What each place is good for
 
@@ -94,11 +94,11 @@ Three things follow:
 |---|---|---|
 | A root key (X.509 root or OpenPGP primary) | The bundle's row of the slot map: an X.509 root key slot and an OpenPGP primary slot; PIN always, touch always | The card can vouch for the key, and the rules hold at every use ([record 0003](../decisions/0003-root-cards.md)) |
 | Daily git signing and SSH sign-in | The OpenPGP application: a signing subkey and an authentication subkey | `gpg`, `git` and `ssh` use it without extra tools ([record 0008](../decisions/0008-a-persons-own-key.md)) |
-| Opening the key file of a software key | A passkey (the next page explains the kinds) of the kind the card does not keep, on each card named as a way to open the file | The holder types a PIN and touches the card. The file also has a recovery key, an age identity in a passphrase-protected file kept apart from the cards, so a lost card does not lock the file; a holder without cards uses a passphrase ([record 0002](../decisions/0002-where-a-key-lives.md), rules 19 to 22); decided, not yet proven; [how a passkey opens a key file](/learn/a-key-in-a-file/#a-passkey-that-opens-a-key-file) |
+| Opening the key file of a software key | A passkey (the next page explains the kinds) of the kind the card does not keep, on each card named as a way to open the file | The holder types a PIN and touches the card. The file also has a recovery key, an age identity in a passphrase-protected file kept apart from the cards, so a lost card does not lock the file; a holder without cards uses a passphrase ([record 0002](../decisions/0002-where-a-key-lives.md), rules 19 to 22); decided, not yet proven; [how a passkey opens a key file](a-key-in-a-file.mdx#a-passkey-that-opens-a-key-file) |
 
-All three are designs, not built tools. For the same question asked of a cloud key, read [how a KMS key works](/learn/how-a-kms-key-works/).
+All three are designs, not built tools. For the same question asked of a cloud key, read [how a KMS key works](how-a-kms-key-works.md).
 
-Next: [how passkeys work](/learn/how-passkeys-work/).
+Next: [how passkeys work](how-passkeys-work.mdx).
 
 ## Sources
 

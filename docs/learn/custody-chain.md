@@ -1,6 +1,6 @@
 # The custody chain
 
-This page assumes the [basics](/learn/what-is-a-root/#keys-from-zero): a key pair, a signature and a certificate.
+This page assumes the [basics](what-is-a-root.mdx#keys-from-zero): a key pair, a signature and a certificate.
 
 A **custody chain** is the answer to a plain question: for every key between the root and the thing a person actually uses, **who or what holds it, who can make it sign, and under which ceremony did it get its authority?**
 
@@ -44,20 +44,20 @@ Four questions for every link, written down before you need them:
 
 ## How ritueel records it
 
-ritueel keeps the chain in the bundle, a directory of plain files with a fixed structure that holds public material and, sealed, the secrets of cards. Its write-once part is the [history](/learn/the-history/):
+ritueel keeps the chain in the bundle, a directory of plain files with a fixed structure that holds public material and, sealed, the secrets of cards. Its write-once part is the [history](the-history.md):
 
 - **The links it makes or signs.** For each root key: its certificate or public key, where it lives, and the evidence of its birth (the attestation of a card, or the description and policy of a cloud key). For each intermediate it certifies: the request it received, the proof that came with it, and the certificate or binding it returned.
 - **The ceremonies that made each link.** One ceremony record per ceremony, chained by hash to the one before it, saying what was signed, with which key, in which key store, and what outsiders see as a result.
 - **When each link runs out.** Expiry dates of root keys and certificates, with a warning before they come.
 - **What it does not hold.** Private keys, PINs, passphrases and the revocation signatures themselves are never in the bundle in clear. The bundle holds only a digest of each revocation signature, so you can tell later that the right one is the one you kept.
 
-The history covers the links down to the intermediates that ritueel certifies. Below that, the system that holds the intermediate keeps its own record of the leaves it issues. The two meet at the [hand-off contract](/reference/hand-off-contract/).
+The history covers the links down to the intermediates that ritueel certifies. Below that, the system that holds the intermediate keeps its own record of the leaves it issues. The two meet at the [hand-off contract](../reference/hand-off-contract.md).
 
 ## Different chains
 
 The same four questions apply to every kind of chain, and the answers differ. The table puts public PKI, private PKI, OpenPGP and SSH side by side, with a page for each.
 
-| | [Public PKI](/learn/chain-public-pki/) | [Private PKI](/learn/chain-private-pki/) | [OpenPGP](/learn/chain-openpgp/) | [SSH](/learn/chain-ssh/) |
+| | [Public PKI](chain-public-pki.md) | [Private PKI](chain-private-pki.md) | [OpenPGP](chain-openpgp.md) | [SSH](chain-ssh.md) |
 |---|---|---|---|---|
 | **Root** | A public CA's root, in browser and system trust stores. | Your own root. | A primary key that only certifies. | An SSH CA key. |
 | **Held by** | The CA, in audited hardware. | You: cards, a cloud key. | You: in a key store only a ceremony reaches (a root card or the cloud root; a person's own primary in an encrypted file kept offline). | You, or a system you run. |
@@ -69,4 +69,4 @@ The same four questions apply to every kind of chain, and the answers differ. Th
 | **What you do not control** | The rules, the root programs, Certificate Transparency, the CA. | The distribution: every client you forgot to update. | How a verifier learns your fingerprint. | Which hosts trust the CA key, and for how long. |
 | **Where ritueel helps** | It does not hold a public CA's keys. It teaches what you depend on. | The root, the intermediates' ceremonies, the CA bundle and the root list. | The primary key, the subkeys onto cards, the revocation signature, the keyring file. | The break-glass SSH CA and the SSH CA key list. |
 
-Next: [Private PKI](/learn/chain-private-pki/).
+Next: [Private PKI](chain-private-pki.md).

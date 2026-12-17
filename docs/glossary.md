@@ -7,9 +7,9 @@ These words carry the design. The pages and the records use each only as below. 
 | Word | Meaning | The page word | Decided in |
 |---|---|---|---|
 | **root** | What outsiders trust without further proof, of one kind: X.509 anchor, OpenPGP identity or SSH CA. Built from one or more keys, labelled A, B, then the next letter. | `root`, `root key` (one key), `primary` (OpenPGP) | [0001](decisions/0001-what-ritueel-is.md) (rules 28 to 31), [0002](decisions/0002-where-a-key-lives.md) |
-| **delegated key** | A key a root certifies or binds: an intermediate, OpenPGP subkey or SSH CA key. A **delegation** is a name declared under a root for a daily-work key. | `intermediate` (X.509), kept in the hand-off contract | [0001](decisions/0001-what-ritueel-is.md), [hand-off contract](/reference/hand-off-contract/) |
+| **delegated key** | A key a root certifies or binds: an intermediate, OpenPGP subkey or SSH CA key. A **delegation** is a name declared under a root for a daily-work key. | `intermediate` (X.509), kept in the hand-off contract | [0001](decisions/0001-what-ritueel-is.md), [hand-off contract](reference/hand-off-contract.md) |
 | **holder** | The person or small team who keeps a root, runs its ceremonies and prepares its card, account, roles and PIN. | `holder` | [0001](decisions/0001-what-ritueel-is.md) |
-| **requester** | The system that holds delegated keys and asks a root for a certificate or a binding. [sluis](https://sluis.id) is one. | `requester`; ritueel is the `certifier` | [hand-off contract](/reference/hand-off-contract/) |
+| **requester** | The system that holds delegated keys and asks a root for a certificate or a binding. [sluis](https://sluis.id) is one. | `requester`; ritueel is the `certifier` | [hand-off contract](reference/hand-off-contract.md) |
 | **key store** | The kind of place where a key is born and kept: key file, PIV card, OpenPGP card or cloud key service. A key's **place** is its one slot, cloud key or file. | `key store` | [0002](decisions/0002-where-a-key-lives.md) |
 | **ceremony** | One act that uses a root key: `apply`. A person confirms it. | `ceremony`; the yearly one is a practice, not a command | [0005](decisions/0005-a-ceremony-and-where-it-runs.md) |
 | **bundle** | The directory with a fixed structure holding everything ritueel knows about one organisation or one person. A root key is written `acme/A` across bundles. | `bundle`, never `directory`; the trust file is `the CA bundle` | [0006](decisions/0006-bundle-history-and-trust-files.md) |
@@ -24,4 +24,4 @@ These words carry the design. The pages and the records use each only as below. 
 | **not applied yet** | What is wanted and not done, found each time from wanted files, history, date and requests; never stored. An item is a **change**, never a row. | `not applied yet`, `a change` | [0005](decisions/0005-a-ceremony-and-where-it-runs.md) (rule 4) |
 | **apply** | Do the changes not applied yet in one ceremony: `apply` finds them, writes the plan and, once a person confirms it, does them. `apply PLAN` runs a saved one. | `apply` | [0005](decisions/0005-a-ceremony-and-where-it-runs.md) (rules 7 and 13) |
 
-The words `card`, `row` and `card file` are defined on their own pages: [the bundle](/reference/bundle/) and [cards](/reference/cards/).
+The words `card`, `row` and `card file` are defined on their own pages: [the bundle](reference/bundle.md) and [cards](reference/cards.md).

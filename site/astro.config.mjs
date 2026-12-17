@@ -1,31 +1,19 @@
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 import starlightLinksValidator from 'starlight-links-validator';
-import { docsLinksMdastPlugin } from './lib/docs-links.mjs';
 import { partsMdastPlugin } from './lib/parts.mjs';
 import { EDIT_BASE } from './lib/published.mjs';
 
-// A link from a published page to a page of docs/ that is not published becomes a link to that
-// file on GitHub (site/lib/docs-links.mjs). Astro 7 renders Markdown with Satteri, so the rule is
-// an mdast plugin of the Markdown processor. The integration is listed before starlight(), so
-// that the rewrite is done before the link validator reads the links.
-const docsLinks = {
-  name: 'ritueel-docs-links',
-  hooks: {
-    'astro:config:setup': ({ config }) => {
-      const processor = config.markdown?.processor;
-      if (!processor || processor.name !== 'satteri' || !Array.isArray(processor.options?.mdastPlugins)) {
-        throw new Error('ritueel-docs-links: the Markdown processor is not satteri; see site/lib/docs-links.mjs');
-      }
-      processor.options.mdastPlugins.push(({ fileURL }) => docsLinksMdastPlugin(fileURL));
-    },
-  },
-};
+// The links between pages are not resolved here. A page of docs/ links a file by a path relative to
+// itself, and the sync script (site/scripts/sync-content.mjs, with site/lib/links.mjs) writes the
+// address the site needs into the copy before the build: the page's address, or the file on GitHub
+// when the file is not published. What this config adds to the Markdown processor is only the
+// wrapping of the sections of a page, below.
 
 // A page with `flow: rows` or `flow: landing` in its entry of site/pages.mjs (so in the front
 // matter of its copy) gets its sections wrapped, for the rows of the wide layout and for the
-// blocks of a case page (site/lib/parts.mjs). The same Satteri processor, the same place in the
-// order.
+// blocks of a case page (site/lib/parts.mjs). Astro 7 renders Markdown with Satteri, so the rule is
+// an mdast plugin of the Markdown processor.
 const docsParts = {
   name: 'ritueel-docs-parts',
   hooks: {
@@ -79,7 +67,6 @@ export default defineConfig({
   // file of this site that `script-src 'self'` covers, so nothing is inlined.
   vite: { build: { assetsInlineLimit: 0 } },
   integrations: [
-    docsLinks,
     docsParts,
     starlight({
       title: 'ritueel',
@@ -190,15 +177,16 @@ export default defineConfig({
         { label: 'The design', slug: 'design' },
       ],
       plugins: [
-        // Fails the build on a broken internal link or anchor of a published page; a link to a page
-        // that is not published is a link to its file on GitHub before the validator reads it
-        // (docsLinks above). The decision records have no page, so a left-over link to one of their
-        // addresses fails the build. The status page is generated in src/pages (a custom page the
-        // validator cannot see); the demo of the local page (/demo/) is built by `just ui-demo` into
+        // Fails the build on a broken internal link or anchor of a published page. The sync
+        // resolves every link when it copies a page, so a copy holds site addresses and addresses
+        // on GitHub, never a relative path; a relative link that is left fails the build
+        // (errorOnRelativeLinks). The decision records have no page, so a left-over link to one of
+        // their addresses fails the build. The status page is generated in src/pages (a custom page
+        // the validator cannot see); the demo of the local page (/demo/) is built by `just ui-demo` into
         // public/demo, so no page of the site is its source; site/scripts/check-built.sh checks that
         // the status page is built.
         starlightLinksValidator({
-          errorOnRelativeLinks: false,
+          errorOnRelativeLinks: true,
           // '/status/#*' is a case page's link to its table on the status page: the validator matches
           // the raw link, so the form with an anchor needs its own entry. '/' is the start page,
           // which the validator does not list as a page.

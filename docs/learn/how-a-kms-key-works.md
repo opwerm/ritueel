@@ -1,10 +1,10 @@
 # How a KMS key works
 
-*Design phase: ritueel is in design and has no release. The cloud root is not built yet ([the cloud root](/reference/kms-root/)), and where a page says what ritueel does, it is the design. The facts on this page were read on 2026-11-10 in AWS's documentation, and no call was made to AWS. Prices and limits change: check them before you rely on them.*
+*Design phase: ritueel is in design and has no release. The cloud root is not built yet ([the cloud root](../reference/kms-root.md)), and where a page says what ritueel does, it is the design. The facts on this page were read on 2026-11-10 in AWS's documentation, and no call was made to AWS. Prices and limits change: check them before you rely on them.*
 
 A cloud root has no card, no PIN and no touch. What keeps it from being used by the wrong person, and what happens if it is deleted? AWS KMS (Key Management Service) keeps keys that can sign but cannot be taken out. A program asks it to sign a digest, and it answers with the signature. The rules about who may ask are the whole protection, so this page spends most of its words on them.
 
-This page assumes the [basics](/learn/what-is-a-root/#keys-from-zero) and [the custody chain](/learn/custody-chain/). A cloud root is link 1 of that chain, the way a root card is. The rare, manual use of it is [a ceremony](/glossary/), and the steps to set one up are [Prepare the cloud root](/guides/prepare-the-cloud-root/). A deleted key or a locked account is a case for [Recover](/learn/recover/). This page is the cloud counterpart of [how a YubiKey holds keys](/learn/how-a-yubikey-holds-keys/), and it explains the "read from the service" kind of evidence in [what a key store can prove](/learn/what-a-store-can-prove/).
+This page assumes the [basics](what-is-a-root.mdx#keys-from-zero) and [the custody chain](custody-chain.md). A cloud root is link 1 of that chain, the way a root card is. The rare, manual use of it is [a ceremony](../glossary.md), and the steps to set one up are [Prepare the cloud root](../guides/prepare-the-cloud-root.md). A deleted key or a locked account is a case for [Recover](recover.md). This page is the cloud counterpart of [how a YubiKey holds keys](how-a-yubikey-holds-keys.mdx), and it explains the "read from the service" kind of evidence in [what a key store can prove](what-a-store-can-prove.md).
 
 ## What it is made of
 
@@ -77,7 +77,7 @@ AWS does not copy any of the right-hand column. A replica made without a policy 
 **A root with a replica.**
 
 - One multi-Region key: a primary in one Region and a replica in a second.
-- ritueel's design for a KMS root (not built yet): key spec P-384, use sign, born in KMS (a key with imported material is refused), no alias (the design names the key by its ARN), a separate policy on the replica, and ritueel never schedules a deletion. See [the cloud root](/reference/kms-root/) and [prepare the cloud root](/guides/prepare-the-cloud-root/).
+- ritueel's design for a KMS root (not built yet): key spec P-384, use sign, born in KMS (a key with imported material is refused), no alias (the design names the key by its ARN), a separate policy on the replica, and ritueel never schedules a deletion. See [the cloud root](../reference/kms-root.md) and [prepare the cloud root](../guides/prepare-the-cloud-root.md).
 
 **A delegated key with exactly one signer.**
 
@@ -116,7 +116,7 @@ A key policy can also limit where a replica may go, with the condition keys `kms
 - **A thief.** For KMS: a session of a role the policy allows, or the right to rewrite the policy, make grants or edit tags and aliases.
 - **Cost of a KMS key.** USD 1 a key a month, prorated hourly; a replica is billed as a key (AWS KMS pricing, read 2026-11-10). AWS's own example, an ECC P-256 key signing 100,000 files, is USD 0.15 per 10,000 requests; AWS shows no separate figure for P-384. Asymmetric requests are outside the free tier.
 
-Next: [a key in a file](/learn/a-key-in-a-file/).
+Next: [a key in a file](a-key-in-a-file.mdx).
 
 ## Sources
 

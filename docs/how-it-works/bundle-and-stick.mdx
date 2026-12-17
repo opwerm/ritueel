@@ -3,14 +3,14 @@
 import Figure from '../../site/src/components/Figure.astro';
 import Proposed from '../../site/src/components/Proposed.astro';
 
-Only [a part is built](/reference/cli/#built-so-far); the pictures show how ritueel is designed to work.
+Only [a part is built](../reference/cli.md#built-so-far); the pictures show how ritueel is designed to work.
 
 ## The bundle
 
-A bundle holds everything ritueel knows about one organisation or one person: plain files, and never a private key in clear ([the layout](/reference/bundle/#the-layout)). It does hold the card secrets, but encrypted to the recipients of the key file (the keys that open it). You write only the wanted files, such as `ritueel.yaml`. ritueel writes the history and the trust files. A request, from the requester, sits with its answer in `requests/<name>/`.
+A bundle holds everything ritueel knows about one organisation or one person: plain files, and never a private key in clear ([the layout](../reference/bundle.md#the-layout)). It does hold the card secrets, but encrypted to the recipients of the key file (the keys that open it). You write only the wanted files, such as `ritueel.yaml`. ritueel writes the history and the trust files. A request, from the requester, sits with its answer in `requests/<name>/`.
 
 <Figure name="bundle-folder">
-  A bundle: plain files for one organisation or one person. Key files are never inside. Tags: wanted, you write it; seen, a check read it; history ([glossary](/glossary/)), written once; request, with its answer.
+  A bundle: plain files for one organisation or one person. Key files are never inside. Tags: wanted, you write it; seen, a check read it; history ([glossary](../glossary.md)), written once; request, with its answer.
 </Figure>
 
 The bundle's folder names and ceremony file names are decided ([record 0006](../decisions/0006-bundle-history-and-trust-files.md), rule 37).

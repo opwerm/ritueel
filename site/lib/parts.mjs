@@ -25,9 +25,9 @@
 //     paragraph of "Read next" is the row of the two quiet links (`lp-links`).
 // A page without the field is not touched.
 //
-// Like lib/docs-links.mjs this is a Satteri mdast plugin, added to the Markdown processor by an
-// integration in astro.config.mjs. The element is made the way Starlight makes its asides: a node
-// with `data.hName`.
+// This is a Satteri mdast plugin, added to the Markdown processor by an integration in
+// astro.config.mjs. The element is made the way Starlight makes its asides: a node with
+// `data.hName`.
 
 const section = (cls, children) => ({ type: 'paragraph', data: { hName: 'section', hProperties: { class: cls } }, children });
 const text = (n) => (n.children ?? []).map((c) => c.value ?? text(c)).join('').trim();

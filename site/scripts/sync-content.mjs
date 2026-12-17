@@ -12,17 +12,26 @@
 //     can change a title or the HTML of the start page;
 //   - then a blank line, and the text of the page without its H1 line: Starlight shows the title
 //     from the front matter, so the heading is not repeated;
+//   - every link to another file is resolved (site/lib/links.mjs). A page links a file by a path
+//     relative to itself (`../learn/what-is-a-root.mdx`, `glossary.md#root`), so the link also works
+//     on GitHub; the copy gets the address the site needs: the page's address when the file is
+//     published, else the file or the folder on GitHub. A link written as a site path (`/learn/`)
+//     is kept, and goes to GitHub only when no page is behind it. Code fences, inline code and
+//     addresses of other hosts are left alone. A link to nothing, a reference-style definition, a
+//     target in angle brackets, a picture of this site and a relative address in HTML cannot be
+//     resolved: each fails the sync as `docs/<file>: <what was found>`;
 //   - an .mdx page also has its `import` lines changed. A page of docs/ names a site component by
 //     a path from docs/ (../../site/src/components/Figure.astro) and Starlight's components by a
 //     path into site/node_modules; from the copy those paths lead nowhere, so the first becomes
 //     the path from the copy and the second becomes the package name. A relative import of any
 //     other shape fails the sync, naming the file and the line. In an .mdx page the H1 comes
 //     first, and the imports follow it.
-// The rest of the text is never touched.
+// The rest of the text is never touched; of a link only its target changes.
 //
-// A page that starts with front matter, a page whose first line is not an H1, a page with no entry,
-// an entry for a path that is not in site/published.txt and an entry with an unknown key all fail
-// the sync, and every such problem is reported together.
+// A page that starts with front matter, a page whose first line is not an H1, a page with a link
+// that cannot be resolved, a page with no entry, an entry for a path that is not in
+// site/published.txt and an entry with an unknown key all fail the sync, and every such problem is
+// reported together.
 //
 // The folder is emptied first, so a page that leaves the list leaves the folder. The removal is
 // guarded: it only ever touches site/src/content/docs, a link there is unlinked and never
@@ -36,6 +45,7 @@
 import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { rewriteLinks, stepFence } from '../lib/links.mjs';
 import { EDIT_BASE, pagesProblems, publishedDocs } from '../lib/published.mjs';
 import { pages as PAGES } from '../pages.mjs';
 
@@ -81,16 +91,9 @@ export function rewriteMdxImports(text, file, root) {
     // Work on the bare line; a trailing \r (a CRLF file) is put back when the line is rewritten.
     const cr = lines[i].endsWith('\r') ? '\r' : '';
     const line = cr ? lines[i].slice(0, -1) : lines[i];
-    const mark =/^\s*(`{3,}|~{3,})(.*)$/.exec(line);
-    if (fence) {
-      if (mark && mark[1][0] === fence.char && mark[1].length >= fence.length && mark[2].trim() === '') fence = null;
-      continue;
-    }
-    // A backtick fence has no backtick in its info string; otherwise it is inline code.
-    if (mark && !(mark[1][0] === '`' && mark[2].includes('`'))) {
-      fence = { char: mark[1][0], length: mark[1].length };
-      continue;
-    }
+    const state = stepFence(fence, line);
+    fence = state.fence;
+    if (state.inCode) continue;
     if (!/^\s*import(?![\w$])/.test(line)) continue;
     const at = `${file}:${i + 1}`;
     // One quoted path, then at most a semicolon and a comment.
@@ -225,13 +228,17 @@ function readPage(from, file) {
  * and settings). Returns `{ file, title, data }` for each page, in the order of the list: `file`
  * is the path relative to docs/, `title` the text of the H1, `data` a Buffer with the full bytes of
  * the copy. Throws one Error that names every problem: a page that cannot be prepared (a listed
- * file that is missing, front matter, no H1, an import that is not handled) and every fault of the
+ * file that is missing, front matter, no H1, a link that cannot be resolved, an import that is not
+ * handled) and every fault of the
  * entries (no entry, an entry for a path that is not listed, an unknown key, no description).
  */
 export function preparePages({ root = defaultRoot(), pages = PAGES } = {}) {
   root = resolve(root);
   const list = publishedDocs(root);
   const docs = join(root, 'docs');
+  // What a link is resolved against: this root, and the list read from it.
+  const published = new Set(list);
+  const context = { root, docsRoot: docs, isPublished: (f) => published.has(f) };
 
   const problems = [];
   const outputs = [];
@@ -245,8 +252,18 @@ export function preparePages({ root = defaultRoot(), pages = PAGES } = {}) {
       // The entry is checked as a whole below; a page with no usable entry only needs to be skipped here.
       const entry = Object.hasOwn(pages, file) ? pages[file] : null;
       if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) continue;
+      // The links of the body are resolved first (site/lib/links.mjs); the text before the body,
+      // the H1, is kept, so `bodyAt` holds for the page with its links resolved.
+      // `bodyAt` is an offset in the source, so the body starts on the line after the newlines before it.
+      const bodyLine = text.slice(0, bodyAt).split('\n').length;
+      const linked = rewriteLinks(text.slice(bodyAt), file, context, { firstLine: bodyLine });
+      if (linked.problems.length) {
+        problems.push(...linked.problems.map((p) => `docs/${file}: ${p}`));
+        continue;
+      }
+      const resolved = text.slice(0, bodyAt) + linked.text;
       // The import rewrite keeps every line before the first import, so `bodyAt` holds for its result.
-      const source = file.endsWith('.mdx') ? rewriteMdxImports(text, file, root) : text;
+      const source = file.endsWith('.mdx') ? rewriteMdxImports(resolved, file, root) : resolved;
       outputs.push({ file, title, data: Buffer.from(`${frontMatter(file, title, entry)}\n${source.slice(bodyAt)}`, 'utf8') });
     } catch (e) {
       problems.push(e.message);

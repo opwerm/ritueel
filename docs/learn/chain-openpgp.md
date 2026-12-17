@@ -1,6 +1,6 @@
 # OpenPGP
 
-This page assumes the [basics](/learn/what-is-a-root/#keys-from-zero) and [the custody chain](/learn/custody-chain/).
+This page assumes the [basics](what-is-a-root.mdx#keys-from-zero) and [the custody chain](custody-chain.md).
 
 OpenPGP has no certificate authorities. It has one identity, one primary key and several subkeys, and the question of how anyone learns that this identity is yours.
 
@@ -15,7 +15,7 @@ OpenPGP has no certificate authorities. It has one identity, one primary key and
 
 The primary key carries no daily duties: it certifies identities, binds subkeys, extends expiry, and revokes. Setting it to *certify only* means no program can use it to sign a document. Each subkey does one job, so a break in one is limited to that job. The subkeys live on a card, so the daily key cannot be copied; the primary key lives where only a ceremony reaches it.
 
-See [root and intermediate](/learn/root-and-intermediate/) for the split, and [OpenPGP release keys](/learn/openpgp-release-keys/) for the case of a project that signs releases.
+See [root and intermediate](root-and-intermediate.md) for the split, and [OpenPGP release keys](openpgp-release-keys.md) for the case of a project that signs releases.
 
 ## How a verifier learns your fingerprint
 
@@ -32,12 +32,12 @@ For software releases, ritueel recommends the keyring package and a fingerprint 
 
 ## Which version of OpenPGP
 
-Publish **version 4** certificates today. Version 6 (RFC 9580) works with Sequoia-based tools only: GnuPG 2.4 refuses to read a version 6 certificate (measured 2026-11-01), and the hosting platforms do not document support. Use a current GnuPG: the 2.4 branch reached end of life on 2026-06-30, and a certification-forgery bug that gave full trust under the TOFU models was fixed in 2.5.22 (current stable 2.5.24, read 2026-11-01). Both are in the [keyring package reference](/reference/keyring-package/).
+Publish **version 4** certificates today. Version 6 (RFC 9580) works with Sequoia-based tools only: GnuPG 2.4 refuses to read a version 6 certificate (measured 2026-11-01), and the hosting platforms do not document support. Use a current GnuPG: the 2.4 branch reached end of life on 2026-06-30, and a certification-forgery bug that gave full trust under the TOFU models was fixed in 2.5.22 (current stable 2.5.24, read 2026-11-01). Both are in the [keyring package reference](../reference/keyring-package.md).
 
 ## Revocation
 
-The primary key's revocation signature is made when the key is born and kept apart from the card, because after a loss it cannot be made. A subkey is revoked by the primary key. A revocation does not reach every verifier; see [revoke](/learn/revoke/) and the [table of what each verifier does](/learn/openpgp-release-keys/#revocation).
+The primary key's revocation signature is made when the key is born and kept apart from the card, because after a loss it cannot be made. A subkey is revoked by the primary key. A revocation does not reach every verifier; see [revoke](revoke.md) and the [table of what each verifier does](openpgp-release-keys.md#revocation).
 
 ## Where ritueel fits
 
-ritueel creates the primary key in its key store (or, in stage one, adopts an existing one), makes the revocation signature, binds the subkeys, including onto a card, extends the expiry each year and writes the keyring file; the release pipeline builds the package from it ([record 0009](../decisions/0009-release-keys-and-the-keyring.md)). How to use the subkeys day to day is in the guides: [SSH login](/guides/openpgp-ssh-authentication/), [signing git commits and tags](/guides/openpgp-sign-git/), [signing releases](/guides/openpgp-sign-releases/), and [OpenPGP or Sigstore](/guides/openpgp-and-sigstore/).
+ritueel creates the primary key in its key store (or, in stage one, adopts an existing one), makes the revocation signature, binds the subkeys, including onto a card, extends the expiry each year and writes the keyring file; the release pipeline builds the package from it ([record 0009](../decisions/0009-release-keys-and-the-keyring.md)). How to use the subkeys day to day is in the guides: [SSH login](../guides/openpgp-ssh-authentication.md), [signing git commits and tags](../guides/openpgp-sign-git.md), [signing releases](../guides/openpgp-sign-releases.md), and [OpenPGP or Sigstore](../guides/openpgp-and-sigstore.md).

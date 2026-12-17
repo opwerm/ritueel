@@ -1,6 +1,6 @@
 # The design in brief
 
-Only [a part is built](/reference/cli/#built-so-far). This page is the design as decided. What is not yet proven or only proposed is in the last section of each record, with its issue.
+Only [a part is built](reference/cli.md#built-so-far). This page is the design as decided. What is not yet proven or only proposed is in the last section of each record, with its issue.
 
 ## The five core ideas
 
@@ -10,13 +10,13 @@ Only [a part is built](/reference/cli/#built-so-far). This page is the design as
 4. Requests in, answers out. Other systems connect through files.
 5. An opinionated, automated workflow: say what is wanted, read the plan of what is not applied yet, and apply it.
 
-Decided in [0001](decisions/0001-what-ritueel-is.md) and [0005](decisions/0005-a-ceremony-and-where-it-runs.md). [How it works](/how-it-works/) draws the key and the ceremony.
+Decided in [0001](decisions/0001-what-ritueel-is.md) and [0005](decisions/0005-a-ceremony-and-where-it-runs.md). [How it works](how-it-works/index.mdx) draws the key and the ceremony.
 
 ## What ritueel is
 
 - A tool for the roots of a company or of one person: an X.509 trust anchor, an OpenPGP identity or an SSH CA, in one model.
 - A teaching product first: each procedure has a Learn page, a guide and a drill.
-- Kept apart from systems that issue certificates every day. They exchange standard formats through the [hand-off contract](/reference/hand-off-contract/).
+- Kept apart from systems that issue certificates every day. They exchange standard formats through the [hand-off contract](reference/hand-off-contract.md).
 - Out of scope: online signing, leaf certificates, secret storage and staff keys.
 - Changes only your bundle. The one thing it may send out is your public OpenPGP key, to the keyservers you list. For everything else it prints what to do.
 
@@ -153,4 +153,4 @@ The open decisions are the issues with the label [status:needs-decision](https:/
 
 More key stores, a post-quantum root and a Go library. Recipes for consumers that need a change of the hand-off contract, a check of the local trust store, and calling a code host's own tool.
 
-Listed in [the roadmap](/roadmap/#after-the-first-version).
+Listed in [the roadmap](roadmap.md#after-the-first-version).

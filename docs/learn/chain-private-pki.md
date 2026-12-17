@@ -1,6 +1,6 @@
 # Private PKI
 
-This page assumes the [basics](/learn/what-is-a-root/#keys-from-zero) and [the custody chain](/learn/custody-chain/).
+This page assumes the [basics](what-is-a-root.mdx#keys-from-zero) and [the custody chain](custody-chain.md).
 
 A private PKI is a chain you run end to end. Nobody includes your root in a browser; you put it in every trust store that needs it. In exchange you decide everything else.
 
@@ -29,7 +29,7 @@ What follows:
 
 - **Constrain DNS and IP, and always issue with SANs.** A name type you do not constrain is open, and a client that reads only the common name can be led past a constraint.
 - **A constrained root is still a root.** If its key leaks, the constraint is only as good as each client's enforcement.
-- **The constraint is set at the ceremony.** ritueel's policy requires name constraints on every X.509 intermediate it signs, and a policy cannot switch this off ([the policy](/reference/bundle/#ritueelyaml)). ritueel refuses a request that is wider than the allowed hosts. A delegation may declare one permitted DNS zone, which ritueel writes into the intermediate certificate as a name constraint ([record 0006](../decisions/0006-bundle-history-and-trust-files.md), rule 30, with M2). Excluded DNS subtrees and excluded IP ranges are not decided, except that a request may exclude every IP address ([the contract](/reference/hand-off-contract/#what-the-certifier-checks)).
+- **The constraint is set at the ceremony.** ritueel's policy requires name constraints on every X.509 intermediate it signs, and a policy cannot switch this off ([the policy](../reference/bundle.md#ritueelyaml)). ritueel refuses a request that is wider than the allowed hosts. A delegation may declare one permitted DNS zone, which ritueel writes into the intermediate certificate as a name constraint ([record 0006](../decisions/0006-bundle-history-and-trust-files.md), rule 30, with M2). Excluded DNS subtrees and excluded IP ranges are not decided, except that a request may exclude every IP address ([the contract](../reference/hand-off-contract.md#what-the-certifier-checks)).
 
 Other limits worth setting: a path length of zero below the intermediate, and extended key usage so that a server-authentication intermediate cannot sign client certificates.
 
@@ -50,12 +50,12 @@ The hard part of a private PKI is not making the root, it is getting it everywhe
 
 Commands and policies are from the vendors' documentation, read on 2026-11-01; check them for your versions.
 
-ritueel builds what outsiders install: a *CA bundle* of the current roots, and a signed *root list* for systems that update themselves. Because a root change takes as long as the slowest client, [moving from one root to another](/learn/transitions/) needs an overlap, and every client you forgot is a client that breaks.
+ritueel builds what outsiders install: a *CA bundle* of the current roots, and a signed *root list* for systems that update themselves. Because a root change takes as long as the slowest client, [moving from one root to another](transitions.md) needs an overlap, and every client you forgot is a client that breaks.
 
 ## Revocation
 
-Short-lived leaf certificates make most revocation unnecessary: a leaf that lives for days is gone before anyone could revoke it. For an intermediate, the root signs a CRL that lists it. See [revoke](/learn/revoke/).
+Short-lived leaf certificates make most revocation unnecessary: a leaf that lives for days is gone before anyone could revoke it. For an intermediate, the root signs a CRL that lists it. See [revoke](revoke.md).
 
 ## Where ritueel fits
 
-ritueel is for the first row of the table: the root, the ceremonies that give each intermediate its certificate, and the CA bundle and lists that carry the root to the clients. The system that holds an intermediate and issues the leaves is a different product, which meets ritueel through the [hand-off contract](/reference/hand-off-contract/).
+ritueel is for the first row of the table: the root, the ceremonies that give each intermediate its certificate, and the CA bundle and lists that carry the root to the clients. The system that holds an intermediate and issues the leaves is a different product, which meets ritueel through the [hand-off contract](../reference/hand-off-contract.md).

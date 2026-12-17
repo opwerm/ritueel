@@ -6,7 +6,7 @@ ritueel guides each use of a root key (the top key of your certificates, or your
 
 A plan is the sheet that fixes what will be signed, except new keys; its digest is a short fingerprint of it. The offline system is a computer started from a USB stick, with no network. A key file is an encrypted file that holds a software key.
 
-ritueel is in its design phase: only [a part is built](/reference/cli/#built-so-far). The pictures show the design.
+ritueel is in its design phase: only [a part is built](../reference/cli.md#built-so-far). The pictures show the design.
 
 ## Three layers
 
@@ -16,10 +16,10 @@ ritueel is in its design phase: only [a part is built](/reference/cli/#built-so-
 
 ## The whole chain
 
-The [ceremony](/glossary/) is the one act that uses the root.
+The [ceremony](../glossary.md) is the one act that uses the root.
 
 <Figure name="whole-chain">
-  The design, not a program: a key in a file can be copied without a trace, so it is [replaced](/learn/life-of-a-root/#rotate) on a calendar. A key on a card or in a cloud key service cannot be copied out. So there is no rotation on a calendar: you keep the same key, and the yearly ceremony only [renews](/learn/life-of-a-root/#re-sign) what is due.
+  The design, not a program: a key in a file can be copied without a trace, so it is [replaced](../learn/life-of-a-root.md#rotate) on a calendar. A key on a card or in a cloud key service cannot be copied out. So there is no rotation on a calendar: you keep the same key, and the yearly ceremony only [renews](../learn/life-of-a-root.md#re-sign) what is due.
 </Figure>
 
 ## Every ceremony is one apply
@@ -39,7 +39,7 @@ A requester is a system that holds an intermediate key and asks for a certificat
 - No retry of a failed touch.
 - A check against the plan on a second device.
 
-The last three hold for both kinds. A key in a file is used only in the offline system, which is an option for a root on cards; a cloud root always runs on the workstation ([the stick](/how-it-works/bundle-and-stick/)).
+The last three hold for both kinds. A key in a file is used only in the offline system, which is an option for a root on cards; a cloud root always runs on the workstation ([the stick](bundle-and-stick.mdx)).
 
 <Figure name="sign-intermediate">
   Signing a requester’s intermediate with a root card. Then you check it on a second device and hand it over.
@@ -55,4 +55,4 @@ ritueel binds the subkeys of your day-to-day card to your own OpenPGP primary, k
 
 ## Where to go next
 
-The cards are on [the kinds of card](/how-it-works/cards/), the files and the stick on [the bundle and the USB stick](/how-it-works/bundle-and-stick/). The reasons are in [Learn](/learn/).
+The cards are on [the kinds of card](cards.mdx), the files and the stick on [the bundle and the USB stick](bundle-and-stick.mdx). The reasons are in [Learn](../learn/index.md).

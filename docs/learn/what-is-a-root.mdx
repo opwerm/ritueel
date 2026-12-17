@@ -22,7 +22,7 @@ This page assumes nothing. The other pages of Learn use five ideas without stopp
 
 **Certificate.** A certificate is a public key together with a name, signed by another key. The signature says: this key belongs to this name. Example: a root certificate carries the name of the root and is signed by the root's own key. The certificate of an intermediate is signed by the root.
 
-**Symmetric key.** A symmetric key is one secret, not a pair: the same key locks and unlocks. The keys of a root are key pairs, not symmetric keys. Example: a passphrase that locks a file and unlocks it again is used like a symmetric key. The only symmetric key that Learn mentions is on the [KMS page](/learn/how-a-kms-key-works/): KMS rotates only symmetric keys by itself.
+**Symmetric key.** A symmetric key is one secret, not a pair: the same key locks and unlocks. The keys of a root are key pairs, not symmetric keys. Example: a passphrase that locks a file and unlocks it again is used like a symmetric key. The only symmetric key that Learn mentions is on the [KMS page](how-a-kms-key-works.md): KMS rotates only symmetric keys by itself.
 
 ## Two places a root shows up
 
@@ -50,4 +50,4 @@ Three facts make a root unlike any other key.
 - **Used by mistake.** A person signs the wrong request, with a wrong lifetime or a wrong name. The signature is real, and cannot be taken back.
 - **Expired unnoticed.** A root with a fixed end date runs out on a bad day.
 
-Most of what the rest of Learn explains is a way to avoid one of these four. Next: [the custody chain](/learn/custody-chain/).
+Most of what the rest of Learn explains is a way to avoid one of these four. Next: [the custody chain](custody-chain.md).

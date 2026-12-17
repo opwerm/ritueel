@@ -2,7 +2,7 @@
 # extension. A file of docs/ that is not listed here stays in the repository, at its path, as the
 # design's working material; it gets no page, no search entry, no sitemap entry and no redirect:
 # its old address answers with the not-found page. A link to it from a published page is written
-# as a link to that file on GitHub (site/lib/docs-links.mjs).
+# as a link to that file on GitHub: the sync script resolves every link, by the rule in site/lib/links.mjs.
 #
 # The decision records (docs/decisions/NNNN-*.md, without the template) are working material like
 # the reference pages: they have no page, are not listed, and a link to one is a link to its file on
