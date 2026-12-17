@@ -1,0 +1,114 @@
+# Shows whether a pull request changes the built website, and gives pictures of a few pages.
+# It builds the site twice with the same recipe (`just site-build`): once from the base commit of
+# the pull request, once from the pull request as it would merge. Then it compares the two built
+# folders file by file (`just site-diff`) and takes pictures of a few pages of each build
+# (`just site-pictures`). The report goes to the job summary, a short line of it to an annotation,
+# and the report and the pictures are kept for 14 days as artifacts.
+#
+# This workflow reports and never judges. A difference in the built site is not a failure: most
+# changes to the site are meant to change it. Only a run that could not compare the two builds
+# fails. It is not a required check. checks.yaml judges pull requests. This workflow publishes
+# nothing and holds no secret: its token is read-only.
+name: Site diff
+
+on:
+  pull_request:
+    paths:
+      - "site/**"
+      - "docs/**"
+      - "ui/**"
+      - "proto/**"
+      - "buf.yaml"
+      - "buf.gen.yaml"
+      - "Justfile"
+      - "lychee.toml"
+      - "devbox.json"
+      - "devbox.lock"
+      - ".github/workflows/site.yaml"
+      - ".github/workflows/site-diff.yaml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-diff-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  built-output:
+    name: built output (base against this pull request)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      # The pull request as it would merge (the default ref), at the root of the workspace.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: truvity/ci-actions/setup-devbox@20ac3b00eb467df81a8288192feda853d8e7085d # v3.12.0
+      # The builds read the issues for the status page (/status/) with the workflow's read-only
+      # token, as the site job of checks.yaml does.
+      - name: Build this pull request
+        run: devbox run -- just site-build
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      # The base commit comes after the build above, on purpose: the status page counts the Go
+      # lines of the whole checkout, so a `base` folder must not exist while the pull request is
+      # built.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+      # The base is built with its own Justfile and its own devbox definition, as it was built
+      # when it merged.
+      - name: Build the base
+        working-directory: base
+        run: devbox run -- just site-build
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      # Exit 0: the built output is identical. Exit 1: it differs, which is reported and is not a
+      # failure. Any other code: the comparison could not judge, and the step fails with it. The
+      # report goes to the job summary either way, cut to its first 600 lines.
+      - name: Compare the built output
+        run: |
+          rc=0
+          devbox run -- just site-diff base/site/dist site/dist built-output-diff.md || rc=$?
+          first=""
+          if [ -f built-output-diff.md ]; then
+            first=$(head -n 1 built-output-diff.md)
+            lines=$(awk 'END { print NR }' built-output-diff.md)
+            head -n 600 built-output-diff.md >> "$GITHUB_STEP_SUMMARY"
+            if [ "$lines" -gt 600 ]; then
+              printf '\nThe report has %s lines; this summary shows the first 600. The artifact built-output-diff has all of it.\n' "$lines" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          case "$rc" in
+            0) echo "::notice title=Built output::${first}" ;;
+            1) echo "::warning title=Built output::${first}" ;;
+            *)
+              echo "::error title=Built output::the comparison could not judge (exit ${rc}). ${first}"
+              exit "$rc"
+              ;;
+          esac
+      # Pictures of a few pages of each build, saved in pictures/head and pictures/base. Both are
+      # taken at the root with the script of this pull request: the base tree may not have it yet.
+      # An older base may lack a page, so a failure of the base pictures does not fail the job.
+      - name: Pictures of this pull request
+        run: devbox run -- just site-pictures pictures/head
+      - name: Pictures of the base
+        continue-on-error: true
+        run: devbox run -- just site-pictures pictures/base base/site/dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: built-output-diff
+          path: built-output-diff.md
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: site-pictures
+          path: pictures
+          if-no-files-found: warn
+          retention-days: 14
