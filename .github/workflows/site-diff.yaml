@@ -1,6 +1,7 @@
 # Shows whether a pull request changes the built website, and gives pictures of a few pages.
 # It builds the site twice with the same recipe (`just site-build`): once from the base commit of
-# the pull request, once from the pull request as it would merge. Then it compares the two built
+# the pull request, once from the pull request as it would merge. Both builds get one build time,
+# so the status page does not differ by the time of its build. Then it compares the two built
 # folders file by file (`just site-diff`) and takes pictures of a few pages of each build
 # (`just site-pictures`). The report goes to the job summary, a short line of it to an annotation,
 # and the report and the pictures are kept for 14 days as artifacts.
@@ -45,12 +46,21 @@ jobs:
         with:
           persist-credentials: false
       - uses: truvity/ci-actions/setup-devbox@20ac3b00eb467df81a8288192feda853d8e7085d # v3.12.0
+      # The status page prints the minute of its build. Two builds of the same site made a few
+      # seconds apart would differ in that page, its data file and the search index. So both builds
+      # get one time through SITE_BUILT_AT, which the site build reads (site/lib/built-at.mjs). A
+      # base that does not know the setting yet ignores it, so the first reports after this change
+      # still show that difference.
+      - name: Choose one build time for both builds
+        id: time
+        run: echo "built_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
       # The builds read the issues for the status page (/status/) with the workflow's read-only
       # token, as the site job of checks.yaml does.
       - name: Build this pull request
         run: devbox run -- just site-build
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          SITE_BUILT_AT: ${{ steps.time.outputs.built_at }}
       # The base commit comes after the build above, on purpose: the status page counts the Go
       # lines of the whole checkout, so a `base` folder must not exist while the pull request is
       # built.
@@ -66,6 +76,7 @@ jobs:
         run: devbox run -- just site-build
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          SITE_BUILT_AT: ${{ steps.time.outputs.built_at }}
       # Exit 0: the built output is identical. Exit 1: it differs, which is reported and is not a
       # failure. Any other code: the comparison could not judge, and the step fails with it. The
       # report goes to the job summary either way, cut to its first 600 lines.
