@@ -1,48 +1,61 @@
-# A key in a file
+# What is a key file, and how is it opened?
 
 import Figure from '../../site/src/components/Figure.astro';
 
-*Design phase: ritueel is in design and has no release ([roadmap](../roadmap.md)); nothing on this page is built, and the picture shows the design, not a program. What the page says about ritueel is what [record 0002](../decisions/0002-where-a-key-lives.md) says. The facts about passkeys were read on 2026-11-11 and nothing was measured on a card.*
+A key file is a file that holds a private key, encrypted with age, a small file-encryption format. A holder with root cards opens it with a passkey on any one card, or with a recovery key kept apart. A holder without cards opens it with a passphrase alone. No root that others rely on lives in one.
+
+Built today: `apply` adopts a person's own OpenPGP primary and keeps it in a key file that a passphrase opens. A test root keeps its keys as plain files in `test-only-keys`. The rest is not built yet: see [Not built yet](#not-built-yet). ritueel has no release ([roadmap](../roadmap.md)); the picture shows the design.
 
 This page assumes you know what a key pair is ([keys from zero](what-is-a-root.mdx#keys-from-zero)) and what a passkey is ([how passkeys work](how-passkeys-work.mdx)).
 
 ## What a key file is
 
-A key file is a file that holds a private key, encrypted with age, a small file-encryption format. The key is generated in memory and written straight into the file, never to a plain file on disk. A test root is the one exception. It has no passphrase, so its keys are plain files in a folder named `test-only-keys`. No real root shares a trust set with it. The encrypted file is the default home of a software key ([record 0002](../decisions/0002-where-a-key-lives.md), rules 4, 9 and 11; [record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md), rule 26).
+In the design, ritueel generates a new key in memory and writes it straight into the file, never to a plain file on disk. A test root is the one exception. It has no passphrase, so its keys are plain files in a folder named `test-only-keys`. No real root shares a trust set with it. The encrypted file is the default home of a software key.
 
-A key file is a copy by nature. It can be copied and read without a trace, it gives no evidence of where it lives, and a backup of it is another copy, which is exactly the danger.
+A key file is a copy by nature. It can be copied and read without a trace. It gives no evidence of where it lives. A backup is another copy, which is exactly the danger.
 
 ## What it is for
 
-A key file is the home of drills, tests and development, and of a person's own OpenPGP primary, kept offline. No root that others rely on lives in a key file, and a software root never anchors a signed release. A key that can be copied is replaced after three years at the latest ([record 0002](../decisions/0002-where-a-key-lives.md), rules 7, 8, 11 and 15).
+A key file is the home of drills, tests and development. It is also the home of a person's own OpenPGP primary, kept offline. No root that others rely on lives in a key file, and a software root never anchors a signed release. A key that can be copied is replaced after three years at the latest.
 
 ## How a key file is opened
 
-Two kinds of key file exist. A key file for a holder with root cards has two ways in: a passkey on each root card named for the file, any one of which is enough, and a recovery key kept apart from the cards ([record 0002](../decisions/0002-where-a-key-lives.md), rules 19, 20 and 21). A key file for a holder without cards is opened by a passphrase alone, and it holds only the passphrase recipient, because age v1 requires such a recipient to be the only one ([record 0002](../decisions/0002-where-a-key-lives.md), rule 22). So one file never has both a passkey and a passphrase. [Question 4 of "Choosing where a root lives"](choosing-where-a-root-lives.mdx#4-how-will-the-key-file-be-opened) says when to use which. The rest of this page follows the file for root cards, which is the default.
+Two kinds of key file exist. A key file for a holder with root cards has two ways in. The first is a passkey on each root card named for the file, and any one of those cards is enough. The second is a recovery key kept apart from the cards.
+
+A key file for a holder without cards is opened by a passphrase alone. It holds only the passphrase recipient, because age v1 requires such a recipient to be the only one. So one file never has both a passkey and a passphrase.
+
+[Question 4 of "Where should a root key live?"](choosing-where-a-root-lives.mdx#4-how-will-the-key-file-be-opened) says when to use which. The rest of this page follows the file for root cards, which is the default.
 
 ## A passkey that opens a key file
 
-This is the use that ritueel's design rests on ([record 0002](../decisions/0002-where-a-key-lives.md)). There is no site and no signature. A program, not a browser, talks to the card over USB, and asks it for the secret of a passkey (see "A secret from a passkey" under [Passkeys in brief](how-passkeys-work.mdx#passkeys-in-brief)).
+This is not built yet. It is the use that ritueel's design rests on. There is no site and no signature. A program, not a browser, talks to the card over USB. It asks the card for the secret of a passkey (see "A secret from a passkey" under [Passkeys in brief](how-passkeys-work.mdx#passkeys-in-brief)).
 
-ritueel locks key files with age, a small file-encryption format. A file can be locked to several recipients, each of which can open it alone. The key file has two: an **unlock key** and a recovery key. The private half of the unlock key is wrapped, and a passkey on each card named as a way to open the file unwraps it. Any one of those cards is enough, and a file may name more than two. The secret is not used on the file itself. It unwraps a second key, the unlock key, so that locking a new file needs no card.
+A file can be locked to several recipients, and each of them can open it alone. The key file has two: an **unlock key** and a recovery key. The private half of the unlock key is wrapped. A passkey on each card named as a way to open the file unwraps it. Any one of those cards is enough, and a file may name more than two. The secret is not used on the file itself. It unwraps a second key, the unlock key, so that locking a new file needs no card.
 
 <Figure name="passkey-opens-key-file">
-  A passkey on a root card opens a key file. There is no site and no signature. Decided in [record 0002](../decisions/0002-where-a-key-lives.md), not yet proven.
+  A passkey on a root card opens a key file. There is no site and no signature. This is decided, not yet proven.
 </Figure>
 
-The passkey is of the [second kind](how-passkeys-work.mdx#passkeys-in-brief), so a key handle has to be given to the card; where it is kept is not decided. The record says the unlock key's private half is in memory at each unlock.
+The passkey is of the [second kind](how-passkeys-work.mdx#passkeys-in-brief), so a key handle has to be given to the card. Where it is kept is not decided. The decision says the unlock key's private half is in memory at each unlock.
 
-Writing a new key file needs no card, because the public half of the unlock key is a recipient. Browsers can do the same with the same standard, which they call PRF. ritueel does not unlock in its browser page, which runs on your own machine, because the browser would hand the secret to the page's script.
+Writing a new key file needs no card, because the public half of the unlock key is a recipient. Browsers can do the same with the same standard, which they call PRF. ritueel does not unlock in its browser page, which runs on your own machine. The reason: the browser would hand the secret to the page's script.
 
-Other programs already use the extension this way. `systemd-cryptenroll` accepts FIDO2 tokens "that implement the ‘hmac-secret’ extension" to unlock a disk volume (systemd documentation). The age project's note describes a plug-in that reuses a passkey on a hardware token outside the browser, and a stanza that holds the file key wrapped with a key derived from the PRF output (published 2025-07-14). ritueel's own way (PIN and touch over USB from a static binary) is the part still to be proven.
+Other programs already use the extension this way. `systemd-cryptenroll` accepts FIDO2 tokens "that implement the ‘hmac-secret’ extension" to unlock a disk volume (systemd documentation). The age project's note describes a plug-in that reuses a passkey on a hardware token outside the browser. It also describes a stanza that holds the file key wrapped with a key derived from the PRF output. Check these facts again before you rely on one: see [Sources](#sources). ritueel's own way is the part still to be proven: PIN and touch over USB from a static binary.
 
-**Decided, not yet proven.** [record 0002](../decisions/0002-where-a-key-lives.md) and [record 0007](../decisions/0007-changing-and-losing-a-root.md) word it so: a passkey secret with PIN and touch over USB from a static binary, and the offline system reaching the card's passkey side, are tried on a rehearsal card before anything is built (milestone M1). If the proof fails, a key-agreement key in PIV slot 9d of each root card opens the file instead, and nothing else in record 0002 changes. This page does not give the format of the wrapped key.
+**Decided, not yet proven.** Before this is built, a rehearsal card tries two points (milestone M1). They are a passkey secret with PIN and touch over USB from a static binary, and the offline system reaching the card's passkey side. If the proof fails, a key-agreement key in PIV slot 9d of each root card opens the file instead. Nothing else in the decision changes. The format of the wrapped key is not written yet.
 
-**What the passkey does not remove.** A reset ends every passkey on the card, so the key file must also open another way. The record keeps a recovery key for this. If you lose the recovery key and every card named to open the file, the key files cannot be opened. Without its key handle a card cannot rebuild the passkey, so the key handle is as important as the card; where it is kept is not decided.
+**What the passkey does not remove.** A reset ends every passkey on the card, so the key file must also open another way. The design keeps a recovery key for this. If you lose the recovery key and every card named to open the file, the key files cannot be opened. Without its key handle a card cannot rebuild the passkey, so the key handle is as important as the card. Where it is kept is not decided.
+
+## Not built yet
+
+- A passkey on a root card that opens a key file, the M1 proof it waits for, and the PIV slot 9d fallback.
+- The recovery key kept apart from the cards.
 
 ## Sources
 
-Read 2026-11-11.
-
+- What this page says about ritueel is what [record 0002](../decisions/0002-where-a-key-lives.md) says. Rules 4, 9, 11: what a key file is; 7, 8, 11, 15: what it is for; 19, 20, 21: how a holder with cards opens it; 22: how a holder without cards does; 23: the slot 9d fallback. Also [record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md), rule 26 (the test root), and [record 0007](../decisions/0007-changing-and-losing-a-root.md) (the M1 proof).
+- The facts about passkeys were read on 2026-11-11 and not repeated since. Nothing was measured on a card.
 - The age project, [Encrypting Files with Passkeys and age](https://words.filippo.io/passkey-encryption/) (published 2025-07-14), read 2026-11-11: a token that returns the credential's state in the credential id, and an age plug-in that reuses a passkey on a hardware token outside the browser.
 - systemd, [systemd-cryptenroll](https://www.freedesktop.org/software/systemd/man/latest/systemd-cryptenroll.html), read 2026-11-11: FIDO2 tokens with the hmac-secret extension.
+
+Last checked: 2026-12-17.
