@@ -35,7 +35,12 @@ function toPlain(markdown, codeWord) {
   s = s.replace(/\[\^[^\]]*\]/g, ''); // footnote mark
   s = s.replace(/<((?:https?:\/\/|mailto:)[^>\s]*)>/g, '$1'); // autolink
   s = s.replace(/<br\s*\/?>/gi, ' ');
-  s = s.replace(/<\/?[A-Za-z][^>]*>/g, '');
+  // Tags are removed until none is left: one pass can leave a tag that two pieces form ("<<b>i>").
+  let before;
+  do {
+    before = s;
+    s = s.replace(/<\/?[A-Za-z][^>]*>/g, '');
+  } while (s !== before);
   s = s.replace(/\*\*|~~/g, '');
   // A single * or _ (or a double __) at the edge of a word is emphasis; one inside a word is text.
   s = s.replace(new RegExp(String.raw`(?<![${WORD_CHAR}])[*_]+|[*_]+(?![${WORD_CHAR}])`, 'gu'), '');
@@ -118,6 +123,7 @@ const HEADING = /^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
 const RULE = /^([-*_])(?:[ \t]*\1){2,}$/;
 const DEFINITION = /^ {0,3}\[(?!\^)[^\]]+\]:\s*\S/;
 const ITEM = /^\s*(?:[-*+]|\d+[.)])[ \t]+(.*)$/;
+const ONLY_TAGS = /^(?:<[^>]*>\s*)+$/; // a line that holds only tags
 
 /** The sentences of a whole page, in order: [{ line, words, text }]. `line` is where the sentence starts (1-based). */
 export function sentences(text) {
@@ -176,7 +182,7 @@ export function sentences(text) {
       trimmed.startsWith('{') || // an MDX expression or comment
       RULE.test(trimmed) ||
       (trimmed.startsWith('<!--') && trimmed.endsWith('-->')) ||
-      (trimmed.startsWith('<') && trimmed.endsWith('>') && trimmed.replace(/<[^>]*>/g, '').trim() === '') ||
+      ONLY_TAGS.test(trimmed) ||
       DEFINITION.test(s)
     ) {
       flush();

@@ -86,6 +86,12 @@ test('plainText cuts an inline tag and keeps the text inside it', () => {
   assert.equal(plainText('Use <Figure name="x" /> here'), 'Use here');
 });
 
+test('plainText cuts a tag that two pieces form, such as <<b>i>', () => {
+  assert.equal(plainText('a <<b>i> b'), 'a b');
+  assert.equal(plainText('a <<b>/i> b'), 'a b');
+  assert.equal(plainText('a <<<b>i>b> c'), 'a c');
+});
+
 test('plainText turns <br> into a space', () => {
   assert.equal(plainText('one<br>two'), 'one two');
   assert.equal(plainText('one<br/>two'), 'one two');
@@ -146,6 +152,35 @@ test('a one-line HTML comment is left out', () => {
 
 test('a line that is only a tag is left out and the text between such lines is counted', () => {
   assert.deepEqual(sentences(page('<Figure name="x">', 'A caption of three words.', '</Figure>')), [{ line: 2, words: 5, text: 'A caption of three words.' }]);
+});
+
+test('a line made only of several tags is left out and splits the paragraph there', () => {
+  for (const tags of ['<div class="note">', '<a> <b>', '</div>']) {
+    const found = sentences(page('First words here', tags, 'Second words here'));
+    assert.deepEqual(found, [
+      { line: 1, words: 3, text: 'First words here' },
+      { line: 3, words: 3, text: 'Second words here' },
+    ]);
+  }
+  assert.deepEqual(sentences(page('<div class="note">', '<a> <b>')), []);
+});
+
+test('a line that starts with a tag but also holds words is counted', () => {
+  assert.deepEqual(sentences('<b>Bold words here.</b>'), [{ line: 1, words: 3, text: 'Bold words here.' }]);
+  assert.deepEqual(sentences('<b>Bold</b> words here.'), [{ line: 1, words: 3, text: 'Bold words here.' }]);
+});
+
+test('ordinary inline tags do not change the words of a sentence', () => {
+  const tagged = sentences('A <b>word</b> in <span class="x">plain</span> text here.');
+  const bare = sentences('A word in plain text here.');
+  assert.deepEqual(tagged, bare);
+  assert.equal(tagged[0].words, 6);
+});
+
+test('a tag that two pieces form leaves no tag text in the sentence', () => {
+  const found = sentences('Key <<b>i> key <<b>/i> key.');
+  assert.deepEqual(found, [{ line: 1, words: 3, text: 'Key key key.' }]);
+  assert.equal(measure('Key <<b>i> key <<b>/i> key.').words, 3);
 });
 
 test('a link definition is left out', () => {
