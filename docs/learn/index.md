@@ -6,27 +6,27 @@ ritueel teaches first. These pages explain how to keep a root key safe, whatever
 
 ## Basics
 
-- [What is a root?](what-is-a-root.mdx): the key everything else hangs from, what goes wrong when it is lost or stolen, and five ideas about keys that the other pages use.
+- [What is a root?](what-is-a-root.mdx) The key everything else hangs from, and what goes wrong when it is lost or stolen. Five ideas about keys that the other pages use.
 
 ## Down the chain
 
-- [The custody chain](custody-chain.md): who or what holds each key from the root to the leaf, and four chains side by side.
-- [Private PKI](chain-private-pki.md): your own root, an intermediate for each environment, and how the root reaches every client.
-- [OpenPGP](chain-openpgp.md): the primary key, its subkeys, and how a verifier learns your fingerprint.
-- [SSH](chain-ssh.md): raw keys, an SSH certificate authority, and the list of CA keys that hosts trust.
+- [What is a custody chain?](custody-chain.md) Who or what holds each key from the root to the leaf, and four chains side by side.
+- [What is a private PKI?](chain-private-pki.md) Your own root, an intermediate for each environment, and how the root reaches every client.
+- [What does an OpenPGP custody chain look like?](chain-openpgp.md) The primary key, its subkeys, and how a verifier learns your fingerprint.
+- [How does SSH decide which key may log in?](chain-ssh.md) Raw keys, an SSH certificate authority, and the list of CA keys that hosts trust.
 
 ## Where a key lives
 
-- [How a YubiKey holds keys](how-a-yubikey-holds-keys.mdx): what is inside a YubiKey 5, how PIV, OpenPGP and FIDO2 differ, and what locks or wipes a card. Under it, [how passkeys work](how-passkeys-work.mdx): what a passkey is, how a sign-in goes, and what the PIN and the touch protect.
-- [How a KMS key works](how-a-kms-key-works.md): what an AWS KMS signing key is made of, what limits it, and how it compares with a card slot.
-- [A key in a file](a-key-in-a-file.mdx): what a key file is for, and how a passkey on a root card opens it.
-- [Choosing where a root lives](choosing-where-a-root-lives.mdx): two questions that pick a key file, a pair of root cards or a cloud key, and what each costs a year.
+- [How does a YubiKey hold keys?](how-a-yubikey-holds-keys.mdx) What is inside a YubiKey 5, how PIV, OpenPGP and FIDO2 differ, and what locks or wipes a card. Under it, the page [How do passkeys work?](how-passkeys-work.mdx) covers what a passkey is, how a sign-in goes, and what the PIN and the touch protect.
+- [How does a KMS key work?](how-a-kms-key-works.md) What an AWS KMS signing key is made of, what limits it, and how it compares with a card slot.
+- [What is a key file, and how is it opened?](a-key-in-a-file.mdx) What a key file is for, and how a passkey on a root card opens it.
+- [Where should a root key live?](choosing-where-a-root-lives.mdx) Two questions that pick a key file, a pair of root cards or a cloud key. What each costs a year.
 
 ## Side by side
 
-- [Several keys, one root](two-roots.md): why one root has more than one key, how the cards alternate, and how a key is added, moved, retired and revoked.
-- [The life of a root](life-of-a-root.md): create, sign, record, back up, re-sign, rotate, revoke, recover, in order.
-- [Revoke](revoke.md): lost or exposed a key? Make the certificate before you need it, and know what it reaches.
+- [Why does one root have several keys?](two-roots.md) How the cards alternate, and how a key is added, moved, retired and revoked.
+- [What happens to a root over its life?](life-of-a-root.md) Create, sign, record, back up, re-sign, rotate, revoke, recover, in order.
+- [What does revoking a key do?](revoke.md) Lost or exposed a key? Make the certificate before you need it, and know what it reaches.
 
 ## Goals
 
@@ -39,7 +39,7 @@ Each row starts from what you want to do, and names the chain, the keys, what ri
 | Your own OpenPGP key, to sign commits and documents and to decrypt what people send you | [OpenPGP](chain-openpgp.md) | A primary that only certifies, kept offline in an encrypted file. A signing subkey and an authentication subkey made on each day-to-day card. An encryption subkey made in software and loaded onto the card. | Adopts the primary or makes it, makes its revocation signature, binds the subkeys and renews them each year. Using the keys belongs to other tools ([record 0008](../decisions/0008-a-persons-own-key.md), rules 5, 7, 9 and 10; [record 0007](../decisions/0007-changing-and-losing-a-root.md), rule 21; [record 0001](../decisions/0001-what-ritueel-is.md), rule 13). | [OpenPGP](chain-openpgp.md), [A key in a file](a-key-in-a-file.mdx), [Revoke](revoke.md). Guide: [Your own OpenPGP key](../guides/personal-openpgp.md). |
 | SSH login with certificates | [SSH](chain-ssh.md) | A break-glass SSH CA key, held like a root key. The CA keys of a system stay with that system. | Holds the break-glass SSH CA key offline and builds the signed SSH CA key list for hosts ([record 0006](../decisions/0006-bundle-history-and-trust-files.md), rules 25 to 29). | [SSH](chain-ssh.md), then [Choosing](choosing-where-a-root-lives.mdx). Guide: [After a ceremony](../guides/after-a-ceremony.md#sshd). |
 
-A decision record is a file in `docs/decisions/` in the repository; [The design](../design.md) says what the records decide, and pages cite them for the reason behind a rule. Words with one fixed sense are in the [glossary](../glossary.md).
+A decision record is a file in `docs/decisions/` in the repository. [The design](../design.md) says what the records decide. Pages cite the records for the reason behind a rule. Words with one fixed sense are in the [glossary](../glossary.md).
 
 :::note[Design phase]
 ritueel has no release yet. Where a page says what a tool does, the tool is planned unless the page says it is built; the [roadmap](../roadmap.md) has the order.
