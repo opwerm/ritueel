@@ -225,10 +225,82 @@ func TestShapeIsTheTwoFilesByName(t *testing.T) {
 	if _, ok := personalset.Shape(ents[:1]); ok {
 		t.Error("one file is the shape")
 	}
-	f.write(f.fp[:39]+"0.pgp", []byte("x"))
+	// A third file, named as a certificate of another fingerprint, which is never the name of a file of the first.
+	f.write(otherFingerprint(f.fp)+".pgp", []byte("x"))
 	ents, _ = fsx.ReadDir(f.fs, f.dir)
 	if _, ok := personalset.Shape(ents); ok {
 		t.Error("three files are the shape")
+	}
+}
+
+// otherFingerprint is fp with its last digit changed and nothing else: 0 becomes 1 and any other digit becomes 0. So the result is
+// always 40 lower-case hexadecimal digits when fp is, it always differs from fp, and a file that it names is never a file of fp.
+func otherFingerprint(fp string) string {
+	last := "0"
+	if fp[len(fp)-1] == '0' {
+		last = "1"
+	}
+	return fp[:len(fp)-1] + last
+}
+
+// Fingerprints that are made up, one for each last digit: nothing is random here.
+func TestOtherFingerprintChangesTheLastDigitAndNothingElse(t *testing.T) {
+	for _, d := range "0123456789abcdef" {
+		fp := strings.Repeat("a1", 19) + "b" + string(d)
+		got := otherFingerprint(fp)
+		if len(got) != 40 {
+			t.Errorf("%s: %q has %d characters, want 40", fp, got, len(got))
+		}
+		if _, err := hex.DecodeString(got); err != nil || got != strings.ToLower(got) {
+			t.Errorf("%s: %q is not lower-case hexadecimal (%v)", fp, got, err)
+		}
+		if got[:39] != fp[:39] {
+			t.Errorf("%s: %q differs in the first 39 characters", fp, got)
+		}
+		if got[39] == fp[39] {
+			t.Errorf("%s: %q has the same last digit", fp, got)
+		}
+	}
+}
+
+// Two files of a fingerprint that ends in any digit, 0 and f among them, are the shape; a file of another fingerprint added to them is not.
+func TestShapeRefusesTheThirdFileOfAnotherFingerprintWhateverTheLastDigit(t *testing.T) {
+	for _, d := range "0123456789abcdef" {
+		fp := strings.Repeat("a1", 19) + "b" + string(d)
+		root := t.TempDir()
+		if err := os.Mkdir(filepath.Join(root, "set"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		fsys, err := fsx.OpenFS(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = fsys.Close() })
+		for _, name := range []string{fp + ".asc", fp + ".pgp"} {
+			if err := os.WriteFile(filepath.Join(root, "set", name), []byte("x"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		ents, err := fsx.ReadDir(fsys, "set")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, ok := personalset.Shape(ents); !ok || got != fp {
+			t.Errorf("%s: Shape of the two files = %q, %v", fp, got, ok)
+		}
+		if err := os.WriteFile(filepath.Join(root, "set", otherFingerprint(fp)+".pgp"), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		ents, err = fsx.ReadDir(fsys, "set")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(ents) != 3 {
+			t.Errorf("%s: the folder holds %d entries, want 3", fp, len(ents))
+		}
+		if got, ok := personalset.Shape(ents); ok {
+			t.Errorf("%s: Shape of three files = %q, true", fp, got)
+		}
 	}
 }
 
