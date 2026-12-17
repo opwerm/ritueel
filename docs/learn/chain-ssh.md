@@ -17,7 +17,7 @@ It is fine for one person and a few machines. It is the wrong shape for a team.
 
 ## An SSH CA
 
-With an SSH certificate authority (CA), a CA key signs a short statement. The statement says that this public key belongs to this user (or host), with these names, valid between these times. A host trusts the CA's public key once (`TrustedUserCAKeys`), and then accepts any user certificate it signed. A user trusts the CA for host keys once (`@cert-authority` in `known_hosts`) and stops guessing.
+With an SSH certificate authority (CA), a CA key signs a short statement. The statement says that this public key belongs to this user (or host), with these names, valid between these times. A host trusts the CA's public key once (`TrustedUserCAKeys`), and accepts any user certificate it signed. A user trusts the CA for host keys once (`@cert-authority` in `known_hosts`) and stops guessing.
 
 | | Raw keys | SSH CA |
 |---|---|---|
@@ -40,7 +40,7 @@ An SSH CA key is an *anchor*, not a chain. It signs certificates directly, and t
 | Break-glass CA | A second CA, for emergencies when the first is unavailable. | The holder, offline like a root. | A root card or cloud root. | Listed by the hosts, and used only by a ceremony. |
 | Certificate | A user's or host's key plus names and validity. | The user or host. | A hardware key, an agent, a disk. | Signed by the CA key. |
 
-Because hosts hold the CA's public key directly, rotating a CA key means updating every host. That is the one job an SSH CA key list does. It is a signed, versioned list of the CA keys a host should trust. Adding or removing a CA then becomes a change to the list, not a visit to every host.
+Because hosts hold the CA's public key directly, rotating a CA key means updating every host. That is the one job an SSH CA key list does. It is a signed, versioned list of the CA keys a host should trust. Adding or removing a CA becomes a change to the list, not a visit to every host.
 
 ## Where ritueel fits
 

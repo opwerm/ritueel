@@ -19,7 +19,7 @@ See [root and intermediate](root-and-intermediate.md) for the split. See [OpenPG
 
 ## How a verifier learns your fingerprint
 
-A signature proves that the key made it. It does not tell the verifier whose key it is. Four ways exist. You can combine them.
+A signature proves the key made it. It does not tell the verifier whose key it is. Four ways exist. You can combine them.
 
 | Way | How it works | Good for | Weak because |
 |---|---|---|---|
@@ -28,7 +28,7 @@ A signature proves that the key made it. It does not tell the verifier whose key
 | **A keyring package** | Your distribution ships the public keys as a package that a package manager installs and updates. | Software releases. | Needs a package and a pipeline; a verifier must install it from a trusted place first. |
 | **A key directory (WKD)** | A mail domain publishes the keys of its users at a standard address, found from the email address. | Email and mail-based identities. | Trusts the domain's web server and DNS. Its specification is still an Internet-Draft (version 22, July 2026), not an RFC. |
 
-For software releases, ritueel recommends the keyring package and a fingerprint published on the project's own site, and not the web of trust.
+For software releases, ritueel recommends the keyring package and a fingerprint published on the project's site, and not the web of trust.
 
 ## Which version of OpenPGP
 

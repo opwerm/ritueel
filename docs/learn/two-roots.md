@@ -35,7 +35,7 @@ If card B is lost in year 2, it never issues certificates 2. Card A signs them o
 
 ## What to expect from clients
 
-The effects below appear during an overlap. They also appear whenever a cross-certificate exists, that is, when one intermediate key has two certificates.
+The effects below appear during an overlap. They appear whenever a cross-certificate exists, that is, when one intermediate key has two certificates.
 
 - **A server presents one chain.** The chain holds the leaf and one certificate of the intermediate, issued by one root. Do not put both certificates of the intermediate in the same chain.
 - **Path building differs between libraries.** The OpenSSL command line takes the first intermediate whose name matches. It does not try the other one if that path fails. Go backtracks and tries both. The same family of bug is why OpenSSL 1.0.x broke when [a cross-signed root expired in 2021](https://openssl-library.org/post/2021-09-13-letsencryptrootcertexpire/). The reason: it preferred the chain it was sent over a valid path through its own trust store. A verifier that uses the OpenSSL command line should pass the chain it wants explicitly, or the root that matches it.
@@ -56,7 +56,7 @@ A root is built from one or more keys, in any key store. Cards and a cloud key m
 
 **Adding a key.** An active root key vouches for the new one. For X.509 it uses a cross-certificate. For OpenPGP it uses a certification of the new primary. Adding a root key is a two-card ceremony. A change of the root keys runs alone.
 
-**An overlap.** Old and new key are both active. The holder says how long it lasts, as a wanted end date. ritueel invents no default.
+**An overlap.** Old and new key are active. The holder says how long it lasts, as a wanted end date. ritueel invents no default.
 
 **Retiring a key.** ritueel leaves the retirement out of the plan until every declared delegation has a certificate or binding from another active key. That certificate or binding must be valid for 30 more days.
 

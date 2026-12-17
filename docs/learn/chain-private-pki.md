@@ -50,7 +50,7 @@ The hard part of a private PKI is not making the root. The hard part is getting 
 
 Check these commands and policies for your versions.
 
-In the design, ritueel builds what outsiders install: a *CA bundle* of the current roots, and a signed *root list* for systems that update themselves. A root change takes as long as the slowest client. So [moving from one root to another](transitions.md) needs an overlap, a time when both roots stay trusted. And every client you forgot is a client that breaks.
+In the design, ritueel builds what outsiders install: a *CA bundle* of the current roots, and a signed *root list* for systems that update themselves. A root change takes as long as the slowest client. So [moving from one root to another](transitions.md) needs an overlap, a time when both roots stay trusted. Every client you forgot is a client that breaks.
 
 ## Revocation
 
