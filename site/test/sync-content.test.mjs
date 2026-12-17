@@ -22,7 +22,7 @@ const generatedBefore = present(REAL_GENERATED);
 const { STARLIGHT_COMPONENTS, defaultRoot, frontMatter, parsePage, preparePages, rewriteMdxImports, syncContent } = await import(
   '../scripts/sync-content.mjs'
 );
-const { EDIT_BASE, PAGE_KEYS, pagesProblems } = await import('../lib/published.mjs');
+const { EDIT_BASE, PAGE_KEYS, githubUrl, pagesProblems } = await import('../lib/published.mjs');
 
 // --- helpers ---------------------------------------------------------------------------------
 
@@ -864,6 +864,194 @@ test('preparePages: an .mdx page with imports after the title has its imports re
     assert.equal(out.title, 'Figures here');
     assert.ok(out.data.equals(copyOf(file, 'Figures here', pages[file], body)));
     assert.ok(!out.data.toString('utf8').includes('# Figures here'), 'the H1 is not repeated');
+  });
+});
+
+// --- links in the pages ----------------------------------------------------------------------
+
+test('preparePages: a relative link to a published page becomes its address on the site', () => {
+  withTmp((tmp, root) => {
+    const list = ['glossary.md', 'guide/x.md', 'guide/index.md'];
+    makeRoot(
+      root,
+      {
+        'glossary.md': '# Glossary\n\nTerms.\n',
+        'guide/index.md': '# Guide\n\nTexts.\n',
+        'guide/x.md': '# X\n\nSee [the glossary](../glossary.md#term) and [the guide](index.md "Start").\n',
+      },
+      list,
+    );
+    const pages = pagesFor(list);
+    const out = preparePages({ root, pages });
+    const x = out.find((o) => o.file === 'guide/x.md');
+    assert.ok(x.data.equals(copyOf('guide/x.md', 'X', pages['guide/x.md'], 'See [the glossary](/glossary/#term) and [the guide](/guide/ "Start").\n')));
+  });
+});
+
+test('preparePages: a relative link to a file that is not published becomes its address on GitHub', () => {
+  withTmp((tmp, root) => {
+    makeRoot(root, { 'a.md': '# A\n\nSee [the notes](notes.md#why) and [the record](decisions/0007-example.md).\n', 'notes.md': '# Notes\n', 'decisions/0007-example.md': '# R\n' }, ['a.md']);
+    const pages = pagesFor(['a.md']);
+    const [out] = preparePages({ root, pages });
+    const body = `See [the notes](${githubUrl('notes.md')}#why) and [the record](${githubUrl('decisions/0007-example.md')}).\n`;
+    assert.ok(out.data.equals(copyOf('a.md', 'A', pages['a.md'], body)));
+  });
+});
+
+test('preparePages: an old-style site path to a published page is unchanged', () => {
+  withTmp((tmp, root) => {
+    const list = ['a.md', 'glossary.md'];
+    makeRoot(root, { 'a.md': '# A\n\nSee [the glossary](/glossary/#term) and [home](/) and [live](/status/).\n', 'glossary.md': '# G\n' }, list);
+    const pages = pagesFor(list);
+    const [out] = preparePages({ root, pages });
+    assert.ok(out.data.equals(copyOf('a.md', 'A', pages['a.md'], 'See [the glossary](/glossary/#term) and [home](/) and [live](/status/).\n')));
+  });
+});
+
+test('preparePages: links in a code fence and in inline code are not read', () => {
+  withTmp((tmp, root) => {
+    const body = 'Write `[x](gone.md)` like this:\n\n```md\n[x](gone.md)\n```\n';
+    makeRoot(root, { 'a.md': `# A\n\n${body}` }, ['a.md']);
+    const pages = pagesFor(['a.md']);
+    const [out] = preparePages({ root, pages });
+    assert.ok(out.data.equals(copyOf('a.md', 'A', pages['a.md'], body)));
+  });
+});
+
+test('preparePages: a link to nothing fails with the file and the real line number', () => {
+  withTmp((tmp, root) => {
+    // line 1 the title, lines 2 and 3 blank, line 4 text, line 5 blank, line 6 the link
+    makeRoot(root, { 'guide/x.md': '# X\n\n\nSome text.\n\nSee [it](gone.md#part).\n' }, ['guide/x.md']);
+    assert.throws(
+      () => preparePages({ root, pages: pagesFor(['guide/x.md']) }),
+      (e) => e instanceof Error && e.message === 'docs/guide/x.md: line 6: links to gone.md#part, and nothing is there',
+    );
+  });
+});
+
+test('preparePages: a link on the first line of the body has the number of that line in the file', () => {
+  withTmp((tmp, root) => {
+    makeRoot(root, { 'a.md': '# A\n\n\n[x](gone.md)\n' }, ['a.md']);
+    assert.throws(
+      () => preparePages({ root, pages: pagesFor(['a.md']) }),
+      (e) => e.message === 'docs/a.md: line 4: links to gone.md, and nothing is there',
+    );
+  });
+});
+
+test('preparePages: the line number of a link in a CRLF page is the line of the file', () => {
+  withTmp((tmp, root) => {
+    makeRoot(root, { 'a.md': '# A\r\n\r\n\r\nText.\r\n[x](gone.md)\r\n' }, ['a.md']);
+    assert.throws(
+      () => preparePages({ root, pages: pagesFor(['a.md']) }),
+      (e) => e.message === 'docs/a.md: line 5: links to gone.md, and nothing is there',
+    );
+  });
+});
+
+test('preparePages: a page that starts with blank lines still gives the line of the file', () => {
+  withTmp((tmp, root) => {
+    makeRoot(root, { 'a.md': '\n\n# A\n\n\n\n[x](gone.md)\n' }, ['a.md']);
+    assert.throws(
+      () => preparePages({ root, pages: pagesFor(['a.md']) }),
+      (e) => e.message === 'docs/a.md: line 7: links to gone.md, and nothing is there',
+    );
+  });
+});
+
+test('preparePages: the other problems of a page are reported with the file and the line', () => {
+  withTmp((tmp, root) => {
+    makeRoot(root, { 'a.md': '# A\n\nText.\n\n[ref]: x.md\n\n![p](pic.png)\n\n[t](<x.md>)\n\n<a href="x.md">x</a>\n' }, ['a.md']);
+    assert.throws(
+      () => preparePages({ root, pages: pagesFor(['a.md']) }),
+      (e) =>
+        e.message ===
+        [
+          'docs/a.md: line 5: a reference-style link definition; write the link in the text',
+          'docs/a.md: line 7: a picture next to the page is not supported yet',
+          'docs/a.md: line 9: a link target in angle brackets',
+          'docs/a.md: line 11: a relative address in HTML; write a Markdown link',
+        ].join('\n'),
+    );
+  });
+});
+
+test('preparePages: two pages with one problem each are both named in one failure', () => {
+  withTmp((tmp, root) => {
+    const list = ['ok.md', 'a.md', 'b/c.md'];
+    makeRoot(root, { 'ok.md': '# ok\n\nFine.\n', 'a.md': '# A\n\n\n[x](gone.md)\n', 'b/c.md': '# C\n\nText [y](../also-gone.md).\n' }, list);
+    let error;
+    try {
+      preparePages({ root, pages: pagesFor(list) });
+    } catch (e) {
+      error = e;
+    }
+    assert.ok(error instanceof Error, 'it must throw');
+    assert.equal(
+      error.message,
+      ['docs/a.md: line 4: links to gone.md, and nothing is there', 'docs/b/c.md: line 3: links to ../also-gone.md, and nothing is there'].join('\n'),
+    );
+  });
+});
+
+test('preparePages: a link problem is reported together with a problem of another kind', () => {
+  withTmp((tmp, root) => {
+    const list = ['a.md', 'noh1.md'];
+    makeRoot(root, { 'a.md': '# A\n\n[x](gone.md)\n', 'noh1.md': 'text\n' }, list);
+    let error;
+    try {
+      preparePages({ root, pages: pagesFor(list) });
+    } catch (e) {
+      error = e;
+    }
+    assert.ok(error instanceof Error, 'it must throw');
+    const lines = error.message.split('\n');
+    assert.equal(lines.length, 2, error.message);
+    assert.ok(lines.includes('docs/a.md: line 3: links to gone.md, and nothing is there'));
+    assert.ok(lines.some((l) => /^noh1\.md: the first line of text is not an H1/.test(l)));
+  });
+});
+
+test('syncContent: a link to nothing fails and the old folder stays', () => {
+  withTmp((tmp, root) => {
+    makeRoot(root, { 'a.md': '# A\n\n[x](gone.md)\n' }, ['a.md']);
+    put(root, 'site/src/content/docs/stale.md', 'stale\n');
+    assert.throws(() => syncContent({ root, pages: pagesFor(['a.md']) }), /^Error: docs\/a\.md: line 3: links to gone\.md, and nothing is there$/);
+    assert.deepEqual(listFiles(targetOf(root)), ['stale.md']);
+  });
+});
+
+test('preparePages: an .mdx page has its imports and its links rewritten', () => {
+  withTmp((tmp, root) => {
+    const file = 'guide/x.mdx';
+    const figure = join(root, 'site', 'src', 'components', 'Figure.astro');
+    const star = join(root, 'site', 'node_modules', '@astrojs', 'starlight', 'dist', 'components.ts');
+    const text =
+      '# T\n\n' +
+      `import Figure from '${fromSource(file, figure, root)}';\n` +
+      `import { Card } from "${fromSource(file, star, root)}"\n\n` +
+      'See [the glossary](../glossary.md#term), [the notes](../notes.md) and [a site path](/glossary/).\n\n<Figure />\n';
+    makeRoot(root, { [file]: text, 'glossary.md': '# G\n', 'notes.md': '# N\n' }, [file, 'glossary.md']);
+    const pages = pagesFor([file, 'glossary.md']);
+    const [out] = preparePages({ root, pages });
+    const body =
+      `import Figure from '${fromCopy(file, figure, root)}';\n` +
+      `import { Card } from "${STARLIGHT_COMPONENTS}"\n\n` +
+      `See [the glossary](/glossary/#term), [the notes](${githubUrl('notes.md')}) and [a site path](/glossary/).\n\n<Figure />\n`;
+    assert.equal(out.file, file);
+    assert.ok(out.data.equals(copyOf(file, 'T', pages[file], body)));
+  });
+});
+
+test('preparePages: a link to nothing in an .mdx page is reported with its real line', () => {
+  withTmp((tmp, root) => {
+    const file = 'x.mdx';
+    const text = `# T\n\n\nimport Figure from '${fromSource(file, join(root, 'site', 'src', 'components', 'Figure.astro'), root)}';\n\nText [a](gone.mdx).\n`;
+    makeRoot(root, { [file]: text }, [file]);
+    assert.throws(
+      () => preparePages({ root, pages: pagesFor([file]) }),
+      (e) => e.message === 'docs/x.mdx: line 6: links to gone.mdx, and nothing is there',
+    );
   });
 });
 

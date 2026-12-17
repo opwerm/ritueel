@@ -111,6 +111,35 @@ test('the five case pages are splash pages with the landing flow, and no other p
   assert.deepEqual([...landing].sort(), [...CASE_PAGES].sort());
 });
 
+// Pages link a file by a path relative to it; only this page keeps site paths on purpose.
+const SITE_PATHS_KEPT = 'reference/hand-off-contract.md';
+
+test('no published page links a site path, except / and the status page and the demo, and the one page that keeps them', () => {
+  for (const file of list) {
+    if (file === SITE_PATHS_KEPT) continue;
+    let fence = null;
+    source(file)
+      .split(/\r?\n/)
+      .forEach((line, i) => {
+        const mark = /^\s*(`{3,}|~{3,})/.exec(line);
+        if (fence) {
+          if (mark && mark[1][0] === fence[0] && mark[1].length >= fence.length) fence = null;
+          return;
+        }
+        if (mark) {
+          fence = mark[1];
+          return;
+        }
+        for (const m of line.replace(/`+[^`]*`+/g, '').matchAll(/\]\(\s*<?([^)\s>]*)/g)) {
+          const target = m[1];
+          if (!target.startsWith('/')) continue;
+          const allowed = target === '/' || target.startsWith('/status/') || target.startsWith('/demo/');
+          assert.ok(allowed, `docs/${file}: line ${i + 1}: ${target} is a site path; link the file by its relative path`);
+        }
+      });
+  }
+});
+
 test('the start page has a hero with a title and a tagline, and the copy writes it as JSON', () => {
   const hero = pages['index.mdx'].hero;
   assert.ok(hero && typeof hero === 'object', 'index.mdx has no hero');
