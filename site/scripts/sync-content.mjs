@@ -21,7 +21,7 @@
 // left alone when a page cannot be prepared.
 //
 // usage: site/scripts/sync-content.mjs   (from anywhere; takes no argument)
-import { lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { publishedDocs } from '../lib/published.mjs';
@@ -135,6 +135,26 @@ function clearTarget(root) {
   return target;
 }
 
+// Reads docs/<file> and returns its bytes, or throws with a message that names the page. The file
+// is opened one time. The look (is it a file?) and the read both use that open file, so nothing can
+// change between the look and the read. The open does not wait (a named pipe would wait for a
+// writer), and an entry that cannot be opened for reading at all (a socket) is not a file.
+function readPage(from, file) {
+  let fd;
+  try {
+    fd = openSync(from, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+  } catch (e) {
+    if (e.code === 'ENXIO') throw new Error(`${file}: docs/${file} is not a file`);
+    throw new Error(`${file}: listed in site/published.txt, but docs/${file} does not exist`);
+  }
+  try {
+    if (!fstatSync(fd).isFile()) throw new Error(`${file}: docs/${file} is not a file`);
+    return readFileSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
+
 /**
  * Copies the pages of <root>/site/published.txt from <root>/docs/ to <root>/site/src/content/docs/,
  * after emptying that folder. `root` defaults to the repository root. Returns the copied paths
@@ -153,14 +173,7 @@ export function syncContent({ root = defaultRoot() } = {}) {
   for (const file of list) {
     try {
       const from = join(docs, file);
-      let st;
-      try {
-        st = statSync(from);
-      } catch {
-        throw new Error(`${file}: listed in site/published.txt, but docs/${file} does not exist`);
-      }
-      if (!st.isFile()) throw new Error(`${file}: docs/${file} is not a file`);
-      let data = readFileSync(from);
+      let data = readPage(from, file);
       if (file.endsWith('.mdx')) {
         const text = data.toString('utf8');
         if (!Buffer.from(text, 'utf8').equals(data)) throw new Error(`${file}: not valid UTF-8`);
