@@ -2,7 +2,8 @@
 // astro.config.mjs, src/content.config.ts, the scripts and the tests all import it.
 //
 // The list is site/published.txt. The decision records are working material like the reference
-// pages: they have no page, and their old addresses are redirects (site/old-records.txt).
+// pages: they have no page, and nothing else stands in for one. An unpublished file of docs/ has
+// no page either; its old address answers with the not-found page.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 export const GITHUB_DOCS = 'https://github.com/truvity/ritueel/blob/main/docs/';
 
 // Addresses of the site that are not a file of docs/ and are served as they are: the live status
-// page, the demo and the Worker's data. Nothing may redirect from them.
+// page, the demo and the Worker's data.
 export const OTHER_ADDRESSES = ['/status/', '/demo/'];
 
 /**
@@ -94,6 +95,21 @@ export function isPublished(file, root = repoRoot()) {
   let set = cache.get(root);
   if (!set) cache.set(root, (set = new Set(publishedDocs(root))));
   return set.has(file);
+}
+
+// A file that could be a page of docs/ at all: not a decision record, not the decisions folder,
+// and no part of its path starts with an underscore.
+const isPageFile = (file) =>
+  !isRecord(file) && !file.startsWith('decisions/') && !file.split('/').some((part) => part.startsWith('_'));
+
+/**
+ * The files of docs/ that the site does not publish: those that could be a page and are not on
+ * the list. Each has no page, no search entry and no sitemap entry, and its old address answers
+ * with the not-found page.
+ */
+export function unpublishedFiles(root = repoRoot()) {
+  const published = new Set(publishedDocs(root));
+  return docsFiles(root).filter((f) => isPageFile(f) && !published.has(f));
 }
 
 /**

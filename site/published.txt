@@ -1,16 +1,15 @@
 # The pages of docs/ that the site publishes: one path per line, relative to docs/, with its
 # extension. A file of docs/ that is not listed here stays in the repository, at its path, as the
-# design's working material; it gets no page, no search entry and no sitemap entry. Its old
-# address answers with a redirect to the same file on GitHub, and a link to it from a published
-# page is written as a link to that file (site/lib/docs-links.mjs).
+# design's working material; it gets no page, no search entry, no sitemap entry and no redirect:
+# its old address answers with the not-found page. A link to it from a published page is written
+# as a link to that file on GitHub (site/lib/docs-links.mjs).
 #
 # The decision records (docs/decisions/NNNN-*.md, without the template) are working material like
 # the reference pages: they have no page, are not listed, and a link to one is a link to its file on
-# GitHub. The old addresses of the first eighteen records redirect to the files at one commit
-# (site/old-records.txt); the design page, design.md, says in brief what the records decide.
+# GitHub. The design page, design.md, says in brief what the records decide.
 #
-# To publish a page again, add its line here and run `just site-redirects`. The sidebar slugs in
-# astro.config.mjs, ui/src/links.test.ts and site/scripts/gen-redirects.mjs read this file too.
+# To publish a page again, add its line here; there is no other step. The sidebar slugs in
+# astro.config.mjs, ui/src/links.test.ts and site/lib/published.mjs read this file too.
 # A line that names no file, a duplicate, a record or a file whose name starts with `_` fails.
 
 index.mdx

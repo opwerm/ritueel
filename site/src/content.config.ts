@@ -11,7 +11,7 @@ import { publishedDocs } from '../lib/published.mjs';
 // docs/decisions are their own collection: their front matter is not the site's, and they are
 // indexed for counting (the status page), not rendered: they have no page. The docs collection holds
 // only the pages of site/published.txt: a file of docs/ that is not listed has no page (it stays
-// in the repository, and its old address redirects to it on GitHub).
+// in the repository, but it has no page, and its old address answers with the not-found page).
 const docsRoot = fileURLToPath(new URL('../../docs', import.meta.url));
 
 export const collections = {

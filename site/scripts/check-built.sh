@@ -25,10 +25,10 @@ for f in index.html 404.html sitemap-index.xml robots.txt \
   [ -s "$dist/$f" ] || bad "missing or empty: $f"
 done
 
-# Nothing else of docs/ is built: a page of an address that gen-redirects.mjs --list names (a file of
+# Nothing else of docs/ is built: a page of an address that list-unpublished.mjs names (a file of
 # docs/ that site/published.txt does not list) has no HTML page and no sitemap entry.
-unpublished=$(site/scripts/gen-redirects.mjs --list) || bad "site/scripts/gen-redirects.mjs --list failed"
-[ -n "$unpublished" ] || bad "gen-redirects.mjs --list names no unpublished page, so the check of unpublished pages proves nothing"
+unpublished=$(node site/scripts/list-unpublished.mjs) || bad "site/scripts/list-unpublished.mjs failed"
+[ -n "$unpublished" ] || bad "list-unpublished.mjs names no unpublished page, so the check of unpublished pages proves nothing"
 ls "$dist"/sitemap-*.xml >/dev/null 2>&1 || bad "no sitemap file in $dist"
 grep -qF '<loc>https://ritueel.id/learn/</loc>' "$dist"/sitemap-*.xml 2>/dev/null || bad "the sitemap lacks https://ritueel.id/learn/"
 while read -r addr; do
@@ -144,45 +144,12 @@ fi
 # "Edit page" links: each one is a file in this checkout (and the page's own source).
 site/scripts/check-edit-links.mjs "$dist" || bad "an edit link does not point at its file in the repository (above)"
 
-# The decision records have no page: nothing is built under decisions/ (the old addresses are
-# redirects, and the design page says what the records decide).
+# The decision records have no page: nothing is built under decisions/ (the design page says what
+# the records decide).
 [ ! -e "$dist/decisions" ] || bad "decisions/ is built: the records have no pages"
 
-# The redirects file reached the output. A rule that leads to a page of docs/ which is not published
-# is a 302 to that file on GitHub, and the file exists in this checkout; a rule that leads to an old
-# decision record is a 301 to that file at a fixed commit, and the file is named in site/old-records.txt;
-# any other rule is a 301 to a built page. A source is never a built page (a redirect is followed even where a page exists) and
-# no source appears twice.
-if [ -s "$dist/_redirects" ]; then
-  seen=$'\n'
-  gh=https://github.com/truvity/ritueel/blob/main/docs/
-  pinned='^https://github\.com/truvity/ritueel/blob/[0-9a-f]{40}/docs/decisions/(.+)$'
-  while read -r from to code; do
-    case "$from" in ''|'#'*) continue ;; esac
-    case "$seen" in *$'\n'"$from"$'\n'*) bad "_redirects: $from is the source of two rules" ;; esac
-    seen+="$from"$'\n'
-    [ ! -e "$dist${from%/}/index.html" ] || bad "_redirects: $from is a built page, which a redirect would hide"
-    if [[ "$to" =~ $pinned ]]; then
-      [ "$code" = 301 ] || bad "_redirects: $from points to an old record at a commit and must be a 301, not a $code"
-      grep -qE "^[0-9]{4}-[a-z0-9-]+ ${BASH_REMATCH[1]//./\\.}\$" site/old-records.txt || bad "_redirects: $from points to ${BASH_REMATCH[1]}, which site/old-records.txt does not name"
-      continue
-    fi
-    case "$to" in
-      "$gh"*)
-        [ "$code" = 302 ] || bad "_redirects: $from points to a file on GitHub and must be a 302, not a $code"
-        file=${to#"$gh"}; file=${file%%#*}
-        [ -f "docs/$file" ] || bad "_redirects: $from points to docs/$file, which is not a file of this checkout"
-        ;;
-      *)
-        [ "$code" = 301 ] || bad "_redirects: $from points to a built page and must be a 301, not a $code"
-        target=${to%%#*}
-        [ -s "$dist${target%/}/index.html" ] || bad "_redirects: $from points to $to, which is not a built page"
-        ;;
-    esac
-  done < "$dist/_redirects"
-else
-  bad "no _redirects: site/public/_redirects did not reach the output"
-fi
+# The site keeps no redirects: an old address answers with the not-found page.
+[ ! -e "$dist/_redirects" ] || bad "$dist/_redirects exists: the site keeps no redirects"
 
 # The links of the built pages into the repository (the files the pages link on GitHub, the rewritten
 # ones among them): each file exists, and each #anchor of a Markdown file is one of its headings.
