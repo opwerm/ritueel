@@ -6,12 +6,20 @@
 // Astro 7 renders Markdown with Satteri, not remark: the plugin below is a Satteri mdast plugin,
 // added to the processor by an integration in astro.config.mjs (it must come before starlight(),
 // so that the link validator sees the links after the rewrite).
-import { realpathSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { join, posix, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fileOfPath, githubUrl, isPublished, repoRoot } from './published.mjs';
 
 const defaults = () => ({ docsRoot: join(repoRoot(), 'docs'), isPublished: (file) => isPublished(file) });
+
+// The path of `real` below the folder `base` (both real paths), with forward slashes; undefined
+// when `real` is `base` itself or lies outside it.
+function under(base, real) {
+  const rel = relative(base, real);
+  if (rel === '' || rel.startsWith('..') || rel.split(sep).includes('..')) return undefined;
+  return rel.split(sep).join('/');
+}
 
 /**
  * The href to write for `href`, found in the docs file `sourceFile` (a path relative to docs/).
@@ -55,14 +63,19 @@ export function docsLinksMdastPlugin(fileURL, ctx = defaults()) {
   if (!fileURL) return undefined;
   let file;
   try {
-    // The docs collection is read through the link site/src/content/docs; the decisions
-    // collection through docs/decisions itself. Both resolve to the real folder.
-    const rel = relative(realpathSync(ctx.docsRoot), realpathSync(fileURLToPath(fileURL)));
-    if (rel === '' || rel.startsWith('..') || rel.split(sep).includes('..')) return undefined;
-    file = rel.split(sep).join('/');
+    // The docs collection is read from the copies in site/src/content/docs (made by
+    // site/scripts/sync-content.mjs); the decisions collection from docs/decisions itself. A
+    // copy has the path of its source, so both give the file's path relative to docs/.
+    const real = realpathSync(fileURLToPath(fileURL));
+    file = under(realpathSync(ctx.docsRoot), real);
+    if (file === undefined) {
+      const copies = join(ctx.docsRoot, '..', 'site', 'src', 'content', 'docs');
+      file = existsSync(copies) ? under(realpathSync(copies), real) : undefined;
+    }
   } catch {
     return undefined;
   }
+  if (file === undefined) return undefined;
   const fix = (node, context) => {
     const to = rewriteHref(node.url, file, ctx);
     if (to !== node.url) context.setProperty(node, 'url', to);

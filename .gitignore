@@ -15,11 +15,13 @@ coverage.*
 go.work
 go.work.sum
 
-# Website (Astro Starlight source is site/; only its build output is ignored)
+# Website (Astro Starlight source is site/; only its build output and generated files are ignored)
 /site/dist/
 /site/.astro/
 /site/.wrangler/
 /site/wrangler.deploy.json
+# The copies of the published pages: made by site/scripts/sync-content.mjs before each build, from docs/
+/site/src/content/docs/
 # The demo of the local page: a build product of `just ui-demo`, served at /demo/
 /site/public/demo/
 .lycheecache

@@ -4,8 +4,9 @@
 //
 // And it points each page's "Edit page" link at the file in the repository. Starlight builds
 // the link from `editLink.baseUrl` plus the entry's path from the site directory,
-// `src/content/docs/<id>.md`; that directory is a symlink to the repository's docs/, so the
-// file on GitHub is `docs/<id>.md` (or .mdx). No baseUrl can drop the middle of that path. A
+// `src/content/docs/<id>.md`; that directory holds copies of the repository's docs/ pages
+// (site/scripts/sync-content.mjs), so the file on GitHub is `docs/<id>.md` (or .mdx). No baseUrl
+// can drop the middle of that path. A
 // link set in a page's own `editUrl` is left alone; the generated pages have none.
 // site/scripts/check-edit-links.mjs checks the result in the built site.
 import { defineRouteMiddleware } from '@astrojs/starlight/route-data';
@@ -24,8 +25,8 @@ type TocItem = { children?: TocItem[] };
 const countHeadings = (items: TocItem[]): number =>
   items.reduce((n, item) => n + 1 + countHeadings(item.children ?? []), 0);
 
-// The symlink the docs collection is loaded through (src/content.config.ts), and where it
-// points in the repository.
+// The folder the docs collection is loaded from (src/content.config.ts), and where the same
+// pages live in the repository.
 const CONTENT_DIR = 'src/content/docs/';
 const REPO_DIR = 'docs/';
 
