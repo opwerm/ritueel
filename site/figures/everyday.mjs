@@ -1,5 +1,5 @@
 // Four things (a web page, a signed tag, a release file, a server login) and the root each one ends at.
-// The page "What is a root?" shows it under its first sentence. Each panel says in one short note how its
+// The page "What is a root?" shows it under its first paragraph. Each panel says in one short note how its
 // thing ends at a root; the bar under the panels says that each has its own and how a root is used.
 // The words are the page's own and the records':
 //   Web page: the page "What is a root?" (a browser follows signatures to a root it already holds);

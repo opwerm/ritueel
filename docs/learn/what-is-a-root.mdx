@@ -2,13 +2,11 @@
 
 import Figure from '../../site/src/components/Figure.astro';
 
-Trust has to start somewhere. Four things end at a root.
+A **root** is what outsiders trust without further proof. Other keys are trusted because it certifies or binds them. Trust has to start somewhere. Four things end at a root.
 
 <Figure name="everyday">
   All four end at a root. If a root is lost or stolen, what ends at it is at risk.
 </Figure>
-
-A **root** is what outsiders trust without further proof. Other keys are trusted because it certifies or binds them.
 
 ## Keys from zero
 
@@ -18,7 +16,7 @@ This page assumes nothing. The other pages of Learn use five ideas without stopp
 
 **Signature.** A signature is made from some data and a private key. A signature proves that the key made it. It does not say whose key it is. Example: a project signs a release, and a user checks the signature with the public key the project published.
 
-**Digest and fingerprint.** A digest is a short number made from data. The same data always gives the same digest, and changed data gives another one. Programs usually sign the digest and not the data, so a card or a cloud key signs what it is given and cannot show what the digest stands for. A fingerprint is the digest of a public key, which people compare to know that they hold the right key. Example: an OpenPGP primary key is known by its fingerprint of 40 hexadecimal characters.
+**Digest and fingerprint.** A digest is a short number made from data. The same data always gives the same digest, and changed data gives another one. Programs usually sign the digest and not the data. So a card or a cloud key signs what it is given and cannot show what the digest stands for. A fingerprint is the digest of a public key, which people compare to know that they hold the right key. Example: an OpenPGP primary key is known by its fingerprint of 40 hexadecimal characters.
 
 **Certificate.** A certificate is a public key together with a name, signed by another key. The signature says: this key belongs to this name. Example: a root certificate carries the name of the root and is signed by the root's own key. The certificate of an intermediate is signed by the root.
 
@@ -51,3 +49,7 @@ Three facts make a root unlike any other key.
 - **Expired unnoticed.** A root with a fixed end date runs out on a bad day.
 
 Most of what the rest of Learn explains is a way to avoid one of these four. Next: [the custody chain](custody-chain.md).
+
+## Sources
+
+Last checked: 2026-12-17.
