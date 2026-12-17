@@ -12,6 +12,11 @@
 #   private key of the read-only GitHub App the Worker reads as) and the variable
 #   RITUEEL_STATUS_APP_CLIENT_ID. A pull request never runs it: this workflow has no
 #   pull_request trigger.
+# - `published` runs after `deploy`, on `main` only, with no environment and no secret. It asks
+#   https://ritueel.id/build.json until the site names the commit and the run of this deploy
+#   (40 tries, 15 seconds apart), then fetches the pages every visitor needs. It fails when the
+#   deploy failed or the site never serves this build. It passes without checking when the
+#   deploy was skipped because the environment `cloudflare` is not set up yet.
 #
 # Until the token exists the deploy job says so in a notice and skips, and `main` stays
 # green. Once it exists, the other secrets are required: the job fails in seconds, naming the
@@ -72,6 +77,10 @@ jobs:
     concurrency:
       group: cloudflare-deploy
       cancel-in-progress: false
+    outputs:
+      ready: ${{ steps.gate.outputs.ready }}
+      commit: ${{ steps.stamp.outputs.commit }}
+      run: ${{ steps.stamp.outputs.run }}
     steps:
       # Decide in seconds, and without printing a value, whether the environment is set up.
       # An empty token is the expected state until the Worker exists: skip with a notice.
@@ -111,10 +120,16 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
       - name: Stamp the build
+        id: stamp
         if: ${{ steps.gate.outputs.ready == 'true' }}
         run: |
-          jq -nc --arg commit "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" '{commit: $commit, run: $run}' > site/dist/build.json
+          commit="$GITHUB_SHA"
+          run="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          built_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          jq -nc --arg commit "$commit" --arg run "$run" --arg built_at "$built_at" '{commit: $commit, run: $run, built_at: $built_at}' > site/dist/build.json
           cat site/dist/build.json
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
       # Free plan: 20,000 asset files per Worker version.
       - name: Fewer than 20,000 asset files
         if: ${{ steps.gate.outputs.ready == 'true' }}
@@ -144,3 +159,56 @@ jobs:
           trap 'rm -f "$secrets"' EXIT
           jq -n '{GITHUB_APP_CLIENT_ID: env.GITHUB_APP_CLIENT_ID, GITHUB_APP_PRIVATE_KEY: env.GITHUB_APP_PRIVATE_KEY}' > "$secrets"
           devbox run -- just site-deploy "$secrets"
+
+  # A green deploy says that Cloudflare accepted the upload, not that the site serves it. This
+  # job asks the live site. The query string changes on each try because the edge may cache
+  # the file, and the cache key includes the query string.
+  published:
+    name: published (the site serves this build)
+    needs: [build, deploy]
+    if: ${{ !cancelled() && needs.build.result == 'success' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DEPLOY: ${{ needs.deploy.result }}
+      READY: ${{ needs.deploy.outputs.ready }}
+      COMMIT: ${{ needs.deploy.outputs.commit }}
+      RUN: ${{ needs.deploy.outputs.run }}
+    steps:
+      - name: The site serves this build
+        run: |
+          set -eu
+          if [ "$DEPLOY" != "success" ]; then
+            echo "::error::the deploy did not succeed (result: $DEPLOY), so the site has not moved"
+            exit 1
+          fi
+          if [ "$READY" != "true" ]; then
+            echo "::notice title=Nothing to check::nothing was deployed because the environment cloudflare is not set up yet, so there is nothing to check"
+            exit 0
+          fi
+          found=0
+          for i in $(seq 1 40); do
+            body=$(curl -fsS --max-time 20 "https://ritueel.id/build.json?run=$RUN-$i" || true)
+            got_commit=$(printf '%s' "$body" | jq -r '.commit // empty' 2>/dev/null || true)
+            got_run=$(printf '%s' "$body" | jq -r '.run // empty' 2>/dev/null || true)
+            if [ "$got_commit" = "$COMMIT" ] && [ "$got_run" = "$RUN" ]; then
+              echo "try $i of 40: the site serves $got_commit (run $got_run)"
+              found=1
+              break
+            fi
+            echo "try $i of 40: the site serves ${got_commit:-nothing} (run ${got_run:-none}), wanted $COMMIT (run $RUN)"
+            [ "$i" -eq 40 ] || sleep 15
+          done
+          if [ "$found" -ne 1 ]; then
+            echo "::error::after 40 tries the site does not serve the commit $COMMIT (run $RUN)"
+            exit 1
+          fi
+          failed=0
+          for path in / /robots.txt /favicon.svg /sitemap-index.xml /pagefind/pagefind.js /status/; do
+            if ! curl -fsS --max-time 20 -o /dev/null "https://ritueel.id${path}?run=$RUN"; then
+              echo "::error::https://ritueel.id$path does not answer"
+              failed=1
+            fi
+          done
+          [ "$failed" -eq 0 ] || exit 1
+          echo "published: $COMMIT (run $RUN)"
