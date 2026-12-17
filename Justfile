@@ -71,6 +71,22 @@ site-render dir='':
 site-fit:
     site/scripts/check-fit.mjs site/dist
 
+# Compare two built sites (site/scripts/diff-dist.mjs): `base` is the older build, `head` the newer
+# (site/dist by default). It prints a Markdown report whose first line says whether the built output
+# is identical or how many files changed, were added or were removed; with `report`, the same text is
+# also written to that file. The recipe's exit code is the script's: 0 identical, 1 different, 2 it
+# could not judge. No build, no network and no Chrome needed. The pull request workflow site-diff.yaml
+# runs it and reports; it judges nothing.
+[no-exit-message]
+site-diff base head='site/dist' report='':
+    site/scripts/diff-dist.mjs {{ quote(base) }} {{ quote(head) }} {{ if report != '' { '--report ' + quote(report) } else { '' } }}
+
+# Pictures of a few pages (site/scripts/take-pictures.mjs): PNG files of the built site in `dist`
+# (site/dist by default), saved in the folder `out`, taken in headless Chrome. Needs `just site-build`
+# and Chrome or Chromium (CHROME, or on PATH), like `just site-fit`.
+site-pictures out dist='site/dist':
+    site/scripts/take-pictures.mjs {{ quote(dist) }} {{ quote(out) }}
+
 # The Worker's dry-run deploy: `wrangler deploy --dry-run` on the built site in site/dist, which
 # also bundles the Worker. It uploads nothing and needs no Cloudflare credential. Needs
 # `just site-build`.
