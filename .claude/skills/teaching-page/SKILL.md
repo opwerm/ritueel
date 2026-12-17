@@ -18,5 +18,5 @@ Checklist:
 - [ ] A drill says what the learner starts with, what they do and how they know it worked, on test keys.
 - [ ] If the page moved or was renamed, every link to it is updated; its old address answers with the not-found page, and there is no redirect line.
 - [ ] A page is `.md`; `.mdx` is only for a page that places components ("Page format" in `docs/contributing/pages.md`, checked by `just check-mdx-pages`).
-- [ ] A published page has no front matter and its first line is `# Title`; its entry in `site/pages.mjs` has a `description` of 40 to 160 characters. Links use site paths with a trailing slash.
+- [ ] A published page has no front matter and its first line is `# Title`; its entry in `site/pages.mjs` has a `description` of 40 to 160 characters. Links to pages are relative paths to the file, such as `../glossary.md#root`.
 - [ ] `devbox run -- just check-rules`, `site-lint` and `site-build` pass; then follow `docs/contributing/workflow.md`.

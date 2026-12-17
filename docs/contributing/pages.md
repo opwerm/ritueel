@@ -81,9 +81,11 @@ A page made of many short sections can ask to show them in rows of two from 100 
 
 ## Links
 
-A link to another page uses its site path with a trailing slash, `/learn/key-stores/`. A link to a heading, on the same page or another, uses the full form `/learn/key-stores/#choosing`: the link check is strict and resolves both.
+A link to another page is a relative link to its Markdown file, anchor kept: `key-stores.md` in the same folder, `../glossary.md#root` in another. It works on GitHub as written. A link to a heading on the same page is `#choosing`.
 
-Write this site path form for every page, published or not. The build rewrites a link to a page that is not published into a link to its file on GitHub, anchor kept (`site/lib/docs-links.mjs`), so a link comes back to the site by itself when the page is published. `site/scripts/check-github-links.mjs` checks that the file and the heading of each rewritten link exist.
+Write this form for every page, published or not. The build (`site/lib/links.mjs`) gives a published page its site address, and a page that is not published, any other file or a folder its address on GitHub. A link comes back to the site by itself when the page is published. `site/scripts/check-github-links.mjs` checks that the file and the heading of each GitHub link exist.
+
+Three addresses stay site paths, because no Markdown file is behind them: `/` (the start page), `/status/` and `/demo/`. The build stops, and names the file and the line, on a link to nothing, a reference-style definition (`[label]: target`), a target in angle brackets, a picture file next to the page and a relative address in raw HTML (`href="x.md"`).
 
 ## Start page and case pages
 
@@ -147,7 +149,7 @@ The `site-change` skill is the checklist for a change to `site/`, `site/public/`
 - **The Worker runs first for `/api/*` only.** Every other request is a static asset and never invokes the Worker, which keeps the site off the Free plan's daily Worker request limit. Never widen `assets.run_worker_first` in `site/wrangler.jsonc`, and never turn on Workers Cache. The page script of the live status stays a file of this site (`vite.build.assetsInlineLimit` is 0), so the Content-Security-Policy needs no new entry.
 - **No remote assets:** no font, script, image, style or embed from another host. Use inline SVG, or a CC0 icon (for example from simple-icons) inlined and used only to name the product it stands for, or an asset in the repository.
 - **Edit links point at the real file.** `site/scripts/sync-content.mjs` writes the "Edit page" URL of each page as `editUrl`, the file `docs/<id>.md` (or `.mdx`), and `site/scripts/check-edit-links.mjs` (run by `check-built.sh`) fails when a link in the built site is not a file in the checkout or not the source of its page. Do not point `editLink.baseUrl` back at `docs/`.
-- **A moved or renamed page** gets no redirect line: every link to it is updated in the same pull request, and the old address answers with the not-found page. A page that is not published has no page and no redirect; a link to it from a published page is written as a link to its file on GitHub.
+- **A moved or renamed page** gets no redirect line: every link to it is updated in the same pull request, and the old address answers with the not-found page. A page that is not published has no page and no redirect; a link to it from a published page is a relative link to its file, and the build turns it into a link to the file on GitHub.
 - **Link checking is bounded.** `lychee` runs with a timeout, bounded retries, a limit on redirects and a wall-clock `timeout` around the whole run, and with `-v` so a stall names its URL. A host that loops on redirects, such as `www.rfc-editor.org`, is excluded in `lychee.toml`. A job that runs past its usual time is a finding: cancel one run, read its log, fix the bound, then rerun.
 - **A strict build fails on one warning.** A slow external fetch is such a warning. Retry that one failure; keep strict mode for everything else.
 - **Rerunning an old run uses its old merge commit** and so its old configuration. After a fix lands on `main`, a stuck pull request needs a fresh push or a rebuilt branch ([Branches and pull requests](/contributing/workflow/#rebuild-instead-of-rewriting)).
