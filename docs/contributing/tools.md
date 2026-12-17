@@ -184,9 +184,9 @@ Add the folder in two places of the `Justfile`: the variable `go_packages`, and 
 
 ## The site
 
-The site is built from `docs/` and `site/` with Astro Starlight, and every page is prerendered into static files in `site/dist`. `docs/` is linked into the site at `site/src/content/docs`, so a page reads the same on GitHub as on ritueel.id. The decision records are counted by the site (status page) and not rendered.
+The site is built from `docs/` and `site/` with Astro Starlight, and every page is prerendered into static files in `site/dist`. `site/scripts/sync-content.mjs` copies the pages of `site/published.txt` from `docs/` into `site/src/content/docs` before each build, so a page reads the same on GitHub as on ritueel.id. Git ignores the copies, so write a page in `docs/` only. The decision records are counted by the site (status page) and not rendered.
 
-- `just site-dev` serves it on `http://localhost:4321` with live reload.
+- `just site-dev` serves it on `http://localhost:4321` with live reload. It makes the copies once, when it starts, so start it again to see an edit to a page in `docs/`.
 - `just site-build` makes the strict build, the same build CI checks.
 - **Published pages.** `site/published.txt` is the allowlist; the docs collection loads only those files. Links from them to other pages of `docs/` are rewritten at build to the file on GitHub (`site/lib/docs-links.mjs`).
 - **No redirects.** The site keeps none; `check-built.sh` fails when a `_redirects` file reaches the output. `check-github-links.mjs` checks the rewritten links, which `lychee.toml` excludes.
