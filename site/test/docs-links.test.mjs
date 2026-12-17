@@ -50,7 +50,7 @@ const cases = [
   ['/decisions/0007-ritueel-teaches/', 'learn/index.md', GH + 'decisions/0007-ritueel-teaches.md'],
   ['/decisions/0007-ritueel-teaches/#status', 'reference/cards.md', GH + 'decisions/0007-ritueel-teaches.md#status'],
   ['decisions/0007-ritueel-teaches.md#why', 'index.mdx', GH + 'decisions/0007-ritueel-teaches.md#why'],
-  // The old index has no file behind it any more: the address stays, and the redirect answers it.
+  // The old index has no file behind it any more: the address stays. It has no page and no redirect.
   ['/decisions/', REC, '/decisions/'],
   ['/status/', REC, '/status/'],
   ['/demo/', REC, '/demo/'],
