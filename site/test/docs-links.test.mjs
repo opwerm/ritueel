@@ -89,6 +89,81 @@ test('the plugin: none without a file URL or for a file outside docs/', () => {
   assert.equal(docsLinksMdastPlugin(pathToFileURL(join(tmp, 'README.md')), ctx), undefined);
 });
 
+// A tree of its own, with the docs files above: fn(root, ctx), removed afterwards.
+function withSite(fn) {
+  const root = mkdtempSync(join(tmpdir(), 'docs-links-site-'));
+  try {
+    for (const f of files) touch(join(root, 'docs', f));
+    fn(root, { docsRoot: join(root, 'docs'), isPublished: (f) => published.has(f) });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+function touch(path) {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, '# x\n');
+}
+// What the plugin makes of a link with this url.
+function rewritten(plugin, url) {
+  const set = [];
+  plugin.link({ type: 'link', url }, { setProperty: (node, key, value) => set.push(value) });
+  return set.length ? set[0] : url;
+}
+
+test('the plugin treats a file under site/src/content/docs as the docs file with the same path', () => {
+  withSite((root, c) => {
+    const copy = join(root, 'site', 'src', 'content', 'docs', 'a', 'b.md');
+    const source = join(root, 'docs', 'a', 'b.md');
+    touch(copy);
+    touch(source);
+    const fromCopy = docsLinksMdastPlugin(pathToFileURL(copy), c);
+    const fromSource = docsLinksMdastPlugin(pathToFileURL(source), c);
+    assert.equal(fromCopy.name, 'ritueel-docs-links');
+    // An unpublished page is rewritten, a relative link is read from the folder a/, a published page stays.
+    for (const [url, want] of [
+      ['/reference/cards/#a', GH + 'reference/cards.md#a'],
+      ['../reference/cards.md', GH + 'reference/cards.md'],
+      ['../learn/revoke.md', GH + 'learn/revoke.md'],
+      ['/learn/', '/learn/'],
+      ['https://example.org/', 'https://example.org/'],
+    ]) {
+      assert.equal(rewritten(fromCopy, url), want, url);
+      assert.equal(rewritten(fromCopy, url), rewritten(fromSource, url), `${url}: the copy and the source differ`);
+    }
+  });
+});
+
+test('the plugin: a file outside docs/ and outside site/src/content/docs gives none', () => {
+  withSite((root, c) => {
+    const outside = [
+      join(root, 'README.md'),
+      join(root, 'site', 'src', 'content', 'other', 'c.md'),
+      join(root, 'site', 'src', 'c.md'),
+      join(root, 'elsewhere', 'docs', 'c.md'),
+    ];
+    for (const f of outside) touch(f);
+    touch(join(root, 'site', 'src', 'content', 'docs', 'a', 'b.md'));
+    for (const f of outside) assert.equal(docsLinksMdastPlugin(pathToFileURL(f), c), undefined, f);
+  });
+});
+
+test('the plugin: a tree without site/src/content/docs gives none for an outside file', () => {
+  withSite((root, c) => {
+    const outside = join(root, 'README.md');
+    touch(outside);
+    assert.equal(docsLinksMdastPlugin(pathToFileURL(outside), c), undefined);
+    assert.ok(docsLinksMdastPlugin(pathToFileURL(join(root, 'docs', REC)), c));
+  });
+});
+
+test('the plugin: the folder site/src/content/docs itself is not a page', () => {
+  withSite((root, c) => {
+    const dir = join(root, 'site', 'src', 'content', 'docs');
+    touch(join(dir, 'a.md'));
+    assert.equal(docsLinksMdastPlugin(pathToFileURL(dir), c), undefined);
+  });
+});
+
 test('the plugin rewrites the url of a link and of a definition, and only that', () => {
   const plugin = docsLinksMdastPlugin(pathToFileURL(join(tmp, 'docs', REC)), ctx);
   assert.equal(plugin.name, 'ritueel-docs-links');
