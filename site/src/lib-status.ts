@@ -11,6 +11,7 @@
 //   each delivers and, for the page, the order. GitHub (src/lib-github.ts) adds the issues.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { builtAt } from '../lib/built-at.mjs';
 import { decisionFacts, listDecisions } from './lib-decisions';
 import type { RoadmapMilestone } from './lib-milestones.ts';
 
@@ -18,7 +19,9 @@ import type { RoadmapMilestone } from './lib-milestones.ts';
 let root = process.cwd();
 while (!existsSync(join(root, 'docs', 'decisions')) && join(root, '..') !== root) root = join(root, '..');
 
-export const BUILT_AT = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+// The time of the build: the clock, unless SITE_BUILT_AT is set. Only the workflow that compares
+// two builds sets it; the deploy does not.
+export const BUILT_AT = builtAt();
 
 const countFiles = (dir: string, keep: (name: string) => boolean): number =>
   readdirSync(join(root, dir)).filter((name) => name.endsWith('.md') && keep(name)).length;
