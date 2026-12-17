@@ -48,7 +48,7 @@ The maintainer merges. An agent merges only while the maintainer's standing word
 
 ### After the merge
 
-"Merged" is not "done". After the merge, whoever made it checks the runs that follow on `main`: the `Site` workflow and its `deploy` job (`gh run list --workflow site.yaml --branch main --limit 3`), then, if the change touches the site, the `curl` checks of [Changing the site](/contributing/pages/#changing-the-site), including that every moved page answers 301. Report the result to the maintainer.
+"Merged" is not "done". After the merge, whoever made it checks the runs that follow on `main`: the `Site` workflow and its `deploy` job (`gh run list --workflow site.yaml --branch main --limit 3`), then, if the change touches the site, the `curl` checks of [Changing the site](/contributing/pages/#changing-the-site), including that the old address of every moved page answers 404. Report the result to the maintainer.
 
 ## Commits
 
