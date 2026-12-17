@@ -53,7 +53,7 @@ The "Edit page" link of each page opens the file in `docs/` (`docs/<page>.md`, o
 
 ## Asides
 
-How settled a point is shows in how it is written. Plain prose is agreed. `:::note[Proposed]` is the design as proposed, awaiting the maintainer. `:::caution[Open]` is undecided and links to the decision issue. A decision that is made and not yet proven on hardware is plain prose that says so: "decided, not yet proven", with the record that decides it.
+How settled a point is shows in how it is written. Plain prose is agreed. `:::note[Proposed]` is the design as proposed, awaiting the maintainer. `:::caution[Open]` is undecided and links to the decision issue. A decision that is made and not yet proven on hardware is plain prose that says so: "decided, not yet proven". On a reader page the record that decides it stands in "Sources".
 
 In an `.mdx` page write `<Proposed>…</Proposed>` instead of the directive. It is the same note, titled "Proposed", and it comes from `site/src/components/Proposed.astro`: a page under `docs/` has no `node_modules` to resolve a bare import from, so an `.mdx` page imports site components by a relative path (`import Proposed from '../../site/src/components/Proposed.astro'`).
 
@@ -67,7 +67,7 @@ A figure is a drawing on the page. Draw when a picture says it better than a tab
 
 **Words and sizes.** A label in a drawing is at most three words and at least 12 px at the drawn scale; a sentence belongs in the caption. Every arrow has a label that says what it does ("copies", "signs"). The caption is one or two sentences in the page, and states what the figure shows. The `aria-label` says what is drawn and does not repeat the caption. A strip is three or six panels, each 280 by 224 units, each with a title of one or two words and a caption of at most 18 words. A layout has a wide drawing (760 units) and a tall one (360 units) for a phone; CSS shows one by the width of its column. The picture of the whole chain has a second wide drawing (1100 units, the same panels) for the widest column and a tall one of 320 units; its CSS picks the drawing by the width of the column and never draws one above 1.15 times. Use the fixed words of the glossary, and none of the words the glossary and the records do not use ("staff", "board card", "ceremony machine", "test card", "folder" for a bundle). Draw no real name, serial, address or secret: examples are `acme`, `globex`, `example.com` and `00000001`.
 
-**What a figure says about the design.** Only [part of ritueel is built](/reference/cli/#built-so-far), and each page that carries figures says so once, near the top. A name or a layout that is only proposed is marked with a note titled "Proposed" next to the figure, and the figure carries the same word where it prints the name; where a name is still being changed, the figure prints none. A fact from outside, such as another project's slot plan, carries its source and the day it was read in the caption.
+**What a figure says about the design.** Only [part of ritueel is built](/reference/cli/#built-so-far), and each page that carries figures says so once, near the top. A name or a layout that is only proposed is marked with a note titled "Proposed" next to the figure, and the figure carries the same word where it prints the name; where a name is still being changed, the figure prints none. A fact from outside, such as another project's slot plan, carries its source in the caption. The day it was read stands in "Sources".
 
 **Checks.** `site/test/figures.test.mjs` runs in `just site-lint` and checks every figure: the size and the number of panels, the label on each drawing, the classes against `figures.css`, no font under 12 px, the label length, a label on every arrow, one accent object, the banned words, and that every `<Figure name>` in `docs/` is registered and every registered figure is placed. `site/scripts/check-built.sh` checks the built pages: a figure page holds its `<figure>` and drawings with `role="img"`. Neither one sees what is drawn. Look at it: `node site/figures/preview.mjs <dir>` writes one standalone page per figure and theme, to open in headless Chrome. Check at 1280 px and at 390 px, in the light and the dark theme, that nothing overlaps or is cut off and that the page does not scroll sideways.
 
@@ -99,35 +99,86 @@ A case page stands alone, because a reader may arrive by a shared link. It has a
 - "What ritueel does for you": what is built, planned or not needed. Cases 1 and 2 add the table "Next to what you already run" and one "Aim:" line. Then come a box that says what ritueel is and what stage it has, and one button.
 - "Read next": a few links, then the link to the status of the case and the link "All cases".
 
-A case page promises no tool that is not built. Longer prose that starts from the reader's pain belongs in the Learn pages, not on these pages.
+A case page promises no tool that is not built. Longer prose that starts from the reader's pain belongs in the Learn pages, not on these pages. These pages have no "Sources" section, and the rules of [Plain and short](#plain-and-short) apply to them.
 
 ## Plain and short
 
 - Say the verdict first, then the reasons.
-- Use plain words and short sentences. Prefer the active voice: "the holder confirms the touch", not "the touch is confirmed".
+- Use plain words and short sentences. A sentence has about 20 words and never more than 25.
+- Prefer the active voice: "the holder confirms the touch", not "the touch is confirmed".
+- One sentence holds one fact or one instruction. Split a sentence that holds two.
+- Keep code out of the running text of a reader page. Put a command or an output in a code block of its own.
 - Use a table to compare options, versions or numbers, not a paragraph.
 - One idea per paragraph. Cut a word that adds nothing.
 
+`just site-writing` checks the length. It runs `site/scripts/check-writing.mjs` and prints every sentence of more than 25 words in the published pages, with the file and the line. It reports and never fails a build. It leaves out code, headings, tables and the "Sources" section. It measures the hand-off contract page and does not count it, because its text does not change. A page that is not rewritten yet stays in the report until its rewrite.
+
+## Reader pages and reference pages
+
+A reader page is written for a person who reads it one time, from the top. The start page, the case pages, How it works, Learn, Guides and the design in brief are reader pages. The glossary, the hand-off contract, the roadmap and the status page are reference pages. A reader looks things up there, so a reference page keeps its record numbers and dates in the line.
+
+A reader page follows these rules:
+
+- **Facts in plain text.** The page states each fact plainly. The running text holds no record number and no date of a measurement. It holds no version that a fact was checked against and no history of the page. These stand in the last section, "Sources".
+- **"Sources" is last.** It ends with a line such as `Last checked: 2026-12-17.`, which names a day. That day is when someone last compared the whole page with the repository: what is built, the records it rests on, and its links. Whoever sets the date has done that comparison. A sentence that the comparison shows to be wrong is corrected before the date is set. The date does not say that an outside fact was checked again. The page has no lead such as "Read on 2026-12-17".
+- **"Not built yet" in words.** Where a thing is planned and not built, the page says "not built yet" where it names the thing. A short section "Not built yet", right before "Sources", may collect these points. The first paragraph of a page about a tool still says how far it is built ([What is built](#what-is-built)).
+- **Terms.** Define a term in the sentence where the page first uses it, or link the glossary one time.
+
+## Templates
+
+Each kind of reader page has one shape, so a reader knows where to look.
+
+**An explanation page** (How it works, Learn) answers one question:
+
+1. The title is the question that the page answers. It ends with a question mark.
+2. The first paragraph answers the question in at most four sentences.
+3. The text stands under `##` headings. There is no `###` heading. A table has at most seven rows.
+4. "Not built yet" is optional and short.
+5. "Sources" comes last.
+
+**A guide** (Guides) helps a reader finish one task:
+
+1. The title is the task.
+2. The lead says what the reader has at the end, and for whom the guide is.
+3. "Before you start" says what the reader needs.
+4. "Steps" is a numbered list. Each step is in the imperative, holds one action and gives its result.
+5. "Check that it worked" says how the reader knows.
+6. "If something goes wrong" lists the likely failures and what to do about each.
+7. "Sources" comes last.
+
+A guide has no `###` heading. A guide never describes a command that does not exist as if it did ([What is built](#what-is-built)).
+
+**The start page and the case pages** keep their own shape ([Start page and case pages](#start-page-and-case-pages)). They fit one screen, have their own blocks and have no "Sources" section. The sentence rules apply to them. A page that only links other pages, such as the Learn index, needs no "Sources" section.
+
+**The design in brief** says what the decision records decide. So it keeps the link to each record in the line, as a reference page does. The other rules of a reader page apply to it, and it ends with "Sources".
+
 ## Teaching pages
 
-A Learn or Guides page is written for a reader who is new to PKI and OpenPGP but technically capable. Only the Basics group of Learn explains terms such as a key pair, a digest, a signature and a certificate; every other page links to the basics and does not explain them again. Do explain what a root is. The `teaching-page` skill is the checklist. Judge the page against the mission first ([How we design](/contributing/design/#the-mission-is-the-test)).
+A Learn or Guides page is written for a reader who is new to PKI and OpenPGP but technically capable. Only the Basics group of Learn explains terms such as a key pair, a digest, a signature and a certificate; every other page links to the basics and does not explain them again. Do explain what a root is. The `teaching-page` skill is the checklist. Judge the page against the mission first ([How we design](/contributing/design/#the-mission-is-the-test)). A Learn page follows the explanation template and a Guides page follows the guide template ([Templates](#templates)).
 
-- **Start from the reader's question or pain,** not from the feature: what goes wrong in the real world, then the rule. Name the key store or the format before you use its short name.
+- **Start from the reader's question or pain,** not from the feature. On a Learn page the title is the question, and the first paragraph answers it. On a guide the title is the task. Then show what goes wrong in the real world, and then the rule. Name the key store or the format before you use its short name.
 - **Why before how.** A Learn page gives the reason; a guide gives the steps and links the Learn page that holds the reason.
 - **Link the custody chain and the rituals.** Say where in [the custody chain](/learn/custody-chain/) the page sits, and link the ceremony or guide that carries out what it teaches.
-- **Mark a tool that is planned as planned,** in the first paragraph ([What is built](#what-is-built)).
+- **Mark a tool that is planned as planned,** in the first paragraph ([What is built](#what-is-built)). Say "not built yet" where the page names the thing.
 - Show a transition as numbered steps with the result of each step: what exists now, what an outsider sees.
 - A drill states what the learner starts with, what they do, and how they know it worked.
 - A moved or renamed page gets no redirect: every link to it is updated, and its old address answers with the not-found page ([Changing the site](#changing-the-site)). A Learn or Guides page reaches the site only if it is in `site/published.txt`.
 
 ## Dated and checkable
 
-- Date every claim that can rot: a measurement, a version, a firmware behaviour, a price, the state of an upstream project. "Measured 2026-10-31" lets the next reader judge it.
+- Date every claim that can rot: a measurement, a version, a firmware behaviour, a price, the state of an upstream project. The date lets the next reader judge it.
+- **Where the date stands.** On a reader page the date and the version stand with the fact's entry in "Sources", and the running text states the fact plainly. The record that decides a point and the history of the page stand there too. A fact from outside keeps the day of its own check in its entry. That day changes only when someone reads the source or runs the measurement again, and not when the page is compared with the repository. On a reference page the date and the version stay in the line, as in "Measured 2026-10-31".
 - Every external fact carries a source and an "as of" date. Label each claim while you work: **READ** (you read it in the source), **MEASURED** (you ran it; say where and when) or **UNVERIFIED**. The labels go in the pull request and the research page, with the claim and its source. No UNVERIFIED fact goes on a page of the site: confirm it, or leave it out and open an issue.
 - A fetch tool summarises a page. Open the source and check any exact quotation, number or version before you publish it.
 - Hardware and price facts name the model, the firmware or revision, the price with its currency, the seller or list it came from, and the day.
 - Name the version of a tool or a standard when the claim depends on it.
 - Cite the principle or the record for a decision, not the day it was made.
+
+An entry in "Sources" names the fact, its source, the version and the day. For example:
+
+```markdown
+- PIN retry limit of the card: read in the maker's manual for firmware 5.7 on 2026-10-31, and measured on a card with that firmware on 2026-11-02.
+```
 
 ## Instructions
 
