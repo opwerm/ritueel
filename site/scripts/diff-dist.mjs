@@ -96,8 +96,9 @@ function ignoreIndex(patterns) {
   return (path) => regexps.findIndex((r) => r.test(path));
 }
 
+// Each file is read once and the two are compared byte for byte. There is no look at the size first,
+// so the answer never rests on a look at a file that came before the read.
 function differs(baseFile, headFile) {
-  if (statSync(baseFile).size !== statSync(headFile).size) return true;
   return !readFileSync(baseFile).equals(readFileSync(headFile));
 }
 
