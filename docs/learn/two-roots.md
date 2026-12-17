@@ -86,9 +86,9 @@ ritueel's own signed [root list](../reference/root-list.md#who-signs) is the one
 
 - Checks of other projects were made on 2026-10-29 and not repeated since; check again before you rely on one.
 - [Record 0003](../decisions/0003-root-cards.md): the model of this page; one pair of cards for several bundles.
-- [Record 0004](../decisions/0004-the-cloud-root.md): the cloud root with a replica for each key. Rule 2: cards and a cloud key in one root.
+- [Record 0004](../decisions/0004-the-cloud-root.md): the cloud root with a replica for each key. Rule 2 of record 0004: cards and a cloud key in one root.
 - [Record 0001](../decisions/0001-what-ritueel-is.md), rule 29: one or more keys, in any key store.
 - [Record 0002](../decisions/0002-where-a-key-lives.md), rules 7 and 8: evidence for a root. [The accepted limit](../decisions/0002-where-a-key-lives.md): one card and its PIN can sign.
-- [Record 0007](../decisions/0007-changing-and-losing-a-root.md): rule 10, a transition never moves a key; rules 7 and 9, adding a key; rules 3 and 5, an overlap has no default; rule 8, retiring; rules 11 and 12, revoking; rules 21 to 23, revocation material (rule 21, no designated revoker; rule 22, the removal authorisation). Section "Not yet proven or only proposed": the card of the year is not decided.
+- [Record 0007](../decisions/0007-changing-and-losing-a-root.md), rule 10, a transition never moves a key; [Record 0007](../decisions/0007-changing-and-losing-a-root.md), rules 7 and 9, adding a key; [Record 0007](../decisions/0007-changing-and-losing-a-root.md), rules 3 and 5, an overlap has no default; [Record 0007](../decisions/0007-changing-and-losing-a-root.md), rule 8, retiring; [Record 0007](../decisions/0007-changing-and-losing-a-root.md), rules 11 and 12, revoking; [Record 0007](../decisions/0007-changing-and-losing-a-root.md), rules 21 to 23, revocation material. Section "Not yet proven or only proposed": the card of the year is not decided.
 
 Last checked: 2026-12-17.
