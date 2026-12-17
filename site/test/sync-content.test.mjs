@@ -19,7 +19,10 @@ const present = (p) => {
 const REAL_GENERATED = join(REAL_ROOT, 'site', 'src', 'content', 'docs');
 const generatedBefore = present(REAL_GENERATED);
 
-const { STARLIGHT_COMPONENTS, defaultRoot, rewriteMdxImports, syncContent } = await import('../scripts/sync-content.mjs');
+const { STARLIGHT_COMPONENTS, defaultRoot, frontMatter, parsePage, preparePages, rewriteMdxImports, syncContent } = await import(
+  '../scripts/sync-content.mjs'
+);
+const { EDIT_BASE, PAGE_KEYS, pagesProblems } = await import('../lib/published.mjs');
 
 // --- helpers ---------------------------------------------------------------------------------
 
@@ -48,6 +51,15 @@ function makeRoot(root, docs, list, { content = true } = {}) {
 }
 
 const targetOf = (root) => join(root, 'site', 'src', 'content', 'docs');
+
+// An entry of site/pages.mjs for every listed file: all the sync needs is a description.
+const pagesFor = (list) => Object.fromEntries(list.map((file) => [file, { description: `About ${file}.` }]));
+
+// The bytes of a copy: the front matter, a blank line, then the body.
+const copyOf = (file, title, entry, body) => Buffer.from(`${frontMatter(file, title, entry)}\n${body}`, 'utf8');
+
+// The copy of `file` under the target of `root`.
+const readCopy = (root, file) => readFileSync(join(targetOf(root), ...file.split('/')));
 
 // The files below dir (not following links), sorted, with forward slashes.
 function listFiles(dir, prefix = '') {
@@ -218,29 +230,105 @@ test('CRLF text: an import inside a fence is left alone', () => {
 
 test('only listed files are copied, nested folders are created, the list order is returned', () => {
   withTmp((tmp, root) => {
+    const list = ['guide/x.md', 'a.md', 'guide/deep/y.md'];
     makeRoot(
       root,
-      { 'a.md': '# a\n', 'guide/x.md': '# x\n', 'guide/deep/y.md': '# y\n', 'unlisted.md': '# no\n', 'guide/unlisted.md': '# no\n' },
-      ['guide/x.md', 'a.md', 'guide/deep/y.md'],
+      {
+        'a.md': '# a\n\nText a.\n',
+        'guide/x.md': '# x\n\nText x.\n',
+        'guide/deep/y.md': '# y\n\nText y.\n',
+        'unlisted.md': '# no\n',
+        'guide/unlisted.md': '# no\n',
+      },
+      list,
     );
-    const got = syncContent({ root });
-    assert.deepEqual(got, ['guide/x.md', 'a.md', 'guide/deep/y.md']);
+    const pages = pagesFor(list);
+    const got = syncContent({ root, pages });
+    assert.deepEqual(got, list);
     assert.deepEqual(listFiles(targetOf(root)), ['a.md', 'guide/deep/y.md', 'guide/x.md']);
-    assert.equal(readFileSync(join(targetOf(root), 'guide', 'deep', 'y.md'), 'utf8'), '# y\n');
+    assert.ok(readCopy(root, 'guide/deep/y.md').equals(copyOf('guide/deep/y.md', 'y', pages['guide/deep/y.md'], 'Text y.\n')));
   });
 });
 
-test('a .md copy is byte for byte the source, with CRLF and non-ASCII text', () => {
+test('the body of a copy is byte for byte the text after the title, with CRLF and non-ASCII text', () => {
   withTmp((tmp, root) => {
-    const crlf = Buffer.from('# T\r\n\r\nline one\r\nline two\r\n', 'utf8');
-    const utf8 = Buffer.from('# Grüße\n\nSmörgåsbord — 日本語 ✓\n', 'utf8');
-    const odd = Buffer.from([0x23, 0x20, 0xff, 0xfe, 0x0d, 0x0a, 0x00, 0x41]); // not valid UTF-8, no final newline
-    const withImport = Buffer.from("import x from './local.js';\n\nText.\n", 'utf8'); // a .md page is never rewritten
-    makeRoot(root, { 'crlf.md': crlf, 'utf8.md': utf8, 'odd.md': odd, 'imp.md': withImport }, ['crlf.md', 'utf8.md', 'odd.md', 'imp.md']);
-    syncContent({ root });
-    for (const [name, data] of [['crlf.md', crlf], ['utf8.md', utf8], ['odd.md', odd], ['imp.md', withImport]]) {
-      assert.ok(readFileSync(join(targetOf(root), name)).equals(data), `${name} differs from its source`);
+    const list = ['crlf.md', 'utf8.md', 'imp.md', 'blank.md', 'bare.md'];
+    const cases = {
+      'crlf.md': ['# T\r\n\r\nline one\r\nline two\r\n', 'T', 'line one\r\nline two\r\n'],
+      'utf8.md': ['# Grüße\n\nSmörgåsbord — 日本語 ✓\n', 'Grüße', 'Smörgåsbord — 日本語 ✓\n'],
+      // a .md page is never rewritten
+      'imp.md': ["# I\n\nimport x from './local.js';\n\nText.\n", 'I', "import x from './local.js';\n\nText.\n"],
+      // the blank lines after the title are dropped, the ones inside the body are kept
+      'blank.md': ['# B\n\n\n\nOne.\n\n\nTwo.', 'B', 'One.\n\n\nTwo.'],
+      'bare.md': ['# Only a title', 'Only a title', ''],
+    };
+    makeRoot(root, Object.fromEntries(list.map((f) => [f, Buffer.from(cases[f][0], 'utf8')])), list);
+    const pages = pagesFor(list);
+    syncContent({ root, pages });
+    for (const file of list) {
+      const [, title, body] = cases[file];
+      assert.ok(readCopy(root, file).equals(copyOf(file, title, pages[file], body)), `${file}: the copy differs`);
     }
+  });
+});
+
+test('a page that is not valid UTF-8 fails, names the file, and the stale file stays', () => {
+  withTmp((tmp, root) => {
+    const odd = Buffer.from([0x23, 0x20, 0xff, 0xfe, 0x0d, 0x0a, 0x00, 0x41]); // "# " then bytes that are not UTF-8
+    makeRoot(root, { 'ok.md': '# ok\n', 'odd.md': odd }, ['ok.md', 'odd.md']);
+    put(root, 'site/src/content/docs/stale.md', 'stale\n');
+    assert.throws(() => syncContent({ root, pages: pagesFor(['ok.md', 'odd.md']) }), /odd\.md: not valid UTF-8/);
+    assert.deepEqual(listFiles(targetOf(root)), ['stale.md']);
+  });
+});
+
+test('a page that starts with front matter fails, names the file, and the stale file stays', () => {
+  withTmp((tmp, root) => {
+    makeRoot(root, { 'ok.md': '# ok\n', 'front.md': '---\ntitle: T\n---\n\n# T\n' }, ['ok.md', 'front.md']);
+    put(root, 'site/src/content/docs/stale.md', 'stale\n');
+    assert.throws(() => syncContent({ root, pages: pagesFor(['ok.md', 'front.md']) }), /front\.md: starts with front matter/);
+    assert.deepEqual(listFiles(targetOf(root)), ['stale.md']);
+  });
+});
+
+test('a page whose first line is not an H1 fails, names the file, and the stale file stays', () => {
+  withTmp((tmp, root) => {
+    makeRoot(root, { 'ok.md': '# ok\n', 'h2.md': '## T\n\nText.\n' }, ['ok.md', 'h2.md']);
+    put(root, 'site/src/content/docs/stale.md', 'stale\n');
+    assert.throws(() => syncContent({ root, pages: pagesFor(['ok.md', 'h2.md']) }), /h2\.md: the first line of text is not an H1/);
+    assert.deepEqual(listFiles(targetOf(root)), ['stale.md']);
+  });
+});
+
+test('a page with no entry fails and an entry for an unlisted page fails, both at once, and the stale file stays', () => {
+  withTmp((tmp, root) => {
+    makeRoot(root, { 'a.md': '# a\n', 'b.md': '# b\n' }, ['a.md', 'b.md']);
+    put(root, 'site/src/content/docs/stale.md', 'stale\n');
+    const pages = { 'a.md': { description: 'About a.' }, 'other.md': { description: 'About other.' } };
+    let error;
+    try {
+      syncContent({ root, pages });
+    } catch (e) {
+      error = e;
+    }
+    assert.ok(error instanceof Error, 'it must throw');
+    assert.match(error.message, /b\.md: no entry/);
+    assert.match(error.message, /other\.md is not in site\/published\.txt/);
+    assert.equal(error.message.split('\n').length, 2);
+    assert.deepEqual(listFiles(targetOf(root)), ['stale.md']);
+  });
+});
+
+test('an entry with an unknown key or no description fails and nothing is removed', () => {
+  withTmp((tmp, root) => {
+    makeRoot(root, { 'a.md': '# a\n', 'b.md': '# b\n' }, ['a.md', 'b.md']);
+    put(root, 'site/src/content/docs/stale.md', 'stale\n');
+    const pages = { 'a.md': { description: 'About a.', slug: 'a' }, 'b.md': {} };
+    assert.throws(
+      () => syncContent({ root, pages }),
+      (e) => /a\.md: unknown key "slug"/.test(e.message) && /b\.md: no description/.test(e.message),
+    );
+    assert.deepEqual(listFiles(targetOf(root)), ['stale.md']);
   });
 });
 
@@ -248,7 +336,7 @@ test('an empty list gives an empty folder and an empty result', () => {
   withTmp((tmp, root) => {
     makeRoot(root, { 'a.md': '# a\n' }, []);
     put(root, 'site/src/content/docs/old.md');
-    assert.deepEqual(syncContent({ root }), []);
+    assert.deepEqual(syncContent({ root, pages: {} }), []);
     assert.deepEqual(listFiles(targetOf(root)), []);
   });
 });
@@ -259,7 +347,7 @@ test('a stale file and a stale empty folder are gone after the run', () => {
     put(root, 'site/src/content/docs/stale.md');
     put(root, 'site/src/content/docs/old/deep/stale.md');
     mkdirSync(join(targetOf(root), 'empty-old', 'inner'), { recursive: true });
-    syncContent({ root });
+    syncContent({ root, pages: pagesFor(['a.md']) });
     assert.deepEqual(listFiles(targetOf(root)), ['a.md']);
     assert.ok(!present(join(targetOf(root), 'stale.md')));
     assert.ok(!present(join(targetOf(root), 'old')));
@@ -273,7 +361,7 @@ test('a target that is a link to docs/ becomes a folder and docs/ keeps every fi
     makeRoot(root, docs, ['a.md', 'guide/x.md']);
     if (!link(t, join(root, 'docs'), targetOf(root))) return;
     assert.ok(lstatSync(targetOf(root)).isSymbolicLink());
-    syncContent({ root });
+    syncContent({ root, pages: pagesFor(['a.md', 'guide/x.md']) });
     const st = lstatSync(targetOf(root));
     assert.ok(st.isDirectory() && !st.isSymbolicLink(), 'the target is a real folder');
     assert.deepEqual(listFiles(targetOf(root)), ['a.md', 'guide/x.md']);
@@ -286,7 +374,7 @@ test('guard: site/src/content missing fails and removes nothing', () => {
   withTmp((tmp, root) => {
     makeRoot(root, { 'a.md': '# a\n' }, ['a.md'], { content: false });
     put(root, 'site/src/keep.txt', 'keep\n');
-    assert.throws(() => syncContent({ root }), /is missing/);
+    assert.throws(() => syncContent({ root, pages: pagesFor(['a.md']) }), /is missing/);
     assert.equal(readFileSync(join(root, 'site', 'src', 'keep.txt'), 'utf8'), 'keep\n');
     assert.ok(!present(join(root, 'site', 'src', 'content')));
     assert.deepEqual(listFiles(join(root, 'docs')), ['a.md']);
@@ -300,7 +388,7 @@ test('guard: site/src/content as a link to another folder fails and that folder 
     put(tmp, 'other/keep2.md', 'keep2\n');
     mkdirSync(join(root, 'site', 'src'), { recursive: true });
     if (!link(t, join(tmp, 'other'), join(root, 'site', 'src', 'content'))) return;
-    assert.throws(() => syncContent({ root }), /not a plain folder/);
+    assert.throws(() => syncContent({ root, pages: pagesFor(['a.md']) }), /not a plain folder/);
     assert.deepEqual(listFiles(join(tmp, 'other')), ['docs/keep.md', 'keep2.md']);
     assert.equal(readFileSync(join(tmp, 'other', 'docs', 'keep.md'), 'utf8'), 'keep\n');
     assert.ok(lstatSync(join(root, 'site', 'src', 'content')).isSymbolicLink());
@@ -312,7 +400,7 @@ test('guard: site/src as a link to another folder fails and that folder keeps it
     makeRoot(root, { 'a.md': '# a\n' }, ['a.md'], { content: false });
     put(tmp, 'other/content/docs/keep.md', 'keep\n');
     if (!link(t, join(tmp, 'other'), join(root, 'site', 'src'))) return;
-    assert.throws(() => syncContent({ root }), /reached through a link/);
+    assert.throws(() => syncContent({ root, pages: pagesFor(['a.md']) }), /reached through a link/);
     assert.deepEqual(listFiles(join(tmp, 'other')), ['content/docs/keep.md']);
   });
 });
@@ -321,7 +409,7 @@ test('guard: a target that is a plain file fails and stays', () => {
   withTmp((tmp, root) => {
     makeRoot(root, { 'a.md': '# a\n' }, ['a.md']);
     put(root, 'site/src/content/docs', 'i am a file\n');
-    assert.throws(() => syncContent({ root }), /neither a folder nor a link/);
+    assert.throws(() => syncContent({ root, pages: pagesFor(['a.md']) }), /neither a folder nor a link/);
     assert.equal(readFileSync(targetOf(root), 'utf8'), 'i am a file\n');
   });
 });
@@ -330,7 +418,7 @@ test('a missing target folder is made', () => {
   withTmp((tmp, root) => {
     makeRoot(root, { 'a.md': '# a\n' }, ['a.md']);
     assert.ok(!present(targetOf(root)));
-    syncContent({ root });
+    syncContent({ root, pages: pagesFor(['a.md']) });
     assert.deepEqual(listFiles(targetOf(root)), ['a.md']);
   });
 });
@@ -339,7 +427,7 @@ test('a listed file that is not in docs/ fails, names the file, and the stale fi
   withTmp((tmp, root) => {
     makeRoot(root, { 'a.md': '# a\n' }, ['a.md', 'missing.md']);
     put(root, 'site/src/content/docs/stale.md', 'stale\n');
-    assert.throws(() => syncContent({ root }), /missing\.md/);
+    assert.throws(() => syncContent({ root, pages: pagesFor(['a.md', 'missing.md']) }), /missing\.md/);
     assert.equal(readFileSync(join(targetOf(root), 'stale.md'), 'utf8'), 'stale\n');
     assert.ok(!present(join(targetOf(root), 'a.md')));
   });
@@ -350,7 +438,7 @@ test('a listed file that cannot be read fails, names the file, and the stale fil
     makeRoot(root, { 'a.md': '# a\n' }, ['a.md', 'gone.md']);
     if (!link(t, join(tmp, 'nowhere.md'), join(root, 'docs', 'gone.md'))) return; // a link to nothing
     put(root, 'site/src/content/docs/stale.md', 'stale\n');
-    assert.throws(() => syncContent({ root }), /gone\.md/);
+    assert.throws(() => syncContent({ root, pages: pagesFor(['a.md', 'gone.md']) }), /gone\.md/);
     assert.equal(readFileSync(join(targetOf(root), 'stale.md'), 'utf8'), 'stale\n');
     assert.ok(!present(join(targetOf(root), 'a.md')));
   });
@@ -362,21 +450,21 @@ test('two bad pages give one error that names both, and nothing is removed', () 
       root,
       {
         'ok.md': '# ok\n',
-        'bad/one.mdx': "title\nimport x from './local.js';\n",
-        'bad/two.mdx': "import y from '../../site/src/lib/y.mjs';\n",
+        'bad/one.mdx': "# One\n\nimport x from './local.js';\n",
+        'bad/two.mdx': "# Two\n\nimport y from '../../site/src/lib/y.mjs';\n",
       },
       ['ok.md', 'bad/one.mdx', 'bad/two.mdx'],
     );
     put(root, 'site/src/content/docs/stale.md', 'stale\n');
     let error;
     try {
-      syncContent({ root });
+      syncContent({ root, pages: pagesFor(['ok.md', 'bad/one.mdx', 'bad/two.mdx']) });
     } catch (e) {
       error = e;
     }
     assert.ok(error instanceof Error, 'it must throw');
-    assert.match(error.message, /bad\/one\.mdx:2:/);
-    assert.match(error.message, /bad\/two\.mdx:1:/);
+    assert.match(error.message, /bad\/one\.mdx:3:/);
+    assert.match(error.message, /bad\/two\.mdx:3:/);
     assert.equal(error.message.split('\n').length, 2);
     assert.deepEqual(listFiles(targetOf(root)), ['stale.md']);
   });
@@ -386,19 +474,17 @@ test('an .mdx page that is not valid UTF-8 fails and names the file', () => {
   withTmp((tmp, root) => {
     makeRoot(root, { 'bad.mdx': Buffer.from([0x23, 0x20, 0xff, 0xfe, 0x0a]) }, ['bad.mdx']);
     put(root, 'site/src/content/docs/stale.md', 'stale\n');
-    assert.throws(() => syncContent({ root }), /bad\.mdx: not valid UTF-8/);
+    assert.throws(() => syncContent({ root, pages: pagesFor(['bad.mdx']) }), /bad\.mdx: not valid UTF-8/);
     assert.deepEqual(listFiles(targetOf(root)), ['stale.md']);
   });
 });
 
-test('an .mdx copy differs from its source only in the import lines', () => {
+test('an .mdx copy differs from the text after the title only in the import lines', () => {
   withTmp((tmp, root) => {
     const body = (file) =>
       [
-        '---',
-        'title: T',
-        'import: keep',
-        '---',
+        '# T',
+        '',
         `import Figure from '${fromSource(file, join(root, 'site', 'src', 'components', 'Figure.astro'), root)}';`,
         `import { Card } from "${fromSource(file, join(root, 'site', 'node_modules', '@astrojs', 'starlight', 'dist', 'components.ts'), root)}"`,
         "import { z } from 'astro:content';",
@@ -413,18 +499,371 @@ test('an .mdx copy differs from its source only in the import lines', () => {
         'Grüße ✓',
         '',
       ].join('\n');
-    const pages = ['top.mdx', 'guide/x.mdx', 'guide/deep/y.mdx'];
-    makeRoot(root, Object.fromEntries(pages.map((p) => [p, body(p)])), pages);
-    syncContent({ root });
-    for (const file of pages) {
-      const src = readFileSync(join(root, 'docs', file), 'utf8').split('\n');
-      const copy = readFileSync(join(targetOf(root), file), 'utf8').split('\n');
+    const files = ['top.mdx', 'guide/x.mdx', 'guide/deep/y.mdx'];
+    makeRoot(root, Object.fromEntries(files.map((p) => [p, body(p)])), files);
+    const pages = pagesFor(files);
+    syncContent({ root, pages });
+    for (const file of files) {
+      // the source without its title line and the blank line after it
+      const src = readFileSync(join(root, 'docs', file), 'utf8').split('\n').slice(2);
+      const fm = frontMatter(file, 'T', pages[file]);
+      const all = readCopy(root, file).toString('utf8');
+      assert.ok(all.startsWith(`${fm}\n`), `${file}: the front matter comes first`);
+      const copy = all.slice(fm.length + 1).split('\n');
       assert.equal(copy.length, src.length, file);
       const changed = src.map((line, i) => (line === copy[i] ? -1 : i)).filter((i) => i >= 0);
-      assert.deepEqual(changed, [4, 5], `${file}: the changed lines`);
-      assert.equal(copy[4], `import Figure from '${fromCopy(file, join(root, 'site', 'src', 'components', 'Figure.astro'), root)}';`);
-      assert.equal(copy[5], `import { Card } from "${STARLIGHT_COMPONENTS}"`);
+      assert.deepEqual(changed, [0, 1], `${file}: the changed lines`);
+      assert.equal(copy[0], `import Figure from '${fromCopy(file, join(root, 'site', 'src', 'components', 'Figure.astro'), root)}';`);
+      assert.equal(copy[1], `import { Card } from "${STARLIGHT_COMPONENTS}"`);
     }
+  });
+});
+
+// --- parsePage -------------------------------------------------------------------------------
+
+// The text of a page from the start of its body.
+const bodyOf = (text, file = 'a/b.md') => text.slice(parsePage(text, file).bodyAt);
+
+test('parsePage refuses front matter and names the file', () => {
+  for (const text of ['---\ntitle: T\n---\n# T\n', '---\r\ntitle: T\r\n---\r\n# T\r\n', '---  \n# T\n']) {
+    assert.throws(() => parsePage(text, 'a/b.md'), /^Error: a\/b\.md: starts with front matter/);
+  }
+});
+
+test('parsePage refuses empty text and text of blank lines only', () => {
+  for (const text of ['', '\n', '\n  \n\t\n', '   ']) {
+    assert.throws(() => parsePage(text, 'a/b.md'), /^Error: a\/b\.md: has no text/, JSON.stringify(text));
+  }
+});
+
+test('parsePage refuses a first line of text that is not an H1', () => {
+  for (const text of ['## x\n', '### x\n', 'plain text\n', '#hashtag\n', '#\n', '# \n', '\n\nplain\n# T\n']) {
+    assert.throws(() => parsePage(text, 'a/b.md'), /^Error: a\/b\.md: the first line of text is not an H1/, JSON.stringify(text));
+  }
+});
+
+test('parsePage takes blank lines before the H1', () => {
+  assert.equal(parsePage('\n\n# T\n\nBody.\n', 'a/b.md').title, 'T');
+  assert.equal(bodyOf('\n\n# T\n\nBody.\n'), 'Body.\n');
+});
+
+test('parsePage drops every blank line after the H1; the body starts at the first line with text', () => {
+  assert.equal(bodyOf('# T\nBody.\n'), 'Body.\n');
+  assert.equal(bodyOf('# T\n\nBody.\n'), 'Body.\n');
+  assert.equal(bodyOf('# T\n\n\n\n\nBody.\n\nMore.\n'), 'Body.\n\nMore.\n');
+  assert.equal(bodyOf('# T\n\n    indented\n'), '    indented\n');
+});
+
+test('parsePage: a page with only a title has an empty body', () => {
+  assert.equal(bodyOf('# T\n'), '');
+  assert.equal(bodyOf('# T'), '');
+  assert.equal(bodyOf('# T\n\n\n'), '');
+});
+
+test('parsePage handles CRLF', () => {
+  const text = '# T\r\n\r\n\r\nBody.\r\nMore.\r\n';
+  assert.equal(parsePage(text, 'a/b.md').title, 'T');
+  assert.equal(bodyOf(text), 'Body.\r\nMore.\r\n');
+  assert.equal(parsePage('\r\n# T\r\n', 'a/b.md').title, 'T');
+});
+
+test('parsePage drops spaces and tabs after the title', () => {
+  assert.equal(parsePage('# T   \n', 'a/b.md').title, 'T');
+  assert.equal(parsePage('# T \t \n', 'a/b.md').title, 'T');
+  assert.equal(parsePage('#\tT\n', 'a/b.md').title, 'T');
+  assert.equal(parsePage('# Two  words \r\n', 'a/b.md').title, 'Two  words');
+});
+
+test('parsePage keeps the punctuation inside a title', () => {
+  const titles = [
+    'Why: a colon',
+    'He said "so"',
+    "It's here",
+    'Is it so?',
+    'It ends.',
+    'The `result.json` file',
+    'A [link](x) and *stress*',
+    '# not a second marker',
+    'Grüße — 日本語',
+    'Tom & <b>Jerry</b>',
+  ];
+  for (const title of titles) assert.equal(parsePage(`# ${title}\n\nBody.\n`, 'a/b.md').title, title);
+});
+
+// --- frontMatter -----------------------------------------------------------------------------
+
+// The value written after `key: ` on the line of the front matter that starts with `key: `.
+function valueOf(fm, key) {
+  const line = fm.split('\n').find((l) => l.startsWith(`${key}: `));
+  assert.ok(line, `no line for ${key}`);
+  return line.slice(key.length + 2);
+}
+
+test('frontMatter starts and ends with a line of three dashes, and ends with a newline', () => {
+  const fm = frontMatter('a/b.md', 'T', { description: 'About it.' });
+  const lines = fm.split('\n');
+  assert.equal(lines[0], '---');
+  assert.equal(lines.at(-1), '', 'the text ends with a newline');
+  assert.equal(lines.at(-2), '---');
+  assert.ok(fm.endsWith('\n---\n'));
+  assert.equal(lines.filter((l) => l === '---').length, 2);
+});
+
+test('frontMatter with an empty entry is the title and the edit address only', () => {
+  assert.equal(frontMatter('a/b.md', 'T', {}), `---\ntitle: "T"\neditUrl: "${EDIT_BASE}docs/a/b.md"\n---\n`);
+});
+
+test('frontMatter writes title first, then the keys of the entry in their order, then editUrl', () => {
+  const entry = { flow: 'rows', description: 'About it.', template: 'splash', prev: false, tableOfContents: false, next: false };
+  const keys = frontMatter('a/b.md', 'T', entry)
+    .split('\n')
+    .slice(1, -2)
+    .map((l) => l.slice(0, l.indexOf(':')));
+  assert.deepEqual(keys, ['title', 'flow', 'description', 'template', 'prev', 'tableOfContents', 'next', 'editUrl']);
+});
+
+test('frontMatter: every title is one line whose value parses back with JSON.parse', () => {
+  const titles = [
+    'Plain',
+    'Why: a colon',
+    'He said "so"',
+    'A back\\slash',
+    '# starts with a hash',
+    '<span class="mark">ritu<b>eel</b></span> & more',
+    "It's here? Yes.",
+    '- a dash',
+    'yes',
+    '123',
+    'Grüße — 日本語 ✓',
+    'The `result.json` file',
+  ];
+  for (const title of titles) {
+    const fm = frontMatter('a/b.md', title, {});
+    assert.equal(fm.split('\n').length, 5, `${title}: one line for the title`);
+    assert.equal(JSON.parse(valueOf(fm, 'title')), title);
+  }
+});
+
+test('frontMatter: string, boolean and number values parse back with JSON.parse', () => {
+  const entry = { description: 'It says "hi": a colon, a \\ and <b>HTML</b>, ünï ✓.', template: 'splash', tableOfContents: false, prev: true, order: 3, ratio: -1.5 };
+  const fm = frontMatter('a/b.md', 'T', entry);
+  for (const [key, value] of Object.entries(entry)) assert.deepEqual(JSON.parse(valueOf(fm, key)), value, key);
+  assert.equal(valueOf(fm, 'tableOfContents'), 'false');
+  assert.equal(valueOf(fm, 'order'), '3');
+});
+
+test('frontMatter: an object value is one line that parses back with JSON.parse', () => {
+  const hero = { title: 'Which case: "yours"?', tagline: '<span class="mark" translate="no">ritu<b>eel</b></span>' };
+  const fm = frontMatter('a/b.md', 'T', { description: 'About it.', hero });
+  const line = fm.split('\n').find((l) => l.startsWith('hero: '));
+  assert.ok(line && line.includes(': {"title": '), 'a mapping with a space after each colon');
+  assert.deepEqual(JSON.parse(valueOf(fm, 'hero')), hero);
+  const nested = { actions: [{ text: 'Go', link: '/x/' }], image: { file: 'a.svg' } };
+  assert.deepEqual(JSON.parse(valueOf(frontMatter('a/b.md', 'T', { hero: nested }), 'hero')), nested);
+});
+
+test('frontMatter: editUrl is the edit base, docs/ and the path of the page', () => {
+  for (const file of ['a.md', 'a/b.md', 'a/b/c.mdx']) {
+    assert.equal(JSON.parse(valueOf(frontMatter(file, 'T', {}), 'editUrl')), `${EDIT_BASE}docs/${file}`);
+  }
+  assert.match(EDIT_BASE, /^https:\/\/.+\/edit\/[^/]+\/$/);
+});
+
+test('frontMatter does not change the entry it is given', () => {
+  const entry = { description: 'About it.', hero: { title: 'T' } };
+  const before = JSON.stringify(entry);
+  frontMatter('a/b.md', 'T', entry);
+  assert.equal(JSON.stringify(entry), before);
+});
+
+// --- pagesProblems ---------------------------------------------------------------------------
+
+test('pagesProblems: a list and an object that match have no problem', () => {
+  const list = ['a.md', 'b/c.mdx'];
+  const pages = { 'a.md': { description: 'About a.' }, 'b/c.mdx': { description: 'About c.', template: 'splash', hero: { title: 'T' } } };
+  assert.deepEqual(pagesProblems(list, pages), []);
+  assert.deepEqual(pagesProblems([], {}), []);
+  assert.deepEqual(pagesProblems(['a.md'], { 'a.md': { description: 'x' } }), [], 'the length of a description is not checked here');
+});
+
+test('pagesProblems: every key an entry may have is accepted', () => {
+  const entry = { description: 'About a.', template: 'splash', hero: {}, flow: 'rows', tableOfContents: false, prev: false, next: false };
+  assert.deepEqual(Object.keys(entry).sort(), [...PAGE_KEYS].sort());
+  assert.deepEqual(pagesProblems(['a.md'], { 'a.md': entry }), []);
+});
+
+test('pagesProblems: the title and the edit address are not keys of an entry', () => {
+  assert.ok(!PAGE_KEYS.includes('title') && !PAGE_KEYS.includes('editUrl'));
+  assert.ok(!PAGE_KEYS.includes('slug') && !PAGE_KEYS.includes('sidebar'));
+});
+
+test('pagesProblems: a listed page with no entry', () => {
+  const out = pagesProblems(['a.md', 'b.md'], { 'a.md': { description: 'About a.' } });
+  assert.equal(out.length, 1);
+  assert.match(out[0], /^b\.md: no entry in site\/pages\.mjs/);
+});
+
+test('pagesProblems: an entry for a path that is not listed', () => {
+  const out = pagesProblems(['a.md'], { 'a.md': { description: 'About a.' }, 'x/y.md': { description: 'About y.' } });
+  assert.equal(out.length, 1);
+  assert.match(out[0], /x\/y\.md is not in site\/published\.txt/);
+});
+
+test('pagesProblems: an unknown key', () => {
+  const out = pagesProblems(['a.md'], { 'a.md': { description: 'About a.', slug: 'a', sidebar: {} } });
+  assert.equal(out.length, 2);
+  assert.match(out[0], /a\.md: unknown key "slug"/);
+  assert.match(out[1], /a\.md: unknown key "sidebar"/);
+});
+
+test('pagesProblems: an entry that is not an object', () => {
+  for (const entry of ['text', 5, null, ['description'], true]) {
+    const out = pagesProblems(['a.md'], { 'a.md': entry });
+    assert.equal(out.length, 1, JSON.stringify(entry));
+    assert.match(out[0], /a\.md: the entry is not an object/);
+  }
+});
+
+test('pagesProblems: no description, an empty one, one of blanks, or one that is not text', () => {
+  for (const entry of [{}, { description: '' }, { description: '   \n' }, { description: 5 }, { description: null }, { template: 'splash' }]) {
+    const out = pagesProblems(['a.md'], { 'a.md': entry });
+    assert.equal(out.length, 1, JSON.stringify(entry));
+    assert.match(out[0], /a\.md: no description/);
+  }
+});
+
+test('pagesProblems: two problems at once', () => {
+  const out = pagesProblems(['a.md', 'b.md'], { 'a.md': { description: 'About a.', color: 'red' } });
+  assert.equal(out.length, 2);
+  assert.ok(out.some((p) => /^b\.md: no entry/.test(p)));
+  assert.ok(out.some((p) => /a\.md: unknown key "color"/.test(p)));
+});
+
+test('pagesProblems: one entry with an unknown key and no description gives both problems', () => {
+  const out = pagesProblems(['a.md'], { 'a.md': { color: 'red' } });
+  assert.equal(out.length, 2);
+  assert.ok(out.some((p) => /unknown key "color"/.test(p)));
+  assert.ok(out.some((p) => /a\.md: no description/.test(p)));
+});
+
+// --- preparePages ----------------------------------------------------------------------------
+
+test('preparePages returns file, title and data for each page, in the order of the list', () => {
+  withTmp((tmp, root) => {
+    const list = ['guide/x.md', 'a.md', 'guide/deep/y.md'];
+    makeRoot(
+      root,
+      { 'a.md': '# Title A\n\nText a.\n', 'guide/x.md': '# Title X\n\n\nText x.\n', 'guide/deep/y.md': '# Title Y: why?\n', 'unlisted.md': '# no\n' },
+      list,
+    );
+    const pages = pagesFor(list);
+    const out = preparePages({ root, pages });
+    assert.deepEqual(out.map((o) => o.file), list);
+    assert.deepEqual(out.map((o) => o.title), ['Title X', 'Title A', 'Title Y: why?']);
+    const bodies = ['Text x.\n', 'Text a.\n', ''];
+    out.forEach((o, i) => {
+      assert.deepEqual(Object.keys(o), ['file', 'title', 'data']);
+      assert.ok(Buffer.isBuffer(o.data));
+      assert.ok(o.data.equals(copyOf(o.file, o.title, pages[o.file], bodies[i])), `${o.file}: data`);
+    });
+  });
+});
+
+test('preparePages writes and removes nothing: the target does not exist afterwards', () => {
+  withTmp((tmp, root) => {
+    makeRoot(root, { 'a.md': '# a\n\nText.\n', 'guide/x.mdx': '# x\n\nText.\n' }, ['a.md', 'guide/x.mdx']);
+    const before = listFiles(root);
+    assert.ok(!present(targetOf(root)));
+    preparePages({ root, pages: pagesFor(['a.md', 'guide/x.mdx']) });
+    assert.ok(!present(targetOf(root)), 'the target folder was made');
+    assert.deepEqual(listFiles(root), before);
+  });
+});
+
+test('preparePages leaves an old target alone', () => {
+  withTmp((tmp, root) => {
+    makeRoot(root, { 'a.md': '# a\n' }, ['a.md']);
+    put(root, 'site/src/content/docs/stale.md', 'stale\n');
+    put(root, 'site/src/content/docs/old/deep.md', 'old\n');
+    const before = listFiles(root);
+    preparePages({ root, pages: pagesFor(['a.md']) });
+    assert.deepEqual(listFiles(root), before);
+    assert.equal(readFileSync(join(targetOf(root), 'stale.md'), 'utf8'), 'stale\n');
+  });
+});
+
+test('preparePages works without the folder site/src/content', () => {
+  withTmp((tmp, root) => {
+    makeRoot(root, { 'a.md': '# a\n' }, ['a.md'], { content: false });
+    assert.deepEqual(preparePages({ root, pages: pagesFor(['a.md']) }).map((o) => o.file), ['a.md']);
+    assert.ok(!present(join(root, 'site', 'src')));
+  });
+});
+
+test('preparePages throws one error that lists every problem', () => {
+  withTmp((tmp, root) => {
+    const list = ['ok.md', 'front.md', 'noh1.md', 'imp.mdx', 'noentry.md', 'nodesc.md'];
+    makeRoot(
+      root,
+      {
+        'ok.md': '# ok\n',
+        'front.md': '---\ntitle: T\n---\n# T\n',
+        'noh1.md': 'text\n',
+        'imp.mdx': "# I\n\nimport x from './local.js';\n",
+        'noentry.md': '# n\n',
+        'nodesc.md': '# n\n',
+      },
+      list,
+    );
+    const pages = {
+      'ok.md': { description: 'About ok.', color: 'red' },
+      'front.md': { description: 'About front.' },
+      'noh1.md': { description: 'About noh1.' },
+      'imp.mdx': { description: 'About imp.' },
+      'nodesc.md': {},
+      'extra.md': { description: 'About extra.' },
+    };
+    let error;
+    try {
+      preparePages({ root, pages });
+    } catch (e) {
+      error = e;
+    }
+    assert.ok(error instanceof Error, 'it must throw');
+    const lines = error.message.split('\n');
+    assert.equal(lines.length, 7, error.message);
+    assert.match(lines[0], /^front\.md: starts with front matter/);
+    assert.match(lines[1], /^noh1\.md: the first line of text is not an H1/);
+    assert.match(lines[2], /^imp\.mdx:3:/);
+    assert.match(lines[3], /noentry\.md: no entry/);
+    assert.match(lines[4], /ok\.md: unknown key "color"/);
+    assert.match(lines[5], /nodesc\.md: no description/);
+    assert.match(lines[6], /extra\.md is not in site\/published\.txt/);
+  });
+});
+
+test('preparePages refuses a page that is not valid UTF-8 and names it', () => {
+  withTmp((tmp, root) => {
+    makeRoot(root, { 'odd.md': Buffer.from([0x23, 0x20, 0xc3, 0x28, 0x0a]) }, ['odd.md']);
+    assert.throws(() => preparePages({ root, pages: pagesFor(['odd.md']) }), /^Error: odd\.md: not valid UTF-8$/);
+  });
+});
+
+test('preparePages: an .mdx page with imports after the title has its imports rewritten and its body starts at the source body', () => {
+  withTmp((tmp, root) => {
+    const file = 'guide/x.mdx';
+    const fig = fromSource(file, join(root, 'site', 'src', 'components', 'Figure.astro'), root);
+    const star = fromSource(file, join(root, 'site', 'node_modules', '@astrojs', 'starlight', 'dist', 'components.ts'), root);
+    const text = `# Figures here\n\n\nimport Figure from '${fig}';\nimport { Card } from "${star}"\n\nText.\n\n<Figure />\n`;
+    makeRoot(root, { [file]: text }, [file]);
+    const pages = pagesFor([file]);
+    const [out] = preparePages({ root, pages });
+    const body =
+      `import Figure from '${fromCopy(file, join(root, 'site', 'src', 'components', 'Figure.astro'), root)}';\n` +
+      `import { Card } from "${STARLIGHT_COMPONENTS}"\n\nText.\n\n<Figure />\n`;
+    assert.equal(out.title, 'Figures here');
+    assert.ok(out.data.equals(copyOf(file, 'Figures here', pages[file], body)));
+    assert.ok(!out.data.toString('utf8').includes('# Figures here'), 'the H1 is not repeated');
   });
 });
 

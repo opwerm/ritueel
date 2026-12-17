@@ -9,7 +9,8 @@ import { fileURLToPath } from 'node:url';
 import { figures } from '../figures/index.mjs';
 import { renderFigure } from '../figures/markup.mjs';
 import { PIV_ROWS, ROOT_CARD_ROWS, rootCardCells, serverCardCells } from '../figures/slots.mjs';
-import { docsFiles, repoRoot } from '../lib/published.mjs';
+import { docsFiles, publishedDocs, repoRoot } from '../lib/published.mjs';
+import { pages } from '../pages.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const css = readFileSync(join(here, '..', 'src', 'styles', 'figures.css'), 'utf8');
@@ -221,14 +222,15 @@ test('every <Figure name> of docs/**/*.mdx is registered, and every registered f
   for (const name of Object.keys(figures)) assert.ok(placed.has(name), `the figure "${name}" is on no page of docs/`);
 });
 
-test('an MDX page names its own address in `slug:`, because the link validator reads it by its real path', () => {
+test('no published page starts with front matter, and no entry of site/pages.mjs has a slug or a sidebar key', () => {
   const root = repoRoot();
-  for (const file of docsFiles(root).filter((f) => f.endsWith('.mdx') && f !== 'index.mdx')) {
+  for (const file of publishedDocs(root)) {
     const src = readFileSync(join(root, 'docs', file), 'utf8');
-    const m = /^slug:[ \t]*(\S+)[ \t]*$/m.exec(src.split(/\r?\n---/)[0]);
-    const want = file.replace(/\.mdx$/, '').replace(/\/index$/, '');
-    assert.ok(m, `docs/${file}: no slug in the front matter`);
-    assert.equal(m[1], want, `docs/${file}: slug`);
+    assert.ok(!src.startsWith('---'), `docs/${file}: starts with front matter`);
+  }
+  for (const [file, entry] of Object.entries(pages)) {
+    assert.ok(!('slug' in entry), `site/pages.mjs: ${file}: a slug`);
+    assert.ok(!('sidebar' in entry), `site/pages.mjs: ${file}: a sidebar`);
   }
 });
 
