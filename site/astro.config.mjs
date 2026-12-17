@@ -2,6 +2,7 @@ import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 import starlightLinksValidator from 'starlight-links-validator';
 import { partsMdastPlugin } from './lib/parts.mjs';
+import { excludeFromLinkCheck } from './lib/link-check.mjs';
 import { EDIT_BASE } from './lib/published.mjs';
 
 // The links between pages are not resolved here. A page of docs/ links a file by a path relative to
@@ -187,10 +188,11 @@ export default defineConfig({
         // the status page is built.
         starlightLinksValidator({
           errorOnRelativeLinks: true,
-          // '/status/#*' is a case page's link to its table on the status page: the validator matches
-          // the raw link, so the form with an anchor needs its own entry. '/' is the start page,
-          // which the validator does not list as a page.
-          exclude: ['/', '/status/', '/status/#*', '/demo/', '/demo/**'],
+          // The decision records are read as a collection for the status page and have no page, so
+          // their own links are not links of the site and the validator skips them; a link from a
+          // page TO a record's old address still fails the build. The skipped links of the site
+          // ('/', '/status/', '/status/#...', '/demo/...') are explained in site/lib/link-check.mjs.
+          exclude: excludeFromLinkCheck,
         }),
       ],
     }),
