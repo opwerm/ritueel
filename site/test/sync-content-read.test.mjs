@@ -5,10 +5,13 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 
-const { syncContent } = await import('../scripts/sync-content.mjs');
+const { frontMatter, syncContent } = await import('../scripts/sync-content.mjs');
 
 // What these tests pin: how syncContent reacts to a listed page that is missing, that is not a
 // file, or whose bytes it cannot accept, and that a failed run leaves the target as it was.
+//
+// Every call gives the page settings of exactly the listed pages (see pagesFor), so that an error
+// holds only the problem a test is about and not a missing or a spare entry of the settings.
 //
 // Two checks stand in front of the read of a page. First the list check (site/lib/published.mjs)
 // walks docs/ and throws, naming the line of site/published.txt, for a listed path that is not a
@@ -33,12 +36,17 @@ function put(root, rel, data = 'x\n') {
   writeFileSync(p, data);
 }
 
-// docs: { 'a/b.md': text | Buffer }, list: the lines of site/published.txt.
+// An entry of site/pages.mjs for every listed file: all the sync needs is a description.
+const pagesFor = (list) => Object.fromEntries(list.map((file) => [file, { description: `About ${file}.` }]));
+
+// docs: { 'a/b.md': text | Buffer }, list: the lines of site/published.txt. Returns the page
+// settings for the listed pages (blank and comment lines of the list name no page).
 function makeRoot(root, docs, list) {
   mkdirSync(join(root, 'docs'), { recursive: true });
   for (const [rel, data] of Object.entries(docs)) put(root, `docs/${rel}`, data);
   put(root, 'site/published.txt', list.length ? list.join('\n') + '\n' : '');
   mkdirSync(join(root, 'site', 'src', 'content'), { recursive: true });
+  return pagesFor(list.filter((line) => line !== '' && !line.startsWith('#')));
 }
 
 const targetOf = (root) => join(root, 'site', 'src', 'content', 'docs');
@@ -63,9 +71,9 @@ function listFiles(dir, prefix = '') {
 }
 
 // The Error that syncContent throws, or a failure of the test when it does not throw.
-function thrown(root) {
+function thrown(root, pages) {
   try {
-    syncContent({ root });
+    syncContent({ root, pages });
   } catch (e) {
     assert.ok(e instanceof Error, 'it must throw an Error');
     return e;
@@ -96,50 +104,53 @@ async function makeSocket(t, at) {
 
 // --- a page that is there ---------------------------------------------------------------------
 
-test('a listed page that exists is copied, byte for byte', (t) => {
+test('a listed page that exists is copied with its front matter and its body', (t) => {
   const { root } = makeTmp(t);
-  makeRoot(root, { 'page.md': '# page\n\nText.\n' }, ['page.md']);
-  assert.deepEqual(syncContent({ root }), ['page.md']);
+  const pages = makeRoot(root, { 'page.md': '# page\n\nText.\n' }, ['page.md']);
+  assert.deepEqual(syncContent({ root, pages }), ['page.md']);
   assert.deepEqual(listFiles(targetOf(root)), ['page.md']);
-  assert.equal(readFileSync(join(targetOf(root), 'page.md'), 'utf8'), '# page\n\nText.\n');
+  // The front matter written from the title and the entry, a blank line, then the body without its title line.
+  const expected = Buffer.from(`${frontMatter('page.md', 'page', pages['page.md'])}\nText.\n`, 'utf8');
+  assert.deepEqual(readFileSync(join(targetOf(root), 'page.md')), expected);
 });
 
-test('a .md page with bytes that are not valid UTF-8 is copied, not reported', (t) => {
+test('a .md page with bytes that are not valid UTF-8 fails with its path, and nothing is written', (t) => {
   const { root } = makeTmp(t);
   const odd = Buffer.from([0x23, 0x20, 0xff, 0xfe, 0x0a, 0xe2, 0x82]); // a stray pair and a cut-off character
-  makeRoot(root, { 'odd.md': odd }, ['odd.md']);
-  assert.deepEqual(syncContent({ root }), ['odd.md']);
-  assert.ok(readFileSync(join(targetOf(root), 'odd.md')).equals(odd));
+  const pages = makeRoot(root, { 'odd.md': odd }, ['odd.md']);
+  const e = thrown(root, pages);
+  assert.equal(e.message, 'odd.md: not valid UTF-8');
+  assert.ok(!present(targetOf(root)));
 });
 
 // --- a page that is not there -----------------------------------------------------------------
 
 test('a listed page that is missing fails, names the file and its line in the list', (t) => {
   const { root } = makeTmp(t);
-  makeRoot(root, { 'ok.md': '# ok\n' }, ['ok.md', 'gone.md']);
-  const e = thrown(root);
+  const pages = makeRoot(root, { 'ok.md': '# ok\n' }, ['ok.md', 'gone.md']);
+  const e = thrown(root, pages);
   assert.equal(e.message, 'site/published.txt:2: gone.md is not a file of docs/');
   assert.equal(e.message.split('\n').length, 1);
 });
 
 test('a listed page that is a folder fails, names the file and its line in the list', (t) => {
   const { root } = makeTmp(t);
-  makeRoot(root, { 'ok.md': '# ok\n', 'dir.md/inner.md': '# inner\n' }, ['dir.md', 'ok.md']);
-  const e = thrown(root);
+  const pages = makeRoot(root, { 'ok.md': '# ok\n', 'dir.md/inner.md': '# inner\n' }, ['dir.md', 'ok.md']);
+  const e = thrown(root, pages);
   assert.equal(e.message, 'site/published.txt:1: dir.md is not a file of docs/');
 });
 
 test('a listed page in a sub-folder that is missing is named with its folder', (t) => {
   const { root } = makeTmp(t);
-  makeRoot(root, { 'ok.md': '# ok\n', 'guide/other.md': '# other\n' }, ['# pages', 'ok.md', '', 'guide/x.md']);
-  const e = thrown(root);
+  const pages = makeRoot(root, { 'ok.md': '# ok\n', 'guide/other.md': '# other\n' }, ['# pages', 'ok.md', '', 'guide/x.md']);
+  const e = thrown(root, pages);
   assert.equal(e.message, 'site/published.txt:4: guide/x.md is not a file of docs/');
 });
 
 test('a listed page whose sub-folder is missing is named with its folder', (t) => {
   const { root } = makeTmp(t);
-  makeRoot(root, { 'ok.md': '# ok\n' }, ['ok.md', 'guide/deep/x.md']);
-  const e = thrown(root);
+  const pages = makeRoot(root, { 'ok.md': '# ok\n' }, ['ok.md', 'guide/deep/x.md']);
+  const e = thrown(root, pages);
   assert.equal(e.message, 'site/published.txt:2: guide/deep/x.md is not a file of docs/');
 });
 
@@ -150,10 +161,10 @@ test('a listed page whose sub-folder is missing is named with its folder', (t) =
 // nothing and writes nothing: the old files stay and the good page is not copied.
 test('after a missing page the old target is untouched and the good page is not written', (t) => {
   const { root } = makeTmp(t);
-  makeRoot(root, { 'ok.md': '# ok\n' }, ['ok.md', 'gone.md']);
+  const pages = makeRoot(root, { 'ok.md': '# ok\n' }, ['ok.md', 'gone.md']);
   put(root, 'site/src/content/docs/stale.md', 'stale\n');
   put(root, 'site/src/content/docs/old/deep.md', 'old\n');
-  thrown(root);
+  thrown(root, pages);
   assert.deepEqual(listFiles(targetOf(root)), ['old/deep.md', 'stale.md']);
   assert.equal(readFileSync(join(targetOf(root), 'stale.md'), 'utf8'), 'stale\n');
   assert.equal(readFileSync(join(targetOf(root), 'old', 'deep.md'), 'utf8'), 'old\n');
@@ -162,17 +173,17 @@ test('after a missing page the old target is untouched and the good page is not 
 
 test('after a missing page a target that was not there is not made', (t) => {
   const { root } = makeTmp(t);
-  makeRoot(root, { 'ok.md': '# ok\n' }, ['ok.md', 'guide/x.md']);
+  const pages = makeRoot(root, { 'ok.md': '# ok\n' }, ['ok.md', 'guide/x.md']);
   assert.ok(!present(targetOf(root)));
-  thrown(root);
+  thrown(root, pages);
   assert.ok(!present(targetOf(root)));
 });
 
 test('after a page that is a folder the old target is untouched', (t) => {
   const { root } = makeTmp(t);
-  makeRoot(root, { 'ok.md': '# ok\n', 'dir.md/inner.md': '# inner\n' }, ['ok.md', 'dir.md']);
+  const pages = makeRoot(root, { 'ok.md': '# ok\n', 'dir.md/inner.md': '# inner\n' }, ['ok.md', 'dir.md']);
   put(root, 'site/src/content/docs/stale.md', 'stale\n');
-  thrown(root);
+  thrown(root, pages);
   assert.deepEqual(listFiles(targetOf(root)), ['stale.md']);
   assert.deepEqual(listFiles(join(root, 'docs')), ['dir.md/inner.md', 'ok.md']);
 });
@@ -181,10 +192,10 @@ test('after a page that is a folder the old target is untouched', (t) => {
 
 test('a listed entry that is not a file fails with the "is not a file" message, and nothing is written', async (t) => {
   const { root } = makeTmp(t);
-  makeRoot(root, { 'ok.md': '# ok\n' }, ['ok.md', 'sock.md']);
+  const pages = makeRoot(root, { 'ok.md': '# ok\n' }, ['ok.md', 'sock.md']);
   if (!(await makeSocket(t, join(root, 'docs', 'sock.md')))) return;
   put(root, 'site/src/content/docs/stale.md', 'stale\n');
-  const e = thrown(root);
+  const e = thrown(root, pages);
   assert.equal(e.message, 'sock.md: docs/sock.md is not a file');
   assert.deepEqual(listFiles(targetOf(root)), ['stale.md']);
   assert.equal(readFileSync(join(targetOf(root), 'stale.md'), 'utf8'), 'stale\n');
@@ -192,9 +203,9 @@ test('a listed entry that is not a file fails with the "is not a file" message, 
 
 test('a listed entry that is not a file, in a sub-folder, is named with its folder', async (t) => {
   const { root } = makeTmp(t);
-  makeRoot(root, { 'guide/ok.md': '# ok\n' }, ['guide/ok.md', 'guide/sock.md']);
+  const pages = makeRoot(root, { 'guide/ok.md': '# ok\n' }, ['guide/ok.md', 'guide/sock.md']);
   if (!(await makeSocket(t, join(root, 'docs', 'guide', 'sock.md')))) return;
-  const e = thrown(root);
+  const e = thrown(root, pages);
   assert.equal(e.message, 'guide/sock.md: docs/guide/sock.md is not a file');
 });
 
@@ -204,31 +215,31 @@ test('a listed entry that is not a file, in a sub-folder, is named with its fold
 // with one line each. (A missing page is not one of them: the list check throws for it first, alone.)
 test('two problems with one good page give one error with a line for each, and nothing is written', async (t) => {
   const { root } = makeTmp(t);
-  makeRoot(root, { 'ok.md': '# ok\n', 'bad.mdx': Buffer.from([0x23, 0x20, 0xff, 0xfe, 0x0a]) }, ['ok.md', 'bad.mdx', 'sock.md']);
+  const pages = makeRoot(root, { 'ok.md': '# ok\n', 'bad.mdx': Buffer.from([0x23, 0x20, 0xff, 0xfe, 0x0a]) }, ['ok.md', 'bad.mdx', 'sock.md']);
   if (!(await makeSocket(t, join(root, 'docs', 'sock.md')))) return;
   put(root, 'site/src/content/docs/stale.md', 'stale\n');
-  const e = thrown(root);
+  const e = thrown(root, pages);
   assert.deepEqual(e.message.split('\n'), ['bad.mdx: not valid UTF-8', 'sock.md: docs/sock.md is not a file']);
   assert.deepEqual(listFiles(targetOf(root)), ['stale.md']);
 });
 
 test('two entries that are not files give one error with a line for each', async (t) => {
   const { root } = makeTmp(t);
-  makeRoot(root, { 'ok.md': '# ok\n' }, ['one.md', 'ok.md', 'guide/two.md']);
+  const pages = makeRoot(root, { 'ok.md': '# ok\n' }, ['one.md', 'ok.md', 'guide/two.md']);
   mkdirSync(join(root, 'docs', 'guide'), { recursive: true });
   if (!(await makeSocket(t, join(root, 'docs', 'one.md')))) return;
   if (!(await makeSocket(t, join(root, 'docs', 'guide', 'two.md')))) return;
-  const e = thrown(root);
+  const e = thrown(root, pages);
   assert.equal(e.message, 'one.md: docs/one.md is not a file\nguide/two.md: docs/guide/two.md is not a file');
 });
 
 // --- bytes that are not valid UTF-8 ---------------------------------------------------------------
 
-// Only an .mdx page is read as text, because its import lines are rewritten; a .md page is copied
-// as bytes and never checked (see the test above). So the report applies to .mdx pages.
+// Every page is read as text, a .md page too (see the test of a .md page above), so the same
+// report applies to an .mdx page.
 test('an .mdx page that is not valid UTF-8 fails with its path, and the good page is not written', (t) => {
   const { root } = makeTmp(t);
-  makeRoot(
+  const pages = makeRoot(
     root,
     {
       'ok.md': '# ok\n',
@@ -237,14 +248,14 @@ test('an .mdx page that is not valid UTF-8 fails with its path, and the good pag
     ['ok.md', 'guide/stray.mdx'],
   );
   put(root, 'site/src/content/docs/stale.md', 'stale\n');
-  const e = thrown(root);
+  const e = thrown(root, pages);
   assert.equal(e.message, 'guide/stray.mdx: not valid UTF-8');
   assert.deepEqual(listFiles(targetOf(root)), ['stale.md']);
 });
 
 test('an .mdx page that ends in a cut-off character fails with its path', (t) => {
   const { root } = makeTmp(t);
-  makeRoot(root, { 'cut.mdx': Buffer.concat([Buffer.from('# T\n\nText '), Buffer.from([0xe2, 0x82])]) }, ['cut.mdx']);
-  const e = thrown(root);
+  const pages = makeRoot(root, { 'cut.mdx': Buffer.concat([Buffer.from('# T\n\nText '), Buffer.from([0xe2, 0x82])]) }, ['cut.mdx']);
+  const e = thrown(root, pages);
   assert.equal(e.message, 'cut.mdx: not valid UTF-8');
 });
