@@ -31,6 +31,12 @@ site-lint:
     site/scripts/check-descriptions.mjs
     node --test 'site/test/*.test.mjs'
 
+# Sentences of more than 25 words in the published pages (site/scripts/check-writing.mjs), with file and
+# line. It reports and never fails. `just site-writing --strict` fails on a long sentence; file names
+# as arguments check those files instead of the published pages.
+site-writing *args:
+    site/scripts/check-writing.mjs {{ args }}
+
 # Every link in the built site, internal and external (lychee.toml). Needs `just site-build`.
 # Each try is bounded to 4 minutes (a normal run takes well under one), is verbose so that
 # the log names the link it stopped at, and a try that hit the bound is repeated, twice. A run
