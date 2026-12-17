@@ -65,4 +65,4 @@ The guides cover daily use of the subkeys:
 - GnuPG 2.4 end of life: 2026-06-30. Current stable: 2.5.24, read 2026-11-01.
 - WKD: Internet-Draft, version 22, July 2026.
 
-Last checked: 2026-12-17.
+Checked against the repository: 2026-12-17.

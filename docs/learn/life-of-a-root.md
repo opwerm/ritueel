@@ -94,4 +94,4 @@ Next: [revoke](revoke.md).
 - [Built so far](../reference/cli.md#built-so-far)
 - [Drills and the restore check](../reference/drill.md)
 
-Last checked: 2026-12-17.
+Checked against the repository: 2026-12-17.

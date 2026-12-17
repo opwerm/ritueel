@@ -61,4 +61,4 @@ ritueel does not do these yet:
 - [Built so far](../reference/cli.md#built-so-far), [the roadmap](../roadmap.md)
 - [The custody chain](custody-chain.md), [the glossary](../glossary.md)
 
-Last checked: 2026-12-17.
+Checked against the repository: 2026-12-17.

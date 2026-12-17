@@ -4,7 +4,7 @@ import Figure from '../../site/src/components/Figure.astro';
 
 Use a software key in an encrypted file only for a root that nobody else relies on, or for a person's own OpenPGP primary key. If others rely on the root, ask whether your organisation can set up a separate cloud account used only for it. If so, the usual choice is a cloud key. If not, use a pair of root cards.
 
-Built today: adopting a person's own OpenPGP key, kept in an encrypted key file locked by a passphrase. Also built: a test root, whose keys are plain files marked as test keys. A real root for a company cannot be made yet. The rest is not built yet: see [Not built yet](#not-built-yet). ritueel is in design and has no release ([roadmap](../roadmap.md)).
+Built today: adopting a person's own OpenPGP key, kept in an encrypted key file locked by a passphrase. Also built: a test root, with plain key files marked as test keys. A real root for a company cannot be made yet. The rest is not built yet: see [Not built yet](#not-built-yet). ritueel is in design and has no release ([roadmap](../roadmap.md)).
 
 You are about to make a root, and the first question is where it will live. The answer is hard to undo, because a key never moves from one key store to another. A new key is made in the new key store. An old key vouches for it, and the two overlap ([moving from one root to another](transitions.md)). So choose with some care.
 
@@ -129,4 +129,4 @@ Public and government rules for CAs ask for things that a ritueel root does not 
 - The AWS price facts were read on 2026-11-11 and not repeated since; prices change, so check again before you rely on one. [AWS KMS pricing](https://aws.amazon.com/kms/pricing/): USD 1 a month for each key, prorated hourly, each primary and each replica counted; the ECC 256 example at USD 0.15 per 10,000 requests.
 - age, [the age v1 specification](https://github.com/C2SP/C2SP/blob/main/age.md): a passphrase recipient must be the only recipient of a file. Read 2026-11-11 and not repeated since, the sentence "An scrypt stanza, if present, MUST be the only stanza in the header". Check again before you rely on it.
 
-Last checked: 2026-12-17.
+Checked against the repository: 2026-12-17.

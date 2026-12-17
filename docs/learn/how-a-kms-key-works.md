@@ -163,4 +163,4 @@ AWS KMS API reference, `https://docs.aws.amazon.com/kms/latest/APIReference/`: [
 
 Other AWS pages: [AWS KMS pricing](https://aws.amazon.com/kms/pricing/) (USD 1 a month, prorated hourly; the P-256 example); [AWS KMS FAQ](https://aws.amazon.com/kms/faqs/) (FIPS 140-3 Security Level 3; the key never leaves unencrypted); [IAM global condition keys](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html) (no multi-factor flag for a federated sign-in).
 
-Last checked: 2026-12-17.
+Checked against the repository: 2026-12-17.

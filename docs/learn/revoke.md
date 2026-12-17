@@ -114,4 +114,4 @@ Part of it is built ([the formats](../reference/revocation-material.md)). The st
 - `gpg` and a revoked key: measured 2026-11-01.
 - New CRL every 12 months for a public CA: Baseline Requirements, read 2026-11-01.
 
-Last checked: 2026-12-17.
+Checked against the repository: 2026-12-17.

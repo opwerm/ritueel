@@ -120,7 +120,7 @@ A reader page is written for a person who reads it one time, from the top. The s
 A reader page follows these rules:
 
 - **Facts in plain text.** The page states each fact plainly. The running text holds no record number and no date of a measurement. It holds no version that a fact was checked against and no history of the page. These stand in the last section, "Sources".
-- **"Sources" is last.** It ends with a line such as `Last checked: 2026-12-17.`, which names a day. That day is when someone last compared the whole page with the repository: what is built, the records it rests on, and its links. Whoever sets the date has done that comparison. A sentence that the comparison shows to be wrong is corrected before the date is set. The date does not say that an outside fact was checked again. The page has no lead such as "Read on 2026-12-17".
+- **"Sources" is last.** It ends with a line such as `Checked against the repository: 2026-12-17.`, which names a day. That day is when someone last compared the whole page with the repository: what is built, the records it rests on, and its links. Whoever sets the date has done that comparison. A sentence that the comparison shows to be wrong is corrected before the date is set. The date does not say that an outside fact was checked again. The page has no lead such as "Read on 2026-12-17".
 - **"Not built yet" in words.** Where a thing is planned and not built, the page says "not built yet" where it names the thing. A short section "Not built yet", right before "Sources", may collect these points. The first paragraph of a page about a tool still says how far it is built ([What is built](#what-is-built)).
 - **Terms.** Define a term in the sentence where the page first uses it, or link the glossary one time.
 

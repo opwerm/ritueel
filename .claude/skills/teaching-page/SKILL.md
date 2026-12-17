@@ -11,7 +11,7 @@ Checklist:
 - [ ] It starts from the reader's question or pain, before the rule. A Learn page follows the explanation template: the title is the question, and the first paragraph answers it in at most four sentences. A guide follows the guide template: the title is the task.
 - [ ] The reason comes before the steps. A guide links the Learn page that holds the reason.
 - [ ] Sentences have about 20 words and never more than 25; `just site-writing` lists the long ones. There is no `###` heading and no code in the running text.
-- [ ] "Not built yet" (optional) and "Sources" close the page, and "Sources" ends with `Last checked: <date>.`, set after you compared the page with the repository. Learn index pages that only link need no "Sources".
+- [ ] "Not built yet" (optional) and "Sources" close the page, and "Sources" ends with `Checked against the repository: <date>.`, set after you compared the page with the repository. Learn index pages that only link need no "Sources".
 - [ ] Every external fact has a source and an "as of" date. On the page they stand in "Sources", with the fact's entry, and not in the running text. Each claim is labelled READ, MEASURED or UNVERIFIED in the pull request, with its source. Exact quotations and numbers were checked in the source, not in a fetch summary.
 - [ ] No UNVERIFIED fact is on the page: it is confirmed, or left out with an issue.
 - [ ] It says where it sits in `docs/learn/custody-chain.md` and links the ceremony or guide that carries out what it teaches.

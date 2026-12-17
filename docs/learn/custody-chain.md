@@ -89,4 +89,4 @@ Of the ceremonies, only two are built: the first ceremony of an X.509 test root,
 - [The bundle](../reference/bundle.md), [the history](the-history.md), [hand-off contract](../reference/hand-off-contract.md), [built so far](../reference/cli.md#built-so-far)
 - [Glossary](../glossary.md)
 
-Last checked: 2026-12-17.
+Checked against the repository: 2026-12-17.

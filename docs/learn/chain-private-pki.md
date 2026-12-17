@@ -77,4 +77,4 @@ The system that holds an intermediate and issues the leaves is a different produ
 - Permitted DNS zone: [record 0006](../decisions/0006-bundle-history-and-trust-files.md), rule 30, with M2.
 - Built: [built so far](../reference/cli.md#built-so-far) and [roadmap](../roadmap.md).
 
-Last checked: 2026-12-17.
+Checked against the repository: 2026-12-17.

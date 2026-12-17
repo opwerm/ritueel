@@ -91,4 +91,4 @@ ritueel's own signed [root list](../reference/root-list.md#who-signs) is the one
 - [Record 0002](../decisions/0002-where-a-key-lives.md), rules 7 and 8: evidence for a root. [The accepted limit](../decisions/0002-where-a-key-lives.md): one card and its PIN can sign.
 - [Record 0007](../decisions/0007-changing-and-losing-a-root.md), rule 10, a transition never moves a key; [Record 0007](../decisions/0007-changing-and-losing-a-root.md), rules 7 and 9, adding a key; [Record 0007](../decisions/0007-changing-and-losing-a-root.md), rules 3 and 5, an overlap has no default; [Record 0007](../decisions/0007-changing-and-losing-a-root.md), rule 8, retiring; [Record 0007](../decisions/0007-changing-and-losing-a-root.md), rules 11 and 12, revoking; [Record 0007](../decisions/0007-changing-and-losing-a-root.md), rules 21 to 23, revocation material. Section "Not yet proven or only proposed": the card of the year is not decided.
 
-Last checked: 2026-12-17.
+Checked against the repository: 2026-12-17.
