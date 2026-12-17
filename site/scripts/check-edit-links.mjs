@@ -1,10 +1,9 @@
 #!/usr/bin/env node
 // Every "Edit page" link in the built site points at a file that exists in this repository.
-// Starlight builds the link from `editLink.baseUrl` plus the entry's path under the site
-// directory, which is not where the file is (the pages are written in the repository's docs/ and
-// copied to site/src/content/docs for the build): the link was .../edit/main/docs/src/content/docs/principles.md for
-// docs/principles.md, a 404 on every page. src/route-middleware.ts rewrites it; this is the
-// guard. A local check against the checkout, no network.
+// The pages are written in the repository's docs/ and copied to site/src/content/docs for the
+// build, so a link built from the copy's path would be a 404 on every page. Each copy names its
+// own link in its front matter, `editUrl` (site/scripts/sync-content.mjs); this is the guard. A
+// local check against the checkout, no network.
 //
 // For each page in the built site:
 //   - an edit link, if the page has one, is https://github.com/<owner>/<repo>/edit/main/<path>

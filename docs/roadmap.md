@@ -1,7 +1,4 @@
----
-title: Roadmap
-description: The milestones of ritueel from M0 to M7 in the order they are built, the gate before the first signed release, and what comes after.
----
+# Roadmap
 
 The plan is public and small. Each milestone delivers something a person can use, and each work item is an [issue](https://github.com/truvity/ritueel/issues) with a "done when". Dates are not promised; the order is.
 

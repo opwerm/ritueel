@@ -1,5 +1,6 @@
-// The parts of a page that asks for `flow: rows` or `flow: landing` in its front matter (src/content.config.ts):
-// each `##` heading and what follows it, up to the next `##`, is wrapped in
+// The parts of a page that asks for `flow: rows` or `flow: landing`: the page's entry in
+// site/pages.mjs sets `flow`, and the copy's front matter carries it (src/content.config.ts).
+// Each `##` heading and what follows it, up to the next `##`, is wrapped in
 // <section class="ritueel-part">, while the page is built, so that the page can lay the parts out
 // in rows of two on a wide screen. What comes before the first `##` stays as it is. The headings keep
 // their ids and anchor links (Starlight adds them to the headings later and finds them inside the

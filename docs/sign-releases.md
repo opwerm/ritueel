@@ -1,12 +1,4 @@
----
-title: "We sign our project's releases."
-description: "Keep the OpenPGP root of your releases safe, and sign with cosign and OpenPGP together. ritueel is in its design phase."
-template: splash
-tableOfContents: false
-prev: false
-next: false
-flow: landing
----
+# We sign our project's releases.
 
 ## The pain
 

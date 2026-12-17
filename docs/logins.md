@@ -1,12 +1,4 @@
----
-title: "I protect my own logins."
-description: "Two YubiKeys guard the few top accounts and 1Password holds the rest. ritueel, a program for root keys, is not needed here."
-template: splash
-tableOfContents: false
-prev: false
-next: false
-flow: landing
----
+# I protect my own logins.
 
 ## The pain
 

@@ -1,12 +1,4 @@
----
-title: "I sign my commits and my own releases."
-description: "Keep your OpenPGP primary key offline and sign with subkeys on your card. ritueel is a command-line program in its design phase."
-template: splash
-tableOfContents: false
-prev: false
-next: false
-flow: landing
----
+# I sign my commits and my own releases.
 
 ## The pain
 

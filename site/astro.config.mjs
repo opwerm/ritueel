@@ -3,6 +3,7 @@ import starlight from '@astrojs/starlight';
 import starlightLinksValidator from 'starlight-links-validator';
 import { docsLinksMdastPlugin } from './lib/docs-links.mjs';
 import { partsMdastPlugin } from './lib/parts.mjs';
+import { EDIT_BASE } from './lib/published.mjs';
 
 // A link from a published page to a page of docs/ that is not published becomes a link to that
 // file on GitHub (site/lib/docs-links.mjs). Astro 7 renders Markdown with Satteri, so the rule is
@@ -21,9 +22,10 @@ const docsLinks = {
   },
 };
 
-// A page with `flow: rows` or `flow: landing` in its front matter gets its sections wrapped, for the
-// rows of the wide layout and for the blocks of a case page (site/lib/parts.mjs). The same Satteri
-// processor, the same place in the order.
+// A page with `flow: rows` or `flow: landing` in its entry of site/pages.mjs (so in the front
+// matter of its copy) gets its sections wrapped, for the rows of the wide layout and for the
+// blocks of a case page (site/lib/parts.mjs). The same Satteri processor, the same place in the
+// order.
 const docsParts = {
   name: 'ritueel-docs-parts',
   hooks: {
@@ -85,7 +87,9 @@ export default defineConfig({
         'ritueel teaches how to keep the root of a PKI and the primary key of OpenPGP safe, and plans tools that simplify the ceremonies. Open source, taught in the open.',
       favicon: '/favicon.svg',
       social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/truvity/ritueel' }],
-      editLink: { baseUrl: 'https://github.com/truvity/ritueel/edit/main/' },
+      // Each page of docs/ names its own edit link in its front matter (site/scripts/sync-content.mjs);
+      // the base is the same one, from site/lib/published.mjs.
+      editLink: { baseUrl: EDIT_BASE },
       lastUpdated: false,
       // The 404 page is src/pages/404.astro.
       disable404Route: true,

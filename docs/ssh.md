@@ -1,12 +1,4 @@
----
-title: "We log in to our servers with SSH."
-description: "Keep the keys behind your SSH logins safe: your own login key, and a break-glass SSH CA key. ritueel is in its design phase."
-template: splash
-tableOfContents: false
-prev: false
-next: false
-flow: landing
----
+# We log in to our servers with SSH.
 
 ## The pain
 

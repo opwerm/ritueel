@@ -1,12 +1,4 @@
----
-title: "We run our company's private CA."
-description: "Keep the root of your private CA safe, in a cloud key or on two root cards. ritueel is a command-line program in its design phase."
-template: splash
-tableOfContents: false
-prev: false
-next: false
-flow: landing
----
+# We run our company's private CA.
 
 ## The pain
 

@@ -1,10 +1,4 @@
----
-title: Learn
-description: How the pages are grouped, where to start from zero, and a table that leads from a goal to its chain, its keys and the pages to read.
-sidebar:
-  label: Overview
-  order: 0
----
+# Learn
 
 ritueel teaches first. These pages explain how to keep a root key safe, whatever tool you use; of ritueel, only [a part is built](/reference/cli/#built-so-far). Only the first group, Basics, starts from zero. Every other page says in its first lines what it assumes, and links to the basics. If you come with a goal, the [table of goals](#goals) says which pages to read.
 

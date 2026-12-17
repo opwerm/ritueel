@@ -1,8 +1,4 @@
----
-title: The design in brief
-description: What ritueel decides, by area, in short sentences, with what is not yet proven and what is only proposed marked; each part links its record.
-flow: rows
----
+# The design in brief
 
 Only [a part is built](/reference/cli/#built-so-far). This page is the design as decided. What is not yet proven or only proposed is in the last section of each record, with its issue.
 

@@ -3,14 +3,26 @@
 // collection reads, before every build. The list is site/published.txt. The folder is generated
 // and ignored by Git; docs/ stays the only place a page is written.
 //
-// A copy is the same file at the same relative path:
-//   - a .md page is copied byte for byte;
-//   - an .mdx page is copied with its `import` lines changed and nothing else. A page of docs/
-//     names a site component by a path from docs/ (../../site/src/components/Figure.astro) and
-//     Starlight's components by a path into site/node_modules; from the copy those paths lead
-//     nowhere, so the first becomes the path from the copy and the second becomes the package
-//     name. A relative import of any other shape fails the sync, naming the file and the line.
-//   Front matter and text are never touched.
+// A page of docs/ is plain Markdown: no front matter, and its first line is `# Title`. A copy is
+// the same file at the same relative path, made from the page and from its entry in
+// site/pages.mjs:
+//   - the front matter, written first: `title` (the text of the H1), `description` and the other
+//     settings of the entry, and `editUrl`, the address of the file on GitHub. Every value is
+//     written with JSON.stringify (JSON is YAML), one key per line, so that no quoting rule of YAML
+//     can change a title or the HTML of the start page;
+//   - then a blank line, and the text of the page without its H1 line: Starlight shows the title
+//     from the front matter, so the heading is not repeated;
+//   - an .mdx page also has its `import` lines changed. A page of docs/ names a site component by
+//     a path from docs/ (../../site/src/components/Figure.astro) and Starlight's components by a
+//     path into site/node_modules; from the copy those paths lead nowhere, so the first becomes
+//     the path from the copy and the second becomes the package name. A relative import of any
+//     other shape fails the sync, naming the file and the line. In an .mdx page the H1 comes
+//     first, and the imports follow it.
+// The rest of the text is never touched.
+//
+// A page that starts with front matter, a page whose first line is not an H1, a page with no entry,
+// an entry for a path that is not in site/published.txt and an entry with an unknown key all fail
+// the sync, and every such problem is reported together.
 //
 // The folder is emptied first, so a page that leaves the list leaves the folder. The removal is
 // guarded: it only ever touches site/src/content/docs, a link there is unlinked and never
@@ -24,7 +36,8 @@
 import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { publishedDocs } from '../lib/published.mjs';
+import { EDIT_BASE, pagesProblems, publishedDocs } from '../lib/published.mjs';
+import { pages as PAGES } from '../pages.mjs';
 
 /** What an import of Starlight's components becomes in a copy. */
 export const STARLIGHT_COMPONENTS = '@astrojs/starlight/components';
@@ -100,6 +113,56 @@ export function rewriteMdxImports(text, file, root) {
   return lines.join('\n');
 }
 
+// The line at `at` without its end of line, and where the next line starts.
+function lineAt(text, at) {
+  const nl = text.indexOf('\n', at);
+  const end = nl === -1 ? text.length : nl;
+  return { line: text.slice(at, end).replace(/\r$/, ''), next: nl === -1 ? text.length : nl + 1 };
+}
+
+/**
+ * The title and the body of a page of docs/. The page must not start with front matter, and its
+ * first line that is not blank must be an H1, `# Title`. Returns `title` (the text of the H1) and
+ * `bodyAt`, the offset in `text` where the body starts: after the H1 line and the blank lines that
+ * follow it. Throws "<file>: ..." otherwise. `file` is the page's path relative to docs/.
+ */
+export function parsePage(text, file) {
+  if (lineAt(text, 0).line.trimEnd() === '---') {
+    throw new Error(`${file}: starts with front matter; a published page is plain Markdown, and its settings are in site/pages.mjs`);
+  }
+  let at = 0;
+  while (at < text.length && lineAt(text, at).line.trim() === '') at = lineAt(text, at).next;
+  if (at >= text.length) throw new Error(`${file}: has no text; its first line must be an H1 ("# Title")`);
+  const { line, next } = lineAt(text, at);
+  const m = /^#[ \t]+(\S(?:.*\S)?)[ \t]*$/.exec(line);
+  if (!m) throw new Error(`${file}: the first line of text is not an H1 ("# Title"): ${line.trim()}`);
+  at = next;
+  while (at < text.length && lineAt(text, at).line.trim() === '') at = lineAt(text, at).next;
+  return { title: m[1], bodyAt: at };
+}
+
+// A value of the front matter. JSON is YAML, so a string, a number or a boolean is its JSON; an
+// object is a flow mapping with a space after each colon, which every YAML reader takes.
+function yamlValue(value) {
+  if (Array.isArray(value)) return `[${value.map(yamlValue).join(', ')}]`;
+  if (value !== null && typeof value === 'object') {
+    return `{${Object.entries(value).map(([k, v]) => `${JSON.stringify(k)}: ${yamlValue(v)}`).join(', ')}}`;
+  }
+  return JSON.stringify(value);
+}
+
+/**
+ * The front matter of a copy, closing line and its end of line included: `title`, then the keys of
+ * the page's entry in site/pages.mjs in their order, then `editUrl`, the address of the page's file
+ * on GitHub. `file` is the page's path relative to docs/.
+ */
+export function frontMatter(file, title, entry) {
+  const lines = ['---', `title: ${JSON.stringify(title)}`];
+  for (const [key, value] of Object.entries(entry)) lines.push(`${key}: ${yamlValue(value)}`);
+  lines.push(`editUrl: ${JSON.stringify(`${EDIT_BASE}docs/${file}`)}`, '---', '');
+  return lines.join('\n');
+}
+
 // Empties site/src/content/docs under <root>/site/src/content/, or fails. Returns the folder.
 function clearTarget(root) {
   const contentDir = join(root, 'site', 'src', 'content');
@@ -156,45 +219,64 @@ function readPage(from, file) {
 }
 
 /**
- * Copies the pages of <root>/site/published.txt from <root>/docs/ to <root>/site/src/content/docs/,
- * after emptying that folder. `root` defaults to the repository root. Returns the copied paths
- * (relative to docs/), in the order of the list. Throws one Error that names every page that
- * cannot be prepared (a listed file that is missing, an import that is not handled); then nothing
- * has been removed. Also throws when the removal guard refuses.
+ * Makes the copies of the pages of <root>/site/published.txt in memory: reads <root>/docs/, checks
+ * every page and every entry, and writes and removes nothing. `root` defaults to the repository
+ * root; `pages` defaults to the object of site/pages.mjs (the entry of each page: its description
+ * and settings). Returns `{ file, title, data }` for each page, in the order of the list: `file`
+ * is the path relative to docs/, `title` the text of the H1, `data` a Buffer with the full bytes of
+ * the copy. Throws one Error that names every problem: a page that cannot be prepared (a listed
+ * file that is missing, front matter, no H1, an import that is not handled) and every fault of the
+ * entries (no entry, an entry for a path that is not listed, an unknown key, no description).
  */
-export function syncContent({ root = defaultRoot() } = {}) {
+export function preparePages({ root = defaultRoot(), pages = PAGES } = {}) {
   root = resolve(root);
   const list = publishedDocs(root);
   const docs = join(root, 'docs');
 
-  // Prepare every copy in memory first: a page that fails leaves the old folder as it was.
   const problems = [];
   const outputs = [];
   for (const file of list) {
     try {
       const from = join(docs, file);
-      let data = readPage(from, file);
-      if (file.endsWith('.mdx')) {
-        const text = data.toString('utf8');
-        if (!Buffer.from(text, 'utf8').equals(data)) throw new Error(`${file}: not valid UTF-8`);
-        data = Buffer.from(rewriteMdxImports(text, file, root), 'utf8');
-      }
-      outputs.push([file, data]);
+      const data = readPage(from, file);
+      const text = data.toString('utf8');
+      if (!Buffer.from(text, 'utf8').equals(data)) throw new Error(`${file}: not valid UTF-8`);
+      const { title, bodyAt } = parsePage(text, file);
+      // The entry is checked as a whole below; a page with no usable entry only needs to be skipped here.
+      const entry = Object.hasOwn(pages, file) ? pages[file] : null;
+      if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) continue;
+      // The import rewrite keeps every line before the first import, so `bodyAt` holds for its result.
+      const source = file.endsWith('.mdx') ? rewriteMdxImports(text, file, root) : text;
+      outputs.push({ file, title, data: Buffer.from(`${frontMatter(file, title, entry)}\n${source.slice(bodyAt)}`, 'utf8') });
     } catch (e) {
       problems.push(e.message);
     }
   }
+  problems.push(...pagesProblems(list, pages));
   if (problems.length) throw new Error(problems.join('\n'));
+  return outputs;
+}
+
+/**
+ * Copies the pages of <root>/site/published.txt from <root>/docs/ to <root>/site/src/content/docs/,
+ * after emptying that folder. The copies are made first by preparePages (same `root` and `pages`
+ * options): a page that cannot be prepared throws its Error and nothing has been removed. Returns
+ * the copied paths (relative to docs/), in the order of the list. Also throws when the removal
+ * guard refuses.
+ */
+export function syncContent({ root = defaultRoot(), pages = PAGES } = {}) {
+  root = resolve(root);
+  const outputs = preparePages({ root, pages });
 
   const target = clearTarget(root);
   mkdirSync(target);
-  for (const [file, data] of outputs) {
+  for (const { file, data } of outputs) {
     const to = resolve(target, file);
     if (!inside(target, to)) throw new Error(`${file}: its copy would lie outside ${target}`);
     mkdirSync(dirname(to), { recursive: true });
     writeFileSync(to, data);
   }
-  return list;
+  return outputs.map((o) => o.file);
 }
 
 function main() {

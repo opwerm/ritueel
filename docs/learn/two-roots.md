@@ -1,9 +1,4 @@
----
-title: Several keys, one root
-description: Why one root has more than one key, how public CAs and clients handle two roots or two certificates, how the cards alternate, and how keys move.
-sidebar:
-  order: 11
----
+# Several keys, one root
 
 *Design phase: this page teaches the model of [record 0003](../decisions/0003-root-cards.md). Checks of other projects were made on 2026-10-29; check again before you rely on one.*
 

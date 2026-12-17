@@ -1,9 +1,4 @@
----
-title: Hand-off contract, version 1
-description: What a system that holds intermediate keys sends ritueel for a certificate, a subkey binding or an SSH CA key listing, and what comes back. Checks and vectors.
-sidebar:
-  order: 1
----
+# Hand-off contract, version 1
 
 *Design phase: the checks of the certifier and the checks of the requester are built as libraries, except most of the checks for the type `ssh-ca-key`. What the commands do today is listed under [Built so far](/reference/cli/#built-so-far). This is version 1 of the specification ([issue #7](https://github.com/truvity/ritueel/issues/7)), and its [test vectors](/reference/hand-off-contract/#test-vectors) follow it; the README of the set lists the rules that have no vector yet. The choices that had a real alternative are in [Choices made](/reference/hand-off-contract/#choices-made).*
 

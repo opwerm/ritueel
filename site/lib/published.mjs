@@ -8,7 +8,16 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const GITHUB_DOCS = 'https://github.com/truvity/ritueel/blob/main/docs/';
+// Where the repository is and which branch the site's links to it name. The links to a file
+// (GITHUB_DOCS), the "Edit page" links (EDIT_BASE, astro.config.mjs and sync-content.mjs) and
+// nothing else are built from these two.
+export const REPOSITORY = 'https://github.com/truvity/ritueel';
+export const BRANCH = 'main';
+
+export const GITHUB_DOCS = `${REPOSITORY}/blob/${BRANCH}/docs/`;
+
+/** The start of every "Edit page" link: the address of a file there is this plus its path from the repository root. */
+export const EDIT_BASE = `${REPOSITORY}/edit/${BRANCH}/`;
 
 // Addresses of the site that are not a file of docs/ and are served as they are: the live status
 // page, the demo and the Worker's data.
@@ -86,6 +95,41 @@ export function publishedDocs(root = repoRoot()) {
     list.push(line);
   });
   return list;
+}
+
+/** The keys an entry of site/pages.mjs may have. `title` and `editUrl` are written by the sync from the page itself. */
+export const PAGE_KEYS = ['description', 'template', 'hero', 'flow', 'tableOfContents', 'prev', 'next'];
+
+/**
+ * The problems of site/pages.mjs against the list: a listed page with no entry, an entry for a path
+ * that is not listed, an entry that is not an object, an unknown key, and a missing or empty
+ * description. `list` is the result of publishedDocs(), `pages` the exported object of
+ * site/pages.mjs. Returns lines of text; none means the file fits the list.
+ */
+export function pagesProblems(list, pages) {
+  const problems = [];
+  const has = (path) => Object.hasOwn(pages, path);
+  for (const path of list) {
+    if (!has(path)) problems.push(`${path}: no entry in site/pages.mjs`);
+  }
+  for (const path of Object.keys(pages)) {
+    if (!list.includes(path)) {
+      problems.push(`site/pages.mjs: ${path} is not in site/published.txt`);
+      continue;
+    }
+    const entry = pages[path];
+    if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) {
+      problems.push(`site/pages.mjs: ${path}: the entry is not an object`);
+      continue;
+    }
+    for (const key of Object.keys(entry)) {
+      if (!PAGE_KEYS.includes(key)) problems.push(`site/pages.mjs: ${path}: unknown key "${key}" (the keys are ${PAGE_KEYS.join(', ')})`);
+    }
+    if (typeof entry.description !== 'string' || entry.description.trim() === '') {
+      problems.push(`site/pages.mjs: ${path}: no description`);
+    }
+  }
+  return problems;
 }
 
 const cache = new Map();

@@ -25,7 +25,7 @@ site-build: site-install ui-demo
     site/scripts/check-built.sh site/dist
     site/scripts/check-go-import.mjs site/dist
 
-# Front-matter descriptions of 40 to 160 characters on every page in docs/, and the tests of the
+# Descriptions of 40 to 160 characters in site/pages.mjs on every published page, and the tests of the
 # allowlist and the link plugin (node:test, no install, no build).
 site-lint:
     site/scripts/check-descriptions.mjs
