@@ -34,7 +34,7 @@ The `Justfile` holds the recipes, and CI runs the same recipes. Run the recipe, 
 | `just check-mdx-pages` | Markdown everywhere: an `.mdx` file under `docs/` imports a component and places it ([Page format](/contributing/pages/#page-format)) |
 | `just check-agent-links` | `AGENTS.md` exists, `CLAUDE.md` imports it, and every path that they and the skills point to exists |
 | `just site-check` | The site: `site-lint`, `site-build` and `site-links` |
-| `just site-lint` | Page descriptions of 40 to 160 characters, and the tests of the allowlist and the link rewrite |
+| `just site-lint` | The entries of `site/pages.mjs` (one for each published page, no unknown key, a description of 40 to 160 characters), and the tests of the allowlist and the link rewrite |
 | `just site-build` | A strict site build, after `just ui-demo`: no warning and no broken internal link, and the built output has what it must, the demo included |
 | `just site-links` | Every link in the built site, internal and external |
 | `just site-test-worker` | The Worker's tests (`site/scripts/check-worker.mjs`): the GitHub App's token request, the KV write rules, a refresh and every route, with GitHub and KV faked |
@@ -184,7 +184,7 @@ Add the folder in two places of the `Justfile`: the variable `go_packages`, and 
 
 ## The site
 
-The site is built from `docs/` and `site/` with Astro Starlight, and every page is prerendered into static files in `site/dist`. `site/scripts/sync-content.mjs` copies the pages of `site/published.txt` from `docs/` into `site/src/content/docs` before each build, so a page reads the same on GitHub as on ritueel.id. Git ignores the copies, so write a page in `docs/` only. The decision records are counted by the site (status page) and not rendered.
+The site is built from `docs/` and `site/` with Astro Starlight, and every page is prerendered into static files in `site/dist`. `site/scripts/sync-content.mjs` copies the pages of `site/published.txt` from `docs/` into `site/src/content/docs` before each build, so a page reads the same on GitHub as on ritueel.id. It writes the front matter of each copy from the first line of the page and its entry in `site/pages.mjs`. Git ignores the copies, so write a page in `docs/` only. The decision records are counted by the site (status page) and not rendered.
 
 - `just site-dev` serves it on `http://localhost:4321` with live reload. It makes the copies once, when it starts, so start it again to see an edit to a page in `docs/`.
 - `just site-build` makes the strict build, the same build CI checks.

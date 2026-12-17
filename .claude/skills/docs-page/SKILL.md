@@ -7,7 +7,7 @@ Read `docs/contributing/pages.md` and follow it. For any name, address or id, al
 
 Checklist:
 
-- [ ] The front matter has a `title` and a `description` of 40 to 160 characters.
+- [ ] A published page has no front matter and its first line is `# Title`. Its entry in `site/pages.mjs` has a `description` of 40 to 160 characters.
 - [ ] The first paragraph of a page about a tool says how far it is built, as the page describes.
 - [ ] Agreed, proposed and open points are marked the way the page describes.
 - [ ] A page is `.md`; `.mdx` is only for a page that places components ("Page format" in `docs/contributing/pages.md`, checked by `just check-mdx-pages`).
