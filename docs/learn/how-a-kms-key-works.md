@@ -1,26 +1,28 @@
-# How a KMS key works
+# How does a KMS key work?
 
-*Design phase: ritueel is in design and has no release. The cloud root is not built yet ([the cloud root](../reference/kms-root.md)), and where a page says what ritueel does, it is the design. The facts on this page were read on 2026-11-10 in AWS's documentation, and no call was made to AWS. Prices and limits change: check them before you rely on them.*
+AWS KMS (Key Management Service) keeps keys that can sign but cannot be taken out. A program asks it to sign a digest, and it answers with the signature. A cloud root has no card, no PIN and no touch, so the rules about who may ask are the whole protection. A deleted key is gone for good, after a waiting period of 7 to 30 days, and can no longer sign.
 
-A cloud root has no card, no PIN and no touch. What keeps it from being used by the wrong person, and what happens if it is deleted? AWS KMS (Key Management Service) keeps keys that can sign but cannot be taken out. A program asks it to sign a digest, and it answers with the signature. The rules about who may ask are the whole protection, so this page spends most of its words on them.
+So this page spends most of its words on the rules about who may ask.
 
-This page assumes the [basics](what-is-a-root.mdx#keys-from-zero) and [the custody chain](custody-chain.md). A cloud root is link 1 of that chain, the way a root card is. The rare, manual use of it is [a ceremony](../glossary.md), and the steps to set one up are [Prepare the cloud root](../guides/prepare-the-cloud-root.md). A deleted key or a locked account is a case for [Recover](recover.md). This page is the cloud counterpart of [how a YubiKey holds keys](how-a-yubikey-holds-keys.mdx), and it explains the "read from the service" kind of evidence in [what a key store can prove](what-a-store-can-prove.md).
+ritueel is in design and has no release. The cloud root is not built yet, and where this page says what ritueel does, it is the design: see [Not built yet](#not-built-yet). Prices and limits change. Check these facts again before you rely on one: see [Sources](#sources).
+
+This page assumes the [basics](what-is-a-root.mdx#keys-from-zero) and [the custody chain](custody-chain.md). A cloud root is link 1 of that chain, the way a root card is. The rare, manual use of it is [a ceremony](../glossary.md). The steps to set one up are [Prepare the cloud root](../guides/prepare-the-cloud-root.md), written for a store that is not built yet. A deleted key or a locked account is a case for [Recover](recover.md). This page is the cloud counterpart of [how a YubiKey holds keys](how-a-yubikey-holds-keys.mdx). It also explains the "read from the service" kind of evidence in [what a key store can prove](what-a-store-can-prove.md).
 
 ## What it is made of
 
-A KMS key is a record in an AWS account, and the account is its boundary: the roles, the policy and the trail all belong to it. The key material is inside AWS's hardware security modules (HSMs). Seven parts take part in a signature.
+A KMS key is a record in an AWS account. The account is its boundary: the roles, the policy and the trail all belong to it. The key material is inside AWS's hardware security modules (HSMs). Seven parts take part in a signature.
 
 - **The roles.** The people and programs that call KMS do so through roles. The key policy names them.
 - **The key policy.** One per key, and the first gate. It decides who may sign, read and manage.
 - **The key.** A KMS key is a container for key material, named by an ARN: `arn:aws:kms:REGION:ACCOUNT:key/KEYID`. The ID is generated and has nothing to do with the material. A multi-Region key's ID starts with `mrk-`. Four things are fixed when the key is made, and none can be changed after:
-  - the key spec, which is the kind of key (for example ECC_NIST_P384);
+  - the key spec, which is the kind of key (for example `ECC_NIST_P384`);
   - the use (sign and verify; each key has exactly one use);
-  - where the material was born, the origin (AWS_KMS means inside KMS);
+  - where the material was born, the origin (`AWS_KMS` means inside KMS);
   - whether it is multi-Region.
-- **The alias.** A name that points at a key. It is a separate thing: it can be moved to another key of the same key spec and use, and it is deleted with the key. A policy that names the alias matches only a request that names the alias too. So a policy or a record should name the key by its ARN.
+- **The alias.** A name that points at a key. It is a separate thing: it can be moved to another key of the same key spec and use. It is deleted with the key. A policy that names the alias matches only a request that names the alias too. So a policy or a record should name the key by its ARN.
 - **A replica.** A copy of a multi-Region key in a second Region. See the table below.
-- **The trail.** CloudTrail records every call to KMS, including every Sign. It belongs to the account, not to the key.
-- **The alarm.** An alarm can watch the trail for a Sign and send a message.
+- **The trail.** CloudTrail records every call to KMS, including every `Sign`. It belongs to the account, not to the key.
+- **The alarm.** An alarm can watch the trail for a `Sign` and send a message.
 
 Grants, tags and a description are separate things attached to the key. A grant can allow but never deny. Tags and aliases can be read by policies, so the right to change them is itself a power over the key.
 
@@ -33,18 +35,18 @@ Grants, tags and a description are separate things attached to the key. A grant 
 | The origin, the key spec and the use | Whether it is enabled |
 | Which one is primary | The aliases, the tags and the description |
 
-AWS does not copy any of the right-hand column. A replica made without a policy gets the default policy. A replica is a full key: it can sign when the primary and the other replicas are disabled. It needs the primary only for rotation and for moving the primary to another Region. Only a primary can be replicated, there is one key per Region in a set, and a single-Region key can never be turned into a multi-Region key.
+AWS does not copy any of the right-hand column. A replica made without a policy gets the default policy. A replica is a full key: it can sign when the primary and the other replicas are disabled. It needs the primary only for rotation and for moving the primary to another Region. Only a primary can be replicated, and there is one key per Region in a set. A single-Region key can never be turned into a multi-Region key.
 
 ## What limits it
 
 - **Key spec, use, origin and multi-Region cannot change.** To change one you make a new key. A new key has a new public key.
-- **It cannot be exported.** AWS says the private key is made inside KMS and never leaves it unencrypted, and that its HSMs are validated to FIPS 140-3 Security Level 3 (KMS FAQ). Those are AWS's claims.
+- **It cannot be exported.** AWS says in its KMS FAQ that the private key is made inside KMS and never leaves it unencrypted. AWS also says there that its HSMs are validated to FIPS 140-3 Security Level 3. Those are AWS's claims.
 - **It cannot prove where it was born.** `GetPublicKey` returns the key's ARN, the public key, its spec, usage and algorithms. It returns no certificate and no signed statement about where the key was born. The FIPS validation is a claim about the service, not about this key. A card can give a certificate that names its serial number; for a KMS key you read the key's description and policy from AWS instead.
-- **No PIN or touch on Sign itself, and no limit per session.** `Sign` has no field for either. The only proof of who is calling is the role session, and a session can sign many times. ritueel does not ask how the session was made ([record 0004](../decisions/0004-the-cloud-root.md)).
+- **No PIN or touch on `Sign` itself, and no limit per session.** `Sign` has no field for either. The only proof of who is calling is the role session, and a session can sign many times. In the design, ritueel does not ask how the session was made. The decision record that says so is in [Sources](#sources).
 - **It cannot rotate by itself.** Automatic rotation exists only for symmetric keys. For a signing key, rotating means a new key with a new ID, a new public key and a new fingerprint.
 - **Nothing inside KMS protects it from whoever can write its policy.** Anyone who can change the key policy, create grants, or change the tags and aliases that policies read can give themselves the right to sign. So the protection rests on a narrow policy and on the controls around it, listed below.
-- **The policy can lock you out.** By default no one, not even the account root user or the key's creator, may use a key unless a key policy, an IAM policy or a grant allows it. AWS refuses a new policy that would stop its caller from changing the policy again. That check can be switched off; AWS says not to do so lightly.
-- **Speed and size.** The message is up to 4096 bytes; for more, send a digest and say so. The default quota for ECC keys is 1,000 cryptographic requests a second per account and Region, shared with Verify; it can be raised (AWS KMS request quotas; an example further down the same page gives a smaller figure). AWS publishes no signing time, so none is given here.
+- **The policy can lock you out.** By default no one may use a key unless a key policy, an IAM policy or a grant allows it. This holds even for the account root user and the key's creator. AWS refuses a new policy that would stop its caller from changing the policy again. That check can be switched off; AWS says not to do so lightly.
+- **Speed and size.** The message is up to 4096 bytes. For more, send a digest and say so. The default quota for ECC keys is 1,000 cryptographic requests a second per account and Region, shared with `Verify`. It can be raised. An example further down the AWS page on request quotas gives a smaller figure. AWS publishes no signing time, so none is given here.
 
 **Disabling and deleting**
 
@@ -62,7 +64,7 @@ AWS does not copy any of the right-hand column. A replica made without a policy 
 ## How a signature happens
 
 1. **Someone signs in and takes the role.** This is where a person takes part: the sign-in, once, not each signature.
-2. **The role session calls Sign** with the key's ARN, a digest and an algorithm.
+2. **The role session calls `Sign`** with the key's ARN, a digest and an algorithm.
 3. **The key policy decides:** is this role allowed, and this algorithm? A policy can also require a digest rather than a message.
 4. **KMS signs inside the HSM.** There is no PIN and no touch.
 5. **KMS returns the signature,** with the key ARN and the algorithm.
@@ -74,28 +76,39 @@ AWS does not copy any of the right-hand column. A replica made without a policy 
 
 ## How you could use it
 
+What this section says about ritueel is not built yet, except a library that no command uses: see [Not built yet](#not-built-yet).
+
 **A root with a replica.**
 
 - One multi-Region key: a primary in one Region and a replica in a second.
-- ritueel's design for a KMS root (not built yet): key spec P-384, use sign, born in KMS (a key with imported material is refused), no alias (the design names the key by its ARN), a separate policy on the replica, and ritueel never schedules a deletion. See [the cloud root](../reference/kms-root.md) and [prepare the cloud root](../guides/prepare-the-cloud-root.md).
+- In the design, a KMS root has these parts, and ritueel never schedules a deletion:
+  - key spec P-384;
+  - use sign;
+  - born in KMS (ritueel refuses a key with imported material);
+  - no alias on a key that ritueel creates (the key is named by its ARN); an adopted key may carry one;
+  - a separate policy on the replica.
+- See [the cloud root](../reference/kms-root.md) and [prepare the cloud root](../guides/prepare-the-cloud-root.md).
 
 **A delegated key with exactly one signer.**
 
-- A key that a requester holds in its own KMS account and that the root certifies. ritueel reads the key, its policy and its public key from AWS KMS and refuses unless every statement in the key policy that allows Sign names the same one role. That check reads the statements of the key policy of one key only. It does not see IAM policies, grants, role chains or the policies of the replicas of a multi-Region key. It does not count a principal that may write the policy or make grants. This is why the design denies grants (below). A key in another account is read through a small read-only role in that account.
+- A key that a requester holds in its own KMS account and that the root certifies.
+- In the design, ritueel reads the key, its policy and its public key from AWS KMS. It refuses the key unless every statement in the key policy that allows `Sign` names the same single principal: a role or a user.
+- In the design, that check reads the statements of the key policy of one key only. It does not see IAM policies, grants, role chains or the policies of the replicas of a multi-Region key. It does not count a principal that may write the policy or make grants. This is why the design denies grants (below).
+- In the design, a key in another account is read through a small read-only role in that account.
 
 ## What a policy should say
 
-Each rule is followed by its reason and by whose rule it is.
+Each rule is followed by its reason and by whose rule it is. A rule marked as ritueel's design is not built yet: see [Not built yet](#not-built-yet).
 
 - **Name the key by its ARN, not by an alias.** An alias is a pointer that anyone with the right permission can move. *ritueel's design.*
-- **Let as few roles sign as the job needs.** Whoever can sign can sign. *ritueel's design for a root:* the ceremony role. *For a delegated key:* exactly one role (hand-off contract). Never the admin role or the account root.
-- **Say what it may sign:** one algorithm (ECDSA_SHA_384) and digests only. This limits what a stolen session can do. *ritueel's design.*
-- **Say how the signer got in.** AWS does not set `aws:MultiFactorAuthPresent` for a federated sign-in (IAM global condition keys, read 2026-11-10), so a hardware-key sign-in can be shown to AWS only as a session tag that the provider sets, and that proof is only as good as the provider. *ritueel's design:* it asks for no particular sign-in ([record 0004](../decisions/0004-the-cloud-root.md)); making the role hard to assume is the holder's job.
-- **Deny grants to everyone.** A grant can hand out Sign to anyone and cannot be denied by another grant. *ritueel's design.*
-- **Keep `PutKeyPolicy` with one admin role.** A new policy can say who signs, and AWS refuses a policy that would lock out its caller, so the admin role keeps the act and has no right to sign. *ritueel's design.*
-- **Alarm on every Sign, and keep the trail safe.** The call is the only trace, and a trail can leave KMS events out. These controls are the holder's.
+- **Let as few roles sign as the job needs.** Whoever can sign can sign. In the design, a root lets the ceremony role sign. In the design, a delegated key lets exactly one principal sign, a role or a user (hand-off contract). Never the admin role or the account root.
+- **Say what it may sign:** one algorithm (`ECDSA_SHA_384`) and digests only. This limits what a stolen session can do. *ritueel's design.*
+- **Say how the signer got in.** AWS does not set `aws:MultiFactorAuthPresent` for a federated sign-in. So a hardware-key sign-in can be shown to AWS only as a session tag that the provider sets. That proof is only as good as the provider. In the design, ritueel asks for no particular sign-in. Making the role hard to assume is the holder's job.
+- **Deny grants to everyone.** A grant can hand out `Sign` to anyone and cannot be denied by another grant. *ritueel's design.*
+- **Keep `PutKeyPolicy` with one admin role.** A new policy can say who signs, and AWS refuses a policy that would lock out its caller. So the admin role keeps the act and has no right to sign. *ritueel's design.*
+- **Alarm on every `Sign`, and keep the trail safe.** The call is the only trace, and a trail can leave KMS events out. These controls are the holder's.
 
-A key policy can also limit where a replica may go, with the condition keys `kms:ReplicaRegion` and `kms:PrimaryRegion` (AWS KMS condition keys, read 2026-11-10).
+A key policy can also limit where a replica may go, with the condition keys `kms:ReplicaRegion` and `kms:PrimaryRegion`.
 
 ## A YubiKey slot and a KMS key, side by side
 
@@ -114,11 +127,24 @@ A key policy can also limit where a replica may go, with the condition keys `kms
 - **A copy.** One imported into a PIV slot is a copy, and attestation will not vouch for it.
 - **A loss.** A card reset deletes every key, so the answer is a second, independent card. A lost AWS account makes the key unreachable, and a replica may be the only other copy.
 - **A thief.** For KMS: a session of a role the policy allows, or the right to rewrite the policy, make grants or edit tags and aliases.
-- **Cost of a KMS key.** USD 1 a key a month, prorated hourly; a replica is billed as a key (AWS KMS pricing, read 2026-11-10). AWS's own example, an ECC P-256 key signing 100,000 files, is USD 0.15 per 10,000 requests; AWS shows no separate figure for P-384. Asymmetric requests are outside the free tier.
+- **Cost of a KMS key.** USD 1 a key a month, prorated hourly; a replica is billed as a key. AWS's own example, an ECC P-256 key signing 100,000 files, is USD 0.15 per 10,000 requests. AWS shows no separate figure for P-384. Asymmetric requests are outside the free tier.
 
 Next: [a key in a file](a-key-in-a-file.mdx).
 
+## Not built yet
+
+- A cloud root key in AWS KMS, made or adopted by ritueel ([the cloud root](../reference/kms-root.md)).
+- The key policy of a cloud root and the checks that read it.
+- The read of a delegated key from AWS KMS by `check request`: the command registers no verifier of a cloud key. A library that reads one key and lists every principal that its policy allows to sign is written, with no AWS client.
+
 ## Sources
+
+- The reads of AWS's documentation on this page were made on 2026-11-10 and not repeated since. No call was made to AWS. Prices and limits change: check again before you rely on one.
+- [Record 0004](../decisions/0004-the-cloud-root.md): the decision that ritueel does not ask how the session was made and asks for no particular sign-in. Making the role hard to assume is the holder's job.
+- The fact that `aws:MultiFactorAuthPresent` is not set for a federated sign-in: IAM global condition keys, read 2026-11-10.
+- The condition keys `kms:ReplicaRegion` and `kms:PrimaryRegion`, which limit where a replica may go: AWS KMS condition keys, read 2026-11-10.
+- The price of USD 1 a key a month, prorated hourly, and a replica billed as a key: AWS KMS pricing, read 2026-11-10.
+- The default quota of 1,000 cryptographic requests a second for ECC keys, shared with `Verify`: AWS KMS request quotas, read 2026-11-10. An example further down the same page gives a smaller figure.
 
 All read 2026-11-10. AWS KMS developer guide, `https://docs.aws.amazon.com/kms/latest/developerguide/`:
 
@@ -136,3 +162,5 @@ All read 2026-11-10. AWS KMS developer guide, `https://docs.aws.amazon.com/kms/l
 AWS KMS API reference, `https://docs.aws.amazon.com/kms/latest/APIReference/`: [Sign](https://docs.aws.amazon.com/kms/latest/APIReference/API_Sign.html), [GetPublicKey](https://docs.aws.amazon.com/kms/latest/APIReference/API_GetPublicKey.html), [PutKeyPolicy](https://docs.aws.amazon.com/kms/latest/APIReference/API_PutKeyPolicy.html), [CancelKeyDeletion](https://docs.aws.amazon.com/kms/latest/APIReference/API_CancelKeyDeletion.html) (the key comes back Disabled), [CreateKey](https://docs.aws.amazon.com/kms/latest/APIReference/API_CreateKey.html) and [ReplicateKey](https://docs.aws.amazon.com/kms/latest/APIReference/API_ReplicateKey.html) (only a primary can be replicated; a single-Region key cannot become multi-Region).
 
 Other AWS pages: [AWS KMS pricing](https://aws.amazon.com/kms/pricing/) (USD 1 a month, prorated hourly; the P-256 example); [AWS KMS FAQ](https://aws.amazon.com/kms/faqs/) (FIPS 140-3 Security Level 3; the key never leaves unencrypted); [IAM global condition keys](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html) (no multi-factor flag for a federated sign-in).
+
+Last checked: 2026-12-17.
