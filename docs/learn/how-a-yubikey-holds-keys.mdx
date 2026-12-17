@@ -1,19 +1,21 @@
-# How a YubiKey holds keys
+# How does a YubiKey hold keys?
 
 import Figure from '../../site/src/components/Figure.astro';
 
-*Design phase: ritueel has no release. Its OpenPGP-card store is planned for M3 and its PIV store for M3 and M6 ([roadmap](../roadmap.md)); nothing on this page is built. The facts were read on 2026-11-10 in Yubico's documentation, in the FIDO and WebAuthn standards and in tool source; measurements on cards are in the [research notes](../research/index.md). The pictures show what Yubico documents, not a ritueel tool. Firmware numbers matter: older firmware does less.*
+A YubiKey 5 keeps keys in separate applications, each with its own keys and its own lock. PIV has 24 key slots, OpenPGP has 3 keys, and FIDO2 keeps passkeys. The private key in a PIV slot can never be read out, and the card can vouch for a key that it generated. If the PIN and the PUK are both blocked, only a PIV reset is left, and it deletes the key in every slot.
+
+Design phase: ritueel has no release, and nothing on this page is built: see [Not built yet](#not-built-yet). The pictures show what Yubico documents, not a ritueel tool. Firmware numbers matter: older firmware does less. Check these facts again before you rely on one: see [Sources](#sources). Measurements on cards are in the [research notes](../research/index.md).
 
 You are told the root is "on a YubiKey". What is in that card, what can wipe it, and what can it prove? This page opens a YubiKey 5 and shows what it holds, what limits it and how a signature happens.
 
-This page assumes the [basics](what-is-a-root.mdx#keys-from-zero) and [the custody chain](custody-chain.md). It is link 1 of that chain, the card that holds a root, and [how a KMS key works](how-a-kms-key-works.md) asks the same questions of a cloud key.
+This page assumes the [basics](what-is-a-root.mdx#keys-from-zero) and [the custody chain](custody-chain.md). It is link 1 of that chain, the card that holds a root. The page on [how a KMS key works](how-a-kms-key-works.md) asks the same questions of a cloud key.
 
 ## What is inside
 
-A YubiKey 5 carries several applications: one-time codes, OATH and U2F among them. Three hold keys that matter here: PIV, OpenPGP and FIDO2. PIV (Personal Identity Verification) is the smart-card part. Yubico describes the applications as separate, with separate storage for keys (YubiKey 5 applications page). A PIV reset has no effect on other applications such as FIDO (Yubico PIV PIN page).
+A YubiKey 5 carries several applications: one-time codes, OATH and U2F among them. Three hold keys that matter here: PIV, OpenPGP and FIDO2. PIV (Personal Identity Verification) is the smart-card part. Yubico describes the applications as separate, with separate storage for keys. A PIV reset has no effect on other applications such as FIDO.
 
 <Figure name="inside-a-yubikey">
-  Each application has its own keys and its own lock. Yubico, read 2026-11-10 (see Sources).
+  Each application has its own keys and its own lock. Source: Yubico (see Sources).
 </Figure>
 
 | Application | Holds | Its lock |
@@ -41,13 +43,13 @@ PIV and OpenPGP use the smart-card interface of the card, and only one program c
 A slot is a numbered place for one private key. Four things belong to it.
 
 <Figure name="one-piv-slot">
-  A slot holds one private key, an optional certificate, and two rules fixed at birth. Yubico, read 2026-11-10 (see Sources).
+  A slot holds one private key, an optional certificate, and two rules fixed at birth. Source: Yubico (see Sources).
 </Figure>
 
 - **The private key** is generated on the card or imported, and can never be read out. A key born on a card has no copy.
 - **Certificates:** all of them share about 50,000 bytes.
 - **The PIN rule and the touch rule** are chosen when the key is made or loaded and can never be changed after. "Once" means once per session: until the card is unplugged or another application is used. "Always" means the PIN is asked right before every use. "Cached" touch means a touch counts for 15 seconds.
-- **The kind of key:** sign, or agree on a shared secret (for decryption). P-256, P-384 and RSA-2048 are on every YubiKey 5. RSA-3072, RSA-4096, Ed25519 and X25519 need firmware 5.7 or later (ykman checks 5.7.0). Ed25519 signs the whole message.
+- **The kind of key:** sign, or agree on a shared secret (for decryption). P-256, P-384 and RSA-2048 are on every YubiKey 5. RSA-3072, RSA-4096, Ed25519 and X25519 need firmware 5.7 or later. Ed25519 signs the whole message.
 
 | Slot | Standard name | Asks for the PIN by default | Note |
 |---|---|---|---|
@@ -74,13 +76,13 @@ Three things follow:
 
 ## The limits that shape a design
 
-- **One PIN for all 24 slots.** When the management key is stored PIN-protected (a convention of ykman and other tools, not a firmware feature), whoever knows the PIN can authenticate as manager and overwrite or delete any slot. The management key authority is all-or-nothing, not scoped per slot (Yubico PIV admin access page). The slots are one area of trust, not twenty-four.
+- **One PIN for all 24 slots.** Storing the management key PIN-protected is a convention of ykman and other tools, not a firmware feature. When it is stored that way, whoever knows the PIN can authenticate as manager and overwrite or delete any slot. The management key authority is all-or-nothing, not scoped per slot. The slots are one area of trust, not twenty-four.
 - **A blocked card can lose everything.** Three wrong PINs block the PIN. The PUK unblocks it. If both are blocked, only a reset is left, and it deletes every key.
-- **Nothing can be changed after birth:** not the PIN rule, not the touch rule, not the firmware. Cards older than firmware 5.7 have a known weakness in ECDSA signing (CVE-2024-45678, Yubico advisory YSA-2024-03).
+- **Nothing can be changed after birth:** not the PIN rule, not the touch rule, not the firmware. Cards older than firmware 5.7 have a known weakness in ECDSA signing.
 - **No key leaves the card.** So two cards, each with a key born on it, hold two different keys.
-- **The card can vouch for a key.** For a key generated on it, the card issues a certificate that states: made on this card, with this serial, this firmware, this PIN rule and touch rule. Anyone can ask for it without the PIN. An imported key cannot get one.
+- **The card can vouch for a key.** For a key generated on it, the card issues a certificate. The certificate states that the key was made on this card, with this serial, this firmware, this PIN rule and this touch rule. Anyone can ask for it without the PIN. An imported key cannot get one.
 - **The card can describe itself.** From firmware 5.3 it reports, per slot, the kind of key, the rules, whether it was generated or imported, and the public key.
-- **One key can be deleted or moved** to another slot from firmware 5.7 (ykman checks 5.7.0). Before that, a slot could only be overwritten, or wiped by a PIV reset.
+- **One key can be deleted or moved** to another slot from firmware 5.7. Before that, a slot could only be overwritten, or wiped by a PIV reset.
 
 ## The other two applications
 
@@ -90,23 +92,34 @@ Three things follow:
 
 ## What each place is good for
 
+In the design, each job below has the place that the table names.
+
 | Job | Where | Why there |
 |---|---|---|
 | A root key (X.509 root or OpenPGP primary) | The bundle's row of the slot map: an X.509 root key slot and an OpenPGP primary slot; PIN always, touch always | The card can vouch for the key, and the rules hold at every use ([record 0003](../decisions/0003-root-cards.md)) |
 | Daily git signing and SSH sign-in | The OpenPGP application: a signing subkey and an authentication subkey | `gpg`, `git` and `ssh` use it without extra tools ([record 0008](../decisions/0008-a-persons-own-key.md)) |
 | Opening the key file of a software key | A passkey (the next page explains the kinds) of the kind the card does not keep, on each card named as a way to open the file | The holder types a PIN and touches the card. The file also has a recovery key, an age identity in a passphrase-protected file kept apart from the cards, so a lost card does not lock the file; a holder without cards uses a passphrase ([record 0002](../decisions/0002-where-a-key-lives.md), rules 19 to 22); decided, not yet proven; [how a passkey opens a key file](a-key-in-a-file.mdx#a-passkey-that-opens-a-key-file) |
 
-All three are designs, not built tools. For the same question asked of a cloud key, read [how a KMS key works](how-a-kms-key-works.md).
+All three are designs, not built tools: see [Not built yet](#not-built-yet). For the same question asked of a cloud key, read [how a KMS key works](how-a-kms-key-works.md).
 
 Next: [how passkeys work](how-passkeys-work.mdx).
 
+## Not built yet
+
+- The OpenPGP-card store: planned for M3 ([roadmap](../roadmap.md)).
+- The PIV store: planned for M3 and M6.
+- Opening a key file with a passkey on a card: decided, not yet proven.
+
 ## Sources
 
-Read 2026-11-10.
+The readings below were made on 2026-11-10 in Yubico's documentation, in the FIDO and WebAuthn standards and in tool source. They were not repeated since. Check again before you rely on one.
 
 - Yubico, [YubiKey 5 applications](https://docs.yubico.com/hardware/yubikey/yk-tech-manual/yk5-apps-index.html): applications are separate, with separate storage for keys.
-- Yubico, [YubiKey 5 PIV](https://docs.yubico.com/hardware/yubikey/yk-tech-manual/yk5-apps-piv.html), [YubiKey 5 firmware 5.7](https://docs.yubico.com/hardware/yubikey/yk-tech-manual/yk5-firmware-5.7.html) (key kinds, move and delete: "5.7.x and later" in its summary, "As of 5.7.4" in its command tables; 100 passkeys from 5.7.4), [PIV certificate slots](https://developers.yubico.com/PIV/Introduction/Certificate_slots.html), [PIV admin access](https://developers.yubico.com/PIV/Introduction/Admin_access.html), [PIV PIN, PUK and management key](https://docs.yubico.com/yesdk/users-manual/application-piv/pin-puk-mgmt-key.html), [PIV PIN and touch policies](https://docs.yubico.com/yesdk/users-manual/application-piv/pin-touch-policies.html), [PIV attestation](https://docs.yubico.com/yesdk/users-manual/application-piv/attestation.html) and [keeping track of keys](https://docs.yubico.com/yesdk/users-manual/application-piv/keeping-track.html) (the 5.3 metadata).
-- Yubico, [YSA-2024-03](https://www.yubico.com/support/security-advisories/ysa-2024-03/): the ECDSA weakness (CVE-2024-45678).
+- Yubico, [YubiKey 5 PIV](https://docs.yubico.com/hardware/yubikey/yk-tech-manual/yk5-apps-piv.html), [YubiKey 5 firmware 5.7](https://docs.yubico.com/hardware/yubikey/yk-tech-manual/yk5-firmware-5.7.html) (key kinds, move and delete: "5.7.x and later" in its summary, "As of 5.7.4" in its command tables; the tool ykman checks 5.7.0 for both; 100 passkeys from 5.7.4), [PIV certificate slots](https://developers.yubico.com/PIV/Introduction/Certificate_slots.html), [PIV admin access](https://developers.yubico.com/PIV/Introduction/Admin_access.html) (the management key authority is all-or-nothing, not scoped per slot), [PIV PIN, PUK and management key](https://docs.yubico.com/yesdk/users-manual/application-piv/pin-puk-mgmt-key.html), [PIV PIN and touch policies](https://docs.yubico.com/yesdk/users-manual/application-piv/pin-touch-policies.html), [PIV attestation](https://docs.yubico.com/yesdk/users-manual/application-piv/attestation.html) and [keeping track of keys](https://docs.yubico.com/yesdk/users-manual/application-piv/keeping-track.html) (the 5.3 metadata).
+- A PIV reset has no effect on other applications such as FIDO: Yubico PIV PIN page.
+- Yubico, [YSA-2024-03](https://www.yubico.com/support/security-advisories/ysa-2024-03/): the ECDSA weakness (CVE-2024-45678) of cards older than firmware 5.7.
 - Yubico, [YubiKey 5 OpenPGP](https://docs.yubico.com/hardware/yubikey/yk-tech-manual/yk5-apps-openpgp.html): the three keys and their kinds; [OpenPGP attestation](https://developers.yubico.com/PGP/Attestation.html).
 - Yubico, [YubiKey 5 FIDO](https://docs.yubico.com/hardware/yubikey/yk-tech-manual/yk5-apps-fido.html): PIN, tries and reset. The page still says "up to 25 resident keys" (older text); the firmware 5.7 page gives 100 from firmware 5.7.4.
 - FIDO Alliance, [CTAP 2.2](https://fidoalliance.org/specs/fido-v2.2-ps-20250714/fido-client-to-authenticator-protocol-v2.2-ps-20250714.html): section 6.6 (reset).
+
+Last checked: 2026-12-17.
