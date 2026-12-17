@@ -17,6 +17,10 @@
 //   and for every one: no exception, no console error, and nothing scrolls sideways.
 // The check fails when it ran no case.
 //
+// Before it asserts, the check waits until the page script has finished: the live parts are in, or
+// the note is shown. With scripts off it waits until the document is loaded and the parts are
+// there. It waits at most 15 s. The assertions are never retried.
+//
 // Needs Chrome or Chromium (CHROME, or google-chrome / chromium on PATH) and Node 22+ (global
 // fetch and WebSocket). No npm dependency.
 //
@@ -27,6 +31,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, wri
 import { tmpdir } from 'node:os';
 import { dirname, extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { settled } from '../lib/render-wait.mjs';
 
 const { milestoneRows } = await import('../src/lib-milestones.ts');
 const { liveFragment } = await import('../src/lib-status-html.ts');
@@ -138,6 +143,7 @@ function connect(url) {
 }
 
 const STATE = `(() => ({
+  ready: document.readyState,
   live: document.querySelector('[data-live-src]')?.dataset.live ?? null,
   note: document.querySelector('[data-live-note]') ? !document.querySelector('[data-live-note]').hidden : null,
   parts: [...document.querySelectorAll('[data-live-part]')].map((p) => p.dataset.livePart),
@@ -172,12 +178,13 @@ async function checkCase(cdp, base, { state, scheme, width }) {
   for (;;) {
     await sleep(250);
     st = (await cdp.send('Runtime.evaluate', { expression: STATE, returnByValue: true })).result.value;
-    if (st && (state === 'nojs' ? st.parts.length : st.live !== 'snapshot' || (state === 'down' && st.note))) break;
+    if (settled(state, st)) break;
     if (Date.now() - t0 > WAIT_MS) break;
   }
+  const waited = Date.now() - t0;
   await sleep(500); // let a late error surface
   st = (await cdp.send('Runtime.evaluate', { expression: STATE, returnByValue: true })).result.value;
-  if (!st) { problems.push('the page did not load'); return problems; }
+  if (!st) { problems.push(`the page did not load (waited ${waited} ms)`); return problems; }
   if (st.parts.join() !== 'cards,issues,checks') problems.push(`live parts on the page: ${st.parts.join() || 'none'}, expected cards,issues,checks`);
   if (st.cards < 1) problems.push('no milestone card');
   if (st.nested) problems.push('a live part holds another, or the fragment wrapper was inserted whole');
@@ -199,6 +206,7 @@ async function checkCase(cdp, base, { state, scheme, width }) {
     const png = await cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: width < 600 });
     writeFileSync(join(shots, `status-${state}-${scheme}-${width}.png`), Buffer.from(png.data, 'base64'));
   }
+  if (problems.length > 0) problems.push(`waited ${waited} ms for the page to settle; document.readyState ${st.ready}`);
   return problems;
 }
 
