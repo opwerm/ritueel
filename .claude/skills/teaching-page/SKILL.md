@@ -16,7 +16,7 @@ Checklist:
 - [ ] A tool or a store that is not built is marked planned, in the first paragraph; a guide never describes a missing command as if it existed.
 - [ ] Hardware and price facts give the model, the revision, the price with its currency, the source and the day.
 - [ ] A drill says what the learner starts with, what they do and how they know it worked, on test keys.
-- [ ] If the page moved or was renamed, `site/public/_redirects` has a 301 line for the old address, and links are updated. If the page is not in `site/published.txt`, run `just site-redirects` so its old address answers 302 to its file on GitHub.
+- [ ] If the page moved or was renamed, every link to it is updated; its old address answers with the not-found page, and there is no redirect line.
 - [ ] A page is `.md`; `.mdx` is only for a page that places components ("Page format" in `docs/contributing/pages.md`, checked by `just check-mdx-pages`).
 - [ ] Front matter has a `title` and a `description` of 40 to 160 characters; links use site paths with a trailing slash.
 - [ ] `devbox run -- just check-rules`, `site-lint` and `site-build` pass; then follow `docs/contributing/workflow.md`.
