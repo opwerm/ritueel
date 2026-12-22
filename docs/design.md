@@ -149,7 +149,7 @@ These are the main points. The last section of each record has the full list.
 
 ## Proposed or open
 
-The open decisions are the issues with the label [status:needs-decision](https://github.com/truvity/ritueel/labels/status%3Aneeds-decision). Each is cited by a line of a record.
+The open decisions are the issues with the label [status:needs-decision](https://github.com/opwerm/ritueel/labels/status%3Aneeds-decision). Each is cited by a line of a record.
 
 ## What comes later
 

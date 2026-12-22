@@ -76,7 +76,7 @@ One stolen root key can sign its CRL with a far higher CRL number. A party that 
 
 ## Test vectors
 
-The vectors are in [`testdata/crl/v1/`](https://github.com/truvity/ritueel/tree/main/testdata/crl/v1). They are public material only, made by the same run of [`generate.py`](https://github.com/truvity/ritueel/blob/main/testdata/hand-off/generate.py) as the hand-off vectors, so the root keys are the same test root keys: keys A and B are active and Z is on no list. Key A signed at trust sequence 7 and key B at sequence 6, and B's CRL is still current at the clock of the vectors.
+The vectors are in [`testdata/crl/v1/`](https://github.com/opwerm/ritueel/tree/main/testdata/crl/v1). They are public material only, made by the same run of [`generate.py`](https://github.com/opwerm/ritueel/blob/main/testdata/hand-off/generate.py) as the hand-off vectors, so the root keys are the same test root keys: keys A and B are active and Z is on no list. Key A signed at trust sequence 7 and key B at sequence 6, and B's CRL is still current at the clock of the vectors.
 
 - `manifest.json` names each root key with its pin, two intermediate certificates (one issued by A, one by B) with their serial numbers, every CRL with its signer, number, times and revoked serials, every case and every revocation case.
 - A case gives the CRL the party holds (`held`, or `null`), the CRL it receives (`candidate`), the labels of the active root keys (`roots`), the clock if it is not the manifest's `2026-11-15T12:00:00Z`, and the expected outcome: `accept`, `refuse` with a reason code, or `warn` with a warning.

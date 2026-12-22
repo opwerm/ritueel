@@ -68,7 +68,7 @@ function liveBlock() {
       { number: 9002, title: 'A made-up closed issue', open: false, milestone: `${first.key}: ${first.name}` },
     ],
   };
-  const runs = [{ workflow: 'Site', status: 'completed', conclusion: 'success', url: 'https://github.com/truvity/ritueel/actions/runs/1', sha: 'a'.repeat(40), at: '2026-01-01T00:00:00Z' }];
+  const runs = [{ workflow: 'Site', status: 'completed', conclusion: 'success', url: 'https://github.com/opwerm/ritueel/actions/runs/1', sha: 'a'.repeat(40), at: '2026-01-01T00:00:00Z' }];
   return liveFragment({ rows: milestoneRows(built.roadmap, github), mode: 'live', asOf: '2026-01-01T00:00:00Z', available: true, runs });
 }
 

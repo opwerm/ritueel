@@ -73,8 +73,8 @@ const ISSUES = [
   issue(6, 'No milestone', 'open'),
 ];
 const RUNS = [
-  { name: 'Site', head_branch: 'main', status: 'completed', conclusion: 'success', html_url: 'https://github.com/truvity/ritueel/actions/runs/2', head_sha: 'a'.repeat(40), updated_at: '2026-11-02T09:00:00Z' },
-  { name: 'Site', head_branch: 'main', status: 'completed', conclusion: 'failure', html_url: 'https://github.com/truvity/ritueel/actions/runs/1', head_sha: 'b'.repeat(40), updated_at: '2026-11-01T09:00:00Z' },
+  { name: 'Site', head_branch: 'main', status: 'completed', conclusion: 'success', html_url: 'https://github.com/opwerm/ritueel/actions/runs/2', head_sha: 'a'.repeat(40), updated_at: '2026-11-02T09:00:00Z' },
+  { name: 'Site', head_branch: 'main', status: 'completed', conclusion: 'failure', html_url: 'https://github.com/opwerm/ritueel/actions/runs/1', head_sha: 'b'.repeat(40), updated_at: '2026-11-01T09:00:00Z' },
   { name: 'Other', head_branch: 'feature', status: 'completed', conclusion: 'success', html_url: 'x', head_sha: 'c'.repeat(40), updated_at: '2026-11-01T09:00:00Z' },
   { name: 'Evil', head_branch: 'main', status: 'completed', conclusion: 'failure', html_url: 'https://evil.example/x" onmouseover="alert(1)', head_sha: 'd'.repeat(40), updated_at: '2026-11-02T08:00:00Z' },
 ];
@@ -85,7 +85,7 @@ function fakeGitHub(state) {
     const url = String(input.url ?? input);
     state.calls.push(url);
     if (state.down) return new Response('no', { status: 502 });
-    if (url.endsWith('/repos/truvity/ritueel/installation')) return Response.json({ id: 7 });
+    if (url.endsWith('/repos/opwerm/ritueel/installation')) return Response.json({ id: 7 });
     if (url.endsWith('/app/installations/7/access_tokens')) {
       state.tokenRequest = JSON.parse(init.body);
       return Response.json({ token: 'test-installation-token', expires_at: new Date(Date.now() + 3600e3).toISOString() });
@@ -136,7 +136,7 @@ await test('installationToken: reads the repository, asks for read-only issues a
   await withGitHub(state, async () => assert.equal(await mint(secrets()), 'test-installation-token'));
   assert.deepEqual(state.tokenRequest, { repositories: ['ritueel'], permissions: { issues: 'read', actions: 'read', metadata: 'read' } });
   assert.ok(Object.values(PERMISSIONS).every((v) => v === 'read'));
-  assert.ok(state.calls[0].endsWith('/repos/truvity/ritueel/installation'));
+  assert.ok(state.calls[0].endsWith('/repos/opwerm/ritueel/installation'));
 });
 await test('installationToken: without the secrets it throws a reason with no secret in it', async () => {
   forgetToken();

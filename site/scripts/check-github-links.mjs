@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The links of the built pages into this repository on GitHub, checked against this checkout:
-// https://github.com/truvity/ritueel/(blob|tree)/main/<path>[#fragment].
+// https://github.com/opwerm/ritueel/(blob|tree)/main/<path>[#fragment].
 //
 // lychee.toml leaves them out (a page that a pull request adds has no address on `main` yet), and
 // the sync script (site/scripts/sync-content.mjs, with site/lib/links.mjs) writes a link to a file
@@ -24,7 +24,7 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const dist = join(root, process.argv[2] ?? 'site/dist');
 const MIN_ALL = 100;
 const MIN_DESIGN = 15;
-const LINK = /\bhref="(https:\/\/github\.com\/truvity\/ritueel\/(blob|tree)\/main\/[^"]*)"/g;
+const LINK = /\bhref="(https:\/\/github\.com\/opwerm\/ritueel\/(blob|tree)\/main\/[^"]*)"/g;
 
 function* pages(dir) {
   for (const name of readdirSync(dir).sort()) {

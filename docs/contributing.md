@@ -5,7 +5,7 @@ description: How to take part in ritueel, for people and AI agents alike. The wo
 
 People and AI agents work on ritueel by the same rules. The rules are written once, on the pages below; the files in the repository point here instead of repeating them.
 
-Who decides what is in [GOVERNANCE.md](https://github.com/truvity/ritueel/blob/main/GOVERNANCE.md). How to propose a feature or a decision is in [CONTRIBUTING.md](https://github.com/truvity/ritueel/blob/main/CONTRIBUTING.md). A suspected vulnerability goes through [SECURITY.md](https://github.com/truvity/ritueel/blob/main/SECURITY.md), never through an issue or a pull request. Questions and ideas are welcome as [issues](https://github.com/truvity/ritueel/issues).
+Who decides what is in [GOVERNANCE.md](https://github.com/opwerm/ritueel/blob/main/GOVERNANCE.md). How to propose a feature or a decision is in [CONTRIBUTING.md](https://github.com/opwerm/ritueel/blob/main/CONTRIBUTING.md). A suspected vulnerability goes through [SECURITY.md](https://github.com/opwerm/ritueel/blob/main/SECURITY.md), never through an issue or a pull request. Questions and ideas are welcome as [issues](https://github.com/opwerm/ritueel/issues).
 
 ## The pages
 

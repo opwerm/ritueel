@@ -1,8 +1,8 @@
 # Roadmap
 
-The plan is public and small. Each milestone delivers something a person can use, and each work item is an [issue](https://github.com/truvity/ritueel/issues) with a "done when". Dates are not promised; the order is.
+The plan is public and small. Each milestone delivers something a person can use, and each work item is an [issue](https://github.com/opwerm/ritueel/issues) with a "done when". Dates are not promised; the order is.
 
-**Status as of 2026-11-13:** design phase; there is no release yet. M0, the written design, is done: the [decision records](https://github.com/truvity/ritueel/tree/main/docs/decisions), the reference pages, the glossary and the teaching pages say the same thing. The read-only build of the local page (`ui/`, `proto/`) follows them. The hand-off contract, the root list, the SSH CA key list and the CRLs have test vectors. The keyring package is a specification that its builder will check. The Go code has started with M2: the module, the skeleton and [built commands](reference/cli.md#built-so-far). The proofs of M1 are being written up. One finding of the stick trials is open. A cut during a write on a real USB stick can break the bundle on it ([issue #181](https://github.com/truvity/ritueel/issues/181)). What else is open lives in the issues and their milestones, not on this page.
+**Status as of 2026-11-13:** design phase; there is no release yet. M0, the written design, is done: the [decision records](https://github.com/opwerm/ritueel/tree/main/docs/decisions), the reference pages, the glossary and the teaching pages say the same thing. The read-only build of the local page (`ui/`, `proto/`) follows them. The hand-off contract, the root list, the SSH CA key list and the CRLs have test vectors. The keyring package is a specification that its builder will check. The Go code has started with M2: the module, the skeleton and [built commands](reference/cli.md#built-so-far). The proofs of M1 are being written up. One finding of the stick trials is open. A cut during a write on a real USB stick can break the bundle on it ([issue #181](https://github.com/truvity/ritueel/issues/181)). What else is open lives in the issues and their milestones, not on this page.
 
 **Design: 11 decision records, 16 reference pages.** Counted on 2026-11-13. The [project status](/status/) page counts the lines of Go at each build.
 
@@ -38,7 +38,7 @@ The first signed release (M5) follows the adoption of the project's root and its
 
 ## After the first version
 
-None is planned in detail; each starts as a decision proposal. The sections "Not yet proven or only proposed" of the [records](https://github.com/truvity/ritueel/tree/main/docs/decisions) hold the decisions behind them, and [the design in brief](design.md) lists them.
+None is planned in detail; each starts as a decision proposal. The sections "Not yet proven or only proposed" of the [records](https://github.com/opwerm/ritueel/tree/main/docs/decisions) hold the decisions behind them, and [the design in brief](design.md) lists them.
 
 - A post-quantum root ([issue #32](https://github.com/truvity/ritueel/issues/32)).
 - More key stores, each arriving with its first real installation. Google Cloud KMS, Azure Key Vault ([issue #67](https://github.com/truvity/ritueel/issues/67)) and Nitrokey ([issue #66](https://github.com/truvity/ritueel/issues/66)) are planned, then other clouds, HSMs, TPMs and other cards. A new key store passes an admission test first. The test is a dated research page. It measures P-384 over SHA-384, the evidence the store gives, access from a second process, and a replica or backup. The site compares the key stores and says which to buy for testing.

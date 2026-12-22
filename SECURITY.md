@@ -3,7 +3,7 @@
 ## Reporting a vulnerability
 
 Report a vulnerability privately through
-[GitHub Security Advisories](https://github.com/truvity/ritueel/security/advisories/new).
+[GitHub Security Advisories](https://github.com/opwerm/ritueel/security/advisories/new).
 
 Do not open a public issue, a pull request or a discussion for a vulnerability.
 

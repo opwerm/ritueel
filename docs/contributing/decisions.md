@@ -5,7 +5,7 @@ sidebar:
   order: 3
 ---
 
-A decision record (ADR) says why ritueel is shaped the way it is, what else was weighed, and what follows. The format, the numbering and the status values are in [docs/decisions/README.md](https://github.com/truvity/ritueel/blob/main/docs/decisions/README.md); the process is in [GOVERNANCE.md](https://github.com/truvity/ritueel/blob/main/GOVERNANCE.md). This page is the order of work.
+A decision record (ADR) says why ritueel is shaped the way it is, what else was weighed, and what follows. The format, the numbering and the status values are in [docs/decisions/README.md](https://github.com/opwerm/ritueel/blob/main/docs/decisions/README.md); the process is in [GOVERNANCE.md](https://github.com/opwerm/ritueel/blob/main/GOVERNANCE.md). This page is the order of work.
 
 ## The maintainer decides
 
@@ -14,7 +14,7 @@ A contributor or an agent presents the options, each with its pros and cons, and
 ## From proposal to record
 
 1. **Proposal.** Open an issue with the *Decision proposal* form: the question, the context, the options with pros and cons, and the options you would not take. The form labels it `type:decision`.
-2. **Record.** When the direction is clear, copy [the template](https://github.com/truvity/ritueel/blob/main/docs/decisions/0000-template.md) to `docs/decisions/NNNN-short-title-in-kebab-case.md`, with the next free number. Link the proposal issue in the *Why* section.
+2. **Record.** When the direction is clear, copy [the template](https://github.com/opwerm/ritueel/blob/main/docs/decisions/0000-template.md) to `docs/decisions/NNNN-short-title-in-kebab-case.md`, with the next free number. Link the proposal issue in the *Why* section.
 3. **Index.** Add the record to the index table in `docs/decisions/README.md`, with its status. Every record has a row, and every row has a record.
 4. **Pages.** The pages that the decision changes follow in the same pull request, or in the next one ([Pages](/contributing/pages/)).
 5. **Pull request.** At most five records per pull request. A larger batch is split.
@@ -30,7 +30,7 @@ When in doubt, ask whether any result of the task would make you rewrite a numbe
 
 ## Keep it short
 
-A record has the shape of [the template](https://github.com/truvity/ritueel/blob/main/docs/decisions/0000-template.md): numbered sentences in *Decision*, then *Why*, *What it costs*, *Roads not taken* and *Not yet proven or only proposed*. The aim is 900 words for *Decision*, *Why* and *What it costs* together. *Decision* has no sub-headings, tables or code blocks: an exact format (a slot table, file members, a byte layout, a flag list) is only named and linked to its page under `docs/reference/`. Measurements are cited from a dated page under `docs/research/` ([Spikes and research](/contributing/research/)).
+A record has the shape of [the template](https://github.com/opwerm/ritueel/blob/main/docs/decisions/0000-template.md): numbered sentences in *Decision*, then *Why*, *What it costs*, *Roads not taken* and *Not yet proven or only proposed*. The aim is 900 words for *Decision*, *Why* and *What it costs* together. *Decision* has no sub-headings, tables or code blocks: an exact format (a slot table, file members, a byte layout, a flag list) is only named and linked to its page under `docs/reference/`. Measurements are cited from a dated page under `docs/research/` ([Spikes and research](/contributing/research/)).
 
 ## State each rule once
 

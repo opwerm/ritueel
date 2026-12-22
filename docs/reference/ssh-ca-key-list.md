@@ -113,7 +113,7 @@ It is the file sshd reads as `TrustedUserCAKeys`; a line that begins with `#` is
 
 ## Test vectors
 
-The vectors are in [`testdata/ssh-ca-keys/v1/`](https://github.com/truvity/ritueel/tree/main/testdata/ssh-ca-keys/v1). They are public material only, made by the same run of [`generate.py`](https://github.com/truvity/ritueel/blob/main/testdata/hand-off/generate.py) as the hand-off vectors, so the root keys are the same test root keys: A and B are active, Z is on no list, and the list `seq7-a` is the list of trust sequence 7, which the hand-off answers of type `ssh-ca-key` name.
+The vectors are in [`testdata/ssh-ca-keys/v1/`](https://github.com/opwerm/ritueel/tree/main/testdata/ssh-ca-keys/v1). They are public material only, made by the same run of [`generate.py`](https://github.com/opwerm/ritueel/blob/main/testdata/hand-off/generate.py) as the hand-off vectors, so the root keys are the same test root keys: A and B are active, Z is on no list, and the list `seq7-a` is the list of trust sequence 7, which the hand-off answers of type `ssh-ca-key` name.
 
 - `manifest.json` names each root key with its pin, every list with its signer, the two `ssh-user-ca-keys` files and every case.
 - A case gives the list the host holds (`held`, or `null`), the list it receives (`candidate`), the root list the host holds (`root_list`: the labels of its active root keys, and when its sequence is the candidate's, that sequence and the label of a root key that signed it), the clock if it is not the manifest's `2026-11-15T12:00:00Z`, and the expected outcome: `accept`, `refuse` with a reason code, or `warn` with a warning. A case with `user_keys` also checks that file against the candidate.

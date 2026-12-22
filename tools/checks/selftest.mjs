@@ -252,6 +252,12 @@ expect('a deny-listed term in a path', 'public-content', { 'README.md': 'x\n', '
   { env: { PUBLIC_CONTENT_DENYLIST: 'examplecorp' }, has: ['a tracked path matches a deny-listed term (file #2)', 'file #2:1:1'], lacks: ['examplecorp', 'notes.md'] });
 expect('a term inside a longer word is no match', 'public-content', pub('The examplecorpus is fine.'), 'pass',
   { env: { PUBLIC_CONTENT_DENYLIST: 'examplecorp' }, has: ['private deny-list loaded'], lacks: ['examplecorpus'] });
+// The repository's own name carries its owner's name: only that exact string passes.
+const [ownOwner, ownName] = ['opwerm/ritueel'].join('').split('/');
+const ownDeny = { env: { PUBLIC_CONTENT_DENYLIST: ownOwner } };
+expect('the own repository name', 'public-content', pub(`https://github.com/${ownOwner}/${ownName}/issues and ${ownOwner}\\/${ownName}`), 'pass', ownDeny);
+expect('the owner of the own repository elsewhere', 'public-content', pub(`${ownOwner}/other`), 'fail', ownDeny);
+expect('a longer name that starts like the own one', 'public-content', pub(`${ownOwner}/${ownName}-private`), 'fail', ownDeny);
 expect('a required deny-list that is empty', 'public-content', pub('Text.'), 'fail', { env: { REQUIRE_DENYLIST: 'true' }, has: ['required here'] });
 expect('a required deny-list that is set', 'public-content', pub('Text.'), 'pass', { env: { REQUIRE_DENYLIST: 'true', PUBLIC_CONTENT_DENYLIST: 'examplecorp' }, lacks: ['examplecorp'] });
 expect('a deny-list that is not required', 'public-content', pub('Text.'), 'pass', { env: { REQUIRE_DENYLIST: 'false' }, has: ['skipped'] });

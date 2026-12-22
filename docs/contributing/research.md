@@ -30,4 +30,4 @@ Measure before you conclude, and read what each tool printed, not only its exit 
 
 ## Keep it public
 
-A result posted in the repository or on an issue follows [Public content and secrets](/contributing/public-content/): example names for hosts and accounts, no secrets, no device serials. A result that needs private names to make sense stays internal, and only a generic version is posted publicly, as [GOVERNANCE.md](https://github.com/truvity/ritueel/blob/main/GOVERNANCE.md) says in "From internal reasoning to a public ADR".
+A result posted in the repository or on an issue follows [Public content and secrets](/contributing/public-content/): example names for hosts and accounts, no secrets, no device serials. A result that needs private names to make sense stays internal, and only a generic version is posted publicly, as [GOVERNANCE.md](https://github.com/opwerm/ritueel/blob/main/GOVERNANCE.md) says in "From internal reasoning to a public ADR".

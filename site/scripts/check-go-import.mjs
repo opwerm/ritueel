@@ -10,7 +10,7 @@
 // host>/index.html). The check fails unless
 //   - the host of the module path is the site's own host (ritueel.id);
 //   - the file exists and its <head> holds exactly one go-import tag, whose content is exactly
-//     `<module path> git https://github.com/truvity/ritueel`.
+//     `<module path> git https://github.com/opwerm/ritueel`.
 // A local check against the checkout and the build, no network. Needs `just site-build`.
 //
 // usage: site/scripts/check-go-import.mjs [dist] [repo-root]
@@ -21,7 +21,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const SITE_HOST = 'ritueel.id';
-const REPO_URL = 'https://github.com/truvity/ritueel';
+const REPO_URL = 'https://github.com/opwerm/ritueel';
 
 const root = resolve(process.argv[3] ?? join(dirname(fileURLToPath(import.meta.url)), '..', '..'));
 const dist = resolve(root, process.argv[2] ?? 'site/dist');

@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 // Where the repository is and which branch the site's links to it name. The links to a file
 // (GITHUB_DOCS), the "Edit page" links (EDIT_BASE, astro.config.mjs and sync-content.mjs) and
 // nothing else are built from these two.
-export const REPOSITORY = 'https://github.com/truvity/ritueel';
+export const REPOSITORY = 'https://github.com/opwerm/ritueel';
 export const BRANCH = 'main';
 
 export const GITHUB_DOCS = `${REPOSITORY}/blob/${BRANCH}/docs/`;

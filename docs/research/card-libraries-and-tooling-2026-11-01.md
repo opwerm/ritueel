@@ -7,7 +7,7 @@ sidebar:
 
 ## Question
 
-Which code should ritueel use to drive the cards: for the root keys, and for a person's daily OpenPGP key? The spike is [issue #26](https://github.com/truvity/ritueel/issues/26); the decision is [ADR 0003](https://github.com/truvity/ritueel/blob/d0ae12da2432d5ae95cf95d68fb85ba3dda6cfee/docs/decisions/0003-key-stores-and-the-card-layer.md), whose card rules are now in [record 0003](../decisions/0003-root-cards.md), [record 0008](../decisions/0008-a-persons-own-key.md) and [record 0010](../decisions/0010-the-engine-the-process-and-the-page.md).
+Which code should ritueel use to drive the cards: for the root keys, and for a person's daily OpenPGP key? The spike is [issue #26](https://github.com/truvity/ritueel/issues/26); the decision is [ADR 0003](https://github.com/opwerm/ritueel/blob/d0ae12da2432d5ae95cf95d68fb85ba3dda6cfee/docs/decisions/0003-key-stores-and-the-card-layer.md), whose card rules are now in [record 0003](../decisions/0003-root-cards.md), [record 0008](../decisions/0008-a-persons-own-key.md) and [record 0010](../decisions/0010-the-engine-the-process-and-the-page.md).
 
 ## When
 
@@ -59,7 +59,7 @@ Findings that are not numbers:
 
 ## Open questions
 
-None for the decision. The touch-policy test is a follow-up of [ADR 0003](https://github.com/truvity/ritueel/blob/d0ae12da2432d5ae95cf95d68fb85ba3dda6cfee/docs/decisions/0003-key-stores-and-the-card-layer.md), now of [record 0003](../decisions/0003-root-cards.md) ([issue #11](https://github.com/truvity/ritueel/issues/11)), and so is the encoding of the OpenPGP-applet attestation extensions ([issue #18](https://github.com/truvity/ritueel/issues/18)).
+None for the decision. The touch-policy test is a follow-up of [ADR 0003](https://github.com/opwerm/ritueel/blob/d0ae12da2432d5ae95cf95d68fb85ba3dda6cfee/docs/decisions/0003-key-stores-and-the-card-layer.md), now of [record 0003](../decisions/0003-root-cards.md) ([issue #11](https://github.com/truvity/ritueel/issues/11)), and so is the encoding of the OpenPGP-applet attestation extensions ([issue #18](https://github.com/truvity/ritueel/issues/18)).
 
 ## Changes made
 

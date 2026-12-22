@@ -25,7 +25,7 @@
 // usage: tools/checks/public-content.mjs [repo-root]
 import { closeSync, constants, fstatSync, openSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { denyList, genericHits, reporter, repoRoot, trackedFiles } from './lib.mjs';
+import { denyList, genericHits, reporter, repoRoot, withoutOwnName, trackedFiles } from './lib.mjs';
 
 const root = repoRoot();
 const r = reporter('check-public');
@@ -54,7 +54,7 @@ trackedFiles(root).forEach((path, k) => {
   scanned++;
   buf.toString('utf8').split('\n').forEach((line, i) => {
     for (const h of genericHits(line)) r.error(`${label}:${i + 1}:${h.col}: ${h.kind}`);
-    if (deny?.test(line)) r.error(`${label}:${i + 1}: matches a deny-listed term`);
+    if (deny?.test(withoutOwnName(line))) r.error(`${label}:${i + 1}: matches a deny-listed term`);
   });
 });
 

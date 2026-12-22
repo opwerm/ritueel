@@ -36,7 +36,7 @@ export const esc = (v: unknown) => String(v).replace(/[&<>"']/g, (c) => ESC[c]);
 const cls = (...names: (string | false | null | undefined)[]) => names.filter(Boolean).join(' ');
 
 export const utc = (iso: string) => iso.replace('T', ' ').replace(/:\d{2}(\.\d+)?Z$/, ' UTC');
-const REPO_URL = 'https://github.com/truvity/ritueel';
+const REPO_URL = 'https://github.com/opwerm/ritueel';
 const shortSha = (sha: string) => (/^[0-9a-f]{7,40}$/.test(sha) ? sha.slice(0, 7) : '');
 // A link GitHub gave: only an address of this repository is drawn as a link.
 const ownUrl = (url: string) => (url.startsWith(`${REPO_URL}/`) ? url : '#');

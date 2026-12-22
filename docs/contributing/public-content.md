@@ -21,7 +21,7 @@ Nothing names a real organisation account, hostname, cluster, ticket, secret pat
 | ticket or issue key of an internal tracker | nothing; link a public issue of this repository instead |
 | person | a role: "the holder", "the relying party" |
 
-Internal reasoning that needs real names stays internal; only the final, generic text is public ([GOVERNANCE.md](https://github.com/truvity/ritueel/blob/main/GOVERNANCE.md), "From internal reasoning to a public ADR").
+Internal reasoning that needs real names stays internal; only the final, generic text is public ([GOVERNANCE.md](https://github.com/opwerm/ritueel/blob/main/GOVERNANCE.md), "From internal reasoning to a public ADR").
 
 CI scans every tracked text file for content that must not be public, such as account-id-shaped numbers, private key blocks and token prefixes (`just check-public`). Maintainers run additional checks before merging. A pass is not permission: the rule above is.
 
@@ -33,7 +33,7 @@ CI scans every tracked text file for content that must not be public, such as ac
 
 ## Vulnerabilities
 
-A suspected vulnerability goes through [SECURITY.md](https://github.com/truvity/ritueel/blob/main/SECURITY.md), privately. Never open an issue, a pull request or a discussion for it.
+A suspected vulnerability goes through [SECURITY.md](https://github.com/opwerm/ritueel/blob/main/SECURITY.md), privately. Never open an issue, a pull request or a discussion for it.
 
 ## Hardware tokens
 

@@ -11,7 +11,7 @@
 //
 // usage: tools/checks/public-messages.mjs [repo-root]
 import { execFileSync } from 'node:child_process';
-import { denyList, genericHits, reporter, repoRoot } from './lib.mjs';
+import { denyList, genericHits, reporter, repoRoot, withoutOwnName } from './lib.mjs';
 
 const root = repoRoot();
 const r = reporter('check-messages');
@@ -21,7 +21,7 @@ const base = process.env.BASE || 'origin/main';
 const scan = (where, text) => {
   text.split('\n').forEach((line, i) => {
     for (const h of genericHits(line)) r.error(`${where}, line ${i + 1}: ${h.kind}`);
-    if (deny?.test(line)) r.error(`${where}, line ${i + 1}: matches a deny-listed term`);
+    if (deny?.test(withoutOwnName(line))) r.error(`${where}, line ${i + 1}: matches a deny-listed term`);
   });
 };
 

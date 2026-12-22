@@ -86,6 +86,14 @@ export function genericHits(line) {
   return out;
 }
 
+// This repository's own name on GitHub. It holds the name of its owner, which the
+// private deny-list may name, so this one string (also as a regular expression
+// spells it, with `\/`) is taken out of a line before the list is tried. Any other
+// use of that name still fails.
+const OWN_REPOSITORY = 'opwerm/ritueel';
+const OWN = new RegExp(`${OWN_REPOSITORY.replace('/', '\\\\?/')}(?![\\p{L}\\p{N}_-])`, 'gu');
+export const withoutOwnName = (line) => line.replace(OWN, '');
+
 // The private deny-list: PUBLIC_CONTENT_DENYLIST holds one term per line; empty lines and lines
 // starting with # are ignored. A term matches case-insensitively when no letter or digit touches
 // it. Returns a RegExp, or null after printing that the part is skipped. When REQUIRE_DENYLIST is

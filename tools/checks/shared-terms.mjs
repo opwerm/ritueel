@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The terms that ritueel shares with sluis (docs/shared-terms.yaml), offline.
 //
-// docs/shared-terms.yaml is one file with one wording, copied byte for byte into truvity/ritueel and
+// docs/shared-terms.yaml is one file with one wording, copied byte for byte into opwerm/ritueel and
 // truvity/sluis. A word has one owner, who changes it; the other repository copies the file after the
 // owner's change has merged. This check keeps the copy in this repository honest, with no network:
 //

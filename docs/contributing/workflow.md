@@ -25,7 +25,7 @@ sidebar:
 ## One topic per pull request
 
 - Keep a pull request to one change. Do not stack pull requests on each other: with rebase-only merging, every merge changes the commits under the next pull request, and a stack collapses (four stacked pull requests once became one). Put dependent work in one linear pull request, one commit per part.
-- A change comes with its tests and its documentation in the same pull request. Changes to a file format, a stored record or the hand-off contract also keep the compatibility rules in [GOVERNANCE.md](https://github.com/truvity/ritueel/blob/main/GOVERNANCE.md).
+- A change comes with its tests and its documentation in the same pull request. Changes to a file format, a stored record or the hand-off contract also keep the compatibility rules in [GOVERNANCE.md](https://github.com/opwerm/ritueel/blob/main/GOVERNANCE.md).
 - Open a draft pull request early if you want feedback. Mark it ready when the checks are green.
 - Be on the current `main` before you ask for the merge. A green pull request on a stale base can still break `main`. If `main` moved, rebuild the branch (below).
 - After someone has reviewed the branch, do not rewrite the commits they read. Add commits instead, and let the rebase merge tidy them.
@@ -68,7 +68,7 @@ Green CI is the merge gate: a pull request with a red or a skipped required chec
 
 ## Review
 
-- Every pull request is reviewed by the maintainer and by the review agent ([GOVERNANCE.md](https://github.com/truvity/ritueel/blob/main/GOVERNANCE.md)).
+- Every pull request is reviewed by the maintainer and by the review agent ([GOVERNANCE.md](https://github.com/opwerm/ritueel/blob/main/GOVERNANCE.md)).
 - Before you push again, read every comment on the pull request, from reviewers and from review bots (cubic, GitHub code scanning), and answer or fix each one in the same push.
 - Every thread is read, and fixed or answered with the reason, before the merge. An open bot thread on a pull request you handed over or merged is a defect.
 - Expect questions about tests, edge cases and failure modes. Answer them in the pull request, or fix the code.
@@ -78,7 +78,7 @@ Green CI is the merge gate: a pull request with a red or a skipped required chec
 
 ## Issues and milestones
 
-The places and their jobs are in [CONTRIBUTING.md](https://github.com/truvity/ritueel/blob/main/CONTRIBUTING.md#issues-milestones-and-labels). A pull request that closes the last open point of a record's line closes its issue.
+The places and their jobs are in [CONTRIBUTING.md](https://github.com/opwerm/ritueel/blob/main/CONTRIBUTING.md#issues-milestones-and-labels). A pull request that closes the last open point of a record's line closes its issue.
 
 An agent may open at most a couple of issues itself, and only for a defect or a follow-up it found. Every other write to the issues (a bulk create, an edit, a comment, a label, a close) goes into a script that the maintainer runs, written as the `maintainer-script` skill says. The script's contract:
 

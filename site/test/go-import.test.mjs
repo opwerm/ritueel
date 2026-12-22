@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const script = join(repo, 'site', 'scripts', 'check-go-import.mjs');
-const GOOD = 'ritueel.id/ritueel git https://github.com/truvity/ritueel';
+const GOOD = 'ritueel.id/ritueel git https://github.com/opwerm/ritueel';
 const page = (head) => `<!doctype html><html><head><meta charset="utf-8">${head}</head><body></body></html>`;
 const tag = (content) => `<meta name="go-import" content="${content}">`;
 
@@ -62,10 +62,10 @@ expect('a page without the tag fails', MOD, page('<title>x</title>'), false, /ex
 expect('two tags fail', MOD, page(tag(GOOD) + tag(GOOD)), false, /exactly one go-import tag.*has 2/);
 expect('a tag in the body does not count', MOD, `<!doctype html><html><head></head><body>${tag(GOOD)}</body></html>`, false, /has 0/);
 expect('a renamed module fails', 'module ritueel.id/ritueel2\n', page(tag(GOOD)), false, /ritueel2\/index\.html is not in the built site/);
-expect('a content of another module fails', MOD, page(tag('ritueel.id/other git https://github.com/truvity/ritueel')), false, /go-import content is/);
+expect('a content of another module fails', MOD, page(tag('ritueel.id/other git https://github.com/opwerm/ritueel')), false, /go-import content is/);
 expect('another repository fails', MOD, page(tag('ritueel.id/ritueel git https://github.com/truvity/other')), false, /go-import content is/);
-expect('another vcs fails', MOD, page(tag('ritueel.id/ritueel hg https://github.com/truvity/ritueel')), false, /go-import content is/);
-expect('a module on another host fails', 'module github.com/truvity/ritueel\n', page(tag(GOOD)), false, /not under this site's host/);
+expect('another vcs fails', MOD, page(tag('ritueel.id/ritueel hg https://github.com/opwerm/ritueel')), false, /go-import content is/);
+expect('a module on another host fails', 'module github.com/opwerm/ritueel\n', page(tag(GOOD)), false, /not under this site's host/);
 expect('a module without a path fails', 'module ritueel.id\n', page(tag(GOOD)), false, /no path after the host/);
 expect('a go.mod without a module fails', 'go 1.27.0\n', page(tag(GOOD)), false, /no module directive/);
-expect('a module path of two elements maps to two folders', 'module ritueel.id/a/b\n', page(tag('ritueel.id/a/b git https://github.com/truvity/ritueel')), true, null, 'a/b');
+expect('a module path of two elements maps to two folders', 'module ritueel.id/a/b\n', page(tag('ritueel.id/a/b git https://github.com/opwerm/ritueel')), true, null, 'a/b');

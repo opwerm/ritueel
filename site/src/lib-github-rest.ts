@@ -5,7 +5,7 @@
 //
 // It imports nothing and touches no environment: the caller brings the token. It runs in Node
 // (the build, site/scripts/check-worker.mjs) and in the Worker alike.
-export const REPO = 'truvity/ritueel';
+export const REPO = 'opwerm/ritueel';
 
 export interface GhIssue {
   number: number;

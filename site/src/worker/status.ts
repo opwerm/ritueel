@@ -135,7 +135,7 @@ export function statusJson(live: Live) {
     asOf: live.asOf,
     changedAt: live.changedAt,
     repoBuiltAt: live.repoBuiltAt,
-    source: { repository: 'https://github.com/truvity/ritueel', milestones: '/data/status.json' },
+    source: { repository: 'https://github.com/opwerm/ritueel', milestones: '/data/status.json' },
     milestones: live.rows.map((r) => ({
       key: r.key,
       name: r.name,

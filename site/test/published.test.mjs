@@ -38,7 +38,7 @@ test('addresses', () => {
   assert.equal(addressOf('learn/index.md'), '/learn/');
   assert.equal(addressOf('roadmap.md'), '/roadmap/');
   assert.equal(addressOf('contributing/tools.md'), '/contributing/tools/');
-  assert.equal(githubUrl('learn/revoke.md'), 'https://github.com/truvity/ritueel/blob/main/docs/learn/revoke.md');
+  assert.equal(githubUrl('learn/revoke.md'), 'https://github.com/opwerm/ritueel/blob/main/docs/learn/revoke.md');
 });
 
 test('records are not published, nor is the template, and the list decides the rest', () => {
