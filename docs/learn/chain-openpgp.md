@@ -1,68 +1,67 @@
 # What does an OpenPGP custody chain look like?
 
-OpenPGP has no certificate authorities. It has one identity, one primary key and several subkeys. The primary key stays offline and only certifies, and subkeys on a card do the daily work. How anyone learns that this identity is yours is a separate question.
-
-This page assumes the [basics](what-is-a-root.mdx#keys-from-zero) and [the custody chain](custody-chain.md).
+OpenPGP has no certificate authorities. A person or a project has one identity: a primary key and several subkeys. The primary key stays offline and only certifies. The subkeys do the daily work, best on a card. This page assumes the [basics](what-is-a-root.mdx#keys-from-zero) and [the custody chain](what-is-a-root.mdx#the-custody-chain).
 
 ## The chain
 
-| Link | Key | Held by | Lives in | Authority came from |
-|---|---|---|---|---|
-| Primary key | The primary key, set to *certify only*. | You. | Offline, in a key store only a ceremony reaches. | Self-certified when created. Its fingerprint is what people record. |
-| Signing subkey | Signs commits, tags, releases, documents. | You. | A card used every day. | A binding signature from the primary key; renewed by re-signing the binding. |
-| Encryption subkey | Decrypts what people send you. | You. | Made in software and loaded onto the card, with a wrapped backup. | The same. |
-| Authentication subkey | Logs you in, for example to SSH servers. | You. | The same card. | The same. |
+| Key | What it does | Lives in | Authority came from |
+|---|---|---|---|
+| Primary key | Certifies your name, binds the subkeys, extends and revokes them. | Offline, where only a ceremony reaches it. | Itself. People record its fingerprint. |
+| Signing subkey | Signs commits, tags, releases and documents. | A card used every day. | A *binding*, a signature of the primary key. |
+| Encryption subkey | Decrypts what people send you. | The same card, with an encrypted backup. | The same. |
+| Authentication subkey | Logs you in, for example to SSH servers. | The same card. | The same. |
 
-The primary key carries no daily duties: it certifies identities, binds subkeys, extends expiry and revokes. Setting it to *certify only* means no program can use it to sign a document. Each subkey does one job, so a break in one is limited to that job. The subkeys live on a card, so the daily key cannot be copied. The primary key lives where only a [ceremony](../glossary.md) reaches it.
+Each subkey does one job, so a break in one stays limited to that job. A lost card costs you its subkeys and not your identity. The primary key revokes them and binds new ones.
 
-See [root and intermediate](root-and-intermediate.md) for the split. See [OpenPGP release keys](openpgp-release-keys.md) for the case of a project that signs releases.
+The signing and the authentication subkey are best born on the card. The encryption subkey is made in software and then loaded, so that a lost card does not lose your old mail.
 
 ## How a verifier learns your fingerprint
 
-A signature proves the key made it. It does not tell the verifier whose key it is. Four ways exist. You can combine them.
+A signature proves which key made it. It does not say whose key it is. Four ways fill that gap, and you can combine them.
 
-| Way | How it works | Good for | Weak because |
-|---|---|---|---|
-| **Web of trust** | People sign each other's keys after checking identity; a verifier follows signatures from keys it already trusts. | A community that meets and signs keys. | Few people maintain it; trust paths are hard to explain. It is a trust model and not a delivery channel: it does not tell a stranger where to get your key. The main public key server no longer distributes third-party certifications by default. |
-| **A channel you already trust** | You publish the fingerprint where verifiers already go: your project's website over HTTPS, the release notes, a signed message. | One project, one fingerprint. | Only as safe as the channel. An attacker who changes the page changes the fingerprint. |
-| **A keyring package** | Your distribution ships the public keys as a package that a package manager installs and updates. | Software releases. | Needs a package and a pipeline; a verifier must install it from a trusted place first. |
-| **A key directory (WKD)** | A mail domain publishes the keys of its users at a standard address, found from the email address. | Email and mail-based identities. | Trusts the domain's web server and DNS. Its specification is still an Internet-Draft (version 22, July 2026), not an RFC. |
+| Way | How it works | Its weak point |
+|---|---|---|
+| **A channel people already trust** | You publish the fingerprint on your website, over HTTPS, and in the release notes. | Whoever changes the page changes the fingerprint. |
+| **A keyring package** | A package manager installs and updates your public keys. | It needs a package, and a first install from a trusted place. |
+| **A key directory (WKD)** | A mail domain publishes the keys of its users at a standard address. | You trust the web server and the DNS of the domain. |
+| **Web of trust** | People sign each other's keys after checking who they are. | Few people maintain it, and it does not deliver your key to a stranger. |
 
-For software releases, ritueel recommends the keyring package and a fingerprint published on the project's site, and not the web of trust.
+For software releases, ritueel recommends the keyring package together with a fingerprint on the project's website.
 
 ## Which version of OpenPGP
 
-Publish **version 4** certificates today. Version 6 (RFC 9580) works with Sequoia-based tools only. The reasons: GnuPG 2.4 refuses to read a version 6 certificate, and the hosting platforms do not document support. See [OpenPGP release keys](openpgp-release-keys.md#version-4-and-version-6-later).
-
-Use a current GnuPG. The reasons: the 2.4 branch has reached its end of life, and a certification-forgery bug gave full trust under the TOFU models. GnuPG fixed that bug in 2.5.22.
+Publish **version 4** keys today. GnuPG 2.4 refuses to read a version 6 key, and the code hosts do not document support for it. Use a current GnuPG, because the 2.4 branch has reached its end of life.
 
 ## Revocation
 
-The primary key's revocation signature is made when the key is born. It is kept apart from the card, because after a loss it cannot be made. The primary key revokes a subkey. A revocation does not reach every verifier. See [revoke](revoke.md) and the [table of what each verifier does](openpgp-release-keys.md#revocation).
+The revocation signature of the primary key is made when the key is born, and kept apart from it. After a loss, nobody can make it. Not every program reads a revocation. See [revoke](revoke.md).
 
 ## Where ritueel fits
 
-In the design, ritueel creates the primary key in its key store. In stage one, it adopts an existing key instead. It makes the revocation signature and binds the subkeys, including onto a card. It extends the expiry each year and writes the keyring file. The release pipeline builds the package from it. Only adopting a person's own key, and adding a subkey made elsewhere to it, is built (see [Not built yet](#not-built-yet)).
+ritueel is for the primary key, not for the daily work. Today it adopts a person's existing primary key into an encrypted file and makes its revocation signatures. It can also bind a subkey that was made elsewhere.
 
-The guides cover daily use of the subkeys:
+The plan for a person is a new primary key born on two root cards, with subkeys on [day-to-day cards](../how-it-works/index.mdx#day-to-day-card). For a project, ritueel is to write the keyring file, and the project's pipeline builds the package from it.
 
-- [SSH login](../guides/openpgp-ssh-authentication.md)
-- [Signing git commits and tags](../guides/openpgp-sign-git.md)
-- [Signing releases](../guides/openpgp-sign-releases.md)
-- [OpenPGP or Sigstore](../guides/openpgp-and-sigstore.md)
+If your subkeys are already on a card, these guides work today:
+
+- [Sign git commits and tags](../guides/openpgp-sign-git.md)
+- [Sign a release](../guides/openpgp-sign-releases.md)
+- [Log in with SSH](../guides/openpgp-ssh-authentication.md)
+
+[OpenPGP or Sigstore](../guides/openpgp-and-sigstore.md) compares two ways to sign a release.
 
 ## Not built yet
 
-- A new OpenPGP primary key.
-- Making the subkeys, including onto a card. A subkey made elsewhere can be added to a person's adopted key.
-- The yearly expiry extension.
-- The keyring package and the full keyring file.
+- A new primary key, on cards or in the cloud.
+- Making subkeys on a card.
+- The yearly renewal of the subkeys.
+- The full keyring file.
 
 ## Sources
 
-- [Record 0009](../decisions/0009-release-keys-and-the-keyring.md) and the [keyring package reference](../reference/keyring-package.md): the keyring file and the package.
-- GnuPG 2.4 refuses a version 6 certificate: measured 2026-11-01.
-- GnuPG 2.4 end of life: 2026-06-30. Current stable: 2.5.24, read 2026-11-01.
-- WKD: Internet-Draft, version 22, July 2026.
+- The keyring file and the package: [record 0009](../decisions/0009-release-keys-and-the-keyring.md). A person's own key: [record 0008](../decisions/0008-a-persons-own-key.md).
+- GnuPG 2.4 refuses a version 6 key: measured 2026-11-01. End of life of GnuPG 2.4: 2026-06-30, read 2026-11-01.
+- WKD is an Internet-Draft (version 22, July 2026), not yet a standard.
+- What is built: [built so far](../reference/cli.md#built-so-far).
 
-Checked against the repository: 2026-12-17.
+Checked against the repository: 2026-12-25.

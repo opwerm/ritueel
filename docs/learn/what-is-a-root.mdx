@@ -2,7 +2,7 @@
 
 import Figure from '../../site/src/components/Figure.astro';
 
-A **root** is what outsiders trust without further proof. Other keys are trusted because it certifies or binds them. Trust has to start somewhere. Four things end at a root.
+A **root** is what outsiders trust without further proof. Other keys are trusted because the root certifies or binds them. Trust has to start somewhere, and four everyday things end at a root.
 
 <Figure name="everyday">
   All four end at a root. If a root is lost or stolen, what ends at it is at risk.
@@ -10,46 +10,69 @@ A **root** is what outsiders trust without further proof. Other keys are trusted
 
 ## Keys from zero
 
-This page assumes nothing. The other pages of Learn use five ideas without stopping to explain them, so they come first, each with one example.
+This page assumes nothing. The other pages use these four ideas and do not explain them again.
 
-**Key pair.** A key pair is two keys made together: a *private* key that one holder keeps secret, and a *public* key that anyone may have. What the private key signs, anyone with the public key can check. Example: a root key is a key pair. The private key stays in a card or a cloud service, and the public key goes to everyone who must check what the root signed.
+**Key pair.** Two keys made together: a *private* key that one holder keeps secret, and a *public* key that anyone may have. What the private key signs, anyone with the public key can check.
 
-**Signature.** A signature is made from some data and a private key. A signature proves that the key made it. It does not say whose key it is. Example: a project signs a release, and a user checks the signature with the public key the project published.
+**Signature.** It is made from some data and a private key. It proves that the key made it. It does not say whose key it is.
 
-**Digest and fingerprint.** A digest is a short number made from data. The same data always gives the same digest, and changed data gives another one. Programs usually sign the digest and not the data. So a card or a cloud key signs what it is given and cannot show what the digest stands for. A fingerprint is the digest of a public key, which people compare to know that they hold the right key. Example: an OpenPGP primary key is known by its fingerprint of 40 hexadecimal characters.
+**Digest and fingerprint.** A digest is a short number made from data, and changed data gives another number. Programs usually sign the digest and not the data. So a card or a cloud key cannot show what it signs. A fingerprint is the digest of a public key. People compare it to know that they hold the right key.
 
-**Certificate.** A certificate is a public key together with a name, signed by another key. The signature says: this key belongs to this name. Example: a root certificate carries the name of the root and is signed by the root's own key. The certificate of an intermediate is signed by the root.
-
-**Symmetric key.** A symmetric key is one secret, not a pair: the same key locks and unlocks. The keys of a root are key pairs, not symmetric keys. Example: a passphrase that locks a file and unlocks it again is used like a symmetric key. The only symmetric key that Learn mentions is on the [KMS page](how-a-kms-key-works.md): KMS rotates only symmetric keys by itself.
+**Certificate.** A public key together with a name, signed by another key. The signature says: this key belongs to this name. A root certificate is signed by the root's own key.
 
 ## Two places a root shows up
 
-| | X.509 (certificates, TLS, code signing) | OpenPGP (signatures on software, mail, git) |
+| | X.509 (certificates, TLS, code signing) | OpenPGP (software, mail, git) |
 |---|---|---|
 | The root has | A *root CA certificate* and its private key. | The *primary key* of an identity. |
-| Outsiders trust it because | It is installed in their trust store: the operating system's, the browser's, or a file your company ships. | They hold its public key in a keyring, and they have checked the fingerprint some other way. |
-| What it signs | Certificates of intermediate CAs (CAs that the root certifies and that do the everyday signing). | Certifications of identities and the bindings of subkeys. |
-| Looks like | A file of a few hundred bytes of public data. | A fingerprint of 40 hexadecimal characters. |
+| Outsiders trust it because | It is in their trust store: the operating system's, the browser's, or a file your company ships. | They hold its public key, and they have checked the fingerprint some other way. |
+| What it signs | Certificates of *intermediates*, the keys that do the everyday signing. | Its own names, and the bindings of *subkeys*, the keys for daily work. |
 
-In both worlds the root is a **public** thing and a **private** thing. The public part is given to everyone, because everyone needs it to verify. The private part is what this site is about.
+In both worlds the root has a **public** part and a **private** part. Everyone needs the public part to verify. The private part is what this site is about.
 
 ## Why a root is special
 
-Three facts make a root unlike any other key.
-
-1. **Nobody above it vouches for it.** An intermediate that is stolen can be revoked by the root. A root that is stolen can be revoked by nobody except itself, or by a new root that outsiders are persuaded to install. Persuading them takes weeks, or years.
-2. **It is trusted for everything below it.** Whoever holds the private key of a root can sign an intermediate, or a binding, that every client of that root will accept. The key does not know who is asking.
-3. **It is used rarely.** A root signs a few certificates or bindings a year. That rarity is what lets you keep it somewhere safer, and less convenient, than any other key.
+1. **Nobody above it vouches for it.** The root can revoke a stolen intermediate. A stolen root can be revoked only by itself, or replaced by a new root that outsiders must install. Persuading them takes weeks, or years.
+2. **It is trusted for everything below it.** Whoever holds its private key can sign an intermediate or a binding that every client accepts. The key does not know who is asking.
+3. **It is used rarely.** A root signs a few times a year. So you can keep it somewhere safer, and less convenient, than any other key.
 
 ## What goes wrong
 
-- **Lost.** The root key is gone, and nobody can sign under it again. Existing certificates keep working until they expire, and then everything has to move to a new root, which every client must learn to trust.
-- **Stolen.** Someone else can sign things your clients accept, until the root is revoked and the revocation reaches the clients.
-- **Used by mistake.** A person signs the wrong request, with a wrong lifetime or a wrong name. The signature is real, and cannot be taken back.
+- **Lost.** Nobody can sign under the root again. Existing certificates work until they expire. Then every client must learn to trust a new root.
+- **Stolen.** Someone else can sign things your clients accept, until the revocation reaches the clients.
+- **Used by mistake.** A person signs the wrong name or the wrong lifetime. The signature is real and cannot be taken back.
 - **Expired unnoticed.** A root with a fixed end date runs out on a bad day.
 
-Most of what the rest of Learn explains is a way to avoid one of these four. Next: [the custody chain](custody-chain.md).
+## The custody chain
+
+A **custody chain** says who holds each key between the root and the thing a person uses. It also says where each key lives, who can make it sign, and what gave it authority. A signature chain shows only which key signed which.
+
+A *ceremony* is a planned and recorded occasion on which a root key is used. Here is the chain of a small organisation with private certificates:
+
+| Key | Held by | Lives in | Can be made to sign by | Authority came from |
+|---|---|---|---|---|
+| Root key A | The holder | A YubiKey in a drawer | The holder, with the PIN and a touch | Signed by itself at the first ceremony |
+| Root key B | The holder | A YubiKey in another place | The same | The same, independently |
+| Intermediate for production | The production platform | A cloud key service | The platform's issuing service and the roles that may call it | A certificate signed at a yearly ceremony |
+| Certificate of a workload | The workload | The workload's memory | The workload | Issued by the intermediate, valid for days |
+
+Each row shows what an attacker would need. A break in one row breaks everything below it. The weakest link is rarely the root: it is the intermediate on a busy server, or a subkey on a laptop without a PIN.
+
+## Four questions for every link
+
+Write down the answers before you need them.
+
+1. **Where does the key live?** What proves it?
+2. **Who or what can make it sign?** Do they need a card, a PIN, a touch or a role?
+3. **What gave the key its authority?** When does that run out?
+4. **How is it replaced or revoked?** Who is told?
+
+With the answers in front of you, "a card was lost" becomes a plan. You revoke root key A, publish the trust files without it, and sign again what depended only on it. Without them, it is a bad day.
+
+Next: [the life of a root](life-of-a-root.md) and [where a root key lives](choosing-where-a-root-lives.mdx). For your own chain, read [private PKI](chain-private-pki.md), [OpenPGP](chain-openpgp.md) or [SSH](chain-ssh.md). The [long text on custody chains](custody-chain.md) compares them.
 
 ## Sources
 
-Checked against the repository: 2026-12-17.
+The example is made up. What ritueel records of a chain is in [the bundle reference](../reference/bundle.md).
+
+Checked against the repository: 2026-12-25.

@@ -1,65 +1,98 @@
----
-title: Sign software and releases
-description: Sign release files with a detached OpenPGP signature from a key held in a key store, publish the public key and its fingerprint, and verify downloads safely.
-sidebar:
-  order: 12
----
+# Sign a release with a key on a card
 
-*These steps use `gpg` and `sqv`, which exist today. The release key, its keyring file and the guide's drill are planned in ritueel; your pipeline builds and signs the package from the file ([record 0009](../decisions/0009-release-keys-and-the-keyring.md)); no release is signed until the project's root is adopted and drilled. Try everything on a test key first.*
+At the end, your release has a checksum file, a signature and a public key, and a user can check them. This guide is for a person or a small project that signs releases by hand. It starts from an OpenPGP signing subkey that is already on a card, such as a YubiKey. A *subkey* is a daily key that your primary key vouches for ([OpenPGP](../learn/chain-openpgp.md)). Every step works today, without ritueel.
 
-A release signature lets a user check that the file they downloaded is the one you published. It only means something if the user knows which key to trust and the key's custody is sound. This page covers signing, publishing and verifying.
+## Before you start
 
-## What you start with
+You need:
 
-- A release signing subkey held in a key store (a card, or a cloud key service), bound by a primary key that stays in its root key store, a root card or a cloud key ([the OpenPGP chain](/learn/chain-openpgp/)).
-- The release files, built reproducibly if you can.
-- A place to publish: your site, your repository's releases, a package repository.
+- the card with your signing subkey, and its PIN;
+- GnuPG, with your public key imported;
+- the finished release files in one directory;
+- a website of your project that is served over HTTPS;
+- the program sqv, a small signature checker from the Sequoia project.
 
-## Sign
+**No subkey on a card yet?** Yubico explains [how to put OpenPGP keys on a YubiKey](https://support.yubico.com/s/article/Using-Your-YubiKey-with-OpenPGP). Put only subkeys on the card you carry, and keep the primary key offline. GnuPG moves the primary key if you select no subkey. Making the subkey with ritueel is not built yet.
 
-1. **Make a checksum file.** `sha256sum *.tar.gz > SHA256SUMS`.
-2. **Sign each file, or the checksum file, with a detached signature.** `gpg --armor --detach-sign --local-user <fingerprint>! SHA256SUMS` writes `SHA256SUMS.asc`. Signing the checksum file covers every file in it with one touch.
-3. **Check your own signature** with `gpg --verify SHA256SUMS.asc SHA256SUMS` and with `sqv`, as a user would.
+## Steps
 
-A detached signature sits beside the file and does not change it, so the same file can be fetched with or without verification.
+1. Show the card, and copy the fingerprint after "Signature key" without the spaces.
 
-## Publish the public key and its fingerprint
+   ```
+   gpg --card-status
+   ```
 
-The signature is worthless if users get the key from the same place an attacker could change. Publish in more than one place:
+2. Write the checksums of the release files. This example takes every archive in the directory.
 
-- the **fingerprint**, in full (40 hexadecimal characters), on your project's own site over HTTPS, in the release notes, and in the repository;
-- the **public key**, as a file next to the release, and in a **keyring package** that a package manager installs ([keyring package](/reference/keyring-package/));
-- for mail-based identities, a Web Key Directory entry;
-- a **keyserver**, if you want one: after the ceremony `ritueel publish` (proposed) sends the public key to two known keyservers or to your own list, after your typed confirmation for each; the release page and the how-to-verify page are your pipeline's ([record 0009](../decisions/0009-release-keys-and-the-keyring.md), rule 26).
+   ```
+   sha256sum *.tar.gz > SHA256SUMS
+   ```
 
-Also publish the revocation, if there ever is one, in the same places. Say in the instructions that users should check the fingerprint, and show how.
+3. Sign the checksum file. One signature then covers every file in the list. Keep the quotes and the exclamation mark, which selects exactly this key.
 
-## Verify a download
+   ```
+   gpg --armor --local-user '<subkey fingerprint>!' --detach-sign SHA256SUMS
+   ```
 
-Give your users these steps:
+   The result is a new file, `SHA256SUMS.asc`. The release files do not change.
 
-1. **Get the key from the keyring package, or import it,** and check that its fingerprint is the one on the project's site: `gpg --fingerprint <fingerprint>`.
-2. **Check the signature.** The safest is `sqv --keyring release-keyring.pgp SHA256SUMS.asc SHA256SUMS`. With `gpg`, run `gpg --status-fd 1 --verify SHA256SUMS.asc SHA256SUMS` and accept the result only if it contains `GOODSIG` and `VALIDSIG` with your fingerprint and does not contain `REVKEYSIG` or `EXPKEYSIG`.
-3. **Check the file against the checksum.** `sha256sum -c SHA256SUMS --ignore-missing`.
+4. Write the public key to a file. Name the primary key here, so that the file holds the subkeys too.
 
-**Never treat the exit status of `gpg --verify` as the decision.** Measured on 2026-11-01, `gpg` reports a good signature for a revoked key, and `gpgv` and apt ignore revocations. See [OpenPGP release keys](/learn/openpgp-release-keys/#revocation).
+   ```
+   gpg --output release-key.pgp --export <primary key fingerprint>
+   ```
 
-## How others publish it
+5. Publish the release files, the checksum file, the signature and the public key.
 
-- **The Linux kernel** signs each release and tells users to find the signer's key through the Web Key Directory: `gpg2 --locate-keys user@kernel.org`.
-- **Tor** tells users to import its key with `gpg --auto-key-locate nodefault,wkd --locate-keys torbrowser@torproject.org`, and check with `gpgv --keyring ./tor.keyring file.asc file`.
-- **Smaller tools** often use minisign or signify, with a short public key printed on the site. They are simpler, and no package manager reads them.
+6. Publish the full fingerprint of the primary key in a second place, such as your website. An attacker who changes the download page must then change both places.
 
-Read from the projects' pages on 2026-11-01. Publish **version 4** certificates, as GitHub, GitLab, apt and rpm consumers need ([the OpenPGP chain](/learn/chain-openpgp/)).
+7. Tell your users how to check a download. Give them the commands of the next section.
 
-## Where the key lives
+## Check that it worked
 
-A release key that sits in a file on a build server can be copied. Prefer a subkey held in a card or a cloud key service, so that signing is a call that CI makes with its own identity and audit trail, and the private key cannot be taken. The key is replaced, not copied, when custody changes ([Rotate](/learn/rotate/)). Compare the options in [Where a key lives](/learn/key-stores/).
+Download the release into an empty directory on another computer, as a user would. First compare the fingerprint of the key file with the one on your website:
 
-ritueel's own releases are planned to follow the same rule. The proof of a release of ritueel will be a checksum file signed by a release subkey that the project's root binds, with a keyless signature beside it, and there will be no personal signature of the maintainer ([record 0009](../decisions/0009-release-keys-and-the-keyring.md)).
+```
+gpg --show-keys release-key.pgp
+```
 
-## How you know it worked
+Then check the signature:
 
-- A clean machine that has only the keyring package and the site's fingerprint verifies the release.
-- A modified file fails the checksum, and a modified signature fails the check.
-- After a revocation drill, a machine with the new keyring refuses the revoked key.
+```
+sqv --keyring release-key.pgp --signature-file SHA256SUMS.asc SHA256SUMS
+```
+
+Then check the files:
+
+```
+sha256sum --check --ignore-missing SHA256SUMS
+```
+
+- The program sqv ends without an error, and each file is reported as OK.
+- Change one byte of a file and check again. The check must fail.
+
+**A user has only GnuPG?** The exit status alone is not enough, because GnuPG also reports a good signature for a revoked key. Ask for the status lines:
+
+```
+gpg --status-fd 1 --verify SHA256SUMS.asc SHA256SUMS
+```
+
+Accept the file only if there is a line with GOODSIG, and a line with VALIDSIG that ends with your primary fingerprint. A line with REVKEYSIG or EXPKEYSIG means a revoked or an expired key.
+
+## If something goes wrong
+
+- **The program sqv does not know the option for the signature file.** An older version takes the signature first and the data second, without the option.
+- **The check of the signature fails.** The checksum file may have changed after you signed it. Make it first, and sign it last.
+- **GnuPG uses another key.** The exclamation mark or the quotes are missing.
+- **The card is lost or stolen.** [Revoke](../learn/revoke.md) the subkey and publish the new public key in every place that has the old one. A user who keeps the old file does not see the revocation.
+
+## Sources
+
+Read on 2026-12-25, unless a line says otherwise. The commands were checked against these pages and not run.
+
+- GnuPG: [commands](https://www.gnupg.org/documentation/manuals/gnupg/Operational-GPG-Commands.html), [the exclamation mark](https://www.gnupg.org/documentation/manuals/gnupg/Specify-a-User-ID.html), [the signing key](https://www.gnupg.org/documentation/manuals/gnupg/GPG-Key-related-Options.html), [moving a key to a card](https://www.gnupg.org/documentation/manuals/gnupg/OpenPGP-Key-Management.html), [the status lines](https://github.com/gpg/gnupg/blob/master/doc/DETAILS).
+- Debian manual pages: [sqv](https://manpages.debian.org/trixie/sqv/sqv.1.en.html) 1.3.0, [an older sqv](https://manpages.debian.org/bookworm/sqv/sqv.1.en.html), [sha256sum](https://manpages.debian.org/trixie/coreutils/sha256sum.1.en.html) 9.7.
+- GnuPG and a revoked key: measured 2026-11-01 with GnuPG 2.4.8 ([the note](../research/openpgp-verifier-matrix-2026-11.md)).
+- Yubico: [the output of the card](https://developers.yubico.com/PGP/Card_edit.html). The article on putting keys on a YubiKey answered on 2026-12-25; its steps were not repeated.
+
+Checked against the repository: 2026-12-25.
