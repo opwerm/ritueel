@@ -1,12 +1,12 @@
 # What is a key file, and how is it opened?
 
-import Figure from '../../site/src/components/Figure.astro';
+*This page is read here, in the repository. It is not a page of the site [ritueel.id](https://ritueel.id/).*
 
 A key file is a file that holds a private key, encrypted with age, a small file-encryption format. A holder with root cards opens it with a passkey on any one card, or with a recovery key kept apart. A holder without cards opens it with a passphrase alone. No root that others rely on lives in one.
 
 Built today: `apply` adopts a person's own OpenPGP primary and keeps it in a key file that a passphrase opens. A test root keeps its keys as plain files in `test-only-keys`. The rest is not built yet: see [Not built yet](#not-built-yet). ritueel has no release ([roadmap](../roadmap.md)); the picture shows the design.
 
-This page assumes you know what a key pair is ([keys from zero](what-is-a-root.mdx#keys-from-zero)) and what a passkey is ([how passkeys work](how-passkeys-work.mdx)).
+This page assumes you know what a key pair is ([keys from zero](what-is-a-root.mdx#keys-from-zero)) and what a passkey is ([how passkeys work](how-passkeys-work.md)).
 
 ## What a key file is
 
@@ -28,15 +28,15 @@ A key file for a holder without cards is opened by a passphrase alone. It holds 
 
 ## A passkey that opens a key file
 
-This is not built yet. It is the use that ritueel's design rests on. There is no site and no signature. A program, not a browser, talks to the card over USB. It asks the card for the secret of a passkey (see "A secret from a passkey" under [Passkeys in brief](how-passkeys-work.mdx#passkeys-in-brief)).
+This is not built yet. It is the use that ritueel's design rests on. There is no site and no signature. A program, not a browser, talks to the card over USB. It asks the card for the secret of a passkey (see "A secret from a passkey" under [Passkeys in brief](how-passkeys-work.md#passkeys-in-brief)).
 
 A file can be locked to several recipients, and each of them can open it alone. The key file has two: an **unlock key** and a recovery key. The private half of the unlock key is wrapped. A passkey on each card named as a way to open the file unwraps it. Any one of those cards is enough, and a file may name more than two. The secret is not used on the file itself. It unwraps a second key, the unlock key, so that locking a new file needs no card.
 
-<Figure name="passkey-opens-key-file">
-  A passkey on a root card opens a key file. There is no site and no signature. This is decided, not yet proven.
-</Figure>
+![Six panels. 1: the program reads the key file, which is locked to the unlock key and the recovery key. 2: the program asks the card for the secret of its passkey. 3: you type the PIN. 4: you touch the card, and it returns the secret. 5: the secret unwraps the unlock key, and the program opens the file. 6: the other way in is the recovery key, kept apart.](../figures/passkey-opens-key-file.svg)
 
-The passkey is of the [second kind](how-passkeys-work.mdx#passkeys-in-brief), so a key handle has to be given to the card. Where it is kept is not decided. The decision says the unlock key's private half is in memory at each unlock.
+A passkey on a root card opens a key file. There is no site and no signature. This is decided, not yet proven.
+
+The passkey is of the [second kind](how-passkeys-work.md#passkeys-in-brief), so a key handle has to be given to the card. Where it is kept is not decided. The decision says the unlock key's private half is in memory at each unlock.
 
 Writing a new key file needs no card, because the public half of the unlock key is a recipient. Browsers can do the same with the same standard, which they call PRF. ritueel does not unlock in its browser page, which runs on your own machine. The reason: the browser would hand the secret to the page's script.
 

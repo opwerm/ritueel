@@ -1,10 +1,12 @@
 # Why does one root have several keys?
 
+*This page is read here, in the repository. It is not a page of the site [ritueel.id](https://ritueel.id/).*
+
 Two keys are redundancy, not control. One holder operates both cards, which are stored in two locations, and the cards alternate by year. Losing a card is survivable, because the other key already exists.
 
 This page teaches a design. Most of it is not built yet: see [Not built yet](#not-built-yet).
 
-This page assumes the [basics](what-is-a-root.mdx#keys-from-zero), [the custody chain](custody-chain.md), and a first look at where a key lives: [a card](how-a-yubikey-holds-keys.mdx) and [a cloud key](how-a-kms-key-works.md).
+This page assumes the [basics](what-is-a-root.mdx#keys-from-zero), [the custody chain](custody-chain.md), and a first look at where a key lives: [a card](how-a-yubikey-holds-keys.md) and [a cloud key](how-a-kms-key-works.md).
 
 This page shows that the practice of two keys is ordinary, and what to expect from clients. It is about cards, which cannot be copied. One pair of cards may serve more than one [bundle](../glossary.md) of one holder, each bundle in its own row. A cloud root has one key for each kind of root the bundle uses, each with a replica.
 
