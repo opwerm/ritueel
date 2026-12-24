@@ -90,7 +90,7 @@ func (c *qvCase) planOnly(export string, now time.Time) (result, []string) {
 const qvAnyRefusal ExitCode = 99
 
 const qvChangeNoFiles = "the bundle holds a completed adoption, and the files of its key are not what the record says: a record of a change of the user IDs does not list exactly the two files of its trust set; nothing was written"
-const qvKindWords = "the bundle holds a ceremony record that is not the adoption of a key or a change of its user IDs; nothing was written"
+const qvKindWords = "the bundle holds a ceremony record that is not the adoption of a key or a change of that key; nothing was written"
 
 func TestQvPhasesOfAHandMadeHistory(t *testing.T) {
 	fx := rcAdopt(t, 0)

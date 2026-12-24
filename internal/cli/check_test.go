@@ -1485,7 +1485,7 @@ func TestEveryRunClosesTheFolders(t *testing.T) {
 var pageOrder = []string{
 	"chain-broken", "fork", "record-off-chain", "record-not-canonical", "record-version-unknown", "record-invalid",
 	"transcript-digest", "file-digest", "file-missing", "file-unlisted", "trust-set-unlisted", "unfinished-ceremony",
-	"anchor-unknown", "root-returns", "trust-sequence", "personal-set-invalid", "unexpected-name", "unexpected-file",
+	"anchor-unknown", "root-returns", "trust-sequence", "personal-set-invalid", "personal-set-continuity", "unexpected-name", "unexpected-file",
 }
 
 func TestTheLibraryKeepsTheOrderOfThePage(t *testing.T) {

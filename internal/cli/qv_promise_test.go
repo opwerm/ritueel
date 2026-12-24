@@ -73,7 +73,7 @@ func TestQvThePromiseOfApplyingAgain(t *testing.T) {
 			qvOtherKind(c)
 			c.addStoppedAdoption(stopped)
 			return c
-		}, stopped, "the bundle holds a ceremony record that is not the adoption of a key or a change of its user IDs", "ceremony-kind"},
+		}, stopped, "the bundle holds a ceremony record that is not the adoption of a key or a change of that key", "ceremony-kind"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			c := k.build(t)

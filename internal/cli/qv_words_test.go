@@ -45,7 +45,7 @@ func TestQvTheWordsOfEachPhase(t *testing.T) {
 				c.remove("roots")
 				c.remove("trust")
 				c.write("history/20261121T000000Z-apply/attempt.json", []byte("{"))
-			}, "ritueel: an attempt is open in history/20261120T100000Z-apply, history/20261121T000000Z-apply: the folder holds an attempt and no ceremony record, so apply makes no plan and runs none until it is closed with ritueel close and the name of that folder, unless a root file or a trust set stands from the stopped run of an adoption: closing that case is not built yet, and ritueel close refuses it (a change of the user IDs that left a trust set is closed all the same: the closing record lists its files); nothing was written\n"},
+			}, "ritueel: an attempt is open in history/20261120T100000Z-apply, history/20261121T000000Z-apply: the folder holds an attempt and no ceremony record, so apply makes no plan and runs none until it is closed with ritueel close and the name of that folder, unless a root file or a trust set stands from the stopped run of an adoption: closing that case is not built yet, and ritueel close refuses it (a change of the adopted key that left a trust set is closed all the same: the closing record lists its files); nothing was written\n"},
 		} {
 			c := qvNew(t, fx)
 			k.build(c)
