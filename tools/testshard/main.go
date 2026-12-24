@@ -3,7 +3,7 @@
 // for each package, so a package whose tests are serial and slow takes as long as all of them
 // together; testshard deals the tests of each package over several processes of its test binary.
 //
-// Usage: testshard [-j N] [--part I/N] [--timeout D] [--ran FILE] PACKAGE...
+// Usage: testshard [-j N] [--part I/N] [--timeout D] [--first REGEXP] [--ran FILE] PACKAGE...
 //
 // It builds the test binaries (`go test -c`), asks each for its top-level tests (-test.list: tests,
 // examples with an output comment and fuzz targets, whose seeds run as tests), deals them into
@@ -15,7 +15,9 @@
 //
 // --part I/N runs one share of the tests: the tests of all packages, in the order of package and
 // name, are dealt in turn to N parts, so every package is spread over all of them and the parts
-// together are all tests. --ran writes "package test result" for each test that ran.
+// together are all tests. --first names the tests that take longest: each gets a process of its own,
+// which starts before the others, so that it does not start late and end the run alone. It changes
+// the order only, never which tests run. --ran writes "package test result" for each test that ran.
 //
 // The vet checks that `go test` runs are not run here: `go vet` (the go-vet recipe) runs all of
 // them. It uses only the standard library.
@@ -42,7 +44,7 @@ import (
 	"time"
 )
 
-const usage = "usage: testshard [-j N] [--part I/N] [--timeout D] [--ran FILE] PACKAGE..."
+const usage = "usage: testshard [-j N] [--part I/N] [--timeout D] [--first REGEXP] [--ran FILE] PACKAGE..."
 
 const (
 	// testsPerShard is the fewest tests worth a process of their own.
@@ -67,18 +69,20 @@ type options struct {
 	jobs        int
 	part, parts int
 	timeout     time.Duration
+	first       *regexp.Regexp
 	ran         string
 	patterns    []string
 }
 
 func parse(args []string) (options, error) {
 	o := options{part: 1, parts: 1}
-	var part string
+	var part, first string
 	fs := flag.NewFlagSet("testshard", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	fs.IntVar(&o.jobs, "j", runtime.NumCPU(), "processes at a time")
 	fs.StringVar(&part, "part", "", "run share I of N")
 	fs.DurationVar(&o.timeout, "timeout", 45*time.Minute, "time limit of one process")
+	fs.StringVar(&first, "first", "", "tests to start first, each in its own process")
 	fs.StringVar(&o.ran, "ran", "", "write the tests that ran to this file")
 	if err := fs.Parse(args); err != nil {
 		return o, err
@@ -91,6 +95,13 @@ func parse(args []string) (options, error) {
 		if !ok || err1 != nil || err2 != nil || o.part < 1 || o.part > o.parts {
 			return o, fmt.Errorf("--part %q: want I/N with 1 <= I <= N", part)
 		}
+	}
+	if first != "" {
+		re, err := regexp.Compile(first)
+		if err != nil {
+			return o, fmt.Errorf("--first: %w", err)
+		}
+		o.first = re
 	}
 	o.patterns = fs.Args()
 	switch {
@@ -176,7 +187,7 @@ func test(ctx context.Context, o options, stdout io.Writer) error {
 		return err
 	}
 	deal(pkgs, o.part, o.parts)
-	shards := plan(pkgs, o.jobs)
+	shards := plan(pkgs, o.jobs, o.first)
 
 	parallel(o.jobs, len(shards), func(i int) {
 		s := shards[i]
@@ -336,36 +347,45 @@ func deal(pkgs []*pkg, part, parts int) {
 	}
 }
 
-// plan cuts the tests into processes, the ones of the packages with the most tests first. A package
-// with test files and no test at all gets one process, which must end with PASS.
-func plan(pkgs []*pkg, jobs int) []*shard {
+// plan cuts the tests into processes: first one for each test that first names, then the ones of the
+// packages with the most tests. A package with test files and no test at all gets one process, which
+// must end with PASS.
+func plan(pkgs []*pkg, jobs int, first *regexp.Regexp) []*shard {
 	order := slices.Clone(pkgs)
 	slices.SortStableFunc(order, func(a, b *pkg) int { return len(b.mine) - len(a.mine) })
-	var shards []*shard
+	var head, shards []*shard
 	for _, p := range order {
+		rest := make([]string, 0, len(p.mine))
+		for _, name := range p.mine {
+			if first != nil && first.MatchString(name) {
+				head = append(head, &shard{pkg: p, tests: []string{name}})
+			} else {
+				rest = append(rest, name)
+			}
+		}
 		switch {
 		case !p.hasTestFiles():
 		case len(p.tests) == 0:
 			shards = append(shards, &shard{pkg: p, all: true})
-		case len(p.mine) > 0:
-			shards = append(shards, cut(p, min((len(p.mine)+testsPerShard-1)/testsPerShard, shardsPerWorker*jobs))...)
+		case len(rest) > 0:
+			shards = append(shards, cut(p, rest, min((len(rest)+testsPerShard-1)/testsPerShard, shardsPerWorker*jobs))...)
 		}
 	}
-	return shards
+	return append(head, shards...)
 }
 
-// cut deals the tests of one package into n processes, or more when a pattern would be too long.
-func cut(p *pkg, n int) []*shard {
+// cut deals these tests of one package into n processes, or more when a pattern would be too long.
+func cut(p *pkg, tests []string, n int) []*shard {
 	for ; ; n *= 2 {
-		shards := make([]*shard, min(n, len(p.mine)))
+		shards := make([]*shard, min(n, len(tests)))
 		for i := range shards {
 			shards[i] = &shard{pkg: p}
 		}
-		for i, name := range p.mine {
+		for i, name := range tests {
 			s := shards[i%len(shards)]
 			s.tests = append(s.tests, name)
 		}
-		if len(shards) == 1 && len(p.mine) == len(p.tests) {
+		if len(shards) == 1 && len(tests) == len(p.tests) {
 			shards[0].all = true
 			return shards
 		}

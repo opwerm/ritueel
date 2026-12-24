@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -94,7 +95,7 @@ func ranTests(t *testing.T, path string) []string {
 func TestEveryTestRunsOnce(t *testing.T) {
 	module(t, passing())
 	ran := filepath.Join(t.TempDir(), "ran")
-	code, out := shardRun(t, "-j", "3", "--ran", ran)
+	code, out := shardRun(t, "-j", "3", "--first", "^TestN1$", "--ran", ran)
 	if code != 0 {
 		t.Fatalf("exit %d\n%s", code, out)
 	}
@@ -204,7 +205,12 @@ func TestPlanIsAPartition(t *testing.T) {
 	}
 	p := &pkg{ImportPath: "p", TestGoFiles: []string{"p_test.go"}, tests: names, mine: names}
 	var got []string
-	for _, s := range plan([]*pkg{p}, 1) {
+	first := regexp.MustCompile("x(7|2999)$")
+	planned := plan([]*pkg{p}, 1, first)
+	if len(planned[0].tests) != 1 || !first.MatchString(planned[0].tests[0]) {
+		t.Errorf("the first process holds %d tests, want the one that --first names", len(planned[0].tests))
+	}
+	for _, s := range planned {
 		if !s.all && len(pattern(s.tests)) > maxPattern {
 			t.Errorf("a pattern of %d bytes", len(pattern(s.tests)))
 		}
@@ -225,6 +231,7 @@ func TestCommandLine(t *testing.T) {
 		{"--part", "1", "./..."},
 		{"--part", "a/b", "./..."},
 		{"--timeout", "0", "./..."},
+		{"--first", "(", "./..."},
 		{"./...", "--part", "1/4"},
 	} {
 		var out bytes.Buffer
