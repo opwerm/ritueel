@@ -1,0 +1,144 @@
+package ceremony
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"slices"
+	"strings"
+
+	"ritueel.id/ritueel/internal/ceremony/files"
+	"ritueel.id/ritueel/internal/fsx"
+	"ritueel.id/ritueel/internal/history"
+	"ritueel.id/ritueel/internal/jsonset"
+	"ritueel.id/ritueel/internal/personalset"
+)
+
+// What close does with the trust set that the stopped run of a change of the adopted key left. The set was written whole, or it stands under a temporary
+// name that nothing reads (record 0006, rule 45), so a set that stands is one whole folder with the certificate that holds every new signature. The
+// closing record lists its two files: it is then a closed set, which is not trust, which no ceremony follows, and whose number is never used again.
+
+// closedSet is the trust set that a closing record lists: the name of its folder in trust/ and its two files, in path order.
+type closedSet struct {
+	name  string
+	files []files.FileRef
+}
+
+// refs are the files that the closing record lists: none, and never nil, when no set stands.
+func (s *closedSet) refs() []files.FileRef {
+	if s == nil {
+		return []files.FileRef{}
+	}
+	return slices.Clone(s.files)
+}
+
+// standingSet looks for the trust set that the stopped run of a change left, by the number that its plan names, among the sets that no record lists. It is
+// nil when none stands. Anything that a run of the plan could not have written is a refusal ([ReasonSetStands]) with nothing listed: more than one set of
+// that number, a set with no number or another one, a folder that is not the two files of a personal set of the key of the plan or whose name is not made
+// from the digest of its certificate, and a set although the journal does not show every signature of the plan, which is written before the set.
+func standingSet(fsys fsx.FS, st *history.State, f *closeFacts) (*closedSet, error) {
+	odd := func(format string, args ...any) error {
+		return refused(ReasonSetStands, "a trust set stands that no record lists, and close does not list it: "+format+"; ritueel check history says what stands", args...)
+	}
+	if len(st.Unlisted) == 0 {
+		return nil, nil
+	}
+	if f.plan.TrustSequence == nil || f.plan.Root == nil {
+		return nil, odd("the plan of the ceremony names no trust set")
+	}
+	want := *f.plan.TrustSequence
+	for _, u := range st.Unlisted {
+		if u.Number != want {
+			return nil, odd("trust/%s has another number than the one that the plan names, %d", jsonset.EscapeExact(u.Name), want)
+		}
+	}
+	if len(st.Unlisted) > 1 {
+		return nil, odd("%d folders have the number %d that the plan names, and a run writes one", len(st.Unlisted), want)
+	}
+	name := st.Unlisted[0].Name
+	dir := trustDir + "/" + name
+	ents, err := fsx.ReadDir(fsys, dir)
+	if err != nil {
+		return nil, fmt.Errorf("the folder %s cannot be listed, and nothing was written: %w", jsonset.EscapeExact(dir), err)
+	}
+	fp, ok := personalset.Shape(ents)
+	if !ok || fp != f.plan.Root.OpenPGP {
+		return nil, odd("trust/%s is not the two files of a trust set of the adopted key", jsonset.EscapeExact(name))
+	}
+	if len(f.signs) != len(f.plan.Signatures) || f.signsCut {
+		return nil, odd("the journal of signatures does not list every signature of the plan, and a run writes its trust set after them")
+	}
+	certPath, ascPath := dir+"/"+fp+personalset.CertificateExt, dir+"/"+fp+personalset.ArmouredExt
+	read := func(path string) ([]byte, error) {
+		b, err := fsx.ReadFile(fsys, path)
+		switch {
+		case err == nil:
+			return b, nil
+		case errors.Is(err, fsx.ErrLink), errors.Is(err, fsx.ErrNotRegular), errors.Is(err, fsx.ErrTooLarge), errors.Is(err, fsx.ErrTooMany), errors.Is(err, fs.ErrNotExist):
+			return nil, odd("a file of trust/%s is not a plain file of the size of a certificate", jsonset.EscapeExact(name))
+		}
+		return nil, fmt.Errorf("a file of the trust set %s cannot be read, and nothing was written: %w", jsonset.EscapeExact(dir), err)
+	}
+	cert, err := read(certPath)
+	if err != nil {
+		return nil, err
+	}
+	asc, err := read(ascPath)
+	if err != nil {
+		return nil, err
+	}
+	// The digest is the file's own, since no record holds one: the check says that the set is one whole set of this key under its own name, which is what the
+	// history will hold the record to, and nothing about the certificate being the one that the run made.
+	digest := files.Digest(cert)
+	if _, err := personalset.Check(fsys, dir, want, digest); err != nil {
+		var pe *personalset.Error
+		if errors.As(err, &pe) {
+			return nil, odd("trust/%s is not a whole trust set: %s", jsonset.EscapeExact(name), strings.TrimSpace(pe.Member+" "+pe.Reason))
+		}
+		return nil, fmt.Errorf("the trust set %s cannot be read, and nothing was written: %w", jsonset.EscapeExact(dir), err)
+	}
+	set := &closedSet{name: name, files: []files.FileRef{{Path: ascPath, SHA256: files.Digest(asc)}, {Path: certPath, SHA256: digest}}}
+	slices.SortFunc(set.files, func(a, b files.FileRef) int { return strings.Compare(a.Path, b.Path) })
+	return set, nil
+}
+
+// changeWords are the lines that close prints before the confirmation for the stopped run of a change of the adopted key: what the closing record lists,
+// and what became of the signatures. It is nil for any other plan.
+func (f *closeFacts) changeWords() []string {
+	if !f.change {
+		return nil
+	}
+	const keep = "it is not trust, no ceremony follows it, and its certificate is not to be imported into any OpenPGP program or published"
+	var lines []string
+	switch {
+	case f.set != nil:
+		lines = append(lines, fmt.Sprintf("the stopped run left the trust set trust/%s, and the closing record lists its files, so that its number is never used again: %s", jsonset.EscapeExact(f.set.name), keep))
+		for _, a := range f.set.files {
+			lines = append(lines, fmt.Sprintf("  %s, digest %s", jsonset.EscapeExact(a.Path), a.SHA256))
+		}
+	case f.trustTemp == standsYes:
+		lines = append(lines, "a temporary name stands in trust/, and every reader of the bundle skips it: what stands under it is named below, with its digests; it may be the certificate of the stopped run, with signatures that the real key made: "+keep+"; nothing is to be deleted by hand")
+	case f.trustTemp == standsUnknown:
+		lines = append(lines, "whether a temporary folder of the writer stands in trust/ was not established: if one does, every reader of the bundle skips it, and it may hold the certificate of the stopped run, with signatures that the real key made: "+keep)
+	default:
+		lines = append(lines, "no trust set stands from the stopped run, so no file of the bundle holds the signatures that the journal lists")
+	}
+	return append(lines, "the certificate of the newest completed ceremony stays the certificate of the key")
+}
+
+// wayOn says how to go on after the close of this ceremony; see [wayOn]. After the close of a change the way on is to apply again with the key directory
+// that the key is in, since a change writes nothing there.
+func (f *closeFacts) wayOn(way *closeWay) []string {
+	if !f.change {
+		return wayOn(f.adoption, way)
+	}
+	lines := []string{"the plan of this ceremony is never run again, and ritueel apply refuses it"}
+	const hands = "nothing is to be deleted or changed in the history by hand"
+	switch {
+	case way != nil && way.known && len(way.words) == 0:
+		return append(lines, "to try again, run ritueel apply again in this bundle with the same key directory: it makes a new plan; "+hands)
+	case way != nil && way.known:
+		return append(lines, "ritueel apply cannot be run again in this bundle yet: "+strings.Join(way.words, "; ")+"; "+hands)
+	}
+	return append(lines, "whether ritueel apply can be run again in this bundle was not established; run ritueel apply and read what it says; "+hands)
+}

@@ -168,7 +168,7 @@ func (r *run) prepareAdoption() (prep *adoptionPrep, err error) {
 	if isNilValue(r.in.Passphrases) {
 		return nil, &adoptFault{msg: "there is no source of passphrases for the adoption; nothing was written"}
 	}
-	if err := r.adoptionState(); err != nil {
+	if err := r.stateAndCopies(); err != nil {
 		return nil, err
 	}
 	if r.in.Saved {
@@ -233,8 +233,9 @@ func (r *run) prepareAdoption() (prep *adoptionPrep, err error) {
 	return p, nil
 }
 
-// adoptionState is step 1: the state of the bundle, the program of a saved plan, and the copies of the wanted files.
-func (r *run) adoptionState() error {
+// stateAndCopies is step 1 of the run of an adoption and of a change of the adopted key: the state of the bundle, the program of a saved plan, and the
+// copies of the wanted files.
+func (r *run) stateAndCopies() error {
 	if err := r.judgeState(); err != nil {
 		return err
 	}

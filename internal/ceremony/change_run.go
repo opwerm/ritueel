@@ -1,0 +1,416 @@
+package ceremony
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"slices"
+	"sync"
+	"time"
+
+	"ritueel.id/ritueel/internal/buildinfo"
+	"ritueel.id/ritueel/internal/ceremony/files"
+	"ritueel.id/ritueel/internal/jsonset"
+	"ritueel.id/ritueel/internal/keystore/software"
+	"ritueel.id/ritueel/internal/openpgp"
+	"ritueel.id/ritueel/internal/personalstate"
+	"ritueel.id/ritueel/internal/wanted"
+)
+
+// This file is the part of the run of a change of the adopted key that happens before its attempt is opened: a second or later ceremony of a personal
+// bundle. The run is one for every change; what differs from one change to the next is its [changeOp]. Everything that can fail harmlessly fails here:
+// the key file is opened with its passphrase before the attempt, so that a wrong passphrase leaves no attempt behind.
+
+// MaxChangePlanAge is the oldest that a plan of a change of the adopted key may be when it is run, as for an adoption ([MaxAdoptionPlanAge]): its
+// signatures are dated at its ceremony time.
+const MaxChangePlanAge = MaxAdoptionPlanAge
+
+// ChangeStore is the key store of the run of a change: it opens the adopted key and writes nothing.
+type ChangeStore interface {
+	// OpenAdopted opens the key file of the adopted key, asks its session for the passphrase, and holds the key to what is expected.
+	OpenAdopted(ctx context.Context, label string, want software.Expect) (*software.AdoptedKey, error)
+	Close() error
+}
+
+var _ ChangeStore = (*software.Store)(nil)
+
+// openChangeStore is the key store of a run that was given no other: the software store in the passphrase mode over the key directory of the adoption.
+func openChangeStore(keyDir, bundleDir string, src software.PassphraseSource) (ChangeStore, error) {
+	st, err := software.Open(software.Config{KeyDir: keyDir, BundleDir: bundleDir, Mode: software.ModePassphrase, Passphrases: src})
+	if err != nil {
+		return nil, restoreBackend(err)
+	}
+	return st, nil
+}
+
+// changeOp is one kind of change of the adopted key, for the run: the plan as this program makes it from the bundle now, and the work of its make step.
+// A new kind of change brings its own plan, its own word in applies, and a function that makes this value.
+type changeOp struct {
+	// plan is the plan made again; its bytes must be those that the person confirms.
+	plan *PlanOut
+	// key is the adopted key as its kept certificate reads, which every signature of the change is made from.
+	key *openpgp.ForeignKey
+	// make signs what the plan lists, each signature counted in the journal before the next one is made ([changeMaker.count]), and returns the new
+	// certificate, which holds the old one.
+	make func(ctx context.Context, m *changeMaker) (cert []byte, err error)
+}
+
+// changePrep is what the run of a change holds when everything before the attempt has passed.
+type changePrep struct {
+	op      *changeOp
+	store   ChangeStore
+	session *software.Session
+	key     *software.AdoptedKey
+	once    sync.Once
+}
+
+// release wipes the opened key, closes the store and clears the session. It is safe on a value that holds only some of its parts, and a second call does
+// nothing; each part happens whatever the others do.
+func (p *changePrep) release() {
+	if p == nil {
+		return
+	}
+	p.once.Do(func() {
+		defer func() {
+			if p.session != nil {
+				_ = p.session.Close()
+			}
+		}()
+		defer func() {
+			if p.store != nil {
+				_ = p.store.Close()
+			}
+		}()
+		if p.key != nil {
+			_ = p.key.Close()
+		}
+	})
+}
+
+// prepareChange is the run of a change up to the attempt, in this order; nothing is written but the plan folder of a direct apply (step 8):
+//
+//  1. the state of the bundle ([run.judgeState]): one completed adoption, no open attempt, the end of the history and the trust set that the plan names;
+//  2. the program and the age of the plan, and the copies of the wanted files of a saved plan;
+//  3. the wanted files and the requests as they are now must be those of the plan ([ReasonWantedChanged], [ReasonPlanStale]), and the plan that this
+//     program makes from them at the ceremony time of the plan must be the plan, byte for byte ([ReasonPlanDiffers]). What is signed later comes from
+//     the plan made here, and from no field that was read from a file;
+//  4. the key directory, which must hold the key file of the adopted key, and the key store;
+//  5. the plan in words and its digest are shown, and 6. confirmed;
+//  7. the key file is opened with its passphrase (up to three times when the source can be asked again) and held to the certificate; the clock and the
+//     console are looked at again, since a person took time;
+//  8. the plan folder of a direct apply is written, and 9. the state is judged again.
+//
+// On every error the opened key, the store and the session are released here.
+func (r *run) prepareChange() (prep *changePrep, err error) {
+	p := &changePrep{}
+	r.change = p
+	ok := false
+	defer func() {
+		if !ok {
+			p.release()
+			prep = nil
+		}
+	}()
+	if err := r.beginKind(kindChange); err != nil {
+		return nil, err
+	}
+	if isNilValue(r.in.Passphrases) {
+		return nil, ownf("there is no source of passphrases for the key file; nothing was written")
+	}
+	if err := r.stateAndCopies(); err != nil {
+		return nil, err
+	}
+	if err := r.checkChangeClock(); err != nil {
+		return nil, err
+	}
+	if p.op, err = r.planAgain(); err != nil {
+		return nil, err
+	}
+	r.plan = p.op.plan
+	if err := r.openChangeStore(p); err != nil {
+		return nil, err
+	}
+	if err := r.show(); err != nil {
+		return nil, err
+	}
+	if err := r.confirm(); err != nil {
+		return nil, err
+	}
+	if err := r.checkConsole(); err != nil {
+		return nil, err
+	}
+	if err := r.openAdoptedKey(p); err != nil {
+		return nil, err
+	}
+	if err := r.checkConsole(); err != nil {
+		return nil, err
+	}
+	if err := r.checkChangeClock(); err != nil {
+		return nil, err
+	}
+	if err := r.writeFolder(); err != nil {
+		return nil, err
+	}
+	if err := r.recheck(); err != nil {
+		return nil, err
+	}
+	ok = true
+	return p, nil
+}
+
+// checkChangeClock holds the clock to the plan: not behind its ceremony time, not more than [MaxChangePlanAge] after it, and before the end of the key.
+func (r *run) checkChangeClock() error {
+	now, err := r.in.Env.now()
+	if err != nil {
+		return err
+	}
+	p := r.plan
+	switch {
+	case now.Before(p.Time):
+		return refused(ReasonClockBehind, "the clock shows %s, which is before the ceremony time of the plan, %s", timeText(now), timeText(p.Time))
+	case now.Sub(p.Time) > MaxChangePlanAge:
+		return refused(ReasonPlanTooOld, "the plan was made at %s and the clock shows %s, which is more than %d hours later; make the plan again", timeText(p.Time), timeText(now), int(MaxChangePlanAge/time.Hour))
+	}
+	if end := p.changeKey().end; end != endNever {
+		t, err := time.Parse(time.RFC3339, end)
+		if err != nil || !t.After(now) {
+			return refused(ReasonKeyExpired, "the adopted key ends on %s and the clock shows %s, and a key that has ended signs nothing", jsonset.EscapeExact(end), timeText(now))
+		}
+	}
+	return nil
+}
+
+// changeKeyFacts are the facts of the adopted key that the plan of every change says.
+type changeKeyFacts struct {
+	label, fingerprint, certSHA256, end string
+}
+
+// changeKey returns the facts of the adopted key of the plan of a change, whatever the change is; it is empty for any other plan.
+func (p *PlanOut) changeKey() changeKeyFacts {
+	if p.Binds() {
+		return changeKeyFacts{label: p.Bindings.Label, fingerprint: p.Bindings.Fingerprint, certSHA256: p.Bindings.CertificateSHA256, end: p.Bindings.End}
+	}
+	return changeKeyFacts{}
+}
+
+// changeSignature is one signature of the plan of a change, as the journal names it.
+type changeSignature struct {
+	n                  int64
+	kind, subject, tbs string
+}
+
+// changeSignatures are the signatures of the plan of a change, in the order of n, whatever the change is.
+func (p *PlanOut) changeSignatures() []changeSignature {
+	if !p.Binds() {
+		return nil
+	}
+	out := make([]changeSignature, 0, len(p.BindSignatures))
+	for _, s := range p.BindSignatures {
+		out = append(out, changeSignature{n: s.N, kind: s.Kind, subject: s.Subject, tbs: s.TBSSHA256})
+	}
+	return out
+}
+
+// planAgain is step 3: the wanted files and the requests of the bundle are read now, held to the plan, and the plan is made again from them.
+func (r *run) planAgain() (*changeOp, error) {
+	f, err := Find(r.ctx, FindInput{FS: r.in.Writer.FS, Now: r.in.Env.Now})
+	if err != nil {
+		return nil, err
+	}
+	if err := sameWanted(f.Wanted, r.copies); err != nil {
+		return nil, err
+	}
+	// the plan is made at the ceremony time of the plan and by the program that it names: a saved plan of another program was refused before
+	t, program := r.plan.Time, r.plan.Program
+	at := Env{
+		Now:  func() time.Time { return t },
+		Self: func() (buildinfo.Program, error) { return program, nil },
+	}
+	var op *changeOp
+	switch {
+	case r.plan.Binds() && f.Binds():
+		if err := sameInputs(r.plan, f); err != nil {
+			return nil, err
+		}
+		b, err := makeBindingPlan(r.ctx, f, r.in.Change, at)
+		if err != nil {
+			return nil, err
+		}
+		op = b.op()
+	default:
+		return nil, refused(ReasonWantedChanged, "the bundle no longer asks for the change that the plan describes")
+	}
+	if !bytes.Equal(op.plan.JSON, r.plan.JSON) || op.plan.SHA256 != r.plan.SHA256 {
+		return nil, refused(ReasonPlanDiffers, "the plan is not the plan that this program makes from the bundle at the ceremony time of the plan; make the plan again")
+	}
+	return op, nil
+}
+
+// sameWanted holds the wanted files that Find used now to the copies that the plan was made from: the same paths and the same bytes.
+func sameWanted(now, copies []wanted.File) error {
+	if len(now) != len(copies) {
+		return refused(ReasonWantedChanged, "the wanted files of the bundle no longer ask for the change that the plan describes")
+	}
+	byPath := make(map[string]wanted.File, len(copies))
+	for _, c := range copies {
+		byPath[c.Path] = c
+	}
+	for _, w := range now {
+		if c, ok := byPath[w.Path]; !ok || !bytes.Equal(c.Data, w.Data) {
+			return refused(ReasonWantedChanged, "the wanted file %s is not the file that the plan was made from", jsonset.EscapeExact(w.Path))
+		}
+	}
+	return nil
+}
+
+// sameInputs holds the files of the requests as they were read now to the inputs of the plan: a request that changed after the plan was made makes the
+// plan stale (docs/reference/ceremony-record.md, "A plan is bound to the state it was made against").
+func sameInputs(p *PlanOut, f *Found) error {
+	now := map[string]string{}
+	for _, b := range f.binds {
+		for suffix, data := range b.request.Files {
+			now[requestPath(b.request.Stem, suffix)] = files.Digest(data)
+		}
+	}
+	for _, in := range p.Plan.Inputs {
+		if now[in.Path] != in.SHA256 {
+			return refused(ReasonPlanStale, "the request file %s is not the file that the plan was made from", jsonset.EscapeExact(in.Path))
+		}
+		delete(now, in.Path)
+	}
+	if len(now) > 0 {
+		return refused(ReasonPlanStale, "a request holds a file that the plan was not made from")
+	}
+	return nil
+}
+
+// adoptedKeyFile is the name of the key file of an adopted key in the key directory.
+func adoptedKeyFile(label string) string { return label + ".openpgp.key.age" }
+
+// openChangeStore is step 4: the key directory must hold the key file of the adopted key, and the store is opened over a session that asks for its
+// passphrase once.
+func (r *run) openChangeStore(p *changePrep) error {
+	if err := CheckChangeKeyDir(r.in.KeyDir, r.in.BundleDir, r.plan.changeKey().label); err != nil {
+		return plainBackend(err)
+	}
+	sess, err := software.NewSession(r.in.Passphrases, software.ZeroIsRemembered)
+	if err != nil {
+		return ownErr(err, "the session of passphrases cannot be made; nothing was written")
+	}
+	p.session = sess
+	open := r.in.OpenChangeStore
+	if open == nil {
+		open = openChangeStore
+	}
+	var st ChangeStore
+	if err := guardAdopt(func() (e error) { st, e = open(r.in.KeyDir, r.in.BundleDir, sess); return e }); err != nil {
+		return plainBackend(err)
+	}
+	if isNilValue(st) {
+		return ownf("the key store was not opened; nothing was written")
+	}
+	p.store = st
+	return nil
+}
+
+// openAdoptedKey is step 7: the key file is opened with its passphrase and held to the certificate of the bundle. A person at a terminal is asked again
+// after a passphrase that did not open the file.
+func (r *run) openAdoptedKey(p *changePrep) error {
+	st := r.state
+	want := software.Expect{Fingerprint: st.Fingerprint, Created: st.Created, Cert: st.Certificate}
+	const what = "the passphrase of the key file"
+	n := r.tries()
+	for i := 1; ; i++ {
+		var key *software.AdoptedKey
+		err := guardAdopt(func() (e error) { key, e = p.store.OpenAdopted(r.ctx, st.Label, want); return e })
+		if err == nil && key != nil {
+			p.key = key
+			if key.Fingerprint() != st.Fingerprint || !key.Created().Equal(st.Created) {
+				return &BackendError{Reasons: []string{ReasonKeyFile}, Msg: "the key file holds another key than the adopted one; nothing was written"}
+			}
+			return nil
+		}
+		var said string
+		switch {
+		case err == nil:
+			return ownf("the key store opened no key; nothing was written")
+		case errors.Is(err, software.ErrWrongPassphrase):
+			said = "that passphrase did not open the key file"
+		case classifyEntry(err) == entryRule:
+			said = "that passphrase is not accepted: " + ruleWords(err)
+		default:
+			return changeKeyError(what, st.Label, err)
+		}
+		if ferr := p.session.Forget(software.KeyFile); ferr != nil {
+			return ferr
+		}
+		if i >= n {
+			return &BackendError{Reasons: []string{ReasonWrongPassphrase}, Msg: said + ", or the file is damaged; nothing was written, and the key directory is as it was"}
+		}
+		r.console.Err("%s; %s left", said, plural(int64(n-i), "try", "tries"))
+	}
+}
+
+// changeKeyError is the error of a key file that did not open for another reason than its passphrase: a refusal of the file or of the key directory is a
+// refusal of the key store (exit code 4), and anything else is a fault of the source of the passphrase.
+func changeKeyError(what, label string, err error) error {
+	back := func(reason, msg string) error {
+		return &BackendError{Reasons: []string{reason}, Msg: msg + "; nothing was written"}
+	}
+	file := "the key file " + adoptedKeyFile(label)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return back(ReasonKeyFile, "the key directory does not hold "+file)
+	case errors.Is(err, fs.ErrPermission):
+		return back(ReasonKeyDir, "the key directory cannot be read: permission was denied")
+	case errors.Is(err, software.ErrOtherKey):
+		return back(ReasonKeyFile, file+" holds another key than the adopted one")
+	case errors.Is(err, software.ErrWrongMode):
+		return back(ReasonKeyFile, file+" is a file of a test root, not an encrypted file of the key store")
+	case errors.Is(err, software.ErrKeyFile):
+		return back(ReasonKeyFile, file+" is not of the form that ritueel keeps, or is damaged")
+	case errors.Is(err, software.ErrKeyDir):
+		return back(ReasonKeyDir, "the key directory is refused")
+	}
+	var own *adoptFault
+	if errors.As(err, &own) {
+		return err
+	}
+	return entryStop(what, classifyEntry(err), err)
+}
+
+// judgeChangeState is the part of [run.judgeState] for the plan of a change: the bundle holds one completed adoption, the files of its key are what the
+// newest completed record says, the certificate is the one that the plan names, and the number of the next trust set is the plan's. A plan that does not
+// fit is stale. It keeps the verified state of the key for the run.
+func (r *run) judgeChangeState(st *personalstate.State, phase personalstate.Phase, facts *personalstate.Facts) error {
+	k := r.plan.changeKey()
+	switch {
+	case !phase.Adopted() || st == nil:
+		return refused(ReasonPlanStale, "the plan changes an adopted key, and the bundle holds none")
+	case st.Label != k.label || st.Fingerprint != k.fingerprint || st.CertificateSHA256 != k.certSHA256:
+		return refused(ReasonPlanStale, "the plan was made against another certificate of the adopted key than the one that the bundle holds")
+	case r.plan.Plan.TrustSequence == nil || *r.plan.Plan.TrustSequence != facts.NextSequence():
+		return refused(ReasonPlanStale, "the number of the trust set that the plan writes is not the next number of the bundle")
+	}
+	r.state = st
+	return nil
+}
+
+// sameSignatures says that what was made is what the plan lists: the number, the kind and the subject of each signature.
+func sameSignatures(planned []changeSignature, made []MadeAdoptSignature) bool {
+	return slices.EqualFunc(planned, made, func(p changeSignature, m MadeAdoptSignature) bool {
+		return p.n == m.N && p.kind == m.Kind && p.subject == m.Subject
+	})
+}
+
+// wroteNothingMore says what a run did not do after it wrote its plan folder and before its attempt: an adoption and a first apply make a key, and a
+// change signs with one that exists.
+func (r *run) wroteNothingMore() string {
+	folder := jsonset.EscapeExact(r.plan.Name)
+	if r.change != nil {
+		return fmt.Sprintf("; this run wrote the plan folder history/%s before it found this, and wrote no attempt and signed nothing", folder)
+	}
+	return fmt.Sprintf("; this run wrote the plan folder history/%s before it found this, and wrote no attempt and made no key", folder)
+}

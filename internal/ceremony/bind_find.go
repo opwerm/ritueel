@@ -1,0 +1,155 @@
+package ceremony
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"ritueel.id/ritueel/internal/ceremony/files"
+	"ritueel.id/ritueel/internal/fsx"
+	"ritueel.id/ritueel/internal/handoff"
+	"ritueel.id/ritueel/internal/jsonset"
+	"ritueel.id/ritueel/internal/openpgp"
+	"ritueel.id/ritueel/internal/personalstate"
+	"ritueel.id/ritueel/internal/wanted"
+)
+
+// This file is the part of Find for a personal bundle that holds its completed adoption: what the wanted files ask for that no ceremony did yet. One
+// operation is built, the addition of subkeys that were made elsewhere (record 0008, rules 7 and 9). A new primary that the old one vouches for is
+// the next one: it gets a change word, a member of the plan and a [changeOp] of its own, and this file says which of the two a bundle asks for.
+
+// changeBind is the change of a ceremony that binds a subkey under the adopted key. Its object is delegations/<name>, the wanted delegation file that
+// asks for the subkey.
+const changeBind = files.ChangeBindSubkey
+
+// ReasonRequestRefused is a request that the checks of the hand-off contract refuse, or that is not whole. The code of the contract follows it in the
+// reasons when a check gave one.
+const ReasonRequestRefused = "request-refused"
+
+// The reasons that a plan that binds subkeys gives in leaves_out. A delegation has the first two, a request the last two.
+const (
+	bindLeftNoRequest    = "no request with the name of this delegation stands in requests/, so there is no subkey to bind"
+	bindLeftBound        = "an earlier ceremony bound the subkey of this delegation; its renewal and its replacement are built by a later version of ritueel"
+	bindLeftEncryption   = "an encryption subkey is built by a later version of ritueel"
+	bindLeftKey          = "a change of the user IDs, of the end or of the revocation reasons of the key is built by a later version of ritueel"
+	bindLeftNoDelegation = "no wanted delegation has the name of this request"
+	bindLeftAnswered     = "an earlier ceremony bound the subkey of the delegation of this name"
+)
+
+// leftOutKeyWord is the object, after the name of the root and a slash, of a change of the key itself that is left out.
+const leftOutKeyWord = "key"
+
+// findChange is Find for a personal bundle that holds its adoption and whose files of the key agree with its records (key is that state). A delegation
+// is applied when no completed ceremony bound its subkey and a folder of its own name stands under requests/: the name of the request is the name of the
+// delegation, and nothing else joins the two. Its files are read here, once, and judged when the plan is made. Everything else that is wanted is left out
+// with a reason, in this order: delegations, the encryption of the root, the key itself, requests. When nothing can be bound and the wanted files ask for
+// something that is not built, that is [ErrNotBuilt] and not an empty result.
+func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf personalFiles, facts *personalstate.Facts, key *personalstate.State, requests []string) (*Found, error) {
+	if len(rf.roots) != 1 || !rf.roots[0].Valid() || rf.roots[0].Kind != wanted.RootOpenPGP || settings.Person == nil {
+		return nil, errors.New("a personal bundle has one OpenPGP root file, and the wanted files do not hold it, so no plan is made")
+	}
+	root := rf.roots[0]
+	keys := root.Keys()
+	if len(keys) != 1 || keys[0].Label != key.Label || keys[0].Fingerprint != key.Fingerprint {
+		return nil, fmt.Errorf("%w: the root file %s must list the key that the bundle adopted, with its label and its fingerprint, and no other key; nothing was written", ErrNotBuilt, jsonset.EscapeExact(root.File.Path))
+	}
+	found := &Found{Settings: settings, Root: root, Facts: facts, Key: key}
+	names := make(map[string]bool, len(pf.delegations))
+	delegations := slices.Clone(pf.delegations)
+	slices.SortFunc(delegations, func(a, b *wanted.Delegation) int { return strings.Compare(a.Name, b.Name) })
+	leave := func(object, reason string) {
+		found.LeavesOut = append(found.LeavesOut, LeftOut{Object: object, Reason: reason})
+	}
+	bound := func(name string) bool { return slices.Contains(facts.Bound, leftOutDelegationPrefix+name) }
+	for _, d := range delegations {
+		names[d.Name] = true
+		object := leftOutDelegationPrefix + d.Name
+		switch {
+		case bound(d.Name):
+			leave(object, bindLeftBound)
+		case !slices.Contains(requests, d.Name):
+			leave(object, bindLeftNoRequest)
+		default:
+			req, err := loadBindRequest(fsys, d.Name)
+			if err != nil {
+				return nil, err
+			}
+			found.Applies = append(found.Applies, Change{Change: changeBind, Object: object})
+			found.binds = append(found.binds, bindWanted{delegation: d, request: req})
+		}
+	}
+	if on, _ := root.Encryption(); on {
+		leave(root.Name+"/"+leftOutEncryptionWord, bindLeftEncryption)
+	}
+	keyDiffers := wantedKeyDiffers(settings, root, keys[0], pf.userIDs, key)
+	if keyDiffers {
+		leave(root.Name+"/"+leftOutKeyWord, bindLeftKey)
+	}
+	for _, name := range requests {
+		switch {
+		case !names[name]:
+			leave("requests/"+name, bindLeftNoDelegation)
+		case bound(name):
+			leave("requests/"+name, bindLeftAnswered)
+		}
+	}
+	if len(found.Applies) == 0 && keyDiffers {
+		return nil, fmt.Errorf("%w: the wanted files ask for other user IDs, another end or other revocation reasons than the adopted key has; a change of the key itself is not built yet; nothing was written", ErrNotBuilt)
+	}
+	found.Wanted = personalWanted(settings, root, pf)
+	for _, b := range found.binds {
+		found.Wanted = append(found.Wanted, b.delegation.File)
+	}
+	slices.SortFunc(found.Wanted, func(a, b wanted.File) int { return strings.Compare(a.Path, b.Path) })
+	return found, nil
+}
+
+// bindWanted is one subkey that is to be bound: the wanted delegation and the files of its request, as they were read.
+type bindWanted struct {
+	delegation *wanted.Delegation
+	request    *handoff.Request
+}
+
+// Adopted reports whether the bundle is a personal one that holds its completed adoption: what Find found is then a change of that key, or nothing.
+func (f *Found) Adopted() bool { return f != nil && f.Key != nil }
+
+// Binds reports whether the plan that this Found makes binds subkeys under the adopted key.
+func (f *Found) Binds() bool {
+	return f != nil && len(f.Applies) > 0 && f.Applies[0].Change == changeBind
+}
+
+// loadBindRequest reads the files of the request with the name of a delegation. A folder that holds no proof file is a request that is not whole; a
+// file that cannot be read is a failure of the run.
+func loadBindRequest(fsys fsx.FS, name string) (*handoff.Request, error) {
+	req, err := handoff.LoadRequest(fsys, "requests/"+name, name)
+	switch {
+	case errors.Is(err, handoff.ErrNoProof):
+		return nil, refused(ReasonRequestRefused, "the request requests/%s is not whole: it holds no file %s.%s", jsonset.EscapeExact(name), jsonset.EscapeExact(name), handoff.FileProof)
+	case err != nil:
+		return nil, fmt.Errorf("the request requests/%s could not be read, and nothing was written: %w", jsonset.EscapeExact(name), err)
+	}
+	return req, nil
+}
+
+// wantedKeyDiffers says whether the wanted files ask for another state of the key itself than its certificate shows: the primary user ID, a user ID to
+// have or to retire, the end, or a reason for which a revocation is kept. A user ID of the key that no wanted file names is no difference, as for an adoption.
+func wantedKeyDiffers(s *wanted.Settings, root *wanted.Root, k wanted.Key, users *wanted.UserIDs, key *personalstate.State) bool {
+	if personText(*s.Person) != key.PrimaryUserID || !key.HasEnd || !k.ValidUntil.Time().Equal(key.End) {
+		return true
+	}
+	if users != nil {
+		for _, u := range users.Entries() {
+			live := slices.Contains(key.UserIDs, openpgp.NewIdentity{Name: u.Name, Address: u.Address}.Text())
+			if live == u.Retire {
+				return true
+			}
+		}
+	}
+	for _, r := range reasonWords(root.RevocationReasons()) {
+		if _, have := key.Revocations[r]; !have {
+			return true
+		}
+	}
+	return false
+}

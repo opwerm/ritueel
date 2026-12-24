@@ -17,8 +17,8 @@ import (
 const (
 	// ReasonKeyState is a bundle that holds a completed adoption whose files of the key do not agree with its record.
 	ReasonKeyState = "key-state"
-	// ReasonCeremonyKind is a bundle that holds a ceremony record that is neither the adoption of a key nor a change of its user IDs, a
-	// change with no adoption, or two adoptions.
+	// ReasonCeremonyKind is a bundle that holds a ceremony record that is neither the adoption of a key nor a change of that key (its user IDs,
+	// or subkeys bound under it), a change with no adoption, or two adoptions.
 	ReasonCeremonyKind = "ceremony-kind"
 	// ReasonFilesStand is a bundle that holds no completed adoption and in which a file stands under roots/ or trust/ that no record lists.
 	ReasonFilesStand = "files-stand"
@@ -27,13 +27,13 @@ const (
 // The words of the refusals of [judgeBundle].
 const (
 	adoptedAlreadyWords = "the bundle holds a completed adoption already, so the adoption of a key is not run against it; nothing was written"
-	ceremonyKindWords   = "the bundle holds a ceremony record that is not the adoption of a key or a change of its user IDs"
+	ceremonyKindWords   = "the bundle holds a ceremony record that is not the adoption of a key or a change of that key"
 )
 
 // What stands in the way of a new apply in a bundle whose open attempt is closed, in fixed words.
 const (
 	wayOtherOpen = "another attempt is open in this bundle, and it must be closed too"
-	wayOtherKind = "the bundle holds a ceremony record that is not the adoption of a key or a change of its user IDs"
+	wayOtherKind = "the bundle holds a ceremony record that is not the adoption of a key or a change of that key"
 	wayFiles     = "a file stands under roots/ or trust/ that no ceremony record lists"
 )
 
@@ -90,7 +90,7 @@ const maxOpenLooked = 8
 //     empty folder roots/<label>/ may, since a close can leave one. The adoption may be planned.
 //  3. open: [ReasonUnfinishedCeremony], which the caller refuses before it asks for the facts; it is refused here too.
 //  4. to 6. adopted: the files of the key must agree with the record ([ReasonKeyState], and a fault of a read is a failure); then the
-//     adoption of a key is refused as not built (exit code 1, [ErrNotBuilt]): a bundle that holds its adoption is applied to by a change of the user IDs,
+//     adoption of a key is refused as not built (exit code 1, [ErrNotBuilt]): a bundle that holds its adoption is applied to by a change of that key,
 //     which [bundleState] judges and the run of a change takes.
 //  7. a ceremony record of another kind: [ReasonCeremonyKind].
 //
@@ -108,7 +108,7 @@ func judgeBundle(fsys fsx.FS, insp *history.Inspection, facts *personalstate.Fac
 
 // bundleState is the judgement of [judgeBundle] up to the point where the phases that hold an adoption part ways: for a bundle that holds one completed
 // adoption, with or without later closed attempts, whose files of the key agree with its record, it returns the verified state of the key and no error,
-// and the caller says what is built for it: a run refuses it as not built, and a plan of a change of user IDs is made from it. Every other phase is
+// and the caller says what is built for it: a run refuses it as not built, and the plan of a change of the key is made from it. Every other phase is
 // refused as [judgeBundle] says.
 func bundleState(fsys fsx.FS, insp *history.Inspection, facts *personalstate.Facts) (personalstate.Phase, *personalstate.State, error) {
 	if insp == nil || insp.State == nil || facts == nil {
@@ -121,7 +121,7 @@ func bundleState(fsys fsx.FS, insp *history.Inspection, facts *personalstate.Fac
 	case personalstate.PhaseOtherKind:
 		return phase, nil, refused(ReasonCeremonyKind, "%s", ceremonyKindWords)
 	case personalstate.PhaseAdopted, personalstate.PhaseChanged, personalstate.PhaseAdoptedClosed:
-		// a bundle that holds changes of the user IDs after its adoption is judged by its newest trust set
+		// a bundle that holds changes of the key after its adoption is judged by its newest trust set
 		st, err := judgeKeyFiles(fsys, insp, facts)
 		return phase, st, err
 	}
@@ -205,7 +205,7 @@ func refuseWhileOpenPersonal(fsys fsx.FS, st *history.State) error {
 	}
 	// what could not be told is said as the generic words say it, but a change that left a trust set is closed all the same: its closing record lists the files
 	const generic = "unless a root file or a trust set stands from the stopped run: closing that case is not built yet, and ritueel close refuses it"
-	const personal = "unless a root file or a trust set stands from the stopped run of an adoption: closing that case is not built yet, and ritueel close refuses it (a change of the user IDs that left a trust set is closed all the same: the closing record lists its files)"
+	const personal = "unless a root file or a trust set stands from the stopped run of an adoption: closing that case is not built yet, and ritueel close refuses it (a change of the adopted key that left a trust set is closed all the same: the closing record lists its files)"
 	return &RefusedError{Reasons: slices.Clone(ref.Reasons), Msg: strings.Replace(ref.Msg, generic, personal, 1)}
 }
 

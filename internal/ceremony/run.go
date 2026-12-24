@@ -66,6 +66,15 @@ type RunIn struct {
 	// OpenAdoptStore opens the key store of an adoption over the session of the run; nil means the software store in
 	// the passphrase mode. Opening writes nothing.
 	OpenAdoptStore func(keyDir, bundleDir string, src software.PassphraseSource) (AdoptRunStore, error)
+
+	// The members below are for the run of a change of the adopted key ([run.runChange]), which takes Passphrases and PassphrasesAgain too: the one
+	// passphrase of the key file.
+	//
+	// Change is what the plan of a change takes from outside the bundle; the plan is made again from it.
+	Change ChangeInputs
+	// OpenChangeStore opens the key store of a change over the session of the run; nil means the software store in the passphrase mode over the
+	// key directory of the adoption. Opening writes nothing.
+	OpenChangeStore func(keyDir, bundleDir string, src software.PassphraseSource) (ChangeStore, error)
 }
 
 // RootInfo is one root key of the ceremony, as the result of a run lists it (docs/reference/cli.md,
@@ -178,6 +187,11 @@ type run struct {
 	ad      *adoptProgress
 	started string // the time of the attempt
 	phase   phase
+	// change is what the run of a change holds before its attempt, wrote what it knows it wrote after it, and state the verified state of the adopted
+	// key that the last judgement of the bundle found (see [run.prepareChange]).
+	change *changePrep
+	wrote  *changeProgress
+	state  *personalstate.State
 	// recordsBefore is the number of ceremony records that the last judgement of the state found: the history that the run ends is that many
 	// records and the new one.
 	recordsBefore int
@@ -239,8 +253,11 @@ func Run(ctx context.Context, in RunIn) (*Done, error) {
 			_ = r.store.Close()
 		}
 	}()
-	if adoptsByItsBytes(in.Plan) {
+	switch kindOfPlan(in.Plan) {
+	case kindAdoption:
 		return r.runAdoption()
+	case kindChange:
+		return r.runChange()
 	}
 	if err := r.begin(); err != nil {
 		return nil, err
@@ -266,15 +283,29 @@ func Run(ctx context.Context, in RunIn) (*Done, error) {
 	return r.ceremony()
 }
 
-// adoptsByItsBytes says whether the plan is the plan of an adoption, as its own bytes read: the run of an adoption is
-// [run.runAdoption], and any other plan goes the way of the first apply of a test root. A plan that cannot be read is not
-// one: the run of the first apply refuses it with its own words.
-func adoptsByItsBytes(p *PlanOut) bool {
+// kindOfPlan says which run takes the plan, as its own bytes read: the plan of an adoption goes to [run.runAdoption], the plan of a change of the
+// adopted key to [run.runChange], and any other plan the way of the first apply of a test root. A plan that cannot be read goes that way too: the run
+// of the first apply refuses it with its own words.
+func kindOfPlan(p *PlanOut) planKind {
 	if p == nil || len(p.JSON) == 0 {
-		return false
+		return kindFirstApply
 	}
 	own, err := ReadPlanOut(p.JSON)
-	return err == nil && own.Adopts()
+	if err != nil {
+		return kindFirstApply
+	}
+	return own.kind()
+}
+
+// kind is the kind of a plan that was read.
+func (p *PlanOut) kind() planKind {
+	switch {
+	case p.Adopts():
+		return kindAdoption
+	case p.ChangesKey():
+		return kindChange
+	}
+	return kindFirstApply
 }
 
 // begin judges the input that needs no file.
@@ -286,6 +317,8 @@ type planKind uint8
 const (
 	kindFirstApply planKind = iota
 	kindAdoption
+	// kindChange is a change of the adopted key, whatever it changes: a second or later ceremony of a personal bundle.
+	kindChange
 )
 
 // beginAs is begin for the plan of an adoption (adopt is true) or for any other plan: the plan of the other
@@ -329,13 +362,14 @@ func (r *run) beginKind(kind planKind) error {
 	if own.SHA256 != in.Plan.SHA256 {
 		return errors.New("ceremony: the digest of the plan is not the digest of its bytes, and nothing was written")
 	}
-	have := kindFirstApply
-	if own.Adopts() {
-		have = kindAdoption
-	}
-	if have != kind {
-		if have == kindAdoption {
+	if have := own.kind(); have != kind {
+		switch {
+		case have == kindAdoption:
 			return &adoptFault{msg: "the plan is the plan of an adoption, which another run takes; nothing was written"}
+		case have == kindChange:
+			return &adoptFault{msg: "the plan is the plan of a change of an adopted key, which another run takes; nothing was written"}
+		case kind == kindChange:
+			return &adoptFault{msg: "the plan is not the plan of a change of an adopted key; nothing was written"}
 		}
 		return &adoptFault{msg: "the plan is not the plan of an adoption; nothing was written"}
 	}
@@ -379,8 +413,10 @@ func (r *run) preflight() error {
 // history is read and must pass its own check, an open attempt is refused, a saved plan is judged against the
 // state ([ReasonPlanStale]), a bundle that is not in a state that the plan can be run against is refused, and a
 // saved plan whose ceremony folder holds an attempt or a record is refused ([ReasonPlanUsed]). The plan of an
-// adoption is run against a personal bundle that holds no adoption yet ([judgeBundle]); any other plan against a
-// bundle in the first state ([refuseCompanyNotFirst]). It writes nothing. The preflight runs it, and the run
+// adoption is run against a personal bundle that holds no adoption yet ([judgeBundle]); the plan of a change of the
+// adopted key against one that holds its adoption, whose files of the key are whole ([bundleState] and
+// [run.judgeChangeState]), and it is held to the state in a direct apply too, since it follows a record; any other plan
+// against a bundle in the first state ([refuseCompanyNotFirst]). It writes nothing. The preflight runs it, and the run
 // runs it again just before the attempt.
 func (r *run) judgeState() error {
 	fsys := r.in.Writer.FS
@@ -391,7 +427,8 @@ func (r *run) judgeState() error {
 	st := insp.State
 	sequence := companySequence(st)
 	var facts *personalstate.Facts
-	if r.plan.Adopts() {
+	kind := r.plan.kind()
+	if kind != kindFirstApply {
 		if err := refuseWhileOpenPersonal(fsys, st); err != nil {
 			return err
 		}
@@ -402,17 +439,28 @@ func (r *run) judgeState() error {
 	} else if err := refuseWhileOpen(st); err != nil {
 		return err
 	}
-	if r.in.Saved {
+	if r.in.Saved || kind == kindChange {
 		if err := checkStale(r.plan, st, sequence); err != nil {
 			return err
 		}
 	}
-	if facts != nil {
+	switch kind {
+	case kindAdoption:
 		if _, err := judgeBundle(fsys, insp, facts); err != nil {
 			return err
 		}
-	} else if err := refuseCompanyNotFirst(fsys, st); err != nil {
-		return err
+	case kindChange:
+		phase, key, err := bundleState(fsys, insp, facts)
+		if err != nil {
+			return err
+		}
+		if err := r.judgeChangeState(key, phase, facts); err != nil {
+			return err
+		}
+	default:
+		if err := refuseCompanyNotFirst(fsys, st); err != nil {
+			return err
+		}
 	}
 	r.recordsBefore = st.Records
 	if r.in.Saved {
@@ -446,9 +494,7 @@ func (r *run) recheck() error {
 	}
 	var refused *RefusedError
 	if errors.As(err, &refused) {
-		msg := strings.TrimSuffix(refused.Msg, "; nothing was written")
-		msg += fmt.Sprintf("; this run wrote the plan folder history/%s before it found this, and wrote no attempt and made no key", jsonset.EscapeExact(r.plan.Name))
-		return &RefusedError{Reasons: slices.Clone(refused.Reasons), Msg: msg}
+		return &RefusedError{Reasons: slices.Clone(refused.Reasons), Msg: strings.TrimSuffix(refused.Msg, "; nothing was written") + r.wroteNothingMore()}
 	}
 	return r.stopBefore("attempt", err)
 }
@@ -456,6 +502,9 @@ func (r *run) recheck() error {
 // stopBefore is the stop of a direct apply that wrote its plan folder and found a fault before the attempt: the stop of the run of a change says it in its own
 // words, any other the words of the first apply.
 func (r *run) stopBefore(step string, err error) error {
+	if r.change != nil {
+		return r.changeStop(step, err)
+	}
 	return r.stop(step, err)
 }
 
@@ -597,6 +646,9 @@ func (r *run) writeFolder() error {
 			// the stop of an adoption has the words and the cause rule of the other stops of its run
 			r.ad = &adoptProgress{}
 			return r.adoptStop(StepWritePlan, err)
+		}
+		if r.change != nil {
+			return r.changeStop(StepWritePlan, err)
 		}
 		return r.stop("write-plan", err)
 	}

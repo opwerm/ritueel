@@ -42,8 +42,8 @@ func refused(reason, format string, args ...any) error {
 // records. The newest trust sequence is the one that the caller worked out: for a personal bundle the highest
 // trust_sequence of a completed record, for another bundle the number of its newest trust set. A plan with no
 // last record and a bundle with no record is not stale, and neither is a plan that names the end of the chain
-// as it stands. The files of inputs are not compared, because no plan of this version lists any. The refusal is
-// plan-stale (exit code 3). There is no age limit and the live wanted files are not compared
+// as it stands. The files of inputs, which only the plan of a change of the adopted key lists, are compared by the run
+// of that change where it reads them ([sameInputs]). The refusal is plan-stale (exit code 3). There is no age limit and the live wanted files are not compared
 // (issue 142 is open).
 func checkStale(p *PlanOut, st *history.State, newest int64) error {
 	if st == nil {

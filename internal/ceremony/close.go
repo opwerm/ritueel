@@ -145,12 +145,16 @@ type closeFacts struct {
 	attemptBytes []byte
 	plan         *files.Plan
 	adoption     bool
-	births       [][]byte
-	birthsCut    bool
-	signs        [][]byte
-	signsCut     bool
-	kinds        map[string]int
-	labels       []string
+	// change is true for the plan of a change of the adopted key, and set is the trust set that its stopped run left whole, nil when it left none: what
+	// the closing record lists ([standingSet]).
+	change    bool
+	set       *closedSet
+	births    [][]byte
+	birthsCut bool
+	signs     [][]byte
+	signsCut  bool
+	kinds     map[string]int
+	labels    []string
 	// trustTemp is what the look at trust/ found: a name there that starts with the temporary prefix of the writer, which every reader of the bundle skips.
 	trustTemp standing
 	// temp is what the look at the names under a temporary name found, with the digests of the files.
@@ -208,7 +212,7 @@ func Close(ctx context.Context, in CloseIn) (*CloseDone, error) {
 	}
 	// what stands in the way of a new apply is looked at before the record is written, and said after it
 	way := &closeWay{}
-	if facts.adoption {
+	if facts.adoption || facts.change {
 		way.words, way.known = inTheWay(fsys, st, name)
 	}
 	planDigest := facts.attempt.PlanSHA256
@@ -245,7 +249,7 @@ func Close(ctx context.Context, in CloseIn) (*CloseDone, error) {
 		Version: files.FormatVersion, Ceremony: closing, Command: files.CommandClose, Outcome: files.OutcomeClosed,
 		PrevRecordSHA256: st.End, FinishedAt: timeText(now), RanOn: RanOnWorkstation,
 		Confirmation:     &files.Confirmation{By: by, At: timeText(now)},
-		Artifacts:        []files.FileRef{},
+		Artifacts:        facts.set.refs(),
 		TranscriptSHA256: files.Digest(transcript),
 		Closes:           &files.Closes{Ceremony: name, AttemptSHA256: attemptDigest, Reason: reason},
 	}
@@ -292,7 +296,11 @@ func Close(ctx context.Context, in CloseIn) (*CloseDone, error) {
 		}
 		return nil, &RefusedError{Reasons: []string{ReasonClosingNameTaken}, Msg: fmt.Sprintf(takenWords, jsonset.EscapeExact(closing)) + "; " + tempWords}
 	}
-	done := &CloseDone{Ceremony: closing, Closed: name, RecordPath: folder + "/" + files.RecordFile, RecordSHA256: files.Digest(data), AttemptSHA256: attemptDigest}
+	done := &CloseDone{Ceremony: closing, Closed: name, RecordPath: folder + "/" + files.RecordFile, RecordSHA256: files.Digest(data), AttemptSHA256: attemptDigest,
+		Artifacts: facts.set.refs()}
+	if facts.set != nil {
+		done.Set = facts.set.name
+	}
 	if err != nil {
 		failure := fmt.Errorf("%s: %w", writeFailureWords(err, closing), err)
 		var fe *fsx.Error
@@ -311,7 +319,7 @@ func Close(ctx context.Context, in CloseIn) (*CloseDone, error) {
 	}
 	done.EndLine, done.Records = rep.EndLine(), rep.Records
 	out.Err("the closing record is history/%s/record.json, digest %s", jsonset.EscapeExact(closing), done.RecordSHA256)
-	for _, line := range wayOn(facts.adoption, way) {
+	for _, line := range facts.wayOn(way) {
 		out.Err("%s", line)
 	}
 	out.Out("%s", done.EndLine)
@@ -334,6 +342,15 @@ func sameShown(fsys fsx.FS, again *history.Inspection, name string, was *closeFa
 	if err != nil || files.Digest(now.attemptBytes) != files.Digest(was.attemptBytes) || now.attempt.PlanSHA256 != was.attempt.PlanSHA256 ||
 		!slices.EqualFunc(now.births, was.births, sameLine) || !slices.EqualFunc(now.signs, was.signs, sameLine) {
 		return false
+	}
+	if was.change {
+		if again == nil || again.State == nil {
+			return false
+		}
+		set, err := standingSet(fsys, again.State, now)
+		if err != nil || !slices.Equal(set.refs(), was.set.refs()) {
+			return false
+		}
 	}
 	t := lookAtTemporaryNames(fsys, name)
 	return slices.Equal(t.lines, was.temp.lines) && t.more == was.temp.more && t.trust == was.temp.trust && t.trustUnknown == was.temp.trustUnknown
@@ -406,6 +423,7 @@ func readCloseFacts(fsys fsx.FS, name string) (*closeFacts, error) {
 		return nil, damaged("the attempt and the plan of the ceremony do not name the same root")
 	}
 	f.adoption = len(f.plan.Adoption) > 0
+	f.change = len(f.plan.Bindings) > 0
 	f.labels = planLabels(f.plan)
 	read := func(file string, parse func([]byte) error) ([][]byte, bool, error) {
 		lines, partial, err := fsx.ReadJournal(fsys, dir+file)
@@ -438,11 +456,16 @@ func readCloseFacts(fsys fsx.FS, name string) (*closeFacts, error) {
 }
 
 // setStands refuses a ceremony whose stopped run left a root file or a trust set standing, where closing that case is not built. It is told by the kind of the
-// plan. The plan of an adoption writes a root file and a trust set, and both are looked for: any that stands is refused. The plan of a change of user IDs writes a
+// plan. The plan of an adoption writes a root file and a trust set, and both are looked for: any that stands is refused. The plan of a change of the adopted key writes a
 // trust set only: the root.json that stands in the bundle is the adoption's, always, and is no sign of the stopped run. A trust set that a change left is
-// listed by the closing record ([standingSet]), so only a state that [standingSet] does not cover is refused here, as the refusal that it gives.
+// listed by the closing record ([standingSet], which is kept in f), so only a state that [standingSet] does not cover is refused here, as the refusal that it gives.
 func setStands(fsys fsx.FS, st *history.State, f *closeFacts) error {
 	const words = "the stopped run left %s standing, and closing that case is not built yet; ritueel check history says what stands"
+	if f.change {
+		var err error
+		f.set, err = standingSet(fsys, st, f)
+		return err
+	}
 	if f.plan.TrustSequence != nil {
 		for _, u := range st.Unlisted {
 			if u.Number == *f.plan.TrustSequence {
@@ -574,6 +597,9 @@ func (f *closeFacts) describe(out *Console, name, attemptDigest, reason string) 
 		out.Err("the last line of the journal of signatures was cut and is not counted")
 	}
 	out.Err("the journals show what was recorded; a signature that was made just before the stop may have no line")
+	for _, line := range f.changeWords() {
+		out.Err("%s", line)
+	}
 	switch {
 	case !f.adoption:
 	case f.trustTemp == standsYes:

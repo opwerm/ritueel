@@ -19,7 +19,23 @@ const (
 	NextPublishOptional   = "publish-optional"
 )
 
-// NextStep is one thing that a person does after an adoption: a fixed code, for a script, and the words that are printed. The words hold
+// NextKeepDigest is the next step after a change of the adopted key that an adoption says with the check of each copy: the new end of the history is
+// written down apart from the bundle.
+const NextKeepDigest = "keep-digest"
+
+// changeNextSteps are the next steps after a change of the adopted key that completed: import the new certificate, keep the new digest, commit the
+// bundle, run status, and publish by hand if wanted. The key directory did not change, so its copies are as good as they were.
+func changeNextSteps(done *Done) []NextStep {
+	return []NextStep{
+		{NextImportCertificate, fmt.Sprintf("Import the new public certificate into your own OpenPGP program on each machine that signs: %s/%s.asc in the bundle.", done.TrustSet, done.Roots[0].OpenPGPFingerprint)},
+		{NextKeepDigest, fmt.Sprintf("Write down the digest of the newest record apart from the bundle, in place of the one before it: %s. The key directory did not change, and its copies need no new check.", done.RecordSHA256)},
+		{NextCommitBundle, "Commit the bundle in your own repository."},
+		{NextRunStatus, "ritueel status shows the key, its subkeys and when they end."},
+		{NextPublishOptional, "Publishing is optional and not built into the tool yet: a program that verifies what the new subkey signs needs this certificate, and you can upload the file by hand."},
+	}
+}
+
+// NextStep is one thing that a person does after an adoption or a change of the adopted key: a fixed code, for a script, and the words that are printed. The words hold
 // nothing of the bundle but the name of the armoured certificate that the adoption wrote and the digest of the newest record.
 type NextStep struct {
 	Code string
