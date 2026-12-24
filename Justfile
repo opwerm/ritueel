@@ -237,7 +237,17 @@ go_packages := "./cmd/... ./internal/... ./tools/..."
 
 # Everything a pull request must pass for the Go code. Needs the module download; no credential, no
 # device. Cheap checks first. `go-vuln` is not part of it (security.yaml runs it).
-go-check: go-fmt go-tidy go-verify go-vet go-lint go-test go-build go-release-check
+go-check: go-static go-test go-dist
+
+# `go-check` without the tests: what the `go` job of checks.yaml runs, beside the jobs that run
+# `go-test` in parts.
+go-check-no-tests: go-static go-dist
+
+# The checks of `go-check` that come before the tests.
+go-static: go-fmt go-tidy go-verify go-vet go-lint
+
+# The checks of `go-check` that come after the tests.
+go-dist: go-build go-release-check
 
 # gofmt -s finds nothing to change in the module's own Go files (tracked or new, never ignored ones,
 # so not node_modules; testdata/ is skipped as the go tool skips it). The linter's gofmt and goimports
@@ -273,9 +283,12 @@ go-verify:
 # an outside tool (for example the `go` tool, which the elfcheck tests use to build a real binary) skips
 # without that variable when the tool is missing, and fails with it, so nothing is skipped silently here
 # or in CI. The tests of two packages seal many key files at the real scrypt cost and take longer than
-# Go's default limit of 10 minutes for one package, so the limit is set here.
-go-test:
-    RITUEEL_REQUIRE_TOOLS=1 go test -timeout 45m {{ go_packages }}
+# Go's default limit of 10 minutes for one package, so the limit of one process is set here.
+# tools/testshard runs the tests of each package in several processes, as many at a time as there
+# are CPUs, and fails unless every listed test ran exactly once. `args` are its flags: `--part 1/4`
+# runs one of four shares (CI does), `-j 4` sets the number of processes at a time.
+go-test *args:
+    RITUEEL_REQUIRE_TOOLS=1 go run ./tools/testshard --timeout 45m {{ args }} {{ go_packages }}
 
 # The release build, as the release makes it: static, no cgo, paths trimmed, the version and the commit
 # stamped in (VERSION and COMMIT in the environment override git's answer). Both must be plain
