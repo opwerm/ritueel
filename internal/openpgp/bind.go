@@ -56,88 +56,129 @@ type BindParams struct {
 // The subkey may end after its primary ends: the primary is extended at each use (record 0007,
 // rule 15), so the end of the subkey is not held to the end of the primary at one ceremony.
 func BindSubkey(rnd io.Reader, b BindParams) ([]byte, error) {
-	var flag byte
-	switch b.Capability {
-	case "sign":
-		flag = flagSign
-	case "authenticate":
-		flag = flagAuthenticate
-	default:
-		return nil, fail(ErrParams, "the capability is not sign or authenticate")
+	flag, err := capabilityFlag(b.Capability)
+	if err != nil {
+		return nil, err
 	}
 	g, err := newPrimarySigner(rnd, b.Primary)
 	if err != nil {
 		return nil, err
 	}
+	p, err := prepareBinding(g.key, b.Primary.CeremonyTime, flag, b.Subkey, b.BackSig, b.ExpiresAt)
+	if err != nil {
+		return nil, err
+	}
+	body, err := g.sign(p.spec)
+	if err != nil {
+		return nil, err
+	}
+	pkt, err := p.finish(body)
+	if err != nil {
+		return nil, err
+	}
+	return append(bytes.Clone(p.subkey), pkt...), nil
+}
+
+// capabilityFlag is the key flags octet of a capability of the contract.
+func capabilityFlag(capability string) (byte, error) {
+	switch capability {
+	case "sign":
+		return flagSign, nil
+	case "authenticate":
+		return flagAuthenticate, nil
+	}
+	return 0, fail(ErrParams, "the capability is not sign or authenticate")
+}
+
+// preparedBinding is a binding before it is signed: the request as it was checked, and the
+// specification of the signature. It is the one way to a binding for both builders, [BindSubkey] and
+// [BindAdoptedSubkey], whatever the algorithm of the primary, so that a request is held to the same
+// rules and a binding has the same subpackets under every primary.
+type preparedBinding struct {
+	primary, sub *key
+	subkey       []byte // the Public-Subkey packet, as it came
+	backBody     []byte // the body of the back-signature, as it came
+	at           time.Time
+	flag         byte
+	life         uint32
+	spec         sigSpec
+}
+
+// prepareBinding checks a request against the primary and the ceremony and makes the specification
+// of its binding. Nothing is signed: every fault of the request is found before the signer is asked.
+func prepareBinding(primary *key, ceremony time.Time, flag byte, subkey, backSig []byte, ends time.Time) (*preparedBinding, error) {
 	// The request is copied at once: what is checked is what is signed and returned.
-	subRaw := bytes.Clone(b.Subkey)
-	backRaw := bytes.Clone(b.BackSig)
-	sub, err := parseSubkey(subRaw, g, b.Primary.CeremonyTime)
+	subRaw := bytes.Clone(subkey)
+	backRaw := bytes.Clone(backSig)
+	sub, err := parseSubkey(subRaw, primary, ceremony)
 	if err != nil {
 		return nil, err
 	}
-	life, err := lifetime("the expiry of the subkey", sub.created, b.ExpiresAt, b.Primary.CeremonyTime)
+	life, err := lifetime("the expiry of the subkey", sub.created, ends, ceremony)
 	if err != nil {
 		return nil, err
 	}
-	backBody, err := checkBackSig(ErrRequest, backRaw, g.key, sub, b.Primary.CeremonyTime)
+	backBody, err := checkBackSig(ErrRequest, backRaw, primary, sub, ceremony)
 	if err != nil {
 		return nil, err
 	}
 	// The unhashed area of the binding holds the issuer key ID and the back-signature. gpgv reads
 	// no area of more than maxUnhashedArea bytes, so a back-signature that makes it longer is a
 	// fault of the request, found before the signer is asked.
-	unhashed := []subpacket{g.issuerKeyID(), {typ: spEmbeddedSignature, data: backBody}}
+	unhashed := []subpacket{primary.issuerKeyID(), {typ: spEmbeddedSignature, data: backBody}}
 	if len(encodeArea(unhashed)) > maxUnhashedArea {
 		return nil, fail(ErrRequest, "the back-signature is too long to embed: gpgv reads no unhashed area of more than %d bytes", maxUnhashedArea)
 	}
-
-	body, err := g.sign(sigSpec{
-		sigType: sigSubkeyBinding,
-		hashed: []subpacket{
-			{typ: spCreationTime, data: u32(unixU32(b.Primary.CeremonyTime))},
-			{typ: spKeyFlags, data: []byte{flag}},
-			{typ: spKeyExpiration, critical: true, data: u32(life)},
-			g.issuerFingerprint(),
+	return &preparedBinding{
+		primary: primary, sub: sub, subkey: subRaw, backBody: backBody, at: ceremony, flag: flag, life: life,
+		spec: sigSpec{
+			sigType: sigSubkeyBinding,
+			hashed: []subpacket{
+				{typ: spCreationTime, data: u32(unixU32(ceremony))},
+				{typ: spKeyFlags, data: []byte{flag}},
+				{typ: spKeyExpiration, critical: true, data: u32(life)},
+				primary.issuerFingerprint(),
+			},
+			unhashed: unhashed,
+			data:     [][]byte{hashPrefix(primary.body), hashPrefix(sub.body)},
 		},
-		unhashed: unhashed,
-		data:     [][]byte{hashPrefix(g.body), hashPrefix(sub.body)},
-	})
-	if err != nil {
-		return nil, err
-	}
+	}, nil
+}
+
+// finish wraps the signed body in its packet and reads it back with go-crypto: the binding verifies
+// with the primary, embeds the back-signature of the request and says what the specification says.
+func (p *preparedBinding) finish(body []byte) ([]byte, error) {
 	pkt := wrap(tagSignature, body)
-	sig, err := readBack(pkt, g.key)
+	sig, err := readBack(pkt, p.primary)
 	if err != nil {
 		return nil, err
 	}
-	if err := g.pk.VerifyKeySignature(sub.pk, sig); err != nil {
+	if err := p.primary.pk.VerifyKeySignature(p.sub.pk, sig); err != nil {
 		return nil, fail(ErrSignature, "the binding does not verify: %v", err)
 	}
 	a, err := splitSig(body)
 	if err != nil {
 		return nil, fail(ErrSignature, "the binding does not read back as it was built")
 	}
-	if emb, ok := find(a.unhashed, spEmbeddedSignature); !ok || !bytes.Equal(emb, backBody) {
+	if emb, ok := find(a.unhashed, spEmbeddedSignature); !ok || !bytes.Equal(emb, p.backBody) {
 		return nil, fail(ErrSignature, "the embedded signature is not the back-signature of the request")
 	}
-	want := packet.Signature{FlagSign: flag == flagSign, FlagAuthenticate: flag == flagAuthenticate}
-	if sig.SigType != sigSubkeyBinding || !sig.CreationTime.Equal(b.Primary.CeremonyTime) ||
-		sig.KeyLifetimeSecs == nil || *sig.KeyLifetimeSecs != life ||
-		!sig.FlagsValid || sig.FlagSign != want.FlagSign || sig.FlagAuthenticate != want.FlagAuthenticate ||
+	if sig.SigType != sigSubkeyBinding || !sig.CreationTime.Equal(p.at) ||
+		sig.KeyLifetimeSecs == nil || *sig.KeyLifetimeSecs != p.life ||
+		!sig.FlagsValid || sig.FlagSign != (p.flag == flagSign) || sig.FlagAuthenticate != (p.flag == flagAuthenticate) ||
 		sig.FlagCertify || sig.FlagEncryptCommunications || sig.FlagEncryptStorage || sig.FlagSplitKey || sig.FlagGroupKey {
 		return nil, fail(ErrSignature, "the binding does not read back as it was built")
 	}
-	out := bytes.Clone(subRaw)
-	return append(out, pkt...), nil
+	return pkt, nil
 }
 
 // parseSubkey checks that raw is exactly one Public-Subkey packet of the profile, as [ReadSubkey]
 // reads it (version 4, ECDSA on P-384 with a point on the curve, written in the form that go-crypto
 // writes it again, so that what is hashed here is what a verifier hashes), created at or before the
-// ceremony, and not the primary's own key (the same point, whatever the creation time). The two
-// last rules need the ceremony and the primary, which the reader does not have.
-func parseSubkey(raw []byte, primary *signer, ceremony time.Time) (*key, error) {
+// ceremony, and not the primary's own key (the same point, whatever the creation time; an adopted
+// primary that is not on P-384 has no point to compare). The two last rules need the ceremony and
+// the primary, which the reader does not have.
+func parseSubkey(raw []byte, primary *key, ceremony time.Time) (*key, error) {
 	k, err := readSubkey(raw)
 	if err != nil {
 		return nil, err
@@ -145,7 +186,7 @@ func parseSubkey(raw []byte, primary *signer, ceremony time.Time) (*key, error) 
 	if k.created.After(ceremony) {
 		return nil, fail(ErrRequest, "the subkey was created after the ceremony time")
 	}
-	if k.ec.Equal(primary.ec) {
+	if primary.ec != nil && k.ec.Equal(primary.ec) {
 		return nil, fail(ErrRequest, "the public point of the subkey is the primary's own")
 	}
 	return k, nil
@@ -153,9 +194,9 @@ func parseSubkey(raw []byte, primary *signer, ceremony time.Time) (*key, error) 
 
 // checkBackSig checks the request's back-signature for this primary and returns its body, which is
 // what the binding embeds. It is the one function that decides whether a back-signature is the
-// one the page gives: BindSubkey calls it with ErrRequest and [VerifyBackSignature] calls it with
-// ErrBackSignature (which is an ErrRequest too), so a request that the check accepts is a request
-// that the ceremony binds. The kind only names the fault; it never changes what is refused. It must be one signature packet of type 0x19 made by the subkey, with
+// one the page gives: both builders of a binding call it (in prepareBinding) with ErrRequest and
+// [VerifyBackSignature] calls it with ErrBackSignature (which is an ErrRequest too), so a request
+// that the check accepts is a request that the ceremony binds. The kind only names the fault; it never changes what is refused. It must be one signature packet of type 0x19 made by the subkey, with
 // ECDSA and SHA-384, and it must verify with the subkey over the primary and the subkey. Its shape
 // is the one the contract page gives (docs/reference/hand-off-contract.md, "The request"): "Its
 // hashed area has the signature creation time and the issuer fingerprint of the subkey. Its

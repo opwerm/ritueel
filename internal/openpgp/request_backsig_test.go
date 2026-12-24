@@ -135,9 +135,9 @@ func TestBindSubkeyAndVerifyBackSignatureDecideAlikeOnEveryTableOfBackSignatures
 	}
 }
 
-// BindSubkey and VerifyBackSignature are one reader in the source as well, not only by agreement: both
-// call checkBackSig, nothing else in the package reads the shape of a back-signature, and there is
-// no second function with a name that says it does.
+// The builders of a binding and VerifyBackSignature are one reader in the source as well, not only by
+// agreement: all call checkBackSig (the builders through prepareBinding), nothing else in the package
+// reads the shape of a back-signature, and there is no second function with a name that says it does.
 func TestBindSubkeyAndVerifyBackSignatureCallTheOneFunctionThatDecidesAndNoSecondReaderExists(t *testing.T) {
 	dir := testrepo.Path(t, "internal", "openpgp")
 	fset := token.NewFileSet()
@@ -172,13 +172,18 @@ func TestBindSubkeyAndVerifyBackSignatureCallTheOneFunctionThatDecidesAndNoSecon
 		t.Fatalf("the function %s is not in the package", name)
 		return nil
 	}
-	if n := callsOf(find("BindSubkey"))["checkBackSig"]; n != 1 {
-		t.Errorf("BindSubkey calls checkBackSig %d times, want once", n)
+	if n := callsOf(find("prepareBinding"))["checkBackSig"]; n != 1 {
+		t.Errorf("prepareBinding calls checkBackSig %d times, want once", n)
+	}
+	for _, builder := range []string{"BindSubkey"} {
+		if n := callsOf(find(builder))["prepareBinding"]; n != 1 {
+			t.Errorf("%s calls prepareBinding %d times, want once", builder, n)
+		}
 	}
 	if n := callsOf(find("VerifyBackSignature"))["checkBackSig"]; n != 1 {
 		t.Errorf("VerifyBackSignature calls checkBackSig %d times, want once", n)
 	}
-	// Who calls checkBackSig: those two and nobody else.
+	// Who calls checkBackSig: the one preparation of both builders, the exported check, and nobody else.
 	var callers []string
 	for _, f := range files {
 		for _, d := range f.Decls {
@@ -188,8 +193,8 @@ func TestBindSubkeyAndVerifyBackSignatureCallTheOneFunctionThatDecidesAndNoSecon
 		}
 	}
 	sort.Strings(callers)
-	if got := strings.Join(callers, " "); got != "BindSubkey VerifyBackSignature" {
-		t.Errorf("checkBackSig is called by %q, want exactly BindSubkey and VerifyBackSignature", got)
+	if got := strings.Join(callers, " "); got != "VerifyBackSignature prepareBinding" {
+		t.Errorf("checkBackSig is called by %q, want exactly prepareBinding and VerifyBackSignature", got)
 	}
 	// And no function of the package whose name speaks of a back-signature, a signature check or a
 	// subkey reader exists beside the ones that are known.
