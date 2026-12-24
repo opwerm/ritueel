@@ -1,6 +1,7 @@
 package openpgpapp
 
 import (
+	"errors"
 	"sync"
 	"time"
 )
@@ -44,6 +45,9 @@ type Options struct {
 	// ReadOnly makes a session that sends only the commands that the allowlist marks as allowed in
 	// a read-only session: no write, no PIN, no use of a key.
 	ReadOnly bool
+	// NeedExtended makes [Open] refuse a card or a reader that takes no extended lengths. The reads of
+	// this package need none. [NewSession] does not look at it.
+	NeedExtended bool
 }
 
 // Session owns a [Transport] and sends commands through it. It is the one holder of the state of an
@@ -58,7 +62,7 @@ type Session struct {
 	readOnly   bool
 	table      []commandSpec
 	// extData is the most data bytes of an extended command that the card takes, or 0 while the card
-	// is not known to take extended lengths at all. A later piece sets it from the card's own
+	// is not known to take extended lengths at all. Open sets it from the card's own
 	// description of its limits (the extended length information and the historical bytes).
 	extData int
 	dead    bool
@@ -66,6 +70,10 @@ type Session struct {
 	// selected is set when select-application has succeeded and cleared when the session dies or a
 	// selection fails. While it is not set, send sends nothing else.
 	selected bool
+	// powered is set while the card has power from this session, so that Close takes it away.
+	powered bool
+	// identity is what the card said about itself; Open sets it once.
+	identity Identity
 	// afterJudge is a hook that send calls between judging a command and encoding it; only tests set it.
 	afterJudge func()
 }
@@ -76,8 +84,9 @@ const (
 	nameGetResponse       = "get-response"
 )
 
-// NewSession returns a session on the transport. It does not touch the transport: powering the card
-// and selecting the application are for the piece that opens the card. The options are checked, and
+// NewSession returns a session on the transport. It does not touch the transport: powering the card,
+// selecting the application and checking which card it is are done by [Open], and until then every read
+// is [ErrNotSelected]. The options are checked, and
 // the transport must not be nil.
 func NewSession(t Transport, o Options) (*Session, error) {
 	if t == nil {
@@ -105,9 +114,11 @@ func (s *Session) Dead() bool {
 	return s.dead
 }
 
-// Close releases the transport. It is the one call that reaches the transport of a dead session,
-// because the reader must be given back; a second Close does nothing and returns nil. Every command
-// after it is [ErrSessionClosed].
+// Close powers the card off, when this session powered it on and is not dead, and releases the transport.
+// The power goes so that the next program finds no selection and no verified PIN (that a power cycle ends a
+// verification is to be confirmed on a real card). Releasing is the one call that reaches the transport of a dead
+// session, because the reader must be given back; a second Close does nothing and returns nil. Every
+// command after it is [ErrSessionClosed].
 func (s *Session) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -115,7 +126,12 @@ func (s *Session) Close() error {
 		return nil
 	}
 	s.closed = true
-	return s.t.Close()
+	var off error
+	if s.powered && !s.dead {
+		s.powered, s.selected = false, false
+		off = s.t.PowerOff(s.budget)
+	}
+	return errors.Join(off, s.t.Close())
 }
 
 // allowExtended tells the session that the card takes extended-length commands of up to maxCommand
@@ -142,6 +158,7 @@ func (s *Session) powerOn() ([]byte, error) {
 		s.dead = true
 		return nil, &LostError{Op: "power-on", Err: err, cause: err}
 	}
+	s.powered = true
 	return atr, nil
 }
 
@@ -152,7 +169,7 @@ func (s *Session) powerOff() error {
 	if err := s.usable(); err != nil {
 		return err
 	}
-	s.selected = false
+	s.selected, s.powered = false, false
 	if err := s.t.PowerOff(s.budget); err != nil {
 		s.dead = true
 		return &LostError{Op: "power-off", Err: err, cause: err}

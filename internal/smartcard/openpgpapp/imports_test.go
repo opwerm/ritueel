@@ -16,6 +16,7 @@ import (
 var allowedImports = []string{
 	"bytes", "errors", "fmt", "slices", "sync", "time", // the standard library
 	"ritueel.id/ritueel/internal/smartcard/apdu",
+	"ritueel.id/ritueel/internal/smartcard/tlv", // the data objects that the reads take apart
 }
 
 func TestImports(t *testing.T) {
