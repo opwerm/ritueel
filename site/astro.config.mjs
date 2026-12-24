@@ -91,9 +91,9 @@ export default defineConfig({
       expressiveCode: { customizeTheme: codeSyntaxColours },
       customCss: ['./src/styles/theme.css', './src/styles/fonts.css', './src/styles/site.css'],
       routeMiddleware: './src/route-middleware.ts',
-      // The menu is seven entries, Cases first: only the target (docs/contributing/pages.md, "What is
-      // published"). The pages are those of site/published.txt; a slug that is not on the list fails
-      // the build. The hand-off contract is not in the menu; the design page links it.
+      // The menu is eight entries, Cases first (docs/contributing/pages.md, "What is published"). The
+      // pages are those of site/published.txt; a slug that is not on the list fails the build. The
+      // start page and the hand-off contract are not in the menu; the design page links the contract.
       sidebar: [
         {
           label: 'Cases',
@@ -107,74 +107,38 @@ export default defineConfig({
           ],
         },
         {
-          label: 'Learn',
-          items: [
-            { slug: 'learn', label: 'Overview' },
-            // Four groups, in the order of a reader: the basics, down one chain, where a key lives,
-            // side by side. Only the basics start from zero; every other page says in its first
-            // lines what it assumes. The goals are a table on the overview, not pages.
-            {
-              label: 'Basics',
-              collapsed: false,
-              items: [{ slug: 'learn/what-is-a-root', label: 'What is a root?' }],
-            },
-            {
-              label: 'Down the chain',
-              collapsed: false,
-              items: [
-                { slug: 'learn/custody-chain', label: 'The custody chain' },
-                { slug: 'learn/chain-private-pki', label: 'Private PKI' },
-                { slug: 'learn/chain-openpgp', label: 'OpenPGP' },
-                { slug: 'learn/chain-ssh', label: 'SSH' },
-              ],
-            },
-            {
-              label: 'Where a key lives',
-              collapsed: false,
-              items: [
-                // The passkey page belongs to the YubiKey page: a Starlight group is not a link, so
-                // the pair is a group of its own.
-                {
-                  label: 'A key on a YubiKey',
-                  collapsed: false,
-                  items: [
-                    { slug: 'learn/how-a-yubikey-holds-keys', label: 'How a YubiKey holds keys' },
-                    { slug: 'learn/how-passkeys-work', label: 'How passkeys work' },
-                  ],
-                },
-                { slug: 'learn/how-a-kms-key-works', label: 'How a KMS key works' },
-                { slug: 'learn/a-key-in-a-file', label: 'A key in a file' },
-                { slug: 'learn/choosing-where-a-root-lives', label: 'Choosing where a root lives' },
-              ],
-            },
-            {
-              label: 'Side by side',
-              collapsed: false,
-              items: [
-                { slug: 'learn/two-roots', label: 'Several keys, one root' },
-                { slug: 'learn/life-of-a-root', label: 'The life of a root' },
-                { slug: 'learn/revoke', label: 'Revoke' },
-              ],
-            },
-          ],
-        },
-        {
-          label: 'How it works',
+          // The guides in which every step uses a tool that exists today.
+          label: 'Do it today',
           collapsed: false,
           items: [
-            { slug: 'how-it-works', label: 'Overview' },
-            { slug: 'how-it-works/cards', label: 'The kinds of card' },
-            { slug: 'how-it-works/bundle-and-stick', label: 'The bundle and the USB stick' },
+            { slug: 'guides/openpgp-sign-git', label: 'Sign git commits' },
+            { slug: 'guides/openpgp-sign-releases', label: 'Sign releases' },
+            { slug: 'guides/openpgp-ssh-authentication', label: 'SSH with a key on a card' },
           ],
         },
+        {
+          label: 'Understand',
+          collapsed: false,
+          items: [
+            { slug: 'learn/what-is-a-root', label: 'What is a root?' },
+            { slug: 'learn/life-of-a-root', label: 'The life of a root' },
+            { slug: 'learn/choosing-where-a-root-lives', label: 'Where a root key lives' },
+            { slug: 'learn/chain-private-pki', label: 'Private PKI' },
+            { slug: 'learn/chain-openpgp', label: 'OpenPGP' },
+            { slug: 'learn/chain-ssh', label: 'SSH' },
+            { slug: 'learn/revoke', label: 'Revoke' },
+          ],
+        },
+        { label: 'How it works', slug: 'how-it-works' },
         // The demo of the local page is a build product (public/demo), not a page of the docs.
         { label: 'Demo', link: '/demo/' },
-        { label: 'Glossary', slug: 'glossary' },
         {
-          label: 'Where it stands',
+          label: 'Status and roadmap',
+          collapsed: false,
           // The status page is built from the repository and the issues (src/pages/status.astro).
-          items: [{ label: 'Status', link: '/status/' }, { slug: 'roadmap' }],
+          items: [{ label: 'Status', link: '/status/' }, { slug: 'roadmap', label: 'Roadmap' }],
         },
+        { label: 'Glossary', slug: 'glossary' },
         { label: 'The design', slug: 'design' },
       ],
       plugins: [

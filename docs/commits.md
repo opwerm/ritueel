@@ -8,10 +8,11 @@
 
 ## What to do
 
-- Keep your [OpenPGP primary key](learn/chain-openpgp.md) offline, in an [encrypted file](learn/a-key-in-a-file.mdx), away from your daily machine (ritueel support planned, [M3](roadmap.md)).
-- Put a signing subkey and an authentication subkey on your [day-to-day card](how-it-works/cards.mdx#day-to-day-card) (ritueel support planned, [M3](roadmap.md)).
+- Today: [sign git commits with a key on your card](guides/openpgp-sign-git.md).
+- Keep your [OpenPGP primary key](learn/chain-openpgp.md), the main key, offline in an encrypted file. Keep two copies in different places.
+- Better: a main key born on two [root cards](how-it-works/index.mdx) (planned, [M3](roadmap.md)). It is never a file.
+- Put a signing subkey and an authentication subkey on a day-to-day card (ritueel support planned, [M3](roadmap.md)).
 - Sign your own releases with cosign, and add OpenPGP where users need it.
-- Keep two encrypted copies in different places.
 
 M3 is a milestone on the [roadmap](roadmap.md).
 
@@ -22,7 +23,7 @@ M3 is a milestone on the [roadmap](roadmap.md).
 
 ## What ritueel does for you
 
-ritueel will adopt your primary key and bind to it the subkeys born on your day-to-day card. It does not sign your commits: your card does that each day.
+ritueel will adopt or make your primary key, and bind to it the subkeys born on your day-to-day card. It does not sign your commits: your card does that each day.
 
 ---
 
@@ -30,12 +31,12 @@ ritueel will adopt your primary key and bind to it the subkeys born on your day-
 
 Built today: [the list of commands](reference/cli.md#built-so-far).
 
-**[See how your card binds subkeys](how-it-works/index.mdx#bind-the-subkeys-of-your-card)**
+**[Sign your commits today](guides/openpgp-sign-git.md)**
 
 ## Read next
 
-- [A key in a file](learn/a-key-in-a-file.mdx)
-- [How a YubiKey holds keys](learn/how-a-yubikey-holds-keys.mdx)
+- [Where a root key lives](learn/choosing-where-a-root-lives.mdx)
+- [How a YubiKey holds keys](learn/how-a-yubikey-holds-keys.md)
 - [OpenPGP or Sigstore](guides/openpgp-and-sigstore.md#both-together)
 
 [Status of this case](/status/#case-3) · [All cases](/)

@@ -1,7 +1,7 @@
 # Contributing
 
 Thank you for helping. This file is the entry point for work on ritueel.
-The working rules are written once, in [docs/contributing/](docs/contributing.md), and published on [ritueel.id/contributing](https://ritueel.id/contributing/). People and AI agents follow the same pages.
+The working rules are written once, in [docs/contributing/](docs/contributing.md), and read here on GitHub. People and AI agents follow the same pages.
 Who decides what is in [GOVERNANCE.md](GOVERNANCE.md). Security reports go through [SECURITY.md](SECURITY.md), not through issues.
 
 ritueel has no release yet. The first version is planned in the [roadmap](docs/roadmap.md), and its work items are the open [issues](https://github.com/opwerm/ritueel/issues) of its milestones.

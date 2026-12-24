@@ -5,15 +5,26 @@ sidebar:
   order: 6
 ---
 
-The pages on this site teach first: the logic of handling roots and intermediates securely, then what the tools do to simplify it. Everything in this repository is written for an engineer who has not followed the discussion: pages, decision records, research, pull requests and commit messages.
+The site is slim: it leads a reader from a case to a step, and gives the reasons that the step needs. The long teaching is in this repository. Everything in this repository is written for an engineer who has not followed the discussion: pages, decision records, research, pull requests and commit messages.
 
 ## What is published
 
-What ritueel.id publishes is the list in `site/published.txt`, and nothing else. A new page is added to the list only if a reader of the target needs it: the start page, one page for each case, the Learn path, the demo, the glossary, where it stands (one status table for each case, and the roadmap), the design in brief, the three pages of How it works and the hand-off contract. Everything else is written under `docs/` at its usual path and read on GitHub: it is working material of the design. Do not add a page to the list to make a link work; link it as usual, and the build turns a link to an unpublished page into a link to the file on GitHub.
+What ritueel.id publishes is the list in `site/published.txt`, and nothing else ([record 0001](../decisions/0001-what-ritueel-is.md), rules 20 to 24). It is twenty written pages, about 11,000 words in all, and the hand-off contract:
 
-Today the site publishes the start page, the five case pages, the Learn index and its thirteen pages, the three How it works pages (the overview, the kinds of card, the bundle and the USB stick), the demo (`/demo/`, a build product of `ui/`), the glossary, the roadmap, the status page (`/status/`), the design in brief at `/design/`, the hand-off contract and the 404 page. Guides, Tools, Reference (apart from the hand-off contract), Principles, Research and Contributing are not on the site.
+| Pages | How many |
+|---|---|
+| The start page | 1 |
+| Cases: `pki`, `sign-releases`, `commits`, `ssh`, `logins` | 5 |
+| Do it today: the guides `openpgp-sign-git`, `openpgp-sign-releases`, `openpgp-ssh-authentication` | 3 |
+| Understand: `what-is-a-root`, `life-of-a-root`, `choosing-where-a-root-lives`, `chain-private-pki`, `chain-openpgp`, `chain-ssh`, `revoke` | 7 |
+| How it works | 1 |
+| Roadmap, glossary, the design in brief | 3 |
 
-The menu has seven entries, Cases, Learn, How it works, Demo, Glossary, Where it stands and The design, written in `site/astro.config.mjs`. Cases is a group of the five case pages. A page is added to the menu there, and its slug must also be a line of `site/published.txt`. The hand-off contract is not in the menu; the design page links it.
+Two pages are not written by hand: the demo (`/demo/`, a build product of `ui/`) and the status page (`/status/`). The hand-off contract is published because another project reads it at its address.
+
+Everything else is written under `docs/` at its usual path and read on GitHub: the long explanations of Learn and How it works, the other guides, and the tool, reference, principles, research and contributor pages. A new page starts there. It is added to the list only when a reader who came with a case cannot go on without it. A guide is added only when every step uses a tool that exists today. Do not add a page to the list to make a link work; link it as usual, and the build turns a link to an unpublished page into a link to the file on GitHub.
+
+The menu has eight entries, written in `site/astro.config.mjs`: Cases, Do it today, Understand, How it works, Demo, Status and roadmap, Glossary and The design. A page is added to the menu there, and its slug must also be a line of `site/published.txt`. The start page and the hand-off contract are not in the menu; the design page links the contract.
 
 ## Where a page lives
 
@@ -22,9 +33,9 @@ Docs live in `docs/`, next to the thing they describe. When the thing changes, i
 | Kind | Where | For | Published? |
 |---|---|---|---|
 | Cases | `docs/pki.md`, `docs/sign-releases.md`, `docs/commits.md`, `docs/ssh.md`, `docs/logins.md` | The five case pages. Each page stands alone: it starts with the reader's own words, says what to do, what not to do and what ritueel does for you, and ends with links to read next. | Yes: the five pages |
-| Learn | `docs/learn/` | The teaching, in four groups: the basics, down the chain, where a key lives, and the keys of one root side by side. Written before any tool exists, and kept true after. The case pages link into it. | The Learn index and thirteen pages of the list |
-| How it works | `docs/how-it-works/` | ritueel in pictures: three layers of a key, the ceremony, the kinds of card, the bundle and the USB stick. Few words, each picture with its caption. Only [part of ritueel is built](/reference/cli/#built-so-far), so each page says once that the pictures show the design. | Yes: the overview and two pages |
-| Guides | `docs/guides/` | One guide per ritual, ceremony or transition, step by step, with its drill on test keys. A guide says how; the matching Learn page says why and when. | No |
+| Learn | `docs/learn/` | The teaching: the basics, down the chain, where a key lives, and the keys of one root side by side. Written before any tool exists, and kept true after. | Seven pages, under "Understand" in the menu; the long explanations are read on GitHub |
+| How it works | `docs/how-it-works/` | ritueel in pictures: the ceremony, the two major use cases and the cards. Few words, each picture with its caption. Only [part of ritueel is built](/reference/cli/#built-so-far), so each page says once that the pictures show the design. | One page; the kinds of card, and the bundle and the USB stick, are read on GitHub |
+| Guides | `docs/guides/` | One guide per ritual, ceremony or transition, step by step, with its drill on test keys. A guide says how; the matching Learn page says why and when. | The three guides that work today, under "Do it today" |
 | Tools | `docs/tools/` | What the command line and the wizard do, and whether each is built. | No |
 | Principles | `docs/principles.md` | The rules the design follows, each linked to the record that decides it. | No |
 | Reference | `docs/reference/` | Commands, file formats and the hand-off contract. Exact, versioned, no reasoning. | Only the hand-off contract |
@@ -39,7 +50,7 @@ Say it in the first paragraph of a page about a tool or a key store: "Planned", 
 
 ## Page format
 
-Pages are Markdown (`.md`). A page is MDX (`.mdx`) only when it places components. Today those are the start page (`docs/index.mdx`), the three pages of `docs/how-it-works/`, and the five Learn pages that carry figures, `what-is-a-root.mdx`, `how-a-yubikey-holds-keys.mdx`, `how-passkeys-work.mdx`, `a-key-in-a-file.mdx` and `choosing-where-a-root-lives.mdx`. A page that places `<Figure>` or `<Proposed>` is `.mdx`; a page with only asides stays `.md`. The reasons: `.md` renders readably on GitHub and in other tools, reviews stay text-only, and a broken component in `.mdx` breaks the whole build. Starlight's Markdown already has asides, code blocks, tables and links, so a page that wants only those stays `.md`. `just check-mdx-pages` fails an `.mdx` file that imports no component or places none ("use .md: MDX only for pages that place components").
+Pages are Markdown (`.md`). A page is MDX (`.mdx`) only when it places components. Today those are the start page (`docs/index.mdx`), `docs/how-it-works/index.mdx`, and the two Learn pages of the site that carry figures, `what-is-a-root.mdx` and `choosing-where-a-root-lives.mdx`. A published page that places `<Figure>` or `<Proposed>` is `.mdx`; a page with only asides stays `.md`. A page that is not published is `.md` too, because GitHub shows no component. The reasons: `.md` renders readably on GitHub and in other tools, reviews stay text-only, and a broken component in `.mdx` breaks the whole build. Starlight's Markdown already has asides, code blocks, tables and links, so a page that wants only those stays `.md`. `just check-mdx-pages` fails an `.mdx` file that imports no component or places none ("use .md: MDX only for pages that place components").
 
 A published page has no front matter. Its first line is `# Title`, and the title of the page is that line. In an `.mdx` page the `import` lines come after the title. The description and the layout settings of the page are an entry in `site/pages.mjs`, keyed by the path in `site/published.txt` (`learn/revoke.md`). The entry has a `description` and only the settings that page needs: `template`, `hero`, `tableOfContents`, `prev`, `next` and `flow`. The description is one line of 40 to 160 characters. `site/scripts/sync-content.mjs` writes the front matter of the copy from the title and the entry. A page with no entry, an entry with an unknown key, or a description outside 40 to 160 characters fails `just site-lint` or the build. A published page that starts with `---`, or whose first line is not a `# ` heading, fails the build. A file of `docs/` that is not published keeps the front matter it has.
 
@@ -61,7 +72,9 @@ In an `.mdx` page write `<Proposed>…</Proposed>` instead of the directive. It 
 
 A figure is a drawing on the page. Draw when a picture says it better than a table or a short numbered list: what moves between whom and in which order, where things sit on a card or a stick. A table is still the way to compare options, versions or numbers. One figure makes one claim. A page that is only a picture of text it already has does not get a figure.
 
-**Where they live.** A figure is a Node module in `site/figures/<name>.mjs`, registered in `site/figures/index.mjs`, and a page places it with `<Figure name="…">caption</Figure>` after `import Figure from '../../site/src/components/Figure.astro'`. The drawing is inline SVG, built from the helpers of `site/figures/draw.mjs`; the slots of the cards come from the one table in `site/figures/slots.mjs`, so the wide and the tall drawing of a card cannot differ. Not a raw `<svg>` in a `.md` page (GitHub strips it), not an image file (it cannot follow the light and the dark theme), not Mermaid (it needs a script, and the policy lists scripts by hash). The styles are `site/src/styles/figures.css`, which ships only on a page that places a figure.
+**Where they live.** A figure is a Node module in `site/figures/<name>.mjs`, registered in `site/figures/index.mjs`, and a published page places it with `<Figure name="…">caption</Figure>` after `import Figure from '../../site/src/components/Figure.astro'`. The drawing is inline SVG, built from the helpers of `site/figures/draw.mjs`; the slots of the cards come from the one table in `site/figures/slots.mjs`, so the wide and the tall drawing of a card cannot differ. On a published page use no raw `<svg>` in `.md` (GitHub strips it), no image file (it cannot follow the light and the dark theme) and no Mermaid (it needs a script, and the policy lists scripts by hash). The styles are `site/src/styles/figures.css`, which ships only on a page that places a figure.
+
+**On a page that is read on GitHub.** GitHub shows no component, so such a page places the same figure as a picture file: `![What is drawn](../figures/root-card.svg)`. `just site-figures` writes these files to `docs/figures/` from the figure modules; do not edit one by hand. Run it after a change to a figure. `site/test/write-figures.test.mjs` fails when a file is not what the script writes.
 
 **The look.** Ink is `currentColor`; every other colour is a Starlight variable, so both themes work with no second copy. One accent marks the one thing the figure is about, with a heavier outline as a second cue. A held slot is a solid outline with a key, an empty slot is dashed, a row kept free is dotted and hatched.
 
@@ -69,7 +82,7 @@ A figure is a drawing on the page. Draw when a picture says it better than a tab
 
 **What a figure says about the design.** Only [part of ritueel is built](/reference/cli/#built-so-far), and each page that carries figures says so once, near the top. A name or a layout that is only proposed is marked with a note titled "Proposed" next to the figure, and the figure carries the same word where it prints the name; where a name is still being changed, the figure prints none. A fact from outside, such as another project's slot plan, carries its source in the caption. The day it was read stands in "Sources".
 
-**Checks.** `site/test/figures.test.mjs` runs in `just site-lint` and checks every figure: the size and the number of panels, the label on each drawing, the classes against `figures.css`, no font under 12 px, the label length, a label on every arrow, one accent object, the banned words, and that every `<Figure name>` in `docs/` is registered and every registered figure is placed. `site/scripts/check-built.sh` checks the built pages: a figure page holds its `<figure>` and drawings with `role="img"`. Neither one sees what is drawn. Look at it: `node site/figures/preview.mjs <dir>` writes one standalone page per figure and theme, to open in headless Chrome. Check at 1280 px and at 390 px, in the light and the dark theme, that nothing overlaps or is cut off and that the page does not scroll sideways.
+**Checks.** `site/test/figures.test.mjs` runs in `just site-lint` and checks every figure: the size and the number of panels, the label on each drawing, the classes against `figures.css`, no font under 12 px, the label length, a label on every arrow, one accent object, the banned words, and that every figure that a page of `docs/` places is registered and every registered figure is placed. `site/scripts/check-built.sh` checks the built pages: a figure page holds its `<figure>` and drawings with `role="img"`. Neither one sees what is drawn. Look at it: `node site/figures/preview.mjs <dir>` writes one standalone page per figure and theme, to open in headless Chrome. Check at 1280 px and at 390 px, in the light and the dark theme, that nothing overlaps or is cut off and that the page does not scroll sideways.
 
 ## A page on a wide screen
 
@@ -89,17 +102,17 @@ Three addresses stay site paths, because no Markdown file is behind them: `/` (t
 
 ## Start page and case pages
 
-The start page is six pieces, and under its title stands the name mark, once. Pieces 1 to 5 are the five cases: each holds who the reader is and two pain lines, and links to its page. Piece 6 says what ritueel is, in its design phase with no release yet, and holds the links into the site, because the page has no sidebar. One line under the pieces says: "Lost or exposed a key? Revoke." The page fits one screen with no scroll at 1920x970 and at 1440x900, and need not fit other sizes. On a phone the pieces stack in one column and the page scrolls. It carries no figure; the picture of the whole chain is on How it works.
+The start page is six pieces, and under its title stands the name mark, once. Pieces 1 to 5 are the five cases: each holds who the reader is and two pain lines, and links to its page. Piece 6 says what ritueel is, in its design phase with no release yet, and holds the links into the site, because the page has no sidebar. One line under the pieces says: "Lost or exposed a key? Revoke." The page fits one screen with no scroll at 1920x970 and at 1440x900, and need not fit other sizes. On a phone the pieces stack in one column and the page scrolls. It carries no figure; the pictures are on How it works.
 
 A case page stands alone, because a reader may arrive by a shared link. It has at most 250 words, counted with its title, headings, box, table and button. It fits one screen at the same two sizes. It has no side menu. Its blocks are:
 
 - "The pain": two or three lines in the reader's own words.
-- "What to do": the advice, each line with its milestone where a tool is planned.
+- "What to do": the advice, each line with its milestone where a tool is planned. Where a guide works today, it is the first line, marked "Today:", and the button of the page opens it. When nothing can be done with ritueel today, the page says so.
 - "What not to do": each line with its reason in a few words.
 - "What ritueel does for you": what is built, planned or not needed. Cases 1 and 2 add the table "Next to what you already run" and one "Aim:" line. Then come a box that says what ritueel is and what stage it has, and one button.
 - "Read next": a few links, then the link to the status of the case and the link "All cases".
 
-A case page promises no tool that is not built. Longer prose that starts from the reader's pain belongs in the Learn pages, not on these pages. These pages have no "Sources" section, and the rules of [Plain and short](#plain-and-short) apply to them.
+A case page promises no tool that is not built. Longer prose that starts from the reader's pain belongs in the Learn pages, not on these pages. The page on own logins holds a "why" of at most 60 words on passkeys, and links the long text in the repository. These pages have no "Sources" section, and the rules of [Plain and short](#plain-and-short) apply to them.
 
 ## Plain and short
 
@@ -154,11 +167,11 @@ A guide has no `###` heading. A guide never describes a command that does not ex
 
 ## Teaching pages
 
-A Learn or Guides page is written for a reader who is new to PKI and OpenPGP but technically capable. Only the Basics group of Learn explains terms such as a key pair, a digest, a signature and a certificate; every other page links to the basics and does not explain them again. Do explain what a root is. The `teaching-page` skill is the checklist. Judge the page against the mission first ([How we design](/contributing/design/#the-mission-is-the-test)). A Learn page follows the explanation template and a Guides page follows the guide template ([Templates](#templates)).
+A Learn or Guides page is written for a reader who is new to PKI and OpenPGP but technically capable. Only [What is a root?](../learn/what-is-a-root.mdx) explains terms such as a key pair, a digest, a signature and a certificate; every other page links to it and does not explain them again. The `teaching-page` skill is the checklist. Judge the page against the mission first ([How we design](/contributing/design/#the-mission-is-the-test)). A Learn page follows the explanation template and a Guides page follows the guide template ([Templates](#templates)).
 
 - **Start from the reader's question or pain,** not from the feature. On a Learn page the title is the question, and the first paragraph answers it. On a guide the title is the task. Then show what goes wrong in the real world, and then the rule. Name the key store or the format before you use its short name.
 - **Why before how.** A Learn page gives the reason; a guide gives the steps and links the Learn page that holds the reason.
-- **Link the custody chain and the rituals.** Say where in [the custody chain](/learn/custody-chain/) the page sits, and link the ceremony or guide that carries out what it teaches.
+- **Link the custody chain and the rituals.** Say where in [the custody chain](../learn/custody-chain.md) the page sits, and link the ceremony or guide that carries out what it teaches.
 - **Mark a tool that is planned as planned,** in the first paragraph ([What is built](#what-is-built)). Say "not built yet" where the page names the thing.
 - Show a transition as numbered steps with the result of each step: what exists now, what an outsider sees.
 - A drill states what the learner starts with, what they do, and how they know it worked.

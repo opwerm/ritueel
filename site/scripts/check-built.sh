@@ -9,17 +9,17 @@ dist=${1:-site/dist}
 fail=0
 bad() { echo "check-built: $*" >&2; fail=1; }
 
-# The pages of site/published.txt (the five case pages, the fourteen Learn pages, the three How it works
-# pages, the glossary, the roadmap, the hand-off contract), the pages made in src/pages, and the demo.
+# The pages of site/published.txt (the five case pages, the three guides, the seven pages of Understand,
+# How it works, the glossary, the roadmap, the design, the hand-off contract), the pages made in src/pages,
+# and the demo.
 for f in index.html 404.html sitemap-index.xml robots.txt \
          pki/index.html sign-releases/index.html commits/index.html ssh/index.html logins/index.html \
-         learn/index.html learn/what-is-a-root/index.html learn/custody-chain/index.html \
-         learn/chain-private-pki/index.html learn/chain-openpgp/index.html learn/chain-ssh/index.html \
-         learn/how-a-yubikey-holds-keys/index.html learn/how-passkeys-work/index.html learn/how-a-kms-key-works/index.html \
-         learn/a-key-in-a-file/index.html learn/choosing-where-a-root-lives/index.html \
-         learn/two-roots/index.html learn/life-of-a-root/index.html learn/revoke/index.html \
-         how-it-works/index.html how-it-works/cards/index.html how-it-works/bundle-and-stick/index.html \
-         glossary/index.html roadmap/index.html reference/hand-off-contract/index.html \
+         guides/openpgp-sign-git/index.html guides/openpgp-sign-releases/index.html \
+         guides/openpgp-ssh-authentication/index.html \
+         learn/what-is-a-root/index.html learn/life-of-a-root/index.html \
+         learn/choosing-where-a-root-lives/index.html learn/chain-private-pki/index.html \
+         learn/chain-openpgp/index.html learn/chain-ssh/index.html learn/revoke/index.html \
+         how-it-works/index.html glossary/index.html roadmap/index.html reference/hand-off-contract/index.html \
          design/index.html status/index.html \
          demo/index.html demo/scheme.js demo/favicon.svg demo/THIRD-PARTY-LICENSES.md; do
   [ -s "$dist/$f" ] || bad "missing or empty: $f"
@@ -30,7 +30,7 @@ done
 unpublished=$(node site/scripts/list-unpublished.mjs) || bad "site/scripts/list-unpublished.mjs failed"
 [ -n "$unpublished" ] || bad "list-unpublished.mjs names no unpublished page, so the check of unpublished pages proves nothing"
 ls "$dist"/sitemap-*.xml >/dev/null 2>&1 || bad "no sitemap file in $dist"
-grep -qF '<loc>https://ritueel.id/learn/</loc>' "$dist"/sitemap-*.xml 2>/dev/null || bad "the sitemap lacks https://ritueel.id/learn/"
+grep -qF '<loc>https://ritueel.id/learn/revoke/</loc>' "$dist"/sitemap-*.xml 2>/dev/null || bad "the sitemap lacks https://ritueel.id/learn/revoke/"
 while read -r addr; do
   [ -n "$addr" ] || continue
   [ ! -e "$dist${addr%/}/index.html" ] || bad "an unpublished page is built: $addr"
@@ -40,9 +40,7 @@ done <<< "$unpublished"
 # The figures (site/figures, placed by <Figure>) reached the output: a figure page holds its <figure>
 # and drawings that are images with a label, and none of the drawings keeps its text in the search.
 # (Starlight's own icons are <svg> too, so the check names the drawings by role="img".)
-for f in how-it-works/index.html how-it-works/cards/index.html how-it-works/bundle-and-stick/index.html \
-         learn/how-a-yubikey-holds-keys/index.html learn/how-passkeys-work/index.html learn/a-key-in-a-file/index.html \
-         learn/what-is-a-root/index.html learn/choosing-where-a-root-lives/index.html; do
+for f in how-it-works/index.html learn/what-is-a-root/index.html learn/choosing-where-a-root-lives/index.html; do
   [ -s "$dist/$f" ] || continue
   grep -q '<figure class="fig ' "$dist/$f" || bad "$f has no figure"
   [ "$(grep -o '<svg[^>]* role="img"[^>]* data-pagefind-ignore' "$dist/$f" | wc -l)" -ge 1 ] || bad "$f has no drawing with role=img and data-pagefind-ignore (did a sanitizer drop them?)"

@@ -1,66 +1,41 @@
 # Roadmap
 
-The plan is public and small. Each milestone delivers something a person can use, and each work item is an [issue](https://github.com/opwerm/ritueel/issues) with a "done when". Dates are not promised; the order is.
+Each milestone delivers something a person can use. Dates are not promised; the order is.
 
-**Status as of 2026-11-13:** design phase; there is no release yet. M0, the written design, is done: the [decision records](https://github.com/opwerm/ritueel/tree/main/docs/decisions), the reference pages, the glossary and the teaching pages say the same thing. The read-only build of the local page (`ui/`, `proto/`) follows them. The hand-off contract, the root list, the SSH CA key list and the CRLs have test vectors. The keyring package is a specification that its builder will check. The Go code has started with M2: the module, the skeleton and [built commands](reference/cli.md#built-so-far). The proofs of M1 are being written up. One finding of the stick trials is open. A cut during a write on a real USB stick can break the bundle on it ([issue #181](https://github.com/truvity/ritueel/issues/181)). What else is open lives in the issues and their milestones, not on this page.
-
-**Design: 11 decision records, 16 reference pages.** Counted on 2026-11-13. The [project status](/status/) page counts the lines of Go at each build.
+**Status as of 2026-12-25:** design phase, no release yet. The written design (M0) is done. The proofs on a rehearsal card (M1) are being written up. [Some commands are built](reference/cli.md#built-so-far). One finding is open: a cut during a write can break a bundle on a real USB stick ([issue #40](https://github.com/opwerm/ritueel/issues/40)). The [status page](/status/) has the numbers.
 
 ## The first version
 
-Three key stores stand behind one ceremony. They are a software key in an encrypted file, a pair of root cards, and one cloud key service with a replica. A company's cards are built after the first signed release, so the first release does not wait for them.
+The rows stand in the order of the work. A number is the name of a milestone, not its place.
 
-| Milestone | Delivers | Work items |
+| Milestone | Delivers | Work |
 |---|---|---|
-| **Learn (now)** | The teaching is the first deliverable. Done when every Learn page has been read end to end by someone new to PKI, their questions are answered on the page, and the [comparison page](learn/compared.md) exists. | The [Learn pages](learn/index.md), the comparison page, the beginner's path on [Where a key lives](learn/key-stores.md#which-path-is-yours). The comparison page exists; the reading by someone new to PKI is issue #93. |
-| **M0: Records** | The design round is written down once: the decision records, the reference pages, the glossary and the teaching pages say the same thing. | The twelve decision records of `docs/decisions/`, [the design in brief](design.md), the [glossary](glossary.md) and this plan; the reference pages and the teaching pages say the same. |
-| **M1: Proofs on a rehearsal card** | The decided-but-unproven points are tried on a rehearsal card before anything is built on them. | The passkey proof ([record 0002](decisions/0002-where-a-key-lives.md)): a passkey secret with PIN and touch over USB from a static binary, and the offline system reaching the card's passkey side. The card proofs ([record 0003](decisions/0003-root-cards.md)): deleting one slot, placeholder certificates seen by other tools, the read-only check, a factory-value report that spends no PIN try, and touch always across several signatures. Two hardware tests ([record 0005](decisions/0005-a-ceremony-and-where-it-runs.md)): that AirgapOS boots from a stick laid out by ritueel and runs a static binary from the files partition; and the touch test for the workstation rule, a touch for every signature. Written up in issue #200. |
-| **M2: Release candidate** | A tagged, unsigned build that a system holding intermediates can pin and test against: a software root and a cloud root, the history, and a read-only page. | The Go module, the CLI skeleton and the release workflow for unsigned archives (issue #10). The ceremony engine (`apply`) and the [history and ceremony records](reference/ceremony-record.md). The software store with [key files](reference/software-store.md) of a test root and of a passphrase, passing the contract's vectors. The way that opens a key file with a passkey on a card follows the proof of M1 and is not part of M2. The hand-off contract checks (`check request`), `status`, `check history`, `close` and `join`. The signed root list and the CA bundle, passing their vectors. [Revocation signatures](reference/revocation-material.md) for every OpenPGP primary key, made at birth. The public certificates of the OpenPGP primaries in the trust set, the first form of the keyring file, which `check request` reads. The check of a stored revocation signature or removal authorisation, `check material`. The packet writer and the signer. The `aws-kms` store that adopts a key ([the cloud root](reference/kms-root.md): its key policy and checks, the read-only role for other accounts). The [card files](reference/cards.md). The program side of the local page: the ConnectRPC server over the API of `proto/`, the embedded build of `ui/`, the profile of the [wizard reference](reference/wizard.md), and the one process behind the commands (started on demand by the first command, on one fixed loopback port). The record on publishing and the guide [After a ceremony](guides/after-a-ceremony.md) (no code), the additions to the page's security profile (proposed), and a fix of `answers/` against `requests/<stem>` in the contract. |
-| **M3: A person's key** | A person adopts an existing OpenPGP primary, with its history, gets day-to-day subkeys, and moves to card-born primaries. | The `openpgp-card` store and [personal OpenPGP](reference/personal-openpgp.md), both stages of [record 0008](decisions/0008-a-persons-own-key.md). Stage one: the adopted primary with an expiry, a signing and an authentication subkey born on each day-to-day card, and an encryption subkey made in software with a wrapped backup. Stage two: one card-born primary on each of two root cards, one published and one standby, vouched for by the adopted key with an overlap; the steps of [record 0007](decisions/0007-changing-and-losing-a-root.md) that it needs (a key joins the root, the overlap, the old key retires) are built with it. The `piv` store for those cards comes from atoom's card driver ([record 0012](decisions/0012-key-stores-come-from-atoom.md)). The list of next steps printed after a run, publishing a public OpenPGP key to the keyservers you list, adding and retiring a user ID, and the latest-plan option ([record 0011](decisions/0011-publishing-and-what-to-do-after-a-ceremony.md); the names are proposed). The first real upload is one upload of a throwaway key by hand. |
-| **M4: A company's cloud root** | A company's cloud root is adopted and drilled, and a root key can be replaced without breaking anyone. Ends with **the adoption drill passed.** | Root adoption on the cloud root and its adoption drill, the lost-card drill ([issue #48](https://github.com/truvity/ritueel/issues/48)). Adding, retiring and revoking root keys, and replacing or revoking an intermediate ([the rules](reference/transitions.md): states, vouch, overlap, checks), the [CRL](reference/crl.md) each root key signs, the [SSH CA key list](reference/ssh-ca-key-list.md) with the `ssh-ca-key` hand-off request, and the [restore check](reference/drill.md). The check of a live service and the text for a local trust store (proposed, issue #203). |
-| **M5: First signed release** | The first release whose proof is a signature: a checksum file signed by a release subkey that the project's root binds, with a keyless signature beside it. | The temporary release subkey (record 0009), the signer and the signed release workflow (issue #202), the release-key tests ([issue #25](https://github.com/truvity/ritueel/issues/25)), the full keyring file that ritueel makes, with subkeys and bindings (the release pipeline packages it, see [the keyring package](reference/keyring-package.md); its first form, with the primaries only, is written from M2), and publication of the root's key in more than one place. A test that a package repository accepts a signing subkey under a certify-only primary. |
-| **M6: A company's card roots** | A root can live on a pair of cards, and several bundles can share a pair. | The rest of the `piv` store (the rows of [record 0003](decisions/0003-root-cards.md), the [card files and checks](reference/cards.md), the attestation bundle), card adoption with the sealed secrets of [record 0003](decisions/0003-root-cards.md), and the break-glass SSH CA on cards. Card keys join the root as a transition built in M4. |
-| **M7: Afterwards** | Everything that is designed and waits for a consumer. | The guided mode, the remaining [drills](reference/drill.md) (issue #20), the software backends 1Password ([issue #59](https://github.com/truvity/ritueel/issues/59)) and the OS keyring ([issue #60](https://github.com/truvity/ritueel/issues/60)), one guide per ritual and transition. |
+| **Learn (now)** | The teaching. It is done when someone new to PKI has read it end to end and found an answer to each question. | [#27](https://github.com/opwerm/ritueel/issues/27) |
+| **M0: Records** | The design is written down once, and the records, the reference pages, the glossary and the teaching say the same. | Done |
+| **M1: Proofs on a rehearsal card** | The decided but unproven points are tried on a rehearsal card before anything is built on them. | [#41](https://github.com/opwerm/ritueel/issues/41), [#40](https://github.com/opwerm/ritueel/issues/40) |
+| **M3: A person's key** | A person's OpenPGP primary key is born on two root cards, with daily keys on day-to-day cards. The public key goes to the keyservers after a typed confirmation. | [#10](https://github.com/opwerm/ritueel/issues/10), [#44](https://github.com/opwerm/ritueel/issues/44) |
+| **M2: Release candidate** | A tagged, unsigned build that a system holding intermediates can pin and test against. It has a software root for tests, a cloud root, the history and a read-only page. | [Issues](https://github.com/opwerm/ritueel/milestone/3) |
+| **M5: First signed release** | A checksum file signed by a release subkey that the project's root binds, with a keyless signature beside it. | [#42](https://github.com/opwerm/ritueel/issues/42), [#13](https://github.com/opwerm/ritueel/issues/13), [#7](https://github.com/opwerm/ritueel/issues/7) |
+| **M4: A company's cloud root** | A company's root in AWS KMS is adopted, and a drill shows that it can be recovered. A root key can be replaced without breaking anyone. | [Issues](https://github.com/opwerm/ritueel/milestone/5) |
+| **M6: A company's card roots** | A company's root can live on a pair of root cards, and several bundles can share a pair. | [#3](https://github.com/opwerm/ritueel/issues/3), [#36](https://github.com/opwerm/ritueel/issues/36) |
+| **M7: Afterwards** | What is designed and waits for a user: the guided mode, more drills, and software keys in 1Password or the system keyring. | [Issues](https://github.com/opwerm/ritueel/milestone/8) |
 
-### The gate before the first signed release
+### Why this order
 
-The first signed release (M5) follows the adoption of the project's root and its drill (M4). That needs the root adopted, attested or read, its revocation signatures stored apart, and the adoption drill passed ([issue #48](https://github.com/truvity/ritueel/issues/48), the end of M4). Card keys are added after it (M6), as a transition that [the keyring package](reference/keyring-package.md) already carries. The release-key tests come first, so the first signed release can follow the gate at once. A software root serves tests, drills and development, and never anchors a signed release ([record 0002](decisions/0002-where-a-key-lives.md)).
-
-### Order and reasons
-
-- M1 comes first because the default way to open a key file rests on a passkey that has not been tried. It also comes first because the card rows rest on a deletion that has not been tried. If a proof fails, the fallback of its record applies and nothing else changes.
-- The rest of M2 follows M3, because everything later needs the engine, the history and the key stores a release candidate carries. The `aws-kms` store that adopts a key is in it for two reasons. The cloud root is the recommended path for a team with a cloud account ([which path is yours](learn/key-stores.md#which-path-is-yours)). And the cloud root has no card to alternate. The first consumer needs a build it can pin; a tagged, unsigned candidate gives it one.
-- M3 is built next, before the rest of M2 and before the roots of a company, because a person's key is the smaller case. It needs the key files and the engine of M2, the OpenPGP root in `apply` and the revocation signatures made at birth. They are built with it.
-- M4 needs M2. The reason is that the drill walks through the cloud store and the ceremony records, and through `revoke` and adding a root key. So the transitions of a company's root are built in M4 with it. M4 ends with the gate, so nothing later depends on a root that was never drilled.
-- M5 follows M4 because the release subkey is bound by the project's root. It also follows M4 because the root's key is published in the keyring package, which the release pipeline builds in M5.
-- M6 follows M5 because a company's card keys need the card proofs of M1, the card files of M2 and the transitions of M4. A card key is added to the wanted root file by a transition of M4. It also follows M5 because the first release does not need a company's card keys.
-- M7 is last: each item arrives with its first real installation or caller (principle 8).
+- One person's key is the smallest case, so M3 comes first. An existing key can be adopted; it then vouches for the new one ([record 0008](decisions/0008-a-persons-own-key.md)).
+- M5 follows it and does not wait for a company's root. [Record 0009](decisions/0009-release-keys-and-the-keyring.md), rules 14 to 16, still states the older order and must be changed before M5.
+- M4 and M6 bring a company's root, first in the cloud and then on cards.
 
 ## After the first version
 
-None is planned in detail; each starts as a decision proposal. The sections "Not yet proven or only proposed" of the [records](https://github.com/opwerm/ritueel/tree/main/docs/decisions) hold the decisions behind them, and [the design in brief](design.md) lists them.
+Nothing here is planned in detail. Each point starts as a decision proposal.
 
-- A post-quantum root ([issue #32](https://github.com/truvity/ritueel/issues/32)).
-- More key stores, each arriving with its first real installation. Google Cloud KMS, Azure Key Vault ([issue #67](https://github.com/truvity/ritueel/issues/67)) and Nitrokey ([issue #66](https://github.com/truvity/ritueel/issues/66)) are planned, then other clouds, HSMs, TPMs and other cards. A new key store passes an admission test first. The test is a dated research page. It measures P-384 over SHA-384, the evidence the store gives, access from a second process, and a replica or backup. The site compares the key stores and says which to buy for testing.
-- A fallback driver for the `openpgp-card` store.
-- References and test vectors of the trust files, by milestone (M2, M4). Files for a key on one's own domain (WKD) and the DNS record text, as a later output with a guide.
-- The build list of stage one of a person's key.
-- A person's own primary in a cloud key of a personal account (record 0008, rule 8). It is not covered today. Its milestone is proposed. ([issue #287](https://github.com/truvity/ritueel/issues/287))
-- How the first replica of a cloud root is made under the key policy.
-- The build and test list of the cards, and packing single-key roots into one card row.
-- The format of the wrapped key, fixed by the M1 proof.
-- A change of the hand-off contract for consumers that send bare requests or keep the intermediate key in software. It comes with recipes for Vault and OpenBao, step-ca, AWS Private CA and Istio.
-- A check of the local trust store. A list of next steps in the History panel and a form in the page. Calling a code host's own tool. Each of these waits for the maintainer's word.
-- A sealed single-file form of a bundle for backups that reveals nothing.
-- A store of every old text of a wanted file, for undo without git.
-- Three teaching pages wait: user IDs, checking your cards, and renewing a delegated key.
-
-### What is delivered
-
-- One statically linked executable for Linux.
-- A small release signer program for CI, used by the release workflow until the requester system signs natively ([record 0009](decisions/0009-release-keys-and-the-keyring.md)).
-- Later, a Go library for infrastructure code. It creates the cloud keys and their policies from the same policy package that the program uses to check a key.
+- A post-quantum root ([#15](https://github.com/opwerm/ritueel/issues/15)).
+- More key stores: Google Cloud KMS and Azure Key Vault ([#21](https://github.com/opwerm/ritueel/issues/21)), and Nitrokey ([#20](https://github.com/opwerm/ritueel/issues/20)).
+- A person's primary key in a cloud key of a personal account ([#49](https://github.com/opwerm/ritueel/issues/49)).
+- Recipes for Vault, OpenBao, step-ca and AWS Private CA under a ritueel root.
+- A Go library that creates the cloud keys and their policies.
 
 ## How to follow
 
-The milestones are GitHub milestones on the repository, and the [project status](/status/) page shows how many issues each has closed. An issue with no milestone belongs to "After the first version". The issues carry the labels `area:*` and `type:*`. A change to this plan is a pull request to this page.
+Each work item is an [issue](https://github.com/opwerm/ritueel/issues) with a "done when". A change to this plan is a pull request to this page.

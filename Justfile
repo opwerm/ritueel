@@ -37,6 +37,12 @@ site-lint:
 site-writing *args:
     site/scripts/check-writing.mjs {{ args }}
 
+# The figures of the pages that are read on GitHub, as picture files in docs/figures/, from the modules
+# in site/figures/ (site/scripts/write-figures.mjs). Run it after a change to a figure; the files are
+# committed, and `just site-lint` fails when one is not what the script writes. No install needed.
+site-figures:
+    site/scripts/write-figures.mjs
+
 # Every link in the built site, internal and external (lychee.toml). Needs `just site-build`.
 # Each try is bounded to 4 minutes (a normal run takes well under one), is verbose so that
 # the log names the link it stopped at, and a try that hit the bound is repeated, twice. A run

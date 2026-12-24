@@ -55,7 +55,7 @@ test('the default pages are all different', () => {
 test('the default pages get 8 different names', () => {
   const names = DEFAULT_PAGES.map(nameOf);
   assert.equal(new Set(names).size, names.length);
-  assert.deepEqual(names, ['home', 'pki', 'learn', 'learn_what-is-a-root', 'how-it-works', 'glossary', 'design', 'status']);
+  assert.deepEqual(names, ['home', 'pki', 'guides_openpgp-sign-git', 'learn_what-is-a-root', 'how-it-works', 'glossary', 'design', 'status']);
 });
 
 // ---- nameOf
