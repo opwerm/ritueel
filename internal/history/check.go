@@ -148,7 +148,10 @@ type anchorWant struct {
 // plan cannot be read.
 type closedPlan struct {
 	last string
-	why  string
+	// sequence is the trust sequence that the plan names, 0 when it names none, and fingerprint the OpenPGP fingerprint of its root, "" when it has none.
+	sequence    int64
+	fingerprint string
+	why         string
 }
 
 // wrongEntry is a known name of a ceremony folder that is not the kind of entry it should be. It is
@@ -176,6 +179,7 @@ type checker struct {
 	sets       map[string]bool
 	listed     map[string]*anchorWant   // trust sets that a record lists
 	personal   map[string]*personalWant // the certificate that a record lists for a trust set, for a set with no root list
+	wholeSets  map[string]string        // personal sets that were judged whole -> the fingerprint of the key
 	closedPlan map[string]closedPlan    // closed ceremony -> its plan's end, read once
 	lowest     int64                    // the lowest trust number of the sets; -1 when none; see lowestSet
 	lowestDone bool
@@ -311,6 +315,9 @@ func (ck *checker) run() error {
 		return err
 	}
 	ck.trustSequence()
+	if err := ck.personalContinuity(); err != nil {
+		return err
+	}
 	if err := ck.rootReturns(); err != nil {
 		return err
 	}
@@ -1190,7 +1197,14 @@ func (ck *checker) readPlanOfClosed(c, attemptDigest string) (closedPlan, error)
 	if perr != nil || p.Ceremony != c {
 		return closedPlan{why: "its plan cannot be read"}, nil
 	}
-	return closedPlan{last: p.LastRecordSHA256}, nil
+	cp := closedPlan{last: p.LastRecordSHA256}
+	if p.TrustSequence != nil {
+		cp.sequence = *p.TrustSequence
+	}
+	if p.Root != nil {
+		cp.fingerprint = p.Root.OpenPGP
+	}
+	return cp, nil
 }
 
 // lowestSet returns the lowest trust number among the trust sets, or -1 when none has a number.

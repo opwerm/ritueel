@@ -1,12 +1,15 @@
 package history
 
 import (
+	"cmp"
 	"errors"
 	"io/fs"
+	"slices"
 	"strings"
 
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/fsx"
+	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/personalset"
 )
 
@@ -44,7 +47,8 @@ func (ck *checker) notePersonal(set string, a files.FileRef, sequence int64, roo
 // unlisted set. A listed set must be a personal set, and a personal set stands only in a personal bundle:
 //   - it is exactly the two files of the shape, judged by [personalset.Judge] against the digest of the certificate that the
 //     record lists (never the file's own) and the trust sequence of that record;
-//   - the record that lists it names, as the OpenPGP fingerprint of its root, the fingerprint in the two file names;
+//   - the record that lists it names, as the OpenPGP fingerprint of its root, the fingerprint in the two file names (for a set that a closing record
+//     lists, the trust sequence and the fingerprint are those of the plan of the ceremony that it closed);
 //   - no other set of the bundle has a root list: a bundle is one kind or the other.
 //
 // A listed set that has neither a root list nor the personal shape is a failure too: no version of ritueel writes one, and
@@ -71,6 +75,19 @@ func (ck *checker) noRootList(name string) error {
 	}
 	cert := set + "/" + fp + personalset.CertificateExt
 	w := ck.personal[name]
+	if l := ck.listed[name]; w != nil && l.closes != "" && !l.conflict {
+		// a closing record names no root and no trust sequence, because it writes no trust set: those of a set that it lists are what the plan of the
+		// ceremony that it closed says, found through the digests that the closing record and the attempt hold
+		cp, err := ck.planOfClosed(l.closes, l.attempt)
+		if err != nil {
+			return err
+		}
+		if cp.why != "" {
+			ck.col.add(PersonalSetInvalid, set, "a closing record lists the set, and the plan of the ceremony it closed cannot be read ("+cp.why+"), so the set cannot be judged")
+			return nil
+		}
+		w = &personalWant{digest: w.digest, sequence: cp.sequence, fingerprint: cp.fingerprint, conflict: w.conflict}
+	}
 	switch {
 	case w == nil:
 		ck.col.add(PersonalSetInvalid, cert, "no record lists the certificate, so the set cannot be judged")
@@ -115,6 +132,57 @@ func (ck *checker) noRootList(name string) error {
 		return nil
 	case err != nil:
 		return err
+	}
+	if ck.wholeSets == nil {
+		ck.wholeSets = map[string]string{}
+	}
+	ck.wholeSets[name] = fp
+	return nil
+}
+
+// personalContinuity holds each personal set to the one before it: a ceremony only adds to the certificate of a key, so every packet of the certificate
+// before stands in the next one, byte for byte and in its order ([openpgp.CertExtends]), and the two are of one key. A certificate that lost a user ID, a
+// revocation or a subkey, or that starts again from an older set, is [PersonalSetContinuity] at the newer set. The sets are those that ordinary records list,
+// in the order of the chain of records and never of the numbers, and only those that [checker.noRootList] found whole: a set that is not whole has its own
+// finding, and the sets around it are held to each other. A set that a closing record lists is not trust and takes no part.
+func (ck *checker) personalContinuity() error {
+	type placed struct {
+		name  string
+		place int
+	}
+	var sets []placed
+	for name := range ck.wholeSets {
+		w := ck.listed[name]
+		if w == nil || w.conflict || w.closes != "" || ck.forked[w.prev] {
+			continue
+		}
+		if place, ok := ck.afterRecord(w.prev); ok {
+			sets = append(sets, placed{name, place})
+		}
+	}
+	slices.SortFunc(sets, func(a, b placed) int {
+		return cmp.Or(cmp.Compare(a.place, b.place), cmp.Compare(ck.personal[a.name].sequence, ck.personal[b.name].sequence), cmp.Compare(a.name, b.name))
+	})
+	var before []byte
+	for i, s := range sets {
+		fp := ck.wholeSets[s.name]
+		path := "trust/" + s.name + "/" + fp + personalset.CertificateExt
+		cert, st, err := ck.rd.read(path)
+		if err != nil {
+			return err
+		}
+		if st.kind != standOK || files.Digest(cert) != ck.personal[s.name].digest {
+			ck.col.add(PersonalSetInvalid, path, "the certificate changed while it was read")
+			return nil
+		}
+		switch {
+		case i == 0:
+		case ck.wholeSets[sets[i-1].name] != fp:
+			ck.col.add(PersonalSetContinuity, path, "the certificate is of another key than the one of the set before it in the chain of records")
+		case openpgp.CertExtends(before, cert) != nil:
+			ck.col.add(PersonalSetContinuity, path, "the certificate does not hold every packet of the certificate of the set before it in the chain of records, in its order, and a ceremony only adds to a certificate")
+		}
+		before = cert
 	}
 	return nil
 }

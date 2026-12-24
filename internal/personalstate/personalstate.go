@@ -4,8 +4,8 @@
 // history, the root.json and the certificate in a way of its own.
 //
 // [Read] judges the history (it must be clean), finds the record of the adoption, reads the root.json that the record lists with
-// the typed reader and holds it to the record, and then the personal trust sets: the one of the adoption and one for each change of the user IDs
-// that follows it, each held to the digest that the RECORD lists for its certificate (never the digest of the file itself) and judged whole with package
+// the typed reader and holds it to the record, and then the personal trust sets: the one of the adoption and one for each change of the key (its
+// user IDs or its subkeys) that follows it, each held to the digest that the RECORD lists for its certificate (never the digest of the file itself) and judged whole with package
 // personalset. The key's user IDs, end and revocation state are those of the NEWEST set; the label, fingerprint, creation time, time of the adoption and
 // revocations are the adoption's. The continuity of the sets is the business of the history check, which is clean when this reads. It writes nothing, and
 // reads no clock.
@@ -74,6 +74,8 @@ type State struct {
 	// certificate.
 	PrimaryUserID  string
 	RetiredUserIDs []string
+	// Subkeys are the subkeys of the certificate, in its order: those that the key had when it was adopted, and those that a later ceremony bound.
+	Subkeys []Subkey
 	// CertificateSHA256 is the digest of the NEWEST certificate, the one that the newest completed record lists and that was verified: 64
 	// lower-case hexadecimal digits.
 	CertificateSHA256 string
@@ -168,7 +170,7 @@ var (
 	// ErrNoAdoption marks a personal bundle in which no ceremony record of a completed adoption stands.
 	ErrNoAdoption = errors.New("this personal bundle has no completed adoption of a key")
 	// ErrNotJudged marks a personal bundle that holds a ceremony record that this version does not judge: a completed ceremony of another kind, a second
-	// adoption, or a change of the user IDs with no adoption before it. The key that such a bundle shows is not the key that its records leave, so no
+	// adoption, or a change of the key with no adoption before it. The key that such a bundle shows is not the key that its records leave, so no
 	// verified state of the key is returned.
 	ErrNotJudged = errors.New("a ceremony record stands that this version does not judge")
 )
@@ -387,7 +389,7 @@ func (st *State) readFiles(fsys fsx.FS, rec *files.Record) error {
 // The words of the faults of a certificate that is not of the adopted key: the adoption's own and a change's.
 const (
 	adoptedKeyWords = "the certificate is not of the key that the root file names"
-	changedKeyWords = "the certificate of a change of the user IDs is not of the adopted key: its fingerprint or its creation time differs"
+	changedKeyWords = "the certificate of %s is not of the adopted key: its fingerprint or its creation time differs"
 )
 
 // readSet judges the personal trust set that a record lists as a whole (package personalset), reads its certificate against the digest that the
@@ -421,14 +423,14 @@ func (st *State) readSet(fsys fsx.FS, set Set, wrong string) ([]byte, *openpgp.F
 	return cert, key, nil
 }
 
-// The words of the faults of a record of a change of the user IDs, each fixed.
+// The words of the faults of a record of a change of the key, each fixed; the verb is [Kind.words].
 const (
-	changeRootWords  = "a record of a change of the user IDs lists a root file, and a change lists none"
-	changeShapeWords = "a record of a change of the user IDs does not list exactly the two files of its trust set"
-	changeSeqWords   = "the trust sequence of a change of the user IDs is not the number after the highest sequence of the trust sets that a record before it lists"
+	changeRootWords  = "a record of %s lists a root file, and a change lists none"
+	changeShapeWords = "a record of %s does not list exactly the two files of its trust set"
+	changeSeqWords   = "the trust sequence of %s is not the number after the highest sequence of the trust sets that a record before it lists"
 )
 
-// readChanges reads the records of the changes of the user IDs that follow the adoption, in the order of the chain, and takes the facts of the key from
+// readChanges reads the records of the changes of the key (its user IDs or its subkeys) that follow the adoption, in the order of the chain, and takes the facts of the key from
 // the certificate of the newest completed record: the adoption's, or the newest change's. A change is acceptable only when it lists exactly the two
 // files of its trust set and no root file, its trust sequence is exactly the number after the highest of every trust set that a record before it lists (a closed set counts: a number is never used twice and never skipped), and its certificate is the adopted key's by fingerprint
 // and creation time. The continuity of the sets is the business of the history check, which was clean when this is read. cert and key are those of
@@ -450,7 +452,7 @@ func (st *State) readChanges(fsys fsx.FS, cert []byte, key *openpgp.ForeignKey) 
 		for _, a := range rec.Artifacts {
 			switch {
 			case strings.HasPrefix(a.Path, "roots/"):
-				return fault(StageFiles, nil, "%s", changeRootWords)
+				return fault(StageFiles, nil, changeRootWords, c.info.Kind.Words())
 			case path.Ext(a.Path) == personalset.CertificateExt:
 				pgp++
 				certRef, dir = a, path.Dir(a.Path)
@@ -461,14 +463,14 @@ func (st *State) readChanges(fsys fsx.FS, cert []byte, key *openpgp.ForeignKey) 
 		fp := st.Fingerprint
 		if len(rec.Artifacts) != 2 || pgp != 1 || asc != 1 || certRef.Path != dir+"/"+fp+personalset.CertificateExt || !listedPath(rec, dir+"/"+fp+personalset.ArmouredExt) ||
 			!strings.HasPrefix(dir, "trust/") || strings.Count(dir, "/") != 1 {
-			return fault(StageFiles, nil, "%s", changeShapeWords)
+			return fault(StageFiles, nil, changeShapeWords, c.info.Kind.Words())
 		}
 		if c.info.TrustSequence != max(prev, c.closedBefore)+1 {
-			return fault(StageFiles, nil, "%s", changeSeqWords)
+			return fault(StageFiles, nil, changeSeqWords, c.info.Kind.Words())
 		}
-		set := Set{Dir: dir, Sequence: c.info.TrustSequence, CertificateSHA256: certRef.SHA256, Folder: c.info.Folder, Kind: KindIdentity}
+		set := Set{Dir: dir, Sequence: c.info.TrustSequence, CertificateSHA256: certRef.SHA256, Folder: c.info.Folder, Kind: c.info.Kind}
 		var err error
-		if cert, key, err = st.readSet(fsys, set, changedKeyWords); err != nil {
+		if cert, key, err = st.readSet(fsys, set, fmt.Sprintf(changedKeyWords, c.info.Kind.Words())); err != nil {
 			return err
 		}
 		st.Sets = append(st.Sets, set)
@@ -550,9 +552,40 @@ func (st *State) takeFacts(key *openpgp.ForeignKey, cert []byte, digest string) 
 			}
 		}
 	}
+	for _, s := range key.Subkeys {
+		st.Subkeys = append(st.Subkeys, Subkey{Fingerprint: s.Fingerprint, Capabilities: capabilities(s.Flags), Created: s.Created.UTC(), BoundAt: s.BoundAt.UTC(), End: s.Expires.UTC(), HasEnd: !s.Expires.IsZero(), Revoked: s.Revoked})
+	}
 	st.CertificateSHA256 = digest
 	st.Certificate = bytes.Clone(cert)
 	return nil
+}
+
+// Subkey is a subkey of the certificate of the adopted key, as its newest binding says.
+type Subkey struct {
+	// Fingerprint is the version 4 fingerprint: 40 lower-case hexadecimal digits.
+	Fingerprint string
+	// Capabilities are what the subkey may do, in fixed words: certify, sign, encrypt and authenticate. It is empty when the binding says nothing.
+	Capabilities []string
+	// Created is when the subkey was made, and BoundAt when the binding was.
+	Created, BoundAt time.Time
+	// End is the end of the subkey, and HasEnd is true only when its binding states one; without it End is the zero time.
+	End     time.Time
+	HasEnd  bool
+	Revoked bool
+}
+
+// capabilities are the words of the first octet of the key flags of a binding (RFC 9580, section 5.2.3.29).
+func capabilities(flags uint8) []string {
+	var out []string
+	for _, c := range []struct {
+		bits uint8
+		word string
+	}{{0x01, "certify"}, {0x02, "sign"}, {0x04 | 0x08, "encrypt"}, {0x20, "authenticate"}} {
+		if flags&c.bits != 0 {
+			out = append(out, c.word)
+		}
+	}
+	return out
 }
 
 // listed finds the artifact of the record whose path the test accepts.

@@ -29,8 +29,8 @@ type Kind uint8
 
 // The kinds of a record of the chain.
 const (
-	// KindOther is every record that is none of the three below: a completed apply of another change (a test root), a declined record, a
-	// completed apply whose list of changes cannot be read, or one that holds more than one change.
+	// KindOther is every record that is none of those below: a completed apply of another change (a test root), a declined record, a
+	// completed apply whose list of changes cannot be read, or one that holds changes that are not of one kind.
 	KindOther Kind = iota
 	// KindClose is a closing record: it settles an attempt and changes nothing else.
 	KindClose
@@ -38,10 +38,26 @@ const (
 	KindAdoption
 	// KindIdentity is a completed apply whose one change is identity: a change of the user IDs of the adopted key.
 	KindIdentity
+	// KindBinding is a completed apply whose changes are all bind-subkey: one or more new subkeys of the adopted key.
+	KindBinding
 )
 
+// IsChange tells whether the kind is a change of the adopted key: a ceremony after the adoption that writes the next trust set and nothing else.
+func (k Kind) IsChange() bool { return k == KindIdentity || k == KindBinding }
+
+// Words names a completed ceremony of the adopted key in fixed words that a person reads.
+func (k Kind) Words() string {
+	switch k {
+	case KindAdoption:
+		return "the adoption of the key"
+	case KindBinding:
+		return "an addition of subkeys"
+	}
+	return "a change of the user IDs"
+}
+
 // KindOf classifies a record that was read: a closing record, a completed apply with one change adopt, a completed apply with one change
-// identity, or anything else.
+// identity, a completed apply whose changes, one or more, are all bind-subkey, or anything else.
 func KindOf(rec *files.Record) Kind {
 	if rec.Command == files.CommandClose && rec.Outcome == files.OutcomeClosed {
 		return KindClose
@@ -50,13 +66,20 @@ func KindOf(rec *files.Record) Kind {
 		return KindOther
 	}
 	changes, err := rec.Changes()
-	if err != nil || len(changes) != 1 {
+	if err != nil || len(changes) == 0 {
 		return KindOther
 	}
-	switch changes[0].Change {
-	case files.ChangeAdopt:
+	if slices.ContainsFunc(changes, func(c files.AppliedChange) bool { return c.Change != changes[0].Change }) {
+		return KindOther
+	}
+	switch {
+	case changes[0].Change == files.ChangeBindSubkey:
+		return KindBinding
+	case len(changes) != 1:
+		return KindOther
+	case changes[0].Change == files.ChangeAdopt:
 		return KindAdoption
-	case files.ChangeIdentity:
+	case changes[0].Change == files.ChangeIdentity:
 		return KindIdentity
 	}
 	return KindOther
@@ -74,8 +97,8 @@ type Completed struct {
 // Facts are what the history of a bundle says of the ceremonies of a personal bundle, worked out from the one [history.Inspection] and the
 // records of its chain. They are the whole of what the next apply needs of the history; nothing here was held to the files of the key.
 type Facts struct {
-	// Adoptions, Changes, Others and Closes count the records of the chain by [Kind]: the completed adoptions, the completed changes of the user
-	// IDs, every other record that is not a closing record, and the closing records.
+	// Adoptions, Changes, Others and Closes count the records of the chain by [Kind]: the completed adoptions, the completed changes of the
+	// adopted key (its user IDs or its subkeys), every other record that is not a closing record, and the closing records.
 	Adoptions, Changes, Others, Closes int
 	// CompletedApplies counts the records of a completed apply of any kind.
 	CompletedApplies int
@@ -102,7 +125,11 @@ type Facts struct {
 	// never used again: see [Facts.NextSequence].
 	ClosedSequence int64
 
-	// orphan is true when a record of a change of the user IDs stands in the chain before any record of an adoption.
+	// Bound are the objects of every change bind-subkey that a completed record lists, in the order of the chain: the delegations that have their
+	// subkey, as delegations/<name>.
+	Bound []string
+
+	// orphan is true when a record of a change of the key stands in the chain before any record of an adoption.
 	orphan bool
 
 	completed []completedRecord
@@ -116,7 +143,7 @@ type completedRecord struct {
 	closedBefore int64
 }
 
-// NextSequence is the trust sequence that the next change of the user IDs takes: the next number that no set uses, the highest of every set that a record lists,
+// NextSequence is the trust sequence that the next change of the key takes: the next number that no set uses, the highest of every set that a record lists,
 // completed or closed, and one more. The sequence of the newest completed set stays the base that the change is made on ([Facts.TrustSequence]). With no closed
 // set it is the base plus one.
 func (f *Facts) NextSequence() int64 { return max(f.TrustSequence, f.ClosedSequence) + 1 }
@@ -168,10 +195,19 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 		switch done.Kind {
 		case KindAdoption:
 			f.Adoptions++
-		case KindIdentity:
+		case KindIdentity, KindBinding:
 			f.Changes++
 			if f.Adoptions == 0 {
 				f.orphan = true
+			}
+			if done.Kind == KindBinding {
+				changes, err := rec.Changes() // KindOf read them already
+				if err != nil {
+					return nil, fault(StageFiles, err, "a record of the chain cannot be read")
+				}
+				for _, ch := range changes {
+					f.Bound = append(f.Bound, ch.Object)
+				}
 			}
 		default:
 			f.Others++
@@ -231,11 +267,11 @@ const (
 	PhaseOpen
 	// PhaseAdopted: one completed adoption, and nothing after it that changes the key.
 	PhaseAdopted
-	// PhaseChanged: one completed adoption and one or more completed changes of the user IDs after it.
+	// PhaseChanged: one completed adoption and one or more completed changes of the key after it.
 	PhaseChanged
 	// PhaseAdoptedClosed: one completed adoption and closing records, and no change.
 	PhaseAdoptedClosed
-	// PhaseOtherKind: a completed ceremony that is not the adoption of a key or a change of its user IDs, a change with no adoption before it, or two
+	// PhaseOtherKind: a completed ceremony that is not the adoption of a key or a change of that key, a change with no adoption before it, or two
 	// adoptions.
 	PhaseOtherKind
 )
@@ -260,7 +296,7 @@ func (f *Facts) Phase() Phase {
 }
 
 // NotJudged reports whether the history holds a record that the state of the key does not judge: a completed ceremony of another kind, a second adoption,
-// or a change of the user IDs with no adoption before it. A bundle with one adoption and the changes of its user IDs after it is judged: the newest of
+// or a change with no adoption before it. A bundle with one adoption and the changes of its key after it is judged: the newest of
 // its trust sets holds the key that the records leave.
 func (f *Facts) NotJudged() bool {
 	return f.Others > 0 || f.Adoptions > 1 || f.orphan || (f.Changes > 0 && f.Adoptions == 0)

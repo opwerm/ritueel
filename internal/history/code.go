@@ -51,6 +51,10 @@ const (
 	// form of the certificate, a folder whose name is not the trust number and the first eight characters of the
 	// digest, or a certificate that no record lists.
 	PersonalSetInvalid Code = "personal-set-invalid"
+	// PersonalSetContinuity: two trust sets of a personal bundle, each whole, that do not follow each other: the
+	// certificate of a later ceremony is not of the key of the set before it in the chain of records, or does not hold
+	// every packet of that one in its order.
+	PersonalSetContinuity Code = "personal-set-continuity"
 	// RootReturns: a root list holds a root key that left the root list, by its pin or by its
 	// OpenPGP fingerprint under another pin (record 0006, rule 54).
 	RootReturns Code = "root-returns"
@@ -72,7 +76,7 @@ const (
 var codeOrder = []Code{
 	ChainBroken, Fork, RecordOffChain, RecordNotCanonical, RecordVersionUnknown, RecordInvalid,
 	TranscriptDigest, FileDigest, FileMissing, FileUnlisted, TrustSetUnlisted, UnfinishedCeremony, AnchorUnknown,
-	RootReturns, TrustSequence, PersonalSetInvalid, UnexpectedName, UnexpectedFile,
+	RootReturns, TrustSequence, PersonalSetInvalid, PersonalSetContinuity, UnexpectedName, UnexpectedFile,
 }
 
 // Codes returns every code in the order findings are reported in.

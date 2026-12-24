@@ -62,7 +62,10 @@ type Plan struct {
 	RootReason       string         `json:"root_reason,omitempty"`
 	// Adoption is the member of the plan of an adoption (the change adopt), read as it is and not looked into
 	// here: the engine's reader of a plan holds it to its shape.
-	Adoption     strictjson.Raw `json:"adoption,omitempty"`
+	Adoption strictjson.Raw `json:"adoption,omitempty"`
+	// Bindings is the member of the plan of a ceremony that binds subkeys under an adopted key (the change bind-subkey), read
+	// as Adoption is. Each operation on a key has a member of its own, and a plan holds one of them.
+	Bindings     strictjson.Raw `json:"bindings,omitempty"`
 	Requests     []any          `json:"requests,omitempty"`
 	Signatures   []any          `json:"signatures,omitempty"`
 	Births       []any          `json:"births,omitempty"`
