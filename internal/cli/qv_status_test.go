@@ -19,8 +19,11 @@ func TestQvStatus(t *testing.T) {
 	t.Run("E_hostile_key", func(t *testing.T) { qvHostileKey(t, fx) })
 	t.Run("F_others", func(t *testing.T) { qvOthers(t, fx) })
 	t.Run("A5_misc", func(t *testing.T) { qvMisc(t, fx) })
+	t.Run("A6_closed", func(t *testing.T) { qvClosedAttempts(t, fx) })
 	t.Run("D_decided_window", func(t *testing.T) { qvDecidedWindow(t, fx) })
 	t.Run("D_decided_walk", func(t *testing.T) { qvDecidedWalk(t, fx) })
+	t.Run("B_folders_that_are_not", func(t *testing.T) { qvFoldersThatAreNot(t, fx) })
+	t.Run("B_files_stand", func(t *testing.T) { qvFilesStand(t, fx) })
 	t.Run("A2_records", func(t *testing.T) { qvFalseComfortRecords(t, fx) })
 	t.Run("A_false_comfort_history", func(t *testing.T) { qvFalseComfortHistory(t, fx) })
 }

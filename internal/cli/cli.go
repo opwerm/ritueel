@@ -99,6 +99,7 @@ var specs = []spec{
 	verifySpec,
 	checkSpec,
 	statusSpec,
+	closeSpec,
 	newSpec,
 	applySpec,
 }
@@ -418,6 +419,7 @@ func (inv *invocation) finish(err error) ExitCode {
 			// a run that reached its verdict and then failed still says it
 			v := carrier.carried()
 			res.Steps, res.Verdict, res.Fingerprint, res.LastRecord = v.Steps, v.Verdict, v.Fingerprint, v.LastRecord
+			res.Ceremony, res.Record, res.Closes = v.Ceremony, v.Record, v.Closes
 		}
 		var advised interface{ AdviceText() string }
 		if errors.As(err, &advised) {

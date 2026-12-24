@@ -15,6 +15,7 @@ import (
 	"ritueel.id/ritueel/internal/jsonset"
 	"ritueel.id/ritueel/internal/keydir"
 	"ritueel.id/ritueel/internal/keystore/software"
+	"ritueel.id/ritueel/internal/personalstate"
 	"ritueel.id/ritueel/internal/wanted"
 )
 
@@ -376,24 +377,41 @@ func (r *run) preflight() error {
 
 // judgeState is the judgement of the state of the bundle, in the one order of the refusals: the
 // history is read and must pass its own check, an open attempt is refused, a saved plan is judged against the
-// state ([ReasonPlanStale]), a bundle that is not in the first state is refused, and a saved plan whose
-// ceremony folder holds an attempt or a record is refused ([ReasonPlanUsed]). It writes nothing. The
-// preflight runs it, and the run runs it again just before the attempt.
+// state ([ReasonPlanStale]), a bundle that is not in a state that the plan can be run against is refused, and a
+// saved plan whose ceremony folder holds an attempt or a record is refused ([ReasonPlanUsed]). The plan of an
+// adoption is run against a personal bundle that holds no adoption yet ([judgeBundle]); any other plan against a
+// bundle in the first state ([refuseCompanyNotFirst]). It writes nothing. The preflight runs it, and the run
+// runs it again just before the attempt.
 func (r *run) judgeState() error {
 	fsys := r.in.Writer.FS
-	st, err := inspect(r.ctx, fsys)
+	insp, err := inspect(r.ctx, fsys)
 	if err != nil {
 		return err
 	}
-	if err := refuseWhileOpen(st); err != nil {
+	st := insp.State
+	sequence := companySequence(st)
+	var facts *personalstate.Facts
+	if r.plan.Adopts() {
+		if err := refuseWhileOpenPersonal(fsys, st); err != nil {
+			return err
+		}
+		if facts, err = personalstate.ReadFacts(fsys, st); err != nil {
+			return factsError(err)
+		}
+		sequence = facts.TrustSequence
+	} else if err := refuseWhileOpen(st); err != nil {
 		return err
 	}
 	if r.in.Saved {
-		if err := checkStale(st); err != nil {
+		if err := checkStale(r.plan, st, sequence); err != nil {
 			return err
 		}
 	}
-	if err := refuseNotFirst(fsys, st); err != nil {
+	if facts != nil {
+		if _, err := judgeBundle(fsys, insp, facts); err != nil {
+			return err
+		}
+	} else if err := refuseCompanyNotFirst(fsys, st); err != nil {
 		return err
 	}
 	r.recordsBefore = st.Records
@@ -420,7 +438,7 @@ func (r *run) recheck() error {
 		if r.in.Saved {
 			return err
 		}
-		return r.stop("attempt", err)
+		return r.stopBefore("attempt", err)
 	}
 	err := r.judgeState()
 	if err == nil || r.in.Saved {
@@ -432,7 +450,13 @@ func (r *run) recheck() error {
 		msg += fmt.Sprintf("; this run wrote the plan folder history/%s before it found this, and wrote no attempt and made no key", jsonset.EscapeExact(r.plan.Name))
 		return &RefusedError{Reasons: slices.Clone(refused.Reasons), Msg: msg}
 	}
-	return r.stop("attempt", err)
+	return r.stopBefore("attempt", err)
+}
+
+// stopBefore is the stop of a direct apply that wrote its plan folder and found a fault before the attempt: the stop of the run of a change says it in its own
+// words, any other the words of the first apply.
+func (r *run) stopBefore(step string, err error) error {
+	return r.stop(step, err)
 }
 
 // startStore starts the key store for the labels of the plan, after the confirmation and the second
@@ -626,7 +650,11 @@ func (r *run) stop(step string, err error) error {
 	if step == "record" && r.phase != phaseRecorded {
 		state += " (a cut at the flush of the folder may leave record.json in place: look at the folder)"
 	}
-	closing := "; close, which closes an open attempt, is not built yet"
+	closing := "; the open attempt is closed with ritueel close " + jsonset.EscapeExact(r.plan.Name) + " --reason \"<why>\""
+	if setMayStand(step) {
+		// ritueel close refuses an attempt after which a root file or a trust set may stand: closing such an attempt is not built yet
+		closing = "; a root file or a trust set may stand from this ceremony, and closing an open attempt after which one stands is not built yet, so ritueel close refuses it if one stands"
+	}
 	if r.phase == phaseRecorded || r.phase == phasePlanned || r.phase == phaseNone {
 		closing = ""
 	}

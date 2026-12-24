@@ -42,9 +42,21 @@ type quFixtures struct {
 	main, other, same *quFx
 	// many holds the same key, adopted with the two other reasons as well: four revocation files and the key file.
 	many *quFx
+	// twice is the key adopted, its adoption closed as a stopped run and adopted again, with the digests of the closing record and of the second
+	// adoption (quCloseAndAdoptAgain, made once: the second adoption is a real one).
+	twice                     *quFx
+	twiceClosing, twiceNewest string
 	// ran holds the results of the outcomes that the tests of the report have run, by name and form, so that the test of the advice, which holds the same
 	// results to another page, does not run each of them again (a run of a copy that is whole opens three sealed files).
 	ran map[string]result
+}
+
+// twiceCase is a case of the bundle that holds two records, the closing record and the second adoption, and the key directory of the second.
+func (f *quFixtures) twiceCase(t *testing.T) (c *quCase, closing, newest string) {
+	t.Helper()
+	c = f.twice.clone(t)
+	c.runs = 1
+	return c, f.twiceClosing, f.twiceNewest
 }
 
 // quAdopt adopts the key of the variant with the real key store, in a bundle and a key directory of the test, under pass.
@@ -82,6 +94,9 @@ func quMake(t *testing.T) *quFixtures {
 	f := &quFixtures{main: quAdopt(t, 0, adNewPass), other: quAdopt(t, 1, adNewPass), same: quAdopt(t, 0, quPass2),
 		many: quAdoptReasons(t, 0, adNewPass, "[retired, no-reason]")}
 	f.ran = map[string]result{}
+	c := f.main.clone(t)
+	f.twiceClosing, f.twiceNewest = quCloseAndAdoptAgain(t, c)
+	f.twice = &quFx{bundle: c.bundle, keys: c.keys, fingerprint: f.main.fingerprint, pass: f.main.pass, secret: f.main.secret, file: f.main.file}
 	return f
 }
 

@@ -1,0 +1,238 @@
+package ceremony
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"ritueel.id/ritueel/internal/fsx"
+	"ritueel.id/ritueel/internal/history"
+	"ritueel.id/ritueel/internal/jsonset"
+	"ritueel.id/ritueel/internal/personalstate"
+)
+
+// The reason codes of a personal bundle that apply refuses by what its history and its files say (exit code 3), beside
+// [ReasonUnfinishedCeremony].
+const (
+	// ReasonKeyState is a bundle that holds a completed adoption whose files of the key do not agree with its record.
+	ReasonKeyState = "key-state"
+	// ReasonCeremonyKind is a bundle that holds a ceremony record that is neither the adoption of a key nor a change of its user IDs, a
+	// change with no adoption, or two adoptions.
+	ReasonCeremonyKind = "ceremony-kind"
+	// ReasonFilesStand is a bundle that holds no completed adoption and in which a file stands under roots/ or trust/ that no record lists.
+	ReasonFilesStand = "files-stand"
+)
+
+// The words of the refusals of [judgeBundle].
+const (
+	adoptedAlreadyWords = "the bundle holds a completed adoption already, so the adoption of a key is not run against it; nothing was written"
+	ceremonyKindWords   = "the bundle holds a ceremony record that is not the adoption of a key or a change of its user IDs"
+)
+
+// What stands in the way of a new apply in a bundle whose open attempt is closed, in fixed words.
+const (
+	wayOtherOpen = "another attempt is open in this bundle, and it must be closed too"
+	wayOtherKind = "the bundle holds a ceremony record that is not the adoption of a key or a change of its user IDs"
+	wayFiles     = "a file stands under roots/ or trust/ that no ceremony record lists"
+)
+
+// factsError is the error of a read of the facts of the history that failed: a history that is over what this version reads is a refusal with its own
+// reason, and any other fault is a failure of the read.
+func factsError(err error) error {
+	if errors.Is(err, personalstate.ErrTooManyApplies) {
+		return refused(ReasonHistoryTooLong, "%s", personalstate.HistoryTooLongWords)
+	}
+	return fmt.Errorf("the history of the bundle could not be read, and nothing was written: %w", err)
+}
+
+// inTheWay says what would stand in the way of an apply in this bundle once the attempt closing is closed, from the facts of the bundle as it is: another
+// open attempt, a completed adoption or a record of another kind, and, in a bundle with no completed apply, a file under roots/ or trust/ that no record lists. known is false when the facts
+// could not be read, and then nothing is said to be so. An empty list with known true means that apply can be run again: the bundle is then in the first
+// state or the state of one that holds closing records only.
+func inTheWay(fsys fsx.FS, st *history.State, closing string) (words []string, known bool) {
+	facts, err := personalstate.ReadFacts(fsys, st)
+	if err != nil {
+		return nil, false
+	}
+	for _, name := range st.Unfinished {
+		if name != closing {
+			words = append(words, wayOtherOpen)
+			break
+		}
+	}
+	if facts.NotJudged() {
+		words = append(words, wayOtherKind)
+	}
+	// the unlisted-file question is asked of a bundle that holds no completed apply, as [judgeBundle] asks it: for a bundle that holds one, the record lists
+	// the files of the key, and what stands there that it does not list is the reader's question (the state of the key), not a thing that stands in the way
+	if facts.CompletedApplies > 0 {
+		return words, true
+	}
+	path, err := personalstate.FilesStand(fsys)
+	if err != nil {
+		return nil, false
+	}
+	if path != "" {
+		words = append(words, wayFiles)
+	}
+	return words, true
+}
+
+// maxOpenLooked is the most open attempts whose files [openRefusal] looks at, to say whether a root file or a trust set stands from the
+// stopped run: with more open attempts it says only what is true of all.
+const maxOpenLooked = 8
+
+// judgeBundle is the judgement of the state of a personal bundle for an apply, from the facts of its history (the caller made them from the
+// one inspection) and, where the history is not enough, its files. The order of the refusals is the one of the phases:
+//
+//  1. first, and 2. closed-only: no completed apply. No file may stand under roots/ or trust/ that no record lists ([ReasonFilesStand]); an
+//     empty folder roots/<label>/ may, since a close can leave one. The adoption may be planned.
+//  3. open: [ReasonUnfinishedCeremony], which the caller refuses before it asks for the facts; it is refused here too.
+//  4. to 6. adopted: the files of the key must agree with the record ([ReasonKeyState], and a fault of a read is a failure); then the
+//     adoption of a key is refused as not built (exit code 1, [ErrNotBuilt]): a bundle that holds its adoption is applied to by a change of the user IDs,
+//     which [bundleState] judges and the run of a change takes.
+//  7. a ceremony record of another kind: [ReasonCeremonyKind].
+//
+// It writes nothing, and it never walks the history again.
+func judgeBundle(fsys fsx.FS, insp *history.Inspection, facts *personalstate.Facts) (personalstate.Phase, error) {
+	phase, _, err := bundleState(fsys, insp, facts)
+	if err != nil {
+		return phase, err
+	}
+	if phase.Adopted() {
+		return phase, fmt.Errorf("%w: %s", ErrNotBuilt, adoptedAlreadyWords)
+	}
+	return phase, nil
+}
+
+// bundleState is the judgement of [judgeBundle] up to the point where the phases that hold an adoption part ways: for a bundle that holds one completed
+// adoption, with or without later closed attempts, whose files of the key agree with its record, it returns the verified state of the key and no error,
+// and the caller says what is built for it: a run refuses it as not built, and a plan of a change of user IDs is made from it. Every other phase is
+// refused as [judgeBundle] says.
+func bundleState(fsys fsx.FS, insp *history.Inspection, facts *personalstate.Facts) (personalstate.Phase, *personalstate.State, error) {
+	if insp == nil || insp.State == nil || facts == nil {
+		return 0, nil, errors.New("the history gave no state, and nothing was written")
+	}
+	phase := facts.Phase()
+	switch phase {
+	case personalstate.PhaseOpen:
+		return phase, nil, refuseWhileOpenPersonal(fsys, insp.State)
+	case personalstate.PhaseOtherKind:
+		return phase, nil, refused(ReasonCeremonyKind, "%s", ceremonyKindWords)
+	case personalstate.PhaseAdopted, personalstate.PhaseChanged, personalstate.PhaseAdoptedClosed:
+		// a bundle that holds changes of the user IDs after its adoption is judged by its newest trust set
+		st, err := judgeKeyFiles(fsys, insp, facts)
+		return phase, st, err
+	}
+	if err := refuseFilesStand(fsys); err != nil {
+		return phase, nil, err
+	}
+	return phase, nil, nil
+}
+
+// judgeKeyFiles holds the files of an adopted key to the record: the root file and the personal trust set. A bundle whose files do not
+// agree is refused ([ReasonKeyState]); a read that failed is a failure of the run.
+func judgeKeyFiles(fsys fsx.FS, insp *history.Inspection, facts *personalstate.Facts) (*personalstate.State, error) {
+	st, err := personalstate.ReadFromFacts(fsys, insp, facts)
+	if err == nil {
+		return st, nil
+	}
+	var pe *personalstate.Error
+	if !errors.As(err, &pe) {
+		return nil, fmt.Errorf("the files of the adopted key could not be read, and nothing was written: %w", err)
+	}
+	if pe.ReadFault {
+		return nil, fmt.Errorf("the files of the adopted key could not be read, and nothing was written: %w", errors.Unwrap(pe))
+	}
+	return nil, refused(ReasonKeyState, "the bundle holds a completed adoption, and the files of its key are not what the record says: %s", jsonset.Escape(pe.Reason))
+}
+
+// refuseFilesStand refuses a bundle in which a file stands under roots/ or trust/ that no record lists: see [personalstate.FilesStand]. It is
+// asked of a bundle with no completed apply.
+func refuseFilesStand(fsys fsx.FS) error {
+	path, err := personalstate.FilesStand(fsys)
+	if err != nil {
+		return fmt.Errorf("%w, and nothing was written", err)
+	}
+	if path == "" {
+		return nil
+	}
+	return refused(ReasonFilesStand, "%s stands and no record lists it, so the bundle is not one that adopts a key; ritueel check history says what stands", jsonset.EscapeExact(path))
+}
+
+// refuseWhileOpenPersonal is [refuseWhileOpen] for a personal bundle, which says more: where no root file and no trust set stands from the
+// stopped runs, the way on is to close the attempt and apply again in this bundle; where one stands, ritueel close cannot settle that attempt
+// yet, so nothing can be applied to the bundle; and where that cannot be told, the words are the ones that hold in every case.
+func refuseWhileOpenPersonal(fsys fsx.FS, st *history.State) error {
+	err := refuseWhileOpen(st)
+	var ref *RefusedError
+	if !errors.As(err, &ref) {
+		return err
+	}
+	text := openFoldersText(st)
+	looked, unknown, standingNames := 0, false, []string{}
+	for _, name := range st.Unfinished {
+		if looked == maxOpenLooked {
+			break
+		}
+		looked++
+		switch standsFrom(fsys, st, name) {
+		case standsYes:
+			standingNames = append(standingNames, "history/"+jsonset.EscapeExact(name))
+		case standsUnknown:
+			unknown = true
+		}
+	}
+	switch {
+	case len(standingNames) > 0:
+		return &RefusedError{
+			Reasons: []string{ReasonUnfinishedCeremony},
+			Msg:     "an attempt is open in " + text + ": the folder holds an attempt and no ceremony record, and a root file or a trust set stands from the stopped run of " + strings.Join(standingNames, ", ") + ", so ritueel close cannot settle it yet and nothing can be applied to this bundle; nothing was written",
+		}
+	case !unknown && looked == len(st.Unfinished):
+		// the promise is made only when the facts make it true: this is the only open attempt, nothing is completed, and nothing stands
+		way := "; after the close, apply can be run again in this bundle"
+		if words, known := inTheWay(fsys, st, st.Unfinished[0]); !known {
+			way = ""
+		} else if len(words) > 0 {
+			way = "; after the close, apply still cannot be run in this bundle: " + strings.Join(words, "; ")
+		}
+		return &RefusedError{
+			Reasons: []string{ReasonUnfinishedCeremony},
+			Msg:     "an attempt is open in " + text + ": the folder holds an attempt and no ceremony record, so apply makes no plan and runs none until it is closed with ritueel close and the name of that folder" + way + "; nothing was written",
+		}
+	}
+	// what could not be told is said as the generic words say it, but a change that left a trust set is closed all the same: its closing record lists the files
+	const generic = "unless a root file or a trust set stands from the stopped run: closing that case is not built yet, and ritueel close refuses it"
+	const personal = "unless a root file or a trust set stands from the stopped run of an adoption: closing that case is not built yet, and ritueel close refuses it (a change of the user IDs that left a trust set is closed all the same: the closing record lists its files)"
+	return &RefusedError{Reasons: slices.Clone(ref.Reasons), Msg: strings.Replace(ref.Msg, generic, personal, 1)}
+}
+
+// What is known of the files that the stopped run of an open attempt left.
+type standing uint8
+
+const (
+	standsNot standing = iota
+	standsYes
+	standsUnknown
+)
+
+// standsFrom says whether the stopped run of an open attempt left a root file or a trust set standing, which is what ritueel close refuses
+// ([ReasonSetStands]). An attempt that cannot be read, or a folder that cannot be listed, is unknown: close may refuse it for another reason, and
+// the words say only what holds in every case.
+func standsFrom(fsys fsx.FS, st *history.State, name string) standing {
+	f, err := readCloseFacts(fsys, name)
+	if err != nil {
+		return standsUnknown
+	}
+	err = setStands(fsys, st, f)
+	if err == nil {
+		return standsNot
+	}
+	var ref *RefusedError
+	if errors.As(err, &ref) && slices.Contains(ref.Reasons, ReasonSetStands) {
+		return standsYes
+	}
+	return standsUnknown
+}

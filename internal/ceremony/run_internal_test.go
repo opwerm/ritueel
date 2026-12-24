@@ -149,7 +149,7 @@ func TestCheckStaleIsStaleAsSoonAsTheBundleHoldsATrustSetOrARecord(t *testing.T)
 		"a record and a set": {&history.State{Records: 2, Newest: &history.SetInfo{Number: 2}}, true},
 	}
 	for name, c := range cases {
-		err := checkStale(c.st)
+		err := checkStale(&PlanOut{Plan: &files.Plan{}}, c.st, companySequence(c.st))
 		if c.stale {
 			var ref *RefusedError
 			if !errors.As(err, &ref) || len(ref.Reasons) != 1 || ref.Reasons[0] != ReasonPlanStale || ReasonPlanStale != "plan-stale" {
@@ -159,7 +159,7 @@ func TestCheckStaleIsStaleAsSoonAsTheBundleHoldsATrustSetOrARecord(t *testing.T)
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if err := checkStale(nil); err == nil {
+	if err := checkStale(&PlanOut{Plan: &files.Plan{}}, nil, 0); err == nil {
 		t.Error("no state is not a pass")
 	}
 }

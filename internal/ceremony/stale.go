@@ -36,23 +36,51 @@ func refused(reason, format string, args ...any) error {
 }
 
 // checkStale is the first of the checks that a saved plan is bound to the state it was made against
-// (docs/reference/ceremony-record.md, "A plan is bound to the state it was made against"). The plan
-// of this version is made against a bundle with no trust set and no ceremony record, so its base
-// sequence is none and its last record is none: it is stale as soon as the bundle holds a trust set
-// or a ceremony record. The files of inputs are not compared, because this plan lists none. The
-// refusal is plan-stale (exit code 3). There is no age limit and the live wanted files are not
-// compared (issue 142 is open).
-func checkStale(st *history.State) error {
+// (docs/reference/ceremony-record.md, "A plan is bound to the state it was made against"), one function for
+// the plan of every kind. The plan is stale when its base_sequence (0 when it has none) is not the newest trust
+// sequence of the bundle, or when its last_record_sha256 (none when it has none) is not the end of the chain of
+// records. The newest trust sequence is the one that the caller worked out: for a personal bundle the highest
+// trust_sequence of a completed record, for another bundle the number of its newest trust set. A plan with no
+// last record and a bundle with no record is not stale, and neither is a plan that names the end of the chain
+// as it stands. The files of inputs are not compared, because no plan of this version lists any. The refusal is
+// plan-stale (exit code 3). There is no age limit and the live wanted files are not compared
+// (issue 142 is open).
+func checkStale(p *PlanOut, st *history.State, newest int64) error {
 	if st == nil {
 		return errors.New("the history gave no state, so the plan cannot be judged, and nothing was written")
 	}
-	if st.Newest != nil || len(st.Lists) > 0 {
-		return refused(ReasonPlanStale, "the plan was made against a bundle with no trust set, and the bundle holds one now")
+	var base int64
+	var last string
+	if p != nil && p.Plan != nil {
+		base, last = p.Plan.BaseSequence, p.Plan.LastRecordSHA256
 	}
-	if st.Records > 0 || st.End != "" {
+	// The words of a plan that was made against a bundle with no trust set or no record are the ones of the first version; a plan whose base or
+	// last record is another is judged after them.
+	switch {
+	case base == 0 && (st.Newest != nil || len(st.Lists) > 0):
+		return refused(ReasonPlanStale, "the plan was made against a bundle with no trust set, and the bundle holds one now")
+	case last == "" && (st.End != "" || st.Records > 0):
 		return refused(ReasonPlanStale, "the plan was made against a bundle with no ceremony record, and the bundle holds one now")
+	case base != newest:
+		return refused(ReasonPlanStale, "the plan was made against the trust set of sequence %d, and the newest trust set of the bundle is another", base)
+	case last != st.End:
+		return refused(ReasonPlanStale, "the plan was made against a history that ended at a ceremony record that is not the end of the history now: a record was written after the plan was made")
 	}
 	return nil
+}
+
+// companySequence is the newest trust sequence of a bundle that is not personal: the number of its newest trust set, and 1 for a bundle that
+// holds a root list and no number for it, since a list is never of a sequence below the first.
+func companySequence(st *history.State) int64 {
+	switch {
+	case st == nil:
+		return 0
+	case st.Newest != nil:
+		return st.Newest.Number
+	case len(st.Lists) > 0:
+		return 1
+	}
+	return 0
 }
 
 // checkVersion refuses a plan that another copy of ritueel made: the version, the system and the
