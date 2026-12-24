@@ -30,6 +30,8 @@ const (
 	RoleOpenPGPIntermediate = "openpgp-intermediate"
 	// RoleStrayIntermediate is an intermediate under the root that no Spec holds.
 	RoleStrayIntermediate = "stray-intermediate"
+	// RoleUpperIntermediate is the intermediate above those of the applets.
+	RoleUpperIntermediate = "upper-intermediate"
 	// RolePIVToken is the token's certificate for the PIV applet.
 	RolePIVToken = "piv-token"
 	// RoleOpenPGPToken is the token's certificate for the OpenPGP applet.
@@ -89,6 +91,9 @@ type MakerOptions struct {
 	// spec. [attest.NewBundle] refuses such a spec, so [Maker.Bundle] stops the test; it is for the test
 	// of that refusal.
 	SharedIntermediate bool
+	// UpperIntermediate puts one intermediate between the root and the intermediates of the applets, as
+	// Yubico's current hierarchy has, and puts it in the shared group of the spec.
+	UpperIntermediate bool
 	// Tweak, when it is not nil, is called with the role and the template of each certificate of the
 	// hierarchy before it is signed. It may change the template, for example to add an extension.
 	Tweak func(role string, tmpl *x509.Certificate)
@@ -111,6 +116,7 @@ type Maker struct {
 	pivInt   *authority
 	opgpInt  *authority
 	stray    *authority
+	upper    *authority // nil without [MakerOptions.UpperIntermediate]
 	tokenKey crypto.Signer
 	pivTok   *authority
 	opgpTok  *authority
@@ -225,8 +231,20 @@ func NewMaker(t testing.TB, o MakerOptions) *Maker {
 		k := P384(t)
 		tmpl := caTemplate(t, cn, from, to, 1, x509.KeyUsageCertSign|x509.KeyUsageCRLSign)
 		tweak(role, tmpl)
-		der, c := issue(t, tmpl, k.Public(), m.root.cert, m.root.key, m.root.cert, CheckFull)
+		parent := m.root
+		if m.upper != nil {
+			parent = m.upper
+		}
+		der, c := issue(t, tmpl, k.Public(), parent.cert, parent.key, parent.cert, CheckFull)
 		return &authority{cert: c, der: der, key: k}
+	}
+	if o.UpperIntermediate {
+		from, to := window(7)
+		k := P384(t)
+		tmpl := caTemplate(t, "Example Test Attestation Upper Intermediate", from, to, 2, x509.KeyUsageCertSign|x509.KeyUsageCRLSign)
+		tweak(RoleUpperIntermediate, tmpl)
+		der, c := issue(t, tmpl, k.Public(), m.root.cert, m.root.key, m.root.cert, CheckFull)
+		m.upper = &authority{cert: c, der: der, key: k}
 	}
 	m.pivInt = intermediate(RolePIVIntermediate, "Example Test PIV Attestation Intermediate")
 	m.opgpInt = m.pivInt
@@ -269,12 +287,16 @@ func (m *Maker) Now() time.Time { return m.now }
 // The version is "example-maker". It is a new copy at each call, for a test that adds, drops or moves a
 // certificate before it calls [attest.NewBundle].
 func (m *Maker) Spec() attest.BundleSpec {
-	return attest.BundleSpec{
+	s := attest.BundleSpec{
 		Version:              "example-maker",
 		Roots:                [][]byte{append([]byte(nil), m.root.der...)},
 		PIVIntermediates:     [][]byte{append([]byte(nil), m.pivInt.der...)},
 		OpenPGPIntermediates: [][]byte{append([]byte(nil), m.opgpInt.der...)},
 	}
+	if m.upper != nil {
+		s.SharedIntermediates = [][]byte{append([]byte(nil), m.upper.der...)}
+	}
+	return s
 }
 
 // Bundle returns the bundle of [Maker.Spec].

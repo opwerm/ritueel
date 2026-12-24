@@ -66,6 +66,11 @@ type BundleSpec struct {
 	PIVIntermediates [][]byte
 	// OpenPGPIntermediates are the DER of each intermediate that an openpgp-card chain may pass.
 	OpenPGPIntermediates [][]byte
+	// SharedIntermediates are the DER of each intermediate that stands above the intermediates of both
+	// applets, between one of them and a root. A chain of either applet may pass it, and it never stands
+	// in the place of an applet's own intermediate: the certificate that signed the token's certificate is
+	// always one of the applet's group. A maker with no such level leaves it empty.
+	SharedIntermediates [][]byte
 }
 
 // Bundle is the set of certificates the certifier trusts to end a chain of attestation. It is immutable
@@ -77,6 +82,7 @@ type Bundle struct {
 	roots   []*x509.Certificate
 	piv     []*x509.Certificate
 	opgp    []*x509.Certificate
+	shared  []*x509.Certificate
 }
 
 // NewBundle parses and checks a spec, and keeps its own copy of every certificate: a change that the
@@ -108,15 +114,30 @@ func NewBundle(s BundleSpec) (*Bundle, error) {
 	if err != nil {
 		return nil, err
 	}
+	shared, sharedDER, err := parseGroup("shared intermediate", s.SharedIntermediates, false)
+	if err != nil {
+		return nil, err
+	}
 	if err := disjoint(piv, opgp); err != nil {
 		return nil, err
 	}
+	for _, group := range [][]*x509.Certificate{piv, opgp} {
+		if err := disjoint(shared, group); err != nil {
+			return nil, err
+		}
+	}
+	groups := [][][]byte{rootDER, pivDER, opgpDER}
+	// The fourth group is written only when there is one, so a set without it keeps its digest.
+	if len(sharedDER) > 0 {
+		groups = append(groups, sharedDER)
+	}
 	return &Bundle{
 		version: s.Version,
-		digest:  digestOf(rootDER, pivDER, opgpDER),
+		digest:  digestOf(groups...),
 		roots:   roots,
 		piv:     piv,
 		opgp:    opgp,
+		shared:  shared,
 	}, nil
 }
 
@@ -162,14 +183,14 @@ func parseGroup(name string, group [][]byte, root bool) ([]*x509.Certificate, []
 	return certs, ders, nil
 }
 
-// disjoint refuses a certificate, or a public key, that stands in both intermediate groups. A key is
+// disjoint refuses a certificate, or a public key, that stands in two intermediate groups. A key is
 // compared by the DER of its SubjectPublicKeyInfo, so a second certificate of the same key (a
 // re-issue or a cross-signature) is found as well.
-func disjoint(piv, opgp []*x509.Certificate) error {
-	for _, p := range piv {
-		for _, o := range opgp {
+func disjoint(a, b []*x509.Certificate) error {
+	for _, p := range a {
+		for _, o := range b {
 			if bytes.Equal(p.Raw, o.Raw) || bytes.Equal(p.RawSubjectPublicKeyInfo, o.RawSubjectPublicKeyInfo) {
-				return fmt.Errorf("%w: a piv intermediate and an openpgp intermediate are the same certificate or have the same public key", ErrBundle)
+				return fmt.Errorf("%w: two groups of intermediates hold the same certificate or the same public key", ErrBundle)
 			}
 		}
 	}
@@ -202,8 +223,9 @@ func (b *Bundle) Version() string {
 	return b.version
 }
 
-// SHA256 is the digest of the bundle in lower-case hexadecimal: SHA-256 over the three groups, roots first,
-// then the piv intermediates, then the openpgp intermediates. Each group is written as four bytes of its
+// SHA256 is the digest of the bundle in lower-case hexadecimal: SHA-256 over the groups, roots first,
+// then the piv intermediates, then the openpgp intermediates, then the shared intermediates when the set
+// has any. Each group is written as four bytes of its
 // count (big-endian) and then its certificates sorted by their DER bytes, each as four bytes of its length
 // (big-endian) and then its DER. So the order of a group does not change the digest, any certificate
 // does, and so does moving a certificate from one group to another. The count of a group is not in the

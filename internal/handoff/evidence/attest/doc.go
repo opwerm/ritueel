@@ -7,9 +7,9 @@
 //
 // The package reads untrusted bytes only. It opens no file, makes no network call, starts no program and
 // no goroutine, and holds no state that a call changes: a [Bundle] is immutable and serves any number of
-// calls at the same time. No real maker's certificate is shipped with it. The caller builds the pinned set
-// with [NewBundle], and the only sets in this repository are the made-up "Example Test" roots of
-// testdata/hand-off/v1/pki and the ones that tests make in memory.
+// calls at the same time. It holds no maker's certificate itself. The caller builds the pinned set with
+// [NewBundle]: the commands take the one of package yubico, and tests take the made-up "Example Test" roots
+// of testdata/hand-off/v1/pki or ones they make in memory.
 //
 // A refusal of the evidence is a *[handoff.CodeError] whose Detail is a fixed sentence: no text, name or
 // time of a certificate is ever copied into it. An error that is not a *[handoff.CodeError] is a fault of

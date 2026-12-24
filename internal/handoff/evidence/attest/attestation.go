@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"ritueel.id/ritueel/internal/handoff"
@@ -177,7 +178,7 @@ func (b *Bundle) Attest(ctx context.Context, a Applet, p *handoff.Proof, now tim
 
 // Verify is the chain rule of the page for one applet at time now (taken as UTC). The key's certificate
 // must be signed by the token's certificate, and the chain from it through the token's certificate, then
-// the pinned intermediates of this applet and no others, must end in a pinned root, with every
+// a pinned intermediate of this applet, then any shared ones and no others, must end in a pinned root, with every
 // certificate valid at now, the pinned ones included (a certificate is valid at its notBefore and at its
 // notAfter, as the standard library has it). At least one chain that is built has the token's certificate
 // as its second element and a pinned intermediate of this applet as its third, so it has at least four
@@ -225,6 +226,9 @@ func (b *Bundle) Verify(a Applet, att *Attestation, now time.Time) error {
 	for _, c := range group {
 		inter.AddCert(c)
 	}
+	for _, c := range b.shared {
+		inter.AddCert(c)
+	}
 	chains, err := att.Leaf.Verify(x509.VerifyOptions{
 		Roots:         roots,
 		Intermediates: inter,
@@ -238,9 +242,10 @@ func (b *Bundle) Verify(a Applet, att *Attestation, now time.Time) error {
 	for _, chain := range chains {
 		if len(chain) >= 2 && bytes.Equal(chain[1].Raw, att.Token.Raw) {
 			viaToken = true
-			// The pool of intermediates holds the token's certificate and this applet's group only, so
-			// every certificate between the token's and the root is a pinned intermediate of this applet.
-			if len(chain) >= 4 {
+			// The pool holds the token's certificate, this applet's group and the shared group only. The
+			// certificate that signed the token's must be of the applet's group: a shared intermediate
+			// there would not tell which applet the token's certificate belongs to.
+			if len(chain) >= 4 && slices.ContainsFunc(group, chain[2].Equal) {
 				return nil
 			}
 		}
