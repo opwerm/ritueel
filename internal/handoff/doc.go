@@ -55,6 +55,7 @@
 //
 // The evidence verifiers for the key stores piv and openpgp-card are in the packages under
 // internal/handoff/evidence: attest (the pinned set of the maker's certificates and the chain rule),
-// piv, openpgpcard and, for tests, attesttest. Each verifier is an [EvidenceVerifier] that the caller puts
-// in [Config.Evidence]; no command registers one yet, because no real maker bundle is shipped.
+// piv, openpgpcard, yubico (the pinned maker certificates) and, for tests, attesttest. Each verifier is an
+// [EvidenceVerifier] that the caller puts in [Config.Evidence]; the commands register the two with the set
+// of yubico.
 package handoff

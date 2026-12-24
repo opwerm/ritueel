@@ -37,13 +37,11 @@ func passed(n int) []handoff.CheckStatus {
 	return out
 }
 
-func TestEvidenceVerifiersRegistersNoVerifierAndIsNotNil(t *testing.T) {
-	if got := evidenceVerifiers(nil, nil); got == nil || len(got) != 0 {
-		t.Errorf("evidenceVerifiers = %#v, want an empty map that is not nil", got)
-	}
-	for _, store := range []handoff.Store{"piv", "openpgp-card", "aws-kms", "software"} {
-		if _, ok := evidenceVerifiers(&Call{}, nil)[store]; ok {
-			t.Errorf("a verifier is registered for the store %s", store)
+func TestEvidenceVerifiersRegistersTheTwoCardStoresAndNoOther(t *testing.T) {
+	for _, call := range []*Call{nil, {}} {
+		got := evidenceVerifiers(call, nil)
+		if len(got) != 2 || got[handoff.StorePIV] == nil || got[handoff.StoreOpenPGPCard] == nil {
+			t.Errorf("evidenceVerifiers = %#v, want one verifier for piv and one for openpgp-card", got)
 		}
 	}
 }
@@ -283,7 +281,7 @@ func TestTheErrorOfACheckThatCouldNotDecideSaysWhichCheckDidNotRunFirst(t *testi
 		wantNot []string
 	}{
 		{"no verifier", fmt.Errorf("%w: store piv", handoff.ErrNoVerifier), v,
-			[]string{"request stem is not accepted and not refused", "no evidence verifier", "only a request with a software key", "check 7"}, []string{"openpgp"}},
+			[]string{"request stem is not accepted and not refused", "no evidence verifier", "no request of the store aws-kms", "check 7"}, []string{"openpgp"}},
 		{"a type that is not built", fmt.Errorf("%w", handoff.ErrTypeNotBuilt), v,
 			[]string{"cannot judge a request of this type yet", "check 7"}, []string{"openpgp", "primaries"}},
 		{"an openpgp request", fmt.Errorf("%w", handoff.ErrNoPrimaries), verdictOf(passed(2)...),

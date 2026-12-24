@@ -12,7 +12,8 @@ import (
 // The command and the library must agree on every request case of the hand-off vectors. For each case a bundle
 // is made on disk (the policy and the delegation of the case's configuration, a trust set of the vectors, the
 // files of the request), the command runs on it through Run, and the library runs on the same case with the
-// configuration the command builds for itself: no verifier and no primaries. The same exit code, the same
+// configuration the command builds for itself: its own verifiers, trusting the made-up maker of the vectors,
+// and the primaries. The same exit code, the same
 // reason code and the same nine results must come out. The cases that the library decides are then also
 // compared with what the manifest says.
 
@@ -24,6 +25,7 @@ const listedConfig = "development-listed-names"
 const listedCases = 17
 
 func TestEveryRequestCaseGivesThroughTheCommandWhatTheLibraryGives(t *testing.T) {
+	useVectorMaker(t)
 	m := crqManifestOf(t)
 	now := m.clock(t)
 	ran, skipped, decided, undecided := 0, 0, 0, 0
@@ -157,10 +159,10 @@ func TestEveryRequestCaseGivesThroughTheCommandWhatTheLibraryGives(t *testing.T)
 			t.Errorf("no case ended with the exit code %d: the test would not see a fault of that kind", int(code))
 		}
 	}
-	// The OpenPGP cases, counted by what is true: 14 are decided (2 accepted, 12 refused) and 6 are not, because
-	// the command registers no verifier of a card or of a cloud key.
-	if pgpExits[ExitOK] != 2 || pgpExits[ExitRefused] != 12 || pgpExits[ExitFailure] != 6 {
-		t.Errorf("the OpenPGP cases ended as %v, want 2 accepted, 12 refused and 6 not judged", pgpExits)
+	// The OpenPGP cases, counted by what is true: 19 are decided (5 accepted, 14 refused) and 1 is not, because
+	// the command registers no verifier of a cloud key.
+	if pgpExits[ExitOK] != 5 || pgpExits[ExitRefused] != 14 || pgpExits[ExitFailure] != 1 {
+		t.Errorf("the OpenPGP cases ended as %v, want 5 accepted, 14 refused and 1 not judged", pgpExits)
 	}
 	t.Logf("%d request cases: %d run (%d decided, %d undecided by the library and the command alike), %d skipped; exit codes %v", len(m.Requests), ran, decided, undecided, skipped, exits)
 }
@@ -302,9 +304,8 @@ func TestWithNoDelegationAnAcceptedCaseIsNotJudgedAndARefusalOfAnEarlierRuleStay
 	})
 
 	t.Run("a request of a store with no verifier is exit 1 with or without a delegation", func(t *testing.T) {
-		// x509-name-constraint-outside is a piv case: it never reaches check 9 in a command that registers no
-		// verifier of a card.
-		c := m.byID(t, "x509-name-constraint-outside")
+		// x509-kms-valid: the command registers no verifier of a cloud key, so it stops at check 7.
+		c := m.byID(t, "x509-kms-valid")
 		dir := crqBundle(t, m, c)
 		for _, args := range [][]string{{"--delegation", crqDelegation}, {}} {
 			r := crqRun(t, now, append([]string{"check", "request", c.stem(t), "--dir", dir}, args...)...)
@@ -351,6 +352,7 @@ func TestTheCountsOfTheCasesAddUp(t *testing.T) {
 // results; an error of the library is exit code 1 with no results; and a request that nothing refused is exit
 // code 1 with the nine results, check 9 not run, and the words that a delegation is needed. Never exit code 0.
 func TestEveryRequestCaseWithNoDelegationGivesThroughTheCommandWhatTheLibraryGives(t *testing.T) {
+	useVectorMaker(t)
 	m := crqManifestOf(t)
 	now := m.clock(t)
 	kinds := map[string]int{}

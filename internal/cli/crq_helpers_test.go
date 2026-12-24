@@ -417,7 +417,8 @@ func crqRoots(t testing.TB, m crqManifest) []handoff.RootRef {
 }
 
 // crqLibrary is the library run of a case, made the way the command makes its own: the policy and the
-// delegation of the configuration, the roots of the vectors, the clock of the vectors, no verifier and the
+// delegation of the configuration, the roots of the vectors, the clock of the vectors, the command's own
+// verifiers and the
 // primaries of the keyring file of the test trust set, read by another reader than the command's. It returns what
 // Check returned.
 func crqLibrary(t testing.TB, m crqManifest, c crqCase) (handoff.Verdict, error) {
@@ -471,7 +472,7 @@ func crqLibraryWith(t testing.TB, m crqManifest, c crqCase, withDelegation bool)
 		d = nil
 	}
 	clock := m.clock(t)
-	cfg2 := handoff.Config{Policy: p, Delegation: d, Roots: crqRoots(t, m), Now: func() time.Time { return clock }}
+	cfg2 := handoff.Config{Policy: p, Delegation: d, Roots: crqRoots(t, m), Evidence: evidenceVerifiers(nil, nil), Now: func() time.Time { return clock }}
 	// The checker holds the primaries of the trust set with no delegation and with a delegation of the type
 	// openpgp-subkey, and none beside a delegation of another type (the library refuses them there).
 	if !withDelegation || c.Type == "openpgp-subkey" {
