@@ -292,6 +292,27 @@ func (r *qtRig) exportUntouched(t testing.TB, what string, before qtState) {
 	}
 }
 
+// qtFiles lists the regular files under dir, as slash paths, sorted.
+func qtFiles(t testing.TB, dir string) []string {
+	t.Helper()
+	var out []string
+	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !d.IsDir() {
+			rel, _ := filepath.Rel(dir, p)
+			out = append(out, filepath.ToSlash(rel))
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(out)
+	return out
+}
+
 // qtCopy copies the tree src into the new folder dst, with the modes of the files.
 func qtCopy(t testing.TB, src, dst string) {
 	t.Helper()
@@ -660,6 +681,13 @@ func (p *qtPty) drain(t testing.TB) {
 	if !strings.Contains(p.screen.String(), mark) {
 		t.Fatal("the screen was not drained")
 	}
+}
+
+// renew gives the rig a new bundle and a new key directory for the same export, so that a second run of the same plan can be made.
+func (r *qtRig) renew(t testing.TB) {
+	t.Helper()
+	r.bundle = qtBundle(t, r.plain.Fingerprint)
+	r.keys = apKeys(t)
 }
 
 // atTerminal runs the direct form at a pseudo-terminal, with a person who does the steps, and returns the result, the terminal and how

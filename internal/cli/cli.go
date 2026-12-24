@@ -98,6 +98,7 @@ var specs = []spec{
 	{name: "version", usage: "print the version and the commit", run: runVersion},
 	verifySpec,
 	checkSpec,
+	statusSpec,
 	newSpec,
 	applySpec,
 }

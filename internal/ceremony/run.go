@@ -106,6 +106,8 @@ type Done struct {
 	TrustSet string
 	// Roots are the keys, in label order.
 	Roots []RootInfo
+	// NextSteps are what a person does after an adoption, in order; nil for any other ceremony.
+	NextSteps []NextStep
 }
 
 // StoppedError is a fault after the first write of a run: a ceremony folder exists and the ceremony did

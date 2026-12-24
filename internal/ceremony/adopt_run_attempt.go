@@ -354,6 +354,11 @@ func (r *run) adoptionSummary(done *Done, made *AdoptionMade) {
 	}
 	r.console.Err("the key file and the revocation files are in the key directory: %s; copy the key directory to two places, and keep the revocation files apart from the key file", strings.Join(names, ", "))
 	r.console.Err("nothing was published, and the exported file and your own OpenPGP program were not touched")
+	done.NextSteps = adoptionNextSteps(done)
+	r.console.Err("next steps:")
+	for i, step := range done.NextSteps {
+		r.console.Err("%d. %s", i+1, step.Text)
+	}
 	r.console.Out("%s", done.EndLine)
 }
 

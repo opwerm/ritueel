@@ -50,7 +50,7 @@ type Outcome string
 
 // The outcomes of the JSON output. Each matches an exit code; outcomeOf is the table.
 const (
-	// OutcomeDone matches the exit code 0. The page decides no outcome for 10, 11 and 12 yet.
+	// OutcomeDone matches the exit code 0.
 	OutcomeDone Outcome = "done"
 	// OutcomeRefused matches the exit codes 3 and 4.
 	OutcomeRefused Outcome = "refused"
@@ -60,18 +60,19 @@ const (
 	OutcomeUsage Outcome = "usage"
 	// OutcomeFailed matches the exit code 1.
 	OutcomeFailed Outcome = "failed"
+	// OutcomeNotice, OutcomeAlert and OutcomeCritical match the exit codes 10, 11 and 12 of status: the levels of its findings,
+	// the highest of which is the code.
+	OutcomeNotice   Outcome = "notice"
+	OutcomeAlert    Outcome = "alert"
+	OutcomeCritical Outcome = "critical"
 )
 
 // outcomeOf is the one table that ties an exit code to its outcome, the "matching the exit code"
-// of the member "outcome" in docs/reference/cli.md. The page names the outcomes (done, refused,
-// not-confirmed, usage, failed) and the meaning of the codes 0 to 5 in its table "Exit codes":
-// 0 success (done), 1 failure (failed), 2 usage error (usage), 3 refused by a check or the policy
-// and 4 refused by the card or the backend (refused), 5 not confirmed (not-confirmed). Those six
-// codes are decided. The page names no outcome for 10, 11 and 12, which belong to status, and
-// status is not built yet; an outcome chosen because it is the only one left would be a default
-// that nobody decided, so outcomeOf panics for them, and for any code that is not in the table,
-// with a text that says which. The page must decide the outcome of 10, 11 and 12 before a
-// command returns them, and this table then gets the three.
+// of the member "outcome" in docs/reference/cli.md: 0 success (done), 1 failure (failed), 2 usage error
+// (usage), 3 refused by a check or the policy and 4 refused by the card or the backend (refused), 5 not
+// confirmed (not-confirmed), and for status 10, 11 and 12 the level of the highest finding (notice, alert,
+// critical). A code that is not in the table is a mistake of the programmer, and outcomeOf panics with a
+// text that says which.
 func outcomeOf(code ExitCode) Outcome {
 	switch code {
 	case ExitOK:
@@ -84,8 +85,12 @@ func outcomeOf(code ExitCode) Outcome {
 		return OutcomeRefused
 	case ExitNotConfirmed:
 		return OutcomeNotConfirmed
-	case ExitNotice, ExitAlert, ExitCritical:
-		panic(fmt.Sprintf("cli: the exit code %d has no decided outcome: docs/reference/cli.md must decide its outcome before a command returns it", int(code)))
+	case ExitNotice:
+		return OutcomeNotice
+	case ExitAlert:
+		return OutcomeAlert
+	case ExitCritical:
+		return OutcomeCritical
 	default:
 		panic(fmt.Sprintf("cli: the exit code %d is not in the table of docs/reference/cli.md", int(code)))
 	}

@@ -1,0 +1,249 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"ritueel.id/ritueel/internal/fsx"
+	"ritueel.id/ritueel/internal/jsonset"
+	"ritueel.id/ritueel/internal/status"
+)
+
+// statusSpec is the word status, for a personal bundle: what is due, from the bundle alone. It reads the bundle and nothing else: no
+// key directory, no passphrase, no terminal, no network, no trace area. It writes nothing. The exit code is the highest finding.
+var statusSpec = spec{
+	name:  "status",
+	usage: "show what a personal bundle says is due: the adopted key and its end, open attempts, the history and the restore check, and write nothing",
+	run:   runStatus,
+}
+
+// proposedStatusArguments are the arguments that the page gives status and that are not built.
+var proposedStatusArguments = []string{"cards", "keys", "certs", "ceremonies"}
+
+// FindingRef is one entry of Result.Findings (the member "findings" of status): the level, the kind, a fixed name, and for a date the
+// time and the whole days left, which are negative for a date that has passed.
+type FindingRef struct {
+	Level     string `json:"level"`
+	Kind      string `json:"kind"`
+	Name      string `json:"name"`
+	ExpiresAt string `json:"expires_at,omitempty"`
+	DaysLeft  *int   `json:"days_left,omitempty"`
+}
+
+// ReasonNotPersonal is the reason of a status of a bundle that is not personal.
+const ReasonNotPersonal = "not-personal"
+
+// runStatus is status. A usage error is first and reads nothing. A bundle that is not personal is refused (exit code 3, not-personal):
+// no partial status is given, because none of the warnings of another bundle is built and an exit code 0 would be a false comfort.
+func runStatus(ctx context.Context, c *Call) (*Result, error) {
+	if len(c.Args) > 0 {
+		for _, a := range proposedStatusArguments {
+			if c.Args[0] == a {
+				return nil, UsageError{Msg: "status " + a + " is proposed and not built; status takes no argument now"}
+			}
+		}
+		return nil, UsageError{Msg: "status takes no argument; the bundle folder is given with --dir"}
+	}
+	dir, err := bundleDir(c)
+	if err != nil {
+		return nil, err
+	}
+	fsys, err := fsx.OpenFS(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		// The folder was opened to read it only; nothing was written, so a failed close loses nothing.
+		_ = fsys.Close()
+	}()
+	r, err := status.Run(ctx, fsys, c.Env.Now())
+	if errors.Is(err, status.ErrNotPersonal) {
+		return &Result{ExitCode: ExitRefused, Reasons: []string{ReasonNotPersonal},
+			Message: "status is built for a personal bundle only; check history checks the records of any bundle"}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return statusResult(r), nil
+}
+
+// statusResult turns the judgement into the result: the exit code of the highest finding, the member roots (the one adopted key, as apply
+// writes it), the member findings, the codes of the information in the member warnings, and the text.
+func statusResult(r *status.Result) *Result {
+	res := &Result{ExitCode: ExitOK}
+	switch r.Highest() {
+	case status.Notice:
+		res.ExitCode = ExitNotice
+	case status.Alert:
+		res.ExitCode = ExitAlert
+	case status.Critical:
+		res.ExitCode = ExitCritical
+	}
+	findings := make([]FindingRef, 0, len(r.Findings))
+	for _, f := range r.Findings {
+		findings = append(findings, FindingRef{Level: string(f.Level), Kind: f.Kind, Name: f.Name, ExpiresAt: f.ExpiresAt, DaysLeft: f.DaysLeft})
+	}
+	res.Findings = &findings
+	if k := r.Key; k != nil {
+		root := RootRef{Label: k.Label, Store: "software", OpenPGPFingerprint: k.Fingerprint}
+		if k.HasEnd {
+			root.NotAfter = k.End.UTC().Format(time.RFC3339)
+		}
+		res.Roots = []RootRef{root}
+	}
+	for _, i := range r.Info {
+		res.Warnings = append(res.Warnings, i.Code)
+	}
+	res.Text = statusText(r)
+	return res
+}
+
+// maxClosedLines is the most closed attempts that status.go prints, and maxReasonBytes the longest reason of one: a closing record that was made by
+// hand can hold a longer reason, and each record gets a line.
+const (
+	maxClosedLines = 16
+	maxReasonBytes = 200
+)
+
+// closedSetWords are the fixed words of the line of a closed attempt whose closing record lists a trust set of the stopped run: it stands in the bundle and is not in
+// use, its certificate holds signatures that the real key made, ritueel does not use it, and it is not to be imported into an OpenPGP program; a later change makes its
+// own certificate. The name of the set is escaped.
+func closedSetWords(set string) string {
+	return "a trust set that the closing record lists stands in trust/" + jsonset.EscapeExact(set) + " and is not in use: its certificate may hold signatures that the real key made, ritueel does not use it, and it is not to be imported into an OpenPGP program, a later change makes its own"
+}
+
+// cutReason cuts a reason to maxReasonBytes at a character boundary, with a fixed mark that it was cut.
+func cutReason(reason string) string {
+	if len(reason) <= maxReasonBytes {
+		return reason
+	}
+	end := maxReasonBytes
+	for end > 0 && !utf8.RuneStart(reason[end]) {
+		end--
+	}
+	return reason[:end] + " (cut)"
+}
+
+// statusText is the lines for a person: the facts of the verified state, the findings highest first, and the information. Every word
+// that came from the bundle is escaped; the rest is fixed.
+func statusText(r *status.Result) string {
+	var b strings.Builder
+	if k := r.Key; k != nil {
+		fmt.Fprintf(&b, "key %s: software key, fingerprint %s\n", k.Label, k.Fingerprint)
+		end := "the certificate states no end"
+		if k.HasEnd {
+			end = "ends " + k.End.UTC().Format(time.RFC3339)
+		}
+		fmt.Fprintf(&b, "  made %s, %s\n", k.Created.UTC().Format(time.RFC3339), end)
+		for _, u := range k.UserIDs {
+			fmt.Fprintf(&b, "  user ID: %s\n", jsonset.Escape(u))
+		}
+	}
+	if h := r.History; h != nil {
+		line := fmt.Sprintf("history: %d ceremony records", h.Records)
+		if h.EndEight != "" {
+			line += ", end " + h.EndEight
+		}
+		b.WriteString(line + "\n")
+	}
+	for i, c := range r.Closed {
+		if i == maxClosedLines {
+			fmt.Fprintf(&b, "and %d more closed attempts\n", len(r.Closed)-maxClosedLines)
+			break
+		}
+		if c.Set != "" {
+			// the fixed words come before the reason, so that a reason cannot pose as them; the closed set is not trust, and its certificate holds real signatures
+			fmt.Fprintf(&b, "closed attempt: %s, %s, reason: %s\n", jsonset.Escape(c.Ceremony), closedSetWords(c.Set), jsonset.Escape(cutReason(c.Reason)))
+			continue
+		}
+		fmt.Fprintf(&b, "closed attempt: %s, reason: %s\n", jsonset.Escape(c.Ceremony), jsonset.Escape(cutReason(c.Reason)))
+	}
+	if rc := r.Restore; rc != nil {
+		fmt.Fprintf(&b, "restore check: the newest report file that counts finished %s; a report file is a note in the bundle, and it does not show that a copy is good\n", rc.FinishedAt.UTC().Format(time.RFC3339))
+	}
+	if len(r.Findings) == 0 {
+		b.WriteString("nothing is due\n")
+	}
+	for _, f := range r.Findings {
+		fmt.Fprintf(&b, "%s: %s %s: %s\n", f.Level, f.Kind, f.Name, findingWords(f))
+	}
+	if len(r.Info) > 0 {
+		b.WriteString("information:\n")
+		for _, i := range r.Info {
+			fmt.Fprintf(&b, "  %s\n", infoWords(i))
+		}
+	}
+	return b.String()
+}
+
+// findingWords says a finding in fixed words, with its date.
+func findingWords(f status.Finding) string {
+	days := ""
+	if f.DaysLeft != nil {
+		days = fmt.Sprintf(", %d days left", *f.DaysLeft)
+		if *f.DaysLeft < 0 {
+			days = fmt.Sprintf(", %d days ago", -*f.DaysLeft)
+		}
+	}
+	switch {
+	case f.Kind == status.KindHistory && f.Name == status.NameOrder:
+		return "the order of the records and of the trust sets cannot be settled; nothing of the key is shown"
+	case f.Kind == status.KindHistory && f.Name == status.NameFilesStand:
+		return "a root file or a trust set stands that no ceremony record lists"
+	case f.Kind == status.KindHistory && f.Name == status.NameHistoryTooLong:
+		return "the history of this bundle holds more completed ceremonies than this version reads, so nothing of the key is shown; nothing is damaged, and this version cannot go on with the bundle"
+	case f.Kind == status.KindHistory:
+		return "the history does not hold, and nothing of the key is shown; check history says what is wrong"
+	case f.Kind == status.KindAttempt:
+		return "an attempt was started and no record settles it; it may mean a signature that was made and never recorded"
+	}
+	switch f.Name {
+	case status.NameKeyUnverified:
+		return "the files of the adopted key could not be read, or do not agree with the record that lists them, so nothing of the key is shown"
+	case status.NameKeyNotJudged:
+		return "the bundle holds a completed ceremony whose key this status does not judge (a test root, or a kind that is not built)"
+	case status.NameClockBefore:
+		return "the clock of this machine is before the adoption of the key, so no date can be judged; set the clock"
+	case status.NameDrillsUnreadable:
+		return "the restore reports in drills/ cannot be read, so status cannot say when a copy was last checked"
+	case status.NameKeyEnded:
+		return "the adopted key ended on " + f.ExpiresAt + days
+	case status.NameKeyEnds:
+		return "the adopted key ends on " + f.ExpiresAt + days
+	case status.NameKeyNoEnd:
+		return "the certificate of the adopted key states no end, and an adopted key always has one"
+	case status.NameKeyRevoked:
+		return "the certificate of the adopted key is revoked"
+	case status.NameDrillOld:
+		return "the newest restore report that counts is older than 13 months; it was due on " + f.ExpiresAt + days
+	case status.NameDrillMissing:
+		return "no restore report counts, and 13 months have passed since the adoption; it was due on " + f.ExpiresAt + days
+	case status.NameDrillFailed:
+		return "the last restore check in the bundle did not pass"
+	}
+	return "see the name"
+}
+
+// infoWords says an information line in fixed words.
+func infoWords(i status.Info) string {
+	switch i.Code {
+	case status.InfoNoAdoption:
+		return "this personal bundle has no completed adoption of a key yet"
+	case status.InfoNoRestoreCheck:
+		return "no restore report counts yet; the first is due 13 months after the adoption"
+	case status.InfoDrillsNotReports:
+		return fmt.Sprintf("%d files in drills/ are not valid restore reports", i.Count)
+	case status.InfoDrillsNotRead:
+		return fmt.Sprintf("%d more names of restore reports in drills/ were not read", i.Count)
+	case status.InfoHistoryNotices:
+		if i.Count == 1 {
+			return "check history has 1 notice: run it to see it"
+		}
+		return fmt.Sprintf("check history has %d notices: run it to see them", i.Count)
+	}
+	return i.Code
+}

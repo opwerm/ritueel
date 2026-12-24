@@ -1,0 +1,472 @@
+// Package status judges what a personal bundle says is due, for the command status: from the verified state of the adopted key, the open
+// attempts, the state of the history, the reports of the restore check and the clock that the caller gives. It prints nothing and reads no
+// clock of its own: [Judge] takes the state and the time, so that every edge of a date can be tried with a fake clock, and [Run] reads
+// the bundle and calls it.
+//
+// What it judges (docs/reference/cli.md, "status"; records 0005 rules 4, 5 and 10, 0007 rules 18 and 26, 0008 rules 5 and 7):
+//
+//   - a history that does not hold is critical, and then nothing of the key is shown as a fact, because the state cannot be verified;
+//   - each open attempt is critical;
+//   - the end of the adopted key: notice at 6 calendar months, alert at 3, critical at 30 days or when it is past; a certificate that
+//     states no end, or that is revoked, is critical;
+//   - the restore check, counted from the reports of the bundle by the rule of [Judge]; a report is a file that anyone can write and
+//     proves nothing about a copy of the key by itself;
+//
+// A bundle that is not personal is not judged: [Judge] returns [ErrNotPersonal].
+package status
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+
+	"ritueel.id/ritueel/internal/ceremony/files"
+	"ritueel.id/ritueel/internal/drills"
+	"ritueel.id/ritueel/internal/fsx"
+	"ritueel.id/ritueel/internal/jsonset"
+	"ritueel.id/ritueel/internal/personalstate"
+	"ritueel.id/ritueel/internal/pki"
+)
+
+// Level is the level of a finding, in the words of the page.
+type Level string
+
+// The levels, lowest first.
+const (
+	Notice   Level = "notice"
+	Alert    Level = "alert"
+	Critical Level = "critical"
+)
+
+func (l Level) rank() int {
+	switch l {
+	case Notice:
+		return 1
+	case Alert:
+		return 2
+	case Critical:
+		return 3
+	}
+	return 0
+}
+
+// The kinds of a finding that this package gives, and the fixed names of the findings, which are the codes a script reads.
+const (
+	KindHistory = "history"
+	KindAttempt = "attempt"
+	KindRoot    = "root"
+	KindDrill   = "drill"
+
+	// NameOrder is the history whose order of records and trust sets cannot be settled; a history that fails has the code of each failing
+	// finding of check history as its name.
+	NameOrder = "order-unsettled"
+	// NameKeyUnverified is a history that is clean when the files of the adopted key could not be read, or do not agree with the record that lists them.
+	NameKeyUnverified = "key-state-not-verified"
+	// NameKeyNotJudged is a bundle that holds a completed ceremony whose key this status does not judge: a test root, or a kind that is
+	// not built. Its level is alert: such a bundle shows no end of the key, no revocation and no user ID, so the key may be ending unseen. NameClockBefore is a clock that stands before the adoption of the key. NameDrillsUnreadable is a folder drills that
+	// cannot be read.
+	NameKeyNotJudged = "key-not-judged"
+	// NameHistoryTooLong is a history that holds more completed ceremonies than this version reads: nothing is damaged, and nothing of the key is shown.
+	NameHistoryTooLong = "history-too-long"
+	// NameFilesStand is a bundle with no completed apply in which a root file or a trust set stands that no ceremony record lists.
+	NameFilesStand       = "files-stand"
+	NameClockBefore      = "clock-before-adoption"
+	NameDrillsUnreadable = "drills-unreadable"
+	NameKeyEnded         = "key-ended"
+	NameKeyEnds          = "key-ends"
+	NameKeyNoEnd         = "key-has-no-end"
+	NameKeyRevoked       = "key-revoked"
+	NameDrillOld         = "restore-check-old"
+	NameDrillMissing     = "restore-check-missing"
+	NameDrillFailed      = "last-restore-check-not-passed"
+)
+
+// The codes of the information lines. Information never changes the exit code. Each is a fixed code; the ones that have a count carry it
+// in [Info.Count], and the code alone is what a script reads.
+const (
+	// InfoNoAdoption: the personal bundle has no completed adoption yet.
+	InfoNoAdoption = "no-adoption"
+	// InfoNoRestoreCheck: no report of the restore check counts yet, and the first is not due.
+	InfoNoRestoreCheck = "restore-check-not-yet"
+	// InfoDrillsNotReports: files in drills/ that are not valid reports, counted and never named.
+	InfoDrillsNotReports = "drills-not-reports"
+	// InfoDrillsNotRead: valid names of reports beyond the limit of the listing, which were not read.
+	InfoDrillsNotRead = "drills-not-read"
+	// InfoHistoryNotices: check history gives notices for this history (a stray file or folder in history/, a leftover temporary name), counted
+	// and never named.
+	InfoHistoryNotices = "history-notices"
+)
+
+// RestoreDueMonths is how long a restore check counts: 13 calendar months (record 0007, rule 26).
+const RestoreDueMonths = 13
+
+// ClockSkewTolerance is how far before the adoption a clock may stand before status says that no date can be judged: the clock of the
+// machine that adopted the key may have run a little fast, and a correct machine must not show critical right after it. A clock that is
+// lost is off by years, not by hours.
+const ClockSkewTolerance = 24 * time.Hour
+
+// Within30Days is the time before the end of a key at which it is critical.
+const Within30Days = 30 * 24 * time.Hour
+
+// Finding is one finding. ExpiresAt and DaysLeft are for a date: the end of the key, or the day that a restore check is due; days left
+// is negative for a date that has passed.
+type Finding struct {
+	Level Level
+	Kind  string
+	// Name is fixed, or a name of a ceremony folder that has been through jsonset.Escape.
+	Name      string
+	ExpiresAt string
+	DaysLeft  *int
+}
+
+// Info is one information line: a fixed code, and a count for the codes that have one.
+type Info struct {
+	Code  string
+	Count int
+	// Kinds are fixed words, for the information that names kinds of things.
+	Kinds []string
+}
+
+// Key is what the verified state says of the adopted key.
+type Key struct {
+	Label, Fingerprint string
+	Created, End       time.Time
+	// HasEnd is false for a certificate that states no end; End is then the zero time.
+	HasEnd bool
+	// UserIDs are the live user IDs. They are personal data, and bytes of the certificate: shown only escaped.
+	UserIDs []string
+}
+
+// History is the count of ceremony records and the first eight characters of the end, as check history prints them.
+type History struct {
+	Records  int
+	EndEight string
+}
+
+// Closed is an attempt that a closing record settled, as a fact: the ceremony and the reason that the person gave. Both are bytes of the
+// bundle, and are shown only escaped.
+type Closed struct {
+	Ceremony string
+	Reason   string
+	// Set is the folder name, without trust/, of the trust set of the stopped run that the closing record lists: a CLOSED SET, which stands in the bundle and is
+	// not in use. It is "" when the record lists none.
+	Set string
+}
+
+// Restore is the newest report that counts.
+type Restore struct {
+	FinishedAt time.Time
+}
+
+// Result is what a bundle says is due.
+type Result struct {
+	// Key is nil unless the state of the adopted key was verified.
+	Key *Key
+	// History is nil unless the history is clean.
+	History *History
+	// Restore is nil unless a report counts.
+	Restore *Restore
+	// Closed are the attempts that a closing record settled, in the order of the history; they are facts, not findings.
+	Closed []Closed
+	// Findings are the findings, highest level first.
+	Findings []Finding
+	// Info are the information lines, in a fixed order.
+	Info []Info
+}
+
+// Highest is the highest level of the findings, or "" when there is none.
+func (r *Result) Highest() Level {
+	if len(r.Findings) == 0 {
+		return ""
+	}
+	return r.Findings[0].Level
+}
+
+// ErrNotPersonal marks a bundle that status is not built for.
+var ErrNotPersonal = personalstate.ErrNotPersonal
+
+// Input is what [Judge] judges: the verified state, or the error that says why there is none, and the reports of the restore check.
+type Input struct {
+	State   *personalstate.State
+	Err     *personalstate.Error
+	Reports *drills.Listing
+	// ReportsUnreadable is true when the folder of the reports could not be read: Reports is then nil, and status says that it does not
+	// know when a copy was last checked.
+	ReportsUnreadable bool
+}
+
+// Run reads the bundle that fsys reads and judges it at the time now. It writes nothing. A fault of the run (a read that failed, a
+// limit, the context) is an error; so is a bundle that is not personal, which is [ErrNotPersonal].
+func Run(ctx context.Context, fsys fsx.FS, now time.Time) (*Result, error) {
+	st, err := personalstate.Read(ctx, fsys)
+	in := Input{State: st}
+	if err != nil && !errors.As(err, &in.Err) {
+		return nil, err
+	}
+	if in.Reports, err = drills.ListRestore(fsys, 0); err != nil {
+		if ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return nil, err
+		}
+		// a folder of reports that cannot be read does not hide what the rest of the bundle says
+		in.Reports, in.ReportsUnreadable = nil, true
+	}
+	return Judge(in, now)
+}
+
+// Judge judges the input at the time now, which the caller reads once from its clock.
+func Judge(in Input, now time.Time) (*Result, error) {
+	now = now.UTC()
+	res := &Result{}
+	var unfinished []string
+	switch {
+	case in.State != nil:
+		unfinished = in.State.Unfinished
+		res.History = historyOf(in.State.Records, in.State.Last)
+		res.addClosed(in.State.Closed)
+	case in.Err == nil:
+		return nil, errors.New("status: there is no state and no error to judge")
+	default:
+		u := in.Err.Unverified
+		unfinished = u.Unfinished
+		res.addClosed(u.Closed)
+		switch in.Err.Stage {
+		case personalstate.StageHistory:
+			if in.Err.Report != nil {
+				for _, code := range in.Err.Report.Reasons() {
+					res.add(Critical, KindHistory, jsonset.Escape(string(code)), nil, time.Time{})
+				}
+			}
+			if len(res.Findings) == 0 {
+				res.add(Critical, KindHistory, NameOrder, nil, time.Time{})
+			}
+		case personalstate.StageApplicable:
+			if errors.Is(in.Err, personalstate.ErrNotPersonal) {
+				return nil, in.Err
+			}
+			res.History = historyOf(u.Records, u.Last)
+			switch {
+			case errors.Is(in.Err, personalstate.ErrTooManyApplies):
+				res.add(Alert, KindHistory, NameHistoryTooLong, nil, time.Time{})
+			case u.CompletedApplies > 0 || errors.Is(in.Err, personalstate.ErrNotJudged):
+				res.add(Alert, KindRoot, NameKeyNotJudged, nil, time.Time{})
+			default:
+				if u.FilesStand {
+					res.add(Critical, KindHistory, NameFilesStand, nil, time.Time{})
+				}
+				res.Info = append(res.Info, Info{Code: InfoNoAdoption})
+			}
+		default:
+			res.History = historyOf(u.Records, u.Last)
+			res.add(Critical, KindRoot, NameKeyUnverified, nil, time.Time{})
+		}
+	}
+	names := slices.Clone(unfinished)
+	slices.Sort(names)
+	for _, n := range names {
+		res.add(Critical, KindAttempt, jsonset.Escape(n), nil, time.Time{})
+	}
+	if st := in.State; st != nil {
+		// A clock before the adoption cannot judge a date: the facts, the attempts and what needs no date stay.
+		dated := !now.Before(st.AdoptedAt.Add(-ClockSkewTolerance))
+		if !dated {
+			res.add(Critical, KindRoot, NameClockBefore, nil, time.Time{})
+		}
+		if err := res.judgeKey(st, now, dated); err != nil {
+			return nil, err
+		}
+		switch {
+		case in.ReportsUnreadable:
+			res.add(Notice, KindDrill, NameDrillsUnreadable, nil, time.Time{})
+		case dated:
+			if err := res.judgeRestore(st, in.Reports, now); err != nil {
+				return nil, err
+			}
+		}
+	} else if in.ReportsUnreadable {
+		res.add(Notice, KindDrill, NameDrillsUnreadable, nil, time.Time{})
+	}
+	res.countFiles(in.Reports)
+	notices := 0
+	switch {
+	case in.State != nil:
+		notices = in.State.HistoryNotices
+	case in.Err != nil:
+		notices = in.Err.Unverified.HistoryNotices
+	}
+	if notices > 0 {
+		res.Info = append(res.Info, Info{Code: InfoHistoryNotices, Count: notices})
+	}
+	slices.SortStableFunc(res.Findings, func(a, b Finding) int { return cmp.Compare(b.Level.rank(), a.Level.rank()) })
+	return res, nil
+}
+
+// addClosed notes the attempts that a closing record settled.
+func (r *Result) addClosed(list []personalstate.ClosedAttempt) {
+	for _, c := range list {
+		r.Closed = append(r.Closed, Closed{Ceremony: c.Ceremony, Reason: c.Reason, Set: c.Set})
+	}
+}
+
+// historyOf is the history facts as check history prints them.
+func historyOf(records int, last string) *History {
+	h := &History{Records: records}
+	if len(last) >= 8 {
+		h.EndEight = last[:8]
+	}
+	return h
+}
+
+// add appends a finding; a date is given with its time.
+func (r *Result) add(level Level, kind, name string, daysLeft *int, at time.Time) {
+	f := Finding{Level: level, Kind: kind, Name: name, DaysLeft: daysLeft}
+	if !at.IsZero() {
+		f.ExpiresAt = at.UTC().Format(time.RFC3339)
+	}
+	r.Findings = append(r.Findings, f)
+}
+
+// daysUntil is the whole days from now to at, rounded down, negative for a date that has passed. It is computed from whole seconds as integers,
+// so it is right for every date that a time can hold: a duration saturates at about 292 years.
+func daysUntil(now, at time.Time) *int {
+	const day = 24 * 60 * 60
+	secs := at.Unix() - now.Unix()
+	if at.Nanosecond() < now.Nanosecond() {
+		secs-- // the fraction of a second goes below the whole seconds: round down
+	}
+	days := secs / day
+	if secs%day < 0 {
+		days--
+	}
+	out := int(days)
+	return &out
+}
+
+// judgeKey makes the facts of the key and the findings of its end (record 0007, rule 18): notice within 6 calendar months, alert within
+// 3, critical within 30 days or past. A certificate that states no end and one that is revoked are critical. When dated is false (the clock
+// is before the adoption) no date is judged and only what needs no date is said.
+func (r *Result) judgeKey(st *personalstate.State, now time.Time, dated bool) error {
+	r.Key = &Key{Label: st.Label, Fingerprint: st.Fingerprint, Created: st.Created, End: st.End, HasEnd: st.HasEnd, UserIDs: slices.Clone(st.UserIDs)}
+	if st.Revoked {
+		r.add(Critical, KindRoot, NameKeyRevoked, nil, time.Time{})
+	}
+	if !st.HasEnd {
+		r.add(Critical, KindRoot, NameKeyNoEnd, nil, time.Time{})
+		return nil
+	}
+	if !dated {
+		return nil
+	}
+	m3, err := pki.AddMonths(now, 3)
+	if err != nil {
+		return fmt.Errorf("status: the clock gives a time that cannot be judged: %w", err)
+	}
+	m6, err := pki.AddMonths(now, 6)
+	if err != nil {
+		return fmt.Errorf("status: the clock gives a time that cannot be judged: %w", err)
+	}
+	end := st.End
+	switch {
+	case !end.After(now):
+		r.add(Critical, KindRoot, NameKeyEnded, daysUntil(now, end), end)
+	case !end.After(now.Add(Within30Days)):
+		r.add(Critical, KindRoot, NameKeyEnds, daysUntil(now, end), end)
+	case !end.After(m3):
+		r.add(Alert, KindRoot, NameKeyEnds, daysUntil(now, end), end)
+	case !end.After(m6):
+		r.add(Notice, KindRoot, NameKeyEnds, daysUntil(now, end), end)
+	}
+	return nil
+}
+
+// judgeRestore counts the reports of the restore check. A report counts only when it is valid, its outcome is passed, its fingerprint is
+// the verified fingerprint of the adopted key, its last digest is the digest of a record of this bundle's chain, and it did not finish after
+// the clock. The newest report that counts is a notice when the clock is after the date 13 calendar months after its finished_at; with none, there is
+// information until the clock is after the date 13 calendar months after the adoption, and then a notice. A newer report for this key that failed or is incomplete is a notice too.
+func (r *Result) judgeRestore(st *personalstate.State, reports *drills.Listing, now time.Time) error {
+	// counted is the newest report that counts; unsettled is the newest valid report for this key that is not passed. A report that does not
+	// count (its last digest is no record of this chain) never hides anything: it is neither of the two.
+	var counted, unsettled *time.Time
+	if reports != nil {
+		for _, e := range reports.Entries {
+			rep := e.Report
+			if rep == nil || rep.Fingerprint == "" || rep.Fingerprint != st.Fingerprint {
+				continue
+			}
+			at, err := time.Parse(time.RFC3339, rep.FinishedAt)
+			if err != nil || at.After(now) {
+				continue
+			}
+			switch {
+			case rep.Outcome != files.ReportPassed:
+				if unsettled == nil || at.After(*unsettled) {
+					unsettled = &at
+				}
+			case slices.Contains(st.Chain, rep.LastRecordSHA256) && (counted == nil || at.After(*counted)):
+				counted = &at
+			}
+		}
+	}
+	// One direction only: the date is 13 calendar months after the report (or after the adoption), the date that the finding prints, and a
+	// report is old when the clock is after that date. A date that no time can hold is not reached.
+	switch {
+	case counted != nil:
+		r.Restore = &Restore{FinishedAt: counted.UTC()}
+		due, ok, err := restoreDue(*counted)
+		if err != nil {
+			return err
+		}
+		if ok && now.After(due) {
+			r.add(Notice, KindDrill, NameDrillOld, daysUntil(now, due), due)
+		}
+	default:
+		due, ok, err := restoreDue(st.AdoptedAt)
+		if err != nil {
+			return err
+		}
+		if !ok || !now.After(due) {
+			r.Info = append(r.Info, Info{Code: InfoNoRestoreCheck})
+		} else {
+			r.add(Notice, KindDrill, NameDrillMissing, daysUntil(now, due), due)
+		}
+	}
+	if unsettled != nil && (counted == nil || unsettled.After(*counted)) {
+		r.add(Notice, KindDrill, NameDrillFailed, nil, time.Time{})
+	}
+	return nil
+}
+
+// restoreDue is the date 13 calendar months after from. It is not ok when that date is beyond the years that a time of a certificate holds,
+// and then no clock is after it.
+func restoreDue(from time.Time) (due time.Time, ok bool, err error) {
+	due, err = pki.AddMonths(from, RestoreDueMonths)
+	switch {
+	case err == nil:
+		return due, true, nil
+	case errors.Is(err, pki.ErrParams) && from.UTC().Year() >= 1 && from.UTC().Year() <= 9999:
+		return time.Time{}, false, nil
+	}
+	return time.Time{}, false, err
+}
+
+// countFiles says in one line how many files of drills/ are not valid reports, and how many names were not read; their names are never
+// shown.
+func (r *Result) countFiles(l *drills.Listing) {
+	if l == nil {
+		return
+	}
+	n := len(l.Other) + l.OtherOmitted
+	for _, e := range l.Entries {
+		if e.Report == nil {
+			n++
+		}
+	}
+	if n > 0 {
+		r.Info = append(r.Info, Info{Code: InfoDrillsNotReports, Count: n})
+	}
+	if l.Omitted > 0 {
+		r.Info = append(r.Info, Info{Code: InfoDrillsNotRead, Count: l.Omitted})
+	}
+}

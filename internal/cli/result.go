@@ -89,6 +89,12 @@ type Result struct {
 	Steps []StepState `json:"steps,omitempty"`
 	// Verdict is "passed" or "not-passed" for check restore (the member "verdict"); absent otherwise.
 	Verdict string `json:"verdict,omitempty"`
+	// NextSteps are the codes of what a person does after an adoption that completed, in the order that the text gives them (the member
+	// "next_steps"); absent for every other result.
+	NextSteps []string `json:"next_steps,omitempty"`
+	// Findings are the findings of status, highest level first (the member "findings"); it is there for status, as [] when there is
+	// none, and absent otherwise.
+	Findings *[]FindingRef `json:"findings,omitempty"`
 	// Report is the path in the bundle of the report that check restore wrote, drills/<time>-restore.json (the member "report");
 	// absent when no report was written.
 	Report string `json:"report,omitempty"`
