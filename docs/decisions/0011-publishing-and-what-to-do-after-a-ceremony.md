@@ -1,14 +1,14 @@
 # 0011 — ritueel changes only your bundle, sends out only a public OpenPGP key, and prints what to do after a ceremony
 
-**Status:** Accepted
+**Status:** Accepted; amended by 0014
 **Date:** 2026-11-13
 
 ## Decision
 
-1. ritueel changes only your bundle. The one thing it may send out is your public OpenPGP key, to the keyservers you list. For everything else it prints what to do.
+1. ritueel changes only your bundle. The one thing it may send out is your public OpenPGP key, to the keyservers of [record 0014](0014-ritueel-knows-two-keyservers.md). For everything else it prints what to do.
 2. Publishing is a separate command, run after a ceremony and never inside one, because the offline system has no network.
 3. The publish command runs as a separate process that never opens a card, and it is left out of the offline build.
-4. ritueel keeps a managed list of the keyservers to publish to, and sends to no other.
+4. ritueel sends only to the keyservers of the list that applies: the built-in one, or the person's own ([record 0014](0014-ritueel-knows-two-keyservers.md)).
 5. The keyserver step is shown in the page with its command, and the terminal sends after a typed confirmation. The page has no button, because a published user ID cannot be withdrawn and a browser extension could click it.
 6. After a ceremony ritueel prints what to do. For an OpenPGP key the optional last step is publishing it.
 
@@ -44,7 +44,6 @@ Only keyservers take a public key from anyone without an account, so publishing 
 - **Proposed.** What the send step does and refuses: the key rebuilt from the verified record in the bundle with third-party signatures stripped; after the send a read-back that compares what the server serves with the bundle; a refusal of a test root and while a ceremony runs; no token read; "nothing to send" when the server holds the same key ([#18](https://github.com/truvity/ritueel/issues/18)).
 - **Proposed.** No consent or state file kept by ritueel: the keyserver is the state, and a file could disagree with it ([#18](https://github.com/truvity/ritueel/issues/18)).
 - **Proposed.** No unattended uploads from a scheduler: no one has to be there, but an upload cannot be withdrawn, so each one needs a person's typed confirmation ([#18](https://github.com/truvity/ritueel/issues/18)).
-- **Proposed.** The list is a short keyservers block in ritueel.yaml, a wanted file (a person writes only wanted files: [record 0006](0006-bundle-history-and-trust-files.md), rule 5); `new` ships no default that sends; keys.openpgp.org and keyserver.ubuntu.com are commented examples; no built-in default list of keyservers, because a first run could send a key somewhere nobody chose ([#18](https://github.com/truvity/ritueel/issues/18)).
 - **Proposed.** A revocation also goes to a second kind of server (HKP), because one kind alone does not reach every user; a hard revocation is published beside the keyring file ([record 0009](0009-release-keys-and-the-keyring.md), rule 18) and only a soft one stays inside it ([record 0009](0009-release-keys-and-the-keyring.md), rule 19); the signature is not stored in the bundle or printed; the file is the one the holder keeps apart; its typed confirmation is stricter, 16 characters ([#18](https://github.com/truvity/ritueel/issues/18)).
 - **Proposed.** Two kinds of server (the keys.openpgp.org interface and HKP); the state of each server and address is not-sent, sent-unconfirmed, confirmed or failed; two roots of a company with one release address: keys.openpgp.org keeps one key per address, so ritueel warns, sends the newer root there and both to the other servers ([#18](https://github.com/truvity/ritueel/issues/18)).
 - **Proposed.** The printed list of next steps says for each step what changed, who needs it and how; its name (NEXT STEPS) is proposed ([#18](https://github.com/truvity/ritueel/issues/18)).

@@ -20,7 +20,7 @@ The guides, tool pages, specifications and research are written under `docs/` an
 | Intermediate ceremonies | Verify where an intermediate key lives, sign its certificate request, and bind its OpenPGP subkey. |
 | Trust files | CA bundles, signed root lists, SSH CA key lists and the public keyring file, which your own pipeline packages and publishes. |
 | Records | A hash-chained record of every ceremony. |
-| After a ceremony | A printed list of what to do next, and an optional upload of your public OpenPGP key to the keyservers you list (planned). |
+| After a ceremony | A printed list of what to do next, and an optional upload of your public OpenPGP key to two known keyservers or to your own list (planned). |
 | Personal OpenPGP | A primary key (an existing one may be adopted), daily subkeys on a card, and keyring upkeep. |
 | Teaching | The Learn section, and one guide per ritual and transition with drills on test keys (the guides are read here on GitHub). |
 | Guided mode and local page | A guided mode that asks line by line, and a read-only page on localhost. Nothing happens without your confirmation; the PIN and the touch stay on the card. |

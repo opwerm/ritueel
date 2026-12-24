@@ -7,7 +7,7 @@ sidebar:
 
 *Design phase. ritueel prints the list of next steps after an adoption of a person's own key that completed, and after nothing else; everything else on this page is not built. The command words are decided, and the flag, form and list names marked proposed are not ([record 0011](../decisions/0011-publishing-and-what-to-do-after-a-ceremony.md)). The commands of other tools below are for you to run by hand; ritueel runs none of them and holds no token. Use example names; the snippets are not tested.*
 
-The rule is short: ritueel changes only your bundle. The one thing it may send out is your public OpenPGP key, to the keyservers you list. For everything else it prints what to do. This page is that "what to do", one section for each place a ceremony's result goes.
+The rule is short: ritueel changes only your bundle. The one thing it may send out is your public OpenPGP key, to two known keyservers or to your own list. For everything else it prints what to do. This page is that "what to do", one section for each place a ceremony's result goes.
 
 ## What ritueel prints
 
@@ -28,7 +28,7 @@ After any other ceremony nothing is printed yet; the list is proposed: each line
 
 This is the one step ritueel does itself, and it is a separate command run after a ceremony, never inside one: the offline system has no network. The command word is `ritueel publish`; its flags, and the details of the steps below (the preview, the read-back, the refusals and the stricter confirmation for a revocation), are proposed. It runs as a separate process that never opens a card and never reads a token, and it is left out of the offline build.
 
-1. **List your keyservers** in `ritueel.yaml`, one of the wanted files you write (a `keyservers` block, proposed). There is no default that sends; the examples in the file are commented out.
+1. **Decide whether the built-in keyservers suit you:** keys.openpgp.org and keyserver.ubuntu.com ([record 0014](../decisions/0014-ritueel-knows-two-keyservers.md)). A `keyservers` block in `ritueel.yaml`, one of the wanted files you write, replaces them, and an empty one means that nothing is sent. The name of the block is proposed.
 2. **Read the preview.** It shows every user ID (a user ID without an address is marked: keys.openpgp.org drops it, the older kind of server keeps it), the subkeys, the fingerprint, the bundle and each server address. It says that what is published cannot be withdrawn.
 3. **Type the confirmation:** the first eight characters of the primary's fingerprint and the name of the server (proposed). Result: the key is sent, read back from the server and compared with what was sent. If the server already holds the same key, ritueel says there is nothing to send.
 
