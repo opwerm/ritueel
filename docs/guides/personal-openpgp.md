@@ -57,7 +57,7 @@ Planned: a signing subkey and an authentication subkey are born on each day-to-d
 
 ## Every year
 
-`ritueel apply` is meant to renew what is due: to bind the subkey again for another 13 months and to extend the primary key. Neither is built: a subkey on a card is not built, and the end of the primary stays as it was set at the adoption. `ritueel status` warns at 6 months, 3 months and 30 days before the adopted primary key ends. The warning at 60, 30 and 14 days before the binding ends is planned.
+`ritueel apply` is meant to renew what is due: to bind the subkey again for another 13 months and to extend the primary key. Neither is built as a step of its own. What is built: when you add a subkey and your primary key has ended, or would end before the subkey, the same ceremony extends the primary first. To choose the new end, write it as `valid_until` into `want/roots/openpgp.yaml` before you run `ritueel apply`, at most 36 months ahead. If that day is too early, ritueel takes the shortest extension that covers the subkey, and the plan shows it. `ritueel status` warns at 6 months, 3 months and 30 days before the adopted primary key ends. The warning at 60, 30 and 14 days before the binding ends is planned.
 
 ## Change your name or address
 

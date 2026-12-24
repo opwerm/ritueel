@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/fsx"
@@ -27,12 +28,14 @@ const changeBind = files.ChangeBindSubkey
 // reasons when a check gave one.
 const ReasonRequestRefused = "request-refused"
 
-// The reasons that a plan that binds subkeys gives in leaves_out. A delegation has the first two, a request the last two.
+// The reasons that a plan that binds subkeys gives in leaves_out. A delegation has the first two, the key bindLeftKey or bindLeftEnd, and a request the
+// last two.
 const (
 	bindLeftNoRequest    = "no request with the name of this delegation stands in requests/, so there is no subkey to bind"
 	bindLeftBound        = "an earlier ceremony bound the subkey of this delegation; its renewal and its replacement are built by a later version of ritueel"
 	bindLeftEncryption   = "an encryption subkey is built by a later version of ritueel"
 	bindLeftKey          = "a change of the user IDs, of the end or of the revocation reasons of the key is built by a later version of ritueel"
+	bindLeftEnd          = "the key ends after valid_until of the root file, and an earlier end is built by a later version of ritueel; write the day that the key ends into the root file"
 	bindLeftNoDelegation = "no wanted delegation has the name of this request"
 	bindLeftAnswered     = "an earlier ceremony bound the subkey of the delegation of this name"
 )
@@ -82,9 +85,10 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 	if on, _ := root.Encryption(); on {
 		leave(root.Name+"/"+leftOutEncryptionWord, bindLeftEncryption)
 	}
-	keyDiffers := wantedKeyDiffers(settings, root, keys[0], pf.userIDs, key)
-	if keyDiffers {
-		leave(root.Name+"/"+leftOutKeyWord, bindLeftKey)
+	found.keyDiffers, found.wantedEnd = wantedKeyDiffers(settings, root, pf.userIDs, key), keys[0].ValidUntil.Time()
+	keyLeft := keyLeftReason(found.keyDiffers, found.wantedEnd, key.End)
+	if keyLeft != "" {
+		leave(root.Name+"/"+leftOutKeyWord, keyLeft)
 	}
 	for _, name := range requests {
 		switch {
@@ -94,8 +98,8 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 			leave("requests/"+name, bindLeftAnswered)
 		}
 	}
-	if len(found.Applies) == 0 && keyDiffers {
-		return nil, fmt.Errorf("%w: the wanted files ask for other user IDs, another end or other revocation reasons than the adopted key has; a change of the key itself is not built yet; nothing was written", ErrNotBuilt)
+	if len(found.Applies) == 0 && keyLeft == bindLeftKey {
+		return nil, fmt.Errorf("%w: the wanted files ask for other user IDs, a later end or other revocation reasons than the adopted key has; a change of the key itself is not built yet; nothing was written", ErrNotBuilt)
 	}
 	found.Wanted = personalWanted(settings, root, pf)
 	for _, b := range found.binds {
@@ -132,10 +136,24 @@ func loadBindRequest(fsys fsx.FS, name string) (*handoff.Request, error) {
 	return req, nil
 }
 
-// wantedKeyDiffers says whether the wanted files ask for another state of the key itself than its certificate shows: the primary user ID, a user ID to
-// have or to retire, the end, or a reason for which a revocation is kept. A user ID of the key that no wanted file names is no difference, as for an adoption.
-func wantedKeyDiffers(s *wanted.Settings, root *wanted.Root, k wanted.Key, users *wanted.UserIDs, key *personalstate.State) bool {
-	if personText(*s.Person) != key.PrimaryUserID || !key.HasEnd || !k.ValidUntil.Time().Equal(key.End) {
+// keyLeftReason is the reason with which a change of the key itself is left out: differs is what [wantedKeyDiffers] says, wantedEnd the valid_until of the
+// root file and end the end of the key. It is "" when the key is as it is wanted. A key that ends later than wanted is a case of its own, since a ceremony
+// that extends the key leaves it so: nothing is asked for that a later version must do first.
+func keyLeftReason(differs bool, wantedEnd, end time.Time) string {
+	switch {
+	case differs || wantedEnd.After(end):
+		return bindLeftKey
+	case wantedEnd.Before(end):
+		return bindLeftEnd
+	}
+	return ""
+}
+
+// wantedKeyDiffers says whether the wanted files ask for another state of the key itself than its certificate shows, its end apart: the primary user ID, a
+// user ID to have or to retire, an end for a key that has none, or a reason for which a revocation is kept. A user ID of the key that no wanted file names
+// is no difference, as for an adoption.
+func wantedKeyDiffers(s *wanted.Settings, root *wanted.Root, users *wanted.UserIDs, key *personalstate.State) bool {
+	if personText(*s.Person) != key.PrimaryUserID || !key.HasEnd {
 		return true
 	}
 	if users != nil {

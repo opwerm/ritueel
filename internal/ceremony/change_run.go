@@ -160,7 +160,8 @@ func (r *run) prepareChange() (prep *changePrep, err error) {
 	return p, nil
 }
 
-// checkChangeClock holds the clock to the plan: not behind its ceremony time, not more than [MaxChangePlanAge] after it, and before the end of the key.
+// checkChangeClock holds the clock to the plan: not behind its ceremony time, and not more than [MaxChangePlanAge] after it. The end of the key needs no
+// look: after the ceremony the key lasts at least as long as the subkeys of the plan.
 func (r *run) checkChangeClock() error {
 	now, err := r.in.Env.now()
 	if err != nil {
@@ -173,16 +174,10 @@ func (r *run) checkChangeClock() error {
 	case now.Sub(p.Time) > MaxChangePlanAge:
 		return refused(ReasonPlanTooOld, "the plan was made at %s and the clock shows %s, which is more than %d hours later; make the plan again", timeText(p.Time), timeText(now), int(MaxChangePlanAge/time.Hour))
 	}
-	if end := p.changeKey().end; end != endNever {
-		t, err := time.Parse(time.RFC3339, end)
-		if err != nil || !t.After(now) {
-			return refused(ReasonKeyExpired, "the adopted key ends on %s and the clock shows %s, and a key that has ended signs nothing", jsonset.EscapeExact(end), timeText(now))
-		}
-	}
 	return nil
 }
 
-// changeKeyFacts are the facts of the adopted key that the plan of every change says.
+// changeKeyFacts are the facts of the adopted key that the plan of every change says; end is its end after the ceremony.
 type changeKeyFacts struct {
 	label, fingerprint, certSHA256, end string
 }
@@ -190,7 +185,7 @@ type changeKeyFacts struct {
 // changeKey returns the facts of the adopted key of the plan of a change, whatever the change is; it is empty for any other plan.
 func (p *PlanOut) changeKey() changeKeyFacts {
 	if p.Binds() {
-		return changeKeyFacts{label: p.Bindings.Label, fingerprint: p.Bindings.Fingerprint, certSHA256: p.Bindings.CertificateSHA256, end: p.Bindings.End}
+		return changeKeyFacts{label: p.Bindings.Label, fingerprint: p.Bindings.Fingerprint, certSHA256: p.Bindings.CertificateSHA256, end: p.Bindings.endAfter()}
 	}
 	return changeKeyFacts{}
 }

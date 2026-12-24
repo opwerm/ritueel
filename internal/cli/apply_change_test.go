@@ -145,6 +145,38 @@ func TestLaterCeremoniesOfEachKindOfAdoptedKeyThroughTheCommand(t *testing.T) {
 	}
 }
 
+// An RSA-4096 key that has ended is extended and then signs the new subkey, in one ceremony, and another program accepts what the subkey signed after the
+// old end. The plan-only run says so before anything is signed.
+func TestAKeyThatHasEndedIsExtendedByTheLaterCeremonyThroughTheCommand(t *testing.T) {
+	fx := acAdopt(t, exporttest.RSA4096)
+	c := acNew(t, fx)
+	c.now = time.Date(2029, 12, 1, 12, 0, 0, 0, time.UTC) // the key of the fixture ends on 2029-11-20
+	const ended = "critical: root key-ended: the adopted key ended on "
+	if s := c.do("status"); !strings.Contains(s.stdout, ended) {
+		t.Errorf("status of a key that has ended: (%d, %q, %q)", int(s.code), s.stdout, s.stderr)
+	}
+	if r := c.do("apply", "--key-dir", c.keys); r.code != ExitOK || !strings.HasPrefix(r.stdout, nothingToApply) {
+		t.Errorf("a key that has ended and no request: (%d, %q, %q)", int(r.code), r.stdout, r.stderr)
+	}
+	daily := c.ask("daily", "sign", "1001", "1")
+	p := c.do("apply", "--plan-only", "--key-dir", c.keys)
+	if p.code != ExitOK || !strings.Contains(p.stderr, "the key ended 2029-11-20T00:00:00Z") || !strings.Contains(p.stderr, "this ceremony extends the key first, and it then ends 2031-01-02T00:00:00Z") {
+		t.Errorf("the plan: (%d, %q, %q)", int(p.code), p.stdout, p.stderr)
+	}
+	c.now = c.now.Add(time.Minute)
+	c.bind()
+	if h := c.do("check", "history"); h.code != ExitOK || !strings.HasPrefix(h.stdout, "history: 2 ceremony records, end ") {
+		t.Errorf("check history: (%d, %q, %q)", int(h.code), h.stdout, h.stderr)
+	}
+	if s := c.do("status"); strings.Contains(s.stdout, ended) || !strings.Contains(s.stdout, ", ends 2031-01-02T00:00:00Z\n") || !strings.Contains(s.stdout, "  subkey "+daily.Fingerprint+": sign, made 2029-") {
+		t.Errorf("status: (%d)\n%s", int(s.code), s.stdout)
+	}
+	message, at := []byte("a commit"), c.now.Add(time.Hour)
+	if err := verifier.SQVVerify(t, c.cert("2"), daily.Sign(t, message, at), message, fx.fingerprint, at); err != nil {
+		t.Errorf("sqv refuses the new subkey under the extended key: %v", err)
+	}
+}
+
 // What the command line of a later ceremony refuses, with the exit code of each, and nothing written.
 func TestTheCommandLineOfALaterCeremony(t *testing.T) {
 	c := acNew(t, acAdopt(t, exporttest.P384))

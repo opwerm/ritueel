@@ -28,13 +28,24 @@ const tooManyDelegations = "a personal bundle holds at most 16 delegation files"
 // the application openpgp. The person of ritueel.yaml is the one primary user ID, so a user ID of the user IDs
 // file is not the person's own, and in particular does not retire it.
 func CheckPersonal(s *Settings, roots []*Root, delegations []*Delegation, cards []*Card, userIDs *UserIDs, now time.Time) error {
+	if now.IsZero() && s.Valid() && s.Personal && s.Person != nil {
+		return errorf(SettingsPath, 0, "there is no clock: the time to judge the keys against was not given")
+	}
+	return checkPersonal(s, roots, delegations, cards, userIDs, func(k Key) string { return k.ExpiryProblem(now) })
+}
+
+// CheckPersonalFiles is [CheckPersonal] without the judgement of the days on which the keys expire. It is for a bundle whose key is adopted: the root
+// file keeps the day of the adoption, which passes, and a key that has ended is extended by the ceremony that uses it.
+func CheckPersonalFiles(s *Settings, roots []*Root, delegations []*Delegation, cards []*Card, userIDs *UserIDs) error {
+	return checkPersonal(s, roots, delegations, cards, userIDs, func(Key) string { return "" })
+}
+
+// checkPersonal is the one body of both checks: dayProblem says what is wrong with the day a key expires, or "".
+func checkPersonal(s *Settings, roots []*Root, delegations []*Delegation, cards []*Card, userIDs *UserIDs, dayProblem func(Key) string) error {
 	if !s.Valid() || !s.Personal || s.Person == nil {
 		return errorf(SettingsPath, 0, "the settings of a personal bundle are needed to judge its wanted files, and these were not made by the reader")
 	}
-	if now.IsZero() {
-		return errorf(SettingsPath, 0, "there is no clock: the time to judge the keys against was not given")
-	}
-	root, err := personalRoot(roots, now)
+	root, err := personalRoot(roots, dayProblem)
 	if err != nil {
 		return err
 	}
@@ -62,8 +73,8 @@ func CheckPersonal(s *Settings, roots []*Root, delegations []*Delegation, cards 
 	return nil
 }
 
-// personalRoot returns the one root of a personal bundle after judging it and its keys.
-func personalRoot(roots []*Root, now time.Time) (*Root, error) {
+// personalRoot returns the one root of a personal bundle after judging it and its keys, the day of each with dayProblem.
+func personalRoot(roots []*Root, dayProblem func(Key) string) (*Root, error) {
 	for _, r := range roots {
 		if !r.Valid() {
 			return nil, errorf(RootsDir, 0, "a root file was not made by the reader")
@@ -87,7 +98,7 @@ func personalRoot(roots []*Root, now time.Time) (*Root, error) {
 		return nil, errorf(root.File.Path, 0, fmt.Sprintf("a root file of a personal bundle needs the member keys, with 1 to %d entries", MaxKeys))
 	}
 	for i, k := range root.keys {
-		if why := k.ExpiryProblem(now); why != "" {
+		if why := dayProblem(k); why != "" {
 			return nil, errorf(root.File.Path, k.line, fmt.Sprintf("keys[%d]: %s", i+1, why))
 		}
 	}

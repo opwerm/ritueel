@@ -27,6 +27,8 @@ const (
 type personalFiles struct {
 	delegations []*wanted.Delegation
 	userIDs     *wanted.UserIDs
+	// dayErr is the fault of the day on which the key expires, when the files hold no other. Find refuses it unless the bundle holds its adoption.
+	dayErr error
 }
 
 // findAdoption is the whole of Find for a personal bundle whose wanted files passed their checks and that is in

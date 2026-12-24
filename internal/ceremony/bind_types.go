@@ -30,8 +30,10 @@ type Bindings struct {
 	Algorithm   string `json:"algorithm"`
 	// CertificateSHA256 is the digest of the certificate that the subkeys are added to: the one that the newest completed record lists.
 	CertificateSHA256 string `json:"certificate_sha256"`
-	// End is the end of the adopted key, which this ceremony does not change: a time, or "never".
+	// End is the end of the adopted key before this ceremony: a time, or "never".
 	End string `json:"end"`
+	// Extension is there when the key has ended, or ends before a subkey of the plan: the ceremony then extends the key first.
+	Extension *KeyExtension `json:"extension,omitempty"`
 	// Subkeys are the subkeys in the order of the signatures.
 	Subkeys []PlanSubkey `json:"subkeys"`
 	// Writes are the names of the files that a run writes beside the ceremony folder.
@@ -54,7 +56,15 @@ type PlanSubkey struct {
 	Ends        string `json:"ends"`
 }
 
-// BindSignature is one signature of a plan that binds subkeys: the binding that the adopted key makes.
+// endAfter is the end of the adopted key after the ceremony: its new end when the ceremony extends it.
+func (b *Bindings) endAfter() string {
+	if b.Extension != nil {
+		return b.Extension.End
+	}
+	return b.End
+}
+
+// BindSignature is one signature of a plan that binds subkeys, made by the adopted key: a self-signature that extends the key, or a binding.
 type BindSignature struct {
 	N         int64  `json:"n"`
 	Kind      string `json:"kind"`
@@ -64,6 +74,8 @@ type BindSignature struct {
 	NotBefore string `json:"not_before"`
 	NotAfter  string `json:"not_after"`
 	TBSSHA256 string `json:"tbs_sha256"`
+	// Content is what a self-signature says; a binding has none.
+	Content *AdoptContent `json:"content,omitempty"`
 }
 
 // bindPlanDoc is the plan of a ceremony that binds subkeys as a typed value: exactly the members that [MakeBindingPlan] writes and [ReadPlanOut]
@@ -194,16 +206,7 @@ func (b *Bindings) check(t time.Time, sequence int64) error {
 	case len(b.Subkeys) == 0 || len(b.Subkeys) > wanted.MaxPersonalDelegations:
 		return fmt.Errorf("subkeys has 1 to %d entries", wanted.MaxPersonalDelegations)
 	}
-	if b.End != endNever {
-		end, err := planTime(b.End)
-		if err != nil {
-			return fmt.Errorf("end: %w", err)
-		}
-		if !end.After(t) {
-			return errors.New("the key has ended at the time of the ceremony")
-		}
-	}
-	seen := map[string]bool{b.Fingerprint: true}
+	seen, last := map[string]bool{b.Fingerprint: true}, time.Time{}
 	for i, s := range b.Subkeys {
 		created, cerr := planTime(s.Created)
 		ends, eerr := planTime(s.Ends)
@@ -224,6 +227,33 @@ func (b *Bindings) check(t time.Time, sequence int64) error {
 			return fmt.Errorf("subkeys[%d]: created or ends", i+1)
 		}
 		seen[s.Fingerprint] = true
+		if ends.After(last) {
+			last = ends
+		}
+	}
+	return b.checkEnd(t, last)
+}
+
+// checkEnd holds the end of the adopted key to the subkeys, the last of which ends at last: a key that ends before it is extended, and no other key is.
+func (b *Bindings) checkEnd(t, last time.Time) error {
+	if b.End == endNever {
+		if b.Extension != nil {
+			return errors.New("a key with no end is not extended")
+		}
+		return nil
+	}
+	end, err := planTime(b.End)
+	if err != nil {
+		return fmt.Errorf("end: %w", err)
+	}
+	if b.Extension == nil {
+		if end.Before(last) {
+			return errors.New("the key ends before a subkey and is not extended")
+		}
+		return nil
+	}
+	if err := b.Extension.check(t, end, last); err != nil {
+		return fmt.Errorf("extension: %w", err)
 	}
 	return nil
 }
@@ -258,21 +288,27 @@ func (d *bindPlanDoc) checkWanted() (string, error) {
 	return root, nil
 }
 
-// checkSubkeyLists holds applies, inputs and signatures to the subkeys: one change and one signature for each, in its order, and the two files of each request, in
-// path order.
+// checkSubkeyLists holds applies, inputs and signatures to the subkeys: one change and one signature for each, in its order, after the signatures of an
+// extension, and the two files of each request, in path order.
 func (d *bindPlanDoc) checkSubkeyLists(t time.Time) error {
-	subs := d.Bindings.Subkeys
-	if len(d.Applies) != len(subs) || len(d.Signatures) != len(subs) {
-		return errors.New("applies and signatures have one entry for each subkey")
+	subs, before := d.Bindings.Subkeys, 0
+	if x := d.Bindings.Extension; x != nil {
+		var err error
+		if before, err = x.checkSignatures(d.Signatures, d.Bindings.Label, d.Bindings.Fingerprint, t); err != nil {
+			return err
+		}
+	}
+	if len(d.Applies) != len(subs) || len(d.Signatures) != before+len(subs) {
+		return errors.New("applies and signatures have one entry for each subkey, and signatures those of an extension before them")
 	}
 	var inputs []string
 	for i, s := range subs {
 		if d.Applies[i] != (Change{Change: changeBind, Object: leftOutDelegationPrefix + s.Delegation}) {
 			return fmt.Errorf("applies[%d] is not the binding of the subkey at that place", i+1)
 		}
-		sig := d.Signatures[i]
-		if !files.IsDigest(sig.TBSSHA256) || sig != (BindSignature{N: int64(i) + 1, Kind: files.KindSubkeyBinding, Subject: s.Request, Key: d.Bindings.Fingerprint, SigType: sigTypeSubkeyBinding, NotBefore: timeText(t), NotAfter: s.Ends, TBSSHA256: sig.TBSSHA256}) {
-			return fmt.Errorf("signatures[%d] is not the binding of the subkey at that place", i+1)
+		sig := d.Signatures[before+i]
+		if !files.IsDigest(sig.TBSSHA256) || sig != (BindSignature{N: int64(before+i) + 1, Kind: files.KindSubkeyBinding, Subject: s.Request, Key: d.Bindings.Fingerprint, SigType: sigTypeSubkeyBinding, NotBefore: timeText(t), NotAfter: s.Ends, TBSSHA256: sig.TBSSHA256}) {
+			return fmt.Errorf("signatures[%d] is not the binding of the subkey at that place", before+i+1)
 		}
 		inputs = append(inputs, requestPath(s.Request, handoff.FileProof), requestPath(s.Request, handoff.FileSubkey))
 	}
@@ -317,7 +353,7 @@ func bindLeftOutPlace(l LeftOut, rootName string) (stage int, name string, ok bo
 	case rootName + "/" + leftOutEncryptionWord:
 		return 1, "", l.Reason == bindLeftEncryption
 	case rootName + "/" + leftOutKeyWord:
-		return 2, "", l.Reason == bindLeftKey
+		return 2, "", l.Reason == bindLeftKey || l.Reason == bindLeftEnd
 	}
 	if n, found := strings.CutPrefix(l.Object, "requests/"); found {
 		return 3, n, fsx.CheckName(n) == nil && (l.Reason == bindLeftNoDelegation || l.Reason == bindLeftAnswered)

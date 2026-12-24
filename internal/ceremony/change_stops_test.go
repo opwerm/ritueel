@@ -25,7 +25,16 @@ type cgCalls struct {
 
 func cgBaseline(t *testing.T) cgCalls {
 	t.Helper()
+	return cgBaselineAt(t, time.Time{})
+}
+
+// cgBaselineAt is cgBaseline at another clock than the one of the kit, when now is not the zero time.
+func cgBaselineAt(t *testing.T, now time.Time) cgCalls {
+	t.Helper()
 	w := cgNew(t)
+	if !now.IsZero() {
+		w.now = now
+	}
 	w.request("daily", "sign")
 	var c cgCalls
 	w.clockHook = func() *time.Time {

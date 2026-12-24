@@ -83,7 +83,7 @@ The encryption subkey is the exception: it is X25519, made in software, loaded o
 | A wanted delegation file for a key on a day-to-day card, then `ritueel apply` | Not built. One ceremony: the card makes the subkey of the delegation, with its capability, and its back-signature, the primary binds it, and the certificate is rebuilt. The card is the only one connected, or the one named with `--with`. It writes the request and the proof into `requests/` like any requester, then answers them. | Yes |
 | An edit of the wanted user IDs, then `ritueel apply` | One ceremony: the primary certifies the new user ID, and the old user ID gets a revocation that says it is no longer valid (record 0008, rule 16). The fingerprint and all trust stay. The certificate is rebuilt. Proposed: it also makes the new user ID primary, and the file of the user IDs is open ([issue #18](https://github.com/truvity/ritueel/issues/18)). | Yes |
 
-Everything else is planned: `ritueel apply` renews the binding when it is due, 60 days before its end date; renewing the end of the primary is not built; `status` warns at 60, 30 and 14 days for the binding, which is not built; it warns at 6 months, 3 months and 30 days before the adopted key ends, which is built ([the command](/reference/cli/#built-so-far)); and the reasons in the wanted root file and `check material` work as for a root. `check restore` is built for the adopted key ([the check](/reference/drill/#the-restore-check)).
+Everything else is planned: `ritueel apply` renews the binding when it is due, 60 days before its end date; renewing the end of the primary alone is not built, and a ceremony that adds a subkey extends the primary when that subkey needs it; `status` warns at 60, 30 and 14 days for the binding, which is not built; it warns at 6 months, 3 months and 30 days before the adopted key ends, which is built ([the command](/reference/cli/#built-so-far)); and the reasons in the wanted root file and `check material` work as for a root. `check restore` is built for the adopted key ([the check](/reference/drill/#the-restore-check)).
 
 ### The ceremony of a day-to-day subkey
 
@@ -167,7 +167,7 @@ Then the run writes, in this order: the plan folder `history/<ceremony>/` (for a
 | 3 | `files-stand` | A file stands under `roots/` or `trust/` that no record lists, in a bundle with no completed adoption. |
 | 3 | `ceremony-kind` | The bundle holds a ceremony record that is not the adoption of a key or a change of that key. |
 | 3 | `key-state` | The bundle holds a completed adoption, and the files of its key are not what the record says. |
-| 1 | (not built) | The bundle holds a completed adoption, and the wanted files ask for a change of the key itself: its user IDs, its end, or the reasons of its revocations. Nothing is written. Adding a subkey is [below](/reference/personal-openpgp/#adding-a-subkey-made-elsewhere). |
+| 1 | (not built) | The bundle holds a completed adoption, and the wanted files ask for nothing else than a change of the key itself: its user IDs, a later end, or the reasons of its revocations. Nothing is written. Adding a subkey is [below](/reference/personal-openpgp/#adding-a-subkey-made-elsewhere). |
 | 3 | `plan-stale`, `plan-version`, `plan-used`, `clock-behind` | As for any saved plan ([the ceremony files](/reference/ceremony-record/#the-plan-digest-and-the-confirmation)). |
 | 4 | `key-dir`, `key-exists` | The key directory is missing, is not a folder, or lies in the bundle or its work tree (`key-dir`); or it was used already: it holds a key file, a revocation file, or a removal authorisation (`key-exists`). |
 | 4 | `wrong-passphrase` | The passphrase did not open the exported file, or the file is damaged. A terminal allows three tries; a descriptor one. |
@@ -202,13 +202,19 @@ Proposed: the request has the name of its delegation, and nothing else joins the
 
 When nothing is left to do, `apply` says `nothing to apply` and exits 0.
 
-A run checks the state of the bundle first. Then it holds the wanted files and the requests to the plan, and makes the plan again. It looks for the key file in the key directory, shows the plan and takes the confirmation. Last it asks for the one passphrase of the key file. Everything up to here leaves nothing behind, a wrong passphrase included. Then it writes the plan folder of a direct run, the attempt and the journal; makes the signatures; writes the transcript and the trust set `trust/<n>-<8 characters>/`, with the certificate in its two forms; and writes the ceremony record last. Every packet of the certificate before it stays as it was, and the new ones follow. A subkey ends 13 calendar months after the ceremony. The end of the primary does not move, and the plan says so when a subkey would outlive it. `roots/` is not changed, and the key directory is only read, so its copies stay good.
+A run checks the state of the bundle first. Then it holds the wanted files and the requests to the plan, and makes the plan again. It looks for the key file in the key directory, shows the plan and takes the confirmation. Last it asks for the one passphrase of the key file. Everything up to here leaves nothing behind, a wrong passphrase included. Then it writes the plan folder of a direct run, the attempt and the journal; makes the signatures; writes the transcript and the trust set `trust/<n>-<8 characters>/`, with the certificate in its two forms; and writes the ceremony record last. Every packet of the certificate before it stays as it was, and in its order; the new packets stand beside them. A subkey ends 13 calendar months after the ceremony. `roots/` is not changed, and the key directory is only read, so its copies stay good.
+
+**The end of the primary.** A primary that has ended, or that ends before a new subkey would, is extended first, in the same ceremony. The key signs each of its live user IDs again with the new end, and its direct-key signature when it has one. Then it binds the subkeys. The plan shows the old end and the new end, and lists those signatures before the bindings. The user IDs, the preferences and the revocations of the key do not change. A primary that lasts as long as the new subkeys keeps its end, and so does one with no end.
+
+The new end is `valid_until` of the root file, when that day covers the new subkeys. It is at most 36 months ahead (`expiry-bound`). Proposed: when `valid_until` is too early, the new end is the first day that covers them, which is the shortest extension. The plan then leaves out `<root>/key`, because the key ends after `valid_until`; write the new end into the root file. A later `valid_until` with no subkey to add is a change of the key itself, which is not built. After the adoption, a `valid_until` that has passed is no fault of the root file.
 
 | Exit code | Reason | When |
 |---|---|---|
 | 3 | `request-refused` | The request is not whole, or a check of the contract refuses it. The code of the contract follows in `reasons`. |
 | 3 | `binding-refused` | The certificate has the key already, two requests are for one subkey, or the certificate has no room for it. |
-| 3 | `key-revoked`, `key-expired` | The adopted key is revoked, or it has ended. |
+| 3 | `key-revoked` | The adopted key is revoked. |
+| 3 | `expiry-bound` | The key must be extended, and `valid_until` is more than 36 months ahead. |
+| 3 | `extension-refused` | The key must be extended, and its new self-signatures cannot be planned. The text says why. |
 | 3 | `time-before-key` | The clock is not after the newest signature of the key. |
 | 3 | `wanted-changed` | A wanted file is not the copy that the plan lists, or the bundle no longer asks for this change. |
 | 3 | `plan-stale` | The end of the history, the trust set, the certificate or a request file is not the one that the plan was made from. |

@@ -196,6 +196,13 @@ func (e *Extension) UserAttributes() int { return e.userAttributes }
 // kept live one or a new one; a missing or unfit template; ResignWeakDirect wrongly set or missing; a retirement
 // that names no live user ID; a result with no live user ID; a reason outside the four.
 func ExtendAdopted(rnd io.Reader, a *AdoptedIssuer, p AdoptionParams) (*Extension, error) {
+	return ExtendAdoptedEach(rnd, a, p, nil)
+}
+
+// ExtendAdoptedEach is [ExtendAdopted] for a ceremony that counts each signature before the next one is made (record 0005,
+// rule 10): each is called with the entry of the plan and the addition, right after the signature was made and checked, and
+// an error of it ends the work with that error and no extension. A nil each counts nothing.
+func ExtendAdoptedEach(rnd io.Reader, a *AdoptedIssuer, p AdoptionParams, each func(PlannedSignature, Addition) error) (*Extension, error) {
 	if a == nil || a.ident == nil {
 		return nil, fail(ErrParams, "there is no issuer")
 	}
@@ -211,6 +218,11 @@ func ExtendAdopted(rnd io.Reader, a *AdoptedIssuer, p AdoptionParams) (*Extensio
 		add, err := a.signPlanned(rnd, ps)
 		if err != nil {
 			return nil, err
+		}
+		if each != nil {
+			if err := each(ps.clone(), add); err != nil {
+				return nil, err
+			}
 		}
 		ext.additions = append(ext.additions, add)
 	}

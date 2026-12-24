@@ -11,15 +11,32 @@ import (
 // (record 0005, rules 22 and 27). The words are Proposed.
 const AcceptedChangeLimit = "The adopted key is a file. Anyone who copies the key file and learns its passphrase can sign as you, and nothing records it. Run this only on the offline system, booted from a read-only system made for the purpose: ritueel cannot check which machine this is, and keeping the rule is yours."
 
-// bindingWords returns the plan of a ceremony that binds subkeys in words, one string a line, printable ASCII: the ceremony; the key; the trust set that
-// it follows and the one that it writes; each subkey; what is said of a key in a file and of a subkey that outlives the key; the signatures; what the
-// ceremony does not do; what it leaves out; the files; the limit; and last the plan digest. Every text that is not fixed words is escaped.
+// bindingWords returns the plan of a ceremony that binds subkeys in words, one string a line, printable ASCII: the ceremony; the key, and its extension; the trust set that
+// it follows and the one that it writes; each subkey; what is said of a key in a file; the signatures; what the ceremony does not do; what it leaves out; the files; the limit; and last the plan digest. Every text that is not fixed words is escaped.
 func (p *PlanOut) bindingWords() []string {
 	b, esc := p.Bindings, jsonset.EscapeExact
 	lines := []string{
 		fmt.Sprintf("ceremony %s, made at %s, by ritueel %s (%s)", esc(p.Name), timeText(p.Time), esc(p.Program.Version), esc(p.Program.OSArch)),
 		fmt.Sprintf("adds %s to the adopted key %s of the bundle: %s, fingerprint %s", plural(int64(len(b.Subkeys)), "subkey", "subkeys"), esc(b.Label), jsonset.Escape(b.Algorithm), groupedFingerprint(b.Fingerprint)),
-		"the key ends " + esc(b.End) + ", and this ceremony does not change that",
+	}
+	if x := b.Extension; x != nil {
+		verb := "ends"
+		if b.End <= timeText(p.Time) { // two times of one form
+			verb = "ended"
+		}
+		lines = append(lines, fmt.Sprintf("the key %s %s, which is before its new subkeys end: this ceremony extends the key first, and it then ends %s", verb, esc(b.End), esc(x.End)))
+		for i, u := range x.UserIDs {
+			text := `"` + u.Text + `"`
+			if u.Escaped != "" {
+				text = esc(u.Escaped) + " (shown escaped)"
+			}
+			if u.Primary {
+				text += ", the primary user ID"
+			}
+			lines = append(lines, fmt.Sprintf("the key signs its user ID %d again, with the new end: %s", i+1, text))
+		}
+	} else {
+		lines = append(lines, "the key ends "+esc(b.End)+", and this ceremony does not change that")
 	}
 	if p.Plan != nil && p.Plan.TrustSequence != nil {
 		lines = append(lines, fmt.Sprintf("follows trust set number %d, whose certificate has the digest %s, and writes trust set number %d", p.Plan.BaseSequence, esc(prefixOf(b.CertificateSHA256)), *p.Plan.TrustSequence))
@@ -31,18 +48,19 @@ func (p *PlanOut) bindingWords() []string {
 		if s.Store == string(handoff.StoreSoftware) {
 			lines = append(lines, fmt.Sprintf("subkey %d: its request says that the private key is in a file; nothing proves that it is on the card %s, and whoever has the file can use it", i+1, esc(s.Card)))
 		}
-		// the two texts are times of one form, so their order is the order of the times
-		if b.End != endNever && s.Ends > b.End {
-			lines = append(lines, fmt.Sprintf("subkey %d: it ends after the key, and no program uses it after %s unless the end of the key is moved first", i+1, esc(b.End)))
-		}
 	}
 	lines = append(lines, fmt.Sprintf("signatures: %d, each fixed now; the key will sign exactly the bytes whose digest is shown", len(p.BindSignatures)))
 	for _, s := range p.BindSignatures {
 		lines = append(lines, fmt.Sprintf("signature %d: %s of %s, valid from %s to %s, signs the bytes with the digest %s", s.N, esc(s.Kind), esc(s.Subject), esc(s.NotBefore), esc(s.NotAfter), esc(s.TBSSHA256)))
+		if s.Content != nil {
+			lines = append(lines, fmt.Sprintf("signature %d says: %s", s.N, contentWords(s.Content)))
+		}
 	}
-	lines = append(lines,
-		"touches: 0",
-		"every packet of the certificate stays as it is, and the new ones follow it; no user ID, no end and no revocation is changed, no private key of a subkey is seen, and nothing is published")
+	stays := "every packet of the certificate stays as it is, and the new ones follow it; no user ID, no end and no revocation is changed"
+	if b.Extension != nil {
+		stays = "every packet of the certificate stays as it is, and the new ones are added to it; no user ID is added or retired, and no revocation is changed"
+	}
+	lines = append(lines, "touches: 0", stays+", no private key of a subkey is seen, and nothing is published")
 	for _, w := range b.Writes {
 		lines = append(lines, "writes "+esc(w))
 	}

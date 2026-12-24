@@ -17,14 +17,9 @@ import (
 	"ritueel.id/ritueel/internal/wanted"
 )
 
-// The reason codes of a key that binds no subkey (exit code 3), beside [ReasonKeyRevoked] and [ReasonTimeBeforeKey].
-const (
-	// ReasonKeyExpired is an adopted key that has ended by the ceremony time of the plan.
-	ReasonKeyExpired = "key-expired"
-	// ReasonBindingRefused is a subkey that passed the checks of the hand-off contract and that cannot be added to the certificate of the key: it has the
-	// key already, or it has no room for it.
-	ReasonBindingRefused = "binding-refused"
-)
+// ReasonBindingRefused is a subkey that passed the checks of the hand-off contract and that cannot be added to the certificate of the key: it has the key
+// already, or it has no room for it (exit code 3, beside [ReasonKeyRevoked] and [ReasonTimeBeforeKey]).
+const ReasonBindingRefused = "binding-refused"
 
 // ChangeInputs is what the plan of a change of the adopted key needs beside the bundle.
 type ChangeInputs struct {
@@ -38,6 +33,8 @@ type boundPlan struct {
 	out    *PlanOut
 	params []openpgp.AdoptedBindParams
 	key    *openpgp.ForeignKey
+	// extend is the extension of the key that is signed first, nil when the key is not extended.
+	extend *extensionPlan
 }
 
 // MakeBindingPlan builds the plan of a ceremony that binds subkeys, made elsewhere, under the adopted key, from a Found that [Find] made with the change
@@ -45,8 +42,8 @@ type boundPlan struct {
 // plans each binding with the code that signs it later, so that the plan lists the digest of the exact bytes of every signature. It reads the clock once,
 // needs no key and asks for no passphrase, and writes nothing. No plan is returned with an error.
 //
-// The plan says no word about the end of the adopted key: extending it is another change. A subkey that ends after the key is planned all the same, and
-// the words of the plan say so.
+// A key that has ended, or that ends before a subkey of the plan, is extended first in the same ceremony ([KeyExtension]): its new self-signatures come
+// before the bindings, and the plan and its words say the new end. A key that lasts long enough keeps its end.
 func MakeBindingPlan(ctx context.Context, f *Found, in ChangeInputs, env Env) (*PlanOut, error) {
 	b, err := makeBindingPlan(ctx, f, in, env)
 	if err != nil {
@@ -101,23 +98,41 @@ func makeBindingPlan(ctx context.Context, f *Found, in ChangeInputs, env Env) (*
 		doc.Wanted = append(doc.Wanted, files.FileRef{Path: w.Path, SHA256: files.Digest(w.Data)})
 	}
 	out := &boundPlan{key: fk}
-	for i, b := range f.binds {
+	var needed time.Time // the end of the subkey that ends last
+	for _, b := range f.binds {
 		sub, sig, params, err := planOneBinding(ctx, f, b, in, fk, t)
 		if err != nil {
 			return nil, err
+		}
+		ends, err := planTime(sub.Ends)
+		if err != nil {
+			return nil, ownErr(err, "the end of a subkey cannot be read again; nothing was written")
+		}
+		if ends.After(needed) {
+			needed = ends
 		}
 		for _, s := range doc.Bindings.Subkeys {
 			if s.Fingerprint == sub.Fingerprint {
 				return nil, refused(ReasonBindingRefused, "the requests %s and %s are for one subkey", jsonset.EscapeExact(s.Request), jsonset.EscapeExact(sub.Request))
 			}
 		}
-		sig.N = int64(i) + 1
 		doc.Bindings.Subkeys = append(doc.Bindings.Subkeys, sub)
 		doc.Signatures = append(doc.Signatures, sig)
 		for suffix, data := range b.request.Files {
 			doc.Inputs = append(doc.Inputs, files.FileRef{Path: requestPath(b.request.Stem, suffix), SHA256: files.Digest(data)})
 		}
 		out.params = append(out.params, params)
+	}
+	if out.extend, err = planExtension(st, fk, f.Root, f.wantedEnd, needed, t); err != nil {
+		return nil, err
+	}
+	if x := out.extend; x != nil {
+		doc.Bindings.Extension = x.doc
+		doc.Signatures = append(slices.Clone(x.sigs), doc.Signatures...)
+		doc.LeavesOut = f.leavesOutAfter(x.end)
+	}
+	for i := range doc.Signatures {
+		doc.Signatures[i].N = int64(i) + 1
 	}
 	slices.SortFunc(doc.Inputs, func(x, y files.FileRef) int { return strings.Compare(x.Path, y.Path) })
 	raw, err := canonjson.Marshal(doc)
@@ -131,7 +146,7 @@ func makeBindingPlan(ctx context.Context, f *Found, in ChangeInputs, env Env) (*
 }
 
 // bindingKey reads the certificate of the adopted key against the digest that the newest record lists, and refuses a key that binds nothing at t: one
-// that is revoked, one that has ended, and one with a signature that is not older than the ceremony.
+// that is revoked, and one with a signature that is not older than the ceremony. A key that has ended is not refused: the ceremony extends it.
 func bindingKey(f *Found, t time.Time) (*openpgp.ForeignKey, error) {
 	st := f.Key
 	held, err := openpgp.ParseHeldDigest(st.CertificateSHA256)
@@ -146,8 +161,6 @@ func bindingKey(f *Found, t time.Time) (*openpgp.ForeignKey, error) {
 	switch {
 	case st.Revoked || fk.Primary.Revoked || basis.Revoked:
 		return nil, refused(ReasonKeyRevoked, "the adopted key is revoked, and a revoked key binds no subkey")
-	case st.HasEnd && !st.End.After(t):
-		return nil, refused(ReasonKeyExpired, "the adopted key ended on %s, and a key that has ended binds no subkey", timeText(st.End))
 	case !t.After(basis.Newest) || t.Before(fk.Primary.Created):
 		return nil, refused(ReasonTimeBeforeKey, "the ceremony time %s is not after the newest signature of the key (%s): run it a second later, or check the clock of this machine", timeText(t), timeText(basis.Newest))
 	}
