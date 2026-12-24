@@ -2,10 +2,12 @@
 // version 3.4.1). It is the code that speaks to a card, in internal/smartcard; package internal/cards
 // is a different thing, the reader of the card files of a bundle, and the two share nothing.
 //
-// This is the foundation of the package: the [Transport] that the layer needs from a reader, the
-// [Session] that owns one, and the one function through which every command goes, send. Nothing
-// here selects the application or reads or writes a data object; the commands come in later pieces.
-// What is here is what no later piece can get around:
+// The foundation of the package is the [Transport] that the layer needs from a reader, the [Session] that
+// owns one, and the one function through which every command goes, send. On it stand [Open], which selects the
+// application and holds the card to the serial number that the caller names, and the reads of a session:
+// [Session.Identity], [Session.Firmware], [Session.KeySlots], [Session.PINTries] and
+// [Session.TouchSettings]. Nothing here writes, sends a PIN or uses a key yet; those commands are on the
+// list below and come in later pieces. What no piece can get around:
 //
 //   - A list of the commands that this layer may ever send (the table in allowlist.go), as data. A command that is
 //     not in the list is refused before anything reaches the transport ([ErrNotAllowed]); a command
@@ -39,6 +41,9 @@
 // firmware sends it with an outer length that is two bytes longer than its data, and the strict reader
 // of package tlv refuses that. That piece needs a tolerant reading of that one object, and of no other.
 //
-// The package imports no transport and opens no device; the reader is given as a [Transport], and
-// the tests use a scripted one.
+// No real card has answered this package yet. Its tests run against scripted answers and against the model
+// card of package openpgpcardtest, whose package comment lists what a real card must confirm.
+//
+// The package imports no transport and opens no device; the reader is given as a [Transport]. Package
+// usbreader is the one over USB.
 package openpgpapp

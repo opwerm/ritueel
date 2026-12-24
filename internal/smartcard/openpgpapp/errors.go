@@ -33,6 +33,19 @@ var (
 	// ErrMalformedResponse marks a response of fewer than two bytes: no status word. It is the
 	// cause inside a [*LostError].
 	ErrMalformedResponse = errors.New("openpgpapp: the response has no status word")
+	// ErrBadSerial marks a serial number that names no card: not decimal digits, zero, or too long. No
+	// card was asked.
+	ErrBadSerial = errors.New("openpgpapp: not a serial number of a card")
+	// ErrWrongSerial marks a card whose serial number is not the one that was asked for. It got the
+	// selection of the application and the read of its identifier, and nothing else.
+	ErrWrongSerial = errors.New("openpgpapp: the card has another serial number")
+	// ErrNoExtended marks a card or a reader that takes no extended lengths, where the caller needs them.
+	ErrNoExtended = errors.New("openpgpapp: extended lengths are needed")
+	// ErrNoFirmware marks a card of a maker whose firmware version the layer cannot ask for.
+	ErrNoFirmware = errors.New("openpgpapp: the card's maker has no command for the firmware version")
+	// ErrUnexpectedData marks a data object that is not of the form that the card specification gives. The
+	// text names the object and never shows a byte of it. The session goes on.
+	ErrUnexpectedData = errors.New("openpgpapp: the card gave data of an unexpected form")
 )
 
 // StatusError is the answer of the card when it is not success: a final status word. Op is the name of
