@@ -23,7 +23,7 @@
 
 13. The firmware floor for a root card is 5.7.4: older firmware cannot hold a root.
 14. PIN, PUK and management key are changed from factory values before any key is born. The holder sets each root card's PIN with the maker's tool. ritueel reads whether they are still factory values and refuses if so, never guesses a PIN to find out, and refuses a card that cannot report them.
-15. Adoption, on the workstation only, replaces the management key by a random one that needs a touch, and seals it in the bundle (one file per card, to the key file's recipients); nothing else is accepted for a root card. The PUK, and a day-to-day card's OpenPGP Admin PIN, are random and sealed the same way. The holder remembers only the PINs typed.
+15. Adoption, on the workstation only, replaces the management key by a random one that needs a touch, and seals it in the bundle (one file per card, to the key file's recipients); nothing else is accepted for a root card. The PUK, and a day-to-day card's OpenPGP Admin PIN, are random and sealed the same way. Each new secret is sealed and flushed to disk first and set on the card after that, so a stop between the two never leaves a card whose secret nobody has. The holder remembers only the PINs typed.
 16. The one-time-code (OTP) application is switched off on the root and day-to-day cards ritueel adopts; on a server card ritueel changes nothing; on a rehearsal card it may switch it off.
 17. A card that holds real root keys is never reset; a half-born key is removed by deleting that one slot. A used root slot carries a placeholder certificate that tools looking for empty slots skip.
 
@@ -87,4 +87,4 @@ Each card makes its own keys, so no copy exists and each key can be attested at 
 - **Proposed.** The plan takes the lowest empty row ([#11](https://github.com/truvity/ritueel/issues/11)).
 - **Proposed.** The severity of an undeclared occupied row, and whether it blocks a ceremony or sets an exit code, are open ([#11](https://github.com/truvity/ritueel/issues/11)).
 - **Proposed.** Whether an adoption leaves a ceremony record; whether an adoption is a plan of its own applied before the plan that makes keys, or a first step of that plan ([#144](https://github.com/truvity/ritueel/issues/144)).
-- **Proposed.** The order of sealing the new secrets and setting them on the card, and which sealed file is the current one after a stop ([#144](https://github.com/truvity/ritueel/issues/144)).
+- **Proposed.** Which sealed file is the current one after a stop between the sealing and the card, and how many tries a check of a card secret may use then ([#144](https://github.com/truvity/ritueel/issues/144)).
