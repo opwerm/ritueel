@@ -14,7 +14,8 @@ import (
 var pageOrder = []string{
 	"chain-broken", "fork", "record-off-chain", "record-not-canonical", "record-version-unknown",
 	"record-invalid", "transcript-digest", "file-digest", "file-missing", "trust-set-unlisted",
-	"unfinished-ceremony", "anchor-unknown", "root-returns", "trust-sequence", "personal-set-invalid", "unexpected-name", "unexpected-file",
+	"unfinished-ceremony", "anchor-unknown", "root-returns", "trust-sequence", "personal-set-invalid", "personal-set-continuity",
+	"unexpected-name", "unexpected-file",
 }
 
 func TestCodesAreTheNamesOfThePageInTheOrderOfThePage(t *testing.T) {
@@ -210,6 +211,11 @@ var codeCases = []codeCase{
 			return b, []wf{{PersonalSetInvalid, "trust/" + r.set}}
 		},
 		reasons: []Code{PersonalSetInvalid}, records: 1,
+	},
+	{
+		name:    "personal-set-continuity: the set of a later ceremony is of another key",
+		build:   pcBroken,
+		reasons: []Code{PersonalSetContinuity}, records: 2,
 	},
 	{
 		name: "root-returns: a root key that left the root list is on a later list",

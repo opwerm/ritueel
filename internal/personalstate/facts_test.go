@@ -22,11 +22,18 @@ func recOf(command, outcome string, applied ...map[string]any) *files.Record {
 
 func change(word string) map[string]any { return map[string]any{"change": word, "object": "openpgp/A"} }
 
-func TestKindOfTellsTheFourKindsOfRecord(t *testing.T) {
+func TestKindOfTellsTheFiveKindsOfRecord(t *testing.T) {
 	for name, c := range map[string]struct {
 		rec  *files.Record
 		want Kind
 	}{
+		"a new subkey":               {recOf("apply", "completed", change("bind-subkey")), KindBinding},
+		"two new subkeys":            {recOf("apply", "completed", change("bind-subkey"), change("bind-subkey")), KindBinding},
+		"a subkey and an identity":   {recOf("apply", "completed", change("bind-subkey"), change("identity")), KindOther},
+		"an adoption and a subkey":   {recOf("apply", "completed", change("adopt"), change("bind-subkey")), KindOther},
+		"two adoptions in one":       {recOf("apply", "completed", change("adopt"), change("adopt")), KindOther},
+		"two identities in one":      {recOf("apply", "completed", change("identity"), change("identity")), KindOther},
+		"a declined subkey":          {recOf("apply", "declined", change("bind-subkey")), KindOther},
 		"a closing record":           {recOf("close", "closed"), KindClose},
 		"an adoption":                {recOf("apply", "completed", change("adopt")), KindAdoption},
 		"a change of the user IDs":   {recOf("apply", "completed", change("identity")), KindIdentity},

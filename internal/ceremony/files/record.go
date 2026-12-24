@@ -141,6 +141,9 @@ const (
 	// ChangeIdentity is the change of the user IDs of an adopted key. A later version of ritueel makes it; the word is known now, so that a
 	// bundle that holds such a record is told from one that holds a ceremony of another kind.
 	ChangeIdentity = "identity"
+	// ChangeBindSubkey is the change that binds a subkey, whose request came from outside, under the adopted key. Its object is the delegation. A
+	// ceremony may bind more than one, and then its record holds one entry for each.
+	ChangeBindSubkey = "bind-subkey"
 )
 
 // AppliedChange is one entry of "applied" of a record: the word of the change and the object it applied to. Both are bytes of the bundle, shown
