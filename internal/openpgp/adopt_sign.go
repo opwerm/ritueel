@@ -27,7 +27,9 @@ import (
 type Addition interface {
 	// Signature is the signature packet, whole.
 	Signature() []byte
-	// PlannedDigest is the SHA-256 that the plan gave for this signature: of the bytes that it hashed.
+	// PlannedDigest is the SHA-256 that the plan gave for this signature: of the bytes that it hashed. An
+	// [AdoptedBinding] has no plan of its bytes, since its subkey is born in the ceremony, and gives the
+	// SHA-256 of the bytes that it hashed.
 	PlannedDigest() [sha256.Size]byte
 
 	place() placement
@@ -41,6 +43,7 @@ const (
 	placeUserID                             // after the last signature of a user ID that the certificate has
 	placeNewUserID                          // after the last user ID and before the first subkey
 	placeSubkey                             // after the last signature of a subkey that the certificate has
+	placeNewSubkey                          // at the end of the certificate
 )
 
 // placement says where an addition goes and what it must be.

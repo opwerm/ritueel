@@ -112,6 +112,13 @@
 // [ArmourPublicKey] writes a certificate as an armour block. The additions are a closed set: a certification of
 // another key is none of them.
 //
+// [BindAdoptedSubkey] binds a new signing or authentication subkey under an adopted primary of each of the three
+// kinds. The request is held to the rules of [BindSubkey] by the same code, the subpackets are the same, and the
+// subkey ends 13 calendar months after the ceremony. [MergeBindings] adds the subkeys of one ceremony at the end of
+// the kept certificate, which stays byte for byte as it was, and refuses a certificate of another primary and one that
+// already has the key. The binding itself says nothing of the end of the primary: the caller shows it to the person,
+// and a program that reads the certificate takes no signature by the subkey after the primary has ended.
+//
 // What the caller of a signing for an adopted key must do; the code cannot enforce it. The caller must read a
 // kept certificate only against the digest that the newest record of the bundle's history lists for it, as a
 // [HeldDigest], and never against a digest made from the file. It must show the person [ForeignKey.SigningBasis],

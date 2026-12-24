@@ -554,10 +554,10 @@ func planAdoption(s *fkSnapshot, p AdoptionParams) (*AdoptionPlan, error) {
 	return plan, nil
 }
 
-// ErrAdoptionLimit marks an adoption whose merged certificate would pass a limit of the reader that reads the
-// certificate back ([ReadForeignCertificate]): the signatures of one component, the packets, the bytes, the
-// signatures that the primary answers for or the verifications that they cost. The text names the limit. It is
-// refused by the planning, before anything is signed. It is also an [ErrParams].
+// ErrAdoptionLimit marks an adoption, or a new subkey of an adopted key, whose merged certificate would pass a
+// limit of the reader that reads the certificate back ([ReadForeignCertificate]): the subkeys, the signatures of
+// one component, the packets, the bytes, the signatures that the primary answers for or the verifications that
+// they cost. The text names the limit. It is refused before anything is signed. It is also an [ErrParams].
 var ErrAdoptionLimit error = &kindError{"openpgp: the adopted certificate would pass a limit of the reader", ErrParams}
 
 // sigPacketBound is the most bytes of the packet of a signature with this specification: the header, the fixed
@@ -615,6 +615,20 @@ func checkMergedLimits(s *fkSnapshot, steps []plannedSig) error {
 			return fail(ErrAdoptionLimit, "user ID %d of the snapshot would have more than MaxForeignSignatures (%d) signatures", i, MaxForeignSignatures)
 		}
 	}
+	return checkGrowth(s, certGrowth{packets: packets, size: size, sigs: sigsAdded, verifs: sigsAdded, hashed: hashed})
+}
+
+// certGrowth is what a merge adds to a certificate, in the measures that the reader limits: the packets, their
+// bytes, the signatures of the primary among them, the public-key verifications that these cost and the bytes
+// that the verifications hash.
+type certGrowth struct {
+	packets, size, sigs, verifs int
+	hashed                      int64
+}
+
+// checkGrowth holds the certificate of the snapshot with the growth to the limits of the reader that are of the
+// whole certificate. The limits of one component are the caller's.
+func checkGrowth(s *fkSnapshot, g certGrowth) error {
 	// Every packet of the certificate that is not a key, a user ID, a user attribute or a subkey is a signature.
 	// A subkey signature costs at most four verifications (a binding, its strict pass and a back-signature), the
 	// others one.
@@ -622,15 +636,15 @@ func checkMergedLimits(s *fkSnapshot, steps []plannedSig) error {
 	for _, k := range s.subkeys {
 		onSubkeys += k.sigs
 	}
-	total, verifs := old+sigsAdded, old+3*onSubkeys+sigsAdded
+	total, verifs := old+g.sigs, old+3*onSubkeys+g.verifs
 	switch {
-	case s.packets+packets > MaxForeignPackets:
+	case s.packets+g.packets > MaxForeignPackets:
 		return fail(ErrAdoptionLimit, "the certificate would have more than MaxForeignPackets (%d) packets", MaxForeignPackets)
-	case s.size+size > MaxForeignKeyBytes:
+	case s.size+g.size > MaxForeignKeyBytes:
 		return fail(ErrAdoptionLimit, "the certificate would be longer than MaxForeignKeyBytes (%d bytes)", MaxForeignKeyBytes)
 	case total > MaxForeignClaimedSignatures:
 		return fail(ErrAdoptionLimit, "the certificate would hold more than MaxForeignClaimedSignatures (%d) signatures that the primary answers for", MaxForeignClaimedSignatures)
-	case s.hashed+hashed > MaxForeignHashedBytes:
+	case s.hashed+g.hashed > MaxForeignHashedBytes:
 		return fail(ErrAdoptionLimit, "the signature checks of the certificate would hash more than MaxForeignHashedBytes (%d bytes)", int64(MaxForeignHashedBytes))
 	case verifs > MaxForeignVerifications:
 		return fail(ErrAdoptionLimit, "the certificate would cost more than MaxForeignVerifications (%d) public-key verifications", MaxForeignVerifications)

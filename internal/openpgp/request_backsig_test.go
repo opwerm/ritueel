@@ -142,7 +142,7 @@ func TestBindSubkeyAndVerifyBackSignatureCallTheOneFunctionThatDecidesAndNoSecon
 	dir := testrepo.Path(t, "internal", "openpgp")
 	fset := token.NewFileSet()
 	files := map[string]*ast.File{}
-	for _, name := range []string{"bind.go", "request.go", "sign.go", "key.go", "frame.go", "primary.go", "revoke.go", "userid.go", "errors.go"} {
+	for _, name := range []string{"bind.go", "bind_adopted.go", "request.go", "sign.go", "key.go", "frame.go", "primary.go", "revoke.go", "userid.go", "errors.go"} {
 		f, err := parser.ParseFile(fset, dir+"/"+name, nil, 0)
 		if err != nil {
 			t.Fatal(err)
@@ -175,7 +175,7 @@ func TestBindSubkeyAndVerifyBackSignatureCallTheOneFunctionThatDecidesAndNoSecon
 	if n := callsOf(find("prepareBinding"))["checkBackSig"]; n != 1 {
 		t.Errorf("prepareBinding calls checkBackSig %d times, want once", n)
 	}
-	for _, builder := range []string{"BindSubkey"} {
+	for _, builder := range []string{"BindSubkey", "BindAdoptedSubkey"} {
 		if n := callsOf(find(builder))["prepareBinding"]; n != 1 {
 			t.Errorf("%s calls prepareBinding %d times, want once", builder, n)
 		}
@@ -201,7 +201,7 @@ func TestBindSubkeyAndVerifyBackSignatureCallTheOneFunctionThatDecidesAndNoSecon
 	known := map[string]bool{
 		"checkBackSig": true, "checkBackSigTimes": true, "checkBackSigEnd": true, "VerifyBackSignature": true,
 		"readSubkey": true, "checkSubkeyKind": true, "parseSubkey": true, "ReadSubkey": true, "SplitSubkeyFile": true,
-		"checkIssuers": true, "NewPrimaryKey": true, "BindSubkey": true,
+		"checkIssuers": true, "NewPrimaryKey": true, "BindSubkey": true, "BindAdoptedSubkey": true,
 	}
 	for name, f := range files {
 		for _, d := range f.Decls {

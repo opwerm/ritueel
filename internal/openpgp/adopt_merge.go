@@ -23,9 +23,10 @@ var ErrMerge = errors.New("openpgp: the additions cannot be merged into the cert
 // function of its own. It is also an [ErrMerge].
 var ErrKeyRevocationNotMerged error = &kindError{"openpgp: a key revocation is stored apart and is not merged into the certificate", ErrMerge}
 
-// There is no merge of single additions in this piece: every merge here is bound to the plan that its additions
-// were made from, so that nothing that no plan held can be put into a certificate. A later ceremony that revokes
-// a subkey or adds a user ID gets its own plan-bound merge in a later piece; [mergeInto] is what it will use.
+// There is no merge of single additions of an adoption: [MergeAdoption] is bound to the plan that its additions
+// were made from, so that nothing that no plan held can be put into a certificate. A new subkey is merged by
+// [MergeBindings], which takes bindings and nothing else. A later ceremony that revokes a subkey or adds a user ID
+// gets its own plan-bound merge in a later piece; [mergeInto] is what each of them uses.
 
 // ErrExtensionOtherCertificate marks an extension that is merged into a certificate other than the one that its
 // plan was made on: the SHA-256 of the certificate is not that of the key of the issuer that signed it. It is
@@ -222,8 +223,8 @@ func certPackets(cert []byte) ([]certPacket, error) {
 }
 
 // insertion is what goes in at one place, with the order of the merge: by place, then signatures of what is
-// there already, then a new user ID (whose packet would take the signatures that follow it), then the order
-// given.
+// there already, then a new user ID (whose packet would take the signatures that follow it), then a new
+// subkey, then the order given.
 type insertion struct {
 	pos, prio, seq int
 	packets        [][]byte
@@ -270,7 +271,8 @@ func mergeInto(k *ForeignKey, adds []Addition, extra func(*ForeignKey) error) (o
 //
 // The places are fixed, so that the same inputs give the same bytes: a signature on a user ID that the certificate has goes after the last signature of
 // that user ID; the direct-key signature after the other signatures of the key; a new user ID with its signature before the first subkey packet, or at the
-// end when there is none, after the new user IDs that were given before it; and the additions at one place in the order given.
+// end when there is none, after the new user IDs that were given before it; a new subkey with its binding at the end; and the additions at one place in the
+// order given.
 func placeAdditions(k *ForeignKey, adds []Addition) (res []byte, plans []placement, pkts []certPacket, err error) {
 	if len(adds) == 0 {
 		return nil, nil, nil, fail(ErrParams, "there is nothing to merge")
@@ -342,7 +344,7 @@ func cmpInts(v ...int) int {
 }
 
 // placeOf finds the place of an addition in the packets of the certificate, with its priority among the
-// additions of one place. A target that is not there, and a new user ID that is, are refused.
+// additions of one place. A target that is not there, and a new user ID or a new subkey that is, are refused.
 func placeOf(pkts []certPacket, pl placement) (pos, prio int, err error) {
 	find := func(match func(certPacket) bool) (int, bool) {
 		for i, p := range pkts {
@@ -379,6 +381,14 @@ func placeOf(pkts []certPacket, pl placement) (pos, prio int, err error) {
 			return 0, 0, errors.New("the subkey that the signature is for is not in the certificate")
 		}
 		return runEnd(pkts, i), 1, nil
+	case placeNewSubkey:
+		if _, ok := find(func(p certPacket) bool {
+			fp, err := foreignFingerprint(p.body)
+			return p.tag == tagSubkey && err == nil && bytes.Equal(fp, pl.target)
+		}); ok {
+			return 0, 0, errors.New("the new subkey is in the certificate already")
+		}
+		return len(pkts), 3, nil
 	}
 	return 0, 0, errors.New("the addition is of no known kind")
 }
@@ -451,6 +461,10 @@ func checkMergeResult(k, rk *ForeignKey, old []certPacket, plans []placement, re
 	for _, u := range k.snap.users {
 		wantUsers[string(u.text)] = true
 	}
+	wantSubs := make([][]byte, 0, len(k.snap.subkeys)+len(plans))
+	for _, s := range k.snap.subkeys {
+		wantSubs = append(wantSubs, s.fp)
+	}
 	var ends []uint32
 	retired, revokedSubs := map[string]bool{}, map[string]bool{}
 	for _, pl := range plans {
@@ -461,12 +475,15 @@ func checkMergeResult(k, rk *ForeignKey, old []certPacket, plans []placement, re
 			retired[string(pl.target)] = true
 		case pl.kind == placeSubkey:
 			revokedSubs[string(pl.target)] = true
+		case pl.kind == placeNewSubkey:
+			wantSubs = append(wantSubs, pl.target)
 		}
 		if pl.life > 0 {
 			ends = append(ends, pl.life)
 		}
 	}
-	if len(rk.snap.users) != len(wantUsers) || rk.snap.revoked != k.snap.revoked || len(rk.snap.subkeys) != len(k.snap.subkeys) {
+	slices.SortFunc(wantSubs, bytes.Compare) // the order of the subkeys in a snapshot
+	if len(rk.snap.users) != len(wantUsers) || rk.snap.revoked != k.snap.revoked || len(rk.snap.subkeys) != len(wantSubs) {
 		return bad("the number of user IDs or subkeys, or the revocation of the key")
 	}
 	for _, u := range rk.snap.users {
@@ -475,7 +492,7 @@ func checkMergeResult(k, rk *ForeignKey, old []certPacket, plans []placement, re
 		}
 	}
 	for i, s := range rk.snap.subkeys {
-		if !bytes.Equal(s.fp, k.snap.subkeys[i].fp) || (revokedSubs[string(s.fp)] && !s.revoked) {
+		if !bytes.Equal(s.fp, wantSubs[i]) || (revokedSubs[string(s.fp)] && !s.revoked) {
 			return bad("a subkey that is not expected, or a revoked one that is not")
 		}
 	}
@@ -489,12 +506,12 @@ func checkMergeResult(k, rk *ForeignKey, old []certPacket, plans []placement, re
 			return bad("the sources of the end of the key do not all say the end that the additions set")
 		}
 	}
-	return checkMergeLibrary(k.snap.fp, res, wantUsers, retired, k.snap.subkeys, end)
+	return checkMergeLibrary(k.snap.fp, res, wantUsers, retired, wantSubs, end)
 }
 
 // checkMergeLibrary reads the result with go-crypto: one entity with the fingerprint, the expected user IDs
-// (each retired one with a revocation), the subkeys of the old certificate, and the expected end if there is one.
-func checkMergeLibrary(fp, res []byte, users, retired map[string]bool, subs []snapSubkey, end time.Time) error {
+// (each retired one with a revocation), the expected subkeys by their fingerprints, and the expected end if there is one.
+func checkMergeLibrary(fp, res []byte, users, retired map[string]bool, subs [][]byte, end time.Time) error {
 	bad := func(what string) error {
 		return fail(ErrMerge, "go-crypto does not read the result as expected: %s", what)
 	}
@@ -517,7 +534,7 @@ func checkMergeLibrary(fp, res []byte, users, retired map[string]bool, subs []sn
 		have[string(s.PublicKey.Fingerprint)] = true
 	}
 	for _, s := range subs {
-		if !have[string(s.fp)] {
+		if !have[string(s)] {
 			return bad("a subkey")
 		}
 	}
