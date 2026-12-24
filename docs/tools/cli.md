@@ -35,7 +35,7 @@ Each is one or two commands. [Adopting the roots](/guides/root-adoption/) is the
 
 ## After a ceremony
 
-ritueel prints what to do: a list of next steps (what changed, who needs it, how). For an OpenPGP key the last, optional step is publishing it with a separate command, which asks for a typed confirmation and sends only to the keyservers you list. For a code host, a web site, your software or the trust store of a machine ritueel prints files, links and commands, and runs none of them. See [After a ceremony](/guides/after-a-ceremony/) and [record 0011](../decisions/0011-publishing-and-what-to-do-after-a-ceremony.md). The names are proposed.
+ritueel prints what to do: a list of next steps (what changed, who needs it, how). For an OpenPGP key the last, optional step is publishing it with a separate command, which asks for a typed confirmation and sends only to two known keyservers, or to your own list instead ([record 0014](../decisions/0014-ritueel-knows-two-keyservers.md)). For a code host, a web site, your software or the trust store of a machine ritueel prints files, links and commands, and runs none of them. See [After a ceremony](/guides/after-a-ceremony/) and [record 0011](../decisions/0011-publishing-and-what-to-do-after-a-ceremony.md). The names are proposed.
 
 ## A missed touch
 

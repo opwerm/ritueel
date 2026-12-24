@@ -18,7 +18,7 @@ Decided in [0001](decisions/0001-what-ritueel-is.md) and [0005](decisions/0005-a
 - A teaching product first: each procedure gets a Learn page, a guide and a drill.
 - Kept apart from systems that issue certificates every day. They exchange standard formats through the [hand-off contract](reference/hand-off-contract.md).
 - Out of scope: online signing, leaf certificates, secret storage and staff keys.
-- Changes only your bundle. The one thing it may send out is your public OpenPGP key, to the keyservers you list. For everything else it prints what to do.
+- Changes only your bundle. The one thing it may send out is your public OpenPGP key, to two known keyservers or to your own list. For everything else it prints what to do.
 
 Decided in [0001](decisions/0001-what-ritueel-is.md) and [0011](decisions/0011-publishing-and-what-to-do-after-a-ceremony.md).
 

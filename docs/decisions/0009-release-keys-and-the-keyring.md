@@ -34,7 +34,7 @@
 23. ritueel does not build, sign or publish the package. The user's repository signs the package with the current subkey, so a package that adds a primary is signed by an old key.
 24. Users verify with the keyring, never with one primary's certificate, because a subkey may be bound by any active primary.
 25. In the first version the package goes in the user's own repository. The fingerprints of the primaries are published on the project's site and in its security file.
-26. The root's key is published in more than one place that would have to be broken into separately: a key server (ritueel's publish step sends the public key to the keyservers the holder lists, [record 0011](0011-publishing-and-what-to-do-after-a-ceremony.md)), the release page with the keyring file, and a "how to verify" page with the commands. The last two belong to the user's own pipeline; ritueel prints what to do.
+26. The root's key is published in more than one place that would have to be broken into separately: a key server (ritueel's publish step sends the public key to two known keyservers or to the holder's own list, [record 0014](0014-ritueel-knows-two-keyservers.md)), the release page with the keyring file, and a "how to verify" page with the commands. The last two belong to the user's own pipeline; ritueel prints what to do.
 27. Sigstore and build provenance are a complement to OpenPGP, never a replacement. RPM and DEB repositories, and some older systems such as Maven, still need OpenPGP. ritueel neither issues nor verifies provenance for a user's releases.
 28. Nothing is done for old releases in the first version. A user keeps the keyring version of the time.
 
