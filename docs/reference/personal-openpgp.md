@@ -92,6 +92,8 @@ Everything else is planned: `ritueel apply` renews the binding when it is due, 6
 - **The birth.** The attempt is written; the card makes the key on its OpenPGP applet and the back-signature, after the user PIN is verified at the terminal.
 - **The attestation.** The card's attestation of the key is read with the maker's command (`80 FB 01 00` on a YubiKey) and checked against the attestation bundle ([cards](/reference/cards/#the-attestation-bundle)). Until the encoding of the extensions under `1.3.6.1.4.1.41482.5` is measured, the key is recorded as attested and no PIN or touch policy is enforced from it.
 - **The binding.** The primary's key file is opened as [record 0002](../decisions/0002-where-a-key-lives.md) says, and the primary binds the subkey. The fingerprint is shown first.
+
+  The code that makes the binding and merges it is built, and no command uses it yet. The primary may be RSA-4096, Ed25519 or P-384; the subkey is P-384. The primary signs with its own algorithm and SHA-384, and the subpackets are those of [the contract](/reference/hand-off-contract/#what-comes-back). The subkey ends 13 calendar months after the ceremony. The subkey and its binding are added at the end of the certificate, and every byte before them stays. A certificate of another primary is refused, and so is one that already has the key as a subkey, revoked or not.
 - **The end.** ritueel checks the result, writes the certificate, and writes the ceremony record last.
 
 A lost card is answered with a wanted delegation file for a key on a new card, then `ritueel apply`, after the primary has revoked the old subkey (a subkey revocation, type `0x28`, made by the primary at that ceremony). No pre-made file is needed, because the primary is a file.
@@ -104,7 +106,7 @@ A person who already has a primary, with years of certifications, may adopt it a
 - It may be RSA-4096, Ed25519 or P-384 and without expiry on arrival, so it may lie outside the profile above until it is replaced.
 - It gets an expiry at adoption, and is replaced within three years of adoption, or moved to stage two.
 
-The wanted root file names it with its fingerprint and the day it expires, `valid_until`, which is at most 36 months ahead. The adoption is built as a plan and a run ([issue #18](https://github.com/truvity/ritueel/issues/18)). Stage two and the subkeys are not.
+The wanted root file names it with its fingerprint and the day it expires, `valid_until`, which is at most 36 months ahead. The adoption is built as a plan and a run ([issue #18](https://github.com/truvity/ritueel/issues/18)). Stage two and the ceremony of a subkey are not.
 
 ### The plan of an adoption
 
