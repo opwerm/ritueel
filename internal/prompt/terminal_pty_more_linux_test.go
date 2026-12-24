@@ -354,11 +354,14 @@ func TestPmRealTerminalRestoreIsIdempotentAndAContextThatEndedAfterTheLastReadCo
 func TestPmRealTerminalTypedAheadIsNotTheEntryAndTheEntryIsNotEchoed(t *testing.T) {
 	master, slave := openPty(t)
 	before := settings(t, slave)
-	if _, err := master.WriteString("typed ahead of the prompt\n"); err != nil {
+	const ahead = "typed ahead of the prompt"
+	if _, err := master.WriteString(ahead + "\n"); err != nil {
 		t.Fatal(err)
 	}
 	pmUntil(t, "the line to reach the terminal", func() bool { return pmQueued(t, slave) > 0 })
-	echoedAhead := pmQueued(t, master)
+	// The echo of that line reaches the screen on its own time, with a carriage return and a line feed.
+	const echoedAhead = len(ahead) + 2
+	pmUntil(t, "the echo of the line to reach the screen", func() bool { return pmQueued(t, master) == echoedAhead })
 	var out bytes.Buffer
 	src, _ := NewSource(NewTerminal(slave, &out))
 	ch := pmAsk(src, context.Background(), software.Purpose{Role: software.KeyFile})
