@@ -62,6 +62,8 @@ node_modules/
 # Test vectors are public material made with throw-away keys (testdata/hand-off/README.md)
 !testdata/**/*.asc
 !testdata/**/*.pem
+# The maker's published certificates that the program embeds: public material
+!internal/handoff/evidence/yubico/pinned/*.pem
 
 # Editors and operating systems
 .idea/

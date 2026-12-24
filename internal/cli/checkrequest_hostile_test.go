@@ -194,7 +194,7 @@ func TestTheCommandWorksOnABundleThatCannotBeWrittenInto(t *testing.T) {
 	}{
 		{"x509-software-valid", ExitOK},
 		{"x509-csr-bad-signature", ExitRefused},
-		{"x509-piv-valid", ExitFailure},
+		{"x509-kms-valid", ExitFailure},
 	} {
 		t.Run(tc.id, func(t *testing.T) {
 			c := m.byID(t, tc.id)

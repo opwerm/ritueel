@@ -129,6 +129,7 @@ func TestAnX509RequestWithTheStoreOpenPGPCardIsExitThreeWithStoreNotAllowedAtChe
 // The same bundle with the store of the proof left as the vector has it is not refused for its store: the
 // refusal is the card store's and no other store's.
 func TestTheStoreOfAnX509RequestIsNotRefusedWhenItIsNotTheCard(t *testing.T) {
+	useVectorMaker(t)
 	m := crqManifestOf(t)
 	now := m.clock(t)
 	for _, id := range []string{"x509-piv-valid", "x509-kms-valid"} {

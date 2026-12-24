@@ -11,6 +11,9 @@ import (
 
 	"ritueel.id/ritueel/internal/bundle"
 	"ritueel.id/ritueel/internal/handoff"
+	"ritueel.id/ritueel/internal/handoff/evidence/openpgpcard"
+	"ritueel.id/ritueel/internal/handoff/evidence/piv"
+	"ritueel.id/ritueel/internal/handoff/evidence/yubico"
 	"ritueel.id/ritueel/internal/jsonset"
 	"ritueel.id/ritueel/internal/wanted"
 )
@@ -38,13 +41,29 @@ func checkRequestFlags() []ucli.Flag {
 // ceremonyLine is the line for check 10, which the person at the ceremony makes and this command does not.
 const ceremonyLine = "check 10: not made here; the person at the ceremony confirms"
 
+// pinnedCertificates is the set that the verifiers of the card stores trust. Nothing in the program assigns
+// it: only the tests of this package do, to run the test vectors, whose maker is made up.
+var pinnedCertificates = yubico.Bundle
+
 // evidenceVerifiers returns the verifiers of check 7 that a command may use, one for each store. It is the one
-// place where a verifier is registered for a command, and apply (a later command) calls it too. It returns an
-// empty map for now: no verifier of a card or of a cloud key is wired, so a request of the stores piv,
-// openpgp-card and aws-kms stops at check 7 with handoff.ErrNoVerifier, and the command accepts only a request
-// with a software key.
+// place where a verifier is registered for a command, and apply (a later command) calls it too. The stores piv
+// and openpgp-card are judged against the maker certificates that the program carries (package yubico); no
+// flag and no file of a bundle adds to them. No verifier of a cloud key is wired, so a request of the store
+// aws-kms stops at check 7 with handoff.ErrNoVerifier. If the carried certificates cannot be loaded, no
+// verifier of a card is registered either, and such a request is not accepted.
 func evidenceVerifiers(_ *Call, _ *bundle.Bundle) map[handoff.Store]handoff.EvidenceVerifier {
-	return map[handoff.Store]handoff.EvidenceVerifier{}
+	out := map[handoff.Store]handoff.EvidenceVerifier{}
+	pinned, err := pinnedCertificates()
+	if err != nil {
+		return out
+	}
+	if v, err := piv.New(pinned); err == nil {
+		out[handoff.StorePIV] = v
+	}
+	if v, err := openpgpcard.New(pinned); err == nil {
+		out[handoff.StoreOpenPGPCard] = v
+	}
+	return out
 }
 
 // runCheckRequest checks the request STEM of the bundle. A wrong command line is a usage error (exit code 2).
@@ -188,7 +207,7 @@ func checkRequestError(stem string, v handoff.Verdict, err error) error {
 	case needsPrimaries(err):
 		return fmt.Errorf("request %s is not accepted and not refused: %w%s", stem, sentenceError{text: noPrimariesSentence, err: err}, where)
 	case errors.Is(err, handoff.ErrNoVerifier):
-		extra = "; this command registers no verifier of a card or of a cloud key, so it accepts only a request with a software key"
+		extra = "; this command registers no verifier of a cloud key, so it accepts no request of the store aws-kms"
 	case errors.Is(err, handoff.ErrTypeNotBuilt):
 		extra = "; this command cannot judge a request of this type yet"
 	}

@@ -191,12 +191,12 @@ func TestEveryRunThatHasTheNineResultsCarriesTheWarningAboutTheTrustSetAndNoOthe
 		{"x509-csr-bad-signature", true, ExitRefused, true},
 		{"x509-csr-bad-signature", false, ExitRefused, true},
 		{"x509-software-valid", false, ExitFailure, true}, // not complete: check 9 needs a delegation
-		{"x509-piv-valid", true, ExitFailure, false},
+		{"x509-kms-valid", true, ExitFailure, false},
 		{"ssh-software-valid", true, ExitFailure, false},
 		{"pgp-software-valid", true, ExitOK, true},
 		{"pgp-software-valid", false, ExitFailure, true}, // not complete: check 9 needs a delegation
 		{"pgp-backsig-missing", true, ExitRefused, true},
-		{"pgp-piv-valid", true, ExitFailure, false},
+		{"pgp-kms-valid", true, ExitFailure, false},
 	} {
 		t.Run(tc.id, func(t *testing.T) {
 			c := m.byID(t, tc.id)
