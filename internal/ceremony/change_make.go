@@ -148,10 +148,17 @@ func makeChange(ctx context.Context, m *changeMaker, op *changeOp, key crypto.Si
 	}, nil
 }
 
-// op is the operation of a plan that binds subkeys: one binding for each subkey, in the order of the plan, and all of them added at the end of the kept
-// certificate at once.
+// op is the operation of a plan that binds subkeys: the signatures that extend the key, when the plan has them, then one binding for each subkey, in the
+// order of the plan. The certificate is made after the last signature: the extension goes in first, and then all bindings at its end at once.
 func (b *boundPlan) op() *changeOp {
 	return &changeOp{plan: b.out, key: b.key, make: func(ctx context.Context, m *changeMaker) ([]byte, error) {
+		var ext *openpgp.Extension
+		if b.extend != nil {
+			var err error
+			if ext, err = b.extend.sign(ctx, m); err != nil {
+				return nil, err
+			}
+		}
 		made := make([]*openpgp.AdoptedBinding, 0, len(b.params))
 		for i, params := range b.params {
 			sub := b.out.Bindings.Subkeys[i]
@@ -178,7 +185,17 @@ func (b *boundPlan) op() *changeOp {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		cert, err := openpgp.MergeBindings(m.old, m.held, made...)
+		base, held := m.old, m.held
+		if ext != nil {
+			var err error
+			if base, err = openpgp.MergeAdoption(m.old, m.held, ext); err != nil {
+				return nil, ownErr(err, "the new self-signatures were not added to the certificate")
+			}
+			if held, err = openpgp.ParseHeldDigest(digestHex(base)); err != nil { // the bytes made a line above
+				return nil, ownErr(err, "the digest of the extended certificate is not in its form")
+			}
+		}
+		cert, err := openpgp.MergeBindings(base, held, made...)
 		if err != nil {
 			return nil, ownErr(err, "the new subkeys were not added to the certificate")
 		}

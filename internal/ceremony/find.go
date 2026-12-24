@@ -108,6 +108,9 @@ type Found struct {
 	Facts *personalstate.Facts
 	// binds are the subkeys to bind, one for each entry of Applies, in the same order.
 	binds []bindWanted
+	// keyDiffers and wantedEnd are what the wanted files ask of the adopted key itself: another state than it has, its end apart, and its valid_until.
+	keyDiffers bool
+	wantedEnd  time.Time
 }
 
 // Nothing reports whether Find found nothing to apply. A Found of this kind has no plan.
@@ -127,7 +130,8 @@ func (f *Found) Nothing() bool { return f == nil || len(f.Applies) == 0 }
 // are listed and counted before any is read, and when there are more than maxRootsRead of them none
 // is read: that bundle is refused as not built, at the place of that refusal, whatever the files hold. A
 // personal bundle is judged with the clock of [FindInput.Now]: when its wanted files fail their check it is
-// the first refusal, and when they pass it has one change, the adoption of its key.
+// the first refusal, and when they pass it has one change, the adoption of its key. The day on which the key expires is
+// judged after the history, and only while the key is not adopted: a later ceremony extends an adopted key that has ended.
 func Find(ctx context.Context, in FindInput) (*Found, error) {
 	if ctx == nil {
 		return nil, errors.New("ceremony: there is no context")
@@ -174,6 +178,9 @@ func Find(ctx context.Context, in FindInput) (*Found, error) {
 			}
 			found.State = st
 			return found, nil
+		}
+		if pf.dayErr != nil {
+			return nil, pf.dayErr
 		}
 	} else {
 		if err := refuseWhileOpen(st); err != nil {
@@ -263,38 +270,47 @@ func readWantedClock(ctx context.Context, fsys fsx.FS, clock func(rootFiles) fun
 		}
 		return nil, rootFiles{}, none, refused(err)
 	}
-	userIDs, err := checkAcross(fsys, settings, rf, delegations, cardFiles, clock(rf))
+	userIDs, dayErr, err := checkAcross(fsys, settings, rf, delegations, cardFiles, clock(rf))
 	if err != nil {
 		return nil, rootFiles{}, none, refused(err)
 	}
-	return settings, rf, personalFiles{delegations: delegations, userIDs: userIDs}, nil
+	if dayErr != nil {
+		dayErr = refused(dayErr)
+	}
+	return settings, rf, personalFiles{delegations: delegations, userIDs: userIDs, dayErr: dayErr}, nil
 }
 
 // checkAcross judges the wanted files against each other once each has passed its own reader: for a personal
 // bundle the check of [wanted.CheckPersonal], with want/openpgp.yaml when it exists and the time of now, and for
 // a bundle that is not personal the refusal of the members that only a person's OpenPGP root has.
-func checkAcross(fsys fsx.FS, s *wanted.Settings, rf rootFiles, delegations []*wanted.Delegation, cardFiles []*wanted.Card, now func() time.Time) (*wanted.UserIDs, error) {
+//
+// A fault that is the day of the key alone is dayErr and no error: whether it counts depends on the history, which is read later.
+func checkAcross(fsys fsx.FS, s *wanted.Settings, rf rootFiles, delegations []*wanted.Delegation, cardFiles []*wanted.Card, now func() time.Time) (ids *wanted.UserIDs, dayErr, err error) {
 	if !s.Personal {
-		return nil, wanted.CheckCompanyRoots(rf.roots)
+		return nil, nil, wanted.CheckCompanyRoots(rf.roots)
 	}
 	if rf.unread() {
-		return nil, &wanted.Error{Path: wanted.RootsDir, Msg: "a personal bundle has one root file, and this folder holds more than one"}
+		return nil, nil, &wanted.Error{Path: wanted.RootsDir, Msg: "a personal bundle has one root file, and this folder holds more than one"}
 	}
 	userIDs, err := wanted.LoadUserIDs(fsys)
 	if errors.Is(err, fs.ErrNotExist) {
 		userIDs, err = nil, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	at, err := Env{Now: now}.now()
 	if err == nil && at.IsZero() {
 		err = errNoClock // a clock that gives the zero time is no clock
 	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return userIDs, wanted.CheckPersonal(s, rf.roots, delegations, cardFiles, userIDs, at)
+	err = wanted.CheckPersonal(s, rf.roots, delegations, cardFiles, userIDs, at)
+	if err != nil && wanted.CheckPersonalFiles(s, rf.roots, delegations, cardFiles, userIDs) == nil {
+		return userIDs, err, nil
+	}
+	return userIDs, nil, err
 }
 
 // inspect reads the history of the bundle once and returns its inspection, whose state is set, or the reason there is none: a
