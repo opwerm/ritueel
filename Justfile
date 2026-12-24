@@ -286,9 +286,10 @@ go-verify:
 # Go's default limit of 10 minutes for one package, so the limit of one process is set here.
 # tools/testshard runs the tests of each package in several processes, as many at a time as there
 # are CPUs, and fails unless every listed test ran exactly once. `args` are its flags: `--part 1/4`
-# runs one of four shares (CI does), `-j 4` sets the number of processes at a time.
+# runs one of four shares (CI does), `-j 4` sets the number of processes at a time. `--first` starts
+# the test that takes longest (minutes on its own) before the others.
 go-test *args:
-    RITUEEL_REQUIRE_TOOLS=1 go run ./tools/testshard --timeout 45m {{ args }} {{ go_packages }}
+    RITUEEL_REQUIRE_TOOLS=1 go run ./tools/testshard --timeout 45m --first '^TestQuCheckRestore$' {{ args }} {{ go_packages }}
 
 # The release build, as the release makes it: static, no cgo, paths trimmed, the version and the commit
 # stamped in (VERSION and COMMIT in the environment override git's answer). Both must be plain

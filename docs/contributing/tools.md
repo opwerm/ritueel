@@ -170,6 +170,7 @@ The tests of two packages take many minutes, most of it the real scrypt cost of 
 - It fails unless every listed test ran exactly once, as a pass or a skip, and every process ended with `PASS` and exit code 0. A test that did not run, a panic, a time limit, and a `TestMain` that exits early all fail it.
 - Two tests of one package can run at the same time in two processes. A test uses its own temporary folders and ports that the system picks, and writes nothing into its package folder.
 - A test can run in any process, so it does not depend on another test to run first. `TestMain` runs once in each process.
+- A test that takes minutes on its own is named in the recipe with `--first`, so that it starts before the others. The flag changes the order only.
 - It runs as many processes at a time as there are CPUs. `just go-test -j 4` sets the number.
 - `just go-test --part 1/4` runs one of four shares. The shares together are all tests.
 - It does not run the `go vet` checks that `go test` runs. `just go-vet` runs all of them.
