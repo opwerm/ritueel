@@ -15,10 +15,10 @@
     "preview": "astro preview"
   },
   "dependencies": {
-    "@astrojs/starlight": "0.42.10",
-    "astro": "7.4.7",
+    "@astrojs/starlight": "0.43.4",
+    "astro": "7.5.2",
     "sharp": "0.35.5",
-    "starlight-links-validator": "0.27.0",
+    "starlight-links-validator": "0.27.2",
     "wrangler": "4.158.0"
   }
 }
