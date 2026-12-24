@@ -3,6 +3,7 @@
 package usbreader_test
 
 import (
+	"errors"
 	"os"
 	"testing"
 
@@ -26,7 +27,8 @@ func TestRealCardReads(t *testing.T) {
 	}
 	s, err := usbreader.Open(c, openpgpapp.Options{ReadOnly: true})
 	if err != nil {
-		t.Fatal(err)
+		// The text of an error of the opening can hold a serial number.
+		t.Fatalf("the card was not opened (wrong serial number: %v)", errors.Is(err, openpgpapp.ErrWrongSerial))
 	}
 	defer func() {
 		if err := s.Close(); err != nil {

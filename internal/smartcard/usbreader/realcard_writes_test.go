@@ -54,7 +54,8 @@ var testRounds = []struct {
 //	  go test -tags realcard -count=1 -v -run TestWritingRealCard ./internal/smartcard/usbreader
 //
 // The card must have its factory PINs with all tries left, no fixed touch setting and no key but those of an
-// earlier run of this test; anything else stops the test before the first write and before any PIN. A run
+// earlier run of this test; anything else stops the test before the first write. Only a changed PIN is found by
+// trying it, which spends one try of that PIN; everything else is read before any PIN is sent. A run
 // that stopped between the birth of a key and the write of its fingerprint leaves a key whose fingerprint is all
 // zeros or the one of this test, and the next run overwrites both. The test prints no serial number and no
 // fingerprint.
@@ -110,6 +111,9 @@ func TestWritingRealCard(t *testing.T) {
 			t.Fatalf("%v (the factory PINs are required)", err)
 		}
 	}
+	// All of them before the first write: a changed user PIN must not be found after three keys were made.
+	verify(openpgpapp.PINSignature, userPIN)
+	verify(openpgpapp.PINUser, userPIN)
 	verify(openpgpapp.PINAdmin, adminPIN)
 	for _, r := range testRounds {
 		public := makeKeys(t, s, r.algorithms)
@@ -146,7 +150,9 @@ func occupied(t *testing.T, s *openpgpapp.Session) (overwrite [3]*[20]byte) {
 		if k.Origin == openpgpapp.KeyAbsent {
 			continue
 		}
-		if k.Fingerprint != testFingerprints[i] && k.Fingerprint != [20]byte{} {
+		// An own key without a fingerprint has no time, or the one of the key that it replaced. This test loads no key.
+		unfinished := k.Fingerprint == [20]byte{} && (k.Created.IsZero() || k.Created.Equal(testCreated))
+		if k.Origin == openpgpapp.KeyImported || k.Fingerprint != testFingerprints[i] && !unfinished {
 			t.Fatalf("the %s slot holds a key that this test did not make: it was not touched", testSlots[i])
 		}
 		overwrite[i] = &k.Fingerprint

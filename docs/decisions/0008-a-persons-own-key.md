@@ -69,7 +69,7 @@
 
 ## Not yet proven or only proposed
 
-- **Not yet proven.** That ritueel's own layer for the card's OpenPGP application (rule 13) does what the rule asks on a real card with firmware 5.8, on the transport that atoom's driver gives; it has not yet spoken to a card ([#18](https://github.com/truvity/ritueel/issues/18)).
+- **Not yet proven.** That ritueel's own layer for the card's OpenPGP application (rule 13) takes a touch, a change of a PIN and the loading of a key on a real card with firmware 5.8, on the transport that atoom's driver gives. Making, using and attesting signing, authentication and encryption keys worked there on a rehearsal card on 2026-12-24 ([#18](https://github.com/truvity/ritueel/issues/18)).
 - **Not yet proven.** Stage two (decided, not built, M3, after the card proofs): one card-born primary on each root card, in the personal bundle's row; one published, the other a standby that it certifies, both keys of the person's one OpenPGP root ([record 0001](0001-what-ritueel-is.md), rule 29); the old key vouches for the published one with an overlap ([record 0007](0007-changing-and-losing-a-root.md)) ([#204](https://github.com/truvity/ritueel/issues/204)).
 - **Not yet proven.** That the encryption subkey of rule 10 is X25519: one test with mail tools of correspondents, and that the card takes the loaded key; the layer's loading of an X25519 key onto the card is not tried ([#18](https://github.com/truvity/ritueel/issues/18)).
 - **Proposed.** The plan certifies the new user ID, makes it primary and revokes the old one (rule 16); non-ASCII characters show as U+XXXX; the list of next steps ends with publishing ([#18](https://github.com/truvity/ritueel/issues/18)).

@@ -84,6 +84,11 @@ func (s *Session) VerifyPIN(ref PINRef, pin apdu.Secret, o PINOptions) error {
 // ChangeUserPIN changes the user PIN (section 7.2.3). The rules of [Session.VerifyPIN] hold for the old PIN:
 // a wrong one spends a try. The new PIN is checked for its length before anything is sent. Both secrets stay
 // the caller's to wipe.
+//
+// The old PIN is verified first, with a command of its own, and stays verified. The command that changes a PIN
+// holds the old and the new one with nothing between them, and the card splits them at the length of the PIN that
+// it holds. An old PIN with a character too many would so pass, and its last character would become the first
+// one of the new PIN, which nobody would know.
 func (s *Session) ChangeUserPIN(old, replacement apdu.Secret, o PINOptions) error {
 	return s.changePIN(false, old, replacement, o)
 }
@@ -105,6 +110,9 @@ func (s *Session) changePIN(admin bool, old, replacement apdu.Secret, o PINOptio
 	defer s.op.Unlock()
 	if err := s.readyPIN(admin, least, o, old, replacement); err != nil {
 		return err
+	}
+	if _, err := s.send(apdu.Command{INS: 0x20, P2: p2}.WithSecretData(old)); err != nil {
+		return pinError(err, "the "+name+" was not changed, and a try may have been spent")
 	}
 	_, err := s.send(apdu.Command{INS: 0x24, P2: p2}.WithSecretPair(old, replacement))
 	return pinError(err, "the "+name+" may or may not have been changed, and a try may have been spent")

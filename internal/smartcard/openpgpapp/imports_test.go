@@ -15,6 +15,7 @@ import (
 // list, and nothing else; a new import fails this test, and the person who adds it says why.
 var allowedImports = []string{
 	"bytes", "errors", "fmt", "slices", "sync", "time", // the standard library
+	"crypto/ecdh", "crypto/subtle", // Decipher checks the point it sends and the secret it gets
 	"ritueel.id/ritueel/internal/smartcard/apdu",
 	"ritueel.id/ritueel/internal/smartcard/tlv", // the data objects that the reads take apart
 }

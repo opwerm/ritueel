@@ -221,11 +221,10 @@ func (s *Session) GenerateKey(slot Slot, algorithm Algorithm, o GenerateOptions)
 	}
 	made, err := s.publicKey(0x80, slot, algorithm)
 	if err != nil {
-		hint := "the " + slot.String() + " slot may hold a new key with no fingerprint of its own"
+		hint := "the " + slot.String() + " slot may hold a new key with no fingerprint of its own, or none"
 		var refused *StatusError
-		var lost *LostError
-		if errors.As(err, &refused) && !errors.As(err, &lost) {
-			// The card refused the generation: no key was made.
+		if errors.As(err, &refused) && !undecided(err) {
+			// The card refused the generation before it began: no key was made, and none was deleted.
 			if deleted == "" {
 				return PublicKey{}, err
 			}
@@ -244,10 +243,21 @@ func (s *Session) GenerateKey(slot Slot, algorithm Algorithm, o GenerateOptions)
 	return made, nil
 }
 
-// after adds to the error of a write what the card may look like, when the write was lost.
-func after(err error, what string) error {
+// undecided reports whether the error of a command leaves open what the card did: the exchange was lost, or the
+// status word is not one of the checks that come before the work. In ISO/IEC 7816-4 these are 67 to 6E; 64 to 66
+// are errors of the work itself, 6581 a failure of the memory, and 6F says nothing.
+func undecided(err error) bool {
 	var lost *LostError
 	if errors.As(err, &lost) {
+		return true
+	}
+	var refused *StatusError
+	return errors.As(err, &refused) && (refused.SW < 0x6700 || refused.SW >= 0x6F00)
+}
+
+// after adds to the error of a write what the card may look like, when that is [undecided].
+func after(err error, what string) error {
+	if undecided(err) {
 		return fmt.Errorf("openpgpapp: %s: %w", what, err)
 	}
 	return err

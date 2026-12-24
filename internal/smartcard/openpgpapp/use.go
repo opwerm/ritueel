@@ -1,6 +1,8 @@
 package openpgpapp
 
 import (
+	"crypto/ecdh"
+	"crypto/subtle"
 	"fmt"
 	"slices"
 
@@ -57,7 +59,8 @@ func (s *Session) sign(slot Slot, cmd apdu.Command, digest []byte) ([]byte, erro
 // Decipher computes the ECDH shared secret of the decryption key and another public key (section 7.2.11).
 // [PINUser] has to be verified. The other key is 32 bytes for X25519 and the 97 bytes 04 || x || y for
 // P-384; the secret is 32 bytes and 48 bytes (the x coordinate). The secret is the caller's, who overwrites
-// it after use.
+// it after use. A P-384 point that is not on the curve is not sent, and a secret of all zeros is an error: it
+// comes from a key of low order and is known to everybody (RFC 7748, section 6.1).
 func (s *Session) Decipher(peer []byte) ([]byte, error) {
 	if err := s.writable("use a key"); err != nil {
 		return nil, err
@@ -73,7 +76,8 @@ func (s *Session) Decipher(peer []byte) ([]byte, error) {
 	if algorithm == ECDHP384 {
 		// The 04 is the first byte of the point and the last of the fixed beginning.
 		begins, size = cipherP384[:len(cipherP384)-1], 48
-		whole = len(peer) == p384PointLen && peer[0] == 0x04
+		_, err := ecdh.P384().NewPublicKey(peer) // the length, the 04 and the curve
+		whole = err == nil
 	}
 	if !whole {
 		return nil, fmt.Errorf("%w: it is no public key of %s", ErrBadArgument, algorithm)
@@ -85,6 +89,9 @@ func (s *Session) Decipher(peer []byte) ([]byte, error) {
 	if len(out) != size {
 		clear(out)
 		return nil, unexpected("the shared secret", fmt.Sprintf("it is not %d bytes", size))
+	}
+	if subtle.ConstantTimeCompare(out, make([]byte, size)) == 1 {
+		return nil, unexpected("the shared secret", "it is all zeros, so the other key is not a good one")
 	}
 	return out, nil
 }

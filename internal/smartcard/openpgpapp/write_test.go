@@ -292,14 +292,22 @@ func TestChangeOfThePINs(t *testing.T) {
 // A PIN is in no text of any error, the lost exchange included, and the card may have counted the attempt.
 func TestALostPINCommandSaysSoAndShowsNoPIN(t *testing.T) {
 	const old, next = "Xk9#mQ7!", "Zr4&vT8$"
-	for name, call := range map[string]func(*Session) error{
-		"verify": func(s *Session) error { return s.VerifyPIN(PINUser, secret(old), PINOptions{}) },
-		"change": func(s *Session) error { return s.ChangeUserPIN(secret(old), secret(next), PINOptions{}) },
+	change := func(s *Session) error { return s.ChangeUserPIN(secret(old), secret(next), PINOptions{}) }
+	for name, tc := range map[string]struct {
+		call     func(*Session) error
+		at, sent int
+	}{
+		"verify":                       {func(s *Session) error { return s.VerifyPIN(PINUser, secret(old), PINOptions{}) }, 3, 1},
+		"the verification of a change": {change, 3, 1},
+		"change":                       {change, 4, 2},
 	} {
+		call := tc.call
 		c := openpgpcardtest.New(openpgpcardtest.Options{})
 		s, tr := openModel(t, c, Options{})
-		// The PW status bytes, the function, then the command with the PIN.
-		tr.n, tr.at, tr.delivered = 0, 3, true
+		must(t, s.ChangeUserPIN(userPIN(), secret(old), PINOptions{}))
+		before := sent(c, 0x20) + sent(c, 0x24)
+		// The PW status bytes, the function, then the commands with a PIN.
+		tr.n, tr.at, tr.delivered = 0, tc.at, true
 		err := call(s)
 		var lost *LostError
 		if !errors.As(err, &lost) || !lost.OutcomeUnknown || !errors.Is(err, errCut) || !errors.Is(err, ErrSessionDead) ||
@@ -312,9 +320,74 @@ func TestALostPINCommandSaysSoAndShowsNoPIN(t *testing.T) {
 		if err := call(s); !errors.Is(err, ErrSessionDead) {
 			t.Errorf("%s again: %v", name, err)
 		}
-		if sent(c, 0x20)+sent(c, 0x24) != 1 {
-			t.Errorf("%s: sent %d times", name, sent(c, 0x20)+sent(c, 0x24))
+		if n := sent(c, 0x20) + sent(c, 0x24) - before; n != tc.sent {
+			t.Errorf("%s: sent %d times", name, n)
 		}
+	}
+}
+
+// An old PIN with a character too many holds the right one at its beginning, and a card would take it.
+func TestAnOldPINThatIsTooLongChangesNothing(t *testing.T) {
+	c := openpgpcardtest.New(openpgpcardtest.Options{})
+	s, _ := openModel(t, c, Options{})
+	for _, err := range []error{
+		s.ChangeUserPIN(secret(openpgpcardtest.FactoryUserPIN+"7"), secret("999999"), PINOptions{}),
+		s.ChangeAdminPIN(secret(openpgpcardtest.FactoryAdminPIN+"9"), secret("99999999"), PINOptions{}),
+	} {
+		if !errors.Is(err, ErrWrongPIN) {
+			t.Error(err)
+		}
+	}
+	if sent(c, 0x24) != 0 {
+		t.Error("the change was sent")
+	}
+	must(t, s.VerifyPIN(PINUser, userPIN(), PINOptions{}))
+	must(t, s.VerifyPIN(PINAdmin, adminPIN(), PINOptions{}))
+}
+
+// A failure of the work itself says nothing of what is left of the key that was there.
+func TestAFailedGenerationSaysThatTheKeyMayBeGone(t *testing.T) {
+	for _, sw := range [][]byte{{0x65, 0x81}, {0x64, 0x00}, {0x6F, 0x00}} {
+		c := openpgpcardtest.New(openpgpcardtest.Options{})
+		s, tr := ready(t, c)
+		_, err := s.GenerateKey(SlotSignature, Ed25519, GenerateOptions{})
+		must(t, err)
+		tr.alter = func(command, answer []byte) []byte {
+			if command[1] == 0x47 && command[2] == 0x80 {
+				return sw
+			}
+			return answer
+		}
+		_, err = s.GenerateKey(SlotSignature, Ed25519, GenerateOptions{Overwrite: &[20]byte{}})
+		if err == nil || !strings.Contains(err.Error(), "may hold a new key") {
+			t.Errorf("%X: %v", sw, err)
+		}
+	}
+}
+
+func TestDecipherRefusesABadPointAndASecretOfZeros(t *testing.T) {
+	c := openpgpcardtest.New(openpgpcardtest.Options{})
+	s, tr := ready(t, c)
+	_, err := s.GenerateKey(SlotDecryption, ECDHP384, GenerateOptions{})
+	must(t, err)
+	n := sent(c, 0x2A)
+	off := bytes.Repeat([]byte{0x44}, 97)
+	off[0] = 0x04
+	if _, err := s.Decipher(off); !errors.Is(err, ErrBadArgument) || sent(c, 0x2A) != n {
+		t.Errorf("a point off the curve: %v", err)
+	}
+	_, err = s.GenerateKey(SlotDecryption, X25519, GenerateOptions{Overwrite: &[20]byte{}})
+	must(t, err)
+	tr.alter = func(command, answer []byte) []byte {
+		if command[1] == 0x2A {
+			return append(make([]byte, 32), 0x90, 0x00)
+		}
+		return answer
+	}
+	peer, err := ecdh.X25519().GenerateKey(rand.Reader)
+	must(t, err)
+	if out, err := s.Decipher(peer.PublicKey().Bytes()); !errors.Is(err, ErrUnexpectedData) || out != nil {
+		t.Errorf("a secret of zeros: %v", err)
 	}
 }
 
