@@ -5,7 +5,7 @@ sidebar:
   order: 13
 ---
 
-*Partly built: `ritueel new`, `apply` and `check restore` already write parts of the layout described here, and `check history` reads it; `join`, `want` and the trace area are not built ([the bundle](/reference/bundle/)). The advice is ritueel's opinion; the reasons are in [record 0001](../decisions/0001-what-ritueel-is.md) and [record 0006](../decisions/0006-bundle-history-and-trust-files.md).*
+*Partly built: `ritueel new`, `apply` and `check restore` already write parts of the layout described here, and `check history` and `status` read it; `join`, `want` and the trace area are not built ([the bundle](/reference/bundle/)). The advice is ritueel's opinion; the reasons are in [record 0001](../decisions/0001-what-ritueel-is.md) and [record 0006](../decisions/0006-bundle-history-and-trust-files.md).*
 
 Every ceremony changes what outsiders can trust, and in a year nobody remembers what was done. ritueel keeps the written memory in one **bundle**, a directory of plain files with a fixed structure, that says which roots exist, where each key lives, what was signed, and when. Its write-once part is the **history**, the folder `history/`. It has one ceremony folder per ceremony, with its plan, transcript and ceremony record. Each ceremony record names the one before ([ceremony files](/reference/ceremony-record/)). Nothing needs git. This page is about how to keep the bundle, because the history alone is not enough.
 

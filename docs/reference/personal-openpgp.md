@@ -82,7 +82,7 @@ The encryption subkey is the exception: it is X25519, made in software, loaded o
 | A wanted delegation file for a key on a day-to-day card, then `ritueel apply` | One ceremony: the card makes the subkey of the delegation, with its capability, and its back-signature, the primary binds it, and the certificate is rebuilt. The card is the only one connected, or the one named with `--with`. It writes the request and the proof into `requests/` like any requester, then answers them. | Yes |
 | An edit of the wanted user IDs, then `ritueel apply` | One ceremony: the primary certifies the new user ID, and the old user ID gets a revocation that says it is no longer valid (record 0008, rule 16). The fingerprint and all trust stay. The certificate is rebuilt. Proposed: it also makes the new user ID primary, and the file of the user IDs is open ([issue #18](https://github.com/truvity/ritueel/issues/18)). | Yes |
 
-Everything else is planned: `ritueel apply` renews the binding when it is due, 60 days before its end date; renewing the end of the primary is not built; `status` warns at 60, 30 and 14 days for the binding and at 6 months, 3 months and 30 days for the primary; and the reasons in the wanted root file and `check material` work as for a root. `check restore` is built for the adopted key ([the check](/reference/drill/#the-restore-check)).
+Everything else is planned: `ritueel apply` renews the binding when it is due, 60 days before its end date; renewing the end of the primary is not built; `status` warns at 60, 30 and 14 days for the binding, which is not built; it warns at 6 months, 3 months and 30 days before the adopted key ends, which is built ([the command](/reference/cli/#built-so-far)); and the reasons in the wanted root file and `check material` work as for a root. `check restore` is built for the adopted key ([the check](/reference/drill/#the-restore-check)).
 
 ### The ceremony of a day-to-day subkey
 
@@ -167,7 +167,7 @@ Then the run writes, in this order: the plan folder `history/<ceremony>/` (for a
 | 4 | `wrong-passphrase` | The passphrase did not open the exported file, or the file is damaged. A terminal allows three tries; a descriptor one. |
 | 4 | `passphrase-refused` | The new passphrase was refused after the last try: the two entries differ, or it breaks the rules of a passphrase. |
 
-A usage error (exit code 2) is a plan that has no `--import`, a plan that adopts no key with `--import`, a run with no `--key-dir`, `--passphrase-fd` that is not a descriptor of a pipe or a private file, descriptor 0 without `--confirm`, and a run with no `--passphrase-fd` whose standard input is not a terminal.
+After a completed adoption the run prints the next steps ([After a ceremony](/guides/after-a-ceremony/#what-ritueel-prints)). A usage error (exit code 2) is a plan that has no `--import`, a plan that adopts no key with `--import`, a run with no `--key-dir`, `--passphrase-fd` that is not a descriptor of a pipe or a private file, descriptor 0 without `--confirm`, and a run with no `--passphrase-fd` whose standard input is not a terminal.
 
 ### A stop
 

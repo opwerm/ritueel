@@ -5,13 +5,24 @@ sidebar:
   order: 8
 ---
 
-*Design phase: not built yet. ritueel prints this list after every ceremony; the command words are decided, and the flag, form and list names marked proposed are not ([record 0011](../decisions/0011-publishing-and-what-to-do-after-a-ceremony.md)). The commands of other tools below are for you to run by hand; ritueel runs none of them and holds no token. Use example names; the snippets are not tested.*
+*Design phase. ritueel prints the list of next steps after an adoption of a person's own key that completed, and after nothing else; everything else on this page is not built. The command words are decided, and the flag, form and list names marked proposed are not ([record 0011](../decisions/0011-publishing-and-what-to-do-after-a-ceremony.md)). The commands of other tools below are for you to run by hand; ritueel runs none of them and holds no token. Use example names; the snippets are not tested.*
 
 The rule is short: ritueel changes only your bundle. The one thing it may send out is your public OpenPGP key, to the keyservers you list. For everything else it prints what to do. This page is that "what to do", one section for each place a ceremony's result goes.
 
 ## What ritueel prints
 
-After every ceremony ritueel prints a list of next steps. Each line says what changed, who needs it and how. For an OpenPGP key the list ends with an optional last step, publishing it. Its name, NEXT STEPS, is proposed.
+After an adoption of a person's own key that completed, `apply` prints a block `next steps:` on standard error, with the other summary lines ([record 0011](../decisions/0011-publishing-and-what-to-do-after-a-ceremony.md), rule 6). It is not printed after a stop, a refusal, `--plan-only` or another kind of `apply`. With `--output json` the object has the member `next_steps`, the codes of the same steps in the same order (`import-certificate`, `copy-key-directory`, `check-each-copy`, `keep-original`, `commit-bundle`, `run-status`, `publish-optional`). The steps are:
+
+1. **Import the public certificate** into your own OpenPGP program. It names the armoured file in the bundle: the trust set folder, the fingerprint and `.asc`.
+2. **Keep the key directory safe:** make two copies of it, in different places.
+3. **Check each copy:** `ritueel check restore --key-dir <the copy> --expect-last DIGEST --accept-not-run 3 --dir <the bundle>`, with the real digest of the newest ceremony record in place of `DIGEST`. The 3 is accepted because the check of signed commits is not built yet ([the check](/reference/drill/#the-restore-check)). Write this digest down apart from the bundle (a password manager or paper), not in the bundle's repository. It is the end of the history now and changes with each later ceremony; use the newest one.
+4. **Keep the original key** in your own OpenPGP program until a copy has passed the restore check.
+5. **Commit the bundle** in your own repository.
+6. **Run `ritueel status`.** It shows when the key ends and when a copy was last checked.
+7. **Publishing is optional** and not built into the tool yet: you can upload the certificate file by hand.
+
+
+After any other ceremony nothing is printed yet; the list is proposed: each line says what changed, who needs it and how, and its name, NEXT STEPS, is proposed.
 
 ## Your public OpenPGP key to the keyservers
 
