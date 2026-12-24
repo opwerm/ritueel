@@ -283,7 +283,7 @@ func TestCommandsOutsideOfTheModelAreCounted(t *testing.T) {
 	before := want(t, c, "00CA006E000000", "9000")
 	for i, command := range []string{
 		"00E60000", "00440000", "002C0281 06 313233 343536", "00DB3FFF 02 4D00", "002A8086 02 0000 00", "0084000008",
-		"00200081", "004780000 2B70000", "00DA00C2" + p384, "00DA00D9020120", "00CA00C500", "10DA00C70100", "80CA004F00", "80FB020000",
+		"00200081", "004780000 2B70000", "00DA00C2" + p384, "00DA00D9020120", "00CA00C500", "10DA00C70100", "80CA004F00", "80FB810000",
 	} {
 		_, sw, _ := send(t, c, command)
 		if sw == "9000" || c.OffList() != i+1 {

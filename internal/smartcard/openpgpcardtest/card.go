@@ -1,7 +1,10 @@
 package openpgpcardtest
 
 import (
+	"crypto"
+	"crypto/ecdh"
 	"crypto/ecdsa"
+	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rand"
 	"fmt"
@@ -55,6 +58,11 @@ type Options struct {
 	UserPIN, AdminPIN string
 	// NoExtended makes a card that takes short commands only and says so.
 	NoExtended bool
+	// KDF is the value of the object F9 (the key derivation function). Nil is a card that does not give the
+	// object.
+	KDF []byte
+	// MaxPINLength is the longest PIN that the PW status bytes announce and that the card takes. Zero means 127.
+	MaxPINLength byte
 	// Latency is added to the time of every command.
 	Latency time.Duration
 	// Touch answers each wait for a touch: how long the person took, and whether they touched at all. Nil
@@ -84,9 +92,12 @@ const (
 	keyImported  byte = 2
 )
 
+// A slot holds at most one of the three kinds of private key.
 type key struct {
 	attributes  []byte
 	private     *ecdsa.PrivateKey
+	edwards     ed25519.PrivateKey
+	montgomery  *ecdh.PrivateKey
 	origin      byte
 	fingerprint [20]byte
 	created     [4]byte
@@ -141,6 +152,9 @@ func New(o Options) *Card {
 	if o.AdminPIN == "" {
 		o.AdminPIN = FactoryAdminPIN
 	}
+	if o.MaxPINLength == 0 {
+		o.MaxPINLength = 127
+	}
 	if len(o.Serial) != 8 {
 		panic("openpgpcardtest: a serial number is eight decimal digits")
 	}
@@ -159,7 +173,7 @@ func New(o Options) *Card {
 		c.keys[s].attributes = attributesRSA2048
 	}
 	c.attestKey = newKey()
-	c.attestCert = c.certify("openpgpcardtest card", &c.attestKey.PublicKey)
+	c.attestCert = c.certify("openpgpcardtest card", &c.attestKey.PublicKey, true)
 	return c
 }
 
@@ -200,7 +214,11 @@ func (c *Card) SetKey(s Slot, k Key) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	n := &c.keys[s]
-	*n = key{attributes: attributesP384, private: newKey(), origin: keyGenerated, fingerprint: k.Fingerprint, touch: k.Touch}
+	attributes := attributesP384
+	if s == Decryption {
+		attributes = attributesECDHP384
+	}
+	*n = key{attributes: attributes, private: newKey(), origin: keyGenerated, fingerprint: k.Fingerprint, touch: k.Touch}
 	if k.Imported {
 		n.origin = keyImported
 	}
@@ -223,7 +241,45 @@ func (c *Card) SetTries(user, reset, admin byte) {
 	c.user.tries, c.resetTries, c.admin.tries = user, reset, admin
 }
 
-// PublicKey is the public key of a slot, or nil for an empty one.
+// present reports whether the slot holds a key.
+func (k *key) present() bool { return k.private != nil || k.edwards != nil || k.montgomery != nil }
+
+// public is the public key of a slot, nil for an empty one.
+func (k *key) public() crypto.PublicKey {
+	switch {
+	case k.private != nil:
+		return &k.private.PublicKey
+	case k.edwards != nil:
+		return k.edwards.Public()
+	case k.montgomery != nil:
+		return k.montgomery.PublicKey()
+	}
+	return nil
+}
+
+// point is the public key as the object 86 holds it.
+func (k *key) point() []byte {
+	switch {
+	case k.private != nil:
+		b, err := k.private.PublicKey.Bytes()
+		if err != nil {
+			panic(err)
+		}
+		return b
+	case k.edwards != nil:
+		return append([]byte(nil), k.edwards[ed25519.SeedSize:]...)
+	}
+	return k.montgomery.PublicKey().Bytes()
+}
+
+// Public is the public key of a slot of any kind, or nil for an empty one.
+func (c *Card) Public(s Slot) crypto.PublicKey {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.keys[s].public()
+}
+
+// PublicKey is the public key of a slot with a P-384 key, or nil.
 func (c *Card) PublicKey(s Slot) *ecdsa.PublicKey {
 	c.mu.Lock()
 	defer c.mu.Unlock()

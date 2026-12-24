@@ -2,7 +2,9 @@ package openpgpapp
 
 import (
 	"bytes"
+	"crypto/ecdh"
 	"crypto/ecdsa"
+	"crypto/rand"
 	"encoding/hex"
 	"errors"
 	"math/big"
@@ -20,8 +22,9 @@ import (
 func TestTheRowsOfTheAllowlist(t *testing.T) {
 	reads := []string{"select-application", "get-data", "get-public-key", "get-firmware-version", "select-data", "get-response"}
 	others := []string{
-		"verify-user", "verify-admin", "deauthenticate", "change-user-pin", "change-admin-pin", "put-key-attributes", "put-pw-status",
-		"put-fingerprint", "put-creation-time", "put-touch-policy", "generate-key", "compute-signature", "authenticate", "generate-attestation",
+		"verify-user", "verify-admin", "deauthenticate", "change-user-pin", "change-admin-pin", "put-key-attributes", "put-decryption-attributes", "put-pw-status",
+		"put-fingerprint", "put-creation-time", "put-touch-policy",
+		"put-touch-policy-permanent", "generate-key", "compute-signature", "authenticate", "decipher", "generate-attestation",
 	}
 	var gotReads, gotOthers []string
 	for _, r := range allowlist {
@@ -97,6 +100,17 @@ func TestTheModelTakesEveryCommandOfTheList(t *testing.T) {
 		}
 	}
 	send("put-touch-policy", put(0xD6, 1, 0x20))
+	if _, err := s.sendPermanent(put(0xD8, 2, 0x20)); err != nil {
+		t.Fatal(err)
+	}
+	done["put-touch-policy-permanent"] = true
+	send("put-decryption-attributes", put(0xC2, attributesX25519...))
+	send("generate-key", apdu.Command{INS: 0x47, P1: 0x80, Data: crtDecryption, Le: 256})
+	peer, err := ecdh.X25519().GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	send("decipher", apdu.Command{INS: 0x2A, P1: 0x80, P2: 0x86, Data: append(append([]byte(nil), cipherX25519...), peer.PublicKey().Bytes()...), Le: 256})
 	send("generate-attestation", apdu.Command{CLA: 0x80, INS: 0xFB, P1: 1, Le: 256})
 	send("select-data", apdu.Command{INS: 0xA5, P1: 2, P2: 4, Data: []byte{0x60, 0x04, 0x5C, 0x02, 0x7F, 0x21}, Le: 256})
 	if der := send("get-data", getData(0x7F21, 256)); len(der) <= 256 {
@@ -115,7 +129,7 @@ func TestTheModelTakesEveryCommandOfTheList(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if keys[0].Fingerprint[0] != 1 || keys[2].Fingerprint[0] != 3 || keys[0].Origin != KeyGenerated || !keys[1].Empty() || keys[2].Created.Year() != 2023 {
+	if keys[0].Fingerprint[0] != 1 || keys[2].Fingerprint[0] != 3 || keys[0].Origin != KeyGenerated || keys[1].Origin != KeyGenerated || keys[2].Created.Year() != 2023 {
 		t.Errorf("the slots are %+v", keys)
 	}
 	if err := s.Close(); err != nil {

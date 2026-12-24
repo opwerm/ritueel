@@ -18,6 +18,14 @@ const (
 	tagHistorical     tlv.Tag = 0x5F52
 	tagRelated        tlv.Tag = 0x6E
 	tagDiscretionary  tlv.Tag = 0x73
+	tagAttributes     tlv.Tag = 0xC1 // of the signature key; C2 and C3 follow
+	tagKDF            tlv.Tag = 0xF9
+	tagFingerprint    tlv.Tag = 0xC7 // of the signature key; C8 and C9 follow
+	tagTime           tlv.Tag = 0xCE // of the signature key; CF and D0 follow
+	tagCertificate    tlv.Tag = 0x7F21
+	tagAttestation    tlv.Tag = 0xFC
+	tagPublicKey      tlv.Tag = 0x7F49
+	tagPublicPoint    tlv.Tag = 0x86
 	tagExtendedLength tlv.Tag = 0x7F66
 	tagInteger        tlv.Tag = 0x02
 	tagPINStatus      tlv.Tag = 0xC4
@@ -253,7 +261,9 @@ type relatedData struct {
 	// maxCommand is the largest extended command that the card takes, 0 for a card that takes none.
 	maxCommand int
 	// keys holds the slots with their fingerprints and times; the origin is not set yet.
-	keys              [3]KeySlot
+	keys [3]KeySlot
+	// attributes are the algorithm attributes of the three keys (C1 to C3), nil when the card gives none.
+	attributes        [3][]byte
 	keyInformation    []byte
 	hasKeyInformation bool
 }
@@ -300,6 +310,15 @@ func parseRelated(b []byte) (relatedData, error) {
 		t := times[4*i:]
 		if at := int64(t[0])<<24 | int64(t[1])<<16 | int64(t[2])<<8 | int64(t[3]); at != 0 {
 			k.Created = time.Unix(at, 0).UTC()
+		}
+	}
+	for i := range slots {
+		a, err := tlv.Find(lists.Children, tagAttributes+tlv.Tag(i))
+		switch {
+		case err == nil:
+			r.attributes[i] = a.Value
+		case !errors.Is(err, tlv.ErrNotFound):
+			return relatedData{}, unexpected(objectRelatedData, "it has the algorithm attributes of a key twice")
 		}
 	}
 	info, err := tlv.Find(lists.Children, tagKeyInformation)

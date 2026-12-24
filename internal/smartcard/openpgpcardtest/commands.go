@@ -2,12 +2,19 @@ package openpgpcardtest
 
 import (
 	"bytes"
+	"crypto"
+	"crypto/ecdh"
 	"crypto/ecdsa"
+	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/sha256"
+	"crypto/sha512"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/asn1"
 	"encoding/binary"
 	"math/big"
+	"slices"
 	"time"
 )
 
@@ -105,10 +112,13 @@ func (c *Card) off(sw uint16) answer {
 }
 
 var (
-	applicationID     = []byte{0xD2, 0x76, 0x00, 0x01, 0x24, 0x01}
-	attributesP384    = []byte{0x13, 0x2B, 0x81, 0x04, 0x00, 0x22}
-	attributesRSA2048 = []byte{0x01, 0x08, 0x00, 0x00, 0x11, 0x00} // M16
-	selectCertificate = []byte{0x60, 0x04, 0x5C, 0x02, 0x7F, 0x21}
+	applicationID      = []byte{0xD2, 0x76, 0x00, 0x01, 0x24, 0x01}
+	attributesP384     = []byte{0x13, 0x2B, 0x81, 0x04, 0x00, 0x22}
+	attributesRSA2048  = []byte{0x01, 0x08, 0x00, 0x00, 0x11, 0x00} // M16
+	attributesECDHP384 = []byte{0x12, 0x2B, 0x81, 0x04, 0x00, 0x22}
+	attributesEd25519  = []byte{0x16, 0x2B, 0x06, 0x01, 0x04, 0x01, 0xDA, 0x47, 0x0F, 0x01}
+	attributesX25519   = []byte{0x12, 0x2B, 0x06, 0x01, 0x04, 0x01, 0x97, 0x55, 0x01, 0x05, 0x01}
+	selectCertificate  = []byte{0x60, 0x04, 0x5C, 0x02, 0x7F, 0x21}
 )
 
 // answer runs one command. c.mu is held.
@@ -170,6 +180,9 @@ func (c *Card) answer(r request) answer {
 	case 0x47:
 		return c.keyPair(params, r.data)
 	case 0x2A:
+		if params == 0x8086 {
+			return c.decipher(r.data)
+		}
 		if params != 0x9E9A {
 			return c.off(swWrongParameter)
 		}
@@ -183,7 +196,7 @@ func (c *Card) answer(r request) answer {
 		}
 		return c.use(Authentication, r.data)
 	case 0xFB:
-		if r.cla != 0x80 || r.p2 != 0 || len(r.data) != 0 || (r.p1 != 1 && r.p1 != 3) {
+		if r.cla != 0x80 || r.p2 != 0 || len(r.data) != 0 || r.p1 < 1 || r.p1 > 3 {
 			return c.off(swWrongParameter)
 		}
 		return c.attest(Slot(r.p1))
@@ -242,7 +255,7 @@ func (c *Card) change(r request) answer {
 	if sw := p.try(r.data[:n]); sw != swSuccess {
 		return refuse(sw)
 	}
-	if next := r.data[n:]; len(next) >= least && len(next) <= 127 {
+	if next := r.data[n:]; len(next) >= least && len(next) <= int(c.o.MaxPINLength) {
 		p.value = append([]byte(nil), next...)
 		return success(nil)
 	}
@@ -254,12 +267,16 @@ func (c *Card) putData(tag uint16, data []byte) answer {
 		return refuse(swSecurity)
 	}
 	switch tag {
-	case 0x00C1, 0x00C3:
-		if !bytes.Equal(data, attributesP384) {
+	case 0x00C1, 0x00C2, 0x00C3:
+		taken := [][]byte{attributesP384, attributesEd25519}
+		if tag == 0x00C2 {
+			taken = [][]byte{attributesECDHP384, attributesX25519}
+		}
+		if !slices.ContainsFunc(taken, func(a []byte) bool { return bytes.Equal(a, data) }) {
 			return c.off(swWrongData)
 		}
 		k := &c.keys[tag-0x00C0]
-		*k = key{attributes: attributesP384, touch: k.touch} // M18
+		*k = key{attributes: append([]byte(nil), data...), touch: k.touch} // M18
 	case 0x00C4:
 		if len(data) != 1 || data[0] > 1 {
 			return c.off(swWrongData)
@@ -306,17 +323,17 @@ func (c *Card) keyPair(params uint16, template []byte) answer {
 	a := answer{sw: swSuccess}
 	switch params {
 	case 0x8100:
-		if k.private == nil {
+		if !k.present() {
 			return refuse(swNotFound) // M10
 		}
 	case 0x8000:
 		if !c.admOK {
 			return refuse(swSecurity)
 		}
-		if !bytes.Equal(k.attributes, attributesP384) {
+		if !k.generate(s) {
 			return c.off(swConditions) // a real card makes a key of the other kind; the model has none
 		}
-		k.private, k.origin, k.certificate = newKey(), keyGenerated, nil // M11
+		k.origin, k.certificate = keyGenerated, nil // M11
 		if s == Signature {
 			c.signatures = 0
 		}
@@ -324,12 +341,72 @@ func (c *Card) keyPair(params uint16, template []byte) answer {
 	default:
 		return c.off(swWrongParameter)
 	}
-	point, err := k.private.PublicKey.Bytes()
-	if err != nil {
-		panic(err)
-	}
-	a.data = object(0x7F49, object(0x86, point))
+	a.data = object(0x7F49, object(0x86, k.point()))
 	return a
+}
+
+// generate makes a key of the kind that the attributes of the slot name, or reports false.
+func (k *key) generate(s Slot) bool {
+	switch {
+	case s != Decryption && bytes.Equal(k.attributes, attributesP384), s == Decryption && bytes.Equal(k.attributes, attributesECDHP384):
+		k.private, k.edwards, k.montgomery = newKey(), nil, nil
+	case s != Decryption && bytes.Equal(k.attributes, attributesEd25519):
+		_, private, err := ed25519.GenerateKey(rand.Reader)
+		if err != nil {
+			panic(err)
+		}
+		k.private, k.edwards, k.montgomery = nil, private, nil
+	case s == Decryption && bytes.Equal(k.attributes, attributesX25519):
+		private, err := ecdh.X25519().GenerateKey(rand.Reader)
+		if err != nil {
+			panic(err)
+		}
+		k.private, k.edwards, k.montgomery = nil, nil, private
+	default:
+		return false
+	}
+	return true
+}
+
+// decipher computes the shared secret of the decryption key (section 7.2.11). The data is the cipher object
+// with the other public key, and the answer is the secret alone.
+func (c *Card) decipher(data []byte) answer {
+	var peer []byte
+	switch {
+	case len(data) == 39 && bytes.HasPrefix(data, []byte{0xA6, 0x25, 0x7F, 0x49, 0x22, 0x86, 0x20}):
+		peer = data[7:]
+	case len(data) == 104 && bytes.HasPrefix(data, []byte{0xA6, 0x66, 0x7F, 0x49, 0x63, 0x86, 0x61, 0x04}):
+		peer = data[7:]
+	default:
+		return c.off(swWrongData)
+	}
+	if !c.userOK {
+		return refuse(swSecurity) // M12
+	}
+	k := &c.keys[Decryption]
+	private := k.montgomery
+	if k.private != nil {
+		var err error
+		if private, err = k.private.ECDH(); err != nil {
+			panic(err)
+		}
+	}
+	if private == nil {
+		return refuse(swNotFound) // M10
+	}
+	public, err := private.Curve().NewPublicKey(peer)
+	if err != nil {
+		return refuse(swWrongData)
+	}
+	wait, touched := c.touch(k.touch)
+	if !touched {
+		return answer{sw: swSecurity, wait: wait}
+	}
+	secret, err := private.ECDH(public)
+	if err != nil {
+		return refuse(swWrongData)
+	}
+	return answer{data: secret, sw: swSuccess, wait: wait}
 }
 
 func (c *Card) sign(digest []byte) answer {
@@ -344,19 +421,23 @@ func (c *Card) sign(digest []byte) answer {
 	return a
 }
 
-// use signs a SHA-384 digest with the key of a slot, after its touch: the answer is r and s, 48 bytes each
-// (section 7.2.10).
+// use signs a digest with the key of a slot, after its touch (section 7.2.10): for P-384 the digest is 48
+// bytes and the answer r and s, 48 bytes each; for Ed25519 the given bytes are the message and the answer is
+// the signature.
 func (c *Card) use(s Slot, digest []byte) answer {
 	k := &c.keys[s]
-	if k.private == nil {
+	if k.private == nil && k.edwards == nil {
 		return refuse(swNotFound) // M10
 	}
-	if len(digest) != 48 {
+	if (k.private != nil && len(digest) != 48) || (len(digest) != 32 && len(digest) != 48 && len(digest) != 64) {
 		return c.off(swWrongData)
 	}
 	wait, touched := c.touch(k.touch)
 	if !touched {
 		return answer{sw: swSecurity, wait: wait}
+	}
+	if k.edwards != nil {
+		return answer{data: ed25519.Sign(k.edwards, digest), sw: swSuccess, wait: wait + SignTime}
 	}
 	x, y, err := ecdsa.Sign(rand.Reader, k.private, digest)
 	if err != nil {
@@ -387,28 +468,82 @@ func (c *Card) attest(s Slot) answer {
 	switch {
 	case !c.signOK:
 		return refuse(swSecurity)
-	case k.private == nil:
+	case !k.present():
 		return refuse(swNotFound) // M10
 	case k.origin != keyGenerated:
 		return refuse(swConditions)
 	}
-	k.certificate = c.certify("openpgpcardtest key", &k.private.PublicKey)
+	k.certificate = c.certify("openpgpcardtest key", k.public(), false)
 	return answer{sw: swSuccess, wait: SignTime}
 }
 
-// certify makes a certificate for a public key, signed by the key that attests.
-func (c *Card) certify(name string, public *ecdsa.PublicKey) []byte {
+// certify makes a certificate for a public key, signed by the key that attests. The card's own certificate is
+// a CA with a path length of zero, as the maker verifier asks of it; that of a key is none.
+func (c *Card) certify(name string, public crypto.PublicKey, ca bool) []byte {
 	from := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
 	leaf := &x509.Certificate{
 		SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: name},
 		NotBefore: from, NotAfter: from.AddDate(20, 0, 0),
+		BasicConstraintsValid: true, IsCA: ca, MaxPathLenZero: ca,
 	}
 	issuer := &x509.Certificate{Subject: pkix.Name{CommonName: "openpgpcardtest card"}}
+	exchange, isExchange := public.(*ecdh.PublicKey)
+	if isExchange {
+		// The standard library reads a certificate of an X25519 key and writes none. The one of an
+		// Ed25519 key with the same bytes differs from it in the object identifier only.
+		public = ed25519.PublicKey(exchange.Bytes())
+	}
 	der, err := x509.CreateCertificate(rand.Reader, leaf, issuer, public, c.attestKey)
 	if err != nil {
 		panic(err)
 	}
+	if isExchange {
+		return c.asX25519(der)
+	}
 	return der
+}
+
+// asX25519 puts the identifier of X25519 (1.3.101.110) in place of that of Ed25519 (1.3.101.112) as the
+// kind of the public key of a certificate, and signs it again.
+func (c *Card) asX25519(der []byte) []byte {
+	made, err := x509.ParseCertificate(der)
+	if err != nil {
+		panic(err)
+	}
+	body := bytes.Replace(made.RawTBSCertificate, []byte{0x06, 0x03, 0x2B, 0x65, 0x70}, []byte{0x06, 0x03, 0x2B, 0x65, 0x6E}, 1)
+	digest := sha256.Sum256(body)
+	if made.SignatureAlgorithm == x509.ECDSAWithSHA384 {
+		long := sha512.Sum384(body)
+		signature, err := ecdsa.SignASN1(rand.Reader, c.attestKey, long[:])
+		if err != nil {
+			panic(err)
+		}
+		return assemble(der, body, signature)
+	}
+	signature, err := ecdsa.SignASN1(rand.Reader, c.attestKey, digest[:])
+	if err != nil {
+		panic(err)
+	}
+	return assemble(der, body, signature)
+}
+
+// assemble is the certificate with another body and signature, and the same signature algorithm.
+func assemble(der, body, signature []byte) []byte {
+	var whole struct {
+		Body      asn1.RawValue
+		Algorithm asn1.RawValue
+		Signature asn1.BitString
+	}
+	if _, err := asn1.Unmarshal(der, &whole); err != nil {
+		panic(err)
+	}
+	whole.Body = asn1.RawValue{FullBytes: body}
+	whole.Signature = asn1.BitString{Bytes: signature, BitLength: 8 * len(signature)}
+	out, err := asn1.Marshal(whole)
+	if err != nil {
+		panic(err)
+	}
+	return out
 }
 
 // object is a data object: the tag, the length in its shortest form and the value.

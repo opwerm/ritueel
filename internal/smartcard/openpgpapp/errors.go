@@ -46,6 +46,29 @@ var (
 	// ErrUnexpectedData marks a data object that is not of the form that the card specification gives. The
 	// text names the object and never shows a byte of it. The session goes on.
 	ErrUnexpectedData = errors.New("openpgpapp: the card gave data of an unexpected form")
+	// ErrBadArgument marks a call with a value that the method does not take: a slot, an algorithm for a
+	// slot, a length of a digest or of a public key, a setting. Nothing was written.
+	ErrBadArgument = errors.New("openpgpapp: a value that the method does not take")
+	// ErrPINLength marks a PIN shorter or longer than the card takes. It was not sent. The text holds no
+	// digit of it and not its length.
+	ErrPINLength = errors.New("openpgpapp: the PIN has a length that the card does not take")
+	// ErrPINFormat marks a card that wants a PIN in another form than its plain bytes: the key derivation
+	// function or PIN block format 2. A plain PIN would spend a try, so none was sent.
+	ErrPINFormat = errors.New("openpgpapp: the card wants a derived or formatted PIN, which this layer does not send")
+	// ErrPINBlocked marks a PIN that has no try left, or that the card says is blocked.
+	ErrPINBlocked = errors.New("openpgpapp: the PIN is blocked")
+	// ErrLastTry marks a PIN that has one try left, which was not spent because the caller did not allow it.
+	ErrLastTry = errors.New("openpgpapp: one try of the PIN is left and using it was not allowed")
+	// ErrWrongPIN marks a PIN that the card refused. A try is spent. It is never sent again by the layer.
+	ErrWrongPIN = errors.New("openpgpapp: the card refused the PIN")
+	// ErrSlotOccupied marks a generation for a slot that holds a key, when the caller did not name the
+	// fingerprint that the slot holds. Nothing was written.
+	ErrSlotOccupied = errors.New("openpgpapp: the slot holds a key")
+	// ErrSlotUnknown marks a generation for a slot of which the card does not say whether it holds a key.
+	// Nothing was written.
+	ErrSlotUnknown = errors.New("openpgpapp: the card does not say whether the slot holds a key")
+	// ErrReadBack marks a write that the card accepted and that does not read back as it was written.
+	ErrReadBack = errors.New("openpgpapp: the card does not give back what was written")
 )
 
 // StatusError is the answer of the card when it is not success: a final status word. Op is the name of

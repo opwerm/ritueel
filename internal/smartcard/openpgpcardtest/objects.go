@@ -33,7 +33,12 @@ func (c *Card) getData(tag uint16) answer {
 		return success(c.lengths())
 	case 0x00FC:
 		return success(c.attestCert)
-	case 0x00F9, 0x00FA, 0x7F74:
+	case 0x00F9:
+		if c.o.KDF != nil {
+			return success(c.o.KDF)
+		}
+		return refuse(swNotFound)
+	case 0x00FA, 0x7F74:
 		return refuse(swNotFound) // a real card has them; the model does not (see the package comment)
 	}
 	return c.off(swWrongParameter) // measured for C1, C5 and CD on firmware 5.2.6
@@ -56,7 +61,8 @@ func (c *Card) lengths() []byte {
 }
 
 func (c *Card) pinStatus() []byte {
-	return []byte{c.several, 127, 127, 127, c.user.tries, c.resetTries, c.admin.tries}
+	n := c.o.MaxPINLength
+	return []byte{c.several, n, n, n, c.user.tries, c.resetTries, c.admin.tries}
 }
 
 // keyInformation is the origin of each key, with the attestation key as the reference 81.

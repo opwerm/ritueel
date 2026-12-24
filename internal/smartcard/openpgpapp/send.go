@@ -40,7 +40,14 @@ import (
 // transport returns, and the buffers of every response that is not returned are overwritten, on every
 // path. The data that send returns is a new slice that the caller owns. The command's own Data is the
 // caller's, and is not changed.
-func (s *Session) send(cmd apdu.Command) ([]byte, error) {
+func (s *Session) send(cmd apdu.Command) ([]byte, error) { return s.exchange(cmd, false) }
+
+// sendPermanent is send that also sends the commands of the rows marked permanent. One method uses it,
+// and only when its caller asked for the permanent setting by name.
+func (s *Session) sendPermanent(cmd apdu.Command) ([]byte, error) { return s.exchange(cmd, true) }
+
+// exchange is the body of send.
+func (s *Session) exchange(cmd apdu.Command, permanent bool) ([]byte, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	switch {
@@ -50,7 +57,7 @@ func (s *Session) send(cmd apdu.Command) ([]byte, error) {
 		return nil, ErrSessionDead
 	}
 	spec, judged, ok := judge(s.table, cmd, false)
-	if !ok {
+	if !ok || (spec.permanent && !permanent) {
 		return nil, ErrNotAllowed
 	}
 	if s.afterJudge != nil {

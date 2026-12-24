@@ -13,12 +13,13 @@
 //
 // The commands that the allowlist of package openpgpapp holds, and nothing else: SELECT, GET DATA, SELECT
 // DATA, GET RESPONSE, the vendor's firmware version, VERIFY and its end, CHANGE REFERENCE DATA, PUT DATA of
-// the listed objects, reading and generating a key, the signature, the authentication and the vendor's
-// attestation. A command outside of it is refused and counted ([Card.OffList]), so that a test can hold a
-// layer to the list. The keys are ECDSA on P-384; a slot with other attributes holds none and makes none.
+// the listed objects, reading and generating a key, the signature, the authentication, the ECDH decipher and
+// the vendor's attestation. A command outside of it is refused and counted ([Card.OffList]), so that a test
+// can hold a layer to the list. The keys are ECDSA on P-384 or Ed25519 for signature and authentication, and
+// ECDH on P-384 or X25519 for decryption; a slot with other attributes holds none and makes none.
 //
-// It does not model a reset, a terminated application, key import, decipher, the key derivation function,
-// the algorithm information, command chaining, a cached touch that counts for a later command, or a second
+// It does not model a reset, a terminated application, key import, an RSA or AES decipher, what a key
+// derivation function does to a PIN (the object F9 is only given), the algorithm information, command chaining, a cached touch that counts for a later command, or a second
 // program at the card.
 //
 // # Where its behaviour comes from
@@ -68,6 +69,6 @@
 //	M18  A write of the attributes of a slot that holds a key deletes the key, its fingerprint and its time.
 //	M19  A GET RESPONSE with nothing left to give is 6985.
 //
-// The attestation certificates are the model's own. They chain to no maker, and they hold no extension,
-// because the encoding of the maker's extensions is not measured.
+// The attestation certificates are the model's own. They chain to no maker, and they hold the basic
+// constraints only, because the encoding of the maker's extensions is not measured.
 package openpgpcardtest
