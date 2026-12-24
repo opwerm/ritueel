@@ -53,12 +53,13 @@ The `Justfile` holds the recipes, and CI runs the same recipes. Run the recipe, 
 | `just proto-gen` | Lints, then regenerates the TypeScript in `ui/src/gen/` |
 | `just proto-check` | `proto-gen` must leave no difference: the committed `ui/src/gen/` is what the generator makes |
 | `just go-check` | Everything a pull request must pass for the Go code: `go-fmt`, `go-tidy`, `go-verify`, `go-vet`, `go-lint`, `go-test`, `go-build` and `go-release-check`, the cheap checks first. It does not run `go-vuln` |
+| `just go-check-no-tests` | `go-check` without `go-test`: what the job `go` of CI runs, beside the jobs that run the tests |
 | `just go-fmt` | `gofmt -s` finds nothing to change in the Go files of `cmd/`, `internal/` and `tools/`. It fails when it finds no Go file |
 | `just go-vet` | `go vet` on the Go packages, built without cgo |
 | `just go-lint` | `golangci-lint config verify`, then `golangci-lint run`, with the rules of `.golangci.yaml` |
 | `just go-tidy` | `go.mod` and `go.sum` are what `go mod tidy` would write |
 | `just go-verify` | Downloads the modules, then `go mod verify` checks each one against `go.sum` |
-| `just go-test` | The unit tests. No network, no device, no cloud key. It sets `RITUEEL_REQUIRE_TOOLS=1` ([Tests that need an outside tool or a device](#tests-that-need-an-outside-tool-or-a-device)) |
+| `just go-test` | The unit tests. No network, no device, no cloud key. It sets `RITUEEL_REQUIRE_TOOLS=1` ([Tests that need an outside tool or a device](#tests-that-need-an-outside-tool-or-a-device)). `tools/testshard` runs them in several processes and checks that each ran once ([How the tests run](#how-the-tests-run)) |
 | `just go-build` | The release build into `bin/ritueel`, then four checks: the file is a static Linux executable for the machine it was built on (`tools/elfcheck --arch`), `ritueel version` prints what was stamped, no arguments exit 2, and the same program builds for macOS (darwin/arm64) with cgo off |
 | `just go-vuln` | `govulncheck`: known vulnerabilities in what the module imports. Run by `security.yaml`, not by `go-check` |
 | `just go-release-check` | The release configuration, `.goreleaser.yaml`. It checks the file, makes a snapshot build with no tag and no publishing, then checks every binary and archive: each binary is static, is built for the machine its entry names, carries the stamped version and commit, and the one that fits this machine runs; the name of each archive ends in `_linux_<arch>.tar.gz` and it holds the binary, `LICENSE` and `README.md`; `SHA256SUMS` matches the archives. Part of `go-check` |
@@ -162,6 +163,20 @@ The other linters are the standard set (`errcheck`, `govet`, `ineffassign`, `sta
 - A command is tested in process: call `cli.Run` with buffers for the streams and a fixed build, and read the exit code and both buffers. `cmd/ritueel/main_test.go` also builds the program and runs it as a process, to check the real executable.
 - A new dependency is named in the pull request, with the reason for it.
 
+### How the tests run
+
+The tests of two packages take many minutes, most of it the real scrypt cost of sealed key files, and most of them run one after another. So `just go-test` does not run `go test`. It runs `tools/testshard`, which builds the test binary of each package, lists its top-level tests, examples and fuzz targets, and runs them in several processes, each in the folder of its package.
+
+- It fails unless every listed test ran exactly once, as a pass or a skip, and every process ended with `PASS` and exit code 0. A test that did not run, a panic, a time limit, and a `TestMain` that exits early all fail it.
+- Two tests of one package can run at the same time in two processes. A test uses its own temporary folders and ports that the system picks, and writes nothing into its package folder.
+- A test can run in any process, so it does not depend on another test to run first. `TestMain` runs once in each process.
+- It runs as many processes at a time as there are CPUs. `just go-test -j 4` sets the number.
+- `just go-test --part 1/4` runs one of four shares. The shares together are all tests.
+- It does not run the `go vet` checks that `go test` runs. `just go-vet` runs all of them.
+- Go does not keep these test results, so every test runs every time.
+
+To run one test, use `go test -run` as usual.
+
 ### Tests that need an outside tool or a device
 
 - **An outside tool,** such as `gpgv` or `sqv`. The test skips when the tool is missing, unless the variable `RITUEEL_REQUIRE_TOOLS=1` is set, and then it fails. The recipe `go-test` sets the variable, so nothing is skipped silently in CI. A skip outside the devbox is a check that did not run, and it is not a pass.
@@ -169,7 +184,7 @@ The other linters are the standard set (`errcheck`, `govet`, `ineffassign`, `sta
 
 ### In CI
 
-- The job `go` of `.github/workflows/checks.yaml` runs `just go-check`. It is one of the jobs that the single job `checks` waits for.
+- The job `go` of `.github/workflows/checks.yaml` runs `just go-check-no-tests`. The job `go-test` runs `just go-test` in four parts, each on a machine of its own. The single job `checks` waits for both, and a part that fails or is skipped fails it.
 - The job installs the tools from this repository's own `devbox.json` and `devbox.lock`, with `jetify-com/devbox-install-action`. At run time the action fetches the devbox installer, and the job checks the devbox program it installs against a pinned checksum. The action also runs the Nix installer, which CI trusts. The other jobs use the shared setup action.
 - A pull request only reads the Go caches (the build cache and the module cache). It never saves them. `.github/workflows/go-cache.yaml` is the only workflow that saves them. It runs on `main`, after a change to a Go file, `go.mod`, `go.sum`, `devbox.json`, `devbox.lock` or the `Justfile`, and on demand. The build cache is not checked when it is read, so code that is not reviewed must not write it.
 - The release is its own workflow, `.github/workflows/release.yaml`. It runs on a pushed tag `vX.Y.Z` or `vX.Y.Z-suffix`, with numbers that have no leading zeros. It has four jobs:
