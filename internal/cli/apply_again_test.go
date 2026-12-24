@@ -292,7 +292,7 @@ func TestApplyJudgesEveryPhaseOfAPersonalBundle(t *testing.T) {
 		if err := os.WriteFile(file, []byte(edited), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		refused(t, c.bundle, ExitRefused, "ceremony-kind", "the bundle holds a ceremony record that is not the adoption of a key or a change of its user IDs; nothing was written")
+		refused(t, c.bundle, ExitRefused, "ceremony-kind", "the bundle holds a ceremony record that is not the adoption of a key or a change of that key; nothing was written")
 		// status and the restore check do not judge the key of such a bundle: they show no fact of it
 		call := qtNewCall()
 		call.Now = now

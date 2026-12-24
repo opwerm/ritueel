@@ -10,6 +10,7 @@ import (
 
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/jsonset"
+	"ritueel.id/ritueel/internal/personalstate"
 	"ritueel.id/ritueel/internal/status"
 )
 
@@ -128,6 +129,26 @@ func cutReason(reason string) string {
 	return reason[:end] + " (cut)"
 }
 
+// maxCeremonyLines is the most completed ceremonies of the key that status prints, the newest ones.
+const maxCeremonyLines = 16
+
+// subkeyLine is a subkey of the certificate in fixed words: its fingerprint, what it may do, when it was made and when it ends, or that it is revoked.
+func subkeyLine(s personalstate.Subkey) string {
+	may := "its certificate says no use"
+	if len(s.Capabilities) > 0 {
+		may = strings.Join(s.Capabilities, " and ")
+	}
+	end := "states no end"
+	if s.HasEnd {
+		end = "ends " + s.End.Format(time.RFC3339)
+	}
+	line := fmt.Sprintf("%s: %s, made %s, %s", s.Fingerprint, may, s.Created.Format(time.RFC3339), end)
+	if s.Revoked {
+		line += ", revoked"
+	}
+	return line
+}
+
 // statusText is the lines for a person: the facts of the verified state, the findings highest first, and the information. Every word
 // that came from the bundle is escaped; the rest is fixed.
 func statusText(r *status.Result) string {
@@ -141,6 +162,23 @@ func statusText(r *status.Result) string {
 		fmt.Fprintf(&b, "  made %s, %s\n", k.Created.UTC().Format(time.RFC3339), end)
 		for _, u := range k.UserIDs {
 			fmt.Fprintf(&b, "  user ID: %s\n", jsonset.Escape(u))
+		}
+		for _, s := range k.Subkeys {
+			fmt.Fprintf(&b, "  subkey %s\n", subkeyLine(s))
+		}
+		// one ceremony is the adoption, which the lines above are; from the second on, each is named with the trust set that it wrote
+		if n := len(k.Ceremonies); n > 1 {
+			first := max(0, n-maxCeremonyLines)
+			if first > 0 {
+				fmt.Fprintf(&b, "  %d older ceremonies\n", first)
+			}
+			for i, c := range k.Ceremonies[first:] {
+				use := ""
+				if first+i == n-1 {
+					use = ", the one in use"
+				}
+				fmt.Fprintf(&b, "  ceremony %s: %s, trust set %s%s\n", jsonset.EscapeExact(c.Folder), c.Kind.Words(), jsonset.EscapeExact(c.Dir), use)
+			}
 		}
 	}
 	if h := r.History; h != nil {

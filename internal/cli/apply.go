@@ -33,14 +33,15 @@ const historyDir = "history"
 const nothingToApply = "nothing to apply\n"
 
 // applySpec is the word apply. This version makes the first apply of a software test root, and the adoption of the key of a
-// person (--import FILE, with the passphrases typed at a terminal or given with --passphrase-fd N): apply
+// person (--import FILE, with the passphrases typed at a terminal or given with --passphrase-fd N), and a later ceremony of
+// that person's bundle, which binds subkeys under the adopted key (the passphrase of the key file the same way): apply
 // --plan-only finds what is wanted and not applied, writes the plan folder (plan.json and the exact
 // copies of the wanted files it used) and stops; apply runs the whole ceremony after the confirmation of
 // the person (the first eight characters of the plan digest, typed at a terminal) or of a script
 // (--confirm and the whole digest); apply PLAN runs a plan that --plan-only made.
 var applySpec = spec{
 	name:      "apply",
-	usage:     "make the plan of the first apply of a test root, or of the adoption of a person's own key, and stop, or run it (PLAN is a saved plan)",
+	usage:     "make the plan of the first apply of a test root, of the adoption of a person's own key, or of the subkeys that a later ceremony binds under it, and stop, or run it (PLAN is a saved plan)",
 	argsUsage: "--plan-only [--import FILE] [--key-dir DIR] | --key-dir DIR [--import FILE] [--confirm DIGEST] [--passphrase-fd N] [PLAN]",
 	flags:     applyFlags,
 	run:       runApply,
@@ -49,9 +50,9 @@ var applySpec = spec{
 func applyFlags() []ucli.Flag {
 	return []ucli.Flag{
 		&ucli.BoolFlag{Name: flagPlanOnly, Usage: "write the plan (history/CEREMONY/plan.json) and stop"},
-		&ucli.StringFlag{Name: flagKeyDir, Usage: "the folder `DIR` for the key files, outside the bundle and its work tree; it must exist and not have been used: no folder test-only-keys, no removal authorisation and no key file; a run needs it"},
+		&ucli.StringFlag{Name: flagKeyDir, Usage: "the folder `DIR` for the key files, outside the bundle and its work tree; it must exist and not have been used: no folder test-only-keys, no removal authorisation and no key file; for a later ceremony of a personal bundle it is the key directory of the adoption, or a copy of it, and it is only read; a run needs it"},
 		&ucli.StringFlag{Name: flagImport, Usage: "the exported secret key `FILE` of the person's own OpenPGP key, for a personal bundle, in the plan and in the run: the plan reads its public facts only and asks for no passphrase; the run reads it again, asks for its passphrase if it is protected, keeps the key in a new encrypted key file, and never changes the file; its name and place are recorded nowhere"},
-		&ucli.StringFlag{Name: flagPassphraseFD, Usage: "the descriptor number `N` that gives the passphrases of an adoption to a script: two lines, the passphrase of the exported file (empty when it is not protected) and the new passphrase of the key file; it is read once and cannot be asked again; 0 is standard input and needs --confirm; without it the passphrases are typed at a terminal"},
+		&ucli.StringFlag{Name: flagPassphraseFD, Usage: "the descriptor number `N` that gives the passphrases to a script: for an adoption two lines, the passphrase of the exported file (empty when it is not protected) and the new passphrase of the key file, and for a later ceremony one line, the passphrase of the key file; it is read once and cannot be asked again; 0 is standard input and needs --confirm; without it the passphrases are typed at a terminal"},
 		&ucli.StringFlag{Name: flagConfirm, Usage: "confirm the plan from a script: the whole plan `DIGEST`, 64 lower-case hexadecimal digits; without it the person types the first eight characters at a terminal"},
 	}
 }
@@ -140,9 +141,20 @@ func runIn(ctx context.Context, c *Call, dir string, saved bool) (*Result, error
 		return nil, applyError(err)
 	}
 	adopts := (saved && in.Plan.Adopts()) || (!saved && found.Adopts())
+	changes := (saved && in.Plan.ChangesKey()) || (!saved && found.Adopted())
 	switch {
 	case adopts:
 		clean, err := adoptionRunIn(c, dir, found, &in, env)
+		if err != nil {
+			return nil, applyError(err)
+		}
+		defer clean()
+	case changes && c.FlagSet(flagImport):
+		return nil, UsageError{Msg: importAlreadyAdopted}
+	case changes && !saved && found.Nothing():
+		return &Result{ExitCode: ExitOK, Text: nothingText(found)}, nil
+	case changes:
+		clean, err := changeRunIn(ctx, c, found, &in, env)
 		if err != nil {
 			return nil, applyError(err)
 		}
@@ -184,6 +196,82 @@ func runIn(ctx context.Context, c *Call, dir string, saved bool) (*Result, error
 // passphraseNotPersonal is the usage error of --passphrase-fd for a plan that adopts no key.
 const passphraseNotPersonal = "--passphrase-fd is for an adoption, which asks for passphrases: this plan adopts no key"
 
+// importAlreadyAdopted is the usage error of --import with a personal bundle that holds its adoption: a change signs with the key file that the adoption made.
+const importAlreadyAdopted = "--import is for the adoption of a key, and this bundle holds its adopted key already: a later apply opens the key file in --key-dir and takes no exported file"
+
+// nothingText is the text of an apply that found nothing to do in a personal bundle that holds its adoption: the fixed line, and what the wanted files
+// ask for that no ceremony was planned for, each with its reason.
+func nothingText(found *ceremony.Found) string {
+	text := nothingToApply
+	for _, l := range found.LeavesOut {
+		text += "left out " + jsonset.EscapeExact(l.Object) + ": " + jsonset.Escape(l.Reason) + "\n"
+	}
+	return text
+}
+
+// changeRunIn fills the RunIn of a change of the adopted key: the verifiers of the key stores, the plan of a direct apply, and the source of the one
+// passphrase that the run asks for, the one of the key file of the adopted key. The function that it returns closes the descriptor of --passphrase-fd; the
+// caller calls it on every path out.
+func changeRunIn(ctx context.Context, c *Call, found *ceremony.Found, in *ceremony.RunIn, env ceremony.Env) (func(), error) {
+	input, terminal, err := passphraseInput(c)
+	if err != nil {
+		return nil, err
+	}
+	clean := func() {
+		if input != nil {
+			_ = input.Close()
+		}
+	}
+	in.Change = changeInputs(c)
+	if found != nil {
+		plan, err := ceremony.MakeBindingPlan(ctx, found, in.Change, env)
+		if err != nil {
+			clean()
+			return nil, err
+		}
+		in.Plan, in.Wanted = plan, found.Wanted
+	}
+	if input != nil {
+		in.Passphrases, in.PassphrasesAgain = passfd.ForOpening(input), false
+		return clean, nil
+	}
+	src, err := prompt.NewSource(terminal)
+	if err != nil {
+		return nil, err
+	}
+	in.Passphrases, in.PassphrasesAgain = src, true
+	return clean, nil
+}
+
+// changeInputs is what the plan of a change needs beside the bundle: the verifiers of the key stores, the same as check request uses.
+func changeInputs(c *Call) ceremony.ChangeInputs {
+	return ceremony.ChangeInputs{Evidence: evidenceVerifiers(c, nil)}
+}
+
+// passphraseInput is where a run that asks for passphrases reads them, judged before anything else is read: the descriptor of --passphrase-fd, which is not
+// 0 unless --confirm is given because standard input cannot then be typed at, or a terminal. Each fault is a usage error. One of the two is returned.
+func passphraseInput(c *Call) (passfd.Input, prompt.Terminal, error) {
+	if c.FlagSet(flagPassphraseFD) {
+		value := c.FlagString(flagPassphraseFD)
+		if value == "0" && !c.FlagSet(flagConfirm) {
+			return nil, nil, UsageError{Msg: "--passphrase-fd 0 reads the passphrases from standard input, which then cannot be typed at: give the confirmation with --confirm DIGEST"}
+		}
+		input, err := ParsePassphraseFD(c.FlagCount(flagPassphraseFD), value, c.Env)
+		if err != nil {
+			return nil, nil, err
+		}
+		return input, nil, nil
+	}
+	terminal := c.Env.Terminal
+	if terminal == nil {
+		terminal = prompt.NewTerminal(c.Env.Stdin, c.Env.Stderr)
+	}
+	if !terminal.IsTerminal() {
+		return nil, nil, UsageError{Msg: "this apply asks for passphrases, and standard input is not a terminal: run it at a terminal, or give the passphrases with --passphrase-fd N"}
+	}
+	return nil, terminal, nil
+}
+
 // adoptionRunIn fills the RunIn of an adoption and judges, before anything of the exported file is read, everything about the
 // command line and the input that can be judged: --import is given (the file is read again for the run, as it was for the plan),
 // the passphrases have a source (the descriptor of --passphrase-fd, which is not 0 unless --confirm is given because standard
@@ -194,24 +282,9 @@ func adoptionRunIn(c *Call, dir string, found *ceremony.Found, in *ceremony.RunI
 	if !c.FlagSet(flagImport) {
 		return nil, UsageError{Msg: "this plan adopts a key: apply needs --import FILE, the secret key that your own OpenPGP program exported, the same file that the plan was made from"}
 	}
-	var input passfd.Input
-	var terminal prompt.Terminal
-	if c.FlagSet(flagPassphraseFD) {
-		value := c.FlagString(flagPassphraseFD)
-		if value == "0" && !c.FlagSet(flagConfirm) {
-			return nil, UsageError{Msg: "--passphrase-fd 0 reads the passphrases from standard input, which then cannot be typed at: give the confirmation with --confirm DIGEST"}
-		}
-		var err error
-		if input, err = ParsePassphraseFD(c.FlagCount(flagPassphraseFD), value, c.Env); err != nil {
-			return nil, err
-		}
-	} else {
-		if terminal = c.Env.Terminal; terminal == nil {
-			terminal = prompt.NewTerminal(c.Env.Stdin, c.Env.Stderr)
-		}
-		if !terminal.IsTerminal() {
-			return nil, UsageError{Msg: "this apply asks for passphrases, and standard input is not a terminal: run it at a terminal, or give the passphrases with --passphrase-fd N"}
-		}
+	input, terminal, err := passphraseInput(c)
+	if err != nil {
+		return nil, err
 	}
 	clean := func() {
 		clear(in.Export)
@@ -297,16 +370,26 @@ func planOnlyIn(ctx context.Context, c *Call, dir string) (*Result, error) {
 	switch {
 	case found.Adopts() && !c.FlagSet(flagImport):
 		return nil, UsageError{Msg: "this bundle adopts a key: apply --plan-only needs --import FILE, the secret key that your own OpenPGP program exported (the plan reads its public facts only and asks for no passphrase)"}
+	case found.Adopted() && c.FlagSet(flagImport):
+		return nil, UsageError{Msg: importAlreadyAdopted}
 	case !found.Adopts() && c.FlagSet(flagImport):
 		return nil, UsageError{Msg: importNotPersonal}
+	case found.Adopted() && found.Nothing():
+		return &Result{ExitCode: ExitOK, Text: nothingText(found)}, nil
 	case found.Nothing():
 		return &Result{ExitCode: ExitOK, Text: nothingToApply}, nil
 	}
 	if c.FlagSet(flagKeyDir) {
 		// The key directory is judged against the path text of the bundle, not the opened folder; holding it to the folder by identity comes with the part that makes keys.
 		check := ceremony.CheckKeyDir
-		if found.Adopts() {
+		switch {
+		case found.Adopts():
 			check = ceremony.CheckAdoptionKeyDir
+		case found.Adopted():
+			// a change opens the key file that stands there, and makes none
+			check = func(keyDir, bundleDir string) error {
+				return ceremony.CheckChangeKeyDir(keyDir, bundleDir, found.Key.Label)
+			}
 		}
 		if err := check(c.FlagString(flagKeyDir), dir); err != nil {
 			return nil, applyError(err)
@@ -323,6 +406,8 @@ func planOnlyIn(ctx context.Context, c *Call, dir string) (*Result, error) {
 	switch {
 	case found.Adopts():
 		plan, err = makeAdoptionPlan(found, c.FlagString(flagImport), dir, env)
+	case found.Adopted():
+		plan, err = ceremony.MakeBindingPlan(ctx, found, changeInputs(c), env)
 	default:
 		plan, err = ceremony.MakePlan(found, env)
 	}
