@@ -1,132 +1,84 @@
-# Where should a root key live?
+# Where a root key lives
 
 import Figure from '../../site/src/components/Figure.astro';
 
-Use a software key in an encrypted file only for a root that nobody else relies on, or for a person's own OpenPGP primary key. If others rely on the root, ask whether your organisation can set up a separate cloud account used only for it. If so, the usual choice is a cloud key. If not, use a pair of root cards.
+A root key lives in one of three key stores: an encrypted file, two root cards, or a cloud key service. Two questions pick one. Choose with care, because a key never moves. A new home means a new key, which everyone who trusts the old one must learn.
 
-Built today: adopting a person's own OpenPGP key, kept in an encrypted key file locked by a passphrase. Also built: a test root, with plain key files marked as test keys. A real root for a company cannot be made yet. The rest is not built yet: see [Not built yet](#not-built-yet). ritueel is in design and has no release ([roadmap](../roadmap.md)).
+Two things are built today: a test root, and the adoption of a person's own OpenPGP key into an encrypted file. Everything else here is the design: see [Not built yet](#not-built-yet). The page assumes the [basics](what-is-a-root.mdx#keys-from-zero).
 
-You are about to make a root, and the first question is where it will live. The answer is hard to undo, because a key never moves from one key store to another. A new key is made in the new key store. An old key vouches for it, and the two overlap ([moving from one root to another](transitions.md)). So choose with care.
+## Two questions
 
-This page assumes the [basics](what-is-a-root.mdx#keys-from-zero). It sits at the first link of [the custody chain](custody-chain.md), which is the key store that holds the root. It helps you choose. The pages under "Where to go next" explain the key stores.
+**1. Will other people or systems rely on this root?** If no, because it is for practice, a drill or development, use a key in a file. If yes, go on to question 2.
 
-ritueel has three key stores for a root. They arrive in different milestones, as the picture below shows:
+**2. Can your organisation set up a separate cloud account used only for the root?** If yes, the usual choice is a cloud key. If no, use two root cards.
 
-- **A software key in an encrypted key file.**
-- **A pair of root cards,** two independent hardware tokens.
-- **A cloud key,** one key in a cloud key service, which ritueel creates or adopts.
-
-## Two questions to pick, two to follow up
-
-Questions 1 and 2 pick the key store. Ask them in order. The first answer that fits is your key store. Questions 3 and 4 follow from the key store you picked. Ask question 3 if it is a cloud key. Ask question 4 if the root, or the secrets of a root card, are kept in a key file.
-
-### 1. Will other people or systems rely on this root?
-
-If no, because it is for practice, a drill or development, use **a software key in an encrypted key file.** The records allow these uses and refuse one. The software store never holds a root that others rely on ([the software store](../reference/software-store.md#the-backends)). A person's own OpenPGP primary is the one exception the records allow, because it stays offline in the file. It is not a root a company relies on.
-
-The reason is in the key. A software key can be copied and read without a trace, and it gives no evidence of where it lives. Every ceremony record of a software root says so. If yes, go on to question 2.
-
-### 2. Can your organisation set up a separate cloud account used only for the root?
-
-If yes, the usual choice is **a cloud key.** It is one key that the service keeps, with a replica in a second Region (a geographic area where the provider runs its data centres). There are no cards to alternate and no card to lose. [Where a key lives](key-stores.md#which-path-is-yours) gives this as the first choice for a team with a cloud account.
-
-If no, use **two root cards.** This is the path for a person or a lab with no cloud account. It asks more of you, and the rest of this page shows how much.
-
-A root can have keys in the cloud and on cards. A company that wants a root that does not depend on one provider gives it card keys too.
-
-### 3. If it is a cloud key: does the key already exist?
-
-If no key exists, let ritueel create it. If your own infrastructure code (for example Terraform) already makes the key, let ritueel **adopt** it. When it adopts a key, ritueel reads the public key and the key policy and runs its checks on them. The key policy is the set of rules, kept by the service, about who may do what with the key. [How a KMS key works](how-a-kms-key-works.md) explains it.
-
-Two rules matter most when you adopt a key. The key must have been born in the service, so key material imported from outside is refused. And the key policy must do two things. It must refuse new replicas and moving the primary Region for everyone except the break-glass principal (the one account role kept for emergencies). It must also let the key sign only a hash of the data (a "digest"), never the data itself.
-
-A key that fails a check is refused, with the reason. The full list of checks is on the [cloud root](../reference/kms-root.md#the-checks) page ([adopting a key](../reference/kms-root.md#adopting-an-existing-key)). Adoption is decided, and has not yet been tried against a real account.
-
-### 4. How will the key file be opened?
-
-ritueel keeps the key of a software root in a file encrypted with age, a small file-encryption format. An age file can be locked to more than one secret (each is a "recipient"). Any one of them opens it alone. This question is for a software key. It is also for the secrets that ritueel makes for a card and seals (encrypts) in the bundle. The bundle is the directory of plain files with a fixed structure where ritueel keeps its records ([the bundle](../reference/bundle.md)). Those secrets are opened the same way.
-
-- **You have root cards:** the default is **a passkey on each root card.** A passkey is a credential of the card, opened with the card's PIN and a touch ([how passkeys work](how-passkeys-work.mdx#passkeys-in-brief)). Any one of the cards named for the file opens it. A file may name more than two cards. The next section says what that means.
-- **You have no cards:** use **a passphrase.** A passphrase file has no second way in, because the age format says a passphrase recipient must be the only recipient ([C2SP age.md](https://github.com/C2SP/C2SP/blob/main/age.md)). Lose the passphrase and you lose the file.
-- **With the passkey default,** a recovery key is the second recipient. It is an age identity in a passphrase-protected file, kept apart from the cards. Its file and its passphrase never sit in the same place. The recovery passphrase is the break-glass and may live in a password manager. Keep the file it protects somewhere else. A passphrase-only file has no recovery key, so keep the passphrase safe.
-
-## How a passkey opens the file
-
-The file is locked to an unlock key and a recovery key. A secret from the passkey on any card named for the file opens the unlock key, and the unlock key opens the file. Each such card has its own passkey. All of them open the same unlock key, so any one card is enough. Opening needs the card, the card's PIN for the passkey and a touch. Locking a new file needs only the public part of the unlock key, so it needs no card. [How a passkey opens a key file](a-key-in-a-file.mdx#a-passkey-that-opens-a-key-file) shows the steps.
-
-Three ways are not supported, and each has its reason:
-
-- **A synced passkey.** It puts a root-level file behind a cloud account.
-- **Unlocking in ritueel's browser page, which runs on your own machine.** The browser would hand the secret to the page, and the offline system has no browser.
-- **A day-to-day card as the unlocker.** It is carried and used every day.
-
-A password-manager passkey or unlock item is not offered either. The recovery passphrase kept in the manager gives the same.
-
-**Decided, not yet proven.** Whether this works with PIN and touch over USB is tried first on a rehearsal card (milestone M1 in the [roadmap](../roadmap.md)). If it fails, a key in a slot of the card's PIV application (slot 9d) opens the file instead. Both outcomes are decided, so only the result is waited for. [A key in a file](a-key-in-a-file.mdx#a-passkey-that-opens-a-key-file) has the full account.
-
-## The three key stores side by side
-
-The figure shows what each key store holds and when its key ends. The long rows, such as the four conditions, are on [where a root is used](where-a-root-is-used.md).
+A person's own OpenPGP primary key is a special case. An existing key may live in a file that is kept offline, and that way is built. The plan is a new primary key, born on two root cards.
 
 <Figure name="three-stores">
-  Ask the two questions in order; the first answer that fits is your key store. Most of it is not built yet. Planned gives the milestone on the [roadmap](../roadmap.md). Sources: [records 0002](../decisions/0002-where-a-key-lives.md), [0003](../decisions/0003-root-cards.md), [0004](../decisions/0004-the-cloud-root.md), [0005](../decisions/0005-a-ceremony-and-where-it-runs.md).
+  The first answer that fits is your key store. Planned gives the milestone on the [roadmap](../roadmap.md). Most of it is not built yet.
 </Figure>
+
+## A key in a file
+
+The file is encrypted. Still, anyone who reaches it can copy it without a trace, and it cannot prove where it lives. A backup is one more copy, which is exactly the danger. So a real key is used only in the *offline system*, a computer started from a USB stick with no network. It is replaced after three years at the latest.
+
+Today a passphrase opens the file. Lose the passphrase, and you lose the key.
+
+For a holder with root cards, the design is a passkey on each card. A *passkey* is a credential of the card that needs its PIN and a touch. Any one of the cards opens the file, and a recovery key, kept apart, is the second way in. This is decided and not yet proven. More is in [a key in a file](a-key-in-a-file.md).
+
+## Two root cards
+
+**Two keys, never a copy.** A root on cards has two keys, A and B. Each card makes its own key, and the key cannot leave the card. So the card can also prove that the key was born there. One holder keeps the two cards in two places.
+
+The cards take turns: A signs one year, and B signs the next. A certificate that they sign lasts about 13 months, so the years overlap. If a card is lost, the other key already exists. You revoke the lost key and carry on.
+
+The price is two root keys to publish and to watch. The second card is not a spare, and the two cards are not a control by two people. Either card, with its PIN, can sign alone.
+
+A root card needs firmware 5.7.4 or later. More is in [several keys, one root](two-roots.md) and, on the site of atoom, [how a YubiKey holds keys](https://atoom.id/how-a-yubikey-holds-keys).
+
+## A cloud key
+
+The key is born in a service such as AWS KMS and never leaves it. There is no card, no PIN and no touch. The rules about who may ask for a signature are the whole protection.
+
+A *replica* in a second Region, another place where the provider runs its data centres, covers the loss of the first. It is the same key, not a second root. In the design, ritueel creates the key, or adopts one that you made in the service. It refuses a key that was imported from outside.
+
+A company that does not want to depend on one provider gives its root keys on cards too. More is in [how a KMS key works](how-a-kms-key-works.md).
 
 ## What it costs you each year
 
-| | Software key in a file | Two root cards | Cloud key |
+| | Key in a file | Two root cards | Cloud key |
 |---|---|---|---|
-| **Money** | None for the key store. | The two cards, bought up front; a lost card or one that reaches end of life is bought again. No yearly fee. Prices are on [which keys to buy](which-keys-to-buy.md). | USD 1 for each key each month, and a replica counts as a key. About USD 72 a year for all three keys (an X.509 root, an OpenPGP primary and a break-glass SSH CA key), each with a replica, before request fees. |
-| **The yearly ceremony** | None for a practice root. A person's own primary follows [personal OpenPGP](../reference/personal-openpgp.md). | One, from your workstation, or in the offline system if you choose it, which costs a boot. The cards alternate: A one year, B the next. | One, from your workstation. A cloud root has nothing to alternate with, so it signs every year. |
-| **Checks you repeat** | A restore drill each year, for a real bundle. | A card check and a proof of life every six months. A restore drill each year. | A restore drill each year. |
-| **What you keep safe** | The file, and what opens it: root cards with a recovery key, or a passphrase. | Two cards in two places. One PIN per card, in your password manager. A recovery key. | An account to secure, and the roles around the key. |
-| **If it is lost** | The key is gone unless a copy exists, and a copy is the danger. | Lose a card: the other key exists, and you revoke the lost one with the revocation material stored apart. | Lose a Region: the break-glass principal recovers it, a manual and logged act. |
+| **Money** | None. | Two cards, bought up front. A lost or old card is bought again. | USD 1 a month for each key and each replica. |
+| **The yearly ceremony** | None for a practice root. | One. The cards take turns. | One. The same key signs every year. |
+| **Checks you repeat** | A restore drill each year, for a real key. | A card check every six months, and a restore drill each year. | A restore drill each year. |
+| **What you keep safe** | The file, and what opens it. | Two cards in two places, their PINs, and a recovery key. | The account, and the roles around the key. |
+| **If it is lost** | The key is gone, unless a copy exists. | The other key exists. You revoke the lost one. | If a Region is lost, an emergency role recovers the key. |
 
-How to read the table:
-
-- **The price.** AWS lists each KMS key at USD 1 a month, prorated hourly, and counts each primary and each replica multi-Region key ([AWS KMS pricing](https://aws.amazon.com/kms/pricing/)). A cloud root has up to three keys: an X.509 root, an OpenPGP primary and a break-glass SSH CA key ([the cloud root](../reference/kms-root.md#what-ritueel-creates)). Six keys at USD 1 for twelve months is USD 72. A root without the SSH CA key costs USD 48. That is arithmetic, not a quote from AWS. A request costs extra. AWS's own example prices an ECC 256 signing key at USD 0.15 per 10,000 requests, and a root signs rarely. The root keys are P-384, and the pricing page lists no request price for P-384. So treat USD 0.15 as the example only. Check these facts again before you rely on one: see [Sources](#sources).
-- **The words in the table.** *Revocation material* is made when the key is born and kept apart. It lets you revoke the key if its card is lost ([revoke](revoke.md)). The *break-glass principal* is the one account role kept for emergencies. A *restore drill* is a yearly test that the backup brings the bundle back ([the history](the-history.md)). A *proof of life* is a short test that a card still works for its holder.
-- **The yearly ceremony and the checks.** A drill is due once a year, with the yearly ceremony. ritueel teaches the rhythm and does not enforce it. `ritueel apply` renews what is due.
-- **The advisory review** is a step of every yearly ceremony, whatever the key store. The ceremony record says it was done. A practice software root has no yearly ceremony, so it has no review. A missed advisory is the one event a holder can fail to notice.
-- **Firmware.** A card with firmware older than 5.7.4 cannot hold a root.
+A cloud root has up to three keys: one for certificates, one for OpenPGP and one for emergency SSH logins. With a replica for each, that is about USD 72 a year. Each signature costs a small fee on top. A *restore drill* is a test that your backup brings everything back.
 
 ## The limit every choice accepts
 
-Whoever has your key and what opens it can sign for you. For a software key that is the file and its passphrase or card. For a root card it is the card and its PIN. For a cloud root it is the role that may sign. They can sign until you revoke the key and the update reaches everyone who trusts it. No standard tool can require several people to agree (an "m-of-n" rule). A second root card holds a second, independent key of the same root. It is never a copy and not a spare. The custody is one holder's, not a two-person control. A replica is the same key, not a second root. A compromise is answered by revocation and a transition, never by a second copy.
+Whoever has your key and what opens it can sign for you. For a file, that is the file and its passphrase or card. For a root card, it is the card and its PIN. For a cloud key, it is the role that may sign. They can sign until you revoke the key and the update reaches everyone who trusts it.
 
-Two more limits apply when a root is used on the workstation. If you are tricked into one extra touch, one unknown signature exists, and a card keeps no log of it. For a cloud root, nothing in AWS ties a signature to a person. Anyone who can assume the ceremony role can sign any digest without ritueel, and its audit trail records it.
+No standard tool can require several people to agree. The answer to a stolen key is a revocation and a new key, never a second copy.
 
-Public and government rules for CAs ask for things that a ritueel root does not do. They ask that two people act together to use a CA key (ETSI EN 319 411-1, GEN-6.4.3-02; US Federal PKI Common Policy 6.2.2). They also ask that two people act together to back one up or recover it (CA/Browser Forum Baseline Requirements 5.2.2). Here one root card and its PIN, or one cloud role, is enough. They ask for a witness or a video of the key's birth. ritueel needs neither. They ask for a certified module, FIPS 140 level 3 or Common Criteria EAL 4. No level is claimed for a root card. These rules bind public CAs, trust service providers and federal systems, not a private root. ritueel names the gaps and accepts them.
+Two more limits apply when a root is used on your workstation. If you are tricked into one extra touch, one unknown signature exists, and a card keeps no log of it. For a cloud root, nothing in AWS ties a signature to a person. Anyone who can take the signing role can sign without ritueel, and the audit trail records it.
 
-## Where to go next
-
-- The key stores in plain words: [where a key lives](key-stores.md).
-- What each key store can prove about itself: [what a key store can prove](what-a-store-can-prove.md).
-- The hardware and the cloud service opened up: [how a YubiKey holds keys](how-a-yubikey-holds-keys.mdx) and [how a KMS key works](how-a-kms-key-works.md).
-- Why two root cards and how they alternate: [several keys, one root](two-roots.md).
-- Which cards to buy: [which keys to buy](which-keys-to-buy.md).
-- The steps: [prepare a root card](../guides/prepare-a-root-card.md) and [prepare the cloud root](../guides/prepare-the-cloud-root.md).
-- Replacing a root later: [moving from one root to another](transitions.md).
+The public rules for certificate authorities ask for more. They ask for two people to use, back up or recover a CA key. They ask for a witness or a video when the key is made, and for a certified module. Here one card and its PIN, or one cloud role, is enough, and no certified level is claimed for a root card. Those rules bind public CAs, trust service providers and federal systems, not a private root. ritueel names the gaps and accepts them.
 
 ## Not built yet
 
-- Root cards as a key store, and the card check. The only card work a command runs is the reading of a card file by `apply`.
-- The cloud key: creating it, and adopting an existing one.
-- Opening a key file with a passkey on each root card, and the recovery key.
-- The yearly ceremony, in which `ritueel apply` renews what is due.
-- The restore drill for a company's roots. It is built, except its step 3, for the adopted key of a person's own OpenPGP bundle.
-- Revoking a root key with `revoke`, and moving from one root to another.
+- Root keys on cards, and the check of a card.
+- The cloud key, created or adopted.
+- Opening a key file with a passkey, and the recovery key.
+- The yearly ceremony, revoking a root key, and moving to a new one.
+- The restore drill for a company's roots.
 
 ## Sources
 
-- What this page says about ritueel is what the accepted decision records say. Where a record says "Not yet proven", so does this page.
-- [Record 0002](../decisions/0002-where-a-key-lives.md): the software store never holds a root that others rely on. A key never moves between key stores. Each unsupported way has its reason there. Secrets made for a card open like a software key. A compromise is answered by revocation and a transition, never by a second copy.
-- [Record 0003](../decisions/0003-root-cards.md): a card with firmware older than 5.7.4 cannot hold a root.
-- [Record 0004](../decisions/0004-the-cloud-root.md): a company that wants a root independent of one provider gives it card keys too. ritueel adopts a cloud key that already exists. [0004](../decisions/0004-the-cloud-root.md), rule 10: nothing in AWS ties a signature to a person.
-- [Record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md), rules 16 and 25: the renewal of what is due; the extra touch.
-- [Record 0007](../decisions/0007-changing-and-losing-a-root.md): the yearly ceremony, the checks and the advisory review.
-- [Record 0008](../decisions/0008-a-persons-own-key.md): a person's own OpenPGP primary is the one exception, because it stays offline in the file.
-- The AWS price facts were read on 2026-11-11 and not repeated since; prices change, so check again before you rely on one. [AWS KMS pricing](https://aws.amazon.com/kms/pricing/): USD 1 a month for each key, prorated hourly, each primary and each replica counted; the ECC 256 example at USD 0.15 per 10,000 requests.
-- age, [the age v1 specification](https://github.com/C2SP/C2SP/blob/main/age.md): a passphrase recipient must be the only recipient of a file. Read 2026-11-11 and not repeated since, the sentence "An scrypt stanza, if present, MUST be the only stanza in the header". Check again before you rely on it.
+- The key stores, how a file is opened and the limit: [record 0002](../decisions/0002-where-a-key-lives.md). Root cards: [record 0003](../decisions/0003-root-cards.md). The cloud root: [record 0004](../decisions/0004-the-cloud-root.md).
+- Where a root is used, and the extra touch: [record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md). The yearly rhythm: [record 0007](../decisions/0007-changing-and-losing-a-root.md). A person's own key: [record 0008](../decisions/0008-a-persons-own-key.md).
+- [AWS KMS pricing](https://aws.amazon.com/kms/pricing/), read 2026-12-25: USD 1 a month for each key, primary or replica. Six keys for twelve months make USD 72.
+- The public rules: ETSI EN 319 411-1 (GEN-6.4.3-02), US Federal PKI Common Policy (6.2.2) and the CA/Browser Forum Baseline Requirements (5.2.2, 6.2.7).
 
-Checked against the repository: 2026-12-17.
+Checked against the repository: 2026-12-25.

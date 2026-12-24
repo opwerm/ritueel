@@ -1,17 +1,15 @@
 # What does revoking a key do?
 
-Revoking is the emergency exit. It declares a key untrustworthy now, whatever date its certificate says. You use it when a key is compromised or lost, or when a key was retired and old signatures should still be believed.
-
-This page assumes the [basics](what-is-a-root.mdx#keys-from-zero) and [the custody chain](custody-chain.md).
+Revoking declares a key untrustworthy now, whatever end date it has. You do it when a key is stolen or lost, or when you replaced a key and people should still believe its old signatures. It protects only those whose programs read it. This page assumes the [basics](what-is-a-root.mdx#keys-from-zero).
 
 ## Make it before you need it
 
-You cannot make a revocation at all after a key is lost. A revocation made in a hurry is made on the worst day of the year. So you prepare the material when the key is born:
+After a primary key is lost, nobody can make its revocation. So you make the material when the key is born, and keep it apart from the key, in at least two places.
 
-- **OpenPGP: a revocation signature** for the primary key, made at creation and stored apart from the card, in at least two places. With it you can revoke the primary key even if its card and PIN are gone.
-- **X.509: the means to publish a list that leaves the key out.** The root key that issued an intermediate signs a *certificate revocation list* (CRL) that revokes it. Two things together revoke a root key. One is a root list without it, signed by the surviving keys with its removal authorisation attached. The other is a CA bundle without it.
+- **OpenPGP:** a *revocation signature* of the primary key. With it you can revoke the primary key, even if its card and PIN are gone. A lost subkey is simpler: the primary key revokes it.
+- **X.509:** the root revokes an intermediate with a signed *certificate revocation list* (CRL). A root key itself leaves in another way. You publish the trust files without it: the CA bundle, and in ritueel's design a signed root list.
 
-A root with more than one key has this material for each key. [Several keys, one root](two-roots.md#moving-and-mixing) shows how a key is added, moved, retired and revoked.
+A root with two keys has this material for each key.
 
 ## Reasons matter
 
@@ -20,98 +18,93 @@ A root with more than one key has this material for each key. [Several keys, one
 | **Compromised** (a hard reason) | The key was stolen or may have been. | Distrust everything it signed, before and after. |
 | **Superseded** or **retired** (a soft reason) | The key was safe and has been replaced. | Believe signatures made before the revocation. |
 
-Choose honestly. A soft reason on a stolen key tells verifiers to believe a thief's backdated signatures.
+Choose honestly. A soft reason on a stolen key tells verifiers to believe the thief's backdated signatures.
 
-For a subkey, measured on throwaway P-384 keys: after a "superseded" revocation, `sqv` accepts signatures dated before it and rejects later ones. In contrast, `gpgv` accepts all. After expiry, `sqv` and `gpgv` accept earlier signatures. `git verify-tag` fails for a revoked and for an expired key alike.
+## Revoke a lost subkey
 
-## How to make an OpenPGP revocation certificate
-
-Make one on demand:
+You need the primary key for this. Open it in GnuPG:
 
 ```
-gpg --gen-revoke <fingerprint>
+gpg --edit-key <primary key fingerprint>
 ```
 
-It takes effect only after you import it and publish the result.
-
-GnuPG writes one automatically when this command makes a key:
+Then select the subkey by its number in the list, revoke it and save. This example takes the first subkey.
 
 ```
-gpg --quick-gen-key
+key 1
+revkey
+save
 ```
 
-The file is `openpgp-revocs.d/<fingerprint>.rev` in the GnuPG home, with the reason "no reason". Its first line is prefixed with a colon, so it cannot be imported by accident. Anyone who holds the file can remove the colon and publish it. So store it like a key.
+GnuPG asks for the reason. Then publish the public key again, everywhere people get it from.
 
-Sequoia writes an emergency revocation certificate by default when it makes a key:
+## Prepare the revocation of a primary key
 
-```
-sq key generate
-```
+GnuPG makes a revocation certificate each time it makes a new key. It is in the directory `openpgp-revocs.d` of the GnuPG home. Its first line starts with a colon, so nobody imports it by accident. Remove the colon before you use it. Whoever has this file can revoke your key, so store it like a key.
 
-To make one with a reason:
+That file gives no reason, and Sequoia treats this as a hard one. While you have the key, you can make a file with a reason:
 
 ```
-sq key revoke
+gpg --output revoke-compromised.asc --gen-revoke <primary key fingerprint>
 ```
 
-The reason codes are: 0 no reason, 1 superseded, 2 compromised, 3 retired. On *compromised*, all signatures by the key are suspect. On *superseded* or *retired*, old signatures stay valid (RFC 9580, section 5.2.3.31). Make one certificate for each likely reason. Keep them all apart from the signing machine.
+With Sequoia, always name an output file. Without it, the program can revoke the key in its own store at once.
 
-There is no designated revoker, because RFC 9580 forbids generating one. The replacement is a revocation certificate kept in escrow. It may be split into shares.
+```
+sq key revoke --cert <fingerprint> --reason superseded --message "Replaced" --output revoke-superseded.pgp
+```
+
+Make one file for each likely reason. A file does nothing by itself. To use it, import it and publish the public key again:
+
+```
+gpg --import revoke-compromised.asc
+```
 
 ## What a revocation reaches
 
-A revocation is only as good as the verifier that reads it.
+A revocation is only as good as the program that reads it.
 
 | Verifier | What happens |
 |---|---|
-| Sequoia (`sqv`, `sq`) | Rejects a revoked key. |
-| `gpg` | Marks the key revoked but, measured on 2026-11-01, still reports a good signature. |
+| Sequoia (`sqv`, `sq`) | Rejects every signature after a hard reason. After a soft reason, it still accepts the earlier ones. |
+| `gpg` | Marks the key as revoked, but still reports a good signature. |
 | `gpgv` and apt | Ignore the revocation. |
-| An X.509 client | Honours a CRL only if it loads one; many do not, so short lifetimes matter more than CRLs. A public CA that issues CA certificates must publish a new CRL at least every 12 months (Baseline Requirements, read 2026-11-01). |
+| `git verify-tag` | Fails for a revoked key, and for an expired key too. |
+| An X.509 client | Honours a CRL only if it loads one, and many do not. Short lifetimes matter more. |
 
-So for apt users **the effective revocation is a new keyring package without the key.** They are protected only when it arrives. The numbers and versions are in [OpenPGP release keys](openpgp-release-keys.md#revocation).
-
-Never treat the exit status of this command as a trust decision:
+So for apt users **the effective revocation is a new keyring package without the key.** They are protected only when it arrives. In a script, never take the exit status of this command as the decision:
 
 ```
 gpg --verify
 ```
 
+The guide to [signing a release](../guides/openpgp-sign-releases.md#check-that-it-worked) shows what to check instead.
+
 ## The steps, in outline
 
-1. **Decide.** What is revoked, and for what reason.
-2. **Revoke at the source.** The revocation signature, or the CRL, or the root list without the key.
-3. **Publish new trust files without the key:** the CA bundle, the keyring package.
-4. **Replace what chained only to it.** See [recover](recover.md).
-5. **Record it,** with what outsiders now see.
+1. **Decide** what is revoked, and for which reason.
+2. **Revoke** with the primary key, the prepared file, or a CRL.
+3. **Publish** the new files: the public key, the keyring package or the CA bundle.
+4. **Replace** what depended only on the lost key ([recover](recover.md)).
+5. **Write down** what you did and what outsiders now see.
 
 ## In ritueel
 
-Much of this is not built yet: see [Not built yet](#not-built-yet).
+Today, when ritueel adopts a person's own OpenPGP key, it writes one revocation file for each of two reasons: compromised and superseded. It encrypts them and keeps only their digests in its records.
 
-In the design, `revoke` revokes a key now. It reads no [wanted file](../glossary.md) or plan. It runs outside `apply`.
-
-In the design, the first `apply` makes the OpenPGP revocation signatures for every primary key, one for each of two reasons (compromised and superseded). It writes them to a place you name outside the bundle. It keeps only a digest of each.
-
-In the design, this command says if a stored file is right:
-
-```
-ritueel check material
-```
-
-Part of it is built ([the formats](../reference/revocation-material.md)). The steps and a drill are in the [guide](../guides/revoke-a-key.md).
+In the design, it does this for every primary key, and a command of its own revokes a key in an emergency. Another command checks that a stored file is the right one. The details are in the [reference](../reference/revocation-material.md) and the [guide](../guides/revoke-a-key.md).
 
 ## Not built yet
 
-- `revoke`.
-- `ritueel check material`.
-- The first `apply` making revocation signatures for every primary key. So far only the adoption of a person's own OpenPGP key writes them.
+- The command that revokes a key.
+- The command that checks a stored revocation file.
+- Revocation files for primary keys that ritueel makes itself.
 
 ## Sources
 
-- Subkey behaviour: measured 2026-11-10 with GnuPG 2.4.7, `sqv` 1.3.0 and git 2.47.3 on throwaway P-384 keys. [The note](../research/openpgp-subkey-retirement-2026-11-10.md).
-- Certificate from `gpg --quick-gen-key`: measured 2026-11-01, GnuPG 2.4.8.
-- `gpg` and a revoked key: measured 2026-11-01.
-- New CRL every 12 months for a public CA: Baseline Requirements, read 2026-11-01.
+- What verifiers do: measured 2026-11-01 with GnuPG 2.4.8, `gpgv` 2.4.9, `sqv` 1.5.0 and apt 3.2.0 ([release keys](openpgp-release-keys.md#revocation)). Subkeys and git: measured 2026-11-10 with GnuPG 2.4.7, `sqv` 1.3.0 and git 2.47.3 ([the note](../research/openpgp-subkey-retirement-2026-11-10.md)).
+- The commands: [the GnuPG manual](https://www.gnupg.org/documentation/manuals/gnupg/OpenPGP-Key-Management.html) and [the manual page of sq](https://manpages.debian.org/trixie/sq/sq-key-revoke.1.en.html) 1.3.1, read 2026-12-25 and not run.
+- The certificate that GnuPG makes by itself: measured 2026-11-01 with GnuPG 2.4.8.
+- The reasons: RFC 9580, section 5.2.3.31.
 
-Checked against the repository: 2026-12-17.
+Checked against the repository: 2026-12-25.

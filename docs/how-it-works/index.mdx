@@ -2,29 +2,25 @@
 
 import Figure from '../../site/src/components/Figure.astro';
 
-ritueel guides each use of a root key (the top key of your certificates, or your OpenPGP primary key) and keeps a record of it. A root is what others trust without further proof; it is built from one or more keys. A ceremony is the planned, recorded occasion on which a root is used. Below: three layers of a key, the ceremony and two real jobs, each in three panels. Jump to [sign an intermediate](#sign-an-intermediate) or [bind the subkeys](#bind-the-subkeys-of-your-card).
+ritueel guides each use of a root key and keeps a record of it. A *root* is what others trust without further proof, such as the root of your certificates or your OpenPGP primary key. A *ceremony* is one planned and recorded use of a root.
 
-A plan is the sheet that fixes what will be signed, except new keys; its digest is a short fingerprint of it. The offline system is a computer started from a USB stick, with no network. A key file is an encrypted file that holds a software key.
-
-ritueel is in its design phase: only [a part is built](../reference/cli.md#built-so-far). The pictures show the design.
+ritueel is in its design phase, and only [a part is built](../reference/cli.md#built-so-far). The pictures show the design.
 
 ## Three layers
 
 <Figure name="three-layers">
-  The same keys seen three ways: where each key lives, what it is for, and when it ends. The planned local page has the same three views: by card, by root and by date.
+  The same keys seen three ways: where each key lives, what it is for, and when it ends. The planned local page has the same three views.
 </Figure>
 
 ## The whole chain
 
-The [ceremony](../glossary.md) is the one act that uses the root.
-
 <Figure name="whole-chain">
-  The design, not a program: a key in a file can be copied without a trace, so it is [replaced](../learn/life-of-a-root.md#rotate) on a calendar. A key on a card or in a cloud key service cannot be copied out. So there is no rotation on a calendar: you keep the same key, and the yearly ceremony only [renews](../learn/life-of-a-root.md#re-sign) what is due.
+  A key in a file can be copied without a trace, so it is [replaced](../learn/life-of-a-root.md#rotate) after three years at the latest. A key on a card or in a cloud key service stays, and the yearly ceremony [renews](../learn/life-of-a-root.md#re-sign) what is due.
 </Figure>
 
 ## Every ceremony is one apply
 
-Every use of a root is a ceremony. Only the signing uses the root.
+You write down what you want. ritueel makes a *plan*, which fixes what will be signed, except keys that are not born yet. The plan has a *digest*, a short number that changes when the plan changes. You read the plan and type the start of its digest. Only then does the root sign.
 
 <Figure name="ceremony">
   Say what is wanted, read the plan, run apply. The ceremony record comes last.
@@ -32,27 +28,62 @@ Every use of a root is a ceremony. Only the signing uses the root.
 
 ## Sign an intermediate
 
-A requester is a system that holds an intermediate key and asks for a certificate for it, such as sluis (it issues certificates every day). A root that cannot be copied, on cards or in a cloud key service, may sign on your workstation ([record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md)). The conditions:
-
-- A touch for every signature. This is for a root on cards. A cloud key has no touch: for a cloud root the typed digest and the role session stand, and its audit trail records every signature.
-- The number of signatures stated in the plan.
-- No retry of a failed touch.
-- A check against the plan on a second device.
-
-The last three hold for both kinds. A key in a file is used only in the offline system, which is an option for a root on cards; a cloud root always runs on the workstation ([the stick](bundle-and-stick.mdx)).
+An *intermediate* is a key that issues certificates every day. The system that holds it asks the root for a certificate, so it is called the *requester*. [sluis](https://sluis.id) is designed to be one.
 
 <Figure name="sign-intermediate">
   Signing a requester’s intermediate with a root card. Then you check it on a second device and hand it over.
 </Figure>
 
+A root on cards or in a cloud key service cannot be copied, so it may sign on your workstation. Four conditions apply:
+
+- Every signature needs a touch. A cloud key has no touch, but its audit trail records every signature.
+- The plan states the number of signatures.
+- A failed touch is not tried again.
+- You check the result against the plan on a second device.
+
+A key in a file is used only in the *offline system*, a computer started from a USB stick with no network. A root on cards may use it too ([the stick](bundle-and-stick.md)).
+
 ## Bind the subkeys of your card
 
-ritueel binds the subkeys of your day-to-day card to your own OpenPGP primary, kept in a key file. A key file can be copied, so this ceremony runs in the offline system. The signing and the authentication subkey are made in one ceremony.
+A *subkey* is a key for daily work, such as signing commits. Your card makes a signing and an authentication subkey, and your primary key binds them in one ceremony.
 
 <Figure name="bind-subkeys">
-  Binding your card’s subkeys. A passkey opening the key file is decided, not yet proven.
+  Binding your card’s subkeys to a primary key in a key file. That a passkey on a root card opens the file is decided, not yet proven.
 </Figure>
+
+The picture shows an existing primary key that ritueel adopted into an encrypted file. The plan for a new primary key is that it is born on two root cards.
+
+## Root card
+
+A root card holds root keys and no daily key. You keep two, in two places. Each card makes its own keys, so the second card is never a copy. Key A of a root is on one card and key B is on the other. If you lose one card, the other still holds a key of each root. The site of atoom explains slots, the PIN and touch: [how a YubiKey holds keys](https://atoom.id/how-a-yubikey-holds-keys).
+
+<Figure name="root-card">
+  Six rows of four slots. Row 1 is for the card’s own jobs. Each other row holds the keys of one organisation or person. A break-glass key is an SSH CA key for emergencies.
+</Figure>
+
+One pair of cards serves up to four organisations or persons, and one row stays free for a replacement. The names in the picture are made up.
+
+## Day-to-day card
+
+You carry this card. It holds your subkeys and your passkeys, and never a root key. The signing and authentication subkeys are born on it. The key that decrypts your mail is made in software and has a backup, so a lost card does not lose your mail.
+
+<Figure name="day-to-day-card">
+  One day-to-day card holds one set of OpenPGP subkeys and your passkeys. A second card gets its own set.
+</Figure>
+
+## Other cards
+
+- **Server card.** It stays plugged into a server of a requester and signs for its services. ritueel only reads it. Its slots follow the requester's own plan, such as the [board slot plan of sluis](https://sluis.id/reference/keys/#board-slot-plan).
+- **Rehearsal card.** It is for practice and tests. It never holds a real key.
 
 ## Where to go next
 
-The cards are on [the kinds of card](cards.mdx), the files and the stick on [the bundle and the USB stick](bundle-and-stick.mdx). The reasons are in [Learn](../learn/index.md).
+- The reasons: [what is a root](../learn/what-is-a-root.mdx) and [where a root key lives](../learn/choosing-where-a-root-lives.mdx).
+- More detail: [the kinds of card](cards.md), and [the bundle and the USB stick](bundle-and-stick.md).
+
+## Sources
+
+- The ceremony and where it runs: [record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md). The cards: [record 0003](../decisions/0003-root-cards.md). A person's own key: [record 0008](../decisions/0008-a-persons-own-key.md).
+- The slot plan of sluis: read 2026-12-25. It is a design and not built yet.
+
+Checked against the repository: 2026-12-25.
