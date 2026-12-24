@@ -844,6 +844,9 @@ func faultCases() []faultCase {
 			b.remove(t, "trust/"+b.cs[1].set+"/root-list.json")
 			return b
 		}, []string{"file-missing", "personal-set-invalid"}},
+		{"a personal set of another key than the set before it", "personal-set-continuity", func(t *testing.T) *hbundle {
+			return hbPersonal(t, 0, 1)
+		}, []string{"personal-set-continuity"}},
 		{"a folder with a space in history", "unexpected-name", func(t *testing.T) *hbundle {
 			b := newHB(t, 3)
 			if err := os.Mkdir(b.path("history/a b"), 0o755); err != nil {

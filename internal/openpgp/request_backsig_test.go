@@ -175,9 +175,13 @@ func TestBindSubkeyAndVerifyBackSignatureCallTheOneFunctionThatDecidesAndNoSecon
 	if n := callsOf(find("prepareBinding"))["checkBackSig"]; n != 1 {
 		t.Errorf("prepareBinding calls checkBackSig %d times, want once", n)
 	}
-	for _, builder := range []string{"BindSubkey", "BindAdoptedSubkey"} {
-		if n := callsOf(find(builder))["prepareBinding"]; n != 1 {
-			t.Errorf("%s calls prepareBinding %d times, want once", builder, n)
+	// The binding under an adopted key and its plan prepare through planAdopted, so what is planned is what is made.
+	for _, c := range [][2]string{
+		{"BindSubkey", "prepareBinding"}, {"planAdopted", "prepareBinding"},
+		{"BindAdoptedSubkey", "planAdopted"}, {"PlanAdoptedBinding", "planAdopted"},
+	} {
+		if n := callsOf(find(c[0]))[c[1]]; n != 1 {
+			t.Errorf("%s calls %s %d times, want once", c[0], c[1], n)
 		}
 	}
 	if n := callsOf(find("VerifyBackSignature"))["checkBackSig"]; n != 1 {
