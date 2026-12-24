@@ -42,7 +42,7 @@ The primary key's revocation signature is made when the key is born. It is kept 
 
 ## Where ritueel fits
 
-In the design, ritueel creates the primary key in its key store. In stage one, it adopts an existing key instead. It makes the revocation signature and binds the subkeys, including onto a card. It extends the expiry each year and writes the keyring file. The release pipeline builds the package from it. Only adopting a person's own key is built (see [Not built yet](#not-built-yet)).
+In the design, ritueel creates the primary key in its key store. In stage one, it adopts an existing key instead. It makes the revocation signature and binds the subkeys, including onto a card. It extends the expiry each year and writes the keyring file. The release pipeline builds the package from it. Only adopting a person's own key, and adding a subkey made elsewhere to it, is built (see [Not built yet](#not-built-yet)).
 
 The guides cover daily use of the subkeys:
 
@@ -54,7 +54,7 @@ The guides cover daily use of the subkeys:
 ## Not built yet
 
 - A new OpenPGP primary key.
-- Binding the subkeys, including onto a card.
+- Making the subkeys, including onto a card. A subkey made elsewhere can be added to a person's adopted key.
 - The yearly expiry extension.
 - The keyring package and the full keyring file.
 
