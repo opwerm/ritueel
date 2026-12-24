@@ -1,0 +1,28 @@
+// Package usbreader opens one card over USB, the one that a person named, and gives a session on its OpenPGP
+// application. It joins the direct USB transport of atoom (the module atoom.id/key/usbccid: pure Go, no cgo, no
+// PC/SC service) to the Transport that package openpgpapp asks for (records 0008, rule 13, and 0012).
+//
+// # Which card
+//
+// A card is chosen by two things together, and both are required: the USB port that it sits in and its serial
+// number. There is no "first card found" and no list of cards to pick from. The system's USB tree holds no
+// serial number of a card, so the port chooses the device, and the serial number is then read from the card
+// and compared before anything else is asked. [Open] is the only way in, and it returns a session only after
+// that check, so a program cannot reach a card that it did not name.
+//
+// The name of the port is the one that Linux gives it: the bus, a dash, and the port numbers from the root hub
+// down, for example 1-2.4. It stays the same while the card sits in the same port.
+//
+// Only the chosen device is opened. Another card is not claimed, not powered and not asked. Of the chosen
+// one only the smart-card interface is claimed, so its passkey and one-time-code interfaces stay free.
+//
+// # What it does not do
+//
+// The claim is plain: a card that another program holds stays with that program, and the error is [ErrBusy].
+// The package does not end the other program, does not wait and does not try again. A card that was unplugged is
+// [ErrUnplugged] and the session is dead: the caller opens again.
+//
+// No real card has been opened with it yet. The tests run the real CCID reader of atoom over its simulated USB
+// device, with the model card of package openpgpcardtest in it. One test for a real card is written, behind
+// the build tag realcard (realcard_test.go), and no recipe runs it.
+package usbreader

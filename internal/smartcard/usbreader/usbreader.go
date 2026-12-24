@@ -1,0 +1,144 @@
+package usbreader
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"regexp"
+	"time"
+
+	"atoom.id/key/usbccid"
+	"atoom.id/key/usbccid/ccid"
+
+	"ritueel.id/ritueel/internal/smartcard/openpgpapp"
+)
+
+var (
+	// ErrBadPort marks a port that is not written as Linux names one. No device was looked at.
+	ErrBadPort = errors.New("usbreader: not the name of a USB port, such as 1-2.4")
+	// ErrNoSuchPort marks a port with no card reader in it: nothing is plugged in there, or a device that
+	// has no smart-card interface.
+	ErrNoSuchPort = errors.New("usbreader: no card at this USB port")
+	// ErrNoPermission marks a device that this user may not open. A rule of the system (udev) gives the right.
+	ErrNoPermission = errors.New("usbreader: this user may not open the USB device")
+	// ErrBusy marks a card that another program holds. Nothing was sent to the card, and the other program
+	// keeps it.
+	ErrBusy = errors.New("usbreader: another program holds the card, such as scdaemon of GnuPG (`gpgconf --kill scdaemon` ends it) or a PC/SC service")
+	// ErrUnplugged marks a card that is gone: it was taken out, or the device failed for good. What the
+	// last command did is not known.
+	ErrUnplugged = errors.New("usbreader: the card was unplugged")
+	// ErrNoAnswer marks a card that gave no answer within the budget of a command. The card may have
+	// carried it out.
+	ErrNoAnswer = errors.New("usbreader: the card gave no answer in time")
+)
+
+// Choice names one card. Both members are required.
+type Choice struct {
+	// Port is the USB port, as Linux names it, for example 1-2.4.
+	Port string
+	// Serial is the serial number of the card, 1 to 10 decimal digits.
+	Serial string
+}
+
+// Open opens the chosen card and returns a session on its OpenPGP application. The session has checked the
+// serial number and owns the device: [openpgpapp.Session.Close] powers the card off and gives it back.
+//
+// The errors that a caller tells apart, with errors.Is, are those of this package, [openpgpapp.ErrBadSerial],
+// [openpgpapp.ErrWrongSerial] and [openpgpapp.ErrNoExtended]. After any error nothing is held. On a system
+// other than Linux on amd64 or arm64 the error wraps [usbccid.ErrNotSupported].
+//
+// A test never calls Open: a machine that runs the tests may have a card in daily use plugged in. A test of
+// this package scans for it.
+func Open(c Choice, o openpgpapp.Options) (*openpgpapp.Session, error) {
+	return system{
+		discover: usbccid.DiscoverHost,
+		open: func(c usbccid.Candidate) (usbccid.Port, error) {
+			d, err := c.Open()
+			if err != nil {
+				return nil, err // not d: a nil *Device in a Port is not a nil Port
+			}
+			return d, nil
+		},
+	}.openCard(c, o)
+}
+
+// system is the machine that the devices are on: the real one in [Open], a made-up one in the tests.
+type system struct {
+	discover func(usbccid.Filter) ([]usbccid.Candidate, error)
+	open     func(usbccid.Candidate) (usbccid.Port, error)
+	clock    ccid.Clock // nil is the real clock
+}
+
+// portName is how Linux names a USB port.
+var portName = regexp.MustCompile(`^[1-9][0-9]{0,2}-[1-9][0-9]{0,2}(\.[1-9][0-9]{0,2})*$`)
+
+func (s system) openCard(c Choice, o openpgpapp.Options) (*openpgpapp.Session, error) {
+	serial, err := openpgpapp.ParseSerial(c.Serial)
+	if err != nil {
+		return nil, err
+	}
+	if !portName.MatchString(c.Port) {
+		return nil, fmt.Errorf("%w: %q", ErrBadPort, c.Port)
+	}
+	found, err := s.discover(usbccid.Filter{PortPath: c.Port})
+	if err != nil {
+		return nil, translate(err)
+	}
+	// A port holds one device. The name is compared again: nothing but the chosen port is ever opened.
+	if len(found) != 1 || found[0].PortPath != c.Port {
+		return nil, fmt.Errorf("%w: %s", ErrNoSuchPort, c.Port)
+	}
+	port, err := s.open(found[0])
+	if err != nil {
+		return nil, translate(err)
+	}
+	// From here the reader owns the port and closes it on every error.
+	r, err := ccid.Open(port, ccid.Options{Candidate: &found[0], Clock: s.clock})
+	if err != nil {
+		return nil, translate(err)
+	}
+	return openpgpapp.Open(&reader{r: r}, serial, o)
+}
+
+// reader is the CCID reader as a [openpgpapp.Transport]. It is not exported, so that no caller holds a card
+// whose serial number was not checked.
+type reader struct{ r *ccid.Reader }
+
+var _ openpgpapp.Transport = (*reader)(nil)
+
+func (r *reader) PowerOn(budget time.Duration) ([]byte, error) {
+	atr, err := r.r.PowerOn(budget)
+	return atr, translate(err)
+}
+
+func (r *reader) Transmit(command []byte, budget time.Duration) ([]byte, error) {
+	resp, err := r.r.Transmit(command, budget)
+	return resp, translate(err)
+}
+
+func (r *reader) PowerOff(budget time.Duration) error { return translate(r.r.PowerOff(budget)) }
+
+func (r *reader) Close() error { return translate(r.r.Close()) }
+
+func (r *reader) ExtendedAPDU() bool { return r.r.Info().ExtendedAPDU }
+
+// translate puts the error of this package in front of an error of the USB transport that has one. The
+// texts of the transport hold numbers of the messages and never a byte of a command.
+func translate(err error) error {
+	var is error
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, usbccid.ErrBusy):
+		is = ErrBusy
+	case errors.Is(err, usbccid.ErrGone), errors.Is(err, fs.ErrNotExist):
+		is = ErrUnplugged // a node that is not there any more was there when the tree was read
+	case errors.Is(err, fs.ErrPermission):
+		is = ErrNoPermission
+	case errors.Is(err, ccid.ErrBudgetExhausted), errors.Is(err, usbccid.ErrTimeout):
+		is = ErrNoAnswer
+	default:
+		return fmt.Errorf("usbreader: %w", err)
+	}
+	return fmt.Errorf("%w: %w", is, err)
+}

@@ -3,6 +3,7 @@ module ritueel.id/ritueel
 go 1.27.0
 
 require (
+	atoom.id/key/usbccid v0.25.0 // pinned exactly: the direct USB transport of the card, with its CCID reader (record 0012, rules 2 and 5; record 0008, rule 13)
 	connectrpc.com/connect v1.21.1 // pinned exactly: the generated client of the key port is built on it (record 0012, rule 1)
 	filippo.io/age v1.3.2 // pinned exactly: an upgrade is a reviewed change with its key file tests (record 0002, rules 22 and 28)
 	github.com/ProtonMail/go-crypto v1.5.2 // pinned exactly: an upgrade is a reviewed change with its signer test (record 0010, rule 20)
