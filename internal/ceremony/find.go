@@ -14,6 +14,7 @@ import (
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/history"
 	"ritueel.id/ritueel/internal/jsonset"
+	"ritueel.id/ritueel/internal/personalstate"
 	"ritueel.id/ritueel/internal/wanted"
 )
 
@@ -137,15 +138,34 @@ func Find(ctx context.Context, in FindInput) (*Found, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	st, err := inspect(ctx, in.FS)
+	insp, err := inspect(ctx, in.FS)
 	if err != nil {
 		return nil, err
 	}
-	if err := refuseWhileOpen(st); err != nil {
-		return nil, err
-	}
-	if err := refuseNotFirst(in.FS, st); err != nil {
-		return nil, err
+	st := insp.State
+	if settings.Personal {
+		// a personal bundle is judged by the phase of its history: an open attempt, then what the ceremonies of the bundle were
+		if err := refuseWhileOpenPersonal(in.FS, st); err != nil {
+			return nil, err
+		}
+		facts, err := personalstate.ReadFacts(in.FS, st)
+		if err != nil {
+			return nil, factsError(err)
+		}
+		phase, _, err := bundleState(in.FS, insp, facts)
+		if err != nil {
+			return nil, err
+		}
+		if phase.Adopted() {
+			return nil, fmt.Errorf("%w: the bundle holds a completed adoption; a change of its user IDs is not built yet; nothing was written", ErrNotBuilt)
+		}
+	} else {
+		if err := refuseWhileOpen(st); err != nil {
+			return nil, err
+		}
+		if err := refuseCompanyNotFirst(in.FS, st); err != nil {
+			return nil, err
+		}
 	}
 	if err := notBuilt(settings, rf); err != nil {
 		return nil, err
@@ -261,11 +281,11 @@ func checkAcross(fsys fsx.FS, s *wanted.Settings, rf rootFiles, delegations []*w
 	return userIDs, wanted.CheckPersonal(s, rf.roots, delegations, cardFiles, userIDs, at)
 }
 
-// inspect reads the history of the bundle once and returns its state, or the reason there is none: a
+// inspect reads the history of the bundle once and returns its inspection, whose state is set, or the reason there is none: a
 // finding that fails is a refusal (exit code 3) with the codes of the findings, and a clean history
 // whose order of root lists cannot be settled is a failure (exit code 1), because a check that cannot
 // run is not a pass.
-func inspect(ctx context.Context, fsys fsx.FS) (*history.State, error) {
+func inspect(ctx context.Context, fsys fsx.FS) (*history.Inspection, error) {
 	insp, err := history.Inspect(ctx, fsys)
 	if err != nil {
 		return nil, fmt.Errorf("the history of the bundle could not be read, and nothing was written: %w", err)
@@ -292,18 +312,26 @@ func inspect(ctx context.Context, fsys fsx.FS) (*history.State, error) {
 		}
 		return nil, errors.New("the history check gave no state, and nothing was written")
 	}
-	return insp.State, nil
+	return insp, nil
 }
 
 // refuseWhileOpen is the one place of the rule that an apply makes no plan and runs no plan while an
 // attempt is open (issue 140, the stricter of the two readings): a ceremony folder that holds an
 // attempt and no ceremony record is refused with the reason [ReasonUnfinishedCeremony] (exit code 3),
-// and the text names the folder, escaped. Until a command that closes an attempt is built, a bundle
-// with an open attempt cannot be applied to again.
+// and the text names the folder, escaped. A bundle with an open attempt cannot be applied to again until
+// the attempt is closed with ritueel close.
 func refuseWhileOpen(st *history.State) error {
 	if st == nil || len(st.Unfinished) == 0 {
 		return nil
 	}
+	return &RefusedError{
+		Reasons: []string{ReasonUnfinishedCeremony},
+		Msg:     "an attempt is open in " + openFoldersText(st) + ": the folder holds an attempt and no ceremony record, so apply makes no plan and runs none until it is closed with ritueel close and the name of that folder, unless a root file or a trust set stands from the stopped run: closing that case is not built yet, and ritueel close refuses it; nothing was written",
+	}
+}
+
+// openFoldersText names the open ceremony folders of the state, three at most, escaped, and how many more there are.
+func openFoldersText(st *history.State) string {
 	const shown = 3
 	var names []string
 	for i, n := range st.Unfinished {
@@ -316,16 +344,14 @@ func refuseWhileOpen(st *history.State) error {
 	if more := len(st.Unfinished) - shown; more > 0 {
 		text += " and " + strconv.Itoa(more) + " more"
 	}
-	return &RefusedError{
-		Reasons: []string{ReasonUnfinishedCeremony},
-		Msg:     "an attempt is open in " + text + ": the folder holds an attempt and no ceremony record, so apply makes no plan and runs none until it is closed (close is not built yet); nothing was written",
-	}
+	return text
 }
 
-// refuseNotFirst refuses a bundle that is not in the first state: it has a ceremony record, a trust
-// set or an entry under roots/. This version makes the first apply only. (A folder of history/ that
-// holds an attempt is [refuseWhileOpen]'s.)
-func refuseNotFirst(fsys fsx.FS, st *history.State) error {
+// refuseCompanyNotFirst refuses a bundle that is not a personal bundle and is not in the first state: it has
+// a ceremony record, a trust set or an entry under roots/. This version makes the first apply of a company
+// bundle only. (A folder of history/ that holds an attempt is [refuseWhileOpen]'s, and a personal bundle is
+// judged by [judgeBundle].)
+func refuseCompanyNotFirst(fsys fsx.FS, st *history.State) error {
 	if st == nil {
 		return errors.New("the history gave no state, and nothing was written")
 	}

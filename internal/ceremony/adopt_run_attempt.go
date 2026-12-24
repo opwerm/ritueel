@@ -726,6 +726,9 @@ func (r *run) keyDirWords(step string, ad *adoptProgress) string {
 	return "the key directory holds " + strings.Join(names, ", ")
 }
 
+// setMayStand says whether a stop at a step may leave a root file or a trust set standing: from the step that writes them on, before the record.
+func setMayStand(step string) bool { return step == StepArtifacts || step == StepRecord }
+
 // adoptSetMayStand is setMayStand for the run of an adoption, which knows more: a stop at the artifacts step that did not try to write root.json or the
 // trust set (it made the folders roots/ and trust/ at most) leaves no root file and no trust set, and close does not refuse it.
 func adoptSetMayStand(step string, ad *adoptProgress) bool {

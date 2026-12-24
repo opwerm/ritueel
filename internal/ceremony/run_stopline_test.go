@@ -16,11 +16,13 @@ import (
 // The words of the line of a stop that say what the key directory may hold: none at the write of the
 // attempt, the key files from the first call of the maker on, and the temporary file from the step make on.
 
-// stopClosing are the last words of the line of a stop with an open attempt, and stopEnd the last words
-// of every line of a stop.
+// stopClosing are the last words of the line of a stop with an open attempt before the step that writes root.json and the trust set (they name
+// the command that closes it, with the folder of the ceremony of these runs), stopClosingSet the same words of a stop at that step or after it,
+// where a root file or a trust set may stand and close refuses the attempt, and stopEnd the last words of every line of a stop.
 const (
-	stopClosing = "; close, which closes an open attempt, is not built yet"
-	stopEnd     = "; nothing was retried, and ritueel deleted nothing"
+	stopClosing    = "; the open attempt is closed with ritueel close 20261120T100000Z-apply --reason \"<why>\""
+	stopClosingSet = "; a root file or a trust set may stand from this ceremony, and closing an open attempt after which one stands is not built yet, so ritueel close refuses it if one stands"
+	stopEnd        = "; nothing was retried, and ritueel deleted nothing"
 )
 
 // rtWantMakeLine fails the test when the line of a stop in the phase of an open attempt does not hold the
@@ -33,8 +35,13 @@ func rtWantMakeLine(t *testing.T, msg string) {
 	if !strings.Contains(msg, "an attempt is open") {
 		t.Errorf("the line does not say that an attempt is open: %s", msg)
 	}
-	if !strings.HasSuffix(msg, stopKeyClause+stopTempClause+stopClosing+stopEnd) {
-		t.Errorf("the line does not end with the clause of the key files, the clause of the temporary file, close and the end words: %s", msg)
+	// the step is in the line: from the step artifacts on a root file or a trust set may stand, and the words say that close refuses it
+	closing := stopClosing
+	if strings.Contains(msg, " stopped at artifacts:") || strings.Contains(msg, " stopped at record:") {
+		closing = stopClosingSet
+	}
+	if !strings.HasSuffix(msg, stopKeyClause+stopTempClause+closing+stopEnd) {
+		t.Errorf("the line does not end with the clause of the key files, the clause of the temporary file, the words of close and the end words: %s", msg)
 	}
 	if n := strings.Count(msg, stopKeyClause); n != 1 {
 		t.Errorf("the clause of the key files is in the line %d times: %s", n, msg)
@@ -144,7 +151,7 @@ func TestTheLineOfAStopAfterTheRecordIsWrittenHoldsTheClauseOfTheTemporaryFileAn
 		if !strings.HasSuffix(msg, "; the ceremony record is written"+stopTempClause+stopEnd) {
 			t.Errorf("the line does not end with the record, the clause of the temporary file and the end words: %s", msg)
 		}
-		for _, not := range []string{stopKeyClause, "key directory may hold", "x509-root-a", "an attempt is open", "close, which closes"} {
+		for _, not := range []string{stopKeyClause, "key directory may hold", "x509-root-a", "an attempt is open", "close, which closes", "ritueel close", "not built"} {
 			if strings.Contains(msg, not) {
 				t.Errorf("the line says %q after the record is written: %s", not, msg)
 			}

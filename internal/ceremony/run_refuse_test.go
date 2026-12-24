@@ -112,8 +112,8 @@ func TestAnOpenAttemptIsRefusedWithUnfinishedCeremonyForAPlanAndForARun(t *testi
 		if got := rtReasons(t, err); !slices.Equal(got, []string{"unfinished-ceremony"}) {
 			t.Errorf("saved=%v: reasons %q, want unfinished-ceremony", saved, got)
 		}
-		if !strings.Contains(err.Error(), "history/"+p.Name) || !strings.Contains(err.Error(), "close is not built") {
-			t.Errorf("the text does not name the folder and say that close is not built: %v", err)
+		if !strings.Contains(err.Error(), "history/"+p.Name) || !strings.Contains(err.Error(), "the folder holds an attempt and no ceremony record, so apply makes no plan and runs none until it is closed with ritueel close and the name of that folder, unless a root file or a trust set stands from the stopped run: closing that case is not built yet, and ritueel close refuses it; nothing was written") {
+			t.Errorf("the text does not name the folder and say that ritueel close closes it, unless a root file or a trust set stands: %v", err)
 		}
 	}
 }

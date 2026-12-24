@@ -482,6 +482,105 @@ func quListing(t testing.TB, dir string) []string {
 	return out
 }
 
+// quStop makes the newest ceremony of the bundle look like a run that stopped after its signatures: its record, its root file and its trust set are taken
+// away, and the attempt, the plan and the journals stand. It returns the name of the ceremony.
+func quStop(t testing.TB, bundle string) string {
+	t.Helper()
+	ents, err := os.ReadDir(filepath.Join(bundle, "history"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var name string
+	for _, e := range ents {
+		if strings.HasSuffix(e.Name(), "-apply") && e.Name() > name {
+			name = e.Name()
+		}
+	}
+	if name == "" {
+		t.Fatal("no ceremony folder")
+	}
+	if err := os.Remove(filepath.Join(bundle, "history", name, "record.json")); err != nil {
+		t.Fatal(err)
+	}
+	labels, _ := os.ReadDir(filepath.Join(bundle, "roots"))
+	for _, l := range labels {
+		if err := os.RemoveAll(filepath.Join(bundle, "roots", l.Name(), "root.json")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sets, _ := os.ReadDir(filepath.Join(bundle, "trust"))
+	for _, s := range sets {
+		if err := os.RemoveAll(filepath.Join(bundle, "trust", s.Name())); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return name
+}
+
+// quFolderDigest is the digest of a file of the bundle.
+func quFolderDigest(t testing.TB, path string) string {
+	t.Helper()
+	return files.Digest(quRead(t, path))
+}
+
+// quNewest is the name of the newest folder of history/ whose name has the part, and the digest of its record.
+func quNewest(t testing.TB, bundle, part string) (name, record string) {
+	t.Helper()
+	ents, err := os.ReadDir(filepath.Join(bundle, "history"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range ents {
+		if strings.Contains(e.Name(), part) && e.Name() > name {
+			if _, err := os.Stat(filepath.Join(bundle, "history", e.Name(), "record.json")); err == nil {
+				name = e.Name()
+			}
+		}
+	}
+	if name == "" {
+		t.Fatalf("no folder with %q and a record", part)
+	}
+	return name, quFolderDigest(t, filepath.Join(bundle, "history", name, "record.json"))
+}
+
+// quCloseAndAdoptAgain makes the bundle hold a real chain of two records that this version judges: the adoption is made to look like a run that stopped, its
+// attempt is closed with the command, and the key is adopted again in the same bundle under a fresh key directory. The chain is a closing record and then one
+// completed adoption. It returns the digest of the closing record, and the folder and the digest of the adoption record.
+func quCloseAndAdoptAgain(t testing.TB, bundle string, k *exporttest.Key) (closing, folder, adoption string) {
+	t.Helper()
+	name := quStop(t, bundle)
+	code, out, e := quRun(t, quClock.Add(10*time.Second), "--dir", bundle, "--output", "json", "close", name, "--reason", "the run was stopped", "--confirm", quFolderDigest(t, filepath.Join(bundle, "history", name, "plan.json")))
+	if code != cli.ExitOK {
+		t.Fatalf("the close: (%d) %s %s", int(code), out, e)
+	}
+	_, closing = quNewest(t, bundle, "-close-")
+	export := filepath.Join(t.TempDir(), "key.gpg")
+	if err := os.WriteFile(export, k.File, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	at := quClock.Add(20 * time.Second)
+	code, out, e = quRun(t, at, "--dir", bundle, "--output", "json", "apply", "--plan-only", "--import", export)
+	if code != cli.ExitOK {
+		t.Fatalf("the plan: (%d) %s %s", int(code), out, e)
+	}
+	var plan struct {
+		Plan struct{ Path, SHA256 string }
+	}
+	if err := json.Unmarshal([]byte(out), &plan); err != nil || plan.Plan.Path == "" {
+		t.Fatalf("the plan: %v %s", err, out)
+	}
+	keys := filepath.Join(t.TempDir(), "keys")
+	if err := os.Mkdir(keys, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	code, out, e = quRun(t, at, "--dir", bundle, "apply", plan.Plan.Path, "--import", export, "--key-dir", keys, "--confirm", plan.Plan.SHA256, "--passphrase-fd", quPipe(t, "", quPass))
+	if code != cli.ExitOK {
+		t.Fatalf("the second adoption: (%d) %s %s", int(code), out, e)
+	}
+	folder, adoption = quNewest(t, bundle, "-apply")
+	return closing, folder, adoption
+}
+
 // quSecondAdoption adds a second record of an adoption that lists a set of its own: the files of the first set again, at the next trust number in a folder of
 // their own, with the plan and the attempt of its own ceremony; chained to the first record. It returns the digests of the two records, the folder of the
 // second and the name of its set.

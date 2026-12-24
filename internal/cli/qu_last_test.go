@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -75,6 +76,51 @@ func quExpectLast(t *testing.T, fx *quFixtures) {
 				t.Errorf("%s: (%d) reads %d %q", name, int(r.res.code), reads, r.res.stderr)
 			}
 		}
+	})
+	t.Run("two records, a closing record and then the adoption: the newest passes, the older does not", func(t *testing.T) {
+		c, first, second := fx.twiceCase(t)
+		if first == second {
+			t.Fatal("the two records have the same digest")
+		}
+		r := c.jsonRaw(adNewPass, "--expect-last", second, "--accept-not-run", "3")
+		r.want(t, ExitOK, quRes(quPassed, quPassed, quNotRun, quPassed, quPassed, quPassed, quPassed), quNoCodes)
+		if r.obj["last_record_sha256"] != second {
+			t.Errorf("last_record_sha256 %v, want %s", r.obj["last_record_sha256"], second)
+		}
+		r = c.json(adNewPass, "--expect-last", first)
+		r.want(t, ExitRefused, quFail(2), "[last-digest]")
+		if r.obj["last_record_sha256"] != second {
+			t.Errorf("last_record_sha256 %v, want %s", r.obj["last_record_sha256"], second)
+		}
+	})
+	t.Run("two adoption records, made by hand, are not judged: nothing is held to the digest and the key directory is not opened", func(t *testing.T) {
+		c := fx.main.clone(t)
+		first, second := quSecondRecord(t, c.bundle)
+		quDeadKeyDir(t, c)
+		before := rcBundleListing(t, c.bundle)
+		for _, args := range [][]string{nil, {"--expect-last", second}, {"--expect-last", first}} {
+			res := c.do(nil, append([]string{"--dir", c.bundle, "--output", "json", "check", "restore", "--key-dir", c.keys, "--passphrase-fd", adPipe(t, adNewPass)}, args...)...)
+			obj := object(t, res.stdout)
+			reasons := agReasons(obj)
+			if res.code != ExitRefused || !slices.Equal(reasons, []string{"record-not-judged"}) {
+				t.Errorf("%v: (%d) %v", args, int(res.code), reasons)
+			}
+			if !strings.Contains(res.stderr, "a ceremony record stands that this version does not judge, so there is nothing to restore-check; nothing was read from the key directory") || !strings.Contains(res.stdout, `"advice":"`+rcKeep+`"`) {
+				t.Errorf("%v: the words: %q %q", args, res.stderr, res.stdout)
+			}
+			// no value of the key or of the history is printed, and no step is shown
+			for _, member := range []string{"last_record_sha256", "fingerprint", "steps", "report"} {
+				if _, has := obj[member]; has {
+					t.Errorf("%v: the member %s is printed: %s", args, member, res.stdout)
+				}
+			}
+			for _, d := range []string{first, second} {
+				if strings.Contains(res.stdout+res.stderr, d) {
+					t.Errorf("%v: a digest of the history is printed", args)
+				}
+			}
+		}
+		crqSame(t, "a refusal writes no report and nothing else", before, rcBundleListing(t, c.bundle))
 	})
 	t.Run("the files of the bundle fail", func(t *testing.T) { quExpectLastWithFilesThatFail(t, fx) })
 	t.Run("a record rewritten to match a changed root.json passes every step but the last digest", func(t *testing.T) {

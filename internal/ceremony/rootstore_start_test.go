@@ -369,7 +369,7 @@ func TestAStartOfTheKeyStoreThatFailsIsAStopAtTheStepKeyStoreWithNoAttemptAndNoK
 				if !pfPrintable(msg) || strings.Contains(msg, r.keyDir) {
 					t.Errorf("the line is not one line of printable text without a path: %+q", msg)
 				}
-				for _, not := range []string{"close, which closes", "an attempt is open", ".tmp-", "removal authorisation"} {
+				for _, not := range []string{"close, which closes", "ritueel close", "an attempt is open", ".tmp-", "removal authorisation"} {
 					if strings.Contains(msg, not) {
 						t.Errorf("the line says %q: %s", not, msg)
 					}

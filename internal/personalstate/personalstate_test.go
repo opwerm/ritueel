@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"ritueel.id/ritueel/internal/ceremony/files"
+	"ritueel.id/ritueel/internal/cli"
 	"ritueel.id/ritueel/internal/openpgp/exporttest"
 	"ritueel.id/ritueel/internal/personalset"
 	"ritueel.id/ritueel/internal/personalstate"
@@ -282,6 +283,26 @@ func TestQuRead(t *testing.T) {
 			t.Errorf("the state: %+v", st)
 		}
 	})
+	t.Run("two records, a closing record and then the adoption: the newest completed adoption", func(t *testing.T) {
+		b := quCopy(t, bundle)
+		closing, folder, adoption := quCloseAndAdoptAgain(t, b, key)
+		if closing == adoption {
+			t.Fatal("the two records have the same digest")
+		}
+		st, err := read(t, b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st.Records != 2 || st.Last != adoption || st.Last == closing || st.Adoption != folder || st.AdoptionSHA256 != adoption || st.Fingerprint != key.Fingerprint {
+			t.Errorf("the state: records %d last %s adoption %s %s", st.Records, st.Last, st.Adoption, st.AdoptionSHA256)
+		}
+		if st.CompletedApplies != 1 || len(st.Closed) != 1 || !slices.Equal(st.Chain, []string{closing, adoption}) || st.Certificate == nil || st.AttemptOpen {
+			t.Errorf("the chain %v, completed %d, closed %v", st.Chain, st.CompletedApplies, st.Closed)
+		}
+		if st.Facts == nil || st.Facts.Phase() != personalstate.PhaseAdoptedClosed {
+			t.Errorf("the phase: %+v", st.Facts)
+		}
+	})
 	t.Run("two records, made by hand, that list one set: the history refuses, and there is no state", func(t *testing.T) {
 		b := quCopy(t, bundle)
 		dir, _, _ := quTrust(t, b)
@@ -309,6 +330,55 @@ func TestQuRead(t *testing.T) {
 		if st != nil || !errors.Is(err, personalstate.ErrNotJudged) || errors.Is(err, personalstate.ErrNoAdoption) || pe.Report != nil || pe.Unverified.Records != 2 || pe.Unverified.Last != second ||
 			pe.Unverified.Fingerprint != "" || pe.Unverified.Label != "" || pe.Reason != "a ceremony record stands that this version does not judge" {
 			t.Errorf("%+v %v %+v (first %s second %s %s %s)", st, err, pe.Unverified, first, second, folder, set)
+		}
+	})
+	t.Run("a closing record after the adoption: a newer record that is no adoption leaves the adoption the newest", func(t *testing.T) {
+		b := quCopy(t, bundle)
+		_, src := quRecordPath(t, b)
+		adopted := quFolderDigest(t, filepath.Join(src, "record.json"))
+		// a later run that stopped: its folder has the attempt and the plan, and no record; it is closed with the command
+		name := "20261121T000000Z-apply"
+		quCopyTo(t, src, filepath.Join(b, "history", name))
+		dst := filepath.Join(b, "history", name)
+		if err := os.Remove(filepath.Join(dst, "record.json")); err != nil {
+			t.Fatal(err)
+		}
+		plan, err := files.ReadPlan(quRead(t, filepath.Join(dst, "plan.json")))
+		if err != nil {
+			t.Fatal(err)
+		}
+		// the run is a later one, which names no root and the next trust set, so that nothing of it stands
+		two := int64(2)
+		plan.Ceremony, plan.Root, plan.TrustSequence = name, nil, &two
+		pb, err := plan.Canonical()
+		if err != nil {
+			t.Fatal(err)
+		}
+		quWrite(t, filepath.Join(dst, "plan.json"), pb)
+		att, err := files.ReadAttempt(quRead(t, filepath.Join(dst, "attempt.json")))
+		if err != nil {
+			t.Fatal(err)
+		}
+		att.Ceremony, att.PlanSHA256, att.Root = name, files.Digest(pb), ""
+		ab, err := att.Canonical()
+		if err != nil {
+			t.Fatal(err)
+		}
+		quWrite(t, filepath.Join(dst, "attempt.json"), ab)
+		code, out, e := quRun(t, quClock.Add(48*time.Hour), "--dir", b, "--output", "json", "close", name, "--reason", "the run was stopped", "--confirm", quFolderDigest(t, filepath.Join(b, "history", name, "plan.json")))
+		if code != cli.ExitOK {
+			t.Fatalf("the close: (%d) %s %s", int(code), out, e)
+		}
+		_, closing := quNewest(t, b, "-close-")
+		st, err := read(t, b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st.Records != 2 || st.Last != closing || st.AdoptionSHA256 != adopted || st.Adoption != filepath.Base(src) || len(st.Closed) != 1 || st.CompletedApplies != 1 || st.Fingerprint != key.Fingerprint {
+			t.Errorf("the state: records %d last %s adoption %s %s closed %v", st.Records, st.Last, st.Adoption, st.AdoptionSHA256, st.Closed)
+		}
+		if st.Facts == nil || st.Facts.Phase() != personalstate.PhaseAdoptedClosed {
+			t.Errorf("the phase: %+v", st.Facts)
 		}
 	})
 	t.Run("a certificate that is revoked, and one that ends when the adopted key ends", func(t *testing.T) {

@@ -283,7 +283,7 @@ func TestACutAtEveryWriteOfARunIsAStopThatSaysWhatIsOnDisk(t *testing.T) {
 			}
 			switch {
 			case wantAttempt && n > l.attemptEnd:
-				if !strings.Contains(msg, "an attempt is open") || !strings.Contains(msg, "x509-root-a, x509-root-b") || !strings.Contains(msg, "close, which closes an open attempt, is not built") {
+				if !strings.Contains(msg, "an attempt is open") || !strings.Contains(msg, "x509-root-a, x509-root-b") || !strings.Contains(msg, map[bool]string{false: stopClosing, true: stopClosingSet}[wantStep == "artifacts" || wantStep == "record"]) {
 					t.Errorf("the line of a stop with an open attempt: %s", msg)
 				}
 			case wantAttempt:

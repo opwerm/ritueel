@@ -151,4 +151,14 @@ func quOutput(t *testing.T, fx *quFixtures) {
 		}
 	})
 
+	t.Run("the digest of the object is the digest of the newest record file", func(t *testing.T) {
+		c, first, second := fx.twiceCase(t)
+		r := c.json(adNewPass)
+		if got := r.obj["last_record_sha256"]; got != second || got == first {
+			t.Errorf("last_record_sha256 %v, want %s (not %s)", got, second, first)
+		}
+		if r.obj["fingerprint"] != fp {
+			t.Errorf("fingerprint %v", r.obj["fingerprint"])
+		}
+	})
 }

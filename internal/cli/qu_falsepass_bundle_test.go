@@ -7,10 +7,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"ritueel.id/ritueel/internal/ceremony/files"
+	"ritueel.id/ritueel/internal/personalset"
 )
 
 // quRewriteMap changes the members of the root.json of the adopted key, as a JSON object, writes it back, and writes into the record
@@ -54,6 +57,101 @@ func quListedDigest(t *testing.T, bundle, path string, b []byte) {
 		t.Fatal(err)
 	}
 	quWrite(t, rp, rb)
+}
+
+// quCloseAndAdoptAgain makes the bundle of the case hold a real chain of two records that this version judges: the adoption is made to look like a run
+// that stopped (its record, root file and trust set are taken away), its attempt is closed with the command, and the key is adopted again in the same
+// bundle under a fresh key directory. The chain is a closing record and then one completed adoption. The key directory of the case becomes a copy of
+// the fresh one, and the instants of the runs of the case are put after the second adoption. It returns the digests of the closing record (the older)
+// and of the adoption record (the newest).
+func quCloseAndAdoptAgain(t *testing.T, c *quCase) (closing, adoption string) {
+	t.Helper()
+	name := agStop(t, c.bundle)
+	planDigest := agDigestOf(t, filepath.Join(c.bundle, "history", name, "plan.json"))
+	t1, t2 := apClock.Add(10*time.Second), apClock.Add(20*time.Second)
+	if cl := agClose(t, c.bundle, name, planDigest, t1); cl.code != ExitOK {
+		t.Fatalf("the close: (%d, %q, %q)", int(cl.code), cl.stdout, cl.stderr)
+	}
+	closing = agClosingRecord(t, c.bundle)
+	export := aiExport(t, "key.gpg", c.fx.file)
+	keys := apKeys(t)
+	_, _, run := agAdopt(t, c.bundle, export, keys, t2)
+	if run.code != ExitOK {
+		t.Fatalf("the second adoption: (%d, %q, %q)", int(run.code), run.stdout, run.stderr)
+	}
+	adoption, _ = apObject(t, run.stdout)["record"].(map[string]any)["sha256"].(string)
+	if len(adoption) != 64 || adoption == closing {
+		t.Fatalf("the digest of the second adoption: %q", adoption)
+	}
+	if err := os.RemoveAll(c.keys); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(c.keys, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	rcCopyTree(t, keys, c.keys)
+	c.copy = c.keys
+	c.runs = 1
+	return closing, adoption
+}
+
+// quSecondRecord adds a second record of an adoption to the bundle, chained to the first, that lists a set of its own: the files of the first set again at the
+// next trust number, in a folder of their own, with the plan and the attempt of its own ceremony (a record that listed the set of the first would be refused by
+// the history, as personal-set-invalid). The history is clean with two records, and the newest is the copy; the chain holds two adoptions, which this version
+// does not judge (record-not-judged).
+func quSecondRecord(t *testing.T, bundle string) (first, second string) {
+	t.Helper()
+	src := filepath.Dir(quRecordPath(t, bundle))
+	name := "20261121T100000Z-apply"
+	dst := filepath.Join(bundle, "history", name)
+	rcCopyTree(t, src, dst)
+	b1 := quRead(t, filepath.Join(src, "record.json"))
+	rec, err := files.ReadRecord(b1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pgp, _ := quTrust(t, bundle)
+	set := personalset.SetName(rec.TrustSequence+1, files.Digest(quRead(t, pgp)))
+	if err := os.MkdirAll(filepath.Join(bundle, "trust", set), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	oldSet := "trust/" + filepath.Base(filepath.Dir(pgp)) + "/"
+	for i, a := range rec.Artifacts {
+		if rest, ok := strings.CutPrefix(a.Path, oldSet); ok {
+			rec.Artifacts[i].Path = "trust/" + set + "/" + rest
+			quWrite(t, filepath.Join(bundle, rec.Artifacts[i].Path), quRead(t, filepath.Join(bundle, a.Path)))
+		}
+	}
+	slices.SortFunc(rec.Artifacts, func(a, b files.FileRef) int { return strings.Compare(a.Path, b.Path) })
+	plan, err := files.ReadPlan(quRead(t, filepath.Join(dst, "plan.json")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	seq := rec.TrustSequence + 1
+	plan.Ceremony, plan.TrustSequence = name, &seq
+	pb, err := plan.Canonical()
+	if err != nil {
+		t.Fatal(err)
+	}
+	quWrite(t, filepath.Join(dst, "plan.json"), pb)
+	att, err := files.ReadAttempt(quRead(t, filepath.Join(dst, "attempt.json")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	att.Ceremony, att.PlanSHA256 = name, files.Digest(pb)
+	ab, err := att.Canonical()
+	if err != nil {
+		t.Fatal(err)
+	}
+	quWrite(t, filepath.Join(dst, "attempt.json"), ab)
+	rec.Ceremony, rec.PrevRecordSHA256, rec.TrustSequence = name, files.Digest(b1), seq
+	rec.PlanSHA256, rec.AttemptSHA256 = files.Digest(pb), files.Digest(ab)
+	nb, err := rec.Canonical()
+	if err != nil {
+		t.Fatal(err)
+	}
+	quWrite(t, filepath.Join(dst, "record.json"), nb)
+	return files.Digest(b1), files.Digest(nb)
 }
 
 // B, the bundle. A copy whole and right is held to a bundle that is not the one it was made for or that was changed: each member of
