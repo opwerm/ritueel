@@ -373,8 +373,15 @@ func TestPmRealTerminalTypedAheadIsNotTheEntryAndTheEntryIsNotEchoed(t *testing.
 	if a.err != nil || string(a.pass) != "the entry at the prompt" {
 		t.Fatalf("%q, %v", a.pass, a.err)
 	}
-	if n := pmQueued(t, master); n != echoedAhead {
-		t.Fatalf("the screen got %d bytes, %d of them before the prompt: the entry was echoed", n, echoedAhead)
+	// An echo of the entry could still be on its way. A last line, typed with the echo on again, comes after it.
+	const last = "end"
+	if _, err := master.WriteString(last + "\n"); err != nil {
+		t.Fatal(err)
+	}
+	const echoed = echoedAhead + len(last) + 2
+	pmUntil(t, "the echo of the last line to reach the screen", func() bool { return pmQueued(t, master) >= echoed })
+	if n := pmQueued(t, master); n != echoed {
+		t.Fatalf("the screen got %d bytes, %d of them outside the prompt: the entry was echoed", n, echoed)
 	}
 	if settings(t, slave) != before {
 		t.Fatal("the settings were not put back")
