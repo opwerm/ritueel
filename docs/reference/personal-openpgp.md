@@ -5,7 +5,7 @@ sidebar:
   order: 15
 ---
 
-*Partly built: `ritueel new --template personal` and the readers of a person's wanted files work, and `ritueel apply` adopts a person's own OpenPGP key, with a plan and a run, and `close` settles a stopped adoption that left no root file and no trust set; the closing of a stopped adoption that left a root file or a trust set standing, a change of the user IDs, the subkeys and delegations on cards, renewal, retirement, publishing, an adoption with a cloud key store and stage two are not built. This is the page that [record 0008](../decisions/0008-a-persons-own-key.md) leaves for the details, and that record is `Accepted`. It decides the profile, how long a person's primary lives, the two stages of the key, the day-to-day subkeys and how a subkey is retired. The [hand-off contract](/reference/hand-off-contract/#openpgp-subkey) carries the signing and the authentication capability, with their test vectors. The code is [issue #18](https://github.com/truvity/ritueel/issues/18): stage one and stage two are M3. How to use the result is in [Sign git commits and tags](/guides/openpgp-sign-git/) and [Your own OpenPGP key](/guides/personal-openpgp/).*
+*Partly built: `ritueel new --template personal` and the readers of a person's wanted files work, and `ritueel apply` adopts a person's own OpenPGP key, with a plan and a run, a later `ritueel apply` adds subkeys that were made elsewhere to that key, and `close` settles a stopped adoption that left no root file and no trust set, and any stopped ceremony that adds subkeys; the closing of a stopped adoption that left a root file or a trust set standing, a change of the user IDs, subkeys that are born on cards, renewal, retirement, publishing, an adoption with a cloud key store and stage two are not built. This is the page that [record 0008](../decisions/0008-a-persons-own-key.md) leaves for the details, and that record is `Accepted`. It decides the profile, how long a person's primary lives, the two stages of the key, the day-to-day subkeys and how a subkey is retired. The [hand-off contract](/reference/hand-off-contract/#openpgp-subkey) carries the signing and the authentication capability, with their test vectors. The code is [issue #18](https://github.com/truvity/ritueel/issues/18): stage one and stage two are M3. How to use the result is in [Sign git commits and tags](/guides/openpgp-sign-git/) and [Your own OpenPGP key](/guides/personal-openpgp/).*
 
 There is no key the company issues to staff: every person uses OpenPGP as their own key ([record 0008](../decisions/0008-a-persons-own-key.md)). A person's own OpenPGP key is the same ritual as a service's subkey: a key is made in a key store and bound under a primary. Here the primary is the person's, offline in a key file, and the subkeys are born on the person's cards. ritueel runs it with the engine of the company case, with the X.509 half switched off.
 
@@ -79,21 +79,22 @@ The encryption subkey is the exception: it is X25519, made in software, loaded o
 | Command | Does | Needs a person |
 |---|---|---|
 | `ritueel new --template personal DIR`, then `ritueel apply --import FILE --key-dir DIR` | `new` is built: it makes the bundle folder and the starter files `ritueel.yaml` (with `kind: personal`), `want/roots/openpgp.yaml` and `want/openpgp.yaml`, and no key. `apply --plan-only --import FILE` makes the plan of the adoption of the key in the root file ([the plan of an adoption](/reference/personal-openpgp/#the-plan-of-an-adoption)). `apply --import FILE --key-dir DIR`, or `apply PLAN --import FILE --key-dir DIR`, runs it: it signs the user IDs again with the new end, makes the revocation signatures ([revocation material](/reference/revocation-material/)), keeps the key in an encrypted key file and writes the new certificate ([running a plan](/reference/personal-openpgp/#running-a-plan)). | Yes |
-| A wanted delegation file for a key on a day-to-day card, then `ritueel apply` | One ceremony: the card makes the subkey of the delegation, with its capability, and its back-signature, the primary binds it, and the certificate is rebuilt. The card is the only one connected, or the one named with `--with`. It writes the request and the proof into `requests/` like any requester, then answers them. | Yes |
+| A wanted delegation file and a request of the same name, then `ritueel apply --key-dir DIR` | Built: one ceremony adds the subkey of the request, which was made elsewhere, to the adopted key ([adding a subkey](/reference/personal-openpgp/#adding-a-subkey-made-elsewhere)). | Yes |
+| A wanted delegation file for a key on a day-to-day card, then `ritueel apply` | Not built. One ceremony: the card makes the subkey of the delegation, with its capability, and its back-signature, the primary binds it, and the certificate is rebuilt. The card is the only one connected, or the one named with `--with`. It writes the request and the proof into `requests/` like any requester, then answers them. | Yes |
 | An edit of the wanted user IDs, then `ritueel apply` | One ceremony: the primary certifies the new user ID, and the old user ID gets a revocation that says it is no longer valid (record 0008, rule 16). The fingerprint and all trust stay. The certificate is rebuilt. Proposed: it also makes the new user ID primary, and the file of the user IDs is open ([issue #18](https://github.com/truvity/ritueel/issues/18)). | Yes |
 
 Everything else is planned: `ritueel apply` renews the binding when it is due, 60 days before its end date; renewing the end of the primary is not built; `status` warns at 60, 30 and 14 days for the binding, which is not built; it warns at 6 months, 3 months and 30 days before the adopted key ends, which is built ([the command](/reference/cli/#built-so-far)); and the reasons in the wanted root file and `check material` work as for a root. `check restore` is built for the adopted key ([the check](/reference/drill/#the-restore-check)).
 
 ### The ceremony of a day-to-day subkey
 
-`apply` does this in one ceremony, in this order:
+Not built, apart from the binding. `apply` does this in one ceremony, in this order:
 
 - **The plan** holds the card's serial and slot, the creation time of the subkey, the validity of the binding and the number of touches. The subkey is a birth, so the binding is a derived signature ([record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md)). The person confirms by typing the first eight characters of the plan digest, as always.
 - **The birth.** The attempt is written; the card makes the key on its OpenPGP applet and the back-signature, after the user PIN is verified at the terminal.
 - **The attestation.** The card's attestation of the key is read with the maker's command (`80 FB 01 00` on a YubiKey) and checked against the attestation bundle ([cards](/reference/cards/#the-attestation-bundle)). Until the encoding of the extensions under `1.3.6.1.4.1.41482.5` is measured, the key is recorded as attested and no PIN or touch policy is enforced from it.
 - **The binding.** The primary's key file is opened as [record 0002](../decisions/0002-where-a-key-lives.md) says, and the primary binds the subkey. The fingerprint is shown first.
 
-  The code that makes the binding and merges it is built, and no command uses it yet. The primary may be RSA-4096, Ed25519 or P-384; the subkey is P-384. The primary signs with its own algorithm and SHA-384, and the subpackets are those of [the contract](/reference/hand-off-contract/#what-comes-back). The subkey ends 13 calendar months after the ceremony. The subkey and its binding are added at the end of the certificate, and every byte before them stays. A certificate of another primary is refused, and so is one that already has the key as a subkey, revoked or not.
+  The binding itself is built, and a ceremony that adds [a subkey made elsewhere](/reference/personal-openpgp/#adding-a-subkey-made-elsewhere) uses it. The primary may be RSA-4096, Ed25519 or P-384; the subkey is P-384. The primary signs with its own algorithm and SHA-384, and the subpackets are those of [the contract](/reference/hand-off-contract/#what-comes-back). The subkey ends 13 calendar months after the ceremony. The subkey and its binding are added at the end of the certificate, and every byte before them stays. A certificate of another primary is refused, and so is one that already has the key as a subkey, revoked or not.
 - **The end.** ritueel checks the result, writes the certificate, and writes the ceremony record last.
 
 A lost card is answered with a wanted delegation file for a key on a new card, then `ritueel apply`, after the primary has revoked the old subkey (a subkey revocation, type `0x28`, made by the primary at that ceremony). No pre-made file is needed, because the primary is a file.
@@ -106,7 +107,7 @@ A person who already has a primary, with years of certifications, may adopt it a
 - It may be RSA-4096, Ed25519 or P-384 and without expiry on arrival, so it may lie outside the profile above until it is replaced.
 - It gets an expiry at adoption, and is replaced within three years of adoption, or moved to stage two.
 
-The wanted root file names it with its fingerprint and the day it expires, `valid_until`, which is at most 36 months ahead. The adoption is built as a plan and a run ([issue #18](https://github.com/truvity/ritueel/issues/18)). Stage two and the ceremony of a subkey are not.
+The wanted root file names it with its fingerprint and the day it expires, `valid_until`, which is at most 36 months ahead. The adoption is built as a plan and a run ([issue #18](https://github.com/truvity/ritueel/issues/18)). A later ceremony that adds a subkey made elsewhere is built too. Stage two and the ceremony of a subkey that is born on a card are not.
 
 ### The plan of an adoption
 
@@ -164,9 +165,9 @@ Then the run writes, in this order: the plan folder `history/<ceremony>/` (for a
 | 3 | `plan-too-old` | The plan is more than 24 hours old. Make it again; it holds no secret. |
 | 3 | `expiry-passed` | The clock is at or after the new end of the key. |
 | 3 | `files-stand` | A file stands under `roots/` or `trust/` that no record lists, in a bundle with no completed adoption. |
-| 3 | `ceremony-kind` | The bundle holds a ceremony record that is not the adoption of a key or a change of its user IDs. |
+| 3 | `ceremony-kind` | The bundle holds a ceremony record that is not the adoption of a key or a change of that key. |
 | 3 | `key-state` | The bundle holds a completed adoption, and the files of its key are not what the record says. |
-| 1 | (not built) | The bundle holds a completed adoption: a change of its user IDs is not built yet, and nothing is written. |
+| 1 | (not built) | The bundle holds a completed adoption, and the wanted files ask for a change of the key itself: its user IDs, its end, or the reasons of its revocations. Nothing is written. Adding a subkey is [below](/reference/personal-openpgp/#adding-a-subkey-made-elsewhere). |
 | 3 | `plan-stale`, `plan-version`, `plan-used`, `clock-behind` | As for any saved plan ([the ceremony files](/reference/ceremony-record/#the-plan-digest-and-the-confirmation)). |
 | 4 | `key-dir`, `key-exists` | The key directory is missing, is not a folder, or lies in the bundle or its work tree (`key-dir`); or it was used already: it holds a key file, a revocation file, or a removal authorisation (`key-exists`). |
 | 4 | `wrong-passphrase` | The passphrase did not open the exported file, or the file is damaged. A terminal allows three tries; a descriptor one. |
@@ -177,6 +178,47 @@ After a completed adoption the run prints the next steps ([After a ceremony](/gu
 ### A stop
 
 A fault after the attempt was written is a stop, with exit code 1. The text names the step, says what stands in the bundle and in the key directory, and says that the exported file was not touched and that ritueel deleted nothing. The bundle keeps an open attempt, and `apply` refuses it from then on, until `ritueel close CEREMONY --reason "<why>"` settles the attempt ([the command](/reference/cli/#built-so-far)); the text of the stop names `close` only where it will not refuse, and after a stop that may have left a root file or a trust set standing it says that `close` refuses the attempt if one stands; the same plan is never run again. After the close, when nothing else stands in the way, run `ritueel apply --plan-only --import FILE` and `ritueel apply` again in this bundle, with a fresh key directory. The text of `close` says what stands in the way, if anything: another open attempt, a completed adoption, a record of another kind, or a file under `roots/` or `trust/` that no record lists. The new run makes a new plan, which names the closing record in `last_record_sha256`. Only where a root file or a trust set stands from the stopped run, which `close` refuses, is a new bundle the way on. The old key directory is refused for the new adoption (`key-exists`) and is never the copy for the restore check. A key file left in it is an encrypted copy of the key under the passphrase chosen then, and the revocation files left there are revocation signatures that no finished ceremony records; what to do with them is for the person to decide. A stop after the record was written says so, and tells the person to run `ritueel check history` before the bundle is used.
+
+### Adding a subkey made elsewhere
+
+After a completed adoption the bundle is open for later ceremonies. The one that is built adds signing and authentication subkeys whose private keys were made elsewhere. ritueel sees the public part and the back-signature, never the private key.
+
+The person writes the wanted files and puts the request beside them:
+
+```text
+want/cards/day-ben.yaml              the card that the delegation names
+want/delegations/daily.yaml          type openpgp-subkey, the root, the capability, the card
+requests/daily/daily.proof.json      the proof file of the hand-off contract
+requests/daily/daily.subkey.pgp      the public subkey and its back-signature
+```
+
+Proposed: the request has the name of its delegation, and nothing else joins the two. The request is held to all the checks of [the contract](/reference/hand-off-contract/#what-the-certifier-checks-1), with the adopted key as the one primary. Only a request with the store `software` can be bound now, so `policy.stores` must list `software`. ritueel does not check the evidence of a card yet, and a request from a card ends with exit code 1. The delegation still names a card: the plan says that the private key is in a file and that nothing proves it is on that card.
+
+`ritueel apply --plan-only` makes the plan, `ritueel apply --key-dir DIR` makes it and runs it, and `ritueel apply PLAN --key-dir DIR` runs a saved plan. One ceremony adds the subkeys of every request that is ready. The plan shows the fingerprint of each subkey, to compare with what its maker shows. It names the trust set that it follows, the digest of the exact bytes of each signature, and what it leaves out:
+
+- a delegation that has no request, or whose subkey an earlier ceremony bound: its renewal and its replacement are not built;
+- a request that has no delegation of its name, or that an earlier ceremony answered;
+- the encryption subkey, and a change of the key itself.
+
+When nothing is left to do, `apply` says `nothing to apply` and exits 0.
+
+A run checks the state of the bundle first. Then it holds the wanted files and the requests to the plan, and makes the plan again. It looks for the key file in the key directory, shows the plan and takes the confirmation. Last it asks for the one passphrase of the key file. Everything up to here leaves nothing behind, a wrong passphrase included. Then it writes the plan folder of a direct run, the attempt and the journal; makes the signatures; writes the transcript and the trust set `trust/<n>-<8 characters>/`, with the certificate in its two forms; and writes the ceremony record last. Every packet of the certificate before it stays as it was, and the new ones follow. A subkey ends 13 calendar months after the ceremony. The end of the primary does not move, and the plan says so when a subkey would outlive it. `roots/` is not changed, and the key directory is only read, so its copies stay good.
+
+| Exit code | Reason | When |
+|---|---|---|
+| 3 | `request-refused` | The request is not whole, or a check of the contract refuses it. The code of the contract follows in `reasons`. |
+| 3 | `binding-refused` | The certificate has the key already, two requests are for one subkey, or the certificate has no room for it. |
+| 3 | `key-revoked`, `key-expired` | The adopted key is revoked, or it has ended. |
+| 3 | `time-before-key` | The clock is not after the newest signature of the key. |
+| 3 | `wanted-changed` | A wanted file is not the copy that the plan lists, or the bundle no longer asks for this change. |
+| 3 | `plan-stale` | The end of the history, the trust set, the certificate or a request file is not the one that the plan was made from. |
+| 3 | `plan-differs` | The saved plan says something other than what this program makes from the bundle. |
+| 3 | `plan-too-old` | The plan is more than 24 hours old. |
+| 3 | `plan-version`, `plan-used`, `clock-behind` | As for any saved plan ([the ceremony files](/reference/ceremony-record/#the-plan-digest-and-the-confirmation)). |
+| 4 | `key-dir`, `key-file` | The key directory is missing, is not a folder or lies in the bundle or its work tree (`key-dir`); or it does not hold the key file of the adopted key, or that file is not usable (`key-file`). |
+| 4 | `wrong-passphrase` | The passphrase did not open the key file, or the file is damaged. A terminal allows three tries; a descriptor one. |
+
+A stop after the attempt was written has exit code 1 and leaves an open attempt, which `apply` refuses (`unfinished-ceremony`). `ritueel close CEREMONY --reason "<why>"` settles it wherever the run stopped. A trust set that stands is listed in the closing record and is closed: it is not trust, and its number is not used again ([the hash chain](/reference/ceremony-record/#the-hash-chain)). Then run `ritueel apply` again, in the same bundle and with the same key directory. The stopped run may have made a binding that no finished ceremony records. It is a public signature by the key over the same subkey, and the journal shows it.
 
 ## Stage two: card-born primaries
 

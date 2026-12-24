@@ -5,13 +5,13 @@ sidebar:
   order: 8
 ---
 
-*Design phase. ritueel prints the list of next steps after an adoption of a person's own key that completed, and after nothing else; everything else on this page is not built. The command words are decided, and the flag, form and list names marked proposed are not ([record 0011](../decisions/0011-publishing-and-what-to-do-after-a-ceremony.md)). The commands of other tools below are for you to run by hand; ritueel runs none of them and holds no token. Use example names; the snippets are not tested.*
+*Design phase. ritueel prints the list of next steps after an adoption of a person's own key and after a later ceremony that adds subkeys to that key, when it completed, and after nothing else; everything else on this page is not built. The command words are decided, and the flag, form and list names marked proposed are not ([record 0011](../decisions/0011-publishing-and-what-to-do-after-a-ceremony.md)). The commands of other tools below are for you to run by hand; ritueel runs none of them and holds no token. Use example names; the snippets are not tested.*
 
 The rule is short: ritueel changes only your bundle. The one thing it may send out is your public OpenPGP key, to two known keyservers or to your own list. For everything else it prints what to do. This page is that "what to do", one section for each place a ceremony's result goes.
 
 ## What ritueel prints
 
-After an adoption of a person's own key that completed, `apply` prints a block `next steps:` on standard error, with the other summary lines ([record 0011](../decisions/0011-publishing-and-what-to-do-after-a-ceremony.md), rule 6). It is not printed after a stop, a refusal, `--plan-only` or another kind of `apply`. With `--output json` the object has the member `next_steps`, the codes of the same steps in the same order (`import-certificate`, `copy-key-directory`, `check-each-copy`, `keep-original`, `commit-bundle`, `run-status`, `publish-optional`). The steps are:
+After an adoption of a person's own key that completed, `apply` prints a block `next steps:` on standard error, with the other summary lines ([record 0011](../decisions/0011-publishing-and-what-to-do-after-a-ceremony.md), rule 6). It is not printed after a stop, a refusal or `--plan-only`. With `--output json` the object has the member `next_steps`, the codes of the same steps in the same order (`import-certificate`, `copy-key-directory`, `check-each-copy`, `keep-original`, `commit-bundle`, `run-status`, `publish-optional`). The steps are:
 
 1. **Import the public certificate** into your own OpenPGP program. It names the armoured file in the bundle: the trust set folder, the fingerprint and `.asc`.
 2. **Keep the key directory safe:** make two copies of it, in different places.
@@ -21,6 +21,13 @@ After an adoption of a person's own key that completed, `apply` prints a block `
 6. **Run `ritueel status`.** It shows when the key ends and when a copy was last checked.
 7. **Publishing is optional** and not built into the tool yet: you can upload the certificate file by hand.
 
+After a later ceremony that adds subkeys to that key ([adding a subkey](/reference/personal-openpgp/#adding-a-subkey-made-elsewhere)) the block is shorter, because the key directory did not change and its copies need no new check. The codes are `import-certificate`, `keep-digest`, `commit-bundle`, `run-status` and `publish-optional`:
+
+1. **Import the new public certificate** into your own OpenPGP program, on each machine that signs.
+2. **Keep the new digest:** write down the digest of the newest ceremony record apart from the bundle, in place of the one before it.
+3. **Commit the bundle** in your own repository.
+4. **Run `ritueel status`.** It shows the key, its subkeys and when they end.
+5. **Publishing is optional** and not built into the tool yet. A program that verifies what the new subkey signs needs the new certificate.
 
 After any other ceremony nothing is printed yet; the list is proposed: each line says what changed, who needs it and how, and its name, NEXT STEPS, is proposed.
 
