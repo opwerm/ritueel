@@ -349,6 +349,7 @@ func (e oddCoded) ReasonCodes() []string { return e.reasons }
 var outcomeOfCode = map[ExitCode]Outcome{
 	ExitOK: OutcomeDone, ExitFailure: OutcomeFailed, ExitUsage: OutcomeUsage,
 	ExitRefused: OutcomeRefused, ExitBackend: OutcomeRefused, ExitNotConfirmed: OutcomeNotConfirmed,
+	ExitNotice: OutcomeNotice, ExitAlert: OutcomeAlert, ExitCritical: OutcomeCritical,
 }
 
 func TestTheOutcomeFollowsTheExitCode(t *testing.T) {
@@ -471,10 +472,7 @@ func TestTheOutcomeFollowsTheExitCode(t *testing.T) {
 	})
 }
 
-func TestAnExitCodeWithNoDecidedOutcomeOrOutsideTheTable(t *testing.T) {
-	undecided := func(code int) string {
-		return fmt.Sprintf("cli: the exit code %d has no decided outcome: docs/reference/cli.md must decide its outcome before a command returns it", code)
-	}
+func TestAnExitCodeOutsideTheTable(t *testing.T) {
 	outside := func(code int) string {
 		return fmt.Sprintf("cli: the exit code %d is not in the table of docs/reference/cli.md", code)
 	}
@@ -482,7 +480,6 @@ func TestAnExitCodeWithNoDecidedOutcomeOrOutsideTheTable(t *testing.T) {
 		code ExitCode
 		msg  string
 	}{
-		{10, undecided(10)}, {11, undecided(11)}, {12, undecided(12)},
 		{6, outside(6)}, {7, outside(7)}, {9, outside(9)}, {13, outside(13)}, {99, outside(99)}, {126, outside(126)}, {255, outside(255)}, {256, outside(256)}, {-1, outside(-1)},
 	}
 	for _, tc := range cases {
@@ -502,7 +499,7 @@ func TestAnExitCodeWithNoDecidedOutcomeOrOutsideTheTable(t *testing.T) {
 				t.Errorf("outcomeOf(%d) = %q, want %q", int(code), got, want)
 			}
 		}
-		for _, code := range []ExitCode{10, 11, 12, 6, 13, -1, 1000} {
+		for _, code := range []ExitCode{6, 13, -1, 1000} {
 			if msg := recoverText(t, func() { outcomeOf(code) }); msg == "" {
 				t.Errorf("outcomeOf(%d) did not panic", int(code))
 			}

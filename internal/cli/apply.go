@@ -264,6 +264,9 @@ func resultOf(plan *ceremony.PlanOut, done *ceremony.Done) *Result {
 	for _, a := range done.Artifacts {
 		res.Artifacts = append(res.Artifacts, ArtifactRef{Path: a.Path, SHA256: a.SHA256})
 	}
+	for _, step := range done.NextSteps {
+		res.NextSteps = append(res.NextSteps, step.Code)
+	}
 	for _, r := range done.Roots {
 		res.Roots = append(res.Roots, RootRef{Label: r.Label, Store: r.Store, Test: r.Test, X509SPKISHA256: r.X509SPKISHA256, OpenPGPFingerprint: r.OpenPGPFingerprint, NotAfter: r.NotAfter})
 	}
