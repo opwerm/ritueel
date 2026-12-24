@@ -95,25 +95,94 @@ func (b *AdoptedBinding) place() placement {
 // The room is counted for this one subkey. Several subkeys of one ceremony are made with one issuer at one time and
 // merged by one call of [MergeBindings], which refuses them together if they do not fit together.
 func BindAdoptedSubkey(rnd io.Reader, a *AdoptedIssuer, p AdoptedBindParams) (*AdoptedBinding, error) {
+	if a == nil || a.ident == nil {
+		return nil, fail(ErrParams, "there is no issuer")
+	}
+	pl, err := planAdopted(a.ident, &a.snap, p)
+	if err != nil {
+		return nil, err
+	}
+	prep := pl.prep
+	body, err := a.sign(rnd, prep.spec)
+	if err != nil {
+		return nil, err
+	}
+	pkt, err := prep.finish(body)
+	if err != nil {
+		return nil, err
+	}
+	if got, err := tbsOfPacket(prep.spec.data, body); err != nil || !bytes.Equal(got, pl.tbs) {
+		return nil, fail(ErrSignature, "the binding does not hash the bytes that were built for it")
+	}
+	return &AdoptedBinding{
+		signed:     signed{sig: pkt, planned: sha256.Sum256(pl.tbs)},
+		primary:    bytes.Clone(a.ident.packet),
+		sub:        prep.sub,
+		flag:       prep.flag,
+		capability: p.Capability,
+		at:         p.CeremonyTime.UTC(),
+		ends:       pl.ends,
+	}, nil
+}
+
+// PlannedBinding is what [BindAdoptedSubkey] would sign for a request, as [PlanAdoptedBinding] makes it with no signer.
+type PlannedBinding struct {
+	// Fingerprint is the fingerprint of the subkey: 40 lower-case hexadecimal digits.
+	Fingerprint string
+	// Created is the creation time of the subkey and Ends the instant it ends, both in UTC.
+	Created, Ends time.Time
+	// Digest is the SHA-256 of the bytes that the signature hashes: the PlannedDigest of the binding that is made.
+	Digest [sha256.Size]byte
+}
+
+// PlanAdoptedBinding plans the binding of one subkey under the primary of k, with no signer. It runs the code that
+// [BindAdoptedSubkey] runs before it asks its signer, so it refuses what that refuses and gives the digest that it signs.
+// A nil key, a key that no reader made and a key whose primary is revoked are an [ErrParams].
+func PlanAdoptedBinding(k *ForeignKey, p AdoptedBindParams) (*PlannedBinding, error) {
+	if k == nil {
+		return nil, fail(ErrParams, "there is no key")
+	}
+	ident, err := identOf(&k.snap)
+	if err != nil {
+		return nil, err
+	}
+	pl, err := planAdopted(ident, &k.snap, p)
+	if err != nil {
+		return nil, err
+	}
+	return &PlannedBinding{
+		Fingerprint: hex.EncodeToString(pl.prep.sub.fp),
+		Created:     pl.prep.sub.created,
+		Ends:        pl.ends,
+		Digest:      sha256.Sum256(pl.tbs),
+	}, nil
+}
+
+// adoptedPlan is a binding under an adopted primary before it is signed.
+type adoptedPlan struct {
+	prep *preparedBinding
+	ends time.Time
+	tbs  []byte
+}
+
+// planAdopted holds a request to every rule of a binding under the primary ident of the snapshot s. Nothing is signed.
+func planAdopted(ident *key, s *fkSnapshot, p AdoptedBindParams) (*adoptedPlan, error) {
 	flag, err := capabilityFlag(p.Capability)
 	if err != nil {
 		return nil, err
 	}
-	if a == nil || a.ident == nil {
-		return nil, fail(ErrParams, "there is no issuer")
-	}
-	if err := checkSigTime(&a.snap, p.CeremonyTime); err != nil {
+	if err := checkSigTime(s, p.CeremonyTime); err != nil {
 		return nil, err
 	}
 	ends, err := pki.AddMonths(p.CeremonyTime, pki.IntermediateValidityMonths)
 	if err != nil {
 		return nil, fail(ErrParams, "the ceremony time does not take %d months: %v", pki.IntermediateValidityMonths, err)
 	}
-	prep, err := prepareBinding(a.ident, p.CeremonyTime, flag, p.Subkey, p.BackSig, ends)
+	prep, err := prepareBinding(ident, p.CeremonyTime, flag, p.Subkey, p.BackSig, ends)
 	if err != nil {
 		return nil, err
 	}
-	if hasKey(&a.snap, prep.sub) {
+	if hasKey(s, prep.sub) {
 		return nil, fail(ErrRequest, "the certificate already has this key as a subkey")
 	}
 	back, err := splitSig(prep.backBody)
@@ -125,34 +194,14 @@ func BindAdoptedSubkey(rnd io.Reader, a *AdoptedIssuer, p AdoptedBindParams) (*A
 	if !bytes.Equal(emitBody(back, prep.sub.fp, nil), prep.backBody) {
 		return nil, fail(ErrRequest, "the unhashed area of the back-signature is not in the shortest form, which is the only one that the certificate holds")
 	}
-	tbs, err := sigTBS(prep.spec, a.pub.algo)
+	tbs, err := sigTBS(prep.spec, s.body[5]) // the algorithm of the primary, which every reader of the snapshot checked
 	if err != nil {
 		return nil, err
 	}
-	if err := checkBindingRoom(&a.snap, prep, back, tbs); err != nil {
+	if err := checkBindingRoom(s, prep, back, tbs); err != nil {
 		return nil, err
 	}
-
-	body, err := a.sign(rnd, prep.spec)
-	if err != nil {
-		return nil, err
-	}
-	pkt, err := prep.finish(body)
-	if err != nil {
-		return nil, err
-	}
-	if got, err := tbsOfPacket(prep.spec.data, body); err != nil || !bytes.Equal(got, tbs) {
-		return nil, fail(ErrSignature, "the binding does not hash the bytes that were built for it")
-	}
-	return &AdoptedBinding{
-		signed:     signed{sig: pkt, planned: sha256.Sum256(tbs)},
-		primary:    bytes.Clone(a.ident.packet),
-		sub:        prep.sub,
-		flag:       flag,
-		capability: p.Capability,
-		at:         p.CeremonyTime.UTC(),
-		ends:       ends,
-	}, nil
+	return &adoptedPlan{prep: prep, ends: ends, tbs: tbs}, nil
 }
 
 // sameKeyMaterial tells whether two version 4 key packet bodies hold the same key: the algorithm and the public

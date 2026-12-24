@@ -1,6 +1,7 @@
 package openpgp
 
 import (
+	"bytes"
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/ed25519"
@@ -62,20 +63,56 @@ func NewAdoptedIssuer(k *ForeignKey, s crypto.Signer) (*AdoptedIssuer, error) {
 	if !samePublic(public, s) {
 		return nil, fail(ErrParams, "the public key of the signer is not the primary key")
 	}
-	pk, err := agreePublic(k.snap.packet, k.snap.body, k.snap.fp, false)
+	ident, err := identOf(&k.snap)
+	if err != nil {
+		return nil, err
+	}
+	return &AdoptedIssuer{ident: ident, snap: k.snap, pub: sk, s: s, cert: sha256.Sum256(k.cert)}, nil
+}
+
+// identOf is the primary of a snapshot as the builders use it (see [AdoptedIssuer]). It needs no signer. A snapshot that
+// nothing filled and one whose primary is revoked are an [ErrParams].
+func identOf(s *fkSnapshot) (*key, error) {
+	if err := snapUsable(s); err != nil {
+		return nil, err
+	}
+	pub, err := parseForeignPublic("the primary key", s.body, true, true)
 	if err != nil {
 		return nil, fail(ErrParams, "the primary key does not read: %v", err)
 	}
-	ident := &key{
+	sk, _, err := signKeyOf(pub)
+	if err != nil {
+		return nil, err
+	}
+	pk, err := agreePublic(s.packet, s.body, s.fp, false)
+	if err != nil {
+		return nil, fail(ErrParams, "the primary key does not read: %v", err)
+	}
+	return &key{
 		ec:      sk.ec,
 		pk:      pk,
-		created: k.snap.created,
-		body:    append([]byte(nil), k.snap.body...),
-		packet:  append([]byte(nil), k.snap.packet...),
-		fp:      append([]byte(nil), k.snap.fp...),
-		keyID:   append([]byte(nil), k.snap.fp[12:]...),
+		created: s.created,
+		body:    bytes.Clone(s.body),
+		packet:  bytes.Clone(s.packet),
+		fp:      bytes.Clone(s.fp),
+		keyID:   bytes.Clone(s.fp[12:]),
+	}, nil
+}
+
+// AdoptedPrimaryKey is the primary of an adopted key as [VerifyBackSignature] takes it, so that a request for a subkey
+// under it is checked by the code that checks every other one. The primary may be RSA with 4096 bits or Ed25519: it then
+// has no ECDSA key, and [PrimaryKey.PublicKey] is nil. The functions that check a signature made by a primary
+// ([VerifyBinding], [ReadRevocation]) are for primaries on P-384 and refuse such a signature. A nil key, a key that no
+// reader made and a key whose primary is revoked are an [ErrParams].
+func AdoptedPrimaryKey(k *ForeignKey) (*PrimaryKey, error) {
+	if k == nil {
+		return nil, fail(ErrParams, "there is no key")
 	}
-	return &AdoptedIssuer{ident: ident, snap: k.snap, pub: sk, s: s, cert: sha256.Sum256(k.cert)}, nil
+	ident, err := identOf(&k.snap)
+	if err != nil {
+		return nil, err
+	}
+	return &PrimaryKey{k: ident}, nil
 }
 
 // sign makes the body of a signature that the primary makes: the SHA-384 digest of the data of the spec

@@ -333,7 +333,7 @@ func verifyBindingSignature(a sigAreas, tag, r, s []byte, primary, sub *key) err
 		return fail(ErrBinding, "the hash tag of the signature is not the start of its digest")
 	}
 	der, err := asn1.Marshal(struct{ R, S *big.Int }{new(big.Int).SetBytes(r), new(big.Int).SetBytes(s)})
-	if err != nil || !ecdsa.VerifyASN1(primary.ec, digest, der) {
+	if err != nil || primary.ec == nil || !ecdsa.VerifyASN1(primary.ec, digest, der) {
 		return fail(ErrBinding, "the signature does not verify with the key of the primary")
 	}
 	return nil
