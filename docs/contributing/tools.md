@@ -68,7 +68,7 @@ Read the recipe, and the workflow in `.github/workflows/` that calls it, to know
 
 ## The Go code
 
-The Go code is the program `ritueel`. The commands `version`, `verify root-list`, `check history`, `check restore`, `check request`, `new`, `status` and `apply` (for an x509 test root and for the adoption of a person's own key) are built. [The first version's commands](/reference/cli/#the-first-versions-commands) say what it must do. Run the recipes of the table above inside the devbox environment. Start with `just go-check`.
+The Go code is the program `ritueel`. The commands `version`, `verify root-list`, `check history`, `check restore`, `check request`, `new`, `status`, `close` and `apply` (for an x509 test root and for the adoption of a person's own key) are built. [The first version's commands](/reference/cli/#the-first-versions-commands) say what it must do. Run the recipes of the table above inside the devbox environment. Start with `just go-check`.
 
 ### Pins and the module
 
