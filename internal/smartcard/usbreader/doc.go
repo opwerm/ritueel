@@ -22,7 +22,7 @@
 // The package does not end the other program, does not wait and does not try again. A card that was unplugged is
 // [ErrUnplugged] and the session is dead: the caller opens again.
 //
-// A real card has been read through it, never written. The tests run the real CCID reader of atoom over its
+// A real card has been read and written through it. The tests run the real CCID reader of atoom over its
 // simulated USB device, with the model card of package openpgpcardtest in it. Two tests for a real card are
 // written, behind the build tag realcard: one only reads (realcard_test.go) and one writes
 // (realcard_writes_test.go). No recipe runs either.

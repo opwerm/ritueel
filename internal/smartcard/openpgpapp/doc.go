@@ -52,10 +52,12 @@
 // firmware sends it with an outer length that is two bytes longer than its data, and the strict reader
 // of package tlv refuses that. That piece needs a tolerant reading of that one object, and of no other.
 //
-// The reads have been answered by a real YubiKey of firmware 5.8.0 with an empty application. Nothing that
-// sends a PIN, writes or uses a key has met a real card: those are tested against scripted answers and
-// against the model card of package openpgpcardtest, whose package comment lists what a real card must
-// confirm. The test of package usbreader that writes (build tag realcard) is run by hand only.
+// A real YubiKey of firmware 5.8.0 has answered the reads, the verification of the PINs, the birth of a key of
+// each kind, its fingerprint and time, the touch setting off, each use of a key and the attestation (the test of
+// package usbreader that writes, build tag realcard, run by hand). Not tried on a real card: a change of a PIN,
+// a touch, a fixed touch setting, a wrong PIN and an exchange that is lost. Those are tested against scripted
+// answers and against the model card of package openpgpcardtest, whose package comment lists what a real card
+// must confirm.
 //
 // The package imports no transport and opens no device; the reader is given as a [Transport]. Package
 // usbreader is the one over USB.
