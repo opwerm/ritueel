@@ -3,6 +3,9 @@ package ceremony
 import (
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
 
 	"ritueel.id/ritueel/internal/keydir"
 )
@@ -79,6 +82,30 @@ func CheckAdoptionKeyDir(keyDir, bundleDir string) error {
 		return &BackendError{Reasons: []string{ReasonKeyExists}, Msg: keyDirUsedAdoptionFilesText + "; nothing was written"}
 	case folder:
 		return &BackendError{Reasons: []string{ReasonKeyExists}, Msg: keyDirUsedAdoptionFolderText + "; nothing was written"}
+	}
+	return nil
+}
+
+// CheckChangeKeyDir is every refusal about the key directory of a change of the adopted key that needs no passphrase: the same rules of the place as
+// [CheckKeyDir], and the directory must hold the key file of the adopted key, label.openpgp.key.age, as a plain file. It is the key directory of the
+// adoption, or a copy of it that passed the restore check; a change writes nothing in it. A refusal is a [*BackendError] (exit code 4) with the reason
+// code key-dir or key-file. The file is not opened: whether it holds the key is found when the person gives its passphrase.
+func CheckChangeKeyDir(keyDir, bundleDir, label string) error {
+	d, err := keydir.Open(keyDir, bundleDir)
+	if err != nil {
+		return keyDirError(err)
+	}
+	fi, err := os.Lstat(filepath.Join(d.Path(), adoptedKeyFile(label)))
+	if cerr := d.Close(); cerr != nil && err == nil {
+		err = cerr
+	}
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return &BackendError{Reasons: []string{ReasonKeyFile}, Msg: "the key directory does not hold the key file " + adoptedKeyFile(label) + ": give the key directory of the adoption, or a copy of it that passed the restore check; nothing was written"}
+	case err != nil:
+		return keyDirError(err)
+	case !fi.Mode().IsRegular():
+		return &BackendError{Reasons: []string{ReasonKeyFile}, Msg: "the key file " + adoptedKeyFile(label) + " in the key directory is not a plain file; nothing was written"}
 	}
 	return nil
 }

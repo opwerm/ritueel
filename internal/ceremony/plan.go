@@ -124,6 +124,10 @@ type PlanOut struct {
 	// Signatures instead (see [MakeAdoptionPlan]).
 	Adoption        *Adoption
 	AdoptSignatures []AdoptSignature
+	// Bindings is the member bindings of the plan of a ceremony that binds subkeys under the adopted key, and BindSignatures its signatures, in the
+	// order of n; both are empty for every other plan (see [MakeBindingPlan]).
+	Bindings       *Bindings
+	BindSignatures []BindSignature
 }
 
 // MakePlan builds the plan of a Found for the first apply: it reads the clock once, asks the program
@@ -256,8 +260,8 @@ func checkFound(f *Found) ([]string, error) {
 // derived or that has a tbs_sha256 or a key, a name of the ceremony that is not its time and the
 // command, and a file that is not canonical are errors. An error returns no PlanOut. The bytes are
 // copied. A plan that has the member adoption is the plan of an adoption (see [MakeAdoptionPlan]): it is read by
-// the same steps with the typed value and the rules of its own, and a plan of either kind that has a member of the
-// other is refused.
+// the same steps with the typed value and the rules of its own, and so is one that has the member bindings (see
+// [MakeBindingPlan]); a plan of any kind that has a member of another is refused.
 func ReadPlanOut(b []byte) (*PlanOut, error) {
 	if len(b) == 0 || len(b) > strictjson.DefaultMaxBytes {
 		return nil, fmt.Errorf("the plan is empty or longer than %d bytes", strictjson.DefaultMaxBytes)
@@ -277,6 +281,9 @@ func ReadPlanOut(b []byte) (*PlanOut, error) {
 	case len(fp.Adoption) > 0:
 		// The member adoption is the plan of an adoption, which has its own members and its own rules.
 		out, again, err = readAdoptionDoc(own)
+	case len(fp.Bindings) > 0:
+		// The member bindings is the plan of a ceremony that binds subkeys, the same way.
+		out, again, err = readBindingDoc(own)
 	default:
 		out, again, err = readFirstApplyDoc(own)
 	}

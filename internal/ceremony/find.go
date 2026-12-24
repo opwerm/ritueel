@@ -100,8 +100,14 @@ type Found struct {
 	// Wanted are the wanted files that the plan uses, in path order: ritueel.yaml and the root
 	// file. They are the bytes that were read, and the plan lists their digests.
 	Wanted []wanted.File
-	// State is the state of the bundle that Find judged: no ceremony record and no trust set.
+	// State is the state of the bundle that Find judged: no ceremony record and no trust set, or for a personal bundle its history as it is.
 	State *history.State
+	// Key and Facts are the verified state of the adopted key and what the history says of the ceremonies, for a personal bundle that holds its
+	// adoption; nil for any other.
+	Key   *personalstate.State
+	Facts *personalstate.Facts
+	// binds are the subkeys to bind, one for each entry of Applies, in the same order.
+	binds []bindWanted
 }
 
 // Nothing reports whether Find found nothing to apply. A Found of this kind has no plan.
@@ -109,9 +115,10 @@ func (f *Found) Nothing() bool { return f == nil || len(f.Applies) == 0 }
 
 // Find is the function of record 0005, rules 4 and 5: it reads the wanted files and the state of
 // the bundle and says what is not applied yet. Nothing is stored (rule 4) and nothing is written. In
-// this version it knows two cases: the first apply of a bundle that has one wanted test root of the
-// kind x509 and no history (the change create), and the first apply of a personal bundle, whose wanted
-// key is adopted (the change adopt: see findAdoption). It returns
+// this version it knows three cases: the first apply of a bundle that has one wanted test root of the
+// kind x509 and no history (the change create), the first apply of a personal bundle, whose wanted
+// key is adopted (the change adopt: see findAdoption), and a later apply of a personal bundle, which binds
+// subkeys under the adopted key (the change bind-subkey: see findChange). It returns
 // an error, and no Found, for a bundle that is in another state and for a wanted file that it cannot use. The order of the refusals is: a wanted file that fails its
 // check (exit code 1); a history that fails its own check (exit code 3); a history whose order cannot
 // be settled (exit code 1); an open attempt (exit code 3, [ReasonUnfinishedCeremony]); a bundle that
@@ -152,12 +159,21 @@ func Find(ctx context.Context, in FindInput) (*Found, error) {
 		if err != nil {
 			return nil, factsError(err)
 		}
-		phase, _, err := bundleState(in.FS, insp, facts)
+		phase, key, err := bundleState(in.FS, insp, facts)
 		if err != nil {
 			return nil, err
 		}
 		if phase.Adopted() {
-			return nil, fmt.Errorf("%w: the bundle holds a completed adoption; a change of its user IDs is not built yet; nothing was written", ErrNotBuilt)
+			requests, err := requestNames(in.FS)
+			if err != nil {
+				return nil, err
+			}
+			found, err := findChange(in.FS, settings, rf, pf, facts, key, requests)
+			if err != nil {
+				return nil, err
+			}
+			found.State = st
+			return found, nil
 		}
 	} else {
 		if err := refuseWhileOpen(st); err != nil {

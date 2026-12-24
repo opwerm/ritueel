@@ -117,11 +117,11 @@ func typedMatches(line, digest string) bool {
 	return strings.EqualFold(line, digest[:typedLength])
 }
 
-// stampConfirmed takes the time of the confirmation at the confirmation, for the run of an adoption, which asks for
-// passphrases after it and must not date the confirmation at the end of the prompts. The run of any other plan takes it
-// when it writes its plan folder, as before.
+// stampConfirmed takes the time of the confirmation at the confirmation, for the run of an adoption or of a change of the
+// adopted key, which asks for passphrases after it and must not date the confirmation at the end of the prompts. The run of
+// any other plan takes it when it writes its plan folder, as before.
 func (r *run) stampConfirmed() error {
-	if r.adopt == nil {
+	if r.adopt == nil && r.change == nil {
 		return nil
 	}
 	now, err := r.in.Env.now()
