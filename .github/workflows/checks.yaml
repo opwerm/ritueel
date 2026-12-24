@@ -2,8 +2,8 @@
 # page, a link check, the Worker's tests and dry-run deploy, the status page in a browser), the local
 # page and its API (the Protobuf lint and generated code, the page's lint and tests, both builds, the page
 # in a browser under the site's policy), the workflows themselves (actionlint), the repository rules
-# (`just check-rules`) and the Go code (formatting, vet, the linter, the module checks, the tests, the
-# static build). It never publishes (site.yaml does), and it is not path-filtered, so
+# (`just check-rules`) and the Go code (formatting, vet, the linter, the module checks, the
+# static build, and the tests in parts). It never publishes (site.yaml does), and it is not path-filtered, so
 # it can be made a required check on `main`.
 name: Checks
 
@@ -72,14 +72,13 @@ jobs:
       - uses: truvity/ci-actions/setup-devbox@20ac3b00eb467df81a8288192feda853d8e7085d # v3.12.0
       - run: devbox run -- actionlint
 
-  # The Go code (cmd/, internal/, tools/): formatting, go vet, the linter, the module checks, the
-  # tests and the static build (`just go-check`). The tools come from this repository's own
+  # The Go code (cmd/, internal/, tools/): formatting, go vet, the linter, the module checks and
+  # the static build (`just go-check-no-tests`; the tests are the job `go-test`). The tools come from this repository's own
   # devbox.json and devbox.lock, installed by a public action (not the shared setup action of the
   # other jobs). A pull request only restores the Go caches; go-cache.yaml saves them from `main`.
   # refresh-cli keeps the install action from saving its own cache from a pull request.
-  # The tests take about twenty minutes, most of it the real scrypt cost of sealed key files.
   go:
-    name: go (format, vet, lint, modules, tests, static build)
+    name: go (format, vet, lint, modules, static build)
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -103,7 +102,45 @@ jobs:
           restore-keys: |
             go-${{ runner.os }}-${{ hashFiles('go.sum', 'devbox.lock') }}-
             go-${{ runner.os }}-
-      - run: devbox run -- just go-check
+      - run: devbox run -- just go-check-no-tests
+
+  # The tests of the Go code (`just go-test`), most of whose time is the real scrypt cost of sealed
+  # key files, in parts that run side by side. Each part runs its share of the tests of every
+  # package and fails unless each of them ran exactly once; the parts together are all tests. The
+  # number of parts is the number of jobs of the matrix (`strategy.job-total`), so the list of
+  # parts must be 1 to its length. Tools, caches and pins as in `go`.
+  go-test:
+    name: go tests (part ${{ matrix.part }} of ${{ strategy.job-total }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jetify-com/devbox-install-action@8c6a66ed6273138b1915457069de78cb52fe3bd7 # v0.15.0
+        with:
+          devbox-version: "0.19.0"
+          # sha256 of the extracted devbox binary (linux-amd64), not of the release archive.
+          sha256-checksum: "828fb26b9bc2ac63eb3fbc09aea365123db1d2810d0870895f67b5bbffd5ecdb"
+          enable-cache: "false"
+          refresh-cli: "true"
+      - name: Restore the Go caches (this job never saves them)
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-${{ runner.os }}-${{ hashFiles('go.sum', 'devbox.lock') }}-${{ github.sha }}
+          restore-keys: |
+            go-${{ runner.os }}-${{ hashFiles('go.sum', 'devbox.lock') }}-
+            go-${{ runner.os }}-
+      # The modules against go.sum, before any of their code runs.
+      - run: devbox run -- just go-verify
+      - run: devbox run -- just go-test --part "${{ matrix.part }}/${{ strategy.job-total }}"
 
   # The repository rules (tools/checks/, `just check-rules`), and the same public-content scan
   # over the commit messages and the pull request's title and body (`just check-messages`).
@@ -135,16 +172,16 @@ jobs:
 
   # One name to require. A job that was skipped or cancelled is not a pass.
   checks:
-    needs: [site, ui, workflows, rules, go]
+    needs: [site, ui, workflows, rules, go, go-test]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Every check succeeded
         env:
-          RESULTS: ${{ needs.site.result }} ${{ needs.ui.result }} ${{ needs.workflows.result }} ${{ needs.rules.result }} ${{ needs.go.result }}
+          RESULTS: ${{ needs.site.result }} ${{ needs.ui.result }} ${{ needs.workflows.result }} ${{ needs.rules.result }} ${{ needs.go.result }} ${{ needs.go-test.result }}
         run: |
-          echo "site ui workflows rules go: $RESULTS"
+          echo "site ui workflows rules go go-test: $RESULTS"
           for r in $RESULTS; do
             [ "$r" = "success" ] || { echo "::error::a check did not succeed"; exit 1; }
           done

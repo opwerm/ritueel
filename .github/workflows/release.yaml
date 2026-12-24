@@ -132,7 +132,7 @@ jobs:
           disable-nix-access-token: "true"
           enable-cache: "false"
           refresh-cli: "true"
-      # The same recipe as the `go` job of checks.yaml; it includes go-release-check, the snapshot build.
+      # What the `go` and `go-test` jobs of checks.yaml run, in one; it includes go-release-check, the snapshot build.
       - run: devbox run -- just go-check
 
   # Read-only: the job's own token is `contents: read`, and no step that runs repository code is given
