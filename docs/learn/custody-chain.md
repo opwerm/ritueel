@@ -1,5 +1,7 @@
 # What is a custody chain?
 
+*This page is read here, in the repository. It is not a page of the site [ritueel.id](https://ritueel.id/).*
+
 A **custody chain** says who or what holds every key between the root and the thing a person uses. It also says where each key lives, who can make it sign, and which [ceremony](../glossary.md) gave it authority. A signature chain tells a verifier which key signed which, over the same links as the custody chain. The custody chain adds the human and physical side, so you need both.
 
 Read [Keys from zero](what-is-a-root.mdx#keys-from-zero) first if key pairs, signatures or certificates are new to you.

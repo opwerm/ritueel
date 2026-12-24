@@ -1,6 +1,6 @@
 # How does a YubiKey hold keys?
 
-import Figure from '../../site/src/components/Figure.astro';
+*This page is read here, in the repository. It is not a page of the site [ritueel.id](https://ritueel.id/).*
 
 A YubiKey 5 keeps keys in separate applications, each with its own keys and its own lock. PIV has 24 key slots, OpenPGP has 3 keys, and FIDO2 keeps passkeys. The private key in a PIV slot can never be read out, and the card can vouch for a key that it generated. If the PIN and the PUK are both blocked, only a PIV reset is left, and it deletes the key in every slot.
 
@@ -14,9 +14,9 @@ This page assumes the [basics](what-is-a-root.mdx#keys-from-zero) and [the custo
 
 A YubiKey 5 carries several applications: one-time codes, OATH and U2F among them. Three hold keys that matter here: PIV, OpenPGP and FIDO2. PIV (Personal Identity Verification) is the smart-card part. Yubico describes the applications as separate, with separate storage for keys. A PIV reset has no effect on other applications such as FIDO.
 
-<Figure name="inside-a-yubikey">
-  Each application has its own keys and its own lock. Source: Yubico (see Sources).
-</Figure>
+![A YubiKey 5 drawn as one card with three compartments and a wall between each two, marked separate storage. PIV holds 24 slots, and apart from them the factory key f9; its lock is a PIN, a PUK and a management key. OpenPGP holds three keys, to sign, to decrypt and to authenticate; its lock is a PIN and an Admin PIN. FIDO2 holds passkeys; its lock is one PIN.](../figures/inside-a-yubikey.svg)
+
+Each application has its own keys and its own lock. Source: Yubico (see [Sources](#sources)).
 
 | Application | Holds | Its lock |
 |---|---|---|
@@ -42,9 +42,9 @@ PIV and OpenPGP use the smart-card interface of the card, and only one program c
 
 A slot is a numbered place for one private key. Four things belong to it.
 
-<Figure name="one-piv-slot">
-  A slot holds one private key, an optional certificate, and two rules fixed at birth. Source: Yubico (see Sources).
-</Figure>
+![One PIV slot with its four parts side by side. The private key sits in a box that it cannot leave. A certificate may sit beside it, or not. Two rules follow: the PIN rule (always, once or never) and the touch rule. The last part is what the key can do: sign, or exchange a key.](../figures/one-piv-slot.svg)
+
+A slot holds one private key, an optional certificate, and two rules fixed at birth. Source: Yubico (see [Sources](#sources)).
 
 - **The private key** is generated on the card or imported, and can never be read out. A key born on a card has no copy.
 - **Certificates:** all of them share about 50,000 bytes.
@@ -64,9 +64,9 @@ The default only applies when a key is made without stating a rule. The numbers 
 
 ## How a PIV signature happens
 
-<Figure name="piv-signature">
-  The five steps of a PIV signature, the last one drawn as two. The PIN and the touch happen only if the slot's rule asks for them.
-</Figure>
+![Six panels. 1: the program picks the PIV application on the card. 2: you type the PIN and the program sends it, if the slot's rule asks for it. 3: the program sends a digest and the slot number. 4: you touch the card, if the slot's rule asks for it. 5: the card signs inside, and the key does not move. 6: the card returns the signature.](../figures/piv-signature.svg)
+
+The five steps of a PIV signature, the last one drawn as two. The PIN and the touch happen only if the slot's rule asks for them.
 
 Three things follow:
 
@@ -88,7 +88,7 @@ Three things follow:
 
 **OpenPGP.** Three keys and no more: sign, decrypt, authenticate. So one identity per card. `gpg`, `git` and SSH through `gpg-agent` use it directly, without a PKCS#11 module, which a key in a PIV slot needs. Each key has its own touch setting. A key made on the card can be vouched for, as in PIV. Kinds: RSA up to 4096, P-256, P-384, P-521, Ed25519 (to sign and authenticate) and X25519 (to decrypt).
 
-**FIDO2 (passkeys).** Passkeys have their own page: [How passkeys work](how-passkeys-work.mdx).
+**FIDO2 (passkeys).** Passkeys have their own page: [How passkeys work](how-passkeys-work.md).
 
 ## What each place is good for
 
@@ -98,11 +98,11 @@ In the design, each job below has the place that the table names.
 |---|---|---|
 | A root key (X.509 root or OpenPGP primary) | The bundle's row of the slot map: an X.509 root key slot and an OpenPGP primary slot; PIN always, touch always | The card can vouch for the key, and the rules hold at every use ([record 0003](../decisions/0003-root-cards.md)) |
 | Daily git signing and SSH sign-in | The OpenPGP application: a signing subkey and an authentication subkey | `gpg`, `git` and `ssh` use it without extra tools ([record 0008](../decisions/0008-a-persons-own-key.md)) |
-| Opening the key file of a software key | A passkey (the next page explains the kinds) of the kind the card does not keep, on each card named as a way to open the file | The holder types a PIN and touches the card. The file also has a recovery key, an age identity in a passphrase-protected file kept apart from the cards, so a lost card does not lock the file; a holder without cards uses a passphrase ([record 0002](../decisions/0002-where-a-key-lives.md), rules 19 to 22); decided, not yet proven; [how a passkey opens a key file](a-key-in-a-file.mdx#a-passkey-that-opens-a-key-file) |
+| Opening the key file of a software key | A passkey (the next page explains the kinds) of the kind the card does not keep, on each card named as a way to open the file | The holder types a PIN and touches the card. The file also has a recovery key, an age identity in a passphrase-protected file kept apart from the cards, so a lost card does not lock the file; a holder without cards uses a passphrase ([record 0002](../decisions/0002-where-a-key-lives.md), rules 19 to 22); decided, not yet proven; [how a passkey opens a key file](a-key-in-a-file.md#a-passkey-that-opens-a-key-file) |
 
 All three are designs, not built tools: see [Not built yet](#not-built-yet). For the same question asked of a cloud key, read [how a KMS key works](how-a-kms-key-works.md).
 
-Next: [how passkeys work](how-passkeys-work.mdx).
+Next: [how passkeys work](how-passkeys-work.md).
 
 ## Not built yet
 

@@ -1,12 +1,12 @@
 # How do passkeys work?
 
-import Figure from '../../site/src/components/Figure.astro';
+*This page is read here, in the repository. It is not a page of the site [ritueel.id](https://ritueel.id/).*
 
 A passkey is what the FIDO2 standard calls a credential. The card makes its key pair for one site name; the private key never leaves the card, and the site keeps the public key. In a sign-in, the card signs data that begins with a hash of the site name, which the site checks. The PIN and the touch are two different checks, and the signed data says which the card did.
 
 ritueel is in its design phase and has no release ([roadmap](../roadmap.md)). Nothing on this page is built. The pictures show the design and what the standards document, not a program. Firmware numbers matter: a YubiKey 5 with older firmware does less. Check these facts again before you rely on one: see [Sources](#sources).
 
-This page is the FIDO2 side of a YubiKey 5. Read [How a YubiKey holds keys](how-a-yubikey-holds-keys.mdx) first. The reason: it shows what the card holds and how PIV and OpenPGP work, and it assumes the [basics](what-is-a-root.mdx#keys-from-zero). This page teaches what a passkey is, how a sign-in goes, and what the PIN and the touch protect. How a passkey on a card can open a key file is on [a key in a file](a-key-in-a-file.mdx). To see where passkeys sit among the places a root can live, read [choosing where a root lives](choosing-where-a-root-lives.mdx).
+This page is the FIDO2 side of a YubiKey 5. Read [How a YubiKey holds keys](how-a-yubikey-holds-keys.md) first. The reason: it shows what the card holds and how PIV and OpenPGP work, and it assumes the [basics](what-is-a-root.mdx#keys-from-zero). This page teaches what a passkey is, how a sign-in goes, and what the PIN and the touch protect. How a passkey on a card can open a key file is on [a key in a file](a-key-in-a-file.md). To see where passkeys sit among the places a root can live, read [choosing where a root lives](choosing-where-a-root-lives.mdx).
 
 ## Passkeys in brief
 
@@ -22,15 +22,15 @@ There are two kinds, and the difference matters for a loss:
 | Who keeps the key handle | Nobody; the card finds the passkey by site name | The program or site that asked for it, and it must hand the key handle back each time |
 | After a FIDO reset | Erased | Stops working |
 
-<Figure name="two-kinds-of-passkey">
-  Two kinds of passkey. Kept on the card, the card holds the whole record (100 at most from firmware 5.7.4). Not kept, the card holds one small secret and rebuilds the key from the key handle that someone else keeps. The facts come from Yubico and OpenSSH (see Sources).
-</Figure>
+![Two panels side by side. On the left, a card holds three records, each with a site name, an account id and a private key. The site name example.com points at the first record. On the right, a card holds only one small secret. The site or the program keeps the key handle and hands it back into the card, which rebuilds the key each time.](../figures/two-kinds-of-passkey.svg)
+
+Two kinds of passkey. Kept on the card, the card holds the whole record (100 at most from firmware 5.7.4). Not kept, the card holds one small secret and rebuilds the key from the key handle that someone else keeps. The facts come from Yubico and OpenSSH (see [Sources](#sources)).
 
 The card rebuilds a passkey that is not kept on it from a **key handle**. The standards call the key handle the credential id. It is a blob that the card gave out when the passkey was made. A passkey kept on the card can be deleted one by one, with the PIN, from firmware 5.2.1. A new card has no FIDO2 PIN (Yubico FIDO page).
 
 **A secret from a passkey.** A program can also ask a card for a secret that only that passkey on that card makes for a given input. The standard calls it hmac-secret, and browsers call it PRF. The card refuses to give it without a touch. The same passkey with the same input gives the same secret. The secret depends on whether the PIN was checked, not on the PIN's value (CTAP 2.2, section 12.7; Yubico's hmac-secret deep dive).
 
-**What the card says when a passkey is made.** Its attestation carries the model identifier (the AAGUID). Yubico states that a serial number is not shared (Securing WebAuthn with Attestation). With enterprise attestation, the serial number can be sent to a site that the card's list names: from firmware 5.7 (Yubico FIDO page). A FIDO reset turns it off again. `ykman` turns it on. Compare [PIV](how-a-yubikey-holds-keys.mdx#one-piv-slot-up-close): a PIV key's certificate names this card's serial number, and a passkey's names only the model.
+**What the card says when a passkey is made.** Its attestation carries the model identifier (the AAGUID). Yubico states that a serial number is not shared (Securing WebAuthn with Attestation). With enterprise attestation, the serial number can be sent to a site that the card's list names: from firmware 5.7 (Yubico FIDO page). A FIDO reset turns it off again. `ykman` turns it on. Compare [PIV](how-a-yubikey-holds-keys.md#one-piv-slot-up-close): a PIV key's certificate names this card's serial number, and a passkey's names only the model.
 
 **One loss ends every passkey.** One FIDO reset wipes every passkey on a card. Yubico's guide to PRF says a lost authenticator means lost data, and recommends wrapping a key for several authenticators.
 
@@ -68,7 +68,7 @@ The two are different checks, and the card says which it did. The answer is in t
 
 | | Shows | Does not show |
 |---|---|---|
-| **The touch** | Someone is at the card now, as for [a PIV signature](how-a-yubikey-holds-keys.mdx#how-a-piv-signature-happens). | Who it is, or which passkey it was for. |
+| **The touch** | Someone is at the card now, as for [a PIV signature](how-a-yubikey-holds-keys.md#how-a-piv-signature-happens). | Who it is, or which passkey it was for. |
 | **The PIN** | The person knows the FIDO2 PIN. One PIN guards every passkey on the card. | Who the person is. It shows only that they know the PIN. |
 
 What each protects, in a loss:
@@ -79,11 +79,11 @@ What each protects, in a loss:
 
 ### How a sign-in works
 
-ritueel signs in to no site. The picture shows what the card does, so [a key in a file](a-key-in-a-file.mdx#a-passkey-that-opens-a-key-file) can leave the site out.
+ritueel signs in to no site. The picture shows what the card does, so [a key in a file](a-key-in-a-file.md#a-passkey-that-opens-a-key-file) can leave the site out.
 
-<Figure name="sign-in">
-  A sign-in with a passkey, in six steps. The facts come from WebAuthn Level 3 and Yubico (see Sources).
-</Figure>
+![Six panels. 1: the site sends a random challenge to the browser. 2: the browser checks the site name against the address and hands the card the name and a hash. 3: you type the PIN, if the site requires it. 4: you touch the card. 5: the card finds the passkey and signs inside. 6: the site checks the signature against the public key it saved, and the hash of its own name.](../figures/sign-in.svg)
+
+A sign-in with a passkey, in six steps. The facts come from WebAuthn Level 3 and Yubico (see [Sources](#sources)).
 
 Two things follow.
 
