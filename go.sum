@@ -1,3 +1,5 @@
+atoom.id/key/usbccid v0.25.0 h1:4voq2SWC8u4E8ZBabtoZpSAmMithCHHlnrCZq98yxB4=
+atoom.id/key/usbccid v0.25.0/go.mod h1:Tg3AzK9Zxb1/ZD80UBH58XLg+/n8LgGeyZWGKV3zloI=
 c2sp.org/CCTV/age v0.0.0-20260829155415-4448f2097b2d h1:Blprhc2SbChNZtWcU+BLTM4YdoqYAS9V7cJgOwJKyAs=
 c2sp.org/CCTV/age v0.0.0-20260829155415-4448f2097b2d/go.mod h1:SrHC2C7r5GkDk8R+NFVzYy/sdj0Ypg9htaPXQq5Cqeo=
 connectrpc.com/connect v1.21.1 h1:h2kacdlzXpZU2OQFSv98xkjYXNUSr/ptxmGVbS/+CRM=
