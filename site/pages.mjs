@@ -42,7 +42,7 @@ export const pages = {
   },
   'commits.md': {
     description:
-      'Keep your OpenPGP primary key offline and sign with subkeys on your card. ritueel is a command-line program in its design phase.',
+      'Sign git commits with a key on your card today, and keep your OpenPGP primary key safe. ritueel is a program in its design phase.',
     ...landing,
   },
   'ssh.md': {
@@ -56,17 +56,30 @@ export const pages = {
     ...landing,
   },
 
-  'learn/index.md': {
+  'guides/openpgp-sign-git.md': {
     description:
-      'How the pages are grouped, where to start from zero, and a table that leads from a goal to its chain, its keys and the pages to read.',
+      'Sign git commits and tags with an OpenPGP signing subkey on a card, and how GitHub and GitLab decide whether to show a signature as verified.',
   },
+  'guides/openpgp-sign-releases.md': {
+    description:
+      'Sign the files of a release with an OpenPGP signing subkey on a card, with tools that exist today, and tell your users how to check them.',
+  },
+  'guides/openpgp-ssh-authentication.md': {
+    description:
+      'Log in to a server over SSH with an OpenPGP authentication subkey on a card, through gpg-agent. It works today, without ritueel.',
+  },
+
   'learn/what-is-a-root.mdx': {
     description:
       'A root is what outsiders trust without further proof. What it is in X.509 and in OpenPGP, and what is at stake if it is lost or stolen.',
   },
-  'learn/custody-chain.md': {
+  'learn/life-of-a-root.md': {
     description:
-      'Who or what holds each key from root to leaf, who can use it and under which ceremony, why a break breaks all below it, and how ritueel records it.',
+      'A root from birth to recovery in order. Create, sign intermediates or subkeys, record, back up, re-sign, rotate, revoke and recover, and when each step happens.',
+  },
+  'learn/choosing-where-a-root-lives.mdx': {
+    description:
+      'Two questions that pick where a root key lives: a key file, a pair of root cards or a cloud key. What each protects against, and what it costs you in a year.',
   },
   'learn/chain-private-pki.md': {
     description:
@@ -80,34 +93,6 @@ export const pages = {
     description:
       'The custody chain of SSH, raw keys compared with an SSH certificate authority, user and host certificates, and how a CA key list tells hosts which CAs to trust.',
   },
-  'learn/how-a-yubikey-holds-keys.mdx': {
-    description:
-      'What a YubiKey 5 holds, how PIV, OpenPGP and FIDO2 differ, how a PIV signature happens, and what locks or wipes a card.',
-  },
-  'learn/how-passkeys-work.mdx': {
-    description:
-      'What a passkey is, how a sign-in goes, and what the PIN and the touch protect. It is a sub-page of how a YubiKey holds keys.',
-  },
-  'learn/how-a-kms-key-works.md': {
-    description:
-      'What an AWS KMS signing key is made of, what limits it, how a signature happens, how a replica works, and how it compares with a card slot.',
-  },
-  'learn/a-key-in-a-file.mdx': {
-    description:
-      'What a key file is, what it is good for and what it cannot give, and how a passkey on a root card opens it, with no site and no signature.',
-  },
-  'learn/choosing-where-a-root-lives.mdx': {
-    description:
-      'Questions that pick where a root lives (a key file, a pair of root cards or a cloud key), how a key file opens, and what each costs you in a year.',
-  },
-  'learn/two-roots.md': {
-    description:
-      'Why one root has more than one key, how public CAs and clients handle two roots or two certificates, how the cards alternate, and how keys move.',
-  },
-  'learn/life-of-a-root.md': {
-    description:
-      'A root from birth to recovery in order. Create, sign intermediates or subkeys, record, back up, re-sign, rotate, revoke and recover, and when each step happens.',
-  },
   'learn/revoke.md': {
     description:
       'Revoking declares a key untrustworthy now. Why the material is made in advance, how X.509 and OpenPGP differ, and what a revocation reaches and does not reach.',
@@ -115,24 +100,15 @@ export const pages = {
 
   'how-it-works/index.mdx': {
     description:
-      'ritueel in pictures. Three layers of a key, then the ceremony, signing an intermediate certificate and binding the subkeys of your card. Not built yet.',
-  },
-  'how-it-works/cards.mdx': {
-    description:
-      'What a root card, a day-to-day card and a server card hold, drawn slot by slot. Only a part is built; this is the design.',
-  },
-  'how-it-works/bundle-and-stick.mdx': {
-    description:
-      'What a bundle holds, and what sits on the USB stick that carries ritueel to the offline system. Not built yet; the directory names on the stick are proposed.',
+      'ritueel in pictures: the ceremony, signing an intermediate certificate, binding the subkeys of your card, and the cards. The pictures show the design.',
   },
 
   'glossary.md': {
-    description:
-      "The words ritueel's pages and records use in one fixed sense each, with the word a page uses when it differs and the record that decides it.",
+    description: "The words that ritueel's pages and records use in one fixed sense each, and the record that decides each one.",
   },
   'roadmap.md': {
     description:
-      'The milestones of ritueel from M0 to M7 in the order they are built, the gate before the first signed release, and what comes after.',
+      'The milestones of ritueel in the order of the work: a person\'s keys on cards, the first signed release, then a company\'s root. No dates are promised.',
   },
 
   'reference/hand-off-contract.md': {

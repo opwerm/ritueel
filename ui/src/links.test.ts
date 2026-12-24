@@ -200,19 +200,21 @@ describe('the demo links only to pages the site has', () => {
 
   it('finds the site pages and their headings', () => {
     expect(pageFile('/')).toBeDefined();
-    expect(pageFile('/learn/')).toBeDefined();
+    expect(pageFile('/how-it-works/')).toBeDefined();
     // A page of the repository that the site does not publish is no page of the site.
+    expect(pageFile('/learn/'), 'is a page of the repository, not of the site').toBeUndefined();
+    expect(pageFile('/learn/how-a-yubikey-holds-keys/'), 'is a page of the repository, not of the site').toBeUndefined();
     expect(pageFile('/reference/cli/'), 'is a page of the repository, not of the site').toBeUndefined();
     expect(pageFile('/reference/cards/'), 'is a page of the repository, not of the site').toBeUndefined();
     expect(pageFile('/reference/hand-off-contract/')).toBeDefined();
     expect(pageFile('/design/')).toBeDefined();
     expect(pageFile('/learn/no-such-page/')).toBeUndefined();
-    // The site serves /learn/, not /learn/index/, and no path that climbs out of docs/.
-    expect(pageFile('/learn/index/')).toBeUndefined();
+    // The site serves /how-it-works/, not /how-it-works/index/, and no path that climbs out of docs/.
+    expect(pageFile('/how-it-works/index/')).toBeUndefined();
     expect(pageFile('/learn//ceremonies/')).toBeUndefined();
     expect(pageFile('/learn/../index/')).toBeUndefined();
     expect(pageFile('/x/../../README/')).toBeUndefined();
-    expect(pageFile('/learn/how-a-yubikey-holds-keys/')).toBeDefined();
+    expect(pageFile('/learn/life-of-a-root/')).toBeDefined();
     expect(pageFile('/glossary/')).toBeDefined();
     // The headings of the design page that the page links to, as the site gives them ids.
     const design = headingIds(pageFile('/design/') as string);

@@ -7,19 +7,19 @@
 
 ## What to do
 
-- Keep the root in a [cloud key](learn/how-a-kms-key-works.md) with a copy in a second region (ritueel support planned, [M4](roadmap.md)).
-- Or keep it on two [root cards](how-it-works/cards.mdx#root-card) (ritueel support planned, [M6](roadmap.md)).
+- Keep the root in a [cloud key](learn/choosing-where-a-root-lives.mdx) with a copy in a second region (ritueel support planned, [M4](roadmap.md)).
+- Or keep it on two [root cards](how-it-works/index.mdx) (ritueel support planned, [M6](roadmap.md)).
 
-M4 and M6 are milestones on the [roadmap](roadmap.md).
+M4 and M6 are milestones on the [roadmap](roadmap.md). ritueel cannot keep a company's root today.
 
 ## What not to do
 
-- A real root in a [key file](learn/a-key-in-a-file.mdx), Vault or OpenBao: it can be copied.
+- A real root in a key file, Vault or OpenBao: it can be copied.
 - One card alone: no second key.
 
 ## What ritueel does for you
 
-ritueel will plan each [ceremony](glossary.md); a person confirms it. HSMs and AWS Private CA roots are not covered.
+ritueel will plan each [ceremony](glossary.md), the rare use of the root; a person confirms it. HSMs and AWS Private CA roots are not covered.
 
 ---
 
@@ -44,8 +44,8 @@ Built today: [the list of commands](reference/cli.md#built-so-far).
 
 ## Read next
 
+- [What is a root?](learn/what-is-a-root.mdx)
 - [Private PKI](learn/chain-private-pki.md)
 - [How a KMS key works](learn/how-a-kms-key-works.md)
-- [How a YubiKey holds keys](learn/how-a-yubikey-holds-keys.mdx)
 
 [Status of this case](/status/#case-1) · [All cases](/)

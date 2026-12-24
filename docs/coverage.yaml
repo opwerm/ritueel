@@ -83,11 +83,11 @@
   rows:
     - way: Root in a cloud key
       state: tool-planned
-      why: The path to the first signed release.
-      milestone: M4, M5
+      why: The recommended path with a cloud account.
+      milestone: M4
     - way: Root on two root cards
       state: tool-planned
-      why: Added after the first release.
+      why: The choice when no root-only account exists.
       milestone: M6
     - way: cosign together with OpenPGP
       state: no-tool
@@ -121,13 +121,13 @@
   title: Commits and releases
   page: /commits/
   rows:
-    - way: Primary key in an encrypted file, kept offline
-      state: tool-planned
-      why: The primary only certifies and stays offline.
-      milestone: M3
     - way: Primary keys born on two root cards
       state: tool-planned
-      why: Stage two of a person's key.
+      why: They are never a file. One key is published, the other stands by.
+      milestone: M3
+    - way: Primary key in an encrypted file, kept offline
+      state: tool-planned
+      why: For a key that you already have, until the keys on cards take over.
       milestone: M3
     - way: Primary key in a cloud key of a personal account
       state: planned

@@ -8,7 +8,7 @@
 # the reference pages: they have no page, are not listed, and a link to one is a link to its file on
 # GitHub. The design page, design.md, says in brief what the records decide.
 #
-# To publish a page again, add its line here; there is no other step. The sidebar slugs in
+# To publish a page, follow the steps in docs/contributing/pages.md ("Page format"). The sidebar slugs in
 # astro.config.mjs, ui/src/links.test.ts and site/lib/published.mjs read this file too.
 # A line that names no file, a duplicate, a record or a file whose name starts with `_` fails.
 
@@ -23,24 +23,21 @@ commits.md
 ssh.md
 logins.md
 
-learn/index.md
+# Do it today: the guides in which every step uses a tool that exists.
+guides/openpgp-sign-git.md
+guides/openpgp-sign-releases.md
+guides/openpgp-ssh-authentication.md
+
+# Understand. The longer explanations stay in the repository.
 learn/what-is-a-root.mdx
-learn/custody-chain.md
+learn/life-of-a-root.md
+learn/choosing-where-a-root-lives.mdx
 learn/chain-private-pki.md
 learn/chain-openpgp.md
 learn/chain-ssh.md
-learn/how-a-yubikey-holds-keys.mdx
-learn/how-passkeys-work.mdx
-learn/how-a-kms-key-works.md
-learn/a-key-in-a-file.mdx
-learn/choosing-where-a-root-lives.mdx
-learn/two-roots.md
-learn/life-of-a-root.md
 learn/revoke.md
 
 how-it-works/index.mdx
-how-it-works/cards.mdx
-how-it-works/bundle-and-stick.mdx
 
 glossary.md
 roadmap.md
