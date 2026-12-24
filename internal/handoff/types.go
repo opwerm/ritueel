@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"ritueel.id/ritueel/internal/jsonset"
+	"ritueel.id/ritueel/internal/openpgp"
 )
 
 // Version is the version of the contract that this package reads: every JSON file has the member
@@ -275,9 +276,9 @@ type Config struct {
 	// that ran refuses, check 9 failed with the code policy, as with a delegation. A nil delegation never
 	// makes a request accepted.
 	Delegation *Delegation
-	// Roots are the roots of the bundle: the subject and the key of each, at least one. The rule that a
-	// request is not for the key or the name of a root needs them. The list is the caller's to build from
-	// the bundle, whole; it is read as package pki reads it.
+	// Roots are the roots of the bundle: the subject and the key of each, at least one unless Adopted is
+	// given. The rule that a request is not for the key or the name of a root needs them. The list is the
+	// caller's to build from the bundle, whole; it is read as package pki reads it.
 	Roots []RootRef
 	// Primaries are the active primaries of the root list, in the order of the list: the fingerprint, the
 	// public key and the creation time of each (at most [MaxPrimaries]). A request of type openpgp-subkey
@@ -295,6 +296,11 @@ type Config struct {
 	// after it ends the call with an error that wraps [ErrConfig] and names the primary by its fingerprint.
 	// It is a checker that cannot decide, and never a refusal.
 	Primaries []PrimaryRef
+	// Adopted is the primary of a personal bundle: the one key that the person adopted, which has no root
+	// list and may be RSA with 4096 bits or Ed25519 ([openpgp.AdoptedPrimaryKey]). It stands in the place of
+	// Primaries and Roots, which are then empty, and Delegation is of type openpgp-subkey; anything else is an
+	// [ErrConfig]. A request must list its fingerprint alone, and every other check is the same.
+	Adopted *openpgp.PrimaryKey
 	// Evidence maps a store to the verifier of its evidence (check 7). A software key needs none, and a
 	// verifier given for it is never called. A store with no verifier is not an error of the
 	// configuration: a request of that store stops at check 7 with [ErrNoVerifier]. An entry that is nil,

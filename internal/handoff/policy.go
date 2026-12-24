@@ -27,6 +27,7 @@ type settings struct {
 	delegation  Delegation
 	roots       []preparedRoot
 	primaries   []preparedPrimary
+	adopted     bool // the one primary is the adopted key of a personal bundle, which has no root list
 	verifiers   map[Store]EvidenceVerifier
 	now         func() time.Time
 }
@@ -74,7 +75,7 @@ func New(cfg Config) (*Checker, error) {
 		d.KMSReadRoles = maps.Clone(d.KMSReadRoles)
 		s.delegation = d
 	}
-	if len(cfg.Roots) == 0 {
+	if len(cfg.Roots) == 0 && !s.adopted {
 		return nil, fmt.Errorf("%w: no roots", ErrConfig)
 	}
 	for i, root := range cfg.Roots {
@@ -115,6 +116,9 @@ func New(cfg Config) (*Checker, error) {
 // openpgp-subkey delegation needs primaries and a capability, and any other delegation has neither. With no
 // delegation the primaries are optional and are checked when they are given.
 func (s *settings) takePrimaries(cfg Config) error {
+	if cfg.Adopted != nil {
+		return s.takeAdopted(cfg)
+	}
 	d := cfg.Delegation
 	if d != nil {
 		switch d.Type {
@@ -163,6 +167,32 @@ func (s *settings) takePrimaries(cfg Config) error {
 		}
 		s.primaries = append(s.primaries, preparedPrimary{fingerprint: ref.Fingerprint, key: key, point: point})
 	}
+	return nil
+}
+
+// takeAdopted takes the one primary of a personal bundle ([Config.Adopted]). Its key may be of an algorithm that has no
+// point on P-384; then no key of a request is compared with it, because a request holds only P-384 keys.
+func (s *settings) takeAdopted(cfg Config) error {
+	d := cfg.Delegation
+	switch {
+	case len(cfg.Primaries) != 0 || len(cfg.Roots) != 0:
+		return fmt.Errorf("%w: an adopted primary is the only root key of its bundle, and there are other primaries or roots", ErrConfig)
+	case d == nil || d.Type != TypeOpenPGP:
+		return fmt.Errorf("%w: an adopted primary needs a delegation of type openpgp-subkey", ErrConfig)
+	case d.Capability != "sign" && d.Capability != "authenticate":
+		return fmt.Errorf("%w: the capability of an openpgp-subkey delegation is not sign or authenticate", ErrConfig)
+	case cfg.Adopted.Fingerprint() == "":
+		return fmt.Errorf("%w: the adopted primary holds no key", ErrConfig)
+	}
+	pr := preparedPrimary{fingerprint: cfg.Adopted.Fingerprint(), key: cfg.Adopted}
+	if pub := cfg.Adopted.PublicKey(); pub != nil {
+		point, ok := pointOf(pub)
+		if !ok {
+			return fmt.Errorf("%w: the key of the adopted primary is not a point of the curve", ErrConfig)
+		}
+		pr.point = point
+	}
+	s.primaries, s.adopted = []preparedPrimary{pr}, true
 	return nil
 }
 

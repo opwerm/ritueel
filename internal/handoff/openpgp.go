@@ -74,6 +74,9 @@ func (s *settings) checkOpenPGP(ctx context.Context, v Verdict, req *Request, p 
 		return v, nil
 	}
 	if fault := primariesInListOrder(p.Primaries, s.primaries); fault != "" {
+		if s.adopted {
+			fault = "primaries is not the one fingerprint of the bundle's own key"
+		}
 		v.fail(3, CodeUnknownPrimary, fault)
 		return v, nil
 	}
