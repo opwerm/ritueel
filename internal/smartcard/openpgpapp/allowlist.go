@@ -39,68 +39,96 @@ type commandSpec struct {
 	// internal: only send itself may send the command (the continuation of a response); a caller
 	// that asks for it is refused.
 	internal bool
+	// permanent: what the command does cannot be taken back short of a reset of the application.
+	// send refuses it, as a command that is not on the list; only sendPermanent sends it, which the
+	// one method with an option that names it uses.
+	permanent bool
 }
 
-// dataRule allows command data of exact values, or of lengths in a range. The zero value allows no data.
+// dataRule allows command data of exact values, of lengths in a range, of listed lengths, or of a
+// listed fixed beginning and a total length. The zero value allows no data.
 type dataRule struct {
 	exact    [][]byte
+	sizes    []int
+	shapes   []shape
 	min, max int
+}
+
+// shape is data of a total length that begins with fixed bytes.
+type shape struct {
+	begins []byte
+	length int
 }
 
 func noData() dataRule                  { return dataRule{} }
 func lengths(min, max int) dataRule     { return dataRule{min: min, max: max} }
 func exactly(values ...[]byte) dataRule { return dataRule{exact: values} }
+func sizes(n ...int) dataRule           { return dataRule{sizes: n} }
+func shaped(s ...shape) dataRule        { return dataRule{shapes: s} }
 func (r dataRule) allows(d []byte) bool {
-	if r.exact != nil {
+	switch {
+	case r.exact != nil:
 		return slices.ContainsFunc(r.exact, func(v []byte) bool { return bytes.Equal(v, d) })
+	case r.sizes != nil:
+		return slices.Contains(r.sizes, len(d))
+	case r.shapes != nil:
+		return slices.ContainsFunc(r.shapes, func(s shape) bool { return len(d) == s.length && bytes.HasPrefix(d, s.begins) })
 	}
 	return r.allowsLen(len(d))
 }
 
 // allowsLen applies the length part of the rule: for a secret body, which has no plain bytes to compare.
-func (r dataRule) allowsLen(n int) bool { return r.exact == nil && n >= r.min && n <= r.max }
+func (r dataRule) allowsLen(n int) bool {
+	return r.exact == nil && r.sizes == nil && r.shapes == nil && n >= r.min && n <= r.max
+}
 
 // The allowlist.
 //
 // This table is the one place that says which commands the OpenPGP application layer may ever send. A
 // command that is not matched by a row is refused before it reaches the transport, so a command that
-// must never be sent has no row: terminate (INS E6), activate (44), reset retry counter (2C), key
-// import (DB and 4D), decipher (PSO 2A 80 86), get challenge (84), a verification with no PIN, the
-// generation of the attestation key, a write to the fingerprints of the CA (CA, CB, CC), to the list
-// of times (CD) or to the attestation touch setting (D9), and the touch values "fixed" and "cached
-// and fixed" (02 and 04), which cannot be undone. A data object that the card gives only inside the
-// application related data (C0 to C3, C5, CD, 73) has no row for a read of its own.
+// must never be sent has no row: terminate (INS E6), activate (44), reset retry counter (2C), setting
+// the number of PIN retries (F2), key import (DB and 4D), get challenge (84), a verification with no
+// PIN, anything that writes to the attestation key slot (its generation with the long template, its
+// attributes DA, fingerprint DB, CA fingerprint DC, time DD, touch setting D9 and certificate FC), a
+// write to the fingerprints of the CA (CA, CB, CC) or to the lists of times (CD). A data object that
+// the card gives only inside the application related data (C0 to C3, C5, CD, 73) has no row for a
+// read of its own.
 //
 // A later piece adds a row only for a command that its operation needs, with the reason in the
 // change, and a test of this package states that every command that must never be sent is refused.
 // A row is as narrow as the bytes allow: the tags of a data object are listed one by one, and the
 // data of a command is exact where the card specification gives its bytes.
 //
-// The bytes are those of the OpenPGP smart card application, version 3.4.1 (section 7.2 for each
-// command, section 4.4 for the data objects and section 5 for the access conditions), and of the
-// vendor's page "OpenPGP Attestation" for INS FB. The rows, with what each says:
+// The sources are named in each row. "Spec" is the OpenPGP smart card application, version 3.4.1
+// (section 7.2 for each command, section 4.4 for the data objects and section 5 for the access
+// conditions). "Attestation page" is Yubico's page "OpenPGP Attestation"
+// (developers.yubico.com/PGP/Attestation.html). "yubikit" is Yubico's library, the file
+// yubikit/openpgp of the repository Yubico/yubikey-manager. The rows, with what each says:
 //
-//	name                    changes  secret  may wait  read-only
-//	select-application      no       no      no        yes
-//	get-data                no       no      no        yes
-//	get-public-key          no       no      no        yes
-//	get-firmware-version    no       no      no        yes
-//	select-data             no       no      no        yes
-//	get-response            no       no      no        yes (internal)
-//	verify-user             yes      yes     no        no
-//	verify-admin            yes      yes     no        no
-//	deauthenticate          yes      no      no        no
-//	change-user-pin         yes      yes     no        no
-//	change-admin-pin        yes      yes     no        no
-//	put-key-attributes      yes      no      no        no
-//	put-pw-status           yes      no      no        no
-//	put-fingerprint         yes      no      no        no
-//	put-creation-time       yes      no      no        no
-//	put-touch-policy        yes      no      no        no
-//	generate-key            yes      no      yes       no
-//	compute-signature       yes      no      yes       no
-//	authenticate            no       no      yes       no
-//	generate-attestation    yes      no      yes       no
+//	name                        changes  secret  may wait  read-only
+//	select-application          no       no      no        yes
+//	get-data                    no       no      no        yes
+//	get-public-key              no       no      no        yes
+//	get-firmware-version        no       no      no        yes
+//	select-data                 no       no      no        yes
+//	get-response                no       no      no        yes (internal)
+//	verify-user                 yes      yes     no        no
+//	verify-admin                yes      yes     no        no
+//	deauthenticate              yes      no      no        no
+//	change-user-pin             yes      yes     no        no
+//	change-admin-pin            yes      yes     no        no
+//	put-key-attributes          yes      no      no        no
+//	put-decryption-attributes   yes      no      no        no
+//	put-pw-status               yes      no      no        no
+//	put-fingerprint             yes      no      no        no
+//	put-creation-time           yes      no      no        no
+//	put-touch-policy            yes      no      no        no
+//	put-touch-policy-permanent  yes      no      no        no (permanent)
+//	generate-key                yes      no      yes       no
+//	compute-signature           yes      no      yes       no
+//	authenticate                no       no      yes       no
+//	decipher                    no       no      yes       no
+//	generate-attestation        yes      no      yes       no
 //
 // Notes on single rows: verification changes the card because a wrong PIN spends a try and a right
 // one sets the state of a verification. Computing a signature changes the card because the counter of
@@ -162,8 +190,8 @@ var allowlist = []commandSpec{
 	{
 		// VERIFY with P2 81 (PW1 for signing) or 82 (PW1 for the other uses) (section 7.2.2): the
 		// user PIN, at least 6 bytes. The upper bound is 127, what seven bits of the length in the PW
-		// status bytes can state; the card's own maximum, read from the card, is enforced by a later
-		// piece, not here.
+		// status bytes can state; the card's own maximum, read from the card, is enforced by
+		// [Session.VerifyPIN], not here.
 		name: "verify-user", cla: 0x00, ins: 0x20, params: []uint16{0x0081, 0x0082},
 		data: lengths(6, 127), changes: true, secret: true, secretParts: 1,
 	},
@@ -180,7 +208,7 @@ var allowlist = []commandSpec{
 	{
 		// CHANGE REFERENCE DATA (section 7.2.3) of the user PIN, P2 81: the old PIN followed by the new
 		// one, as two secrets. Each is judged by itself: at least 6 bytes, at most 127 (the card's own
-		// maximum is enforced by a later piece).
+		// maximum is enforced by [Session.ChangeUserPIN]).
 		name: "change-user-pin", cla: 0x00, ins: 0x24, params: []uint16{0x0081},
 		data: lengths(6, 127), changes: true, secret: true, secretParts: 2,
 	},
@@ -190,14 +218,18 @@ var allowlist = []commandSpec{
 		data: lengths(8, 127), changes: true, secret: true, secretParts: 2,
 	},
 	{
-		// PUT DATA (section 7.2.8) of the algorithm attributes of the signature key (C1) and the
-		// authentication key (C3): exactly ECDSA on P-384, 13 2B 81 04 00 22, without the optional
-		// import-format byte (section 4.4.3.9; a key that the card generates takes none). A write of
-		// other attributes over a slot that holds a key deletes the key, so no other bytes are on the
-		// list. The decryption slot (C2) is not either: its row comes with the piece that loads an
-		// encryption key.
+		// PUT DATA (section 7.2.8) of the algorithm attributes (section 4.4.3.9) of the signature key
+		// (C1) and the authentication key (C3): exactly ECDSA on P-384 or EdDSA on Ed25519, without the
+		// optional import-format byte (a key that the card generates takes none). A write of other
+		// attributes over a slot that holds a key deletes the key (section 4.4.3.9), so no other bytes
+		// are on the list.
 		name: "put-key-attributes", cla: 0x00, ins: 0xDA, params: []uint16{0x00C1, 0x00C3},
-		data: exactly([]byte{0x13, 0x2B, 0x81, 0x04, 0x00, 0x22}), changes: true,
+		data: exactly(attributesECDSAP384, attributesEd25519), changes: true,
+	},
+	{
+		// The same of the decryption key (C2): exactly ECDH on P-384 or on X25519.
+		name: "put-decryption-attributes", cla: 0x00, ins: 0xDA, params: []uint16{0x00C2},
+		data: exactly(attributesECDHP384, attributesX25519), changes: true,
 	},
 	{
 		// PUT DATA of the PW status byte, C4: one byte, 00 or 01 (section 4.4.3). The three
@@ -218,11 +250,17 @@ var allowlist = []commandSpec{
 		data: lengths(4, 4), changes: true,
 	},
 	{
-		// PUT DATA of the touch setting of one of the three keys, D6, D7 or D8: the value byte and
-		// the byte 20 of the vendor's button (section 4.4.3.6). Only off (00), on (01) and cached
-		// (03). Fixed (02) and cached and fixed (04) cannot be taken back and are not written.
+		// PUT DATA of the touch setting of one of the three keys, D6, D7 or D8 (spec 4.4.3.6, and
+		// yubikit, class UIF): the value byte and the byte 20 of the button (the flag BUTTON of the
+		// general feature management). Off (00), on (01) and cached (03).
 		name: "put-touch-policy", cla: 0x00, ins: 0xDA, params: []uint16{0x00D6, 0x00D7, 0x00D8},
 		data: exactly([]byte{0x00, 0x20}, []byte{0x01, 0x20}, []byte{0x03, 0x20}), changes: true,
+	},
+	{
+		// The same with fixed (02) or cached and fixed (04), which cannot be taken back (yubikit, class
+		// UIF; attestation page, the values of the extension 1.3.6.1.4.1.41482.5.8).
+		name: "put-touch-policy-permanent", cla: 0x00, ins: 0xDA, params: []uint16{0x00D6, 0x00D7, 0x00D8},
+		data: exactly([]byte{0x02, 0x20}, []byte{0x04, 0x20}), changes: true, permanent: true,
 	},
 	{
 		// GENERATE ASYMMETRIC KEY PAIR with P1 80 (section 7.2.14): make a key on the card. The
@@ -232,25 +270,58 @@ var allowlist = []commandSpec{
 		data: exactly(crtSignature, crtAuthentication, crtDecryption), changes: true, mayWait: true,
 	},
 	{
-		// PSO: COMPUTE DIGITAL SIGNATURE (section 7.2.10): the 48 bytes of a SHA-384 digest, with no
-		// header, for ECDSA (clause 7.2.10.1). The key may need a touch.
+		// PSO: COMPUTE DIGITAL SIGNATURE (section 7.2.10): for ECDSA the hash with no header, 48 bytes
+		// of SHA-384 on P-384; for EdDSA the bytes to sign as they are (yubikit, sign), here a digest of
+		// 32, 48 or 64 bytes. The key may need a touch.
 		name: "compute-signature", cla: 0x00, ins: 0x2A, params: []uint16{0x9E9A},
-		data: lengths(48, 48), changes: true, mayWait: true,
+		data: sizes(32, 48, 64), changes: true, mayWait: true,
 	},
 	{
-		// INTERNAL AUTHENTICATE (section 7.2.13): the same 48 bytes. It changes nothing in the
+		// INTERNAL AUTHENTICATE (section 7.2.13): the same lengths. It changes nothing in the
 		// card. The key may need a touch.
 		name: "authenticate", cla: 0x00, ins: 0x88, params: []uint16{0x0000},
-		data: lengths(48, 48), mayWait: true,
+		data: sizes(32, 48, 64), mayWait: true,
 	},
 	{
-		// The vendor's attestation, class 80, INS FB, for the signature key (P1 01) and the
-		// authentication key (P1 03). The decryption key is loaded, not generated, and is not
-		// attested. No data. A write: see the notes above.
-		name: "generate-attestation", cla: 0x80, ins: 0xFB, params: []uint16{0x0100, 0x0300},
+		// PSO: DECIPHER for ECDH (section 7.2.11): the cipher object A6 with the public key object
+		// 7F49 and the other side's public key in 86, which is 32 bytes for X25519 (yubikit, decrypt)
+		// and 04 || x || y for P-384. No other data: an RSA or an AES cryptogram has no form here.
+		name: "decipher", cla: 0x00, ins: 0x2A, params: []uint16{0x8086},
+		data:    shaped(shape{cipherX25519, len(cipherX25519) + x25519Len}, shape{cipherP384, len(cipherP384) - 1 + p384PointLen}),
+		changes: false, mayWait: true,
+	},
+	{
+		// The vendor's attestation, class 80, INS FB, P1 the key: signature 01, decryption 02,
+		// authentication 03 (attestation page). No data. A write: see the notes above. The attestation
+		// key has no value here.
+		name: "generate-attestation", cla: 0x80, ins: 0xFB, params: []uint16{0x0100, 0x0200, 0x0300},
 		data: noData(), changes: true, mayWait: true,
 	},
 }
+
+// The algorithm attributes that the layer writes (section 4.4.3.9): the algorithm byte (12 ECDH, 13
+// ECDSA, both of RFC 6637; 16 EdDSA, which yubikit writes for Ed25519) and the object identifier of the
+// curve without its tag and length (yubikit, class OID: 1.3.132.0.34 is P-384, 1.3.6.1.4.1.11591.15.1
+// is Ed25519, 1.3.6.1.4.1.3029.1.5.1 is X25519).
+var (
+	attributesECDSAP384 = []byte{0x13, 0x2B, 0x81, 0x04, 0x00, 0x22}
+	attributesECDHP384  = []byte{0x12, 0x2B, 0x81, 0x04, 0x00, 0x22}
+	attributesEd25519   = []byte{0x16, 0x2B, 0x06, 0x01, 0x04, 0x01, 0xDA, 0x47, 0x0F, 0x01}
+	attributesX25519    = []byte{0x12, 0x2B, 0x06, 0x01, 0x04, 0x01, 0x97, 0x55, 0x01, 0x05, 0x01}
+)
+
+// The beginnings of the data of DECIPHER up to the public key (section 7.2.11), and the lengths of the
+// public keys. The P-384 one ends with the 04 of the uncompressed point, which is part of the point.
+var (
+	cipherX25519 = []byte{0xA6, 0x25, 0x7F, 0x49, 0x22, 0x86, 0x20}
+	cipherP384   = []byte{0xA6, 0x66, 0x7F, 0x49, 0x63, 0x86, 0x61, 0x04}
+)
+
+const (
+	x25519Len    = 32
+	ed25519Len   = 32
+	p384PointLen = 97
+)
 
 // The short control reference templates of the three keys (section 7.2.14).
 var (

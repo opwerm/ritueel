@@ -10,8 +10,8 @@ import (
 	"ritueel.id/ritueel/internal/smartcard/usbreader"
 )
 
-// The one test that opens a real card. It is built only with the tag realcard, and no recipe and no job of CI
-// sets that tag. A person runs it by hand, on a dedicated test card and never on a card in daily use
+// The test that only reads a real card; realcard_writes_test.go holds the one that writes. It is built only
+// with the tag realcard, and no recipe and no job of CI sets that tag. A person runs it by hand, on a dedicated test card and never on a card in daily use
 // ("Hardware tokens and cloud keys" in docs/contributing/tools.md):
 //
 //	RITUEEL_TEST_CARD_PORT=<port> RITUEEL_TEST_CARD_SERIAL=<serial> \

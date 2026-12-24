@@ -17,11 +17,15 @@ import (
 // table: every command goes through Session.send, so that what is checked is what reaches the card.
 
 var (
-	qaAID    = []byte{0xD2, 0x76, 0x00, 0x01, 0x24, 0x01}
-	qaSelDO  = []byte{0x60, 0x04, 0x5C, 0x02, 0x7F, 0x21}
-	qaP384   = []byte{0x13, 0x2B, 0x81, 0x04, 0x00, 0x22}
-	qaCRTs   = [][]byte{{0xB6, 0x00}, {0xA4, 0x00}, {0xB8, 0x00}}
-	qaReadOK = map[uint16]bool{
+	qaAID   = []byte{0xD2, 0x76, 0x00, 0x01, 0x24, 0x01}
+	qaSelDO = []byte{0x60, 0x04, 0x5C, 0x02, 0x7F, 0x21}
+	qaP384  = []byte{0x13, 0x2B, 0x81, 0x04, 0x00, 0x22}
+	// The other attribute bytes: Ed25519, ECDH on P-384 and on X25519.
+	qaEd25519 = []byte{0x16, 0x2B, 0x06, 0x01, 0x04, 0x01, 0xDA, 0x47, 0x0F, 0x01}
+	qaECDH384 = []byte{0x12, 0x2B, 0x81, 0x04, 0x00, 0x22}
+	qaX25519  = []byte{0x12, 0x2B, 0x06, 0x01, 0x04, 0x01, 0x97, 0x55, 0x01, 0x05, 0x01}
+	qaCRTs    = [][]byte{{0xB6, 0x00}, {0xA4, 0x00}, {0xB8, 0x00}}
+	qaReadOK  = map[uint16]bool{
 		0x004F: true, 0x5F52: true, 0x006E: true, 0x00C4: true, 0x00DE: true, 0x00F9: true, 0x00FA: true,
 		0x00D6: true, 0x00D7: true, 0x00D8: true, 0x00D9: true, 0x007A: true, 0x7F21: true, 0x7F66: true, 0x7F74: true, 0x00FC: true,
 	}
@@ -44,8 +48,8 @@ func qaOracle(c apdu.Command) (allowed, readOnly bool) {
 		return false, false
 	}
 	hasCRT := slices.ContainsFunc(qaCRTs, func(b []byte) bool { return bytes.Equal(b, c.Data) })
-	if c.CLA == 0x80 && c.INS == 0xFB { // the vendor's attestation: SIG (01) or AUT (03), no data
-		return (tag == 0x0100 || tag == 0x0300) && n == 0, false
+	if c.CLA == 0x80 && c.INS == 0xFB { // the vendor's attestation: SIG (01), DEC (02) or AUT (03), no data
+		return (tag == 0x0100 || tag == 0x0200 || tag == 0x0300) && n == 0, false
 	}
 	if c.CLA != 0x00 {
 		return false, false
@@ -89,7 +93,9 @@ func qaOracle(c apdu.Command) (allowed, readOnly bool) {
 	case 0xDA: // PUT DATA
 		switch tag {
 		case 0x00C1, 0x00C3:
-			return bytes.Equal(c.Data, qaP384), false
+			return bytes.Equal(c.Data, qaP384) || bytes.Equal(c.Data, qaEd25519), false
+		case 0x00C2:
+			return bytes.Equal(c.Data, qaECDH384) || bytes.Equal(c.Data, qaX25519), false
 		case 0x00C4:
 			return bytes.Equal(c.Data, []byte{0x00}) || bytes.Equal(c.Data, []byte{0x01}), false
 		case 0x00C7, 0x00C8, 0x00C9:
@@ -99,10 +105,15 @@ func qaOracle(c apdu.Command) (allowed, readOnly bool) {
 		case 0x00D6, 0x00D7, 0x00D8:
 			return n == 2 && c.Data[1] == 0x20 && (c.Data[0] == 0x00 || c.Data[0] == 0x01 || c.Data[0] == 0x03), false
 		}
-	case 0x2A: // PSO: COMPUTE DIGITAL SIGNATURE of a SHA-384 digest
-		return tag == 0x9E9A && n == 48, false
-	case 0x88: // INTERNAL AUTHENTICATE of the same
-		return tag == 0x0000 && n == 48, false
+	case 0x2A: // PSO: COMPUTE DIGITAL SIGNATURE of a digest, or DECIPHER for ECDH
+		if tag == 0x8086 {
+			x := n == 39 && bytes.HasPrefix(c.Data, []byte{0xA6, 0x25, 0x7F, 0x49, 0x22, 0x86, 0x20})
+			p := n == 104 && bytes.HasPrefix(c.Data, []byte{0xA6, 0x66, 0x7F, 0x49, 0x63, 0x86, 0x61, 0x04})
+			return x || p, false
+		}
+		return tag == 0x9E9A && (n == 32 || n == 48 || n == 64), false
+	case 0x88: // INTERNAL AUTHENTICATE of the same digests
+		return tag == 0x0000 && (n == 32 || n == 48 || n == 64), false
 	}
 	return false, false
 }
@@ -165,6 +176,9 @@ func qaRows(t testing.TB) []qaRow {
 		qaRow{"change user PIN, the two PINs differ", qaSecretCmd(0x24, 0, 0x81, pin6, []byte("Zr4&vT")), h("00240081 0C") + x(pin6) + x([]byte("Zr4&vT")), "change-user-pin", false},
 		qaRow{"attributes SIG", apdu.Command{INS: 0xDA, P2: 0xC1, Data: qaP384}, h("00DA00C1 06 132B81040022"), "put-key-attributes", false},
 		qaRow{"attributes AUT", apdu.Command{INS: 0xDA, P2: 0xC3, Data: qaP384}, h("00DA00C3 06 132B81040022"), "put-key-attributes", false},
+		qaRow{"attributes SIG Ed25519", apdu.Command{INS: 0xDA, P2: 0xC1, Data: qaEd25519}, h("00DA00C1 0A 162B06010401DA470F01"), "put-key-attributes", false},
+		qaRow{"attributes DEC X25519", apdu.Command{INS: 0xDA, P2: 0xC2, Data: qaX25519}, h("00DA00C2 0B 122B060104019755010501"), "put-decryption-attributes", false},
+		qaRow{"attributes DEC P-384", apdu.Command{INS: 0xDA, P2: 0xC2, Data: qaECDH384}, h("00DA00C2 06 122B81040022"), "put-decryption-attributes", false},
 		qaRow{"PW status 00", apdu.Command{INS: 0xDA, P2: 0xC4, Data: []byte{0}}, h("00DA00C4 01 00"), "put-pw-status", false},
 		qaRow{"PW status 01", apdu.Command{INS: 0xDA, P2: 0xC4, Data: []byte{1}}, h("00DA00C4 01 01"), "put-pw-status", false},
 	)
@@ -183,6 +197,11 @@ func qaRows(t testing.TB) []qaRow {
 	rows = append(rows,
 		qaRow{"sign", apdu.Command{INS: 0x2A, P1: 0x9E, P2: 0x9A, Data: d48, Le: 256}, h("002A9E9A 30") + x(d48) + "00", "compute-signature", false},
 		qaRow{"authenticate", apdu.Command{INS: 0x88, Data: d48, Le: 256}, h("00880000 30") + x(d48) + "00", "authenticate", false},
+		qaRow{"decipher X25519", apdu.Command{INS: 0x2A, P1: 0x80, P2: 0x86, Data: qaHexOf(t, "A6257F49228620"+strings.Repeat("33", 32)), Le: 256},
+			h("002A8086 27 A6257F49228620") + strings.Repeat("33", 32) + "00", "decipher", false},
+		qaRow{"decipher P-384", apdu.Command{INS: 0x2A, P1: 0x80, P2: 0x86, Data: qaHexOf(t, "A6667F4963866104"+strings.Repeat("44", 96)), Le: 256},
+			h("002A8086 68 A6667F4963866104") + strings.Repeat("44", 96) + "00", "decipher", false},
+		qaRow{"attest DEC", apdu.Command{CLA: 0x80, INS: 0xFB, P1: 0x02, Le: 256}, h("80FB0200 00"), "generate-attestation", false},
 		qaRow{"attest SIG", apdu.Command{CLA: 0x80, INS: 0xFB, P1: 0x01, Le: 256}, h("80FB0100 00"), "generate-attestation", false},
 		qaRow{"attest AUT", apdu.Command{CLA: 0x80, INS: 0xFB, P1: 0x03, Le: 256}, h("80FB0300 00"), "generate-attestation", false},
 	)
@@ -227,7 +246,7 @@ func TestEveryRowOfTheList(t *testing.T) {
 		}
 	}
 	for _, spec := range allowlist {
-		if !reached[spec.name] && !spec.internal {
+		if !reached[spec.name] && !spec.internal && !spec.permanent {
 			t.Errorf("row %s is reached by no command of the list", spec.name)
 		}
 	}
@@ -401,7 +420,7 @@ func TestEveryTagOfReadsAndWrites(t *testing.T) {
 	}
 	r := newRig(t)
 	bodies := [][]byte{nil, {0}, {1}, {2}, {3}, {4}, {0xFF}, {0, 0x20}, {1, 0x20}, {2, 0x20}, {3, 0x20}, {4, 0x20}, make([]byte, 4), make([]byte, 6),
-		qaP384, make([]byte, 20), make([]byte, 21), make([]byte, 48), append(bytes.Clone(qaP384), 0xFF), {0x12, 0x2B, 0x81, 0x04, 0x00, 0x22}}
+		qaP384, make([]byte, 20), make([]byte, 21), make([]byte, 48), append(bytes.Clone(qaP384), 0xFF), qaECDH384, qaEd25519, qaX25519}
 	allowedReads, allowedWrites := 0, 0
 	for p := range 0x10000 {
 		get := apdu.Command{INS: 0xCA, P1: byte(p >> 8), P2: byte(p), Le: 256}
@@ -421,10 +440,10 @@ func TestEveryTagOfReadsAndWrites(t *testing.T) {
 	if allowedReads != 16 {
 		t.Errorf("%d tags are read alone, want 16", allowedReads)
 	}
-	// By hand: C1 and C3 (one body each, 2), C4 (two bodies, 2), C7 to C9 (one each, 3), CE, CF and D0
-	// (one each, 3), D6 to D8 (three bodies each, 9): 19 pairs of a tag and a body.
-	if allowedWrites != 19 {
-		t.Errorf("%d (tag, body) pairs are written, want 19", allowedWrites)
+	// By hand: C1 and C3 (two bodies each, 4), C2 (two, 2), C4 (two bodies, 2), C7 to C9 (one each, 3), CE, CF and D0
+	// (one each, 3), D6 to D8 (three bodies each, 9): 23 pairs of a tag and a body.
+	if allowedWrites != 23 {
+		t.Errorf("%d (tag, body) pairs are written, want 23", allowedWrites)
 	}
 }
 
@@ -716,9 +735,11 @@ func TestKeyAttributeBodies(t *testing.T) {
 			r.check(apdu.Command{INS: 0xDA, P2: slot, Data: b})
 		}
 	}
-	r.done("attributes", 2)
-	if r.allowed != 2 { // the one body, in the slots C1 and C3
-		t.Fatalf("%d (slot, body) pairs were allowed, want 2", r.allowed)
+	// The bytes of ECDSA in the slots C1 and C3, those of ECDH on P-384 (one byte away) in C2, and of the
+	// vendor's list those of Ed25519 in C1 and C3 and of X25519 in C2.
+	r.done("attributes", 6)
+	if r.allowed != 6 {
+		t.Fatalf("%d (slot, body) pairs were allowed, want 6", r.allowed)
 	}
 }
 
@@ -750,7 +771,7 @@ func TestCallerGetResponse(t *testing.T) {
 // parameter pair and with data of every length that the nearest row takes; nothing reaches the transport.
 func TestNeverSentCommands(t *testing.T) {
 	r := newRig(t)
-	for _, ins := range []byte{0xE6, 0x44, 0x2C, 0xDB, 0x4D, 0x84, 0x0E, 0xD6, 0xDC, 0xE2, 0xE4, 0xA8} {
+	for _, ins := range []byte{0xE6, 0x44, 0x2C, 0xDB, 0x4D, 0x84, 0x0E, 0xF2, 0xD6, 0xDC, 0xE2, 0xE4, 0xA8} {
 		for _, n := range []int{0, 1, 2, 6, 8, 16, 20, 48, 100} {
 			for _, cla := range []byte{0x00, 0x80, 0x10} {
 				for _, p := range []uint16{0x0000, 0x0001, 0x0002, 0x0081, 0x0083, 0x3FFF, 0x8000, 0x8100, 0x9E9A, 0xFF81, 0x0100} {
@@ -772,9 +793,13 @@ func TestNeverSentCommands(t *testing.T) {
 		"write the times list":                 {INS: 0xDA, P2: 0xCD, Data: make([]byte, 12)},
 		"write the attestation touch":          {INS: 0xDA, P2: 0xD9, Data: []byte{1, 0x20}},
 		"generate the attestation key":         {INS: 0x47, P1: 0x80, Data: []byte{0xB6, 0x03, 0x84, 0x01, 0x81}},
-		"attest the decryption key":            {CLA: 0x80, INS: 0xFB, P1: 0x02},
+		"attest the attestation key":           {CLA: 0x80, INS: 0xFB, P1: 0x81},
 		"verify with no PIN":                   {INS: 0x20, P2: 0x81},
-		"write the key attributes of the DEC":  {INS: 0xDA, P2: 0xC2, Data: qaP384},
+		"write ECDSA to the DEC slot":          {INS: 0xDA, P2: 0xC2, Data: qaP384},
+		"set the number of PIN retries":        {INS: 0xF2, Data: []byte{3, 3, 3}},
+		"write the attestation attributes":     {INS: 0xDA, P2: 0xDA, Data: qaP384},
+		"write the attestation fingerprint":    {INS: 0xDA, P2: 0xDB, Data: make([]byte, 20)},
+		"write the attestation time":           {INS: 0xDA, P2: 0xDD, Data: make([]byte, 4)},
 		"write a certificate":                  {INS: 0xDA, P1: 0x7F, P2: 0x21, Data: make([]byte, 100)},
 		"write the key derivation function":    {INS: 0xDA, P2: 0xF9, Data: []byte{0x81, 0x01, 0x00}},
 		"write the attestation certificate":    {INS: 0xDA, P2: 0xFC, Data: make([]byte, 100)},

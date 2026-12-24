@@ -1,0 +1,337 @@
+package openpgpapp
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"time"
+
+	"ritueel.id/ritueel/internal/smartcard/apdu"
+	"ritueel.id/ritueel/internal/smartcard/tlv"
+)
+
+// Algorithm is the kind of key of a slot, of those that the layer makes and uses.
+type Algorithm int
+
+// The algorithms. The zero value is none of them.
+const (
+	// Ed25519 is EdDSA on Ed25519, for signature and authentication.
+	Ed25519 Algorithm = iota + 1
+	// ECDSAP384 is ECDSA on P-384, for signature and authentication.
+	ECDSAP384
+	// X25519 is ECDH on Curve25519, for decryption.
+	X25519
+	// ECDHP384 is ECDH on P-384, for decryption.
+	ECDHP384
+)
+
+// String is the name of the algorithm.
+func (a Algorithm) String() string {
+	switch a {
+	case Ed25519:
+		return "Ed25519"
+	case ECDSAP384:
+		return "ECDSA P-384"
+	case X25519:
+		return "X25519"
+	case ECDHP384:
+		return "ECDH P-384"
+	}
+	return fmt.Sprintf("algorithm(%d)", int(a))
+}
+
+// attributes are the bytes of the algorithm attributes for an algorithm in a slot.
+func (a Algorithm) attributes(slot Slot) ([]byte, bool) {
+	decrypts := slot == SlotDecryption
+	switch {
+	case a == Ed25519 && !decrypts:
+		return attributesEd25519, true
+	case a == ECDSAP384 && !decrypts:
+		return attributesECDSAP384, true
+	case a == X25519 && decrypts:
+		return attributesX25519, true
+	case a == ECDHP384 && decrypts:
+		return attributesECDHP384, true
+	}
+	return nil, false
+}
+
+// sameAttributes compares the attributes that a card gives with those that are written. A card may add the
+// import-format byte FF to the attributes of an ECC key (section 4.4.3.9), which names no other key.
+func sameAttributes(read, want []byte) bool {
+	if len(read) == len(want)+1 && read[len(want)] == 0xFF {
+		read = read[:len(want)]
+	}
+	return bytes.Equal(read, want)
+}
+
+// algorithmOf is the algorithm that the attributes of a slot name, of those that the layer knows.
+func algorithmOf(slot Slot, read []byte) (Algorithm, bool) {
+	for _, a := range []Algorithm{Ed25519, ECDSAP384, X25519, ECDHP384} {
+		if want, ok := a.attributes(slot); ok && sameAttributes(read, want) {
+			return a, true
+		}
+	}
+	return 0, false
+}
+
+// PublicKey is the public key of a slot.
+type PublicKey struct {
+	Algorithm Algorithm
+	// Bytes is the key as the card gives it in the object 86: 32 bytes for Ed25519 and X25519, and the 97
+	// bytes 04 || x || y for P-384. The layer checks the length and the first byte, not that a point is on
+	// the curve.
+	Bytes []byte
+}
+
+// template is the control reference template of a slot (section 7.2.14).
+func (s Slot) template() ([]byte, bool) {
+	switch s {
+	case SlotSignature:
+		return crtSignature, true
+	case SlotDecryption:
+		return crtDecryption, true
+	case SlotAuthentication:
+		return crtAuthentication, true
+	}
+	return nil, false
+}
+
+func badSlot() error { return fmt.Errorf("%w: no such slot", ErrBadArgument) }
+
+// slotAlgorithm reads the algorithm attributes of a slot, inside the application related data.
+func (s *Session) slotAlgorithm(slot Slot) (Algorithm, error) {
+	if _, ok := slot.template(); !ok {
+		return 0, badSlot()
+	}
+	r, err := s.related()
+	if err != nil {
+		return 0, err
+	}
+	a, ok := algorithmOf(slot, r.attributes[slot-SlotSignature])
+	if !ok {
+		return 0, unexpected("the algorithm attributes of the "+slot.String()+" key", "they name no algorithm that the layer uses")
+	}
+	return a, nil
+}
+
+// PublicKey reads the public key of a slot. It changes nothing and works in a read-only session. A slot with
+// no key is a [*StatusError].
+func (s *Session) PublicKey(slot Slot) (PublicKey, error) {
+	algorithm, err := s.slotAlgorithm(slot)
+	if err != nil {
+		return PublicKey{}, err
+	}
+	return s.publicKey(0x81, slot, algorithm)
+}
+
+// publicKey sends GENERATE ASYMMETRIC KEY PAIR with P1 80 (make a key) or 81 (read it) and reads the answer:
+// the object 7F49 with the public key in 86 (section 7.2.14).
+func (s *Session) publicKey(p1 byte, slot Slot, algorithm Algorithm) (PublicKey, error) {
+	crt, _ := slot.template()
+	b, err := s.send(apdu.Command{INS: 0x47, P1: p1, Data: crt, Le: apdu.MaxShortLe})
+	if err != nil {
+		return PublicKey{}, err
+	}
+	const what = "the public key"
+	root, err := tlv.ParseOne(b)
+	if err != nil {
+		return PublicKey{}, fmt.Errorf("%w: %s: %w", ErrUnexpectedData, what, err)
+	}
+	if root.Tag != tagPublicKey {
+		return PublicKey{}, unexpected(what, "it has the tag "+root.Tag.String())
+	}
+	point, err := tlv.Find(root.Children, tagPublicPoint)
+	if err != nil {
+		return PublicKey{}, unexpected(what, "it has not one point")
+	}
+	v := point.Value
+	whole := len(v) == ed25519Len
+	if algorithm == ECDSAP384 || algorithm == ECDHP384 {
+		whole = len(v) == p384PointLen && v[0] == 0x04
+	}
+	if !whole {
+		return PublicKey{}, unexpected(what, "it is no key of the algorithm "+algorithm.String())
+	}
+	return PublicKey{Algorithm: algorithm, Bytes: append([]byte(nil), v...)}, nil
+}
+
+// GenerateOptions are the choices of a generation.
+type GenerateOptions struct {
+	// Overwrite names the key that may be destroyed: the fingerprint that the slot holds now. Nil allows an
+	// empty slot only. A key that was born and never finished has the fingerprint of all zeros, and is
+	// overwritten only when that is named.
+	Overwrite *[20]byte
+}
+
+// GenerateKey makes a key on the card in a slot (section 7.2.14) and returns its public key. The Admin PIN
+// has to be verified ([Session.VerifyPIN]).
+//
+// The steps are: read whether the slot holds a key; if it does and [GenerateOptions.Overwrite] does not name
+// its fingerprint, stop with [ErrSlotOccupied], with nothing written; write the algorithm attributes if they
+// differ (which deletes a key of other attributes) and read them back; generate; read the public key again
+// and compare. A key that is made here has no fingerprint and no time yet: [Session.WriteKeyMetadata] writes
+// them. The card leaves those of an overwritten key in place, or deletes them.
+//
+// An error after the first write says that the card may have changed. A second call then finds what is there:
+// read [Session.KeySlots] first.
+func (s *Session) GenerateKey(slot Slot, algorithm Algorithm, o GenerateOptions) (PublicKey, error) {
+	if _, ok := slot.template(); !ok {
+		return PublicKey{}, badSlot()
+	}
+	want, ok := algorithm.attributes(slot)
+	if !ok {
+		return PublicKey{}, fmt.Errorf("%w: the %s slot takes no key of %s", ErrBadArgument, slot, algorithm)
+	}
+	if err := s.writable("generate a key"); err != nil {
+		return PublicKey{}, err
+	}
+	s.op.Lock()
+	defer s.op.Unlock()
+
+	keys, err := s.KeySlots()
+	if err != nil {
+		return PublicKey{}, err
+	}
+	switch k := keys[slot-SlotSignature]; {
+	case k.Origin == KeyNotReported:
+		return PublicKey{}, ErrSlotUnknown
+	case k.Origin == KeyAbsent:
+	case o.Overwrite == nil:
+		return PublicKey{}, fmt.Errorf("%w: the %s slot, and none was named to overwrite", ErrSlotOccupied, slot)
+	case *o.Overwrite != k.Fingerprint:
+		return PublicKey{}, fmt.Errorf("%w: the %s slot, and it holds another fingerprint than the one named", ErrSlotOccupied, slot)
+	}
+	r, err := s.related()
+	if err != nil {
+		return PublicKey{}, err
+	}
+	deleted := ""
+	if !sameAttributes(r.attributes[slot-SlotSignature], want) {
+		deleted = "the algorithm attributes of the " + slot.String() + " key were written, which deletes a key that the slot held"
+		if _, err := s.send(apdu.Command{INS: 0xDA, P2: byte(tagAttributes) + byte(slot-SlotSignature), Data: want}); err != nil {
+			return PublicKey{}, after(err, "the algorithm attributes of the "+slot.String()+" key may have changed, which deletes a key that the slot held")
+		}
+		if r, err = s.related(); err != nil {
+			return PublicKey{}, fmt.Errorf("openpgpapp: %s: %w", deleted, err)
+		}
+		if !sameAttributes(r.attributes[slot-SlotSignature], want) {
+			return PublicKey{}, fmt.Errorf("%w: %s", ErrReadBack, deleted)
+		}
+	}
+	made, err := s.publicKey(0x80, slot, algorithm)
+	if err != nil {
+		hint := "the " + slot.String() + " slot may hold a new key with no fingerprint of its own"
+		var refused *StatusError
+		var lost *LostError
+		if errors.As(err, &refused) && !errors.As(err, &lost) {
+			// The card refused the generation: no key was made.
+			if deleted == "" {
+				return PublicKey{}, err
+			}
+			hint = deleted
+		}
+		return PublicKey{}, fmt.Errorf("openpgpapp: %s: %w", hint, err)
+	}
+	read, err := s.publicKey(0x81, slot, algorithm)
+	born := "a key was made in the " + slot.String() + " slot and was not confirmed"
+	if err != nil {
+		return PublicKey{}, fmt.Errorf("openpgpapp: %s: %w", born, err)
+	}
+	if !bytes.Equal(read.Bytes, made.Bytes) {
+		return PublicKey{}, fmt.Errorf("%w: %s", ErrReadBack, born)
+	}
+	return made, nil
+}
+
+// after adds to the error of a write what the card may look like, when the write was lost.
+func after(err error, what string) error {
+	var lost *LostError
+	if errors.As(err, &lost) {
+		return fmt.Errorf("openpgpapp: %s: %w", what, err)
+	}
+	return err
+}
+
+// WriteKeyMetadata writes the fingerprint (C7 to C9) and the creation time (CE to D0) of the key in a slot
+// (section 4.4.1) and reads both back. The card computes neither: the caller gives the 20 bytes of the
+// version 4 fingerprint and the time that went into it. The Admin PIN has to be verified.
+//
+// A fingerprint of all zeros, a time before 1970 or after 2106 and a time with a fraction of a second are
+// refused. An error after the first write says that the two may be out of step; writing both again is safe.
+func (s *Session) WriteKeyMetadata(slot Slot, fingerprint [20]byte, created time.Time) error {
+	if _, ok := slot.template(); !ok {
+		return badSlot()
+	}
+	at := created.Unix()
+	if fingerprint == [20]byte{} || at < 1 || at > 1<<32-1 || created.Nanosecond() != 0 {
+		return fmt.Errorf("%w: no fingerprint, or a time that the card cannot hold", ErrBadArgument)
+	}
+	if err := s.writable("write a fingerprint"); err != nil {
+		return err
+	}
+	s.op.Lock()
+	defer s.op.Unlock()
+	i := byte(slot - SlotSignature)
+	partly := "the fingerprint and the creation time of the " + slot.String() + " key may be out of step"
+	if _, err := s.send(apdu.Command{INS: 0xDA, P2: byte(tagFingerprint) + i, Data: fingerprint[:]}); err != nil {
+		return after(err, partly)
+	}
+	when := []byte{byte(at >> 24), byte(at >> 16), byte(at >> 8), byte(at)}
+	if _, err := s.send(apdu.Command{INS: 0xDA, P2: byte(tagTime) + i, Data: when}); err != nil {
+		return fmt.Errorf("openpgpapp: %s: %w", partly, err)
+	}
+	keys, err := s.KeySlots()
+	if err != nil {
+		return fmt.Errorf("openpgpapp: %s was not read back: %w", slot, err)
+	}
+	if k := keys[i]; k.Fingerprint != fingerprint || k.Created.Unix() != at {
+		return fmt.Errorf("%w: %s", ErrReadBack, partly)
+	}
+	return nil
+}
+
+// TouchOptions are the choices of a change of a touch setting.
+type TouchOptions struct {
+	// Permanent allows [TouchFixed] and [TouchCachedFixed]. They cannot be undone: only a reset of the
+	// whole application, which this layer never sends, takes them away.
+	Permanent bool
+}
+
+// SetTouch writes the touch setting of the key in a slot (section 4.4.3.6) and reads it back. The Admin PIN
+// has to be verified. The settings are [TouchOff], [TouchOn] and [TouchCached], and with
+// [TouchOptions.Permanent] the fixed ones. A card refuses to change a fixed setting.
+func (s *Session) SetTouch(slot Slot, setting TouchSetting, o TouchOptions) error {
+	if _, ok := slot.template(); !ok {
+		return badSlot()
+	}
+	permanent := setting == TouchFixed || setting == TouchCachedFixed
+	switch {
+	case setting < TouchOff || setting > TouchCachedFixed:
+		return fmt.Errorf("%w: no such touch setting", ErrBadArgument)
+	case permanent && !o.Permanent:
+		return fmt.Errorf("%w: a fixed touch setting cannot be undone and was not asked for by name", ErrBadArgument)
+	}
+	if err := s.writable("write a touch setting"); err != nil {
+		return err
+	}
+	s.op.Lock()
+	defer s.op.Unlock()
+	send := s.send
+	if permanent {
+		send = s.sendPermanent
+	}
+	cmd := apdu.Command{INS: 0xDA, P2: byte(tagTouch) + byte(slot-SlotSignature), Data: []byte{byte(setting - TouchOff), 0x20}}
+	unsure := "the touch setting of the " + slot.String() + " key may have changed"
+	if _, err := send(cmd); err != nil {
+		return after(err, unsure)
+	}
+	got, err := s.TouchSettings()
+	if err != nil {
+		return fmt.Errorf("openpgpapp: %s: %w", unsure, err)
+	}
+	if got[slot-SlotSignature] != setting {
+		return fmt.Errorf("%w: the touch setting of the %s key", ErrReadBack, slot)
+	}
+	return nil
+}

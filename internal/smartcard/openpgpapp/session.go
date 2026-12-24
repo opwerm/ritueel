@@ -55,7 +55,10 @@ type Options struct {
 // card at all (read-only). It is safe to call from several goroutines; calls run one at a time, as the
 // card takes one command at a time.
 type Session struct {
-	mu         sync.Mutex
+	mu sync.Mutex
+	// op keeps the commands of one method that writes or uses a key together: no other such method
+	// runs between them.
+	op         sync.Mutex
 	t          Transport
 	budget     time.Duration
 	waitBudget time.Duration

@@ -43,6 +43,9 @@ func TestTableShape(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("read-only rows: %v", got)
 	}
+	if got := names(func(r commandSpec) bool { return r.permanent }); !slices.Equal(got, []string{"put-touch-policy-permanent"}) {
+		t.Errorf("permanent rows: %v", got)
+	}
 	if got := names(func(r commandSpec) bool { return r.internal }); !slices.Equal(got, []string{"get-response"}) {
 		t.Errorf("internal rows: %v", got)
 	}
@@ -50,11 +53,11 @@ func TestTableShape(t *testing.T) {
 		t.Errorf("secret rows: %v", got)
 	}
 	if got := names(func(r commandSpec) bool { return r.mayWait }); !slices.Equal(got,
-		[]string{"generate-key", "compute-signature", "authenticate", "generate-attestation"}) {
+		[]string{"generate-key", "compute-signature", "authenticate", "decipher", "generate-attestation"}) {
 		t.Errorf("rows that may wait: %v", got)
 	}
 	if got := names(func(r commandSpec) bool { return !r.changes }); !slices.Equal(got,
-		[]string{"select-application", "get-data", "get-public-key", "get-firmware-version", "select-data", "get-response", "authenticate"}) {
+		[]string{"select-application", "get-data", "get-public-key", "get-firmware-version", "select-data", "get-response", "authenticate", "decipher"}) {
 		t.Errorf("rows that change nothing: %v", got)
 	}
 }
@@ -96,10 +99,19 @@ func TestNeverSent(t *testing.T) {
 		{"generate with no template", apdu.Command{INS: 0x47, P1: 0x80}},
 		{"generate with another P2", apdu.Command{INS: 0x47, P1: 0x80, P2: 0x01, Data: crt(0xB6, 0x00)}},
 		{"read the attestation key", apdu.Command{INS: 0x47, P1: 0x81, Data: crt(0xB6, 0x03, 0x84, 0x01, 0x81)}},
-		{"sign 32 bytes", apdu.Command{INS: 0x2A, P1: 0x9E, P2: 0x9A, Data: digest[:32]}},
-		{"sign 64 bytes", apdu.Command{INS: 0x2A, P1: 0x9E, P2: 0x9A, Data: make([]byte, 64)}},
-		{"authenticate 32 bytes", apdu.Command{INS: 0x88, Data: digest[:32]}},
-		{"attest the decryption key", apdu.Command{CLA: 0x80, INS: 0xFB, P1: 0x02}},
+		{"sign 31 bytes", apdu.Command{INS: 0x2A, P1: 0x9E, P2: 0x9A, Data: digest[:31]}},
+		{"sign 65 bytes", apdu.Command{INS: 0x2A, P1: 0x9E, P2: 0x9A, Data: make([]byte, 65)}},
+		{"authenticate 33 bytes", apdu.Command{INS: 0x88, Data: digest[:33]}},
+		{"attest the attestation key", apdu.Command{CLA: 0x80, INS: 0xFB, P1: 0x81}},
+		{"attest a fourth key", apdu.Command{CLA: 0x80, INS: 0xFB, P1: 0x04}},
+		{"set the number of PIN retries", apdu.Command{INS: 0xF2, Data: []byte{3, 3, 3}}},
+		{"decipher with another object", apdu.Command{INS: 0x2A, P1: 0x80, P2: 0x86, Data: make([]byte, 39)}},
+		{"attributes of the attestation key", apdu.Command{INS: 0xDA, P2: 0xDA, Data: p384}},
+		{"fingerprint of the attestation key", apdu.Command{INS: 0xDA, P2: 0xDB, Data: make([]byte, 20)}},
+		{"CA fingerprint of the attestation key", apdu.Command{INS: 0xDA, P2: 0xDC, Data: make([]byte, 20)}},
+		{"time of the attestation key", apdu.Command{INS: 0xDA, P2: 0xDD, Data: make([]byte, 4)}},
+		{"certificate of the attestation key", apdu.Command{INS: 0xDA, P2: 0xFC, Data: make([]byte, 100)}},
+		{"a certificate", apdu.Command{INS: 0xDA, P1: 0x7F, P2: 0x21, Data: make([]byte, 100)}},
 		{"attest with data", apdu.Command{CLA: 0x80, INS: 0xFB, P1: 0x01, Data: []byte{1}}},
 		{"attest with class 00", apdu.Command{INS: 0xFB, P1: 0x01}},
 		{"a read with the chaining bit", apdu.Command{CLA: 0x10, INS: 0xCA, P2: 0x4F}},
@@ -127,7 +139,8 @@ func TestNeverSent(t *testing.T) {
 		{"attributes with no bytes", apdu.Command{INS: 0xDA, P2: 0xC1}},
 		{"attributes of 17 bytes", apdu.Command{INS: 0xDA, P2: 0xC1, Data: make([]byte, 17)}},
 		{"attributes of the decryption key", apdu.Command{INS: 0xDA, P2: 0xC2, Data: p384}},
-		{"attributes of the decryption key, ECDH", apdu.Command{INS: 0xDA, P2: 0xC2, Data: []byte{0x12, 0x2B, 0x81, 0x04, 0x00, 0x22}}},
+		{"attributes of the signature key, ECDH", apdu.Command{INS: 0xDA, P2: 0xC1, Data: []byte{0x12, 0x2B, 0x81, 0x04, 0x00, 0x22}}},
+		{"attributes of the decryption key, Ed25519", apdu.Command{INS: 0xDA, P2: 0xC2, Data: attributesEd25519}},
 		{"attributes of P-256", apdu.Command{INS: 0xDA, P2: 0xC1, Data: []byte{0x13, 0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x03, 0x01, 0x07}}},
 		{"attributes of RSA", apdu.Command{INS: 0xDA, P2: 0xC3, Data: []byte{0x01, 0x08, 0x00, 0x00, 0x20, 0x00}}},
 		{"attributes of P-384 with the import-format byte", apdu.Command{INS: 0xDA, P2: 0xC1, Data: append(append([]byte{}, p384...), 0xFF)}},
@@ -156,12 +169,14 @@ func TestNeverSent(t *testing.T) {
 // pairs of P1 and P2 is tried against them.
 func TestEveryTagOfTheDataObjectCommands(t *testing.T) {
 	reads := []uint16{0x004F, 0x5F52, 0x006E, 0x00C4, 0x00DE, 0x00F9, 0x00FA, 0x00D6, 0x00D7, 0x00D8, 0x00D9, 0x007A, 0x7F21, 0x7F66, 0x7F74, 0x00FC}
-	writes := []uint16{0x00C1, 0x00C3, 0x00C4, 0x00C7, 0x00C8, 0x00C9, 0x00CE, 0x00CF, 0x00D0, 0x00D6, 0x00D7, 0x00D8}
+	writes := []uint16{0x00C1, 0x00C2, 0x00C3, 0x00C4, 0x00C7, 0x00C8, 0x00C9, 0x00CE, 0x00CF, 0x00D0, 0x00D6, 0x00D7, 0x00D8}
 	// A data field that the row of each written tag takes.
 	dataFor := func(tag uint16) []byte {
 		switch tag {
 		case 0x00C1, 0x00C3:
 			return p384
+		case 0x00C2:
+			return attributesX25519
 		case 0x00C4:
 			return []byte{0x01}
 		case 0x00D6, 0x00D7, 0x00D8:
@@ -181,7 +196,7 @@ func TestEveryTagOfTheDataObjectCommands(t *testing.T) {
 		}
 		// Any data length that some row takes, for any tag.
 		putOK := false
-		for _, n := range []int{0, 1, 2, 4, 6, 20, 48} {
+		for _, n := range []int{0, 1, 2, 4, 6, 11, 20, 48} {
 			data := make([]byte, n)
 			if slices.Contains(writes, tag) && n == len(dataFor(tag)) {
 				data = dataFor(tag)
@@ -221,6 +236,15 @@ func TestAllowedCommandsAreMatched(t *testing.T) {
 		{"change Admin PIN", pinCmd(0x24, 0, 0x83, 16), "change-admin-pin"},
 		{"attributes of the signature key", apdu.Command{INS: 0xDA, P2: 0xC1, Data: p384}, "put-key-attributes"},
 		{"attributes of the authentication key", apdu.Command{INS: 0xDA, P2: 0xC3, Data: p384}, "put-key-attributes"},
+		{"attributes of Ed25519", apdu.Command{INS: 0xDA, P2: 0xC1, Data: attributesEd25519}, "put-key-attributes"},
+		{"attributes of ECDH P-384", apdu.Command{INS: 0xDA, P2: 0xC2, Data: attributesECDHP384}, "put-decryption-attributes"},
+		{"attributes of X25519", apdu.Command{INS: 0xDA, P2: 0xC2, Data: attributesX25519}, "put-decryption-attributes"},
+		{"decipher X25519", apdu.Command{INS: 0x2A, P1: 0x80, P2: 0x86, Data: append(append([]byte{}, cipherX25519...), make([]byte, 32)...)}, "decipher"},
+		{"decipher P-384", apdu.Command{INS: 0x2A, P1: 0x80, P2: 0x86, Data: append(append([]byte{}, cipherP384...), make([]byte, 96)...)}, "decipher"},
+		{"sign 32 bytes", apdu.Command{INS: 0x2A, P1: 0x9E, P2: 0x9A, Data: make([]byte, 32)}, "compute-signature"},
+		{"authenticate 64 bytes", apdu.Command{INS: 0x88, Data: make([]byte, 64)}, "authenticate"},
+		{"attest DEC", apdu.Command{CLA: 0x80, INS: 0xFB, P1: 0x02, Le: 256}, "generate-attestation"},
+		{"touch fixed, on the permanent row", apdu.Command{INS: 0xDA, P2: 0xD6, Data: []byte{0x02, 0x20}}, "put-touch-policy-permanent"},
 		{"pw status", apdu.Command{INS: 0xDA, P2: 0xC4, Data: []byte{0x00}}, "put-pw-status"},
 		{"fingerprint", apdu.Command{INS: 0xDA, P2: 0xC9, Data: make([]byte, 20)}, "put-fingerprint"},
 		{"time", apdu.Command{INS: 0xDA, P2: 0xD0, Data: make([]byte, 4)}, "put-creation-time"},

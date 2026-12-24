@@ -5,16 +5,21 @@
 // The foundation of the package is the [Transport] that the layer needs from a reader, the [Session] that
 // owns one, and the one function through which every command goes, send. On it stand [Open], which selects the
 // application and holds the card to the serial number that the caller names, and the reads of a session:
-// [Session.Identity], [Session.Firmware], [Session.KeySlots], [Session.PINTries] and
-// [Session.TouchSettings]. Nothing here writes, sends a PIN or uses a key yet; those commands are on the
-// list below and come in later pieces. What no piece can get around:
+// [Session.Identity], [Session.Firmware], [Session.KeySlots], [Session.PINTries], [Session.TouchSettings]
+// and [Session.PublicKey]. The methods that spend a PIN try, write or use a key are [Session.VerifyPIN],
+// [Session.ChangeUserPIN], [Session.ChangeAdminPIN], [Session.GenerateKey], [Session.WriteKeyMetadata],
+// [Session.SetTouch], [Session.Sign], [Session.Authenticate], [Session.Decipher] and [Session.Attest]. A
+// read-only session refuses each of them before anything reaches the transport. What none of them can get
+// around:
 //
 //   - A list of the commands that this layer may ever send (the table in allowlist.go), as data. A command that is
 //     not in the list is refused before anything reaches the transport ([ErrNotAllowed]); a command
 //     that is in the list but changes the card, or needs a PIN, is refused in a read-only session
 //     ([ErrReadOnly]). A command that must never be sent (terminate, activate, reset retry counter,
-//     key import, decipher, a write to a data object outside the list, an empty verification) is
-//     simply not in the list.
+//     setting the number of PIN retries, key import, any write to the attestation key, a write to a data
+//     object outside the list, an empty verification) is simply not in the list. A setting that cannot be
+//     undone (a fixed touch setting) has a row of its own that only [Session.SetTouch] sends, and only
+//     when its caller names it in [TouchOptions].
 //   - Encoding in the short form or, when both the reader and the card allow it, the extended form
 //     (section 7.1 and clause 6.1 of the card specification); command chaining for data that one
 //     command cannot carry (section 7.4: the class byte's chaining bit on every block but the last,
@@ -37,12 +42,20 @@
 //     the transport has returned, and every response buffer that is not handed to the caller is
 //     overwritten.
 //
+// A PIN is never sent twice by itself, the last try of a PIN is spent only when the caller allows it, and a
+// card that wants a derived or formatted PIN is not sent a plain one. A key that is there is destroyed by a
+// generation only when the caller names the fingerprint that the slot holds. A method of several commands
+// that fails after its first write says in its error what the card may look like now; the caller reads the
+// card again and decides.
+//
 // For the piece that reads the algorithm information object (FA): the vendor's library shows that some
 // firmware sends it with an outer length that is two bytes longer than its data, and the strict reader
 // of package tlv refuses that. That piece needs a tolerant reading of that one object, and of no other.
 //
-// No real card has answered this package yet. Its tests run against scripted answers and against the model
-// card of package openpgpcardtest, whose package comment lists what a real card must confirm.
+// The reads have been answered by a real YubiKey of firmware 5.8.0 with an empty application. Nothing that
+// sends a PIN, writes or uses a key has met a real card: those are tested against scripted answers and
+// against the model card of package openpgpcardtest, whose package comment lists what a real card must
+// confirm. The test of package usbreader that writes (build tag realcard) is run by hand only.
 //
 // The package imports no transport and opens no device; the reader is given as a [Transport]. Package
 // usbreader is the one over USB.
