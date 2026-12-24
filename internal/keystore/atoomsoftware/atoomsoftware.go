@@ -117,8 +117,9 @@ func (l *Link) Close() error {
 }
 
 // startError is a start of the driver that failed for a reason that is not a refused state folder. The driver
-// promises since v0.26.0 that the text of such an error holds no path. This error does not lean on it: it says fixed words and
-// keeps the original only for errors.Is: it has no Unwrap, so the text cannot be reached through it.
+// promises that the text of such an error holds no path (since its v0.16.1). This error does not lean on it: it
+// says fixed words and keeps the original only for errors.Is: it has no Unwrap, so the text cannot be reached
+// through it.
 type startError struct{ cause error }
 
 func (*startError) Error() string {
