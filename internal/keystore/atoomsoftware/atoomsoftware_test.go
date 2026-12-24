@@ -22,9 +22,9 @@ import (
 
 	"connectrpc.com/connect"
 
-	keyv1alpha1 "github.com/truvity/atoom/key/gen/atoom/key/v1alpha1"
-	"github.com/truvity/atoom/key/purpose"
-	"github.com/truvity/atoom/key/software"
+	keyv1alpha1 "atoom.id/key/gen/atoom/key/v1alpha1"
+	"atoom.id/key/purpose"
+	"atoom.id/key/software"
 
 	"ritueel.id/ritueel/internal/keydir"
 	"ritueel.id/ritueel/internal/keystore/atoomsoftware"
@@ -296,18 +296,31 @@ func mustWrite(t *testing.T, path, text string) {
 	}
 }
 
-// The text of the refusal of the driver holds the path of its folder, and the package maps it to one fixed text.
+// The driver's refusal holds details of its folder in the text and the path in the log. The package maps the text to one fixed text,
+// and nothing reaches the process-wide log.
 func TestTheRefusalOfTheDriverIsMappedToOneFixedTextWithNoPath(t *testing.T) {
 	dir := keyDir(t)
 	state := filepath.Join(dir, keydir.TestOnlyFolder)
 	mustMkdir(t, state, 0o755)
-	// The premise: the driver's own text names the folder, so the mapping has something to take out.
+	var lines bytes.Buffer
+	was, wasOut, wasFlags := slog.Default(), log.Writer(), log.Flags()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&lines, nil)))
+	t.Cleanup(func() {
+		slog.SetDefault(was)
+		log.SetOutput(wasOut)
+		log.SetFlags(wasFlags)
+	})
+	// The premise: the driver's own text holds the mode and its log the path, so there is something to take out.
 	own := software.Check(state, []purpose.Declaration{{Name: purposeA, Algorithm: purpose.ES384, Operations: []purpose.Operation{purpose.Sign}}})
 	var problems *software.Problems
-	if !errors.As(own, &problems) || !strings.Contains(own.Error(), state) {
-		t.Fatalf("the driver's own refusal does not name its folder, so this test proves nothing: %v", own)
+	if !errors.As(own, &problems) || !strings.Contains(own.Error(), "0755") || !strings.Contains(lines.String(), state) {
+		t.Fatalf("the driver's own refusal holds no mode or its log no path, so this test proves nothing: %v", own)
 	}
+	lines.Reset()
 	_, err := atoomsoftware.Open(dir, []string{purposeA})
+	if lines.Len() != 0 {
+		t.Errorf("a refused Open wrote to the process-wide log: %s", lines.String())
+	}
 	if !errors.Is(err, atoomsoftware.ErrStateRefused) {
 		t.Fatalf("Open = %v, want ErrStateRefused", err)
 	}

@@ -36,7 +36,7 @@ func TestNoFileOfTheProgramListensOnASocketOrServesTheKeyPort(t *testing.T) {
 			rel, _ := filepath.Rel(root, p)
 			for _, imp := range f.Imports {
 				path := strings.Trim(imp.Path.Value, `"`)
-				if path == "github.com/truvity/atoom/socket" && !strings.HasPrefix(rel, "internal/keystore/atoomsoftware/") {
+				if path == "atoom.id/socket" && !strings.HasPrefix(rel, "internal/keystore/atoomsoftware/") {
 					t.Errorf("%s imports the socket package of atom: only internal/keystore/atoomsoftware links the driver", rel)
 				}
 			}

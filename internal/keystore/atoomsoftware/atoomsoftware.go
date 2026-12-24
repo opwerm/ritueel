@@ -26,11 +26,11 @@ import (
 	"path/filepath"
 	"sync"
 
-	"github.com/truvity/atoom/common/call"
-	"github.com/truvity/atoom/key/gen/atoom/key/v1alpha1/keyv1alpha1connect"
-	"github.com/truvity/atoom/key/purpose"
-	"github.com/truvity/atoom/key/software"
-	"github.com/truvity/atoom/socket"
+	"atoom.id/common/call"
+	"atoom.id/key/gen/atoom/key/v1alpha1/keyv1alpha1connect"
+	"atoom.id/key/purpose"
+	"atoom.id/key/software"
+	"atoom.id/socket"
 
 	"ritueel.id/ritueel/internal/keydir"
 )
@@ -41,7 +41,7 @@ var (
 	// an earlier use are never adopted.
 	ErrFolderExists = errors.New("atoomsoftware: the folder of the test keys exists already")
 	// ErrStateRefused marks a state folder that the driver refuses: its mode, its owner, or an entry in
-	// it that does not belong. The text holds no path, which the driver's own text does.
+	// it that does not belong. The text holds no path; the driver puts the path in its log, which is discarded.
 	ErrStateRefused = errors.New("atoomsoftware: the key driver refuses its state folder (its mode, its owner or an entry in it that does not belong)")
 )
 
@@ -117,7 +117,7 @@ func (l *Link) Close() error {
 }
 
 // startError is a start of the driver that failed for a reason that is not a refused state folder. The driver
-// puts paths into the text of such errors ("create ...", "chmod ..."), so this error says fixed words and
+// promises since v0.26.0 that the text of such an error holds no path. This error does not lean on it: it says fixed words and
 // keeps the original only for errors.Is: it has no Unwrap, so the text cannot be reached through it.
 type startError struct{ cause error }
 
