@@ -443,6 +443,8 @@ func TestForeignLeakSearch(t *testing.T) {
 	n := fkRandom(t, 40)
 	n[0] |= 1
 	other := fkRandom(t, 40)
+	// The byte before the run of seven below must not be the number's own, or the run is one of eight.
+	other[len(other)-1] = ^n[12]
 	hay := append(append(bytes.Clone(other), n[13:21]...), other...)
 	if _, bad := fkLeaks(hay, n); !bad {
 		t.Error("a run of eight bytes of the number is not found")
