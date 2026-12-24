@@ -1,0 +1,73 @@
+// Package openpgpcardtest is TEST-ONLY support: a model, in software, of the OpenPGP application of a
+// YubiKey 5 (OpenPGP smart card application, version 3.4.1), for the tests of the code that speaks to a
+// card. No program imports it, and a program that links it panics at its start (guard.go). It opens no
+// device, and its keys, PINs and serial number are made up.
+//
+// A [Card] is used in two ways:
+//
+//   - Directly: [Card.Transport] gives a transport with the methods that package openpgpapp asks of a reader.
+//   - Behind the simulated USB reader of the module atoom.id/key/usbccid (package usbccidtest): a Card has
+//     the methods of the Card of that package, so the real CCID reader runs over it.
+//
+// # What it models
+//
+// The commands that the allowlist of package openpgpapp holds, and nothing else: SELECT, GET DATA, SELECT
+// DATA, GET RESPONSE, the vendor's firmware version, VERIFY and its end, CHANGE REFERENCE DATA, PUT DATA of
+// the listed objects, reading and generating a key, the signature, the authentication and the vendor's
+// attestation. A command outside of it is refused and counted ([Card.OffList]), so that a test can hold a
+// layer to the list. The keys are ECDSA on P-384; a slot with other attributes holds none and makes none.
+//
+// It does not model a reset, a terminated application, key import, decipher, the key derivation function,
+// the algorithm information, command chaining, a cached touch that counts for a later command, or a second
+// program at the card.
+//
+// # Where its behaviour comes from
+//
+// Three sources. The card specification gives the commands, the objects and the access rules. The research
+// notes of this repository give what was measured on real cards:
+//
+//   - firmware 5.8.0 with application version 3.4;
+//   - a missed touch comes back after 14.6 seconds as 6982, the same word as for a missing PIN;
+//   - about four signatures a second, so that one takes 250 ms;
+//   - the attestation command 80 FB 01 00 works after the user PIN was verified;
+//   - on firmware 5.2.6, a read of the algorithm attributes, the fingerprints or the generation times alone
+//     is 6B00, and the combined object gives them.
+//
+// The rest is assumed.
+//
+// # What is assumed
+//
+// Each line is something that only a real card can confirm. The code names the line where it uses it.
+//
+//	M1   The answer to reset: the 23 bytes of a YubiKey 5 over USB.
+//	M2   The application identifier holds the serial number that the maker prints on the card, as eight
+//	     decimal digits, two in each byte (BCD), and the manufacturer 0006.
+//	M3   The combined object 6E comes with its own tag and length; so do 7A and 7F66. The simple objects,
+//	     7F21 and FC come as their value alone.
+//	M4   What 6E holds: 4F, 5F52, 7F66, 7F74 and 73, and in 73 the key information DE and a fourth entry, for
+//	     the attestation key, in the lists C5, C6 and CD.
+//	M5   The historical bytes 00 73 00 00 E0 05 90 00, which announce chaining and extended lengths, and a
+//	     largest command and answer of 3070 bytes.
+//	M6   An answer longer than a short command can take is cut and announced with 61xx.
+//	M7   A wrong PIN is 6982 and spends a try, a blocked one is 6983, and a right one puts the counter back.
+//	M8   A power cycle, and a new selection of the application, end every verification and the selection.
+//	     (Measured through PC/SC only: the user PIN does not survive a new opening of the card.)
+//	M9   Before the selection of the application every other command is 6D00.
+//	M10  A slot with no key: 6A88 for reading, signing, authenticating and attesting.
+//	M11  A generation writes no fingerprint and no generation time and leaves those that were there; it puts the
+//	     signature counter back to zero for the signature key.
+//	M12  A signature or an authentication without the PIN is refused at once, with no wait for a touch. (In
+//	     PIV the card waits first; the OpenPGP application was not measured.)
+//	M13  The attestation needs the verification 81, answers with no data and writes the certificate into the
+//	     object 7F21 of the key; a key that was loaded is not attested (6985).
+//	M14  The occurrences of 7F21 are 0 authentication, 1 decryption, 2 signature.
+//	M15  A touch setting that is fixed cannot be written: 6985.
+//	M16  The factory state: PIN 123456, Admin PIN 12345678, three tries each, no reset code, the user PIN good
+//	     for several signatures, RSA-2048 attributes in every slot, touch off.
+//	M17  A generation takes 500 ms, and every other command no time.
+//	M18  A write of the attributes of a slot that holds a key deletes the key, its fingerprint and its time.
+//	M19  A GET RESPONSE with nothing left to give is 6985.
+//
+// The attestation certificates are the model's own. They chain to no maker, and they hold no extension,
+// because the encoding of the maker's extensions is not measured.
+package openpgpcardtest
