@@ -5,7 +5,7 @@ sidebar:
   order: 13
 ---
 
-*Built so far: the restore check of a copy of the key directory of a person's own OpenPGP key, and its report file. Not built: the same check for a company's roots, the walk-through scripts and the notice of `status` that a check is due. This is the page that [record 0007](../decisions/0007-changing-and-losing-a-root.md) leaves for the command, the report and the scripts; the rest of the code is [issue #68](https://github.com/truvity/ritueel/issues/68) for the restore check and [issue #20](https://github.com/truvity/ritueel/issues/20) for the scripts: the adoption drill ([issue #48](https://github.com/truvity/ritueel/issues/48)), which is the lost-card drill, is part of M4, and the others come in M7. The ideas are taught in [The history](/learn/the-history/) and the guides [Back up and restore](/guides/back-up-and-restore/) and [Run a drill](/guides/run-a-drill/).*
+*Built so far: the restore check of a copy of the key directory of a person's own OpenPGP key, and its report file. Not built: the same check for a company's roots and the walk-through scripts. This is the page that [record 0007](../decisions/0007-changing-and-losing-a-root.md) leaves for the command, the report and the scripts; the rest of the code is [issue #68](https://github.com/truvity/ritueel/issues/68) for the restore check and [issue #20](https://github.com/truvity/ritueel/issues/20) for the scripts: the adoption drill ([issue #48](https://github.com/truvity/ritueel/issues/48)), which is the lost-card drill, is part of M4, and the others come in M7. The ideas are taught in [The history](/learn/the-history/) and the guides [Back up and restore](/guides/back-up-and-restore/) and [Run a drill](/guides/run-a-drill/).*
 
 A restore you have never practised is a hope. A drill is a practice run with a known start and a known end, on test keys, so that the first real run is not the first run. There are two kinds: a **check** that reads the real state and signs nothing, and a **walk-through** that runs ceremonies on test roots.
 
@@ -87,7 +87,7 @@ The report is one canonical JSON object ([the common rules](/reference/ceremony-
 | `steps` | Seven objects, one for each step: `{ "n", "name", "result", "started_at", "duration_ms", "reasons", "accepted" }`. `result` is `passed`, `failed` or `not-run`; `reasons` are the codes of a step that did not pass, and are left out for a step that passed; `accepted` is there, as `true`, for a `not-run` the holder accepted. A step that did not run has `duration_ms` 0. |
 | `outcome` | `passed`, `failed` or `incomplete` (nothing failed, something did not run and was not accepted). |
 
-The report holds no secret, no revocation signature, no path and no free text. It proves nothing by itself: anyone who can write into the bundle can write such a file. To know that a copy is whole, run the check again.
+The report holds no secret, no revocation signature, no path and no free text. It proves nothing by itself: anyone who can write into the bundle can write such a file. To know that a copy is whole, run the check again. `status` reads the reports for [the date when a drill is due](/reference/drill/#when-it-is-due).
 
 ## Walk-throughs
 
@@ -107,9 +107,9 @@ The drills, in the order they are built: the lost-card drill, which is the adopt
 
 ## When it is due
 
-Once a year, with the yearly ceremony, and after any change to where the bundle or the revocation signatures live. `status` raises a notice (exit code 10, kind `drill`) when the newest restore report is older than 13 months, or when there is none and a yearly ceremony has been recorded. The yearly rhythm is ritueel's own policy, chosen to match the yearly ceremony. The card check and the proof of life every six months are a rule of [record 0007](../decisions/0007-changing-and-losing-a-root.md) (rule 26) that no command runs yet; they are not drills, and the restore check stays yearly.
+Once a year, with the yearly ceremony, and after any change to where the bundle or the revocation signatures live. `status` raises a notice (exit code 10, kind `drill`) for a personal bundle, and it is not built for another bundle. The notice is `restore-check-old` when the clock is after the date 13 calendar months after the newest report that counts, `restore-check-missing` when none counts and the clock is after the date 13 calendar months after the adoption, `last-restore-check-not-passed` when a newer report for this key is `failed` or `incomplete`, and `drills-unreadable` when the folder `drills/` cannot be read: then no restore check is judged. With a clock more than 24 hours before the adoption no date is judged, and the finding is `clock-before-adoption` (critical). A report counts only when it is a valid report file, its outcome is `passed`, its `fingerprint` is the adopted key's, its `last_record_sha256` is a record of this bundle, and it did not finish after the clock. A report file proves nothing by itself: `status` speaks of the newest report file in the bundle, not of a good copy. The yearly rhythm is ritueel's own policy, chosen to match the yearly ceremony. The card check and the proof of life every six months are a rule of [record 0007](../decisions/0007-changing-and-losing-a-root.md) (rule 26) that no command runs yet; they are not drills, and the restore check stays yearly.
 
 ## Follow-ups
 
-- The restore check of a company's roots, and the notice of `status` for a drill ([issue #68](https://github.com/truvity/ritueel/issues/68)).
+- The restore check of a company's roots, and the `status` notice for a company's bundle ([issue #68](https://github.com/truvity/ritueel/issues/68)).
 - The drill scripts and the CI job ([issue #20](https://github.com/truvity/ritueel/issues/20)).

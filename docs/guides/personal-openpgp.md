@@ -23,7 +23,7 @@ You want to sign commits and releases, and maybe log in, with a key that cannot 
 3. **Store the revocation files** apart from the key directory and from each other, as in [Revoke a key](/guides/revoke-a-key/). Result: you can revoke the primary key even if the key directory is lost.
 4. **Make the daily subkey on the card.** Write the wanted card file of your daily card with `ritueel want`, name that card in the `card` member of the delegation `daily`, then run `ritueel apply`. Read the plan, type the first eight characters of its digest, type the card's PIN at the terminal, and open the key file as in step 2. Result: a subkey born on the card, bound by the primary key for about 13 months, with the card's attestation recorded.
 5. **Use the certificate.** `gpg --import` the certificate file of the newest trust set, then follow [Sign git commits and tags](/guides/openpgp-sign-git/) or [An authentication subkey for SSH](/guides/openpgp-ssh-authentication/). Result: `gpg` signs with the card.
-6. **Back up.** Copy the key directory to the second drive and commit the bundle. Run `ritueel check restore` on each copy ([the check](/reference/drill/#the-restore-check)). Result: you know each copy opens.
+6. **Back up.** After an adoption `apply` prints the next steps: make two copies of the key directory, check each with `ritueel check restore`, keep the original key until a copy has passed, commit the bundle, and run `ritueel status` ([the steps and the command line](/guides/after-a-ceremony/#what-ritueel-prints)). Result: you know each copy opens.
 
 ## If you already have a primary
 
@@ -54,7 +54,7 @@ Planned: a signing subkey and an authentication subkey are born on each day-to-d
 
 ## Every year
 
-`ritueel apply` is meant to renew what is due: to bind the subkey again for another 13 months and to extend the primary key. Neither is built: a subkey on a card is not built, and the end of the primary stays as it was set at the adoption. `ritueel status` is meant to warn at 60, 30 and 14 days before the binding ends, and at 6 months, 3 months and 30 days before the primary key does; it is not built.
+`ritueel apply` is meant to renew what is due: to bind the subkey again for another 13 months and to extend the primary key. Neither is built: a subkey on a card is not built, and the end of the primary stays as it was set at the adoption. `ritueel status` warns at 6 months, 3 months and 30 days before the adopted primary key ends. The warning at 60, 30 and 14 days before the binding ends is planned.
 
 ## Change your name or address
 

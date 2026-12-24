@@ -60,7 +60,7 @@ This order is built in `internal/ceremony` for a ceremony folder on a disk: the 
 
 ## The states of a ceremony folder
 
-A state is a fact on disk. Planned: the command `status ceremonies` and the History entry of [the local page](/reference/wizard/) will show it.
+A state is a fact on disk. Planned: the command `status ceremonies`, which is a usage error today, and the History entry of [the local page](/reference/wizard/) will show it.
 
 | State | On disk | Fact decided by |
 |---|---|---|
