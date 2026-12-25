@@ -132,6 +132,9 @@ type PlanOut struct {
 	CardBirths []CardBirth
 	// CardSetup is the member card_setup of the plan of the set-up of a card; nil for every other plan (see [MakeSetupPlan]).
 	CardSetup *files.CardSetup
+	// EncryptionKey is the member encryption_key of the plan of the make of an encryption key, whose signatures are BindSignatures; nil for every other
+	// plan (see [MakeEncryptionPlan]).
+	EncryptionKey *EncryptionMake
 }
 
 // MakePlan builds the plan of a Found for the first apply: it reads the clock once, asks the program
@@ -285,6 +288,9 @@ func ReadPlanOut(b []byte) (*PlanOut, error) {
 	case fp.CardSetup != nil:
 		// The member card_setup is the plan of the set-up of a card, the same way.
 		out, again, err = readSetupDoc(own)
+	case fp.EncryptionKey != nil:
+		// The member encryption_key is the plan of the make of an encryption key, the same way.
+		out, again, err = readEncryptionDoc(own)
 	case len(fp.Adoption) > 0:
 		// The member adoption is the plan of an adoption, which has its own members and its own rules.
 		out, again, err = readAdoptionDoc(own)

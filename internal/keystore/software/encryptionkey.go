@@ -38,6 +38,15 @@ const (
 	maxEncryptionKeyContent = 12 << 10
 )
 
+// encryptionKeyFrame is more than the bytes of the content beside the block: the other members and their values.
+const encryptionKeyFrame = 512
+
+// EncryptionKeyBlockFits reports whether a secret block of n bytes fits in the content of a backup file: the block,
+// one byte more for each of its line ends, which the content writes as two, and the other members.
+func EncryptionKeyBlockFits(n int) bool {
+	return n >= 0 && n <= maxEncryptionKeyContent && n+n/64+8+encryptionKeyFrame <= maxEncryptionKeyContent
+}
+
 // KeySecret is one secret of a backup file. Its value is held by a function, as for a [CardSecret], so that no verb of
 // the formatter shows it.
 type KeySecret struct{ value func() []byte }

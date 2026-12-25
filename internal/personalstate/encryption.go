@@ -31,6 +31,9 @@ type Encryption struct {
 	// Candidates are the backups that only closing records list since the newest completed make, oldest first, each
 	// once: a later make may finish one of them.
 	Candidates []*EncryptionKey
+	// Held is the number of backups that count towards [MaxEncryptionKeys]: every one that was listed once, a candidate that no later make
+	// finished included.
+	Held int
 }
 
 // CardLoaded says what a card was last loaded with, since its newest set-up.

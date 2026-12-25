@@ -271,6 +271,13 @@ func (r *run) planAgain() (*changeOp, error) {
 		}
 		op = b.op()
 		op.found, op.bound = f, b
+	case r.plan.MakesEncryptionKey() && f.MakesEncryptionKey():
+		e, err := makeEncryptionPlan(f, at)
+		if err != nil {
+			return nil, err
+		}
+		// the make step is not built: no run of a make reaches this
+		op = &changeOp{plan: e.out, key: e.key, found: f}
 	default:
 		return nil, refused(ReasonWantedChanged, "the bundle no longer asks for the change that the plan describes")
 	}
