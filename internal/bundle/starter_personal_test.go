@@ -39,7 +39,7 @@ person:
   address: ada@example.com       # your address; with the name it is the first user ID of your key
 policy:
   stores: [openpgp-card, software]
-  min_firmware: 5.7.0
+  min_firmware: 5.7.4
   pin_policy: [once, always]
   require_name_constraints: true
   validity_months: 13

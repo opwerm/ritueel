@@ -14,7 +14,7 @@ import (
 // policy of the bundle lists that store. The request of the test is made from the vector case of a PIV key, with
 // the store of its proof file changed; the vectors are not changed.
 
-const cardRefusalLine = "ritueel: refused: store-not-allowed (check 6: the store openpgp-card is not allowed for an x509-intermediate: its attestation shows no PIN or touch rule)\n"
+const cardRefusalLine = "ritueel: refused: store-not-allowed (check 6: the store openpgp-card is not allowed for an x509-intermediate: its attestation shows no PIN rule)\n"
 
 // The refusal has the nine results, so standard error holds the warning about the trust set and then the refusal.
 const cardRefusalStderr = trustSetStderrLine + cardRefusalLine

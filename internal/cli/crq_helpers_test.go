@@ -16,6 +16,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -81,7 +82,27 @@ func crqRead(t testing.TB, rel ...string) []byte {
 	return testrepo.Read(t, append([]string{"testdata"}, rel...)...)
 }
 
+// crqStaleVectors are the accepted cases of the set that check 7 refuses with proof-invalid: the certificate of the
+// key in each says nothing of the key. They wait for the next run of generate.py, with the list of the same cases in
+// internal/handoff/vectors_test.go (testdata/hand-off/README.md).
+var crqStaleVectors = []string{"pgp-openpgp-card-valid", "pgp-openpgp-card-authenticate"}
+
+// crqManifestOf reads the manifest, with the outcome of the cases of crqStaleVectors written as the checks give it.
 func crqManifestOf(t testing.TB) crqManifest {
+	t.Helper()
+	m := crqManifestAsWritten(t)
+	for i, c := range m.Requests {
+		if slices.Contains(crqStaleVectors, c.ID) {
+			if c.Expect != "accept" {
+				t.Fatalf("the manifest says %s for %s: it does not belong in the list of the stale cases", c.Expect, c.ID)
+			}
+			m.Requests[i].Expect, m.Requests[i].Reason = "refuse", string(handoff.CodeProofInvalid)
+		}
+	}
+	return m
+}
+
+func crqManifestAsWritten(t testing.TB) crqManifest {
 	t.Helper()
 	var m crqManifest
 	if err := json.Unmarshal(testrepo.Read(t, crqVectorsDir, "manifest.json"), &m); err != nil {

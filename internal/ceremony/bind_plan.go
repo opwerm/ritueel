@@ -208,6 +208,9 @@ func planOneBinding(ctx context.Context, f *Found, b bindWanted, in ChangeInputs
 		Delegation: d.Name, Request: stem, Store: string(proof.Store), Card: d.Card, Capability: params.Capability,
 		Fingerprint: pl.Fingerprint, Created: timeText(pl.Created), Ends: timeText(pl.Ends),
 	}
+	if proof.Store == handoff.StoreOpenPGPCard {
+		sub.Firmware, sub.Touch = verdict.Evidence.Firmware, verdict.Evidence.TouchPolicy
+	}
 	sig := BindSignature{
 		Kind: files.KindSubkeyBinding, Subject: stem, Key: f.Key.Fingerprint, SigType: sigTypeSubkeyBinding,
 		NotBefore: timeText(t), NotAfter: timeText(pl.Ends), TBSSHA256: hex.EncodeToString(pl.Digest[:]),
@@ -216,7 +219,7 @@ func planOneBinding(ctx context.Context, f *Found, b bindWanted, in ChangeInputs
 }
 
 // checkBindRequest runs the nine checks of the hand-off contract on a request, with the policy of the bundle, the wanted delegation and the adopted key
-// as the one primary, at the time of the ceremony.
+// as the one primary, at the time of the ceremony. The evidence of a key on a card is held to the serial number of the card file that the delegation names.
 func checkBindRequest(ctx context.Context, s *wanted.Settings, b bindWanted, in ChangeInputs, fk *openpgp.ForeignKey, t time.Time) (handoff.Verdict, error) {
 	primary, err := openpgp.AdoptedPrimaryKey(fk)
 	if err != nil {
@@ -232,7 +235,7 @@ func checkBindRequest(ctx context.Context, s *wanted.Settings, b bindWanted, in 
 	d := b.delegation
 	checker, err := handoff.New(handoff.Config{
 		Policy:     policy,
-		Delegation: &handoff.Delegation{Name: d.Name, Type: handoff.Type(d.Type), Root: d.Root, Capability: d.Capability},
+		Delegation: &handoff.Delegation{Name: d.Name, Type: handoff.Type(d.Type), Root: d.Root, Capability: d.Capability, CardSerial: b.card.SerialKey()},
 		Adopted:    primary,
 		Evidence:   in.Evidence,
 		Now:        func() time.Time { return t },

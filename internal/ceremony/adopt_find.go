@@ -23,9 +23,11 @@ const (
 )
 
 // personalFiles are the files of a personal bundle that Find keeps beyond the settings and the root files: the
-// delegations, whose names the plan leaves out, and the further user IDs when the file exists.
+// delegations, whose names the plan leaves out, the cards, which the delegations name, and the further user IDs when
+// the file exists.
 type personalFiles struct {
 	delegations []*wanted.Delegation
+	cards       []*wanted.Card
 	userIDs     *wanted.UserIDs
 	// dayErr is the fault of the day on which the key expires, when the files hold no other. Find refuses it unless the bundle holds its adoption.
 	dayErr error

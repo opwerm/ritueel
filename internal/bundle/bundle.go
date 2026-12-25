@@ -103,7 +103,8 @@ func (b *Bundle) Request(stem string) (*handoff.Request, error) {
 // Checker makes the [handoff.Checker] of the bundle: the policy of ritueel.yaml, the roots and the OpenPGP
 // primaries of the newest trust set and the delegation named. A name of "" is no delegation: the checker then
 // does not run the rules that belong to one, and says so in its verdict. A name is read from want/delegations
-// with the wanted root file that it names, which must exist and be of the kind its type needs. The evidence
+// with the wanted root file that it names, which must exist and be of the kind its type needs, and with the file
+// of the card when it names one: the evidence is then held to the serial number of that card. The evidence
 // verifiers and the clock are the caller's. It returns the delegation too (nil for none). It reads no other
 // wanted file.
 //
@@ -134,6 +135,11 @@ func (b *Bundle) Checker(name string, now func() time.Time, evidence map[handoff
 	if err != nil {
 		return nil, nil, err
 	}
+	if cfg.Delegation != nil {
+		if cfg.Delegation.CardSerial, err = cardSerialOf(b.fsys, d); err != nil {
+			return nil, nil, err
+		}
+	}
 	if takesPrimaries(d) {
 		if cfg.Primaries, err = b.primariesOf(n, false); err != nil {
 			return nil, nil, err
@@ -144,6 +150,25 @@ func (b *Bundle) Checker(name string, now func() time.Time, evidence map[handoff
 		return nil, nil, err
 	}
 	return c, d, nil
+}
+
+// cardSerialOf returns the serial number of the card that the delegation names, from the file of that card, in
+// the form that [handoff.Delegation.CardSerial] takes. It is "" when the delegation names no card, as in every
+// bundle that is not personal. A card file that is missing or refused is an error, and never a card that is not
+// compared.
+func cardSerialOf(fsys fsx.FS, d *wanted.Delegation) (string, error) {
+	if d.Card == "" {
+		return "", nil
+	}
+	card, err := wanted.LoadCard(fsys, d.Card)
+	if err != nil {
+		return "", err
+	}
+	serial := card.SerialKey()
+	if serial == "" {
+		return "", errors.New("bundle: the card file of the delegation has no serial number")
+	}
+	return serial, nil
 }
 
 // takesPrimaries tells whether the checker is given the OpenPGP primaries beside the delegation d: with no

@@ -354,6 +354,10 @@ type Slot struct {
 	// PIVExtensions makes an OpenPGP-card key certificate carry the four extensions of a slot certificate.
 	// A slot certificate always carries them, unless they are omitted.
 	PIVExtensions bool
+	// Card, when it is not nil, makes an OpenPGP-card key certificate carry these extensions of the maker's
+	// OpenPGP arc ([CardFieldsOf]). Without it the certificate has none, and package openpgpcard refuses it; a
+	// test of the chain alone needs none.
+	Card *CardFields
 	// Tweak, when it is not nil, is called with the template of the certificate after the fields above were
 	// written into it and before it is signed: it may add an extension, set RawSubject, change the validity
 	// or the SignatureAlgorithm.
@@ -443,6 +447,9 @@ func (m *Maker) chain(t testing.TB, applet attest.Applet, key crypto.PublicKey, 
 		NotAfter:        m.now.AddDate(1, 0, 0),
 		ExtraExtensions: s.extensions(withDefaults),
 	}
+	if s.Card != nil {
+		tmpl.ExtraExtensions = append(tmpl.ExtraExtensions, s.Card.Extensions()...)
+	}
 	if s.Tweak != nil {
 		s.Tweak(tmpl)
 	}
@@ -472,8 +479,8 @@ func (m *Maker) PIVChain(t testing.TB, key crypto.PublicKey, s Slot) (leaf, toke
 }
 
 // OpenPGPChain returns the DER of the key's certificate and of the token's certificate for key, for the
-// OpenPGP applet. The key's certificate has no extension unless s.PIVExtensions is set or a raw value is
-// given.
+// OpenPGP applet. The key's certificate has no extension unless s.Card or s.PIVExtensions is set or a raw value
+// is given.
 func (m *Maker) OpenPGPChain(t testing.TB, key crypto.PublicKey, s Slot) (leaf, token []byte) {
 	t.Helper()
 	return m.chain(t, attest.AppletOpenPGP, key, s)
@@ -504,10 +511,24 @@ func (m *Maker) PIVEvidence(t testing.TB, key crypto.PublicKey, s Slot) []byte {
 
 // OpenPGPEvidence returns the evidence member of an openpgp-card proof, as JSON: a key certificate with
 // the subject "YubiKey OPGP Attestation SIG" and no extension, and the token's certificate of the OpenPGP
-// applet.
+// applet. Its chain is good, and package openpgpcard refuses it because it says nothing of the key;
+// [Maker.CardEvidence] is what a card gives.
 func (m *Maker) OpenPGPEvidence(t testing.TB, key crypto.PublicKey) []byte {
 	t.Helper()
 	return m.OpenPGPEvidenceWith(t, key, Slot{})
+}
+
+// CardEvidence returns the evidence member of an openpgp-card proof, as JSON, for the subkey at the start of
+// the file: a certificate of the subkey's key with the extensions of [CardFieldsOf], changed by change when it
+// is not nil, and the subject of the signature key.
+func (m *Maker) CardEvidence(t testing.TB, subkeyFile []byte, change func(s *Slot)) []byte {
+	t.Helper()
+	fields := CardFieldsOf(t, subkeyFile)
+	s := Slot{Card: &fields}
+	if change != nil {
+		change(&s)
+	}
+	return m.OpenPGPEvidenceWith(t, subkeyKey(t, subkeyFile), s)
 }
 
 // OpenPGPEvidenceWith is [Maker.OpenPGPEvidence] for a key certificate that s describes.

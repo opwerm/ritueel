@@ -169,7 +169,7 @@ type Policy struct {
 	// listed is refused.
 	Stores []Store
 	// MinFirmware is the oldest firmware of a YubiKey that is accepted, three numbers separated by
-	// periods ("5.7.0"). It is required, and the numbers are compared as numbers.
+	// periods ("5.7.4"). It is required, and the numbers are compared as numbers.
 	MinFirmware string
 	// PINPolicies are the PIN policies that are allowed, at least one. A PIV key with another policy is
 	// refused.
@@ -200,6 +200,17 @@ type Delegation struct {
 	// that type and empty for any other ([New]); a request of that type must have exactly this one capability
 	// (check 9).
 	Capability string
+	// CardSerial is the serial number of the card that an openpgp-subkey delegation names, in decimal with no
+	// leading zero, from the wanted file of the card. A request whose evidence comes from a token is refused
+	// when the evidence holds another serial number, or none (check 9); a software key has no evidence, and
+	// nothing is compared. It is empty when the delegation names no card, and then no card is compared: the
+	// caller says so to the person ([Evidence.Serial] holds what the evidence says).
+	CardSerial string
+	// Touch is the touch setting that an openpgp-subkey delegation asks for: "on", "off" or "cached". The
+	// evidence must then show that setting (check 9), and one that cannot be changed counts as the same
+	// setting. It is empty when the delegation asks for none, and then the touch setting is only reported. No
+	// wanted file can ask for one yet, so every caller leaves it empty.
+	Touch string
 	// Use is the use of an ssh-ca-key delegation, user or host. Not read here.
 	Use string
 	// KMSReadRoles maps an account id to the ARN of the read-only role to assume. It is read by the
@@ -240,9 +251,13 @@ type Evidence struct {
 	Unprotected bool
 	// Firmware is the firmware of the token, "5.8.0". Empty when the store gives none.
 	Firmware string
+	// Serial is the serial number of the token, in decimal with no leading zero. Empty when the store gives none.
+	Serial string
 	// PINPolicy is the PIN policy of a PIV key. Empty for any other store.
 	PINPolicy PINPolicy
-	// TouchPolicy is recorded and never enforced by the reference policy.
+	// TouchPolicy is the touch policy of a PIV key (never, always or cached) or the touch setting of a key on
+	// an OpenPGP card (off, on or cached, with ", fixed" when it cannot be changed). It is recorded, and it is
+	// compared only when the delegation asks for one ([Delegation.Touch]).
 	TouchPolicy string
 	// SignPrincipals are the principals of every statement of a KMS key policy that allows kms:Sign.
 	SignPrincipals []Principal

@@ -21,7 +21,7 @@ person:
   address: ben@example.com
 policy:
   stores: [openpgp-card, software]
-  min_firmware: 5.7.0
+  min_firmware: 5.7.4
   pin_policy: [once, always]
   require_name_constraints: true
   validity_months: 13
@@ -91,7 +91,7 @@ Not built, apart from the binding. `apply` does this in one ceremony, in this or
 
 - **The plan** holds the card's serial and slot, the creation time of the subkey, the validity of the binding and the number of touches. The subkey is a birth, so the binding is a derived signature ([record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md)). The person confirms by typing the first eight characters of the plan digest, as always.
 - **The birth.** The attempt is written; the card makes the key on its OpenPGP applet and the back-signature, after the user PIN is verified at the terminal.
-- **The attestation.** The card's attestation of the key is read with the maker's command (`80 FB 01 00` on a YubiKey) and checked against the attestation bundle ([cards](/reference/cards/#the-attestation-bundle)). Until the encoding of the extensions under `1.3.6.1.4.1.41482.5` is measured, the key is recorded as attested and no PIN or touch policy is enforced from it.
+- **The attestation.** The card's attestation of the key is read with the maker's command (`80 FB 01 00` on a YubiKey) and checked against the attestation bundle ([cards](/reference/cards/#the-attestation-bundle)). The extensions of the certificate are read and held to the subkey and to the card file, as for [a request from a card](/reference/hand-off-contract/#openpgp-card). The attestation says nothing of a PIN rule, so none is enforced from it.
 - **The binding.** The primary's key file is opened as [record 0002](../decisions/0002-where-a-key-lives.md) says, and the primary binds the subkey. The fingerprint is shown first.
 
   The binding itself is built, and a ceremony that adds [a subkey made elsewhere](/reference/personal-openpgp/#adding-a-subkey-made-elsewhere) uses it. The primary may be RSA-4096, Ed25519 or P-384; the subkey is P-384. The primary signs with its own algorithm and SHA-384, and the subpackets are those of [the contract](/reference/hand-off-contract/#what-comes-back). The subkey ends 13 calendar months after the ceremony. The subkey and its binding are added at the end of the certificate, and every byte before them stays. A certificate of another primary is refused, and so is one that already has the key as a subkey, revoked or not.
@@ -199,7 +199,10 @@ requests/daily/daily.proof.json      the proof file of the hand-off contract
 requests/daily/daily.subkey.pgp      the public subkey and its back-signature
 ```
 
-Proposed: the request has the name of its delegation, and nothing else joins the two. The request is held to all the checks of [the contract](/reference/hand-off-contract/#what-the-certifier-checks-1), with the adopted key as the one primary. A request with the store `software` or `openpgp-card` can be bound, and `policy.stores` must list that store. A card's request is held to its evidence: the chain must end in the maker's root that ritueel carries ([the attestation bundle](/reference/cards/#the-attestation-bundle)), and attest the key of the request. The delegation still names a card, and nothing proves that the key is on that very card. For a `software` request, the plan says that the private key is in a file.
+Proposed: the request has the name of its delegation, and nothing else joins the two. The request is held to all the checks of [the contract](/reference/hand-off-contract/#what-the-certifier-checks-1), with the adopted key as the one primary. `policy.stores` must list the store of the request, `openpgp-card` or `software`:
+
+- **`openpgp-card`** (decided on 2026-12-25). The evidence is checked against the maker certificates that the program carries. The card must have made the key itself, its fingerprint and creation time must be those of the subkey, the firmware must be 5.7.4 or newer and not older than `policy.min_firmware`, and the serial number must be that of the card file that the delegation names. A key on any other card, however genuine, is refused with `policy`, and the message prints no serial number. The plan shows the firmware and the touch setting, and lists the card file among the wanted files. The touch setting is held to the one that the delegation asks for; the delegation file has no member for that yet, and until it has one the setting is shown only.
+- **`software`.** The delegation still names a card: the plan says that the private key is in a file and that nothing proves it is on that card.
 
 `ritueel apply --plan-only` makes the plan, `ritueel apply --key-dir DIR` makes it and runs it, and `ritueel apply PLAN --key-dir DIR` runs a saved plan. One ceremony adds the subkeys of every request that is ready. The plan shows the fingerprint of each subkey, to compare with what its maker shows. It names the trust set that it follows, the digest of the exact bytes of each signature, and what it leaves out:
 
