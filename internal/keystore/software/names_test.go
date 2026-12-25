@@ -120,7 +120,7 @@ func TestEveryCodeHasOneSentinelAndAnErrorThatWrapsNoneHasNoCode(t *testing.T) {
 	want := map[error]string{
 		ErrKeyDir: "key-dir", ErrKeyExists: "key-exists", ErrKeyFile: "key-file", ErrWrongMode: "key-file-mode",
 		ErrPassphrase: "passphrase", ErrWrongPassphrase: "passphrase-wrong", ErrNotBuilt: "not-built",
-		ErrSealedFile: "sealed-secret-wrong",
+		ErrSealedFile: "sealed-secret-wrong", ErrBackupFile: "backup-wrong",
 	}
 	seen := map[string]bool{}
 	for err, code := range want {
@@ -158,7 +158,7 @@ func TestEveryCodeHasOneSentinelAndAnErrorThatWrapsNoneHasNoCode(t *testing.T) {
 }
 
 func TestEverySentinelTextIsFixedWordsWithNoPathAndNoPercent(t *testing.T) {
-	for _, err := range []error{ErrParams, ErrKeyDir, ErrKeyExists, ErrKeyFile, ErrWrongMode, ErrPassphrase, ErrWrongPassphrase, ErrNotBuilt, ErrSealedFile, sealedPassphrase{}, errSignature, errLabel} {
+	for _, err := range []error{ErrParams, ErrKeyDir, ErrKeyExists, ErrKeyFile, ErrWrongMode, ErrPassphrase, ErrWrongPassphrase, ErrNotBuilt, ErrSealedFile, ErrBackupFile, sealedPassphrase{}, errSignature, errLabel} {
 		text := err.Error()
 		if !strings.HasPrefix(text, "software: ") || strings.ContainsAny(text, "/\\%") {
 			t.Errorf("%q", text)

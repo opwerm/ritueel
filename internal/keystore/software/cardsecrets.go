@@ -1,15 +1,12 @@
 package software
 
 import (
-	"bytes"
 	"crypto/subtle"
-	"errors"
 	"fmt"
 	"io"
 
 	"ritueel.id/ritueel/internal/canonjson"
 	"ritueel.id/ritueel/internal/fsx"
-	"ritueel.id/ritueel/internal/strictjson"
 	"ritueel.id/ritueel/internal/wanted"
 )
 
@@ -45,7 +42,7 @@ type CardSecret struct {
 
 // NewCardSecret makes a secret. It takes over value: [CardSecret.Wipe] clears that slice.
 func NewCardSecret(application, name string, value []byte) CardSecret {
-	return CardSecret{Application: application, Name: name, value: func() []byte { return value }}
+	return CardSecret{Application: application, Name: name, value: held(value)}
 }
 
 // Value is the slice of the secret, not a copy of it. It is nil for the zero value.
@@ -174,24 +171,9 @@ func (c *CardSecrets) encode() ([]byte, error) {
 // parseCardSecrets reads the content strictly: canonical JSON of version 1 with every member, no
 // other member, and the values of the forms of [CardSecrets.check].
 func parseCardSecrets(data []byte) (*CardSecrets, error) {
-	// No text of the JSON packages is repeated: it can quote the content.
-	n, ok, err := strictjson.PeekInt(data, "version", maxCardSecretsContent)
-	switch {
-	case err != nil:
-		return nil, refuse(ErrSealedFile, "the content is not the JSON of the page")
-	case !ok:
-		return nil, refuse(ErrSealedFile, "the content has no version")
-	case n != CardSecretsVersion:
-		return nil, refuse(ErrSealedFile, "the content is of another version")
-	}
 	var j cardSecretsJSON
-	if err := strictjson.Unmarshal(data, &j, strictjson.Options{MaxBytes: maxCardSecretsContent}); err != nil {
-		return nil, refuse(ErrSealedFile, "the content has an unknown or a repeated member, or a wrong type")
-	}
-	canonical, err := canonjson.Canonicalize(data)
-	defer clear(canonical)
-	if err != nil || !bytes.Equal(canonical, data) {
-		return nil, refuse(ErrSealedFile, "the content is not canonical JSON")
+	if err := parseSealed(ErrSealedFile, data, CardSecretsVersion, maxCardSecretsContent, &j); err != nil {
+		return nil, err
 	}
 	if j.Type != cardSecretsType {
 		return nil, refuse(ErrSealedFile, "the content is not of the type card-secrets")
@@ -207,37 +189,10 @@ func parseCardSecrets(data []byte) (*CardSecrets, error) {
 	return c, nil
 }
 
-// sealedPassphrase is the error of a sealed file that did not open: it is an
-// [ErrWrongPassphrase] with words of its own, which do not speak of a key file.
-type sealedPassphrase struct{}
-
-func (sealedPassphrase) Error() string {
-	return "software: the sealed file did not open with this passphrase"
-}
-
-func (sealedPassphrase) Is(target error) bool { return target == ErrWrongPassphrase }
-
-// asSealed gives a refusal of the age reader of key files the words of a sealed file.
-func asSealed(err error) error {
-	switch {
-	case errors.Is(err, ErrWrongPassphrase):
-		return sealedPassphrase{}
-	case errors.Is(err, ErrKeyFile):
-		return refuse(ErrSealedFile, "the file is damaged, or its header is not exactly one scrypt stanza of the page")
-	}
-	return err
-}
-
 // CheckCardSecretsFile looks at the size and the header of a sealed file, as for a key file,
 // before a passphrase is asked. No scrypt runs.
 func CheckCardSecretsFile(file []byte) error {
-	if len(file) > MaxCardSecretsFileSize {
-		return refuse(ErrSealedFile, "the file is longer than %d bytes", MaxCardSecretsFileSize)
-	}
-	if err := inspectHeader(file); err != nil {
-		return asSealed(err)
-	}
-	return nil
+	return checkSealedFile(ErrSealedFile, file, MaxCardSecretsFileSize)
 }
 
 // SealCardSecrets returns the bytes of the sealed file of c: an age file, binary, with one scrypt
@@ -257,7 +212,7 @@ func SealCardSecrets(pass []byte, c *CardSecrets) ([]byte, error) {
 	defer clear(data)
 	file, err := sealScrypt(pass, data)
 	if err != nil {
-		return nil, asSealed(err)
+		return nil, asSealed(ErrSealedFile, err)
 	}
 	return file, nil
 }
@@ -274,21 +229,13 @@ func OpenCardSecrets(pass, file []byte, check func(*CardSecrets) error) (*CardSe
 	if err := CheckCardSecretsFile(file); err != nil {
 		return nil, err
 	}
-	if err := CheckPassphrase(pass); err != nil {
+	data, err := openSealed(ErrSealedFile, pass, file, maxCardSecretsContent)
+	if err != nil {
 		return nil, err
 	}
-	r, err := openScrypt(pass, file)
-	if err != nil {
-		return nil, asSealed(err)
-	}
-	buf := make([]byte, maxCardSecretsContent+1)
-	defer clear(buf)
-	n, err := readPayload(r, buf)
-	if err != nil {
-		return nil, asSealed(err)
-	}
+	defer clear(data[:cap(data)])
 	// The reader of the content refuses one that is longer than maxCardSecretsContent.
-	c, err := parseCardSecrets(buf[:n])
+	c, err := parseCardSecrets(data)
 	if err != nil {
 		return nil, err
 	}
