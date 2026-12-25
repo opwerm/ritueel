@@ -231,7 +231,7 @@ The card check above runs every six months, with a proof of life, between the ye
 
 ## Setting up the Admin PIN
 
-`apply` sets a random OpenPGP Admin PIN on a `day-to-day` or `rehearsal` card whose card file lists `openpgp`, and seals it in the bundle ([record 0003](../decisions/0003-root-cards.md), rules 14, 15 and 23). The set-up does not change the user PIN, and does not switch off OTP (record 0003, rule 16).
+`apply` sets a random OpenPGP Admin PIN on a `day-to-day` or `rehearsal` card whose card file lists `openpgp`, and seals it in the bundle ([record 0003](../decisions/0003-root-cards.md), rules 14, 15 and 23). The set-up does not change the user PIN, and does not switch off OTP (record 0003, rule 16). It worked on a real card with firmware 5.8.0, also after a stopped run ([measured 2026-12-25](../research/yubikey-openpgp-card-set-up-2026-12-25.md)).
 
 ### When a card is set up
 
