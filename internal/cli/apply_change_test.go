@@ -179,16 +179,15 @@ func TestAKeyThatHasEndedIsExtendedByTheLaterCeremonyThroughTheCommand(t *testin
 
 // What the command line of a later ceremony refuses, with the exit code of each, and nothing written.
 func TestTheCommandLineOfALaterCeremony(t *testing.T) {
-	c := acNew(t, acAdopt(t, exporttest.P384))
+	c := acNew(t, crSetUp(t)) // the card day is set up, so that nothing is due
+	c.now = c.now.Add(time.Minute)
 	importFile := aiExport(t, "key.gpg", []byte("not read"))
 	if r := c.do("apply", "--plan-only", "--import", importFile); r.code != ExitUsage || !strings.Contains(r.stderr, "holds its adopted key already") {
 		t.Errorf("--import with nothing to do: (%d, %q)", int(r.code), r.stderr)
 	}
-	// a delegation with no request is left out, and the command says why; its card, which is not set up, is planned when nothing else is due
-	c.put("want/cards/day-later.yaml", "version: 1\nserial: \"1009\"\nkind: day-to-day\napplications: [openpgp]\n")
-	c.put("want/delegations/later.yaml", "version: 1\ntype: openpgp-subkey\nroot: openpgp\ncapability: sign\ncard: day-later\n")
-	if r := c.do("apply", "--plan-only"); r.code != ExitOK || !strings.Contains(r.stderr, "sets up the card day-later") ||
-		!strings.Contains(r.stderr, "leaves out delegations/later: no request with the name of this delegation stands in requests/") {
+	// a delegation with no request is left out, and the command says why
+	c.put("want/delegations/later.yaml", "version: 1\ntype: openpgp-subkey\nroot: openpgp\ncapability: sign\ncard: day\n")
+	if r := c.do("apply", "--plan-only"); r.code != ExitOK || r.stdout != nothingToApply+"left out delegations/later: no request with the name of this delegation stands in requests/, so there is no subkey to bind\n" {
 		t.Errorf("a delegation with no request: (%d, %q, %q)", int(r.code), r.stdout, r.stderr)
 	}
 	c.now = c.now.Add(time.Second)
