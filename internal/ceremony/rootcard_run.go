@@ -29,6 +29,7 @@ type RootCard interface {
 	Look(ctx context.Context) (rootcard.State, error)
 	ChangePUK(ctx context.Context, current, next []byte) (rootcard.Outcome, error)
 	ResumePUK(ctx context.Context, next, current []byte) (rootcard.Found, rootcard.Outcome, error)
+	ProvePUK(ctx context.Context, puk []byte) (rootcard.PUKState, error)
 	ChangeManagementKey(ctx context.Context, current, next []byte) (rootcard.Outcome, error)
 	ProveManagementKey(ctx context.Context, key []byte) error
 	FindManagementKey(ctx context.Context, next, current []byte) (rootcard.Found, error)

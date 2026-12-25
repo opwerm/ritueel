@@ -450,6 +450,87 @@ func TestRootCardRunWithAWrongPresentPUKSendsNothingElse(t *testing.T) {
 	rrTwoTries(t, err)
 }
 
+// rrSilent is a card that does not say whether its PUK is the factory one.
+type rrSilent struct{ ceremony.RootCard }
+
+func (c rrSilent) Look(ctx context.Context) (rootcard.State, error) {
+	st, err := c.RootCard.Look(ctx)
+	var unsaid rootcard.Answer
+	st.PUK.Factory = unsaid
+	return st, err
+}
+
+func TestRootCardRunThatFinishesNeverSendsTheFactoryPUKToACardWithItsOwn(t *testing.T) {
+	// The first run stops with the card at its own PUK, or with the new one after the factory one; the run that finishes is answered with Enter.
+	stopped := func(t *testing.T, o rootcardtest.Options, at rootcardtest.Command, who *rrPerson) *rrW {
+		t.Helper()
+		w := rrNew(t, o)
+		w.card.PullBefore(rootcardtest.Point{Command: at})
+		p, _, err := w.adopt(who)
+		var stop *ceremony.StoppedError
+		if !errors.As(err, &stop) {
+			t.Fatal(err)
+		}
+		w.card.Insert()
+		w.suCloseStopped(p.Name)
+		return w
+	}
+	own := func(t *testing.T) *rrW {
+		return stopped(t, rootcardtest.Options{PUK: rrOwn}, rootcardtest.ChangeReference, &rrPerson{pass: rrPass, puk: rrOwn})
+	}
+
+	t.Run("its own PUK", func(t *testing.T) {
+		w := own(t)
+		sent := w.card.Received(rootcardtest.ChangeReference)
+		_, _, err := w.adopt(rrSomeone())
+		w.stopped("Enter by mistake", err, ceremony.StepSetPUK, "neither the new PUK nor the factory one",
+			"so it has another PUK", "one try of its PUK was spent", "change the PUK that the card has to itself",
+			"if the card refuses it, stop: one try is left", "and type that PUK, not Enter")
+		if n := w.card.Received(rootcardtest.ChangeReference) - sent; n != 1 || w.card.State().PUK.TriesLeft != 2 || !w.card.PUKIs([]byte(rrOwn)) {
+			t.Errorf("sent %d, state %+v", n, w.card.State())
+		}
+	})
+	t.Run("the answer is lost", func(t *testing.T) {
+		w := own(t)
+		w.card.PullAfter(rootcardtest.Point{Command: rootcardtest.ChangeReference})
+		sent := w.card.Received(rootcardtest.ChangeReference)
+		_, _, err := w.adopt(rrSomeone())
+		w.stopped("lost", err, ceremony.StepSetPUK, "not known whether the card has the new PUK")
+		rrPUKWords(t, err.Error())
+		if n := w.card.Received(rootcardtest.ChangeReference) - sent; n != 1 {
+			t.Errorf("sent %d", n)
+		}
+	})
+	t.Run("the new one after the factory one", func(t *testing.T) {
+		w := stopped(t, rootcardtest.Options{}, rootcardtest.SetManagementKey, rrSomeone())
+		sent := w.card.Received(rootcardtest.ChangeReference)
+		_, done, err := w.adopt(rrSomeone())
+		w.adopted("finished", done, err)
+		if n := w.card.Received(rootcardtest.ChangeReference) - sent; n != 1 {
+			t.Errorf("sent %d", n)
+		}
+	})
+	t.Run("a card that does not say", func(t *testing.T) {
+		w := own(t)
+		sent := w.card.Received(rootcardtest.ChangeReference)
+		w.now = w.now.Add(time.Hour)
+		p, found := w.rcPlan()
+		w.ride = func(in *ceremony.RunIn) {
+			in.RootCard = w.input(rrSomeone())
+			open := in.RootCard.Open
+			in.RootCard.Open = func(ctx context.Context, serial uint32, row int) (ceremony.RootCard, error) {
+				c, err := open(ctx, serial, row)
+				return rrSilent{c}, err
+			}
+		}
+		_, err := w.run(p, found)
+		w.stopped("silent", err, ceremony.StepSetPUK, "refused both the new PUK")
+		if n := w.card.Received(rootcardtest.ChangeReference) - sent; n != 2 {
+			t.Errorf("sent %d", n)
+		}
+	})
+}
+
 // rrPUKWords holds the words of a stop about the PUK to what is known: a card whose PUK is not known is never told to have the one of before,
 // and no PUK is sent to it with another tool.
 func rrPUKWords(t *testing.T, msg string) {

@@ -362,6 +362,14 @@ func TestTheNotesOfARootCardThroughTheCommandAreSaidBesideAnotherPlan(t *testing
 			strings.Count(r.stderr, refused) != 1 {
 			t.Errorf("%s: (%d, %q)", name, int(r.code), r.stderr)
 		}
+		if strings.Contains(r.stdout, "root-a") || strings.Contains(r.stdout, "root-b") {
+			t.Errorf("%s: standard output holds a note: %q", name, r.stdout)
+		}
+		// the direct run confirms with a digest of the plan, so the refusal of a wrong one comes where a person is asked
+		if asked := strings.Index(r.stderr, "not confirmed"); name == "the direct" &&
+			(asked < 0 || strings.Index(r.stderr, waits) > asked || strings.Index(r.stderr, refused) > asked) {
+			t.Errorf("%s: the notes do not stand before the confirmation: %q", name, r.stderr)
+		}
 	}
 }
 
