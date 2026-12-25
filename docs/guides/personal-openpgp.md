@@ -88,7 +88,7 @@ You need a test bundle with its adopted key and key directory ([Drill](#drill) s
 6. **Touch the card when ritueel asks.** Result: the key is born on the card, its attestation is checked, the request stands in `requests/daily/`, and your primary key binds it. The new certificate is in the newest trust set.
 7. **Check.** Run `ritueel --dir DIR check history`. Then follow the next steps that `apply` printed.
 
-**If a run stops or is killed**, unplug the card first: it may stay verified until it loses power. Then run `ritueel status`, which gives the name of the ceremony, and `ritueel close NAME --reason "<why>"`. Then make a plan and run it again. A request that stands is bound with no new key. A half-made key on the card is named in the new plan and replaced.
+**If a run stops or is killed**, unplug the card first: it may stay verified until it loses power. Then run `ritueel status`, which gives the name of the ceremony, and `ritueel close NAME --reason "<why>"`. Then make a plan and run it again. A request that stands is bound with no new key, so do not rename its delegation. A half-made key on the card is named in the new plan and replaced.
 
 ## Every year
 

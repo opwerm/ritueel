@@ -54,6 +54,54 @@ func TestASlotThatACompletedCeremonyTookHasNoLostKeyLeft(t *testing.T) {
 	}
 }
 
+// A closed attempt that bore a key took the slot too: what an attempt before it may have left there is gone.
+func TestASlotThatALaterClosedAttemptTookHasNoLostKeyLeft(t *testing.T) {
+	t.Parallel()
+	w, _ := cdOne(t)
+	cbStopped(w)
+	w.now = w.now.Add(time.Hour)
+	key := strings.Repeat("cd", 32)
+	second := cbStopped(w, cbLine("openpgp-sign", "signature", key))
+	w.now = w.now.Add(time.Hour)
+	p, _ := w.mustPlan()
+	b := p.CardBirths[0]
+	if len(b.Unjournaled) != 0 || !slices.Equal(b.Destroys, []ceremony.OldKey{{Ceremony: second, PublicKeySHA256: key}}) {
+		t.Errorf("the plan: %+v", b)
+	}
+}
+
+// A request that stands keeps its key when its delegation gets another name: no plan destroys it.
+func TestTheKeyOfAStandingRequestIsNotDestroyedUnderAnotherName(t *testing.T) {
+	t.Parallel()
+	w, k := cdTwo(t)
+	k.lost = 2
+	p, found := w.mustPlan()
+	if _, err := w.run(p, found); err == nil {
+		t.Fatal("the run went through")
+	}
+	if out := w.close(p.Name); out.code != cgOK {
+		t.Fatalf("close: %d %s", out.code, out.stderr)
+	}
+	k.lost = 0
+	w.now = w.now.Add(time.Hour)
+	wants := filepath.Join(w.dir(), "want", "delegations")
+	if err := os.Rename(filepath.Join(wants, "daily.yaml"), filepath.Join(wants, "other.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	_, _, err := w.plan()
+	cgRefused(t, "another name", err, ceremony.ReasonSlotOccupied)
+	if err == nil || !strings.Contains(err.Error(), "would destroy the key of the request requests/daily") {
+		t.Errorf("the words: %v", err)
+	}
+	if err := os.Rename(filepath.Join(wants, "other.yaml"), filepath.Join(wants, "daily.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	p, _ = w.mustPlan()
+	if len(p.CardBirths) != 1 || p.Bindings.Subkeys[0].Fingerprint == "" {
+		t.Errorf("the name put back: %+v", p.Bindings)
+	}
+}
+
 // A stop at the second key leaves the request of the first, and the next run binds it with no new key.
 func TestAStopAtTheSecondKeyLeavesTheFirstRequest(t *testing.T) {
 	t.Parallel()

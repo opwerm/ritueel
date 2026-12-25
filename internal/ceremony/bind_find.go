@@ -128,6 +128,9 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 			if err != nil {
 				return nil, err
 			}
+			if err := refuseKeyOfRequest(fsys, requests, d, birth); err != nil {
+				return nil, err
+			}
 			found.Applies = append(found.Applies, Change{Change: changeBind, Object: object})
 			found.binds = append(found.binds, bindWanted{delegation: d, card: card, birth: birth})
 		default:

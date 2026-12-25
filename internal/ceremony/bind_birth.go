@@ -92,8 +92,8 @@ type cardBirth struct {
 }
 
 // findBirth is the birth of the delegation d, which has the member touch and no request, on its card: what the closed attempts of the bundle say of the
-// slot. chain are the records of the history in their order. A closed attempt with no line of its key counts only while no completed ceremony after it
-// bore a key in that place: such a birth took the slot, so a key that the attempt may have left there is gone.
+// slot. chain are the records of the history in their order. A closed attempt with no line of its key counts only while no ceremony after it, completed
+// or closed, bore a key in that place: such a birth took the slot, so a key that the attempt may have left there is gone.
 func findBirth(fsys fsx.FS, card *wanted.Card, facts *personalstate.Facts, chain []history.CeremonyInfo, bound map[string]bool, d *wanted.Delegation) (*cardBirth, error) {
 	if birthSlots[d.Capability] == "" {
 		return nil, errors.New("a card makes no key with the capability of a delegation, so no plan is made")
@@ -115,11 +115,44 @@ func findBirth(fsys fsx.FS, card *wanted.Card, facts *personalstate.Facts, chain
 				b.destroys = append(b.destroys, OldKey{Ceremony: closed.Ceremony, PublicKeySHA256: digest})
 			}
 		}
+		if len(lines) > 0 {
+			b.unjournaled = nil
+		}
 		if planned && len(lines) == 0 && i >= superseded {
 			b.unjournaled = append(b.unjournaled, closed.Ceremony)
 		}
 	}
 	return b, nil
+}
+
+// refuseKeyOfRequest refuses a birth that would destroy the key of a request that stands under another name: the folder requests/<name>/ is bound with no new
+// key by the delegation of its name. A request whose subkey cannot be read is no reason to keep a key, since nothing can bind it.
+func refuseKeyOfRequest(fsys fsx.FS, requests []string, d *wanted.Delegation, b *cardBirth) error {
+	if len(b.destroys) == 0 {
+		return nil
+	}
+	for _, name := range requests {
+		file, err := fsx.ReadFile(fsys, "requests/"+name+"/"+name+"."+handoff.FileSubkey)
+		if err != nil {
+			continue
+		}
+		pkt, _, err := openpgp.SplitSubkeyFile(file, handoff.MaxPrimaries)
+		if err != nil {
+			continue
+		}
+		held, err := boundKeys(pkt)
+		if err != nil {
+			continue
+		}
+		for _, old := range b.destroys {
+			if held[old.PublicKeySHA256] {
+				shown := jsonset.EscapeExact(name)
+				return refused(ReasonSlotOccupied, "the new key for the delegation %s would destroy the key of the request requests/%s, which is finished and can still be bound: name the delegation %s, or move requests/%s out of the bundle when its key is not wanted; nothing was written",
+					jsonset.EscapeExact(d.Name), shown, shown, shown)
+			}
+		}
+	}
+	return nil
 }
 
 // closedBeforeBirth is the number of closing records that stand in the chain before the last completed ceremony that bore a key in place, 0 when none did.
