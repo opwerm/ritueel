@@ -30,16 +30,7 @@ func (p *PlanOut) bindingWords() []string {
 			verb = "ended"
 		}
 		lines = append(lines, fmt.Sprintf("the key %s %s, which is before its new subkeys end: this ceremony extends the key first, and it then ends %s", verb, esc(b.End), esc(x.End)))
-		for i, u := range x.UserIDs {
-			text := `"` + u.Text + `"`
-			if u.Escaped != "" {
-				text = esc(u.Escaped) + " (shown escaped)"
-			}
-			if u.Primary {
-				text += ", the primary user ID"
-			}
-			lines = append(lines, fmt.Sprintf("the key signs its user ID %d again, with the new end: %s", i+1, text))
-		}
+		lines = append(lines, x.userIDWords()...)
 	} else {
 		lines = append(lines, "the key ends "+esc(b.End)+", and this ceremony does not change that")
 	}
@@ -81,19 +72,7 @@ func (p *PlanOut) bindingWords() []string {
 	} else {
 		lines = append(lines, fmt.Sprintf("signatures: %d; %d of them cover a key that a card makes, so they are derived and have no digest yet; the others are fixed now", len(p.BindSignatures), derived))
 	}
-	for _, s := range p.BindSignatures {
-		switch {
-		case s.Derived && s.Kind == files.KindSubkeyBackSignature:
-			lines = append(lines, fmt.Sprintf("signature %d: %s of %s, by the new key on the card, dated %s, derived", s.N, esc(s.Kind), esc(s.Subject), esc(s.NotBefore)))
-		case s.Derived:
-			lines = append(lines, fmt.Sprintf("signature %d: %s of %s, valid from %s to %s, derived", s.N, esc(s.Kind), esc(s.Subject), esc(s.NotBefore), esc(s.NotAfter)))
-		default:
-			lines = append(lines, fmt.Sprintf("signature %d: %s of %s, valid from %s to %s, signs the bytes with the digest %s", s.N, esc(s.Kind), esc(s.Subject), esc(s.NotBefore), esc(s.NotAfter), esc(s.TBSSHA256)))
-		}
-		if s.Content != nil {
-			lines = append(lines, fmt.Sprintf("signature %d says: %s", s.N, contentWords(s.Content)))
-		}
-	}
+	lines = append(lines, signatureWords(p.BindSignatures)...)
 	stays := "every packet of the certificate stays as it is, and the new ones follow it; no user ID, no end and no revocation is changed"
 	if b.Extension != nil {
 		stays = "every packet of the certificate stays as it is, and the new ones are added to it; no user ID is added or retired, and no revocation is changed"
@@ -121,4 +100,40 @@ func (p *PlanOut) bindingWords() []string {
 		}
 	}
 	return append(lines, "limit: "+p.limit(AcceptedChangeLimit, AcceptedTestChangeLimit), "plan digest "+esc(p.SHA256))
+}
+
+// userIDWords are the lines of an extension that say which user IDs the key signs again.
+func (x *KeyExtension) userIDWords() []string {
+	var lines []string
+	for i, u := range x.UserIDs {
+		text := `"` + u.Text + `"`
+		if u.Escaped != "" {
+			text = jsonset.EscapeExact(u.Escaped) + " (shown escaped)"
+		}
+		if u.Primary {
+			text += ", the primary user ID"
+		}
+		lines = append(lines, fmt.Sprintf("the key signs its user ID %d again, with the new end: %s", i+1, text))
+	}
+	return lines
+}
+
+// signatureWords are the lines of the signatures of a plan that changes a key, in their order.
+func signatureWords(sigs []BindSignature) []string {
+	esc := jsonset.EscapeExact
+	var lines []string
+	for _, s := range sigs {
+		switch {
+		case s.Derived && s.Kind == files.KindSubkeyBackSignature:
+			lines = append(lines, fmt.Sprintf("signature %d: %s of %s, by the new key on the card, dated %s, derived", s.N, esc(s.Kind), esc(s.Subject), esc(s.NotBefore)))
+		case s.Derived:
+			lines = append(lines, fmt.Sprintf("signature %d: %s of %s, valid from %s to %s, derived", s.N, esc(s.Kind), esc(s.Subject), esc(s.NotBefore), esc(s.NotAfter)))
+		default:
+			lines = append(lines, fmt.Sprintf("signature %d: %s of %s, valid from %s to %s, signs the bytes with the digest %s", s.N, esc(s.Kind), esc(s.Subject), esc(s.NotBefore), esc(s.NotAfter), esc(s.TBSSHA256)))
+		}
+		if s.Content != nil {
+			lines = append(lines, fmt.Sprintf("signature %d says: %s", s.N, contentWords(s.Content)))
+		}
+	}
+	return lines
 }

@@ -298,6 +298,7 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 		f.completed = append(f.completed, completedRecord{info: done, rec: rec, closedBefore: f.ClosedSequence})
 	}
 	f.Cards, f.Encryption = sealed.cards, keys.keys
+	f.Encryption.Held = keys.count
 	return f, nil
 }
 

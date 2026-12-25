@@ -113,6 +113,8 @@ type Found struct {
 	binds []bindWanted
 	// setup is the set-up of a card, when that is the one change; binds is then empty.
 	setup *files.CardSetup
+	// encryption is the make of an encryption key, when that is the one change; binds is then empty.
+	encryption *dueEncryption
 	// keyDiffers and wantedEnd are what the wanted files ask of the adopted key itself: another state than it has, its end apart, and its valid_until.
 	keyDiffers bool
 	wantedEnd  time.Time

@@ -175,7 +175,7 @@ func (d *setupPlanDoc) leftOutPlace(l LeftOut) (stage int, name string, ok bool)
 	switch {
 	case wanted.ValidName(root) != nil:
 	case word == leftOutEncryptionWord:
-		return 2, "", l.Reason == bindLeftEncryption
+		return 2, "", l.Reason == bindLeftEncryption || l.Reason == encryptionLater
 	case word == leftOutKeyWord:
 		return 3, "", l.Reason == bindLeftKey || l.Reason == bindLeftEnd
 	}

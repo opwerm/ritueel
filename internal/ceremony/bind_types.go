@@ -437,7 +437,7 @@ func bindLeftOutPlace(l LeftOut, rootName string) (stage int, name string, ok bo
 	}
 	switch l.Object {
 	case rootName + "/" + leftOutEncryptionWord:
-		return 1, "", l.Reason == bindLeftEncryption
+		return 1, "", l.Reason == bindLeftEncryption || l.Reason == encryptionLater
 	case rootName + "/" + leftOutKeyWord:
 		return 2, "", l.Reason == bindLeftKey || l.Reason == bindLeftEnd
 	}

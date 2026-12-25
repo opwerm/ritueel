@@ -406,6 +406,36 @@ func TestABackupOfAnRSAKeyWithALongUserIDFits(t *testing.T) {
 	}
 }
 
+// A block that is said to fit is one whose content [SealEncryptionKey] takes: the frame beside the block and its line
+// ends are under what [EncryptionKeyBlockFits] leaves for them, and the bound holds the largest block it says yes to.
+func TestTheSizeOfABlockThatFitsInABackup(t *testing.T) {
+	fk, err := openpgp.ReadForeignKey(adoptedNamed(t, "rsa4096").export(t, ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(fk.Wipe)
+	k := ekMake(t, fk, ekScalar(t), adoptedEpoch.Add(time.Hour)).key
+	k.Generation = 1<<53 - 1
+	data, err := k.encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	block := len(k.OpenPGP.Value())
+	if beside := len(data) - block; beside > block/64+8+encryptionKeyFrame {
+		t.Errorf("the content has %d bytes beside the block of %d", beside, block)
+	}
+	largest := 0
+	for EncryptionKeyBlockFits(largest + 1) {
+		largest++
+	}
+	if largest < 11<<10 || largest+largest/65+len(data)-block-block/65 > maxEncryptionKeyContent {
+		t.Errorf("the largest block that fits has %d bytes", largest)
+	}
+	if EncryptionKeyBlockFits(-1) || EncryptionKeyBlockFits(maxEncryptionKeyContent) || !EncryptionKeyBlockFits(block) {
+		t.Error("the answer for a block that cannot fit, or for this one")
+	}
+}
+
 func TestAWrongPassphraseAndADamagedBackupAreToldApart(t *testing.T) {
 	lowWork(t)
 	k := ekMake(t, adFresh(t, "ed25519"), ekScalar(t), ekCreated).key

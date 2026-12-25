@@ -278,6 +278,8 @@ func Run(ctx context.Context, in RunIn) (*Done, error) {
 		return r.runChange()
 	case kindSetup:
 		return r.runSetup()
+	case kindMakeEncryption:
+		return nil, fmt.Errorf("%w: the make of an encryption key is planned and cannot run yet; nothing was written", ErrNotBuilt)
 	}
 	if err := r.begin(); err != nil {
 		return nil, err
@@ -326,6 +328,8 @@ func (p *PlanOut) kind() planKind {
 		return kindChange
 	case p.SetsUp():
 		return kindSetup
+	case p.MakesEncryptionKey():
+		return kindMakeEncryption
 	}
 	return kindFirstApply
 }
@@ -343,6 +347,8 @@ const (
 	kindChange
 	// kindSetup is the set-up of a card.
 	kindSetup
+	// kindMakeEncryption is the make of an encryption key, which no run takes yet.
+	kindMakeEncryption
 )
 
 // beginAs is begin for the plan of an adoption (adopt is true) or for any other plan: the plan of the other

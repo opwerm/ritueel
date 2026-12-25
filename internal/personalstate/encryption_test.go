@@ -238,6 +238,15 @@ func TestTheEncryptionKeysOfAHistory(t *testing.T) {
 	b.made(ekRun{n: 3, gen: 2, finishes: true})
 	f = b.read()
 	ekWant(t, f.Encryption, 3, []ekBackup{1, 2}, nil)
+	// each backup counts once: a finished candidate and one that was listed twice are not counted again
+	if f.Encryption.Held != 3 {
+		t.Errorf("held: %d", f.Encryption.Held)
+	}
+	b.stopped(ekRun{n: 4, gen: 3})
+	b.made(ekRun{n: 5, gen: 3})
+	if e := b.read().Encryption; e.Held != 5 || len(e.Candidates) != 0 {
+		t.Errorf("held with a candidate that no make finished: %d", e.Held)
+	}
 	if f.Encryption.Current.Generation != 2 || f.Changes != 3 || f.Loads != nil {
 		t.Errorf("facts: %+v", f)
 	}
