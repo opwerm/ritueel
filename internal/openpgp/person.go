@@ -166,6 +166,13 @@ func checkPersonIdentities(ids []NewIdentity, test bool) error {
 // whose SHA-256 the plan says. Each signature is verified and read back before the next one, and the whole
 // certificate is read by the strict reader and by go-crypto before it is returned. Nothing is returned with an error.
 func NewPersonPrimary(rnd io.Reader, s crypto.Signer, plan *PersonPrimaryPlan) ([]byte, error) {
+	return NewPersonPrimaryStep(rnd, s, plan, nil, nil)
+}
+
+// NewPersonPrimaryStep is [NewPersonPrimary] for a caller that keeps a count of the signatures: before is called
+// with each entry of the plan before the signer is asked for it, and after with its signature packet, verified,
+// before the next entry. An error of either stops the making and is returned as it is. Each may be nil.
+func NewPersonPrimaryStep(rnd io.Reader, s crypto.Signer, plan *PersonPrimaryPlan, before func(PlannedSignature) error, after func(pkt []byte) error) ([]byte, error) {
 	if plan == nil || plan.ident == nil || len(plan.steps) == 0 {
 		return nil, fail(ErrParams, "there is no plan")
 	}
@@ -178,9 +185,19 @@ func NewPersonPrimary(rnd io.Reader, s crypto.Signer, plan *PersonPrimaryPlan) (
 	a := &AdoptedIssuer{ident: plan.ident, snap: plan.snap, pub: signKey{algo: algoECDSA, ec: plan.ident.ec}, s: s}
 	out := bytes.Clone(plan.ident.packet)
 	for _, ps := range plan.steps {
+		if before != nil {
+			if err := before(ps.clone()); err != nil {
+				return nil, err
+			}
+		}
 		add, err := a.signPlanned(rnd, ps)
 		if err != nil {
 			return nil, err
+		}
+		if after != nil {
+			if err := after(add.Signature()); err != nil {
+				return nil, err
+			}
 		}
 		out = append(out, wrap(tagUserID, ps.text)...)
 		out = append(out, add.Signature()...)

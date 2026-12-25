@@ -9,6 +9,7 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"math/big"
@@ -113,6 +114,15 @@ func AdoptedPrimaryKey(k *ForeignKey) (*PrimaryKey, error) {
 		return nil, err
 	}
 	return &PrimaryKey{k: ident}, nil
+}
+
+// Fingerprint is the fingerprint of the primary that signs: 40 lower-case hexadecimal digits. It is empty for a nil
+// or zero value.
+func (a *AdoptedIssuer) Fingerprint() string {
+	if a == nil || a.ident == nil {
+		return ""
+	}
+	return hex.EncodeToString(a.ident.fp)
 }
 
 // sign makes the body of a signature that the primary makes: the SHA-384 digest of the data of the spec
