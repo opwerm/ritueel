@@ -19,8 +19,12 @@ func (ck *checker) unlistedFiles() error {
 		if ck.listed[name] == nil {
 			continue
 		}
-		// trust/<set>/ takes two of the elements of a path.
-		err := ck.listTree("trust/"+name, 1, files.MaxPathElements-2, tempInSet, func(path string, e fs.DirEntry) {
+		// trust/<set>/ takes two of the elements of a path. A stopped birth can leave a temporary name in its set.
+		temp := tempInSet
+		if ck.bornSets[name] {
+			temp = tempInWanted
+		}
+		err := ck.listTree("trust/"+name, 1, files.MaxPathElements-2, temp, func(path string, e fs.DirEntry) {
 			switch {
 			case ck.rd.isListed(path):
 			case e.IsDir():

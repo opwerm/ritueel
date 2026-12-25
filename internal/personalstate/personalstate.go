@@ -131,6 +131,9 @@ type ClosedAttempt struct {
 	SetNumber int64
 	// BeforeAdoption says that the attempt was closed before the key was adopted. It made no subkey, and its set may be of another key.
 	BeforeAdoption bool
+	// Birth says that the attempt was a birth of main keys. Its set, if it left one, may be a part of a set of several
+	// keys: [State.ClosedCertificate] does not read it.
+	Birth bool
 	// certificate is the digest that the closing record lists for the certificate of that set.
 	certificate string
 }
@@ -365,7 +368,13 @@ func (st *State) readFiles(fsys fsx.FS, rec *files.Record) error {
 	}
 	// With several main keys the files under roots/ are held once all the records were read: [noUnlistedKeyFiles].
 	if !st.Facts.severalKeys {
-		if err := noUnlistedRoots(fsys, st.Label); err != nil {
+		var err error
+		if len(st.Facts.ClosedFiles) == 0 {
+			err = noUnlistedRoots(fsys, st.Label)
+		} else {
+			err = noUnlistedKeyFiles(fsys, st.Facts.listedWithClosed(map[string]bool{rootPath: true}))
+		}
+		if err != nil {
 			return err
 		}
 	}

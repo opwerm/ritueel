@@ -160,6 +160,8 @@ type closedPlan struct {
 	// load is also set beside why, when the attempt of a load names a root.
 	made *files.EncryptionKey
 	load *files.CardLoad
+	// born says that the plan is the one of a birth of main keys.
+	born bool
 	why  string
 }
 
@@ -184,13 +186,18 @@ type checker struct {
 	byDigest   map[string]int      // digest of a record file -> the first index in recs that has it
 	candidates []string            // ceremony folders with an attempt.json and no record.json
 	closed     map[string]struct{} // ceremony folders that a closing record names in closes.ceremony
-	setNames   []string            // the trust sets, in order of name
-	sets       map[string]bool
-	listed     map[string]*anchorWant       // trust sets that a record lists
-	personal   map[string]*personalWant     // the certificate that a record lists for a trust set, for a set with no root list
-	wholeSets  map[string]map[string]string // personal sets that were judged whole -> the digest of each certificate, by fingerprint
-	several    map[string]*severalWant      // what records list of the files of a set, when sets with several keys are judged
-	mainKeys   []personalset.MainKey        // the main keys that the records made or adopted, when they are
+
+	// closedAttempts is the digest of the attempt of each of them, and bornSets the listed sets of closed births.
+	closedAttempts map[string]string
+	bornSets       map[string]bool
+
+	setNames  []string // the trust sets, in order of name
+	sets      map[string]bool
+	listed    map[string]*anchorWant       // trust sets that a record lists
+	personal  map[string]*personalWant     // the certificate that a record lists for a trust set, for a set with no root list
+	wholeSets map[string]map[string]string // personal sets that were judged whole -> the digest of each certificate, by fingerprint
+	several   map[string]*severalWant      // what records list of the files of a set, when sets with several keys are judged
+	mainKeys  []personalset.MainKey        // the main keys that the records made or adopted, when they are
 	// madeAfter is, by fingerprint of a main key, the records that the records of that key follow ("" for none).
 	madeAfter map[string]map[string]bool
 	// setVouches are the vouch files of each set with several keys that was judged whole.
@@ -628,6 +635,10 @@ func (ck *checker) listedFiles(info *recInfo, rec *files.Record) error {
 			ck.closed = map[string]struct{}{}
 		}
 		ck.closed[rec.Closes.Ceremony] = struct{}{}
+		if ck.closedAttempts == nil {
+			ck.closedAttempts = map[string]string{}
+		}
+		ck.closedAttempts[rec.Closes.Ceremony] = rec.Closes.AttemptSHA256
 	}
 	for _, w := range rec.Wanted {
 		if err := expect(roleWanted, "history/"+folder+"/"+files.WantedDir+"/"+w.Path, w.SHA256); err != nil {
@@ -840,6 +851,14 @@ func (ck *checker) trust() error {
 		}
 		cands := open[n]
 		if len(cands) == 0 {
+			left, err := ck.leftByClosedBirth(name, n)
+			if err != nil {
+				return err
+			}
+			if left {
+				ck.col.add(UnexpectedFile, path, "it holds no finished file: a birth of main keys that was stopped and closed left it")
+				continue
+			}
 			ck.col.add(TrustSetUnlisted, path, "no record lists it, and no open attempt that belongs to this history has its trust sequence "+strconv.FormatInt(n, 10))
 			continue
 		}
@@ -1279,7 +1298,8 @@ func (ck *checker) readPlanOfClosed(c, attemptDigest string) (closedPlan, error)
 	if perr != nil || p.Ceremony != c {
 		return closedPlan{why: "its plan cannot be read"}, nil
 	}
-	cp := closedPlan{last: p.LastRecordSHA256, setup: p.CardSetup, adopts: p.CardAdoption, made: p.EncryptionKey, load: p.CardLoad}
+	cp := closedPlan{last: p.LastRecordSHA256, setup: p.CardSetup, adopts: p.CardAdoption, made: p.EncryptionKey, load: p.CardLoad,
+		born: p.MainKeyBirth != nil}
 	switch {
 	case p.CardAdoption != nil && files.CheckSetupAttempt(a) != nil:
 		return closedPlan{why: "its attempt names a root, and the adoption of a root card uses none"}, nil

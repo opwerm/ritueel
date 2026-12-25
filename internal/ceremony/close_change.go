@@ -227,6 +227,9 @@ func (f *closeFacts) cardWords() []string {
 // wayOn says how to go on after the close of this ceremony; see [wayOn]. After the close of a change the way on is to apply again with the key directory
 // that the key is in, since a change writes nothing there.
 func (f *closeFacts) wayOn(way *closeWay) []string {
+	if f.left != nil {
+		return birthWayOn()
+	}
 	if f.sealed != nil {
 		if f.plan.CardAdoption != nil {
 			return f.rootCardWayOn(way)

@@ -453,7 +453,15 @@ func (st *State) mainKeys(fsys fsx.FS, w *mainWalk) error {
 	}
 	active.CertifiedAt = certified
 	st.takeKey(active)
-	return noUnlistedKeyFiles(fsys, w.listed)
+	return noUnlistedKeyFiles(fsys, st.Facts.listedWithClosed(w.listed))
+}
+
+// listedWithClosed adds to listed the files that the closing records of stopped births list.
+func (f *Facts) listedWithClosed(listed map[string]bool) map[string]bool {
+	for _, p := range f.ClosedFiles {
+		listed[p] = true
+	}
+	return listed
 }
 
 // certifiedAt is the signed creation time of the first certification in the vouch file of the published key by the

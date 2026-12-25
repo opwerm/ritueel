@@ -248,7 +248,7 @@ func closedBirths(fsys fsx.FS, ceremony, place string) (planned bool, digests []
 // key counts as bound although no completed ceremony holds it. A set that was closed before the adoption has no such key, and may be of another primary.
 func addClosedBound(fsys fsx.FS, key *personalstate.State, closed []personalstate.ClosedAttempt, bound map[string]bool) error {
 	for _, c := range closed {
-		if c.Set == "" || c.BeforeAdoption {
+		if c.Set == "" || c.BeforeAdoption || c.Birth { // a birth binds no subkey
 			continue
 		}
 		cert, err := key.ClosedCertificate(fsys, c)

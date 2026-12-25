@@ -1,0 +1,75 @@
+package history
+
+import (
+	"maps"
+	"slices"
+
+	"ritueel.id/ritueel/internal/fsx"
+)
+
+// The trust set that a stopped birth of main keys left (record 0006, rule 45; record 0008, rule 19). The run writes
+// its files one by one, so the set can be a part of one. The closing record lists the files that stand, and each is
+// held to its digest. The set is not judged as a set of the key: it is not trust, and no ceremony follows it. All of
+// it is behind the switch of the sets with several keys.
+
+// closedBirthSet judges the listed set name when the one closing record that lists it closed a birth. It is false for
+// every other set.
+func (ck *checker) closedBirthSet(name string) (bool, error) {
+	l := ck.listed[name]
+	if !severalOn() || l == nil || l.closes == "" || l.conflict {
+		return false, nil
+	}
+	cp, err := ck.planOfClosed(l.closes, l.attempt)
+	if err != nil || cp.why != "" || !cp.born {
+		return false, err
+	}
+	if n, ok := trustNumberFrom1(name); !ok || n != cp.sequence {
+		ck.col.add(PersonalSetInvalid, "trust/"+name, "a closing record lists it, and its trust number is not the one that the plan of the closed birth names")
+	}
+	if ck.bornSets == nil {
+		ck.bornSets = map[string]bool{}
+	}
+	ck.bornSets[name] = true
+	return true, nil
+}
+
+// leftByClosedBirth reports whether the unlisted set name holds no finished file and has the trust number of a birth
+// that a closing record closed: the folder that a stopped birth left before its first file. No record can list it.
+func (ck *checker) leftByClosedBirth(name string, number int64) (bool, error) {
+	if !severalOn() {
+		return false, nil
+	}
+	for _, c := range slices.Sorted(maps.Keys(ck.closedAttempts)) {
+		cp, err := ck.planOfClosed(c, ck.closedAttempts[c])
+		if err != nil {
+			return false, err
+		}
+		if cp.why == "" && cp.born && cp.sequence == number {
+			return ck.noFinishedFile("trust/"+name, 2)
+		}
+	}
+	return false, nil
+}
+
+// noFinishedFile reports whether dir holds, depth folders down, only folders and temporary names.
+func (ck *checker) noFinishedFile(dir string, depth int) (bool, error) {
+	ents, err := fsx.ReadDir(ck.fsys, dir)
+	if err != nil {
+		return false, err
+	}
+	if err := ck.count(len(ents)); err != nil {
+		return false, err
+	}
+	for _, e := range ents {
+		switch {
+		case hasTempPrefix(e.Name()):
+		case !e.IsDir() || depth == 1 || fsx.CheckName(e.Name()) != nil:
+			return false, nil
+		default:
+			if empty, err := ck.noFinishedFile(dir+"/"+e.Name(), depth-1); err != nil || !empty {
+				return false, err
+			}
+		}
+	}
+	return true, nil
+}
