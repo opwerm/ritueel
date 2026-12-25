@@ -62,19 +62,7 @@ func (s *Source) PIN(ctx context.Context, kind PINKind) (apdu.Secret, error) {
 		return apdu.Secret{}, fmt.Errorf("%w: no such PIN", software.ErrParams)
 	}
 	typed, err := s.ask(ctx, func(h Hidden) ([]byte, error) {
-		line, err := s.line(h, "The "+name+" of the card's OpenPGP application: ")
-		if err != nil {
-			return nil, err
-		}
-		if len(line) < least || len(line) > maxPIN {
-			clear(line)
-			return nil, fmt.Errorf("%w: the %s has %d to %d characters", ErrPINLength, name, least, maxPIN)
-		}
-		if slices.ContainsFunc(line, func(b byte) bool { return b < 0x20 || b == 0x7F }) {
-			clear(line)
-			return nil, ErrPINCharacter
-		}
-		return line, nil
+		return s.pinEntry(h, kind, "The "+name+" of the card's OpenPGP application: ")
 	})
 	if errors.Is(err, ErrNotTerminal) {
 		return apdu.Secret{}, ErrPINNotTerminal
@@ -84,4 +72,59 @@ func (s *Source) PIN(ctx context.Context, kind PINKind) (apdu.Secret, error) {
 	}
 	defer clear(typed)
 	return apdu.NewSecret(typed), nil
+}
+
+// CardPINs asks for the two PINs of the OpenPGP application of a day-to-day card: the user PIN, then the Admin PIN,
+// each typed once, with the echo off from the first question to the end of the second entry. The caller wipes both
+// secrets. After an error both are empty, and whatever was typed is cleared.
+//
+// Each entry is judged as [Source.PIN] judges it, before the next question. The errors are those of [Source.PIN].
+// Nothing is asked again here: after an [ErrPINLength] or an [ErrPINCharacter] the caller may call again, and both
+// PINs are then typed again.
+func (s *Source) CardPINs(ctx context.Context) (user, admin apdu.Secret, err error) {
+	var userLine, adminLine []byte
+	// The secrets are made only when both entries ended well, so that these two lines are all that there is to clear.
+	defer func() {
+		clear(userLine)
+		clear(adminLine)
+	}()
+	_, err = s.ask(ctx, func(h Hidden) ([]byte, error) {
+		var err error
+		if userLine, err = s.pinEntry(h, UserPIN, cardQuestion(UserPIN)); err != nil {
+			return nil, err
+		}
+		adminLine, err = s.pinEntry(h, AdminPIN, cardQuestion(AdminPIN))
+		return nil, err
+	})
+	if errors.Is(err, ErrNotTerminal) {
+		return apdu.Secret{}, apdu.Secret{}, ErrPINNotTerminal
+	}
+	if err != nil {
+		return apdu.Secret{}, apdu.Secret{}, err
+	}
+	return apdu.NewSecret(userLine), apdu.NewSecret(adminLine), nil
+}
+
+// cardQuestion is the question of [Source.CardPINs] for one PIN. It names no card by its number.
+func cardQuestion(kind PINKind) string {
+	name, _ := kind.rule()
+	return "The " + name + " of the card's OpenPGP application (a wrong PIN spends a try): "
+}
+
+// pinEntry asks for one line and judges it as a PIN of the kind. A line that fails is cleared here.
+func (s *Source) pinEntry(h Hidden, kind PINKind, question string) ([]byte, error) {
+	name, least := kind.rule()
+	line, err := s.line(h, question)
+	if err != nil {
+		return nil, err
+	}
+	if len(line) < least || len(line) > maxPIN {
+		clear(line)
+		return nil, fmt.Errorf("%w: the %s has %d to %d characters", ErrPINLength, name, least, maxPIN)
+	}
+	if slices.ContainsFunc(line, func(b byte) bool { return b < 0x20 || b == 0x7F }) {
+		clear(line)
+		return nil, ErrPINCharacter
+	}
+	return line, nil
 }
