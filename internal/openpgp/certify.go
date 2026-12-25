@@ -151,6 +151,25 @@ func checkCertificationTime(iss, tgt *certParty, t time.Time) error {
 	return nil
 }
 
+// checkCertificationSources holds the two keys of a new certification to one answer of when each ends: the newest
+// direct-key signature and the newest self-signature of every live user ID say the same end, and none of them has a
+// signature expiration time, so no live user ID is one whose self-signature has expired or will expire. It is a rule
+// of the plan only: a certification that was made must stay readable after a key is renewed.
+func checkCertificationSources(iss, tgt *certParty) error {
+	for _, p := range []struct {
+		name string
+		s    *fkSnapshot
+	}{{"issuer", &iss.snap}, {"target", &tgt.snap}} {
+		switch e := p.s.expiry(); {
+		case !e.agree:
+			return fail(ErrParams, "the self-signatures of the %s do not agree on when the key ends", p.name)
+		case e.marked:
+			return fail(ErrParams, "a self-signature of the %s that says when the key ends has a signature expiration time", p.name)
+		}
+	}
+	return nil
+}
+
 // liveUserID tells whether the key has this user ID and does not hold it revoked.
 func liveUserID(s *fkSnapshot, text string) bool {
 	return slices.ContainsFunc(s.users, func(u snapUserID) bool { return !u.revoked && string(u.text) == text })
@@ -206,13 +225,19 @@ func (p *CertificationPlan) Certifications() []PlannedCertification {
 // PlanCertification plans the certifications of user IDs of target by issuer, with no signer. It refuses with an
 // [ErrParams] a key that no reader made, a revoked key, a key that certifies itself, a test key with a real one, a ceremony time that is not in
 // whole seconds, is before either key or is at or after the end of either key, no user ID, a user ID that the target
-// does not have or holds revoked, and a user ID that is named twice. It returns no plan with an error.
+// does not have or holds revoked, a user ID that is named twice, and one that is not UTF-8 or holds a control or
+// format character or a line separator. It also refuses an issuer or a target whose self-signatures do not agree on
+// when the key ends, or have a signature expiration time. The readers make neither of these last two checks, on the
+// keys or on the user ID: a certification that was made stays readable. It returns no plan with an error.
 func PlanCertification(issuer, target *ForeignKey, p CertificationParams) (*CertificationPlan, error) {
 	iss, tgt, err := certParties(issuer, target)
 	if err != nil {
 		return nil, err
 	}
 	if err := checkCertificationTime(&iss, &tgt, p.CeremonyTime); err != nil {
+		return nil, err
+	}
+	if err := checkCertificationSources(&iss, &tgt); err != nil {
 		return nil, err
 	}
 	end, err := certificationEnd(p.CeremonyTime)
@@ -229,6 +254,9 @@ func PlanCertification(issuer, target *ForeignKey, p CertificationParams) (*Cert
 		}
 		if slices.Contains(p.UserIDs[:i], text) {
 			return nil, fail(ErrParams, "UserIDs[%d] is named twice", i)
+		}
+		if err := checkExistingUserID([]byte(text)); err != nil {
+			return nil, fail(ErrParams, "UserIDs[%d]: %v", i, err)
 		}
 		spec := certificationSpec(&iss, &tgt, p.CeremonyTime, end, []byte(text))
 		tbs, err := sigTBS(spec, iss.pub.algo)

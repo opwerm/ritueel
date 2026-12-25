@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -214,18 +215,30 @@ func TestAMergeOfCertificationsIsRefused(t *testing.T) {
 		certs []*openpgp.Certification
 		kind  error
 	}{
-		"nothing":                {w.tgt.cert, nil, openpgp.ErrParams},
-		"a nil":                  {w.tgt.cert, []*openpgp.Certification{nil}, openpgp.ErrParams},
-		"no certificate":         {nil, certs, openpgp.ErrCertification},
-		"not packets":            {[]byte("no"), certs, openpgp.ErrCertification},
-		"too long":               {make([]byte, openpgp.MaxForeignKeyBytes+1), certs, openpgp.ErrCertification},
-		"a secret key":           {slices.Concat(w.tgt.cert, wrap(7, []byte{4})), certs, openpgp.ErrCertification},
-		"another key":            {w.iss.cert, certs, openpgp.ErrCertification},
-		"without the user ID":    {one, certs, openpgp.ErrCertification},
-		"given twice":            {w.tgt.cert, []*openpgp.Certification{certs[0], certs[0]}, openpgp.ErrCertification},
-		"in the certificate now": {merged, certs, openpgp.ErrCertification},
+		"nothing":             {w.tgt.cert, nil, openpgp.ErrParams},
+		"a nil":               {w.tgt.cert, []*openpgp.Certification{nil}, openpgp.ErrParams},
+		"a zero one":          {w.tgt.cert, []*openpgp.Certification{{}}, openpgp.ErrParams},
+		"no certificate":      {nil, certs, openpgp.ErrCertification},
+		"not packets":         {[]byte("no"), certs, openpgp.ErrCertification},
+		"too long":            {make([]byte, openpgp.MaxForeignKeyBytes+1), certs, openpgp.ErrCertification},
+		"a secret key":        {slices.Concat(w.tgt.cert, wrap(7, []byte{4})), certs, openpgp.ErrCertification},
+		"another key":         {w.iss.cert, certs, openpgp.ErrCertification},
+		"without the user ID": {one, certs, openpgp.ErrCertification},
 	} {
 		assertRefused(t, name, func() ([]byte, error) { return openpgp.MergeCertifications(c.cert, c.certs...) }, c.kind)
+	}
+	// two signatures over the same bytes are one certification, and none is dropped in silence
+	other := w.certify(t)
+	for name, c := range map[string]struct {
+		cert  []byte
+		certs []*openpgp.Certification
+	}{
+		"given twice":                    {w.tgt.cert, []*openpgp.Certification{certs[0], certs[1], certs[0]}},
+		"another signature after":        {w.tgt.cert, []*openpgp.Certification{certs[0], certs[1], other[0], other[1]}},
+		"in the certificate already":     {merged, certs},
+		"another one in the certificate": {merged, other},
+	} {
+		assertRefused(t, name, func() ([]byte, error) { return openpgp.MergeCertifications(c.cert, c.certs...) }, openpgp.ErrCertification)
 	}
 }
 
@@ -251,7 +264,7 @@ func TestACertificationFileIsTheKeyThenEachUserIDWithItsSelfCertificationAndCert
 	for name, cs := range map[string][]*openpgp.Certification{
 		"nothing":     nil,
 		"a nil":       {nil},
-		"twice":       {certs[0], certs[0]},
+		"a zero one":  {{}},
 		"two issuers": {certs[0], certify(t, other.iss.k, other.iss.a, w.tgt.k, w.params())[1]},
 		"two targets": {certs[0], certify(t, w.iss.k, w.iss.a, other.tgt.k, w.params())[1]},
 	} {
@@ -264,7 +277,17 @@ func TestACertificationFileIsTheKeyThenEachUserIDWithItsSelfCertificationAndCert
 	bad[len(bad)-1] ^= 1
 	revocation := w.selfSpec(personHome, w.at)
 	revocation.Type = 0x30
-	again := w.certify(t)[0].Signature()
+	variant := w.certify(t)[0].Signature() // another signature over the same bytes
+	later := w.params()
+	later.CeremonyTime = later.CeremonyTime.Add(time.Second)
+	again := certify(t, w.iss.k, w.iss.a, w.tgt.k, later)[0].Signature()
+	// the writer refuses a certification that is given twice, or with a variant of it
+	for name, cs := range map[string][]*openpgp.Certification{
+		"twice":     {certs[0], certs[1], certs[0]},
+		"a variant": append(slices.Clone(certs), w.certify(t)...),
+	} {
+		assertRefused(t, name, func() ([]byte, error) { return openpgp.CertificationFile(cs...) }, openpgp.ErrParams)
+	}
 	for name, f := range map[string][]byte{
 		"empty":                            nil,
 		"too long":                         make([]byte, 128<<10+1),
@@ -285,6 +308,7 @@ func TestACertificationFileIsTheKeyThenEachUserIDWithItsSelfCertificationAndCert
 		"a revocation as the self":         slices.Concat(key, uid1, revocation.build(t), sig1),
 		"two self-certifications":          slices.Concat(key, uid1, self1, self1, sig1),
 		"a certification twice":            slices.Concat(key, uid1, self1, sig1, sig1),
+		"a certification and its variant":  slices.Concat(key, uid1, self1, sig1, variant),
 		"a user ID twice":                  slices.Concat(key, uid1, self1, sig1, uid1, self1, again),
 		"the certification of the next":    slices.Concat(key, uid1, self1, sig2),
 		"a byte after":                     slices.Concat(key, uid1, self1, sig1, []byte{0}),
@@ -303,12 +327,17 @@ func TestACertificationFileIsTheKeyThenEachUserIDWithItsSelfCertificationAndCert
 	}
 }
 
-// selfSpec is a self-certification of a user ID of the target, built by the tests' own code.
+// selfSpec is a self-certification of a user ID of the target, built by the tests' own code. It gives the key the
+// end that the other self-certifications of the target give it.
 func (w certWorld) selfSpec(text string, at time.Time) sigSpec {
 	fp := fingerprint(&w.tgt.s.key.PublicKey, w.tgt.p.CreationTime)
 	return sigSpec{
-		Type:     0x13,
-		Hashed:   []sub{{Type: 2, Data: u32(uint32(at.Unix()))}, {Type: 33, Data: append([]byte{4}, fp...)}},
+		Type: 0x13,
+		Hashed: []sub{
+			{Type: 2, Data: u32(uint32(at.Unix()))},
+			{Type: 9, Data: u32(uint32(w.tgt.p.ExpiresAt.Unix() - w.tgt.p.CreationTime.Unix()))},
+			{Type: 33, Data: append([]byte{4}, fp...)},
+		},
 		Unhashed: []sub{{Type: 16, Data: fp[12:]}},
 		Data:     personData(w.tgt, text),
 		Key:      w.tgt.s.key,
@@ -328,6 +357,7 @@ func TestACertificationFileCarriesTheNewestSelfCertificationOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	params.CeremonyTime = w.at.Add(time.Second)
 	newer := certify(t, w.iss.k, w.iss.a, k, params)
 	for name, certs := range map[string][]*openpgp.Certification{
 		"the newer one last":  {old[0], newer[0]},
@@ -470,6 +500,28 @@ func TestACertificationThatIsNotTheOneOfThePageIsRefused(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
+	// the lengths of subpackets in a longer form than the shortest
+	longUnhashed := w.otherSpec(personHome).build(t)
+	ps := splitPackets(t, longUnhashed)[0].Body
+	at16 := bytes.Index(ps, []byte{0, 10, 9, 16}) // the length of the unhashed area, and the one subpacket
+	if at16 < 0 {
+		t.Fatal("no unhashed area")
+	}
+	longer := slices.Concat(ps[:at16], []byte{0, 14, 255, 0, 0, 0, 9}, ps[at16+3:])
+	longHashed := w.otherSpec(personHome)
+	longHashed.LongLengths, longHashed.Unhashed = true, nil
+	hashedOnly := splitPackets(t, longHashed.build(t))[0].Body
+	n := 6 + int(hashedOnly[4])<<8 + int(hashedOnly[5])
+	id := ps[at16 : at16+12]
+	for name, body := range map[string][]byte{
+		"a long length in the unhashed area": longer,
+		"a long length in the hashed area":   slices.Concat(hashedOnly[:n], id, hashedOnly[n+2:]),
+	} {
+		c, err := openpgp.ReadCertification(wrap(2, body), w.iss.k, w.tgt.k, personHome)
+		if !errors.Is(err, openpgp.ErrCertification) || c != nil || !strings.Contains(err.Error(), "shortest form") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
 	good := w.otherSpec(personHome).build(t)
 	for name, pkt := range map[string][]byte{"empty": nil, "two packets": slices.Concat(good, good), "a user ID": wrap(13, []byte("x"))} {
 		if _, err := openpgp.ReadCertification(pkt, w.iss.k, w.tgt.k, personHome); !errors.Is(err, openpgp.ErrCertification) {
@@ -479,6 +531,72 @@ func TestACertificationThatIsNotTheOneOfThePageIsRefused(t *testing.T) {
 	absent := "Absent Person <absent@example.org>"
 	if _, err := openpgp.ReadCertification(w.otherSpec(absent).build(t), w.iss.k, w.tgt.k, absent); !errors.Is(err, openpgp.ErrCertification) {
 		t.Errorf("a user ID that the target does not have: %v", err)
+	}
+}
+
+// withUserID is the key of the target with one more user ID and its self-certification.
+func (w certWorld) withUserID(t testing.TB, text string, change func(*sigSpec)) *openpgp.ForeignKey {
+	t.Helper()
+	sp := w.selfSpec(text, w.at.Add(-time.Minute))
+	change(&sp)
+	k, err := fkReadCertificate(slices.Concat(w.tgt.cert, wrap(13, []byte(text)), sp.build(t)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return k
+}
+
+func TestAPlanRefusesKeysWhoseEndIsNotOneAnswerButAReaderDoesNot(t *testing.T) {
+	t.Parallel()
+	w := newCertWorld(t)
+	certs := w.certify(t)
+	file, err := openpgp.CertificationFile(certs...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const more = "Example Person <person@more.example.org>"
+	sigEnd := func(at time.Time) func(*sigSpec) {
+		return func(sp *sigSpec) {
+			life := at.Sub(w.at.Add(-time.Minute)) / time.Second
+			sp.Hashed = append(sp.Hashed, sub{Type: 3, Data: u32(uint32(life))})
+		}
+	}
+	// the control: one more user ID that agrees
+	if _, err := openpgp.PlanCertification(w.iss.k, w.withUserID(t, more, func(*sigSpec) {}), w.params()); err != nil {
+		t.Fatalf("the control: %v", err)
+	}
+	for name, change := range map[string]func(*sigSpec){
+		"another end":                     func(sp *sigSpec) { sp.Hashed[1].Data = u32(100 * 24 * 3600 * 365) },
+		"a self-signature that will end":  sigEnd(w.at.AddDate(0, 1, 0)),
+		"a self-signature that has ended": sigEnd(w.at.Add(-time.Second)),
+	} {
+		k := w.withUserID(t, more, change)
+		for side, keys := range map[string][2]*openpgp.ForeignKey{"target": {w.iss.k, k}, "issuer": {k, w.iss.k}} {
+			p := openpgp.CertificationParams{CeremonyTime: w.at, UserIDs: []string{personHome}}
+			if plan, err := openpgp.PlanCertification(keys[0], keys[1], p); !errors.Is(err, openpgp.ErrParams) || plan != nil {
+				t.Errorf("%s of the %s: %v", name, side, err)
+			}
+		}
+		// what was made before is still read
+		if _, err := openpgp.ReadCertificationFile(file, w.iss.k, k); err != nil {
+			t.Errorf("%s: ReadCertificationFile: %v", name, err)
+		}
+	}
+}
+
+func TestAPlanRefusesAUserIDThatIsNotFitToShow(t *testing.T) {
+	t.Parallel()
+	w := newCertWorld(t)
+	for name, text := range map[string]string{
+		"an escape":            "Example \x1b[2J Person",
+		"a direction override": "Example \u202e Person",
+		"not UTF-8":            "Example \xff Person",
+	} {
+		k := w.withUserID(t, text, func(*sigSpec) {})
+		p := openpgp.CertificationParams{CeremonyTime: w.at, UserIDs: []string{text}}
+		if plan, err := openpgp.PlanCertification(w.iss.k, k, p); !errors.Is(err, openpgp.ErrParams) || plan != nil {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }
 
