@@ -353,7 +353,7 @@ func TestDescribeAnswersTheEntryOfTheTableAndRefusesAStoreThatIsNotInIt(t *testi
 	if info.Store != "software" || info.Kind != keystore.KindSoftware || !info.Copyable || !slices.Equal(info.Warnings, []string{keystore.WarningSoftwareCopyable}) {
 		t.Errorf("Describe = %+v", info)
 	}
-	for _, name := range []string{"aws-kms", "yubikey-piv", "", "Software", "software "} {
+	for _, name := range []string{"aws-kms", "piv", "yubikey", "", "Software", "software "} {
 		s.store = name
 		if _, err := port.Describe(context.Background(), s); !errors.Is(err, port.ErrUnknownStore) {
 			t.Errorf("Describe of the store %q = %v, want ErrUnknownStore", name, err)

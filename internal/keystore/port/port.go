@@ -47,6 +47,10 @@ var (
 	ErrAlgorithm = errors.New("port: the purpose is not an ES384 key")
 	// ErrClosed marks a call on a key that was closed.
 	ErrClosed = errors.New("port: the key is closed")
+	// ErrCardPurpose marks a key on a card that the table does not name.
+	ErrCardPurpose = errors.New("port: the purpose is not a key that ritueel keeps on a card")
+	// ErrCardBirth marks a [Birth] in a card store: a key on a card is not made this way.
+	ErrCardBirth = errors.New("port: a key on a card is not made by Birth")
 )
 
 // Info says what a key store is, for the engine: its kind, whether a key of it can be copied, and the
@@ -65,6 +69,7 @@ type Info struct {
 // stores is the one table of the key stores that ritueel knows, by the name that a store gives itself.
 var stores = map[string]Info{
 	"software": {Store: "software", Kind: keystore.KindSoftware, Copyable: true, Warnings: []string{keystore.WarningSoftwareCopyable}},
+	cardStore:  {Store: cardStore, Kind: keystore.KindPIV},
 }
 
 // Lookup returns the entry of the table for the name that a store gives itself, or false.
@@ -132,12 +137,21 @@ var _ keystore.Key = (*Key)(nil)
 
 // NewKey returns the key of a purpose that has a key. It asks the store what it is ([Describe]), and
 // the Signer of atoom asks for the purpose, which must allow sign, and for its public key. The purpose
-// must be an ES384 key on P-384. ctx is the base of every later call of the key: give it a context that
-// lives as long as the key does.
+// must be an ES384 key on P-384. In a card store it must also be a key that the table names
+// ([ErrCardPurpose]). ctx is the base of every later call of the key: give it a context that lives as long as
+// the key does.
 func NewKey(ctx context.Context, client Client, name string) (*Key, error) {
-	info, err := Describe(ctx, client)
+	if ctx == nil || client == nil {
+		return nil, errors.New("port: NewKey needs a context and a client")
+	}
+	info, purposes, err := capabilities(ctx, client)
 	if err != nil {
 		return nil, err
+	}
+	if info.Kind == keystore.KindPIV {
+		if err := checkCardServed(purposes, name); err != nil {
+			return nil, err
+		}
 	}
 	s, err := signer.New(ctx, client, name, signer.WithTimeout(callTimeout))
 	if err != nil {
@@ -209,8 +223,8 @@ const selfTest = "ritueel: a key that is born is used once before anything relie
 // Birth makes the key of a purpose and gives it back, in four steps (record 0005, rule 10):
 //
 // Before any call that can make a key, the store is asked what it is: a store that the table does not
-// hold ([ErrUnknownStore]) and a purpose that the store does not serve as an ES384 key that allows sign
-// are refused with nothing made. Then:
+// hold ([ErrUnknownStore]), a card store ([ErrCardBirth]) and a purpose that the store does not serve as an
+// ES384 key that allows sign are refused with nothing made. Then:
 //
 //  1. the key must be absent: PublicKey answers that the purpose has no key, and any other answer is
 //     an [ErrKeyExists] or a failure;
@@ -225,9 +239,12 @@ func Birth(ctx context.Context, client Client, name string) (*Key, error) {
 	if ctx == nil || client == nil {
 		return nil, errors.New("port: Birth needs a context and a client")
 	}
-	_, purposes, err := capabilities(ctx, client)
+	info, purposes, err := capabilities(ctx, client)
 	if err != nil {
 		return nil, err
+	}
+	if info.Kind == keystore.KindPIV {
+		return nil, ErrCardBirth
 	}
 	if err := checkPurpose(purposes, name); err != nil {
 		return nil, fmt.Errorf("port: the purpose cannot make a root key, and nothing was made: %w", err)

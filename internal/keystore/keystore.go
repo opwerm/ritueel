@@ -17,6 +17,9 @@ type Kind string
 // added by the packages that build their key stores.
 const KindSoftware Kind = "software"
 
+// KindPIV is a key in a slot of the PIV application of a card.
+const KindPIV Kind = "piv"
+
 // WarningSoftwareCopyable is the code that a ceremony record carries for a key that can be copied
 // (record 0002, rule 7; record 0005, rule 27).
 const WarningSoftwareCopyable = "software-copyable"
