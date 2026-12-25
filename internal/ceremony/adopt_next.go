@@ -26,13 +26,17 @@ const NextKeepDigest = "keep-digest"
 // changeNextSteps are the next steps after a change of the adopted key that completed: import the new certificate, keep the new digest, commit the
 // bundle, run status, and publish by hand if wanted. The key directory did not change, so its copies are as good as they were.
 func changeNextSteps(done *Done) []NextStep {
-	return []NextStep{
+	steps := []NextStep{
 		{NextImportCertificate, fmt.Sprintf("Import the new public certificate into your own OpenPGP program on each machine that signs: %s/%s.asc in the bundle.", done.TrustSet, done.Roots[0].OpenPGPFingerprint)},
 		{NextKeepDigest, fmt.Sprintf("Write down the digest of the newest record apart from the bundle, in place of the one before it: %s. The key directory did not change, and its copies need no new check.", done.RecordSHA256)},
 		{NextCommitBundle, "Commit the bundle in your own repository."},
 		{NextRunStatus, "ritueel status shows the key, its subkeys and when they end."},
 		{NextPublishOptional, "Publishing is optional and not built into the tool yet: a program that verifies what the new subkey signs needs this certificate, and you can upload the file by hand."},
 	}
+	if testKeyDone(done) {
+		return testSteps(steps)
+	}
+	return steps
 }
 
 // NextStep is one thing that a person does after an adoption or a change of the adopted key: a fixed code, for a script, and the words that are printed. The words hold
@@ -51,7 +55,7 @@ func adoptionNextSteps(done *Done) []NextStep {
 	if len(done.Roots) > 0 && done.Roots[0].OpenPGPFingerprint != "" && done.TrustSet != "" {
 		armoured = done.TrustSet + "/" + done.Roots[0].OpenPGPFingerprint + ".asc"
 	}
-	return []NextStep{
+	steps := []NextStep{
 		{NextImportCertificate, fmt.Sprintf("Import the public certificate into your own OpenPGP program: %s in the bundle.", armoured)},
 		{NextCopyKeyDirectory, "Keep the key directory safe: make two copies of it, in different places."},
 		{NextCheckEachCopy, fmt.Sprintf("Check each copy: ritueel check restore --key-dir <the copy> --expect-last %s --accept-not-run 3 --dir <the bundle>"+
@@ -63,4 +67,27 @@ func adoptionNextSteps(done *Done) []NextStep {
 		{NextRunStatus, "ritueel status shows when the key ends and when a copy was last checked."},
 		{NextPublishOptional, "Publishing is optional and not built into the tool yet: you can upload the certificate file by hand."},
 	}
+	if testKeyDone(done) {
+		return testSteps(steps)
+	}
+	return steps
+}
+
+// testKeyDone says whether the run was of a test key.
+func testKeyDone(done *Done) bool { return len(done.Roots) > 0 && done.Roots[0].Test }
+
+// testSteps are the next steps of a test key: the certificate is for a throwaway home of the OpenPGP program only,
+// and nothing is published.
+func testSteps(steps []NextStep) []NextStep {
+	out := steps[:0]
+	for _, s := range steps {
+		switch s.Code {
+		case NextPublishOptional:
+			continue
+		case NextImportCertificate:
+			s.Text = "This is a TEST key: use a throwaway home of your OpenPGP program, never your own, and publish nothing. " + s.Text
+		}
+		out = append(out, s)
+	}
+	return out
 }

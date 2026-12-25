@@ -25,8 +25,8 @@ type StarterOptions struct {
 	// holds "test: true", and the policy allows the software store for the requests of a test bundle.
 	TestRoot bool
 	// Template names a family of starter files. "" is the company bundle with an X.509 and an OpenPGP root;
-	// [TemplatePersonal] is the bundle of a person. Any other name is an error. A personal bundle is no test
-	// bundle: TestRoot with it is an error.
+	// [TemplatePersonal] is the bundle of a person. Any other name is an error. With TestRoot, the key of the
+	// personal bundle is a test key.
 	Template string
 	// Now is the time that the personal starter takes the day its key expires from. It is required for
 	// [TemplatePersonal], and read from nothing else.
@@ -157,13 +157,16 @@ policy:
 	personalRootText = `# Your OpenPGP key. ritueel adopts the key you have; it makes no new primary key here.
 version: 1
 kind: openpgp
-encryption: true                 # an encryption subkey on each day-to-day card
+%sencryption: true                 # an encryption subkey on each day-to-day card
 # revocation_reasons: [retired]  # more reasons to keep ready; compromised and superseded are always made
 keys:
   # Replace the placeholder with the fingerprint of your key: 40 hexadecimal digits.
   # valid_until is the day the key expires: after today and at most 36 months from the day you apply.
   - {label: A, role: adopted, fingerprint: "%s", valid_until: "%s"}
 `
+	// personalTestLine stands in the root file of a test key, in the place of nothing.
+	personalTestLine = "test: true                       # a TEST key: rehearsal cards only; set at birth, never changed\n" +
+		"# Every user ID of a test key has a name that ends \" (TEST ONLY)\", here and in ritueel.yaml.\n"
 	personalUserIDsText = `# The further user IDs of your key. The name and address of ritueel.yaml are always the first one.
 # An entry adds a user ID. Write "retire: true" to retire one; a line that you delete retires nothing.
 version: 1
@@ -185,9 +188,6 @@ user_ids: []
 // stand-in fingerprint and the settings with a stand-in person in their place, and the three are judged against
 // each other, so that they pass once the person has replaced both.
 func personalStarter(opt StarterOptions) ([]wanted.File, error) {
-	if opt.TestRoot {
-		return nil, errors.New("bundle: a personal bundle has no test root")
-	}
 	if opt.Now.IsZero() {
 		return nil, errors.New("bundle: the personal starter needs the time")
 	}
@@ -196,7 +196,11 @@ func personalStarter(opt StarterOptions) ([]wanted.File, error) {
 		return nil, fmt.Errorf("bundle: the day of the expiry of the starter key: %w", err)
 	}
 	day := end.Format(time.DateOnly)
-	rootText := fmt.Sprintf(personalRootText, wanted.PlaceholderFingerprint, day)
+	testLine := ""
+	if opt.TestRoot {
+		testLine = personalTestLine
+	}
+	rootText := fmt.Sprintf(personalRootText, testLine, wanted.PlaceholderFingerprint, day)
 	_, err = wanted.ParseRoot(nameOf(starterOpenPGPPath), []byte(rootText))
 	if err == nil {
 		return nil, fmt.Errorf("bundle: the starter file %s is accepted with the placeholder", starterOpenPGPPath)
@@ -204,13 +208,13 @@ func personalStarter(opt StarterOptions) ([]wanted.File, error) {
 	if !strings.Contains(err.Error(), "placeholder") {
 		return nil, fmt.Errorf("bundle: the starter file %s is not refused for its placeholder: %w", starterOpenPGPPath, err)
 	}
-	standIn := fmt.Sprintf(personalRootText, standInFingerprint, day)
+	standIn := fmt.Sprintf(personalRootText, testLine, standInFingerprint, day)
 	root, err := wanted.ParseRoot(nameOf(starterOpenPGPPath), []byte(standIn))
 	if err != nil {
 		return nil, fmt.Errorf("bundle: the starter file %s does not pass its own reader: %w", starterOpenPGPPath, err)
 	}
 	keys := root.Keys()
-	if enc, set := root.Encryption(); !enc || !set || len(keys) != 1 || keys[0].Fingerprint != standInFingerprint || keys[0].ValidUntil.String() != day {
+	if enc, set := root.Encryption(); root.Test != opt.TestRoot || !enc || !set || len(keys) != 1 || keys[0].Fingerprint != standInFingerprint || keys[0].ValidUntil.String() != day {
 		return nil, fmt.Errorf("bundle: the starter file %s is not read back as it was made", starterOpenPGPPath)
 	}
 	ids, err := wanted.ParseUserIDs([]byte(personalUserIDsText))

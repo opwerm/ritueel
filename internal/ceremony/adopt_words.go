@@ -31,6 +31,9 @@ func (p *PlanOut) adoptionWords() []string {
 		fmt.Sprintf("the exported file has the digest %s (the plan holds all of it); its name and its place are recorded nowhere", esc(prefixOf(a.ExportSHA256))),
 		fmt.Sprintf("the public certificate that ritueel read from it has the digest %s", esc(prefixOf(a.CertificateSHA256))),
 	}
+	if p.testKey() {
+		lines = slices.Insert(lines, 1, TestKeyWords)
+	}
 	lines = append(lines, endWords(a, timeText(p.Time))...)
 	for k, u := range a.UserIDs {
 		lines = append(lines, userIDLine(k+1, u))
@@ -88,7 +91,7 @@ func (p *PlanOut) adoptionWords() []string {
 		"not done: the exported file and your own OpenPGP keyring are not changed; keep the original there until you have tried a restore of the copy that ritueel makes",
 		"the secret of an encryption subkey stays only where it is now: ritueel never opens or keeps the secret of a subkey, so mail that was encrypted to the old subkey is read from your own OpenPGP program",
 		"the key file that ritueel keeps is encrypted, and it can be copied",
-		"limit: "+AcceptedAdoptionLimit,
+		"limit: "+p.limit(AcceptedAdoptionLimit, AcceptedTestAdoptionLimit),
 		"a run writes: "+strings.Join(a.Writes, ", "),
 	)
 	if len(p.LeavesOut) == 0 {

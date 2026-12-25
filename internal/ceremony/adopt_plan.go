@@ -60,7 +60,7 @@ func MakeAdoptionPlan(f *Found, export []byte, env Env) (*PlanOut, error) {
 		CeremonyTime:  timeText(t),
 		Applies:       slices.Clone(f.Applies),
 		LeavesOut:     slices.Clone(f.LeavesOut),
-		Root:          &files.PlanRoot{Label: a.Label, Store: storeSoftware, OpenPGP: a.Fingerprint, Copyable: true},
+		Root:          &files.PlanRoot{Label: a.Label, Store: storeSoftware, OpenPGP: a.Fingerprint, Test: w.Test, Copyable: true},
 		Adoption:      a,
 		Signatures:    sigs,
 		TrustSequence: firstTrustSequence,
@@ -110,7 +110,7 @@ func adoptWantedOf(f *Found) (adoptWanted, error) {
 			if len(keys) != 1 || keys[0].Role != wanted.RoleAdopted {
 				return bad("the root file does not list one adopted key")
 			}
-			out.Key, out.Reasons, out.Root, haveRoot = keys[0], r.RevocationReasons(), wf.Path, true
+			out.Key, out.Reasons, out.Root, out.Test, haveRoot = keys[0], r.RevocationReasons(), wf.Path, r.Test, true
 		case wf.Path == wanted.UserIDsPath && !haveUsers:
 			u, err := wanted.ParseUserIDs(wf.Data)
 			if err != nil {

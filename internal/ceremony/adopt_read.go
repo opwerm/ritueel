@@ -102,7 +102,8 @@ func (d *adoptPlanDoc) check() (*PlanOut, error) {
 	if len(d.Applies) != 1 || d.Applies[0] != (Change{Change: changeAdopt, Object: rootName + "/" + a.Label}) {
 		return bad("applies is not the adoption of the key of the root file")
 	}
-	if *d.Root != (files.PlanRoot{Label: a.Label, Store: storeSoftware, OpenPGP: a.Fingerprint, Copyable: true}) {
+	// the test mark is the root file's: the check of the plan against the wanted files judges it
+	if *d.Root != (files.PlanRoot{Label: a.Label, Store: storeSoftware, OpenPGP: a.Fingerprint, Test: d.Root.Test, Copyable: true}) {
 		return bad("root is not the adopted key, a software key that can be copied")
 	}
 	primary, err := a.checkUserIDs()

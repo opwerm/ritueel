@@ -33,8 +33,8 @@ const (
 // [ReadRootJSON] requires version, label, store and created_at, and at least one key: an X.509 pin,
 // or an OpenPGP fingerprint with its creation time. A root key with a primary has revocations, and
 // only such a root key has (record 0007, rule 21). An adopted root key (record 0008, rule 5) is a
-// software key with an OpenPGP fingerprint, its creation time and its revocations, and has no test
-// member, no X.509 pin and no removal authorisation.
+// software key with an OpenPGP fingerprint, its creation time and its revocations, and has no X.509 pin
+// and no removal authorisation. It has the test member when it is a test key.
 type RootJSON struct {
 	// Version is 1.
 	Version int64 `json:"version"`
@@ -156,15 +156,13 @@ func (r *RootJSON) validate() error {
 
 // validateAdopted holds an adopted root key to its one shape: a software key that has an OpenPGP
 // fingerprint (with its creation time and its revocations, which validate judged) and nothing of a
-// root key that was made by a ceremony: no test member, no X.509 pin, no removal authorisation.
+// root key that was made by a ceremony: no X.509 pin, no removal authorisation. An adopted key can be a test key.
 func (r *RootJSON) validateAdopted(c checker) error {
 	switch {
 	case r.Store != StoreSoftware:
 		return formatError(c.what, "adopted", "stands with the store software only")
 	case r.OpenPGPFingerprint == "":
 		return formatError(c.what, "adopted", "stands with openpgp_fingerprint")
-	case r.Test:
-		return formatError(c.what, "adopted", "does not stand with test")
 	case r.X509SPKISHA256 != "":
 		return formatError(c.what, "adopted", "does not stand with x509_spki_sha256")
 	case r.RemovalSHA256 != "":

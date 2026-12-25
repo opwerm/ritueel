@@ -207,7 +207,7 @@ func qvFalseComfortHistory(t *testing.T, fx *rcFixture) {
 func qvFalseComfortRecords(t *testing.T, fx *rcFixture) {
 	want := map[string][3]any{
 		// check history, status, the findings of status
-		"record: a test root":                {0, 11, "alert root key-not-judged"},
+		"record: a test root":                {0, 12, "critical root key-state-not-verified"},
 		"record: no revocations":             {0, 11, "alert root key-not-judged"},
 		"record: no root file listed":        {0, 12, "critical root key-state-not-verified"},
 		"root.json: not adopted":             {0, 12, "critical root key-state-not-verified"},

@@ -301,13 +301,18 @@ func (s *Settings) takePerson(top *mapping) error {
 	return nil
 }
 
-// personNamePattern is the form of person.name.
+// personTestMark is what ends the name in each user ID of a test key.
+const personTestMark = " (TEST ONLY)"
+
+// personNamePattern is the form of person.name, with the mark of a test key taken from its end.
 var personNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 .'-]{0,63}$`)
 
 // personNameProblem is what is wrong with a name of a person (person.name, and the name of a user ID), or ""
 // when nothing is: 1 to 64 characters of ASCII letters, digits, spaces, periods, apostrophes and hyphens,
 // starting with a letter or a digit, with no space at the end and no two spaces in a row.
 func personNameProblem(s string) string {
+	// The mark of a test key may end a name. An adoption holds it to the test mark of the key.
+	s = strings.TrimSuffix(s, personTestMark)
 	switch {
 	case !personNamePattern.MatchString(s):
 		return "has 1 to 64 characters: ASCII letters, digits, spaces, periods, apostrophes and hyphens, starting with a letter or a digit"

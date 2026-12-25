@@ -102,6 +102,7 @@ func TestEachCombinationRuleHasItsNeighbourThatPasses(t *testing.T) {
 			cardWith("day-to-day", "rehearsal")(b)
 			rootWith("kind: openpgp\n", "kind: openpgp\ntest: true\n")(b)
 		}, daily, []string{"is of the kind rehearsal", "only for a test root"}},
+		{"a day-to-day card under a test key", rootWith("kind: openpgp\n", "kind: openpgp\ntest: true\n"), nothing, daily, []string{"is of the kind day-to-day", "a test key", "rehearsal card only"}},
 		{"a card of the kind rehearsal, a test root that says false", func(b *bundleOf) {
 			cardWith("day-to-day", "rehearsal")(b)
 			rootWith("kind: openpgp\n", "kind: openpgp\ntest: false\n")(b)
@@ -174,7 +175,7 @@ func TestAllTheCardKindsAgainstTheTestFlagOfTheRoot(t *testing.T) {
 					b.root = swap(t, b.root, "kind: openpgp\n", "kind: openpgp\ntest: true\n")
 				}
 				err := b.check(t)
-				allowed := kind == "day-to-day" || (kind == "rehearsal" && test)
+				allowed := (kind == "day-to-day" && !test) || (kind == "rehearsal" && test)
 				if allowed != (err == nil) {
 					t.Errorf("a %s card under a root with test %v: %v", kind, test, err)
 				}

@@ -136,6 +136,8 @@ type Key struct {
 	Created, End       time.Time
 	// HasEnd is false for a certificate that states no end; End is then the zero time.
 	HasEnd bool
+	// Test is true for a test key.
+	Test bool
 	// UserIDs are the live user IDs. They are personal data, and bytes of the certificate: shown only escaped.
 	UserIDs []string
 	// Subkeys are the subkeys of the certificate, in its order. They are facts: no finding is made from the end of a subkey yet.
@@ -353,7 +355,7 @@ func daysUntil(now, at time.Time) *int {
 // 3, critical within 30 days or past. A certificate that states no end and one that is revoked are critical. When dated is false (the clock
 // is before the adoption) no date is judged and only what needs no date is said.
 func (r *Result) judgeKey(st *personalstate.State, now time.Time, dated bool) error {
-	r.Key = &Key{Label: st.Label, Fingerprint: st.Fingerprint, Created: st.Created, End: st.End, HasEnd: st.HasEnd, UserIDs: slices.Clone(st.UserIDs),
+	r.Key = &Key{Label: st.Label, Fingerprint: st.Fingerprint, Created: st.Created, End: st.End, HasEnd: st.HasEnd, Test: st.Test, UserIDs: slices.Clone(st.UserIDs),
 		Subkeys: slices.Clone(st.Subkeys), Ceremonies: slices.Clone(st.Sets)}
 	if st.Revoked {
 		r.add(Critical, KindRoot, NameKeyRevoked, nil, time.Time{})

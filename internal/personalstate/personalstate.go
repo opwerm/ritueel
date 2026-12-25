@@ -60,6 +60,8 @@ type State struct {
 	// time.
 	Fingerprint string
 	Created     time.Time
+	// Test is true for a test key: the record of the adoption and the root.json hold the mark (record 0005, rule 26).
+	Test bool
 	// Revoked is true when the certificate carries a revocation of the primary.
 	Revoked bool
 	// End is the end of the key, and HasEnd is true only when the certificate states one; without it End is the zero time.
@@ -306,7 +308,7 @@ func (st *State) read(fsys fsx.FS, in *history.Inspection, facts *Facts) error {
 		return fault(StageApplicable, ErrNoAdoption, "%s", ErrNoAdoption)
 	}
 	st.Adoption, st.AdoptionSHA256 = info.Folder, info.SHA256
-	st.Label, st.Fingerprint = rec.Root.Label, rec.Root.OpenPGP
+	st.Label, st.Fingerprint, st.Test = rec.Root.Label, rec.Root.OpenPGP, rec.Root.Test
 	return st.readFiles(fsys, rec)
 }
 
@@ -319,7 +321,7 @@ func (f *Facts) adoptionRecord() (*files.Record, Completed, error) {
 			continue
 		}
 		rec := c.rec
-		if r := rec.Root; r != nil && r.OpenPGP != "" && r.Store == files.StoreSoftware && !r.Test && len(rec.Revocations) > 0 {
+		if r := rec.Root; r != nil && r.OpenPGP != "" && r.Store == files.StoreSoftware && len(rec.Revocations) > 0 {
 			return rec, c.info, nil
 		}
 	}
@@ -354,6 +356,8 @@ func (st *State) readFiles(fsys fsx.FS, rec *files.Record) error {
 		}
 	}
 	switch {
+	case root.Test != st.Test:
+		return fault(StageFiles, nil, "the root file and the record do not say the same about the test mark of the key")
 	case !root.Adopted || root.Label != st.Label || root.Store != files.StoreSoftware || root.OpenPGPFingerprint != st.Fingerprint:
 		return fault(StageFiles, nil, "the root file is not the one of the adopted key that the record names")
 	case !maps.Equal(root.Revocations, recorded):

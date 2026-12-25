@@ -112,7 +112,6 @@ func TestThePlanOfAnAdoptionIsRefusedWhenItsMembersAreNotWhatAnAdoptionHas(t *te
 		},
 		"an object of another label":      func(m map[string]any) { m["applies"] = []any{map[string]any{"change": "adopt", "object": "openpgp/B"}} },
 		"two changes":                     func(m map[string]any) { m["applies"] = append(m["applies"].([]any), m["applies"].([]any)[0]) },
-		"a root that is a test root":      func(m map[string]any) { aoObject(m, "root")["test"] = true },
 		"a root with another fingerprint": func(m map[string]any) { aoObject(m, "root")["openpgp"] = strings.Repeat("1", 40) },
 		"a root that is not copyable":     func(m map[string]any) { delete(aoObject(m, "root"), "copyable") },
 		"wanted files out of order":       func(m map[string]any) { w := m["wanted"].([]any); w[0], w[1] = w[1], w[0] },

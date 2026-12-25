@@ -63,7 +63,6 @@ func TestAMixedOrHalfShapeOfAnAdoptedRootJSONIsRefused(t *testing.T) {
 	for name, edit := range map[string]func(map[string]any){
 		"an X.509 pin":            func(m map[string]any) { m["x509_spki_sha256"] = dg('a') },
 		"a removal digest":        func(m map[string]any) { m["removal_sha256"] = dg('c') },
-		"the test member":         func(m map[string]any) { m["test"] = true },
 		"the test member false":   func(m map[string]any) { m["test"] = false },
 		"the store piv":           func(m map[string]any) { m["store"] = "piv" },
 		"the store aws-kms":       func(m map[string]any) { m["store"] = "aws-kms" },
@@ -82,6 +81,10 @@ func TestAMixedOrHalfShapeOfAnAdoptedRootJSONIsRefused(t *testing.T) {
 		if _, err := rjAdoptedRead(t, edit); err == nil {
 			t.Errorf("an adopted root.json with %s was read", name)
 		}
+	}
+	// a test key is adopted as any other: the test member stands
+	if r, err := rjAdoptedRead(t, func(m map[string]any) { m["test"] = true }); err != nil || !r.Test || !r.Adopted {
+		t.Errorf("an adopted test key: %v", err)
 	}
 	// the member of an adopted key on a root.json that has no OpenPGP key, or a pin
 	_, err := files.ReadRootJSON(encode(t, rjDoc(), func(m map[string]any) { m["adopted"] = true }))

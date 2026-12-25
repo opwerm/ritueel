@@ -24,8 +24,8 @@ const tooManyDelegations = "a personal bundle holds at most 16 delegation files"
 // encryption and 1 to [MaxKeys] keys, and every key expires on a day after now and within [MaxValidMonths]
 // months. A delegation is one key: the type openpgp-subkey under that root, for one card and one capability, and
 // no pair of card and capability is there twice; there are at most [MaxPersonalDelegations] of them. The card
-// that it names has a card file, is of the kind day-to-day (or rehearsal, when the root is a test root) and has
-// the application openpgp. The person of ritueel.yaml is the one primary user ID, so a user ID of the user IDs
+// that it names has a card file, is of the kind day-to-day (and, when the root is a test root, of the kind rehearsal
+// and no other) and has the application openpgp. The person of ritueel.yaml is the one primary user ID, so a user ID of the user IDs
 // file is not the person's own, and in particular does not retire it.
 func CheckPersonal(s *Settings, roots []*Root, delegations []*Delegation, cards []*Card, userIDs *UserIDs, now time.Time) error {
 	if now.IsZero() && s.Valid() && s.Personal && s.Person != nil {
@@ -133,7 +133,9 @@ func checkSubkeys(root *Root, delegations []*Delegation, cards []*Card) error {
 		switch {
 		case c == nil:
 			return fail("the card " + d.Card + " has no card file in " + CardsDir)
-		case c.Kind != CardDayToDay && (c.Kind != CardRehearsal || !root.Test):
+		case root.Test && c.Kind != CardRehearsal:
+			return fail("the card " + d.Card + " is of the kind " + string(c.Kind) + ": this is a test key (test: true), and the subkeys of a test key are on a rehearsal card only")
+		case !root.Test && c.Kind != CardDayToDay:
 			return fail("the card " + d.Card + " is of the kind " + string(c.Kind) + ": the subkeys of a person are on a day-to-day card (a rehearsal card only for a test root)")
 		case !slices.Contains(c.Applications, AppOpenPGP):
 			return fail("the card " + d.Card + " does not list the application openpgp")

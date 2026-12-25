@@ -366,7 +366,13 @@ type qsW struct {
 // age format, which is slow, so the real store is for few runs.
 func qsWNew(t *testing.T, saved, protect, real bool) *qsW {
 	t.Helper()
-	w := &qsW{arSetup: arNew(t, protect), saved: saved, protect: protect, real: real || !protect}
+	return qsWOf(t, arNew(t, protect), saved, protect, real)
+}
+
+// qsWOf is qsWNew for a setup that the caller made.
+func qsWOf(t *testing.T, setup *arSetup, saved, protect, real bool) *qsW {
+	t.Helper()
+	w := &qsW{arSetup: setup, saved: saved, protect: protect, real: real || !protect}
 	w.ctx, w.cancel = context.WithCancel(context.Background())
 	t.Cleanup(w.cancel)
 	inner, err := fsx.OpenFS(w.bundleDir())

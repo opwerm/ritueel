@@ -52,7 +52,7 @@ func BuildAdoptedArtifacts(p *PlanOut, made *AdoptionMade) (*AdoptedArtifacts, e
 	a := p.Adoption
 	b, err := (&files.RootJSON{
 		Version: files.FormatVersion, Label: a.Label, Store: files.StoreSoftware, CreatedAt: timeText(p.Time),
-		OpenPGPFingerprint: a.Fingerprint, OpenPGPCreated: a.Created, Revocations: revs, Adopted: true,
+		OpenPGPFingerprint: a.Fingerprint, OpenPGPCreated: a.Created, Revocations: revs, Adopted: true, Test: p.testKey(),
 	}).Canonical()
 	if err != nil {
 		return nil, artifactCause(adoptedArt, "root.json", err, "cannot be written in the form that ritueel writes")
@@ -137,8 +137,8 @@ func adoptedInputs(p *PlanOut, made *AdoptionMade) (map[string]string, error) {
 
 // CheckAdoptedRootJSON reads the bytes of a root.json with files.ReadRootJSON, requires the canonical form, and holds
 // every member to the plan and to what was made: the label, store software, created_at the ceremony time, the
-// fingerprint and the creation time of the key, the revocations by reason with their digests, and adopted true; and
-// no test member, no X.509 pin and no removal authorisation. The error is an [*ArtifactError].
+// fingerprint and the creation time of the key, the revocations by reason with their digests, adopted true and the
+// test mark of the plan; and no X.509 pin and no removal authorisation. The error is an [*ArtifactError].
 func CheckAdoptedRootJSON(b []byte, p *PlanOut, made *AdoptionMade) error {
 	revs, err := adoptedInputs(p, made)
 	if err != nil {
@@ -169,7 +169,9 @@ func CheckAdoptedRootJSON(b []byte, p *PlanOut, made *AdoptionMade) error {
 		return bad("revocations", "are not the digests of the revocations that were made")
 	case !r.Adopted:
 		return bad("adopted", "is not true")
-	case r.Test || r.X509SPKISHA256 != "" || r.RemovalSHA256 != "":
+	case r.Test != p.testKey():
+		return bad("test", "is not the test mark of the plan")
+	case r.X509SPKISHA256 != "" || r.RemovalSHA256 != "":
 		return bad("adopted", "stands with a member of a root key that was made by a ceremony")
 	}
 	return nil

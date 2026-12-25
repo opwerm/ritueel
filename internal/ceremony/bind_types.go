@@ -183,7 +183,7 @@ func (d *bindPlanDoc) check() (*PlanOut, error) {
 	if err := b.check(t, d.TrustSequence); err != nil {
 		return nil, fmt.Errorf("bindings: %w", err)
 	}
-	if *d.Root != (files.PlanRoot{Label: b.Label, Store: storeSoftware, OpenPGP: b.Fingerprint, Copyable: true}) {
+	if *d.Root != (files.PlanRoot{Label: b.Label, Store: storeSoftware, OpenPGP: b.Fingerprint, Test: d.Root.Test, Copyable: true}) {
 		return nil, errors.New("root is not the adopted key, a software key that can be copied")
 	}
 	rootName, err := d.checkWanted()

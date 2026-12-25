@@ -237,7 +237,7 @@ func VerifyAdoptionPlan(p *PlanOut, export []byte, copies []wanted.File, leavesO
 		fk.Wipe()
 		return nil, err
 	}
-	root := files.PlanRoot{Label: built.adoption.Label, Store: storeSoftware, OpenPGP: built.adoption.Fingerprint, Copyable: true}
+	root := files.PlanRoot{Label: built.adoption.Label, Store: storeSoftware, OpenPGP: built.adoption.Fingerprint, Test: w.Test, Copyable: true}
 	if err := builtEqualsPlan(p, built, fk, root, encryption, leavesOut); err != nil {
 		fk.Wipe()
 		return nil, err
@@ -329,7 +329,7 @@ func adoptWantedFromCopies(p *PlanOut, copies []wanted.File) (w adoptWanted, enc
 			if len(keys) != 1 || keys[0].Role != wanted.RoleAdopted {
 				return bad("%s does not list one adopted key", jsonset.EscapeExact(l.Path))
 			}
-			out.Key, out.Reasons, out.Root, haveRoot = keys[0], r.RevocationReasons(), l.Path, true
+			out.Key, out.Reasons, out.Root, out.Test, haveRoot = keys[0], r.RevocationReasons(), l.Path, r.Test, true
 			encryption, _ = r.Encryption()
 		default:
 			return bad("the plan lists %s, which an adoption does not use", jsonset.EscapeExact(l.Path))
