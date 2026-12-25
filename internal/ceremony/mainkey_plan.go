@@ -308,6 +308,11 @@ func checkMainKeyBirth(b *files.MainKeyBirthPlan, t time.Time) error {
 	if !label(b.Adopted.Label) || len(b.Adopted.Fingerprint) != 40 || strings.Trim(b.Adopted.Fingerprint, "0123456789abcdef") != "" {
 		return errors.New("adopted is not a label and a fingerprint")
 	}
+	if b.Adopted.Ends != "" {
+		if end, err := planTime(b.Adopted.Ends); err != nil || !end.After(t) {
+			return errors.New("adopted.ends is not a time after the ceremony")
+		}
+	}
 	if day, err := time.Parse(time.DateOnly, b.OverlapUntil); err != nil || !day.After(t) {
 		return errors.New("overlap_until is not a day after the ceremony")
 	}

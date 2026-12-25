@@ -3,6 +3,7 @@ package ceremony
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"ritueel.id/ritueel/internal/jsonset"
 )
@@ -51,9 +52,14 @@ func (p *PlanOut) mainKeyWords() []string {
 		if s.Reason != "" {
 			reason = " (" + esc(s.Reason) + ")"
 		}
-		lines = append(lines, fmt.Sprintf("  %d: %s of %s%s by key %s", s.N, esc(s.Kind), esc(s.Subject), reason, esc(s.Key)))
+		ends := ""
+		if s.NotAfter != "" {
+			ends = ", ends " + esc(s.NotAfter)
+		}
+		lines = append(lines, fmt.Sprintf("  %d: %s of %s%s by key %s%s", s.N, esc(s.Kind), esc(s.Subject), reason, esc(s.Key), ends))
 	}
-	lines = append(lines, fmt.Sprintf("touches: %d; a card waits for your touch and does not say so loudly", p.Touches))
+	lines = append(lines, fmt.Sprintf("the certifications (%s) end after %d months", kindOpenPGPVouch, certificationLives),
+		fmt.Sprintf("touches: %d; a card blinks while it waits for your touch", p.Touches))
 	for _, k := range b.Keys {
 		steps, signatures := cardTouches(k, p.MainKeySignatures)
 		lines = append(lines, fmt.Sprintf("  card %s: %d, of them %d to set up the key (%s) and %d for signatures",
@@ -61,8 +67,9 @@ func (p *PlanOut) mainKeyWords() []string {
 	}
 	lines = append(lines,
 		fmt.Sprintf("  the key %s is in a key file and needs no touch", adopted),
-		"a birth that stopped is never resumed: its keys are deleted from the cards, and new ones are made",
-		fmt.Sprintf("the key %s stays valid until the overlap ends, on %s", adopted, esc(b.OverlapUntil)),
+		"a birth that stopped is never resumed, and this version cannot delete the keys of a stopped birth yet")
+	lines = append(lines, p.overlapWords()...)
+	lines = append(lines,
 		"a new encryption key and new daily keys under the new published key come later, each in a ceremony of its own",
 		"writes into the bundle:")
 	for _, w := range b.Writes {
@@ -73,4 +80,25 @@ func (p *PlanOut) mainKeyWords() []string {
 		lines = append(lines, "  "+jsonset.Escape(f))
 	}
 	return append(lines, p.leftAndWanted()...)
+}
+
+// overlapWords says when the overlap ends, how many days after the day of the ceremony that is, when the adopted key may be retired, and when that key
+// ends by itself. The reader of the plan held both times to their forms.
+func (p *PlanOut) overlapWords() []string {
+	b, esc := p.MainKeyBirth, jsonset.EscapeExact
+	adopted, until := esc(b.Adopted.Label), esc(b.OverlapUntil)
+	day, _ := time.Parse(time.DateOnly, b.OverlapUntil)
+	born := p.Time.UTC().Truncate(24 * time.Hour)
+	lines := []string{
+		fmt.Sprintf("the overlap ends on %s, %d days after this ceremony", until, int(day.Sub(born)/(24*time.Hour))),
+		fmt.Sprintf("the key %s is retired only after that day, and only when signing, sign-in and encryption work under the new key", adopted),
+	}
+	if b.Adopted.Ends == "" {
+		return lines
+	}
+	lines = append(lines, fmt.Sprintf("the key %s itself ends at %s", adopted, esc(b.Adopted.Ends)))
+	if end, err := planTime(b.Adopted.Ends); err == nil && end.Before(day) {
+		lines = append(lines, fmt.Sprintf("the key %s ends BEFORE the overlap ends on %s: extend it, or it stops working early", adopted, until))
+	}
+	return lines
 }

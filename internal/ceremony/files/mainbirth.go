@@ -57,6 +57,8 @@ type MainKeyBirthPlan struct {
 type MainKeyAdopted struct {
 	Label       string `json:"label"`
 	Fingerprint string `json:"fingerprint"`
+	// Ends is when the adopted key ends, and absent when it has no end.
+	Ends string `json:"ends,omitempty"`
 }
 
 // MainKeyPlan is one key to be born.

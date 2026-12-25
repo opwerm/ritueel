@@ -11,6 +11,7 @@ import (
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/history"
 	"ritueel.id/ritueel/internal/personalset"
+	"ritueel.id/ritueel/internal/wanted"
 )
 
 // MaxCompletedApplies is the most completed applies, the set-ups and the loads of cards and the adoptions of root cards aside, that
@@ -146,6 +147,29 @@ func kindOfChanges(rec *files.Record) Kind {
 	return KindOther
 }
 
+// closedBirth reports whether the closed attempt of the closing record was a birth of main keys. An attempt that names a root was not one. Every other
+// attempt says nothing of its kind, so its plan must be read: an attempt or a plan that cannot be read is a fault, never "not a birth".
+func closedBirth(fsys fsx.FS, rec *files.Record) (bool, error) {
+	words := fmt.Sprintf("the closed attempt history/%s cannot be read whole, so it cannot be known that it was not a birth of main keys; "+
+		"restore its %s and %s from a copy of the bundle", rec.Closes.Ceremony, files.AttemptFile, files.PlanFile)
+	b, err := fsx.ReadFile(fsys, "history/"+rec.Closes.Ceremony+"/"+files.AttemptFile)
+	if err != nil {
+		return false, fault(StageFiles, err, "%s", words)
+	}
+	attempt, err := files.ReadAttempt(b)
+	if err != nil || files.Digest(b) != rec.Closes.AttemptSHA256 {
+		return false, fault(StageFiles, err, "%s", words)
+	}
+	if attempt.Root != "" {
+		return false, nil
+	}
+	plan, err := planAt(fsys, rec.Closes.Ceremony, attempt.PlanSHA256, words)
+	if err != nil {
+		return false, fault(StageFiles, err, "%s", words)
+	}
+	return plan.MainKeyBirth != nil, nil
+}
+
 // Completed is a record of a completed apply.
 type Completed struct {
 	// Folder is the ceremony folder of the record, and SHA256 its digest.
@@ -256,8 +280,14 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 				}
 				f.ClosedSequence = max(f.ClosedSequence, closed.SetNumber)
 				f.Closed = append(f.Closed, closed)
-				if plan, err := closedPlanOf(fsys, rec, adoptionWords); err == nil && plan.MainKeyBirth != nil {
-					f.ClosedBirths = append(f.ClosedBirths, rec.Closes.Ceremony)
+				if wanted.CardBornKeys() {
+					born, err := closedBirth(fsys, rec)
+					if err != nil {
+						return nil, err
+					}
+					if born {
+						f.ClosedBirths = append(f.ClosedBirths, rec.Closes.Ceremony)
+					}
 				}
 				if p := closedAdoption(fsys, rec); p != nil {
 					if err := roots.closed(c.Folder, p, rec); err != nil {
