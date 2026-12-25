@@ -9,6 +9,7 @@ import (
 
 	"ritueel.id/ritueel/internal/buildinfo"
 	"ritueel.id/ritueel/internal/cli"
+	"ritueel.id/ritueel/internal/smartcard/usbreader"
 )
 
 func main() {
@@ -20,6 +21,8 @@ func main() {
 		Build:           buildinfo.Read(),
 		Now:             time.Now,
 		StdinIsTerminal: stdinIsTerminal(),
+		CardPorts:       usbreader.List,
+		CardOpener:      usbreader.Open,
 	}
 	os.Exit(int(cli.Run(context.Background(), os.Args[1:], env)))
 }

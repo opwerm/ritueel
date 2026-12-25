@@ -5,7 +5,7 @@ sidebar:
   order: 9
 ---
 
-*Not built yet. This is the page that [record 0003](../decisions/0003-root-cards.md) leaves for the formats of the `piv` store; the code is [issue #11](https://github.com/truvity/ritueel/issues/11): the card files come with M2, the card maps with the card check (M6), and the `piv` store and the card adoption with M6. Four parts are built: the check of an attestation chain for a hand-off request, in `internal/handoff/evidence`, which `check request` runs, and `apply` for a subkey of a person's key; the maker certificates of [the attestation bundle](#the-attestation-bundle) below; the wanted card file, in `internal/wanted` and `internal/cards`: `apply` reads every card file and stops when one fails, and holds the attested serial number of a key on an OpenPGP card to the card file that the delegation names; and the commands to the OpenPGP application of a card over USB, in `internal/smartcard` (the reads, the PINs, the birth and use of a key and its attestation), which no command runs yet. A real card (firmware 5.8.0) has answered the reads, the check of the PINs, the birth and use of a key and its attestation. The `piv` store, the card maps and the card check are not built. The rows of slots are in that record and are not repeated here.*
+*Partly built. This is the page that [record 0003](../decisions/0003-root-cards.md) leaves for the formats of the `piv` store; the code is [issue #11](https://github.com/truvity/ritueel/issues/11): the card files come with M2, the card maps with the card check (M6), and the `piv` store and the card adoption with M6. Four parts are built: the check of an attestation chain for a hand-off request, in `internal/handoff/evidence`, which `check request` runs, and `apply` for a subkey of a person's key; the maker certificates of [the attestation bundle](#the-attestation-bundle) below; the wanted card file, in `internal/wanted` and `internal/cards`: `apply` reads every card file and stops when one fails, and holds the attested serial number of a key on an OpenPGP card to the card file that the delegation names; and the commands to the OpenPGP application of a card over USB, in `internal/smartcard` (the reads, the PINs, the birth and use of a key and its attestation), which `apply` runs to make a key on a day-to-day card ([what is built](#what-is-built-for-a-day-to-day-card)). A real card (firmware 5.8.0) has answered the reads, the check of the PINs, the birth and use of a key and its attestation; a touch has not been tried on one. The `piv` store, the card maps and the command `check cards` are not built. The rows of slots are in that record and are not repeated here.*
 
 A root card is a hardware token that is used for root keys only: the root keys of the holder's bundles, each bundle in its own row, and the card's own jobs in row 1 ([record 0003](../decisions/0003-root-cards.md), rules 3 and 12). It is never also a day-to-day card, a server card or a rehearsal card. Before it holds anything, the holder sets its PIN with the maker's tool ([Prepare a root card](/guides/prepare-a-root-card/)). ritueel then adopts it, which replaces the PUK and the management key with random ones sealed in the bundle ([record 0003](../decisions/0003-root-cards.md)); it registers the card, checks it before every ceremony, and keeps the evidence that a key was born on it. A root card is used on the holder's workstation, under the four conditions of [record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md) (a touch for every signature, the number of signatures stated in the plan, no retry of a failed touch, and a check on a second device), or in the offline system, by the rules of the ceremony record ([record 0003](../decisions/0003-root-cards.md)).
 
@@ -181,20 +181,40 @@ Before anything is written, in this order. A check that cannot run is `not-run` 
 
 | # | Check | Code | Exit |
 |---|---|---|---|
-| 1 | Exactly one card is the one chosen: the card named with `--with` (name proposed), or the only card connected. For a day-to-day card, decided and not built: with several cards plugged in, the command lists the USB ports and asks for `--card-port PORT` ([record 0008](../decisions/0008-a-persons-own-key.md), rule 18). | `card-ambiguous` | 2 |
+| 1 | Exactly one card is the one chosen: the card named with `--with` (name proposed), or the only card connected. For a day-to-day card: with several cards plugged in, ritueel opens none, lists the USB ports and asks for `--card-port PORT` ([record 0008](../decisions/0008-a-persons-own-key.md), rule 18). That usage error has no code. | `card-ambiguous` | 2 |
 | 2 | No other program holds the card (`scdaemon`, a PKCS#11 module). The message names the way to free it. | `card-held` | 4 |
 | 3 | The serial is in a card file with the kind the ceremony needs, and the bundle's row is free or holds the key the bundle says; a card that is not adopted yet is adopted by the ceremony, and the plan says so. | `card-unknown`, `card-wrong-role` | 3 |
 | 4 | The firmware is at least `policy.min_firmware`, and for a root card at least 5.7.4. | `firmware-old` | 3 |
 | 5 | On a root card, the PIN has at least three tries left. On a day-to-day card, each PIN has at least two. A rehearsal card counts as the kind it rehearses ([record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md), rule 19). | `pin-tries-low` | 4 |
-| 6 | The PIN, the PUK and the management key are not the factory values. | `pin-default`, `puk-default`, `management-key-default` | 4 |
+| 6 | The PIN, the PUK and the management key are not the factory values. On a day-to-day card, the two typed PINs are not the factory ones, and the card takes them. | `pin-default`, `puk-default`, `management-key-default`, `wrong-pin` | 4 |
 | 7 | The management key is the sealed one: it opens with the secret sealed in the bundle, and the card needs a touch to use it. | `management-key-unsealed` | 3 |
-| 8 | Every slot the ceremony will write is empty, and every slot it will use holds the key the bundle says. | `slot-occupied`, `slot-mismatch` | 3 |
+| 8 | Every slot the ceremony will write is empty, and every slot it will use holds the key the bundle says. On a day-to-day card, the plan may name a key to destroy, and the touch setting of each slot to be written can still be changed. | `slot-occupied`, `slot-mismatch`, `touch-fixed` | 3 |
 | 9 | Every used root slot of this bundle's rows carries a placeholder certificate, and the whole card equals the built-in layout of its rows. Anything else on the card is reported. Proposed. A row of another bundle that the card file declares is not a failure; an undeclared occupied row is a finding; a key outside the layout still fails ([a pair shared by bundles](/reference/cards/#a-pair-shared-by-bundles)). | `card-layout` | 3 |
 | 10 | After a key is made: its attestation chains to the maker's pinned root through the attestation bundle, its public key is the one the card reports, and its policies are what `policy` asks (PIN `always`, touch `always`). | `attestation-failed`, `policy` | 3 |
 
 The firmware floor of check 4 is ritueel's own rule ([record 0003](../decisions/0003-root-cards.md)); that deleting one slot works on that firmware is tried on a rehearsal card in M1. Check 6 reads whether each secret is still at its factory value from the card's own report (firmware 5.3 and later), as `ykman piv info` does when it prints "Using default PIN" (ykman 5.8.0, source read 2026-11-02). ritueel never guesses a PIN to find out. Where a card cannot report it, the check is `not-run` and the card is refused. That the report spends no PIN try is measured on a rehearsal card before the store is called supported ([issue #11](https://github.com/truvity/ritueel/issues/11)).
 
 Measured on 2026-11-12 with age-plugin-yubikey 0.5.1 on a YubiKey 5 with firmware 5.2.6: asked to generate a key with no slot named, the plug-in skipped a slot that held a key and a placeholder certificate (check 9; [record 0003](../decisions/0003-root-cards.md), rule 17), and took the next slot, which held a key but no certificate; it replaced that key without a question. So a key in a slot without a certificate is not protected. On a card at factory values the same run also changed the PIN, set the PUK equal to the new PIN and replaced the management key with one that the PIN protects. The limits are one card, one firmware, one version of the plug-in, and a placeholder made by the vendor tool, not yet by ritueel.
+
+### What is built for a day-to-day card
+
+`apply` checks the one card of a ceremony that makes a key in its OpenPGP application ([the ceremony](/reference/personal-openpgp/#the-ceremony-of-a-day-to-day-subkey)). The card store is `openpgp-card`. Nothing is written before these checks pass.
+
+| Check | What is built | Code | When |
+|---|---|---|---|
+| 1 | The only card connected, or the card at `--card-port PORT`. No card, or a port with no card, is a usage error too. | none | Before the confirmation |
+| 2 | Another program that holds the card. `gpgconf --kill scdaemon` lets go of it; ritueel does not run that. | `card-held` | Before the confirmation |
+| 3 | The serial number is that of the card of the plan. | `card-unknown` | Before the confirmation |
+| 4 | The firmware is at least 5.7.4 and at least `policy.min_firmware`. | `firmware-old` | Before the confirmation |
+| 5 | The user PIN and the Admin PIN each have at least two tries left. | `pin-tries-low` | Before the confirmation |
+| 8 | Each slot to be written is empty, or holds a key that the plan names to destroy. | `slot-occupied` | Before the confirmation |
+| 8 | The touch setting of each of those slots can be changed. | `touch-fixed` | Before the confirmation |
+| 6 | A typed factory PIN is refused and not sent. | `pin-default` | After the confirmation |
+| 6 | The card takes each PIN. A wrong PIN spends one try and is not sent again. | `wrong-pin` | After the confirmation |
+
+Check 6 does not read from the card whether a PIN is still the factory one. It compares what was typed. A card that keeps a factory PIN therefore refuses any other one, and that spends a try.
+
+Check 10 comes after the key is made, so a failure stops the run after the attempt (exit code 1). It holds the attestation to the maker's certificates, the new key and the touch setting of the delegation. The attestation states no PIN rule, so none is checked. Checks 7 and 9 are for other cards.
 
 ### Every six months
 

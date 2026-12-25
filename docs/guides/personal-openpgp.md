@@ -5,7 +5,7 @@ sidebar:
   order: 9
 ---
 
-*Partly built: `ritueel new --template personal`, the adoption of a key you already have ([If you already have a primary](#if-you-already-have-a-primary)) and the adding of a subkey made elsewhere to that key ([Day-to-day subkeys](#day-to-day-subkeys)) are built. The steps under Steps, which make a new primary and a subkey on a card, are the plan that `ritueel apply` will follow ([issue #18](https://github.com/truvity/ritueel/issues/18), M3 for stage one); the record behind it, [record 0008](../decisions/0008-a-persons-own-key.md), is `Accepted`: a signing subkey and an authentication subkey on each day-to-day card, an encryption subkey made in software, and a software primary replaced at most every three years. The steps below make the signing subkey; the other subkeys are in [Day-to-day subkeys](#day-to-day-subkeys). The files are in [Personal OpenPGP](/reference/personal-openpgp/). Read [the OpenPGP custody chain](/learn/chain-openpgp/) first for why a primary key and a daily subkey are two keys.*
+*Partly built: `ritueel new --template personal`, the adoption of a key you already have ([If you already have a primary](#if-you-already-have-a-primary)) and the adding of a subkey to that key, made elsewhere or on a card ([Day-to-day subkeys](#day-to-day-subkeys)), are built. The steps under Steps, which make a new primary and a subkey on a card, are the plan that `ritueel apply` will follow ([issue #18](https://github.com/truvity/ritueel/issues/18), M3 for stage one); the record behind it, [record 0008](../decisions/0008-a-persons-own-key.md), is `Accepted`: a signing subkey and an authentication subkey on each day-to-day card, an encryption subkey made in software, and a software primary replaced at most every three years. The steps below make the signing subkey; the other subkeys are in [Day-to-day subkeys](#day-to-day-subkeys). The files are in [Personal OpenPGP](/reference/personal-openpgp/). Read [the OpenPGP custody chain](/learn/chain-openpgp/) first for why a primary key and a daily subkey are two keys.*
 
 You want to sign commits and releases, and maybe log in, with a key that cannot be copied off your computer, and a primary key you can lose a card without losing. The answer is two keys: a **primary key** that signs rarely and stays offline in an encrypted file, and a **daily subkey** that is born on a card and does the signing.
 
@@ -27,7 +27,7 @@ You want to sign commits and releases, and maybe log in, with a key that cannot 
 
 ## If you already have a primary
 
-You can bring a key you already have under ritueel. ritueel keeps the primary key in an encrypted key file, signs your user IDs again with a new end date, makes the revocation signatures and a new public certificate, and records the ceremony ([record 0008](../decisions/0008-a-persons-own-key.md), rule 5). It publishes nothing, and it never changes your own OpenPGP program or its copy of the key. A subkey on a card, the yearly renewal, publishing and stage two are not built.
+You can bring a key you already have under ritueel. ritueel keeps the primary key in an encrypted key file, signs your user IDs again with a new end date, makes the revocation signatures and a new public certificate, and records the ceremony ([record 0008](../decisions/0008-a-persons-own-key.md), rule 5). It publishes nothing, and it never changes your own OpenPGP program or its copy of the key. A subkey on a card comes later, as [a step of its own](#make-a-key-on-your-day-to-day-card). The yearly renewal, publishing and stage two are not built.
 
 The key must be a version 4 primary, RSA-4096, Ed25519 or P-384, with its secret in your own OpenPGP program (not on a card).
 
@@ -53,7 +53,42 @@ A run reads the history again right after it wrote its attempt, before the key s
 
 Built: a subkey that you made elsewhere, with its private key in a file, can be added to an adopted key. Put its request in `requests/<name>/`, beside a wanted delegation of the same name, and run `ritueel apply --key-dir DIR` with the key directory of the adoption. The steps and the refusals are in [adding a subkey made elsewhere](/reference/personal-openpgp/#adding-a-subkey-made-elsewhere).
 
-Planned: a signing subkey and an authentication subkey are born on each day-to-day card, one set per card. An encryption subkey is made in software (X25519; the test with mail tools is not done yet) and loaded onto each card, with a wrapped backup in the bundle, so that a lost card does not lose the mail it decrypted. The touch setting of each key is your choice; what each choice costs is written here when stage one is built ([issue #18](https://github.com/truvity/ritueel/issues/18)).
+Built: a signing subkey and an authentication subkey can be made on a day-to-day card, one set per card ([the steps](#make-a-key-on-your-day-to-day-card)). Planned: an encryption subkey is made in software (X25519; the test with mail tools is not done yet) and loaded onto each card. A wrapped backup in the bundle means that a lost card does not lose the mail it decrypted. The renewal and the replacement of a subkey are not built either. The touch setting of each key is your choice; what each choice costs is written here when stage one is built ([issue #18](https://github.com/truvity/ritueel/issues/18)).
+
+## Make a key on your day-to-day card
+
+Until the first release, use a test key and a spare card only. A [test key](/reference/personal-openpgp/#a-test-key) is made in a bundle from `ritueel new --template personal --test-root`, and its card file has the kind `rehearsal`. A real key later uses your day-to-day card, with the kind `day-to-day`. A touch has not yet been tried on a real card.
+
+You need a test bundle with its adopted key and key directory ([Drill](#drill) says how to make one). You also need a card with an OpenPGP applet, firmware 5.7.4 or newer, and an empty slot for each new key.
+
+1. **Change the two factory PINs.** Use your card maker's tool, for a YubiKey `ykman openpgp access change-pin` and `ykman openpgp access change-admin-pin`. ritueel refuses a factory PIN and never changes a PIN. Keep both in your password manager. Result: the card has your own user PIN and Admin PIN.
+2. **Write the card file**, `want/cards/day-test.yaml`, with the serial number that `ykman list` shows:
+
+   ```yaml
+   version: 1
+   serial: "00000000"
+   kind: rehearsal
+   applications: [openpgp]
+   ```
+
+3. **Write the delegation**, `want/delegations/daily.yaml`. There must be no folder `requests/daily/`. The member `touch` (`on`, `off` or `cached`) is what makes the card create the key:
+
+   ```yaml
+   version: 1
+   type: openpgp-subkey
+   root: openpgp
+   capability: sign
+   card: day-test
+   touch: on
+   ```
+
+   For an authentication key, write a second delegation with `capability: authenticate`. Result: the wanted files say which keys, on which card.
+4. **Make the plan.** Run `ritueel --dir DIR apply --plan-only --key-dir KEYS`. It needs no card. Read what it says about each slot of the card. Result: a plan and its digest.
+5. **Run it.** Plug in the card. Run `ritueel --dir DIR apply history/<ceremony>/plan.json --key-dir KEYS`. With several cards connected, add `--card-port PORT`; ritueel lists the ports. If it says `card-held`, run `gpgconf --kill scdaemon` and run the command again. Type the first eight characters of the digest, then the passphrase of the key file, the user PIN and the Admin PIN. A wrong PIN spends a try.
+6. **Touch the card when ritueel asks.** Result: the key is born on the card, its attestation is checked, the request stands in `requests/daily/`, and your primary key binds it. The new certificate is in the newest trust set.
+7. **Check.** Run `ritueel --dir DIR check history`. Then follow the next steps that `apply` printed.
+
+**If a run stops or is killed**, unplug the card first: it may stay verified until it loses power. Then run `ritueel status`, which gives the name of the ceremony, and `ritueel close NAME --reason "<why>"`. Then make a plan and run it again. A request that stands is bound with no new key. A half-made key on the card is named in the new plan and replaced.
 
 ## Every year
 

@@ -53,7 +53,7 @@ If your subkeys are already on a card, these guides work today:
 ## Not built yet
 
 - A new primary key, on cards or in the cloud.
-- Making subkeys on a card.
+- The encryption subkey of a card. A signing and an authentication subkey can be made on a card.
 - The yearly renewal of the subkeys.
 - The full keyring file.
 

@@ -4,7 +4,7 @@
 
 A YubiKey 5 keeps keys in separate applications, each with its own keys and its own lock. PIV has 24 key slots, OpenPGP has 3 keys, and FIDO2 keeps passkeys. The private key in a PIV slot can never be read out, and the card can vouch for a key that it generated. If the PIN and the PUK are both blocked, only a PIV reset is left, and it deletes the key in every slot.
 
-Design phase: ritueel has no release, and nothing on this page is built: see [Not built yet](#not-built-yet). The pictures show what Yubico documents, not a ritueel tool. Firmware numbers matter: older firmware does less. Check these facts again before you rely on one: see [Sources](#sources). Measurements on cards are in the [research notes](../research/index.md).
+Design phase: ritueel has no release, and little on this page is built: see [Not built yet](#not-built-yet). The pictures show what Yubico documents, not a ritueel tool. Firmware numbers matter: older firmware does less. Check these facts again before you rely on one: see [Sources](#sources). Measurements on cards are in the [research notes](../research/index.md).
 
 You are told the root is "on a YubiKey". What is in that card, what can wipe it, and what can it prove? This page opens a YubiKey 5 and shows what it holds, what limits it and how a signature happens.
 
@@ -106,7 +106,7 @@ Next: [how passkeys work](how-passkeys-work.md).
 
 ## Not built yet
 
-- The OpenPGP-card store: planned for M3 ([roadmap](../roadmap.md)).
+- The OpenPGP-card store beyond signing and authentication subkeys: planned for M3 ([roadmap](../roadmap.md)). Making those two on a card is built.
 - The PIV store: planned for M3 and M6.
 - Opening a key file with a passkey on a card: decided, not yet proven.
 

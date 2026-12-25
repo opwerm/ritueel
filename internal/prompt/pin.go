@@ -20,7 +20,7 @@ var (
 	// ErrPINCharacter marks a PIN with a control character, such as a tab or the bytes of an arrow key. A person
 	// does not see that they typed it. The text does not say which it was or where. No card got the PIN, so no try
 	// is spent.
-	ErrPINCharacter = errors.New("prompt: the PIN has a character that cannot be seen, such as a tab or an arrow key: type it again")
+	ErrPINCharacter = errors.New("prompt: the PIN has a character that cannot be seen, such as a tab or an arrow key")
 )
 
 // PINKind says which PIN of the OpenPGP application of a card is asked for.

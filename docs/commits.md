@@ -11,7 +11,7 @@
 - Today: [sign git commits with a key on your card](guides/openpgp-sign-git.md).
 - Keep your [OpenPGP primary key](learn/chain-openpgp.md), the main key, offline in an encrypted file. Keep two copies in different places.
 - Better: two main keys, one born on each of two [root cards](how-it-works/index.mdx#root-card) (planned, [M3](roadmap.md)). Never a file.
-- Put a signing subkey and an authentication subkey on a [day-to-day card](how-it-works/index.mdx#day-to-day-card) (ritueel support planned, [M3](roadmap.md)).
+- Put a signing subkey and an authentication subkey on a [day-to-day card](how-it-works/index.mdx#day-to-day-card) (ritueel makes them on the card in a build from source; no release yet, [M3](roadmap.md)).
 - Sign your own releases with cosign, and add OpenPGP where users need it.
 
 M3 is a milestone on the [roadmap](roadmap.md).
