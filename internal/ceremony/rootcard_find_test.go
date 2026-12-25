@@ -59,6 +59,8 @@ type rcAdoption struct {
 	dirty bool
 	// empty is a stopped adoption that sealed no file.
 	empty bool
+	// gives are the files that the plan gives up.
+	gives []files.FileRef
 }
 
 func (w *cgW) rcWrite(c rcAdoption) files.FileRef {
@@ -81,6 +83,9 @@ func (w *cgW) rcWrite(c rcAdoption) files.FileRef {
 		CardAdoption: &files.CardAdoptionPlan{Card: card, Serial: serial, Generation: gen, Row: row, Writes: files.NewSealedCardPaths(card), Needs: files.NeedsOfRootCard(row)}}
 	if c.finishes {
 		plan.CardAdoption.Finishes, plan.CardAdoption.Writes = c.file, ""
+	}
+	if c.gives != nil {
+		plan.CardAdoption.GivesUp = slices.SortedFunc(slices.Values(c.gives), func(a, b files.FileRef) int { return strings.Compare(a.Path, b.Path) })
 	}
 	planBytes, err := plan.Canonical()
 	if err != nil {
@@ -161,7 +166,7 @@ func TestRootCardsAreAdoptedOneByOneByName(t *testing.T) {
 		"adopts the root card root-a, serial 101", "row 2 for this bundle", "a new random PUK and a new random management key",
 		"does not change the PIN, the attestation key in slot f9, FIDO or the key slots", "give this file a passphrase of its own",
 		"the only copy of the PUK and of the management key", "a stop before the sealed file leaves the card as it was",
-		"the close of this adoption is not built yet", "writes sealed/cards/root-a-*.age", "leaves out cards/root-b", "plan digest " + p.SHA256,
+		"run ritueel close; then ritueel apply finishes with the same file", "writes sealed/cards/root-a-*.age", "leaves out cards/root-b", "plan digest " + p.SHA256,
 	} {
 		if !strings.Contains(words, line) {
 			t.Errorf("the words miss %q:\n%s", line, words)
@@ -197,6 +202,7 @@ func (w *cgW) rcRefused(what string, kind error, says ...string) {
 
 func TestRootCardThatAnotherBundleAdoptedIsNotAdoptedAgain(t *testing.T) {
 	w := rcNew(t)
+	w.rcRecord("root-b", "202", 1, false) // no other card can be planned
 	w.rcCard("root-a", "101", "other_rows: [3]\n")
 	w.rcRefused("other_rows with no record", ceremony.ErrNotBuilt, "cards/root-a", "a copy of the secrets by request")
 }
@@ -204,6 +210,7 @@ func TestRootCardThatAnotherBundleAdoptedIsNotAdoptedAgain(t *testing.T) {
 func TestRootCardIsMatchedByItsSerial(t *testing.T) {
 	w := rcNew(t)
 	w.rcRecord("root-x", "101", 1, false)
+	w.rcRecord("root-b", "202", 1, false)
 	w.rcRefused("a serial under another name", nil, "under the card name root-x", "names it root-a")
 }
 
@@ -215,6 +222,7 @@ func TestRootCardOfAStoppedAdoptionKeepsItsRow(t *testing.T) {
 		t.Errorf("the plan: %+v", p.CardAdoption)
 	}
 	w.rcCard("root-a", "101", "other_rows: [3]\n")
+	w.rcRecord("root-b", "202", 1, false)
 	w.rcRefused("the recorded row is in other_rows", nil, "other_rows holds row 3", "for row 3")
 }
 
@@ -313,12 +321,6 @@ func TestRootCardOfAStoppedAdoptionIsFinished(t *testing.T) {
 			t.Errorf("the words miss %q:\n%s", line, words)
 		}
 	}
-	// another generation does not finish it
-	w.rcCard("root-a", "101", "admin_pin_generation: 2\n")
-	w.rcRefused("another generation", nil, "a stopped adoption of generation 1", "write 1 to finish it")
-	// two stopped adoptions leave two files, of whatever generation
-	w.rcRecord("root-a", "101", 2, true)
-	w.rcRefused("two stopped adoptions", nil, "2 stopped adoptions of this card", "cannot settle that yet")
 }
 
 func TestRootCardOfAStoppedAdoptionThatWasFinished(t *testing.T) {
@@ -327,6 +329,7 @@ func TestRootCardOfAStoppedAdoptionThatWasFinished(t *testing.T) {
 	ref := w.rcRecord("root-a", "101", 2, true)
 	w.rcWrite(rcAdoption{card: "root-a", serial: "101", gen: 2, file: &ref, finishes: true})
 	rcApplies(t, w.suFind(), "root-b")
+	w.rcRecord("root-b", "202", 1, false)
 	w.rcCard("root-a", "101", "")
 	w.rcRefused("a lower generation", nil, "an adoption of generation 2 of this card")
 }
@@ -416,7 +419,7 @@ func TestRootCardRunIsNotBuilt(t *testing.T) {
 	}
 }
 
-func TestRootCardOpenAttemptIsUnfinishedAndNotClosed(t *testing.T) {
+func TestRootCardOpenAttemptIsUnfinishedUntilItIsClosed(t *testing.T) {
 	w := rcNew(t)
 	w.rcRecord("root-a", "101", 1, true)
 	// leave the newest ceremony open: without its closing record the attempt and its sealed file stand
@@ -426,10 +429,9 @@ func TestRootCardOpenAttemptIsUnfinishedAndNotClosed(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.clean("an open adoption of a root card")
-	w.rcRefused("an open adoption", nil, "an attempt is open", "the close of it is not built yet")
-	if _, err := w.suCloseRun(folder); !errors.Is(err, ceremony.ErrNotBuilt) {
-		t.Errorf("close: %v", err)
-	}
+	w.rcRefused("an open adoption", nil, "an attempt is open", "with ritueel close", "after the close, apply can be run again")
+	w.suCloseStopped(folder)
+	rcApplies(t, w.suFind(), "root-a")
 }
 
 func TestRootCardRecordIsHeldByTheHistory(t *testing.T) {

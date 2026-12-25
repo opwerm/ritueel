@@ -35,6 +35,9 @@ type CardAdoptionPlan struct {
 	Writes string `json:"writes,omitempty"`
 	// Finishes is the sealed file of a stopped adoption that this one finishes.
 	Finishes *FileRef `json:"finishes,omitempty"`
+	// GivesUp are the sealed files of stopped adoptions that this one gives up, in the order of their paths, each once. It is never beside
+	// Finishes. The files stay in the bundle.
+	GivesUp []FileRef `json:"gives_up,omitempty"`
 	// Needs is what the card must be before anything is changed.
 	Needs CardAdoptionNeeds `json:"needs"`
 }
@@ -180,6 +183,17 @@ func (c checker) cardAdoptionPlan(data []byte, p *Plan) error {
 		return formatError(c.what, "card_adoption.needs", "is not what a root card needs for that row")
 	}
 	f := a.Finishes
+	if a.GivesUp != nil && (len(a.GivesUp) == 0 || f != nil || a.Generation < 2) {
+		return formatError(c.what, "card_adoption.gives_up", "is only in a plan of a new sealed file with a higher generation, and is not empty")
+	}
+	for i, g := range a.GivesUp {
+		if err := c.digest("card_adoption.gives_up.sha256", g.SHA256, true); err != nil {
+			return err
+		}
+		if !SealedCardFits(g, a.Card) || i > 0 && g.Path <= a.GivesUp[i-1].Path {
+			return formatError(c.what, "card_adoption.gives_up", "are not the sealed files of the card with their digests, in the order of their paths, each once")
+		}
+	}
 	if f == nil {
 		if a.Writes != NewSealedCardPaths(a.Card) {
 			return formatError(c.what, "card_adoption.writes", "is not the new sealed file of the card")
