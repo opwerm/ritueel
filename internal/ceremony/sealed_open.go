@@ -66,43 +66,54 @@ func (r *run) answered(what string, err error) error {
 // openSealedPIN opens the sealed file at the path, whose bytes are data, and returns its Admin PIN, which the caller wipes. The content is held to
 // check. The known passphrase is tried first; then the person is asked, three times at most. Opening a file spends no try of a card.
 func (r *run) openSealedPIN(path string, data []byte, check func(*software.CardSecrets) error, from sealedPassphraseSource) (apdu.Secret, error) {
-	const what = "the passphrase of the sealed file"
 	name := jsonset.EscapeExact(path)
+	var pin apdu.Secret
 	// open tries one passphrase. wrong is true when it did not open the file; every other fault is in err.
-	open := func(pass []byte) (pin apdu.Secret, wrong bool, err error) {
+	err := r.askSealed(path, from, func(pass []byte) (wrong bool, err error) {
 		content, err := software.OpenCardSecrets(pass, data, check)
 		switch {
 		case errors.Is(err, software.ErrWrongPassphrase), errors.Is(err, software.ErrPassphrase):
-			return apdu.Secret{}, true, nil
+			return true, nil
 		case err != nil:
-			return apdu.Secret{}, false, refused(ReasonSealedWrong, "the file %s does not open as the sealed file of this card, of this generation", name)
+			return false, refused(ReasonSealedWrong, "the file %s does not open as the sealed file of this card, of this generation", name)
 		}
 		defer content.Wipe()
 		value, ok := content.Secret(software.ApplicationOpenPGP, software.SecretAdminPIN)
 		if !ok {
-			return apdu.Secret{}, false, refused(ReasonSealedWrong, "the sealed file %s holds no Admin PIN", name)
+			return false, refused(ReasonSealedWrong, "the sealed file %s holds no Admin PIN", name)
 		}
-		return apdu.NewSecret(value), false, nil
+		pin = apdu.NewSecret(value)
+		return false, nil
+	})
+	if err != nil {
+		pin.Wipe()
+		return apdu.Secret{}, err
 	}
+	return pin, nil
+}
+
+// askSealed finds the passphrase of the sealed file at the path, which open tries: wrong is true when the passphrase did not open the file, and
+// every other fault of open ends the search.
+func (r *run) askSealed(path string, from sealedPassphraseSource, open func([]byte) (wrong bool, err error)) error {
+	const what = "the passphrase of the sealed file"
+	name := jsonset.EscapeExact(path)
 	if from.known != nil {
-		var pin apdu.Secret
 		var err error
 		opened := false
 		from.known(func(pass []byte) {
 			var wrong bool
-			pin, wrong, err = open(pass)
+			wrong, err = open(pass)
 			opened = !wrong
 		})
 		if err := r.ctx.Err(); err != nil {
-			pin.Wipe()
-			return apdu.Secret{}, err
+			return err
 		}
 		if opened {
-			return pin, err
+			return err
 		}
 	}
 	if from.ask == nil {
-		return apdu.Secret{}, &BackendError{Reasons: []string{ReasonWrongPassphrase},
+		return &BackendError{Reasons: []string{ReasonWrongPassphrase},
 			Msg: "the passphrase that was given does not open the sealed file " + name + ", and there is no terminal to ask for its passphrase: " +
 				"run apply at a terminal; nothing was written and no PIN was sent"}
 	}
@@ -112,10 +123,10 @@ func (r *run) openSealedPIN(path string, data []byte, check func(*software.CardS
 			clear(pass)
 			// An entry that the rules refuse, as an empty line, is one of the tries.
 			if r.ctx.Err() != nil || classifyEntry(err) != entryRule {
-				return apdu.Secret{}, r.answered(what, err)
+				return r.answered(what, err)
 			}
 			if i >= maxPassphraseTries {
-				return apdu.Secret{}, &BackendError{Reasons: []string{ReasonWrongPassphrase},
+				return &BackendError{Reasons: []string{ReasonWrongPassphrase},
 					Msg: "no passphrase was typed for the sealed file " + name + ", so it was not opened; nothing was written and no PIN was sent"}
 			}
 			r.console.Err("that entry is empty or too long to be a passphrase; %s left", plural(int64(maxPassphraseTries-i), "try", "tries"))
@@ -123,17 +134,17 @@ func (r *run) openSealedPIN(path string, data []byte, check func(*software.CardS
 		}
 		if err := r.ctx.Err(); err != nil {
 			clear(pass)
-			return apdu.Secret{}, err
+			return err
 		}
-		pin, wrong, err := func() (apdu.Secret, bool, error) {
+		wrong, err := func() (bool, error) {
 			defer clear(pass) // also when the opening panics
 			return open(pass)
 		}()
 		if !wrong {
-			return pin, err
+			return err
 		}
 		if i >= maxPassphraseTries {
-			return apdu.Secret{}, &BackendError{Reasons: []string{ReasonWrongPassphrase},
+			return &BackendError{Reasons: []string{ReasonWrongPassphrase},
 				Msg: "that passphrase did not open the sealed file " + name + ", or the file is damaged; nothing was written and no PIN was sent"}
 		}
 		r.console.Err("that passphrase did not open the sealed file %s; %s left", name, plural(int64(maxPassphraseTries-i), "try", "tries"))

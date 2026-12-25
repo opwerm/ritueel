@@ -1,6 +1,7 @@
 package ceremony
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -196,7 +197,8 @@ func (s *setupRun) judgeSetup() error {
 			return err
 		}
 	}
-	facts, err := personalstate.ReadFacts(fsys, st)
+	// the facts are read without the adoptions of root cards ([adoptionFacts]; part 11b moves this into the reader)
+	facts, _, err := adoptionFacts(fsys, st)
 	if err != nil {
 		return factsError(err)
 	}
@@ -292,32 +294,37 @@ func guardPrompt(fn func() error) (err error) {
 }
 
 // newPassphrase asks for the passphrase of the new sealed file. One that the two entries or the rules refuse is asked for again, three times in all.
-func (s *setupRun) newPassphrase() error {
+func (s *setupRun) newPassphrase() (err error) {
+	s.passphrase, err = s.newSealedPassphrase(s.in.Setup.Prompts.NewPassphrase, "so nothing was written and no PIN was sent")
+	return err
+}
+
+// newSealedPassphrase is [setupRun.newPassphrase] for any run that seals a file of a card. nothing ends the words of the refusal after three tries.
+func (r *run) newSealedPassphrase(ask func(context.Context) ([]byte, error), nothing string) ([]byte, error) {
 	const what = "the passphrase of the sealed file"
 	for i := 1; ; i++ {
 		var pass []byte
-		err := guardPrompt(func() (e error) { pass, e = s.in.Setup.Prompts.NewPassphrase(s.ctx); return e })
+		err := guardPrompt(func() (e error) { pass, e = ask(r.ctx); return e })
 		if err == nil {
 			err = software.CheckPassphrase(pass)
 		}
 		var said string
 		switch {
 		case err == nil:
-			s.passphrase = pass
-			return s.ctx.Err()
-		case s.ctx.Err() == nil && classifyEntry(err) == entryMismatch:
+			return pass, r.ctx.Err()
+		case r.ctx.Err() == nil && classifyEntry(err) == entryMismatch:
 			said = "the two entries are not the same"
-		case s.ctx.Err() == nil && classifyEntry(err) == entryRule:
+		case r.ctx.Err() == nil && classifyEntry(err) == entryRule:
 			said = "that passphrase is not accepted: " + ruleWords(err)
 		default:
 			clear(pass)
-			return s.answered(what, err)
+			return nil, r.answered(what, err)
 		}
 		clear(pass)
 		if i >= maxPassphraseTries {
-			return ownf("%s; no passphrase was taken for the sealed file, so nothing was written and no PIN was sent", said)
+			return nil, ownf("%s; no passphrase was taken for the sealed file, %s", said, nothing)
 		}
-		s.console.Err("%s; %s left", said, plural(int64(maxPassphraseTries-i), "try", "tries"))
+		r.console.Err("%s; %s left", said, plural(int64(maxPassphraseTries-i), "try", "tries"))
 	}
 }
 

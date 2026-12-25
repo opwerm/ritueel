@@ -10,7 +10,6 @@ import (
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/history"
 	"ritueel.id/ritueel/internal/jsonset"
-	"ritueel.id/ritueel/internal/personalstate"
 )
 
 // This file is the run of a set-up after the card: the two empty journals are closed, the transcript and the ceremony record are written, and what stands
@@ -116,7 +115,8 @@ func (s *setupRun) setupSelfCheck(rb []byte) (*Done, error) {
 	if err != nil {
 		return nil, ownErr(err, "the history cannot be read again")
 	}
-	facts, err := personalstate.ReadFacts(fsys, insp.State)
+	// without the adoptions of root cards, so that one of them cannot refuse the card that was just set up (part 11b moves this into the reader)
+	facts, _, err := adoptionFacts(fsys, insp.State)
 	if err != nil {
 		return nil, ownErr(err, "the history does not give the sealed file of the card")
 	}

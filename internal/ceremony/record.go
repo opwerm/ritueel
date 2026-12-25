@@ -84,6 +84,9 @@ type RecordIn struct {
 	// required when the plan has a change bind-subkey, and it must fit those changes. [Folder.Record] reads the two files of each request from the disk
 	// and refuses one that does not have the digest that is given.
 	Requests []files.RecordRequest
+	// CardFirmware is the firmware that the root card said it has, for a plan with card_adoption and no other: the plan names the rest of the
+	// member card_adoption of the record.
+	CardFirmware string
 }
 
 // Record writes record.json, the last file of the ceremony folder, and returns its bytes (the
@@ -354,6 +357,9 @@ func (r *recordReader) build(in RecordIn) (*files.Record, error) {
 	if p.TrustSequence != nil {
 		rec.TrustSequence = *p.TrustSequence
 	}
+	if a := p.CardAdoption; a != nil {
+		rec.CardAdoption = &files.CardAdoption{Card: a.Card, Serial: a.Serial, Firmware: in.CardFirmware, Generation: a.Generation, Row: a.Row}
+	}
 	if err := r.attempt(rec); err != nil {
 		return nil, err
 	}
@@ -467,8 +473,9 @@ func (r *recordReader) journals(p *files.Plan, rec *files.Record) error {
 	if err != nil {
 		return err
 	}
-	// The record of a set-up of a card, or of a load, holds no digest of a journal: both journals are empty, and it says nothing of them.
-	if p.CardSetup != nil || p.CardLoad != nil {
+	// The record of a set-up of a card, of a load or of an adoption of a root card holds no digest of a journal: both journals are empty, and it says
+	// nothing of them.
+	if p.CardSetup != nil || p.CardLoad != nil || p.CardAdoption != nil {
 		sb, err := r.read(dir+files.SignaturesFile, "signatures.jsonl")
 		if err != nil {
 			return err
