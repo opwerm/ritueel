@@ -101,7 +101,7 @@ func (e *StatusError) Status() apdu.Status { return apdu.Status(e.SW) }
 // caps, whose cause is [ErrResponseTooLong]). errors.Is finds [ErrSessionDead] and the cause.
 //
 // A cause that came from the transport is text from outside, and nothing enforces that it holds no
-// byte of a command. So when the command held a PIN, the error keeps the cause in an unexported field,
+// byte of a command. So when the command held a PIN or a private key, the error keeps the cause in an unexported field,
 // Err is nil, there is no Unwrap, and no way of printing it (Error, %v, %+v, %#v, %x) shows the cause:
 // errors.Is and errors.As reach it through the methods Is and As below, and the caller who wants its
 // text asks for it deliberately. This is the smaller of the two ways to do it: no wrapper type. For a
@@ -111,7 +111,7 @@ type LostError struct {
 	OutcomeUnknown bool
 	// Err is the cause, for a command that holds no secret; nil for one that does.
 	Err error
-	// cause is the cause, always; secret: the command held a PIN.
+	// cause is the cause, always; secret: the command held a PIN or a private key.
 	cause  error
 	secret bool
 }

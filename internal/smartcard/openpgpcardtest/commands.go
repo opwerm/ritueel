@@ -179,6 +179,8 @@ func (c *Card) answer(r request) answer {
 		return c.putData(params, r.data)
 	case 0x47:
 		return c.keyPair(params, r.data)
+	case 0xDB:
+		return c.load(params, r.data)
 	case 0x2A:
 		if params == 0x8086 {
 			return c.decipher(r.data)
@@ -343,6 +345,35 @@ func (c *Card) keyPair(params uint16, template []byte) answer {
 	}
 	a.data = object(0x7F49, object(0x86, k.point()))
 	return a
+}
+
+// loadX25519 is the extended header list that loads an X25519 key into the decryption slot, up to the key
+// (section 4.4.3.12).
+var loadX25519 = []byte{0x4D, 0x2A, 0xB8, 0x00, 0x7F, 0x48, 0x02, 0x92, 0x20, 0x5F, 0x48, 0x20}
+
+// load is PUT DATA with the odd instruction: the import of a private key (sections 4.4.3.12 and 7.2.8). The
+// model takes an X25519 key for the decryption slot and no other (M20). The fingerprint and the time stay
+// (M21).
+func (c *Card) load(params uint16, list []byte) answer {
+	if params != 0x3FFF {
+		return c.off(swWrongParameter)
+	}
+	if !c.admOK {
+		return refuse(swSecurity)
+	}
+	k := &c.keys[Decryption]
+	if len(list) != len(loadX25519)+32 || !bytes.HasPrefix(list, loadX25519) || !bytes.Equal(k.attributes, attributesX25519) {
+		return c.off(swWrongData)
+	}
+	scalar := slices.Clone(list[len(loadX25519):])
+	slices.Reverse(scalar) // the card holds it big-endian, crypto/ecdh takes it little-endian
+	private, err := ecdh.X25519().NewPrivateKey(scalar)
+	if err != nil {
+		panic(err) // it takes any 32 bytes
+	}
+	k.private, k.edwards, k.montgomery = nil, nil, private
+	k.origin, k.certificate = keyImported, nil // M22
+	return success(nil)
 }
 
 // generate makes a key of the kind that the attributes of the slot name, or reports false.

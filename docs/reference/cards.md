@@ -198,6 +198,8 @@ Measured on 2026-11-12 with age-plugin-yubikey 0.5.1 on a YubiKey 5 with firmwar
 
 ### What is built for a day-to-day card
 
+The load of an encryption key (X25519, made in software) into the decryption slot is built in the card layer. No command uses it yet, and it is not tried on a real card.
+
 `apply` checks the one card of a ceremony that makes a key in its OpenPGP application ([the ceremony](/reference/personal-openpgp/#the-ceremony-of-a-day-to-day-subkey)). The card store is `openpgp-card`. Nothing is written before these checks pass.
 
 | Check | What is built | Code | When |

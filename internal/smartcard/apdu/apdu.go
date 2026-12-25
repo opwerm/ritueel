@@ -10,6 +10,7 @@
 package apdu
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -45,7 +46,7 @@ var (
 )
 
 // Command is the header, the body and the expected response length of one command APDU. The body is
-// either plain Data, or, for a PIN, one or two [Secret] values set with [Command.WithSecretData] or
+// either plain Data, or, for a PIN or a private key, one or two [Secret] values set with [Command.WithSecretData] or
 // [Command.WithSecretPair]; the two are exclusive, and [Command.Encode] refuses both at once. An empty
 // body means no data field (no Lc). Le is the largest answer that the sender will take: 0 means no Le
 // field, 1 to 255 is that many bytes, 256 is written as the byte 00 in the short form, and in the
@@ -103,6 +104,22 @@ func (c Command) PartLen(i int) int {
 		return c.second.Len()
 	}
 	return 0
+}
+
+// PartBegins reports whether the secret part i (0 or 1) begins with prefix. It answers yes or no and gives
+// no byte: it is what an allowlist judges the fixed beginning of a private-key template by. A part that is
+// absent or wiped begins with nothing.
+func (c Command) PartBegins(i int, prefix []byte) bool {
+	var s Secret
+	switch i {
+	case 0:
+		s = c.secret
+	case 1:
+		s = c.second
+	}
+	begins := false
+	s.Use(func(b []byte) { begins = bytes.HasPrefix(b, prefix) })
+	return begins
 }
 
 // EncodedLen is the length of an encoded command with a body of bodyLen bytes and an expected length of
