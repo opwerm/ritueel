@@ -508,7 +508,7 @@ func rrPUKWords(t *testing.T, msg string) {
 func rrTwoTries(t *testing.T, err error) {
 	t.Helper()
 	if s := err.Error(); strings.Contains(s, "still has the PUK") || !strings.Contains(s, "may have the new PUK") ||
-		!strings.Contains(s, "send each of the two once at most") || !strings.Contains(s, "age -d sealed/cards/") {
+		!strings.Contains(s, "one try is left, and a wrong PUK then blocks the PUK for good") || !strings.Contains(s, "age -d sealed/cards/") {
 		t.Errorf("with two tries: %v", err)
 	}
 }

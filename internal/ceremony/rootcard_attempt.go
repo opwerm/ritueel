@@ -346,7 +346,8 @@ func (s *rootCardRun) finishRootCard() (string, error) {
 		// The search sent the new key, and an open card sends no value twice: the check after the change needs a card that is opened anew.
 		s.closeCard()
 		if err := s.openCard(); err != nil {
-			return StepSetManagementKey, ownf("the card could not be opened again to change the management key")
+			w.key = secretKept // the search just found it
+			return StepSetManagementKey, ownErr(err, "the card could not be opened again to change the management key")
 		}
 		return s.changeKey(s.oldKey)
 	}
@@ -557,7 +558,7 @@ func (s *rootCardRun) rootCardGoOn(step string, w *rootCardProgress, err error) 
 	case step == StepReadBack:
 		return "the card does not have the secrets of " + path + ", so you may delete that file before you close; then " + closing
 	case w.puk == secretNeither:
-		return "send nothing more to this card, and keep " + path + " and its passphrase; ritueel never resets a card; if you know what the card " +
+		return "send nothing more to this card, because a wrong PUK may block the PUK for good, and keep " + path + " and its passphrase; ritueel never resets a card; if you know what the card " +
 			"has, use the right PUK once with the maker's tool (ykman), which gives the tries back, then " + closing
 	}
 	finish := closing + ", which finishes this adoption with the same secrets: keep " + path + " and its passphrase"
