@@ -211,7 +211,7 @@ func ReadRecord(data []byte) (*Record, error) {
 			}
 		}
 	}
-	// A closing record signs nothing.
+	// A closing record has no signatures: validateKinds refuses them.
 	if r.Command == CommandApply {
 		if err := c.signers(r.Root, r.Signatures); err != nil {
 			return nil, err
@@ -332,6 +332,8 @@ func (r *Record) validateKinds(c checker) error {
 		return formatError(c.what, "root", "is absent in a closing record")
 	case r.RootReason != "":
 		return formatError(c.what, "root_reason", "is absent in a closing record")
+	case r.Signatures != nil:
+		return formatError(c.what, "signatures", "is absent in a closing record: it signs nothing")
 	case r.Closes == nil:
 		return c.missing("closes")
 	}

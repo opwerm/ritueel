@@ -201,6 +201,12 @@ type checker struct {
 	forked     map[string]bool   // digests of records that two or more records name: the places of a fork
 	depth      map[string]int    // digest of a record on the chain -> the number of records before it
 	ends       []string
+
+	// signerRecords are the completed applies whose keys are judged after the walk of the chain, and makers the digests
+	// of the records that made or adopted each key, by label; both only when sets with several keys are judged.
+	signerRecords []signerRecord
+	makers        map[string]map[string]bool
+
 	wantedDirs []string // ceremony folders that have a record that was read and a wanted/ folder
 	requests   []requestWant
 	wrong      []wrongEntry
@@ -330,6 +336,9 @@ func (ck *checker) run() error {
 		}
 	}
 	ck.chain()
+	if err := ck.labelledSigners(); err != nil {
+		return err
+	}
 	if err := ck.requestFiles(); err != nil {
 		return err
 	}
@@ -579,7 +588,7 @@ func (ck *checker) record(folder string) error {
 	if err := ck.noteMainKeys(folder, rec); err != nil {
 		return err
 	}
-	if err := ck.labelledSigners(folder, rec); err != nil {
+	if err := ck.noteSigners(rec); err != nil {
 		return err
 	}
 	if err := ck.setupRecord(folder, rec); err != nil {
