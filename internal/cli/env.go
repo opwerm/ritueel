@@ -41,6 +41,10 @@ type Env struct {
 	// RootCardOpener opens the root card of an adoption. A test sets one of its own; nil is the driver on the USB devices of the machine,
 	// which refuses a test binary.
 	RootCardOpener RootCardOpener
+	// MainKeyBirthOpener and MainKeySignOpener open a root card of a birth, for the key and for the signatures. A test sets its own; nil is the
+	// driver on the USB devices of the machine, which refuses a test binary.
+	MainKeyBirthOpener MainKeyBirthOpener
+	MainKeySignOpener  MainKeySignOpener
 }
 
 // withDefaults returns the Env with every nil stream replaced, so that the command line

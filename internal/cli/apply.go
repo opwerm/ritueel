@@ -25,6 +25,8 @@ const (
 	flagConfirm  = "confirm"
 	flagImport   = "import"
 	flagCardPort = "card-port"
+
+	flagRevocationDir = "revocation-dir"
 )
 
 // historyDir is the folder of the ceremony folders in the bundle.
@@ -53,8 +55,10 @@ var applySpec = spec{
 	run:       runApply,
 }
 
+// applyFlags are the flags of apply. --revocation-dir is one only with the switch of the keys born on root cards, so that nobody sees a flag of a
+// feature that is off.
 func applyFlags() []ucli.Flag {
-	return []ucli.Flag{
+	flags := []ucli.Flag{
 		&ucli.BoolFlag{Name: flagPlanOnly, Usage: "write the plan (history/CEREMONY/plan.json) and stop"},
 		&ucli.StringFlag{Name: flagKeyDir, Usage: "the folder `DIR` for the key files, outside the bundle and its work tree; it must exist and not have been used: no folder test-only-keys, no removal authorisation and no key file; for a later ceremony of a personal bundle it is the key directory of the adoption, or a copy of it, and it is only read; a run needs it, except the set-up of a card and the load of an encryption key, which open no key file"},
 		&ucli.StringFlag{Name: flagImport, Usage: "the exported secret key `FILE` of the person's own OpenPGP key, for a personal bundle, in the plan and in the run: the plan reads its public facts only and asks for no passphrase; the run reads it again, asks for its passphrase if it is protected, keeps the key in a new encrypted key file, and never changes the file; its name and place are recorded nowhere"},
@@ -62,6 +66,10 @@ func applyFlags() []ucli.Flag {
 		&ucli.StringFlag{Name: flagConfirm, Usage: "confirm the plan from a script: the whole plan `DIGEST`, 64 lower-case hexadecimal digits; without it the person types the first eight characters at a terminal"},
 		&ucli.StringFlag{Name: flagCardPort, Usage: "the USB `PORT` of the card, for a run that makes a key on a card, sets one up or loads a key onto it; leave it out when one card is connected; a run that makes a key reads the Admin PIN from the sealed file of the card and asks for the user PIN at a terminal"},
 	}
+	if wanted.CardBornKeys() {
+		flags = append(flags, &ucli.StringFlag{Name: flagRevocationDir, Usage: "the folder `DIR` for the revocation files of new main keys, outside the bundle and its work tree; it must exist and hold no revocation file"})
+	}
+	return flags
 }
 
 // runApply is apply. With --plan-only it finds what is wanted, shows the plan in words on standard
@@ -76,7 +84,11 @@ func applyFlags() []ucli.Flag {
 func runApply(ctx context.Context, c *Call) (*Result, error) {
 	// A flag that is given twice is a usage error and nothing is read: the library keeps the last value,
 	// so the first would be dropped without a word (check request does the same for --delegation).
-	for _, name := range []string{flagConfirm, flagImport, flagKeyDir, flagPlanOnly, flagPassphraseFD, flagCardPort} {
+	names := []string{flagConfirm, flagImport, flagKeyDir, flagPlanOnly, flagPassphraseFD, flagCardPort}
+	if wanted.CardBornKeys() {
+		names = append(names, flagRevocationDir)
+	}
+	for _, name := range names {
 		if c.FlagCount(name) > 1 {
 			return nil, UsageError{Msg: "--" + name + " is given once"}
 		}
@@ -97,6 +109,9 @@ func runApply(ctx context.Context, c *Call) (*Result, error) {
 	}
 	if planOnly && c.FlagSet(flagCardPort) {
 		return nil, UsageError{Msg: "--plan-only makes a plan and opens no card; it does not take --card-port"}
+	}
+	if planOnly && wanted.CardBornKeys() && c.FlagSet(flagRevocationDir) {
+		return nil, UsageError{Msg: "--plan-only makes a plan and writes no revocation file; it does not take --revocation-dir"}
 	}
 	if c.FlagSet(flagCardPort) && c.FlagString(flagCardPort) == "" {
 		return nil, UsageError{Msg: "--card-port needs a USB port, as in --card-port 1-2; leave the flag out when one card is connected"}
@@ -169,8 +184,9 @@ func runIn(ctx context.Context, c *Call, dir string, saved bool) (*Result, error
 	} else if found, err = ceremony.Find(ctx, ceremony.FindInput{FS: w.FS, Now: c.Env.Now}); err != nil {
 		return nil, applyError(err)
 	}
-	// The birth of new main keys is not run yet: it is refused before a folder, a passphrase or a card is asked for.
-	if (saved && in.Plan.BearsMainKeys()) || (!saved && found.BearsMainKeys()) {
+	bears := (saved && in.Plan.BearsMainKeys()) || (!saved && found.BearsMainKeys())
+	// With the switch of the keys born on root cards off, a birth is refused before a folder, a passphrase or a card is asked for.
+	if bears && !wanted.CardBornKeys() {
 		return nil, applyError(ceremony.RefuseMainKeys(ctx, w.FS, env, in.Plan))
 	}
 	adopts := (saved && in.Plan.Adopts()) || (!saved && found.Adopts())
@@ -185,10 +201,24 @@ func runIn(ctx context.Context, c *Call, dir string, saved bool) (*Result, error
 	if !setsUp && !loads && !adoptsCard && noKeyDir {
 		return nil, UsageError{Msg: needsKeyDir}
 	}
-	if !makes && !setsUp && !loads && !adoptsCard && c.FlagSet(flagCardPort) {
+	if !makes && !setsUp && !loads && !adoptsCard && !bears && c.FlagSet(flagCardPort) {
 		return nil, UsageError{Msg: "--card-port names the port of a card that makes a key, and this apply makes no key on a card: leave the flag out"}
 	}
+	if !bears && wanted.CardBornKeys() && c.FlagSet(flagRevocationDir) {
+		return nil, UsageError{Msg: notABirthRevoke}
+	}
 	switch {
+	case bears:
+		plan := in.Plan
+		if !saved {
+			if plan, err = ceremony.MakeMainKeyPlan(found, env); err != nil {
+				return nil, applyError(err)
+			}
+			in.Plan, in.Wanted = plan, found.Wanted
+		}
+		if err := birthRunIn(c, &in, plan.MainKeyBirth, dir); err != nil {
+			return nil, err
+		}
 	case adoptsCard && c.FlagSet(flagImport):
 		return nil, UsageError{Msg: importAlreadyAdopted}
 	case adoptsCard:

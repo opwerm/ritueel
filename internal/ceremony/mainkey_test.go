@@ -104,7 +104,7 @@ func TestTheMainKeyPlanOfTwoRootCards(t *testing.T) {
 	mkyGolden(t, w, p)
 	words := strings.Join(p.Words(), "\n")
 	for _, line := range []string{
-		"two new main keys on two root cards: B to publish and C as its standby", "this version makes this plan and does not run it yet",
+		"two new main keys on two root cards: B to publish and C as its standby", "apply runs it at a terminal, with --key-dir and --revocation-dir",
 		"the root card root-a, serial 101", "the root card root-b, serial 202", "the passphrase of the key file of A",
 		"the PIN of each root card, once", "a birth that stopped is never resumed, and this version cannot delete the keys of a stopped birth yet",
 		"primary-self-signature of B/user-id-1 by key B, ends 2029-11-27T15:00:00Z", "openpgp-vouch of C/user-id-1 by key A, ends 2027-12-27T15:00:00Z",
