@@ -40,8 +40,9 @@ var _ Session = (*openpgpapp.Session)(nil)
 // maker (docs/reference/cards.md, "The attestation bundle").
 var minFirmware = openpgpapp.Firmware{Major: 5, Minor: 7, Patch: 4}
 
-// MinTries is the least number of tries that each PIN must have left before a ceremony (record 0005, rule 19).
-const MinTries = 3
+// MinTries is the least number of tries that each PIN of a day-to-day card must have left before a ceremony
+// (record 0005, rule 19). With two, one mistyped PIN does not stop the next run.
+const MinTries = 2
 
 // The PINs that a card leaves the factory with.
 const (

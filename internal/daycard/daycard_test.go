@@ -296,8 +296,8 @@ func TestCheckRefuses(t *testing.T) {
 		"firmware 4.9.9":          {o: options{Firmware: [3]byte{4, 9, 9}}, want: 1, err: daycard.ErrFirmwareOld},
 		"firmware 5.7.4":          {o: options{Firmware: [3]byte{5, 7, 4}}, want: 1},
 		"firmware 6.0.0":          {o: options{Firmware: [3]byte{6, 0, 0}}, want: 1},
-		"two tries of the user":   {tries: []byte{2, 0, 3}, want: 1, err: daycard.ErrTriesLow},
-		"two tries of the Admin":  {tries: []byte{3, 0, 2}, want: 1, err: daycard.ErrTriesLow},
+		"one try of the user":     {tries: []byte{1, 0, 3}, want: 1, err: daycard.ErrTriesLow},
+		"one try of the Admin":    {tries: []byte{3, 0, 1}, want: 1, err: daycard.ErrTriesLow},
 		"the user PIN is blocked": {tries: []byte{0, 0, 3}, want: 1, err: daycard.ErrTriesLow},
 	} {
 		c := newCard(tc.o)
@@ -323,6 +323,26 @@ func TestCheckRefuses(t *testing.T) {
 			if err := d.Unlock(secret(userPIN), secret(adminPIN)); !errors.Is(err, daycard.ErrOrder) || verifications(c) != 0 {
 				t.Errorf("%s: %v", name, err)
 			}
+		}
+	}
+}
+
+// Two tries of a PIN are enough, for each of the two: the card is checked and unlocked.
+func TestTwoTriesAreEnough(t *testing.T) {
+	for name, tries := range map[string][]byte{
+		"two tries of the user":  {2, 0, 3},
+		"two tries of the Admin": {3, 0, 2},
+		"two tries of each":      {2, 0, 2},
+	} {
+		c := newCard(openpgpcardtest.Options{})
+		c.SetTries(tries[0], tries[1], tries[2])
+		d, _, _ := open(t, c)
+		if _, err := d.Check(1); err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		if err := d.Unlock(secret(userPIN), secret(adminPIN)); err != nil {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 }
