@@ -27,7 +27,8 @@ func (p *PlanOut) encryptionWords() []string {
 			fmt.Sprintf("finishes the stopped make of the encryption key of generation %d, for the adopted key %s of the bundle, fingerprint %s", k.Generation, esc(k.Label), groupedFingerprint(k.Fingerprint)),
 			fmt.Sprintf("no new key is made: the subkey is %s, made %s", groupedFingerprint(subkey), esc(k.Created)),
 			fmt.Sprintf("its backup is the file %s, digest %s", esc(f.Path), esc(prefixOf(f.SHA256))),
-			"that file opens with the passphrase that you typed for it in the stopped run")
+			"that file opens with the passphrase that you typed in the stopped run",
+			"if it does not, it is damaged or it is not the file that you made: no signature is made then")
 	}
 	lines = append(lines, "the new subkey ends "+esc(k.Ends))
 	if x := k.Extension; x != nil {
@@ -45,7 +46,7 @@ func (p *PlanOut) encryptionWords() []string {
 		"whoever has the backup and its passphrase can read what is sent to you",
 		"no card holds this key yet",
 		"until a later apply has put it on a card, mail to it opens only with the backup",
-		"do not publish the new certificate before that",
+		"do not import or publish the new certificate before that",
 		"after the end date nobody can encrypt to this key; old mail stays readable",
 		"the renewal of this key is not built yet")
 	if k.Finishes == nil {
