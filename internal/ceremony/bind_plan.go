@@ -12,6 +12,7 @@ import (
 	"ritueel.id/ritueel/internal/canonjson"
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/handoff"
+	"ritueel.id/ritueel/internal/handoff/evidence/attest"
 	"ritueel.id/ritueel/internal/jsonset"
 	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/wanted"
@@ -209,7 +210,8 @@ func planOneBinding(ctx context.Context, f *Found, b bindWanted, in ChangeInputs
 		Fingerprint: pl.Fingerprint, Created: timeText(pl.Created), Ends: timeText(pl.Ends),
 	}
 	if proof.Store == handoff.StoreOpenPGPCard {
-		sub.Firmware, sub.Touch = verdict.Evidence.Firmware, verdict.Evidence.TouchPolicy
+		sub.Firmware, sub.Touch, sub.TouchWanted = verdict.Evidence.Firmware, verdict.Evidence.TouchPolicy, d.Touch
+		sub.UnreadExtensions = verdict.Evidence.Details[attest.DetailUnread]
 	}
 	sig := BindSignature{
 		Kind: files.KindSubkeyBinding, Subject: stem, Key: f.Key.Fingerprint, SigType: sigTypeSubkeyBinding,
@@ -219,7 +221,8 @@ func planOneBinding(ctx context.Context, f *Found, b bindWanted, in ChangeInputs
 }
 
 // checkBindRequest runs the nine checks of the hand-off contract on a request, with the policy of the bundle, the wanted delegation and the adopted key
-// as the one primary, at the time of the ceremony. The evidence of a key on a card is held to the serial number of the card file that the delegation names.
+// as the one primary, at the time of the ceremony. The evidence of a key on a card is held to the serial number of the card file that the delegation names,
+// and to the touch setting that the delegation asks for, when it asks for one.
 func checkBindRequest(ctx context.Context, s *wanted.Settings, b bindWanted, in ChangeInputs, fk *openpgp.ForeignKey, t time.Time) (handoff.Verdict, error) {
 	primary, err := openpgp.AdoptedPrimaryKey(fk)
 	if err != nil {
@@ -235,7 +238,7 @@ func checkBindRequest(ctx context.Context, s *wanted.Settings, b bindWanted, in 
 	d := b.delegation
 	checker, err := handoff.New(handoff.Config{
 		Policy:     policy,
-		Delegation: &handoff.Delegation{Name: d.Name, Type: handoff.Type(d.Type), Root: d.Root, Capability: d.Capability, CardSerial: b.card.SerialKey()},
+		Delegation: &handoff.Delegation{Name: d.Name, Type: handoff.Type(d.Type), Root: d.Root, Capability: d.Capability, CardSerial: b.card.SerialKey(), Touch: d.Touch},
 		Adopted:    primary,
 		Evidence:   in.Evidence,
 		Now:        func() time.Time { return t },

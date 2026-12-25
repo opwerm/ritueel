@@ -412,15 +412,19 @@ func (s *settings) evidenceRules(store Store, ev *Evidence) string {
 // cardRules are the rules of check 9 about the card that the delegation of a subkey names: the evidence is of
 // that card, by its serial number, and it shows the touch setting that the delegation asks for. A maker signs
 // the attestation of every card that it makes, so without the first rule a key on anybody's card would pass
-// for a key on this one. A software key has no evidence: it is allowed or not by the policy (check 6), and
-// nothing here is held to it. Evidence of any other store with no serial number, or with no touch setting, is
-// not the evidence that the delegation asks for, and is refused. The details name no serial number: the one
-// in the evidence is another person's card.
+// for a key on this one. A software key has no evidence: it is allowed or not by the policy (check 6), and no
+// card is compared. It shows no touch either, so it is refused when the delegation asks for a touch setting.
+// Evidence of any other store with no serial number, or with no touch setting, is not the evidence that the
+// delegation asks for, and is refused. The details name no serial number: the one in the evidence is another
+// person's card.
 func (s *settings) cardRules(store Store, ev *Evidence) string {
+	d := s.delegation
 	if store == StoreSoftware {
+		if d.Touch != "" {
+			return "the delegation asks for a touch setting, and a key in a file shows none"
+		}
 		return ""
 	}
-	d := s.delegation
 	if d.CardSerial != "" && ev.Serial != d.CardSerial {
 		return "the card in the evidence is not the card in the file that the delegation names"
 	}

@@ -208,8 +208,8 @@ type Delegation struct {
 	CardSerial string
 	// Touch is the touch setting that an openpgp-subkey delegation asks for: "on", "off" or "cached". The
 	// evidence must then show that setting (check 9), and one that cannot be changed counts as the same
-	// setting. It is empty when the delegation asks for none, and then the touch setting is only reported. No
-	// wanted file can ask for one yet, so every caller leaves it empty.
+	// setting, and a software key, which shows none, is refused. It is empty when the delegation asks for none,
+	// and then the touch setting is only reported. It is the member touch of the wanted delegation.
 	Touch string
 	// Use is the use of an ssh-ca-key delegation, user or host. Not read here.
 	Use string

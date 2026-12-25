@@ -11,6 +11,7 @@ import (
 
 	"ritueel.id/ritueel/internal/bundle"
 	"ritueel.id/ritueel/internal/handoff"
+	"ritueel.id/ritueel/internal/handoff/evidence/attest"
 	"ritueel.id/ritueel/internal/handoff/evidence/openpgpcard"
 	"ritueel.id/ritueel/internal/handoff/evidence/piv"
 	"ritueel.id/ritueel/internal/handoff/evidence/yubico"
@@ -162,14 +163,19 @@ func attestedCard(v handoff.Verdict) *handoff.Evidence {
 	return v.Evidence
 }
 
-// attestedLine is the line of an accepted request that says what the attestation of a card shows and what no check
-// judged against a wanted value, the touch setting; it is empty for every other request.
+// attestedLine is the line of an accepted request that says what the attestation of a card shows: the firmware and
+// the touch setting, which check 9 holds to the delegation only when it asks for one. A second line names the
+// extensions that were not read, when there are any. It is empty for every other request.
 func attestedLine(v handoff.Verdict) string {
 	ev := attestedCard(v)
 	if ev == nil {
 		return ""
 	}
-	return fmt.Sprintf("attested by the card: firmware %s, touch %s\n", jsonset.Escape(ev.Firmware), jsonset.Escape(ev.TouchPolicy))
+	line := fmt.Sprintf("attested by the card: firmware %s, touch %s\n", jsonset.Escape(ev.Firmware), jsonset.Escape(ev.TouchPolicy))
+	if unread := ev.Details[attest.DetailUnread]; unread != "" {
+		line += "extensions of the attestation that were not read: " + jsonset.Escape(unread) + "\n"
+	}
+	return line
 }
 
 // trustSetWarning is the warning that every run printing the nine results gives, accepted, refused or not

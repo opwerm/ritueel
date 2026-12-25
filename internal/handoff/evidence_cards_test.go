@@ -299,7 +299,15 @@ func TestTheCardAndTheTouchOfADelegation(t *testing.T) {
 		})
 	}
 	f := newPGPFixture(t, 2, handoff.StoreSoftware)
-	f.mustAccept(f.checker(func(c *handoff.Config) { c.Delegation.CardSerial, c.Delegation.Touch = "12345678", "on" }))
+	// No card is compared for a software key, and it is refused only when a touch setting is asked for.
+	f.mustAccept(f.checker(func(c *handoff.Config) { c.Delegation.CardSerial = "12345678" }))
+	for _, touch := range []string{"on", "off", "cached"} {
+		v, err := f.checker(func(c *handoff.Config) { c.Delegation.Touch = touch }).Check(t.Context(), f.request())
+		wantRefusal(t, v, err, handoff.CodePolicy, 9)
+		if !strings.Contains(v.Detail, "a key in a file shows none") {
+			t.Errorf("%s: %q", touch, v.Detail)
+		}
+	}
 }
 
 // A card or a touch setting that no delegation can ask for is a fault of the configuration.

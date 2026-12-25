@@ -46,7 +46,14 @@ func (p *PlanOut) bindingWords() []string {
 			fmt.Sprintf("subkey %d: %s, for the delegation %s and the card %s, capability %s, made %s, ends %s", i+1, groupedFingerprint(s.Fingerprint), esc(s.Delegation), esc(s.Card), esc(s.Capability), esc(s.Created), esc(s.Ends)),
 			fmt.Sprintf("subkey %d: compare this fingerprint with the one that the maker of the request shows, before you confirm", i+1))
 		if s.Store == string(handoff.StoreOpenPGPCard) {
-			lines = append(lines, fmt.Sprintf("subkey %d: the attestation of the maker shows that the card %s made the key itself; the serial number is that of its card file, the firmware is %s, and the touch setting was %q when the key was attested (it is shown, and not held to a wanted one)", i+1, esc(s.Card), esc(s.Firmware), jsonset.Escape(s.Touch)))
+			touch := "it is shown only, because the delegation asks for none"
+			if s.TouchWanted != "" {
+				touch = fmt.Sprintf("it was held to the delegation, which asks for %q", jsonset.Escape(s.TouchWanted))
+			}
+			lines = append(lines, fmt.Sprintf("subkey %d: the attestation of the maker shows that the card %s made the key itself; the serial number is that of its card file, the firmware is %s, and the touch setting was %q when the key was attested (%s)", i+1, esc(s.Card), esc(s.Firmware), jsonset.Escape(s.Touch), touch))
+			if s.UnreadExtensions != "" {
+				lines = append(lines, fmt.Sprintf("subkey %d: the attestation also holds extensions that ritueel does not know and did not read: %s", i+1, esc(s.UnreadExtensions)))
+			}
 		}
 		if s.Store == string(handoff.StoreSoftware) {
 			lines = append(lines, fmt.Sprintf("subkey %d: its request says that the private key is in a file; nothing proves that it is on the card %s, and whoever has the file can use it", i+1, esc(s.Card)))

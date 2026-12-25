@@ -118,7 +118,9 @@ What the certifier reads from the certificate of the key, as it was [measured on
 
 The card writes `.4` and `.5` from what a program told it. **So the requester writes the fingerprint and the creation time of the subkey to the card before it asks for the attestation**, and an attestation that was made earlier is refused.
 
-Decided on 2026-12-25: the certifier holds the evidence to the card, to the origin of the key and to its touch setting, wherever it judges a request (`ritueel check request` and `ritueel apply`). The origin is always held (check 7). The serial number is held when the delegation names a card, and the touch setting when the delegation asks for one (check 9).
+Decided on 2026-12-25: the certifier holds the evidence to the card, to the origin of the key and to its touch setting, wherever it judges a request (`ritueel check request` and `ritueel apply`). The origin is always held (check 7). The serial number is held when the delegation names a card, and the touch setting when the delegation asks for one (check 9). Only a delegation of a personal bundle does either, and `check request` refuses a personal bundle. So today only `ritueel apply` compares the two.
+
+The attested touch setting is the setting at the time of the attestation. A setting that is not fixed can be changed on the card later.
 
 ### `aws-kms`
 
@@ -268,7 +270,7 @@ The same ten checks and codes as for X.509, with these differences.
 | 4 | The subkey is ECDSA P-384. |
 | 5 | The packets are the ones above, one back-signature for each listed primary. Each has type `0x19` and verifies with the subkey over that primary and the subkey, and carries the issuer fingerprint and the issuer key ID of the subkey. |
 | 7, 8 | As for X.509. The key in the evidence is the point of the subkey. |
-| 9 | Reference policy: as for X.509, without the name constraints rule, and the capability is the `capability` of the delegation the holder declared. When the delegation names a card, the serial number in the evidence of a token is that of the card, from the holder's own file of it; a key on any other card, or evidence with no serial number, is `policy`, and the reason does not print the number. When the delegation names no card, no card is compared, and the certifier says so. When the delegation asks for a touch setting (`on`, `off` or `cached`), the evidence of a token shows that setting, and a fixed one counts as the same; another one, or none, is `policy`. A `software` key has no evidence and is not compared. The key of the subkey is not the key of an active primary and not the key of a root key of the bundle. If it is, the code is `policy`. |
+| 9 | Reference policy: as for X.509, without the name constraints rule, and the capability is the `capability` of the delegation the holder declared. When the delegation names a card, the serial number in the evidence of a token is that of the card, from the holder's own file of it; a key on any other card, or evidence with no serial number, is `policy`, and the reason does not print the number. When the delegation names no card, no card is compared, and the certifier says so. When the delegation asks for a touch setting (`on`, `off` or `cached`), the evidence of a token shows that setting, and a fixed one counts as the same; another one, or none, is `policy`. A `software` key has no evidence, so no card is compared. It shows no touch either, so it is `policy` when the delegation asks for a touch setting. The key of the subkey is not the key of an active primary and not the key of a root key of the bundle. If it is, the code is `policy`. |
 
 ### What comes back
 
@@ -436,7 +438,6 @@ The choices that had a real alternative, with the reason each alternative lost.
 
 ## Follow-ups
 
-- **The touch setting of an OpenPGP-card key.** That it is compared is decided (2026-12-25), and the checker compares it. The delegation file has no member yet that asks for a setting, so until it has one the setting is read, recorded and shown only ([issue #18](https://github.com/truvity/ritueel/issues/18)).
 - **The vectors of an OpenPGP-card key.** The two accepted requests, `pgp-openpgp-card-valid` and `pgp-openpgp-card-authenticate`, were made before the extensions were measured, and their certificates have none. A certifier that follows this page refuses both with `proof-invalid`. The generator writes the extensions now; the files wait for its next run.
 - **GnuPG on the vectors.** `gpg` and `gpgv` join the verifier matrix for the OpenPGP vectors ([issue #25](https://github.com/truvity/ritueel/issues/25)).
 - **The fixture generator** becomes Go once the module exists, so one toolchain builds everything ([issue #10](https://github.com/truvity/ritueel/issues/10)).
