@@ -58,9 +58,9 @@ user_ids:
 
 | Part | In a company bundle | In a personal bundle |
 |---|---|---|
-| Roots | Keys `A` and `B` (two cards), or one cloud key. | One root, of the kind OpenPGP, with one key, `A`, the primary, and no X.509 key. |
+| Roots | Keys `A` and `B` (two cards), or one cloud key. | One root, of the kind OpenPGP, with no X.509 key. Today it has one key, `A`, the primary; [stage two](#stage-two-primaries-born-on-root-cards) adds two. |
 | `root.json` | Has `x509_spki_sha256`. | Has no X.509 member; an adopted key has `adopted`, its fingerprint, its creation time and the digests of its revocations ([the file](/reference/bundle/#rootjson)). |
-| Trust files | Root list, CA bundle, CRLs, SSH CA key list, keyring file. | The person's public certificate in the trust set, `<fingerprint>.pgp` and `.asc`, and nothing else; `check history` judges the set as a whole ([the hash chain](/reference/ceremony-record/#the-hash-chain)). |
+| Trust files | Root list, CA bundle, CRLs, SSH CA key list, keyring file. | The person's public certificate in the trust set, `<fingerprint>.pgp` and `.asc`, and nothing else until stage two; `check history` judges the set as a whole ([the hash chain](/reference/ceremony-record/#the-hash-chain)). |
 | Hand-off check 3 | The primaries equal those on the root list. | They equal the bundle's one primary ([the contract](/reference/hand-off-contract/#what-the-certifier-checks-1)). |
 | Target number of root keys | 2 or 1. | 1; `status` raises no `root-set` finding for it. |
 | Adding, retiring or revoking a root key | [As the transitions page says](/reference/transitions/). | The same, with the OpenPGP half only: no cross-certificate. |
@@ -163,6 +163,16 @@ A person who already has a primary, with years of certifications, may adopt it a
 - It gets an expiry at adoption, and is replaced within three years of adoption, or moved to stage two.
 
 The wanted root file names it with its fingerprint and the day it expires, `valid_until`, which is at most 36 months ahead. The adoption is built as a plan and a run ([issue #18](https://github.com/truvity/ritueel/issues/18)). A later ceremony that adds a subkey is built too, for a subkey made elsewhere or on a card. Stage two is not.
+
+## Stage two: primaries born on root cards
+
+Not built. [Record 0008](../decisions/0008-a-persons-own-key.md), rules 19 to 24, decides it. In this order:
+
+1. One ceremony births two new primaries on two root cards: one to publish and its standby. The adopted primary certifies both, and the published one certifies the standby.
+2. New daily keys are made under the published primary, on new day-to-day cards. The old cards are kept and never wiped.
+3. After six months of overlap, and once each capability is bound under the published primary, the adopted primary publishes its "superseded" revocation.
+
+The trust set then holds the certificate of each primary and the vouch files. Where the first step runs is open, and no real root card is used before it is decided. The last rehearsal uses two rehearsal cards.
 
 ### A test key
 

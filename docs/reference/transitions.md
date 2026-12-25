@@ -64,7 +64,7 @@ The plan leaves the retirement out, with the reason, unless all of these hold:
 | Every active root key, the key to retire included, can sign the next root list. A root key that cannot is revoked instead. | `root-absent` |
 | The root key is replaced by an active root key (named in the wanted root file), or the holder has said that the set gets smaller. | `target-required` |
 | The overlap has ended (the wanted end date has passed). A key is retired earlier only when the holder moves the date and records a reason. | `overlap-open` |
-| Nothing depends on this root key alone: every declared delegation has a certificate, or a binding, from another active root key over the same key, valid for at least 30 more days. | `still-needed` |
+| Nothing depends on this root key alone: every declared delegation has a certificate, or a binding, from another active root key over the same key, valid for at least 30 more days. For a person's primary: each capability (sign, authenticate, encrypt) has a live binding under the new primary. | `still-needed` |
 
 `still-needed` lists what is missing. The fix is the next `apply`, with a fresh request for each delegation over its same key, which an OpenPGP subkey also needs when a new primary joined after the subkey's request ([the contract](/reference/hand-off-contract/#the-request-1): a request back-signs for every active primary). The retired root key's certificate is no longer in the CA bundle, its CRL is no longer written, and its primary leaves the keyring package. The list that retires the key is signed by the retired key too and carries no removal authorisation for it and names no key, so it is not a way back for a host that took a thief's list. A retired root key is no longer on the list, so no list can remove it again; a host that is behind and took a thief's list signed with a copy of it needs the operator's way back ([the root list](/reference/root-list/#how-a-host-reads-it)).
 
@@ -113,6 +113,10 @@ A client that trusts only the old root key can build a path from an intermediate
 `vouches/openpgp-<new>-by-<signer>.pgp`, binary: the new primary's public key packet, then for each certified user ID the user ID, the new primary's newest self-certification of it, and the certification (RFC 9580, section 5.2.1.4, type `0x10`) made by the vouching primary over the key and that user ID. The self-certification is there because `gpg --import` leaves out a user ID that has none, and the certification with it. The certification's hashed area holds the signature creation time (the ceremony time), a signature expiration time of 13 calendar months, and the issuer fingerprint; its unhashed area holds the issuer key ID ([the packet rule](/reference/hand-off-contract/#issuer-key-id)). The hash is SHA-384.
 
 It is **not in the keyring package**: that package holds only the primaries' own packets ([record 0009](../decisions/0009-release-keys-and-the-keyring.md), [the keyring page](/reference/keyring-package/#what-the-certificates-hold)). Users of `gpg` or `sq` who trust the old primary can import this file and follow the vouch; users of `gpgv` and apt never read it, and learn of the new root key from the new package, signed by an old key.
+
+### A person's primary
+
+The adopted primary's certification of each new primary is also inside the new public certificate. The adopted primary ends by publishing its "superseded" revocation, made at adoption, not by expiry ([record 0008](../decisions/0008-a-persons-own-key.md), rules 22 and 23).
 
 ## What each state does to the trust files
 
