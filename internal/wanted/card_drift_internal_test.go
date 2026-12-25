@@ -224,7 +224,7 @@ func TestTheCardTableIsComplete(t *testing.T) {
 		}
 		seen[m.name] = true
 	}
-	if got, want := names(cardMembers), []string{"admin_pin_generation", "applications", "kind", "other_rows", "serial", "version"}; !slices.Equal(got, want) {
+	if got, want := names(cardMembers), []string{"admin_pin_generation", "applications", "decryption_touch", "kind", "other_rows", "serial", "version"}; !slices.Equal(got, want) {
 		t.Errorf("members %v, want %v", got, want)
 	}
 	if got, want := requiredOf(cardMembers), []string{"applications", "kind", "serial", "version"}; !slices.Equal(got, want) {

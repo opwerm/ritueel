@@ -196,9 +196,19 @@ func ReadRecord(data []byte) (*Record, error) {
 	if err := r.validate(); err != nil {
 		return nil, err
 	}
-	if holdsSetup(r.Applied) {
-		if err := (checker{what: "ceremony record"}).setupRecord(data, &r); err != nil {
-			return nil, err
+	c := checker{what: "ceremony record"}
+	for _, kind := range []struct {
+		word  string
+		check func([]byte, *Record) error
+	}{
+		{ChangeSetCardSecret, c.setupRecord},
+		{ChangeMakeEncryptionKey, c.makeRecord},
+		{ChangeLoadEncryptionKey, c.loadRecord},
+	} {
+		if holdsChange(r.Applied, kind.word) {
+			if err := kind.check(data, &r); err != nil {
+				return nil, err
+			}
 		}
 	}
 	return &r, nil

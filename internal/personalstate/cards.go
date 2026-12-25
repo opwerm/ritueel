@@ -82,36 +82,36 @@ func (w *sealedWalk) note(id CardID, s *SealedCard) error {
 }
 
 // completed takes the record of a completed set-up: its file is the current one of its card, and no candidate of that card
-// stands. The file is new, or it is the candidate that the plan finishes.
-func (w *sealedWalk) completed(fsys fsx.FS, folder string, rec *files.Record) error {
+// stands. The file is new, or it is the candidate that the plan finishes. It returns the card.
+func (w *sealedWalk) completed(fsys fsx.FS, folder string, rec *files.Record) (CardID, error) {
 	name, ok := rec.SetupCard()
 	if !ok || len(rec.Artifacts) != 1 {
-		return fault(StageFiles, nil, "%s", setupWords)
+		return CardID{}, fault(StageFiles, nil, "%s", setupWords)
 	}
-	plan, err := setupPlan(fsys, folder, rec.PlanSHA256)
+	plan, err := planAt(fsys, folder, rec.PlanSHA256, setupWords)
 	if err != nil {
-		return err
+		return CardID{}, err
 	}
 	if plan.CardSetup == nil || plan.CardSetup.Card != name {
-		return fault(StageFiles, nil, "%s", setupWords)
+		return CardID{}, fault(StageFiles, nil, "%s", setupWords)
 	}
 	file := rec.Artifacts[0]
 	s := sealedCard(file, plan.CardSetup, folder)
 	id := cardID(plan.CardSetup)
 	if err := w.note(id, s); err != nil {
-		return err
+		return CardID{}, err
 	}
 	if finishes := plan.CardSetup.Finishes; finishes == nil {
 		if w.listed[file.Path] {
-			return fault(StageFiles, ErrSealedNotNew, "%s", ErrSealedNotNew)
+			return CardID{}, fault(StageFiles, ErrSealedNotNew, "%s", ErrSealedNotNew)
 		}
 	} else if c := w.waiting[id][file]; *finishes != file || c == nil || c.Generation != s.Generation {
-		return fault(StageFiles, ErrFinishesNoCandidate, "%s", ErrFinishesNoCandidate)
+		return CardID{}, fault(StageFiles, ErrFinishesNoCandidate, "%s", ErrFinishesNoCandidate)
 	}
 	w.done[file], w.listed[file.Path] = true, true
 	delete(w.waiting, id)
 	w.cards[id] = CardSealed{Current: s}
-	return nil
+	return id, nil
 }
 
 // closed takes a closing record: a sealed file that it lists and no completed set-up listed is a candidate of its card.
@@ -120,15 +120,7 @@ func (w *sealedWalk) closed(fsys fsx.FS, rec *files.Record) error {
 		if !strings.HasPrefix(a.Path, files.SealedCardsDir+"/") || w.done[a] {
 			continue
 		}
-		b, err := fsx.ReadFile(fsys, "history/"+rec.Closes.Ceremony+"/"+files.AttemptFile)
-		if err != nil {
-			return err
-		}
-		attempt, err := files.ReadAttempt(b)
-		if err != nil || files.Digest(b) != rec.Closes.AttemptSHA256 {
-			return fault(StageFiles, err, "%s", setupWords)
-		}
-		plan, err := setupPlan(fsys, rec.Closes.Ceremony, attempt.PlanSHA256)
+		plan, err := closedPlanOf(fsys, rec, setupWords)
 		if err != nil {
 			return err
 		}
@@ -155,26 +147,41 @@ func (w *sealedWalk) closed(fsys fsx.FS, rec *files.Record) error {
 	return nil
 }
 
-func cardID(s *files.CardSetup) CardID {
-	return CardID{Name: s.Card, Serial: wanted.SerialKey(s.Serial)}
+func cardID(s *files.CardSetup) CardID { return cardIDOf(s.Card, s.Serial) }
+
+func cardIDOf(name, serial string) CardID {
+	return CardID{Name: name, Serial: wanted.SerialKey(serial)}
 }
 
 func sealedCard(f files.FileRef, s *files.CardSetup, folder string) *SealedCard {
 	return &SealedCard{Path: f.Path, SHA256: f.SHA256, Serial: s.Serial, Generation: s.Generation, Ceremony: folder}
 }
 
-// setupPlan reads the plan of a ceremony folder and holds it to the digest.
-func setupPlan(fsys fsx.FS, folder, digest string) (*files.Plan, error) {
+// planAt reads the plan of a ceremony folder and holds it to the digest. words are those of its fault.
+func planAt(fsys fsx.FS, folder, digest, words string) (*files.Plan, error) {
 	b, err := fsx.ReadFile(fsys, "history/"+folder+"/"+files.PlanFile)
 	if err != nil {
 		return nil, err
 	}
 	if files.Digest(b) != digest {
-		return nil, fault(StageFiles, nil, "%s", setupWords)
+		return nil, fault(StageFiles, nil, "%s", words)
 	}
 	p, err := files.ReadPlan(b)
 	if err != nil {
-		return nil, fault(StageFiles, err, "%s", setupWords)
+		return nil, fault(StageFiles, err, "%s", words)
 	}
 	return p, nil
+}
+
+// closedPlanOf reads the plan of the ceremony that the closing record closes, through its attempt.
+func closedPlanOf(fsys fsx.FS, rec *files.Record, words string) (*files.Plan, error) {
+	b, err := fsx.ReadFile(fsys, "history/"+rec.Closes.Ceremony+"/"+files.AttemptFile)
+	if err != nil {
+		return nil, err
+	}
+	attempt, err := files.ReadAttempt(b)
+	if err != nil || files.Digest(b) != rec.Closes.AttemptSHA256 {
+		return nil, fault(StageFiles, err, "%s", words)
+	}
+	return planAt(fsys, rec.Closes.Ceremony, attempt.PlanSHA256, words)
 }

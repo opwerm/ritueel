@@ -28,6 +28,7 @@ const (
 	rootMemberReasons    = "revocation_reasons"
 	rootMemberKeys       = "keys"
 	rootMemberEncryption = "encryption"
+	rootMemberGeneration = "encryption_generation"
 )
 
 // maxReasons is the most words that revocation_reasons holds: the four reasons, none twice.
@@ -43,8 +44,8 @@ var reasonWords = [maxReasons]string{"compromised", "superseded", "retired", "no
 // superseded, retired and no-reason.
 func RevocationReasonWords() []string { return slices.Clone(reasonWords[:]) }
 
-// rootMembers is the table of the members of a wanted root file that this version reads. keys, encryption and
-// revocation_reasons are for the OpenPGP root of a personal bundle (the members of a key that belong to stage
+// rootMembers is the table of the members of a wanted root file that this version reads. keys, encryption,
+// encryption_generation and revocation_reasons are for the OpenPGP root of a personal bundle (the members of a key that belong to stage
 // two are reserved: see [Key]); the retirement date is read by a later version, and the first apply of a company
 // bundle makes two keys of each root by default (record 0005, rule 20).
 var rootMembers = []member{
@@ -54,6 +55,7 @@ var rootMembers = []member{
 	{name: rootMemberReasons},
 	{name: rootMemberKeys},
 	{name: rootMemberEncryption},
+	{name: rootMemberGeneration},
 }
 
 // Root is a wanted root file: its kind, whether it is a test root and, for an OpenPGP root, the revocation
@@ -75,6 +77,7 @@ type Root struct {
 	nReasons    int
 	encryption  bool
 	encryptionS bool
+	generation  int
 	keys        []Key
 
 	made bool
@@ -97,6 +100,15 @@ func (r *Root) Encryption() (value, set bool) {
 		return false, false
 	}
 	return r.encryption, r.encryptionS
+}
+
+// EncryptionGeneration is the generation of the encryption key that the file asks for, from 1: a higher number asks
+// for a new key. It is 1 when the member encryption_generation is absent, and 0 when encryption is not true.
+func (r *Root) EncryptionGeneration() int {
+	if r == nil || !r.encryption {
+		return 0
+	}
+	return max(r.generation, 1)
 }
 
 // Keys returns a copy of the keys of the file, in the order written. It is empty when the member is not there.
@@ -128,8 +140,8 @@ func LoadRoot(fsys fsx.FS, name string) (*Root, error) {
 
 // ParseRoot reads the bytes of the wanted root file NAME: version 1, kind (x509, openpgp or ssh), the optional
 // test and, in a file of the kind openpgp only, revocation_reasons (at most four words of
-// [RevocationReasonWords], none twice), encryption (true or false) and keys (see [Key]). The three members in a
-// file of another kind are an error that says they are for the OpenPGP root. Any other member is an error that
+// [RevocationReasonWords], none twice), encryption (true or false), encryption_generation (from 1, only with
+// encryption: true) and keys (see [Key]). The four members in a file of another kind are an error that says they are for the OpenPGP root. Any other member is an error that
 // says that a later version reads the other members.
 func ParseRoot(name string, data []byte) (*Root, error) {
 	path := rootPath(name)
@@ -147,7 +159,7 @@ func ParseRoot(name string, data []byte) (*Root, error) {
 			known = known || t.name == k.Value
 		}
 		if !known {
-			return nil, d.fail(k, "the member \""+shown(k.Value)+"\" is not read yet: a root file holds version, kind, test, revocation_reasons, keys and encryption now, and its retirement date is read by a later version, and the first apply of a company bundle makes two keys of each root by default")
+			return nil, d.fail(k, "the member \""+shown(k.Value)+"\" is not read yet: a root file holds version, kind, test, revocation_reasons, keys and encryption (with encryption_generation) now, and its retirement date is read by a later version, and the first apply of a company bundle makes two keys of each root by default")
 		}
 	}
 	top, err := d.mappingOf(d.root, "", rootMembers)
@@ -178,7 +190,7 @@ func ParseRoot(name string, data []byte) (*Root, error) {
 // takeOpenPGP reads the members that only the root of the kind openpgp holds, and refuses them in a file of
 // another kind.
 func (r *Root) takeOpenPGP(top *mapping) error {
-	for _, name := range []string{rootMemberReasons, rootMemberEncryption, rootMemberKeys} {
+	for _, name := range []string{rootMemberReasons, rootMemberEncryption, rootMemberGeneration, rootMemberKeys} {
 		if top.has(name) && r.Kind != RootOpenPGP {
 			return top.fail(name, "the member "+name+" is for the OpenPGP root file (kind: openpgp) only")
 		}
@@ -196,6 +208,17 @@ func (r *Root) takeOpenPGP(top *mapping) error {
 			return err
 		}
 		r.encryptionS = true
+	}
+	if top.has(rootMemberGeneration) {
+		if !r.encryption {
+			return top.fail(rootMemberGeneration, rootMemberGeneration+" stands only with encryption: true")
+		}
+		if r.generation, err = top.integer(rootMemberGeneration); err != nil {
+			return err
+		}
+		if r.generation < 1 {
+			return top.fail(rootMemberGeneration, rootMemberGeneration+" must be 1 or more")
+		}
 	}
 	if top.has(rootMemberKeys) {
 		if r.keys, err = top.keys(); err != nil {

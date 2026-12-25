@@ -830,6 +830,17 @@ func faultCases() []faultCase {
 			}
 			return b
 		}, []string{"sealed-unlisted"}},
+		{"a backup of an encryption key that no record lists", "sealed-unlisted", func(t *testing.T) *hbundle {
+			b := newHB(t, 2)
+			if err := os.MkdirAll(b.path("sealed/encryption"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			name := "sealed/encryption/" + strings.Repeat("a", 40) + "-01234567.age"
+			if err := os.WriteFile(b.path(name), []byte("not listed\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			return b
+		}, []string{"sealed-unlisted"}},
 		{"a trust set that no record lists and no attempt", "trust-set-unlisted", func(t *testing.T) *hbundle {
 			b := newHB(t, 3)
 			b.remove(t, b.recordPath(3))

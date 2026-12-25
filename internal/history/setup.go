@@ -97,48 +97,81 @@ func (ck *checker) closedSetup(rec *files.Record, sealed []files.FileRef) (strin
 	return "", nil
 }
 
-// sealedFiles finds each entry of sealed/cards/ that no record lists. A file of the card of an open
-// set-up, whose name fits its digest, is the notice unfinished-ceremony, unless more files of the card
-// fit than it has open set-ups; every other is sealed-unlisted. So is a name that differs from sealed
-// or sealed/cards only in letter case. No entry is followed, and no folder is entered.
+// sealedFiles finds each entry of sealed/cards/ and of sealed/encryption/ that no record lists. A file of the
+// card of an open set-up, or the backup of an open make, whose name fits its digest, is the notice
+// unfinished-ceremony, unless more such files fit than there are open ceremonies; every other is
+// sealed-unlisted. So is a name that differs from sealed or one of its two folders only in letter case. No
+// entry is followed, and no folder is entered.
 func (ck *checker) sealedFiles() error {
-	// Each folder is looked for in the list of its parent, so that a bundle without it opens nothing.
-	for _, dir := range []struct{ parent, name, path string }{{".", "sealed", "sealed"}, {"sealed", "cards", files.SealedCardsDir}} {
-		ents, err := fsx.ReadDir(ck.fsys, dir.parent)
+	found, err := ck.sealedFolder(".", "sealed", "sealed")
+	if err != nil || !found {
+		return err
+	}
+	for _, f := range []struct {
+		name, path, tooMany string
+		openOf              func(string) (string, []string, error)
+	}{
+		{"cards", files.SealedCardsDir, "no record lists it, and more files of the card fit than its open set-ups can have written", ck.openSetupOf},
+		{"encryption", files.SealedEncryptionDir, "no record lists it, and more backups fit than the open ceremonies can have written", ck.openMakeOf},
+	} {
+		found, err := ck.sealedFolder("sealed", f.name, f.path)
 		if err != nil {
 			return err
 		}
-		// A disk that ignores case would give such a folder for the one that is looked for.
-		for _, e := range ents {
-			if name := e.Name(); name != dir.name && strings.EqualFold(name, dir.name) {
-				ck.col.add(SealedUnlisted, jsonset.EscapeExact(path.Join(dir.parent, name)), "its name differs from "+dir.path+" only in letter case")
-			}
+		if !found {
+			continue
 		}
-		i := slices.IndexFunc(ents, func(e fs.DirEntry) bool { return e.Name() == dir.name })
-		if i < 0 {
-			return nil
-		}
-		if !ents[i].IsDir() {
-			ck.col.add(SealedUnlisted, dir.path, "it is "+kindOf(ents[i])+", where a folder belongs")
-			return nil
+		if err := ck.unlistedSealed(f.path, f.tooMany, f.openOf); err != nil {
+			return err
 		}
 	}
-	ents, _, err := ck.readDirOptional(files.SealedCardsDir)
+	return nil
+}
+
+// sealedFolder looks for the folder name, at the path at, in the list of its parent, so that a bundle without
+// it opens nothing. A name that differs from it only in letter case is sealed-unlisted, and so is an entry of
+// that name that is not a folder.
+func (ck *checker) sealedFolder(parent, name, at string) (bool, error) {
+	ents, err := fsx.ReadDir(ck.fsys, parent)
+	if err != nil {
+		return false, err
+	}
+	// A disk that ignores case would give such a folder for the one that is looked for.
+	for _, e := range ents {
+		if n := e.Name(); n != name && strings.EqualFold(n, name) {
+			ck.col.add(SealedUnlisted, jsonset.EscapeExact(path.Join(parent, n)), "its name differs from "+at+" only in letter case")
+		}
+	}
+	i := slices.IndexFunc(ents, func(e fs.DirEntry) bool { return e.Name() == name })
+	if i < 0 {
+		return false, nil
+	}
+	if !ents[i].IsDir() {
+		ck.col.add(SealedUnlisted, at, "it is "+kindOf(ents[i])+", where a folder belongs")
+		return false, nil
+	}
+	return true, nil
+}
+
+// unlistedSealed judges each entry of the folder dir of sealed secrets that no record lists. openOf gives the
+// open ceremonies that may have written a file, and the group of files that they may have written.
+func (ck *checker) unlistedSealed(dir, tooManyWords string, openOf func(string) (string, []string, error)) error {
+	ents, _, err := ck.readDirOptional(dir)
 	if err != nil {
 		return err
 	}
-	// The files that an open set-up may have written are judged when all of them are known.
-	var cards []string
-	fits := map[string][]string{}
+	// The files that an open ceremony may have written are judged when all of them are known.
+	var groups []string
+	fits, open := map[string][]string{}, map[string][]string{}
 	for _, e := range ents {
 		if err := ck.ctx.Err(); err != nil {
 			return err
 		}
 		name := e.Name()
-		if !ck.plainNameIn(files.SealedCardsDir, name, tempInWanted.code, tempInWanted.detail) {
+		if !ck.plainNameIn(dir, name, tempInWanted.code, tempInWanted.detail) {
 			continue
 		}
-		file := sealedPrefix + name
+		file := dir + "/" + name
 		if ck.rd.isListed(file) {
 			continue
 		}
@@ -146,7 +179,7 @@ func (ck *checker) sealedFiles() error {
 			ck.col.add(SealedUnlisted, file, "no record lists it ("+kindOf(e)+")")
 			continue
 		}
-		card, folders, err := ck.openSetupOf(file)
+		group, folders, err := openOf(file)
 		if err != nil {
 			return err
 		}
@@ -154,21 +187,21 @@ func (ck *checker) sealedFiles() error {
 			ck.col.add(SealedUnlisted, file, "no record lists it")
 			continue
 		}
-		if fits[card] == nil {
-			cards = append(cards, card)
+		if fits[group] == nil {
+			groups = append(groups, group)
 		}
-		fits[card] = append(fits[card], file)
+		fits[group], open[group] = append(fits[group], file), folders
 	}
-	for _, card := range cards {
-		folders := ck.openSetups[card]
-		// An open set-up writes one file, so more files than set-ups cannot all be theirs, and which one is cannot be told.
-		tooMany := len(fits[card]) > len(folders)
+	for _, group := range groups {
+		folders := open[group]
+		// An open ceremony writes one file, so more files than ceremonies cannot all be theirs, and which one is cannot be told.
+		tooMany := len(fits[group]) > len(folders)
 		if len(folders) > 3 {
 			folders = append(folders[:3:3], "...")
 		}
-		for _, file := range fits[card] {
+		for _, file := range fits[group] {
 			if tooMany {
-				ck.col.add(SealedUnlisted, file, "no record lists it, and more files of the card fit than its open set-ups can have written")
+				ck.col.add(SealedUnlisted, file, tooManyWords)
 				continue
 			}
 			ck.col.add(UnfinishedCeremony, file, "an attempt of "+strings.Join(folders, ", ")+" is open (record 0006, rule 34); the end of the history shown is the end before this ceremony")

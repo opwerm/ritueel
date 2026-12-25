@@ -50,10 +50,16 @@ const (
 	KindBinding
 	// KindSetup is a completed apply whose one change is set-card-secret: the set-up of a card. It changes nothing of the key.
 	KindSetup
+	// KindEncryption is a completed apply whose one change is make-encryption-key: a new encryption subkey of the adopted key.
+	KindEncryption
+	// KindCardLoad is a completed apply whose one change is load-encryption-key: a card gets the encryption key. It changes nothing
+	// of the key.
+	KindCardLoad
 )
 
-// IsChange tells whether the kind is a change of the adopted key: a ceremony after the adoption that writes the next trust set and nothing else.
-func (k Kind) IsChange() bool { return k == KindIdentity || k == KindBinding }
+// IsChange tells whether the kind is a change of the adopted key: a ceremony after the adoption that writes the next trust set.
+// Beside that set, only a make of an encryption key writes a file: its backup.
+func (k Kind) IsChange() bool { return k == KindIdentity || k == KindBinding || k == KindEncryption }
 
 // Words names a completed ceremony of the adopted key in fixed words that a person reads.
 func (k Kind) Words() string {
@@ -64,12 +70,17 @@ func (k Kind) Words() string {
 		return "an addition of subkeys"
 	case KindSetup:
 		return "a set-up of a card"
+	case KindEncryption:
+		return "an addition of an encryption subkey"
+	case KindCardLoad:
+		return "a load of the encryption key"
 	}
 	return "a change of the user IDs"
 }
 
 // KindOf classifies a record that was read: a closing record, a completed apply with one change adopt, a completed apply with one change
-// identity, a completed apply whose changes, one or more, are all bind-subkey, a completed apply with one change set-card-secret, or anything else.
+// identity, a completed apply whose changes, one or more, are all bind-subkey, a completed apply with one change set-card-secret,
+// make-encryption-key or load-encryption-key, or anything else.
 func KindOf(rec *files.Record) Kind {
 	if rec.Command == files.CommandClose && rec.Outcome == files.OutcomeClosed {
 		return KindClose
@@ -95,6 +106,10 @@ func KindOf(rec *files.Record) Kind {
 		return KindIdentity
 	case changes[0].Change == files.ChangeSetCardSecret:
 		return KindSetup
+	case changes[0].Change == files.ChangeMakeEncryptionKey:
+		return KindEncryption
+	case changes[0].Change == files.ChangeLoadEncryptionKey:
+		return KindCardLoad
 	}
 	return KindOther
 }
@@ -114,11 +129,16 @@ type Facts struct {
 	// Adoptions, Changes, Others and Closes count the records of the chain by [Kind]: the completed adoptions, the completed changes of the
 	// adopted key (its user IDs or its subkeys), every other record that is not a closing record, and the closing records.
 	Adoptions, Changes, Others, Closes int
-	// CompletedApplies counts the records of a completed apply of any kind but the set-up of a card, which Setups counts. A set-up
-	// is no ceremony of the key: it is in none of the other members, and it never stands in the way of a later apply.
-	CompletedApplies, Setups int
+	// CompletedApplies counts the records of a completed apply of any kind but the set-up of a card and the load of one, which
+	// Setups and LoadCount count. Neither is a ceremony of the key: each is in none of the other members, and it never stands in
+	// the way of a later apply.
+	CompletedApplies, Setups, LoadCount int
 	// Cards are the sealed files of each card that a set-up was recorded for, by its name and serial. It is nil when there is none.
 	Cards map[CardID]CardSealed
+	// Encryption are the encryption keys, and Loads what each card was last loaded with since its newest set-up. Loads is nil when
+	// there is none.
+	Encryption Encryption
+	Loads      map[CardID]CardLoaded
 	// Open are the ceremony folders that hold an attempt that no record and no closing record settles.
 	Open []string
 	// End is the digest of the end of the chain, "" when there is no record, and Records their count. The end is a closing record when one
@@ -175,7 +195,7 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 		return nil, errors.New("personalstate: there is no state of the history")
 	}
 	f := &Facts{Open: hs.Unfinished, End: hs.End, Records: hs.Records}
-	sealed := newSealedWalk()
+	sealed, keys := newSealedWalk(), newKeyWalk()
 	for _, c := range hs.Chain {
 		f.Chain = append(f.Chain, c.SHA256)
 		if c.Command == files.CommandClose {
@@ -197,6 +217,9 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 				if err := sealed.closed(fsys, rec); err != nil {
 					return nil, err
 				}
+				if err := keys.closed(fsys, rec); err != nil {
+					return nil, err
+				}
 			}
 			continue
 		}
@@ -213,9 +236,30 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 			if f.Setups++; f.Setups > MaxCardSetups {
 				return nil, fmt.Errorf("%w: at most %d are read", ErrTooManyCardSetups, MaxCardSetups)
 			}
-			if err := sealed.completed(fsys, c.Folder, rec); err != nil {
+			id, err := sealed.completed(fsys, c.Folder, rec)
+			if err != nil {
 				return nil, err
 			}
+			delete(f.Loads, id) // a card that is set up again holds no key
+			continue
+		}
+		if done.Kind == KindCardLoad {
+			if f.LoadCount++; f.LoadCount > MaxCardLoads {
+				return nil, fmt.Errorf("%w: at most %d are read", ErrTooManyCardLoads, MaxCardLoads)
+			}
+			l, err := keys.load(fsys, c.Folder, rec)
+			if err != nil {
+				return nil, err
+			}
+			id := cardIDOf(l.Card, l.Serial)
+			// A load that was made on an older set-up of the card does not count.
+			if s := sealed.cards[id].Current; s != nil && l.Generation < s.Generation {
+				continue
+			}
+			if f.Loads == nil {
+				f.Loads = map[CardID]CardLoaded{}
+			}
+			f.Loads[id] = CardLoaded{Key: l.Key, SetupGeneration: l.Generation, Touch: l.Touch, Ceremony: c.Folder}
 			continue
 		}
 		if f.CompletedApplies++; f.CompletedApplies > MaxCompletedApplies {
@@ -224,7 +268,12 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 		switch done.Kind {
 		case KindAdoption:
 			f.Adoptions++
-		case KindIdentity, KindBinding:
+		case KindIdentity, KindBinding, KindEncryption:
+			if done.Kind == KindEncryption {
+				if err := keys.completed(fsys, c.Folder, rec); err != nil {
+					return nil, err
+				}
+			}
 			f.Changes++
 			if f.Adoptions == 0 {
 				f.orphan = true
@@ -245,7 +294,7 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 		f.TrustSequence = max(f.TrustSequence, rec.TrustSequence)
 		f.completed = append(f.completed, completedRecord{info: done, rec: rec, closedBefore: f.ClosedSequence})
 	}
-	f.Cards = sealed.cards
+	f.Cards, f.Encryption = sealed.cards, keys.keys
 	return f, nil
 }
 
