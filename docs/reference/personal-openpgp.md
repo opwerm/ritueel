@@ -168,10 +168,10 @@ The wanted root file names it with its fingerprint and the day it expires, `vali
 
 ## Stage two: primaries born on root cards
 
-Not built. [Record 0008](../decisions/0008-a-persons-own-key.md), rules 19 to 24, decides it. In this order:
+Decided in [record 0008](../decisions/0008-a-persons-own-key.md), rules 19 to 24. Not built: it depends on the root cards and their proofs (M1, M3). Each new primary is born in the personal bundle's row of its root card ([record 0003](../decisions/0003-root-cards.md)). The standby is the answer to a card that has no backup. In this order:
 
 1. One ceremony births two new primaries on two root cards: one to publish and its standby. The adopted primary certifies both, and the published one certifies the standby.
-2. New daily keys are made under the published primary, on new day-to-day cards. The old cards are kept and never wiped.
+2. New daily keys are made under the published primary, on new day-to-day cards, and a new encryption key with them. The old cards are kept and never wiped: old mail is read with them, or with the old key.
 3. After six months of overlap, and once each capability is bound under the published primary, the adopted primary publishes its "superseded" revocation.
 
 The trust set then holds the certificate of each primary and the vouch files. The first step runs on the workstation, once, as an exception to the rule that a key that can be copied is used only in the offline system. No real root card is used before a rehearsal with two rehearsal cards has passed.
@@ -375,14 +375,6 @@ The refusals of the card are [on the cards page](/reference/cards/#loading-the-e
 Raise `encryption_generation` by one. `apply` makes a new key, and then loads each card, one run each. The old subkey is not revoked: senders use the newest one. The old backups stay.
 
 A card holds one decryption key. After a replacement it does not open old mail: [open the old backup in GnuPG](/guides/personal-openpgp/#open-a-backup-by-hand). That is why a load overwrites an older key only after its backup opened. Every card that has a card file gets the newest key. Read old mail with the old backup.
-
-## Stage two: card-born primaries
-
-Decided, not built; it depends on the root cards and their proofs (M1, M3). Card-born primaries come after adoption ([record 0008](../decisions/0008-a-persons-own-key.md)).
-
-:::note[Not yet proven]
-The layout is decided and not yet proven. Two primaries are born, one on each root card, in the personal bundle's row ([record 0003](../decisions/0003-root-cards.md)). One is published; the other is a standby that the published one certifies. Both are keys of the person's one OpenPGP root. The standby is the answer to a card that has no backup. The old key vouches for the published one, with an overlap, and then ends ([record 0007](../decisions/0007-changing-and-losing-a-root.md)). Record 0008 lists the layout under Not yet proven or only proposed.
-:::
 
 ## Retiring a subkey
 
