@@ -105,7 +105,7 @@ var rootJSONNoEmpty = []string{"x509_spki_sha256", "openpgp_fingerprint", "openp
 // space, a line feed at the end) is refused, and what is read is exactly what the writer writes.
 func ReadRootJSON(b []byte) (*RootJSON, error) {
 	var r RootJSON
-	if readBornCardKeys {
+	if bornOn() {
 		if err := readVersioned(b, "root.json", &r, append(slices.Clone(rootJSONNoEmpty), bornNoEmpty...)...); err != nil {
 			return nil, err
 		}

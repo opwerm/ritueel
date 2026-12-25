@@ -24,7 +24,7 @@ type signerRecord struct {
 // noteSigners keeps the ceremony for [checker.labelledSigners], and notes the keys that it made or adopted: those of
 // its root.json files that [checker.noteMainKeys] took.
 func (ck *checker) noteSigners(rec *files.Record) error {
-	if !judgeSeveralKeys || rec.Command != files.CommandApply || rec.Outcome != files.OutcomeCompleted {
+	if !severalOn() || rec.Command != files.CommandApply || rec.Outcome != files.OutcomeCompleted {
 		return nil
 	}
 	at := len(ck.recs) - 1

@@ -3,6 +3,7 @@ package files
 import (
 	"slices"
 	"strings"
+	"time"
 
 	"ritueel.id/ritueel/internal/strictjson"
 	"ritueel.id/ritueel/internal/wanted"
@@ -111,6 +112,32 @@ func refuseMainKeyBirthOff(present bool) error {
 		return nil
 	}
 	return strictjson.Unmarshal([]byte(`{"main_key_birth":{}}`), &struct{}{}, strictjson.Options{MaxBytes: strictjson.DefaultMaxBytes})
+}
+
+// CheckBirthAttempt holds the attempt of a plan to the form of a birth: it names no root. A reader of the history
+// takes an attempt that names a root for a ceremony of another kind, so such a birth would be forgotten once closed.
+func CheckBirthAttempt(a *Attempt, p *Plan) error {
+	if p != nil && p.MainKeyBirth != nil && a.Root != "" {
+		return formatError("attempt", "root", "is absent in the attempt of a birth of main keys")
+	}
+	return nil
+}
+
+// overlapRecord holds the member overlap_until of a record: it is a day, only in the record of a birth.
+func (c checker) overlapRecord(r *Record) error {
+	if r.OverlapUntil == "" {
+		return nil
+	}
+	if !wanted.CardBornKeys() {
+		return strictjson.Unmarshal([]byte(`{"overlap_until":""}`), &struct{}{}, strictjson.Options{MaxBytes: strictjson.DefaultMaxBytes})
+	}
+	if !holdsChange(r.Applied, ChangeMakeMainKey) {
+		return formatError(c.what, "overlap_until", "is only in the record of a birth of main keys")
+	}
+	if _, err := time.Parse(time.DateOnly, r.OverlapUntil); err != nil {
+		return formatError(c.what, "overlap_until", "is not a day of the form YYYY-MM-DD")
+	}
+	return nil
 }
 
 // MainKeyLabels reads a list that is exactly the two changes of a birth, of two keys of one root, and returns their labels in the order of the list.

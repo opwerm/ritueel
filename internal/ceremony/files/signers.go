@@ -24,7 +24,7 @@ func (c checker) signers(root *PlanRoot, sigs []any) error {
 		_, byLabel := SignerLabel(e)
 		why := ""
 		switch {
-		case byLabel && !readBornCardKeys:
+		case byLabel && !bornOn():
 			why = "names a key by its label, which is not written by this version"
 		case byLabel && root != nil:
 			why = "names a key by its label beside a root: a file has one of the two"

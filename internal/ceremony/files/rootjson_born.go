@@ -16,6 +16,10 @@ import (
 // With it off, the members store_ref, vouched_by and vouches are unknown members, and are not written.
 var readBornCardKeys = false
 
+// bornOn reports whether born keys are read: with their own switch, or with [wanted.CardBornKeys], the one switch of
+// the keys that are born on root cards.
+func bornOn() bool { return readBornCardKeys || wanted.CardBornKeys() }
+
 // BornCardKeysForTest turns the switch on until the test ends. It panics in a program that is not a test binary. A
 // test that calls it does not run in parallel with another test of the same binary.
 func BornCardKeysForTest(tb testing.TB) {
@@ -50,11 +54,11 @@ type Vouches struct {
 
 // Born reports whether the root.json is of a key that is born on a root card. It is false when the switch is off.
 func (r *RootJSON) Born() bool {
-	return readBornCardKeys && r != nil && (r.StoreRef != nil || r.VouchedBy != "" || r.Vouches != nil)
+	return bornOn() && r != nil && (r.StoreRef != nil || r.VouchedBy != "" || r.Vouches != nil)
 }
 
 func (r *RootJSON) validateBorn(c checker) error {
-	if !readBornCardKeys {
+	if !bornOn() {
 		if r.StoreRef != nil || r.VouchedBy != "" || r.Vouches != nil {
 			return formatError(c.what, "store_ref", "store_ref, vouched_by and vouches are not written by this version")
 		}

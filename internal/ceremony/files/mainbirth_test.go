@@ -20,6 +20,48 @@ func TestTheMainKeyWordIsNotJudgedWithTheSwitchOff(t *testing.T) {
 	}
 }
 
+func TestAnAttemptOfAMainKeyBirthNamesNoRoot(t *testing.T) {
+	birth := &files.Plan{MainKeyBirth: &files.MainKeyBirthPlan{}}
+	root := &files.Attempt{Root: "B"}
+	if err := files.CheckBirthAttempt(root, birth); err == nil {
+		t.Error("an attempt of a birth that names a root was taken")
+	}
+	if err := files.CheckBirthAttempt(&files.Attempt{}, birth); err != nil {
+		t.Errorf("an attempt with no root: %v", err)
+	}
+	if err := files.CheckBirthAttempt(root, &files.Plan{}); err != nil {
+		t.Errorf("an attempt of another plan: %v", err)
+	}
+}
+
+func TestTheOverlapDayIsOnlyInARecordOfAMainKeyBirth(t *testing.T) {
+	made := func(object string) any { return map[string]any{"change": "make-main-key", "object": object} }
+	birth := func(day string) []byte {
+		m := applyDoc()
+		m["applied"] = []any{made("openpgp/B"), made("openpgp/C")}
+		m["artifacts"] = []any{ref("roots/B/root.json", '5'), ref("roots/C/root.json", '6'), ref("trust/2-3fa9c1d2/vouches/openpgp-B-by-A.pgp", '7')}
+		m["trust_sequence"] = 2
+		return encode(t, m, set("overlap_until", day))
+	}
+	t.Cleanup(wanted.SetCardBornKeys(true))
+	if r, err := files.ReadRecord(birth("2027-05-26")); err != nil || r.OverlapUntil != "2027-05-26" {
+		t.Fatalf("the record of a birth: %v", err)
+	}
+	for name, b := range map[string][]byte{
+		"not a day":      birth("2027-5-26"),
+		"an empty day":   birth(""),
+		"another record": encode(t, applyDoc(), set("overlap_until", "2027-05-26")),
+	} {
+		if _, err := files.ReadRecord(b); err == nil {
+			t.Errorf("%s: the record was taken", name)
+		}
+	}
+	t.Cleanup(wanted.SetCardBornKeys(false))
+	if _, err := files.ReadRecord(birth("2027-05-26")); err == nil {
+		t.Error("with the switch off the record was taken")
+	}
+}
+
 func TestARecordOfAMainKeyBirthHasItsChangeWordAndItsFiles(t *testing.T) {
 	t.Cleanup(wanted.SetCardBornKeys(true))
 	made := func(object string) any { return map[string]any{"change": "make-main-key", "object": object} }

@@ -97,6 +97,8 @@ type RunIn struct {
 	Load LoadIn
 	// RootCard is for the plan of the adoption of a root card, and is required then.
 	RootCard RootCardIn
+	// MainKeys is for the plan of the birth of main keys on root cards. With no prompts the run is refused as not built.
+	MainKeys MainKeysIn
 }
 
 // RootInfo is one root key of the ceremony, as the result of a run lists it (docs/reference/cli.md,
@@ -281,6 +283,9 @@ func Run(ctx context.Context, in RunIn) (*Done, error) {
 	case kindMainKeys:
 		if in.Writer == nil || in.Writer.FS == nil {
 			return nil, errors.New("ceremony: there is no bundle to read")
+		}
+		if wanted.CardBornKeys() && !isNilValue(in.MainKeys.Prompts) {
+			return r.runMainKeys()
 		}
 		return nil, RefuseMainKeys(ctx, in.Writer.FS, in.Env, in.Plan)
 	case kindAdoption:
