@@ -157,6 +157,7 @@ func TestTheSchemasOnThePageAreTheTablesOfTheCode(t *testing.T) {
 	compareEnum(t, "type", delegation.Properties["type"], typeEnum)
 	compareEnum(t, "capability", delegation.Properties["capability"], capabilityEnum)
 	compareEnum(t, "use", delegation.Properties["use"], useEnum)
+	compareEnum(t, "touch", delegation.Properties["touch"], touchEnum)
 }
 
 // The tables hold what the readers use: every member in a table is read by the code, and the page of the delegation

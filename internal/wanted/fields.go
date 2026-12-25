@@ -31,6 +31,7 @@ var (
 	typeEnum          = []string{TypeX509Intermediate, TypeOpenPGPSubkey, TypeSSHCAKey}
 	capabilityEnum    = []string{"sign", "authenticate"}
 	useEnum           = []string{"user", "host"}
+	touchEnum         = []string{TouchOn, TouchOff, TouchCached}
 	rootKindEnum      = []string{string(RootX509), string(RootOpenPGP), string(RootSSH)}
 	// The fixed sets of a card file (docs/reference/cards.md, "The card file").
 	cardKindEnum    = []string{string(CardRoot), string(CardDayToDay), string(CardServer), string(CardRehearsal)}
