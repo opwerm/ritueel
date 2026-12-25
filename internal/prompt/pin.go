@@ -105,6 +105,50 @@ func (s *Source) CardPINs(ctx context.Context) (user, admin apdu.Secret, err err
 	return apdu.NewSecret(userLine), apdu.NewSecret(adminLine), nil
 }
 
+// CardUserPIN asks for the user PIN of the card alone, with the question of [Source.CardPINs]. The caller wipes the
+// secret. The errors are those of [Source.PIN].
+func (s *Source) CardUserPIN(ctx context.Context) (apdu.Secret, error) {
+	typed, err := s.ask(ctx, func(h Hidden) ([]byte, error) {
+		return s.pinEntry(h, UserPIN, cardQuestion(UserPIN))
+	})
+	if errors.Is(err, ErrNotTerminal) {
+		return apdu.Secret{}, ErrPINNotTerminal
+	}
+	if err != nil {
+		return apdu.Secret{}, err
+	}
+	defer clear(typed)
+	return apdu.NewSecret(typed), nil
+}
+
+// currentAdminQuestion is the question of [Source.CurrentAdminPIN].
+const currentAdminQuestion = "The current Admin PIN of the card's OpenPGP application (a wrong answer spends a try).\n" +
+	"Press Enter alone if the card still has the factory PIN: "
+
+// CurrentAdminPIN asks for the Admin PIN that the card has now, once, with the echo off. An empty line is the answer
+// that the card has the factory PIN: empty is then true and the secret holds nothing. Any other line is judged as
+// [Source.PIN] judges an Admin PIN. The caller wipes the secret. The errors are those of [Source.PIN].
+func (s *Source) CurrentAdminPIN(ctx context.Context) (pin apdu.Secret, empty bool, err error) {
+	typed, err := s.ask(ctx, func(h Hidden) ([]byte, error) {
+		line, err := s.line(h, currentAdminQuestion)
+		if err != nil || len(line) == 0 {
+			return line, err
+		}
+		return judgePIN(AdminPIN, line)
+	})
+	if errors.Is(err, ErrNotTerminal) {
+		return apdu.Secret{}, false, ErrPINNotTerminal
+	}
+	if err != nil {
+		return apdu.Secret{}, false, err
+	}
+	defer clear(typed)
+	if len(typed) == 0 {
+		return apdu.Secret{}, true, nil
+	}
+	return apdu.NewSecret(typed), false, nil
+}
+
 // cardQuestion is the question of [Source.CardPINs] for one PIN. It names no card by its number.
 func cardQuestion(kind PINKind) string {
 	name, _ := kind.rule()
@@ -113,11 +157,16 @@ func cardQuestion(kind PINKind) string {
 
 // pinEntry asks for one line and judges it as a PIN of the kind. A line that fails is cleared here.
 func (s *Source) pinEntry(h Hidden, kind PINKind, question string) ([]byte, error) {
-	name, least := kind.rule()
 	line, err := s.line(h, question)
 	if err != nil {
 		return nil, err
 	}
+	return judgePIN(kind, line)
+}
+
+// judgePIN returns a line that is a PIN of the kind. A line that fails is cleared here.
+func judgePIN(kind PINKind, line []byte) ([]byte, error) {
+	name, least := kind.rule()
 	if len(line) < least || len(line) > maxPIN {
 		clear(line)
 		return nil, fmt.Errorf("%w: the %s has %d to %d characters", ErrPINLength, name, least, maxPIN)

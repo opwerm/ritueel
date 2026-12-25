@@ -19,6 +19,13 @@
 // repair a failure (record 0003, rule 20; record 0005, rule 10). A second run opens the card again, reads with Check
 // what it holds, and the caller decides.
 //
+// # The Admin PIN
+//
+// A set-up is its own work, [Setup]: check the card, then either set a new Admin PIN from the current one
+// ([Setup.Change]) or finish a set-up that stopped ([Setup.Finish]). After a change, both verify the new PIN once.
+// A set-up asks only for the Admin PIN, and it makes no key. The factory Admin PIN is sent only for [EmptyAnswer],
+// never for a PIN that was typed.
+//
 // # The journal
 //
 // [Birth.Born] is called with the new public key before anything else is sent to the card, so that a card that is
@@ -42,8 +49,8 @@
 //
 // # What it does not do
 //
-// It never imports a key, resets the application, changes a PIN, touches the decryption slot or makes a touch
-// setting that cannot be undone, and it never signs with a key that the card held before. It does not judge the
+// It never imports a key, resets the application, changes the user PIN, touches the decryption slot or makes a
+// touch setting that cannot be undone, and it never signs with a key that the card held before. It does not judge the
 // attestation: that a key was born on this card is known only after package internal/handoff/evidence has verified
 // it. The serial number that Check compares is the device's own claim.
 //
