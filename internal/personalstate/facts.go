@@ -217,6 +217,9 @@ type Facts struct {
 	TrustSequence int64
 	// ClosedBirths are the ceremony folders of the closed attempts of a birth of main keys, in the order of the chain.
 	ClosedBirths []string
+	// ClosedFiles are the files under roots/ that the closing records of those attempts list. They are not files of a
+	// key of the bundle.
+	ClosedFiles []string
 	// Closed are the attempts that the closing records settled, in the order of the chain, and Chain the digests of every record.
 	Closed []ClosedAttempt
 	Chain  []string
@@ -278,8 +281,6 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 						closed.certificate = a.SHA256
 					}
 				}
-				f.ClosedSequence = max(f.ClosedSequence, closed.SetNumber)
-				f.Closed = append(f.Closed, closed)
 				if wanted.CardBornKeys() {
 					born, err := closedBirth(fsys, rec)
 					if err != nil {
@@ -287,8 +288,17 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 					}
 					if born {
 						f.ClosedBirths = append(f.ClosedBirths, rec.Closes.Ceremony)
+						// a set of several keys, or a part of one: it has no certificate of the adopted key to read
+						closed.Birth, closed.certificate = true, ""
+						for _, a := range rec.Artifacts {
+							if strings.HasPrefix(a.Path, "roots/") {
+								f.ClosedFiles = append(f.ClosedFiles, a.Path)
+							}
+						}
 					}
 				}
+				f.ClosedSequence = max(f.ClosedSequence, closed.SetNumber)
+				f.Closed = append(f.Closed, closed)
 				if p := closedAdoption(fsys, rec); p != nil {
 					if err := roots.closed(c.Folder, p, rec); err != nil {
 						return nil, err

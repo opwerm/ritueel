@@ -58,6 +58,9 @@ func (ck *checker) noRootList(name string) error {
 	if ck.listed[name] == nil {
 		return nil
 	}
+	if born, err := ck.closedBirthSet(name); err != nil || born {
+		return err
+	}
 	set := "trust/" + name
 	ents, err := fsx.ReadDir(ck.fsys, set)
 	if errors.Is(err, fs.ErrNotExist) {
