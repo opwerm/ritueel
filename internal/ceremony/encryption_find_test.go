@@ -187,7 +187,7 @@ func TestEncryptionKeyPlanOfANewKey(t *testing.T) {
 		"unlike a key that a card makes, this key can be copied: it is made in this program",
 		"no card holds this key yet",
 		"until a later apply has put it on a card, mail to it opens only with the backup",
-		"do not publish the new certificate before that",
+		"do not import or publish the new certificate before that",
 		"after the end date nobody can encrypt to this key; old mail stays readable",
 		"the renewal of this key is not built yet",
 		"a passphrase of its own locks the backup: you type it twice, at the terminal",
@@ -220,7 +220,7 @@ func TestEncryptionKeyOfAStoppedMakeIsFinished(t *testing.T) {
 	}
 	cbHas(t, p,
 		"its backup is the file "+ref.Path+", digest "+ref.SHA256[:8],
-		"that file opens with the passphrase that you typed for it in the stopped run",
+		"that file opens with the passphrase that you typed in the stopped run",
 		"no card holds this key yet",
 		"keep that passphrase written down, apart from the bundle: without it this key never reaches a card",
 		"if you no longer have it, raise encryption_generation in the root file: a new key is made",

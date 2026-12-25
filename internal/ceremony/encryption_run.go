@@ -7,7 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"strings"
+	"slices"
 
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/fsx"
@@ -454,7 +454,7 @@ func (e *encryptionRun) summaryLines() []string {
 		fmt.Sprintf("encryption subkey %s: ends %s", e.sub.Fingerprint(), e.doc.Ends),
 		"its backup is " + jsonset.EscapeExact(e.path),
 		"write its passphrase down, apart from the bundle",
-		"no card holds the key yet: do not publish the new certificate before a later apply has put it on a card",
+		"no card holds the key yet: do not import or publish the new certificate before a later apply has put it on a card",
 	}
 	if e.doc.Finishes == nil {
 		lines = append(lines, "commit the bundle and back it up now: that file is the only copy of the key")
@@ -462,14 +462,8 @@ func (e *encryptionRun) summaryLines() []string {
 	return lines
 }
 
-// nextSteps words the steps of a change for a subkey that others encrypt to and that signs nothing.
+// nextSteps are the steps of a change without the import and the publishing of the certificate: a program that has it encrypts to the new subkey, and
+// no card holds the key yet. The load of the key on a card offers both.
 func (e *encryptionRun) nextSteps(steps []NextStep) []NextStep {
-	words := strings.NewReplacer(
-		"on each machine that signs", "on each machine that signs or decrypts",
-		"a program that verifies what the new subkey signs needs this certificate", "a sender needs this certificate to encrypt to the new subkey",
-	)
-	for i := range steps {
-		steps[i].Text = words.Replace(steps[i].Text)
-	}
-	return steps
+	return slices.DeleteFunc(steps, func(s NextStep) bool { return s.Code == NextImportCertificate || s.Code == NextPublishOptional })
 }

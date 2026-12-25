@@ -609,10 +609,16 @@ func TestAMakeKeyRunMakesTheKeyAndItsBackup(t *testing.T) {
 		t.Errorf("the backup is of %s, generation %d, ceremony %s", k.Primary, k.Generation, k.Ceremony)
 	}
 	k.Wipe()
-	for _, word := range []string{"its backup is " + path, "a sender needs this certificate"} {
+	for _, word := range []string{"its backup is " + path, "do not import or publish the new certificate"} {
 		if !strings.Contains(w.console.String(), word) {
 			t.Errorf("not said: %s", word)
 		}
+	}
+	// no card has the key yet, so no step brings the certificate to a program that encrypts to it
+	if len(done.NextSteps) == 0 || slices.ContainsFunc(done.NextSteps, func(s ceremony.NextStep) bool {
+		return s.Code == ceremony.NextImportCertificate || s.Code == ceremony.NextPublishOptional
+	}) {
+		t.Errorf("next steps %v", done.NextSteps)
 	}
 	// a higher generation makes a second key beside the first, and the backup of the first stays
 	w.mkWant(2)
