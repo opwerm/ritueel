@@ -231,7 +231,7 @@ func (c checker) makePlan(data []byte, p *Plan) error {
 		return formatError(c.what, "applies", "a plan with encryption_key applies the one change %s of <root>/encryption, and no other", ChangeMakeEncryptionKey)
 	}
 	if err := c.refuseMembers(data, "is absent in the plan of a ceremony that makes an encryption key",
-		"births", "touches", "requests", "adoption", "bindings", "card_setup", "card_load"); err != nil {
+		"births", "touches", "requests", "adoption", "bindings", "card_setup", "card_load", "card_adoption"); err != nil {
 		return err
 	}
 	switch {
@@ -324,7 +324,7 @@ func (c checker) loadPlan(data []byte, p *Plan) error {
 		return formatError(c.what, "applies", "a plan with card_load applies the one change %s of the card it names, and no other", ChangeLoadEncryptionKey)
 	}
 	if err := c.refuseMembers(data, "is absent in the plan of a load of an encryption key",
-		"trust_sequence", "base_sequence", "root", "root_reason", "signatures", "births", "touches", "requests", "adoption", "bindings", "card_setup", "encryption_key"); err != nil {
+		"trust_sequence", "base_sequence", "root", "root_reason", "signatures", "births", "touches", "requests", "adoption", "bindings", "card_setup", "encryption_key", "card_adoption"); err != nil {
 		return err
 	}
 	switch {

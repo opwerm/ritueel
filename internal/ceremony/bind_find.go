@@ -66,7 +66,7 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 		return nil, errors.New("a personal bundle has one OpenPGP root file, and the wanted files do not hold it, so no plan is made")
 	}
 	root := rf.roots[0]
-	keys := root.Keys()
+	keys := adoptedKeys(root)
 	if len(keys) != 1 || keys[0].Label != key.Label || keys[0].Fingerprint != key.Fingerprint {
 		return nil, fmt.Errorf("%w: the root file %s must list the key that the bundle adopted, with its label and its fingerprint, and no other key; nothing was written", ErrNotBuilt, jsonset.EscapeExact(root.File.Path))
 	}

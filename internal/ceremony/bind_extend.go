@@ -76,7 +76,7 @@ func planExtension(st *personalstate.State, fk *openpgp.ForeignKey, root *wanted
 		return nil, nil
 	}
 	if end.Equal(wantedEnd) {
-		if why := root.Keys()[0].ExpiryProblem(t); why != "" {
+		if why := adoptedKeys(root)[0].ExpiryProblem(t); why != "" {
 			return nil, refused(ReasonExpiryBound, "the adopted key must be extended for this ceremony, and the new end that the root file asks for is refused: %s", why)
 		}
 	}

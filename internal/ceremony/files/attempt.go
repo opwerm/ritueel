@@ -3,6 +3,7 @@ package files
 import (
 	"ritueel.id/ritueel/internal/canonjson"
 	"ritueel.id/ritueel/internal/strictjson"
+	"ritueel.id/ritueel/internal/wanted"
 )
 
 // Attempt is attempt.json, version 1: the members of the table "The attempt" of
@@ -79,8 +80,10 @@ type Plan struct {
 	// EncryptionKey is only in the plan of a make of an encryption key, and CardLoad only in the plan of a load.
 	EncryptionKey *EncryptionKey `json:"encryption_key,omitempty"`
 	CardLoad      *CardLoad      `json:"card_load,omitempty"`
+	// CardAdoption is only in the plan of the adoption of a root card.
+	CardAdoption *CardAdoptionPlan `json:"card_adoption,omitempty"`
 	// TrustSequence is a pointer so that a missing member is told from a zero. It is nil only in the
-	// plan of a set-up and in the plan of a load.
+	// plan of a set-up, in the plan of a load and in the plan of the adoption of a root card.
 	TrustSequence *int64 `json:"trust_sequence,omitempty"`
 }
 
@@ -104,8 +107,13 @@ func ReadPlan(data []byte) (*Plan, error) {
 			return nil, err
 		}
 	}
+	if err := refuseCardAdoptionOff(p.CardAdoption != nil); err != nil {
+		return nil, err
+	}
 	var shape func([]byte, *Plan) error
 	switch {
+	case p.CardAdoption != nil || (wanted.CardBornKeys() && holdsChange(p.Applies, ChangeAdoptCard)):
+		shape = c.cardAdoptionPlan
 	case p.CardSetup != nil || holdsSetup(p.Applies):
 		shape = c.setupPlan
 	case p.EncryptionKey != nil || holdsChange(p.Applies, ChangeMakeEncryptionKey):

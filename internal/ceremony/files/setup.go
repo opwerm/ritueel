@@ -145,7 +145,7 @@ func (c checker) setupPlan(data []byte, p *Plan) error {
 		return formatError(c.what, "applies", "a plan with card_setup applies the one change %s of the card it names, and no other", ChangeSetCardSecret)
 	}
 	if err := c.refuseMembers(data, "is absent in the plan of a set-up of a card",
-		"trust_sequence", "base_sequence", "root", "root_reason", "signatures", "births", "touches", "requests", "adoption", "bindings", "encryption_key", "card_load"); err != nil {
+		"trust_sequence", "base_sequence", "root", "root_reason", "signatures", "births", "touches", "requests", "adoption", "bindings", "encryption_key", "card_load", "card_adoption"); err != nil {
 		return err
 	}
 	switch {

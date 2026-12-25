@@ -284,6 +284,8 @@ func Run(ctx context.Context, in RunIn) (*Done, error) {
 		return r.runSetup()
 	case kindLoad:
 		return r.runLoad()
+	case kindRootCard:
+		return nil, fmt.Errorf("%w: the run of the adoption of a root card; apply --plan-only makes its plan, and nothing was written", ErrNotBuilt)
 	}
 	if err := r.begin(); err != nil {
 		return nil, err
@@ -334,6 +336,8 @@ func (p *PlanOut) kind() planKind {
 		return kindSetup
 	case p.Loads():
 		return kindLoad
+	case p.AdoptsCard():
+		return kindRootCard
 	}
 	return kindFirstApply
 }
@@ -353,6 +357,8 @@ const (
 	kindSetup
 	// kindLoad is the load of an encryption key on a card.
 	kindLoad
+	// kindRootCard is the adoption of a root card, whose run is not built.
+	kindRootCard
 )
 
 // beginAs is begin for the plan of an adoption (adopt is true) or for any other plan: the plan of the other
