@@ -57,7 +57,7 @@ Built: a signing subkey and an authentication subkey can be made on a day-to-day
 
 ## Make a key on your day-to-day card
 
-Until the first release, use a test key and a spare card only. A [test key](/reference/personal-openpgp/#a-test-key) is made in a bundle from `ritueel new --template personal --test-root`, and its card file has the kind `rehearsal`. A real key later uses your day-to-day card, with the kind `day-to-day`. A touch has not yet been tried on a real card. A run with a test key and a rehearsal card, with touch off, worked on 2026-12-25.
+Until the first release, use a test key and a spare card only. A [test key](/reference/personal-openpgp/#a-test-key) is made in a bundle from `ritueel new --template personal --test-root`, and its card file has the kind `rehearsal`. A real key later uses your day-to-day card, with the kind `day-to-day`. A run with a test key and a rehearsal card worked on 2026-12-25, with touch `off` and with touch `on` ([the measurements](../research/yubikey-openpgp-touch-and-x25519-load-2026-12-25.md)). A run with touch `cached` has not been tried on a real card.
 
 You need a test bundle with its adopted key and key directory ([Drill](#drill) says how to make one). You also need a card with an OpenPGP applet, firmware 5.7.4 or newer, and an empty slot for each new key.
 

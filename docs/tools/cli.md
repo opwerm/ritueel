@@ -39,7 +39,7 @@ ritueel prints what to do: a list of next steps (what changed, who needs it, how
 
 ## A missed touch
 
-A touch not given comes back from the card after about 15 seconds. On a card of firmware 5.8.0, a decipher of the OpenPGP application ended after 14.5 seconds with the status 6600 (measured 2026-12-25). A signature and an authentication are not measured yet. A [note of 2026-10-31](../research/card-libraries-and-tooling-2026-11-01.md) records a generic security status; it names neither the status word nor the application.
+A touch not given comes back from the card after about 15 seconds. On a card of firmware 5.8.0, a decipher and a signature of the OpenPGP application ended after 14.5 seconds with the status 6600 ([measured 2026-12-25](../research/yubikey-openpgp-touch-and-x25519-load-2026-12-25.md)). A missed touch on an authentication is not measured yet. A [note of 2026-10-31](../research/card-libraries-and-tooling-2026-11-01.md) records a generic security status; it names neither the status word nor the application.
 
 For a subkey on an OpenPGP card with touch `on` or `cached` that is refused just after the card took the PIN, the tool says what the status proves:
 

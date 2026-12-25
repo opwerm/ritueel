@@ -56,10 +56,11 @@
 //
 // A real YubiKey of firmware 5.8.0 has answered the reads, the verification of the PINs, the birth of a key of
 // each kind, its fingerprint and time, the touch setting off, each use of a key and the attestation (the test of
-// package usbreader that writes, build tag realcard, run by hand). Not tried on a real card: a change of a PIN,
-// the load of a key, a touch, a fixed touch setting, a wrong PIN and an exchange that is lost. Those are tested against scripted
-// answers and against the model card of package openpgpcardtest, whose package comment lists what a real card
-// must confirm.
+// package usbreader that writes, build tag realcard, run by hand). It has also answered a change of the PINs, the
+// load of an X25519 key, and uses with the touch setting on and cached (the research notes of this repository).
+// A wrong PIN spent one try there. Not tried on a real card: a missed touch on an authentication, a fixed touch
+// setting and an exchange that is lost. The model card of package openpgpcardtest stands in for a card in tests,
+// and its package comment lists what a real card must confirm.
 //
 // The package imports no transport and opens no device; the reader is given as a [Transport]. Package
 // usbreader is the one over USB.
