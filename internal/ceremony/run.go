@@ -267,6 +267,8 @@ func Run(ctx context.Context, in RunIn) (*Done, error) {
 		return r.runAdoption()
 	case kindChange:
 		return r.runChange()
+	case kindSetup:
+		return nil, r.runSetup()
 	}
 	if err := r.begin(); err != nil {
 		return nil, err
@@ -313,6 +315,8 @@ func (p *PlanOut) kind() planKind {
 		return kindAdoption
 	case p.ChangesKey():
 		return kindChange
+	case p.SetsUp():
+		return kindSetup
 	}
 	return kindFirstApply
 }
@@ -328,6 +332,8 @@ const (
 	kindAdoption
 	// kindChange is a change of the adopted key, whatever it changes: a second or later ceremony of a personal bundle.
 	kindChange
+	// kindSetup is the set-up of a card.
+	kindSetup
 )
 
 // beginAs is begin for the plan of an adoption (adopt is true) or for any other plan: the plan of the other
@@ -373,6 +379,8 @@ func (r *run) beginKind(kind planKind) error {
 	}
 	if have := own.kind(); have != kind {
 		switch {
+		case have == kindSetup:
+			return &adoptFault{msg: "the plan is the plan of the set-up of a card, which another run takes; nothing was written"}
 		case have == kindAdoption:
 			return &adoptFault{msg: "the plan is the plan of an adoption, which another run takes; nothing was written"}
 		case have == kindChange:

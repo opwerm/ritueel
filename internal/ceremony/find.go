@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"ritueel.id/ritueel/internal/cards"
+	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/history"
 	"ritueel.id/ritueel/internal/jsonset"
@@ -93,6 +94,8 @@ type Found struct {
 	Applies []Change
 	// LeavesOut are the changes that are left out, with the reason, in the order of the names.
 	LeavesOut []LeftOut
+	// Notes are lines for a person beside a plan of nothing: the cards of a company bundle whose set-up is not built.
+	Notes []string
 	// Root is the one wanted root file of this version; nil when there is nothing to apply.
 	Root *wanted.Root
 	// Settings is ritueel.yaml.
@@ -108,6 +111,8 @@ type Found struct {
 	Facts *personalstate.Facts
 	// binds are the subkeys to bind, one for each entry of Applies, in the same order.
 	binds []bindWanted
+	// setup is the set-up of a card, when that is the one change; binds is then empty.
+	setup *files.CardSetup
 	// keyDiffers and wantedEnd are what the wanted files ask of the adopted key itself: another state than it has, its end apart, and its valid_until.
 	keyDiffers bool
 	wantedEnd  time.Time
@@ -205,6 +210,10 @@ func Find(ctx context.Context, in FindInput) (*Found, error) {
 		found.LeavesOut = append(found.LeavesOut, LeftOut{Object: "requests/" + name, Reason: leftOutReason})
 	}
 	if len(rf.roots) == 0 {
+		// a card with nothing else to apply is said; it blocks no other ceremony
+		if planCardSetups {
+			found.Notes = companySetUpNotes(pf.cards)
+		}
 		return found, nil
 	}
 	root := rf.roots[0]
@@ -278,7 +287,7 @@ func readWantedClock(ctx context.Context, fsys fsx.FS, clock func(rootFiles) fun
 		dayErr = refused(dayErr)
 	}
 	pf := personalFiles{delegations: delegations, userIDs: userIDs, dayErr: dayErr}
-	if settings.Personal {
+	if settings.Personal || planCardSetups {
 		pf.cards = cardFiles
 	}
 	return settings, rf, pf, nil

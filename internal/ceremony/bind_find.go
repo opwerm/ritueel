@@ -174,6 +174,11 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 		}
 	}
 	slices.SortFunc(found.Wanted, func(a, b wanted.File) int { return strings.Compare(a.Path, b.Path) })
+	if planCardSetups {
+		if err := planSetup(found, pf.cards, facts, key.Test); err != nil {
+			return nil, err
+		}
+	}
 	return found, nil
 }
 
