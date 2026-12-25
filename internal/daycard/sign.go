@@ -2,6 +2,7 @@ package daycard
 
 import (
 	"crypto/ecdsa"
+	"errors"
 	"fmt"
 	"math/big"
 
@@ -84,6 +85,12 @@ func (s *Signer) sign(digest []byte) ([]byte, error) {
 	}
 	signature, err := use(digest)
 	if err != nil {
+		// Only the signing command itself counts: a read before it can be refused for another reason.
+		var refused *openpgpapp.StatusError
+		if errors.As(err, &refused) && (refused.SW == 0x6600 || refused.SW == 0x6982) &&
+			(refused.Op == "compute-signature" || refused.Op == "authenticate") {
+			return nil, fmt.Errorf("%w: %w", ErrRefusedAfterPIN, err)
+		}
 		return nil, err
 	}
 	if len(signature) != 2*halfLen ||

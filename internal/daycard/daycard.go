@@ -79,6 +79,10 @@ var (
 	ErrNotBornHere = errors.New("daycard: the card signs only with a key that it was given in this work")
 	// ErrBadSignature marks a signature of the card that the public key does not verify. It is not returned.
 	ErrBadSignature = errors.New("daycard: the signature of the card does not verify with the key")
+	// ErrRefusedAfterPIN marks a signature that the card refused with 6600 or 6982 just after it took the PIN.
+	// 6600 is the word of a touch that was not given. 6982 is also the word of a PIN that is no longer held as
+	// verified. The status is in the chain.
+	ErrRefusedAfterPIN = errors.New("daycard: the card took the PIN and then refused to sign")
 )
 
 // phase is how far the work with a card has come.

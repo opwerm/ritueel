@@ -17,6 +17,7 @@ import (
 	"ritueel.id/ritueel/internal/keystore/software"
 	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/openpgp/exporttest"
+	"ritueel.id/ritueel/internal/smartcard/openpgpapp"
 	"ritueel.id/ritueel/internal/smartcard/openpgpcardtest"
 )
 
@@ -153,6 +154,74 @@ func TestTheStopSaysThatASignatureMayBeInNoLine(t *testing.T) {
 			}
 			slot := []string{"signature", "authentication"}[lost-1]
 			if !strings.Contains(err.Error(), "the new key in the "+slot+" slot "+cdUnlisted) {
+				t.Errorf("the words: %v", err)
+			}
+		})
+	}
+}
+
+// The words of the two answers of a card that a missed touch can give.
+const (
+	cdNoTouch     = "the back signature was not made: no touch was given in time (status 6600)"
+	cdNoTouchOr   = "the back signature was not made: no touch was given in time, or the card no longer held the PIN as verified (status 6982)"
+	cdTouchSpoken = "touch was given"
+)
+
+// A touch that nobody gives is said by the stop, for the signing key and for the authentication key, with the words
+// of the status that the card gave.
+func TestAMissedTouchIsSaid(t *testing.T) {
+	t.Parallel()
+	for name, x := range map[string]struct {
+		missed   int
+		security bool
+		words    string
+	}{
+		"the first key, 6600":  {1, false, cdNoTouch},
+		"the second key, 6600": {2, false, cdNoTouch},
+		"the first key, 6982":  {1, true, cdNoTouchOr},
+		"the second key, 6982": {2, true, cdNoTouchOr},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := cbTwo(t)
+			// both keys ask for a touch here: the signing key of cbTwo asks for none
+			w.cbWant("daily", "sign", "on", "day", "0"+cbSerial)
+			k := cdNewCard(t, w.now, openpgpcardtest.Options{MissedTouchAsSecurity: x.security})
+			k.card.SetKey(openpgpcardtest.Decryption, openpgpcardtest.Key{Fingerprint: [20]byte{2}, Created: time.Unix(1_700_000_000, 0)})
+			w.ride = k.inputs
+			k.missed = x.missed
+			p, found := w.mustPlan()
+			_, err := w.run(p, found)
+			var stop *ceremony.StoppedError
+			if !errors.As(err, &stop) || stop.Step != ceremony.StepCardSign {
+				t.Fatalf("the run gave %v", err)
+			}
+			slot := []string{"signature", "authentication"}[x.missed-1]
+			if !strings.Contains(err.Error(), "the new key in the "+slot+" slot did not become a request: "+x.words) {
+				t.Errorf("the words: %v", err)
+			}
+		})
+	}
+}
+
+// With touch off no touch was waited for, so the same answers of the card say nothing of a touch.
+func TestARefusalWithTouchOffNamesNoTouch(t *testing.T) {
+	t.Parallel()
+	for name, status := range map[string]uint16{"6600": 0x6600, "6982": 0x6982} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := cgNew(t)
+			w.cbWant("daily", "sign", "off", "day", "0"+cbSerial)
+			k := cdNewCard(t, w.now, openpgpcardtest.Options{})
+			k.lost, k.lostErr = 1, &openpgpapp.StatusError{Op: "compute-signature", SW: status}
+			w.ride = k.inputs
+			p, found := w.mustPlan()
+			_, err := w.run(p, found)
+			var stop *ceremony.StoppedError
+			if !errors.As(err, &stop) || stop.Step != ceremony.StepCardSign {
+				t.Fatalf("the run gave %v", err)
+			}
+			if !strings.Contains(err.Error(), "the back signature was not made") || strings.Contains(err.Error(), cdTouchSpoken) {
 				t.Errorf("the words: %v", err)
 			}
 		})

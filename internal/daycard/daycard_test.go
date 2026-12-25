@@ -933,6 +933,59 @@ func TestASignatureThatFailsEndsTheCard(t *testing.T) {
 	}
 }
 
+// A missed touch is a refusal after the PIN, with either word. A wrong PIN is not one, and neither is a 6982 to a
+// read before the signing command.
+func TestAMissedTouchIsARefusalAfterThePIN(t *testing.T) {
+	for _, slot := range bothSlots {
+		for name, tc := range map[string]struct {
+			before   func(*openpgpcardtest.Card, *wire)
+			missed   bool
+			security bool // a missed touch answers 6982
+			refused  bool
+			status   uint16
+		}{
+			"nobody touches, 6600": {missed: true, refused: true, status: 0x6600},
+			"nobody touches, 6982": {missed: true, security: true, refused: true, status: 0x6982},
+			"another PIN now": {status: 0x6982, before: func(c *openpgpcardtest.Card, _ *wire) {
+				c.Exchange(append([]byte{0x00, 0x24, 0x00, 0x81, byte(len(userPIN) + 6)}, userPIN+"mm4nn5"...))
+			}},
+			"a read that is refused": {status: 0x6982, before: func(_ *openpgpcardtest.Card, w *wire) {
+				signing := false
+				w.alter = func(command, answer []byte) []byte {
+					signing = signing || command[1] == 0x20
+					if signing && command[1] == 0xCA {
+						return []byte{0x69, 0x82}
+					}
+					return answer
+				}
+			}},
+		} {
+			missed := false
+			c := newCard(openpgpcardtest.Options{
+				Touch:                 func() (time.Duration, bool) { return time.Second, !missed },
+				MissedTouchAsSecurity: tc.security,
+			})
+			d, _, w := ready(t, c)
+			key, err := d.Bear(birth(slot, nil))
+			must(t, err)
+			sign, err := d.Signer(key)
+			must(t, err)
+			missed = tc.missed
+			if tc.before != nil {
+				tc.before(c, w)
+			}
+			signature, err := sign.Sign(aDigest[:])
+			if err == nil || signature != nil || errors.Is(err, daycard.ErrRefusedAfterPIN) != tc.refused {
+				t.Errorf("%s, %s: %v, %d bytes", slot, name, err, len(signature))
+			}
+			var status *openpgpapp.StatusError
+			if !errors.As(err, &status) || status.SW != tc.status {
+				t.Errorf("%s, %s: the status is lost: %v", slot, name, err)
+			}
+		}
+	}
+}
+
 // run is a whole work with one card that may be stopped: two births, each with its signatures. It returns the keys
 // that the journal was told of, the number of births that ended well, and the first error.
 func run(d *daycard.Card, births ...daycard.Birth) (journal []*ecdsa.PublicKey, whole int, err error) {

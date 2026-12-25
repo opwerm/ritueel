@@ -28,7 +28,8 @@
 // notes of this repository give what was measured on real cards:
 //
 //   - firmware 5.8.0 with application version 3.4;
-//   - a missed touch comes back after 14.6 seconds as 6982, the same word as for a missing PIN;
+//   - a missed touch comes back after about 15 seconds; for a decipher the word is 6600, and the session still
+//     answers (M25);
 //   - about four signatures a second, so that one takes 250 ms;
 //   - the attestation command 80 FB 01 00 works after the user PIN was verified;
 //   - on firmware 5.2.6, a read of the algorithm attributes, the fingerprints or the generation times alone
@@ -78,6 +79,8 @@
 //	     card takes them as they are, not clamped, and gives the public key that RFC 7748 computes.
 //	M24  With the option AddsFF only: a card adds the import-format byte FF to X25519 attributes at every
 //	     write, and still takes the private key alone. No real card has shown whether one adds the byte.
+//	M25  A signature or an authentication that nobody touches is 6600, as measured for a decipher and as the
+//	     card specification says (section 4.4.3.6). [Options.MissedTouchAsSecurity] makes it 6982.
 //
 // The attestation certificates are the model's own. They chain to no maker, and they hold the basic
 // constraints only, because the encoding of the maker's extensions is not measured.

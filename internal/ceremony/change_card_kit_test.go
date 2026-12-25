@@ -54,6 +54,10 @@ type cdCard struct {
 	written    map[openpgpapp.Slot]cdWritten
 	// signs counts the signatures, and lost is the one whose answer does not arrive, 0 for none.
 	signs, lost int
+	// lostErr is what the lost signature answers, nil for data of an unexpected form.
+	lostErr error
+	// touched counts the waits for a touch, and missed is the one at which nobody touches, 0 for none.
+	touched, missed int
 	// swap puts another key into the signature slot before its public key is read the next time.
 	swap bool
 }
@@ -67,6 +71,9 @@ func (s cdSession) Authenticate(digest []byte) ([]byte, error) {
 // answer loses the signature whose number is lost.
 func (k *cdCard) answer(sig []byte, err error) ([]byte, error) {
 	if k.signs++; err == nil && k.signs == k.lost {
+		if k.lostErr != nil {
+			return nil, k.lostErr
+		}
 		return nil, openpgpapp.ErrUnexpectedData
 	}
 	return sig, err
@@ -88,11 +95,16 @@ func cdNewCard(t testing.TB, now time.Time, o openpgpcardtest.Options) *cdCard {
 	if o.AdminPIN == "" {
 		o.AdminPIN = cdAdminPIN
 	}
-	o.Touch = func() (time.Duration, bool) { return time.Second, true }
-	return &cdCard{
-		t: t, card: openpgpcardtest.New(o), maker: attesttest.NewMaker(t, attesttest.MakerOptions{Now: now, TokenECDSA: true}),
+	k := &cdCard{
+		t: t, maker: attesttest.NewMaker(t, attesttest.MakerOptions{Now: now, TokenECDSA: true}),
 		unplug: -1, user: cdUserPIN, admin: cdAdminPIN, written: map[openpgpapp.Slot]cdWritten{},
 	}
+	o.Touch = func() (time.Duration, bool) {
+		k.touched++
+		return time.Second, k.touched != k.missed
+	}
+	k.card = openpgpcardtest.New(o)
+	return k
 }
 
 // cdSession is the session of the model card with the attestation of the made-up maker in place of the model's own.

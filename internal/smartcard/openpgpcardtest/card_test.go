@@ -256,7 +256,7 @@ func TestTouch(t *testing.T) {
 	c.SetKey(openpgpcardtest.Authentication, openpgpcardtest.Key{Touch: openpgpcardtest.TouchOn})
 	want(t, c, verifyUser, "9000")
 	authenticate := "0088000030" + digest + "00"
-	if _, sw, wait := send(t, c, authenticate); sw != "6982" || wait != openpgpcardtest.MissedTouchTime {
+	if _, sw, wait := send(t, c, authenticate); sw != "6600" || wait != openpgpcardtest.MissedTouchTime {
 		t.Errorf("a missed touch: %s after %v", sw, wait)
 	}
 	person = true
@@ -264,7 +264,7 @@ func TestTouch(t *testing.T) {
 		t.Errorf("a touch: %s after %v", sw, wait)
 	}
 	after = openpgpcardtest.MissedTouchTime
-	want(t, c, authenticate, "6982")
+	want(t, c, authenticate, "6600")
 	want(t, c, verifyAdmin, "9000")
 	want(t, c, "00DA00D8020020", "9000")
 	want(t, c, authenticate, "9000")
@@ -273,6 +273,14 @@ func TestTouch(t *testing.T) {
 	if got := want(t, c, "00CA00D800", "9000"); !bytes.Equal(got, []byte{2, 0x20}) {
 		t.Errorf("the touch setting: %X", got)
 	}
+}
+
+// The other word that a missed touch can be.
+func TestAMissedTouchAsSecurity(t *testing.T) {
+	c := selected(t, openpgpcardtest.Options{MissedTouchAsSecurity: true})
+	c.SetKey(openpgpcardtest.Authentication, openpgpcardtest.Key{Touch: openpgpcardtest.TouchOn})
+	want(t, c, verifyUser, "9000")
+	want(t, c, "0088000030"+strings.Repeat("22", 48)+"00", "6982")
 }
 
 // A command outside of the model is refused and counted, and leaves what the card holds as it was.

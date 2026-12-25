@@ -39,7 +39,14 @@ ritueel prints what to do: a list of next steps (what changed, who needs it, how
 
 ## A missed touch
 
-A touch not given comes back from the card after about 15 seconds as a generic security status, not as a touch timeout (measured 2026-10-31). The tool therefore says "the card refused after N seconds: no touch was given in time, or the PIN state was lost" when the PIN was accepted in the same session and the refusal came after 10 seconds or more, and does not retry. It claims no more than it knows.
+A touch not given comes back from the card after about 15 seconds. On a card of firmware 5.8.0, a decipher of the OpenPGP application ended after 14.5 seconds with the status 6600 (measured 2026-12-25). A signature and an authentication are not measured yet. A [note of 2026-10-31](../research/card-libraries-and-tooling-2026-11-01.md) records a generic security status; it names neither the status word nor the application.
+
+When a key with touch `on` or `cached` is refused just after the card took the PIN, the tool says what the status proves:
+
+- **6600**, the word of the card specification for a touch that was not given: "no touch was given in time (status 6600)".
+- **6982**, "security status not satisfied": "no touch was given in time, or the card no longer held the PIN as verified (status 6982)".
+
+It does not time the answer and does not retry. It claims no more than it knows.
 
 ## Root validity and its extension
 
