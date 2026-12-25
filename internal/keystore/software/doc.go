@@ -130,7 +130,9 @@
 // canonical JSON of version 1, read strictly. [CardSecretsPath] names the file in the bundle by the
 // card and the digest of the bytes, and [GenerateAdminPIN] makes a PIN. These functions read and
 // write no file. No command uses them yet. The values are byte slices that [CardSecrets.Wipe]
-// clears; the JSON step makes strings and buffers of them that this package cannot clear.
+// clears; the JSON step makes strings and buffers of them that this package cannot clear. The
+// content also passes through the buffer of the age reader and writer, as a key does, and this
+// package cannot clear that either.
 //
 // # Secrets in memory
 //

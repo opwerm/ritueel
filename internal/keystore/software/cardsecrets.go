@@ -2,6 +2,7 @@ package software
 
 import (
 	"bytes"
+	"crypto/subtle"
 	"errors"
 	"fmt"
 	"io"
@@ -298,15 +299,36 @@ func OpenCardSecrets(pass, file []byte, check func(*CardSecrets) error) (*CardSe
 	return c, nil
 }
 
-// SecretsOfCard is the check of [OpenCardSecrets] for the card file of a name and a serial: the
-// content names that card, and a serial of the same number.
-func SecretsOfCard(card, serial string) func(*CardSecrets) error {
+// SameCardSecrets reports whether a and b are equal in every member, the values and the order of
+// the secrets among them. It is the check of a file that was read back, before a card is changed.
+// The values are compared in constant time. A nil content is equal to nothing.
+func SameCardSecrets(a, b *CardSecrets) bool {
+	if a == nil || b == nil || a.Card != b.Card || a.Serial != b.Serial || a.Generation != b.Generation ||
+		a.Ceremony != b.Ceremony || len(a.Secrets) != len(b.Secrets) {
+		return false
+	}
+	same := true
+	for i, s := range a.Secrets {
+		t := b.Secrets[i]
+		values := subtle.ConstantTimeCompare(s.Value(), t.Value()) == 1
+		same = same && values && s.Application == t.Application && s.Name == t.Name
+	}
+	return same
+}
+
+// SecretsOfCard is the check of [OpenCardSecrets] for the card file of a name, a serial and a
+// generation of its Admin PIN: the content names that card, a serial of the same number and that
+// generation. The files of earlier set-ups stay in the bundle, and their PIN would cost a try.
+func SecretsOfCard(card, serial string, generation int) func(*CardSecrets) error {
 	return func(c *CardSecrets) error {
 		if c.Card != card {
 			return refuse(ErrSealedFile, "the file holds the secrets of another card file")
 		}
 		if key := wanted.SerialKey(serial); key == "" || wanted.SerialKey(c.Serial) != key {
 			return refuse(ErrSealedFile, "the file holds the secrets of another serial")
+		}
+		if generation < 1 || c.Generation != generation {
+			return refuse(ErrSealedFile, "the file is of another set-up of the card")
 		}
 		return nil
 	}
