@@ -2,14 +2,13 @@ package openpgp
 
 import (
 	"bytes"
+	"crypto/subtle"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"slices"
 	"time"
-
-	"github.com/ProtonMail/go-crypto/openpgp/packet"
 )
 
 // This file writes and reads the block that GnuPG imports to get the private half of an encryption subkey: an armoured
@@ -151,7 +150,7 @@ func armourPrivate(packets []byte) []byte {
 	enc.Encode(text, packets)
 	sum := crc24Of(packets)
 	crc := []byte{byte(sum >> 16), byte(sum >> 8), byte(sum)}
-	out := make([]byte, 0, len(privateBlockHead)+len(text)+len(text)/armourWidth+1+6+len(privateBlockEnd))
+	out := make([]byte, 0, armouredPrivateLen(len(packets)))
 	out = append(out, privateBlockHead...)
 	for rest := text; len(rest) > 0; {
 		n := min(armourWidth, len(rest))
@@ -165,12 +164,75 @@ func armourPrivate(packets []byte) []byte {
 	return append(out, privateBlockEnd...)
 }
 
+// armouredPrivateLen is the length of the block that [armourPrivate] writes for n bytes of packets: the head, the base64
+// text, a line feed for each line of it, the CRC-24 line of six bytes and the end.
+func armouredPrivateLen(n int) int {
+	text := base64.StdEncoding.EncodedLen(n)
+	return len(privateBlockHead) + text + (text+armourWidth-1)/armourWidth + 6 + len(privateBlockEnd)
+}
+
+// EncryptionSecretBlockMaxLen is an upper bound, in bytes, of the block that [EncryptionSecretBlock] will return for sub
+// once it is bound under the primary of cert, so that a ceremony can refuse before anything is signed. cert is the
+// certificate as it stands before the ceremony, read against its digest. The bound holds also when the ceremony first
+// extends the key: it counts the longest live user ID and the longest self-signature that an extension writes.
+//
+// It refuses with an [ErrParams] a nil or zero subkey and a revoked primary, and with the error of
+// [ReadForeignCertificate] a certificate that that refuses.
+func EncryptionSecretBlockMaxLen(cert []byte, digest HeldDigest, sub *EncryptionSubkey) (int, error) {
+	if sub == nil || sub.k == nil {
+		return 0, fail(ErrParams, "there is no subkey")
+	}
+	k, err := ReadForeignCertificate(cert, digest)
+	if err != nil {
+		return 0, err
+	}
+	ident, err := identOf(&k.snap)
+	if err != nil {
+		return 0, err
+	}
+	pkts, err := certPackets(k.cert)
+	if err != nil {
+		return 0, err
+	}
+	algo := k.snap.body[5]
+	pref := make([]byte, 32) // the longest preference list that is carried over
+	longest := sigSpec{
+		hashed: []subpacket{
+			{typ: spCreationTime, data: u32(0)},
+			{typ: spKeyFlags, data: []byte{0}},
+			{typ: 25, data: []byte{1}}, // the primary user ID flag
+			{typ: spKeyExpiration, data: u32(0)},
+			{typ: 11, data: pref},
+			{typ: 21, data: pref},
+			{typ: 22, data: pref},
+			{typ: 23, data: pref},
+			{typ: 30, data: pref},
+			{typ: 39, data: pref},
+			ident.issuerFingerprint(),
+		},
+		unhashed: []subpacket{ident.issuerKeyID()},
+	}
+	uid, self := 0, sigPacketBound(longest, algo)
+	for i, p := range pkts {
+		if p.tag != tagUserID || !slices.ContainsFunc(k.snap.users, func(u snapUserID) bool { return !u.revoked && bytes.Equal(u.text, p.body) }) {
+			continue
+		}
+		uid = max(uid, len(p.raw))
+		self = max(self, len(newestSignature(pkts, i, 0x10, 0x11, 0x12, sigPositiveCertification)))
+	}
+	stub := len(k.snap.body) + len(dummyStub)
+	secret := len(sub.k.body) + 1 + 2 + EncryptionScalarLen + 2
+	binding := sigPacketBound(encryptionBindingSpec(ident, sub.k, time.Unix(1, 0), 1), algo)
+	return armouredPrivateLen(len(header(tagSecretKey, stub)) + stub + uid + self + len(header(tagSecretSubkey, secret)) + secret + binding), nil
+}
+
 // ParseEncryptionSecretBlock reads exactly what [EncryptionSecretBlock] writes and returns the scalar, which the caller
 // clears, the public subkey, and the fingerprint of the primary in 40 lower-case hexadecimal digits.
 //
-// It accepts one armour block of a private key with the five packets of this file, each with the shortest header, and
-// nothing else. The scalar must be clamped and be the private half of the public point, and the self-signature and the
-// binding, with the key flags 0x0C, must verify with the primary. Anything else is an [ErrEncryptionSecret].
+// It accepts the armour as it is written, byte for byte, with the five packets of this file, each with the shortest
+// header, and nothing else. The scalar must be clamped and be the private half of the public point. The self-signature is
+// a certification (type 0x10 to 0x13), the binding has exactly the subpackets that [BindAdoptedEncryptionSubkey] writes,
+// with the key flags 0x0C, and both verify with the primary. Anything else is an [ErrEncryptionSecret].
 func ParseEncryptionSecretBlock(block []byte) (scalar []byte, sub *EncryptionSubkey, primary string, err error) {
 	bad := func(what string) ([]byte, *EncryptionSubkey, string, error) {
 		return nil, nil, "", fail(ErrEncryptionSecret, "%s", what)
@@ -183,6 +245,11 @@ func ParseEncryptionSecretBlock(block []byte) (scalar []byte, sub *EncryptionSub
 		return bad("it is not one armour block of a private key")
 	}
 	defer clear(data[:cap(data)])
+	again := armourPrivate(data)
+	defer clear(again)
+	if subtle.ConstantTimeCompare(again, block) != 1 {
+		return bad("the armour is not in the form that is written")
+	}
 
 	var bodies [5][]byte
 	rest := data
@@ -242,16 +309,59 @@ func ParseEncryptionSecretBlock(block []byte) (scalar []byte, sub *EncryptionSub
 		return bad("the scalar is not clamped or is not the private half of the public key")
 	}
 
-	self, err := readSignature(wrap(tagSignature, bodies[2]))
-	if err != nil || pk.VerifyUserIdSignature(string(bodies[1]), pk, self) != nil {
+	self, ok := wholeSignature(bodies[2])
+	if !ok || self.sigType < 0x10 || self.sigType > sigPositiveCertification {
+		return bad("the self-signature is not a certification")
+	}
+	// The unhashed area and the hash tag are not signed. The area is held to the form in which the certificate has it,
+	// and the tag to the digest.
+	n := len(bodies[1])
+	signed := slices.Concat(hashPrefix(pubPrimary), []byte{0xB4, byte(n >> 24), byte(n >> 16), byte(n >> 8), byte(n)}, bodies[1])
+	if !bytes.Equal(emitBody(self, primaryFP, nil), bodies[2]) || !tagOK(self.hash, self, signed) {
+		return bad("the self-signature is not in the form of the certificate")
+	}
+	if safely(func() error {
+		sig, err := readSignature(wrap(tagSignature, bodies[2]))
+		if err != nil {
+			return err
+		}
+		return pk.VerifyUserIdSignature(string(bodies[1]), pk, sig)
+	}) != nil {
 		return bad("the self-signature does not verify with the primary")
 	}
-	binding, err := readSignature(wrap(tagSignature, bodies[4]))
-	if err != nil || binding.SigType != packet.SigTypeSubkeyBinding || !binding.FlagsValid ||
-		!binding.FlagEncryptCommunications || !binding.FlagEncryptStorage || binding.FlagSign ||
-		pk.VerifyKeySignature(sub.k.pk, binding) != nil {
-		return bad("the binding does not verify or is not one for encryption")
+	bound, ok := wholeSignature(bodies[4])
+	if !ok || !writtenBinding(bound, bodies[4], primaryFP) ||
+		!tagOK(bound.hash, bound, slices.Concat(hashPrefix(pubPrimary), hashPrefix(secret[:pubLen]))) {
+		return bad("the binding is not one for encryption as it is written")
+	}
+	if safely(func() error {
+		sig, err := readSignature(wrap(tagSignature, bodies[4]))
+		if err != nil {
+			return err
+		}
+		return pk.VerifyKeySignature(sub.k.pk, sig)
+	}) != nil {
+		return bad("the binding does not verify with the primary")
 	}
 	keep = true
 	return s, sub, hex.EncodeToString(primaryFP), nil
+}
+
+// wholeSignature splits the body of a signature and tells whether it ends exactly after its values.
+func wholeSignature(body []byte) (sigAreas, bool) {
+	a, err := splitSig(body)
+	return a, err == nil && canonicalValues(a.algo, a.rest)
+}
+
+// writtenBinding tells whether the binding has the type, the subpackets and the unhashed area that
+// [BindAdoptedEncryptionSubkey] writes: in the hashed area the creation time, the key flags 0x0C and nothing more, the
+// critical key expiration time and the issuer fingerprint of the primary, and in the unhashed area the issuer key ID.
+func writtenBinding(a sigAreas, body, primaryFP []byte) bool {
+	h := a.hashed
+	return a.sigType == sigSubkeyBinding && len(h) == 4 &&
+		h[0].typ == spCreationTime && !h[0].critical && len(h[0].data) == 4 &&
+		h[1].typ == spKeyFlags && !h[1].critical && bytes.Equal(h[1].data, []byte{flagEncrypt}) &&
+		h[2].typ == spKeyExpiration && h[2].critical && len(h[2].data) == 4 &&
+		h[3].typ == spIssuerFingerprint && !h[3].critical && bytes.Equal(h[3].data, append([]byte{4}, primaryFP...)) &&
+		bytes.Equal(emitBody(a, primaryFP, nil), body)
 }

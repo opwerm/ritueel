@@ -2,6 +2,7 @@ package openpgp_test
 
 import (
 	"bytes"
+	"crypto/rand"
 	"encoding/binary"
 	"slices"
 	"strconv"
@@ -70,6 +71,60 @@ func TestGpgEncryptsToTheSubkeyAndDecryptsWithTheSecretBlock(t *testing.T) {
 	})
 }
 
+// A second encryption subkey: gpg picks the newer one, and the block of the older one still builds from the certificate
+// that holds both, and decrypts what was sent to the older one.
+func TestGpgPicksTheNewerEncryptionSubkeyAndTheOlderStillDecrypts(t *testing.T) {
+	b := fkNamed(t, "p384")
+	now := nowSec()
+	e := encMake(t, b, now.Add(-4*time.Hour), now.Add(-3*time.Hour))
+	message := []byte("mail for the person\n")
+	encrypt := func(cert []byte) ([]byte, string) {
+		h := verifier.NewGPGHome(t)
+		gpgMust(t, h, cert, "--import")
+		return gpgMust(t, h, message, "--trust-model", "always", "--recipient", e.primary, "--encrypt")
+	}
+	old, _ := encrypt(e.cert)
+
+	_, a := encIssuer(t, b, e.cert)
+	scalar, err := openpgp.GenerateEncryptionScalar(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sub, err := openpgp.NewEncryptionSubkey(scalar, now.Add(-2*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	binding, err := openpgp.BindAdoptedEncryptionSubkey(rand.Reader, a, sub, now.Add(-time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert := abMerge(t, e.cert, binding)
+	newer, _ := encrypt(cert)
+
+	for what, c := range map[string]struct {
+		scalar, sealed, not []byte
+		fp                  string
+	}{
+		"the older block": {e.scalar, old, newer, e.sub.Fingerprint()},
+		"the newer block": {scalar, newer, old, sub.Fingerprint()},
+	} {
+		block, err := openpgp.EncryptionSecretBlock(cert, fkDigest(cert), c.scalar)
+		if err != nil {
+			t.Fatalf("%s: %v", what, err)
+		}
+		h := verifier.NewGPGHome(t)
+		gpgMust(t, h, block, "--import")
+		gpgMust(t, h, cert, "--import")
+		plain, status := gpgMust(t, h, c.sealed, "--decrypt")
+		if !bytes.Equal(plain, message) || !strings.Contains(status, "ENC_TO "+strings.ToUpper(c.fp[24:])) {
+			t.Errorf("%s: %q, %q", what, plain, status)
+		}
+		if _, _, err := h.Run(c.not, "--decrypt"); err == nil {
+			t.Errorf("%s decrypts the mail to the other subkey", what)
+		}
+	}
+}
+
 // assertSubkeyLine requires the listing to hold the subkey as ECDH (18) on cv25519 that encrypts, with our fingerprint.
 func assertSubkeyLine(t testing.TB, listing, fp string) {
 	t.Helper()
@@ -91,13 +146,13 @@ func assertSubkeyLine(t testing.TB, listing, fp string) {
 // packet that gpg writes, with the same fingerprint and the same KDF parameters.
 func TestTheSubkeyOfAScalarIsTheOneThatGpgMakes(t *testing.T) {
 	h := verifier.NewGPGHome(t)
-	batch := []string{"--pinentry-mode", "loopback", "--passphrase", ""}
-	gpgMust(t, h, nil, append(batch, "--quick-generate-key", "Quokka Vector <vector@example.org>", "ed25519", "cert", "never")...)
-	listed, _ := gpgMust(t, h, nil, "--with-colons", "--list-keys")
+	// %no-protection: gpg makes the keys with no passphrase and asks for none.
+	gpgMust(t, h, []byte("%no-protection\nKey-Type: eddsa\nKey-Curve: ed25519\nKey-Usage: cert\n"+
+		"Subkey-Type: ecdh\nSubkey-Curve: cv25519\nSubkey-Usage: encrypt\n"+
+		"Name-Real: Quokka Vector\nName-Email: vector@example.org\nExpire-Date: 0\n%commit\n"), "--generate-key")
+	listed, _ := gpgMust(t, h, nil, "--with-colons", "--fingerprint", "--list-keys")
 	primary := firstFingerprint(t, string(listed))
-	gpgMust(t, h, nil, append(batch, "--quick-add-key", primary, "cv25519", "encr", "never")...)
-	listed, _ = gpgMust(t, h, nil, "--with-colons", "--fingerprint", "--list-keys")
-	exported, _ := gpgMust(t, h, nil, append(batch, "--export-secret-subkeys", primary)...)
+	exported, _ := gpgMust(t, h, nil, "--export-secret-subkeys", primary)
 
 	var secret []byte
 	for _, p := range splitPackets(t, exported) {
