@@ -20,6 +20,7 @@ import (
 	"ritueel.id/ritueel/internal/smartcard/mgmtapp"
 	"ritueel.id/ritueel/internal/smartcard/mgmtcardtest"
 	"ritueel.id/ritueel/internal/smartcard/openpgpapp"
+	"ritueel.id/ritueel/internal/smartcard/openpgpcardtest"
 	"ritueel.id/ritueel/internal/smartcard/usbreader"
 	"ritueel.id/ritueel/internal/wanted"
 )
@@ -224,8 +225,7 @@ func TestAStoppedRootCardThroughTheCommandIsFinished(t *testing.T) {
 		t.Fatalf("the stop: (%d, %q)", int(r.code), r.stderr)
 	}
 	stNoSecret(k.c, r, rcaPass)
-	// the close of a stopped adoption by the command is not built: the closing record is written by hand
-	stClose(k.c, filepath.Base(filepath.Dir(path)))
+	k.close(path, digest)
 	k.card.Insert()
 	path, digest = k.plan()
 	before := k.sent()
@@ -243,6 +243,124 @@ func TestAStoppedRootCardThroughTheCommandIsFinished(t *testing.T) {
 	for _, want := range []string{"which the stopped adoption made", "had before the stopped adoption"} {
 		if !strings.Contains(term.written, want) {
 			t.Errorf("the terminal does not say %q: %q", want, term.written)
+		}
+	}
+}
+
+// close settles the stopped ceremony of the plan with the command.
+func (k *rcaRig) close(path, digest string) {
+	k.c.t.Helper()
+	k.c.now = k.c.now.Add(time.Second)
+	r := k.do(nil, nil, "close", filepath.Base(filepath.Dir(path)), "--reason", "the run stopped", "--confirm", digest)
+	if r.code != ExitOK {
+		k.c.t.Fatalf("close: (%d, %q)", int(r.code), r.stderr)
+	}
+}
+
+// After each adoption the bundle is read without a refusal: by status, by check history, by the plan of the next root card and by an apply with
+// nothing due.
+func TestTheBundleIsReadAfterARootCardThroughTheCommand(t *testing.T) {
+	k := rcaNew(t, rootcardtest.Options{})
+	read := func() {
+		t.Helper()
+		if r := k.do(nil, nil, "status"); strings.Contains(r.stderr, "refused") || r.code == ExitFailure || r.code == ExitUsage || r.code == ExitRefused {
+			t.Errorf("status: (%d, %q, %q)", int(r.code), r.stdout, r.stderr)
+		}
+		if r := k.do(nil, nil, "check", "history"); r.code != ExitOK {
+			t.Errorf("check history: (%d, %q, %q)", int(r.code), r.stdout, r.stderr)
+		}
+	}
+	adopt := func() {
+		t.Helper()
+		path, digest := k.plan()
+		if r := k.do(crTerm(rcaPass, rcaPass, "", ""), nil, "apply", path, "--confirm", digest); r.code != ExitOK {
+			t.Fatalf("the run: (%d, %q)", int(r.code), r.stderr)
+		}
+		k.c.now = k.c.now.Add(time.Second)
+		read()
+	}
+	adopt()
+	k.card = rootcardtest.New(t, rootcardtest.Options{Serial: 202, PIN: rcaPIN})
+	k.mg = mgmtcardtest.New(mgmtcardtest.Options{Serial: 202})
+	p := k.do(nil, nil, "apply", "--plan-only")
+	if p.code != ExitOK || !strings.Contains(p.stderr, "adopts the root card root-b") {
+		t.Fatalf("the second plan: (%d, %q)", int(p.code), p.stderr)
+	}
+	adopt()
+	if r := k.do(nil, nil, "apply", "--key-dir", k.c.keys); r.code != ExitOK || !strings.HasPrefix(r.stdout, nothingToApply) {
+		t.Errorf("apply with nothing due: (%d, %q, %q)", int(r.code), r.stdout, r.stderr)
+	}
+	if n := len(stSealed(k.c)); n != 2 {
+		t.Errorf("%d sealed files", n)
+	}
+}
+
+// A stopped adoption is given up with a higher admin_pin_generation: the plan says so before the confirmation.
+func TestAStoppedRootCardThroughTheCommandIsGivenUp(t *testing.T) {
+	k := rcaNew(t, rootcardtest.Options{})
+	k.card.PullBefore(rootcardtest.Point{Command: rootcardtest.SetManagementKey})
+	path, digest := k.plan()
+	if r := k.do(crTerm(rcaPass, rcaPass, "", ""), nil, "apply", path, "--confirm", digest); r.code != ExitFailure {
+		t.Fatalf("the stop: (%d, %q)", int(r.code), r.stderr)
+	}
+	k.close(path, digest)
+	k.card.Insert()
+	old := stSealed(k.c)
+	// the stopped run set the PUK of its file, and left the factory management key
+	data, err := os.ReadFile(filepath.Join(k.c.bundle, old[0]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	content, err := software.OpenPIVCardSecrets([]byte(rcaPass), data, func(*software.CardSecrets) error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer content.Wipe()
+	puk, _ := content.Secret("piv", "puk")
+	k.c.put("want/cards/root-a.yaml", "version: 1\nserial: \"101\"\nkind: root\napplications: [piv]\nadmin_pin_generation: 2\n")
+	path, digest = k.plan()
+	term := crTerm(rcaPass, rcaPass, string(puk), "")
+	r := k.do(term, nil, "apply", path, "--confirm", digest)
+	if r.code != ExitOK {
+		t.Fatalf("the run: (%d, %q)", int(r.code), r.stderr)
+	}
+	said, confirmed := strings.Index(r.stderr, "gives up the sealed file "+old[0]), strings.Index(r.stderr, "confirmed with --confirm")
+	if said < 0 || said > confirmed || !strings.Contains(r.stderr, "is never used again") {
+		t.Errorf("the plan does not give the file up before the confirmation: %q", r.stderr)
+	}
+	if now := stSealed(k.c); len(now) != 2 || !slices.Contains(now, old[0]) || k.card.PUKIs(puk) {
+		t.Errorf("the files %v, or the card has the old PUK", now)
+	}
+	stNoSecret(k.c, r, rcaPass, string(puk))
+	if h := k.do(nil, nil, "check", "history"); h.code != ExitOK {
+		t.Errorf("check history: (%d, %q, %q)", int(h.code), h.stdout, h.stderr)
+	}
+}
+
+// While other work is due, the plan says which root cards wait and which are refused, before the person confirms.
+func TestTheNotesOfARootCardThroughTheCommandAreSaidBesideAnotherPlan(t *testing.T) {
+	k := rcaNew(t, rootcardtest.Options{})
+	stCardFile(k.c, "") // a day-to-day card that is to be set up
+	k.c.put("want/cards/root-b.yaml", "version: 1\nserial: \"202\"\nkind: root\napplications: [piv]\nother_rows: [3]\n")
+	day := crNewCard(t, k.c.now, openpgpcardtest.Options{AdminPIN: stFactory})
+	waits := "the root card root-a waits for its adoption: run apply again after this ceremony\n"
+	refused := "the root card root-b is not adopted: "
+	cards := func(e *Env) {
+		day.env(e) // the ports and the opener of the day-to-day card
+	}
+	for name, args := range map[string][]string{
+		"the plan":   {"apply", "--plan-only"},
+		"the direct": {"apply", "--confirm", strings.Repeat("0", 64)},
+	} {
+		k.c.now = k.c.now.Add(time.Second)
+		r := k.do(crTerm(), cards, args...)
+		want := ExitOK
+		if name == "the direct" {
+			want = ExitNotConfirmed
+		}
+		if r.code != want || !strings.Contains(r.stderr, "sets up the card day") || strings.Count(r.stderr, waits) != 1 ||
+			strings.Count(r.stderr, refused) != 1 {
+			t.Errorf("%s: (%d, %q)", name, int(r.code), r.stderr)
 		}
 	}
 }

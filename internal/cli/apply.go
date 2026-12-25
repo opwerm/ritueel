@@ -257,6 +257,8 @@ func runIn(ctx context.Context, c *Call, dir string, saved bool) (*Result, error
 			in.Wanted = found.Wanted
 		}
 	}
+	// before Run, which shows the plan and asks for its confirmation
+	sayNotes(console, found)
 	done, err := ceremony.Run(ctx, in)
 	released = true
 	if cerr := w.Close(); cerr != nil && err == nil {
@@ -291,6 +293,17 @@ func nothingText(found *ceremony.Found) string {
 		text += "left out " + jsonset.EscapeExact(l.Object) + ": " + jsonset.Escape(l.Reason) + "\n"
 	}
 	return text
+}
+
+// sayNotes prints what Find says beside a plan, such as the root cards that wait while other work is due. A saved plan is run without Find, so
+// found is nil then.
+func sayNotes(console *ceremony.Console, found *ceremony.Found) {
+	if found == nil {
+		return
+	}
+	for _, n := range found.Notes {
+		console.Err("%s", jsonset.Escape(n))
+	}
 }
 
 // nothingWithNotes is the text of an apply that found nothing to do in a bundle that is not personal: the fixed line, and the notes.
@@ -582,6 +595,7 @@ func planOnlyIn(ctx context.Context, c *Call, dir string) (*Result, error) {
 	for _, line := range plan.Words() {
 		console.Err("%s", line)
 	}
+	sayNotes(console, found)
 	console.Out("plan %s", path)
 	console.Out("digest %s", plan.SHA256)
 	if _, err := console.Transcript(); err != nil {
