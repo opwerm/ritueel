@@ -84,6 +84,15 @@ func rcSays(t *testing.T, what, text string, says ...string) {
 	}
 }
 
+// rcRestoreFirst holds a close of a missing or damaged file to say, before the confirmation, not to confirm when the file stood.
+func rcRestoreFirst(t *testing.T, words string) {
+	t.Helper()
+	at := strings.Index(words, "do not confirm: restore it from a copy of the bundle, then close")
+	if confirm := strings.Index(words, "confirmed with --confirm"); at < 0 || confirm < at {
+		t.Errorf("the close does not say in time to restore the file:\n%s", words)
+	}
+}
+
 // rcCloses closes the attempt, holds the history to be clean and the closing record to list exactly the file of want, and returns the words.
 func (w *cgW) rcCloses(a suAttempt, want *files.FileRef) string {
 	w.t.Helper()
@@ -108,6 +117,7 @@ func TestRootCardCloseAfterAStop(t *testing.T) {
 		words := w.rcCloses(w.rcStopped(nil, nil, 1), nil)
 		rcSays(t, "the close", words, "the adoption of the root card root-a, serial 101, generation 1: a new PUK and a new management key",
 			"no sealed file of this adoption stands", "the card has its old PUK and management key", "it makes a new plan", "did not look at the card")
+		rcRestoreFirst(t, words)
 		p, _ := w.rcPlan()
 		if a := p.CardAdoption; a.Finishes != nil || a.GivesUp != nil {
 			t.Errorf("the plan: %+v", a)
@@ -118,7 +128,13 @@ func TestRootCardCloseAfterAStop(t *testing.T) {
 		a := w.rcStopped(nil, rcSealed(t), 1)
 		words := w.rcCloses(a, a.ref)
 		rcSays(t, "the close", words, a.ref.Path, "the old PUK and management key, or the new ones in that file, or one of each", "OTP may be on or off",
-			"to finish the adoption, run ritueel apply again", "the card needs 3 tries left of its PUK", "write a higher admin_pin_generation in want/cards/root-a.yaml")
+			"to finish the adoption, run ritueel apply again", "the card needs 3 tries left of its PUK", "write a higher admin_pin_generation in want/cards/root-a.yaml",
+			"the card refused both the new value and the one given, it has another one", "if the card refused both, you need the one that it has now",
+			"one right use of the PUK that the card has, with the maker's tool (ykman), gives them back",
+			"if you do not know which PUK the card has, send no PUK to it with another tool", "the next run tries the new PUK first")
+		if strings.Contains(words, "do not confirm") || strings.Contains(words, "old PUK first") {
+			t.Errorf("the close says:\n%s", words)
+		}
 		if strings.Contains(words, "damaged") || strings.Contains(words, "finishing an earlier") || strings.Contains(words, "not built") {
 			t.Errorf("the close says:\n%s", words)
 		}
@@ -136,7 +152,9 @@ func TestRootCardCloseAfterAStop(t *testing.T) {
 	t.Run("a damaged file", func(t *testing.T) {
 		w := rcNew(t)
 		a := w.rcStopped(nil, []byte("not a sealed file\n"), 1)
-		rcSays(t, "the close", w.rcCloses(a, a.ref), "it is damaged, and ritueel cannot open it", "cannot finish the adoption with a damaged file")
+		words := w.rcCloses(a, a.ref)
+		rcSays(t, "the close", words, "it is damaged, and ritueel cannot open it", "cannot finish the adoption with a damaged file")
+		rcRestoreFirst(t, words)
 	})
 	t.Run("two files", func(t *testing.T) {
 		w := rcNew(t)
@@ -174,7 +192,9 @@ func TestRootCardStoppedFileIsGivenUpByAHigherGeneration(t *testing.T) {
 	}
 	rcSays(t, "the words", strings.Join(p.Words(), "\n"), "gives up the sealed file "+old.Path, "stays in the bundle and in the history",
 		"only when that file or its passphrase is lost", "the run needs the slots empty", "the PUK and the management key that the card has now",
-		"only a reset of the PIV application with the maker's tool", "erases the PIV application only")
+		"only a reset of the PIV application with the maker's tool", "erases the PIV application only",
+		"once the new sealed file stands, the old file is given up for good, also when the card was not changed yet",
+		"keep the PUK and the management key that the card has now until the run says that it is done")
 	if got, err := ceremony.ReadPlanOut(p.JSON); err != nil || !slices.Equal(got.CardAdoption.GivesUp, a.GivesUp) {
 		t.Errorf("read again: %v", err)
 	}
@@ -354,7 +374,7 @@ func TestRootCardRecordsAreTakenByEveryReader(t *testing.T) {
 		},
 		"status": func(t *testing.T, w *cgW) {
 			got := w.cli("", "status")
-			if strings.Contains(got.stdout+got.stderr, "do not agree") || strings.Contains(got.stdout+got.stderr, "could not") {
+			if strings.Contains(got.stdout, "key-state-not-verified") || !strings.Contains(got.stdout, "history:") {
 				t.Errorf("status: %d\n%s%s", got.code, got.stdout, got.stderr)
 			}
 		},
@@ -391,6 +411,59 @@ func TestRootCardRecordsAreTakenByEveryReader(t *testing.T) {
 			w.now = w.now.Add(time.Hour)
 			read(t, w)
 			w.clean(name)
+		})
+	}
+}
+
+func TestRootCardForgedChainIsNamedByStatus(t *testing.T) {
+	w := rcNew(t)
+	w.rcRecord("root-a", "101", 2, false)
+	w.rcRecord("root-a", "101", 1, false)
+	got := w.cli("", "status")
+	if got.code != cli.ExitCritical || !strings.Contains(got.stdout, "key-state-not-verified") {
+		t.Errorf("status: %d\n%s%s", got.code, got.stdout, got.stderr)
+	}
+}
+
+func TestRootCardFactsNameTheCeremonyThatSealedEachFile(t *testing.T) {
+	w := rcNew(t)
+	// the folder of the adoption that the newest closing or completed record settled
+	applied := func() string { return w.now.UTC().Format("20060102T150405Z") + "-apply" }
+	stopped := func() string { return w.now.Add(-time.Minute).UTC().Format("20060102T150405Z") + "-apply" }
+	ref := w.rcRecord("root-a", "101", 1, true)
+	first := stopped()
+	w.rcWrite(rcAdoption{card: "root-a", serial: "101", gen: 1, file: &ref, finishes: true, stopped: true})
+	if s := w.rcFacts().RootCards["101"]; len(s.Stopped) != 1 || s.Stopped[0].Ceremony != first {
+		t.Errorf("listed again: %+v, want %s", s.Stopped, first)
+	}
+	w.rcWrite(rcAdoption{card: "root-a", serial: "101", gen: 1, file: &ref, finishes: true})
+	if s := w.rcFacts().RootCards["101"]; s.Current == nil || s.Current.Ceremony != first {
+		t.Errorf("finished: %+v, want %s", s.Current, first)
+	}
+	w.rcRecord("root-b", "202", 1, false)
+	if s := w.rcFacts().RootCards["202"]; s.Current == nil || s.Current.Ceremony != applied() {
+		t.Errorf("drawn: %+v, want %s", s.Current, applied())
+	}
+}
+
+func TestRootCardNumberIsSaidAsItCanBeWritten(t *testing.T) {
+	for name, c := range map[string]struct {
+		gen       int64
+		want, say string
+	}{
+		"two files, a lower number": {2, "1", "2 stopped adoptions of this card left a sealed file of generation 2 each: write 3 in admin_pin_generation"},
+		"two files at the highest":  {files.MaxGeneration, "1", "no higher admin_pin_generation exists"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := rcNew(t)
+			w.rcRecord("root-a", "101", c.gen, true)
+			w.rcRecord("root-a", "101", c.gen, true)
+			w.rcRecord("root-b", "202", 1, false)
+			w.rcCard("root-a", "101", "admin_pin_generation: "+c.want+"\n")
+			w.rcRefused(name, nil, c.say)
+			if _, err := w.find(); err != nil && strings.Contains(err.Error(), "to finish it") {
+				t.Errorf("%s: %v", name, err)
+			}
 		})
 	}
 }

@@ -30,6 +30,15 @@ type SealedRootCard struct {
 	Card            string
 	Generation, Row int64
 	File            files.FileRef
+	// Ceremony is the folder of the adoption that sealed the file: the completed one that drew it, or the stopped one whose closing record
+	// listed it first. It is the ceremony that the content of the file names.
+	Ceremony string
+}
+
+// same reports whether two files are one, as a plan that finishes a file names it: the ceremony that sealed it is no part of that.
+func (s SealedRootCard) same(o SealedRootCard) bool {
+	s.Ceremony, o.Ceremony = "", ""
+	return s == o
 }
 
 // RootCardSealed are the sealed files that the adoptions of one serial left.
@@ -109,17 +118,21 @@ func (w *rootWalk) completed(fsys fsx.FS, folder string, rec *files.Record) erro
 		return fault(StageFiles, nil, "%s", adoptionWords)
 	}
 	s := w.cards[a.Serial]
-	done := SealedRootCard{Card: a.Card, Generation: a.Generation, Row: a.Row, File: rec.Artifacts[0]}
+	done := SealedRootCard{Card: a.Card, Generation: a.Generation, Row: a.Row, File: rec.Artifacts[0], Ceremony: folder}
 	finishes := p.Finishes != nil
+	stopped := slices.IndexFunc(s.Stopped, func(x *SealedRootCard) bool { return x.same(done) })
 	switch {
 	case a.Generation < s.Generation:
 		return disagrees(folder, lowersWords)
 	case !finishes && w.listed[done.File]:
 		return disagrees(folder, notNewWords)
-	case finishes && !slices.ContainsFunc(s.Stopped, func(x *SealedRootCard) bool { return *x == done }):
+	case finishes && stopped < 0:
 		return disagrees(folder, finishesWords)
 	case !finishes && !s.givesUp(p):
 		return disagrees(folder, givesUpWords)
+	}
+	if finishes {
+		done.Ceremony = s.Stopped[stopped].Ceremony
 	}
 	w.set(a.Serial, RootCardSealed{Current: &done, Generation: a.Generation})
 	w.note(rec.Artifacts)
@@ -137,8 +150,8 @@ func (w *rootWalk) closed(folder string, p *files.CardAdoptionPlan, rec *files.R
 		if !files.SealedCardFits(f, p.Card) {
 			continue
 		}
-		left := SealedRootCard{Card: p.Card, Generation: p.Generation, Row: p.Row, File: f}
-		known := slices.ContainsFunc(s.Stopped, func(x *SealedRootCard) bool { return *x == left })
+		left := SealedRootCard{Card: p.Card, Generation: p.Generation, Row: p.Row, File: f, Ceremony: rec.Closes.Ceremony}
+		known := slices.ContainsFunc(s.Stopped, func(x *SealedRootCard) bool { return x.same(left) })
 		switch {
 		case p.Generation < s.Generation:
 			return disagrees(folder, lowersWords)

@@ -48,7 +48,9 @@ func (p *PlanOut) rootCardWords() []string {
 			"you must know the PUK and the management key that the card has now",
 			"if you know neither, only a reset of the PIV application with the maker's tool helps",
 			"that reset erases the PIV application only",
-			"a stop before the new sealed file gives nothing up")
+			"a stop before the new sealed file gives nothing up",
+			"once the new sealed file stands, the old file is given up for good, also when the card was not changed yet",
+			"so keep the PUK and the management key that the card has now until the run says that it is done")
 	}
 	lines = append(lines,
 		"if the file or its passphrase is lost, the keys on the card still sign with the PIN",
