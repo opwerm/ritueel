@@ -13,12 +13,12 @@
 //
 // The commands that the allowlist of package openpgpapp holds, and nothing else: SELECT, GET DATA, SELECT
 // DATA, GET RESPONSE, the vendor's firmware version, VERIFY and its end, CHANGE REFERENCE DATA, PUT DATA of
-// the listed objects, reading and generating a key, the signature, the authentication, the ECDH decipher and
+// the listed objects, reading and generating a key, the load of an X25519 key into the decryption slot, the signature, the authentication, the ECDH decipher and
 // the vendor's attestation. A command outside of it is refused and counted ([Card.OffList]), so that a test
 // can hold a layer to the list. The keys are ECDSA on P-384 or Ed25519 for signature and authentication, and
 // ECDH on P-384 or X25519 for decryption; a slot with other attributes holds none and makes none.
 //
-// It does not model a reset, a terminated application, key import, an RSA or AES decipher, what a key
+// It does not model a reset, a terminated application, any other key import, an RSA or AES decipher, what a key
 // derivation function does to a PIN (the object F9 is only given), the algorithm information, command chaining, a cached touch that counts for a later command, or a second
 // program at the card.
 //
@@ -68,6 +68,14 @@
 //	M17  A generation takes 500 ms, and every other command no time.
 //	M18  A write of the attributes of a slot that holds a key deletes the key, its fingerprint and its time.
 //	M19  A GET RESPONSE with nothing left to give is 6985.
+//	M20  A load is taken with the extended header list in the short form B8 00 and the private key alone,
+//	     into a slot whose attributes name X25519 with no import-format byte. It needs the Admin PIN.
+//	     Another list, or other attributes, is 6A80.
+//	M21  A load writes no fingerprint and no generation time and leaves those that were there, as the
+//	     specification says of the fingerprint (section 4.4.3.12). The key information says "imported".
+//	M22  A load takes the certificate of the slot away.
+//	M23  The 32 bytes of a loaded X25519 key are big-endian, the reverse of RFC 7748 (yubikit does so). The
+//	     card takes them as they are, not clamped, and gives the public key that RFC 7748 computes.
 //
 // The attestation certificates are the model's own. They chain to no maker, and they hold the basic
 // constraints only, because the encoding of the maker's extensions is not measured.

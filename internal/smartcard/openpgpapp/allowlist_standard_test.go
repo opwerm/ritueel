@@ -25,7 +25,10 @@ var (
 	qaECDH384 = []byte{0x12, 0x2B, 0x81, 0x04, 0x00, 0x22}
 	qaX25519  = []byte{0x12, 0x2B, 0x06, 0x01, 0x04, 0x01, 0x97, 0x55, 0x01, 0x05, 0x01}
 	qaCRTs    = [][]byte{{0xB6, 0x00}, {0xA4, 0x00}, {0xB8, 0x00}}
-	qaReadOK  = map[uint16]bool{
+	// The extended header list of a load up to the key, and the whole list with a key of 32 bytes.
+	qaLoadHead = []byte{0x4D, 0x2A, 0xB8, 0x00, 0x7F, 0x48, 0x02, 0x92, 0x20, 0x5F, 0x48, 0x20}
+	qaLoad     = append(bytes.Clone(qaLoadHead), bytes.Repeat([]byte{0x55}, 32)...)
+	qaReadOK   = map[uint16]bool{
 		0x004F: true, 0x5F52: true, 0x006E: true, 0x00C4: true, 0x00DE: true, 0x00F9: true, 0x00FA: true,
 		0x00D6: true, 0x00D7: true, 0x00D8: true, 0x00D9: true, 0x007A: true, 0x7F21: true, 0x7F66: true, 0x7F74: true, 0x00FC: true,
 	}
@@ -41,10 +44,10 @@ func qaOracle(c apdu.Command) (allowed, readOnly bool) {
 	tag := uint16(c.P1)<<8 | uint16(c.P2)
 	n := c.BodyLen()
 	secret := c.HasSecret()
-	// A PIN travels only as a Secret (one for a verification, two for a change), never in plain Data;
-	// no other command has a secret body.
-	pinRow := (c.INS == 0x20 && c.P1 == 0x00) || c.INS == 0x24
-	if secret && (!pinRow || len(c.Data) > 0) {
+	// A PIN travels only as a Secret (one for a verification, two for a change), never in plain Data, and
+	// so does the private key of a load; no other command has a secret body.
+	secretRow := (c.INS == 0x20 && c.P1 == 0x00) || c.INS == 0x24 || c.INS == 0xDB
+	if secret && (!secretRow || len(c.Data) > 0) {
 		return false, false
 	}
 	hasCRT := slices.ContainsFunc(qaCRTs, func(b []byte) bool { return bytes.Equal(b, c.Data) })
@@ -90,6 +93,8 @@ func qaOracle(c apdu.Command) (allowed, readOnly bool) {
 		case c.P1 == 0x00 && c.P2 == 0x83:
 			return secret && c.SecretParts() == 2 && qaPartOK(c.PartLen(0), 8) && qaPartOK(c.PartLen(1), 8), false
 		}
+	case 0xDB: // PUT DATA with the odd instruction: the load of an X25519 key into the decryption slot
+		return tag == 0x3FFF && secret && c.SecretParts() == 1 && c.PartLen(0) == 44 && c.PartBegins(0, qaLoadHead), false
 	case 0xDA: // PUT DATA
 		switch tag {
 		case 0x00C1, 0x00C3:
@@ -195,6 +200,8 @@ func qaRows(t testing.TB) []qaRow {
 		}
 	}
 	rows = append(rows,
+		qaRow{"load a decryption key", apdu.Command{INS: 0xDB, P1: 0x3F, P2: 0xFF}.WithSecretData(apdu.NewSecret(qaLoad)),
+			h("00DB3FFF 2C 4D2A B800 7F48029220 5F4820") + strings.Repeat("55", 32), "load-decryption-key", false},
 		qaRow{"sign", apdu.Command{INS: 0x2A, P1: 0x9E, P2: 0x9A, Data: d48, Le: 256}, h("002A9E9A 30") + x(d48) + "00", "compute-signature", false},
 		qaRow{"authenticate", apdu.Command{INS: 0x88, Data: d48, Le: 256}, h("00880000 30") + x(d48) + "00", "authenticate", false},
 		qaRow{"decipher X25519", apdu.Command{INS: 0x2A, P1: 0x80, P2: 0x86, Data: qaHexOf(t, "A6257F49228620"+strings.Repeat("33", 32)), Le: 256},
@@ -573,7 +580,7 @@ func TestEverySplitOfAChange(t *testing.T) {
 func TestSecretFormOfTheOtherRows(t *testing.T) {
 	r := newRig(t)
 	for _, row := range qaRows(t) {
-		if strings.HasPrefix(row.op, "verify") || strings.HasPrefix(row.op, "change") {
+		if strings.HasPrefix(row.op, "verify") || strings.HasPrefix(row.op, "change") || strings.HasPrefix(row.op, "load") {
 			continue
 		}
 		c := row.cmd

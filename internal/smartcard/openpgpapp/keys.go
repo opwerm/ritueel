@@ -2,6 +2,7 @@ package openpgpapp
 
 import (
 	"bytes"
+	"crypto/ecdh"
 	"errors"
 	"fmt"
 	"time"
@@ -193,35 +194,12 @@ func (s *Session) GenerateKey(slot Slot, algorithm Algorithm, o GenerateOptions)
 	s.op.Lock()
 	defer s.op.Unlock()
 
-	keys, err := s.KeySlots()
-	if err != nil {
+	if err := s.mayReplace(slot, o.Overwrite); err != nil {
 		return PublicKey{}, err
 	}
-	switch k := keys[slot-SlotSignature]; {
-	case k.Origin == KeyNotReported:
-		return PublicKey{}, ErrSlotUnknown
-	case k.Origin == KeyAbsent:
-	case o.Overwrite == nil:
-		return PublicKey{}, fmt.Errorf("%w: the %s slot, and none was named to overwrite", ErrSlotOccupied, slot)
-	case *o.Overwrite != k.Fingerprint:
-		return PublicKey{}, fmt.Errorf("%w: the %s slot, and it holds another fingerprint than the one named", ErrSlotOccupied, slot)
-	}
-	r, err := s.related()
+	deleted, err := s.setAttributes(slot, want)
 	if err != nil {
 		return PublicKey{}, err
-	}
-	deleted := ""
-	if !sameAttributes(r.attributes[slot-SlotSignature], want) {
-		deleted = "the algorithm attributes of the " + slot.String() + " key were written, which deletes a key that the slot held"
-		if _, err := s.send(apdu.Command{INS: 0xDA, P2: byte(tagAttributes) + byte(slot-SlotSignature), Data: want}); err != nil {
-			return PublicKey{}, after(err, "the algorithm attributes of the "+slot.String()+" key may have changed, which deletes a key that the slot held")
-		}
-		if r, err = s.related(); err != nil {
-			return PublicKey{}, fmt.Errorf("openpgpapp: %s: %w", deleted, err)
-		}
-		if !sameAttributes(r.attributes[slot-SlotSignature], want) {
-			return PublicKey{}, fmt.Errorf("%w: %s", ErrReadBack, deleted)
-		}
 	}
 	made, err := s.publicKey(0x80, slot, algorithm)
 	if err != nil {
@@ -237,6 +215,142 @@ func (s *Session) GenerateKey(slot Slot, algorithm Algorithm, o GenerateOptions)
 		return PublicKey{}, fmt.Errorf("openpgpapp: %s: %w", hint, err)
 	}
 	return made, nil
+}
+
+// mayReplace reads the slot and allows a new key in it when it holds none, or when overwrite names the
+// fingerprint that it holds. It writes nothing. s.op is held.
+func (s *Session) mayReplace(slot Slot, overwrite *[20]byte) error {
+	keys, err := s.KeySlots()
+	if err != nil {
+		return err
+	}
+	switch k := keys[slot-SlotSignature]; {
+	case k.Origin == KeyNotReported:
+		return ErrSlotUnknown
+	case k.Origin == KeyAbsent:
+	case overwrite == nil:
+		return fmt.Errorf("%w: the %s slot, and none was named to overwrite", ErrSlotOccupied, slot)
+	case *overwrite != k.Fingerprint:
+		return fmt.Errorf("%w: the %s slot, and it holds another fingerprint than the one named", ErrSlotOccupied, slot)
+	}
+	return nil
+}
+
+// setAttributes writes the algorithm attributes of a slot when they differ, and reads them back. When it
+// wrote, it returns what the write did to the slot, which the error of a later step has to say; otherwise
+// it returns an empty text. Its own errors say what the card may look like. s.op is held.
+func (s *Session) setAttributes(slot Slot, want []byte) (string, error) {
+	r, err := s.related()
+	if err != nil {
+		return "", err
+	}
+	if sameAttributes(r.attributes[slot-SlotSignature], want) {
+		return "", nil
+	}
+	deleted := "the algorithm attributes of the " + slot.String() + " key were written, which deletes a key that the slot held"
+	if _, err := s.send(apdu.Command{INS: 0xDA, P2: byte(tagAttributes) + byte(slot-SlotSignature), Data: want}); err != nil {
+		return "", after(err, "the algorithm attributes of the "+slot.String()+" key may have changed, which deletes a key that the slot held")
+	}
+	if r, err = s.related(); err != nil {
+		return "", fmt.Errorf("openpgpapp: %s: %w", deleted, err)
+	}
+	if !sameAttributes(r.attributes[slot-SlotSignature], want) {
+		return "", fmt.Errorf("%w: %s", ErrReadBack, deleted)
+	}
+	return deleted, nil
+}
+
+// LoadOptions are the choices of a load.
+type LoadOptions struct {
+	// Overwrite: as in GenerateOptions.
+	Overwrite *[20]byte
+}
+
+// LoadDecryptionKey writes an X25519 private key into the decryption slot and returns its public key.
+// private is the 32 bytes of RFC 7748, as crypto/ecdh gives them. It is the caller's, who wipes it. The
+// Admin PIN has to be verified ([Session.VerifyPIN]).
+//
+// The steps are those of [Session.GenerateKey] up to the key: the slot is read, an occupied one needs
+// [LoadOptions.Overwrite], and the algorithm attributes are written if they differ and read back. Then the
+// key is sent once, and the public key is read from the card and compared with the one computed here. A
+// card that gives another one is [ErrReadBack]. A loaded key has no fingerprint and no time of its own:
+// [Session.WriteKeyMetadata] writes them, and [Session.SetTouch] the touch setting. The card may still show
+// those of the key that was there. A loaded key is not attested ([Session.Attest]).
+//
+// An error after the first write says what the card may look like. The key is never sent twice.
+func (s *Session) LoadDecryptionKey(private apdu.Secret, o LoadOptions) (PublicKey, error) {
+	if private.Len() != x25519Len {
+		return PublicKey{}, fmt.Errorf("%w: an X25519 private key is %d bytes", ErrBadArgument, x25519Len)
+	}
+	if err := s.writable("load a key"); err != nil {
+		return PublicKey{}, err
+	}
+	template, public, err := loadTemplate(private)
+	if err != nil {
+		return PublicKey{}, err
+	}
+	defer template.Wipe()
+	s.op.Lock()
+	defer s.op.Unlock()
+
+	if err := s.mayReplace(SlotDecryption, o.Overwrite); err != nil {
+		return PublicKey{}, err
+	}
+	want, _ := X25519.attributes(SlotDecryption)
+	deleted, err := s.setAttributes(SlotDecryption, want)
+	if err != nil {
+		return PublicKey{}, err
+	}
+	if _, err := s.send(apdu.Command{INS: 0xDB, P1: 0x3F, P2: 0xFF}.WithSecretData(template)); err != nil {
+		hint := "the decryption slot may hold the key that was given, the one that it held, or none"
+		if deleted != "" {
+			hint = deleted + ", and the slot may hold the key that was given, or none"
+		}
+		var refused *StatusError
+		if errors.As(err, &refused) && !undecided(err) {
+			// The card refused the load before it began: it wrote no key.
+			if deleted == "" {
+				return PublicKey{}, err
+			}
+			hint = deleted
+		}
+		return PublicKey{}, fmt.Errorf("openpgpapp: %s: %w", hint, err)
+	}
+	got, err := s.publicKey(0x81, SlotDecryption, X25519)
+	if err != nil {
+		return PublicKey{}, fmt.Errorf("openpgpapp: the card accepted the key, and the public key of the decryption slot was not read and not compared: %w", err)
+	}
+	if !bytes.Equal(got.Bytes, public) {
+		return PublicKey{}, fmt.Errorf("%w: the decryption slot holds a key that is not the one given", ErrReadBack)
+	}
+	return got, nil
+}
+
+// loadTemplate is the data of the command that loads the key (see loadX25519), and the public key of the
+// private one. The caller wipes the template. crypto/ecdh keeps a copy of the private key that nothing here
+// can overwrite.
+func loadTemplate(private apdu.Secret) (apdu.Secret, []byte, error) {
+	var template apdu.Secret
+	var public []byte
+	private.Use(func(b []byte) {
+		key, err := ecdh.X25519().NewPrivateKey(b)
+		if err != nil {
+			return // it takes any 32 bytes, so this is a secret of another length
+		}
+		public = key.PublicKey().Bytes()
+		data := make([]byte, len(loadX25519)+len(b))
+		defer clear(data)
+		copy(data, loadX25519)
+		// The card takes the key big-endian, and RFC 7748 gives it little-endian.
+		for i, v := range b {
+			data[len(data)-1-i] = v
+		}
+		template = apdu.NewSecret(data)
+	})
+	if template.Len() == 0 {
+		return apdu.Secret{}, nil, fmt.Errorf("%w: it is no X25519 private key", ErrBadArgument)
+	}
+	return template, public, nil
 }
 
 // undecided reports whether the error of a command leaves open what the card did: the exchange was lost, or the

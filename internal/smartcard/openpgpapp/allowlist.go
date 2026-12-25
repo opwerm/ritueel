@@ -25,9 +25,10 @@ type commandSpec struct {
 	// a verification or in a counter of use. When the exchange of such a command is lost, its
 	// outcome is unknown.
 	changes bool
-	// secret: the command body is a PIN. A command for this row must carry it as an [apdu.Secret]
-	// (never in plain Data), in exactly secretParts of them, and the length rule of the row is applied
-	// to each of them. The encoded command is overwritten after the call.
+	// secret: the command body is a PIN or a private key. A command for this row must carry it as an
+	// [apdu.Secret] (never in plain Data), in exactly secretParts of them, and the data rule of the row is
+	// applied to each of them: a length, or a length and a fixed beginning. The encoded command is
+	// overwritten after the call.
 	secret      bool
 	secretParts int
 	// mayWait: the command may wait for a person to touch the key, or may take the card long (key
@@ -77,7 +78,16 @@ func (r dataRule) allows(d []byte) bool {
 	return r.allowsLen(len(d))
 }
 
-// allowsLen applies the length part of the rule: for a secret body, which has no plain bytes to compare.
+// allowsPart applies the rule to one secret part of a command, of length n. There are no plain bytes to
+// compare: a shape asks the command whether the part begins as it has to.
+func (r dataRule) allowsPart(cmd apdu.Command, part, n int) bool {
+	if r.shapes != nil {
+		return slices.ContainsFunc(r.shapes, func(s shape) bool { return n == s.length && cmd.PartBegins(part, s.begins) })
+	}
+	return r.allowsLen(n)
+}
+
+// allowsLen applies a rule that is a range of lengths, and refuses under any other rule.
 func (r dataRule) allowsLen(n int) bool {
 	return r.exact == nil && r.sizes == nil && r.shapes == nil && n >= r.min && n <= r.max
 }
@@ -87,7 +97,8 @@ func (r dataRule) allowsLen(n int) bool {
 // This table is the one place that says which commands the OpenPGP application layer may ever send. A
 // command that is not matched by a row is refused before it reaches the transport, so a command that
 // must never be sent has no row: terminate (INS E6), activate (44), reset retry counter (2C), setting
-// the number of PIN retries (F2), key import (DB and 4D), get challenge (84), a verification with no
+// the number of PIN retries (F2), key import into the signature or the authentication key or of another
+// kind than X25519, the instruction 4D, get challenge (84), a verification with no
 // PIN, anything that writes to the attestation key slot (its generation with the long template, its
 // attributes DA, fingerprint DB, CA fingerprint DC, time DD, touch setting D9 and certificate FC), a
 // write to the fingerprints of the CA (CA, CB, CC) or to the lists of times (CD). A data object that
@@ -125,6 +136,7 @@ func (r dataRule) allowsLen(n int) bool {
 //	put-touch-policy            yes      no      no        no
 //	put-touch-policy-permanent  yes      no      no        no (permanent)
 //	generate-key                yes      no      yes       no
+//	load-decryption-key         yes      yes     no        no
 //	compute-signature           yes      no      yes       no
 //	authenticate                no       no      yes       no
 //	decipher                    no       no      yes       no
@@ -270,6 +282,14 @@ var allowlist = []commandSpec{
 		data: exactly(crtSignature, crtAuthentication, crtDecryption), changes: true, mayWait: true,
 	},
 	{
+		// PUT DATA with the odd instruction, P1 P2 3FFF (section 7.2.8): the import of a private key as an
+		// extended header list (section 4.4.3.12; yubikit, put_key). The one body is the list for an X25519
+		// key in the decryption slot, whose fixed beginning is compared (see loadX25519). So a key for
+		// another slot, or of another kind, does not pass.
+		name: "load-decryption-key", cla: 0x00, ins: 0xDB, params: []uint16{0x3FFF},
+		data: shaped(shape{loadX25519, len(loadX25519) + x25519Len}), changes: true, secret: true, secretParts: 1,
+	},
+	{
 		// PSO: COMPUTE DIGITAL SIGNATURE (section 7.2.10): for ECDSA the hash with no header, 48 bytes
 		// of SHA-384 on P-384; for EdDSA the bytes to sign as they are (yubikit, sign), here a digest of
 		// 32, 48 or 64 bytes. The key may need a touch.
@@ -317,6 +337,14 @@ var (
 	cipherP384   = []byte{0xA6, 0x66, 0x7F, 0x49, 0x63, 0x86, 0x61, 0x04}
 )
 
+// loadX25519 is the data that loads an X25519 key into the decryption slot, up to the key (section 4.4.3.12,
+// and yubikit, PrivateKeyTemplate): the extended header list 4D; the control reference template B8 00 of
+// the decryption key; 7F48, which names one member, the private key 92 of 32 bytes; and 5F48 with those
+// bytes. The specification stores an EC private key big-endian, and yubikit reverses the 32 bytes of RFC
+// 7748 for X25519 (_get_key_template). The attributes hold no import-format byte, which is the format
+// with the private key alone (section 4.4.3.9).
+var loadX25519 = []byte{0x4D, 0x2A, 0xB8, 0x00, 0x7F, 0x48, 0x02, 0x92, 0x20, 0x5F, 0x48, 0x20}
+
 const (
 	x25519Len    = 32
 	ed25519Len   = 32
@@ -352,9 +380,9 @@ func judge(table []commandSpec, cmd apdu.Command, internal bool) (*commandSpec, 
 		}
 		judged := len(cmd.Data)
 		if r.secret {
-			// A PIN row takes its body as secrets, never as plain data, and judges each part by
+			// A secret row takes its body as secrets, never as plain data, and judges each part by
 			// itself: every part, the old PIN of a change as much as the new one, is within the
-			// bounds of the row, so a part that is missing or short cannot hide behind the other.
+			// rule of the row, so a part that is missing or short cannot hide behind the other.
 			if len(cmd.Data) != 0 || cmd.SecretParts() != r.secretParts {
 				continue
 			}
@@ -363,7 +391,7 @@ func judge(table []commandSpec, cmd apdu.Command, internal bool) (*commandSpec, 
 			for part := 0; part < r.secretParts; part++ {
 				n := cmd.PartLen(part)
 				judged += n
-				fits = fits && r.data.allowsLen(n)
+				fits = fits && r.data.allowsPart(cmd, part, n)
 			}
 			if !fits {
 				continue

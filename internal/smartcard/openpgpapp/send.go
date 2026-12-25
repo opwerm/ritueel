@@ -35,7 +35,7 @@ import (
 // returns a [*LostError] that says whether the command changes the card, and every later call returns
 // [ErrSessionDead] without touching the transport.
 //
-// A command that holds a PIN carries it as [apdu.Secret] values, which the allowlist requires for its
+// A command that holds a PIN or a private key carries it as [apdu.Secret] values, which the allowlist requires for its
 // rows (never in plain Data). The encoded bytes of such a command are overwritten as soon as the
 // transport returns, and the buffers of every response that is not returned are overwritten, on every
 // path. The data that send returns is a new slice that the caller owns. The command's own Data is the

@@ -18,13 +18,14 @@ import (
 
 // The rows of the allowlist and which of them a read-only session may send, written here a second time. The
 // reads of this package needed no new row. A row that is added, or that becomes a read, fails this test, and
-// the person who adds it says why in the change.
+// the person who adds it says why in the change. load-decryption-key is the load of an encryption subkey that
+// was made in software onto a card (record 0008, rules 10, 11 and 13).
 func TestTheRowsOfTheAllowlist(t *testing.T) {
 	reads := []string{"select-application", "get-data", "get-public-key", "get-firmware-version", "select-data", "get-response"}
 	others := []string{
 		"verify-user", "verify-admin", "deauthenticate", "change-user-pin", "change-admin-pin", "put-key-attributes", "put-decryption-attributes", "put-pw-status",
 		"put-fingerprint", "put-creation-time", "put-touch-policy",
-		"put-touch-policy-permanent", "generate-key", "compute-signature", "authenticate", "decipher", "generate-attestation",
+		"put-touch-policy-permanent", "generate-key", "load-decryption-key", "compute-signature", "authenticate", "decipher", "generate-attestation",
 	}
 	var gotReads, gotOthers []string
 	for _, r := range allowlist {
@@ -105,6 +106,7 @@ func TestTheModelTakesEveryCommandOfTheList(t *testing.T) {
 	}
 	done["put-touch-policy-permanent"] = true
 	send("put-decryption-attributes", put(0xC2, attributesX25519...))
+	send("load-decryption-key", apdu.Command{INS: 0xDB, P1: 0x3F, P2: 0xFF}.WithSecretData(apdu.NewSecret(append(bytes.Clone(loadX25519), make([]byte, 32)...))))
 	send("generate-key", apdu.Command{INS: 0x47, P1: 0x80, Data: crtDecryption, Le: 256})
 	peer, err := ecdh.X25519().GenerateKey(rand.Reader)
 	if err != nil {

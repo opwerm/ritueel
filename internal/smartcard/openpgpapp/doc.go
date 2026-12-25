@@ -7,8 +7,8 @@
 // application and holds the card to the serial number that the caller names, and the reads of a session:
 // [Session.Identity], [Session.Firmware], [Session.KeySlots], [Session.PINTries], [Session.TouchSettings]
 // and [Session.PublicKey]. The methods that spend a PIN try, write or use a key are [Session.VerifyPIN],
-// [Session.ChangeUserPIN], [Session.ChangeAdminPIN], [Session.GenerateKey], [Session.WriteKeyMetadata],
-// [Session.SetTouch], [Session.Sign], [Session.Authenticate], [Session.Decipher] and [Session.Attest]. A
+// [Session.ChangeUserPIN], [Session.ChangeAdminPIN], [Session.GenerateKey], [Session.LoadDecryptionKey],
+// [Session.WriteKeyMetadata], [Session.SetTouch], [Session.Sign], [Session.Authenticate], [Session.Decipher] and [Session.Attest]. A
 // read-only session refuses each of them before anything reaches the transport. What none of them can get
 // around:
 //
@@ -16,8 +16,9 @@
 //     not in the list is refused before anything reaches the transport ([ErrNotAllowed]); a command
 //     that is in the list but changes the card, or needs a PIN, is refused in a read-only session
 //     ([ErrReadOnly]). A command that must never be sent (terminate, activate, reset retry counter,
-//     setting the number of PIN retries, key import, any write to the attestation key, a write to a data
-//     object outside the list, an empty verification) is simply not in the list. A setting that cannot be
+//     setting the number of PIN retries, key import other than an X25519 key into the decryption slot, any
+//     write to the attestation key, a write to a data object outside the list, an empty verification) is
+//     simply not in the list. A setting that cannot be
 //     undone (a fixed touch setting) has a row of its own that only [Session.SetTouch] sends, and only
 //     when its caller names it in [TouchOptions].
 //   - Encoding in the short form or, when both the reader and the card allow it, the extended form
@@ -38,7 +39,7 @@
 //     [*LostError] that says whether the command was one that changes the card.
 //   - A PIN is held in an [apdu.Secret], and a command carries it as one (as two for a change of a
 //     PIN), never in plain Data: the rows of the PIN commands refuse a PIN in Data, so no way of
-//     printing a command can show it. The encoded bytes of such a command are overwritten as soon as
+//     printing a command can show it. A private key that is loaded travels the same way. The encoded bytes of such a command are overwritten as soon as
 //     the transport has returned, and every response buffer that is not handed to the caller is
 //     overwritten.
 //
@@ -56,7 +57,7 @@
 // A real YubiKey of firmware 5.8.0 has answered the reads, the verification of the PINs, the birth of a key of
 // each kind, its fingerprint and time, the touch setting off, each use of a key and the attestation (the test of
 // package usbreader that writes, build tag realcard, run by hand). Not tried on a real card: a change of a PIN,
-// a touch, a fixed touch setting, a wrong PIN and an exchange that is lost. Those are tested against scripted
+// the load of a key, a touch, a fixed touch setting, a wrong PIN and an exchange that is lost. Those are tested against scripted
 // answers and against the model card of package openpgpcardtest, whose package comment lists what a real card
 // must confirm.
 //

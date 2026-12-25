@@ -32,7 +32,7 @@ func TestTableShape(t *testing.T) {
 			t.Errorf("%s: the chaining bit is set in the class", r.name)
 		}
 		if r.secret && !r.changes {
-			t.Errorf("%s: a PIN is sent to a command that changes nothing", r.name)
+			t.Errorf("%s: a secret is sent to a command that changes nothing", r.name)
 		}
 		if r.readOnly && (r.changes || r.secret || r.mayWait) {
 			t.Errorf("%s: read-only but changes, holds a secret or waits", r.name)
@@ -49,7 +49,7 @@ func TestTableShape(t *testing.T) {
 	if got := names(func(r commandSpec) bool { return r.internal }); !slices.Equal(got, []string{"get-response"}) {
 		t.Errorf("internal rows: %v", got)
 	}
-	if got := names(func(r commandSpec) bool { return r.secret }); !slices.Equal(got, []string{"verify-user", "verify-admin", "change-user-pin", "change-admin-pin"}) {
+	if got := names(func(r commandSpec) bool { return r.secret }); !slices.Equal(got, []string{"verify-user", "verify-admin", "change-user-pin", "change-admin-pin", "load-decryption-key"}) {
 		t.Errorf("secret rows: %v", got)
 	}
 	if got := names(func(r commandSpec) bool { return r.mayWait }); !slices.Equal(got,
@@ -76,7 +76,8 @@ func TestNeverSent(t *testing.T) {
 		{"activate", apdu.Command{INS: 0x44}},
 		{"reset retry counter with the Admin PIN", apdu.Command{INS: 0x2C, P1: 0x02, P2: 0x81, Data: make([]byte, 16)}},
 		{"reset retry counter with the code", apdu.Command{INS: 0x2C, P1: 0x00, P2: 0x81, Data: make([]byte, 16)}},
-		{"key import", apdu.Command{INS: 0xDB, P1: 0x3F, P2: 0xFF, Data: make([]byte, 40)}},
+		{"key import in plain data", apdu.Command{INS: 0xDB, P1: 0x3F, P2: 0xFF, Data: make([]byte, 40)}},
+		{"key import of another list", apdu.Command{INS: 0xDB, P1: 0x3F, P2: 0xFF}.WithSecretData(apdu.NewSecret(make([]byte, 44)))},
 		{"key import data object", apdu.Command{INS: 0x4D, Data: make([]byte, 40)}},
 		{"decipher", apdu.Command{INS: 0x2A, P1: 0x80, P2: 0x86, Data: make([]byte, 100)}},
 		{"get challenge", apdu.Command{INS: 0x84, Le: 8}},
