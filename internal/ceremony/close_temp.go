@@ -59,14 +59,15 @@ func readableName(name string) bool {
 	return fsx.CheckName(name) == nil
 }
 
-// lookAtTemporaryNames lists what stands under a temporary name directly in trust/ and directly in the folder of the ceremony that is closed: for a folder, each
+// lookAtTemporaryNames lists what stands under a temporary name directly in trust/, directly in the folder of the ceremony that is closed and directly in
+// the folders of more: for a folder, each
 // file directly in it; for a file, the file itself. Each plain file gets its path and its SHA-256. A link is not followed ("a link, not read"), a folder inside is not
 // walked ("a folder, not looked into"), a file larger than [maxTempFileBytes] is not read, and at most [maxTempLines] lines are made; the rest is counted in more.
 // Nothing is written. A folder that does not exist has none. A trust/ that cannot be listed is trustUnknown, and a folder of the ceremony that cannot be listed gives
 // no line.
-func lookAtTemporaryNames(fsys fsx.FS, ceremony string) tempLook {
+func lookAtTemporaryNames(fsys fsx.FS, ceremony string, more ...string) tempLook {
 	var out tempLook
-	for _, dir := range []string{trustDir, historyDir + "/" + ceremony} {
+	for _, dir := range append([]string{trustDir, historyDir + "/" + ceremony}, more...) {
 		ents, err := fsx.ReadDir(fsys, dir)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):

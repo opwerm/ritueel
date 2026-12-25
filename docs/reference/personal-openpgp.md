@@ -87,17 +87,19 @@ Everything else is planned: `ritueel apply` renews the binding when it is due, 6
 
 ### The ceremony of a day-to-day subkey
 
-Built: the plan and the binding. Not built: the birth, the back-signature, the attestation and the run. `apply` does this in one ceremony, in this order:
+Built: the plan and the run of the engine. Not built: the command does not run it yet, and `ritueel apply` without `--plan-only` refuses such a plan. The run does this in one ceremony, in this order:
 
 - **The plan** holds the card's serial and slot, the creation time of the subkey, the validity of the binding and the number of touches. The subkey is a birth, so the binding is a derived signature ([record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md)). The person confirms by typing the first eight characters of the plan digest, as always.
-- **The birth.** The attempt is written; the card makes the key on its OpenPGP applet and the back-signature, after the user PIN is verified at the terminal.
-- **The attestation.** The card's attestation of the key is read with the maker's command (`80 FB 01 00` on a YubiKey) and checked against the attestation bundle ([cards](/reference/cards/#the-attestation-bundle)). The extensions of the certificate are read and held to the subkey and to the card file, as for [a request from a card](/reference/hand-off-contract/#openpgp-card). The attestation says nothing of a PIN rule, so none is enforced from it.
-- **The binding.** The primary's key file is opened as [record 0002](../decisions/0002-where-a-key-lives.md) says, and the primary binds the subkey. The fingerprint is shown first.
+- **The checks.** Before the person confirms, the card is held to the serial of the plan, and each slot to what the plan says of it. After the confirmation the primary's key file is opened as [record 0002](../decisions/0002-where-a-key-lives.md) says, then the PINs are asked once.
+- **The birth.** The attempt is written; the card makes each key on its OpenPGP applet, and a line of the journal of births is written before the next one.
+- **The attestation.** The card's attestation of the key is read with the maker's command (`80 FB 01 00` on a YubiKey) and checked against the attestation bundle ([cards](/reference/cards/#the-attestation-bundle)). The extensions of the certificate are read and held to the subkey and to the card file, as for [a request from a card](/reference/hand-off-contract/#openpgp-card). The attestation says nothing of a PIN rule, so none is enforced from it. A key whose proof fails signs nothing.
+- **The back-signature and the request.** The new key signs its back-signature, and the request and the proof are written into `requests/<name>/`.
+- **The binding.** The primary binds the subkey. The fingerprint is shown first.
 
   The binding itself is built, and a ceremony that adds [a subkey made elsewhere](/reference/personal-openpgp/#adding-a-subkey-made-elsewhere) uses it. The primary may be RSA-4096, Ed25519 or P-384; the subkey is P-384. The primary signs with its own algorithm and SHA-384, and the subpackets are those of [the contract](/reference/hand-off-contract/#what-comes-back). The subkey ends 13 calendar months after the ceremony. The subkey and its binding are added at the end of the certificate, and every byte before them stays. A certificate of another primary is refused, and so is one that already has the key as a subkey, revoked or not.
 - **The end.** ritueel checks the result, writes the certificate, and writes the ceremony record last.
 
-Also decided and not built ([record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md), rules 10 and 19):
+The run also holds to these ([record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md), rules 10 and 19):
 
 - Each PIN of the day-to-day card has at least two tries left before the ceremony. A rehearsal card counts the same.
 - After a stopped run is closed, a saved key with its complete request is bound by the next run. No new key is made, and the proof is checked again.

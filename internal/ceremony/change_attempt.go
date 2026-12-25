@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"ritueel.id/ritueel/internal/ceremony/files"
+	"ritueel.id/ritueel/internal/daycard"
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/history"
 	"ritueel.id/ritueel/internal/jsonset"
@@ -31,6 +32,9 @@ type changeProgress struct {
 	setDir      string
 	recordTried bool
 	recorded    bool
+	// slots says what the slot of each birth of the plan may hold, once the births began; requests are the names of the requests whose write was tried.
+	slots    []string
+	requests []string
 }
 
 // runChange is the run of a change: [run.prepareChange], and then the attempt, the look at the history ([run.lookAgain]), the make step, the journals, the
@@ -117,6 +121,16 @@ func (r *run) makeChangeCounted(prep *changePrep, trace Trace) (*ChangeMade, err
 		return nil, r.changeStop(StepChangeSign, err)
 	}
 	m.held = held
+	var births []MadeBirth
+	var birthLines [][]byte
+	if prep.card != nil {
+		var step string
+		births, birthLines, step, err = r.makeCardKeys(prep, trace, m)
+		r.wrote.lines, r.wrote.lineMaybe = len(m.lines), m.cut
+		if err != nil {
+			return nil, r.changeStop(step, err)
+		}
+	}
 	made, err := makeChange(r.ctx, m, prep.op, prep.key)
 	r.wrote.lines, r.wrote.lineMaybe = len(m.lines), m.cut
 	if err != nil {
@@ -125,6 +139,10 @@ func (r *run) makeChangeCounted(prep *changePrep, trace Trace) (*ChangeMade, err
 			step = StepChangeCertificate
 		}
 		return nil, r.changeStop(step, err)
+	}
+	if births != nil {
+		made.Births, made.BirthJournal = births, JournalRead{Lines: birthLines}
+		made.Checked = append(made.Checked, checkedCardKeys)
 	}
 	return made, nil
 }
@@ -161,10 +179,35 @@ func CheckChangeJournals(p *PlanOut, made *ChangeMade, births, signatures Journa
 		return bad("plan", "is not the plan of a change of the adopted key, or nothing was made")
 	case len(births.Partial) != 0 || len(signatures.Partial) != 0:
 		return bad("journal", "ends in a half line")
-	case len(births.Lines) != 0:
+	case len(p.CardBirths) == 0 && len(births.Lines) != 0:
 		return bad("births.jsonl", "holds %d lines, and a change gives birth to no key", len(births.Lines))
+	case len(births.Lines) != len(p.CardBirths) || len(made.Births) != len(p.CardBirths) || len(made.BirthJournal.Lines) != len(p.CardBirths):
+		return bad("births.jsonl", "does not hold one line for each of the %d births of the plan", len(p.CardBirths))
 	case !sameSignatures(planned, made.Signatures) || len(signatures.Lines) != len(planned) || len(made.Journal.Lines) != len(planned):
 		return bad("signatures.jsonl", "does not hold one line for each of the %d signatures of the plan", len(planned))
+	}
+	// the new keys that signed, by the name of their request
+	newKeys := map[string]string{}
+	var held map[string]bool // the public keys of the subkeys of the new certificate
+	if len(p.CardBirths) > 0 {
+		var err error
+		if held, err = boundKeys(made.Certificate); err != nil {
+			return artifactCause(art, "births.jsonl", err, "the new certificate cannot be read")
+		}
+	}
+	for i, raw := range births.Lines {
+		l, err := files.ReadBirthLine(raw)
+		if err != nil {
+			return artifactCause(art, "births.jsonl", err, "the line %d is not a line of the form that ritueel writes", i+1)
+		}
+		b, m := p.CardBirths[i], made.Births[i]
+		if l.Label != b.Label || l.Purpose != b.Purpose || l.Store != b.Store || l.Place != b.Place || l.PublicKeySHA256 != m.PublicKeySHA256 || !held[l.PublicKeySHA256] {
+			return bad("births.jsonl", "the line %d is not the key of the plan that was bound", i+1)
+		}
+		if !bytes.Equal(raw, made.BirthJournal.Lines[i]) {
+			return bad("births.jsonl", "the line %d is not the line that was written", i+1)
+		}
+		newKeys[m.Request] = m.Fingerprint
 	}
 	for i, raw := range signatures.Lines {
 		l, err := files.ReadSignatureLine(raw)
@@ -172,7 +215,11 @@ func CheckChangeJournals(p *PlanOut, made *ChangeMade, births, signatures Journa
 			return artifactCause(art, "signatures.jsonl", err, "the line %d is not a line of the form that ritueel writes", i+1)
 		}
 		m := made.Signatures[i]
-		if l.N != m.N || l.Kind != m.Kind || l.Key != m.Key || m.Key != p.changeKey().fingerprint || l.SignatureSHA256 != m.SignatureSHA256 || !isPin(m.SignatureSHA256) {
+		signer := p.changeKey().fingerprint
+		if m.Kind == files.KindSubkeyBackSignature {
+			signer = newKeys[m.Subject]
+		}
+		if l.N != m.N || l.Kind != m.Kind || l.Key != m.Key || signer == "" || m.Key != signer || l.SignatureSHA256 != m.SignatureSHA256 || !isPin(m.SignatureSHA256) {
 			return bad("signatures.jsonl", "the line %d is not the signature that was made", i+1)
 		}
 		if !bytes.Equal(raw, made.Journal.Lines[i]) {
@@ -185,7 +232,11 @@ func CheckChangeJournals(p *PlanOut, made *ChangeMade, births, signatures Journa
 // writeChangeTranscript prints the checks that passed and what is written next, and writes what was printed. No line is printed from here to the record.
 func (r *run) writeChangeTranscript(made *ChangeMade) error {
 	r.console.Err("checked: %s", strings.Join(made.Checked, ", "))
-	r.console.Err("writes: %s", strings.Join(changeWrites(*r.plan.Plan.TrustSequence, made.Fingerprint, nil), ", "))
+	var born []PlanSubkey
+	if r.plan.Binds() {
+		born = r.plan.Bindings.born()
+	}
+	r.console.Err("writes: %s", strings.Join(changeWrites(*r.plan.Plan.TrustSequence, made.Fingerprint, born), ", "))
 	tb, err := r.console.Transcript()
 	if err != nil {
 		return err
@@ -305,7 +356,7 @@ func (r *run) changeSelfCheck(made *ChangeMade, rb []byte) (*Done, error) {
 		Records:       rep.Records,
 		EndLine:       rep.EndLine(),
 	}
-	r.changeSummary(done)
+	r.changeSummary(done, made.Births)
 	return done, nil
 }
 
@@ -319,12 +370,18 @@ func notNever(end string) string {
 
 // changeSummary prints what the run did, after the record; these lines are not in the transcript. The last line, on standard output, is the end line of
 // the history.
-func (r *run) changeSummary(done *Done) {
+func (r *run) changeSummary(done *Done, births []MadeBirth) {
 	r.console.Err("ceremony %s is recorded: %s, digest %s", done.Ceremony, done.RecordPath, done.RecordSHA256)
 	r.console.Err("trust set %s, sequence %d: the certificate of the key and its armoured form; the trust set before it stays", done.TrustSet, done.TrustSequence)
 	if r.plan.Binds() {
 		for _, s := range r.plan.Bindings.Subkeys {
-			r.console.Err("subkey %s, for the delegation %s: capability %s, ends %s", s.Fingerprint, jsonset.EscapeExact(s.Delegation), s.Capability, s.Ends)
+			fingerprint := s.Fingerprint
+			for _, b := range births {
+				if b.Request == s.Request && s.Fingerprint == "" {
+					fingerprint = b.Fingerprint
+				}
+			}
+			r.console.Err("subkey %s, for the delegation %s: capability %s, ends %s", fingerprint, jsonset.EscapeExact(s.Delegation), s.Capability, s.Ends)
 		}
 	}
 	r.console.Err("nothing was published, the key directory was only read, and your own OpenPGP program was not touched")
@@ -382,6 +439,43 @@ func (r *run) probeChange(w *changeProgress) {
 	}
 }
 
+// requestWords says which requests of the new keys stand in requests/ after a stop.
+func (r *run) requestWords(w *changeProgress) string {
+	if len(w.requests) == 0 {
+		return "no request of a new key was written"
+	}
+	var parts []string
+	for _, name := range w.requests {
+		dir := "requests/" + jsonset.EscapeExact(name) + "/"
+		_, err := fsx.ReadDir(r.in.Writer.FS, "requests/"+name)
+		switch {
+		case err == nil:
+			parts = append(parts, dir+" stands")
+		case errors.Is(err, fs.ErrNotExist):
+			parts = append(parts, dir+" does not stand")
+		default:
+			parts = append(parts, dir+" may or may not stand")
+		}
+	}
+	return strings.Join(parts, ", ")
+}
+
+// cardWords says which slot of the card may hold a new key, and which requests stand.
+func (r *run) cardWords(w *changeProgress) string {
+	if len(w.slots) == 0 {
+		return ""
+	}
+	var parts []string
+	for i, left := range w.slots {
+		_, _, slot := slotIndex(r.plan.CardBirths[i].Place)
+		if left == "" {
+			left = daycard.LeftUnchanged.String()
+		}
+		parts = append(parts, "in the "+slot+" slot of the card: "+left)
+	}
+	return "; " + strings.Join(parts, "; ") + "; " + r.requestWords(w)
+}
+
 // changeStands says what stands in the bundle after a stop.
 func (r *run) changeStands(step string, w *changeProgress) string {
 	name := "history/" + jsonset.EscapeExact(r.plan.Name)
@@ -398,20 +492,26 @@ func (r *run) changeStands(step string, w *changeProgress) string {
 	case w.recorded:
 		return name + " holds the whole ceremony, and its record closes the attempt; the trust set " + w.setDir + " stands"
 	}
-	words := name + " holds an attempt that is open, and its journal of signatures lists " + plural(int64(w.lines), "signature", "signatures") + " of the adopted key"
+	words := name + " holds an attempt that is open, and its journal of signatures lists " + plural(int64(w.lines), "signature", "signatures")
+	// the back signatures of new keys are not signatures of the adopted key
+	makes := r.plan.MakesKeys()
+	if !makes {
+		words += " of the adopted key"
+	}
 	if w.lineMaybe {
 		words += ", and the line of one more may stand"
 	}
 	if w.transcript {
 		words += "; transcript.txt may stand"
 	}
+	words += r.cardWords(w)
 	switch {
 	case w.recordTried:
 		return words + "; the trust set " + w.setDir + " stands, and record.json may or may not stand"
 	case w.set:
 		return words + "; the trust set " + w.setDir + " stands, and no record lists it, so it is not trust"
 	}
-	if w.lines > 0 || w.lineMaybe {
+	if (w.lines > 0 || w.lineMaybe) && !makes {
 		words += "; the signatures themselves are in no file of the bundle but, at most, a temporary folder in trust/ that nothing reads"
 	}
 	return words + "; " + none
@@ -427,6 +527,9 @@ func (r *run) changeGoOn(w *changeProgress) string {
 		closing += ", which lists the trust set that stands and keeps its number out of use"
 	}
 	closing += "; the same plan is never run again, and once the attempt is closed, " + again
+	if len(w.slots) > 0 {
+		closing += "; a request that stands is bound with no new key, and a half-made key on the card is named by the next plan and replaced"
+	}
 	switch {
 	case w.recorded:
 		return "the ceremony has its record: run ritueel check history and read what it says before this bundle is used"

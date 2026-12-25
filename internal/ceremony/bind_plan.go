@@ -36,6 +36,8 @@ type boundPlan struct {
 	key    *openpgp.ForeignKey
 	// extend is the extension of the key that is signed first, nil when the key is not extended.
 	extend *extensionPlan
+	// born is what the binding of each key that a card made is signed from, by its place in the subkeys of the plan; the run fills it.
+	born map[int]bornSubkey
 }
 
 // MakeBindingPlan builds the plan of a ceremony that binds subkeys, made elsewhere, under the adopted key, from a Found that [Find] made with the change
@@ -97,7 +99,7 @@ func makeBindingPlan(ctx context.Context, f *Found, in ChangeInputs, env Env) (*
 	for _, w := range f.Wanted {
 		doc.Wanted = append(doc.Wanted, files.FileRef{Path: w.Path, SHA256: files.Digest(w.Data)})
 	}
-	out := &boundPlan{key: fk}
+	out := &boundPlan{key: fk, born: map[int]bornSubkey{}}
 	var needed time.Time // the end of the subkey that ends last
 	var backs []BindSignature
 	for _, b := range f.binds {
@@ -244,9 +246,18 @@ func planOneBinding(ctx context.Context, f *Found, b bindWanted, in ChangeInputs
 // as the one primary, at the time of the ceremony. The evidence of a key on a card is held to the serial number of the card file that the delegation names,
 // and to the touch setting that the delegation asks for, when it asks for one.
 func checkBindRequest(ctx context.Context, s *wanted.Settings, b bindWanted, in ChangeInputs, fk *openpgp.ForeignKey, t time.Time) (handoff.Verdict, error) {
-	primary, err := openpgp.AdoptedPrimaryKey(fk)
+	checker, err := bindChecker(s, b, in, fk, t)
 	if err != nil {
 		return handoff.Verdict{}, err
+	}
+	return checker.Check(ctx, b.request)
+}
+
+// bindChecker is the checker of one delegation: the policy of the bundle, the delegation and the adopted key, at the time t.
+func bindChecker(s *wanted.Settings, b bindWanted, in ChangeInputs, fk *openpgp.ForeignKey, t time.Time) (*handoff.Checker, error) {
+	primary, err := openpgp.AdoptedPrimaryKey(fk)
+	if err != nil {
+		return nil, err
 	}
 	policy := handoff.Policy{MinFirmware: s.Policy.MinFirmware, ValidityMonths: s.Policy.ValidityMonths}
 	for _, store := range s.Policy.Stores {
@@ -256,17 +267,13 @@ func checkBindRequest(ctx context.Context, s *wanted.Settings, b bindWanted, in 
 		policy.PINPolicies = append(policy.PINPolicies, handoff.PINPolicy(p))
 	}
 	d := b.delegation
-	checker, err := handoff.New(handoff.Config{
+	return handoff.New(handoff.Config{
 		Policy:     policy,
 		Delegation: &handoff.Delegation{Name: d.Name, Type: handoff.Type(d.Type), Root: d.Root, Capability: d.Capability, CardSerial: b.card.SerialKey(), Touch: d.Touch},
 		Adopted:    primary,
 		Evidence:   in.Evidence,
 		Now:        func() time.Time { return t },
 	})
-	if err != nil {
-		return handoff.Verdict{}, err
-	}
-	return checker.Check(ctx, b.request)
 }
 
 // requestPath is the path in the bundle of a file of a request.

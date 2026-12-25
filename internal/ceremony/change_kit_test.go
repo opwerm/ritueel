@@ -59,6 +59,8 @@ type cgW struct {
 	lineHook  func() error
 	ctx       context.Context
 	cancel    context.CancelFunc
+	// ride adds to the input of a run what a test gives it beside the kit: a card, its PINs, the verifiers.
+	ride func(*ceremony.RunIn)
 }
 
 func cgNew(t testing.TB) *cgW {
@@ -204,7 +206,11 @@ func (w *cgW) plan() (*ceremony.PlanOut, *ceremony.Found, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	p, err := ceremony.MakeBindingPlan(context.Background(), found, ceremony.ChangeInputs{}, w.env(""))
+	var in ceremony.RunIn
+	if w.ride != nil {
+		w.ride(&in)
+	}
+	p, err := ceremony.MakeBindingPlan(context.Background(), found, in.Change, w.env(""))
 	return p, found, err
 }
 
@@ -258,6 +264,9 @@ func (w *cgW) run(p *ceremony.PlanOut, found *ceremony.Found) (*ceremony.Done, e
 	}
 	if found != nil {
 		in.Wanted = found.Wanted
+	}
+	if w.ride != nil {
+		w.ride(&in)
 	}
 	return ceremony.Run(w.ctx, in)
 }

@@ -467,6 +467,10 @@ func requestNames(fsys fsx.FS) ([]string, error) {
 	}
 	names := make([]string, 0, len(ents))
 	for _, e := range ents {
+		// what a write that was cut left under a temporary name is no part of the bundle (record 0006, rule 45)
+		if fsx.HasTempPrefix(e.Name()) {
+			continue
+		}
 		if err := fsx.CheckName(e.Name()); err != nil {
 			return nil, fmt.Errorf("the name %s under requests/ is not a plain name, and nothing was written: %w", jsonset.EscapeExact(e.Name()), err)
 		}

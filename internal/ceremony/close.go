@@ -157,6 +157,8 @@ type closeFacts struct {
 	labels    []string
 	// trustTemp is what the look at trust/ found: a name there that starts with the temporary prefix of the writer, which every reader of the bundle skips.
 	trustTemp standing
+	// born are the births of the plan of a change, with what the folder of each request shows ([readCloseBirths]).
+	born []closeBirth
 	// temp is what the look at the names under a temporary name found, with the digests of the files.
 	temp tempLook
 }
@@ -200,7 +202,8 @@ func Close(ctx context.Context, in CloseIn) (*CloseDone, error) {
 	if err := setStands(fsys, st, facts); err != nil {
 		return nil, err
 	}
-	facts.temp = lookAtTemporaryNames(fsys, name)
+	facts.born = readCloseBirths(fsys, facts)
+	facts.temp = lookAtTemporaryNames(fsys, name, closeLooksAt(facts.born)...)
 	switch {
 	case facts.temp.trustUnknown:
 		facts.trustTemp = standsUnknown
@@ -352,7 +355,11 @@ func sameShown(fsys fsx.FS, again *history.Inspection, name string, was *closeFa
 			return false
 		}
 	}
-	t := lookAtTemporaryNames(fsys, name)
+	born := readCloseBirths(fsys, now)
+	if !slices.Equal(born, was.born) {
+		return false
+	}
+	t := lookAtTemporaryNames(fsys, name, closeLooksAt(born)...)
 	return slices.Equal(t.lines, was.temp.lines) && t.more == was.temp.more && t.trust == was.temp.trust && t.trustUnknown == was.temp.trustUnknown
 }
 
