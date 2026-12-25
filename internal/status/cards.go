@@ -31,7 +31,7 @@ func (r *Result) judgeCards(st *personalstate.State) {
 	held, err := openpgp.ParseHeldDigest(st.CertificateSHA256)
 	ok := false
 	if err == nil {
-		_, _, ok, err = openpgp.CertificateEncryptionKey(st.Certificate, held, current.Fingerprint, false)
+		_, _, _, ok, err = openpgp.CertificateEncryptionKey(st.Certificate, held, current.Fingerprint, false)
 	}
 	if err != nil || !ok {
 		r.add(Alert, KindRoot, NameEncryptionKeyNotInCertificate, nil, time.Time{})

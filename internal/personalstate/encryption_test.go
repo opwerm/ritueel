@@ -161,7 +161,68 @@ type ekLoad struct {
 	card, serial string
 	setup        int64
 	key          files.LoadKey
-	replaces     *files.LoadKey
+	replaces     []files.LoadKey
+}
+
+// stoppedLoad is a load that stopped after its attempt, and its closing record.
+func (b *ekBundle) stoppedLoad(l ekLoad) {
+	b.t.Helper()
+	folder := b.folder("apply")
+	if l.serial == "" {
+		l.serial = "123"
+	}
+	plan := &files.Plan{
+		Version: 1, Ceremony: folder, Command: files.CommandApply, Applies: ekChange(files.ChangeLoadEncryptionKey, "cards/"+l.card),
+		LastRecordSHA256: b.end, CardLoad: &files.CardLoad{Card: l.card, Serial: l.serial, Generation: max(l.setup, 1), Touch: "on", Key: l.key},
+	}
+	planBytes, err := plan.Canonical()
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	attempt, err := (&files.Attempt{Version: 1, Ceremony: folder, PlanSHA256: files.Digest(planBytes)}).Canonical()
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	b.put("history/"+folder+"/plan.json", planBytes)
+	b.put("history/"+folder+"/attempt.json", attempt)
+	closing := b.folder("close")
+	b.record(closing, &files.Record{
+		Version: 1, Ceremony: closing, Command: files.CommandClose, Outcome: files.OutcomeClosed, PrevRecordSHA256: b.end,
+		Artifacts: []files.FileRef{},
+		Closes:    &files.Closes{Ceremony: folder, AttemptSHA256: files.Digest(attempt), Reason: "the run stopped"},
+	})
+}
+
+// The keys that a card may hold are those of every load of it, completed or stopped, across its set-ups, the newest first and each once.
+func TestTheOlderKeysThatACardMayHold(t *testing.T) {
+	b := ekNew(t)
+	b.made(ekRun{n: 1})
+	b.completed(suRun{file: suFile{"daily", 1}})
+	older := func(serial string, want ...ekBackup) {
+		t.Helper()
+		var keys []files.LoadKey
+		for _, n := range want {
+			keys = append(keys, n.key(1))
+		}
+		if got := b.read().OlderOf("daily", serial); !slices.Equal(got, keys) {
+			t.Errorf("serial %s: %+v, want backups %v", serial, got, want)
+		}
+	}
+	older("123")
+	b.loaded(ekLoad{card: "daily", key: ekBackup(1).key(1)})
+	older("123") // the current key
+	b.made(ekRun{n: 2})
+	older("123", 1)
+	b.stoppedLoad(ekLoad{card: "daily", key: ekBackup(2).key(1)})
+	b.made(ekRun{n: 3})
+	older("123", 2, 1)
+	older("456")
+	b.completed(suRun{file: suFile{"daily", 2}, gen: 2})
+	older("123", 2, 1) // a new set-up takes no key off a card
+	b.loaded(ekLoad{card: "daily", setup: 2, key: ekBackup(1).key(1)})
+	older("123", 2, 1) // the order is that of the keys, and each stands once
+	b.made(ekRun{n: 4})
+	older("123", 2, 1) // a key that no load named is not one that the card may hold
 }
 
 func (b *ekBundle) loaded(l ekLoad) {
@@ -263,7 +324,7 @@ func TestWhatEachCardWasLoadedWith(t *testing.T) {
 	b.loaded(ekLoad{card: "spare", key: ekBackup(1).key(1)})
 	b.made(ekRun{n: 2})
 	old := ekBackup(1).key(1)
-	b.loaded(ekLoad{card: "spare", key: ekBackup(2).key(1), replaces: &old})
+	b.loaded(ekLoad{card: "spare", key: ekBackup(2).key(1), replaces: []files.LoadKey{old}})
 
 	want := func(f *personalstate.Facts, card, serial string, n ekBackup, setup int64) {
 		t.Helper()
@@ -298,7 +359,7 @@ func TestWhatEachCardWasLoadedWith(t *testing.T) {
 }
 
 func TestTheEncryptionKeysThatDoNotFollow(t *testing.T) {
-	loadedWith := func(key files.LoadKey, replaces *files.LoadKey) func(b *ekBundle) {
+	loadedWith := func(key files.LoadKey, replaces []files.LoadKey) func(b *ekBundle) {
 		return func(b *ekBundle) { b.loaded(ekLoad{card: "daily", key: key, replaces: replaces}) }
 	}
 	unknown := ekBackup(9).key(1)
@@ -327,7 +388,7 @@ func TestTheEncryptionKeysThatDoNotFollow(t *testing.T) {
 			loadedWith(unknown, nil)(b)
 		}, personalstate.ErrLoadNotABackup},
 		"a load of another generation": {loadedWith(ekBackup(1).key(2), nil), personalstate.ErrLoadNotABackup},
-		"a load that replaces a key that no make left": {loadedWith(ekBackup(1).key(1), &unknown),
+		"a load that replaces a key that no make left": {loadedWith(ekBackup(1).key(1), []files.LoadKey{unknown}),
 			personalstate.ErrLoadNotABackup},
 	}
 	for name, c := range cases {

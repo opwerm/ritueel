@@ -1,6 +1,7 @@
 package ceremony
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -112,6 +113,7 @@ func (s *setupRun) attemptAndSet() (*Done, error) {
 	}
 	w.attempt = written
 	if err := s.lookAgainSetup(); err != nil {
+		w.overtaken = errors.Is(err, errBundleChanged)
 		return nil, s.stopSetup(StepLookAgain, err)
 	}
 	if s.s.Finishes == nil {
@@ -127,22 +129,31 @@ func (s *setupRun) attemptAndSet() (*Done, error) {
 	return s.recordSetup()
 }
 
+// errBundleChanged marks a look at the bundle that found it other than this run left it. A read that failed is not marked: it does not say that.
+var errBundleChanged = errors.New("ceremony: the bundle is not as this run left it")
+
 // lookAgainSetup is [run.lookAgain] for a plan with no root and no trust set, a set-up or a load: no other attempt is open and the history did not move.
-func (s *run) lookAgainSetup() error {
-	insp, err := history.Inspect(s.ctx, s.in.Writer.FS)
+func (s *run) lookAgainSetup() error { return s.lookAgainSetupIn(s.ctx) }
+
+// lookBeforeRecord is the same look just before the record is written, after the card was changed: a cancelled run is not looked at any more, and the
+// record of what the card holds must not follow a close of the attempt.
+func (s *run) lookBeforeRecord() error { return s.lookAgainSetupIn(context.WithoutCancel(s.ctx)) }
+
+func (s *run) lookAgainSetupIn(ctx context.Context) error {
+	insp, err := history.Inspect(ctx, s.in.Writer.FS)
 	if err != nil {
 		return err
 	}
 	for _, n := range insp.Unfinished {
 		if n != s.plan.Name {
-			return ownf("another attempt is open in history/%s", jsonset.EscapeExact(n))
+			return ownErr(errBundleChanged, "another attempt is open in history/%s", jsonset.EscapeExact(n))
 		}
 	}
 	switch {
 	case !insp.Report.Clean() || insp.State == nil:
-		return ownf("the history of the bundle does not hold now: run ritueel check history and read what it says")
+		return ownErr(errBundleChanged, "the history of the bundle does not hold now: run ritueel check history and read what it says")
 	case insp.State.End != s.plan.Plan.LastRecordSHA256:
-		return ownf("the history moved since the plan was made: its end is not the record that the plan names")
+		return ownErr(errBundleChanged, "the history moved since the plan was made: its end is not the record that the plan names")
 	}
 	return nil
 }
@@ -221,7 +232,7 @@ func (s *setupRun) beforeTheChange() error {
 		return err
 	}
 	if err := s.lookAgainSetup(); err != nil {
-		s.wroteSetup.overtaken = s.ctx.Err() == nil
+		s.wroteSetup.overtaken = errors.Is(err, errBundleChanged)
 		return err
 	}
 	return nil
@@ -386,6 +397,9 @@ func (s *setupRun) setupGoOn(step string, w *setupProgress) string {
 	const again = "run ritueel apply again"
 	closing := "close the attempt with ritueel close " + name + " --reason \"<why>\", and then " + again
 	switch {
+	case w.overtaken && w.card == cardHasNew:
+		return "another command changed the bundle while the card was changed: the card has the Admin PIN of " + path + ", so keep that file and its passphrase; " +
+			"run ritueel check history and read what it says; then run ritueel status, close the attempt of this run if it is still open, and " + again
 	case w.overtaken:
 		late := ""
 		if s.s.Finishes == nil {

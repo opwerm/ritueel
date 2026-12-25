@@ -27,9 +27,9 @@ import (
 // No key directory, key store or main key has a part in it. The order:
 //
 //  1. the plan is made again from the bundle and must be the same, byte for byte;
-//  2. the backup, the sealed file of the card and, when the card holds an older key, the old backup are read and held to their digests;
-//  3. the card is opened and checked, with reads only;
-//  4. the plan is shown and confirmed;
+//  2. the backup and the sealed file of the card are read and held to their digests;
+//  3. the card is opened and checked, with reads only; when it holds one of the older keys of the plan, the backup of that key, and of no other, is read;
+//  4. the plan is shown, with what the card holds, and confirmed;
 //  5. the files are opened with their passphrases; no private key stays in memory while a question is asked;
 //  6. the plan folder of a direct apply is written, and the state of the bundle is judged again.
 //
@@ -61,10 +61,13 @@ type loadRun struct {
 	key    *personalstate.State
 	loader *daycard.Loader
 	sess   daycard.LoadSession
-	// card is what the card is given, with the public keys of the certificate.
-	card daycard.LoadKey
+	// card is what the card is given, with the public keys of the certificate, and state what the check of the card found.
+	card  daycard.LoadKey
+	state daycard.LoadState
+	// older is the key of the plan that the card holds and the load overwrites, nil when the card holds none of them.
+	older *files.LoadKey
 
-	// backup and old are the bytes of the backups, old nil when nothing is replaced, and sealed those of the sealed file of the card.
+	// backup and old are the bytes of the backups of the loaded key and of older, old nil when older is, and sealed those of the sealed file of the card.
 	backup, old, sealed []byte
 	sealedPath          string
 
@@ -146,6 +149,7 @@ func (s *loadRun) prepare() error {
 	if err := s.show(); err != nil {
 		return err
 	}
+	s.sayHolds()
 	s.limitShown = false // the words of a load hold no accepted limit
 	if err := s.confirm(); err != nil {
 		return err
@@ -294,12 +298,37 @@ func (s *loadRun) readFiles() error {
 		return err
 	}
 	s.sealedPath = current.Path
-	if old := s.l.Replaces; old != nil {
-		if s.old, err = s.readBackup(old.Sealed); err != nil {
-			return oldUnopened(old.Sealed.Path, "is missing or is not the file that its record lists")
-		}
+	return nil
+}
+
+// readOlder reads the backup of the older key that the card was found to hold. The backups of the other keys of the plan are not read.
+func (s *loadRun) readOlder() error {
+	if s.state.Holds != daycard.DecryptionReplaced {
+		return nil
+	}
+	if s.state.Replaced < 0 || s.state.Replaced >= len(s.l.Replaces) {
+		return ownf("the card holds a key that the plan does not name; nothing was written")
+	}
+	s.older = &s.l.Replaces[s.state.Replaced]
+	var err error
+	if s.old, err = s.readBackup(s.older.Sealed); err != nil {
+		return oldUnopened(s.older.Sealed.Path, "is missing or is not the file that its record lists")
 	}
 	return nil
+}
+
+// sayHolds says what the card holds, before the plan is confirmed.
+func (s *loadRun) sayHolds() {
+	switch {
+	case s.older != nil:
+		s.console.Err("the card holds the older key %s, generation %d: the load overwrites it", jsonset.EscapeExact(s.older.Fingerprint), s.older.Generation)
+		s.console.Err("after it the card does not open old mail of that key: that needs the backup %s in GnuPG, which must open now, "+
+			"or nothing is sent to the card", jsonset.EscapeExact(s.older.Sealed.Path))
+	case s.state.Holds == daycard.DecryptionWanted:
+		s.console.Err("the card holds the key that is loaded already: it is not sent again")
+	default:
+		s.console.Err("the card holds no key in its decryption slot")
+	}
 }
 
 // loadCardError is [cardError] with the refusals of a load.
@@ -320,7 +349,11 @@ func (s *loadRun) openLoadCard(settings *wanted.Settings) error {
 	if err != nil {
 		return ownErr(err, "the serial number of the card of the plan is not one of a card; nothing was written")
 	}
-	point, created, err := heldPublic(s.key, s.l.Key, false)
+	now, err := s.in.Env.now()
+	if err != nil {
+		return err
+	}
+	point, created, err := heldPublic(s.key, s.l.Key, false, now)
 	if err != nil {
 		return err
 	}
@@ -329,10 +362,12 @@ func (s *loadRun) openLoadCard(settings *wanted.Settings) error {
 		return ownf("the fingerprint of the plan is not one of a key; nothing was written")
 	}
 	s.card = daycard.LoadKey{Public: point, Fingerprint: [20]byte(fingerprint), Created: created, Touch: cardTouch(s.l.Touch)}
-	if old := s.l.Replaces; old != nil {
-		if s.card.Replaces, _, err = heldPublic(s.key, *old, true); err != nil {
+	for _, old := range s.l.Replaces {
+		public, _, err := heldPublic(s.key, old, true, now)
+		if err != nil {
 			return err
 		}
+		s.card.Replaces = append(s.card.Replaces, public)
 	}
 	var sess daycard.Session
 	if err := guardCard(func() (e error) { sess, e = s.in.OpenCard(s.ctx, serial); return e }); err != nil {
@@ -354,7 +389,8 @@ func (s *loadRun) openLoadCard(settings *wanted.Settings) error {
 	if olderThan(state.Firmware, settings.Policy.MinFirmware) {
 		return refused(ReasonFirmwareOld, "the firmware of the card is older than the policy of the bundle asks for")
 	}
-	return nil
+	s.state = state
+	return s.readOlder()
 }
 
 // errBackupPassphrase marks a passphrase that did not open a backup.
@@ -383,37 +419,48 @@ func (s *loadRun) openBackup(pass, data []byte, key files.LoadKey) (apdu.Secret,
 // askBackupPassphrase asks for the passphrase of a backup until it opens it, three times at most. It returns the passphrase, which the caller wipes, and
 // keeps no private key. exhausted is true when three tries did not open the file.
 func (s *loadRun) askBackupPassphrase(data []byte, key files.LoadKey) (pass []byte, exhausted bool, err error) {
-	const what = "the passphrase of the backup"
 	path := key.Sealed.Path
 	for i := 1; ; i++ {
-		var p []byte
-		asked := guardPrompt(func() (e error) { p, e = s.in.Load.Prompts.BackupPassphrase(s.ctx, path, i > 1); return e })
-		// An entry that the rules refuse, as an empty line, is one of the tries.
-		if asked != nil && (s.ctx.Err() != nil || classifyEntry(asked) != entryRule) {
-			clear(p)
-			return nil, false, s.answered(what, asked)
+		pass, err = s.tryBackupPassphrase(data, key, i > 1)
+		if err != nil || pass != nil {
+			return pass, false, err
 		}
-		if cerr := s.ctx.Err(); cerr != nil {
-			clear(p)
-			return nil, false, cerr
-		}
-		if asked == nil {
-			private, oerr := s.openBackup(p, data, key)
-			private.Wipe()
-			switch {
-			case oerr == nil:
-				return p, false, nil
-			case !errors.Is(oerr, errBackupPassphrase):
-				clear(p)
-				return nil, false, oerr
-			}
-		}
-		clear(p)
 		if i >= maxPassphraseTries {
 			return nil, true, nil
 		}
 		s.console.Err("that passphrase did not open the backup %s; %s left", jsonset.EscapeExact(path), plural(int64(maxPassphraseTries-i), "try", "tries"))
 	}
+}
+
+// tryBackupPassphrase is one try: the passphrase that opens the backup, or nil with no error when the one that was typed does not. What was typed and is not
+// returned is wiped, also when the opening panics.
+func (s *loadRun) tryBackupPassphrase(data []byte, key files.LoadKey, again bool) (pass []byte, err error) {
+	var typed []byte
+	defer func() {
+		if pass == nil {
+			clear(typed)
+		}
+	}()
+	asked := guardPrompt(func() (e error) {
+		typed, e = s.in.Load.Prompts.BackupPassphrase(s.ctx, key.Sealed.Path, again)
+		return e
+	})
+	// An entry that the rules refuse, as an empty line, is one of the tries.
+	if asked != nil && (s.ctx.Err() != nil || classifyEntry(asked) != entryRule) {
+		return nil, s.answered("the passphrase of the backup", asked)
+	}
+	if cerr := s.ctx.Err(); cerr != nil || asked != nil {
+		return nil, cerr
+	}
+	private, oerr := s.openBackup(typed, data, key)
+	private.Wipe()
+	switch {
+	case oerr == nil:
+		return typed, nil
+	case errors.Is(oerr, errBackupPassphrase):
+		return nil, nil
+	}
+	return nil, oerr
 }
 
 // openFiles takes the passphrases: that of the backup is asked, and tried on the old backup and on the sealed file of the card; a file that it does not
@@ -429,8 +476,8 @@ func (s *loadRun) openFiles() error {
 			"take the file from a copy of the bundle or an earlier commit; if the passphrase is lost, raise encryption_generation in the root file, and apply makes a new key"}
 	}
 	s.passphrase = pass
-	if old := s.l.Replaces; old != nil {
-		if err := s.openOld(*old); err != nil {
+	if s.older != nil {
+		if err := s.openOld(*s.older); err != nil {
 			return err
 		}
 	}

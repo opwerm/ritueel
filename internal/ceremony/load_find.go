@@ -25,6 +25,8 @@ const (
 	ReasonCardLoadsFull = "card-loads-full"
 	// ReasonKeyNotInCertificate is a backup whose key is not an encryption subkey of the newest certificate.
 	ReasonKeyNotInCertificate = "key-not-in-certificate"
+	// ReasonKeyExpired is a current encryption key whose end has passed: no card is loaded with it.
+	ReasonKeyExpired = "key-expired"
 )
 
 // dueLoad is a card that is to be loaded.
@@ -33,9 +35,9 @@ type dueLoad struct {
 	// generation is the generation of the set-up of the card, and touch the touch setting that the load sets.
 	generation int64
 	touch      string
-	// key is the current encryption key, and replaces the older key that the card was last loaded with, nil when there is none.
+	// key is the current encryption key, and replaces the older keys that the card may hold, the newest first, nil when there is none.
 	key      files.LoadKey
-	replaces *files.LoadKey
+	replaces []files.LoadKey
 }
 
 // LoadsCard reports whether the plan that this Found makes loads a card.
@@ -70,12 +72,7 @@ func dueLoads(cardFiles []*wanted.Card, facts *personalstate.Facts, test bool) (
 		if ok && loaded.Key.Fingerprint == key.Fingerprint && loaded.SetupGeneration == sealed.Current.Generation && loaded.Touch == c.DecryptionTouch {
 			continue
 		}
-		d := dueLoad{card: c, generation: sealed.Current.Generation, touch: c.DecryptionTouch, key: key}
-		if ok && loaded.Key.Fingerprint != key.Fingerprint {
-			old := loaded.Key
-			d.replaces = &old
-		}
-		due = append(due, d)
+		due = append(due, dueLoad{card: c, generation: sealed.Current.Generation, touch: c.DecryptionTouch, key: key, replaces: facts.OlderOf(c.Name, c.Serial)})
 	}
 	return due, nil
 }
@@ -100,14 +97,15 @@ func planLoad(found *Found, due []dueLoad) error {
 }
 
 // heldPublic is the public key and the creation time of the encryption subkey of a backup, from the certificate of the newest trust set. A backup whose
-// key is not such a subkey of it, bound and not revoked, is refused: who can write the bundle can list any file as the current key. With replaced it is
-// the older key that a card holds: that one may be revoked, which is a reason to take it off the card.
-func heldPublic(st *personalstate.State, key files.LoadKey, replaced bool) (point []byte, created time.Time, err error) {
+// key is not such a subkey of it, bound and not revoked, is refused: who can write the bundle can list any file as the current key. A current key whose end
+// is not after now is refused too ([ReasonKeyExpired]). With replaced it is an older key that a card may hold: that one may be revoked or expired, which is a
+// reason to take it off the card.
+func heldPublic(st *personalstate.State, key files.LoadKey, replaced bool, now time.Time) (point []byte, created time.Time, err error) {
 	held, err := openpgp.ParseHeldDigest(st.CertificateSHA256)
 	if err != nil {
 		return nil, created, ownErr(err, "the digest of the newest certificate is not in its form; nothing was written")
 	}
-	point, created, ok, err := openpgp.CertificateEncryptionKey(st.Certificate, held, key.Fingerprint, replaced)
+	point, created, ends, ok, err := openpgp.CertificateEncryptionKey(st.Certificate, held, key.Fingerprint, replaced)
 	if err != nil {
 		return nil, created, ownErr(err, "the certificate of the newest trust set cannot be read; nothing was written")
 	}
@@ -116,6 +114,11 @@ func heldPublic(st *personalstate.State, key files.LoadKey, replaced bool) (poin
 			"the backup %s is not the backup of an encryption subkey of the certificate of the newest trust set, so no card takes its key: "+
 				"the bundle may have been changed by hand, or the subkey revoked; look at the history of the bundle's repository, "+
 				"or raise encryption_generation in the root file to make a new key; nothing was written", key.Sealed.Path)
+	}
+	if !replaced && !ends.IsZero() && !now.Before(ends) {
+		return nil, created, refused(ReasonKeyExpired,
+			"the encryption key %s expired at %s, so no card is loaded with it: a sender no longer encrypts to it; "+
+				"raise encryption_generation in the root file, and apply makes a new key; nothing was written", key.Fingerprint, timeText(ends.UTC()))
 	}
 	return point, created, nil
 }

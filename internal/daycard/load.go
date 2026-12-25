@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"time"
 
 	"ritueel.id/ritueel/internal/smartcard/apdu"
@@ -40,9 +41,9 @@ type LoadKey struct {
 	Created     time.Time
 	// Touch is on or cached. A load never turns the touch off, and never fixes it.
 	Touch openpgpapp.TouchSetting
-	// Replaces is the public key of an earlier encryption subkey that may be overwritten, 32 bytes. Nil names
-	// none. It comes from the certificate of the bundle, never from the card.
-	Replaces []byte
+	// Replaces are the public keys of earlier encryption subkeys that may be overwritten, 32 bytes each. Nil names
+	// none. They come from the certificate of the bundle, never from the card.
+	Replaces [][]byte
 }
 
 // DecryptionHolds says what the decryption slot holds, compared with a [LoadKey]. The public key alone decides.
@@ -57,7 +58,7 @@ const (
 	DecryptionEmpty
 	// DecryptionWanted: the key that is wanted. It is not sent, and only what differs beside it is written.
 	DecryptionWanted
-	// DecryptionReplaced: the key that the caller named to be replaced. It is overwritten.
+	// DecryptionReplaced: one of the keys that the caller named to be replaced. It is overwritten.
 	DecryptionReplaced
 )
 
@@ -70,6 +71,9 @@ type LoadState struct {
 	Slot  openpgpapp.KeySlot
 	Touch openpgpapp.TouchSetting
 	Holds DecryptionHolds
+	// Replaced is the place in [LoadKey.Replaces] of the key that the slot holds, when Holds is
+	// [DecryptionReplaced].
+	Replaced int
 }
 
 // LoadLeft is what a card may hold after a load that stopped.
@@ -125,6 +129,10 @@ type Loader struct {
 	phase  phase
 	closed bool
 	key    LoadKey
+	// held is what [Loader.Check] found in the decryption slot.
+	held LoadState
+	// replaced is the place in key.Replaces of the key that [Loader.slot] last found.
+	replaced int
 }
 
 // NewLoader returns the work with the card of a session. It owns the session from here on: [Loader.Done] closes it.
@@ -146,8 +154,11 @@ func (l *Loader) Check(want openpgpapp.Serial, key LoadKey) (LoadState, error) {
 	if err := key.check(); err != nil {
 		return LoadState{}, err
 	}
-	key.Public, key.Replaces = bytes.Clone(key.Public), bytes.Clone(key.Replaces)
-	l.key = key
+	key.Public, key.Replaces = bytes.Clone(key.Public), slices.Clone(key.Replaces)
+	for i := range key.Replaces {
+		key.Replaces[i] = bytes.Clone(key.Replaces[i])
+	}
+	l.key, l.held = key, LoadState{}
 	id, err := identify(l.s, want)
 	st := LoadState{Serial: id.Serial, Firmware: id.Firmware, Tries: id.Tries}
 	if err != nil {
@@ -159,6 +170,9 @@ func (l *Loader) Check(want openpgpapp.Serial, key LoadKey) (LoadState, error) {
 	if st.Slot, st.Holds, err = l.slot(); err != nil {
 		return st, err
 	}
+	if st.Holds == DecryptionReplaced {
+		st.Replaced = l.replaced
+	}
 	if st.Touch, err = l.touch(); err != nil {
 		return st, err
 	}
@@ -169,7 +183,7 @@ func (l *Loader) Check(want openpgpapp.Serial, key LoadKey) (LoadState, error) {
 	default:
 		return st, ErrTouchFixed
 	}
-	l.phase = checked
+	l.phase, l.held = checked, st
 	return st, nil
 }
 
@@ -180,7 +194,7 @@ func (k LoadKey) check() error {
 	switch {
 	case len(k.Public) != x25519Len:
 		return bad("an X25519 public key is 32 bytes")
-	case k.Replaces != nil && (len(k.Replaces) != x25519Len || bytes.Equal(k.Replaces, k.Public)):
+	case slices.ContainsFunc(k.Replaces, func(r []byte) bool { return len(r) != x25519Len || bytes.Equal(r, k.Public) }):
 		return bad("a key to replace is another X25519 public key of 32 bytes")
 	case k.Fingerprint == [20]byte{}:
 		return bad("no fingerprint was given")
@@ -239,6 +253,10 @@ func (l *Loader) load(admin, private apdu.Secret) (LoadLeft, error) {
 	before, have, err := l.slot()
 	if err != nil {
 		return none, err
+	}
+	// The caller opened the backup of the key that the check found, and of no other: only that one is overwritten.
+	if have == DecryptionReplaced && (l.held.Holds != DecryptionReplaced || l.held.Replaced != l.replaced) {
+		return none, fmt.Errorf("%w: the decryption slot holds another key than at the check", openpgpapp.ErrSlotOccupied)
 	}
 	setting, err := l.touch()
 	if err != nil {
@@ -379,8 +397,11 @@ func (l *Loader) slot() (openpgpapp.KeySlot, DecryptionHolds, error) {
 	case public.Algorithm != openpgpapp.X25519:
 	case bytes.Equal(public.Bytes, l.key.Public):
 		return k, DecryptionWanted, nil
-	case bytes.Equal(public.Bytes, l.key.Replaces):
-		return k, DecryptionReplaced, nil
+	default:
+		if i := slices.IndexFunc(l.key.Replaces, func(r []byte) bool { return bytes.Equal(public.Bytes, r) }); i >= 0 {
+			l.replaced = i
+			return k, DecryptionReplaced, nil
+		}
 	}
 	return k, DecryptionOther, fmt.Errorf("%w: the decryption slot, and it is not a key that was named",
 		openpgpapp.ErrSlotOccupied)
