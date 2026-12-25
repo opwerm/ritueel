@@ -265,7 +265,7 @@ func qvEdits() []struct {
 	}{
 		{"record: a test root", func(rec *files.Record, root *files.RootJSON) { rec.Root.Test = true }},
 		{"record: no revocations", func(rec *files.Record, root *files.RootJSON) { rec.Revocations = nil }},
-		{"record: no root", func(rec *files.Record, root *files.RootJSON) { rec.Root = nil }},
+		{"record: no root", func(rec *files.Record, root *files.RootJSON) { rec.Root, rec.Signatures = nil, nil }},
 		{"record: no root file listed", func(rec *files.Record, root *files.RootJSON) {
 			var keep []files.FileRef
 			for _, a := range rec.Artifacts {
