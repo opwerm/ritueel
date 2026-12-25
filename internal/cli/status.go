@@ -203,6 +203,17 @@ func statusText(r *status.Result) string {
 		}
 		fmt.Fprintf(&b, "closed attempt: %s, reason: %s\n", jsonset.Escape(c.Ceremony), jsonset.Escape(cutReason(c.Reason)))
 	}
+	for i, w := range r.Waiting {
+		if i == maxClosedLines {
+			fmt.Fprintf(&b, "and %d more set-ups of cards that wait\n", len(r.Waiting)-maxClosedLines)
+			break
+		}
+		next := "the card may have its old Admin PIN or the one in the sealed file, and ritueel apply finishes it"
+		if w.Two {
+			next = "two sealed files wait, so the card may have either PIN: raise admin_pin_generation in its card file"
+		}
+		fmt.Fprintf(&b, "set-up of the card %s, serial %s, waits to be finished: %s\n", jsonset.Escape(w.Card), jsonset.Escape(w.Serial), next)
+	}
 	if rc := r.Restore; rc != nil {
 		fmt.Fprintf(&b, "restore check: the newest report file that counts finished %s; a report file is a note in the bundle, and it does not show that a copy is good\n", rc.FinishedAt.UTC().Format(time.RFC3339))
 	}
@@ -239,6 +250,8 @@ func findingWords(f status.Finding) string {
 		return "the history of this bundle holds more completed ceremonies than this version reads, so nothing of the key is shown; nothing is damaged, and this version cannot go on with the bundle"
 	case f.Kind == status.KindHistory:
 		return "the history does not hold, and nothing of the key is shown; check history says what is wrong"
+	case f.Kind == status.KindAttempt && f.SetupCard != "":
+		return "the set-up of the card " + jsonset.Escape(f.SetupCard) + " was started and no record settles it; the card may have its old Admin PIN or a new one; close it with ritueel close"
 	case f.Kind == status.KindAttempt:
 		return "an attempt was started and no record settles it; it may mean a signature that was made and never recorded"
 	}

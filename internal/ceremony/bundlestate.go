@@ -198,15 +198,34 @@ func refuseWhileOpenPersonal(fsys fsx.FS, st *history.State) error {
 		} else if len(words) > 0 {
 			way = "; after the close, apply still cannot be run in this bundle: " + strings.Join(words, "; ")
 		}
+		holds := "the folder holds an attempt and no ceremony record"
+		if cards := openSetUpCards(fsys, st.Unfinished); cards != "" {
+			holds = "the set-up of the card " + cards + " was started and no ceremony record settles it"
+		}
 		return &RefusedError{
 			Reasons: []string{ReasonUnfinishedCeremony},
-			Msg:     "an attempt is open in " + text + ": the folder holds an attempt and no ceremony record, so apply makes no plan and runs none until it is closed with ritueel close and the name of that folder" + way + "; nothing was written",
+			Msg:     "an attempt is open in " + text + ": " + holds + ", so apply makes no plan and runs none until it is closed with ritueel close and the name of that folder" + way + "; nothing was written",
 		}
 	}
 	// what could not be told is said as the generic words say it, but a change that left a trust set is closed all the same: its closing record lists the files
 	const generic = "unless a root file or a trust set stands from the stopped run: closing that case is not built yet, and ritueel close refuses it"
 	const personal = "unless a root file or a trust set stands from the stopped run of an adoption: closing that case is not built yet, and ritueel close refuses it (a change of the adopted key that left a trust set is closed all the same: the closing record lists its files)"
 	return &RefusedError{Reasons: slices.Clone(ref.Reasons), Msg: strings.Replace(ref.Msg, generic, personal, 1)}
+}
+
+// openSetUpCards names the cards of the open attempts when every one of them is the set-up of a card, and is "" otherwise.
+func openSetUpCards(fsys fsx.FS, names []string) string {
+	var cards []string
+	for _, name := range names {
+		plan := setupOfAttempt(fsys, name)
+		if plan == nil {
+			return ""
+		}
+		if card := jsonset.EscapeExact(plan.CardSetup.Card); !slices.Contains(cards, card) {
+			cards = append(cards, card)
+		}
+	}
+	return strings.Join(cards, ", ")
 }
 
 // What is known of the files that the stopped run of an open attempt left.
