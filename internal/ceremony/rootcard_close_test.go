@@ -87,7 +87,7 @@ func rcSays(t *testing.T, what, text string, says ...string) {
 // rcRestoreFirst holds a close of a missing or damaged file to say, before the confirmation, not to confirm when the file stood.
 func rcRestoreFirst(t *testing.T, words string) {
 	t.Helper()
-	at := strings.Index(words, "do not confirm: restore it from a copy of the bundle, then close")
+	at := strings.Index(words, "do not confirm: restore it from a copy of the bundle, then close; but if it stopped at read-back, or told you to delete that file, the card was not changed: confirm")
 	if confirm := strings.Index(words, "confirmed with --confirm"); at < 0 || confirm < at {
 		t.Errorf("the close does not say in time to restore the file:\n%s", words)
 	}

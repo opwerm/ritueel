@@ -183,8 +183,9 @@ func sealedRefusal(fsys fsx.FS, insp *history.Inspection, name string) error {
 }
 
 // restoreFirstWords are said before the confirmation when the sealed file is missing or damaged. A run changes a card only after it wrote, read back
-// and opened the file, so such a file was removed or changed later.
-const restoreFirstWords = "if the stopped run said that the sealed file stands, do not confirm: restore it from a copy of the bundle, then close"
+// and opened the file, so such a file was removed or changed later. A run that stopped at the read back did not change the card.
+const restoreFirstWords = "if the stopped run said that the sealed file stands, do not confirm: restore it from a copy of the bundle, then close; " +
+	"but if it stopped at " + StepReadBack + ", or told you to delete that file, the card was not changed: confirm"
 
 // setupLines are the lines of close for the stopped run of a set-up: what the closing record lists, and what the card holds.
 func (f *closeFacts) setupLines() []string {
@@ -280,7 +281,7 @@ func (f *closeFacts) rootCardWayOn(way *closeWay) []string {
 		"if the card refused both, you need the one that it has now",
 		fmt.Sprintf("the card needs %d tries left of its PUK", a.Needs.PUKTries),
 		"with fewer, one right use of the PUK that the card has, with the maker's tool (ykman), gives them back",
-		"if you do not know which PUK the card has, send no PUK to it with another tool: a wrong one costs a try",
+		"if you do not know which PUK the card has, send no PUK to it with another tool before the next run says how: a wrong one costs a try",
 		"the next run tries the new PUK first; if it says that the card has too few tries left, do what it says",
 		"if the file or its passphrase is lost, "+giveUp,
 		hands)
