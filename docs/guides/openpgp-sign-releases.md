@@ -12,7 +12,7 @@ You need:
 - a website of your project that is served over HTTPS;
 - the program sqv, a small signature checker from the Sequoia project.
 
-**No subkey on a card yet?** Yubico explains [how to put OpenPGP keys on a YubiKey](https://support.yubico.com/s/article/Using-Your-YubiKey-with-OpenPGP). Put only subkeys on the card you carry, and keep the primary key offline. GnuPG moves the primary key if you select no subkey. Making the subkey with ritueel is not built yet.
+**No subkey on a card yet?** Yubico explains [how to put OpenPGP keys on a YubiKey](https://support.yubico.com/s/article/Using-Your-YubiKey-with-OpenPGP). Put only subkeys on the card you carry, and keep the primary key offline. First make an offline backup, because the move takes the key off your computer. If GnuPG asks to move the primary key, answer no, even if a guide says yes. Making the subkey with ritueel is not built yet.
 
 ## Steps
 
@@ -71,7 +71,13 @@ sha256sum --check --ignore-missing SHA256SUMS
 - The program sqv ends without an error, and each file is reported as OK.
 - Change one byte of a file and check again. The check must fail.
 
-**A user has only GnuPG?** The exit status alone is not enough, because GnuPG also reports a good signature for a revoked key. Ask for the status lines:
+**A user has only GnuPG?** The exit status alone is not enough, because GnuPG also reports a good signature for a revoked key. First import the key whose fingerprint you compared:
+
+```
+gpg --import release-key.pgp
+```
+
+Then ask for the status lines:
 
 ```
 gpg --status-fd 1 --verify SHA256SUMS.asc SHA256SUMS

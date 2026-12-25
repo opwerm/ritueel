@@ -12,7 +12,7 @@ You need:
 
 Keep that other way open until the new login works.
 
-**No subkey on a card yet?** Yubico explains [how to put OpenPGP keys on a YubiKey](https://support.yubico.com/s/article/Using-Your-YubiKey-with-OpenPGP). Put only subkeys on the card you carry, and keep the primary key offline. GnuPG moves the primary key if you select no subkey. Making the subkey with ritueel is not built yet.
+**No subkey on a card yet?** Yubico explains [how to put OpenPGP keys on a YubiKey](https://support.yubico.com/s/article/Using-Your-YubiKey-with-OpenPGP). Put only subkeys on the card you carry, and keep the primary key offline. First make an offline backup, because the move takes the key off your computer. If GnuPG asks to move the primary key, answer no, even if a guide says yes. Making the subkey with ritueel is not built yet.
 
 ## Steps
 
@@ -80,7 +80,7 @@ ssh -v you@server.example.com
 - The messages show that the server accepted the key from your card.
 - Unplug the card and try again. The login with this key must fail.
 
-When both are true, remove the old key from the server.
+When both are true, set up a second way in, such as a key on a second card, and test it. Only then remove the old key from the server. With one card alone, a loss locks you out.
 
 ## If something goes wrong
 
