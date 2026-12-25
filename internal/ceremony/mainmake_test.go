@@ -14,6 +14,7 @@ import (
 
 	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/ceremony/files"
+	"ritueel.id/ritueel/internal/openpgp/exporttest"
 	"ritueel.id/ritueel/internal/rootcard"
 	"ritueel.id/ritueel/internal/rootcard/rootcardtest"
 	"ritueel.id/ritueel/internal/wanted"
@@ -73,8 +74,29 @@ func TestMainKeyMakeWithOneAndTwoUserIDs(t *testing.T) {
 					t.Errorf("card %d: %d keys made", i, n)
 				}
 			}
-			t.Log(strings.Join(r.log, "\n"))
+			// both management keys are proven before the first key is made
+			if proven, first := slices.Index(r.log, "C:prove"), slices.Index(r.log, "B:make"); proven < 0 || proven > first {
+				t.Errorf("C was proven after B was made: %q", r.log)
+			}
 			mmkResult(t, b, made)
+		})
+	}
+}
+
+func TestMainKeyMakeWithAnAdoptedKeyOfEachAlgorithm(t *testing.T) {
+	b := mmkNew(t, 2)
+	for name, algorithm := range map[string]exporttest.Algorithm{"Ed25519": exporttest.Ed25519, "RSA-4096": exporttest.RSA4096} {
+		t.Run(name, func(t *testing.T) {
+			other := b.with(mmkAdopted(t, exporttest.Spec{Algorithm: algorithm}))
+			r := other.run(t)
+			made, err := r.make()
+			if err != nil {
+				t.Fatalf("%v (%q)", err, r.log)
+			}
+			if len(made.Signatures) != 14 {
+				t.Errorf("%d signatures", len(made.Signatures))
+			}
+			mmkResult(t, other, made)
 		})
 	}
 }
@@ -237,9 +259,9 @@ func TestMainKeyMakeRefusesBeforeAnyChange(t *testing.T) {
 		refused(t, r, ceremony.StepMainKeyCards, "is not empty")
 	})
 	t.Run("another adopted key", func(t *testing.T) {
-		other := mmkNew(t, 2)
+		_, other := mmkAdopted(t, exporttest.Spec{Variant: 1})
 		r := b.run(t)
-		r.in.Adopted = other.adopted
+		r.in.Adopted = other
 		refused(t, r, ceremony.StepMainKeyInput, "are not one key")
 	})
 	t.Run("a signature of the plan changed", func(t *testing.T) {
@@ -404,8 +426,8 @@ func TestMainKeyMakeStopsWhenThePersonOrAJournalSaysNo(t *testing.T) {
 				step = ceremony.StepMainKeyBirth
 			}
 			r.stopped(made, err, step)
-			if len(made.Signatures) != max(0, i-2) {
-				t.Errorf("%d signatures", len(made.Signatures))
+			if len(made.Signatures) != max(0, i-2) || made.Unknown != "" {
+				t.Errorf("%d signatures, unknown %q", len(made.Signatures), made.Unknown)
 			}
 		})
 	}
@@ -438,8 +460,8 @@ func TestMainKeyMakeStopsWhenThePersonOrAJournalSaysNo(t *testing.T) {
 				}
 			}
 			// every certification of A is the last of its kind, so a card signs no more than the first ten
-			if len(made.Keys) != c.keys || len(made.Signatures) != c.made || signs != min(c.made, 10) || made.Files != nil {
-				t.Errorf("%d keys, %d signatures, %d asked of a card", len(made.Keys), len(made.Signatures), signs)
+			if len(made.Keys) != c.keys || len(made.Signatures) != c.made || signs != min(c.made, 10) || made.Files != nil || made.Unknown != "" {
+				t.Errorf("%d keys, %d signatures, %d asked of a card, unknown %q", len(made.Keys), len(made.Signatures), signs, made.Unknown)
 			}
 		})
 	}

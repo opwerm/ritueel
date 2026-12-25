@@ -4,9 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -14,11 +11,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/openpgp"
+	"ritueel.id/ritueel/internal/openpgp/exporttest"
 	"ritueel.id/ritueel/internal/rootcard"
 	"ritueel.id/ritueel/internal/rootcard/rootcardtest"
 )
@@ -39,6 +36,44 @@ type mmkBase struct {
 	cert    []byte
 }
 
+// mmkAdopted is an adopted key of the test keys of package exporttest, whose user IDs and ends the spec says. It
+// returns the certificate and the issuer. A spec without identities gets one.
+func mmkAdopted(t *testing.T, spec exporttest.Spec) ([]byte, *openpgp.AdoptedIssuer) {
+	t.Helper()
+	if len(spec.Identities) == 0 {
+		spec.Identities = []exporttest.Identity{{Name: "Quokka Tester", Email: "quokka@example.org"}}
+	}
+	return mmkIssuer(t, exporttest.Make(t, spec).File)
+}
+
+// mmkIssuer reads an exported secret key as the certificate and the issuer of an adopted key.
+func mmkIssuer(t *testing.T, file []byte) ([]byte, *openpgp.AdoptedIssuer) {
+	t.Helper()
+	fk, err := openpgp.ReadForeignKey(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secret, err := fk.OpenSecret(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(secret.Wipe)
+	issuer, err := openpgp.NewAdoptedIssuer(fk, secret.Signer())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fk.Certificate(), issuer
+}
+
+// with is the base with another adopted key, in the plan and in the input.
+func (b *mmkBase) with(cert []byte, adopted *openpgp.AdoptedIssuer) *mmkBase {
+	plan := *b.plan
+	birth := *plan.MainKeyBirth
+	birth.Adopted.Fingerprint = adopted.Fingerprint()
+	plan.MainKeyBirth = &birth
+	return &mmkBase{w: b.w, plan: &plan, adopted: adopted, cert: cert}
+}
+
 func mmkNew(t *testing.T, userIDs int) *mmkBase {
 	t.Helper()
 	w, _, _ := mkyNew(t)
@@ -48,34 +83,7 @@ func mmkNew(t *testing.T, userIDs int) *mmkBase {
 		}
 	}
 	plan, _ := w.mkyPlan()
-	key, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	at := plan.Time.Add(-time.Hour)
-	pp, err := openpgp.PlanPersonPrimary(&key.PublicKey, openpgp.PersonPrimaryParams{CreationTime: at, CeremonyTime: at,
-		ExpiresAt: at.AddDate(2, 0, 0), UserIDs: []openpgp.NewIdentity{{Name: "Quokka Tester", Address: "quokka@example.org"}}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	cert, err := openpgp.NewPersonPrimary(nil, key, pp)
-	if err != nil {
-		t.Fatal(err)
-	}
-	held, err := openpgp.ParseHeldDigest(files.Digest(cert))
-	if err != nil {
-		t.Fatal(err)
-	}
-	fk, err := openpgp.ReadForeignCertificate(cert, held)
-	if err != nil {
-		t.Fatal(err)
-	}
-	adopted, err := openpgp.NewAdoptedIssuer(fk, key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	plan.MainKeyBirth.Adopted.Fingerprint = adopted.Fingerprint()
-	return &mmkBase{w: w, plan: plan, adopted: adopted, cert: cert}
+	return (&mmkBase{w: w, plan: plan}).with(mmkAdopted(t, exporttest.Spec{}))
 }
 
 // mmkRun is one case: two new cards and the input of the function over them.

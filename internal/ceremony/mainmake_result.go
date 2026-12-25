@@ -137,6 +137,13 @@ func (m *mainMaker) result() error {
 		}
 		made[label].merged, certificates[label] = merged, merged
 	}
+	// The rules of a set do not ask for every certification, so each one that was signed is looked for.
+	for _, s := range m.signed {
+		label, _, _ := strings.Cut(s.at.Subject, "/")
+		if s.at.Kind == kindOpenPGPVouch && !bytes.Contains(certificates[label], s.pkt) {
+			return ownf("the certificate of the key %s lacks the certification of the signature %s", label, strconv.FormatInt(s.at.N, 10))
+		}
+	}
 
 	m.made.SetDir = trustDir + "/" + personalset.SetName(m.sequence, digestHex(certificates[published]))
 	inSet := map[string][]byte{}
