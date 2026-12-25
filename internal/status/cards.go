@@ -5,6 +5,7 @@ import (
 	"slices"
 	"time"
 
+	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/personalstate"
 )
@@ -20,6 +21,16 @@ type CardKey struct {
 	Waits bool
 }
 
+// inCertificate reports whether the key with the fingerprint is an encryption subkey of the certificate.
+func inCertificate(cert []byte, digest, fingerprint string) (bool, error) {
+	held, err := openpgp.ParseHeldDigest(digest)
+	if err != nil {
+		return false, err
+	}
+	_, _, _, ok, err := openpgp.CertificateEncryptionKey(cert, held, fingerprint, false)
+	return ok, err
+}
+
 // judgeCards adds what is said of the current encryption key and the cards. A card whose set-up stopped is in [Result.Waiting] instead, and nothing is
 // said about its key. The history alone is read: a changed touch setting in a card file is not seen here.
 func (r *Result) judgeCards(st *personalstate.State) {
@@ -28,10 +39,15 @@ func (r *Result) judgeCards(st *personalstate.State) {
 		return
 	}
 	current := f.Encryption.Current
-	held, err := openpgp.ParseHeldDigest(st.CertificateSHA256)
-	ok := false
-	if err == nil {
-		_, _, _, ok, err = openpgp.CertificateEncryptionKey(st.Certificate, held, current.Fingerprint, false)
+	ok, err := inCertificate(st.Certificate, st.CertificateSHA256, current.Fingerprint)
+	if st.SeveralKeys() {
+		// the current encryption key stands under the main key that it was made under, which need not be the active one
+		for _, k := range st.MainKeys {
+			if found, ferr := inCertificate(k.OwnCertificate, files.Digest(k.OwnCertificate), current.Fingerprint); ferr == nil && found {
+				ok, err = true, nil
+				break
+			}
+		}
 	}
 	if err != nil || !ok {
 		r.add(Alert, KindRoot, NameEncryptionKeyNotInCertificate, nil, time.Time{})

@@ -1,0 +1,125 @@
+package cli
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"ritueel.id/ritueel/internal/jsonset"
+	"ritueel.id/ritueel/internal/personalstate"
+	"ritueel.id/ritueel/internal/status"
+)
+
+// The part of status for a bundle with several main keys (record 0008, rules 19 to 23): the keys with their roles and
+// ends, what is due under the published key, and the retirement rule of the adopted key. All of it is facts.
+
+// mainKeyStore is the key store of a main key: a key file for the adopted one, the PIV application of a root card for a
+// born one.
+func mainKeyStore(k personalstate.MainKey) string {
+	if k.Role == personalstate.RoleAdopted {
+		return "software"
+	}
+	return "piv"
+}
+
+// mainKeyRefs are the members roots, due_under_published and retirement for a bundle with several main keys.
+func mainKeyRefs(r *status.Result, res *Result) {
+	res.Roots = nil
+	for _, k := range r.MainKeys {
+		root := RootRef{Label: k.Label, Store: mainKeyStore(k), Test: r.Key.Test, OpenPGPFingerprint: k.Fingerprint, Role: string(k.Role), Active: k.Active, Revoked: k.Reason}
+		if k.HasEnd {
+			root.NotAfter = k.End.UTC().Format(time.RFC3339)
+		}
+		if k.CardSerial != "" {
+			root.Card = &CardRow{Serial: k.CardSerial, Row: k.Row}
+		}
+		res.Roots = append(res.Roots, root)
+	}
+	if d := r.Due; d != nil {
+		res.DueUnderPublished = &DueRef{Label: d.Label, Delegations: append([]string{}, d.Delegations...), Encryption: d.Encryption}
+	}
+	if x := r.Retirement; x != nil {
+		res.Retirement = &RetirementRef{Label: x.Label, OverlapEnds: x.OverlapEnds.UTC().Format(time.RFC3339), OverlapOver: x.Over, Missing: append([]string{}, x.Missing...)}
+	}
+}
+
+// writeMainKeys writes the lines of each main key.
+func writeMainKeys(b *strings.Builder, keys []personalstate.MainKey, test bool) {
+	for _, k := range keys {
+		where := "software key in a key file"
+		if k.CardSerial != "" {
+			where = fmt.Sprintf("key on the root card %s, row %d", jsonset.Escape(k.CardSerial), k.Row)
+		}
+		role := string(k.Role)
+		if k.Active {
+			role += ", the active key"
+		}
+		fmt.Fprintf(b, "key %s: %s, %s, fingerprint %s\n", k.Label, role, where, k.Fingerprint)
+		if test {
+			b.WriteString("  this is a TEST key (TEST ONLY): never rely on it and never publish it\n")
+		}
+		end := "the certificate states no end"
+		if k.HasEnd {
+			end = "ends " + k.End.UTC().Format(time.RFC3339)
+		}
+		fmt.Fprintf(b, "  made %s, %s\n", k.Created.UTC().Format(time.RFC3339), end)
+		if k.Revoked {
+			fmt.Fprintf(b, "  revoked: %s\n", k.Reason)
+		}
+		for _, u := range k.UserIDs {
+			fmt.Fprintf(b, "  user ID: %s\n", jsonset.Escape(u))
+		}
+		for _, s := range k.Subkeys {
+			fmt.Fprintf(b, "  subkey %s\n", subkeyLine(s))
+		}
+	}
+}
+
+// dueNothing reports whether a bundle with several main keys waits for nothing under its published key.
+func dueNothing(d *personalstate.Due) bool {
+	return d == nil || (len(d.Delegations) == 0 && !d.Encryption)
+}
+
+// writeDue writes what is due under the published key, and the retirement rule of the adopted key.
+func writeDue(b *strings.Builder, r *status.Result) {
+	if d := r.Due; !dueNothing(d) {
+		for _, name := range d.Delegations {
+			fmt.Fprintf(b, "due under key %s: the subkey of %s, which is bound under an earlier key only\n", d.Label, jsonset.Escape(name))
+		}
+		if d.Encryption {
+			fmt.Fprintf(b, "due under key %s: a new encryption key; the one under an earlier key is not taken over\n", d.Label)
+		}
+	}
+	x := r.Retirement
+	if x == nil {
+		return
+	}
+	over := "ends"
+	if x.Over {
+		over = "ended"
+	}
+	live := "sign, authenticate and encrypt each have a live binding under key " + x.Under
+	if len(x.Missing) > 0 {
+		live = "no live binding under key " + x.Under + " yet for: " + strings.Join(x.Missing, ", ")
+	}
+	may := "it may not retire yet"
+	if x.Over && len(x.Missing) == 0 {
+		may = "it may retire"
+	}
+	fmt.Fprintf(b, "retirement of key %s: the overlap %s %s; %s; %s\n", x.Label, over, x.OverlapEnds.UTC().Format(time.RFC3339), live, may)
+}
+
+// publishedWords says a finding of the published key; "" when the finding has the words of any key.
+func publishedWords(f status.Finding, days string) string {
+	switch f.Name {
+	case status.NameKeyEnded:
+		return "the published key ended on " + f.ExpiresAt + days
+	case status.NameKeyEnds:
+		return "the published key ends on " + f.ExpiresAt + days
+	case status.NameKeyNoEnd:
+		return "the certificate of the published key states no end, and a main key always has one"
+	case status.NameKeyRevoked:
+		return "the certificate of the published key is revoked"
+	}
+	return ""
+}

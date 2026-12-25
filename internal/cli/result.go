@@ -85,6 +85,9 @@ type Result struct {
 	// Roots are the root keys of the ceremony, in label order (the member "roots" of
 	// docs/reference/cli.md). It is there for an apply that ran, and absent otherwise.
 	Roots []RootRef `json:"roots,omitempty"`
+	// DueUnderPublished and Retirement are of status for a bundle with several main keys, and absent otherwise.
+	DueUnderPublished *DueRef        `json:"due_under_published,omitempty"`
+	Retirement        *RetirementRef `json:"retirement,omitempty"`
 	// Steps are the seven steps of check restore, in order, with their results (the member "steps"); absent otherwise.
 	Steps []StepState `json:"steps,omitempty"`
 	// Verdict is "passed" or "not-passed" for check restore (the member "verdict"); absent otherwise.
@@ -168,6 +171,34 @@ type RootRef struct {
 	OpenPGPFingerprint string `json:"openpgp_fingerprint,omitempty"`
 	// NotAfter is when the root certificate of the key ends, or the key of an adoption.
 	NotAfter string `json:"not_after"`
+	// Role, Active, Revoked and Card are of a bundle with several main keys, in status only: the role of the key, whether
+	// it is the active one, why it is revoked, and the root card and row of a born key.
+	Role    string   `json:"role,omitempty"`
+	Active  bool     `json:"active,omitempty"`
+	Revoked string   `json:"revoked,omitempty"`
+	Card    *CardRow `json:"card,omitempty"`
+}
+
+// CardRow is a root card and the row of its slot map that holds a key.
+type CardRow struct {
+	Serial string `json:"serial"`
+	Row    int64  `json:"row"`
+}
+
+// DueRef is the member "due_under_published" of status: what stands under an earlier main key and not yet under the
+// published one.
+type DueRef struct {
+	Label       string   `json:"label"`
+	Delegations []string `json:"delegations"`
+	Encryption  bool     `json:"encryption"`
+}
+
+// RetirementRef is the member "retirement" of status: the retirement rule of the adopted key.
+type RetirementRef struct {
+	Label       string   `json:"label"`
+	OverlapEnds string   `json:"overlap_ends"`
+	OverlapOver bool     `json:"overlap_over"`
+	Missing     []string `json:"missing"`
 }
 
 // CheckState is one entry of Result.Checks: the number of a check and its result.

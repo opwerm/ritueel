@@ -96,6 +96,9 @@ func statusResult(r *status.Result) *Result {
 		}
 		res.Roots = []RootRef{root}
 	}
+	if len(r.MainKeys) > 0 {
+		mainKeyRefs(r, res)
+	}
 	for _, i := range r.Info {
 		res.Warnings = append(res.Warnings, i.Code)
 	}
@@ -154,20 +157,24 @@ func subkeyLine(s personalstate.Subkey) string {
 func statusText(r *status.Result) string {
 	var b strings.Builder
 	if k := r.Key; k != nil {
-		fmt.Fprintf(&b, "key %s: software key, fingerprint %s\n", k.Label, k.Fingerprint)
-		if k.Test {
-			b.WriteString("  this is a TEST key (TEST ONLY): never rely on it and never publish it\n")
-		}
-		end := "the certificate states no end"
-		if k.HasEnd {
-			end = "ends " + k.End.UTC().Format(time.RFC3339)
-		}
-		fmt.Fprintf(&b, "  made %s, %s\n", k.Created.UTC().Format(time.RFC3339), end)
-		for _, u := range k.UserIDs {
-			fmt.Fprintf(&b, "  user ID: %s\n", jsonset.Escape(u))
-		}
-		for _, s := range k.Subkeys {
-			fmt.Fprintf(&b, "  subkey %s\n", subkeyLine(s))
+		if len(r.MainKeys) > 0 {
+			writeMainKeys(&b, r.MainKeys, k.Test)
+		} else {
+			fmt.Fprintf(&b, "key %s: software key, fingerprint %s\n", k.Label, k.Fingerprint)
+			if k.Test {
+				b.WriteString("  this is a TEST key (TEST ONLY): never rely on it and never publish it\n")
+			}
+			end := "the certificate states no end"
+			if k.HasEnd {
+				end = "ends " + k.End.UTC().Format(time.RFC3339)
+			}
+			fmt.Fprintf(&b, "  made %s, %s\n", k.Created.UTC().Format(time.RFC3339), end)
+			for _, u := range k.UserIDs {
+				fmt.Fprintf(&b, "  user ID: %s\n", jsonset.Escape(u))
+			}
+			for _, s := range k.Subkeys {
+				fmt.Fprintf(&b, "  subkey %s\n", subkeyLine(s))
+			}
 		}
 		// one ceremony is the adoption, which the lines above are; from the second on, each is named with the trust set that it wrote
 		if n := len(k.Ceremonies); n > 1 {
@@ -228,7 +235,8 @@ func statusText(r *status.Result) string {
 	if rc := r.Restore; rc != nil {
 		fmt.Fprintf(&b, "restore check: the newest report file that counts finished %s; a report file is a note in the bundle, and it does not show that a copy is good\n", rc.FinishedAt.UTC().Format(time.RFC3339))
 	}
-	if len(r.Findings) == 0 {
+	writeDue(&b, r)
+	if len(r.Findings) == 0 && dueNothing(r.Due) {
 		b.WriteString("nothing is due\n")
 	}
 	for _, f := range r.Findings {
@@ -251,6 +259,9 @@ func findingWords(f status.Finding) string {
 		if *f.DaysLeft < 0 {
 			days = fmt.Sprintf(", %d days ago", -*f.DaysLeft)
 		}
+	}
+	if w := publishedWords(f, days); f.Published && w != "" {
+		return w
 	}
 	switch {
 	case f.Kind == status.KindHistory && f.Name == status.NameOrder:

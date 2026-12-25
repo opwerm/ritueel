@@ -57,11 +57,16 @@ const (
 	// KindCardLoad is a completed apply whose one change is load-encryption-key: a card gets the encryption key. It changes nothing
 	// of the key.
 	KindCardLoad
+	// KindBirth is a completed apply that lists the root.json of a main key and a trust set with several keys: new main keys
+	// were born on root cards (record 0008, rule 19). It is found by the files that the record lists.
+	KindBirth
 )
 
 // IsChange tells whether the kind is a change of the adopted key: a ceremony after the adoption that writes the next trust set.
 // Beside that set, only a make of an encryption key writes a file: its backup.
-func (k Kind) IsChange() bool { return k == KindIdentity || k == KindBinding || k == KindEncryption }
+func (k Kind) IsChange() bool {
+	return k == KindIdentity || k == KindBinding || k == KindEncryption || k == KindBirth
+}
 
 // Words names a completed ceremony of the adopted key in fixed words that a person reads.
 func (k Kind) Words() string {
@@ -76,6 +81,8 @@ func (k Kind) Words() string {
 		return "an addition of an encryption subkey"
 	case KindCardLoad:
 		return "a load of the encryption key"
+	case KindBirth:
+		return "the birth of new main keys"
 	}
 	return "a change of the user IDs"
 }
@@ -90,6 +97,15 @@ func KindOf(rec *files.Record) Kind {
 	if rec.Command != files.CommandApply || rec.Outcome != files.OutcomeCompleted {
 		return KindOther
 	}
+	kind := kindOfChanges(rec)
+	if kind == KindOther && birthRecord(rec) {
+		return KindBirth
+	}
+	return kind
+}
+
+// kindOfChanges is the kind that the changes of a completed apply say.
+func kindOfChanges(rec *files.Record) Kind {
 	changes, err := rec.Changes()
 	if err != nil || len(changes) == 0 {
 		return KindOther
@@ -172,6 +188,8 @@ type Facts struct {
 
 	// orphan is true when a record of a change of the key stands in the chain before any record of an adoption.
 	orphan bool
+	// severalKeys is true when a completed record lists a trust set with several keys.
+	severalKeys bool
 
 	completed []completedRecord
 }
@@ -276,7 +294,7 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 		switch done.Kind {
 		case KindAdoption:
 			f.Adoptions++
-		case KindIdentity, KindBinding, KindEncryption:
+		case KindIdentity, KindBinding, KindEncryption, KindBirth:
 			if done.Kind == KindEncryption {
 				if err := keys.completed(fsys, c.Folder, rec); err != nil {
 					return nil, err
@@ -298,6 +316,7 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 		default:
 			f.Others++
 		}
+		f.severalKeys = f.severalKeys || severalRecord(rec)
 		f.Newest, f.HasNewest, f.NewestWanted = done, true, slices.Clone(rec.Wanted)
 		f.TrustSequence = max(f.TrustSequence, rec.TrustSequence)
 		f.completed = append(f.completed, completedRecord{info: done, rec: rec, closedBefore: f.ClosedSequence})
