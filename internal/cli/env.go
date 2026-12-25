@@ -35,6 +35,12 @@ type Env struct {
 	// asked. withDefaults does not fill them.
 	CardPorts  CardPorts
 	CardOpener CardOpener
+	// ManagementOpener is how the adoption of a root card reaches the management application of the card; only the program itself sets it,
+	// to the USB reader. Nil means that this program cannot reach a card for that: the run is then an error, before anything is asked.
+	ManagementOpener ManagementOpener
+	// RootCardOpener opens the root card of an adoption. A test sets one of its own; nil is the driver on the USB devices of the machine,
+	// which refuses a test binary.
+	RootCardOpener RootCardOpener
 }
 
 // withDefaults returns the Env with every nil stream replaced, so that the command line

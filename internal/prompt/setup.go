@@ -18,15 +18,20 @@ const newSealedQuestion = "A new passphrase for the sealed file of the card (at 
 // NewSealedPassphrase asks for the passphrase of a new sealed file, twice, with the echo off. The rules, the errors and the clearing are those of
 // [Source.Passphrase] for a new passphrase: two entries that differ are an [ErrMismatch].
 func (s *Source) NewSealedPassphrase(ctx context.Context) ([]byte, error) {
+	return s.sealedTwice(ctx, fmt.Sprintf(newSealedQuestion, software.MinPassphraseChars), "Again: ")
+}
+
+// sealedTwice asks the two questions for the passphrase of a new sealed file, after the notice.
+func (s *Source) sealedTwice(ctx context.Context, question, again string) ([]byte, error) {
 	return s.ask(ctx, func(h Hidden) ([]byte, error) {
 		if err := s.t.Write(notice + "\n"); err != nil {
 			return nil, fmt.Errorf("%w: %w", ErrWrite, err)
 		}
-		first, err := s.entry(h, software.Choose, fmt.Sprintf(newSealedQuestion, software.MinPassphraseChars))
+		first, err := s.entry(h, software.Choose, question)
 		if err != nil {
 			return nil, err
 		}
-		second, err := s.entry(h, software.Choose, "Again: ")
+		second, err := s.entry(h, software.Choose, again)
 		if err != nil {
 			clear(first)
 			return nil, err

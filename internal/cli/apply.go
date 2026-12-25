@@ -174,16 +174,30 @@ func runIn(ctx context.Context, c *Call, dir string, saved bool) (*Result, error
 	makes := (saved && in.Plan.MakesKeys()) || (!saved && found.MakesKeys())
 	setsUp := (saved && in.Plan.SetsUp()) || (!saved && found.SetsUp())
 	loads := (saved && in.Plan.Loads()) || (!saved && found.LoadsCard())
-	// Only the set-up of a card and the load of an encryption key open no key file, so only the plan says whether the folder is needed.
-	if !setsUp && !loads && noKeyDir {
+	// false while the keys that are born on root cards are not read
+	adoptsCard := (saved && in.Plan.AdoptsCard()) || (!saved && found.AdoptsCard())
+	// Only the set-up of a card, the load of an encryption key and the adoption of a root card open no key file, so only the plan says whether the
+	// folder is needed.
+	if !setsUp && !loads && !adoptsCard && noKeyDir {
 		return nil, UsageError{Msg: needsKeyDir}
 	}
-	if !makes && !setsUp && !loads && c.FlagSet(flagCardPort) {
+	if !makes && !setsUp && !loads && !adoptsCard && c.FlagSet(flagCardPort) {
 		return nil, UsageError{Msg: "--card-port names the port of a card that makes a key, and this apply makes no key on a card: leave the flag out"}
 	}
 	switch {
-	case (saved && in.Plan.AdoptsCard()) || (!saved && found.AdoptsCard()):
-		return nil, applyError(fmt.Errorf("%w: the run of the adoption of a root card; apply --plan-only makes its plan, and nothing was written", ceremony.ErrNotBuilt))
+	case adoptsCard && c.FlagSet(flagImport):
+		return nil, UsageError{Msg: importAlreadyAdopted}
+	case adoptsCard:
+		in.KeyDir, in.BundleDir = "", ""
+		if err := rootCardRunIn(c, &in); err != nil {
+			return nil, err
+		}
+		if !saved {
+			if in.Plan, err = ceremony.MakeRootCardPlan(found, env); err != nil {
+				return nil, applyError(err)
+			}
+			in.Wanted = found.Wanted
+		}
 	case loads && c.FlagSet(flagImport):
 		return nil, UsageError{Msg: importAlreadyAdopted}
 	case loads:
