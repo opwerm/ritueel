@@ -94,4 +94,3 @@ Each card makes its own keys, so no copy exists and each key can be attested at 
 - **Proposed.** The severity of an undeclared occupied row, and whether it blocks a ceremony or sets an exit code, are open ([#11](https://github.com/truvity/ritueel/issues/11)).
 - **Proposed.** Whether a root card's adoption is a plan of its own applied before the plan that makes keys, or a first step of that plan ([#144](https://github.com/truvity/ritueel/issues/144)).
 - **Proposed.** How a root card's management key is handled after a stop between the sealing and the card ([#144](https://github.com/truvity/ritueel/issues/144)).
-- **Not yet proven.** The set-up of rules 15 and 23 is decided and not built. On a rehearsal card it is open what a correct Admin PIN does to the try counter ([#144](https://github.com/truvity/ritueel/issues/144)).
