@@ -182,6 +182,10 @@ func sealedRefusal(fsys fsx.FS, insp *history.Inspection, name string) error {
 		jsonset.EscapeExact(found.unfit[0]), StepReadBack, resetWarning)
 }
 
+// restoreFirstWords are said before the confirmation when the sealed file is missing or damaged. A run changes a card only after it wrote, read back
+// and opened the file, so such a file was removed or changed later.
+const restoreFirstWords = "if the stopped run said that the sealed file stands, do not confirm: restore it from a copy of the bundle, then close"
+
 // setupLines are the lines of close for the stopped run of a set-up: what the closing record lists, and what the card holds.
 func (f *closeFacts) setupLines() []string {
 	s := f.plan.CardSetup
@@ -189,7 +193,8 @@ func (f *closeFacts) setupLines() []string {
 	file := f.sealed.file
 	if file == nil {
 		return append(lines, "no sealed file of this set-up stands in sealed/cards/, so the closing record lists none",
-			"the card has its old Admin PIN, unless a sealed file of this set-up was written and is lost: the card is changed only after that file stands")
+			"the card has its old Admin PIN, unless a sealed file of this set-up was written and is lost: the card is changed only after that file stands",
+			restoreFirstWords)
 	}
 	if s.Finishes != nil {
 		lines = append(lines, "the stopped run was finishing an earlier set-up")
@@ -199,7 +204,7 @@ func (f *closeFacts) setupLines() []string {
 		"the card may have its old Admin PIN, or the one in that file; if the stopped run said that the card refused both, it has another one")
 	if file.damaged {
 		lines = append(lines, "that file does not have the form of a sealed file: it is damaged, and ritueel cannot open it",
-			"it is listed all the same, so that the history holds it")
+			"it is listed all the same, so that the history holds it", restoreFirstWords)
 	}
 	return lines
 }
@@ -237,7 +242,7 @@ func (f *closeFacts) rootCardLines() []string {
 	if file == nil {
 		return append(lines, "no sealed file of this adoption stands in sealed/cards/, so the closing record lists none",
 			"the card has its old PUK and management key, unless a sealed file of this adoption was written and is lost",
-			"the card is changed only after that file stands")
+			"the card is changed only after that file stands", restoreFirstWords)
 	}
 	if a.Finishes != nil {
 		lines = append(lines, "the stopped run was finishing an earlier adoption")
@@ -245,10 +250,11 @@ func (f *closeFacts) rootCardLines() []string {
 	lines = append(lines, "the closing record lists the sealed file of this adoption:",
 		fmt.Sprintf("  %s, digest %s", jsonset.EscapeExact(file.ref.Path), file.ref.SHA256),
 		"the card may have the old PUK and management key, or the new ones in that file, or one of each",
+		"if the stopped run said that the card refused both the new value and the one given, it has another one",
 		"OTP may be on or off")
 	if file.damaged {
 		lines = append(lines, "that file does not have the form of a sealed file: it is damaged, and ritueel cannot open it",
-			"it is listed all the same, so that the history holds it")
+			"it is listed all the same, so that the history holds it", restoreFirstWords)
 	}
 	return lines
 }
@@ -270,8 +276,12 @@ func (f *closeFacts) rootCardWayOn(way *closeWay) []string {
 		return append(lines, "ritueel apply cannot finish the adoption with a damaged file: "+giveUp+"; "+hands)
 	}
 	return append(lines, "to finish the adoption, run ritueel apply again in this bundle",
-		fmt.Sprintf("the card needs %d tries left of its PUK", a.Needs.PUKTries),
 		"you need the passphrase of the sealed file, and the PUK and the management key that the card had before the stopped run",
+		"if the card refused both, you need the one that it has now",
+		fmt.Sprintf("the card needs %d tries left of its PUK", a.Needs.PUKTries),
+		"with fewer, one right use of the PUK that the card has, with the maker's tool (ykman), gives them back",
+		"if you do not know which PUK the card has, send no PUK to it with another tool: a wrong one costs a try",
+		"the next run tries the new PUK first; if it says that the card has too few tries left, do what it says",
 		"if the file or its passphrase is lost, "+giveUp,
 		hands)
 }

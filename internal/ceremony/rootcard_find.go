@@ -105,14 +105,27 @@ func dueRootCardOf(c *wanted.Card, s personalstate.RootCardSealed) (*dueRootCard
 				"it gets a copy of the secrets by request; nothing was written", ErrNotBuilt, c.Name)
 		}
 		return d, "", nil
-	case want < s.Generation:
-		return fault("admin_pin_generation is %d, and a stopped adoption of generation %d left a sealed file: write %d to finish it", want, s.Generation, s.Generation)
 	}
 	var top []*personalstate.SealedRootCard // the files of the highest generation
 	for _, x := range s.Stopped {
 		if x.Generation == s.Generation {
 			top = append(top, x)
 		}
+	}
+	// several is what is said of two or more files of the highest generation: none of them is finished.
+	several := func() (*dueRootCard, string, error) {
+		way := fmt.Sprintf("write %d in admin_pin_generation to give them up and seal new secrets", s.Generation+1)
+		if s.Generation >= files.MaxGeneration {
+			way = "no higher admin_pin_generation exists, so ritueel cannot give them up"
+		}
+		return fault("admin_pin_generation is %d, and %d stopped adoptions of this card left a sealed file of generation %d each: %s",
+			want, len(top), s.Generation, way)
+	}
+	switch {
+	case want < s.Generation && len(top) > 1:
+		return several()
+	case want < s.Generation:
+		return fault("admin_pin_generation is %d, and a stopped adoption of generation %d left a sealed file: write %d to finish it", want, s.Generation, s.Generation)
 	}
 	d.row = s.Stopped[len(s.Stopped)-1].Row
 	switch {
@@ -122,8 +135,7 @@ func dueRootCardOf(c *wanted.Card, s personalstate.RootCardSealed) (*dueRootCard
 		}
 		slices.SortFunc(d.givesUp, func(a, b files.FileRef) int { return strings.Compare(a.Path, b.Path) })
 	case len(top) != 1:
-		return fault("%d stopped adoptions of this card left a sealed file of generation %d each: write %d in admin_pin_generation to give them up "+
-			"and seal new secrets", len(top), s.Generation, s.Generation+1)
+		return several()
 	default:
 		d.row, d.finishes = top[0].Row, &top[0].File
 	}

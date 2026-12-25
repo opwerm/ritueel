@@ -195,6 +195,7 @@ func TestCloseOfASetUpThatLeftNoSealedFile(t *testing.T) {
 	}
 	suHas(t, out.stderr, "no sealed file of this set-up stands", "the card has its old Admin PIN", "it makes a new set-up",
 		temp+" "+files.Digest([]byte("half a file")))
+	rcRestoreFirst(t, out.stderr)
 	suHasNot(t, out.stderr, suNoKeyWords...)
 	if got := w.suListed(a); len(got) != 0 {
 		t.Errorf("artifacts %v", got)
@@ -216,6 +217,7 @@ func TestCloseListsADamagedSealedFileAndSaysSo(t *testing.T) {
 		t.Fatalf("close: %d %s", out.code, out.stderr)
 	}
 	suHas(t, out.stderr, "it is damaged, and ritueel cannot open it", "raise admin_pin_generation in want/cards/daily.yaml")
+	rcRestoreFirst(t, out.stderr)
 	suHasNot(t, out.stderr, "3 tries")
 	if got := w.suListed(a); !slices.Equal(got, []files.FileRef{*a.ref}) {
 		t.Errorf("artifacts %v", got)
