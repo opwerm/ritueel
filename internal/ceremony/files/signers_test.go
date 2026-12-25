@@ -80,6 +80,16 @@ func TestThePlanAndTheRecordHaveOneFormOfSigner(t *testing.T) {
 	}
 }
 
+func TestAClosingRecordHasNoSignatures(t *testing.T) {
+	for name, sigs := range map[string][]any{"one": {sig("")}, "an empty list": {}} {
+		_, err := files.ReadRecord(encode(t, closeDoc(), set("signatures", sigs)))
+		var fe *files.FormatError
+		if !errors.As(err, &fe) || fe.Member != "signatures" {
+			t.Errorf("%s: err = %v, want a fault of signatures", name, err)
+		}
+	}
+}
+
 func TestSignerLabelReadsALabelOnly(t *testing.T) {
 	if l, ok := files.SignerLabel(sig("B")); !ok || l != "B" {
 		t.Errorf("B: %q, %v", l, ok)
