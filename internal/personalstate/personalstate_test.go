@@ -351,9 +351,9 @@ func TestQuRead(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		// the run is a later one, which names no root and the next trust set, so that nothing of it stands
+		// the run is a later one, which names no root, signs nothing and names the next trust set, so that nothing of it stands
 		two := int64(2)
-		plan.Ceremony, plan.Root, plan.TrustSequence = name, nil, &two
+		plan.Ceremony, plan.Root, plan.Signatures, plan.TrustSequence = name, nil, nil, &two
 		pb, err := plan.Canonical()
 		if err != nil {
 			t.Fatal(err)
