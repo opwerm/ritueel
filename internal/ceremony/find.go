@@ -117,6 +117,8 @@ type Found struct {
 	encryption *dueEncryption
 	// load is the load of an encryption key on a card, when that is the one change; binds is then empty.
 	load *dueLoad
+	// rootCard is the adoption of a root card, when that is the one change; binds is then empty.
+	rootCard *files.CardAdoptionPlan
 	// keyDiffers and wantedEnd are what the wanted files ask of the adopted key itself: another state than it has, its end apart, and its valid_until.
 	keyDiffers bool
 	wantedEnd  time.Time
@@ -168,7 +170,11 @@ func Find(ctx context.Context, in FindInput) (*Found, error) {
 		if err := refuseWhileOpenPersonal(in.FS, st); err != nil {
 			return nil, err
 		}
-		facts, err := personalstate.ReadFacts(in.FS, st)
+		view, rootCards, err := rootCardHistory(in.FS, st)
+		if err != nil {
+			return nil, err
+		}
+		facts, err := personalstate.ReadFacts(in.FS, view)
 		if err != nil {
 			return nil, factsError(err)
 		}
@@ -183,6 +189,9 @@ func Find(ctx context.Context, in FindInput) (*Found, error) {
 			}
 			found, err := findChange(in.FS, settings, rf, pf, facts, st.Chain, key, requests)
 			if err != nil {
+				return nil, err
+			}
+			if err := planRootCard(found, pf.cards, rootCards); err != nil {
 				return nil, err
 			}
 			found.State = st

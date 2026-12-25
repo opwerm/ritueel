@@ -3,6 +3,7 @@ package files
 import (
 	"ritueel.id/ritueel/internal/canonjson"
 	"ritueel.id/ritueel/internal/strictjson"
+	"ritueel.id/ritueel/internal/wanted"
 )
 
 // The two commands that leave a ceremony record, and the three outcomes of a record.
@@ -137,6 +138,8 @@ type Record struct {
 	// that the ceremony made. It is only in a completed apply; it holds at most [MaxRevocations]
 	// entries and no pair of label and reason twice.
 	Revocations []RevocationEntry `json:"revocations,omitempty"`
+	// CardAdoption is only in the record of a completed adoption of a root card.
+	CardAdoption *CardAdoption `json:"card_adoption,omitempty"`
 }
 
 // The words of the member change of an applied entry that a reader of the history knows.
@@ -193,10 +196,18 @@ func ReadRecord(data []byte) (*Record, error) {
 	if err := readVersioned(data, "ceremony record", &r, recordNoEmpty...); err != nil {
 		return nil, err
 	}
+	if err := refuseCardAdoptionOff(r.CardAdoption != nil); err != nil {
+		return nil, err
+	}
 	if err := r.validate(); err != nil {
 		return nil, err
 	}
 	c := checker{what: "ceremony record"}
+	if r.CardAdoption != nil || (wanted.CardBornKeys() && holdsChange(r.Applied, ChangeAdoptCard)) {
+		if err := c.cardAdoptionRecord(data, &r); err != nil {
+			return nil, err
+		}
+	}
 	for _, kind := range []struct {
 		word  string
 		check func([]byte, *Record) error

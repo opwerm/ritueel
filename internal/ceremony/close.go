@@ -211,6 +211,9 @@ func Close(ctx context.Context, in CloseIn) (*CloseDone, error) {
 	if err != nil {
 		return nil, err
 	}
+	if facts.plan.CardAdoption != nil {
+		return nil, fmt.Errorf("%w: the close of the adoption of a root card; nothing was written", ErrNotBuilt)
+	}
 	if err := setStands(fsys, st, facts); err != nil {
 		return nil, err
 	}

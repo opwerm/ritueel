@@ -154,6 +154,8 @@ type closedPlan struct {
 	fingerprint string
 	// setup is the member card_setup of the plan, nil when it is not the plan of a set-up.
 	setup *files.CardSetup
+	// adopts is the member card_adoption of the plan, nil when it is not the plan of the adoption of a root card.
+	adopts *files.CardAdoptionPlan
 	// made is the member encryption_key of the plan and load its member card_load, each nil for every other plan.
 	// load is also set beside why, when the attempt of a load names a root.
 	made *files.EncryptionKey
@@ -935,6 +937,13 @@ func (ck *checker) openAttempts() (map[int64][]string, string, error) {
 			}
 			continue
 		}
+		if a2 := p.CardAdoption; a2 != nil {
+			// the adoption of a root card writes a sealed file, as a set-up does, and no trust set
+			if a2.Finishes == nil && files.CheckSetupAttempt(a) == nil {
+				setups[a2.Card] = append(setups[a2.Card], folder)
+			}
+			continue
+		}
 		if p.CardLoad != nil {
 			continue // a load writes no file and no trust set
 		}
@@ -1270,8 +1279,10 @@ func (ck *checker) readPlanOfClosed(c, attemptDigest string) (closedPlan, error)
 	if perr != nil || p.Ceremony != c {
 		return closedPlan{why: "its plan cannot be read"}, nil
 	}
-	cp := closedPlan{last: p.LastRecordSHA256, setup: p.CardSetup, made: p.EncryptionKey, load: p.CardLoad}
+	cp := closedPlan{last: p.LastRecordSHA256, setup: p.CardSetup, adopts: p.CardAdoption, made: p.EncryptionKey, load: p.CardLoad}
 	switch {
+	case p.CardAdoption != nil && files.CheckSetupAttempt(a) != nil:
+		return closedPlan{why: "its attempt names a root, and the adoption of a root card uses none"}, nil
 	case p.CardSetup != nil && files.CheckSetupAttempt(a) != nil:
 		return closedPlan{why: "its attempt names a root, and a set-up uses none"}, nil
 	case p.EncryptionKey != nil && files.CheckMakeAttempt(a, p) != nil:
