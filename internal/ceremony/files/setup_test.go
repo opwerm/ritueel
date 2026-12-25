@@ -117,12 +117,14 @@ func TestTheRecordOfASetUp(t *testing.T) {
 		t.Errorf("SetupCard = %q, %v", name, ok)
 	}
 	for name, edit := range map[string]func(map[string]any){
-		"root":           set("root", map[string]any{"label": "A"}),
-		"root_reason":    set("root_reason", "x"),
-		"trust_sequence": set("trust_sequence", 0),
-		"signatures":     set("signatures", []any{}),
-		"requests":       set("requests", []any{}),
-		"revocations":    set("revocations", []any{}),
+		"root":              set("root", map[string]any{"label": "A"}),
+		"root_reason":       set("root_reason", "x"),
+		"trust_sequence":    set("trust_sequence", 0),
+		"signatures":        set("signatures", []any{}),
+		"requests":          set("requests", []any{}),
+		"revocations":       set("revocations", []any{}),
+		"births_sha256":     set("births_sha256", dg('b')),
+		"signatures_sha256": set("signatures_sha256", dg('b')),
 		"two changes": set("applied", []any{
 			map[string]any{"change": "set-card-secret", "object": "cards/daily"},
 			map[string]any{"change": "adopt", "object": "openpgp/A"},

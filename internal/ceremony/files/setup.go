@@ -137,7 +137,7 @@ func (c checker) setupRecord(data []byte, r *Record) error {
 		return formatError(c.what, "applied", "a set-up of a card is the one change of its record, and its object is cards/<name>")
 	}
 	return c.refuseMembers(data, "is absent in the record of a set-up of a card",
-		"root", "root_reason", "trust_sequence", "signatures", "requests", "revocations")
+		"root", "root_reason", "trust_sequence", "births_sha256", "signatures_sha256", "signatures", "requests", "revocations")
 }
 
 // setupPlan checks the plan of a set-up.

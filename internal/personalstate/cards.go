@@ -20,52 +20,69 @@ type SealedCard struct {
 	Ceremony string
 }
 
+// CardID names one card: the name of its card file and its serial, as [wanted.SerialKey] writes it.
+type CardID struct{ Name, Serial string }
+
 // CardSealed are the sealed files of one card that the history holds.
 type CardSealed struct {
 	// Current is the file of the newest completed set-up, nil when no set-up of the card was completed.
 	Current *SealedCard
-	// Candidate is a file that only closing records list and that is newer than Current: a stopped set-up may have put its
-	// secret on the card. It is nil when there is none.
-	Candidate *SealedCard
+	// Candidates are the files that only closing records list since the newest completed set-up of the card, oldest first, each
+	// once: a stopped set-up may have put the secret of one of them on the card.
+	Candidates []*SealedCard
+}
+
+// SealedOf returns the sealed files of the card with the name and the serial, and the zero value when there is none.
+func (f *Facts) SealedOf(name, serial string) CardSealed {
+	return f.Cards[CardID{Name: name, Serial: wanted.SerialKey(serial)}]
 }
 
 // The faults of the sealed files of a history. Each is the cause of an [*Error] of the stage [StageFiles].
 var (
-	// ErrTwoCandidates marks a card with two stopped set-ups that left two files.
-	ErrTwoCandidates = errors.New("two stopped set-ups of one card left two sealed files, and which one the card holds cannot be told")
 	// ErrGenerationDown marks a set-up of a card with a lower generation than an earlier one of the same serial.
 	ErrGenerationDown = errors.New("a set-up of a card has a lower generation than an earlier one of that card")
+	// ErrSealedNotNew marks a completed set-up that finishes nothing and lists a file that an earlier record lists.
+	ErrSealedNotNew = errors.New("a set-up of a card that finishes nothing lists a sealed file that an earlier record lists")
+	// ErrFinishesNoCandidate marks a completed set-up that finishes a file that no stopped set-up of that card, serial and
+	// generation left.
+	ErrFinishesNoCandidate = errors.New("a set-up of a card finishes a sealed file that no stopped set-up of that card and generation left")
 )
 
 const setupWords = "the files of a set-up of a card are not what its record says"
 
 // sealedWalk takes the set-ups of the chain in their order.
 type sealedWalk struct {
-	cards map[string]CardSealed
-	// generations is the highest generation seen for a card name and serial.
-	generations map[[2]string]int64
-	// done are the files that a completed set-up listed.
-	done map[string]bool
+	cards map[CardID]CardSealed
+	// generations is the highest generation seen for a card.
+	generations map[CardID]int64
+	// waiting are the candidates of each card, to find one by its file.
+	waiting map[CardID]map[files.FileRef]*SealedCard
+	// done are the files that a completed set-up listed, and listed the paths that any record listed.
+	done   map[files.FileRef]bool
+	listed map[string]bool
 }
 
 func newSealedWalk() *sealedWalk {
-	return &sealedWalk{generations: map[[2]string]int64{}, done: map[string]bool{}}
+	return &sealedWalk{
+		generations: map[CardID]int64{}, waiting: map[CardID]map[files.FileRef]*SealedCard{},
+		done: map[files.FileRef]bool{}, listed: map[string]bool{},
+	}
 }
 
-// note holds the generation of a set-up to the earlier ones, and returns the files of its card.
-func (w *sealedWalk) note(name string, s *SealedCard) (CardSealed, error) {
-	key := [2]string{name, wanted.SerialKey(s.Serial)}
-	if s.Generation < w.generations[key] {
-		return CardSealed{}, fault(StageFiles, ErrGenerationDown, "%s", ErrGenerationDown)
+// note holds the generation of a set-up to the earlier ones of its card.
+func (w *sealedWalk) note(id CardID, s *SealedCard) error {
+	if s.Generation < w.generations[id] {
+		return fault(StageFiles, ErrGenerationDown, "%s", ErrGenerationDown)
 	}
-	w.generations[key] = s.Generation
+	w.generations[id] = s.Generation
 	if w.cards == nil {
-		w.cards = map[string]CardSealed{}
+		w.cards = map[CardID]CardSealed{}
 	}
-	return w.cards[name], nil
+	return nil
 }
 
-// completed takes the record of a completed set-up: its file is the current one of its card, and no candidate stands.
+// completed takes the record of a completed set-up: its file is the current one of its card, and no candidate of that card
+// stands. The file is new, or it is the candidate that the plan finishes.
 func (w *sealedWalk) completed(fsys fsx.FS, folder string, rec *files.Record) error {
 	name, ok := rec.SetupCard()
 	if !ok || len(rec.Artifacts) != 1 {
@@ -78,19 +95,29 @@ func (w *sealedWalk) completed(fsys fsx.FS, folder string, rec *files.Record) er
 	if plan.CardSetup == nil || plan.CardSetup.Card != name {
 		return fault(StageFiles, nil, "%s", setupWords)
 	}
-	s := sealedCard(rec.Artifacts[0], plan.CardSetup, folder)
-	if _, err := w.note(name, s); err != nil {
+	file := rec.Artifacts[0]
+	s := sealedCard(file, plan.CardSetup, folder)
+	id := cardID(plan.CardSetup)
+	if err := w.note(id, s); err != nil {
 		return err
 	}
-	w.done[s.Path] = true
-	w.cards[name] = CardSealed{Current: s}
+	if finishes := plan.CardSetup.Finishes; finishes == nil {
+		if w.listed[file.Path] {
+			return fault(StageFiles, ErrSealedNotNew, "%s", ErrSealedNotNew)
+		}
+	} else if c := w.waiting[id][file]; *finishes != file || c == nil || c.Generation != s.Generation {
+		return fault(StageFiles, ErrFinishesNoCandidate, "%s", ErrFinishesNoCandidate)
+	}
+	w.done[file], w.listed[file.Path] = true, true
+	delete(w.waiting, id)
+	w.cards[id] = CardSealed{Current: s}
 	return nil
 }
 
-// closed takes a closing record: a sealed file that it lists and no completed set-up listed is the candidate of its card.
+// closed takes a closing record: a sealed file that it lists and no completed set-up listed is a candidate of its card.
 func (w *sealedWalk) closed(fsys fsx.FS, rec *files.Record) error {
 	for _, a := range rec.Artifacts {
-		if !strings.HasPrefix(a.Path, files.SealedCardsDir+"/") || w.done[a.Path] {
+		if !strings.HasPrefix(a.Path, files.SealedCardsDir+"/") || w.done[a] {
 			continue
 		}
 		b, err := fsx.ReadFile(fsys, "history/"+rec.Closes.Ceremony+"/"+files.AttemptFile)
@@ -108,21 +135,28 @@ func (w *sealedWalk) closed(fsys fsx.FS, rec *files.Record) error {
 		if plan.CardSetup == nil || !files.SealedCardFits(a, plan.CardSetup.Card) {
 			return fault(StageFiles, nil, "%s", setupWords)
 		}
-		name := plan.CardSetup.Card
+		w.listed[a.Path] = true
+		id := cardID(plan.CardSetup)
+		if w.waiting[id][a] != nil {
+			continue // a candidate that is listed again
+		}
 		s := sealedCard(a, plan.CardSetup, rec.Closes.Ceremony)
-		card, err := w.note(name, s)
-		if err != nil {
+		if err := w.note(id, s); err != nil {
 			return err
 		}
-		switch {
-		case card.Candidate == nil:
-			card.Candidate = s
-		case card.Candidate.Path != s.Path || card.Candidate.SHA256 != s.SHA256:
-			return fault(StageFiles, ErrTwoCandidates, "%s", ErrTwoCandidates)
+		if w.waiting[id] == nil {
+			w.waiting[id] = map[files.FileRef]*SealedCard{}
 		}
-		w.cards[name] = card
+		w.waiting[id][a] = s
+		card := w.cards[id]
+		card.Candidates = append(card.Candidates, s)
+		w.cards[id] = card
 	}
 	return nil
+}
+
+func cardID(s *files.CardSetup) CardID {
+	return CardID{Name: s.Card, Serial: wanted.SerialKey(s.Serial)}
 }
 
 func sealedCard(f files.FileRef, s *files.CardSetup, folder string) *SealedCard {
