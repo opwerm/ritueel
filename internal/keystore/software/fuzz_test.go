@@ -120,7 +120,11 @@ func FuzzReadTestRevocation(f *testing.F) {
 		if len(sig) == 0 || len(sig) > maxRevocationSize || checkRevocation(sig) != nil {
 			t.Fatalf("an accepted file gives a packet that checkRevocation refuses (%d bytes)", len(sig))
 		}
-		want := pgpArmor(t, "PGP SIGNATURE", testOnly, sig)
+		typ := "PGP PUBLIC KEY BLOCK"
+		if bytes.HasPrefix(data, []byte("-----BEGIN PGP SIGNATURE-----")) {
+			typ = "PGP SIGNATURE"
+		}
+		want := pgpArmor(t, typ, testOnly, sig)
 		if !bytes.Equal(data, want) && !bytes.Equal(data, bytes.TrimSuffix(want, []byte("\n"))) {
 			t.Fatal("an accepted file is not the file of the page")
 		}

@@ -13,6 +13,7 @@ This file is written by hand, for the person who uses a release. It is not a lis
 
 ## Unreleased
 
+- A revocation file that ritueel writes as armoured text is now a `PGP PUBLIC KEY BLOCK`, so `gpg --import` reads it; before, it was a `PGP SIGNATURE` block, which `gpg --import` refused. Only test roots write such a file today. An old file stays valid: use it with `gpg --dearmor < FILE | gpg --import`.
 - `ritueel apply` now makes the encryption key of a person and loads it onto day-to-day cards, when the root file says `encryption: true`. The make takes `--key-dir`, needs no card and asks for a new passphrase for the backup, twice; the backup is `sealed/encryption/`, and no recovery key is printed. Each load is a run of its own, with a card and no main key. Both need a terminal and take no `--passphrase-fd`. Before, `apply` left the key out. A bundle that already says `encryption: true` now plans the make after its card set-ups and subkeys. The make and the load have run on one spare card (firmware 5.8.0) with a test key; a decryption with a real touch is not tried. Renewal is not built: the key ends after about 13 months.
 - The plan of an adoption now says that the subkeys of a card and the encryption subkey are made by a later run of `apply`, not by a later version of ritueel.
 - Nothing is released yet. The first docs, the scope decision and the roadmap are in `docs/`.

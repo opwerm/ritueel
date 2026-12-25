@@ -391,7 +391,7 @@ func TestAFileThatStartsWithTheHeadLineIsStillReadAsArmour(t *testing.T) {
 	assertFile(t, "a block", block, pkt)
 	assertFileRefused(t, "a block and a byte", cat(block, []byte{0}))
 	assertFileRefused(t, "a block and a second block", cat(block, block), "second armour block")
-	assertFileRefused(t, "a public key block", armourOpts{typ: "PGP PUBLIC KEY BLOCK"}.text(pkt), "PGP SIGNATURE")
+	assertFile(t, "a public key block that holds the signature", armourOpts{typ: "PGP PUBLIC KEY BLOCK"}.text(pkt), pkt)
 	assertFileRefused(t, "the head line and a packet", cat([]byte(headLine+"\n"), pkt), "armour")
 	assertFileRefused(t, "an age armour", []byte("-----BEGIN AGE ENCRYPTED FILE-----\nYWdl\n-----END AGE ENCRYPTED FILE-----\n"), "age")
 }

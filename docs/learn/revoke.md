@@ -94,6 +94,12 @@ The guide to [signing a release](../guides/openpgp-sign-releases.md#check-that-i
 
 Today, when ritueel adopts a person's own OpenPGP key, it writes one revocation file for each of two reasons: compromised and superseded. It encrypts them and keeps only their digests in its records.
 
+To use one, GnuPG must have the public key. Then run this, type the passphrase of your key files, and publish the public key again:
+
+```
+age -d A.revocation.compromised.pgp.age | gpg --import
+```
+
 In the design, it does this for every primary key, and a command of its own revokes a key in an emergency. Another command checks that a stored file is the right one. The details are in the [reference](../reference/revocation-material.md) and the [guide](../guides/revoke-a-key.md).
 
 ## Not built yet

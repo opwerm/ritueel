@@ -8,6 +8,10 @@ import (
 const (
 	// publicArmourType is the type of the armour block of a public key.
 	publicArmourType = "PGP PUBLIC KEY BLOCK"
+	// RevocationArmourType is the type of the armour block that a revocation file is written in: the one that
+	// `gpg --import` reads and that gpg writes for its own revocation certificates. The block holds the one
+	// signature packet. [ReadSignatureFile] also reads the earlier type PGP SIGNATURE.
+	RevocationArmourType = publicArmourType
 	// armourWidth is the width of the lines of the base64 text that this package writes (RFC 9580, section 6.2
 	// allows up to 76; 64 is what the programs write).
 	armourWidth = 64

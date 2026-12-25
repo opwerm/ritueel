@@ -121,7 +121,7 @@ func independentSignatureFile(file []byte) ([]byte, bool) {
 		return nil, false
 	case bytes.HasPrefix(file, []byte("-----BEGIN")):
 		blk, err := armor.Decode(bytes.NewReader(file))
-		if err != nil || blk.Type != "PGP SIGNATURE" {
+		if err != nil || (blk.Type != "PGP SIGNATURE" && blk.Type != "PGP PUBLIC KEY BLOCK") {
 			return nil, false
 		}
 		body := make([]byte, 0, 1100)
@@ -139,7 +139,7 @@ func independentSignatureFile(file []byte) ([]byte, bool) {
 		var forms [][]byte
 		for _, h := range []map[string]string{nil, {"Comment": "TEST ONLY"}} {
 			var b bytes.Buffer
-			w, err := armor.Encode(&b, "PGP SIGNATURE", h)
+			w, err := armor.Encode(&b, blk.Type, h)
 			if err != nil {
 				return nil, false
 			}
@@ -178,6 +178,8 @@ func FuzzReadSignatureFile(f *testing.F) {
 	f.Add(goCryptoArmour(f, "PGP SIGNATURE", testOnly, pkt))
 	f.Add(append(goCryptoArmour(f, "PGP SIGNATURE", testOnly, pkt), '\n'))
 	f.Add(goCryptoArmour(f, "PGP SIGNATURE", nil, pkt))
+	f.Add(goCryptoArmour(f, "PGP PUBLIC KEY BLOCK", testOnly, pkt))
+	f.Add(goCryptoArmour(f, "PGP PUBLIC KEY BLOCK", nil, pkt))
 	f.Add([]byte{})
 	f.Add([]byte("-----BEGIN PGP SIGNATURE-----\n"))
 	f.Add([]byte("-----BEGIN PGP SIGNATURE-----\n\n-----END PGP SIGNATURE-----\n"))

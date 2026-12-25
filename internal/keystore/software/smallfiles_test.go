@@ -37,10 +37,10 @@ func TestEachOfTheFourRevocationReasonsRoundTripsAsAnArmouredSignaturePacket(t *
 		name := "A.revocation." + r.Text + ".asc"
 		file := readKeyFile(t, keys, name)
 		typ, headers, body := pgpUnarmor(t, file)
-		if typ != "PGP SIGNATURE" || len(headers) != 1 || headers["Comment"] != "TEST ONLY" || !bytes.Equal(body, sig) {
+		if typ != "PGP PUBLIC KEY BLOCK" || len(headers) != 1 || headers["Comment"] != "TEST ONLY" || !bytes.Equal(body, sig) {
 			t.Errorf("%s: type %q headers %v, body equal %v", r.Text, typ, headers, bytes.Equal(body, sig))
 		}
-		if !bytes.HasPrefix(file, []byte("-----BEGIN PGP SIGNATURE-----\nComment: TEST ONLY\n\n")) || !bytes.HasSuffix(file, []byte("-----END PGP SIGNATURE-----\n")) {
+		if !bytes.HasPrefix(file, []byte("-----BEGIN PGP PUBLIC KEY BLOCK-----\nComment: TEST ONLY\n\n")) || !bytes.HasSuffix(file, []byte("-----END PGP PUBLIC KEY BLOCK-----\n")) {
 			t.Errorf("%s: the armour is not the one of the page", r.Text)
 		}
 		got, err := s.ReadRevocation(bg(), "A", r.Text)
@@ -178,6 +178,10 @@ func TestReadRevocationRefusesAFileThatIsNotAnArmouredRevocationPacket(t *testin
 		"text after the end line":     append(armor("PGP SIGNATURE", testOnly, good), "x\n"...),
 		"two final newlines":          append(armor("PGP SIGNATURE", testOnly, good), '\n'),
 		"no armour at all":            good,
+		"new type, a public key":      armor("PGP PUBLIC KEY BLOCK", testOnly, certFor(t, k)),
+		"new type, a certification":   armor("PGP PUBLIC KEY BLOCK", testOnly, pgpRevocation(t, k.s.priv, testCeremony, 0x10, 0)),
+		"new type, two packets":       armor("PGP PUBLIC KEY BLOCK", testOnly, append(bytes.Clone(good), good...)),
+		"new type, no header":         armor("PGP PUBLIC KEY BLOCK", nil, good),
 		"a signature over 1024 bytes": armor("PGP SIGNATURE", testOnly, pgpRevocation(t, k.s.priv, testCeremony, 0x20, 1100)),
 	}
 	for name, file := range files {
