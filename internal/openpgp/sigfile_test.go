@@ -221,6 +221,9 @@ func TestReadSignatureFileReadsTheArmourOfAPacket(t *testing.T) {
 	for _, c := range allReasons {
 		pkt := k.made(t, c.r)
 		for name, text := range map[string][]byte{
+			"public key block, TEST ONLY":        goCryptoArmour(t, openpgp.RevocationArmourType, testOnly, pkt),
+			"public key block, no header":        goCryptoArmour(t, openpgp.RevocationArmourType, nil, pkt),
+			"public key block, a final LF":       append(goCryptoArmour(t, openpgp.RevocationArmourType, nil, pkt), '\n'),
 			"go-crypto, TEST ONLY":               goCryptoArmour(t, "PGP SIGNATURE", testOnly, pkt),
 			"go-crypto, TEST ONLY, a final LF":   append(goCryptoArmour(t, "PGP SIGNATURE", testOnly, pkt), '\n'),
 			"go-crypto, no header":               goCryptoArmour(t, "PGP SIGNATURE", nil, pkt),
@@ -423,14 +426,15 @@ func TestReadSignatureFileRefusesArmourThatIsNotExactlyOneBlockOfASignature(t *t
 		{"a block and a binary packet after it", cat(good, pkt), nil},
 		{"a binary packet and a block after it", cat(pkt, good), nil},
 		// the kind
-		{"a public key block", armourOpts{typ: "PGP PUBLIC KEY BLOCK"}.text(other.cert(t)), []string{"PGP SIGNATURE"}},
+		{"a public key file", armourOpts{typ: "PGP PUBLIC KEY BLOCK"}.text(other.cert(t)), []string{"holds a public key"}},
+		{"a public key file with old packet headers", armourOpts{typ: "PGP PUBLIC KEY BLOCK"}.text(oldHeader(6, make([]byte, 80))), []string{"holds a public key"}},
+		{"a public key block that holds two signatures", armourOpts{typ: "PGP PUBLIC KEY BLOCK"}.text(cat(pkt, pkt)), []string{"after"}},
 		{"a private key block", armourOpts{typ: "PGP PRIVATE KEY BLOCK"}.text(other.cert(t)), []string{"PGP SIGNATURE"}},
 		{"a message block", armourOpts{typ: "PGP MESSAGE"}.text(pkt), []string{"PGP SIGNATURE"}},
 		{"a signed message block", armourOpts{typ: "PGP SIGNED MESSAGE"}.text(pkt), nil},
 		{"a block of the type SIGNATURE", armourOpts{typ: "SIGNATURE"}.text(pkt), nil},
 		{"a block of the type in lower case", armourOpts{typ: "pgp signature"}.text(pkt), nil},
 		{"a block of a type with a space after", armourOpts{typ: "PGP SIGNATURE "}.text(pkt), nil},
-		{"a public key block that holds a signature packet", armourOpts{typ: "PGP PUBLIC KEY BLOCK"}.text(pkt), []string{"PGP SIGNATURE"}},
 		{"a signature block that holds a key", armourOpts{}.text(other.cert(t)), nil},
 		{"an age armour block", cat([]byte("-----BEGIN AGE ENCRYPTED FILE-----\n"), []byte("YWdlLWVuY3J5cHRpb24ub3JnL3YxCg==\n-----END AGE ENCRYPTED FILE-----\n")), []string{"age", "not read here"}},
 		{"an age armour block of a signature size", armourOpts{typ: "AGE ENCRYPTED FILE"}.text(pkt), []string{"age", "not read here"}},
@@ -675,7 +679,7 @@ func TestReadSignatureFileAgreesWithTheSoftwareStoreOnEveryFileItWrites(t *testi
 				t.Error("the packet is not the one that the store reads and the one that was saved")
 			}
 			// What the store wrote is what a reader of the page sees: one block, the one header, no more.
-			if !bytes.HasPrefix(file, []byte("-----BEGIN PGP SIGNATURE-----\nComment: TEST ONLY\n\n")) || !bytes.HasSuffix(file, []byte("-----END PGP SIGNATURE-----\n")) {
+			if !bytes.HasPrefix(file, []byte("-----BEGIN PGP PUBLIC KEY BLOCK-----\nComment: TEST ONLY\n\n")) || !bytes.HasSuffix(file, []byte("-----END PGP PUBLIC KEY BLOCK-----\n")) {
 				t.Errorf("the file of the store is not the armour of the page: %q", file[:min(len(file), 60)])
 			}
 			// The reader of the packet reads it as the one that was made.
@@ -691,8 +695,9 @@ func TestReadSignatureFileAgreesWithTheSoftwareStoreOnEveryFileItWrites(t *testi
 				"a space after":      append(bytes.TrimSuffix(bytes.Clone(file), []byte("\n")), ' ', '\n'),
 				"leading line end":   append([]byte("\n"), file...),
 				"the header another": bytes.Replace(file, []byte("TEST ONLY"), []byte("TEST ON"), 1),
-				"lines of 76":        armourOpts{headers: []string{"Comment: TEST ONLY"}, width: 76}.text(pkt),
-				"no CRC line":        armourOpts{headers: []string{"Comment: TEST ONLY"}, noCRC: true}.text(pkt),
+				"the earlier type":   goCryptoArmour(t, "PGP SIGNATURE", testOnly, pkt),
+				"lines of 76":        armourOpts{typ: openpgp.RevocationArmourType, headers: []string{"Comment: TEST ONLY"}, width: 76}.text(pkt),
+				"no CRC line":        armourOpts{typ: openpgp.RevocationArmourType, headers: []string{"Comment: TEST ONLY"}, noCRC: true}.text(pkt),
 				"a second block":     append(bytes.Clone(file), file...),
 			}
 			for name, v := range variants {

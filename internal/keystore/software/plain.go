@@ -6,6 +6,8 @@ import (
 	"reflect"
 
 	"github.com/ProtonMail/go-crypto/openpgp/armor"
+
+	"ritueel.id/ritueel/internal/openpgp"
 )
 
 // The wording of a test root's key files (docs/reference/bundle.md, "The software root's key
@@ -15,7 +17,8 @@ const (
 	testMarker = "TEST ONLY: a test root with no passphrase; anyone with this file can sign as this root."
 	// armorComment is the value of the one armour header of a test root's OpenPGP files.
 	armorComment = "TEST ONLY"
-	// armorKeyBlock and armorSigBlock are the armour types.
+	// armorKeyBlock is the armour type of a key file. A revocation file is written as
+	// [openpgp.RevocationArmourType], and one of the earlier type armorSigBlock is still read.
 	armorKeyBlock = "PGP PRIVATE KEY BLOCK"
 	armorSigBlock = "PGP SIGNATURE"
 )
@@ -40,7 +43,7 @@ func (plainFormat) wrap(kind FileKind, payload []byte) ([]byte, error) {
 	case FileOpenPGP:
 		return armorEncode(armorKeyBlock, payload)
 	case FileRevocation:
-		return armorEncode(armorSigBlock, payload)
+		return armorEncode(openpgp.RevocationArmourType, payload)
 	case FileRemoval:
 		return bytes.Clone(payload), nil
 	}
@@ -60,7 +63,10 @@ func (plainFormat) unwrap(kind FileKind, file []byte) ([]byte, error) {
 	case FileOpenPGP:
 		return armorDecode(armorKeyBlock, file)
 	case FileRevocation:
-		return armorDecode(armorSigBlock, file)
+		if bytes.HasPrefix(file, []byte("-----BEGIN "+armorSigBlock+"-----")) {
+			return armorDecode(armorSigBlock, file)
+		}
+		return armorDecode(openpgp.RevocationArmourType, file)
 	case FileRemoval:
 		return bytes.Clone(file), nil
 	}

@@ -366,7 +366,7 @@ func sameKey(pub *ecdsa.PublicKey, priv *ecdsa.PrivateKey) error {
 
 // SaveRevocation writes one OpenPGP key revocation signature packet (version 4, type 0x20, at
 // most 1 KiB) for a reason, which is one of compromised, superseded, retired and no-reason: the
-// packet armoured as PGP SIGNATURE with the header `Comment: TEST ONLY`, to
+// packet armoured as [openpgp.RevocationArmourType] with the header `Comment: TEST ONLY`, to
 // `<label>.revocation.<reason>.asc`.
 func (s *Store) SaveRevocation(label, reason string, sig []byte) error {
 	if !labelOK(label) {

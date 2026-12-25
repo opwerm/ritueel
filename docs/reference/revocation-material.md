@@ -32,7 +32,7 @@ There is no designated revoker ([record 0007](../decisions/0007-changing-and-los
 
 | Key store of the root key | Where | Form |
 |---|---|---|
-| `piv`, `aws-kms`, and the `software` backends `onepassword` and `keyring` | The directory named by `--revocation-dir DIR`, required by every command that makes one. | One file for each reason, `<fingerprint>.<reason>.asc`: the signature packet, ASCII-armoured (RFC 9580, section 6.2), so it can be printed. Mode `0600`. |
+| `piv`, `aws-kms`, and the `software` backends `onepassword` and `keyring` | The directory named by `--revocation-dir DIR`, required by every command that makes one. | One file for each reason, `<fingerprint>.<reason>.asc`: the signature packet, ASCII-armoured (RFC 9580, section 6.2) in [the form below](/reference/revocation-material/#the-armoured-form), so it can be printed. Mode `0600`. |
 | `software`, backend `file` | The key directory, with the key files ([the bundle](/reference/bundle/#the-software-roots-key-files)). | `<label>.revocation.<reason>.pgp.age`, encrypted like the key files; a test root writes `<label>.revocation.<reason>.asc`. |
 
 Not built: the first row, and these refusals; no command takes `--revocation-dir` yet. ritueel will refuse, with the code `revocation-dir`, a directory that:
@@ -42,6 +42,12 @@ Not built: the first row, and these refusals; no command takes `--revocation-dir
 - already holds a file of the same name (`revocation-exists`): a revocation signature is never overwritten.
 
 It never prints a revocation signature to the terminal, the transcript, a log or the ceremony record, and it does not record the path, which means nothing on another machine. The holder stores the files apart from the cards, in at least two places ([The history](/learn/the-history/#what-else-must-be-backed-up-and-where)).
+
+## The armoured form
+
+An armoured revocation file is one block of type `PGP PUBLIC KEY BLOCK` that holds the one signature packet and no key. GnuPG writes its own revocation certificates in this form, and `gpg --import` reads it. The lines have 64 characters and LF line ends, and the CRC-24 line is present. The one header that the block may carry is `Comment: TEST ONLY`, which a test root writes.
+
+ritueel also reads the earlier type, `PGP SIGNATURE`, with the same checks. `gpg --import` does not read it as it is ([using a file by hand](#using-a-stored-file-by-hand)). ritueel rewrites no file. An encrypted file holds the binary packet, so it has no armour.
 
 ## What the bundle keeps
 
@@ -76,6 +82,18 @@ Not built: no command takes `--revocation-dir`, and `check material` does not ex
 ## Using one
 
 `revoke` is the one command that uses stored material: it checks the revocation signature and the removal authorisation, as `check material` does (a root key that can sign and has lost its authorisation is the one exception: `revoke` goes on and warns that the list names no key), and attaches the authorisation to the new root list ([root transitions](/reference/transitions/#revoking-a-root-key)); the revocation signature is published beside the keyring package (record 0009, rule 18). For a person's primary the guide is [Revoke a key](/guides/revoke-a-key/).
+
+## Using a stored file by hand
+
+GnuPG must already have the public key. Then run the command for your file, and publish the public key again.
+
+| Your file | Command |
+|---|---|
+| `<label>.revocation.<reason>.pgp.age` | `age -d FILE \| gpg --import` |
+| An `.asc` file whose first line is `-----BEGIN PGP PUBLIC KEY BLOCK-----` | `gpg --import FILE` |
+| An `.asc` file whose first line is `-----BEGIN PGP SIGNATURE-----` | `gpg --dearmor < FILE \| gpg --import` |
+
+`age` asks for the passphrase of the key files.
 
 ## Follow-ups
 
