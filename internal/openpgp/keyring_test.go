@@ -413,7 +413,11 @@ func TestTheLargestFileThatTheLimitsAllowIsReadOnceAndItsTimeIsLogged(t *testing
 	}
 	const labels = openpgp.MaxKeyringCertificates
 	probe := newKeyringPrimary(t, "A", true)
-	sigSize := len(probe.sig(t, ceremony, nil))
+	// A signature is a byte shorter for each number in it that starts with a zero byte, about one in a hundred: the longest of ten counts.
+	sigSize := 0
+	for range 10 {
+		sigSize = max(sigSize, len(probe.sig(t, ceremony, nil)))
+	}
 	base := len(probe.assemble())
 	n := (openpgp.MaxKeyringBytes - labels*base) / (labels * sigSize)
 	if n >= openpgp.MaxCertifications {
