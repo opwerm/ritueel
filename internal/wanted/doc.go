@@ -30,8 +30,8 @@
 // revocation_reasons (the extra reasons beyond the two that are always made), encryption (true or false) and
 // keys. The only key that is built is one with the role adopted: a key the person already has, with its
 // fingerprint and the day it expires, set at adoption. The roles published and standby and the members card,
-// replaces, overlap_until, retire_on and retire_reason are reserved for stage two, which is not built: they are
-// refused by name and not read. want/openpgp.yaml (see [UserIDs]) holds the user IDs that are added to the key or
+// replaces, overlap_until, retire_on, retire_reason and user_ids are for stage two, which is not built. A switch
+// in the code that only tests turn on reads them; with it off they are refused and not read. want/openpgp.yaml (see [UserIDs]) holds the user IDs that are added to the key or
 // retired, beside the person of ritueel.yaml, which is always the one primary user ID. A delegation of the type
 // openpgp-subkey has the member card and may have the member touch, which is read and checked here and used by
 // nothing yet. The package reads no clock: [Key.ExpiryProblem] and [CheckPersonal] take
