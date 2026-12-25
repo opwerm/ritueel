@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/ceremony/files"
@@ -250,6 +251,19 @@ func TestATestKeyIsAdoptedAndBoundWithItsMarkAndOnARehearsalCardOnly(t *testing.
 		}
 	}
 	w.clean("after the binding")
+
+	// the rehearsal card may also make a key itself, in a later ceremony
+	w.now = w.now.Add(time.Hour)
+	w.write("want/delegations/ssh.yaml", "version: 1\ntype: openpgp-subkey\nroot: openpgp\ncapability: authenticate\ncard: day-daily\ntouch: off\n")
+	born, _ := w.mustPlan()
+	tkWords(t, born, true)
+	if len(born.CardBirths) != 1 || born.CardBirths[0].Purpose != "openpgp-authenticate" || !born.Plan.Root.Test {
+		t.Errorf("the plan of a key that the rehearsal card makes: births %+v, root %+v", born.CardBirths, born.Plan.Root)
+	}
+	tkCard(w, "daily", "day-to-day")
+	if _, err := w.find(); err == nil || !strings.Contains(err.Error(), "rehearsal card only") {
+		t.Errorf("a key that a day-to-day card makes, under a test key: %v", err)
+	}
 }
 
 func TestAKeyThatIsNoTestKeyNeverBecomesOne(t *testing.T) {

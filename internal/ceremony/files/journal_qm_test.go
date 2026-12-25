@@ -13,7 +13,7 @@ import (
 
 // qmKinds are the kinds that the journal of signatures takes.
 var qmKinds = []string{
-	files.KindIntermediateCertificate, files.KindSubkeyBinding, files.KindRootCertificate, files.KindPrimarySelfSignature,
+	files.KindIntermediateCertificate, files.KindSubkeyBinding, files.KindSubkeyBackSignature, files.KindRootCertificate, files.KindPrimarySelfSignature,
 	files.KindPrimaryRevocation, files.KindUserIDRevocation, files.KindRootRemoval, files.KindCrossCertificate,
 	files.KindOpenPGPVouch, files.KindRootList, files.KindCRL, files.KindSSHCAKeyList,
 }
@@ -25,8 +25,8 @@ func qmSigLine(kind string) map[string]any {
 }
 
 func TestQmEveryKindOfTheJournalIsReadAndWrittenAndNoOtherIsTaken(t *testing.T) {
-	if len(qmKinds) != 12 || len(slices.Compact(slices.Sorted(slices.Values(qmKinds)))) != 12 {
-		t.Fatal("the list of kinds is not twelve different words")
+	if len(qmKinds) != 13 || len(slices.Compact(slices.Sorted(slices.Values(qmKinds)))) != 13 {
+		t.Fatal("the list of kinds is not thirteen different words")
 	}
 	for _, k := range qmKinds {
 		raw := canon(t, qmSigLine(k))

@@ -300,7 +300,7 @@ func TestQuRead(t *testing.T) {
 		if st.Records != 2 || st.Last != adoption || st.Last == closing || st.Adoption != folder || st.AdoptionSHA256 != adoption || st.Fingerprint != key.Fingerprint {
 			t.Errorf("the state: records %d last %s adoption %s %s", st.Records, st.Last, st.Adoption, st.AdoptionSHA256)
 		}
-		if st.CompletedApplies != 1 || len(st.Closed) != 1 || !slices.Equal(st.Chain, []string{closing, adoption}) || st.Certificate == nil || st.AttemptOpen {
+		if st.CompletedApplies != 1 || len(st.Closed) != 1 || !st.Closed[0].BeforeAdoption || !slices.Equal(st.Chain, []string{closing, adoption}) || st.Certificate == nil || st.AttemptOpen {
 			t.Errorf("the chain %v, completed %d, closed %v", st.Chain, st.CompletedApplies, st.Closed)
 		}
 		if st.Facts == nil || st.Facts.Phase() != personalstate.PhaseAdoptedClosed {

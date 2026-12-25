@@ -94,14 +94,28 @@ func makeBindingPlan(ctx context.Context, f *Found, in ChangeInputs, env Env) (*
 		BaseSequence:  f.Facts.TrustSequence,
 		TrustSequence: f.Facts.NextSequence(),
 	}
-	doc.Bindings.Writes = changeWrites(doc.TrustSequence, st.Fingerprint)
 	for _, w := range f.Wanted {
 		doc.Wanted = append(doc.Wanted, files.FileRef{Path: w.Path, SHA256: files.Digest(w.Data)})
 	}
 	out := &boundPlan{key: fk}
 	var needed time.Time // the end of the subkey that ends last
+	var backs []BindSignature
 	for _, b := range f.binds {
-		sub, sig, params, err := planOneBinding(ctx, f, b, in, fk, t)
+		var sub PlanSubkey
+		var sig BindSignature
+		var params openpgp.AdoptedBindParams
+		var err error
+		if b.birth != nil {
+			var born CardBirth
+			var back BindSignature
+			if sub, born, back, sig, err = planBirth(b, st, t); err == nil {
+				backs = append(backs, back)
+				doc.Births = append(doc.Births, born)
+				doc.Bindings.CardSerial = b.card.SerialKey()
+			}
+		} else {
+			sub, sig, params, err = planOneBinding(ctx, f, b, in, fk, t)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -113,17 +127,21 @@ func makeBindingPlan(ctx context.Context, f *Found, in ChangeInputs, env Env) (*
 			needed = ends
 		}
 		for _, s := range doc.Bindings.Subkeys {
-			if s.Fingerprint == sub.Fingerprint {
+			if sub.Fingerprint != "" && s.Fingerprint == sub.Fingerprint {
 				return nil, refused(ReasonBindingRefused, "the requests %s and %s are for one subkey", jsonset.EscapeExact(s.Request), jsonset.EscapeExact(sub.Request))
 			}
 		}
 		doc.Bindings.Subkeys = append(doc.Bindings.Subkeys, sub)
 		doc.Signatures = append(doc.Signatures, sig)
-		for suffix, data := range b.request.Files {
-			doc.Inputs = append(doc.Inputs, files.FileRef{Path: requestPath(b.request.Stem, suffix), SHA256: files.Digest(data)})
+		if b.birth == nil {
+			for suffix, data := range b.request.Files {
+				doc.Inputs = append(doc.Inputs, files.FileRef{Path: requestPath(b.request.Stem, suffix), SHA256: files.Digest(data)})
+			}
 		}
 		out.params = append(out.params, params)
 	}
+	doc.Touches = touchesOf(doc.Births)
+	doc.Bindings.Writes = changeWrites(doc.TrustSequence, st.Fingerprint, doc.Bindings.born())
 	if out.extend, err = planExtension(st, fk, f.Root, f.wantedEnd, needed, t); err != nil {
 		return nil, err
 	}
@@ -132,6 +150,8 @@ func makeBindingPlan(ctx context.Context, f *Found, in ChangeInputs, env Env) (*
 		doc.Signatures = append(slices.Clone(x.sigs), doc.Signatures...)
 		doc.LeavesOut = f.leavesOutAfter(x.end)
 	}
+	// the card signs at the birth of a key, before the adopted key signs anything
+	doc.Signatures = append(backs, doc.Signatures...)
 	for i := range doc.Signatures {
 		doc.Signatures[i].N = int64(i) + 1
 	}

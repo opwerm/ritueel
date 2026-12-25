@@ -128,6 +128,8 @@ type PlanOut struct {
 	// order of n; both are empty for every other plan (see [MakeBindingPlan]).
 	Bindings       *Bindings
 	BindSignatures []BindSignature
+	// CardBirths are the keys that a card makes in a ceremony that binds subkeys, in the order of their subkeys; empty for every other plan.
+	CardBirths []CardBirth
 }
 
 // MakePlan builds the plan of a Found for the first apply: it reads the clock once, asks the program

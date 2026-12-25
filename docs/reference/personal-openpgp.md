@@ -80,14 +80,14 @@ The encryption subkey is the exception: it is X25519, made in software, loaded o
 |---|---|---|
 | `ritueel new --template personal DIR`, then `ritueel apply --import FILE --key-dir DIR` | `new` is built: it makes the bundle folder and the starter files `ritueel.yaml` (with `kind: personal`), `want/roots/openpgp.yaml` and `want/openpgp.yaml`, and no key. `apply --plan-only --import FILE` makes the plan of the adoption of the key in the root file ([the plan of an adoption](/reference/personal-openpgp/#the-plan-of-an-adoption)). `apply --import FILE --key-dir DIR`, or `apply PLAN --import FILE --key-dir DIR`, runs it: it signs the user IDs again with the new end, makes the revocation signatures ([revocation material](/reference/revocation-material/)), keeps the key in an encrypted key file and writes the new certificate ([running a plan](/reference/personal-openpgp/#running-a-plan)). | Yes |
 | A wanted delegation file and a request of the same name, then `ritueel apply --key-dir DIR` | Built: one ceremony adds the subkey of the request, which was made elsewhere, to the adopted key ([adding a subkey](/reference/personal-openpgp/#adding-a-subkey-made-elsewhere)). | Yes |
-| A wanted delegation file for a key on a day-to-day card, then `ritueel apply` | Not built. One ceremony: the card makes the subkey of the delegation, with its capability, and its back-signature, the primary binds it, and the certificate is rebuilt. One card plugged in is used. With several, the command stops, lists the USB ports and asks for `--card-port PORT` ([record 0008](../decisions/0008-a-persons-own-key.md), rule 18). It writes the request and the proof into `requests/` like any requester, then answers them. | Yes |
+| A wanted delegation file for a key on a day-to-day card, then `ritueel apply` | Built: the plan only, [for a delegation with `touch`](/reference/personal-openpgp/#the-plan-of-a-key-that-a-card-makes). Not built: the run. One ceremony: the card makes the subkey of the delegation, with its capability, and its back-signature, the primary binds it, and the certificate is rebuilt. One card plugged in is used. With several, the command stops, lists the USB ports and asks for `--card-port PORT` ([record 0008](../decisions/0008-a-persons-own-key.md), rule 18). It writes the request and the proof into `requests/` like any requester, then answers them. | Yes |
 | An edit of the wanted user IDs, then `ritueel apply` | One ceremony: the primary certifies the new user ID, and the old user ID gets a revocation that says it is no longer valid (record 0008, rule 16). The fingerprint and all trust stay. The certificate is rebuilt. Proposed: it also makes the new user ID primary, and the file of the user IDs is open ([issue #18](https://github.com/truvity/ritueel/issues/18)). | Yes |
 
 Everything else is planned: `ritueel apply` renews the binding when it is due, 60 days before its end date; renewing the end of the primary alone is not built, and a ceremony that adds a subkey extends the primary when that subkey needs it; `status` warns at 60, 30 and 14 days for the binding, which is not built; it warns at 6 months, 3 months and 30 days before the adopted key ends, which is built ([the command](/reference/cli/#built-so-far)); and the reasons in the wanted root file and `check material` work as for a root. `check restore` is built for the adopted key ([the check](/reference/drill/#the-restore-check)).
 
 ### The ceremony of a day-to-day subkey
 
-Not built, apart from the binding. `apply` does this in one ceremony, in this order:
+Built: the plan and the binding. Not built: the birth, the back-signature, the attestation and the run. `apply` does this in one ceremony, in this order:
 
 - **The plan** holds the card's serial and slot, the creation time of the subkey, the validity of the binding and the number of touches. The subkey is a birth, so the binding is a derived signature ([record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md)). The person confirms by typing the first eight characters of the plan digest, as always.
 - **The birth.** The attempt is written; the card makes the key on its OpenPGP applet and the back-signature, after the user PIN is verified at the terminal.
@@ -105,6 +105,26 @@ Also decided and not built ([record 0005](../decisions/0005-a-ceremony-and-where
 - A key in the slot that no stopped run of this bundle made is refused.
 
 A lost card is answered with a wanted delegation file for a key on a new card, then `ritueel apply`, after the primary has revoked the old subkey (a subkey revocation, type `0x28`, made by the primary at that ceremony). No pre-made file is needed, because the primary is a file.
+
+### The plan of a key that a card makes
+
+Built: `ritueel apply --plan-only` shows and saves it. Not built: `ritueel apply` without `--plan-only` refuses such a plan, direct or saved, before anything is asked or written (exit code 1).
+
+- A delegation with the member `touch`, not bound yet and with no folder `requests/<name>/`, is a key that the card makes in the ceremony. Without `touch` the delegation is left out until a request stands.
+- When the folder `requests/<name>/` stands, the request is bound as [a subkey made elsewhere](/reference/personal-openpgp/#adding-a-subkey-made-elsewhere), also with `touch`. No new key is made.
+- The plan needs no card and opens none. It takes the serial from the card file.
+- One ceremony works with one card. Delegations that ask for keys on two cards are refused with `two-cards`. Take `touch` out of the delegations of one card, apply the other, and put it back.
+- The plan lists each [birth](/reference/ceremony-record/#the-plan) with its slot, algorithm, creation time and touch setting, and counts the touches.
+- The binding and the back-signature of a new key are derived: they have no digest of their bytes yet.
+
+The words before the confirmation say what happens to each slot. Confirming them is your consent:
+
+| What closed attempts of this bundle left | What the plan says |
+|---|---|
+| Nothing for this card and slot, or only keys that the certificate holds | The slot must be empty. |
+| A key that only the certificate of a closed trust set binds | The slot must be empty, and a run refuses the occupied slot: restore the folder `requests/<name>/` of that key. |
+| A line in the journal of births, for a key that was never bound | The attempt, the digest of the key, and that the key is destroyed. |
+| A planned birth for this card and slot, with no line | A key of that attempt may be in the slot. A key there with no fingerprint of its own is destroyed. |
 
 ## Stage one: an adopted primary
 
@@ -225,7 +245,7 @@ Proposed: the request has the name of its delegation, and nothing else joins the
 
 `ritueel apply --plan-only` makes the plan, `ritueel apply --key-dir DIR` makes it and runs it, and `ritueel apply PLAN --key-dir DIR` runs a saved plan. One ceremony adds the subkeys of every request that is ready. The plan shows the fingerprint of each subkey, to compare with what its maker shows. It names the trust set that it follows, the digest of the exact bytes of each signature, and what it leaves out:
 
-- a delegation that has no request, or whose subkey an earlier ceremony bound: its renewal and its replacement are not built;
+- a delegation that has no request and no `touch`, or whose subkey an earlier ceremony bound: its renewal and its replacement are not built;
 - a request that has no delegation of its name, or that an earlier ceremony answered;
 - the encryption subkey, and a change of the key itself.
 
@@ -239,6 +259,8 @@ The new end is `valid_until` of the root file, when that day covers the new subk
 
 | Exit code | Reason | When |
 |---|---|---|
+| 1 | (not built) | The plan has a card make a key, and `apply` was run without `--plan-only` ([the plan](/reference/personal-openpgp/#the-plan-of-a-key-that-a-card-makes)). |
+| 3 | `two-cards` | The delegations ask for keys on two cards. |
 | 3 | `request-refused` | The request is not whole, or a check of the contract refuses it. The code of the contract follows in `reasons`. |
 | 3 | `binding-refused` | The certificate has the key already, two requests are for one subkey, or the certificate has no room for it. |
 | 3 | `key-revoked` | The adopted key is revoked. |

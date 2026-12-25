@@ -175,8 +175,13 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 				return nil, err
 			}
 			if rec.Closes != nil {
-				closed := ClosedAttempt{Ceremony: rec.Closes.Ceremony, Reason: rec.Closes.Reason}
+				closed := ClosedAttempt{Ceremony: rec.Closes.Ceremony, Reason: rec.Closes.Reason, BeforeAdoption: f.Adoptions == 0}
 				closed.Set, closed.SetNumber = closedSetOf(rec)
+				for _, a := range rec.Artifacts {
+					if closed.Set != "" && strings.HasPrefix(a.Path, "trust/"+closed.Set+"/") && strings.HasSuffix(a.Path, personalset.CertificateExt) {
+						closed.certificate = a.SHA256
+					}
+				}
 				f.ClosedSequence = max(f.ClosedSequence, closed.SetNumber)
 				f.Closed = append(f.Closed, closed)
 			}

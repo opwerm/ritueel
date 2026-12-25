@@ -11,14 +11,14 @@ import (
 // A plan that is read says that the touch setting was held only when the setting that it shows is the wanted one.
 func TestTheWantedTouchOfAPlanIsTheAttestedOne(t *testing.T) {
 	card := func(touch, wanted string) PlanSubkey {
-		return PlanSubkey{Store: "openpgp-card", Firmware: "5.8.0", Touch: touch, TouchWanted: wanted}
+		return PlanSubkey{Store: "openpgp-card", Fingerprint: "ab", Firmware: "5.8.0", Touch: touch, TouchWanted: wanted}
 	}
-	for _, s := range []PlanSubkey{card("on", ""), card("off", "off"), card("on", "on"), card("on, fixed", "on"), card("cached, fixed", "cached"), {Store: "software"}} {
+	for _, s := range []PlanSubkey{card("on", ""), card("off", "off"), card("on", "on"), card("on, fixed", "on"), card("cached, fixed", "cached"), {Store: "software"}, {Store: "openpgp-card"}} {
 		if !s.attestedForm() {
 			t.Errorf("refused: %+v", s)
 		}
 	}
-	for _, s := range []PlanSubkey{card("off", "on"), card("on", "cached"), card("on", "on, fixed"), card("on", "always"), {Store: "software", TouchWanted: "on"}} {
+	for _, s := range []PlanSubkey{card("off", "on"), card("on", "cached"), card("on", "on, fixed"), card("on", "always"), {Store: "software", TouchWanted: "on"}, {Store: "openpgp-card", Firmware: "5.8.0", Touch: "on"}, {Store: "openpgp-card", Fingerprint: "ab"}} {
 		if s.attestedForm() {
 			t.Errorf("accepted: %+v", s)
 		}
@@ -37,7 +37,7 @@ func TestAStoredPlanWithAFaultOfTheAttestedMembersIsRefused(t *testing.T) {
 		change(&s)
 		b := Bindings{
 			Label: "A", Fingerprint: fingerprint, Algorithm: "ECDSA P-384", CertificateSHA256: strings.Repeat("c", 64),
-			End: endNever, Subkeys: []PlanSubkey{s}, Writes: changeWrites(2, fingerprint),
+			End: endNever, Subkeys: []PlanSubkey{s}, Writes: changeWrites(2, fingerprint, nil),
 		}
 		return b.check(at, 2)
 	}
