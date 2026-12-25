@@ -128,9 +128,27 @@ const currentAdminQuestion = "The current Admin PIN of the card's OpenPGP applic
 // CurrentAdminPIN asks for the Admin PIN that the card has now, once, with the echo off. An empty line is the answer
 // that the card has the factory PIN: empty is then true and the secret holds nothing. Any other line is judged as
 // [Source.PIN] judges an Admin PIN. The caller wipes the secret. The errors are those of [Source.PIN].
+//
+// A caller that finishes a stopped set-up does not ask this: the card may have the new PIN by now. It calls
+// [Source.AdminPINBeforeSetUp].
 func (s *Source) CurrentAdminPIN(ctx context.Context) (pin apdu.Secret, empty bool, err error) {
+	return s.adminPINOrEmpty(ctx, currentAdminQuestion)
+}
+
+// beforeSetUpQuestion is the question of [Source.AdminPINBeforeSetUp].
+const beforeSetUpQuestion = "The Admin PIN that the card had before the stopped set-up (a wrong answer spends a try).\n" +
+	"Press Enter alone if that was the factory PIN: "
+
+// AdminPINBeforeSetUp asks for the Admin PIN that the card had before the set-up that stopped, for the caller that
+// finishes it. It is otherwise [Source.CurrentAdminPIN].
+func (s *Source) AdminPINBeforeSetUp(ctx context.Context) (pin apdu.Secret, empty bool, err error) {
+	return s.adminPINOrEmpty(ctx, beforeSetUpQuestion)
+}
+
+// adminPINOrEmpty asks one question for an Admin PIN to which an empty line is an answer.
+func (s *Source) adminPINOrEmpty(ctx context.Context, question string) (pin apdu.Secret, empty bool, err error) {
 	typed, err := s.ask(ctx, func(h Hidden) ([]byte, error) {
-		line, err := s.line(h, currentAdminQuestion)
+		line, err := s.line(h, question)
 		if err != nil || len(line) == 0 {
 			return line, err
 		}

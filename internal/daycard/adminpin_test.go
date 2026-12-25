@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"ritueel.id/ritueel/internal/daycard"
-	"ritueel.id/ritueel/internal/smartcard/apdu"
 	"ritueel.id/ritueel/internal/smartcard/openpgpapp"
 	"ritueel.id/ritueel/internal/smartcard/openpgpcardtest"
 )
@@ -18,8 +17,6 @@ const (
 	newPIN   = "m4tq8rxw2kd9hs3vbn7pfy6c"
 	otherPIN = "wr5nc2hj8m"
 )
-
-var errNoAsk = errors.New("test: nobody was to be asked")
 
 // The lines of the log of the model, without the reads.
 const (
@@ -285,7 +282,7 @@ func TestAPINAboveTheMaximumOfTheCard(t *testing.T) {
 		t.Errorf("%v, %q", err, sent(c, from))
 	}
 	d, from = setup(t, c, nil)
-	_, err := d.Finish(secret(newPIN), func() (daycard.CurrentPIN, error) { return daycard.CurrentPIN{}, errNoAsk })
+	_, err := d.Finish(secret(newPIN), current(adminPIN))
 	if !errors.Is(err, openpgpapp.ErrPINLength) || len(sent(c, from)) != 0 {
 		t.Errorf("%v, %q", err, sent(c, from))
 	}
@@ -310,19 +307,16 @@ func TestFinish(t *testing.T) {
 			c := held(tc.card, byte(tries))
 			d, from := setup(t, c, nil)
 			candidate, old := secret(newPIN), secret(tc.old)
-			asked := 0
-			found, err := d.Finish(candidate, func() (daycard.CurrentPIN, error) {
-				asked++
-				if tc.old == "" {
-					return daycard.EmptyAnswer(), nil
-				}
-				return daycard.KnownPIN(old), nil
-			})
+			given := daycard.KnownPIN(old)
+			if tc.old == "" {
+				given = daycard.EmptyAnswer()
+			}
+			found, err := d.Finish(candidate, given)
 			noPINIn(t, err)
 			want, result := tc.lines, tc.want
 			if tries < daycard.FinishTries {
 				want, result = nil, daycard.FoundNeither
-				if !errors.Is(err, daycard.ErrTriesLow) || asked != 0 {
+				if !errors.Is(err, daycard.ErrTriesLow) {
 					t.Errorf("%s, %d tries: %v", name, tries, err)
 				}
 			} else if !errors.Is(err, tc.err) {
@@ -331,15 +325,18 @@ func TestFinish(t *testing.T) {
 			if found != result || !slices.Equal(sent(c, from), want) {
 				t.Errorf("%s, %d tries: found %d, %q", name, tries, found, sent(c, from))
 			}
-			if candidate.Len() != 0 || (asked > 0 && old.Len() != 0) || (result == daycard.FoundCandidate && asked != 0) {
-				t.Errorf("%s: %d asked, or a PIN was not wiped", name, asked)
+			if candidate.Len() != 0 || old.Len() != 0 {
+				t.Errorf("%s: a PIN was not wiped", name)
 			}
 			var wrong *daycard.WrongPINError
 			if errors.As(err, &wrong) && (wrong.Left != 1 || triesLeft(t, c) != 1) {
 				t.Errorf("%s: %d tries are said to be left", name, wrong.Left)
 			}
+			// A second call with good arguments sends nothing.
 			n := len(c.Log())
-			if _, err := d.Finish(secret(newPIN), nil); err == nil || len(c.Log()) != n {
+			again, next := secret(newPIN), secret(adminPIN)
+			if _, err := d.Finish(again, daycard.KnownPIN(next)); !errors.Is(err, daycard.ErrEnded) || len(c.Log()) != n ||
+				again.Len() != 0 || next.Len() != 0 {
 				t.Errorf("%s, again: %v", name, err)
 			}
 			if tries == daycard.FinishTries && tc.err == nil {
@@ -349,38 +346,184 @@ func TestFinish(t *testing.T) {
 	}
 }
 
-func TestFinishRefusesTheOldPINThatItIsGiven(t *testing.T) {
-	failed := errors.New("test: the sealed file does not open")
+// Both PINs are judged before anything is sent, also when the card has the old one and would refuse the candidate:
+// no try is spent. The old PIN is wiped on every refusal.
+func TestFinishRefusesBeforeAnythingIsSent(t *testing.T) {
+	const factory = openpgpcardtest.FactoryAdminPIN
 	for name, tc := range map[string]struct {
-		old  daycard.CurrentPIN
-		fail error
-		want error
+		candidate, old string
+		want           error
 	}{
-		"the answer failed":   {current(adminPIN), failed, failed},
-		"a typed factory PIN": {current(openpgpcardtest.FactoryAdminPIN), nil, daycard.ErrFactoryPIN},
-		"the candidate again": {current(newPIN), nil, daycard.ErrSamePIN},
-		"a short PIN":         {current("abc4567"), nil, openpgpapp.ErrPINLength},
-		"no PIN":              {daycard.CurrentPIN{}, nil, openpgpapp.ErrPINLength},
+		"a typed factory PIN":    {newPIN, factory, daycard.ErrFactoryPIN},
+		"the factory candidate":  {factory, adminPIN, daycard.ErrFactoryPIN},
+		"the candidate again":    {newPIN, newPIN, daycard.ErrSamePIN},
+		"a short old PIN":        {newPIN, "abc4567", openpgpapp.ErrPINLength},
+		"a long old PIN":         {newPIN, strings.Repeat("k", 128), openpgpapp.ErrPINLength},
+		"a short candidate":      {"abc4567", adminPIN, openpgpapp.ErrPINLength},
+		"an old PIN that is nil": {newPIN, "none", openpgpapp.ErrPINLength},
+		"a wiped old PIN":        {newPIN, "wiped", openpgpapp.ErrPINLength},
+		"no candidate":           {"", adminPIN, openpgpapp.ErrPINLength},
 	} {
 		c := held(adminPIN, 3)
 		d, from := setup(t, c, nil)
-		found, err := d.Finish(secret(newPIN), func() (daycard.CurrentPIN, error) { return tc.old, tc.fail })
-		if found != daycard.FoundNeither || !errors.Is(err, tc.want) || !slices.Equal(sent(c, from), []string{verifyNewNot}) {
+		candidate, old := secret(tc.candidate), secret(tc.old)
+		given := daycard.KnownPIN(old)
+		switch tc.old {
+		case "none":
+			given = daycard.CurrentPIN{}
+		case "wiped":
+			old.Wipe()
+		}
+		found, err := d.Finish(candidate, given)
+		if found != daycard.FoundNeither || !errors.Is(err, tc.want) || len(sent(c, from)) != 0 || triesLeft(t, c) != 3 {
 			t.Errorf("%s: %v, %q", name, err, sent(c, from))
+		}
+		if candidate.Len() != 0 || (tc.old != "none" && old.Len() != 0) {
+			t.Errorf("%s: a PIN was not wiped", name)
 		}
 		noPINIn(t, err)
 	}
+	// Out of order: no check yet.
 	c := held(adminPIN, 3)
-	d, from := setup(t, c, nil)
-	for _, candidate := range []string{openpgpcardtest.FactoryAdminPIN, newPIN} {
-		var old func() (daycard.CurrentPIN, error)
-		if candidate != newPIN {
-			old = func() (daycard.CurrentPIN, error) { return daycard.CurrentPIN{}, errNoAsk }
+	s, err := openpgpapp.Open(c.Transport(), 1, openpgpapp.Options{})
+	must(t, err)
+	d := daycard.NewSetup(s)
+	defer func() { _ = d.Done() }()
+	candidate, old := secret(newPIN), secret(adminPIN)
+	if _, err := d.Finish(candidate, daycard.KnownPIN(old)); !errors.Is(err, daycard.ErrOrder) || len(sent(c, 0)) != 0 ||
+		candidate.Len() != 0 || old.Len() != 0 {
+		t.Error(err)
+	}
+}
+
+// The old PIN of Change is wiped on every refusal too.
+func TestChangeWipesThePINsItRefuses(t *testing.T) {
+	for name, tc := range map[string]struct {
+		old, next string
+		floor     int
+		tries     byte
+	}{
+		"a typed factory PIN": {openpgpcardtest.FactoryAdminPIN, newPIN, 2, 3},
+		"a factory new PIN":   {adminPIN, openpgpcardtest.FactoryAdminPIN, 2, 3},
+		"the same PIN":        {newPIN, newPIN, 2, 3},
+		"a short new PIN":     {adminPIN, "abc4567", 2, 3},
+		"a bad floor":         {adminPIN, newPIN, 1, 3},
+		"too few tries":       {adminPIN, newPIN, 2, 1},
+	} {
+		c := held(adminPIN, tc.tries)
+		d, from := setup(t, c, nil)
+		old, next := secret(tc.old), secret(tc.next)
+		if err := d.Change(daycard.KnownPIN(old), next, tc.floor); err == nil || len(sent(c, from)) != 0 {
+			t.Errorf("%s: %v", name, err)
 		}
-		if _, err := d.Finish(secret(candidate), old); err == nil || errors.Is(err, errNoAsk) || len(sent(c, from)) != 0 {
-			t.Errorf("%v, %q", err, sent(c, from))
+		if old.Len() != 0 || next.Len() != 0 {
+			t.Errorf("%s: a PIN was not wiped", name)
 		}
-		d, from = setup(t, c, nil)
+		// A second call with good arguments sends nothing.
+		n := len(c.Log())
+		if err := d.Change(current(adminPIN), secret(newPIN), 2); !errors.Is(err, daycard.ErrEnded) || len(c.Log()) != n {
+			t.Errorf("%s, again: %v", name, err)
+		}
+	}
+}
+
+// deaf loses every read after the card has refused a PIN as often as refusals says.
+type deaf struct {
+	openpgpapp.Transport
+	refusals int
+}
+
+func (d *deaf) Transmit(command []byte, budget time.Duration) ([]byte, error) {
+	if d.refusals == 0 && len(command) > 1 && command[1] == 0xCA {
+		return nil, errCut
+	}
+	answer, err := d.Transport.Transmit(command, budget)
+	if n := len(answer); err == nil && n >= 2 && command[1] == 0x20 && answer[n-2] == 0x69 && answer[n-1] == 0x82 {
+		d.refusals--
+	}
+	return answer, err
+}
+
+func TestTheTriesLeftAreNotKnownAfterARefusal(t *testing.T) {
+	for _, finish := range []bool{false, true} {
+		c := held(otherPIN, 3)
+		refusals := 1
+		if finish {
+			refusals = 2
+		}
+		d, _ := setup(t, c, func(w openpgpapp.Transport) openpgpapp.Transport { return &deaf{w, refusals} })
+		var err error
+		if finish {
+			_, err = d.Finish(secret(newPIN), current(adminPIN))
+		} else {
+			err = d.Change(current(adminPIN), secret(newPIN), 2)
+		}
+		var wrong *daycard.WrongPINError
+		if !errors.As(err, &wrong) || wrong.Left != -1 || strings.Contains(err.Error(), "left") {
+			t.Errorf("finish %v: %v", finish, err)
+		}
+		noPINIn(t, err)
+	}
+}
+
+// The verification of the old PIN in Finish is lost: the change was not sent.
+func TestTheVerificationOfTheOldPINIsLost(t *testing.T) {
+	for _, delivered := range []bool{true, false} {
+		c := held(adminPIN, 3)
+		d, from := setup(t, c, func(w openpgpapp.Transport) openpgpapp.Transport {
+			return &lossy{Transport: w, ins: 0x20, p2: 0x83, skip: 1, delivered: delivered}
+		})
+		old := secret(adminPIN)
+		found, err := d.Finish(secret(newPIN), daycard.KnownPIN(old))
+		if found != daycard.FoundNeither || !errors.Is(err, openpgpapp.ErrSessionDead) || errors.Is(err, daycard.ErrChangeUnknown) || old.Len() != 0 {
+			t.Error(err)
+		}
+		want := []string{verifyNewNot}
+		if delivered {
+			want = append(want, verifyOld)
+		}
+		if got := sent(c, from); !slices.Equal(got, want) {
+			t.Errorf("delivered %v: %q", delivered, got)
+		}
+		has(t, c, adminPIN)
+	}
+}
+
+// more hands the change to the card and answers that there is more to fetch. The fetch then fails.
+type more struct{ openpgpapp.Transport }
+
+func (m *more) Transmit(command []byte, budget time.Duration) ([]byte, error) {
+	answer, err := m.Transport.Transmit(command, budget)
+	if err == nil && len(command) > 1 && command[1] == 0x24 {
+		return []byte{0x61, 0x01}, nil
+	}
+	return answer, err
+}
+
+func TestTheRestOfTheAnswerOfTheChangeIsLost(t *testing.T) {
+	for _, finish := range []bool{false, true} {
+		c := held(adminPIN, 3)
+		d, from := setup(t, c, func(w openpgpapp.Transport) openpgpapp.Transport { return &more{w} })
+		var err error
+		want := []string{verifyOld, changeOldNew}
+		if finish {
+			var found daycard.Found
+			found, err = d.Finish(secret(newPIN), current(adminPIN))
+			if found != daycard.FoundOld {
+				t.Errorf("found %d", found)
+			}
+			want = append([]string{verifyNewNot}, want...)
+		} else {
+			err = d.Change(current(adminPIN), secret(newPIN), 2)
+		}
+		var lost *openpgpapp.LostError
+		if !errors.Is(err, daycard.ErrChangeUnknown) || !errors.As(err, &lost) || lost.Op != "get-response" {
+			t.Error(err)
+		}
+		if got := sent(c, from); !slices.Equal(got, want) {
+			t.Errorf("finish %v: %q", finish, got)
+		}
+		has(t, c, newPIN)
 	}
 }
 
@@ -396,7 +539,7 @@ func TestTheAnswerOfTheChangeIsLost(t *testing.T) {
 			var want []string
 			if finish {
 				var found daycard.Found
-				found, err = d.Finish(secret(newPIN), func() (daycard.CurrentPIN, error) { return current(adminPIN), nil })
+				found, err = d.Finish(secret(newPIN), current(adminPIN))
 				if found != daycard.FoundOld {
 					t.Errorf("found %d", found)
 				}
@@ -464,7 +607,7 @@ func TestTheCheckOfTheNewPINFails(t *testing.T) {
 			want := []string{verifyOld, changeOldNew}
 			if finish {
 				var found daycard.Found
-				found, err = d.Finish(secret(newPIN), func() (daycard.CurrentPIN, error) { return current(adminPIN), nil })
+				found, err = d.Finish(secret(newPIN), current(adminPIN))
 				if found != daycard.FoundOld {
 					t.Errorf("found %d", found)
 				}
@@ -495,11 +638,11 @@ func TestAnExchangeThatIsLostBeforeTheChange(t *testing.T) {
 		})
 		var err error
 		if finish {
-			_, err = d.Finish(secret(newPIN), func() (daycard.CurrentPIN, error) { return daycard.CurrentPIN{}, errNoAsk })
+			_, err = d.Finish(secret(newPIN), current(adminPIN))
 		} else {
 			err = d.Change(current(adminPIN), secret(newPIN), 2)
 		}
-		if !errors.Is(err, openpgpapp.ErrSessionDead) || errors.Is(err, daycard.ErrChangeUnknown) || errors.Is(err, errNoAsk) {
+		if !errors.Is(err, openpgpapp.ErrSessionDead) || errors.Is(err, daycard.ErrChangeUnknown) {
 			t.Error(err)
 		}
 		if got := sent(c, from); len(got) != 0 {
@@ -508,20 +651,55 @@ func TestAnExchangeThatIsLostBeforeTheChange(t *testing.T) {
 	}
 }
 
+// broken panics at the command with the number left, from 1.
+type broken struct {
+	openpgpapp.Transport
+	armed *int
+}
+
+func (b broken) Transmit(command []byte, budget time.Duration) ([]byte, error) {
+	if *b.armed > 0 {
+		if *b.armed--; *b.armed == 0 {
+			panic("test: the reader broke")
+		}
+	}
+	return b.Transport.Transmit(command, budget)
+}
+
+// A reader that panics at any command of Change or of Finish leaves no PIN in memory, and the work has ended.
 func TestAPanicInASetUpWipesThePINs(t *testing.T) {
-	c := held(adminPIN, 3)
-	d, _ := setup(t, c, nil)
-	candidate := secret(newPIN)
-	func() {
-		defer func() {
-			if recover() == nil {
-				t.Error("no panic")
+	for _, finish := range []bool{false, true} {
+		panics := 0
+		for at := 1; ; at++ {
+			c := held(adminPIN, 3)
+			armed := 0
+			d, _ := setup(t, c, func(w openpgpapp.Transport) openpgpapp.Transport { return broken{w, &armed} })
+			armed = at
+			old, next := secret(adminPIN), secret(newPIN)
+			panicked := func() (yes bool) {
+				defer func() { yes = recover() != nil }()
+				if finish {
+					_, err := d.Finish(next, daycard.KnownPIN(old))
+					must(t, err)
+				} else {
+					must(t, d.Change(daycard.KnownPIN(old), next, 2))
+				}
+				return false
+			}()
+			armed = 0
+			if old.Len() != 0 || next.Len() != 0 {
+				t.Errorf("finish %v, command %d: a PIN was not wiped", finish, at)
 			}
-		}()
-		_, _ = d.Finish(candidate, func() (daycard.CurrentPIN, error) { panic("test: broke") })
-	}()
-	var none apdu.Secret
-	if candidate.Len() != none.Len() {
-		t.Error("the candidate was not wiped")
+			if !panicked {
+				break
+			}
+			panics++
+			if _, err := d.Check(1); !errors.Is(err, daycard.ErrEnded) {
+				t.Errorf("finish %v, command %d: %v", finish, at, err)
+			}
+		}
+		if panics < 5 {
+			t.Errorf("%d panics", panics)
+		}
 	}
 }
