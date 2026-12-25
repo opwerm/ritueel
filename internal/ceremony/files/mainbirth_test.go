@@ -7,6 +7,19 @@ import (
 	"ritueel.id/ritueel/internal/wanted"
 )
 
+// With the switch off the change word is a word like any other that this version does not know: no rule of it is held.
+func TestTheMainKeyWordIsNotJudgedWithTheSwitchOff(t *testing.T) {
+	t.Cleanup(wanted.SetCardBornKeys(false))
+	for name, edit := range map[string]func(map[string]any){
+		"one change":         set("applied", []any{map[string]any{"change": "make-main-key", "object": "openpgp/B"}}),
+		"the files, no word": set("artifacts", []any{ref("roots/B/root.json", '5'), ref("trust/2-3fa9c1d2/vouches/openpgp-B-by-A.pgp", '7')}),
+	} {
+		if _, err := files.ReadRecord(encode(t, applyDoc(), edit)); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
 func TestARecordOfAMainKeyBirthHasItsChangeWordAndItsFiles(t *testing.T) {
 	t.Cleanup(wanted.SetCardBornKeys(true))
 	made := func(object string) any { return map[string]any{"change": "make-main-key", "object": object} }

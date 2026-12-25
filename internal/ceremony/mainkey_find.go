@@ -87,14 +87,19 @@ func planMainKeys(found *Found, cardFiles []*wanted.Card, userIDs *wanted.UserID
 	case len(found.Applies) > 0:
 		note("waits: run apply again after this ceremony")
 		return nil
+	// A defence only: the reader of the wanted files refuses one card for both keys first, so no bundle reaches this.
 	case cards[0].SerialKey() == cards[1].SerialKey():
 		return fmt.Errorf("a wanted file is refused, and nothing was written: %w", &wanted.Error{Path: cards[1].File.Path, Msg: "the published key and the standby are on one card: each needs a root card of its own"})
 	}
 	if err := halfBornMainKeys(facts.ClosedBirths); err != nil {
 		return err
 	}
+	ends := ""
+	if key.HasEnd {
+		ends = timeText(key.End)
+	}
 	due := &dueMainKeys{root: root.Name, overlap: published.OverlapUntil, plan: files.MainKeyBirthPlan{
-		Adopted:      files.MainKeyAdopted{Label: key.Label, Fingerprint: key.Fingerprint},
+		Adopted:      files.MainKeyAdopted{Label: key.Label, Fingerprint: key.Fingerprint, Ends: ends},
 		OverlapUntil: published.OverlapUntil.String(),
 		Reasons:      reasonWords(root.RevocationReasons()),
 	}}

@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -97,14 +99,27 @@ func TestTheMainKeyPlanOfTwoRootCards(t *testing.T) {
 	for _, line := range []string{
 		"two new main keys on two root cards: B to publish and C as its standby", "this version makes this plan and does not run it yet",
 		"the root card root-a, serial 101", "the root card root-b, serial 202", "the passphrase of the key file of A",
-		"the PIN of each root card, once", "a birth that stopped is never resumed", "stays valid until the overlap ends, on 2027-05-26",
+		"the PIN of each root card, once", "a birth that stopped is never resumed, and this version cannot delete the keys of a stopped birth yet",
+		"primary-self-signature of B/user-id-1 by key B, ends 2029-11-27T15:00:00Z", "openpgp-vouch of C/user-id-1 by key A, ends 2027-12-27T15:00:00Z",
+		"the certifications (openpgp-vouch) end after 13 months", "a card blinks while it waits for your touch",
+		"the overlap ends on 2027-05-26, 180 days after this ceremony",
+		"the key A is retired only after that day, and only when signing, sign-in and encryption work under the new key",
+		"the key A itself ends at 2029-11-26T00:00:00Z",
 		"a new encryption key and new daily keys", "of them 3 to set up the key", "<fingerprint of C>.superseded.asc", "plan digest " + p.SHA256,
 	} {
 		if !strings.Contains(words, line) {
 			t.Errorf("the words miss %q:\n%s", line, words)
 		}
 	}
-	t.Log("\n" + words)
+	if strings.Contains(words, "ends BEFORE") || strings.Contains(words, "of B (compromised) by key B, ends") {
+		t.Errorf("an end that is not there:\n%s", words)
+	}
+	// an overlap that the adopted key does not live to see
+	w.mkyRoot("2027-05-26", "2090-01-01")
+	long, _ := w.mkyPlan()
+	if words := strings.Join(long.Words(), "\n"); !strings.Contains(words, "the key A ends BEFORE the overlap ends on 2090-01-01") {
+		t.Errorf("the words of a long overlap:\n%s", words)
+	}
 }
 
 // mkyGolden holds the plan to mkyGoldenPlan, with the values that differ from run to run written as names.
@@ -127,7 +142,7 @@ func mkyGolden(t *testing.T, w *cgW, p *ceremony.PlanOut) {
 const mkyGoldenPlan = `{"applies":[{"change":"make-main-key","object":"openpgp/B"},{"change":"make-main-key","object":"openpgp/C"}],` +
 	`"base_sequence":1,"ceremony":"20261127T150000Z-apply","ceremony_time":"2026-11-27T15:00:00Z","command":"apply",` +
 	`"last_record_sha256":"LAST-RECORD","made_at":"2026-11-27T15:00:00Z",` +
-	`"main_key_birth":{"adopted":{"fingerprint":"ADOPTED-FINGERPRINT","label":"A"},"keys":[` +
+	`"main_key_birth":{"adopted":{"ends":"2029-11-26T00:00:00Z","fingerprint":"ADOPTED-FINGERPRINT","label":"A"},"keys":[` +
 	`{"algorithm":"ECDSA P-384","card":"root-a","card_steps":["check-management-key","write-placeholder","make-key"],` +
 	`"created":"2026-11-27T15:00:00Z","expires":"2029-11-27T15:00:00Z","label":"B",` +
 	`"needs":{"firmware":"5.7.4","management_key":"sealed","pin":"not-factory","pin_tries":3,"slot":"empty"},` +
@@ -220,11 +235,12 @@ func TestAMainKeyBirthThatIsNotDue(t *testing.T) {
 			t.Errorf("applies %v", found.Applies)
 		}
 	})
-	t.Run("a standby alone, both on one card, one card for both", func(t *testing.T) {
+	// both are refused by the reader of the wanted files, before the finding of the birth judges anything
+	t.Run("one card for both keys, as the wanted reader refuses it", func(t *testing.T) {
 		w, _, _ := mkyNew(t)
 		kept := string(w.read("want/roots/openpgp.yaml"))
 		w.mkyRoot("card: root-b", "card: root-a")
-		w.rcRefused("both keys on one card", nil, "are on one card")
+		w.rcRefused("both keys on one card", nil, "want/roots/openpgp.yaml", "are on one card")
 		w.write("want/roots/openpgp.yaml", kept)
 		w.rcCard("root-b", "101", "")
 		w.rcRefused("one card under two names", nil, "the same card as")
@@ -293,48 +309,72 @@ func TestAMainKeyPlanIsReadStrictly(t *testing.T) {
 	birth := []any{"main_key_birth"}
 	key := []any{"main_key_birth", "keys", 1}
 	needs := []any{"main_key_birth", "keys", 1, "needs"}
-	cases := map[string]func(map[string]any){
-		"an unknown member":     set("folder", "/tmp/x", birth...),
-		"an unknown key member": set("colour", "x", key...),
-		"version":               set("version", 2),
-		"made_at":               set("made_at", "2030-01-01T00:00:00Z"),
-		"ceremony":              set("ceremony", "20300101T000000Z-apply"),
-		"last_record_sha256":    set("last_record_sha256", ""),
-		"base_sequence":         set("base_sequence", 0),
-		"trust_sequence":        set("trust_sequence", 40),
-		"touches":               set("touches", 15),
-		"root":                  set("root", map[string]any{"label": "B", "store": "piv"}),
-		"card_adoption":         set("card_adoption", map[string]any{}),
-		"adopted":               set("fingerprint", "ab", "main_key_birth", "adopted"),
-		"overlap_until":         set("overlap_until", "2020-01-01", birth...),
-		"reasons":               set("reasons", []any{"compromised"}, birth...),
-		"writes":                set("writes", []any{}, birth...),
-		"revocation_files":      set("revocation_files", []any{"/a/b.asc"}, birth...),
-		"a signature":           set("key", "A", "signatures", 0),
-		"applies":               set("object", "openpgp/D", "applies", 1),
-		"wanted":                set("path", "want/cards/other.yaml", "wanted", 1),
-		"leaves_out":            set("leaves_out", []any{map[string]any{"object": "openpgp/key", "reason": "x"}}),
-		"label":                 set("label", "A", key...),
-		"role":                  set("role", "published", key...),
-		"card":                  set("card", "root-a", key...),
-		"serial":                set("serial", "101", key...),
-		"row":                   set("row", 7, key...),
-		"slot":                  set("slot", "87", key...),
-		"algorithm":             set("algorithm", "RSA", key...),
-		"pin_policy":            set("pin_policy", "once", key...),
-		"touch_policy":          set("touch_policy", "cached", key...),
-		"created":               set("created", "2020-01-01T00:00:00Z", key...),
-		"expires":               set("expires", "2090-01-01T00:00:00Z", key...),
-		"user_ids":              set("user_ids", []any{}, key...),
-		"sealed_file":           set("sha256", strings.Repeat("0", 64), "main_key_birth", "keys", 1, "sealed_file"),
-		"card_steps":            set("card_steps", []any{"make-key"}, key...),
-		"needs.pin_tries":       set("pin_tries", 2, needs...),
-		"needs.pin":             set("pin", "factory", needs...),
-		"needs.firmware":        set("firmware", "5.0.0", needs...),
-		"needs.slot":            set("slot", "any", needs...),
-		"needs.management_key":  set("management_key", "factory", needs...),
+	both := func(edits ...func(map[string]any)) func(map[string]any) {
+		return func(m map[string]any) {
+			for _, e := range edits {
+				e(m)
+			}
+		}
 	}
-	for name, edit := range cases {
+	ids := func(list ...any) func(map[string]any) { return set("user_ids", list, key...) }
+	many := []any{}
+	for i := range wanted.MaxKeyUserIDs + 1 {
+		many = append(many, "user "+string(rune('a'+i)))
+	}
+	// Each case names what the refusal says, so that it fails when the check of its member is gone.
+	cases := map[string]struct {
+		says string
+		edit func(map[string]any)
+	}{
+		"an unknown member":     {"folder", set("folder", "/tmp/x", birth...)},
+		"an unknown key member": {"colour", set("colour", "x", key...)},
+		"version":               {"version", set("version", 2)},
+		"made_at":               {"made_at and ceremony_time", set("made_at", "2030-01-01T00:00:00Z")},
+		"ceremony":              {"ceremony is not the time", set("ceremony", "20300101T000000Z-apply")},
+		"last_record_sha256":    {"a birth follows a record", func(m map[string]any) { delete(m, "last_record_sha256") }},
+		"base_sequence":         {"base_sequence or trust_sequence", set("base_sequence", 0)},
+		"trust_sequence":        {"base_sequence or trust_sequence", set("trust_sequence", 1)},
+		"touches":               {"touches is not", set("touches", 15)},
+		"root":                  {"is absent in the plan of a birth", set("root", map[string]any{"label": "B", "store": "piv"})},
+		"card_adoption":         {"is absent in the plan of a birth", set("card_adoption", map[string]any{})},
+		"adopted":               {"adopted is not", set("fingerprint", "ab", "main_key_birth", "adopted")},
+		"adopted.ends":          {"adopted.ends", set("ends", "2020-01-01T00:00:00Z", "main_key_birth", "adopted")},
+		"overlap_until":         {"overlap_until is not", set("overlap_until", "2020-01-01", birth...)},
+		"reasons":               {"reasons are not", set("reasons", []any{"compromised"}, birth...)},
+		"writes":                {"writes or revocation_files", set("writes", []any{}, birth...)},
+		"revocation_files":      {"writes or revocation_files", set("revocation_files", []any{"/a/b.asc"}, birth...)},
+		"a signature":           {"signatures are not", set("key", "A", "signatures", 0)},
+		"applies":               {"applies the change make-main-key", set("object", "openpgp/D", "applies", 1)},
+		"applies of another root": {"applies is not",
+			both(set("object", "x509/B", "applies", 0), set("object", "x509/C", "applies", 1))},
+		"wanted":     {"wanted is not", set("path", "want/cards/other.yaml", "wanted", 1)},
+		"leaves_out": {"leaves_out", set("leaves_out", []any{map[string]any{"object": "openpgp/key", "reason": "x"}})},
+		"label":      {"keys[2].label", both(set("label", "A", key...), set("object", "openpgp/A", "applies", 1))},
+		"role":       {"keys[2].role", set("role", "published", key...)},
+		"card":       {"keys[2].card", set("card", "root-a", key...)},
+		"serial":     {"keys[2].serial", set("serial", "101", key...)},
+		"row":        {"keys[2].row", set("row", 99, key...)},
+		"slot":       {"keys[2].slot", set("slot", "87", key...)},
+		"algorithm":  {"keys[2].algorithm", set("algorithm", "RSA", key...)},
+		"pin_policy": {"keys[2].pin_policy", set("pin_policy", "once", key...)},
+		"touch_policy": {"keys[2].touch_policy",
+			set("touch_policy", "cached", key...)},
+		"created":              {"keys[2].created", set("created", "2020-01-01T00:00:00Z", key...)},
+		"expires":              {"keys[2].expires", set("expires", "2090-01-01T00:00:00Z", key...)},
+		"no user ID":           {"keys[2].user_ids", set("user_ids", []any{}, key...)},
+		"too many user IDs":    {"keys[2].user_ids", ids(many...)},
+		"a control character":  {"keys[2].user_ids", ids("Quokka\u0001", "other")},
+		"a user ID twice":      {"keys[2].user_ids", ids("same", "same")},
+		"sealed_file":          {"keys[2].sealed_file", set("sha256", strings.Repeat("0", 64), "main_key_birth", "keys", 1, "sealed_file")},
+		"card_steps":           {"keys[2].card_steps", set("card_steps", []any{"make-key"}, key...)},
+		"needs.pin_tries":      {"keys[2].needs", set("pin_tries", 2, needs...)},
+		"needs.pin":            {"keys[2].needs", set("pin", "factory", needs...)},
+		"needs.firmware":       {"keys[2].needs", set("firmware", "5.0.0", needs...)},
+		"needs.slot":           {"keys[2].needs", set("slot", "any", needs...)},
+		"needs.management_key": {"keys[2].needs", set("management_key", "factory", needs...)},
+	}
+	for name, c := range cases {
+		edit := c.edit
 		t.Run(name, func(t *testing.T) {
 			var m map[string]any
 			if err := json.Unmarshal(p.JSON, &m); err != nil {
@@ -345,8 +385,8 @@ func TestAMainKeyPlanIsReadStrictly(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := ceremony.ReadPlanOut(b); err == nil {
-				t.Error("the plan was taken")
+			if _, err := ceremony.ReadPlanOut(b); err == nil || !strings.Contains(err.Error(), c.says) {
+				t.Errorf("the refusal does not say %q: %v", c.says, err)
 			}
 		})
 	}
@@ -404,10 +444,12 @@ func TestAMainKeyBirthIsNotPlannedWithTheSwitchOff(t *testing.T) {
 	}
 }
 
-func TestAMainKeyBirthThatWasClosedIsNotPlannedAgain(t *testing.T) {
-	w, _, _ := mkyNew(t)
+// mkyClosed writes the history of a birth that was started and closed. The attempt names root when it is not "".
+func (w *cgW) mkyClosed(root string) *ceremony.PlanOut {
+	t := w.t
+	t.Helper()
 	p, _ := w.mkyPlan()
-	attempt, err := (&files.Attempt{Version: 1, Ceremony: p.Name, PlanSHA256: p.SHA256}).Canonical()
+	attempt, err := (&files.Attempt{Version: 1, Ceremony: p.Name, PlanSHA256: p.SHA256, Root: root}).Canonical()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -424,8 +466,55 @@ func TestAMainKeyBirthThatWasClosedIsNotPlannedAgain(t *testing.T) {
 	w.write("history/"+closing+"/transcript.txt", transcript)
 	w.write("history/"+closing+"/record.json", string(record))
 	w.clean("a closed attempt of a birth")
+	return p
+}
+
+func TestAMainKeyBirthThatWasClosedIsNotPlannedAgain(t *testing.T) {
+	w, _, _ := mkyNew(t)
+	p := w.mkyClosed("")
 	var r *ceremony.RefusedError
 	if _, err := w.find(); !errors.As(err, &r) || !slices.Equal(r.Reasons, []string{ceremony.ReasonBirthStopped}) || !strings.Contains(err.Error(), p.Name) {
 		t.Errorf("Find: %v", err)
 	}
+}
+
+// A closed attempt of a birth and one of a day-to-day card name no root, so only the plan says which it was. With a plan that cannot be read, Find
+// refuses and says so: it does not forget the attempt, and it does not call it a birth.
+func TestAClosedMainKeyAttemptWithAPlanThatCannotBeReadIsNotForgotten(t *testing.T) {
+	for name, damage := range map[string]func(w *cgW, plan string, p *ceremony.PlanOut){
+		"removed": func(w *cgW, plan string, _ *ceremony.PlanOut) {
+			if err := os.Remove(filepath.Join(w.dir(), plan)); err != nil {
+				w.t.Fatal(err)
+			}
+		},
+		"damaged": func(w *cgW, plan string, _ *ceremony.PlanOut) { w.write(plan, "{") },
+		"of another ceremony": func(w *cgW, plan string, p *ceremony.PlanOut) {
+			w.write(plan, strings.ReplaceAll(string(p.JSON), p.Name, "20300101T000000Z-apply"))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w, _, _ := mkyNew(t)
+			p := w.mkyClosed("")
+			damage(w, "history/"+p.Name+"/plan.json", p)
+			_, err := w.find()
+			if err == nil || !strings.Contains(err.Error(), "cannot be known that it was not a birth of main keys") || !strings.Contains(err.Error(), p.Name) {
+				t.Fatalf("Find: %v", err)
+			}
+			if strings.Contains(err.Error(), "was started and closed") {
+				t.Errorf("the attempt is called a birth: %v", err)
+			}
+			t.Cleanup(wanted.SetCardBornKeys(false))
+			if _, err := w.find(); err != nil && strings.Contains(err.Error(), "birth of main keys") {
+				t.Errorf("with the switch off: %v", err)
+			}
+		})
+	}
+	t.Run("an attempt that names a root", func(t *testing.T) {
+		w, _, _ := mkyNew(t)
+		p := w.mkyClosed("A")
+		w.write("history/"+p.Name+"/plan.json", "{")
+		if _, err := w.find(); err != nil && strings.Contains(err.Error(), "birth of main keys") {
+			t.Errorf("Find: %v", err)
+		}
+	})
 }

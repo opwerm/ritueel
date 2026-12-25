@@ -252,6 +252,21 @@ func TestABirthWithoutItsChangeWordIsRefused(t *testing.T) {
 	}
 }
 
+// With the switch off the history says the same of a record with the change word of a birth, a wrong one or none.
+func TestTheMainKeyWordIsNotJudgedByTheHistoryWithTheSwitchOff(t *testing.T) {
+	for name, applied := range map[string][]any{
+		"none":          nil,
+		"a wrong label": {map[string]any{"change": files.ChangeMakeMainKey, "object": "openpgp/D"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w, bn, b := born(t)
+			r := b.apply(bn.write(t, w, 2, func(r *rec) { r.record.Applied = applied }))
+			judgeSeveralKeys = false // the cleanup of born restores it
+			wantFindings(t, b.run(), []wf{{PersonalSetInvalid, "trust/" + r.set}})
+		})
+	}
+}
+
 func TestASetWithSeveralKeysIsRefusedWithTheSwitchOff(t *testing.T) {
 	w, bn, b := born(t)
 	r := b.apply(bn.write(t, w, 2))
