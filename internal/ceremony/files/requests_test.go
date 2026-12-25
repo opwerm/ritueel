@@ -83,6 +83,8 @@ func TestReadRecordJudgesRequests(t *testing.T) {
 		"an extra evidence member":      proof("holder", "me"),
 		"no serial":                     func(_, r map[string]any) { delete(evidence(r), "serial") },
 		"a serial that is a number":     proof("serial", 5),
+		"a serial that is empty":        proof("serial", ""),
+		"a firmware that is empty":      proof("firmware", ""),
 		"policy_read true":              proof("policy_read", true),
 		"another slot":                  proof("slot", "decryption"),
 		"another fingerprint":           proof("fingerprint", strings.Repeat("d", 40)),

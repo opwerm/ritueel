@@ -111,12 +111,22 @@ func TestTheRecordListsTheRequestsOfACardKeyAndAStandingOne(t *testing.T) {
 	}
 	w.clean("two requests")
 
-	// a record whose requests do not fit what it says was bound is history that is whole, and no state of the key
+	// a record whose requests do not fit what it says was bound is found, and gives no state of the key
 	path := "history/" + p.Name + "/record.json"
 	original := w.read(path)
 	for name, edit := range map[string]func(r *files.Record){
 		"reordered": func(r *files.Record) { slices.Reverse(r.Requests) },
 		"one left":  func(r *files.Record) { r.Requests = r.Requests[:1] },
+		"one extra": func(r *files.Record) {
+			q := r.Requests[0]
+			q.Stem = "extra"
+			w.write("requests/extra/extra.subkey.pgp", string(w.read("requests/daily/daily.subkey.pgp")))
+			w.write("requests/extra/extra.proof.json", string(w.read("requests/daily/daily.proof.json")))
+			r.Requests = append(r.Requests, q)
+		},
+		"re-pointed": func(r *files.Record) {
+			r.Applied[len(r.Applied)-1] = map[string]any{"change": "bind-subkey", "object": "delegations/another"}
+		},
 	} {
 		r := w.record(p.Name)
 		edit(r)
@@ -125,9 +135,9 @@ func TestTheRecordListsTheRequestsOfACardKeyAndAStandingOne(t *testing.T) {
 			t.Fatal(err)
 		}
 		w.write(path, string(b))
-		w.clean(name)
+		w.wantFindings(name, "record-invalid "+path)
 		_, err = personalstate.Read(context.Background(), w.fs())
-		if err == nil || !strings.Contains(err.Error(), "do not fit the subkeys") {
+		if err == nil || !strings.Contains(err.Error(), "the history is not clean") {
 			t.Errorf("%s: the state is read: %v", name, err)
 		}
 		w.write(path, string(original))
@@ -169,6 +179,7 @@ func TestEachStemIsHeldToTheNewestRecordThatNamesIt(t *testing.T) {
 	q := w.record(first.Name).Requests[0]
 	q.RequestSHA256 = files.Digest([]byte("a later request"))
 	r.Requests = append(r.Requests, q)
+	r.Applied = append(r.Applied, map[string]any{"change": "bind-subkey", "object": "delegations/daily"})
 	b, err := r.Canonical()
 	if err != nil {
 		t.Fatal(err)
@@ -177,6 +188,24 @@ func TestEachStemIsHeldToTheNewestRecordThatNamesIt(t *testing.T) {
 	w.wantFindings("the newer record holds the files")
 	w.write(daily, string(old))
 	w.wantFindings("the files of the older record", "file-digest "+daily)
+}
+
+// crStopsAtTheRecord runs the plan and fails the test unless the run stops at the record, names the path and the words, and writes no record.
+func crStopsAtTheRecord(t *testing.T, w *cgW, p *ceremony.PlanOut, found *ceremony.Found, path, words string) {
+	t.Helper()
+	_, err := w.run(p, found)
+	var stop *ceremony.StoppedError
+	if !errors.As(err, &stop) || stop.Step != ceremony.StepRecord || !stop.Attempt {
+		t.Fatalf("%s: the run gave %v", path, err)
+	}
+	for _, want := range []string{words, path, "stands, and no record lists it"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: the stop lacks %q: %v", path, want, err)
+		}
+	}
+	if w.exists("history/" + p.Name + "/record.json") {
+		t.Errorf("%s: a record was written", path)
+	}
 }
 
 func TestARequestThatChangesBeforeTheRecordStopsTheRun(t *testing.T) {
@@ -195,18 +224,28 @@ func TestARequestThatChangesBeforeTheRecordStopsTheRun(t *testing.T) {
 			}
 			return nil
 		}
-		_, err := w.run(p, found)
-		var stop *ceremony.StoppedError
-		if !errors.As(err, &stop) || stop.Step != ceremony.StepRecord || !stop.Attempt {
-			t.Fatalf("%s: the run gave %v", path, err)
-		}
-		for _, words := range []string{"is not the file that was checked and bound", path, "stands, and no record lists it"} {
-			if !strings.Contains(err.Error(), words) {
-				t.Errorf("%s: the stop lacks %q: %v", path, words, err)
+		crStopsAtTheRecord(t, w, p, found, path, "is not the file that was checked and bound")
+	}
+}
+
+func TestARequestFileThatIsMissingAtTheRecordStopsTheRunAndIsNamed(t *testing.T) {
+	t.Parallel()
+	for _, which := range []int{0, 1} {
+		w := cgNew(t)
+		w.request("daily", "sign")
+		p, found := w.mustPlan()
+		subkey, proof := crPaths("daily")
+		path := []string{subkey, proof}[which]
+		removed := false
+		w.clockHook = func() *time.Time {
+			if !removed && w.newSet("2-") != "" {
+				removed = true
+				if err := os.Remove(filepath.Join(w.dir(), filepath.FromSlash(path))); err != nil {
+					t.Error(err)
+				}
 			}
+			return nil
 		}
-		if w.exists("history/" + p.Name + "/record.json") {
-			t.Errorf("%s: a record was written", path)
-		}
+		crStopsAtTheRecord(t, w, p, found, path, "the file "+path+" of a request cannot be read")
 	}
 }
