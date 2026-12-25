@@ -516,16 +516,31 @@ func TestAHistoryThatFailsItsOwnCheckIsRefusedWithTheCodesOfTheCheck(t *testing.
 	}
 }
 
+func TestWhatACutWriteLeftUnderRequestsDoesNotStopAnApply(t *testing.T) {
+	for _, req := range []string{".rt-abcdef", ".RT-abcdef"} {
+		t.Run(req, func(t *testing.T) {
+			dir := pfWrite(t, pfFiles())
+			if err := os.MkdirAll(filepath.Join(dir, "requests", req), 0o755); err != nil {
+				t.Skipf("this system refuses the name: %v", err)
+			}
+			before := tree(t, dir)
+			f, err := pfFind(t, dir)
+			if f == nil || err != nil {
+				t.Fatalf("Find = %+v, %v", f, err)
+			}
+			sameTree(t, "Find", before, tree(t, dir))
+		})
+	}
+}
+
 func TestARequestNameThatIsNotAPlainNameStopsTheWholeApply(t *testing.T) {
 	cases := map[string]string{
-		"a space":                "a b",
-		"a control character":    "a\x01b",
-		"not UTF-8":              "a\xffb",
-		"a leftover of a stop":   ".rt-abcdef",
-		"the same in upper case": ".RT-abcdef",
-		"a backslash":            "a\\b",
-		"a trailing dot":         "a.",
-		"a Windows device name":  "con",
+		"a space":               "a b",
+		"a control character":   "a\x01b",
+		"not UTF-8":             "a\xffb",
+		"a backslash":           "a\\b",
+		"a trailing dot":        "a.",
+		"a Windows device name": "con",
 	}
 	for name, req := range cases {
 		t.Run(name, func(t *testing.T) {

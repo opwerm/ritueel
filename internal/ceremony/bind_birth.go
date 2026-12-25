@@ -25,7 +25,7 @@ import (
 )
 
 // This file is the part of the plan of a ceremony that binds subkeys for a key that a card makes in that ceremony: the birth, the slot it takes and what
-// may already be in that slot. The plan opens no card (record 0005, rule 7). The run of such a plan is not built.
+// may already be in that slot. The plan opens no card (record 0005, rule 7). The run of such a plan is in change_card.go.
 
 // ReasonTwoCards is a bundle whose wanted files ask for keys to be made on more than one card: one ceremony works with one card (exit code 3).
 const ReasonTwoCards = "two-cards"
@@ -83,7 +83,8 @@ func (f *Found) MakesKeys() bool {
 // MakesKeys reports whether the plan has a card make a key under the adopted key.
 func (p *PlanOut) MakesKeys() bool { return p != nil && len(p.CardBirths) > 0 }
 
-// CardRunNotBuilt is the refusal of apply for a bundle or a plan that has a card make a key: it is made before anything is asked or written (exit code 1).
+// CardRunNotBuilt is the refusal of the command apply for a bundle or a plan that has a card make a key, while the command does not yet give the run the
+// card and its PINs: it is made before anything is asked or written (exit code 1). [Run] itself does not refuse such a plan.
 func CardRunNotBuilt() error {
 	return fmt.Errorf("%w: a ceremony that makes a key on a card can be planned with apply --plan-only, and this version cannot run it yet; nothing was written", ErrNotBuilt)
 }

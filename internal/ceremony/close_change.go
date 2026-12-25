@@ -1,6 +1,7 @@
 package ceremony
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -120,10 +121,101 @@ func (f *closeFacts) changeWords() []string {
 		lines = append(lines, "a temporary name stands in trust/, and every reader of the bundle skips it: what stands under it is named below, with its digests; it may be the certificate of the stopped run, with signatures that the real key made: "+keep+"; nothing is to be deleted by hand")
 	case f.trustTemp == standsUnknown:
 		lines = append(lines, "whether a temporary folder of the writer stands in trust/ was not established: if one does, every reader of the bundle skips it, and it may hold the certificate of the stopped run, with signatures that the real key made: "+keep)
+	case len(f.born) > 0:
+		lines = append(lines, "no trust set stands from the stopped run, so no file of the bundle holds a signature of the adopted key that the journal lists")
 	default:
 		lines = append(lines, "no trust set stands from the stopped run, so no file of the bundle holds the signatures that the journal lists")
 	}
+	lines = append(lines, f.cardWords()...)
 	return append(lines, "the certificate of the newest completed ceremony stays the certificate of the key")
+}
+
+// closeBirth is one birth of the plan of the stopped run of a change: the slot, the name of its request, whether the journal of births has a line for
+// the slot, and whether the folder of the request stands.
+type closeBirth struct {
+	slot, request string
+	listed        bool
+	stands        standing
+}
+
+// readCloseBirths reads the births of the plan of a change. A plan whose births are not of the form that ritueel writes gives none: close lists the
+// journals as they are.
+func readCloseBirths(fsys fsx.FS, f *closeFacts) []closeBirth {
+	if !f.change {
+		return nil
+	}
+	var births []struct {
+		Place string `json:"place"`
+	}
+	var bindings struct {
+		Subkeys []struct {
+			Request     string `json:"request"`
+			Fingerprint string `json:"fingerprint"`
+		} `json:"subkeys"`
+	}
+	for _, x := range []struct {
+		from any
+		to   any
+	}{{f.plan.Births, &births}, {f.plan.Bindings, &bindings}} {
+		raw, err := json.Marshal(x.from)
+		if err != nil || json.Unmarshal(raw, x.to) != nil {
+			return nil
+		}
+	}
+	var requests []string
+	for _, s := range bindings.Subkeys {
+		if s.Fingerprint == "" && fsx.CheckName(s.Request) == nil && !strings.Contains(s.Request, "/") {
+			requests = append(requests, s.Request)
+		}
+	}
+	if len(requests) != len(births) {
+		return nil
+	}
+	var out []closeBirth
+	for i, b := range births {
+		_, _, slot := slotIndex(b.Place)
+		c := closeBirth{slot: slot, request: requests[i], stands: standsYes}
+		for _, l := range f.births {
+			line, err := files.ReadBirthLine(l)
+			c.listed = c.listed || (err == nil && line.Place == b.Place)
+		}
+		if _, err := fsx.ReadDir(fsys, "requests/"+c.request); errors.Is(err, fs.ErrNotExist) {
+			c.stands = standsNot
+		} else if err != nil {
+			c.stands = standsUnknown
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+// closeLooksAt are the folders that close looks at for temporary names beside its own: requests/, where the run of a plan with births writes.
+func closeLooksAt(born []closeBirth) []string {
+	if len(born) == 0 {
+		return nil
+	}
+	return []string{"requests"}
+}
+
+// cardWords are the lines of close for the keys that the card made or may have made in the stopped run.
+func (f *closeFacts) cardWords() []string {
+	var lines []string
+	for _, b := range f.born {
+		request := "requests/" + jsonset.EscapeExact(b.request) + "/"
+		var line string
+		switch {
+		case b.stands == standsYes:
+			line = request + " stands: the next apply binds its key and makes no new key"
+		case b.stands == standsUnknown:
+			line = "whether " + request + " stands was not established: look before the next apply"
+		case b.listed:
+			line = "no " + request + " stands, and the journal of births lists the key: the " + b.slot + " slot of the card holds it, the next plan names it, and a run destroys it"
+		default:
+			line = "no " + request + " stands, and the journal of births lists no key for the " + b.slot + " slot of the card: a key may be in it, and the next plan says so"
+		}
+		lines = append(lines, line)
+	}
+	return lines
 }
 
 // wayOn says how to go on after the close of this ceremony; see [wayOn]. After the close of a change the way on is to apply again with the key directory

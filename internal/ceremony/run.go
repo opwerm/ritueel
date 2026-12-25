@@ -10,12 +10,15 @@ import (
 	"strings"
 
 	"ritueel.id/ritueel/internal/ceremony/files"
+	"ritueel.id/ritueel/internal/daycard"
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/history"
 	"ritueel.id/ritueel/internal/jsonset"
 	"ritueel.id/ritueel/internal/keydir"
 	"ritueel.id/ritueel/internal/keystore/software"
 	"ritueel.id/ritueel/internal/personalstate"
+	"ritueel.id/ritueel/internal/smartcard/apdu"
+	"ritueel.id/ritueel/internal/smartcard/openpgpapp"
 	"ritueel.id/ritueel/internal/wanted"
 )
 
@@ -75,6 +78,12 @@ type RunIn struct {
 	// OpenChangeStore opens the key store of a change over the session of the run; nil means the software store in the passphrase mode over the
 	// key directory of the adoption. Opening writes nothing.
 	OpenChangeStore func(keyDir, bundleDir string, src software.PassphraseSource) (ChangeStore, error)
+
+	// The members below are for a plan in which a card makes keys, and both are required then. A plan with no birth calls neither.
+	//
+	// OpenCard opens the one card with the serial number, and CardPINs asks the person, once, for its user PIN and its Admin PIN.
+	OpenCard func(ctx context.Context, serial openpgpapp.Serial) (daycard.Session, error)
+	CardPINs func(ctx context.Context) (user, admin apdu.Secret, err error)
 }
 
 // RootInfo is one root key of the ceremony, as the result of a run lists it (docs/reference/cli.md,

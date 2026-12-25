@@ -49,6 +49,10 @@ type ChangeMade struct {
 	Journal    JournalRead
 	// Checked are the checks that passed, in fixed words.
 	Checked []string
+	// Births are the keys that a card made, in the order of the plan, and BirthJournal the lines that were written for them; both are empty for a
+	// change that makes no key.
+	Births       []MadeBirth
+	BirthJournal JournalRead
 }
 
 // changeMaker makes the signatures of a change.
@@ -81,12 +85,16 @@ func (m *changeMaker) next(ctx context.Context, kind, subject string) (changeSig
 
 // count writes the line of a signature that was made and checked, before anything else is signed: a stop after it leaves a journal that says so.
 func (m *changeMaker) count(s changeSignature, pkt []byte) error {
+	return m.countBy(s, m.plan.changeKey().fingerprint, pkt)
+}
+
+// countBy is count for a signature of another key than the adopted one: the back signature of a new key.
+func (m *changeMaker) countBy(s changeSignature, key string, pkt []byte) error {
 	at, err := m.env.now()
 	if err != nil {
 		return err
 	}
 	sum := digestHex(pkt)
-	key := m.plan.changeKey().fingerprint
 	line := files.SignatureLine{At: timeText(at), N: s.n, Kind: s.kind, Key: key, SignatureSHA256: sum}
 	raw, err := line.Canonical()
 	if err != nil {
@@ -166,11 +174,19 @@ func (b *boundPlan) op() *changeOp {
 			if err != nil {
 				return nil, err
 			}
+			fingerprint, tbs := sub.Fingerprint, s.tbs
+			if fingerprint == "" { // a key that a card made: its binding is derived, and planned from its finished request
+				x, ok := b.born[i]
+				if !ok {
+					return nil, ownf("the binding %d is of a key that the card did not make", s.n)
+				}
+				params, fingerprint, tbs = x.params, x.fingerprint, x.tbs
+			}
 			binding, err := openpgp.BindAdoptedSubkey(nil, m.issuer, params)
 			if err != nil {
 				return nil, ownErr(err, "the binding %d was not made", s.n)
 			}
-			if fmt.Sprintf("%x", binding.PlannedDigest()) != s.tbs || binding.Fingerprint() != sub.Fingerprint {
+			if fmt.Sprintf("%x", binding.PlannedDigest()) != tbs || binding.Fingerprint() != fingerprint {
 				return nil, ownf("the binding %d is not the one that the plan lists: the digest of what it signs, or the subkey, differs", s.n)
 			}
 			if err := bindingVerifies(m.primary, binding, b.out.Time); err != nil {

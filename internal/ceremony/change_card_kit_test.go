@@ -1,0 +1,273 @@
+package ceremony_test
+
+import (
+	"bytes"
+	"context"
+	"crypto/ecdsa"
+	"crypto/x509"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"ritueel.id/ritueel/internal/ceremony"
+	"ritueel.id/ritueel/internal/ceremony/files"
+	"ritueel.id/ritueel/internal/daycard"
+	"ritueel.id/ritueel/internal/handoff"
+	"ritueel.id/ritueel/internal/handoff/evidence/attesttest"
+	"ritueel.id/ritueel/internal/handoff/evidence/openpgpcard"
+	"ritueel.id/ritueel/internal/openpgp"
+	"ritueel.id/ritueel/internal/smartcard/apdu"
+	"ritueel.id/ritueel/internal/smartcard/openpgpapp"
+	"ritueel.id/ritueel/internal/smartcard/openpgpcardtest"
+)
+
+// The kit of the tests of a run in which a card makes keys. The names start with cd. The card is the model of package openpgpcardtest, and its
+// attestations are those of the made-up maker of package attesttest: the model's own certificates chain to no maker.
+
+const (
+	cdUserPIN  = "zq7xw4"
+	cdAdminPIN = "vk3jhn9p"
+)
+
+// cdCard is a model card with a made-up maker, and what a test changes of it.
+type cdCard struct {
+	t     testing.TB
+	card  *openpgpcardtest.Card
+	maker *attesttest.Maker
+	// unplug is the number of commands that are answered before the card is pulled out; negative is never.
+	unplug int
+	// wire is the transport of the last opening.
+	wire *openpgpcardtest.Transport
+	// opens and asks count the openings and the questions for the PINs.
+	opens, asks int
+	user, admin string
+	// openErr and pinErr are what the two inputs of a run answer in place of the card and the PINs.
+	openErr, pinErr error
+	// proof changes what the maker writes into the certificate of a new key.
+	proof func(f attesttest.CardFields) attesttest.CardFields
+	// unreadable makes every read of a public key answer that it is of no known kind.
+	unreadable bool
+	written    map[openpgpapp.Slot]cdWritten
+}
+
+type cdWritten struct {
+	created time.Time
+	touch   openpgpapp.TouchSetting
+}
+
+func cdNewCard(t testing.TB, now time.Time, o openpgpcardtest.Options) *cdCard {
+	t.Helper()
+	if o.Serial == "" {
+		o.Serial = cbSerial
+	}
+	if o.UserPIN == "" {
+		o.UserPIN = cdUserPIN
+	}
+	if o.AdminPIN == "" {
+		o.AdminPIN = cdAdminPIN
+	}
+	o.Touch = func() (time.Duration, bool) { return time.Second, true }
+	return &cdCard{
+		t: t, card: openpgpcardtest.New(o), maker: attesttest.NewMaker(t, attesttest.MakerOptions{Now: now, TokenECDSA: true}),
+		unplug: -1, user: cdUserPIN, admin: cdAdminPIN, written: map[openpgpapp.Slot]cdWritten{},
+	}
+}
+
+// cdSession is the session of the model card with the attestation of the made-up maker in place of the model's own.
+type cdSession struct {
+	*openpgpapp.Session
+	k *cdCard
+}
+
+func (s cdSession) WriteKeyMetadata(slot openpgpapp.Slot, fp [20]byte, created time.Time, o openpgpapp.MetadataOptions) error {
+	err := s.Session.WriteKeyMetadata(slot, fp, created, o)
+	if err == nil {
+		w := s.k.written[slot]
+		w.created = created
+		s.k.written[slot] = w
+	}
+	return err
+}
+
+func (s cdSession) SetTouch(slot openpgpapp.Slot, setting openpgpapp.TouchSetting, o openpgpapp.TouchOptions) error {
+	err := s.Session.SetTouch(slot, setting, o)
+	if err == nil {
+		w := s.k.written[slot]
+		w.touch = setting
+		s.k.written[slot] = w
+	}
+	return err
+}
+
+func (s cdSession) PublicKey(slot openpgpapp.Slot) (openpgpapp.PublicKey, error) {
+	k, err := s.Session.PublicKey(slot)
+	if err == nil && s.k.unreadable {
+		return openpgpapp.PublicKey{}, openpgpapp.ErrUnexpectedData
+	}
+	return k, err
+}
+
+func (s cdSession) Attest(slot openpgpapp.Slot) (openpgpapp.Attestation, error) {
+	if _, err := s.Session.Attest(slot); err != nil {
+		return openpgpapp.Attestation{}, err
+	}
+	t := s.k.t
+	model, subject := openpgpcardtest.Signature, "YubiKey OPGP Attestation SIG"
+	if slot == openpgpapp.SlotAuthentication {
+		model, subject = openpgpcardtest.Authentication, "YubiKey OPGP Attestation AUT"
+	}
+	public := s.k.card.PublicKey(model)
+	written := s.k.written[slot]
+	fields := attesttest.CardFieldsOf(t, attesttest.SubkeyFile(t, public, written.created))
+	switch written.touch {
+	case openpgpapp.TouchOff:
+		fields = fields.With(attesttest.CardTouch, attesttest.Octets(t, 0))
+	case openpgpapp.TouchCached:
+		fields = fields.With(attesttest.CardTouch, attesttest.Octets(t, 3))
+	}
+	if s.k.proof != nil {
+		fields = s.k.proof(fields)
+	}
+	leaf, token := s.k.maker.OpenPGPChain(t, public, attesttest.Slot{Subject: subject, Card: &fields})
+	return openpgpapp.Attestation{Key: leaf, Card: token}, nil
+}
+
+// inputs gives a run the card, its PINs and the verifier of the maker.
+func (k *cdCard) inputs(in *ceremony.RunIn) {
+	v, err := openpgpcard.New(k.maker.Bundle(k.t))
+	if err != nil {
+		k.t.Fatal(err)
+	}
+	in.Change = ceremony.ChangeInputs{Evidence: map[handoff.Store]handoff.EvidenceVerifier{handoff.StoreOpenPGPCard: v}}
+	in.OpenCard = func(_ context.Context, serial openpgpapp.Serial) (daycard.Session, error) {
+		k.opens++
+		if k.openErr != nil {
+			return nil, k.openErr
+		}
+		k.wire = k.card.Transport()
+		if k.unplug >= 0 {
+			k.wire.UnplugAfter(k.unplug)
+		}
+		s, err := openpgpapp.Open(k.wire, serial, openpgpapp.Options{})
+		if err != nil {
+			return nil, err
+		}
+		return cdSession{Session: s, k: k}, nil
+	}
+	in.CardPINs = func(context.Context) (apdu.Secret, apdu.Secret, error) {
+		k.asks++
+		return apdu.NewSecret([]byte(k.user)), apdu.NewSecret([]byte(k.admin)), k.pinErr
+	}
+}
+
+// cdOne is a bundle that asks for a signing key on a card, with a key of the person in the authentication slot that no plan names.
+func cdOne(t testing.TB) (*cgW, *cdCard) {
+	t.Helper()
+	w := cgNew(t)
+	w.cbWant("daily", "sign", "on", "day", "0"+cbSerial)
+	k := cdNewCard(t, w.now, openpgpcardtest.Options{})
+	k.card.SetKey(openpgpcardtest.Authentication, openpgpcardtest.Key{Fingerprint: [20]byte{1}, Created: time.Unix(1_700_000_000, 0)})
+	w.ride = k.inputs
+	return w, k
+}
+
+// cdTwo is a bundle that asks for a signing and an SSH key on one card, with a key of the person in the decryption slot.
+func cdTwo(t testing.TB) (*cgW, *cdCard) {
+	t.Helper()
+	w := cbTwo(t)
+	k := cdNewCard(t, w.now, openpgpcardtest.Options{})
+	k.card.SetKey(openpgpcardtest.Decryption, openpgpcardtest.Key{Fingerprint: [20]byte{2}, Created: time.Unix(1_700_000_000, 0)})
+	w.ride = k.inputs
+	return w, k
+}
+
+func cdDigest(t testing.TB, key *ecdsa.PublicKey) string {
+	t.Helper()
+	if key == nil {
+		return ""
+	}
+	der, err := x509.MarshalPKIXPublicKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return files.Digest(der)
+}
+
+// requestKey is the subkey of the request that stands under the name.
+func (w *cgW) requestKey(name string) *openpgp.Subkey {
+	w.t.Helper()
+	first, sigs, err := openpgp.SplitSubkeyFile(w.read("requests/"+name+"/"+name+".subkey.pgp"), 1)
+	if err != nil || len(sigs) != 1 {
+		w.t.Fatalf("the request %s: %d back signatures, %v", name, len(sigs), err)
+	}
+	s, err := openpgp.ReadSubkey(first)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	return s
+}
+
+// bound holds the end state: the certificate holds the subkeys of the adopted key, and after them exactly the key of the request of each name, each
+// once; each is the key that its slot of the card holds; and the history is clean.
+func (w *cgW) bound(what string, k *cdCard, slots map[string]openpgpcardtest.Slot) {
+	w.t.Helper()
+	w.clean(what)
+	var had, got []string
+	for _, e := range cgKept.tree {
+		if strings.HasPrefix(e.rel, "ca/trust/1-") && strings.HasSuffix(e.rel, ".pgp") {
+			for _, s := range cgSubkeysOf(w.t, e.data) {
+				had = append(had, s.Fingerprint)
+			}
+		}
+	}
+	for _, s := range cgSubkeysOf(w.t, w.state().Certificate) {
+		got = append(got, s.Fingerprint)
+	}
+	want := slices.Clone(had)
+	for name, slot := range slots {
+		sub := w.requestKey(name)
+		want = append(want, sub.Fingerprint())
+		if cdDigest(w.t, sub.PublicKey()) != cdDigest(w.t, k.card.PublicKey(slot)) {
+			w.t.Errorf("%s: the card does not hold the key of the request %s", what, name)
+		}
+	}
+	slices.Sort(want)
+	slices.Sort(got)
+	if !slices.Equal(got, want) {
+		w.t.Errorf("%s: the certificate holds %v, want %v", what, got, want)
+	}
+}
+
+// noPINs fails the test when a PIN stands in an output or in a file of the bundle.
+func (w *cgW) noPINs(errs ...error) {
+	w.t.Helper()
+	look := func(where string, b []byte) {
+		for _, pin := range []string{cdUserPIN, cdAdminPIN} {
+			if bytes.Contains(b, []byte(pin)) {
+				w.t.Errorf("a PIN stands in %s", where)
+			}
+		}
+	}
+	look("standard error", w.console.Bytes())
+	look("standard output", w.out.Bytes())
+	for _, err := range errs {
+		if err != nil {
+			look("an error", []byte(err.Error()))
+		}
+	}
+	err := filepath.WalkDir(w.dir(), func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := os.ReadFile(path)
+		look(path, b)
+		return err
+	})
+	if err != nil {
+		w.t.Fatal(err)
+	}
+}

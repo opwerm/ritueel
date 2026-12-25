@@ -55,6 +55,9 @@ type changeOp struct {
 	// make signs what the plan lists, each signature counted in the journal before the next one is made ([changeMaker.count]), and returns the new
 	// certificate, which holds the old one.
 	make func(ctx context.Context, m *changeMaker) (cert []byte, err error)
+	// found is what the plan was made from, and bound the plan with what its signatures are made from.
+	found *Found
+	bound *boundPlan
 }
 
 // changePrep is what the run of a change holds when everything before the attempt has passed.
@@ -63,7 +66,9 @@ type changePrep struct {
 	store   ChangeStore
 	session *software.Session
 	key     *software.AdoptedKey
-	once    sync.Once
+	// card is the card of a plan with births, nil for any other plan.
+	card *cardRun
+	once sync.Once
 }
 
 // release wipes the opened key, closes the store and clears the session. It is safe on a value that holds only some of its parts, and a second call does
@@ -83,6 +88,11 @@ func (p *changePrep) release() {
 				_ = p.store.Close()
 			}
 		}()
+		defer func() {
+			if p.card != nil {
+				_ = p.card.card.Done()
+			}
+		}()
 		if p.key != nil {
 			_ = p.key.Close()
 		}
@@ -97,9 +107,10 @@ func (p *changePrep) release() {
 //     program makes from them at the ceremony time of the plan must be the plan, byte for byte ([ReasonPlanDiffers]). What is signed later comes from
 //     the plan made here, and from no field that was read from a file;
 //  4. the key directory, which must hold the key file of the adopted key, and the key store;
-//  5. the plan in words and its digest are shown, and 6. confirmed;
-//  7. the key file is opened with its passphrase (up to three times when the source can be asked again) and held to the certificate; the clock and the
-//     console are looked at again, since a person took time;
+//  5. for a plan with births, the card is opened, checked and each slot held to the plan ([run.openCard]); the plan in words and its digest are shown,
+//     and 6. confirmed;
+//  7. the key file is opened with its passphrase (up to three times when the source can be asked again) and held to the certificate; for a plan with
+//     births the PINs of the card are asked and verified; the clock and the console are looked at again, since a person took time;
 //  8. the plan folder of a direct apply is written, and 9. the state is judged again.
 //
 // On every error the opened key, the store and the session are released here.
@@ -116,8 +127,9 @@ func (r *run) prepareChange() (prep *changePrep, err error) {
 	if err := r.beginKind(kindChange); err != nil {
 		return nil, err
 	}
-	if r.plan.MakesKeys() {
-		return nil, CardRunNotBuilt()
+	makes := r.plan.MakesKeys()
+	if makes && (isNilValue(r.in.OpenCard) || isNilValue(r.in.CardPINs)) {
+		return nil, ownf("there is no way to open the card or to ask for its PINs, and the plan has a card make a key; nothing was written")
 	}
 	if isNilValue(r.in.Passphrases) {
 		return nil, ownf("there is no source of passphrases for the key file; nothing was written")
@@ -135,8 +147,18 @@ func (r *run) prepareChange() (prep *changePrep, err error) {
 	if err := r.openChangeStore(p); err != nil {
 		return nil, err
 	}
+	if makes {
+		if err := r.openCard(p); err != nil {
+			return nil, err
+		}
+	}
 	if err := r.show(); err != nil {
 		return nil, err
+	}
+	if p.card != nil {
+		for _, note := range p.card.notes {
+			r.console.Err("%s", note)
+		}
 	}
 	if err := r.confirm(); err != nil {
 		return nil, err
@@ -146,6 +168,11 @@ func (r *run) prepareChange() (prep *changePrep, err error) {
 	}
 	if err := r.openAdoptedKey(p); err != nil {
 		return nil, err
+	}
+	if makes {
+		if err := r.unlockCard(p); err != nil {
+			return nil, err
+		}
 	}
 	if err := r.checkConsole(); err != nil {
 		return nil, err
@@ -237,6 +264,7 @@ func (r *run) planAgain() (*changeOp, error) {
 			return nil, err
 		}
 		op = b.op()
+		op.found, op.bound = f, b
 	default:
 		return nil, refused(ReasonWantedChanged, "the bundle no longer asks for the change that the plan describes")
 	}
