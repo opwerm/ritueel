@@ -142,7 +142,7 @@ func (s *mainRun) showFingerprints(shown []MainKeyShown) error {
 		return err
 	}
 	var typed []byte
-	err := guardMake("question to the person", func() (e error) { typed, e = s.in.MainKeys.Prompts.Fingerprints(s.ctx); return e })
+	err := guardMake("question to the person", func() (e error) { typed, e = s.in.MainKeys.Prompts.Fingerprints(s.ctx, shown); return e })
 	if err == nil {
 		err = s.ctx.Err()
 	}

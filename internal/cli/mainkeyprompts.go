@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/ceremony/files"
@@ -31,7 +32,8 @@ type MainKeyBirthOpener func(ctx context.Context, serial uint32, row int) (cerem
 type MainKeySignOpener func(ctx context.Context, serial uint32, row int) (ceremony.MainKeySignCard, error)
 
 // birthRunIn gives the RunIn of a birth the way to reach both root cards and to ask the person. It judges, before anything is opened, asked or
-// written, the command line, that this program can reach a card, that there is a terminal and that the key directory holds the key file.
+// written, the command line, that this program can reach a card, that there is a terminal, that the key directory holds the key file and that two
+// cards are connected. The ports are only listed.
 func birthRunIn(c *Call, in *ceremony.RunIn, plan *files.MainKeyBirthPlan, bundleDir string) error {
 	switch {
 	case c.FlagSet(flagCardPort):
@@ -52,6 +54,9 @@ func birthRunIn(c *Call, in *ceremony.RunIn, plan *files.MainKeyBirthPlan, bundl
 	if err := ceremony.CheckChangeKeyDir(in.KeyDir, bundleDir, plan.Adopted.Label); err != nil {
 		return applyError(err)
 	}
+	if err := twoCards(c.Env.CardPorts); err != nil {
+		return err
+	}
 	src, err := prompt.NewSource(terminal)
 	if err != nil {
 		return err
@@ -68,9 +73,27 @@ func birthRunIn(c *Call, in *ceremony.RunIn, plan *files.MainKeyBirthPlan, bundl
 	return nil
 }
 
+// twoCards refuses a birth unless exactly two USB ports hold a card. A card may be opened to read its serial number, so this is judged before the
+// first one is opened.
+func twoCards(list CardPorts) error {
+	ports, err := list()
+	switch {
+	case err != nil:
+		return fmt.Errorf("the connected cards could not be listed, and nothing was written: %w", err)
+	case len(ports) > 2:
+		return UsageError{Msg: connectedAt(ports) + ": leave only the two root cards connected and run this command again (none was opened)"}
+	case len(ports) == 1:
+		return UsageError{Msg: connectedAt(ports) + ": both root cards must be connected at the same time; connect both and run this command again (none was opened)"}
+	case len(ports) == 0:
+		return UsageError{Msg: "no card is connected: both root cards must be connected at the same time; connect both and run this command again"}
+	}
+	return nil
+}
+
 // managementBySerial returns the way to open the management application of the root card with a serial number, when several cards are connected.
-// It opens one port after another and keeps the card with that number; another card is only asked which card it is. When no port has the card,
-// the error is that of a card another program holds, or of a port that could not be opened, or [openpgpapp.ErrWrongSerial].
+// It opens one port after another and keeps the card with that number; another card is only asked which card it is. When no port has the card and
+// every port was read, the error is [openpgpapp.ErrWrongSerial]. Otherwise it says first that the card was not found, and then which ports could
+// not be read and why: a [ceremony.BackendError] when another program holds one of them, else a [ceremony.RefusedError].
 func managementBySerial(list CardPorts, open ManagementOpener) func(context.Context, openpgpapp.Serial) (ceremony.ManagementSession, error) {
 	return func(ctx context.Context, serial openpgpapp.Serial) (ceremony.ManagementSession, error) {
 		if err := ctx.Err(); err != nil {
@@ -80,7 +103,8 @@ func managementBySerial(list CardPorts, open ManagementOpener) func(context.Cont
 		if err != nil {
 			return nil, fmt.Errorf("the connected cards could not be listed: %w", err)
 		}
-		var held, failed error
+		var unread []string
+		held := false
 		for _, port := range ports {
 			if err := ctx.Err(); err != nil {
 				return nil, err
@@ -92,18 +116,22 @@ func managementBySerial(list CardPorts, open ManagementOpener) func(context.Cont
 			case errors.Is(err, openpgpapp.ErrWrongSerial):
 				// Its text holds both serial numbers, so none of it is taken over.
 			case errors.Is(err, usbreader.ErrBusy):
-				held = fmt.Errorf("another program holds the card at USB port %s: %w", port, err)
+				held = true
+				unread = append(unread, "USB port "+port+": another program may hold the card there, such as scdaemon of GnuPG or a PC/SC service; "+
+					"to let go of it, run `gpgconf --kill scdaemon` or end that service (ritueel does not do that for you)")
 			default:
-				failed = fmt.Errorf("the card at USB port %s could not be opened: %w", port, err)
+				unread = append(unread, "USB port "+port+": "+jsonset.Escape(err.Error()))
 			}
 		}
-		switch {
-		case held != nil:
-			return nil, held
-		case failed != nil:
-			return nil, failed
+		if len(unread) == 0 {
+			return nil, openpgpapp.ErrWrongSerial
 		}
-		return nil, openpgpapp.ErrWrongSerial
+		msg := "the root card with serial number " + serial.String() + " was not found; not every port could be read. " + strings.Join(unread, ". ") +
+			". Then run this command again; nothing was written"
+		if held {
+			return nil, &ceremony.BackendError{Reasons: []string{reasonCardHeld}, Msg: msg}
+		}
+		return nil, &ceremony.RefusedError{Reasons: []string{reasonCardUnknown}, Msg: msg}
 	}
 }
 
@@ -130,7 +158,17 @@ func (p mainKeyPrompts) PIN(ctx context.Context, card, serial string) ([]byte, e
 	return p.src.BirthPIN(ctx, jsonset.EscapeExact(card), jsonset.EscapeExact(serial))
 }
 
-func (p mainKeyPrompts) Fingerprints(ctx context.Context) ([]byte, error) {
-	a, b := p.plan.Keys[0], p.plan.Keys[1]
-	return p.src.BirthYes(ctx, jsonset.EscapeExact(a.Card), jsonset.EscapeExact(a.Serial), jsonset.EscapeExact(b.Card), jsonset.EscapeExact(b.Serial))
+func (p mainKeyPrompts) Fingerprints(ctx context.Context, shown []ceremony.MainKeyShown) ([]byte, error) {
+	keys := make([]prompt.BirthKey, len(shown))
+	for i, s := range shown {
+		serial := ""
+		for _, k := range p.plan.Keys {
+			if k.Card == s.Card {
+				serial = k.Serial
+			}
+		}
+		keys[i] = prompt.BirthKey{Label: jsonset.EscapeExact(s.Label), Card: jsonset.EscapeExact(s.Card), Serial: jsonset.EscapeExact(serial),
+			Fingerprint: jsonset.EscapeExact(s.Fingerprint)}
+	}
+	return p.src.BirthYes(ctx, keys)
 }

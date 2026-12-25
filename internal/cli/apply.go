@@ -113,8 +113,9 @@ func runApply(ctx context.Context, c *Call) (*Result, error) {
 	if planOnly && wanted.CardBornKeys() && c.FlagSet(flagRevocationDir) {
 		return nil, UsageError{Msg: "--plan-only makes a plan and writes no revocation file; it does not take --revocation-dir"}
 	}
-	if c.FlagSet(flagCardPort) && c.FlagString(flagCardPort) == "" {
-		return nil, UsageError{Msg: "--card-port needs a USB port, as in --card-port 1-2; leave the flag out when one card is connected"}
+	// With the switch of the keys born on root cards on, only the plan says whether --card-port has a place, so an empty one is judged with it.
+	if !wanted.CardBornKeys() && c.FlagSet(flagCardPort) && c.FlagString(flagCardPort) == "" {
+		return nil, UsageError{Msg: emptyCardPort}
 	}
 	if saved {
 		if _, err := ceremony.CheckPlanPath(c.Args[0]); err != nil {
@@ -188,6 +189,9 @@ func runIn(ctx context.Context, c *Call, dir string, saved bool) (*Result, error
 	// With the switch of the keys born on root cards off, a birth is refused before a folder, a passphrase or a card is asked for.
 	if bears && !wanted.CardBornKeys() {
 		return nil, applyError(ceremony.RefuseMainKeys(ctx, w.FS, env, in.Plan))
+	}
+	if !bears && c.FlagSet(flagCardPort) && c.FlagString(flagCardPort) == "" {
+		return nil, UsageError{Msg: emptyCardPort}
 	}
 	adopts := (saved && in.Plan.Adopts()) || (!saved && found.Adopts())
 	changes := (saved && in.Plan.ChangesKey()) || (!saved && found.Adopted())
@@ -309,6 +313,9 @@ func runIn(ctx context.Context, c *Call, dir string, saved bool) (*Result, error
 	}
 	return resultOf(in.Plan, done), nil
 }
+
+// emptyCardPort is the usage error of --card-port with no port.
+const emptyCardPort = "--card-port needs a USB port, as in --card-port 1-2; leave the flag out when one card is connected"
 
 // needsKeyDir is the usage error of a run with no --key-dir that needs one.
 const needsKeyDir = "apply needs --key-dir DIR, the folder for the key files; make it first, outside the bundle and its work tree"
