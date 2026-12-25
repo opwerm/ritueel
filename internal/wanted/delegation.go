@@ -2,6 +2,7 @@ package wanted
 
 import (
 	"errors"
+	"slices"
 	"strconv"
 
 	"go.yaml.in/yaml/v3"
@@ -19,9 +20,19 @@ const (
 	TypeSSHCAKey = "ssh-ca-key"
 )
 
+// The touch settings of a delegation: what the card asks for at each use of a key that is made on it.
+const (
+	// TouchOn asks for a touch at each use.
+	TouchOn = "on"
+	// TouchOff asks for none.
+	TouchOff = "off"
+	// TouchCached asks for a touch, and for no other for a short time after it.
+	TouchCached = "cached"
+)
+
 // delegationMembers is the table of the members of a delegation file, in the order of docs/reference/bundle.md.
-// Which of capability, use, card and the lists (permitted_uri_hosts, permitted_dns_names and kms_read_roles) is
-// allowed depends on the type and on the bundle, and is checked by the code.
+// Which of capability, use, card, touch and the lists (permitted_uri_hosts, permitted_dns_names and
+// kms_read_roles) is allowed depends on the type and on the bundle, and is checked by the code.
 var delegationMembers = []member{
 	{name: "version", required: true},
 	{name: "type", required: true, enum: typeEnum},
@@ -32,6 +43,7 @@ var delegationMembers = []member{
 	{name: "permitted_dns_names"},
 	{name: "kms_read_roles"},
 	{name: "card"},
+	{name: "touch", enum: touchEnum},
 }
 
 // Delegation is a delegation file as it was read: a declared name under a root, with its limits. Only
@@ -59,6 +71,10 @@ type Delegation struct {
 	// openpgp-subkey delegation of a personal bundle: the one card and the one capability of the one key. It is
 	// empty for every other delegation, which may not have the member.
 	Card string
+	// Touch is the touch setting that is wanted for a key that is made on that card: [TouchOn], [TouchOff] or
+	// [TouchCached]. It is empty when the file does not say, and
+	// for every other delegation, which may not have the member. Nothing uses it yet.
+	Touch string
 	// KMSReadRoles maps a 12-digit account id to the ARN of a role in that account. It may be empty, for any type.
 	KMSReadRoles map[string]string
 
@@ -178,7 +194,7 @@ func (out *Delegation) takeByType(top *mapping, s *Settings) error {
 	var err error
 	switch out.Type {
 	case TypeX509Intermediate:
-		if err = forbid("capability", "use", "card"); err != nil {
+		if err = forbid("capability", "use", "card", "touch"); err != nil {
 			return err
 		}
 		if top.has("permitted_uri_hosts") {
@@ -204,9 +220,12 @@ func (out *Delegation) takeByType(top *mapping, s *Settings) error {
 		if out.Capability, err = top.enumStr("capability", capabilityEnum); err != nil {
 			return err
 		}
-		return out.takeCard(top, s)
+		if err = out.takeCard(top, s); err != nil {
+			return err
+		}
+		return out.takeTouch(top, s)
 	default:
-		if err = forbid("permitted_uri_hosts", "permitted_dns_names", "capability", "card"); err != nil {
+		if err = forbid("permitted_uri_hosts", "permitted_dns_names", "capability", "card", "touch"); err != nil {
 			return err
 		}
 		if !top.has("use") {
@@ -240,6 +259,28 @@ func (out *Delegation) takeCard(top *mapping, s *Settings) error {
 	if rerr := ValidName(out.Card); rerr != nil {
 		return top.fail("card", "card: "+rerr.Error())
 	}
+	return nil
+}
+
+// takeTouch reads the member touch of an openpgp-subkey delegation, which may be left out. It is for a key that is
+// made on a card, so it is refused in a company bundle, whose delegation names no card, and when the policy does
+// not list the store openpgp-card, because no key on a card is accepted then. The setting is the holder's choice for
+// each key, also for one that logs in (record 0008, rule 11).
+func (out *Delegation) takeTouch(top *mapping, s *Settings) error {
+	if !top.has("touch") {
+		return nil
+	}
+	if !s.Personal {
+		return top.fail("touch", "touch is a member of an openpgp-subkey delegation of a personal bundle only")
+	}
+	touch, err := top.enumStr("touch", touchEnum)
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(s.Policy.Stores, "openpgp-card") {
+		return top.fail("touch", "touch is for a key that is made on a card, and policy.stores in "+SettingsPath+" does not list openpgp-card")
+	}
+	out.Touch = touch
 	return nil
 }
 

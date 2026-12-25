@@ -26,6 +26,10 @@
 // ceremony binds. The faults of a request are [ErrForm], [ErrAlgorithm] and [ErrBackSignature],
 // each of them also an [ErrRequest]. The reader opens no file and starts no program.
 //
+// It writes the packets of such a request too, for a key that a card made: the subkey of a public key and
+// a creation time ([NewSubkey]) and its back-signatures through a [DigestSigner] ([BackSign]), which is
+// given a digest and answers with r and s. What it writes passes the readers above before it is returned.
+//
 // It reads an answer in the same way: it splits the file `<stem>.bound.pgp` into its two packets
 // ([SplitBoundFile]), reads the issuer of the binding ([BindingIssuer]) and verifies the binding of
 // a subkey by a primary ([VerifyBinding]), with the subpackets of the page and no other, so that

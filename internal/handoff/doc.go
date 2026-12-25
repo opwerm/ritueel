@@ -58,4 +58,8 @@
 // piv, openpgpcard, yubico (the pinned maker certificates) and, for tests, attesttest. Each verifier is an
 // [EvidenceVerifier] that the caller puts in [Config.Evidence]; the commands register the two with the set
 // of yubico.
+//
+// One part is the requester's side: [MakeSubkeyRequest] makes the two files of an openpgp-subkey request whose
+// key is on an OpenPGP card or in software, and [CardEvidence] writes the evidence of the card. They judge
+// nothing: the files that they make are judged by a [Checker] like those of any requester.
 package handoff

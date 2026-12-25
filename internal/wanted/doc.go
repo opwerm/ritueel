@@ -33,7 +33,8 @@
 // replaces, overlap_until, retire_on and retire_reason are reserved for stage two, which is not built: they are
 // refused by name and not read. want/openpgp.yaml (see [UserIDs]) holds the user IDs that are added to the key or
 // retired, beside the person of ritueel.yaml, which is always the one primary user ID. A delegation of the type
-// openpgp-subkey has the member card. The package reads no clock: [Key.ExpiryProblem] and [CheckPersonal] take
+// openpgp-subkey has the member card and may have the member touch, which is read and checked here and used by
+// nothing yet. The package reads no clock: [Key.ExpiryProblem] and [CheckPersonal] take
 // the time from the caller, and [CheckPersonal] judges all the files of a person against each other. The members
 // of a root that a person writes are unexported in a [Root], with accessors that return copies, so that a later
 // step re-parses the bytes of [Root.File] and never trusts a field of a value that was passed on.

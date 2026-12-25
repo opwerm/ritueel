@@ -142,7 +142,7 @@ func TestBindSubkeyAndVerifyBackSignatureCallTheOneFunctionThatDecidesAndNoSecon
 	dir := testrepo.Path(t, "internal", "openpgp")
 	fset := token.NewFileSet()
 	files := map[string]*ast.File{}
-	for _, name := range []string{"bind.go", "bind_adopted.go", "request.go", "sign.go", "key.go", "frame.go", "primary.go", "revoke.go", "userid.go", "errors.go"} {
+	for _, name := range []string{"backsign.go", "bind.go", "bind_adopted.go", "request.go", "sign.go", "key.go", "frame.go", "primary.go", "revoke.go", "userid.go", "errors.go"} {
 		f, err := parser.ParseFile(fset, dir+"/"+name, nil, 0)
 		if err != nil {
 			t.Fatal(err)
@@ -206,6 +206,13 @@ func TestBindSubkeyAndVerifyBackSignatureCallTheOneFunctionThatDecidesAndNoSecon
 		"checkBackSig": true, "checkBackSigTimes": true, "checkBackSigEnd": true, "VerifyBackSignature": true,
 		"readSubkey": true, "checkSubkeyKind": true, "parseSubkey": true, "ReadSubkey": true, "SplitSubkeyFile": true,
 		"checkIssuers": true, "NewPrimaryKey": true, "BindSubkey": true, "BindAdoptedSubkey": true,
+		// The writers of a request, which read what they wrote with ReadSubkey and VerifyBackSignature.
+		"NewSubkey": true, "BackSign": true,
+	}
+	for _, c := range [][2]string{{"NewSubkey", "ReadSubkey"}, {"BackSign", "VerifyBackSignature"}} {
+		if n := callsOf(find(c[0]))[c[1]]; n != 1 {
+			t.Errorf("%s calls %s %d times, want once", c[0], c[1], n)
+		}
 	}
 	for name, f := range files {
 		for _, d := range f.Decls {

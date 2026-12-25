@@ -411,6 +411,7 @@ use: user
 | `use` | For `ssh-ca-key`: `user` or `host`, required. A request for another `use` is refused with `policy`; the key is listed with this use ([the contract](/reference/hand-off-contract/#ssh-ca-key)). |
 | `kms_read_roles` | For a requester's KMS key in another account: the read-only role to assume, by account ([the contract](/reference/hand-off-contract/#aws-kms)). The role is never taken from a request. Refused in a personal bundle. |
 | `card` | For `openpgp-subkey` in a personal bundle, required: the name of the card file (`want/cards/NAME.yaml`) of the card that holds the key; a day-to-day card, or a rehearsal card for a test root, that lists the application `openpgp`. One delegation is one key: one card and one capability, and a card has a capability once. A personal bundle holds at most 16 delegations, all `openpgp-subkey`. Refused in any other delegation. |
+| `touch` | For `openpgp-subkey` in a personal bundle, optional: what the card asks for when a key that ritueel makes on it is used. `on` is a touch at each use, `off` is none, and `cached` is a touch that also serves the uses shortly after it. It is the holder's choice for each key. Choose `on` for a key that reaches production, also by SSH ([record 0008](../decisions/0008-a-persons-own-key.md), rule 11). It is refused when `policy.stores` does not list `openpgp-card`, and in any other delegation. **Read and checked, not used yet:** the ceremony that makes a key on a card is [not built](/reference/personal-openpgp/#the-ceremony-of-a-day-to-day-subkey), and for a subkey made elsewhere the member changes nothing on its card. |
 
 A test vector's configuration in `testdata/hand-off/v1/manifest.json` is the `policy` block together with the one delegation's members its requests are for: the `permitted_uri_hosts`, `permitted_dns_names` and `kms_read_roles` there are that delegation's.
 
@@ -432,12 +433,15 @@ The members are proposed ([issue #8](https://github.com/truvity/ritueel/issues/8
     "permitted_dns_names": { "type": "array", "uniqueItems": true, "items": { "type": "string" } },
     "kms_read_roles": { "type": "object", "propertyNames": { "pattern": "^[0-9]{12}$" },
                         "additionalProperties": { "type": "string", "pattern": "^arn:aws[a-z-]*:iam::[0-9]{12}:role/" } },
-    "card": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$" }
+    "card": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$" },
+    "touch": { "enum": ["on", "off", "cached"] }
   }
 }
 ```
 
-Five rules the schema cannot state: a delegation name is unique, which its file name guarantees; a name that begins with `break-glass-` is refused, because the SSH CA key list uses those for the break-glass keys; an `x509-intermediate` has an entry in `permitted_uri_hosts` or in `permitted_dns_names` (at least one of the two) when `require_name_constraints` is true; an `openpgp-subkey` has `capability`, and `card` in a personal bundle; an `ssh-ca-key` has `use` and no other key of the type. A delegation under no root is an error. ritueel checks all of them when it reads the file.
+ritueel reads the plain words `on` and `off` as text. Some other YAML tools read them as true and false; `"on"` in quotes is the same to all of them.
+
+Six rules the schema cannot state: a delegation name is unique, which its file name guarantees; a name that begins with `break-glass-` is refused, because the SSH CA key list uses those for the break-glass keys; an `x509-intermediate` has an entry in `permitted_uri_hosts` or in `permitted_dns_names` (at least one of the two) when `require_name_constraints` is true; an `openpgp-subkey` has `capability`, and `card` in a personal bundle; `touch` stands only in an `openpgp-subkey` of a personal bundle whose policy lists the store `openpgp-card`; an `ssh-ca-key` has `use` and no other key of the type. A delegation under no root is an error. ritueel checks all of them when it reads the file.
 
 ## `root.json`
 

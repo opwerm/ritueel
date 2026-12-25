@@ -9,7 +9,7 @@ import (
 	"ritueel.id/ritueel/internal/wanted"
 )
 
-// A delegation file: docs/reference/bundle.md, "A delegation file", its schema and its "Five rules".
+// A delegation file: docs/reference/bundle.md, "A delegation file", its schema and its "Six rules".
 
 const delegationPath = "want/delegations/example.yaml"
 
