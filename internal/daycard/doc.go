@@ -26,6 +26,14 @@
 // A set-up asks only for the Admin PIN, and it makes no key. The factory Admin PIN is sent only for [EmptyAnswer],
 // never for a PIN that was typed.
 //
+// # The encryption key
+//
+// A load is its own work, [Loader]: check the card, verify the Admin PIN once, then write the touch setting, the key,
+// the fingerprint and the creation time, and read them back. It is the only work that touches the decryption slot.
+// The public key in the slot decides what is done, never the fingerprint: an empty slot is loaded, the wanted key is
+// completed, a key that the caller names is overwritten, and any other key is left as it is. A load writes only what
+// differs, so a second run completes a load that stopped.
+//
 // # The journal
 //
 // [Birth.Born] is called with the new public key before anything else is sent to the card, so that a card that is
@@ -49,8 +57,8 @@
 //
 // # What it does not do
 //
-// It never imports a key, resets the application, changes the user PIN, touches the decryption slot or makes a
-// touch setting that cannot be undone, and it never signs with a key that the card held before. It does not judge the
+// It imports no key but the decryption key of a load. It never resets the application, changes the user PIN or makes
+// a touch setting that cannot be undone, and it never signs with a key that the card held before. It does not judge the
 // attestation: that a key was born on this card is known only after package internal/handoff/evidence has verified
 // it. The serial number that Check compares is the device's own claim.
 //

@@ -60,6 +60,12 @@ type Options struct {
 	// AddsFF makes a card that adds the byte FF to X25519 attributes at every write of them, and takes the
 	// private key alone all the same (M24).
 	AddsFF bool
+	// LoadLosesTouch makes a card that puts the touch setting of the decryption slot back to off at a write of
+	// its attributes and at a load (M26).
+	LoadLosesTouch bool
+	// TouchStaysOff makes a card that, once it holds a loaded key, takes a write of the touch setting of the
+	// decryption slot and keeps the setting off (M26).
+	TouchStaysOff bool
 	// NoExtended makes a card that takes short commands only and says so.
 	NoExtended bool
 	// KDF is the value of the object F9 (the key derivation function). Nil is a card that does not give the
@@ -246,6 +252,21 @@ func (c *Card) SetTouch(s Slot, setting byte) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.keys[s].touch = setting
+}
+
+// SetRSA puts a key of the kind RSA into a slot, as another program would have left it. The model holds no RSA
+// key: the slot names RSA and says that it holds an imported key.
+func (c *Card) SetRSA(s Slot, k Key) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.keys[s] = key{attributes: attributesRSA2048, origin: keyImported, fingerprint: k.Fingerprint, touch: k.Touch}
+}
+
+// Touch is the touch setting of a slot.
+func (c *Card) Touch(s Slot) byte {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.keys[s].touch
 }
 
 // SetTries sets the tries that are left for the user PIN, the reset code and the Admin PIN.
