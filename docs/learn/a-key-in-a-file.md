@@ -24,7 +24,7 @@ Two kinds of key file exist. A key file for a holder with root cards has two way
 
 A key file for a holder without cards is opened by a passphrase alone. It holds only the passphrase recipient, because age v1 requires such a recipient to be the only one. So one file never has both a passkey and a passphrase.
 
-[Question 4 of "Where should a root key live?"](choosing-where-a-root-lives.mdx#4-how-will-the-key-file-be-opened) says when to use which. The rest of this page follows the file for root cards, which is the default.
+[Where a root key lives](choosing-where-a-root-lives.mdx#a-key-in-a-file) says in short when to use which. The rest of this page follows the file for root cards, which is the default.
 
 ## A passkey that opens a key file
 

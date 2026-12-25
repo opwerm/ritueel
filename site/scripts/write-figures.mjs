@@ -137,14 +137,15 @@ ${body}
 
 /**
  * The pictures of docs/figures/ that the Markdown pages of docs/ place, in page order:
- * [{ page, line, alt, name, caption }]. `caption` is the first line of text under the picture.
+ * [{ page, line, alt, name, caption }]. `caption` is the first line of text under the picture. A picture
+ * between backticks is an example and not counted.
  */
 export function placedFigures(root = repoRoot()) {
   const out = [];
   for (const page of docsFiles(root).filter((f) => f.endsWith('.md'))) {
     const lines = readFileSync(join(root, 'docs', page), 'utf8').split('\n');
     lines.forEach((text, i) => {
-      for (const [, alt, target] of text.matchAll(/!\[([^\]]*)\]\(([^)\s]+\.svg)\)/g)) {
+      for (const [, alt, target] of text.replace(/`[^`]*`/g, '').matchAll(/!\[([^\]]*)\]\(([^)\s]+\.svg)\)/g)) {
         const m = /^figures\/([\w-]+)\.svg$/.exec(posix.join(posix.dirname(page), target));
         if (m) out.push({ page, line: i + 1, alt, name: m[1], caption: lines.slice(i + 1).find((l) => l.trim() !== '') ?? '' });
       }

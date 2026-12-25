@@ -64,7 +64,7 @@ For GitLab: avatar, Edit profile, Access, GPG keys, Add new key, paste the conte
 
 Codeberg: not checked. The web steps were not read. The host's API documents a signed token when no email of the key is verified on the account; read the host's page before relying on it.
 
-The host has no update call. To replace a key, delete the old key and add the new one again; between the two, new commits show as unverified. When a key is revoked, GitLab marks the past commits signed by it as unverified; GitHub does not re-verify old commits ([sign git commits](/guides/openpgp-sign-git/#how-platforms-decide-a-signature-is-verified)). Read on 2026-11-11 in the hosts' documentation; no login was made.
+The host has no update call. To replace a key, delete the old key and add the new one again; between the two, new commits show as unverified. When a key is revoked, GitLab marks the past commits signed by it as unverified; GitHub does not re-verify old commits ([sign git commits](openpgp-sign-git.md#check-that-it-worked)). Read on 2026-11-11 in the hosts' documentation; no login was made.
 
 ## A trust-manager Bundle with the roots inline
 

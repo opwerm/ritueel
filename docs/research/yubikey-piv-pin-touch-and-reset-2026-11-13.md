@@ -14,7 +14,7 @@ A PIV key can be made so that every signature needs the PIN and a touch ("PIN al
 3. What can be deleted and moved without a reset?
 4. What does a reset put back, and what can "the card is clean" prove afterwards?
 
-PIV is the smart-card part of the YubiKey. The vendor already documents the slots, the policies and the resets ([PIV PIN and touch policies](https://docs.yubico.com/yesdk/users-manual/application-piv/pin-touch-policies.html), [PIV attestation](https://developers.yubico.com/PIV/Introduction/PIV_attestation.html)), and the page [How a YubiKey holds keys](../learn/how-a-yubikey-holds-keys.mdx) retells it. This note gives only what was measured on two cards.
+PIV is the smart-card part of the YubiKey. The vendor already documents the slots, the policies and the resets ([PIV PIN and touch policies](https://docs.yubico.com/yesdk/users-manual/application-piv/pin-touch-policies.html), [PIV attestation](https://developers.yubico.com/PIV/Introduction/PIV_attestation.html)), and the page [How a YubiKey holds keys](../learn/how-a-yubikey-holds-keys.md) retells it. This note gives only what was measured on two cards.
 
 Four short terms first. An *answer code* is the two-byte status the card returns to a request; `6982` is a refusal ("security status not satisfied"). A *reset* puts one application of the card back to its factory state. A *passkey* is a FIDO2 login key, kept in the FIDO2 application of the card; OpenPGP is another application of the card. The longer list of terms is in the section Method.
 
@@ -138,7 +138,7 @@ Passkey reset times (seconds from the first sight of the re-plugged card to the 
 | Card 1 | 0.554, 0.492, 0.501, 0.575 | 4.695, 3.451, 3.089, 3.180 |
 | Card 2 | 1.086, 0.842, 0.731 | 5.648, 4.783, 3.772 |
 
-The card accepts a passkey reset only soon after it is plugged in. The test used a 5-second window; the page [How a YubiKey holds keys](../learn/how-a-yubikey-holds-keys.mdx) quotes about ten seconds from Yubico. All 7 resets were sent inside the 5 seconds. In one run the reset returned after 5.648 s, later than the window, and still ended "done". This is one sample. The polling of the card started up to about 1 s after power-up, so the sent times are lower bounds.
+The card accepts a passkey reset only soon after it is plugged in. The test used a 5-second window; the page [How a YubiKey holds keys](../learn/how-a-yubikey-holds-keys.md) quotes about ten seconds from Yubico. All 7 resets were sent inside the 5 seconds. In one run the reset returned after 5.648 s, later than the window, and still ended "done". This is one sample. The polling of the card started up to about 1 s after power-up, so the sent times are lower bounds.
 
 ## What "clean" can and cannot prove
 
@@ -201,7 +201,7 @@ Everything else in this note was the same on both cards or was seen on one card 
 - **Mostly one run per case.** The 14.3 s wait with the PIN missing and no touch is 2 samples on each card, and the shorter times rest on a touch that was not recorded. The repeat of that reading on card 1 is one pair of requests. It is not shown that the wait is the same on a third card.
 - **Not tried at all:** a wrong PIV PIN on card 1; delete and move on card 1; the strict chain check on card 2; the touch flag of a management key read back; the passkey reset with a missed window; a reset after the factory attestation key was replaced (the vendor says it cannot be restored).
 - **The vendor files were not checked against their signatures.** Windows, macOS and other drivers were not used.
-- **The passkey reset window.** It was 5 seconds in the test. The page [How a YubiKey holds keys](../learn/how-a-yubikey-holds-keys.mdx) quotes about 10 seconds from Yubico. The test does not decide between them.
+- **The passkey reset window.** It was 5 seconds in the test. The page [How a YubiKey holds keys](../learn/how-a-yubikey-holds-keys.md) quotes about 10 seconds from Yubico. The test does not decide between them.
 - **The first look of card 1** was already after one reset (see the section on what the setup over- and under-counts).
 - **Optional repeat, not done.** The pair of requests on card 1 (hands off, then touched at once) could be repeated three more times.
 
