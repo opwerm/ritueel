@@ -11,7 +11,7 @@
 - Today: [log in with a key on your card](guides/openpgp-ssh-authentication.md). Or use 1Password with its SSH agent.
 - Use an [SSH CA](learn/chain-ssh.md): a person joins or leaves without a change on every host.
 - Keep the daily SSH CA key in the system that issues certificates.
-- Keep the break-glass (emergency) SSH CA key in a [cloud key](learn/choosing-where-a-root-lives.mdx) (ritueel support planned, [M4](roadmap.md)). Or keep it on two [root cards](how-it-works/index.mdx) (ritueel support planned, [M6](roadmap.md)).
+- Keep the break-glass (emergency) SSH CA key in a [cloud key](learn/choosing-where-a-root-lives.mdx) (ritueel support planned, [M4](roadmap.md)). Or keep it on two [root cards](how-it-works/index.mdx#root-card) (ritueel support planned, [M6](roadmap.md)).
 
 M4 and M6 are milestones on the [roadmap](roadmap.md).
 

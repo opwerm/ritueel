@@ -58,7 +58,7 @@ export const pages = {
 
   'guides/openpgp-sign-git.md': {
     description:
-      'Sign git commits and tags with an OpenPGP signing subkey on a card, and how GitHub and GitLab decide whether to show a signature as verified.',
+      'Sign git commits and tags with an OpenPGP signing subkey on a card, so that GitHub and GitLab show them as verified. It works today, without ritueel.',
   },
   'guides/openpgp-sign-releases.md': {
     description:

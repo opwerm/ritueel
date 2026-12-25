@@ -8,7 +8,7 @@
 ## What to do
 
 - Keep the root in a [cloud key](learn/choosing-where-a-root-lives.mdx) with a copy in a second region (ritueel support planned, [M4](roadmap.md)).
-- Or keep it on two [root cards](how-it-works/index.mdx) (ritueel support planned, [M6](roadmap.md)).
+- Or keep it on two [root cards](how-it-works/index.mdx#root-card) (ritueel support planned, [M6](roadmap.md)).
 
 M4 and M6 are milestones on the [roadmap](roadmap.md). ritueel cannot keep a company's root today.
 

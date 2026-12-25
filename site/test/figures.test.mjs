@@ -10,6 +10,7 @@ import { figures } from '../figures/index.mjs';
 import { renderFigure } from '../figures/markup.mjs';
 import { PIV_ROWS, ROOT_CARD_ROWS, rootCardCells, serverCardCells } from '../figures/slots.mjs';
 import { docsFiles, publishedDocs, repoRoot } from '../lib/published.mjs';
+import { placedFigures } from '../scripts/write-figures.mjs';
 import { pages } from '../pages.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -219,6 +220,7 @@ test('every <Figure name> of docs/**/*.mdx is registered, and every registered f
       placed.add(m[1]);
     }
   }
+  for (const p of placedFigures(root)) placed.add(p.name); // the pictures of the pages that are read on GitHub
   for (const name of Object.keys(figures)) assert.ok(placed.has(name), `the figure "${name}" is on no page of docs/`);
 });
 

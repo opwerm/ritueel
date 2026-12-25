@@ -19,7 +19,7 @@ A new token ships with a PIN, a PUK and a management key that everyone knows. Wi
 
 1. **Look at the card.** `ykman list`, then `ykman piv info`. Result: the serial number and the firmware version. Put the serial in the password-manager entry's title, so you can tell two cards apart. A new card also prints `WARNING: Using default PIN!` and the same for the PUK and the management key.
 2. **Change the PIN.** `ykman piv access change-pin`. It asks for the current PIN and the new one. Choose a PIN you will not forget and others will not guess, and put it in the entry. Result: the warning for the PIN is gone.
-3. **Leave the PUK and the management key.** Do not change them with `ykman`. Adoption by ritueel (planned) is done by `ritueel apply`, from the wanted card file; it replaces both with random keys, makes the management key need a touch to use, and seals them in the bundle, so you keep neither. Result: `ykman piv info` still warns about the PUK and the management key until the card is adopted.
+3. **Leave the PUK and the management key.** Do not change them with `ykman`. Adoption by ritueel (planned) is done by `ritueel apply`, from the wanted card file; it makes a new random value for each, seals both in the bundle, and then sets them on the card, where the management key needs a touch. You keep neither. Result: `ykman piv info` still warns about the PUK and the management key until the card is adopted.
 4. **Check, and close.** `ykman piv info` shows that the PIN warning is gone. Put the card in its place. Result: a card that `ritueel apply` will adopt from its wanted card file.
 
 ## How you know it worked

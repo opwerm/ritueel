@@ -10,7 +10,7 @@
 - Today: [sign a release with an OpenPGP key on a card](guides/openpgp-sign-releases.md).
 - Sign with cosign together with OpenPGP, never instead: RPM and DEB need OpenPGP.
 - Keep the [OpenPGP root](learn/chain-openpgp.md) in a [cloud key](learn/choosing-where-a-root-lives.mdx) (ritueel support planned, [M4](roadmap.md)).
-- Or keep it on two [root cards](how-it-works/index.mdx) (ritueel support planned, [M6](roadmap.md)).
+- Or keep it on two [root cards](how-it-works/index.mdx#root-card) (ritueel support planned, [M6](roadmap.md)).
 
 M4 and M6 are milestones on the [roadmap](roadmap.md).
 
