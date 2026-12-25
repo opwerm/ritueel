@@ -135,6 +135,8 @@ type PlanOut struct {
 	// EncryptionKey is the member encryption_key of the plan of the make of an encryption key, whose signatures are BindSignatures; nil for every other
 	// plan (see [MakeEncryptionPlan]).
 	EncryptionKey *EncryptionMake
+	// CardLoad is the member card_load of the plan of the load of an encryption key on a card; nil for every other plan (see [MakeLoadPlan]).
+	CardLoad *files.CardLoad
 }
 
 // MakePlan builds the plan of a Found for the first apply: it reads the clock once, asks the program
@@ -288,6 +290,9 @@ func ReadPlanOut(b []byte) (*PlanOut, error) {
 	case fp.CardSetup != nil:
 		// The member card_setup is the plan of the set-up of a card, the same way.
 		out, again, err = readSetupDoc(own)
+	case fp.CardLoad != nil:
+		// The member card_load is the plan of a load of an encryption key, the same way.
+		out, again, err = readLoadDoc(own)
 	case fp.EncryptionKey != nil:
 		// The member encryption_key is the plan of the make of an encryption key, the same way.
 		out, again, err = readEncryptionDoc(own)

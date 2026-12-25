@@ -53,14 +53,5 @@ func (p *PlanOut) setupWords() []string {
 	} else {
 		lines = append(lines, "writes no new sealed file", "after it, commit the bundle and back it up")
 	}
-	if len(p.LeavesOut) == 0 {
-		lines = append(lines, "leaves out: nothing")
-	}
-	for _, l := range p.LeavesOut {
-		lines = append(lines, fmt.Sprintf("leaves out %s: %s", esc(l.Object), jsonset.Escape(l.Reason)))
-	}
-	for _, w := range p.Wanted {
-		lines = append(lines, fmt.Sprintf("wanted file %s, digest %s", esc(w.Path), esc(prefixOf(w.SHA256))))
-	}
-	return append(lines, "plan digest "+esc(p.SHA256))
+	return append(lines, p.leftAndWanted()...)
 }

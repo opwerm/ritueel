@@ -214,6 +214,17 @@ func statusText(r *status.Result) string {
 		}
 		fmt.Fprintf(&b, "set-up of the card %s, serial %s, waits to be finished: %s\n", jsonset.Escape(w.Card), jsonset.Escape(w.Serial), next)
 	}
+	for i, c := range r.Cards {
+		if i == maxClosedLines {
+			fmt.Fprintf(&b, "and %d more cards\n", len(r.Cards)-maxClosedLines)
+			break
+		}
+		says := "has the current encryption key, as the history records it"
+		if c.Waits {
+			says = "waits for a load of the current encryption key: ritueel apply plans it"
+		}
+		fmt.Fprintf(&b, "card %s, serial %s, %s\n", jsonset.Escape(c.Card), jsonset.Escape(c.Serial), says)
+	}
 	if rc := r.Restore; rc != nil {
 		fmt.Fprintf(&b, "restore check: the newest report file that counts finished %s; a report file is a note in the bundle, and it does not show that a copy is good\n", rc.FinishedAt.UTC().Format(time.RFC3339))
 	}
@@ -252,6 +263,10 @@ func findingWords(f status.Finding) string {
 		return "the history does not hold, and nothing of the key is shown; check history says what is wrong"
 	case f.Kind == status.KindAttempt && f.SetupCard != "":
 		return "the set-up of the card " + jsonset.Escape(f.SetupCard) + " was started and no record settles it; the card may have its old Admin PIN or a new one; close it with ritueel close"
+	case f.Kind == status.KindAttempt && f.LoadCard != "":
+		return "a load of the encryption key on the card " + jsonset.Escape(f.LoadCard) + " was started and no record settles it; the card may hold the new key, the old one or none; close it with ritueel close"
+	case f.Name == status.NameEncryptionKeyNotInCertificate:
+		return "the current encryption key, by the name of its backup, is not an encryption subkey of the certificate of the newest trust set, so no card takes it; look at the history of the bundle's repository"
 	case f.Kind == status.KindAttempt:
 		return "an attempt was started and no record settles it; it may mean a signature that was made and never recorded"
 	}

@@ -330,7 +330,12 @@ func (r *run) unlockCard(p *changePrep) error {
 // sealedPINRefused is the refusal of a run whose card does not take the Admin PIN of its sealed file. left is the number of tries of that PIN that
 // are left, or -1 when the card could not be asked.
 func sealedPINRefused(s *cardSealed, left int) error {
-	again := fmt.Sprintf("raise admin_pin_generation in the card file of %s and run apply, which asks which PIN the card has", jsonset.EscapeExact(s.card))
+	return &BackendError{Reasons: []string{ReasonWrongPIN}, Msg: sealedPINWords(s.card, s.path, left) + "; nothing was written"}
+}
+
+// sealedPINWords is what is said of a card that does not take the Admin PIN of its sealed file at path, and what to do.
+func sealedPINWords(card, path string, left int) string {
+	again := fmt.Sprintf("raise admin_pin_generation in the card file of %s and run apply, which asks which PIN the card has", jsonset.EscapeExact(card))
 	var next string
 	switch {
 	case left < 0:
@@ -340,9 +345,9 @@ func sealedPINRefused(s *cardSealed, left int) error {
 	default:
 		next = fmt.Sprintf("tries of its Admin PIN left: %d, and a set-up needs %d; %s", left, daycard.MinTries, again)
 	}
-	return &BackendError{Reasons: []string{ReasonWrongPIN}, Msg: "the card does not have the Admin PIN of the sealed file " + jsonset.EscapeExact(s.path) +
+	return "the card does not have the Admin PIN of the sealed file " + jsonset.EscapeExact(path) +
 		": one try of it is spent, and it was not sent again; the PIN was changed with another tool or set by another bundle, or the card was reset; " +
-		"do not run this apply again: it sends the same PIN and spends another try; " + next + "; nothing was written"}
+		"do not run this apply again: it sends the same PIN and spends another try; " + next
 }
 
 // cardTouch is the touch setting of the card for the word of a delegation.

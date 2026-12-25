@@ -148,6 +148,8 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 	}
 	// encryption is the encryption key that is to be made; it stays left out unless nothing else is due
 	var encryption *dueEncryption
+	// loads are the cards that wait for the encryption key, asked only when none is to be made
+	var loads []dueLoad
 	switch on, _ := root.Encryption(); {
 	case !on:
 	case !planEncryptionKeys:
@@ -159,6 +161,8 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 		}
 		if encryption != nil {
 			leave(root.Name+"/"+leftOutEncryptionWord, encryptionLater)
+		} else if loads, err = dueLoads(pf.cards, facts, key.Test); err != nil {
+			return nil, err
 		}
 	}
 	found.keyDiffers, found.wantedEnd = wantedKeyDiffers(settings, root, pf.userIDs, key), keys[0].ValidUntil.Time()
@@ -174,7 +178,7 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 			leave("requests/"+name, bindLeftAnswered)
 		}
 	}
-	if len(found.Applies) == 0 && keyLeft == bindLeftKey && encryption == nil {
+	if len(found.Applies) == 0 && keyLeft == bindLeftKey && encryption == nil && len(loads) == 0 {
 		return nil, fmt.Errorf("%w: the wanted files ask for other user IDs, a later end or other revocation reasons than the adopted key has; a change of the key itself is not built yet; nothing was written", ErrNotBuilt)
 	}
 	found.Wanted = personalWanted(settings, root, pf)
@@ -193,6 +197,11 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 	}
 	if encryption != nil && !found.SetsUp() && len(found.Applies) == 0 {
 		if err := planMakeEncryption(found, encryption); err != nil {
+			return nil, err
+		}
+	}
+	if len(loads) > 0 && !found.SetsUp() && len(found.Applies) == 0 {
+		if err := planLoad(found, loads); err != nil {
 			return nil, err
 		}
 	}

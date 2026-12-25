@@ -93,6 +93,8 @@ type RunIn struct {
 	Setup SetupIn
 	// Encryption is for the plan of the make of an encryption key, which is a change, and is required then.
 	Encryption EncryptionIn
+	// Load is for the plan of the load of an encryption key on a card, and is required then, as is OpenCard.
+	Load LoadIn
 }
 
 // RootInfo is one root key of the ceremony, as the result of a run lists it (docs/reference/cli.md,
@@ -280,6 +282,8 @@ func Run(ctx context.Context, in RunIn) (*Done, error) {
 		return r.runChange()
 	case kindSetup:
 		return r.runSetup()
+	case kindLoad:
+		return r.runLoad()
 	}
 	if err := r.begin(); err != nil {
 		return nil, err
@@ -328,6 +332,8 @@ func (p *PlanOut) kind() planKind {
 		return kindChange
 	case p.SetsUp():
 		return kindSetup
+	case p.Loads():
+		return kindLoad
 	}
 	return kindFirstApply
 }
@@ -345,6 +351,8 @@ const (
 	kindChange
 	// kindSetup is the set-up of a card.
 	kindSetup
+	// kindLoad is the load of an encryption key on a card.
+	kindLoad
 )
 
 // beginAs is begin for the plan of an adoption (adopt is true) or for any other plan: the plan of the other
@@ -392,6 +400,8 @@ func (r *run) beginKind(kind planKind) error {
 		switch {
 		case have == kindSetup:
 			return &adoptFault{msg: "the plan is the plan of the set-up of a card, which another run takes; nothing was written"}
+		case have == kindLoad:
+			return &adoptFault{msg: "the plan is the plan of a load of an encryption key, which another run takes; nothing was written"}
 		case have == kindAdoption:
 			return &adoptFault{msg: "the plan is the plan of an adoption, which another run takes; nothing was written"}
 		case have == kindChange:

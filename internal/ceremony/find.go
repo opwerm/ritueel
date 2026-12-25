@@ -115,6 +115,8 @@ type Found struct {
 	setup *files.CardSetup
 	// encryption is the make of an encryption key, when that is the one change; binds is then empty.
 	encryption *dueEncryption
+	// load is the load of an encryption key on a card, when that is the one change; binds is then empty.
+	load *dueLoad
 	// keyDiffers and wantedEnd are what the wanted files ask of the adopted key itself: another state than it has, its end apart, and its valid_until.
 	keyDiffers bool
 	wantedEnd  time.Time

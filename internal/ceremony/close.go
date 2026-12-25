@@ -237,7 +237,7 @@ func Close(ctx context.Context, in CloseIn) (*CloseDone, error) {
 	}
 	// what stands in the way of a new apply is looked at before the record is written, and said after it
 	way := &closeWay{}
-	if facts.adoption || facts.change || facts.sealed != nil {
+	if facts.adoption || facts.change || facts.sealed != nil || facts.loads() {
 		way.words, way.known = inTheWay(fsys, st, name)
 	}
 	if facts.sealed != nil {
@@ -415,6 +415,9 @@ func sameSealed(fsys fsx.FS, again *history.Inspection, plan *files.Plan, was *c
 // refs are the files that the closing record lists, never nil: the sealed file of a set-up, or the files of the trust set of a change, and for a make
 // the backup too, all in the order of their paths.
 func (f *closeFacts) refs() []files.FileRef {
+	if f.loads() {
+		return []files.FileRef{}
+	}
 	if f.sealed != nil {
 		return f.sealed.refs()
 	}
@@ -501,6 +504,9 @@ func readCloseFacts(fsys fsx.FS, name string) (*closeFacts, error) {
 	// plan, so the attempt and the plan must name one root
 	if (f.plan.Root == nil && f.attempt.Root != "") || (f.plan.Root != nil && f.attempt.Root != f.plan.Root.Label) {
 		return nil, damaged("the attempt and the plan of the ceremony do not name the same root")
+	}
+	if f.plan.CardLoad != nil && files.CheckLoadAttempt(f.attempt) != nil {
+		return nil, damaged("the attempt of a load names a root, and a load uses none")
 	}
 	f.adoption = len(f.plan.Adoption) > 0
 	f.change = len(f.plan.Bindings) > 0 || f.plan.EncryptionKey != nil
@@ -655,7 +661,12 @@ func (f *closeFacts) describe(out *Console, name, attemptDigest, reason string) 
 			out.Err("%s", line)
 		}
 	}
-	if f.sealed != nil && len(f.births) == 0 && len(f.signs) == 0 && !f.birthsCut && !f.signsCut {
+	if f.loads() {
+		for _, line := range f.loadLines() {
+			out.Err("%s", line)
+		}
+	}
+	if (f.sealed != nil || f.loads()) && len(f.births) == 0 && len(f.signs) == 0 && !f.birthsCut && !f.signsCut {
 		for _, line := range f.temp.words() {
 			out.Err("%s", line)
 		}
