@@ -293,7 +293,8 @@ func Close(ctx context.Context, in CloseIn) (*CloseDone, error) {
 	if ierr != nil {
 		return nil, ierr
 	}
-	if !sameEnd(again, name, st.End) {
+	// a sealed file that a live run of a set-up wrote during the reads is a notice of the history only, and is looked for by itself
+	if !sameEnd(again, name, st.End) || !sameSealed(fsys, again, facts.plan, facts) {
 		return nil, refused(ReasonBundleChanged, "the bundle changed while close waited: the attempt of history/%s is no longer open, or the history moved, or it does not hold now; run ritueel status and read what it says, and run close again if the attempt is still open", jsonset.EscapeExact(name))
 	}
 	err = in.Writer.WriteSet(folder, []fsx.NewFile{
@@ -370,14 +371,8 @@ func sameShown(fsys fsx.FS, again *history.Inspection, name string, was *closeFa
 			return false
 		}
 	}
-	if was.sealed != nil {
-		if again == nil || again.Report == nil || now.plan.CardSetup == nil {
-			return false
-		}
-		sealed, err := standingSealed(fsys, again.Report, now.plan)
-		if err != nil || !sealed.same(was.sealed) {
-			return false
-		}
+	if !sameSealed(fsys, again, now.plan, was) {
+		return false
 	}
 	born := readCloseBirths(fsys, now)
 	if !slices.Equal(born, was.born) {
@@ -385,6 +380,18 @@ func sameShown(fsys fsx.FS, again *history.Inspection, name string, was *closeFa
 	}
 	t := lookAtTemporaryNames(fsys, name, was.looksAt(born)...)
 	return slices.Equal(t.lines, was.temp.lines) && t.more == was.temp.more && t.trust == was.temp.trust && t.trustUnknown == was.temp.trustUnknown
+}
+
+// sameSealed looks again for the sealed file of a set-up, and says that it is the one that was shown. It is true for any other plan.
+func sameSealed(fsys fsx.FS, again *history.Inspection, plan *files.Plan, was *closeFacts) bool {
+	if was.sealed == nil {
+		return true
+	}
+	if again == nil || again.Report == nil || plan.CardSetup == nil {
+		return false
+	}
+	sealed, err := standingSealed(fsys, again.Report, plan)
+	return err == nil && sealed.same(was.sealed)
 }
 
 // refs are the files that the closing record lists, never nil: the sealed file of a set-up, or the files of the trust set of a change.

@@ -1,9 +1,11 @@
 package ceremony_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -15,7 +17,7 @@ import (
 	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/daycard"
-	"ritueel.id/ritueel/internal/history"
+	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/keystore/software"
 	"ritueel.id/ritueel/internal/smartcard/apdu"
 	"ritueel.id/ritueel/internal/smartcard/openpgpapp"
@@ -258,50 +260,30 @@ func (w *cgW) suNoSecret(err error, secrets ...string) {
 	}
 }
 
-// suClose writes the closing record of the stopped ceremony, as close does: it lists the sealed file of that ceremony when one stands.
-func (w *cgW) suClose(name string) {
+// suCloseRun runs close on the stopped ceremony name, confirmed by the digest of its plan, and returns what close printed.
+func (w *cgW) suCloseRun(name string) (string, error) {
 	w.t.Helper()
-	insp, err := history.Inspect(context.Background(), w.fs())
-	if err != nil || insp.State == nil {
-		w.t.Fatalf("the history: %v", err)
-	}
-	attempt := w.read("history/" + name + "/attempt.json")
-	var listed []string
-	entries, err := os.ReadDir(filepath.Join(w.dir(), "history"))
+	wr, err := fsx.Open(w.dir())
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	for _, e := range entries {
-		if b, err := os.ReadFile(filepath.Join(w.dir(), "history", e.Name(), "record.json")); err == nil {
-			listed = append(listed, string(b))
-		}
-	}
-	plan, err := ceremony.ReadPlanOut(w.read("history/" + name + "/plan.json"))
-	if err != nil {
-		w.t.Fatal(err)
-	}
-	var artifacts []files.FileRef
-	if f := plan.CardSetup.Finishes; f != nil {
-		artifacts = []files.FileRef{*f}
-	} else {
-		for _, path := range w.suFiles() {
-			if !slices.ContainsFunc(listed, func(r string) bool { return strings.Contains(r, path) }) {
-				artifacts = append(artifacts, files.FileRef{Path: path, SHA256: files.Digest(w.read(path))})
-			}
-		}
-	}
+	defer func() { _ = wr.Close() }()
 	w.now = w.now.Add(time.Second)
-	closing := w.now.UTC().Format("20060102T150405Z") + "-close"
-	transcript := "transcript of " + closing + "\n"
-	rec := &files.Record{Version: 1, Ceremony: closing, Command: files.CommandClose, Outcome: files.OutcomeClosed, PrevRecordSHA256: insp.State.End,
-		Artifacts: artifacts, TranscriptSHA256: files.Digest([]byte(transcript)),
-		Closes: &files.Closes{Ceremony: name, AttemptSHA256: files.Digest(attempt), Reason: "the run stopped"}}
-	out, err := rec.Canonical()
-	if err != nil {
-		w.t.Fatal(err)
+	var out bytes.Buffer
+	_, err = ceremony.Close(context.Background(), ceremony.CloseIn{
+		Writer: wr, Env: ceremony.Env{Now: func() time.Time { return w.now }, Out: ceremony.NewConsole(&out, io.Discard)},
+		Ceremony: name, Reason: "the run stopped",
+		Confirm: ceremony.Confirm{Flag: true, Digest: files.Digest(w.read("history/" + name + "/plan.json"))},
+	})
+	return out.String(), err
+}
+
+// suCloseStopped closes the stopped ceremony, which close must take, and holds the history to be clean after it.
+func (w *cgW) suCloseStopped(name string) {
+	w.t.Helper()
+	if _, err := w.suCloseRun(name); err != nil {
+		w.t.Fatalf("close %s: %v", name, err)
 	}
-	w.write("history/"+closing+"/transcript.txt", transcript)
-	w.write("history/"+closing+"/record.json", string(out))
 	w.clean("after the close")
 }
 
@@ -587,7 +569,7 @@ func (w *cgW) suSettle(what, name string, h *suHand) {
 	}
 	finishes := false
 	if w.exists("history/" + name + "/attempt.json") {
-		w.suClose(name)
+		w.suCloseStopped(name)
 		finishes = len(w.suFiles()) == 1
 	}
 	a := suPerson()
@@ -717,7 +699,7 @@ func TestASetUpRunWithAChangeThatIsNotConfirmed(t *testing.T) {
 			pin := w.suPIN(w.suFiles()[0], suPass)
 			w.suNoSecret(err, pin, suPass)
 			changes := h.sent(0x24)
-			w.suClose(p.Name)
+			w.suCloseStopped(p.Name)
 			a := suPerson()
 			_, done, err := w.suRun(h, a)
 			if err != nil {
@@ -742,7 +724,7 @@ func suStoppedSetUp(t *testing.T, h *suHand) (w *cgW, sealed string) {
 	suStopped(t, "the first run", err, ceremony.StepSetPIN)
 	h.cut, w.ride = nil, nil
 	h.card.SetTries(3, 0, 3)
-	w.suClose(p.Name)
+	w.suCloseStopped(p.Name)
 	return w, w.suFiles()[0]
 }
 
@@ -756,7 +738,7 @@ func TestASetUpRunThatFinishesAndTheCardHasNeitherPIN(t *testing.T) {
 		t.Errorf("%d tries", h.tries(t))
 	}
 	w.ride = nil
-	w.suClose(p.Name)
+	w.suCloseStopped(p.Name)
 	// The next run, with the tries as the stopped run left them, and then with one try more, which is still too few.
 	for _, tries := range []int{1, 2} {
 		h.card.SetTries(3, 0, byte(tries))
@@ -882,7 +864,7 @@ func TestASetUpRunHoldsTheFileThatItFinishesToItsContent(t *testing.T) {
 				t.Fatal(err)
 			}
 			w.write(path, string(data))
-			w.suClose(p.Name)
+			w.suCloseStopped(p.Name)
 			verified := h.sent(0x20)
 			p, _, err = w.suRun(h, suPerson())
 			cgRefused(t, name, err, ceremony.ReasonSealedWrong)

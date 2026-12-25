@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"ritueel.id/ritueel/internal/ceremony/files"
+	"ritueel.id/ritueel/internal/daycard"
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/history"
 	"ritueel.id/ritueel/internal/jsonset"
@@ -108,7 +109,8 @@ func standingSealed(fsys fsx.FS, rep *history.Report, plan *files.Plan) (*sealed
 		for _, f := range fit {
 			names = append(names, jsonset.EscapeExact(f.ref.Path))
 		}
-		return nil, refused(ReasonHistory, "no record lists %d sealed files of the card %s: %s. Which one the stopped run wrote cannot be told, so close lists none",
+		return nil, refused(ReasonHistory, "no record lists %d sealed files of the card %s: %s. Which one the stopped run wrote cannot be told, so close lists none. "+
+			"Copy all of them to a place outside the bundle, leave only the one that the stopped run named, and close again",
 			len(fit), jsonset.EscapeExact(setup.Card), strings.Join(names, ", "))
 	}
 	if len(fit) == 1 {
@@ -146,8 +148,8 @@ func sealedRefusal(fsys fsx.FS, insp *history.Inspection, name string) error {
 	return refused(ReasonHistory, "the file %s does not fit its name: it is damaged or was changed, and no record can list it, so close does not settle the attempt. "+
 		"If the run said that it stopped at %s, the card was not changed: delete that file and close again. "+
 		"If not, the card may have the PIN of that file: take the file from a copy of the bundle. "+
-		"Without a good copy, delete it and close, and if the card then refuses its old Admin PIN, only a reset of the card helps",
-		jsonset.EscapeExact(found.unfit[0]), "read-back")
+		"Without a good copy, move it out of the bundle, keep it and close; if the card then refuses its old Admin PIN and that file does not open, only a reset of the card helps",
+		jsonset.EscapeExact(found.unfit[0]), StepReadBack)
 }
 
 // setupLines are the lines of close for the stopped run of a set-up: what the closing record lists, and what the card holds.
@@ -164,7 +166,7 @@ func (f *closeFacts) setupLines() []string {
 	}
 	lines = append(lines, "the closing record lists the sealed file of this set-up:",
 		fmt.Sprintf("  %s, digest %s", jsonset.EscapeExact(file.ref.Path), file.ref.SHA256),
-		"the card may have its old Admin PIN, or the one in that file")
+		"the card may have its old Admin PIN, or the one in that file; if the stopped run said that the card refused both, it has another one")
 	if file.damaged {
 		lines = append(lines, "that file does not have the form of a sealed file: it is damaged, and ritueel cannot open it",
 			"it is listed all the same, so that the history holds it")
@@ -191,8 +193,9 @@ func (f *closeFacts) setupWayOn(way *closeWay) []string {
 		return append(lines, "ritueel apply cannot finish the set-up with a damaged file: "+raise+"; "+hands)
 	}
 	return append(lines, "to finish the set-up, run ritueel apply again in this bundle",
-		"it needs 3 tries left of the Admin PIN of the card",
-		"you need the passphrase of the sealed file and the Admin PIN that the card had before the stopped set-up", hands)
+		fmt.Sprintf("it needs %d tries left of the Admin PIN of the card; %s", daycard.FinishTries, wayToTries),
+		"you need the passphrase of the sealed file and the Admin PIN that the card had before the stopped set-up, or, if the card refused both, the one that it has now",
+		hands)
 }
 
 // otherCandidate says whether an earlier closing record lists another sealed file of the same card and generation than the one of this close. A
@@ -225,5 +228,5 @@ func settledSetUp(fsys fsx.FS, name string) string {
 	if rec, err := files.ReadRecord(b); err != nil || rec.Outcome != files.OutcomeCompleted {
 		return ""
 	}
-	return "; it is the set-up of the card " + card + ", and its own record stands: the card has the Admin PIN in the sealed file that the record lists"
+	return "; it is the set-up of the card " + card + ", and its own record stands: that ceremony set the Admin PIN in the sealed file that the record lists, and a later set-up or a reset may have replaced it"
 }
