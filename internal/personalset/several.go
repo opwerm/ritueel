@@ -8,6 +8,7 @@ import (
 	"maps"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 
 	"ritueel.id/ritueel/internal/openpgp"
@@ -27,6 +28,11 @@ const (
 	maxVouchFile = 128 << 10
 	// maxMainKeys is the most keys of one set: one for each label.
 	maxMainKeys = 26
+	// maxVouchFiles is the most vouch files of one set, and maxSetCertifications the most certifications of other
+	// keys that the certificates of a set hold, and that its vouch files hold. Each is held before a signature is
+	// verified.
+	maxVouchFiles        = 64
+	maxSetCertifications = 256
 )
 
 // MainKey is what the records of the bundle say of one main key of the person's root: the facts of its root.json.
@@ -71,6 +77,18 @@ func SeveralShape(ents []fs.DirEntry) bool {
 type Several struct {
 	// Certificates are the certificates of the set, by fingerprint, as their .pgp files hold them.
 	Certificates map[string][]byte
+	// Published is the fingerprint of the published key.
+	Published string
+	// Vouches are the vouch files of the set, by name.
+	Vouches map[string]Vouch
+}
+
+// Vouch is one vouch file of a set.
+type Vouch struct {
+	// SHA256 is the digest of the file.
+	SHA256 string
+	// Signed are the digests of the bytes that its certifications sign.
+	Signed map[[sha256.Size]byte]bool
 }
 
 // setKey is one key of a set while it is judged.
@@ -91,8 +109,10 @@ type setKey struct {
 // has a .pgp and a .asc file, the armoured form of it; each is a key of the bundle, one of them adopted and exactly
 // one published (vouched by the adopted key); the name of the folder is that of the published key's certificate;
 // each certificate is one that its primary signed, with no certification of another key but those that a vouch file
-// of it holds, placed as [openpgp.MergeCertifications] places them; a born key holds the certification of the
-// adopted key and has the vouch file that its root.json names.
+// of it holds, placed as [openpgp.MergeCertifications] places them; a born key has the vouch files by the adopted
+// key and by the key that its root.json names, and holds their certifications. A vouch file may be read after a key
+// or a user ID of it is revoked. The digest that root.json names is a matter of the chain of records, and the caller
+// holds it: see [Several.Vouches].
 func JudgeSeveral(dir string, ents, vouches []fs.DirEntry, read func(name string) ([]byte, error), sequence int64, listed map[string]string, keys []MainKey) (*Several, error) {
 	names, vouchNames, err := severalNames(ents, vouches)
 	if err != nil {
@@ -128,8 +148,10 @@ func JudgeSeveral(dir string, ents, vouches []fs.DirEntry, read func(name string
 		return b, nil
 	}
 
+	// Nothing is verified until the whole set is read and counted.
 	byLabel := map[string]*setKey{}
 	var all []*setKey
+	inside := 0
 	for _, fp := range names {
 		i := slices.IndexFunc(keys, func(k MainKey) bool { return k.Fingerprint == fp })
 		if i < 0 {
@@ -144,6 +166,9 @@ func JudgeSeveral(dir string, ents, vouches []fs.DirEntry, read func(name string
 		if err := k.read(file, fp); err != nil {
 			return nil, err
 		}
+		if inside += len(k.others); inside > maxSetCertifications {
+			return nil, refuse("", nil, "the certificates of the set hold more than "+strconv.Itoa(maxSetCertifications)+" certifications of other keys")
+		}
 	}
 	published, err := publishedOf(byLabel, all)
 	if err != nil {
@@ -153,7 +178,8 @@ func JudgeSeveral(dir string, ents, vouches []fs.DirEntry, read func(name string
 		return nil, refuse("", nil, "the name of the folder is not the trust number and the first eight characters of the digest of the certificate of the published key")
 	}
 
-	digests := map[string]string{} // vouch name -> digest
+	vouchData := map[string][]byte{}
+	held := 0
 	for _, name := range vouchNames {
 		at := VouchesDir + "/" + name
 		target, signer, _ := parseVouchName(name)
@@ -168,17 +194,38 @@ func JudgeSeveral(dir string, ents, vouches []fs.DirEntry, read func(name string
 		if err != nil {
 			return nil, err
 		}
-		certs, err := openpgp.ReadCertificationFile(data, s.key, t.key)
+		_, others, err := openpgp.SplitCertifications(data)
 		if err != nil {
 			return nil, refuse(at, err, "is not a certification of the key by the key in its name")
 		}
-		t.certs = append(t.certs, certs...)
-		digests[name] = digestOf(data)
+		if held += len(others); held > maxSetCertifications {
+			return nil, refuse("", nil, "the vouch files of the set hold more than "+strconv.Itoa(maxSetCertifications)+" certifications")
+		}
+		vouchData[name] = data
 	}
 
-	out := &Several{Certificates: map[string][]byte{}}
 	for _, k := range all {
-		if err := k.embedded(byLabel, digests); err != nil {
+		if err := k.verify(); err != nil {
+			return nil, err
+		}
+	}
+	out := &Several{Certificates: map[string][]byte{}, Published: published.Fingerprint, Vouches: map[string]Vouch{}}
+	for _, name := range vouchNames {
+		target, signer, _ := parseVouchName(name)
+		t := byLabel[target]
+		certs, err := openpgp.ReadStoredCertificationFile(vouchData[name], byLabel[signer].key, t.key)
+		if err != nil {
+			return nil, refuse(VouchesDir+"/"+name, err, "is not a certification of the key by the key in its name")
+		}
+		t.certs = append(t.certs, certs...)
+		v := Vouch{SHA256: digestOf(vouchData[name]), Signed: map[[sha256.Size]byte]bool{}}
+		for _, c := range certs {
+			v.Signed[c.SignedSHA256()] = true
+		}
+		out.Vouches[name] = v
+	}
+	for _, k := range all {
+		if err := k.embedded(byLabel, out.Vouches); err != nil {
 			return nil, err
 		}
 		out.Certificates[k.Fingerprint] = k.cert
@@ -186,7 +233,8 @@ func JudgeSeveral(dir string, ents, vouches []fs.DirEntry, read func(name string
 	return out, nil
 }
 
-// read reads the two files of the key and the certificate without the certifications of others.
+// read reads the two files of the key and parts the certifications of others from the certificate. It verifies
+// nothing.
 func (k *setKey) read(file func(string, int) ([]byte, error), fp string) error {
 	pgp, asc := fp+CertificateExt, fp+ArmouredExt
 	cert, err := file(pgp, openpgp.MaxForeignKeyBytes)
@@ -201,12 +249,21 @@ func (k *setKey) read(file func(string, int) ([]byte, error), fp string) error {
 	if err != nil || !bytes.Equal(armoured, want) {
 		return refuse(asc, err, "is not exactly the armoured form of the certificate")
 	}
-	k.cert, k.own = cert, cert
-	if !k.Adopted {
-		if k.own, k.others, err = openpgp.SplitCertifications(cert); err != nil {
-			return refuse(pgp, err, "is not a certificate of the form that ritueel writes")
-		}
+	own, others, err := openpgp.SplitCertifications(cert)
+	if err != nil {
+		return refuse(pgp, err, "is not a certificate of the form that ritueel writes")
 	}
+	// The adopted key's certificate is read as it stands: the reader refuses a certification of another key in it.
+	k.cert, k.own, k.others = cert, cert, others
+	if !k.Adopted {
+		k.own = own
+	}
+	return nil
+}
+
+// verify reads the certificate of the key, without the certifications of others.
+func (k *setKey) verify() error {
+	pgp := k.Fingerprint + CertificateExt
 	held, err := openpgp.ParseHeldDigest(digestOf(k.own))
 	if err == nil {
 		k.key, err = openpgp.ReadForeignCertificate(k.own, held)
@@ -214,7 +271,7 @@ func (k *setKey) read(file func(string, int) ([]byte, error), fp string) error {
 	if err != nil {
 		return refuse(pgp, err, "is not a certificate of the form that ritueel writes")
 	}
-	if k.key.Primary.Fingerprint != fp {
+	if k.key.Primary.Fingerprint != k.Fingerprint {
 		return refuse(pgp, nil, "is the certificate of another key than the one in the names")
 	}
 	return nil
@@ -260,25 +317,26 @@ func publishedOf(byLabel map[string]*setKey, all []*setKey) (*setKey, error) {
 }
 
 // embedded judges the certifications inside the certificate of the key against those of its vouch files.
-func (k *setKey) embedded(byLabel map[string]*setKey, digests map[string]string) error {
+func (k *setKey) embedded(byLabel map[string]*setKey, vouches map[string]Vouch) error {
 	if k.Adopted {
 		return nil
 	}
 	pgp := k.Fingerprint + CertificateExt
-	var inside []*openpgp.Certification
-	at := map[*openpgp.Certification]int{}
+	bySignature := map[string]*openpgp.Certification{}
 	for _, c := range k.certs {
-		if i := bytes.Index(k.cert, c.Signature()); i >= 0 {
-			inside = append(inside, c)
-			at[c] = i
-		}
+		bySignature[string(c.Signature())] = c
 	}
+	// inside are the certifications of others in the certificate, in its order.
+	var inside []*openpgp.Certification
+	held := map[string]bool{}
 	for _, other := range k.others {
-		if !slices.ContainsFunc(inside, func(c *openpgp.Certification) bool { return bytes.Equal(c.Signature(), other) }) {
+		c := bySignature[string(other)]
+		if c == nil {
 			return refuse(pgp, nil, "holds a certification of another key that no vouch file of the set holds")
 		}
+		inside = append(inside, c)
+		held[string(other)] = true
 	}
-	slices.SortStableFunc(inside, func(a, b *openpgp.Certification) int { return at[a] - at[b] })
 	if len(inside) > 0 {
 		merged, err := openpgp.MergeCertifications(k.own, inside...)
 		if err != nil || !bytes.Equal(merged, k.cert) {
@@ -291,25 +349,34 @@ func (k *setKey) embedded(byLabel map[string]*setKey, digests map[string]string)
 			adopted = o
 		}
 	}
-	// the adopted key's certification of a born key is inside its certificate (record 0008, rule 22)
-	if _, ok := digests[VouchName(k.Label, adopted.Label)]; !ok {
-		return refuse(VouchesDir, nil, "has no vouch file of the key "+k.Label+" by the adopted key")
+	// The certifications of a born key by the adopted key (record 0008, rule 22) and by the key that its root.json
+	// names are vouch files of the set and are inside its certificate.
+	signers := []struct {
+		key  *setKey
+		what string
+	}{{adopted, "the adopted key"}}
+	if k.VouchedBy != adopted.Label {
+		signers = append(signers, struct {
+			key  *setKey
+			what string
+		}{byLabel[k.VouchedBy], "the key that vouched for it"})
 	}
-	for _, c := range k.certs {
-		if c.Issuer() == adopted.Fingerprint && !slices.Contains(inside, c) {
-			return refuse(pgp, nil, "does not hold the certification of the adopted key")
+	for _, s := range signers {
+		if _, ok := vouches[VouchName(k.Label, s.key.Label)]; !ok {
+			return refuse(VouchesDir, nil, "has no vouch file of the key "+k.Label+" by "+s.what)
 		}
-	}
-	name := VouchName(k.Label, k.VouchedBy)
-	if digests[name] != k.VouchSHA256 {
-		return refuse(VouchesDir+"/"+name, nil, "is not there with the digest that the root.json of the key names")
+		for _, c := range k.certs {
+			if c.Issuer() == s.key.Fingerprint && !held[string(c.Signature())] {
+				return refuse(pgp, nil, "does not hold the certification of "+s.what)
+			}
+		}
 	}
 	return nil
 }
 
 // severalNames reads the names of a set with several keys: the fingerprints, in order, and the vouch files.
 func severalNames(ents, vouches []fs.DirEntry) (fingerprints, vouchNames []string, err error) {
-	if len(ents) > 2*maxMainKeys+1 || len(vouches) > maxMainKeys*maxMainKeys {
+	if len(ents) > 2*maxMainKeys+1 || len(vouches) > maxVouchFiles {
 		return nil, nil, refuse("", nil, "the folder holds more files than a set does")
 	}
 	files := map[string]int{}

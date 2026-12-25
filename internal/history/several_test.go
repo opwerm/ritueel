@@ -6,6 +6,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -29,6 +30,9 @@ type mainKey struct {
 type severalWorld struct {
 	a, b, c, d *mainKey
 	ab, ac, bc []*openpgp.Certification
+	// cb is the standby's certification of the published key, which no rule asks for; ab2 and ac2 are those of the
+	// adopted key made again, later.
+	cb, ab2, ac2 []*openpgp.Certification
 }
 
 var severalNow = time.Date(2026, 1, 2, 10, 0, 0, 0, time.UTC)
@@ -45,13 +49,15 @@ var makeSeveral = sync.OnceValue(func() *severalWorld {
 		return &mainKey{label: label, fp: k.Primary.Fingerprint, own: cert, key: k, signer: s}
 	}
 	w := &severalWorld{a: key("A"), b: key("B"), c: key("C"), d: key("D")}
-	certify := func(issuer, target *mainKey) []*openpgp.Certification {
+	certify := func(issuer, target *mainKey, at time.Time) []*openpgp.Certification {
 		plan := must(openpgp.PlanCertification(issuer.key, target.key, openpgp.CertificationParams{
-			CeremonyTime: severalNow, UserIDs: []string{target.key.UserIDs[0].Text},
+			CeremonyTime: at, UserIDs: []string{target.key.UserIDs[0].Text},
 		}))
 		return must(openpgp.Certify(rand.Reader, must(openpgp.NewAdoptedIssuer(issuer.key, issuer.signer)), plan))
 	}
-	w.ab, w.ac, w.bc = certify(w.a, w.b), certify(w.a, w.c), certify(w.b, w.c)
+	w.ab, w.ac, w.bc = certify(w.a, w.b, severalNow), certify(w.a, w.c, severalNow), certify(w.b, w.c, severalNow)
+	w.cb = certify(w.c, w.b, severalNow)
+	w.ab2, w.ac2 = certify(w.a, w.b, severalNow.Add(time.Hour)), certify(w.a, w.c, severalNow.Add(time.Hour))
 	return w
 })
 
@@ -63,7 +69,9 @@ type birth struct {
 	vouches map[string][]byte // name -> file
 	roots   map[string]*files.RootJSON
 	setOf   string // the label of the certificate that names the folder
-	extra   map[string][]byte
+	// leaveOut is the label of a key whose files are not written, though its root.json is listed
+	leaveOut string
+	extra    map[string][]byte
 	// unlisted are files of the set that the record does not list
 	unlisted map[string][]byte
 }
@@ -110,6 +118,14 @@ func (w *severalWorld) fpOf(label string) string {
 	return map[string]string{"A": w.a.fp, "B": w.b.fp, "C": w.c.fp, "D": w.d.fp}[label]
 }
 
+// renew replaces the adopted key's vouch file of a born key with one that holds its certifications and newer ones,
+// and puts the newer ones into the certificate.
+func (bn *birth) renew(label string, was, again []*openpgp.Certification) {
+	all := append(append([]*openpgp.Certification{}, was...), again...)
+	bn.vouches["openpgp-"+label+"-by-A.pgp"] = must(openpgp.CertificationFile(all...))
+	bn.certs[label] = must(openpgp.MergeCertifications(bn.certs[label], again...))
+}
+
 // write makes a record list the set and the root files of the birth, at a trust number.
 func (bn *birth) write(t testing.TB, w *severalWorld, seq int64, tweak ...func(*rec)) func(*rec) {
 	t.Helper()
@@ -118,6 +134,9 @@ func (bn *birth) write(t testing.TB, w *severalWorld, seq int64, tweak ...func(*
 		dir := "trust/" + r.set + "/"
 		r.artifacts = map[string][]byte{}
 		for label, cert := range bn.certs {
+			if label == bn.leaveOut {
+				continue
+			}
 			asc := bn.armour[label]
 			if asc == nil {
 				asc = must(openpgp.ArmourPublicKey(cert))
@@ -307,7 +326,61 @@ func TestWhatASetWithSeveralKeysMayNotBe(t *testing.T) {
 			tweak: func(r *rec) {
 				r.record.Root = &files.PlanRoot{Label: "D", Store: "piv", OpenPGP: makeSeveral().d.fp}
 			},
-			words: "that the set does not hold",
+			words: "is not that of the published key",
+		},
+		"a record that names the adopted key": {
+			tweak: func(r *rec) {
+				r.record.Root = &files.PlanRoot{Label: "A", Store: "software", OpenPGP: makeSeveral().a.fp}
+			},
+			words: "is not that of the published key",
+		},
+		"a born key left out of the set": {
+			change: func(w *severalWorld, bn *birth) {
+				bn.leaveOut = "C"
+				delete(bn.vouches, "openpgp-C-by-A.pgp")
+				delete(bn.vouches, "openpgp-C-by-B.pgp")
+			},
+			words: "does not hold the born key",
+		},
+		"no certification of the published key in the standby": {
+			change: func(w *severalWorld, bn *birth) { bn.certs["C"] = must(openpgp.MergeCertifications(w.c.own, w.ac...)) },
+			member: "C.pgp", words: "does not hold the certification of the key that vouched for it",
+		},
+		"no vouch file of the standby by the published key": {
+			change: func(w *severalWorld, bn *birth) {
+				delete(bn.vouches, "openpgp-C-by-B.pgp")
+				bn.certs["C"] = must(openpgp.MergeCertifications(w.c.own, w.ac...))
+			},
+			member: "vouches", words: "by the key that vouched for it",
+		},
+		"a first set with another vouch file than the one of root.json": {
+			change: func(w *severalWorld, bn *birth) { bn.renew("B", w.ab, w.ab2) },
+			member: "vouches/openpgp-B-by-A.pgp", words: "the first set that holds the key",
+		},
+		"more vouch files than a set has": {
+			change: func(w *severalWorld, bn *birth) {
+				for i := range 62 {
+					bn.vouches["openpgp-"+string(rune('D'+i/3))+"-by-"+string(rune('A'+i%3))+".pgp"] = []byte("x")
+				}
+			},
+			words: "more files than a set does",
+		},
+		// the packets repeat, so verifying them would give another refusal
+		"more certifications in the vouch files than a set has": {
+			change: func(w *severalWorld, bn *birth) {
+				for range 260 {
+					bn.vouches["openpgp-B-by-A.pgp"] = append(bn.vouches["openpgp-B-by-A.pgp"], w.ab[0].Signature()...)
+				}
+			},
+			words: "the vouch files of the set hold more than 256",
+		},
+		"more certifications in the certificates than a set has": {
+			change: func(w *severalWorld, bn *birth) {
+				for range 260 {
+					bn.certs["B"] = append(bn.certs["B"], w.ab[0].Signature()...)
+				}
+			},
+			words: "the certificates of the set hold more than 256",
 		},
 	}
 	for name, c := range cases {
@@ -384,25 +457,100 @@ func TestASetOfSeveralKeysFollowsTheOneBeforeIt(t *testing.T) {
 		delete(less.vouches, "openpgp-C-by-B.pgp")
 		r := b.apply(less.write(t, w, 3))
 		got := b.run()
-		wantFindings(t, got, []wf{{PersonalSetContinuity, "trust/" + r.set}})
 		wantOne(t, got, PersonalSetContinuity, "trust/"+r.set, w.c.fp)
+		wantOne(t, got, PersonalSetContinuity, "trust/"+r.set+"/vouches/openpgp-C-by-B.pgp", "stays in every later set")
+		wantOne(t, got, PersonalSetInvalid, "trust/"+r.set, "does not hold the born key "+w.c.fp)
 	})
-	t.Run("a certificate older than the last one", func(t *testing.T) {
+	t.Run("a later set with a newer vouch file", func(t *testing.T) {
 		w, bn, b := born(t)
 		b.apply(bn.write(t, w, 2))
-		_, older := newBirth(t)
-		older.certs["C"] = must(openpgp.MergeCertifications(w.c.own, w.ac...))
-		r := b.apply(older.write(t, w, 3))
+		_, newer := newBirth(t)
+		newer.renew("B", w.ab, w.ab2)
+		b.apply(newer.write(t, w, 3))
+		wantFindings(t, b.run(), nil)
+		// and never an older one after it
+		r := b.apply(bn.write(t, w, 4))
 		got := b.run()
-		wantFindings(t, got, []wf{{PersonalSetContinuity, "trust/" + r.set + "/" + w.c.fp + ".pgp"}})
+		wantOne(t, got, PersonalSetContinuity, "trust/"+r.set+"/vouches/openpgp-B-by-A.pgp", "does not hold every certification")
+		wantOne(t, got, PersonalSetContinuity, "trust/"+r.set+"/"+w.b.fp+".pgp", "does not hold every packet")
+	})
+	t.Run("a vouch file that is left out later", func(t *testing.T) {
+		w, bn, b := born(t)
+		bn.vouches["openpgp-B-by-C.pgp"] = must(openpgp.CertificationFile(w.cb...))
+		b.apply(bn.write(t, w, 2))
+		wantFindings(t, b.run(), nil)
+		_, less := newBirth(t)
+		r := b.apply(less.write(t, w, 3))
+		wantFindings(t, b.run(), []wf{{PersonalSetContinuity, "trust/" + r.set + "/vouches/openpgp-B-by-C.pgp"}})
 	})
 	t.Run("a set of one key after a set of several", func(t *testing.T) {
 		w, bn, b := born(t)
 		b.apply(bn.write(t, w, 2))
 		r := b.apply(qrPersonalFrom(w.a.own, must(openpgp.ArmourPublicKey(w.a.own)), w.a.fp, 3, nil))
 		got := b.run()
-		wantFindings(t, got, []wf{{PersonalSetContinuity, "trust/" + r.set}, {PersonalSetContinuity, "trust/" + r.set}})
+		for _, fp := range []string{w.b.fp, w.c.fp} {
+			wantOne(t, got, PersonalSetContinuity, "trust/"+r.set, "does not hold the key "+fp)
+			wantOne(t, got, PersonalSetInvalid, "trust/"+r.set, "does not hold the born key "+fp)
+		}
 	})
+}
+
+// The adopted key publishes its revocation after the birth: the vouches that it made stay readable.
+func TestASetIsCleanAfterTheAdoptedKeyIsRevoked(t *testing.T) {
+	w, bn, b := born(t)
+	b.apply(bn.write(t, w, 2))
+	rev := must(openpgp.RevocationSignature(rand.Reader, openpgp.PrimaryParams{
+		Key: w.a.signer, CreationTime: severalNow.Add(-time.Hour), CeremonyTime: severalNow,
+	}, openpgp.Superseded))
+	// after the primary key packet, which has a header of two bytes
+	cut := 2 + int(w.a.own[1])
+	_, later := newBirth(t)
+	later.certs["A"] = append(append(append([]byte{}, w.a.own[:cut]...), rev...), w.a.own[cut:]...)
+	b.apply(later.write(t, w, 3))
+	wantFindings(t, b.run(), nil)
+}
+
+// A record names no root or the published key; a closed set is held by the root of its plan the same way.
+func TestTheRootThatASetWithSeveralKeysIsListedUnder(t *testing.T) {
+	for name, label := range map[string]string{"the published key": "B", "the adopted key": "A"} {
+		for _, closed := range []bool{false, true} {
+			t.Run(name+map[bool]string{true: ", closed"}[closed], func(t *testing.T) {
+				w, bn, b := born(t)
+				if closed {
+					b.apply(bn.write(t, w, 2))
+				}
+				seq := int64(2)
+				root := &files.PlanRoot{Label: label, Store: "piv", OpenPGP: w.fpOf(label)}
+				named := bn.write(t, w, seq, func(r *rec) {
+					r.record.Root, r.plan.Root = root, root
+					r.refresh()
+				})
+				var r *rec
+				if closed {
+					seq = 3
+					named = bn.write(t, w, seq, func(r *rec) { r.plan.Root = root; r.refresh() })
+					stopped := b.unfinished(named)
+					r = b.closing(stopped, func(c *rec) {
+						c.set, c.artifacts = stopped.set, stopped.artifacts
+						c.refresh()
+					})
+					r.set = stopped.set
+				} else {
+					r = b.apply(named)
+				}
+				got := b.run()
+				refused := slices.ContainsFunc(got.Findings, func(f Finding) bool {
+					return f.Code == PersonalSetInvalid && f.Path == "trust/"+r.set && strings.Contains(f.Detail, "is not that of the published key")
+				})
+				if refused != (label == "A") {
+					t.Errorf("refused %v: %+v", refused, got.Findings)
+				}
+				if label == "B" && !closed {
+					wantFindings(t, got, nil)
+				}
+			})
+		}
+	}
 }
 
 // Two root files that say different things of one key are a finding: here one key stands under two labels.

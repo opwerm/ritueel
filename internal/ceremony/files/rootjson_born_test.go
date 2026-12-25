@@ -51,6 +51,21 @@ func TestTheRootFileOfABornKeyIsRefusedWithTheSwitchOff(t *testing.T) {
 	}
 }
 
+// A piv root with neither store_ref nor vouched_by is not a born key, and is judged as with the switch off.
+func TestAPIVRootFileWithoutTheBornMembersIsNotABornKey(t *testing.T) {
+	r := bornValue()
+	r.StoreRef, r.VouchedBy, r.Vouches = nil, "", nil
+	off, err := r.Canonical()
+	if err != nil {
+		t.Fatal(err)
+	}
+	files.BornCardKeysForTest(t)
+	back, err := files.ReadRootJSON(off)
+	if err != nil || back.Born() || files.BornAttestationPaths(back) != nil {
+		t.Errorf("read %+v, %v", back, err)
+	}
+}
+
 func TestARootFileOfABornKeyThatIsNotWhole(t *testing.T) {
 	files.BornCardKeysForTest(t)
 	for name, c := range map[string]struct {
@@ -71,7 +86,7 @@ func TestARootFileOfABornKeyThatIsNotWhole(t *testing.T) {
 		"vouched by itself":       {func(r *files.RootJSON) { r.VouchedBy = "B" }, "vouched_by"},
 		"no vouches":              {func(r *files.RootJSON) { r.Vouches = nil }, "vouches"},
 		"no digest of the vouch":  {func(r *files.RootJSON) { r.Vouches.OpenPGPSHA256 = "" }, "vouches.openpgp_sha256"},
-		"a piv key without them":  {func(r *files.RootJSON) { r.StoreRef, r.VouchedBy, r.Vouches = nil, "", nil }, "store_ref"},
+		"only the vouches":        {func(r *files.RootJSON) { r.StoreRef, r.VouchedBy = nil, "" }, "store_ref"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := bornValue()

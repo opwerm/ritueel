@@ -50,8 +50,7 @@ type Vouches struct {
 
 // Born reports whether the root.json is of a key that is born on a root card. It is false when the switch is off.
 func (r *RootJSON) Born() bool {
-	return readBornCardKeys && r != nil && (r.StoreRef != nil || r.VouchedBy != "" || r.Vouches != nil ||
-		(r.Store == StorePIV && r.X509SPKISHA256 == "" && r.OpenPGPFingerprint != ""))
+	return readBornCardKeys && r != nil && (r.StoreRef != nil || r.VouchedBy != "" || r.Vouches != nil)
 }
 
 func (r *RootJSON) validateBorn(c checker) error {

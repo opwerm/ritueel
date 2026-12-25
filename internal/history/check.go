@@ -189,8 +189,12 @@ type checker struct {
 	wholeSets  map[string]map[string]string // personal sets that were judged whole -> the digest of each certificate, by fingerprint
 	several    map[string]*severalWant      // what records list of the files of a set, when sets with several keys are judged
 	mainKeys   []personalset.MainKey        // the main keys that the records made or adopted, when they are
-	closedPlan map[string]closedPlan        // closed ceremony -> its plan's end, read once
-	lowest     int64                        // the lowest trust number of the sets; -1 when none; see lowestSet
+	// madeAfter is, by fingerprint of a main key, the records that the records of that key follow ("" for none).
+	madeAfter map[string]map[string]bool
+	// setVouches are the vouch files of each set with several keys that was judged whole.
+	setVouches map[string]map[string]personalset.Vouch
+	closedPlan map[string]closedPlan // closed ceremony -> its plan's end, read once
+	lowest     int64                 // the lowest trust number of the sets; -1 when none; see lowestSet
 	lowestDone bool
 	unfinished map[string]string // trust sets of an unfinished ceremony -> the end its plan names
 	onChain    map[string]bool   // digests of the records on the chain
@@ -265,6 +269,8 @@ func runCheck(ctx context.Context, fsys fsx.FS, lim limits, keep bool) (*checker
 		listed:     map[string]*anchorWant{},
 		personal:   map[string]*personalWant{},
 		several:    map[string]*severalWant{},
+		madeAfter:  map[string]map[string]bool{},
+		setVouches: map[string]map[string]personalset.Vouch{},
 		closedPlan: map[string]closedPlan{},
 		unfinished: map[string]string{},
 		onChain:    map[string]bool{},
