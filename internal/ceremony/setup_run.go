@@ -1,7 +1,6 @@
 package ceremony
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -10,7 +9,6 @@ import (
 
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/daycard"
-	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/jsonset"
 	"ritueel.id/ritueel/internal/keystore/software"
 	"ritueel.id/ritueel/internal/personalstate"
@@ -27,12 +25,6 @@ import (
 //  3. the plan is shown and confirmed;
 //  4. the person is asked for the passphrases and the Admin PIN, and the card checks a first set-up's PIN;
 //  5. the plan folder of a direct apply is written, and the state of the bundle is judged again.
-
-// The reasons of a run that refuses a sealed file (docs/reference/cards.md, "Refusals").
-const (
-	ReasonSealedMissing = "sealed-secret-missing"
-	ReasonSealedWrong   = "sealed-secret-wrong"
-)
 
 // setupRun is one run of a set-up: what it reads, what it holds before the attempt and what it knows it wrote after it.
 type setupRun struct {
@@ -169,24 +161,6 @@ func (s *setupRun) beginSetup() error {
 	return nil
 }
 
-// readSealed reads a sealed file that a record lists: it must be there, hold the bytes of the digest and have the form of a sealed file.
-func (s *setupRun) readSealed(path, digest string) ([]byte, error) {
-	name := jsonset.EscapeExact(path)
-	data, err := fsx.ReadFile(s.in.Writer.FS, path)
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		return nil, refused(ReasonSealedMissing, "the sealed file %s is not in the bundle: take it from your backup or an earlier commit", name)
-	case err != nil:
-		return nil, fmt.Errorf("the sealed file %s cannot be read, and nothing was written: %w", name, err)
-	case files.Digest(data) != digest:
-		return nil, refused(ReasonSealedWrong, "the sealed file %s does not hold the bytes that its record lists", name)
-	}
-	if err := software.CheckCardSecretsFile(data); err != nil {
-		return nil, refused(ReasonSealedWrong, "the file %s is not of the form of a sealed file", name)
-	}
-	return data, nil
-}
-
 // readFinished reads the file that the plan finishes, before the history is judged, so that a lost file is named as what it is.
 func (s *setupRun) readFinished() error {
 	f := s.s.Finishes
@@ -317,21 +291,6 @@ func guardPrompt(fn func() error) (err error) {
 	return fn()
 }
 
-// answered judges what a question came back with: its error, and then the context, which a person may have cancelled meanwhile.
-func (s *setupRun) answered(what string, err error) error {
-	if err == nil {
-		return s.ctx.Err()
-	}
-	var refusal *RefusedError
-	var backend *BackendError
-	var usage *UsageError
-	var own *adoptFault
-	if errors.As(err, &refusal) || errors.As(err, &backend) || errors.As(err, &usage) || errors.As(err, &own) || errors.Is(err, context.Canceled) {
-		return err
-	}
-	return entryStop(what, classifyEntry(err), err)
-}
-
 // newPassphrase asks for the passphrase of the new sealed file. One that the two entries or the rules refuse is asked for again, three times in all.
 func (s *setupRun) newPassphrase() error {
 	const what = "the passphrase of the sealed file"
@@ -362,53 +321,9 @@ func (s *setupRun) newPassphrase() error {
 	}
 }
 
-// openSealed asks for the passphrase of a sealed file that exists and opens it, three times at most. The content is held to check.
+// openSealed asks for the passphrase of a sealed file that exists and returns its Admin PIN ([run.openSealedPIN]).
 func (s *setupRun) openSealed(path string, data []byte, check func(*software.CardSecrets) error) (apdu.Secret, error) {
-	const what = "the passphrase of the sealed file"
-	name := jsonset.EscapeExact(path)
-	for i := 1; ; i++ {
-		var pass []byte
-		if err := guardPrompt(func() (e error) { pass, e = s.in.Setup.Prompts.SealedPassphrase(s.ctx, path, i > 1); return e }); err != nil {
-			clear(pass)
-			// An entry that the rules refuse, as an empty line, is one of the tries.
-			if s.ctx.Err() != nil || classifyEntry(err) != entryRule {
-				return apdu.Secret{}, s.answered(what, err)
-			}
-			if i >= maxPassphraseTries {
-				return apdu.Secret{}, &BackendError{Reasons: []string{ReasonWrongPassphrase},
-					Msg: "no passphrase was typed for the sealed file " + name + ", so it was not opened; nothing was written and no PIN was sent"}
-			}
-			s.console.Err("that entry is empty or too long to be a passphrase; %s left", plural(int64(maxPassphraseTries-i), "try", "tries"))
-			continue
-		}
-		if err := s.ctx.Err(); err != nil {
-			clear(pass)
-			return apdu.Secret{}, err
-		}
-		content, err := software.OpenCardSecrets(pass, data, check)
-		clear(pass)
-		switch {
-		case err == nil:
-			value, ok := content.Secret(software.ApplicationOpenPGP, software.SecretAdminPIN)
-			var pin apdu.Secret
-			if ok {
-				pin = apdu.NewSecret(value)
-			}
-			content.Wipe()
-			if !ok {
-				return apdu.Secret{}, refused(ReasonSealedWrong, "the sealed file %s holds no Admin PIN", name)
-			}
-			return pin, nil
-		case errors.Is(err, software.ErrWrongPassphrase), errors.Is(err, software.ErrPassphrase):
-			if i >= maxPassphraseTries {
-				return apdu.Secret{}, &BackendError{Reasons: []string{ReasonWrongPassphrase},
-					Msg: "that passphrase did not open the sealed file " + name + ", or the file is damaged; nothing was written and no PIN was sent"}
-			}
-			s.console.Err("that passphrase did not open the sealed file; %s left", plural(int64(maxPassphraseTries-i), "try", "tries"))
-		default:
-			return apdu.Secret{}, refused(ReasonSealedWrong, "the file %s does not open as the sealed file of this card, of this generation", name)
-		}
-	}
+	return s.openSealedPIN(path, data, check, sealedPassphraseSource{ask: s.in.Setup.Prompts.SealedPassphrase})
 }
 
 // openFinished opens the file that is finished. Its content is of this card and generation, and of the ceremony that wrote the file.

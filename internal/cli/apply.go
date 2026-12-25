@@ -42,7 +42,8 @@ const nothingToApply = "nothing to apply\n"
 // apply runs the whole ceremony after the confirmation of
 // the person (the first eight characters of the plan digest, typed at a terminal) or of a script
 // (--confirm and the whole digest); apply PLAN runs a plan that --plan-only made. A later ceremony whose plan has a card
-// make a key opens the card (--card-port names its USB port when several are connected) and asks for its PINs at a terminal.
+// make a key opens the card (--card-port names its USB port when several are connected), reads its Admin PIN from its sealed file and asks for its
+// user PIN at a terminal.
 var applySpec = spec{
 	name:      "apply",
 	usage:     "make the plan of the first apply of a test root, of the adoption of a person's own key, of the subkeys that a later ceremony binds under it, or of the set-up of a card, and stop, or run it (PLAN is a saved plan); a run that uses a card asks for its secrets at a terminal",
@@ -56,9 +57,9 @@ func applyFlags() []ucli.Flag {
 		&ucli.BoolFlag{Name: flagPlanOnly, Usage: "write the plan (history/CEREMONY/plan.json) and stop"},
 		&ucli.StringFlag{Name: flagKeyDir, Usage: "the folder `DIR` for the key files, outside the bundle and its work tree; it must exist and not have been used: no folder test-only-keys, no removal authorisation and no key file; for a later ceremony of a personal bundle it is the key directory of the adoption, or a copy of it, and it is only read; a run needs it, except the set-up of a card, which opens no key file"},
 		&ucli.StringFlag{Name: flagImport, Usage: "the exported secret key `FILE` of the person's own OpenPGP key, for a personal bundle, in the plan and in the run: the plan reads its public facts only and asks for no passphrase; the run reads it again, asks for its passphrase if it is protected, keeps the key in a new encrypted key file, and never changes the file; its name and place are recorded nowhere"},
-		&ucli.StringFlag{Name: flagPassphraseFD, Usage: "the descriptor number `N` that gives the passphrases to a script: for an adoption two lines, the passphrase of the exported file (empty when it is not protected) and the new passphrase of the key file, and for a later ceremony one line, the passphrase of the key file; it is read once and cannot be asked again; 0 is standard input and needs --confirm; without it the passphrases are typed at a terminal"},
+		&ucli.StringFlag{Name: flagPassphraseFD, Usage: "the descriptor number `N` that gives the passphrases to a script: for an adoption two lines, the passphrase of the exported file (empty when it is not protected) and the new passphrase of the key file, and for a later ceremony one line, the passphrase of the key file, which is also tried on the sealed file of a card that makes a key; it is read once and cannot be asked again; 0 is standard input and needs --confirm; without it the passphrases are typed at a terminal"},
 		&ucli.StringFlag{Name: flagConfirm, Usage: "confirm the plan from a script: the whole plan `DIGEST`, 64 lower-case hexadecimal digits; without it the person types the first eight characters at a terminal"},
-		&ucli.StringFlag{Name: flagCardPort, Usage: "the USB `PORT` of the card, for a run that makes a key on a card or sets one up; leave it out when one card is connected; the PINs of the card are typed at a terminal"},
+		&ucli.StringFlag{Name: flagCardPort, Usage: "the USB `PORT` of the card, for a run that makes a key on a card or sets one up; leave it out when one card is connected; a run that makes a key reads the Admin PIN from the sealed file of the card and asks for the user PIN at a terminal"},
 	}
 }
 
@@ -272,7 +273,7 @@ func nothingWithNotes(found *ceremony.Found) string {
 
 // changeRunIn fills the RunIn of a change of the adopted key: the verifiers of the key stores, the plan of a direct apply, and the source of the one
 // passphrase that the run asks for, the one of the key file of the adopted key. For a plan with births (makes) it gives the run the way to open the card and to
-// ask for its PINs ([cardInputs]). The function that it returns closes the descriptor of --passphrase-fd; the caller calls it on every path out.
+// ask for its user PIN ([cardInputs]). The function that it returns closes the descriptor of --passphrase-fd; the caller calls it on every path out.
 func changeRunIn(ctx context.Context, c *Call, found *ceremony.Found, in *ceremony.RunIn, env ceremony.Env, makes bool) (func(), error) {
 	var pins *prompt.Source
 	if makes {
@@ -313,26 +314,27 @@ func changeRunIn(ctx context.Context, c *Call, found *ceremony.Found, in *ceremo
 	return clean, nil
 }
 
-// cardInputs gives the RunIn of a run that makes keys on a card the way to open the card and to ask for its PINs, and returns the source at the terminal
-// that asks. It judges, before anything is asked, that this program can reach a card (a failure), and that the PINs can be typed at a terminal: standard
-// input is not taken by --passphrase-fd 0 and is a terminal (usage errors).
+// cardInputs gives the RunIn of a run that makes keys on a card the way to open the card, to ask for its user PIN and to ask for the passphrase of its
+// sealed file, and returns the source at the terminal that asks. It judges, before anything is asked, that this program can reach a card (a failure),
+// and that the user PIN can be typed at a terminal: standard input is not taken by --passphrase-fd 0 and is a terminal (usage errors).
 func cardInputs(c *Call, in *ceremony.RunIn, console *ceremony.Console) (*prompt.Source, error) {
 	if c.Env.CardPorts == nil || c.Env.CardOpener == nil {
 		return nil, errors.New("this program cannot reach a smart card, and this apply makes a key on a card; nothing was written")
 	}
 	if c.FlagSet(flagPassphraseFD) && c.FlagString(flagPassphraseFD) == "0" {
-		return nil, UsageError{Msg: "this apply makes a key on a card, whose PINs are typed at a terminal, and --passphrase-fd 0 takes standard input: give the passphrase with another descriptor N"}
+		return nil, UsageError{Msg: "this apply makes a key on a card, whose user PIN is typed at a terminal, and --passphrase-fd 0 takes standard input: give the passphrase with another descriptor N"}
 	}
 	terminal := terminalOf(c)
 	if !terminal.IsTerminal() {
-		return nil, UsageError{Msg: "this apply makes a key on a card, whose PINs are only typed at a terminal, and standard input is not a terminal: run it at a terminal"}
+		return nil, UsageError{Msg: "this apply makes a key on a card, whose user PIN is only typed at a terminal, and standard input is not a terminal: run it at a terminal"}
 	}
 	src, err := prompt.NewSource(terminal)
 	if err != nil {
 		return nil, err
 	}
 	in.OpenCard = cardOpening(c.FlagString(flagCardPort), c.Env.CardPorts, c.Env.CardOpener)
-	in.CardPINs = cardPINs(src, console)
+	in.CardUserPIN = cardUserPIN(src, console)
+	in.SealedPassphrase = setupPrompts{src: src, console: console}.SealedPassphrase
 	return src, nil
 }
 

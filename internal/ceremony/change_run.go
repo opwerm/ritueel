@@ -66,9 +66,10 @@ type changePrep struct {
 	store   ChangeStore
 	session *software.Session
 	key     *software.AdoptedKey
-	// card is the card of a plan with births, nil for any other plan.
-	card *cardRun
-	once sync.Once
+	// card is the card of a plan with births, nil for any other plan, and sealed the current sealed file of that card.
+	card   *cardRun
+	sealed *cardSealed
+	once   sync.Once
 }
 
 // release wipes the opened key, closes the store and clears the session. It is safe on a value that holds only some of its parts, and a second call does
@@ -107,10 +108,11 @@ func (p *changePrep) release() {
 //     program makes from them at the ceremony time of the plan must be the plan, byte for byte ([ReasonPlanDiffers]). What is signed later comes from
 //     the plan made here, and from no field that was read from a file;
 //  4. the key directory, which must hold the key file of the adopted key, and the key store;
-//  5. for a plan with births, the card is opened, checked and each slot held to the plan ([run.openCard]); the plan in words and its digest are shown,
-//     and 6. confirmed;
+//  5. for a plan with births, the sealed file of the card is found and read ([run.findCardSealed]), the card is opened, checked and each slot held to
+//     the plan ([run.openCard]); the plan in words and its digest are shown, with the sealed file that the Admin PIN is read from, and 6. confirmed;
 //  7. the key file is opened with its passphrase (up to three times when the source can be asked again) and held to the certificate; for a plan with
-//     births the PINs of the card are asked and verified; the clock and the console are looked at again, since a person took time;
+//     births the sealed file is opened for the Admin PIN, the user PIN is asked and both are verified ([run.unlockCard]); the clock and the console
+//     are looked at again, since a person took time;
 //  8. the plan folder of a direct apply is written, and 9. the state is judged again.
 //
 // On every error the opened key, the store and the session are released here.
@@ -128,8 +130,8 @@ func (r *run) prepareChange() (prep *changePrep, err error) {
 		return nil, err
 	}
 	makes := r.plan.MakesKeys()
-	if makes && (isNilValue(r.in.OpenCard) || isNilValue(r.in.CardPINs)) {
-		return nil, ownf("there is no way to open the card or to ask for its PINs, and the plan has a card make a key; nothing was written")
+	if makes && (isNilValue(r.in.OpenCard) || isNilValue(r.in.CardUserPIN)) {
+		return nil, ownf("there is no way to open the card or to ask for its user PIN, and the plan has a card make a key; nothing was written")
 	}
 	if isNilValue(r.in.Passphrases) {
 		return nil, ownf("there is no source of passphrases for the key file; nothing was written")
@@ -148,6 +150,9 @@ func (r *run) prepareChange() (prep *changePrep, err error) {
 		return nil, err
 	}
 	if makes {
+		if err := r.findCardSealed(p); err != nil {
+			return nil, err
+		}
 		if err := r.openCard(p); err != nil {
 			return nil, err
 		}
@@ -156,6 +161,7 @@ func (r *run) prepareChange() (prep *changePrep, err error) {
 		return nil, err
 	}
 	if p.card != nil {
+		r.console.Err("the Admin PIN of the card is not typed: it is read from the sealed file at %s", jsonset.EscapeExact(p.sealed.path))
 		for _, note := range p.card.notes {
 			r.console.Err("%s", note)
 		}
@@ -423,7 +429,7 @@ func (r *run) judgeChangeState(st *personalstate.State, phase personalstate.Phas
 	case r.plan.Plan.TrustSequence == nil || *r.plan.Plan.TrustSequence != facts.NextSequence():
 		return refused(ReasonPlanStale, "the number of the trust set that the plan writes is not the next number of the bundle")
 	}
-	r.state = st
+	r.state, r.changeFacts = st, facts
 	return nil
 }
 

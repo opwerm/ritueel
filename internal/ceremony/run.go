@@ -81,9 +81,13 @@ type RunIn struct {
 
 	// The members below are for a plan in which a card makes keys, and both are required then. A plan with no birth calls neither.
 	//
-	// OpenCard opens the one card with the serial number, and CardPINs asks the person, once, for its user PIN and its Admin PIN.
-	OpenCard func(ctx context.Context, serial openpgpapp.Serial) (daycard.Session, error)
-	CardPINs func(ctx context.Context) (user, admin apdu.Secret, err error)
+	// OpenCard opens the one card with the serial number, and CardUserPIN asks the person, once, for its user PIN. The Admin PIN is not asked for: it is
+	// read from the sealed file of the card.
+	OpenCard    func(ctx context.Context, serial openpgpapp.Serial) (daycard.Session, error)
+	CardUserPIN func(ctx context.Context) (apdu.Secret, error)
+	// SealedPassphrase asks for the passphrase of the sealed file at the path, when the passphrase of the key file does not open it; again is true
+	// after one that did not. nil is a run with nobody to ask. Such a run stops when the passphrase of the key file does not open the file.
+	SealedPassphrase func(ctx context.Context, path string, again bool) ([]byte, error)
 
 	// Setup is for the plan of the set-up of a card, and is required then, as is OpenCard.
 	Setup SetupIn
@@ -204,6 +208,8 @@ type run struct {
 	change *changePrep
 	wrote  *changeProgress
 	state  *personalstate.State
+	// changeFacts are the facts of the history that the last judgement of a change found.
+	changeFacts *personalstate.Facts
 	// recordsBefore is the number of ceremony records that the last judgement of the state found: the history that the run ends is that many
 	// records and the new one.
 	recordsBefore int

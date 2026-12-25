@@ -84,24 +84,24 @@ func choosePort(named string, ports []string) (string, error) {
 	return ports[0], nil
 }
 
-// pinTries is how often a person may type the two PINs before the run gives up.
+// pinTries is how often a person may type a PIN before the run gives up.
 const pinTries = 3
 
-// cardPINs returns the way to ask for the two PINs of the card at the terminal of src. After a PIN of a length or with a character that no card takes, the
-// person types both again, at most [pinTries] times in all; no PIN was sent to the card then. Every other error is returned at once, and a PIN that the
-// card refuses is never asked for again, since this function is called once.
-func cardPINs(src *prompt.Source, console *ceremony.Console) func(context.Context) (apdu.Secret, apdu.Secret, error) {
-	return func(ctx context.Context) (apdu.Secret, apdu.Secret, error) {
+// cardUserPIN returns the way to ask for the user PIN of the card at the terminal of src. After a PIN of a length or with a character that no card takes,
+// the person types it again, at most [pinTries] times in all; no PIN was sent to the card then. Every other error is returned at once, and a PIN that
+// the card refuses is never asked for again, since this function is called once.
+func cardUserPIN(src *prompt.Source, console *ceremony.Console) func(context.Context) (apdu.Secret, error) {
+	return func(ctx context.Context) (apdu.Secret, error) {
 		for i := 1; ; i++ {
-			user, admin, err := src.CardPINs(ctx)
+			pin, err := src.CardUserPIN(ctx)
 			if i >= pinTries || !errors.Is(err, prompt.ErrPINLength) && !errors.Is(err, prompt.ErrPINCharacter) {
-				return user, admin, err
+				return pin, err
 			}
 			left := "two more times"
 			if pinTries-i == 1 {
 				left = "once more"
 			}
-			console.Err("%s; no PIN was sent to the card; you can type both PINs %s", strings.TrimPrefix(err.Error(), "prompt: "), left)
+			console.Err("%s; no PIN was sent to the card; you can type it %s", strings.TrimPrefix(err.Error(), "prompt: "), left)
 		}
 	}
 }

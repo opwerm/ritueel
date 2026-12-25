@@ -74,42 +74,12 @@ func (s *Source) PIN(ctx context.Context, kind PINKind) (apdu.Secret, error) {
 	return apdu.NewSecret(typed), nil
 }
 
-// CardPINs asks for the two PINs of the OpenPGP application of a day-to-day card: the user PIN, then the Admin PIN,
-// each typed once, with the echo off from the first question to the end of the second entry. The caller wipes both
-// secrets. After an error both are empty, and whatever was typed is cleared.
-//
-// Each entry is judged as [Source.PIN] judges it, before the next question. The errors are those of [Source.PIN].
-// Nothing is asked again here: after an [ErrPINLength] or an [ErrPINCharacter] the caller may call again, and both
-// PINs are then typed again.
-func (s *Source) CardPINs(ctx context.Context) (user, admin apdu.Secret, err error) {
-	var userLine, adminLine []byte
-	// The secrets are made only when both entries ended well, so that these two lines are all that there is to clear.
-	defer func() {
-		clear(userLine)
-		clear(adminLine)
-	}()
-	_, err = s.ask(ctx, func(h Hidden) ([]byte, error) {
-		var err error
-		if userLine, err = s.pinEntry(h, UserPIN, cardQuestion(UserPIN)); err != nil {
-			return nil, err
-		}
-		adminLine, err = s.pinEntry(h, AdminPIN, cardQuestion(AdminPIN))
-		return nil, err
-	})
-	if errors.Is(err, ErrNotTerminal) {
-		return apdu.Secret{}, apdu.Secret{}, ErrPINNotTerminal
-	}
-	if err != nil {
-		return apdu.Secret{}, apdu.Secret{}, err
-	}
-	return apdu.NewSecret(userLine), apdu.NewSecret(adminLine), nil
-}
-
-// CardUserPIN asks for the user PIN of the card alone, with the question of [Source.CardPINs]. The caller wipes the
-// secret. The errors are those of [Source.PIN].
+// CardUserPIN asks for the user PIN of the OpenPGP application of a day-to-day card, once, with the echo off, in words
+// that say that a wrong PIN spends a try. The caller wipes the secret. After an error it is empty, and whatever was
+// typed is cleared. The errors are those of [Source.PIN].
 func (s *Source) CardUserPIN(ctx context.Context) (apdu.Secret, error) {
 	typed, err := s.ask(ctx, func(h Hidden) ([]byte, error) {
-		return s.pinEntry(h, UserPIN, cardQuestion(UserPIN))
+		return s.pinEntry(h, UserPIN, cardQuestion)
 	})
 	if errors.Is(err, ErrNotTerminal) {
 		return apdu.Secret{}, ErrPINNotTerminal
@@ -167,11 +137,8 @@ func (s *Source) adminPINOrEmpty(ctx context.Context, question string) (pin apdu
 	return apdu.NewSecret(typed), false, nil
 }
 
-// cardQuestion is the question of [Source.CardPINs] for one PIN. It names no card by its number.
-func cardQuestion(kind PINKind) string {
-	name, _ := kind.rule()
-	return "The " + name + " of the card's OpenPGP application (a wrong PIN spends a try): "
-}
+// cardQuestion is the question of [Source.CardUserPIN]. It names no card by its number.
+const cardQuestion = "The user PIN of the card's OpenPGP application (a wrong PIN spends a try): "
 
 // pinEntry asks for one line and judges it as a PIN of the kind. A line that fails is cleared here.
 func (s *Source) pinEntry(h Hidden, kind PINKind, question string) ([]byte, error) {

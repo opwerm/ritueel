@@ -146,8 +146,8 @@ func (w *cgW) nothingWritten(what string, p *ceremony.PlanOut, err error) {
 func TestARunWithABirthNeedsTheCardAndThePINs(t *testing.T) {
 	t.Parallel()
 	for name, drop := range map[string]func(*ceremony.RunIn){
-		"no card": func(in *ceremony.RunIn) { in.OpenCard = nil },
-		"no PINs": func(in *ceremony.RunIn) { in.CardPINs = nil },
+		"no card":     func(in *ceremony.RunIn) { in.OpenCard = nil },
+		"no user PIN": func(in *ceremony.RunIn) { in.CardUserPIN = nil },
 	} {
 		w, k := cdOne(t)
 		p, found := w.mustPlan()
@@ -221,18 +221,16 @@ func cdVerifies(k *cdCard) int {
 func TestAPINThatIsRefusedStopsBeforeTheAttempt(t *testing.T) {
 	t.Parallel()
 	for name, x := range map[string]struct {
-		user, admin, reason string
-		sent                int
+		user, reason string
+		sent         int
 	}{
-		"wrong user PIN":    {user: "not-it-12", admin: cdAdminPIN, reason: "wrong-pin", sent: 1},
-		"wrong Admin PIN":   {user: cdUserPIN, admin: "not-it-12", reason: "wrong-pin", sent: 2},
-		"factory user PIN":  {user: "123456", admin: cdAdminPIN, reason: "pin-default"},
-		"factory Admin PIN": {user: cdUserPIN, admin: "12345678", reason: "pin-default"},
+		"wrong user PIN":   {user: "not-it-12", reason: "wrong-pin", sent: 1},
+		"factory user PIN": {user: "123456", reason: "pin-default"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			w, k := cdOne(t)
-			k.user, k.admin = x.user, x.admin
+			k.user = x.user
 			p, found := w.mustPlan()
 			_, err := w.run(p, found)
 			w.nothingWritten(name, p, err)
