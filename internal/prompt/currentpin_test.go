@@ -27,6 +27,29 @@ func TestTheCurrentAdminPINIsTypedOrAnEmptyAnswer(t *testing.T) {
 	}
 }
 
+// The caller that finishes a set-up asks for another PIN than the current one, by the same rules.
+func TestTheAdminPINBeforeASetUp(t *testing.T) {
+	for _, tc := range []struct {
+		typed string
+		empty bool
+		want  error
+	}{{"", true, nil}, {cardAdmin, false, nil}, {"vk3jhn9", false, ErrPINLength}, {"vk3j\thn9p", false, ErrPINCharacter}} {
+		term := newPM(tc.typed)
+		pin, empty, err := pmSource(t, term).AdminPINBeforeSetUp(context.Background())
+		typed := tc.typed
+		if tc.want != nil {
+			typed = ""
+		}
+		if !errors.Is(err, tc.want) || empty != tc.empty || value(pin) != typed || term.restores != 1 || !pmZero(term.handed) {
+			t.Errorf("%d characters: %v, empty %v", len(tc.typed), err, empty)
+		}
+		if want := "H,W" + beforeSetUpQuestion + ",R,W\n,X"; strings.Join(term.log, ",") != want {
+			t.Errorf("the calls were %q", term.log)
+		}
+		pin.Wipe()
+	}
+}
+
 func TestOnePINThatNoCardTakesIsRefused(t *testing.T) {
 	ask := map[string]func(*Source) (int, bool, error){
 		"the current Admin PIN": func(s *Source) (int, bool, error) {

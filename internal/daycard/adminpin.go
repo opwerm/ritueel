@@ -13,8 +13,19 @@ import (
 // that the card refuses, and one try is then left.
 const FinishTries = 3
 
-// opChangeAdminPIN is the name that package openpgpapp gives the command that changes the Admin PIN, in its errors.
-const opChangeAdminPIN = "change-admin-pin"
+// The names that package openpgpapp gives, in its errors, to the command that changes the Admin PIN and to the
+// command that fetches the rest of an answer.
+const (
+	opChangeAdminPIN = "change-admin-pin"
+	opGetResponse    = "get-response"
+)
+
+// The lengths that an Admin PIN may have (OpenPGP smart card application 3.4.1, section 7.2.2). A card may take
+// fewer, and package openpgpapp asks it.
+const (
+	minAdminPINLen = 8
+	maxAdminPINLen = 127
+)
 
 var (
 	// ErrOldPINWrong marks an old Admin PIN that the card refused. It was not changed, and one try is spent. The
@@ -27,7 +38,7 @@ var (
 	// PIN or the new one.
 	ErrChangeUnknown = errors.New("daycard: the change of the Admin PIN was sent, and the card may have either PIN")
 	// ErrNewPINUnchecked marks a change that the card accepted, after which the check of the new PIN failed.
-	ErrNewPINUnchecked = errors.New("daycard: the Admin PIN was changed, and the check of the new one failed")
+	ErrNewPINUnchecked = errors.New("daycard: the card accepted the change of the Admin PIN, and the check of the new PIN failed")
 	// ErrSamePIN marks an old and a new Admin PIN that are equal. The new one was not sent as a change.
 	ErrSamePIN = errors.New("daycard: the old and the new Admin PIN are the same")
 )
@@ -133,7 +144,7 @@ func (c *Setup) Check(want openpgpapp.Serial) (SetupState, error) {
 // The card took the change and the check failed: [ErrNewPINUnchecked].
 //
 // Both secrets belong to the work from the call on, and are wiped when Change ends.
-func (c *Setup) Change(old CurrentPIN, replacement apdu.Secret, floor int) (err error) {
+func (c *Setup) Change(old CurrentPIN, replacement apdu.Secret, floor int) error {
 	defer func() {
 		old.secret.Wipe()
 		replacement.Wipe()
@@ -142,16 +153,10 @@ func (c *Setup) Change(old CurrentPIN, replacement apdu.Secret, floor int) (err 
 	if floor != MinTries && floor != FinishTries {
 		return fmt.Errorf("%w: the floor of tries is %d or %d", openpgpapp.ErrBadArgument, MinTries, FinishTries)
 	}
-	if err := c.ready(replacement); err != nil {
-		return err
-	}
-	current, err := old.take()
+	current, err := c.judge(old, replacement)
 	defer current.Wipe()
 	if err != nil {
 		return err
-	}
-	if samePIN(current, replacement) {
-		return ErrSamePIN
 	}
 	before, err := c.tries(floor)
 	if err != nil {
@@ -161,22 +166,25 @@ func (c *Setup) Change(old CurrentPIN, replacement apdu.Secret, floor int) (err 
 }
 
 // Finish ends a set-up that stopped, whose new PIN the candidate is. The card needs [FinishTries] tries left
-// ([ErrTriesLow], nothing sent). The candidate is verified once. When the card takes it, the answer is
-// [FoundCandidate] and old is not called. When the card refuses it, old is called once for the PIN that the card had
-// before; that PIN is verified once and changed to the candidate, and the candidate is then verified once more, as
-// [Setup.Change] does. The card took the old PIN just before, so that check cannot use the last try.
+// ([ErrTriesLow], nothing sent). old is the PIN that the card had before the stopped run. Both PINs are judged
+// before anything is sent, so that a try is not spent on a candidate when the old PIN cannot be used.
 //
-// Errors: [ErrNeitherPIN], [ErrChangeUnknown], [ErrNewPINUnchecked], or the error of old as it is. The candidate, and the PIN that old
-// gives, belong to the work and are wiped when Finish ends.
-func (c *Setup) Finish(candidate apdu.Secret, old func() (CurrentPIN, error)) (found Found, err error) {
+// The candidate is verified first, once. When the card takes it, the answer is [FoundCandidate] and old is not
+// sent. When the card refuses it, old is verified once and changed to the candidate, and the candidate is then
+// verified once more, as [Setup.Change] does. The card took the old PIN just before, so that check cannot use the
+// last try.
+//
+// Errors: [ErrNeitherPIN], [ErrChangeUnknown], [ErrNewPINUnchecked]. Both secrets belong to the work from the call
+// on, and are wiped when Finish ends.
+func (c *Setup) Finish(candidate apdu.Secret, old CurrentPIN) (Found, error) {
 	defer func() {
 		candidate.Wipe()
+		old.secret.Wipe()
 		c.phase = ended
 	}()
-	if old == nil {
-		return FoundNeither, fmt.Errorf("%w: no way to the old Admin PIN", openpgpapp.ErrBadArgument)
-	}
-	if err := c.ready(candidate); err != nil {
+	current, err := c.judge(old, candidate)
+	defer current.Wipe()
+	if err != nil {
 		return FoundNeither, err
 	}
 	before, err := c.tries(FinishTries)
@@ -190,19 +198,6 @@ func (c *Setup) Finish(candidate apdu.Secret, old func() (CurrentPIN, error)) (f
 	if !errors.Is(err, openpgpapp.ErrWrongPIN) {
 		return FoundNeither, err
 	}
-	given, err := old()
-	defer given.secret.Wipe()
-	if err != nil {
-		return FoundNeither, err
-	}
-	current, err := given.take()
-	defer current.Wipe()
-	if err != nil {
-		return FoundNeither, err
-	}
-	if samePIN(current, candidate) {
-		return FoundNeither, ErrSamePIN
-	}
 	err = c.changeAndVerify(current, candidate, before-1, ErrNeitherPIN)
 	if err != nil && !errors.Is(err, ErrChangeUnknown) && !errors.Is(err, ErrNewPINUnchecked) {
 		return FoundNeither, err
@@ -210,19 +205,33 @@ func (c *Setup) Finish(candidate apdu.Secret, old func() (CurrentPIN, error)) (f
 	return FoundOld, err
 }
 
-// ready refuses a call out of order and a new PIN that is a factory one.
-func (c *Setup) ready(replacement apdu.Secret) error {
+// judge holds a call and both PINs to everything that is known without the card: the order of the calls, no factory
+// PIN as the new one or typed as the old one, the lengths of an Admin PIN and two different PINs. It returns the old
+// PIN to send, which the caller wipes. The longest PIN that the card takes is asked by package openpgpapp.
+func (c *Setup) judge(old CurrentPIN, replacement apdu.Secret) (apdu.Secret, error) {
 	switch c.phase {
 	case ended:
-		return ErrEnded
+		return apdu.Secret{}, ErrEnded
 	case checked:
 	default:
-		return ErrOrder
+		return apdu.Secret{}, ErrOrder
 	}
 	if holds(replacement, factoryAdminPIN) || holds(replacement, factoryUserPIN) {
-		return fmt.Errorf("%w: given as the new Admin PIN", ErrFactoryPIN)
+		return apdu.Secret{}, fmt.Errorf("%w: given as the new Admin PIN", ErrFactoryPIN)
 	}
-	return nil
+	current, err := old.take()
+	if err != nil {
+		return current, err
+	}
+	for _, pin := range []apdu.Secret{current, replacement} {
+		if n := pin.Len(); n < minAdminPINLen || n > maxAdminPINLen {
+			return current, openpgpapp.ErrPINLength
+		}
+	}
+	if samePIN(current, replacement) {
+		return current, ErrSamePIN
+	}
+	return current, nil
 }
 
 // tries reads the tries of the Admin PIN, without a PIN, and holds them to the floor.
@@ -258,8 +267,10 @@ func (c *Setup) change(old, replacement apdu.Secret, before int, wrong error) er
 	switch {
 	case err == nil:
 		return nil
-	// Whatever went wrong with the command that changes: the card is not known to have kept the old PIN.
-	case errors.As(err, &lost) && lost.Op == opChangeAdminPIN, errors.As(err, &refused) && refused.Op == opChangeAdminPIN:
+	// Whatever went wrong with the command that changes: the card is not known to have kept the old PIN. A lost
+	// fetch of the rest of an answer counts too: its error does not say which command the answer was of.
+	case errors.As(err, &lost) && (lost.Op == opChangeAdminPIN || lost.Op == opGetResponse),
+		errors.As(err, &refused) && refused.Op == opChangeAdminPIN:
 		return fmt.Errorf("%w: %w", ErrChangeUnknown, err)
 	case errors.Is(err, openpgpapp.ErrWrongPIN):
 		left := -1
