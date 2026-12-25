@@ -1,0 +1,46 @@
+// Package rootcard is what a ceremony does at a root card (record 0003): it opens one card by its serial number,
+// reads its state, sets the PUK and the management key at an adoption, makes the OpenPGP primary of one row, and
+// signs with it. The card is reached through the driver of atoom for the PIV application (record 0012). The package
+// asks no person and writes no file: the caller does.
+//
+// # One card, one job
+//
+// [Open] gives one [Card] for one card, one row and one [Job]. The driver asks the rule of the job before every
+// call that sets up the card, so an adoption can never make or delete a key, and a birth can never change the PUK
+// or the management key. No job changes or unblocks the PIN, or sends a PIN or a PUK on its last try. The caller
+// defers [Card.Close].
+//
+// No job replaces or removes a certificate: the rule refuses such a write, so a placeholder is written only where
+// nothing is. The one removal is the delete of a half-born key ([Card.DeleteHalfBorn]).
+//
+// The later ceremonies test against a simulated card with package rootcardtest.
+//
+// # Outcomes
+//
+// Every call that can change the card returns an [Outcome]: changed, unchanged or unknown. Its error is an
+// [*Error], which also says whether a try may be spent and how many are left.
+//
+// # Secrets
+//
+// A PIN, a PUK and a management key are byte slices of the caller. The package reads them, keeps no reference to
+// them and never writes them: the caller wipes them. No error and no text holds one. A [Card] is one run: it
+// remembers a salted digest of each PIN and PUK that it sent to be checked and of each management key that the card
+// refused, and does not send that value again. A new PUK is sent with a change, and once more with a proof.
+//
+// Not all copies can be wiped. The package wipes the buffer that it digests, but not the working words of the hash on
+// the stack. The driver wipes the copies that it can; its page names under "Secrets" what it cannot. No wipe reaches
+// a copy that the system wrote to swap or to a core file.
+//
+// # The proof of a PUK
+//
+// A card has no command that only checks a PUK. The driver proves one by a change of the value to itself
+// ([Card.ProvePUK]), and [Card.ResumePUK] proves the new value this way before it sends the old one.
+//
+// Measured on a real card with firmware 5.8.0: the right PUK is accepted and nothing else changes. One wrong proof
+// leaves two of three tries, and the right one after it brings back three. An unblock of the PIN with the right PUK
+// brings back three too.
+//
+// Not measured: a PUK that was already changed to a value of one's own, and any other firmware.
+//
+// A Card is not for several goroutines.
+package rootcard
