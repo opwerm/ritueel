@@ -362,6 +362,88 @@ func TestBindAdoptedEncryptionSubkeyCountsTheRoomOfTheCertificate(t *testing.T) 
 	}
 }
 
+// A plan asks for the room before anything is signed: the answer is that of the binding, and the self-signatures of an extension count beside it.
+func TestPlanAdoptedEncryptionSubkeyRefusesWhatTheBindingDoes(t *testing.T) {
+	b := fkNamed(t, "ed25519")
+	k, a := fkAdopted(t, b)
+	scalar, err := openpgp.GenerateEncryptionScalar(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sub, err := openpgp.NewEncryptionSubkey(scalar, abSubAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bound, err := openpgp.BindAdoptedEncryptionSubkey(rand.Reader, a, sub, adTime)
+	if err != nil {
+		t.Fatal(err)
+	}
+	grown, err := fkReadCertificate(abMerge(t, k.Certificate(), bound))
+	if err != nil {
+		t.Fatal(err)
+	}
+	charge := openpgp.SnapshotHashed(grown) - openpgp.SnapshotHashed(k)
+	for over, want := range map[int64]error{0: nil, 1: openpgp.ErrAdoptionLimit} {
+		near := fkRead(t, b.plain)
+		openpgp.SetSnapshotHashed(near, openpgp.MaxForeignHashedBytes-charge+over)
+		if err := openpgp.PlanAdoptedEncryptionSubkey(near, sub, adTime, 0); !errors.Is(err, want) {
+			t.Errorf("%d bytes over the budget of hashing: %v, want %v", over, err, want)
+		}
+		if err := openpgp.PlanAdoptedEncryptionSubkey(near, sub, adTime, 1); !errors.Is(err, openpgp.ErrAdoptionLimit) {
+			t.Errorf("with an extension: %v", err)
+		}
+	}
+	if err := openpgp.PlanAdoptedEncryptionSubkey(fkRead(t, b.plain), sub, adTime, 3); err != nil {
+		t.Errorf("a key with room: %v", err)
+	}
+	// the subkey that the certificate has already, and a time before the subkey was made
+	if err := openpgp.PlanAdoptedEncryptionSubkey(grown, sub, adTime.Add(time.Hour), 0); !errors.Is(err, openpgp.ErrRequest) {
+		t.Errorf("a subkey that is there: %v", err)
+	}
+	if err := openpgp.PlanAdoptedEncryptionSubkey(fkRead(t, b.plain), sub, abSubAt.Add(-time.Hour), 0); !errors.Is(err, openpgp.ErrParams) {
+		t.Errorf("a time before the subkey: %v", err)
+	}
+}
+
+// A certificate with the most subkeys that the reader takes has no room for one more, and one with one less has it.
+func TestPlanAdoptedEncryptionSubkeyOfAFullCertificate(t *testing.T) {
+	k, a := fkAdopted(t, fkNamed(t, "ed25519"))
+	newSub := func() *openpgp.EncryptionSubkey {
+		scalar, err := openpgp.GenerateEncryptionScalar(rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sub, err := openpgp.NewEncryptionSubkey(scalar, abSubAt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sub
+	}
+	have := 0
+	for _, s := range k.Subkeys {
+		if s.InCertificate {
+			have++
+		}
+	}
+	var made []*openpgp.AdoptedBinding
+	for len(made) < openpgp.MaxForeignSubkeys-have {
+		b, err := openpgp.BindAdoptedEncryptionSubkey(rand.Reader, a, newSub(), adTime)
+		if err != nil {
+			t.Fatal(err)
+		}
+		made = append(made, b)
+	}
+	for n, want := range map[int]error{len(made) - 1: nil, len(made): openpgp.ErrAdoptionLimit} {
+		grown, err := fkReadCertificate(abMerge(t, k.Certificate(), made[:n]...))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := openpgp.PlanAdoptedEncryptionSubkey(grown, newSub(), adTime.Add(time.Hour), 0); !errors.Is(err, want) {
+			t.Errorf("%d more subkeys: %v, want %v", n, err, want)
+		}
+	}
+}
+
 // packetsOfBlock decodes the armour of a secret block.
 func packetsOfBlock(t testing.TB, block []byte) []byte {
 	t.Helper()

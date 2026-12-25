@@ -106,6 +106,8 @@ func makeEncryptionPlan(f *Found, env Env) (*encryptionPlanned, error) {
 	}
 	sequence := f.Facts.NextSequence()
 	key.Writes = changeWrites(sequence, st.Fingerprint, nil)
+	// made is when the key of the plan is made: now, or when the stopped make made it
+	made := t
 	if c := due.finishes; c != nil {
 		created, err := planTime(c.Created)
 		if err != nil {
@@ -114,11 +116,8 @@ func makeEncryptionPlan(f *Found, env Env) (*encryptionPlanned, error) {
 		if created.After(t) {
 			return nil, refused(ReasonTimeBeforeKey, "the ceremony time %s is before the key of the stopped make was made (%s): check the clock of this machine", timeText(t), c.Created)
 		}
-		key.Created, key.Finishes = c.Created, &files.FileRef{Path: c.Path, SHA256: c.SHA256}
+		made, key.Created, key.Finishes = created, c.Created, &files.FileRef{Path: c.Path, SHA256: c.SHA256}
 	} else {
-		if err := roomInBackup(st.Certificate, st.CertificateSHA256, t); err != nil {
-			return nil, err
-		}
 		key.Writes = append([]string{encryptionWrites}, key.Writes...)
 	}
 	doc := &encryptionPlanDoc{
@@ -146,6 +145,9 @@ func makeEncryptionPlan(f *Found, env Env) (*encryptionPlanned, error) {
 		doc.Signatures = slices.Clone(x.sigs)
 		doc.LeavesOut = f.leavesOutAfter(x.end)
 	}
+	if err := checkEncryptionRoom(st.Certificate, st.CertificateSHA256, fk, len(doc.Signatures), made, t, key.Finishes == nil); err != nil {
+		return nil, err
+	}
 	doc.Signatures = append(doc.Signatures, encryptionBinding(key, t))
 	for i := range doc.Signatures {
 		doc.Signatures[i].N = int64(i) + 1
@@ -160,11 +162,13 @@ func makeEncryptionPlan(f *Found, env Env) (*encryptionPlanned, error) {
 	return out, nil
 }
 
-// roomInBackup refuses a certificate whose secret block would not fit in a backup, before anything is signed. The key does not exist yet, so a
-// placeholder of the same size is made and thrown away.
-func roomInBackup(cert []byte, digest string, t time.Time) error {
+// checkEncryptionRoom refuses a binding that could not be signed or merged, as a certificate with no room for one more subkey after extension new
+// self-signatures, and, when sealed, a certificate whose secret block would not fit in a backup: before anybody is asked for a passphrase. A finish
+// is not sealed: its backup exists already, with the block inside. The key is new or closed in its backup, so a placeholder of the same size, made
+// at the time made, stands for it and is thrown away. at is the ceremony time.
+func checkEncryptionRoom(cert []byte, digest string, fk *openpgp.ForeignKey, extension int, made, at time.Time, sealed bool) error {
 	fail := func(err error) error {
-		return ownErr(err, "whether a backup of the key would fit could not be found out; nothing was written")
+		return ownErr(err, "whether the new subkey and its backup would fit could not be found out; nothing was written")
 	}
 	held, err := openpgp.ParseHeldDigest(digest)
 	if err != nil {
@@ -175,9 +179,15 @@ func roomInBackup(cert []byte, digest string, t time.Time) error {
 		return fail(err)
 	}
 	defer clear(scalar)
-	sub, err := openpgp.NewEncryptionSubkey(scalar, t)
+	sub, err := openpgp.NewEncryptionSubkey(scalar, made)
 	if err != nil {
 		return fail(err)
+	}
+	if err := encryptionRoom(fk, sub, at, extension); err != nil {
+		return refused(ReasonBindingRefused, "the encryption subkey cannot be bound: %s; nothing was written", errText(err))
+	}
+	if !sealed {
+		return nil
 	}
 	n, err := openpgp.EncryptionSecretBlockMaxLen(cert, held, sub)
 	if err != nil {

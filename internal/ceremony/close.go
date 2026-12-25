@@ -163,6 +163,8 @@ type closeFacts struct {
 	born []closeBirth
 	// sealed is what the look at sealed/cards/ found for a set-up ([standingSealed]), nil for any other plan.
 	sealed *sealedState
+	// backup is what the look at sealed/encryption/ found for a make ([standingBackup]), nil for any other plan.
+	backup *sealedState
 	// temp is what the look at the names under a temporary name found, with the digests of the files.
 	temp tempLook
 }
@@ -196,6 +198,9 @@ func Close(ctx context.Context, in CloseIn) (*CloseDone, error) {
 		if err := sealedRefusal(fsys, insp, name); err != nil {
 			return nil, err
 		}
+		if err := backupRefusal(fsys, insp, name); err != nil {
+			return nil, err
+		}
 		return nil, refused(ReasonHistory, "the history of the bundle does not hold apart from an open attempt, and close never repairs a history; run ritueel check history and read what it says")
 	}
 	st := insp.State
@@ -211,6 +216,11 @@ func Close(ctx context.Context, in CloseIn) (*CloseDone, error) {
 	}
 	if facts.plan.CardSetup != nil {
 		if facts.sealed, err = standingSealed(fsys, insp.Report, facts.plan); err != nil {
+			return nil, err
+		}
+	}
+	if facts.plan.EncryptionKey != nil {
+		if facts.backup, err = standingBackup(fsys, insp.Report, facts.plan); err != nil {
 			return nil, err
 		}
 	}
@@ -382,8 +392,16 @@ func sameShown(fsys fsx.FS, again *history.Inspection, name string, was *closeFa
 	return slices.Equal(t.lines, was.temp.lines) && t.more == was.temp.more && t.trust == was.temp.trust && t.trustUnknown == was.temp.trustUnknown
 }
 
-// sameSealed looks again for the sealed file of a set-up, and says that it is the one that was shown. It is true for any other plan.
+// sameSealed looks again for the sealed file of a set-up or the backup of a make, and says that it is the one that was shown. It is true for any
+// other plan.
 func sameSealed(fsys fsx.FS, again *history.Inspection, plan *files.Plan, was *closeFacts) bool {
+	if was.backup != nil {
+		if again == nil || again.Report == nil || plan.EncryptionKey == nil {
+			return false
+		}
+		backup, err := standingBackup(fsys, again.Report, plan)
+		return err == nil && backup.same(was.backup)
+	}
 	if was.sealed == nil {
 		return true
 	}
@@ -394,18 +412,26 @@ func sameSealed(fsys fsx.FS, again *history.Inspection, plan *files.Plan, was *c
 	return err == nil && sealed.same(was.sealed)
 }
 
-// refs are the files that the closing record lists, never nil: the sealed file of a set-up, or the files of the trust set of a change.
+// refs are the files that the closing record lists, never nil: the sealed file of a set-up, or the files of the trust set of a change, and for a make
+// the backup too, all in the order of their paths.
 func (f *closeFacts) refs() []files.FileRef {
 	if f.sealed != nil {
 		return f.sealed.refs()
 	}
-	return f.set.refs()
+	if f.backup == nil {
+		return f.set.refs()
+	}
+	// "sealed/" comes before "trust/"
+	return append(f.backup.refs(), f.set.refs()...)
 }
 
 // looksAt are the folders that close looks at for temporary names beside its own: for a set-up the folder of the sealed files.
 func (f *closeFacts) looksAt(born []closeBirth) []string {
 	if f.plan.CardSetup != nil {
 		return []string{files.SealedCardsDir}
+	}
+	if f.plan.EncryptionKey != nil {
+		return []string{files.SealedEncryptionDir}
 	}
 	return closeLooksAt(born)
 }
@@ -477,7 +503,7 @@ func readCloseFacts(fsys fsx.FS, name string) (*closeFacts, error) {
 		return nil, damaged("the attempt and the plan of the ceremony do not name the same root")
 	}
 	f.adoption = len(f.plan.Adoption) > 0
-	f.change = len(f.plan.Bindings) > 0
+	f.change = len(f.plan.Bindings) > 0 || f.plan.EncryptionKey != nil
 	f.labels = planLabels(f.plan)
 	read := func(file string, parse func([]byte) error) ([][]byte, bool, error) {
 		lines, partial, err := fsx.ReadJournal(fsys, dir+file)

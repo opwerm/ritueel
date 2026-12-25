@@ -249,6 +249,11 @@ func checkBindingRoom(s *fkSnapshot, p *preparedBinding, back *sigAreas, tbs []b
 	if len(s.subkeys) >= MaxForeignSubkeys {
 		return fail(ErrAdoptionLimit, "the certificate would have more than MaxForeignSubkeys (%d) subkeys", MaxForeignSubkeys)
 	}
+	return checkGrowth(s, bindingGrowth(s, p, back, tbs))
+}
+
+// bindingGrowth is what one new subkey with its binding adds to the certificate of the snapshot, as [checkBindingRoom] charges it.
+func bindingGrowth(s *fkSnapshot, p *preparedBinding, back *sigAreas, tbs []byte) certGrowth {
 	verifs, hashed := 3, 3*int64(len(tbs))
 	if back != nil {
 		backHashed := len(back.fields) + 6
@@ -257,13 +262,13 @@ func checkBindingRoom(s *fkSnapshot, p *preparedBinding, back *sigAreas, tbs []b
 		}
 		verifs, hashed = verifs+1, hashed+2*int64(backHashed)
 	}
-	return checkGrowth(s, certGrowth{
+	return certGrowth{
 		packets: 2,
 		size:    len(wrap(tagSubkey, p.sub.body)) + sigPacketBound(p.spec, s.body[5]),
 		sigs:    1,
 		verifs:  verifs,
 		hashed:  hashed,
-	})
+	}
 }
 
 // MergeBindings adds new subkeys with their bindings to the kept certificate of the adopted key, at its end and in the

@@ -40,15 +40,25 @@ func (p *PlanOut) encryptionWords() []string {
 		lines = append(lines, fmt.Sprintf("follows trust set number %d, whose certificate has the digest %s, and writes trust set number %d", p.Plan.BaseSequence, esc(prefixOf(k.CertificateSHA256)), *p.Plan.TrustSequence))
 	}
 	lines = append(lines,
-		"unlike the other subkeys, this key can be copied: it is made in this program, and a backup of it is kept in the bundle",
-		"whoever has the backup and its passphrase can read what is sent to you")
+		"unlike a key that a card makes, this key can be copied: it is made in this program",
+		"a backup of it is kept in the bundle",
+		"whoever has the backup and its passphrase can read what is sent to you",
+		"no card holds this key yet",
+		"until a later apply has put it on a card, mail to it opens only with the backup",
+		"do not publish the new certificate before that",
+		"after the end date nobody can encrypt to this key; old mail stays readable",
+		"the renewal of this key is not built yet")
 	if k.Finishes == nil {
 		lines = append(lines,
-			"a passphrase of its own locks the backup: you type it twice, at the terminal; do not use the one of your key file",
-			"write that passphrase down, apart from the bundle: without it no further card gets this key",
+			"a passphrase of its own locks the backup: you type it twice, at the terminal",
+			"do not use the one of your key file",
+			"write it down, apart from the bundle: without it this key never reaches a card",
 			"the backup is written and opened with that passphrase before anything public is written")
 	} else {
-		lines = append(lines, "keep that passphrase written down, apart from the bundle: without it no further card gets this key")
+		lines = append(lines,
+			"keep that passphrase written down, apart from the bundle: without it this key never reaches a card",
+			"if you no longer have it, raise encryption_generation in the root file: a new key is made",
+			"no card has the old one")
 	}
 	lines = append(lines,
 		"senders use the newest encryption subkey of your certificate",

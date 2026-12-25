@@ -6,6 +6,7 @@ import (
 
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/keystore/software"
+	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/personalstate"
 	"ritueel.id/ritueel/internal/wanted"
 )
@@ -17,8 +18,12 @@ import (
 // root out as before.
 var planEncryptionKeys = false
 
-// encryptionBlockFits says whether the secret block of a key fits in its backup; a test turns it.
-var encryptionBlockFits = software.EncryptionKeyBlockFits
+// encryptionBlockFits says whether the secret block of a key fits in its backup, and encryptionRoom whether the certificate has room for the
+// subkey; a test turns them.
+var (
+	encryptionBlockFits = software.EncryptionKeyBlockFits
+	encryptionRoom      = openpgp.PlanAdoptedEncryptionSubkey
+)
 
 // changeMakeEncryption is the change of the make of an encryption key. Its object is <root>/encryption.
 const changeMakeEncryption = files.ChangeMakeEncryptionKey
