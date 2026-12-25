@@ -93,11 +93,12 @@ func (r *run) openSealedPIN(path string, data []byte, check func(*software.CardS
 			pin, wrong, err = open(pass)
 			opened = !wrong
 		})
+		if err := r.ctx.Err(); err != nil {
+			pin.Wipe()
+			return apdu.Secret{}, err
+		}
 		if opened {
 			return pin, err
-		}
-		if err := r.ctx.Err(); err != nil {
-			return apdu.Secret{}, err
 		}
 	}
 	if from.ask == nil {
@@ -124,8 +125,10 @@ func (r *run) openSealedPIN(path string, data []byte, check func(*software.CardS
 			clear(pass)
 			return apdu.Secret{}, err
 		}
-		pin, wrong, err := open(pass)
-		clear(pass)
+		pin, wrong, err := func() (apdu.Secret, bool, error) {
+			defer clear(pass) // also when the opening panics
+			return open(pass)
+		}()
 		if !wrong {
 			return pin, err
 		}

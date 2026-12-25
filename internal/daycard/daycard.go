@@ -269,7 +269,11 @@ func (c *Card) unlock(user, admin apdu.Secret) error {
 	}
 	err := c.s.VerifyPIN(openpgpapp.PINAdmin, admin, openpgpapp.PINOptions{})
 	if errors.Is(err, openpgpapp.ErrWrongPIN) {
-		return fmt.Errorf("%w: %w", ErrAdminPINRefused, err)
+		left := -1
+		if t, e := c.s.PINTries(); e == nil {
+			left = t.Admin
+		}
+		return &WrongPINError{Left: left, reason: ErrAdminPINRefused, cause: err}
 	}
 	return err
 }

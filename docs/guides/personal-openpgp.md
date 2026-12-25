@@ -61,7 +61,7 @@ Until the first release, use a test key and a spare card only. A [test key](/ref
 
 You need a test bundle with its adopted key and key directory ([Drill](#drill) says how to make one). You also need a card with an OpenPGP applet, firmware 5.7.4 or newer, and an empty slot for each new key.
 
-1. **Change the two factory PINs.** Use your card maker's tool, for a YubiKey `ykman openpgp access change-pin` and `ykman openpgp access change-admin-pin`. ritueel refuses a factory PIN and never changes a PIN. Keep both in your password manager. The first run of `apply` for the card then [sets a random Admin PIN](/reference/cards/#setting-up-the-admin-pin) and keeps it in a sealed file; it asks for the Admin PIN that you set here. Result: the card has your own user PIN and Admin PIN.
+1. **Change the user PIN.** On a new card, change only the user PIN, with your card maker's tool, for a YubiKey `ykman openpgp access change-pin`. ritueel refuses the factory user PIN and never changes the user PIN. Leave the Admin PIN at the factory value: step 4 replaces it. If you changed it before, have it at hand. Keep the user PIN in your password manager. Result: the card has your own user PIN.
 2. **Write the card file**, `want/cards/day-test.yaml`, with the serial number that `ykman list` shows:
 
    ```yaml
@@ -83,10 +83,13 @@ You need a test bundle with its adopted key and key directory ([Drill](#drill) s
    ```
 
    For an authentication key, write a second delegation with `capability: authenticate`. Result: the wanted files say which keys, on which card.
-4. **Make the plan.** Run `ritueel --dir DIR apply --plan-only --key-dir KEYS`. It needs no card. Read what it says about each slot of the card. For a card that ritueel has not set up, the plan holds the set-up only: run it as in step 5, then make the plan again. Result: a plan and its digest.
-5. **Run it.** Plug in the card. Run `ritueel --dir DIR apply history/<ceremony>/plan.json --key-dir KEYS`. With several cards connected, add `--card-port PORT`; ritueel lists the ports. If it says `card-held`, run `gpgconf --kill scdaemon` and run the command again. Type the first eight characters of the digest, then the passphrase of the key file and the user PIN. ritueel reads the Admin PIN from the sealed file of the card. It asks for the passphrase of that file only when the passphrase of the key file does not open it. A wrong PIN spends a try.
-6. **Touch the card when ritueel asks.** Result: the key is born on the card, its attestation is checked, the request stands in `requests/daily/`, and your primary key binds it. The new certificate is in the newest trust set.
-7. **Check.** Run `ritueel --dir DIR check history`. Then follow the next steps that `apply` printed.
+4. **Set up the card.** ritueel [sets a random Admin PIN](/reference/cards/#setting-up-the-admin-pin) on the card once and keeps it in a sealed file, in a ceremony of its own. Plug in the card. Run `ritueel --dir DIR apply --plan-only`, then `ritueel --dir DIR apply history/<ceremony>/plan.json`, with no `--key-dir`. Type the first eight characters of the digest. Type a new passphrase for the sealed file, twice; prefer the passphrase of your key file. Then type the Admin PIN that the card has now, or press Enter alone for the factory PIN. A wrong PIN spends a try. Then commit the bundle and back it up: the sealed file is the only copy of the new PIN. Result: the card has a random Admin PIN, sealed in `sealed/cards/`.
+5. **Make the plan of the key.** Run `ritueel --dir DIR apply --plan-only --key-dir KEYS`. It needs no card. Read what it says about each slot of the card. Result: a plan and its digest.
+6. **Run it.** Plug in the card. Run `ritueel --dir DIR apply history/<ceremony>/plan.json --key-dir KEYS`. Type the first eight characters of the digest, then the passphrase of the key file, then the user PIN. ritueel reads the Admin PIN from the sealed file. It asks for the passphrase of that file only when the passphrase of the key file does not open it. A wrong PIN spends a try.
+7. **Touch the card when ritueel asks.** Result: the key is born on the card, its attestation is checked, the request stands in `requests/daily/`, and your primary key binds it. The new certificate is in the newest trust set.
+8. **Check.** Run `ritueel --dir DIR check history`. Then follow the next steps that `apply` printed.
+
+In steps 4 and 6, with several cards connected, add `--card-port PORT`; ritueel lists the ports. If it says `card-held`, run `gpgconf --kill scdaemon` and run the command again.
 
 **If a run stops or is killed**, unplug the card first: it may stay verified until it loses power. Then run `ritueel status`, which gives the name of the ceremony, and `ritueel close NAME --reason "<why>"`. Then make a plan and run it again. A request that stands is bound with no new key, so do not rename its delegation. A half-made key on the card is named in the new plan and replaced.
 

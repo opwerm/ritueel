@@ -306,7 +306,7 @@ The new end is `valid_until` of the root file, when that day covers the new subk
 | 3 | `plan-too-old` | The plan is more than 24 hours old. |
 | 3 | `plan-version`, `plan-used`, `clock-behind` | As for any saved plan ([the ceremony files](/reference/ceremony-record/#the-plan-digest-and-the-confirmation)). |
 | 4 | `key-dir`, `key-file` | The key directory is missing, is not a folder or lies in the bundle or its work tree (`key-dir`); or it does not hold the key file of the adopted key, or that file is not usable (`key-file`). |
-| 4 | `wrong-passphrase` | The passphrase did not open the key file, or the file is damaged. A terminal allows three tries; a descriptor one. |
+| 4 | `wrong-passphrase` | The passphrase did not open the key file or the sealed file of the card, or that file is damaged. A terminal allows three tries for each file; a descriptor gives one passphrase. |
 
 A stop after the attempt was written has exit code 1 and leaves an open attempt, which `apply` refuses (`unfinished-ceremony`). `ritueel close CEREMONY --reason "<why>"` settles it wherever the run stopped. A trust set that stands is listed in the closing record and is closed: it is not trust, and its number is not used again ([the hash chain](/reference/ceremony-record/#the-hash-chain)). Then run `ritueel apply` again, in the same bundle and with the same key directory. The stopped run may have made a binding that no finished ceremony records. It is a public signature by the key over the same subkey, and the journal shows it.
 

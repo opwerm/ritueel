@@ -1,6 +1,7 @@
 package ceremony_test
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -15,7 +16,10 @@ import (
 
 // The tests of the Admin PIN of a run in which a card makes keys: it is read from the sealed file of the card. Their names hold SealedPIN.
 
-const cdSealedPass = "another passphrase for the sealed file"
+const (
+	cdSealedPass = "another passphrase for the sealed file"
+	cdWrongPass  = "not the passphrase of it"
+)
 
 // cdOwn is cdOne with a sealed file that another passphrase than the one of the key file opens.
 func cdOwn(t *testing.T) (*cgW, *cdCard) {
@@ -91,7 +95,7 @@ func TestTheSealedPINNeedsNoTerminalWhenTheKeyPassphraseOpensIt(t *testing.T) {
 func TestTheSealedPINFileWithItsOwnPassphraseIsAskedFor(t *testing.T) {
 	t.Parallel()
 	w, k := cdOwn(t)
-	k.sealed = []string{"not the passphrase of it", cdSealedPass}
+	k.sealed = []string{cdWrongPass, cdSealedPass}
 	path := w.cdPath()
 	w.mustRun()
 	w.bound("after the run", k, cdSlotOne)
@@ -117,12 +121,13 @@ func (w *cgW) cdRefused(what string, k *cdCard, p *ceremony.PlanOut, err error, 
 	if cdVerifies(k) != 0 || k.asks != 0 {
 		w.t.Errorf("%s: %d PINs sent, the user PIN asked %d times", what, cdVerifies(k), k.asks)
 	}
+	w.noPINs(err)
 }
 
 func TestThreeWrongPassphrasesOfTheSealedPINStopBeforeTheAttempt(t *testing.T) {
 	t.Parallel()
 	w, k := cdOwn(t)
-	k.sealed = []string{"not the passphrase of it"}
+	k.sealed = []string{cdWrongPass}
 	p, found := w.mustPlan()
 	_, err := w.run(p, found)
 	w.cdRefused("three wrong", k, p, err, "wrong-passphrase", "did not open the sealed file "+w.cdPath())
@@ -222,30 +227,63 @@ func cdFlip(t *testing.T, full string) {
 
 func TestACardThatRefusesTheSealedPINGetsItOnce(t *testing.T) {
 	t.Parallel()
-	w := cgNew(t)
-	w.cbWant("daily", "sign", "on", "day", "0"+cbSerial)
-	k := cdNewCard(t, w.now, openpgpcardtest.Options{AdminPIN: "set-with-another-tool"})
-	w.ride = k.inputs
-	path := w.cdPath()
+	for name, x := range map[string]struct {
+		before byte // the tries of the Admin PIN before the run
+		words  []string
+		lacks  string
+	}{
+		"three tries": {before: 3, words: []string{"tries of its Admin PIN left: 2, and a set-up needs 2; raise"}, lacks: "gives them back"},
+		"two tries":   {before: 2, words: []string{"tries of its Admin PIN left: 1, and a set-up needs 2: ", "used once with another tool (gpg or ykman) gives them back", "; then raise"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := cgNew(t)
+			w.cbWant("daily", "sign", "on", "day", "0"+cbSerial)
+			k := cdNewCard(t, w.now, openpgpcardtest.Options{AdminPIN: "set-with-another-tool"})
+			k.card.SetTries(3, 0, x.before)
+			w.ride = k.inputs
+			path := w.cdPath()
+			p, found := w.mustPlan()
+			_, err := w.run(p, found)
+			w.nothingWritten("refused", p, err)
+			cgRefused(t, "refused", err, "wrong-pin")
+			var backend *ceremony.BackendError
+			if !errors.As(err, &backend) {
+				t.Fatalf("not a refusal of the card (exit code 4): %v", err)
+			}
+			words := append([]string{"does not have the Admin PIN of the sealed file " + path, "another tool", "another bundle", "was reset",
+				"do not run this apply again: it sends the same PIN and spends another try", "raise admin_pin_generation in the card file of day and run apply",
+				"which PIN the card has"}, x.words...)
+			for _, s := range words {
+				if !strings.Contains(err.Error(), s) {
+					t.Errorf("the text lacks %q: %v", s, err)
+				}
+			}
+			if x.lacks != "" && strings.Contains(err.Error(), x.lacks) {
+				t.Errorf("the text holds %q: %v", x.lacks, err)
+			}
+			if cdAdminSent(k) != 1 || cdTries(t, k).Admin != int(x.before)-1 || k.asks != 1 || k.wire.Closed() != 1 {
+				t.Errorf("sent %d times, tries %+v, asked %d, closed %d", cdAdminSent(k), cdTries(t, k), k.asks, k.wire.Closed())
+			}
+			for _, c := range k.card.Log() {
+				if c.INS == 0x47 || c.INS == 0xDA || c.INS == 0x24 {
+					t.Errorf("the card was written after the check: %v", c)
+				}
+			}
+			w.noPINs(err)
+		})
+	}
+}
+
+func TestARunCancelledWhileTheUserPINIsTypedSendsNoSealedPIN(t *testing.T) {
+	t.Parallel()
+	w, k := cdOne(t)
+	k.pinHook = w.cancel
 	p, found := w.mustPlan()
 	_, err := w.run(p, found)
-	w.nothingWritten("refused", p, err)
-	cgRefused(t, "refused", err, "wrong-pin")
-	var backend *ceremony.BackendError
-	if !errors.As(err, &backend) {
-		t.Errorf("not a refusal of the card (exit code 4): %v", err)
+	w.nothingWritten("cancelled", p, err)
+	if !errors.Is(err, context.Canceled) || cdVerifies(k) != 0 {
+		t.Errorf("got %v, %d PINs sent", err, cdVerifies(k))
 	}
-	for _, s := range []string{"does not have the Admin PIN of the sealed file " + path, "another tool", "another bundle", "was reset", "raise admin_pin_generation in the card file of day and run apply", "which PIN the card has"} {
-		if err == nil || !strings.Contains(err.Error(), s) {
-			t.Errorf("the text lacks %q: %v", s, err)
-		}
-	}
-	if cdAdminSent(k) != 1 || cdTries(t, k).Admin != 2 || k.asks != 1 || k.wire.Closed() != 1 {
-		t.Errorf("sent %d times, tries %+v, asked %d, closed %d", cdAdminSent(k), cdTries(t, k), k.asks, k.wire.Closed())
-	}
-	for _, c := range k.card.Log() {
-		if c.INS == 0x47 || c.INS == 0xDA || c.INS == 0x24 {
-			t.Errorf("the card was written after the check: %v", c)
-		}
-	}
+	w.noPINs(err)
 }

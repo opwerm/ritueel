@@ -85,6 +85,41 @@ func TestSessionAsksTheInnerSourceOncePerRememberedRole(t *testing.T) {
 	}
 }
 
+func TestSessionTryWithNothingRememberedDoesNothingAndAsksNothing(t *testing.T) {
+	in := newScript()
+	s := mustSession(t, in, ZeroIsRemembered)
+	if s.Try(KeyFile, func([]byte) { t.Error("fn was called") }) || len(in.asked) != 0 {
+		t.Errorf("something was tried, %d asks", len(in.asked))
+	}
+}
+
+func TestSessionTryClearsTheCopyAfterTheFunction(t *testing.T) {
+	s := mustSession(t, newScript(), ZeroIsRemembered)
+	got, err := s.Passphrase(context.Background(), Purpose{Role: KeyFile})
+	if err != nil {
+		t.Fatal(err)
+	}
+	clear(got)
+	for _, panics := range []bool{false, true} {
+		var held []byte
+		func() {
+			defer func() { _ = recover() }()
+			s.Try(KeyFile, func(pass []byte) {
+				if string(pass) != sessOpen {
+					t.Errorf("tried %q", pass)
+				}
+				held = pass
+				if panics {
+					panic("in fn")
+				}
+			})
+		}()
+		if len(held) == 0 || string(held) != string(make([]byte, len(held))) {
+			t.Errorf("panics %v: the copy was not cleared", panics)
+		}
+	}
+}
+
 func TestSessionHandsOutACopyEveryTime(t *testing.T) {
 	ctx := context.Background()
 	s := mustSession(t, newScript(), ZeroPassesThrough)

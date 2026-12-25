@@ -250,7 +250,7 @@ The path is `sealed/cards/NAME-<8 hex>.age`: the card file's name and the first 
 
 It opens with a passphrase that you type twice. It is not opened through the key file, and a set-up needs no key file and no `--key-dir`. Prefer the passphrase that you already use for the key file or the backup. The file has no recovery key.
 
-A set-up takes this passphrase from a terminal only, and refuses `--passphrase-fd`. At a key ceremony, the passphrase from `--passphrase-fd` is tried on the file. If it does not open it and there is no terminal, the run stops before anything is written.
+A set-up takes this passphrase from a terminal only, and refuses `--passphrase-fd`. A run with a card always needs a terminal. At a key ceremony, the passphrase of the key file is tried on this file, also one from `--passphrase-fd`. If it does not open it, the passphrase of this file is asked.
 
 The content is one canonical JSON object, strictly read:
 
@@ -323,7 +323,7 @@ At a key ceremony, a file that is lost or changed before the run fails the check
 1. Find the newest `history/*/record.json` that lists `sealed/cards/NAME-`. A newer closing record that lists one may hold the current file.
 2. Check the file with `sha256sum` against that record.
 3. Run `age -d FILE` and type the passphrase. The `value` of `admin-pin` is the PIN. It shows on your screen: do not send it to a file or a log.
-4. Use it with `ykman openpgp access change-admin-pin` or `unblock-pin`, or with `gpg --card-edit`.
+4. Use it to unblock the user PIN, with `ykman openpgp access unblock-pin` or `gpg --card-edit`. If you change the Admin PIN by hand, the sealed file is useless. Then the card needs a new set-up: raise `admin_pin_generation` and run `apply`, which asks which PIN the card has.
 
 ### If the file or the passphrase is lost
 
