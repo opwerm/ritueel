@@ -97,7 +97,7 @@ When both are true, set up a second way in, such as a key on a second card, and 
   echo "$SSH_AUTH_SOCK"
   ```
 
-- **The PIN is blocked.** Three wrong tries block it. Do not guess. The Admin PIN of the card unblocks it. When ritueel set that PIN, [open its sealed file by hand](/reference/cards/#open-a-sealed-file-by-hand).
+- **The PIN is blocked.** Three wrong tries block it. Do not guess. The Admin PIN of the card unblocks it. When ritueel set that PIN, [open its sealed file by hand](../reference/cards.md#open-a-sealed-file-by-hand).
 - **The card is lost or stolen.** Remove its public key from every server first. Then [revoke](../learn/revoke.md) the subkey. The list of keys on a server does not read an OpenPGP revocation.
 
 For a team with many servers, a list of keys on each server is the wrong shape. Read [how SSH decides who may log in](../learn/chain-ssh.md).
