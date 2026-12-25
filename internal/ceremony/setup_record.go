@@ -63,8 +63,8 @@ func (s *setupRun) recordSetup() (*Done, error) {
 	return done, nil
 }
 
-// closeSetupJournals closes the two journals and reads them back: a set-up writes no line in either.
-func (s *setupRun) closeSetupJournals() error {
+// closeSetupJournals closes the two journals and reads them back: a set-up and a load write no line in either.
+func (s *run) closeSetupJournals() error {
 	if err := s.folder.End(); err != nil {
 		return err
 	}
@@ -74,7 +74,7 @@ func (s *setupRun) closeSetupJournals() error {
 			return err
 		}
 		if len(lines) != 0 || len(partial) != 0 {
-			return ownf("%s is not empty, and a set-up makes no key and signs nothing", name)
+			return ownf("%s is not empty, and a set-up or a load makes no key and signs nothing", name)
 		}
 	}
 	return nil

@@ -127,8 +127,8 @@ func (s *setupRun) attemptAndSet() (*Done, error) {
 	return s.recordSetup()
 }
 
-// lookAgainSetup is [run.lookAgain] for a plan with no root and no trust set: no other attempt is open and the history did not move.
-func (s *setupRun) lookAgainSetup() error {
+// lookAgainSetup is [run.lookAgain] for a plan with no root and no trust set, a set-up or a load: no other attempt is open and the history did not move.
+func (s *run) lookAgainSetup() error {
 	insp, err := history.Inspect(s.ctx, s.in.Writer.FS)
 	if err != nil {
 		return err

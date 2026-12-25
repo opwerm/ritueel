@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/wanted"
@@ -34,6 +35,18 @@ func EncryptionHasNoRoom(t testing.TB) {
 		return openpgp.ErrAdoptionLimit
 	}
 	t.Cleanup(func() { encryptionRoom = was })
+}
+
+// PlanLoadAtCount plans the load of a Found again as for a history that holds count loads of cards.
+func PlanLoadAtCount(f *Found, count int) error {
+	f.Facts.LoadCount = count
+	return planLoad(f, []dueLoad{*f.load})
+}
+
+// ReadLoadBackup is the read of a backup by the run of a load. A run finds a fault of a completed make's backup in the history before it reads it.
+func ReadLoadBackup(w *fsx.Writer, f files.FileRef) error {
+	_, err := (&loadRun{run: &run{in: RunIn{Writer: w}}}).readBackup(f)
+	return err
 }
 
 // PlanEncryptionAgain is the step of a run that makes the plan of a saved one again, for the plan of a make: copies are the wanted files that the

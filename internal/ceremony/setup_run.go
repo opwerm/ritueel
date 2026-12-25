@@ -214,7 +214,7 @@ func (s *setupRun) judgeSetup() error {
 }
 
 // setupCopies takes the copies of the wanted files, holds them to the plan and returns the settings.
-func (s *setupRun) setupCopies() (*wanted.Settings, error) {
+func (s *run) setupCopies() (*wanted.Settings, error) {
 	folder, err := NewFolder(s.in.Writer, s.plan.Name)
 	if err != nil {
 		return nil, err
@@ -442,7 +442,7 @@ func setupPINError(err error) error {
 }
 
 // wroteOnlyThePlan ends a refusal of a direct apply after its plan folder was written.
-func (s *setupRun) wroteOnlyThePlan(msg string) string {
+func (s *run) wroteOnlyThePlan(msg string) string {
 	return strings.TrimSuffix(msg, "; nothing was written") + "; this run wrote the plan folder history/" + jsonset.EscapeExact(s.plan.Name) +
 		" before it found this, and wrote no attempt and did not change the card"
 }

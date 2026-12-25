@@ -230,6 +230,9 @@ func (f *closeFacts) wayOn(way *closeWay) []string {
 	if f.sealed != nil {
 		return f.setupWayOn(way)
 	}
+	if f.loads() {
+		return loadWayOn(way)
+	}
 	if !f.change {
 		return wayOn(f.adoption, way)
 	}

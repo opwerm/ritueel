@@ -122,6 +122,8 @@ type Finding struct {
 	DaysLeft  *int
 	// SetupCard is the card of an open attempt of a set-up of a card, and "" for every other finding.
 	SetupCard string
+	// LoadCard is the card of an open attempt of a load of an encryption key, and "" for every other finding.
+	LoadCard string
 }
 
 // Waiting is a set-up of a card that stopped, was closed and waits to be finished: a fact, not a finding.
@@ -189,6 +191,8 @@ type Result struct {
 	Closed []Closed
 	// Waiting are the closed set-ups of cards that wait to be finished, in the order of the card names. They are facts.
 	Waiting []Waiting
+	// Cards say of each card whether it holds the current encryption key, in the order of the card names. They are facts.
+	Cards []CardKey
 	// Findings are the findings, highest level first.
 	Findings []Finding
 	// Info are the information lines, in a fixed order.
@@ -216,6 +220,8 @@ type Input struct {
 	ReportsUnreadable bool
 	// Setups names the card of each open attempt that is of a set-up of a card, by the folder of the ceremony.
 	Setups map[string]string
+	// Loads names the card of each open attempt that is of a load of an encryption key, by the folder of the ceremony.
+	Loads map[string]string
 }
 
 // Run reads the bundle that fsys reads and judges it at the time now. It writes nothing. A fault of the run (a read that failed, a
@@ -235,9 +241,9 @@ func Run(ctx context.Context, fsys fsx.FS, now time.Time) (*Result, error) {
 	}
 	switch {
 	case in.State != nil:
-		in.Setups = openSetups(fsys, in.State.Unfinished)
+		in.Setups, in.Loads = openCards(fsys, in.State.Unfinished)
 	case in.Err != nil:
-		in.Setups = openSetups(fsys, in.Err.Unverified.Unfinished)
+		in.Setups, in.Loads = openCards(fsys, in.Err.Unverified.Unfinished)
 	}
 	return Judge(in, now)
 }
@@ -245,10 +251,10 @@ func Run(ctx context.Context, fsys fsx.FS, now time.Time) (*Result, error) {
 // maxSetupsLooked is the most open attempts whose plans are read to say that they are set-ups of cards.
 const maxSetupsLooked = 8
 
-// openSetups reads the plan of each open attempt, and names the card of each that is the set-up of a card. An attempt that cannot be read, or whose
-// plan is not the one that it names, is left out: the words of a plain attempt are then said for it.
-func openSetups(fsys fsx.FS, folders []string) map[string]string {
-	out := map[string]string{}
+// openCards reads the plan of each open attempt, and names the card of each that is the set-up of a card, and of each that is a load of an encryption
+// key. An attempt that cannot be read, or whose plan is not the one that it names, is left out: the words of a plain attempt are then said for it.
+func openCards(fsys fsx.FS, folders []string) (setups, loads map[string]string) {
+	setups, loads = map[string]string{}, map[string]string{}
 	for _, folder := range folders[:min(len(folders), maxSetupsLooked)] {
 		b, err := fsx.ReadFile(fsys, "history/"+folder+"/"+files.AttemptFile)
 		if err != nil {
@@ -261,11 +267,15 @@ func openSetups(fsys fsx.FS, folders []string) map[string]string {
 		if b, err = fsx.ReadFile(fsys, "history/"+folder+"/"+files.PlanFile); err != nil || files.Digest(b) != attempt.PlanSHA256 {
 			continue
 		}
-		if plan, err := files.ReadPlan(b); err == nil && plan.CardSetup != nil {
-			out[folder] = plan.CardSetup.Card
+		switch plan, err := files.ReadPlan(b); {
+		case err != nil:
+		case plan.CardSetup != nil:
+			setups[folder] = plan.CardSetup.Card
+		case plan.CardLoad != nil:
+			loads[folder] = plan.CardLoad.Card
 		}
 	}
-	return out
+	return setups, loads
 }
 
 // waitingSetups are the cards whose sealed files only closing records list: their set-ups stopped and wait to be finished.
@@ -346,6 +356,7 @@ func Judge(in Input, now time.Time) (*Result, error) {
 	for _, n := range names {
 		res.add(Critical, KindAttempt, jsonset.Escape(n), nil, time.Time{})
 		res.Findings[len(res.Findings)-1].SetupCard = in.Setups[n]
+		res.Findings[len(res.Findings)-1].LoadCard = in.Loads[n]
 	}
 	if st := in.State; st != nil {
 		// A clock before the adoption cannot judge a date: the facts, the attempts and what needs no date stay.
@@ -356,6 +367,7 @@ func Judge(in Input, now time.Time) (*Result, error) {
 		if err := res.judgeKey(st, now, dated); err != nil {
 			return nil, err
 		}
+		res.judgeCards(st)
 		switch {
 		case in.ReportsUnreadable:
 			res.add(Notice, KindDrill, NameDrillsUnreadable, nil, time.Time{})
