@@ -135,11 +135,14 @@ func TestAStandingRequestIsBoundAndNoKeyIsMade(t *testing.T) {
 	w := cgNew(t)
 	r := w.request("daily", "sign")
 	before, _ := w.mustPlan()
-	// the same delegation with touch: the request stands, so nothing is made
+	// the same delegation with touch: the key of the request is in a file, which shows no touch, so it is refused and no key is made in its place
 	w.cbWant("daily", "sign", "on", "day-daily", cbCardSerialOf(t, w, "day-daily"))
+	_, _, err := w.plan()
+	cgRefused(t, "a key in a file where a touch is asked for", err, ceremony.ReasonRequestRefused)
+	w.delegation("daily", "sign")
 	p, _ := w.mustPlan()
 	if p.MakesKeys() || p.Bindings.Subkeys[0].Fingerprint != r.Fingerprint || p.Bindings.CardSerial != "" || p.Plan.Touches != 0 {
-		t.Errorf("a standing request with touch: %+v", p.Bindings)
+		t.Errorf("a standing request: %+v", p.Bindings)
 	}
 	if bytes.Contains(p.JSON, []byte(`"births"`)) || bytes.Contains(p.JSON, []byte(`"derived"`)) || bytes.Contains(before.JSON, []byte(`"card_serial"`)) {
 		t.Errorf("a plan with no birth has the members of one: %s", p.JSON)
