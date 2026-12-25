@@ -28,8 +28,11 @@
 // notes of this repository give what was measured on real cards:
 //
 //   - firmware 5.8.0 with application version 3.4;
-//   - a missed touch comes back after about 15 seconds; for a decipher the word is 6600, and the session still
-//     answers (M25);
+//   - a missed touch comes back after about 15 seconds; for a signature and a decipher the word is 6600, and
+//     after a decipher the session still answers (M25);
+//   - a load into the decryption slot is taken in the short form, with the private key alone and no
+//     import-format byte in the attributes (M20);
+//   - a loaded X25519 key is taken clamped and not clamped, and the card gives its public key (M23);
 //   - about four signatures a second, so that one takes 250 ms;
 //   - the attestation command 80 FB 01 00 works after the user PIN was verified;
 //   - on firmware 5.2.6, a read of the algorithm attributes, the fingerprints or the generation times alone
@@ -39,7 +42,8 @@
 //
 // # What is assumed
 //
-// Each line is something that only a real card can confirm. The code names the line where it uses it.
+// Each line is something that only a real card can confirm; where a line says "measured", that part is
+// confirmed. The code names the line where it uses it.
 //
 //	M1   The answer to reset: the 23 bytes of a YubiKey 5 over USB.
 //	M2   The application identifier holds the serial number that the maker prints on the card, as eight
@@ -70,17 +74,19 @@
 //	M18  A write of the attributes of a slot that holds a key deletes the key, its fingerprint and its time.
 //	M19  A GET RESPONSE with nothing left to give is 6985.
 //	M20  A load is taken with the extended header list in the short form B8 00 and the private key alone,
-//	     into a slot whose attributes name X25519 with no import-format byte. It needs the Admin PIN.
-//	     Another list, or other attributes, is 6A80.
+//	     into a slot whose attributes name X25519 with no import-format byte (measured). Assumed: it needs
+//	     the Admin PIN, and another list, or other attributes, is 6A80.
 //	M21  A load writes no fingerprint and no generation time and leaves those that were there, as the
 //	     specification says of the fingerprint (section 4.4.3.12). The key information says "imported".
 //	M22  A load takes the certificate of the slot away.
 //	M23  The 32 bytes of a loaded X25519 key are big-endian, the reverse of RFC 7748 (yubikit does so). The
-//	     card takes them as they are, not clamped, and gives the public key that RFC 7748 computes.
+//	     card takes them as they are, clamped or not, and gives the public key that RFC 7748 computes
+//	     (measured).
 //	M24  With the option AddsFF only: a card adds the import-format byte FF to X25519 attributes at every
 //	     write, and still takes the private key alone. No real card has shown whether one adds the byte.
-//	M25  A signature or an authentication that nobody touches is 6600, as measured for a decipher and as the
-//	     card specification says (section 4.4.3.6). [Options.MissedTouchAsSecurity] makes it 6982.
+//	M25  A signature or an authentication that nobody touches is 6600, as the card specification says
+//	     (section 4.4.3.6). It is measured for a signature and a decipher, assumed for an authentication.
+//	     [Options.MissedTouchAsSecurity] makes it 6982.
 //
 // The attestation certificates are the model's own. They chain to no maker, and they hold the basic
 // constraints only, because the encoding of the maker's extensions is not measured.
