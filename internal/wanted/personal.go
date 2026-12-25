@@ -27,6 +27,10 @@ const tooManyDelegations = "a personal bundle holds at most 16 delegation files"
 // that it names has a card file, is of the kind day-to-day (and, when the root is a test root, of the kind rehearsal
 // and no other) and has the application openpgp. The person of ritueel.yaml is the one primary user ID, so a user ID of the user IDs
 // file is not the person's own, and in particular does not retire it.
+//
+// A key of the role published or standby has no day of expiry. Its card file lists piv and has a row free, its
+// serial is in no other card file, and the card is of the kind root (rehearsal for a test root). Each address of
+// its user_ids is that of one user ID, of person or of the user IDs file, with the test mark only on a test root.
 func CheckPersonal(s *Settings, roots []*Root, delegations []*Delegation, cards []*Card, userIDs *UserIDs, now time.Time) error {
 	if now.IsZero() && s.Valid() && s.Personal && s.Person != nil {
 		return errorf(SettingsPath, 0, "there is no clock: the time to judge the keys against was not given")
@@ -56,7 +60,7 @@ func checkPersonal(s *Settings, roots []*Root, delegations []*Delegation, cards 
 		return err
 	}
 	if userIDs == nil {
-		return nil
+		return checkBornKeys(root, s.Person, nil, cards)
 	}
 	if !userIDs.Valid() {
 		return errorf(UserIDsPath, 0, "the user IDs were not made by the reader")
@@ -70,7 +74,7 @@ func checkPersonal(s *Settings, roots []*Root, delegations []*Delegation, cards 
 			return errorf(UserIDsPath, 0, fmt.Sprintf("user_ids[%d] is the user ID of person in %s, which is always the primary user ID: write only further ones", i+1, SettingsPath))
 		}
 	}
-	return nil
+	return checkBornKeys(root, s.Person, userIDs.entries, cards)
 }
 
 // personalRoot returns the one root of a personal bundle after judging it and its keys, the day of each with dayProblem.
@@ -98,6 +102,9 @@ func personalRoot(roots []*Root, dayProblem func(Key) string) (*Root, error) {
 		return nil, errorf(root.File.Path, 0, fmt.Sprintf("a root file of a personal bundle needs the member keys, with 1 to %d entries", MaxKeys))
 	}
 	for i, k := range root.keys {
+		if k.born() {
+			continue // it has no day of expiry before its birth
+		}
 		if why := dayProblem(k); why != "" {
 			return nil, errorf(root.File.Path, k.line, fmt.Sprintf("keys[%d]: %s", i+1, why))
 		}
