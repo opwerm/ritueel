@@ -134,6 +134,15 @@
 // content also passes through the buffer of the age reader and writer, as a key does, and this
 // package cannot clear that either.
 //
+// # The backup file of an encryption key
+//
+// [SealEncryptionKey] and [OpenEncryptionKey] keep the private half of a person's OpenPGP
+// encryption subkey in an age file of the same header and work factor. Its content is canonical
+// JSON of version 1, read strictly: the scalar, and the block that GnuPG imports, which must hold
+// the same key. [EncryptionKeyPath] names the file by the fingerprint of the subkey and the digest
+// of the bytes. These functions read and write no file. No command uses them yet. The block passes
+// through a string of the JSON step, which this package cannot clear.
+//
 // # Secrets in memory
 //
 // Go does not promise that a secret that was in memory is cleared. The package clears the byte
