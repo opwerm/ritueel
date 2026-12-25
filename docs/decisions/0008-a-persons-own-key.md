@@ -34,7 +34,7 @@
 21. The person's active primary is the published key. The standby binds no daily key and is not published.
 22. The adopted primary's certification of each new primary is inside the new public certificate and also in a file of its own under `vouches/` ([record 0007](0007-changing-and-losing-a-root.md), rule 7).
 23. The overlap of this change is six months, written as the wanted end date ([record 0007](0007-changing-and-losing-a-root.md), rule 5); ritueel does not fill it in. Then the adopted primary ends by publishing its "superseded" revocation, made long before, and not by expiry. It retires only when rule 8 of record 0007 is met.
-24. Where the birth ceremony runs is decided before any real root card is used. The last rehearsal before that uses two rehearsal cards.
+24. The birth ceremony of rule 19 runs on the holder's workstation, once. This is an exception to [record 0005](0005-a-ceremony-and-where-it-runs.md), rule 22, for this ceremony only: the adopted key can be copied, and it signs there. No real root card is used before a rehearsal with two rehearsal cards has passed.
 
 ## Why
 
@@ -49,6 +49,7 @@
 - The software primary can be copied: the guide must teach two copies, and the drill checks one.
 - Replacing a software primary costs every contact; the guide must say so first.
 - Stage two needs two root cards and new day-to-day cards, and the old cards stay in keeping.
+- During the birth ceremony the adopted key is open on a networked computer. A program that controls the workstation then could copy it, and could sign with it until it ends (rule 24).
 - The encryption subkey exists outside the card.
 - ritueel owns the command layer for the card's OpenPGP application and the attestation bundle, and keeps both.
 - Every subkey is renewed yearly, with the advisory review at the same ceremony.
@@ -59,6 +60,7 @@
 - **Adopt the key and keep it forever, with no expiry.** It is the least work, but a copyable key with no end is what the three-year rule exists to prevent.
 - **The primary on a card.** It cannot be copied, but a card has no backup and a lost primary is a lost identity; stage two answers it with a standby primary.
 - **The primary in 1Password or the system keyring.** It is convenient, but whoever unlocks the vault, or any program of the user once the keyring is unlocked, has the master key.
+- **The birth ceremony in the offline system.** The adopted key would never be open on a networked computer. It needs a boot stick that is prepared and rehearsed first, for one ceremony; after it the new keys cannot be copied.
 - **Let the adopted primary expire instead of publishing its revocation.** No act is needed, but an expiry does not say that the key was replaced.
 - **Wipe the old cards for the new daily keys.** Fewer cards to buy, but the old keys on them are gone.
 - **A separate tool for personal keys.** Each tool is smaller, but the ceremony, the ceremony records and the checks are written twice.
@@ -84,7 +86,6 @@
 
 - **Not yet proven.** That ritueel's own layer for the card's OpenPGP application (rule 13) handles a missed touch on an authentication, and the fixed touch setting, on a real card with firmware 5.8, on the transport that atoom's driver gives. Making, using and attesting signing, authentication and encryption keys worked there on a rehearsal card on 2026-12-24. On 2026-12-25 the layer changed both factory PINs there, and `apply` made and bound a signing and an authentication key with touch off, and with touch on. The same day a touch worked for a decipher, and the layer loaded an X25519 key ([the measurements](../research/yubikey-openpgp-touch-and-x25519-load-2026-12-25.md)) ([#18](https://github.com/truvity/ritueel/issues/18)).
 - **Not yet proven.** Stage two (rules 19 to 24) is not built (M3, after the card proofs): each new primary is born in the personal bundle's row of its root card, and both are keys of the person's one OpenPGP root ([record 0001](0001-what-ritueel-is.md), rule 29) ([#204](https://github.com/truvity/ritueel/issues/204)).
-- **Proposed.** Where the birth ceremony of rule 19 runs, in the offline system or on a workstation, is open (rule 24). The adopted key signs there, and [record 0005](0005-a-ceremony-and-where-it-runs.md), rule 22, uses a key that can be copied only in the offline system ([#204](https://github.com/truvity/ritueel/issues/204)).
 - **Proposed.** Which state of [record 0007](0007-changing-and-losing-a-root.md), rule 3, the standby of rule 21 has, and whether the encryption subkey under the published primary is new or the present one, are open ([#204](https://github.com/truvity/ritueel/issues/204)).
 - **Not yet proven.** That the encryption subkey of rule 10 is X25519: one test with mail tools of correspondents, and decryption by GnuPG through the card. The card took a key that the layer loaded, and deciphered as the software did ([measured 2026-12-25](../research/yubikey-openpgp-touch-and-x25519-load-2026-12-25.md)); `apply` does not load a key yet ([#18](https://github.com/truvity/ritueel/issues/18)).
 - **Proposed.** The plan certifies the new user ID, makes it primary and revokes the old one (rule 16); non-ASCII characters show as U+XXXX; the list of next steps ends with publishing ([#18](https://github.com/truvity/ritueel/issues/18)).

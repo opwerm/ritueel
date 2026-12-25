@@ -172,7 +172,7 @@ Not built. [Record 0008](../decisions/0008-a-persons-own-key.md), rules 19 to 24
 2. New daily keys are made under the published primary, on new day-to-day cards. The old cards are kept and never wiped.
 3. After six months of overlap, and once each capability is bound under the published primary, the adopted primary publishes its "superseded" revocation.
 
-The trust set then holds the certificate of each primary and the vouch files. Where the first step runs is open, and no real root card is used before it is decided. The last rehearsal uses two rehearsal cards.
+The trust set then holds the certificate of each primary and the vouch files. The first step runs on the workstation, once, as an exception to the rule that a key that can be copied is used only in the offline system. No real root card is used before a rehearsal with two rehearsal cards has passed.
 
 ### A test key
 
