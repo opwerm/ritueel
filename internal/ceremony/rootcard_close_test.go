@@ -352,7 +352,8 @@ func TestRootCardsThatWaitAreNamedBesideOtherWork(t *testing.T) {
 	w.rcCard("root-b", "202", "other_rows: [3]\n")
 	w.request("laptop", "sign")
 	found := w.suFind()
-	if !found.Binds() || len(found.Notes) != 2 {
+	// two notes of the adoptions, and two of the birth of main keys that waits for them
+	if !found.Binds() || len(found.Notes) != 4 {
 		t.Fatalf("applies %v, notes %q", found.Applies, found.Notes)
 	}
 	rcSays(t, "the notes", strings.Join(found.Notes, "\n"), "the root card root-a waits for its adoption", "the root card root-b is not adopted: a second bundle")

@@ -134,6 +134,11 @@ type PlanOut struct {
 	CardSetup *files.CardSetup
 	// CardAdoption is the member card_adoption of the plan of the adoption of a root card; nil for every other plan (see [MakeRootCardPlan]).
 	CardAdoption *files.CardAdoptionPlan
+	// MainKeyBirth is the member main_key_birth of the plan of the birth of main keys on root cards, MainKeySignatures its signatures and Touches
+	// the number of touches; nil, empty and 0 for every other plan (see [MakeMainKeyPlan]).
+	MainKeyBirth      *files.MainKeyBirthPlan
+	MainKeySignatures []MainKeySignature
+	Touches           int64
 	// EncryptionKey is the member encryption_key of the plan of the make of an encryption key, whose signatures are BindSignatures; nil for every other
 	// plan (see [MakeEncryptionPlan]).
 	EncryptionKey *EncryptionMake
@@ -289,6 +294,9 @@ func ReadPlanOut(b []byte) (*PlanOut, error) {
 	var out *PlanOut
 	var again []byte
 	switch {
+	case fp.MainKeyBirth != nil:
+		// The member main_key_birth is the plan of the birth of main keys on root cards, the same way.
+		out, again, err = readMainKeyDoc(own)
 	case fp.CardSetup != nil:
 		// The member card_setup is the plan of the set-up of a card, the same way.
 		out, again, err = readSetupDoc(own)

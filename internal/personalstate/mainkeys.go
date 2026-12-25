@@ -218,14 +218,21 @@ func severalRecord(rec *files.Record) bool {
 	})
 }
 
-// birthRecord reports whether a completed record is that of a birth: it writes a set with several keys and lists the
-// root.json of a main key.
+// birthRecord reports whether a completed record lists the files of a birth: a set with several keys and the root.json of
+// main keys. When applied holds the two changes of a birth, those root.json files are of exactly its two keys.
 func birthRecord(rec *files.Record) bool {
-	return rec.Command == files.CommandApply && rec.Outcome == files.OutcomeCompleted && severalRecord(rec) &&
-		slices.ContainsFunc(rec.Artifacts, func(a files.FileRef) bool {
-			_, ok := rootLabel(a.Path)
-			return ok
-		})
+	if rec.Command != files.CommandApply || rec.Outcome != files.OutcomeCompleted || !severalRecord(rec) {
+		return false
+	}
+	var listed []string
+	for _, a := range rec.Artifacts {
+		if label, ok := rootLabel(a.Path); ok {
+			listed = append(listed, label)
+		}
+	}
+	slices.Sort(listed)
+	born, worded := files.MainKeyLabels(rec.Applied)
+	return len(listed) > 0 && (!worded || slices.Equal(listed, slices.Sorted(slices.Values(born))))
 }
 
 // rootLabel is the label of a path roots/<label>/root.json.

@@ -105,9 +105,10 @@ func KindOf(rec *files.Record) Kind {
 	if _, ok := rec.AdoptedCard(); ok {
 		return KindCardAdoption
 	}
+	// A birth has its change word and its files. A record with one and not the other is of no kind.
 	kind := kindOfChanges(rec)
-	if kind == KindOther && birthRecord(rec) {
-		return KindBirth
+	if (kind == KindBirth) != birthRecord(rec) {
+		return KindOther
 	}
 	return kind
 }
@@ -124,6 +125,11 @@ func kindOfChanges(rec *files.Record) Kind {
 	switch {
 	case changes[0].Change == files.ChangeBindSubkey:
 		return KindBinding
+	case changes[0].Change == files.ChangeMakeMainKey:
+		if _, ok := files.MainKeyLabels(rec.Applied); ok {
+			return KindBirth
+		}
+		return KindOther
 	case len(changes) != 1:
 		return KindOther
 	case changes[0].Change == files.ChangeAdopt:
@@ -185,6 +191,8 @@ type Facts struct {
 	// TrustSequence is the highest trust sequence that a completed record names, 0 when there is none: the sequence that a plan for a change is
 	// made against.
 	TrustSequence int64
+	// ClosedBirths are the ceremony folders of the closed attempts of a birth of main keys, in the order of the chain.
+	ClosedBirths []string
 	// Closed are the attempts that the closing records settled, in the order of the chain, and Chain the digests of every record.
 	Closed []ClosedAttempt
 	Chain  []string
@@ -248,6 +256,9 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 				}
 				f.ClosedSequence = max(f.ClosedSequence, closed.SetNumber)
 				f.Closed = append(f.Closed, closed)
+				if plan, err := closedPlanOf(fsys, rec, adoptionWords); err == nil && plan.MainKeyBirth != nil {
+					f.ClosedBirths = append(f.ClosedBirths, rec.Closes.Ceremony)
+				}
 				if p := closedAdoption(fsys, rec); p != nil {
 					if err := roots.closed(c.Folder, p, rec); err != nil {
 						return nil, err

@@ -175,7 +175,7 @@ func TestRootCardsAreAdoptedOneByOneByName(t *testing.T) {
 	w.rcRecord("root-a", "101", 1, false)
 	rcApplies(t, w.suFind(), "root-b")
 	w.rcRecord("root-b", "202", 1, false)
-	if found := w.suFind(); !found.Nothing() || found.AdoptsCard() {
+	if found := w.suFind(); !found.BearsMainKeys() || found.AdoptsCard() {
 		t.Errorf("after both: applies %v", found.Applies)
 	}
 	// new secrets for an adopted card are not built; another card under the name is a card of its own

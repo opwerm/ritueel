@@ -47,6 +47,30 @@ func TestKindOfTellsTheFiveKindsOfRecord(t *testing.T) {
 	}
 }
 
+func TestARecordIsAMainKeyBirthByItsWordAndItsFiles(t *testing.T) {
+	made := func(label string) map[string]any {
+		return map[string]any{"change": "make-main-key", "object": "openpgp/" + label}
+	}
+	born := []files.FileRef{{Path: "roots/B/root.json"}, {Path: "roots/C/root.json"}, {Path: "trust/2-3fa9c1d2/vouches/openpgp-B-by-A.pgp"}}
+	for name, c := range map[string]struct {
+		applied []map[string]any
+		files   []files.FileRef
+		want    Kind
+	}{
+		"both":                 {[]map[string]any{made("B"), made("C")}, born, KindBirth},
+		"the files, no word":   {nil, born, KindOther},
+		"the files, one word":  {[]map[string]any{made("B")}, born, KindOther},
+		"the word of two more": {[]map[string]any{made("D"), made("E")}, born, KindOther},
+		"the word, no files":   {[]map[string]any{made("B"), made("C")}, nil, KindOther},
+	} {
+		rec := recOf("apply", "completed", c.applied...)
+		rec.Artifacts = c.files
+		if got := KindOf(rec); got != c.want {
+			t.Errorf("%s: kind %d, want %d", name, got, c.want)
+		}
+	}
+}
+
 func TestEveryPhaseOfTheFacts(t *testing.T) {
 	for name, c := range map[string]struct {
 		f    Facts
