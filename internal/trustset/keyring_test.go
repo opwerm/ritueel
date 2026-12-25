@@ -520,8 +520,9 @@ func TestKeyringSetsOfOneDraftAreEqual(t *testing.T) {
 
 // The call that a list with no fingerprint and no certificates makes (a test root of X.509 only, with
 // no OpenPGP primary) gives the bytes that it gave before the keyring file existed. The input is the
-// vector pins and certificates of A and B with no fingerprint; the two digests are those that the
-// builder gave for it on main before the keyring file, and the set is the three files of today.
+// vector pins and certificates of A and B with no fingerprint; the two digests are those of the list in
+// its form without a keyring file and of the header line with the two certificates, and the set is the
+// three files of today.
 func TestNoFingerprintBytesAreThoseOfBefore(t *testing.T) {
 	m := loadVectors(t)
 	in := trustset.Input{
@@ -537,10 +538,10 @@ func TestNoFingerprintBytesAreThoseOfBefore(t *testing.T) {
 		t.Fatal(err)
 	}
 	const (
-		wantList   = "e5f9e512caeb517921e6c4fd3d079222c5df6ef92ebdc7ad77177bbb178afe6e"
-		wantBundle = "9a05367038003efb42296846f79ee73d245e560262bc189772f5ea259832446c"
+		wantList   = "499c4e8f2cf01ddd7f0cc6d2344e6459fddc9a8e922f57ec69d02f5559182e0e"
+		wantBundle = "58f28abb16f948ff6951096b26295601f5d296314171300adf775d70d96f7399"
 	)
-	if d.ListSHA256() != wantList || d.CABundleSHA256() != wantBundle || d.SetName() != "1-e5f9e512" {
+	if d.ListSHA256() != wantList || d.CABundleSHA256() != wantBundle || d.SetName() != "1-499c4e8f" {
 		t.Errorf("the digests are %s, %s and the name %s", d.ListSHA256(), d.CABundleSHA256(), d.SetName())
 	}
 	if d.Keyring() != nil || d.KeyringSHA256() != "" {

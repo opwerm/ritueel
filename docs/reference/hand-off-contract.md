@@ -438,7 +438,6 @@ The choices that had a real alternative, with the reason each alternative lost.
 
 ## Follow-ups
 
-- **The vectors of an OpenPGP-card key.** The two accepted requests, `pgp-openpgp-card-valid` and `pgp-openpgp-card-authenticate`, were made before the extensions were measured, and their certificates have none. A certifier that follows this page refuses both with `proof-invalid`. The generator writes the extensions now; the files wait for its next run.
 - **GnuPG on the vectors.** `gpg` and `gpgv` join the verifier matrix for the OpenPGP vectors ([issue #25](https://github.com/truvity/ritueel/issues/25)).
 - **The fixture generator** becomes Go once the module exists, so one toolchain builds everything ([issue #10](https://github.com/truvity/ritueel/issues/10)).
 

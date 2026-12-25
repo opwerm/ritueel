@@ -748,8 +748,8 @@ func TestACheckerForAnOpenPGPSubkeyDelegationNeedsTheKeyringFileOrAListThatPinsN
 		}
 	}
 	// A list that pins none: the delegation of the type openpgp-subkey is refused for want of primaries.
-	noPins := tree{"root-list.json": bytes.ReplaceAll(trustAB(t, 7)["root-list.json"], []byte(`"openpgp_fingerprint":"6df387de63525c9dc0ec1174bd138d2c4889b79b",`), nil)}
-	noPins["root-list.json"] = bytes.ReplaceAll(noPins["root-list.json"], []byte(`"openpgp_fingerprint":"c4288657012230588b51fa66e0831b9c6e084f39",`), nil)
+	noPins := tree{"root-list.json": bytes.ReplaceAll(trustAB(t, 7)["root-list.json"], []byte(`"openpgp_fingerprint":"108a7509cda1ccee4e7f4cadccc81a9150b6c374",`), nil)}
+	noPins["root-list.json"] = bytes.ReplaceAll(noPins["root-list.json"], []byte(`"openpgp_fingerprint":"49c97bca4197129d2e5e7b2e14ae8af0a4cddcca",`), nil)
 	if bytes.Contains(noPins["root-list.json"], []byte("openpgp_fingerprint")) {
 		t.Fatal("the fingerprints were not cut")
 	}

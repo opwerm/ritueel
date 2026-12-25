@@ -1,10 +1,10 @@
 {
   "handoff": 1,
   "type": "ssh-ca-key",
-  "request_sha256": "525262e1ac06ea168beec0b54f9b2b51fb629919438395ffefe1fc8f1081b194",
+  "request_sha256": "b5d0e75e53f93c3688d5687e84e7212d230305b8339060882dfc4292ba5cd142",
   "outcome": "issued",
   "artifacts": [],
   "valid_from": "2026-11-15T12:00:00Z",
-  "issuer": "5924152b774f652e5eaa0bb2a8eeef527364d1c23ce5d82c48f46e02eaff5d4c",
+  "issuer": "76ee749110790837d6a1ee4c1e89402dbf35f4aa0047633f5f910590d1853473",
   "trust_sequence": 7
 }

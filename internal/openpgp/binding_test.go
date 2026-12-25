@@ -28,9 +28,9 @@ var fingerprintPattern = regexp.MustCompile(`^[0-9a-f]{40}$`)
 // The fingerprints that the vector set gives to its three test primaries: A and B are on the root
 // list, Z is not.
 const (
-	fingerprintA = "6df387de63525c9dc0ec1174bd138d2c4889b79b"
-	fingerprintB = "c4288657012230588b51fa66e0831b9c6e084f39"
-	fingerprintZ = "2015fa9a72973797c70fc6388b163000f8338ed9"
+	fingerprintA = "108a7509cda1ccee4e7f4cadccc81a9150b6c374"
+	fingerprintB = "49c97bca4197129d2e5e7b2e14ae8af0a4cddcca"
+	fingerprintZ = "25ab585b50c65efb7c4bcab42cd4f13daa022305"
 )
 
 // boundVectors is what the page says about each OpenPGP answer of the vector set. issuer is the

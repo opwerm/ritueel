@@ -39,7 +39,7 @@
         "openpgp-card",
         "aws-kms"
       ],
-      "min_firmware": "5.7.0",
+      "min_firmware": "5.7.4",
       "pin_policy": [
         "once",
         "always"
@@ -64,7 +64,7 @@
         "aws-kms",
         "software"
       ],
-      "min_firmware": "5.7.0",
+      "min_firmware": "5.7.4",
       "pin_policy": [
         "once",
         "always"
@@ -89,7 +89,7 @@
         "aws-kms",
         "software"
       ],
-      "min_firmware": "5.7.0",
+      "min_firmware": "5.7.4",
       "pin_policy": [
         "once",
         "always"

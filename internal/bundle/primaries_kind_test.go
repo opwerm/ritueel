@@ -45,8 +45,8 @@ func withList(t testing.TB, change func(list []byte) []byte) tree {
 }
 
 const (
-	fingerprintA = "6df387de63525c9dc0ec1174bd138d2c4889b79b"
-	fingerprintB = "c4288657012230588b51fa66e0831b9c6e084f39"
+	fingerprintA = "108a7509cda1ccee4e7f4cadccc81a9150b6c374"
+	fingerprintB = "49c97bca4197129d2e5e7b2e14ae8af0a4cddcca"
 )
 
 // primariesFaults are the faults of the primaries, each as the files of a trust set and, for a keyring file that is

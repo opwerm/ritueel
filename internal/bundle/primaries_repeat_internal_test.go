@@ -17,7 +17,7 @@ import (
 // repeatedList is the list of the vectors with the fingerprint of B replaced by the one of A.
 func repeatedList(t testing.TB) []byte {
 	t.Helper()
-	list := strings.Replace(string(vec(t, "root-list", "v1", "lists", "seq7-a.json")), "c4288657012230588b51fa66e0831b9c6e084f39", "6df387de63525c9dc0ec1174bd138d2c4889b79b", 1)
+	list := strings.Replace(string(vec(t, "root-list", "v1", "lists", "seq7-a.json")), "49c97bca4197129d2e5e7b2e14ae8af0a4cddcca", "108a7509cda1ccee4e7f4cadccc81a9150b6c374", 1)
 	if list == string(vec(t, "root-list", "v1", "lists", "seq7-a.json")) {
 		t.Fatal("the list was not changed")
 	}

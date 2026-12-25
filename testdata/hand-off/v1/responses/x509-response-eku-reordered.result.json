@@ -1,16 +1,16 @@
 {
   "handoff": 1,
   "type": "x509-intermediate",
-  "request_sha256": "9f490b7e64e80582c7754b58e506e1facfae38c329c6bd522125339a4076467e",
+  "request_sha256": "cb0e6f3bc4a583db0e6410fe07e31d3a979ec2041fc042f472d27872dc3eb9d2",
   "outcome": "issued",
   "artifacts": [
     {
       "name": "x509-response-eku-reordered.cert.pem",
-      "sha256": "7e1bd4359073eee4985268ee9fa97bc7f851264a6da4eeaecfcea2a833ad5c6e"
+      "sha256": "4a251b9da3ef05d762bd1c45d4c355cded23d7701693131587dead1d94d812b3"
     }
   ],
   "valid_from": "2026-11-15T12:00:00Z",
   "valid_until": "2027-12-15T12:00:00Z",
-  "issuer": "f4a1d27aa6079ab8a786f3c9bf96b179361a55ef84e88c7ec5e17335570b5114",
+  "issuer": "76c27780efc68326d46c5c9f43060ca266ea4032101e821158044537dd95e206",
   "trust_sequence": 7
 }

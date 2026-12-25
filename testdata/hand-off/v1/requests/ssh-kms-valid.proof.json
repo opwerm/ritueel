@@ -1,11 +1,11 @@
 {
   "handoff": 1,
   "type": "ssh-ca-key",
-  "request_sha256": "63fecc8b44a79d0a367fee328c7500709ceab78152196dd4aa35cb13907a34a1",
+  "request_sha256": "eeb1549566f4d747e1b57f2d94b528ba16eb39a262bec14812c45b10db30cefc",
   "store": "aws-kms",
   "evidence": {
     "key_arn": "arn:aws:kms:eu-west-1:123456789012:key/11111111-2222-3333-4444-555555555555",
-    "public_key": "MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEmt+IS9TvVLBzqA3m2xt4a3teCRHSfJ7lYwJo1pyutokJrNGDtcLmKcilR4E8hfZC9wj6XwA6DqA/cl1Vp3sT0cxc/o3YZtCZY3Md4URH+JdglQuYXQthoOYFfKIm1QJG"
+    "public_key": "MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEVwHdVZDetWTqkUMOlwvuYLTqMykSmBnRC0Szkqj8ESU63WWgNMqP7UNxyzrKL+dP7Ag3eYsXAO/R9LteGzWE0mXS00oE+r5jVmoaNPIzH+v/bdJ8MWroyV6l93FkB7zY"
   },
   "use": "host"
 }

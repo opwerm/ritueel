@@ -246,7 +246,7 @@ func TestAListThatPinsOneFingerprintTwiceStopsTheCommandWithTheRefusalOfTheList(
 	c := m.byID(t, "pgp-software-valid")
 	tree := crqBundleTree(t, m, c)
 	at := "trust/" + crqTrustSet + "/root-list.json"
-	tree[at] = bytes.Replace(tree[at], []byte("c4288657012230588b51fa66e0831b9c6e084f39"), []byte("6df387de63525c9dc0ec1174bd138d2c4889b79b"), 1)
+	tree[at] = bytes.Replace(tree[at], []byte("49c97bca4197129d2e5e7b2e14ae8af0a4cddcca"), []byte("108a7509cda1ccee4e7f4cadccc81a9150b6c374"), 1)
 	dir := t.TempDir()
 	crqWrite(t, dir, tree)
 	r := crqRun(t, m.clock(t), "check", "request", c.stem(t), "--dir", dir, "--delegation", crqDelegation)
