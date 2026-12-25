@@ -3,15 +3,21 @@
 package cli
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"ritueel.id/ritueel/internal/ceremony"
+	"ritueel.id/ritueel/internal/keystore/software"
 	"ritueel.id/ritueel/internal/rootcard"
 	"ritueel.id/ritueel/internal/rootcard/rootcardtest"
 	"ritueel.id/ritueel/internal/smartcard/mgmtapp"
@@ -38,6 +44,8 @@ type mkbRig struct {
 	path, digest      string
 	cardsPlugged      []string
 	writesAfterAdopts int
+	// sealed are the PUKs and management keys of the two sealed files, in every form that could be printed.
+	sealed []string
 }
 
 // mkbNew is a bundle with both root cards adopted through the command and the saved plan of the birth.
@@ -59,6 +67,24 @@ func mkbNew(t *testing.T) *mkbRig {
 	m.k.c.now = m.k.c.now.Add(time.Second)
 	m.path, m.digest = m.k.plan()
 	m.writesAfterAdopts = m.writes()
+	files := stSealed(m.k.c)
+	for _, rel := range files {
+		data, err := os.ReadFile(filepath.Join(m.k.c.bundle, rel))
+		if err != nil {
+			t.Fatal(err)
+		}
+		content, err := software.OpenPIVCardSecrets([]byte(rcaPass), data, func(*software.CardSecrets) error { return nil })
+		if err != nil {
+			t.Fatal(err)
+		}
+		puk, _ := content.Secret(software.ApplicationPIV, software.SecretPUK)
+		key, _ := content.Secret(software.ApplicationPIV, software.SecretManagementKey)
+		m.sealed = append(m.sealed, string(puk), string(key), strings.ToUpper(string(key)), string(rcaRaw(string(key))))
+		content.Wipe()
+	}
+	if len(files) != 2 || slices.Contains(m.sealed, "") {
+		t.Fatalf("the secrets of the sealed files %v were not read", files)
+	}
 	return m
 }
 
@@ -132,7 +158,7 @@ func (m *mkbRig) straight() *rcTerm {
 // noSecret searches the outputs, the bundle, the revocation folder and the terminal for every secret.
 func (m *mkbRig) noSecret(r result, term *rcTerm) {
 	m.k.c.t.Helper()
-	secrets := []string{adNewPass, rcaPass, rcaPIN, mkbPIN}
+	secrets := append([]string{adNewPass, rcaPass, rcaPIN, mkbPIN}, m.sealed...)
 	stNoSecret(m.k.c, r, secrets...)
 	ents, err := os.ReadDir(m.revDir)
 	if err != nil {
@@ -173,11 +199,18 @@ func TestAMainKeyBirthThroughTheCommandRuns(t *testing.T) {
 	for _, want := range []string{
 		"The passphrase of the key file A, your main key of today", "The passphrase of the sealed file of the root card root-a, serial 101",
 		"The passphrase of the sealed file of the root card root-b, serial 202", "The PIN of the root card root-a, serial 101",
-		"The PIN of the root card root-b, serial 202", "Type yes to sign with the keys on the root cards root-a, serial 101, and root-b, serial 202",
-		"(it is not shown)",
+		"The PIN of the root card root-b, serial 202", "are asked and checked before any key is made", "ends the run and is not asked again",
+		"key B, on the root card root-a, serial 101: ", "key C, on the root card root-b, serial 202: ", "Nothing has been signed yet",
+		"anything else stops the ceremony", "(it is not shown)",
 	} {
 		if !strings.Contains(term.written, want) {
 			t.Errorf("the terminal does not say %q: %q", want, term.written)
+		}
+	}
+	// the question shows the fingerprints that standard error shows
+	for _, f := range regexp.MustCompile(`key [BC], on the card root-[ab]: ([0-9a-f]{40})`).FindAllStringSubmatch(r.stderr, -1) {
+		if !strings.Contains(term.written, f[1]) {
+			t.Errorf("the question does not show the fingerprint %s", f[1])
 		}
 	}
 	if !strings.Contains(r.stderr, "is recorded") || !strings.Contains(r.stderr, "do not read them with gpg --import") {
@@ -187,6 +220,120 @@ func TestAMainKeyBirthThroughTheCommandRuns(t *testing.T) {
 		if h := m.k.do(nil, nil, args...); h.code != ExitOK {
 			t.Errorf("%v: (%d, %q, %q)", args, int(h.code), h.stdout, h.stderr)
 		}
+	}
+}
+
+// mkbTyped is standard input of a person who types the first eight characters of the plan digest that was shown.
+type mkbTyped struct {
+	shown *bytes.Buffer
+	line  io.Reader
+}
+
+func (s *mkbTyped) Read(p []byte) (int, error) {
+	if s.line == nil {
+		found := regexp.MustCompile(`plan digest ([0-9a-f]{64})`).FindSubmatch(s.shown.Bytes())
+		if found == nil {
+			return 0, io.EOF
+		}
+		s.line = strings.NewReader(string(found[1][:8]) + "\n")
+	}
+	return s.line.Read(p)
+}
+
+// A direct apply, with no saved plan, is confirmed by typing and runs to its record.
+func TestAMainKeyBirthThroughTheCommandRunsDirect(t *testing.T) {
+	m := mkbNew(t)
+	m.k.c.now = m.k.c.now.Add(time.Second)
+	term, shown := m.straight(), &bytes.Buffer{}
+	r := m.run(term, func(e *Env) {
+		e.Stderr = io.MultiWriter(e.Stderr, shown)
+		e.Stdin, e.StdinIsTerminal = &mkbTyped{shown: shown}, true
+	}, "apply", "--key-dir", m.k.c.keys, "--revocation-dir", m.revDir)
+	if r.code != ExitOK || !strings.Contains(r.stderr, "is recorded") || term.asked != 6 {
+		t.Fatalf("the run: (%d, %q), %d entries", int(r.code), r.stderr, term.asked)
+	}
+	m.noSecret(r, term)
+	if h := m.k.do(nil, nil, "check", "history"); h.code != ExitOK {
+		t.Errorf("check history: (%d, %q, %q)", int(h.code), h.stdout, h.stderr)
+	}
+}
+
+// The ports are counted before one is opened or a question asked.
+func TestAMainKeyBirthThroughTheCommandCountsTheCards(t *testing.T) {
+	m := mkbNew(t)
+	for name, c := range map[string]struct {
+		ports []string
+		says  string
+	}{
+		"none":  {nil, "no card is connected: both root cards must be connected at the same time"},
+		"one":   {[]string{"1-2"}, "one card is connected, at USB port 1-2: both root cards must be connected at the same time"},
+		"three": {[]string{"1-1", "1-2", "1-3"}, "3 cards are connected, at USB ports 1-1, 1-2, 1-3: leave only the two root cards connected"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m.cardsPlugged = c.ports
+			term := crTerm()
+			opened, births := m.opened, m.births
+			r := m.run(term, nil, m.flags()...)
+			m.refused(r, term, ExitUsage, c.says)
+			if term.asked != 0 || term.written != "" || m.opened != opened || m.births != births {
+				t.Errorf("%d entries, %q, %d and %d openings", term.asked, term.written, m.opened-opened, m.births-births)
+			}
+		})
+	}
+	// two cards, of which one is not the standby of the plan
+	m.cardsPlugged, m.ports["1-1"] = []string{"1-1", "1-2"}, 303
+	m.mg[303] = mgmtcardtest.New(mgmtcardtest.Options{Serial: 303})
+	term := crTerm()
+	r := m.run(term, nil, m.flags()...)
+	m.refused(r, term, ExitRefused, "the root card root-b, serial 202, was not found")
+	if term.asked != 0 {
+		t.Errorf("%d entries", term.asked)
+	}
+}
+
+// The search of a card by its serial number: what it says when the card is found nowhere.
+func TestAMainKeyBirthThroughTheCommandSearchesTheCard(t *testing.T) {
+	other := openpgpapp.ErrWrongSerial
+	broken := errors.New("the device gave no answer")
+	cards := []*mgmtcardtest.Card{mgmtcardtest.New(mgmtcardtest.Options{Serial: 101})}
+	search := func(ctx context.Context, listErr error, at map[string]error) (ceremony.ManagementSession, error) {
+		list := func() ([]string, error) { return slices.Sorted(maps.Keys(at)), listErr }
+		return managementBySerial(list, func(c usbreader.Choice, o mgmtapp.Options) (*mgmtapp.Session, error) {
+			if at[c.Port] != nil {
+				return nil, at[c.Port]
+			}
+			return mgmtapp.Open(cards[0].Transport(), 101, o)
+		})(ctx, 101)
+	}
+	ctx := context.Background()
+	// a busy port and a broken one do not hide the card at a third
+	if s, err := search(ctx, nil, map[string]error{"1-1": usbreader.ErrBusy, "1-2": broken, "1-3": nil}); err != nil || s == nil {
+		t.Errorf("the card at the third port: %v", err)
+	}
+	if _, err := search(ctx, nil, map[string]error{"1-1": other, "1-2": other, "1-3": other}); !errors.Is(err, openpgpapp.ErrWrongSerial) {
+		t.Errorf("three other cards: %v", err)
+	}
+	_, err := search(ctx, nil, map[string]error{"1-1": usbreader.ErrBusy, "1-2": other})
+	var held *ceremony.BackendError
+	if !errors.As(err, &held) || !slices.Equal(held.Reasons, []string{reasonCardHeld}) ||
+		!strings.HasPrefix(held.Msg, "the root card with serial number 101 was not found") ||
+		!strings.Contains(held.Msg, "USB port 1-1: another program may hold the card there") || strings.Contains(held.Msg, "1-2") {
+		t.Errorf("a busy port: %v", err)
+	}
+	_, err = search(ctx, nil, map[string]error{"1-1": other, "1-2": broken})
+	var refused *ceremony.RefusedError
+	if !errors.As(err, &refused) || !slices.Equal(refused.Reasons, []string{reasonCardUnknown}) ||
+		!strings.HasPrefix(refused.Msg, "the root card with serial number 101 was not found") ||
+		!strings.Contains(refused.Msg, "USB port 1-2: the device gave no answer") {
+		t.Errorf("another open error: %v", err)
+	}
+	if _, err := search(ctx, broken, nil); !errors.Is(err, broken) || !strings.Contains(err.Error(), "could not be listed") {
+		t.Errorf("a list error: %v", err)
+	}
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := search(cancelled, nil, map[string]error{"1-1": nil}); !errors.Is(err, context.Canceled) {
+		t.Errorf("a cancelled context: %v", err)
 	}
 }
 
@@ -226,6 +373,7 @@ func TestAMainKeyBirthThroughTheCommandRefusesItsFlags(t *testing.T) {
 		"a passphrase descriptor":     {slices.Concat(both, []string{"--passphrase-fd", "3"}), "leave --passphrase-fd out"},
 		"an import":                   {slices.Concat(both, []string{"--import", "x"}), "--import is for the adoption"},
 		"a card port":                 {slices.Concat(both, []string{"--card-port", "1-1"}), "ritueel finds each card by its serial number"},
+		"an empty card port":          {slices.Concat(both, []string{"--card-port="}), "ritueel finds each card by its serial number"},
 		"plan only":                   {slices.Concat([]string{"apply", "--plan-only"}, rev), "it does not take --revocation-dir"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -244,19 +392,12 @@ func TestAMainKeyBirthThroughTheCommandRefusesItsFlags(t *testing.T) {
 	}
 }
 
-func TestAMainKeyBirthThroughTheCommandNeedsATerminalAndBothCards(t *testing.T) {
+func TestAMainKeyBirthThroughTheCommandNeedsATerminal(t *testing.T) {
 	m := mkbNew(t)
 	r := m.run(nil, func(e *Env) { e.Stdin, e.StdinIsTerminal = strings.NewReader(""), false }, m.flags()...)
 	m.refused(r, nil, ExitUsage, "standard input is not a terminal")
 	if m.opened != 0 || m.births != 0 {
 		t.Errorf("opened %d and %d", m.opened, m.births)
-	}
-	m.cardsPlugged = []string{"1-2"}
-	term := crTerm()
-	r = m.run(term, nil, m.flags()...)
-	m.refused(r, term, ExitRefused, "the root card root-b, serial 202, was not found")
-	if term.asked != 0 {
-		t.Errorf("%d entries", term.asked)
 	}
 }
 
@@ -264,7 +405,7 @@ func TestAMainKeyBirthThroughTheCommandWithSwappedPINsMakesNoKey(t *testing.T) {
 	m := mkbNew(t)
 	term := crTerm(adNewPass, rcaPass, rcaPass, mkbPIN, rcaPIN, "yes")
 	r := m.run(term, nil, m.flags()...)
-	m.refused(r, term, ExitBackend, "the root card root-a did not take the PIN; tries of its PIN left: 2")
+	m.refused(r, term, ExitBackend, "the root card root-a did not take the PIN, and one try of the PIN was used; tries of its PIN left: 2")
 	if term.asked != 4 {
 		t.Errorf("%d entries", term.asked)
 	}

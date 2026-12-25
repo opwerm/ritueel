@@ -46,8 +46,9 @@ type MainKeyPrompts interface {
 	SealedPassphrase(ctx context.Context, path string, again bool) ([]byte, error)
 	// PIN asks for the PIN of the root card.
 	PIN(ctx context.Context, card, serial string) ([]byte, error)
-	// Fingerprints asks, after both fingerprints were shown, for the word yes, and returns the line that was typed.
-	Fingerprints(ctx context.Context) ([]byte, error)
+	// Fingerprints asks, after both fingerprints were shown, for the word yes, and returns the line that was typed. shown
+	// holds both new keys, so that the question can show them too.
+	Fingerprints(ctx context.Context, shown []MainKeyShown) ([]byte, error)
 }
 
 // MainKeysIn is what the run of a birth takes from outside the bundle, beside the key directory and the passphrases

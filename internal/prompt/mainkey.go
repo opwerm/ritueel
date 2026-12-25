@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"ritueel.id/ritueel/internal/keystore/software"
 )
@@ -18,9 +19,15 @@ const (
 		"The file %s holds the management key of the card, which makes the new key on it: "
 	birthSealedAgain = "That passphrase did not open the file. "
 	birthPINQuestion = "The PIN of the root card %s, serial %s (it is not shown).\n" +
-		"It is checked now, before any key is made, and used for the signatures of this card. A wrong one spends one of three tries: "
-	birthYesQuestion = "Type yes to sign with the keys on the root cards %s, serial %s, and %s, serial %s (it is not shown): "
+		"The PINs of both root cards are asked and checked before any key is made. This one is then used for the signatures of this card.\n" +
+		"A PIN that the card does not take ends the run and is not asked again. It spends one of three tries: "
+	birthYesQuestion = "These are the two new keys:\n%s" +
+		"Nothing has been signed yet. Type yes to sign with these keys; anything else stops the ceremony (it is not shown): "
+	birthYesKey = "  key %s, on the root card %s, serial %s: %s\n"
 )
+
+// BirthKey is one new key as the question for the yes shows it.
+type BirthKey struct{ Label, Card, Serial, Fingerprint string }
 
 // BirthKeyPassphrase asks for the passphrase of the key file of the adopted key, whose label is label, once. p is what the key store asks for.
 func (s *Source) BirthKeyPassphrase(ctx context.Context, p software.Purpose, label string) ([]byte, error) {
@@ -48,10 +55,12 @@ func (s *Source) BirthPIN(ctx context.Context, card, serial string) ([]byte, err
 	return line, err
 }
 
-// BirthYes asks for the word yes after both fingerprints were shown, and returns the line as typed. The first card and serial are those of the
-// first key, the second those of the second.
-func (s *Source) BirthYes(ctx context.Context, card, serial, otherCard, otherSerial string) ([]byte, error) {
-	return s.ask(ctx, func(h Hidden) ([]byte, error) {
-		return s.line(h, fmt.Sprintf(birthYesQuestion, card, serial, otherCard, otherSerial))
-	})
+// BirthYes shows the fingerprints of the new keys, asks for the word yes and returns the line as typed. The question holds the fingerprints,
+// because standard error may go to a file.
+func (s *Source) BirthYes(ctx context.Context, keys []BirthKey) ([]byte, error) {
+	var list strings.Builder
+	for _, k := range keys {
+		fmt.Fprintf(&list, birthYesKey, k.Label, k.Card, k.Serial, k.Fingerprint)
+	}
+	return s.ask(ctx, func(h Hidden) ([]byte, error) { return s.line(h, fmt.Sprintf(birthYesQuestion, list.String())) })
 }

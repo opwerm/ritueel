@@ -179,7 +179,7 @@ func (m *mrW) PIN(_ context.Context, card, _ string) ([]byte, error) {
 	return bytes.Clone(m.pins[map[string]int{"root-a": 0, "root-b": 1}[card]]), nil
 }
 
-func (m *mrW) Fingerprints(context.Context) ([]byte, error) {
+func (m *mrW) Fingerprints(context.Context, []ceremony.MainKeyShown) ([]byte, error) {
 	m.asked = append(m.asked, "yes")
 	if m.onYes != nil {
 		m.onYes()
