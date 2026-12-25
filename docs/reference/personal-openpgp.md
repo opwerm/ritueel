@@ -126,12 +126,12 @@ The wanted root file names it with its fingerprint and the day it expires, `vali
 - The key file keeps its passphrase, as for any adopted key.
 - The next steps after a ceremony tell you to use a throw-away `gpg` home, and do not offer publishing.
 
-The certificate says that it is a test key too. The name in every user ID that it keeps ends ` (TEST ONLY)`, as in `Example Person (TEST ONLY) <person@example.org>`. This is what `gpg` writes for the comment `TEST ONLY`. You write the name with that end in `ritueel.yaml` and in `want/openpgp.yaml`.
+The certificate says that it is a test key too. The name in every user ID of it ends ` (TEST ONLY)`, as in `Example Person (TEST ONLY) <person@example.org>`. This is what `gpg` writes for the comment `TEST ONLY`. You write the name with that end in `ritueel.yaml` and in `want/openpgp.yaml`.
 
 The rule holds both ways, and `apply` refuses with `test-mark-user-id` before it asks or writes anything:
 
-- A test key with a user ID that lacks the mark is refused. A user ID that the wanted files retire is not kept, so it needs no mark.
-- A key that is no test key, with a user ID that has the mark, is refused. A marked throw-away key never enters a real bundle.
+- A test key with a user ID that lacks the mark is refused, also when that user ID is revoked or the wanted files retire it. So a real key cannot become a test key.
+- A key that is no test key, with a user ID that says "test only" in any spelling, is refused, also when that user ID is retired. A throw-away key never enters a real bundle.
 
 A later `apply` holds the user IDs of the wanted files to the same rule. The plan of a test key does not ask for the offline system: a test of it may run on your workstation.
 
@@ -243,7 +243,7 @@ The new end is `valid_until` of the root file, when that day covers the new subk
 | 3 | `binding-refused` | The certificate has the key already, two requests are for one subkey, or the certificate has no room for it. |
 | 3 | `key-revoked` | The adopted key is revoked. |
 | 3 | `test-mark-changed` | The root file says `test: true` and the adopted key is no test key, or the other way round. |
-| 3 | `test-mark-user-id` | A user ID of a test key lacks ` (TEST ONLY)` at the end of its name, or a user ID of any other key has it. |
+| 3 | `test-mark-user-id` | A user ID of a test key lacks ` (TEST ONLY)` at the end of its name, or a user ID of any other key says "test only". A revoked and a retired user ID count too. |
 | 3 | `expiry-bound` | The key must be extended, and `valid_until` is more than 36 months ahead. |
 | 3 | `extension-refused` | The key must be extended, and its new self-signatures cannot be planned. The text says why. |
 | 3 | `time-before-key` | The clock is not after the newest signature of the key. |

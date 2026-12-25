@@ -57,7 +57,7 @@ func tkRoot(w *cgW, test bool) {
 const (
 	tkName    = aoPersonName + " (TEST ONLY)"
 	tkRefused = "does not end \" (TEST ONLY)\""
-	tkMarked  = "marks no test key"
+	tkMarked  = "marks none"
 )
 
 // tkNames gives the person of the settings the name of a test key.
@@ -70,8 +70,8 @@ func tkKey(t *testing.T, person, other, users string, test, protect bool) (map[s
 	t.Helper()
 	// The mark is the comment of the user ID, as gpg writes it.
 	identity := func(name, address string) exporttest.Identity {
-		if cut, marked := strings.CutSuffix(name, " (TEST ONLY)"); marked {
-			return exporttest.Identity{Name: cut, Comment: "TEST ONLY", Email: address}
+		if cut, comment, has := strings.Cut(strings.TrimSuffix(name, ")"), " ("); has {
+			return exporttest.Identity{Name: cut, Comment: comment, Email: address}
 		}
 		return exporttest.Identity{Name: name, Email: address}
 	}
@@ -91,12 +91,12 @@ func tkKey(t *testing.T, person, other, users string, test, protect bool) (map[s
 	return files, k
 }
 
-// tkSetup is the adoption of a test key: its person's user ID is marked, a marked one is added, and one with no mark
-// is retired.
+// tkSetup is the adoption of a test key: its person's user ID is marked, a marked one is added, and another is
+// retired.
 func tkSetup(t *testing.T) *arSetup {
 	t.Helper()
-	users := "  - {name: Newer Name (TEST ONLY), address: newer@example.org}\n  - {name: Old Name, address: old@example.org, retire: true}\n"
-	files, k := tkKey(t, tkName, "Old Name", users, true, true)
+	users := "  - {name: Newer Name (TEST ONLY), address: newer@example.org}\n  - {name: Old Name (TEST ONLY), address: old@example.org, retire: true}\n"
+	files, k := tkKey(t, tkName, "Old Name (TEST ONLY)", users, true, true)
 	return arNewOf(t, &mgFix{key: k, files: files, export: k.File, plan: aoPlan(t, files, k.File)}, true)
 }
 
@@ -104,16 +104,20 @@ func tkSetup(t *testing.T) *arSetup {
 func TestAnAdoptionIsRefusedWhenAUserIDDoesNotCarryTheMarkOfTheKey(t *testing.T) {
 	t.Parallel()
 	retireOld := "  - {name: Old Name, address: old@example.org, retire: true}\n"
+	retireMarked := "  - {name: Old Name (TEST ONLY), address: old@example.org, retire: true}\n"
 	for name, c := range map[string]struct {
 		person, other, users string
 		test                 bool
 		want                 string
 	}{
-		"test: the person's own has no mark": {aoPersonName, "Old Name (TEST ONLY)", "", true, tkRefused},
-		"test: a kept one has no mark":       {tkName, "Old Name", "", true, tkRefused},
-		"test: an added one has no mark":     {tkName, "Old Name", retireOld + "  - {name: Newer Name, address: newer@example.org}\n", true, tkRefused},
-		"real: a kept one has the mark":      {aoPersonName, "Old Name (TEST ONLY)", "", false, tkMarked},
-		"real: an added one has the mark":    {aoPersonName, "Old Name", "  - {name: Newer Name (TEST ONLY), address: newer@example.org}\n", false, tkMarked},
+		"test: the person's own has no mark":   {aoPersonName, "Old Name (TEST ONLY)", "", true, tkRefused},
+		"test: a kept one has no mark":         {tkName, "Old Name", "", true, tkRefused},
+		"test: an added one has no mark":       {tkName, "Old Name (TEST ONLY)", retireMarked + "  - {name: Newer Name, address: newer@example.org}\n", true, tkRefused},
+		"test: a retired one has no mark":      {tkName, "Old Name", retireOld, true, tkRefused},
+		"real: a retired one has the mark":     {aoPersonName, "Old Name (TEST ONLY)", retireMarked, false, tkMarked},
+		"real: a kept one in another spelling": {aoPersonName, "Old Name (test only)", "", false, tkMarked},
+		"real: a kept one has the mark":        {aoPersonName, "Old Name (TEST ONLY)", "", false, tkMarked},
+		"real: an added one has the mark":      {aoPersonName, "Old Name", "  - {name: Newer Name (TEST ONLY), address: newer@example.org}\n", false, tkMarked},
 	} {
 		files, k := tkKey(t, c.person, c.other, c.users, c.test, false)
 		if c.test && c.person != tkName {

@@ -336,13 +336,13 @@ func readCertificates(certs []keyringCert, want []KeyringEntry, check certChecke
 }
 
 // HasTestMark reports whether the name part of a user ID ends " (TEST ONLY)". The name part is what stands before the
-// last " <", or the whole text of a user ID with no address.
+// last " <", or the whole text of a user ID with no address. A text with an address that is not at its end has no mark.
 func HasTestMark(userID string) bool {
 	name := userID
 	if i := strings.LastIndex(name, " <"); i >= 0 && strings.HasSuffix(name, ">") {
 		name = name[:i]
 	}
-	return strings.HasSuffix(name, testMark)
+	return strings.HasSuffix(name, testMark) && !strings.Contains(name, "<")
 }
 
 // userIDLabel returns the label and the test mark of a user ID that checkUserID accepted.
