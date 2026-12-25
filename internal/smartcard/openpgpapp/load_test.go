@@ -305,6 +305,62 @@ func TestALoadWithoutTheAdminPINWritesNothing(t *testing.T) {
 	}
 }
 
+// Attributes that end in FF ask for the public key too, so a load writes them without it first. The write
+// deletes a key of the slot, so that key has to be named.
+func TestALoadWritesTheAttributesWithoutThePublicKeyFormat(t *testing.T) {
+	for _, taken := range []bool{false, true} {
+		c := openpgpcardtest.New(openpgpcardtest.Options{})
+		s, _ := openLoad(t, c, Options{}, true)
+		if taken {
+			_, err := s.LoadDecryptionKey(apdu.NewSecret(loadKey()), LoadOptions{})
+			must(t, err)
+		}
+		c.SetX25519WithPublicKey()
+		start := len(c.Log())
+		if taken {
+			_, err := s.LoadDecryptionKey(apdu.NewSecret(loadKey()), LoadOptions{})
+			if !errors.Is(err, ErrSlotOccupied) || sent(c, 0xDB) != 1 || c.Public(openpgpcardtest.Decryption) == nil {
+				t.Fatalf("a key that was not named: %v", err)
+			}
+		}
+		_, err := s.LoadDecryptionKey(apdu.NewSecret(loadKey()), LoadOptions{Overwrite: &[20]byte{}})
+		must(t, err)
+		var order []string
+		for _, l := range c.Log()[start:] {
+			if l.INS == 0xDA || l.INS == 0xDB {
+				order = append(order, fmt.Sprintf("%02X%02X%02X", l.INS, l.P1, l.P2))
+			}
+		}
+		if want := []string{"DA00C2", "DB3FFF"}; !slices.Equal(order, want) {
+			t.Errorf("taken %v: the writes are %v", taken, order)
+		}
+	}
+}
+
+// A card may add the byte FF by itself. The read-back accepts it, and the key is sent.
+func TestALoadOnACardThatAddsThePublicKeyFormat(t *testing.T) {
+	c := openpgpcardtest.New(openpgpcardtest.Options{AddsFF: true})
+	s, _ := openLoad(t, c, Options{}, true)
+	_, err := s.LoadDecryptionKey(apdu.NewSecret(loadKey()), LoadOptions{})
+	must(t, err)
+	if sent(c, 0xDA) != 1 || sent(c, 0xDB) != 1 {
+		t.Errorf("%d writes of attributes, %d loads", sent(c, 0xDA), sent(c, 0xDB))
+	}
+}
+
+// The card refuses the load after the attributes were written: no key was written, and the old one is gone.
+func TestARefusedLoadAfterTheAttributesSaysTheyWereWritten(t *testing.T) {
+	c := openpgpcardtest.New(openpgpcardtest.Options{})
+	s, r := openLoad(t, c, Options{}, true)
+	r.alter = loadAnswers(0xDB, 1, func([]byte) []byte { return []byte{0x6A, 0x80} })
+	_, err := s.LoadDecryptionKey(apdu.NewSecret(loadKey()), LoadOptions{})
+	var refused *StatusError
+	if !errors.As(err, &refused) || refused.SW != 0x6A80 || !strings.Contains(err.Error(), "attributes of the decryption key were written") ||
+		strings.Contains(err.Error(), "may hold") || strings.Contains(err.Error(), "was given") {
+		t.Errorf("%v", err)
+	}
+}
+
 // loadAnswers changes the answers of the card to the commands of one instruction, from the nth on.
 func loadAnswers(ins byte, from int, change func([]byte) []byte) func(command, answer []byte) []byte {
 	n := 0

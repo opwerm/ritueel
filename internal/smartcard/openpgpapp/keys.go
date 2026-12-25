@@ -197,7 +197,7 @@ func (s *Session) GenerateKey(slot Slot, algorithm Algorithm, o GenerateOptions)
 	if err := s.mayReplace(slot, o.Overwrite); err != nil {
 		return PublicKey{}, err
 	}
-	deleted, err := s.setAttributes(slot, want)
+	deleted, err := s.setAttributes(slot, want, false)
 	if err != nil {
 		return PublicKey{}, err
 	}
@@ -236,15 +236,17 @@ func (s *Session) mayReplace(slot Slot, overwrite *[20]byte) error {
 	return nil
 }
 
-// setAttributes writes the algorithm attributes of a slot when they differ, and reads them back. When it
-// wrote, it returns what the write did to the slot, which the error of a later step has to say; otherwise
-// it returns an empty text. Its own errors say what the card may look like. s.op is held.
-func (s *Session) setAttributes(slot Slot, want []byte) (string, error) {
+// setAttributes writes the algorithm attributes of a slot when they differ, and reads them back. With exact,
+// attributes that end in the byte FF differ too, and are written without it. The read-back accepts that byte
+// either way, because a card may add it. When it wrote, it returns what the write did to the slot, which the
+// error of a later step has to say; otherwise it returns an empty text. Its own errors say what the card may
+// look like. s.op is held.
+func (s *Session) setAttributes(slot Slot, want []byte, exact bool) (string, error) {
 	r, err := s.related()
 	if err != nil {
 		return "", err
 	}
-	if sameAttributes(r.attributes[slot-SlotSignature], want) {
+	if have := r.attributes[slot-SlotSignature]; bytes.Equal(have, want) || !exact && sameAttributes(have, want) {
 		return "", nil
 	}
 	deleted := "the algorithm attributes of the " + slot.String() + " key were written, which deletes a key that the slot held"
@@ -271,13 +273,17 @@ type LoadOptions struct {
 // Admin PIN has to be verified ([Session.VerifyPIN]).
 //
 // The steps are those of [Session.GenerateKey] up to the key: the slot is read, an occupied one needs
-// [LoadOptions.Overwrite], and the algorithm attributes are written if they differ and read back. Then the
-// key is sent once, and the public key is read from the card and compared with the one computed here. A
-// card that gives another one is [ErrReadBack]. A loaded key has no fingerprint and no time of its own:
+// [LoadOptions.Overwrite], and the algorithm attributes are written if they differ and read back. A load
+// writes the attributes without the byte FF at their end, also when only that byte differs, and the write
+// deletes the key of the slot. A card may show the byte again afterwards. Then the key is sent once, and the
+// public key is read from the card and compared with the one computed here. A card that gives another one is
+// [ErrReadBack]. A loaded key has no fingerprint and no time of its own:
 // [Session.WriteKeyMetadata] writes them, and [Session.SetTouch] the touch setting. The card may still show
 // those of the key that was there. A loaded key is not attested ([Session.Attest]).
 //
 // An error after the first write says what the card may look like. The key is never sent twice.
+//
+// crypto/ecdh, which computes the public key here, keeps a copy of the private key that cannot be wiped.
 func (s *Session) LoadDecryptionKey(private apdu.Secret, o LoadOptions) (PublicKey, error) {
 	if private.Len() != x25519Len {
 		return PublicKey{}, fmt.Errorf("%w: an X25519 private key is %d bytes", ErrBadArgument, x25519Len)
@@ -297,7 +303,9 @@ func (s *Session) LoadDecryptionKey(private apdu.Secret, o LoadOptions) (PublicK
 		return PublicKey{}, err
 	}
 	want, _ := X25519.attributes(SlotDecryption)
-	deleted, err := s.setAttributes(SlotDecryption, want)
+	// Exactly: attributes with the byte FF ask for the public key with the private one (section 4.4.3.9), and
+	// the load sends the private key alone. A card that keeps the byte and wants both refuses the load.
+	deleted, err := s.setAttributes(SlotDecryption, want, true)
 	if err != nil {
 		return PublicKey{}, err
 	}

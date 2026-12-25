@@ -279,6 +279,9 @@ func (c *Card) putData(tag uint16, data []byte) answer {
 		}
 		k := &c.keys[tag-0x00C0]
 		*k = key{attributes: append([]byte(nil), data...), touch: k.touch} // M18
+		if c.o.AddsFF && bytes.Equal(data, attributesX25519) {
+			k.attributes = append(k.attributes, 0xFF) // M24
+		}
 	case 0x00C4:
 		if len(data) != 1 || data[0] > 1 {
 			return c.off(swWrongData)
@@ -362,7 +365,9 @@ func (c *Card) load(params uint16, list []byte) answer {
 		return refuse(swSecurity)
 	}
 	k := &c.keys[Decryption]
-	if len(list) != len(loadX25519)+32 || !bytes.HasPrefix(list, loadX25519) || !bytes.Equal(k.attributes, attributesX25519) {
+	named := bytes.Equal(k.attributes, attributesX25519) ||
+		c.o.AddsFF && bytes.Equal(k.attributes, append(slices.Clone(attributesX25519), 0xFF)) // M24
+	if len(list) != len(loadX25519)+32 || !bytes.HasPrefix(list, loadX25519) || !named {
 		return c.off(swWrongData)
 	}
 	scalar := slices.Clone(list[len(loadX25519):])
