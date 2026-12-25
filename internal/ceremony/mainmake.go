@@ -67,6 +67,9 @@ type MainKeyCard struct {
 	PIN, ManagementKey []byte
 }
 
+// Format prints no member: a card input holds the PIN and the management key.
+func (MainKeyCard) Format(f fmt.State, _ rune) { _, _ = f.Write([]byte("ceremony.MainKeyCard{}")) }
+
 // MainKeyAct is what the run is about to do: a key birth when N is 0, else the signature N of the plan.
 type MainKeyAct struct {
 	// Label is the key that is born or that signs.
@@ -107,6 +110,9 @@ type MainKeyMakeIn struct {
 	// Touch is called before each thing that waits for a touch.
 	Touch func(MainKeyTouch)
 }
+
+// Format prints no member: the cards hold the PINs and the management keys.
+func (MainKeyMakeIn) Format(f fmt.State, _ rune) { _, _ = f.Write([]byte("ceremony.MainKeyMakeIn{}")) }
 
 // MainKeyBorn is a key that a card holds, or may hold.
 type MainKeyBorn struct {
@@ -214,12 +220,12 @@ func (g *gateSigner) Sign(random io.Reader, digest []byte, opts crypto.SignerOpt
 }
 
 // MakeMainKeys makes the two main keys of a plan of a birth on their two root cards, and every signature of the
-// plan, in this order: it reads both cards; on each card it proves the management key, writes the placeholder,
-// makes the key and checks its attestation; it shows both fingerprints; it opens both cards again, gives each its
-// PIN once and makes the signatures of the plan in their order; and it reads everything back from the bytes. Any
-// error stops the run: there is no retry, and no card command but a close follows. The result is then not nil
-// when a card was asked to change anything, and says what exists. Every card is closed on return. The caller held
-// the plan to the bundle, wipes the secrets and writes the files.
+// plan, in this order: it tries every certification with keys that are thrown away; it reads both cards and proves
+// both management keys; on each card it writes the placeholder, makes the key and checks its attestation; it shows
+// both fingerprints; it opens both cards again, gives each its PIN once and makes the signatures of the plan in
+// their order; and it reads everything back from the bytes. Any error stops the run: there is no retry, and no card
+// command but a close follows. The result is not nil from the proof of the management keys on, and says what exists.
+// Every card is closed on return. The caller held the plan to the bundle, wipes the secrets and writes the files.
 func MakeMainKeys(ctx context.Context, in MainKeyMakeIn) (*MainKeyMade, error) {
 	m := &mainMaker{in: in, step: StepMainKeyInput, made: &MainKeyMade{}}
 	defer m.close()
@@ -255,6 +261,12 @@ func (m *mainMaker) run(ctx context.Context) error {
 		return err
 	}
 	m.step = StepMainKeyBirth
+	// both management keys are proven before the first key is made
+	for i := range m.keys {
+		if err := m.prove(ctx, i); err != nil {
+			return err
+		}
+	}
 	for i := range m.keys {
 		if err := m.bear(ctx, i); err != nil {
 			return err
@@ -316,23 +328,13 @@ func (m *mainMaker) check() error {
 			return ownf("the input of a card is not whole")
 		}
 	}
-	held, err := openpgp.ParseHeldDigest(digestHex(in.AdoptedCertificate))
-	if err == nil {
-		m.adopted, err = openpgp.ReadForeignCertificate(in.AdoptedCertificate, held)
-	}
-	if err != nil {
+	if m.adopted, err = readCertificate(in.AdoptedCertificate); err != nil {
 		return ownErr(err, "the certificate of the adopted key does not read")
 	}
 	if fp := m.adopted.Primary.Fingerprint; fp != b.Adopted.Fingerprint || in.Adopted.Fingerprint() != fp {
 		return ownf("the adopted key, its certificate and the plan are not one key")
 	}
 	m.birth = b
-	// A user ID that no certificate takes is found before a key is born: the planning is tried with a key that is
-	// thrown away.
-	probe, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
-	if err != nil {
-		return ownErr(err, "no random key")
-	}
 	m.test = openpgp.HasTestMark(b.Keys[0].UserIDs[0])
 	for _, k := range b.Keys {
 		var ids []openpgp.NewIdentity
@@ -343,17 +345,62 @@ func (m *mainMaker) check() error {
 			}
 			ids = append(ids, openpgp.NewIdentity{Name: text[:at], Address: text[at+2 : len(text)-1]})
 		}
-		params, err := m.personParams(ids, k)
-		if err != nil {
-			return err
-		}
-		if _, err := openpgp.PlanPersonPrimary(&probe.PublicKey, params); err != nil {
-			return ownErr(err, "a user ID of the key %s is refused: %v", k.Label, err)
-		}
 		m.ids = append(m.ids, ids)
 		m.keys = append(m.keys, &mainKey{plan: k})
 	}
+	return m.tryCertifications()
+}
+
+// tryCertifications refuses, before a card is asked, a user ID that no certificate takes and an adopted key that does
+// not certify: each new key gets a certificate of a key that is thrown away, and every certification of the plan is
+// planned over those certificates. Nothing is signed by the adopted key.
+func (m *mainMaker) tryCertifications() error {
+	probes := make([]*openpgp.ForeignKey, len(m.keys))
+	for i, k := range m.keys {
+		label := k.plan.Label
+		key, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+		if err != nil {
+			return ownErr(err, "no random key")
+		}
+		params, err := m.personParams(m.ids[i], k.plan)
+		if err != nil {
+			return err
+		}
+		plan, err := openpgp.PlanPersonPrimary(&key.PublicKey, params)
+		if err != nil {
+			return ownErr(err, "a user ID of the key %s is refused: %v", label, err)
+		}
+		cert, err := openpgp.NewPersonPrimary(nil, key, plan)
+		if err == nil {
+			probes[i], err = readCertificate(cert)
+		}
+		if err != nil {
+			return ownErr(err, "a certificate of the key %s cannot be made: %v", label, err)
+		}
+	}
+	published := m.keys[0].plan.Label
+	for _, c := range []struct {
+		by     string
+		issuer *openpgp.ForeignKey
+		target int
+	}{{published, probes[0], 1}, {m.birth.Adopted.Label, m.adopted, 0}, {m.birth.Adopted.Label, m.adopted, 1}} {
+		k := m.keys[c.target].plan
+		for _, id := range k.UserIDs {
+			if _, err := openpgp.PlanCertification(c.issuer, probes[c.target], openpgp.CertificationParams{CeremonyTime: m.in.Plan.Time, UserIDs: []string{id}}); err != nil {
+				return ownErr(err, "the key %s cannot certify the key %s: %v", c.by, k.Label, err)
+			}
+		}
+	}
 	return nil
+}
+
+// readCertificate reads a certificate from its bytes.
+func readCertificate(cert []byte) (*openpgp.ForeignKey, error) {
+	held, err := openpgp.ParseHeldDigest(digestHex(cert))
+	if err != nil {
+		return nil, err
+	}
+	return openpgp.ReadForeignCertificate(cert, held)
 }
 
 func (m *mainMaker) personParams(ids []openpgp.NewIdentity, k files.MainKeyPlan) (openpgp.PersonPrimaryParams, error) {
@@ -393,24 +440,32 @@ func (m *mainMaker) touch(k *mainKey, step string) {
 	m.in.Touch(MainKeyTouch{Card: k.plan.Card, Serial: k.plan.Serial, Label: k.plan.Label, Step: step})
 }
 
+// prove holds the management key of one card to the card.
+func (m *mainMaker) prove(ctx context.Context, i int) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	m.touch(m.keys[i], files.StepCheckManagementKey)
+	return m.in.Cards[i].Birth.ProveManagementKey(ctx, m.in.Cards[i].ManagementKey)
+}
+
 // bear makes the key of one card. The line of the birth journal is written as soon as the key exists, before
-// anything about it is judged.
+// anything about it is judged. While the card is asked to change something, the result says that the change may
+// have happened: a panic of the driver leaves it so.
 func (m *mainMaker) bear(ctx context.Context, i int) error {
 	k, c := m.keys[i], m.in.Cards[i]
 	p := k.plan
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	m.touch(k, files.StepCheckManagementKey)
-	if err := c.Birth.ProveManagementKey(ctx, c.ManagementKey); err != nil {
-		return err
-	}
 	if !k.placeholder {
 		m.touch(k, files.StepWritePlaceholder)
-		if out, err := c.Birth.WritePlaceholder(ctx, c.ManagementKey); err != nil {
-			if out == rootcard.Unknown {
-				m.made.Unknown = "the placeholder of the slot " + p.Slot + " of the card " + p.Card
-			}
+		m.made.Unknown = "the placeholder of the slot " + p.Slot + " of the card " + p.Card
+		out, err := c.Birth.WritePlaceholder(ctx, c.ManagementKey)
+		if err == nil || out != rootcard.Unknown {
+			m.made.Unknown = ""
+		}
+		if err != nil {
 			return err
 		}
 	}
@@ -418,17 +473,21 @@ func (m *mainMaker) bear(ctx context.Context, i int) error {
 		return err
 	}
 	m.touch(k, files.StepMakeKey)
+	before := len(m.made.Keys)
+	m.made.Unknown = "the birth of the key " + p.Label + " on the card " + p.Card
+	m.made.Keys = append(m.made.Keys, MainKeyBorn{Label: p.Label, Card: p.Card, Serial: p.Serial, Slot: p.Slot})
 	born, out, err := c.Birth.MakeKey(ctx, c.ManagementKey)
 	if len(born.SPKI) == 0 {
-		if out != rootcard.Unchanged {
-			m.made.Unknown = "the birth of the key " + p.Label + " on the card " + p.Card
-			m.made.Keys = append(m.made.Keys, MainKeyBorn{Label: p.Label, Card: p.Card, Serial: p.Serial, Slot: p.Slot})
+		if out == rootcard.Unchanged {
+			m.made.Keys, m.made.Unknown = m.made.Keys[:before], ""
 		}
 		if err == nil {
 			return ownf("the card gave no public key for the key %s", p.Label)
 		}
 		return err
 	}
+	// born adds the key again, with its public key
+	m.made.Keys, m.made.Unknown = m.made.Keys[:before], ""
 	line, lineErr := m.born(k, born)
 	if lineErr == nil {
 		m.made.Births.Lines = append(m.made.Births.Lines, line)
@@ -466,8 +525,8 @@ func (m *mainMaker) born(k *mainKey, born rootcard.Born) ([]byte, error) {
 	return raw, nil
 }
 
-// accept holds the new key to the plan, by what the attestation says and by what the card says of the slot. The
-// card's package ran ritueel's check of the chain already; this does not rely on that it did.
+// accept holds the new key to the plan, by what the evidence of the attestation says and by what the card says of the
+// slot. The chain of the attestation is checked by package rootcard only, not here.
 func (m *mainMaker) accept(ctx context.Context, i int) error {
 	k := m.keys[i]
 	p, born, e := k.plan, k.born, k.born.Evidence
@@ -554,7 +613,8 @@ func (m *mainMaker) next(ctx context.Context, want MainKeySignature) error {
 
 // count notes a signature that was made, and writes its line into the journal before anything else is signed.
 func (m *mainMaker) count(s signedPacket, fingerprint string) error {
-	s.at = m.current
+	// the signature is known from here on
+	s.at, m.touched = m.current, false
 	m.signed = append(m.signed, s)
 	sum := digestHex(s.pkt)
 	m.made.Signatures = append(m.made.Signatures, MadeAdoptSignature{N: s.at.N, Kind: s.at.Kind, Subject: s.at.Subject, Key: fingerprint, SignatureSHA256: sum})
@@ -657,11 +717,7 @@ func (m *mainMaker) selfSign(ctx context.Context, i int) error {
 		return m.failed(err)
 	}
 	k.cert = cert
-	held, err := openpgp.ParseHeldDigest(digestHex(cert))
-	if err == nil {
-		k.foreign, err = openpgp.ReadForeignCertificate(cert, held)
-	}
-	if err != nil {
+	if k.foreign, err = readCertificate(cert); err != nil {
 		return ownErr(err, "the certificate of the key %s does not read back", k.plan.Label)
 	}
 	return nil
