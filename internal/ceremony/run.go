@@ -271,7 +271,7 @@ func Run(ctx context.Context, in RunIn) (*Done, error) {
 	case kindChange:
 		return r.runChange()
 	case kindSetup:
-		return nil, r.runSetup()
+		return r.runSetup()
 	}
 	if err := r.begin(); err != nil {
 		return nil, err

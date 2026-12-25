@@ -23,6 +23,8 @@
 //
 // A set-up is its own work, [Setup]: check the card, then either set a new Admin PIN from the current one
 // ([Setup.Change]) or finish a set-up that stopped ([Setup.Finish]). After a change, both verify the new PIN once.
+// Before a change, [Setup.CheckOld] verifies the current PIN alone, and [Setup.CheckFinish] judges the two PINs of a
+// Finish without the card.
 // A set-up asks only for the Admin PIN, and it makes no key. The factory Admin PIN is sent only for [EmptyAnswer],
 // never for a PIN that was typed.
 //

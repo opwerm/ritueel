@@ -15,8 +15,7 @@ import (
 	"ritueel.id/ritueel/internal/wanted"
 )
 
-// This file is the plan of the set-up of a card: its typed value, the making and the reading of it, and what apply does with it while the run is not
-// built.
+// This file is the plan of the set-up of a card: its typed value, the making and the reading of it, and the look at a saved one. [run.runSetup] runs it.
 
 // setupPlanDoc is the plan of a set-up as a typed value: exactly the members that [MakeSetupPlan] writes and [ReadPlanOut] accepts, no others.
 type setupPlanDoc struct {
@@ -181,23 +180,6 @@ func (d *setupPlanDoc) leftOutPlace(l LeftOut) (stage int, name string, ok bool)
 		return 3, "", l.Reason == bindLeftKey || l.Reason == bindLeftEnd
 	}
 	return 0, "", false
-}
-
-// runSetup is apply of the plan of a set-up. The run on the card is not built, so it writes nothing and refuses before the confirmation. A saved plan
-// is first held to the bundle as it is (plan-stale).
-func (r *run) runSetup() error {
-	if r.ctx == nil {
-		return errors.New("ceremony: there is no context")
-	}
-	if r.in.Writer == nil || r.in.Writer.FS == nil {
-		return errors.New("ceremony: there is no bundle folder to run in")
-	}
-	if r.in.Saved && planCardSetups {
-		if err := checkSetupStale(r.ctx, r.in.Writer.FS, r.in.Env, r.in.Plan); err != nil {
-			return err
-		}
-	}
-	return fmt.Errorf("%w: the set-up of a card is planned and cannot run yet; nothing was written", ErrNotBuilt)
 }
 
 // checkSetupStale refuses a saved plan of a set-up that is not what the bundle asks for now: the history ends elsewhere, the card file or
