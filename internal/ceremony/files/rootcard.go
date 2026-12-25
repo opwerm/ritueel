@@ -127,8 +127,8 @@ func (r *Record) AdoptedCard() (name string, ok bool) {
 // cardNumbers checks the members that the plan and the record of an adoption share.
 func (c checker) cardNumbers(serial string, generation, row int64) error {
 	switch {
-	case wanted.SerialKey(serial) == "":
-		return formatError(c.what, "card_adoption.serial", "is not a serial of 1 to %d digits", wanted.MaxSerialDigits)
+	case serial == "" || wanted.SerialKey(serial) != serial:
+		return formatError(c.what, "card_adoption.serial", "is not a serial of 1 to %d digits without leading zeros", wanted.MaxSerialDigits)
 	case generation < 1 || generation > MaxGeneration:
 		return formatError(c.what, "card_adoption.generation", "is not a whole number from 1 to %d", MaxGeneration)
 	case row < wanted.FirstBundleRow || row > wanted.LastRow:

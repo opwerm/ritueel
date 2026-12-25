@@ -46,7 +46,7 @@ func (p *PlanOut) rootCardWords() []string {
 		"press Enter alone for a factory value; a wrong answer can spend a try",
 		"you touch the card once, to check the new management key",
 		"a stop before the sealed file leaves the card as it was",
-		"after a later stop, unplug the card, run ritueel close, then apply again: it finishes that file")
+		"after a later stop, unplug the card; the close of this adoption is not built yet, so ritueel close refuses it")
 	if a.Finishes == nil {
 		lines = append(lines, "writes sealed/cards/"+card+"-*.age", "after it, commit the bundle and back it up")
 	} else {

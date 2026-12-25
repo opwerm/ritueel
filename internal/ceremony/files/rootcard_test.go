@@ -44,6 +44,7 @@ func TestThePlanOfARootCardRefuses(t *testing.T) {
 		"no card_adoption": without("card_adoption"),
 		"another card":     set("applies", []any{map[string]any{"change": "adopt-card", "object": "cards/root-b"}}),
 		"a bad serial":     setIn("card_adoption", "serial", "12a"),
+		"a leading zero":   setIn("card_adoption", "serial", "0101"),
 		"generation 0":     setIn("card_adoption", "generation", 0),
 		"row 1":            setIn("card_adoption", "row", 1),
 		"row 7":            setIn("card_adoption", "row", 7),
@@ -87,6 +88,7 @@ func TestTheRecordOfARootCard(t *testing.T) {
 		"no firmware":      setIn("card_adoption", "firmware", "5.7"),
 		"row 1":            setIn("card_adoption", "row", 1),
 		"generation 0":     setIn("card_adoption", "generation", 0),
+		"a leading zero":   setIn("card_adoption", "serial", "0101"),
 	} {
 		if _, err := files.ReadRecord(encode(t, rootCardRecordDoc(), edit)); err == nil {
 			t.Errorf("%s: accepted", name)
