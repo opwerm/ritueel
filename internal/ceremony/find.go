@@ -172,7 +172,7 @@ func Find(ctx context.Context, in FindInput) (*Found, error) {
 			if err != nil {
 				return nil, err
 			}
-			found, err := findChange(in.FS, settings, rf, pf, facts, key, requests)
+			found, err := findChange(in.FS, settings, rf, pf, facts, st.Chain, key, requests)
 			if err != nil {
 				return nil, err
 			}

@@ -209,7 +209,8 @@ func (f *closeFacts) cardWords() []string {
 		case b.stands == standsUnknown:
 			line = "whether " + request + " stands was not established: look before the next apply"
 		case b.listed:
-			line = "no " + request + " stands, and the journal of births lists the key: the " + b.slot + " slot of the card holds it, the next plan names it, and a run destroys it"
+			line = "no " + request + " stands, and the journal of births lists the key: the " + b.slot + " slot of the card holds it if nothing else was put there; " +
+				"the next plan names it, and a run destroys it and refuses any other key in the slot"
 		default:
 			line = "no " + request + " stands, and the journal of births lists no key for the " + b.slot + " slot of the card: a key may be in it, and the next plan says so"
 		}

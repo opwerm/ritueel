@@ -95,7 +95,7 @@ Built: `ritueel apply`, direct or with a saved plan, runs it. It needs `--key-di
 - **The passphrase and the PINs.** The primary's key file is opened as [record 0002](../decisions/0002-where-a-key-lives.md) says. Then the user PIN and the Admin PIN are typed at a terminal, each once, and verified on the card. Nothing has been written yet. A PIN of a length that no card takes, or with an unseen character, is not sent: both are then typed again, at most three times. With `--passphrase-fd N` the passphrase comes from `N` and the PINs still from the terminal, so `N` may not be 0.
 - **The birth.** The attempt is written; the card makes each key on its OpenPGP applet, and a line of the journal of births is written before the next one.
 - **The attestation.** The card's attestation of the key is read with the maker's command (`80 FB 01 00` on a YubiKey) and checked against the attestation bundle ([cards](/reference/cards/#the-attestation-bundle)). The extensions of the certificate are read and held to the subkey and to the card file, as for [a request from a card](/reference/hand-off-contract/#openpgp-card). The attestation says nothing of a PIN rule, so none is enforced from it. A key whose proof fails signs nothing.
-- **The back-signature and the request.** The new key signs its back-signature; with `touch` `on` or `cached`, ritueel says when to touch the card. The request and the proof are then written into `requests/<name>/`.
+- **The back-signature and the request.** The new key signs its back-signature; with `touch` `on` or `cached`, ritueel says when to touch the card. The request and the proof are then written into `requests/<name>/`, before the next key signs.
 - **The binding.** The primary binds the subkey. The fingerprint is shown first.
 
   The binding itself is built, and a ceremony that adds [a subkey made elsewhere](/reference/personal-openpgp/#adding-a-subkey-made-elsewhere) uses it. The primary may be RSA-4096, Ed25519 or P-384; the subkey is P-384. The primary signs with its own algorithm and SHA-384, and the subpackets are those of [the contract](/reference/hand-off-contract/#what-comes-back). The subkey ends 13 calendar months after the ceremony. The subkey and its binding are added at the end of the certificate, and every byte before them stays. A certificate of another primary is refused, and so is one that already has the key as a subkey, revoked or not.
@@ -145,7 +145,11 @@ The words before the confirmation say what happens to each slot. Confirming them
 | Nothing for this card and slot, or only keys that the certificate holds | The slot must be empty. |
 | A key that only the certificate of a closed trust set binds | The slot must be empty, and a run refuses the occupied slot: restore the folder `requests/<name>/` of that key. |
 | A line in the journal of births, for a key that was never bound | The attempt, the digest of the key, and that the key is destroyed. |
-| A planned birth for this card and slot, with no line | A key of that attempt may be in the slot. A key there with no fingerprint of its own is destroyed. |
+| A planned birth for this card and slot, with no line, and no later ceremony that made a key there | A key of that attempt may be in the slot. A key there with no fingerprint of its own is destroyed. |
+
+A key that was loaded onto the card is never destroyed, whatever the plan says: ritueel imports no key. A run refuses it with `slot-occupied`.
+
+A certificate with no room for the new subkeys is refused with `binding-refused`, before any card is opened.
 
 ## Stage one: an adopted primary
 

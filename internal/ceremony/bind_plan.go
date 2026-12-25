@@ -2,6 +2,9 @@ package ceremony
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -110,6 +113,9 @@ func makeBindingPlan(ctx context.Context, f *Found, in ChangeInputs, env Env) (*
 		if b.birth != nil {
 			var born CardBirth
 			var back BindSignature
+			if err := roomForNewKey(fk, b.delegation, t); err != nil {
+				return nil, err
+			}
 			if sub, born, back, sig, err = planBirth(b, st, t); err == nil {
 				backs = append(backs, back)
 				doc.Births = append(doc.Births, born)
@@ -142,6 +148,11 @@ func makeBindingPlan(ctx context.Context, f *Found, in ChangeInputs, env Env) (*
 		}
 		out.params = append(out.params, params)
 	}
+	if len(doc.Births) > 0 {
+		if err := roomForAll(fk, len(doc.Bindings.Subkeys)); err != nil {
+			return nil, err
+		}
+	}
 	doc.Touches = touchesOf(doc.Births)
 	doc.Bindings.Writes = changeWrites(doc.TrustSequence, st.Fingerprint, doc.Bindings.born())
 	if out.extend, err = planExtension(st, fk, f.Root, f.wantedEnd, needed, t); err != nil {
@@ -165,6 +176,69 @@ func makeBindingPlan(ctx context.Context, f *Found, in ChangeInputs, env Env) (*
 	if out.out, err = ReadPlanOut(raw); err != nil {
 		return nil, err
 	}
+	return out, nil
+}
+
+// roomForNewKey refuses a certificate that has no room for a key that a card is to make, before any card is opened. The key does not exist yet, so a
+// placeholder of the same kind is made here, held to the code that plans the binding of a standing request, and thrown away: nothing of it is in the
+// plan, in a text or in a digest.
+func roomForNewKey(fk *openpgp.ForeignKey, d *wanted.Delegation, t time.Time) error {
+	fail := func(err error) error {
+		return ownErr(err, "whether the certificate has room for a new key could not be found out; nothing was written")
+	}
+	key, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	if err != nil {
+		return fail(err)
+	}
+	sub, err := openpgp.NewSubkey(&key.PublicKey, t)
+	if err != nil {
+		return fail(err)
+	}
+	primary, err := openpgp.AdoptedPrimaryKey(fk)
+	if err != nil {
+		return fail(err)
+	}
+	backs, err := openpgp.BackSign(placeholderKey{key}, sub, []*openpgp.PrimaryKey{primary}, t)
+	if err != nil {
+		return fail(err)
+	}
+	_, err = openpgp.PlanAdoptedBinding(fk, openpgp.AdoptedBindParams{CeremonyTime: t, Subkey: sub.Packet(), BackSig: backs[0], Capability: d.Capability})
+	switch {
+	case errors.Is(err, openpgp.ErrAdoptionLimit):
+		return refused(ReasonBindingRefused, "the new key for the delegation %s cannot be bound: %s", jsonset.EscapeExact(d.Name), errText(err))
+	case err != nil:
+		return fail(err)
+	}
+	return nil
+}
+
+// roomForAll refuses a plan with births whose subkeys, taken together, are more than the certificate may hold. Each was held to the limits alone, and the
+// keys of a card are made before the merge could refuse them together.
+func roomForAll(fk *openpgp.ForeignKey, added int) error {
+	have := 0
+	for _, s := range fk.Subkeys {
+		if s.InCertificate {
+			have++
+		}
+	}
+	if have+added > openpgp.MaxForeignSubkeys {
+		return refused(ReasonBindingRefused, "the new subkeys cannot be bound together: the certificate would have more than %d subkeys", openpgp.MaxForeignSubkeys)
+	}
+	return nil
+}
+
+// placeholderKey signs the back signature of a placeholder as a card does: r and s, 48 bytes each.
+type placeholderKey struct{ key *ecdsa.PrivateKey }
+
+// Sign implements [openpgp.DigestSigner].
+func (p placeholderKey) Sign(digest []byte) ([]byte, error) {
+	r, s, err := ecdsa.Sign(rand.Reader, p.key, digest)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]byte, 96)
+	r.FillBytes(out[:48])
+	s.FillBytes(out[48:])
 	return out, nil
 }
 
