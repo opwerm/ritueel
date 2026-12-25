@@ -89,6 +89,8 @@ type Vouch struct {
 	SHA256 string
 	// Signed are the digests of the bytes that its certifications sign.
 	Signed map[[sha256.Size]byte]bool
+	// IssuerRevoked is true when the certificate of the key that certified, as the set holds it, is revoked.
+	IssuerRevoked bool
 }
 
 // setKey is one key of a set while it is judged.
@@ -218,7 +220,7 @@ func JudgeSeveral(dir string, ents, vouches []fs.DirEntry, read func(name string
 			return nil, refuse(VouchesDir+"/"+name, err, "is not a certification of the key by the key in its name")
 		}
 		t.certs = append(t.certs, certs...)
-		v := Vouch{SHA256: digestOf(vouchData[name]), Signed: map[[sha256.Size]byte]bool{}}
+		v := Vouch{SHA256: digestOf(vouchData[name]), Signed: map[[sha256.Size]byte]bool{}, IssuerRevoked: byLabel[signer].key.Primary.Revoked}
 		for _, c := range certs {
 			v.Signed[c.SignedSHA256()] = true
 		}

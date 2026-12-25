@@ -499,15 +499,58 @@ func TestASetOfSeveralKeysFollowsTheOneBeforeIt(t *testing.T) {
 func TestASetIsCleanAfterTheAdoptedKeyIsRevoked(t *testing.T) {
 	w, bn, b := born(t)
 	b.apply(bn.write(t, w, 2))
-	rev := must(openpgp.RevocationSignature(rand.Reader, openpgp.PrimaryParams{
-		Key: w.a.signer, CreationTime: severalNow.Add(-time.Hour), CeremonyTime: severalNow,
-	}, openpgp.Superseded))
-	// after the primary key packet, which has a header of two bytes
-	cut := 2 + int(w.a.own[1])
 	_, later := newBirth(t)
-	later.certs["A"] = append(append(append([]byte{}, w.a.own[:cut]...), rev...), w.a.own[cut:]...)
+	later.certs["A"] = revokedCert(w.a, openpgp.Superseded)
 	b.apply(later.write(t, w, 3))
 	wantFindings(t, b.run(), nil)
+}
+
+// revokedCert is the certificate of a key with its revocation after the primary key packet, which has a header of two
+// bytes.
+func revokedCert(k *mainKey, reason openpgp.Reason) []byte {
+	rev := must(openpgp.RevocationSignature(rand.Reader, openpgp.PrimaryParams{
+		Key: k.signer, CreationTime: severalNow.Add(-time.Hour), CeremonyTime: severalNow,
+	}, reason))
+	cut := 2 + int(k.own[1])
+	return append(append(append([]byte{}, k.own[:cut]...), rev...), k.own[cut:]...)
+}
+
+// Whoever holds a revoked key makes no vouch with it: not the first one of a born key, and not a newer one.
+func TestARevokedKeyMakesNoVouch(t *testing.T) {
+	const words = "by a key that is revoked in this set"
+	for name, reason := range map[string]openpgp.Reason{"compromised": openpgp.Compromised, "superseded": openpgp.Superseded} {
+		t.Run("a birth after the adopted key is revoked as "+name, func(t *testing.T) {
+			SeveralMainKeysForTest(t)
+			w, bn := newBirth(t)
+			revoked := revokedCert(w.a, reason)
+			b := newBundle(t)
+			b.apply(qrPersonalFrom(revoked, must(openpgp.ArmourPublicKey(revoked)), w.a.fp, 1, nil), func(r *rec) {
+				r.artifacts["roots/A/root.json"] = must(adoptedRoot(w.a).Canonical())
+				r.refresh()
+			})
+			bn.certs["A"] = revoked
+			r := b.apply(bn.write(t, w, 2))
+			got := b.run()
+			for _, vouch := range []string{"openpgp-B-by-A.pgp", "openpgp-C-by-A.pgp"} {
+				wantOne(t, got, PersonalSetInvalid, "trust/"+r.set+"/vouches/"+vouch, words)
+			}
+		})
+	}
+	t.Run("the first set of the standby after the published key is revoked", func(t *testing.T) {
+		w, bn, b := born(t)
+		bn.certs["B"] = must(openpgp.MergeCertifications(revokedCert(w.b, openpgp.Compromised), w.ab...))
+		r := b.apply(bn.write(t, w, 2))
+		wantFindings(t, b.run(), []wf{{PersonalSetInvalid, "trust/" + r.set + "/vouches/openpgp-C-by-B.pgp"}})
+	})
+	t.Run("a newer vouch of the adopted key after it is revoked", func(t *testing.T) {
+		w, bn, b := born(t)
+		b.apply(bn.write(t, w, 2))
+		_, later := newBirth(t)
+		later.certs["A"] = revokedCert(w.a, openpgp.Compromised)
+		later.renew("B", w.ab, w.ab2)
+		r := b.apply(later.write(t, w, 3))
+		wantFindings(t, b.run(), []wf{{PersonalSetInvalid, "trust/" + r.set + "/vouches/openpgp-B-by-A.pgp"}})
+	})
 }
 
 // A record names no root or the published key; a closed set is held by the root of its plan the same way.
