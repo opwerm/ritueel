@@ -112,7 +112,7 @@ func TestPrimariesAreTheOnesOfTheKeyringFileInTheOrderOfTheList(t *testing.T) {
 		}
 	}
 	// The list of the vectors: A with 6df387de..., then B with c4288657....
-	if got := fingerprintsOf(refs); !slices.Equal(got, []string{"6df387de63525c9dc0ec1174bd138d2c4889b79b", "c4288657012230588b51fa66e0831b9c6e084f39"}) {
+	if got := fingerprintsOf(refs); !slices.Equal(got, []string{"108a7509cda1ccee4e7f4cadccc81a9150b6c374", "49c97bca4197129d2e5e7b2e14ae8af0a4cddcca"}) {
 		t.Errorf("fingerprints = %v, want the two of the list in its order", got)
 	}
 	if refs[0].Created.IsZero() || !refs[0].Created.Before(vectorNow) {
@@ -123,7 +123,7 @@ func TestPrimariesAreTheOnesOfTheKeyringFileInTheOrderOfTheList(t *testing.T) {
 	// The one-entry list of the vectors has the one primary.
 	b1, _ := bundleWith(t, trustA(t, 7))
 	refs, _, err = b1.Primaries()
-	if err != nil || len(refs) != 1 || refs[0].Fingerprint != "6df387de63525c9dc0ec1174bd138d2c4889b79b" {
+	if err != nil || len(refs) != 1 || refs[0].Fingerprint != "108a7509cda1ccee4e7f4cadccc81a9150b6c374" {
 		t.Errorf("one root: (%v, %v)", fingerprintsOf(refs), err)
 	}
 }
@@ -559,7 +559,7 @@ func TestPrimariesOfANilClosedOrHandMadeBundleIsErrBundle(t *testing.T) {
 // malformed-JSON error of the list, not of the kind ErrPrimaries and not an error of the keyring file; it names the
 // list and the place of the second entry and the two labels; no primary comes with it.
 func TestAListThatPinsOneFingerprintTwiceIsAnErrorOfTheListNotOfTheKeyringFile(t *testing.T) {
-	list := bytes.Replace(trustAB(t, 7)["root-list.json"], []byte("c4288657012230588b51fa66e0831b9c6e084f39"), []byte("6df387de63525c9dc0ec1174bd138d2c4889b79b"), 1)
+	list := bytes.Replace(trustAB(t, 7)["root-list.json"], []byte("49c97bca4197129d2e5e7b2e14ae8af0a4cddcca"), []byte("108a7509cda1ccee4e7f4cadccc81a9150b6c374"), 1)
 	if bytes.Equal(list, trustAB(t, 7)["root-list.json"]) {
 		t.Fatal("the list was not changed")
 	}

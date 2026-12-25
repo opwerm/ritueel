@@ -556,14 +556,15 @@ func TestConcurrentUse(t *testing.T) {
 	}
 }
 
-// The vectors: the four openpgp-card cases were made before the extensions were measured, so none of their
-// certificates says anything of the key. The three that are of a subkey are refused with proof-invalid, one of
-// them for its chain. The one of an SSH CA key is not read: the verifier is for a subkey.
+// The vectors: two openpgp-card cases are accepted, each with the slot of its capability. The one with a chain
+// to another root is refused with proof-invalid. The one of an SSH CA key is not read: the verifier is for a subkey.
 func TestTheEvidenceOfEveryOpenPGPCardVectorCase(t *testing.T) {
-	v := newVerifier(t, attesttest.VectorBundle(t))
+	b := attesttest.VectorBundle(t)
+	v := newVerifier(t, b)
+	// The slot of an accepted case; a refused case and the SSH CA key have none.
 	want := map[string]string{
-		"pgp-openpgp-card-valid":           "does not say the source",
-		"pgp-openpgp-card-authenticate":    "the request is for another use", // the generator wrote the subject of the signature key
+		"pgp-openpgp-card-valid":           "signature",
+		"pgp-openpgp-card-authenticate":    "authentication",
 		"pgp-openpgp-card-untrusted-chain": "",
 		"ssh-openpgp-card":                 "",
 	}
@@ -575,17 +576,49 @@ func TestTheEvidenceOfEveryOpenPGPCardVectorCase(t *testing.T) {
 		}
 		seen++
 		t.Run(stem, func(t *testing.T) {
-			words, ok := want[stem]
+			slot, ok := want[stem]
 			if !ok {
 				t.Fatal("a case that this test does not know")
 			}
-			ev, err := v.Verify(t.Context(), attesttest.VectorRequest(t, stem), p, clock)
+			r := attesttest.VectorRequest(t, stem)
+			ev, err := v.Verify(t.Context(), r, p, clock)
 			if p.Type != handoff.TypeOpenPGP {
 				wantPlainError(t, ev, err)
 				return
 			}
-			if got := wantRefusal(t, ev, err, handoff.CodeProofInvalid); !strings.Contains(got, words) {
-				t.Errorf("detail %q, want it to hold %q", got, words)
+			if slot == "" {
+				wantRefusal(t, ev, err, handoff.CodeProofInvalid)
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			packet, _, err := openpgp.SplitSubkeyFile(r.Files[handoff.FileSubkey], handoff.MaxPrimaries)
+			if err != nil {
+				t.Fatal(err)
+			}
+			s := keyOf(t, packet)
+			if !ev.Key.Equal(s.PublicKey()) {
+				t.Error("the key is not the attested key")
+			}
+			if ev.Firmware != "5.8.0" || ev.Serial != "12345678" || ev.TouchPolicy != "on" {
+				t.Errorf("evidence %+v", ev)
+			}
+			if ev.PINPolicy != "" || ev.Unprotected || len(ev.SignPrincipals) != 0 {
+				t.Errorf("the attestation of a card says none of these: %+v", ev)
+			}
+			details := map[string]string{
+				attest.DetailSlot:          slot,
+				attest.DetailSerial:        "12345678",
+				attest.DetailFingerprint:   s.Fingerprint(),
+				attest.DetailCreated:       s.Created().UTC().Format(time.RFC3339),
+				attest.DetailFormFactor:    "1",
+				attest.DetailPolicyRead:    "false",
+				attest.DetailBundleVersion: b.Version(),
+				attest.DetailBundleSHA256:  b.SHA256(),
+			}
+			if !maps.Equal(ev.Details, details) {
+				t.Errorf("details %v, want %v", ev.Details, details)
 			}
 		})
 	}

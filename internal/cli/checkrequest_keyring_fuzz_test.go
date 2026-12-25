@@ -38,7 +38,7 @@ func FuzzCheckRequestKeyringFile(f *testing.F) {
 	now := m.clock(f)
 	stem := c.stem(f)
 	before := crqSnapshot(f, dir)
-	wantPrints := []string{"6df387de63525c9dc0ec1174bd138d2c4889b79b", "c4288657012230588b51fa66e0831b9c6e084f39"}
+	wantPrints := []string{"108a7509cda1ccee4e7f4cadccc81a9150b6c374", "49c97bca4197129d2e5e7b2e14ae8af0a4cddcca"}
 	f.Fuzz(func(t *testing.T, file []byte) {
 		if err := os.WriteFile(path, file, 0o644); err != nil {
 			t.Fatal(err)

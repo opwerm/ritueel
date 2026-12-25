@@ -72,28 +72,7 @@ type vectorManifest struct {
 	Cases   []vectorCase            `json:"requests"`
 }
 
-// staleVectors are the accepted cases of the set that the checks refuse, with the code. The certificate of the
-// key in each was written before the extensions of an OpenPGP card were measured, so it says nothing of the key,
-// and check 7 refuses it. generate.py writes the extensions now; the files wait for the next run of the script,
-// and then this list goes, with the one of internal/cli (testdata/hand-off/README.md).
-var staleVectors = map[string]handoff.Code{
-	"pgp-openpgp-card-valid":        handoff.CodeProofInvalid,
-	"pgp-openpgp-card-authenticate": handoff.CodeProofInvalid,
-}
-
-// readManifest reads the manifest, with the outcome of the cases of staleVectors written as the checks give it.
 func readManifest(t testing.TB) vectorManifest {
-	t.Helper()
-	m := manifestAsWritten(t)
-	for i, c := range m.Cases {
-		if code, ok := staleVectors[c.ID]; ok {
-			m.Cases[i].Expect, m.Cases[i].Reason = "refuse", string(code)
-		}
-	}
-	return m
-}
-
-func manifestAsWritten(t testing.TB) vectorManifest {
 	t.Helper()
 	var m vectorManifest
 	if err := json.Unmarshal(testrepo.Read(t, vectorsDir, "manifest.json"), &m); err != nil {
@@ -103,29 +82,6 @@ func manifestAsWritten(t testing.TB) vectorManifest {
 		t.Fatal("the manifest holds no request case: a check that finds nothing to check fails")
 	}
 	return m
-}
-
-// Every stale case is one that the manifest accepts, and it is refused at check 7 for what its certificate does
-// not say. A new set of files makes this test fail, and the list goes.
-func TestTheStaleVectorsAreRefusedForWhatTheirCertificatesDoNotSay(t *testing.T) {
-	m := manifestAsWritten(t)
-	roots := rootsOfManifest(t, m)
-	seen := 0
-	for _, c := range m.Cases {
-		code, ok := staleVectors[c.ID]
-		if !ok {
-			continue
-		}
-		seen++
-		if c.Expect != "accept" {
-			t.Errorf("the manifest says %s for %s: it does not belong in the list", c.Expect, c.ID)
-		}
-		v, err := checkerOfCase(t, m, c, roots, testNow).Check(t.Context(), loadCase(t, c))
-		wantRefusal(t, v, err, code, 7)
-	}
-	if seen != len(staleVectors) {
-		t.Errorf("the manifest holds %d of the %d cases of the list", seen, len(staleVectors))
-	}
 }
 
 // rootsOfManifest are the roots on the pinned root list of the manifest.

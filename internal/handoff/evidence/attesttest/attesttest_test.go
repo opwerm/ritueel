@@ -57,11 +57,8 @@ func TestTheVectorsHoldThirtySixCardCases(t *testing.T) {
 	}
 }
 
-// Together the two verifiers decide 35 of the 36 cases: 5 are refused with proof-invalid and 30 give evidence of
-// a P-384 key. The names of the cases give 3 of the refusals; the other 2 are the good openpgp-card cases, whose
-// certificates were made before the extensions of a card were measured and say nothing of the key
-// (testdata/hand-off/README.md). The case of an SSH CA key on an OpenPGP card is not read: that verifier is for a
-// subkey.
+// Together the two verifiers decide 35 of the 36 cases: 3 are refused with proof-invalid and 32 give evidence of
+// a P-384 key. The case of an SSH CA key on an OpenPGP card is not read: that verifier is for a subkey.
 func TestTheTwoVerifiersSplitTheCardCases(t *testing.T) {
 	b := attesttest.VectorBundle(t)
 	pv, err := piv.New(b)
@@ -101,8 +98,8 @@ func TestTheTwoVerifiersSplitTheCardCases(t *testing.T) {
 			t.Errorf("%s: no key", stem)
 		}
 	}
-	if refused != 5 || given != 30 || notRead != 1 {
-		t.Errorf("%d refused, %d with evidence and %d not read, want 5, 30 and 1", refused, given, notRead)
+	if refused != 3 || given != 32 || notRead != 1 {
+		t.Errorf("%d refused, %d with evidence and %d not read, want 3, 32 and 1", refused, given, notRead)
 	}
 }
 

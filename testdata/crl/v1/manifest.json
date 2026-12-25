@@ -5,17 +5,17 @@
     {
       "label": "A",
       "certificate": "pki/test-root-a.pem",
-      "x509_spki_sha256": "f4a1d27aa6079ab8a786f3c9bf96b179361a55ef84e88c7ec5e17335570b5114"
+      "x509_spki_sha256": "76c27780efc68326d46c5c9f43060ca266ea4032101e821158044537dd95e206"
     },
     {
       "label": "B",
       "certificate": "pki/test-root-b.pem",
-      "x509_spki_sha256": "5924152b774f652e5eaa0bb2a8eeef527364d1c23ce5d82c48f46e02eaff5d4c"
+      "x509_spki_sha256": "76ee749110790837d6a1ee4c1e89402dbf35f4aa0047633f5f910590d1853473"
     },
     {
       "label": "Z",
       "certificate": "pki/test-root-z.pem",
-      "x509_spki_sha256": "3be3bfadfad5654d2301fdaa8e34cca2cda554cf968431b56e6cf1fe8dcd03f5"
+      "x509_spki_sha256": "b93621d98b55e5fbca2d2e7ebdeb0055afeb566c1de041d16ebded9d9413e34e"
     }
   ],
   "certs": [
@@ -23,13 +23,13 @@
       "id": "ca-a-1",
       "file": "certs/ca-a-1.pem",
       "issuer": "A",
-      "serial": "738dc05cba9d11d3e2aa58f6a81dd6bdc664a5"
+      "serial": "4819261c6f0f5d9e34664b785f4f991c5ad520"
     },
     {
       "id": "ca-b-1",
       "file": "certs/ca-b-1.pem",
       "issuer": "B",
-      "serial": "4babc365793b3f5499bc2e1888ec279fed9cbc"
+      "serial": "66027ea7ecc1e0dd49d5bcafc57c1fa3516a34"
     }
   ],
   "crls": [
@@ -60,7 +60,7 @@
       "next_update": "2029-01-01T12:00:00Z",
       "revoked": [
         {
-          "serial": "738dc05cba9d11d3e2aa58f6a81dd6bdc664a5",
+          "serial": "4819261c6f0f5d9e34664b785f4f991c5ad520",
           "reason": "keyCompromise"
         }
       ]
@@ -74,7 +74,7 @@
       "next_update": "2028-12-15T12:00:00Z",
       "revoked": [
         {
-          "serial": "738dc05cba9d11d3e2aa58f6a81dd6bdc664a5",
+          "serial": "4819261c6f0f5d9e34664b785f4f991c5ad520",
           "reason": "keyCompromise"
         }
       ]
@@ -97,7 +97,7 @@
       "next_update": "2029-01-01T12:00:00Z",
       "revoked": [
         {
-          "serial": "738dc05cba9d11d3e2aa58f6a81dd6bdc664a5",
+          "serial": "4819261c6f0f5d9e34664b785f4f991c5ad520",
           "reason": "keyCompromise"
         }
       ]

@@ -168,10 +168,10 @@ func TestEveryRequestCaseGivesThroughTheCommandWhatTheLibraryGives(t *testing.T)
 			t.Errorf("no case ended with the exit code %d: the test would not see a fault of that kind", int(code))
 		}
 	}
-	// The OpenPGP cases, counted by what is true: 19 are decided (3 accepted, 16 refused, two of them the cases of
-	// crqStaleVectors) and 1 is not, because the command registers no verifier of a cloud key.
-	if pgpExits[ExitOK] != 3 || pgpExits[ExitRefused] != 16 || pgpExits[ExitFailure] != 1 {
-		t.Errorf("the OpenPGP cases ended as %v, want 3 accepted, 16 refused and 1 not judged", pgpExits)
+	// The OpenPGP cases, counted by what is true: 19 are decided (5 accepted, 14 refused) and 1 is not, because the
+	// command registers no verifier of a cloud key.
+	if pgpExits[ExitOK] != 5 || pgpExits[ExitRefused] != 14 || pgpExits[ExitFailure] != 1 {
+		t.Errorf("the OpenPGP cases ended as %v, want 5 accepted, 14 refused and 1 not judged", pgpExits)
 	}
 	if cardWarnings == 0 {
 		t.Error("no accepted case had the warning about the card")

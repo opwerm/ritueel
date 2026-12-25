@@ -6,29 +6,29 @@
       "label": "A",
       "certificate": "pki/test-root-a.pem",
       "openpgp": "pki/test-primary-a.pgp",
-      "x509_spki_sha256": "f4a1d27aa6079ab8a786f3c9bf96b179361a55ef84e88c7ec5e17335570b5114",
-      "openpgp_fingerprint": "6df387de63525c9dc0ec1174bd138d2c4889b79b"
+      "x509_spki_sha256": "76c27780efc68326d46c5c9f43060ca266ea4032101e821158044537dd95e206",
+      "openpgp_fingerprint": "108a7509cda1ccee4e7f4cadccc81a9150b6c374"
     },
     {
       "label": "B",
       "certificate": "pki/test-root-b.pem",
       "openpgp": "pki/test-primary-b.pgp",
-      "x509_spki_sha256": "5924152b774f652e5eaa0bb2a8eeef527364d1c23ce5d82c48f46e02eaff5d4c",
-      "openpgp_fingerprint": "c4288657012230588b51fa66e0831b9c6e084f39"
+      "x509_spki_sha256": "76ee749110790837d6a1ee4c1e89402dbf35f4aa0047633f5f910590d1853473",
+      "openpgp_fingerprint": "49c97bca4197129d2e5e7b2e14ae8af0a4cddcca"
     },
     {
       "label": "C",
       "certificate": "pki/test-root-c.pem",
       "openpgp": "pki/test-primary-c.pgp",
-      "x509_spki_sha256": "d5dfa63759b362fc9146ecfc9e6c7bd6710f86928b0f065a07e2e11e344e447b",
-      "openpgp_fingerprint": "f04d6949cee1c63e5e268c1602606491c8e00d33"
+      "x509_spki_sha256": "0cc28a5667bfee00e96ad459eb00c60a1e8f04ee7f29ed4650b59060d2aa0f01",
+      "openpgp_fingerprint": "7e29b60d8fbb1c97e8ea6b275948fc9428939005"
     },
     {
       "label": "Z",
       "certificate": "pki/test-root-z.pem",
       "openpgp": "pki/test-primary-z.pgp",
-      "x509_spki_sha256": "3be3bfadfad5654d2301fdaa8e34cca2cda554cf968431b56e6cf1fe8dcd03f5",
-      "openpgp_fingerprint": "2015fa9a72973797c70fc6388b163000f8338ed9"
+      "x509_spki_sha256": "b93621d98b55e5fbca2d2e7ebdeb0055afeb566c1de041d16ebded9d9413e34e",
+      "openpgp_fingerprint": "25ab585b50c65efb7c4bcab42cd4f13daa022305"
     }
   ],
   "initial_pins": [

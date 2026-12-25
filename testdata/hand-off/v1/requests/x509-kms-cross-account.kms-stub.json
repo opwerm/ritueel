@@ -20,7 +20,7 @@
   "get_public_key": {
     "KeyId": "arn:aws:kms:eu-west-1:111122223333:key/66666666-7777-8888-9999-000000000000",
     "KeySpec": "ECC_NIST_P384",
-    "PublicKey": "MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEb88Yj2jreg0n2pi+vZ5+ysGeBG9zxxaVQ7ufbR3MiCrZ87IdnfXjARo3P9M4mjedyTDTgfIINWOnffOov9cdMMBpJZPh8QfmnIyMQOR7yqMHBTSS/ylrbqCAZqHbVT5u"
+    "PublicKey": "MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEaWsfs7hp3HKNl/lRX2hKXfUxs3EY3s4kbXlMGPdSXfjP5UoZe8WFwlnu+YBG1jKwUq570PTZwN1AOxoz2RqULjT8IlE8RM0kTNtzvlgDxUlqqPNnOJYxEnMBWj5i1Fh6"
   },
   "get_key_policy": {
     "PolicyName": "default",

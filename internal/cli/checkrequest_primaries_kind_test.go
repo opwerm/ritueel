@@ -27,8 +27,8 @@ import (
 // TestARepeatedFingerprintStopsTheCommandWithTheRefusalOfTheList).
 
 const (
-	fingerprintOfA = "6df387de63525c9dc0ec1174bd138d2c4889b79b"
-	fingerprintOfB = "c4288657012230588b51fa66e0831b9c6e084f39"
+	fingerprintOfA = "108a7509cda1ccee4e7f4cadccc81a9150b6c374"
+	fingerprintOfB = "49c97bca4197129d2e5e7b2e14ae8af0a4cddcca"
 	listAt         = "trust/" + crqTrustSet + "/root-list.json"
 )
 

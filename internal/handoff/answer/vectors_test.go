@@ -105,13 +105,13 @@ func TestThePinnedTrustOfTheVectorsIsRootsAAndB(t *testing.T) {
 	m := readVectorManifest(t)
 	held, _ := vectorHeld(t)
 	if got := held.List.Pins(); !slices.Equal(got, []string{
-		"f4a1d27aa6079ab8a786f3c9bf96b179361a55ef84e88c7ec5e17335570b5114",
-		"5924152b774f652e5eaa0bb2a8eeef527364d1c23ce5d82c48f46e02eaff5d4c",
+		"76c27780efc68326d46c5c9f43060ca266ea4032101e821158044537dd95e206",
+		"76ee749110790837d6a1ee4c1e89402dbf35f4aa0047633f5f910590d1853473",
 	}) {
 		t.Errorf("the held list has the pins %v", got)
 	}
 	prim := vectorPrimaries(t, m)
-	wantFP := []string{"6df387de63525c9dc0ec1174bd138d2c4889b79b", "c4288657012230588b51fa66e0831b9c6e084f39"}
+	wantFP := []string{"108a7509cda1ccee4e7f4cadccc81a9150b6c374", "49c97bca4197129d2e5e7b2e14ae8af0a4cddcca"}
 	for i, p := range prim {
 		if p.Fingerprint != wantFP[i] {
 			t.Errorf("primary %d has the fingerprint %s, want %s", i, p.Fingerprint, wantFP[i])
@@ -199,14 +199,14 @@ func TestTheInstalledVectorsGiveTheInfoThatTheirFilesSay(t *testing.T) {
 		if !in.ValidFrom.Equal(vectorNow) || !in.ValidUntil.Equal(time.Date(2027, 12, 15, 12, 0, 0, 0, time.UTC)) {
 			t.Errorf("%s: valid %v to %v", c.ID, in.ValidFrom, in.ValidUntil)
 		}
-		wantIssuer := "f4a1d27aa6079ab8a786f3c9bf96b179361a55ef84e88c7ec5e17335570b5114"
+		wantIssuer := "76c27780efc68326d46c5c9f43060ca266ea4032101e821158044537dd95e206"
 		switch {
 		case c.Type == "openpgp-subkey" && c.ID == "pgp-response-other-primary":
-			wantIssuer = "c4288657012230588b51fa66e0831b9c6e084f39"
+			wantIssuer = "49c97bca4197129d2e5e7b2e14ae8af0a4cddcca"
 		case c.Type == "openpgp-subkey":
-			wantIssuer = "6df387de63525c9dc0ec1174bd138d2c4889b79b"
+			wantIssuer = "108a7509cda1ccee4e7f4cadccc81a9150b6c374"
 		case c.ID == "x509-response-other-root":
-			wantIssuer = "5924152b774f652e5eaa0bb2a8eeef527364d1c23ce5d82c48f46e02eaff5d4c"
+			wantIssuer = "76ee749110790837d6a1ee4c1e89402dbf35f4aa0047633f5f910590d1853473"
 		}
 		if in.Issuer != wantIssuer {
 			t.Errorf("%s: issuer %s, want %s", c.ID, in.Issuer, wantIssuer)

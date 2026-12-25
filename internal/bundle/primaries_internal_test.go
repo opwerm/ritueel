@@ -128,8 +128,8 @@ const (
 func noFingerprints(t testing.TB) []byte {
 	t.Helper()
 	list := string(vec(t, "root-list", "v1", "lists", "seq7-a.json"))
-	list = strings.ReplaceAll(list, `"openpgp_fingerprint":"6df387de63525c9dc0ec1174bd138d2c4889b79b",`, "")
-	list = strings.ReplaceAll(list, `"openpgp_fingerprint":"c4288657012230588b51fa66e0831b9c6e084f39",`, "")
+	list = strings.ReplaceAll(list, `"openpgp_fingerprint":"108a7509cda1ccee4e7f4cadccc81a9150b6c374",`, "")
+	list = strings.ReplaceAll(list, `"openpgp_fingerprint":"49c97bca4197129d2e5e7b2e14ae8af0a4cddcca",`, "")
 	if strings.Contains(list, "openpgp_fingerprint") {
 		t.Fatal("the fingerprints were not cut")
 	}
