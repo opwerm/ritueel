@@ -41,6 +41,9 @@ var (
 	// package has no Mode for them and never returns it itself; a caller that has neither a test
 	// root nor a source of passphrases returns it.
 	ErrNotBuilt = errors.New("software: this way to open a key file is not built")
+	// ErrSealedFile marks a sealed file of a card's secrets, or its name or content, that is not
+	// exactly of the shape of the page, that is too long, or that is of another card.
+	ErrSealedFile = errors.New("software: the sealed file of a card's secrets is refused")
 )
 
 // ErrOtherKey marks a key file that opened and holds another key than the one that was expected (its fingerprint, creation
@@ -68,10 +71,11 @@ var codes = []struct {
 	{ErrPassphrase, "passphrase"},
 	{ErrWrongPassphrase, "passphrase-wrong"},
 	{ErrNotBuilt, "not-built"},
+	{ErrSealedFile, "sealed-secret-wrong"},
 }
 
 // Code is the reason code of a refusal of this package: key-dir, key-exists, key-file,
-// key-file-mode, passphrase, passphrase-wrong or not-built. It is "" for an error that wraps none
+// key-file-mode, passphrase, passphrase-wrong, not-built or sealed-secret-wrong. It is "" for an error that wraps none
 // of the sentinels that have a code, ErrParams (a fault of the caller, not a refusal) among them.
 func Code(err error) string {
 	if err == nil {

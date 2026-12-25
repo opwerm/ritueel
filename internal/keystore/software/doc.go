@@ -123,6 +123,15 @@
 // shows that. The header is looked at first, so a factor above 22 costs nothing, but one file that
 // says 22 can still cost a small machine its memory.
 //
+// # The sealed file of a card's secrets
+//
+// [SealCardSecrets] and [OpenCardSecrets] keep the secrets of one card, today its OpenPGP Admin
+// PIN, in an age file with the same header and work factor as a passphrase file. Its content is
+// canonical JSON of version 1, read strictly. [CardSecretsPath] names the file in the bundle by the
+// card and the digest of the bytes, and [GenerateAdminPIN] makes a PIN. These functions read and
+// write no file. No command uses them yet. The values are byte slices that [CardSecrets.Wipe]
+// clears; the JSON step makes strings and buffers of them that this package cannot clear.
+//
 // # Secrets in memory
 //
 // Go does not promise that a secret that was in memory is cleared. The package clears the byte
