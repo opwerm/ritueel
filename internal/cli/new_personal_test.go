@@ -65,7 +65,6 @@ func TestTheTemplatesThatAreNotBuiltAreAUsageErrorAndNothingIsWritten(t *testing
 		"a name that is unknown": {"new", "--template", "company", dir},
 		"an empty name":          {"new", "--template", "", dir},
 		"personal in upper case": {"new", "--template", "Personal", dir},
-		"the test-root flag":     {"new", "--template", "personal", "--test-root", dir},
 	} {
 		t.Run(name, func(t *testing.T) {
 			before := crqSnapshot(t, root)

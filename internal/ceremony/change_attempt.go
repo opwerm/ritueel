@@ -300,7 +300,7 @@ func (r *run) changeSelfCheck(made *ChangeMade, rb []byte) (*Done, error) {
 		Artifacts:     slices.Clone(rec.Artifacts),
 		TrustSequence: rec.TrustSequence,
 		TrustSet:      r.wrote.setDir,
-		Roots:         []RootInfo{{Label: k.label, Store: storeSoftware, OpenPGPFingerprint: k.fingerprint, NotAfter: notNever(k.end)}},
+		Roots:         []RootInfo{{Label: k.label, Store: storeSoftware, OpenPGPFingerprint: k.fingerprint, NotAfter: notNever(k.end), Test: r.plan.testKey()}},
 		End:           rep.Ends[0],
 		Records:       rep.Records,
 		EndLine:       rep.EndLine(),

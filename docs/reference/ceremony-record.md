@@ -99,7 +99,7 @@ The plan fixes every byte to be signed in advance: the root keys, each key's fin
 | `applies` | The changes the plan applies, each with its object. |
 | `leaves_out` | The changes the plan leaves out, each with its object and the reason (0005 rule 7; 0007 rules 8 and 9). |
 | `last_record_sha256` | The SHA-256 of the end of the history when the plan was made: the ceremony record that no other ceremony record names. Absent when there is none (0006 rule 8). A plan with no `last_record_sha256` belongs only to the first ceremony of a history that has no ceremony record. |
-| `root` | The root key that signs: `{ "label", "store", "x509", "openpgp", "test", "copyable" }`, with the two key fingerprints, `test` true for a test root (0005 rule 26) and `copyable` true for a key file (0005 rule 27). It is the key chosen to sign: the card of the year, or the card a person named. A signature by another key has its own `key`. |
+| `root` | The root key that signs: `{ "label", "store", "x509", "openpgp", "test", "copyable" }`, with the two key fingerprints, `test` true for a test root or a test key of a person (0005 rule 26) and `copyable` true for a key file (0005 rule 27). It is the key chosen to sign: the card of the year, or the card a person named. A signature by another key has its own `key`. |
 | `root_reason` | Present only when a person named a card other than the card of the year: the reason given (0007 rule 16). |
 | `requests` | A list, one for each request the ceremony answers: `{ "stem", "type", "request_sha256", "proof_sha256", "store", "key" }`, where `key` is the fingerprint of the requester's key. |
 | `signatures` | The ordered list of every signature the ceremony makes, below. |

@@ -39,25 +39,23 @@ func TestEveryTemplateThatIsNotBuiltIsAUsageErrorAndWritesNothing(t *testing.T) 
 		args  []string
 		words string
 	}{
-		"two-cards":                  {[]string{"--template", "two-cards"}, "the template two-cards is proposed and not built; the template built is personal"},
-		"cloud":                      {[]string{"--template", "cloud"}, "the template cloud is proposed and not built"},
-		"file":                       {[]string{"--template", "file"}, "the template file is proposed and not built"},
-		"cloud, one word":            {[]string{"--template=cloud"}, "the template cloud is proposed and not built"},
-		"a made-up name":             {[]string{"--template", "company"}, "the template is personal; no other template is built"},
-		"no name":                    {[]string{"--template="}, "no other template is built"},
-		"a name of spaces":           {[]string{"--template", " "}, "no other template is built"},
-		"upper case":                 {[]string{"--template", "PERSONAL"}, "no other template is built"},
-		"a trailing space":           {[]string{"--template", "personal "}, "no other template is built"},
-		"a leading space":            {[]string{"--template", " personal"}, "no other template is built"},
-		"a trailing newline":         {[]string{"--template", "personal\n"}, "no other template is built"},
-		"a prefix":                   {[]string{"--template", "person"}, "no other template is built"},
-		"a path":                     {[]string{"--template", "../personal"}, "no other template is built"},
-		"a hostile name":             {[]string{"--template", "a\U0000202eb\x1b"}, "no other template is built"},
-		"a long name":                {[]string{"--template", strings.Repeat("x", 500)}, "no other template is built"},
-		"with a test root":           {[]string{"--template", "personal", "--test-root"}, "--test-root is for the roots of a company bundle"},
-		"with a test root, first":    {[]string{"--test-root", "--template", "personal"}, "--test-root is for the roots of a company bundle"},
-		"with a test root, one word": {[]string{"--test-root=true", "--template=personal"}, "--test-root is for the roots of a company bundle"},
-		"cloud with a test root":     {[]string{"--template", "cloud", "--test-root"}, "the template cloud is proposed and not built"},
+		"two-cards":          {[]string{"--template", "two-cards"}, "the template two-cards is proposed and not built; the template built is personal"},
+		"cloud":              {[]string{"--template", "cloud"}, "the template cloud is proposed and not built"},
+		"file":               {[]string{"--template", "file"}, "the template file is proposed and not built"},
+		"cloud, one word":    {[]string{"--template=cloud"}, "the template cloud is proposed and not built"},
+		"a made-up name":     {[]string{"--template", "company"}, "the template is personal; no other template is built"},
+		"no name":            {[]string{"--template="}, "no other template is built"},
+		"a name of spaces":   {[]string{"--template", " "}, "no other template is built"},
+		"upper case":         {[]string{"--template", "PERSONAL"}, "no other template is built"},
+		"a trailing space":   {[]string{"--template", "personal "}, "no other template is built"},
+		"a leading space":    {[]string{"--template", " personal"}, "no other template is built"},
+		"a trailing newline": {[]string{"--template", "personal\n"}, "no other template is built"},
+		"a prefix":           {[]string{"--template", "person"}, "no other template is built"},
+		"a path":             {[]string{"--template", "../personal"}, "no other template is built"},
+		"a hostile name":     {[]string{"--template", "a\U0000202eb\x1b"}, "no other template is built"},
+		"a long name":        {[]string{"--template", strings.Repeat("x", 500)}, "no other template is built"},
+		// --test-root does not make a proposed template a built one
+		"cloud with a test root": {[]string{"--template", "cloud", "--test-root"}, "the template cloud is proposed and not built"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			parent := t.TempDir()
@@ -87,6 +85,28 @@ func TestEveryTemplateThatIsNotBuiltIsAUsageErrorAndWritesNothing(t *testing.T) 
 		}
 	}
 	crqSame(t, "new", before, crqSnapshot(t, parent))
+}
+
+func TestNewMakesTheStarterOfATestKeyOfAPerson(t *testing.T) {
+	for _, args := range [][]string{{"--template", "personal", "--test-root"}, {"--test-root", "--template=personal"}} {
+		_, dir, r := pqNew(t, args...)
+		if r.code != ExitOK || !strings.Contains(r.stdout, "its key is marked TEST ONLY") {
+			t.Fatalf("(%d, %q, %q)", int(r.code), r.stdout, r.stderr)
+		}
+		data, err := os.ReadFile(filepath.Join(dir, "want", "roots", "openpgp.yaml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(data), "\ntest: true ") {
+			t.Errorf("the root file holds no test mark:\n%s", data)
+		}
+	}
+	// without the flag the key is not a test key
+	_, dir, r := pqNew(t, "--template", "personal")
+	data, err := os.ReadFile(filepath.Join(dir, "want", "roots", "openpgp.yaml"))
+	if err != nil || r.code != ExitOK || strings.Contains(string(data), "test:") || strings.Contains(r.stdout, "TEST") {
+		t.Errorf("(%d, %q, %v):\n%s", int(r.code), r.stdout, err, data)
+	}
 }
 
 func printableASCII(s string) bool {

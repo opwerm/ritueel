@@ -170,7 +170,7 @@ func quFalsePassBundle(t *testing.T, fx *quFixtures) {
 		{name: "root.json: the label", edit: rootEdit(func(m map[string]any) { m["label"] = "B" }), res: step7, codes: "[not-run trust-set]", step: 7, words: named},
 		{name: "root.json: the label in lower case", edit: rootEdit(func(m map[string]any) { m["label"] = "a" }), res: step7, codes: "[not-run trust-set]", step: 7, words: form},
 		{name: "root.json: the store", edit: rootEdit(func(m map[string]any) { m["store"] = "piv" }), res: step7, codes: "[not-run trust-set]", step: 7, words: form},
-		{name: "root.json: the test mark", edit: rootEdit(func(m map[string]any) { m["test"] = true }), res: step7, codes: "[not-run trust-set]", step: 7, words: form},
+		{name: "root.json: the test mark", edit: rootEdit(func(m map[string]any) { m["test"] = true }), res: step7, codes: "[not-run trust-set]", step: 7, words: "the root file and the record do not say the same about the test mark"},
 		{name: "root.json: the adoption mark false", edit: rootEdit(func(m map[string]any) { m["adopted"] = false }), res: step7, codes: "[not-run trust-set]", step: 7, words: form},
 		{name: "root.json: the adoption mark left out", edit: rootEdit(func(m map[string]any) { delete(m, "adopted") }), res: step7, codes: "[not-run trust-set]", step: 7, words: named},
 		{name: "root.json: the creation time of the key", edit: rootEdit(func(m map[string]any) { m["openpgp_created"] = "2023-11-14T22:13:21Z" }), res: step7, codes: "[not-run trust-set]", step: 7, words: "the certificate is not of the key that the root file names"},

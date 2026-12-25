@@ -184,6 +184,8 @@ func TestTheCheckOfRootJSONRefusesEveryMemberThatIsNotTheOneThatWasMade(t *testi
 		"another digest":        variant(func(r *files.RootJSON) { r.Revocations["superseded"] = strings.Repeat("d", 64) }),
 		"an extra reason":       variant(func(r *files.RootJSON) { r.Revocations["retired"] = strings.Repeat("d", 64) }),
 		"not adopted":           variant(func(r *files.RootJSON) { r.Adopted = false }),
+
+		"a test mark that the plan has not": variant(func(r *files.RootJSON) { r.Test = true }),
 		"a test root": variant(func(r *files.RootJSON) {
 			r.Store, r.Adopted = "software", false
 			r.Test = true

@@ -335,12 +335,22 @@ func readCertificates(certs []keyringCert, want []KeyringEntry, check certChecke
 	return keys, nil
 }
 
+// HasTestMark reports whether the name part of a user ID ends " (TEST ONLY)". The name part is what stands before the
+// last " <", or the whole text of a user ID with no address.
+func HasTestMark(userID string) bool {
+	name := userID
+	if i := strings.LastIndex(name, " <"); i >= 0 && strings.HasSuffix(name, ">") {
+		name = name[:i]
+	}
+	return strings.HasSuffix(name, testMark)
+}
+
 // userIDLabel returns the label and the test mark of a user ID that checkUserID accepted.
 func userIDLabel(id string) (label string, test bool) {
 	rest := strings.TrimSuffix(id, ">")
 	head := rest[:strings.LastIndex(rest, " <")]
-	head, test = strings.CutSuffix(head, testMark)
-	return head[strings.LastIndex(head, releaseRoot)+len(releaseRoot):], test
+	head = strings.TrimSuffix(head, testMark)
+	return head[strings.LastIndex(head, releaseRoot)+len(releaseRoot):], HasTestMark(id)
 }
 
 // detail is the text of a fault of the builders' rules without its kind, kept to printable ASCII and

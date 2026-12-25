@@ -65,6 +65,8 @@ type Identity struct {
 	// Name may hold any character that go-crypto accepts, a letter outside ASCII and a line break among
 	// them; Email is a bare address.
 	Name, Email string
+	// Comment, when it is not empty, stands after the name in round brackets, as gpg writes a comment.
+	Comment string
 	// Weak signs the user ID with SHA-1, so that the key is bound to it by a weak hash only.
 	Weak bool
 	// EndsAfter, when it is not zero, is the end of the key that this user ID's signature says, counted from the
@@ -94,12 +96,17 @@ type Identity struct {
 	Encrypt bool
 }
 
-// Text is the user ID as it stands in the packet: "Name <Email>", or the name alone when there is no address.
+// Text is the user ID as it stands in the packet: "Name <Email>", or the name alone when there is no address. A
+// comment stands after the name in round brackets.
 func (i Identity) Text() string {
-	if i.Email == "" {
-		return i.Name
+	name := i.Name
+	if i.Comment != "" {
+		name += " (" + i.Comment + ")"
 	}
-	return i.Name + " <" + i.Email + ">"
+	if i.Email == "" {
+		return name
+	}
+	return name + " <" + i.Email + ">"
 }
 
 // Subkeys say which subkeys the key has.
@@ -294,7 +301,7 @@ func Make(t testing.TB, s Spec) *Key {
 			life = id.EndsAfter
 		}
 		cfg := config(s.Algorithm, idAt, crypto.SHA256, life)
-		if err := e.AddUserId(id.Name, "", id.Email, cfg); err != nil {
+		if err := e.AddUserId(id.Name, id.Comment, id.Email, cfg); err != nil {
 			t.Fatalf("exporttest: add a user ID: %v", err)
 		}
 		ident := e.Identities[id.Text()]

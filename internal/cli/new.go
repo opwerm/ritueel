@@ -29,7 +29,7 @@ var proposedTemplates = []string{"two-cards", "cloud", "file"}
 var newSpec = spec{
 	name:      "new",
 	usage:     "make a bundle folder with starter wanted files; no key is made and no card is touched",
-	argsUsage: "[--template personal | --test-root] DIR",
+	argsUsage: "[--template personal] [--test-root] DIR",
 	flags:     newFlags,
 	run:       runNew,
 }
@@ -37,7 +37,7 @@ var newSpec = spec{
 func newFlags() []ucli.Flag {
 	return []ucli.Flag{
 		&ucli.StringFlag{Name: flagTemplate, Usage: "make the starter files of a `NAME`: personal is a bundle of a person, who adopts their own OpenPGP key; without it the starter is a company bundle"},
-		&ucli.BoolFlag{Name: flagTestRoot, Usage: "mark the roots of the new bundle as test roots (TEST ONLY) and let the policy allow the software store"},
+		&ucli.BoolFlag{Name: flagTestRoot, Usage: "mark the roots of the new bundle as test roots (TEST ONLY) and let the policy allow the software store; with --template personal it makes a bundle for a test key, set at birth"},
 	}
 }
 
@@ -65,9 +65,6 @@ func runNew(_ context.Context, c *Call) (*Result, error) {
 	if c.FlagSet(flagTemplate) {
 		switch name := c.FlagString(flagTemplate); {
 		case name == bundle.TemplatePersonal:
-			if opt.TestRoot {
-				return nil, UsageError{Msg: "--test-root is for the roots of a company bundle; a personal bundle has none"}
-			}
 			opt.Template, opt.Now = name, c.Env.Now()
 		case slices.Contains(proposedTemplates, name):
 			return nil, UsageError{Msg: "the template " + name + " is proposed and not built; the template built is " + bundle.TemplatePersonal}
@@ -94,7 +91,10 @@ func runNew(_ context.Context, c *Call) (*Result, error) {
 	} else {
 		b.WriteString("no key was made and no card was touched; edit name and release_address in ritueel.yaml before the first apply\n")
 	}
-	if c.FlagBool(flagTestRoot) {
+	switch {
+	case opt.TestRoot && opt.Template == bundle.TemplatePersonal:
+		b.WriteString("this is a test bundle: its key is marked TEST ONLY, and its subkeys go on a rehearsal card only\n")
+	case opt.TestRoot:
 		b.WriteString("this is a test bundle: its roots are marked TEST ONLY\n")
 	}
 	return &Result{ExitCode: ExitOK, Text: b.String()}, nil

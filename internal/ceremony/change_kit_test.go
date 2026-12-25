@@ -81,7 +81,13 @@ func cgNew(t testing.TB) *cgW {
 	if cgKept.err != nil || len(cgKept.tree) == 0 {
 		t.Fatalf("the adoption of the kit: %v", cgKept.err)
 	}
-	w := &cgW{t: t, root: qwRestore(t, cgKept.tree), now: aoClock.Add(24 * time.Hour), pass: []string{mgNewPass}, console: &bytes.Buffer{}, out: &bytes.Buffer{}, fsst: &qsFSState{}}
+	return cgAt(t, qwRestore(t, cgKept.tree))
+}
+
+// cgAt is the world of an adopted bundle that stands in root.
+func cgAt(t testing.TB, root string) *cgW {
+	t.Helper()
+	w := &cgW{t: t, root: root, now: aoClock.Add(24 * time.Hour), pass: []string{mgNewPass}, console: &bytes.Buffer{}, out: &bytes.Buffer{}, fsst: &qsFSState{}}
 	w.ctx, w.cancel = context.WithCancel(context.Background())
 	t.Cleanup(w.cancel)
 	w.write("ritueel.yaml", strings.Replace(aoSettings, "stores: [openpgp-card]", "stores: [openpgp-card, software]", 1))

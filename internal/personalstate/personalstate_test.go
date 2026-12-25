@@ -152,7 +152,6 @@ func TestQuRead(t *testing.T) {
 		edit  func(rec *files.Record)
 		stage personalstate.Stage
 	}{
-		{"a record of a test root", func(rec *files.Record) { rec.Root.Test = true }, personalstate.StageApplicable},
 		{"a record whose key is not in software", func(rec *files.Record) { rec.Root.Store = "piv" }, personalstate.StageApplicable},
 		{"a record with no revocations", func(rec *files.Record) { rec.Revocations = nil }, personalstate.StageApplicable},
 		// the history refuses these two before this package looks at the record
@@ -185,6 +184,11 @@ func TestQuRead(t *testing.T) {
 		words string
 	}{
 		{"the record lists no root file", listedOnly("roots/A/root.json"), "the record lists no root file of the adopted key"},
+		{"a record of a test key and a root file of none", func(t *testing.T, b string) {
+			quEditRecord(t, b, func(rec *files.Record) { rec.Root.Test = true })
+		}, "do not say the same about the test mark"},
+		{"a root file of a test key and a record of none", func(t *testing.T, b string) { quRootMap(t, b, func(m map[string]any) { m["test"] = true }) },
+			"do not say the same about the test mark"},
 		{"root file of another label", func(t *testing.T, b string) { quRootMap(t, b, func(m map[string]any) { m["label"] = "B" }) },
 			"the root file is not the one of the adopted key that the record names"},
 		{"root file of another fingerprint", func(t *testing.T, b string) {

@@ -171,13 +171,29 @@ func arNew(t *testing.T, protect bool) *arSetup { return arNewUntil(t, protect, 
 // arNewUntil is arNew for a key that the wanted file lets end at 00:00 UTC of the day until.
 func arNewUntil(t *testing.T, protect bool, until string) *arSetup {
 	t.Helper()
-	f := mgFixture(t, exporttest.P384, protect)
+	var edit func(string) string
 	if until != aoUntil {
+		edit = func(text string) string { return strings.ReplaceAll(text, aoUntil, until) }
+	}
+	return arNewEdited(t, protect, edit)
+}
+
+// arNewEdited is arNew for wanted files that edit changes, one by one; nil changes none.
+func arNewEdited(t *testing.T, protect bool, edit func(string) string) *arSetup {
+	t.Helper()
+	f := mgFixture(t, exporttest.P384, protect)
+	if edit != nil {
 		for p, text := range f.files {
-			f.files[p] = strings.ReplaceAll(text, aoUntil, until)
+			f.files[p] = edit(text)
 		}
 		f.plan = aoPlan(t, f.files, f.export)
 	}
+	return arNewOf(t, f, protect)
+}
+
+// arNewOf is arNew for a key and its wanted files that are made already.
+func arNewOf(t *testing.T, f *mgFix, protect bool) *arSetup {
+	t.Helper()
 	s := &arSetup{t: t, f: f, ev: &arEvents{}, console: &bytes.Buffer{}, again: true, term: true}
 	s.root = t.TempDir()
 	for p, text := range s.f.files {

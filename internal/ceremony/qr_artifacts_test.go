@@ -146,7 +146,7 @@ func qrRootJSONVariants(t testing.TB, good []byte, otherFP, otherDigest string) 
 		"no member adopted":                     {func(m map[string]any) { delete(m, "adopted") }, "adopted"},
 		"adopted as a text":                     {func(m map[string]any) { m["adopted"] = "true" }, "file"},
 		"another version":                       {func(m map[string]any) { m["version"] = 2 }, "file"},
-		"a test member":                         {func(m map[string]any) { m["test"] = true }, "file"},
+		"a test member":                         {func(m map[string]any) { m["test"] = true }, "test"},
 		"an X.509 pin":                          {func(m map[string]any) { m["x509_spki_sha256"] = otherDigest }, "file"},
 		"a removal digest":                      {func(m map[string]any) { m["removal_sha256"] = otherDigest }, "file"},
 		"a member that nobody writes":           {func(m map[string]any) { m["note"] = "x" }, "file"},

@@ -2,6 +2,7 @@ package ceremony
 
 import (
 	"fmt"
+	"slices"
 
 	"ritueel.id/ritueel/internal/handoff"
 	"ritueel.id/ritueel/internal/jsonset"
@@ -18,6 +19,9 @@ func (p *PlanOut) bindingWords() []string {
 	lines := []string{
 		fmt.Sprintf("ceremony %s, made at %s, by ritueel %s (%s)", esc(p.Name), timeText(p.Time), esc(p.Program.Version), esc(p.Program.OSArch)),
 		fmt.Sprintf("adds %s to the adopted key %s of the bundle: %s, fingerprint %s", plural(int64(len(b.Subkeys)), "subkey", "subkeys"), esc(b.Label), jsonset.Escape(b.Algorithm), groupedFingerprint(b.Fingerprint)),
+	}
+	if p.testKey() {
+		lines = slices.Insert(lines, 1, TestKeyWords)
 	}
 	if x := b.Extension; x != nil {
 		verb := "ends"
@@ -88,5 +92,5 @@ func (p *PlanOut) bindingWords() []string {
 			lines = append(lines, fmt.Sprintf("request file %s, digest %s", esc(w.Path), esc(prefixOf(w.SHA256))))
 		}
 	}
-	return append(lines, "limit: "+AcceptedChangeLimit, "plan digest "+esc(p.SHA256))
+	return append(lines, "limit: "+p.limit(AcceptedChangeLimit, AcceptedTestChangeLimit), "plan digest "+esc(p.SHA256))
 }

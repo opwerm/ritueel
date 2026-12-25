@@ -90,7 +90,7 @@ func statusResult(r *status.Result) *Result {
 	}
 	res.Findings = &findings
 	if k := r.Key; k != nil {
-		root := RootRef{Label: k.Label, Store: "software", OpenPGPFingerprint: k.Fingerprint}
+		root := RootRef{Label: k.Label, Store: "software", Test: k.Test, OpenPGPFingerprint: k.Fingerprint}
 		if k.HasEnd {
 			root.NotAfter = k.End.UTC().Format(time.RFC3339)
 		}
@@ -155,6 +155,9 @@ func statusText(r *status.Result) string {
 	var b strings.Builder
 	if k := r.Key; k != nil {
 		fmt.Fprintf(&b, "key %s: software key, fingerprint %s\n", k.Label, k.Fingerprint)
+		if k.Test {
+			b.WriteString("  this is a TEST key (TEST ONLY): never rely on it and never publish it\n")
+		}
 		end := "the certificate states no end"
 		if k.HasEnd {
 			end = "ends " + k.End.UTC().Format(time.RFC3339)

@@ -56,6 +56,30 @@ func (p *PlanOut) Words() []string {
 	return lines
 }
 
+// TestKeyWords says, in the plan of a test key of a person, that it is one (record 0005, rule 26). The words are
+// Proposed.
+const TestKeyWords = "THIS IS A TEST KEY (TEST ONLY): it is for rehearsals and tests, never for anything that others rely on. Do not publish it. Its subkeys go on a rehearsal card only."
+
+// testKey reports whether the plan's root carries the test mark.
+func (p *PlanOut) testKey() bool {
+	return p != nil && p.Plan != nil && p.Plan.Root != nil && p.Plan.Root.Test
+}
+
+// The limits of a plan of a test key. A test may run on the workstation (record 0005, rule 26), so they do not ask for
+// the offline system.
+const (
+	AcceptedTestAdoptionLimit = "A key that is a file can be copied. Anyone who copies the key file can sign as you, and nothing records it. This is a test key, so this ceremony may run on your workstation."
+	AcceptedTestChangeLimit   = "The adopted key is a file. Anyone who copies the key file and learns its passphrase can sign as you, and nothing records it. This is a test key, so this ceremony may run on your workstation."
+)
+
+// limit is the limit that the words of the plan print: test for the plan of a test key, and other for any other plan.
+func (p *PlanOut) limit(other, test string) string {
+	if p.testKey() {
+		return test
+	}
+	return other
+}
+
 // prefixOf is the first eight characters of a digest, or the whole text when it is shorter.
 func prefixOf(digest string) string {
 	if len(digest) < 8 {

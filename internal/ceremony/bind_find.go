@@ -28,6 +28,17 @@ const changeBind = files.ChangeBindSubkey
 // reasons when a check gave one.
 const ReasonRequestRefused = "request-refused"
 
+// ReasonTestMarkChanged is a root file of a personal bundle whose test mark is not the one of the adopted key (record 0005, rule 26).
+const ReasonTestMarkChanged = "test-mark-changed"
+
+// testMarkPhrase says whether something is a test key.
+func testMarkPhrase(test bool) string {
+	if test {
+		return "is a test key (test: true)"
+	}
+	return "is not a test key"
+}
+
 // The reasons that a plan that binds subkeys gives in leaves_out. A delegation has the first two, the key bindLeftKey or bindLeftEnd, and a request the
 // last two.
 const (
@@ -56,6 +67,23 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 	keys := root.Keys()
 	if len(keys) != 1 || keys[0].Label != key.Label || keys[0].Fingerprint != key.Fingerprint {
 		return nil, fmt.Errorf("%w: the root file %s must list the key that the bundle adopted, with its label and its fingerprint, and no other key; nothing was written", ErrNotBuilt, jsonset.EscapeExact(root.File.Path))
+	}
+	if root.Test != key.Test {
+		return nil, refused(ReasonTestMarkChanged, "the root file %s %s, and the adopted key %s: the test mark is set when a key is made and never changes; write the root file as it was; nothing was written", jsonset.EscapeExact(root.File.Path), testMarkPhrase(root.Test), testMarkPhrase(key.Test))
+	}
+	// The user IDs that the wanted files give the key carry the same mark as the key.
+	userIDs := []string{personText(*settings.Person)}
+	if pf.userIDs != nil {
+		for _, u := range pf.userIDs.Entries() {
+			if !u.Retire {
+				userIDs = append(userIDs, openpgp.NewIdentity{Name: u.Name, Address: u.Address}.Text())
+			}
+		}
+	}
+	for _, id := range userIDs {
+		if err := refuseTestMarkUserID(key.Test, id); err != nil {
+			return nil, err
+		}
 	}
 	found := &Found{Settings: settings, Root: root, Facts: facts, Key: key}
 	names := make(map[string]bool, len(pf.delegations))

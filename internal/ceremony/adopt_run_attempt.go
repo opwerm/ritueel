@@ -311,7 +311,7 @@ func (r *run) adoptionSelfCheck(made *AdoptionMade, arts *AdoptedArtifacts, rb [
 		Artifacts:     slices.Clone(rec.Artifacts),
 		TrustSequence: rec.TrustSequence,
 		TrustSet:      arts.SetDir,
-		Roots:         []RootInfo{{Label: made.Label, Store: storeSoftware, OpenPGPFingerprint: made.Fingerprint, NotAfter: a.ValidUntil}},
+		Roots:         []RootInfo{{Label: made.Label, Store: storeSoftware, OpenPGPFingerprint: made.Fingerprint, NotAfter: a.ValidUntil, Test: r.plan.testKey()}},
 		End:           rep.Ends[0],
 		Records:       rep.Records,
 		EndLine:       rep.EndLine(),

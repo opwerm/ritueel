@@ -112,7 +112,6 @@ func TestTheStarterIsRefusedWhileEitherExampleStands(t *testing.T) {
 func TestThePersonalStarterRefusesWhatItCannotMake(t *testing.T) {
 	for name, opt := range map[string]bundle.StarterOptions{
 		"no time":                  {Template: bundle.TemplatePersonal},
-		"a test root":              {Template: bundle.TemplatePersonal, TestRoot: true, Now: personalNow},
 		"a template that is not":   {Template: "cloud", Now: personalNow},
 		"a time outside the years": {Template: bundle.TemplatePersonal, Now: time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC)},
 	} {

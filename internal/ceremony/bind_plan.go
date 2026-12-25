@@ -83,7 +83,7 @@ func makeBindingPlan(ctx context.Context, f *Found, in ChangeInputs, env Env) (*
 		Applies:          slices.Clone(f.Applies),
 		LeavesOut:        slices.Clone(f.LeavesOut),
 		LastRecordSHA256: f.State.End,
-		Root:             &files.PlanRoot{Label: st.Label, Store: storeSoftware, OpenPGP: st.Fingerprint, Copyable: true},
+		Root:             &files.PlanRoot{Label: st.Label, Store: storeSoftware, OpenPGP: st.Fingerprint, Test: st.Test, Copyable: true},
 		Bindings: &Bindings{
 			Label:             st.Label,
 			Fingerprint:       st.Fingerprint,
