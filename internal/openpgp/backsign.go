@@ -14,7 +14,8 @@ import (
 // This file writes what a requester sends for a subkey (docs/reference/hand-off-contract.md, "OpenPGP
 // subkey", "The request"): the Public-Subkey packet of a key that a card or another key store made, and the
 // back-signatures by that key. What it writes is read again with the readers of request.go before it is
-// returned, so a request that is made here is a request that the certifier's checks accept.
+// returned. That proves its form and its signatures. It does not prove what the certifier judges at its own
+// time: a time of signing that lies in the certifier's future is made here and refused there.
 
 // rawSignatureSize is the size of an ECDSA P-384 signature as a card gives it: r and s, 48 bytes each, big
 // endian, with their leading zeros.
