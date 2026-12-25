@@ -820,6 +820,16 @@ func faultCases() []faultCase {
 			hbWrite(t, b.dir, set3(b)+"extra.txt", "x")
 			return b
 		}, []string{"file-unlisted"}},
+		{"a sealed file of a card that no record lists", "sealed-unlisted", func(t *testing.T) *hbundle {
+			b := newHB(t, 2)
+			if err := os.MkdirAll(b.path("sealed/cards"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(b.path("sealed/cards/daily-01234567.age"), []byte("not listed\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			return b
+		}, []string{"sealed-unlisted"}},
 		{"a trust set that no record lists and no attempt", "trust-set-unlisted", func(t *testing.T) *hbundle {
 			b := newHB(t, 3)
 			b.remove(t, b.recordPath(3))
