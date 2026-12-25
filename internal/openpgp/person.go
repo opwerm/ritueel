@@ -148,14 +148,14 @@ func checkPersonIdentities(ids []NewIdentity, test bool) error {
 		}
 		text := n.Text()
 		switch {
-		case seen[text]:
-			return fail(ErrParams, "UserIDs[%d] is given twice", i)
+		case seen[strings.ToLower(text)]:
+			return fail(ErrParams, "UserIDs[%d] is given twice, in this or another letter case", i)
 		case test && !HasTestMark(text):
 			return fail(ErrParams, "UserIDs[%d] is of a test key and its name does not end %q", i, strings.TrimSpace(testMark))
 		case !test && strings.Contains(strings.ToLower(text), "test only"):
 			return fail(ErrParams, "UserIDs[%d] says that the key is a test key, and it is none", i)
 		}
-		seen[text] = true
+		seen[strings.ToLower(text)] = true
 	}
 	return nil
 }

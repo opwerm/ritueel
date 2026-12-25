@@ -28,7 +28,8 @@ const (
 // [ErrCertification]: bytes that are not one signature packet of at most 1024 bytes with the shortest new-format
 // header; a signature that is not version 4, type 0x10, of the algorithm of the issuer, with SHA-384; any
 // subpacket beside the creation time, the expiration time of the signature (critical) and the issuer fingerprint
-// in the hashed area and the issuer key ID in the unhashed area, each once; another issuer; a creation time before
+// in the hashed area and the issuer key ID in the unhashed area, each once and with the shortest length; another
+// issuer; a creation time before
 // either key, or at or after the end of either key; an expiration time that is not 13 months; a user ID that the
 // target does not have or holds revoked; and a signature that does not verify, by this package and by go-crypto.
 // A revoked issuer or target, a key that certifies itself, a test key with a real one and a key that no reader made
@@ -52,7 +53,7 @@ func ReadCertification(pkt []byte, issuer, target *ForeignKey, userID string) (c
 // issuer, each as [ReadCertification] reads it, and nothing else. The self-certification must verify with the key of
 // target over that user ID, in the form that the reader of certificates writes; it need not be the newest one that
 // the certificate of target holds now, so a file stays readable after target renews it. Every packet has the shortest new-format header, no user ID stands
-// twice and no certification stands twice. A file longer than 128 KiB is refused before it is read. Every fault is
+// twice and no two certifications are over the same signed bytes. A file longer than 128 KiB is refused before it is read. Every fault is
 // an [ErrCertification], and nothing is returned with it.
 func ReadCertificationFile(file []byte, issuer, target *ForeignKey) (certs []*Certification, err error) {
 	defer func() {
@@ -87,7 +88,9 @@ func ReadCertificationFile(file []byte, issuer, target *ForeignKey) (certs []*Ce
 	if tag != tagPublicKey || !bytes.Equal(body, tgt.ident.body) {
 		return nil, fail(ErrCertification, "the file does not start with the key of the target")
 	}
-	seen := map[string]bool{} // user ID packets and certifications, by their whole bytes
+	// seen are the user ID packets, by their whole bytes, and signed the certifications, by the bytes that they sign
+	seen := map[string]bool{}
+	signed := map[[sha256.Size]byte]bool{}
 	for len(rest) > 0 {
 		tag, text, uid, err := next()
 		if err != nil {
@@ -113,14 +116,17 @@ func ReadCertificationFile(file []byte, issuer, target *ForeignKey) (certs []*Ce
 			if err != nil {
 				return nil, err
 			}
-			if tag != tagSignature || seen[string(raw)] {
-				return nil, fail(ErrCertification, "a packet is not a certification, or a certification stands twice")
+			if tag != tagSignature {
+				return nil, fail(ErrCertification, "a packet is not a certification")
 			}
-			seen[string(raw)] = true
 			c, err := checkCertificationOfOther(raw, &iss, &tgt, string(text))
 			if err != nil {
 				return nil, err
 			}
+			if signed[c.tbs] {
+				return nil, fail(ErrCertification, "a certification stands twice")
+			}
+			signed[c.tbs] = true
 			c.self = bytes.Clone(self)
 			certs = append(certs, c)
 		}
@@ -193,6 +199,13 @@ func checkCertificationOfOther(pkt []byte, iss, tgt *certParty, userID string) (
 	created, expires, err := checkOtherCertificationShape(a, iss.ident)
 	if err != nil {
 		return nil, err
+	}
+	// Nothing signs the unhashed area or the lengths of its subpackets, so only the bytes that certify.go writes
+	// are taken: anyone could make another packet of the same certification.
+	_, id := issuerSubpackets(&iss.snap)
+	if !bytes.Equal(body[len(a.fields)+2:len(body)-len(a.rest)], encodeArea([]subpacket{id})) ||
+		!bytes.Equal(a.fields[6:], encodeArea(a.hashed)) {
+		return nil, fail(ErrCertification, "a subpacket has not the shortest form of its length")
 	}
 	if err := checkCertificationTime(iss, tgt, created); err != nil {
 		return nil, fail(ErrCertification, "%v", err)

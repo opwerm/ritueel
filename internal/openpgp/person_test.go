@@ -219,9 +219,13 @@ func TestAPersonsPrimaryIsRefused(t *testing.T) {
 		"36 months and a day": func(p *openpgp.PersonPrimaryParams) { p.ExpiresAt = p.CeremonyTime.AddDate(3, 0, 1) },
 		"no user ID":          func(p *openpgp.PersonPrimaryParams) { p.UserIDs = nil },
 		"a user ID twice":     func(p *openpgp.PersonPrimaryParams) { p.UserIDs = []openpgp.NewIdentity{p.UserIDs[0], p.UserIDs[0]} },
-		"no address":          func(p *openpgp.PersonPrimaryParams) { p.UserIDs[1].Address = "" },
-		"not ASCII":           func(p *openpgp.PersonPrimaryParams) { p.UserIDs[1].Name = "Zoë" },
-		"test without mark":   func(p *openpgp.PersonPrimaryParams) { p.Test = true },
+		"twice but for the case": func(p *openpgp.PersonPrimaryParams) {
+			p.UserIDs[1] = p.UserIDs[0]
+			p.UserIDs[1].Name = strings.ToUpper(p.UserIDs[1].Name)
+		},
+		"no address":        func(p *openpgp.PersonPrimaryParams) { p.UserIDs[1].Address = "" },
+		"not ASCII":         func(p *openpgp.PersonPrimaryParams) { p.UserIDs[1].Name = "Zoë" },
+		"test without mark": func(p *openpgp.PersonPrimaryParams) { p.Test = true },
 		"test, one unmarked": func(p *openpgp.PersonPrimaryParams) {
 			p.Test, p.UserIDs = true, append(slices.Clone(test), p.UserIDs[1])
 		},
