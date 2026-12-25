@@ -76,6 +76,7 @@ type bornSubkey struct {
 	params      openpgp.AdoptedBindParams
 	fingerprint string
 	tbs         string
+	recorded    files.RecordRequest
 }
 
 // keyOnCard is a key that the card made, with the place that its lines name.
@@ -365,7 +366,7 @@ func (r *run) makeCardKeys(prep *changePrep, trace Trace, m *changeMaker) ([]Mad
 		}
 		b := found.binds[n]
 		b.birth, b.request = nil, req
-		planned, sig, params, err := planOneBinding(r.ctx, found, b, r.in.Change, fk, r.plan.Time)
+		planned, sig, params, recorded, err := planOneBinding(r.ctx, found, b, r.in.Change, fk, r.plan.Time)
 		if err != nil {
 			return fail(StepCardRequest, err)
 		}
@@ -375,7 +376,7 @@ func (r *run) makeCardKeys(prep *changePrep, trace Trace, m *changeMaker) ([]Mad
 		if err := r.writeRequest(req); err != nil {
 			return fail(StepCardRequest, err)
 		}
-		prep.op.bound.born[n] = bornSubkey{params: params, fingerprint: planned.Fingerprint, tbs: sig.TBSSHA256}
+		prep.op.bound.born[n] = bornSubkey{params: params, fingerprint: planned.Fingerprint, tbs: sig.TBSSHA256, recorded: recorded}
 		made = append(made, MadeBirth{
 			Request: sub.Request, Label: birth.Label, Purpose: birth.Purpose, Store: birth.Store, Place: birth.Place,
 			Fingerprint: planned.Fingerprint, PublicKeySHA256: keys[i].digest,

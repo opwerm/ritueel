@@ -72,7 +72,7 @@ func TestReadRecordTakesEveryMemberOfThePage(t *testing.T) {
 	m["confirmation"] = map[string]any{"by": "typed", "at": "2026-11-14T10:01:00Z"}
 	m["ran_on"] = "workstation"
 	m["limit_shown"] = true
-	m["requests"] = []any{map[string]any{"stem": "alice", "type": "csr"}}
+	m["requests"] = []any{requestDoc("alice")}
 	m["applied"] = []any{map[string]any{"object": "alice"}}
 	m["left_out"] = []any{map[string]any{"object": "bob", "reason": "later"}}
 	m["signatures"] = []any{map[string]any{"n": 1, "kind": "root-certificate"}}
@@ -553,7 +553,7 @@ func TestRecordRoundTripFromCanonicalToReadRecordAndBack(t *testing.T) {
 		Confirmation:     &files.Confirmation{By: "flag", At: "2026-11-14T10:01:00Z"},
 		RanOn:            "workstation",
 		LimitShown:       true,
-		Requests:         []any{map[string]any{"stem": "alice", "ok": true}},
+		Requests:         []files.RecordRequest{fileRequest("alice")},
 		Wanted:           []files.FileRef{{Path: "ritueel.yaml", SHA256: dg('4')}},
 		Applied:          []any{"x"},
 		LeftOut:          []any{"y"},

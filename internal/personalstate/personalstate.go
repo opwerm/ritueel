@@ -387,6 +387,9 @@ func (st *State) readFiles(fsys fsx.FS, rec *files.Record) error {
 	}
 	st.AdoptedAt = adopted.UTC()
 
+	if err := requestsFit(rec, KindAdoption); err != nil {
+		return err
+	}
 	certRef, ok := listed(rec, func(p string) bool {
 		dir, file := path.Split(p)
 		return strings.HasPrefix(dir, "trust/") && strings.Count(dir, "/") == 2 && file == st.Fingerprint+personalset.CertificateExt
@@ -445,7 +448,23 @@ const (
 	changeRootWords  = "a record of %s lists a root file, and a change lists none"
 	changeShapeWords = "a record of %s does not list exactly the two files of its trust set"
 	changeSeqWords   = "the trust sequence of %s is not the number after the highest sequence of the trust sets that a record before it lists"
+	requestsFitWords = "the requests of a record of %s do not fit the subkeys that it says were bound"
 )
+
+// requestsFit holds the requests of a record to its changes. A record with no requests passes: one that was written before the member holds none.
+func requestsFit(rec *files.Record, kind Kind) error {
+	if rec.Requests == nil {
+		return nil
+	}
+	changes, err := rec.Changes()
+	if err != nil {
+		return fault(StageFiles, err, requestsFitWords, kind.Words())
+	}
+	if err := files.CheckRequestsFit(changes, rec.Requests); err != nil {
+		return fault(StageFiles, err, requestsFitWords, kind.Words())
+	}
+	return nil
+}
 
 // readChanges reads the records of the changes of the key (its user IDs or its subkeys) that follow the adoption, in the order of the chain, and takes the facts of the key from
 // the certificate of the newest completed record: the adoption's, or the newest change's. A change is acceptable only when it lists exactly the two
@@ -484,6 +503,9 @@ func (st *State) readChanges(fsys fsx.FS, cert []byte, key *openpgp.ForeignKey) 
 		}
 		if c.info.TrustSequence != max(prev, c.closedBefore)+1 {
 			return fault(StageFiles, nil, changeSeqWords, c.info.Kind.Words())
+		}
+		if err := requestsFit(rec, c.info.Kind); err != nil {
+			return err
 		}
 		set := Set{Dir: dir, Sequence: c.info.TrustSequence, CertificateSHA256: certRef.SHA256, Folder: c.info.Folder, Kind: c.info.Kind}
 		var err error

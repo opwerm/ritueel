@@ -92,7 +92,7 @@ func (r *run) runChange() (*Done, error) {
 	if err != nil {
 		return nil, r.changeStop(StepArtifacts, err)
 	}
-	rb, err := r.recordChange(set)
+	rb, err := r.recordChange(set, prep.op.bound.records())
 	if err != nil {
 		return nil, r.changeStop(StepRecord, err)
 	}
@@ -282,8 +282,9 @@ func (r *run) writeChangeSet(made *ChangeMade) (*changeSet, error) {
 	return set, nil
 }
 
-// recordChange writes the ceremony record, last: it names the record before it and lists the two files of the new trust set.
-func (r *run) recordChange(set *changeSet) ([]byte, error) {
+// recordChange writes the ceremony record, last: it names the record before it, lists the two files of the new trust set and holds one entry for each
+// request that was bound. The files of the requests are read once more by [Folder.Record], which refuses one that changed.
+func (r *run) recordChange(set *changeSet, requests []files.RecordRequest) ([]byte, error) {
 	if err := r.ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -304,6 +305,7 @@ func (r *run) recordChange(set *changeSet) ([]byte, error) {
 		RanOn:            RanOnWorkstation,
 		LimitShown:       r.limitShown,
 		Artifacts:        set.paths,
+		Requests:         requests,
 	})
 	if err != nil {
 		return nil, err

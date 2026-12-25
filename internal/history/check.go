@@ -189,6 +189,7 @@ type checker struct {
 	depth      map[string]int    // digest of a record on the chain -> the number of records before it
 	ends       []string
 	wantedDirs []string // ceremony folders that have a record that was read and a wanted/ folder
+	requests   []requestWant
 	wrong      []wrongEntry
 	walked     int
 	walkLimit  int
@@ -308,6 +309,9 @@ func (ck *checker) run() error {
 		}
 	}
 	ck.chain()
+	if err := ck.requestFiles(); err != nil {
+		return err
+	}
 	if err := ck.trust(); err != nil {
 		return err
 	}
@@ -541,6 +545,9 @@ func (ck *checker) record(folder string) error {
 	ck.recs = append(ck.recs, info)
 	if err != nil {
 		return nil
+	}
+	if err := ck.noteRequests(rec); err != nil {
+		return err
 	}
 	return ck.listedFiles(&info, rec)
 }
