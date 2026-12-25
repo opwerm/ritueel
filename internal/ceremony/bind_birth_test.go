@@ -533,7 +533,7 @@ func TestAProgramThatReachesNoCardPlansAKeyOfACardAndDoesNotRunIt(t *testing.T) 
 	// the engine refuses it too, also for a caller that is not the command
 	p, found := w.mustPlan()
 	_, err := w.run(p, found)
-	if err == nil || !strings.Contains(err.Error(), "there is no way to open the card or to ask for its PINs") || w.asks != 0 || w.opens != 0 {
+	if err == nil || !strings.Contains(err.Error(), "there is no way to open the card or to ask for its user PIN") || w.asks != 0 || w.opens != 0 {
 		t.Errorf("the run: %v, %d passphrases, %d stores", err, w.asks, w.opens)
 	}
 }
