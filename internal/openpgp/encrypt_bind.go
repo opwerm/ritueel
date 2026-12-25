@@ -50,17 +50,7 @@ func BindAdoptedEncryptionSubkey(rnd io.Reader, a *AdoptedIssuer, sub *Encryptio
 	}
 	prep := &preparedBinding{
 		primary: a.ident, sub: sub.k, subkey: bytes.Clone(sub.k.packet), at: at, flag: flagEncrypt, life: life,
-		spec: sigSpec{
-			sigType: sigSubkeyBinding,
-			hashed: []subpacket{
-				{typ: spCreationTime, data: u32(unixU32(at))},
-				{typ: spKeyFlags, data: []byte{flagEncrypt}},
-				{typ: spKeyExpiration, critical: true, data: u32(life)},
-				a.ident.issuerFingerprint(),
-			},
-			unhashed: []subpacket{a.ident.issuerKeyID()},
-			data:     [][]byte{hashPrefix(a.ident.body), hashPrefix(sub.k.body)},
-		},
+		spec: encryptionBindingSpec(a.ident, sub.k, at, life),
 	}
 	tbs, err := sigTBS(prep.spec, a.snap.body[5])
 	if err != nil {
@@ -89,6 +79,22 @@ func BindAdoptedEncryptionSubkey(rnd io.Reader, a *AdoptedIssuer, sub *Encryptio
 		at:         at.UTC(),
 		ends:       ends,
 	}, nil
+}
+
+// encryptionBindingSpec is the binding of the encryption subkey sub under primary, made at the time at, for life seconds
+// after the creation of the subkey.
+func encryptionBindingSpec(primary, sub *key, at time.Time, life uint32) sigSpec {
+	return sigSpec{
+		sigType: sigSubkeyBinding,
+		hashed: []subpacket{
+			{typ: spCreationTime, data: u32(unixU32(at))},
+			{typ: spKeyFlags, data: []byte{flagEncrypt}},
+			{typ: spKeyExpiration, critical: true, data: u32(life)},
+			primary.issuerFingerprint(),
+		},
+		unhashed: []subpacket{primary.issuerKeyID()},
+		data:     [][]byte{hashPrefix(primary.body), hashPrefix(sub.body)},
+	}
 }
 
 // finishEncryption is [preparedBinding.finish] for an encryption subkey: the binding verifies with the primary, has no

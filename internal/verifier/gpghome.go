@@ -51,11 +51,12 @@ func NewGPGHome(t testing.TB) *GPGHome {
 	return h
 }
 
-// Run runs gpg on this home, in batch mode, with stdin as its standard input. It returns the standard output, and as
+// Run runs gpg on this home, in batch mode and with --pinentry-mode error, so that no prompt for a passphrase or a PIN
+// can appear, with stdin as its standard input. It returns the standard output, and as
 // status the status lines and the messages of gpg together. An exit with a code other than 0 is an error. A test must
 // not act on the text of the status beyond what it asserts.
 func (h *GPGHome) Run(stdin []byte, args ...string) (stdout []byte, status string, err error) {
-	out, err := h.run(h.gpg, stdin, append([]string{"--homedir", h.dir, "--batch", "--no-tty", "--status-fd", "2"}, args...)...)
+	out, err := h.run(h.gpg, stdin, append([]string{"--homedir", h.dir, "--batch", "--no-tty", "--pinentry-mode", "error", "--status-fd", "2"}, args...)...)
 	return []byte(out.stdout), out.stderr, err
 }
 

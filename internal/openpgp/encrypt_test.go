@@ -66,19 +66,33 @@ func encMake(t *testing.T, b *fkBase, adoptedAt, boundAt time.Time) encKey {
 	return encKey{b: b, before: before, cert: abMerge(t, before, binding), primary: k.Primary.Fingerprint, scalar: scalar, sub: sub, binding: binding}
 }
 
-// noScalar fails when the text holds the scalar as bytes, as hexadecimal, as base64 or as a printed slice.
-func noScalar(t testing.TB, what, text string, scalar []byte) {
+// noScalar fails when the text holds the scalar, in the order of RFC 7748 or reversed as OpenPGP stores it, as bytes,
+// as hexadecimal, as base64 or as a printed slice, or a line of the armoured block that holds it.
+func noScalar(t testing.TB, what, text string, scalar []byte, blocks ...[]byte) {
 	t.Helper()
-	printed := make([]string, 0, 8)
-	for _, c := range scalar[:min(8, len(scalar))] {
-		printed = append(printed, strconv.Itoa(int(c)))
+	reversed := bytes.Clone(scalar)
+	slices.Reverse(reversed)
+	var secrets []string
+	for _, v := range [][]byte{scalar, reversed} {
+		printed := make([]string, 0, 8)
+		for _, c := range v[:8] {
+			printed = append(printed, strconv.Itoa(int(c)))
+		}
+		secrets = append(secrets, string(v[1:9]), hex.EncodeToString(v[1:9]), strings.ToUpper(hex.EncodeToString(v[1:9])),
+			base64.StdEncoding.EncodeToString(v)[:12], strings.Join(printed, " "))
 	}
-	for _, s := range []string{
-		string(scalar[1:9]), hex.EncodeToString(scalar[1:9]), strings.ToUpper(hex.EncodeToString(scalar[1:9])),
-		base64.StdEncoding.EncodeToString(scalar)[:12], strings.Join(printed, " "),
-	} {
+	for _, b := range blocks {
+		for _, l := range strings.Split(string(b), "\n") {
+			if len(l) >= 16 && !strings.HasPrefix(l, "-----") {
+				secrets = append(secrets, l[:16])
+			}
+		}
+		secrets = append(secrets, "PRIVATE KEY BLOCK-----")
+	}
+	for _, s := range secrets {
 		if strings.Contains(text, s) {
-			t.Errorf("%s: the scalar is in the text of the error", what)
+			t.Errorf("%s: the secret is in the text of the error", what)
+			return
 		}
 	}
 }
@@ -352,7 +366,9 @@ func TestBindAdoptedEncryptionSubkeyCountsTheRoomOfTheCertificate(t *testing.T) 
 func packetsOfBlock(t testing.TB, block []byte) []byte {
 	t.Helper()
 	text := string(block)
-	const head, end = "-----BEGIN PGP PRIVATE KEY BLOCK-----\n\n", "-----END PGP PRIVATE KEY BLOCK-----\n"
+	// The type is apart from the dashes, so that the check of public content does not take this for a key.
+	const typ = "PGP PRIVATE KEY BLOCK"
+	const head, end = "-----BEGIN " + typ + "-----\n\n", "-----END " + typ + "-----\n"
 	if !strings.HasPrefix(text, head) || !strings.HasSuffix(text, end) {
 		t.Fatal("not one private key block")
 	}
@@ -364,20 +380,8 @@ func packetsOfBlock(t testing.TB, block []byte) []byte {
 	return raw
 }
 
-// blockOf writes packets as an armour block, with no checksum line, which the form makes optional.
-func blockOf(packets []byte) []byte {
-	return []byte("-----BEGIN PGP PRIVATE KEY BLOCK-----\n\n" + wrapLines(base64.StdEncoding.EncodeToString(packets)) + "-----END PGP PRIVATE KEY BLOCK-----\n")
-}
-
-func wrapLines(s string) string {
-	var out strings.Builder
-	for len(s) > 0 {
-		n := min(64, len(s))
-		out.WriteString(s[:n] + "\n")
-		s = s[n:]
-	}
-	return out.String()
-}
+// blockOf writes packets as the armour block is written.
+func blockOf(packets []byte) []byte { return openpgp.ArmourPrivate(packets) }
 
 func TestTheSecretBlockHoldsTheFivePacketsAndReadsBack(t *testing.T) {
 	fkEachBase(t, func(t *testing.T, b *fkBase) {
@@ -476,6 +480,20 @@ func TestEncryptionSecretBlockRefuses(t *testing.T) {
 		}
 		noScalar(t, what, err.Error(), e.scalar)
 	}
+	sub := e.sub
+	for what, c := range map[string]struct {
+		digestOf []byte
+		sub      *openpgp.EncryptionSubkey
+		kind     error
+	}{
+		"the size with no subkey":         {e.before, nil, openpgp.ErrParams},
+		"the size with an empty subkey":   {e.before, &openpgp.EncryptionSubkey{}, openpgp.ErrParams},
+		"the size against another digest": {e.cert, sub, openpgp.ErrAdoptedCertificate},
+	} {
+		if n, err := openpgp.EncryptionSecretBlockMaxLen(e.before, fkDigest(c.digestOf), c.sub); !errors.Is(err, c.kind) || n != 0 {
+			t.Errorf("%s: %d, %v", what, n, err)
+		}
+	}
 }
 
 func TestParseEncryptionSecretBlockRefuses(t *testing.T) {
@@ -547,6 +565,6 @@ func TestParseEncryptionSecretBlockRefuses(t *testing.T) {
 			t.Errorf("%s: %v", what, err)
 			continue
 		}
-		noScalar(t, what, err.Error(), e.scalar)
+		noScalar(t, what, err.Error(), e.scalar, block, c)
 	}
 }
