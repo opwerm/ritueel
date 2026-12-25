@@ -87,6 +87,9 @@
 //	M25  A signature or an authentication that nobody touches is 6600, as the card specification says
 //	     (section 4.4.3.6). It is measured for a signature and a decipher, assumed for an authentication.
 //	     [Options.MissedTouchAsSecurity] makes it 6982.
+//	M26  A touch setting can be written to an empty decryption slot, and it stays across a write of the
+//	     attributes and across a load. No real card has shown it. [Options.LoadLosesTouch] makes a card that
+//	     puts it back to off, and with [Options.TouchStaysOff] one that then keeps it off.
 //
 // The attestation certificates are the model's own. They chain to no maker, and they hold the basic
 // constraints only, because the encoding of the maker's extensions is not measured.

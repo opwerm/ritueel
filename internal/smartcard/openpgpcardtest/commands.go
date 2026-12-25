@@ -283,6 +283,9 @@ func (c *Card) putData(tag uint16, data []byte) answer {
 		if c.o.AddsFF && bytes.Equal(data, attributesX25519) {
 			k.attributes = append(k.attributes, 0xFF) // M24
 		}
+		if c.o.LoadLosesTouch && tag == 0x00C2 {
+			k.touch = TouchOff // M26
+		}
 	case 0x00C4:
 		if len(data) != 1 || data[0] > 1 {
 			return c.off(swWrongData)
@@ -305,6 +308,9 @@ func (c *Card) putData(tag uint16, data []byte) answer {
 		k := &c.keys[tag-0x00D5]
 		if k.touch == TouchFixed || k.touch == TouchCachedFixed {
 			return refuse(swConditions) // M15
+		}
+		if c.o.TouchStaysOff && tag == 0x00D7 && k.origin == keyImported {
+			break // M26
 		}
 		k.touch = data[0]
 	default:
@@ -379,6 +385,9 @@ func (c *Card) load(params uint16, list []byte) answer {
 	}
 	k.private, k.edwards, k.montgomery = nil, nil, private
 	k.origin, k.certificate = keyImported, nil // M22
+	if c.o.LoadLosesTouch {
+		k.touch = TouchOff // M26
+	}
 	return success(nil)
 }
 
