@@ -76,6 +76,7 @@ type setupProgress struct {
 	left       int // the tries of the Admin PIN after the card refused both, -1 when not known
 	spent      spentTry
 	misnamed   bool // the bytes of the new sealed file do not fit its name
+	overtaken  bool // the last look before the change found that the bundle is not as this run left it
 }
 
 // attemptAndSet is the run from the attempt on: the attempt, the look at the history, the sealed file, the change of the card and the record.
@@ -210,12 +211,20 @@ func (s *setupRun) sealNew() (step string, err error) {
 	return "", nil
 }
 
-// beforeTheChange is the last look before the card is changed: the run was not cancelled, and the console still takes lines.
+// beforeTheChange is the last look before the card is changed: the run was not cancelled, the console still takes lines, and no other command settled the
+// attempt or moved the history meanwhile. A close of the attempt of a live run is seen here, before the card has a PIN that the history does not know.
 func (s *setupRun) beforeTheChange() error {
 	if err := s.ctx.Err(); err != nil {
 		return err
 	}
-	return s.checkConsole()
+	if err := s.checkConsole(); err != nil {
+		return err
+	}
+	if err := s.lookAgainSetup(); err != nil {
+		s.wroteSetup.overtaken = s.ctx.Err() == nil
+		return err
+	}
+	return nil
 }
 
 // setNewPIN changes the Admin PIN of the card from the current one, which the card took before, to the new one.
@@ -377,6 +386,13 @@ func (s *setupRun) setupGoOn(step string, w *setupProgress) string {
 	const again = "run ritueel apply again"
 	closing := "close the attempt with ritueel close " + name + " --reason \"<why>\", and then " + again
 	switch {
+	case w.overtaken:
+		late := ""
+		if s.s.Finishes == nil {
+			late = "; if it says that no record lists " + path + ", delete that file: no card has the PIN in it"
+		}
+		return "another command may have changed the bundle during this run: run ritueel check history and read what it says" + late +
+			"; then run ritueel status, close the attempt of this run if it is still open, and " + again
 	case w.misnamed:
 		return "the bytes of " + path + " do not fit its name, so close cannot list it: delete that file, then " + closing +
 			", which makes a new set-up; the card does not have the PIN of the file"

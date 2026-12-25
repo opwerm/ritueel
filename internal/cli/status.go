@@ -208,7 +208,7 @@ func statusText(r *status.Result) string {
 			fmt.Fprintf(&b, "and %d more set-ups of cards that wait\n", len(r.Waiting)-maxClosedLines)
 			break
 		}
-		next := "the card may have its old Admin PIN or the one in the sealed file, and ritueel apply finishes it"
+		next := "the card may have its old Admin PIN or the one in the sealed file, and ritueel apply tries to finish it: read what it says"
 		if w.Two {
 			next = "two sealed files wait, so the card may have either PIN: raise admin_pin_generation in its card file"
 		}

@@ -154,7 +154,7 @@ func TestCloseListsTheSealedFileOfAStoppedSetUp(t *testing.T) {
 	w.clean("after the close")
 
 	out = w.cli("", "status")
-	suHas(t, out.stdout, "set-up of the card daily, serial "+suSerial+", waits to be finished", "ritueel apply finishes it")
+	suHas(t, out.stdout, "set-up of the card daily, serial "+suSerial+", waits to be finished", "ritueel apply tries to finish it")
 	if out.code == cli.ExitCritical {
 		t.Errorf("status after the close: %d %s", out.code, out.stdout)
 	}
@@ -278,7 +278,7 @@ func TestCloseOfASetUpAfterAnEarlierOne(t *testing.T) {
 		w.suRecord("daily", suSerial, 1, false)
 		folder := w.now.UTC().Format("20060102T150405Z") + "-apply"
 		out := w.cli("", "close", folder, "--reason", "the run stopped")
-		suHas(t, out.stderr, "its own record stands: the card has the Admin PIN in the sealed file that the record lists")
+		suHas(t, out.stderr, "its own record stands: that ceremony set the Admin PIN in the sealed file that the record lists")
 	})
 }
 
