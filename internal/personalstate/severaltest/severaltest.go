@@ -50,6 +50,10 @@ type Bundle struct {
 	made     int
 	sequence int64
 	end      string // the digest of the newest record
+
+	// EditRoot, when it is set, changes the root file of a born key before [Bundle.Birth] writes it. The record of the
+	// birth lists the revocations of the root files as they were before the change.
+	EditRoot func(*files.RootJSON)
 }
 
 // New makes an empty bundle and turns the switch of several main keys on until the test ends.
@@ -152,6 +156,7 @@ func (b *Bundle) Birth() {
 	b.certify("B", "C")
 	b.born = true
 	extra := map[string][]byte{}
+	var revocations []files.RevocationEntry
 	for i, label := range []string{"B", "C"} {
 		by := []string{"A", "B"}[i]
 		root := &files.RootJSON{
@@ -161,13 +166,19 @@ func (b *Bundle) Birth() {
 			StoreRef:    &files.StoreRef{Serial: Serial, Row: 2}, VouchedBy: by,
 			Vouches: &files.Vouches{OpenPGPSHA256: files.Digest(b.vouches[personalset.VouchName(label, by)])},
 		}
+		for _, reason := range []string{files.ReasonCompromised, files.ReasonSuperseded} {
+			revocations = append(revocations, files.RevocationEntry{Label: label, Reason: reason, SHA256: root.Revocations[reason]})
+		}
+		if b.EditRoot != nil {
+			b.EditRoot(root)
+		}
 		data, err := root.Canonical()
 		extra["roots/"+label+"/root.json"] = must(b, data, err)
 		for _, p := range files.BornAttestationPaths(root) {
 			extra[p] = []byte(p)
 		}
 	}
-	b.apply("", "", extra, nil)
+	b.apply("", "", extra, func(r *files.Record) { r.Revocations = revocations })
 }
 
 // Bind writes a ceremony that binds one new subkey under the key with the label, at the time at. what is sign,

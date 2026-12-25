@@ -27,6 +27,7 @@ import (
 	"ritueel.id/ritueel/internal/drills"
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/jsonset"
+	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/personalstate"
 	"ritueel.id/ritueel/internal/pki"
 )
@@ -79,9 +80,20 @@ const (
 	NameKeyEnds          = "key-ends"
 	NameKeyNoEnd         = "key-has-no-end"
 	NameKeyRevoked       = "key-revoked"
-	NameDrillOld         = "restore-check-old"
-	NameDrillMissing     = "restore-check-missing"
-	NameDrillFailed      = "last-restore-check-not-passed"
+
+	// The names above are of the active key. Those of the other main keys of a bundle with several say the role.
+	NameAdoptedKeyEnded   = "adopted-key-ended"
+	NameAdoptedKeyEnds    = "adopted-key-ends"
+	NameAdoptedKeyNoEnd   = "adopted-key-has-no-end"
+	NameAdoptedKeyRevoked = "adopted-key-revoked"
+	NameStandbyKeyEnded   = "standby-key-ended"
+	NameStandbyKeyEnds    = "standby-key-ends"
+	NameStandbyKeyNoEnd   = "standby-key-has-no-end"
+	NameStandbyKeyRevoked = "standby-key-revoked"
+
+	NameDrillOld     = "restore-check-old"
+	NameDrillMissing = "restore-check-missing"
+	NameDrillFailed  = "last-restore-check-not-passed"
 )
 
 // The codes of the information lines. Information never changes the exit code. Each is a fixed code; the ones that have a count carry it
@@ -106,7 +118,7 @@ const RestoreDueMonths = 13
 // ClockSkewTolerance is how far before the adoption a clock may stand before status says that no date can be judged: the clock of the
 // machine that adopted the key may have run a little fast, and a correct machine must not show critical right after it. A clock that is
 // lost is off by years, not by hours.
-const ClockSkewTolerance = 24 * time.Hour
+const ClockSkewTolerance = personalstate.ClockSkewTolerance
 
 // Within30Days is the time before the end of a key at which it is critical.
 const Within30Days = 30 * 24 * time.Hour
@@ -423,7 +435,8 @@ func historyOf(records int, last string) *History {
 	return h
 }
 
-// judgeMainKeys adds the facts of a bundle with several main keys. They are facts: no finding is made from them.
+// judgeMainKeys adds the facts of a bundle with several main keys, and the findings of the keys that are not the active
+// one; judgeKey made those of the active one. What is due and the retirement rule are facts: no finding is made of them.
 func (r *Result) judgeMainKeys(st *personalstate.State, now time.Time, dated bool) error {
 	if !st.SeveralKeys() {
 		return nil
@@ -435,13 +448,52 @@ func (r *Result) judgeMainKeys(st *personalstate.State, now time.Time, dated boo
 			r.Findings[i].Published = published
 		}
 	}
-	if !dated {
-		return nil
+	if dated {
+		r.Due = st.DueUnderPublished(now)
+		var err error
+		if r.Retirement, err = st.RetirementAt(now); err != nil {
+			return err
+		}
 	}
-	r.Due = st.DueUnderPublished(now)
-	var err error
-	r.Retirement, err = st.RetirementAt(now)
-	return err
+	for i := range st.MainKeys {
+		if k := &st.MainKeys[i]; !k.Active {
+			if err := r.judgeOtherKey(st, k, now, dated); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// judgeOtherKey makes the findings of a main key that is not the active one. A revoked key has no finding of its end.
+// The adopted key that is revoked as superseded or retired has none once the published key has taken its place; when
+// dated is false that cannot be told.
+func (r *Result) judgeOtherKey(st *personalstate.State, k *personalstate.MainKey, now time.Time, dated bool) error {
+	names := endNames{NameStandbyKeyNoEnd, NameStandbyKeyEnded, NameStandbyKeyEnds}
+	revoked := NameStandbyKeyRevoked
+	if k.Role == personalstate.RoleAdopted {
+		names = endNames{NameAdoptedKeyNoEnd, NameAdoptedKeyEnded, NameAdoptedKeyEnds}
+		revoked = NameAdoptedKeyRevoked
+	}
+	if !k.Revoked {
+		return r.judgeEnd(names, k.End, k.HasEnd, now, dated)
+	}
+	level := Alert
+	if k.Role == personalstate.RoleAdopted {
+		switch k.Reason {
+		case openpgp.Compromised.Text:
+			level = Critical
+		case openpgp.Superseded.Text, openpgp.Retired.Text:
+			if dated {
+				replaced, err := st.ReplacedAt(now)
+				if err != nil || replaced {
+					return err
+				}
+			}
+		}
+	}
+	r.add(level, KindRoot, revoked, nil, time.Time{})
+	return nil
 }
 
 // add appends a finding; a date is given with its time.
@@ -478,8 +530,16 @@ func (r *Result) judgeKey(st *personalstate.State, now time.Time, dated bool) er
 	if st.Revoked {
 		r.add(Critical, KindRoot, NameKeyRevoked, nil, time.Time{})
 	}
-	if !st.HasEnd {
-		r.add(Critical, KindRoot, NameKeyNoEnd, nil, time.Time{})
+	return r.judgeEnd(endNames{NameKeyNoEnd, NameKeyEnded, NameKeyEnds}, st.End, st.HasEnd, now, dated)
+}
+
+// endNames are the names of the findings of the end of one key.
+type endNames struct{ noEnd, ended, ends string }
+
+// judgeEnd makes the finding of the end of one key.
+func (r *Result) judgeEnd(names endNames, end time.Time, hasEnd bool, now time.Time, dated bool) error {
+	if !hasEnd {
+		r.add(Critical, KindRoot, names.noEnd, nil, time.Time{})
 		return nil
 	}
 	if !dated {
@@ -493,16 +553,15 @@ func (r *Result) judgeKey(st *personalstate.State, now time.Time, dated bool) er
 	if err != nil {
 		return fmt.Errorf("status: the clock gives a time that cannot be judged: %w", err)
 	}
-	end := st.End
 	switch {
 	case !end.After(now):
-		r.add(Critical, KindRoot, NameKeyEnded, daysUntil(now, end), end)
+		r.add(Critical, KindRoot, names.ended, daysUntil(now, end), end)
 	case !end.After(now.Add(Within30Days)):
-		r.add(Critical, KindRoot, NameKeyEnds, daysUntil(now, end), end)
+		r.add(Critical, KindRoot, names.ends, daysUntil(now, end), end)
 	case !end.After(m3):
-		r.add(Alert, KindRoot, NameKeyEnds, daysUntil(now, end), end)
+		r.add(Alert, KindRoot, names.ends, daysUntil(now, end), end)
 	case !end.After(m6):
-		r.add(Notice, KindRoot, NameKeyEnds, daysUntil(now, end), end)
+		r.add(Notice, KindRoot, names.ends, daysUntil(now, end), end)
 	}
 	return nil
 }

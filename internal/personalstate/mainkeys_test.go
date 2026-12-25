@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/personalstate"
 	"ritueel.id/ritueel/internal/personalstate/severaltest"
@@ -130,6 +131,58 @@ func TestWhenTheAdoptedKeyMayRetire(t *testing.T) {
 	b.Bind("B", "authenticate", "ssh", mkNow.Add(-time.Hour))
 	if got := retirement(mkNow).Missing; len(got) != 0 {
 		t.Errorf("missing %q", got)
+	}
+}
+
+// mkBirth is a bundle that was born with the root files of the born keys changed by edit.
+func mkBirth(t *testing.T, edit func(*files.RootJSON)) *severaltest.Bundle {
+	t.Helper()
+	b := severaltest.New(t)
+	b.Adopt()
+	b.EditRoot = edit
+	b.Birth()
+	return b
+}
+
+func TestABornRootFileIsHeldToTheAdoptionTheCertificateAndTheRecord(t *testing.T) {
+	for words, edit := range map[string]func(*files.RootJSON){
+		"test mark":     func(r *files.RootJSON) { r.Test = true },
+		"creation time": func(r *files.RootJSON) { r.OpenPGPCreated = severaltest.Born.Format(time.RFC3339) },
+		"revocations": func(r *files.RootJSON) {
+			r.Revocations[files.ReasonCompromised] = files.Digest([]byte("other"))
+		},
+	} {
+		t.Run(words, func(t *testing.T) {
+			if _, err := mkRead(t, mkBirth(t, edit)); err == nil || !strings.Contains(err.Error(), words) {
+				t.Errorf("%v", err)
+			}
+		})
+	}
+}
+
+func TestTheOverlapStartsAtTheLaterTimeOfTheBirth(t *testing.T) {
+	for name, c := range map[string]struct {
+		created, ends time.Time
+	}{
+		// the certification is signed at Born, and the history carries no signature
+		"an earlier time in the root file": {severaltest.Born.AddDate(0, -2, 0), severaltest.Born.AddDate(0, 6, 0)},
+		"a later time in the root file":    {severaltest.Born.AddDate(0, 0, 3), severaltest.Born.AddDate(0, 6, 3)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := mkBirth(t, func(r *files.RootJSON) { r.CreatedAt = c.created.Format(time.RFC3339) })
+			r, err := mkState(t, b).RetirementAt(mkNow)
+			if err != nil || !r.OverlapEnds.Equal(c.ends) {
+				t.Errorf("%+v %v", r, err)
+			}
+		})
+	}
+}
+
+func TestNothingIsDueUnderARevokedPublishedKey(t *testing.T) {
+	st := mkState(t, mkBorn(t))
+	st.Published().Revoked = true
+	if d := st.DueUnderPublished(mkNow); d != nil {
+		t.Errorf("%+v", d)
 	}
 }
 

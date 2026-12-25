@@ -72,7 +72,7 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 	// Everything below signs with the key file, which holds the adopted key. With a published key on a card that key is
 	// the active one (record 0008, rule 21), and nothing is bound under the adopted key in its place.
 	if p := key.Published(); p != nil {
-		return nil, refused(ReasonPublishedKeyActive, "the published key %s is the active main key of this bundle, and it is on a root card: this version cannot bind a new subkey or make an encryption key under it yet, and it does not do so under the adopted key instead; nothing was written", p.Label)
+		return nil, refused(ReasonPublishedKeyActive, "the published key %s is the active main key of this bundle, and it is on a root card: this version cannot bind a new subkey or make an encryption key under it yet, and it does not do so under the adopted key instead; card set-up and card load stop here too; nothing was written", p.Label)
 	}
 	root := rf.roots[0]
 	keys := adoptedKeys(root)
