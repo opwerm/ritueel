@@ -257,7 +257,7 @@ func (s *rootCardRun) proveKey() error {
 // changeKey changes the management key from current to the new one and checks it.
 func (s *rootCardRun) changeKey(current []byte) (string, error) {
 	w := &s.wroteAdoption
-	err := s.cardStep(&w.key, "next: the card gets the new management key, which needs a touch for each later use",
+	err := s.cardStep(&w.key, "next: the card gets the new management key, which needs a touch for each later use; if it blinks now, touch it",
 		func() (rootcard.Outcome, error) { return s.card.ChangeManagementKey(s.ctx, current, s.key) })
 	if err != nil {
 		return StepSetManagementKey, err
@@ -343,6 +343,11 @@ func (s *rootCardRun) finishRootCard() (string, error) {
 	case rootcard.FoundFactory:
 		return s.changeKey(factoryManagementKey)
 	case rootcard.FoundCurrent:
+		// The search sent the new key, and an open card sends no value twice: the check after the change needs a card that is opened anew.
+		s.closeCard()
+		if err := s.openCard(); err != nil {
+			return StepSetManagementKey, ownf("the card could not be opened again to change the management key")
+		}
 		return s.changeKey(s.oldKey)
 	}
 	return StepSetManagementKey, ownf("the card did not say which management key it has")
@@ -436,7 +441,7 @@ func (s *rootCardRun) stopRootCard(step string, err error) error {
 	w := &s.wroteAdoption
 	s.probeRootCard(w)
 	msg := fmt.Sprintf("the ceremony history/%s stopped at %s: %s; %s; %s; %s; nothing was retried, and ritueel deleted nothing",
-		jsonset.EscapeExact(s.plan.Name), step, causeText(err), s.rootCardStands(w), s.cardHas(w), s.rootCardGoOn(step, w))
+		jsonset.EscapeExact(s.plan.Name), step, causeText(err), s.rootCardStands(w), s.cardHas(w), s.rootCardGoOn(step, w, err))
 	return &StoppedError{Ceremony: s.plan.Name, Step: step, Attempt: w.attempt != notWritten && w.record != written, Msg: jsonset.Escape(msg), err: err}
 }
 
@@ -526,7 +531,7 @@ func triesWords(w *rootCardProgress) string {
 }
 
 // rootCardGoOn says how to go on after a stop.
-func (s *rootCardRun) rootCardGoOn(step string, w *rootCardProgress) string {
+func (s *rootCardRun) rootCardGoOn(step string, w *rootCardProgress, err error) string {
 	name, path := jsonset.EscapeExact(s.plan.Name), jsonset.EscapeExact(s.path)
 	const again = "run ritueel apply again"
 	closing := "close the attempt with ritueel close " + name + " --reason \"<why>\", and then " + again
@@ -540,14 +545,18 @@ func (s *rootCardRun) rootCardGoOn(step string, w *rootCardProgress) string {
 	case w.attempt == notWritten:
 		return "no attempt was opened, so nothing needs closing; " + again
 	case w.overtaken:
-		return "another command may have changed the bundle during this run: keep the sealed file and its passphrase, run ritueel check history " +
-			"and ritueel status, close the attempt of this run if it is still open, and " + again
+		keep := "keep the sealed file and its passphrase, "
+		if s.a.Finishes == nil && w.file == notWritten {
+			keep = ""
+		}
+		return "another command may have changed the bundle during this run: " + keep + "run ritueel check history and ritueel status, close the " +
+			"attempt of this run if it is still open, and " + again
 	case w.misnamed:
 		return "the bytes of " + path + " do not fit its name, so close cannot list it: delete that file, then " + closing +
 			"; the card does not have the secrets of the file"
 	case step == StepReadBack:
 		return "the card does not have the secrets of " + path + ", so you may delete that file before you close; then " + closing
-	case w.puk == secretNeither || w.key == secretNeither:
+	case w.puk == secretNeither:
 		return "send nothing more to this card, and keep " + path + " and its passphrase; ritueel never resets a card; if you know what the card " +
 			"has, use the right PUK once with the maker's tool (ykman), which gives the tries back, then " + closing
 	}
@@ -558,7 +567,15 @@ func (s *rootCardRun) rootCardGoOn(step string, w *rootCardProgress) string {
 	if s.a.Finishes == nil && w.file == notWritten {
 		return closing + ", which makes a new adoption"
 	}
-	if w.trySpent {
+	switch {
+	case w.key == secretNeither || step == StepSetManagementKey && errors.Is(err, rootcard.ErrWrongKey):
+		return "leave the PUK of the card as it is; check the management key that you typed, which is the one that the card had before this adoption; " +
+			"then " + finish + "; a management key has no count of tries, so you may run this as often as you need"
+	case w.puk == secretEither:
+		return "send no PUK to this card with another tool: ritueel does not know which PUK it has, and a wrong one costs a try; " + finish +
+			"; that run asks for the PUK that the card had before the stopped adoption, and tries the new one first; if it says that the card has " +
+			"too few tries left, do what it says"
+	case w.puk == secretKept && w.trySpent:
 		return "the card still has the PUK that it had: use it once with the maker's tool (ykman), for example to set the same or another PUK, which " +
 			"gives the tries back; then " + finish + ", and type the PUK that the card has then"
 	}

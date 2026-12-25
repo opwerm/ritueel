@@ -326,8 +326,12 @@ func (s *rootCardRun) checkCard() error {
 	s.console.Err("this apply needs the root card %s, serial %s, plugged in; it stays in until the run says that it is done",
 		jsonset.EscapeExact(s.a.Card), jsonset.EscapeExact(s.a.Serial))
 	info, err := s.managementInfo(s.ctx)
-	if err != nil {
-		return cardError(err)
+	switch {
+	case errors.Is(err, openpgpapp.ErrWrongSerial):
+		return s.openRootError(rootcard.ErrWrongCard)
+	case err != nil:
+		return cardError(fmt.Errorf("the root card %s, serial %s, could not be read: plug it in and run apply again; it needs firmware %s or newer; %s: %w",
+			jsonset.EscapeExact(s.a.Card), jsonset.EscapeExact(s.a.Serial), files.RootCardFirmware, rootCardKept, err))
 	}
 	if otpOn(info) && (info.Locked || info.ResetBlocked != 0) {
 		return &BackendError{Msg: "the card does not let its one-time password application (OTP) be switched off, because it is locked or must be reset; " + rootCardNothing}
@@ -343,17 +347,8 @@ func (s *rootCardRun) checkCard() error {
 	if _, err := fmt.Sscanf(st.Firmware, "%d.%d.%d", &v.Major, &v.Minor, &v.Patch); err != nil || olderThan(v, s.rootCardSettings.Policy.MinFirmware) {
 		return refused(ReasonFirmwareOld, "the firmware of the root card is older than the policy of the bundle asks for; %s", rootCardKept)
 	}
-	for _, t := range []struct {
-		name string
-		left int
-	}{{"PIN", st.PIN.TriesLeft}, {"PUK", st.PUK.TriesLeft}} {
-		if t.left < files.RootCardPUKTries {
-			return &BackendError{Reasons: []string{ReasonPINTriesLow}, Msg: fmt.Sprintf(
-				"the root card does not have %d tries of its %s left, so ritueel sends none; the card still has the %s that it had: use it once "+
-					"with the maker's tool (ykman), for example to set the same or another %s, which gives the tries back; then run apply again "+
-					"and type the %s that the card has then; %s",
-				files.RootCardPUKTries, t.name, t.name, t.name, t.name, rootCardNothing)}
-		}
+	if st.PUK.TriesLeft < files.RootCardPUKTries {
+		return &BackendError{Reasons: []string{ReasonPINTriesLow}, Msg: s.pukTriesLow(st.PUK.TriesLeft)}
 	}
 	for _, name := range s.a.Needs.EmptySlots {
 		i := slices.IndexFunc(st.Slots, func(x rootcard.SlotState) bool { return x.Slot == name })
@@ -363,6 +358,29 @@ func (s *rootCardRun) checkCard() error {
 		}
 	}
 	return nil
+}
+
+// pukTriesLow is the refusal of a card with fewer than three tries of its PUK, of which left are left. A run that finishes a stopped adoption does not
+// say which PUK the card has: it may be the new one or the one of before.
+func (s *rootCardRun) pukTriesLow(left int) string {
+	start := fmt.Sprintf("the root card does not have %d tries of its PUK left, so ritueel sends none; ", files.RootCardPUKTries)
+	if s.a.Finishes == nil {
+		return start + "the card still has the PUK that it had: use it once with the maker's tool (ykman), for example to set the same or another PUK, " +
+			"which gives the tries back; then run apply again and type the PUK that the card has then; " + rootCardNothing
+	}
+	path := jsonset.EscapeExact(s.path)
+	start += "after a stopped adoption the card may have the new PUK, which " + path + " holds, or the one that it had before, and ritueel does not know which; "
+	switch {
+	case left >= 2:
+		return start + "with the maker's tool, change the PUK to itself (ykman piv access change-puk), which gives the tries back: first with the PUK " +
+			"of before and, only if the card refuses that, once with the new one; send each of the two once at most; `age -d " + path + "` shows the " +
+			"new one, the value of puk, after its passphrase: it shows on your screen, so do not send it to a file or a log; then run apply again; " +
+			rootCardNothing
+	case left == 1:
+		return start + "only one try is left, and a wrong PUK blocks the PUK for good: send one, with ykman piv access change-puk, only if you are " +
+			"certain that the card has it; `age -d " + path + "` shows the new one; " + rootCardNothing
+	}
+	return start + "the card does not say that a try is left: send no PUK to it, and keep " + path + " and its passphrase; " + rootCardNothing
 }
 
 // ask is the questions of the run: the passphrase of the sealed file, then the PUK and the management key of the card. No value goes to the card
@@ -416,7 +434,7 @@ func parseManagementKey(typed []byte) ([]byte, string) {
 
 // askPresent asks what the card has of one secret, and returns it, the factory value for an empty line. A value of the wrong form is asked for
 // again, three times in all. A value that cannot be right by what the card says of itself, or that equals the new one, is refused: nothing was sent.
-// next is the new secret of a finished file, and nil for a new adoption, whose secret is not drawn yet.
+// next is the new secret: drawn just before for a new adoption, or read from the file that is finished.
 func (s *rootCardRun) askPresent(name string, before bool, ask func(context.Context, bool) ([]byte, error), factory []byte,
 	isFactory rootcard.Answer, next []byte, parse func([]byte) ([]byte, string)) ([]byte, error) {
 	what := "the " + name + " of the card"
