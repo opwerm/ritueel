@@ -25,9 +25,6 @@ import (
 // This file makes the files of a birth from the signatures that were made, and reads each of them back before
 // anything is returned: with the readers of ritueel, with a second library and with the rules of a trust set.
 
-// revocationArmour is the armour type of a revocation file, which [openpgp.ReadSignatureFile] reads.
-const revocationArmour = "PGP SIGNATURE"
-
 // bornResult is the file result.json of the attestation of a born key (docs/reference/cards.md, "result.json").
 type bornResult struct {
 	Version           int64           `json:"version"`
@@ -214,7 +211,7 @@ func (m *mainMaker) bornFiles(k *mainKey, revs []signedPacket, vouchFiles map[st
 	}
 	for _, s := range revs {
 		var buf bytes.Buffer
-		w, err := armor.Encode(&buf, revocationArmour, nil)
+		w, err := armor.Encode(&buf, openpgp.RevocationArmourType, nil)
 		if err == nil {
 			_, err = w.Write(s.pkt)
 		}
