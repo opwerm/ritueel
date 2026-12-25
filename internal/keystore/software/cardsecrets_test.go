@@ -62,7 +62,7 @@ func TestASealedFileOpensAgainAndHoldsTheCanonicalContent(t *testing.T) {
 	if err != nil || string(plain) != testContent {
 		t.Fatalf("%v: %s", err, plain)
 	}
-	c, err := OpenCardSecrets([]byte(testPass), file, SecretsOfCard("daily", "0123"))
+	c, err := OpenCardSecrets([]byte(testPass), file, SecretsOfCard("daily", "0123", 1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,6 +144,15 @@ func TestEveryContentThatIsNotExactlyOfTheVersionIsRefused(t *testing.T) {
 		"long value":            swap(testPIN, testPIN+"a"),
 		"a letter l":            swap(testPIN, "l"+testPIN[1:]),
 		"a capital":             swap(testPIN, "Q"+testPIN[1:]),
+		"null secrets":          swap(`[`+secret+`]`, `null`),
+		"null card":             swap(`"card":"daily"`, `"card":null`),
+		"null value":            swap(`"`+testPIN+`"`, `null`),
+		"version 1.0":           swap(`"version":1`, `"version":1.0`),
+		"version 1e0":           swap(`"version":1`, `"version":1e0`),
+		"generation 1.0":        swap(`"generation":1`, `"generation":1.0`),
+		"generation 1e0":        swap(`"generation":1`, `"generation":1e0`),
+		"generation above 2^53": swap(`"generation":1`, `"generation":9007199254740992`),
+		"member in other case":  swap(`"card"`, `"Card"`),
 		"too long":              swap(`"serial":"123"`, `"serial":"`+strings.Repeat("1", maxCardSecretsContent)+`"`),
 	} {
 		c, err := OpenCardSecrets([]byte(testPass), sealedOf(t, content), anyCard)
@@ -242,18 +251,61 @@ func TestASealedFileOverTheSizeLimitIsRefused(t *testing.T) {
 	lowWork(t)
 	// A file whose header is right: only the limit refuses it here.
 	long := sealedOf(t, strings.Repeat("a", MaxCardSecretsFileSize))
-	wantSealedRefusal(t, CheckCardSecretsFile(long))
-	_, err := CardSecretsPath("daily", long)
+	// The words tell the limit from the refusal of the content inside.
+	_, err := OpenCardSecrets([]byte(testPass), long, anyCard)
 	wantSealedRefusal(t, err)
+	if !strings.Contains(err.Error(), "the file is longer than 16384 bytes") {
+		t.Errorf("another refusal: %v", err)
+	}
+	wantSealedRefusal(t, CheckCardSecretsFile(long))
+	_, err = CardSecretsPath("daily", long)
+	wantSealedRefusal(t, err)
+}
+
+func TestSameCardSecretsSeesEveryMember(t *testing.T) {
+	two := func() *CardSecrets {
+		c := testSecrets()
+		c.Secrets = append(c.Secrets, NewCardSecret("piv", "puk", []byte("12345678")))
+		return c
+	}
+	if !SameCardSecrets(two(), two()) {
+		t.Fatal("two equal contents differ")
+	}
+	if SameCardSecrets(nil, two()) || SameCardSecrets(two(), nil) || SameCardSecrets(nil, nil) {
+		t.Error("a nil content is equal to something")
+	}
+	for name, change := range map[string]func(*CardSecrets){
+		"card":        func(c *CardSecrets) { c.Card = "spare" },
+		"serial":      func(c *CardSecrets) { c.Serial = "0123" },
+		"generation":  func(c *CardSecrets) { c.Generation = 2 },
+		"ceremony":    func(c *CardSecrets) { c.Ceremony = "other" },
+		"fewer":       func(c *CardSecrets) { c.Secrets = c.Secrets[:1] },
+		"order":       func(c *CardSecrets) { c.Secrets[0], c.Secrets[1] = c.Secrets[1], c.Secrets[0] },
+		"application": func(c *CardSecrets) { c.Secrets[1].Application = "openpgp" },
+		"name":        func(c *CardSecrets) { c.Secrets[1].Name = "management-key" },
+		"first value": func(c *CardSecrets) { c.Secrets[0].Value()[0] = 'a' },
+		"last value":  func(c *CardSecrets) { c.Secrets[1].Value()[7] = '9' },
+		"value length": func(c *CardSecrets) {
+			c.Secrets[1] = NewCardSecret("piv", "puk", []byte("1234567"))
+		},
+	} {
+		c := two()
+		change(c)
+		if SameCardSecrets(two(), c) || SameCardSecrets(c, two()) {
+			t.Errorf("%s: not seen", name)
+		}
+	}
 }
 
 func TestTheCheckOfTheCallerTellsAnotherCardAndSerialApart(t *testing.T) {
 	lowWork(t)
 	file := sealedOf(t, testContent)
 	for name, check := range map[string]func(*CardSecrets) error{
-		"another card":   SecretsOfCard("spare", "123"),
-		"another serial": SecretsOfCard("daily", "124"),
-		"no serial":      SecretsOfCard("daily", ""),
+		"another card":       SecretsOfCard("spare", "123", 1),
+		"another serial":     SecretsOfCard("daily", "124", 1),
+		"no serial":          SecretsOfCard("daily", "", 1),
+		"another generation": SecretsOfCard("daily", "123", 2),
+		"generation zero":    SecretsOfCard("daily", "123", 0),
 	} {
 		c, err := OpenCardSecrets([]byte(testPass), file, check)
 		if c != nil {
