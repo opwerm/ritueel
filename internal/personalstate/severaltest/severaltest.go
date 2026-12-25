@@ -178,7 +178,12 @@ func (b *Bundle) Birth() {
 			extra[p] = []byte(p)
 		}
 	}
-	b.apply("", "", extra, func(r *files.Record) { r.Revocations = revocations })
+	b.apply("", "", extra, func(r *files.Record) {
+		r.Revocations = revocations
+		for _, label := range []string{"B", "C"} {
+			r.Applied = append(r.Applied, map[string]any{"change": files.ChangeMakeMainKey, "object": "openpgp/" + label})
+		}
+	})
 }
 
 // Bind writes a ceremony that binds one new subkey under the key with the label, at the time at. what is sign,

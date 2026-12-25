@@ -70,6 +70,21 @@ func (ck *checker) noteMainKeys(folder string, rec *files.Record) error {
 		return nil
 	}
 	record := "history/" + folder + "/" + files.RecordFile
+	// A birth is read by its change word and by its files, and each is held to the other.
+	const unworded = "it lists the root.json of a key that is born on a card, and applied does not say " + files.ChangeMakeMainKey + " for that key"
+	named := map[string]bool{} // the labels that applied says were born
+	for _, e := range rec.Applied {
+		m, _ := e.(map[string]any)
+		if object, ok := m["object"].(string); ok && m["change"] == files.ChangeMakeMainKey {
+			_, label, _ := strings.Cut(object, "/")
+			named[label] = true
+		}
+	}
+	for _, label := range slices.Sorted(maps.Keys(named)) {
+		if !slices.ContainsFunc(rec.Artifacts, func(a files.FileRef) bool { return a.Path == "roots/"+label+"/"+files.RootJSONFile }) {
+			ck.col.add(RecordInvalid, record, "applied says "+files.ChangeMakeMainKey+" for a key whose root.json it does not list")
+		}
+	}
 	for _, a := range rec.Artifacts {
 		label, ok := rootJSONLabel(a.Path)
 		if !ok {
@@ -92,6 +107,9 @@ func (ck *checker) noteMainKeys(folder string, rec *files.Record) error {
 			continue
 		case !r.Adopted && !r.Born():
 			continue // not a main key of a person
+		case r.Born() && !named[label]:
+			ck.col.add(RecordInvalid, record, unworded)
+			continue
 		}
 		if err := files.CheckBornArtifacts(r, rec.Artifacts); err != nil {
 			ck.col.add(RecordInvalid, record, err.Error())

@@ -169,6 +169,10 @@ func runIn(ctx context.Context, c *Call, dir string, saved bool) (*Result, error
 	} else if found, err = ceremony.Find(ctx, ceremony.FindInput{FS: w.FS, Now: c.Env.Now}); err != nil {
 		return nil, applyError(err)
 	}
+	// The birth of new main keys is not run yet: it is refused before a folder, a passphrase or a card is asked for.
+	if (saved && in.Plan.BearsMainKeys()) || (!saved && found.BearsMainKeys()) {
+		return nil, applyError(ceremony.RefuseMainKeys(ctx, w.FS, env, in.Plan))
+	}
 	adopts := (saved && in.Plan.Adopts()) || (!saved && found.Adopts())
 	changes := (saved && in.Plan.ChangesKey()) || (!saved && found.Adopted())
 	makes := (saved && in.Plan.MakesKeys()) || (!saved && found.MakesKeys())
@@ -291,6 +295,9 @@ func nothingText(found *ceremony.Found) string {
 	text := nothingToApply
 	for _, l := range found.LeavesOut {
 		text += "left out " + jsonset.EscapeExact(l.Object) + ": " + jsonset.Escape(l.Reason) + "\n"
+	}
+	for _, n := range found.Notes {
+		text += jsonset.Escape(n) + "\n"
 	}
 	return text
 }
@@ -575,6 +582,8 @@ func planOnlyIn(ctx context.Context, c *Call, dir string) (*Result, error) {
 		plan, err = ceremony.MakeLoadPlan(found, env)
 	case found.AdoptsCard():
 		plan, err = ceremony.MakeRootCardPlan(found, env)
+	case found.BearsMainKeys():
+		plan, err = ceremony.MakeMainKeyPlan(found, env)
 	case found.Adopted():
 		plan, err = changePlan(ctx, found, changeInputs(c), env)
 	default:

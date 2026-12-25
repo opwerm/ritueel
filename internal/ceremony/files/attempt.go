@@ -82,6 +82,8 @@ type Plan struct {
 	CardLoad      *CardLoad      `json:"card_load,omitempty"`
 	// CardAdoption is only in the plan of the adoption of a root card.
 	CardAdoption *CardAdoptionPlan `json:"card_adoption,omitempty"`
+	// MainKeyBirth is only in the plan of the birth of main keys on root cards.
+	MainKeyBirth *MainKeyBirthPlan `json:"main_key_birth,omitempty"`
 	// TrustSequence is a pointer so that a missing member is told from a zero. It is nil only in the
 	// plan of a set-up, in the plan of a load and in the plan of the adoption of a root card.
 	TrustSequence *int64 `json:"trust_sequence,omitempty"`
@@ -110,8 +112,13 @@ func ReadPlan(data []byte) (*Plan, error) {
 	if err := refuseCardAdoptionOff(p.CardAdoption != nil); err != nil {
 		return nil, err
 	}
+	if err := refuseMainKeyBirthOff(p.MainKeyBirth != nil); err != nil {
+		return nil, err
+	}
 	var shape func([]byte, *Plan) error
 	switch {
+	case p.MainKeyBirth != nil || (wanted.CardBornKeys() && holdsChange(p.Applies, ChangeMakeMainKey)):
+		shape = c.mainKeyPlan
 	case p.CardAdoption != nil || (wanted.CardBornKeys() && holdsChange(p.Applies, ChangeAdoptCard)):
 		shape = c.cardAdoptionPlan
 	case p.CardSetup != nil || holdsSetup(p.Applies):

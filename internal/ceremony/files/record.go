@@ -208,6 +208,11 @@ func ReadRecord(data []byte) (*Record, error) {
 			return nil, err
 		}
 	}
+	if wanted.CardBornKeys() {
+		if err := c.mainKeyRecord(data, &r); err != nil {
+			return nil, err
+		}
+	}
 	for _, kind := range []struct {
 		word  string
 		check func([]byte, *Record) error

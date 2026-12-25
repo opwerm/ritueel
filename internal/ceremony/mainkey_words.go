@@ -1,0 +1,76 @@
+package ceremony
+
+import (
+	"fmt"
+	"strings"
+
+	"ritueel.id/ritueel/internal/jsonset"
+)
+
+// mainKeyWords returns the plan of the birth of the new main keys in words, one string a line, printable ASCII: the ceremony; what it does; what to
+// have ready; each key and its card; what is asked; the signatures; the touches; what a stop leaves; what stays and what comes later; what it writes;
+// what it leaves out; the files; and last the plan digest. The words are Proposed.
+func (p *PlanOut) mainKeyWords() []string {
+	b, esc := p.MainKeyBirth, jsonset.EscapeExact
+	published, standby := b.Keys[0], b.Keys[1]
+	adopted := esc(b.Adopted.Label)
+	lines := []string{
+		fmt.Sprintf("ceremony %s, made at %s, by ritueel %s (%s)", esc(p.Name), timeText(p.Time), esc(p.Program.Version), esc(p.Program.OSArch)),
+		fmt.Sprintf("makes two new main keys on two root cards: %s to publish and %s as its standby", esc(published.Label), esc(standby.Label)),
+		fmt.Sprintf("your main key of today, %s (%s), certifies both, and %s certifies %s", adopted, esc(b.Adopted.Fingerprint), esc(published.Label), esc(standby.Label)),
+		"this version makes this plan and does not run it yet",
+		"have ready:",
+	}
+	for _, k := range b.Keys {
+		lines = append(lines, fmt.Sprintf("  the root card %s, serial %s, and its sealed file %s", esc(k.Card), esc(k.Serial), esc(k.SealedFile.Path)))
+	}
+	lines = append(lines, fmt.Sprintf("  the key file of %s and its passphrase", adopted))
+	for _, k := range b.Keys {
+		lines = append(lines,
+			fmt.Sprintf("key %s, %s: card %s, row %d, slot %s, %s, PIN %s, touch %s", esc(k.Label), esc(k.Role), esc(k.Card), k.Row, esc(k.Slot),
+				jsonset.Escape(k.Algorithm), esc(k.PINPolicy), esc(k.TouchPolicy)),
+			fmt.Sprintf("  made at %s, which fixes its fingerprint; ends %s", esc(k.Created), esc(k.Expires)))
+		for i, id := range k.UserIDs {
+			mark := ""
+			if i == 0 {
+				mark = " (primary)"
+			}
+			lines = append(lines, fmt.Sprintf("  user ID %d: %s%s", i+1, jsonset.Escape(id), mark))
+		}
+		lines = append(lines, fmt.Sprintf("  the card needs %d tries left of its PIN, a PIN that you set, the slot %s, its sealed management key and firmware %s or later",
+			k.Needs.PINTries, esc(k.Needs.Slot), esc(k.Needs.Firmware)))
+	}
+	lines = append(lines,
+		"you are asked for:",
+		fmt.Sprintf("  the passphrase of the key file of %s", adopted),
+		"  the passphrase of the sealed file of each root card",
+		"  the PIN of each root card, once; the factory PIN is never sent",
+		fmt.Sprintf("signatures: %d; none can be fixed before the keys are born, so each is derived from a key made in this ceremony", len(p.MainKeySignatures)))
+	for _, s := range p.MainKeySignatures {
+		reason := ""
+		if s.Reason != "" {
+			reason = " (" + esc(s.Reason) + ")"
+		}
+		lines = append(lines, fmt.Sprintf("  %d: %s of %s%s by key %s", s.N, esc(s.Kind), esc(s.Subject), reason, esc(s.Key)))
+	}
+	lines = append(lines, fmt.Sprintf("touches: %d; a card waits for your touch and does not say so loudly", p.Touches))
+	for _, k := range b.Keys {
+		steps, signatures := cardTouches(k, p.MainKeySignatures)
+		lines = append(lines, fmt.Sprintf("  card %s: %d, of them %d to set up the key (%s) and %d for signatures",
+			esc(k.Card), steps+signatures, steps, jsonset.Escape(strings.Join(k.CardSteps, ", ")), signatures))
+	}
+	lines = append(lines,
+		fmt.Sprintf("  the key %s is in a key file and needs no touch", adopted),
+		"a birth that stopped is never resumed: its keys are deleted from the cards, and new ones are made",
+		fmt.Sprintf("the key %s stays valid until the overlap ends, on %s", adopted, esc(b.OverlapUntil)),
+		"a new encryption key and new daily keys under the new published key come later, each in a ceremony of its own",
+		"writes into the bundle:")
+	for _, w := range b.Writes {
+		lines = append(lines, "  "+jsonset.Escape(w))
+	}
+	lines = append(lines, "writes these revocation files to a folder apart from the bundle and the cards:")
+	for _, f := range b.RevocationFiles {
+		lines = append(lines, "  "+jsonset.Escape(f))
+	}
+	return append(lines, p.leftAndWanted()...)
+}

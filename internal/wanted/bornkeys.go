@@ -119,6 +119,9 @@ func (km *mapping) bornKey(k *Key, at string) error {
 	} else if err := km.refuseMembers(at, "is for the published key only", keyReplaces, keyOverlapUntil); err != nil {
 		return err
 	}
+	if k.Role == RolePublished && !km.has(keyOverlapUntil) {
+		return km.d.fail(km.node, "the member "+at+".overlap_until is required for the role published: write the day the overlap ends, as YYYY-MM-DD; ritueel does not fill it in")
+	}
 	if err := km.requireMembers(at, k.Role, need...); err != nil {
 		return err
 	}

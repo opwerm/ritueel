@@ -6,6 +6,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -170,6 +171,10 @@ func (bn *birth) write(t testing.TB, w *severalWorld, seq int64, tweak ...func(*
 		r.record.TrustSequence = seq
 		r.plan.TrustSequence = &seq
 		r.record.Root = nil
+		r.record.Applied = nil
+		for _, label := range slices.Sorted(maps.Keys(bn.roots)) {
+			r.record.Applied = append(r.record.Applied, map[string]any{"change": files.ChangeMakeMainKey, "object": "openpgp/" + label})
+		}
 		for _, f := range tweak {
 			f(r)
 		}
@@ -219,6 +224,32 @@ func TestABirthSetWithSeveralKeysIsClean(t *testing.T) {
 	// a later set of the same keys follows it
 	b.apply(bn.write(t, w, 3))
 	wantFindings(t, b.run(), nil)
+}
+
+// A birth is read by its change word and by its files: a record with one and not the other is refused.
+func TestABirthWithoutItsChangeWordIsRefused(t *testing.T) {
+	word := func(labels ...string) []any {
+		var out []any
+		for _, l := range labels {
+			out = append(out, map[string]any{"change": files.ChangeMakeMainKey, "object": "openpgp/" + l})
+		}
+		return out
+	}
+	for name, c := range map[string]struct {
+		applied []any
+		words   string
+	}{
+		"no word":             {nil, "applied does not say make-main-key for that key"},
+		"the word of one key": {word("B"), "applied does not say make-main-key for that key"},
+		"another word":        {[]any{map[string]any{"change": "identity", "object": "openpgp/B"}}, "applied does not say make-main-key for that key"},
+		"a word with no root": {word("B", "C", "D"), "applied says make-main-key for a key whose root.json it does not list"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w, bn, b := born(t)
+			r := b.apply(bn.write(t, w, 2, func(r *rec) { r.record.Applied = c.applied }))
+			wantOne(t, b.run(), RecordInvalid, "history/"+r.folder+"/record.json", c.words)
+		})
+	}
 }
 
 func TestASetWithSeveralKeysIsRefusedWithTheSwitchOff(t *testing.T) {

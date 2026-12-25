@@ -1,0 +1,188 @@
+package files
+
+import (
+	"slices"
+	"strings"
+
+	"ritueel.id/ritueel/internal/strictjson"
+	"ritueel.id/ritueel/internal/wanted"
+)
+
+// The birth of the new main keys of a person on two root cards (record 0008, rule 19): the one ceremony that makes the published key and the
+// standby. All of it is read only with [wanted.CardBornKeys].
+
+const (
+	// ChangeMakeMainKey is the change of the birth of one main key on a root card. Its object is <root name>/<label>. A plan and a record of a
+	// birth hold two, one for each key, and no other change.
+	ChangeMakeMainKey = "make-main-key"
+
+	// MainKeyAlgorithm is the algorithm of a main key on a root card.
+	MainKeyAlgorithm = "ECDSA P-384"
+	// MainKeyPINPolicy is the PIN rule of such a key (record 0003, rule 2).
+	MainKeyPINPolicy = "always"
+	// MainKeyTouchPolicy is the touch rule of such a key (record 0003, rule 2).
+	MainKeyTouchPolicy = "always"
+	// MainKeyPINTries is the number of tries of the PIN that the card needs left.
+	MainKeyPINTries = 3
+	// MainKeySlotEmpty is what a plan says the slot of the key must be.
+	MainKeySlotEmpty = "empty"
+	// MainKeyManagementSealed is what a plan says the management key of the card must be.
+	MainKeyManagementSealed = "sealed"
+
+	// StepCheckManagementKey is the first step on a card that needs the management key, and so a touch.
+	StepCheckManagementKey = "check-management-key"
+	// StepWritePlaceholder is the writing of the placeholder certificate of the slot.
+	StepWritePlaceholder = "write-placeholder"
+	// StepMakeKey is the making of the key in the slot.
+	StepMakeKey = "make-key"
+)
+
+// MainKeyBirthPlan is the member main_key_birth of a plan. It holds no secret.
+type MainKeyBirthPlan struct {
+	// Adopted is the adopted key, which certifies both new keys.
+	Adopted MainKeyAdopted `json:"adopted"`
+	// Keys are the published key and then the standby.
+	Keys []MainKeyPlan `json:"keys"`
+	// OverlapUntil is the day the overlap ends, as the root file writes it.
+	OverlapUntil string `json:"overlap_until"`
+	// Reasons are the reasons of the revocations that are made for each new key.
+	Reasons []string `json:"reasons"`
+	// Writes are the files that the run writes into the bundle; a "*" stands for what the birth gives.
+	Writes []string `json:"writes"`
+	// RevocationFiles are the names of the revocation files, which go to a folder apart. A plan names no folder.
+	RevocationFiles []string `json:"revocation_files"`
+}
+
+// MainKeyAdopted is the adopted key of a plan of a birth.
+type MainKeyAdopted struct {
+	Label       string `json:"label"`
+	Fingerprint string `json:"fingerprint"`
+}
+
+// MainKeyPlan is one key to be born.
+type MainKeyPlan struct {
+	Label string `json:"label"`
+	Role  string `json:"role"`
+	// Card is the name of the card file, Serial the serial of the card, Row the row that the adoption of the card recorded and Slot the slot of that
+	// row for an OpenPGP primary.
+	Card        string `json:"card"`
+	Serial      string `json:"serial"`
+	Row         int64  `json:"row"`
+	Slot        string `json:"slot"`
+	Algorithm   string `json:"algorithm"`
+	PINPolicy   string `json:"pin_policy"`
+	TouchPolicy string `json:"touch_policy"`
+	// Created is the OpenPGP creation time of the key, which fixes its fingerprint, and Expires its end.
+	Created string `json:"created"`
+	Expires string `json:"expires"`
+	// UserIDs are the texts of the user IDs, the primary one first.
+	UserIDs []string     `json:"user_ids"`
+	Needs   MainKeyNeeds `json:"needs"`
+	// SealedFile is the sealed file of the card's PUK and management key.
+	SealedFile FileRef `json:"sealed_file"`
+	// CardSteps are the steps on the card before its signatures that need the management key, in order.
+	CardSteps []string `json:"card_steps"`
+}
+
+// MainKeyNeeds is what the card must be before anything is changed.
+type MainKeyNeeds struct {
+	PINTries      int64  `json:"pin_tries"`
+	PIN           string `json:"pin"`
+	Firmware      string `json:"firmware"`
+	Slot          string `json:"slot"`
+	ManagementKey string `json:"management_key"`
+}
+
+// NeedsOfMainKey is what the card of a key that is to be born must be.
+func NeedsOfMainKey() MainKeyNeeds {
+	return MainKeyNeeds{PINTries: MainKeyPINTries, PIN: RootCardPINNotFactory, Firmware: RootCardFirmware, Slot: MainKeySlotEmpty, ManagementKey: MainKeyManagementSealed}
+}
+
+// StepsOfMainKey are the steps on one card that need the management key, in order.
+func StepsOfMainKey() []string {
+	return []string{StepCheckManagementKey, StepWritePlaceholder, StepMakeKey}
+}
+
+// refuseMainKeyBirthOff refuses a member main_key_birth while the switch is off, with the words of a member that no version knows.
+func refuseMainKeyBirthOff(present bool) error {
+	if !present || wanted.CardBornKeys() {
+		return nil
+	}
+	return strictjson.Unmarshal([]byte(`{"main_key_birth":{}}`), &struct{}{}, strictjson.Options{MaxBytes: strictjson.DefaultMaxBytes})
+}
+
+// MainKeyLabels reads a list that is exactly the two changes of a birth, of two keys of one root, and returns their labels in the order of the list.
+func MainKeyLabels(changes []any) (labels []string, ok bool) {
+	if len(changes) != 2 {
+		return nil, false
+	}
+	root := ""
+	for _, c := range changes {
+		object, ok := oneChange([]any{c}, ChangeMakeMainKey)
+		if !ok {
+			return nil, false
+		}
+		name, label, ok := strings.Cut(object, "/")
+		if !ok || wanted.ValidName(name) != nil || (checker{}).label("applied", label) != nil || (root != "" && name != root) || slices.Contains(labels, label) {
+			return nil, false
+		}
+		root, labels = name, append(labels, label)
+	}
+	return labels, true
+}
+
+// birthFiles reports whether the artifacts are those that only a birth lists together: a root.json and a vouch file of a trust set.
+func birthFiles(artifacts []FileRef) bool {
+	var root, vouch bool
+	for _, a := range artifacts {
+		parts := strings.Split(a.Path, "/")
+		root = root || len(parts) == 3 && parts[0] == "roots" && parts[2] == RootJSONFile
+		vouch = vouch || len(parts) == 4 && parts[0] == "trust" && parts[2] == "vouches"
+	}
+	return root && vouch
+}
+
+// mainKeyRecord holds a record to the change of a birth and the files of one: each stands only with the other.
+func (c checker) mainKeyRecord(data []byte, r *Record) error {
+	if !holdsChange(r.Applied, ChangeMakeMainKey) {
+		if r.Command == CommandApply && r.Outcome == OutcomeCompleted && birthFiles(r.Artifacts) {
+			return formatError(c.what, "applied", "the record lists a root.json and a vouch file, which only a birth of main keys does, and applied does not say %s", ChangeMakeMainKey)
+		}
+		return nil
+	}
+	labels, ok := MainKeyLabels(r.Applied)
+	if !ok || r.Command != CommandApply || r.Outcome != OutcomeCompleted {
+		return formatError(c.what, "applied", "a birth of main keys is two changes %s of two keys of one root, in a record of an apply that was completed", ChangeMakeMainKey)
+	}
+	var roots []string
+	for _, a := range r.Artifacts {
+		if parts := strings.Split(a.Path, "/"); len(parts) == 3 && parts[0] == "roots" && parts[2] == RootJSONFile {
+			roots = append(roots, parts[1])
+		}
+	}
+	slices.Sort(roots)
+	if !birthFiles(r.Artifacts) || !slices.Equal(roots, slices.Sorted(slices.Values(labels))) {
+		return formatError(c.what, "artifacts", "a birth of main keys lists the root.json of each of its two keys, no other root.json, and the vouch files")
+	}
+	if r.TrustSequence < 1 {
+		return c.missing("trust_sequence")
+	}
+	return c.refuseMembers(data, "is absent in the record of a birth of main keys", "root", "root_reason", "requests")
+}
+
+// mainKeyPlan checks the outline of the plan of a birth. The engine's reader of a plan holds every member of main_key_birth.
+func (c checker) mainKeyPlan(data []byte, p *Plan) error {
+	b := p.MainKeyBirth
+	if b == nil {
+		return c.missing("main_key_birth")
+	}
+	labels, ok := MainKeyLabels(p.Applies)
+	if !ok || len(b.Keys) != len(labels) || b.Keys[0].Label != labels[0] || b.Keys[1].Label != labels[1] {
+		return formatError(c.what, "applies", "a plan with main_key_birth applies the change %s of each of its two keys, and no other", ChangeMakeMainKey)
+	}
+	if p.TrustSequence == nil {
+		return c.missing("trust_sequence")
+	}
+	return c.refuseMembers(data, "is absent in the plan of a birth of main keys",
+		"root", "root_reason", "births", "requests", "adoption", "bindings", "card_setup", "encryption_key", "card_load", "card_adoption")
+}
