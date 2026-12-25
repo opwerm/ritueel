@@ -95,6 +95,8 @@ type RunIn struct {
 	Encryption EncryptionIn
 	// Load is for the plan of the load of an encryption key on a card, and is required then, as is OpenCard.
 	Load LoadIn
+	// RootCard is for the plan of the adoption of a root card, and is required then.
+	RootCard RootCardIn
 }
 
 // RootInfo is one root key of the ceremony, as the result of a run lists it (docs/reference/cli.md,
@@ -285,7 +287,7 @@ func Run(ctx context.Context, in RunIn) (*Done, error) {
 	case kindLoad:
 		return r.runLoad()
 	case kindRootCard:
-		return nil, fmt.Errorf("%w: the run of the adoption of a root card; apply --plan-only makes its plan, and nothing was written", ErrNotBuilt)
+		return r.runRootCard()
 	}
 	if err := r.begin(); err != nil {
 		return nil, err
@@ -357,7 +359,7 @@ const (
 	kindSetup
 	// kindLoad is the load of an encryption key on a card.
 	kindLoad
-	// kindRootCard is the adoption of a root card, whose run is not built.
+	// kindRootCard is the adoption of a root card.
 	kindRootCard
 )
 

@@ -16,8 +16,8 @@ import (
 	"ritueel.id/ritueel/internal/wanted"
 )
 
-// This file is the plan of the adoption of a root card: its typed value, the making and the reading of it, and the look at a saved one. No run of it
-// is built yet.
+// This file is the plan of the adoption of a root card: its typed value, the making and the reading of it, and the look at a saved one.
+// [run.runRootCard] runs it.
 
 // rootCardPlanDoc is the plan as a typed value: exactly the members that [MakeRootCardPlan] writes and [ReadPlanOut] accepts, no others.
 type rootCardPlanDoc struct {
