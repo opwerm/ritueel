@@ -179,7 +179,7 @@ func TestAKeyThatHasEndedIsExtendedByTheLaterCeremonyThroughTheCommand(t *testin
 
 // What the command line of a later ceremony refuses, with the exit code of each, and nothing written.
 func TestTheCommandLineOfALaterCeremony(t *testing.T) {
-	c := acNew(t, crSetUp(t)) // the card day is set up, so that nothing is due
+	c := acNew(t, crSetUp(t, stPass)) // the card day is set up, so that nothing is due
 	c.now = c.now.Add(time.Minute)
 	importFile := aiExport(t, "key.gpg", []byte("not read"))
 	if r := c.do("apply", "--plan-only", "--import", importFile); r.code != ExitUsage || !strings.Contains(r.stderr, "holds its adopted key already") {

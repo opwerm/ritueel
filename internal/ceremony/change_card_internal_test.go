@@ -9,8 +9,26 @@ import (
 	"testing"
 
 	"ritueel.id/ritueel/internal/daycard"
+	"ritueel.id/ritueel/internal/personalstate"
 	"ritueel.id/ritueel/internal/smartcard/openpgpapp"
 )
+
+// A plan with births for a card whose records name no sealed file is refused: there is no Admin PIN to read.
+func TestARunWithNoRecordOfASealedFileIsRefused(t *testing.T) {
+	t.Parallel()
+	r := &run{
+		plan:        &PlanOut{Bindings: &Bindings{CardSerial: "1", Subkeys: []PlanSubkey{{Card: "day"}}}},
+		changeFacts: &personalstate.Facts{},
+	}
+	err := r.findCardSealed(&changePrep{})
+	var refusal *RefusedError
+	if !errors.As(err, &refusal) || len(refusal.Reasons) != 1 || refusal.Reasons[0] != ReasonSealedMissing {
+		t.Fatalf("got %v", err)
+	}
+	if strings.Count(refusal.Msg, "nothing was written") != 1 {
+		t.Errorf("words: %s", refusal.Msg)
+	}
+}
 
 // Each rule of holdSlot: which key in the slot of a birth a run may destroy.
 func TestASlotIsHeldToWhatThePlanNames(t *testing.T) {

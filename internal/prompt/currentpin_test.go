@@ -85,20 +85,6 @@ func TestOnePINThatNoCardTakesIsRefused(t *testing.T) {
 	}
 }
 
-func TestTheUserPINAloneAsksAsCardPINsDoes(t *testing.T) {
-	term := newPM(cardUser, "unread")
-	pin, err := pmSource(t, term).CardUserPIN(context.Background())
-	if err != nil || value(pin) != cardUser || term.reads != 1 {
-		t.Fatal(err)
-	}
-	if want := "H,W" + userQuestion + ",R,W\n,X"; strings.Join(term.log, ",") != want {
-		t.Errorf("the calls were %q", term.log)
-	}
-	if !pmZero(term.handed) {
-		t.Error("a typed line is not cleared")
-	}
-}
-
 func TestNoSinglePINWithoutATerminalOrAfterASignal(t *testing.T) {
 	term := newPM("")
 	term.terminal = false

@@ -1,6 +1,6 @@
 // Package prompt asks a person for a passphrase at a terminal, with the echo off, and gives it to
 // the software key store as a [software.PassphraseSource]. It asks for a PIN of a card in the same way
-// ([Source.PIN]), and for both PINs of a day-to-day card in one call ([Source.CardPINs]). What this
+// ([Source.PIN]), and for the user PIN of a day-to-day card ([Source.CardUserPIN]). What this
 // comment says of a passphrase holds for a PIN, except that a PIN has no way for a script at all: no
 // descriptor, flag, environment variable or file gives one.
 //

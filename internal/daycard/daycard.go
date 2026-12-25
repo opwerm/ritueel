@@ -63,6 +63,9 @@ var (
 	// ErrFactoryPIN marks a PIN that is the one of the factory. It was not sent, so whether the card has it is
 	// not known.
 	ErrFactoryPIN = errors.New("daycard: a factory PIN is refused: set another one first")
+	// ErrAdminPINRefused marks a refusal of [Card.Unlock] that is of the Admin PIN: the card took the user PIN and
+	// refused the Admin PIN. [openpgpapp.ErrWrongPIN] is in the chain too.
+	ErrAdminPINRefused = errors.New("daycard: the card refused the Admin PIN")
 	// ErrTouchFixed marks a slot whose touch setting cannot be changed. No key was made.
 	ErrTouchFixed = errors.New("daycard: the touch setting of the slot is fixed")
 	// ErrSlotEmpty marks a birth that names a key to replace, in a slot that holds none. No key was made.
@@ -264,7 +267,11 @@ func (c *Card) unlock(user, admin apdu.Secret) error {
 	if err := c.s.VerifyPIN(openpgpapp.PINSignature, user, openpgpapp.PINOptions{}); err != nil {
 		return err
 	}
-	return c.s.VerifyPIN(openpgpapp.PINAdmin, admin, openpgpapp.PINOptions{})
+	err := c.s.VerifyPIN(openpgpapp.PINAdmin, admin, openpgpapp.PINOptions{})
+	if errors.Is(err, openpgpapp.ErrWrongPIN) {
+		return fmt.Errorf("%w: %w", ErrAdminPINRefused, err)
+	}
+	return err
 }
 
 // Done wipes the PINs and closes the session, which takes the power from the card and so ends its verifications. It

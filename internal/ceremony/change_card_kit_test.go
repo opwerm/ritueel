@@ -29,8 +29,9 @@ import (
 // attestations are those of the made-up maker of package attesttest: the model's own certificates chain to no maker.
 
 const (
-	cdUserPIN  = "zq7xw4"
-	cdAdminPIN = "vk3jhn9p"
+	cdUserPIN = "zq7xw4"
+	// cdAdminPIN is the PIN that the sealed file of a set-up of the kit holds, of the form of one that a set-up makes.
+	cdAdminPIN = "vk3jhn9pvk3jhn9pvk3jhn9p"
 )
 
 // cdCard is a model card with a made-up maker, and what a test changes of it.
@@ -42,11 +43,18 @@ type cdCard struct {
 	unplug int
 	// wire is the transport of the last opening.
 	wire *openpgpcardtest.Transport
-	// opens and asks count the openings and the questions for the PINs.
+	// opens and asks count the openings and the questions for the user PIN.
 	opens, asks int
-	user, admin string
-	// openErr and pinErr are what the two inputs of a run answer in place of the card and the PINs.
+	user        string
+	// openErr and pinErr are what the two inputs of a run answer in place of the card and the PIN.
 	openErr, pinErr error
+	// sealed are the answers to the question for the passphrase of the sealed file, in order; the last one is given again. sealedAsks holds the
+	// path of each question, and noTerminal is a run that cannot ask it.
+	sealed     []string
+	sealedAsks []string
+	noTerminal bool
+	// sealedHook runs before each answer, and pinHook before the answer for the user PIN.
+	sealedHook, pinHook func()
 	// proof changes what the maker writes into the certificate of a new key.
 	proof func(f attesttest.CardFields) attesttest.CardFields
 	// unreadable makes every read of a public key answer that it is of no known kind.
@@ -97,7 +105,7 @@ func cdNewCard(t testing.TB, now time.Time, o openpgpcardtest.Options) *cdCard {
 	}
 	k := &cdCard{
 		t: t, maker: attesttest.NewMaker(t, attesttest.MakerOptions{Now: now, TokenECDSA: true}),
-		unplug: -1, user: cdUserPIN, admin: cdAdminPIN, written: map[openpgpapp.Slot]cdWritten{},
+		unplug: -1, user: cdUserPIN, sealed: []string{mgNewPass}, written: map[openpgpapp.Slot]cdWritten{},
 	}
 	o.Touch = func() (time.Duration, bool) {
 		k.touched++
@@ -192,9 +200,22 @@ func (k *cdCard) inputs(in *ceremony.RunIn) {
 		}
 		return cdSession{Session: s, k: k}, nil
 	}
-	in.CardPINs = func(context.Context) (apdu.Secret, apdu.Secret, error) {
+	in.CardUserPIN = func(context.Context) (apdu.Secret, error) {
 		k.asks++
-		return apdu.NewSecret([]byte(k.user)), apdu.NewSecret([]byte(k.admin)), k.pinErr
+		if k.pinHook != nil {
+			k.pinHook()
+		}
+		return apdu.NewSecret([]byte(k.user)), k.pinErr
+	}
+	if k.noTerminal {
+		return
+	}
+	in.SealedPassphrase = func(_ context.Context, path string, _ bool) ([]byte, error) {
+		k.sealedAsks = append(k.sealedAsks, path)
+		if k.sealedHook != nil {
+			k.sealedHook()
+		}
+		return []byte(k.sealed[min(len(k.sealedAsks), len(k.sealed))-1]), nil
 	}
 }
 

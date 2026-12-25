@@ -162,8 +162,30 @@ func (w *cgW) cardSetUp(name, serial string) {
 	}
 	now := w.now
 	w.now = now.Add(-3*time.Hour + time.Duration(len(entries))*time.Minute)
-	w.suRecord(name, strings.TrimLeft(serial, "0"), 1, false)
+	number := strings.TrimLeft(serial, "0")
+	w.suRecordWith(name, number, 1, false, func(folder string) []byte {
+		return cgSealed(w.t, software.CardSecrets{Card: name, Serial: number, Generation: 1, Ceremony: folder}, cdAdminPIN, mgNewPass)
+	})
 	w.now = now
+}
+
+// cgSealedFiles keeps the sealed files of the tests: sealing one costs a run of scrypt, and many tests ask for the same content.
+var cgSealedFiles sync.Map
+
+// cgSealed is a sealed file of a card with the Admin PIN, under the passphrase.
+func cgSealed(t testing.TB, c software.CardSecrets, pin, pass string) []byte {
+	t.Helper()
+	key := fmt.Sprintf("%s|%s|%d|%s|%s|%s", c.Card, c.Serial, c.Generation, c.Ceremony, pin, pass)
+	once, _ := cgSealedFiles.LoadOrStore(key, sync.OnceValues(func() ([]byte, error) {
+		content := c
+		content.Secrets = []software.CardSecret{software.NewCardSecret(software.ApplicationOpenPGP, software.SecretAdminPIN, []byte(pin))}
+		return software.SealCardSecrets([]byte(pass), &content)
+	}))
+	data, err := once.(func() ([]byte, error))()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
 }
 
 // delegation writes the wanted delegation file of the name, for a card of its own.

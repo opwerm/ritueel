@@ -38,6 +38,8 @@ type crCard struct {
 	lists, opens int
 	created      map[openpgpcardtest.Slot]time.Time
 	touch        map[openpgpcardtest.Slot]byte
+	// pin is the Admin PIN that the card was made with.
+	pin string
 }
 
 func crNewCard(t *testing.T, now time.Time, o openpgpcardtest.Options) *crCard {
@@ -54,7 +56,7 @@ func crNewCard(t *testing.T, now time.Time, o openpgpcardtest.Options) *crCard {
 	o.Touch = func() (time.Duration, bool) { return time.Second, true }
 	return &crCard{
 		t: t, model: openpgpcardtest.New(o), maker: useMadeUpMaker(t, now), ports: []string{crPort},
-		created: map[openpgpcardtest.Slot]time.Time{}, touch: map[openpgpcardtest.Slot]byte{},
+		created: map[openpgpcardtest.Slot]time.Time{}, touch: map[openpgpcardtest.Slot]byte{}, pin: o.AdminPIN,
 	}
 }
 
@@ -156,23 +158,39 @@ func (w *crWire) Transmit(command []byte, budget time.Duration) ([]byte, error) 
 	return out, nil
 }
 
-// crSetUp is an adopted bundle in which the card day is set up, by one ceremony through the command: a key is made only on such a card.
-func crSetUp(t *testing.T) *rcFixture {
+// crSetUp is an adopted bundle in which the card day is set up, by one ceremony through the command: a key is made only on such a card. pass is the
+// passphrase of the sealed file.
+func crSetUp(t *testing.T, pass string) *rcFixture {
 	t.Helper()
-	return sharedAdopted(t, "cr:setup", func(t *testing.T) *rcFixture {
+	return sharedAdopted(t, "cr:setup:"+pass, func(t *testing.T) *rcFixture {
 		c, k := stWorld(t, stFactory)
-		r, _, _ := stApply(c, k, nil, stPass, stPass, "")
-		stDone(c, k, r, 1)
+		if r, _, _ := stApply(c, k, nil, pass, pass, ""); r.code != ExitOK {
+			t.Fatalf("the set-up: (%d, %q)", int(r.code), r.stderr)
+		}
 		return &rcFixture{bundle: c.bundle, keys: c.keys, fingerprint: c.fx.fingerprint}
 	})
 }
 
-// crWorld is an adopted bundle that asks for a signing key on the card, which is set up, and the card. The card takes the PINs of the test.
+// crWorld is an adopted bundle that asks for a signing key on the card, which is set up, and the card. The card takes the user PIN of the test and,
+// unless the options name another, the Admin PIN of the sealed file, which the passphrase of the key file opens.
 func crWorld(t *testing.T, o openpgpcardtest.Options) (*acCase, *crCard) {
 	t.Helper()
-	c := acNew(t, crSetUp(t))
+	return crWorldSealed(t, adNewPass, o)
+}
+
+// crWorldSealed is crWorld with the passphrase of the sealed file.
+func crWorldSealed(t *testing.T, pass string, o openpgpcardtest.Options) (*acCase, *crCard) {
+	t.Helper()
+	c := acNew(t, crSetUp(t, pass))
 	c.now = c.now.Add(time.Minute)
 	c.put("want/delegations/daily.yaml", "version: 1\ntype: openpgp-subkey\nroot: openpgp\ncapability: sign\ncard: day\ntouch: on\n")
+	if o.AdminPIN == "" {
+		sealed := stSealed(c)
+		if len(sealed) != 1 {
+			t.Fatalf("sealed files: %v", sealed)
+		}
+		o.AdminPIN = stPIN(c, sealed[0], pass)
+	}
 	return c, crNewCard(t, c.now, o)
 }
 
@@ -228,7 +246,7 @@ func crDone(t *testing.T, c *acCase, k *crCard, r result) {
 			t.Errorf("the card refused a PIN: %s", sent)
 		}
 	}
-	for _, pin := range []string{crUserPIN, crAdminPIN} {
+	for _, pin := range []string{crUserPIN, k.pin} {
 		if strings.Contains(r.stdout+r.stderr, pin) {
 			t.Error("a PIN is in the output")
 		}
@@ -242,13 +260,28 @@ func TestACeremonyInWhichACardMakesAKeyRunsDirectThroughTheCommand(t *testing.T)
 	_, digest := crPlan(twin, other)
 	// the maker of the second card is the one that the verifiers trust now
 	k.maker = useMadeUpMaker(t, c.now)
-	term := crTerm(crUserPIN, crAdminPIN)
-	// the typed confirmation is read from standard input, the passphrase from a descriptor and the PINs at the terminal
+	term := crTerm(crUserPIN)
+	// the typed confirmation is read from standard input, the passphrase from a descriptor and the user PIN at the terminal
 	r := crDo(c, k, term, func(e *Env) { e.Stdin, e.StdinIsTerminal = strings.NewReader(digest[:8]+"\n"), true },
 		"apply", "--key-dir", c.keys, "--passphrase-fd", adPipe(t, adNewPass), "--card-port", crPort)
 	crDone(t, c, k, r)
-	if term.asked != 2 {
+	if term.asked != 1 {
 		t.Errorf("%d entries at the terminal", term.asked)
+	}
+}
+
+// A sealed file with a passphrase of its own is asked for at the terminal, by its name, before the user PIN.
+func TestACeremonyAsksForThePassphraseOfTheSealedFileWhenTheKeyPassphraseDoesNotOpenIt(t *testing.T) {
+	c, k := crWorldSealed(t, stPass, openpgpcardtest.Options{})
+	path, digest := crPlan(c, k)
+	term := crTerm(stPass, crUserPIN)
+	r := crDo(c, k, term, nil, "apply", path, "--key-dir", c.keys, "--confirm", digest, "--passphrase-fd", adPipe(t, adNewPass))
+	crDone(t, c, k, r)
+	if term.asked != 2 || !strings.Contains(term.written, "Passphrase of the sealed file sealed/cards/day-") || strings.Contains(term.written, "Admin PIN") {
+		t.Errorf("%d entries at the terminal: %q", term.asked, term.written)
+	}
+	if strings.Contains(r.stdout+r.stderr, stPass) {
+		t.Error("the passphrase is in the output")
 	}
 }
 
@@ -258,9 +291,12 @@ func TestACeremonyInWhichACardMakesAKeyRunsFromASavedPlanThroughTheCommand(t *te
 	if k.lists != 0 || k.opens != 0 {
 		t.Errorf("the plan reached for a card: %d, %d", k.lists, k.opens)
 	}
-	term := crTerm(adNewPass, crUserPIN, crAdminPIN)
+	term := crTerm(adNewPass, crUserPIN)
 	r := crDo(c, k, term, nil, "--output", "json", "apply", path, "--key-dir", c.keys, "--confirm", digest)
 	crDone(t, c, k, r)
+	if term.asked != 2 {
+		t.Errorf("%d entries at the terminal", term.asked)
+	}
 }
 
 // Each refusal of a card ends with its exit code, its reason and its words, sends no PIN twice and writes nothing.
@@ -283,16 +319,18 @@ func TestTheRefusalsOfACardThroughTheCommandWriteNothing(t *testing.T) {
 		"no card":      {change: func(k *crCard) { k.ports = nil }, code: ExitUsage, words: notUsed + "no card is connected: plug in the day-to-day card and run this command again"},
 		"two cards":    {change: func(k *crCard) { k.ports = []string{"1-2", "3-1"} }, code: ExitUsage, words: notUsed + "2 cards are connected, at USB ports 1-2, 3-1; name one with `--card-port PORT`"},
 		"unknown port": {extra: []string{"--card-port", "9-9"}, code: ExitUsage, words: notUsed + `no card at USB port "9-9": one card is connected, at USB port 1-2`},
-		"wrong PIN":    {pins: []string{"000000x", crAdminPIN, crUserPIN, crAdminPIN}, code: ExitBackend, reason: "wrong-pin", words: "ritueel: the card refused a PIN, and one try of it is spent; it was not sent again; nothing was written", sent: 1, asked: 2},
+		"wrong PIN":    {pins: []string{"000000x", crUserPIN}, code: ExitBackend, reason: "wrong-pin", words: "ritueel: the card refused the user PIN, and one try of it is spent; it was not sent again; nothing was written", sent: 1, asked: 1},
+		"wrong sealed PIN": {options: openpgpcardtest.Options{AdminPIN: "set-with-another-tool"}, code: ExitBackend, reason: "wrong-pin",
+			words: "ritueel: the card does not have the Admin PIN of the sealed file sealed/cards/day-", sent: 2, asked: 1},
 		"few tries":    {change: func(k *crCard) { k.model.SetTries(1, 0, 3) }, code: ExitBackend, reason: "pin-tries-low", words: "ritueel: the card has too few tries of a PIN left"},
-		"factory PIN":  {options: openpgpcardtest.Options{UserPIN: "123456", AdminPIN: "12345678"}, pins: []string{"123456", "12345678"}, code: ExitBackend, reason: "pin-default", words: "ritueel: a factory PIN is refused: set another one first; nothing was written", asked: 2},
+		"factory PIN":  {options: openpgpcardtest.Options{UserPIN: "123456"}, pins: []string{"123456"}, code: ExitBackend, reason: "pin-default", words: "ritueel: a factory PIN is refused: set another one first; nothing was written", asked: 1},
 		"old firmware": {options: openpgpcardtest.Options{Firmware: [3]byte{5, 7, 0}}, code: ExitRefused, reason: "firmware-old", words: "ritueel: the firmware of the card is too old"},
 		"occupied slot": {change: func(k *crCard) {
 			k.model.SetKey(openpgpcardtest.Signature, openpgpcardtest.Key{Fingerprint: [20]byte{1}})
 		}, code: ExitRefused, reason: "slot-occupied", words: "ritueel: the signature slot of the card holds a key"},
 		"fixed touch":      {change: func(k *crCard) { k.model.SetTouch(openpgpcardtest.Signature, 2) }, code: ExitRefused, reason: "touch-fixed", words: "ritueel: the touch setting of the signature slot of the card cannot be changed"},
 		"not confirmed":    {confirm: strings.Repeat("0", 64), code: ExitNotConfirmed, words: "ritueel: not confirmed"},
-		"no PIN was typed": {pins: []string{}, code: ExitFailure, words: "ritueel: the PINs of the card were not read, and nothing was written: ", asked: 1},
+		"no PIN was typed": {pins: []string{}, code: ExitFailure, words: "ritueel: the user PIN of the card was not read, and nothing was written: ", asked: 1},
 	} {
 		for _, mode := range []string{"text", "json"} {
 			t.Run(name+"/"+mode, func(t *testing.T) {
@@ -306,7 +344,7 @@ func TestTheRefusalsOfACardThroughTheCommandWriteNothing(t *testing.T) {
 				}
 				pins := x.pins
 				if pins == nil {
-					pins = []string{crUserPIN, crAdminPIN}
+					pins = []string{crUserPIN}
 				}
 				term := crTerm(pins...)
 				before := sharedMustTree(t, c.bundle)
@@ -333,7 +371,7 @@ func TestTheRefusalsOfACardThroughTheCommandWriteNothing(t *testing.T) {
 				if k.verifies() != x.sent || term.asked != x.asked {
 					t.Errorf("%d PINs sent, %d entries at the terminal", k.verifies(), term.asked)
 				}
-				for _, secret := range []string{"00000009", crAdminPIN, adNewPass} {
+				for _, secret := range []string{"00000009", k.pin, adNewPass} {
 					if strings.Contains(r.stdout+r.stderr, secret) {
 						t.Errorf("%q is in the output", secret)
 					}
@@ -344,11 +382,11 @@ func TestTheRefusalsOfACardThroughTheCommandWriteNothing(t *testing.T) {
 }
 
 func TestAPINThatNoCardTakesIsTypedAgainAtMostThreeTimes(t *testing.T) {
-	const length = "the PIN has a length that no card takes: the user PIN has 6 to 127 characters; no PIN was sent to the card; you can type both PINs two more times"
-	const character = "the PIN has a character that cannot be seen, such as a tab or an arrow key; no PIN was sent to the card; you can type both PINs once more"
+	const length = "the PIN has a length that no card takes: the user PIN has 6 to 127 characters; no PIN was sent to the card; you can type it two more times"
+	const character = "the PIN has a character that cannot be seen, such as a tab or an arrow key; no PIN was sent to the card; you can type it once more"
 	c, k := crWorld(t, openpgpcardtest.Options{})
 	path, digest := crPlan(c, k)
-	term := crTerm(adNewPass, "abc", crUserPIN, "vk3\tjhn9p", crUserPIN, crAdminPIN)
+	term := crTerm(adNewPass, "abc", "zq7\txw4", crUserPIN)
 	r := crDo(c, k, term, nil, "apply", path, "--key-dir", c.keys, "--confirm", digest)
 	crDone(t, c, k, r)
 	for _, line := range []string{length, character} {
@@ -359,10 +397,10 @@ func TestAPINThatNoCardTakesIsTypedAgainAtMostThreeTimes(t *testing.T) {
 
 	c, k = crWorld(t, openpgpcardtest.Options{})
 	_, digest = crPlan(c, k)
-	term = crTerm("a", "b", "c", crUserPIN, crAdminPIN)
+	term = crTerm("a", "b", "c", crUserPIN)
 	before := sharedMustTree(t, c.bundle)
 	r = crDo(c, k, term, nil, "apply", "--key-dir", c.keys, "--confirm", digest, "--passphrase-fd", adPipe(t, adNewPass))
-	if r.code != ExitFailure || !strings.Contains(r.stderr, "the PINs of the card were not read, and nothing was written: ") || term.asked != 3 || k.verifies() != 0 {
+	if r.code != ExitFailure || !strings.Contains(r.stderr, "the user PIN of the card was not read, and nothing was written: ") || term.asked != 3 || k.verifies() != 0 {
 		t.Errorf("(%d, %q), %d entries, %d PINs sent", int(r.code), r.stderr, term.asked, k.verifies())
 	}
 	if after := sharedMustTree(t, c.bundle); fmt.Sprint(after) != fmt.Sprint(before) {
@@ -372,8 +410,8 @@ func TestAPINThatNoCardTakesIsTypedAgainAtMostThreeTimes(t *testing.T) {
 
 func TestTheCommandLineOfACeremonyWithACard(t *testing.T) {
 	const (
-		terminal = "this apply makes a key on a card, whose PINs are only typed at a terminal, and standard input is not a terminal: run it at a terminal"
-		stdin    = "this apply makes a key on a card, whose PINs are typed at a terminal, and --passphrase-fd 0 takes standard input: give the passphrase with another descriptor N"
+		terminal = "this apply makes a key on a card, whose user PIN is only typed at a terminal, and standard input is not a terminal: run it at a terminal"
+		stdin    = "this apply makes a key on a card, whose user PIN is typed at a terminal, and --passphrase-fd 0 takes standard input: give the passphrase with another descriptor N"
 		reach    = "this program cannot reach a smart card, and this apply makes a key on a card; nothing was written"
 	)
 	c, k := crWorld(t, openpgpcardtest.Options{})

@@ -41,7 +41,7 @@ Two commands leave a ceremony folder: `apply`, with the plan, and `close`, with 
 Whether `revoke` leaves a ceremony folder, a ceremony record and a printed end of the history is not decided ([#141](https://github.com/truvity/ritueel/issues/141)); it reads no plan. If it leaves no ceremony record, no ceremony record lists the trust set that it writes, and [the hash chain](/reference/ceremony-record/#the-hash-chain) check for such a trust set would report it.
 :::
 
-The adoption of a card leaves a ceremony record ([record 0003](../decisions/0003-root-cards.md), rule 15), and so does [the set-up of its Admin PIN](#the-plan-of-a-card-set-up). Neither is built.
+The adoption of a card leaves a ceremony record ([record 0003](../decisions/0003-root-cards.md), rule 15), and so does [the set-up of its Admin PIN](#the-plan-of-a-card-set-up). The set-up is built; the adoption of a card is not.
 
 ## The order of writes
 

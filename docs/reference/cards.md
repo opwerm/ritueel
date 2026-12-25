@@ -5,7 +5,7 @@ sidebar:
   order: 9
 ---
 
-*Partly built. This is the page that [record 0003](../decisions/0003-root-cards.md) leaves for the formats of the `piv` store; the code is [issue #11](https://github.com/truvity/ritueel/issues/11): the card files come with M2, the card maps with the card check (M6), and the `piv` store and the card adoption with M6. Four parts are built: the check of an attestation chain for a hand-off request, in `internal/handoff/evidence`, which `check request` runs, and `apply` for a subkey of a person's key; the maker certificates of [the attestation bundle](#the-attestation-bundle) below; the wanted card file, in `internal/wanted` and `internal/cards`: `apply` reads every card file and stops when one fails, and holds the attested serial number of a key on an OpenPGP card to the card file that the delegation names; and the commands to the OpenPGP application of a card over USB, in `internal/smartcard` (the reads, the PINs, the birth and use of a key and its attestation), which `apply` runs to make a key on a day-to-day card ([what is built](#what-is-built-for-a-day-to-day-card)). A real card (firmware 5.8.0) has answered the reads, the check and the change of the PINs, the birth and use of a key and its attestation. A whole run of `apply` has worked on one, with a test key, with touch off and with touch on. A decipher with touch on and cached has worked too ([measured 2026-12-25](../research/yubikey-openpgp-touch-and-x25519-load-2026-12-25.md)). A missed touch on an authentication and the fixed touch setting are not tried on one. No real card has done a set-up of the Admin PIN yet. The `piv` store, the card maps and the command `check cards` are not built. `apply` runs [the set-up of the Admin PIN](#setting-up-the-admin-pin); a key ceremony that takes this PIN from the sealed file is not built. The rows of slots are in that record and are not repeated here.*
+*Partly built. This is the page that [record 0003](../decisions/0003-root-cards.md) leaves for the formats of the `piv` store; the code is [issue #11](https://github.com/truvity/ritueel/issues/11): the card files come with M2, the card maps with the card check (M6), and the `piv` store and the card adoption with M6. Four parts are built: the check of an attestation chain for a hand-off request, in `internal/handoff/evidence`, which `check request` runs, and `apply` for a subkey of a person's key; the maker certificates of [the attestation bundle](#the-attestation-bundle) below; the wanted card file, in `internal/wanted` and `internal/cards`: `apply` reads every card file and stops when one fails, and holds the attested serial number of a key on an OpenPGP card to the card file that the delegation names; and the commands to the OpenPGP application of a card over USB, in `internal/smartcard` (the reads, the PINs, the birth and use of a key and its attestation), which `apply` runs to make a key on a day-to-day card ([what is built](#what-is-built-for-a-day-to-day-card)). A real card (firmware 5.8.0) has answered the reads, the check and the change of the PINs, the birth and use of a key and its attestation. A whole run of `apply` has worked on one, with a test key, with touch off and with touch on. A decipher with touch on and cached has worked too ([measured 2026-12-25](../research/yubikey-openpgp-touch-and-x25519-load-2026-12-25.md)). A missed touch on an authentication and the fixed touch setting are not tried on one. No real card has done a set-up of the Admin PIN yet. The `piv` store, the card maps and the command `check cards` are not built. `apply` runs [the set-up of the Admin PIN](#setting-up-the-admin-pin), and a run that makes a key reads that PIN from the sealed file. The rows of slots are in that record and are not repeated here.*
 
 A root card is a hardware token that is used for root keys only: the root keys of the holder's bundles, each bundle in its own row, and the card's own jobs in row 1 ([record 0003](../decisions/0003-root-cards.md), rules 3 and 12). It is never also a day-to-day card, a server card or a rehearsal card. Before it holds anything, the holder sets its PIN with the maker's tool ([Prepare a root card](/guides/prepare-a-root-card/)). ritueel then adopts it, which replaces the PUK and the management key with random ones sealed in the bundle ([record 0003](../decisions/0003-root-cards.md)); it registers the card, checks it before every ceremony, and keeps the evidence that a key was born on it. A root card is used on the holder's workstation, under the four conditions of [record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md) (a touch for every signature, the number of signatures stated in the plan, no retry of a failed touch, and a check on a second device), or in the offline system, by the rules of the ceremony record ([record 0003](../decisions/0003-root-cards.md)).
 
@@ -216,22 +216,20 @@ The load of an encryption key (X25519, made in software) into the decryption slo
 | 5 | The user PIN and the Admin PIN each have at least two tries left. | `pin-tries-low` | Before the confirmation |
 | 8 | Each slot to be written is empty, or holds a key that the plan names to destroy. | `slot-occupied` | Before the confirmation |
 | 8 | The touch setting of each of those slots can be changed. | `touch-fixed` | Before the confirmation |
-| 6 | A typed factory PIN is refused and not sent. | `pin-default` | After the confirmation |
-| 6 | The card takes each PIN. A wrong PIN spends one try and is not sent again. | `wrong-pin` | After the confirmation |
+| 6 | A typed factory user PIN is refused and not sent. | `pin-default` | After the confirmation |
+| 6 | The card takes the typed user PIN and the Admin PIN of [the sealed file](#the-sealed-file). A wrong PIN spends one try and is not sent again. | `wrong-pin` | After the confirmation |
 
-Check 6 does not read from the card whether a PIN is still the factory one. It compares what was typed. A card that keeps a factory PIN therefore refuses any other one, and that spends a try.
+Check 6 does not read from the card whether a PIN is still the factory one. It compares what was typed. A card that keeps a factory user PIN therefore refuses any other one, and that spends a try.
+
+The Admin PIN is not typed. It is read from [the sealed file](#the-sealed-file) that the record of the card's set-up names. Before the confirmation, ritueel names that file and checks its digest. It opens the file after the passphrase of the key file, and then asks for the user PIN. A card that refuses the sealed PIN was changed with another tool, set by another bundle, or reset. Then raise `admin_pin_generation` and run `apply`, which asks which PIN the card has.
 
 Check 10 comes after the key is made, so a failure stops the run after the attempt (exit code 1). It holds the attestation to the maker's certificates, the new key and the touch setting of the delegation. The attestation states no PIN rule, so none is checked. Checks 7 and 9 are for other cards.
-
-*Decided, not built:* the Admin PIN is read from [the sealed file](#the-sealed-file) and no longer typed.
 
 ### Every six months
 
 The card check above runs every six months, with a proof of life, between the yearly ceremonies. [record 0007](../decisions/0007-changing-and-losing-a-root.md) decides the rhythm; the proof of life is a short test that the card still works for its holder; its exact steps are written here when the check is built. Showing when a card was last checked in `ritueel status` is tracked in [issue #30](https://github.com/truvity/ritueel/issues/30).
 
 ## Setting up the Admin PIN
-
-*Decided, not built:* a key ceremony takes the Admin PIN from the sealed file. Today it asks you to type both PINs ([what is built](#what-is-built-for-a-day-to-day-card)); you find the Admin PIN by [opening the file by hand](#open-a-sealed-file-by-hand).
 
 `apply` sets a random OpenPGP Admin PIN on a `day-to-day` or `rehearsal` card whose card file lists `openpgp`, and seals it in the bundle ([record 0003](../decisions/0003-root-cards.md), rules 14, 15 and 23). The set-up does not change the user PIN, and does not switch off OTP (record 0003, rule 16).
 
@@ -317,6 +315,8 @@ When the card refuses both PINs of a finish, one try is left, and ritueel sends 
 |---|---|
 | `sealed-secret-missing` | The sealed file that the record names is not in the bundle. |
 | `sealed-secret-wrong` | The file does not open as this card's file: another card, serial or generation. |
+
+At a key ceremony, a file that is lost or changed before the run fails the check of the history first ([check history](/reference/cli/)). The codes above are for a file that changes during the run, or that holds another content.
 
 ### Open a sealed file by hand
 

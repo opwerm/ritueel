@@ -154,6 +154,24 @@ func (s *Session) Forget(role Role) error {
 	return nil
 }
 
+// Try calls fn with a copy of the passphrase that the session remembers for a role, and clears the copy when fn ends,
+// also with a panic. It asks the inner source nothing. It is false, and fn is not called, when nothing is remembered. It
+// is for a file that the same passphrase may open: fn keeps no reference to the slice.
+func (s *Session) Try(role Role, fn func(pass []byte)) bool {
+	if s == nil || role > Choose || fn == nil {
+		return false
+	}
+	s.mu.Lock()
+	pass := bytes.Clone(s.mem[role])
+	s.mu.Unlock()
+	if pass == nil {
+		return false
+	}
+	defer clear(pass)
+	fn(pass)
+	return true
+}
+
 // Close clears the memory and ends the session; the inner source is not closed. A second Close does
 // nothing and returns nil.
 func (s *Session) Close() error {

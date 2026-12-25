@@ -40,13 +40,21 @@ func (w *cgW) suCard(name, serial, more string) {
 // suRecord writes the history of one set-up of the card: a completed one, or a stopped one and its closing record. It returns the sealed file.
 func (w *cgW) suRecord(card, serial string, gen int64, stopped bool) files.FileRef {
 	w.t.Helper()
+	return w.suRecordWith(card, serial, gen, stopped, func(folder string) []byte {
+		return fmt.Appendf(nil, "sealed %s %d %s\n", card, gen, folder)
+	})
+}
+
+// suRecordWith is suRecord with the bytes of the sealed file, which the folder of the set-up names.
+func (w *cgW) suRecordWith(card, serial string, gen int64, stopped bool, content func(folder string) []byte) files.FileRef {
+	w.t.Helper()
 	insp, err := history.Inspect(context.Background(), w.fs())
 	if err != nil || insp.State == nil {
 		w.t.Fatalf("the history: %v", err)
 	}
 	w.now = w.now.Add(time.Hour)
 	folder := w.now.UTC().Format("20060102T150405Z") + "-apply"
-	data := fmt.Appendf(nil, "sealed %s %d %s\n", card, gen, folder)
+	data := content(folder)
 	digest := files.Digest(data)
 	ref := files.FileRef{Path: files.SealedCardPath(card, digest), SHA256: digest}
 	change := []any{map[string]any{"change": files.ChangeSetCardSecret, "object": "cards/" + card}}

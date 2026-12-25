@@ -17,6 +17,7 @@ import (
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/handoff"
 	"ritueel.id/ritueel/internal/jsonset"
+	"ritueel.id/ritueel/internal/keystore/software"
 	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/smartcard/apdu"
 	"ritueel.id/ritueel/internal/smartcard/openpgpapp"
@@ -24,7 +25,7 @@ import (
 )
 
 // This file is the part of the run of a change in which a card makes keys (record 0008, rules 9 and 13). Before the attempt: the card is opened, checked,
-// each slot is held to the plan and the PINs are verified. After the attempt: every key is born and written into the journal of births; then each is held
+// each slot is held to the plan and the PINs are verified, the Admin PIN from the sealed file of the card. After the attempt: every key is born and written into the journal of births; then each is held
 // to its attestation, signs its back signature and is written as a request; then the card is closed. The adopted key binds the requests as it binds any.
 
 // The steps of a card's part of a run, which a [*StoppedError] names.
@@ -115,7 +116,7 @@ func cardError(err error) error {
 	case errors.Is(err, daycard.ErrFactoryPIN):
 		return back(ReasonPINDefault, "a factory PIN is refused: set another one first")
 	case errors.Is(err, openpgpapp.ErrWrongPIN):
-		return back(ReasonWrongPIN, "the card refused a PIN, and one try of it is spent; it was not sent again")
+		return back(ReasonWrongPIN, "the card refused the user PIN, and one try of it is spent; it was not sent again")
 	}
 	return fmt.Errorf("the card could not be used, and nothing was written: %w", err)
 }
@@ -254,20 +255,66 @@ func spkiDigest(key *ecdsa.PublicKey) (string, error) {
 	return files.Digest(der), nil
 }
 
-// unlockCard asks the person for the two PINs and verifies them, each once.
+// cardSealed is the current sealed file of the card of a plan with births, as the records name it.
+type cardSealed struct {
+	card, path, digest string
+	generation         int64
+}
+
+// findCardSealed takes the current sealed file of the card from the records, by the name of the card file and the serial, and holds the file to
+// the digest that they name. It runs before the confirmation and opens nothing. A card that is not set up is planned as a set-up only, so a record
+// is there for every card that makes a key; a bundle with none is refused.
+func (r *run) findCardSealed(p *changePrep) error {
+	i := slices.IndexFunc(r.plan.Bindings.Subkeys, func(s PlanSubkey) bool { return s.Fingerprint == "" })
+	if i < 0 || r.changeFacts == nil {
+		return ownf("the births of the plan do not fit its subkeys; nothing was written")
+	}
+	card := r.plan.Bindings.Subkeys[i].Card
+	current := r.changeFacts.SealedOf(card, r.plan.Bindings.CardSerial).Current
+	if current == nil {
+		return refused(ReasonSealedMissing, "no record of the bundle names a sealed file of the card %s, so there is no Admin PIN to read", jsonset.EscapeExact(card))
+	}
+	if _, err := r.readSealed(current.Path, current.SHA256); err != nil {
+		return err
+	}
+	p.sealed = &cardSealed{card: card, path: current.Path, digest: current.SHA256, generation: current.Generation}
+	return nil
+}
+
+// unlockCard reads the Admin PIN from the sealed file, asks the person for the user PIN, and verifies both, each once. The file is read and held
+// to its digest again. Its passphrase is first that of the key file, which was just given.
 func (r *run) unlockCard(p *changePrep) error {
-	var user, admin apdu.Secret
-	if err := guardCard(func() (e error) { user, admin, e = r.in.CardPINs(r.ctx); return e }); err != nil {
+	data, err := r.readSealed(p.sealed.path, p.sealed.digest)
+	if err != nil {
+		return err
+	}
+	admin, err := r.openSealedPIN(p.sealed.path, data, software.SecretsOfCard(p.sealed.card, r.plan.Bindings.CardSerial, int(p.sealed.generation)),
+		sealedPassphraseSource{
+			known: func(try func([]byte)) { p.session.Try(software.KeyFile, try) },
+			ask:   r.in.SealedPassphrase,
+		})
+	if err != nil {
+		return err
+	}
+	defer admin.Wipe()
+	var user apdu.Secret
+	if err := guardCard(func() (e error) { user, e = r.in.CardUserPIN(r.ctx); return e }); err != nil {
 		user.Wipe()
-		admin.Wipe()
 		var refusal *RefusedError
 		var backend *BackendError
 		if errors.As(err, &refusal) || errors.As(err, &backend) || errors.Is(err, context.Canceled) {
 			return err
 		}
-		return fmt.Errorf("the PINs of the card were not read, and nothing was written: %w", err)
+		return fmt.Errorf("the user PIN of the card was not read, and nothing was written: %w", err)
 	}
 	if err := guardCard(func() error { return p.card.card.Unlock(user, admin) }); err != nil {
+		if errors.Is(err, daycard.ErrAdminPINRefused) {
+			return &BackendError{Reasons: []string{ReasonWrongPIN}, Msg: fmt.Sprintf(
+				"the card does not have the Admin PIN of the sealed file %s: one try of it is spent, and it was not sent again; the PIN was changed with "+
+					"another tool or set by another bundle, or the card was reset; raise admin_pin_generation in the card file of %s and run apply, which "+
+					"asks which PIN the card has (a set-up needs two tries); nothing was written",
+				jsonset.EscapeExact(p.sealed.path), jsonset.EscapeExact(p.sealed.card))}
+		}
 		return cardError(err)
 	}
 	return nil
