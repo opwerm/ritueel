@@ -205,6 +205,13 @@ func (ageFormat) wrapWith(pass []byte, kind FileKind, payload []byte) ([]byte, e
 	if len(payload) == 0 || len(payload) > MaxKeyFileSize {
 		return nil, refuse(ErrKeyFile, "the payload is empty or longer than %d bytes", MaxKeyFileSize)
 	}
+	return sealScrypt(pass, payload)
+}
+
+// sealScrypt makes an age file with one scrypt stanza of the work factor [WriteWorkFactor] around
+// the payload, and looks at its header with the check of the reader before it returns it. The
+// sizes are the caller's to check.
+func sealScrypt(pass, payload []byte) ([]byte, error) {
 	wf := workFactorWritten
 	if wf < 1 || wf > MaxWorkFactor {
 		return nil, refuse(ErrParams, "the work factor that is written is outside the range")
@@ -245,14 +252,9 @@ func (f ageFormat) unwrapWith(pass []byte, kind FileKind, file []byte) ([]byte, 
 	if err := f.inspect(file); err != nil {
 		return nil, err
 	}
-	id, err := age.NewScryptIdentity(string(pass))
+	r, err := openScrypt(pass, file)
 	if err != nil {
-		return nil, refuse(ErrPassphrase, "the passphrase is empty")
-	}
-	id.SetMaxWorkFactor(MaxWorkFactor)
-	r, err := age.Decrypt(bytes.NewReader(file), scryptGate{inner: id})
-	if err != nil {
-		return nil, classifyDecrypt(err)
+		return nil, err
 	}
 	buf := make([]byte, MaxKeyFileSize+1)
 	defer clear(buf)
@@ -268,6 +270,22 @@ func (f ageFormat) unwrapWith(pass []byte, kind FileKind, file []byte) ([]byte, 
 		return nil, refuse(ErrKeyFile, "the payload is empty")
 	}
 	return bytes.Clone(buf[:n]), nil
+}
+
+// openScrypt opens an age file through [scryptGate] with the highest work factor at
+// [MaxWorkFactor] and returns the reader of its payload. The size of the file and the look at its
+// header before a passphrase is asked are the caller's.
+func openScrypt(pass, file []byte) (io.Reader, error) {
+	id, err := age.NewScryptIdentity(string(pass))
+	if err != nil {
+		return nil, refuse(ErrPassphrase, "the passphrase is empty")
+	}
+	id.SetMaxWorkFactor(MaxWorkFactor)
+	r, err := age.Decrypt(bytes.NewReader(file), scryptGate{inner: id})
+	if err != nil {
+		return nil, classifyDecrypt(err)
+	}
+	return r, nil
 }
 
 // classifyDecrypt turns an error of age.Decrypt into one of the package: a refusal of the gate is
