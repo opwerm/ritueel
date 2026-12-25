@@ -176,6 +176,14 @@ func TestTheMembersOfTheTableOnThePageAreTheMembersOfTheCode(t *testing.T) {
 	}
 }
 
+// The generation of the Admin PIN is a whole number from 1, at most nine digits, on the page as in the code.
+func TestTheAdminPINGenerationOnThePageIsTheOneOfTheCode(t *testing.T) {
+	g := pageCardSchema(t).Properties[adminPINMember]
+	if g == nil || g.Type != "integer" || g.Minimum == nil || *g.Minimum != 1 || g.Maximum == nil || *g.Maximum != 999_999_999 {
+		t.Errorf("%s on the page: %+v", adminPINMember, g)
+	}
+}
+
 // Every YAML example of the section is a card file that the reader accepts, so that the page and the code cannot
 // drift.
 func TestTheExamplesOnThePageAreCardFiles(t *testing.T) {
@@ -216,7 +224,7 @@ func TestTheCardTableIsComplete(t *testing.T) {
 		}
 		seen[m.name] = true
 	}
-	if got, want := names(cardMembers), []string{"applications", "kind", "other_rows", "serial", "version"}; !slices.Equal(got, want) {
+	if got, want := names(cardMembers), []string{"admin_pin_generation", "applications", "kind", "other_rows", "serial", "version"}; !slices.Equal(got, want) {
 		t.Errorf("members %v, want %v", got, want)
 	}
 	if got, want := requiredOf(cardMembers), []string{"applications", "kind", "serial", "version"}; !slices.Equal(got, want) {

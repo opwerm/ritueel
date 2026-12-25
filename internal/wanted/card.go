@@ -35,6 +35,9 @@ const (
 // "declared in the wanted card file"; docs/reference/cards.md, "The card file", names the member).
 const otherRowsMember = "other_rows"
 
+// adminPINMember is the name of the member that holds the generation of the Admin PIN of the card.
+const adminPINMember = "admin_pin_generation"
+
 // CardKind is one of the four kinds of card (record 0003, rule 11). A card has one kind and never changes it.
 type CardKind string
 
@@ -71,6 +74,7 @@ var cardMembers = []member{
 	{name: "kind", required: true, enum: cardKindEnum},
 	{name: "applications", required: true, enum: applicationEnum},
 	{name: otherRowsMember},
+	{name: adminPINMember},
 }
 
 // Card is a wanted card file as it was read: the serial, the kind, the applications that the bundle uses
@@ -90,6 +94,8 @@ type Card struct {
 	// OtherRows are the rows of other bundles that the card declares, [FirstBundleRow] to [LastRow], none
 	// twice, in the order written. It is nil when the member is absent or empty.
 	OtherRows []int
+	// AdminPINGeneration is the generation of the Admin PIN of the card, from 1. It is 1 when the member is absent.
+	AdminPINGeneration int
 
 	made bool
 }
@@ -197,6 +203,15 @@ func ParseCard(name string, data []byte) (*Card, error) {
 	if top.has(otherRowsMember) {
 		if c.OtherRows, err = top.otherRows(slices.Contains(c.Applications, AppPIV)); err != nil {
 			return nil, err
+		}
+	}
+	c.AdminPINGeneration = 1
+	if top.has(adminPINMember) {
+		if c.AdminPINGeneration, err = top.integer(adminPINMember); err != nil {
+			return nil, err
+		}
+		if c.AdminPINGeneration < 1 {
+			return nil, top.fail(adminPINMember, adminPINMember+" must be 1 or more")
 		}
 	}
 	c.made = true

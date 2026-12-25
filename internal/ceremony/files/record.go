@@ -196,6 +196,11 @@ func ReadRecord(data []byte) (*Record, error) {
 	if err := r.validate(); err != nil {
 		return nil, err
 	}
+	if holdsSetup(r.Applied) {
+		if err := (checker{what: "ceremony record"}).setupRecord(data, &r); err != nil {
+			return nil, err
+		}
+	}
 	return &r, nil
 }
 

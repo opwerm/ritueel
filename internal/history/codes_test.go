@@ -13,7 +13,7 @@ import (
 // The page lists the findings in this order (docs/reference/ceremony-record.md, "The hash chain").
 var pageOrder = []string{
 	"chain-broken", "fork", "record-off-chain", "record-not-canonical", "record-version-unknown",
-	"record-invalid", "transcript-digest", "file-digest", "file-missing", "trust-set-unlisted",
+	"record-invalid", "transcript-digest", "file-digest", "file-missing", "sealed-unlisted", "trust-set-unlisted",
 	"unfinished-ceremony", "anchor-unknown", "root-returns", "trust-sequence", "personal-set-invalid", "personal-set-continuity",
 	"unexpected-name", "unexpected-file",
 }
@@ -166,6 +166,16 @@ var codeCases = []codeCase{
 			return b, []wf{{FileMissing, "trust/" + r.set + "/keys.txt"}}
 		},
 		reasons: []Code{FileMissing}, records: 1,
+	},
+	{
+		name: "sealed-unlisted: a sealed file that no record lists",
+		build: func(t *testing.T) (*bundle, []wf) {
+			b := newBundle(t)
+			b.apply(noSet)
+			b.put("sealed/cards/daily-00000000.age", []byte("x"))
+			return b, []wf{{SealedUnlisted, "sealed/cards/daily-00000000.age"}}
+		},
+		reasons: []Code{SealedUnlisted}, records: 1,
 	},
 	{
 		name: "trust-set-unlisted: a trust set that no record lists",

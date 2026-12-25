@@ -43,8 +43,9 @@ func (a *Attempt) Canonical() ([]byte, error) { return canonjson.Marshal(a) }
 // Plan is plan.json, version 1: the members of the table "The plan" of
 // docs/reference/ceremony-record.md. [ReadPlan] requires version, ceremony, command (apply) and
 // trust_sequence, the members that a check of the history reads, and checks the digests, times and paths it
-// finds. The members whose shape the page leaves open or Proposed are read as any, a list of
-// any, or strictjson.Raw, and are not looked into.
+// finds. The plan of a set-up of a card has card_setup instead of trust_sequence: see [CardSetup].
+// The members whose shape the page leaves open or Proposed are read as any, a list of any, or
+// strictjson.Raw, and are not looked into.
 type Plan struct {
 	Version          int64          `json:"version"`
 	Ceremony         string         `json:"ceremony"`
@@ -71,8 +72,11 @@ type Plan struct {
 	Births       []any          `json:"births,omitempty"`
 	Touches      int64          `json:"touches,omitempty"`
 	BaseSequence int64          `json:"base_sequence,omitempty"`
-	// TrustSequence is a pointer so that a missing member is told from a zero.
-	TrustSequence *int64 `json:"trust_sequence"`
+	// CardSetup is only in the plan of a set-up of a card.
+	CardSetup *CardSetup `json:"card_setup,omitempty"`
+	// TrustSequence is a pointer so that a missing member is told from a zero. It is nil only in the
+	// plan of a set-up.
+	TrustSequence *int64 `json:"trust_sequence,omitempty"`
 }
 
 // ReadPlan reads the bytes of one plan.json, as [ReadRecord] reads a record.
@@ -95,6 +99,12 @@ func ReadPlan(data []byte) (*Plan, error) {
 			return nil, err
 		}
 	}
+	if p.CardSetup != nil || holdsSetup(p.Applies) {
+		if err := c.setupPlan(data, &p); err != nil {
+			return nil, err
+		}
+		return &p, nil
+	}
 	if p.TrustSequence == nil {
 		return nil, c.missing("trust_sequence")
 	}
@@ -102,5 +112,5 @@ func ReadPlan(data []byte) (*Plan, error) {
 }
 
 // Canonical returns the plan in the canonical form of RFC 8785, with no trailing newline. A plan
-// is read with a trust_sequence, so a plan to write has one.
+// that is not of a set-up is read with a trust_sequence, so such a plan to write has one.
 func (p *Plan) Canonical() ([]byte, error) { return canonjson.Marshal(p) }

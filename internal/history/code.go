@@ -37,9 +37,13 @@ const (
 	FileMissing Code = "file-missing"
 	// FileUnlisted: a file inside a trust set that no ceremony record lists.
 	FileUnlisted Code = "file-unlisted"
+	// SealedUnlisted: an entry under sealed/cards/ that no ceremony record lists, or sealed or
+	// sealed/cards when it is not a folder.
+	SealedUnlisted Code = "sealed-unlisted"
 	// TrustSetUnlisted: a trust set that no record lists, with no open attempt.
 	TrustSetUnlisted Code = "trust-set-unlisted"
-	// UnfinishedCeremony: a trust set that no record lists, with an open attempt. A notice.
+	// UnfinishedCeremony: a trust set, or the sealed file of a set-up, that no record lists, with an
+	// open attempt. A notice.
 	UnfinishedCeremony Code = "unfinished-ceremony"
 	// AnchorUnknown: the last_record_sha256 of a root list is not a record on the chain, or the
 	// list cannot be read, or a list that is not the first has none, or a list has no sequence or one
@@ -75,7 +79,7 @@ const (
 // codeOrder is the one place where the order of the codes is.
 var codeOrder = []Code{
 	ChainBroken, Fork, RecordOffChain, RecordNotCanonical, RecordVersionUnknown, RecordInvalid,
-	TranscriptDigest, FileDigest, FileMissing, FileUnlisted, TrustSetUnlisted, UnfinishedCeremony, AnchorUnknown,
+	TranscriptDigest, FileDigest, FileMissing, FileUnlisted, SealedUnlisted, TrustSetUnlisted, UnfinishedCeremony, AnchorUnknown,
 	RootReturns, TrustSequence, PersonalSetInvalid, PersonalSetContinuity, UnexpectedName, UnexpectedFile,
 }
 

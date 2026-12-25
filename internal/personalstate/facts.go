@@ -40,6 +40,8 @@ const (
 	KindIdentity
 	// KindBinding is a completed apply whose changes are all bind-subkey: one or more new subkeys of the adopted key.
 	KindBinding
+	// KindSetup is a completed apply whose one change is set-card-secret: the set-up of a card. It changes nothing of the key.
+	KindSetup
 )
 
 // IsChange tells whether the kind is a change of the adopted key: a ceremony after the adoption that writes the next trust set and nothing else.
@@ -52,12 +54,14 @@ func (k Kind) Words() string {
 		return "the adoption of the key"
 	case KindBinding:
 		return "an addition of subkeys"
+	case KindSetup:
+		return "a set-up of a card"
 	}
 	return "a change of the user IDs"
 }
 
 // KindOf classifies a record that was read: a closing record, a completed apply with one change adopt, a completed apply with one change
-// identity, a completed apply whose changes, one or more, are all bind-subkey, or anything else.
+// identity, a completed apply whose changes, one or more, are all bind-subkey, a completed apply with one change set-card-secret, or anything else.
 func KindOf(rec *files.Record) Kind {
 	if rec.Command == files.CommandClose && rec.Outcome == files.OutcomeClosed {
 		return KindClose
@@ -81,6 +85,8 @@ func KindOf(rec *files.Record) Kind {
 		return KindAdoption
 	case changes[0].Change == files.ChangeIdentity:
 		return KindIdentity
+	case changes[0].Change == files.ChangeSetCardSecret:
+		return KindSetup
 	}
 	return KindOther
 }
@@ -100,8 +106,11 @@ type Facts struct {
 	// Adoptions, Changes, Others and Closes count the records of the chain by [Kind]: the completed adoptions, the completed changes of the
 	// adopted key (its user IDs or its subkeys), every other record that is not a closing record, and the closing records.
 	Adoptions, Changes, Others, Closes int
-	// CompletedApplies counts the records of a completed apply of any kind.
-	CompletedApplies int
+	// CompletedApplies counts the records of a completed apply of any kind but the set-up of a card, which Setups counts. A set-up
+	// is no ceremony of the key: it is in none of the other members, and it never stands in the way of a later apply.
+	CompletedApplies, Setups int
+	// Cards are the sealed files of each card that a set-up was recorded for, by the name of the card. It is nil when there is none.
+	Cards map[string]CardSealed
 	// Open are the ceremony folders that hold an attempt that no record and no closing record settles.
 	Open []string
 	// End is the digest of the end of the chain, "" when there is no record, and Records their count. The end is a closing record when one
@@ -158,6 +167,7 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 	}
 	f := &Facts{Open: hs.Unfinished, End: hs.End, Records: hs.Records}
 	applies := 0
+	sealed := newSealedWalk()
 	for _, c := range hs.Chain {
 		if c.Command == files.CommandApply && c.Outcome == files.OutcomeCompleted {
 			applies++
@@ -184,6 +194,9 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 				}
 				f.ClosedSequence = max(f.ClosedSequence, closed.SetNumber)
 				f.Closed = append(f.Closed, closed)
+				if err := sealed.closed(fsys, rec); err != nil {
+					return nil, err
+				}
 			}
 			continue
 		}
@@ -196,6 +209,13 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 			return nil, err
 		}
 		done := Completed{Folder: c.Folder, SHA256: c.SHA256, Kind: KindOf(rec), TrustSequence: rec.TrustSequence}
+		if done.Kind == KindSetup {
+			f.Setups++
+			if err := sealed.completed(fsys, c.Folder, rec); err != nil {
+				return nil, err
+			}
+			continue
+		}
 		f.CompletedApplies++
 		switch done.Kind {
 		case KindAdoption:
@@ -221,6 +241,7 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 		f.TrustSequence = max(f.TrustSequence, rec.TrustSequence)
 		f.completed = append(f.completed, completedRecord{info: done, rec: rec, closedBefore: f.ClosedSequence})
 	}
+	f.Cards = sealed.cards
 	return f, nil
 }
 
