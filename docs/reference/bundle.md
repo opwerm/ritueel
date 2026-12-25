@@ -5,7 +5,7 @@ sidebar:
   order: 6
 ---
 
-*Partly built. `ritueel new` writes the starter wanted files; `apply` writes the plan and ceremony folders, `roots/` and the trust sets; `close` writes the closing records and `check restore` the restore reports; `check history` and `status` read the bundle. Not built: `join`, `want`, requests and answers, and the writers of the card maps, the sealed files, the `attestation/` files and the `aws_kms` block. This is the layout the M2 code writes ([issue #8](https://github.com/truvity/ritueel/issues/8), [issue #9](https://github.com/truvity/ritueel/issues/9)); the rules it follows are in [record 0006](../decisions/0006-bundle-history-and-trust-files.md) and [record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md).*
+*Partly built. `ritueel new` writes the starter wanted files; `apply` writes the plan and ceremony folders, `roots/` and the trust sets; `close` writes the closing records and `check restore` the restore reports; `check history` and `status` read the bundle. Not built: `join`, `want`, requests and answers, and the writers of the card maps, the sealed files, the `attestation/` files and the `aws_kms` block. [The sealed Admin PIN of a card](/reference/cards/#setting-up-the-admin-pin) is decided and not built. This is the layout the M2 code writes ([issue #8](https://github.com/truvity/ritueel/issues/8), [issue #9](https://github.com/truvity/ritueel/issues/9)); the rules it follows are in [record 0006](../decisions/0006-bundle-history-and-trust-files.md) and [record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md).*
 
 ritueel keeps everything it knows about one organisation or one person in one **bundle**, a directory of plain files with a fixed structure ([record 0006](../decisions/0006-bundle-history-and-trust-files.md), rule 1). A person writes only the **wanted files**. ritueel writes the rest, and it only adds files: it never rewrites a file of the history (record 0006, rule 31). [Learn](/learn/the-history/) advises on where to keep the bundle and how to back it up and restore it. ritueel needs no git (record 0006, rule 7), and the holder is still advised to keep the bundle in version control (record 0006, rule 11).
 
@@ -66,7 +66,7 @@ acme/
 The names `ritueel.yaml`, the eight folders `want/`, `seen/`, `sealed/`, `roots/`, `requests/`, `history/`, `trust/` and `drills/`, and the six files of a ceremony folder are decided, in lower case with no spaces ([record 0006](../decisions/0006-bundle-history-and-trust-files.md), rules 5 and 37).
 
 :::note[Proposed]
-The folders inside `want/`, the folder `wanted/` of a ceremony folder, the files under `roots/<label>/`, the names of the files in `seen/` and `sealed/`, and the spelling of the names that carry an identity are fixed with the code ([issue #8](https://github.com/truvity/ritueel/issues/8)).
+The folders inside `want/`, the folder `wanted/` of a ceremony folder, the files under `roots/<label>/`, the names of the files in `seen/` and `sealed/`, and the spelling of the names that carry an identity are fixed with the code (a card's [sealed file](/reference/cards/#the-sealed-file) has its name already) ([issue #8](https://github.com/truvity/ritueel/issues/8)).
 :::
 
 | Path | Mark | Written by | Holds |
@@ -74,7 +74,7 @@ The folders inside `want/`, the folder `wanted/` of a ceremony folder, the files
 | `ritueel.yaml` | WANTED | A person | The settings: name, release address, policy, the KMS account, keyring and keyservers ([below](/reference/bundle/#ritueelyaml)). |
 | `want/…` | WANTED | A person; `want` writes only what the person saves | One file for each card, root and delegation, and the user IDs ([the wanted files](/reference/bundle/#the-wanted-files)). |
 | `seen/…` | SEEN | The read-only card check | The map of one card: every slot of its PIV, OpenPGP and FIDO2 applications and its use ([cards](/reference/cards/)). |
-| `sealed/…` | HISTORY | Adoption of a card, on the workstation only; it never runs on the stick ([record 0003](../decisions/0003-root-cards.md), rule 15; [record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md), rule 19) | This bundle's own copy of a card's management key, PUK and, on a day-to-day card, Admin PIN, sealed to the recipients of the key files. The name of the file and which file is the current one are open ([issue #144](https://github.com/truvity/ritueel/issues/144)). |
+| `sealed/…` | HISTORY | Adoption or [set-up](/reference/cards/#setting-up-the-admin-pin) of a card, on the workstation only; it never runs on the stick ([record 0003](../decisions/0003-root-cards.md), rule 15; [record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md), rule 19) | This bundle's own copy of a card's management key, PUK and, on a day-to-day or rehearsal card, Admin PIN. A root card's is sealed to the recipients of the key files, another card's under a passphrase. The record names the current file ([the sealed file](/reference/cards/#the-sealed-file)). |
 | `roots/<label>/root.json` | HISTORY | The ceremony that makes the key, once | The facts of one root key ([below](/reference/bundle/#rootjson)). |
 | `roots/<label>/attestation/` | HISTORY | The same ceremony | For a root key on a card or in KMS: the attestation, or the key's description and policy, as read at the first `apply` ([cards](/reference/cards/#files), [KMS](/reference/kms-root/#evidence-files)). |
 | `roots/<label>/ssh-break-glass.pub` | HISTORY | The same ceremony, from M2 with the cloud store | The break-glass SSH CA key of the root key, one OpenSSH line ([record 0006](../decisions/0006-bundle-history-and-trust-files.md), rule 29; [the SSH CA key list](/reference/ssh-ca-key-list/#how-a-key-enters-the-list)). |
@@ -155,7 +155,7 @@ A read is bounded, so that a damaged or hostile stick cannot fill the memory. A 
 | A trust set | Its number and the first eight characters of the SHA-256 of its `root-list.json`, for example `13-b41e07a9`. | 0006 rules 12 and 31. The spelling is Proposed. |
 | An answer to a request | The stem of the request, in the folder of the request. | 0006 rule 6 |
 | A copy of a wanted file | Its path under `wanted/` in the ceremony folder. | 0006 rule 7 |
-| A sealed file | A digest. Which file is current is open ([issue #144](https://github.com/truvity/ritueel/issues/144)). | 0006 rule 31 |
+| A sealed file | The card's name and part of its digest. The ceremony record names the current one. | 0006 rule 31; 0003 rule 23 |
 
 A name that does not carry its identity is a road not taken: two copies of a bundle could then hold two contents under one name, and a join could no longer only add files ([record 0006](../decisions/0006-bundle-history-and-trust-files.md), roads not taken).
 

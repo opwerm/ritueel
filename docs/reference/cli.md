@@ -101,6 +101,8 @@ The card of a root key is named in its wanted card file, so there is no flag tha
 
 Proposed. The text output writes a root key across bundles as `acme/A`. What `acme/A` names when one letter labels the keys of several roots is open ([#137](https://github.com/truvity/ritueel/issues/137)). The JSON output is unchanged.
 
+*Decided, not built:* `apply` will [set a random Admin PIN](/reference/cards/#setting-up-the-admin-pin) in a ceremony of its own, with a passphrase typed twice and no `--key-dir`. It adds the refusals `sealed-secret-missing` and `sealed-secret-wrong` (exit code 3) and the `check history` finding `sealed-unlisted`. A run that makes a key will then ask for the user PIN only.
+
 A PIN is never a flag or an environment variable; the holder types it at the terminal. The ritueel process never keeps one between calls. A run that makes a key on a day-to-day card asks for the user PIN and then the Admin PIN, each once, and never reads one from a descriptor. A wrong PIN spends a try and is not sent again. A PIN of a length that no card takes, or with an unseen character, is not sent; both PINs are then typed again, at most three times. Standard input that is not a terminal is a usage error.
 
 ## Exit codes

@@ -52,7 +52,7 @@
 - A root key made in 2026 reaches its outer limit in 2041, after 2035, the year from which NIST IR 8547 disallows ECDSA and EdDSA in its standards; the reviews of 2030 and 2035 ([record 0007](0007-changing-and-losing-a-root.md), rule 20) are how such a key is replaced sooner.
 - BSI TR-02102-1 (2026-01, B.1.2) prefers Argon2id to scrypt for a password, and age cannot use it: the format fixes scrypt (rule 28).
 - A work factor above 2^22 is not allowed (rule 28), so the cost of guessing a passphrase cannot be raised beyond it. A file with a higher value would not open with the age reference code in its default setting.
-- The bundle is not public material only: sealed files rest on the unlock key and the recovery key, and the unlock key's private half is in memory at each unlock.
+- The bundle is not public material only: sealed files rest on the unlock key and the recovery key, and the unlock key's private half is in memory at each unlock. The sealed file of a day-to-day or rehearsal card is different: it opens with its passphrase only and has no recovery key ([record 0003](0003-root-cards.md), rule 15).
 - A lost recovery key together with every card named as a way to open the file means the key files cannot be opened. The guides say where the recovery file and passphrase go.
 
 ## Roads not taken

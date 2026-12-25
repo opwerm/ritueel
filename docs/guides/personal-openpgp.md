@@ -61,7 +61,7 @@ Until the first release, use a test key and a spare card only. A [test key](/ref
 
 You need a test bundle with its adopted key and key directory ([Drill](#drill) says how to make one). You also need a card with an OpenPGP applet, firmware 5.7.4 or newer, and an empty slot for each new key.
 
-1. **Change the two factory PINs.** Use your card maker's tool, for a YubiKey `ykman openpgp access change-pin` and `ykman openpgp access change-admin-pin`. ritueel refuses a factory PIN and never changes a PIN. Keep both in your password manager. Result: the card has your own user PIN and Admin PIN.
+1. **Change the two factory PINs.** Use your card maker's tool, for a YubiKey `ykman openpgp access change-pin` and `ykman openpgp access change-admin-pin`. ritueel refuses a factory PIN and never changes a PIN. Keep both in your password manager. A later version of ritueel sets the Admin PIN itself. Result: the card has your own user PIN and Admin PIN.
 2. **Write the card file**, `want/cards/day-test.yaml`, with the serial number that `ykman list` shows:
 
    ```yaml
