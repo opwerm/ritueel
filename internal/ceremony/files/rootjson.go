@@ -3,6 +3,7 @@ package files
 import (
 	"bytes"
 	"errors"
+	"slices"
 
 	"ritueel.id/ritueel/internal/canonjson"
 )
@@ -25,10 +26,9 @@ const (
 // ceremony that makes the key and never changed (record 0006, rule 31). It holds the members of the
 // table of "`root.json`" in docs/reference/bundle.md that this version writes: version, label, store,
 // test, created_at, x509_spki_sha256, openpgp_fingerprint, openpgp_created, revocations,
-// removal_sha256 and adopted. The members store_ref, vouched_by and vouches are written by later
-// parts, and this reader refuses them as unknown members until the part that writes one gives it a
-// typed shape: a reader of exactly what is written, and nothing else, accepts nothing that no
-// writer makes.
+// removal_sha256 and adopted. The members store_ref, vouched_by and vouches are those of a key that
+// is born on a root card: they are read and written only when the switch of such keys is on (see
+// rootjson_born.go), and are refused as unknown members otherwise.
 //
 // [ReadRootJSON] requires version, label, store and created_at, and at least one key: an X.509 pin,
 // or an OpenPGP fingerprint with its creation time. A root key with a primary has revocations, and
@@ -67,6 +67,28 @@ type RootJSON struct {
 	// taken in by it; the member is left out for a key that is not, and a file that says false is
 	// not in the canonical form that ritueel writes.
 	Adopted bool `json:"adopted,omitempty"`
+	// StoreRef says where the key of a born key is: the card and its row.
+	StoreRef *StoreRef `json:"store_ref,omitempty"`
+	// VouchedBy is the label of the root key that certified a born key.
+	VouchedBy string `json:"vouched_by,omitempty"`
+	// Vouches are the digests of the vouch files of a born key as first made.
+	Vouches *Vouches `json:"vouches,omitempty"`
+}
+
+// rootJSONBefore is a root.json without the members of a born key: what the reader takes when the
+// switch of born keys is off, so that those members are unknown members.
+type rootJSONBefore struct {
+	Version            int64             `json:"version"`
+	Label              string            `json:"label"`
+	Store              string            `json:"store"`
+	Test               bool              `json:"test,omitempty"`
+	CreatedAt          string            `json:"created_at"`
+	X509SPKISHA256     string            `json:"x509_spki_sha256,omitempty"`
+	OpenPGPFingerprint string            `json:"openpgp_fingerprint,omitempty"`
+	OpenPGPCreated     string            `json:"openpgp_created,omitempty"`
+	Revocations        map[string]string `json:"revocations,omitempty"`
+	RemovalSHA256      string            `json:"removal_sha256,omitempty"`
+	Adopted            bool              `json:"adopted,omitempty"`
 }
 
 // rootJSONNoEmpty are the optional members of a root.json that are left out rather than written as an
@@ -83,8 +105,20 @@ var rootJSONNoEmpty = []string{"x509_spki_sha256", "openpgp_fingerprint", "openp
 // space, a line feed at the end) is refused, and what is read is exactly what the writer writes.
 func ReadRootJSON(b []byte) (*RootJSON, error) {
 	var r RootJSON
-	if err := readVersioned(b, "root.json", &r, rootJSONNoEmpty...); err != nil {
-		return nil, err
+	if readBornCardKeys {
+		if err := readVersioned(b, "root.json", &r, append(slices.Clone(rootJSONNoEmpty), bornNoEmpty...)...); err != nil {
+			return nil, err
+		}
+	} else {
+		var old rootJSONBefore
+		if err := readVersioned(b, "root.json", &old, rootJSONNoEmpty...); err != nil {
+			return nil, err
+		}
+		r = RootJSON{
+			Version: old.Version, Label: old.Label, Store: old.Store, Test: old.Test, CreatedAt: old.CreatedAt,
+			X509SPKISHA256: old.X509SPKISHA256, OpenPGPFingerprint: old.OpenPGPFingerprint, OpenPGPCreated: old.OpenPGPCreated,
+			Revocations: old.Revocations, RemovalSHA256: old.RemovalSHA256, Adopted: old.Adopted,
+		}
 	}
 	if err := r.validate(); err != nil {
 		return nil, err
@@ -147,6 +181,9 @@ func (r *RootJSON) validate() error {
 	}
 	if r.X509SPKISHA256 == "" && r.OpenPGPFingerprint == "" {
 		return formatError(c.what, "x509_spki_sha256", "is required and missing: a root key has an X.509 pin or an OpenPGP fingerprint")
+	}
+	if err := r.validateBorn(c); err != nil {
+		return err
 	}
 	if r.Adopted {
 		return r.validateAdopted(c)
