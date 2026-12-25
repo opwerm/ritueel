@@ -494,7 +494,9 @@ func (s *rootCardRun) openFinished() error {
 		}
 		defer content.Wipe()
 		if content.Ceremony != s.sealedBy {
-			return false, refused(ReasonSealedWrong, "the file %s is of another ceremony than the stopped one that the history names, so it is not finished with it", name)
+			return false, refused(ReasonSealedWrong, "the file %s is of another ceremony than the stopped one that the history names, so it is not finished with it; look for the right file in a "+
+				"copy of the bundle, or write a higher admin_pin_generation in want/cards/%s.yaml to give the file up: you then need the PUK and the management "+
+				"key that the card has now", name, jsonset.EscapeExact(s.a.Card))
 		}
 		return false, s.take(content)
 	})
