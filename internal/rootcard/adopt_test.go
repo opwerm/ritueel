@@ -190,22 +190,9 @@ func TestAStoppedProofSendsNothingMore(t *testing.T) {
 	}
 }
 
-// A run that sent the current PUK still learns that the card has the new one.
-func TestTheSameRunLearnsOfTheNewPUK(t *testing.T) {
-	b := newBench(t, ready())
-	c := b.open(JobAdopt)
-	b.sim.PullAfter(yubikeytest.Point{Command: yubikeytest.ChangeReference})
-	if out, err := c.ChangePUK(ctx, puk, newPUK); out != Unknown {
-		t.Fatal(out, err)
-	}
-	b.sim.Insert()
-	if found, out, err := c.ResumePUK(ctx, newPUK, puk); err != nil || found != FoundNew || out != Unchanged {
-		t.Fatal(found, out, err)
-	}
-}
-
-// The current PUK that was sent before is not sent again after the proof, and the try of the proof is told.
-func TestTheProofsTryIsToldWithASentCurrentPUK(t *testing.T) {
+// A run that sent the current PUK does not spend a try on the proof of the new one: it could not finish the change.
+// The card that is opened again finishes it.
+func TestNoProofWhenTheCurrentPUKWasSent(t *testing.T) {
 	b := newBench(t, ready())
 	c := b.open(JobAdopt)
 	b.sim.PullBefore(yubikeytest.Point{Command: yubikeytest.ChangeReference})
@@ -215,9 +202,38 @@ func TestTheProofsTryIsToldWithASentCurrentPUK(t *testing.T) {
 	b.sim.Insert()
 	sent := b.received(yubikeytest.ChangeReference)
 	_, _, err := c.ResumePUK(ctx, newPUK, puk)
-	wantError(t, err, ErrSentBefore, Unchanged, true, 2)
-	if got := b.received(yubikeytest.ChangeReference) - sent; got != 1 {
-		t.Errorf("%d commands", got)
+	wantError(t, err, ErrSentBefore, Unchanged, false, -1)
+	if b.received(yubikeytest.ChangeReference) != sent || b.sim.State().PUK.TriesLeft != 3 {
+		t.Error("a PUK was sent")
+	}
+	if err := c.Close(); err != nil {
+		t.Fatal(err)
+	}
+	c = b.open(JobAdopt)
+	if found, out, err := c.ResumePUK(ctx, newPUK, puk); err != nil || found != FoundCurrent || out != Changed {
+		t.Fatal(found, out, err)
+	}
+}
+
+// Values that no change can use are refused before the proof spends a try.
+func TestNoProofOfValuesThatCannotBeSet(t *testing.T) {
+	b := newBench(t, ready())
+	c := b.open(JobAdopt)
+	for name, v := range map[string][2][]byte{
+		"factory":                    {factory, puk},
+		"the same":                   {puk, puk},
+		"short":                      {[]byte("12345"), puk},
+		"long":                       {[]byte("123456789"), puk},
+		"not printable":              {[]byte("1234567\x07"), puk},
+		"no current":                 {newPUK, nil},
+		"current ends in the filler": {newPUK, []byte("1234567\xff")},
+	} {
+		if _, _, err := c.ResumePUK(ctx, v[0], v[1]); !errors.Is(err, ErrPUKForm) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if b.received(yubikeytest.ChangeReference) != 0 || b.sim.State().PUK.TriesLeft != 3 {
+		t.Error("a PUK was sent")
 	}
 }
 

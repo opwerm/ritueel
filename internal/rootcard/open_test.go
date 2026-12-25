@@ -2,6 +2,7 @@ package rootcard
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -261,5 +262,15 @@ func TestLookAfterClose(t *testing.T) {
 	}
 	if _, err := c.Look(ctx); !errors.Is(err, ErrEnded) {
 		t.Errorf("after Close: %v", err)
+	}
+}
+
+// Neither the card nor a copy of it prints what it remembers.
+func TestACardPrintsNothingOfItself(t *testing.T) {
+	c := newBench(t, ready()).open(JobAdopt)
+	for _, got := range []string{fmt.Sprintf("%v %+v", c, c), fmt.Sprintf("%v %#v", *c, *c)} {
+		if got != "rootcard.Card{} rootcard.Card{}" {
+			t.Error(got)
+		}
 	}
 }

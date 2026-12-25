@@ -1,8 +1,8 @@
 package rootcard
 
 import (
-	"bytes"
 	"context"
+	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -58,7 +58,8 @@ func (c *Card) MakeKey(ctx context.Context, managementKey []byte) (Born, Outcome
 }
 
 // accept holds the attestation of the key to ritueel's own check and to what was asked for. The check of the driver
-// is not relied on.
+// is not relied on, but for one thing: that the attested key is the one that was just made, for SPKI and the
+// attestation both come from it.
 func (c *Card) accept(ctx context.Context, born *Born) error {
 	leaf, signer, bundle, err := c.o.attest(born.Attestation, born.Signer)
 	if err != nil {
@@ -157,21 +158,31 @@ func (c *Card) WritePlaceholder(ctx context.Context, managementKey []byte) (Outc
 // The card cannot say whether a key is half-born or a finished root: a placeholder certificate proves nothing here,
 // because it is written before the key. So bundle holds the public keys that the bundle has for this card, as DER
 // SubjectPublicKeyInfo, and one of them is never deleted ([ErrBundleKey]). It is required: nil is refused
-// ([ErrOptions]), and a bundle with no key for the card is an empty list.
+// ([ErrOptions]), and so are spki and an entry that cannot be read as a public key. A bundle with no key for the
+// card is an empty list. The keys are compared, not their bytes. The caller takes the list from the checked history of
+// every bundle that uses the card, and spki from the card ([Card.Look] or [Born]).
 func (c *Card) DeleteHalfBorn(ctx context.Context, slot string, spki []byte, bundle [][]byte, managementKey []byte) (Outcome, error) {
 	const op = "delete a half-born key"
 	if bundle == nil {
 		return Unchanged, refused(op, ErrOptions)
 	}
-	for _, held := range bundle {
-		if bytes.Equal(held, spki) {
+	doomed, err := x509.ParsePKIXPublicKey(spki)
+	if err != nil {
+		return Unchanged, refused(op, fmt.Errorf("%w: the key to delete: %w", ErrOptions, err))
+	}
+	for _, der := range bundle {
+		held, err := x509.ParsePKIXPublicKey(der)
+		if err != nil {
+			return Unchanged, refused(op, fmt.Errorf("%w: a key of the bundle: %w", ErrOptions, err))
+		}
+		if k, ok := held.(interface{ Equal(crypto.PublicKey) bool }); !ok || k.Equal(doomed) {
 			return Unchanged, refused(op, ErrBundleKey)
 		}
 	}
 	if c.wasSent(kindKey, managementKey) {
 		return Unchanged, refused(op, ErrSentBefore)
 	}
-	err := c.setup.DeleteKey(ctx, slot, spki, managementKey)
+	err = c.setup.DeleteKey(ctx, slot, spki, managementKey)
 	c.noteKey(managementKey, err)
 	if err != nil {
 		e := fromCard(op, err)

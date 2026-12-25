@@ -72,7 +72,7 @@ type Card struct {
 }
 
 // Format prints a fixed text for every verb.
-func (c *Card) Format(f fmt.State, _ rune) { _, _ = f.Write([]byte("rootcard.Card{}")) }
+func (Card) Format(f fmt.State, _ rune) { _, _ = f.Write([]byte("rootcard.Card{}")) }
 
 // errTestDevice stops a test binary from reaching a card of the machine that runs it.
 var errTestDevice = errors.New("rootcard: a test does not open the USB devices of the machine")
