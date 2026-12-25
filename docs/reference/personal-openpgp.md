@@ -89,6 +89,8 @@ Everything else is planned: `ritueel apply` renews the binding when it is due, 6
 
 Built: `ritueel apply`, direct or with a saved plan, runs it. It needs `--key-dir DIR`, and takes `--card-port PORT` when several cards are connected. The run does this in one ceremony, in this order:
 
+*Decided, not built:* a card gets [its set-up](/reference/cards/#setting-up-the-admin-pin) first, in a ceremony of its own. A plan for a card that is not set up holds the set-up only. This ceremony then reads the Admin PIN from the sealed file, and you type only the user PIN.
+
 - **The plan** holds the card's serial and slot, the creation time of the subkey, the validity of the binding and the number of touches. The subkey is a birth, so the binding is a derived signature ([record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md)).
 - **The card.** ritueel opens the one card, before anything is asked or written. It holds the card to the serial of the plan and to the [firmware and PIN tries](/reference/cards/#what-is-checked-on-a-card), and each slot to what the plan says of it.
 - **The confirmation.** The person confirms by typing the first eight characters of the plan digest, as always.

@@ -5,7 +5,7 @@ sidebar:
   order: 9
 ---
 
-*Partly built. This is the page that [record 0003](../decisions/0003-root-cards.md) leaves for the formats of the `piv` store; the code is [issue #11](https://github.com/truvity/ritueel/issues/11): the card files come with M2, the card maps with the card check (M6), and the `piv` store and the card adoption with M6. Four parts are built: the check of an attestation chain for a hand-off request, in `internal/handoff/evidence`, which `check request` runs, and `apply` for a subkey of a person's key; the maker certificates of [the attestation bundle](#the-attestation-bundle) below; the wanted card file, in `internal/wanted` and `internal/cards`: `apply` reads every card file and stops when one fails, and holds the attested serial number of a key on an OpenPGP card to the card file that the delegation names; and the commands to the OpenPGP application of a card over USB, in `internal/smartcard` (the reads, the PINs, the birth and use of a key and its attestation), which `apply` runs to make a key on a day-to-day card ([what is built](#what-is-built-for-a-day-to-day-card)). A real card (firmware 5.8.0) has answered the reads, the check and the change of the PINs, the birth and use of a key and its attestation. A whole run of `apply` has worked on one, with a test key, with touch off and with touch on. A decipher with touch on and cached has worked too ([measured 2026-12-25](../research/yubikey-openpgp-touch-and-x25519-load-2026-12-25.md)). A missed touch on an authentication and the fixed touch setting are not tried on one. The `piv` store, the card maps and the command `check cards` are not built. The rows of slots are in that record and are not repeated here.*
+*Partly built. This is the page that [record 0003](../decisions/0003-root-cards.md) leaves for the formats of the `piv` store; the code is [issue #11](https://github.com/truvity/ritueel/issues/11): the card files come with M2, the card maps with the card check (M6), and the `piv` store and the card adoption with M6. Four parts are built: the check of an attestation chain for a hand-off request, in `internal/handoff/evidence`, which `check request` runs, and `apply` for a subkey of a person's key; the maker certificates of [the attestation bundle](#the-attestation-bundle) below; the wanted card file, in `internal/wanted` and `internal/cards`: `apply` reads every card file and stops when one fails, and holds the attested serial number of a key on an OpenPGP card to the card file that the delegation names; and the commands to the OpenPGP application of a card over USB, in `internal/smartcard` (the reads, the PINs, the birth and use of a key and its attestation), which `apply` runs to make a key on a day-to-day card ([what is built](#what-is-built-for-a-day-to-day-card)). A real card (firmware 5.8.0) has answered the reads, the check and the change of the PINs, the birth and use of a key and its attestation. A whole run of `apply` has worked on one, with a test key, with touch off and with touch on. A decipher with touch on and cached has worked too ([measured 2026-12-25](../research/yubikey-openpgp-touch-and-x25519-load-2026-12-25.md)). A missed touch on an authentication and the fixed touch setting are not tried on one. The `piv` store, the card maps and the command `check cards` are not built. [The set-up of the Admin PIN](#setting-up-the-admin-pin) is decided and not built. The rows of slots are in that record and are not repeated here.*
 
 A root card is a hardware token that is used for root keys only: the root keys of the holder's bundles, each bundle in its own row, and the card's own jobs in row 1 ([record 0003](../decisions/0003-root-cards.md), rules 3 and 12). It is never also a day-to-day card, a server card or a rehearsal card. Before it holds anything, the holder sets its PIN with the maker's tool ([Prepare a root card](/guides/prepare-a-root-card/)). ritueel then adopts it, which replaces the PUK and the management key with random ones sealed in the bundle ([record 0003](../decisions/0003-root-cards.md)); it registers the card, checks it before every ceremony, and keeps the evidence that a key was born on it. A root card is used on the holder's workstation, under the four conditions of [record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md) (a touch for every signature, the number of signatures stated in the plan, no retry of a failed touch, and a check on a second device), or in the offline system, by the rules of the ceremony record ([record 0003](../decisions/0003-root-cards.md)).
 
@@ -18,9 +18,9 @@ A server card works like a small do-it-yourself HSM, but it is an ordinary card,
 | Kind | What it is | What ritueel does with it |
 |---|---|---|
 | `root` | Holds root keys by row. | Adopts it, seals its secrets, checks its layout; used on the workstation or in the offline system, by the rules of the ceremony record. |
-| `day-to-day` | A person's signing and authentication subkeys, and passkeys. | Adopts it; the Admin PIN is sealed. |
+| `day-to-day` | A person's signing and authentication subkeys, and passkeys. | Adopts it; [sets its Admin PIN and seals it](#setting-up-the-admin-pin) (decided, not built). |
 | `server` | Stays plugged into a server of a requester system and signs for its services. | Lists it and only ever reads it. Its slots follow the requester's layout. No adoption, no sealed file, no layout check. |
-| `rehearsal` | Practice and tests. It never holds a real key, may be reset, and serves only a test root. | Lists it. The M1 proofs and the drills use it. |
+| `rehearsal` | Practice and tests. It never holds a real key, may be reset, and serves only a test root. | Sets up its Admin PIN as on a day-to-day card (decided, not built). The M1 proofs and the drills use it. |
 
 ## Files
 
@@ -28,12 +28,12 @@ A server card works like a small do-it-yourself HSM, but it is an ordinary card,
 |---|---|---|
 | `want/cards/NAME.yaml` | A person | The card file: one for each card this bundle uses, of any of the four kinds. It holds the card's serial and kind, the applications the bundle uses, and the rows of other bundles that the card declares. |
 | `cards/NAME.yaml` (proposed path, under `seen/`; the folder name is decided, [record 0006](../decisions/0006-bundle-history-and-trust-files.md), rule 37) | ritueel | The map of one card: every slot of its PIV, OpenPGP and FIDO2 applications and what it is used for. |
-| `cards/NAME.sealed.age` (proposed path, under `sealed/`; the folder name is decided, record 0006, rule 37) | ritueel | This bundle's own copy of the card's secrets (management key, PUK and, on a day-to-day card, the Admin PIN of the OpenPGP application), sealed to the same recipients as the key files ([record 0003](../decisions/0003-root-cards.md)). One file for each card that ritueel adopted, root and day-to-day. |
+| `sealed/cards/NAME-<8 hex>.age` | ritueel | This bundle's own copy of the card's secrets ([the sealed file](#the-sealed-file)): the management key and PUK, and on a day-to-day or rehearsal card the OpenPGP Admin PIN. A root card's is sealed to the recipients of the key files, another card's under a passphrase ([record 0003](../decisions/0003-root-cards.md), rule 15). A new secret is a new file. Not built. |
 | `roots/<label>/attestation/slot-<slot>.pem` | ritueel | The attestation certificate of one key, as the card made it: one file for each key born for the root key, in the slots of this bundle's row. |
 | `roots/<label>/attestation/card.pem` | ritueel | The token's own certificate (slot `f9`), which signed the slot certificates. |
 | `roots/<label>/attestation/result.json` | ritueel | What ritueel read and checked, as below. |
 
-The sealed file is not public material: it is safe only because the recipients' keys are. The other files are public material. A person writes the card file; ritueel writes the card map from the read-only check below, and nobody edits it by hand. The attestation files are written at the first `apply` and at an `apply` that adds a root key, once, and never changed: a replacement key is born beside the old keys, in the row kept free for it, and has its own files ([record 0003](../decisions/0003-root-cards.md)).
+A sealed file is not public material: it is only as safe as the recipients' keys or its passphrase. The other files are public material. A person writes the card file; ritueel writes the card map from the read-only check below, and nobody edits it by hand. The attestation files are written at the first `apply` and at an `apply` that adds a root key, once, and never changed: a replacement key is born beside the old keys, in the row kept free for it, and has its own files ([record 0003](../decisions/0003-root-cards.md)).
 
 ## The card file and the card map
 
@@ -61,7 +61,7 @@ applications: [piv]
 | `applications` | The applications of the card that this bundle uses: a list of 1 to 3 of `piv`, `openpgp` and `fido2`, none twice. |
 | `other_rows` | Optional. The rows of other bundles that this card holds, as numbers from 2 to 6, none twice, at most 5. Only a card that uses `piv` has them. A card file never holds another bundle's name. An empty list means the same as no member. |
 
-A card file also declares the rows of other bundles that the card holds, in `other_rows` ([record 0003](../decisions/0003-root-cards.md), rule 10; [a pair shared by bundles](/reference/cards/#a-pair-shared-by-bundles)). Adoption replaces the management key by a random one that needs a touch to use, sealed in `cards/NAME.sealed.age`; nothing else is accepted for a root card (record 0003, rule 15). The one-time-code application is switched off on the root and day-to-day cards that ritueel adopts (record 0003, rule 16). The version of the slot map in force is written into every ceremony record (record 0003, rule 4).
+A card file also declares the rows of other bundles that the card holds, in `other_rows` ([record 0003](../decisions/0003-root-cards.md), rule 10; [a pair shared by bundles](/reference/cards/#a-pair-shared-by-bundles)). Adoption replaces the management key by a random one that needs a touch to use, sealed in the card's [sealed file](#files); nothing else is accepted for a root card (record 0003, rule 15). The one-time-code application is switched off on the root and day-to-day cards that ritueel adopts (record 0003, rule 16). The version of the slot map in force is written into every ceremony record (record 0003, rule 4).
 
 The schema of the card file, in JSON Schema (draft 2020-12), which the code is checked against:
 
@@ -183,10 +183,10 @@ Before anything is written, in this order. A check that cannot run is `not-run` 
 |---|---|---|---|
 | 1 | Exactly one card is the one chosen: the card named with `--with` (name proposed), or the only card connected. For a day-to-day card: with several cards plugged in, ritueel opens none, lists the USB ports and asks for `--card-port PORT` ([record 0008](../decisions/0008-a-persons-own-key.md), rule 18). That usage error has no code. | `card-ambiguous` | 2 |
 | 2 | No other program holds the card (`scdaemon`, a PKCS#11 module). The message names the way to free it. | `card-held` | 4 |
-| 3 | The serial is in a card file with the kind the ceremony needs, and the bundle's row is free or holds the key the bundle says; a card that is not adopted yet is adopted by the ceremony, and the plan says so. | `card-unknown`, `card-wrong-role` | 3 |
+| 3 | The serial is in a card file with the kind the ceremony needs, and the bundle's row is free or holds the key the bundle says; a card that is not adopted yet is adopted by the ceremony, and the plan says so. A day-to-day or rehearsal card that needs [its set-up](#setting-up-the-admin-pin) gets that first, in a ceremony of its own. | `card-unknown`, `card-wrong-role` | 3 |
 | 4 | The firmware is at least `policy.min_firmware`, and for a root card at least 5.7.4. | `firmware-old` | 3 |
-| 5 | On a root card, the PIN has at least three tries left. On a day-to-day card, each PIN has at least two. A rehearsal card counts as the kind it rehearses ([record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md), rule 19). | `pin-tries-low` | 4 |
-| 6 | The PIN, the PUK and the management key are not the factory values. On a day-to-day card, the two typed PINs are not the factory ones, and the card takes them. | `pin-default`, `puk-default`, `management-key-default`, `wrong-pin` | 4 |
+| 5 | On a root card, the PIN has at least three tries left. On a day-to-day card, each PIN has at least two. A rehearsal card counts as the kind it rehearses ([record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md), rule 19). A run that finishes a stopped set-up needs three tries of the Admin PIN. | `pin-tries-low` | 4 |
+| 6 | The PIN, the PUK and the management key are not the factory values. On a day-to-day card, the typed user PIN is not the factory one, and the card takes it and the sealed Admin PIN. A [set-up](#setting-up-the-admin-pin) asks for the current Admin PIN instead. | `pin-default`, `puk-default`, `management-key-default`, `wrong-pin` | 4 |
 | 7 | The management key is the sealed one: it opens with the secret sealed in the bundle, and the card needs a touch to use it. | `management-key-unsealed` | 3 |
 | 8 | Every slot the ceremony will write is empty, and every slot it will use holds the key the bundle says. On a day-to-day card, the plan may name a key to destroy, and the touch setting of each slot to be written can still be changed. | `slot-occupied`, `slot-mismatch`, `touch-fixed` | 3 |
 | 9 | Every used root slot of this bundle's rows carries a placeholder certificate, and the whole card equals the built-in layout of its rows. Anything else on the card is reported. Proposed. A row of another bundle that the card file declares is not a failure; an undeclared occupied row is a finding; a key outside the layout still fails ([a pair shared by bundles](/reference/cards/#a-pair-shared-by-bundles)). | `card-layout` | 3 |
@@ -218,9 +218,114 @@ Check 6 does not read from the card whether a PIN is still the factory one. It c
 
 Check 10 comes after the key is made, so a failure stops the run after the attempt (exit code 1). It holds the attestation to the maker's certificates, the new key and the touch setting of the delegation. The attestation states no PIN rule, so none is checked. Checks 7 and 9 are for other cards.
 
+Once [the set-up](#setting-up-the-admin-pin) is built, the Admin PIN is read from the sealed file and no longer typed.
+
 ### Every six months
 
 The card check above runs every six months, with a proof of life, between the yearly ceremonies. [record 0007](../decisions/0007-changing-and-losing-a-root.md) decides the rhythm; the proof of life is a short test that the card still works for its holder; its exact steps are written here when the check is built. Showing when a card was last checked in `ritueel status` is tracked in [issue #30](https://github.com/truvity/ritueel/issues/30).
+
+## Setting up the Admin PIN
+
+*Decided, not built.* Today `apply` asks you to type both PINs ([what is built](#what-is-built-for-a-day-to-day-card)).
+
+`apply` will set a random OpenPGP Admin PIN on a `day-to-day` or `rehearsal` card whose card file lists `openpgp`, and seal it in the bundle ([record 0003](../decisions/0003-root-cards.md), rules 14, 15 and 23). After that you type only the user PIN. The set-up does not change the user PIN, and does not switch off OTP (record 0003, rule 16).
+
+### When a card is set up
+
+- A card is due when no completed record names a sealed file for its name and serial number. So a new card under an old name is due.
+- The card file may hold `admin_pin_generation`, a whole number from 1; without it the value is 1. A number above the recorded one makes the card due again. Old sealed files stay.
+- A set-up is a ceremony of its own. When a delegation needs a key on a due card, the plan holds the set-up only. It leaves the keys out and says: set the card up first, then run `apply` again.
+- A due card that no delegation needs is planned only when nothing else is due.
+- One ceremony uses one card. Of several due cards, the first by name is taken.
+
+A card has one Admin PIN for every bundle. A second bundle sees a due card whose PIN is not the factory one, and cannot tell it from a PIN set by hand. If you type the PIN from the first bundle's file there, the first copy goes stale: its next key ceremony spends a try. Keep one bundle for a card, or reset the card first.
+
+### The sealed file
+
+The path is `sealed/cards/NAME-<8 hex>.age`: the card file's name and the first eight characters of the SHA-256 of the file. It is a binary age file with one scrypt stanza of work factor 18, checked like a key file. It is written with mode 0600, which is not checked on read.
+
+It opens with a passphrase that you type twice. It is not opened through the key file, and a set-up needs no key file and no `--key-dir`. Prefer the passphrase that you already use for the key file or the backup. The file has no recovery key.
+
+A set-up takes this passphrase from a terminal only, and refuses `--passphrase-fd`. At a key ceremony, the passphrase from `--passphrase-fd` is tried on the file. If it does not open it and there is no terminal, the run stops before anything is written.
+
+The content is one canonical JSON object, strictly read:
+
+```json
+{"version":1,"type":"card-secrets","card":"daily","serial":"123","generation":1,"ceremony":"<name>","secrets":[{"application":"openpgp","name":"admin-pin","value":"…"}]}
+```
+
+`secrets` is a list, so that the PUK and the management key of a root card can join later. A new entry name is a new version. The Admin PIN is 24 random characters from 32 unambiguous lower-case letters and digits, held to the card's maximum.
+
+The record lists the file with its full SHA-256 ([the record](/reference/ceremony-record/#the-plan-of-a-card-set-up)). A run takes exactly that file, and checks the card, the serial and the generation inside it. At a key ceremony with a main key in a file, the passphrase of the key file is tried on it first. If that does not open it, ritueel asks for the passphrase of the sealed file. Opening a file spends no try of the card.
+
+### The steps
+
+1. The plan folder is written.
+2. The card is opened and checked: serial, firmware and tries.
+3. You confirm. The words say: a random Admin PIN is set on this card, it is sealed in the bundle first, you will not know it, and a copy in another bundle stops working.
+4. You type the passphrase of the sealed file twice.
+5. You type the current Admin PIN. An empty answer means the factory PIN. A typed `12345678` is refused: press Enter alone if the card has the factory PIN. The card checks the answer.
+6. The attempt is written.
+7. The new PIN is sealed, written and flushed.
+8. The file is read back and opened, and its content is compared with what was sealed.
+9. The card changes the Admin PIN, and checks the new one.
+10. The transcript and the ceremony record are written. Commit and back up the bundle now.
+
+### After a stop
+
+A **candidate** is a sealed file that only a closing record lists. A later run draws no new PIN while a candidate of the same generation stands: it finishes it, so the card has the old PIN or the candidate. When two candidates of one generation stand, ritueel cannot say which one the card has. It refuses, and you raise `admin_pin_generation`. While the attempt is open, `apply` makes no plan. A key ceremony on the card waits for the set-up.
+
+| Stop | On disk | On the card | `status` and `check history` | `close` | Next run |
+|---|---|---|---|---|---|
+| Before the attempt | Plan folder | Old PIN | Clean | Not needed | The same set-up |
+| After the attempt, no file | Attempt, maybe a temporary name | Old PIN | Critical; history clean | Records it | A new set-up |
+| Sealed, not set | The sealed file | Old PIN | Critical; unfinished | Lists the file and its digest | Finishes the candidate |
+| Set, answer lost | The sealed file | Old or new | Critical; unfinished | Lists it: the card may have either PIN | Finishes the candidate |
+| Set, no record | File, maybe transcript | New PIN | Critical; unfinished | Lists the file and its digest | The candidate works; it is recorded |
+| Record write unsure | Maybe `record.json` | New PIN | As the files say | Records it if the record stands, else only if it is absent | Nothing when the record stands |
+
+A run that finishes a candidate opens the file. It collects and checks the old PIN before it sends anything: the one from the current sealed file, or the one you type, "the PIN that the card had before the stopped set-up", where empty means the factory PIN. Then it sends the candidate, and the old PIN only when the card refuses the candidate. If the card took the old one, it then changes it to the candidate.
+
+A set-up that a higher generation asks for does not try PINs in turn. You say which PIN the card has now: the factory PIN after a reset, the sealed one (its file is opened with its passphrase), or another one that you type. That one PIN is sent once, so two tries are enough. When such a run stopped, finishing it needs three tries, and the same question gives the old PIN.
+
+### Tries
+
+| Run | Needs | May be refused, once each | Fewest tries left |
+|---|---|---|---|
+| First set-up | 2 | The current Admin PIN | 1 |
+| Set up again, for a higher generation | 2 | The one PIN that you name | 1 |
+| Finishing a candidate | 3 | The candidate, then the old PIN | 1 |
+| Key ceremony | 2 | The sealed Admin PIN | 1 |
+
+The user PIN keeps its floor of two tries. A refused PIN is not sent again in the same run. With fewer tries than a run needs, it is refused and nothing is sent.
+
+### Refusals
+
+`card-unknown`, `card-wrong-role`, `card-held`, `firmware-old`, `pin-tries-low` and `wrong-pin` mean what they mean [above](#what-is-checked-on-a-card). Two are new, with exit code 3:
+
+| Code | When |
+|---|---|
+| `sealed-secret-missing` | The sealed file that the record names is not in the bundle. |
+| `sealed-secret-wrong` | The file does not open as this card's file: another card, serial or generation. |
+
+### Open a sealed file by hand
+
+1. Find the newest `history/*/record.json` that lists `sealed/cards/NAME-`. A newer closing record that lists one may hold the current file.
+2. Check the file with `sha256sum` against that record.
+3. Run `age -d FILE` and type the passphrase. The `value` of `admin-pin` is the PIN. It shows on your screen: do not send it to a file or a log.
+4. Use it with `ykman openpgp access change-admin-pin` or `unblock-pin`, or with `gpg --card-edit`.
+
+### If the file or the passphrase is lost
+
+The keys on the card still sign and decrypt with the user PIN. Nobody can make or replace a key there, change its touch setting, or unblock the user PIN. A reverted checkout or a lost stick can lose the file, so commit and back up after the set-up.
+
+The only way back is to reset the card's OpenPGP application. It destroys the three keys and the card data, and restores both factory PINs. PIV and FIDO2 should stay as they are; that is not yet checked. Then:
+
+1. Restore the encryption key from its backup ([record 0008](../decisions/0008-a-persons-own-key.md), rule 10).
+2. Revoke the signing and authentication subkeys, and bind new ones under new delegation names ([record 0008](../decisions/0008-a-persons-own-key.md), rule 14).
+3. Raise `admin_pin_generation`, so that the bundle sets the card up again.
+
+A card that holds real root keys is never reset (record 0003, rule 17).
 
 ## `result.json`
 

@@ -6,7 +6,7 @@ Only [a part is built](../reference/cli.md#built-so-far); the pictures show how 
 
 ## The bundle
 
-A bundle holds everything ritueel knows about one organisation or one person: plain files, and never a private key in clear ([the layout](../reference/bundle.md#the-layout)). It does hold the card secrets, but encrypted to the recipients of the key file (the keys that open it). You write only the wanted files, such as `ritueel.yaml`. ritueel writes the history and the trust files. A request, from the requester, sits with its answer in `requests/<name>/`.
+A bundle holds everything ritueel knows about one organisation or one person: plain files, and never a private key in clear ([the layout](../reference/bundle.md#the-layout)). It does hold the card secrets, but encrypted: a root card's to the keys that open the key file, another card's under a passphrase. You write only the wanted files, such as `ritueel.yaml`. ritueel writes the history and the trust files. A request, from the requester, sits with its answer in `requests/<name>/`.
 
 ![The bundle acme, drawn as an open directory with six parts: want, seen, roots, requests, history and trust. Want holds the wanted files, and seen what a check read from each card. Trust holds the numbered trust sets. A tag on each part says its kind. Below it stand a second, closed bundle named personal and a dashed box: key files stay outside the bundle.](../figures/bundle-folder.svg)
 

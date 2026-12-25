@@ -14,16 +14,16 @@
 6. A read-only check compares the whole card with the built-in layout and reports anything not the layout's own.
 
 7. Each card holds its own keys of every bundle on the pair, in rows 2 to 6 shared by all bundles. One row stays free on each card for a replacement born beside the old keys, so a pair serves at most four bundles; more need another pair.
-8. One pair may serve more than one bundle of the holder. Each bundle keeps its card files (the same serial is in both) and its own copy of the card secrets, sealed to its own recipients. The card has one PIN, one PUK and one management key for all its bundles; a sealed copy out of step shows as check 7, `management-key-unsealed`.
-9. A second bundle cannot adopt the cards again. It gets its sealed copy by a request to the first bundle, which wraps the secrets for it; they never travel in the clear. Request and answer travel as in [record 0005](0005-a-ceremony-and-where-it-runs.md), rule 28. The ceremony record names the serial, never the other bundle.
+8. One pair may serve more than one bundle of the holder. Each bundle keeps its card files (the same serial is in both) and its own copy of the card secrets, sealed to its own recipients; a day-to-day or rehearsal card's opens with its passphrase only and has no recovery key (rule 15). The card has one PIN, one PUK and one management key for all its bundles; a sealed copy out of step shows as check 7, `management-key-unsealed`.
+9. A second bundle cannot adopt the cards again. It gets its sealed copy by a request to the first bundle, which wraps the secrets for it; they never travel in the clear. Request and answer travel as in [record 0005](0005-a-ceremony-and-where-it-runs.md), rule 28. The ceremony record names the serial, never the other bundle. A day-to-day card's OpenPGP Admin PIN is the card's, so a set-up from a second bundle makes the first bundle's copy stale.
 10. A row of another bundle of the holder is declared in the wanted card file. An undeclared occupied row is a finding.
 
-11. A card has one of four kinds and never changes it. Root: holds root keys by row; adopted; used on the workstation or in the offline system by the rules of the ceremony record. Day-to-day: a person's signing and authentication subkeys and passkeys; adopted. Server: stays plugged into a requester's server and signs for its services; an ordinary card, not an HSM product, named "server"; ritueel lists it and only reads it: no adoption, no secret changed or sealed, no layout check. Rehearsal: for practice and tests; never holds a real key, may be reset, serves only a test root; the M1 proofs and drills use it. A test key of a person counts as a test root: its subkeys go on a rehearsal card and never on a day-to-day card.
+11. A card has one of four kinds and never changes it. Root: holds root keys by row; adopted; used on the workstation or in the offline system by the rules of the ceremony record. Day-to-day: a person's signing and authentication subkeys and passkeys; adopted. Server: stays plugged into a requester's server and signs for its services; an ordinary card, not an HSM product, named "server"; ritueel lists it and only reads it: no adoption, no secret changed or sealed, no layout check. Rehearsal: for practice and tests; never holds a real key, may be reset, serves only a test root; the M1 proofs and drills use it. A test key of a person counts as a test root: its subkeys go on a rehearsal card and never on a day-to-day card. A rehearsal card's OpenPGP Admin PIN is set up as a day-to-day card's is (rules 15 and 23).
 12. A root card is never also a server, day-to-day or rehearsal card (a card driver and scdaemon each open a card exclusively); a day-to-day card is never also a requester card or a root card. The holder keeps at least three cards: two root cards and a day-to-day card. A ceremony that signs with a root key never changes the day-to-day card's OpenPGP applet, except the subkeys it binds there ([record 0008](0008-a-persons-own-key.md), rule 9).
 
 13. The firmware floor for a root card is 5.7.4: older firmware cannot hold a root.
-14. PIN, PUK and management key are changed from factory values before any key is born. The holder sets each root card's PIN with the maker's tool. ritueel reads whether they are still factory values and refuses if so, never guesses a PIN to find out, and refuses a card that cannot report them.
-15. Adoption, on the workstation only, replaces the management key by a random one that needs a touch, and seals it in the bundle (one file per card, to the key file's recipients); nothing else is accepted for a root card. The PUK, and a day-to-day card's OpenPGP Admin PIN, are random and sealed the same way. Each new secret is sealed in a new file, beside the earlier ones (record 0006, rule 31), and flushed to disk first, and set on the card after that, so a stop between the two never leaves a card whose secret nobody has. The holder remembers only the PINs typed.
+14. PIN, PUK and management key are changed from factory values before any key is born. The holder sets each root card's PIN with the maker's tool. ritueel reads whether they are still factory values and refuses if so, never guesses a PIN to find out, and refuses a card that cannot report them. That refusal is for root cards and for making keys; at the first set-up of a day-to-day or rehearsal card, ritueel asks for the current Admin PIN. An empty answer means the factory PIN; without that answer ritueel never sends the factory PIN.
+15. Adoption, on the workstation only, replaces the management key by a random one that needs a touch, and seals it in the bundle (one file per card; a root card's to the key file's recipients); nothing else is accepted for a root card. The PUK is random and sealed the same way. A root card's adoption is a full ceremony and leaves a ceremony record. A day-to-day or rehearsal card's OpenPGP Admin PIN is random. `apply` sets it in a set-up, a ceremony of its own before the one that makes keys. Such a card's sealed file opens with a passphrase typed twice, not through the key file, and is opened once before the card changes. Each new secret is sealed in a new file, beside the earlier ones (record 0006, rule 31), and flushed to disk first, and set on the card after that, so a stop between the two never leaves a card whose secret nobody has. The holder remembers only the PINs and passphrases typed.
 16. The one-time-code (OTP) application is switched off on the root and day-to-day cards ritueel adopts; on a server card ritueel changes nothing; on a rehearsal card it may switch it off.
 17. A card that holds real root keys is never reset; a half-born key is removed by deleting that one slot. A used root slot carries a placeholder certificate that tools looking for empty slots skip.
 
@@ -35,6 +35,8 @@
 
 22. No certified hardware level is claimed for a root card. What ritueel checks is the card's attestation (rule 18) and its firmware (rule 13).
 
+23. The ceremony record names the current sealed file. After a stopped set-up, the next run finishes the file that the closing record lists and draws no new secret. It collects and checks the old PIN before it sends anything. Then it sends the new one, and the old one only when the card refuses the new one, each once. It needs three tries of the Admin PIN left. On a root card, a stopped run sends the new and then the old PUK in the same way, once each, only with three tries left. A higher `admin_pin_generation` in the card file sets a card up again: the person says which PIN the card has now, and it is sent once. The earlier files stay.
+
 ## Why
 
 Each card makes its own keys, so no copy exists and each key can be attested at birth.
@@ -44,6 +46,7 @@ Each card makes its own keys, so no copy exists and each key can be attested at 
 - The PIN, PUK and management key are the card's, so three wrong PINs lock the roots of every bundle on it.
 - A lost card is one revocation or transition in each bundle.
 - No bundle sees the whole card.
+- A day-to-day card's Admin PIN is lost with its sealed file or passphrase, and only a reset of the OpenPGP application brings the card back ([the set-up](/reference/cards/#setting-up-the-admin-pin)).
 - A root card has no certified hardware level (rule 22). The public rules for CAs ask for a module certified at FIPS 140 level 3 or Common Criteria EAL 4 (CA/Browser Forum Baseline Requirements 6.2.7; ETSI EN 319 411-1, OVR-6.5.2-01; US Federal PKI Common Policy 2.13, 6.2.1). They bind public CAs, trust service providers and federal systems, not a private root.
 
 ## Roads not taken
@@ -63,6 +66,10 @@ Each card makes its own keys, so no copy exists and each key can be attested at 
 - **Typed or PIN-protected management key.** A thief with card and PIN could replace a root key, or a second secret is kept.
 - **Default management key.** Anyone with the card could replace a root key.
 - **PUK and Admin PIN in a password manager.** A person keeps a secret the tool can generate.
+- **One ceremony for the set-up and the keys.** One run less to confirm, but one stop could leave a changed PIN and a half-born key, and one record would mean two things (rule 15).
+- **The factory Admin PIN sent without asking.** One question fewer, but it is a guess, and it spends a try on every card whose PIN was changed by hand (rule 14).
+- **Finishing a stopped set-up with two tries left.** One floor for every run, but a card that still has the old PIN would end at one try, and later runs would be refused (rule 23).
+- **Opening the key file to check the passphrase.** A passphrase unlike the key file's could never seal a secret, but a real key would be in memory on the workstation, and a key on a card has no key file (rule 15).
 - **Second bundle opens the first one's sealed file.** Both bundles are needed and the secret is in the clear.
 - **No placeholder certificate.** Tools looking for empty slots would offer to overwrite a root key.
 - **Card reset for a half-born key.** It destroys every other root on the card.
@@ -85,5 +92,6 @@ Each card makes its own keys, so no copy exists and each key can be attested at 
 - **Proposed.** A row of another bundle that the wanted card file declares is not a failure; a key outside the layout still fails with `card-layout`; another bundle's slot is listed as "use: other-bundle" with its row, no key hash ([#11](https://github.com/truvity/ritueel/issues/11)).
 - **Proposed.** The plan takes the lowest empty row ([#11](https://github.com/truvity/ritueel/issues/11)).
 - **Proposed.** The severity of an undeclared occupied row, and whether it blocks a ceremony or sets an exit code, are open ([#11](https://github.com/truvity/ritueel/issues/11)).
-- **Proposed.** Whether an adoption leaves a ceremony record; whether an adoption is a plan of its own applied before the plan that makes keys, or a first step of that plan ([#144](https://github.com/truvity/ritueel/issues/144)).
-- **Proposed.** Which sealed file is the current one after a stop between the sealing and the card, and how many tries a check of a card secret may use then ([#144](https://github.com/truvity/ritueel/issues/144)).
+- **Proposed.** Whether a root card's adoption is a plan of its own applied before the plan that makes keys, or a first step of that plan ([#144](https://github.com/truvity/ritueel/issues/144)).
+- **Proposed.** How a root card's management key is handled after a stop between the sealing and the card ([#144](https://github.com/truvity/ritueel/issues/144)).
+- **Not yet proven.** The set-up of rules 15 and 23 is decided and not built. On a rehearsal card it is open what a correct Admin PIN does to the try counter ([#144](https://github.com/truvity/ritueel/issues/144)).

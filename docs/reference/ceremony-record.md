@@ -38,8 +38,10 @@ The name of an `apply` has no suffix. Two ceremonies of one second meet on one n
 Two commands leave a ceremony folder: `apply`, with the plan, and `close`, with a closing record (0005 rules 10 and 13). The folder of a closing record is `<time>-close-<8 characters of the attempt digest>`, where `<time>` is the time part of the name of the closed ceremony, so that an attempt can be closed once only; the time of the close is in `finished_at` and `confirmation.at`. It holds two files, `transcript.txt` and `record.json`: it has no plan, no attempt and no journal. `join` leaves none: it adds the ceremony folders of another copy as they are (0006 rules 35 and 36).
 
 :::note[Proposed]
-Whether `revoke` leaves a ceremony folder, a ceremony record and a printed end of the history is not decided ([#141](https://github.com/truvity/ritueel/issues/141)); it reads no plan. If it leaves no ceremony record, no ceremony record lists the trust set that it writes, and [the hash chain](/reference/ceremony-record/#the-hash-chain) check for such a trust set would report it. Whether an adoption of a card leaves a ceremony record of its own is not decided either ([#144](https://github.com/truvity/ritueel/issues/144)).
+Whether `revoke` leaves a ceremony folder, a ceremony record and a printed end of the history is not decided ([#141](https://github.com/truvity/ritueel/issues/141)); it reads no plan. If it leaves no ceremony record, no ceremony record lists the trust set that it writes, and [the hash chain](/reference/ceremony-record/#the-hash-chain) check for such a trust set would report it.
 :::
+
+The adoption of a card leaves a ceremony record ([record 0003](../decisions/0003-root-cards.md), rule 15), and so does [the set-up of its Admin PIN](#the-plan-of-a-card-set-up). Neither is built.
 
 ## The order of writes
 
@@ -176,6 +178,18 @@ What `apply PLAN` does when a wanted file changed after the plan was made, and a
 
 A person who has read the plan may **decline** a request instead of confirming: by typing `decline` at the confirmation prompt, then a reason, or with `--decline REASON` and `apply PLAN` from a script (the flag name is proposed on [the commands page](/reference/cli/#commands)). Declining is a deliberate act and is recorded: ritueel writes the answer `<stem>.result.json` beside the request in `requests/<stem>/` with `outcome` `refused` and the code `declined` ([the contract's check 10](/reference/hand-off-contract/#what-the-certifier-checks)), and a ceremony record with `outcome` `declined` that holds the reason. No attempt is written and nothing is signed; the exit code is 3. A wrong or missing confirmation is not a decline: it writes nothing and exits 5.
 
+## The plan of a card set-up
+
+*Decided, not built.* A [card set-up](/reference/cards/#setting-up-the-admin-pin) sets a card's Admin PIN and signs nothing. Its plan, record and history differ from those above in these ways. The version stays `1`, because no version is released yet.
+
+- `applies` is `[{"change":"set-card-secret","object":"cards/NAME"}]`, and `wanted` lists `ritueel.yaml` and the card file.
+- The plan has `card_setup`: `{ "card", "serial", "generation", "secrets": ["openpgp-admin-pin"], "finishes" }`. `finishes`, `{ "path", "sha256" }`, is there only when the run finishes a stopped set-up. The generation is recorded here and nowhere else.
+- It has no `root`, `signatures`, `births`, `touches` or `trust_sequence`. `trust_sequence` is optional for this plan only.
+- Both journals of the run are empty. `ran_on` is `workstation`.
+- The record lists the sealed file in `artifacts`, so `check history` judges it with `file-digest` and `file-missing`. A run that finishes a set-up lists the same file.
+- A closing record of a stopped set-up lists the sealed file and its digest.
+- A new finding, `sealed-unlisted`: a file under `sealed/cards/` that no record lists. It fails with exit code 3. With an open attempt of a set-up it is the notice `unfinished-ceremony` instead.
+
 ## The attempt
 
 | Member | Meaning |
@@ -232,7 +246,7 @@ The ceremony record is the file `record.json`, written last in its ceremony fold
 | `applied` | The changes the ceremony applied, as `applies` in the plan. | No |
 | `left_out` | The changes the ceremony left out, each with the reason, as `leaves_out` in the plan. | No |
 | `signatures` | The plan's list, each with `signature_sha256`: the SHA-256 of the signature made. For an OpenPGP signature it is the SHA-256 of the whole signature packet in binary; for a revocation signature it is also the digest that `revocations` and `root.json` hold. | No |
-| `artifacts` | A list of `{ "path", "sha256" }`: every file the ceremony wrote other than the plan, the copies of the wanted files, the attempt, the two journals, the transcript and the ceremony record itself, in path order. The trust set is among them. The attempt and the two journals are not artifacts: each has a member of its own, below. A closing record lists the two files of the trust set that a stopped ceremony left when that ceremony adds subkeys to an adopted key, and no file otherwise ([the hash chain](/reference/ceremony-record/#the-hash-chain)). | Yes |
+| `artifacts` | A list of `{ "path", "sha256" }`: every file the ceremony wrote other than the plan, the copies of the wanted files, the attempt, the two journals, the transcript and the ceremony record itself, in path order. The trust set is among them. The attempt and the two journals are not artifacts: each has a member of its own, below. A closing record lists the two files of the trust set that a stopped ceremony left when that ceremony adds subkeys to an adopted key, and no file otherwise ([the hash chain](/reference/ceremony-record/#the-hash-chain)); a stopped [card set-up](/reference/ceremony-record/#the-plan-of-a-card-set-up) will add its sealed file. | Yes |
 | `trust_sequence` | As in the plan. | No |
 | `transcript_sha256` | The SHA-256 of the transcript. | Yes |
 | `attempt_sha256` | The SHA-256 of `attempt.json`. Only in an `apply` record that has an attempt: a declined record has none, because no attempt is written, and a closing record has none, because it names the attempt it closes in `closes.attempt_sha256`. | No. When the member is there, `check history` checks the file against it; when it is absent the file is not checked. |
