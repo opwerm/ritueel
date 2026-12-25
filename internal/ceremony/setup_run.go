@@ -301,8 +301,8 @@ func (s *setupRun) openSetupCard(settings *wanted.Settings) error {
 	}
 	if state.Tries.Admin < s.floor() {
 		return &BackendError{Reasons: []string{ReasonPINTriesLow}, Msg: fmt.Sprintf(
-			"the card has %d of the tries of its Admin PIN left, and this run needs %d; no PIN was sent and nothing was written; see docs/reference/cards.md, \"Setting up the Admin PIN\"",
-			state.Tries.Admin, s.floor())}
+			"the card has %d of the tries of its Admin PIN left, and this run needs %d; no PIN was sent and nothing was written; %s; see docs/reference/cards.md, \"Setting up the Admin PIN\"",
+			state.Tries.Admin, s.floor(), wayToTries)}
 	}
 	return nil
 }

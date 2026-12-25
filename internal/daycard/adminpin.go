@@ -39,6 +39,12 @@ var (
 	ErrChangeUnknown = errors.New("daycard: the change of the Admin PIN was sent, and the card may have either PIN")
 	// ErrNewPINUnchecked marks a change that the card accepted, after which the check of the new PIN failed.
 	ErrNewPINUnchecked = errors.New("daycard: the card accepted the change of the Admin PIN, and the check of the new PIN failed")
+	// ErrCandidateRefused marks an error of [Setup.Finish] that came after the card refused the candidate: a try of
+	// the Admin PIN was spent on it, unless a change that followed gave the tries back.
+	ErrCandidateRefused = errors.New("daycard: the card refused the new Admin PIN before this")
+	// ErrCandidateUnanswered marks an error of [Setup.Finish] whose verification of the candidate was not answered: a
+	// try may be spent.
+	ErrCandidateUnanswered = errors.New("daycard: the verification of the new Admin PIN was not answered")
 	// ErrSamePIN marks an old and a new Admin PIN that are equal. The new one was not sent as a change.
 	ErrSamePIN = errors.New("daycard: the old and the new Admin PIN are the same")
 )
@@ -237,8 +243,10 @@ func (c *Setup) CheckFinish(candidate apdu.Secret, old CurrentPIN) error {
 // verified once more, as [Setup.Change] does. The card took the old PIN just before, so that check cannot use the
 // last try.
 //
-// Errors: [ErrNeitherPIN], [ErrChangeUnknown], [ErrNewPINUnchecked]. Both secrets belong to the work from the call
-// on, and are wiped when Finish ends.
+// Errors: [ErrNeitherPIN], [ErrChangeUnknown], [ErrNewPINUnchecked]. An error after the card refused the candidate
+// is also [ErrCandidateRefused], and one of a verification of the candidate that was not answered is also
+// [ErrCandidateUnanswered], so that the caller can say what became of the tries. Both secrets belong to the work from
+// the call on, and are wiped when Finish ends.
 func (c *Setup) Finish(candidate apdu.Secret, old CurrentPIN) (Found, error) {
 	defer func() {
 		candidate.Wipe()
@@ -259,14 +267,23 @@ func (c *Setup) Finish(candidate apdu.Secret, old CurrentPIN) (Found, error) {
 		return FoundCandidate, nil
 	}
 	if !errors.Is(err, openpgpapp.ErrWrongPIN) {
-		return FoundNeither, err
+		return FoundNeither, &markedError{err: err, mark: ErrCandidateUnanswered}
 	}
-	err = c.changeAndVerify(current, candidate, before-1, ErrNeitherPIN)
-	if err != nil && !errors.Is(err, ErrChangeUnknown) && !errors.Is(err, ErrNewPINUnchecked) {
-		return FoundNeither, err
+	if err = c.changeAndVerify(current, candidate, before-1, ErrNeitherPIN); err == nil {
+		return FoundOld, nil
 	}
-	return FoundOld, err
+	found := FoundNeither
+	if errors.Is(err, ErrChangeUnknown) || errors.Is(err, ErrNewPINUnchecked) {
+		found = FoundOld
+	}
+	return found, &markedError{err: err, mark: ErrCandidateRefused}
 }
+
+// markedError is an error that is also the mark. Its text is that of the error.
+type markedError struct{ err, mark error }
+
+func (e *markedError) Error() string   { return e.err.Error() }
+func (e *markedError) Unwrap() []error { return []error{e.err, e.mark} }
 
 // judge holds a call and both PINs to everything that is known without the card: the order of the calls, no factory
 // PIN as the new one or typed as the old one, the lengths of an Admin PIN and two different PINs. It returns the old

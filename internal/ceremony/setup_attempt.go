@@ -52,6 +52,20 @@ const (
 	cardRefusedBoth
 )
 
+// What a finishing that failed did to the tries of the Admin PIN.
+type spentTry uint8
+
+const (
+	noTrySpent  spentTry = iota
+	tryMaybe             // a try may be spent
+	trySpent             // the card refused the PIN of the sealed file
+	tooFewTries          // fewer tries were left than finishing needs, and no PIN was sent
+)
+
+// wayToTries says how a card gets the tries of its Admin PIN back. ritueel does neither.
+const wayToTries = "while at least one try is left, the right Admin PIN used once with another tool (gpg or ykman) gives them back; " +
+	"if none is left or nobody knows the PIN, only a reset of the card's OpenPGP application helps, which erases its keys; ritueel does neither"
+
 // setupProgress is what the run of a set-up knows it wrote, for the words of a stop.
 type setupProgress struct {
 	attempt    int // notWritten, writeTried or written
@@ -60,6 +74,8 @@ type setupProgress struct {
 	record     int
 	card       cardPIN
 	left       int // the tries of the Admin PIN after the card refused both, -1 when not known
+	spent      spentTry
+	misnamed   bool // the bytes of the new sealed file do not fit its name
 }
 
 // attemptAndSet is the run from the attempt on: the attempt, the look at the history, the sealed file, the change of the card and the record.
@@ -178,6 +194,7 @@ func (s *setupRun) sealNew() (step string, err error) {
 		return StepReadBack, err
 	}
 	if files.Digest(back) != files.Digest(data) {
+		s.wroteSetup.misnamed = true
 		return StepReadBack, ownf("the file on the disk is not the file that was sealed")
 	}
 	opened, err := software.OpenCardSecrets(s.passphrase, back, software.SecretsOfCard(s.s.Card, s.s.Serial, int(s.s.Generation)))
@@ -245,6 +262,15 @@ func (s *setupRun) finishPIN() error {
 		w.card, w.left = cardRefusedBoth, wrong.Left
 	default:
 		w.card = cardAsBefore
+	}
+	switch {
+	case err == nil, errors.Is(err, daycard.ErrNewPINUnchecked): // the card took the PIN or the change, which gives the tries back
+	case errors.As(err, &panicked), errors.Is(err, daycard.ErrChangeUnknown), errors.Is(err, daycard.ErrCandidateUnanswered):
+		w.spent = tryMaybe
+	case errors.Is(err, daycard.ErrCandidateRefused):
+		w.spent = trySpent
+	case errors.Is(err, daycard.ErrTriesLow):
+		w.spent = tooFewTries
 	}
 	return err
 }
@@ -319,9 +345,16 @@ func (s *setupRun) setupStands(w *setupProgress) string {
 // cardStands says what the Admin PIN of the card may be after a stop.
 func (s *setupRun) cardStands(w *setupProgress) string {
 	path := jsonset.EscapeExact(s.path)
+	var tries string
+	switch w.spent {
+	case tryMaybe:
+		tries = "; a try of its Admin PIN may be spent"
+	case trySpent:
+		tries = "; a try of its Admin PIN is spent, and another may be"
+	}
 	switch w.card {
 	case cardEither:
-		return "the card may have either PIN: the one that it had before, or the new one, which is in " + path
+		return "the card may have either PIN: the one that it had before, or the new one, which is in " + path + tries
 	case cardHasNew:
 		return "the card has the new Admin PIN, which is in " + path
 	case cardRefusedBoth:
@@ -333,7 +366,7 @@ func (s *setupRun) cardStands(w *setupProgress) string {
 			", and finishing needs " + fmt.Sprint(daycard.FinishTries)
 	}
 	if s.s.Finishes != nil {
-		return "this run did not change the card: it has the PIN of " + path + " or the one that it had before the stopped set-up"
+		return "this run did not change the card: it has the PIN of " + path + " or the one that it had before the stopped set-up" + tries
 	}
 	return "the card was not changed and has the Admin PIN that it had before"
 }
@@ -344,10 +377,16 @@ func (s *setupRun) setupGoOn(step string, w *setupProgress) string {
 	const again = "run ritueel apply again"
 	closing := "close the attempt with ritueel close " + name + " --reason \"<why>\", and then " + again
 	switch {
+	case w.misnamed:
+		return "the bytes of " + path + " do not fit its name, so close cannot list it: delete that file, then " + closing +
+			", which makes a new set-up; the card does not have the PIN of the file"
 	case step == StepReadBack:
 		// the card was not changed, so no card has the PIN of this file
 		return "the card does not have the PIN of " + path + ", so you may delete that file before you close; " + closing +
 			": without the file it makes a new set-up; with the file it finishes it, and if it does not open, raise admin_pin_generation in the card file"
+	case w.spent != noTrySpent:
+		closing += fmt.Sprintf(", which finishes this set-up with the same PIN if the card has %d tries of its Admin PIN: keep the passphrase of %s; "+
+			"if fewer are left, %s", daycard.FinishTries, path, wayToTries)
 	case s.s.Finishes != nil || w.file == written:
 		closing += ", which finishes this set-up with the same PIN: keep the passphrase of " + path
 	case w.file == writeTried:
