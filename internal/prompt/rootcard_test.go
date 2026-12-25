@@ -46,7 +46,7 @@ func TestANewRootCardPassphraseIsTypedTwice(t *testing.T) {
 	if !errors.Is(err, ErrMismatch) || got != nil || term.reads != 2 || !pmZero(term.handed) {
 		t.Errorf("%v, %d reads", err, term.reads)
 	}
-	for _, w := range []string{"root card", "both are lost", "one of its own", "management key that the card has now", "generated"} {
+	for _, w := range []string{"root card", "both are lost", "of its own", "new PUK and management key", "Type the same passphrase again", "generated"} {
 		if !strings.Contains(asked, w) {
 			t.Errorf("the questions miss %q: %q", w, asked)
 		}

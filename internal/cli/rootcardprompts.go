@@ -74,7 +74,7 @@ func managementOpening(port string, list CardPorts, open ManagementOpener) func(
 		case errors.Is(err, usbreader.ErrBusy):
 			return nil, BackendRefusal{Reasons: []string{reasonCardHeld}, Msg: "another program holds the card at USB port " +
 				chosen + ", such as scdaemon of GnuPG or a PC/SC service; to let go of it, run `gpgconf --kill scdaemon` " +
-				"or end that service, then run this command again (ritueel does not do that for you)"}
+				"or end that service (ritueel does not do that for you)"}
 		case errors.Is(err, openpgpapp.ErrWrongSerial):
 			// The error of the layer holds both serial numbers, so none of its text is taken over.
 			return nil, Refusal{Reasons: []string{reasonCardUnknown}, Msg: "the card at USB port " + chosen +
