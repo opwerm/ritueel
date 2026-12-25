@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -36,7 +37,9 @@ type ChangeInputs struct {
 type boundPlan struct {
 	out    *PlanOut
 	params []openpgp.AdoptedBindParams
-	key    *openpgp.ForeignKey
+	// requests is what the record holds of each request, by its place in the subkeys of the plan; it is empty at the place of a key that a card makes.
+	requests []files.RecordRequest
+	key      *openpgp.ForeignKey
 	// extend is the extension of the key that is signed first, nil when the key is not extended.
 	extend *extensionPlan
 	// born is what the binding of each key that a card made is signed from, by its place in the subkeys of the plan; the run fills it.
@@ -109,6 +112,7 @@ func makeBindingPlan(ctx context.Context, f *Found, in ChangeInputs, env Env) (*
 		var sub PlanSubkey
 		var sig BindSignature
 		var params openpgp.AdoptedBindParams
+		var recorded files.RecordRequest
 		var err error
 		if b.birth != nil {
 			var born CardBirth
@@ -122,7 +126,7 @@ func makeBindingPlan(ctx context.Context, f *Found, in ChangeInputs, env Env) (*
 				doc.Bindings.CardSerial = b.card.SerialKey()
 			}
 		} else {
-			sub, sig, params, err = planOneBinding(ctx, f, b, in, fk, t)
+			sub, sig, params, recorded, err = planOneBinding(ctx, f, b, in, fk, t)
 		}
 		if err != nil {
 			return nil, err
@@ -147,6 +151,7 @@ func makeBindingPlan(ctx context.Context, f *Found, in ChangeInputs, env Env) (*
 			}
 		}
 		out.params = append(out.params, params)
+		out.requests = append(out.requests, recorded)
 	}
 	if len(doc.Births) > 0 {
 		if err := roomForAll(fk, len(doc.Bindings.Subkeys)); err != nil {
@@ -264,10 +269,11 @@ func bindingKey(f *Found, t time.Time) (*openpgp.ForeignKey, error) {
 	return fk, nil
 }
 
-// planOneBinding holds one request to the checks of the hand-off contract and plans its binding.
-func planOneBinding(ctx context.Context, f *Found, b bindWanted, in ChangeInputs, fk *openpgp.ForeignKey, t time.Time) (PlanSubkey, BindSignature, openpgp.AdoptedBindParams, error) {
-	fail := func(err error) (PlanSubkey, BindSignature, openpgp.AdoptedBindParams, error) {
-		return PlanSubkey{}, BindSignature{}, openpgp.AdoptedBindParams{}, err
+// planOneBinding holds one request to the checks of the hand-off contract and plans its binding. It also returns what the record holds of the request:
+// the digests are of the bytes that were checked here and that the binding is made from.
+func planOneBinding(ctx context.Context, f *Found, b bindWanted, in ChangeInputs, fk *openpgp.ForeignKey, t time.Time) (PlanSubkey, BindSignature, openpgp.AdoptedBindParams, files.RecordRequest, error) {
+	fail := func(err error) (PlanSubkey, BindSignature, openpgp.AdoptedBindParams, files.RecordRequest, error) {
+		return PlanSubkey{}, BindSignature{}, openpgp.AdoptedBindParams{}, files.RecordRequest{}, err
 	}
 	stem, d := b.request.Stem, b.delegation
 	verdict, err := checkBindRequest(ctx, f.Settings, b, in, fk, t)
@@ -313,7 +319,54 @@ func planOneBinding(ctx context.Context, f *Found, b bindWanted, in ChangeInputs
 		Kind: files.KindSubkeyBinding, Subject: stem, Key: f.Key.Fingerprint, SigType: sigTypeSubkeyBinding,
 		NotBefore: timeText(t), NotAfter: timeText(pl.Ends), TBSSHA256: hex.EncodeToString(pl.Digest[:]),
 	}
-	return sub, sig, params, nil
+	return sub, sig, params, recordedRequest(f.Settings, b, proof, verdict.Evidence, pl.Fingerprint), nil
+}
+
+// recordedRequest is what the record holds of a request that was accepted (docs/reference/ceremony-record.md, "The record"): the digests of its two
+// files as they were checked, what the evidence said, and a copy of the policy and of the delegation that were applied.
+func recordedRequest(s *wanted.Settings, b bindWanted, proof *handoff.Proof, e *handoff.Evidence, fingerprint string) files.RecordRequest {
+	p, d := s.Policy, b.delegation
+	return files.RecordRequest{
+		Stem:          b.request.Stem,
+		Type:          files.RequestTypeOpenPGPSubkey,
+		RequestSHA256: files.Digest(b.request.Files[handoff.FileSubkey]),
+		ProofSHA256:   files.Digest(b.request.Files[handoff.FileProof]),
+		Store:         string(proof.Store),
+		Key:           fingerprint,
+		Evidence:      recordedEvidence(e),
+		Policy: &files.RequestPolicy{
+			Policy: files.PolicyCopy{
+				Stores: slices.Clone(p.Stores), MinFirmware: p.MinFirmware, PINPolicy: slices.Clone(p.PINPolicy),
+				RequireNameConstraints: p.RequireNameConstraints, ValidityMonths: int64(p.ValidityMonths),
+			},
+			Delegation: files.DelegationCopy{
+				Type: d.Type, Root: d.Root, Capability: d.Capability, Card: d.Card, Touch: d.Touch, KMSReadRoles: maps.Clone(d.KMSReadRoles),
+			},
+		},
+		Outcome:   files.RequestIssued,
+		Artifacts: []files.FileRef{}, // no answer file is written
+	}
+}
+
+// recordedEvidence is the member evidence of a request: that a key in a file is not protected, or what the verifier of its store returned.
+func recordedEvidence(e *handoff.Evidence) map[string]any {
+	if e.Unprotected {
+		return map[string]any{files.EvidenceUnprotected: true}
+	}
+	out := map[string]any{}
+	for name, value := range e.Details {
+		if name == files.EvidencePolicyRead {
+			out[name] = value == "true"
+			continue
+		}
+		out[name] = value
+	}
+	for name, value := range map[string]string{files.EvidenceFirmware: e.Firmware, files.EvidenceTouch: e.TouchPolicy, files.EvidencePINPolicy: string(e.PINPolicy)} {
+		if value != "" {
+			out[name] = value
+		}
+	}
+	return out
 }
 
 // checkBindRequest runs the nine checks of the hand-off contract on a request, with the policy of the bundle, the wanted delegation and the adopted key

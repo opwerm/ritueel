@@ -81,8 +81,8 @@ type Closes struct {
 
 // Record is record.json, version 1: the members of the table "The record" of
 // docs/reference/ceremony-record.md. A member whose shape the page leaves open or Proposed is
-// kept as any, a list of any or strictjson.Raw, and is not looked into. The list revocations is typed:
-// [RevocationEntry].
+// kept as any, a list of any or strictjson.Raw, and is not looked into. The lists revocations and requests
+// are typed: [RevocationEntry] and [RecordRequest].
 //
 // What [ReadRecord] requires: version, ceremony, command, outcome, transcript_sha256 and artifacts
 // (the member present, the list may be empty) in every record; plan_sha256 and a wanted list
@@ -94,7 +94,9 @@ type Closes struct {
 // the table says is absent or only in some records: closes only in a closing record, declined
 // only when the outcome is declined, no plan_sha256, root or root_reason in a closing record,
 // and the command close with the outcome closed and no other. The list revocations is only in a
-// completed apply, is not empty, and each entry is whole (see [RevocationEntry]).
+// completed apply, is not empty, and each entry is whole (see [RevocationEntry]). The list requests
+// is only in a completed apply, is not empty, has no stem twice, and each entry is whole (see
+// [RecordRequest]). That the list fits the changes of the record is [CheckRequestsFit].
 type Record struct {
 	Version          int64          `json:"version"`
 	Ceremony         string         `json:"ceremony"`
@@ -111,12 +113,15 @@ type Record struct {
 	Confirmation     *Confirmation  `json:"confirmation,omitempty"`
 	RanOn            string         `json:"ran_on,omitempty"`
 	LimitShown       bool           `json:"limit_shown,omitempty"`
-	Requests         []any          `json:"requests,omitempty"`
-	Wanted           []FileRef      `json:"wanted,omitempty"`
-	Applied          []any          `json:"applied,omitempty"`
-	LeftOut          []any          `json:"left_out,omitempty"`
-	Signatures       []any          `json:"signatures,omitempty"`
-	Artifacts        []FileRef      `json:"artifacts"`
+	// Requests is one entry for each request that the ceremony bound, in the order of the changes. It
+	// is only in a completed apply. A record of a ceremony that was written before the member holds
+	// none.
+	Requests   []RecordRequest `json:"requests,omitempty"`
+	Wanted     []FileRef       `json:"wanted,omitempty"`
+	Applied    []any           `json:"applied,omitempty"`
+	LeftOut    []any           `json:"left_out,omitempty"`
+	Signatures []any           `json:"signatures,omitempty"`
+	Artifacts  []FileRef       `json:"artifacts"`
 	// The digests of the attempt and of the two journals of the ceremony. They are optional: a
 	// record names the file when the ceremony wrote it. The three names are written here and in
 	// recordNoEmpty and in validate, and nowhere else.
@@ -250,6 +255,9 @@ func (r *Record) validate() error {
 	if err := c.revocations(r.Revocations); err != nil {
 		return err
 	}
+	if err := c.requests(r.Requests); err != nil {
+		return err
+	}
 	return r.validateKinds(c)
 }
 
@@ -264,6 +272,9 @@ func (r *Record) validateKinds(c checker) error {
 	// made with the attempt; a closing record names the attempt it closes in closes and has no
 	// journals. So the three members are only in a completed apply.
 	if r.Outcome != OutcomeCompleted || r.Command != CommandApply {
+		if r.Requests != nil {
+			return formatError(c.what, "requests", "is only in a record of an apply that was completed: a declined record and a closing record bind nothing")
+		}
 		if r.Revocations != nil {
 			return formatError(c.what, "revocations", "is only in a record of an apply that was completed: a declined record and a closing record make no revocation material")
 		}

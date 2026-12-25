@@ -80,6 +80,10 @@ type RecordIn struct {
 	// entry to the journal and to the root.json of its label (see [Folder.Record]). It is copied
 	// first, like the rest of the input.
 	Revocations []files.RevocationEntry
+	// Requests is one entry for each subkey that the ceremony bound, with the digests of the bytes of the request that were checked and bound. It is
+	// required when the plan has a change bind-subkey, and it must fit those changes. [Folder.Record] reads the two files of each request from the disk
+	// and refuses one that does not have the digest that is given.
+	Requests []files.RecordRequest
 }
 
 // Record writes record.json, the last file of the ceremony folder, and returns its bytes (the
@@ -88,6 +92,7 @@ type RecordIn struct {
 // takes every digest from the bytes it read: the record says what is on the disk. It refuses (and
 // writes nothing) when
 //
+//   - the requests are not one for each change bind-subkey of the plan, in its order, or a file of a request does not have the digest given;
 //   - a file is missing, is a link or not a regular file, or is longer than fsx.MaxReadSize;
 //   - plan.json is not the plan the folder holds, or the attempt does not name it, or a copy does
 //     not have the digest that the plan lists;
@@ -179,6 +184,7 @@ func copyRecordIn(in RecordIn) RecordIn {
 	}
 	in.Artifacts = slices.Clone(in.Artifacts)
 	in.Revocations = slices.Clone(in.Revocations)
+	in.Requests = slices.Clone(in.Requests)
 	return in
 }
 
@@ -368,10 +374,44 @@ func (r *recordReader) build(in RecordIn) (*files.Record, error) {
 	if err := r.artifacts(in.Artifacts, rec); err != nil {
 		return nil, err
 	}
+	if err := r.requests(in.Requests, rec); err != nil {
+		return nil, err
+	}
 	if err := r.revocations(in.Revocations, rec); err != nil {
 		return nil, err
 	}
 	return rec, nil
+}
+
+// requests holds the requests that the caller gives to the changes of the plan, and reads the two files of each one from the disk: a file that does not
+// have the digest of the bytes that were bound is not recorded.
+func (r *recordReader) requests(in []files.RecordRequest, rec *files.Record) error {
+	changes, err := rec.Changes()
+	if err != nil {
+		// a plan whose changes are not of the form of a change binds nothing
+		changes = nil
+	}
+	if err := files.CheckRequestsFit(changes, in); err != nil {
+		return newError(r.op, ErrInvalidInput, err, "the requests do not fit the changes of the plan")
+	}
+	if len(in) == 0 {
+		return nil
+	}
+	for _, q := range in {
+		request, proof := q.Files()
+		for _, f := range []files.FileRef{request, proof} {
+			b, err := r.read(f.Path, "a file of a request")
+			if err != nil {
+				return err
+			}
+			if files.Digest(b) != f.SHA256 {
+				// not a mismatch of the ceremony folder, so the words of a stop are these and no others
+				return ownf("the file %s on disk is not the file that was checked and bound", jsonset.EscapeExact(f.Path))
+			}
+		}
+	}
+	rec.Requests = in
+	return nil
 }
 
 // attempt reads attempt.json: it must be the attempt of this ceremony and name the plan.
