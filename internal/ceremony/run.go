@@ -84,6 +84,9 @@ type RunIn struct {
 	// OpenCard opens the one card with the serial number, and CardPINs asks the person, once, for its user PIN and its Admin PIN.
 	OpenCard func(ctx context.Context, serial openpgpapp.Serial) (daycard.Session, error)
 	CardPINs func(ctx context.Context) (user, admin apdu.Secret, err error)
+
+	// Setup is for the plan of the set-up of a card, and is required then, as is OpenCard.
+	Setup SetupIn
 }
 
 // RootInfo is one root key of the ceremony, as the result of a run lists it (docs/reference/cli.md,
