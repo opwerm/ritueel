@@ -666,7 +666,10 @@ func TestASetUpRunWithASealedFileThatChangedOnDiskDoesNotChangeTheCard(t *testin
 	h := suNewCard(openpgpcardtest.Options{})
 	w.fsst.flip, w.fsst.flipAt = suSealedDir+"/", 1
 	p, _, err := w.suRun(h, suPerson())
-	suStopped(t, "changed", err, ceremony.StepReadBack, "the card was not changed", "you may delete that file", "ritueel close "+p.Name)
+	suStopped(t, "changed", err, ceremony.StepReadBack, "the card was not changed", "do not fit its name", "delete that file, then close", "ritueel close "+p.Name, "makes a new set-up")
+	if err != nil && (strings.Contains(err.Error(), "you may delete") || strings.Contains(err.Error(), "finishes it")) {
+		t.Errorf("%v", err)
+	}
 	if h.sent(0x24) != 0 || !h.has(suFactory) || w.exists("history/"+p.Name+"/record.json") {
 		t.Error("the card was changed, or a record was written")
 	}
@@ -747,20 +750,57 @@ func TestASetUpRunThatFinishesAndTheCardHasNeitherPIN(t *testing.T) {
 	w, _ := suStoppedSetUp(t, suNewCard(openpgpcardtest.Options{}))
 	h := suNewCard(openpgpcardtest.Options{AdminPIN: suThirdPIN})
 	p, _, err := w.suRun(h, suPerson())
-	suStopped(t, "neither", err, ceremony.StepSetPIN, "it has neither and was not changed", "left: 1")
+	suStopped(t, "neither", err, ceremony.StepSetPIN, "it has neither and was not changed", "left: 1", "if the card has 3 tries", suWayBack, suWayReset)
 	cgRefusedNot(t, err)
 	if h.tries(t) != 1 || h.sent(0x24) != 0 || w.exists("history/"+p.Name+"/record.json") {
 		t.Errorf("%d tries", h.tries(t))
 	}
 	w.ride = nil
 	w.suClose(p.Name)
-	h.card.SetTries(3, 0, 2)
-	a := suPerson()
-	sent := h.sent(0x20)
-	_, _, err = w.suRun(h, a)
-	cgRefused(t, "two tries", err, ceremony.ReasonPINTriesLow)
-	if len(a.calls) != 0 || h.sent(0x20) != sent || h.tries(t) != 2 {
-		t.Errorf("asked %v", a.calls)
+	// The next run, with the tries as the stopped run left them, and then with one try more, which is still too few.
+	for _, tries := range []int{1, 2} {
+		h.card.SetTries(3, 0, byte(tries))
+		a := suPerson()
+		sent := h.sent(0x20)
+		w.now = w.now.Add(time.Second)
+		_, _, err = w.suRun(h, a)
+		cgRefused(t, "too few tries", err, ceremony.ReasonPINTriesLow)
+		if err == nil || !strings.Contains(err.Error(), suWayBack) || !strings.Contains(err.Error(), suWayReset) {
+			t.Errorf("%v", err)
+		}
+		if len(a.calls) != 0 || h.sent(0x20) != sent || h.tries(t) != tries {
+			t.Errorf("asked %v", a.calls)
+		}
+	}
+}
+
+// The way out that a text gives when the card has too few tries.
+const (
+	suWayBack  = "the right Admin PIN used once with another tool (gpg or ykman) gives them back"
+	suWayReset = "only a reset of the card's OpenPGP application helps"
+)
+
+func TestASetUpRunThatFinishesAndLosesTheCardSaysWhatBecameOfTheTries(t *testing.T) {
+	for name, c := range map[string]struct {
+		cut   func([]byte) (bool, bool)
+		words string
+		tries int // of the model, after the run
+	}{
+		// The first verification is that of the PIN of the sealed file, the second that of the old one.
+		"after the refusal of the new PIN": {suLose(0x20, 2, false), "a try of its Admin PIN is spent", 2},
+		"at the answer about the new PIN":  {suLose(0x20, 1, true), "a try of its Admin PIN may be spent", 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := suNewCard(openpgpcardtest.Options{})
+			w, _ := suStoppedSetUp(t, h)
+			w.now = w.now.Add(time.Second)
+			h.cut = c.cut
+			_, _, err := w.suRun(h, suPerson())
+			suStopped(t, name, err, ceremony.StepSetPIN, "this run did not change the card", c.words, "if the card has 3 tries", suWayBack, suWayReset)
+			if h.tries(t) != c.tries {
+				t.Errorf("%d tries", h.tries(t))
+			}
+		})
 	}
 }
 
