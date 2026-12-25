@@ -254,7 +254,8 @@ func TestCloseRefusesASetUpWithSealedFilesThatItCannotTell(t *testing.T) {
 		w := suNew(t)
 		a := w.suOpen("daily", nil, []byte("one\n"))
 		w.write(a.ref.Path, "changed\n")
-		refused(t, w, a, a.ref.Path+" does not fit its name", "stopped at read-back, the card was not changed", "from a copy of the bundle")
+		refused(t, w, a, a.ref.Path+" does not fit its name", "stopped at read-back, the card was not changed", "from a copy of the bundle",
+			"only a reset of the card helps: it erases every OpenPGP key of the card", "raise admin_pin_generation in the card file before the next apply")
 	})
 }
 

@@ -148,8 +148,8 @@ func sealedRefusal(fsys fsx.FS, insp *history.Inspection, name string) error {
 	return refused(ReasonHistory, "the file %s does not fit its name: it is damaged or was changed, and no record can list it, so close does not settle the attempt. "+
 		"If the run said that it stopped at %s, the card was not changed: delete that file and close again. "+
 		"If not, the card may have the PIN of that file: take the file from a copy of the bundle. "+
-		"Without a good copy, move it out of the bundle, keep it and close; if the card then refuses its old Admin PIN and that file does not open, only a reset of the card helps",
-		jsonset.EscapeExact(found.unfit[0]), StepReadBack)
+		"Without a good copy, move it out of the bundle, keep it and close; if the card then refuses its old Admin PIN and that file does not open, only a reset of the card helps: %s",
+		jsonset.EscapeExact(found.unfit[0]), StepReadBack, resetWarning)
 }
 
 // setupLines are the lines of close for the stopped run of a set-up: what the closing record lists, and what the card holds.

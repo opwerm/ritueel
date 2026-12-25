@@ -26,7 +26,7 @@ func (f *closeFacts) loadLines() []string {
 		for _, old := range l.Replaces {
 			paths = append(paths, esc(old.Sealed.Path))
 		}
-		lines = append(lines, "the card may have held one of the older keys: until a load completes, keep these backups in GnuPG for old mail: "+
+		lines = append(lines, "the card may have held one of the older keys: keep these backups; after a load completes, only they read that old mail: "+
 			strings.Join(paths, ", "))
 	}
 	return lines

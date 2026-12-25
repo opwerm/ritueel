@@ -411,6 +411,11 @@ func TestALoadKeyRunReplacesAnOlderKey(t *testing.T) {
 		if done != nil || w.exists("history/"+p.Name) || h.sent(0x20) != verified || !strings.Contains(err.Error(), "keeps the old key") {
 			t.Errorf("%s: something was written or sent: %v", what, err)
 		}
+		// a reset would destroy the only thing that still reads the old mail, so it is not advised
+		if strings.Contains(err.Error(), "reset") || !strings.Contains(err.Error(), "keep this card as it is") ||
+			!strings.Contains(err.Error(), "or load another card") {
+			t.Errorf("%s: the advice is %v", what, err)
+		}
 		w.ldRestore(tree)
 	}
 	// a backup that is gone or changed fails the history, so no load is planned on it
@@ -453,6 +458,12 @@ func TestALoadKeyRunReplacesAnOlderKey(t *testing.T) {
 	verified, imports := foreign.sent(0x20), foreign.sent(0xDB)
 	p, done, err = w.ldRun(foreign, &ldAsk{backup: []string{second}, sealed: []string{suPass}})
 	cgRefused(t, "a foreign key", err, ceremony.ReasonSlotOccupied)
+	for _, word := range []string{"use another card", "may be the only one that reads your old mail", "erases every OpenPGP key of the card, the signing and authentication keys too",
+		"raise admin_pin_generation in the card file before the next apply"} {
+		if !strings.Contains(err.Error(), word) {
+			t.Errorf("a foreign key: the refusal does not say %q: %v", word, err)
+		}
+	}
 	if done != nil || len(p.CardLoad.Replaces) != 1 || foreign.sent(0x20) != verified || foreign.sent(0xDB) != imports || w.exists("history/"+p.Name) {
 		t.Errorf("something was written or sent: %v", err)
 	}
@@ -480,9 +491,22 @@ func (w *cgW) ldStopAtImport(h *suHand, a *ldAsk, delivered bool) {
 	if !errors.As(err, &stop) {
 		w.t.Fatalf("the load was not stopped: %v", err)
 	}
-	if said, _ := w.mkClose(p.Name); !strings.Contains(said, "may hold that key") {
+	said, _ := w.mkClose(p.Name)
+	if !strings.Contains(said, "may hold that key") {
 		w.t.Errorf("close says:\n%s", said)
 	}
+	const only = "keep these backups; after a load completes, only they read that old mail"
+	if len(p.CardLoad.Replaces) != 0 && !strings.Contains(said, only) {
+		w.t.Errorf("close does not say %q:\n%s", only, said)
+	}
+}
+
+func TestALoadKeyRunSaysWhatAResetCostsWhenTheCardDoesNotKeepTheTouch(t *testing.T) {
+	w, _ := ldNew(t)
+	h := w.ldCard(openpgpcardtest.Options{LoadLosesTouch: true, TouchStaysOff: true})
+	_, _, err := w.ldRun(h, ldPerson())
+	suStopped(t, "the touch is lost", err, ceremony.StepLoadCard, "does not keep the touch setting", "use another card",
+		"erases every OpenPGP key of the card, the signing and authentication keys too", "raise admin_pin_generation in the card file before the next apply")
 }
 
 // ldTakes runs the load with the answers, which must complete, ask for these backups in this order, and name these older keys, the newest first.

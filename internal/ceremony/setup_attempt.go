@@ -65,7 +65,13 @@ const (
 
 // wayToTries says how a card gets the tries of its Admin PIN back. ritueel does neither.
 const wayToTries = "while at least one try is left, the right Admin PIN used once with another tool (gpg or ykman) gives them back; " +
-	"if none is left or nobody knows the PIN, only a reset of the card's OpenPGP application helps, which erases its keys; ritueel does neither"
+	"if none is left or nobody knows the PIN, only a reset of the card's OpenPGP application helps, and ritueel does neither of the two; " +
+	"if you reset it, " + resetWarning
+
+// resetWarning is said wherever a reset of a card's OpenPGP application is named: what the reset destroys, and what the next apply needs after it. A
+// reset gives the card the factory PINs, and the history still says that it is set up.
+const resetWarning = "it erases every OpenPGP key of the card, the signing and authentication keys too; " +
+	"after it, raise admin_pin_generation in the card file before the next apply, or that apply sends the sealed PIN and spends a try"
 
 // setupProgress is what the run of a set-up knows it wrote, for the words of a stop.
 type setupProgress struct {

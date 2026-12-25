@@ -236,7 +236,8 @@ func (s *loadRun) stopLoad(step string, err error) error {
 		err = &BackendError{Reasons: []string{ReasonWrongPIN}, Msg: cause}
 	case errors.Is(err, daycard.ErrTouchLost):
 		cause = "the card does not keep the touch setting of the decryption slot, so its key may decrypt without a touch: " +
-			"do not rely on the card for that until a load completes; if it happens again, reset its OpenPGP application or use another card; " + cause
+			"do not rely on the card for that until a load completes; if it happens again, use another card; " +
+			"if you reset its OpenPGP application all the same, " + resetWarning + "; " + cause
 	case errors.Is(err, daycard.ErrOtherPrivateKey):
 		cause = "the backup holds another private key than the one of the certificate, and no PIN was sent; take the backup from an earlier commit, " +
 			"or raise encryption_generation in the root file, and apply makes a new key"

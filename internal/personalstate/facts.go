@@ -141,8 +141,8 @@ type Facts struct {
 	// there is none.
 	Encryption Encryption
 	Loads      map[CardID]CardLoaded
-	// named are the keys that the loads of each card named, the newest first: see [Facts.OlderOf].
-	named map[CardID][]files.LoadKey
+	// named are the keys that the loads of each serial named, the newest first: see [Facts.OlderOf].
+	named map[string][]files.LoadKey
 	// Open are the ceremony folders that hold an attempt that no record and no closing record settles.
 	Open []string
 	// End is the digest of the end of the chain, "" when there is no record, and Records their count. The end is a closing record when one

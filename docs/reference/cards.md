@@ -269,7 +269,7 @@ The card check above runs every six months, with a proof of life, between the ye
 - One ceremony uses one card. Of several due cards, the first by name is taken.
 - That card is taken even if you do not have it at hand; taking `openpgp` out of its card file leaves it out.
 
-A card has one Admin PIN for every bundle. A second bundle sees a due card whose PIN is not the factory one, and cannot tell it from a PIN set by hand. If you type the PIN from the first bundle's file there, the first copy goes stale: its next key ceremony spends a try. Keep one bundle for a card, or reset the card first.
+A card has one Admin PIN for every bundle. A second bundle sees a due card whose PIN is not the factory one, and cannot tell it from a PIN set by hand. If you type the PIN from the first bundle's file there, the first copy goes stale: its next key ceremony spends a try. Keep one bundle for a card, or reset the card first. A reset of the OpenPGP application erases every OpenPGP key of the card, the signing and authentication keys too. After one, raise `admin_pin_generation` in the bundle that had set the card up, before its next `apply`.
 
 ### The sealed file
 
@@ -332,7 +332,7 @@ A set-up that a higher generation asks for does not try PINs in turn. You say wh
 
 The user PIN keeps its floor of two tries. A refused PIN is not sent again in the same run. With fewer tries than a run needs, it is refused and nothing is sent.
 
-When the card refuses both PINs of a finish, one try is left, and ritueel sends nothing more. The right PIN, entered with another tool, gives the tries back. So does a reset, which also removes the keys.
+When the card refuses both PINs of a finish, one try is left, and ritueel sends nothing more. The right PIN, entered with another tool, gives the tries back. So does a reset, which erases every OpenPGP key of the card, the signing and authentication keys too. After a reset, raise `admin_pin_generation` before the next `apply`: without it that run sends the sealed PIN and spends a try.
 
 ### Refusals
 
@@ -356,7 +356,7 @@ At a key ceremony, a file that is lost or changed before the run fails the check
 
 The keys on the card still sign and decrypt with the user PIN. Nobody can make or replace a key there, change its touch setting, or unblock the user PIN. A reverted checkout or a lost stick can lose the file, so commit and back up after the set-up.
 
-The only way back is to reset the card's OpenPGP application. It destroys the three keys and the card data, and restores both factory PINs. PIV and FIDO2 should stay as they are; that is not yet checked. Then:
+The only way back is to reset the card's OpenPGP application. It destroys every OpenPGP key of the card, the signing and authentication keys too, and the card data, and restores both factory PINs. PIV and FIDO2 should stay as they are; that is not yet checked. Then:
 
 1. Raise `admin_pin_generation` and run `apply` until it has set the card up and [loaded the encryption key](#loading-the-encryption-key) from its backup ([record 0008](../decisions/0008-a-persons-own-key.md), rule 10).
 2. Revoke the signing and authentication subkeys, and bind new ones under new delegation names ([record 0008](../decisions/0008-a-persons-own-key.md), rule 14).
