@@ -1487,7 +1487,7 @@ func TestEveryRunClosesTheFolders(t *testing.T) {
 // of the order in the library is a change that a test sees.
 var pageOrder = []string{
 	"chain-broken", "fork", "record-off-chain", "record-not-canonical", "record-version-unknown", "record-invalid",
-	"transcript-digest", "file-digest", "file-missing", "file-unlisted", "trust-set-unlisted", "unfinished-ceremony",
+	"transcript-digest", "file-digest", "file-missing", "file-unlisted", "sealed-unlisted", "trust-set-unlisted", "unfinished-ceremony",
 	"anchor-unknown", "root-returns", "trust-sequence", "personal-set-invalid", "personal-set-continuity", "unexpected-name", "unexpected-file",
 }
 

@@ -151,7 +151,9 @@ type closedPlan struct {
 	// sequence is the trust sequence that the plan names, 0 when it names none, and fingerprint the OpenPGP fingerprint of its root, "" when it has none.
 	sequence    int64
 	fingerprint string
-	why         string
+	// setup is the member card_setup of the plan, nil when it is not the plan of a set-up.
+	setup *files.CardSetup
+	why   string
 }
 
 // wrongEntry is a known name of a ceremony folder that is not the kind of entry it should be. It is
@@ -195,6 +197,10 @@ type checker struct {
 	walkLimit  int
 	places     int // the places of trust sets noted so far: see noteListed
 	placeLimit int
+	// open, openEnd and openSetups are what [checker.openAttempts] read, once: open is nil before.
+	open       map[int64][]string
+	openEnd    string
+	openSetups map[string][]string // the card -> the open set-ups of it that seal a new file
 }
 
 // Check walks the history of the bundle at fsys and reports what it finds: the chain of the
@@ -326,6 +332,9 @@ func (ck *checker) run() error {
 		return err
 	}
 	if err := ck.unlistedFiles(); err != nil {
+		return err
+	}
+	if err := ck.sealedFiles(); err != nil {
 		return err
 	}
 	ck.flushWrong()
@@ -549,7 +558,10 @@ func (ck *checker) record(folder string) error {
 	if err := ck.noteRequests(rec); err != nil {
 		return err
 	}
-	return ck.listedFiles(&info, rec)
+	if err := ck.listedFiles(&info, rec); err != nil {
+		return err
+	}
+	return ck.setupRecord(folder, rec)
 }
 
 // listedFiles checks every file that a record lists, and notes the trust sets it lists. It keeps
@@ -844,10 +856,15 @@ func trustNumberFrom1(name string) (int64, bool) {
 //
 // An attempt that does not link is left out. Each file is read once here.
 func (ck *checker) openAttempts() (map[int64][]string, string, error) {
+	if ck.open != nil {
+		return ck.open, ck.openEnd, nil
+	}
 	out := map[int64][]string{}
+	setups := map[string][]string{}
 	end := ""
 	if ck.records > 0 {
 		if len(ck.ends) != 1 {
+			ck.open = out
 			return out, "", nil // a history with two ends, or none that can be read, has no end to plan against
 		}
 		end = ck.ends[0]
@@ -876,8 +893,16 @@ func (ck *checker) openAttempts() (map[int64][]string, string, error) {
 		if err != nil || p.Ceremony != folder || p.LastRecordSHA256 != end {
 			continue
 		}
+		if s := p.CardSetup; s != nil {
+			// a set-up writes no trust set, and one that finishes a file writes none either
+			if s.Finishes == nil && files.CheckSetupAttempt(a) == nil {
+				setups[s.Card] = append(setups[s.Card], folder)
+			}
+			continue
+		}
 		out[*p.TrustSequence] = append(out[*p.TrustSequence], folder)
 	}
+	ck.open, ck.openEnd, ck.openSetups = out, end, setups
 	return out, end, nil
 }
 
@@ -1204,7 +1229,10 @@ func (ck *checker) readPlanOfClosed(c, attemptDigest string) (closedPlan, error)
 	if perr != nil || p.Ceremony != c {
 		return closedPlan{why: "its plan cannot be read"}, nil
 	}
-	cp := closedPlan{last: p.LastRecordSHA256}
+	cp := closedPlan{last: p.LastRecordSHA256, setup: p.CardSetup}
+	if p.CardSetup != nil && files.CheckSetupAttempt(a) != nil {
+		return closedPlan{why: "its attempt names a root, and a set-up uses none"}, nil
+	}
 	if p.TrustSequence != nil {
 		cp.sequence = *p.TrustSequence
 	}
