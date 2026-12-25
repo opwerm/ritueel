@@ -416,38 +416,30 @@ func personText(p wanted.Person) string {
 // ReasonTestMarkUserID is the reason of a user ID whose test mark does not fit the key.
 const ReasonTestMarkUserID = "test-mark-user-id"
 
-// refuseTestMarkUserID holds one user ID that the key keeps, or that the wanted files give it, to the mark of the
-// key: every one of a test key ends its name " (TEST ONLY)", and none of any other key does.
+// refuseTestMarkUserID holds one user ID of the key, or one that the wanted files give it, to the mark of the key. The
+// name of every one of a test key ends " (TEST ONLY)". No user ID of any other key says "test only", in any spelling of
+// its case and at any place.
 func refuseTestMarkUserID(test bool, userID string) error {
 	switch {
-	case openpgp.HasTestMark(userID) == test:
-		return nil
-	case test:
-		return refuseAdoption(ReasonTestMarkUserID, "the root file marks a test key, and the name of the user ID %s does not end \" (TEST ONLY)\": make a throw-away key in your own OpenPGP program with the comment TEST ONLY, write the name with \" (TEST ONLY)\" at its end in ritueel.yaml and %s, and export that key; a user ID without the mark can also be retired", shownUserText(userID), wanted.UserIDsPath)
+	case test && !openpgp.HasTestMark(userID):
+		return refuseAdoption(ReasonTestMarkUserID, "the root file marks a test key, and the name of the user ID %s does not end \" (TEST ONLY)\": make a throw-away key in your own OpenPGP program with the comment TEST ONLY, write the name with \" (TEST ONLY)\" at its end in ritueel.yaml and %s, and export that key; retiring a user ID without the mark does not help", shownUserText(userID), wanted.UserIDsPath)
+	case !test && strings.Contains(strings.ToLower(userID), "test only"):
+		return refuseAdoption(ReasonTestMarkUserID, "the user ID %s says that the key is a test key, and the root file marks none: a throw-away key goes only into a test bundle (ritueel new --template personal --test-root), and retiring the user ID does not make the key a real one", shownUserText(userID))
 	}
-	return refuseAdoption(ReasonTestMarkUserID, "the name of the user ID %s ends \" (TEST ONLY)\", and the root file marks no test key: a marked key is a throw-away key and goes only into a test bundle (ritueel new --template personal --test-root); write the name without the mark, or retire that user ID", shownUserText(userID))
+	return nil
 }
 
-// refuseTestMarks holds each user ID that the certificate would keep to [refuseTestMarkUserID]: the live ones of the
-// key that the wanted files do not retire, and the ones that they add.
+// refuseTestMarks holds every user ID of the key, also a revoked one and one that the wanted files retire, and each one
+// that they add, to [refuseTestMarkUserID]: a key with user IDs of both kinds is refused, so that no key changes its
+// kind at the adoption.
 func refuseTestMarks(w adoptWanted, b openpgp.ForeignBasis) error {
 	at := make(map[string]int, len(b.UserIDs))
-	retired := map[string]bool{}
+	texts := make([]string, 0, len(b.UserIDs))
 	for i, u := range b.UserIDs {
 		at[u.Text] = i
+		texts = append(texts, u.Text)
 	}
-	for _, u := range w.Users {
-		if u.Retire {
-			retired[openpgp.NewIdentity{Name: u.Name, Address: u.Address}.Text()] = true
-		}
-	}
-	kept := addedUserIDs(w, at)
-	for _, u := range b.UserIDs {
-		if !u.Revoked && !retired[u.Text] {
-			kept = append(kept, u.Text)
-		}
-	}
-	for _, text := range kept {
+	for _, text := range append(texts, addedUserIDs(w, at)...) {
 		if err := refuseTestMarkUserID(w.Test, text); err != nil {
 			return err
 		}
