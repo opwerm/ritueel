@@ -1,0 +1,112 @@
+package openpgp
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"io"
+	"time"
+
+	"ritueel.id/ritueel/internal/pki"
+)
+
+// This file binds an encryption subkey under the primary of an adopted key (record 0008, rules 7 and 10). The binding
+// has the key flags 0x0C and no back-signature, since a key that cannot sign makes none. It is apart from the bindings
+// of the hand-off contract ([BindSubkey] and [BindAdoptedSubkey]), which know a key that signs and one that
+// authenticates, and [VerifyBinding] refuses it.
+
+// BindAdoptedEncryptionSubkey binds sub under the primary of an adopted key, at the ceremony time at. The binding (type
+// 0x18) has in its hashed area the creation time, the key flags 0x0C, the key expiration time marked critical and the
+// issuer fingerprint, and in its unhashed area the issuer key ID and nothing else. The subkey ends 13 calendar months
+// after the ceremony, as every subkey does. An encryption subkey that the certificate has already stays.
+//
+// It refuses with an [ErrParams] a nil issuer, a nil or zero subkey, a ceremony time that the signing for an adopted key
+// refuses or that is before the creation of the subkey; with an [ErrRequest] a key that the certificate already has as a
+// subkey; and with an [ErrAdoptionLimit] a subkey that the certificate has no room for. All of this is refused before
+// the signer is asked. The signer is asked once, and nothing is returned with an error. The result is merged with
+// [MergeBindings].
+func BindAdoptedEncryptionSubkey(rnd io.Reader, a *AdoptedIssuer, sub *EncryptionSubkey, at time.Time) (*AdoptedBinding, error) {
+	if a == nil || a.ident == nil {
+		return nil, fail(ErrParams, "there is no issuer")
+	}
+	if sub == nil || sub.k == nil {
+		return nil, fail(ErrParams, "there is no subkey")
+	}
+	if err := checkSigTime(&a.snap, at); err != nil {
+		return nil, err
+	}
+	if sub.k.created.After(at) {
+		return nil, fail(ErrParams, "the subkey was created after the ceremony time")
+	}
+	ends, err := pki.AddMonths(at, pki.IntermediateValidityMonths)
+	if err != nil {
+		return nil, fail(ErrParams, "the ceremony time does not take %d months: %v", pki.IntermediateValidityMonths, err)
+	}
+	life, err := lifetime("the expiry of the subkey", sub.k.created, ends, at)
+	if err != nil {
+		return nil, err
+	}
+	if hasKey(&a.snap, sub.k) {
+		return nil, fail(ErrRequest, "the certificate already has this key as a subkey")
+	}
+	prep := &preparedBinding{
+		primary: a.ident, sub: sub.k, subkey: bytes.Clone(sub.k.packet), at: at, flag: flagEncrypt, life: life,
+		spec: sigSpec{
+			sigType: sigSubkeyBinding,
+			hashed: []subpacket{
+				{typ: spCreationTime, data: u32(unixU32(at))},
+				{typ: spKeyFlags, data: []byte{flagEncrypt}},
+				{typ: spKeyExpiration, critical: true, data: u32(life)},
+				a.ident.issuerFingerprint(),
+			},
+			unhashed: []subpacket{a.ident.issuerKeyID()},
+			data:     [][]byte{hashPrefix(a.ident.body), hashPrefix(sub.k.body)},
+		},
+	}
+	tbs, err := sigTBS(prep.spec, a.snap.body[5])
+	if err != nil {
+		return nil, err
+	}
+	if err := checkBindingRoom(&a.snap, prep, nil, tbs); err != nil {
+		return nil, err
+	}
+	body, err := a.sign(rnd, prep.spec)
+	if err != nil {
+		return nil, err
+	}
+	pkt, err := prep.finishEncryption(body)
+	if err != nil {
+		return nil, err
+	}
+	if got, err := tbsOfPacket(prep.spec.data, body); err != nil || !bytes.Equal(got, tbs) {
+		return nil, fail(ErrSignature, "the binding does not hash the bytes that were built for it")
+	}
+	return &AdoptedBinding{
+		signed:     signed{sig: pkt, planned: sha256.Sum256(tbs)},
+		primary:    bytes.Clone(a.ident.packet),
+		sub:        sub.k,
+		flag:       flagEncrypt,
+		capability: "encrypt",
+		at:         at.UTC(),
+		ends:       ends,
+	}, nil
+}
+
+// finishEncryption is [preparedBinding.finish] for an encryption subkey: the binding verifies with the primary, has no
+// embedded signature and says what the specification says.
+func (p *preparedBinding) finishEncryption(body []byte) ([]byte, error) {
+	pkt := wrap(tagSignature, body)
+	sig, err := readBack(pkt, p.primary)
+	if err != nil {
+		return nil, err
+	}
+	if err := p.primary.pk.VerifyKeySignature(p.sub.pk, sig); err != nil {
+		return nil, fail(ErrSignature, "the binding does not verify: %v", err)
+	}
+	if sig.SigType != sigSubkeyBinding || !sig.CreationTime.Equal(p.at) || sig.EmbeddedSignature != nil ||
+		sig.KeyLifetimeSecs == nil || *sig.KeyLifetimeSecs != p.life ||
+		!sig.FlagsValid || !sig.FlagEncryptCommunications || !sig.FlagEncryptStorage ||
+		sig.FlagCertify || sig.FlagSign || sig.FlagAuthenticate || sig.FlagSplitKey || sig.FlagGroupKey {
+		return nil, fail(ErrSignature, "the binding does not read back as it was built")
+	}
+	return pkt, nil
+}

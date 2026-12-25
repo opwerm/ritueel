@@ -28,8 +28,8 @@ type AdoptedBindParams struct {
 	Capability string
 }
 
-// AdoptedBinding is a new subkey of an adopted key with its binding, as [BindAdoptedSubkey] made it and as
-// [MergeBindings] takes it. The zero value holds nothing and is refused by the merge.
+// AdoptedBinding is a new subkey of an adopted key with its binding, as [BindAdoptedSubkey] or
+// [BindAdoptedEncryptionSubkey] made it and as [MergeBindings] takes it. The zero value holds nothing and is refused by the merge.
 type AdoptedBinding struct {
 	signed
 	primary    []byte // the public key packet of the primary that made it
@@ -56,7 +56,7 @@ func (b *AdoptedBinding) Fingerprint() string {
 	return hex.EncodeToString(b.sub.fp)
 }
 
-// Capability is "sign" or "authenticate". It is empty for a nil or zero value.
+// Capability is "sign", "authenticate" or "encrypt". It is empty for a nil or zero value.
 func (b *AdoptedBinding) Capability() string {
 	if b == nil {
 		return ""
@@ -198,7 +198,7 @@ func planAdopted(ident *key, s *fkSnapshot, p AdoptedBindParams) (*adoptedPlan, 
 	if err != nil {
 		return nil, err
 	}
-	if err := checkBindingRoom(s, prep, back, tbs); err != nil {
+	if err := checkBindingRoom(s, prep, &back, tbs); err != nil {
 		return nil, err
 	}
 	return &adoptedPlan{prep: prep, ends: ends, tbs: tbs}, nil
@@ -222,22 +222,27 @@ func hasKey(s *fkSnapshot, sub *key) bool {
 }
 
 // checkBindingRoom holds the certificate with one new subkey to the limits of the reader that reads it back, so that
-// what is signed can be merged. The charges are those of the reader: a binding costs four verifications and three
-// passes over what it hashes, and its back-signature two passes (see [certHashCharge]).
-func checkBindingRoom(s *fkSnapshot, p *preparedBinding, back sigAreas, tbs []byte) error {
+// what is signed can be merged. The charges are those of the reader: a binding costs three verifications and three
+// passes over what it hashes, and its back-signature one verification and two passes (see [certHashCharge]). An
+// encryption subkey has no back-signature, and back is nil for it.
+func checkBindingRoom(s *fkSnapshot, p *preparedBinding, back *sigAreas, tbs []byte) error {
 	if len(s.subkeys) >= MaxForeignSubkeys {
 		return fail(ErrAdoptionLimit, "the certificate would have more than MaxForeignSubkeys (%d) subkeys", MaxForeignSubkeys)
 	}
-	backHashed := len(back.fields) + 6
-	for _, d := range p.spec.data {
-		backHashed += len(d)
+	verifs, hashed := 3, 3*int64(len(tbs))
+	if back != nil {
+		backHashed := len(back.fields) + 6
+		for _, d := range p.spec.data {
+			backHashed += len(d)
+		}
+		verifs, hashed = verifs+1, hashed+2*int64(backHashed)
 	}
 	return checkGrowth(s, certGrowth{
 		packets: 2,
 		size:    len(wrap(tagSubkey, p.sub.body)) + sigPacketBound(p.spec, s.body[5]),
 		sigs:    1,
-		verifs:  4,
-		hashed:  3*int64(len(tbs)) + 2*int64(backHashed),
+		verifs:  verifs,
+		hashed:  hashed,
 	})
 }
 

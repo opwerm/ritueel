@@ -211,8 +211,8 @@ func TestSQVVerifyRefusesAChangedMessageAnUnrelatedKeyAndARevokedKey(t *testing.
 	}
 }
 
-// The machine holds real cards and key daemons: the helpers of this package name no tool but gpgv and
-// sqv, and never gpg itself.
+// The machine holds real cards and key daemons: the helpers that check a signature name no tool but gpgv and
+// sqv, and never gpg itself. Only [verifier.GPGHome] starts gpg, in a home of its own with no card daemon.
 func TestTheHelpersNameNoToolButGpgvAndSqv(t *testing.T) {
 	re := regexp.MustCompile(`Require\(t, "([^"]*)"\)`)
 	for file, want := range map[string]string{"gpg.go": "gpgv", "sqv.go": "sqv"} {
