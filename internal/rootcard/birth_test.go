@@ -2,6 +2,8 @@ package rootcard
 
 import (
 	"crypto/x509"
+	"encoding/base64"
+	"encoding/pem"
 	"errors"
 	"slices"
 	"strings"
@@ -168,6 +170,12 @@ func TestDeleteOfAHalfBornKey(t *testing.T) {
 	wantError(t, err, ErrBundleKey, Unchanged, false, -1)
 	_, err = c.DeleteHalfBorn(ctx, "83", first.SPKI, nil, oldKey)
 	wantError(t, err, ErrOptions, Unchanged, false, -1)
+	// An entry that cannot be read may be that key in another form.
+	text := pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: first.SPKI})
+	for _, held := range [][]byte{nil, text, []byte(base64.StdEncoding.EncodeToString(first.SPKI))} {
+		_, err = c.DeleteHalfBorn(ctx, "83", first.SPKI, [][]byte{other, held}, oldKey)
+		wantError(t, err, ErrOptions, Unchanged, false, -1)
+	}
 	if b.received(yubikeytest.AnyCommand) != asked || b.received(yubikeytest.DeleteKey) != 0 {
 		t.Fatal("a delete reached the card")
 	}
@@ -273,7 +281,11 @@ func TestNoTouchAndAWrongKeyAtABirth(t *testing.T) {
 	wantError(t, err, ErrSentBefore, Unchanged, false, -1)
 	_, err = c.WritePlaceholder(ctx, oldKey)
 	wantError(t, err, ErrSentBefore, Unchanged, false, -1)
-	_, err = c.DeleteHalfBorn(ctx, "83", []byte("x"), [][]byte{}, badKey)
+	some, err := x509.MarshalPKIXPublicKey(attesttest.P384(t).Public())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = c.DeleteHalfBorn(ctx, "83", some, [][]byte{}, badKey)
 	wantError(t, err, ErrSentBefore, Unchanged, false, -1)
 	if b.received(yubikeytest.Authenticate) != asked || b.received(yubikeytest.GenerateKey)+b.received(yubikeytest.PutData) != 0 {
 		t.Error("a refused key was sent again, or something was written")

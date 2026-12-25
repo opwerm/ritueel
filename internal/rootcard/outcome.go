@@ -32,6 +32,8 @@ var (
 	ErrTriesLow = errors.New("rootcard: the card has fewer than three tries left, and nothing was sent")
 	// ErrSentBefore marks a value that this run has sent already. It is not sent again.
 	ErrSentBefore = errors.New("rootcard: this value was sent before in this run, and is not sent again")
+	// ErrPUKForm marks two PUK values that no change can use. Nothing was sent.
+	ErrPUKForm = errors.New("rootcard: the new PUK is not 6 to 8 printable characters, is the factory value or is the current one, or the current one has a wrong length")
 	// ErrFactoryPIN marks a typed factory PIN. It is not sent.
 	ErrFactoryPIN = errors.New("rootcard: the factory PIN is not sent")
 	// ErrNeither marks a card that takes neither of two values.

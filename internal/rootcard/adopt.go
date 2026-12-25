@@ -1,10 +1,12 @@
 package rootcard
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/binary"
 	"errors"
+	"slices"
 	"time"
 
 	"atoom.id/key/yubikey"
@@ -167,8 +169,25 @@ const (
 	FoundNeither
 )
 
+// factoryPUK is the PUK that every card is made with.
+var factoryPUK = []byte("12345678")
+
+// pukFits says whether the driver takes a change of the PUK from current to next.
+func pukFits(next, current []byte) bool {
+	const shortest, longest = 6, 8
+	if len(next) < shortest || len(next) > longest || len(current) < shortest || len(current) > longest ||
+		bytes.Equal(next, current) || bytes.Equal(next, factoryPUK) || current[len(current)-1] == 0xFF {
+		return false
+	}
+	return !slices.ContainsFunc(next, func(b byte) bool { return b < 0x20 || b > 0x7E })
+}
+
 // ResumePUK finds out what a stopped change of the PUK from current to next left, and finishes it. It needs three
 // tries at its start and sends each value once: next first, as a proof, then current as a change to next.
+//
+// The proof can cost a try, and with fewer than three tries this package sends no PUK. So everything that would stop
+// the change after the proof is refused before it: values that no change can use ([ErrPUKForm]), and a current value
+// that this run has sent ([ErrSentBefore]). Close the card and open it again to finish a change of the same run.
 //
 // A card that has next takes the proof, and current is not sent. A card that has current counts the proof as one
 // wrong try and gets all tries back with the change. The Outcome is of this call alone.
@@ -177,6 +196,12 @@ func (c *Card) ResumePUK(ctx context.Context, next, current []byte) (Found, Outc
 	if err := c.pukTries(ctx, op); err != nil {
 		return FoundUnknown, Unchanged, err
 	}
+	if !pukFits(next, current) {
+		return FoundUnknown, Unchanged, refused(op, ErrPUKForm)
+	}
+	if c.wasSent(kindPUK, current) {
+		return FoundUnknown, Unchanged, refused(op, ErrSentBefore)
+	}
 	state, proof := c.checkPUK(ctx, next)
 	switch state {
 	case PUKProven:
@@ -184,7 +209,6 @@ func (c *Card) ResumePUK(ctx context.Context, next, current []byte) (Found, Outc
 	case PUKUnknown:
 		return FoundUnknown, Unchanged, proof
 	}
-	// Only now is current needed: a run that sent it before can still learn that the card has next.
 	out, err := c.changePUK(ctx, current, next)
 	if err == nil {
 		return FoundCurrent, out, nil
