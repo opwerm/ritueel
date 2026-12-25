@@ -121,8 +121,8 @@ func (k *EncryptionKey) check() error {
 	return nil
 }
 
-// The JSON form of the content. The scalar is a slice, which is cleared. The block is a string, which cannot be: it, and
-// the buffers of the JSON packages, are copies that stay in memory.
+// The JSON form of the content. The scalar arrives as a slice, which is cleared. The block is a string, which cannot be.
+// Both also pass through strings and buffers of the JSON packages: those copies stay in memory.
 type encryptionKeyJSON struct {
 	Version     int    `json:"version"`
 	Type        string `json:"type"`
@@ -165,7 +165,7 @@ func (k *EncryptionKey) encode() ([]byte, error) {
 // values that [EncryptionKey.check] takes.
 func parseEncryptionKey(data []byte) (*EncryptionKey, error) {
 	var j encryptionKeyJSON
-	// The scalar is cleared on every refusal, this one and those below.
+	// Once the reader has handed the scalar over, every refusal clears it. Copies inside the reader stay.
 	if err := parseSealed(ErrBackupFile, data, EncryptionKeyVersion, maxEncryptionKeyContent, &j); err != nil {
 		clear(j.SecretKey)
 		return nil, err
@@ -228,6 +228,9 @@ func SealEncryptionKey(pass []byte, k *EncryptionKey) ([]byte, error) {
 // is the one that the caller expects, for example [EncryptionKeyOf], and whether the certificate of the bundle holds the
 // subkey; it may not be nil. When check refuses, the content is wiped and its error is returned. A passphrase that does
 // not open the file is an [ErrWrongPassphrase]; everything else that is wrong with the file is an [ErrBackupFile].
+//
+// It is given no path: the caller holds the name to the bytes with [CheckEncryptionKeyPath] first. [EncryptionKeyOf] does
+// not look at the certificate, so a check of the caller adds that, except when a stopped run is finished.
 func OpenEncryptionKey(pass, file []byte, check func(*EncryptionKey) error) (*EncryptionKey, error) {
 	if check == nil {
 		return nil, refuse(ErrParams, "there is no check of the content")
