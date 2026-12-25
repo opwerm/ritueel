@@ -131,8 +131,10 @@ func TestAReadOnlySessionRefusesEveryWriteBeforeTheTransport(t *testing.T) {
 			_, err := s.GenerateKey(SlotSignature, Ed25519, GenerateOptions{Overwrite: &[20]byte{}})
 			return err
 		},
-		"metadata": func() error { return s.WriteKeyMetadata(SlotSignature, testFingerprint, testTime) },
-		"touch":    func() error { return s.SetTouch(SlotSignature, TouchOn, TouchOptions{}) },
+		"metadata": func() error {
+			return s.WriteKeyMetadata(SlotSignature, testFingerprint, testTime, MetadataOptions{})
+		},
+		"touch": func() error { return s.SetTouch(SlotSignature, TouchOn, TouchOptions{}) },
 		"touch fixed": func() error {
 			return s.SetTouch(SlotSignature, TouchFixed, TouchOptions{Permanent: true})
 		},
@@ -425,7 +427,7 @@ func TestLifeOfEveryKind(t *testing.T) {
 			if key.Algorithm != g.algorithm || read.Algorithm != g.algorithm || !bytes.Equal(read.Bytes, key.Bytes) {
 				t.Fatalf("%v and %v", key, read)
 			}
-			must(t, s.WriteKeyMetadata(g.slot, testFingerprint, testTime))
+			must(t, s.WriteKeyMetadata(g.slot, testFingerprint, testTime, MetadataOptions{}))
 			must(t, s.SetTouch(g.slot, TouchOff, TouchOptions{}))
 			keys, err := s.KeySlots()
 			must(t, err)
@@ -576,11 +578,11 @@ func TestArgumentsThatNoMethodTakes(t *testing.T) {
 		"X25519 to sign":         gen(SlotAuthentication, X25519),
 		"Ed25519 to decrypt":     gen(SlotDecryption, Ed25519),
 		"no algorithm":           gen(SlotSignature, 0),
-		"no fingerprint":         s.WriteKeyMetadata(SlotSignature, [20]byte{}, testTime),
-		"no time":                s.WriteKeyMetadata(SlotSignature, testFingerprint, time.Time{}),
-		"a time after 2106":      s.WriteKeyMetadata(SlotSignature, testFingerprint, time.Date(2107, 1, 1, 0, 0, 0, 0, time.UTC)),
-		"a fraction of a second": s.WriteKeyMetadata(SlotSignature, testFingerprint, testTime.Add(time.Millisecond)),
-		"metadata of slot 4":     s.WriteKeyMetadata(Slot(4), testFingerprint, testTime),
+		"no fingerprint":         s.WriteKeyMetadata(SlotSignature, [20]byte{}, testTime, MetadataOptions{}),
+		"no time":                s.WriteKeyMetadata(SlotSignature, testFingerprint, time.Time{}, MetadataOptions{}),
+		"a time after 2106":      s.WriteKeyMetadata(SlotSignature, testFingerprint, time.Date(2107, 1, 1, 0, 0, 0, 0, time.UTC), MetadataOptions{}),
+		"a fraction of a second": s.WriteKeyMetadata(SlotSignature, testFingerprint, testTime.Add(time.Millisecond), MetadataOptions{}),
+		"metadata of slot 4":     s.WriteKeyMetadata(Slot(4), testFingerprint, testTime, MetadataOptions{}),
 		"fixed without naming":   s.SetTouch(SlotSignature, TouchFixed, TouchOptions{}),
 		"cached fixed likewise":  s.SetTouch(SlotSignature, TouchCachedFixed, TouchOptions{}),
 		"no touch setting":       s.SetTouch(SlotSignature, TouchNotReported, TouchOptions{Permanent: true}),
@@ -633,8 +635,8 @@ func TestAGenerationWithoutTheAdminPINWritesNothing(t *testing.T) {
 // and with the fingerprint that the slot shows when it is not.
 func TestAStopAtEachStepOfAGeneration(t *testing.T) {
 	// 1 the data for the slots, 2 the data for the attributes, 3 the attributes, 4 the data again,
-	// 5 the generation, 6 the read back.
-	const steps = 6
+	// 5 the generation.
+	const steps = 5
 	for _, delivered := range []bool{false, true} {
 		for at := 1; at <= steps; at++ {
 			name := fmt.Sprintf("exchange %d, delivered %v", at, delivered)
@@ -647,7 +649,7 @@ func TestAStopAtEachStepOfAGeneration(t *testing.T) {
 				t.Fatalf("%s: %v", name, err)
 			}
 			attributesWritten := at > 3 || (at == 3 && delivered)
-			made := at > 5 || (at == 5 && delivered)
+			made := at == 5 && delivered
 			// The error says what may have happened from the first write on.
 			if says := strings.Contains(err.Error(), "may") || strings.Contains(err.Error(), "was") || strings.Contains(err.Error(), "were"); says != (at >= 3) {
 				t.Errorf("%s: %v", name, err)
@@ -683,17 +685,26 @@ func TestAStopAtEachStepOfAGeneration(t *testing.T) {
 	}
 }
 
-func TestAKeyThatDoesNotReadBackIsAnError(t *testing.T) {
+// The generation is the last exchange, so a read that fails after it cannot lose the public key.
+func TestAGenerationReturnsTheKeyBeforeAnythingElseIsAsked(t *testing.T) {
 	c := openpgpcardtest.New(openpgpcardtest.Options{})
 	s, tr := ready(t, c)
+	reads := 0
 	tr.alter = func(command, answer []byte) []byte {
 		if bytes.HasPrefix(command, []byte{0x00, 0x47, 0x81}) {
+			reads++
 			answer[len(answer)-3] ^= 1
 		}
 		return answer
 	}
-	if _, err := s.GenerateKey(SlotSignature, Ed25519, GenerateOptions{}); !errors.Is(err, ErrReadBack) {
-		t.Error(err)
+	key, err := s.GenerateKey(SlotSignature, Ed25519, GenerateOptions{})
+	must(t, err)
+	if reads != 0 || !bytes.Equal(key.Bytes, c.Public(openpgpcardtest.Signature).(ed25519.PublicKey)) {
+		t.Errorf("%d reads after the birth", reads)
+	}
+	// The caller finds the difference.
+	if read, err := s.PublicKey(SlotSignature); err != nil || bytes.Equal(read.Bytes, key.Bytes) {
+		t.Errorf("the read shows the same key: %v", err)
 	}
 }
 
@@ -704,7 +715,7 @@ func TestWritesThatDoNotReadBackAreErrors(t *testing.T) {
 	// card that never sees it.
 	tr.alter = nil
 	tr.Transport = &deafToWrites{tr.Transport}
-	if err := s.WriteKeyMetadata(SlotSignature, testFingerprint, testTime); !errors.Is(err, ErrReadBack) {
+	if err := s.WriteKeyMetadata(SlotSignature, testFingerprint, testTime, MetadataOptions{}); !errors.Is(err, ErrReadBack) {
 		t.Error(err)
 	}
 	if err := s.SetTouch(SlotSignature, TouchOn, TouchOptions{}); !errors.Is(err, ErrReadBack) {
@@ -734,8 +745,12 @@ func TestALostWriteSaysWhatMayHaveHappened(t *testing.T) {
 		call func(*Session) error
 		says string
 	}{
-		"fingerprint": {1, func(s *Session) error { return s.WriteKeyMetadata(SlotSignature, testFingerprint, testTime) }, "out of step"},
-		"time":        {2, func(s *Session) error { return s.WriteKeyMetadata(SlotSignature, testFingerprint, testTime) }, "out of step"},
+		"fingerprint": {2, func(s *Session) error {
+			return s.WriteKeyMetadata(SlotSignature, testFingerprint, testTime, MetadataOptions{})
+		}, "out of step"},
+		"time": {3, func(s *Session) error {
+			return s.WriteKeyMetadata(SlotSignature, testFingerprint, testTime, MetadataOptions{})
+		}, "out of step"},
 		"touch":       {1, func(s *Session) error { return s.SetTouch(SlotSignature, TouchOn, TouchOptions{}) }, "may have changed"},
 		"sign":        {2, func(s *Session) error { return second(s.Sign(make([]byte, 48))) }, "counter may have gone up"},
 		"attest":      {1, func(s *Session) error { return second(s.Attest(SlotSignature)) }, "may have been overwritten"},
@@ -749,6 +764,40 @@ func TestALostWriteSaysWhatMayHaveHappened(t *testing.T) {
 		var lost *LostError
 		if !errors.As(err, &lost) || !strings.Contains(err.Error(), tc.says) || !s.Dead() {
 			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// A fingerprint is written over another one only when the caller names that one, and over none only when the caller
+// says so.
+func TestAFingerprintIsReplacedOnlyWhenItIsNamed(t *testing.T) {
+	old, other := [20]byte{0xAA}, [20]byte{0xBB}
+	for name, tc := range map[string]struct {
+		shows, named [20]byte
+		written      bool
+	}{
+		"none, and none is named":           {written: true},
+		"one, and it is named":              {shows: old, named: old, written: true},
+		"one, and none is named":            {shows: old},
+		"one, and another is named":         {shows: old, named: other},
+		"none, and one is named":            {named: old},
+		"one, and the new one is the named": {shows: old, named: testFingerprint},
+	} {
+		c := openpgpcardtest.New(openpgpcardtest.Options{})
+		c.SetKey(openpgpcardtest.Authentication, openpgpcardtest.Key{Fingerprint: tc.shows})
+		s, _ := ready(t, c)
+		n := writes(c)
+		err := s.WriteKeyMetadata(SlotAuthentication, testFingerprint, testTime, MetadataOptions{Replaces: tc.named})
+		keys, readErr := s.KeySlots()
+		must(t, readErr)
+		if tc.written {
+			if err != nil || keys[2].Fingerprint != testFingerprint {
+				t.Errorf("%s: %v", name, err)
+			}
+			continue
+		}
+		if !errors.Is(err, ErrOtherFingerprint) || writes(c) != n || keys[2].Fingerprint != tc.shows {
+			t.Errorf("%s: %v, %d writes", name, err, writes(c)-n)
 		}
 	}
 }

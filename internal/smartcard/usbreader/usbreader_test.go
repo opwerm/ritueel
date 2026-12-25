@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -219,6 +220,47 @@ func TestNoCardAtThePort(t *testing.T) {
 	m.untouched(otherPort)
 	if len(m.opened) != 0 {
 		t.Errorf("%v was opened", m.opened)
+	}
+}
+
+// The list names the ports of the maker's readers from the tree, and touches no device.
+func TestListOpensNothing(t *testing.T) {
+	m := newMachine(t)
+	if ports, err := m.system().list(); err != nil || len(ports) != 0 {
+		t.Errorf("an empty machine: %v, %v", ports, err)
+	}
+	const foreign = "1-3"
+	for _, port := range []string{chosenPort, otherPort, foreign} {
+		m.plug(port, openpgpcardtest.Options{}, usbccidtest.Spec{})
+	}
+	m.write("1-1", "03") // a keyboard of the maker
+	for port, number := range map[string]string{chosenPort: "9", otherPort: "8", "1-1": "7"} {
+		for name, value := range map[string]string{"idVendor": "1050", "devnum": number} {
+			if err := os.WriteFile(filepath.Join(m.sysfs, port, name), []byte(value+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	ports, err := m.system().list()
+	if err != nil || !slices.Equal(ports, []string{otherPort, chosenPort}) {
+		t.Errorf("%v, %v", ports, err)
+	}
+	for _, port := range []string{chosenPort, otherPort, foreign} {
+		m.untouched(port)
+	}
+	if len(m.opened) != 0 {
+		t.Errorf("%v was opened", m.opened)
+	}
+
+	// A scan that gives more than was asked for is not believed.
+	s := m.system()
+	s.discover = func(usbccid.Filter) ([]usbccid.Candidate, error) { return m.system().discover(usbccid.Filter{}) }
+	if ports, err := s.list(); err != nil || !slices.Equal(ports, []string{otherPort, chosenPort}) {
+		t.Errorf("%v, %v", ports, err)
+	}
+	m.sysfs = filepath.Join(m.sysfs, "missing")
+	if _, err := m.system().list(); err == nil || errors.Is(err, ErrUnplugged) {
+		t.Errorf("a tree that cannot be read: %v", err)
 	}
 }
 

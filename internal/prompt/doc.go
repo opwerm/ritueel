@@ -1,5 +1,7 @@
 // Package prompt asks a person for a passphrase at a terminal, with the echo off, and gives it to
-// the software key store as a [software.PassphraseSource].
+// the software key store as a [software.PassphraseSource]. It asks for a PIN of a card in the same way
+// ([Source.PIN]). What this comment says of a passphrase holds for a PIN, except that a PIN has no way
+// for a script at all: no descriptor, flag, environment variable or file gives one.
 //
 // The package reads nothing but a terminal. A passphrase is not an argument, a flag or an
 // environment variable (record 0002, rule 3); the way for a script is the descriptor source of

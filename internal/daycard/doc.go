@@ -1,0 +1,57 @@
+// Package daycard is what a ceremony does at a person's day-to-day card: it checks the card, unlocks it, makes a
+// signing key and an authentication key on it (record 0008, rules 9 and 13), and signs with the keys that it just
+// made. It works on one open session of package openpgpapp, through the interface [Session], so that a ceremony is
+// tested with the model card of package openpgpcardtest. It opens no device, asks no person and writes no file: the
+// caller does.
+//
+// # The order
+//
+//	c := daycard.New(session)
+//	defer c.Done()
+//	state, err := c.Check(serial)        // reads only
+//	err = c.Unlock(userPIN, adminPIN)    // spends no last try
+//	key, err := c.Bear(daycard.Birth{…}) // once for each key
+//	signer, err := c.Signer(key)         // sends nothing
+//	back, err := signer.Sign(digest)     // once for each primary key
+//
+// A call out of this order is [ErrOrder]. An error of [Card.Unlock], of [Card.Bear] or of [Signer.Sign] ends the
+// card: every later call but [Card.Done] is [ErrEnded] and sends nothing. Nothing is ever sent a second time to
+// repair a failure (record 0003, rule 20; record 0005, rule 10). A second run opens the card again, reads with Check
+// what it holds, and the caller decides.
+//
+// # The journal
+//
+// [Birth.Born] is called with the new public key before anything else is sent to the card, so that a card that is
+// pulled out after the birth leaves a key that the journal knows. Its line therefore means "born, not yet
+// confirmed". Bear then reads the slot again, and writes the fingerprint only when the slot shows the key that was
+// just made.
+//
+// # What a slot holds after a stop
+//
+// The error of Bear is a [*StopError], and [StopError.Left] says what the slot may hold now. Three states need care:
+//
+//   - [LeftUnsure]: a key may be there that the caller was never told of, so it is in no journal.
+//   - [LeftUnfinished]: a new key is there, and the slot may still show the fingerprint and the time of the key that
+//     it replaced. The fingerprint that a slot shows is therefore no proof of which key is in it, and Check says so
+//     in [Slot.FingerprintMismatch].
+//   - [LeftAnotherKey]: the slot does not show the key that is in the journal.
+//
+// So a key is replaced only when the caller names both the fingerprint and the public key ([Replaced]), and the
+// public key comes from the journal or the bundle, never from Check. For the key that is in no journal there is a
+// member of its own, [Replaced.DestroyKeyInNoJournal].
+//
+// # What it does not do
+//
+// It never imports a key, resets the application, changes a PIN, touches the decryption slot or makes a touch
+// setting that cannot be undone, and it never signs with a key that the card held before. It does not judge the
+// attestation: that a key was born on this card is known only after package internal/handoff/evidence has verified
+// it. The serial number that Check compares is the device's own claim.
+//
+// # The PINs
+//
+// A PIN comes as an [apdu.Secret] and belongs to the card from Unlock on. The Admin PIN is wiped when Unlock ends.
+// The user PIN stays in memory until Done or the first failure, because a card can be set to want it again after a
+// signature, and the attestation of a second key and each signature need it. So the caller defers Done, which also
+// covers a panic. The memory is not locked: the system may write it to swap or to a core file, and a wipe does not
+// reach a copy that was made that way. No error and no text of this package holds a PIN or its length.
+package daycard
