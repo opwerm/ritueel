@@ -28,12 +28,12 @@ A server card works like a small do-it-yourself HSM, but it is an ordinary card,
 |---|---|---|
 | `want/cards/NAME.yaml` | A person | The card file: one for each card this bundle uses, of any of the four kinds. It holds the card's serial and kind, the applications the bundle uses, and the rows of other bundles that the card declares. |
 | `cards/NAME.yaml` (proposed path, under `seen/`; the folder name is decided, [record 0006](../decisions/0006-bundle-history-and-trust-files.md), rule 37) | ritueel | The map of one card: every slot of its PIV, OpenPGP and FIDO2 applications and what it is used for. |
-| `sealed/cards/NAME-<8 hex>.age` | ritueel | This bundle's own copy of the card's secrets ([the sealed file](#the-sealed-file)): the management key and PUK, and on a day-to-day or rehearsal card the OpenPGP Admin PIN. A root card's is sealed to the recipients of the key files, another card's under a passphrase ([record 0003](../decisions/0003-root-cards.md), rule 15). A new secret is a new file. Not built. |
+| `sealed/cards/NAME-<8 hex>.age` | ritueel | This bundle's own copy of the card's secrets ([the sealed file](#the-sealed-file)): the management key and PUK, and on a day-to-day or rehearsal card the OpenPGP Admin PIN. Each is sealed under a passphrase of its own ([record 0003](../decisions/0003-root-cards.md), rule 15). A new secret is a new file. Built for the Admin PIN of a day-to-day or rehearsal card, not for a root card. |
 | `roots/<label>/attestation/slot-<slot>.pem` | ritueel | The attestation certificate of one key, as the card made it: one file for each key born for the root key, in the slots of this bundle's row. |
 | `roots/<label>/attestation/card.pem` | ritueel | The token's own certificate (slot `f9`), which signed the slot certificates. |
 | `roots/<label>/attestation/result.json` | ritueel | What ritueel read and checked, as below. |
 
-A sealed file is not public material: it is only as safe as the recipients' keys or its passphrase. The other files are public material. A person writes the card file; ritueel writes the card map from the read-only check below, and nobody edits it by hand. The attestation files are written at the first `apply` and at an `apply` that adds a root key, once, and never changed: a replacement key is born beside the old keys, in the row kept free for it, and has its own files ([record 0003](../decisions/0003-root-cards.md)).
+A sealed file is not public material: it is only as safe as its passphrase. The other files are public material. A person writes the card file; ritueel writes the card map from the read-only check below, and nobody edits it by hand. The attestation files are written at the first `apply` and at an `apply` that adds a root key, once, and never changed: a replacement key is born beside the old keys, in the row kept free for it, and has its own files ([record 0003](../decisions/0003-root-cards.md)).
 
 ## The card file and the card map
 
@@ -336,6 +336,15 @@ The only way back is to reset the card's OpenPGP application. It destroys the th
 3. Raise `admin_pin_generation`, so that the bundle sets the card up again.
 
 A card that holds real root keys is never reset (record 0003, rule 17).
+
+## The sealed file of a root card
+
+Decided in [record 0003](../decisions/0003-root-cards.md), rules 15 and 23, and not built. The file holds the PUK and the management key.
+
+- It opens with a passphrase of its own, typed twice and opened once before the card changes. No key file, passkey or recovery key opens it.
+- If the file or the passphrase is lost, the keys on the card still sign with the PIN. The PUK and the management key are gone.
+- A stopped set-up needs three tries left. The new secret is tried first, then the old one, once each.
+- On firmware 5.8.0 a card says yes to its own PUK without changing it. A wrong PUK costs a try, and the right one gives all three back ([measured 2026-12-25](../research/yubikey-piv-puk-check-2026-12-25.md)).
 
 ## `result.json`
 

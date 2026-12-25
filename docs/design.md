@@ -57,7 +57,7 @@ Record [0010](decisions/0010-the-engine-the-process-and-the-page.md).
 
 ## A person's key
 
-- A person will have two primary keys, one born on each of two root cards. One is published, the other stands by. An existing key can be adopted first and vouch for the new one.
+- A person will have two primary keys, one born on each of two root cards. One is published, the other stands by. An existing key can be adopted first and vouch for both.
 - Each day-to-day card gets its own signing and authentication subkeys.
 
 Record [0008](decisions/0008-a-persons-own-key.md).
