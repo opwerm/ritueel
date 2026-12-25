@@ -140,8 +140,8 @@
 // encryption subkey in an age file of the same header and work factor. Its content is canonical
 // JSON of version 1, read strictly: the scalar, and the block that GnuPG imports, which must hold
 // the same key. [EncryptionKeyPath] names the file by the fingerprint of the subkey and the digest
-// of the bytes. These functions read and write no file. No command uses them yet. The block passes
-// through a string of the JSON step, which this package cannot clear.
+// of the bytes. These functions read and write no file. No command uses them yet. The scalar and the
+// block pass through strings and buffers of the JSON step, which this package cannot clear.
 //
 // # Secrets in memory
 //
