@@ -2,6 +2,7 @@ package ceremony
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -66,6 +67,7 @@ type rootCardProgress struct {
 	puk, key      secretState
 	otp           otpState
 	trySpent      bool // a try of the PUK may be spent
+	ownPUK        bool // the card refused the new PUK and says that it does not have the factory one
 	misnamed      bool
 	overtaken     bool
 }
@@ -296,13 +298,34 @@ func (s *rootCardRun) finishRootCard() (string, error) {
 		return StepSetPUK, err
 	}
 	w := &s.wroteAdoption
-	s.console.Err("next: the card is asked whether it has the new PUK; if it has the old one, it gets the new one")
+	// A card that says that its PUK is not the factory one has the new PUK or one of its own. The factory value is not sent to it.
+	proofOnly := s.state.PUK.Factory == rootcard.No && subtle.ConstantTimeCompare(s.oldPUK, factoryPUK) == 1
+	before := "next: the card is asked whether it has the new PUK; if it has the old one, it gets the new one"
+	if proofOnly {
+		before = "next: the card is asked whether it has the new PUK; the factory PUK is not sent, because the card says that it does not have it"
+	}
+	s.console.Err("%s", before)
 	if err := s.checkConsole(); err != nil {
 		return StepSetPUK, err
 	}
 	var found rootcard.Found
 	var out rootcard.Outcome
-	err := guardCard(func() (e error) { found, out, e = s.card.ResumePUK(s.ctx, s.puk, s.oldPUK); return e })
+	err := guardCard(func() (e error) {
+		if !proofOnly {
+			found, out, e = s.card.ResumePUK(s.ctx, s.puk, s.oldPUK)
+			return e
+		}
+		// a proof changes nothing
+		out = rootcard.Unchanged
+		var proof rootcard.PUKState
+		switch proof, e = s.card.ProvePUK(s.ctx, s.puk); proof {
+		case rootcard.PUKProven:
+			found = rootcard.FoundNew
+		case rootcard.PUKRefused:
+			w.ownPUK = true
+		}
+		return e
+	})
 	var refusal *rootcard.Error
 	if errors.As(err, &refusal) && refusal.TryMayBeSpent {
 		w.trySpent = true
@@ -314,6 +337,9 @@ func (s *rootCardRun) finishRootCard() (string, error) {
 	case err == nil && found == rootcard.FoundCurrent:
 		w.puk = secretNew
 		s.console.Err("done: the card had the old PUK, and has the new one now")
+	case w.ownPUK:
+		w.puk = secretKept
+		return StepSetPUK, err
 	case found == rootcard.FoundNeither:
 		w.puk = secretNeither
 		return StepSetPUK, err
@@ -521,6 +547,10 @@ func (s *rootCardRun) cardHas(w *rootCardProgress) string {
 	case otpOff:
 		otp = "OTP is off"
 	}
+	if w.ownPUK {
+		return "the card has neither the new PUK nor the factory one, so it has another PUK, " +
+			one(w.key, "management key") + ", " + otp + "; one try of its PUK was spent"
+	}
 	return one(w.puk, "PUK") + ", " + one(w.key, "management key") + ", " + otp + triesWords(w)
 }
 
@@ -576,6 +606,10 @@ func (s *rootCardRun) rootCardGoOn(step string, w *rootCardProgress, err error) 
 		return "send no PUK to this card with another tool: ritueel does not know which PUK it has, and a wrong one costs a try; " + finish +
 			"; that run asks for the PUK that the card had before the stopped adoption, and tries the new one first; if it says that the card has " +
 			"too few tries left, do what it says"
+	case w.ownPUK:
+		return "with the maker's tool, change the PUK that the card has to itself (ykman piv access change-puk), which gives the tries back; if the " +
+			"card refuses it, stop: one try is left, and a wrong PUK then blocks the PUK for good: send one more only if you are certain that the " +
+			"card has it; then " + finish + ", and type that PUK, not Enter"
 	case w.puk == secretKept && w.trySpent:
 		return "the card still has the PUK that it had: use it once with the maker's tool (ykman), for example to set the same or another PUK, which " +
 			"gives the tries back; then " + finish + ", and type the PUK that the card has then"

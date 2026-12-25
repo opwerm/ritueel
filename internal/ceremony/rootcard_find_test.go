@@ -316,7 +316,8 @@ func TestRootCardOfAStoppedAdoptionIsFinished(t *testing.T) {
 		t.Fatalf("the plan: %+v", a)
 	}
 	words := strings.Join(p.Words(), "\n")
-	for _, line := range []string{"finishes the stopped adoption of the root card root-a", ref.Path, "writes no new sealed file"} {
+	for _, line := range []string{"finishes the stopped adoption of the root card root-a", ref.Path, "writes no new sealed file",
+		"and the slots 82, 83, 84, 85 empty"} {
 		if !strings.Contains(words, line) {
 			t.Errorf("the words miss %q:\n%s", line, words)
 		}

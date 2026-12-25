@@ -84,7 +84,7 @@ const (
 func (o Outcome) String() string {
 	switch o {
 	case Unchanged:
-		return "the card is unchanged"
+		return "this step changed nothing on the card"
 	case Changed:
 		return "the card is changed"
 	}

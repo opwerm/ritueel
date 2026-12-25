@@ -13,6 +13,10 @@ import (
 func (p *PlanOut) rootCardWords() []string {
 	a, esc := p.CardAdoption, jsonset.EscapeExact
 	card, serial := esc(a.Card), esc(a.Serial)
+	slots := make([]string, len(a.Needs.EmptySlots))
+	for i, name := range a.Needs.EmptySlots {
+		slots[i] = esc(name)
+	}
 	lines := []string{
 		fmt.Sprintf("ceremony %s, made at %s, by ritueel %s (%s)", esc(p.Name), timeText(p.Time), esc(p.Program.Version), esc(p.Program.OSArch)),
 	}
@@ -56,7 +60,7 @@ func (p *PlanOut) rootCardWords() []string {
 		"if the file or its passphrase is lost, the keys on the card still sign with the PIN",
 		"the PUK and the management key are then gone",
 		fmt.Sprintf("the card needs %d tries left of its PUK and a PIN that you set, not the factory PIN", a.Needs.PUKTries),
-		fmt.Sprintf("it needs firmware %s or later, and the slots %s empty", esc(a.Needs.Firmware), esc(strings.Join(a.Needs.EmptySlots, ", "))),
+		fmt.Sprintf("it needs firmware %s or later, and the slots %s empty", esc(a.Needs.Firmware), strings.Join(slots, ", ")),
 		"you are asked for the PUK and the management key that the card has now",
 		"press Enter alone for a factory value; a wrong answer can spend a try",
 		"you touch the card once, to check the new management key",
