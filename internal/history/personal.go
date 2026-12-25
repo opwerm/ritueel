@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"io/fs"
+	"maps"
 	"slices"
 	"strings"
 
@@ -70,6 +71,9 @@ func (ck *checker) noRootList(name string) error {
 	}
 	fp, ok := personalset.Shape(ents)
 	if !ok {
+		if judgeSeveralKeys && personalset.SeveralShape(ents) {
+			return ck.severalSet(name, ents)
+		}
 		ck.col.add(PersonalSetInvalid, set, "the set has no root list, and it is not the two files of a personal set; no version of ritueel writes such a set")
 		return nil
 	}
@@ -105,22 +109,7 @@ func (ck *checker) noRootList(name string) error {
 		ck.col.add(PersonalSetInvalid, set, "another set of the bundle has a root list, and a personal set stands only in a bundle where no set has one")
 		return nil
 	}
-	_, err = personalset.Judge(set, ents, func(file string) ([]byte, error) {
-		data, st, rerr := ck.rd.read(set + "/" + file)
-		switch {
-		case rerr != nil:
-			return nil, rerr
-		case st.kind == standMissing:
-			return nil, fs.ErrNotExist
-		case st.kind == standNotFile && strings.Contains(st.why, "link"):
-			return nil, fsx.ErrLink
-		case st.kind == standNotFile && strings.Contains(st.why, "longer"):
-			return nil, fsx.ErrTooLarge
-		case st.kind == standNotFile:
-			return nil, fsx.ErrNotRegular
-		}
-		return data, nil
-	}, w.sequence, w.digest)
+	_, err = personalset.Judge(set, ents, ck.setFile(set), w.sequence, w.digest)
 	var pe *personalset.Error
 	switch {
 	case errors.As(err, &pe):
@@ -133,10 +122,7 @@ func (ck *checker) noRootList(name string) error {
 	case err != nil:
 		return err
 	}
-	if ck.wholeSets == nil {
-		ck.wholeSets = map[string]string{}
-	}
-	ck.wholeSets[name] = fp
+	ck.keepWhole(name, map[string]string{fp: w.digest})
 	return nil
 }
 
@@ -163,26 +149,39 @@ func (ck *checker) personalContinuity() error {
 	slices.SortFunc(sets, func(a, b placed) int {
 		return cmp.Or(cmp.Compare(a.place, b.place), cmp.Compare(ck.personal[a.name].sequence, ck.personal[b.name].sequence), cmp.Compare(a.name, b.name))
 	})
-	var before []byte
+	var before map[string][]byte // the certificates of the set before, by fingerprint
 	for i, s := range sets {
-		fp := ck.wholeSets[s.name]
-		path := "trust/" + s.name + "/" + fp + personalset.CertificateExt
-		cert, st, err := ck.rd.read(path)
-		if err != nil {
-			return err
+		digests := ck.wholeSets[s.name]
+		certs := map[string][]byte{}
+		for _, fp := range slices.Sorted(maps.Keys(digests)) {
+			path := "trust/" + s.name + "/" + fp + personalset.CertificateExt
+			cert, st, err := ck.rd.read(path)
+			if err != nil {
+				return err
+			}
+			if st.kind != standOK || files.Digest(cert) != digests[fp] {
+				ck.col.add(PersonalSetInvalid, path, "the certificate changed while it was read")
+				return nil
+			}
+			certs[fp] = cert
+			old := before[fp]
+			switch {
+			case i == 0:
+			case old == nil && len(digests) == 1 && len(before) == 1:
+				ck.col.add(PersonalSetContinuity, path, "the certificate is of another key than the one of the set before it in the chain of records")
+			case old != nil && openpgp.CertExtends(old, cert) != nil:
+				ck.col.add(PersonalSetContinuity, path, "the certificate does not hold every packet of the certificate of the set before it in the chain of records, in its order, and a ceremony only adds to a certificate")
+			}
 		}
-		if st.kind != standOK || files.Digest(cert) != ck.personal[s.name].digest {
-			ck.col.add(PersonalSetInvalid, path, "the certificate changed while it was read")
-			return nil
+		// a set with several keys never drops one
+		if len(before) > 1 || (len(before) == 1 && len(certs) > 1) {
+			for _, fp := range slices.Sorted(maps.Keys(before)) {
+				if certs[fp] == nil {
+					ck.col.add(PersonalSetContinuity, "trust/"+s.name, "the set does not hold the key "+fp+", which the set before it in the chain of records holds")
+				}
+			}
 		}
-		switch {
-		case i == 0:
-		case ck.wholeSets[sets[i-1].name] != fp:
-			ck.col.add(PersonalSetContinuity, path, "the certificate is of another key than the one of the set before it in the chain of records")
-		case openpgp.CertExtends(before, cert) != nil:
-			ck.col.add(PersonalSetContinuity, path, "the certificate does not hold every packet of the certificate of the set before it in the chain of records, in its order, and a ceremony only adds to a certificate")
-		}
-		before = cert
+		before = certs
 	}
 	return nil
 }

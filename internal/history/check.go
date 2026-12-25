@@ -16,6 +16,7 @@ import (
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/jsonset"
+	"ritueel.id/ritueel/internal/personalset"
 	"ritueel.id/ritueel/internal/strictjson"
 )
 
@@ -183,11 +184,13 @@ type checker struct {
 	closed     map[string]struct{} // ceremony folders that a closing record names in closes.ceremony
 	setNames   []string            // the trust sets, in order of name
 	sets       map[string]bool
-	listed     map[string]*anchorWant   // trust sets that a record lists
-	personal   map[string]*personalWant // the certificate that a record lists for a trust set, for a set with no root list
-	wholeSets  map[string]string        // personal sets that were judged whole -> the fingerprint of the key
-	closedPlan map[string]closedPlan    // closed ceremony -> its plan's end, read once
-	lowest     int64                    // the lowest trust number of the sets; -1 when none; see lowestSet
+	listed     map[string]*anchorWant       // trust sets that a record lists
+	personal   map[string]*personalWant     // the certificate that a record lists for a trust set, for a set with no root list
+	wholeSets  map[string]map[string]string // personal sets that were judged whole -> the digest of each certificate, by fingerprint
+	several    map[string]*severalWant      // what records list of the files of a set, when sets with several keys are judged
+	mainKeys   []personalset.MainKey        // the main keys that the records made or adopted, when they are
+	closedPlan map[string]closedPlan        // closed ceremony -> its plan's end, read once
+	lowest     int64                        // the lowest trust number of the sets; -1 when none; see lowestSet
 	lowestDone bool
 	unfinished map[string]string // trust sets of an unfinished ceremony -> the end its plan names
 	onChain    map[string]bool   // digests of the records on the chain
@@ -261,6 +264,7 @@ func runCheck(ctx context.Context, fsys fsx.FS, lim limits, keep bool) (*checker
 		sets:       map[string]bool{},
 		listed:     map[string]*anchorWant{},
 		personal:   map[string]*personalWant{},
+		several:    map[string]*severalWant{},
 		closedPlan: map[string]closedPlan{},
 		unfinished: map[string]string{},
 		onChain:    map[string]bool{},
@@ -566,6 +570,9 @@ func (ck *checker) record(folder string) error {
 	if err := ck.listedFiles(&info, rec); err != nil {
 		return err
 	}
+	if err := ck.noteMainKeys(folder, rec); err != nil {
+		return err
+	}
 	if err := ck.setupRecord(folder, rec); err != nil {
 		return err
 	}
@@ -616,6 +623,7 @@ func (ck *checker) listedFiles(info *recInfo, rec *files.Record) error {
 				return err
 			}
 			ck.notePersonal(name, a, rec.TrustSequence, rec.Root)
+			ck.noteSeveral(name, a, rec.TrustSequence, rec.Root)
 		}
 	}
 	if rec.Command == files.CommandApply {
