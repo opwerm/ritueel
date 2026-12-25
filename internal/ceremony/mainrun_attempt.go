@@ -19,6 +19,9 @@ import (
 // This file is the run of a birth from the attempt on: the attempt and the journals, the keys and their signatures
 // ([MakeMainKeys]), the revocation files first, then the files of the bundle, the record and what stands. Nothing is
 // retried and nothing is deleted.
+//
+// The act that a stopped birth does not know is not written down: it is the plan minus the journals. Once attempt.json
+// exists, a planned key without a line in births.jsonl may exist on its card.
 
 // StepRevocationFiles is the writing of the revocation files of a birth.
 const StepRevocationFiles = "revocation-files"
@@ -58,6 +61,7 @@ func (s *mainRun) attemptAndBear() (*Done, error) {
 		return nil, s.stopMain(StepAttempt, err)
 	}
 	w.attempt = written
+	s.after = true
 	if err := s.lookAgainSetup(); err != nil {
 		return nil, s.stopMain(StepLookAgain, err)
 	}
@@ -70,11 +74,12 @@ func (s *mainRun) attemptAndBear() (*Done, error) {
 		}
 		return nil, s.stopMain(step, err)
 	}
-	// The revocations exist in memory only, so their files come before anything else can fail.
-	s.console.Err("writes: the revocation files, into the revocation folder")
+	// The revocations exist in memory only, so their files come before anything else can fail, and before a line is
+	// printed: a closed pipe ends the process at a print.
 	if err := s.writeRevocations(); err != nil {
 		return nil, s.stopMain(StepRevocationFiles, err)
 	}
+	s.console.Err("wrote: the revocation files, into the revocation folder")
 	if err := s.closeMainJournals(); err != nil {
 		return nil, s.stopMain(StepJournals, err)
 	}
@@ -119,31 +124,46 @@ func (s *mainRun) makeIn(trace Trace) MainKeyMakeIn {
 			if err := s.ctx.Err(); err != nil {
 				return err
 			}
-			return s.checkConsole()
+			return s.consoleStands()
 		},
 		Show:  s.showFingerprints,
 		Touch: s.sayTouch,
 	}
 }
 
-// showFingerprints shows both fingerprints before the first signature and asks for the word yes.
+// showFingerprints shows both fingerprints before the first signature; the prompt asks for the word yes.
 func (s *mainRun) showFingerprints(shown []MainKeyShown) error {
 	s.console.Err("both keys exist on their cards; these are their fingerprints:")
 	for _, k := range shown {
 		s.console.Err("  key %s, on the card %s: %s", jsonset.EscapeExact(k.Label), jsonset.EscapeExact(k.Card), k.Fingerprint)
 	}
-	s.console.Err("type yes and press Enter to sign with these keys; anything else stops the ceremony:")
-	if err := s.checkConsole(); err != nil {
+	s.console.Err("nothing is signed yet")
+	if err := s.consoleStands(); err != nil {
 		return err
 	}
 	var typed []byte
-	if err := guardPrompt(func() (e error) { typed, e = s.in.MainKeys.Prompts.Fingerprints(s.ctx); return e }); err != nil {
-		return s.answered("the answer to the fingerprints", err)
+	err := guardMake("question to the person", func() (e error) { typed, e = s.in.MainKeys.Prompts.Fingerprints(s.ctx); return e })
+	if err == nil {
+		err = s.ctx.Err()
 	}
-	if string(typed) != "yes" {
+	var own *adoptFault
+	switch {
+	case errors.As(err, &own):
+		return err
+	case err != nil:
+		return ownErr(err, "the answer to the fingerprints was not read: the question was interrupted or it failed, so nothing was signed")
+	case string(typed) != "yes":
 		return ownf("the fingerprints were not confirmed with yes, so nothing was signed")
 	}
-	return s.ctx.Err()
+	return nil
+}
+
+// consoleStands is [run.checkConsole] in the words of a run after its attempt.
+func (s *mainRun) consoleStands() error {
+	if _, err := s.console.Transcript(); err != nil {
+		return ownErr(err, "a line could not be shown")
+	}
+	return nil
 }
 
 // sayTouch says which card waits for a touch, what for, and the number of the touch out of the number of the plan.
@@ -156,28 +176,41 @@ func (s *mainRun) sayTouch(t MainKeyTouch) {
 	case files.StepMakeKey:
 		what = "to make the key " + jsonset.EscapeExact(t.Label)
 	case "sign":
-		what = fmt.Sprintf("for signature %d: %s of %s by the key %s", t.N, jsonset.EscapeExact(t.Kind), jsonset.EscapeExact(t.Subject), jsonset.EscapeExact(t.Label))
+		kind := jsonset.EscapeExact(t.Kind)
+		// the two revocations of a key differ only by their reason
+		if i := t.N - 1; i >= 0 && i < int64(len(s.plan.MainKeySignatures)) && s.plan.MainKeySignatures[i].Reason != "" {
+			kind += " (" + jsonset.EscapeExact(s.plan.MainKeySignatures[i].Reason) + ")"
+		}
+		what = fmt.Sprintf("for signature %d: %s of %s by the key %s", t.N, kind, jsonset.EscapeExact(t.Subject), jsonset.EscapeExact(t.Label))
 	}
-	s.console.Err("touch %d of %d: touch the card %s, serial %s, when it blinks, %s", s.touches, s.plan.Touches,
+	s.console.Err("touch %d of %d: touch the card %s, serial %s, when it blinks, %s", s.touches, s.plan.Touches-int64(s.skipped),
 		jsonset.EscapeExact(t.Card), jsonset.EscapeExact(t.Serial), what)
 }
 
 // writeRevocations writes each revocation file, which never replaces a file, and reads it back. The writer flushes
-// the file and the folder. A cancelled run still writes them.
+// the file and the folder. A cancelled run still writes them, and after one that fails the others are still written:
+// each is all that stays of its revocation.
 func (s *mainRun) writeRevocations() error {
+	var first error
 	for _, f := range s.made.RevocationFiles {
-		if err := s.revocations.WriteFile(f.Path, f.Data, revocationMode); err != nil {
-			if errors.Is(err, fs.ErrExist) {
-				return ownErr(err, "a file of the name %s stands in the revocation folder already, and it was not changed", f.Path)
+		// a writer of its own over the judged folder: a writer stops at its first failure
+		w := &fsx.Writer{FS: s.revocations.FS}
+		err := w.WriteFile(f.Path, f.Data, revocationMode)
+		switch {
+		case errors.Is(err, fs.ErrExist):
+			err = ownErr(err, "a file of the name %s stands in the revocation folder already, and it was not changed", f.Path)
+		case err != nil:
+			err = ownErr(err, "the revocation file %s was not written", f.Path)
+		default:
+			if back, rerr := fsx.ReadFile(s.revocations.FS, f.Path); rerr != nil || !bytes.Equal(back, f.Data) {
+				err = ownErr(rerr, "the revocation file %s does not read back", f.Path)
 			}
-			return ownErr(err, "the revocation file %s was not written", f.Path)
 		}
-		back, err := fsx.ReadFile(s.revocations.FS, f.Path)
-		if err != nil || !bytes.Equal(back, f.Data) {
-			return ownErr(err, "the revocation file %s does not read back", f.Path)
+		if first == nil {
+			first = err
 		}
 	}
-	return nil
+	return first
 }
 
 // closeMainJournals closes the two journals and holds what reads back to the lines that were written.
@@ -434,10 +467,12 @@ func (s *mainRun) revocationWords() string {
 	if s.made == nil || len(s.made.RevocationFiles) == 0 {
 		return ""
 	}
-	var stand []string
+	var stand, lost []string
 	for _, f := range s.made.RevocationFiles {
 		if back, err := fsx.ReadFile(s.revocations.FS, f.Path); err == nil && bytes.Equal(back, f.Data) {
 			stand = append(stand, f.Path)
+		} else {
+			lost = append(lost, f.Path)
 		}
 	}
 	what := "these revocation files stand in the revocation folder and are of a birth that did not finish: "
@@ -448,16 +483,11 @@ func (s *mainRun) revocationWords() string {
 	if len(stand) == 0 {
 		words = "no revocation file of this run stands in the revocation folder"
 	}
-	// A write that failed leaves its temporary file, which holds a revocation.
-	var left []string
-	if ents, err := s.revocations.FS.ReadDir(); err == nil {
-		for _, e := range ents {
-			if strings.HasPrefix(e.Name(), fsx.TempPrefix) {
-				left = append(left, jsonset.EscapeExact(e.Name()))
-			}
-		}
+	if len(lost) > 0 {
+		words += "; these revocation files were not written, and their revocations are lost, so this birth cannot be finished: " + strings.Join(lost, " ")
 	}
-	if len(left) > 0 {
+	// A write that failed leaves its temporary file, which holds a revocation.
+	if left := s.temporaries(); len(left) > 0 {
 		words += "; a write that failed left these files in the revocation folder, and each may hold a revocation: " + strings.Join(left, " ")
 	}
 	return words

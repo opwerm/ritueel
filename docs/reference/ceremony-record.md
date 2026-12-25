@@ -18,7 +18,7 @@ Every ceremony leaves one **ceremony folder**, `history/<ceremony>/`, in the his
 | `plan.json` | With the plan | Every byte that will be signed, fixed in advance; what the plan applies and what it leaves out; the wanted files it used, by digest. | 0005 rule 7; 0006 rule 9 |
 | `wanted/` | With the plan | Exact copies of the wanted files the plan used. They are copies, not wanted files. | 0005 rules 7 and 30; 0006 rule 7 |
 | `attempt.json` | Before the first key is born; on the stick, as a record in the [trace area](/reference/trace-area/) first, and as this file when the ceremony ends | That keys or signatures may exist from this plan. | 0005 rules 10, 36 and 39 |
-| `births.jsonl` | With the attempt | The birth journal. An adoption, which makes no key, leaves it empty. | 0005 rule 10 |
+| `births.jsonl` | With the attempt | The birth journal. An adoption, which makes no key, leaves it empty. Once `attempt.json` of a birth of main keys exists, a planned key without a line may exist on its card. | 0005 rule 10 |
 | `signatures.jsonl` | With the attempt | The journal of signatures. | 0005 rule 10 |
 | `transcript.txt` | At the end | What ritueel printed. | 0006 rule 9 |
 | `record.json` | Last | The ceremony record: what was checked, signed and written. | 0005 rule 12; 0006 rule 8 |

@@ -1,11 +1,15 @@
 package ceremony
 
 import (
+	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -62,8 +66,12 @@ type MainKeysIn struct {
 	RevocationDir string
 }
 
-// mainRunNothing ends the words of a refusal before the attempt.
-const mainRunNothing = "no card was changed and nothing was written"
+// mainRunNothing ends the words of a refusal before the attempt, and mainRunNothingBundle those of a refusal of the
+// revocation folder, where a test file may stand.
+const (
+	mainRunNothing       = "no card was changed and nothing was written"
+	mainRunNothingBundle = "no card was changed and nothing was written into the bundle"
+)
 
 // revocationName is the name of a revocation file.
 var revocationName = regexp.MustCompile(`(?i)^[0-9a-f]{40}\.(compromised|superseded|retired|no-reason)\.asc$`)
@@ -80,8 +88,103 @@ type mainRun struct {
 	pins, keys  [2][]byte
 	cards       [2]MainKeyBirthCard
 	touches     int
-	made        *MainKeyMade
-	wrote       mainProgress
+	// skipped is the number of touches of the plan that no card asks for: a placeholder stands already.
+	skipped int
+	// revPath is the folder for the revocation files, as it was judged.
+	revPath string
+	// after is true from the attempt on.
+	after bool
+	made  *MainKeyMade
+	wrote mainProgress
+}
+
+// The calls on the folder for the revocation files that a test replaces.
+var (
+	openRevocations = fsx.Open
+	removeProbe     = os.Remove
+)
+
+// probeSize is more than the four revocation files take together, each in a block of its own.
+const probeSize = 4 * 4096
+
+// probeRevocations writes a file of the size of the revocation files into their folder, as they are written, reads it
+// back and removes it. A folder that does not take it is refused before a key exists: the revocations exist only in
+// memory when they are written.
+func (s *mainRun) probeRevocations() error {
+	refuse := func(why string) error {
+		return &BackendError{Reasons: []string{ReasonRevocationDir}, Msg: why + "; " + mainRunNothingBundle}
+	}
+	random := make([]byte, 8)
+	if _, err := rand.Read(random); err != nil {
+		return ownErr(err, "no random name for the test of the revocation folder; %s", mainRunNothingBundle)
+	}
+	name := "ritueel-write-probe-" + hex.EncodeToString(random)
+	data := bytes.Repeat([]byte{'p'}, probeSize)
+	before := s.temporaries()
+	// a writer of its own over the judged folder: a writer stops at its first failure
+	w := &fsx.Writer{FS: s.revocations.FS}
+	err := w.WriteFile(name, data, revocationMode)
+	if err == nil {
+		var back []byte
+		if back, err = fsx.ReadFile(s.revocations.FS, name); err == nil && !bytes.Equal(back, data) {
+			err = errors.New("the file does not read back")
+		}
+		if rerr := removeProbe(filepath.Join(s.revPath, name)); rerr != nil {
+			return refuse("the test file " + name + " cannot be removed from the revocation folder: remove it yourself, and give a folder that lets a file be removed")
+		}
+	}
+	if err != nil {
+		why := fmt.Sprintf("the revocation folder did not take a test file of %d bytes: it may be full, read-only, of another user, or on a file system that cannot hold a file safely; "+
+			"give a folder on a disk of your own, with free space", probeSize)
+		// the writer leaves its temporary file, which is of the test and holds nothing
+		var left []string
+		for _, n := range s.temporaries() {
+			if !slices.Contains(before, n) && removeProbe(filepath.Join(s.revPath, n)) != nil {
+				left = append(left, n)
+			}
+		}
+		if len(left) > 0 {
+			why += "; the test left these files there, which cannot be removed and hold nothing secret: " + strings.Join(left, " ")
+		}
+		return refuse(why)
+	}
+	return nil
+}
+
+// temporaries are the names of the temporary files in the revocation folder.
+func (s *mainRun) temporaries() (names []string) {
+	ents, err := s.revocations.FS.ReadDir()
+	if err != nil {
+		return nil
+	}
+	for _, e := range ents {
+		if strings.HasPrefix(e.Name(), fsx.TempPrefix) {
+			names = append(names, jsonset.EscapeExact(e.Name()))
+		}
+	}
+	return names
+}
+
+// planned is a refusal of the second judgement and of what follows it before the attempt. In the direct form the plan
+// folder is written then, so the refusal says so, and not that nothing was written.
+func (s *mainRun) planned(err error) error {
+	if err == nil || s.in.Saved {
+		return err
+	}
+	msg := err.Error()
+	for _, end := range []string{"; " + mainRunNothing, "; " + mainRunNothingBundle, "; nothing was written", ", and nothing was written"} {
+		msg = strings.ReplaceAll(msg, end, "")
+	}
+	msg += "; this run wrote the plan folder history/" + jsonset.EscapeExact(s.plan.Name) + " before it found this, and wrote no attempt and made no key"
+	var refusal *RefusedError
+	var backend *BackendError
+	switch {
+	case errors.As(err, &refusal):
+		return &RefusedError{Reasons: slices.Clone(refusal.Reasons), Msg: msg}
+	case errors.As(err, &backend):
+		return &BackendError{Reasons: slices.Clone(backend.Reasons), Msg: msg}
+	}
+	return ownErr(err, "%s", msg)
 }
 
 // release wipes every secret, closes every card and releases the opened key. It is safe on a run that holds only some
@@ -140,7 +243,7 @@ func (s *mainRun) prepare() error {
 	if err := s.openRevocationFolder(); err != nil {
 		return err
 	}
-	s.console.Err("this apply needs the two root cards %s and %s plugged in; unplug every other YubiKey first: each may be opened to read its serial number",
+	s.console.Err("this apply needs the two root cards %s and %s, both plugged in, and no other YubiKey",
 		jsonset.EscapeExact(s.birth.Keys[0].Card), jsonset.EscapeExact(s.birth.Keys[1].Card))
 	for i := range s.birth.Keys {
 		if err := s.checkRootCard(i); err != nil {
@@ -173,18 +276,15 @@ func (s *mainRun) prepare() error {
 	}
 	// the state once more, immediately before the attempt
 	if err := s.judge(); err != nil {
-		var refusal *RefusedError
-		if !s.in.Saved && errors.As(err, &refusal) {
-			return &RefusedError{Reasons: slices.Clone(refusal.Reasons), Msg: strings.TrimSuffix(refusal.Msg, "; nothing was written") + s.wroteNothingMore()}
-		}
-		return err
+		return s.planned(err)
 	}
 	for i := range s.birth.Keys {
 		if err := s.openForBirth(i); err != nil {
-			return err
+			return s.planned(err)
 		}
 	}
-	return nil
+	// time has passed since the folder was tried
+	return s.planned(s.probeRevocations())
 }
 
 // judge judges the state of the bundle: the history holds, no attempt is open, the key files are what the record says,
@@ -243,11 +343,11 @@ func (s *mainRun) openRevocationFolder() error {
 	if fi, err := os.Stat(path); err != nil || fi.Mode().Perm()&0o200 == 0 {
 		return refuse(ReasonRevocationDir, "the revocation folder cannot be written")
 	}
-	w, err := fsx.Open(path)
+	w, err := openRevocations(path)
 	if err != nil {
 		return refuse(ReasonRevocationDir, "the revocation folder cannot be opened")
 	}
-	s.revocations = w
+	s.revocations, s.revPath = w, path
 	ents, err := w.FS.ReadDir()
 	if err != nil {
 		return refuse(ReasonRevocationDir, "the revocation folder cannot be listed")
@@ -256,7 +356,7 @@ func (s *mainRun) openRevocationFolder() error {
 	if slices.ContainsFunc(ents, func(e fs.DirEntry) bool { return revocationName.MatchString(e.Name()) }) {
 		return refuse(ReasonRevocationExists, "the revocation folder holds a revocation file already: give an empty folder; a revocation file is never written over")
 	}
-	return nil
+	return s.probeRevocations()
 }
 
 // serialOf is the serial number of the card of a key as the driver takes it.
@@ -312,7 +412,13 @@ func (s *mainRun) signCard(ctx context.Context, i int) (c MainKeySignCard, err e
 		}
 	}
 	err = guardCard(func() (e error) { c, e = open(ctx, serial, int(k.Row)); return e })
+	name := jsonset.EscapeExact(k.Card)
 	switch {
+	case s.after && err != nil:
+		// the words of a refusal before the attempt are not true any more
+		return nil, ownErr(err, "the root card %s, serial %s, did not open for its signatures: %s", name, jsonset.EscapeExact(k.Serial), causeText(err))
+	case s.after && isNilValue(c):
+		return nil, ownf("the root card %s did not open for its signatures", name)
 	case err != nil:
 		return nil, s.cardRefusal(k, err)
 	case isNilValue(c):
@@ -391,6 +497,9 @@ func (s *mainRun) checkRootCard(i int) error {
 			"use the PIN once with the maker's tool (ykman), which gives the tries back; %s", name, files.MainKeyPINTries, mainRunNothing)}
 	case otp:
 		return &BackendError{Msg: "the one-time password application (OTP) of the root card " + name + " is on, and the adoption of a root card switches it off; " + mainRunNothing}
+	}
+	if st.Slots[at].Certificate == rootcard.Placeholder {
+		s.skipped++
 	}
 	return nil
 }
@@ -535,9 +644,13 @@ func (s *mainRun) provePIN(i int) error {
 		if refusal.TriesLeft >= 0 {
 			left = "tries of its PIN left: " + strconv.Itoa(refusal.TriesLeft)
 		}
-		return &BackendError{Reasons: []string{ReasonWrongPIN}, Msg: fmt.Sprintf("the root card %s did not take the PIN; %s; ritueel sends a PIN only to a card with %d tries, "+
+		used := "a PIN was not sent"
+		if refusal.TryMayBeSpent {
+			used = "one try of the PIN was used"
+		}
+		return &BackendError{Reasons: []string{ReasonWrongPIN}, Msg: fmt.Sprintf("the root card %s did not take the PIN, and %s; %s; ritueel sends a PIN only to a card with %d tries, "+
 			"so it does not ask again: use the right PIN once with the maker's tool (ykman), which gives the tries back, then run apply again; %s",
-			name, left, files.MainKeyPINTries, mainRunNothing)}
+			name, used, left, files.MainKeyPINTries, mainRunNothing)}
 	}
 	return cardError(fmt.Errorf("the PIN of the root card %s was not proven: %w", name, err))
 }

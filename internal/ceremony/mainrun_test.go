@@ -37,10 +37,10 @@ const (
 var mrSealedFiles sync.Map
 
 // mrSealed is a sealed file of a root card with its management key, under mrPass.
-func mrSealed(t testing.TB, card, serial, ceremonyName string, key []byte) []byte {
+func mrSealed(t testing.TB, card, serial, ceremonyName string, gen int, key []byte) []byte {
 	t.Helper()
-	once, _ := mrSealedFiles.LoadOrStore(card+serial+ceremonyName, sync.OnceValues(func() ([]byte, error) {
-		return software.SealCardSecrets([]byte(mrPass), &software.CardSecrets{Card: card, Serial: serial, Generation: 1, Ceremony: ceremonyName,
+	once, _ := mrSealedFiles.LoadOrStore(fmt.Sprint(card, serial, ceremonyName, gen), sync.OnceValues(func() ([]byte, error) {
+		return software.SealCardSecrets([]byte(mrPass), &software.CardSecrets{Card: card, Serial: serial, Generation: gen, Ceremony: ceremonyName,
 			Secrets: []software.CardSecret{
 				software.NewCardSecret(software.ApplicationPIV, software.SecretPUK, []byte(mrPUK)),
 				software.NewCardSecret(software.ApplicationPIV, software.SecretManagementKey, []byte(hex.EncodeToString(key))),
@@ -68,13 +68,27 @@ type mrW struct {
 	onSigns func(n int)
 	signs   int
 	onYes   func()
+	yesErr  error
+	onPIN   func()
+	births  int // the openings of a card for the birth
+	// birthErr and signErr, when they are not nil, are what the opening of a card gives at the number.
+	birthErr, signErr func(n int) error
 }
 
 func mrNew(t *testing.T, userIDs int) *mrW {
 	t.Helper()
+	return mrNewWith(t, userIDs, nil)
+}
+
+// mrNewWith is mrNew with another content of the sealed file of a card, as alter changes it.
+func mrNewWith(t *testing.T, userIDs int, alter func(card string, ceremonyName *string, gen *int)) *mrW {
+	t.Helper()
 	w, _, _ := mkyNewWith(t, func(w *cgW, card, serial string, key []byte) files.FileRef {
-		folder := w.now.Add(time.Hour).UTC().Format("20060102T150405Z") + "-apply"
-		data := mrSealed(w.t, card, serial, folder, key)
+		folder, gen := w.now.Add(time.Hour).UTC().Format("20060102T150405Z")+"-apply", 1
+		if alter != nil {
+			alter(card, &folder, &gen)
+		}
+		data := mrSealed(w.t, card, serial, folder, gen, key)
 		digest := files.Digest(data)
 		ref := files.FileRef{Path: files.SealedCardPath(card, digest), SHA256: digest}
 		w.rcWrite(rcAdoption{card: card, serial: serial, gen: 1, file: &ref, dirty: true})
@@ -121,6 +135,12 @@ func (m *mrW) input() ceremony.MainKeysIn {
 			return rrSession{o: &rrOTP{}, info: mgmtapp.Info{Serial: serial, USB: mgmtapp.Interface{Enabled: apps}}}, nil
 		},
 		Birth: func(_ context.Context, serial uint32, _ int) (ceremony.MainKeyBirthCard, error) {
+			m.births++
+			if m.birthErr != nil {
+				if err := m.birthErr(m.births); err != nil {
+					return nil, err
+				}
+			}
 			c, err := m.open(serial, rootcard.JobBirth)
 			if err != nil {
 				return nil, err
@@ -136,6 +156,11 @@ func (m *mrW) input() ceremony.MainKeysIn {
 			if m.onSigns != nil {
 				m.onSigns(m.signs)
 			}
+			if m.signErr != nil {
+				if err := m.signErr(m.signs); err != nil {
+					return nil, err
+				}
+			}
 			return c, nil
 		},
 	}
@@ -148,6 +173,9 @@ func (m *mrW) SealedPassphrase(context.Context, string, bool) ([]byte, error) {
 
 func (m *mrW) PIN(_ context.Context, card, _ string) ([]byte, error) {
 	m.asked = append(m.asked, "pin "+card)
+	if m.onPIN != nil {
+		m.onPIN()
+	}
 	return bytes.Clone(m.pins[map[string]int{"root-a": 0, "root-b": 1}[card]]), nil
 }
 
@@ -156,7 +184,19 @@ func (m *mrW) Fingerprints(context.Context) ([]byte, error) {
 	if m.onYes != nil {
 		m.onYes()
 	}
-	return []byte(m.answer), nil
+	return []byte(m.answer), m.yesErr
+}
+
+// mrStale are words that are not true once the attempt exists.
+var mrStale = []string{"nothing was written", "no card was changed", "run apply again"}
+
+func (m *mrW) noStaleWords(msg string) {
+	m.t.Helper()
+	for _, s := range mrStale {
+		if strings.Contains(msg, s) {
+			m.t.Errorf("after the attempt the words say %q: %s", s, msg)
+		}
+	}
 }
 
 // birth plans what is due and runs it, in the direct form.
@@ -275,8 +315,9 @@ func mrBears(t *testing.T, userIDs int) {
 		}
 	}
 	for _, words := range []string{
-		"unplug every other YubiKey first", "do not read them with gpg --import", "touch 1 of " + fmt.Sprint(p.Touches),
-		fmt.Sprintf("touch %d of %d", p.Touches, p.Touches), "type yes and press Enter", "is retired only after 2027-05-26",
+		"the two root cards root-a and root-b, both plugged in, and no other YubiKey", "do not read them with gpg --import", "touch 1 of " + fmt.Sprint(p.Touches),
+		fmt.Sprintf("touch %d of %d", p.Touches, p.Touches), "nothing is signed yet", "is retired only after 2027-05-26",
+		"primary-revocation (compromised) of B by the key B", "primary-revocation (superseded) of B by the key B",
 	} {
 		if !strings.Contains(m.console.String(), words) {
 			t.Errorf("the words miss %q:\n%s", words, m.console)
@@ -389,7 +430,7 @@ func TestTheMainKeyRunRefusesAnAnswer(t *testing.T) {
 	mrRefuses(t, map[string]mrRefusal{
 		"a wrong passphrase of A":           {func(_ *testing.T, m *mrW) { m.cgW.pass = []string{"not the passphrase at all"} }, "passphrase"},
 		"a wrong sealed passphrase":         {func(_ *testing.T, m *mrW) { m.pass = "not the passphrase at all" }, "passphrase"},
-		"a mistyped PIN of the second card": {func(_ *testing.T, m *mrW) { m.pins[1] = []byte("999999") }, "did not take the PIN; tries of its PIN left: 2"},
+		"a mistyped PIN of the second card": {func(_ *testing.T, m *mrW) { m.pins[1] = []byte("999999") }, "did not take the PIN, and one try of the PIN was used; tries of its PIN left: 2"},
 		"a PIN of the wrong form":           {func(_ *testing.T, m *mrW) { m.pins[0] = []byte("12") }, "was not sent"},
 	})
 }
@@ -403,15 +444,28 @@ func TestTheMainKeyRunNeverUsesTheLastPINTry(t *testing.T) {
 	// the next run finds two tries and sends no PIN
 	p, found = m.mkyPlan()
 	m.pins = slices.Clone(mmkPINs)
-	sent := m.cards[1].Received(rootcardtest.Verify)
+	// what one reading of the card sends, the reading of the counter of its PIN among it
+	before := m.cards[1].Received(rootcardtest.Verify)
+	card := m.cards[1].Open(rootcard.JobBirth)
+	if _, err := card.Look(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := card.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reading := m.cards[1].Received(rootcardtest.Verify) - before
+	before = m.cards[1].Received(rootcardtest.Verify)
 	m.asked = nil
 	m.refused(p, found, "tries of its PIN left")
 	if len(m.asked) != 0 {
 		t.Errorf("asked %v", m.asked)
 	}
+	if sent := m.cards[1].Received(rootcardtest.Verify) - before; sent != reading {
+		t.Errorf("%d commands of the PIN, and one reading sends %d: a PIN was sent", sent, reading)
+	}
 	s, err := m.cards[1].Open(rootcard.JobSign).Look(context.Background())
 	if err != nil || s.PIN.TriesLeft != 2 {
-		t.Errorf("tries %+v %v, verify commands before %d", s.PIN, err, sent)
+		t.Errorf("tries %+v %v", s.PIN, err)
 	}
 }
 
@@ -432,6 +486,7 @@ func (m *mrW) stopped(step string, says ...string) (*ceremony.PlanOut, string) {
 	if !errors.As(err, &stop) || stop.Step != step || !stop.Attempt {
 		m.t.Fatalf("want a stop at %s: %v\n%s", step, err, m.console)
 	}
+	m.noStaleWords(stop.Msg)
 	for _, s := range append(says, "do not delete anything by hand", "ritueel close "+p.Name, "nothing is published") {
 		if !strings.Contains(stop.Msg, s) {
 			m.t.Errorf("the words of the stop miss %q: %s", s, stop.Msg)
