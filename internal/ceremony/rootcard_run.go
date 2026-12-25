@@ -12,8 +12,6 @@ import (
 	"time"
 
 	"ritueel.id/ritueel/internal/ceremony/files"
-	"ritueel.id/ritueel/internal/fsx"
-	"ritueel.id/ritueel/internal/history"
 	"ritueel.id/ritueel/internal/jsonset"
 	"ritueel.id/ritueel/internal/keystore/software"
 	"ritueel.id/ritueel/internal/personalstate"
@@ -90,8 +88,9 @@ type rootCardRun struct {
 	card   RootCard
 	state  rootcard.State
 
-	// finishing is the sealed file of the stopped adoption.
+	// finishing is the sealed file of the stopped adoption, and sealedBy the ceremony that wrote it, as the history says.
 	finishing []byte
+	sealedBy  string
 	path      string
 	// passphrase opens the new sealed file. puk and key are the new secrets, or those of the file that is finished. oldPUK and oldKey are what the
 	// card has, or had before the stopped run.
@@ -221,19 +220,6 @@ func (s *rootCardRun) beginRootCard() error {
 	return nil
 }
 
-// adoptionFacts are the facts of the history and what it says of the adoptions of root cards. The reader of the facts does not know a record of an
-// adoption, so it gets the view without them.
-//
-// Part 11b moves this filter into personalstate.ReadFacts.
-func adoptionFacts(fsys fsx.FS, st *history.State) (*personalstate.Facts, map[string]rootCardFiles, error) {
-	view, sealed, err := rootCardHistory(fsys, st)
-	if err != nil {
-		return nil, nil, err
-	}
-	facts, err := personalstate.ReadFacts(fsys, view)
-	return facts, sealed, err
-}
-
 // judgeRootCard judges the state of the bundle: the history holds, no attempt is open, the plan is what the bundle asks for now and the folder of
 // a saved plan was not used. It writes nothing. The preflight runs it, and the run runs it again just before the attempt.
 func (s *rootCardRun) judgeRootCard() error {
@@ -253,6 +239,18 @@ func (s *rootCardRun) judgeRootCard() error {
 		if err := refuseUsedPlan(fsys, s.plan.Name); err != nil {
 			return err
 		}
+	}
+	if f := s.a.Finishes; f != nil {
+		facts, err := personalstate.ReadFacts(fsys, st)
+		if err != nil {
+			return factsError(err)
+		}
+		stopped := facts.RootCards[s.a.Serial].Stopped
+		i := slices.IndexFunc(stopped, func(x *personalstate.SealedRootCard) bool { return x.File == *f })
+		if i < 0 {
+			return refused(ReasonPlanStale, "no stopped adoption of this card left the file that the plan finishes")
+		}
+		s.sealedBy = stopped[i].Ceremony
 	}
 	s.recordsBefore = st.Records
 	return nil
@@ -495,6 +493,9 @@ func (s *rootCardRun) openFinished() error {
 			return false, refused(ReasonSealedWrong, "the file %s does not open as the sealed file of this root card, of this generation", name)
 		}
 		defer content.Wipe()
+		if content.Ceremony != s.sealedBy {
+			return false, refused(ReasonSealedWrong, "the file %s is of another ceremony than the stopped one that the history names, so it is not finished with it", name)
+		}
 		return false, s.take(content)
 	})
 }

@@ -197,8 +197,7 @@ func (s *setupRun) judgeSetup() error {
 			return err
 		}
 	}
-	// the facts are read without the adoptions of root cards ([adoptionFacts]; part 11b moves this into the reader)
-	facts, _, err := adoptionFacts(fsys, st)
+	facts, err := personalstate.ReadFacts(fsys, st)
 	if err != nil {
 		return factsError(err)
 	}

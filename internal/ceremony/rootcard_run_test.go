@@ -14,7 +14,6 @@ import (
 
 	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/ceremony/files"
-	"ritueel.id/ritueel/internal/history"
 	"ritueel.id/ritueel/internal/keystore/software"
 	"ritueel.id/ritueel/internal/rootcard"
 	"ritueel.id/ritueel/internal/rootcard/rootcardtest"
@@ -237,47 +236,6 @@ func rrKey(text string) []byte {
 	return b
 }
 
-// close writes what the close of a stopped adoption leaves, which part 11b builds: a closing record that lists the sealed file.
-func (w *rrW) closeStopped(folder string) {
-	w.t.Helper()
-	insp, err := history.Inspect(context.Background(), w.fs())
-	if err != nil || insp.State == nil {
-		w.t.Fatal(err)
-	}
-	records, err := filepath.Glob(filepath.Join(w.dir(), "history", "*", "record.json"))
-	if err != nil {
-		w.t.Fatal(err)
-	}
-	var listed strings.Builder
-	for _, path := range records {
-		b, err := os.ReadFile(path)
-		if err != nil {
-			w.t.Fatal(err)
-		}
-		listed.Write(b)
-	}
-	// a close lists the sealed files that no record lists yet
-	var refs []files.FileRef
-	for _, path := range w.sealed() {
-		if !strings.Contains(listed.String(), path) {
-			refs = append(refs, files.FileRef{Path: path, SHA256: files.Digest(w.read(path))})
-		}
-	}
-	w.now = w.now.Add(time.Minute)
-	name := w.now.UTC().Format("20060102T150405Z") + "-close"
-	transcript := "transcript of " + name + "\n"
-	rec := &files.Record{Version: 1, Ceremony: name, Command: files.CommandClose, Outcome: files.OutcomeClosed, PrevRecordSHA256: insp.State.End,
-		Artifacts: refs, TranscriptSHA256: files.Digest([]byte(transcript)),
-		Closes: &files.Closes{Ceremony: folder, AttemptSHA256: files.Digest(w.read("history/" + folder + "/attempt.json")), Reason: "the run stopped"}}
-	b, err := rec.Canonical()
-	if err != nil {
-		w.t.Fatal(err)
-	}
-	w.write("history/"+name+"/transcript.txt", transcript)
-	w.write("history/"+name+"/record.json", string(b))
-	w.clean("after the close")
-}
-
 // stopped holds err to a stop at the step, and that no secret stands anywhere.
 func (w *rrW) stopped(what string, err error, step string, words ...string) {
 	w.t.Helper()
@@ -293,7 +251,7 @@ func (w *rrW) stopped(what string, err error, step string, words ...string) {
 func (w *rrW) finish(what, folder string, who *rrPerson) {
 	w.t.Helper()
 	before := w.sealed()
-	w.closeStopped(folder)
+	w.suCloseStopped(folder)
 	p, done, err := w.adopt(who)
 	w.adopted(what, done, err)
 	if p.CardAdoption.Finishes == nil || !slices.Equal(w.sealed(), before) {
@@ -484,7 +442,7 @@ func TestRootCardRunWithAWrongPresentPUKSendsNothingElse(t *testing.T) {
 		t.Errorf("sent %d, state %+v", w.card.Received(rootcardtest.ChangeReference), w.card.State())
 	}
 	// with two tries the next run sends no PUK
-	w.closeStopped(p.Name)
+	w.suCloseStopped(p.Name)
 	_, _, err = w.adopt(&rrPerson{pass: rrPass, puk: rrOwn})
 	if err == nil || !slices.Contains(rrReasons(err), ceremony.ReasonPINTriesLow) || w.card.Received(rootcardtest.ChangeReference) != 1 {
 		t.Fatalf("with two tries: %v", err)
@@ -543,7 +501,7 @@ func TestRootCardRunFinishingCutAtEveryCardStep(t *testing.T) {
 			w.stopped("first", err, map[rootcardtest.Command]string{rootcardtest.ChangeReference: ceremony.StepSetPUK,
 				rootcardtest.SetManagementKey: ceremony.StepSetManagementKey}[c.first])
 			w.card.Insert()
-			w.closeStopped(p.Name)
+			w.suCloseStopped(p.Name)
 
 			point := rootcardtest.Point{Command: c.command, N: c.n}
 			if c.after {
@@ -564,7 +522,7 @@ func TestRootCardRunFinishingCutAtEveryCardStep(t *testing.T) {
 				t.Errorf("a finishing run says that the PUK was kept: %s", stop.Msg)
 			}
 			w.card.Insert()
-			w.closeStopped(q.Name)
+			w.suCloseStopped(q.Name)
 
 			sent := w.card.Received(rootcardtest.ChangeReference)
 			tries := w.card.State().PUK.TriesLeft
@@ -587,13 +545,13 @@ func TestRootCardRunThatFinishesWithAWrongManagementKeyIsRunAgain(t *testing.T) 
 	p, _, err := w.adopt(&rrPerson{pass: rrPass, key: rrOwnMK})
 	w.stopped("first", err, ceremony.StepSetManagementKey)
 	w.card.Insert()
-	w.closeStopped(p.Name)
+	w.suCloseStopped(p.Name)
 	q, _, err := w.adopt(&rrPerson{pass: rrPass, key: strings.Repeat("7a", 24)})
 	w.stopped("a wrong key", err, ceremony.StepSetManagementKey, "check the management key that you typed", "as often as you need")
 	if strings.Contains(err.Error(), "send nothing more") {
 		t.Errorf("the card is given up: %v", err)
 	}
-	w.closeStopped(q.Name)
+	w.suCloseStopped(q.Name)
 	_, done, err := w.adopt(&rrPerson{pass: rrPass, key: rrOwnMK})
 	w.adopted("the right key", done, err)
 }
@@ -620,7 +578,7 @@ func TestRootCardRunThatFinishesWithAWrongPassphraseOrValue(t *testing.T) {
 	p, _, err := w.adopt(rrSomeone())
 	w.stopped("stopped", err, ceremony.StepSetManagementKey)
 	w.card.Insert()
-	w.closeStopped(p.Name)
+	w.suCloseStopped(p.Name)
 	sent := w.card.Received(rootcardtest.ChangeReference)
 	puk, key := w.secrets(w.sealed()[0])
 	for name, c := range map[string]struct {
@@ -646,7 +604,7 @@ func TestRootCardRunThatFinishesAndTheCardTakesNeither(t *testing.T) {
 	p, _, err := w.adopt(&rrPerson{pass: rrPass, puk: rrOwn})
 	w.stopped("stopped", err, ceremony.StepSetPUK)
 	w.card.Insert()
-	w.closeStopped(p.Name)
+	w.suCloseStopped(p.Name)
 	q, _, err := w.adopt(&rrPerson{pass: rrPass, puk: "Wr0ngPUK"})
 	w.stopped("neither", err, ceremony.StepSetPUK, "refused both the new PUK", "send nothing more to this card", "never resets")
 	if w.card.Received(rootcardtest.ChangeReference) != 2 || w.card.Received(rootcardtest.Authenticate) != 0 || w.exists("history/"+q.Name+"/record.json") {
@@ -695,5 +653,57 @@ func TestRootCardRunIsBehindTheSwitch(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "card_adoption: unknown member") || len(who.asks) != 0 || w.exists("history/"+p.Name) ||
 		w.card.Received(rootcardtest.AnyCommand) != sent {
 		t.Errorf("with the switch off: %v", err)
+	}
+}
+
+func TestRootCardRunDoesNotFinishWithAFileOfAnotherCeremony(t *testing.T) {
+	// Somebody who can write the bundle puts another file of the same card, generation and passphrase in the place of the one of the stopped run.
+	w := rrNew(t, rootcardtest.Options{})
+	w.card.PullBefore(rootcardtest.Point{Command: rootcardtest.SetManagementKey})
+	p, _, err := w.adopt(rrSomeone())
+	w.stopped("stopped", err, ceremony.StepSetManagementKey)
+	w.card.Insert()
+	other, err := software.SealCardSecrets([]byte(rrPass), &software.CardSecrets{
+		Card: "root-a", Serial: "101", Generation: 1, Ceremony: "20250101T100000Z-apply",
+		Secrets: []software.CardSecret{
+			software.NewCardSecret(software.ApplicationPIV, software.SecretPUK, []byte("abcdefgh")),
+			software.NewCardSecret(software.ApplicationPIV, software.SecretManagementKey, []byte(strings.Repeat("0123456789abcdef", 3))),
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(w.dir(), filepath.FromSlash(w.sealed()[0]))); err != nil {
+		t.Fatal(err)
+	}
+	w.write(files.SealedCardPath("root-a", files.Digest(other)), string(other))
+	w.suCloseStopped(p.Name)
+	sent := w.card.Received(rootcardtest.ChangeReference)
+	q, _, err := w.adopt(rrSomeone())
+	if err == nil || !strings.Contains(err.Error(), "is of another ceremony than the stopped one") || w.card.Received(rootcardtest.ChangeReference) != sent ||
+		w.exists("history/"+q.Name+"/attempt.json") {
+		t.Errorf("%v", err)
+	}
+}
+
+func TestRootCardRunGivesUpALostFileAndSealsNewSecrets(t *testing.T) {
+	w := rrNew(t, rootcardtest.Options{})
+	w.card.PullBefore(rootcardtest.Point{Command: rootcardtest.SetManagementKey})
+	p, _, err := w.adopt(rrSomeone())
+	w.stopped("stopped", err, ceremony.StepSetManagementKey)
+	w.card.Insert()
+	w.suCloseStopped(p.Name)
+	lost := w.sealed()
+	puk, _ := w.secrets(lost[0]) // the card took this PUK, and has its factory management key
+	w.rcCard("root-a", "101", "admin_pin_generation: 2\n")
+	who := &rrPerson{pass: rrPass, puk: puk}
+	q, done, err := w.adopt(who)
+	w.adopted("the new adoption", done, err)
+	a := q.CardAdoption
+	if a.Finishes != nil || a.Generation != 2 || len(a.GivesUp) != 1 || a.GivesUp[0].Path != lost[0] || len(w.sealed()) != 2 || done.Artifacts[0].Path == lost[0] {
+		t.Errorf("the plan %+v, the files %v", a, w.sealed())
+	}
+	if !slices.Equal(who.asks, []string{"new passphrase", "puk", "management key"}) {
+		t.Errorf("asked %v", who.asks)
 	}
 }

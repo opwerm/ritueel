@@ -10,6 +10,7 @@ import (
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/history"
 	"ritueel.id/ritueel/internal/jsonset"
+	"ritueel.id/ritueel/internal/personalstate"
 )
 
 // This file is the run of an adoption after the card: the two empty journals are closed, the transcript and the ceremony record are written, and
@@ -94,12 +95,11 @@ func (s *rootCardRun) checkAdoption(rb []byte) (*Done, error) {
 	if err != nil {
 		return nil, ownErr(err, "the history cannot be read again")
 	}
-	_, sealed, err := adoptionFacts(fsys, insp.State)
+	facts, err := personalstate.ReadFacts(fsys, insp.State)
 	if err != nil {
 		return nil, ownErr(err, "the history does not give the sealed file of the card")
 	}
-	current := sealed[s.a.Serial].current
-	if current == nil || current.file != rec.Artifacts[0] {
+	if current := facts.RootCards[s.a.Serial].Current; current == nil || current.File != rec.Artifacts[0] {
 		return nil, ownf("the history does not give the sealed file of this ceremony as that of the card")
 	}
 	for _, f := range rep.Notices() {
