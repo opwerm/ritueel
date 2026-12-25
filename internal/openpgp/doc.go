@@ -19,6 +19,9 @@
 // with go-crypto and verifies the signature with the public key, so no signature that does not
 // verify, and no packet that another reader does not read as built, is ever returned.
 //
+// The package also makes the encryption subkey of a person, X25519, binds it under an adopted primary and writes the
+// secret block that GnuPG imports (record 0008, rule 10; encrypt.go).
+//
 // The package also reads a subkey request, the file `<stem>.subkey.pgp` of the hand-off: it splits
 // the file into packets ([SplitSubkeyFile]), reads the Public-Subkey packet ([ReadSubkey]), makes
 // the key of a primary ([NewPrimaryKey]) and checks one back-signature ([VerifyBackSignature]).
