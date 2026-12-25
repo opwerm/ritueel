@@ -110,7 +110,7 @@ A client that trusts only the old root key can build a path from an intermediate
 
 ### The OpenPGP certification
 
-`vouches/openpgp-<new>-by-<signer>.pgp`, binary: the new primary's public key packet, its user ID, and one certification (RFC 9580, section 5.2.1.4, type `0x10`) made by the vouching primary over them. Its hashed area holds the signature creation time (the ceremony time), a signature expiration time of 13 calendar months, and the issuer fingerprint; its unhashed area holds the issuer key ID ([the packet rule](/reference/hand-off-contract/#issuer-key-id)). The hash is SHA-384.
+`vouches/openpgp-<new>-by-<signer>.pgp`, binary: the new primary's public key packet, then for each certified user ID the user ID, the new primary's newest self-certification of it, and the certification (RFC 9580, section 5.2.1.4, type `0x10`) made by the vouching primary over the key and that user ID. The self-certification is there because `gpg --import` leaves out a user ID that has none, and the certification with it. The certification's hashed area holds the signature creation time (the ceremony time), a signature expiration time of 13 calendar months, and the issuer fingerprint; its unhashed area holds the issuer key ID ([the packet rule](/reference/hand-off-contract/#issuer-key-id)). The hash is SHA-384.
 
 It is **not in the keyring package**: that package holds only the primaries' own packets ([record 0009](../decisions/0009-release-keys-and-the-keyring.md), [the keyring page](/reference/keyring-package/#what-the-certificates-hold)). Users of `gpg` or `sq` who trust the old primary can import this file and follow the vouch; users of `gpgv` and apt never read it, and learn of the new root key from the new package, signed by an old key.
 

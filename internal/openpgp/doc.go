@@ -19,6 +19,10 @@
 // with go-crypto and verifies the signature with the public key, so no signature that does not
 // verify, and no packet that another reader does not read as built, is ever returned.
 //
+// The package also makes a new primary of a person, certify only, with one to eight user IDs (person.go). It certifies
+// the user IDs of one primary by another one, reads such a certification back, and puts it into the certificate or into
+// a file of its own (certify.go, certify_read.go, certify_merge.go). Nothing calls these yet.
+//
 // The package also makes the encryption subkey of a person, X25519, binds it under an adopted primary and writes the
 // secret block that GnuPG imports (record 0008, rule 10; encrypt.go).
 //
