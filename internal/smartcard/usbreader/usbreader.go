@@ -10,6 +10,7 @@ import (
 	"atoom.id/key/usbccid"
 	"atoom.id/key/usbccid/ccid"
 
+	"ritueel.id/ritueel/internal/smartcard/mgmtapp"
 	"ritueel.id/ritueel/internal/smartcard/openpgpapp"
 )
 
@@ -50,6 +51,17 @@ type Choice struct {
 // A test never calls Open: a machine that runs the tests may have a card in daily use plugged in. A test of
 // this package scans for it.
 func Open(c Choice, o openpgpapp.Options) (*openpgpapp.Session, error) {
+	return host().openCard(c, o)
+}
+
+// OpenManagement is [Open] for the management application: it returns a session of package mgmtapp on the
+// chosen card. The errors are those of [Open] and of [mgmtapp.Open]. A test never calls it.
+func OpenManagement(c Choice, o mgmtapp.Options) (*mgmtapp.Session, error) {
+	return host().openManagement(c, o)
+}
+
+// host is the real machine.
+func host() system {
 	return system{
 		discover: usbccid.DiscoverHost,
 		open: func(c usbccid.Candidate) (usbccid.Port, error) {
@@ -59,7 +71,15 @@ func Open(c Choice, o openpgpapp.Options) (*openpgpapp.Session, error) {
 			}
 			return d, nil
 		},
-	}.openCard(c, o)
+	}
+}
+
+func (s system) openManagement(c Choice, o mgmtapp.Options) (*mgmtapp.Session, error) {
+	serial, r, err := s.claim(c)
+	if err != nil {
+		return nil, err
+	}
+	return mgmtapp.Open(r, serial, o)
 }
 
 // vendorYubico is the number of the maker Yubico in the USB tree (idVendor).
@@ -100,31 +120,41 @@ type system struct {
 var portName = regexp.MustCompile(`^[1-9][0-9]{0,2}-[1-9][0-9]{0,2}(\.[1-9][0-9]{0,2})*$`)
 
 func (s system) openCard(c Choice, o openpgpapp.Options) (*openpgpapp.Session, error) {
-	serial, err := openpgpapp.ParseSerial(c.Serial)
+	serial, r, err := s.claim(c)
 	if err != nil {
 		return nil, err
 	}
+	return openpgpapp.Open(r, serial, o)
+}
+
+// claim reads the choice and opens the reader of the named port, and of no other. The serial number is not
+// yet compared with the card: the session that takes the reader does that.
+func (s system) claim(c Choice) (openpgpapp.Serial, *reader, error) {
+	serial, err := openpgpapp.ParseSerial(c.Serial)
+	if err != nil {
+		return 0, nil, err
+	}
 	if !portName.MatchString(c.Port) {
-		return nil, fmt.Errorf("%w: %q", ErrBadPort, c.Port)
+		return 0, nil, fmt.Errorf("%w: %q", ErrBadPort, c.Port)
 	}
 	found, err := s.discover(usbccid.Filter{PortPath: c.Port})
 	if err != nil {
-		return nil, translate(err)
+		return 0, nil, translate(err)
 	}
 	// A port holds one device. The name is compared again: nothing but the chosen port is ever opened.
 	if len(found) != 1 || found[0].PortPath != c.Port {
-		return nil, fmt.Errorf("%w: %s", ErrNoSuchPort, c.Port)
+		return 0, nil, fmt.Errorf("%w: %s", ErrNoSuchPort, c.Port)
 	}
 	port, err := s.open(found[0])
 	if err != nil {
-		return nil, translate(err)
+		return 0, nil, translate(err)
 	}
 	// From here the reader owns the port and closes it on every error.
 	r, err := ccid.Open(port, ccid.Options{Candidate: &found[0], Clock: s.clock})
 	if err != nil {
-		return nil, translate(err)
+		return 0, nil, translate(err)
 	}
-	return openpgpapp.Open(&reader{r: r}, serial, o)
+	return serial, &reader{r: r}, nil
 }
 
 // reader is the CCID reader as a [openpgpapp.Transport]. It is not exported, so that no caller holds a card

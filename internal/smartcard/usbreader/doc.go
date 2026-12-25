@@ -2,6 +2,8 @@
 // application. It joins the direct USB transport of atoom (the module atoom.id/key/usbccid: pure Go, no cgo, no
 // PC/SC service) to the Transport that package openpgpapp asks for (records 0008, rule 13, and 0012).
 //
+// [OpenManagement] gives a session of package mgmtapp on a card that is chosen in the same way.
+//
 // # Which card
 //
 // A card is chosen by two things together, and both are required: the USB port that it sits in and its serial
