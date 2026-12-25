@@ -160,7 +160,7 @@ func TestRecordRefusesNoRootWhenThePlanNamesOne(t *testing.T) {
 		})
 	}
 	t.Run("a plan with no root and no root given is written with no root member", func(t *testing.T) {
-		fl := transcribed(t, planRoot(nil))
+		fl := noRootFlow(t)
 		out, err := recordWithRoot(fl, nil)
 		if err != nil {
 			t.Fatalf("Record: %v", err)
@@ -173,7 +173,7 @@ func TestRecordRefusesNoRootWhenThePlanNamesOne(t *testing.T) {
 		}
 	})
 	t.Run("a plan with no root and a root given is refused", func(t *testing.T) {
-		fl := transcribed(t, planRoot(nil))
+		fl := noRootFlow(t)
 		wantRootRefused(t, fl, rootWith("", ""), nil, "no root")
 		if _, err := recordWithRoot(fl, nil); err != nil {
 			t.Fatalf("no root after the refusal: %v", err)

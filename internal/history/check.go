@@ -579,6 +579,9 @@ func (ck *checker) record(folder string) error {
 	if err := ck.noteMainKeys(folder, rec); err != nil {
 		return err
 	}
+	if err := ck.labelledSigners(folder, rec); err != nil {
+		return err
+	}
 	if err := ck.setupRecord(folder, rec); err != nil {
 		return err
 	}
