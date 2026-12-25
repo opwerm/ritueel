@@ -72,6 +72,8 @@ type Options struct {
 	// Touch answers each wait for a touch: how long the person took, and whether they touched at all. Nil
 	// is a card that nobody touches.
 	Touch func() (after time.Duration, touched bool)
+	// MissedTouchAsSecurity makes a missed touch answer 6982 instead of 6600 (M25).
+	MissedTouchAsSecurity bool
 }
 
 // Command is one line of the log of a [Card]: the header of a command and the status word of its answer.

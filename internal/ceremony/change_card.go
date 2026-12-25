@@ -461,7 +461,16 @@ func (r *run) proveAndSign(prep *changePrep, m *changeMaker, b bindWanted, sub P
 		return e
 	})
 	if err != nil {
-		return fail(StepCardSign, ownErr(err, "the back signature was not made"))
+		words := "the back signature was not made"
+		var refused *openpgpapp.StatusError
+		if touch != wanted.TouchOff && errors.Is(err, daycard.ErrRefusedAfterPIN) && errors.As(err, &refused) {
+			if refused.SW == 0x6600 {
+				words += ": no touch was given in time (status 6600)"
+			} else {
+				words += ": no touch was given in time, or the card no longer held the PIN as verified (status 6982)"
+			}
+		}
+		return fail(StepCardSign, ownErr(err, "%s", words))
 	}
 	_, backs, err := openpgp.SplitSubkeyFile(req.Files[handoff.FileSubkey], 1)
 	if err != nil || len(backs) != 1 {

@@ -23,6 +23,7 @@ const (
 	swSuccess        uint16 = 0x9000
 	swWrongLength    uint16 = 0x6700
 	swChaining       uint16 = 0x6884
+	swNoTouch        uint16 = 0x6600
 	swSecurity       uint16 = 0x6982
 	swBlocked        uint16 = 0x6983
 	swConditions     uint16 = 0x6985
@@ -436,7 +437,7 @@ func (c *Card) decipher(data []byte) answer {
 	}
 	wait, touched := c.touch(k.touch)
 	if !touched {
-		return answer{sw: swSecurity, wait: wait}
+		return answer{sw: c.noTouch(), wait: wait}
 	}
 	secret, err := private.ECDH(public)
 	if err != nil {
@@ -470,7 +471,7 @@ func (c *Card) use(s Slot, digest []byte) answer {
 	}
 	wait, touched := c.touch(k.touch)
 	if !touched {
-		return answer{sw: swSecurity, wait: wait}
+		return answer{sw: c.noTouch(), wait: wait}
 	}
 	if k.edwards != nil {
 		return answer{data: ed25519.Sign(k.edwards, digest), sw: swSuccess, wait: wait + SignTime}
@@ -496,6 +497,14 @@ func (c *Card) touch(setting byte) (time.Duration, bool) {
 		}
 	}
 	return MissedTouchTime, false
+}
+
+// noTouch is the answer to a touch that nobody gave (M25).
+func (c *Card) noTouch() uint16 {
+	if c.o.MissedTouchAsSecurity {
+		return swSecurity
+	}
+	return swNoTouch
 }
 
 // attest writes the certificate of a key into its object 7F21 (M13).
