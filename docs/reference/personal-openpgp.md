@@ -106,7 +106,8 @@ The run also holds to these ([record 0005](../decisions/0005-a-ceremony-and-wher
 - Each PIN of the day-to-day card has at least two tries left before the ceremony. A rehearsal card counts the same.
 - After a stopped run is closed, a saved key with its complete request is bound by the next run. No new key is made, and the proof is checked again.
 - A half-made key that a stopped run left on the card is named in the next plan and replaced. The confirmation of the plan is the consent.
-- A key in the slot that no stopped run of this bundle made is refused.
+- A key in the slot with a fingerprint of its own that no stopped run of this bundle made is refused. After a stopped run that left no line in the journal of births, a key with no fingerprint of its own is destroyed, and the plan says so.
+- A key whose finished request stands in `requests/` is never destroyed. When its delegation got another name, the plan is refused with `slot-occupied`: give the delegation the name of the request again.
 - After a killed or stopped run, unplug the card: it may stay verified until it loses power. Then run `ritueel close`, and `apply` again.
 
 A refusal before the attempt writes nothing:

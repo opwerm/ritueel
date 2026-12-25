@@ -336,7 +336,7 @@ func (r *run) makeCardKeys(prep *changePrep, trace Trace, m *changeMaker) ([]Mad
 				switch {
 				case line == nil:
 				case stop.Left == daycard.LeftAnotherKey:
-					w.slots[i] += anotherKeyWords(birth)
+					w.slots[i] += anotherKeyWords
 				default:
 					w.slots[i] += "; the journal of births lists it"
 				}
@@ -390,16 +390,9 @@ func (r *run) makeCardKeys(prep *changePrep, trace Trace, m *changeMaker) ([]Mad
 }
 
 // anotherKeyWords is what a stop adds when a key was born and listed, and the slot shows another one. The next plan names the listed key only, so what a
-// run does with the key that is shown is said here. An earlier closed attempt with no line in the plan of this run still lets a run destroy a key that
-// shows no fingerprint of its own.
-func anotherKeyWords(birth CardBirth) string {
-	other := "any other key there"
-	if len(birth.Unjournaled) > 0 {
-		other += " that shows a fingerprint of its own"
-	}
-	return "; the journal of births lists the key that was made, so the next plan names that one and not the key that the slot shows: a run takes an empty slot, " +
-		"destroys the listed key if the slot holds it again, and refuses " + other
-}
+// run does with the key that is shown is said here.
+const anotherKeyWords = "; the journal of births lists the key that was made, so the next plan names that one and not the key that the slot shows: a run takes an " +
+	"empty slot, destroys the listed key if the slot holds it again, and refuses any other key there"
 
 // writeBirth writes the line of a key that was just born into the journal of births, and returns the digest of the key and the line.
 func (r *run) writeBirth(trace Trace, birth CardBirth, public *ecdsa.PublicKey) (string, []byte, error) {
