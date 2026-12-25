@@ -295,7 +295,7 @@ func TestTwoClosedSetsKeepTheirNumbersOutOfUse(t *testing.T) {
 	}
 	w.fsst.at = 0
 	_, done := w.mustRun()
-	if done.TrustSequence != 4 || done.Records != 4 {
+	if done.TrustSequence != 4 || done.Records != 5 { // the set-up of the card is one of them
 		t.Errorf("sequence %d, %d records", done.TrustSequence, done.Records)
 	}
 	w.clean("after two closed sets")

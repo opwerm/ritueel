@@ -5,10 +5,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -61,6 +63,8 @@ type cgW struct {
 	cancel    context.CancelFunc
 	// ride adds to the input of a run what a test gives it beside the kit: a card, its PINs, the verifiers.
 	ride func(*ceremony.RunIn)
+	// asNew leaves the cards of the delegations as they come: not set up. The tests of the set-up want that.
+	asNew bool
 }
 
 func cgNew(t testing.TB) *cgW {
@@ -137,6 +141,29 @@ func (w *cgW) card(name string) {
 		serial = serial*31%900000 + int(c)
 	}
 	w.write("want/cards/"+name+".yaml", fmt.Sprintf("version: 1\nserial: \"%d\"\nkind: day-to-day\napplications: [openpgp]\n", serial))
+	w.cardSetUp(name, strconv.Itoa(serial))
+}
+
+// cardSetUp records a completed set-up of the card, once, in a ceremony before the clock of the world: a key is made only on a card that is set up,
+// and a card that is not set up is planned when nothing else is due.
+func (w *cgW) cardSetUp(name, serial string) {
+	w.t.Helper()
+	if w.asNew {
+		return
+	}
+	entries, err := os.ReadDir(filepath.Join(w.dir(), "sealed", "cards"))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		w.t.Fatal(err)
+	}
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), name+"-") && strings.Count(e.Name(), "-") == strings.Count(name, "-")+1 {
+			return
+		}
+	}
+	now := w.now
+	w.now = now.Add(-3*time.Hour + time.Duration(len(entries))*time.Minute)
+	w.suRecord(name, strings.TrimLeft(serial, "0"), 1, false)
+	w.now = now
 }
 
 // delegation writes the wanted delegation file of the name, for a card of its own.

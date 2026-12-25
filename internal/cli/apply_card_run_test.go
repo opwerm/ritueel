@@ -156,11 +156,22 @@ func (w *crWire) Transmit(command []byte, budget time.Duration) ([]byte, error) 
 	return out, nil
 }
 
-// crWorld is an adopted bundle that asks for a signing key on the card, and the card.
+// crSetUp is an adopted bundle in which the card day is set up, by one ceremony through the command: a key is made only on such a card.
+func crSetUp(t *testing.T) *rcFixture {
+	t.Helper()
+	return sharedAdopted(t, "cr:setup", func(t *testing.T) *rcFixture {
+		c, k := stWorld(t, stFactory)
+		r, _, _ := stApply(c, k, nil, stPass, stPass, "")
+		stDone(c, k, r, 1)
+		return &rcFixture{bundle: c.bundle, keys: c.keys, fingerprint: c.fx.fingerprint}
+	})
+}
+
+// crWorld is an adopted bundle that asks for a signing key on the card, which is set up, and the card. The card takes the PINs of the test.
 func crWorld(t *testing.T, o openpgpcardtest.Options) (*acCase, *crCard) {
 	t.Helper()
-	c := acNew(t, acAdopt(t, exporttest.P384))
-	c.put("want/cards/day.yaml", "version: 1\nserial: \""+crSerial+"\"\nkind: day-to-day\napplications: [openpgp]\n")
+	c := acNew(t, crSetUp(t))
+	c.now = c.now.Add(time.Minute)
 	c.put("want/delegations/daily.yaml", "version: 1\ntype: openpgp-subkey\nroot: openpgp\ncapability: sign\ncard: day\ntouch: on\n")
 	return c, crNewCard(t, c.now, o)
 }
@@ -205,7 +216,7 @@ func crDone(t *testing.T, c *acCase, k *crCard, r result) {
 	if r.code != ExitOK {
 		t.Fatalf("the run: (%d, %q)", int(r.code), r.stderr)
 	}
-	if h := c.do("check", "history"); h.code != ExitOK || !strings.HasPrefix(h.stdout, "history: 2 ceremony records, end ") {
+	if h := c.do("check", "history"); h.code != ExitOK || !strings.HasPrefix(h.stdout, "history: 3 ceremony records, end ") {
 		t.Errorf("check history: (%d, %q, %q)", int(h.code), h.stdout, h.stderr)
 	}
 	c.cert("2")

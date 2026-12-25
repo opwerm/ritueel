@@ -122,7 +122,7 @@ func (s *Source) CardUserPIN(ctx context.Context) (apdu.Secret, error) {
 }
 
 // currentAdminQuestion is the question of [Source.CurrentAdminPIN].
-const currentAdminQuestion = "The current Admin PIN of the card's OpenPGP application (a wrong answer spends a try).\n" +
+const currentAdminQuestion = "The current Admin PIN of the card's OpenPGP application (it is not shown; a wrong answer spends a try).\n" +
 	"Press Enter alone if the card still has the factory PIN: "
 
 // CurrentAdminPIN asks for the Admin PIN that the card has now, once, with the echo off. An empty line is the answer
@@ -136,7 +136,7 @@ func (s *Source) CurrentAdminPIN(ctx context.Context) (pin apdu.Secret, empty bo
 }
 
 // beforeSetUpQuestion is the question of [Source.AdminPINBeforeSetUp].
-const beforeSetUpQuestion = "The Admin PIN that the card had before the stopped set-up (a wrong answer spends a try).\n" +
+const beforeSetUpQuestion = "The Admin PIN that the card had before the stopped set-up (it is not shown; a wrong answer spends a try).\n" +
 	"Press Enter alone if that was the factory PIN: "
 
 // AdminPINBeforeSetUp asks for the Admin PIN that the card had before the set-up that stopped, for the caller that

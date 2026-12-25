@@ -25,11 +25,12 @@ const (
 	suOtherCard = "one ceremony sets up one card: run apply again after it"
 )
 
-// suNew is an adopted bundle with the switch of the set-up of a card on.
+// suNew is an adopted bundle whose cards are not set up.
 func suNew(t *testing.T) *cgW {
 	t.Helper()
-	ceremony.PlanCardSetups(t, true)
-	return cgNew(t)
+	w := cgNew(t)
+	w.asNew = true
+	return w
 }
 
 func (w *cgW) suCard(name, serial, more string) {
@@ -266,16 +267,17 @@ func TestTheOrderOfSetUps(t *testing.T) {
 	})
 }
 
-func TestTheSetUpIsNotPlannedWithTheSwitchOff(t *testing.T) {
-	ceremony.PlanCardSetups(t, false)
-	w := cgNew(t)
+func TestTheSetUpOfACardIsPlanned(t *testing.T) {
+	w := suNew(t)
 	w.suCard("daily", "55", "")
-	if found := w.suFind(); found.SetsUp() || !found.Nothing() {
-		t.Errorf("applies %v, want nothing", found.Applies)
+	if found := w.suFind(); !found.SetsUp() {
+		t.Errorf("applies %v, want the set-up", found.Applies)
 	}
 	w.cbWant("key", "sign", "on", "day", "0"+cbSerial)
-	if found := w.suFind(); found.SetsUp() || !found.MakesKeys() || suLeft(found, "delegations/key") != "" {
-		t.Errorf("applies %v, want the key", found.Applies)
+	found := w.suFind()
+	suApplies(t, found, "day")
+	if found.MakesKeys() || suLeft(found, "delegations/key") == "" {
+		t.Errorf("applies %v, want the set-up alone", found.Applies)
 	}
 }
 
@@ -447,13 +449,19 @@ func TestApplyOfASetUpOnTheCommandLine(t *testing.T) {
 		t.Fatalf("plan-only: %d %s %s", out.code, out.stdout, out.stderr)
 	}
 	w.now = w.now.Add(time.Second)
-	for name, more := range map[string][]string{
-		"direct":            nil,
-		"with --card-port":  {"--card-port", "1-2"},
-		"with a passphrase": {"--passphrase-fd", "3"},
+	// the program of this test reaches no card, and needs no --key-dir for a set-up
+	for name, c := range map[string]struct {
+		more  []string
+		code  int
+		words string
+	}{
+		"direct":            {nil, 1, "this program cannot reach a smart card, and this apply sets one up"},
+		"with --card-port":  {[]string{"--card-port", "1-2"}, 1, "cannot reach a smart card"},
+		"with --key-dir":    {[]string{"--key-dir", w.keyDir()}, 1, "cannot reach a smart card"},
+		"with a passphrase": {[]string{"--passphrase-fd", "3"}, 2, "leave --passphrase-fd out"},
 	} {
-		out = w.cli("", append([]string{"apply", "--key-dir", w.keyDir()}, more...)...)
-		if out.code != 1 || !strings.Contains(out.stderr, suNotYet) {
+		out = w.cli("", append([]string{"apply"}, c.more...)...)
+		if int(out.code) != c.code || !strings.Contains(out.stderr, c.words) {
 			t.Errorf("%s: %d %s", name, out.code, out.stderr)
 		}
 	}

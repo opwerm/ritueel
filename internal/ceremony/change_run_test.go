@@ -21,8 +21,8 @@ import (
 func TestASecondCeremonyBindsASubkeyAndWritesTheNextTrustSet(t *testing.T) {
 	t.Parallel()
 	w := cgNew(t)
-	old := w.state()
 	r := w.request("daily", "sign")
+	old := w.state() // after the set-up of the card: the record of the ceremony follows that one
 	before, keysBefore := qsList(t, w.dir()), qsList(t, w.keyDir())
 	p, done := w.mustRun()
 
@@ -55,7 +55,7 @@ func TestASecondCeremonyBindsASubkeyAndWritesTheNextTrustSet(t *testing.T) {
 	if rec.PrevRecordSHA256 != old.Last || rec.TrustSequence != 2 || len(rec.Artifacts) != 2 || !strings.HasPrefix(set, "trust/2-") {
 		t.Errorf("the record follows %s, has the sequence %d and %d artifacts, and the set is %s", rec.PrevRecordSHA256, rec.TrustSequence, len(rec.Artifacts), set)
 	}
-	if rep := w.clean("after the second ceremony"); rep.Records != 2 || rep.Ends[0] != done.RecordSHA256 {
+	if rep := w.clean("after the second ceremony"); rep.Records != 3 || rep.Ends[0] != done.RecordSHA256 {
 		t.Errorf("%d records, the ends %v", rep.Records, rep.Ends)
 	}
 	st := w.state()
@@ -90,7 +90,7 @@ func TestThirdAndFourthCeremoniesFollowAndBindNothingTwice(t *testing.T) {
 	w.now = w.now.Add(24 * time.Hour)
 	b, c := w.request("laptop", "sign"), w.request("ssh", "authenticate")
 	p, done := w.mustRun()
-	if len(p.Bindings.Subkeys) != 2 || done.TrustSequence != 3 || done.Records != 3 {
+	if len(p.Bindings.Subkeys) != 2 || done.TrustSequence != 3 || done.Records != 6 { // the adoption, three set-ups and two bindings
 		t.Errorf("%d subkeys, sequence %d, %d records", len(p.Bindings.Subkeys), done.TrustSequence, done.Records)
 	}
 	w.wantSubkeys("after the third ceremony", a, b, c)
@@ -98,7 +98,7 @@ func TestThirdAndFourthCeremoniesFollowAndBindNothingTwice(t *testing.T) {
 	d := w.request("desk", "authenticate")
 	w.mustRun()
 	w.wantSubkeys("after the fourth ceremony", a, b, c, d)
-	if rep := w.clean("after the fourth ceremony"); rep.Records != 4 {
+	if rep := w.clean("after the fourth ceremony"); rep.Records != 8 {
 		t.Errorf("%d records", rep.Records)
 	}
 	if got := w.state(); got.Changes != 3 || len(got.Sets) != 4 {
@@ -172,6 +172,9 @@ func TestARunOfAChangeIsRefusedBeforeAnythingIsWritten(t *testing.T) {
 			t.Parallel()
 			w := cgNew(t)
 			w.request("daily", "sign")
+			// the cards that a change below names are set up before the plan, so that the change is the only thing that moves
+			w.card("other")
+			w.card("day-ssh")
 			p, found := w.mustPlan()
 			c.change(w)
 			before := qsList(t, w.root)
