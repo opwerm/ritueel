@@ -65,10 +65,18 @@ func newMadeRequest(t testing.TB, m *attesttest.Maker, store handoff.Store, prim
 		Stem: testStem, Subkey: sub, Capability: "sign", Primaries: primaries, SignedAt: pgpSubCreated.Add(time.Minute), Store: store,
 	}}
 	if store == handoff.StoreOpenPGPCard {
-		leaf, token := m.OpenPGPChain(t, &card.key.PublicKey, attesttest.Slot{})
-		r.params.Attestation = &handoff.CardAttestation{Key: leaf, Card: token}
+		r.params.Attestation = cardAttestationOf(t, m, &card.key.PublicKey, "")
 	}
 	return r
+}
+
+// cardAttestationOf is the attestation of a card for its key, with the fields that hold it to the subkey made at
+// pgpSubCreated. The subject is that of the signature key when it is empty.
+func cardAttestationOf(t testing.TB, m *attesttest.Maker, key *ecdsa.PublicKey, subject string) *handoff.CardAttestation {
+	t.Helper()
+	fields := attesttest.CardFieldsOf(t, attesttest.SubkeyFile(t, key, pgpSubCreated))
+	leaf, token := m.OpenPGPChain(t, key, attesttest.Slot{Card: &fields, Subject: subject})
+	return &handoff.CardAttestation{Key: leaf, Card: token}
 }
 
 func (r *madeRequest) mustMake(t testing.TB) *handoff.Request {
@@ -103,6 +111,9 @@ func TestAMadeRequestIsAcceptedByTheCertifier(t *testing.T) {
 				chk := cardPGPChecker(t, f, m.Bundle(t), func(c *handoff.Config) { c.Delegation.Capability = capability })
 				r := newMadeRequest(t, m, store, f.primaryKeys()...)
 				r.params.Capability = capability
+				if capability == "authenticate" && store == handoff.StoreOpenPGPCard {
+					r.params.Attestation = cardAttestationOf(t, m, &r.card.key.PublicKey, "YubiKey OPGP Attestation AUT")
+				}
 				req := r.mustMake(t)
 				if r.card.calls != n {
 					t.Errorf("%s %s: the card signed %d times for %d primaries", store, capability, r.card.calls, n)

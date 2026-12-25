@@ -3,6 +3,7 @@ package ceremony
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -52,6 +53,12 @@ type PlanSubkey struct {
 	// They are there for the store openpgp-card and for no other. The serial number is not: the plan is made only when it is that of the card file.
 	Firmware string `json:"firmware,omitempty"`
 	Touch    string `json:"touch,omitempty"`
+	// TouchWanted is the touch setting that the delegation asks for: on, off or cached. The plan is made only when Touch is that setting, fixed or not. It is
+	// there for the store openpgp-card only, and it is empty when the delegation asks for none: Touch is then only shown.
+	TouchWanted string `json:"touch_wanted,omitempty"`
+	// UnreadExtensions are the object identifiers of the extensions in the attestation that the maker's arc holds and ritueel does not know, with a space
+	// between two. It is there for the store openpgp-card only, and only when there is one.
+	UnreadExtensions string `json:"unread_extensions,omitempty"`
 	// Capability is sign or authenticate.
 	Capability string `json:"capability"`
 	// Fingerprint, Created and Ends are the subkey's.
@@ -60,10 +67,16 @@ type PlanSubkey struct {
 	Ends        string `json:"ends"`
 }
 
-// attestedForm reports whether Firmware and Touch have the form that their store gives them.
+// oidList is object identifiers in their dotted form, with a space between two.
+var oidList = regexp.MustCompile(`^[0-9]+(\.[0-9]+)+( [0-9]+(\.[0-9]+)+)*$`)
+
+// attestedForm reports whether Firmware, Touch, TouchWanted and UnreadExtensions have the form that their store gives them.
 func (s PlanSubkey) attestedForm() bool {
 	if s.Store != string(handoff.StoreOpenPGPCard) {
-		return s.Firmware == "" && s.Touch == ""
+		return s.Firmware == "" && s.Touch == "" && s.TouchWanted == "" && s.UnreadExtensions == ""
+	}
+	if s.TouchWanted != "" && s.TouchWanted != strings.TrimSuffix(s.Touch, ", fixed") || s.UnreadExtensions != "" && !oidList.MatchString(s.UnreadExtensions) {
+		return false
 	}
 	parts := strings.Split(s.Firmware, ".")
 	for _, p := range parts {
@@ -238,7 +251,7 @@ func (b *Bindings) check(t time.Time, sequence int64) error {
 		case wanted.ValidName(s.Card) != nil:
 			return fmt.Errorf("subkeys[%d]: card is not a name", i+1)
 		case !s.attestedForm():
-			return fmt.Errorf("subkeys[%d]: firmware and touch are what the attestation of a card says, and only for the store openpgp-card", i+1)
+			return fmt.Errorf("subkeys[%d]: firmware, touch and unread_extensions are what the attestation of a card says, touch_wanted is its touch setting or nothing, and they stand only for the store openpgp-card", i+1)
 		case s.Capability != "sign" && s.Capability != "authenticate":
 			return fmt.Errorf("subkeys[%d]: capability is not sign or authenticate", i+1)
 		case !isLowerHex(s.Fingerprint, wanted.FingerprintLen) || seen[s.Fingerprint]:

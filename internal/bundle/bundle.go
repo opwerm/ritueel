@@ -209,6 +209,7 @@ func configOf(s *wanted.Settings, d *wanted.Delegation, roots []handoff.RootRef,
 			Type:       handoff.Type(d.Type),
 			Root:       d.Root,
 			Capability: d.Capability,
+			Touch:      d.Touch,
 			Use:        d.Use,
 		}
 		hd.PermittedURIHosts = append(hd.PermittedURIHosts, d.PermittedURIHosts...)

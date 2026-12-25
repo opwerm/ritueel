@@ -76,7 +76,7 @@ The encoding differs from the PIV application, where the firmware, the policies 
 ## Open questions
 
 1. **What are the extensions 4 and 5 before a program writes a fingerprint and a time?** A: make a key and attest it at once, on a test card (pro: shows whether all zeros occur; con: one more key made). B: refuse all zeros without a measurement (pro: no work, and the stricter reading; con: a requester that attests too early learns it from a refusal). Built: B. Recommendation: do A when a test card is next in use.
-2. **Do the extensions 10 and 11 occur, and are they critical?** A: read a FIPS card (pro: closes the gap; con: such a card is needed). B: name an extension that is not known in the record and refuse a critical one. Built: B. Recommendation: keep B until someone has such a card.
+2. **Do the extensions 10 and 11 occur, and are they critical?** A: read a FIPS card (pro: closes the gap; con: such a card is needed). B: name an extension that is not known and refuse a critical one. Built: B; the words of the plan and the text of `check request` name it. Recommendation: keep B until someone has such a card.
 
 ## Changes made
 

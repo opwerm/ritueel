@@ -86,6 +86,11 @@ func TestAnAcceptedKeyOnACardIsReportedAndNoCardIsCompared(t *testing.T) {
 		}
 	}
 
+	unread := crqRun(t, now, "check", "request", stem, "--delegation", crqDelegation, "--dir", bundleWith(field(11, attesttest.Octets(t, 1))))
+	if want := "touch on\nextensions of the attestation that were not read: 1.3.6.1.4.1.41482.5.11\nrequest "; unread.code != ExitOK || !strings.Contains(unread.stdout, want) {
+		t.Errorf("an extension that is not known: (%d, %q, %q)", int(unread.code), unread.stdout, unread.stderr)
+	}
+
 	touch := crqRun(t, now, "check", "request", stem, "--delegation", crqDelegation, "--dir", bundleWith(field(attesttest.CardTouch, attesttest.Octets(t, 4))))
 	if touch.code != ExitOK || !strings.Contains(touch.stdout, "touch cached, fixed\n") {
 		t.Errorf("another touch setting: (%d, %q, %q)", int(touch.code), touch.stdout, touch.stderr)

@@ -15,7 +15,7 @@ It sits in the middle of [the custody chain](/learn/custody-chain/): the questio
 
 | Kind | Example | What it shows | What it does not show |
 |---|---|---|---|
-| **Attested** | A YubiKey's PIV or OpenPGP applet | A certificate chain, ending at the maker's published root, says: this key was made inside this device, with this firmware. For a PIV key it also gives the PIN and touch policy; for an OpenPGP card key the encoding is not yet measured, so ritueel enforces neither from it. | That the maker is honest, or that the computer in front of you is. |
+| **Attested** | A YubiKey's PIV or OpenPGP applet | A certificate chain, ending at the maker's published root, says: this key was made inside this device, with this firmware. For a PIV key it also gives the PIN and touch policy; For an OpenPGP card key it gives the touch setting and no PIN policy. ritueel holds the setting to a delegation that asks for one. | That the maker is honest, or that the computer in front of you is. |
 | **Read from the service** | AWS KMS | You ask the service for the key's description and its policy, and read who is allowed to sign. The audit trail records every use. | That the key was made in a hardware module: the service gives no such statement. |
 | **None** | A key file, a password manager, the system keyring, a token that cannot attest | Nothing. The key could have been made anywhere, and copied anywhere. | Everything. |
 
@@ -33,7 +33,7 @@ A cloud key service cannot attest where its key was made, but it can tell you, t
 
 | Kind | May hold |
 |---|---|
-| Attested | Roots, intermediates and subkeys. An OpenPGP-card key is refused for an X.509 intermediate and for an SSH CA key, because its attestation shows no PIN or touch rule ([record 0002](../decisions/0002-where-a-key-lives.md), rule 7). |
+| Attested | Roots, intermediates and subkeys. An OpenPGP-card key is refused for an X.509 intermediate and for an SSH CA key, because its attestation shows no PIN rule ([record 0002](../decisions/0002-where-a-key-lives.md), rule 7). |
 | Read from the service | Roots, intermediates and subkeys. |
 | None | Test roots, drills and development; a person's own key; never a root that other people rely on. |
 
