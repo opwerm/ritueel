@@ -301,9 +301,9 @@ func (w *cgW) bound(what string, k *cdCard, slots map[string]openpgpcardtest.Slo
 func (w *cgW) noPINs(errs ...error) {
 	w.t.Helper()
 	look := func(where string, b []byte) {
-		for _, pin := range []string{cdUserPIN, cdAdminPIN} {
-			if bytes.Contains(b, []byte(pin)) {
-				w.t.Errorf("a PIN stands in %s", where)
+		for _, secret := range []string{cdUserPIN, cdAdminPIN, mgNewPass, cdSealedPass, cdWrongPass} {
+			if bytes.Contains(b, []byte(secret)) {
+				w.t.Errorf("a PIN or a passphrase stands in %s", where)
 			}
 		}
 	}

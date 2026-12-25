@@ -38,8 +38,8 @@ type crCard struct {
 	lists, opens int
 	created      map[openpgpcardtest.Slot]time.Time
 	touch        map[openpgpcardtest.Slot]byte
-	// pin is the Admin PIN that the card was made with.
-	pin string
+	// pin is the Admin PIN that the card was made with, and sealed the one of the sealed file of the set-up.
+	pin, sealed string
 }
 
 func crNewCard(t *testing.T, now time.Time, o openpgpcardtest.Options) *crCard {
@@ -184,14 +184,17 @@ func crWorldSealed(t *testing.T, pass string, o openpgpcardtest.Options) (*acCas
 	c := acNew(t, crSetUp(t, pass))
 	c.now = c.now.Add(time.Minute)
 	c.put("want/delegations/daily.yaml", "version: 1\ntype: openpgp-subkey\nroot: openpgp\ncapability: sign\ncard: day\ntouch: on\n")
-	if o.AdminPIN == "" {
-		sealed := stSealed(c)
-		if len(sealed) != 1 {
-			t.Fatalf("sealed files: %v", sealed)
-		}
-		o.AdminPIN = stPIN(c, sealed[0], pass)
+	files := stSealed(c)
+	if len(files) != 1 {
+		t.Fatalf("sealed files: %v", files)
 	}
-	return c, crNewCard(t, c.now, o)
+	sealed := stPIN(c, files[0], pass)
+	if o.AdminPIN == "" {
+		o.AdminPIN = sealed
+	}
+	k := crNewCard(t, c.now, o)
+	k.sealed = sealed
+	return c, k
 }
 
 // crDo runs the command on the bundle with the card, at a terminal that gives the lines.
@@ -371,7 +374,7 @@ func TestTheRefusalsOfACardThroughTheCommandWriteNothing(t *testing.T) {
 				if k.verifies() != x.sent || term.asked != x.asked {
 					t.Errorf("%d PINs sent, %d entries at the terminal", k.verifies(), term.asked)
 				}
-				for _, secret := range []string{"00000009", k.pin, adNewPass} {
+				for _, secret := range []string{"00000009", k.pin, k.sealed, adNewPass} {
 					if strings.Contains(r.stdout+r.stderr, secret) {
 						t.Errorf("%q is in the output", secret)
 					}

@@ -49,8 +49,8 @@ var (
 	ErrSamePIN = errors.New("daycard: the old and the new Admin PIN are the same")
 )
 
-// WrongPINError is a refusal of the card that spent a try. errors.Is finds [ErrOldPINWrong] or [ErrNeitherPIN], and
-// [openpgpapp.ErrWrongPIN].
+// WrongPINError is a refusal of the card that spent a try. errors.Is finds [ErrOldPINWrong], [ErrNeitherPIN] or
+// [ErrAdminPINRefused], and [openpgpapp.ErrWrongPIN].
 type WrongPINError struct {
 	// Left is the number of tries of the Admin PIN that are left, or -1 when the card could not be asked.
 	Left   int
