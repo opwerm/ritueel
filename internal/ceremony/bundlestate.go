@@ -190,6 +190,11 @@ func refuseWhileOpenPersonal(fsys fsx.FS, st *history.State) error {
 			Reasons: []string{ReasonUnfinishedCeremony},
 			Msg:     "an attempt is open in " + text + ": the folder holds an attempt and no ceremony record, and a root file or a trust set stands from the stopped run of " + strings.Join(standingNames, ", ") + ", so ritueel close cannot settle it yet and nothing can be applied to this bundle; nothing was written",
 		}
+	case openCardAdoption(fsys, st.Unfinished):
+		return &RefusedError{
+			Reasons: []string{ReasonUnfinishedCeremony},
+			Msg:     "an attempt is open in " + text + ": the adoption of a root card was started, and the close of it is not built yet, so ritueel close refuses it and nothing can be applied to this bundle; nothing was written",
+		}
 	case !unknown && looked == len(st.Unfinished):
 		// the promise is made only when the facts make it true: this is the only open attempt, nothing is completed, and nothing stands
 		way := "; after the close, apply can be run again in this bundle"
@@ -211,6 +216,15 @@ func refuseWhileOpenPersonal(fsys fsx.FS, st *history.State) error {
 	const generic = "unless a root file or a trust set stands from the stopped run: closing that case is not built yet, and ritueel close refuses it"
 	const personal = "unless a root file or a trust set stands from the stopped run of an adoption: closing that case is not built yet, and ritueel close refuses it (a change of the adopted key that left a trust set is closed all the same: the closing record lists its files)"
 	return &RefusedError{Reasons: slices.Clone(ref.Reasons), Msg: strings.Replace(ref.Msg, generic, personal, 1)}
+}
+
+// openCardAdoption says whether one of the open attempts is the adoption of a root card. With the switch of the keys born on root cards off no plan of
+// one is read.
+func openCardAdoption(fsys fsx.FS, names []string) bool {
+	return slices.ContainsFunc(names[:min(len(names), maxOpenLooked)], func(name string) bool {
+		f, err := readCloseFacts(fsys, name)
+		return err == nil && f.plan.CardAdoption != nil
+	})
 }
 
 // openSetUpCards names the cards of the open attempts when every one of them is the set-up of a card, and is "" otherwise.

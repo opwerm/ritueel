@@ -9,6 +9,7 @@ import (
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/jsonset"
+	"ritueel.id/ritueel/internal/wanted"
 )
 
 // The set-up of a card. Its completed record lists one file, the sealed secret of the card, and a
@@ -88,17 +89,24 @@ func (ck *checker) completedSetup(folder, card string, rec *files.Record) (strin
 func (ck *checker) closedSetup(rec *files.Record, sealed []files.FileRef) (string, error) {
 	cp, err := ck.planOfClosed(rec.Closes.Ceremony, rec.Closes.AttemptSHA256)
 	card, finishes, seals := cp.sealer()
+	what, sealers := "set-up", "a set-up"
+	if cp.adopts != nil {
+		what = "adoption of a root card"
+	}
+	if wanted.CardBornKeys() {
+		sealers = "a set-up or the adoption of a root card"
+	}
 	switch {
 	case err != nil:
 		return "", err
 	case cp.why != "":
 		return "it lists a sealed file of a card, and the plan of the ceremony it closed cannot be read (" + cp.why + ")", nil
 	case !seals:
-		return "it lists a sealed file of a card, and the ceremony it closed is not a set-up", nil
+		return "it lists a sealed file of a card, and the ceremony it closed is not " + sealers, nil
 	case len(sealed) != 1 || !files.SealedCardFits(sealed[0], card):
-		return "it lists another sealed file than one of the card of the set-up it closed", nil
+		return "it lists another sealed file than one of the card of the " + what + " it closed", nil
 	case finishes != nil && *finishes != sealed[0]:
-		return "it lists another file than the one that the closed set-up finishes", nil
+		return "it lists another file than the one that the closed " + what + " finishes", nil
 	}
 	return "", nil
 }

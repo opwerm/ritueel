@@ -42,6 +42,28 @@ func (w *cgW) rcCard(name, serial, more string) {
 // rcRecord writes the history of one adoption of the root card: a completed one, or a stopped one and its closing record. It returns the sealed file.
 func (w *cgW) rcRecord(card, serial string, gen int64, stopped bool) files.FileRef {
 	w.t.Helper()
+	return w.rcWrite(rcAdoption{card: card, serial: serial, gen: gen, stopped: stopped})
+}
+
+// rcAdoption is what a case changes of the history that rcWrite writes.
+type rcAdoption struct {
+	card, serial string
+	gen          int64
+	// row is 2 when it is 0.
+	row     int64
+	stopped bool
+	// file is the sealed file that the record lists, a new one when it is nil. With finishes the plan names it as the file to finish.
+	file     *files.FileRef
+	finishes bool
+	// dirty leaves the history unchecked, for a case that check history refuses.
+	dirty bool
+	// empty is a stopped adoption that sealed no file.
+	empty bool
+}
+
+func (w *cgW) rcWrite(c rcAdoption) files.FileRef {
+	w.t.Helper()
+	card, serial, gen, stopped, row := c.card, c.serial, c.gen, c.stopped, max(c.row, 2)
 	insp, err := history.Inspect(context.Background(), w.fs())
 	if err != nil || insp.State == nil {
 		w.t.Fatalf("the history: %v", err)
@@ -51,9 +73,15 @@ func (w *cgW) rcRecord(card, serial string, gen int64, stopped bool) files.FileR
 	data := fmt.Sprintf("sealed %s %d %s\n", card, gen, folder)
 	digest := files.Digest([]byte(data))
 	ref := files.FileRef{Path: files.SealedCardPath(card, digest), SHA256: digest}
+	if c.file != nil {
+		ref = *c.file
+	}
 	change := []any{map[string]any{"change": files.ChangeAdoptCard, "object": "cards/" + card}}
 	plan := &files.Plan{Version: 1, Ceremony: folder, Command: files.CommandApply, Applies: change, LastRecordSHA256: insp.State.End,
-		CardAdoption: &files.CardAdoptionPlan{Card: card, Serial: serial, Generation: gen, Row: 2, Writes: files.NewSealedCardPaths(card), Needs: files.NeedsOfRootCard(2)}}
+		CardAdoption: &files.CardAdoptionPlan{Card: card, Serial: serial, Generation: gen, Row: row, Writes: files.NewSealedCardPaths(card), Needs: files.NeedsOfRootCard(row)}}
+	if c.finishes {
+		plan.CardAdoption.Finishes, plan.CardAdoption.Writes = c.file, ""
+	}
 	planBytes, err := plan.Canonical()
 	if err != nil {
 		w.t.Fatal(err)
@@ -64,15 +92,20 @@ func (w *cgW) rcRecord(card, serial string, gen int64, stopped bool) files.FileR
 	}
 	w.write("history/"+folder+"/plan.json", string(planBytes))
 	w.write("history/"+folder+"/attempt.json", string(attempt))
-	w.write(ref.Path, data)
+	if c.file == nil && !c.empty {
+		w.write(ref.Path, data)
+	}
 	rec := &files.Record{Version: 1, Ceremony: folder, Command: files.CommandApply, Outcome: files.OutcomeCompleted, PlanSHA256: files.Digest(planBytes),
 		PrevRecordSHA256: insp.State.End, Applied: change, Artifacts: []files.FileRef{ref},
-		CardAdoption: &files.CardAdoption{Card: card, Serial: serial, Firmware: "5.7.4", Generation: gen, Row: 2}}
+		CardAdoption: &files.CardAdoption{Card: card, Serial: serial, Firmware: "5.7.4", Generation: gen, Row: row}}
 	if stopped {
 		w.now = w.now.Add(time.Minute)
 		closing := w.now.UTC().Format("20060102T150405Z") + "-close"
 		rec = &files.Record{Version: 1, Ceremony: closing, Command: files.CommandClose, Outcome: files.OutcomeClosed, PrevRecordSHA256: insp.State.End,
 			Artifacts: []files.FileRef{ref}, Closes: &files.Closes{Ceremony: folder, AttemptSHA256: files.Digest(attempt), Reason: "the run stopped"}}
+		if c.empty {
+			rec.Artifacts = nil
+		}
 		folder = closing
 	} else {
 		settings := w.read("ritueel.yaml")
@@ -87,7 +120,9 @@ func (w *cgW) rcRecord(card, serial string, gen int64, stopped bool) files.FileR
 		w.t.Fatal(err)
 	}
 	w.write("history/"+folder+"/record.json", string(out))
-	w.clean("the history of the adoption of a root card")
+	if !c.dirty {
+		w.clean("the history of the adoption of a root card")
+	}
 	return ref
 }
 
@@ -126,7 +161,7 @@ func TestRootCardsAreAdoptedOneByOneByName(t *testing.T) {
 		"adopts the root card root-a, serial 101", "row 2 for this bundle", "a new random PUK and a new random management key",
 		"does not change the PIN, the attestation key in slot f9, FIDO or the key slots", "give this file a passphrase of its own",
 		"the only copy of the PUK and of the management key", "a stop before the sealed file leaves the card as it was",
-		"writes sealed/cards/root-a-*.age", "leaves out cards/root-b", "plan digest " + p.SHA256,
+		"the close of this adoption is not built yet", "writes sealed/cards/root-a-*.age", "leaves out cards/root-b", "plan digest " + p.SHA256,
 	} {
 		if !strings.Contains(words, line) {
 			t.Errorf("the words miss %q:\n%s", line, words)
@@ -138,19 +173,129 @@ func TestRootCardsAreAdoptedOneByOneByName(t *testing.T) {
 	if found := w.suFind(); !found.Nothing() || found.AdoptsCard() {
 		t.Errorf("after both: applies %v", found.Applies)
 	}
-	// a higher generation in the card file adopts the card again, and another card under the name is not adopted
+	// new secrets for an adopted card are not built; another card under the name is a card of its own
 	w.rcCard("root-a", "101", "admin_pin_generation: 2\n")
-	rcApplies(t, w.suFind(), "root-a")
+	w.rcRefused("a higher generation", ceremony.ErrNotBuilt, "setting new secrets on a root card that is adopted already (cards/root-a)")
 	w.rcCard("root-a", "303", "")
 	rcApplies(t, w.suFind(), "root-a")
 }
 
-func TestRootCardRowIsTheLowestOneThatNoOtherBundleHas(t *testing.T) {
+// rcRefused fails the test unless Find refuses with every text of says, and with the kind when it is not nil.
+func (w *cgW) rcRefused(what string, kind error, says ...string) {
+	w.t.Helper()
+	_, err := w.find()
+	if err == nil || kind != nil && !errors.Is(err, kind) {
+		w.t.Errorf("%s: %v", what, err)
+		return
+	}
+	for _, s := range says {
+		if !strings.Contains(err.Error(), s) {
+			w.t.Errorf("%s: the refusal misses %q: %v", what, s, err)
+		}
+	}
+}
+
+func TestRootCardThatAnotherBundleAdoptedIsNotAdoptedAgain(t *testing.T) {
 	w := rcNew(t)
-	w.rcCard("root-a", "101", "other_rows: [2, 3]\n")
+	w.rcCard("root-a", "101", "other_rows: [3]\n")
+	w.rcRefused("other_rows with no record", ceremony.ErrNotBuilt, "cards/root-a", "a copy of the secrets by request")
+}
+
+func TestRootCardIsMatchedByItsSerial(t *testing.T) {
+	w := rcNew(t)
+	w.rcRecord("root-x", "101", 1, false)
+	w.rcRefused("a serial under another name", nil, "under the card name root-x", "names it root-a")
+}
+
+func TestRootCardOfAStoppedAdoptionKeepsItsRow(t *testing.T) {
+	w := rcNew(t)
+	w.rcWrite(rcAdoption{card: "root-a", serial: "101", gen: 1, row: 3, stopped: true})
 	p, _ := w.rcPlan()
-	if p.CardAdoption.Row != 4 || !slices.Equal(p.CardAdoption.Needs.EmptySlots, []string{"8a", "8b", "8c", "8d"}) {
+	if p.CardAdoption.Row != 3 || !slices.Equal(p.CardAdoption.Needs.EmptySlots, files.NeedsOfRootCard(3).EmptySlots) {
 		t.Errorf("the plan: %+v", p.CardAdoption)
+	}
+	w.rcCard("root-a", "101", "other_rows: [3]\n")
+	w.rcRefused("the recorded row is in other_rows", nil, "other_rows holds row 3", "for row 3")
+}
+
+func TestRootCardHistoryThatDoesNotAgreeIsRefused(t *testing.T) {
+	for name, c := range map[string]struct {
+		write func(w *cgW)
+		says  string
+	}{
+		"a lower generation": {func(w *cgW) {
+			w.rcRecord("root-a", "101", 2, false)
+			w.rcRecord("root-a", "101", 1, false)
+		}, "lowers the generation of its card"},
+		"a lower generation that stopped": {func(w *cgW) {
+			w.rcRecord("root-a", "101", 2, false)
+			w.rcRecord("root-a", "101", 1, true)
+		}, "lowers the generation of its card"},
+		"a listed file sealed anew": {func(w *cgW) {
+			ref := w.rcRecord("root-a", "101", 1, true)
+			w.rcWrite(rcAdoption{card: "root-a", serial: "101", gen: 1, file: &ref})
+		}, "seals a new file, and an earlier record listed it"},
+		"a listed file sealed anew by a stopped one": {func(w *cgW) {
+			ref := w.rcRecord("root-a", "101", 1, false)
+			w.rcWrite(rcAdoption{card: "root-a", serial: "101", gen: 1, file: &ref, stopped: true})
+		}, "seals a new file, and an earlier record listed it"},
+		"a completed file finished": {func(w *cgW) {
+			ref := w.rcRecord("root-a", "101", 1, false)
+			w.rcWrite(rcAdoption{card: "root-a", serial: "101", gen: 1, file: &ref, finishes: true})
+		}, "finishes a file that no stopped adoption"},
+		"another row finished": {func(w *cgW) {
+			ref := w.rcRecord("root-a", "101", 1, true)
+			w.rcWrite(rcAdoption{card: "root-a", serial: "101", gen: 1, row: 3, file: &ref, finishes: true})
+		}, "finishes a file that no stopped adoption"},
+		"another generation finished": {func(w *cgW) {
+			ref := w.rcRecord("root-a", "101", 1, true)
+			w.rcWrite(rcAdoption{card: "root-a", serial: "101", gen: 2, file: &ref, finishes: true, stopped: true})
+		}, "finishes a file that no stopped adoption"},
+		"another serial finished": {func(w *cgW) {
+			ref := w.rcRecord("root-a", "101", 1, true)
+			w.rcWrite(rcAdoption{card: "root-a", serial: "303", gen: 1, file: &ref, finishes: true})
+		}, "finishes a file that no stopped adoption"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := rcNew(t)
+			c.write(w)
+			w.rcRefused(name, nil, "do not agree", c.says)
+		})
+	}
+}
+
+func TestRootCardClosingRecordIsWordedByItsKind(t *testing.T) {
+	w := rcNew(t)
+	other := w.rcRecord("root-b", "202", 1, false)
+	w.rcWrite(rcAdoption{card: "root-a", serial: "101", gen: 1, stopped: true, file: &other, dirty: true})
+	insp, err := history.Inspect(context.Background(), w.fs())
+	if err != nil {
+		t.Fatal(err)
+	}
+	said := fmt.Sprintf("%+v", insp.Report.Failing())
+	if !strings.Contains(said, "of the card of the adoption of a root card it closed") || strings.Contains(said, "set-up") {
+		t.Errorf("the findings: %s", said)
+	}
+}
+
+// The close of an adoption is counted by no other reader: what a closed attempt left in a slot of a card stays named.
+func TestRootCardCloseDoesNotHideALostKey(t *testing.T) {
+	t.Cleanup(wanted.SetCardBornKeys(true))
+	w, _ := cdOne(t)
+	// no sealed file: the reader of the facts, which the run calls, does not know the record of one
+	w.rcWrite(rcAdoption{card: "root-a", serial: "101", gen: 1, stopped: true, empty: true})
+	w.now = w.now.Add(time.Hour)
+	w.mustRun()
+	w.now = w.now.Add(time.Hour)
+	if err := os.Remove(filepath.Join(w.dir(), "want", "delegations", "daily.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	w.cbWant("daily2", "sign", "on", "day", "0"+cbSerial)
+	lost := cbStopped(w)
+	w.now = w.now.Add(time.Hour)
+	p, _ := w.mustPlan()
+	if b := p.CardBirths[0]; !slices.Equal(b.Unjournaled, []string{lost}) {
+		t.Errorf("the plan: %+v", b)
 	}
 }
 
@@ -168,23 +313,22 @@ func TestRootCardOfAStoppedAdoptionIsFinished(t *testing.T) {
 			t.Errorf("the words miss %q:\n%s", line, words)
 		}
 	}
-	// two stopped adoptions of one generation leave two files
-	w.rcRecord("root-a", "101", 1, true)
-	if _, err := w.find(); err == nil || !strings.Contains(err.Error(), "2 stopped adoptions of generation 1") {
-		t.Errorf("two stopped adoptions: %v", err)
-	}
-	// a higher generation starts anew
+	// another generation does not finish it
 	w.rcCard("root-a", "101", "admin_pin_generation: 2\n")
-	p, _ = w.rcPlan()
-	if p.CardAdoption.Finishes != nil || p.CardAdoption.Generation != 2 {
-		t.Errorf("generation 2: %+v", p.CardAdoption)
-	}
-	w.rcRecord("root-a", "101", 2, false)
+	w.rcRefused("another generation", nil, "a stopped adoption of generation 1", "write 1 to finish it")
+	// two stopped adoptions leave two files, of whatever generation
+	w.rcRecord("root-a", "101", 2, true)
+	w.rcRefused("two stopped adoptions", nil, "2 stopped adoptions of this card", "cannot settle that yet")
+}
+
+func TestRootCardOfAStoppedAdoptionThatWasFinished(t *testing.T) {
+	w := rcNew(t)
+	w.rcCard("root-a", "101", "admin_pin_generation: 2\n")
+	ref := w.rcRecord("root-a", "101", 2, true)
+	w.rcWrite(rcAdoption{card: "root-a", serial: "101", gen: 2, file: &ref, finishes: true})
 	rcApplies(t, w.suFind(), "root-b")
 	w.rcCard("root-a", "101", "")
-	if _, err := w.find(); err == nil || !strings.Contains(err.Error(), "an adoption of generation 2 of this card") {
-		t.Errorf("a lower generation: %v", err)
-	}
+	w.rcRefused("a lower generation", nil, "an adoption of generation 2 of this card")
 }
 
 func TestRootCardWaitsForTheWorkUnderTheAdoptedKey(t *testing.T) {
@@ -252,7 +396,7 @@ func TestRootCardPlanGoesStale(t *testing.T) {
 	if err := stale(); err != nil {
 		t.Fatalf("a fresh plan: %v", err)
 	}
-	w.rcCard("root-a", "101", "other_rows: [2]\n")
+	w.rcCard("root-a", "101", "admin_pin_generation: 2\n")
 	var ref *ceremony.RefusedError
 	if err := stale(); !errors.As(err, &ref) || !slices.Contains(ref.Reasons, ceremony.ReasonPlanStale) {
 		t.Errorf("a changed card file: %v", err)
@@ -282,9 +426,7 @@ func TestRootCardOpenAttemptIsUnfinishedAndNotClosed(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.clean("an open adoption of a root card")
-	if _, err := w.find(); err == nil || !strings.Contains(err.Error(), "an attempt is open") {
-		t.Errorf("Find: %v", err)
-	}
+	w.rcRefused("an open adoption", nil, "an attempt is open", "the close of it is not built yet")
 	if _, err := w.suCloseRun(folder); !errors.Is(err, ceremony.ErrNotBuilt) {
 		t.Errorf("close: %v", err)
 	}
