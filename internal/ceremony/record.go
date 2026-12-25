@@ -402,7 +402,8 @@ func (r *recordReader) requests(in []files.RecordRequest, rec *files.Record) err
 		for _, f := range []files.FileRef{request, proof} {
 			b, err := r.read(f.Path, "a file of a request")
 			if err != nil {
-				return err
+				// its own words, so that the words of a stop name the file
+				return ownErr(err, "the file %s of a request cannot be read", jsonset.EscapeExact(f.Path))
 			}
 			if files.Digest(b) != f.SHA256 {
 				// not a mismatch of the ceremony folder, so the words of a stop are these and no others

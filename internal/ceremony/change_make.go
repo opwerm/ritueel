@@ -156,8 +156,6 @@ func makeChange(ctx context.Context, m *changeMaker, op *changeOp, key crypto.Si
 	}, nil
 }
 
-// op is the operation of a plan that binds subkeys: the signatures that extend the key, when the plan has them, then one binding for each subkey, in the
-// order of the plan. The certificate is made after the last signature: the extension goes in first, and then all bindings at its end at once.
 // records are the requests as the record holds them, in the order of the subkeys of the plan: those that stood before the run, and those of the keys
 // that the card made, which the run filled into born.
 func (b *boundPlan) records() []files.RecordRequest {
@@ -170,6 +168,8 @@ func (b *boundPlan) records() []files.RecordRequest {
 	return out
 }
 
+// op is the operation of a plan that binds subkeys: the signatures that extend the key, when the plan has them, then one binding for each subkey, in the
+// order of the plan. The certificate is made after the last signature: the extension goes in first, and then all bindings at its end at once.
 func (b *boundPlan) op() *changeOp {
 	return &changeOp{plan: b.out, key: b.key, make: func(ctx context.Context, m *changeMaker) ([]byte, error) {
 		var ext *openpgp.Extension
