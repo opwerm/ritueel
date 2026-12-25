@@ -71,7 +71,7 @@ func (ck *checker) noRootList(name string) error {
 	}
 	fp, ok := personalset.Shape(ents)
 	if !ok {
-		if judgeSeveralKeys && personalset.SeveralShape(ents) {
+		if severalOn() && personalset.SeveralShape(ents) {
 			return ck.severalSet(name, ents)
 		}
 		ck.col.add(PersonalSetInvalid, set, "the set has no root list, and it is not the two files of a personal set; no version of ritueel writes such a set")

@@ -667,6 +667,9 @@ func (f *Folder) Start(a files.Attempt) (Trace, error) {
 	if a.PlanSHA256 != f.planSHA {
 		return nil, newError(op, ErrInvalidInput, nil, "the attempt names another plan than the plan of the folder")
 	}
+	if err := files.CheckBirthAttempt(&a, f.parsed); err != nil {
+		return nil, newError(op, ErrInvalidInput, err, "the attempt of a birth names no root")
+	}
 	b, err := a.Canonical()
 	if err != nil {
 		return nil, newError(op, ErrInvalidInput, err, "the attempt cannot be written")

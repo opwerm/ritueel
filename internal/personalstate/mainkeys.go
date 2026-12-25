@@ -41,6 +41,9 @@ type MainKey struct {
 	// CertifiedAt is the signed creation time of the adopted key's first certification of the published key. It is zero
 	// for every other key.
 	CertifiedAt time.Time
+	// OverlapUntil is the day the overlap ends, as the record of the birth holds it. It is only of the published key,
+	// and zero when the record holds no day.
+	OverlapUntil time.Time
 	// End is the end of the key, and HasEnd is true only when the certificate states one.
 	End    time.Time
 	HasEnd bool
@@ -163,7 +166,8 @@ func (st *State) DueUnderPublished(now time.Time) *Due {
 type Retirement struct {
 	// Label is the label of the adopted key, and Under that of the published key.
 	Label, Under string
-	// OverlapEnds is six calendar months after the birth ceremony, and Over is true from that time on. The birth is
+	// OverlapEnds is the end of the day overlap_until of the record of the birth, or, with no such day, six calendar
+	// months after the birth ceremony. Over is true from that time on. The birth is
 	// taken at the later of the time that the root file states and the signed time of the certification.
 	OverlapEnds time.Time
 	Over        bool
@@ -200,6 +204,11 @@ func (st *State) overlapAt(now time.Time) (*Retirement, error) {
 	ends, err := pki.AddMonths(born, OverlapMonths)
 	if err != nil {
 		return nil, fmt.Errorf("personalstate: the time of the birth ceremony gives no end of the overlap: %w", err)
+	}
+	// The record of the birth gives the day, and the overlap ends when that day is over. A record without the day
+	// leaves six calendar months.
+	if !p.OverlapUntil.IsZero() {
+		ends = p.OverlapUntil.Add(24 * time.Hour)
 	}
 	r := &Retirement{Label: a.Label, Under: p.Label, OverlapEnds: ends, Over: !now.Before(ends)}
 	for _, c := range neededCapabilities {
@@ -249,7 +258,9 @@ type mainWalk struct {
 	listed map[string]bool
 	// revocations are, by label, those that the first record to list the root file of a key lists.
 	revocations map[string]map[string]string
-	judged      *personalset.Several
+	// overlap is the member overlap_until of the record of the birth.
+	overlap string
+	judged  *personalset.Several
 	// read are the files of the judged set, by their paths inside it, as they were judged.
 	read map[string][]byte
 	// bound are the delegations bound under the adopted key and under the published one.
@@ -280,6 +291,9 @@ func (w *mainWalk) bind(rec *files.Record) error {
 // rootFiles reads the root.json files that a record lists, held to their digests.
 func (w *mainWalk) rootFiles(fsys fsx.FS, rec *files.Record) error {
 	const words = "the root file of a main key is not the one that a record lists"
+	if w.overlap == "" {
+		w.overlap = rec.OverlapUntil
+	}
 	for _, a := range rec.Artifacts {
 		if strings.HasPrefix(a.Path, "roots/") {
 			w.listed[a.Path] = true
@@ -414,6 +428,11 @@ func (st *State) mainKeys(fsys fsx.FS, w *mainWalk) error {
 				return fault(StageFiles, err, "the root file of a born key states another creation time than its certificate")
 			case !maps.Equal(r.Revocations, w.revocations[label]):
 				return fault(StageFiles, nil, "the root file of a born key lists other revocations than the record of its birth does")
+			}
+		}
+		if role == RolePublished && w.overlap != "" {
+			if k.OverlapUntil, err = time.Parse(time.DateOnly, w.overlap); err != nil {
+				return fault(StageFiles, err, "the record of the birth has a day of the overlap that cannot be read")
 			}
 		}
 		k.Label, k.MadeAt, k.Revocations = label, made.UTC(), r.Revocations

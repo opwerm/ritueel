@@ -360,7 +360,10 @@ func (r *recordReader) build(in RecordIn) (*files.Record, error) {
 	if a := p.CardAdoption; a != nil {
 		rec.CardAdoption = &files.CardAdoption{Card: a.Card, Serial: a.Serial, Firmware: in.CardFirmware, Generation: a.Generation, Row: a.Row}
 	}
-	if err := r.attempt(rec); err != nil {
+	if b := p.MainKeyBirth; b != nil {
+		rec.OverlapUntil = b.OverlapUntil
+	}
+	if err := r.attempt(rec, p); err != nil {
 		return nil, err
 	}
 	if err := r.copies(p, rec); err != nil {
@@ -428,7 +431,7 @@ func (r *recordReader) requests(in []files.RecordRequest, rec *files.Record) err
 }
 
 // attempt reads attempt.json: it must be the attempt of this ceremony and name the plan.
-func (r *recordReader) attempt(rec *files.Record) error {
+func (r *recordReader) attempt(rec *files.Record, p *files.Plan) error {
 	b, err := r.read(r.f.dir()+"/"+files.AttemptFile, "attempt.json")
 	if err != nil {
 		return err
@@ -442,6 +445,9 @@ func (r *recordReader) attempt(rec *files.Record) error {
 	}
 	if a.Ceremony != r.f.name || a.PlanSHA256 != rec.PlanSHA256 {
 		return r.mismatch("attempt.json on disk does not name this ceremony and this plan")
+	}
+	if err := files.CheckBirthAttempt(a, p); err != nil {
+		return newError(r.op, ErrDiskMismatch, err, "attempt.json on disk is not the attempt of a birth")
 	}
 	rec.AttemptSHA256 = files.Digest(b)
 	return nil
@@ -516,8 +522,16 @@ func (r *recordReader) journals(p *files.Plan, rec *files.Record) error {
 // may be born twice, once for each purpose. A missing line, a line too many and a line for a label
 // that the plan does not list are an error. The plan always names the label of a birth.
 func (r *recordReader) births(p *files.Plan, lines [][]byte) error {
-	if len(lines) != len(p.Births) {
-		return r.mismatch("births.jsonl holds %d lines and the plan lists %d births", len(lines), len(p.Births))
+	births := p.Births
+	// the plan of a birth of main keys names its births in main_key_birth
+	if b := p.MainKeyBirth; b != nil {
+		births = nil
+		for _, k := range b.Keys {
+			births = append(births, map[string]any{"label": k.Label, "purpose": mainKeyPurpose, "store": files.StorePIV, "place": k.Serial + "/" + k.Slot})
+		}
+	}
+	if len(lines) != len(births) {
+		return r.mismatch("births.jsonl holds %d lines and the plan lists %d births", len(lines), len(births))
 	}
 	seen := make(map[birthKey]bool, len(lines))
 	r.pins = make(map[string]string, len(lines))
@@ -534,7 +548,7 @@ func (r *recordReader) births(p *files.Plan, lines [][]byte) error {
 		if l.Purpose == purposeX509Root {
 			r.pins[l.Label] = l.PublicKeySHA256
 		}
-		planned, ok := p.Births[i].(map[string]any)
+		planned, ok := births[i].(map[string]any)
 		if !ok {
 			return r.mismatch("birth %d of the plan is not an object", i+1)
 		}

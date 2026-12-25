@@ -205,7 +205,7 @@ A [card set-up](/reference/cards/#setting-up-the-admin-pin) sets a card's Admin 
 | `version` | `1`. |
 | `ceremony` | The ceremony's name. |
 | `plan_sha256` | The plan digest. |
-| `root` | The label of the root key that signs. |
+| `root` | The label of the root key that signs. Absent in the attempt of a birth of main keys. |
 | `started_at` | When the attempt was written. |
 
 `check history` reads the attempt to check its digest and to link an unfinished ceremony. Today it requires only `version`, `ceremony` and `plan_sha256`. The list grows when the writer of the attempt is built.
@@ -245,6 +245,7 @@ The ceremony record is the file `record.json`, written last in its ceremony fold
 | `prev_record_sha256` | The SHA-256 of the ceremony record before it in the chain. Absent in the first ceremony record of the bundle, and only there (0006 rule 8). | The chain walk reads it ([the hash chain](/reference/ceremony-record/#the-hash-chain)). |
 | `started_at`, `finished_at` | When the attempt was written, and when the ceremony record was. | No |
 | `root`, `root_reason` | As in the plan. Absent in a closing record. | No |
+| `overlap_until` | Only for a birth of main keys, which no released command runs yet: the day the overlap of the two keys ends, as in the plan. | No |
 | `slot_map_version` | For a root key on a card: the version of the slot map ([record 0003](../decisions/0003-root-cards.md), rule 4). Absent for a key file or a cloud key. | No |
 | `confirmation` | `{ "by", "at" }`: `typed` or `flag`, and when (0005 rule 9). | No. `at` is not required; when it is there it is checked. |
 | `ran_on` | Proposed. Where the ceremony ran: `workstation` or `offline-system`. Every ceremony record says it (0005 rule 3); the name and the two values are proposed. Whether a second-device check was declared, and what was compared, is open ([#30](https://github.com/truvity/ritueel/issues/30)). Built as proposed: `apply` writes `workstation`, and `offline-system` is not written yet. | No |

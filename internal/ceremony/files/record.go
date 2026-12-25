@@ -140,6 +140,9 @@ type Record struct {
 	Revocations []RevocationEntry `json:"revocations,omitempty"`
 	// CardAdoption is only in the record of a completed adoption of a root card.
 	CardAdoption *CardAdoption `json:"card_adoption,omitempty"`
+	// OverlapUntil is only in the record of a birth of main keys: the day the overlap of the two keys ends, as the plan
+	// holds it.
+	OverlapUntil string `json:"overlap_until,omitempty"`
 }
 
 // The words of the member change of an applied entry that a reader of the history knows.
@@ -184,7 +187,7 @@ func (r *Record) Changes() ([]AppliedChange, error) {
 // and that are left out rather than written as an empty text.
 var recordNoEmpty = []string{
 	"prev_record_sha256", "plan_sha256", "started_at", "finished_at", "root_reason", "ran_on",
-	"confirmation.at", "advisory_review.at", "attempt_sha256", "births_sha256", "signatures_sha256",
+	"confirmation.at", "advisory_review.at", "attempt_sha256", "births_sha256", "signatures_sha256", "overlap_until",
 }
 
 // ReadRecord reads the bytes of one record.json. It reads the version first and alone: a version
@@ -207,6 +210,9 @@ func ReadRecord(data []byte) (*Record, error) {
 		if err := c.cardAdoptionRecord(data, &r); err != nil {
 			return nil, err
 		}
+	}
+	if err := c.overlapRecord(&r); err != nil {
+		return nil, err
 	}
 	if wanted.CardBornKeys() {
 		if err := c.mainKeyRecord(data, &r); err != nil {

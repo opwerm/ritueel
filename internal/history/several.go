@@ -11,6 +11,7 @@ import (
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/personalset"
+	"ritueel.id/ritueel/internal/wanted"
 )
 
 // A personal root with several main keys (record 0008, rules 19 to 22): its keys are read from the root.json files
@@ -19,6 +20,10 @@ import (
 // judgeSeveralKeys is the switch of the personal sets with several keys, which only tests turn on. With it off, such
 // a set is judged as any set that is not a personal set of one key, and no root.json is read.
 var judgeSeveralKeys = false
+
+// severalOn reports whether such sets are judged: with their own switch, or with [wanted.CardBornKeys], the one switch
+// of the keys that are born on root cards.
+func severalOn() bool { return judgeSeveralKeys || wanted.CardBornKeys() }
 
 // SeveralMainKeysForTest turns the switch on, and that of the root.json of a born key, until the test ends. It
 // panics in a program that is not a test binary. A test that calls it does not run in parallel with another test of
@@ -45,7 +50,7 @@ type severalWant struct {
 // noteSeveral notes a file of a trust set that a record lists.
 func (ck *checker) noteSeveral(set string, a files.FileRef, sequence int64, root *files.PlanRoot) {
 	file, ok := strings.CutPrefix(a.Path, "trust/"+set+"/")
-	if !judgeSeveralKeys || !ok {
+	if !severalOn() || !ok {
 		return
 	}
 	fp := ""
@@ -66,7 +71,7 @@ func (ck *checker) noteSeveral(set string, a files.FileRef, sequence int64, root
 // noteMainKeys reads the root.json files that a completed ceremony lists: the main keys that the bundle made or
 // adopted. A born key whose record does not list its attestation files is not a key of the bundle.
 func (ck *checker) noteMainKeys(folder string, rec *files.Record) error {
-	if !judgeSeveralKeys || rec.Command != files.CommandApply || rec.Outcome != files.OutcomeCompleted {
+	if !severalOn() || rec.Command != files.CommandApply || rec.Outcome != files.OutcomeCompleted {
 		return nil
 	}
 	record := "history/" + folder + "/" + files.RecordFile

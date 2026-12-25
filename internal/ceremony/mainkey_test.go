@@ -25,13 +25,20 @@ import (
 // root-b.
 func mkyNew(t *testing.T) (w *cgW, a, b files.FileRef) {
 	t.Helper()
+	return mkyNewWith(t, func(w *cgW, card, serial string, _ []byte) files.FileRef { return w.rcRecord(card, serial, 1, false) })
+}
+
+// mkyNewWith is [mkyNew] with the adoption of each card done by adopt, which gets the management key of the card in
+// the tests of the run.
+func mkyNewWith(t *testing.T, adopt func(w *cgW, card, serial string, key []byte) files.FileRef) (w *cgW, a, b files.FileRef) {
+	t.Helper()
 	history.SeveralMainKeysForTest(t)
 	w = rcNew(t)
 	for range 2 {
 		w.mkyRoot("user_ids: [quokka@example.org]}", "user_ids: [quokka@example.org, newer@example.org]}")
 	}
-	a = w.rcRecord("root-a", "101", 1, false)
-	b = w.rcRecord("root-b", "202", 1, false)
+	a = adopt(w, "root-a", "101", mmkKeys[0])
+	b = adopt(w, "root-b", "202", mmkKeys[1])
 	w.now = w.now.Add(time.Hour)
 	return w, a, b
 }
