@@ -19,7 +19,7 @@ func (p *PlanOut) mainKeyWords() []string {
 		fmt.Sprintf("ceremony %s, made at %s, by ritueel %s (%s)", esc(p.Name), timeText(p.Time), esc(p.Program.Version), esc(p.Program.OSArch)),
 		fmt.Sprintf("makes two new main keys on two root cards: %s to publish and %s as its standby", esc(published.Label), esc(standby.Label)),
 		fmt.Sprintf("your main key of today, %s (%s), certifies both, and %s certifies %s", adopted, esc(b.Adopted.Fingerprint), esc(published.Label), esc(standby.Label)),
-		"this version makes this plan and does not run it yet",
+		"apply runs it at a terminal, with --key-dir and --revocation-dir",
 		"have ready:",
 	}
 	for _, k := range b.Keys {

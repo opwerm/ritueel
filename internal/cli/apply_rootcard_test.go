@@ -287,8 +287,8 @@ func TestTheBundleIsReadAfterARootCardThroughTheCommand(t *testing.T) {
 		t.Fatalf("the second plan: (%d, %q)", int(p.code), p.stderr)
 	}
 	adopt()
-	// with both cards adopted the birth of main keys is due, and it is not run
-	if r := k.do(nil, nil, "apply", "--key-dir", k.c.keys); r.code == ExitOK || !strings.Contains(r.stderr, "the birth of new main keys") {
+	// with both cards adopted the birth of main keys is due
+	if r := k.do(nil, nil, "apply", "--key-dir", k.c.keys); r.code != ExitUsage || !strings.Contains(r.stderr, "apply needs --revocation-dir DIR") {
 		t.Errorf("apply with the birth due: (%d, %q, %q)", int(r.code), r.stdout, r.stderr)
 	}
 	if n := len(stSealed(k.c)); n != 2 {
