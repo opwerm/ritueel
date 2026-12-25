@@ -5,10 +5,11 @@
 // # Which card
 //
 // A card is chosen by two things together, and both are required: the USB port that it sits in and its serial
-// number. There is no "first card found" and no list of cards to pick from. The system's USB tree holds no
-// serial number of a card, so the port chooses the device, and the serial number is then read from the card
-// and compared before anything else is asked. [Open] is the only way in, and it returns a session only after
-// that check, so a program cannot reach a card that it did not name.
+// number. There is no "first card found". The system's USB tree holds no serial number of a card, so the port
+// chooses the device, and the serial number is then read from the card and compared before anything else is
+// asked. [Open] is the only way in, and it returns a session only after that check, so a program cannot reach a
+// card that it did not name. [List] names the ports that hold a reader of the maker, from the USB tree alone; it
+// opens no device and chooses none.
 //
 // The name of the port is the one that Linux gives it: the bus, a dash, and the port numbers from the root hub
 // down, for example 1-2.4. It stays the same while the card sits in the same port.

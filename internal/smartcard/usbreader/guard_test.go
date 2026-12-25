@@ -23,7 +23,7 @@ const (
 // opens names what reaches the USB devices of the machine: the calls and constants of the two packages.
 var opens = map[string]map[string]bool{
 	usbPath:    {"DiscoverHost": true, "Open": true, "DefaultSysfsDir": true, "DefaultDevDir": true},
-	readerPath: {"Open": true},
+	readerPath: {"Open": true, "List": true},
 }
 
 // findings returns what one source file does that this package forbids: an import of the USB transport outside of
@@ -67,9 +67,9 @@ func findings(t *testing.T, path, src string) []string {
 				out = append(out, x.Name+"."+n.Sel.Name)
 			}
 		case *ast.CallExpr:
-			// The tests inside of the package call Open without its name.
-			if x, ok := n.Fun.(*ast.Ident); ok && x.Name == "Open" && here && f.Name.Name == "usbreader" {
-				out = append(out, "Open")
+			// The tests inside of the package call its functions without its name.
+			if x, ok := n.Fun.(*ast.Ident); ok && opens[readerPath][x.Name] && here && f.Name.Name == "usbreader" {
+				out = append(out, x.Name)
 			}
 		}
 		return true
@@ -147,6 +147,8 @@ func TestTheScanFinds(t *testing.T) {
 		"a made-up tree":        {readerDir + "/x_test.go", "package usbreader\n" + usb + "\nvar _ = usbccid.Discover", 0},
 		"Open in this package":  {readerDir + "/x_test.go", "package usbreader\nfunc f() { Open(Choice{}, o) }", 1},
 		"Open in another":       {"internal/x/x_test.go", "package x\n" + reader + "\nvar _ = usbreader.Open", 1},
+		"List in this package":  {readerDir + "/x_test.go", "package usbreader\nfunc f() { List() }", 1},
+		"List in another":       {"internal/x/x_test.go", "package x\n" + reader + "\nvar _ = usbreader.List", 1},
 		"Open in a command":     {"internal/x/x.go", "package x\n" + reader + "\nvar _ = usbreader.Open", 0},
 		"with the tag":          {"internal/x/x_test.go", "//go:build realcard\n\npackage x\n" + reader + "\nvar _ = usbreader.Open", 0},
 		"with the tag and more": {"internal/x/x_test.go", "//go:build linux && realcard\n\npackage x\n" + reader + "\nvar _ = usbreader.Open", 0},

@@ -169,9 +169,13 @@ type GenerateOptions struct {
 //
 // The steps are: read whether the slot holds a key; if it does and [GenerateOptions.Overwrite] does not name
 // its fingerprint, stop with [ErrSlotOccupied], with nothing written; write the algorithm attributes if they
-// differ (which deletes a key of other attributes) and read them back; generate; read the public key again
-// and compare. A key that is made here has no fingerprint and no time yet: [Session.WriteKeyMetadata] writes
-// them. The card leaves those of an overwritten key in place, or deletes them.
+// differ (which deletes a key of other attributes) and read them back; generate. A key that is made here has
+// no fingerprint and no time yet: [Session.WriteKeyMetadata] writes them. The card leaves those of an
+// overwritten key in place, or deletes them.
+//
+// The key is returned as soon as the card has given it, and it is not read again here: a read that fails must
+// not lose the public key of a key that exists. The caller first writes the key down, then reads the slot with
+// [Session.PublicKey] and compares.
 //
 // An error after the first write says that the card may have changed. A second call then finds what is there:
 // read [Session.KeySlots] first.
@@ -232,14 +236,6 @@ func (s *Session) GenerateKey(slot Slot, algorithm Algorithm, o GenerateOptions)
 		}
 		return PublicKey{}, fmt.Errorf("openpgpapp: %s: %w", hint, err)
 	}
-	read, err := s.publicKey(0x81, slot, algorithm)
-	born := "a key was made in the " + slot.String() + " slot and was not confirmed"
-	if err != nil {
-		return PublicKey{}, fmt.Errorf("openpgpapp: %s: %w", born, err)
-	}
-	if !bytes.Equal(read.Bytes, made.Bytes) {
-		return PublicKey{}, fmt.Errorf("%w: %s", ErrReadBack, born)
-	}
 	return made, nil
 }
 
@@ -263,13 +259,25 @@ func after(err error, what string) error {
 	return err
 }
 
+// MetadataOptions are the choices of a write of a fingerprint and a creation time.
+type MetadataOptions struct {
+	// Replaces is the fingerprint that the slot shows now, as [Session.KeySlots] gives it. All zeros is a slot
+	// that shows none, as after the birth of a key in an empty slot. A key that was made over another one may
+	// still show the fingerprint of that one: then the caller names it here.
+	Replaces [20]byte
+}
+
 // WriteKeyMetadata writes the fingerprint (C7 to C9) and the creation time (CE to D0) of the key in a slot
 // (section 4.4.1) and reads both back. The card computes neither: the caller gives the 20 bytes of the
 // version 4 fingerprint and the time that went into it. The Admin PIN has to be verified.
 //
+// The slot is read first. When it shows another fingerprint than [MetadataOptions.Replaces], the error is
+// [ErrOtherFingerprint] and nothing is written, so a key that the caller did not mean is not renamed.
+//
 // A fingerprint of all zeros, a time before 1970 or after 2106 and a time with a fraction of a second are
-// refused. An error after the first write says that the two may be out of step; writing both again is safe.
-func (s *Session) WriteKeyMetadata(slot Slot, fingerprint [20]byte, created time.Time) error {
+// refused. An error after the first write says that the two may be out of step; writing both again is safe,
+// with the fingerprint that the slot shows then.
+func (s *Session) WriteKeyMetadata(slot Slot, fingerprint [20]byte, created time.Time, o MetadataOptions) error {
 	if _, ok := slot.template(); !ok {
 		return badSlot()
 	}
@@ -283,6 +291,13 @@ func (s *Session) WriteKeyMetadata(slot Slot, fingerprint [20]byte, created time
 	s.op.Lock()
 	defer s.op.Unlock()
 	i := byte(slot - SlotSignature)
+	before, err := s.KeySlots()
+	if err != nil {
+		return err
+	}
+	if before[i].Fingerprint != o.Replaces {
+		return fmt.Errorf("%w: the %s slot", ErrOtherFingerprint, slot)
+	}
 	partly := "the fingerprint and the creation time of the " + slot.String() + " key may be out of step"
 	if _, err := s.send(apdu.Command{INS: 0xDA, P2: byte(tagFingerprint) + i, Data: fingerprint[:]}); err != nil {
 		return after(err, partly)

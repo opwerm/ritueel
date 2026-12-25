@@ -67,6 +67,9 @@ var (
 	// ErrSlotUnknown marks a generation for a slot of which the card does not say whether it holds a key.
 	// Nothing was written.
 	ErrSlotUnknown = errors.New("openpgpapp: the card does not say whether the slot holds a key")
+	// ErrOtherFingerprint marks a write of a fingerprint to a slot that shows another one than the caller
+	// named. Nothing was written.
+	ErrOtherFingerprint = errors.New("openpgpapp: the slot shows another fingerprint than the one named")
 	// ErrReadBack marks a write that the card accepted and that does not read back as it was written.
 	ErrReadBack = errors.New("openpgpapp: the card does not give back what was written")
 )

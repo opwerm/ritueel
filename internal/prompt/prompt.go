@@ -98,15 +98,21 @@ func NewSource(t Terminal) (*Source, error) {
 // path. The question names what is asked in words and the label of the key file when it is one
 // upper-case letter; a label that is anything else is left out. Every entry that is not returned is
 // cleared; the one that is returned is the caller's to clear.
-func (s *Source) Passphrase(ctx context.Context, p software.Purpose) (out []byte, err error) {
+func (s *Source) Passphrase(ctx context.Context, p software.Purpose) ([]byte, error) {
+	if p.Role > software.Choose {
+		return nil, fmt.Errorf("%w: the role of the passphrase is not one of the three", software.ErrParams)
+	}
+	return s.ask(ctx, func(h Hidden) ([]byte, error) { return s.entries(h, p) })
+}
+
+// ask runs the questions of one call with the echo off, and puts the terminal back on every path. It is
+// the one way to the terminal, for a passphrase and for a PIN. What it returns is the caller's to clear.
+func (s *Source) ask(ctx context.Context, questions func(Hidden) ([]byte, error)) (out []byte, err error) {
 	if ctx == nil {
 		return nil, fmt.Errorf("%w: the context is nil", software.ErrParams)
 	}
 	if s == nil || s.t == nil {
 		return nil, fmt.Errorf("%w: the source was not made by NewSource", software.ErrParams)
-	}
-	if p.Role > software.Choose {
-		return nil, fmt.Errorf("%w: the role of the passphrase is not one of the three", software.ErrParams)
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -146,7 +152,7 @@ func (s *Source) Passphrase(ctx context.Context, p software.Purpose) (out []byte
 			s.restoreErr, err = rerr, rerr
 		}
 	}()
-	return s.entries(h, p)
+	return questions(h)
 }
 
 // entries asks the questions of one call with the echo off.
@@ -177,9 +183,25 @@ func (s *Source) entries(h Hidden, p software.Purpose) ([]byte, error) {
 	return first, nil
 }
 
-// entry writes the question, reads one line, ends the line on the terminal and judges the line for
-// the role. A line that fails is cleared here.
+// entry asks for one line and judges it for the role. A line that fails is cleared here.
 func (s *Source) entry(h Hidden, role software.Role, ask string) ([]byte, error) {
+	line, err := s.line(h, ask)
+	if err != nil {
+		return nil, err
+	}
+	if bytes.ContainsAny(line, "\r\n\x00") {
+		clear(line)
+		return nil, software.RuleRefusal("the entry holds a line break or a NUL byte")
+	}
+	if err := software.CheckPassphraseFor(role, line); err != nil {
+		clear(line)
+		return nil, err
+	}
+	return line, nil
+}
+
+// line writes the question, reads one line and ends the line on the terminal.
+func (s *Source) line(h Hidden, ask string) ([]byte, error) {
 	if err := s.t.Write(ask); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrWrite, err)
 	}
@@ -193,14 +215,6 @@ func (s *Source) entry(h Hidden, role software.Role, ask string) ([]byte, error)
 	}
 	// The echo was off, so the person's Enter shows no line break: end the line.
 	_ = s.t.Write("\n")
-	if bytes.ContainsAny(line, "\r\n\x00") {
-		clear(line)
-		return nil, software.RuleRefusal("the entry holds a line break or a NUL byte")
-	}
-	if err := software.CheckPassphraseFor(role, line); err != nil {
-		clear(line)
-		return nil, err
-	}
 	return line, nil
 }
 

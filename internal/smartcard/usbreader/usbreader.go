@@ -62,7 +62,34 @@ func Open(c Choice, o openpgpapp.Options) (*openpgpapp.Session, error) {
 	}.openCard(c, o)
 }
 
-// system is the machine that the devices are on: the real one in [Open], a made-up one in the tests.
+// vendorYubico is the number of the maker Yubico in the USB tree (idVendor).
+const vendorYubico = 0x1050
+
+// List returns the names of the USB ports that hold a device of the maker Yubico with a smart-card interface, each
+// as [Choice] takes it, in the order of the USB tree. It reads the tree of the system (sysfs) and nothing else: no
+// device is opened, claimed or asked, so a card in daily use is not disturbed. The list says nothing about which
+// card sits in a port, because the tree holds no serial number, and it chooses none.
+//
+// No port is an empty list and no error. On a system other than Linux on amd64 or arm64 the error wraps
+// [usbccid.ErrNotSupported]. A test never calls List, as it never calls [Open].
+func List() ([]string, error) { return system{discover: usbccid.DiscoverHost}.list() }
+
+func (s system) list() ([]string, error) {
+	found, err := s.discover(usbccid.Filter{VendorID: vendorYubico})
+	if err != nil {
+		return nil, fmt.Errorf("usbreader: the USB ports were not read: %w", err)
+	}
+	var ports []string
+	for _, c := range found {
+		// A port that Open would refuse is no choice.
+		if c.VendorID == vendorYubico && portName.MatchString(c.PortPath) {
+			ports = append(ports, c.PortPath)
+		}
+	}
+	return ports, nil
+}
+
+// system is the machine that the devices are on: the real one in [Open] and [List], a made-up one in the tests.
 type system struct {
 	discover func(usbccid.Filter) ([]usbccid.Candidate, error)
 	open     func(usbccid.Candidate) (usbccid.Port, error)

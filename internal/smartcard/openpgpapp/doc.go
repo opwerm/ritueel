@@ -44,9 +44,10 @@
 //
 // A PIN is never sent twice by itself, the last try of a PIN is spent only when the caller allows it, and a
 // card that wants a derived or formatted PIN is not sent a plain one. A key that is there is destroyed by a
-// generation only when the caller names the fingerprint that the slot holds. A method of several commands
-// that fails after its first write says in its error what the card may look like now; the caller reads the
-// card again and decides.
+// generation only when the caller names the fingerprint that the slot holds, and a fingerprint is written over
+// another one only when the caller names that one. A generation returns the public key at once and does not read
+// it again: the caller writes it down first and then confirms it. A method of several commands that fails after
+// its first write says in its error what the card may look like now; the caller reads the card again and decides.
 //
 // For the piece that reads the algorithm information object (FA): the vendor's library shows that some
 // firmware sends it with an outer length that is two bytes longer than its data, and the strict reader

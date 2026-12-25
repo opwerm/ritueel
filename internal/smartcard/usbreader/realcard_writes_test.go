@@ -169,10 +169,18 @@ func makeKeys(t *testing.T, s *openpgpapp.Session, algorithms [3]openpgpapp.Algo
 			t.Fatalf("%s: %v", slot, err)
 		}
 		public[i] = key.Bytes
+		if read, err := s.PublicKey(slot); err != nil || read.Algorithm != key.Algorithm || !bytes.Equal(read.Bytes, key.Bytes) {
+			t.Fatalf("the %s slot does not read back the key that was just made: %v", slot, err)
+		}
 		if err := s.SetTouch(slot, openpgpapp.TouchOff, openpgpapp.TouchOptions{}); err != nil {
 			t.Fatalf("%s: %v", slot, err)
 		}
-		if err := s.WriteKeyMetadata(slot, testFingerprints[i], testCreated); err != nil {
+		// The new key shows the fingerprint of the one that it replaced, or none.
+		shows := occupied(t, s)[i]
+		if shows == nil {
+			t.Fatalf("the %s slot shows no key after a birth", slot)
+		}
+		if err := s.WriteKeyMetadata(slot, testFingerprints[i], testCreated, openpgpapp.MetadataOptions{Replaces: *shows}); err != nil {
 			t.Fatalf("%s: %v", slot, err)
 		}
 	}

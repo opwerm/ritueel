@@ -1,0 +1,87 @@
+package prompt
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+
+	"ritueel.id/ritueel/internal/keystore/software"
+	"ritueel.id/ritueel/internal/smartcard/apdu"
+)
+
+var (
+	// ErrPINNotTerminal marks an input that is not a terminal. Nothing was read and nothing was written. A
+	// PIN has no other way in.
+	ErrPINNotTerminal = errors.New("prompt: standard input is not a terminal, so no PIN can be typed: a person types it, and no flag, environment variable or file gives it")
+	// ErrPINLength marks a PIN that is shorter or longer than a card takes. The text names the limits and not
+	// the length that was typed. No card got it, so no try is spent.
+	ErrPINLength = errors.New("prompt: the PIN has a length that no card takes")
+	// ErrPINCharacter marks a PIN with a control character, such as a tab or the bytes of an arrow key. A person
+	// does not see that they typed it. The text does not say which it was or where. No card got the PIN, so no try
+	// is spent.
+	ErrPINCharacter = errors.New("prompt: the PIN has a character that cannot be seen, such as a tab or an arrow key: type it again")
+)
+
+// PINKind says which PIN of the OpenPGP application of a card is asked for.
+type PINKind int
+
+// The PINs. The zero value is none of them.
+const (
+	// UserPIN is the PIN for the use of a key.
+	UserPIN PINKind = iota + 1
+	// AdminPIN is the PIN for a change of the card.
+	AdminPIN
+)
+
+// maxPIN is the most bytes of a PIN: the PW status bytes state a length in seven bits (OpenPGP smart card
+// application 3.4.1, section 4.4.1, C4). A card may take fewer, and package openpgpapp asks it.
+const maxPIN = 127
+
+// rule is the name of the PIN and its least length (section 7.2.2).
+func (k PINKind) rule() (name string, least int) {
+	switch k {
+	case UserPIN:
+		return "user PIN", 6
+	case AdminPIN:
+		return "Admin PIN", 8
+	}
+	return "", 0
+}
+
+// PIN asks for a PIN of the card, once, with the echo off, and returns it as a secret that the caller wipes.
+//
+// It checks the length in bytes, and refuses the control characters of ASCII. It does not check that the PIN is
+// another one than the factory's: the code that sends it to the card refuses that. An input that is not a terminal
+// is an [ErrPINNotTerminal]. The other errors, the restore of the terminal and the rules for asking again are those
+// of [Source.Passphrase]; after an [ErrPINLength] or an [ErrPINCharacter] the caller may ask again. Whether a PIN
+// that a card refused is asked for again is the caller's to decide, and each such PIN has cost a try.
+func (s *Source) PIN(ctx context.Context, kind PINKind) (apdu.Secret, error) {
+	name, least := kind.rule()
+	if least == 0 {
+		return apdu.Secret{}, fmt.Errorf("%w: no such PIN", software.ErrParams)
+	}
+	typed, err := s.ask(ctx, func(h Hidden) ([]byte, error) {
+		line, err := s.line(h, "The "+name+" of the card's OpenPGP application: ")
+		if err != nil {
+			return nil, err
+		}
+		if len(line) < least || len(line) > maxPIN {
+			clear(line)
+			return nil, fmt.Errorf("%w: the %s has %d to %d characters", ErrPINLength, name, least, maxPIN)
+		}
+		if slices.ContainsFunc(line, func(b byte) bool { return b < 0x20 || b == 0x7F }) {
+			clear(line)
+			return nil, ErrPINCharacter
+		}
+		return line, nil
+	})
+	if errors.Is(err, ErrNotTerminal) {
+		return apdu.Secret{}, ErrPINNotTerminal
+	}
+	if err != nil {
+		return apdu.Secret{}, err
+	}
+	defer clear(typed)
+	return apdu.NewSecret(typed), nil
+}
