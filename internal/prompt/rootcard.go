@@ -12,11 +12,10 @@ import (
 // A person does this once in years, so each question says which value is meant, that it is not shown, and what happens next.
 
 const (
-	newRootCardQuestion = "A new passphrase for the sealed file of this root card (at least %d characters; it is not shown).\n" +
+	newRootCardQuestion = "The sealed file of this root card gets a passphrase of its own: not that of your key file, your backup or another card.\n" +
 		"The file will hold the new PUK and management key of the card. If you lose the passphrase, both are lost.\n" +
-		"Give it one of its own: not that of your key file, your backup or another card. Next you type it again: "
-	newRootCardAgain = "The same passphrase again (it is not shown).\n" +
-		"Next come the PUK and the management key that the card has now: "
+		"Type the new passphrase (at least %d characters; it is not shown): "
+	newRootCardAgain        = "Type the same passphrase again (it is not shown): "
 	stoppedRootCardQuestion = "The passphrase of the sealed file %s, which the stopped adoption made (it is not shown).\n" +
 		"It opens the new PUK and management key, so no new ones are made. A wrong one spends no try of the card: "
 	pukNowQuestion = "The PUK that the root card has now (it is not shown). Press Enter alone if it is still the factory value.\n" +
