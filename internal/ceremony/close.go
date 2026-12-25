@@ -34,6 +34,8 @@ import (
 // one attempt cannot leave two closing records; the loser, and any later close, ends as the refusal already-resolved. The time of the close is in
 // finished_at and in confirmation.at of the record.
 //
+// For a set-up of a card the closing record lists the sealed file of the stopped run, when one stands (close_setup.go).
+//
 // THERE IS NO LOCK, AND THERE IS A LOOK. close judges the bundle, waits for the person at the confirmation, and then, right before it writes the closing folder, reads the
 // bundle again and holds that the attempt is still open and that the end of the history is still the one that it judged; if not it refuses with [ReasonBundleChanged] and
 // writes nothing. What this does not hold is what [run.lookAgain] says (two copies of a bundle, a file system whose listings are not consistent, and the short moment between
@@ -159,6 +161,8 @@ type closeFacts struct {
 	trustTemp standing
 	// born are the births of the plan of a change, with what the folder of each request shows ([readCloseBirths]).
 	born []closeBirth
+	// sealed is what the look at sealed/cards/ found for a set-up ([standingSealed]), nil for any other plan.
+	sealed *sealedState
 	// temp is what the look at the names under a temporary name found, with the digests of the files.
 	temp tempLook
 }
@@ -189,6 +193,9 @@ func Close(ctx context.Context, in CloseIn) (*CloseDone, error) {
 		return nil, err
 	}
 	if !insp.Report.Clean() || insp.State == nil {
+		if err := sealedRefusal(fsys, insp, name); err != nil {
+			return nil, err
+		}
 		return nil, refused(ReasonHistory, "the history of the bundle does not hold apart from an open attempt, and close never repairs a history; run ritueel check history and read what it says")
 	}
 	st := insp.State
@@ -202,8 +209,13 @@ func Close(ctx context.Context, in CloseIn) (*CloseDone, error) {
 	if err := setStands(fsys, st, facts); err != nil {
 		return nil, err
 	}
+	if facts.plan.CardSetup != nil {
+		if facts.sealed, err = standingSealed(fsys, insp.Report, facts.plan); err != nil {
+			return nil, err
+		}
+	}
 	facts.born = readCloseBirths(fsys, facts)
-	facts.temp = lookAtTemporaryNames(fsys, name, closeLooksAt(facts.born)...)
+	facts.temp = lookAtTemporaryNames(fsys, name, facts.looksAt(facts.born)...)
 	switch {
 	case facts.temp.trustUnknown:
 		facts.trustTemp = standsUnknown
@@ -215,8 +227,11 @@ func Close(ctx context.Context, in CloseIn) (*CloseDone, error) {
 	}
 	// what stands in the way of a new apply is looked at before the record is written, and said after it
 	way := &closeWay{}
-	if facts.adoption || facts.change {
+	if facts.adoption || facts.change || facts.sealed != nil {
 		way.words, way.known = inTheWay(fsys, st, name)
+	}
+	if facts.sealed != nil {
+		way.otherCandidate = facts.otherCandidate(fsys, st)
 	}
 	planDigest := facts.attempt.PlanSHA256
 	attemptDigest := files.Digest(facts.attemptBytes)
@@ -252,7 +267,7 @@ func Close(ctx context.Context, in CloseIn) (*CloseDone, error) {
 		Version: files.FormatVersion, Ceremony: closing, Command: files.CommandClose, Outcome: files.OutcomeClosed,
 		PrevRecordSHA256: st.End, FinishedAt: timeText(now), RanOn: RanOnWorkstation,
 		Confirmation:     &files.Confirmation{By: by, At: timeText(now)},
-		Artifacts:        facts.set.refs(),
+		Artifacts:        facts.refs(),
 		TranscriptSHA256: files.Digest(transcript),
 		Closes:           &files.Closes{Ceremony: name, AttemptSHA256: attemptDigest, Reason: reason},
 	}
@@ -300,7 +315,7 @@ func Close(ctx context.Context, in CloseIn) (*CloseDone, error) {
 		return nil, &RefusedError{Reasons: []string{ReasonClosingNameTaken}, Msg: fmt.Sprintf(takenWords, jsonset.EscapeExact(closing)) + "; " + tempWords}
 	}
 	done := &CloseDone{Ceremony: closing, Closed: name, RecordPath: folder + "/" + files.RecordFile, RecordSHA256: files.Digest(data), AttemptSHA256: attemptDigest,
-		Artifacts: facts.set.refs()}
+		Artifacts: facts.refs()}
 	if facts.set != nil {
 		done.Set = facts.set.name
 	}
@@ -355,12 +370,37 @@ func sameShown(fsys fsx.FS, again *history.Inspection, name string, was *closeFa
 			return false
 		}
 	}
+	if was.sealed != nil {
+		if again == nil || again.Report == nil || now.plan.CardSetup == nil {
+			return false
+		}
+		sealed, err := standingSealed(fsys, again.Report, now.plan)
+		if err != nil || !sealed.same(was.sealed) {
+			return false
+		}
+	}
 	born := readCloseBirths(fsys, now)
 	if !slices.Equal(born, was.born) {
 		return false
 	}
-	t := lookAtTemporaryNames(fsys, name, closeLooksAt(born)...)
+	t := lookAtTemporaryNames(fsys, name, was.looksAt(born)...)
 	return slices.Equal(t.lines, was.temp.lines) && t.more == was.temp.more && t.trust == was.temp.trust && t.trustUnknown == was.temp.trustUnknown
+}
+
+// refs are the files that the closing record lists, never nil: the sealed file of a set-up, or the files of the trust set of a change.
+func (f *closeFacts) refs() []files.FileRef {
+	if f.sealed != nil {
+		return f.sealed.refs()
+	}
+	return f.set.refs()
+}
+
+// looksAt are the folders that close looks at for temporary names beside its own: for a set-up the folder of the sealed files.
+func (f *closeFacts) looksAt(born []closeBirth) []string {
+	if f.plan.CardSetup != nil {
+		return []string{files.SealedCardsDir}
+	}
+	return closeLooksAt(born)
 }
 
 // sameLine says that two lines of a journal are the same bytes.
@@ -390,7 +430,7 @@ func notOpen(fsys fsx.FS, name string) error {
 	}
 	for _, e := range ents {
 		if e.Name() == files.AttemptFile {
-			return refused(ReasonAlreadyResolved, "the attempt of the ceremony history/%s is settled by a record, its own or a closing record", jsonset.EscapeExact(name))
+			return refused(ReasonAlreadyResolved, "the attempt of the ceremony history/%s is settled by a record, its own or a closing record%s", jsonset.EscapeExact(name), settledSetUp(fsys, name))
 		}
 	}
 	return refused(ReasonNoAttempt, "the ceremony history/%s holds no attempt", jsonset.EscapeExact(name))
@@ -576,6 +616,19 @@ func confirmClose(in CloseIn, digest string) (string, error) {
 func (f *closeFacts) describe(out *Console, name, attemptDigest, reason string) {
 	out.Err("closing the attempt of the ceremony history/%s: the attempt is %s, written for the plan %s, and no record settles it", jsonset.EscapeExact(name), attemptDigest[:8], f.attempt.PlanSHA256[:8])
 	out.Err("the reason given: %s", jsonset.Escape(reason))
+	// a set-up of a card signs nothing and makes no key: its journals are empty, and are said only when they are not
+	if f.sealed != nil {
+		for _, line := range f.setupLines() {
+			out.Err("%s", line)
+		}
+	}
+	if f.sealed != nil && len(f.births) == 0 && len(f.signs) == 0 && !f.birthsCut && !f.signsCut {
+		for _, line := range f.temp.words() {
+			out.Err("%s", line)
+		}
+		out.Err("this command did not look at the card")
+		return
+	}
 	out.Err("the journal of births lists %s", plural(int64(len(f.births)), "key", "keys"))
 	for _, l := range f.births {
 		out.Err("  %s", string(l))
@@ -629,6 +682,8 @@ func (f *closeFacts) describe(out *Console, name, attemptDigest, reason string) 
 type closeWay struct {
 	words []string
 	known bool
+	// otherCandidate is true when another sealed file of the card and the generation of a set-up waits too.
+	otherCandidate bool
 }
 
 // wayOn says how to go on after the close: nothing is to be deleted or changed by hand. For the attempt of an adoption the way on is to apply again

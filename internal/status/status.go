@@ -120,6 +120,15 @@ type Finding struct {
 	Name      string
 	ExpiresAt string
 	DaysLeft  *int
+	// SetupCard is the card of an open attempt of a set-up of a card, and "" for every other finding.
+	SetupCard string
+}
+
+// Waiting is a set-up of a card that stopped, was closed and waits to be finished: a fact, not a finding.
+type Waiting struct {
+	Card, Serial string
+	// Two is true when two sealed files of the newest generation wait, so that no run can finish either.
+	Two bool
 }
 
 // Info is one information line: a fixed code, and a count for the codes that have one.
@@ -178,6 +187,8 @@ type Result struct {
 	Restore *Restore
 	// Closed are the attempts that a closing record settled, in the order of the history; they are facts, not findings.
 	Closed []Closed
+	// Waiting are the closed set-ups of cards that wait to be finished, in the order of the card names. They are facts.
+	Waiting []Waiting
 	// Findings are the findings, highest level first.
 	Findings []Finding
 	// Info are the information lines, in a fixed order.
@@ -203,6 +214,8 @@ type Input struct {
 	// ReportsUnreadable is true when the folder of the reports could not be read: Reports is then nil, and status says that it does not
 	// know when a copy was last checked.
 	ReportsUnreadable bool
+	// Setups names the card of each open attempt that is of a set-up of a card, by the folder of the ceremony.
+	Setups map[string]string
 }
 
 // Run reads the bundle that fsys reads and judges it at the time now. It writes nothing. A fault of the run (a read that failed, a
@@ -220,7 +233,64 @@ func Run(ctx context.Context, fsys fsx.FS, now time.Time) (*Result, error) {
 		// a folder of reports that cannot be read does not hide what the rest of the bundle says
 		in.Reports, in.ReportsUnreadable = nil, true
 	}
+	switch {
+	case in.State != nil:
+		in.Setups = openSetups(fsys, in.State.Unfinished)
+	case in.Err != nil:
+		in.Setups = openSetups(fsys, in.Err.Unverified.Unfinished)
+	}
 	return Judge(in, now)
+}
+
+// maxSetupsLooked is the most open attempts whose plans are read to say that they are set-ups of cards.
+const maxSetupsLooked = 8
+
+// openSetups reads the plan of each open attempt, and names the card of each that is the set-up of a card. An attempt that cannot be read, or whose
+// plan is not the one that it names, is left out: the words of a plain attempt are then said for it.
+func openSetups(fsys fsx.FS, folders []string) map[string]string {
+	out := map[string]string{}
+	for _, folder := range folders[:min(len(folders), maxSetupsLooked)] {
+		b, err := fsx.ReadFile(fsys, "history/"+folder+"/"+files.AttemptFile)
+		if err != nil {
+			continue
+		}
+		attempt, err := files.ReadAttempt(b)
+		if err != nil || attempt.Ceremony != folder {
+			continue
+		}
+		if b, err = fsx.ReadFile(fsys, "history/"+folder+"/"+files.PlanFile); err != nil || files.Digest(b) != attempt.PlanSHA256 {
+			continue
+		}
+		if plan, err := files.ReadPlan(b); err == nil && plan.CardSetup != nil {
+			out[folder] = plan.CardSetup.Card
+		}
+	}
+	return out
+}
+
+// waitingSetups are the cards whose sealed files only closing records list: their set-ups stopped and wait to be finished.
+func waitingSetups(f *personalstate.Facts) []Waiting {
+	if f == nil {
+		return nil
+	}
+	var out []Waiting
+	for id, sealed := range f.Cards {
+		var newest int64
+		count := 0
+		for _, c := range sealed.Candidates {
+			switch {
+			case c.Generation > newest:
+				newest, count = c.Generation, 1
+			case c.Generation == newest:
+				count++
+			}
+		}
+		if count > 0 {
+			out = append(out, Waiting{Card: id.Name, Serial: id.Serial, Two: count > 1})
+		}
+	}
+	slices.SortFunc(out, func(a, b Waiting) int { return cmp.Or(cmp.Compare(a.Card, b.Card), cmp.Compare(a.Serial, b.Serial)) })
+	return out
 }
 
 // Judge judges the input at the time now, which the caller reads once from its clock.
@@ -233,6 +303,7 @@ func Judge(in Input, now time.Time) (*Result, error) {
 		unfinished = in.State.Unfinished
 		res.History = historyOf(in.State.Records, in.State.Last)
 		res.addClosed(in.State.Closed)
+		res.Waiting = waitingSetups(in.State.Facts)
 	case in.Err == nil:
 		return nil, errors.New("status: there is no state and no error to judge")
 	default:
@@ -274,6 +345,7 @@ func Judge(in Input, now time.Time) (*Result, error) {
 	slices.Sort(names)
 	for _, n := range names {
 		res.add(Critical, KindAttempt, jsonset.Escape(n), nil, time.Time{})
+		res.Findings[len(res.Findings)-1].SetupCard = in.Setups[n]
 	}
 	if st := in.State; st != nil {
 		// A clock before the adoption cannot judge a date: the facts, the attempts and what needs no date stay.
