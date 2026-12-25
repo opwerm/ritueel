@@ -23,7 +23,7 @@ const (
 // opens names what reaches the USB devices of the machine: the calls and constants of the two packages.
 var opens = map[string]map[string]bool{
 	usbPath:    {"DiscoverHost": true, "Open": true, "DefaultSysfsDir": true, "DefaultDevDir": true},
-	readerPath: {"Open": true, "List": true},
+	readerPath: {"Open": true, "OpenManagement": true, "List": true},
 }
 
 // findings returns what one source file does that this package forbids: an import of the USB transport outside of
@@ -146,6 +146,8 @@ func TestTheScanFinds(t *testing.T) {
 		"a dot import":          {readerDir + "/x_test.go", "package usbreader\nimport . \"" + usbPath + "\"", 1},
 		"a made-up tree":        {readerDir + "/x_test.go", "package usbreader\n" + usb + "\nvar _ = usbccid.Discover", 0},
 		"Open in this package":  {readerDir + "/x_test.go", "package usbreader\nfunc f() { Open(Choice{}, o) }", 1},
+		"management here":       {readerDir + "/x_test.go", "package usbreader\nfunc f() { OpenManagement(Choice{}, o) }", 1},
+		"management elsewhere":  {"internal/x/x_test.go", "package x\n" + reader + "\nvar _ = usbreader.OpenManagement", 1},
 		"Open in another":       {"internal/x/x_test.go", "package x\n" + reader + "\nvar _ = usbreader.Open", 1},
 		"List in this package":  {readerDir + "/x_test.go", "package usbreader\nfunc f() { List() }", 1},
 		"List in another":       {"internal/x/x_test.go", "package x\n" + reader + "\nvar _ = usbreader.List", 1},
