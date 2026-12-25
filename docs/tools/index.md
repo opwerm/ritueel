@@ -9,7 +9,7 @@ sidebar:
 The tools exist to simplify the rituals you learn about in [Learn](/learn/). They are not a reason to skip learning: a tool that signs the wrong thing signs it quickly.
 
 :::caution[Not built yet]
-ritueel is in the design phase and has no release. Only some commands are built, and none of them runs a ceremony yet ([the list](/reference/cli/#built-so-far)); every other command is planned. The local page exists as code and a demo (`ui/`, `proto/`), as a design to look at and click through; the program that serves it does not. The [roadmap](/roadmap/) has the order; each page says what is built.
+ritueel is in the design phase and has no release. Only some commands are built ([the list](/reference/cli/#built-so-far)); every other command is planned. No command talks to a card yet. The local page exists as code and a demo (`ui/`, `proto/`), as a design to look at and click through; the program that serves it does not. The [roadmap](/roadmap/) has the order; each page says what is built.
 :::
 
 | Tool | What it is | Status |

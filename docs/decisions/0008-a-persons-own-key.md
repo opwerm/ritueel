@@ -27,6 +27,8 @@
 
 17. The output is the person's public certificate as binary and armoured files, to import into gpg. ritueel can send it to the listed keyservers and prints how to add it to a code host ([record 0011](0011-publishing-and-what-to-do-after-a-ceremony.md)). No package is built. A person with no card can run a personal bundle for a drill, with the subkey in software, as a test.
 
+18. With one day-to-day card plugged in, the command uses it. With several, it stops, lists the USB ports and asks for `--card-port PORT`. It never opens a card that was not chosen, because a program that opens a card keeps every other program out of it.
+
 ## Why
 
 - A person is the smallest case of the root ritual, so it shares the engine and comes first. A card cannot be copied and has no backup, so the primary stays in a file and the cards hold subkeys that the primary can replace. Adoption keeps the history that contacts have certified under the person's own name. The profiles are in the [personal OpenPGP reference](/reference/personal-openpgp/) and the wanted files in the [bundle page](/reference/bundle/); the card layouts are in the [cards reference](/reference/cards/).

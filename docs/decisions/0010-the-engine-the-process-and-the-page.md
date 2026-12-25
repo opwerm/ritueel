@@ -77,7 +77,7 @@ One engine means the ceremony is tested once and the faces cannot drift apart. T
 ## Not yet proven or only proposed
 
 - **Not yet proven.** The guided mode, the step catalogue and the test that compares a wizard session with the printed commands; they come after the first signed release ([#16](https://github.com/truvity/ritueel/issues/16)).
-- **Not yet proven.** The `openpgp-card` store is not built: ritueel's own layer for the card's OpenPGP application has no device code yet, waits for the USB transport of atoom's driver, and has not yet spoken to a real card. It needs no cgo and no PC/SC, so a build without cgo does not leave it out ([#18](https://github.com/truvity/ritueel/issues/18)).
+- **Not yet proven.** The `openpgp-card` store is not built: ritueel's own layer for the card's OpenPGP application opens a card over USB, and a real card has made, used and attested keys through it (2026-12-24), but no command uses it. It needs no cgo and no PC/SC, so a build without cgo does not leave it out ([#18](https://github.com/truvity/ritueel/issues/18)).
 - **Not yet proven.** The program side of the local page: the ConnectRPC server, the embedded build, the profile tests, and the process behind the commands ([#17](https://github.com/truvity/ritueel/issues/17)).
 - **Proposed.** What happens when a process of another version answers, and how a test makes sure a process ends ([#17](https://github.com/truvity/ritueel/issues/17)).
 - **Proposed.** Additions to the page's security profile: a per-session header, a Sec-Fetch-Site same-origin check, no CORS and a tighter content security policy; the reason is that cookies do not isolate by port on localhost and an extension can read the page ([#17](https://github.com/truvity/ritueel/issues/17)).
