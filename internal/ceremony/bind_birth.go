@@ -83,12 +83,6 @@ func (f *Found) MakesKeys() bool {
 // MakesKeys reports whether the plan has a card make a key under the adopted key.
 func (p *PlanOut) MakesKeys() bool { return p != nil && len(p.CardBirths) > 0 }
 
-// CardRunNotBuilt is the refusal of the command apply for a bundle or a plan that has a card make a key, while the command does not yet give the run the
-// card and its PINs: it is made before anything is asked or written (exit code 1). [Run] itself does not refuse such a plan.
-func CardRunNotBuilt() error {
-	return fmt.Errorf("%w: a ceremony that makes a key on a card can be planned with apply --plan-only, and this version cannot run it yet; nothing was written", ErrNotBuilt)
-}
-
 // cardBirth is what Find knows of the birth of one delegation: the slot, and what closed attempts left in it.
 type cardBirth struct {
 	place       string

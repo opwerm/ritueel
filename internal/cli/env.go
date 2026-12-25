@@ -29,6 +29,12 @@ type Env struct {
 	// Terminal is where the passphrases of an adoption are asked for when --passphrase-fd is not given. Nil means the
 	// terminal of Stdin, which is a terminal only when Stdin is the file of one; a test puts a terminal of its own here.
 	Terminal prompt.Terminal
+	// CardPorts and CardOpener are how a ceremony that makes a key on a card finds and opens the card. Only the program
+	// itself sets them, to the USB reader; a test sets ones of its own, so that no test reaches a real card. The zero
+	// value means that this program cannot reach a card: a run that makes a key is then an error, before anything is
+	// asked. withDefaults does not fill them.
+	CardPorts  CardPorts
+	CardOpener CardOpener
 }
 
 // withDefaults returns the Env with every nil stream replaced, so that the command line

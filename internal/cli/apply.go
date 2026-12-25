@@ -23,6 +23,7 @@ const (
 	flagKeyDir   = "key-dir"
 	flagConfirm  = "confirm"
 	flagImport   = "import"
+	flagCardPort = "card-port"
 )
 
 // historyDir is the folder of the ceremony folders in the bundle.
@@ -38,11 +39,12 @@ const nothingToApply = "nothing to apply\n"
 // --plan-only finds what is wanted and not applied, writes the plan folder (plan.json and the exact
 // copies of the wanted files it used) and stops; apply runs the whole ceremony after the confirmation of
 // the person (the first eight characters of the plan digest, typed at a terminal) or of a script
-// (--confirm and the whole digest); apply PLAN runs a plan that --plan-only made.
+// (--confirm and the whole digest); apply PLAN runs a plan that --plan-only made. A later ceremony whose plan has a card
+// make a key opens the card (--card-port names its USB port when several are connected) and asks for its PINs at a terminal.
 var applySpec = spec{
 	name:      "apply",
-	usage:     "make the plan of the first apply of a test root, of the adoption of a person's own key, or of the subkeys that a later ceremony binds under it, and stop, or run it (PLAN is a saved plan)",
-	argsUsage: "--plan-only [--import FILE] [--key-dir DIR] | --key-dir DIR [--import FILE] [--confirm DIGEST] [--passphrase-fd N] [PLAN]",
+	usage:     "make the plan of the first apply of a test root, of the adoption of a person's own key, or of the subkeys that a later ceremony binds under it, and stop, or run it (PLAN is a saved plan); a run that makes a key on a card asks for its PINs at a terminal",
+	argsUsage: "--plan-only [--import FILE] [--key-dir DIR] | --key-dir DIR [--import FILE] [--confirm DIGEST] [--passphrase-fd N] [--card-port PORT] [PLAN]",
 	flags:     applyFlags,
 	run:       runApply,
 }
@@ -54,6 +56,7 @@ func applyFlags() []ucli.Flag {
 		&ucli.StringFlag{Name: flagImport, Usage: "the exported secret key `FILE` of the person's own OpenPGP key, for a personal bundle, in the plan and in the run: the plan reads its public facts only and asks for no passphrase; the run reads it again, asks for its passphrase if it is protected, keeps the key in a new encrypted key file, and never changes the file; its name and place are recorded nowhere"},
 		&ucli.StringFlag{Name: flagPassphraseFD, Usage: "the descriptor number `N` that gives the passphrases to a script: for an adoption two lines, the passphrase of the exported file (empty when it is not protected) and the new passphrase of the key file, and for a later ceremony one line, the passphrase of the key file; it is read once and cannot be asked again; 0 is standard input and needs --confirm; without it the passphrases are typed at a terminal"},
 		&ucli.StringFlag{Name: flagConfirm, Usage: "confirm the plan from a script: the whole plan `DIGEST`, 64 lower-case hexadecimal digits; without it the person types the first eight characters at a terminal"},
+		&ucli.StringFlag{Name: flagCardPort, Usage: "the USB `PORT` of the card that makes the keys, for a run that makes a key on a card; leave it out when one card is connected; the PINs of the card are typed at a terminal"},
 	}
 }
 
@@ -62,12 +65,12 @@ func applyFlags() []ucli.Flag {
 // plan's path and digest. Without it the command runs the ceremony: it makes the plan (or reads PLAN,
 // the path of a saved plan inside the bundle), shows it, asks for the confirmation and calls
 // ceremony.Run. The usage errors come first, in the order of the page: a flag given twice, more than one argument, --plan-only
-// with a PLAN, --confirm with --plan-only, a PLAN that is not history/CEREMONY/plan.json, and a run with
-// no --key-dir. Every line a person reads goes through one ceremony.Console.
+// with a PLAN, --confirm, --passphrase-fd or --card-port with --plan-only, an empty --card-port, a PLAN that is
+// not history/CEREMONY/plan.json, and a run with no --key-dir. Every line a person reads goes through one ceremony.Console.
 func runApply(ctx context.Context, c *Call) (*Result, error) {
 	// A flag that is given twice is a usage error and nothing is read: the library keeps the last value,
 	// so the first would be dropped without a word (check request does the same for --delegation).
-	for _, name := range []string{flagConfirm, flagImport, flagKeyDir, flagPlanOnly, flagPassphraseFD} {
+	for _, name := range []string{flagConfirm, flagImport, flagKeyDir, flagPlanOnly, flagPassphraseFD, flagCardPort} {
 		if c.FlagCount(name) > 1 {
 			return nil, UsageError{Msg: "--" + name + " is given once"}
 		}
@@ -85,6 +88,12 @@ func runApply(ctx context.Context, c *Call) (*Result, error) {
 	}
 	if planOnly && c.FlagSet(flagPassphraseFD) {
 		return nil, UsageError{Msg: "--plan-only makes a plan and asks for no passphrase; it does not take --passphrase-fd"}
+	}
+	if planOnly && c.FlagSet(flagCardPort) {
+		return nil, UsageError{Msg: "--plan-only makes a plan and opens no card; it does not take --card-port"}
+	}
+	if c.FlagSet(flagCardPort) && c.FlagString(flagCardPort) == "" {
+		return nil, UsageError{Msg: "--card-port needs a USB port, as in --card-port 1-2; leave the flag out when one card is connected"}
 	}
 	if saved {
 		if _, err := ceremony.CheckPlanPath(c.Args[0]); err != nil {
@@ -142,9 +151,9 @@ func runIn(ctx context.Context, c *Call, dir string, saved bool) (*Result, error
 	}
 	adopts := (saved && in.Plan.Adopts()) || (!saved && found.Adopts())
 	changes := (saved && in.Plan.ChangesKey()) || (!saved && found.Adopted())
-	// a run that would make a key on a card is refused before anything is asked or written
-	if (saved && in.Plan.MakesKeys()) || (!saved && found.MakesKeys()) {
-		return nil, applyError(ceremony.CardRunNotBuilt())
+	makes := (saved && in.Plan.MakesKeys()) || (!saved && found.MakesKeys())
+	if !makes && c.FlagSet(flagCardPort) {
+		return nil, UsageError{Msg: "--card-port names the port of a card that makes a key, and this apply makes no key on a card: leave the flag out"}
 	}
 	switch {
 	case adopts:
@@ -158,7 +167,7 @@ func runIn(ctx context.Context, c *Call, dir string, saved bool) (*Result, error
 	case changes && !saved && found.Nothing():
 		return &Result{ExitCode: ExitOK, Text: nothingText(found)}, nil
 	case changes:
-		clean, err := changeRunIn(ctx, c, found, &in, env)
+		clean, err := changeRunIn(ctx, c, found, &in, env, makes)
 		if err != nil {
 			return nil, applyError(err)
 		}
@@ -214,9 +223,16 @@ func nothingText(found *ceremony.Found) string {
 }
 
 // changeRunIn fills the RunIn of a change of the adopted key: the verifiers of the key stores, the plan of a direct apply, and the source of the one
-// passphrase that the run asks for, the one of the key file of the adopted key. The function that it returns closes the descriptor of --passphrase-fd; the
-// caller calls it on every path out.
-func changeRunIn(ctx context.Context, c *Call, found *ceremony.Found, in *ceremony.RunIn, env ceremony.Env) (func(), error) {
+// passphrase that the run asks for, the one of the key file of the adopted key. For a plan with births (makes) it gives the run the way to open the card and to
+// ask for its PINs ([cardInputs]). The function that it returns closes the descriptor of --passphrase-fd; the caller calls it on every path out.
+func changeRunIn(ctx context.Context, c *Call, found *ceremony.Found, in *ceremony.RunIn, env ceremony.Env, makes bool) (func(), error) {
+	var pins *prompt.Source
+	if makes {
+		var err error
+		if pins, err = cardInputs(c, in, env.Out); err != nil {
+			return nil, err
+		}
+	}
 	input, terminal, err := passphraseInput(c)
 	if err != nil {
 		return nil, err
@@ -239,12 +255,45 @@ func changeRunIn(ctx context.Context, c *Call, found *ceremony.Found, in *ceremo
 		in.Passphrases, in.PassphrasesAgain = passfd.ForOpening(input), false
 		return clean, nil
 	}
+	src := pins
+	if src == nil {
+		if src, err = prompt.NewSource(terminal); err != nil {
+			return nil, err
+		}
+	}
+	in.Passphrases, in.PassphrasesAgain = src, true
+	return clean, nil
+}
+
+// cardInputs gives the RunIn of a run that makes keys on a card the way to open the card and to ask for its PINs, and returns the source at the terminal
+// that asks. It judges, before anything is asked, that this program can reach a card (a failure), and that the PINs can be typed at a terminal: standard
+// input is not taken by --passphrase-fd 0 and is a terminal (usage errors).
+func cardInputs(c *Call, in *ceremony.RunIn, console *ceremony.Console) (*prompt.Source, error) {
+	if c.Env.CardPorts == nil || c.Env.CardOpener == nil {
+		return nil, errors.New("this program cannot reach a smart card, and this apply makes a key on a card; nothing was written")
+	}
+	if c.FlagSet(flagPassphraseFD) && c.FlagString(flagPassphraseFD) == "0" {
+		return nil, UsageError{Msg: "this apply makes a key on a card, whose PINs are typed at a terminal, and --passphrase-fd 0 takes standard input: give the passphrase with another descriptor N"}
+	}
+	terminal := terminalOf(c)
+	if !terminal.IsTerminal() {
+		return nil, UsageError{Msg: "this apply makes a key on a card, whose PINs are only typed at a terminal, and standard input is not a terminal: run it at a terminal"}
+	}
 	src, err := prompt.NewSource(terminal)
 	if err != nil {
 		return nil, err
 	}
-	in.Passphrases, in.PassphrasesAgain = src, true
-	return clean, nil
+	in.OpenCard = cardOpening(c.FlagString(flagCardPort), c.Env.CardPorts, c.Env.CardOpener)
+	in.CardPINs = cardPINs(src, console)
+	return src, nil
+}
+
+// terminalOf is the terminal that a person of this run types at.
+func terminalOf(c *Call) prompt.Terminal {
+	if c.Env.Terminal != nil {
+		return c.Env.Terminal
+	}
+	return prompt.NewTerminal(c.Env.Stdin, c.Env.Stderr)
 }
 
 // changeInputs is what the plan of a change needs beside the bundle: the verifiers of the key stores, the same as check request uses.
@@ -266,10 +315,7 @@ func passphraseInput(c *Call) (passfd.Input, prompt.Terminal, error) {
 		}
 		return input, nil, nil
 	}
-	terminal := c.Env.Terminal
-	if terminal == nil {
-		terminal = prompt.NewTerminal(c.Env.Stdin, c.Env.Stderr)
-	}
+	terminal := terminalOf(c)
 	if !terminal.IsTerminal() {
 		return nil, nil, UsageError{Msg: "this apply asks for passphrases, and standard input is not a terminal: run it at a terminal, or give the passphrases with --passphrase-fd N"}
 	}
@@ -429,9 +475,6 @@ func planOnlyIn(ctx context.Context, c *Call, dir string) (*Result, error) {
 	path := historyDir + "/" + plan.Name + "/" + files.PlanFile
 	for _, line := range plan.Words() {
 		console.Err("%s", line)
-	}
-	if plan.MakesKeys() {
-		console.Err("this version of ritueel cannot run this plan yet: the work on the card is not built, and apply refuses it")
 	}
 	console.Out("plan %s", path)
 	console.Out("digest %s", plan.SHA256)

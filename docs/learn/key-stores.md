@@ -5,7 +5,7 @@ sidebar:
   order: 12
 ---
 
-*Design phase: this page teaches the trade-offs. None of the key stores is built yet; a key store is called supported only after it is proven on real hardware or a real account ([record 0002](../decisions/0002-where-a-key-lives.md)). The first version targets software, PIV, the OpenPGP card and AWS KMS. The measurements behind the card choices are in [Card libraries and tooling](/research/card-libraries-and-tooling-2026-11-01/).*
+*Design phase: this page teaches the trade-offs. No key store is supported yet, and only parts are built ([the list](/reference/cli/#built-so-far)); a key store is called supported only after it is proven on real hardware or a real account ([record 0002](../decisions/0002-where-a-key-lives.md)). The first version targets software, PIV, the OpenPGP card and AWS KMS. The measurements behind the card choices are in [Card libraries and tooling](/research/card-libraries-and-tooling-2026-11-01/).*
 
 A key has to live somewhere. The places differ in one question above all: **can the key be copied?** A key that cannot be copied can only be lost. A key that can be copied can also be stolen without anyone noticing.
 

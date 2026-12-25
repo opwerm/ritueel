@@ -67,7 +67,7 @@ You recover after a card is broken, stolen or left in a taxi. You revoke the los
 ## Not built yet
 
 - Root keys on cards and in the cloud, their evidence, and a new OpenPGP primary key.
-- Certifying an intermediate, and making subkeys on a card.
+- Certifying an intermediate.
 - Re-signing, rotating, revoking and recovering, and the restore check of a company's roots.
 
 ## Sources

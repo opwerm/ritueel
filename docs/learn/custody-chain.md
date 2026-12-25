@@ -78,9 +78,9 @@ The second table puts the same four kinds side by side again. Its last row, "Whe
 
 ## Not built yet
 
-Of the ceremonies, only three are built. They are the first ceremony of an X.509 test root, the adoption of a person's own OpenPGP key, and adding a subkey made elsewhere to that key. This is not built yet:
+Of the ceremonies, only three are built. They are the first ceremony of an X.509 test root, the adoption of a person's own OpenPGP key, and adding a subkey to that key, made elsewhere or on a day-to-day card. This is not built yet:
 
-- Cards and cloud keys as root keys, and subkeys onto cards.
+- Cards and cloud keys as root keys, and an encryption subkey loaded onto a card.
 - The sealed secrets of cards, and the card maps.
 - SSH CA roots, the SSH CA key list and a company's own OpenPGP root.
 - Attestation files, the keyring-file check and the expiry warning.

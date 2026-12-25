@@ -39,7 +39,7 @@ const (
 	StepCardRequest = "card-request"
 )
 
-// The reasons of a run that refuses a card (docs/reference/cards.md, "What is checked on a card"). wrong-pin and touch-fixed are not in that table.
+// The reasons of a run that refuses a card (docs/reference/cards.md, "What is checked on a card").
 const (
 	ReasonCardUnknown  = "card-unknown"
 	ReasonFirmwareOld  = "firmware-old"

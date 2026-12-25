@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/x509"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -500,20 +499,21 @@ func TestAPlanWithTwoSubkeysInASlotIsRefused(t *testing.T) {
 	}
 }
 
-// apply --plan-only saves the plan and says that it cannot be run; apply refuses it, direct and saved, before it asks or writes anything.
-func TestApplyPlansAKeyOfACardAndDoesNotRunIt(t *testing.T) {
+// apply --plan-only saves the plan of a birth. A program that was given no way to reach a card runs it neither direct nor saved, and fails before it asks or
+// writes anything.
+func TestAProgramThatReachesNoCardPlansAKeyOfACardAndDoesNotRunIt(t *testing.T) {
 	t.Parallel()
 	w := cbTwo(t)
 	before := qwSnapshot(t, w.root)
 	out := w.cli("", "apply", "--key-dir", w.keyDir())
-	if out.code != cli.ExitFailure || !strings.Contains(out.stderr, "cannot run it yet") || strings.Contains(strings.ToLower(out.stderr), "passphrase") {
+	if out.code != cli.ExitFailure || !strings.Contains(out.stderr, "cannot reach a smart card") || strings.Contains(strings.ToLower(out.stderr), "passphrase") {
 		t.Fatalf("apply: %d %s", out.code, out.stderr)
 	}
 	if got := qwSnapshot(t, w.root); fmt.Sprint(got) != fmt.Sprint(before) {
 		t.Error("apply wrote something")
 	}
 	out = w.cli("", "apply", "--plan-only")
-	if out.code != cgOK || !strings.Contains(out.stderr, "cannot run this plan yet") || !strings.Contains(out.stderr, "subkey 1: a new key that the card day makes") {
+	if out.code != cgOK || strings.Contains(out.stderr, "cannot run") || !strings.Contains(out.stderr, "subkey 1: a new key that the card day makes") {
 		t.Fatalf("plan-only: %d %s %s", out.code, out.stdout, out.stderr)
 	}
 	path, _, ok := strings.Cut(strings.TrimPrefix(out.stdout, "plan "), "\n")
@@ -522,7 +522,7 @@ func TestApplyPlansAKeyOfACardAndDoesNotRunIt(t *testing.T) {
 	}
 	before = qwSnapshot(t, w.root)
 	out = w.cli("", "apply", path, "--key-dir", w.keyDir())
-	if out.code != cli.ExitFailure || !strings.Contains(out.stderr, "cannot run it yet") {
+	if out.code != cli.ExitFailure || !strings.Contains(out.stderr, "cannot reach a smart card") {
 		t.Fatalf("apply PLAN: %d %s", out.code, out.stderr)
 	}
 	if got := qwSnapshot(t, w.root); fmt.Sprint(got) != fmt.Sprint(before) {
@@ -532,7 +532,7 @@ func TestApplyPlansAKeyOfACardAndDoesNotRunIt(t *testing.T) {
 	// the engine refuses it too, also for a caller that is not the command
 	p, found := w.mustPlan()
 	_, err := w.run(p, found)
-	if !errors.Is(err, ceremony.ErrNotBuilt) || w.asks != 0 || w.opens != 0 {
+	if err == nil || !strings.Contains(err.Error(), "there is no way to open the card or to ask for its PINs") || w.asks != 0 || w.opens != 0 {
 		t.Errorf("the run: %v, %d passphrases, %d stores", err, w.asks, w.opens)
 	}
 }
