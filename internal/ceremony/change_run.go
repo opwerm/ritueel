@@ -116,6 +116,9 @@ func (r *run) prepareChange() (prep *changePrep, err error) {
 	if err := r.beginKind(kindChange); err != nil {
 		return nil, err
 	}
+	if r.plan.MakesKeys() {
+		return nil, CardRunNotBuilt()
+	}
 	if isNilValue(r.in.Passphrases) {
 		return nil, ownf("there is no source of passphrases for the key file; nothing was written")
 	}
@@ -265,6 +268,9 @@ func sameWanted(now, copies []wanted.File) error {
 func sameInputs(p *PlanOut, f *Found) error {
 	now := map[string]string{}
 	for _, b := range f.binds {
+		if b.request == nil {
+			continue
+		}
 		for suffix, data := range b.request.Files {
 			now[requestPath(b.request.Stem, suffix)] = files.Digest(data)
 		}

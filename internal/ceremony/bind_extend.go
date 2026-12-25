@@ -160,9 +160,9 @@ func (x *KeyExtension) check(t, old, needed time.Time) error {
 	return nil
 }
 
-// checkSignatures holds the first signatures of a plan to the extension: one self-signature for each user ID in its order, then the direct-key signature
-// when the key has one. It returns how many of them there are.
-func (x *KeyExtension) checkSignatures(sigs []BindSignature, label, fingerprint string, t time.Time) (int, error) {
+// checkSignatures holds the first signatures of sigs to the extension: one self-signature for each user ID in its order, then the direct-key signature
+// when the key has one. The first of them has the number first+1. It returns how many of them there are.
+func (x *KeyExtension) checkSignatures(sigs []BindSignature, first int64, label, fingerprint string, t time.Time) (int, error) {
 	n := len(x.UserIDs)
 	if len(sigs) > n && sigs[n].Kind == files.KindPrimarySelfSignature {
 		n++
@@ -171,7 +171,7 @@ func (x *KeyExtension) checkSignatures(sigs []BindSignature, label, fingerprint 
 		return 0, errors.New("signatures lacks a self-signature of the extension")
 	}
 	for i, s := range sigs[:n] {
-		want := BindSignature{N: int64(i) + 1, Kind: files.KindPrimarySelfSignature, Subject: label, Key: fingerprint, SigType: sigTypeDirectKey, NotBefore: timeText(t), NotAfter: x.End, TBSSHA256: s.TBSSHA256, Content: s.Content}
+		want := BindSignature{N: first + int64(i) + 1, Kind: files.KindPrimarySelfSignature, Subject: label, Key: fingerprint, SigType: sigTypeDirectKey, NotBefore: timeText(t), NotAfter: x.End, TBSSHA256: s.TBSSHA256, Content: s.Content}
 		primary := false
 		if i < len(x.UserIDs) {
 			want.Subject, want.SigType, primary = userIDWord(label, i+1), sigTypeCertification, x.UserIDs[i].Primary

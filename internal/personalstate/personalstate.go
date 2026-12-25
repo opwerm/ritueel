@@ -125,6 +125,19 @@ type ClosedAttempt struct {
 	// which stands in the bundle and is not in use. SetNumber is the number in its name.
 	Set       string
 	SetNumber int64
+	// BeforeAdoption says that the attempt was closed before the key was adopted. It made no subkey, and its set may be of another key.
+	BeforeAdoption bool
+	// certificate is the digest that the closing record lists for the certificate of that set.
+	certificate string
+}
+
+// ClosedCertificate reads the certificate of the closed set of an attempt, which has a Set, as the sets of the completed records are read: the set is
+// whole, its certificate is the file that the closing record lists, and it is of the adopted key. The set stays no trust: a run that wrote it made its
+// signatures, and no more follows from it.
+func (st *State) ClosedCertificate(fsys fsx.FS, c ClosedAttempt) ([]byte, error) {
+	cert, _, err := st.readSet(fsys, Set{Dir: "trust/" + c.Set, Sequence: c.SetNumber, CertificateSHA256: c.certificate},
+		"the certificate of the closed set is not of the adopted key")
+	return cert, err
 }
 
 // Unverified is what [Read] had settled when it stopped, for a command that tells the person why. The history facts are of a

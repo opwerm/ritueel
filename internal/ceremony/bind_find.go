@@ -56,7 +56,8 @@ const leftOutKeyWord = "key"
 
 // findChange is Find for a personal bundle that holds its adoption and whose files of the key agree with its records (key is that state). A delegation
 // is applied when no completed ceremony bound its subkey and a folder of its own name stands under requests/: the name of the request is the name of the
-// delegation, and nothing else joins the two. Its files are read here, once, and judged when the plan is made. Everything else that is wanted is left out
+// delegation, and nothing else joins the two. Its files are read here, once, and judged when the plan is made. A delegation with the member touch and no
+// such folder is applied too: a card makes its key in the ceremony ([findBirth]), and all such keys are on one card. Everything else that is wanted is left out
 // with a reason, in this order: delegations, the encryption of the root, the key itself, requests. When nothing can be bound and the wanted files ask for
 // something that is not built, that is [ErrNotBuilt] and not an empty result.
 func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf personalFiles, facts *personalstate.Facts, key *personalstate.State, requests []string) (*Found, error) {
@@ -92,15 +93,42 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 	leave := func(object, reason string) {
 		found.LeavesOut = append(found.LeavesOut, LeftOut{Object: object, Reason: reason})
 	}
-	bound := func(name string) bool { return slices.Contains(facts.Bound, leftOutDelegationPrefix+name) }
+	isBound := func(name string) bool { return slices.Contains(facts.Bound, leftOutDelegationPrefix+name) }
+	// bound are the public keys of the certificate and of the closed trust sets, read when the first birth asks for them.
+	var bound map[string]bool
+	birthCard := ""
 	for _, d := range delegations {
 		names[d.Name] = true
 		object := leftOutDelegationPrefix + d.Name
 		switch {
-		case bound(d.Name):
+		case isBound(d.Name):
 			leave(object, bindLeftBound)
-		case !slices.Contains(requests, d.Name):
+		case !slices.Contains(requests, d.Name) && d.Touch == "":
 			leave(object, bindLeftNoRequest)
+		case !slices.Contains(requests, d.Name):
+			if birthCard != "" && birthCard != d.Card {
+				return nil, refused(ReasonTwoCards, "the delegations ask for keys on the cards %s and %s, and one ceremony works with one card: do one card after the other. Take the member touch out of the delegations of the other card, apply, and put it back", jsonset.EscapeExact(birthCard), jsonset.EscapeExact(d.Card))
+			}
+			birthCard = d.Card
+			if bound == nil {
+				var err error
+				if bound, err = boundKeys(key.Certificate); err != nil {
+					return nil, ownErr(err, "the certificate of the adopted key cannot be read again; nothing was written")
+				}
+				if err := addClosedBound(fsys, key, facts.Closed, bound); err != nil {
+					return nil, err
+				}
+			}
+			card, err := cardOf(pf.cards, d)
+			if err != nil {
+				return nil, err
+			}
+			birth, err := findBirth(fsys, card, facts, bound, d)
+			if err != nil {
+				return nil, err
+			}
+			found.Applies = append(found.Applies, Change{Change: changeBind, Object: object})
+			found.binds = append(found.binds, bindWanted{delegation: d, card: card, birth: birth})
 		default:
 			card, err := cardOf(pf.cards, d)
 			if err != nil {
@@ -126,7 +154,7 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 		switch {
 		case !names[name]:
 			leave("requests/"+name, bindLeftNoDelegation)
-		case bound(name):
+		case isBound(name):
 			leave("requests/"+name, bindLeftAnswered)
 		}
 	}
@@ -145,16 +173,18 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 	return found, nil
 }
 
-// bindWanted is one subkey that is to be bound: the wanted delegation, the wanted file of the card that it names, and the files of its request, as they
-// were read.
+// bindWanted is one subkey that is to be bound: the wanted delegation, the wanted file of the card that it names, and either the files of its request, as
+// they were read, or the birth of its key.
 type bindWanted struct {
 	delegation *wanted.Delegation
 	card       *wanted.Card
 	request    *handoff.Request
+	birth      *cardBirth
 }
 
 // cardOf is the card that a delegation of a personal bundle names. [wanted.CheckPersonal] refused a delegation whose card has no file, so a card that is
-// not found here is a fault of the program, and nothing is bound without it: the evidence of a request is held to its serial number.
+// not found here is a fault of the program, and nothing is bound without it: the evidence of a request is held to its serial number, and a key is made on
+// no other card.
 func cardOf(cards []*wanted.Card, d *wanted.Delegation) (*wanted.Card, error) {
 	for _, c := range cards {
 		if c.Valid() && c.Name == d.Card && c.SerialKey() != "" {

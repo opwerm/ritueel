@@ -158,6 +158,7 @@ func TestTheKindsAreThoseOfThePage(t *testing.T) {
 	kinds := map[string]string{
 		"intermediate-certificate": files.KindIntermediateCertificate,
 		"subkey-binding":           files.KindSubkeyBinding,
+		"subkey-back-signature":    files.KindSubkeyBackSignature,
 		"root-certificate":         files.KindRootCertificate,
 		"primary-self-signature":   files.KindPrimarySelfSignature,
 		"primary-revocation":       files.KindPrimaryRevocation,
@@ -182,7 +183,7 @@ func TestTheKindsAreThoseOfThePage(t *testing.T) {
 			t.Errorf("kind %s is refused: %v", word, err)
 		}
 	}
-	// Every kind of the row is one of the twelve: the row names nothing else in code font that
+	// Every kind of the row is one of the thirteen: the row names nothing else in code font that
 	// looks like a kind.
 	for _, m := range regexp.MustCompile("`([a-z]+(?:-[a-z]+)*)`").FindAllStringSubmatch(row, -1) {
 		w := m[1]

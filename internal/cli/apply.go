@@ -142,6 +142,10 @@ func runIn(ctx context.Context, c *Call, dir string, saved bool) (*Result, error
 	}
 	adopts := (saved && in.Plan.Adopts()) || (!saved && found.Adopts())
 	changes := (saved && in.Plan.ChangesKey()) || (!saved && found.Adopted())
+	// a run that would make a key on a card is refused before anything is asked or written
+	if (saved && in.Plan.MakesKeys()) || (!saved && found.MakesKeys()) {
+		return nil, applyError(ceremony.CardRunNotBuilt())
+	}
 	switch {
 	case adopts:
 		clean, err := adoptionRunIn(c, dir, found, &in, env)
@@ -425,6 +429,9 @@ func planOnlyIn(ctx context.Context, c *Call, dir string) (*Result, error) {
 	path := historyDir + "/" + plan.Name + "/" + files.PlanFile
 	for _, line := range plan.Words() {
 		console.Err("%s", line)
+	}
+	if plan.MakesKeys() {
+		console.Err("this version of ritueel cannot run this plan yet: the work on the card is not built, and apply refuses it")
 	}
 	console.Out("plan %s", path)
 	console.Out("digest %s", plan.SHA256)

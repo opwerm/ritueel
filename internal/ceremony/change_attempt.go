@@ -185,7 +185,7 @@ func CheckChangeJournals(p *PlanOut, made *ChangeMade, births, signatures Journa
 // writeChangeTranscript prints the checks that passed and what is written next, and writes what was printed. No line is printed from here to the record.
 func (r *run) writeChangeTranscript(made *ChangeMade) error {
 	r.console.Err("checked: %s", strings.Join(made.Checked, ", "))
-	r.console.Err("writes: %s", strings.Join(changeWrites(*r.plan.Plan.TrustSequence, made.Fingerprint), ", "))
+	r.console.Err("writes: %s", strings.Join(changeWrites(*r.plan.Plan.TrustSequence, made.Fingerprint, nil), ", "))
 	tb, err := r.console.Transcript()
 	if err != nil {
 		return err

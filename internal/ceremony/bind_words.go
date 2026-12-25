@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 
+	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/handoff"
 	"ritueel.id/ritueel/internal/jsonset"
 )
@@ -45,7 +46,13 @@ func (p *PlanOut) bindingWords() []string {
 	if p.Plan != nil && p.Plan.TrustSequence != nil {
 		lines = append(lines, fmt.Sprintf("follows trust set number %d, whose certificate has the digest %s, and writes trust set number %d", p.Plan.BaseSequence, esc(prefixOf(b.CertificateSHA256)), *p.Plan.TrustSequence))
 	}
+	births := p.CardBirths
 	for i, s := range b.Subkeys {
+		if s.Fingerprint == "" && len(births) > 0 {
+			lines = append(lines, p.birthWords(i+1, s, births[0])...)
+			births = births[1:]
+			continue
+		}
 		lines = append(lines,
 			fmt.Sprintf("subkey %d: %s, for the delegation %s and the card %s, capability %s, made %s, ends %s", i+1, groupedFingerprint(s.Fingerprint), esc(s.Delegation), esc(s.Card), esc(s.Capability), esc(s.Created), esc(s.Ends)),
 			fmt.Sprintf("subkey %d: compare this fingerprint with the one that the maker of the request shows, before you confirm", i+1))
@@ -63,9 +70,26 @@ func (p *PlanOut) bindingWords() []string {
 			lines = append(lines, fmt.Sprintf("subkey %d: its request says that the private key is in a file; nothing proves that it is on the card %s, and whoever has the file can use it", i+1, esc(s.Card)))
 		}
 	}
-	lines = append(lines, fmt.Sprintf("signatures: %d, each fixed now; the key will sign exactly the bytes whose digest is shown", len(p.BindSignatures)))
+	derived := 0
 	for _, s := range p.BindSignatures {
-		lines = append(lines, fmt.Sprintf("signature %d: %s of %s, valid from %s to %s, signs the bytes with the digest %s", s.N, esc(s.Kind), esc(s.Subject), esc(s.NotBefore), esc(s.NotAfter), esc(s.TBSSHA256)))
+		if s.Derived {
+			derived++
+		}
+	}
+	if derived == 0 {
+		lines = append(lines, fmt.Sprintf("signatures: %d, each fixed now; the key will sign exactly the bytes whose digest is shown", len(p.BindSignatures)))
+	} else {
+		lines = append(lines, fmt.Sprintf("signatures: %d; %d of them cover a key that a card makes, so they are derived and have no digest yet; the others are fixed now", len(p.BindSignatures), derived))
+	}
+	for _, s := range p.BindSignatures {
+		switch {
+		case s.Derived && s.Kind == files.KindSubkeyBackSignature:
+			lines = append(lines, fmt.Sprintf("signature %d: %s of %s, by the new key on the card, dated %s, derived", s.N, esc(s.Kind), esc(s.Subject), esc(s.NotBefore)))
+		case s.Derived:
+			lines = append(lines, fmt.Sprintf("signature %d: %s of %s, valid from %s to %s, derived", s.N, esc(s.Kind), esc(s.Subject), esc(s.NotBefore), esc(s.NotAfter)))
+		default:
+			lines = append(lines, fmt.Sprintf("signature %d: %s of %s, valid from %s to %s, signs the bytes with the digest %s", s.N, esc(s.Kind), esc(s.Subject), esc(s.NotBefore), esc(s.NotAfter), esc(s.TBSSHA256)))
+		}
 		if s.Content != nil {
 			lines = append(lines, fmt.Sprintf("signature %d says: %s", s.N, contentWords(s.Content)))
 		}
@@ -74,7 +98,11 @@ func (p *PlanOut) bindingWords() []string {
 	if b.Extension != nil {
 		stays = "every packet of the certificate stays as it is, and the new ones are added to it; no user ID is added or retired, and no revocation is changed"
 	}
-	lines = append(lines, "touches: 0", stays+", no private key of a subkey is seen, and nothing is published")
+	touches := "touches: 0"
+	if len(p.CardBirths) > 0 {
+		touches = fmt.Sprintf("touches: %d, one for the back signature of each new key whose touch is on or cached", touchesOf(p.CardBirths))
+	}
+	lines = append(lines, touches, stays+", no private key of a subkey is seen, and nothing is published")
 	for _, w := range b.Writes {
 		lines = append(lines, "writes "+esc(w))
 	}

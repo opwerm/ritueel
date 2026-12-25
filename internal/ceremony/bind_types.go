@@ -14,6 +14,7 @@ import (
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/handoff"
+	"ritueel.id/ritueel/internal/pki"
 	"ritueel.id/ritueel/internal/strictjson"
 	"ritueel.id/ritueel/internal/wanted"
 )
@@ -37,6 +38,8 @@ type Bindings struct {
 	Extension *KeyExtension `json:"extension,omitempty"`
 	// Subkeys are the subkeys in the order of the signatures.
 	Subkeys []PlanSubkey `json:"subkeys"`
+	// CardSerial is the serial of the one card that makes keys, there only when the plan has births.
+	CardSerial string `json:"card_serial,omitempty"`
 	// Writes are the names of the files that a run writes beside the ceremony folder.
 	Writes []string `json:"writes"`
 }
@@ -61,8 +64,8 @@ type PlanSubkey struct {
 	UnreadExtensions string `json:"unread_extensions,omitempty"`
 	// Capability is sign or authenticate.
 	Capability string `json:"capability"`
-	// Fingerprint, Created and Ends are the subkey's.
-	Fingerprint string `json:"fingerprint"`
+	// Fingerprint, Created and Ends are the subkey's. A key that a card makes in the ceremony has no fingerprint yet.
+	Fingerprint string `json:"fingerprint,omitempty"`
 	Created     string `json:"created"`
 	Ends        string `json:"ends"`
 }
@@ -70,9 +73,10 @@ type PlanSubkey struct {
 // oidList is object identifiers in their dotted form, with a space between two.
 var oidList = regexp.MustCompile(`^[0-9]+(\.[0-9]+)+( [0-9]+(\.[0-9]+)+)*$`)
 
-// attestedForm reports whether Firmware, Touch, TouchWanted and UnreadExtensions have the form that their store gives them.
+// attestedForm reports whether Firmware, Touch, TouchWanted and UnreadExtensions have the form that their store gives them. A key that a card makes in the
+// ceremony has no fingerprint in the plan and is not attested yet, so it has none of them.
 func (s PlanSubkey) attestedForm() bool {
-	if s.Store != string(handoff.StoreOpenPGPCard) {
+	if s.Store != string(handoff.StoreOpenPGPCard) || s.Fingerprint == "" {
 		return s.Firmware == "" && s.Touch == "" && s.TouchWanted == "" && s.UnreadExtensions == ""
 	}
 	if s.TouchWanted != "" && s.TouchWanted != strings.TrimSuffix(s.Touch, ", fixed") || s.UnreadExtensions != "" && !oidList.MatchString(s.UnreadExtensions) {
@@ -95,16 +99,18 @@ func (b *Bindings) endAfter() string {
 	return b.End
 }
 
-// BindSignature is one signature of a plan that binds subkeys, made by the adopted key: a self-signature that extends the key, or a binding.
+// BindSignature is one signature of a plan that binds subkeys: a self-signature by the adopted key that extends it, a binding by the adopted key, or
+// the back signature of a key that a card makes. A derived signature covers such a key, so it has no digest, and a back signature names no key.
 type BindSignature struct {
 	N         int64  `json:"n"`
 	Kind      string `json:"kind"`
 	Subject   string `json:"subject"`
-	Key       string `json:"key"`
+	Key       string `json:"key,omitempty"`
 	SigType   int64  `json:"sig_type"`
 	NotBefore string `json:"not_before"`
-	NotAfter  string `json:"not_after"`
-	TBSSHA256 string `json:"tbs_sha256"`
+	NotAfter  string `json:"not_after,omitempty"`
+	TBSSHA256 string `json:"tbs_sha256,omitempty"`
+	Derived   bool   `json:"derived,omitempty"`
 	// Content is what a self-signature says; a binding has none.
 	Content *AdoptContent `json:"content,omitempty"`
 }
@@ -119,22 +125,28 @@ type bindPlanDoc struct {
 	Ritueel          *buildinfo.Program `json:"ritueel"`
 	CeremonyTime     string             `json:"ceremony_time"`
 	Wanted           []files.FileRef    `json:"wanted"`
-	Inputs           []files.FileRef    `json:"inputs"`
+	Inputs           []files.FileRef    `json:"inputs,omitempty"`
 	Applies          []Change           `json:"applies"`
 	LeavesOut        []LeftOut          `json:"leaves_out,omitempty"`
 	LastRecordSHA256 string             `json:"last_record_sha256"`
 	Root             *files.PlanRoot    `json:"root"`
 	Bindings         *Bindings          `json:"bindings"`
+	Births           []CardBirth        `json:"births,omitempty"`
+	Touches          int64              `json:"touches,omitempty"`
 	Signatures       []BindSignature    `json:"signatures"`
 	BaseSequence     int64              `json:"base_sequence"`
 	TrustSequence    int64              `json:"trust_sequence"`
 }
 
-// changeWrites are the files that a run of a change of the adopted key writes beside its ceremony folder: the two files of the next trust set. The
-// place of the digest of the certificate, which no plan can hold, is a star.
-func changeWrites(sequence int64, fingerprint string) []string {
+// changeWrites are the files that a run of a change of the adopted key writes beside its ceremony folder: the two files of the request of each key that
+// a card makes, then the two files of the next trust set. The place of the digest of the certificate, which no plan can hold, is a star.
+func changeWrites(sequence int64, fingerprint string, born []PlanSubkey) []string {
+	var out []string
+	for _, s := range born {
+		out = append(out, requestPath(s.Request, handoff.FileProof), requestPath(s.Request, handoff.FileSubkey))
+	}
 	set := trustDir + "/" + strconv.FormatInt(sequence, 10) + "-*/" + fingerprint
-	return []string{set + ".asc", set + ".pgp"}
+	return append(out, set+".asc", set+".pgp")
 }
 
 // readBindingDoc is the reading of the plan of a ceremony that binds subkeys by [ReadPlanOut]: the strict reading into the typed value, the rules of the
@@ -190,6 +202,9 @@ func (d *bindPlanDoc) check() (*PlanOut, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := d.checkBirths(); err != nil {
+		return nil, err
+	}
 	if err := d.checkSubkeyLists(t); err != nil {
 		return nil, err
 	}
@@ -205,6 +220,7 @@ func (d *bindPlanDoc) check() (*PlanOut, error) {
 		Applies:        slices.Clone(d.Applies),
 		LeavesOut:      slices.Clone(d.LeavesOut),
 		Bindings:       b,
+		CardBirths:     slices.Clone(d.Births),
 		BindSignatures: slices.Clone(d.Signatures),
 	}, nil
 }
@@ -232,13 +248,21 @@ func (b *Bindings) check(t time.Time, sequence int64) error {
 		return errors.New("algorithm is not one that an adopted key has")
 	case !files.IsDigest(b.CertificateSHA256):
 		return errors.New("certificate_sha256 is not a SHA-256 digest")
-	case !slices.Equal(b.Writes, changeWrites(sequence, b.Fingerprint)):
-		return errors.New("writes is not the two files of the next trust set")
+	case !slices.Equal(b.Writes, changeWrites(sequence, b.Fingerprint, b.born())):
+		return errors.New("writes is not the request files of the births and the two files of the next trust set")
 	case len(b.Subkeys) == 0 || len(b.Subkeys) > wanted.MaxPersonalDelegations:
 		return fmt.Errorf("subkeys has 1 to %d entries", wanted.MaxPersonalDelegations)
 	}
 	seen, last := map[string]bool{b.Fingerprint: true}, time.Time{}
+	slots := map[[2]string]bool{} // the card and capability of each subkey on a card: one slot holds one key
 	for i, s := range b.Subkeys {
+		if s.Store == string(handoff.StoreOpenPGPCard) {
+			slot := [2]string{s.Card, s.Capability}
+			if slots[slot] {
+				return fmt.Errorf("subkeys[%d]: two subkeys take one slot of a card", i+1)
+			}
+			slots[slot] = true
+		}
 		created, cerr := planTime(s.Created)
 		ends, eerr := planTime(s.Ends)
 		switch {
@@ -251,13 +275,15 @@ func (b *Bindings) check(t time.Time, sequence int64) error {
 		case wanted.ValidName(s.Card) != nil:
 			return fmt.Errorf("subkeys[%d]: card is not a name", i+1)
 		case !s.attestedForm():
-			return fmt.Errorf("subkeys[%d]: firmware, touch and unread_extensions are what the attestation of a card says, touch_wanted is its touch setting or nothing, and they stand only for the store openpgp-card", i+1)
+			return fmt.Errorf("subkeys[%d]: firmware, touch and unread_extensions are what the attestation of a card says, touch_wanted is its touch setting or nothing, and they stand only for a key made elsewhere in the store openpgp-card", i+1)
 		case s.Capability != "sign" && s.Capability != "authenticate":
 			return fmt.Errorf("subkeys[%d]: capability is not sign or authenticate", i+1)
-		case !isLowerHex(s.Fingerprint, wanted.FingerprintLen) || seen[s.Fingerprint]:
+		case s.Fingerprint != "" && (!isLowerHex(s.Fingerprint, wanted.FingerprintLen) || seen[s.Fingerprint]):
 			return fmt.Errorf("subkeys[%d]: fingerprint is not 40 lower-case hexadecimal digits, or stands twice", i+1)
 		case cerr != nil || eerr != nil || created.After(t) || !ends.After(t):
 			return fmt.Errorf("subkeys[%d]: created or ends", i+1)
+		case s.Fingerprint == "" && (s.Store != string(handoff.StoreOpenPGPCard) || !created.Equal(t) || !isBirthEnd(t, ends)):
+			return fmt.Errorf("subkeys[%d]: a key that a card makes is in the store openpgp-card, made at the ceremony time and bound for the months of a subkey", i+1)
 		}
 		seen[s.Fingerprint] = true
 		if ends.After(last) {
@@ -265,6 +291,12 @@ func (b *Bindings) check(t time.Time, sequence int64) error {
 		}
 	}
 	return b.checkEnd(t, last)
+}
+
+// isBirthEnd says whether ends is the end of a subkey that is made at t.
+func isBirthEnd(t, ends time.Time) bool {
+	want, err := pki.AddMonths(t, pki.IntermediateValidityMonths)
+	return err == nil && ends.Equal(want)
 }
 
 // checkEnd holds the end of the adopted key to the subkeys, the last of which ends at last: a key that ends before it is extended, and no other key is.
@@ -322,18 +354,31 @@ func (d *bindPlanDoc) checkWanted() (string, error) {
 	return root, nil
 }
 
-// checkSubkeyLists holds applies, inputs and signatures to the subkeys: one change and one signature for each, in its order, after the signatures of an
-// extension, and the two files of each request, in path order.
+// checkSubkeyLists holds applies, inputs and signatures to the subkeys: first the back signature of each key that a card makes, then the signatures of
+// an extension, then one change and one binding for each subkey in its order. The inputs are the two files of each request, in path order.
 func (d *bindPlanDoc) checkSubkeyLists(t time.Time) error {
-	subs, before := d.Bindings.Subkeys, 0
-	if x := d.Bindings.Extension; x != nil {
-		var err error
-		if before, err = x.checkSignatures(d.Signatures, d.Bindings.Label, d.Bindings.Fingerprint, t); err != nil {
-			return err
+	subs, born := d.Bindings.Subkeys, d.Bindings.born()
+	backs := len(born)
+	if len(d.Signatures) < backs {
+		return errors.New("signatures lacks the back signature of a key that a card makes")
+	}
+	for i, s := range born {
+		want := backSignature(s.Request, t)
+		want.N = int64(i) + 1
+		if d.Signatures[i] != want {
+			return fmt.Errorf("signatures[%d] is not the derived back signature of the key at that place", i+1)
 		}
 	}
+	before := backs
+	if x := d.Bindings.Extension; x != nil {
+		n, err := x.checkSignatures(d.Signatures[backs:], int64(backs), d.Bindings.Label, d.Bindings.Fingerprint, t)
+		if err != nil {
+			return err
+		}
+		before += n
+	}
 	if len(d.Applies) != len(subs) || len(d.Signatures) != before+len(subs) {
-		return errors.New("applies and signatures have one entry for each subkey, and signatures those of an extension before them")
+		return errors.New("applies and signatures have one entry for each subkey, and signatures the back signatures and those of an extension before them")
 	}
 	var inputs []string
 	for i, s := range subs {
@@ -341,10 +386,17 @@ func (d *bindPlanDoc) checkSubkeyLists(t time.Time) error {
 			return fmt.Errorf("applies[%d] is not the binding of the subkey at that place", i+1)
 		}
 		sig := d.Signatures[before+i]
-		if !files.IsDigest(sig.TBSSHA256) || sig != (BindSignature{N: int64(before+i) + 1, Kind: files.KindSubkeyBinding, Subject: s.Request, Key: d.Bindings.Fingerprint, SigType: sigTypeSubkeyBinding, NotBefore: timeText(t), NotAfter: s.Ends, TBSSHA256: sig.TBSSHA256}) {
+		want := derivedBinding(s, d.Bindings.Fingerprint, t)
+		if s.Fingerprint != "" {
+			want.Derived, want.TBSSHA256 = false, sig.TBSSHA256
+		}
+		want.N = int64(before+i) + 1
+		if sig != want || (!sig.Derived && !files.IsDigest(sig.TBSSHA256)) {
 			return fmt.Errorf("signatures[%d] is not the binding of the subkey at that place", before+i+1)
 		}
-		inputs = append(inputs, requestPath(s.Request, handoff.FileProof), requestPath(s.Request, handoff.FileSubkey))
+		if s.Fingerprint != "" {
+			inputs = append(inputs, requestPath(s.Request, handoff.FileProof), requestPath(s.Request, handoff.FileSubkey))
+		}
 	}
 	slices.Sort(inputs)
 	if !slices.EqualFunc(d.Inputs, inputs, func(f files.FileRef, path string) bool { return f.Path == path }) {

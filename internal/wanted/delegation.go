@@ -72,8 +72,8 @@ type Delegation struct {
 	// empty for every other delegation, which may not have the member.
 	Card string
 	// Touch is the touch setting that is wanted for a key that is made on that card: [TouchOn], [TouchOff] or
-	// [TouchCached]. It is empty when the file does not say, and
-	// for every other delegation, which may not have the member. Nothing uses it yet.
+	// [TouchCached]. It is empty when the file does not say, and for every other delegation, which may not have
+	// the member. A subkey made elsewhere is held to it, and with no request it asks for a key that the card makes.
 	Touch string
 	// KMSReadRoles maps a 12-digit account id to the ARN of a role in that account. It may be empty, for any type.
 	KMSReadRoles map[string]string
