@@ -461,6 +461,17 @@ func (r *recordReader) journals(p *files.Plan, rec *files.Record) error {
 	if err != nil {
 		return err
 	}
+	// The record of a set-up of a card holds no digest of a journal: both journals are empty, and it says nothing of them.
+	if p.CardSetup != nil {
+		sb, err := r.read(dir+files.SignaturesFile, "signatures.jsonl")
+		if err != nil {
+			return err
+		}
+		if len(bb) != 0 || len(sb) != 0 {
+			return r.mismatch("a journal of a set-up of a card holds a line, and a set-up makes no key and signs nothing")
+		}
+		return nil
+	}
 	lines, ok := journalLines(bb)
 	if !ok {
 		return r.mismatch("births.jsonl ends in a half line, holds an empty line, or is longer than %d lines", MaxJournalLines)

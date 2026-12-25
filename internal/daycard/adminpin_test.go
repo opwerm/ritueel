@@ -396,6 +396,131 @@ func TestFinishRefusesBeforeAnythingIsSent(t *testing.T) {
 	}
 }
 
+// The check of the old PIN sends one verification. When the card takes the PIN, the same work changes it.
+func TestCheckOld(t *testing.T) {
+	for name, tc := range map[string]struct{ card, old string }{
+		"a typed PIN":     {adminPIN, adminPIN},
+		"an empty answer": {openpgpcardtest.FactoryAdminPIN, ""},
+	} {
+		c := held(tc.card, 3)
+		d, from := setup(t, c, nil)
+		old := secret(tc.old)
+		given := daycard.KnownPIN(old)
+		if tc.old == "" {
+			given = daycard.EmptyAnswer()
+		}
+		must(t, d.CheckOld(given, daycard.MinTries))
+		if got := sent(c, from); !slices.Equal(got, []string{verifyOld}) || old.Len() != len(tc.old) {
+			t.Errorf("%s: %q, and the PIN has %d characters", name, got, old.Len())
+		}
+		must(t, d.Change(given, secret(newPIN), daycard.MinTries))
+		if old.Len() != 0 {
+			t.Errorf("%s: the PIN was not wiped", name)
+		}
+		has(t, c, newPIN)
+	}
+}
+
+// Every refusal of the check of the old PIN wipes the PIN and ends the work, so that nothing is sent a second time.
+func TestCheckOldRefuses(t *testing.T) {
+	const factory = openpgpcardtest.FactoryAdminPIN
+	for name, tc := range map[string]struct {
+		old          string
+		tries, floor int
+		want         error
+		lines        []string
+		left         int // of the tries, after the call
+	}{
+		"a wrong PIN":          {otherPIN + "xy", 3, daycard.MinTries, daycard.ErrOldPINWrong, nil, 2},
+		"a typed factory PIN":  {factory, 3, daycard.MinTries, daycard.ErrFactoryPIN, []string{}, 3},
+		"too few tries":        {adminPIN, 1, daycard.MinTries, daycard.ErrTriesLow, []string{}, 1},
+		"too few to finish":    {adminPIN, 2, daycard.FinishTries, daycard.ErrTriesLow, []string{}, 2},
+		"a floor that is none": {adminPIN, 3, 1, openpgpapp.ErrBadArgument, []string{}, 3},
+		"a short PIN":          {"abc4567", 3, daycard.MinTries, openpgpapp.ErrPINLength, []string{}, 3},
+		"a long PIN":           {strings.Repeat("k", 128), 3, daycard.MinTries, openpgpapp.ErrPINLength, []string{}, 3},
+	} {
+		c := held(adminPIN, byte(tc.tries))
+		d, from := setup(t, c, nil)
+		old := secret(tc.old)
+		err := d.CheckOld(daycard.KnownPIN(old), tc.floor)
+		noPINIn(t, err)
+		if !errors.Is(err, tc.want) || old.Len() != 0 || triesLeft(t, c) != tc.left {
+			t.Errorf("%s: %v, %d tries left", name, err, triesLeft(t, c))
+		}
+		if got := sent(c, from); tc.lines != nil && len(got) != 0 || tc.lines == nil && len(got) != 1 {
+			t.Errorf("%s: %q", name, got)
+		}
+		var wrong *daycard.WrongPINError
+		if errors.Is(tc.want, daycard.ErrOldPINWrong) && (!errors.As(err, &wrong) || wrong.Left != 2) {
+			t.Errorf("%s: %v", name, err)
+		}
+		n := len(c.Log())
+		next := secret(newPIN)
+		if err := d.Change(daycard.KnownPIN(secret(adminPIN)), next, daycard.MinTries); !errors.Is(err, daycard.ErrEnded) ||
+			len(c.Log()) != n || next.Len() != 0 {
+			t.Errorf("%s, then a change: %v", name, err)
+		}
+	}
+	// Out of order: no check of the card yet.
+	c := held(adminPIN, 3)
+	s, err := openpgpapp.Open(c.Transport(), 1, openpgpapp.Options{})
+	must(t, err)
+	d := daycard.NewSetup(s)
+	defer func() { _ = d.Done() }()
+	old := secret(adminPIN)
+	if err := d.CheckOld(daycard.KnownPIN(old), daycard.MinTries); !errors.Is(err, daycard.ErrOrder) || len(sent(c, 0)) != 0 || old.Len() != 0 {
+		t.Error(err)
+	}
+}
+
+// The check of the two PINs of a finishing sends nothing. It keeps them when both pass, and wipes them when one does not.
+func TestCheckFinish(t *testing.T) {
+	const factory = openpgpcardtest.FactoryAdminPIN
+	for name, tc := range map[string]struct {
+		candidate, old string
+		want           error
+	}{
+		"two PINs":              {newPIN, adminPIN, nil},
+		"an empty answer":       {newPIN, "", nil},
+		"a typed factory PIN":   {newPIN, factory, daycard.ErrFactoryPIN},
+		"the factory candidate": {factory, adminPIN, daycard.ErrFactoryPIN},
+		"the candidate again":   {newPIN, newPIN, daycard.ErrSamePIN},
+		"a short old PIN":       {newPIN, "abc4567", openpgpapp.ErrPINLength},
+	} {
+		card := adminPIN
+		if tc.old == "" {
+			card = factory
+		}
+		c := held(card, 3)
+		d, from := setup(t, c, nil)
+		candidate, old := secret(tc.candidate), secret(tc.old)
+		given := daycard.KnownPIN(old)
+		if tc.old == "" {
+			given = daycard.EmptyAnswer()
+		}
+		err := d.CheckFinish(candidate, given)
+		noPINIn(t, err)
+		if !errors.Is(err, tc.want) || len(c.Log()) != from {
+			t.Errorf("%s: %v, %q", name, err, sent(c, from))
+		}
+		if tc.want != nil {
+			if candidate.Len() != 0 || old.Len() != 0 {
+				t.Errorf("%s: a PIN was not wiped", name)
+			}
+			if _, err := d.Finish(secret(newPIN), daycard.KnownPIN(secret(adminPIN))); !errors.Is(err, daycard.ErrEnded) {
+				t.Errorf("%s, then a finishing: %v", name, err)
+			}
+			continue
+		}
+		if candidate.Len() != len(tc.candidate) || old.Len() != len(tc.old) {
+			t.Errorf("%s: a PIN was wiped", name)
+		}
+		_, err = d.Finish(candidate, given)
+		must(t, err)
+		has(t, c, newPIN)
+	}
+}
+
 // The old PIN of Change is wiped on every refusal too.
 func TestChangeWipesThePINsItRefuses(t *testing.T) {
 	for name, tc := range map[string]struct {
