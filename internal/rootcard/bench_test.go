@@ -82,7 +82,8 @@ func (b *bench) options(job Job) Options {
 			}
 			return svc, nil
 		},
-		attest: b.reissue,
+		attest:      b.reissue,
+		placeholder: placeholderForTest,
 		now: func() time.Time {
 			b.now = b.now.Add(b.step)
 			return b.now
