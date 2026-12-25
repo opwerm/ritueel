@@ -154,7 +154,8 @@ func (d *rootCardPlanDoc) checkLeavesOut() error {
 		var name string
 		var ok bool
 		if n, found := strings.CutPrefix(l.Object, files.CardObjectPrefix); found {
-			stage, name, ok = 0, n, n != card && wanted.ValidName(n) == nil && l.Reason == rootCardLeft
+			why := l.Reason == rootCardLeft || strings.HasPrefix(l.Reason, rootCardRefused) && len(l.Reason) <= maxReasonBytes
+			stage, name, ok = 0, n, n != card && wanted.ValidName(n) == nil && why
 		} else {
 			stage, name, ok = others.leftOutPlace(l)
 			ok = ok && l.Reason != setupFirst(card)

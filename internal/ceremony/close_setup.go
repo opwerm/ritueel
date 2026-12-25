@@ -48,11 +48,22 @@ func (s *sealedState) same(o *sealedState) bool {
 	return slices.Equal(s.refs(), o.refs()) && slices.Equal(s.unfit, o.unfit) && (s.file == nil || s.file.damaged == o.file.damaged)
 }
 
-// standingSealed looks for the sealed file of the stopped set-up of plan, which has card_setup. A plan that finishes a file names it. Any other run
+// sealingOf is the card and the file to finish of a plan that seals a file of a card: a set-up or the adoption of a root card.
+func sealingOf(plan *files.Plan) (card string, finishes *files.FileRef, ok bool) {
+	switch {
+	case plan.CardSetup != nil:
+		return plan.CardSetup.Card, plan.CardSetup.Finishes, true
+	case plan.CardAdoption != nil:
+		return plan.CardAdoption.Card, plan.CardAdoption.Finishes, true
+	}
+	return "", nil, false
+}
+
+// standingSealed looks for the sealed file of the stopped set-up or adoption of a root card of plan. A plan that finishes a file names it. Any other run
 // wrote the one file of the card that no record lists and whose name fits its bytes; rep is the report of the history, which holds every entry of
 // sealed/cards/ that no record lists. More than one such file is a refusal that names them, since which one the run wrote cannot be told.
 func standingSealed(fsys fsx.FS, rep *history.Report, plan *files.Plan) (*sealedState, error) {
-	setup := plan.CardSetup
+	cardName, finishes, _ := sealingOf(plan)
 	out := &sealedState{}
 	read := func(path string) ([]byte, error) {
 		b, err := fsx.ReadFile(fsys, path)
@@ -67,7 +78,7 @@ func standingSealed(fsys fsx.FS, rep *history.Report, plan *files.Plan) (*sealed
 	listing := func(ref files.FileRef, b []byte) *closedSealed {
 		return &closedSealed{ref: ref, damaged: software.CheckCardSecretsFile(b) != nil}
 	}
-	if f := setup.Finishes; f != nil {
+	if f := finishes; f != nil {
 		b, err := read(f.Path)
 		if err != nil {
 			return nil, err
@@ -87,7 +98,7 @@ func standingSealed(fsys fsx.FS, rep *history.Report, plan *files.Plan) (*sealed
 			continue
 		}
 		card, _, ok := files.ParseSealedCardPath(finding.Path)
-		if !ok || card != setup.Card {
+		if !ok || card != cardName {
 			continue
 		}
 		b, err := read(finding.Path)
@@ -111,7 +122,7 @@ func standingSealed(fsys fsx.FS, rep *history.Report, plan *files.Plan) (*sealed
 		}
 		return nil, refused(ReasonHistory, "no record lists %d sealed files of the card %s: %s. Which one the stopped run wrote cannot be told, so close lists none. "+
 			"Copy all of them to a place outside the bundle, leave only the one that the stopped run named, and close again",
-			len(fit), jsonset.EscapeExact(setup.Card), strings.Join(names, ", "))
+			len(fit), jsonset.EscapeExact(cardName), strings.Join(names, ", "))
 	}
 	if len(fit) == 1 {
 		out.file = fit[0]
@@ -121,8 +132,19 @@ func standingSealed(fsys fsx.FS, rep *history.Report, plan *files.Plan) (*sealed
 
 // setupOfAttempt reads the plan of the open attempt name, and is nil unless it is the plan of a set-up whose files can be read.
 func setupOfAttempt(fsys fsx.FS, name string) *files.Plan {
+	if plan := sealingOfAttempt(fsys, name); plan != nil && plan.CardSetup != nil {
+		return plan
+	}
+	return nil
+}
+
+// sealingOfAttempt is [setupOfAttempt] for a plan that seals a file of a card.
+func sealingOfAttempt(fsys fsx.FS, name string) *files.Plan {
 	f, err := readCloseFacts(fsys, name)
-	if err != nil || f.plan.CardSetup == nil {
+	if err != nil {
+		return nil
+	}
+	if _, _, ok := sealingOf(f.plan); !ok {
 		return nil
 	}
 	return f.plan
@@ -134,7 +156,7 @@ func sealedRefusal(fsys fsx.FS, insp *history.Inspection, name string) error {
 	if !slices.Contains(insp.Unfinished, name) {
 		return nil
 	}
-	plan := setupOfAttempt(fsys, name)
+	plan := sealingOfAttempt(fsys, name)
 	if plan == nil {
 		return nil
 	}
@@ -144,6 +166,14 @@ func sealedRefusal(fsys fsx.FS, insp *history.Inspection, name string) error {
 	}
 	if len(found.unfit) == 0 {
 		return nil
+	}
+	if a := plan.CardAdoption; a != nil {
+		return refused(ReasonHistory, "the file %s does not fit its name: it is damaged or was changed, and no record can list it, so close does not settle the attempt. "+
+			"If the run said that it stopped at %s, the card was not changed: delete that file and close again. "+
+			"If not, the card may have the PUK and the management key of that file: take the file from a copy of the bundle. "+
+			"Without a good copy, move it out of the bundle, keep it and close; then, to give it up, write a higher admin_pin_generation than %d in want/cards/%s.yaml. "+
+			"If you know neither the PUK nor the management key, only a reset of the PIV application with the maker's tool helps",
+			jsonset.EscapeExact(found.unfit[0]), StepReadBack, a.Generation, jsonset.EscapeExact(a.Card))
 	}
 	return refused(ReasonHistory, "the file %s does not fit its name: it is damaged or was changed, and no record can list it, so close does not settle the attempt. "+
 		"If the run said that it stopped at %s, the card was not changed: delete that file and close again. "+
@@ -195,6 +225,54 @@ func (f *closeFacts) setupWayOn(way *closeWay) []string {
 	return append(lines, "to finish the set-up, run ritueel apply again in this bundle",
 		fmt.Sprintf("it needs %d tries left of the Admin PIN of the card; %s", daycard.FinishTries, wayToTries),
 		"you need the passphrase of the sealed file and the Admin PIN that the card had before the stopped set-up, or, if the card refused both, the one that it has now",
+		hands)
+}
+
+// rootCardLines are the lines of close for the stopped run of an adoption of a root card: what the closing record lists, and what the card holds.
+func (f *closeFacts) rootCardLines() []string {
+	a := f.plan.CardAdoption
+	lines := []string{fmt.Sprintf("the attempt is of the adoption of the root card %s, serial %s, generation %d: a new PUK and a new management key",
+		jsonset.EscapeExact(a.Card), jsonset.EscapeExact(a.Serial), a.Generation)}
+	file := f.sealed.file
+	if file == nil {
+		return append(lines, "no sealed file of this adoption stands in sealed/cards/, so the closing record lists none",
+			"the card has its old PUK and management key, unless a sealed file of this adoption was written and is lost",
+			"the card is changed only after that file stands")
+	}
+	if a.Finishes != nil {
+		lines = append(lines, "the stopped run was finishing an earlier adoption")
+	}
+	lines = append(lines, "the closing record lists the sealed file of this adoption:",
+		fmt.Sprintf("  %s, digest %s", jsonset.EscapeExact(file.ref.Path), file.ref.SHA256),
+		"the card may have the old PUK and management key, or the new ones in that file, or one of each",
+		"OTP may be on or off")
+	if file.damaged {
+		lines = append(lines, "that file does not have the form of a sealed file: it is damaged, and ritueel cannot open it",
+			"it is listed all the same, so that the history holds it")
+	}
+	return lines
+}
+
+// rootCardWayOn says how to go on after the close of an adoption of a root card.
+func (f *closeFacts) rootCardWayOn(way *closeWay) []string {
+	const hands = "nothing is to be deleted or changed in the history by hand"
+	a := f.plan.CardAdoption
+	lines := []string{"the plan of this ceremony is never run again, and ritueel apply refuses it"}
+	giveUp := "write a higher admin_pin_generation in want/cards/" + jsonset.EscapeExact(a.Card) + ".yaml to give the file up and seal new secrets"
+	switch {
+	case way == nil || !way.known:
+		return append(lines, "whether ritueel apply can be run again in this bundle was not established; run ritueel apply and read what it says; "+hands)
+	case len(way.words) > 0:
+		return append(lines, "ritueel apply cannot be run again in this bundle yet: "+strings.Join(way.words, "; ")+"; "+hands)
+	case f.sealed.file == nil:
+		return append(lines, "to adopt the card, run ritueel apply again in this bundle: it makes a new plan; "+hands)
+	case f.sealed.file.damaged:
+		return append(lines, "ritueel apply cannot finish the adoption with a damaged file: "+giveUp+"; "+hands)
+	}
+	return append(lines, "to finish the adoption, run ritueel apply again in this bundle",
+		fmt.Sprintf("the card needs %d tries left of its PUK", a.Needs.PUKTries),
+		"you need the passphrase of the sealed file, and the PUK and the management key that the card had before the stopped run",
+		"if the file or its passphrase is lost, "+giveUp,
 		hands)
 }
 

@@ -37,6 +37,19 @@ func (p *PlanOut) rootCardWords() []string {
 			"that file opens with the passphrase that you typed for it in the stopped run",
 			"the stopped run may have changed the card; each new secret is tried first, then the old one, once each")
 	}
+	if len(a.GivesUp) > 0 {
+		for _, f := range a.GivesUp {
+			lines = append(lines, fmt.Sprintf("gives up the sealed file %s of a stopped adoption, digest %s", esc(f.Path), esc(prefixOf(f.SHA256))))
+		}
+		lines = append(lines,
+			"a file that is given up stays in the bundle and in the history, and is never used again",
+			"use this only when that file or its passphrase is lost",
+			"the card must have no key of a ceremony: the run needs the slots empty",
+			"you must know the PUK and the management key that the card has now",
+			"if you know neither, only a reset of the PIV application with the maker's tool helps",
+			"that reset erases the PIV application only",
+			"a stop before the new sealed file gives nothing up")
+	}
 	lines = append(lines,
 		"if the file or its passphrase is lost, the keys on the card still sign with the PIN",
 		"the PUK and the management key are then gone",
@@ -46,7 +59,7 @@ func (p *PlanOut) rootCardWords() []string {
 		"press Enter alone for a factory value; a wrong answer can spend a try",
 		"you touch the card once, to check the new management key",
 		"a stop before the sealed file leaves the card as it was",
-		"after a later stop, unplug the card; the close of this adoption is not built yet, so ritueel close refuses it")
+		"after a later stop, unplug the card and run ritueel close; then ritueel apply finishes with the same file")
 	if a.Finishes == nil {
 		lines = append(lines, "writes sealed/cards/"+card+"-*.age", "after it, commit the bundle and back it up")
 	} else {

@@ -94,7 +94,8 @@ type Found struct {
 	Applies []Change
 	// LeavesOut are the changes that are left out, with the reason, in the order of the names.
 	LeavesOut []LeftOut
-	// Notes are lines for a person beside a plan of nothing: the cards of a company bundle whose set-up is not built.
+	// Notes are lines for a person beside a plan: the cards of a company bundle whose set-up is not built, beside a plan of nothing, and the
+	// root cards that wait for their adoption while other work is due.
 	Notes []string
 	// Root is the one wanted root file of this version; nil when there is nothing to apply.
 	Root *wanted.Root
@@ -170,11 +171,7 @@ func Find(ctx context.Context, in FindInput) (*Found, error) {
 		if err := refuseWhileOpenPersonal(in.FS, st); err != nil {
 			return nil, err
 		}
-		view, rootCards, err := rootCardHistory(in.FS, st)
-		if err != nil {
-			return nil, err
-		}
-		facts, err := personalstate.ReadFacts(in.FS, view)
+		facts, err := personalstate.ReadFacts(in.FS, st)
 		if err != nil {
 			return nil, factsError(err)
 		}
@@ -187,11 +184,11 @@ func Find(ctx context.Context, in FindInput) (*Found, error) {
 			if err != nil {
 				return nil, err
 			}
-			found, err := findChange(in.FS, settings, rf, pf, facts, view.Chain, key, requests)
+			found, err := findChange(in.FS, settings, rf, pf, facts, st.Chain, key, requests)
 			if err != nil {
 				return nil, err
 			}
-			if err := planRootCard(found, pf.cards, rootCards); err != nil {
+			if err := planRootCard(found, pf.cards, facts.RootCards); err != nil {
 				return nil, err
 			}
 			found.State = st

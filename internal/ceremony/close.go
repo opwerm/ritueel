@@ -211,13 +211,10 @@ func Close(ctx context.Context, in CloseIn) (*CloseDone, error) {
 	if err != nil {
 		return nil, err
 	}
-	if facts.plan.CardAdoption != nil {
-		return nil, fmt.Errorf("%w: the close of the adoption of a root card; nothing was written", ErrNotBuilt)
-	}
 	if err := setStands(fsys, st, facts); err != nil {
 		return nil, err
 	}
-	if facts.plan.CardSetup != nil {
+	if _, _, ok := sealingOf(facts.plan); ok {
 		if facts.sealed, err = standingSealed(fsys, insp.Report, facts.plan); err != nil {
 			return nil, err
 		}
@@ -243,7 +240,7 @@ func Close(ctx context.Context, in CloseIn) (*CloseDone, error) {
 	if facts.adoption || facts.change || facts.sealed != nil || facts.loads() {
 		way.words, way.known = inTheWay(fsys, st, name)
 	}
-	if facts.sealed != nil {
+	if facts.sealed != nil && facts.plan.CardSetup != nil {
 		way.otherCandidate = facts.otherCandidate(fsys, st)
 	}
 	planDigest := facts.attempt.PlanSHA256
@@ -408,7 +405,7 @@ func sameSealed(fsys fsx.FS, again *history.Inspection, plan *files.Plan, was *c
 	if was.sealed == nil {
 		return true
 	}
-	if again == nil || again.Report == nil || plan.CardSetup == nil {
+	if _, _, ok := sealingOf(plan); again == nil || again.Report == nil || !ok {
 		return false
 	}
 	sealed, err := standingSealed(fsys, again.Report, plan)
@@ -433,7 +430,7 @@ func (f *closeFacts) refs() []files.FileRef {
 
 // looksAt are the folders that close looks at for temporary names beside its own: for a set-up the folder of the sealed files.
 func (f *closeFacts) looksAt(born []closeBirth) []string {
-	if f.plan.CardSetup != nil {
+	if _, _, ok := sealingOf(f.plan); ok {
 		return []string{files.SealedCardsDir}
 	}
 	if f.plan.EncryptionKey != nil {
@@ -660,7 +657,11 @@ func (f *closeFacts) describe(out *Console, name, attemptDigest, reason string) 
 	out.Err("the reason given: %s", jsonset.Escape(reason))
 	// a set-up of a card signs nothing and makes no key: its journals are empty, and are said only when they are not
 	if f.sealed != nil {
-		for _, line := range f.setupLines() {
+		lines := f.setupLines
+		if f.plan.CardAdoption != nil {
+			lines = f.rootCardLines
+		}
+		for _, line := range lines() {
 			out.Err("%s", line)
 		}
 	}

@@ -13,8 +13,9 @@ import (
 	"ritueel.id/ritueel/internal/personalset"
 )
 
-// MaxCompletedApplies is the most completed applies, the set-ups and the loads of cards aside, that [ReadFacts] takes, and
-// MaxCardSetups the most completed set-ups of cards. [MaxCardLoads] bounds the loads, and [MaxEncryptionKeys] the backups of
+// MaxCompletedApplies is the most completed applies, the set-ups and the loads of cards and the adoptions of root cards aside, that
+// [ReadFacts] takes, and MaxCardSetups the most completed set-ups of cards. [MaxCardAdoptions] bounds the adoptions of root cards,
+// [MaxCardLoads] the loads, and [MaxEncryptionKeys] the backups of
 // encryption keys. A history that holds more is its own case ([ErrTooManyApplies], [ErrTooManyCardSetups],
 // [ErrTooManyCardLoads], [ErrTooManyEncryptionKeys]) and not a fault of a read: the person is not told a thing that was not
 // looked at, and nothing is said to be damaged.
@@ -60,6 +61,8 @@ const (
 	// KindBirth is a completed apply that lists the root.json of a main key and a trust set with several keys: new main keys
 	// were born on root cards (record 0008, rule 19). It is found by the files that the record lists.
 	KindBirth
+	// KindCardAdoption is a completed apply that holds card_adoption: a root card gets new secrets. It changes nothing of the key.
+	KindCardAdoption
 )
 
 // IsChange tells whether the kind is a change of the adopted key: a ceremony after the adoption that writes the next trust set.
@@ -83,6 +86,8 @@ func (k Kind) Words() string {
 		return "a load of the encryption key"
 	case KindBirth:
 		return "the birth of new main keys"
+	case KindCardAdoption:
+		return "an adoption of a root card"
 	}
 	return "a change of the user IDs"
 }
@@ -96,6 +101,9 @@ func KindOf(rec *files.Record) Kind {
 	}
 	if rec.Command != files.CommandApply || rec.Outcome != files.OutcomeCompleted {
 		return KindOther
+	}
+	if _, ok := rec.AdoptedCard(); ok {
+		return KindCardAdoption
 	}
 	kind := kindOfChanges(rec)
 	if kind == KindOther && birthRecord(rec) {
@@ -153,6 +161,8 @@ type Facts struct {
 	CompletedApplies, Setups, LoadCount int
 	// Cards are the sealed files of each card that a set-up was recorded for, by its name and serial. It is nil when there is none.
 	Cards map[CardID]CardSealed
+	// RootCards are the sealed files of the adoptions of root cards, by the serial of the card. It is nil when there is none.
+	RootCards map[string]RootCardSealed
 	// Encryption are the encryption keys, and Loads what each card was last loaded with since its newest set-up. Loads is nil when
 	// there is none.
 	Encryption Encryption
@@ -209,7 +219,8 @@ func (f *Facts) NextSequence() int64 { return max(f.TrustSequence, f.ClosedSeque
 
 // ReadFacts reads the records of the chain of a history that was judged clean and whose order was settled (the State of its inspection), once
 // each, and returns the facts. The digest of every record that is read is held to the digest that the chain gives. More than
-// [MaxCompletedApplies] completed applies that are no set-up and no load, more than [MaxCardSetups] set-ups, more than
+// [MaxCompletedApplies] completed applies that are no set-up, no load and no adoption of a root card, more than [MaxCardSetups]
+// set-ups, more than [MaxCardAdoptions] adoptions of root cards, more than
 // [MaxCardLoads] loads ([ErrTooManyCardLoads]) or more than [MaxEncryptionKeys] backups of encryption keys
 // ([ErrTooManyEncryptionKeys]) stops the walk with an error that wraps [ErrTooManyApplies]; that error is not a finding of the
 // bundle. Another error is a read that failed, or an [*Error] of the stage [StageFiles].
@@ -218,7 +229,7 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 		return nil, errors.New("personalstate: there is no state of the history")
 	}
 	f := &Facts{Open: hs.Unfinished, End: hs.End, Records: hs.Records}
-	sealed, keys := newSealedWalk(), newKeyWalk()
+	sealed, keys, roots := newSealedWalk(), newKeyWalk(), newRootWalk()
 	for _, c := range hs.Chain {
 		f.Chain = append(f.Chain, c.SHA256)
 		if c.Command == files.CommandClose {
@@ -237,8 +248,15 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 				}
 				f.ClosedSequence = max(f.ClosedSequence, closed.SetNumber)
 				f.Closed = append(f.Closed, closed)
-				if err := sealed.closed(fsys, rec); err != nil {
-					return nil, err
+				if p := closedAdoption(fsys, rec); p != nil {
+					if err := roots.closed(c.Folder, p, rec); err != nil {
+						return nil, err
+					}
+				} else {
+					if err := sealed.closed(fsys, rec); err != nil {
+						return nil, err
+					}
+					roots.note(rec.Artifacts)
 				}
 				if err := keys.closed(fsys, rec); err != nil {
 					return nil, err
@@ -258,6 +276,13 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 			return nil, err
 		}
 		done := Completed{Folder: c.Folder, SHA256: c.SHA256, Kind: KindOf(rec), TrustSequence: rec.TrustSequence}
+		if done.Kind == KindCardAdoption {
+			if err := roots.completed(fsys, c.Folder, rec); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		roots.note(rec.Artifacts)
 		if done.Kind == KindSetup {
 			if f.Setups++; f.Setups > MaxCardSetups {
 				return nil, fmt.Errorf("%w: at most %d are read", ErrTooManyCardSetups, MaxCardSetups)
@@ -321,7 +346,7 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 		f.TrustSequence = max(f.TrustSequence, rec.TrustSequence)
 		f.completed = append(f.completed, completedRecord{info: done, rec: rec, closedBefore: f.ClosedSequence})
 	}
-	f.Cards, f.Encryption = sealed.cards, keys.keys
+	f.Cards, f.RootCards, f.Encryption = sealed.cards, roots.cards, keys.keys
 	f.Encryption.Held = keys.count
 	f.named = keys.namedKeys()
 	return f, nil

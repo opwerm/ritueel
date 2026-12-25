@@ -228,6 +228,9 @@ func (f *closeFacts) cardWords() []string {
 // that the key is in, since a change writes nothing there.
 func (f *closeFacts) wayOn(way *closeWay) []string {
 	if f.sealed != nil {
+		if f.plan.CardAdoption != nil {
+			return f.rootCardWayOn(way)
+		}
 		return f.setupWayOn(way)
 	}
 	if f.loads() {
