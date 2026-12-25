@@ -276,13 +276,8 @@ func TestMainKeyMakeInGnuPG(t *testing.T) {
 	if out := gpg(nil, "--with-colons", "--list-keys", published); !strings.Contains(out, "pub:-:") {
 		t.Errorf("before the revocation:\n%s", out)
 	}
-	// The binary packet: the import of gpg leaves out a file that is armoured as a signature. The armoured file
-	// that gpg takes follows on another branch.
-	revocation, err := openpgp.ReadSignatureFile(file.Data)
-	if err != nil {
-		t.Fatal(err)
-	}
-	gpg(revocation, "--import")
+	// the file as it is written
+	gpg(file.Data, "--import")
 	if out := gpg(nil, "--with-colons", "--list-keys", published); !strings.Contains(out, "pub:r:") {
 		t.Errorf("after the revocation:\n%s", out)
 	}
