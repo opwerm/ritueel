@@ -364,6 +364,9 @@ func (s *rootCardRun) checkCard() error {
 // say which PUK the card has: it may be the new one or the one of before.
 func (s *rootCardRun) pukTriesLow(left int) string {
 	start := fmt.Sprintf("the root card does not have %d tries of its PUK left, so ritueel sends none; ", files.RootCardPUKTries)
+	if s.a.Finishes == nil && left <= 0 {
+		return start + "the card does not say that a try is left: send no PUK to it; " + rootCardNothing
+	}
 	if s.a.Finishes == nil {
 		return start + "the card still has the PUK that it had: use it once with the maker's tool (ykman), for example to set the same or another PUK, " +
 			"which gives the tries back; then run apply again and type the PUK that the card has then; " + rootCardNothing
@@ -373,9 +376,9 @@ func (s *rootCardRun) pukTriesLow(left int) string {
 	switch {
 	case left >= 2:
 		return start + "with the maker's tool, change the PUK to itself (ykman piv access change-puk), which gives the tries back: first with the PUK " +
-			"of before and, only if the card refuses that, once with the new one; send each of the two once at most; `age -d " + path + "` shows the " +
-			"new one, the value of puk, after its passphrase: it shows on your screen, so do not send it to a file or a log; then run apply again; " +
-			rootCardNothing
+			"of before; if the card refuses that, one try is left, and a wrong PUK then blocks the PUK for good: send one more only if you are " +
+			"certain that the card has it; `age -d " + path + "` shows the new one, the value of puk, after its passphrase: it shows the new PUK and " +
+			"management key on your screen, so do not send them to a file or a log; then run apply again; " + rootCardNothing
 	case left == 1:
 		return start + "only one try is left, and a wrong PUK blocks the PUK for good: send one, with ykman piv access change-puk, only if you are " +
 			"certain that the card has it; `age -d " + path + "` shows the new one; " + rootCardNothing
