@@ -33,6 +33,16 @@ type severalWorld struct {
 	// cb is the standby's certification of the published key, which no rule asks for; ab2 and ac2 are those of the
 	// adopted key made again, later.
 	cb, ab2, ac2 []*openpgp.Certification
+	// ad and bd are those of D, for the cases that need a second standby.
+	ad, bd []*openpgp.Certification
+}
+
+// secondStandby adds D to the birth, as a standby like C.
+func (w *severalWorld) secondStandby(bn *birth) {
+	ad, bd := must(openpgp.CertificationFile(w.ad...)), must(openpgp.CertificationFile(w.bd...))
+	bn.certs["D"] = must(openpgp.MergeCertifications(w.d.own, append(append([]*openpgp.Certification{}, w.ad...), w.bd...)...))
+	bn.vouches["openpgp-D-by-A.pgp"], bn.vouches["openpgp-D-by-B.pgp"] = ad, bd
+	bn.roots["D"] = bornRoot("D", w.d.fp, "B", 2, bd)
 }
 
 var severalNow = time.Date(2026, 1, 2, 10, 0, 0, 0, time.UTC)
@@ -57,6 +67,7 @@ var makeSeveral = sync.OnceValue(func() *severalWorld {
 	}
 	w.ab, w.ac, w.bc = certify(w.a, w.b, severalNow), certify(w.a, w.c, severalNow), certify(w.b, w.c, severalNow)
 	w.cb = certify(w.c, w.b, severalNow)
+	w.ad, w.bd = certify(w.a, w.d, severalNow), certify(w.b, w.d, severalNow)
 	w.ab2, w.ac2 = certify(w.a, w.b, severalNow.Add(time.Hour)), certify(w.a, w.c, severalNow.Add(time.Hour))
 	return w
 })
@@ -251,6 +262,20 @@ func TestWhatASetWithSeveralKeysMayNotBe(t *testing.T) {
 			},
 			words: "no published key",
 		},
+		// The history carries no signature: who can write the bundle can take B out of the set and of the records and
+		// leave the standby with the adopted key's vouch only.
+		"the standby made to count as published": {
+			change: func(w *severalWorld, bn *birth) {
+				delete(bn.certs, "B")
+				delete(bn.roots, "B")
+				delete(bn.vouches, "openpgp-B-by-A.pgp")
+				delete(bn.vouches, "openpgp-C-by-B.pgp")
+				bn.certs["C"] = must(openpgp.MergeCertifications(w.c.own, w.ac...))
+				bn.roots["C"] = bornRoot("C", w.c.fp, "A", 2, bn.vouches["openpgp-C-by-A.pgp"])
+				bn.setOf = "C"
+			},
+			words: "no standby that the published key vouched for",
+		},
 		"a key that no record made": {
 			change: func(w *severalWorld, bn *birth) { delete(bn.roots, "C") },
 			member: "C.pgp", words: "no record of the bundle made or adopted",
@@ -336,6 +361,7 @@ func TestWhatASetWithSeveralKeysMayNotBe(t *testing.T) {
 		},
 		"a born key left out of the set": {
 			change: func(w *severalWorld, bn *birth) {
+				w.secondStandby(bn)
 				bn.leaveOut = "C"
 				delete(bn.vouches, "openpgp-C-by-A.pgp")
 				delete(bn.vouches, "openpgp-C-by-B.pgp")
@@ -449,8 +475,10 @@ func TestABornKeyWithoutItsAttestationFilesIsRefused(t *testing.T) {
 func TestASetOfSeveralKeysFollowsTheOneBeforeIt(t *testing.T) {
 	t.Run("a set that drops a key", func(t *testing.T) {
 		w, bn, b := born(t)
+		w.secondStandby(bn)
 		b.apply(bn.write(t, w, 2))
 		_, less := newBirth(t)
+		w.secondStandby(less)
 		delete(less.certs, "C")
 		delete(less.roots, "C")
 		delete(less.vouches, "openpgp-C-by-A.pgp")

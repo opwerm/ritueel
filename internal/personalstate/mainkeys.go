@@ -38,6 +38,9 @@ type MainKey struct {
 	Active bool
 	// Created is the creation time of the primary, and MadeAt the time of the ceremony that made or adopted it.
 	Created, MadeAt time.Time
+	// CertifiedAt is the signed creation time of the adopted key's first certification of the published key. It is zero
+	// for every other key.
+	CertifiedAt time.Time
 	// End is the end of the key, and HasEnd is true only when the certificate states one.
 	End    time.Time
 	HasEnd bool
@@ -111,13 +114,18 @@ var neededCapabilities = []string{"sign", "authenticate", "encrypt"}
 // OverlapMonths is the overlap of the two keys after the birth ceremony (record 0008, rule 23).
 const OverlapMonths = 6
 
-// live reports whether the key has a binding at the time now of a subkey that may do what.
+// ClockSkewTolerance is how far the clock of a machine may be behind the clock that made a key.
+const ClockSkewTolerance = 24 * time.Hour
+
+// live reports whether the key has a binding at the time now of a subkey that may do what. A primary or a subkey that
+// was created after now, beyond [ClockSkewTolerance], is not live.
 func (k *MainKey) live(what string, now time.Time) bool {
-	if k.Revoked || (k.HasEnd && !k.End.After(now)) {
+	latest := now.Add(ClockSkewTolerance)
+	if k.Revoked || k.Created.After(latest) || (k.HasEnd && !k.End.After(now)) {
 		return false
 	}
 	return slices.ContainsFunc(k.Subkeys, func(s Subkey) bool {
-		return !s.Revoked && (!s.HasEnd || s.End.After(now)) && slices.Contains(s.Capabilities, what)
+		return !s.Revoked && !s.Created.After(latest) && (!s.HasEnd || s.End.After(now)) && slices.Contains(s.Capabilities, what)
 	})
 }
 
@@ -132,10 +140,11 @@ type Due struct {
 	Encryption bool
 }
 
-// DueUnderPublished says what is due under the published key at the time now, nil when there is no published key.
+// DueUnderPublished says what is due under the published key at the time now. It is nil when there is no published key,
+// and when that key is revoked: nothing can be bound under it.
 func (st *State) DueUnderPublished(now time.Time) *Due {
 	p := st.Published()
-	if p == nil {
+	if p == nil || p.Revoked {
 		return nil
 	}
 	d := &Due{Label: p.Label, Encryption: !p.live("encrypt", now)}
@@ -154,7 +163,8 @@ func (st *State) DueUnderPublished(now time.Time) *Due {
 type Retirement struct {
 	// Label is the label of the adopted key, and Under that of the published key.
 	Label, Under string
-	// OverlapEnds is six calendar months after the birth ceremony, and Over is true from that time on.
+	// OverlapEnds is six calendar months after the birth ceremony, and Over is true from that time on. The birth is
+	// taken at the later of the time that the root file states and the signed time of the certification.
 	OverlapEnds time.Time
 	Over        bool
 	// Missing are the capabilities that have no live binding under the published key, in the order sign,
@@ -165,11 +175,29 @@ type Retirement struct {
 // RetirementAt says the retirement rule at the time now. It is nil when there is no published key, and when the adopted
 // key is revoked already.
 func (st *State) RetirementAt(now time.Time) (*Retirement, error) {
-	a, p := st.Adopted(), st.Published()
-	if a == nil || p == nil || a.Revoked {
+	if a := st.Adopted(); a == nil || a.Revoked {
 		return nil, nil
 	}
-	ends, err := pki.AddMonths(p.MadeAt, OverlapMonths)
+	return st.overlapAt(now)
+}
+
+// ReplacedAt reports whether the published key has taken the place of the adopted key at the time now: the overlap is
+// over, and nothing is missing under the published key. It does not ask whether the adopted key is revoked.
+func (st *State) ReplacedAt(now time.Time) (bool, error) {
+	r, err := st.overlapAt(now)
+	return r != nil && r.Over && len(r.Missing) == 0, err
+}
+
+func (st *State) overlapAt(now time.Time) (*Retirement, error) {
+	a, p := st.Adopted(), st.Published()
+	if a == nil || p == nil {
+		return nil, nil
+	}
+	born := p.MadeAt
+	if p.CertifiedAt.After(born) {
+		born = p.CertifiedAt
+	}
+	ends, err := pki.AddMonths(born, OverlapMonths)
 	if err != nil {
 		return nil, fmt.Errorf("personalstate: the time of the birth ceremony gives no end of the overlap: %w", err)
 	}
@@ -212,13 +240,17 @@ type mainWalk struct {
 	roots map[string]*files.RootJSON // by label
 	// listed are the files under roots/ that records list.
 	listed map[string]bool
-	judged *personalset.Several
+	// revocations are, by label, those that the first record to list the root file of a key lists.
+	revocations map[string]map[string]string
+	judged      *personalset.Several
+	// read are the files of the judged set, by their paths inside it, as they were judged.
+	read map[string][]byte
 	// bound are the delegations bound under the adopted key and under the published one.
 	bound map[Role][]string
 }
 
 func newMainWalk() *mainWalk {
-	return &mainWalk{roots: map[string]*files.RootJSON{}, listed: map[string]bool{}, bound: map[Role][]string{}}
+	return &mainWalk{roots: map[string]*files.RootJSON{}, listed: map[string]bool{}, revocations: map[string]map[string]string{}, bound: map[Role][]string{}}
 }
 
 // bind notes the delegations of a record of an addition of subkeys. A set of one key is under the adopted key; a set
@@ -264,6 +296,15 @@ func (w *mainWalk) rootFiles(fsys fsx.FS, rec *files.Record) error {
 			return fault(StageFiles, nil, "%s", words)
 		}
 		w.roots[label] = r
+		if _, ok := w.revocations[label]; !ok {
+			of := map[string]string{}
+			for _, e := range rec.Revocations {
+				if e.Label == label && e.Reason != files.ReasonRootRemoval {
+					of[e.Reason] = e.SHA256
+				}
+			}
+			w.revocations[label] = of
+		}
 	}
 	return nil
 }
@@ -305,7 +346,12 @@ func (w *mainWalk) set(fsys fsx.FS, rec *files.Record, sequence int64, adopted s
 	if err != nil {
 		return "", "", nil, fileFault("the folder of the vouch files", err)
 	}
-	read := func(name string) ([]byte, error) { return fsx.ReadFile(fsys, dir+"/"+name) }
+	w.read = map[string][]byte{}
+	read := func(name string) ([]byte, error) {
+		b, err := fsx.ReadFile(fsys, dir+"/"+name)
+		w.read[name] = b
+		return b, err
+	}
 	judged, err := personalset.JudgeSeveral(dir, ents, vouches, read, sequence, listed, w.keys())
 	if err != nil {
 		var pe *personalset.Error
@@ -351,6 +397,18 @@ func (st *State) mainKeys(fsys fsx.FS, w *mainWalk) error {
 		if err != nil {
 			return fault(StageFiles, err, "the root file has a time of making that cannot be read")
 		}
+		if !r.Adopted {
+			// the adopted key's root file is held to the adoption in readFiles
+			created, err := time.Parse(time.RFC3339, r.OpenPGPCreated)
+			switch {
+			case r.Test != st.Test:
+				return fault(StageFiles, nil, "the root file of a born key does not have the test mark of the adopted key")
+			case err != nil || !created.Equal(k.Created):
+				return fault(StageFiles, err, "the root file of a born key states another creation time than its certificate")
+			case !maps.Equal(r.Revocations, w.revocations[label]):
+				return fault(StageFiles, nil, "the root file of a born key lists other revocations than the record of its birth does")
+			}
+		}
 		k.Label, k.MadeAt, k.Revocations = label, made.UTC(), r.Revocations
 		k.Delegations = w.bound[role]
 		if r.StoreRef != nil {
@@ -363,8 +421,41 @@ func (st *State) mainKeys(fsys fsx.FS, w *mainWalk) error {
 		return fault(StageFiles, nil, "the main keys of the bundle are not an adopted and a published key")
 	}
 	active.Active = true
+	certified, err := w.certifiedAt(st.Adopted(), active)
+	if err != nil {
+		return err
+	}
+	active.CertifiedAt = certified
 	st.takeKey(active)
 	return noUnlistedKeyFiles(fsys, w.listed)
+}
+
+// certifiedAt is the signed creation time of the first certification in the vouch file of the published key by the
+// adopted key.
+func (w *mainWalk) certifiedAt(adopted, published *MainKey) (time.Time, error) {
+	const words = "the adopted key's certification of the published key cannot be read"
+	var keys [2]*openpgp.ForeignKey
+	for i, own := range [][]byte{adopted.OwnCertificate, published.OwnCertificate} {
+		held, err := openpgp.ParseHeldDigest(files.Digest(own))
+		if err == nil {
+			keys[i], err = openpgp.ReadForeignCertificate(own, held)
+		}
+		if err != nil {
+			return time.Time{}, fault(StageFiles, err, words)
+		}
+	}
+	name := personalset.VouchesDir + "/" + personalset.VouchName(published.Label, adopted.Label)
+	certs, err := openpgp.ReadStoredCertificationFile(w.read[name], keys[0], keys[1])
+	if err != nil || len(certs) == 0 {
+		return time.Time{}, fault(StageFiles, err, words)
+	}
+	first := certs[0].Created()
+	for _, c := range certs[1:] {
+		if c.Created().Before(first) {
+			first = c.Created()
+		}
+	}
+	return first.UTC(), nil
 }
 
 // readMainKey takes the facts of one main key from its certificate, which may hold certifications of other keys.

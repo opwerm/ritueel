@@ -44,7 +44,7 @@ func TestStatusListsTheMainKeysWhatIsDueAndTheRetirement(t *testing.T) {
 	}
 	mkWant(t, out,
 		"key A: adopted, software key in a key file, fingerprint "+b.Fingerprint("A"),
-		"key B: published, the active key, key on the root card "+severaltest.Serial+", row 2, fingerprint "+b.Fingerprint("B"),
+		"key B: published, the active key, key on the root card "+severaltest.Serial+", row 2, as the bundle says, fingerprint "+b.Fingerprint("B"),
 		"key C: standby, key on the root card",
 		"due under key B: the subkey of delegations/signing, which is bound under an earlier key only\n",
 		"due under key B: a new encryption key; the one under an earlier key is not taken over\n",

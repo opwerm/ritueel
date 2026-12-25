@@ -108,8 +108,8 @@ type setKey struct {
 // keys are the main keys that the records of the bundle made or adopted. A refusal is an [*Error].
 //
 // It holds: every file of the folder is listed and every listed file is there, with its digest; each key of the set
-// has a .pgp and a .asc file, the armoured form of it; each is a key of the bundle, one of them adopted and exactly
-// one published (vouched by the adopted key); the name of the folder is that of the published key's certificate;
+// has a .pgp and a .asc file, the armoured form of it; each is a key of the bundle, one of them adopted, exactly
+// one published (vouched by the adopted key) and at least one standby that the published key vouched for; the name of the folder is that of the published key's certificate;
 // each certificate is one that its primary signed, with no certification of another key but those that a vouch file
 // of it holds, placed as [openpgp.MergeCertifications] places them; a born key has the vouch files by the adopted
 // key and by the key that its root.json names, and holds their certifications. A vouch file may be read after a key
@@ -310,10 +310,21 @@ func publishedOf(byLabel map[string]*setKey, all []*setKey) (*setKey, error) {
 	if published == nil {
 		return nil, refuse("", nil, "the set holds no published key, one that the adopted key vouched for")
 	}
+	standbys := 0
 	for _, k := range all {
-		if !k.Adopted && k != published && k.VouchedBy != published.Label {
+		if k.Adopted || k == published {
+			continue
+		}
+		if k.VouchedBy != published.Label {
 			return nil, refuse(k.Fingerprint+CertificateExt, nil, "is of a standby key that the published key did not vouch for")
 		}
+		standbys++
+	}
+	// The history carries no signature, so who can write the bundle can take the published key out of it and give a
+	// standby the adopted key's vouch only. A birth makes a standby that the published key certifies, and that
+	// certification is verified with the rest of the set.
+	if standbys == 0 {
+		return nil, refuse("", nil, "the set holds no standby that the published key vouched for")
 	}
 	return published, nil
 }

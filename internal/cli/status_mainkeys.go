@@ -48,7 +48,8 @@ func writeMainKeys(b *strings.Builder, keys []personalstate.MainKey, test bool) 
 	for _, k := range keys {
 		where := "software key in a key file"
 		if k.CardSerial != "" {
-			where = fmt.Sprintf("key on the root card %s, row %d", jsonset.Escape(k.CardSerial), k.Row)
+			// the attestation of the card is not verified here
+			where = fmt.Sprintf("key on the root card %s, row %d, as the bundle says", jsonset.Escape(k.CardSerial), k.Row)
 		}
 		role := string(k.Role)
 		if k.Active {
@@ -82,6 +83,11 @@ func dueNothing(d *personalstate.Due) bool {
 
 // writeDue writes what is due under the published key, and the retirement rule of the adopted key.
 func writeDue(b *strings.Builder, r *status.Result) {
+	for _, k := range r.MainKeys {
+		if k.Role == personalstate.RolePublished && k.Revoked {
+			fmt.Fprintf(b, "the published key %s is revoked: nothing can be bound under it\n", k.Label)
+		}
+	}
 	if d := r.Due; !dueNothing(d) {
 		for _, name := range d.Delegations {
 			fmt.Fprintf(b, "due under key %s: the subkey of %s, which is bound under an earlier key only\n", d.Label, jsonset.Escape(name))

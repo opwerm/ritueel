@@ -298,6 +298,22 @@ func findingWords(f status.Finding) string {
 		return "the certificate of the adopted key states no end, and an adopted key always has one"
 	case status.NameKeyRevoked:
 		return "the certificate of the adopted key is revoked"
+	case status.NameAdoptedKeyEnded:
+		return "the adopted key ended on " + f.ExpiresAt + days
+	case status.NameAdoptedKeyEnds:
+		return "the adopted key ends on " + f.ExpiresAt + days
+	case status.NameAdoptedKeyNoEnd:
+		return "the certificate of the adopted key states no end, and a main key always has one"
+	case status.NameAdoptedKeyRevoked:
+		return "the certificate of the adopted key is revoked"
+	case status.NameStandbyKeyEnded:
+		return "a standby key ended on " + f.ExpiresAt + days
+	case status.NameStandbyKeyEnds:
+		return "a standby key ends on " + f.ExpiresAt + days
+	case status.NameStandbyKeyNoEnd:
+		return "the certificate of a standby key states no end, and a main key always has one"
+	case status.NameStandbyKeyRevoked:
+		return "the certificate of a standby key is revoked"
 	case status.NameDrillOld:
 		return "the newest restore report that counts is older than 13 months; it was due on " + f.ExpiresAt + days
 	case status.NameDrillMissing:
