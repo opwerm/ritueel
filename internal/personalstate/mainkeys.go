@@ -1,0 +1,454 @@
+package personalstate
+
+import (
+	"errors"
+	"fmt"
+	"maps"
+	"path"
+	"slices"
+	"strings"
+	"time"
+
+	"ritueel.id/ritueel/internal/ceremony/files"
+	"ritueel.id/ritueel/internal/fsx"
+	"ritueel.id/ritueel/internal/openpgp"
+	"ritueel.id/ritueel/internal/personalset"
+	"ritueel.id/ritueel/internal/pki"
+)
+
+// The main keys of a person (record 0008, rules 19 to 23). A bundle holds the adopted key, and after a birth ceremony a
+// published and a standby key on root cards. All of them are read from the root.json files that records list and from
+// the newest trust set. This file says facts: it plans nothing.
+
+// Role is the part that a main key has.
+type Role string
+
+// The roles, in the words of the root file.
+const (
+	RoleAdopted   Role = "adopted"
+	RolePublished Role = "published"
+	RoleStandby   Role = "standby"
+)
+
+// MainKey is one main key of the person.
+type MainKey struct {
+	Label, Fingerprint string
+	Role               Role
+	// Active is true for the published key when there is one, and else for the adopted key (rule 21).
+	Active bool
+	// Created is the creation time of the primary, and MadeAt the time of the ceremony that made or adopted it.
+	Created, MadeAt time.Time
+	// End is the end of the key, and HasEnd is true only when the certificate states one.
+	End    time.Time
+	HasEnd bool
+	// Revoked is true when the certificate carries a revocation of the primary, and Reason then says why in fixed words.
+	Revoked bool
+	Reason  string
+	// CardSerial and Row say where a born key is: its root card and the row of the slot map. They are "" and 0 for the
+	// adopted key.
+	CardSerial string
+	Row        int64
+	// UserIDs, PrimaryUserID and RetiredUserIDs are personal, as in [State].
+	UserIDs        []string
+	PrimaryUserID  string
+	RetiredUserIDs []string
+	// Subkeys are the subkeys of this key's certificate.
+	Subkeys []Subkey
+	// Delegations are the delegations that completed ceremonies bound under this key, as delegations/<name>.
+	Delegations []string
+	// Certificate is the .pgp file of the key in the newest set, and CertificateSHA256 its digest. OwnCertificate is
+	// that file without the certifications of other keys; it is the same bytes when there are none.
+	Certificate, OwnCertificate []byte
+	CertificateSHA256           string
+	// Revocations are the digests of the revocation packets by reason.
+	Revocations map[string]string
+}
+
+// SeveralKeys reports whether the bundle holds more than one main key.
+func (st *State) SeveralKeys() bool { return len(st.MainKeys) > 1 }
+
+// keyOfRole returns the first main key with the role, nil when there is none.
+func (st *State) keyOfRole(role Role) *MainKey {
+	for i := range st.MainKeys {
+		if st.MainKeys[i].Role == role {
+			return &st.MainKeys[i]
+		}
+	}
+	return nil
+}
+
+// Published returns the published key, nil when there is none.
+func (st *State) Published() *MainKey { return st.keyOfRole(RolePublished) }
+
+// Adopted returns the adopted key of a state that lists its main keys, nil for one that does not.
+func (st *State) Adopted() *MainKey { return st.keyOfRole(RoleAdopted) }
+
+// AdoptedState is the state with the facts of the adopted key in its members, for what works with the key file: the
+// key file holds the adopted key and no other. It is the state itself when the adopted key is the active one.
+func (st *State) AdoptedState() *State {
+	a := st.Adopted()
+	if a == nil || a.Active {
+		return st
+	}
+	out := *st
+	out.takeKey(a)
+	return &out
+}
+
+// takeKey puts the facts of the key into the members of the state that are those of one key.
+func (st *State) takeKey(k *MainKey) {
+	st.Label, st.Fingerprint, st.Created = k.Label, k.Fingerprint, k.Created
+	st.Revoked, st.End, st.HasEnd = k.Revoked, k.End, k.HasEnd
+	st.UserIDs, st.PrimaryUserID, st.RetiredUserIDs = k.UserIDs, k.PrimaryUserID, k.RetiredUserIDs
+	st.Subkeys, st.Revocations = k.Subkeys, k.Revocations
+	st.Certificate, st.CertificateSHA256 = k.Certificate, k.CertificateSHA256
+}
+
+// The capabilities that a new published key must have a live binding for before the adopted key retires (record 0007,
+// rule 8, as it reads for a person), in the order in which they are said.
+var neededCapabilities = []string{"sign", "authenticate", "encrypt"}
+
+// OverlapMonths is the overlap of the two keys after the birth ceremony (record 0008, rule 23).
+const OverlapMonths = 6
+
+// live reports whether the key has a binding at the time now of a subkey that may do what.
+func (k *MainKey) live(what string, now time.Time) bool {
+	if k.Revoked || (k.HasEnd && !k.End.After(now)) {
+		return false
+	}
+	return slices.ContainsFunc(k.Subkeys, func(s Subkey) bool {
+		return !s.Revoked && (!s.HasEnd || s.End.After(now)) && slices.Contains(s.Capabilities, what)
+	})
+}
+
+// Due is what stands under an earlier key and not yet under the published one.
+type Due struct {
+	// Label is the label of the published key.
+	Label string
+	// Delegations are bound under another key and not under the published one.
+	Delegations []string
+	// Encryption is true when the published key has no live encryption subkey: a new one is due under it, and the one
+	// of the adopted key is not taken over (rule 19).
+	Encryption bool
+}
+
+// DueUnderPublished says what is due under the published key at the time now, nil when there is no published key.
+func (st *State) DueUnderPublished(now time.Time) *Due {
+	p := st.Published()
+	if p == nil {
+		return nil
+	}
+	d := &Due{Label: p.Label, Encryption: !p.live("encrypt", now)}
+	for _, k := range st.MainKeys {
+		for _, name := range k.Delegations {
+			if !slices.Contains(p.Delegations, name) && !slices.Contains(d.Delegations, name) {
+				d.Delegations = append(d.Delegations, name)
+			}
+		}
+	}
+	slices.Sort(d.Delegations)
+	return d
+}
+
+// Retirement is the retirement rule of the adopted key as a fact.
+type Retirement struct {
+	// Label is the label of the adopted key, and Under that of the published key.
+	Label, Under string
+	// OverlapEnds is six calendar months after the birth ceremony, and Over is true from that time on.
+	OverlapEnds time.Time
+	Over        bool
+	// Missing are the capabilities that have no live binding under the published key, in the order sign,
+	// authenticate, encrypt. The adopted key may retire when Over is true and Missing is empty.
+	Missing []string
+}
+
+// RetirementAt says the retirement rule at the time now. It is nil when there is no published key, and when the adopted
+// key is revoked already.
+func (st *State) RetirementAt(now time.Time) (*Retirement, error) {
+	a, p := st.Adopted(), st.Published()
+	if a == nil || p == nil || a.Revoked {
+		return nil, nil
+	}
+	ends, err := pki.AddMonths(p.MadeAt, OverlapMonths)
+	if err != nil {
+		return nil, fmt.Errorf("personalstate: the time of the birth ceremony gives no end of the overlap: %w", err)
+	}
+	r := &Retirement{Label: a.Label, Under: p.Label, OverlapEnds: ends, Over: !now.Before(ends)}
+	for _, c := range neededCapabilities {
+		if !p.live(c, now) {
+			r.Missing = append(r.Missing, c)
+		}
+	}
+	return r, nil
+}
+
+// severalRecord reports whether a record lists the files of a set with several keys: its vouch files.
+func severalRecord(rec *files.Record) bool {
+	return slices.ContainsFunc(rec.Artifacts, func(a files.FileRef) bool {
+		parts := strings.Split(a.Path, "/")
+		return len(parts) == 4 && parts[0] == "trust" && parts[2] == personalset.VouchesDir
+	})
+}
+
+// birthRecord reports whether a completed record is that of a birth: it writes a set with several keys and lists the
+// root.json of a main key.
+func birthRecord(rec *files.Record) bool {
+	return rec.Command == files.CommandApply && rec.Outcome == files.OutcomeCompleted && severalRecord(rec) &&
+		slices.ContainsFunc(rec.Artifacts, func(a files.FileRef) bool {
+			_, ok := rootLabel(a.Path)
+			return ok
+		})
+}
+
+// rootLabel is the label of a path roots/<label>/root.json.
+func rootLabel(p string) (string, bool) {
+	rest, ok1 := strings.CutPrefix(p, "roots/")
+	label, ok2 := strings.CutSuffix(rest, "/"+files.RootJSONFile)
+	return label, ok1 && ok2 && len(label) == 1 && label[0] >= 'A' && label[0] <= 'Z'
+}
+
+// mainWalk gathers the main keys of the records and the newest set with several keys.
+type mainWalk struct {
+	roots map[string]*files.RootJSON // by label
+	// listed are the files under roots/ that records list.
+	listed map[string]bool
+	judged *personalset.Several
+	// bound are the delegations bound under the adopted key and under the published one.
+	bound map[Role][]string
+}
+
+func newMainWalk() *mainWalk {
+	return &mainWalk{roots: map[string]*files.RootJSON{}, listed: map[string]bool{}, bound: map[Role][]string{}}
+}
+
+// bind notes the delegations of a record of an addition of subkeys. A set of one key is under the adopted key; a set
+// with several is under the published key, the only one that binds then (rule 21).
+func (w *mainWalk) bind(rec *files.Record) error {
+	changes, err := rec.Changes()
+	if err != nil {
+		return fault(StageFiles, err, "a record of the chain cannot be read")
+	}
+	role := RoleAdopted
+	if severalRecord(rec) {
+		role = RolePublished
+	}
+	for _, c := range changes {
+		w.bound[role] = append(w.bound[role], c.Object)
+	}
+	return nil
+}
+
+// rootFiles reads the root.json files that a record lists, held to their digests.
+func (w *mainWalk) rootFiles(fsys fsx.FS, rec *files.Record) error {
+	const words = "the root file of a main key is not the one that a record lists"
+	for _, a := range rec.Artifacts {
+		if strings.HasPrefix(a.Path, "roots/") {
+			w.listed[a.Path] = true
+		}
+		label, ok := rootLabel(a.Path)
+		if !ok {
+			continue
+		}
+		b, err := fsx.ReadFile(fsys, a.Path)
+		if err != nil {
+			return fileFault("the root file of a main key", err)
+		}
+		if files.Digest(b) != a.SHA256 {
+			return fault(StageFiles, nil, "%s", words)
+		}
+		r, err := files.ReadRootJSON(b)
+		if err != nil {
+			return fault(StageFiles, err, "the root file of a main key is not of the form that ritueel writes")
+		}
+		if r.Label != label || (!r.Adopted && !r.Born()) || files.CheckBornArtifacts(r, rec.Artifacts) != nil {
+			return fault(StageFiles, nil, "%s", words)
+		}
+		w.roots[label] = r
+	}
+	return nil
+}
+
+func (w *mainWalk) keys() []personalset.MainKey {
+	var out []personalset.MainKey
+	for _, label := range slices.Sorted(maps.Keys(w.roots)) {
+		r := w.roots[label]
+		k := personalset.MainKey{Label: r.Label, Fingerprint: r.OpenPGPFingerprint, Adopted: r.Adopted, VouchedBy: r.VouchedBy}
+		if r.Vouches != nil {
+			k.VouchSHA256 = r.Vouches.OpenPGPSHA256
+		}
+		out = append(out, k)
+	}
+	return out
+}
+
+// set judges the set with several keys that a record lists, and returns it with its folder, the digest of the adopted
+// key's certificate and that certificate.
+func (w *mainWalk) set(fsys fsx.FS, rec *files.Record, sequence int64, adopted string) (dir, digest string, cert []byte, err error) {
+	const shape = "a record does not list the files of one trust set with several keys"
+	listed := map[string]string{}
+	for _, a := range rec.Artifacts {
+		rest, ok := strings.CutPrefix(a.Path, "trust/")
+		if !ok {
+			continue
+		}
+		name, file, ok := strings.Cut(rest, "/")
+		if !ok || (dir != "" && dir != "trust/"+name) {
+			return "", "", nil, fault(StageFiles, nil, "%s", shape)
+		}
+		dir, listed[file] = "trust/"+name, a.SHA256
+	}
+	ents, err := fsx.ReadDir(fsys, dir)
+	if err != nil {
+		return "", "", nil, fileFault("the folder of the trust set", err)
+	}
+	vouches, err := fsx.ReadDir(fsys, path.Join(dir, personalset.VouchesDir))
+	if err != nil {
+		return "", "", nil, fileFault("the folder of the vouch files", err)
+	}
+	read := func(name string) ([]byte, error) { return fsx.ReadFile(fsys, dir+"/"+name) }
+	judged, err := personalset.JudgeSeveral(dir, ents, vouches, read, sequence, listed, w.keys())
+	if err != nil {
+		var pe *personalset.Error
+		if errors.As(err, &pe) {
+			return "", "", nil, fault(StageFiles, err, "the personal trust set is not whole: %s", pe.Reason)
+		}
+		return "", "", nil, err
+	}
+	w.judged = judged
+	cert = judged.Certificates[adopted]
+	return dir, listed[adopted+personalset.CertificateExt], cert, nil
+}
+
+// mainKeys lists the keys of the newest set with several keys, and puts the active one into the members of the state.
+func (st *State) mainKeys(fsys fsx.FS, w *mainWalk) error {
+	var adoptedLabel string
+	for _, r := range w.roots {
+		if r.Adopted {
+			adoptedLabel = r.Label
+		}
+	}
+	for _, label := range slices.Sorted(maps.Keys(w.roots)) {
+		r := w.roots[label]
+		full := w.judged.Certificates[r.OpenPGPFingerprint]
+		if full == nil {
+			return fault(StageFiles, nil, "the newest trust set does not hold a main key of the bundle")
+		}
+		role := RoleStandby
+		switch {
+		case r.Adopted:
+			role = RoleAdopted
+		case r.VouchedBy == adoptedLabel:
+			role = RolePublished
+		}
+		k, err := readMainKey(full, role)
+		if err != nil {
+			return err
+		}
+		if k.Fingerprint != r.OpenPGPFingerprint {
+			return fault(StageFiles, nil, "the certificate of a main key is not of the key that its root file names")
+		}
+		made, err := time.Parse(time.RFC3339, r.CreatedAt)
+		if err != nil {
+			return fault(StageFiles, err, "the root file has a time of making that cannot be read")
+		}
+		k.Label, k.MadeAt, k.Revocations = label, made.UTC(), r.Revocations
+		k.Delegations = w.bound[role]
+		if r.StoreRef != nil {
+			k.CardSerial, k.Row = r.StoreRef.Serial, r.StoreRef.Row
+		}
+		st.MainKeys = append(st.MainKeys, *k)
+	}
+	active := st.Published()
+	if active == nil || st.Adopted() == nil {
+		return fault(StageFiles, nil, "the main keys of the bundle are not an adopted and a published key")
+	}
+	active.Active = true
+	st.takeKey(active)
+	return noUnlistedKeyFiles(fsys, w.listed)
+}
+
+// readMainKey takes the facts of one main key from its certificate, which may hold certifications of other keys.
+func readMainKey(full []byte, role Role) (*MainKey, error) {
+	const words = "the certificate of a main key is not of the form that ritueel writes"
+	own := full
+	if role != RoleAdopted {
+		var err error
+		if own, _, err = openpgp.SplitCertifications(full); err != nil {
+			return nil, fault(StageFiles, err, words)
+		}
+	}
+	held, err := openpgp.ParseHeldDigest(files.Digest(own))
+	if err != nil {
+		return nil, fault(StageFiles, err, words)
+	}
+	key, err := openpgp.ReadForeignCertificate(own, held)
+	if err != nil {
+		return nil, fault(StageFiles, err, words)
+	}
+	var facts State
+	if err := facts.takeFacts(key, full, files.Digest(full)); err != nil {
+		return nil, err
+	}
+	k := &MainKey{
+		Fingerprint: key.Primary.Fingerprint, Role: role, Created: key.Primary.Created.UTC(),
+		End: facts.End, HasEnd: facts.HasEnd, Revoked: facts.Revoked,
+		UserIDs: facts.UserIDs, PrimaryUserID: facts.PrimaryUserID, RetiredUserIDs: facts.RetiredUserIDs, Subkeys: facts.Subkeys,
+		Certificate: facts.Certificate, CertificateSHA256: facts.CertificateSHA256, OwnCertificate: own,
+	}
+	if k.Revoked {
+		k.Reason = revocationWords(key.KeySignatures)
+	}
+	return k, nil
+}
+
+// revocationWords says why a primary is revoked: compromise before any other reason.
+func revocationWords(sigs []openpgp.ForeignSignature) string {
+	out := ""
+	for _, s := range sigs {
+		// 0x20 is a key revocation (RFC 9580, section 5.2.1)
+		if s.Type != 0x20 || !s.Status.Counts() {
+			continue
+		}
+		word := "another reason"
+		switch {
+		case !s.HasReason || s.Reason == openpgp.NoReason.Code:
+			word = "no reason given"
+		case s.Reason == openpgp.Compromised.Code:
+			return openpgp.Compromised.Text
+		case s.Reason == openpgp.Superseded.Code:
+			word = openpgp.Superseded.Text
+		case s.Reason == openpgp.Retired.Code:
+			word = openpgp.Retired.Text
+		}
+		if out == "" {
+			out = word
+		}
+	}
+	return out
+}
+
+// noUnlistedKeyFiles is [noUnlistedRoots] for a bundle with several main keys: every file under roots/ is one that a
+// record lists.
+func noUnlistedKeyFiles(fsys fsx.FS, listed map[string]bool) error {
+	const words = "a file stands under roots/ that no ceremony record lists"
+	var walk func(dir string, depth int) error
+	walk = func(dir string, depth int) error {
+		ents, err := listPlain(fsys, dir)
+		if err != nil {
+			return err
+		}
+		for _, e := range ents {
+			p := dir + "/" + e.Name()
+			switch {
+			case e.IsDir() && depth < 2:
+				if err := walk(p, depth+1); err != nil {
+					return err
+				}
+			case !e.Type().IsRegular() || !listed[p]:
+				return fault(StageFiles, nil, "%s", words)
+			}
+		}
+		return nil
+	}
+	return walk("roots", 0)
+}

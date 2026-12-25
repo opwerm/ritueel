@@ -124,6 +124,8 @@ type Finding struct {
 	SetupCard string
 	// LoadCard is the card of an open attempt of a load of an encryption key, and "" for every other finding.
 	LoadCard string
+	// Published is true for a finding of a key that is of the published key, the active one, and not of the adopted key.
+	Published bool
 }
 
 // Waiting is a set-up of a card that stopped, was closed and waits to be finished: a fact, not a finding.
@@ -185,6 +187,13 @@ type Result struct {
 	Key *Key
 	// History is nil unless the history is clean.
 	History *History
+	// MainKeys are the main keys of a bundle that holds several (record 0008, rule 19), by label, and nil for a bundle
+	// with one key. Key is then the active one.
+	MainKeys []personalstate.MainKey
+	// Due is what is due under the published key, and Retirement the retirement rule of the adopted key: facts, set only
+	// with MainKeys and when the clock can judge a date. Retirement is nil when the adopted key is revoked already.
+	Due        *personalstate.Due
+	Retirement *personalstate.Retirement
 	// Restore is nil unless a report counts.
 	Restore *Restore
 	// Closed are the attempts that a closing record settled, in the order of the history; they are facts, not findings.
@@ -368,11 +377,15 @@ func Judge(in Input, now time.Time) (*Result, error) {
 			return nil, err
 		}
 		res.judgeCards(st)
+		if err := res.judgeMainKeys(st, now, dated); err != nil {
+			return nil, err
+		}
 		switch {
 		case in.ReportsUnreadable:
 			res.add(Notice, KindDrill, NameDrillsUnreadable, nil, time.Time{})
 		case dated:
-			if err := res.judgeRestore(st, in.Reports, now); err != nil {
+			// a restore check opens the key file, which holds the adopted key
+			if err := res.judgeRestore(st.AdoptedState(), in.Reports, now); err != nil {
 				return nil, err
 			}
 		}
@@ -408,6 +421,27 @@ func historyOf(records int, last string) *History {
 		h.EndEight = last[:8]
 	}
 	return h
+}
+
+// judgeMainKeys adds the facts of a bundle with several main keys. They are facts: no finding is made from them.
+func (r *Result) judgeMainKeys(st *personalstate.State, now time.Time, dated bool) error {
+	if !st.SeveralKeys() {
+		return nil
+	}
+	r.MainKeys = slices.Clone(st.MainKeys)
+	published := st.Published() != nil && st.Published().Active
+	for i := range r.Findings {
+		if r.Findings[i].Kind == KindRoot {
+			r.Findings[i].Published = published
+		}
+	}
+	if !dated {
+		return nil
+	}
+	r.Due = st.DueUnderPublished(now)
+	var err error
+	r.Retirement, err = st.RetirementAt(now)
+	return err
 }
 
 // add appends a finding; a date is given with its time.

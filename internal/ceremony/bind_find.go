@@ -29,6 +29,10 @@ const changeBind = files.ChangeBindSubkey
 // reasons when a check gave one.
 const ReasonRequestRefused = "request-refused"
 
+// ReasonPublishedKeyActive is a change that was asked for while a published key on a root card is the active main key:
+// this version signs with the key file only.
+const ReasonPublishedKeyActive = "published-key-not-supported"
+
 // ReasonTestMarkChanged is a root file of a personal bundle whose test mark is not the one of the adopted key (record 0005, rule 26).
 const ReasonTestMarkChanged = "test-mark-changed"
 
@@ -64,6 +68,11 @@ const leftOutKeyWord = "key"
 func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf personalFiles, facts *personalstate.Facts, chain []history.CeremonyInfo, key *personalstate.State, requests []string) (*Found, error) {
 	if len(rf.roots) != 1 || !rf.roots[0].Valid() || rf.roots[0].Kind != wanted.RootOpenPGP || settings.Person == nil {
 		return nil, errors.New("a personal bundle has one OpenPGP root file, and the wanted files do not hold it, so no plan is made")
+	}
+	// Everything below signs with the key file, which holds the adopted key. With a published key on a card that key is
+	// the active one (record 0008, rule 21), and nothing is bound under the adopted key in its place.
+	if p := key.Published(); p != nil {
+		return nil, refused(ReasonPublishedKeyActive, "the published key %s is the active main key of this bundle, and it is on a root card: this version cannot bind a new subkey or make an encryption key under it yet, and it does not do so under the adopted key instead; nothing was written", p.Label)
 	}
 	root := rf.roots[0]
 	keys := root.Keys()

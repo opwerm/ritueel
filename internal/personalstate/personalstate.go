@@ -91,6 +91,10 @@ type State struct {
 	// of the user IDs. The last is the newest, the one that SetDir and Certificate are. Changes is how many changes there are, one less than the sets.
 	Sets    []Set
 	Changes int
+	// MainKeys are the main keys of the person, by label. With one key it is the adopted key. With several (record
+	// 0008, rule 19) the members above that are those of one key are those of the ACTIVE key: see [MainKey] and
+	// [State.AdoptedState]. Test and AdoptedAt are always those of the adoption.
+	MainKeys []MainKey
 
 	// HistoryNotices is the number of notices that check history gives for this history: findings that do not fail it (a stray file or folder in
 	// history/, a leftover temporary name). It is set once the history was judged clean.
@@ -359,8 +363,11 @@ func (st *State) readFiles(fsys fsx.FS, rec *files.Record) error {
 	if err != nil {
 		return fault(StageFiles, err, "the root file of the adopted key is not of the form that ritueel writes")
 	}
-	if err := noUnlistedRoots(fsys, st.Label); err != nil {
-		return err
+	// With several main keys the files under roots/ are held once all the records were read: [noUnlistedKeyFiles].
+	if !st.Facts.severalKeys {
+		if err := noUnlistedRoots(fsys, st.Label); err != nil {
+			return err
+		}
 	}
 	recorded := map[string]string{}
 	for _, e := range rec.Revocations {
@@ -403,7 +410,11 @@ func (st *State) readFiles(fsys fsx.FS, rec *files.Record) error {
 		return err
 	}
 	st.Sets = []Set{set}
-	return st.readChanges(fsys, cert, key)
+	walk := newMainWalk()
+	if st.Facts.severalKeys {
+		walk.roots[st.Label], walk.listed[rootPath] = root, true
+	}
+	return st.readChanges(fsys, cert, key, walk)
 }
 
 // The words of the faults of a certificate that is not of the adopted key: the adoption's own and a change's.
@@ -471,7 +482,7 @@ func requestsFit(rec *files.Record, kind Kind) error {
 // files of its trust set and no root file, its trust sequence is exactly the number after the highest of every trust set that a record before it lists (a closed set counts: a number is never used twice and never skipped), and its certificate is the adopted key's by fingerprint
 // and creation time. The continuity of the sets is the business of the history check, which was clean when this is read. cert and key are those of
 // the adoption.
-func (st *State) readChanges(fsys fsx.FS, cert []byte, key *openpgp.ForeignKey) error {
+func (st *State) readChanges(fsys fsx.FS, cert []byte, key *openpgp.ForeignKey, walk *mainWalk) error {
 	f := st.Facts
 	after := -1
 	for i, c := range f.completed {
@@ -482,6 +493,38 @@ func (st *State) readChanges(fsys fsx.FS, cert []byte, key *openpgp.ForeignKey) 
 	prev := f.completed[after].info.TrustSequence
 	for _, c := range f.completed[after+1:] {
 		rec := c.rec
+		if c.info.Kind == KindBinding {
+			if err := walk.bind(rec); err != nil {
+				return err
+			}
+		}
+		// A set with several keys is judged as a whole. The history holds that no set of one key follows one.
+		if severalRecord(rec) {
+			if c.info.TrustSequence != max(prev, c.closedBefore)+1 {
+				return fault(StageFiles, nil, changeSeqWords, c.info.Kind.Words())
+			}
+			if err := requestsFit(rec, c.info.Kind); err != nil {
+				return err
+			}
+			if err := walk.rootFiles(fsys, rec); err != nil {
+				return err
+			}
+			dir, digest, adopted, err := walk.set(fsys, rec, c.info.TrustSequence, st.Fingerprint)
+			if err != nil {
+				return err
+			}
+			held, err := openpgp.ParseHeldDigest(digest)
+			if err == nil {
+				key, err = openpgp.ReadForeignCertificate(adopted, held)
+			}
+			if err != nil || key.Primary.Fingerprint != st.Fingerprint || !key.Primary.Created.Equal(st.Created) {
+				return fault(StageFiles, err, changedKeyWords, c.info.Kind.Words())
+			}
+			cert = adopted
+			st.Sets = append(st.Sets, Set{Dir: dir, Sequence: c.info.TrustSequence, CertificateSHA256: digest, Folder: c.info.Folder, Kind: c.info.Kind})
+			prev = c.info.TrustSequence
+			continue
+		}
 		var certRef files.FileRef
 		var dir string
 		pgp, asc := 0, 0
@@ -522,7 +565,23 @@ func (st *State) readChanges(fsys fsx.FS, cert []byte, key *openpgp.ForeignKey) 
 	st.Changes = len(st.Sets) - 1
 	last := st.Sets[len(st.Sets)-1]
 	st.SetDir = last.Dir
-	return st.takeFacts(key, cert, last.CertificateSHA256)
+	if err := st.takeFacts(key, cert, last.CertificateSHA256); err != nil {
+		return err
+	}
+	if walk.judged != nil {
+		return st.mainKeys(fsys, walk)
+	}
+	one := MainKey{
+		Label: st.Label, Fingerprint: st.Fingerprint, Role: RoleAdopted, Active: true, Created: st.Created, MadeAt: st.AdoptedAt,
+		End: st.End, HasEnd: st.HasEnd, Revoked: st.Revoked, UserIDs: st.UserIDs, PrimaryUserID: st.PrimaryUserID,
+		RetiredUserIDs: st.RetiredUserIDs, Subkeys: st.Subkeys, Delegations: walk.bound[RoleAdopted],
+		Certificate: st.Certificate, OwnCertificate: st.Certificate, CertificateSHA256: st.CertificateSHA256, Revocations: st.Revocations,
+	}
+	if one.Revoked {
+		one.Reason = revocationWords(key.KeySignatures)
+	}
+	st.MainKeys = []MainKey{one}
+	return nil
 }
 
 // listedPath says whether the record lists the file at the path.

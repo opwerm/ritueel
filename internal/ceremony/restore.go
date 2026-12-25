@@ -164,6 +164,9 @@ func CheckRestore(ctx context.Context, in RestoreIn) (*RestoreReport, error) {
 		}
 		return nil, &RefusedError{Reasons: []string{code}, Msg: pe.Reason + ", so there is nothing to restore-check; nothing was read from the key directory"}
 	}
+	if st != nil {
+		st = st.AdoptedState() // the key file holds the adopted key, whichever main key is the active one
+	}
 	facts := restoreFacts{st: st}
 	if st != nil {
 		facts.last, facts.open, facts.unfinished = st.Last, st.AttemptOpen, len(st.Unfinished)
