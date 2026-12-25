@@ -9,7 +9,7 @@ The site is slim: it leads a reader from a case to a step, and gives the reasons
 
 ## What is published
 
-What ritueel.id publishes is the list in `site/published.txt`, and nothing else ([record 0001](../decisions/0001-what-ritueel-is.md), rules 20 to 24). It is twenty written pages, about 11,000 words in all, and the hand-off contract:
+What ritueel.id publishes is the list in `site/published.txt`, and nothing else ([record 0001](../decisions/0001-what-ritueel-is.md), rules 20 to 24). It is twenty written pages, about 13,000 words in all, and the hand-off contract:
 
 | Pages | How many |
 |---|---|

@@ -13,7 +13,7 @@ The rows stand in the order of the work. A number is the name of a milestone, no
 | **Learn (now)** | The teaching. It is done when someone new to PKI has read it end to end and found an answer to each question. | [#27](https://github.com/opwerm/ritueel/issues/27) |
 | **M0: Records** | The design is written down once, and the records, the reference pages, the glossary and the teaching say the same. | Done |
 | **M1: Proofs on a rehearsal card** | The decided but unproven points are tried on a rehearsal card before anything is built on them. | [#41](https://github.com/opwerm/ritueel/issues/41), [#40](https://github.com/opwerm/ritueel/issues/40) |
-| **M3: A person's key** | A person's OpenPGP primary key is born on two root cards, with daily keys on day-to-day cards. The public key goes to the keyservers after a typed confirmation. | [#10](https://github.com/opwerm/ritueel/issues/10), [#44](https://github.com/opwerm/ritueel/issues/44) |
+| **M3: A person's key** | A person's two OpenPGP primary keys are born, one on each of two root cards, and daily keys on day-to-day cards. The public key goes to the keyservers after a typed confirmation. | [#10](https://github.com/opwerm/ritueel/issues/10), [#44](https://github.com/opwerm/ritueel/issues/44) |
 | **M2: Release candidate** | A tagged, unsigned build that a system holding intermediates can pin and test against. It has a software root for tests, a cloud root, the history and a read-only page. | [Issues](https://github.com/opwerm/ritueel/milestone/3) |
 | **M5: First signed release** | A checksum file signed by a release subkey that the project's root binds, with a keyless signature beside it. | [#42](https://github.com/opwerm/ritueel/issues/42), [#13](https://github.com/opwerm/ritueel/issues/13), [#7](https://github.com/opwerm/ritueel/issues/7) |
 | **M4: A company's cloud root** | A company's root in AWS KMS is adopted, and a drill shows that it can be recovered. A root key can be replaced without breaking anyone. | [Issues](https://github.com/opwerm/ritueel/milestone/5) |
@@ -23,7 +23,7 @@ The rows stand in the order of the work. A number is the name of a milestone, no
 ### Why this order
 
 - One person's key is the smallest case, so M3 comes first. An existing key can be adopted; it then vouches for the new one ([record 0008](decisions/0008-a-persons-own-key.md)).
-- M5 follows it and does not wait for a company's root. [Record 0009](decisions/0009-release-keys-and-the-keyring.md), rules 14 to 16, still states the older order and must be changed before M5.
+- M5 follows it and does not wait for a company's root. [Record 0009](decisions/0009-release-keys-and-the-keyring.md), rules 14 to 16, still states the older order and must be changed before M5. Revocation signatures that are stored apart and a passed recovery drill stay required, unless that change says otherwise.
 - M4 and M6 bring a company's root, first in the cloud and then on cards.
 
 ## After the first version

@@ -36,11 +36,13 @@ revkey
 save
 ```
 
+An asterisk marks the selected subkey. If GnuPG asks to revoke the entire key, answer no: then no subkey is selected.
+
 GnuPG asks for the reason. Then publish the public key again, everywhere people get it from.
 
 ## Prepare the revocation of a primary key
 
-GnuPG makes a revocation certificate each time it makes a new key. It is in the directory `openpgp-revocs.d` of the GnuPG home. Its first line starts with a colon, so nobody imports it by accident. Remove the colon before you use it. Whoever has this file can revoke your key, so store it like a key.
+GnuPG makes a revocation certificate each time it makes a new key. It is in the directory `openpgp-revocs.d` of the GnuPG home. A colon stands before the line that begins with five dashes, so nobody imports it by accident. Remove the colon before you use it. Whoever has this file can revoke your key, so store it like a key.
 
 That file gives no reason, and Sequoia treats this as a hard one. While you have the key, you can make a file with a reason:
 
