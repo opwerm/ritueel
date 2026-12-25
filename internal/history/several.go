@@ -211,6 +211,25 @@ func (ck *checker) vouchContinuity(set string, before, now map[string]personalse
 	}
 }
 
+// revokedIssuers refuses a certification that the set before did not hold, when the set shows its issuer as revoked,
+// for any reason: whoever holds a revoked key makes no vouch with it. So the first set that holds a born key has
+// neither the adopted key nor the key of its vouched_by revoked, and a set with the same certifications as the one
+// before it stays readable after a revocation.
+func (ck *checker) revokedIssuers(set string, before, now map[string]personalset.Vouch) {
+	for _, name := range slices.Sorted(maps.Keys(now)) {
+		if !now[name].IssuerRevoked {
+			continue
+		}
+		for signed := range now[name].Signed {
+			if !before[name].Signed[signed] {
+				ck.col.add(PersonalSetInvalid, "trust/"+set+"/"+personalset.VouchesDir+"/"+name,
+					"holds a certification that the set before it does not hold, by a key that is revoked in this set")
+				break
+			}
+		}
+	}
+}
+
 // bornKeys holds a set, at its place in the chain of records, to the born keys that the records made: every one
 // that a record up to the set made is in it (record 0008, rule 19), and in the first set that holds a key the
 // vouch file that its root.json names has the digest that it names. seen are the keys of the sets before.

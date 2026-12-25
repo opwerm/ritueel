@@ -184,6 +184,7 @@ func (ck *checker) personalContinuity() error {
 			}
 		}
 		ck.vouchContinuity(s.name, vouches, ck.setVouches[s.name])
+		ck.revokedIssuers(s.name, vouches, ck.setVouches[s.name])
 		ck.bornKeys(s.name, s.place, certs, seen)
 		before, vouches = certs, ck.setVouches[s.name]
 	}
