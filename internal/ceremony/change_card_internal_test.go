@@ -38,6 +38,11 @@ func TestASlotIsHeldToWhatThePlanNames(t *testing.T) {
 		s.Fingerprint = [20]byte{fp}
 		return st
 	}
+	imported := func(fp byte) daycard.State {
+		st := held(fp, false)
+		st.Slots[0].Origin = openpgpapp.KeyImported
+		return st
+	}
 	for name, x := range map[string]struct {
 		birth     CardBirth
 		state     daycard.State
@@ -48,6 +53,8 @@ func TestASlotIsHeldToWhatThePlanNames(t *testing.T) {
 		"a key that the plan names":               {birth: named, state: held(1, false), ok: true, journal: true},
 		"a key that the plan names, bound":        {birth: named, state: held(1, false), bound: true},
 		"another key":                             {birth: other, state: held(1, false)},
+		"an imported key that the plan names":     {birth: named, state: imported(1)},
+		"an imported key with no fingerprint":     {birth: lost, state: imported(0)},
 		"another key with no fingerprint":         {birth: other, state: held(0, true)},
 		"a lost key with no fingerprint":          {birth: lost, state: held(0, false), ok: true},
 		"a lost key under a wrong fingerprint":    {birth: lost, state: held(1, true), ok: true},

@@ -192,13 +192,16 @@ func slotIndex(place string) (int, openpgpapp.Slot, string) {
 }
 
 // holdSlot holds the slot of one birth to what Check read: an empty slot is taken, a key is destroyed only when the plan names it, by the digest of its
-// public key, or when closed attempts may have left a key that is in no journal and the slot shows no fingerprint of its own. A subkey of the certificate
-// is never destroyed.
+// public key, or when closed attempts may have left a key that is in no journal and the slot shows no fingerprint of its own. Only a key that the card
+// made is destroyed: ritueel imports no key, so an imported one is not its own. A subkey of the certificate is never destroyed.
 func holdSlot(birth CardBirth, state daycard.State, bound map[string]bool) (*daycard.Replaced, string, error) {
 	i, _, slot := slotIndex(birth.Place)
 	held := state.Slots[i]
 	occupied := func(what string) (*daycard.Replaced, string, error) {
 		return nil, "", refused(ReasonSlotOccupied, "the %s slot of the card %s, and the plan does not name a key that may be destroyed there", slot, what)
+	}
+	if held.Origin == openpgpapp.KeyImported {
+		return nil, "", refused(ReasonSlotOccupied, "the %s slot of the card holds an imported key; ritueel imports no key, so it never destroys one", slot)
 	}
 	switch held.Touch {
 	case openpgpapp.TouchOff, openpgpapp.TouchOn, openpgpapp.TouchCached:
@@ -211,7 +214,7 @@ func holdSlot(birth CardBirth, state daycard.State, bound map[string]bool) (*day
 			return nil, fmt.Sprintf("the %s slot of the card is empty, so no key is destroyed there", slot), nil
 		}
 		return nil, "", nil
-	case held.Origin != openpgpapp.KeyGenerated && held.Origin != openpgpapp.KeyImported:
+	case held.Origin != openpgpapp.KeyGenerated:
 		return occupied("does not say whether it holds a key")
 	case held.Public.Algorithm == 0 || len(held.Public.Bytes) == 0:
 		return occupied("holds a key that cannot be read")
@@ -281,9 +284,10 @@ func cardTouch(word string) openpgpapp.TouchSetting {
 }
 
 // makeCardKeys is the card's part of a run after the attempt. Every key is born first, in the order of the plan, each with its line in the journal of
-// births. Then, key by key, the attestation is checked and the key signs its back signature, which is counted in the journal of signatures. Then the card
-// is closed, each finished request is held to the checks of a standing request and written, and the parameters of its binding are kept. It returns the
-// keys and the lines of the journal of births, or the step that failed and its cause.
+// births. Then, key by key, the attestation is checked, the key signs its back signature, which is counted in the journal of signatures, and the finished
+// request is held to the checks of a standing request and written, with the parameters of its binding kept, before the next key signs. So a stop leaves
+// the requests of the keys before it. Then the card is closed. It returns the keys and the lines of the journal of births, or the step that failed and
+// its cause.
 func (r *run) makeCardKeys(prep *changePrep, trace Trace, m *changeMaker) ([]MadeBirth, [][]byte, string, error) {
 	fail := func(step string, err error) ([]MadeBirth, [][]byte, string, error) { return nil, nil, step, err }
 	w := r.wrote
@@ -329,7 +333,11 @@ func (r *run) makeCardKeys(prep *changePrep, trace Trace, m *changeMaker) ([]Mad
 			var stop *daycard.StopError
 			if errors.As(err, &stop) {
 				w.slots[i] = stop.Left.String()
-				if line != nil && stop.Left != daycard.LeftAnotherKey {
+				switch {
+				case line == nil:
+				case stop.Left == daycard.LeftAnotherKey:
+					w.slots[i] += anotherKeyWords(birth)
+				default:
 					w.slots[i] += "; the journal of births lists it"
 				}
 			}
@@ -347,34 +355,24 @@ func (r *run) makeCardKeys(prep *changePrep, trace Trace, m *changeMaker) ([]Mad
 	if err != nil {
 		return fail(StepCardSign, ownErr(err, "the adopted key cannot be read as a primary"))
 	}
-	requests := make([]*handoff.Request, len(births))
-	fingerprints := make([]string, len(births))
 	for i, birth := range births {
 		n := subkeys[i]
 		sub := r.plan.Bindings.Subkeys[n]
 		_, _, slotName := slotIndex(birth.Place)
-		req, fp, step, err := r.proveAndSign(prep, m, found.binds[n], sub, keys[i].key, primary, birth.Touch)
+		req, fingerprint, step, err := r.proveAndSign(prep, m, found.binds[n], sub, keys[i].key, primary, birth.Touch, slotName)
 		if err != nil {
 			return fail(step, ownErr(err, "the new key in the %s slot did not become a request", slotName))
 		}
-		requests[i], fingerprints[i] = req, fp
-	}
-	// the card is not needed any more, and the adopted key has not signed yet
-	_ = prep.card.card.Done()
-
-	for i, birth := range births {
-		n := subkeys[i]
-		sub := r.plan.Bindings.Subkeys[n]
 		b := found.binds[n]
-		b.birth, b.request = nil, requests[i]
+		b.birth, b.request = nil, req
 		planned, sig, params, err := planOneBinding(r.ctx, found, b, r.in.Change, fk, r.plan.Time)
 		if err != nil {
 			return fail(StepCardRequest, err)
 		}
-		if planned.Fingerprint != fingerprints[i] || planned.Capability != sub.Capability || planned.Ends != sub.Ends {
+		if planned.Fingerprint != fingerprint || planned.Capability != sub.Capability || planned.Ends != sub.Ends {
 			return fail(StepCardRequest, ownf("the request %s is not the request of the key that the card made", jsonset.EscapeExact(sub.Request)))
 		}
-		if err := r.writeRequest(requests[i]); err != nil {
+		if err := r.writeRequest(req); err != nil {
 			return fail(StepCardRequest, err)
 		}
 		prep.op.bound.born[n] = bornSubkey{params: params, fingerprint: planned.Fingerprint, tbs: sig.TBSSHA256}
@@ -383,10 +381,24 @@ func (r *run) makeCardKeys(prep *changePrep, trace Trace, m *changeMaker) ([]Mad
 			Fingerprint: planned.Fingerprint, PublicKeySHA256: keys[i].digest,
 		})
 	}
+	// the card is not needed any more, and the adopted key has not signed yet
+	_ = prep.card.card.Done()
 	for _, x := range made {
 		r.console.Err("new subkey for the delegation %s: fingerprint %s", jsonset.EscapeExact(x.Request), x.Fingerprint)
 	}
 	return made, journal, "", nil
+}
+
+// anotherKeyWords is what a stop adds when a key was born and listed, and the slot shows another one. The next plan names the listed key only, so what a
+// run does with the key that is shown is said here. An earlier closed attempt with no line in the plan of this run still lets a run destroy a key that
+// shows no fingerprint of its own.
+func anotherKeyWords(birth CardBirth) string {
+	other := "any other key there"
+	if len(birth.Unjournaled) > 0 {
+		other += " that shows a fingerprint of its own"
+	}
+	return "; the journal of births lists the key that was made, so the next plan names that one and not the key that the slot shows: a run takes an empty slot, " +
+		"destroys the listed key if the slot holds it again, and refuses " + other
 }
 
 // writeBirth writes the line of a key that was just born into the journal of births, and returns the digest of the key and the line.
@@ -411,8 +423,9 @@ func (r *run) writeBirth(trace Trace, birth CardBirth, public *ecdsa.PublicKey) 
 }
 
 // proveAndSign holds one new key to its attestation and then has it sign its back signature, which is counted in the journal. It returns the finished
-// request and the fingerprint of the key, or the step that failed. A key whose proof fails signs nothing.
-func (r *run) proveAndSign(prep *changePrep, m *changeMaker, b bindWanted, sub PlanSubkey, key daycard.Key, primary *openpgp.PrimaryKey, touch string) (*handoff.Request, string, string, error) {
+// request and the fingerprint of the key, or the step that failed. A key whose proof fails signs nothing. From the moment the key is asked to sign until
+// its line stands, the words of a stop say that a signature may be in no line.
+func (r *run) proveAndSign(prep *changePrep, m *changeMaker, b bindWanted, sub PlanSubkey, key daycard.Key, primary *openpgp.PrimaryKey, touch, slotName string) (*handoff.Request, string, string, error) {
 	fail := func(step string, err error) (*handoff.Request, string, string, error) { return nil, "", step, err }
 	if err := r.ctx.Err(); err != nil {
 		return fail(StepCardProof, err)
@@ -446,6 +459,7 @@ func (r *run) proveAndSign(prep *changePrep, m *changeMaker, b bindWanted, sub P
 		r.console.Err("touch the card now: the new key for the delegation %s signs", jsonset.EscapeExact(sub.Delegation))
 	}
 	var req *handoff.Request
+	r.wrote.unlisted = slotName
 	err = guardCard(func() (e error) {
 		req, e = handoff.MakeSubkeyRequest(signer, handoff.SubkeyRequest{
 			Stem: sub.Request, Subkey: subkey, Capability: sub.Capability, Primaries: []*openpgp.PrimaryKey{primary},
@@ -463,6 +477,7 @@ func (r *run) proveAndSign(prep *changePrep, m *changeMaker, b bindWanted, sub P
 	if err := m.countBy(planned, subkey.Fingerprint(), backs[0]); err != nil {
 		return fail(StepCardSign, err)
 	}
+	r.wrote.unlisted = ""
 	return req, subkey.Fingerprint(), "", nil
 }
 

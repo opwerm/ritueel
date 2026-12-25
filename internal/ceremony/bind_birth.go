@@ -17,6 +17,7 @@ import (
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/handoff"
+	"ritueel.id/ritueel/internal/history"
 	"ritueel.id/ritueel/internal/jsonset"
 	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/personalstate"
@@ -90,14 +91,20 @@ type cardBirth struct {
 	unjournaled []string
 }
 
-// findBirth is the birth of the delegation d, which has the member touch and no request, on its card: what the closed attempts of the bundle say of the slot.
-func findBirth(fsys fsx.FS, card *wanted.Card, facts *personalstate.Facts, bound map[string]bool, d *wanted.Delegation) (*cardBirth, error) {
+// findBirth is the birth of the delegation d, which has the member touch and no request, on its card: what the closed attempts of the bundle say of the
+// slot. chain are the records of the history in their order. A closed attempt with no line of its key counts only while no completed ceremony after it
+// bore a key in that place: such a birth took the slot, so a key that the attempt may have left there is gone.
+func findBirth(fsys fsx.FS, card *wanted.Card, facts *personalstate.Facts, chain []history.CeremonyInfo, bound map[string]bool, d *wanted.Delegation) (*cardBirth, error) {
 	if birthSlots[d.Capability] == "" {
 		return nil, errors.New("a card makes no key with the capability of a delegation, so no plan is made")
 	}
 	b := &cardBirth{place: card.SerialKey() + "/" + birthSlots[d.Capability]}
+	superseded, err := closedBeforeBirth(fsys, chain, b.place)
+	if err != nil {
+		return nil, err
+	}
 	seen := map[string]bool{}
-	for _, closed := range facts.Closed {
+	for i, closed := range facts.Closed {
 		planned, lines, err := closedBirths(fsys, closed.Ceremony, b.place)
 		if err != nil {
 			return nil, fmt.Errorf("the closed ceremony %s cannot be read, so what stands in a slot of a card is not known; nothing was written: %w", jsonset.EscapeExact(closed.Ceremony), err)
@@ -108,14 +115,35 @@ func findBirth(fsys fsx.FS, card *wanted.Card, facts *personalstate.Facts, bound
 				b.destroys = append(b.destroys, OldKey{Ceremony: closed.Ceremony, PublicKeySHA256: digest})
 			}
 		}
-		if planned && len(lines) == 0 {
+		if planned && len(lines) == 0 && i >= superseded {
 			b.unjournaled = append(b.unjournaled, closed.Ceremony)
 		}
 	}
 	return b, nil
 }
 
-// closedBirths reads a closed ceremony: whether its plan has a birth in place on a card, and the digests of the public keys that its journal of births
+// closedBeforeBirth is the number of closing records that stand in the chain before the last completed ceremony that bore a key in place, 0 when none did.
+// The closed attempts of the facts are in the order of these records, and no ceremony starts while an attempt is open.
+func closedBeforeBirth(fsys fsx.FS, chain []history.CeremonyInfo, place string) (int, error) {
+	closes, before := 0, 0
+	for _, c := range chain {
+		switch {
+		case c.Command == files.CommandClose:
+			closes++
+		case c.Command == files.CommandApply && c.Outcome == files.OutcomeCompleted:
+			_, lines, err := closedBirths(fsys, c.Folder, place)
+			if err != nil {
+				return 0, fmt.Errorf("the ceremony %s cannot be read, so what stands in a slot of a card is not known; nothing was written: %w", jsonset.EscapeExact(c.Folder), err)
+			}
+			if len(lines) > 0 {
+				before = closes
+			}
+		}
+	}
+	return before, nil
+}
+
+// closedBirths reads a ceremony that is closed or completed: whether its plan has a birth in place on a card, and the digests of the public keys that its journal of births
 // lists for that place. A journal that is not there, and a last line that was cut, list nothing.
 func closedBirths(fsys fsx.FS, ceremony, place string) (planned bool, digests []string, err error) {
 	dir := historyDir + "/" + ceremony + "/"

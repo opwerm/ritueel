@@ -35,6 +35,8 @@ type changeProgress struct {
 	// slots says what the slot of each birth of the plan may hold, once the births began; requests are the names of the requests whose write was tried.
 	slots    []string
 	requests []string
+	// unlisted is the slot of a new key that was asked to sign and whose signature has no line in the journal, "" when there is none.
+	unlisted string
 }
 
 // runChange is the run of a change: [run.prepareChange], and then the attempt, the look at the history ([run.lookAgain]), the make step, the journals, the
@@ -473,6 +475,9 @@ func (r *run) cardWords(w *changeProgress) string {
 		}
 		parts = append(parts, "in the "+slot+" slot of the card: "+left)
 	}
+	if w.unlisted != "" {
+		parts = append(parts, "the new key in the "+w.unlisted+" slot may have made a signature that no line of the journal lists")
+	}
 	return "; " + strings.Join(parts, "; ") + "; " + r.requestWords(w)
 }
 
@@ -528,7 +533,8 @@ func (r *run) changeGoOn(w *changeProgress) string {
 	}
 	closing += "; the same plan is never run again, and once the attempt is closed, " + again
 	if len(w.slots) > 0 {
-		closing += "; a request that stands is bound with no new key, and a half-made key on the card is named by the next plan and replaced"
+		closing += "; a request that stands is bound with no new key; a key with no request that the journal of births lists is in its slot if nothing else was put " +
+			"there: the next plan names it and a run destroys it, and a run refuses any other key in the slot"
 	}
 	switch {
 	case w.recorded:

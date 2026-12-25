@@ -52,6 +52,24 @@ type cdCard struct {
 	// unreadable makes every read of a public key answer that it is of no known kind.
 	unreadable bool
 	written    map[openpgpapp.Slot]cdWritten
+	// signs counts the signatures, and lost is the one whose answer does not arrive, 0 for none.
+	signs, lost int
+	// swap puts another key into the signature slot before its public key is read the next time.
+	swap bool
+}
+
+func (s cdSession) Sign(digest []byte) ([]byte, error) { return s.k.answer(s.Session.Sign(digest)) }
+
+func (s cdSession) Authenticate(digest []byte) ([]byte, error) {
+	return s.k.answer(s.Session.Authenticate(digest))
+}
+
+// answer loses the signature whose number is lost.
+func (k *cdCard) answer(sig []byte, err error) ([]byte, error) {
+	if k.signs++; err == nil && k.signs == k.lost {
+		return nil, openpgpapp.ErrUnexpectedData
+	}
+	return sig, err
 }
 
 type cdWritten struct {
@@ -104,6 +122,10 @@ func (s cdSession) SetTouch(slot openpgpapp.Slot, setting openpgpapp.TouchSettin
 }
 
 func (s cdSession) PublicKey(slot openpgpapp.Slot) (openpgpapp.PublicKey, error) {
+	if s.k.swap && slot == openpgpapp.SlotSignature {
+		s.k.swap = false
+		s.k.card.SetKey(openpgpcardtest.Signature, openpgpcardtest.Key{Fingerprint: [20]byte{9}, Created: time.Unix(1_700_000_000, 0)})
+	}
 	k, err := s.Session.PublicKey(slot)
 	if err == nil && s.k.unreadable {
 		return openpgpapp.PublicKey{}, openpgpapp.ErrUnexpectedData
