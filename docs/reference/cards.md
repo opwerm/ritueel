@@ -5,7 +5,7 @@ sidebar:
   order: 9
 ---
 
-*Partly built. This is the page that [record 0003](../decisions/0003-root-cards.md) leaves for the formats of the `piv` store; the code is [issue #11](https://github.com/truvity/ritueel/issues/11): the card files come with M2, the card maps with the card check (M6), and the `piv` store and the card adoption with M6. Four parts are built: the check of an attestation chain for a hand-off request, in `internal/handoff/evidence`, which `check request` runs, and `apply` for a subkey of a person's key; the maker certificates of [the attestation bundle](#the-attestation-bundle) below; the wanted card file, in `internal/wanted` and `internal/cards`: `apply` reads every card file and stops when one fails, and holds the attested serial number of a key on an OpenPGP card to the card file that the delegation names; and the commands to the OpenPGP application of a card over USB, in `internal/smartcard` (the reads, the PINs, the birth and use of a key and its attestation), which `apply` runs to make a key on a day-to-day card ([what is built](#what-is-built-for-a-day-to-day-card)). A real card (firmware 5.8.0) has answered the reads, the check and the change of the PINs, the birth and use of a key and its attestation. A whole run of `apply` has worked on one, with a test key, with touch off and with touch on. A decipher with touch on and cached has worked too ([measured 2026-12-25](../research/yubikey-openpgp-touch-and-x25519-load-2026-12-25.md)). A missed touch on an authentication and the fixed touch setting are not tried on one. No real card has done a set-up of the Admin PIN yet. The `piv` store, the card maps and the command `check cards` are not built. `apply` runs [the set-up of the Admin PIN](#setting-up-the-admin-pin), and a run that makes a key reads that PIN from the sealed file. The rows of slots are in that record and are not repeated here.*
+*Partly built. This is the page that [record 0003](../decisions/0003-root-cards.md) leaves for the formats of the `piv` store; the code is [issue #11](https://github.com/truvity/ritueel/issues/11): the card files come with M2, the card maps with the card check (M6), and the `piv` store and the card adoption with M6. Four parts are built: the check of an attestation chain for a hand-off request, in `internal/handoff/evidence`, which `check request` runs, and `apply` for a subkey of a person's key; the maker certificates of [the attestation bundle](#the-attestation-bundle) below; the wanted card file, in `internal/wanted` and `internal/cards`: `apply` reads every card file and stops when one fails, and holds the attested serial number of a key on an OpenPGP card to the card file that the delegation names; and the commands to the OpenPGP application of a card over USB, in `internal/smartcard` (the reads, the PINs, the birth and use of a key and its attestation), which `apply` runs to make a key on a day-to-day card ([what is built](#what-is-built-for-a-day-to-day-card)). A real card (firmware 5.8.0) has answered the reads, the check and the change of the PINs, the birth and use of a key and its attestation. A whole run of `apply` has worked on one, with a test key, with touch off and with touch on. A decipher with touch on and cached has worked too ([measured 2026-12-25](../research/yubikey-openpgp-touch-and-x25519-load-2026-12-25.md)). A missed touch on an authentication and the fixed touch setting are not tried on one. A set-up of the Admin PIN has worked on one too, also after a stop ([measured 2026-12-25](../research/yubikey-openpgp-card-set-up-2026-12-25.md)). The `piv` store, the card maps and the command `check cards` are not built. `apply` runs [the set-up of the Admin PIN](#setting-up-the-admin-pin), and a run that makes or loads a key reads that PIN from the sealed file. No real card has taken [a loaded key](#loading-the-encryption-key) through the command. The rows of slots are in that record and are not repeated here.*
 
 A root card is a hardware token that is used for root keys only: the root keys of the holder's bundles, each bundle in its own row, and the card's own jobs in row 1 ([record 0003](../decisions/0003-root-cards.md), rules 3 and 12). It is never also a day-to-day card, a server card or a rehearsal card. Before it holds anything, the holder sets its PIN with the maker's tool ([Prepare a root card](/guides/prepare-a-root-card/)). ritueel then adopts it, which replaces the PUK and the management key with random ones sealed in the bundle ([record 0003](../decisions/0003-root-cards.md)); it registers the card, checks it before every ceremony, and keeps the evidence that a key was born on it. A root card is used on the holder's workstation, under the four conditions of [record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md) (a touch for every signature, the number of signatures stated in the plan, no retry of a failed touch, and a check on a second device), or in the offline system, by the rules of the ceremony record ([record 0003](../decisions/0003-root-cards.md)).
 
@@ -61,7 +61,7 @@ applications: [piv]
 | `applications` | The applications of the card that this bundle uses: a list of 1 to 3 of `piv`, `openpgp` and `fido2`, none twice. |
 | `other_rows` | Optional. The rows of other bundles that this card holds, as numbers from 2 to 6, none twice, at most 5. Only a card that uses `piv` has them. A card file never holds another bundle's name. An empty list means the same as no member. |
 | `admin_pin_generation` | Optional. The generation of the card's Admin PIN: a whole number from 1. Absent means 1. |
-| `decryption_touch` | Optional. The touch setting of the decryption key: `on` or `cached`. Absent means `on`. Only a card of kind `day-to-day` or `rehearsal` that lists `openpgp` has it. `off` is refused, because the PIN alone would then decrypt. `fixed` and `cached-fixed` are refused, because only a reset changes them again. No command acts on it yet. |
+| `decryption_touch` | Optional. The touch setting of the decryption key: `on` or `cached`. Absent means `on`. Only a card of kind `day-to-day` or `rehearsal` that lists `openpgp` has it. `off` is refused, because the PIN alone would then decrypt. `fixed` and `cached-fixed` are refused, because only a reset changes them again. [The load of the encryption key](#loading-the-encryption-key) sets it. A changed value makes the load due again. |
 
 A card file also declares the rows of other bundles that the card holds, in `other_rows` ([record 0003](../decisions/0003-root-cards.md), rule 10; [a pair shared by bundles](/reference/cards/#a-pair-shared-by-bundles)). Adoption replaces the management key by a random one that needs a touch to use, sealed in the card's [sealed file](#files); nothing else is accepted for a root card (record 0003, rule 15). The one-time-code application is switched off on the root and day-to-day cards that ritueel adopts (record 0003, rule 16). The version of the slot map in force is written into every ceremony record (record 0003, rule 4).
 
@@ -203,7 +203,7 @@ Measured on 2026-11-12 with age-plugin-yubikey 0.5.1 on a YubiKey 5 with firmwar
 
 ### What is built for a day-to-day card
 
-The load of an encryption key (X25519, made in software) into the decryption slot is built in the card layer. No command uses it yet. A real card (firmware 5.8.0) took a key that it loaded, clamped and not clamped, and deciphered as the software did ([measured 2026-12-25](../research/yubikey-openpgp-touch-and-x25519-load-2026-12-25.md)). Decryption by GnuPG through the card is not tried.
+`apply` [loads the encryption key](#loading-the-encryption-key) (X25519, made in software) into the decryption slot. **No real card has taken a key through this command yet**; the tests use a model of a card. A real card (firmware 5.8.0) took a key that the card layer loaded, clamped and not clamped, and deciphered as the software did ([measured 2026-12-25](../research/yubikey-openpgp-touch-and-x25519-load-2026-12-25.md)). Decryption by GnuPG through the card is not tried.
 
 `apply` checks the one card of a ceremony that makes a key in its OpenPGP application ([the ceremony](/reference/personal-openpgp/#the-ceremony-of-a-day-to-day-subkey)). The card store is `openpgp-card`. Nothing is written before these checks pass.
 
@@ -224,6 +224,33 @@ Check 6 does not read from the card whether a PIN is still the factory one. It c
 The Admin PIN is not typed. It is read from [the sealed file](#the-sealed-file) that the record of the card's set-up names. Before the confirmation, ritueel names that file and checks its digest. It opens the file after the passphrase of the key file, and then asks for the user PIN. A card that refuses the sealed PIN was changed with another tool, set by another bundle, or reset. Then raise `admin_pin_generation` and run `apply`, which asks which PIN the card has.
 
 Check 10 comes after the key is made, so a failure stops the run after the attempt (exit code 1). It holds the attestation to the maker's certificates, the new key and the touch setting of the delegation. The attestation states no PIN rule, so none is checked. Checks 7 and 9 are for other cards.
+
+### Loading the encryption key
+
+A run that loads a card does one card and uses no main key. It needs the backup of the key and the sealed file of the card ([the ceremony](/reference/personal-openpgp/#the-load)). A card of the kind `day-to-day` with `openpgp` is due when its set-up is complete and no load of the current key with the wanted touch setting is recorded on that set-up. A test key uses `rehearsal` cards instead.
+
+Every card gets the newest key. No setting pins a card to an older one.
+
+The decryption slot decides what happens. ritueel compares the public key in the slot, not its fingerprint:
+
+| The slot | The run |
+|---|---|
+| Empty | Loads the key. |
+| Holds the current key | Sends no key; writes what differs and records the load. |
+| Holds an older key that the history says this card may hold | Overwrites it. The backup of that one key must open first. |
+| Holds anything else | Refused (`slot-occupied`); nothing is sent. |
+
+The run sets the touch setting before it sends the key, and reads the public key, the fingerprint and the setting back. Every decryption then needs a touch: with `cached`, one touch lasts 15 seconds. The card needs two tries left of its Admin PIN, which is read from the sealed file and sent once. The user PIN is not asked.
+
+A refusal of the load writes nothing to the card:
+
+| Exit code | Code | When |
+|---|---|---|
+| 3 | `slot-occupied` | The slot holds a key that the history does not know this card holds. |
+| 3 | `touch-fixed` | The touch setting of the decryption slot cannot be changed. |
+| 3 | `old-backup-unopened` | The card holds an older key and its backup does not open. The card keeps that key. |
+
+`card-unknown`, `card-held`, `firmware-old`, `pin-tries-low` and `wrong-pin` mean what they mean [above](#what-is-checked-on-a-card). The refusals of the files are [in the ceremony](/reference/personal-openpgp/#the-load).
 
 ### Every six months
 
@@ -331,9 +358,9 @@ The keys on the card still sign and decrypt with the user PIN. Nobody can make o
 
 The only way back is to reset the card's OpenPGP application. It destroys the three keys and the card data, and restores both factory PINs. PIV and FIDO2 should stay as they are; that is not yet checked. Then:
 
-1. Restore the encryption key from its backup ([record 0008](../decisions/0008-a-persons-own-key.md), rule 10).
+1. Raise `admin_pin_generation` and run `apply` until it has set the card up and [loaded the encryption key](#loading-the-encryption-key) from its backup ([record 0008](../decisions/0008-a-persons-own-key.md), rule 10).
 2. Revoke the signing and authentication subkeys, and bind new ones under new delegation names ([record 0008](../decisions/0008-a-persons-own-key.md), rule 14).
-3. Raise `admin_pin_generation`, so that the bundle sets the card up again.
+3. Commit the bundle and back it up.
 
 A card that holds real root keys is never reset (record 0003, rule 17).
 

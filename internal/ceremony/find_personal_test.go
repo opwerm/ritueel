@@ -20,8 +20,8 @@ const (
 		"  - {label: A, role: adopted, fingerprint: \"a1b2c3d4e5f60718293a4b5c6d7e8f9012345678\", valid_until: \"2029-11-26\"}\n"
 	pnCard             = "version: 1\nserial: \"1234\"\nkind: day-to-day\napplications: [openpgp]\n"
 	pnSign             = "version: 1\ntype: openpgp-subkey\nroot: openpgp\ncapability: sign\ncard: day-ana\n"
-	pnDelegationReason = "the subkeys of a card are built by a later version of ritueel; an adoption runs alone (record 0007, rule 9)"
-	pnEncryptionReason = "an encryption subkey is built by a later version of ritueel; an adoption runs alone (record 0007, rule 9)"
+	pnDelegationReason = "the subkeys of a card are made by a later run of apply in this bundle; an adoption runs alone (record 0007, rule 9)"
+	pnEncryptionReason = "an encryption subkey is made by a later run of apply in this bundle; an adoption runs alone (record 0007, rule 9)"
 )
 
 var pnNow = time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)

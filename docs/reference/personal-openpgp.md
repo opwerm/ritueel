@@ -5,7 +5,7 @@ sidebar:
   order: 15
 ---
 
-*Partly built: `ritueel new --template personal` and the readers of a person's wanted files work, and `ritueel apply` adopts a person's own OpenPGP key, with a plan and a run, a later `ritueel apply` adds subkeys to that key, made elsewhere or on a day-to-day card, and `close` settles a stopped adoption that left no root file and no trust set, and any stopped ceremony that adds subkeys; the closing of a stopped adoption that left a root file or a trust set standing, a change of the user IDs, an encryption subkey, renewal, retirement, publishing, an adoption with a cloud key store and stage two are not built. This is the page that [record 0008](../decisions/0008-a-persons-own-key.md) leaves for the details, and that record is `Accepted`. It decides the profile, how long a person's primary lives, the two stages of the key, the day-to-day subkeys and how a subkey is retired. The [hand-off contract](/reference/hand-off-contract/#openpgp-subkey) carries the signing and the authentication capability, with their test vectors. The code is [issue #18](https://github.com/truvity/ritueel/issues/18): stage one and stage two are M3. How to use the result is in [Sign git commits and tags](/guides/openpgp-sign-git/) and [Your own OpenPGP key](/guides/personal-openpgp/).*
+*Partly built: `ritueel new --template personal` and the readers of a person's wanted files work, and `ritueel apply` adopts a person's own OpenPGP key, with a plan and a run, a later `ritueel apply` adds subkeys to that key, made elsewhere or on a day-to-day card, makes the encryption key and loads it onto cards (no real card has taken one through the command), and `close` settles a stopped adoption that left no root file and no trust set, and any stopped ceremony that adds subkeys; the closing of a stopped adoption that left a root file or a trust set standing, a change of the user IDs, renewal, retirement, publishing, an adoption with a cloud key store and stage two are not built. This is the page that [record 0008](../decisions/0008-a-persons-own-key.md) leaves for the details, and that record is `Accepted`. It decides the profile, how long a person's primary lives, the two stages of the key, the day-to-day subkeys and how a subkey is retired. The [hand-off contract](/reference/hand-off-contract/#openpgp-subkey) carries the signing and the authentication capability, with their test vectors. The code is [issue #18](https://github.com/truvity/ritueel/issues/18): stage one and stage two are M3. How to use the result is in [Sign git commits and tags](/guides/openpgp-sign-git/) and [Your own OpenPGP key](/guides/personal-openpgp/).*
 
 There is no key the company issues to staff: every person uses OpenPGP as their own key ([record 0008](../decisions/0008-a-persons-own-key.md)). A person's own OpenPGP key is the same ritual as a service's subkey: a key is made in a key store and bound under a primary. Here the primary is the person's, offline in a key file, and the subkeys are born on the person's cards. ritueel runs it with the engine of the company case, with the X.509 half switched off.
 
@@ -34,6 +34,7 @@ The other wanted files of the bundle are the root file, one delegation file for 
 version: 1
 kind: openpgp
 encryption: true
+# encryption_generation: 2   # raise it for a new encryption key; absent means 1
 keys:
   - {label: A, role: adopted, fingerprint: "89abcdef0123456789abcdef0123456789abcdef", valid_until: "2029-11-26"}
 ```
@@ -72,7 +73,7 @@ The primary is the profile of [the OpenPGP primary](/reference/bundle/#the-openp
 
 The two subkeys are the subkeys of [the contract](/reference/hand-off-contract/#openpgp-subkey): ECDSA P-384, version 4, a back-signature made by the subkey, a binding of about 13 months. The signing subkey (`daily` above) has key flags `0x02`; the authentication subkey (`ssh` above) has `0x20` and serves SSH through `gpg-agent` ([the guide](/guides/openpgp-ssh-authentication/)). One set of signing and authentication subkeys is born on each day-to-day card.
 
-The encryption subkey is the exception: it is X25519, made in software, loaded onto each day-to-day card, and has a wrapped backup in the bundle, so that a lost card does not lose the mail it decrypted ([record 0008](../decisions/0008-a-persons-own-key.md)). The personal ceremony itself makes it and the primary binds it; it is not a capability of the hand-off contract. The wrapped backup's format and the command are fixed with stage one ([issue #18](https://github.com/truvity/ritueel/issues/18)). The touch setting of each key is the holder's choice, and [the guide](/guides/personal-openpgp/) says what each choice costs.
+The encryption subkey is the exception: it is X25519, made in software, loaded onto each day-to-day card, and has a wrapped backup in the bundle, so that a lost card does not lose the mail it decrypted ([record 0008](../decisions/0008-a-persons-own-key.md)). The personal ceremony itself makes it and the primary binds it; it is not a capability of the hand-off contract. [The encryption key](#the-encryption-key) says how `apply` makes and loads it. The touch setting of each key is the holder's choice, and [the guide](/guides/personal-openpgp/) says what each choice costs.
 
 ## The commands
 
@@ -81,6 +82,7 @@ The encryption subkey is the exception: it is X25519, made in software, loaded o
 | `ritueel new --template personal DIR`, then `ritueel apply --import FILE --key-dir DIR` | `new` is built: it makes the bundle folder and the starter files `ritueel.yaml` (with `kind: personal`), `want/roots/openpgp.yaml` and `want/openpgp.yaml`, and no key. `apply --plan-only --import FILE` makes the plan of the adoption of the key in the root file ([the plan of an adoption](/reference/personal-openpgp/#the-plan-of-an-adoption)). `apply --import FILE --key-dir DIR`, or `apply PLAN --import FILE --key-dir DIR`, runs it: it signs the user IDs again with the new end, makes the revocation signatures ([revocation material](/reference/revocation-material/)), keeps the key in an encrypted key file and writes the new certificate ([running a plan](/reference/personal-openpgp/#running-a-plan)). | Yes |
 | A wanted delegation file and a request of the same name, then `ritueel apply --key-dir DIR` | Built: one ceremony adds the subkey of the request, which was made elsewhere, to the adopted key ([adding a subkey](/reference/personal-openpgp/#adding-a-subkey-made-elsewhere)). | Yes |
 | A wanted delegation file for a key on a day-to-day card, then `ritueel apply` | Built, [for a delegation with `touch`](/reference/personal-openpgp/#the-plan-of-a-key-that-a-card-makes). One ceremony: the card makes the subkey of the delegation, with its capability, and its back-signature, the primary binds it, and the certificate is rebuilt. One card plugged in is used. With several, ritueel opens none, lists the USB ports and asks for `--card-port PORT` ([record 0008](../decisions/0008-a-persons-own-key.md), rule 18). It writes the request and the proof into `requests/` like any requester, and binds them in the same run. | Yes |
+| `encryption: true`, then `ritueel apply --key-dir DIR`, then `ritueel apply` with a card | Built: the first run [makes the encryption key and its backup](#the-encryption-key), the next ones load it onto one card each. | Yes |
 | An edit of the wanted user IDs, then `ritueel apply` | One ceremony: the primary certifies the new user ID, and the old user ID gets a revocation that says it is no longer valid (record 0008, rule 16). The fingerprint and all trust stay. The certificate is rebuilt. Proposed: it also makes the new user ID primary, and the file of the user IDs is open ([issue #18](https://github.com/truvity/ritueel/issues/18)). | Yes |
 
 Everything else is planned: `ritueel apply` renews the binding when it is due, 60 days before its end date; renewing the end of the primary alone is not built, and a ceremony that adds a subkey extends the primary when that subkey needs it; `status` warns at 60, 30 and 14 days for the binding, which is not built; it warns at 6 months, 3 months and 30 days before the adopted key ends, which is built ([the command](/reference/cli/#built-so-far)); and the reasons in the wanted root file and `check material` work as for a root. `check restore` is built for the adopted key ([the check](/reference/drill/#the-restore-check)).
@@ -150,7 +152,7 @@ The words before the confirmation say what happens to each slot. Confirming them
 | A line in the journal of births, for a key that was never bound | The attempt, the digest of the key, and that the key is destroyed. |
 | A planned birth for this card and slot, with no line, and no later ceremony that made a key there | A key of that attempt may be in the slot. A key there with no fingerprint of its own is destroyed. |
 
-A key that was loaded onto the card is never destroyed, whatever the plan says: ritueel imports no key. A run refuses it with `slot-occupied`.
+A key that was loaded from elsewhere into the signing or authentication slot is never destroyed, whatever the plan says: ritueel loads no key there. A run refuses it with `slot-occupied`.
 
 A certificate with no room for the new subkeys is refused with `binding-refused`, before any card is opened.
 
@@ -285,7 +287,7 @@ Proposed: the request has the name of its delegation, and nothing else joins the
 
 - a delegation that has no request and no `touch`, or whose subkey an earlier ceremony bound: its renewal and its replacement are not built;
 - a request that has no delegation of its name, or that an earlier ceremony answered;
-- the encryption subkey, and a change of the key itself.
+- the encryption key, which is [made after the subkeys](#the-encryption-key), and a change of the key itself.
 
 When nothing is left to do, `apply` says `nothing to apply` and exits 0.
 
@@ -319,6 +321,60 @@ The new end is `valid_until` of the root file, when that day covers the new subk
 | 4 | `wrong-passphrase` | The passphrase did not open the key file or the sealed file of the card, or that file is damaged. A terminal allows three tries for each file; a descriptor gives one passphrase. |
 
 A stop after the attempt was written has exit code 1 and leaves an open attempt, which `apply` refuses (`unfinished-ceremony`). `ritueel close CEREMONY --reason "<why>"` settles it wherever the run stopped. A trust set that stands is listed in the closing record and is closed: it is not trust, and its number is not used again ([the hash chain](/reference/ceremony-record/#the-hash-chain)). Then run `ritueel apply` again, in the same bundle and with the same key directory. The stopped run may have made a binding that no finished ceremony records. It is a public signature by the key over the same subkey, and the journal shows it.
+
+## The encryption key
+
+Built, and **not yet proven on a real card**: no real card has taken a key through this command. The key is X25519, made in software, and it can be copied ([record 0008](../decisions/0008-a-persons-own-key.md), rule 10). It takes two runs of `apply`, the **make** and the **load**. The make needs the main key and no card. The load needs a card and no main key.
+
+`encryption: true` in the root file asks for the key. `apply` plans, one ceremony each and in this order: a card set-up that is due, a signing or authentication subkey that is due, the make, then the load of the first due card by name. Run `apply` again after each one.
+
+### The make
+
+A make is due when there is no current key, or `encryption_generation` in the root file is above the generation of the current key. It takes `--key-dir DIR` and opens no card. It refuses `--passphrase-fd`, and it needs a terminal.
+
+The run asks for the passphrase of the key file, and then for **a passphrase of its own** for the backup, twice. That passphrase may not be the one of your key file. The run makes the key, binds it with the primary and writes [the backup](/reference/bundle/#the-backup-of-an-encryption-key). It opens the backup with the passphrase before anything public is written. No recovery key is printed on paper, so write the passphrase down apart from the bundle.
+
+The new subkey ends about 13 months after the run. **Renewal is not built.** After the end nobody can encrypt to the key, and no card is loaded with it (`key-expired`). Raise `encryption_generation` to make a new one.
+
+| Exit code | Reason | When |
+|---|---|---|
+| 1 | none | `encryption_generation` is lower than that of a key that the history holds. |
+| 3 | `encryption-keys-full` | The history holds 64 encryption keys. |
+| 3 | `backup-too-large` | The key would not fit in a backup file. |
+| 3 | `backup-missing`, `backup-wrong` | The backup of a stopped make, which this run finishes, is missing or is not that file. |
+| 4 | `passphrase-refused` | No passphrase for the new backup was accepted in three tries. |
+| 4 | `wrong-passphrase` | The passphrase did not open the backup of a stopped make. |
+
+**After a stop**, run `ritueel close CEREMONY --reason "<why>"`, then `apply`. A backup that was written is kept, and the next run finishes it with its passphrase: the same key, with a new binding. If that passphrase is lost, raise `encryption_generation`. No card has that key yet.
+
+### The load
+
+A card is due as [the cards page](/reference/cards/#loading-the-encryption-key) says. The run takes no `--key-dir` and no `--passphrase-fd`, and it needs a terminal. It takes `--card-port PORT` when several cards are connected.
+
+It checks the card with reads only, shows what the card holds, and takes the confirmation. Then it asks for the passphrase of the backup. It tries that passphrase on the other files too, and asks for one only when it does not open that file. Then it sends the Admin PIN of the sealed file once, sets the touch setting, loads the key and reads it back. The record lists no file.
+
+**Every card gets the newest key.** No setting pins a card to an older one.
+
+| Exit code | Reason | When |
+|---|---|---|
+| 2 | none | No terminal, `--passphrase-fd`, or no single card to open. |
+| 3 | `key-expired` | The current key has ended. |
+| 3 | `key-not-in-certificate` | The backup is not that of an encryption subkey of the newest certificate. |
+| 3 | `backup-missing`, `backup-wrong` | The backup of the current key is missing, or is not that file. |
+| 3 | `old-backup-unopened` | The card holds an older key and its backup does not open. Nothing is sent; the card keeps that key. |
+| 3 | `sealed-secret-missing`, `sealed-secret-wrong` | The sealed file of the card. |
+| 3 | `card-loads-full` | The history holds as many loads as ritueel reads. |
+| 4 | `wrong-passphrase` | The passphrase did not open the backup. |
+
+The refusals of the card are [on the cards page](/reference/cards/#loading-the-encryption-key).
+
+**After a stop**, the card may hold the new key, the old one or none. Run `ritueel close`, then `apply`: the new run reads the slot and completes the load. If the stopped run said that the card refused its Admin PIN, raise `admin_pin_generation` first.
+
+### Replacing the key
+
+Raise `encryption_generation` by one. `apply` makes a new key, and then loads each card, one run each. The old subkey is not revoked: senders use the newest one. The old backups stay.
+
+A card holds one decryption key. After a replacement it does not open old mail: [open the old backup in GnuPG](/guides/personal-openpgp/#open-a-backup-by-hand). That is why a load overwrites an older key only after its backup opened. To keep a card with its old key for old mail, remove its card file before the next `apply` loads it.
 
 ## Stage two: card-born primaries
 

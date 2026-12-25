@@ -5,7 +5,7 @@ sidebar:
   order: 9
 ---
 
-*Partly built: `ritueel new --template personal`, the adoption of a key you already have ([If you already have a primary](#if-you-already-have-a-primary)) and the adding of a subkey to that key, made elsewhere or on a card ([Day-to-day subkeys](#day-to-day-subkeys)), are built. The steps under Steps, which make a new primary and a subkey on a card, are the plan that `ritueel apply` will follow ([issue #18](https://github.com/truvity/ritueel/issues/18), M3 for stage one); the record behind it, [record 0008](../decisions/0008-a-persons-own-key.md), is `Accepted`: a signing subkey and an authentication subkey on each day-to-day card, an encryption subkey made in software, and a software primary replaced at most every three years. The steps below make the signing subkey; the other subkeys are in [Day-to-day subkeys](#day-to-day-subkeys). The files are in [Personal OpenPGP](/reference/personal-openpgp/). Read [the OpenPGP custody chain](/learn/chain-openpgp/) first for why a primary key and a daily subkey are two keys.*
+*Partly built: `ritueel new --template personal`, the adoption of a key you already have ([If you already have a primary](#if-you-already-have-a-primary)), the adding of a subkey to that key, made elsewhere or on a card ([Day-to-day subkeys](#day-to-day-subkeys)), and [the encryption key](#encrypted-mail) are built. No real card has taken an encryption key through ritueel yet. The steps under Steps, which make a new primary and a subkey on a card, are the plan that `ritueel apply` will follow ([issue #18](https://github.com/truvity/ritueel/issues/18), M3 for stage one); the record behind it, [record 0008](../decisions/0008-a-persons-own-key.md), is `Accepted`: a signing subkey and an authentication subkey on each day-to-day card, an encryption subkey made in software, and a software primary replaced at most every three years. The steps below make the signing subkey; the other subkeys are in [Day-to-day subkeys](#day-to-day-subkeys). The files are in [Personal OpenPGP](/reference/personal-openpgp/). Read [the OpenPGP custody chain](/learn/chain-openpgp/) first for why a primary key and a daily subkey are two keys.*
 
 You want to sign commits and releases, and maybe log in, with a key that cannot be copied off your computer, and a primary key you can lose a card without losing. The answer is two keys: a **primary key** that signs rarely and stays offline in an encrypted file, and a **daily subkey** that is born on a card and does the signing.
 
@@ -53,7 +53,7 @@ A run reads the history again right after it wrote its attempt, before the key s
 
 Built: a subkey that you made elsewhere, with its private key in a file, can be added to an adopted key. Put its request in `requests/<name>/`, beside a wanted delegation of the same name, and run `ritueel apply --key-dir DIR` with the key directory of the adoption. The steps and the refusals are in [adding a subkey made elsewhere](/reference/personal-openpgp/#adding-a-subkey-made-elsewhere).
 
-Built: a signing subkey and an authentication subkey can be made on a day-to-day card, one set per card ([the steps](#make-a-key-on-your-day-to-day-card)). Planned: an encryption subkey is made in software (X25519; the test with mail tools is not done yet) and loaded onto each card. A wrapped backup in the bundle means that a lost card does not lose the mail it decrypted. The renewal and the replacement of a subkey are not built either. The touch setting of each key is your choice; what each choice costs is written here when stage one is built ([issue #18](https://github.com/truvity/ritueel/issues/18)).
+Built: a signing subkey and an authentication subkey can be made on a day-to-day card, one set per card ([the steps](#make-a-key-on-your-day-to-day-card)). Built: an encryption key for mail ([below](#encrypted-mail)). The renewal of a subkey is not built, and neither is the replacement of a signing or authentication subkey. The touch setting of each key is your choice; what each choice costs is written here when stage one is built ([issue #18](https://github.com/truvity/ritueel/issues/18)).
 
 ## Make a key on your day-to-day card
 
@@ -92,6 +92,36 @@ You need a test bundle with its adopted key and key directory ([Drill](#drill) s
 In steps 4 and 6, with several cards connected, add `--card-port PORT`; ritueel lists the ports. If it says `card-held`, run `gpgconf --kill scdaemon` and run the command again.
 
 **If a run stops or is killed**, unplug the card first: it may stay verified until it loses power. Then run `ritueel status`, which gives the name of the ceremony, and `ritueel close NAME --reason "<why>"`. Then make a plan and run it again. A request that stands is bound with no new key, so do not rename its delegation. A half-made key on the card is named in the new plan and replaced.
+
+## Encrypted mail
+
+One encryption key serves all your day-to-day cards. It is made in software, so it can be copied. A backup of it stays in the bundle, so a lost card does not lose your old mail.
+
+**Not proven yet:** no real card has taken a key through this command, and decryption by GnuPG through the card is not tried. Use a [test key](/reference/personal-openpgp/#a-test-key) and a spare card until the first release. Renewal is not built: the key ends after about 13 months.
+
+You need an adopted key, `encryption: true` in `want/roots/openpgp.yaml`, and a card file of each card, with `applications: [openpgp]`. A card may also set `decryption_touch` to `on` (the default: a touch for every decryption) or `cached` (one touch lasts 15 seconds).
+
+1. **Set up each card**, and make any signing or authentication key that is due, as [above](#make-a-key-on-your-day-to-day-card). Result: `apply` has nothing else to do first.
+2. **Make the key.** Run `ritueel --dir DIR apply --key-dir KEYS`. No card is needed. Type the first eight characters of the digest, then the passphrase of your key file, then a new passphrase for the backup, twice. Choose another one than that of your key file. Write it down, apart from the bundle: no recovery key is printed. Result: the key is bound to your primary, and its backup is in `sealed/encryption/`.
+3. **Commit the bundle and back it up.** The backup is the only copy of the key.
+4. **Load a card.** Plug it in and run `ritueel --dir DIR apply`. Type the first eight characters, then the passphrase of the backup, and that of the card's sealed file when asked. Touch nothing. Result: the card holds the key.
+5. **Load the next card** the same way. No main key is needed. Every card gets the newest key.
+6. **Tell GnuPG.** Import the certificate of the newest trust set, then run `gpg --card-status`. Do this only after a card holds the key: senders then encrypt to it.
+
+**To replace the key**, add `encryption_generation: 2` (then 3, and so on) to the root file, and run steps 2 to 6 again. Your cards then hold the new key only. Read old mail from the old backup, as below.
+
+**If a run stops**, run `ritueel status`, then `ritueel close NAME --reason "<why>"`, then `apply` again ([the details](/reference/personal-openpgp/#the-encryption-key)).
+
+### Open a backup by hand
+
+Use this to read old mail after a replacement, or to decrypt with no card. You need `age`, `jq` and GnuPG.
+
+1. Use a throw-away GnuPG home, unless you mean to keep the key in your own: `export GNUPGHOME=$(mktemp -d)`.
+2. Import the key: `age -d sealed/encryption/<file> | jq -r .openpgp | gpg --import`. `age` asks for the passphrase of that backup.
+3. Import the certificate of the newest trust set: `gpg --import trust/<folder>/<fingerprint>.asc`.
+4. Decrypt: `gpg --decrypt message.asc`.
+
+The imported key has **no passphrase** in GnuPG. Anyone who reads that home reads your mail. Set one with `gpg --edit-key <fingerprint>` and `passwd`, or remove the home when you are done. ritueel's tests run steps 2 to 4 on an empty home with a made-up key; they do not set a passphrase. If your own home already has a card stub for this subkey, GnuPG may ask for the card: a throw-away home avoids that.
 
 ## Every year
 

@@ -15,11 +15,11 @@ import (
 const changeAdopt = "adopt"
 
 // The reasons that an adoption gives in leaves_out for what it does not build. An adoption is planned and
-// applied alone (record 0007, rule 9), and what a personal bundle wants beyond the adopted key is built by a
-// later version of ritueel.
+// applied alone (record 0007, rule 9), and what a personal bundle wants beyond the adopted key is made by a
+// later run of apply in the bundle.
 const (
-	leftOutDelegation = "the subkeys of a card are built by a later version of ritueel; an adoption runs alone (record 0007, rule 9)"
-	leftOutEncryption = "an encryption subkey is built by a later version of ritueel; an adoption runs alone (record 0007, rule 9)"
+	leftOutDelegation = "the subkeys of a card are made by a later run of apply in this bundle; an adoption runs alone (record 0007, rule 9)"
+	leftOutEncryption = "an encryption subkey is made by a later run of apply in this bundle; an adoption runs alone (record 0007, rule 9)"
 )
 
 // personalFiles are the files of a personal bundle that Find keeps beyond the settings and the root files: the
