@@ -125,14 +125,16 @@
 //
 // # The sealed file of a card's secrets
 //
-// [SealCardSecrets] and [OpenCardSecrets] keep the secrets of one card, today its OpenPGP Admin
-// PIN, in an age file with the same header and work factor as a passphrase file. Its content is
-// canonical JSON of version 1, read strictly. [CardSecretsPath] names the file in the bundle by the
-// card and the digest of the bytes, and [GenerateAdminPIN] makes a PIN. These functions read and
-// write no file. No command uses them yet. The values are byte slices that [CardSecrets.Wipe]
-// clears; the JSON step makes strings and buffers of them that this package cannot clear. The
-// content also passes through the buffer of the age reader and writer, as a key does, and this
-// package cannot clear that either.
+// [SealCardSecrets] keeps the secrets of one application of one card in an age file with the same
+// header and work factor as a passphrase file. Its content is canonical JSON, read strictly.
+// Version 1 holds the OpenPGP Admin PIN, and [OpenCardSecrets] reads it. Version 2 holds the PIV
+// PUK and management key of a root card, and [OpenPIVCardSecrets] reads it. Each reader refuses the
+// other. [CardSecretsPath] names the file in the bundle by the card and the digest of the bytes.
+// [GenerateAdminPIN], [GeneratePUK] and [GenerateManagementKey] make the secrets. These functions
+// read and write no file. No command uses version 2 yet. The values are byte slices that
+// [CardSecrets.Wipe] clears; the JSON step makes strings and buffers of them that this package
+// cannot clear. The content also passes through the buffer of the age reader and writer, as a key
+// does, and this package cannot clear that either.
 //
 // # The backup file of an encryption key
 //

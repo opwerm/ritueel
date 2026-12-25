@@ -12,12 +12,22 @@ import (
 
 // The words of the sealed content of a card's secrets.
 const (
-	// CardSecretsVersion is the one version of the content.
+	// CardSecretsVersion is the version of the content that holds the secrets of the OpenPGP
+	// application: a day-to-day or rehearsal card.
 	CardSecretsVersion = 1
+	// CardSecretsVersionPIV is the version of the content that holds the secrets of the PIV
+	// application: a root card.
+	CardSecretsVersionPIV = 2
 	// ApplicationOpenPGP is the OpenPGP application of a card.
 	ApplicationOpenPGP = "openpgp"
+	// ApplicationPIV is the PIV application of a card.
+	ApplicationPIV = "piv"
 	// SecretAdminPIN is the name of an Admin PIN.
 	SecretAdminPIN = "admin-pin"
+	// SecretPUK is the name of a PUK.
+	SecretPUK = "puk"
+	// SecretManagementKey is the name of a PIV management key. Its value is the key in hex digits.
+	SecretManagementKey = "management-key"
 	// cardSecretsType is the member type of the content.
 	cardSecretsType = "card-secrets"
 )
@@ -64,11 +74,12 @@ type CardSecrets struct {
 	// Card is the name of the card file, and Serial the serial of the card.
 	Card   string
 	Serial string
-	// Generation is the admin_pin_generation that the file was written for, from 1.
+	// Generation is the number of the set-up that the file was written for, from 1. For a
+	// day-to-day card it is the admin_pin_generation.
 	Generation int
 	// Ceremony is the name of the ceremony that wrote the file.
 	Ceremony string
-	// Secrets are the secrets of the card, no two of one application and name.
+	// Secrets are all the secrets of one application, in the order of [cardContents].
 	Secrets []CardSecret
 }
 
@@ -96,13 +107,37 @@ func (c *CardSecrets) Wipe() {
 // Format prints fixed words for every verb of the formatter.
 func (CardSecrets) Format(f fmt.State, _ rune) { _, _ = io.WriteString(f, "software.CardSecrets") }
 
-// secretForms are the secrets that version 1 knows, each with the form of its value.
-var secretForms = map[[2]string]func([]byte) bool{
-	{ApplicationOpenPGP, SecretAdminPIN}: isAdminPIN,
+// secretForm is the name of a secret and the form of its value.
+type secretForm struct {
+	name string
+	form func([]byte) bool
 }
 
-// check holds the content to the rules of the version. The errors hold fixed words only.
-func (c *CardSecrets) check() error {
+// cardContent is what the content of one application holds: its version and its secrets, each once,
+// in this order.
+type cardContent struct {
+	version int
+	secrets []secretForm
+}
+
+// cardContents are the contents that are known, by application.
+var cardContents = map[string]cardContent{
+	ApplicationOpenPGP: {CardSecretsVersion, []secretForm{{SecretAdminPIN, isAdminPIN}}},
+	ApplicationPIV:     {CardSecretsVersionPIV, []secretForm{{SecretPUK, isPUK}, {SecretManagementKey, isManagementKey}}},
+}
+
+// application is the application of the first secret, and "" when there is none.
+func (c *CardSecrets) application() string {
+	if len(c.Secrets) == 0 {
+		return ""
+	}
+	return c.Secrets[0].Application
+}
+
+// check holds the content to the rules of the content of an application. The errors hold fixed
+// words only.
+func (c *CardSecrets) check(application string) error {
+	content, known := cardContents[application]
 	switch {
 	case wanted.ValidName(c.Card) != nil:
 		return refuse(ErrSealedFile, "the card is not the name of a card file")
@@ -114,20 +149,21 @@ func (c *CardSecrets) check() error {
 		return refuse(ErrSealedFile, "the ceremony is not a name of a ceremony folder")
 	case len(c.Secrets) == 0:
 		return refuse(ErrSealedFile, "there is no secret")
+	case !known:
+		return refuse(ErrSealedFile, "the application of a secret is not known")
+	case len(c.Secrets) != len(content.secrets):
+		return refuse(ErrSealedFile, "the secrets are not all those of the application, each once")
 	}
-	seen := map[[2]string]bool{}
-	for _, s := range c.Secrets {
-		id := [2]string{s.Application, s.Name}
-		form, ok := secretForms[id]
+	for i, s := range c.Secrets {
+		want := content.secrets[i]
 		switch {
-		case !ok:
-			return refuse(ErrSealedFile, "a secret has an application and a name that are not known")
-		case seen[id]:
-			return refuse(ErrSealedFile, "a secret stands twice")
-		case !form(s.Value()):
+		case s.Application != application:
+			return refuse(ErrSealedFile, "a secret is of another application")
+		case s.Name != want.name:
+			return refuse(ErrSealedFile, "a secret has a name that is not known, or does not stand in its place")
+		case !want.form(s.Value()):
 			return refuse(ErrSealedFile, "the value of a secret is empty or not of its form")
 		}
-		seen[id] = true
 	}
 	return nil
 }
@@ -150,12 +186,14 @@ type cardSecretJSON struct {
 	Value       string `json:"value"`
 }
 
-// encode checks the content and writes its canonical JSON. The caller clears the result.
+// encode checks the content and writes its canonical JSON, in the version of the application of its
+// secrets. The caller clears the result.
 func (c *CardSecrets) encode() ([]byte, error) {
-	if err := c.check(); err != nil {
+	application := c.application()
+	if err := c.check(application); err != nil {
 		return nil, err
 	}
-	j := cardSecretsJSON{Version: CardSecretsVersion, Type: cardSecretsType, Card: c.Card, Serial: c.Serial,
+	j := cardSecretsJSON{Version: cardContents[application].version, Type: cardSecretsType, Card: c.Card, Serial: c.Serial,
 		Generation: c.Generation, Ceremony: c.Ceremony}
 	for _, s := range c.Secrets {
 		j.Secrets = append(j.Secrets, cardSecretJSON{Application: s.Application, Name: s.Name, Value: string(s.Value())})
@@ -168,11 +206,13 @@ func (c *CardSecrets) encode() ([]byte, error) {
 	return data, nil
 }
 
-// parseCardSecrets reads the content strictly: canonical JSON of version 1 with every member, no
-// other member, and the values of the forms of [CardSecrets.check].
-func parseCardSecrets(data []byte) (*CardSecrets, error) {
+// parseCardSecrets reads the content of an application strictly: canonical JSON of its version with
+// every member, no other member, and the secrets of [CardSecrets.check]. A content of another
+// application is refused.
+func parseCardSecrets(application string, data []byte) (*CardSecrets, error) {
 	var j cardSecretsJSON
-	if err := parseSealed(ErrSealedFile, data, CardSecretsVersion, maxCardSecretsContent, &j); err != nil {
+	version := int64(cardContents[application].version)
+	if err := parseSealed(ErrSealedFile, data, version, maxCardSecretsContent, &j); err != nil {
 		return nil, err
 	}
 	if j.Type != cardSecretsType {
@@ -182,7 +222,7 @@ func parseCardSecrets(data []byte) (*CardSecrets, error) {
 	for _, s := range j.Secrets {
 		c.Secrets = append(c.Secrets, NewCardSecret(s.Application, s.Name, []byte(s.Value)))
 	}
-	if err := c.check(); err != nil {
+	if err := c.check(application); err != nil {
 		c.Wipe()
 		return nil, err
 	}
@@ -217,12 +257,23 @@ func SealCardSecrets(pass []byte, c *CardSecrets) ([]byte, error) {
 	return file, nil
 }
 
-// OpenCardSecrets opens a sealed file and returns its content, which the caller wipes. check says
-// whether the content is the one that the caller expects, for example [SecretsOfCard]; it may not
-// be nil. When check refuses, the content is wiped and its error is returned. A passphrase that
-// does not open the file is an [ErrWrongPassphrase]; everything else that is wrong with the file
-// is an [ErrSealedFile]. Opening spends no try of a card.
+// OpenCardSecrets opens a sealed file of the secrets of the OpenPGP application and returns its
+// content, which the caller wipes. check says whether the content is the one that the caller
+// expects, for example [SecretsOfCard]; it may not be nil. When check refuses, the content is wiped
+// and its error is returned. A passphrase that does not open the file is an [ErrWrongPassphrase];
+// everything else that is wrong with the file is an [ErrSealedFile], also a content of another
+// application. Opening spends no try of a card.
 func OpenCardSecrets(pass, file []byte, check func(*CardSecrets) error) (*CardSecrets, error) {
+	return openCardSecrets(ApplicationOpenPGP, pass, file, check)
+}
+
+// OpenPIVCardSecrets is [OpenCardSecrets] for the secrets of the PIV application of a root card.
+func OpenPIVCardSecrets(pass, file []byte, check func(*CardSecrets) error) (*CardSecrets, error) {
+	return openCardSecrets(ApplicationPIV, pass, file, check)
+}
+
+// openCardSecrets opens a sealed file that must hold the content of the application.
+func openCardSecrets(application string, pass, file []byte, check func(*CardSecrets) error) (*CardSecrets, error) {
 	if check == nil {
 		return nil, refuse(ErrParams, "there is no check of the content")
 	}
@@ -235,7 +286,7 @@ func OpenCardSecrets(pass, file []byte, check func(*CardSecrets) error) (*CardSe
 	}
 	defer clear(data[:cap(data)])
 	// The reader of the content refuses one that is longer than maxCardSecretsContent.
-	c, err := parseCardSecrets(data)
+	c, err := parseCardSecrets(application, data)
 	if err != nil {
 		return nil, err
 	}
@@ -263,9 +314,10 @@ func SameCardSecrets(a, b *CardSecrets) bool {
 	return same
 }
 
-// SecretsOfCard is the check of [OpenCardSecrets] for the card file of a name, a serial and a
-// generation of its Admin PIN: the content names that card, a serial of the same number and that
-// generation. The files of earlier set-ups stay in the bundle, and their PIN would cost a try.
+// SecretsOfCard is the check of [OpenCardSecrets] and [OpenPIVCardSecrets] for the card file of a
+// name, a serial and a generation of its set-up: the content names that card, a serial of the same
+// number and that generation. The files of earlier set-ups stay in the bundle, and their secrets
+// would cost a try.
 func SecretsOfCard(card, serial string, generation int) func(*CardSecrets) error {
 	return func(c *CardSecrets) error {
 		if c.Card != card {
