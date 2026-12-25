@@ -204,7 +204,7 @@ func TestTheOlderKeysThatACardMayHold(t *testing.T) {
 		for _, n := range want {
 			keys = append(keys, n.key(1))
 		}
-		if got := b.read().OlderOf("daily", serial); !slices.Equal(got, keys) {
+		if got := b.read().OlderOf(serial); !slices.Equal(got, keys) {
 			t.Errorf("serial %s: %+v, want backups %v", serial, got, want)
 		}
 	}
@@ -223,6 +223,11 @@ func TestTheOlderKeysThatACardMayHold(t *testing.T) {
 	older("123", 2, 1) // the order is that of the keys, and each stands once
 	b.made(ekRun{n: 4})
 	older("123", 2, 1) // a key that no load named is not one that the card may hold
+	// the card file got another name: the serial is the same card, so its loads under both names count
+	b.completed(suRun{file: suFile{"spare", 1}})
+	b.loaded(ekLoad{card: "spare", key: ekBackup(3).key(1)})
+	older("123", 3, 2, 1)
+	older("0123", 3, 2, 1)
 }
 
 func (b *ekBundle) loaded(l ekLoad) {

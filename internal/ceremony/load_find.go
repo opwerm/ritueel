@@ -72,7 +72,7 @@ func dueLoads(cardFiles []*wanted.Card, facts *personalstate.Facts, test bool) (
 		if ok && loaded.Key.Fingerprint == key.Fingerprint && loaded.SetupGeneration == sealed.Current.Generation && loaded.Touch == c.DecryptionTouch {
 			continue
 		}
-		due = append(due, dueLoad{card: c, generation: sealed.Current.Generation, touch: c.DecryptionTouch, key: key, replaces: facts.OlderOf(c.Name, c.Serial)})
+		due = append(due, dueLoad{card: c, generation: sealed.Current.Generation, touch: c.DecryptionTouch, key: key, replaces: facts.OlderOf(c.Serial)})
 	}
 	return due, nil
 }

@@ -11,6 +11,7 @@ import (
 
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/fsx"
+	"ritueel.id/ritueel/internal/wanted"
 )
 
 // EncryptionKey is an encryption key of the person, as a record lists its backup.
@@ -59,11 +60,11 @@ func (f *Facts) LoadedOf(name, serial string) (CardLoaded, bool) {
 	return l, ok
 }
 
-// OlderOf returns the encryption keys other than the current one that a completed or a stopped load of the card with the name and the serial named,
-// across its set-ups, the newest first and each once: the card may hold one of them.
-func (f *Facts) OlderOf(name, serial string) []files.LoadKey {
+// OlderOf returns the encryption keys other than the current one that a completed or a stopped load of the card with the serial named, under any name of
+// its card file and across its set-ups, the newest first and each once: the card may hold one of them. A serial is one card, whatever its file is called.
+func (f *Facts) OlderOf(serial string) []files.LoadKey {
 	var out []files.LoadKey
-	for _, k := range f.named[cardIDOf(name, serial)] {
+	for _, k := range f.named[wanted.SerialKey(serial)] {
 		if c := f.Encryption.Current; c == nil || k.Fingerprint != c.Fingerprint {
 			out = append(out, k)
 		}
@@ -109,8 +110,8 @@ type keyWalk struct {
 	made, waiting map[files.FileRef]*EncryptionKey
 	// order is the place of each backup of made among the completed makes, the first one 1.
 	order map[files.FileRef]int
-	// named are the backups that a completed or a stopped load of each card named as the key that it loads.
-	named map[CardID]map[files.FileRef]files.LoadKey
+	// named are the backups that a completed or a stopped load of each serial named as the key that it loads.
+	named map[string]map[files.FileRef]files.LoadKey
 	// listed are the paths that any record listed.
 	listed map[string]bool
 }
@@ -118,12 +119,13 @@ type keyWalk struct {
 func newKeyWalk() *keyWalk {
 	return &keyWalk{
 		made: map[files.FileRef]*EncryptionKey{}, waiting: map[files.FileRef]*EncryptionKey{}, listed: map[string]bool{},
-		order: map[files.FileRef]int{}, named: map[CardID]map[files.FileRef]files.LoadKey{},
+		order: map[files.FileRef]int{}, named: map[string]map[files.FileRef]files.LoadKey{},
 	}
 }
 
-// name holds that a load of the card named the key.
-func (w *keyWalk) name(id CardID, key files.LoadKey) {
+// name holds that a load of the card with the serial named the key.
+func (w *keyWalk) name(serial string, key files.LoadKey) {
+	id := wanted.SerialKey(serial)
 	if w.named[id] == nil {
 		w.named[id] = map[files.FileRef]files.LoadKey{}
 	}
@@ -146,18 +148,18 @@ func (w *keyWalk) closedLoad(fsys fsx.FS, rec *files.Record) error {
 	}
 	if l := plan.CardLoad; l != nil {
 		if m := w.made[l.Key.Sealed]; m != nil && m.Generation == l.Key.Generation {
-			w.name(cardIDOf(l.Card, l.Serial), l.Key)
+			w.name(l.Serial, l.Key)
 		}
 	}
 	return nil
 }
 
 // namedKeys are the keys that the loads of each card named, the newest first.
-func (w *keyWalk) namedKeys() map[CardID][]files.LoadKey {
+func (w *keyWalk) namedKeys() map[string][]files.LoadKey {
 	if len(w.named) == 0 {
 		return nil
 	}
-	out := map[CardID][]files.LoadKey{}
+	out := map[string][]files.LoadKey{}
 	for id, keys := range w.named {
 		list := slices.Collect(maps.Values(keys))
 		slices.SortFunc(list, func(a, b files.LoadKey) int { return cmp.Compare(w.order[b.Sealed], w.order[a.Sealed]) })
@@ -290,6 +292,6 @@ func (w *keyWalk) load(fsys fsx.FS, folder string, rec *files.Record) (*files.Ca
 			return nil, fault(StageFiles, ErrLoadNotABackup, "%s", ErrLoadNotABackup)
 		}
 	}
-	w.name(cardIDOf(l.Card, l.Serial), l.Key)
+	w.name(l.Serial, l.Key)
 	return l, nil
 }

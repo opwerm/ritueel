@@ -374,7 +374,7 @@ The refusals of the card are [on the cards page](/reference/cards/#loading-the-e
 
 Raise `encryption_generation` by one. `apply` makes a new key, and then loads each card, one run each. The old subkey is not revoked: senders use the newest one. The old backups stay.
 
-A card holds one decryption key. After a replacement it does not open old mail: [open the old backup in GnuPG](/guides/personal-openpgp/#open-a-backup-by-hand). That is why a load overwrites an older key only after its backup opened. To keep a card with its old key for old mail, remove its card file before the next `apply` loads it.
+A card holds one decryption key. After a replacement it does not open old mail: [open the old backup in GnuPG](/guides/personal-openpgp/#open-a-backup-by-hand). That is why a load overwrites an older key only after its backup opened. Every card that has a card file gets the newest key. Read old mail with the old backup.
 
 ## Stage two: card-born primaries
 

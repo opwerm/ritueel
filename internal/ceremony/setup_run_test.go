@@ -759,7 +759,9 @@ func TestASetUpRunThatFinishesAndTheCardHasNeitherPIN(t *testing.T) {
 // The way out that a text gives when the card has too few tries.
 const (
 	suWayBack  = "the right Admin PIN used once with another tool (gpg or ykman) gives them back"
-	suWayReset = "only a reset of the card's OpenPGP application helps"
+	suWayReset = "only a reset of the card's OpenPGP application helps, and ritueel does neither of the two; " +
+		"if you reset it, it erases every OpenPGP key of the card, the signing and authentication keys too; " +
+		"after it, raise admin_pin_generation in the card file before the next apply"
 )
 
 func TestASetUpRunThatFinishesAndLosesTheCardSaysWhatBecameOfTheTries(t *testing.T) {

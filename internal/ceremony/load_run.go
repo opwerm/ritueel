@@ -281,7 +281,8 @@ func (s *loadRun) readBackup(f files.FileRef) ([]byte, error) {
 func oldUnopened(path, why string) error {
 	return refused(ReasonOldBackupUnopened,
 		"the old backup %s %s, and the card holds its key, which reads the old mail: nothing was sent to the card, and this card then keeps the old key; "+
-			"take the file from an earlier commit or a copy of the bundle, or reset the card's OpenPGP application, or use a new card", jsonset.EscapeExact(path), why)
+			"keep this card as it is, it is what still reads the old mail; take the file from an earlier commit or a copy of the bundle, or load another card",
+		jsonset.EscapeExact(path), why)
 }
 
 // readFiles reads the sealed files of the run before the card is opened.
@@ -336,7 +337,8 @@ func loadCardError(err error) error {
 	switch {
 	case errors.Is(err, openpgpapp.ErrSlotOccupied):
 		return refused(ReasonSlotOccupied, "the decryption slot of the card holds a key that the history does not know it holds, and it was not replaced: "+
-			"take that key off the card yourself (a reset of the OpenPGP application erases it), or use another card")
+			"use another card; keep this card as it is, for this key may be the only one that reads your old mail; "+
+			"if you reset its OpenPGP application all the same, %s", resetWarning)
 	case errors.Is(err, daycard.ErrTouchFixed):
 		return refused(ReasonTouchFixed, "the touch setting of the decryption slot of the card is fixed, and ritueel loads no key there")
 	}

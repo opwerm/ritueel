@@ -91,7 +91,7 @@ You need a test bundle with its adopted key and key directory ([Drill](#drill) s
 
 In steps 4 and 6, with several cards connected, add `--card-port PORT`; ritueel lists the ports. If it says `card-held`, run `gpgconf --kill scdaemon` and run the command again.
 
-**If a run stops or is killed**, unplug the card first: it may stay verified until it loses power. Then run `ritueel status`, which gives the name of the ceremony, and `ritueel close NAME --reason "<why>"`. Then make a plan and run it again. A request that stands is bound with no new key, so do not rename its delegation. A half-made key on the card is named in the new plan and replaced.
+**If a run stops or is killed**, unplug the card first: it may stay verified until it loses power. Then run `ritueel status`, which gives the name of the ceremony, and `ritueel close NAME --reason "<why>"`. Then make a plan and run it again. If the run said that the card refused its Admin PIN, raise `admin_pin_generation` in the card file before that. A request that stands is bound with no new key, so do not rename its delegation. A half-made key on the card is named in the new plan and replaced.
 
 ## Encrypted mail
 
@@ -100,6 +100,8 @@ One encryption key serves all your day-to-day cards. It is made in software, so 
 **Not proven yet:** no real card has taken a key through this command, and decryption by GnuPG through the card is not tried. Use a [test key](/reference/personal-openpgp/#a-test-key) and a spare card until the first release. Renewal is not built: the key ends after about 13 months.
 
 You need an adopted key, `encryption: true` in `want/roots/openpgp.yaml`, and a card file of each card, with `applications: [openpgp]`. A card may also set `decryption_touch` to `on` (the default: a touch for every decryption) or `cached` (one touch lasts 15 seconds).
+
+**The decryption slot of each card must be empty before its first load.** Plug the card in and run `gpg --card-status`: the line `Encryption key` says `[none]`. Then run `gpgconf --kill scdaemon`. A key there may be your own older encryption key, moved there by GnuPG. It may be the only copy that reads your old mail. ritueel refuses such a card (`slot-occupied`) and does not overwrite it: keep it as it is, and use another card.
 
 1. **Set up each card**, and make any signing or authentication key that is due, as [above](#make-a-key-on-your-day-to-day-card). Result: `apply` has nothing else to do first.
 2. **Make the key.** Run `ritueel --dir DIR apply --key-dir KEYS`. No card is needed. Type the first eight characters of the digest, then the passphrase of your key file, then a new passphrase for the backup, twice. Choose another one than that of your key file. Write it down, apart from the bundle: no recovery key is printed. Result: the key is bound to your primary, and its backup is in `sealed/encryption/`.
@@ -110,7 +112,7 @@ You need an adopted key, `encryption: true` in `want/roots/openpgp.yaml`, and a 
 
 **To replace the key**, add `encryption_generation: 2` (then 3, and so on) to the root file, and run steps 2 to 6 again. Your cards then hold the new key only. Read old mail from the old backup, as below.
 
-**If a run stops**, run `ritueel status`, then `ritueel close NAME --reason "<why>"`, then `apply` again ([the details](/reference/personal-openpgp/#the-encryption-key)).
+**If a run stops**, run `ritueel status`, then `ritueel close NAME --reason "<why>"`, then `apply` again ([the details](/reference/personal-openpgp/#the-encryption-key)). If the run said that the card refused its Admin PIN, do not simply run `apply` again. First raise `admin_pin_generation` in the card file: otherwise the next run sends the same PIN and spends a try.
 
 ### Open a backup by hand
 
