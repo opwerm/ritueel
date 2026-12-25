@@ -40,10 +40,14 @@ func (ck *checker) encryptionRecord(folder string, rec *files.Record) error {
 		if len(backups) > 0 {
 			why, err = ck.closedMake(rec, backups)
 		}
-		if why == "" && err == nil && other {
+		if why == "" && err == nil {
 			var cp closedPlan
 			cp, err = ck.planOfClosed(rec.Closes.Ceremony, rec.Closes.AttemptSHA256)
-			if err == nil && cp.load != nil {
+			switch {
+			case err != nil || cp.load == nil:
+			case cp.why != "":
+				why = "the ceremony it closed is a load of an encryption key, and " + cp.why
+			case other:
 				why = "it lists a file, and the ceremony it closed is a load of an encryption key, which writes none"
 			}
 		}

@@ -154,6 +154,7 @@ type closedPlan struct {
 	// setup is the member card_setup of the plan, nil when it is not the plan of a set-up.
 	setup *files.CardSetup
 	// made is the member encryption_key of the plan and load its member card_load, each nil for every other plan.
+	// load is also set beside why, when the attempt of a load names a root.
 	made *files.EncryptionKey
 	load *files.CardLoad
 	why  string
@@ -1249,6 +1250,9 @@ func (ck *checker) readPlanOfClosed(c, attemptDigest string) (closedPlan, error)
 		return closedPlan{why: "its attempt names a root, and a set-up uses none"}, nil
 	case p.EncryptionKey != nil && files.CheckMakeAttempt(a, p) != nil:
 		return closedPlan{why: "its attempt does not name the root of its plan"}, nil
+	case p.CardLoad != nil && files.CheckLoadAttempt(a) != nil:
+		// load stays: a closed load with this is a finding even when its closing record lists nothing.
+		return closedPlan{load: p.CardLoad, why: "its attempt names a root, and a load uses none"}, nil
 	}
 	if p.TrustSequence != nil {
 		cp.sequence = *p.TrustSequence

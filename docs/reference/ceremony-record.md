@@ -136,14 +136,6 @@ The plan of a later ceremony in which a card makes a key has these differences (
 The change word `bind-subkey` and the member `bindings` with its members are proposed ([#18](https://github.com/truvity/ritueel/issues/18)), and are built as proposed. The plan has no member `requests` yet; the [ceremony record](/reference/ceremony-record/#the-requests) of such a ceremony has one.
 :::
 
-### The encryption key of a person
-
-Two ceremonies handle the encryption key (record 0008, rule 10). The shapes below are read and checked, but no command makes them yet.
-
-**The make** has one change, `make-encryption-key`, with the object `<root name>/encryption`. Its plan has `root`, `base_sequence`, `trust_sequence`, `signatures` and the member `encryption_key`: `{ "label", "fingerprint", "certificate_sha256", "generation", "algorithm", "kdf", "created", "ends", "extension", "writes", "finishes" }`. `fingerprint` is that of the primary. `algorithm` is `ECDH Curve25519` and `kdf` is `SHA-256 AES-128`. `generation` is the `encryption_generation` that the key is made for. `extension` is there only when the ceremony extends the key, and `finishes`, `{ "path", "sha256" }`, only when it finishes the backup of a stopped make. `signatures` holds the `primary-self-signature` entries of an extension, if any, and then one `subkey-binding` with `derived` true. The plan has no `births`, `touches`, `requests`, `adoption` or `bindings`. The attempt names the root, and `births.jsonl` stays empty. A completed record lists the files of the trust set and one backup, `sealed/encryption/<fingerprint of the subkey>-<first 8 characters of the file's SHA-256>.age`. The closing record of a stopped make may list its backup.
-
-**The load** puts the key on one card. It has one change, `load-encryption-key`, with the object `cards/<name>`. Its plan has the member `card_load`: `{ "card", "serial", "generation", "touch", "key", "replaces" }`. `generation` is that of the set-up of the card, and `touch` is `on` or `cached`. `key`, and `replaces` when the card holds an older key, are `{ "fingerprint", "generation", "sealed" }`: the subkey, the generation that it was made for and its backup. The plan has no `root`, `signatures`, `births`, `touches` or `trust_sequence`, and the attempt names no root. Both journals stay empty. The record lists no artifact.
-
 Each member of `signatures`:
 
 | Member | Meaning |
@@ -161,6 +153,14 @@ Each member of `signatures`:
 `tbs_sha256` is what makes the plan exact: two machines that build the same plan from the same bundle compute the same bytes to sign, and the check of 0005 rule 12 compares each artifact with it.
 
 **A key that is born in the ceremony is the exception** (0005 rule 8). The first `apply` and each added root key make keys, and a signature that covers a new key (its root certificate, its primary's self-signature and revocation signatures, a vouching signature, a cross-certificate, the root list that holds its pin) cannot have its bytes fixed before the key exists. The plan lists such a signature with `derived` set to true and without `tbs_sha256` (and without `key` when the new key signs itself), and lists the keys to be born in `births`: for each, `{ "label", "purpose", "store", "place", "creation_time" }`, where `place` is the card's serial and slot, the Region, or, for a software key, its purpose name such as `x509-root-a`, and `creation_time` is the OpenPGP creation time drawn here. The check of 0005 rule 12 tests every derived artifact against the profile and the key that was born, with code that did not sign it, and the ceremony record carries the digests that the plan could not. For such a key the plan fixes everything else (0005 rule 8): the key store, the serial and slot or the Region, the algorithm, the OpenPGP creation time, the serials, the validity and the touches. The plan of the first `apply` has every signature derived.
+
+### The encryption key of a person
+
+Two ceremonies handle the encryption key (record 0008, rule 10). The shapes below are read and checked, but no command makes them yet.
+
+**The make** has one change, `make-encryption-key`, with the object `<root name>/encryption`. Its plan has `root`, `base_sequence`, `trust_sequence`, `signatures` and the member `encryption_key`: `{ "label", "fingerprint", "certificate_sha256", "generation", "algorithm", "kdf", "created", "ends", "extension", "writes", "finishes" }`. `fingerprint` is that of the primary. `algorithm` is `ECDH Curve25519` and `kdf` is `SHA-256 AES-128`. `generation` is the `encryption_generation` that the key is made for. `extension` is there only when the ceremony extends the key, and `finishes`, `{ "path", "sha256" }`, only when it finishes the backup of a stopped make. `signatures` holds the `primary-self-signature` entries of an extension, if any, and then one `subkey-binding` with `derived` true. The plan has no `births`, `touches`, `requests`, `adoption` or `bindings`. The attempt names the root, and `births.jsonl` stays empty. A completed record lists the files of the trust set and one backup, `sealed/encryption/<fingerprint of the subkey>-<first 8 characters of the file's SHA-256>.age`. The closing record of a stopped make may list its backup.
+
+**The load** puts the key on one card. It has one change, `load-encryption-key`, with the object `cards/<name>`. Its plan has the member `card_load`: `{ "card", "serial", "generation", "touch", "key", "replaces" }`. `generation` is that of the set-up of the card, and `touch` is `on` or `cached`. `key`, and `replaces` when the card holds an older key, are `{ "fingerprint", "generation", "sealed" }`: the subkey, the generation that it was made for and its backup. The plan has no `root`, `signatures`, `births`, `touches` or `trust_sequence`, and the attempt names no root. Both journals stay empty. The record lists no artifact.
 
 ### The plan digest and the confirmation
 

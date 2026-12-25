@@ -71,6 +71,8 @@ func TestThePlanOfASetUpRefuses(t *testing.T) {
 		"requests":         set("requests", []any{}),
 		"adoption":         set("adoption", map[string]any{}),
 		"bindings":         set("bindings", map[string]any{}),
+		"encryption_key":   set("encryption_key", makePlanDoc()["encryption_key"]),
+		"card_load":        set("card_load", loadPlanDoc()["card_load"]),
 		"no card_setup":    without("card_setup"),
 		"no applies":       without("applies"),
 		"another change":   set("applies", []any{change("adopt", "cards/daily")}),
