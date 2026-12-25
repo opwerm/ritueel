@@ -43,10 +43,11 @@ const nothingToApply = "nothing to apply\n"
 // the person (the first eight characters of the plan digest, typed at a terminal) or of a script
 // (--confirm and the whole digest); apply PLAN runs a plan that --plan-only made. A later ceremony whose plan has a card
 // make a key opens the card (--card-port names its USB port when several are connected), reads its Admin PIN from its sealed file and asks for its
-// user PIN at a terminal.
+// user PIN at a terminal. The make of an encryption key opens the key file, asks for the passphrase of the backup at a terminal and opens no card.
+// The load of an encryption key opens a card and the backup, with no key directory, and asks for the passphrases at a terminal.
 var applySpec = spec{
 	name:      "apply",
-	usage:     "make the plan of the first apply of a test root, of the adoption of a person's own key, of the subkeys that a later ceremony binds under it, or of the set-up of a card, and stop, or run it (PLAN is a saved plan); a run that uses a card asks for its secrets at a terminal",
+	usage:     "make the plan of the first apply of a test root, of the adoption of a person's own key, of the subkeys that a later ceremony binds under it, of the set-up of a card, or of the making of an encryption key or its load onto a card, and stop, or run it (PLAN is a saved plan); a run that uses a card or a backup asks for its secrets at a terminal",
 	argsUsage: "--plan-only [--import FILE] [--key-dir DIR] | [--key-dir DIR] [--import FILE] [--confirm DIGEST] [--passphrase-fd N] [--card-port PORT] [PLAN]",
 	flags:     applyFlags,
 	run:       runApply,
@@ -55,11 +56,11 @@ var applySpec = spec{
 func applyFlags() []ucli.Flag {
 	return []ucli.Flag{
 		&ucli.BoolFlag{Name: flagPlanOnly, Usage: "write the plan (history/CEREMONY/plan.json) and stop"},
-		&ucli.StringFlag{Name: flagKeyDir, Usage: "the folder `DIR` for the key files, outside the bundle and its work tree; it must exist and not have been used: no folder test-only-keys, no removal authorisation and no key file; for a later ceremony of a personal bundle it is the key directory of the adoption, or a copy of it, and it is only read; a run needs it, except the set-up of a card, which opens no key file"},
+		&ucli.StringFlag{Name: flagKeyDir, Usage: "the folder `DIR` for the key files, outside the bundle and its work tree; it must exist and not have been used: no folder test-only-keys, no removal authorisation and no key file; for a later ceremony of a personal bundle it is the key directory of the adoption, or a copy of it, and it is only read; a run needs it, except the set-up of a card and the load of an encryption key, which open no key file"},
 		&ucli.StringFlag{Name: flagImport, Usage: "the exported secret key `FILE` of the person's own OpenPGP key, for a personal bundle, in the plan and in the run: the plan reads its public facts only and asks for no passphrase; the run reads it again, asks for its passphrase if it is protected, keeps the key in a new encrypted key file, and never changes the file; its name and place are recorded nowhere"},
-		&ucli.StringFlag{Name: flagPassphraseFD, Usage: "the descriptor number `N` that gives the passphrases to a script: for an adoption two lines, the passphrase of the exported file (empty when it is not protected) and the new passphrase of the key file, and for a later ceremony one line, the passphrase of the key file, which is also tried on the sealed file of a card that makes a key; it is read once and cannot be asked again; 0 is standard input and needs --confirm; without it the passphrases are typed at a terminal"},
+		&ucli.StringFlag{Name: flagPassphraseFD, Usage: "the descriptor number `N` that gives the passphrases to a script: for an adoption two lines, the passphrase of the exported file (empty when it is not protected) and the new passphrase of the key file, and for a later ceremony one line, the passphrase of the key file, which is also tried on the sealed file of a card that makes a key; it is read once and cannot be asked again; 0 is standard input and needs --confirm; without it the passphrases are typed at a terminal; a run that sets up a card, or makes or loads an encryption key, does not take it"},
 		&ucli.StringFlag{Name: flagConfirm, Usage: "confirm the plan from a script: the whole plan `DIGEST`, 64 lower-case hexadecimal digits; without it the person types the first eight characters at a terminal"},
-		&ucli.StringFlag{Name: flagCardPort, Usage: "the USB `PORT` of the card, for a run that makes a key on a card or sets one up; leave it out when one card is connected; a run that makes a key reads the Admin PIN from the sealed file of the card and asks for the user PIN at a terminal"},
+		&ucli.StringFlag{Name: flagCardPort, Usage: "the USB `PORT` of the card, for a run that makes a key on a card, sets one up or loads a key onto it; leave it out when one card is connected; a run that makes a key reads the Admin PIN from the sealed file of the card and asks for the user PIN at a terminal"},
 	}
 }
 
@@ -69,8 +70,8 @@ func applyFlags() []ucli.Flag {
 // the path of a saved plan inside the bundle), shows it, asks for the confirmation and calls
 // ceremony.Run. The usage errors come first, in the order of the page: a flag given twice, more than one argument, --plan-only
 // with a PLAN, --confirm, --passphrase-fd or --card-port with --plan-only, an empty --card-port, a PLAN that is
-// not history/CEREMONY/plan.json. A run with no --key-dir is one too: the set-up of a card needs none, so in a personal bundle it is judged once the
-// plan is known.
+// not history/CEREMONY/plan.json. A run with no --key-dir is one too: the set-up of a card and the load of an encryption key need none, so in a
+// personal bundle it is judged once the plan is known.
 // Every line a person reads goes through one ceremony.Console.
 func runApply(ctx context.Context, c *Call) (*Result, error) {
 	// A flag that is given twice is a usage error and nothing is read: the library keeps the last value,
@@ -147,7 +148,7 @@ func runIn(ctx context.Context, c *Call, dir string, saved bool) (*Result, error
 	if c.FlagSet(flagConfirm) {
 		in.Confirm = ceremony.Confirm{Flag: true, Digest: c.FlagString(flagConfirm)}
 	}
-	// A card is set up in a personal bundle only. A folder that is no bundle, or a bundle that is not personal, lacks the flag before anything else is
+	// A card is set up or loaded in a personal bundle only. A folder that is no bundle, or a bundle that is not personal, lacks the flag before anything else is
 	// judged. A ritueel.yaml that cannot be read or is refused is said as what it is.
 	if noKeyDir {
 		settings, err := wanted.LoadSettings(w.FS)
@@ -172,14 +173,28 @@ func runIn(ctx context.Context, c *Call, dir string, saved bool) (*Result, error
 	changes := (saved && in.Plan.ChangesKey()) || (!saved && found.Adopted())
 	makes := (saved && in.Plan.MakesKeys()) || (!saved && found.MakesKeys())
 	setsUp := (saved && in.Plan.SetsUp()) || (!saved && found.SetsUp())
-	// Only the set-up of a card opens no key file, so only its plan says whether the folder is needed.
-	if !setsUp && noKeyDir {
+	loads := (saved && in.Plan.Loads()) || (!saved && found.LoadsCard())
+	// Only the set-up of a card and the load of an encryption key open no key file, so only the plan says whether the folder is needed.
+	if !setsUp && !loads && noKeyDir {
 		return nil, UsageError{Msg: needsKeyDir}
 	}
-	if !makes && !setsUp && c.FlagSet(flagCardPort) {
+	if !makes && !setsUp && !loads && c.FlagSet(flagCardPort) {
 		return nil, UsageError{Msg: "--card-port names the port of a card that makes a key, and this apply makes no key on a card: leave the flag out"}
 	}
 	switch {
+	case loads && c.FlagSet(flagImport):
+		return nil, UsageError{Msg: importAlreadyAdopted}
+	case loads:
+		in.KeyDir, in.BundleDir = "", ""
+		if err := loadRunIn(c, &in); err != nil {
+			return nil, err
+		}
+		if !saved {
+			if in.Plan, err = ceremony.MakeLoadPlan(found, env); err != nil {
+				return nil, applyError(err)
+			}
+			in.Wanted = found.Wanted
+		}
 	case setsUp && c.FlagSet(flagImport):
 		return nil, UsageError{Msg: importAlreadyAdopted}
 	case setsUp:
@@ -275,6 +290,14 @@ func nothingWithNotes(found *ceremony.Found) string {
 // passphrase that the run asks for, the one of the key file of the adopted key. For a plan with births (makes) it gives the run the way to open the card and to
 // ask for its user PIN ([cardInputs]). The function that it returns closes the descriptor of --passphrase-fd; the caller calls it on every path out.
 func changeRunIn(ctx context.Context, c *Call, found *ceremony.Found, in *ceremony.RunIn, env ceremony.Env, makes bool) (func(), error) {
+	// The make of an encryption key asks for the passphrase of its backup at a terminal, so it is judged before anything is read.
+	encrypts := (found == nil && in.Plan.MakesEncryptionKey()) || found.MakesEncryptionKey()
+	switch {
+	case encrypts && c.FlagSet(flagPassphraseFD):
+		return nil, UsageError{Msg: makeNoDescriptor}
+	case encrypts && !terminalOf(c).IsTerminal():
+		return nil, UsageError{Msg: makeNoTerminal}
+	}
 	var pins *prompt.Source
 	if makes {
 		var err error
@@ -293,7 +316,7 @@ func changeRunIn(ctx context.Context, c *Call, found *ceremony.Found, in *ceremo
 	}
 	in.Change = changeInputs(c)
 	if found != nil {
-		plan, err := ceremony.MakeBindingPlan(ctx, found, in.Change, env)
+		plan, err := changePlan(ctx, found, in.Change, env)
 		if err != nil {
 			clean()
 			return nil, err
@@ -311,7 +334,18 @@ func changeRunIn(ctx context.Context, c *Call, found *ceremony.Found, in *ceremo
 		}
 	}
 	in.Passphrases, in.PassphrasesAgain = src, true
+	if encrypts {
+		in.Encryption = ceremony.EncryptionIn{Prompts: backupPrompts{src: src}}
+	}
 	return clean, nil
+}
+
+// changePlan is the plan of a change of the adopted key: of the make of an encryption key, or of the subkeys that are bound.
+func changePlan(ctx context.Context, found *ceremony.Found, in ceremony.ChangeInputs, env ceremony.Env) (*ceremony.PlanOut, error) {
+	if found.MakesEncryptionKey() {
+		return ceremony.MakeEncryptionPlan(found, env)
+	}
+	return ceremony.MakeBindingPlan(ctx, found, in, env)
 }
 
 // cardInputs gives the RunIn of a run that makes keys on a card the way to open the card, to ask for its user PIN and to ask for the passphrase of its
@@ -479,7 +513,7 @@ func planOnlyIn(ctx context.Context, c *Call, dir string) (*Result, error) {
 	case found.Nothing():
 		return &Result{ExitCode: ExitOK, Text: nothingWithNotes(found)}, nil
 	}
-	if c.FlagSet(flagKeyDir) && !found.SetsUp() {
+	if c.FlagSet(flagKeyDir) && !found.SetsUp() && !found.LoadsCard() {
 		// The key directory is judged against the path text of the bundle, not the opened folder; holding it to the folder by identity comes with the part that makes keys.
 		check := ceremony.CheckKeyDir
 		switch {
@@ -508,8 +542,10 @@ func planOnlyIn(ctx context.Context, c *Call, dir string) (*Result, error) {
 		plan, err = makeAdoptionPlan(found, c.FlagString(flagImport), dir, env)
 	case found.SetsUp():
 		plan, err = ceremony.MakeSetupPlan(found, env)
+	case found.LoadsCard():
+		plan, err = ceremony.MakeLoadPlan(found, env)
 	case found.Adopted():
-		plan, err = ceremony.MakeBindingPlan(ctx, found, changeInputs(c), env)
+		plan, err = changePlan(ctx, found, changeInputs(c), env)
 	default:
 		plan, err = ceremony.MakePlan(found, env)
 	}

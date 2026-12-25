@@ -5,7 +5,7 @@ sidebar:
   order: 6
 ---
 
-*Partly built. `ritueel new` writes the starter wanted files; `apply` writes the plan and ceremony folders, `roots/` and the trust sets; `close` writes the closing records and `check restore` the restore reports; `check history` and `status` read the bundle. Not built: `join`, `want`, requests and answers, and the writers of the card maps, the `attestation/` files and the `aws_kms` block. Of the sealed files, `apply` writes [the sealed Admin PIN of a card](/reference/cards/#setting-up-the-admin-pin); the writer of the backup of an encryption key is not used by a command yet. This is the layout the M2 code writes ([issue #8](https://github.com/truvity/ritueel/issues/8), [issue #9](https://github.com/truvity/ritueel/issues/9)); the rules it follows are in [record 0006](../decisions/0006-bundle-history-and-trust-files.md) and [record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md).*
+*Partly built. `ritueel new` writes the starter wanted files; `apply` writes the plan and ceremony folders, `roots/` and the trust sets; `close` writes the closing records and `check restore` the restore reports; `check history` and `status` read the bundle. Not built: `join`, `want`, requests and answers, and the writers of the card maps, the `attestation/` files and the `aws_kms` block. Of the sealed files, `apply` writes [the sealed Admin PIN of a card](/reference/cards/#setting-up-the-admin-pin) and [the backup of an encryption key](#the-backup-of-an-encryption-key). This is the layout the M2 code writes ([issue #8](https://github.com/truvity/ritueel/issues/8), [issue #9](https://github.com/truvity/ritueel/issues/9)); the rules it follows are in [record 0006](../decisions/0006-bundle-history-and-trust-files.md) and [record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md).*
 
 ritueel keeps everything it knows about one organisation or one person in one **bundle**, a directory of plain files with a fixed structure ([record 0006](../decisions/0006-bundle-history-and-trust-files.md), rule 1). A person writes only the **wanted files**. ritueel writes the rest, and it only adds files: it never rewrites a file of the history (record 0006, rule 31). [Learn](/learn/the-history/) advises on where to keep the bundle and how to back it up and restore it. ritueel needs no git (record 0006, rule 7), and the holder is still advised to keep the bundle in version control (record 0006, rule 11).
 
@@ -85,7 +85,7 @@ The folders inside `want/`, the folder `wanted/` of a ceremony folder, the files
 
 An inert proposal of the page ([record 0010](../decisions/0010-the-engine-the-process-and-the-page.md), rule 12) is not a wanted file and has no mark here. It is built after the first build of the page. Where it waits and what it may hold are open ([issue #147](https://github.com/truvity/ritueel/issues/147)).
 
-A personal bundle also holds the wrapped backup of the encryption subkey (record 0008, rule 10). Its path is `sealed/encryption/<fingerprint>-<8 characters>.age`: the fingerprint of the subkey and the first characters of the SHA-256 of the file. The records and `check history` know the path, but no command writes the file yet. Its format is fixed with the personal OpenPGP stage ([issue #18](https://github.com/truvity/ritueel/issues/18)).
+A personal bundle also holds the wrapped backup of the encryption subkey (record 0008, rule 10): [the backup of an encryption key](#the-backup-of-an-encryption-key).
 
 - A ceremony only adds files. Nothing under `history/`, `trust/`, `sealed/` or `requests/` is ever overwritten ([record 0006](../decisions/0006-bundle-history-and-trust-files.md), rule 31). `seen/` is the one place that is replaced: a check writes a new map whole over the old one.
 - The bundle keeps no second copy of a root key's certificate or public key. They are in the newest trust set that holds them (record 0006, rule 12), because a copy that a ceremony replaced would break rule 31 of record 0006. `check request` reads the roots from that set. It does not check the signature file or the expiry of the set, and it says so with the warning `trust-set-unchecked`.
@@ -106,6 +106,28 @@ The trust sequence is one integer for the bundle. It grows by one whenever any t
 | A CRL | The CRL number ([the profile](/reference/crl/#the-profile)). |
 | The keyring package | The version, `<year>.<sequence>` ([the package](/reference/keyring-package/#name-and-version)). |
 | The trust set of a personal bundle | The number at the start of its folder name. |
+
+## The backup of an encryption key
+
+`apply` writes it when it [makes the key](/reference/personal-openpgp/#the-encryption-key). The path is `sealed/encryption/<fingerprint>-<8 characters>.age`: the fingerprint of the subkey and the first characters of the SHA-256 of the file. No file is ever replaced or removed, so the backups of older keys stay.
+
+The file is binary age with one scrypt stanza of work factor 18, at most 16 KiB. It opens with **a passphrase of its own**, not the one of your key file. You type it twice, and the run opens the file with it before anything public is written. No recovery key is printed on paper: whoever loses the passphrase loses this way into the backup.
+
+The content is one JSON object, read strictly:
+
+| Member | Value |
+|---|---|
+| `version` | `1` |
+| `type` | `openpgp-encryption-key` |
+| `primary`, `fingerprint` | The fingerprints of the primary and of the subkey. |
+| `algorithm`, `kdf` | `cv25519`, `sha256-aes128`. |
+| `created` | The creation time of the subkey. |
+| `generation` | The `encryption_generation` that the key was made for. |
+| `ceremony` | The ceremony that wrote the file. |
+| `secret_key` | Base64 of the 32 bytes of the private key, clamped, in the form of RFC 7748. |
+| `openpgp` | An armoured secret key block that GnuPG imports: the primary with no secret, its user ID, the encryption subkey and its binding. The subkey has no passphrase inside the block. |
+
+[The guide](/guides/personal-openpgp/#open-a-backup-by-hand) says how to open it with `age` and GnuPG.
 
 ## How a file is written
 
@@ -264,7 +286,7 @@ A person writes `ritueel.yaml` and one strict YAML file for each card, root and 
 |---|---|---|---|
 | `ritueel.yaml` | bundle | The settings ([below](/reference/bundle/#ritueelyaml)). | [0006](../decisions/0006-bundle-history-and-trust-files.md) rule 5 |
 | `want/cards/NAME.yaml` | card | The card's serial and kind, which is `root`, `day-to-day`, `server` or `rehearsal` and never changes; the applications the bundle uses; and the rows of other bundles that the card declares ([the card file](/reference/cards/#the-card-file-wantcardsnameyaml)). | [0003](../decisions/0003-root-cards.md) rules 5, 10 and 11 |
-| `want/roots/NAME.yaml` | root | The kind of the root (X.509, OpenPGP or SSH CA), the revocation reasons to keep ready, and whether it is a test root. The OpenPGP root of a personal bundle also holds `encryption` (`true` or `false`), with `encryption: true` the optional `encryption_generation` (a whole number from 1, and 1 when absent; no command acts on it yet), and `keys`: 1 to 8 entries, each with a `label` (one letter, `A` to `Z`), the `role` `adopted`, the `fingerprint` (40 hexadecimal digits) and `valid_until` (a quoted day such as `"2029-11-26"`: the key expires at 00:00 UTC of that day, which is after now and at most 36 months ahead). At most one key is adopted. Proposed: the keys of any other root, each with a place (a card named by its card file, or a cloud key), what it replaces and until when, and an optional retire date with a reason; the number of keys in the file is the number of root keys wanted, and a key listed with no history is born by `apply`. Stage two, which is not built, adds the roles `published` and `standby` and the key members `card`, `replaces`, `overlap_until`, `retire_on`, `retire_reason` and `user_ids` (the user IDs of that key, the first one primary; [record 0008](../decisions/0008-a-persons-own-key.md), rule 20); the file refuses all of these now. | [0007](../decisions/0007-changing-and-losing-a-root.md) rules 3, 5, 6, 10, 21 and 23; [0005](../decisions/0005-a-ceremony-and-where-it-runs.md) rules 4, 20 and 26 |
+| `want/roots/NAME.yaml` | root | The kind of the root (X.509, OpenPGP or SSH CA), the revocation reasons to keep ready, and whether it is a test root. The OpenPGP root of a personal bundle also holds `encryption` (`true` or `false`), with `encryption: true` the optional `encryption_generation` (a whole number from 1, and 1 when absent; a higher number makes `apply` [make a new encryption key](/reference/personal-openpgp/#the-encryption-key)), and `keys`: 1 to 8 entries, each with a `label` (one letter, `A` to `Z`), the `role` `adopted`, the `fingerprint` (40 hexadecimal digits) and `valid_until` (a quoted day such as `"2029-11-26"`: the key expires at 00:00 UTC of that day, which is after now and at most 36 months ahead). At most one key is adopted. Proposed: the keys of any other root, each with a place (a card named by its card file, or a cloud key), what it replaces and until when, and an optional retire date with a reason; the number of keys in the file is the number of root keys wanted, and a key listed with no history is born by `apply`. Stage two, which is not built, adds the roles `published` and `standby` and the key members `card`, `replaces`, `overlap_until`, `retire_on`, `retire_reason` and `user_ids` (the user IDs of that key, the first one primary; [record 0008](../decisions/0008-a-persons-own-key.md), rule 20); the file refuses all of these now. | [0007](../decisions/0007-changing-and-losing-a-root.md) rules 3, 5, 6, 10, 21 and 23; [0005](../decisions/0005-a-ceremony-and-where-it-runs.md) rules 4, 20 and 26 |
 | `want/delegations/NAME.yaml` | delegation | The type (`x509-intermediate`, `openpgp-subkey` or `ssh-ca-key`), the root it is under, and its limits ([below](/reference/bundle/#a-delegation-file)); in a personal bundle also the card that holds the key. A delegation is a declared name under a root for a key that does daily work. | [0006](../decisions/0006-bundle-history-and-trust-files.md) rule 27; [0008](../decisions/0008-a-persons-own-key.md) rule 9 |
 | `want/openpgp.yaml` | personal bundle | The further user IDs of the person's key (the file is optional): `user_ids`, at most 16 entries (at most 8 that do not retire), each with a `name` (as `person.name`), an `address` (one bare address) and an optional `retire: true`, which retires that user ID. The person of `ritueel.yaml` is the one primary user ID and is not written here; no user ID is written twice. | [0008](../decisions/0008-a-persons-own-key.md) rule 16 (that a person edits the user IDs) |
 

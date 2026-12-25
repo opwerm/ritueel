@@ -261,7 +261,7 @@ func TestThePlanLeavesOutWhatItDoesNotBuildAndTheWordsSayWhy(t *testing.T) {
 		t.Fatalf("leaves out: %+v", p.LeavesOut)
 	}
 	text := strings.Join(p.Words(), "\n")
-	for _, w := range []string{"leaves out delegations/daily: the subkeys of a card are built by a later version of ritueel", "leaves out openpgp/encryption: an encryption subkey is built by a later version of ritueel"} {
+	for _, w := range []string{"leaves out delegations/daily: the subkeys of a card are made by a later run of apply in this bundle", "leaves out openpgp/encryption: an encryption subkey is made by a later run of apply in this bundle"} {
 		if !strings.Contains(text, w) {
 			t.Errorf("the words lack %q", w)
 		}

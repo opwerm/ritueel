@@ -14,9 +14,9 @@ import (
 // This file is the part of Find that asks whether the encryption key of a person is to be made: a new encryption subkey of the adopted key, with a
 // backup of it sealed in the bundle.
 
-// planEncryptionKeys is the switch of the make of an encryption key, which tests turn: with it off, Find plans none and leaves the encryption of the
-// root out as before.
-var planEncryptionKeys = false
+// planEncryptionKeys is the switch of the make of an encryption key and of its load onto cards, which tests turn: with it off, Find plans neither and
+// leaves the encryption of the root out.
+var planEncryptionKeys = true
 
 // encryptionBlockFits says whether the secret block of a key fits in its backup, and encryptionRoom whether the certificate has room for the
 // subkey; a test turns them.
