@@ -26,10 +26,15 @@ type digestCard struct {
 	key   *ecdsa.PrivateKey
 	calls int
 	fail  error
+	// then runs at the start of each signature, as a caller's code could.
+	then func()
 }
 
 func (c *digestCard) Sign(digest []byte) ([]byte, error) {
 	c.calls++
+	if c.then != nil {
+		c.then()
+	}
 	if c.fail != nil {
 		return nil, c.fail
 	}
@@ -206,6 +211,7 @@ func TestMakeSubkeyRequestRefusesBeforeTheCardSigns(t *testing.T) {
 		"the certificates swapped":        {attest(func(a *handoff.CardAttestation) { a.Key, a.Card = a.Card, a.Key }), "another key"},
 		"the certificate of another key":  {attest(func(a *handoff.CardAttestation) { a.Key = otherLeaf }), "another key"},
 		"a certificate cut short":         {attest(func(a *handoff.CardAttestation) { a.Key = a.Key[:len(a.Key)-1] }), "certificate of the key"},
+		"a certificate over 16 KiB":       {attest(func(a *handoff.CardAttestation) { a.Card = make([]byte, 16<<10+1) }), "larger than 16 KiB"},
 		"bytes after a certificate":       {attest(func(a *handoff.CardAttestation) { a.Card = append(a.Card, 0) }), "certificate of the card"},
 		"two certificates in the place 1": {attest(func(a *handoff.CardAttestation) { a.Key = append(a.Key, a.Card...) }), "certificate of the key"},
 	} {
@@ -244,6 +250,23 @@ func TestMakeSubkeyRequestReturnsNothingWhenTheCardFails(t *testing.T) {
 	}
 	if req, err := handoff.MakeSubkeyRequest(nil, r.params); !errors.Is(err, openpgp.ErrParams) || !errors.Is(err, handoff.ErrNotMade) || req != nil {
 		t.Errorf("no card: request %v, error %v", req, err)
+	}
+}
+
+// A primary that is changed while the card signs does not get into the proof: the names are of the keys that were signed.
+func TestTheProofNamesThePrimariesThatWereSigned(t *testing.T) {
+	m := cardMaker(t, false)
+	f := newPGPFixture(t, 1, handoff.StoreOpenPGPCard)
+	other := newPGPFixture(t, 1, handoff.StoreOpenPGPCard).primaryKeys()[0]
+	r := newMadeRequest(t, m, handoff.StoreOpenPGPCard, f.primaryKeys()...)
+	want := r.params.Primaries[0].Fingerprint()
+	r.card.then = func() { *r.params.Primaries[0] = *other }
+	proof, err := handoff.ReadProof(r.mustMake(t).Files[handoff.FileProof])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want == other.Fingerprint() || !slices.Equal(proof.Primaries, []string{want}) {
+		t.Errorf("the proof names %v, want %s", proof.Primaries, want)
 	}
 }
 

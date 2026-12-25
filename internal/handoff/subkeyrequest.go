@@ -26,6 +26,10 @@ var ErrNotMade = errors.New("handoff: the request was not made")
 // notMade makes an error with fixed words.
 func notMade(words string) error { return fmt.Errorf("%w: %s", ErrNotMade, words) }
 
+// maxEvidenceCertificate is the most bytes of one certificate that the certifier takes as evidence of a card
+// (docs/reference/hand-off-contract.md, "Evidence for a PIV key"; attest.MaxCertificateSize).
+const maxEvidenceCertificate = 16 << 10
+
 // CardAttestation is the evidence that an OpenPGP card gives for a key that it made: two certificates, each in
 // DER.
 type CardAttestation struct {
@@ -47,12 +51,14 @@ type SubkeyRequest struct {
 	// bundle: 1 to [MaxPrimaries], none twice.
 	Primaries []*openpgp.PrimaryKey
 	// SignedAt is the time that the back-signatures carry, in whole seconds, not before the creation of the subkey
-	// or of a primary.
+	// or of a primary. No clock is read here, so the caller gives the present time: a time in the certifier's
+	// future is not refused before the signatures are made, and the certifier refuses the request.
 	SignedAt time.Time
 	// Store is where the key lives: [StoreOpenPGPCard] or [StoreSoftware]. The other stores are not built here.
 	Store Store
 	// Attestation is the evidence of the card. It is required for the store openpgp-card and refused for software,
-	// so that a card key whose evidence was lost is never written down as a software key.
+	// so a key with evidence is not written down as a software key. That a signer without evidence is a card is not
+	// seen here: a caller that has a card says StoreOpenPGPCard.
 	Attestation *CardAttestation
 }
 
@@ -79,6 +85,9 @@ func CardEvidence(a CardAttestation, sub *openpgp.Subkey) (json.RawMessage, erro
 	want := sub.PublicKey()
 	if want == nil {
 		return nil, notMade("there is no subkey")
+	}
+	if len(a.Key) > maxEvidenceCertificate || len(a.Card) > maxEvidenceCertificate {
+		return nil, notMade("a certificate is larger than 16 KiB")
 	}
 	leaf, err := x509.ParseCertificate(a.Key)
 	if err != nil {
@@ -137,6 +146,12 @@ func MakeSubkeyRequest(s openpgp.DigestSigner, r SubkeyRequest) (*Request, error
 		return nil, notMade("the store is not openpgp-card or software")
 	}
 
+	// The names are taken before the signer runs, so that they are of the keys that BackSign is given.
+	for _, p := range primaries {
+		if p != nil { // BackSign refuses it
+			proof.Primaries = append(proof.Primaries, p.Fingerprint())
+		}
+	}
 	sigs, err := openpgp.BackSign(s, r.Subkey, primaries, r.SignedAt)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrNotMade, err)
@@ -144,9 +159,6 @@ func MakeSubkeyRequest(s openpgp.DigestSigner, r SubkeyRequest) (*Request, error
 	file := append(r.Subkey.Packet(), bytes.Join(sigs, nil)...)
 	sum := sha256.Sum256(file)
 	proof.RequestSHA256 = hex.EncodeToString(sum[:])
-	for _, p := range primaries {
-		proof.Primaries = append(proof.Primaries, p.Fingerprint())
-	}
 	text, err := json.MarshalIndent(proof, "", "  ")
 	if err != nil {
 		return nil, fmt.Errorf("%w: writing the proof file: %w", ErrNotMade, err)
