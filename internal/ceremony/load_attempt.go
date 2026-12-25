@@ -62,6 +62,7 @@ func (s *loadRun) attemptAndLoad() (*Done, error) {
 	}
 	w.attempt = written
 	if err := s.lookAgainSetup(); err != nil {
+		w.overtaken = errors.Is(err, errBundleChanged)
 		return nil, s.stopLoad(StepLookAgain, err)
 	}
 	if step, err := s.loadCard(); err != nil {
@@ -87,7 +88,7 @@ func (s *loadRun) loadCard() (step string, err error) {
 		return StepLoadCard, err
 	}
 	if err := s.lookAgainSetup(); err != nil {
-		s.wrote.overtaken = s.ctx.Err() == nil
+		s.wrote.overtaken = errors.Is(err, errBundleChanged)
 		return StepLookAgain, err
 	}
 	s.wrote.sent = true
@@ -116,6 +117,10 @@ func (s *loadRun) recordLoad() (*Done, error) {
 		return nil, s.stopLoad(StepTranscript, err)
 	}
 	// No line is printed from here to the write of the record.
+	if err := s.lookBeforeRecord(); err != nil {
+		w.overtaken = errors.Is(err, errBundleChanged)
+		return nil, s.stopLoad(StepLookAgain, err)
+	}
 	now, err := s.in.Env.now()
 	if err != nil {
 		return nil, s.stopLoad(StepRecord, err)
@@ -269,6 +274,8 @@ func (s *loadRun) loadStands(w *loadProgress) string {
 		words = append(words, "the plan folder "+name+" may hold some or all of its files, and no attempt was written")
 	case w.attempt == writeTried:
 		words = append(words, "the plan folder "+name+" stands, and attempt.json may or may not stand in it")
+	case w.overtaken:
+		words = append(words, name+" holds the attempt of this run and no record of it, and the attempt may be closed by now")
 	default:
 		words = append(words, name+" holds an attempt that is open, and no record")
 	}
@@ -300,6 +307,10 @@ func (s *loadRun) loadGoOn(w *loadProgress) string {
 	const again = "run ritueel apply again"
 	closing := "close the attempt with ritueel close " + name + " --reason \"<why>\", and then " + again + ", which runs the load again and completes it"
 	switch {
+	case w.overtaken && w.loaded:
+		return "another command changed the bundle while the card was loaded: the card holds the key, and this run wrote no record of that; " +
+			"run ritueel check history and read what it says; then run ritueel status, close the attempt of this run if it is still open, and " +
+			again + ": it finds the key on the card and records the load"
 	case w.overtaken:
 		return "another command may have changed the bundle during this run: run ritueel check history and read what it says; then run ritueel status, " +
 			"close the attempt of this run if it is still open, and " + again

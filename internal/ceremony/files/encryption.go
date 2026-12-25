@@ -71,9 +71,13 @@ type CardLoad struct {
 	Touch string `json:"touch"`
 	// Key is the key that is loaded.
 	Key LoadKey `json:"key"`
-	// Replaces is the older key that the card holds and the load overwrites, nil when there is none.
-	Replaces *LoadKey `json:"replaces,omitempty"`
+	// Replaces are the older keys that the card may hold, the newest first, and nil when there is none. The load overwrites the one that the card holds.
+	// They are the keys that the completed and the stopped loads of this card name.
+	Replaces []LoadKey `json:"replaces,omitempty"`
 }
+
+// MaxReplacedKeys is the most keys that the plan of a load names to be replaced: as many as a history holds backups.
+const MaxReplacedKeys = 64
 
 // LoadKey names an encryption key and its backup.
 type LoadKey struct {
@@ -334,13 +338,32 @@ func (c checker) loadPlan(data []byte, p *Plan) error {
 	if err := c.loadKey("card_load.key", l.Key); err != nil {
 		return err
 	}
-	if o := l.Replaces; o != nil {
-		if err := c.loadKey("card_load.replaces", *o); err != nil {
+	return c.replacedKeys(l)
+}
+
+// replacedKeys checks the list of the keys that a load may replace: the newest first, so no generation is above the one before it and none above that of the
+// key that is loaded; each key once; and not the key that is loaded. An empty list is left out, not written.
+func (c checker) replacedKeys(l *CardLoad) error {
+	const at = "card_load.replaces"
+	if l.Replaces == nil {
+		return nil
+	}
+	if len(l.Replaces) < 1 || len(l.Replaces) > MaxReplacedKeys {
+		return formatError(c.what, at, "holds 1 to %d keys, or is absent", MaxReplacedKeys)
+	}
+	seen, newest := map[string]bool{l.Key.Fingerprint: true}, l.Key.Generation
+	for i, k := range l.Replaces {
+		entry := fmt.Sprintf("%s[%d]", at, i)
+		if err := c.loadKey(entry, k); err != nil {
 			return err
 		}
-		if o.Fingerprint == l.Key.Fingerprint {
-			return formatError(c.what, "card_load.replaces", "is another key than the one that is loaded")
+		switch {
+		case seen[k.Fingerprint]:
+			return formatError(c.what, entry, "is another key than the one that is loaded and than those before it")
+		case k.Generation > newest:
+			return formatError(c.what, entry, "has a higher generation than the key before it: the newest key stands first")
 		}
+		seen[k.Fingerprint], newest = true, k.Generation
 	}
 	return nil
 }

@@ -116,7 +116,7 @@ func (w *cgW) ldPoint() []byte {
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	point, _, ok, err := openpgp.CertificateEncryptionKey(st.Certificate, held, st.Facts.Encryption.Current.Fingerprint, false)
+	point, _, _, ok, err := openpgp.CertificateEncryptionKey(st.Certificate, held, st.Facts.Encryption.Current.Fingerprint, false)
 	if err != nil || !ok {
 		w.t.Fatalf("the certificate does not hold the key: %t %v", ok, err)
 	}
@@ -426,9 +426,315 @@ func TestALoadKeyRunReplacesAnOlderKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.ldLoaded("the replace", h)
-	if p.CardLoad.Replaces == nil || p.CardLoad.Replaces.Sealed.Path != old || len(a.calls) != 3 ||
+	if len(p.CardLoad.Replaces) != 1 || p.CardLoad.Replaces[0].Sealed.Path != old || len(a.calls) != 3 ||
 		a.calls[0] != "backup "+newer || a.calls[1] != "backup "+old {
 		t.Errorf("replaces %+v, asked %v", p.CardLoad.Replaces, a.calls)
+	}
+	said := w.console.String()
+	for _, word := range []string{"may hold one of these older keys", "the card holds the older key " + p.CardLoad.Replaces[0].Fingerprint} {
+		if !strings.Contains(said, word) {
+			t.Errorf("the words do not say %q:\n%s", word, said)
+		}
+	}
+
+	// an empty slot needs no old backup, and none is asked for
+	w.ldRestore(tree)
+	empty := &ldAsk{backup: []string{second}, sealed: []string{suPass}}
+	p, _, err = w.ldRun(w.ldCard(openpgpcardtest.Options{}), empty)
+	if err != nil || len(p.CardLoad.Replaces) != 1 || len(empty.calls) != 2 || empty.calls[0] != "backup "+newer ||
+		!strings.Contains(w.console.String(), "holds no key in its decryption slot") {
+		t.Errorf("%v, asked %v", err, empty.calls)
+	}
+
+	// a key that no load named is refused before any PIN is sent, whatever the plan may replace
+	w.ldRestore(tree)
+	foreign := w.ldCard(openpgpcardtest.Options{})
+	w.ldForeign(foreign)
+	verified, imports := foreign.sent(0x20), foreign.sent(0xDB)
+	p, done, err = w.ldRun(foreign, &ldAsk{backup: []string{second}, sealed: []string{suPass}})
+	cgRefused(t, "a foreign key", err, ceremony.ReasonSlotOccupied)
+	if done != nil || len(p.CardLoad.Replaces) != 1 || foreign.sent(0x20) != verified || foreign.sent(0xDB) != imports || w.exists("history/"+p.Name) {
+		t.Errorf("something was written or sent: %v", err)
+	}
+}
+
+const (
+	ldSecond = "another backup phrase for the newer key"
+	ldThird  = "a third backup phrase for the newest key"
+)
+
+// ldNewKey makes the encryption key of the generation, with the passphrase for its backup.
+func (w *cgW) ldNewKey(generation int, pass string) {
+	w.t.Helper()
+	w.mkWant(generation)
+	w.ldMake(&mkAsk{news: []string{pass}})
+}
+
+// ldStopAtImport runs a load whose import of the key is cut, and closes the attempt. With delivered the key reached the card.
+func (w *cgW) ldStopAtImport(h *suHand, a *ldAsk, delivered bool) {
+	w.t.Helper()
+	h.cut = func(command []byte) (bool, bool) { return command[1] == 0xDB, delivered }
+	p, _, err := w.ldRun(h, a)
+	h.cut = nil
+	var stop *ceremony.StoppedError
+	if !errors.As(err, &stop) {
+		w.t.Fatalf("the load was not stopped: %v", err)
+	}
+	if said, _ := w.mkClose(p.Name); !strings.Contains(said, "may hold that key") {
+		w.t.Errorf("close says:\n%s", said)
+	}
+}
+
+// ldTakes runs the load with the answers, which must complete, ask for these backups in this order, and name these older keys, the newest first.
+func (w *cgW) ldTakes(what string, h *suHand, a *ldAsk, older []string, asked ...string) {
+	w.t.Helper()
+	p, _, err := w.ldRun(h, a)
+	if err != nil {
+		w.t.Fatalf("%s: %v\n%s", what, err, w.console.String())
+	}
+	var got, backups []string
+	for _, k := range p.CardLoad.Replaces {
+		got = append(got, k.Sealed.Path)
+	}
+	for _, c := range a.calls {
+		if path, found := strings.CutPrefix(c, "backup "); found {
+			backups = append(backups, path)
+		}
+	}
+	if !slices.Equal(got, older) || !slices.Equal(backups, asked) {
+		w.t.Errorf("%s: older keys %v, asked %v", what, got, backups)
+	}
+	w.ldLoaded(what, h)
+}
+
+func (w *cgW) ldCurrent() string { return w.state().Facts.Encryption.Current.Path }
+
+func TestALoadKeyRunReplacesAKeyOfAnOlderSetUp(t *testing.T) {
+	w, h := ldNew(t)
+	if _, _, err := w.ldRun(h, ldPerson()); err != nil {
+		t.Fatal(err)
+	}
+	first := w.ldCurrent()
+	w.suCard(suCardFile, suSerial, "admin_pin_generation: 2\n")
+	a := suPerson()
+	a.which = ceremony.AdminPINSealed
+	if _, _, err := w.suRun(h, a); err != nil {
+		t.Fatal(err)
+	}
+	w.ldNewKey(2, ldSecond)
+	w.ldTakes("after a new set-up", h, &ldAsk{backup: []string{ldSecond, mkPass}, sealed: []string{suPass}}, []string{first}, w.ldCurrent(), first)
+}
+
+func TestALoadKeyRunReplacesTheKeyOfAStoppedFirstLoad(t *testing.T) {
+	w, h := ldNew(t)
+	first := w.ldCurrent()
+	w.ldStopAtImport(h, ldPerson(), true)
+	w.ldNewKey(2, ldSecond)
+	w.ldTakes("after a stopped load", h, &ldAsk{backup: []string{ldSecond, mkPass}, sealed: []string{suPass}}, []string{first}, w.ldCurrent(), first)
+}
+
+func TestALoadKeyRunReplacesAfterAStoppedReplace(t *testing.T) {
+	for _, delivered := range []bool{true, false} {
+		w, h := ldNew(t)
+		if _, _, err := w.ldRun(h, ldPerson()); err != nil {
+			t.Fatal(err)
+		}
+		first := w.ldCurrent()
+		w.ldNewKey(2, ldSecond)
+		second := w.ldCurrent()
+		w.ldStopAtImport(h, &ldAsk{backup: []string{ldSecond, mkPass}, sealed: []string{suPass}}, delivered)
+		w.ldNewKey(3, ldThird)
+		// only the backup of the key that the card holds is asked for
+		held, pass := second, ldSecond
+		if !delivered {
+			held, pass = first, mkPass
+		}
+		w.ldTakes("delivered "+strconv.FormatBool(delivered), h, &ldAsk{backup: []string{ldThird, pass}, sealed: []string{suPass}},
+			[]string{second, first}, w.ldCurrent(), held)
+	}
+}
+
+// An expired key is not loaded: nobody encrypts to it. An older key that a card holds may be expired.
+func TestALoadKeyRunRefusesAnExpiredKey(t *testing.T) {
+	w, h := ldNew(t)
+	current := w.state().Facts.Encryption.Current
+	ends, err := time.Parse(time.RFC3339, current.Ends)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := w.suFind()
+	key := files.LoadKey{Fingerprint: current.Fingerprint, Generation: current.Generation, Sealed: files.FileRef{Path: current.Path, SHA256: current.SHA256}}
+	if err := ceremony.HeldPublic(found, key, false, ends.Add(-time.Second)); err != nil {
+		t.Errorf("before its end: %v", err)
+	}
+	cgRefused(t, "at its end", ceremony.HeldPublic(found, key, false, ends), ceremony.ReasonKeyExpired)
+	if err := ceremony.HeldPublic(found, key, true, ends.Add(time.Hour)); err != nil {
+		t.Errorf("an older key that expired: %v", err)
+	}
+	w.now = ends.Add(time.Hour)
+	_, err = ceremony.MakeLoadPlan(found, w.env(""))
+	cgRefused(t, "the plan", err, ceremony.ReasonKeyExpired)
+	if err == nil || !strings.Contains(err.Error(), "raise encryption_generation") {
+		t.Errorf("the words: %v", err)
+	}
+	// a plan that was made just before the end is not run after it
+	w.now = ends.Add(-3 * time.Second)
+	p, before := w.ldPlan()
+	w.now = ends.Add(time.Second)
+	done, err := w.ldRunPlan(p, before, h, ldPerson())
+	cgRefused(t, "the run", err, ceremony.ReasonKeyExpired)
+	if done != nil || w.exists("history/"+p.Name) || h.sent(0xDB) != 0 {
+		t.Error("something was written or sent")
+	}
+}
+
+// A run that another command closed while the card was loaded writes no record after the closing one.
+func TestALoadKeyRunClosedWhileTheCardIsLoadedWritesNoRecord(t *testing.T) {
+	w, h := ldNew(t)
+	p, found := w.ldPlan()
+	closed := false
+	h.cut = func(command []byte) (bool, bool) {
+		if command[1] == 0xDB && !closed {
+			closed = true
+			now := w.now
+			if said, err := w.suCloseRun(p.Name); err != nil {
+				t.Errorf("close: %v\n%s", err, said)
+			}
+			w.now = now
+		}
+		return false, false
+	}
+	done, err := w.ldRunPlan(p, found, h, ldPerson())
+	h.cut = nil
+	suStopped(t, "closed during the load", err, ceremony.StepLookAgain, "the card holds the key", "the attempt may be closed by now",
+		"this run wrote no record", "run ritueel apply again")
+	if done != nil || !closed || w.exists("history/"+p.Name+"/record.json") {
+		t.Error("a record was written")
+	}
+	w.clean("after the run")
+	w.now = w.now.Add(time.Hour)
+	if _, _, err := w.ldRun(h, ldPerson()); err != nil {
+		t.Fatalf("the run again: %v", err)
+	}
+	w.ldLoaded("the run again", h)
+}
+
+// The same for a set-up: closed while the card is changed, it writes no record, and it does not tell the person to delete the file whose PIN the card has.
+func TestALoadKeyRunSiblingASetUpClosedWhileTheCardIsChangedWritesNoRecord(t *testing.T) {
+	w := mkNew(t)
+	w.suCard(suCardFile, suSerial, "")
+	h := suNewCard(openpgpcardtest.Options{})
+	w.now = w.now.Add(time.Second)
+	p, found := w.suPlan()
+	closed := false
+	h.cut = func(command []byte) (bool, bool) {
+		if command[1] == 0x24 && !closed {
+			closed = true
+			now := w.now
+			if said, err := w.suCloseRun(p.Name); err != nil {
+				t.Errorf("close: %v\n%s", err, said)
+			}
+			w.now = now
+		}
+		return false, false
+	}
+	done, err := w.suRunPlan(p, found, h, suPerson())
+	h.cut = nil
+	suStopped(t, "closed during the set-up", err, ceremony.StepLookAgain, "keep that file and its passphrase", "run ritueel apply again")
+	if done != nil || !closed || w.exists("history/"+p.Name+"/record.json") || strings.Contains(err.Error(), "delete that file") {
+		t.Errorf("a record was written, or the words say to delete: %v", err)
+	}
+	w.clean("after the run")
+}
+
+// A read that fails at the look of a set-up does not say that the bundle was changed.
+func TestALoadKeyRunSiblingASetUpTellsAFailedReadFromAChange(t *testing.T) {
+	w := mkNew(t)
+	w.suCard(suCardFile, suSerial, "")
+	h := suNewCard(openpgpcardtest.Options{})
+	w.now = w.now.Add(time.Second)
+	p, found := w.suPlan()
+	// the first look reads after the last write of the attempt and before the first write under sealed/: a run that is cut at the change of the PIN shows
+	// where that is
+	h.cut = func(command []byte) (bool, bool) { return command[1] == 0x24, false }
+	tree := w.ldSnapshot()
+	_, err := w.suRunPlan(p, found, h, suPerson())
+	if err == nil {
+		t.Fatal("the run was not stopped")
+	}
+	reads, at := 0, 0
+	sealed := false
+	for _, op := range w.fsst.ops() {
+		switch {
+		case strings.HasPrefix(op, "read "):
+			reads++
+		case strings.Contains(op, "sealed/"):
+			sealed = true
+		case !sealed:
+			at = reads + 1
+		}
+	}
+	if !sealed || at == 0 {
+		t.Fatalf("no write under sealed/ among %d reads", reads)
+	}
+	w.ldRestore(tree)
+	h = suNewCard(openpgpcardtest.Options{})
+	w.fsst.kind, w.fsst.at, w.fsst.err = "read", at, errors.New("test: the read failed")
+	_, err = w.suRunPlan(p, found, h, suPerson())
+	w.fsst.kind = ""
+	var stop *ceremony.StoppedError
+	if !errors.As(err, &stop) || stop.Step != ceremony.StepLookAgain || strings.Contains(stop.Msg, "changed the bundle") {
+		t.Errorf("%v", err)
+	}
+}
+
+// The words say that another command changed the bundle only when a look found that: a read that failed does not say it.
+func TestALoadKeyRunTellsAFailedReadFromAChange(t *testing.T) {
+	const changed = "changed the bundle"
+	w, _ := ldNew(t)
+	tree := w.ldSnapshot()
+	// The run is cut at the first command after the two looks. The reads that are counted are those of the writing of the attempt, up to its last write,
+	// and then those of the two looks, alike in number: a look writes nothing.
+	h := w.ldCard(openpgpcardtest.Options{})
+	p, found := w.ldPlan()
+	h.cut = func(command []byte) (bool, bool) { return command[1] == 0x20, false }
+	_, err := w.ldRunPlan(p, found, h, ldPerson())
+	reads, back := 0, 0
+	for _, op := range w.fsst.ops() {
+		if strings.HasPrefix(op, "read ") {
+			reads++
+		} else {
+			back = reads
+		}
+	}
+	look := (reads - back) / 2
+	if err == nil || back == 0 || look < 2 || (reads-back)%2 != 0 {
+		t.Fatalf("%v, %d reads, the attempt at %d", err, reads, back)
+	}
+	for what, at := range map[string]int{"the first look": back + 1, "the second look": back + look + 1} {
+		for _, change := range []bool{false, true} {
+			w.ldRestore(tree)
+			h := w.ldCard(openpgpcardtest.Options{})
+			p, found := w.ldPlan()
+			if change {
+				w.fsst.onOp = func(kind, _ string, n int) {
+					if kind == "read" && n == at {
+						w.write("history/20990101T000000Z-apply/attempt.json", string(w.read("history/"+p.Name+"/attempt.json")))
+					}
+				}
+			} else {
+				w.fsst.kind, w.fsst.at, w.fsst.err = "read", at, errors.New("test: the read failed")
+			}
+			done, err := w.ldRunPlan(p, found, h, ldPerson())
+			w.fsst.kind, w.fsst.onOp = "", nil
+			var stop *ceremony.StoppedError
+			if done != nil || !errors.As(err, &stop) || stop.Step != ceremony.StepLookAgain {
+				t.Fatalf("%s, change %t: %v", what, change, err)
+			}
+			if strings.Contains(stop.Msg, changed) != change {
+				t.Errorf("%s, change %t: %s", what, change, stop.Msg)
+			}
+		}
 	}
 }
 
@@ -564,6 +870,13 @@ func TestALoadKeyRunSaysThatTheCardRefusedThePINOnce(t *testing.T) {
 	r, serr := status.Run(context.Background(), w.fs(), w.now)
 	if serr != nil || !slices.ContainsFunc(r.Findings, func(f status.Finding) bool { return f.LoadCard == suCardFile }) {
 		t.Errorf("status %+v %v", r, serr)
+	}
+	// close does not know why the run stopped, so it must not send the same PIN again without a condition
+	said, _ := w.mkClose(p.Name)
+	for _, word := range []string{"refused its Admin PIN, do not run apply yet: raise admin_pin_generation", "or if it did not say that, run ritueel apply again"} {
+		if !strings.Contains(said, word) {
+			t.Errorf("close does not say %q:\n%s", word, said)
+		}
 	}
 }
 

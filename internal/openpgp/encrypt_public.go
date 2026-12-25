@@ -18,24 +18,25 @@ var encryptionPointEnd = EncryptionScalarLen + len(encryptionKDF)
 // [ReadForeignCertificate] reads it. The subkey must be in the certificate, bound by the primary, not revoked, have the
 // key flags 0x0C alone and be an encryption subkey in the form that [NewEncryptionSubkey] writes: anything else is false
 // with no error. With revokedToo a revoked subkey is held as well: a card that still has it must be able to take another.
-// An error is a certificate that does not read.
-func CertificateEncryptionKey(cert []byte, digest HeldDigest, fingerprint string, revokedToo bool) (point []byte, created time.Time, held bool, err error) {
+// An error is a certificate that does not read. ends is when the subkey expires, zero when it does not: whether that
+// time passed is for the caller to judge.
+func CertificateEncryptionKey(cert []byte, digest HeldDigest, fingerprint string, revokedToo bool) (point []byte, created, ends time.Time, held bool, err error) {
 	k, err := ReadForeignCertificate(cert, digest)
 	if err != nil {
-		return nil, time.Time{}, false, err
+		return nil, time.Time{}, time.Time{}, false, err
 	}
 	bound := false
 	for _, s := range k.Subkeys {
 		if s.Fingerprint == fingerprint && s.InCertificate && s.Bound && (revokedToo || !s.Revoked) && s.Flags == flagEncrypt {
-			bound = true
+			bound, ends = true, s.Expires
 		}
 	}
 	if !bound {
-		return nil, time.Time{}, false, nil
+		return nil, time.Time{}, time.Time{}, false, nil
 	}
 	packets, err := certPackets(cert)
 	if err != nil {
-		return nil, time.Time{}, false, err
+		return nil, time.Time{}, time.Time{}, false, err
 	}
 	for _, p := range packets {
 		if p.tag != tagSubkey {
@@ -55,7 +56,7 @@ func CertificateEncryptionKey(cert []byte, digest HeldDigest, fingerprint string
 		if !bytes.Equal(encryptionBody(created, point), p.body) {
 			break
 		}
-		return point, created, true, nil
+		return point, created, ends, true, nil
 	}
-	return nil, time.Time{}, false, nil
+	return nil, time.Time{}, time.Time{}, false, nil
 }

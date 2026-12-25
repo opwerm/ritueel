@@ -43,9 +43,12 @@ func TestCertificateEncryptionKeyAndARevokedOne(t *testing.T) {
 		"a subkey of another key usage": {e.cert, k.Subkeys[0].Fingerprint, true, false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			point, created, held, err := openpgp.CertificateEncryptionKey(c.cert, fkDigest(c.cert), c.fingerprint, c.revokedToo)
+			point, created, ends, held, err := openpgp.CertificateEncryptionKey(c.cert, fkDigest(c.cert), c.fingerprint, c.revokedToo)
 			if err != nil || held != c.held {
 				t.Fatalf("held %v, want %v (%v)", held, c.held, err)
+			}
+			if held != !ends.IsZero() || held && !ends.After(created) {
+				t.Errorf("held %v, ends %v", held, ends)
 			}
 			if held && (len(point) != openpgp.EncryptionScalarLen || !created.Equal(adTime.Add(59*time.Minute))) {
 				t.Errorf("a point of %d bytes, created %v", len(point), created)

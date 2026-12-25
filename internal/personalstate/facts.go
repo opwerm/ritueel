@@ -141,6 +141,8 @@ type Facts struct {
 	// there is none.
 	Encryption Encryption
 	Loads      map[CardID]CardLoaded
+	// named are the keys that the loads of each card named, the newest first: see [Facts.OlderOf].
+	named map[CardID][]files.LoadKey
 	// Open are the ceremony folders that hold an attempt that no record and no closing record settles.
 	Open []string
 	// End is the digest of the end of the chain, "" when there is no record, and Records their count. The end is a closing record when one
@@ -223,6 +225,9 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 				if err := keys.closed(fsys, rec); err != nil {
 					return nil, err
 				}
+				if err := keys.closedLoad(fsys, rec); err != nil {
+					return nil, err
+				}
 			}
 			continue
 		}
@@ -299,6 +304,7 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 	}
 	f.Cards, f.Encryption = sealed.cards, keys.keys
 	f.Encryption.Held = keys.count
+	f.named = keys.namedKeys()
 	return f, nil
 }
 

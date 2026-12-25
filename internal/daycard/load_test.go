@@ -42,7 +42,7 @@ var (
 // loadOf asks for the wanted key with touch, and names the old one to be replaced.
 func loadOf(touch openpgpapp.TouchSetting) daycard.LoadKey {
 	return daycard.LoadKey{Public: wantedPair.public, Fingerprint: wantedPrint, Created: created, Touch: touch,
-		Replaces: oldPair.public}
+		Replaces: [][]byte{oldPair.public}}
 }
 
 // put loads a key into the decryption slot, as an earlier program would have left it. A zero fingerprint writes none.
@@ -290,6 +290,60 @@ func TestTheSlotIsReadAgainBeforeAWrite(t *testing.T) {
 	}
 }
 
+// Of several keys that may be replaced the check says which one the card holds, and the load overwrites that one only: the caller opened its backup and no
+// other.
+func TestOneOfSeveralKeysIsReplaced(t *testing.T) {
+	const on = openpgpcardtest.TouchOn
+	several := func() daycard.LoadKey {
+		k := loadOf(openpgpapp.TouchOn)
+		k.Replaces = [][]byte{foreignPair.public, oldPair.public}
+		return k
+	}
+	c := cardWith(oldPair, oldPrint, oldCreated, on)(t)
+	l, _ := openLoader(t, c, nil, nil)
+	st, err := l.Check(1, several())
+	if err != nil || st.Holds != daycard.DecryptionReplaced || st.Replaced != 1 {
+		t.Fatalf("%v, %+v", err, st)
+	}
+	must(t, l.Load(secret(adminPIN), wantedPair.secret()))
+	finished(t, c, openpgpapp.TouchOn)
+
+	// the check saw another of them than the slot holds at the load
+	c = cardWith(oldPair, oldPrint, oldCreated, on)(t)
+	s, err := openpgpapp.Open(c.Transport(), 1, openpgpapp.Options{})
+	must(t, err)
+	other := &shownKey{LoadSession: s, show: foreignPair.public}
+	l = daycard.NewLoader(other)
+	st, err = l.Check(1, several())
+	if err != nil || st.Replaced != 0 {
+		t.Fatalf("%v, %+v", err, st)
+	}
+	other.show = nil
+	from := len(c.Log())
+	err = l.Load(secret(adminPIN), wantedPair.secret())
+	var stop *daycard.LoadStopError
+	if !errors.Is(err, openpgpapp.ErrSlotOccupied) || !errors.As(err, &stop) || stop.Left != daycard.LoadNothingWritten {
+		t.Error(err)
+	}
+	if got := written(c, from); !slices.Equal(got, []string{"pin"}) {
+		t.Errorf("%q", got)
+	}
+}
+
+// shownKey is a session whose decryption slot shows another public key while show is set.
+type shownKey struct {
+	daycard.LoadSession
+	show []byte
+}
+
+func (s *shownKey) PublicKey(slot openpgpapp.Slot) (openpgpapp.PublicKey, error) {
+	key, err := s.LoadSession.PublicKey(slot)
+	if s.show != nil {
+		key.Bytes = bytes.Clone(s.show)
+	}
+	return key, err
+}
+
 func TestTheCheckOfALoadRefuses(t *testing.T) {
 	for name, tc := range map[string]struct {
 		options openpgpcardtest.Options
@@ -322,9 +376,9 @@ func TestALoadThatCouldNotBeFinishedIsRefused(t *testing.T) {
 	for name, change := range map[string]func(*daycard.LoadKey){
 		"no public key":           func(k *daycard.LoadKey) { k.Public = nil },
 		"a short public key":      func(k *daycard.LoadKey) { k.Public = k.Public[1:] },
-		"a short key to replace":  func(k *daycard.LoadKey) { k.Replaces = k.Replaces[1:] },
-		"an empty key to replace": func(k *daycard.LoadKey) { k.Replaces = []byte{} },
-		"replaces itself":         func(k *daycard.LoadKey) { k.Replaces = bytes.Clone(k.Public) },
+		"a short key to replace":  func(k *daycard.LoadKey) { k.Replaces = [][]byte{oldPair.public[1:]} },
+		"an empty key to replace": func(k *daycard.LoadKey) { k.Replaces = [][]byte{oldPair.public, {}} },
+		"replaces itself":         func(k *daycard.LoadKey) { k.Replaces = [][]byte{oldPair.public, bytes.Clone(k.Public)} },
 		"no fingerprint":          func(k *daycard.LoadKey) { k.Fingerprint = [20]byte{} },
 		"no time":                 func(k *daycard.LoadKey) { k.Created = time.Time{} },
 		"a part of a second":      func(k *daycard.LoadKey) { k.Created = k.Created.Add(time.Millisecond) },

@@ -221,7 +221,7 @@ func statusText(r *status.Result) string {
 		}
 		says := "has the current encryption key, as the history records it"
 		if c.Waits {
-			says = "waits for a load of the current encryption key: ritueel apply plans it"
+			says = "has no load of the current encryption key on this set-up recorded"
 		}
 		fmt.Fprintf(&b, "card %s, serial %s, %s\n", jsonset.Escape(c.Card), jsonset.Escape(c.Serial), says)
 	}

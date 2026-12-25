@@ -40,17 +40,17 @@ func MakeLoadPlan(f *Found, env Env) (*PlanOut, error) {
 		return nil, errors.New("there is no card to load, so there is no plan")
 	}
 	due := f.load
-	if _, _, err := heldPublic(f.Key, due.key, false); err != nil {
-		return nil, err
-	}
-	if due.replaces != nil {
-		if _, _, err := heldPublic(f.Key, *due.replaces, true); err != nil {
-			return nil, err
-		}
-	}
 	t, err := env.now()
 	if err != nil {
 		return nil, err
+	}
+	if _, _, err := heldPublic(f.Key, due.key, false, t); err != nil {
+		return nil, err
+	}
+	for _, old := range due.replaces {
+		if _, _, err := heldPublic(f.Key, old, true, t); err != nil {
+			return nil, err
+		}
 	}
 	program, err := env.program()
 	if err != nil {

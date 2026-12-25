@@ -43,6 +43,12 @@ func PlanLoadAtCount(f *Found, count int) error {
 	return planLoad(f, []dueLoad{*f.load})
 }
 
+// HeldPublic is the check of a key of a load against the certificate at a time.
+func HeldPublic(f *Found, key files.LoadKey, replaced bool, now time.Time) error {
+	_, _, err := heldPublic(f.Key, key, replaced, now)
+	return err
+}
+
 // ReadLoadBackup is the read of a backup by the run of a load. A run finds a fault of a completed make's backup in the history before it reads it.
 func ReadLoadBackup(w *fsx.Writer, f files.FileRef) error {
 	_, err := (&loadRun{run: &run{in: RunIn{Writer: w}}}).readBackup(f)

@@ -1,8 +1,12 @@
 package personalstate
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
+	"io/fs"
+	"maps"
+	"slices"
 	"strings"
 
 	"ritueel.id/ritueel/internal/ceremony/files"
@@ -55,6 +59,18 @@ func (f *Facts) LoadedOf(name, serial string) (CardLoaded, bool) {
 	return l, ok
 }
 
+// OlderOf returns the encryption keys other than the current one that a completed or a stopped load of the card with the name and the serial named,
+// across its set-ups, the newest first and each once: the card may hold one of them.
+func (f *Facts) OlderOf(name, serial string) []files.LoadKey {
+	var out []files.LoadKey
+	for _, k := range f.named[cardIDOf(name, serial)] {
+		if c := f.Encryption.Current; c == nil || k.Fingerprint != c.Fingerprint {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
 // MaxEncryptionKeys is the most backups of encryption keys that [ReadFacts] takes, completed and candidates together,
 // and MaxCardLoads the most completed loads.
 const (
@@ -91,6 +107,10 @@ type keyWalk struct {
 	generation int64
 	// made are the keys of the completed makes by their backup, and waiting the candidates by theirs.
 	made, waiting map[files.FileRef]*EncryptionKey
+	// order is the place of each backup of made among the completed makes, the first one 1.
+	order map[files.FileRef]int
+	// named are the backups that a completed or a stopped load of each card named as the key that it loads.
+	named map[CardID]map[files.FileRef]files.LoadKey
 	// listed are the paths that any record listed.
 	listed map[string]bool
 }
@@ -98,7 +118,52 @@ type keyWalk struct {
 func newKeyWalk() *keyWalk {
 	return &keyWalk{
 		made: map[files.FileRef]*EncryptionKey{}, waiting: map[files.FileRef]*EncryptionKey{}, listed: map[string]bool{},
+		order: map[files.FileRef]int{}, named: map[CardID]map[files.FileRef]files.LoadKey{},
 	}
+}
+
+// name holds that a load of the card named the key.
+func (w *keyWalk) name(id CardID, key files.LoadKey) {
+	if w.named[id] == nil {
+		w.named[id] = map[files.FileRef]files.LoadKey{}
+	}
+	w.named[id][key.Sealed] = key
+}
+
+// closedLoad takes a closing record: when it closes a load, the card may hold the key that the load was to put there. A plan that cannot be read, or one that
+// does not say that, names nothing: a card that then holds a key is left as it is.
+func (w *keyWalk) closedLoad(fsys fsx.FS, rec *files.Record) error {
+	if len(w.made) == 0 {
+		return nil // no load follows no make
+	}
+	plan, err := closedPlanOf(fsys, rec, encryptionWords)
+	var unfit *Error
+	switch {
+	case errors.As(err, &unfit), errors.Is(err, fs.ErrNotExist):
+		return nil
+	case err != nil:
+		return err
+	}
+	if l := plan.CardLoad; l != nil {
+		if m := w.made[l.Key.Sealed]; m != nil && m.Generation == l.Key.Generation {
+			w.name(cardIDOf(l.Card, l.Serial), l.Key)
+		}
+	}
+	return nil
+}
+
+// namedKeys are the keys that the loads of each card named, the newest first.
+func (w *keyWalk) namedKeys() map[CardID][]files.LoadKey {
+	if len(w.named) == 0 {
+		return nil
+	}
+	out := map[CardID][]files.LoadKey{}
+	for id, keys := range w.named {
+		list := slices.Collect(maps.Values(keys))
+		slices.SortFunc(list, func(a, b files.LoadKey) int { return cmp.Compare(w.order[b.Sealed], w.order[a.Sealed]) })
+		out[id] = list
+	}
+	return out
 }
 
 // key holds the backup and the plan of the make in folder to each other and to the earlier makes.
@@ -167,6 +232,7 @@ func (w *keyWalk) completed(fsys fsx.FS, folder string, rec *files.Record) error
 		}
 	}
 	w.made[file], w.listed[file.Path] = k, true
+	w.order[file] = len(w.order) + 1
 	clear(w.waiting)
 	if w.keys.Current != nil {
 		w.keys.Replaced = append(w.keys.Replaced, w.keys.Current)
@@ -218,15 +284,12 @@ func (w *keyWalk) load(fsys fsx.FS, folder string, rec *files.Record) (*files.Ca
 	if l == nil || l.Card != name {
 		return nil, fault(StageFiles, nil, "%s", encryptionWords)
 	}
-	keys := []files.LoadKey{l.Key}
-	if l.Replaces != nil {
-		keys = append(keys, *l.Replaces)
-	}
-	for _, key := range keys {
+	for _, key := range append([]files.LoadKey{l.Key}, l.Replaces...) {
 		// The reader of the plan holds the fingerprint to the name of the backup.
 		if m := w.made[key.Sealed]; m == nil || m.Generation != key.Generation {
 			return nil, fault(StageFiles, ErrLoadNotABackup, "%s", ErrLoadNotABackup)
 		}
 	}
+	w.name(cardIDOf(l.Card, l.Serial), l.Key)
 	return l, nil
 }

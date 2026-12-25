@@ -3,6 +3,7 @@ package ceremony
 import (
 	"bytes"
 	"context"
+	"errors"
 	"slices"
 
 	"ritueel.id/ritueel/internal/ceremony/files"
@@ -36,6 +37,10 @@ func (s *setupRun) recordSetup() (*Done, error) {
 		return nil, s.stopSetup(StepTranscript, err)
 	}
 	// No line is printed from here to the write of the record.
+	if err := s.lookBeforeRecord(); err != nil {
+		w.overtaken = errors.Is(err, errBundleChanged)
+		return nil, s.stopSetup(StepLookAgain, err)
+	}
 	now, err := s.in.Env.now()
 	if err != nil {
 		return nil, s.stopSetup(StepRecord, err)

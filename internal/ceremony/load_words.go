@@ -27,11 +27,14 @@ func (p *PlanOut) loadWords() []string {
 		fmt.Sprintf("its private half is in the backup %s, digest %s", esc(l.Key.Sealed.Path), esc(prefixOf(l.Key.Sealed.SHA256))),
 		"the touch setting of the decryption key is set to " + loadTouchWords(l.Touch),
 	}
-	if old := l.Replaces; old != nil {
+	if len(l.Replaces) != 0 {
+		lines = append(lines, "the card may hold one of these older keys, and the load overwrites the one that it holds:")
+		for _, old := range l.Replaces {
+			lines = append(lines, fmt.Sprintf("older key %s, generation %d, backup %s", esc(old.Fingerprint), old.Generation, esc(old.Sealed.Path)))
+		}
 		lines = append(lines,
-			fmt.Sprintf("replaces the older key %s, generation %d, that the card holds", esc(old.Fingerprint), old.Generation),
-			fmt.Sprintf("after it the card does not open old mail: that needs the old backup %s in GnuPG", esc(old.Sealed.Path)),
-			"the old backup must open now, or nothing is sent to the card")
+			"after that the card does not open old mail of the key: that needs its backup in GnuPG",
+			"that backup must open now, or nothing is sent to the card; a slot that holds another key is left as it is")
 	} else {
 		lines = append(lines, "the card is not known to hold an older key: a slot that holds another key is left as it is")
 	}

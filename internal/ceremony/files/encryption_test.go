@@ -1,6 +1,7 @@
 package files_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -42,6 +43,23 @@ func makePlanDoc() map[string]any {
 
 func loadKey(key byte) map[string]any {
 	return map[string]any{"fingerprint": fpr(key), "generation": 1, "sealed": backupRef(key, key)}
+}
+
+func withGeneration(key map[string]any, generation int) map[string]any {
+	key["generation"] = generation
+	return key
+}
+
+// manyLoadKeys are n keys, each another one.
+func manyLoadKeys(n int) []any {
+	var out []any
+	for i := range n {
+		fingerprint, digest := fmt.Sprintf("%040x", i+1), dg('e')
+		out = append(out, map[string]any{
+			"fingerprint": fingerprint, "generation": 1, "sealed": ref(files.EncryptionKeyPath(fingerprint, digest), 'e'),
+		})
+	}
+	return out
 }
 
 func loadPlanDoc() map[string]any {
@@ -174,7 +192,8 @@ func TestThePlanOfALoad(t *testing.T) {
 	for name, edit := range map[string]func(map[string]any){
 		"a load":       nil,
 		"cached":       setIn("card_load", "touch", "cached"),
-		"over another": setIn("card_load", "replaces", loadKey('a')),
+		"over another": setIn("card_load", "replaces", []any{loadKey('a')}),
+		"over two":     setIn("card_load", "replaces", []any{loadKey('c'), loadKey('a')}),
 	} {
 		readBack(t, name, encode(t, loadPlanDoc(), edit))
 	}
@@ -205,9 +224,17 @@ func TestThePlanOfALoad(t *testing.T) {
 		"no key generation":           func(m map[string]any) { delete(m["card_load"].(map[string]any)["key"].(map[string]any), "generation") },
 		"an unfit backup":             inKey("sealed", ref(files.EncryptionKeyPath(fpr('b'), dg('a')), 'b')),
 		"an unknown member":           setIn("card_load", "pin", "x"),
-		"replaces itself":             setIn("card_load", "replaces", loadKey('b')),
-		"replaces empty":              setIn("card_load", "replaces", map[string]any{}),
-		"replaces with no generation": setIn("card_load", "replaces", map[string]any{"fingerprint": fpr('a'), "sealed": backupRef('a', 'a')}),
+		"replaces itself":             setIn("card_load", "replaces", []any{loadKey('b')}),
+		"replaces one twice":          setIn("card_load", "replaces", []any{loadKey('a'), loadKey('a')}),
+		"replaces empty":              setIn("card_load", "replaces", []any{}),
+		"replaces one, not a list":    setIn("card_load", "replaces", loadKey('a')),
+		"replaces too many":           setIn("card_load", "replaces", manyLoadKeys(files.MaxReplacedKeys+1)),
+		"replaces a newer generation": setIn("card_load", "replaces", []any{withGeneration(loadKey('a'), 9)}),
+		"replaces out of order": func(m map[string]any) {
+			inKey("generation", 3)(m)
+			setIn("card_load", "replaces", []any{loadKey('c'), withGeneration(loadKey('a'), 2)})(m)
+		},
+		"replaces with no generation": setIn("card_load", "replaces", []any{map[string]any{"fingerprint": fpr('a'), "sealed": backupRef('a', 'a')}}),
 	}
 	for name, edit := range cases {
 		if _, err := files.ReadPlan(encode(t, loadPlanDoc(), edit)); err == nil {
