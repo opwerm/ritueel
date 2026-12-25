@@ -34,6 +34,10 @@
 // completed, a key that the caller names is overwritten, and any other key is left as it is. A load writes only what
 // differs, so a second run completes a load that stopped.
 //
+// The transport of the session must hold the card exclusively from [Loader.Check] to the end of [Loader.Load]. The
+// slot is judged by what was read, and the guard of package openpgpapp against an overwrite compares the fingerprint
+// only.
+//
 // # The journal
 //
 // [Birth.Born] is called with the new public key before anything else is sent to the card, so that a card that is

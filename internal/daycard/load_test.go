@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -406,83 +407,338 @@ func (w watched) Transmit(command []byte, budget time.Duration) ([]byte, error) 
 	return answer, err
 }
 
-// The cards of the stop table: an empty slot, a key to replace, and a load that stopped after the key.
-var stopStarts = map[string]func(testing.TB) *openpgpcardtest.Card{
-	"empty":       emptyCard,
-	"replaced":    cardWith(oldPair, oldPrint, oldCreated, openpgpcardtest.TouchOn),
-	"unfinished":  cardWith(wantedPair, [20]byte{}, created, openpgpcardtest.TouchOn),
-	"cached, old": cardWith(oldPair, oldPrint, oldCreated, openpgpcardtest.TouchCached),
+// The cards of the stop table: an empty slot, a key to replace, one on a card that writes the attributes first
+// (M24), and a load that stopped after the key.
+var stopStarts = map[string]struct {
+	addsFF      bool
+	pair        *loadPair // the key in the slot; nil for none
+	fingerprint [20]byte
+	at          time.Time
+	touch       byte
+}{
+	"empty":                      {},
+	"replaced":                   {pair: &oldPair, fingerprint: oldPrint, at: oldCreated, touch: openpgpcardtest.TouchOn},
+	"replaced, attributes first": {addsFF: true, pair: &oldPair, fingerprint: oldPrint, at: oldCreated, touch: openpgpcardtest.TouchOn},
+	"unfinished":                 {pair: &wantedPair, at: created, touch: openpgpcardtest.TouchOn},
+	"cached, old":                {pair: &oldPair, fingerprint: oldPrint, at: oldCreated, touch: openpgpcardtest.TouchCached},
 }
 
-// One fault at every command, whether the card got it or not. No run sends a PIN twice or leaves a key without a
-// touch, the error says no less than the card holds, and a second run completes the load.
+// One fault at every command, whether the card got it or not. No run sends a PIN twice, the error says no less than
+// the card holds, and a second run completes the load. A card that keeps the touch setting never has a key without
+// a touch; one that loses it at a load has that said.
 func TestAFaultAtEveryCommandOfALoad(t *testing.T) {
 	for name, start := range stopStarts {
-		for _, delivered := range []bool{true, false} {
-			faults := 0
-			for at := 1; ; at++ {
-				where := fmt.Sprintf("%s, delivered %v, command %d", name, delivered, at)
-				c := start(t)
-				had := c.Public(slotDec)
-				from := len(c.Log())
-				watch := func(w openpgpapp.Transport) openpgpapp.Transport { return watched{w, t, c} }
-				l, w := openLoader(t, c, watch, nil)
-				w.at, w.delivered = at, delivered
-				admin, private := secret(adminPIN), wantedPair.secret()
-				_, err := l.Check(1, loadOf(openpgpapp.TouchOn))
-				checkedOK := err == nil
-				if checkedOK {
-					err = l.Load(admin, private)
-				}
-				if w.n < at {
-					must(t, err)
-					break
-				}
-				faults++
-				if err == nil {
-					t.Fatalf("%s: no error", where)
-				}
-				noPINIn(t, err)
-				lines := written(c, from)
-				if count(lines, "pin") > 1 || count(lines, "load") > 1 {
-					t.Errorf("%s: %q", where, lines)
-				}
-				if checkedOK {
-					if admin.Len() != 0 || private.Len() != 0 {
-						t.Errorf("%s: a secret was not wiped", where)
+		for _, loses := range []bool{false, true} {
+			for _, touch := range []openpgpapp.TouchSetting{openpgpapp.TouchOn, openpgpapp.TouchCached} {
+				for _, delivered := range []bool{true, false} {
+					faults := 0
+					for at := 1; ; at++ {
+						where := fmt.Sprintf("%s, loses %v, %s, delivered %v, command %d", name, loses, touch, delivered, at)
+						c := newCard(openpgpcardtest.Options{AddsFF: start.addsFF, LoadLosesTouch: loses})
+						if start.pair != nil {
+							put(t, c, *start.pair, start.fingerprint, start.at, start.touch)
+						}
+						if !faultAt(t, c, where, loses, touch, delivered, at) {
+							break
+						}
+						faults++
 					}
-					var stop *daycard.LoadStopError
-					switch {
-					case !errors.As(err, &stop):
-						t.Errorf("%s: %v", where, err)
-					case stop.Left == daycard.LoadNothingWritten && !slices.Equal(lines, []string{"pin"}) && lines != nil:
-						t.Errorf("%s: said nothing was written: %q", where, lines)
-					case stop.Left == daycard.LoadKeyKept && fmt.Sprint(had) != fmt.Sprint(c.Public(slotDec)):
-						t.Errorf("%s: said the key was kept: %q", where, lines)
+					if faults < 10 {
+						t.Errorf("%s: %d faults", name, faults)
 					}
 				}
-				must(t, l.Done())
-
-				loaded := holdsKey(c, wantedPair.public)
-				from = len(c.Log())
-				again, _ := openLoader(t, c, watch, nil)
-				_, err = again.Check(1, loadOf(openpgpapp.TouchOn))
-				must(t, err)
-				if err := again.Load(secret(adminPIN), wantedPair.secret()); err != nil {
-					t.Fatalf("%s, again: %v", where, err)
-				}
-				lines = written(c, from)
-				if count(lines, "pin") != 1 || (loaded && count(lines, "load") != 0) {
-					t.Errorf("%s, again: %q", where, lines)
-				}
-				finished(t, c, openpgpapp.TouchOn)
-			}
-			if faults < 10 {
-				t.Errorf("%s: %d faults", name, faults)
 			}
 		}
 	}
 }
+
+// faultAt is one row of the test above. It reports false when the load has no command with the number at.
+func faultAt(t *testing.T, c *openpgpcardtest.Card, where string, loses bool, touch openpgpapp.TouchSetting,
+	delivered bool, at int,
+) bool {
+	t.Helper()
+	had := c.Public(slotDec)
+	from := len(c.Log())
+	var watch func(openpgpapp.Transport) openpgpapp.Transport
+	if !loses {
+		watch = func(w openpgpapp.Transport) openpgpapp.Transport { return watched{w, t, c} }
+	}
+	l, w := openLoader(t, c, watch, nil)
+	w.at, w.delivered = at, delivered
+	admin, private := secret(adminPIN), wantedPair.secret()
+	_, err := l.Check(1, loadOf(touch))
+	checkedOK := err == nil
+	if checkedOK {
+		err = l.Load(admin, private)
+	}
+	if w.n < at {
+		must(t, err)
+		finished(t, c, touch)
+		return false
+	}
+	if err == nil {
+		t.Fatalf("%s: no error", where)
+	}
+	noPINIn(t, err)
+	lines := written(c, from)
+	if count(lines, "pin") > 1 || count(lines, "load") > 1 {
+		t.Errorf("%s: %q", where, lines)
+	}
+	if checkedOK {
+		if admin.Len() != 0 || private.Len() != 0 {
+			t.Errorf("%s: a secret was not wiped", where)
+		}
+		var stop *daycard.LoadStopError
+		if !errors.As(err, &stop) {
+			t.Fatalf("%s: %v", where, err)
+		}
+		saysSo(t, where, c, stop, had, lines)
+	}
+	must(t, l.Done())
+
+	loaded := holdsKey(c, wantedPair.public)
+	from = len(c.Log())
+	again, _ := openLoader(t, c, watch, nil)
+	_, err = again.Check(1, loadOf(touch))
+	must(t, err)
+	if err := again.Load(secret(adminPIN), wantedPair.secret()); err != nil {
+		t.Fatalf("%s, again: %v", where, err)
+	}
+	lines = written(c, from)
+	if count(lines, "pin") != 1 || (loaded && count(lines, "load") != 0) {
+		t.Errorf("%s, again: %q", where, lines)
+	}
+	finished(t, c, touch)
+	return true
+}
+
+// saysSo holds what a stopped load says to what the card holds.
+func saysSo(t testing.TB, where string, c *openpgpcardtest.Card, stop *daycard.LoadStopError, had any, lines []string) {
+	t.Helper()
+	text, kept := stop.Error(), fmt.Sprint(had) == fmt.Sprint(c.Public(slotDec))
+	switch stop.Left {
+	case daycard.LoadNothingWritten:
+		if lines != nil && !slices.Equal(lines, []string{"pin"}) {
+			t.Errorf("%s: said nothing was written: %q", where, lines)
+		}
+	case daycard.LoadKeyKept:
+		if !kept {
+			t.Errorf("%s: said the key was kept: %q", where, lines)
+		}
+	case daycard.LoadUnfinished:
+		if !holdsKey(c, wantedPair.public) || !strings.Contains(text, "touch setting was not confirmed") {
+			t.Errorf("%s: said the new key is there: %q, %s", where, lines, text)
+		}
+	case daycard.LoadUnsure:
+		if !strings.Contains(text, "touch setting may be off: running the load again sets it") {
+			t.Errorf("%s: %s", where, text)
+		}
+	}
+	if c.Public(slotDec) != nil && c.Touch(slotDec) == openpgpcardtest.TouchOff &&
+		stop.Left != daycard.LoadUnsure && stop.Left != daycard.LoadUnfinished {
+		t.Errorf("%s: a key has no touch and the error does not say so: %s", where, text)
+	}
+}
+
+// failsAfterTheLoad gives the status sw for the answer to the load, or for the read of the public key after it.
+func failsAfterTheLoad(atTheLoad bool, sw []byte) func(command, answer []byte) []byte {
+	loaded := false
+	return func(command, answer []byte) []byte {
+		switch {
+		case command[1] == 0xDB:
+			loaded = true
+			if atTheLoad {
+				return sw
+			}
+		case loaded && !atTheLoad && command[1] == 0x47:
+			loaded = false
+			return sw
+		}
+		return answer
+	}
+}
+
+// A load that fails on a session that goes on may leave the new key without its touch: the setting is written once.
+func TestALoadThatFailsStillHoldsTheTouch(t *testing.T) {
+	for name, atTheLoad := range map[string]bool{"the load": true, "the read of the public key": false} {
+		for _, stays := range []bool{false, true} {
+			c := newCard(openpgpcardtest.Options{LoadLosesTouch: true, TouchStaysOff: stays})
+			l, w := openLoader(t, c, nil, nil)
+			_, err := l.Check(1, loadOf(openpgpapp.TouchCached))
+			must(t, err)
+			w.alter = failsAfterTheLoad(atTheLoad, []byte{0x65, 0x81})
+			err = l.Load(secret(adminPIN), wantedPair.secret())
+			var refused *openpgpapp.StatusError
+			var stop *daycard.LoadStopError
+			if !errors.As(err, &refused) || refused.SW != 0x6581 || !errors.As(err, &stop) || stop.Left != daycard.LoadUnsure {
+				t.Errorf("%s, stays %v: %v", name, stays, err)
+			}
+			if got := written(c, 0); !slices.Equal(got, []string{"pin", "touch", "attributes", "load", "touch"}) {
+				t.Errorf("%s, stays %v: %q", name, stays, got)
+			}
+			want := openpgpcardtest.TouchCached
+			if stays {
+				want = openpgpcardtest.TouchOff
+			}
+			if c.Touch(slotDec) != want || errors.Is(err, daycard.ErrTouchLost) != stays {
+				t.Errorf("%s, stays %v: touch %d, %v", name, stays, c.Touch(slotDec), err)
+			}
+		}
+	}
+}
+
+// losesTheTouchWrite loses the write of the touch setting of the decryption slot.
+type losesTheTouchWrite struct {
+	openpgpapp.Transport
+	delivered bool
+}
+
+func (l losesTheTouchWrite) Transmit(command []byte, budget time.Duration) ([]byte, error) {
+	if command[1] == 0xDA && command[3] == 0xD7 {
+		if l.delivered {
+			_, _ = l.Transport.Transmit(command, budget)
+		}
+		return nil, errCut
+	}
+	return l.Transport.Transmit(command, budget)
+}
+
+// turnsOff takes the touch away just before the read back of a load that writes nothing else.
+type turnsOff struct {
+	*openpgpapp.Session
+	card  *openpgpcardtest.Card
+	reads *int
+}
+
+func (o turnsOff) PublicKey(slot openpgpapp.Slot) (openpgpapp.PublicKey, error) {
+	// The check, the read before the first write and then the read back.
+	if *o.reads++; *o.reads == 3 {
+		o.card.SetTouch(slotDec, openpgpcardtest.TouchOff)
+	}
+	return o.Session.PublicKey(slot)
+}
+
+// On a complete card the read back may write the touch setting. A stop then does not say that nothing was written.
+func TestTheTouchChangesOnACompleteCard(t *testing.T) {
+	for name, tc := range map[string]struct {
+		stays, lost, delivered bool
+		want                   error
+	}{
+		"the write is lost after the card got it": {false, true, true, openpgpapp.ErrSessionDead},
+		"the write is lost before the card":       {false, true, false, openpgpapp.ErrSessionDead},
+		"the card keeps it off":                   {true, false, false, daycard.ErrTouchLost},
+	} {
+		c := newCard(openpgpcardtest.Options{TouchStaysOff: tc.stays})
+		put(t, c, wantedPair, wantedPrint, created, openpgpcardtest.TouchOn)
+		from := len(c.Log())
+		var through func(openpgpapp.Transport) openpgpapp.Transport
+		if tc.lost {
+			through = func(w openpgpapp.Transport) openpgpapp.Transport { return losesTheTouchWrite{w, tc.delivered} }
+		}
+		reads := 0
+		l, _ := openLoader(t, c, through, func(s *openpgpapp.Session) daycard.LoadSession { return turnsOff{s, c, &reads} })
+		_, err := l.Check(1, loadOf(openpgpapp.TouchOn))
+		must(t, err)
+		err = l.Load(secret(adminPIN), wantedPair.secret())
+		var stop *daycard.LoadStopError
+		if !errors.Is(err, tc.want) || !errors.As(err, &stop) || stop.Left != daycard.LoadUnfinished {
+			t.Errorf("%s: %v", name, err)
+		}
+		want := []string{"pin"}
+		if !tc.lost || tc.delivered {
+			want = append(want, "touch")
+		}
+		if got := written(c, from); !slices.Equal(got, want) {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+}
+
+// emptied says whether the slot was empty after the write of its attributes.
+type emptied struct {
+	openpgpapp.Transport
+	card  *openpgpcardtest.Card
+	empty *bool
+}
+
+func (e emptied) Transmit(command []byte, budget time.Duration) ([]byte, error) {
+	answer, err := e.Transport.Transmit(command, budget)
+	if command[1] == 0xDA && command[3] == 0xC2 {
+		*e.empty = e.card.Public(slotDec) == nil
+	}
+	return answer, err
+}
+
+// On a card that writes the attributes first (M24), that write deletes the old key before the new one is sent.
+func TestAReplacedKeyGoesFirstOnACardThatWritesTheAttributes(t *testing.T) {
+	c := newCard(openpgpcardtest.Options{AddsFF: true})
+	put(t, c, oldPair, oldPrint, oldCreated, openpgpcardtest.TouchOn)
+	from := len(c.Log())
+	empty := false
+	l, _ := openLoader(t, c, func(w openpgpapp.Transport) openpgpapp.Transport { return emptied{w, c, &empty} }, nil)
+	_, err := l.Check(1, loadOf(openpgpapp.TouchOn))
+	must(t, err)
+	must(t, l.Load(secret(adminPIN), wantedPair.secret()))
+	want := []string{"pin", "attributes", "load", "fingerprint", "time"}
+	if got := written(c, from); !slices.Equal(got, want) || !empty {
+		t.Errorf("%q, empty %v", got, empty)
+	}
+	finished(t, c, openpgpapp.TouchOn)
+}
+
+// Between the check and the load the session is lost, another card is in the reader, or a try was spent.
+func TestTheCardChangesBetweenTheCheckAndTheLoad(t *testing.T) {
+	refuses := func(t *testing.T, l *daycard.Loader, c *openpgpcardtest.Card, from int, want error) {
+		t.Helper()
+		admin, private := secret(adminPIN), wantedPair.secret()
+		err := l.Load(admin, private)
+		var stop *daycard.LoadStopError
+		if !errors.As(err, &stop) || stop.Left != daycard.LoadNothingWritten || (want != nil && !errors.Is(err, want)) {
+			t.Error(err)
+		}
+		if got := written(c, from); got != nil || admin.Len() != 0 || private.Len() != 0 {
+			t.Errorf("%q", got)
+		}
+	}
+	checked := func(t *testing.T, through func(openpgpapp.Transport) openpgpapp.Transport) (*daycard.Loader, *wire, *openpgpcardtest.Card, int) {
+		t.Helper()
+		c := newCard(openpgpcardtest.Options{})
+		from := len(c.Log())
+		l, w := openLoader(t, c, through, nil)
+		_, err := l.Check(1, loadOf(openpgpapp.TouchOn))
+		must(t, err)
+		return l, w, c, from
+	}
+	t.Run("a lost session", func(t *testing.T) {
+		l, w, c, from := checked(t, nil)
+		w.at = w.n + 1
+		refuses(t, l, c, from, openpgpapp.ErrSessionDead)
+	})
+	t.Run("a spent try", func(t *testing.T) {
+		l, _, c, from := checked(t, nil)
+		c.SetTries(3, 0, 1)
+		refuses(t, l, c, from, openpgpapp.ErrLastTry)
+	})
+	t.Run("another card", func(t *testing.T) {
+		var reader *otherCard
+		l, _, c, from := checked(t, func(w openpgpapp.Transport) openpgpapp.Transport {
+			reader = &otherCard{w}
+			return reader
+		})
+		other := newCard(openpgpcardtest.Options{Serial: "00000002"})
+		reader.Transport = other.Transport()
+		_, err := reader.PowerOn(time.Second)
+		must(t, err)
+		// The new card has no selection of the application, so it answers nothing of it (M9).
+		refuses(t, l, c, from, nil)
+		if got := written(other, 0); got != nil {
+			t.Errorf("the other card: %q", got)
+		}
+	})
+}
+
+// otherCard is a reader whose card can be exchanged.
+type otherCard struct{ openpgpapp.Transport }
 
 // A reader that panics at any command leaves no secret in memory, and the work has ended.
 func TestAPanicInALoadWipesTheSecrets(t *testing.T) {
