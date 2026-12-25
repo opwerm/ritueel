@@ -195,8 +195,24 @@ func EncryptionSecretBlockMaxLen(cert []byte, digest HeldDigest, sub *Encryption
 		return 0, err
 	}
 	algo := k.snap.body[5]
+	uid, self := 0, sigPacketBound(longestSelfSignature(ident), algo)
+	for i, p := range pkts {
+		if p.tag != tagUserID || !slices.ContainsFunc(k.snap.users, func(u snapUserID) bool { return !u.revoked && bytes.Equal(u.text, p.body) }) {
+			continue
+		}
+		uid = max(uid, len(p.raw))
+		self = max(self, len(newestSignature(pkts, i, 0x10, 0x11, 0x12, sigPositiveCertification)))
+	}
+	stub := len(k.snap.body) + len(dummyStub)
+	secret := len(sub.k.body) + 1 + 2 + EncryptionScalarLen + 2
+	binding := sigPacketBound(encryptionBindingSpec(ident, sub.k, time.Unix(1, 0), 1), algo)
+	return armouredPrivateLen(len(header(tagSecretKey, stub)) + stub + uid + self + len(header(tagSecretSubkey, secret)) + secret + binding), nil
+}
+
+// longestSelfSignature is a specification that is at least as long as that of any self-signature that an extension of the key writes.
+func longestSelfSignature(ident *key) sigSpec {
 	pref := make([]byte, 32) // the longest preference list that is carried over
-	longest := sigSpec{
+	return sigSpec{
 		hashed: []subpacket{
 			{typ: spCreationTime, data: u32(0)},
 			{typ: spKeyFlags, data: []byte{0}},
@@ -212,18 +228,6 @@ func EncryptionSecretBlockMaxLen(cert []byte, digest HeldDigest, sub *Encryption
 		},
 		unhashed: []subpacket{ident.issuerKeyID()},
 	}
-	uid, self := 0, sigPacketBound(longest, algo)
-	for i, p := range pkts {
-		if p.tag != tagUserID || !slices.ContainsFunc(k.snap.users, func(u snapUserID) bool { return !u.revoked && bytes.Equal(u.text, p.body) }) {
-			continue
-		}
-		uid = max(uid, len(p.raw))
-		self = max(self, len(newestSignature(pkts, i, 0x10, 0x11, 0x12, sigPositiveCertification)))
-	}
-	stub := len(k.snap.body) + len(dummyStub)
-	secret := len(sub.k.body) + 1 + 2 + EncryptionScalarLen + 2
-	binding := sigPacketBound(encryptionBindingSpec(ident, sub.k, time.Unix(1, 0), 1), algo)
-	return armouredPrivateLen(len(header(tagSecretKey, stub)) + stub + uid + self + len(header(tagSecretSubkey, secret)) + secret + binding), nil
 }
 
 // ParseEncryptionSecretBlock reads exactly what [EncryptionSecretBlock] writes and returns the scalar, which the caller

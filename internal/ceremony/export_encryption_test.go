@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"ritueel.id/ritueel/internal/fsx"
+	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/wanted"
 )
 
@@ -23,6 +24,16 @@ func EncryptionBlockNeverFits(t testing.TB) {
 	was := encryptionBlockFits
 	encryptionBlockFits = func(int) bool { return false }
 	t.Cleanup(func() { encryptionBlockFits = was })
+}
+
+// EncryptionHasNoRoom makes every certificate too full for one more subkey, for one test.
+func EncryptionHasNoRoom(t testing.TB) {
+	t.Helper()
+	was := encryptionRoom
+	encryptionRoom = func(*openpgp.ForeignKey, *openpgp.EncryptionSubkey, time.Time, int) error {
+		return openpgp.ErrAdoptionLimit
+	}
+	t.Cleanup(func() { encryptionRoom = was })
 }
 
 // PlanEncryptionAgain is the step of a run that makes the plan of a saved one again, for the plan of a make: copies are the wanted files that the

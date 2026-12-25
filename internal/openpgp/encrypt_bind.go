@@ -28,37 +28,11 @@ func BindAdoptedEncryptionSubkey(rnd io.Reader, a *AdoptedIssuer, sub *Encryptio
 	if a == nil || a.ident == nil {
 		return nil, fail(ErrParams, "there is no issuer")
 	}
-	if sub == nil || sub.k == nil {
-		return nil, fail(ErrParams, "there is no subkey")
-	}
-	if err := checkSigTime(&a.snap, at); err != nil {
-		return nil, err
-	}
-	if sub.k.created.After(at) {
-		return nil, fail(ErrParams, "the subkey was created after the ceremony time")
-	}
-	ends, err := pki.AddMonths(at, pki.IntermediateValidityMonths)
-	if err != nil {
-		return nil, fail(ErrParams, "the ceremony time does not take %d months: %v", pki.IntermediateValidityMonths, err)
-	}
-	life, err := lifetime("the expiry of the subkey", sub.k.created, ends, at)
+	pl, err := planEncryption(a.ident, &a.snap, sub, at)
 	if err != nil {
 		return nil, err
 	}
-	if hasKey(&a.snap, sub.k) {
-		return nil, fail(ErrRequest, "the certificate already has this key as a subkey")
-	}
-	prep := &preparedBinding{
-		primary: a.ident, sub: sub.k, subkey: bytes.Clone(sub.k.packet), at: at, flag: flagEncrypt, life: life,
-		spec: encryptionBindingSpec(a.ident, sub.k, at, life),
-	}
-	tbs, err := sigTBS(prep.spec, a.snap.body[5])
-	if err != nil {
-		return nil, err
-	}
-	if err := checkBindingRoom(&a.snap, prep, nil, tbs); err != nil {
-		return nil, err
-	}
+	prep, tbs, ends := pl.prep, pl.tbs, pl.ends
 	body, err := a.sign(rnd, prep.spec)
 	if err != nil {
 		return nil, err
@@ -79,6 +53,75 @@ func BindAdoptedEncryptionSubkey(rnd io.Reader, a *AdoptedIssuer, sub *Encryptio
 		at:         at.UTC(),
 		ends:       ends,
 	}, nil
+}
+
+// PlanAdoptedEncryptionSubkey plans the binding of sub under the primary of k at the ceremony time at, with no signer, so that a plan is refused
+// before anything is asked of anyone. It runs the code that [BindAdoptedEncryptionSubkey] runs before it asks its signer, so it refuses what that
+// refuses. extension is the number of new self-signatures that extend the key in the same ceremony: they are counted beside the binding, with
+// upper bounds for their sizes. A nil key, a key whose primary is revoked and a negative count are an [ErrParams].
+func PlanAdoptedEncryptionSubkey(k *ForeignKey, sub *EncryptionSubkey, at time.Time, extension int) error {
+	if k == nil || extension < 0 {
+		return fail(ErrParams, "there is no key or no count of signatures")
+	}
+	ident, err := identOf(&k.snap)
+	if err != nil {
+		return err
+	}
+	pl, err := planEncryption(ident, &k.snap, sub, at)
+	if err != nil || extension == 0 {
+		return err
+	}
+	longest := 0
+	for _, u := range k.snap.users {
+		if !u.revoked {
+			longest = max(longest, len(u.text))
+		}
+	}
+	self := sigPacketBound(longestSelfSignature(ident), k.snap.body[5])
+	g := bindingGrowth(&k.snap, pl.prep, nil, pl.tbs)
+	g.packets += extension
+	g.sigs += extension
+	g.verifs += extension
+	g.size += extension * self
+	// what one of them covers is at most the key, the user ID and its own fields, and the reader hashes it twice
+	g.hashed += int64(extension) * 2 * int64(len(hashPrefix(ident.body))+5+longest+self+6)
+	return checkGrowth(&k.snap, g)
+}
+
+// planEncryption holds the binding of an encryption subkey under the primary ident of the snapshot s to every rule. Nothing is signed.
+func planEncryption(ident *key, s *fkSnapshot, sub *EncryptionSubkey, at time.Time) (*adoptedPlan, error) {
+	if sub == nil || sub.k == nil {
+		return nil, fail(ErrParams, "there is no subkey")
+	}
+	if err := checkSigTime(s, at); err != nil {
+		return nil, err
+	}
+	if sub.k.created.After(at) {
+		return nil, fail(ErrParams, "the subkey was created after the ceremony time")
+	}
+	ends, err := pki.AddMonths(at, pki.IntermediateValidityMonths)
+	if err != nil {
+		return nil, fail(ErrParams, "the ceremony time does not take %d months: %v", pki.IntermediateValidityMonths, err)
+	}
+	life, err := lifetime("the expiry of the subkey", sub.k.created, ends, at)
+	if err != nil {
+		return nil, err
+	}
+	if hasKey(s, sub.k) {
+		return nil, fail(ErrRequest, "the certificate already has this key as a subkey")
+	}
+	prep := &preparedBinding{
+		primary: ident, sub: sub.k, subkey: bytes.Clone(sub.k.packet), at: at, flag: flagEncrypt, life: life,
+		spec: encryptionBindingSpec(ident, sub.k, at, life),
+	}
+	tbs, err := sigTBS(prep.spec, s.body[5])
+	if err != nil {
+		return nil, err
+	}
+	if err := checkBindingRoom(s, prep, nil, tbs); err != nil {
+		return nil, err
+	}
+	return &adoptedPlan{prep: prep, ends: ends, tbs: tbs}, nil
 }
 
 // encryptionBindingSpec is the binding of the encryption subkey sub under primary, made at the time at, for life seconds

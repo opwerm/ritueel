@@ -121,10 +121,15 @@ func (f *closeFacts) changeWords() []string {
 		lines = append(lines, "a temporary name stands in trust/, and every reader of the bundle skips it: what stands under it is named below, with its digests; it may be the certificate of the stopped run, with signatures that the real key made: "+keep+"; nothing is to be deleted by hand")
 	case f.trustTemp == standsUnknown:
 		lines = append(lines, "whether a temporary folder of the writer stands in trust/ was not established: if one does, every reader of the bundle skips it, and it may hold the certificate of the stopped run, with signatures that the real key made: "+keep)
+	case f.backup != nil && f.backup.file != nil:
+		lines = append(lines, "no trust set stands from the stopped run; the binding that it made, if it made one, is inside the backup, which only its passphrase opens")
 	case len(f.born) > 0:
 		lines = append(lines, "no trust set stands from the stopped run, so no file of the bundle holds a signature of the adopted key that the journal lists")
 	default:
 		lines = append(lines, "no trust set stands from the stopped run, so no file of the bundle holds the signatures that the journal lists")
+	}
+	if f.backup != nil {
+		lines = append(lines, f.backupWords()...)
 	}
 	lines = append(lines, f.cardWords()...)
 	return append(lines, "the certificate of the newest completed ceremony stays the certificate of the key")
@@ -228,7 +233,7 @@ func (f *closeFacts) wayOn(way *closeWay) []string {
 	if !f.change {
 		return wayOn(f.adoption, way)
 	}
-	lines := []string{"the plan of this ceremony is never run again, and ritueel apply refuses it"}
+	lines := append([]string{"the plan of this ceremony is never run again, and ritueel apply refuses it"}, f.backupWayOn()...)
 	const hands = "nothing is to be deleted or changed in the history by hand"
 	switch {
 	case way != nil && way.known && len(way.words) == 0:

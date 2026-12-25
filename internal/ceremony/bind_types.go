@@ -451,4 +451,4 @@ func bindLeftOutPlace(l LeftOut, rootName string) (stage int, name string, ok bo
 func (p *PlanOut) Binds() bool { return p != nil && p.Bindings != nil }
 
 // ChangesKey reports whether the plan is a change of the adopted key of a personal bundle, a ceremony after the adoption that is run by [run.runChange].
-func (p *PlanOut) ChangesKey() bool { return p.Binds() }
+func (p *PlanOut) ChangesKey() bool { return p.Binds() || p.MakesEncryptionKey() }

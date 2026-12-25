@@ -82,17 +82,29 @@ func (r *run) runChange() (*Done, error) {
 	if err != nil {
 		return nil, err
 	}
+	// the backup of a new encryption key stands, read back and opened, before anything public is written
+	enc := prep.op.enc
+	if enc != nil {
+		if step, err := r.sealBackup(enc, made); err != nil {
+			return nil, r.changeStop(step, err)
+		}
+	}
 	if err := r.closeChangeJournals(made); err != nil {
 		return nil, r.changeStop(StepJournals, err)
 	}
 	if err := r.writeChangeTranscript(made); err != nil {
 		return nil, r.changeStop(StepTranscript, err)
 	}
+	if enc != nil {
+		if err := r.beforeMakeSet(enc); err != nil {
+			return nil, r.changeStop(StepArtifacts, err)
+		}
+	}
 	set, err := r.writeChangeSet(made)
 	if err != nil {
 		return nil, r.changeStop(StepArtifacts, err)
 	}
-	rb, err := r.recordChange(set, prep.op.bound.records())
+	rb, err := r.recordChange(set, prep.op.records())
 	if err != nil {
 		return nil, r.changeStop(StepRecord, err)
 	}
@@ -238,7 +250,11 @@ func (r *run) writeChangeTranscript(made *ChangeMade) error {
 	if r.plan.Binds() {
 		born = r.plan.Bindings.born()
 	}
-	r.console.Err("writes: %s", strings.Join(changeWrites(*r.plan.Plan.TrustSequence, made.Fingerprint, born), ", "))
+	writes := changeWrites(*r.plan.Plan.TrustSequence, made.Fingerprint, born)
+	if e := r.encryption(); e != nil && e.doc.Finishes == nil {
+		writes = append([]string{jsonset.EscapeExact(e.path)}, writes...)
+	}
+	r.console.Err("writes: %s", strings.Join(writes, ", "))
 	tb, err := r.console.Transcript()
 	if err != nil {
 		return err
@@ -293,6 +309,10 @@ func (r *run) recordChange(set *changeSet, requests []files.RecordRequest) ([]by
 		return nil, err
 	}
 	root := *r.plan.Plan.Root
+	artifacts := slices.Clone(set.paths)
+	if e := r.encryption(); e != nil {
+		artifacts = append(artifacts, e.path)
+	}
 	r.wrote.recordTried = true
 	rb, err := r.folder.Record(RecordIn{
 		Command:          files.CommandApply,
@@ -304,7 +324,7 @@ func (r *run) recordChange(set *changeSet, requests []files.RecordRequest) ([]by
 		Confirmation:     &files.Confirmation{By: r.in.Confirm.by(), At: r.confirmed},
 		RanOn:            RanOnWorkstation,
 		LimitShown:       r.limitShown,
-		Artifacts:        set.paths,
+		Artifacts:        artifacts,
 		Requests:         requests,
 	})
 	if err != nil {
@@ -344,10 +364,19 @@ func (r *run) changeSelfCheck(made *ChangeMade, rb []byte) (*Done, error) {
 	if st.CertificateSHA256 != made.CertificateSHA256 || st.Fingerprint != made.Fingerprint {
 		return nil, &checkFault{what: checkTrustSet, err: ownf("the state of the key is not the certificate that was made")}
 	}
+	e := r.encryption()
+	if e != nil {
+		if err := r.currentBackup(e); err != nil {
+			return nil, &checkFault{what: checkHistory, err: err}
+		}
+	}
 	for _, f := range rep.Notices() {
 		r.console.Err("check history notice: %s", f.Line())
 	}
 	k := r.plan.changeKey()
+	if e != nil && k.end == "" && r.state.HasEnd {
+		k.end = timeText(r.state.End) // a make with no extension leaves the end of the key as it was
+	}
 	done := &Done{
 		Ceremony:      r.plan.Name,
 		RecordPath:    recPath,
@@ -388,8 +417,17 @@ func (r *run) changeSummary(done *Done, births []MadeBirth) {
 			r.console.Err("subkey %s, for the delegation %s: capability %s, ends %s", fingerprint, jsonset.EscapeExact(s.Delegation), s.Capability, s.Ends)
 		}
 	}
+	e := r.encryption()
+	if e != nil {
+		for _, line := range e.summaryLines() {
+			r.console.Err("%s", line)
+		}
+	}
 	r.console.Err("nothing was published, the key directory was only read, and your own OpenPGP program was not touched")
 	done.NextSteps = changeNextSteps(done)
+	if e != nil {
+		done.NextSteps = e.nextSteps(done.NextSteps)
+	}
 	r.console.Err("next steps:")
 	for i, step := range done.NextSteps {
 		r.console.Err("%d. %s", i+1, step.Text)
@@ -410,7 +448,7 @@ func (r *run) changeStop(step string, err error) error {
 	}
 	r.probeChange(w)
 	msg := fmt.Sprintf("the ceremony history/%s stopped at %s%s; %s; ritueel wrote nothing to the key directory and deleted nothing; %s",
-		jsonset.EscapeExact(r.plan.Name), step, plainCause(err), r.changeStands(step, w), r.changeGoOn(w))
+		jsonset.EscapeExact(r.plan.Name), step, plainCause(err), r.changeStands(step, w)+r.encryption().stands(), r.changeGoOn(w))
 	return &StoppedError{Ceremony: r.plan.Name, Step: step, Attempt: w.attempt > 0 && !w.recorded, Msg: msg, err: err}
 }
 
@@ -439,6 +477,13 @@ func (r *run) probeChange(w *changeProgress) {
 	if w.set {
 		if _, err := fsx.ReadDir(fsys, w.setDir); errors.Is(err, fs.ErrNotExist) {
 			w.set = false
+		}
+	}
+	if e := r.encryption(); e != nil && e.file == writeTried {
+		if _, err := fsx.ReadFile(fsys, e.path); err == nil {
+			e.file = written
+		} else if errors.Is(err, fs.ErrNotExist) {
+			e.file = notWritten
 		}
 	}
 }
@@ -518,7 +563,8 @@ func (r *run) changeStands(step string, w *changeProgress) string {
 	case w.set:
 		return words + "; the trust set " + w.setDir + " stands, and no record lists it, so it is not trust"
 	}
-	if (w.lines > 0 || w.lineMaybe) && !makes {
+	// the binding of a make is inside its backup too, so those words do not hold for it
+	if (w.lines > 0 || w.lineMaybe) && !makes && r.encryption() == nil {
 		words += "; the signatures themselves are in no file of the bundle but, at most, a temporary folder in trust/ that nothing reads"
 	}
 	return words + "; " + none
@@ -537,6 +583,9 @@ func (r *run) changeGoOn(w *changeProgress) string {
 	if len(w.slots) > 0 {
 		closing += "; a request that stands is bound with no new key; a key with no request that the journal of births lists is in its slot if nothing else was put " +
 			"there: the next plan names it and a run destroys it, and a run refuses any other key in the slot"
+	}
+	if e := r.encryption(); e != nil && !w.recorded && !w.recordTried && w.attempt == 2 {
+		return e.goOn(closing)
 	}
 	switch {
 	case w.recorded:

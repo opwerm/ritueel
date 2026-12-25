@@ -58,6 +58,16 @@ type changeOp struct {
 	// found is what the plan was made from, and bound the plan with what its signatures are made from.
 	found *Found
 	bound *boundPlan
+	// enc is the make of an encryption key, nil for any other change.
+	enc *encryptionRun
+}
+
+// records are the requests as the record holds them; a change with no request has none.
+func (o *changeOp) records() []files.RecordRequest {
+	if o.bound == nil {
+		return nil
+	}
+	return o.bound.records()
 }
 
 // changePrep is what the run of a change holds when everything before the attempt has passed.
@@ -94,6 +104,9 @@ func (p *changePrep) release() {
 				_ = p.card.card.Done()
 			}
 		}()
+		if p.op != nil {
+			p.op.enc.wipe()
+		}
 		if p.key != nil {
 			_ = p.key.Close()
 		}
@@ -129,6 +142,11 @@ func (r *run) prepareChange() (prep *changePrep, err error) {
 	if err := r.beginKind(kindChange); err != nil {
 		return nil, err
 	}
+	if r.plan.MakesEncryptionKey() {
+		if err := r.beginMake(); err != nil {
+			return nil, err
+		}
+	}
 	makes := r.plan.MakesKeys()
 	if makes && (isNilValue(r.in.OpenCard) || isNilValue(r.in.CardUserPIN)) {
 		return nil, ownf("there is no way to open the card or to ask for its user PIN, and the plan has a card make a key; nothing was written")
@@ -157,6 +175,11 @@ func (r *run) prepareChange() (prep *changePrep, err error) {
 			return nil, err
 		}
 	}
+	if p.op.enc != nil {
+		if err := r.readCandidate(p.op.enc); err != nil {
+			return nil, err
+		}
+	}
 	if err := r.show(); err != nil {
 		return nil, err
 	}
@@ -177,6 +200,11 @@ func (r *run) prepareChange() (prep *changePrep, err error) {
 	}
 	if makes {
 		if err := r.unlockCard(p); err != nil {
+			return nil, err
+		}
+	}
+	if p.op.enc != nil {
+		if err := r.askBackup(p); err != nil {
 			return nil, err
 		}
 	}
@@ -220,6 +248,15 @@ type changeKeyFacts struct {
 
 // changeKey returns the facts of the adopted key of the plan of a change, whatever the change is; it is empty for any other plan.
 func (p *PlanOut) changeKey() changeKeyFacts {
+	// the plan of a make names the new end of the key only when it extends it
+	if p.MakesEncryptionKey() {
+		k := p.EncryptionKey
+		end := ""
+		if k.Extension != nil {
+			end = k.Extension.End
+		}
+		return changeKeyFacts{label: k.Label, fingerprint: k.Fingerprint, certSHA256: k.CertificateSHA256, end: end}
+	}
 	if p.Binds() {
 		return changeKeyFacts{label: p.Bindings.Label, fingerprint: p.Bindings.Fingerprint, certSHA256: p.Bindings.CertificateSHA256, end: p.Bindings.endAfter()}
 	}
@@ -234,7 +271,7 @@ type changeSignature struct {
 
 // changeSignatures are the signatures of the plan of a change, in the order of n, whatever the change is.
 func (p *PlanOut) changeSignatures() []changeSignature {
-	if !p.Binds() {
+	if !p.ChangesKey() {
 		return nil
 	}
 	out := make([]changeSignature, 0, len(p.BindSignatures))
@@ -276,8 +313,8 @@ func (r *run) planAgain() (*changeOp, error) {
 		if err != nil {
 			return nil, err
 		}
-		// the make step is not built: no run of a make reaches this
-		op = &changeOp{plan: e.out, key: e.key, found: f}
+		enc := &encryptionRun{doc: e.out.EncryptionKey, extend: e.extend}
+		op = &changeOp{plan: e.out, key: e.key, make: enc.make, found: f, enc: enc}
 	default:
 		return nil, refused(ReasonWantedChanged, "the bundle no longer asks for the change that the plan describes")
 	}

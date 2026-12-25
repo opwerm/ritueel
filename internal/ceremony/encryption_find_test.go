@@ -22,9 +22,11 @@ import (
 // The tests of the plan of the make of an encryption key. The names start with mk.
 
 const (
-	mkObject = "openpgp/encryption"
-	mkLater  = "the encryption key is made when no card set-up and no subkey is due: run apply again after this one"
-	mkOld    = "an encryption subkey is built by a later version of ritueel"
+	mkObject  = "openpgp/encryption"
+	mkLeftKey = "a change of the user IDs, of the end or of the revocation reasons of the key is built by a later version of ritueel"
+	mkLeftEnd = "the key ends after valid_until of the root file, and an earlier end is built by a later version of ritueel; write the day that the key ends into the root file"
+	mkLater   = "the encryption key is made when no card set-up and no subkey is due: run apply again after this one"
+	mkOld     = "an encryption subkey is built by a later version of ritueel"
 )
 
 // mkWant writes the root file so that it asks for an encryption key of the generation; 0 writes encryption: false.
@@ -176,15 +178,21 @@ func TestEncryptionKeyPlanOfANewKey(t *testing.T) {
 		t.Fatalf("encryption_key %+v", k)
 	}
 	want := ceremony.BindSignature{N: 1, Kind: "subkey-binding", Subject: st.Label, Key: st.Fingerprint, SigType: 0x18, NotBefore: now, NotAfter: end, Derived: true}
-	if len(p.BindSignatures) != 1 || p.BindSignatures[0] != want || p.Plan.Root == nil || !p.MakesEncryptionKey() || p.Binds() || p.ChangesKey() || p.SetsUp() {
+	if len(p.BindSignatures) != 1 || p.BindSignatures[0] != want || p.Plan.Root == nil || !p.MakesEncryptionKey() || p.Binds() || !p.ChangesKey() || p.MakesKeys() || p.SetsUp() {
 		t.Errorf("signatures %+v", p.BindSignatures)
 	}
 	cbHas(t, p,
 		"the new subkey ends "+end,
 		"this ceremony does not change the end of the adopted key",
-		"unlike the other subkeys, this key can be copied: it is made in this program, and a backup of it is kept in the bundle",
-		"a passphrase of its own locks the backup: you type it twice, at the terminal; do not use the one of your key file",
-		"write that passphrase down, apart from the bundle: without it no further card gets this key",
+		"unlike a key that a card makes, this key can be copied: it is made in this program",
+		"no card holds this key yet",
+		"until a later apply has put it on a card, mail to it opens only with the backup",
+		"do not publish the new certificate before that",
+		"after the end date nobody can encrypt to this key; old mail stays readable",
+		"the renewal of this key is not built yet",
+		"a passphrase of its own locks the backup: you type it twice, at the terminal",
+		"do not use the one of your key file",
+		"write it down, apart from the bundle: without it this key never reaches a card",
 		"senders use the newest encryption subkey of your certificate",
 		"an encryption subkey that the key already had stays, and its secret stays where it is",
 		"writes sealed/encryption/*.age",
@@ -213,6 +221,10 @@ func TestEncryptionKeyOfAStoppedMakeIsFinished(t *testing.T) {
 	cbHas(t, p,
 		"its backup is the file "+ref.Path+", digest "+ref.SHA256[:8],
 		"that file opens with the passphrase that you typed for it in the stopped run",
+		"no card holds this key yet",
+		"keep that passphrase written down, apart from the bundle: without it this key never reaches a card",
+		"if you no longer have it, raise encryption_generation in the root file: a new key is made",
+		"no card has the old one",
 		"writes no new backup")
 	if strings.Contains(cbWords(p), "twice") {
 		t.Errorf("a finishing run types no new passphrase:\n%s", cbWords(p))
@@ -262,6 +274,24 @@ func TestEncryptionKeyWhoseBackupWouldBeTooLargeIsRefused(t *testing.T) {
 	w.mkPlan()
 }
 
+func TestEncryptionKeyWithNoRoomInTheCertificateIsRefused(t *testing.T) {
+	w := mkNew(t)
+	first, _ := w.mkPlan()
+	ceremony.EncryptionHasNoRoom(t)
+	refuse := func(what string) {
+		t.Helper()
+		p, err := ceremony.MakeEncryptionPlan(w.suFind(), w.env(""))
+		if p != nil {
+			t.Errorf("%s: a plan was returned", what)
+		}
+		cgRefused(t, what, err, ceremony.ReasonBindingRefused)
+	}
+	refuse("a new key")
+	// a finishing run binds the subkey again, so it needs the room too
+	w.mkStopped(first, "backup\n")
+	refuse("a finish")
+}
+
 func TestEncryptionKeyOfAKeyThatEndsFirstExtendsIt(t *testing.T) {
 	w := mkNew(t)
 	w.now = cxBefore
@@ -274,7 +304,34 @@ func TestEncryptionKeyOfAKeyThatEndsFirstExtendsIt(t *testing.T) {
 	if last.Kind != "subkey-binding" || last.N != int64(len(p.BindSignatures)) || x.End < p.EncryptionKey.Ends {
 		t.Errorf("end %s, the last signature %+v", x.End, last)
 	}
-	cbHas(t, p, "the adopted key ends before that: this ceremony extends the key first, and it then ends "+x.End)
+	// the key then ends after the day of the root file, which the plan says
+	cbHas(t, p, "the adopted key ends before that: this ceremony extends the key first, and it then ends "+x.End, "leaves out openpgp/key: "+mkLeftEnd)
+}
+
+// A later end of the root file is not built. The make is planned all the same, and the change of the key is left out.
+func TestEncryptionKeyIsPlannedBesideAChangeThatIsNotBuilt(t *testing.T) {
+	w := mkNew(t)
+	w.validUntil("2029-11-27")
+	p, found := w.mkPlan()
+	mkApplies(t, found)
+	cbHas(t, p, "leaves out openpgp/key: "+mkLeftKey)
+}
+
+func TestEncryptionKeyOfACandidateOfTheFutureIsRefused(t *testing.T) {
+	w := mkNew(t)
+	first, _ := w.mkPlan()
+	later := *first
+	later.JSON = bytes.Replace(first.JSON, []byte(`"created":"`+first.EncryptionKey.Created+`"`), []byte(`"created":"2028-01-01T00:00:00Z"`), 1)
+	later.JSON = bytes.Replace(later.JSON, []byte(`"ends":"`+first.EncryptionKey.Ends+`"`), []byte(`"ends":"2029-02-01T00:00:00Z"`), 1)
+	if bytes.Equal(later.JSON, first.JSON) {
+		t.Fatal("the plan was not changed")
+	}
+	w.mkStopped(&later, "backup\n")
+	p, err := ceremony.MakeEncryptionPlan(w.suFind(), w.env(""))
+	if p != nil {
+		t.Error("a plan was returned")
+	}
+	cgRefused(t, "a key of the future", err, ceremony.ReasonTimeBeforeKey)
 }
 
 func TestEncryptionKeySavedPlan(t *testing.T) {
@@ -330,6 +387,44 @@ func TestEncryptionKeyChangedPlanIsRefused(t *testing.T) {
 		"a member too many":   func(m map[string]any) { m["inputs"] = []any{} },
 		"no last record":      func(m map[string]any) { delete(m, "last_record_sha256") },
 		"another store":       func(m map[string]any) { m["root"].(map[string]any)["store"] = "kms" },
+	} {
+		var m map[string]any
+		if err := strictjson.Unmarshal(plan.JSON, &m, strictjson.Options{MaxBytes: strictjson.DefaultMaxBytes}); err != nil {
+			t.Fatal(err)
+		}
+		edit(m)
+		b, err := canonjson.Marshal(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ceremony.ReadPlanOut(b); (err == nil) != (name == "nothing") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestEncryptionKeyChangedPlanOfAFinishIsRefused(t *testing.T) {
+	w := mkNew(t)
+	w.write("requests/a/a.proof.json", "{}")
+	w.write("requests/b/b.proof.json", "{}")
+	first, _ := w.mkPlan()
+	w.mkStopped(first, "backup\n")
+	plan, _ := w.mkPlan()
+	key := func(m map[string]any) map[string]any { return m["encryption_key"].(map[string]any) }
+	for name, edit := range map[string]func(m map[string]any){
+		"nothing": func(map[string]any) {},
+		"a digest that the name does not fit": func(m map[string]any) {
+			key(m)["finishes"].(map[string]any)["sha256"] = strings.Repeat("0", 64)
+		},
+		"no finishes": func(m map[string]any) { delete(key(m), "finishes") },
+		"a new backup too": func(m map[string]any) {
+			key(m)["writes"] = append([]any{"sealed/encryption/*.age"}, key(m)["writes"].([]any)...)
+		},
+		"a later key than the plan": func(m map[string]any) { key(m)["created"] = "2035-01-01T00:00:00Z" },
+		"leaves_out in another order": func(m map[string]any) {
+			l := m["leaves_out"].([]any)
+			l[0], l[1] = l[1], l[0]
+		},
 	} {
 		var m map[string]any
 		if err := strictjson.Unmarshal(plan.JSON, &m, strictjson.Options{MaxBytes: strictjson.DefaultMaxBytes}); err != nil {

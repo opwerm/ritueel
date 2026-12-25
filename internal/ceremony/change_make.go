@@ -209,26 +209,31 @@ func (b *boundPlan) op() *changeOp {
 			}
 			made = append(made, binding)
 		}
-		m.merging = true
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		base, held := m.old, m.held
-		if ext != nil {
-			var err error
-			if base, err = openpgp.MergeAdoption(m.old, m.held, ext); err != nil {
-				return nil, ownErr(err, "the new self-signatures were not added to the certificate")
-			}
-			if held, err = openpgp.ParseHeldDigest(digestHex(base)); err != nil { // the bytes made a line above
-				return nil, ownErr(err, "the digest of the extended certificate is not in its form")
-			}
-		}
-		cert, err := openpgp.MergeBindings(base, held, made...)
-		if err != nil {
-			return nil, ownErr(err, "the new subkeys were not added to the certificate")
-		}
-		return cert, nil
+		return m.merge(ctx, ext, made...)
 	}}
+}
+
+// merge makes the new certificate after the last signature: the extension goes in first, when there is one, and then all bindings at its end at once.
+func (m *changeMaker) merge(ctx context.Context, ext *openpgp.Extension, made ...*openpgp.AdoptedBinding) ([]byte, error) {
+	m.merging = true
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	base, held := m.old, m.held
+	if ext != nil {
+		var err error
+		if base, err = openpgp.MergeAdoption(m.old, m.held, ext); err != nil {
+			return nil, ownErr(err, "the new self-signatures were not added to the certificate")
+		}
+		if held, err = openpgp.ParseHeldDigest(digestHex(base)); err != nil { // the bytes made a line above
+			return nil, ownErr(err, "the digest of the extended certificate is not in its form")
+		}
+	}
+	cert, err := openpgp.MergeBindings(base, held, made...)
+	if err != nil {
+		return nil, ownErr(err, "the new subkeys were not added to the certificate")
+	}
+	return cert, nil
 }
 
 // bindingVerifies has the second library verify a binding: it is made by the adopted key over the subkey at the ceremony time, says what the subkey may
@@ -254,9 +259,10 @@ func bindingVerifies(primary *packet.PublicKey, b *openpgp.AdoptedBinding, at ti
 	if err := primary.VerifyKeySignature(sub, sig); err != nil {
 		return ownErr(err, "the library refuses it")
 	}
-	sign, authenticate := b.Capability() == "sign", b.Capability() == "authenticate"
+	sign, authenticate, encrypt := b.Capability() == "sign", b.Capability() == "authenticate", b.Capability() == "encrypt"
 	if sig.SigType != packet.SigTypeSubkeyBinding || sig.Hash != crypto.SHA384 || !sig.CreationTime.Equal(at) || !bytes.Equal(sig.IssuerFingerprint, primary.Fingerprint) ||
-		!sig.FlagsValid || sig.FlagSign != sign || sig.FlagAuthenticate != authenticate || sig.FlagCertify || sig.FlagEncryptCommunications || sig.FlagEncryptStorage {
+		!sig.FlagsValid || sig.FlagSign != sign || sig.FlagAuthenticate != authenticate || sig.FlagCertify ||
+		sig.FlagEncryptCommunications != encrypt || sig.FlagEncryptStorage != encrypt {
 		return ownf("its type, hash, time, issuer or capability is not what the plan says")
 	}
 	if sig.KeyLifetimeSecs == nil || !sub.CreationTime.Add(time.Duration(*sig.KeyLifetimeSecs)*time.Second).Equal(b.Ends()) {
