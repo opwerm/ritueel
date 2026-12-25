@@ -38,6 +38,16 @@ const otherRowsMember = "other_rows"
 // adminPINMember is the name of the member that holds the generation of the Admin PIN of the card.
 const adminPINMember = "admin_pin_generation"
 
+// decryptionTouchMember is the name of the member that holds the touch setting of the decryption key of the card.
+const decryptionTouchMember = "decryption_touch"
+
+// decryptionTouchRefused says, for each touch setting of a card that decryption_touch does not take, why.
+var decryptionTouchRefused = map[string]string{
+	TouchOff:       "off is refused: the key would then decrypt with the PIN alone, and a program on the computer could use it unseen",
+	"fixed":        "fixed is refused: a fixed setting cannot be changed again without a reset of the card",
+	"cached-fixed": "cached-fixed is refused: a fixed setting cannot be changed again without a reset of the card",
+}
+
 // CardKind is one of the four kinds of card (record 0003, rule 11). A card has one kind and never changes it.
 type CardKind string
 
@@ -75,6 +85,7 @@ var cardMembers = []member{
 	{name: "applications", required: true, enum: applicationEnum},
 	{name: otherRowsMember},
 	{name: adminPINMember},
+	{name: decryptionTouchMember},
 }
 
 // Card is a wanted card file as it was read: the serial, the kind, the applications that the bundle uses
@@ -96,6 +107,10 @@ type Card struct {
 	OtherRows []int
 	// AdminPINGeneration is the generation of the Admin PIN of the card, from 1. It is 1 when the member is absent.
 	AdminPINGeneration int
+	// DecryptionTouch is the touch setting wanted for the decryption key: [TouchOn], which it is when the member is absent, or
+	// [TouchCached]. It is "" for a card that gets no such key: one that is not of the kind day-to-day or rehearsal, or does not
+	// use openpgp.
+	DecryptionTouch string
 
 	made bool
 }
@@ -214,8 +229,38 @@ func ParseCard(name string, data []byte) (*Card, error) {
 			return nil, top.fail(adminPINMember, adminPINMember+" must be 1 or more")
 		}
 	}
+	if err := c.takeDecryptionTouch(top); err != nil {
+		return nil, err
+	}
 	c.made = true
 	return c, nil
+}
+
+// takeDecryptionTouch reads the optional member decryption_touch: on or cached, only for a card of the kind day-to-day
+// or rehearsal that lists the application openpgp.
+func (c *Card) takeDecryptionTouch(top *mapping) error {
+	holds := (c.Kind == CardDayToDay || c.Kind == CardRehearsal) && slices.Contains(c.Applications, AppOpenPGP)
+	if holds {
+		c.DecryptionTouch = TouchOn
+	}
+	if !top.has(decryptionTouchMember) {
+		return nil
+	}
+	if !holds {
+		return top.fail(decryptionTouchMember, decryptionTouchMember+" is for a card of the kind day-to-day or rehearsal that lists openpgp: no other card gets a decryption key")
+	}
+	v, err := top.str(decryptionTouchMember)
+	if err != nil {
+		return err
+	}
+	if why, refused := decryptionTouchRefused[v]; refused {
+		return top.fail(decryptionTouchMember, decryptionTouchMember+": "+why)
+	}
+	if v != TouchOn && v != TouchCached {
+		return top.fail(decryptionTouchMember, decryptionTouchMember+" must be on or cached")
+	}
+	c.DecryptionTouch = v
+	return nil
 }
 
 // serial reads the member serial: a string of 1 to [MaxSerialDigits] ASCII digits, written in quotes.

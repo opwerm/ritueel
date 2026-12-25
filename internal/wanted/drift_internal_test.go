@@ -190,8 +190,8 @@ func TestTheTablesAreComplete(t *testing.T) {
 			t.Errorf("the type %s needs the kind %s, which no root file can have", typ, rootKindOf(typ))
 		}
 	}
-	// The members of a root file: the three of the smallest shape, with version and kind required.
-	if !slices.Equal(names(rootMembers), []string{"encryption", "keys", "kind", "revocation_reasons", "test", "version"}) || !slices.Equal(requiredOf(rootMembers), []string{"kind", "version"}) {
+	// The members of a root file, with version and kind required.
+	if !slices.Equal(names(rootMembers), []string{"encryption", "encryption_generation", "keys", "kind", "revocation_reasons", "test", "version"}) || !slices.Equal(requiredOf(rootMembers), []string{"kind", "version"}) {
 		t.Errorf("root members %v, required %v", names(rootMembers), requiredOf(rootMembers))
 	}
 }

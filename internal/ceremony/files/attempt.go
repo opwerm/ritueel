@@ -43,7 +43,9 @@ func (a *Attempt) Canonical() ([]byte, error) { return canonjson.Marshal(a) }
 // Plan is plan.json, version 1: the members of the table "The plan" of
 // docs/reference/ceremony-record.md. [ReadPlan] requires version, ceremony, command (apply) and
 // trust_sequence, the members that a check of the history reads, and checks the digests, times and paths it
-// finds. The plan of a set-up of a card has card_setup instead of trust_sequence: see [CardSetup].
+// finds. The plan of a set-up of a card has card_setup instead of trust_sequence: see [CardSetup]. The plan of a
+// load of an encryption key has card_load instead of it: see [CardLoad]. The plan of a make of that key has
+// encryption_key beside it: see [EncryptionKey].
 // The members whose shape the page leaves open or Proposed are read as any, a list of any, or
 // strictjson.Raw, and are not looked into.
 type Plan struct {
@@ -74,8 +76,11 @@ type Plan struct {
 	BaseSequence int64          `json:"base_sequence,omitempty"`
 	// CardSetup is only in the plan of a set-up of a card.
 	CardSetup *CardSetup `json:"card_setup,omitempty"`
+	// EncryptionKey is only in the plan of a make of an encryption key, and CardLoad only in the plan of a load.
+	EncryptionKey *EncryptionKey `json:"encryption_key,omitempty"`
+	CardLoad      *CardLoad      `json:"card_load,omitempty"`
 	// TrustSequence is a pointer so that a missing member is told from a zero. It is nil only in the
-	// plan of a set-up.
+	// plan of a set-up and in the plan of a load.
 	TrustSequence *int64 `json:"trust_sequence,omitempty"`
 }
 
@@ -99,8 +104,17 @@ func ReadPlan(data []byte) (*Plan, error) {
 			return nil, err
 		}
 	}
-	if p.CardSetup != nil || holdsSetup(p.Applies) {
-		if err := c.setupPlan(data, &p); err != nil {
+	var shape func([]byte, *Plan) error
+	switch {
+	case p.CardSetup != nil || holdsSetup(p.Applies):
+		shape = c.setupPlan
+	case p.EncryptionKey != nil || holdsChange(p.Applies, ChangeMakeEncryptionKey):
+		shape = c.makePlan
+	case p.CardLoad != nil || holdsChange(p.Applies, ChangeLoadEncryptionKey):
+		shape = c.loadPlan
+	}
+	if shape != nil {
+		if err := shape(data, &p); err != nil {
 			return nil, err
 		}
 		return &p, nil

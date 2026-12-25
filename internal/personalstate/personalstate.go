@@ -485,7 +485,11 @@ func (st *State) readChanges(fsys fsx.FS, cert []byte, key *openpgp.ForeignKey) 
 		var certRef files.FileRef
 		var dir string
 		pgp, asc := 0, 0
-		for _, a := range rec.Artifacts {
+		artifacts := rec.Artifacts
+		if c.info.Kind == KindEncryption {
+			_, artifacts = backupsOf(artifacts) // ReadFacts held the backup
+		}
+		for _, a := range artifacts {
 			switch {
 			case strings.HasPrefix(a.Path, "roots/"):
 				return fault(StageFiles, nil, changeRootWords, c.info.Kind.Words())
@@ -497,7 +501,7 @@ func (st *State) readChanges(fsys fsx.FS, cert []byte, key *openpgp.ForeignKey) 
 			}
 		}
 		fp := st.Fingerprint
-		if len(rec.Artifacts) != 2 || pgp != 1 || asc != 1 || certRef.Path != dir+"/"+fp+personalset.CertificateExt || !listedPath(rec, dir+"/"+fp+personalset.ArmouredExt) ||
+		if len(artifacts) != 2 || pgp != 1 || asc != 1 || certRef.Path != dir+"/"+fp+personalset.CertificateExt || !listedPath(rec, dir+"/"+fp+personalset.ArmouredExt) ||
 			!strings.HasPrefix(dir, "trust/") || strings.Count(dir, "/") != 1 {
 			return fault(StageFiles, nil, changeShapeWords, c.info.Kind.Words())
 		}

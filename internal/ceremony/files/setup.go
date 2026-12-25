@@ -78,12 +78,7 @@ func SealedCardFits(f FileRef, name string) bool {
 }
 
 // holdsSetup reports whether an entry of a list of changes is a set-up.
-func holdsSetup(changes []any) bool {
-	return slices.ContainsFunc(changes, func(e any) bool {
-		m, ok := e.(map[string]any)
-		return ok && m["change"] == ChangeSetCardSecret
-	})
-}
+func holdsSetup(changes []any) bool { return holdsChange(changes, ChangeSetCardSecret) }
 
 // setupObject reads the one change of a set-up and returns the name of its card. ok is false when the
 // list is not exactly one set-up of a card with a good name.
@@ -150,7 +145,7 @@ func (c checker) setupPlan(data []byte, p *Plan) error {
 		return formatError(c.what, "applies", "a plan with card_setup applies the one change %s of the card it names, and no other", ChangeSetCardSecret)
 	}
 	if err := c.refuseMembers(data, "is absent in the plan of a set-up of a card",
-		"trust_sequence", "base_sequence", "root", "root_reason", "signatures", "births", "touches", "requests", "adoption", "bindings"); err != nil {
+		"trust_sequence", "base_sequence", "root", "root_reason", "signatures", "births", "touches", "requests", "adoption", "bindings", "encryption_key", "card_load"); err != nil {
 		return err
 	}
 	switch {

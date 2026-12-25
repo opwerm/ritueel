@@ -153,7 +153,10 @@ type closedPlan struct {
 	fingerprint string
 	// setup is the member card_setup of the plan, nil when it is not the plan of a set-up.
 	setup *files.CardSetup
-	why   string
+	// made is the member encryption_key of the plan and load its member card_load, each nil for every other plan.
+	made *files.EncryptionKey
+	load *files.CardLoad
+	why  string
 }
 
 // wrongEntry is a known name of a ceremony folder that is not the kind of entry it should be. It is
@@ -201,6 +204,7 @@ type checker struct {
 	open       map[int64][]string
 	openEnd    string
 	openSetups map[string][]string // the card -> the open set-ups of it that seal a new file
+	openMakes  []string            // the open makes of an encryption key that seal a new backup
 }
 
 // Check walks the history of the bundle at fsys and reports what it finds: the chain of the
@@ -561,7 +565,10 @@ func (ck *checker) record(folder string) error {
 	if err := ck.listedFiles(&info, rec); err != nil {
 		return err
 	}
-	return ck.setupRecord(folder, rec)
+	if err := ck.setupRecord(folder, rec); err != nil {
+		return err
+	}
+	return ck.encryptionRecord(folder, rec)
 }
 
 // listedFiles checks every file that a record lists, and notes the trust sets it lists. It keeps
@@ -861,6 +868,7 @@ func (ck *checker) openAttempts() (map[int64][]string, string, error) {
 	}
 	out := map[int64][]string{}
 	setups := map[string][]string{}
+	var makes []string
 	end := ""
 	if ck.records > 0 {
 		if len(ck.ends) != 1 {
@@ -900,9 +908,15 @@ func (ck *checker) openAttempts() (map[int64][]string, string, error) {
 			}
 			continue
 		}
+		if p.CardLoad != nil {
+			continue // a load writes no file and no trust set
+		}
+		if k := p.EncryptionKey; k != nil && k.Finishes == nil && files.CheckMakeAttempt(a, p) == nil {
+			makes = append(makes, folder)
+		}
 		out[*p.TrustSequence] = append(out[*p.TrustSequence], folder)
 	}
-	ck.open, ck.openEnd, ck.openSetups = out, end, setups
+	ck.open, ck.openEnd, ck.openSetups, ck.openMakes = out, end, setups, makes
 	return out, end, nil
 }
 
@@ -1229,9 +1243,12 @@ func (ck *checker) readPlanOfClosed(c, attemptDigest string) (closedPlan, error)
 	if perr != nil || p.Ceremony != c {
 		return closedPlan{why: "its plan cannot be read"}, nil
 	}
-	cp := closedPlan{last: p.LastRecordSHA256, setup: p.CardSetup}
-	if p.CardSetup != nil && files.CheckSetupAttempt(a) != nil {
+	cp := closedPlan{last: p.LastRecordSHA256, setup: p.CardSetup, made: p.EncryptionKey, load: p.CardLoad}
+	switch {
+	case p.CardSetup != nil && files.CheckSetupAttempt(a) != nil:
 		return closedPlan{why: "its attempt names a root, and a set-up uses none"}, nil
+	case p.EncryptionKey != nil && files.CheckMakeAttempt(a, p) != nil:
+		return closedPlan{why: "its attempt does not name the root of its plan"}, nil
 	}
 	if p.TrustSequence != nil {
 		cp.sequence = *p.TrustSequence
