@@ -29,6 +29,7 @@ const cbSerial = "12345678"
 // cbCard writes the card file of the name with the serial, with leading zeros as a person may write it.
 func (w *cgW) cbCard(name, serial string) {
 	w.write("want/cards/"+name+".yaml", "version: 1\nserial: \""+serial+"\"\nkind: day-to-day\napplications: [openpgp]\n")
+	w.cardSetUp(name, serial)
 }
 
 // cbWant writes a delegation with the member touch for the card; its card file holds the serial.

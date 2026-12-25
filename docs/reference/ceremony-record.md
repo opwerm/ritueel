@@ -188,7 +188,7 @@ A person who has read the plan may **decline** a request instead of confirming: 
 
 ## The plan of a card set-up
 
-*Decided, not built.* A [card set-up](/reference/cards/#setting-up-the-admin-pin) sets a card's Admin PIN and signs nothing. Its plan, record and history differ from those above in these ways. The version stays `1`, because no version is released yet.
+A [card set-up](/reference/cards/#setting-up-the-admin-pin) sets a card's Admin PIN and signs nothing. Its plan, record and history differ from those above in these ways. The version stays `1`, because no version is released yet.
 
 - `applies` is `[{"change":"set-card-secret","object":"cards/NAME"}]`, and `wanted` lists `ritueel.yaml` and the card file.
 - The plan has `card_setup`: `{ "card", "serial", "generation", "secrets": ["openpgp-admin-pin"], "finishes" }`. `finishes`, `{ "path", "sha256" }`, is there only when the run finishes a stopped set-up. The generation is recorded here and nowhere else.

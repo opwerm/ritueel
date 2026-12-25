@@ -223,7 +223,7 @@ Check 6 does not read from the card whether a PIN is still the factory one. It c
 
 Check 10 comes after the key is made, so a failure stops the run after the attempt (exit code 1). It holds the attestation to the maker's certificates, the new key and the touch setting of the delegation. The attestation states no PIN rule, so none is checked. Checks 7 and 9 are for other cards.
 
-Once [the set-up](#setting-up-the-admin-pin) is built, the Admin PIN is read from the sealed file and no longer typed.
+*Decided, not built:* the Admin PIN is read from [the sealed file](#the-sealed-file) and no longer typed.
 
 ### Every six months
 
@@ -231,9 +231,9 @@ The card check above runs every six months, with a proof of life, between the ye
 
 ## Setting up the Admin PIN
 
-*Decided, not built.* Today `apply` asks you to type both PINs ([what is built](#what-is-built-for-a-day-to-day-card)).
+*Decided, not built:* a key ceremony takes the Admin PIN from the sealed file. Today it asks you to type both PINs ([what is built](#what-is-built-for-a-day-to-day-card)); you find the Admin PIN by [opening the file by hand](#open-a-sealed-file-by-hand).
 
-`apply` will set a random OpenPGP Admin PIN on a `day-to-day` or `rehearsal` card whose card file lists `openpgp`, and seal it in the bundle ([record 0003](../decisions/0003-root-cards.md), rules 14, 15 and 23). After that you type only the user PIN. The set-up does not change the user PIN, and does not switch off OTP (record 0003, rule 16).
+`apply` sets a random OpenPGP Admin PIN on a `day-to-day` or `rehearsal` card whose card file lists `openpgp`, and seals it in the bundle ([record 0003](../decisions/0003-root-cards.md), rules 14, 15 and 23). The set-up does not change the user PIN, and does not switch off OTP (record 0003, rule 16).
 
 ### When a card is set up
 
@@ -265,11 +265,11 @@ The record lists the file with its full SHA-256 ([the record](/reference/ceremon
 
 ### The steps
 
-1. The plan folder is written.
-2. The card is opened and checked: serial, firmware and tries.
-3. You confirm. The words say: a random Admin PIN is set on this card, it is sealed in the bundle first, you will not know it, and a copy in another bundle stops working.
-4. You type the passphrase of the sealed file twice.
-5. You type the current Admin PIN. An empty answer means the factory PIN. A typed `12345678` is refused: press Enter alone if the card has the factory PIN. The card checks the answer.
+1. The card is opened and checked: serial, firmware and tries.
+2. You confirm. The words say: a random Admin PIN is set on this card, it is sealed in the bundle first, you will not know it, and a copy in another bundle stops working.
+3. You type the passphrase of the sealed file twice.
+4. You type the current Admin PIN. An empty answer means the factory PIN. A typed `12345678` is refused: press Enter alone if the card has the factory PIN. The card checks the answer.
+5. The plan folder is written, unless `--plan-only` wrote it before.
 6. The attempt is written.
 7. The new PIN is sealed, written and flushed.
 8. The file is read back and opened, and its content is compared with what was sealed.
@@ -291,6 +291,8 @@ A **candidate** is a sealed file that only a closing record lists. A later run d
 
 A run that finishes a candidate opens the file. It collects and checks the old PIN before it sends anything: the one from the current sealed file, or the one you type, "the PIN that the card had before the stopped set-up", where empty means the factory PIN. Then it sends the candidate, and the old PIN only when the card refuses the candidate. If the card took the old one, it then changes it to the candidate.
 
+A stopped set-up of a lower generation leaves a file that ritueel does not offer. You can [open it by hand](#open-a-sealed-file-by-hand) and type its PIN.
+
 A set-up that a higher generation asks for does not try PINs in turn. You say which PIN the card has now: the factory PIN after a reset, the sealed one (its file is opened with its passphrase), or another one that you type. That one PIN is sent once, so two tries are enough. When such a run stopped, finishing it needs three tries, and the same question gives the old PIN.
 
 ### Tries
@@ -303,6 +305,8 @@ A set-up that a higher generation asks for does not try PINs in turn. You say wh
 | Key ceremony | 2 | The sealed Admin PIN | 1 |
 
 The user PIN keeps its floor of two tries. A refused PIN is not sent again in the same run. With fewer tries than a run needs, it is refused and nothing is sent.
+
+When the card refuses both PINs of a finish, one try is left, and ritueel sends nothing more. The right PIN, entered with another tool, gives the tries back. So does a reset, which also removes the keys.
 
 ### Refusals
 

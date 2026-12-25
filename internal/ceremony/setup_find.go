@@ -13,8 +13,8 @@ import (
 // This file is the part of Find that asks whether a card of a personal bundle is to be set up: a new random Admin PIN of its OpenPGP application,
 // sealed in the bundle and then set on the card.
 
-// planCardSetups is the switch of the set-up of a card. It is off while the run of a set-up is not built: with it off, Find plans no set-up.
-var planCardSetups = false
+// planCardSetups is the switch of the set-up of a card, which tests turn: with it off, Find plans no set-up and a run of one is refused.
+var planCardSetups = true
 
 // changeSetup is the change of the set-up of a card. Its object is cards/<name>.
 const changeSetup = files.ChangeSetCardSecret
