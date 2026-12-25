@@ -15,14 +15,15 @@ import (
 func main() {
 	ignoreBrokenPipe()
 	env := cli.Env{
-		Stdin:           os.Stdin,
-		Stdout:          os.Stdout,
-		Stderr:          os.Stderr,
-		Build:           buildinfo.Read(),
-		Now:             time.Now,
-		StdinIsTerminal: stdinIsTerminal(),
-		CardPorts:       usbreader.List,
-		CardOpener:      usbreader.Open,
+		Stdin:            os.Stdin,
+		Stdout:           os.Stdout,
+		Stderr:           os.Stderr,
+		Build:            buildinfo.Read(),
+		Now:              time.Now,
+		StdinIsTerminal:  stdinIsTerminal(),
+		CardPorts:        usbreader.List,
+		CardOpener:       usbreader.Open,
+		ManagementOpener: usbreader.OpenManagement,
 	}
 	os.Exit(int(cli.Run(context.Background(), os.Args[1:], env)))
 }
