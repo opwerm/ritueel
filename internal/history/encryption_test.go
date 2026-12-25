@@ -184,6 +184,22 @@ func TestAMakeOrALoadThatIsNotWholeFails(t *testing.T) {
 		s := b.unfinished(loadKeyOn("daily", 1))
 		return b.closing(s, list("trust/9-00000000/keys.txt", []byte("x")))
 	})
+	namesRoot := func(r *rec) {
+		r.attempt.Root = "A"
+		r.attemptBytes = must(r.attempt.Canonical())
+	}
+	nothing := func(r *rec) {
+		r.artifacts = map[string][]byte{}
+		r.refresh()
+	}
+	invalid("a closed load whose attempt names a root", func(b *bundle) *rec {
+		s := b.unfinished(loadKeyOn("daily", 1, namesRoot))
+		return b.closing(s, nothing)
+	})
+	invalid("a closed load whose attempt names a root lists a trust file", func(b *bundle) *rec {
+		s := b.unfinished(loadKeyOn("daily", 1, namesRoot))
+		return b.closing(s, list("trust/9-00000000/keys.txt", []byte("x")))
+	})
 	invalid("a closed load lists a backup", func(b *bundle) *rec {
 		s := b.unfinished(loadKeyOn("daily", 1))
 		return b.closing(s, listingBackups(1))
@@ -240,6 +256,14 @@ func TestBackupsThatNoRecordLists(t *testing.T) {
 			b.unfinished(loadKeyOn("daily", 1))
 			b.put(backupPath(1), backupBytes(1))
 			return []wf{{SealedUnlisted, backupPath(1)}}
+		},
+		"an open make whose attempt names no root": func(b *bundle) []wf {
+			r := b.unfinished(makeKey(1, 0, func(r *rec) { r.attempt.Root = "" }))
+			return []wf{{UnfinishedCeremony, setFolder(r)}, {SealedUnlisted, backupPath(1)}}
+		},
+		"an open make whose attempt names another root": func(b *bundle) []wf {
+			r := b.unfinished(makeKey(1, 0, func(r *rec) { r.attempt.Root = "B" }))
+			return []wf{{UnfinishedCeremony, setFolder(r)}, {SealedUnlisted, backupPath(1)}}
 		},
 		"an open make that finishes a backup writes none": func(b *bundle) []wf {
 			r := b.unfinished(makeKey(1, 1))

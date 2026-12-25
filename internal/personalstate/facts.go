@@ -13,9 +13,11 @@ import (
 	"ritueel.id/ritueel/internal/personalset"
 )
 
-// MaxCompletedApplies is the most completed applies, the set-ups of cards aside, that [ReadFacts] takes, and MaxCardSetups the
-// most completed set-ups of cards. A history that holds more is its own case ([ErrTooManyApplies], [ErrTooManyCardSetups]) and not a
-// fault of a read: the person is not told a thing that was not looked at, and nothing is said to be damaged.
+// MaxCompletedApplies is the most completed applies, the set-ups and the loads of cards aside, that [ReadFacts] takes, and
+// MaxCardSetups the most completed set-ups of cards. [MaxCardLoads] bounds the loads, and [MaxEncryptionKeys] the backups of
+// encryption keys. A history that holds more is its own case ([ErrTooManyApplies], [ErrTooManyCardSetups],
+// [ErrTooManyCardLoads], [ErrTooManyEncryptionKeys]) and not a fault of a read: the person is not told a thing that was not
+// looked at, and nothing is said to be damaged.
 const (
 	MaxCompletedApplies = 64
 	MaxCardSetups       = 64
@@ -187,9 +189,10 @@ func (f *Facts) NextSequence() int64 { return max(f.TrustSequence, f.ClosedSeque
 
 // ReadFacts reads the records of the chain of a history that was judged clean and whose order was settled (the State of its inspection), once
 // each, and returns the facts. The digest of every record that is read is held to the digest that the chain gives. More than
-// [MaxCompletedApplies] completed applies that are no set-up, or more than [MaxCardSetups] set-ups, stops the walk with an error that
-// wraps [ErrTooManyApplies]; that error is not a finding of the bundle. Another error is a read that failed, or an [*Error] of the
-// stage [StageFiles].
+// [MaxCompletedApplies] completed applies that are no set-up and no load, more than [MaxCardSetups] set-ups, more than
+// [MaxCardLoads] loads ([ErrTooManyCardLoads]) or more than [MaxEncryptionKeys] backups of encryption keys
+// ([ErrTooManyEncryptionKeys]) stops the walk with an error that wraps [ErrTooManyApplies]; that error is not a finding of the
+// bundle. Another error is a read that failed, or an [*Error] of the stage [StageFiles].
 func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 	if hs == nil {
 		return nil, errors.New("personalstate: there is no state of the history")

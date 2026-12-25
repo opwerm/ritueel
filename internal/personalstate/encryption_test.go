@@ -357,6 +357,18 @@ func TestTheLimitsOfEncryptionKeysAndLoads(t *testing.T) {
 		b.stopped(ekRun{n: ekBackup(personalstate.MaxEncryptionKeys + 1)})
 		tooMany(t, b, personalstate.ErrTooManyEncryptionKeys)
 	})
+	t.Run("keys at the limit, listed again and finished", func(t *testing.T) {
+		b := ekNew(t)
+		for i := range personalstate.MaxEncryptionKeys {
+			b.stopped(ekRun{n: ekBackup(i + 1)})
+		}
+		b.stopped(ekRun{n: 1, finishes: true}) // the candidate is listed a second time
+		if n := len(b.read().Encryption.Candidates); n != personalstate.MaxEncryptionKeys {
+			t.Fatalf("%d candidates", n)
+		}
+		b.made(ekRun{n: 2, finishes: true})
+		ekWant(t, b.read().Encryption, 2, nil, nil)
+	})
 	t.Run("loads", func(t *testing.T) {
 		b := ekNew(t)
 		b.made(ekRun{n: 1})
