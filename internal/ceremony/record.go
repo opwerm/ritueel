@@ -127,7 +127,7 @@ type RecordIn struct {
 //     entry's (revocations[reason] for a signature, removal_sha256 for root-removal).
 //
 // The record it writes has the member signature_sha256 in each signature of the plan, and the key
-// that signed in each signature the plan did not name it for. The artifacts stand in the byte
+// that signed in each signature the plan did not name it for; a key that the plan names by its label stays the label. The artifacts stand in the byte
 // order of the path text. It is read back with [files.ReadRecord] before it is written and after.
 //
 // Record can return an error while record.json is on disk: the file is renamed into place, and a
@@ -286,6 +286,9 @@ type recordReader struct {
 	// of a signature on a user ID is <label>/user-id-<k>; one label has one key. It is filled by
 	// signatures, from the bytes that were read.
 	selfKeys map[string]string
+	// labelKeys holds, for each label that a signature of the plan names as its key, the key of the lines of
+	// signatures.jsonl for those signatures. It is filled by signatures.
+	labelKeys map[string]string
 	// rootJSONs holds the bytes of each root.json among the artifacts, by label. It is filled by
 	// artifacts, from the bytes that were read, so that a file is read once.
 	rootJSONs map[string][]byte
@@ -372,6 +375,9 @@ func (r *recordReader) build(in RecordIn) (*files.Record, error) {
 	}
 	rec.TranscriptSHA256 = files.Digest(tb)
 	if err := r.artifacts(in.Artifacts, rec); err != nil {
+		return nil, err
+	}
+	if err := r.labelledKeys(); err != nil {
 		return nil, err
 	}
 	if err := r.requests(in.Requests, rec); err != nil {
@@ -633,7 +639,12 @@ func (r *recordReader) signatures(p *files.Plan, lines [][]byte) ([]any, error) 
 			r.selfKeys[label] = l.Key
 		}
 		m := maps.Clone(planned)
-		if key, has := m["key"]; has {
+		if label, byLabel := files.SignerLabel(planned); byLabel {
+			// The record keeps the label, as the plan has it: the fingerprint is in the journal and in root.json.
+			if err := r.labelKey(i+1, label, l.Key); err != nil {
+				return nil, err
+			}
+		} else if key, has := m["key"]; has {
 			if k, _ := key.(string); k != l.Key {
 				return nil, r.mismatch("signature %d: the key of the journal is not the key of the plan", i+1)
 			}
@@ -644,6 +655,39 @@ func (r *recordReader) signatures(p *files.Plan, lines [][]byte) ([]any, error) 
 		out = append(out, m)
 	}
 	return out, nil
+}
+
+// labelKey holds the lines of the signatures of one label to one key, and the key to one label.
+func (r *recordReader) labelKey(n int, label, key string) error {
+	if r.labelKeys == nil {
+		r.labelKeys = make(map[string]string)
+	}
+	for other, k := range r.labelKeys {
+		if (other == label) != (k == key) {
+			return r.mismatch("signature %d: the journal does not give each key that the plan names one key of its own", n)
+		}
+	}
+	r.labelKeys[label] = key
+	return nil
+}
+
+// labelledKeys holds the key of the journal of each label whose root.json is among the artifacts, a key that this
+// ceremony makes, to the OpenPGP fingerprint of that file.
+func (r *recordReader) labelledKeys() error {
+	for _, label := range slices.Sorted(maps.Keys(r.labelKeys)) {
+		raw, ok := r.rootJSONs[label]
+		if !ok {
+			continue // a key of an earlier ceremony: check history holds it
+		}
+		rj, err := files.ReadRootJSON(raw)
+		if err != nil {
+			return newError(r.op, ErrDiskMismatch, err, "the root.json of the key %s on disk is refused by its reader", jsonset.Quote(label))
+		}
+		if rj.OpenPGPFingerprint != r.labelKeys[label] {
+			return r.mismatch("the root.json of the key %s has another OpenPGP fingerprint than its lines of signatures.jsonl", label)
+		}
+	}
+	return nil
 }
 
 // artifacts reads each artifact once and lists it with its digest, in the byte order of the path text.

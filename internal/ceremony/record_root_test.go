@@ -251,7 +251,7 @@ func TestRecordTakesEachPairOfTestAndCopyableThatThePlanGives(t *testing.T) {
 // that gives none gets a record with no root member.
 func TestRecordOfAPlanWithNoRoot(t *testing.T) {
 	t.Run("a root is given", func(t *testing.T) {
-		fl := transcribed(t, planRoot(nil))
+		fl := noRootFlow(t)
 		wantRootRefused(t, fl, rootOfTheFlow(), nil, "plan", "no root")
 		out, err := recordWithRoot(fl, nil)
 		if err != nil {
@@ -262,11 +262,11 @@ func TestRecordOfAPlanWithNoRoot(t *testing.T) {
 		}
 	})
 	t.Run("an empty root is given", func(t *testing.T) {
-		fl := transcribed(t, planRoot(nil))
+		fl := noRootFlow(t)
 		wantRootRefused(t, fl, &files.PlanRoot{}, nil, "no root")
 	})
 	t.Run("none is given", func(t *testing.T) {
-		fl := transcribed(t, planRoot(nil))
+		fl := noRootFlow(t)
 		out, err := recordWithRoot(fl, nil)
 		if err != nil {
 			t.Fatalf("Record: %v", err)

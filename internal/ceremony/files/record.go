@@ -211,6 +211,12 @@ func ReadRecord(data []byte) (*Record, error) {
 			}
 		}
 	}
+	// A closing record signs nothing.
+	if r.Command == CommandApply {
+		if err := c.signers(r.Root, r.Signatures); err != nil {
+			return nil, err
+		}
+	}
 	return &r, nil
 }
 

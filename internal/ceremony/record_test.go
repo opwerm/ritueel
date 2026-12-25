@@ -477,7 +477,7 @@ func TestRecordWithNoArtifactsHasTheMemberAsAnEmptyList(t *testing.T) {
 // no root here, so the caller gives none (a plan that names a root needs one: see
 // TestRecordRefusesNoRootWhenThePlanNamesOne).
 func TestRecordLeavesOutWhatTheCallerDidNotGive(t *testing.T) {
-	fl := transcribed(t, planRoot(nil))
+	fl := noRootFlow(t)
 	in := fl.recordIn()
 	in.Root = nil
 	in.StartedAt, in.FinishedAt = "", ""

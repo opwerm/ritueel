@@ -117,10 +117,11 @@ func ReadPlan(data []byte) (*Plan, error) {
 		if err := shape(data, &p); err != nil {
 			return nil, err
 		}
-		return &p, nil
-	}
-	if p.TrustSequence == nil {
+	} else if p.TrustSequence == nil {
 		return nil, c.missing("trust_sequence")
+	}
+	if err := c.signers(p.Root, p.Signatures); err != nil {
+		return nil, err
 	}
 	return &p, nil
 }
