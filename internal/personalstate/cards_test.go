@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"ritueel.id/ritueel/internal/ceremony/files"
@@ -165,7 +166,7 @@ func suWant(t *testing.T, what string, got *personalstate.SealedCard, file *suFi
 }
 
 func TestTheSealedFilesOfEachCard(t *testing.T) {
-	one, two, three := suFile{"daily", 1}, suFile{"daily", 2}, suFile{"daily", 3}
+	one, two := suFile{"daily", 1}, suFile{"daily", 2}
 	spare := suFile{"spare", 1}
 	cases := map[string]struct {
 		build              func(b *suBundle)
@@ -190,9 +191,13 @@ func TestTheSealedFilesOfEachCard(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			card := f.Cards["daily"]
+			serial := "123"
+			if strings.HasPrefix(name, "another card") {
+				serial = "456"
+			}
+			card := f.SealedOf("daily", serial)
 			suWant(t, "current", card.Current, c.current, c.gen)
-			suWant(t, "candidate", card.Candidate, c.candidate, c.candidateGen)
+			suCandidates(t, card, c.candidate, c.candidateGen)
 			if f.Setups != c.setups || f.Closes != c.closes || f.CompletedApplies != 0 || f.Others != 0 || f.HasNewest || f.NotJudged() {
 				t.Errorf("facts %+v", f)
 			}
@@ -209,21 +214,45 @@ func TestTheSealedFilesOfEachCard(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		suWant(t, "daily", f.Cards["daily"].Current, &one, 1)
-		suWant(t, "daily candidate", f.Cards["daily"].Candidate, nil, 0)
-		suWant(t, "spare", f.Cards["spare"].Current, nil, 0)
-		suWant(t, "spare candidate", f.Cards["spare"].Candidate, &spare, 1)
+		suWant(t, "daily", f.SealedOf("daily", "123").Current, &one, 1)
+		suCandidates(t, f.SealedOf("daily", "123"), nil, 0)
+		suWant(t, "spare", f.SealedOf("spare", "456").Current, nil, 0)
+		suCandidates(t, f.SealedOf("spare", "456"), &spare, 1)
+		if got := f.SealedOf("spare", "123"); got.Current != nil || got.Candidates != nil {
+			t.Errorf("another serial: %+v", got)
+		}
 	})
 	for name, c := range map[string]struct {
 		build func(b *suBundle)
 		want  error
 	}{
-		"two candidates": {func(b *suBundle) { b.closed(suRun{file: one}); b.closed(suRun{file: two}) }, personalstate.ErrTwoCandidates},
-		"two candidates after a set-up": {func(b *suBundle) {
-			b.completed(suRun{file: one})
-			b.closed(suRun{file: two, gen: 2})
-			b.closed(suRun{file: three, gen: 2})
-		}, personalstate.ErrTwoCandidates},
+		"a set-up lists the file of a stopped one and finishes nothing": {
+			func(b *suBundle) { b.closed(suRun{file: one}); b.completed(suRun{file: one}) }, personalstate.ErrSealedNotNew,
+		},
+		"a set-up lists the file of an earlier one again": {
+			func(b *suBundle) {
+				b.completed(suRun{file: one})
+				b.completed(suRun{file: two})
+				b.completed(suRun{file: one})
+			}, personalstate.ErrSealedNotNew,
+		},
+		"a set-up finishes a file that no record lists": {
+			func(b *suBundle) { b.completed(suRun{file: one, finishes: true}) }, personalstate.ErrFinishesNoCandidate,
+		},
+		"a set-up finishes a file that a later set-up passed": {func(b *suBundle) {
+			b.closed(suRun{file: one})
+			b.completed(suRun{file: two})
+			b.completed(suRun{file: one, finishes: true})
+		}, personalstate.ErrFinishesNoCandidate},
+		"a set-up finishes the candidate of another serial": {
+			func(b *suBundle) {
+				b.closed(suRun{file: one})
+				b.completed(suRun{file: one, serial: "456", finishes: true})
+			}, personalstate.ErrFinishesNoCandidate,
+		},
+		"a set-up finishes a candidate of another generation": {
+			func(b *suBundle) { b.closed(suRun{file: one}); b.completed(suRun{file: one, gen: 2, finishes: true}) }, personalstate.ErrFinishesNoCandidate,
+		},
 		"a generation that goes down":       {func(b *suBundle) { b.completed(suRun{file: one, gen: 2}); b.completed(suRun{file: two}) }, personalstate.ErrGenerationDown},
 		"a candidate of a lower generation": {func(b *suBundle) { b.completed(suRun{file: one, gen: 2}); b.closed(suRun{file: two}) }, personalstate.ErrGenerationDown},
 	} {
@@ -234,6 +263,137 @@ func TestTheSealedFilesOfEachCard(t *testing.T) {
 			var pe *personalstate.Error
 			if f != nil || !errors.Is(err, c.want) || !errors.As(err, &pe) || pe.Stage != personalstate.StageFiles {
 				t.Errorf("ReadFacts = %v, %v, want %v", f, err, c.want)
+			}
+		})
+	}
+}
+
+// suCandidates holds the candidates of a card to the one file, or to none.
+func suCandidates(t *testing.T, card personalstate.CardSealed, file *suFile, gen int64) {
+	t.Helper()
+	if file == nil {
+		if card.Candidates != nil {
+			t.Errorf("candidates: %d, want none", len(card.Candidates))
+		}
+		return
+	}
+	suList(t, card, suListed{*file, gen})
+}
+
+type suListed struct {
+	file suFile
+	gen  int64
+}
+
+func suList(t *testing.T, card personalstate.CardSealed, want ...suListed) {
+	t.Helper()
+	if len(card.Candidates) != len(want) {
+		t.Fatalf("candidates: %d, want %v", len(card.Candidates), want)
+	}
+	for i, w := range want {
+		suWant(t, "candidate", card.Candidates[i], &w.file, w.gen)
+	}
+}
+
+func TestTheSealedFilesAreKeptByNameAndSerial(t *testing.T) {
+	one, two, three := suFile{"daily", 1}, suFile{"daily", 2}, suFile{"daily", 3}
+	read := func(t *testing.T, build func(b *suBundle)) *personalstate.Facts {
+		t.Helper()
+		b := suNew(t)
+		build(b)
+		f, err := b.facts()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	t.Run("a replaced card with one stopped set-up per serial", func(t *testing.T) {
+		f := read(t, func(b *suBundle) { b.closed(suRun{file: one}); b.closed(suRun{file: two, serial: "456"}) })
+		suList(t, f.SealedOf("daily", "123"), suListed{one, 1})
+		suList(t, f.SealedOf("daily", "456"), suListed{two, 1})
+	})
+	t.Run("a generation raised with a candidate of the old one", func(t *testing.T) {
+		f := read(t, func(b *suBundle) { b.closed(suRun{file: one}); b.closed(suRun{file: two, gen: 2}) })
+		suList(t, f.SealedOf("daily", "123"), suListed{one, 1}, suListed{two, 2})
+		f = read(t, func(b *suBundle) { b.closed(suRun{file: one}); b.completed(suRun{file: two, gen: 2}) })
+		suWant(t, "current", f.SealedOf("daily", "123").Current, &two, 2)
+		suCandidates(t, f.SealedOf("daily", "123"), nil, 0)
+	})
+	t.Run("one card, another, and the first again", func(t *testing.T) {
+		f := read(t, func(b *suBundle) {
+			b.completed(suRun{file: one})
+			b.closed(suRun{file: two})
+			b.completed(suRun{file: three, serial: "456"})
+		})
+		suWant(t, "current", f.SealedOf("daily", "123").Current, &one, 1)
+		suList(t, f.SealedOf("daily", "123"), suListed{two, 1})
+		suWant(t, "the other", f.SealedOf("daily", "456").Current, &three, 1)
+	})
+	t.Run("two candidates of one generation, then a completed set-up", func(t *testing.T) {
+		stops := func(b *suBundle) {
+			b.closed(suRun{file: one})
+			b.closed(suRun{file: two})
+			b.closed(suRun{file: one, finishes: true})
+		}
+		suList(t, read(t, stops).SealedOf("daily", "123"), suListed{one, 1}, suListed{two, 1})
+		f := read(t, func(b *suBundle) { stops(b); b.completed(suRun{file: one, finishes: true}) })
+		suWant(t, "current", f.SealedOf("daily", "123").Current, &one, 1)
+		suCandidates(t, f.SealedOf("daily", "123"), nil, 0)
+	})
+}
+
+// other is a completed apply that is no set-up.
+func (b *suBundle) other() {
+	b.t.Helper()
+	folder := b.folder("apply")
+	change := []any{map[string]any{"change": "create", "object": "x509/A"}}
+	sequence := int64(1)
+	plan := &files.Plan{Version: 1, Ceremony: folder, Command: files.CommandApply, Applies: change, LastRecordSHA256: b.end, TrustSequence: &sequence}
+	planBytes, err := plan.Canonical()
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	b.put("history/"+folder+"/plan.json", planBytes)
+	b.put("history/"+folder+"/wanted/ritueel.yaml", []byte("name: test\n"))
+	b.record(folder, &files.Record{
+		Version: 1, Ceremony: folder, Command: files.CommandApply, Outcome: files.OutcomeCompleted, PlanSHA256: files.Digest(planBytes),
+		PrevRecordSHA256: b.end, Applied: change, Wanted: []files.FileRef{{Path: "ritueel.yaml", SHA256: files.Digest([]byte("name: test\n"))}},
+	})
+}
+
+func TestSetUpsAndOtherAppliesHaveLimitsOfTheirOwn(t *testing.T) {
+	setups := func(b *suBundle, n int) {
+		for i := range n {
+			b.completed(suRun{file: suFile{"daily", i}})
+		}
+	}
+	t.Run("64 set-ups and one apply are read", func(t *testing.T) {
+		b := suNew(t)
+		setups(b, personalstate.MaxCardSetups)
+		b.other()
+		f, err := b.facts()
+		if err != nil || f.Setups != personalstate.MaxCardSetups || f.CompletedApplies != 1 {
+			t.Fatalf("ReadFacts = %+v, %v", f, err)
+		}
+	})
+	for name, c := range map[string]struct {
+		build         func(b *suBundle)
+		setUpsTooMany bool
+	}{
+		"one set-up too many": {func(b *suBundle) { setups(b, personalstate.MaxCardSetups+1) }, true},
+		"one apply too many": {func(b *suBundle) {
+			for range personalstate.MaxCompletedApplies + 1 {
+				b.other()
+			}
+		}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := suNew(t)
+			c.build(b)
+			f, err := b.facts()
+			var pe *personalstate.Error
+			if f != nil || !errors.Is(err, personalstate.ErrTooManyApplies) || errors.Is(err, personalstate.ErrTooManyCardSetups) != c.setUpsTooMany || errors.As(err, &pe) {
+				t.Errorf("ReadFacts = %v, %v", f, err)
 			}
 		})
 	}
@@ -254,7 +414,7 @@ func TestASetUpNeverStandsInTheWayOfTheKey(t *testing.T) {
 	adopted.completed(suRun{file: suFile{"daily", 1}})
 	after := read()
 	if after.Facts.Phase() != personalstate.PhaseAdopted || after.Adoption != before.Adoption || after.SetDir != before.SetDir ||
-		after.CompletedApplies != before.CompletedApplies || after.Facts.Newest != before.Facts.Newest || after.Facts.Cards["daily"].Current == nil {
+		after.CompletedApplies != before.CompletedApplies || after.Facts.Newest != before.Facts.Newest || after.Facts.SealedOf("daily", "123").Current == nil {
 		t.Errorf("after a set-up: %+v, before: %+v", after.Facts, before.Facts)
 	}
 

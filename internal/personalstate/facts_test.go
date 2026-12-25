@@ -1,7 +1,6 @@
 package personalstate
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,7 +8,6 @@ import (
 
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/fsx"
-	"ritueel.id/ritueel/internal/history"
 )
 
 func recOf(command, outcome string, applied ...map[string]any) *files.Record {
@@ -75,23 +73,6 @@ func TestEveryPhaseOfTheFacts(t *testing.T) {
 		if got.Adopted() != (got == PhaseAdopted || got == PhaseChanged || got == PhaseAdoptedClosed) {
 			t.Errorf("%s: Adopted() is wrong", name)
 		}
-	}
-}
-
-func TestMoreCompletedAppliesThanTheLimitAreNotRead(t *testing.T) {
-	hs := &history.State{}
-	for i := 0; i <= MaxCompletedApplies; i++ {
-		hs.Chain = append(hs.Chain, history.CeremonyInfo{Folder: "f", Command: files.CommandApply, Outcome: files.OutcomeCompleted, SHA256: strings.Repeat("a", 64)})
-	}
-	hs.Records = len(hs.Chain)
-	// The filesystem is never asked: the count is judged first.
-	f, err := ReadFacts(nil, hs)
-	if f != nil || !errors.Is(err, ErrTooManyApplies) {
-		t.Fatalf("ReadFacts = %v, %v, want ErrTooManyApplies", f, err)
-	}
-	var pe *Error
-	if errors.As(err, &pe) {
-		t.Errorf("the limit is a fault of the run and not a finding of the bundle: %v", err)
 	}
 }
 

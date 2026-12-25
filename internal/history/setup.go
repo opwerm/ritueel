@@ -2,11 +2,13 @@ package history
 
 import (
 	"io/fs"
+	"path"
 	"slices"
 	"strings"
 
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/fsx"
+	"ritueel.id/ritueel/internal/jsonset"
 )
 
 // The set-up of a card. Its completed record lists one file, the sealed secret of the card, and a
@@ -16,8 +18,8 @@ import (
 const sealedPrefix = files.SealedCardsDir + "/"
 
 // setupRecord holds a record that was read to the shape of a set-up: only a set-up and the closing
-// record of one list a file under sealed/cards/. The digests of the files are checked with every
-// other listed file.
+// record of one list a file under sealed/cards/, and the closing record of a set-up lists no file of
+// a trust set. The digests of the files are checked with every other listed file.
 func (ck *checker) setupRecord(folder string, rec *files.Record) error {
 	var sealed []files.FileRef
 	for _, a := range rec.Artifacts {
@@ -32,6 +34,13 @@ func (ck *checker) setupRecord(folder string, rec *files.Record) error {
 	case rec.Command == files.CommandClose:
 		if len(sealed) > 0 {
 			why, err = ck.closedSetup(rec, sealed)
+		}
+		if why == "" && err == nil && slices.ContainsFunc(rec.Artifacts, func(a files.FileRef) bool { return strings.HasPrefix(a.Path, "trust/") }) {
+			var cp closedPlan
+			cp, err = ck.planOfClosed(rec.Closes.Ceremony, rec.Closes.AttemptSHA256)
+			if err == nil && cp.setup != nil {
+				why = "it lists a file of a trust set, and the ceremony it closed is a set-up, which writes none"
+			}
 		}
 	case isSetup && rec.Outcome == files.OutcomeCompleted:
 		why, err = ck.completedSetup(folder, card, rec)
@@ -89,14 +98,21 @@ func (ck *checker) closedSetup(rec *files.Record, sealed []files.FileRef) (strin
 }
 
 // sealedFiles finds each entry of sealed/cards/ that no record lists. A file of the card of an open
-// set-up, whose name fits its digest, is the notice unfinished-ceremony; every other is
-// sealed-unlisted. No entry is followed, and no folder is entered.
+// set-up, whose name fits its digest, is the notice unfinished-ceremony, unless more files of the card
+// fit than it has open set-ups; every other is sealed-unlisted. So is a name that differs from sealed
+// or sealed/cards only in letter case. No entry is followed, and no folder is entered.
 func (ck *checker) sealedFiles() error {
 	// Each folder is looked for in the list of its parent, so that a bundle without it opens nothing.
 	for _, dir := range []struct{ parent, name, path string }{{".", "sealed", "sealed"}, {"sealed", "cards", files.SealedCardsDir}} {
 		ents, err := fsx.ReadDir(ck.fsys, dir.parent)
 		if err != nil {
 			return err
+		}
+		// A disk that ignores case would give such a folder for the one that is looked for.
+		for _, e := range ents {
+			if name := e.Name(); name != dir.name && strings.EqualFold(name, dir.name) {
+				ck.col.add(SealedUnlisted, jsonset.EscapeExact(path.Join(dir.parent, name)), "its name differs from "+dir.path+" only in letter case")
+			}
 		}
 		i := slices.IndexFunc(ents, func(e fs.DirEntry) bool { return e.Name() == dir.name })
 		if i < 0 {
@@ -111,6 +127,9 @@ func (ck *checker) sealedFiles() error {
 	if err != nil {
 		return err
 	}
+	// The files that an open set-up may have written are judged when all of them are known.
+	var cards []string
+	fits := map[string][]string{}
 	for _, e := range ents {
 		if err := ck.ctx.Err(); err != nil {
 			return err
@@ -119,47 +138,62 @@ func (ck *checker) sealedFiles() error {
 		if !ck.plainNameIn(files.SealedCardsDir, name, tempInWanted.code, tempInWanted.detail) {
 			continue
 		}
-		path := sealedPrefix + name
-		if ck.rd.isListed(path) {
+		file := sealedPrefix + name
+		if ck.rd.isListed(file) {
 			continue
 		}
 		if !e.Type().IsRegular() {
-			ck.col.add(SealedUnlisted, path, "no record lists it ("+kindOf(e)+")")
+			ck.col.add(SealedUnlisted, file, "no record lists it ("+kindOf(e)+")")
 			continue
 		}
-		folders, err := ck.openSetupOf(path)
+		card, folders, err := ck.openSetupOf(file)
 		if err != nil {
 			return err
 		}
 		if len(folders) == 0 {
-			ck.col.add(SealedUnlisted, path, "no record lists it")
+			ck.col.add(SealedUnlisted, file, "no record lists it")
 			continue
 		}
+		if fits[card] == nil {
+			cards = append(cards, card)
+		}
+		fits[card] = append(fits[card], file)
+	}
+	for _, card := range cards {
+		folders := ck.openSetups[card]
+		// An open set-up writes one file, so more files than set-ups cannot all be theirs, and which one is cannot be told.
+		tooMany := len(fits[card]) > len(folders)
 		if len(folders) > 3 {
 			folders = append(folders[:3:3], "...")
 		}
-		ck.col.add(UnfinishedCeremony, path, "an attempt of "+strings.Join(folders, ", ")+" is open (record 0006, rule 34); the end of the history shown is the end before this ceremony")
+		for _, file := range fits[card] {
+			if tooMany {
+				ck.col.add(SealedUnlisted, file, "no record lists it, and more files of the card fit than its open set-ups can have written")
+				continue
+			}
+			ck.col.add(UnfinishedCeremony, file, "an attempt of "+strings.Join(folders, ", ")+" is open (record 0006, rule 34); the end of the history shown is the end before this ceremony")
+		}
 	}
 	return nil
 }
 
-// openSetupOf returns the ceremony folders of the open set-ups that may have written the file: those
-// of its card that finish no earlier file, when the name of the file fits its digest.
-func (ck *checker) openSetupOf(path string) ([]string, error) {
-	card, _, ok := files.ParseSealedCardPath(path)
+// openSetupOf returns the card of the file and the ceremony folders of the open set-ups that may have
+// written it: those of its card that finish no earlier file, when the name of the file fits its digest.
+func (ck *checker) openSetupOf(file string) (string, []string, error) {
+	card, _, ok := files.ParseSealedCardPath(file)
 	if !ok {
-		return nil, nil
+		return "", nil, nil
 	}
 	if _, _, err := ck.openAttempts(); err != nil {
-		return nil, err
+		return "", nil, err
 	}
 	folders := ck.openSetups[card]
 	if len(folders) == 0 {
-		return nil, nil
+		return "", nil, nil
 	}
-	data, st, err := ck.rd.read(path)
-	if err != nil || st.kind != standOK || !files.SealedCardFits(files.FileRef{Path: path, SHA256: files.Digest(data)}, card) {
-		return nil, err
+	data, st, err := ck.rd.read(file)
+	if err != nil || st.kind != standOK || !files.SealedCardFits(files.FileRef{Path: file, SHA256: files.Digest(data)}, card) {
+		return "", nil, err
 	}
-	return folders, nil
+	return card, folders, nil
 }

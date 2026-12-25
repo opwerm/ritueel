@@ -249,6 +249,20 @@ func TestSealedFilesThatNoRecordLists(t *testing.T) {
 			b.unfinished(setUp("daily", 1, 0, func(r *rec) { r.plan.LastRecordSHA256 = digestA; r.refresh() }))
 			return []wf{{SealedUnlisted, sealedPath("daily", 1)}}
 		},
+		"a folder that differs from sealed in letter case": func(b *bundle) []wf {
+			b.put("Sealed/cards/daily-00000000.age", []byte("x"))
+			return []wf{{SealedUnlisted, "Sealed"}}
+		},
+		"a folder that differs from sealed/cards in letter case, beside it": func(b *bundle) []wf {
+			b.apply(setUp("daily", 1, 0))
+			b.put("sealed/CARDS/x", []byte("x"))
+			return []wf{{SealedUnlisted, "sealed/CARDS"}}
+		},
+		"two files that one open set-up could have written": func(b *bundle) []wf {
+			b.unfinished(setUp("daily", 1, 0))
+			b.put(sealedPath("daily", 2), sealedBytes("daily", 2))
+			return []wf{{SealedUnlisted, sealedPath("daily", 1)}, {SealedUnlisted, sealedPath("daily", 2)}}
+		},
 	}
 	for name, build := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -257,6 +271,45 @@ func TestSealedFilesThatNoRecordLists(t *testing.T) {
 			wantFindings(t, b.run(), want, UnexpectedFile)
 		})
 	}
+}
+
+// The closing record of a set-up lists no file of a trust set; a closed set-up whose attempt names a root
+// and a completed set-up whose plan names another ceremony are refused.
+func TestTheRecordsOfASetUpAreHeldToItsPlanAndItsAttempt(t *testing.T) {
+	t.Run("a closing record lists a trust file", func(t *testing.T) {
+		b := newBundle(t)
+		s := b.unfinished(setUp("daily", 1, 0))
+		c := b.closing(s, listing("daily", 1), func(r *rec) {
+			r.artifacts["trust/"+r.set+"/keys.txt"] = []byte("keys\n")
+			r.refresh()
+		})
+		has(t, b.run(), RecordInvalid, recordFile(c))
+	})
+	t.Run("a closed set-up whose attempt names a root", func(t *testing.T) {
+		b := newBundle(t)
+		s := b.unfinished(setUp("daily", 1, 0, func(r *rec) {
+			r.attempt.Root = "root-a"
+			r.attemptBytes = must(r.attempt.Canonical())
+		}))
+		c := b.closing(s, listing("daily", 1))
+		has(t, b.run(), RecordInvalid, recordFile(c))
+	})
+	t.Run("a plan of another ceremony", func(t *testing.T) {
+		b := newBundle(t)
+		r := b.apply(setUp("daily", 1, 0, func(r *rec) {
+			r.plan.Ceremony = "20260101T000000Z-apply"
+			r.record.PlanSHA256 = files.Digest(must(r.plan.Canonical()))
+		}))
+		wantFindings(t, b.run(), []wf{{RecordInvalid, recordFile(r)}})
+	})
+	// The attempt that a completed record names is held to its digest, as that of every completed apply is.
+	t.Run("the attempt of a completed set-up is changed", func(t *testing.T) {
+		b := newBundle(t)
+		r := b.apply(setUp("daily", 1, 0, func(r *rec) { r.record.AttemptSHA256 = files.Digest(r.attemptBytes) }))
+		wantFindings(t, b.run(), nil)
+		b.put("history/"+r.folder+"/attempt.json", []byte("{}"))
+		wantFindings(t, b.run(), []wf{{FileDigest, "history/" + r.folder + "/attempt.json"}})
+	})
 }
 
 // The walk of sealed/cards/ counts against the limit of names of a run.

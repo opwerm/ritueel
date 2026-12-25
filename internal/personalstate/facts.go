@@ -13,9 +13,13 @@ import (
 	"ritueel.id/ritueel/internal/personalset"
 )
 
-// MaxCompletedApplies is the most completed applies whose records [ReadFacts] reads. A history that holds more is its own case ([ErrTooManyApplies]) and not a
+// MaxCompletedApplies is the most completed applies, the set-ups of cards aside, that [ReadFacts] takes, and MaxCardSetups the
+// most completed set-ups of cards. A history that holds more is its own case ([ErrTooManyApplies], [ErrTooManyCardSetups]) and not a
 // fault of a read: the person is not told a thing that was not looked at, and nothing is said to be damaged.
-const MaxCompletedApplies = 64
+const (
+	MaxCompletedApplies = 64
+	MaxCardSetups       = 64
+)
 
 // HistoryTooLongWords are the fixed words of a history that holds more completed ceremonies than this version reads: nothing is damaged, and nothing of the
 // key is shown.
@@ -23,6 +27,10 @@ const HistoryTooLongWords = "the history of this bundle holds more completed cer
 
 // ErrTooManyApplies is the cause of the fault of a history with more than [MaxCompletedApplies] completed applies.
 var ErrTooManyApplies = errors.New("the history holds more completed applies than this version reads")
+
+// ErrTooManyCardSetups is the cause of the fault of a history with more than [MaxCardSetups] completed set-ups of cards. It
+// wraps [ErrTooManyApplies]: a reader of that cause takes both as a history that is too long.
+var ErrTooManyCardSetups = fmt.Errorf("%w: it holds too many set-ups of cards", ErrTooManyApplies)
 
 // Kind says what a record of the chain is, for the state of a personal bundle.
 type Kind uint8
@@ -109,8 +117,8 @@ type Facts struct {
 	// CompletedApplies counts the records of a completed apply of any kind but the set-up of a card, which Setups counts. A set-up
 	// is no ceremony of the key: it is in none of the other members, and it never stands in the way of a later apply.
 	CompletedApplies, Setups int
-	// Cards are the sealed files of each card that a set-up was recorded for, by the name of the card. It is nil when there is none.
-	Cards map[string]CardSealed
+	// Cards are the sealed files of each card that a set-up was recorded for, by its name and serial. It is nil when there is none.
+	Cards map[CardID]CardSealed
 	// Open are the ceremony folders that hold an attempt that no record and no closing record settles.
 	Open []string
 	// End is the digest of the end of the chain, "" when there is no record, and Records their count. The end is a closing record when one
@@ -159,23 +167,15 @@ func (f *Facts) NextSequence() int64 { return max(f.TrustSequence, f.ClosedSeque
 
 // ReadFacts reads the records of the chain of a history that was judged clean and whose order was settled (the State of its inspection), once
 // each, and returns the facts. The digest of every record that is read is held to the digest that the chain gives. More than
-// [MaxCompletedApplies] completed applies is an error that wraps [ErrTooManyApplies], and any other error is a read that failed: neither is a
-// finding of the bundle.
+// [MaxCompletedApplies] completed applies that are no set-up, or more than [MaxCardSetups] set-ups, stops the walk with an error that
+// wraps [ErrTooManyApplies]; that error is not a finding of the bundle. Another error is a read that failed, or an [*Error] of the
+// stage [StageFiles].
 func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 	if hs == nil {
 		return nil, errors.New("personalstate: there is no state of the history")
 	}
 	f := &Facts{Open: hs.Unfinished, End: hs.End, Records: hs.Records}
-	applies := 0
 	sealed := newSealedWalk()
-	for _, c := range hs.Chain {
-		if c.Command == files.CommandApply && c.Outcome == files.OutcomeCompleted {
-			applies++
-		}
-	}
-	if applies > MaxCompletedApplies {
-		return nil, fmt.Errorf("%w: %d completed applies, and at most %d are read", ErrTooManyApplies, applies, MaxCompletedApplies)
-	}
 	for _, c := range hs.Chain {
 		f.Chain = append(f.Chain, c.SHA256)
 		if c.Command == files.CommandClose {
@@ -210,13 +210,17 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 		}
 		done := Completed{Folder: c.Folder, SHA256: c.SHA256, Kind: KindOf(rec), TrustSequence: rec.TrustSequence}
 		if done.Kind == KindSetup {
-			f.Setups++
+			if f.Setups++; f.Setups > MaxCardSetups {
+				return nil, fmt.Errorf("%w: at most %d are read", ErrTooManyCardSetups, MaxCardSetups)
+			}
 			if err := sealed.completed(fsys, c.Folder, rec); err != nil {
 				return nil, err
 			}
 			continue
 		}
-		f.CompletedApplies++
+		if f.CompletedApplies++; f.CompletedApplies > MaxCompletedApplies {
+			return nil, fmt.Errorf("%w: at most %d are read", ErrTooManyApplies, MaxCompletedApplies)
+		}
 		switch done.Kind {
 		case KindAdoption:
 			f.Adoptions++
