@@ -123,7 +123,7 @@ func runIn(ctx context.Context, c *Call, dir string, saved bool) (*Result, error
 	noKeyDir := c.FlagString(flagKeyDir) == ""
 	w, err := fsx.Open(dir)
 	if err != nil {
-		if noKeyDir {
+		if noKeyDir && errors.Is(err, fs.ErrNotExist) {
 			return nil, UsageError{Msg: needsKeyDir}
 		}
 		return nil, err
@@ -146,9 +146,16 @@ func runIn(ctx context.Context, c *Call, dir string, saved bool) (*Result, error
 	if c.FlagSet(flagConfirm) {
 		in.Confirm = ceremony.Confirm{Flag: true, Digest: c.FlagString(flagConfirm)}
 	}
-	// A card is set up in a personal bundle only, so in any other folder the missing flag is said before the folder is judged.
+	// A card is set up in a personal bundle only. A folder that is no bundle, or a bundle that is not personal, lacks the flag before anything else is
+	// judged. A ritueel.yaml that cannot be read or is refused is said as what it is.
 	if noKeyDir {
-		if settings, err := wanted.LoadSettings(w.FS); err != nil || !settings.Personal {
+		settings, err := wanted.LoadSettings(w.FS)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			return nil, UsageError{Msg: needsKeyDir}
+		case err != nil:
+			return nil, fmt.Errorf("a wanted file is refused, and nothing was written: %w", err)
+		case !settings.Personal:
 			return nil, UsageError{Msg: needsKeyDir}
 		}
 	}

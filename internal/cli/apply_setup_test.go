@@ -366,6 +366,7 @@ func TestASetUpOfAHigherGenerationThroughTheCommandAsksWhichPINTheCardHas(t *tes
 		"the factory PIN": {card: stFactory, lines: []string{"1"}},
 		"the sealed one":  {lines: []string{"2", stOther, stPass}},
 		"a typed one":     {card: stHandPIN, lines: []string{"x", "3", stHandPIN}},
+		"an empty line for the passphrase of the sealed one": {lines: []string{"2", "", stPass}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			c, k := stWorld(t, stFactory)
@@ -384,6 +385,81 @@ func TestASetUpOfAHigherGenerationThroughTheCommandAsksWhichPINTheCardHas(t *tes
 				t.Errorf("the terminal: %q", term.written)
 			}
 			stNoSecret(c, r, pin, old, stPass, stOther, stHandPIN)
+		})
+	}
+}
+
+// An empty line at the passphrase of a sealed file is one of three tries, and the third ends the run before a PIN is sent or a file written.
+func TestASetUpThroughTheCommandWithThreeEmptyPassphrases(t *testing.T) {
+	c, k := stWorld(t, stFactory)
+	r, _, _ := stApply(c, k, nil, stPass, stPass, "")
+	stDone(c, k, r, 1)
+	stCardFile(c, "admin_pin_generation: 2\n")
+	sent := k.verifies()
+	r, term, _ := stApply(c, k, nil, stPass, stPass, "2", "", "", "")
+	if r.code != ExitBackend || term.asked != 6 || k.verifies() != sent || len(stSealed(c)) != 1 {
+		t.Errorf("(%d, %q), %d entries, %d PINs sent", int(r.code), r.stderr, term.asked, k.verifies()-sent)
+	}
+	for _, want := range []string{"2 tries left", "1 try left", "no passphrase was typed for the sealed file", "nothing was written"} {
+		if !strings.Contains(r.stderr, want) {
+			t.Errorf("standard error lacks %q: %q", want, r.stderr)
+		}
+	}
+}
+
+// With no --key-dir, a fault of the bundle is said as what it is; only a folder with no ritueel.yaml lacks the flag first.
+func TestApplyWithNoKeyDirectorySaysTheFaultOfTheBundle(t *testing.T) {
+	for name, tc := range map[string]struct {
+		damage func(c *acCase) (dir string)
+		code   ExitCode
+		words  []string
+	}{
+		"a typing error in ritueel.yaml": {damage: func(c *acCase) string {
+			data, err := os.ReadFile(filepath.Join(c.bundle, "ritueel.yaml"))
+			if err != nil {
+				c.t.Fatal(err)
+			}
+			c.put("ritueel.yaml", string(data)+"persnal: true\n")
+			return c.bundle
+		}, code: ExitFailure, words: []string{"a wanted file is refused", "ritueel.yaml", "persnal"}},
+		"a damaged ritueel.yaml": {damage: func(c *acCase) string {
+			c.put("ritueel.yaml", "\x00\x01{")
+			return c.bundle
+		}, code: ExitFailure, words: []string{"a wanted file is refused", "ritueel.yaml"}},
+		"ritueel.yaml that is a link": {damage: func(c *acCase) string {
+			path := filepath.Join(c.bundle, "ritueel.yaml")
+			if err := os.Rename(path, path+".kept"); err != nil {
+				c.t.Fatal(err)
+			}
+			if err := os.Symlink("ritueel.yaml.kept", path); err != nil {
+				c.t.Fatal(err)
+			}
+			return c.bundle
+		}, code: ExitFailure, words: []string{"a link is not followed"}},
+		"a bundle folder that is a link": {damage: func(c *acCase) string {
+			link := filepath.Join(c.t.TempDir(), "bundle")
+			if err := os.Symlink(c.bundle, link); err != nil {
+				c.t.Fatal(err)
+			}
+			return link
+		}, code: ExitFailure, words: []string{"link"}},
+		"no ritueel.yaml": {damage: func(c *acCase) string { return c.t.TempDir() }, code: ExitUsage, words: []string{needsKeyDir}},
+		"no folder":       {damage: func(c *acCase) string { return filepath.Join(c.t.TempDir(), "absent") }, code: ExitUsage, words: []string{needsKeyDir}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c, _ := stWorld(t, stFactory)
+			r := adRun(t, func(e *Env) { e.Now = func() time.Time { return c.now } }, "--dir", tc.damage(c), "apply")
+			if r.code != tc.code {
+				t.Errorf("(%d, %q), want %d", int(r.code), r.stderr, int(tc.code))
+			}
+			for _, want := range tc.words {
+				if !strings.Contains(r.stderr, want) {
+					t.Errorf("standard error lacks %q: %q", want, r.stderr)
+				}
+			}
+			if tc.code != ExitUsage && strings.Contains(r.stderr, "--key-dir") {
+				t.Errorf("the fault is hidden behind the flag: %q", r.stderr)
+			}
 		})
 	}
 }

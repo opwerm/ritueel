@@ -370,7 +370,16 @@ func (s *setupRun) openSealed(path string, data []byte, check func(*software.Car
 		var pass []byte
 		if err := guardPrompt(func() (e error) { pass, e = s.in.Setup.Prompts.SealedPassphrase(s.ctx, path, i > 1); return e }); err != nil {
 			clear(pass)
-			return apdu.Secret{}, s.answered(what, err)
+			// An entry that the rules refuse, as an empty line, is one of the tries.
+			if s.ctx.Err() != nil || classifyEntry(err) != entryRule {
+				return apdu.Secret{}, s.answered(what, err)
+			}
+			if i >= maxPassphraseTries {
+				return apdu.Secret{}, &BackendError{Reasons: []string{ReasonWrongPassphrase},
+					Msg: "no passphrase was typed for the sealed file " + name + ", so it was not opened; nothing was written and no PIN was sent"}
+			}
+			s.console.Err("that entry is empty or too long to be a passphrase; %s left", plural(int64(maxPassphraseTries-i), "try", "tries"))
+			continue
 		}
 		if err := s.ctx.Err(); err != nil {
 			clear(pass)
