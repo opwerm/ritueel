@@ -31,6 +31,9 @@ func (p *PlanOut) Words() []string {
 	if p.Bindings != nil {
 		return p.bindingWords()
 	}
+	if p.CardSetup != nil {
+		return p.setupWords()
+	}
 	esc := jsonset.EscapeExact
 	lines := []string{
 		fmt.Sprintf("ceremony %s, made at %s, by ritueel %s (%s)", esc(p.Name), timeText(p.Time), esc(p.Program.Version), esc(p.Program.OSArch)),

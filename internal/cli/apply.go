@@ -152,10 +152,21 @@ func runIn(ctx context.Context, c *Call, dir string, saved bool) (*Result, error
 	adopts := (saved && in.Plan.Adopts()) || (!saved && found.Adopts())
 	changes := (saved && in.Plan.ChangesKey()) || (!saved && found.Adopted())
 	makes := (saved && in.Plan.MakesKeys()) || (!saved && found.MakesKeys())
-	if !makes && c.FlagSet(flagCardPort) {
+	setsUp := (saved && in.Plan.SetsUp()) || (!saved && found.SetsUp())
+	if !makes && !setsUp && c.FlagSet(flagCardPort) {
 		return nil, UsageError{Msg: "--card-port names the port of a card that makes a key, and this apply makes no key on a card: leave the flag out"}
 	}
 	switch {
+	case setsUp && c.FlagSet(flagImport):
+		return nil, UsageError{Msg: importAlreadyAdopted}
+	case setsUp:
+		// ceremony.Run refuses this plan before anything is asked or written.
+		if !saved {
+			if in.Plan, err = ceremony.MakeSetupPlan(found, env); err != nil {
+				return nil, applyError(err)
+			}
+			in.Wanted = found.Wanted
+		}
 	case adopts:
 		clean, err := adoptionRunIn(c, dir, found, &in, env)
 		if err != nil {
@@ -181,7 +192,7 @@ func runIn(ctx context.Context, c *Call, dir string, saved bool) (*Result, error
 		}
 		if !saved {
 			if found.Nothing() {
-				return &Result{ExitCode: ExitOK, Text: nothingToApply}, nil
+				return &Result{ExitCode: ExitOK, Text: nothingWithNotes(found)}, nil
 			}
 			if in.Plan, err = ceremony.MakePlan(found, env); err != nil {
 				return nil, applyError(err)
@@ -218,6 +229,15 @@ func nothingText(found *ceremony.Found) string {
 	text := nothingToApply
 	for _, l := range found.LeavesOut {
 		text += "left out " + jsonset.EscapeExact(l.Object) + ": " + jsonset.Escape(l.Reason) + "\n"
+	}
+	return text
+}
+
+// nothingWithNotes is the text of an apply that found nothing to do in a bundle that is not personal: the fixed line, and the notes.
+func nothingWithNotes(found *ceremony.Found) string {
+	text := nothingToApply
+	for _, n := range found.Notes {
+		text += jsonset.Escape(n) + "\n"
 	}
 	return text
 }
@@ -427,9 +447,9 @@ func planOnlyIn(ctx context.Context, c *Call, dir string) (*Result, error) {
 	case found.Adopted() && found.Nothing():
 		return &Result{ExitCode: ExitOK, Text: nothingText(found)}, nil
 	case found.Nothing():
-		return &Result{ExitCode: ExitOK, Text: nothingToApply}, nil
+		return &Result{ExitCode: ExitOK, Text: nothingWithNotes(found)}, nil
 	}
-	if c.FlagSet(flagKeyDir) {
+	if c.FlagSet(flagKeyDir) && !found.SetsUp() {
 		// The key directory is judged against the path text of the bundle, not the opened folder; holding it to the folder by identity comes with the part that makes keys.
 		check := ceremony.CheckKeyDir
 		switch {
@@ -456,6 +476,8 @@ func planOnlyIn(ctx context.Context, c *Call, dir string) (*Result, error) {
 	switch {
 	case found.Adopts():
 		plan, err = makeAdoptionPlan(found, c.FlagString(flagImport), dir, env)
+	case found.SetsUp():
+		plan, err = ceremony.MakeSetupPlan(found, env)
 	case found.Adopted():
 		plan, err = ceremony.MakeBindingPlan(ctx, found, changeInputs(c), env)
 	default:
