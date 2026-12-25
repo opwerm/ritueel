@@ -25,6 +25,7 @@ type Session interface {
 	TouchSettings() ([3]openpgpapp.TouchSetting, error)
 	PublicKey(openpgpapp.Slot) (openpgpapp.PublicKey, error)
 	VerifyPIN(openpgpapp.PINRef, apdu.Secret, openpgpapp.PINOptions) error
+	ChangeAdminPIN(old, replacement apdu.Secret, o openpgpapp.PINOptions) error
 	GenerateKey(openpgpapp.Slot, openpgpapp.Algorithm, openpgpapp.GenerateOptions) (openpgpapp.PublicKey, error)
 	WriteKeyMetadata(slot openpgpapp.Slot, fingerprint [20]byte, created time.Time, o openpgpapp.MetadataOptions) error
 	SetTouch(openpgpapp.Slot, openpgpapp.TouchSetting, openpgpapp.TouchOptions) error
@@ -158,8 +159,10 @@ func (c *Card) Check(want openpgpapp.Serial) (State, error) {
 	return st, nil
 }
 
-func (c *Card) read(want openpgpapp.Serial) (State, error) {
-	st := State{Serial: c.s.Identity().Serial}
+// identify reads which card it is, its firmware and the tries of its PINs, and judges the first two. With an error
+// the state holds what was read before it.
+func identify(s Session, want openpgpapp.Serial) (SetupState, error) {
+	st := SetupState{Serial: s.Identity().Serial}
 	if want == 0 {
 		return st, fmt.Errorf("%w: no card was named", openpgpapp.ErrBadSerial)
 	}
@@ -167,13 +170,20 @@ func (c *Card) read(want openpgpapp.Serial) (State, error) {
 		return st, fmt.Errorf("%w: it is %s, not %s", openpgpapp.ErrWrongSerial, st.Serial, want)
 	}
 	var err error
-	if st.Firmware, err = c.s.Firmware(); err != nil {
+	if st.Firmware, err = s.Firmware(); err != nil {
 		return st, err
 	}
 	if older(st.Firmware, minFirmware) {
 		return st, fmt.Errorf("%w: it is %s, and the oldest allowed is %s", ErrFirmwareOld, st.Firmware, minFirmware)
 	}
-	if st.Tries, err = c.s.PINTries(); err != nil {
+	st.Tries, err = s.PINTries()
+	return st, err
+}
+
+func (c *Card) read(want openpgpapp.Serial) (State, error) {
+	id, err := identify(c.s, want)
+	st := State{Serial: id.Serial, Firmware: id.Firmware, Tries: id.Tries}
+	if err != nil {
 		return st, err
 	}
 	keys, err := c.s.KeySlots()
