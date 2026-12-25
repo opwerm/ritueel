@@ -107,7 +107,12 @@ func (ck *checker) noteMainKeys(folder string, rec *files.Record) error {
 			ck.mainKeys = append(ck.mainKeys, k)
 		case ck.mainKeys[i] != k:
 			ck.col.add(RecordInvalid, record, "it lists a root.json of the key "+label+" that says another thing than the root.json of an earlier record")
+			continue
 		}
+		if ck.madeAfter[k.Fingerprint] == nil {
+			ck.madeAfter[k.Fingerprint] = map[string]bool{}
+		}
+		ck.madeAfter[k.Fingerprint][rec.PrevRecordSHA256] = true
 	}
 	return nil
 }
@@ -127,7 +132,8 @@ func (ck *checker) severalSet(name string, ents []fs.DirEntry) error {
 		ck.col.add(PersonalSetInvalid, set, "no record lists a file of the set, so it cannot be judged")
 		return nil
 	}
-	sequence := w.sequence
+	// root is the OpenPGP fingerprint of the root that the set is listed under, "" when nothing names one.
+	sequence, root := w.sequence, w.fingerprint
 	if l.closes != "" && !l.conflict {
 		cp, err := ck.planOfClosed(l.closes, l.attempt)
 		if err != nil {
@@ -137,7 +143,7 @@ func (ck *checker) severalSet(name string, ents []fs.DirEntry) error {
 			ck.col.add(PersonalSetInvalid, set, "a closing record lists the set, and the plan of the ceremony it closed cannot be read ("+cp.why+"), so the set cannot be judged")
 			return nil
 		}
-		sequence = cp.sequence
+		sequence, root = cp.sequence, cp.fingerprint
 	}
 	switch {
 	case l.conflict:
@@ -173,16 +179,62 @@ func (ck *checker) severalSet(name string, ents []fs.DirEntry) error {
 	case err != nil:
 		return err
 	}
-	if w.fingerprint != "" && judged.Certificates[w.fingerprint] == nil {
-		ck.col.add(PersonalSetInvalid, set, "the record that lists the set names a key as the OpenPGP fingerprint of its root that the set does not hold")
+	if root != "" && root != judged.Published {
+		ck.col.add(PersonalSetInvalid, set, "the OpenPGP fingerprint of the root that the set is listed under is not that of the published key of the set")
 		return nil
 	}
 	digests := map[string]string{}
 	for _, fp := range slices.Sorted(maps.Keys(judged.Certificates)) {
 		digests[fp] = w.digests[fp+personalset.CertificateExt]
 	}
+	ck.setVouches[name] = judged.Vouches
 	ck.keepWhole(name, digests)
 	return nil
+}
+
+// vouchContinuity holds the vouch files of a set to those of the set before it: each stays, and holds every
+// certification that it held.
+func (ck *checker) vouchContinuity(set string, before, now map[string]personalset.Vouch) {
+	for _, name := range slices.Sorted(maps.Keys(before)) {
+		path := "trust/" + set + "/" + personalset.VouchesDir + "/" + name
+		v, ok := now[name]
+		if !ok {
+			ck.col.add(PersonalSetContinuity, path, "the set does not hold the vouch file, which the set before it in the chain of records holds, and a vouch file stays in every later set")
+			continue
+		}
+		for signed := range before[name].Signed {
+			if !v.Signed[signed] {
+				ck.col.add(PersonalSetContinuity, path, "the vouch file does not hold every certification of the vouch file of the set before it in the chain of records")
+				break
+			}
+		}
+	}
+}
+
+// bornKeys holds a set, at its place in the chain of records, to the born keys that the records made: every one
+// that a record up to the set made is in it (record 0008, rule 19), and in the first set that holds a key the
+// vouch file that its root.json names has the digest that it names. seen are the keys of the sets before.
+func (ck *checker) bornKeys(set string, place int, certs map[string][]byte, seen map[string]bool) {
+	for _, k := range ck.mainKeys {
+		switch {
+		case k.Adopted:
+		case certs[k.Fingerprint] == nil:
+			for prev := range ck.madeAfter[k.Fingerprint] {
+				if at, ok := ck.afterRecord(prev); ok && at <= place {
+					ck.col.add(PersonalSetInvalid, "trust/"+set, "the set does not hold the born key "+k.Fingerprint+", which a record up to the one that lists the set made")
+					break
+				}
+			}
+		case !seen[k.Fingerprint]:
+			name := personalset.VouchName(k.Label, k.VouchedBy)
+			if v, ok := ck.setVouches[set][name]; ok && v.SHA256 != k.VouchSHA256 {
+				ck.col.add(PersonalSetInvalid, "trust/"+set+"/"+personalset.VouchesDir+"/"+name, "is not the file with the digest that the root.json of the key names, and this is the first set that holds the key")
+			}
+		}
+	}
+	for fp := range certs {
+		seen[fp] = true
+	}
 }
 
 // keepWhole keeps a set that was judged whole for the continuity: the digest of each certificate, by fingerprint.

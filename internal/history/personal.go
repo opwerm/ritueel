@@ -150,6 +150,8 @@ func (ck *checker) personalContinuity() error {
 		return cmp.Or(cmp.Compare(a.place, b.place), cmp.Compare(ck.personal[a.name].sequence, ck.personal[b.name].sequence), cmp.Compare(a.name, b.name))
 	})
 	var before map[string][]byte // the certificates of the set before, by fingerprint
+	var vouches map[string]personalset.Vouch
+	seen := map[string]bool{} // the keys of the sets before
 	for i, s := range sets {
 		digests := ck.wholeSets[s.name]
 		certs := map[string][]byte{}
@@ -181,7 +183,9 @@ func (ck *checker) personalContinuity() error {
 				}
 			}
 		}
-		before = certs
+		ck.vouchContinuity(s.name, vouches, ck.setVouches[s.name])
+		ck.bornKeys(s.name, s.place, certs, seen)
+		before, vouches = certs, ck.setVouches[s.name]
 	}
 	return nil
 }

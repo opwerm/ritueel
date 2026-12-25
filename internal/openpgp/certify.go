@@ -61,14 +61,21 @@ type certParty struct {
 	ident *key
 	pub   signKey
 	cert  []byte // the certificate that the reader wrote
+	// stored is true when a certification that stands already is read: see [ReadStoredCertificationFile].
+	stored bool
 }
 
-// partyOf makes a party of a key that a reader made. A key whose primary is revoked is an [ErrParams].
-func partyOf(k *ForeignKey) (certParty, error) {
+// partyOf makes a party of a key that a reader made. A key whose primary is revoked is an [ErrParams], unless a
+// stored certification is read.
+func partyOf(k *ForeignKey, stored bool) (certParty, error) {
 	if k == nil {
 		return certParty{}, fail(ErrParams, "there is no key")
 	}
-	ident, err := identOf(&k.snap)
+	snap := k.snap
+	if stored {
+		snap.revoked = false
+	}
+	ident, err := identOf(&snap)
 	if err != nil {
 		return certParty{}, err
 	}
@@ -80,7 +87,7 @@ func partyOf(k *ForeignKey) (certParty, error) {
 	if err != nil {
 		return certParty{}, err
 	}
-	return certParty{snap: k.snap, ident: ident, pub: sk, cert: bytes.Clone(k.cert)}, nil
+	return certParty{snap: k.snap, ident: ident, pub: sk, cert: bytes.Clone(k.cert), stored: stored}, nil
 }
 
 // isTestKey tells whether the key is a test key, by the test mark of its user IDs, revoked ones too: the name of
@@ -108,10 +115,15 @@ func isTestKey(s *fkSnapshot) (bool, error) {
 // certParties makes the two parties. It refuses a key that certifies itself, and a test key with a real one in
 // either direction.
 func certParties(issuer, target *ForeignKey) (iss, tgt certParty, err error) {
-	if iss, err = partyOf(issuer); err != nil {
+	return certPartiesOf(issuer, target, false)
+}
+
+// certPartiesOf is [certParties] with the choice to read a certification that stands already.
+func certPartiesOf(issuer, target *ForeignKey, stored bool) (iss, tgt certParty, err error) {
+	if iss, err = partyOf(issuer, stored); err != nil {
 		return iss, tgt, fail(ErrParams, "the issuer: %v", err)
 	}
-	if tgt, err = partyOf(target); err != nil {
+	if tgt, err = partyOf(target, stored); err != nil {
 		return iss, tgt, fail(ErrParams, "the target: %v", err)
 	}
 	if bytes.Equal(iss.ident.fp, tgt.ident.fp) {
@@ -173,6 +185,11 @@ func checkCertificationSources(iss, tgt *certParty) error {
 // liveUserID tells whether the key has this user ID and does not hold it revoked.
 func liveUserID(s *fkSnapshot, text string) bool {
 	return slices.ContainsFunc(s.users, func(u snapUserID) bool { return !u.revoked && string(u.text) == text })
+}
+
+// hasUserID tells whether the key has this user ID, revoked or not.
+func hasUserID(s *fkSnapshot, text string) bool {
+	return slices.ContainsFunc(s.users, func(u snapUserID) bool { return string(u.text) == text })
 }
 
 // certificationEnd is the end of a certification that was made at t.

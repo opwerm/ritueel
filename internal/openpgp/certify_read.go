@@ -56,6 +56,17 @@ func ReadCertification(pkt []byte, issuer, target *ForeignKey, userID string) (c
 // twice and no two certifications are over the same signed bytes. A file longer than 128 KiB is refused before it is read. Every fault is
 // an [ErrCertification], and nothing is returned with it.
 func ReadCertificationFile(file []byte, issuer, target *ForeignKey) (certs []*Certification, err error) {
+	return readCertificationFile(file, issuer, target, false)
+}
+
+// ReadStoredCertificationFile reads a file that stands in a trust set, as [ReadCertificationFile] does, with two
+// differences: the issuer and the target may be revoked since, and so may a user ID of the target, which must still
+// be in its certificate. Every signature is verified all the same. Nothing that makes a certification uses it.
+func ReadStoredCertificationFile(file []byte, issuer, target *ForeignKey) (certs []*Certification, err error) {
+	return readCertificationFile(file, issuer, target, true)
+}
+
+func readCertificationFile(file []byte, issuer, target *ForeignKey, stored bool) (certs []*Certification, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			certs, err = nil, fail(ErrCertification, "the file could not be read")
@@ -64,7 +75,7 @@ func ReadCertificationFile(file []byte, issuer, target *ForeignKey) (certs []*Ce
 	if len(file) == 0 || len(file) > maxCertificationFile {
 		return nil, fail(ErrCertification, "the file is empty or longer than %d bytes", maxCertificationFile)
 	}
-	iss, tgt, err := certParties(issuer, target)
+	iss, tgt, err := certPartiesOf(issuer, target, stored)
 	if err != nil {
 		return nil, fail(ErrCertification, "%v", err)
 	}
@@ -213,7 +224,7 @@ func checkCertificationOfOther(pkt []byte, iss, tgt *certParty, userID string) (
 	if end, err := certificationEnd(created); err != nil || !end.Equal(expires) {
 		return nil, fail(ErrCertification, "the certification does not end %d months after it was made", certificationMonths)
 	}
-	if !liveUserID(&tgt.snap, userID) {
+	if !liveUserID(&tgt.snap, userID) && (!tgt.stored || !hasUserID(&tgt.snap, userID)) {
 		return nil, fail(ErrCertification, "the user ID is not a live user ID of the target")
 	}
 	tbs, err := tbsOfPacket(userIDData(&tgt.snap, []byte(userID)), body)
