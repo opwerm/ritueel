@@ -338,11 +338,11 @@ var (
 )
 
 // loadX25519 is the data that loads an X25519 key into the decryption slot, up to the key (section 4.4.3.12,
-// and yubikit, PrivateKeyTemplate): the extended header list 4D; the control reference template B8 00 of
+// and yubikit at tag 5.5.1, PrivateKeyTemplate): the extended header list 4D; the control reference template B8 00 of
 // the decryption key; 7F48, which names one member, the private key 92 of 32 bytes; and 5F48 with those
 // bytes. The specification stores an EC private key big-endian, and yubikit reverses the 32 bytes of RFC
-// 7748 for X25519 (_get_key_template). The attributes hold no import-format byte, which is the format
-// with the private key alone (section 4.4.3.9).
+// 7748 for X25519 (_get_key_template, tag 5.5.1; later versions have this elsewhere). A load writes the
+// attributes without the import-format byte, which is the format with the private key alone (section 4.4.3.9).
 var loadX25519 = []byte{0x4D, 0x2A, 0xB8, 0x00, 0x7F, 0x48, 0x02, 0x92, 0x20, 0x5F, 0x48, 0x20}
 
 const (

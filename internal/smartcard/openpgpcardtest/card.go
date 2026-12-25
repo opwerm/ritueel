@@ -8,6 +8,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"fmt"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -56,6 +57,9 @@ type Options struct {
 	Firmware [3]byte
 	// UserPIN and AdminPIN are the PINs. Empty means the factory ones.
 	UserPIN, AdminPIN string
+	// AddsFF makes a card that adds the byte FF to X25519 attributes at every write of them, and takes the
+	// private key alone all the same (M24).
+	AddsFF bool
 	// NoExtended makes a card that takes short commands only and says so.
 	NoExtended bool
 	// KDF is the value of the object F9 (the key derivation function). Nil is a card that does not give the
@@ -225,6 +229,14 @@ func (c *Card) SetKey(s Slot, k Key) {
 	if !k.Created.IsZero() {
 		n.created = seconds(k.Created)
 	}
+}
+
+// SetX25519WithPublicKey makes the decryption slot name X25519 with the import-format byte FF, the standard
+// format with the public key (section 4.4.3.9). A key that is there stays.
+func (c *Card) SetX25519WithPublicKey() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.keys[Decryption].attributes = append(slices.Clone(attributesX25519), 0xFF)
 }
 
 // SetTouch sets the touch setting of a slot, fixed ones too.

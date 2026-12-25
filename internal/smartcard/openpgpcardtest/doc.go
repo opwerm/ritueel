@@ -76,6 +76,8 @@
 //	M22  A load takes the certificate of the slot away.
 //	M23  The 32 bytes of a loaded X25519 key are big-endian, the reverse of RFC 7748 (yubikit does so). The
 //	     card takes them as they are, not clamped, and gives the public key that RFC 7748 computes.
+//	M24  With the option AddsFF only: a card adds the import-format byte FF to X25519 attributes at every
+//	     write, and still takes the private key alone. No real card has shown whether one adds the byte.
 //
 // The attestation certificates are the model's own. They chain to no maker, and they hold the basic
 // constraints only, because the encoding of the maker's extensions is not measured.
