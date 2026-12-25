@@ -58,6 +58,10 @@ The reference policy of the manifest lists, besides the URI host `example.org`, 
 - An installed floor certificate of version 1 or 2: it counts as a CA, because the standard library treats a missing basic constraints in an older certificate that way.
 - Which installed certificate issued an answer on the floor: the name of the issuer only chooses the candidates, and the signature decides. Two installed certificates with one name give the one whose key verifies, in either order, and a certificate that has the name of an installed CA and the signature of another key is refused with `issuer`.
 
+## The attestation of an OpenPGP card
+
+The two accepted requests with the store `openpgp-card`, `pgp-openpgp-card-valid` and `pgp-openpgp-card-authenticate`, are stale. Their certificates were made before the extensions of such a certificate were measured (2026-12-24) and have none, so a certifier that follows [the contract](../../docs/reference/hand-off-contract.md#openpgp-card) refuses both with `proof-invalid`, although the manifest says `accept`. The manifest also gives the least firmware as 5.7.0, and the page says 5.7.4. `generate.py` writes the extensions and the new number now, and the files are right after its next run. Until then the Go tests name the two cases as stale and expect that refusal.
+
 ## The floor with `openssl`
 
 The floor answers (`"floor": true` in the manifest) are certificates from a CA that is not ritueel, for the request `x509-response-request` ([the floor](../../docs/reference/hand-off-contract.md#the-floor-pkcs10-in-x509-out)). A CA tool makes one with a throwaway test CA. With OpenSSL 3.5.5, run on 2026-11-13 in a scratch directory:

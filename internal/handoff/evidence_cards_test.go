@@ -180,39 +180,158 @@ func TestAChainThatIsNotPinnedIsProofInvalid(t *testing.T) {
 	}
 }
 
-// A subkey request with the store openpgp-card is accepted with the policy not read, whatever the policy's
-// minimum firmware and PIN policies are: the page says that the certifier then records the key as attested
-// and enforces no PIN or touch policy. The accepted evidence says "false" in policy_read, so that the
-// ceremony can say that the policy was not read.
-func TestAnOpenPGPCardRequestIsAcceptedWithThePolicyNotRead(t *testing.T) {
+// cardRequest is a subkey request of the store openpgp-card with the evidence of the maker for its subkey.
+func cardRequest(t testing.TB, m *attesttest.Maker, change func(s *attesttest.Slot)) *pgpFixture {
+	t.Helper()
+	f := newPGPFixture(t, 2, handoff.StoreOpenPGPCard)
+	f.proof["evidence"] = json.RawMessage(m.CardEvidence(t, f.fileBytes(), change))
+	return f
+}
+
+// withField writes one value of the certificate of a card's key as it is.
+func withField(n int, value []byte) func(s *attesttest.Slot) {
+	return func(s *attesttest.Slot) {
+		fields := s.Card.With(n, value)
+		s.Card = &fields
+	}
+}
+
+// A subkey request with the store openpgp-card is accepted with the firmware, the serial number and the touch
+// setting of the evidence in the verdict, whatever PIN policies the policy allows: the attestation holds none.
+// The accepted evidence says "false" in policy_read, so that the ceremony can say that. The firmware is held to
+// the policy.
+func TestAnOpenPGPCardRequestIsAcceptedWithNoPINPolicy(t *testing.T) {
 	m := cardMaker(t, false)
 	for name, change := range map[string]func(c *handoff.Config){
 		"the default policy": nil,
-		"a firmware that no card has": func(c *handoff.Config) {
-			c.Policy.MinFirmware = "99.0.0"
-		},
-		"a PIN policy that the card could not meet": func(c *handoff.Config) {
-			c.Policy.PINPolicies = []handoff.PINPolicy{handoff.PINAlways}
-		},
-		"both": func(c *handoff.Config) {
-			c.Policy.MinFirmware = "99.0.0"
+		"a PIN policy that the card does not show": func(c *handoff.Config) {
 			c.Policy.PINPolicies = []handoff.PINPolicy{handoff.PINAlways}
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			f := newPGPFixture(t, 2, handoff.StoreOpenPGPCard)
-			f.proof["evidence"] = json.RawMessage(m.OpenPGPEvidence(t, f.sub.pub()))
-			chk := cardPGPChecker(t, f, m.Bundle(t), change)
-			v, err := chk.Check(t.Context(), f.request())
+			f := cardRequest(t, m, nil)
+			v, err := cardPGPChecker(t, f, m.Bundle(t), change).Check(t.Context(), f.request())
 			wantAccepted(t, v, err)
-			if v.Evidence.Details[attest.DetailPolicyRead] != "false" {
-				t.Errorf("details %v", v.Evidence.Details)
+			ev := v.Evidence
+			if ev.Details[attest.DetailPolicyRead] != "false" || ev.Details[attest.DetailFingerprint] != v.Subkey.Fingerprint {
+				t.Errorf("details %v", ev.Details)
 			}
-			if v.Evidence.Firmware != "" || v.Evidence.PINPolicy != "" {
-				t.Errorf("evidence %+v", v.Evidence)
+			if ev.Firmware != "5.8.0" || ev.Serial != "12345678" || ev.TouchPolicy != "on" || ev.PINPolicy != "" {
+				t.Errorf("evidence %+v", ev)
 			}
 		})
 	}
+	// The policy asks for a newer firmware than the verifier's own floor.
+	f := cardRequest(t, m, nil)
+	v, err := cardPGPChecker(t, f, m.Bundle(t), func(c *handoff.Config) { c.Policy.MinFirmware = "5.8.1" }).Check(t.Context(), f.request())
+	wantRefusal(t, v, err, handoff.CodePolicy, 9)
+	// A policy that asks for less does not lower the floor.
+	f = cardRequest(t, m, withField(attesttest.CardFirmware, attesttest.Octets(t, 5, 7, 3)))
+	v, err = cardPGPChecker(t, f, m.Bundle(t), func(c *handoff.Config) { c.Policy.MinFirmware = "0.0.1" }).Check(t.Context(), f.request())
+	wantRefusal(t, v, err, handoff.CodeProofInvalid, 7)
+}
+
+// The card that a delegation names is held to the serial number of the evidence: a key on another genuine card
+// is refused, and no serial number is in the words. A delegation that names no card asks nothing.
+func TestTheCardOfTheEvidenceIsTheOneOfTheDelegation(t *testing.T) {
+	m := cardMaker(t, false)
+	naming := func(serial string) func(c *handoff.Config) {
+		return func(c *handoff.Config) { c.Delegation.CardSerial = serial }
+	}
+	own := cardRequest(t, m, nil) // 12345678
+	other := cardRequest(t, m, withField(attesttest.CardSerial, attesttest.Integer(t, 23456789)))
+	for _, f := range []*pgpFixture{own, other} {
+		v, err := cardPGPChecker(t, f, m.Bundle(t), nil).Check(t.Context(), f.request())
+		wantAccepted(t, v, err)
+	}
+	v, err := cardPGPChecker(t, own, m.Bundle(t), naming("12345678")).Check(t.Context(), own.request())
+	wantAccepted(t, v, err)
+	v, err = cardPGPChecker(t, other, m.Bundle(t), naming("12345678")).Check(t.Context(), other.request())
+	wantRefusal(t, v, err, handoff.CodePolicy, 9)
+	if v.Detail != "the card in the evidence is not the card in the file that the delegation names" {
+		t.Errorf("detail %q", v.Detail)
+	}
+}
+
+// What the evidence of a store with a token must hold when the delegation names a card, and when it asks for a
+// touch setting. A software key has no evidence, and the policy is what allows or refuses it.
+func TestTheCardAndTheTouchOfADelegation(t *testing.T) {
+	type want struct{ serial, touch string }
+	for _, tc := range []struct {
+		name     string
+		store    handoff.Store
+		ask, got want
+		accepted bool
+	}{
+		{"nothing asked", handoff.StoreOpenPGPCard, want{}, want{"12345678", "off"}, true},
+		{"the card", handoff.StoreOpenPGPCard, want{serial: "12345678"}, want{"12345678", "off"}, true},
+		{"another card", handoff.StoreOpenPGPCard, want{serial: "12345678"}, want{"12345679", "off"}, false},
+		{"evidence with no serial number", handoff.StoreOpenPGPCard, want{serial: "12345678"}, want{"", "off"}, false},
+		{"a cloud key for a card", handoff.StoreKMS, want{serial: "12345678"}, want{}, false},
+		{"a cloud key for a touch", handoff.StoreKMS, want{touch: "on"}, want{}, false},
+		{"touch on", handoff.StoreOpenPGPCard, want{touch: "on"}, want{"1", "on"}, true},
+		{"touch on that cannot be changed", handoff.StoreOpenPGPCard, want{touch: "on"}, want{"1", "on, fixed"}, true},
+		{"touch cached for on", handoff.StoreOpenPGPCard, want{touch: "on"}, want{"1", "cached"}, false},
+		{"touch off for on", handoff.StoreOpenPGPCard, want{touch: "on"}, want{"1", "off"}, false},
+		{"touch on for off", handoff.StoreOpenPGPCard, want{touch: "off"}, want{"1", "on"}, false},
+		{"touch cached", handoff.StoreOpenPGPCard, want{touch: "cached"}, want{"1", "cached"}, true},
+		{"touch cached that cannot be changed", handoff.StoreOpenPGPCard, want{touch: "cached"}, want{"1", "cached, fixed"}, true},
+		{"no touch setting", handoff.StoreOpenPGPCard, want{touch: "off"}, want{"1", ""}, false},
+		{"a piv key with touch always", handoff.StorePIV, want{touch: "on"}, want{"1", "always"}, true},
+		{"a piv key with touch never", handoff.StorePIV, want{touch: "on"}, want{"1", "never"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newPGPFixture(t, 2, tc.store)
+			ev := f.goodEvidence(tc.store)
+			ev.Serial, ev.TouchPolicy = tc.got.serial, tc.got.touch
+			v, err := f.checker(func(c *handoff.Config) {
+				withVerifier(tc.store, returning(ev))(c)
+				c.Delegation.CardSerial, c.Delegation.Touch = tc.ask.serial, tc.ask.touch
+			}).Check(t.Context(), f.request())
+			if tc.accepted {
+				wantAccepted(t, v, err)
+				return
+			}
+			wantRefusal(t, v, err, handoff.CodePolicy, 9)
+			if strings.ContainsAny(v.Detail, "0123456789") {
+				t.Errorf("the detail holds a number: %q", v.Detail)
+			}
+		})
+	}
+	f := newPGPFixture(t, 2, handoff.StoreSoftware)
+	f.mustAccept(f.checker(func(c *handoff.Config) { c.Delegation.CardSerial, c.Delegation.Touch = "12345678", "on" }))
+}
+
+// A card or a touch setting that no delegation can ask for is a fault of the configuration.
+func TestNewRefusesACardThatADelegationCannotName(t *testing.T) {
+	f := newPGPFixture(t, 2, handoff.StoreOpenPGPCard)
+	for name, change := range map[string]func(d *handoff.Delegation){
+		"a leading zero":        func(d *handoff.Delegation) { d.CardSerial = "012345678" },
+		"no number":             func(d *handoff.Delegation) { d.CardSerial = "12a" },
+		"a sign":                func(d *handoff.Delegation) { d.CardSerial = "+1" },
+		"a space":               func(d *handoff.Delegation) { d.CardSerial = " 1" },
+		"a touch policy of piv": func(d *handoff.Delegation) { d.Touch = "always" },
+		"touch in capitals":     func(d *handoff.Delegation) { d.Touch = "On" },
+	} {
+		if c, err := handoff.New(f.config(func(c *handoff.Config) { change(c.Delegation) })); c != nil || !errors.Is(err, handoff.ErrConfig) {
+			t.Errorf("%s: %v, %v", name, c, err)
+		}
+	}
+	for name, change := range map[string]func(d *handoff.Delegation){
+		"a card":  func(d *handoff.Delegation) { d.CardSerial = "1" },
+		"a touch": func(d *handoff.Delegation) { d.Touch = "on" },
+	} {
+		cfg := defaultConfig(t)
+		change(cfg.Delegation)
+		if c, err := handoff.New(cfg); c != nil || !errors.Is(err, handoff.ErrConfig) {
+			t.Errorf("%s for an x509-intermediate: %v, %v", name, c, err)
+		}
+	}
+}
+
+// The policy that refuses a piv key for its firmware.
+func TestAPIVKeyIsHeldToTheFirmwareOfThePolicy(t *testing.T) {
+	m := cardMaker(t, false)
 	// The same policy refuses a piv key that does not meet it.
 	chk := cardChecker(t, m.Bundle(t), func(c *handoff.Config) { c.Policy.MinFirmware = "99.0.0" })
 	f := cardFixture(t, handoff.StorePIV, pivSlot(m, t, attesttest.Slot{}))
@@ -224,11 +343,16 @@ func TestAnOpenPGPCardRequestIsAcceptedWithThePolicyNotRead(t *testing.T) {
 // key-mismatch, and a chain that is not the card's is proof-invalid.
 func TestAnOpenPGPCardRequestIsCheckedLikeAnyOther(t *testing.T) {
 	m := cardMaker(t, false)
-	other := newP384(t)
 	g := newPGPFixture(t, 2, handoff.StoreOpenPGPCard)
-	g.proof["evidence"] = json.RawMessage(m.OpenPGPEvidence(t, other.Public()))
+	other := cardRequest(t, m, nil)
+	g.proof["evidence"] = other.proof["evidence"]
 	v, err := cardPGPChecker(t, g, m.Bundle(t), nil).Check(t.Context(), g.request())
 	wantRefusal(t, v, err, handoff.CodeKeyMismatch, 8)
+
+	// The key of the slot of the other capability is refused by check 7, before the capability of check 9.
+	g = cardRequest(t, m, func(s *attesttest.Slot) { s.Subject = "YubiKey OPGP Attestation AUT" })
+	v, err = cardPGPChecker(t, g, m.Bundle(t), nil).Check(t.Context(), g.request())
+	wantRefusal(t, v, err, handoff.CodeProofInvalid, 7)
 
 	g = newPGPFixture(t, 2, handoff.StoreOpenPGPCard)
 	g.proof["evidence"] = json.RawMessage(m.PIVEvidence(t, g.sub.pub(), attesttest.Slot{}))

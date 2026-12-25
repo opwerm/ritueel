@@ -60,7 +60,6 @@ var (
 	oidSerial     = asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 41482, 3, 7}
 	oidPolicy     = asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 41482, 3, 8}
 	oidFormFactor = asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 41482, 3, 9}
-	oidCommonName = asn1.ObjectIdentifier{2, 5, 4, 3}
 )
 
 // Verify implements [handoff.EvidenceVerifier] for the store piv. r is not read. It returns evidence only
@@ -70,7 +69,7 @@ var (
 //     [Slots];
 //   - the extensions .3, .7 and .8 are present once each, and .9 may be absent;
 //   - Firmware is "a.b.c" from the three raw octets of .3; the serial is a positive DER INTEGER of at
-//     most 8 octets, in decimal in Details["serial"]; PINPolicy is never, once or always and
+//     most 8 octets, in decimal in Serial and in Details["serial"]; PINPolicy is never, once or always and
 //     TouchPolicy is never, always or cached, from the two octets of .8; the form factor is one
 //     octet, in decimal in Details["form_factor"] when present.
 //
@@ -125,6 +124,7 @@ func (v *Verifier) Verify(ctx context.Context, r *handoff.Request, p *handoff.Pr
 	if err != nil {
 		return nil, refuse(err.Error())
 	}
+	ev.Serial = sn
 	if ev.PINPolicy, ev.TouchPolicy, err = decodePolicy(policy); err != nil {
 		return nil, refuse(err.Error())
 	}
@@ -158,7 +158,7 @@ func refuse(detail string) error {
 // name, whose value is "YubiKey PIV Attestation " and one slot of [Slots]. The value is a UTF8String or a
 // PrintableString. The error says in fixed words what was wrong.
 func slotOf(leaf *x509.Certificate) (string, error) {
-	cn, ok := soleCommonName(leaf.RawSubject)
+	cn, ok := attest.SoleCommonName(leaf.RawSubject)
 	if !ok {
 		return "", errors.New("the subject of the slot certificate is not one common name")
 	}
@@ -174,47 +174,6 @@ func slotOf(leaf *x509.Certificate) (string, error) {
 	return "", errors.New("the subject of the slot certificate names no slot of the PIV applet")
 }
 
-// soleCommonName reads a DER name that is one relative name of one attribute, the common name, as a
-// UTF8String or a PrintableString, and returns its value.
-func soleCommonName(rawSubject []byte) (string, bool) {
-	seq, ok := oneValue(rawSubject, asn1.TagSequence)
-	if !ok {
-		return "", false
-	}
-	set, ok := oneValue(seq, asn1.TagSet)
-	if !ok {
-		return "", false
-	}
-	atv, ok := oneValue(set, asn1.TagSequence)
-	if !ok {
-		return "", false
-	}
-	var oid asn1.ObjectIdentifier
-	rest, err := asn1.Unmarshal(atv, &oid)
-	if err != nil || !oid.Equal(oidCommonName) {
-		return "", false
-	}
-	var val asn1.RawValue
-	rest, err = asn1.Unmarshal(rest, &val)
-	if err != nil || len(rest) != 0 || val.Class != asn1.ClassUniversal || val.IsCompound {
-		return "", false
-	}
-	if val.Tag != asn1.TagUTF8String && val.Tag != asn1.TagPrintableString {
-		return "", false
-	}
-	return string(val.Bytes), true
-}
-
-// oneValue reads one universal, constructed value of the tag and nothing after it, and returns its content.
-func oneValue(der []byte, tag int) ([]byte, bool) {
-	var v asn1.RawValue
-	rest, err := asn1.Unmarshal(der, &v)
-	if err != nil || len(rest) != 0 || v.Class != asn1.ClassUniversal || v.Tag != tag || !v.IsCompound {
-		return nil, false
-	}
-	return v.Bytes, true
-}
-
 // decodeFirmware reads extension .3: three raw octets, major, minor and patch, written "5.8.0".
 func decodeFirmware(v []byte) (string, error) {
 	if len(v) != 3 {
@@ -226,23 +185,9 @@ func decodeFirmware(v []byte) (string, error) {
 // decodeSerial reads extension .7: one DER INTEGER and nothing after it, positive, in its shortest form,
 // with at most 8 octets of content. It returns the number in decimal.
 func decodeSerial(v []byte) (string, error) {
-	const bad = "the serial number extension is not a positive DER INTEGER of at most 8 octets"
-	if len(v) < 3 || v[0] != 0x02 || int(v[1]) != len(v)-2 || v[1] > 8 {
-		return "", errors.New(bad)
-	}
-	c := v[2:]
-	if c[0]&0x80 != 0 {
-		return "", errors.New(bad)
-	}
-	if len(c) > 1 && c[0] == 0 && c[1]&0x80 == 0 {
-		return "", errors.New(bad)
-	}
-	var n uint64
-	for _, b := range c {
-		n = n<<8 | uint64(b)
-	}
-	if n == 0 {
-		return "", errors.New(bad)
+	n, ok := attest.Uint(v)
+	if !ok || n == 0 {
+		return "", errors.New("the serial number extension is not a positive DER INTEGER of at most 8 octets")
 	}
 	return strconv.FormatUint(n, 10), nil
 }

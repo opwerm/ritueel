@@ -41,7 +41,7 @@ func TestASecondCeremonyBindsASubkeyAndWritesTheNextTrustSet(t *testing.T) {
 	set, h := done.TrustSet, "history/"+p.Name+"/"
 	want := []string{
 		h + "attempt.json", h + "births.jsonl", h + "plan.json", h + "record.json", h + "signatures.jsonl", h + "transcript.txt",
-		h + "wanted/ritueel.yaml", h + "wanted/want/delegations/daily.yaml", h + "wanted/want/openpgp.yaml", h + "wanted/want/roots/openpgp.yaml",
+		h + "wanted/ritueel.yaml", h + "wanted/want/cards/day-daily.yaml", h + "wanted/want/delegations/daily.yaml", h + "wanted/want/openpgp.yaml", h + "wanted/want/roots/openpgp.yaml",
 		set + "/" + old.Fingerprint + ".asc", set + "/" + old.Fingerprint + ".pgp",
 	}
 	if !slices.Equal(added, want) {
@@ -144,6 +144,9 @@ func TestARunOfAChangeIsRefusedBeforeAnythingIsWritten(t *testing.T) {
 		"the delegation changed": {"wanted-changed", func(w *cgW) {
 			w.card("other")
 			w.write("want/delegations/daily.yaml", strings.Replace(string(w.read("want/delegations/daily.yaml")), "day-daily", "other", 1))
+		}},
+		"the card file changed": {"wanted-changed", func(w *cgW) {
+			w.write("want/cards/day-daily.yaml", "version: 1\nserial: \"1000001\"\nkind: day-to-day\napplications: [openpgp]\n")
 		}},
 		"one more delegation is asked for": {"wanted-changed", func(w *cgW) { w.request("ssh", "authenticate") }},
 		"the request is gone": {"wanted-changed", func(w *cgW) {

@@ -456,6 +456,8 @@ func (f *pgpFixture) goodEvidence(store handoff.Store) *handoff.Evidence {
 	switch store {
 	case handoff.StorePIV:
 		ev.Firmware, ev.PINPolicy, ev.TouchPolicy = "5.8.0", handoff.PINOnce, "always"
+	case handoff.StoreOpenPGPCard:
+		ev.Firmware, ev.Serial, ev.TouchPolicy = "5.8.0", "12345678", "on"
 	case handoff.StoreKMS:
 		ev.SignPrincipals = []handoff.Principal{{ARN: "arn:aws:iam::123456789012:role/example-holder", Kind: handoff.PrincipalRole}}
 	}

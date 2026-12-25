@@ -25,7 +25,7 @@ name: Example                    # in the names of the root keys; 1 to 45 charac
 release_address: release@example.org
 policy:
   stores: [piv, openpgp-card, aws-kms]
-  min_firmware: 5.7.0
+  min_firmware: 5.7.4
   pin_policy: [once, always]
   require_name_constraints: true
   validity_months: 13
@@ -37,7 +37,7 @@ name: Example                    # in the names of the root keys; 1 to 45 charac
 release_address: release@example.org
 policy:
   stores: [piv, openpgp-card, aws-kms, software]
-  min_firmware: 5.7.0
+  min_firmware: 5.7.4
   pin_policy: [once, always]
   require_name_constraints: true
   validity_months: 13

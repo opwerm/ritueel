@@ -14,11 +14,11 @@ import (
 )
 
 // A key on an OpenPGP card is not taken for an X.509 intermediate: the attestation of such a card shows no PIN
-// or touch rule. Check 6 refuses a request of type x509-intermediate whose store is openpgp-card with the code
+// rule. Check 6 refuses a request of type x509-intermediate whose store is openpgp-card with the code
 // store-not-allowed, also when the policy lists that store, and before any evidence is read. A request of type
 // openpgp-subkey with the same store is judged by the policy list alone. The refusal has fixed words.
 
-const cardRefusalWords = "the store openpgp-card is not allowed for an x509-intermediate: its attestation shows no PIN or touch rule"
+const cardRefusalWords = "the store openpgp-card is not allowed for an x509-intermediate: its attestation shows no PIN rule"
 
 // listing is a change of the policy that lists exactly these stores.
 func listing(stores ...handoff.Store) func(c *handoff.Config) {
@@ -101,9 +101,9 @@ func TestAnX509RequestWithAGoodCardChainIsStillRefusedAtCheckSix(t *testing.T) {
 	f.proof["evidence"] = json.RawMessage(m.OpenPGPEvidence(t, f.publicKey()))
 	v, err := chk.Check(t.Context(), f.request())
 	wantCardRefusal(t, v, err)
-	// The same chain, as the evidence of a subkey request for the same store, is accepted by the same checker.
+	// The evidence of the same maker for a subkey request of the same store is accepted by the same checker.
 	g := newPGPFixture(t, 2, handoff.StoreOpenPGPCard)
-	g.proof["evidence"] = json.RawMessage(m.OpenPGPEvidence(t, g.sub.pub()))
+	g.proof["evidence"] = json.RawMessage(m.CardEvidence(t, g.fileBytes(), nil))
 	g.mustAccept(cardPGPChecker(t, g, m.Bundle(t), nil))
 	// An X.509 request of the store piv with a good chain is accepted by the checker that refused the card.
 	p := cardFixture(t, handoff.StorePIV, pivSlot(m, t, attesttest.Slot{}))

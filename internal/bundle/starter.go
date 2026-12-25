@@ -47,7 +47,7 @@ name: Example                    # in the names of the root keys; 1 to 45 charac
 release_address: release@example.org
 policy:
   stores: [%s]
-  min_firmware: 5.7.0
+  min_firmware: 5.7.4
   pin_policy: [once, always]
   require_name_constraints: true
   validity_months: 13
@@ -149,7 +149,7 @@ person:
   address: ada@example.com       # your address; with the name it is the first user ID of your key
 policy:
   stores: [openpgp-card, software]
-  min_firmware: 5.7.0
+  min_firmware: 5.7.4
   pin_policy: [once, always]
   require_name_constraints: true
   validity_months: 13

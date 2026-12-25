@@ -148,13 +148,16 @@ func TestAPIVKeyWhoseEvidenceHoldsNoFirmwareOrNoPINPolicyIsNotAccepted(t *testin
 // The key of a card is a key of an openpgp-subkey request: an x509-intermediate request with this store
 // does not reach the evidence (cardstore_test.go).
 
-func TestAnOpenPGPCardKeyNeedsNoFirmwareAndNoPINPolicy(t *testing.T) {
-	// The page: the extensions of the card's certificate are not specified yet, and a certifier that
-	// cannot read them records the key as attested and enforces no PIN or touch policy.
+func TestAnOpenPGPCardKeyNeedsAFirmwareAndNoPINPolicy(t *testing.T) {
+	// The page: the attestation of a card holds the firmware, so evidence with none is not whole, and it
+	// holds no PIN policy.
 	f := newPGPFixture(t, 2, handoff.StoreOpenPGPCard)
-	ev := &handoff.Evidence{Key: f.sub.pub()}
+	ev := &handoff.Evidence{Key: f.sub.pub(), Firmware: "5.7.4"}
 	v, err := f.checker(withVerifier(handoff.StoreOpenPGPCard, returning(ev))).Check(t.Context(), f.request())
 	wantAccepted(t, v, err)
+	ev = &handoff.Evidence{Key: f.sub.pub()}
+	v, err = f.checker(withVerifier(handoff.StoreOpenPGPCard, returning(ev))).Check(t.Context(), f.request())
+	wantRefusal(t, v, err, handoff.CodePolicy, 9)
 }
 
 func TestAnOpenPGPCardKeyWithAFirmwareThatIsOldIsRefused(t *testing.T) {

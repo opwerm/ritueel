@@ -48,12 +48,30 @@ type PlanSubkey struct {
 	// Store is the key store that the request says, and Card the name of the card file that the delegation names.
 	Store string `json:"store"`
 	Card  string `json:"card"`
+	// Firmware and Touch are what the attestation of a key on a card says: the firmware of the card, and the touch setting of the key when it was attested.
+	// They are there for the store openpgp-card and for no other. The serial number is not: the plan is made only when it is that of the card file.
+	Firmware string `json:"firmware,omitempty"`
+	Touch    string `json:"touch,omitempty"`
 	// Capability is sign or authenticate.
 	Capability string `json:"capability"`
 	// Fingerprint, Created and Ends are the subkey's.
 	Fingerprint string `json:"fingerprint"`
 	Created     string `json:"created"`
 	Ends        string `json:"ends"`
+}
+
+// attestedForm reports whether Firmware and Touch have the form that their store gives them.
+func (s PlanSubkey) attestedForm() bool {
+	if s.Store != string(handoff.StoreOpenPGPCard) {
+		return s.Firmware == "" && s.Touch == ""
+	}
+	parts := strings.Split(s.Firmware, ".")
+	for _, p := range parts {
+		if n, err := strconv.ParseUint(p, 10, 8); err != nil || strconv.FormatUint(n, 10) != p {
+			return false
+		}
+	}
+	return len(parts) == 3 && slices.Contains([]string{"off", "on", "on, fixed", "cached", "cached, fixed"}, s.Touch)
 }
 
 // endAfter is the end of the adopted key after the ceremony: its new end when the ceremony extends it.
@@ -219,6 +237,8 @@ func (b *Bindings) check(t time.Time, sequence int64) error {
 			return fmt.Errorf("subkeys[%d]: store is not one that a personal bundle allows", i+1)
 		case wanted.ValidName(s.Card) != nil:
 			return fmt.Errorf("subkeys[%d]: card is not a name", i+1)
+		case !s.attestedForm():
+			return fmt.Errorf("subkeys[%d]: firmware and touch are what the attestation of a card says, and only for the store openpgp-card", i+1)
 		case s.Capability != "sign" && s.Capability != "authenticate":
 			return fmt.Errorf("subkeys[%d]: capability is not sign or authenticate", i+1)
 		case !isLowerHex(s.Fingerprint, wanted.FingerprintLen) || seen[s.Fingerprint]:
@@ -258,12 +278,13 @@ func (b *Bindings) checkEnd(t, last time.Time) error {
 	return nil
 }
 
-// checkWanted judges the list of wanted files and returns the name of the root file: ritueel.yaml, the file of each delegation that is applied,
-// want/openpgp.yaml when the bundle has it, and the root file, in path order, each once.
+// checkWanted judges the list of wanted files and returns the name of the root file: ritueel.yaml, the file of each delegation that is applied and of the
+// card that it names, want/openpgp.yaml when the bundle has it, and the root file, in path order, each once.
 func (d *bindPlanDoc) checkWanted() (string, error) {
 	want := map[string]bool{wanted.SettingsPath: true}
 	for _, s := range d.Bindings.Subkeys {
 		want[wanted.DelegationsDir+"/"+s.Delegation+".yaml"] = true
+		want[wanted.CardsDir+"/"+s.Card+".yaml"] = true
 	}
 	root := ""
 	for i, w := range d.Wanted {
@@ -283,7 +304,7 @@ func (d *bindPlanDoc) checkWanted() (string, error) {
 		}
 	}
 	if len(want) > 0 || root == "" {
-		return "", errors.New("wanted lacks ritueel.yaml, the root file or the file of a delegation")
+		return "", errors.New("wanted lacks ritueel.yaml, the root file or the file of a delegation or of its card")
 	}
 	return root, nil
 }

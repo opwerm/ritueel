@@ -57,9 +57,12 @@ func TestTheVectorsHoldThirtySixCardCases(t *testing.T) {
 	}
 }
 
-// Together the two verifiers decide the 36 cases as the names of the cases say: 3 refused with proof-invalid,
-// 33 with evidence of a P-384 key.
-func TestTheTwoVerifiersSplitTheCardCasesThreeAndThirtyThree(t *testing.T) {
+// Together the two verifiers decide 35 of the 36 cases: 5 are refused with proof-invalid and 30 give evidence of
+// a P-384 key. The names of the cases give 3 of the refusals; the other 2 are the good openpgp-card cases, whose
+// certificates were made before the extensions of a card were measured and say nothing of the key
+// (testdata/hand-off/README.md). The case of an SSH CA key on an OpenPGP card is not read: that verifier is for a
+// subkey.
+func TestTheTwoVerifiersSplitTheCardCases(t *testing.T) {
 	b := attesttest.VectorBundle(t)
 	pv, err := piv.New(b)
 	if err != nil {
@@ -69,14 +72,22 @@ func TestTheTwoVerifiersSplitTheCardCasesThreeAndThirtyThree(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	refused, given := 0, 0
+	refused, given, notRead := 0, 0, 0
 	for _, stem := range attesttest.VectorEvidenceStems(t) {
 		p := attesttest.VectorProof(t, stem)
 		var v handoff.EvidenceVerifier = pv
 		if p.Store == handoff.StoreOpenPGPCard {
 			v = ov
 		}
-		ev, err := v.Verify(t.Context(), nil, p, clock)
+		ev, err := v.Verify(t.Context(), attesttest.VectorRequest(t, stem), p, clock)
+		if p.Store == handoff.StoreOpenPGPCard && p.Type != handoff.TypeOpenPGP {
+			notRead++
+			var ce *handoff.CodeError
+			if err == nil || ev != nil || asCodeError(err, &ce) {
+				t.Errorf("%s: %v, %v", stem, err, ev)
+			}
+			continue
+		}
 		if err != nil {
 			refused++
 			var ce *handoff.CodeError
@@ -90,8 +101,8 @@ func TestTheTwoVerifiersSplitTheCardCasesThreeAndThirtyThree(t *testing.T) {
 			t.Errorf("%s: no key", stem)
 		}
 	}
-	if refused != 3 || given != 33 {
-		t.Errorf("%d refused and %d with evidence, want 3 and 33", refused, given)
+	if refused != 5 || given != 30 || notRead != 1 {
+		t.Errorf("%d refused, %d with evidence and %d not read, want 5, 30 and 1", refused, given, notRead)
 	}
 }
 
@@ -240,6 +251,23 @@ func TestTheDefaultsOfASlotAreTheValuesOfTheVectors(t *testing.T) {
 	oleaf, _ = m.OpenPGPChain(t, key.Public(), attesttest.Slot{PIVExtensions: true})
 	if oc, _ = x509.ParseCertificate(oleaf); len(arcOf(oc)) != 4 {
 		t.Errorf("%d extensions of the arc", len(arcOf(oc)))
+	}
+	// With the fields of a card, it has the nine of the other arc, none critical, in the order of their numbers.
+	file := attesttest.SubkeyFile(t, &key.PublicKey, clock)
+	att, err := attest.ParseAttestation(m.CardEvidence(t, file, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !key.PublicKey.Equal(att.Leaf.PublicKey) {
+		t.Error("the key of the card's evidence is not that of the subkey")
+	}
+	for i, e := range arcOf(att.Leaf) {
+		if !e.Id.Equal(attesttest.CardExtension(i+1)) || e.Critical {
+			t.Errorf("extension %d is %v, critical %v", i+1, e.Id, e.Critical)
+		}
+	}
+	if n := len(arcOf(att.Leaf)); n != 9 {
+		t.Errorf("%d extensions of the arc, want 9", n)
 	}
 	// A slot that omits and one that critical-marks.
 	leaf, _ = m.PIVChain(t, key.Public(), attesttest.Slot{Omit: map[string]bool{attesttest.ExtForm: true}, Critical: map[string]bool{attesttest.ExtSerial: true}})

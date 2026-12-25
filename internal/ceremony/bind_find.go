@@ -74,12 +74,16 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 		case !slices.Contains(requests, d.Name):
 			leave(object, bindLeftNoRequest)
 		default:
+			card, err := cardOf(pf.cards, d)
+			if err != nil {
+				return nil, err
+			}
 			req, err := loadBindRequest(fsys, d.Name)
 			if err != nil {
 				return nil, err
 			}
 			found.Applies = append(found.Applies, Change{Change: changeBind, Object: object})
-			found.binds = append(found.binds, bindWanted{delegation: d, request: req})
+			found.binds = append(found.binds, bindWanted{delegation: d, card: card, request: req})
 		}
 	}
 	if on, _ := root.Encryption(); on {
@@ -104,15 +108,32 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 	found.Wanted = personalWanted(settings, root, pf)
 	for _, b := range found.binds {
 		found.Wanted = append(found.Wanted, b.delegation.File)
+		// two delegations may name one card, one for each capability
+		if !slices.ContainsFunc(found.Wanted, func(f wanted.File) bool { return f.Path == b.card.File.Path }) {
+			found.Wanted = append(found.Wanted, b.card.File)
+		}
 	}
 	slices.SortFunc(found.Wanted, func(a, b wanted.File) int { return strings.Compare(a.Path, b.Path) })
 	return found, nil
 }
 
-// bindWanted is one subkey that is to be bound: the wanted delegation and the files of its request, as they were read.
+// bindWanted is one subkey that is to be bound: the wanted delegation, the wanted file of the card that it names, and the files of its request, as they
+// were read.
 type bindWanted struct {
 	delegation *wanted.Delegation
+	card       *wanted.Card
 	request    *handoff.Request
+}
+
+// cardOf is the card that a delegation of a personal bundle names. [wanted.CheckPersonal] refused a delegation whose card has no file, so a card that is
+// not found here is a fault of the program, and nothing is bound without it: the evidence of a request is held to its serial number.
+func cardOf(cards []*wanted.Card, d *wanted.Delegation) (*wanted.Card, error) {
+	for _, c := range cards {
+		if c.Valid() && c.Name == d.Card && c.SerialKey() != "" {
+			return c, nil
+		}
+	}
+	return nil, fmt.Errorf("the card of the delegation %s was not read, so its subkey is not bound; nothing was written", jsonset.EscapeExact(d.Name))
 }
 
 // Adopted reports whether the bundle is a personal one that holds its completed adoption: what Find found is then a change of that key, or nothing.

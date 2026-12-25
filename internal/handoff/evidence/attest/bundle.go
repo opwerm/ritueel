@@ -40,15 +40,26 @@ const (
 // The keys of Evidence.Details that the verifiers of piv and openpgp-card set. They are in one place so
 // that the ceremony record and the verifiers agree on them (proposed).
 const (
-	// DetailSlot is the PIV slot, "9c". piv only.
+	// DetailSlot is the slot of the key: the PIV slot, "9c", or the slot of an OpenPGP card, "signature" or
+	// "authentication".
 	DetailSlot = "slot"
-	// DetailSerial is the serial number of the token in decimal. piv only.
+	// DetailSerial is the serial number of the token in decimal.
 	DetailSerial = "serial"
-	// DetailFormFactor is the form factor byte of the token in decimal. piv only, and only when the
-	// certificate has the extension.
+	// DetailFormFactor is the form factor byte of the token in decimal, only when the certificate has the
+	// extension.
 	DetailFormFactor = "form_factor"
-	// DetailPolicyRead is "true" when the verifier read the firmware and the PIN and touch policy from the
-	// attestation (piv) and "false" when it did not (openpgp-card).
+	// DetailFingerprint is the fingerprint that the card held for the key when it attested it, 40 lower-case
+	// hexadecimal digits. openpgp-card only.
+	DetailFingerprint = "fingerprint"
+	// DetailCreated is the creation time that the card held for the key when it attested it, in UTC, in the
+	// form of RFC 3339. openpgp-card only.
+	DetailCreated = "created"
+	// DetailUnread names the extensions of the maker's arc that the verifier does not know, each by its object
+	// identifier, in ascending order, with a space between two. openpgp-card only, and only when there is one.
+	DetailUnread = "unread_extensions"
+	// DetailPolicyRead is "true" when the verifier read the whole policy of the key, the PIN policy and the
+	// touch policy (piv), and "false" when it did not: the attestation of an OpenPGP card holds the touch
+	// setting and no PIN policy.
 	DetailPolicyRead = "policy_read"
 	// DetailBundleVersion is [Bundle.Version] of the bundle that verified the chain.
 	DetailBundleVersion = "attestation_bundle_version"

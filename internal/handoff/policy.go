@@ -75,6 +75,9 @@ func New(cfg Config) (*Checker, error) {
 		d.KMSReadRoles = maps.Clone(d.KMSReadRoles)
 		s.delegation = d
 	}
+	if err := checkCardOf(s.delegation); err != nil {
+		return nil, err
+	}
 	if len(cfg.Roots) == 0 && !s.adopted {
 		return nil, fmt.Errorf("%w: no roots", ErrConfig)
 	}
@@ -110,6 +113,27 @@ func New(cfg Config) (*Checker, error) {
 		s.verifiers[store] = verifier
 	}
 	return &Checker{s: s}, nil
+}
+
+// checkCardOf judges what a delegation asks of the card of a subkey: a serial number in its one form and a
+// touch setting that is known, and neither of them for a delegation of another type. An empty one asks nothing.
+func checkCardOf(d Delegation) error {
+	if d.CardSerial == "" && d.Touch == "" {
+		return nil
+	}
+	if d.Type != TypeOpenPGP {
+		return fmt.Errorf("%w: a delegation of this type names no card and no touch setting", ErrConfig)
+	}
+	if d.CardSerial != "" {
+		if n, err := strconv.ParseUint(d.CardSerial, 10, 64); err != nil || strconv.FormatUint(n, 10) != d.CardSerial {
+			return fmt.Errorf("%w: the serial number of the card of the delegation is not a number with no leading zero", ErrConfig)
+		}
+	}
+	switch d.Touch {
+	case "", "on", "off", "cached":
+		return nil
+	}
+	return fmt.Errorf("%w: the touch setting of the delegation is not one of on, off and cached", ErrConfig)
 }
 
 // takePrimaries reads the delegation's type and capability and the primaries, which belong together: an
@@ -350,11 +374,12 @@ func (s *settings) policyRules(req *pki.Request, p *Proof, ev *Evidence) string 
 }
 
 // evidenceRules are the rules of check 9 that read the evidence: firmware, PIN policy and the policy of
-// a KMS key. Touch policy and form factor are recorded and not enforced. A store that gives no value is
-// held to the rule only where the page makes the value part of its evidence: a PIV key always has a
-// firmware and a PIN policy (the attestation of "piv", check 7), so for that store an empty value is a
-// fault of the evidence and refuses; an OpenPGP card gives none yet ("OpenPGP card" in the contract, and
-// record 0003), and a KMS key has none, so for them an empty value is not held to the rule.
+// a KMS key. The form factor is recorded and not enforced, and the touch policy only when the delegation asks
+// for one ([settings.cardRules]). A store that gives no value is held to the rule only where the page makes
+// the value part of its evidence: a PIV key always has a firmware and a PIN policy (the attestation of "piv",
+// check 7) and a key on an OpenPGP card always has a firmware, so for those an empty value is a fault of the
+// evidence and refuses; the attestation of an OpenPGP card holds no PIN policy, and a KMS key has neither, so
+// for them an empty value is not held to the rule.
 func (s *settings) evidenceRules(store Store, ev *Evidence) string {
 	switch {
 	case ev.Firmware != "":
@@ -367,6 +392,8 @@ func (s *settings) evidenceRules(store Store, ev *Evidence) string {
 		}
 	case store == StorePIV:
 		return "the evidence of a PIV key holds no firmware"
+	case store == StoreOpenPGPCard:
+		return "the evidence of a key on an OpenPGP card holds no firmware"
 	}
 	switch {
 	case ev.PINPolicy != "":
@@ -378,6 +405,41 @@ func (s *settings) evidenceRules(store Store, ev *Evidence) string {
 	}
 	if store == StoreKMS {
 		return kmsRules(ev.SignPrincipals)
+	}
+	return ""
+}
+
+// cardRules are the rules of check 9 about the card that the delegation of a subkey names: the evidence is of
+// that card, by its serial number, and it shows the touch setting that the delegation asks for. A maker signs
+// the attestation of every card that it makes, so without the first rule a key on anybody's card would pass
+// for a key on this one. A software key has no evidence: it is allowed or not by the policy (check 6), and
+// nothing here is held to it. Evidence of any other store with no serial number, or with no touch setting, is
+// not the evidence that the delegation asks for, and is refused. The details name no serial number: the one
+// in the evidence is another person's card.
+func (s *settings) cardRules(store Store, ev *Evidence) string {
+	if store == StoreSoftware {
+		return ""
+	}
+	d := s.delegation
+	if d.CardSerial != "" && ev.Serial != d.CardSerial {
+		return "the card in the evidence is not the card in the file that the delegation names"
+	}
+	if d.Touch != "" && touchSetting(ev.TouchPolicy) != d.Touch {
+		return "the touch setting of the key is not the one that the delegation asks for"
+	}
+	return ""
+}
+
+// touchSetting is the touch policy of the evidence in the words of a delegation: on, off or cached. It leaves
+// out that a setting cannot be changed, and reads the words of a PIV key.
+func touchSetting(policy string) string {
+	switch policy {
+	case "on", "on, fixed", "always":
+		return "on"
+	case "off", "never":
+		return "off"
+	case "cached", "cached, fixed":
+		return "cached"
 	}
 	return ""
 }
@@ -464,8 +526,9 @@ func notRunWithoutDelegation(t Type) []string {
 // checks 2 to 8: the rules of "Policy (check 9)" for this type, in order. The first that refuses gives the
 // detail, and an empty detail means every rule that ran passed. With no delegation the two rules that need one
 // are not run, and [notRunWithoutDelegation] names them. There is no name-constraints rule for this type. The
-// rules are the delegation's type, the evidence (firmware, PIN policy, the KMS principals), the capability,
-// and that the subkey is not the key of a primary or of a root of the bundle (the contract does not say it
+// rules are the delegation's type, the evidence (firmware, PIN policy, the KMS principals), the capability, the
+// card that the delegation names ([settings.cardRules]; a delegation that names none, and no delegation, ask
+// nothing), and that the subkey is not the key of a primary or of a root of the bundle (the contract does not say it
 // for this type; it is the rule that X.509 has, built here for the same reason, in this one place).
 func (s *settings) openpgpPolicyRules(subkey *openpgp.Subkey, p *Proof, ev *Evidence) string {
 	if s.hasDelegation() && s.delegation.Type != p.Type {
@@ -476,6 +539,9 @@ func (s *settings) openpgpPolicyRules(subkey *openpgp.Subkey, p *Proof, ev *Evid
 	}
 	if s.hasDelegation() && (len(p.Capabilities) != 1 || p.Capabilities[0] != s.delegation.Capability) {
 		return "the capability of the request is not the capability of the delegation"
+	}
+	if f := s.cardRules(p.Store, ev); f != "" {
+		return f
 	}
 	point, ok := pointOf(subkey.PublicKey())
 	if !ok {

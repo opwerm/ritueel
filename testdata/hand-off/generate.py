@@ -273,13 +273,23 @@ class Card:
             b = b.add_extension(x509.UnrecognizedExtension(ObjectIdentifier(base + o), v), critical=False)
         return sign_builder(b, self.key, hashes.SHA256())
 
-    def opgp_cert(self, pub, slot="SIG"):
-        """The certificate a card's OpenPGP applet makes for a key it generated. The extensions under 1.3.6.1.4.1.41482.5
-        are not specified by the contract yet, so this certificate carries none: a certifier records the key as attested
-        and enforces no PIN or touch policy."""
+    def opgp_cert(self, pub, fingerprint=bytes(20), created=0, slot="SIG", serial=12345678):
+        """The certificate a card's OpenPGP applet makes for a key it generated, with the fingerprint and the creation time
+        that the card holds for the key. The OIDs and encodings are the ones measured on a real card on 2026-12-24
+        (firmware 5.8.0; docs/research/yubikey-openpgp-attestation-fields-2026-12-24.md): every value is DER, and the
+        signature counter is there for the signature key only."""
+        base = "1.3.6.1.4.1.41482.5."
+        sn = serial.to_bytes((serial.bit_length() + 8) // 8, "big")
+        ext = [("1", b"\x0c\x00"), ("2", b"\x02\x01\x01"), ("3", b"\x04\x03\x05\x08\x00"), ("4", b"\x04\x14" + fingerprint),
+               ("5", b"\x04\x04" + struct.pack(">I", created))]
+        if slot == "SIG":
+            ext.append(("6", b"\x02\x01\x01"))
+        ext += [("7", b"\x02" + bytes([len(sn)]) + sn), ("8", b"\x04\x01\x01"), ("9", b"\x04\x01\x01")]
         b = (x509.CertificateBuilder().subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, f"YubiKey OPGP Attestation {slot}")]))
              .issuer_name(self.cert.subject).public_key(pub).serial_number(serial63())
              .not_valid_before(dt.datetime(2025, 8, 1, tzinfo=UTC)).not_valid_after(dt.datetime(9999, 12, 31, 23, 59, 59, tzinfo=UTC)))
+        for o, v in ext:
+            b = b.add_extension(x509.UnrecognizedExtension(ObjectIdentifier(base + o), v), critical=False)
         return sign_builder(b, self.key, hashes.SHA256())
 
 
@@ -295,9 +305,9 @@ def attestation(pub, card=CARD, **kw):
     return {"attestation": [b64(card.slot_cert(pub, **kw).public_bytes(DER)), b64(card.cert.public_bytes(DER))]}
 
 
-def opgp_attestation(pub, card=OPGP_CARD):
+def opgp_attestation(pub, card=OPGP_CARD, **kw):
     """The evidence member of a proof for an OpenPGP-card key: the key's certificate, then the card's own (leaf first)."""
-    return {"attestation": [b64(card.opgp_cert(pub).public_bytes(DER)), b64(card.cert.public_bytes(DER))]}
+    return {"attestation": [b64(card.opgp_cert(pub, **kw).public_bytes(DER)), b64(card.cert.public_bytes(DER))]}
 
 
 # The certifier's own account is 123456789012. A requester's key in another account (111122223333) is read through the
@@ -638,7 +648,7 @@ def evidence_for(store, pub, arn=ARN, att=None, card=None):
     if store == "piv":
         return attestation(pub, **({"card": card} if card else {}), **(att or {}))
     if store == "openpgp-card":
-        return opgp_attestation(pub, **({"card": card} if card else {}))
+        return opgp_attestation(pub, **({"card": card} if card else {}), **(att or {}))
     if store == "aws-kms":
         return {"key_arn": arn, "public_key": b64(spki(pub))}
     return None
@@ -1027,7 +1037,10 @@ def pgp_case(case, store="piv", cfg="production", expect="refuse", reason=None, 
     primaries = ACTIVE if primaries is None else primaries
     backs = [backsig(sk, p) for p in primaries] if backs is None else backs
     req = pkt(14, sk.body) + b"".join(pkt(2, b) for b in backs)
-    evidence = evidence_for(store, evidence_pub or sk.pub, card=card)
+    att = None
+    if store == "openpgp-card":
+        att = {"fingerprint": sk.fpr, "created": sk.created, "slot": "SIG" if "sign" in capabilities else "AUT"}
+    evidence = evidence_for(store, evidence_pub or sk.pub, card=card, att=att)
     names = proof_primaries if proof_primaries is not None else [hexfp(p) for p in primaries]
     p = proof("openpgp-subkey", req, store, evidence, version, primaries=names, capabilities=list(capabilities))
     w(f"requests/{case}.subkey.pgp", req)
@@ -1245,7 +1258,7 @@ if os.environ.get("VERIFY_DIR"):
     open(os.path.join(os.environ["VERIFY_DIR"], "data.txt"), "wb").write(b"hand-off vector check\n")
 
 # ---- manifest
-policy = {"min_firmware": "5.7.0", "pin_policy": ["once", "always"], "require_name_constraints": True,
+policy = {"min_firmware": "5.7.4", "pin_policy": ["once", "always"], "require_name_constraints": True,
           "permitted_uri_hosts": [HOST, "." + HOST], "permitted_dns_names": [HOST], "validity_months": 13, "kms_read_roles": {"111122223333": READ_ROLE}}
 wj("manifest.json", {
     "handoff": 1,

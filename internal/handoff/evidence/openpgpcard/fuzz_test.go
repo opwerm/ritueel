@@ -27,10 +27,10 @@ func checkRefusalOrEvidence(t *testing.T, ev *handoff.Evidence, err error) {
 	if ev == nil || ev.Key == nil || ev.Key.Curve.Params().Name != "P-384" {
 		t.Fatalf("evidence %+v", ev)
 	}
-	if ev.Firmware != "" || ev.PINPolicy != "" || ev.TouchPolicy != "" || ev.Unprotected || len(ev.SignPrincipals) != 0 {
-		t.Fatalf("a policy was read: %+v", ev)
+	if ev.Firmware == "" || ev.Serial == "" || ev.TouchPolicy == "" || ev.PINPolicy != "" || ev.Unprotected || len(ev.SignPrincipals) != 0 {
+		t.Fatalf("evidence %+v", ev)
 	}
-	if len(ev.Details) != 3 || ev.Details[attest.DetailPolicyRead] != "false" {
+	if ev.Details[attest.DetailSlot] != "signature" || ev.Details[attest.DetailPolicyRead] != "false" {
 		t.Fatalf("details %v", ev.Details)
 	}
 	for k, v := range ev.Details {
@@ -51,7 +51,9 @@ func FuzzVerifyOpenPGPCard(f *testing.F) {
 		f.Add([]byte(attesttest.VectorProof(f, stem).Evidence))
 	}
 	m := newMaker(f, false)
-	leaf, token := m.OpenPGPChain(f, p384(f), attesttest.Slot{})
+	file := subkey(f)
+	fields := attesttest.CardFieldsOf(f, file)
+	leaf, token := m.OpenPGPChain(f, keyOf(f, file).PublicKey(), attesttest.Slot{Card: &fields})
 	f.Add(attesttest.EvidenceJSON(f, leaf, token))
 	f.Add(attesttest.EvidenceJSON(f, leaf, token, leaf))
 	f.Add(attesttest.EvidenceJSON(f, token, leaf))
@@ -60,31 +62,39 @@ func FuzzVerifyOpenPGPCard(f *testing.F) {
 	f.Add([]byte{})
 	v := newVerifier(f, attesttest.VectorBundle(f))
 	f.Fuzz(func(t *testing.T, evidence []byte) {
-		ev, err := v.Verify(t.Context(), nil, proofOf(handoff.StoreOpenPGPCard, evidence), clock)
+		ev, err := verifyCard(t, v, file, evidence)
 		checkRefusalOrEvidence(t, ev, err)
 	})
 }
 
-// FuzzVerifyOpenPGPCardCertificate makes a key certificate whose subject, extension and validity are the
-// fuzzed bytes, signed by a token that chains to a pinned root: the subject and the extensions are not read,
-// so no input is refused for them, and a refusal is for the certificate itself.
+// FuzzVerifyOpenPGPCardCertificate makes a key certificate with a fuzzed subject and one fuzzed extension
+// beside the right ones, signed by a token that chains to a pinned root: it is refused, or it is evidence that
+// says everything, and neither a critical extension nor another subject is accepted.
 func FuzzVerifyOpenPGPCardCertificate(f *testing.F) {
 	m := newMaker(f, false)
 	v := newVerifier(f, m.Bundle(f))
-	key := p384(f)
-	f.Add([]byte("YubiKey OPGP Attestation SIG"), []byte{1, 2, 3}, false)
-	f.Add([]byte{}, []byte{}, true)
-	f.Add([]byte{0xff, 0xfe}, []byte{0x30, 0x00}, false)
-	f.Fuzz(func(t *testing.T, subject, value []byte, critical bool) {
-		ev, err := v.Verify(t.Context(), nil, proofOf(handoff.StoreOpenPGPCard, m.OpenPGPEvidenceWith(t, key, attesttest.Slot{
-			PIVExtensions: true, Firmware: nonNil(value), Serial: nonNil(value), Policy: nonNil(value), Form: nonNil(value),
-			Critical: map[string]bool{attesttest.ExtSerial: critical},
-			Tweak:    func(c *x509.Certificate) { c.RawSubject = nameOf(subject) },
-			Check:    attesttest.CheckNone,
-		})), clock)
+	file := subkey(f)
+	const sig = "YubiKey OPGP Attestation SIG"
+	f.Add([]byte(sig), 2, []byte{2, 1, 1}, false)
+	f.Add([]byte(sig), 8, []byte{4, 1, 3}, false)
+	f.Add([]byte(sig), 10, []byte{1, 2, 3}, false)
+	f.Add([]byte(sig), 3, []byte{4, 3, 5, 8, 0}, true)
+	f.Add([]byte{}, 7, []byte{}, true)
+	f.Add([]byte{0xff, 0xfe}, 0, []byte{0x30, 0x00}, false)
+	f.Fuzz(func(t *testing.T, subject []byte, n int, value []byte, critical bool) {
+		if n < 0 {
+			return
+		}
+		ev, err := verifyCard(t, v, file, m.CardEvidence(t, file, func(s *attesttest.Slot) {
+			fields := s.Card.With(n, value)
+			fields.Critical = map[int]bool{n: critical}
+			s.Card = &fields
+			s.Tweak = func(c *x509.Certificate) { c.RawSubject = nameOf(subject) }
+			s.Check = attesttest.CheckNone
+		}))
 		checkRefusalOrEvidence(t, ev, err)
-		if err == nil && critical {
-			t.Fatal("a critical extension that is not known was accepted")
+		if err == nil && (critical || string(subject) != sig) {
+			t.Fatal("a critical extension, or another subject, was accepted")
 		}
 	})
 }
@@ -96,13 +106,6 @@ func nameOf(cn []byte) []byte {
 	}}})
 	if err != nil {
 		panic(err)
-	}
-	return b
-}
-
-func nonNil(b []byte) []byte {
-	if b == nil {
-		return []byte{}
 	}
 	return b
 }

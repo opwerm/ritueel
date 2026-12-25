@@ -226,7 +226,7 @@ func labelOf(i int) string { return string(rune('A' + i)) }
 // checked one at a time, and not used or kept. The card files are checked last, as a whole, and not kept
 // either. A canceled context is returned as it is: it is not a refused file.
 //
-// For a personal bundle the delegations and the cards are kept until the last step, which reads
+// For a personal bundle the delegations and the cards are kept and returned. The last step reads
 // want/openpgp.yaml when it exists and judges every file against the others ([wanted.CheckPersonal]) with the
 // time of now; a bundle that is not personal is judged by [wanted.CheckCompanyRoots] instead.
 func readWanted(ctx context.Context, fsys fsx.FS, now func() time.Time) (*wanted.Settings, rootFiles, personalFiles, error) {
@@ -277,7 +277,11 @@ func readWantedClock(ctx context.Context, fsys fsx.FS, clock func(rootFiles) fun
 	if dayErr != nil {
 		dayErr = refused(dayErr)
 	}
-	return settings, rf, personalFiles{delegations: delegations, userIDs: userIDs, dayErr: dayErr}, nil
+	pf := personalFiles{delegations: delegations, userIDs: userIDs, dayErr: dayErr}
+	if settings.Personal {
+		pf.cards = cardFiles
+	}
+	return settings, rf, pf, nil
 }
 
 // checkAcross judges the wanted files against each other once each has passed its own reader: for a personal

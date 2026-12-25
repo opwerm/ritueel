@@ -46,7 +46,7 @@ const ceremonyLine = "check 10: not made here; the person at the ceremony confir
 var pinnedCertificates = yubico.Bundle
 
 // evidenceVerifiers returns the verifiers of check 7 that a command may use, one for each store. It is the one
-// place where a verifier is registered for a command, and apply (a later command) calls it too. The stores piv
+// place where a verifier is registered for a command, and apply takes its verifiers from it too. The stores piv
 // and openpgp-card are judged against the maker certificates that the program carries (package yubico); no
 // flag and no file of a bundle adds to them. No verifier of a cloud key is wired, so a request of the store
 // aws-kms stops at check 7 with handoff.ErrNoVerifier. If the carried certificates cannot be loaded, no
@@ -140,7 +140,36 @@ func runCheckRequest(ctx context.Context, c *Call) (*Result, error) {
 		}
 		return nil, checkRequestError(stem, v, err)
 	}
-	return requestOutcome(stem, name, v)
+	res, err := requestOutcome(stem, name, v)
+	if err == nil && v.Accepted() && attestedCard(v) != nil && (d == nil || d.Card == "") {
+		res.Warnings = append([]string{cardWarning}, res.Warnings...)
+	}
+	return res, err
+}
+
+// cardWarning is the warning of an accepted openpgp-subkey request whose evidence is a card's, under a delegation
+// that names no card: the evidence shows a card of the maker, and nothing here says whose. When a delegation names
+// one, the checker compares the two serial numbers and refuses another card. The serial number of the evidence is
+// not printed.
+const cardWarning = "card-not-compared: the delegation names no card, so this command did not compare the serial number of the card in the evidence; any card of the maker passes"
+
+// attestedCard returns the evidence of an accepted openpgp-subkey request when it is the attestation of a card,
+// and nil otherwise. No other type of request has a delegation that can name a card.
+func attestedCard(v handoff.Verdict) *handoff.Evidence {
+	if v.Subkey == nil || v.Evidence == nil || v.Evidence.Serial == "" {
+		return nil
+	}
+	return v.Evidence
+}
+
+// attestedLine is the line of an accepted request that says what the attestation of a card shows and what no check
+// judged against a wanted value, the touch setting; it is empty for every other request.
+func attestedLine(v handoff.Verdict) string {
+	ev := attestedCard(v)
+	if ev == nil {
+		return ""
+	}
+	return fmt.Sprintf("attested by the card: firmware %s, touch %s\n", jsonset.Escape(ev.Firmware), jsonset.Escape(ev.TouchPolicy))
 }
 
 // trustSetWarning is the warning that every run printing the nine results gives, accepted, refused or not
@@ -243,7 +272,7 @@ func requestOutcome(stem, delegation string, v handoff.Verdict) (*Result, error)
 			ExitCode: ExitOK,
 			Warnings: []string{trustSetWarning},
 			Checks:   checks,
-			Text:     checkLines(v) + "request " + stem + ": accepted\n",
+			Text:     checkLines(v) + attestedLine(v) + "request " + stem + ": accepted\n",
 		}, nil
 	case v.Refused():
 		code := jsonset.Escape(string(v.Code))

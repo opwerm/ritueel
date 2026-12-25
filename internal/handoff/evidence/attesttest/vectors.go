@@ -93,11 +93,23 @@ type wireProof struct {
 	Type          string          `json:"type"`
 	RequestSHA256 string          `json:"request_sha256"`
 	Store         string          `json:"store"`
+	Capabilities  []string        `json:"capabilities"`
 	Evidence      json.RawMessage `json:"evidence"`
 }
 
+// VectorRequest returns the files of a request case of the set that an evidence verifier reads: the subkey file
+// of a case of type openpgp-subkey, and none for any other.
+func VectorRequest(t testing.TB, stem string) *handoff.Request {
+	t.Helper()
+	r := &handoff.Request{Stem: stem, Files: map[string][]byte{}}
+	if VectorProof(t, stem).Type == handoff.TypeOpenPGP {
+		r.Files[handoff.FileSubkey] = testrepo.Read(t, vectorsDir, "requests", stem+"."+handoff.FileSubkey)
+	}
+	return r
+}
+
 // VectorProof returns the proof of a request case of the set as a *handoff.Proof (Handoff, Type,
-// RequestSHA256, Store and Evidence), read with encoding/json: a test may, the shipped code uses the
+// RequestSHA256, Store, Capabilities and Evidence), read with encoding/json: a test may, the shipped code uses the
 // strict reader. stem is the stem of the proof file, `<stem>.proof.json` in requests/.
 func VectorProof(t testing.TB, stem string) *handoff.Proof {
 	t.Helper()
@@ -110,6 +122,7 @@ func VectorProof(t testing.TB, stem string) *handoff.Proof {
 		Type:          handoff.Type(w.Type),
 		RequestSHA256: w.RequestSHA256,
 		Store:         handoff.Store(w.Store),
+		Capabilities:  w.Capabilities,
 		Evidence:      w.Evidence,
 	}
 }

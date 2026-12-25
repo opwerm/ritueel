@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -29,6 +30,7 @@ func TestEveryRequestCaseGivesThroughTheCommandWhatTheLibraryGives(t *testing.T)
 	m := crqManifestOf(t)
 	now := m.clock(t)
 	ran, skipped, decided, undecided := 0, 0, 0, 0
+	cardWarnings := 0
 	exits := map[ExitCode]int{}
 	pgpExits := map[ExitCode]int{}
 	for _, c := range m.Requests {
@@ -107,9 +109,16 @@ func TestEveryRequestCaseGivesThroughTheCommandWhatTheLibraryGives(t *testing.T)
 						t.Errorf("checks[%d] = %v, the library says check %d is %s", i, got[i], ch.N, ch.Status)
 					}
 				}
-				// Every run with nine results, accepted or refused, has the one warning about the trust set.
-				if w := stringsOf(obj["warnings"]); len(w) != 1 || w[0] != trustSetWarningText {
-					t.Errorf("warnings = %q, want the one warning about the trust set", w)
+				// Every run with nine results, accepted or refused, has the warning about the trust set, last. An
+				// accepted subkey of a card or a slot has the one about the card before it: no delegation of the
+				// vectors names a card.
+				wantWarnings := []string{trustSetWarningText}
+				if wantCode == ExitOK && c.Type == "openpgp-subkey" && v.Evidence != nil && v.Evidence.Serial != "" {
+					wantWarnings = []string{cardWarningText, trustSetWarningText}
+					cardWarnings++
+				}
+				if w := stringsOf(obj["warnings"]); !slices.Equal(w, wantWarnings) {
+					t.Errorf("warnings = %q, want %q", w, wantWarnings)
 				}
 				if wantCode == ExitRefused {
 					reasons, ok := stringList(obj["reasons"])
@@ -159,10 +168,13 @@ func TestEveryRequestCaseGivesThroughTheCommandWhatTheLibraryGives(t *testing.T)
 			t.Errorf("no case ended with the exit code %d: the test would not see a fault of that kind", int(code))
 		}
 	}
-	// The OpenPGP cases, counted by what is true: 19 are decided (5 accepted, 14 refused) and 1 is not, because
-	// the command registers no verifier of a cloud key.
-	if pgpExits[ExitOK] != 5 || pgpExits[ExitRefused] != 14 || pgpExits[ExitFailure] != 1 {
-		t.Errorf("the OpenPGP cases ended as %v, want 5 accepted, 14 refused and 1 not judged", pgpExits)
+	// The OpenPGP cases, counted by what is true: 19 are decided (3 accepted, 16 refused, two of them the cases of
+	// crqStaleVectors) and 1 is not, because the command registers no verifier of a cloud key.
+	if pgpExits[ExitOK] != 3 || pgpExits[ExitRefused] != 16 || pgpExits[ExitFailure] != 1 {
+		t.Errorf("the OpenPGP cases ended as %v, want 3 accepted, 16 refused and 1 not judged", pgpExits)
+	}
+	if cardWarnings == 0 {
+		t.Error("no accepted case had the warning about the card")
 	}
 	t.Logf("%d request cases: %d run (%d decided, %d undecided by the library and the command alike), %d skipped; exit codes %v", len(m.Requests), ran, decided, undecided, skipped, exits)
 }
