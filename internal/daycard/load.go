@@ -83,7 +83,7 @@ const (
 	LoadNothingWritten
 	// LoadKeyKept: the slot holds what it held, and its touch setting may have changed.
 	LoadKeyKept
-	// LoadUnfinished: the slot held or was given the new key, and what is written beside it was not confirmed.
+	// LoadUnfinished: the slot holds the new key, and what is written beside it was not confirmed.
 	LoadUnfinished
 )
 
@@ -91,13 +91,14 @@ const (
 func (l LoadLeft) String() string {
 	switch l {
 	case LoadUnsure:
-		return "the decryption slot may hold the key that it held, the new key or none"
+		return "the decryption slot may hold the key that it held, the new key or none, and the touch setting may be off: " +
+			"running the load again sets it"
 	case LoadNothingWritten:
 		return "nothing was written to the card"
 	case LoadKeyKept:
 		return "the decryption slot holds what it held, and its touch setting may have changed"
 	case LoadUnfinished:
-		return "the new key was sent to the card, and its fingerprint, creation time or touch setting was not confirmed"
+		return "the new key is on the card, and its fingerprint, creation time or touch setting was not confirmed"
 	}
 	return fmt.Sprintf("left(%d)", int(l))
 }
@@ -258,10 +259,15 @@ func (l *Loader) load(admin, private apdu.Secret) (LoadLeft, error) {
 			o.Overwrite = &before.Fingerprint
 		}
 		if _, err := l.s.LoadDecryptionKey(private, o); err != nil {
+			// The new key may stand although the call failed, without its touch. Nothing is sent on a lost session.
+			if !errors.Is(err, openpgpapp.ErrSessionDead) {
+				_, touchErr := l.holdTouch()
+				err = errors.Join(err, touchErr)
+			}
 			return LoadUnsure, err
 		}
 		wrote = LoadUnfinished
-		if err := l.holdTouch(); err != nil {
+		if _, err := l.holdTouch(); err != nil {
 			return LoadUnfinished, err
 		}
 	}
@@ -278,7 +284,11 @@ func (l *Loader) load(admin, private apdu.Secret) (LoadLeft, error) {
 		}
 		wrote = LoadUnfinished
 	}
-	if err := l.readBack(); err != nil {
+	sent, err := l.readBack()
+	if sent {
+		wrote = LoadUnfinished
+	}
+	if err != nil {
 		return unfinished(wrote), err
 	}
 	return LoadUnfinished, nil
@@ -292,28 +302,30 @@ func unfinished(wrote LoadLeft) LoadLeft {
 	return LoadUnfinished
 }
 
-// readBack reads the public key, the fingerprint, the creation time and the touch setting.
-func (l *Loader) readBack() error {
+// readBack reads the public key, the fingerprint, the creation time and the touch setting. sent says that the touch
+// setting was written again.
+func (l *Loader) readBack() (sent bool, err error) {
 	now, have, err := l.slot()
 	if errors.Is(err, openpgpapp.ErrSlotOccupied) || (err == nil && have != DecryptionWanted) {
-		return fmt.Errorf("%w: the decryption slot does not show the key that is wanted", openpgpapp.ErrReadBack)
+		return false, fmt.Errorf("%w: the decryption slot does not show the key that is wanted", openpgpapp.ErrReadBack)
 	}
 	if err != nil {
-		return err
+		return false, err
 	}
 	if now.Fingerprint != l.key.Fingerprint || now.Created.Unix() != l.key.Created.Unix() {
-		return fmt.Errorf("%w: the fingerprint and the creation time of the decryption key", openpgpapp.ErrReadBack)
+		return false, fmt.Errorf("%w: the fingerprint and the creation time of the decryption key", openpgpapp.ErrReadBack)
 	}
 	return l.holdTouch()
 }
 
-// holdTouch reads the touch setting and writes it once more when the card does not show the wanted one.
-func (l *Loader) holdTouch() error {
+// holdTouch reads the touch setting and writes it once more when the card does not show the wanted one. sent says
+// that a write was asked for: the card may have it, whatever the error says.
+func (l *Loader) holdTouch() (sent bool, err error) {
 	now, err := l.touch()
 	if err != nil || now == l.key.Touch {
-		return err
+		return false, err
 	}
-	return l.setTouch()
+	return true, l.setTouch()
 }
 
 // setTouch writes the wanted touch setting. The layer reads it back.
