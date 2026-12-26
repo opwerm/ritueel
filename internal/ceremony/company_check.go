@@ -2,6 +2,7 @@ package ceremony
 
 import (
 	"bytes"
+	"crypto"
 	"crypto/ecdsa"
 	"crypto/x509"
 	"encoding/pem"
@@ -160,6 +161,18 @@ func judgeCompanyKeyring(in CompanyMakeIn, keyring []byte, keys []*judgedKey) er
 	if err != nil {
 		return artifactCause("company root", trustset.KeyringFile, err, "is refused by the reader of the keyring file")
 	}
+	for i, k := range keys {
+		k.primary = primaries[i]
+	}
+	return judgeBySecondLibrary(in, keyring, keys)
+}
+
+// judgeBySecondLibrary reads keyring.gpg with go-crypto alone and judges each self-signature, so that no fault of the
+// reader of the keyring file is enough to pass.
+func judgeBySecondLibrary(in CompanyMakeIn, keyring []byte, keys []*judgedKey) error {
+	bad := func(format string, args ...any) error {
+		return artifactErr("company root", trustset.KeyringFile, format, args...)
+	}
 	entities, err := pgp.ReadKeyRing(bytes.NewReader(keyring))
 	if err != nil || len(entities) != len(keys) {
 		return bad("is not read by a second library as one key for each label")
@@ -176,7 +189,15 @@ func judgeCompanyKeyring(in CompanyMakeIn, keyring []byte, keys []*judgedKey) er
 			sig.KeyLifetimeSecs == nil || int64(*sig.KeyLifetimeSecs) != end.Unix()-in.Time.Unix() {
 			return bad("the key %s is not made at the ceremony time, or does not expire 36 calendar months later", k.label)
 		}
-		k.primary, k.library = primaries[i], e.PrimaryKey
+		// docs/reference/bundle.md, "The OpenPGP primary": certify only, a positive certification, SHA-384.
+		if !sig.FlagsValid || !sig.FlagCertify || sig.FlagSign || sig.FlagEncryptCommunications || sig.FlagEncryptStorage ||
+			sig.FlagSplitKey || sig.FlagAuthenticate || sig.FlagGroupKey {
+			return bad("the key %s is not for certification only", k.label)
+		}
+		if sig.Hash != crypto.SHA384 || sig.SigType != packet.SigTypePositiveCert {
+			return bad("the self-signature of %s is not a positive certification with SHA-384", k.label)
+		}
+		k.library = e.PrimaryKey
 	}
 	return nil
 }
@@ -228,8 +249,13 @@ func judgeCompanyRevocation(in CompanyMakeIn, k *judgedKey, word string, file []
 	if err != nil {
 		return bad("is not a signature file")
 	}
+	// The block of a test root carries Comment: TEST ONLY, and that of a real root carries no header.
+	header := map[string]string{}
+	if in.Test {
+		header["Comment"] = "TEST ONLY"
+	}
 	var again bytes.Buffer
-	w, err := armor.Encode(&again, openpgp.RevocationArmourType, nil)
+	w, err := armor.Encode(&again, openpgp.RevocationArmourType, header)
 	if err == nil {
 		_, err = w.Write(pkt)
 	}

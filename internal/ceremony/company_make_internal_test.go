@@ -333,10 +333,21 @@ func TestCompanyRefusesKeysThatAreNotTheAttestedOnes(t *testing.T) {
 			t.Error(name, "a signature was made")
 		}
 	}
-	// Only the judge sees the recovery files: MakeCompany gives nothing out that it refuses.
+	// MakeCompany gives nothing out that the judge refuses: here the input changes after the last signature, so that
+	// only the judge can see it.
 	r := cmNew(t, true, true)
-	r.in.Recovery["A"] = r.in.Recovery["B"]
+	after := r.in.After
+	r.in.After = func(s CompanySignature, sha string) error {
+		if s.Kind == kindRootList {
+			a, b := CompanyKey{"A", port.PurposeBackupRecovery}, CompanyKey{"B", port.PurposeBackupRecovery}
+			r.in.Attested[a], r.in.Attested[b] = r.in.Attested[b], r.in.Attested[a]
+		}
+		return after(s, sha)
+	}
 	r.refused(t, "not the public file of the attested recovery key")
+	if len(r.done) != 11 {
+		t.Error("the judge was not reached", len(r.done))
+	}
 	k := cmNew(t, true, false)
 	k.in.Attested[CompanyKey{"B", port.PurposeOpenPGPPrimary}] = k.in.Attested[CompanyKey{"A", port.PurposeX509Root}]
 	k.refused(t, "one key is given twice")

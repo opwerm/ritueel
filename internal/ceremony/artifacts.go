@@ -283,7 +283,7 @@ func checkRootNames(bad func(string, string, ...any) error, tbs tbsDoc, w RootCe
 		return bad("subject", "the common name is not a text")
 	}
 	if want := w.Name + " Root " + w.Label + mark(!w.NoTestMark); cn != want {
-		return bad("subject", "the common name is not <name> Root <label> (TEST ONLY) for this key")
+		return bad("subject", "the common name is not <name> Root <label>%s for this key", mark(!w.NoTestMark))
 	}
 	return nil
 }
@@ -478,7 +478,7 @@ type RootListWant struct {
 	Certificates [][]byte
 	// SignedAt is the ceremony time.
 	SignedAt time.Time
-	// Signer is the label of the key that signs the list: the lowest label.
+	// Signer is the label of the key that signs the list.
 	Signer string
 }
 
@@ -563,7 +563,7 @@ func checkListSignature(listJWS []byte, w RootListWant) error {
 	i := slices.Index(w.Labels, w.Signer)
 	s := g.Signatures[0]
 	if s.Header.Kid != w.Pins[i] || s.Cert == nil || !bytes.Equal(s.Cert.Raw, w.Certificates[i]) {
-		return bad("signature", "is not by the key of the lowest label, with the certificate that was just made")
+		return bad("signature", "is not by the key of the label %s, with the certificate that was just made", w.Signer)
 	}
 	return nil
 }
