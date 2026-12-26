@@ -221,6 +221,12 @@ func judgeRevocation(ctx context.Context, in RevokeIn) (*revocation, error) {
 	case p.key.Role == personalstate.RoleAdopted:
 		return nil, refused(ReasonAdoptedKey, "key %s is the adopted key, and revoke ends a key that was born on a card only; the adopted key retires in another way, which is not built", p.key.Label)
 	case p.key.Revoked:
+		// the next steps are said again: a person may have lost the last words of the run that revoked it
+		now, err := in.Env.now()
+		if err != nil {
+			return nil, err
+		}
+		nextSteps(in.Env.Out, st, p.key, now)
 		return nil, refused(ReasonKeyRevoked, "key %s is revoked already", p.key.Label)
 	}
 	r, err := openpgp.ReadKeyRevocation(in.File)
@@ -256,13 +262,63 @@ func judgeRevocation(ctx context.Context, in RevokeIn) (*revocation, error) {
 		return nil, fmt.Errorf("revoke wrote nothing: the new set has no published key of the bundle")
 	}
 	p.after = st.MainKeys[i]
-	if p.stands, err = wholeSetStands(fsys, p.set); err != nil {
-		return nil, err
+	stands, whole := folderStands(fsys, p.set)
+	switch other := "trust/" + left; {
+	case left != "" && other != p.set.Dir:
+		return nil, standsRefusal(fsys, st, *present, other, in.Label)
+	case stands && !whole:
+		return nil, standsRefusal(fsys, st, *present, p.set.Dir, in.Label)
 	}
-	if other := "trust/" + left; left != "" && other != p.set.Dir {
-		return nil, standsRefusal(other)
-	}
+	p.stands = whole
 	return p, nil
+}
+
+// standsRefusal refuses a trust set that no record lists and that is not the set of this run. It says which revocation
+// the folder is of only when the folder holds, byte for byte, the set that this revocation makes of the present set.
+// It never asks to remove the folder: it may be the only copy of newer certificates.
+func standsRefusal(fsys fsx.FS, st *personalstate.State, present MainSetIn, dir, asked string) error {
+	const newest = "Check that this is the newest copy of the bundle: if another copy holds the record of this folder, use that copy. "
+	name := jsonset.EscapeExact(dir)
+	if k, reason, ok := revocationOfSet(fsys, st, present, dir); ok {
+		then := "then this command again"
+		if k.Label == asked {
+			then = "a key is revoked once, so this run is then not needed"
+		}
+		return refused(ReasonSetStands, "the folder %s is listed by no record. It holds the trust set that revoke of key %s as %s writes, and no record of it. "+
+			newest+"Else run ritueel revoke %s --reason %s --material FILE, with the %s revocation file of key %s, first; %s",
+			name, k.Label, reason.Text, k.Label, reason.Text, reason.Text, k.Label, then)
+	}
+	return refused(ReasonSetStands, "the folder %s is listed by no record, and this command cannot tell what wrote it. "+
+		"It may be of a revoke of another key or reason that stopped, or of a newer state of the bundle whose record is missing. "+
+		newest+"If a revoke stopped, run that one again first. Only when neither fits, move the folder out of the bundle, keep it, and run this command again", name)
+}
+
+// revocationOfSet is the born key and the reason whose revocation made the folder dir of the present set, when that is
+// sure: one certificate of the folder adds the revocation of the birth and nothing else, and the folder is the whole set
+// that this revocation makes.
+func revocationOfSet(fsys fsx.FS, st *personalstate.State, present MainSetIn, dir string) (personalstate.MainKey, openpgp.Reason, bool) {
+	for _, k := range st.MainKeys {
+		if k.Role == personalstate.RoleAdopted || k.Revoked {
+			continue
+		}
+		cert, err := fsx.ReadFile(fsys, dir+"/"+k.Fingerprint+personalset.CertificateExt)
+		if err != nil {
+			continue
+		}
+		r, err := openpgp.AddedKeyRevocation(k.Certificate, cert)
+		if err != nil || r.SHA256() != k.Revocations[r.Reason().Text] {
+			continue
+		}
+		present.Change = MainKeyChange{Key: k.Fingerprint, Revocation: r, Reason: r.Reason(), RevocationSHA256: r.SHA256()}
+		set, err := NextMainSet(present)
+		if err != nil || set.Dir != dir {
+			continue
+		}
+		if _, whole := folderStands(fsys, set); whole {
+			return k, r.Reason(), true
+		}
+	}
+	return personalstate.MainKey{}, openpgp.Reason{}, false
 }
 
 // unlistedSet is the folder name of the one trust set that no record lists, when the history fails on that folder and
@@ -355,16 +411,11 @@ func presentSet(fsys fsx.FS, st *personalstate.State) (*MainSetIn, error) {
 	return in, nil
 }
 
-func standsRefusal(dir string) error {
-	return refused(ReasonSetStands, "the folder %s is listed by no record, and it is not what this command writes: a run with another reason that stopped leaves such a folder. "+
-		"Look at it, remove that folder yourself, and run the command again", jsonset.EscapeExact(dir))
-}
-
-// wholeSetStands says whether the folder of the set stands. When it does, it must hold the files of the set and nothing
+// folderStands says whether the folder of the set stands, and whether it is whole: the files of the set and nothing
 // else, as a run that stopped before its record leaves it.
-func wholeSetStands(fsys fsx.FS, set *MainSet) (bool, error) {
+func folderStands(fsys fsx.FS, set *MainSet) (stands, whole bool) {
 	if _, err := fsx.ReadDir(fsys, set.Dir); errors.Is(err, fs.ErrNotExist) {
-		return false, nil
+		return false, false
 	}
 	want := map[string][]byte{}
 	for _, f := range set.Files {
@@ -377,26 +428,23 @@ func wholeSetStands(fsys fsx.FS, set *MainSet) (bool, error) {
 			continue
 		}
 		if err != nil {
-			return false, standsRefusal(set.Dir)
+			return true, false
 		}
 		for _, e := range ents {
 			path := dir + "/" + e.Name()
 			switch {
 			case dir == set.Dir && e.Name() == personalset.VouchesDir && e.IsDir():
 			case !e.Type().IsRegular() || want[path] == nil:
-				return false, standsRefusal(set.Dir)
+				return true, false
 			default:
 				if b, err := fsx.ReadFile(fsys, path); err != nil || !bytes.Equal(b, want[path]) {
-					return false, standsRefusal(set.Dir)
+					return true, false
 				}
 				found++
 			}
 		}
 	}
-	if found != len(set.Files) {
-		return false, standsRefusal(set.Dir)
-	}
-	return true, nil
+	return true, found == len(set.Files)
 }
 
 func sameSetFile(a, b MainSetFile) bool { return a.Path == b.Path && a.SHA256 == b.SHA256 }
@@ -498,11 +546,30 @@ func (p *revocation) finish(ctx context.Context, in RevokeIn, done *RevokeDone) 
 	}
 	out.Err("the record is %s, digest %s", done.RecordPath, done.RecordSHA256)
 	out.Err("key %s is revoked (%s)", p.key.Label, in.Reason.Text)
-	due := st.DueUnderPublished(now)
+	i := slices.IndexFunc(st.MainKeys, func(k personalstate.MainKey) bool { return k.Fingerprint == p.key.Fingerprint })
+	if i < 0 {
+		return errors.New("the record is written, and the keys after it do not hold the revoked key: run ritueel status")
+	}
+	nextSteps(out, st, st.MainKeys[i], now)
+	out.Out("%s", rep.EndLine())
+	return nil
+}
+
+// nextSteps says what the person does after the revocation of the born key k, in order. It is said after the record, and
+// again by a run for a key that is revoked already.
+func nextSteps(out *Console, st *personalstate.State, k personalstate.MainKey, now time.Time) {
+	due, published := st.DueUnderPublished(now), st.Published()
+	out.Err("next steps, in this order:")
+	out.Err("1. publish by hand, from %s:", st.SetDir)
+	out.Err("  %s%s (key %s, with its revocation)", k.Fingerprint, personalset.ArmouredExt, k.Label)
+	if due != nil {
+		out.Err("  %s%s (key %s, the published key)", published.Fingerprint, personalset.ArmouredExt, published.Label)
+	}
+	out.Err("2. run ritueel status, which shows what is due")
 	if due == nil {
 		out.Err("no key that was born on a card is published now: nothing can be bound under any of them")
 		out.Err("no new standby can be made: the published key would have to certify it")
-		a := p.st.Adopted()
+		a := st.Adopted()
 		switch {
 		case a.Revoked || (a.HasEnd && !a.End.After(now)):
 			out.Err("the adopted key %s is revoked or has ended too", a.Label)
@@ -514,23 +581,31 @@ func (p *revocation) finish(ctx context.Context, in RevokeIn, done *RevokeDone) 
 			out.Err("what is left: the adopted key %s, fingerprint %s, which %s; this command changes nothing of it", a.Label, a.Fingerprint, until)
 		}
 	} else {
-		out.Err("the published key is key %s, fingerprint %s", p.after.Label, p.after.Fingerprint)
-		if len(due.Capabilities) > 0 {
-			out.Err("due under key %s: a live subkey to %s", due.Label, strings.Join(due.Capabilities, ", "))
+		out.Err("the published key is key %s, fingerprint %s", published.Label, published.Fingerprint)
+		if len(due.Capabilities) > 0 || due.Encryption || len(due.Delegations) > 0 {
+			takenOver := k.Role == personalstate.RoleFormer
+			if takenOver {
+				out.Err("3. make the daily keys, the delegations and the encryption key under key %s, again where key %s had them", published.Label, k.Label)
+			} else {
+				out.Err("3. make what is due under key %s", published.Label)
+			}
+			if len(due.Capabilities) > 0 {
+				out.Err("  due under key %s: a live subkey to %s", due.Label, strings.Join(due.Capabilities, ", "))
+			}
+			for _, d := range due.Delegations {
+				out.Err("  to bind again, under a new name: %s", jsonset.Escape(d))
+			}
+			if takenOver {
+				out.Err("  ritueel does not do this after a takeover yet: see \"When the published primary is lost\" on the Personal OpenPGP page of the documentation")
+			}
 		}
 		if due.Standby {
 			out.Err("due: a new standby key behind key %s", due.Label)
 		}
 	}
-	out.Err("publish by hand, from %s:", p.set.Dir)
-	out.Err("  %s%s (key %s, with its revocation)", p.key.Fingerprint, personalset.ArmouredExt, p.key.Label)
-	if due != nil {
-		out.Err("  %s%s (key %s, the published key)", p.after.Fingerprint, personalset.ArmouredExt, p.after.Label)
-	}
-	if p.before.Fingerprint == p.key.Fingerprint {
-		out.Err("the day-to-day cards of key %s are old now: ritueel writes them no more; keep them to read old mail", p.key.Label)
+	// a standby that never took over has no day-to-day cards
+	if k.Role != personalstate.RoleStandby || k.TookOver {
+		out.Err("the day-to-day cards of key %s are old now: ritueel writes them no more; keep them to read old mail", k.Label)
 	}
 	out.Err("delete the working copy of the revocation file that you gave; keep the stored copies of the revocation files")
-	out.Out("%s", rep.EndLine())
-	return nil
 }
