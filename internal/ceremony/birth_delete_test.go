@@ -384,6 +384,9 @@ func TestTheMainKeyDeleteAfterALineIsRemoved(t *testing.T) {
 	path := "history/" + stopped.Name + "/births.jsonl"
 	lines := strings.SplitAfter(string(m.read(path)), "\n")
 	m.write(path, lines[0])
+	m.cjRefusedByHistory()
+	// a closing record from before the journal members holds no digest of the journal
+	m.cjOldRecord()
 	m.deleteAnswer = "delete"
 	p, found := m.mkyPlan()
 	if k := p.MainKeyBirth.Keys[1].HalfBorn; k.PublicKeySHA256 != "" {
