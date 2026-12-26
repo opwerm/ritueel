@@ -224,8 +224,14 @@ func (st *State) overlapAt(now time.Time) (*Retirement, error) {
 	if a == nil || p == nil {
 		return nil, nil
 	}
+	// The overlap counts from the first birth. A standby that was born later, and took over, does not move it.
 	born := p.MadeAt
-	if p.CertifiedAt.After(born) {
+	for _, k := range st.MainKeys {
+		if k.Role != RoleAdopted && k.MadeAt.Before(born) {
+			born = k.MadeAt
+		}
+	}
+	if born.Equal(p.MadeAt) && p.CertifiedAt.After(born) {
 		born = p.CertifiedAt
 	}
 	ends, err := pki.AddMonths(born, OverlapMonths)
@@ -534,6 +540,10 @@ func (w *mainWalk) certifiedAt(adopted, published *MainKey) (time.Time, error) {
 		if err != nil {
 			return time.Time{}, fault(StageFiles, err, words)
 		}
+	}
+	// A standby that was born after the adopted key was revoked has no certification of it.
+	if _, ok := w.judged.Vouches[personalset.VouchName(published.Label, adopted.Label)]; !ok && adopted.Revoked {
+		return time.Time{}, nil
 	}
 	name := personalset.VouchesDir + "/" + personalset.VouchName(published.Label, adopted.Label)
 	certs, err := openpgp.ReadStoredCertificationFile(w.read[name], keys[0], keys[1])

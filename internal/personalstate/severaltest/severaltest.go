@@ -53,6 +53,9 @@ type Bundle struct {
 	keys    map[string]*mainKey
 	vouches map[string][]byte
 	born    bool
+	// labels are those of the keys in a set after the birth, and vouchedBy the key that certified each born one.
+	labels    []string
+	vouchedBy map[string]string
 	// published is the label of the published key: the name of the folder of a set after the birth is of it.
 	published string
 	made      int
@@ -72,7 +75,8 @@ type Bundle struct {
 func New(t testing.TB) *Bundle {
 	t.Helper()
 	history.SeveralMainKeysForTest(t)
-	b := &Bundle{t: t, Dir: t.TempDir(), keys: map[string]*mainKey{}, vouches: map[string][]byte{}, published: "B"}
+	b := &Bundle{t: t, Dir: t.TempDir(), keys: map[string]*mainKey{}, vouches: map[string][]byte{}, published: "B",
+		labels: []string{"A"}, vouchedBy: map[string]string{}}
 	b.put("ritueel.yaml", []byte("name: test\n"))
 	for _, label := range []string{"A", "B", "C"} {
 		b.keys[label] = b.newKey(label)
@@ -132,11 +136,13 @@ func (b *Bundle) full(label string) []byte {
 	return out
 }
 
-func (b *Bundle) certify(issuer, target string) {
+func (b *Bundle) certify(issuer, target string) { b.certifyAt(issuer, target, Born) }
+
+func (b *Bundle) certifyAt(issuer, target string, at time.Time) {
 	b.t.Helper()
 	i, t := b.keys[issuer], b.keys[target]
 	ik, tk := b.read(i.own), b.read(t.own)
-	plan, err := openpgp.PlanCertification(ik, tk, openpgp.CertificationParams{CeremonyTime: Born, UserIDs: []string{UserID}})
+	plan, err := openpgp.PlanCertification(ik, tk, openpgp.CertificationParams{CeremonyTime: at, UserIDs: []string{UserID}})
 	plan = must(b, plan, err)
 	is, err := openpgp.NewAdoptedIssuer(ik, i.signer)
 	is = must(b, is, err)
@@ -172,31 +178,13 @@ func (b *Bundle) Birth() {
 	b.certify("A", "C")
 	b.certify("B", "C")
 	b.born = true
+	b.labels = []string{"A", "B", "C"}
+	b.vouchedBy["B"], b.vouchedBy["C"] = "A", "B"
+	b.publish() // a key may hold a revocation already
 	extra := map[string][]byte{}
 	var revocations []files.RevocationEntry
-	for i, label := range []string{"B", "C"} {
-		by := []string{"A", "B"}[i]
-		root := &files.RootJSON{
-			Version: 1, Label: label, Store: files.StorePIV, CreatedAt: Born.Format(time.RFC3339),
-			OpenPGPFingerprint: b.Fingerprint(label), OpenPGPCreated: Adopted.Add(-time.Hour).Format(time.RFC3339),
-			Revocations: map[string]string{
-				files.ReasonCompromised: b.RevocationFile(label, openpgp.Compromised).SHA256(),
-				files.ReasonSuperseded:  b.RevocationFile(label, openpgp.Superseded).SHA256(),
-			},
-			StoreRef: &files.StoreRef{Serial: Serial, Row: 2}, VouchedBy: by,
-			Vouches: &files.Vouches{OpenPGPSHA256: files.Digest(b.vouches[personalset.VouchName(label, by)])},
-		}
-		for _, reason := range []string{files.ReasonCompromised, files.ReasonSuperseded} {
-			revocations = append(revocations, files.RevocationEntry{Label: label, Reason: reason, SHA256: root.Revocations[reason]})
-		}
-		if b.EditRoot != nil {
-			b.EditRoot(root)
-		}
-		data, err := root.Canonical()
-		extra["roots/"+label+"/root.json"] = must(b, data, err)
-		for _, p := range files.BornAttestationPaths(root) {
-			extra[p] = []byte(p)
-		}
+	for _, label := range []string{"B", "C"} {
+		revocations = append(revocations, b.rootFile(label, Born, extra)...)
 	}
 	b.apply("", "", extra, func(r *files.Record) {
 		r.Revocations = revocations
@@ -204,6 +192,35 @@ func (b *Bundle) Birth() {
 			r.Applied = append(r.Applied, map[string]any{"change": files.ChangeMakeMainKey, "object": "openpgp/" + label})
 		}
 	})
+}
+
+// rootFile puts into extra the root file and the attestation files of the born key that was made at the time at, and
+// returns the entries of its revocations in the record.
+func (b *Bundle) rootFile(label string, at time.Time, extra map[string][]byte) (revocations []files.RevocationEntry) {
+	b.t.Helper()
+	by := b.vouchedBy[label]
+	root := &files.RootJSON{
+		Version: 1, Label: label, Store: files.StorePIV, CreatedAt: at.Format(time.RFC3339),
+		OpenPGPFingerprint: b.Fingerprint(label), OpenPGPCreated: Adopted.Add(-time.Hour).Format(time.RFC3339),
+		Revocations: map[string]string{
+			files.ReasonCompromised: b.RevocationFile(label, openpgp.Compromised).SHA256(),
+			files.ReasonSuperseded:  b.RevocationFile(label, openpgp.Superseded).SHA256(),
+		},
+		StoreRef: &files.StoreRef{Serial: Serial, Row: 2}, VouchedBy: by,
+		Vouches: &files.Vouches{OpenPGPSHA256: files.Digest(b.vouches[personalset.VouchName(label, by)])},
+	}
+	for _, reason := range []string{files.ReasonCompromised, files.ReasonSuperseded} {
+		revocations = append(revocations, files.RevocationEntry{Label: label, Reason: reason, SHA256: root.Revocations[reason]})
+	}
+	if b.EditRoot != nil {
+		b.EditRoot(root)
+	}
+	data, err := root.Canonical()
+	extra["roots/"+label+"/root.json"] = must(b, data, err)
+	for _, p := range files.BornAttestationPaths(root) {
+		extra[p] = []byte(p)
+	}
+	return revocations
 }
 
 // Bind writes a ceremony that binds one new subkey under the key with the label, at the time at. what is sign,
@@ -468,7 +485,7 @@ func (b *Bundle) run(r run) {
 		plan.TrustSequence = &seq
 		labels, named := []string{"A"}, "A"
 		if b.born {
-			labels, named = []string{"A", "B", "C"}, b.published
+			labels, named = b.labels, b.published
 		}
 		set := "trust/" + personalset.SetName(b.sequence, files.Digest(b.full(named))) + "/"
 		if !r.stopped {

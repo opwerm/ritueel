@@ -243,7 +243,6 @@ func TestABirthWithoutItsChangeWordIsRefused(t *testing.T) {
 		"the word of one key": {word("B"), "applied does not say make-main-key for that key"},
 		"another word":        {[]any{map[string]any{"change": "identity", "object": "openpgp/B"}}, "applied does not say make-main-key for that key"},
 		"a word with no root": {word("B", "C", "D"), "applied says make-main-key for a key whose root.json it does not list"},
-		"one key alone":       {word("B"), files.OneKeyBirthNotBuilt},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w, bn, b := born(t)

@@ -209,6 +209,10 @@ type checker struct {
 	madeAfter map[string]map[string]bool
 	// setVouches are the vouch files of each set with several keys that was judged whole.
 	setVouches map[string]map[string]personalset.Vouch
+	// setPublished is the fingerprint of the published key of each of those sets.
+	setPublished map[string]string
+	// standbys are the records of the birth of one standby key.
+	standbys []*standbyNote
 	// revokes are the records of revoke, and birthRevocations, by fingerprint of a born key, the digests of its
 	// root.json by reason.
 	revokes          []*revokeNote
@@ -373,6 +377,7 @@ func (ck *checker) run() error {
 		return err
 	}
 	ck.unheldRevokes()
+	ck.unheldStandbys()
 	if err := ck.rootReturns(); err != nil {
 		return err
 	}

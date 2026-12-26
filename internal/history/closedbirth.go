@@ -7,6 +7,7 @@ import (
 
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/fsx"
+	"ritueel.id/ritueel/internal/personalset"
 )
 
 // The trust set that a stopped birth of main keys left (record 0006, rule 45; record 0008, rule 19). The run writes
@@ -26,9 +27,6 @@ func (ck *checker) closedBirthSet(name string) (bool, error) {
 		return false, err
 	}
 	set := "trust/" + name
-	if len(cp.birth.Keys) == 1 {
-		ck.col.add(PersonalSetInvalid, set, "a closing record lists it, and "+files.OneKeyBirthNotBuilt)
-	}
 	if n, ok := trustNumberFrom1(name); !ok || n != cp.sequence {
 		ck.col.add(PersonalSetInvalid, set, "a closing record lists it, and its trust number is not the one that the plan of the closed birth names")
 	}
@@ -37,7 +35,7 @@ func (ck *checker) closedBirthSet(name string) (bool, error) {
 		ck.col.add(PersonalSetInvalid, set, "a closing record lists it as the set of a closed birth of main keys, and another set of the bundle has a root list")
 	}
 	for _, p := range ck.closedPaths[name] {
-		if !cp.birth.SetFile(strings.TrimPrefix(p, set+"/")) {
+		if file := strings.TrimPrefix(p, set+"/"); !cp.birth.SetFile(file) && !copiedVouch(cp.birth, file) {
 			ck.col.add(PersonalSetInvalid, p, "a closing record lists it, and the plan of the closed birth writes no file of this name")
 		}
 	}
@@ -46,6 +44,23 @@ func (ck *checker) closedBirthSet(name string) (bool, error) {
 	}
 	ck.bornSets[name] = true
 	return true, nil
+}
+
+// copiedVouch reports whether the name is a vouch file that the set of a birth of one key copies from the set before
+// it: one that neither certifies the new key nor is made by it.
+func copiedVouch(b *files.MainKeyBirthPlan, name string) bool {
+	rest, ok1 := strings.CutPrefix(name, personalset.VouchesDir+"/")
+	if !ok1 || len(b.Keys) != 1 {
+		return false
+	}
+	for c := 'A'; c <= 'Z'; c++ {
+		for s := 'A'; s <= 'Z'; s++ {
+			if rest == personalset.VouchName(string(c), string(s)) {
+				return string(c) != b.Keys[0].Label && string(s) != b.Keys[0].Label
+			}
+		}
+	}
+	return false
 }
 
 // leftByClosedBirth reports whether the unlisted set name holds no finished file and has the trust number of a birth

@@ -96,11 +96,28 @@ func (b *Bundle) Unrevoke(label string) {
 	b.apply(files.ChangeRevokeSubkey, "openpgp/"+label, nil, nil)
 }
 
+// publish works out the published key: a revoked one is followed by the standby that it certified, else by the one
+// that certified a standby of its own.
 func (b *Bundle) publish() {
-	b.published = "B"
-	if b.keys["B"].revocation != nil && b.keys["C"].revocation == nil {
-		b.published = "C"
+	p := "B"
+	for b.keys[p].revocation != nil {
+		next := ""
+		for _, l := range b.labels {
+			if b.vouchedBy[l] == p && b.keys[l].revocation == nil {
+				next = l
+			}
+		}
+		for _, l := range b.labels {
+			if next == "" && b.vouchedBy[l] == p && slices.ContainsFunc(b.labels, func(o string) bool { return b.vouchedBy[o] == l }) {
+				next = l
+			}
+		}
+		if next == "" {
+			break
+		}
+		p = next
 	}
+	b.published = p
 }
 
 // setName is the name of the trust set of the keys as they are now, with the number of the set that is written.
@@ -116,7 +133,7 @@ func (b *Bundle) revoke(label, reason, digest, base string, edit func(*files.Rec
 	folder := fmt.Sprintf("2026%04dT100000Z-revoke", b.made)
 	artifacts := map[string][]byte{}
 	set := b.setName()
-	for _, l := range []string{"A", "B", "C"} {
+	for _, l := range b.labels {
 		cert := b.full(l)
 		armoured, err := openpgp.ArmourPublicKey(cert)
 		artifacts[set+"/"+b.Fingerprint(l)+".pgp"] = cert
