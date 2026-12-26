@@ -181,12 +181,30 @@ func TestRevokeOfThePublishedKeyHandsOverToTheStandby(t *testing.T) {
 			t.Errorf("the name of the file is in %s", path)
 		}
 	}
-	// again: the key is revoked already
+	// the next steps, in order, and said again by a run for the key that is revoked already
+	steps := []string{
+		"next steps, in this order:", "1. publish by hand, from " + st.SetDir, b.Fingerprint("B") + ".asc (key B, with its revocation)",
+		b.Fingerprint("C") + ".asc (key C, the published key)", "2. run ritueel status", "3. make the daily keys, the delegations and the encryption key under key C",
+		"to bind again, under a new name: delegations/daily", "\"When the published primary is lost\"", "day-to-day cards of key B are old",
+	}
+	inOrder := func(out string) {
+		at := 0
+		for _, want := range steps {
+			i := strings.Index(out[at:], want)
+			if i < 0 {
+				t.Errorf("no %q, or not in its place, in:\n%s", want, out)
+				continue
+			}
+			at += i
+		}
+	}
+	inOrder(res.stderr)
 	before := rvSnapshot(t, b.Dir)
 	again := rvRun(t, b, rvTyped(b, "B"), true, args...)
 	if again.code != ExitRefused || !strings.Contains(again.stderr, "revoked already") {
 		t.Errorf("again: exit %d, %s", again.code, again.stderr)
 	}
+	inOrder(again.stderr)
 	rvUnchanged(t, b, before)
 
 	// the second loss, with no standby left
@@ -211,8 +229,8 @@ func TestRevokeOfTheStandbyChangesNoRole(t *testing.T) {
 	if res.code != ExitOK || !strings.Contains(res.stderr, "the published key stays key B") {
 		t.Fatalf("exit %d: %s", res.code, res.stderr)
 	}
-	if strings.Contains(res.stderr, "cards of key C are old") {
-		t.Errorf("a standby has no cards:\n%s", res.stderr)
+	if strings.Contains(res.stderr, "cards of key C are old") || strings.Contains(res.stderr, "takeover") {
+		t.Errorf("a standby has no cards, and nothing was taken over:\n%s", res.stderr)
 	}
 	st := rvState(t, b)
 	if st.Published().Label != "B" || !st.MainKeys[2].Revoked || st.MainKeys[2].Role != personalstate.RoleStandby || !st.StandbyDue() {

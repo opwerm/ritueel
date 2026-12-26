@@ -78,6 +78,17 @@ func (c rvkCut) Sync() error {
 // rvkRun revokes B of the bundle in dir with the file, confirmed, with writes that stop after left steps.
 func rvkRun(t *testing.T, dir, fingerprint string, reason openpgp.Reason, file []byte, left *int) (*ceremony.RevokeDone, error) {
 	t.Helper()
+	return rvkRunFor(t, dir, "B", fingerprint, reason, file, left)
+}
+
+// rvkRunFor is rvkRun for the key of the label.
+func rvkRunFor(t *testing.T, dir, label, fingerprint string, reason openpgp.Reason, file []byte, left *int) (*ceremony.RevokeDone, error) {
+	t.Helper()
+	// a second later for each ceremony of the bundle: each has a folder name of its own
+	past, err := os.ReadDir(filepath.Join(dir, "history"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	fsys, err := fsx.OpenFS(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -86,11 +97,11 @@ func rvkRun(t *testing.T, dir, fingerprint string, reason openpgp.Reason, file [
 	return ceremony.Revoke(context.Background(), ceremony.RevokeIn{
 		Writer: &fsx.Writer{FS: rvkCut{FS: fsys, left: left}},
 		Env: ceremony.Env{
-			Now: func() time.Time { return severaltest.Born.AddDate(0, 1, 0) },
+			Now: func() time.Time { return severaltest.Born.AddDate(0, 1, 0).Add(time.Duration(len(past)) * time.Second) },
 			In:  strings.NewReader(fingerprint[:8] + "\n"), InIsTerminal: true,
 			Out: ceremony.NewConsole(io.Discard, io.Discard),
 		},
-		Label: "B", Reason: reason, File: file,
+		Label: label, Reason: reason, File: file,
 	})
 }
 
@@ -186,6 +197,7 @@ func TestRevokeStoppedAtEachWriteIsFinishedByTheSameRun(t *testing.T) {
 			if !errors.As(err, &r) || !slices.Equal(r.Reasons, []string{ceremony.ReasonSetStands}) || !strings.Contains(r.Msg, "the folder trust/3-") || all != 1000 {
 				t.Fatalf("stop %d, another reason: %v (%d steps)", n, err, 1000-all)
 			}
+			rvkWords(t, r.Msg, "ritueel revoke B --reason compromised --material FILE", "then not needed")
 			refusedOther++
 		}
 		all := 1000
@@ -211,6 +223,116 @@ func TestRevokeStoppedAtEachWriteIsFinishedByTheSameRun(t *testing.T) {
 	}
 	if stops < 20 || setStood == 0 || refusedOther != setStood || withTemp == 0 {
 		t.Errorf("%d stops, %d with the set, %d refusals of another reason, %d with a temporary folder", stops, setStood, refusedOther, withTemp)
+	}
+}
+
+// rvkWords holds the words of a refusal of a set that no record lists: what they say, and that they never ask to
+// remove the folder.
+func rvkWords(t *testing.T, msg string, wants ...string) {
+	t.Helper()
+	for _, want := range append(wants, "newest copy of the bundle") {
+		if !strings.Contains(msg, want) {
+			t.Errorf("no %q in: %s", want, msg)
+		}
+	}
+	if strings.Contains(msg, "remove") {
+		t.Errorf("the words ask to remove: %s", msg)
+	}
+}
+
+// rvkRefused runs revoke of the key, which must refuse the set that stands and write nothing, and gives the words.
+func rvkRefused(t *testing.T, dir, label, fingerprint string, file []byte) string {
+	t.Helper()
+	before := rvkFiles(t, dir)
+	all := 1000
+	_, err := rvkRunFor(t, dir, label, fingerprint, openpgp.Compromised, file, &all)
+	var r *ceremony.RefusedError
+	if !errors.As(err, &r) || !slices.Equal(r.Reasons, []string{ceremony.ReasonSetStands}) || all != 1000 || len(rvkFiles(t, dir)) != len(before) {
+		t.Fatalf("%v (%d steps)", err, 1000-all)
+	}
+	return r.Msg
+}
+
+// Both born keys are lost. The revoke of one stopped after its trust set, and the person runs the other: the words name
+// the run that stopped, and following them ends with both keys revoked and none published.
+func TestRevokeOfOneKeyAfterAStoppedRevokeOfTheOtherNamesIt(t *testing.T) {
+	t.Cleanup(wanted.SetCardBornKeys(true))
+	b := severaltest.New(t)
+	b.Adopt()
+	b.Birth()
+	for _, order := range [][2]string{{"C", "B"}, {"B", "C"}} {
+		first, second := order[0], order[1]
+		fp1, fp2 := b.Fingerprint(first), b.Fingerprint(second)
+		file1, file2 := b.RevocationArmour(first, openpgp.Compromised), b.RevocationArmour(second, openpgp.Compromised)
+		var dir string
+		for n := 0; ; n++ {
+			dir = filepath.Join(t.TempDir(), "bundle")
+			if err := os.CopyFS(dir, os.DirFS(b.Dir)); err != nil {
+				t.Fatal(err)
+			}
+			left := n
+			if _, err := rvkRunFor(t, dir, first, fp1, openpgp.Compromised, file1, &left); err == nil || n > 300 {
+				t.Fatal("no stop left a whole set")
+			}
+			if sets, _ := filepath.Glob(filepath.Join(dir, "trust", "3-*")); len(sets) == 1 {
+				break
+			}
+		}
+		rvkWords(t, rvkRefused(t, dir, second, fp2, file2),
+			"revoke of key "+first+" as compromised", "ritueel revoke "+first+" --reason compromised --material FILE", "then this command again")
+		all := 1000
+		if _, err := rvkRunFor(t, dir, first, fp1, openpgp.Compromised, file1, &all); err != nil {
+			t.Fatalf("%s, as the words say: %v", first, err)
+		}
+		if _, err := rvkRunFor(t, dir, second, fp2, openpgp.Compromised, file2, &all); err != nil {
+			t.Fatalf("%s after it: %v", second, err)
+		}
+		fsys, err := fsx.OpenFS(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = fsys.Close() }()
+		rep, err := history.Check(context.Background(), fsys)
+		if err != nil || !rep.Clean() {
+			t.Fatalf("the history: %v %+v", err, rep.Failing())
+		}
+		st, err := personalstate.Read(context.Background(), fsys)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !st.MainKeys[1].Revoked || !st.MainKeys[2].Revoked || st.DueUnderPublished(severaltest.Born.AddDate(0, 1, 0)) != nil {
+			t.Errorf("%s then %s: %+v", first, second, st.MainKeys)
+		}
+	}
+}
+
+// A copy of the bundle that lost its newest record and kept the trust set of it: the set may be the only copy.
+func TestRevokeOfACopyThatLostItsNewestRecord(t *testing.T) {
+	t.Cleanup(wanted.SetCardBornKeys(true))
+	for _, c := range []struct {
+		name  string
+		lose  func(b *severaltest.Bundle)
+		wants []string
+	}{
+		{"of a revoke", func(b *severaltest.Bundle) { b.RevokeKey("C", openpgp.Compromised) }, []string{"ritueel revoke C --reason compromised"}},
+		{"of another ceremony", (*severaltest.Bundle).ApplyNothing, []string{"cannot tell what wrote it", "keep it"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			b := severaltest.New(t)
+			b.Adopt()
+			b.Birth()
+			before, err := filepath.Glob(filepath.Join(b.Dir, "history", "*"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			c.lose(b)
+			after, _ := filepath.Glob(filepath.Join(b.Dir, "history", "*"))
+			lost := slices.DeleteFunc(after, func(p string) bool { return slices.Contains(before, p) })
+			if len(lost) != 1 || os.RemoveAll(lost[0]) != nil {
+				t.Fatalf("the folder of the newest record: %v", lost)
+			}
+			rvkWords(t, rvkRefused(t, b.Dir, "B", b.Fingerprint("B"), b.RevocationArmour("B", openpgp.Compromised)), c.wants...)
+		})
 	}
 }
 
@@ -245,6 +367,8 @@ func TestRevokeRefusesASetThatLacksAFile(t *testing.T) {
 		if !errors.As(err, &r) || !slices.Equal(r.Reasons, []string{ceremony.ReasonSetStands}) || all != 1000 || len(rvkFiles(t, dir)) != len(before) {
 			t.Fatalf("%v (%d steps)", err, 1000-all)
 		}
+		// a part of a set is not said to be the set of a revoke, to a run for the other key either
+		rvkWords(t, rvkRefused(t, dir, "C", b.Fingerprint("C"), b.RevocationArmour("C", openpgp.Compromised)), "cannot tell what wrote it")
 		return
 	}
 }

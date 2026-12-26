@@ -31,7 +31,7 @@ var revokeSpec = spec{
 func revokeFlags() []ucli.Flag {
 	return []ucli.Flag{
 		&ucli.StringFlag{Name: flagReason, Usage: "compromised or superseded, the reason that the revocation file holds; for a key on a card that is lost, broken or stolen use compromised; needed"},
-		&ucli.StringFlag{Name: flagMaterial, Usage: "the revocation `FILE` of the key for that reason, as its birth wrote it; its name and place are recorded and printed nowhere; needed"},
+		&ucli.StringFlag{Name: flagMaterial, Usage: "the revocation `FILE` of the key for that reason, as its birth wrote it; its name and place are neither recorded nor printed; needed"},
 	}
 }
 
