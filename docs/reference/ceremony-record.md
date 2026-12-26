@@ -221,8 +221,11 @@ Two keys of a company's root are born on two root cards, one label on each ([rec
 - `answer` and `request` are `{ "path", "sha256" }` of the files in `requests/card-secrets-CARD/`, where `CARD` is the card file.
 - `half_born` names by `x509_root`, `openpgp_primary` or `backup_recovery` a key of a closed birth: `{ "ceremony", "label", "public_key_sha256" }`.
 - The plan has `births`, `signatures`, `touches` and `trust_sequence`, and no `root`. Each signature names its key by the label. The attempt names no `root`.
-- The record has no member of its own. It lists the `root.json` of both labels, the recovery files of both or of neither, `trust_sequence` and both journal digests.
-- With recovery keys, the journal of births has for each label the line `backup-recovery` and, after it, a line with the purpose `recovery-proven`. Its `place` and digest are those of the key.
+- Both cards take the same `row` at the first birth. A `trust_sequence` above 1 needs `last_record_sha256`.
+- The record has no member of its own. It lists the `root.json` of both labels, and the recovery files of both or of neither. It has `trust_sequence` and both journal digests.
+- The record lists `ca-bundle.pem`, `keyring.gpg`, `root-list.json` and `root-list.jws` of the one trust set of that number.
+- Its `revocations` hold `compromised`, `superseded` and `root-removal` for each label, and nothing else.
+- With recovery keys in the plan, the record lists both recovery files. The journal of births has for each label the line `backup-recovery` and, after it, a line with the purpose `recovery-proven`. Its `place` and digest are those of the key.
 
 ## The attempt
 
