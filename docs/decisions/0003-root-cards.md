@@ -38,7 +38,7 @@
 23. The ceremony record names the current sealed file. After a stopped set-up, the next run finishes the file that the closing record lists and draws no new secret. It collects and checks the old PIN before it sends anything. Then it sends the new one, and the old one only when the card refuses the new one, each once. It needs three tries of the Admin PIN left. On a root card, a stopped run sends the new and then the old PUK in the same way, once each, only with three tries left, and tries the new management key before the old one. A higher `admin_pin_generation` in the card file sets a card up again: the person says which PIN the card has now, and it is sent once. The earlier files stay.
 
 24. Version 2 of the slot map gives the fourth column of rows 2 to 6 its purpose and moves nothing. What was adopted, born or recorded under version 1 stays valid, and under version 1 that column is empty.
-25. A `backup-recovery` key is an ECDH P-384 key that only agrees keys, with a PIN and a touch at each use. It is born on the card and attested. In row 3 it is slot `89`.
+25. A `backup-recovery` key is an ECDH P-384 key that only agrees keys, with a PIN and a touch at each use. It is born on the card and attested. In row 3 it is slot `89`. It is one half of a pair, and the other half is on paper ([record 0015](0015-a-backup-recovery-key-is-a-pair.md)).
 26. Each card of a pair holds its own `backup-recovery` key, one for each bundle that has one, and it is never copied.
 27. The first bundle answers a request for the card secrets (rule 9) with a sealed file under a new passphrase, typed twice. The answer is a ceremony with a record. The second bundle writes the request with no ceremony.
 28. The second bundle proves the card secrets on the card before it records them. It seals them again, under a passphrase and a ceremony name of its own. It does both in the ceremony that makes its keys, before the first key.
@@ -49,7 +49,7 @@
 
 ## Why
 
-Each card makes its own keys, so no copy exists and each key can be attested at birth. A company's root is born in one ceremony so that its first root list pins both kinds of key (rule 31). A `backup-recovery` key on a card opens a backup when the everyday keys are lost, and no file holds it.
+Each card makes its own keys, so no copy exists and each key can be attested at birth. A company's root is born in one ceremony so that its first root list pins both kinds of key (rule 31). A `backup-recovery` key on a card opens a backup, together with its paper half, when the everyday keys are lost, and no file holds either half.
 
 ## What it costs
 

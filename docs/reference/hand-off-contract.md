@@ -160,7 +160,7 @@ No `evidence`. A software key proves nothing about where it lives. The certifier
 |---|---|
 | Basic constraints | Critical. `cA` true, path length 0. |
 | Key usage | Critical. `keyCertSign` is required. `cRLSign` and `digitalSignature` may be added. |
-| Name constraints | Critical. At least one permitted subtree. Excluded subtrees: none, or exactly `0.0.0.0/0` and `::/0` (every IP address), both present. (Planned: excluded DNS subtrees and other excluded IP ranges.) |
+| Name constraints | Critical. At least one permitted subtree. Excluded subtrees: none, or exactly `0.0.0.0/0` and `::/0` (every IP address), both present. (Planned: permitted IP ranges, excluded DNS subtrees and other excluded IP ranges, [issue #24](https://github.com/opwerm/ritueel/issues/24).) |
 | Extended key usage | Required. Not critical. serverAuth, clientAuth, or both, each once. It states what the certificates under the intermediate are for. |
 
 Any other extension, and a known extension whose value is not the one in this table (a path length other than 0, an extension that is not critical, a key usage without `keyCertSign`), is refused with `policy`. So is a request without extended key usage, and one whose extended key usage is critical, names `anyExtendedKeyUsage` or any purpose other than those two, or names a purpose twice. So is a request in which an extension stands twice, and one whose extended key usage is empty. The key usage is a BIT STRING with no trailing zero bit and the count of unused bits that follows from it, and the extended key usage is a SEQUENCE of object identifiers, both in DER; another encoding of the same value is refused with `policy`.

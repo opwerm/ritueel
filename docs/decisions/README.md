@@ -55,3 +55,5 @@ Every record has these parts, in this order:
 | [0012](0012-key-stores-come-from-atoom.md) | Key stores come from the shared library atoom, linked into the one executable; a person's keys in a key file are the one exception | Accepted |
 | [0013](0013-an-agent-may-merge-for-the-maintainer.md) | An agent that works for the maintainer may merge a pull request when its checks pass; the maintainer keeps scope, records, governance and releases | Accepted |
 | [0014](0014-ritueel-knows-two-keyservers.md) | ritueel knows two keyservers, a list of your own replaces them, and a person confirms every send | Accepted |
+| [0015](0015-a-backup-recovery-key-is-a-pair.md) | A backup recovery key is a pair: P-384 on a card and ML-KEM-1024 on paper; three pairs, each opens a backup alone | Proposed |
+| [0016](0016-a-closed-backup-of-a-bundle.md) | A backup of a bundle is one closed file that its storage cannot open, with one copy outside every service and outside the house | Proposed |
