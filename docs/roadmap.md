@@ -2,7 +2,7 @@
 
 Each milestone delivers something a person can use. Dates are not promised; the order is.
 
-**Status as of 2026-12-26:** design phase, no release yet. The written design (M0) is done. The proofs on a rehearsal card (M1) are being written up. [Some commands are built](reference/cli.md#built-so-far). Nothing of a company's roots on cards is built or switched on. One finding is open: a cut during a write can break a bundle on a real USB stick ([issue #40](https://github.com/opwerm/ritueel/issues/40)). The [status page](/status/) has the numbers.
+**Status as of 2026-12-26:** in test, no release yet. The written design (M0) is done. The proofs on a rehearsal card (M1) are being written up. [Some commands are built](reference/cli.md#built-so-far). Nothing of a company's roots on cards is built or switched on. One finding is open: a cut during a write can break a bundle on a real USB stick ([issue #40](https://github.com/opwerm/ritueel/issues/40)). The [status page](/status/) has the numbers.
 
 ## The first version
 

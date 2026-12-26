@@ -345,6 +345,18 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+/* The foot of the start page: the neighbour projects, and what passes between ritueel and other systems.
+   Small type and a line above it, so that the cases stay the first thing a reader sees. */
+.where-this-fits {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--sl-color-gray-5);
+  font-size: var(--sl-text-sm);
+  line-height: 1.5;
+}
+.where-this-fits > p + p {
+  margin-top: 0.4rem;
+}
 /* The footer ("Edit page") sits close under the page: Starlight gives it 3rem above and 1.5rem of gap,
    a tenth of a screen on a page that must fit one. Names the footer and its `.meta` box. */
 :root:not([data-has-sidebar]) footer {

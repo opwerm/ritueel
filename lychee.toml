@@ -30,6 +30,10 @@ exclude = [
   # the page is served to a reader. The links are references to the CTAP specification, not
   # something this site can fix.
   '^https://fidoalliance\.org/',
+  # Two pages of neighbour projects that go online on the same day as the text that links them
+  # (2026-12-26). Remove both lines after that day.
+  '^https://atoom\.id/together',
+  '^https://hive\.tsarev\.id',
   # Needs a token or a session.
   '^https://(www\.)?linkedin\.com',
 ]

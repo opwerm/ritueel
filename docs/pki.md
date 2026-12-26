@@ -36,7 +36,7 @@ Aim: in three years, another person repeats the ceremony, and the history will s
 
 ---
 
-**ritueel: a command-line program for root keys. Design phase, no release yet.**
+**ritueel: a command-line program for root keys. In test, no release yet.**
 
 Built today: [the list of commands](reference/cli.md#built-so-far).
 
