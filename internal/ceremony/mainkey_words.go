@@ -113,7 +113,8 @@ func leftBehindWords(b *files.MainKeyBirthPlan) []string {
 		lines = append(lines, fmt.Sprintf("not deleted: the key %s that the stopped birth history/%s may have left on the card %s, serial %s, slot %s, %s",
 			esc(l.Label), esc(l.Ceremony), esc(l.Card), esc(l.Serial), esc(l.Slot), public),
 			"  the root file names that card no more, so this key was not deleted and stays on that card",
-			"  it is not a key of this bundle and nothing of it is published; when the card turns up, reset or destroy it, but only when no other bundle uses it")
+			"  it is not a key of this bundle and nothing of it is published",
+			"  when the card turns up, do not reset it: it may hold other root keys. Delete only this slot, and only when you know that no birth ended well there")
 	}
 	return lines
 }

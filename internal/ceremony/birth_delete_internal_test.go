@@ -105,7 +105,7 @@ func TestTheMainKeyDeletePlanListsAKeyOfACardItNamesNoMore(t *testing.T) {
 	if len(b.LeftBehind) != 1 || b.LeftBehind[0] != want || b.Keys[0].HalfBorn != nil || b.Keys[1].HalfBorn != nil {
 		t.Errorf("%+v %+v", b.LeftBehind, b.Keys)
 	}
-	if words := strings.Join(leftBehindWords(b), "\n"); !strings.Contains(words, "public key not read") || !strings.Contains(words, "destroy the card or reset it") {
+	if words := strings.Join(leftBehindWords(b), "\n"); !strings.Contains(words, "public key not read") || !strings.Contains(words, "do not reset it: it may hold other root keys") {
 		t.Errorf("%s", words)
 	}
 }
