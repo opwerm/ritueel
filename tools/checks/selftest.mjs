@@ -258,6 +258,21 @@ const ownDeny = { env: { PUBLIC_CONTENT_DENYLIST: ownOwner } };
 expect('the own repository name', 'public-content', pub(`https://github.com/${ownOwner}/${ownName}/issues and ${ownOwner}\\/${ownName}`), 'pass', ownDeny);
 expect('the owner of the own repository elsewhere', 'public-content', pub(`${ownOwner}/other`), 'fail', ownDeny);
 expect('a longer name that starts like the own one', 'public-content', pub(`${ownOwner}/${ownName}-private`), 'fail', ownDeny);
+// The neighbour project of the start page: only its name written so and its address pass.
+const [article, hv] = 'The hive'.split(' ');
+const hvDeny = { env: { PUBLIC_CONTENT_DENYLIST: hv } };
+expect('the name and the address of the neighbour project', 'public-content', pub(`[${article} ${hv}](https://${hv}.tsarev.id): ${article} ${hv}.`), 'pass', hvDeny);
+for (const [what, text] of [
+  ['its name alone', `on ${hv}`],
+  ['its name in small letters', `the ${hv}`],
+  ['its name in a longer name', `${article} ${hv}-edge`],
+  ['a host under its address', `https://git.${hv}.tsarev.id`],
+  ['a longer host that starts like its address', `${hv}.tsarev.id.example`],
+  ['another address', `${hv}.example.org`],
+  ['a mail address there', `me@${hv}.tsarev.id`],
+]) expect(`the neighbour project: ${what}`, 'public-content', pub(text), 'fail', hvDeny);
+expect('the neighbour project in a commit message', 'public-messages', { 'README.md': 'x\n' }, 'pass', { commits: [`docs: link ${article} ${hv}`], ...hvDeny });
+
 expect('a required deny-list that is empty', 'public-content', pub('Text.'), 'fail', { env: { REQUIRE_DENYLIST: 'true' }, has: ['required here'] });
 expect('a required deny-list that is set', 'public-content', pub('Text.'), 'pass', { env: { REQUIRE_DENYLIST: 'true', PUBLIC_CONTENT_DENYLIST: 'examplecorp' }, lacks: ['examplecorp'] });
 expect('a deny-list that is not required', 'public-content', pub('Text.'), 'pass', { env: { REQUIRE_DENYLIST: 'false' }, has: ['skipped'] });

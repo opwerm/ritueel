@@ -31,9 +31,10 @@ exclude = [
   # something this site can fix.
   '^https://fidoalliance\.org/',
   # Two pages of neighbour projects that go online on the same day as the text that links them
-  # (2026-12-26). Remove both lines after that day.
+  # (2026-12-26). Remove both lines after that day. The second address has plain dots, because the
+  # public-content check allows it only as it is written.
   '^https://atoom\.id/together',
-  '^https://hive\.tsarev\.id',
+  '^https://hive.tsarev.id',
   # Needs a token or a session.
   '^https://(www\.)?linkedin\.com',
 ]

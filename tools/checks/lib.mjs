@@ -92,7 +92,15 @@ export function genericHits(line) {
 // use of that name still fails.
 const OWN_REPOSITORY = 'opwerm/ritueel';
 const OWN = new RegExp(`${OWN_REPOSITORY.replace('/', '\\\\?/')}(?![\\p{L}\\p{N}_-])`, 'gu');
-export const withoutOwnName = (line) => line.replace(OWN, '');
+
+// The neighbour project that the start page links: its name, written exactly so, and its address.
+// The maintainer allows these two strings and no other form: another spelling, a name under the
+// address and a longer name still fail.
+const [NAME, ADDRESS] = ['The hive', 'hive.tsarev.id'];
+const NEIGHBOUR = new RegExp(
+  `(?<![\\p{L}\\p{N}_-])${NAME}(?![\\p{L}\\p{N}_-])`
+  + `|(?<![\\p{L}\\p{N}_.@-])${ADDRESS.replaceAll('.', '[.]')}(?![\\p{L}\\p{N}_-]|[.][\\p{L}\\p{N}])`, 'gu');
+export const withoutAllowedNames = (line) => line.replace(OWN, '').replace(NEIGHBOUR, '');
 
 // The private deny-list: PUBLIC_CONTENT_DENYLIST holds one term per line; empty lines and lines
 // starting with # are ignored. A term matches case-insensitively when no letter or digit touches
