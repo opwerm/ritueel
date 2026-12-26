@@ -493,6 +493,31 @@ func TestRootSignerStopsAtASignature(t *testing.T) {
 }
 
 // A card that gives no signer for the key stops the proof, before the run writes anything: no line, no signature.
+// A run that is interrupted between two signatures does not say that nothing was signed.
+func TestRootSignerInterruptedAfterASignature(t *testing.T) {
+	k := rsNew(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	r := k.signer()
+	if err := r.Prove(ctx); err != nil {
+		t.Fatal(err)
+	}
+	s, err := r.Open(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rsSign(r, s, "a binding"); err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	_, err = rsSign(r, s, "another")
+	rsStopped(t, err, ceremony.RootStopNotAsked)
+	if msg := err.Error(); strings.Contains(strings.ReplaceAll(msg, "nothing was signed for it", ""), "nothing was signed") ||
+		!strings.Contains(msg, "1 signature of the root card was made before it") {
+		t.Error(msg)
+	}
+}
+
 func TestRootSignerAsksForTheSignerAtTheProof(t *testing.T) {
 	k := rsNew(t)
 	k.noSigner = errors.New("the key is refused")
