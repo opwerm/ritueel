@@ -25,7 +25,7 @@ import (
 // birth of two keys gives B and its card; then D is born on a third card, certified by B and A.
 
 var (
-	mmoPIN = []byte("775533")
+	mmoPIN = []byte("77553311")
 	mmoKey = slices.Concat(mmkKeys[1][:12], mmkKeys[0][12:])
 )
 
