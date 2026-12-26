@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"strings"
 
 	ucli "github.com/urfave/cli/v3"
 
@@ -173,7 +174,7 @@ func runIn(ctx context.Context, c *Call, dir string, saved bool) (*Result, error
 			return nil, UsageError{Msg: needsKeyDir}
 		case err != nil:
 			return nil, fmt.Errorf("a wanted file is refused, and nothing was written: %w", err)
-		case !settings.Personal:
+		case !settings.Personal && len(settings.RootKeys()) == 0: // root_keys: the keys are born on cards
 			return nil, UsageError{Msg: needsKeyDir}
 		}
 	}
@@ -184,6 +185,16 @@ func runIn(ctx context.Context, c *Call, dir string, saved bool) (*Result, error
 		}
 	} else if found, err = ceremony.Find(ctx, ceremony.FindInput{FS: w.FS, Now: c.Env.Now}); err != nil {
 		return nil, applyError(err)
+	}
+	// A company's birth on root cards: the requests for card secrets are written; the birth is not run yet, so it is refused before anything is asked.
+	if asks := found.CardSecretsAsks(); len(asks) > 0 {
+		if err := ceremony.WriteCardSecretsRequests(w, asks); err != nil {
+			return nil, err
+		}
+		return &Result{ExitCode: ExitOK, Text: cardSecretsText(asks, true)}, nil
+	}
+	if (saved && in.Plan.BearsCompanyBirth()) || (!saved && found.BearsCompanyBirth()) {
+		return nil, applyError(ceremony.RefuseCompanyBirth(ctx, w.FS, env, in.Plan))
 	}
 	bears := (saved && in.Plan.BearsMainKeys()) || (!saved && found.BearsMainKeys())
 	// With the switch of the keys born on root cards off, a birth is refused before a folder, a passphrase or a card is asked for.
@@ -355,6 +366,15 @@ func nothingText(found *ceremony.Found) string {
 		text += jsonset.Escape(n) + "\n"
 	}
 	return text
+}
+
+// cardSecretsText is the text of an apply that waits for card secrets: the requests and what to do next.
+func cardSecretsText(asks []ceremony.CardSecretsAsk, written bool) string {
+	var text strings.Builder
+	for _, line := range ceremony.CardSecretsWords(asks, written) {
+		text.WriteString(line + "\n")
+	}
+	return text.String()
 }
 
 // sayNotes prints what Find says beside a plan, such as the root cards that wait while other work is due. A saved plan is run without Find, so
@@ -592,6 +612,9 @@ func planOnlyIn(ctx context.Context, c *Call, dir string) (*Result, error) {
 	if err != nil {
 		return nil, applyError(err)
 	}
+	if asks := found.CardSecretsAsks(); len(asks) > 0 {
+		return &Result{ExitCode: ExitOK, Text: cardSecretsText(asks, false)}, nil // --plan-only writes nothing here
+	}
 	switch {
 	case found.Adopts() && !c.FlagSet(flagImport):
 		return nil, UsageError{Msg: "this bundle adopts a key: apply --plan-only needs --import FILE, the secret key that your own OpenPGP program exported (the plan reads its public facts only and asks for no passphrase)"}
@@ -639,6 +662,8 @@ func planOnlyIn(ctx context.Context, c *Call, dir string) (*Result, error) {
 		plan, err = ceremony.MakeRootCardPlan(found, env)
 	case found.BearsMainKeys():
 		plan, err = ceremony.MakeMainKeyPlan(found, env)
+	case found.BearsCompanyBirth():
+		plan, err = ceremony.MakeCompanyPlan(found, env)
 	case found.Adopted():
 		plan, err = changePlan(ctx, found, changeInputs(c), env)
 	default:

@@ -1,0 +1,128 @@
+package ceremony
+
+import (
+	"fmt"
+	"path"
+	"strings"
+
+	"ritueel.id/ritueel/internal/ceremony/files"
+	"ritueel.id/ritueel/internal/jsonset"
+)
+
+// companyWords returns the plan of the birth of a company's root in words, one string a line, printable ASCII: the ceremony; what it does; what to
+// have ready; each card and its keys; the order of the cards; the signatures; the touches; what a stop leaves; what it writes; what is lost with the
+// files that go outside the bundle; what it leaves out; the files; and last the plan digest. The plan does not say whether the root is a test root:
+// Find says that beside it. The words are Proposed.
+func (p *PlanOut) companyWords() []string {
+	b, esc := p.CompanyBirth, jsonset.EscapeExact
+	if len(b.Keys) != 2 {
+		return []string{"plan digest " + esc(p.SHA256)}
+	}
+	first, second := b.Keys[0], b.Keys[1]
+	lines := []string{
+		fmt.Sprintf("ceremony %s, made at %s, by ritueel %s (%s)", esc(p.Name), timeText(p.Time), esc(p.Program.Version), esc(p.Program.OSArch)),
+		fmt.Sprintf("makes the company's root on two root cards: the keys %s and %s, in row %d of each card", esc(first.Label), esc(second.Label), first.Row),
+		"a real root is made once: a second birth gives other keys and fingerprints, and every host must then take them anew",
+		"apply runs it at a terminal, with --revocation-dir",
+		"have ready:",
+	}
+	for _, k := range b.Keys {
+		lines = append(lines,
+			fmt.Sprintf("  the root card %s, serial %s, row %d, with its PIN", esc(k.Card), esc(k.Serial), k.Row),
+			fmt.Sprintf("  its answer %s and the hand-over passphrase of that answer", esc(k.Answer.Path)))
+	}
+	lines = append(lines,
+		"  a new passphrase for the sealed file of each card: one may serve both cards, and it is not a hand-over passphrase",
+		"  an empty folder outside the bundle for --revocation-dir",
+		"the factory PIN is never sent; the answer files are deleted by hand after the birth")
+	for _, k := range b.Keys {
+		lines = append(lines, companyCardWords(k)...)
+	}
+	a, z := esc(first.Card), esc(second.Card)
+	lines = append(lines,
+		"the order of the cards, with one card reader:",
+		fmt.Sprintf("  1. put in %s: it is proven, and nothing is changed", a),
+		fmt.Sprintf("  2. swap to %s: it is proven; both sealed files are written; then its keys are born", z),
+		fmt.Sprintf("  3. swap to %s: its keys are born, you compare the fingerprints, and it signs", a),
+		fmt.Sprintf("  4. swap to %s: it signs, the root list last", z),
+		"  with both cards plugged in there is no swap",
+		fmt.Sprintf("signatures: %d; none can be fixed before the keys are born, so each is derived from a key made in this ceremony", len(p.CompanySignatures)))
+	for _, s := range p.CompanySignatures {
+		reason := ""
+		if s.Reason != "" {
+			reason = " (" + esc(s.Reason) + ")"
+		}
+		of := " of " + esc(s.Subject)
+		if s.Subject == companyListSubject {
+			of = " of both keys"
+		}
+		lines = append(lines, fmt.Sprintf("  %d: %s%s%s by key %s", s.N, esc(s.Kind), of, reason, esc(s.Key)))
+	}
+	lines = append(lines, fmt.Sprintf("touches: %d; a card blinks while it waits for your touch", p.Touches))
+	for _, k := range b.Keys {
+		steps, signatures := companyCardTouches(k, p.CompanySignatures)
+		lines = append(lines, fmt.Sprintf("  card %s: %d, of them %d to set up the keys (%s) and %d for signatures",
+			esc(k.Card), steps+signatures, steps, jsonset.Escape(strings.Join(k.CardSteps, ", ")), signatures))
+	}
+	lines = append(lines, "a birth that stopped is never resumed: close it, and then plan the birth again")
+	for _, k := range b.Keys {
+		lines = append(lines, companyHalfBornWords(k)...)
+	}
+	for _, l := range b.LeftBehind {
+		lines = append(lines, fmt.Sprintf("not deleted: the key %s that the stopped birth history/%s may have left on the card %s, serial %s, slot %s",
+			esc(l.Label), esc(l.Ceremony), esc(l.Card), esc(l.Serial), esc(l.Slot)),
+			"  ritueel.yaml names that card no more; when it turns up, do not reset it: it may hold other root keys")
+	}
+	lines = append(lines, "writes into the bundle:")
+	for _, w := range b.Writes {
+		lines = append(lines, "  "+jsonset.Escape(w))
+	}
+	lines = append(lines, "writes these files to the folder outside the bundle, and to no other place:")
+	for _, f := range b.OutsideFiles {
+		lines = append(lines, "  "+jsonset.Escape(f))
+	}
+	lines = append(lines,
+		"  keep two copies, apart from the cards; they cannot sign, and whoever has one can end a key",
+		"  if they are lost and a card or its PIN is lost too, you cannot revoke that key, nor take it out of the root list without its own signature")
+	return append(lines, p.leftAndWanted()...)
+}
+
+// companyCardWords are the keys that are born on the card of one label, with the use of each, and what the card must be.
+func companyCardWords(k files.CompanyKeyPlan) []string {
+	esc := jsonset.EscapeExact
+	lines := []string{
+		fmt.Sprintf("key %s: card %s, serial %s, row %d", esc(k.Label), esc(k.Card), esc(k.Serial), k.Row),
+		fmt.Sprintf("  slot %s: the X.509 root, ECDSA P-384; it signs its certificate, its removal authorisation and root lists", esc(k.Slots.X509Root)),
+		fmt.Sprintf("  slot %s: the OpenPGP release primary, ECDSA P-384; it signs itself and its revocations", esc(k.Slots.OpenPGPPrimary)),
+	}
+	if k.Slots.BackupRecovery != "" {
+		lines = append(lines, fmt.Sprintf("  slot %s: the backup recovery key, ECDH P-384; it signs nothing and is for an emergency only", esc(k.Slots.BackupRecovery)))
+	}
+	return append(lines, fmt.Sprintf("  the card needs %d tries left of its PIN, a PIN that you set, the slots of row %d empty, and firmware %s or later",
+		k.Needs.PINTries, k.Row, esc(k.Needs.Firmware)))
+}
+
+// companyHalfBornWords says of each key that a closed birth may have left on the card that the run deletes it first.
+func companyHalfBornWords(k files.CompanyKeyPlan) []string {
+	h, esc := k.HalfBorn, jsonset.EscapeExact
+	if h == nil {
+		return nil
+	}
+	var lines []string
+	for _, s := range []struct {
+		slot string
+		key  *files.HalfBornKey
+	}{{k.Slots.X509Root, h.X509Root}, {k.Slots.OpenPGPPrimary, h.OpenPGPPrimary}, {path.Base(files.RootCardSlots(k.Row)[3]), h.BackupRecovery}} {
+		if s.key == nil {
+			continue
+		}
+		public := "public key not read, so only the card can say which key it is"
+		if s.key.PublicKeySHA256 != "" {
+			public = "public key SHA-256 " + esc(s.key.PublicKeySHA256)
+		}
+		lines = append(lines, fmt.Sprintf("before the new keys: deletes the key %s that the stopped birth history/%s may have left on the card %s, serial %s, slot %s, %s",
+			esc(s.key.Label), esc(s.key.Ceremony), esc(k.Card), esc(k.Serial), esc(s.slot), public),
+			"  that key is lost for good; the run asks for a confirmation of its own before it deletes")
+	}
+	return lines
+}

@@ -296,6 +296,11 @@ func Run(ctx context.Context, in RunIn) (*Done, error) {
 			return r.runMainKeys()
 		}
 		return nil, RefuseMainKeys(ctx, in.Writer.FS, in.Env, in.Plan)
+	case kindCompany:
+		if in.Writer == nil || in.Writer.FS == nil {
+			return nil, errors.New("ceremony: there is no bundle to read")
+		}
+		return nil, RefuseCompanyBirth(ctx, in.Writer.FS, in.Env, in.Plan)
 	case kindAdoption:
 		return r.runAdoption()
 	case kindChange:
@@ -360,6 +365,8 @@ func (p *PlanOut) kind() planKind {
 		return kindRootCard
 	case p.BearsMainKeys():
 		return kindMainKeys
+	case p.BearsCompanyBirth():
+		return kindCompany
 	}
 	return kindFirstApply
 }
@@ -383,6 +390,8 @@ const (
 	kindRootCard
 	// kindMainKeys is the birth of new main keys on root cards, which is not run yet.
 	kindMainKeys
+	// kindCompany is the birth of a company's root on root cards, which is not run yet.
+	kindCompany
 )
 
 // beginAs is begin for the plan of an adoption (adopt is true) or for any other plan: the plan of the other

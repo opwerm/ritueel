@@ -124,6 +124,8 @@ type Found struct {
 	rootCard *files.CardAdoptionPlan
 	// mainKeys is the birth of the new main keys, when that is what is to be done; binds is then empty.
 	mainKeys *dueMainKeys
+	// company is the birth of a company's root on root cards, or the requests for card secrets that it waits for.
+	company *dueCompany
 	// keyDiffers and wantedEnd are what the wanted files ask of the adopted key itself: another state than it has, its end apart, and its valid_until.
 	keyDiffers bool
 	wantedEnd  time.Time
@@ -209,6 +211,9 @@ func Find(ctx context.Context, in FindInput) (*Found, error) {
 	} else {
 		if err := refuseWhileOpen(st); err != nil {
 			return nil, err
+		}
+		if len(settings.RootKeys()) > 0 {
+			return findCompanyBirth(in.FS, settings, rf, pf.cards, st)
 		}
 		if err := refuseCompanyNotFirst(in.FS, st); err != nil {
 			return nil, err
@@ -306,7 +311,7 @@ func readWantedClock(ctx context.Context, fsys fsx.FS, clock func(rootFiles) fun
 		dayErr = refused(dayErr)
 	}
 	pf := personalFiles{delegations: delegations, userIDs: userIDs, dayErr: dayErr}
-	if settings.Personal || planCardSetups {
+	if settings.Personal || planCardSetups || len(settings.RootKeys()) > 0 {
 		pf.cards = cardFiles
 	}
 	return settings, rf, pf, nil
