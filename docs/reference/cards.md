@@ -211,11 +211,17 @@ The format is version 1 and is fixed with the card proofs (M1), when the read-on
 
 A bundle that shares a pair of root cards with another keeps its own card files and its own sealed copy of the card secrets ([record 0003](../decisions/0003-root-cards.md)). As plain consequences: the card has one PIN, one PUK and one management key for all the bundles on it; a sealed copy that falls out of step with the card shows as check 7, `management-key-unsealed`; and a lost card is one transition in each bundle on it.
 
-A second bundle cannot adopt the cards again. It gets its sealed copy from the first bundle ([record 0003](../decisions/0003-root-cards.md), rules 9, 27 and 28). Not built yet:
+A second bundle cannot adopt the cards again. It gets its sealed copy from the first bundle ([record 0003](../decisions/0003-root-cards.md), rules 9, 27, 28 and 32). The second bundle is a company's, and its card file declares the rows of the first bundle in `other_rows`.
 
-1. The second bundle makes a request that names the card and its serial. It holds no secret.
-2. In a ceremony of its own, the first bundle opens its sealed file, asks for a new passphrase twice and answers with a sealed file of the card secrets under it.
-3. The second bundle opens the answer and proves the management key and the PUK on the card. Only then does it record them, under `sealed/cards/`.
+**Not built yet.** No released command writes a request, answers one or takes an answer in. Only the formats of [the two files](/reference/bundle/#the-layout) and of [the answer's ceremony](/reference/ceremony-record/#the-plan-of-an-answer-to-a-request-for-card-secrets) are in the code, and a released program refuses them.
+
+1. **Request.** When a birth is due and an answer is missing, `apply` in the second bundle writes `requests/card-secrets-<card>/card-secrets-<card>.card-secrets.json`, where `<card>` is the name of its card file. It holds no secret. There is no ceremony and no record, and `--plan-only` only prints it. A file that stands there with other bytes is refused.
+2. **Answer.** Copy the request folder into the first bundle. The first bundle finds its own card by the serial. In a ceremony with a record, it opens its sealed file and asks twice for a hand-over passphrase, which differs from the file's. It writes `card-secrets-<card>.card-secrets.age` beside the request. It uses no card, no PIN and no touch. An answer that stands and is in no record is refused: delete it, then run `apply` again.
+3. **Import.** Copy the answer back. The birth of the second bundle takes it in, before the first key. For each card it opens the answer and reads the card's counters. It proves the management key, then the PUK. It seals both under its own passphrase and ceremony name, reads the file back and opens it. All cards are proven and sealed before the first key, and the record of the birth lists the new files under `sealed/cards/`.
+
+After the birth, delete the answer (`.card-secrets.age`) by hand, in both bundles. Do not commit it: it holds the card secrets under a passphrase that was said or sent. No record lists it as a file of its own, so deleting it breaks nothing. After a stopped birth, `close` lists the sealed file that stands, and the next birth uses the answer again. Keep the answer until a birth has completed.
+
+A card that replaces one after the launch gets its secrets the same way, in its own birth.
 
 The secrets are never on disk in the clear. Request and answer travel as in [record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md), rule 28. Neither ceremony record names the other bundle; each names the card by its serial. The six-monthly check and the proof of life run in each bundle and cover its own rows ([record 0007](../decisions/0007-changing-and-losing-a-root.md)).
 
@@ -225,7 +231,6 @@ How a second bundle lists a card that another bundle adopted is proposed, awaiti
 1. Each bundle's card files list the card for its own use. The same serial may be in several bundles. A bundle that uses the card only for the passkey lists it with `applications: [fido2]`. A row of another bundle is declared in `other_rows`.
 2. In `cards/NAME.yaml` a slot of another bundle's row is listed as `use: other-bundle` with its `row` and no key hash, because a hash would go stale when the other bundle replaces a root.
 3. Check 9 compares this bundle's own rows exactly and the rest against the built-in layout. A row of another bundle that the card file declares is not a failure; an undeclared occupied row is a finding; a key outside the layout still fails with `card-layout`.
-4. The form of the request for the card secrets, its place under `requests/`, and whether the second bundle keeps the answered file or seals the secrets again.
 :::
 
 ## What is checked on a card

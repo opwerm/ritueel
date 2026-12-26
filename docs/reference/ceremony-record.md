@@ -198,6 +198,16 @@ A [card set-up](/reference/cards/#setting-up-the-admin-pin) sets a card's Admin 
 - A closing record of a stopped set-up lists the sealed file and its digest.
 - A new finding, `sealed-unlisted`: a file under `sealed/cards/` that no record lists. It fails with exit code 3. With an open attempt of a set-up it is the notice `unfinished-ceremony` instead.
 
+## The plan of an answer to a request for card secrets
+
+The first bundle [answers a request](/reference/cards/#a-pair-shared-by-bundles) of a second bundle for the secrets of a root card. **Not built yet:** only the formats are in the code, no command makes this ceremony, and a released program refuses them.
+
+- `applies` is `[{"change":"answer-card-secrets","object":"cards/NAME"}]`, and it is the only change. `NAME` is the card file of the answering bundle.
+- The plan has `card_secrets_answer`: `{ "card", "serial", "for_card", "generation", "source", "request", "writes", "needs" }`. `for_card` and `generation` are the card file name and the generation of the request. `source` is `{ "path", "sha256" }` of the sealed file that is opened, and `request` that of the request. `writes` is the answer beside the request. `needs` is `["source-passphrase", "hand-over-passphrase"]`.
+- It has no `root`, `signatures`, `births`, `touches` or `trust_sequence`.
+- The record has `card_secrets_answer`: `{ "card", "serial", "request_sha256", "answer_sha256" }`. Its `artifacts` is an empty list, so the answer can be deleted later. It has no `root`, `trust_sequence`, `signatures` or journal digests.
+- Neither names the second bundle.
+
 ## The attempt
 
 | Member | Meaning |
@@ -253,6 +263,7 @@ The ceremony record is the file `record.json`, written last in its ceremony fold
 | `requests` | One for each subkey that the ceremony bound, in the order of `applied`, [below](/reference/ceremony-record/#the-requests). Only in a completed `apply` that binds subkeys. A record that was written before this member was built has none. | No. When the member is there, `check history` checks its shape, and the two files of each request ([the hash chain](/reference/ceremony-record/#the-hash-chain)). |
 | `wanted` | The plan's list of wanted files, by digest (0006 rule 8). | Yes for `apply`, and the list is not empty. |
 | `applied` | The changes the ceremony applied, as `applies` in the plan. | No |
+| `card_secrets_answer` | Only for an [answer to a request for card secrets](/reference/ceremony-record/#the-plan-of-an-answer-to-a-request-for-card-secrets), which no released command makes yet. | Only with that change. |
 | `left_out` | The changes the ceremony left out, each with the reason, as `leaves_out` in the plan. | No |
 | `signatures` | The plan's list, each with `signature_sha256`: the SHA-256 of the signature made. For an OpenPGP signature it is the SHA-256 of the whole signature packet in binary; for a revocation signature it is also the digest that `revocations` and `root.json` hold. | No |
 | `artifacts` | A list of `{ "path", "sha256" }`: every file the ceremony wrote other than the plan, the copies of the wanted files, the attempt, the two journals, the transcript and the ceremony record itself, in path order. The trust set is among them. The attempt and the two journals are not artifacts: each has a member of its own, below. A closing record lists the two files of the trust set that a stopped ceremony left when that ceremony adds subkeys to an adopted key, and no file otherwise ([the hash chain](/reference/ceremony-record/#the-hash-chain)); a stopped [card set-up](/reference/ceremony-record/#the-plan-of-a-card-set-up) will add its sealed file. | Yes |

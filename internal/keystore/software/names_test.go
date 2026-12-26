@@ -121,6 +121,7 @@ func TestEveryCodeHasOneSentinelAndAnErrorThatWrapsNoneHasNoCode(t *testing.T) {
 		ErrKeyDir: "key-dir", ErrKeyExists: "key-exists", ErrKeyFile: "key-file", ErrWrongMode: "key-file-mode",
 		ErrPassphrase: "passphrase", ErrWrongPassphrase: "passphrase-wrong", ErrNotBuilt: "not-built",
 		ErrSealedFile: "sealed-secret-wrong", ErrBackupFile: "backup-wrong",
+		ErrAnswerOtherCard: "answer-other-card", ErrAnswerOtherRequest: "answer-other-request",
 	}
 	seen := map[string]bool{}
 	for err, code := range want {
