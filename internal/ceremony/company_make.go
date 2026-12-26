@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto"
 	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/x509"
 	"encoding/base64"
 	"fmt"
@@ -18,6 +19,7 @@ import (
 	"ritueel.id/ritueel/internal/keystore/port"
 	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/pki"
+	"ritueel.id/ritueel/internal/rootcard"
 	"ritueel.id/ritueel/internal/trustset"
 )
 
@@ -89,7 +91,8 @@ type CompanyMakeIn struct {
 	// may end the use of the key before.
 	Signer func(ctx context.Context, key CompanyKey) (crypto.Signer, error)
 	// Before is called before each signature, and After with the digest of each that was made, as the journal of
-	// signatures holds it. An error of either stops. Both may be nil.
+	// signatures holds it. An error of either stops. Both may be nil. A signature that was made but failed its
+	// read-back gets Before and no After: the caller treats a Before without an After as possibly signed.
 	Before func(CompanySignature) error
 	After  func(s CompanySignature, signatureSHA256 string) error
 }
@@ -179,9 +182,6 @@ func (m *companyMaker) check() error {
 		if err := pki.CheckSerial(in.Serials[l]); err != nil {
 			return ownErr(err, "the serial of the certificate %s is refused", l)
 		}
-		if len(in.Recovery) != 0 && len(in.Recovery[l]) == 0 {
-			return ownf("the recovery file of the key %s is not there", l)
-		}
 		for _, purpose := range purposes {
 			key := CompanyKey{l, purpose}
 			parsed, err := x509.ParsePKIXPublicKey(in.Attested[key])
@@ -189,11 +189,21 @@ func (m *companyMaker) check() error {
 			if err != nil || !ok {
 				return ownErr(err, "there is no attested key %s of the label %s", purpose, l)
 			}
+			// Every key of the birth is on P-384: the root, the primary and the recovery key.
+			if pub.Curve != elliptic.P384() {
+				return ownf("the attested key %s of the label %s is not on the curve P-384", purpose, l)
+			}
 			if seen[string(in.Attested[key])] {
 				return ownf("one key is given twice")
 			}
 			seen[string(in.Attested[key])] = true
 			m.public[key] = pub
+		}
+		if len(in.Recovery) != 0 {
+			spki, err := rootcard.ReadRecoveryPublicKey(in.Recovery[l])
+			if err != nil || !bytes.Equal(spki, in.Attested[CompanyKey{l, port.PurposeBackupRecovery}]) {
+				return ownErr(err, "the recovery file of the key %s is not the public file of its attested recovery key", l)
+			}
 		}
 	}
 	if in.Serials[a].Cmp(in.Serials[b]) == 0 {
@@ -316,7 +326,7 @@ func (m *companyMaker) signPrimary(ctx context.Context, l string) error {
 		if err != nil {
 			return ownErr(err, "a revocation signature of %s was not made", l)
 		}
-		file, err := armouredRevocation(pkt)
+		file, err := armouredRevocation(pkt, m.in.Test)
 		if err != nil {
 			return ownErr(err, "a revocation file of %s was not written", l)
 		}
@@ -329,10 +339,14 @@ func (m *companyMaker) signPrimary(ctx context.Context, l string) error {
 }
 
 // armouredRevocation is the file of a revocation signature (docs/reference/revocation-material.md, "The armoured
-// form").
-func armouredRevocation(pkt []byte) ([]byte, error) {
+// form"). A test root says so in the one header that the block may carry.
+func armouredRevocation(pkt []byte, test bool) ([]byte, error) {
+	var header map[string]string
+	if test {
+		header = map[string]string{"Comment": "TEST ONLY"}
+	}
 	var buf bytes.Buffer
-	w, err := armor.Encode(&buf, openpgp.RevocationArmourType, nil)
+	w, err := armor.Encode(&buf, openpgp.RevocationArmourType, header)
 	if err != nil {
 		return nil, err
 	}
@@ -416,7 +430,15 @@ func (m *companyMaker) signList(ctx context.Context, l string) (*trustset.Set, e
 	if err != nil {
 		return nil, err
 	}
-	set, err := d.Sign([]trustset.Signer{signer}, func(signed trustset.Signed) error { return m.count(s, signed.SignatureSHA256) })
+	// An error of After is returned as it is, as at the other signatures: Sign keeps only its text.
+	var stopped error
+	set, err := d.Sign([]trustset.Signer{signer}, func(signed trustset.Signed) error {
+		stopped = m.count(s, signed.SignatureSHA256)
+		return stopped
+	})
+	if stopped != nil {
+		return nil, stopped
+	}
 	if err != nil {
 		return nil, ownErr(err, "the first trust set was not made")
 	}
