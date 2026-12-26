@@ -21,7 +21,8 @@ import (
 // ErrMainSet marks a next trust set that is not made.
 var ErrMainSet = errors.New("ceremony: the next trust set is not made")
 
-// MainSetIn is the present trust set and what changes in the certificate of its published key.
+// MainSetIn is the present trust set and what changes in the certificate of its published key. The present set is the
+// newest one of the chain of records, with the digests of the record that lists it.
 type MainSetIn struct {
 	// Dir is the folder of the present set, trust/<n>-<8>, and Sequence its trust number.
 	Dir      string
@@ -34,17 +35,18 @@ type MainSetIn struct {
 	Keys []personalset.MainKey
 	// Published is the fingerprint of the published key: the one whose certificate changes.
 	Published string
-	// Next is the trust number of the new set.
-	Next int64
+	// Next is the trust number of the new set, and Closed the highest trust number of a set that a closing record
+	// lists, 0 when there is none.
+	Next, Closed int64
 	// Change is what the certificate of the published key gets.
 	Change MainKeyChange
 }
 
 // MainKeyChange is what one ceremony adds to the certificate of the published key.
 type MainKeyChange struct {
-	// Bindings are new subkeys, in the order that the certificate gets them. Each is a public subkey packet and the
-	// binding signature of the published key over it, as [openpgp.AdoptedBinding.Packets] gives them.
-	Bindings [][]byte
+	// Bindings are new subkeys of the published key, in the order that the certificate gets them: to sign or to
+	// authenticate, from [openpgp.BindAdoptedSubkey], and to encrypt, from [openpgp.BindAdoptedEncryptionSubkey].
+	Bindings []*openpgp.AdoptedBinding
 }
 
 // MainSet is the next trust set.
@@ -66,11 +68,28 @@ func noMainSet(format string, args ...any) error {
 	return fmt.Errorf("%w: "+format, append([]any{ErrMainSet}, args...)...)
 }
 
-// NextMainSet makes the next trust set. The present set is judged first, as the history and the state of the key judge
-// it, and must hold every main key. The bindings must be of the published key, verify with it, and bring keys that no
-// certificate of the set holds. The new set is judged in the same way before it is returned. It returns no set with an
-// error, and it changes nothing of in.
+// NextMainSet makes the next trust set. The present set is judged first, by [personalset.JudgeSeveral], and must hold
+// every main key. The bindings must be of the published key, verify with it, and bring keys that no certificate of the
+// set holds. The new set is judged in the same way before it is returned. It returns no set with an error, and it
+// changes nothing of in. It refuses more than the history check does.
+//
+// The caller gives the newest set of the chain of records, with the digests of its record. Nothing here can tell an
+// older set from the newest one. So the caller judges the planned bundle with the history check before it writes.
+//
+// Next is the number that a plan of a change takes (personalstate.Facts.NextSequence): one more than the higher of
+// Sequence and Closed. Any other number is refused.
 func NextMainSet(in MainSetIn) (*MainSet, error) {
+	packets := make([][]byte, len(in.Change.Bindings))
+	for i, b := range in.Change.Bindings {
+		if packets[i] = b.Packets(); packets[i] == nil {
+			return nil, noMainSet("binding %d is empty", i)
+		}
+	}
+	return nextMainSet(in, packets)
+}
+
+// nextMainSet is [NextMainSet] with the packets of the bindings, and it holds them to its own checks.
+func nextMainSet(in MainSetIn, bindings [][]byte) (*MainSet, error) {
 	present := map[string][]byte{}
 	for name, data := range in.Files {
 		present[name] = bytes.Clone(data)
@@ -82,11 +101,11 @@ func NextMainSet(in MainSetIn) (*MainSet, error) {
 	if in.Published != judged.Published {
 		return nil, noMainSet("the key that changes is not the published key of the set")
 	}
-	if in.Next <= in.Sequence {
-		return nil, noMainSet("the trust number of the new set is not higher than that of the present one")
+	if want := max(in.Sequence, in.Closed) + 1; in.Next != want {
+		return nil, noMainSet("the trust number of the new set is %d, and the next one is %d", in.Next, want)
 	}
 	old := judged.Certificates[in.Published]
-	cert, err := addBindings(old, judged.Certificates, in.Published, in.Change.Bindings)
+	cert, err := addBindings(old, judged.Certificates, in.Published, bindings)
 	if err != nil {
 		return nil, err
 	}
@@ -212,7 +231,8 @@ func mainSetKeeps(published string, present, next map[string][]byte) error {
 	return nil
 }
 
-// judgeMainSet judges a set that is in memory as a later ceremony and the history do, and holds it to every main key.
+// judgeMainSet judges a set that is in memory by [personalset.JudgeSeveral], and holds it to every main key, which
+// that function does not ask.
 func judgeMainSet(dir string, set map[string][]byte, sequence int64, listed map[string]string, keys []personalset.MainKey) (*personalset.Several, error) {
 	var ents, vouches []fs.DirEntry
 	for _, name := range slices.Sorted(maps.Keys(set)) {

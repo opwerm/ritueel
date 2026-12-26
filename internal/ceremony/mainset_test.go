@@ -184,7 +184,7 @@ func (w *msW) revocation(fingerprint string) []byte {
 	return packet
 }
 
-func msChange(bindings ...[]byte) ceremony.MainKeyChange {
+func msChange(bindings ...*openpgp.AdoptedBinding) ceremony.MainKeyChange {
 	return ceremony.MainKeyChange{Bindings: bindings}
 }
 
@@ -282,7 +282,7 @@ func TestTheMainSetChangesOnlyTheCertificateOfThePublishedKey(t *testing.T) {
 	w := msNew(t, 2)
 	in := w.in
 	first := []*openpgp.AdoptedBinding{w.binding("B", "sign"), w.binding("B", "authenticate")}
-	in.Change = msChange(first[0].Packets(), first[1].Packets())
+	in.Change = msChange(first...)
 	out := w.next(in)
 	cert := slices.Concat(in.Files[in.Published+".pgp"], first[0].Packets(), first[1].Packets())
 	w.same(in, out, cert)
@@ -294,7 +294,7 @@ func TestTheMainSetChangesOnlyTheCertificateOfThePublishedKey(t *testing.T) {
 
 	in2 := msAfter(in, out)
 	second := w.binding("B", "encrypt")
-	in2.Change = msChange(second.Packets())
+	in2.Change = msChange(second)
 	out2 := w.next(in2)
 	cert2 := slices.Concat(cert, second.Packets())
 	w.same(in2, out2, cert2)
@@ -379,7 +379,12 @@ func msWithoutBackSig(t *testing.T, element []byte) []byte {
 
 func TestTheMainSetRefuses(t *testing.T) {
 	w := msNew(t, 1)
-	good := w.binding("B", "sign").Packets()
+	made := w.binding("B", "sign")
+	good := made.Packets()
+	// the key of good once more, under the algorithm octet of an agreement key and with its parameters
+	agreement := append(slices.Clone(msPackets(t, good)[0][2:]), 3, 1, 9, 9)
+	agreement[5] = 18
+	agreement = append([]byte{0xCE, byte(len(agreement))}, agreement...)
 	b, c, a := w.labels["B"], w.labels["C"], w.labels["A"]
 	sigOf := func(element []byte) []byte { return msPackets(t, element)[1] }
 	aSubkey := msPackets(t, w.in.Files[a+".pgp"])
@@ -389,6 +394,34 @@ func TestTheMainSetRefuses(t *testing.T) {
 	flipped := slices.Clone(good)
 	flipped[len(flipped)-1] ^= 1
 	vouch := "vouches/" + personalset.VouchName("C", "B")
+
+	// the packets that no signer of ritueel need have made
+	raw := map[string]struct {
+		packets [][]byte
+		says    string
+	}{
+		"bytes after the binding":       {[][]byte{slices.Concat(good, good)}, "not a subkey and a signature"},
+		"does not verify":               {[][]byte{flipped}, "do not verify"},
+		"the signature of another":      {[][]byte{slices.Concat(msPackets(t, w.binding("B", "sign").Packets())[0], sigOf(good))}, "do not verify"},
+		"no back-signature":             {[][]byte{msWithoutBackSig(t, good)}, "do not verify"},
+		"a revocation by B":             {[][]byte{slices.Concat(msPackets(t, good)[0], w.revocation(b))}, "not a subkey binding"},
+		"a subkey of A":                 {[][]byte{slices.Concat(aSubkey[0], sigOf(good))}, "a key of the set already"},
+		"the primary of C":              {[][]byte{slices.Concat(cPrimary, sigOf(good))}, "a key of the set already"},
+		"a signing key again, to agree": {[][]byte{good, slices.Concat(agreement, sigOf(good))}, "given twice"},
+	}
+	for name, c := range raw {
+		t.Run(name, func(t *testing.T) {
+			out, err := ceremony.MainSetOfPacketsForTest(w.in, c.packets)
+			if out != nil || !errors.Is(err, ceremony.ErrMainSet) || !strings.Contains(err.Error(), c.says) {
+				t.Errorf("want %q: %v", c.says, err)
+			}
+		})
+	}
+
+	// A set that a closing record lists took the next number, so the number after it is the one to take.
+	closed := w.in
+	closed.Change, closed.Closed, closed.Next = msChange(made), w.in.Sequence+1, w.in.Sequence+2
+	w.next(closed)
 
 	cases := map[string]struct {
 		change func(in *ceremony.MainSetIn)
@@ -400,31 +433,24 @@ func TestTheMainSetRefuses(t *testing.T) {
 		"a main key is not in it": {func(in *ceremony.MainSetIn) {
 			in.Keys = append(in.Keys, personalset.MainKey{Label: "D", Fingerprint: strings.Repeat("d", 40), VouchedBy: "B"})
 		}, "every main key"},
-		"B has another digest":  {func(in *ceremony.MainSetIn) { in.Listed[b+".pgp"] = in.Listed[c+".pgp"] }, "does not have the digest"},
-		"C changes":             {func(in *ceremony.MainSetIn) { in.Published = c }, "not the published key"},
-		"the same trust number": {func(in *ceremony.MainSetIn) { in.Next = in.Sequence }, "not higher"},
-		"nothing to add":        {func(in *ceremony.MainSetIn) { in.Change = msChange() }, "nothing to add"},
+		"B has another digest":       {func(in *ceremony.MainSetIn) { in.Listed[b+".pgp"] = in.Listed[c+".pgp"] }, "does not have the digest"},
+		"C changes":                  {func(in *ceremony.MainSetIn) { in.Published = c }, "not the published key"},
+		"the same trust number":      {func(in *ceremony.MainSetIn) { in.Next = in.Sequence }, "the next one is"},
+		"a trust number skipped":     {func(in *ceremony.MainSetIn) { in.Next = in.Sequence + 2 }, "the next one is"},
+		"the number of a closed set": {func(in *ceremony.MainSetIn) { in.Closed = in.Next }, "the next one is"},
+		"nothing to add":             {func(in *ceremony.MainSetIn) { in.Change = msChange() }, "nothing to add"},
+		"a nil binding":              {func(in *ceremony.MainSetIn) { in.Change = msChange(made, nil) }, "binding 1 is empty"},
+		"an empty binding":           {func(in *ceremony.MainSetIn) { in.Change = msChange(&openpgp.AdoptedBinding{}) }, "binding 0 is empty"},
 		"too many subkeys": {func(in *ceremony.MainSetIn) {
-			in.Change = msChange(slices.Repeat([][]byte{good}, openpgp.MaxForeignSubkeys+1)...)
+			in.Change = msChange(slices.Repeat([]*openpgp.AdoptedBinding{made}, openpgp.MaxForeignSubkeys+1)...)
 		}, "more new subkeys"},
-		"bytes after the binding": {func(in *ceremony.MainSetIn) { in.Change = msChange(append(slices.Clone(good), good...)) }, "not a subkey and a signature"},
-		"signed by C":             {func(in *ceremony.MainSetIn) { in.Change = msChange(w.binding("C", "sign").Packets()) }, "not signed by the published key"},
-		"does not verify":         {func(in *ceremony.MainSetIn) { in.Change = msChange(flipped) }, "do not verify"},
-		"the signature of another": {func(in *ceremony.MainSetIn) {
-			in.Change = msChange(slices.Concat(msPackets(t, w.binding("B", "sign").Packets())[0], sigOf(good)))
-		}, "do not verify"},
-		"no back-signature": {func(in *ceremony.MainSetIn) { in.Change = msChange(msWithoutBackSig(t, good)) }, "do not verify"},
-		"a revocation by B": {func(in *ceremony.MainSetIn) {
-			in.Change = msChange(slices.Concat(msPackets(t, good)[0], w.revocation(b)))
-		}, "not a subkey binding"},
-		"a subkey of A":        {func(in *ceremony.MainSetIn) { in.Change = msChange(slices.Concat(aSubkey[0], sigOf(good))) }, "a key of the set already"},
-		"the primary of C":     {func(in *ceremony.MainSetIn) { in.Change = msChange(slices.Concat(cPrimary, sigOf(good))) }, "a key of the set already"},
-		"a subkey given twice": {func(in *ceremony.MainSetIn) { in.Change = msChange(good, good) }, "given twice"},
+		"signed by C":          {func(in *ceremony.MainSetIn) { in.Change = msChange(w.binding("C", "sign")) }, "not signed by the published key"},
+		"a subkey given twice": {func(in *ceremony.MainSetIn) { in.Change = msChange(made, made) }, "given twice"},
 		"a subkey of B already": {func(in *ceremony.MainSetIn) {
 			first := *in
-			first.Change = msChange(good)
+			first.Change = msChange(made)
 			*in = msAfter(first, w.next(first))
-			in.Change = msChange(good)
+			in.Change = msChange(made)
 		}, "a key of the set already"},
 		"B is revoked": {func(in *ceremony.MainSetIn) {
 			p := msPackets(t, in.Files[b+".pgp"])
@@ -442,7 +468,7 @@ func TestTheMainSetRefuses(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			in := w.in
 			in.Files, in.Listed, in.Keys = maps.Clone(in.Files), maps.Clone(in.Listed), slices.Clone(in.Keys)
-			in.Change = msChange(good)
+			in.Change = msChange(made)
 			c.change(&in)
 			out, err := ceremony.NextMainSet(in)
 			if out != nil || !errors.Is(err, ceremony.ErrMainSet) || !strings.Contains(err.Error(), c.says) {
