@@ -3,7 +3,6 @@ package openpgp
 import (
 	"bytes"
 	"crypto/sha256"
-	"encoding/binary"
 	"encoding/hex"
 	"io"
 	"time"
@@ -205,30 +204,10 @@ func planAdopted(ident *key, s *fkSnapshot, p AdoptedBindParams) (*adoptedPlan, 
 	return &adoptedPlan{prep: prep, ends: ends, tbs: tbs}, nil
 }
 
-// sameKeyMaterial tells whether two version 4 key packet bodies hold the same key: the algorithm and the public
-// numbers, which follow the version and the creation time. The creation time is left out, since the same key with
-// another one has another fingerprint and is still the same key. So are the KDF parameters of an ECDH key, for the same
-// reason: its key is the curve and the point.
+// sameKeyMaterial tells whether two version 4 key packet bodies hold the same key, as [KeyMaterials] counts it: the
+// public numbers, whatever the creation time, the KDF parameters and the algorithm octet say.
 func sameKeyMaterial(a, b []byte) bool {
-	return len(a) > 5 && len(b) > 5 && bytes.Equal(keyMaterial(a), keyMaterial(b))
-}
-
-// keyMaterial is what sameKeyMaterial compares of a body of more than 5 bytes. A body of an ECDH key that is too short
-// for its own lengths is compared whole.
-func keyMaterial(body []byte) []byte {
-	m := body[5:]
-	if m[0] != algoECDH || len(m) < 2 {
-		return m
-	}
-	at := 2 + int(m[1]) // past the algorithm, the length of the curve identifier and the identifier
-	if len(m) < at+2 {
-		return m
-	}
-	end := at + 2 + (int(binary.BigEndian.Uint16(m[at:]))+7)/8
-	if len(m) < end {
-		return m
-	}
-	return m[:end]
+	return len(a) > 5 && len(b) > 5 && keyNumbers(a[5], a[6:]) == keyNumbers(b[5], b[6:])
 }
 
 // hasKey tells whether the certificate of the snapshot holds the key of sub as a subkey.

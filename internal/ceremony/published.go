@@ -332,34 +332,23 @@ func madeForAdopted(ctx context.Context, f *Found, b bindWanted, in ChangeInputs
 	return err == nil && verdict.Code != handoff.CodeUnknownPrimary
 }
 
-// refusePublishedRun refuses the run of a plan under the published key, before a folder, a passphrase or a card is asked for. A plan that signs says it
-// itself; the plan of a set-up or of a load is judged by the history of the bundle. A history that cannot be read stops the run.
-func refusePublishedRun(ctx context.Context, fsys fsx.FS, p *PlanOut) error {
-	if !wanted.CardBornKeys() {
+// refusePublishedRun refuses what this version plans under the published key and does not run, before a folder, a passphrase or a card is asked
+// for: the make and the load of an encryption key, and new subkeys that also extend the key. A set-up uses no main key and runs.
+func refusePublishedRun(p *PlanOut) error {
+	load := p.CardLoad != nil && p.CardLoad.Published != ""
+	if !wanted.CardBornKeys() || !load && !p.SignsOnRootCard() {
 		return nil
 	}
-	if !p.SignsOnRootCard() {
-		active, err := publishedActive(ctx, fsys)
-		if err != nil || !active {
-			return err
-		}
+	var what string
+	switch {
+	case load:
+		what = "load an encryption key while it is active"
+	case p.MakesEncryptionKey():
+		what = "make an encryption key under it"
+	case p.Bindings != nil && p.Bindings.Extension != nil:
+		what = "write an extension of its end into a trust set, which this plan needs for a new subkey"
+	default:
+		return nil
 	}
-	return refused(ReasonPublishedRunNotSupported, "the published key on a root card is the active main key, and this version makes the plan of such a ceremony (apply --plan-only) and does not run it yet; nothing was asked and no card was opened")
-}
-
-// publishedActive reports whether the history of the personal bundle in fsys has a published key.
-func publishedActive(ctx context.Context, fsys fsx.FS) (bool, error) {
-	insp, err := inspect(ctx, fsys)
-	if err != nil {
-		return false, err
-	}
-	facts, err := personalstate.ReadFacts(fsys, insp.State)
-	if err != nil {
-		return false, factsError(err)
-	}
-	_, key, err := bundleState(fsys, insp, facts)
-	if err != nil {
-		return false, err
-	}
-	return publishedOf(key) != nil, nil
+	return refused(ReasonPublishedRunNotSupported, "the published key on a root card is the active main key, and this version makes the plan of such a ceremony (apply --plan-only) and does not %s yet; nothing was asked and no card was opened", what)
 }

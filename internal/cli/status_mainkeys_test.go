@@ -46,7 +46,8 @@ func TestStatusListsTheMainKeysWhatIsDueAndTheRetirement(t *testing.T) {
 		"key A: adopted, software key in a key file, fingerprint "+b.Fingerprint("A"),
 		"key B: published, the active key, key on the root card "+severaltest.Serial+", row 2, as the bundle says, fingerprint "+b.Fingerprint("B"),
 		"key C: standby, key on the root card",
-		"due under key B: the subkey of delegations/signing, which is bound under an earlier key only\n",
+		"due under key B: a subkey to sign; no live one is bound under it\n",
+		"due under key B: a subkey to authenticate; no live one is bound under it\n",
 		"due under key B: a new encryption key; the one under an earlier key is not taken over\n",
 		"retirement of key A: the overlap ends 2026-09-01T10:00:00Z; no live binding under key B yet for: sign, authenticate, encrypt; it may not retire yet\n",
 		"the birth of new main keys",
@@ -66,7 +67,7 @@ func TestStatusListsTheMainKeysWhatIsDueAndTheRetirement(t *testing.T) {
 	}
 	if len(got.Roots) != 3 || got.Roots[0].Role != "adopted" || got.Roots[0].Active || got.Roots[0].Store != "software" || got.Roots[0].Card != nil ||
 		got.Roots[1].Role != "published" || !got.Roots[1].Active || got.Roots[1].Store != "piv" || got.Roots[1].Card == nil || got.Roots[1].Card.Row != 2 || got.Roots[1].NotAfter == "" ||
-		got.Roots[2].Role != "standby" || got.Due == nil || got.Due.Label != "B" || !got.Due.Encryption || got.Ret == nil || got.Ret.OverlapOver || len(got.Ret.Missing) != 3 {
+		got.Roots[2].Role != "standby" || got.Due == nil || got.Due.Label != "B" || len(got.Due.Capabilities) != 3 || !got.Due.Encryption || got.Ret == nil || got.Ret.OverlapOver || len(got.Ret.Missing) != 3 {
 		t.Errorf("%+v %+v %+v", got.Roots, got.Due, got.Ret)
 	}
 

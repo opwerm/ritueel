@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -270,21 +271,22 @@ func TestPublishedBindingPlan(t *testing.T) {
 }
 
 func TestPublishedRunIsRefused(t *testing.T) {
-	PlanCardSetups(t, false)
-	w := pbNew(t, nil)
-	w.dayCard("day-new", pbDaySerial)
-	w.delegation("work", "day-new", true)
-	p, err := w.bindingPlan()
-	if err != nil {
-		t.Fatal(err)
+	t.Cleanup(wanted.SetCardBornKeys(true))
+	card := pbRootSigner()
+	for what, p := range map[string]*PlanOut{
+		"make an encryption key": {EncryptionKey: &EncryptionMake{RootCard: &card}},
+		"write an extension":     {Bindings: &Bindings{RootCard: &card, Extension: &KeyExtension{}}},
+		"load an encryption key": {CardLoad: &files.CardLoad{Published: "B", PublishedCard: "root-1"}},
+	} {
+		pbRefused(t, refusePublishedRun(p), ReasonPublishedRunNotSupported, what)
 	}
-	writer, err := fsx.Open(w.b.Dir)
-	if err != nil {
-		t.Fatal(err)
+	// new subkeys that need no extension run, as do a set-up and what the adopted key signs or loads
+	for _, p := range []*PlanOut{{Bindings: &Bindings{RootCard: &card}}, {Bindings: &Bindings{Extension: &KeyExtension{}}},
+		{CardSetup: &files.CardSetup{Published: "B"}}, {CardLoad: &files.CardLoad{}}, {}} {
+		if err := refusePublishedRun(p); err != nil {
+			t.Errorf("%+v: %v", p, err)
+		}
 	}
-	t.Cleanup(func() { _ = writer.Close() })
-	_, err = Run(context.Background(), RunIn{Plan: p, Writer: writer})
-	pbRefused(t, err, ReasonPublishedRunNotSupported, "does not run it yet")
 }
 
 func TestPublishedEncryptionPlan(t *testing.T) {
@@ -559,7 +561,15 @@ func TestPublishedRunStopsOnAHistoryThatCannotBeRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = writer.Close() })
-	_, err = Run(context.Background(), RunIn{Plan: p, Writer: writer})
+	env := w.env()
+	env.Out = NewConsole(io.Discard, io.Discard)
+	// The history is judged before a question is asked and before a card is opened, so neither answers here.
+	in := RunIn{Plan: p, Env: env, Writer: writer, Setup: SetupIn{Prompts: struct{ SetupPrompts }{}},
+		OpenCard: func(context.Context, openpgpapp.Serial) (daycard.Session, error) {
+			t.Error("a card was opened")
+			return nil, errors.New("no card")
+		}}
+	_, err = Run(context.Background(), in)
 	if err == nil || err.Error() != want.Error() {
 		t.Errorf("%v, want %v", err, want)
 	}

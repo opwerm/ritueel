@@ -2,9 +2,15 @@ package ceremony
 
 import (
 	"context"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
+	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/personalstate"
@@ -30,6 +36,45 @@ func TestNoSubkeyIsBoundWhenTheStandbyThatTookOverIsRevoked(t *testing.T) {
 	}
 	_, err = bindingKey(&Found{Key: st}, severaltest.Born.AddDate(0, 1, 0))
 	pbRefused(t, err, ReasonKeyRevoked, "the published key B is revoked")
+}
+
+// After a takeover the former key is still a main key of the set that close judges, and a folder under roots/ that no
+// record lists is none.
+func TestPublishedCloseJudgesASetAfterATakeover(t *testing.T) {
+	w := pbNew(t, nil)
+	w.b.RevokeKey("B", openpgp.Compromised)
+	w.write("roots/D/root.json", "no root file")
+	if err := os.Mkdir(filepath.Join(w.b.Dir, "roots", "E"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	insp, err := inspect(context.Background(), w.fs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sets, err := os.ReadDir(filepath.Join(w.b.Dir, "trust"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var newest string
+	var sequence int64
+	for _, s := range sets {
+		number, _, _ := strings.Cut(s.Name(), "-")
+		n, err := strconv.ParseInt(number, 10, 64)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n > sequence {
+			newest, sequence = s.Name(), n
+		}
+	}
+	refs, err := rootCloseSet(w.fs, "trust/"+newest, sequence, w.b.Fingerprint("C"), insp.State.Chain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	former := w.b.Fingerprint("B")
+	if !slices.ContainsFunc(refs, func(f files.FileRef) bool { return strings.Contains(f.Path, former) }) {
+		t.Errorf("the set holds no file of the former key: %+v", refs)
+	}
 }
 
 // Nothing is planned once no key is left: not a binding, not an encryption key and not a card set-up.

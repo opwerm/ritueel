@@ -148,9 +148,10 @@ func (r *run) openCard(p *changePrep) error {
 	if olderThan(state.Firmware, policy.MinFirmware) {
 		return refused(ReasonFirmwareOld, "the firmware of the card is older than the policy of the bundle asks for")
 	}
-	bound, err := boundKeys(r.state.Certificate)
+	// every subkey that any main key has bound, also in a closed set
+	bound, err := boundOf(r.in.Writer.FS, r.state)
 	if err != nil {
-		return ownErr(err, "the certificate of the adopted key cannot be read again; nothing was written")
+		return ownErr(err, "the subkeys that the main keys bound cannot be read; nothing was written")
 	}
 	for _, birth := range r.plan.CardBirths {
 		replaces, note, err := holdSlot(birth, state, bound)
@@ -235,7 +236,7 @@ func holdSlot(birth CardBirth, state daycard.State, bound map[string]bool) (*day
 	replaced := &daycard.Replaced{Fingerprint: held.Fingerprint}
 	switch {
 	case digest != "" && bound[digest]:
-		return occupied("holds a subkey of the certificate")
+		return occupied("holds a key that a main key has bound")
 	case digest != "" && slices.ContainsFunc(birth.Destroys, func(k OldKey) bool { return k.PublicKeySHA256 == digest }):
 		replaced.Public = public
 	case digest != "" && len(birth.Unjournaled) > 0 && (!held.HasFingerprint() || held.FingerprintMismatch):
@@ -293,11 +294,11 @@ func (r *run) unlockCard(p *changePrep) error {
 	if err != nil {
 		return err
 	}
-	admin, err := r.openSealedPIN(p.sealed.path, data, software.SecretsOfCard(p.sealed.card, r.plan.Bindings.CardSerial, int(p.sealed.generation)),
-		sealedPassphraseSource{
-			known: func(try func([]byte)) { p.session.Try(software.KeyFile, try) },
-			ask:   r.in.SealedPassphrase,
-		})
+	from := sealedPassphraseSource{ask: r.in.SealedPassphrase}
+	if p.session != nil { // a run with a root card opens no key file
+		from.known = func(try func([]byte)) { p.session.Try(software.KeyFile, try) }
+	}
+	admin, err := r.openSealedPIN(p.sealed.path, data, software.SecretsOfCard(p.sealed.card, r.plan.Bindings.CardSerial, int(p.sealed.generation)), from)
 	if err != nil {
 		return err
 	}
@@ -527,7 +528,11 @@ func (r *run) proveAndSign(prep *changePrep, m *changeMaker, b bindWanted, sub P
 		return fail(StepCardSign, err)
 	}
 	if touch != wanted.TouchOff {
-		r.console.Err("touch the card now: the new key for the delegation %s signs", jsonset.EscapeExact(sub.Delegation))
+		card := "card"
+		if r.underRoot() {
+			card = "day card " + jsonset.EscapeExact(sub.Card)
+		}
+		r.console.Err("touch the %s now: the new key for the delegation %s signs", card, jsonset.EscapeExact(sub.Delegation))
 	}
 	var req *handoff.Request
 	r.wrote.unlisted = slotName

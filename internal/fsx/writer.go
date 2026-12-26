@@ -311,6 +311,24 @@ func (w *Writer) WriteFile(path string, data []byte, perm fs.FileMode) error {
 // defends against (the same condition as for a folder that is moved, see the package comment).
 // Nothing is followed and nothing is replaced in any case.
 func (w *Writer) WriteSet(finalDir string, files []NewFile) error {
+	return w.writeSet(finalDir, files, "", nil)
+}
+
+// WriteSetWithFolder is [Writer.WriteSet] for a set that holds one folder sub with the files subFiles beside its own files.
+// The folder is made and flushed inside the temporary folder, so it too becomes visible only when every file is whole.
+func (w *Writer) WriteSetWithFolder(finalDir string, files []NewFile, sub string, subFiles []NewFile) error {
+	if why := nameRefusal(sub); why != "" {
+		return fmt.Errorf("%w: folder name %+q %s", ErrInvalid, sub, why)
+	}
+	for _, f := range files {
+		if strings.EqualFold(f.Name, sub) {
+			return fmt.Errorf("%w: file name %+q is given twice", ErrInvalid, f.Name)
+		}
+	}
+	return w.writeSet(finalDir, files, sub, subFiles)
+}
+
+func (w *Writer) writeSet(finalDir string, files []NewFile, sub string, subFiles []NewFile) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if err := w.begin(); err != nil {
@@ -321,6 +339,9 @@ func (w *Writer) WriteSet(finalDir string, files []NewFile) error {
 		return err
 	}
 	if err := checkFiles(files); err != nil {
+		return err
+	}
+	if err := checkFiles(subFiles); err != nil {
 		return err
 	}
 	parent, name := elems[:len(elems)-1], elems[len(elems)-1]
@@ -356,6 +377,11 @@ func (w *Writer) WriteSet(finalDir string, files []NewFile) error {
 			return err
 		}
 	}
+	if sub != "" {
+		if err := w.writeSubFolder(td.fs, joinPath(tmpPath, sub), sub, subFiles); err != nil {
+			return err
+		}
+	}
 	if err := td.fs.Sync(); err != nil {
 		return w.stop(StepSyncDir, tmpPath, err)
 	}
@@ -365,6 +391,28 @@ func (w *Writer) WriteSet(finalDir string, files []NewFile) error {
 	}
 	if err := p.fs.Sync(); err != nil {
 		return w.stop(StepSyncDir, pp, err)
+	}
+	return nil
+}
+
+// writeSubFolder makes the folder sub at path in the temporary folder of a set, writes its files and flushes it.
+func (w *Writer) writeSubFolder(in FS, path, sub string, files []NewFile) error {
+	if err := in.Mkdir(sub, dirPerm); err != nil {
+		return w.stop(StepMkdir, path, err)
+	}
+	s, err := in.OpenDir(sub)
+	if err != nil {
+		return w.stop(StepOpenDir, path, err)
+	}
+	d := &folder{fs: s, owned: true}
+	defer d.release()
+	for _, f := range files {
+		if err := w.writeNew(d.fs, path, f.Name, f.Data, f.Perm); err != nil {
+			return err
+		}
+	}
+	if err := d.fs.Sync(); err != nil {
+		return w.stop(StepSyncDir, path, err)
 	}
 	return nil
 }

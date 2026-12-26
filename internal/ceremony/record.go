@@ -295,11 +295,41 @@ type recordReader struct {
 	// rootJSONs holds the bytes of each root.json among the artifacts, by label. It is filled by
 	// artifacts, from the bytes that were read, so that a file is read once.
 	rootJSONs map[string][]byte
+	// planned, when it is set, is the folder that the files are read from instead of the bundle ([Folder.preview]).
+	planned fsx.FS
+}
+
+// preview returns the bytes of the record that [Folder.Record] would write if the folder fsys were the bundle, and writes
+// nothing: a caller that has files to write yet judges the bundle as it would stand.
+func (f *Folder) preview(in RecordIn, fsys fsx.FS) ([]byte, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	const op = "record"
+	if err := f.begin(op, stateTranscribed); err != nil {
+		return nil, err
+	}
+	in = copyRecordIn(in)
+	if err := checkRecordIn(op, in); err != nil {
+		return nil, err
+	}
+	rec, err := (&recordReader{f: f, op: op, planned: fsys}).build(in)
+	if err != nil {
+		return nil, err
+	}
+	b, err := rec.Canonical()
+	if err != nil {
+		return nil, newError(op, ErrInvalidInput, err, "the record cannot be written")
+	}
+	return b, f.checkRecordBytes(op, b)
 }
 
 // read reads the file at path (relative to the bundle) once, through fsx, and counts it.
 func (r *recordReader) read(path string, what string) ([]byte, error) {
-	b, err := fsx.ReadFile(r.f.w.FS, path)
+	fsys := r.planned
+	if fsys == nil {
+		fsys = r.f.w.FS
+	}
+	b, err := fsx.ReadFile(fsys, path)
 	if err != nil {
 		return nil, newError(r.op, nil, err, "%s cannot be read", what)
 	}
