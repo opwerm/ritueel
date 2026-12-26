@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"ritueel.id/ritueel/internal/cards"
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/fsx"
+	"ritueel.id/ritueel/internal/handoff"
 	"ritueel.id/ritueel/internal/history"
 	"ritueel.id/ritueel/internal/jsonset"
 	"ritueel.id/ritueel/internal/personalstate"
@@ -476,32 +478,92 @@ func notBuilt(s *wanted.Settings, rf rootFiles) error {
 	return nil
 }
 
-// requestNames lists the names under requests/, once, in the order of the names. A folder that does
-// not exist has none. A name that is not a plain name (fsx.CheckName) is an error that names it,
-// escaped, and more than maxRequestNames names is an error: a check that cannot run is not a pass.
-// The names are not read.
+// requestNames lists the names of the delegation requests under requests/: see listRequests.
 func requestNames(fsys fsx.FS) ([]string, error) {
+	folders, err := listRequests(fsys)
+	return folders.delegations, err
+}
+
+// requestFolders are the names under requests/ by what they are, each list in the order of the names.
+type requestFolders struct {
+	// delegations are the names that are not of a request for card secrets.
+	delegations []string
+	// cardSecrets are the folders that hold the file of a request for card secrets.
+	cardSecrets []string
+}
+
+// listRequests lists the names under requests/, once. A folder that does not exist has none. A name
+// that is not a plain name (fsx.CheckName) is an error that names it, escaped, and more than
+// maxRequestNames names is an error: a check that cannot run is not a pass. No file is read. With
+// [wanted.CardBornKeys] off every name is a delegation request.
+func listRequests(fsys fsx.FS) (requestFolders, error) {
+	var none requestFolders
 	ents, err := fsx.ReadDir(fsys, "requests")
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
-			return nil, nil
+			return none, nil
 		}
-		return nil, fmt.Errorf("the folder requests/ cannot be listed, and nothing was written: %w", err)
+		return none, fmt.Errorf("the folder requests/ cannot be listed, and nothing was written: %w", err)
 	}
 	if len(ents) > maxRequestNames {
-		return nil, fmt.Errorf("the folder requests/ holds more than %d names, and nothing was written", maxRequestNames)
+		return none, fmt.Errorf("the folder requests/ holds more than %d names, and nothing was written", maxRequestNames)
 	}
-	names := make([]string, 0, len(ents))
+	out := requestFolders{delegations: make([]string, 0, len(ents))}
 	for _, e := range ents {
 		// what a write that was cut left under a temporary name is no part of the bundle (record 0006, rule 45)
 		if fsx.HasTempPrefix(e.Name()) {
 			continue
 		}
 		if err := fsx.CheckName(e.Name()); err != nil {
-			return nil, fmt.Errorf("the name %s under requests/ is not a plain name, and nothing was written: %w", jsonset.EscapeExact(e.Name()), err)
+			return none, fmt.Errorf("the name %s under requests/ is not a plain name, and nothing was written: %w", jsonset.EscapeExact(e.Name()), err)
 		}
-		names = append(names, e.Name())
+		share := false
+		if wanted.CardBornKeys() && e.IsDir() {
+			if share, err = holdsCardSecretsRequest(fsys, e.Name()); err != nil {
+				return none, err
+			}
+		}
+		if share {
+			out.cardSecrets = append(out.cardSecrets, e.Name())
+		} else {
+			out.delegations = append(out.delegations, e.Name())
+		}
 	}
-	slices.Sort(names)
-	return names, nil
+	slices.Sort(out.delegations)
+	slices.Sort(out.cardSecrets)
+	return out, nil
+}
+
+// holdsCardSecretsRequest reports whether the folder requests/<name> holds <name>.card-secrets.json.
+// Such a folder is refused when it also holds a file of a delegation request, or when a delegation
+// has its name.
+func holdsCardSecretsRequest(fsys fsx.FS, name string) (bool, error) {
+	request, _, err := files.CardSecretsRequestPaths(name)
+	if err != nil {
+		return false, nil // no request for card secrets has such a name
+	}
+	shown := jsonset.EscapeExact(name)
+	held, err := fsx.ReadDir(fsys, "requests/"+name)
+	if err != nil {
+		return false, fmt.Errorf("the folder requests/%s cannot be listed, and nothing was written: %w", shown, err)
+	}
+	has := func(ents []fs.DirEntry, file string) bool {
+		return slices.ContainsFunc(ents, func(e fs.DirEntry) bool { return e.Name() == file })
+	}
+	if !has(held, path.Base(request)) {
+		return false, nil
+	}
+	for _, suffix := range []string{handoff.FileProof, handoff.FileCSR, handoff.FileSubkey, handoff.FileSSHKey, handoff.FileSSHSig} {
+		if has(held, name+"."+suffix) {
+			return false, refused(ReasonRequestRefused, "the folder requests/%s holds a request for card secrets and the file %s.%s of a delegation request: a folder holds one of the two", shown, shown, suffix)
+		}
+	}
+	delegations, err := fsx.ReadDir(fsys, wanted.DelegationsDir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return false, fmt.Errorf("the folder %s/ cannot be listed, and nothing was written: %w", wanted.DelegationsDir, err)
+	}
+	if has(delegations, name+".yaml") {
+		return false, refused(ReasonRequestRefused, "the folder requests/%s holds a request for card secrets, and a delegation has the same name: give the delegation another name", shown)
+	}
+	return true, nil
 }
