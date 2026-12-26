@@ -45,7 +45,8 @@ A company's root on root cards is born in one ceremony. Each card gets the X.509
 
 - It only agrees keys, with a PIN and a touch at each use.
 - Each card of a pair has its own, born on it and attested. It is never copied.
-- A program that seals the holder's backups may encrypt to its public key. Another program may use this one slot of a root card, only in an emergency and only on the holder's ceremony workstation (record 0003, rule 30).
+- It is one half of a backup recovery key. The other half is an ML-KEM-1024 key on paper, and a backup opens only with both (proposed, [record 0015](../decisions/0015-a-backup-recovery-key-is-a-pair.md)).
+- A program that seals the holder's backups may encrypt to the two public halves together. Another program may use this one slot of a root card, only in an emergency and only on the holder's ceremony workstation (record 0003, rule 30).
 - Three wrong PINs in any program lock every bundle on the card.
 - A lost card is one recipient fewer: the holder removes it from the program that seals the backups.
 

@@ -15,8 +15,9 @@ Records [0001](decisions/0001-what-ritueel-is.md) and [0002](decisions/0002-wher
 - A key is born in its key store and never leaves it. The key stores are a key file, a pair of root cards and a cloud key service. Only a person's own key may be imported.
 - A root that others rely on lives on cards or in the cloud, because a file can be copied without a trace. The backup is a second card with its own key, or a replica in the cloud.
 - The accepted limit: whoever holds a root card and its PIN, or the cloud role, can sign. That ends when the key is revoked and the news reaches those who trust it.
+- Proposed: the key that opens your backups on a bad day is a pair, one half on a root card and one half on paper. A backup of a bundle is one closed file that its storage cannot open.
 
-Records [0002](decisions/0002-where-a-key-lives.md), [0004](decisions/0004-the-cloud-root.md) and [0012](decisions/0012-key-stores-come-from-atoom.md).
+Records [0002](decisions/0002-where-a-key-lives.md), [0004](decisions/0004-the-cloud-root.md) and [0012](decisions/0012-key-stores-come-from-atoom.md); proposed [0015](decisions/0015-a-backup-recovery-key-is-a-pair.md) and [0016](decisions/0016-a-closed-backup-of-a-bundle.md).
 
 ## Cards
 
