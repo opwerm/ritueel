@@ -95,6 +95,16 @@ func TestAnOldCardDoesNotWaitForTheKeyOfThePublishedKey(t *testing.T) {
 	}
 }
 
+func TestAnEncryptionKeyMadeUnderTheStandbyKeyIsAnAlert(t *testing.T) {
+	b, st, sub := bornState(t)
+	// the adopted key's own subkey, so that nothing but the key that the plan names is wrong
+	st.Facts.Encryption.Current = &personalstate.EncryptionKey{Fingerprint: sub, Under: b.Fingerprint("C")}
+	r := judge(t, Input{State: st, Reports: listing()}, severaltest.Born.AddDate(0, 1, 0))
+	if !slices.Contains(names(r), "alert root "+NameEncryptionKeyNotInCertificate) {
+		t.Errorf("%q", names(r))
+	}
+}
+
 func TestNoDateOfTheMainKeysIsJudgedWithAClockBeforeTheAdoption(t *testing.T) {
 	_, st, _ := bornState(t)
 	r := judge(t, Input{State: st, Reports: listing()}, severaltest.Adopted.AddDate(-1, 0, 0))

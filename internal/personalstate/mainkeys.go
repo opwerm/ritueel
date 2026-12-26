@@ -140,6 +140,7 @@ type Due struct {
 	Capabilities []string
 	// Delegations are bound under another key and not under the published one. They are listed only while sign or
 	// authenticate is in Capabilities: a new key is bound under a new name, so an old name stays unbound for ever.
+	// The names are only a hint, and those of signing and of authentication keys are listed together.
 	Delegations []string
 	// Encryption is true when the published key has no live encryption subkey: a new one is due under it, and the one
 	// of the adopted key is not taken over (rule 19).
