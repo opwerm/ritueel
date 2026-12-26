@@ -5,9 +5,8 @@
 // [New] makes a card. [Card.Options] gives the options with which rootcard.Open opens it, and each Open is a new run
 // of the driver. PullBefore and PullAfter cut the connection at a chosen command, and Insert puts the card back.
 //
-// The attestation certificate of the simulated card has no path length, and ritueel's check asks for one of 0. So
-// what the card states of a new key is signed again by a maker of package attesttest, and the check is held to
-// that maker.
+// The attestation of a new key is the card's own. ritueel's check is held to the maker of the simulation, which no
+// program trusts.
 package rootcardtest
 
 import (
@@ -22,7 +21,6 @@ import (
 	"atoom.id/key/yubikey/yubikeytest"
 
 	"ritueel.id/ritueel/internal/handoff/evidence/attest"
-	"ritueel.id/ritueel/internal/handoff/evidence/attesttest"
 	"ritueel.id/ritueel/internal/keystore/port"
 	"ritueel.id/ritueel/internal/rootcard"
 )
@@ -70,7 +68,7 @@ type Card struct {
 	t      testing.TB
 	serial uint32
 	row    int
-	maker  *attesttest.Maker
+	trust  *attest.Bundle // the maker of the simulation
 	allow  func(context.Context, yubikey.CardCall) error
 	waited time.Duration // what the clock of package rootcard is ahead of the machine's
 	step   time.Duration // what that clock gains at each reading
@@ -98,7 +96,14 @@ func New(t testing.TB, o Options) *Card {
 				Allow: func(ctx context.Context, call yubikey.CardCall) error { return c.allow(ctx, call) }},
 		},
 	})
-	c.maker = attesttest.NewMaker(t, attesttest.MakerOptions{TokenECDSA: true, Now: time.Now()})
+	v := c.Vendor()
+	spec := attest.BundleSpec{Version: "simulated", Roots: [][]byte{v.Root.Raw}}
+	for _, i := range v.Intermediates {
+		spec.PIVIntermediates = append(spec.PIVIntermediates, i.Raw)
+	}
+	if c.trust, err = attest.NewBundle(spec); err != nil {
+		t.Fatalf("rootcardtest: %v", err)
+	}
 	return c
 }
 
@@ -116,9 +121,8 @@ func (c *Card) Options(job rootcard.Job) rootcard.Options {
 		c.waited += c.step
 		return time.Now().Add(c.waited)
 	}
-	chain := func(leaf, _ []byte) ([]byte, []byte, *attest.Bundle, error) {
-		restated, token := c.maker.Restate(c.t, leaf, nil)
-		return restated, token, c.maker.Bundle(c.t), nil
+	chain := func(leaf, signer []byte) ([]byte, []byte, *attest.Bundle, error) {
+		return leaf, signer, c.trust, nil
 	}
 	return rootcard.ForTest(c.t, rootcard.Options{Serial: c.serial, Row: c.row, Job: job}, start, chain, now)
 }

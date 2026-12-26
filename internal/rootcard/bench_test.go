@@ -2,11 +2,13 @@ package rootcard
 
 import (
 	"context"
+	"crypto/x509"
 	"errors"
 	"log/slog"
 	"testing"
 	"time"
 
+	vendortest "atoom.id/key/pivattest/attesttest"
 	"atoom.id/key/pivattest/pivtest"
 	"atoom.id/key/purpose"
 	"atoom.id/key/yubikey"
@@ -32,16 +34,15 @@ var (
 	factory = []byte(pivtest.DefaultPUK)
 )
 
-// bench is one simulated card, with the maker that reissues its attestations so that ritueel's own check can read
-// them (see TestTheSimulatedTokenHasNoPathLength). No test of this package reaches a device of the machine.
+// bench is one simulated card. ritueel's own check reads its attestations, against the maker of the simulation. No
+// test of this package reaches a device of the machine.
 type bench struct {
 	t     *testing.T
 	sim   *yubikeytest.Sim
-	maker *attesttest.Maker
 	allow func(context.Context, yubikey.CardCall) error
 	now   time.Time
 	step  time.Duration            // what the clock moves at each reading
-	claim func(s *attesttest.Slot) // changes what an attestation states
+	claim func(s *attesttest.Slot) // when set, the attestation is forged, with what this changes
 	after func()                   // runs when the driver has started, before the card is read
 	edit  func(o *Options)         // changes the options of the next Open
 }
@@ -56,13 +57,19 @@ func unadopted() pivtest.Options { return pivtest.Options{PIN: string(pin)} }
 
 func newBench(t *testing.T, card pivtest.Options) *bench {
 	t.Helper()
-	b := &bench{t: t, maker: attesttest.NewMaker(t, attesttest.MakerOptions{TokenECDSA: true}), step: time.Second}
-	b.now = b.maker.Now()
+	return newShapedBench(t, card, nil)
+}
+
+// newShapedBench is newBench with the shape of the card's attestation certificate (nil: as a real card's).
+func newShapedBench(t *testing.T, card pivtest.Options, f9 *vendortest.F9Options) *bench {
+	t.Helper()
+	// The certificates of the simulated maker are valid around the clock of the machine.
+	b := &bench{t: t, now: time.Now(), step: time.Second}
 	decl, err := port.CardPurpose(2)
 	if err != nil {
 		t.Fatal(err)
 	}
-	b.sim = yubikeytest.New(t, yubikeytest.Options{Card: card, Service: &yubikey.Options{
+	b.sim = yubikeytest.New(t, yubikeytest.Options{Card: card, F9: f9, Service: &yubikey.Options{
 		Serial: serial, Purposes: []purpose.Declaration{decl}, Logger: slog.New(slog.DiscardHandler),
 		Card: &yubikey.CardOptions{StartWithRefusedKeys: true, Allow: func(ctx context.Context, c yubikey.CardCall) error {
 			return b.allow(ctx, c)
@@ -82,8 +89,7 @@ func (b *bench) options(job Job) Options {
 			}
 			return svc, nil
 		},
-		attest:      b.reissue,
-		placeholder: placeholderForTest,
+		attest: b.chain,
 		now: func() time.Time {
 			b.now = b.now.Add(b.step)
 			return b.now
@@ -126,10 +132,45 @@ func (b *bench) spendPUK(left int) {
 	}
 }
 
-// reissue signs what the simulated card states of a key with the maker of this repository's tests.
-func (b *bench) reissue(leaf, _ []byte) ([]byte, []byte, *attest.Bundle, error) {
-	l, token := b.maker.Restate(b.t, leaf, b.claim)
-	return l, token, b.maker.Bundle(b.t), nil
+// chain is the card's own attestation, against the maker that this simulation alone trusts. With a claim, a forged
+// one takes its place.
+func (b *bench) chain(leaf, signer []byte) ([]byte, []byte, *attest.Bundle, error) {
+	if b.claim != nil {
+		return b.forge(leaf)
+	}
+	v := b.sim.Vendor()
+	spec := attest.BundleSpec{Version: "simulated", Roots: [][]byte{v.Root.Raw}}
+	for _, c := range v.Intermediates {
+		spec.PIVIntermediates = append(spec.PIVIntermediates, c.Raw)
+	}
+	trust, err := attest.NewBundle(spec)
+	return leaf, signer, trust, err
+}
+
+// forge signs what the card states of a key, changed by the claim, with a maker of package attesttest. The simulated
+// card cannot be told to state something else.
+func (b *bench) forge(leaf []byte) ([]byte, []byte, *attest.Bundle, error) {
+	c, err := x509.ParseCertificate(leaf)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	s := attesttest.Slot{Subject: c.Subject.CommonName}
+	for _, e := range c.Extensions {
+		switch {
+		case e.Id.Equal(vendortest.OIDFirmware):
+			s.Firmware = e.Value
+		case e.Id.Equal(vendortest.OIDSerial):
+			s.Serial = e.Value
+		case e.Id.Equal(vendortest.OIDPolicy):
+			s.Policy = e.Value
+		case e.Id.Equal(vendortest.OIDFormFactor):
+			s.Form = e.Value
+		}
+	}
+	b.claim(&s)
+	m := attesttest.NewMaker(b.t, attesttest.MakerOptions{TokenECDSA: true, Now: b.now})
+	forged, token := m.PIVChain(b.t, c.PublicKey, s)
+	return forged, token, m.Bundle(b.t), nil
 }
 
 // received counts the commands of one kind that reached the card.

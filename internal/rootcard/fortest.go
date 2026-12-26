@@ -20,26 +20,6 @@ func ForTest(t testing.TB, o Options, start func(yubikey.Options) (*yubikey.Serv
 		panic("rootcard: ForTest is called in a program that is not a test binary")
 	}
 	t.Helper()
-	o.start, o.attest, o.now, o.placeholder = start, chain, now, placeholderForTest
+	o.start, o.attest, o.now = start, chain, now
 	return o
-}
-
-// placeholderForTest makes a placeholder whose later pieces do not begin with the octet 5C. A certificate is sent in
-// pieces of 255 octets, after 13 octets that name the object, and the simulated card of atoom v0.30.0 reads a later
-// piece that begins so as the write of another object. That is one placeholder in 256.
-func placeholderForTest(slot string, now time.Time) ([]byte, error) {
-	const piece, head, objectList = 255, 13, 0x5C
-	for {
-		der, err := placeholder(slot, now)
-		if err != nil {
-			return nil, err
-		}
-		misread := false
-		for i := piece - head; i < len(der); i += piece {
-			misread = misread || der[i] == objectList
-		}
-		if !misread {
-			return der, nil
-		}
-	}
 }

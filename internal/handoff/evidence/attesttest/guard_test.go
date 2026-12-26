@@ -56,9 +56,7 @@ func TestNoNonTestFileOfTheModuleImportsTheTestSupport(t *testing.T) {
 		seen++
 		rel, _ := filepath.Rel(root, path)
 		looked[filepath.ToSlash(rel)] = true
-		// The simulated root card is test support too: it panics in a program, and only tests import it
-		// (package rootcard, guard_test.go).
-		if importsAttesttest(t, path, nil) && !strings.HasPrefix(filepath.ToSlash(rel), "internal/rootcard/rootcardtest/") {
+		if importsAttesttest(t, path, nil) {
 			t.Errorf("%s imports the test support package %s", rel, attesttestPath)
 			importers++
 		}

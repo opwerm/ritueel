@@ -53,8 +53,6 @@ type Options struct {
 	// the pinned set of the maker.
 	attest func(leaf, signer []byte) ([]byte, []byte, *attest.Bundle, error)
 	now    func() time.Time // nil: the clock of the machine
-	// placeholder makes the certificate of [Card.WritePlaceholder]. nil: the function of that name.
-	placeholder func(slot string, now time.Time) ([]byte, error)
 }
 
 // Card is one open root card, for one row and one job.
@@ -143,9 +141,6 @@ func Open(ctx context.Context, o Options) (*Card, error) {
 	}
 	if o.attest == nil {
 		o.attest = pinned
-	}
-	if o.placeholder == nil {
-		o.placeholder = placeholder
 	}
 	if o.now == nil {
 		o.now = time.Now
