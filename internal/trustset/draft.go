@@ -15,9 +15,13 @@ import (
 
 // Input is what NewDraft needs. Nothing in it is read from the clock, a file or the environment.
 type Input struct {
-	// Sequence is the sequence of the new list: 1 to MaxEarlier + 1, the number of the list before
-	// it plus one.
+	// Sequence is the sequence of the new list: the number of the list before it plus one, at most
+	// MaxEarlier + 1. For a first list it is the next number after those that stand under trust/,
+	// those of closed ceremonies too, so it is 1 or higher.
 	Sequence int64
+	// First says that no trusted list comes before this one: it then has no Previous and no
+	// Earlier. A list is never taken as first by its number.
+	First bool
 	// SignedAt is the ceremony time, in whole seconds.
 	SignedAt time.Time
 	// Roots are the entries of the new list, in any order; the list sorts them.
@@ -31,9 +35,10 @@ type Input struct {
 	// keyring file). It holds exactly the labels of those roots and no other label. For a list
 	// whose roots have no fingerprint it is nil or empty, and the set then has no keyring file.
 	OpenPGPCertificates map[string][]byte
-	// LastRecordSHA256 is the end of the history when the plan was made; empty only for sequence 1.
+	// LastRecordSHA256 is the end of the history when the plan was made. It is empty exactly when no
+	// ceremony record comes before the list, which only a list of sequence 1 can be.
 	LastRecordSHA256 string
-	// Previous is the bytes of the previous root-list.json; nil only for sequence 1.
+	// Previous is the bytes of the previous root-list.json; nil only for a first list.
 	Previous []byte
 	// Earlier is every root list of the bundle before this one, in the order of the hash chain
 	// with the previous one last. The builder does not order them and never reads a name for an

@@ -37,6 +37,7 @@ func crossInput(t testing.TB, xTest, pTest bool, labels ...string) trustset.Inpu
 	t.Helper()
 	in := trustset.Input{
 		Sequence:            1,
+		First:               true,
 		SignedAt:            firstCeremony,
 		Certificates:        map[string][]byte{},
 		OpenPGPCertificates: map[string][]byte{},

@@ -215,11 +215,17 @@ func refuseMainKeyBirthOff(present bool) error {
 	return strictjson.Unmarshal([]byte(`{"main_key_birth":{}}`), &struct{}{}, strictjson.Options{MaxBytes: strictjson.DefaultMaxBytes})
 }
 
-// CheckBirthAttempt holds the attempt of a plan to the form of a birth: it names no root. A reader of the history
-// takes an attempt that names a root for a ceremony of another kind, so such a birth would be forgotten once closed.
+// CheckBirthAttempt holds the attempt of a plan to the form of a birth, of main keys or of a company's root: it names
+// no root. A reader of the history takes an attempt that names a root for a ceremony of another kind, so such a birth
+// would be forgotten once closed.
 func CheckBirthAttempt(a *Attempt, p *Plan) error {
-	if p != nil && p.MainKeyBirth != nil && a.Root != "" {
+	switch {
+	case p == nil || a.Root == "":
+		return nil
+	case p.MainKeyBirth != nil:
 		return formatError("attempt", "root", "is absent in the attempt of a birth of main keys")
+	case p.CompanyBirth != nil:
+		return formatError("attempt", "root", "is absent in the attempt of a company's birth")
 	}
 	return nil
 }

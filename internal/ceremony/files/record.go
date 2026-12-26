@@ -245,6 +245,9 @@ func ReadRecord(data []byte) (*Record, error) {
 		if err := c.mainKeyRecord(data, &r); err != nil {
 			return nil, err
 		}
+		if err := c.companyRecord(data, &r); err != nil {
+			return nil, err
+		}
 	}
 	for _, kind := range []struct {
 		word  string

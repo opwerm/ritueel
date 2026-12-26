@@ -123,7 +123,7 @@ func TestAListThatNamesAnOpenPGPFingerprintIsNotTheListOfAnX509OnlyRoot(t *testi
 		pgpCerts[k.Label] = cert
 	}
 	d, err := trustset.NewDraft(trustset.Input{
-		Sequence: 1, SignedAt: pfClock, Roots: roots, Certificates: certs, OpenPGPCertificates: pgpCerts,
+		Sequence: 1, First: true, SignedAt: pfClock, Roots: roots, Certificates: certs, OpenPGPCertificates: pgpCerts,
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -27,8 +27,9 @@ const (
 // table of "`root.json`" in docs/reference/bundle.md that this version writes: version, label, store,
 // test, created_at, x509_spki_sha256, openpgp_fingerprint, openpgp_created, revocations,
 // removal_sha256 and adopted. The members store_ref, vouched_by and vouches are those of a key that
-// is born on a root card: they are read and written only when the switch of such keys is on (see
-// rootjson_born.go), and are refused as unknown members otherwise.
+// is born on a root card, and store_ref alone that of a company's key on a card: they are read and
+// written only when the switch of such keys is on (see rootjson_born.go), and are refused as unknown
+// members otherwise.
 //
 // [ReadRootJSON] requires version, label, store and created_at, and at least one key: an X.509 pin,
 // or an OpenPGP fingerprint with its creation time. A root key with a primary has revocations, and

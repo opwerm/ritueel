@@ -440,7 +440,7 @@ func (m *x509Maker) signList(ctx context.Context) error {
 	}
 	var set *trustset.Set
 	err := guard("signer", func() error {
-		d, err := trustset.NewDraft(trustset.Input{Sequence: firstTrustSequence, SignedAt: m.plan.Time, Roots: roots, Certificates: m.certs})
+		d, err := trustset.NewDraft(trustset.Input{Sequence: firstTrustSequence, First: true, SignedAt: m.plan.Time, Roots: roots, Certificates: m.certs})
 		if err != nil {
 			return err
 		}

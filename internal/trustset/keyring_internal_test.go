@@ -76,7 +76,7 @@ func newKFixture(t testing.TB) *kFixture {
 	certs := map[string][]byte{"A": f.a.cert.Raw, "B": f.b.cert.Raw}
 	var err error
 	f.d, err = NewDraft(Input{
-		Sequence: 1, SignedAt: iAt,
+		Sequence: 1, First: true, SignedAt: iAt,
 		Roots:               []Root{{Label: "A", X509SPKISHA256: f.a.pin, OpenPGPFingerprint: f.pa.print}, {Label: "B", X509SPKISHA256: f.b.pin, OpenPGPFingerprint: f.pb.print}},
 		Certificates:        certs,
 		OpenPGPCertificates: map[string][]byte{"A": f.pa.cert, "B": f.pb.cert},
@@ -85,7 +85,7 @@ func newKFixture(t testing.TB) *kFixture {
 		t.Fatal(err)
 	}
 	f.bare, err = NewDraft(Input{
-		Sequence: 1, SignedAt: iAt,
+		Sequence: 1, First: true, SignedAt: iAt,
 		Roots:        []Root{{Label: "A", X509SPKISHA256: f.a.pin}, {Label: "B", X509SPKISHA256: f.b.pin}},
 		Certificates: certs,
 	})
@@ -93,7 +93,7 @@ func newKFixture(t testing.TB) *kFixture {
 		t.Fatal(err)
 	}
 	f.onlyA, err = NewDraft(Input{
-		Sequence: 1, SignedAt: iAt,
+		Sequence: 1, First: true, SignedAt: iAt,
 		Roots:               []Root{{Label: "A", X509SPKISHA256: f.a.pin, OpenPGPFingerprint: f.pa.print}},
 		Certificates:        map[string][]byte{"A": f.a.cert.Raw},
 		OpenPGPCertificates: map[string][]byte{"A": f.pa.cert},

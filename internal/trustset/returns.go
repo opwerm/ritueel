@@ -52,24 +52,26 @@ func checkEarlier(earlier []history.RootList) error {
 	return nil
 }
 
-// checkHistory is the check of the count and of the end of the history. Earlier holds one
-// list for each sequence before the new one, so len(Earlier) is Sequence - 1; the last of them holds
-// the same entries as Previous; and Previous is read as a list of sequence Sequence - 1. It returns
-// the list before the new one, nil for a first list. A bundle whose numbers skip is not built until
-// the bundle page says how it is numbered (it says: "Until then the number grows by one"); when it
-// does, this is the one place to change.
+// checkHistory is the check of the count and of the end of the history. A first list, one that the
+// input says has no trusted list before it, has no Previous and no Earlier, at any sequence. For
+// every other list Earlier holds one list for each sequence before the new one, so len(Earlier) is
+// Sequence - 1; the last of them holds the same entries as Previous; and Previous is read as a list
+// of sequence Sequence - 1. It returns the list before the new one, nil for a first list. A bundle
+// whose numbers skip between two trusted lists is not built until the bundle page says how it is
+// numbered (it says: "Until then the number grows by one"); when it does, this is the one place to
+// change.
 func checkHistory(in Input) (*rootlist.List, error) {
 	if err := checkEarlier(in.Earlier); err != nil {
 		return nil, err
 	}
-	if in.Sequence == 1 {
+	if in.First {
 		if in.Previous != nil || len(in.Earlier) != 0 {
 			return nil, fail(ErrParams, "the first list has no list before it")
 		}
 		return nil, nil
 	}
-	if in.Previous == nil || int64(len(in.Earlier)) != in.Sequence-1 {
-		return nil, fail(ErrParams, "a list of sequence %d needs the previous list and %d earlier lists, the root lists of the bundle in the order of the history", in.Sequence, in.Sequence-1)
+	if in.Previous == nil || in.Sequence < 2 || int64(len(in.Earlier)) != in.Sequence-1 {
+		return nil, fail(ErrParams, "a list of sequence %d needs the previous list and %d earlier lists, the root lists of the bundle in the order of the history, or the input says that it is a first list", in.Sequence, in.Sequence-1)
 	}
 	if len(in.Previous) > MaxBytes {
 		return nil, fail(ErrParams, "the previous root-list.json is longer than %d bytes", MaxBytes)

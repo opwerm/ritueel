@@ -40,7 +40,8 @@ type ListSpec struct {
 	SignedAt time.Time
 	// Roots are the active root keys, in any order; the list writes them in label order.
 	Roots []Root
-	// LastRecordSHA256 is 64 lower-case hexadecimal digits, and empty exactly when Sequence is 1.
+	// LastRecordSHA256 is 64 lower-case hexadecimal digits, and empty only when no ceremony record
+	// comes before the list, which only a list of Sequence 1 can be.
 	LastRecordSHA256 string
 	// Removals may be empty; the list writes them in label order.
 	Removals []Removal
@@ -77,8 +78,8 @@ type listDoc struct {
 // that is not A to Z, a label or a pin twice, a pin or a fingerprint of the wrong form, a digest of
 // the wrong form, an empty authorisation, a pin twice in removals), a label twice in removals, a
 // pin that stands in roots and in removals, a SignedAt that is the zero time, a fingerprint twice,
-// entries of which some have a fingerprint and some have none, a last_record_sha256 given in the
-// first list or missing in a later one, a SignedAt with a fraction of a second or outside the
+// entries of which some have a fingerprint and some have none, a last_record_sha256 missing at a
+// sequence above 1, a SignedAt with a fraction of a second or outside the
 // years 1 to 9999, an expires_at that would pass the year 9999, more than MaxRoots removals, and
 // an output over MaxBytes. The bytes are read back with rootlist.ParseList and must give the spec
 // again; nothing is returned otherwise. It judges no signature and no authorisation. Every error
@@ -237,16 +238,15 @@ func checkRoots(roots []Root) error {
 // has an OpenPGP root") and record 0006, rule 17 to the key; no vector has a mixed list.
 const mixedFingerprints = true
 
-// checkAnchor takes last_record_sha256: absent exactly in the first list.
+// checkAnchor takes last_record_sha256: it is there exactly when a ceremony record comes before the
+// list. Before a list of sequence 1 there may be one or none, so the caller says it; before every
+// later number there is one.
 func checkAnchor(sequence int64, anchor string) error {
-	if sequence == 1 {
-		if anchor != "" {
-			return fail(ErrParams, "the first list has no last_record_sha256")
-		}
+	if sequence == 1 && anchor == "" {
 		return nil
 	}
 	if !isLowerHex(anchor, 64) {
-		return fail(ErrParams, "last_record_sha256 is required after the first list and is 64 lower-case hexadecimal digits")
+		return fail(ErrParams, "last_record_sha256 is required after sequence 1 and is 64 lower-case hexadecimal digits")
 	}
 	return nil
 }

@@ -86,6 +86,8 @@ type Plan struct {
 	CardSecretsAnswer *CardSecretsAnswerPlan `json:"card_secrets_answer,omitempty"`
 	// MainKeyBirth is only in the plan of the birth of main keys on root cards.
 	MainKeyBirth *MainKeyBirthPlan `json:"main_key_birth,omitempty"`
+	// CompanyBirth is only in the plan of the birth of a company's root on two root cards.
+	CompanyBirth *CompanyBirthPlan `json:"company_birth,omitempty"`
 	// TrustSequence is a pointer so that a missing member is told from a zero. It is nil only in the
 	// plan of a set-up, in the plan of a load, in the plan of the adoption of a root card and in the plan of an answer.
 	TrustSequence *int64 `json:"trust_sequence,omitempty"`
@@ -120,11 +122,16 @@ func ReadPlan(data []byte) (*Plan, error) {
 	if err := refuseCardSecretsAnswerOff(p.CardSecretsAnswer != nil); err != nil {
 		return nil, err
 	}
+	if err := refuseCompanyBirthOff(p.CompanyBirth != nil); err != nil {
+		return nil, err
+	}
 	var shape func([]byte, *Plan) error
 	switch {
 	// The answer comes first: its rules refuse the member of every other kind.
 	case p.CardSecretsAnswer != nil || (wanted.CardBornKeys() && holdsChange(p.Applies, ChangeAnswerCardSecrets)):
 		shape = c.cardSecretsAnswerPlan
+	case p.CompanyBirth != nil || (wanted.CardBornKeys() && holdsChange(p.Applies, ChangeMakeCompanyKey)):
+		shape = c.companyPlan
 	case p.MainKeyBirth != nil || (wanted.CardBornKeys() && holdsChange(p.Applies, ChangeMakeMainKey)):
 		shape = c.mainKeyPlan
 	case p.CardAdoption != nil || (wanted.CardBornKeys() && holdsChange(p.Applies, ChangeAdoptCard)):

@@ -119,7 +119,7 @@ func (c checker) cardSecretsAnswerPlan(data []byte, p *Plan) error {
 	}
 	if err := c.refuseMembers(data, "is absent in the plan of an answer to a request for card secrets",
 		"trust_sequence", "base_sequence", "root", "root_reason", "signatures", "births", "touches", "requests", "adoption", "bindings",
-		"card_setup", "encryption_key", "card_load", "card_adoption", "main_key_birth"); err != nil {
+		"card_setup", "encryption_key", "card_load", "card_adoption", "main_key_birth", "company_birth"); err != nil {
 		return err
 	}
 	if err := c.answerSerial(a.Serial); err != nil {

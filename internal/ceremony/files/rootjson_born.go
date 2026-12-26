@@ -11,6 +11,9 @@ import (
 // A key that is born on a root card is a person's main key that the card makes (record 0008, rules 19 to 22). Its
 // root.json has the store piv, an OpenPGP primary and no X.509 key, and says the card and the row of the key, the
 // key that certified it and the digest of the vouch file. Its attestation files stand beside it.
+//
+// A company's key on a card (record 0003, rule 3) says the card and the row too, and has no vouching member: it has
+// the X.509 key, the OpenPGP primary and the removal authorisation.
 
 // readBornCardKeys is the switch of the root.json of a key that is born on a root card, which only tests turn on.
 // With it off, the members store_ref, vouched_by and vouches are unknown members, and are not written.
@@ -52,9 +55,75 @@ type Vouches struct {
 	OpenPGPSHA256 string `json:"openpgp_sha256"`
 }
 
-// Born reports whether the root.json is of a key that is born on a root card. It is false when the switch is off.
+// Born reports whether the root.json is of a person's main key that is born on a root card. It is false when the
+// switch is off.
 func (r *RootJSON) Born() bool {
-	return bornOn() && r != nil && (r.StoreRef != nil || r.VouchedBy != "" || r.Vouches != nil)
+	return bornOn() && r != nil && (r.VouchedBy != "" || r.Vouches != nil)
+}
+
+// CompanyOnCard reports whether the root.json is of a company's key that lives on a root card: it says the card, and no
+// key vouched for it. It is false when the switch is off.
+func (r *RootJSON) CompanyOnCard() bool {
+	return bornOn() && r != nil && r.StoreRef != nil && !r.Born()
+}
+
+// validateCompanyOnCard holds a company's key on a card to its one shape: an X.509 key with its removal
+// authorisation and an OpenPGP primary, in a row of the company.
+func (r *RootJSON) validateCompanyOnCard(c checker) error {
+	switch {
+	case r.Store != StorePIV:
+		return formatError(c.what, "store", "is piv for a key that lives on a root card")
+	case r.X509SPKISHA256 == "":
+		return c.missing("x509_spki_sha256")
+	case r.OpenPGPFingerprint == "":
+		return c.missing("openpgp_fingerprint")
+	case r.RemovalSHA256 == "":
+		return c.missing("removal_sha256")
+	case r.Adopted:
+		return formatError(c.what, "adopted", "is absent for a key that lives on a card")
+	case wanted.SerialKey(r.StoreRef.Serial) == "":
+		return formatError(c.what, "store_ref.serial", "is not a serial of 1 to %d digits", wanted.MaxSerialDigits)
+	case r.StoreRef.Row < companyFirstRow || r.StoreRef.Row > lastKeyRow:
+		return formatError(c.what, "store_ref.row", "is not a row from %d to %d: row 2 is that of an adoption", companyFirstRow, lastKeyRow)
+	}
+	return nil
+}
+
+// CompanyAttestationPaths are the paths of the attestation files of a company's key on a card: the certificates of the
+// slots of its X.509 key and of its OpenPGP primary, that of its recovery key when recovery is true, the certificate of
+// the card and what ritueel read. It is nil for another root.json.
+func CompanyAttestationPaths(r *RootJSON, recovery bool) []string {
+	if !r.CompanyOnCard() {
+		return nil
+	}
+	row := RootCardSlots(r.StoreRef.Row)
+	if row == nil {
+		return nil
+	}
+	dir := "roots/" + r.Label + "/attestation/"
+	out := []string{dir + "slot-" + row[0] + ".pem", dir + "slot-" + row[1] + ".pem"}
+	if recovery {
+		out = append(out, dir+"slot-"+row[3]+".pem")
+	}
+	return append(out, dir+"card.pem", dir+"result.json")
+}
+
+// CheckCompanyArtifacts refuses a company's key on a card whose record does not list each of its attestation files. The
+// attestation of the recovery key is there exactly when the record lists the recovery file of the label.
+func CheckCompanyArtifacts(r *RootJSON, artifacts []FileRef) error {
+	if !r.CompanyOnCard() {
+		return nil
+	}
+	recovery := lists(artifacts, companyRecovery(r.Label))
+	for _, p := range CompanyAttestationPaths(r, recovery) {
+		if !lists(artifacts, p) {
+			return formatError("ceremony record", "artifacts", "does not list %s, an attestation file of a company's key on a card", p)
+		}
+	}
+	if row := RootCardSlots(r.StoreRef.Row); !recovery && row != nil && lists(artifacts, "roots/"+r.Label+"/attestation/slot-"+row[3]+".pem") {
+		return formatError("ceremony record", "artifacts", "lists the attestation of a recovery key of %s and no recovery file", r.Label)
+	}
+	return nil
 }
 
 func (r *RootJSON) validateBorn(c checker) error {
@@ -63,6 +132,9 @@ func (r *RootJSON) validateBorn(c checker) error {
 			return formatError(c.what, "store_ref", "store_ref, vouched_by and vouches are not written by this version")
 		}
 		return nil
+	}
+	if r.CompanyOnCard() {
+		return r.validateCompanyOnCard(c)
 	}
 	if !r.Born() {
 		return nil

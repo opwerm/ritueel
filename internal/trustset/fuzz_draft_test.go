@@ -92,7 +92,7 @@ func lawsOfDraft(t *testing.T, in trustset.Input, d *trustset.Draft, err error) 
 	if k := d.Kind(); k < trustset.KindFirst || k > trustset.KindRevoke {
 		t.Fatalf("kind %d", int(k))
 	}
-	if (d.Kind() == trustset.KindFirst) != (in.Sequence == 1) {
+	if (d.Kind() == trustset.KindFirst) != in.First {
 		t.Fatalf("kind %v at sequence %d", d.Kind(), in.Sequence)
 	}
 	// The name is the name of the list, and a set of the same input has it too.
@@ -269,7 +269,7 @@ func FuzzDraftInput(f *testing.F) {
 		}
 		var masks []byte
 		if len(prevLabels) == 0 {
-			in.Sequence = 1
+			in.Sequence, in.First = 1, true
 		} else {
 			masks = slices.Clone(data[4:])
 			in.Sequence = int64(len(masks)) + 1
@@ -363,7 +363,7 @@ func FuzzDraftCertificate(f *testing.F) {
 	f.Fuzz(func(t *testing.T, der []byte) {
 		a := newRoot(t, "A", true)
 		in := trustset.Input{
-			Sequence: 1, SignedAt: firstCeremony,
+			Sequence: 1, First: true, SignedAt: firstCeremony,
 			Roots:        []trustset.Root{a.entry(true)},
 			Certificates: map[string][]byte{"A": der},
 		}

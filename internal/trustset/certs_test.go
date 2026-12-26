@@ -65,6 +65,7 @@ func TestRealRootsMakeAList(t *testing.T) {
 	a, b := newRoot(t, "A", false), newRoot(t, "B", false)
 	in := trustset.Input{
 		Sequence:     1,
+		First:        true,
 		SignedAt:     firstCeremony,
 		Roots:        []trustset.Root{a.entry(true), b.entry(true)},
 		Certificates: map[string][]byte{"A": a.DER, "B": b.DER},

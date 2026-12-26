@@ -182,7 +182,7 @@ func TestSequenceTimeAndAnchor(t *testing.T) {
 		{"half a second", func(in *trustset.Input) { in.SignedAt = in.SignedAt.Add(500 * time.Millisecond) }, "fraction"},
 		{"year 0", func(in *trustset.Input) { in.SignedAt = time.Date(0, 6, 1, 0, 0, 0, 0, time.UTC) }, "years 1 to 9999"},
 		{"year 9999", func(in *trustset.Input) { in.SignedAt = time.Date(9999, 6, 1, 0, 0, 0, 0, time.UTC) }, "years 1 to 9999"},
-		{"first list with an anchor", func(in *trustset.Input) { in.LastRecordSHA256 = hexOf("x") }, "no last_record_sha256"},
+		{"first list with a bad anchor", func(in *trustset.Input) { in.LastRecordSHA256 = "x" }, "last_record_sha256 is required"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := newChain(t)

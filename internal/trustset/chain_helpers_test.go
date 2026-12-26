@@ -106,6 +106,7 @@ func (c *chain) input(n next) trustset.Input {
 		Departures:   slices.Clone(n.deps),
 	}
 	in.OpenPGPCertificates = certificatesOfRoots(in.Roots)
+	in.First = seq == 1
 	if seq > 1 {
 		in.LastRecordSHA256 = lastRecord(int(seq))
 		in.Previous = c.links[len(c.links)-1].set.ListJSON()

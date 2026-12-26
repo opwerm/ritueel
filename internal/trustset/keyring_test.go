@@ -526,7 +526,7 @@ func TestKeyringSetsOfOneDraftAreEqual(t *testing.T) {
 func TestNoFingerprintBytesAreThoseOfBefore(t *testing.T) {
 	m := loadVectors(t)
 	in := trustset.Input{
-		Sequence: 1, SignedAt: firstCeremony,
+		Sequence: 1, First: true, SignedAt: firstCeremony,
 		Roots: []trustset.Root{
 			{Label: "A", X509SPKISHA256: pinOfVector(t, m, "A")},
 			{Label: "B", X509SPKISHA256: pinOfVector(t, m, "B")},

@@ -62,6 +62,7 @@ func goldenInput(t testing.TB, family string, second, withPrimaries bool) trusts
 	}
 	in := trustset.Input{
 		Sequence:     1,
+		First:        true,
 		SignedAt:     firstCeremony,
 		Certificates: map[string][]byte{},
 	}
@@ -84,7 +85,7 @@ func goldenInput(t testing.TB, family string, second, withPrimaries bool) trusts
 		earlier = append(earlier, root)
 	}
 	if second {
-		in.Sequence = 2
+		in.Sequence, in.First = 2, false
 		in.SignedAt = firstCeremony.Add(time.Hour)
 		in.LastRecordSHA256 = lastRecord(2)
 		in.Previous = goldenFile(t, family, "first-root-list.json")

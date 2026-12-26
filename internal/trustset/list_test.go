@@ -262,7 +262,6 @@ func TestMarshalListRefusals(t *testing.T) {
 		"last_record_sha256 of 65 digits":                     "last_record_sha256 is required",
 		"last_record_sha256 in upper case":                    "last_record_sha256 is required",
 		"a later list without last_record_sha256":             "last_record_sha256 is required",
-		"the first list with last_record_sha256":              "the first list has no last_record_sha256",
 		"an empty authorisation":                              "the authorisation is empty",
 		"a pin twice in removals":                             "removal D: the pin appears twice",
 		"a removal label a":                                   "removal 0: the label is not one upper-case letter",
@@ -330,7 +329,6 @@ func TestMarshalListRefusals(t *testing.T) {
 		{"last_record_sha256 of 65 digits", bad(func(s *trustset.ListSpec) { s.LastRecordSHA256 += "0" })},
 		{"last_record_sha256 in upper case", bad(func(s *trustset.ListSpec) { s.LastRecordSHA256 = strings.ToUpper(s.LastRecordSHA256) })},
 		{"a later list without last_record_sha256", bad(func(s *trustset.ListSpec) { s.LastRecordSHA256 = "" })},
-		{"the first list with last_record_sha256", bad(func(s *trustset.ListSpec) { s.Sequence = 1 })},
 		{"an empty authorisation", bad(func(s *trustset.ListSpec) { s.Removals = []trustset.Removal{removalOf("C", pin("C"), "")} })},
 		{"a pin twice in removals", bad(func(s *trustset.ListSpec) {
 			s.Removals = []trustset.Removal{removalOf("C", pin("C"), "a.b.c"), removalOf("D", pin("C"), "a.b.c")}
