@@ -122,7 +122,8 @@ type setKey struct {
 // standby that the published key vouched for. The name of the folder is that of the published key's certificate;
 // each certificate is one that its primary signed, with no certification of another key but those that a vouch file
 // of it holds, placed as [openpgp.MergeCertifications] places them; a born key has the vouch files by the adopted
-// key and by the key that its root.json names, and holds their certifications. A vouch file may be read after a key
+// key and by the key that its root.json names, and holds their certifications. Only a standby that another key than
+// the adopted one vouched for may lack the adopted key's vouch file, and only when that key's certificate is revoked. A vouch file may be read after a key
 // or a user ID of it is revoked. The digest that root.json names is a matter of the chain of records, and the caller
 // holds it: see [Several.Vouches].
 func JudgeSeveral(dir string, ents, vouches []fs.DirEntry, read func(name string) ([]byte, error), sequence int64, listed map[string]string, keys []MainKey) (*Several, error) {
@@ -445,6 +446,11 @@ func (k *setKey) embedded(byLabel map[string]*setKey, vouches map[string]Vouch) 
 	}
 	for _, s := range signers {
 		if _, ok := vouches[VouchName(k.Label, s.key.Label)]; !ok {
+			// A revoked adopted key certifies nothing, so a standby born after that has no vouch of it. The revocation
+			// is one that verified. The vouch of the key that root.json names is always needed.
+			if s.key == adopted && k.VouchedBy != adopted.Label && adopted.key.Primary.Revoked {
+				continue
+			}
 			return refuse(VouchesDir, nil, "has no vouch file of the key "+k.Label+" by "+s.what)
 		}
 		for _, c := range k.certs {

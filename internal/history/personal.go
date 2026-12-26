@@ -191,10 +191,12 @@ func (ck *checker) personalContinuity() error {
 		ck.holdRevokes(s.name, base, before, certs, vouches, ck.setVouches[s.name])
 		ck.holdNewRevocations(s.name, before, certs)
 		passed = append(passed, placedCerts{s.place, certs})
+		prior := base // the set before, for the births
 		base = s.name
 		ck.vouchContinuity(s.name, vouches, ck.setVouches[s.name])
 		ck.revokedIssuers(s.name, vouches, ck.setVouches[s.name])
 		ck.bornKeys(s.name, s.place, certs, seen)
+		ck.holdBirths(s.name, prior, s.place, before, certs, vouches, ck.setVouches[s.name])
 		before, vouches = certs, ck.setVouches[s.name]
 	}
 	return ck.closedSetRevocations(passed)
