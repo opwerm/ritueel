@@ -4,7 +4,7 @@ Instructions for AI agents working in this repository. People follow the same ru
 
 ## What this is
 
-ritueel teaches how to keep a private root and an OpenPGP primary key for years, and its command-line program plans and records each use of such a key. A person is present each time, and the work is offline and rare. It is not an online service: it issues no everyday certificates and stores no secrets. What works today is in the status note of the [README](README.md).
+ritueel teaches how to keep a private root and an OpenPGP primary key for years. It is a command-line program that plans, carries out and records each use of a root key: the root of a private certificate authority, or an OpenPGP primary key. A person is present each time, and the work is rare. It is not a running service: it issues no everyday certificates and stores no secrets. What works today is in the status note of the [README](README.md).
 
 ## Neighbours
 
