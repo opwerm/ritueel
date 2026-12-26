@@ -23,7 +23,7 @@ import (
 )
 
 const (
-	rsPIN    = "481516"
+	rsPIN    = "48151623"
 	rsSerial = 101
 )
 

@@ -24,7 +24,8 @@ import (
 // is made for the test and journals in memory.
 
 var (
-	mmkPINs = [][]byte{[]byte("481516"), []byte("234267")}
+	// Eight digits: six are found by chance in a digest, about once in 20,000 runs.
+	mmkPINs = [][]byte{[]byte("48151623"), []byte("23426742")}
 	mmkKeys = [][]byte{bytes.Repeat([]byte{0x5a, 0x17, 0xc3}, 8), bytes.Repeat([]byte{0x2e, 0x99, 0x04}, 8)}
 )
 
@@ -272,8 +273,9 @@ func (r *mmkRun) make() (*ceremony.MainKeyMade, error) {
 	fmt.Fprintf(&said, "%v %+v %q %q %v %q", err, made, r.births.lines, r.sigs.lines, r.touches, r.log)
 	for _, secret := range slices.Concat(mmkPINs, mmkKeys) {
 		for _, form := range []string{string(secret), hex.EncodeToString(secret), fmt.Sprintf("%d", secret)} {
-			if strings.Contains(said.String(), form) {
-				r.t.Errorf("a secret is in an output: %s", said.String())
+			if at := strings.Index(said.String(), form); at >= 0 {
+				text := said.String()
+				r.t.Errorf("a secret is in an output, as %q in %q", form, text[max(0, at-40):min(len(text), at+len(form)+40)])
 			}
 		}
 	}
