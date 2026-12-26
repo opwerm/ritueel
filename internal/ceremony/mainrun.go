@@ -120,7 +120,11 @@ func (s *mainRun) probeRevocations() error {
 	}
 	name := "ritueel-write-probe-" + hex.EncodeToString(random)
 	data := bytes.Repeat([]byte{'p'}, probeSize)
-	before := s.temporaries()
+	// one that stands already is never removed: it may hold a revocation of an earlier birth
+	before, listed := s.temporaries()
+	if !listed {
+		return refuse("the revocation folder cannot be listed")
+	}
 	// a writer of its own over the judged folder: a writer stops at its first failure
 	w := &fsx.Writer{FS: s.revocations.FS}
 	err := w.WriteFile(name, data, revocationMode)
@@ -138,31 +142,32 @@ func (s *mainRun) probeRevocations() error {
 			"give a folder on a disk of your own, with free space", probeSize)
 		// the writer leaves its temporary file, which is of the test and holds nothing
 		var left []string
-		for _, n := range s.temporaries() {
+		now, _ := s.temporaries()
+		for _, n := range now {
 			if !slices.Contains(before, n) && removeProbe(filepath.Join(s.revPath, n)) != nil {
 				left = append(left, n)
 			}
 		}
 		if len(left) > 0 {
-			why += "; the test left these files there, which cannot be removed and hold nothing secret: " + strings.Join(left, " ")
+			why += "; the test left these files there, which cannot be removed and hold nothing secret: " + jsonset.EscapeExact(strings.Join(left, " "))
 		}
 		return refuse(why)
 	}
 	return nil
 }
 
-// temporaries are the names of the temporary files in the revocation folder.
-func (s *mainRun) temporaries() (names []string) {
+// temporaries are the names of the temporary files in the revocation folder, and false when it cannot be listed.
+func (s *mainRun) temporaries() (names []string, listed bool) {
 	ents, err := s.revocations.FS.ReadDir()
 	if err != nil {
-		return nil
+		return nil, false
 	}
 	for _, e := range ents {
 		if strings.HasPrefix(e.Name(), fsx.TempPrefix) {
-			names = append(names, jsonset.EscapeExact(e.Name()))
+			names = append(names, e.Name())
 		}
 	}
-	return names
+	return names, true
 }
 
 // planned is a refusal of the second judgement and of what follows it before the attempt. In the direct form the plan
