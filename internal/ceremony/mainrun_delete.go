@@ -20,6 +20,17 @@ import (
 // born. Both cards are looked at and the person confirms before the first delete. A key that a completed ceremony
 // names is never deleted, whatever a closing record says. Each delete gets a line of the journal of births.
 
+// slotTarget is one slot of a root card that a birth makes a key in: the label, card and serial number of the new key,
+// and the key that a closed birth of this bundle may have left there, nil when none lists the slot.
+type slotTarget struct {
+	Label, Card, Serial, Slot string
+	HalfBorn                  *files.HalfBornKey
+}
+
+func targetOf(k files.MainKeyPlan) slotTarget {
+	return slotTarget{Label: k.Label, Card: k.Card, Serial: k.Serial, Slot: k.Slot, HalfBorn: k.HalfBorn}
+}
+
 // MainKeyHalfBorn is a key of a stopped birth that is about to be deleted, as the person sees it.
 type MainKeyHalfBorn struct {
 	// Label is the label that the key had in the stopped birth, and Card, Serial and Slot where it is.
@@ -86,39 +97,50 @@ func (s *mainRun) judgeHalfBorn(fsys fsx.FS, st *history.State, facts *personals
 
 // lookAtHalfBorn holds what the slot of one card holds to what the plan deletes there. It reads only.
 func (s *mainRun) lookAtHalfBorn(card MainKeyBirthCard, i int, slot rootcard.SlotState) error {
-	k := s.birth.Keys[i]
-	h := k.HalfBorn
+	t := targetOf(s.birth.Keys[i])
 	s.old.doomed[i], s.old.ask[i] = nil, nil
-	if h == nil {
-		return nil
+	doomed, shown, err := s.lookAtSlot(card, t, slot, s.old.named, s.old.digests)
+	if err != nil {
+		return err
 	}
-	name, at := jsonset.EscapeExact(k.Card), jsonset.EscapeExact(k.Slot)
-	if slot.Key == rootcard.No {
-		s.console.Err("slot %s of the root card %s holds no key: there is nothing to delete there", at, name)
+	if t.HalfBorn != nil && doomed == nil {
 		s.skipped++
-		return nil
 	}
-	refuse := func(why string) error {
-		return refused(ReasonSlotOccupied, "slot %s of the root card %s holds %s; nothing is deleted on either card and no card was changed", at, name, why)
+	s.old.doomed[i], s.old.ask[i] = doomed, shown
+	return nil
+}
+
+// lookAtSlot returns the public key to delete in the slot of the target and what the person is shown of it, both nil
+// when there is nothing to delete. named and digests are the keys that completed ceremonies of the bundle name.
+func (r *run) lookAtSlot(card MainKeyBirthCard, t slotTarget, slot rootcard.SlotState, named [][]byte, digests map[string]bool) ([]byte, *MainKeyHalfBorn, error) {
+	h := t.HalfBorn
+	if h == nil {
+		return nil, nil, nil
+	}
+	name, at := jsonset.EscapeExact(t.Card), jsonset.EscapeExact(t.Slot)
+	if slot.Key == rootcard.No {
+		r.console.Err("slot %s of the root card %s holds no key: there is nothing to delete there", at, name)
+		return nil, nil, nil
+	}
+	refuse := func(why string) ([]byte, *MainKeyHalfBorn, error) {
+		return nil, nil, refused(ReasonSlotOccupied, "slot %s of the root card %s holds %s; nothing is deleted on either card and no card was changed", at, name, why)
 	}
 	digest := digestHex(slot.SPKI)
 	switch {
 	case len(slot.SPKI) == 0:
 		return refuse("a key whose public key the card does not give")
-	case s.old.digests[digest] || slices.ContainsFunc(s.old.named, func(k []byte) bool { return bytes.Equal(k, slot.SPKI) }):
+	case digests[digest] || slices.ContainsFunc(named, func(k []byte) bool { return bytes.Equal(k, slot.SPKI) }):
 		return refuse("a key that a completed ceremony of this bundle names")
 	case h.PublicKeySHA256 != "" && h.PublicKeySHA256 != digest:
 		return refuse("another key than the one that the stopped birth made")
 	}
-	if err := guardCard(func() error { return card.CheckAttestation(s.ctx, slot.SPKI) }); err != nil {
+	if err := guardCard(func() error { return card.CheckAttestation(r.ctx, slot.SPKI) }); err != nil {
 		return refuse("a key whose attestation does not show that it was made in this slot of this card, with PIN always and touch always (" + causeText(err) + "); " +
 			"ritueel does not delete it, because the card does not show that it was made there: look at the slot with the maker's tool, " +
 			"and remove the key by hand only when you know what it is, or name another root card in the root file")
 	}
-	s.old.doomed[i] = slices.Clone(slot.SPKI)
-	s.old.ask[i] = &MainKeyHalfBorn{Label: h.Label, Card: k.Card, Serial: k.Serial, Slot: k.Slot, PublicKeySHA256: digest, Recorded: h.PublicKeySHA256 != "",
-		Ceremony: h.Ceremony, Since: sinceOf(h.Ceremony)}
-	return nil
+	return slices.Clone(slot.SPKI), &MainKeyHalfBorn{Label: h.Label, Card: t.Card, Serial: t.Serial, Slot: t.Slot, PublicKeySHA256: digest,
+		Recorded: h.PublicKeySHA256 != "", Ceremony: h.Ceremony, Since: sinceOf(h.Ceremony)}, nil
 }
 
 // confirmDeletes shows each key that is to be deleted and asks for the word delete, once for all of them.
@@ -129,28 +151,38 @@ func (s *mainRun) confirmDeletes() error {
 			keys = append(keys, *k)
 		}
 	}
+	return s.confirmSlotDeletes(keys, s.in.MainKeys.Prompts)
+}
+
+// deletePrompt asks for the word that deletes the keys, as [MainKeyPrompts.Deletes] does.
+type deletePrompt interface {
+	Deletes(ctx context.Context, keys []MainKeyHalfBorn) ([]byte, error)
+}
+
+// confirmSlotDeletes shows the keys and holds what the person types to [DeleteAnswer]. With no key it asks nothing.
+func (r *run) confirmSlotDeletes(keys []MainKeyHalfBorn, prompt deletePrompt) error {
 	if len(keys) == 0 {
 		return nil
 	}
 	esc := jsonset.EscapeExact
-	s.console.Err("before the new keys, these keys of a stopped birth are deleted:")
+	r.console.Err("before the new keys, these keys of a stopped birth are deleted:")
 	for _, k := range keys {
 		known := "as the stopped birth recorded it"
 		if !k.Recorded {
 			known = "which the stopped birth history/" + esc(k.Ceremony) + " did not record"
 		}
-		s.console.Err("  the key %s on the card %s, serial %s, slot %s, public key SHA-256 %s, %s: its key is lost for good",
+		r.console.Err("  the key %s on the card %s, serial %s, slot %s, public key SHA-256 %s, %s: its key is lost for good",
 			esc(k.Label), esc(k.Card), esc(k.Serial), esc(k.Slot), k.PublicKeySHA256, known)
 	}
 	want := DeleteAnswer(keys)
-	if err := s.checkConsole(); err != nil {
+	if err := r.checkConsole(); err != nil {
 		return err
 	}
 	var typed []byte
-	if err := guardPrompt(func() (e error) { typed, e = s.in.MainKeys.Prompts.Deletes(s.ctx, keys); return e }); err != nil {
-		return s.answered("the confirmation of the delete", err)
+	if err := guardPrompt(func() (e error) { typed, e = prompt.Deletes(r.ctx, keys); return e }); err != nil {
+		return r.answered("the confirmation of the delete", err)
 	}
-	if err := s.ctx.Err(); err != nil {
+	if err := r.ctx.Err(); err != nil {
 		return err
 	}
 	if string(typed) != want {
@@ -193,72 +225,88 @@ func (s *mainRun) deletedSummary() {
 }
 
 // deleteHalfBorn deletes, on both cards, the keys that the run confirmed, after both management keys were proven and
-// before the first new key. A slot that was found empty, of a key that was recorded, gets its line too, so that a
-// later close knows that the key is gone.
+// before the first new key.
 func (m *mainMaker) deleteHalfBorn(ctx context.Context) error {
+	d := slotDeleter{env: m.in.Env, trace: m.in.Trace, about: m.in.About, touch: m.in.Touch, made: m.made}
 	for i, k := range m.keys {
-		p, c := k.plan, m.in.Cards[i]
-		if p.HalfBorn == nil {
-			continue
-		}
-		if c.Doomed == nil {
-			if d := p.HalfBorn.PublicKeySHA256; d != "" {
-				if err := m.deletedLine(p, d); err != nil {
-					return err
-				}
-			}
-			continue
-		}
-		if err := ctx.Err(); err != nil {
+		c := m.in.Cards[i]
+		if err := d.deleteSlot(ctx, targetOf(k.plan), c.Birth, c.Doomed, c.Named, c.ManagementKey); err != nil {
 			return err
-		}
-		if err := m.in.About(MainKeyAct{Label: p.Label}); err != nil {
-			return err
-		}
-		m.touch(k, files.StepDeleteHalfBorn)
-		m.made.DeleteAsked = true
-		m.made.Unknown = "the delete of the key in the slot " + p.Slot + " of the card " + p.Card
-		m.made.DeleteUnknown = &MainKeyBorn{Label: p.HalfBorn.Label, Card: p.Card, Serial: p.Serial, Slot: p.Slot, SPKI: c.Doomed}
-		out, err := c.Birth.DeleteHalfBorn(ctx, p.Slot, c.Doomed, c.Named, c.ManagementKey)
-		if err == nil || out != rootcard.Unknown {
-			m.made.Unknown, m.made.DeleteUnknown = "", nil
-		}
-		if err != nil && out != rootcard.Changed {
-			return err
-		}
-		m.made.Deleted = append(m.made.Deleted, MainKeyBorn{Label: p.HalfBorn.Label, Card: p.Card, Serial: p.Serial, Slot: p.Slot, SPKI: c.Doomed})
-		if lineErr := m.deletedLine(p, digestHex(c.Doomed)); lineErr != nil {
-			return lineErr
-		}
-		if err != nil {
-			return err
-		}
-		state, err := c.Birth.Look(ctx)
-		if err != nil {
-			return err
-		}
-		if at := slices.IndexFunc(state.Slots, func(t rootcard.SlotState) bool { return t.Slot == p.Slot }); at < 0 || state.Slots[at].Key != rootcard.No {
-			return ownf("the slot %s of the root card %s does not say that it is empty after the delete", p.Slot, p.Card)
 		}
 	}
 	return nil
 }
 
+// slotDeleter is what the delete of a key of a stopped birth needs of a run, and what it notes of it.
+type slotDeleter struct {
+	env   Env
+	trace Trace
+	about func(MainKeyAct) error
+	touch func(MainKeyTouch)
+	made  *MainKeyMade
+}
+
+// deleteSlot deletes the confirmed public key doomed in the slot of the target. A slot that was found empty, of a key
+// that was recorded, gets its line too, so that a later close knows that the key is gone.
+func (d slotDeleter) deleteSlot(ctx context.Context, p slotTarget, card MainKeyBirthCard, doomed []byte, named [][]byte, managementKey []byte) error {
+	if p.HalfBorn == nil {
+		return nil
+	}
+	if doomed == nil {
+		if digest := p.HalfBorn.PublicKeySHA256; digest != "" {
+			return d.deletedLine(p, digest)
+		}
+		return nil
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := d.about(MainKeyAct{Label: p.Label}); err != nil {
+		return err
+	}
+	d.touch(MainKeyTouch{Card: p.Card, Serial: p.Serial, Label: p.Label, Step: files.StepDeleteHalfBorn})
+	d.made.DeleteAsked = true
+	d.made.Unknown = "the delete of the key in the slot " + p.Slot + " of the card " + p.Card
+	d.made.DeleteUnknown = &MainKeyBorn{Label: p.HalfBorn.Label, Card: p.Card, Serial: p.Serial, Slot: p.Slot, SPKI: doomed}
+	out, err := card.DeleteHalfBorn(ctx, p.Slot, doomed, named, managementKey)
+	if err == nil || out != rootcard.Unknown {
+		d.made.Unknown, d.made.DeleteUnknown = "", nil
+	}
+	if err != nil && out != rootcard.Changed {
+		return err
+	}
+	d.made.Deleted = append(d.made.Deleted, MainKeyBorn{Label: p.HalfBorn.Label, Card: p.Card, Serial: p.Serial, Slot: p.Slot, SPKI: doomed})
+	if lineErr := d.deletedLine(p, digestHex(doomed)); lineErr != nil {
+		return lineErr
+	}
+	if err != nil {
+		return err
+	}
+	state, err := card.Look(ctx)
+	if err != nil {
+		return err
+	}
+	if at := slices.IndexFunc(state.Slots, func(t rootcard.SlotState) bool { return t.Slot == p.Slot }); at < 0 || state.Slots[at].Key != rootcard.No {
+		return ownf("the slot %s of the root card %s does not say that it is empty after the delete", p.Slot, p.Card)
+	}
+	return nil
+}
+
 // deletedLine writes the line of the journal of births for a key that is gone from a slot. Its label is the one of
-// the new key of that slot, which is one in the plan.
-func (m *mainMaker) deletedLine(p files.MainKeyPlan, digest string) error {
-	at, err := m.in.Env.now()
+// the new key of that slot.
+func (d slotDeleter) deletedLine(p slotTarget, digest string) error {
+	at, err := d.env.now()
 	if err != nil {
 		return err
 	}
 	raw, err := (&files.BirthLine{At: timeText(at), Label: p.Label, Purpose: files.PurposeHalfBornDeleted, Store: files.StorePIV,
 		Place: p.Serial + "/" + p.Slot, PublicKeySHA256: digest}).Canonical()
 	if err == nil {
-		err = m.in.Trace.Births().Append(raw)
+		err = d.trace.Births().Append(raw)
 	}
 	if err != nil {
 		return ownErr(err, "the line of the delete on the card %s was not written: %v", p.Card, err)
 	}
-	m.made.Births.Lines = append(m.made.Births.Lines, raw)
+	d.made.Births.Lines = append(d.made.Births.Lines, raw)
 	return nil
 }
