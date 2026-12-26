@@ -297,7 +297,7 @@ func TestTheMainKeyDeleteLeavesBehindTheKeyOfALostCard(t *testing.T) {
 		t.Fatalf("the next birth: %v\n%s", err, m.console)
 	}
 	m.clean("after the birth without the lost card")
-	if !strings.Contains(m.console.String(), says) || len(m.deletes) != 1 || lost.Received(rootcardtest.DeleteKey) != sent || m.mdDue() {
+	if !strings.Contains(m.console.String(), says) || len(m.deletes) != 1 || lost.Received(rootcardtest.DeleteKey) != sent || !m.mdDue() { // the lost card may still hold its key
 		t.Errorf("%d shown, due %v:\n%s", len(m.deletes), m.mdDue(), m.console)
 	}
 }

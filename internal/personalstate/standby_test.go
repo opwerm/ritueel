@@ -14,7 +14,6 @@ import (
 	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/personalstate"
 	"ritueel.id/ritueel/internal/personalstate/severaltest"
-	"ritueel.id/ritueel/internal/wanted"
 )
 
 // sbRefused holds the read of the bundle to a refusal of the history that says each of the words.
@@ -157,7 +156,7 @@ func TestABirthOfOneKeyThatIsRefused(t *testing.T) {
 			func(b *severaltest.Bundle) { b.AddVouch("C", "B") }, "does not add the vouch files of the new key alone"},
 		"a second key without a birth": {[]string{"C"}, severaltest.Standby{Label: "D", By: "B", Edit: func(r *files.Record) {
 			r.Applied = append(r.Applied, map[string]any{"change": files.ChangeMakeMainKey, "object": "openpgp/E"})
-		}}, nil, "which no birth of one standby made"},
+		}}, nil, "a birth of main keys lists the root.json of each of its keys"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			b := sbBorn(t, "")
@@ -229,7 +228,6 @@ func TestEveryFileOfANewStandbyIsHeld(t *testing.T) {
 }
 
 func TestAStoppedBirthOfAStandbyIsNoState(t *testing.T) {
-	t.Cleanup(wanted.SetCardBornKeys(true)) // the closed plan is read with the one switch only
 	b := sbBorn(t, "C")
 	before := mkState(t, b)
 	b.NewStandby(severaltest.Standby{Label: "D", By: "B", Stopped: true})
@@ -242,9 +240,19 @@ func TestAStoppedBirthOfAStandbyIsNoState(t *testing.T) {
 		t.Errorf("the facts: %v %+v %+v", f.ClosedLabels, f.HalfBorn, st.Closed)
 	}
 
+	// A birth in the same slot of another card leaves the key of the stopped one where it is.
+	b.EditRoot = func(r *files.RootJSON) { r.StoreRef.Serial = "7654321" }
 	b.NewStandby(severaltest.Standby{Label: "E", By: "B"})
 	st = mkState(t, b)
-	if st.StandbyDue() || len(st.Facts.HalfBorn) != 0 || !st.Closed[0].Settled {
-		t.Errorf("after the next birth: %s %+v", tkRoles(st), st.Facts.HalfBorn)
+	if st.StandbyDue() || len(st.Facts.HalfBorn) != 1 || st.Facts.HalfBorn[0].Label != "D" || st.Closed[0].Settled {
+		t.Errorf("after a birth on another card: %s %+v", tkRoles(st), st.Facts.HalfBorn)
+	}
+	// One on that card settles it.
+	b.EditRoot = nil
+	b.RevokeKey("E", openpgp.Compromised)
+	b.NewStandby(severaltest.Standby{Label: "F", By: "B"})
+	st = mkState(t, b)
+	if len(st.Facts.HalfBorn) != 0 || !st.Closed[0].Settled {
+		t.Errorf("after a birth on that card: %+v %+v", st.Facts.HalfBorn, st.Closed)
 	}
 }
