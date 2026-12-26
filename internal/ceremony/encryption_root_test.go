@@ -118,6 +118,18 @@ func (w *rkW) ekHolds(what string, h *suHand) {
 	}
 }
 
+func TestPublishedEncryptionTranscriptNamesTheRootCard(t *testing.T) {
+	w := ekNew(t, nil)
+	p, _, err := w.ekMake(mkPerson())
+	if err != nil {
+		t.Fatalf("the make: %v\n%s", err, w.console)
+	}
+	text := string(w.read("history/" + p.Name + "/transcript.txt"))
+	if !strings.Contains(text, ceremony.CheckedChangeRootCard) || strings.Contains(text, "key file") {
+		t.Errorf("the transcript:\n%s", text)
+	}
+}
+
 func TestPublishedEncryptionIsMadeAndLoadedOnTwoDayCards(t *testing.T) {
 	w := ekNew(t, nil)
 	const second = "day-two"

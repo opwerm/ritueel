@@ -340,6 +340,5 @@ func refusePublishedRun(p *PlanOut) error {
 		return nil
 	}
 	return refused(ReasonPublishedRunNotSupported, "the published key on a root card ends before the new subkey would, so this plan also extends it. "+
-		"This version does not write that extension. Keep using the subkeys that you have until they end. "+
-		"Run apply again with a version of ritueel that extends the published key; nothing was asked and no card was opened")
+		"This version of ritueel does not write that extension; nothing was asked and no card was opened")
 }

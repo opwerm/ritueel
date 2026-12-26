@@ -59,7 +59,7 @@ func ekMake(c *acCase, k *crCard) {
 	if r.code != ExitOK {
 		c.t.Fatalf("the make: (%d, %q)", int(r.code), r.stderr)
 	}
-	for _, want := range []string{"A new passphrase for the backup of the encryption key", "one of its own, not the one of your key file"} {
+	for _, want := range []string{"A new passphrase for the backup of the encryption key", "one of its own: not one that opens another file"} {
 		if !strings.Contains(term.written, want) {
 			c.t.Errorf("the terminal does not say %q: %q", want, term.written)
 		}
@@ -85,7 +85,7 @@ func TestTheMakeAndTheLoadOfAnEncryptionKeyThroughTheCommand(t *testing.T) {
 	if r.code != ExitOK {
 		t.Fatalf("the load: (%d, %q)", int(r.code), r.stderr)
 	}
-	for _, want := range []string{"Passphrase of the backup sealed/encryption/", "not the one of your key file", "Passphrase of the sealed file sealed/cards/"} {
+	for _, want := range []string{"Passphrase of the backup sealed/encryption/", "the one that you typed when it was made", "Passphrase of the sealed file sealed/cards/"} {
 		if !strings.Contains(term.written, want) {
 			t.Errorf("the terminal does not say %q: %q", want, term.written)
 		}

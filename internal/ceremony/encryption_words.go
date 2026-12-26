@@ -106,7 +106,7 @@ func (p *PlanOut) encryptionWords() []string {
 // backupPassphraseWords says which passphrase not to use for a new backup.
 func backupPassphraseWords(signer *files.RootSigner) string {
 	if signer != nil {
-		return "do not use it for anything else"
+		return "do not use one that opens another file"
 	}
 	return "do not use the one of your key file"
 }

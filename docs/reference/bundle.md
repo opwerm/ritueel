@@ -111,7 +111,7 @@ The trust sequence is one integer for the bundle. It grows by one whenever any t
 
 `apply` writes it when it [makes the key](/reference/personal-openpgp/#the-encryption-key). The path is `sealed/encryption/<fingerprint>-<8 characters>.age`: the fingerprint of the subkey and the first characters of the SHA-256 of the file. No file is ever replaced or removed, so the backups of older keys stay.
 
-The file is binary age with one scrypt stanza of work factor 18, at most 16 KiB. It opens with **a passphrase of its own**, not the one of your key file. You type it twice, and the run opens the file with it before anything public is written. No recovery key is printed on paper: whoever loses the passphrase loses this way into the backup.
+The file is binary age with one scrypt stanza of work factor 18, at most 16 KiB. It opens with **a passphrase of its own**: choose one that opens no other file. You type it twice, and the run opens the file with it before anything public is written. No recovery key is printed on paper: whoever loses the passphrase loses this way into the backup.
 
 The content is one JSON object, read strictly:
 

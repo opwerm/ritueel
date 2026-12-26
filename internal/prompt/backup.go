@@ -12,7 +12,7 @@ import (
 
 // newBackupQuestion is the first question of [Source.NewBackupPassphrase].
 const newBackupQuestion = "A new passphrase for the backup of the encryption key (at least %d characters).\n" +
-	"It is one of its own, not the one of your key file. Write it down apart from the bundle: "
+	"Choose one of its own: not one that opens another file. Write it down apart from the bundle: "
 
 // NewBackupPassphrase asks for the passphrase of a new backup, twice, with the echo off. The rules, the errors and the clearing are those of
 // [Source.Passphrase] for a new passphrase: two entries that differ are an [ErrMismatch].
@@ -43,6 +43,6 @@ func (s *Source) NewBackupPassphrase(ctx context.Context) ([]byte, error) {
 // is not held to the rules of a new passphrase: a wrong one does not open the file, and the caller asks again.
 func (s *Source) BackupPassphrase(ctx context.Context, name string) ([]byte, error) {
 	return s.ask(ctx, func(h Hidden) ([]byte, error) {
-		return s.entry(h, software.Import, "Passphrase of the backup "+name+" (its own, not the one of your key file): ")
+		return s.entry(h, software.Import, "Passphrase of the backup "+name+" (the one that you typed when it was made): ")
 	})
 }
