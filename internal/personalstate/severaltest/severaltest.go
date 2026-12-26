@@ -201,6 +201,33 @@ func (b *Bundle) Bind(label, what, name string, at time.Time) {
 	b.apply(change, object, nil, nil)
 }
 
+// Revoke writes a ceremony that revokes the subkeys with the fingerprints under the key with the label, at the time at.
+func (b *Bundle) Revoke(label string, at time.Time, fingerprints ...string) {
+	b.t.Helper()
+	k := b.keys[label]
+	key := b.read(k.own)
+	issuer, err := openpgp.NewAdoptedIssuer(key, k.signer)
+	issuer = must(b, issuer, err)
+	var revocations []*openpgp.SubkeyRevocation
+	for _, fp := range fingerprints {
+		plan, err := openpgp.PlanSubkeyRevocation(key, at, fp, openpgp.Superseded)
+		plan = must(b, plan, err)
+		r, err := openpgp.RevokeAdoptedSubkey(rand.Reader, issuer, plan)
+		revocations = append(revocations, must(b, r, err))
+	}
+	own, err := openpgp.MergeSubkeyRevocations(k.own, revocations...)
+	k.own = must(b, own, err)
+	b.apply(files.ChangeRevokeSubkey, "openpgp/"+label, nil, nil)
+}
+
+// BindAsRevocation is [Bundle.Bind] of a signing subkey in a record whose word says that it revokes: a record that no
+// version of ritueel writes.
+func (b *Bundle) BindAsRevocation(label string, at time.Time) {
+	b.t.Helper()
+	b.keys[label].own, _ = b.bound(label, "sign", at)
+	b.apply(files.ChangeRevokeSubkey, "openpgp/"+label, nil, nil)
+}
+
 // Card is a card that a ceremony writes: the name of its card file and its serial.
 type Card struct{ Name, Serial string }
 

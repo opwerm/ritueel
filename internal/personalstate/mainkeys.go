@@ -233,6 +233,29 @@ func (k *MainKey) missing(now time.Time) []string {
 	return out
 }
 
+// onlyRevokes holds the set of a revocation to the set before it: no certificate of it has a key that the one before
+// did not have. A new subkey in such a set would be bound by no record.
+func onlyRevokes(before, now *personalset.Several) error {
+	const words = "a record says that it only revokes subkeys, and a certificate of its trust set holds a subkey that the set before it does not hold"
+	if before == nil {
+		return fault(StageFiles, nil, "a record revokes subkeys, and no trust set with several keys stands before it")
+	}
+	for _, fp := range slices.Sorted(maps.Keys(now.Certificates)) {
+		was, err := openpgp.KeyMaterials(before.Certificates[fp])
+		if err != nil {
+			return fault(StageFiles, err, words)
+		}
+		is, err := openpgp.KeyMaterials(now.Certificates[fp])
+		if err != nil {
+			return fault(StageFiles, err, words)
+		}
+		if slices.ContainsFunc(is, func(k string) bool { return !slices.Contains(was, k) }) {
+			return fault(StageFiles, nil, words)
+		}
+	}
+	return nil
+}
+
 // severalRecord reports whether a record lists the files of a set with several keys: its vouch files.
 func severalRecord(rec *files.Record) bool {
 	return slices.ContainsFunc(rec.Artifacts, func(a files.FileRef) bool {

@@ -15,13 +15,14 @@ import (
 )
 
 // This file makes the next trust set of a person with several main keys from the present one, after a change of the
-// certificate of the published key. It reads no file and no clock and asks no card. Only the two files of the
-// published key change: each other file of the set, the vouch files too, is the file of the present set.
+// certificate of one key: new subkeys of the published key, or revocations of subkeys of the published or the adopted
+// key. It reads no file and no clock and asks no card. Only the two files of the changed key change: each other file
+// of the set, the vouch files too, is the file of the present set.
 
 // ErrMainSet marks a next trust set that is not made.
 var ErrMainSet = errors.New("ceremony: the next trust set is not made")
 
-// MainSetIn is the present trust set and what changes in the certificate of its published key. The present set is the
+// MainSetIn is the present trust set and what changes in the certificate of one of its keys. The present set is the
 // newest one of the chain of records, with the digests of the record that lists it.
 type MainSetIn struct {
 	// Dir is the folder of the present set, trust/<n>-<8>, and Sequence its trust number.
@@ -33,25 +34,31 @@ type MainSetIn struct {
 	Listed map[string]string
 	// Keys are the main keys that the records of the bundle made or adopted.
 	Keys []personalset.MainKey
-	// Published is the fingerprint of the published key: the one whose certificate changes.
+	// Published is the fingerprint of the published key.
 	Published string
 	// Next is the trust number of the new set, and Closed the highest trust number of a set that a closing record
 	// lists, 0 when there is none.
 	Next, Closed int64
-	// Change is what the certificate of the published key gets.
+	// Change is what the certificate of one key gets.
 	Change MainKeyChange
 }
 
-// MainKeyChange is what one ceremony adds to the certificate of the published key.
+// MainKeyChange is what one ceremony adds to the certificate of one key: bindings or revocations, never both.
 type MainKeyChange struct {
+	// Key is the fingerprint of the key whose certificate changes: "" or that of the published key, or for
+	// revocations that of the adopted key.
+	Key string
 	// Bindings are new subkeys of the published key, in the order that the certificate gets them: to sign or to
 	// authenticate, from [openpgp.BindAdoptedSubkey], and to encrypt, from [openpgp.BindAdoptedEncryptionSubkey].
 	Bindings []*openpgp.AdoptedBinding
+	// Revocations are revocations of subkeys of the key, from [openpgp.RevokeAdoptedSubkey].
+	Revocations []*openpgp.SubkeyRevocation
 }
 
 // MainSet is the next trust set.
 type MainSet struct {
-	// Dir is the folder of the set, and CertificateSHA256 the digest of the new certificate of the published key.
+	// Dir is the folder of the set, and CertificateSHA256 the digest of the certificate of the published key, which
+	// is the one of the present set when the adopted key changes.
 	Dir               string
 	CertificateSHA256 string
 	// Files are all the files of the set, in path order. Each path begins with Dir.
@@ -70,8 +77,9 @@ func noMainSet(format string, args ...any) error {
 
 // NextMainSet makes the next trust set. The present set is judged first, by [personalset.JudgeSeveral], and must hold
 // every main key. The bindings must be of the published key, verify with it, and bring keys that no certificate of the
-// set holds. The new set is judged in the same way before it is returned. It returns no set with an error, and it
-// changes nothing of in. It refuses more than the history check does.
+// set holds. The revocations must be of subkeys of the changed key that are not revoked yet, verify with it and name
+// each subkey once. A standby key is not changed. The new set is judged in the same way before it is returned. It
+// returns no set with an error, and it changes nothing of in. It refuses more than the history check does.
 //
 // The caller gives the newest set of the chain of records, with the digests of its record. Nothing here can tell an
 // older set from the newest one. So the caller judges the planned bundle with the history check before it writes.
@@ -104,8 +112,7 @@ func nextMainSet(in MainSetIn, bindings [][]byte) (*MainSet, error) {
 	if want := max(in.Sequence, in.Closed) + 1; in.Next != want {
 		return nil, noMainSet("the trust number of the new set is %d, and the next one is %d", in.Next, want)
 	}
-	old := judged.Certificates[in.Published]
-	cert, err := addBindings(old, judged.Certificates, in.Published, bindings)
+	changed, cert, err := changeCertificate(in, judged, bindings)
 	if err != nil {
 		return nil, err
 	}
@@ -118,27 +125,55 @@ func nextMainSet(in MainSetIn, bindings [][]byte) (*MainSet, error) {
 		return nil, noMainSet("%w", err)
 	}
 	next := maps.Clone(present)
-	next[in.Published+personalset.CertificateExt] = cert
-	next[in.Published+personalset.ArmouredExt] = armoured
+	next[changed+personalset.CertificateExt] = cert
+	next[changed+personalset.ArmouredExt] = armoured
 	listed := map[string]string{}
 	for name, data := range next {
 		listed[name] = digestHex(data)
 	}
-	name, err := trustset.SetName(in.Next, digestHex(cert))
+	// The folder is named by the certificate of the published key, whichever key changed.
+	published := listed[in.Published+personalset.CertificateExt]
+	name, err := trustset.SetName(in.Next, published)
 	if err != nil {
 		return nil, noMainSet("the set has no name that a trust set can have: %w", err)
 	}
-	out := &MainSet{Dir: trustDir + "/" + name, CertificateSHA256: digestHex(cert)}
+	out := &MainSet{Dir: trustDir + "/" + name, CertificateSHA256: published}
 	if _, err := judgeMainSet(out.Dir, next, in.Next, listed, in.Keys); err != nil {
 		return nil, noMainSet("the new set does not pass the rules of a set with several keys: %w", err)
 	}
-	if err := mainSetKeeps(in.Published, present, next); err != nil {
+	if err := mainSetKeeps(changed, present, next); err != nil {
 		return nil, err
 	}
 	for _, file := range slices.Sorted(maps.Keys(next)) {
 		out.Files = append(out.Files, MainSetFile{Path: out.Dir + "/" + file, SHA256: listed[file], Data: next[file]})
 	}
 	return out, nil
+}
+
+// changeCertificate gives the fingerprint of the key that the change is for, and its new certificate.
+func changeCertificate(in MainSetIn, judged *personalset.Several, bindings [][]byte) (string, []byte, error) {
+	revocations := in.Change.Revocations
+	key := in.Change.Key
+	if key == "" {
+		key = judged.Published
+	}
+	adopted := slices.ContainsFunc(in.Keys, func(k personalset.MainKey) bool { return k.Adopted && k.Fingerprint == key })
+	switch {
+	case key != judged.Published && !adopted:
+		return "", nil, noMainSet("the key that changes is neither the published key nor the adopted one")
+	case len(bindings) > 0 && len(revocations) > 0:
+		return "", nil, noMainSet("one change is bindings or revocations, not both")
+	case len(bindings) > 0 && key != judged.Published:
+		return "", nil, noMainSet("only the published key binds new subkeys")
+	case len(revocations) == 0:
+		cert, err := addBindings(judged.Certificates[key], judged.Certificates, key, bindings)
+		return key, cert, err
+	}
+	cert, err := openpgp.MergeSubkeyRevocations(judged.Certificates[key], revocations...)
+	if err != nil {
+		return "", nil, noMainSet("the revocations are not added: %w", err)
+	}
+	return key, cert, nil
 }
 
 // addBindings puts the bindings at the end of the certificate of the published key, after its subkeys, so that every
@@ -209,9 +244,9 @@ func verifyAdded(cert []byte) error {
 	return nil
 }
 
-// mainSetKeeps holds a new set to the present one: the same files, each one but those of the published key byte for
-// byte, and a certificate of the published key that keeps every packet of the present one in its order.
-func mainSetKeeps(published string, present, next map[string][]byte) error {
+// mainSetKeeps holds a new set to the present one: the same files, each one but those of the changed key byte for
+// byte, and a certificate of that key that keeps every packet of the present one in its order.
+func mainSetKeeps(changed string, present, next map[string][]byte) error {
 	if len(present) != len(next) {
 		return noMainSet("the new set does not hold the files of the present one")
 	}
@@ -220,11 +255,11 @@ func mainSetKeeps(published string, present, next map[string][]byte) error {
 		switch {
 		case !ok:
 			return noMainSet("the new set lacks the file %s", name)
-		case name == published+personalset.CertificateExt:
+		case name == changed+personalset.CertificateExt:
 			if err := openpgp.CertExtends(data, made); err != nil {
 				return noMainSet("%w", err)
 			}
-		case name != published+personalset.ArmouredExt && !bytes.Equal(data, made):
+		case name != changed+personalset.ArmouredExt && !bytes.Equal(data, made):
 			return noMainSet("the new set changes the file %s", name)
 		}
 	}

@@ -38,6 +38,8 @@ type msW struct {
 	labels  map[string]string
 	issuers map[string]*openpgp.AdoptedIssuer // by label, B and C
 	keys    map[string]*openpgp.ForeignKey
+	signers map[string]crypto.Signer
+	made    int // the revocations that were made
 }
 
 func msNew(t *testing.T, userIDs int) *msW {
@@ -49,7 +51,7 @@ func msNew(t *testing.T, userIDs int) *msW {
 	}
 	rec := m.record(p.Name)
 	w := &msW{mrW: m, at: p.Time.Add(time.Minute), birth: p.Name, labels: map[string]string{},
-		issuers: map[string]*openpgp.AdoptedIssuer{}, keys: map[string]*openpgp.ForeignKey{},
+		issuers: map[string]*openpgp.AdoptedIssuer{}, keys: map[string]*openpgp.ForeignKey{}, signers: map[string]crypto.Signer{},
 		in: ceremony.MainSetIn{Dir: done.TrustSet, Sequence: rec.TrustSequence, Next: rec.TrustSequence + 1,
 			Files: map[string][]byte{}, Listed: map[string]string{}}}
 	for _, a := range rec.Artifacts {
@@ -124,7 +126,7 @@ func (w *msW) issuer(r *files.RootJSON, card int) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w.keys[r.Label], w.issuers[r.Label] = key, issuer
+	w.keys[r.Label], w.issuers[r.Label], w.signers[r.Label] = key, issuer, signer
 }
 
 type msDigestSigner struct{ key *ecdsa.PrivateKey }
@@ -236,6 +238,11 @@ func msAfter(in ceremony.MainSetIn, out *ceremony.MainSet) ceremony.MainSetIn {
 // record writes the ceremony that lists the new set, after the record of the ceremony prev.
 func (w *msW) record(prev, name string, out *ceremony.MainSet, sequence int64, at time.Time) string {
 	w.t.Helper()
+	return w.recordApplied(prev, map[string]any{"change": files.ChangeBindSubkey, "object": "delegations/" + name}, out, sequence, at)
+}
+
+func (w *msW) recordApplied(prev string, applied map[string]any, out *ceremony.MainSet, sequence int64, at time.Time) string {
+	w.t.Helper()
 	before := w.cgW.record(prev)
 	folder := at.UTC().Format("20060102T150405Z") + "-apply"
 	transcript := []byte("ceremony " + folder + "\n")
@@ -244,7 +251,7 @@ func (w *msW) record(prev, name string, out *ceremony.MainSet, sequence int64, a
 	rec.TrustSequence, rec.TranscriptSHA256 = sequence, files.Digest(transcript)
 	rec.Revocations, rec.OverlapUntil, rec.Signatures = nil, "", nil
 	rec.Root = &files.PlanRoot{Label: "B", Store: files.StorePIV, OpenPGP: w.in.Published}
-	rec.Applied = []any{map[string]any{"change": files.ChangeBindSubkey, "object": "delegations/" + name}}
+	rec.Applied = []any{applied}
 	rec.Artifacts = nil
 	for _, f := range out.Files {
 		rec.Artifacts = append(rec.Artifacts, files.FileRef{Path: f.Path, SHA256: f.SHA256})
