@@ -123,7 +123,7 @@ func closedSetWords(set string) string {
 
 // closedBirthSetWords are the words of closedSetWords for the set of a stopped birth of main keys, which is a part of a set of several keys.
 func closedBirthSetWords(set string) string {
-	return "files of a trust set that the closing record lists stand in trust/" + jsonset.EscapeExact(set) + " and are not in use: their certificates are of the keys of a stopped birth, ritueel does not use them, and none is to be imported into an OpenPGP program or published"
+	return "files of a trust set that the closing record lists stand in trust/" + jsonset.EscapeExact(set) + " and are not in use: a birth of new main keys that stopped left them, ritueel does not use them, and none is to be imported into an OpenPGP program or published, also not a certificate of the adopted key"
 }
 
 // closedBirthDue is the line of what a closed birth of main keys leaves to be done.
