@@ -56,6 +56,8 @@ type Bundle struct {
 	// EditRoot, when it is set, changes the root file of a born key before [Bundle.Birth] writes it. The record of the
 	// birth lists the revocations of the root files as they were before the change.
 	EditRoot func(*files.RootJSON)
+	// NoRequests leaves the requests out of the record of a [Bundle.BindCard].
+	NoRequests bool
 }
 
 // New makes an empty bundle and turns the switch of several main keys on until the test ends.
@@ -237,8 +239,31 @@ func (b *Bundle) BindCard(label, what, name string, card Card, born bool, at tim
 	b.t.Helper()
 	own, fp := b.bound(label, what, at)
 	b.keys[label].own = own
-	b.run(b.bindRun(label, name, card, born))
+	r := b.bindRun(label, name, card, born)
+	if !b.NoRequests {
+		r.tweak = b.request(name, what, card, fp)
+	}
+	b.run(r)
 	return fp
+}
+
+// request writes the two files of a request and returns what puts its entry in the record of the binding. The entry is
+// that of a key in a file, the one with the least evidence; what reads it here asks for the key and the delegation.
+func (b *Bundle) request(name, what string, card Card, fp string) func(*files.Record) {
+	b.t.Helper()
+	entry := files.RecordRequest{
+		Stem: name, Type: files.RequestTypeOpenPGPSubkey, Store: files.StoreSoftware, Key: fp,
+		Evidence: map[string]any{files.EvidenceUnprotected: true}, Outcome: files.RequestIssued, Artifacts: []files.FileRef{},
+		Policy: &files.RequestPolicy{
+			Policy:     files.PolicyCopy{Stores: []string{files.StoreSoftware}, MinFirmware: "5.7.0", PINPolicy: []string{"once"}, ValidityMonths: 13},
+			Delegation: files.DelegationCopy{Type: "openpgp-subkey", Root: "A", Capability: what, Card: card.Name},
+		},
+	}
+	entry.RequestSHA256, entry.ProofSHA256 = files.Digest([]byte("request "+fp)), files.Digest([]byte("proof "+fp))
+	request, proof := entry.Files()
+	b.put(request.Path, []byte("request "+fp))
+	b.put(proof.Path, []byte("proof "+fp))
+	return func(r *files.Record) { r.Requests = []files.RecordRequest{entry} }
 }
 
 // StoppedBind is a [Bundle.BindCard] that stopped after it wrote its trust set, and its closing record: the set stands,
@@ -259,15 +284,12 @@ func (b *Bundle) bindRun(label, name string, card Card, born bool) run {
 	b.t.Helper()
 	bindings := map[string]any{"fingerprint": b.Fingerprint(label), "subkeys": []any{map[string]any{"card": card.Name}}}
 	if born {
-		bindings["card_serial"], bindings["subkeys"] = card.Serial, []any{}
+		bindings["card_serial"] = card.Serial
 	}
 	raw, err := json.Marshal(bindings)
 	raw = must(b, raw, err)
-	r := run{change: files.ChangeBindSubkey, object: "delegations/" + name, root: label, plan: func(p *files.Plan) { p.Bindings = raw }}
-	if !born {
-		r.cards = []Card{card}
-	}
-	return r
+	return run{change: files.ChangeBindSubkey, object: "delegations/" + name, root: label, cards: []Card{card},
+		plan: func(p *files.Plan) { p.Bindings = raw }}
 }
 
 // Make is a ceremony that makes an encryption key under the key with the label, and returns what a load names.
