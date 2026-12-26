@@ -2,6 +2,17 @@
 
 Instructions for AI agents working in this repository. People follow the same rules, written in [docs/contributing/](docs/contributing.md); this file is their short form. If it disagrees with a page there, the page wins.
 
+## What this is
+
+ritueel teaches how to keep a private root and an OpenPGP primary key for years. It is a command-line program that plans, carries out and records each use of a root key: the root of a private certificate authority, or an OpenPGP primary key. A person is present each time, and the work is rare. It is not a running service: it issues no everyday certificates and stores no secrets. What works today is in the status note of the [README](README.md).
+
+## Neighbours
+
+- [atoom](https://atoom.id): the key contract and the card drivers come from there. A fault in them is reported there and not worked around here.
+- [sluis](https://sluis.id): a system that is designed to hold intermediates. Only files pass between the two, by the [hand-off contract](docs/reference/hand-off-contract.md).
+
+Prefer to ask for a change in a neighbour over making it there yourself.
+
 ## Every task
 
 - ritueel teaches first; its tools only simplify the rituals, and the person stays in charge (record 0001). Judge every page and feature against that: `docs/contributing/design.md`.
