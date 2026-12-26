@@ -24,8 +24,8 @@ import (
 	"ritueel.id/ritueel/internal/wanted"
 )
 
-// This file is the make step of the birth of the new main keys (record 0008, rules 19 to 22): two keys on two root
-// cards and all their signatures, in the order of the plan. It opens no file, asks no person and writes nothing but
+// This file is the make step of the birth of the new main keys (record 0008, rules 19 to 22 and 34): two keys on two
+// root cards, or one new standby, and all their signatures, in the order of the plan. It opens no file, asks no person and writes nothing but
 // the two journals of the caller's [Trace]: it gets everything and gives back bytes. mainmake_result.go makes the
 // files from what was made. Its refusals are behind the switch [wanted.CardBornKeys].
 
@@ -66,7 +66,9 @@ type MainKeyCard struct {
 	// Birth is the card, open for the birth. It is closed before Sign is called.
 	Birth MainKeyBirthCard
 	// Sign opens the same card again for its signatures: a card is open for one job at a time.
-	Sign               func(ctx context.Context) (MainKeySignCard, error)
+	Sign func(ctx context.Context) (MainKeySignCard, error)
+	// OpenBirth is in the place of Birth in a birth of one key, which opens no card before it needs it.
+	OpenBirth          func(ctx context.Context) (MainKeyBirthCard, error)
 	PIN, ManagementKey []byte
 	// Doomed is the public key of a stopped birth that the person confirmed for delete, nil when there is none. Named
 	// are the public keys that the bundle names, none of which is deleted.
@@ -97,15 +99,19 @@ type MainKeyTouch struct {
 // MainKeyShown is a new key as the person sees it before the first signature.
 type MainKeyShown struct{ Label, Card, Fingerprint string }
 
-// MainKeyMakeIn is what [MakeMainKeys] needs. Every member is required.
+// MainKeyMakeIn is what [MakeMainKeys] needs. Every member is required, but for those that the plan leaves out.
 type MainKeyMakeIn struct {
 	Env Env
 	// Plan is the plan that the person confirmed; the caller held it to the bundle.
 	Plan *PlanOut
-	// Cards are the cards of the published key and of the standby, in the order of the plan.
+	// Cards are the cards of the published key and of the standby, in the order of the plan; in a birth of one key,
+	// the card of the new standby alone.
 	Cards []MainKeyCard
+	// Certifier is the published key of a birth of one standby, and nil in a birth of two keys.
+	Certifier *MainKeyCertifierIn
 	// Adopted is the issuer of the adopted key, and AdoptedCertificate its certificate as the bundle holds it, held
-	// to the record by the caller. A birth needs no revocation signature of the adopted key.
+	// to the record by the caller. A birth needs no revocation signature of the adopted key. Both are nil when the
+	// plan does not name the adopted key.
 	Adopted            *openpgp.AdoptedIssuer
 	AdoptedCertificate []byte
 	// Trace takes the line of each key that exists and of each signature that was made.
@@ -152,7 +158,8 @@ type MainKeyMade struct {
 	Births, SignatureLines JournalRead
 
 	// SetDir is the folder of the new trust set, and Files are the files of the bundle, in path order: the trust set,
-	// the root.json and the attestation files of both keys. RevocationFiles go to a folder apart.
+	// the root.json and the attestation files of each key that was born. Of the trust set, a birth of one key gives
+	// only the files of the new key and its vouch files. RevocationFiles go to a folder apart.
 	SetDir          string
 	Files           []MainKeyFile
 	RevocationFiles []MainKeyFile
@@ -166,10 +173,16 @@ type MainKeyMade struct {
 type MainKeyStopError struct {
 	Step string
 	Err  error
+	// standby is true for the birth of one standby key.
+	standby bool
 }
 
 func (e *MainKeyStopError) Error() string {
-	return fmt.Sprintf("the birth of the new main keys stopped at the step %s: %v", e.Step, e.Err)
+	what := "the new main keys"
+	if e.standby {
+		what = "the new standby key"
+	}
+	return fmt.Sprintf("the birth of %s stopped at the step %s: %v", what, e.Step, e.Err)
 }
 
 // Unwrap gives the cause.
@@ -186,6 +199,11 @@ type mainMaker struct {
 	sequence int64 // the trust sequence of the plan
 	ids      [][]openpgp.NewIdentity
 	test     bool
+
+	// In a birth of one key: the published key, its certificate without the certifications of others, and its card.
+	certifier    *openpgp.ForeignKey
+	certifierOwn []byte
+	root         *RootSigner
 
 	sign   []MainKeySignCard // opened for signatures
 	keys   []*mainKey
@@ -231,8 +249,8 @@ func (g *gateSigner) Sign(random io.Reader, digest []byte, opts crypto.SignerOpt
 	return g.Signer.Sign(random, digest, opts)
 }
 
-// MakeMainKeys makes the two main keys of a plan of a birth on their two root cards, and every signature of the
-// plan, in this order: it tries every certification with keys that are thrown away; it reads both cards and proves
+// MakeMainKeys makes the main keys of a plan of a birth on their root cards, and every signature of the plan. A
+// birth of one standby keeps one card open at a time (mainmake_one.go). A birth of two keys runs in this order: it tries every certification with keys that are thrown away; it reads both cards and proves
 // both management keys; on each card it writes the placeholder, makes the key and checks its attestation; it shows
 // both fingerprints; it opens both cards again, gives each its PIN once and makes the signatures of the plan in
 // their order; and it reads everything back from the bytes. Any error stops the run: there is no retry, and no card
@@ -245,7 +263,7 @@ func MakeMainKeys(ctx context.Context, in MainKeyMakeIn) (*MainKeyMade, error) {
 	if err == nil {
 		return m.made, nil
 	}
-	err = &MainKeyStopError{Step: m.step, Err: err}
+	err = &MainKeyStopError{Step: m.step, Err: err, standby: in.Plan.BearsMainKeys() && len(in.Plan.MainKeyBirth.Keys) == 1}
 	m.made.Files, m.made.RevocationFiles, m.made.Revocations, m.made.Evidence, m.made.SetDir = nil, nil, nil, nil, ""
 	if m.step == StepMainKeyInput || m.step == StepMainKeyCards {
 		return nil, err
@@ -262,6 +280,9 @@ func (m *mainMaker) close() {
 			_ = c.Birth.Close()
 		}
 	}
+	if m.root != nil {
+		m.root.Release()
+	}
 }
 
 func (m *mainMaker) run(ctx context.Context) error {
@@ -269,7 +290,11 @@ func (m *mainMaker) run(ctx context.Context) error {
 		return err
 	}
 	m.step = StepMainKeyCards
-	if err := m.look(ctx); err != nil {
+	cards := m.look
+	if m.birth.Certifier != nil {
+		cards = m.proveOne
+	}
+	if err := cards(ctx); err != nil {
 		return err
 	}
 	m.step = StepMainKeyBirth
@@ -288,7 +313,11 @@ func (m *mainMaker) run(ctx context.Context) error {
 			return err
 		}
 	}
-	if m.keys[0].pub.Equal(m.keys[1].pub) {
+	if m.birth.Certifier != nil {
+		if err := m.notThePublishedKey(); err != nil {
+			return err
+		}
+	} else if m.keys[0].pub.Equal(m.keys[1].pub) {
 		return ownf("the two cards hold one key")
 	}
 	m.step = StepMainKeyShow
@@ -326,9 +355,6 @@ func (m *mainMaker) check() error {
 		return ownf("the plan has no trust sequence")
 	}
 	m.sequence = *p.Plan.TrustSequence
-	if len(b.Keys) != 2 {
-		return ownf("the plan has not two keys: " + files.OneKeyBirthNotBuilt)
-	}
 	if err := checkMainKeyBirth(b, p.Time); err != nil {
 		return ownErr(err, "the plan of the birth is refused: main_key_birth.%v", err)
 	}
@@ -336,24 +362,45 @@ func (m *mainMaker) check() error {
 	if err != nil || !slices.Equal(sigs, p.MainKeySignatures) {
 		return ownErr(err, "the signatures of the plan are not those of a birth")
 	}
-	if len(in.Cards) != 2 || in.Adopted == nil || isNilValue(in.Trace) || in.About == nil || in.Show == nil || in.Touch == nil {
+	one := b.Certifier != nil
+	if len(in.Cards) != len(b.Keys) || (b.Adopted != nil) != (in.Adopted != nil) || isNilValue(in.Trace) || in.About == nil || in.Show == nil || in.Touch == nil {
 		return ownf("the input is not whole")
 	}
+	if one != (in.Certifier != nil) || one && (len(in.Certifier.PIN) == 0 || len(in.Certifier.Certificate) == 0) ||
+		b.Adopted == nil && len(in.AdoptedCertificate) != 0 {
+		return ownf("the input is not whole: the keys that certify are not those of the plan")
+	}
 	for _, c := range in.Cards {
-		if isNilValue(c.Birth) || c.Sign == nil || len(c.PIN) == 0 || len(c.ManagementKey) == 0 {
+		// in a birth of one key no card of the new key is open yet
+		opens := !isNilValue(c.Birth) && c.OpenBirth == nil
+		if one {
+			opens = isNilValue(c.Birth) && c.OpenBirth != nil
+		}
+		if !opens || c.Sign == nil || len(c.PIN) == 0 || len(c.ManagementKey) == 0 {
 			return ownf("the input of a card is not whole")
 		}
 	}
+	m.in.Cards = slices.Clone(in.Cards) // the run puts the card that it opened into its own list
 	for i, c := range in.Cards {
 		if c.Doomed != nil && (b.Keys[i].HalfBorn == nil || c.Named == nil) {
 			return ownf("a key is to be deleted that the plan does not list")
 		}
 	}
-	if m.adopted, err = readCertificate(in.AdoptedCertificate); err != nil {
-		return ownErr(err, "the certificate of the adopted key does not read")
+	if b.Adopted != nil {
+		if m.adopted, err = readCertificate(in.AdoptedCertificate); err != nil {
+			return ownErr(err, "the certificate of the adopted key does not read")
+		}
+		if fp := m.adopted.Primary.Fingerprint; fp != b.Adopted.Fingerprint || in.Adopted.Fingerprint() != fp {
+			return ownf("the adopted key, its certificate and the plan are not one key")
+		}
+		if one && m.adopted.SigningBasis().Revoked {
+			return ownf("the adopted key is revoked and certifies nothing")
+		}
 	}
-	if fp := m.adopted.Primary.Fingerprint; fp != b.Adopted.Fingerprint || in.Adopted.Fingerprint() != fp {
-		return ownf("the adopted key, its certificate and the plan are not one key")
+	if one {
+		if err := m.checkCertifier(b); err != nil {
+			return err
+		}
 	}
 	m.birth = b
 	m.test = openpgp.HasTestMark(b.Keys[0].UserIDs[0])
@@ -399,12 +446,23 @@ func (m *mainMaker) tryCertifications() error {
 			return ownErr(err, "a certificate of the key %s cannot be made: %v", label, err)
 		}
 	}
-	published := m.keys[0].plan.Label
-	for _, c := range []struct {
+	type trial struct {
 		by     string
 		issuer *openpgp.ForeignKey
 		target int
-	}{{published, probes[0], 1}, {m.birth.Adopted.Label, m.adopted, 0}, {m.birth.Adopted.Label, m.adopted, 1}} {
+	}
+	var trials []trial
+	if c := m.birth.Certifier; c != nil {
+		trials = append(trials, trial{c.Label, m.certifier, 0})
+	} else {
+		trials = append(trials, trial{m.keys[0].plan.Label, probes[0], 1})
+	}
+	if a := m.birth.Adopted; a != nil {
+		for i := range m.keys {
+			trials = append(trials, trial{a.Label, m.adopted, i})
+		}
+	}
+	for _, c := range trials {
 		k := m.keys[c.target].plan
 		for _, id := range k.UserIDs {
 			if _, err := openpgp.PlanCertification(c.issuer, probes[c.target], openpgp.CertificationParams{CeremonyTime: m.in.Plan.Time, UserIDs: []string{id}}); err != nil {
@@ -696,17 +754,26 @@ func (m *mainMaker) signAll(ctx context.Context) error {
 			}
 		}
 	}
-	published := m.keys[0]
-	issuer, err := openpgp.NewAdoptedIssuer(published.foreign, published.signer)
-	if err != nil {
-		return ownErr(err, "the issuer of the published key was not made")
-	}
-	if err := m.vouch(ctx, published.plan.Label, published.fingerprint, issuer, published.foreign, published.signer, 1); err != nil {
-		return err
-	}
-	for i := range m.keys {
-		if err := m.vouch(ctx, m.birth.Adopted.Label, m.birth.Adopted.Fingerprint, m.in.Adopted, m.adopted, nil, i); err != nil {
+	if m.birth.Certifier != nil {
+		if err := m.certify(ctx); err != nil {
 			return err
+		}
+	} else {
+		published := m.keys[0]
+		issuer, err := openpgp.NewAdoptedIssuer(published.foreign, published.signer)
+		if err != nil {
+			return ownErr(err, "the issuer of the published key was not made")
+		}
+		arm := func() error { published.signer.armed = true; return nil }
+		if err := m.vouch(ctx, published.plan.Label, published.fingerprint, issuer, published.foreign, arm, 1); err != nil {
+			return err
+		}
+	}
+	if a := m.birth.Adopted; a != nil {
+		for i := range m.keys {
+			if err := m.vouch(ctx, a.Label, a.Fingerprint, m.in.Adopted, m.adopted, nil, i); err != nil {
+				return err
+			}
 		}
 	}
 	if len(m.signed) != len(m.in.Plan.MainKeySignatures) {
@@ -752,9 +819,9 @@ func (m *mainMaker) selfSign(ctx context.Context, i int) error {
 	return nil
 }
 
-// vouch certifies each user ID of the key target by one issuer, one signature of the plan at a time. gate is nil
-// for the adopted key, which needs no touch.
-func (m *mainMaker) vouch(ctx context.Context, label, issuerFingerprint string, issuer *openpgp.AdoptedIssuer, issuerKey *openpgp.ForeignKey, gate *gateSigner, target int) error {
+// vouch certifies each user ID of the key target by one issuer, one signature of the plan at a time. arm readies the
+// signer of a card for one signature; it is nil for the adopted key, which needs no card.
+func (m *mainMaker) vouch(ctx context.Context, label, issuerFingerprint string, issuer *openpgp.AdoptedIssuer, issuerKey *openpgp.ForeignKey, arm func() error, target int) error {
 	k := m.keys[target]
 	for j, id := range k.plan.UserIDs {
 		plan, err := openpgp.PlanCertification(issuerKey, k.foreign, openpgp.CertificationParams{CeremonyTime: m.in.Plan.Time, UserIDs: []string{id}})
@@ -769,8 +836,10 @@ func (m *mainMaker) vouch(ctx context.Context, label, issuerFingerprint string, 
 			SigType: sigTypeVouch, NotBefore: timeText(c.Created), NotAfter: timeText(c.Expires)}); err != nil {
 			return err
 		}
-		if gate != nil {
-			gate.armed = true
+		if arm != nil {
+			if err := arm(); err != nil {
+				return err
+			}
 		}
 		certs, err := openpgp.Certify(nil, issuer, plan)
 		if err != nil {

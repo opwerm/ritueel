@@ -207,7 +207,7 @@ func TestAOneKeyBirthIsNotClosed(t *testing.T) {
 	}
 }
 
-func TestAOneKeyBirthIsNotRunAndNotMade(t *testing.T) {
+func TestAOneKeyBirthIsNotRun(t *testing.T) {
 	t.Cleanup(wanted.SetCardBornKeys(true))
 	p, err := obRead(t, obDoc(t, obBirth()))
 	if err != nil {
@@ -224,12 +224,6 @@ func TestAOneKeyBirthIsNotRunAndNotMade(t *testing.T) {
 	// no source of passphrases is given: the refusal comes before anything is asked
 	if err := s.prepare(); !errors.Is(err, ErrNotBuilt) || !strings.Contains(err.Error(), files.OneKeyBirthNotBuilt) {
 		t.Errorf("run: %v", err)
-	}
-	sequence := int64(2)
-	p.Plan = &files.Plan{TrustSequence: &sequence}
-	m := &mainMaker{in: MainKeyMakeIn{Plan: p}}
-	if err := m.check(); err == nil || !strings.Contains(err.Error(), files.OneKeyBirthNotBuilt) {
-		t.Errorf("make: %v", err)
 	}
 }
 
