@@ -4,8 +4,11 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"time"
+
+	"atoom.id/common/nodump"
 
 	"ritueel.id/ritueel/internal/buildinfo"
 	"ritueel.id/ritueel/internal/cli"
@@ -13,6 +16,12 @@ import (
 )
 
 func main() {
+	// A run holds opened keys, PINs and passphrases. From here on no core file is written, and no other program of the
+	// same person reads the memory of this one.
+	if err := nodump.Process(); err != nil {
+		_, _ = fmt.Fprintln(os.Stderr, "ritueel: the memory of the program cannot be closed to other programs, so it does not start:", err)
+		os.Exit(1)
+	}
 	ignoreBrokenPipe()
 	env := cli.Env{
 		Stdin:            os.Stdin,
