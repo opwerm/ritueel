@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -33,10 +32,7 @@ type birthLeft struct {
 
 func (l *birthLeft) same(o *birthLeft) bool { return l.set == o.set && slices.Equal(l.files, o.files) }
 
-var (
-	birthSetFile   = regexp.MustCompile(`^([0-9a-f]{40}\.(pgp|asc)|vouches/openpgp-[A-Z]-by-[A-Z]\.pgp)$`)
-	errBirthFolder = errors.New("a folder of a birth holds something that no run writes")
-)
+var errBirthFolder = errors.New("a folder of a birth holds something that no run writes")
 
 // filesBelow are the finished files below dir, by their paths, at most depth folders down. A temporary name is skipped,
 // as every reader of the bundle skips it, and a folder that does not exist has no file.
@@ -90,7 +86,7 @@ func standingBirth(fsys fsx.FS, st *history.State, plan *files.Plan) (*birthLeft
 			return nil, err
 		}
 		for _, p := range found {
-			if !slices.Contains(b.Writes, p) {
+			if !b.RootFile(p) {
 				return nil, odd("%s is not a file that the plan writes", jsonset.EscapeExact(p))
 			}
 		}
@@ -122,7 +118,7 @@ func standingBirth(fsys fsx.FS, st *history.State, plan *files.Plan) (*birthLeft
 			return nil, odd("two folders have the number %d that the plan names, and a run writes one", *plan.TrustSequence)
 		}
 		for _, p := range found {
-			if !birthSetFile.MatchString(strings.TrimPrefix(p, dir+"/")) {
+			if !b.SetFile(strings.TrimPrefix(p, dir+"/")) {
 				return nil, odd("%s is not a file of a trust set of a birth", jsonset.EscapeExact(p))
 			}
 		}
@@ -207,7 +203,8 @@ func (f *closeFacts) birthLines() []string {
 	lines = append(lines, "nothing of this attempt is published",
 		"this birth cannot be finished: what it did not write is lost",
 		"any of the revocation files of these keys may or may not stand in the folder that the run was given with --revocation-dir; it is outside the bundle, and this command did not look there",
-		"they can have these names:")
+		"that folder may also hold a temporary file, whose name starts with "+fsx.TempPrefix+", and it can hold a revocation too",
+		"the revocation files can have these names:")
 	names := f.signerNames()
 	for _, k := range b.Keys {
 		fp := names[k.Label]

@@ -141,7 +141,8 @@
 //     its trust number (the digits of the folder name, from 1 up) and a copy of its root list. They
 //     are taken from the names of the folders under trust/ and from the records that list sets. A
 //     set with no root-list.json stands in Unlisted with no list bytes, and is not in
-//     [State.Lists], which holds only the lists that were read.
+//     [State.Lists], which holds only the lists that were read. A folder without a finished file that a
+//     closed birth of main keys left is not one of them.
 //   - [State.NewestListed] is the last set of [State.Lists] that a record lists, a closing record
 //     too, with its trust number and a copy of its root list. It is taken from the order of the
 //     chain of records, and is nil when no record lists a set. It differs from [State.Newest] when

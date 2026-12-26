@@ -3,28 +3,39 @@ package history
 import (
 	"maps"
 	"slices"
+	"strings"
 
 	"ritueel.id/ritueel/internal/fsx"
 )
 
 // The trust set that a stopped birth of main keys left (record 0006, rule 45; record 0008, rule 19). The run writes
 // its files one by one, so the set can be a part of one. The closing record lists the files that stand, and each is
-// held to its digest. The set is not judged as a set of the key: it is not trust, and no ceremony follows it. All of
-// it is behind the switch of the sets with several keys.
+// held to its digest and to the names that the plan of the birth writes. The set is not judged as a set of the key: it
+// is not trust, and no ceremony follows it. All of it is behind the switch of the sets with several keys.
 
 // closedBirthSet judges the listed set name when the one closing record that lists it closed a birth. It is false for
-// every other set.
+// every other set, also for one that a completed record lists too: that one is judged as every set is.
 func (ck *checker) closedBirthSet(name string) (bool, error) {
 	l := ck.listed[name]
 	if !severalOn() || l == nil || l.closes == "" || l.conflict {
 		return false, nil
 	}
 	cp, err := ck.planOfClosed(l.closes, l.attempt)
-	if err != nil || cp.why != "" || !cp.born {
+	if err != nil || cp.why != "" || cp.birth == nil {
 		return false, err
 	}
+	set := "trust/" + name
 	if n, ok := trustNumberFrom1(name); !ok || n != cp.sequence {
-		ck.col.add(PersonalSetInvalid, "trust/"+name, "a closing record lists it, and its trust number is not the one that the plan of the closed birth names")
+		ck.col.add(PersonalSetInvalid, set, "a closing record lists it, and its trust number is not the one that the plan of the closed birth names")
+	}
+	// A birth is of a personal key, and a bundle is one kind or the other.
+	if len(ck.rootLists) > 0 {
+		ck.col.add(PersonalSetInvalid, set, "a closing record lists it as the set of a closed birth of main keys, and another set of the bundle has a root list")
+	}
+	for _, p := range ck.closedPaths[name] {
+		if !cp.birth.SetFile(strings.TrimPrefix(p, set+"/")) {
+			ck.col.add(PersonalSetInvalid, p, "a closing record lists it, and the plan of the closed birth writes no file of this name")
+		}
 	}
 	if ck.bornSets == nil {
 		ck.bornSets = map[string]bool{}
@@ -44,7 +55,7 @@ func (ck *checker) leftByClosedBirth(name string, number int64) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		if cp.why == "" && cp.born && cp.sequence == number {
+		if cp.why == "" && cp.birth != nil && cp.sequence == number {
 			return ck.noFinishedFile("trust/"+name, 2)
 		}
 	}

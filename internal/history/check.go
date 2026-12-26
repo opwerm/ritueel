@@ -160,9 +160,9 @@ type closedPlan struct {
 	// load is also set beside why, when the attempt of a load names a root.
 	made *files.EncryptionKey
 	load *files.CardLoad
-	// born says that the plan is the one of a birth of main keys.
-	born bool
-	why  string
+	// birth is the member main_key_birth of the plan, nil when it is not the plan of a birth of main keys.
+	birth *files.MainKeyBirthPlan
+	why   string
 }
 
 // wrongEntry is a known name of a ceremony folder that is not the kind of entry it should be. It is
@@ -187,9 +187,13 @@ type checker struct {
 	candidates []string            // ceremony folders with an attempt.json and no record.json
 	closed     map[string]struct{} // ceremony folders that a closing record names in closes.ceremony
 
-	// closedAttempts is the digest of the attempt of each of them, and bornSets the listed sets of closed births.
+	// closedAttempts is the digest of the attempt of each of them, and closedPaths the files of each trust set that a
+	// closing record lists. bornSets are the listed sets of closed births, and leftSets the folders without a finished
+	// file that a closed birth left.
 	closedAttempts map[string]string
+	closedPaths    map[string][]string
 	bornSets       map[string]bool
+	leftSets       map[string]bool
 
 	setNames  []string // the trust sets, in order of name
 	sets      map[string]bool
@@ -654,6 +658,12 @@ func (ck *checker) listedFiles(info *recInfo, rec *files.Record) error {
 				return err
 			}
 			ck.notePersonal(name, a, rec.TrustSequence, rec.Root)
+			if rec.Command == files.CommandClose {
+				if ck.closedPaths == nil {
+					ck.closedPaths = map[string][]string{}
+				}
+				ck.closedPaths[name] = append(ck.closedPaths[name], a.Path)
+			}
 			ck.noteSeveral(name, a, rec.TrustSequence, rec.Root)
 		}
 	}
@@ -849,16 +859,21 @@ func (ck *checker) trust() error {
 			ck.col.add(TrustSetUnlisted, path, "no record lists it, and its name has no trust number")
 			continue
 		}
+		// Before the open attempts are asked: a later ceremony of the same number writes a folder of its own.
+		left, err := ck.leftByClosedBirth(name, n)
+		if err != nil {
+			return err
+		}
+		if left {
+			if ck.leftSets == nil {
+				ck.leftSets = map[string]bool{}
+			}
+			ck.leftSets[name] = true
+			ck.col.add(UnexpectedFile, path, "it holds no finished file: a birth of main keys that was stopped and closed left it")
+			continue
+		}
 		cands := open[n]
 		if len(cands) == 0 {
-			left, err := ck.leftByClosedBirth(name, n)
-			if err != nil {
-				return err
-			}
-			if left {
-				ck.col.add(UnexpectedFile, path, "it holds no finished file: a birth of main keys that was stopped and closed left it")
-				continue
-			}
 			ck.col.add(TrustSetUnlisted, path, "no record lists it, and no open attempt that belongs to this history has its trust sequence "+strconv.FormatInt(n, 10))
 			continue
 		}
@@ -1299,8 +1314,10 @@ func (ck *checker) readPlanOfClosed(c, attemptDigest string) (closedPlan, error)
 		return closedPlan{why: "its plan cannot be read"}, nil
 	}
 	cp := closedPlan{last: p.LastRecordSHA256, setup: p.CardSetup, adopts: p.CardAdoption, made: p.EncryptionKey, load: p.CardLoad,
-		born: p.MainKeyBirth != nil}
+		birth: p.MainKeyBirth}
 	switch {
+	case p.MainKeyBirth != nil && files.CheckBirthAttempt(a, p) != nil:
+		return closedPlan{why: "its attempt names a root, and a birth of main keys uses none"}, nil
 	case p.CardAdoption != nil && files.CheckSetupAttempt(a) != nil:
 		return closedPlan{why: "its attempt names a root, and the adoption of a root card uses none"}, nil
 	case p.CardSetup != nil && files.CheckSetupAttempt(a) != nil:

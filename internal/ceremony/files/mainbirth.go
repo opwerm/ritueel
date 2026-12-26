@@ -106,6 +106,31 @@ func StepsOfMainKey() []string {
 	return []string{StepCheckManagementKey, StepWritePlaceholder, StepMakeKey}
 }
 
+// RootFile reports whether the path is one that the birth of this plan writes under roots/: of one of its two labels,
+// and root.json or a file of the attestation of the key in its slot.
+func (b *MainKeyBirthPlan) RootFile(path string) bool {
+	return slices.ContainsFunc(b.Keys, func(k MainKeyPlan) bool {
+		name, ok := strings.CutPrefix(path, "roots/"+k.Label+"/")
+		return ok && (name == RootJSONFile || name == "attestation/card.pem" || name == "attestation/result.json" ||
+			name == "attestation/slot-"+k.Slot+".pem")
+	})
+}
+
+// SetFile reports whether the name, below the folder of a trust set, is one that the birth of this plan writes there: a
+// certificate under a fingerprint, or the vouch file of one of its three pairs of keys.
+func (b *MainKeyBirthPlan) SetFile(name string) bool {
+	if len(b.Keys) != 2 {
+		return false
+	}
+	for _, v := range [][2]string{{b.Keys[0].Label, b.Adopted.Label}, {b.Keys[1].Label, b.Adopted.Label}, {b.Keys[1].Label, b.Keys[0].Label}} {
+		if name == "vouches/openpgp-"+v[0]+"-by-"+v[1]+".pgp" {
+			return true
+		}
+	}
+	stem, ext, ok := strings.Cut(name, ".")
+	return ok && (ext == "pgp" || ext == "asc") && len(stem) == 40 && strings.Trim(stem, "0123456789abcdef") == ""
+}
+
 // refuseMainKeyBirthOff refuses a member main_key_birth while the switch is off, with the words of a member that no version knows.
 func refuseMainKeyBirthOff(present bool) error {
 	if !present || wanted.CardBornKeys() {

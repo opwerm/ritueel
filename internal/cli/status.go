@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -120,6 +121,14 @@ func closedSetWords(set string) string {
 	return "a trust set that the closing record lists stands in trust/" + jsonset.EscapeExact(set) + " and is not in use: its certificate may hold signatures that the real key made, ritueel does not use it, and it is not to be imported into an OpenPGP program, a later change makes its own"
 }
 
+// closedBirthSetWords are the words of closedSetWords for the set of a stopped birth of main keys, which is a part of a set of several keys.
+func closedBirthSetWords(set string) string {
+	return "files of a trust set that the closing record lists stand in trust/" + jsonset.EscapeExact(set) + " and are not in use: their certificates are of the keys of a stopped birth, ritueel does not use them, and none is to be imported into an OpenPGP program or published"
+}
+
+// closedBirthDue is the line of what a closed birth of main keys leaves to be done.
+const closedBirthDue = "a root card may hold a key of a stopped birth of new main keys, and this version plans no new birth yet"
+
 // cutReason cuts a reason to maxReasonBytes at a character boundary, with a fixed mark that it was cut.
 func cutReason(reason string) string {
 	if len(reason) <= maxReasonBytes {
@@ -205,10 +214,17 @@ func statusText(r *status.Result) string {
 		}
 		if c.Set != "" {
 			// the fixed words come before the reason, so that a reason cannot pose as them; the closed set is not trust, and its certificate holds real signatures
-			fmt.Fprintf(&b, "closed attempt: %s, %s, reason: %s\n", jsonset.Escape(c.Ceremony), closedSetWords(c.Set), jsonset.Escape(cutReason(c.Reason)))
+			words := closedSetWords(c.Set)
+			if c.Birth {
+				words = closedBirthSetWords(c.Set)
+			}
+			fmt.Fprintf(&b, "closed attempt: %s, %s, reason: %s\n", jsonset.Escape(c.Ceremony), words, jsonset.Escape(cutReason(c.Reason)))
 			continue
 		}
 		fmt.Fprintf(&b, "closed attempt: %s, reason: %s\n", jsonset.Escape(c.Ceremony), jsonset.Escape(cutReason(c.Reason)))
+	}
+	if slices.ContainsFunc(r.Closed, func(c status.Closed) bool { return c.Birth }) {
+		b.WriteString(closedBirthDue + "\n")
 	}
 	for i, w := range r.Waiting {
 		if i == maxClosedLines {

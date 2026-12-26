@@ -42,6 +42,16 @@ func TestABirthPassesOverAnEncryptionSubkey(t *testing.T) {
 	}
 }
 
+// The set of a closed birth is a part of a set of several keys: it binds no subkey and is not read.
+func TestTheMainKeyCloseSetIsNotReadForBoundKeys(t *testing.T) {
+	t.Parallel()
+	bound := map[string]bool{}
+	closed := []personalstate.ClosedAttempt{{Ceremony: "20261120T100000Z-apply", Set: "2-0123abcd", SetNumber: 2, Birth: true}}
+	if err := addClosedBound(nil, nil, closed, bound); err != nil || len(bound) != 0 {
+		t.Errorf("%v %v", bound, err)
+	}
+}
+
 // A set that was closed before the adoption may be of another primary, and it holds no key that a card made here: it is not read.
 func TestASetThatWasClosedBeforeTheAdoptionIsNotRead(t *testing.T) {
 	t.Parallel()

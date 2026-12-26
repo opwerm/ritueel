@@ -186,6 +186,9 @@ type Closed struct {
 	// Set is the folder name, without trust/, of the trust set of the stopped run that the closing record lists: a CLOSED SET, which stands in the bundle and is
 	// not in use. It is "" when the record lists none.
 	Set string
+	// Birth says that the attempt was a birth of main keys: its set is a part of a set of several keys, and a root
+	// card may hold a key of it.
+	Birth bool
 }
 
 // Restore is the newest report that counts.
@@ -422,7 +425,7 @@ func Judge(in Input, now time.Time) (*Result, error) {
 // addClosed notes the attempts that a closing record settled.
 func (r *Result) addClosed(list []personalstate.ClosedAttempt) {
 	for _, c := range list {
-		r.Closed = append(r.Closed, Closed{Ceremony: c.Ceremony, Reason: c.Reason, Set: c.Set})
+		r.Closed = append(r.Closed, Closed{Ceremony: c.Ceremony, Reason: c.Reason, Set: c.Set, Birth: c.Birth})
 	}
 }
 
