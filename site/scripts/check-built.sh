@@ -200,7 +200,7 @@ if [ -s "$dist/status/index.html" ]; then
 fi
 
 # The landing page says that ritueel is in test and has no release yet.
-grep -q 'ritueel is in test and has no release yet' "$dist/index.html" || bad "the landing page lacks the status paragraph"
+grep -q 'It is in test and has no release yet' "$dist/index.html" || bad "the landing page lacks the status paragraph"
 
 [ "$fail" -eq 0 ] || exit 1
 echo "check-built: ok ($(find "$dist" -name '*.html' | wc -l) HTML files)"

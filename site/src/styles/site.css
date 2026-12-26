@@ -320,6 +320,7 @@
 }
 .card-grid {
   line-height: 1.5;
+  row-gap: 0.75rem;
 }
 .card .body {
   font-size: var(--sl-text-body);
@@ -345,11 +346,24 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+/* The lines above the pieces: what ritueel is and what it cannot do yet. They use the whole width, so that
+   the page still fits one screen, and the hero stands closer to them. */
+.state-today {
+  line-height: 1.5;
+}
+.hero .stack,
+.hero .copy {
+  gap: 0.25rem;
+}
+/* The title of the sixth piece has the size of the other five. */
+.card-grid .card .title {
+  font-size: var(--sl-text-lg);
+}
 /* The foot of the start page: the neighbour projects, and what passes between ritueel and other systems.
    Small type and a line above it, so that the cases stay the first thing a reader sees. */
 .where-this-fits {
-  margin-top: 0.75rem;
-  padding-top: 0.75rem;
+  margin-top: 0.5rem;
+  padding-top: 0.5rem;
   border-top: 1px solid var(--sl-color-gray-5);
   font-size: var(--sl-text-sm);
   line-height: 1.5;
