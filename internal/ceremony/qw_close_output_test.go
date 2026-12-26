@@ -43,6 +43,14 @@ func qwWantText(t *testing.T, s *qwStop, w *qwWorld, reasonShown, recordDigest s
 	line := func(l string) { b.WriteString(l + "\n") }
 	line("closing the attempt of the ceremony history/" + s.name + ": the attempt is " + attempt[:8] + ", written for the plan " + s.plan[:8] + ", and no record settles it")
 	line("the reason given: " + reasonShown)
+	for _, f := range []string{"births.jsonl", "signatures.jsonl"} {
+		path := filepath.Join(w.bundle(), "history", s.name, f)
+		if _, err := os.Stat(path); os.IsNotExist(err) {
+			line("the closing record says that " + f + " is not there")
+		} else {
+			line("the closing record holds the digest of " + f + " as it stands: " + qwDigestOf(qwRead(t, path)))
+		}
+	}
 	line("the journal of births lists " + plural(births, "key"))
 	for _, l := range bl {
 		line("  " + l)

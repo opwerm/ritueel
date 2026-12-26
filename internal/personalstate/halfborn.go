@@ -28,11 +28,27 @@ type HalfBornSlot struct {
 // halfBornAfter is the list of slots after one more closed birth, read from its plan and its journal of births. A
 // birth deletes before it makes a key, and writes a line for each delete. So a key that was made replaces what was in
 // the slot. A delete leaves only a key that was not read. A birth with no line for a slot that was in the list
-// changed nothing that is known. A line that does not read is not counted, as close does not count it.
-func halfBornAfter(fsys fsx.FS, ceremony string, birth *files.MainKeyBirthPlan, list []HalfBornSlot) ([]HalfBornSlot, error) {
-	lines, _, err := fsx.ReadJournal(fsys, "history/"+ceremony+"/"+files.BirthsFile)
+// changed nothing that is known. A line that does not read is not counted, as close does not count it. The journal is
+// held to what the closing record says of it, when the record says anything.
+func halfBornAfter(fsys fsx.FS, closes *files.Closes, birth *files.MainKeyBirthPlan, list []HalfBornSlot) ([]HalfBornSlot, error) {
+	ceremony := closes.Ceremony
+	path := "history/" + ceremony + "/" + files.BirthsFile
+	lines, _, err := fsx.ReadJournal(fsys, path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, fault(StageFiles, err, "the journal of births of the closed attempt history/%s cannot be read", ceremony)
+	}
+	if want := closes.BirthsSHA256; want != "" {
+		found := files.JournalAbsent
+		data, err := fsx.ReadFile(fsys, path)
+		switch {
+		case err == nil:
+			found = files.Digest(data)
+		case !errors.Is(err, fs.ErrNotExist):
+			return nil, fault(StageFiles, err, "the journal of births of the closed attempt history/%s cannot be read", ceremony)
+		}
+		if found != want {
+			return nil, fault(StageFiles, nil, "%s is not as its closing record says it was at the close", path)
+		}
 	}
 	made, deleted := map[string]string{}, map[string]bool{}
 	for _, raw := range lines {

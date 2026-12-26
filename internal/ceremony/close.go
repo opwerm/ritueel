@@ -156,6 +156,10 @@ type closeFacts struct {
 	birthsCut bool
 	signs     [][]byte
 	signsCut  bool
+	// birthsSHA and signsSHA are the digests of the two journals over all their bytes, a cut last line included, or
+	// [files.JournalAbsent].
+	birthsSHA string
+	signsSHA  string
 	kinds     map[string]int
 	labels    []string
 	// trustTemp is what the look at trust/ found: a name there that starts with the temporary prefix of the writer, which every reader of the bundle skips.
@@ -282,7 +286,8 @@ func Close(ctx context.Context, in CloseIn) (*CloseDone, error) {
 		Confirmation:     &files.Confirmation{By: by, At: timeText(now)},
 		Artifacts:        facts.refs(),
 		TranscriptSHA256: files.Digest(transcript),
-		Closes:           &files.Closes{Ceremony: name, AttemptSHA256: attemptDigest, Reason: reason},
+		Closes: &files.Closes{Ceremony: name, AttemptSHA256: attemptDigest, Reason: reason,
+			BirthsSHA256: facts.birthsSHA, SignaturesSHA256: facts.signsSHA},
 	}
 	data, err := rec.Canonical()
 	if err != nil {
@@ -375,7 +380,8 @@ func sameEnd(again *history.Inspection, name, end string) bool {
 func sameShown(fsys fsx.FS, again *history.Inspection, name string, was *closeFacts) bool {
 	now, err := readCloseFacts(fsys, name)
 	if err != nil || files.Digest(now.attemptBytes) != files.Digest(was.attemptBytes) || now.attempt.PlanSHA256 != was.attempt.PlanSHA256 ||
-		!slices.EqualFunc(now.births, was.births, sameLine) || !slices.EqualFunc(now.signs, was.signs, sameLine) {
+		!slices.EqualFunc(now.births, was.births, sameLine) || !slices.EqualFunc(now.signs, was.signs, sameLine) ||
+		now.birthsSHA != was.birthsSHA || now.signsSHA != was.signsSHA {
 		return false
 	}
 	if was.change {
@@ -532,25 +538,28 @@ func readCloseFacts(fsys fsx.FS, name string) (*closeFacts, error) {
 	f.adoption = len(f.plan.Adoption) > 0
 	f.change = len(f.plan.Bindings) > 0 || f.plan.EncryptionKey != nil
 	f.labels = planLabels(f.plan)
-	read := func(file string, parse func([]byte) error) ([][]byte, bool, error) {
+	read := func(file string, parse func([]byte) error) ([][]byte, bool, string, error) {
 		lines, partial, err := fsx.ReadJournal(fsys, dir+file)
 		if errors.Is(err, fs.ErrNotExist) {
-			return nil, false, nil
+			return nil, false, files.JournalAbsent, nil
 		}
 		if err != nil {
-			return nil, false, damaged("the journal %s cannot be read", file)
+			return nil, false, "", damaged("the journal %s cannot be read", file)
 		}
+		// the bytes of the file, from the one read: each line with its line feed, then what follows the last one
+		var all []byte
 		for _, l := range lines {
 			if err := parse(l); err != nil {
-				return nil, false, damaged("the journal %s holds a line that is not of the form that ritueel writes", file)
+				return nil, false, "", damaged("the journal %s holds a line that is not of the form that ritueel writes", file)
 			}
+			all = append(append(all, l...), '\n')
 		}
-		return lines, len(partial) > 0, nil
+		return lines, len(partial) > 0, files.Digest(append(all, partial...)), nil
 	}
-	if f.births, f.birthsCut, err = read(files.BirthsFile, func(l []byte) error { _, err := files.ReadBirthLine(l); return err }); err != nil {
+	if f.births, f.birthsCut, f.birthsSHA, err = read(files.BirthsFile, func(l []byte) error { _, err := files.ReadBirthLine(l); return err }); err != nil {
 		return nil, err
 	}
-	if f.signs, f.signsCut, err = read(files.SignaturesFile, func(l []byte) error {
+	if f.signs, f.signsCut, f.signsSHA, err = read(files.SignaturesFile, func(l []byte) error {
 		s, err := files.ReadSignatureLine(l)
 		if err == nil {
 			f.kinds[s.Kind]++
@@ -681,6 +690,13 @@ func confirmClose(in CloseIn, digest string) (string, error) {
 func (f *closeFacts) describe(out *Console, name, attemptDigest, reason string) {
 	out.Err("closing the attempt of the ceremony history/%s: the attempt is %s, written for the plan %s, and no record settles it", jsonset.EscapeExact(name), attemptDigest[:8], f.attempt.PlanSHA256[:8])
 	out.Err("the reason given: %s", jsonset.Escape(reason))
+	for _, j := range []struct{ file, digest string }{{files.BirthsFile, f.birthsSHA}, {files.SignaturesFile, f.signsSHA}} {
+		if j.digest == files.JournalAbsent {
+			out.Err("the closing record says that %s is not there", j.file)
+		} else {
+			out.Err("the closing record holds the digest of %s as it stands: %s", j.file, j.digest)
+		}
+	}
 	if f.left != nil {
 		for _, line := range append(f.birthLines(), f.temp.words()...) {
 			out.Err("%s", line)
