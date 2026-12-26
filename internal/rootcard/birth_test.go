@@ -8,12 +8,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
+	vendortest "atoom.id/key/pivattest/attesttest"
 	"atoom.id/key/yubikey"
 	"atoom.id/key/yubikey/yubikeytest"
 
-	"ritueel.id/ritueel/internal/handoff/evidence/attest"
 	"ritueel.id/ritueel/internal/handoff/evidence/attesttest"
 )
 
@@ -70,23 +69,10 @@ func TestBirth(t *testing.T) {
 	secretsKept(t, b)
 }
 
-// The chain of the simulated card does not pass ritueel's check as it is: its attestation certificate has no path
-// length. So the tests reissue it. When this test fails, take the chain of the card and the maker of Sim.Vendor in
-// the place of the reissue, here and in package rootcardtest.
-func TestTheSimulatedTokenHasNoPathLength(t *testing.T) {
-	b := newBench(t, ready())
-	b.edit = func(o *Options) {
-		o.attest = func(leaf, signer []byte) ([]byte, []byte, *attest.Bundle, error) {
-			v := b.sim.Vendor()
-			spec := attest.BundleSpec{Version: "simulated", Roots: [][]byte{v.Root.Raw}}
-			for _, c := range v.Intermediates {
-				spec.PIVIntermediates = append(spec.PIVIntermediates, c.Raw)
-			}
-			trust, err := attest.NewBundle(spec)
-			return leaf, signer, trust, err
-		}
-		o.now = time.Now
-	}
+// The card's attestation certificate states a path length of 0, and ritueel's check asks for it. TestBirth holds the
+// same chain to be good in that shape.
+func TestATokenWithNoPathLengthIsRefused(t *testing.T) {
+	b := newShapedBench(t, ready(), &vendortest.F9Options{})
 	_, _, err := b.open(JobBirth).MakeKey(ctx, oldKey)
 	if !errors.Is(err, ErrNotAccepted) || !strings.Contains(err.Error(), "path length 0") {
 		t.Fatal(err)
@@ -108,6 +94,16 @@ func TestAnotherCertificateIsLeft(t *testing.T) {
 	wantError(t, err, ErrOccupied, Unchanged, false, -1)
 	if _, slot := look(t, c); slot.Certificate != OtherCertificate || b.received(yubikeytest.PutData) != written {
 		t.Error(slot.Certificate)
+	}
+}
+
+// The control of the forged attestations below: forged with nothing changed, one is accepted.
+func TestAForgedAttestationThatChangesNothingIsAccepted(t *testing.T) {
+	b := newBench(t, ready())
+	b.claim = func(*attesttest.Slot) {}
+	born, out, err := b.open(JobBirth).MakeKey(ctx, oldKey)
+	if err != nil || out != Changed || born.Evidence == nil {
+		t.Fatal(out, err)
 	}
 }
 

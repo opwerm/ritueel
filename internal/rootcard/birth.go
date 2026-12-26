@@ -170,7 +170,7 @@ func (c *Card) WritePlaceholder(ctx context.Context, managementKey []byte) (Outc
 	if c.wasSent(kindKey, managementKey) {
 		return Unchanged, refused(op, ErrSentBefore)
 	}
-	der, err := c.o.placeholder(c.decl.Slot, c.o.now())
+	der, err := placeholder(c.decl.Slot, c.o.now())
 	if err != nil {
 		return Unchanged, refused(op, err)
 	}
