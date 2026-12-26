@@ -35,7 +35,7 @@
 22. The adopted primary's certification of each new primary is inside the new public certificate and also in a file of its own under `vouches/` ([record 0007](0007-changing-and-losing-a-root.md), rule 7).
 23. The overlap of this change is six months, written as the wanted end date ([record 0007](0007-changing-and-losing-a-root.md), rule 5); ritueel does not fill it in. Then the adopted primary ends by publishing its "superseded" revocation, made long before, and not by expiry. It retires only when rule 8 of record 0007 is met.
 24. The birth ceremony of rule 19 runs on the holder's workstation, once. This is an exception to [record 0005](0005-a-ceremony-and-where-it-runs.md), rule 22, for this ceremony only: the adopted key can be copied, and it signs there. No real root card is used before a rehearsal with two rehearsal cards has passed.
-25. After the birth of rule 19, only the published primary binds daily keys. The adopted primary's certificate does not change until that primary ends (rule 23).
+25. After the birth of rule 19, only the published primary binds daily keys. The adopted primary's certificate does not change until that primary ends (rule 23), with one exception: when an old day-to-day card is lost, the adopted primary revokes the subkeys of that card (rule 14).
 26. After that birth, ritueel writes nothing to an old day-to-day card: no new set-up, no key born there and nothing loaded, unlike rule 10. A card is old when a run, a stopped one included, used it for a key of the adopted primary.
 27. A new day-to-day card gets delegations with new names. A request that was made for the adopted primary is not used again.
 28. The encryption key under the published primary is a new one (rule 19), so the person raises `encryption_generation`. A backup that was made under an earlier primary is never finished or loaded.
@@ -56,7 +56,7 @@
 - The software primary can be copied: the guide must teach two copies, and the drill checks one.
 - Replacing a software primary costs every contact; the guide must say so first.
 - Stage two needs two root cards and new day-to-day cards, and the old cards stay in keeping.
-- A lost old card cannot be replaced under the adopted primary: its replacement is a new card under the published one.
+- A lost old card cannot be replaced under the adopted primary: its replacement is a new card under the published one. To revoke the lost card's subkeys, the file of the adopted primary is opened once more.
 - A request made for the adopted primary is made again for the published one, under a new delegation name.
 - A published primary that needs no new subkey is not extended, and its end comes closer.
 - During the birth ceremony the adopted key is open on a networked computer. A program that controls the workstation then could copy it, and could sign with it until it ends (rule 24).
@@ -76,6 +76,7 @@
 - **Wipe the old cards for the new daily keys.** Fewer cards to buy, but the old keys on them are gone.
 - **Extend the published primary at each use.** As record 0007, rule 15, has it for a root key; the end stays far, but each use costs more touches and signatures.
 - **Write to an old card after the birth.** Fewer cards to buy, but new daily keys would replace keys that are still in use.
+- **Leave the subkeys of a lost old card valid.** The old key file stays closed, but only the card's PIN protects the subkeys until they expire.
 - **Carry a request for the adopted primary over.** No new key is made elsewhere, but its back-signature names the adopted primary and binds under no other.
 - **A separate tool for personal keys.** Each tool is smaller, but the ceremony, the ceremony records and the checks are written twice.
 - **A release identity for a person.** It is a name that outlives the person, but a person's key is certified by contacts under their own name.
