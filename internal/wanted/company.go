@@ -1,0 +1,210 @@
+package wanted
+
+import (
+	"fmt"
+	"slices"
+
+	"go.yaml.in/yaml/v3"
+)
+
+// The keys of a company root that is born on root cards (record 0003, rule 31). They are written once, in
+// ritueel.yaml, and hold for every root of the bundle. All of it is read with [readCardBornKeys] on only.
+
+// The members of ritueel.yaml that ask for the keys of a company root.
+const (
+	settingsRootKeys       = "root_keys"
+	settingsBackupRecovery = "backup_recovery"
+)
+
+// companyKeys is the number of keys that are born at the first birth of a company root, each on a card of its own.
+const companyKeys = 2
+
+var (
+	// companySettingsMembers is the table of the members of ritueel.yaml when [readCardBornKeys] is on.
+	companySettingsMembers = append(slices.Clone(settingsMembers),
+		member{name: settingsRootKeys},
+		member{name: settingsBackupRecovery},
+	)
+	companyKeyMembers = []member{
+		{name: "label", required: true},
+		{name: keyCard, required: true},
+	}
+	// personKeyMembers are the members of a person's key that a key of a company does not have.
+	personKeyMembers = []string{"fingerprint", "valid_until", "role", keyReplaces, keyOverlapUntil, keyRetireOn, keyRetireReason, keyUserIDs}
+)
+
+// CompanyKey is one entry of root_keys in ritueel.yaml: a label and the card that the keys of this label are born
+// on. It has no reference inside it, so a copy is a whole copy.
+type CompanyKey struct {
+	// Label is one letter, A to Z, that no other entry uses.
+	Label string
+	// Card is the name of the card file of the card.
+	Card string
+
+	line int
+}
+
+// RootKeys returns a copy of the entries of root_keys, in the order written. It is empty when the member is not
+// there, and for a personal bundle.
+func (s *Settings) RootKeys() []CompanyKey {
+	if s == nil {
+		return nil
+	}
+	return slices.Clone(s.rootKeys)
+}
+
+// BackupRecovery reports whether backup_recovery is true: each card of root_keys then gets a backup-recovery key too.
+func (s *Settings) BackupRecovery() bool { return s != nil && s.backupRecovery }
+
+// takeCompanyKeys reads root_keys and backup_recovery of a company bundle. A file without them is as before.
+func (s *Settings) takeCompanyKeys(top *mapping) error {
+	var err error
+	if top.has(settingsRootKeys) {
+		if s.rootKeys, err = top.companyKeys(); err != nil {
+			return err
+		}
+	}
+	if !top.has(settingsBackupRecovery) {
+		return nil
+	}
+	if s.backupRecovery, err = top.boolean(settingsBackupRecovery); err != nil {
+		return err
+	}
+	if s.backupRecovery && len(s.rootKeys) == 0 {
+		return top.fail(settingsBackupRecovery, settingsBackupRecovery+" needs "+settingsRootKeys+": a backup-recovery key is born beside a root key on its card; write "+settingsRootKeys+" or remove this member")
+	}
+	return nil
+}
+
+// companyKeys reads root_keys: 1 to [MaxKeys] entries, no label twice. The length is checked before the first
+// entry is read.
+func (m *mapping) companyKeys() ([]CompanyKey, error) {
+	v := m.val[settingsRootKeys]
+	if v.Kind != yaml.SequenceNode || len(v.Content) == 0 || len(v.Content) > MaxKeys {
+		return nil, m.fail(settingsRootKeys, fmt.Sprintf("%s is a list of 1 to %d entries, each with a label and a card", settingsRootKeys, MaxKeys))
+	}
+	out := make([]CompanyKey, 0, len(v.Content))
+	for i, e := range v.Content {
+		at := fmt.Sprintf("%s[%d]", settingsRootKeys, i+1)
+		if e.Kind == yaml.MappingNode {
+			for j := 0; j+1 < len(e.Content); j += 2 {
+				if name := e.Content[j].Value; slices.Contains(personKeyMembers, name) {
+					return nil, m.d.fail(e.Content[j], at+": the member "+name+" is a member of a person's key, and a key of a company has a label and a card only; remove it")
+				}
+			}
+		}
+		km, err := m.d.mappingOf(e, at, companyKeyMembers)
+		if err != nil {
+			return nil, err
+		}
+		k := CompanyKey{line: e.Line}
+		if k.Label, err = km.str("label"); err != nil {
+			return nil, err
+		}
+		if !isKeyLabel(k.Label) {
+			return nil, km.fail("label", at+".label is one letter from A to Z")
+		}
+		if k.Card, err = km.str(keyCard); err != nil {
+			return nil, err
+		}
+		if err := ValidName(k.Card); err != nil {
+			return nil, km.fail(keyCard, at+".card is the name of a card file: "+err.Error())
+		}
+		if slices.ContainsFunc(out, func(p CompanyKey) bool { return p.Label == k.Label }) {
+			return nil, m.d.fail(e, at+".label is used twice: give each key its own label")
+		}
+		out = append(out, k)
+	}
+	return out, nil
+}
+
+// CheckCompanyBirth judges the wanted files of a company bundle that asks for the first birth of its root on root
+// cards, after each file has passed its own reader. It returns nil when ritueel.yaml has no root_keys, so nothing
+// is asked of a card, and otherwise the first fault as an [*Error] that names the file. It refuses what
+// [CheckCompanyRoots] refuses too.
+//
+// The bundle has one X.509 root and one OpenPGP root, both test roots or both not, and no other root. root_keys
+// holds two keys on two cards. Each card has a card file, is of the kind root (rehearsal for a test root), lists
+// piv, declares less than every row in other_rows, and has a serial that no other card file has. It reads no card
+// and no history: that this birth is the first one is the caller's check.
+func CheckCompanyBirth(s *Settings, roots []*Root, cards []*Card) error {
+	if !s.Valid() || s.Personal {
+		return errorf(SettingsPath, 0, "the settings of a company bundle are needed to judge its root keys, and these were not made by the reader for one")
+	}
+	if len(s.rootKeys) == 0 {
+		return nil
+	}
+	if err := CheckCompanyRoots(roots); err != nil {
+		return err
+	}
+	for _, c := range cards {
+		if !c.Valid() {
+			return errorf(CardsDir, 0, "a card file was not made by the reader")
+		}
+	}
+	test, err := companyRoots(roots)
+	if err != nil {
+		return err
+	}
+	if n := len(s.rootKeys); n != companyKeys {
+		return errorf(SettingsPath, s.rootKeys[0].line, fmt.Sprintf("%s holds %d entries, and a company root is born as two keys, each on a root card of its own: write two entries", settingsRootKeys, n))
+	}
+	if a, b := s.rootKeys[0], s.rootKeys[1]; a.Card == b.Card {
+		return errorf(SettingsPath, b.line, "the two keys of "+settingsRootKeys+" are on one card, "+b.Card+": each needs a root card of its own, so name a second card")
+	}
+	for i, k := range s.rootKeys {
+		why, todo := bornCardProblem(test, k.Card, "a root key of a company", cards)
+		if why != "" {
+			return errorf(SettingsPath, k.line, fmt.Sprintf("%s[%d].card: %s; %s", settingsRootKeys, i+1, why, todo))
+		}
+	}
+	return nil
+}
+
+// companyRoots judges the root files of a company that is born on root cards and reports whether they are test roots.
+func companyRoots(roots []*Root) (test bool, err error) {
+	var x509, openpgp *Root
+	for _, r := range roots {
+		var same **Root
+		switch r.Kind {
+		case RootX509:
+			same = &x509
+		case RootOpenPGP:
+			same = &openpgp
+		default:
+			return false, errorf(r.File.Path, 0, "a root of the kind "+string(r.Kind)+" is not born on a root card yet, and "+SettingsPath+" asks for "+settingsRootKeys+": delete this file")
+		}
+		if *same != nil {
+			return false, errorf(r.File.Path, 0, "this is the second root file of the kind "+string(r.Kind)+", and a company has one root of each kind: delete one")
+		}
+		*same = r
+	}
+	for _, need := range []struct {
+		root *Root
+		kind RootKind
+	}{{x509, RootX509}, {openpgp, RootOpenPGP}} {
+		if need.root == nil {
+			return false, errorf(RootsDir, 0, "there is no root file of the kind "+string(need.kind)+", and a company root on root cards is born as X.509 and OpenPGP together: add the file")
+		}
+	}
+	if x509.Test != openpgp.Test {
+		return false, errorf(openpgp.File.Path, 0, "one of this file and "+x509.File.Path+" is a test root (test: true) and the other is not: write test: true in both or in neither")
+	}
+	return x509.Test, nil
+}
+
+// FirstFreeRow returns the lowest row, from [FirstBundleRow], that the card file does not declare in other_rows:
+// the row of the first keys of a bundle on the card (record 0003, rule 29). It reports false when every row is
+// declared, and for a Card that no reader made. It reads no card: that the slots of the row are empty on the card
+// is the check of a later step.
+func (c *Card) FirstFreeRow() (int, bool) {
+	if !c.Valid() {
+		return 0, false
+	}
+	for row := FirstBundleRow; row <= LastRow; row++ {
+		if !slices.Contains(c.OtherRows, row) {
+			return row, true
+		}
+	}
+	return 0, false
+}

@@ -139,6 +139,9 @@ type Settings struct {
 	// KMS is the aws_kms block, or nil when it is not there.
 	KMS *KMS
 
+	rootKeys       []CompanyKey
+	backupRecovery bool
+
 	made bool
 }
 
@@ -173,7 +176,11 @@ func ParseSettings(path string, data []byte) (*Settings, error) {
 
 // settings fills the type from the nodes of the document.
 func (d *document) settings() (*Settings, error) {
-	top, err := d.mappingOf(d.root, "", settingsMembers)
+	table := settingsMembers
+	if readCardBornKeys {
+		table = companySettingsMembers
+	}
+	top, err := d.mappingOf(d.root, "", table)
 	if err != nil {
 		return nil, err
 	}
@@ -188,6 +195,10 @@ func (d *document) settings() (*Settings, error) {
 		s.Personal = true
 	}
 	if err := s.takeWho(top); err != nil {
+		return nil, err
+	}
+	// with the switch off the two members are not in the table, and mappingOf has refused them
+	if err := s.takeCompanyKeys(top); err != nil {
 		return nil, err
 	}
 	pol, err := top.object("policy", policyMembers)
@@ -245,6 +256,11 @@ func (s *Settings) takeWho(top *mapping) error {
 		for _, name := range []string{"aws_kms", "keyring"} {
 			if top.has(name) {
 				return top.fail(name, name+" is not allowed in a personal bundle: it is a setting of a company bundle, and a person's key is a software key that the person adopts")
+			}
+		}
+		for _, name := range []string{settingsRootKeys, settingsBackupRecovery} {
+			if top.has(name) {
+				return top.fail(name, name+" is not allowed in a personal bundle: it is a setting of a company bundle, and the keys of a person are in the root file of the kind openpgp; remove it")
 			}
 		}
 		if !top.has("person") {

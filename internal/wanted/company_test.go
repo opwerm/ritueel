@@ -1,0 +1,251 @@
+package wanted_test
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"ritueel.id/ritueel/internal/wanted"
+)
+
+// The keys of a company root that is born on root cards, which the reader reads only with its switch on.
+
+const (
+	companyKeyLines = "  - {label: A, card: root-a}\n  - {label: B, card: root-b}\n"
+	companyX509     = "version: 1\nkind: x509\n"
+	companyOpenPGP  = "version: 1\nkind: openpgp\nrevocation_reasons: [retired]\n"
+)
+
+// companyBundle is what a case changes: ritueel.yaml, the root files and the card files.
+type companyBundle struct {
+	settings     string
+	roots, cards map[string]string
+}
+
+func goodCompany() companyBundle {
+	return companyBundle{
+		settings: goodSettings + "root_keys:\n" + companyKeyLines + "backup_recovery: true\n",
+		roots:    map[string]string{"x509": companyX509, "openpgp": companyOpenPGP},
+		cards:    map[string]string{"root-a": bornCardA + "other_rows: [2]\n", "root-b": bornCardB},
+	}
+}
+
+// testCompany is the good bundle of a test root: rehearsal cards.
+func testCompany() companyBundle {
+	b := goodCompany()
+	for n, r := range b.roots {
+		b.roots[n] = r + "test: true\n"
+	}
+	for n, c := range b.cards {
+		b.cards[n] = swap0(c, "kind: root", "kind: rehearsal")
+	}
+	return b
+}
+
+func (b companyBundle) check(t *testing.T) error {
+	t.Helper()
+	s, err := wanted.ParseSettings(wanted.SettingsPath, []byte(b.settings))
+	if err != nil {
+		return err
+	}
+	var roots []*wanted.Root
+	for _, n := range sortedNames(b.roots) {
+		r, err := wanted.ParseRoot(n, []byte(b.roots[n]))
+		if err != nil {
+			return err
+		}
+		roots = append(roots, r)
+	}
+	var cards []*wanted.Card
+	for _, n := range sortedNames(b.cards) {
+		cards = append(cards, mustCard(t, n, b.cards[n]))
+	}
+	return wanted.CheckCompanyBirth(s, roots, cards)
+}
+
+func sortedNames(m map[string]string) []string {
+	var out []string
+	for n := range m {
+		out = append(out, n)
+	}
+	slices.Sort(out)
+	return out
+}
+
+func TestTheKeysOfACompanyRootAreReadWithTheSwitchOn(t *testing.T) {
+	wanted.ReadCardBornKeys(t, true)
+	for name, b := range map[string]companyBundle{"a real root": goodCompany(), "a test root": testCompany()} {
+		if err := b.check(t); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		for _, without := range []string{"", "backup_recovery: false\n"} {
+			c := b
+			c.settings = swap(t, b.settings, "backup_recovery: true\n", without)
+			if err := c.check(t); err != nil {
+				t.Errorf("%s with %q: %v", name, without, err)
+			}
+			if s := mustSettings(t, c.settings); s.BackupRecovery() {
+				t.Errorf("%s with %q: a backup-recovery key is asked for", name, without)
+			}
+		}
+	}
+	s := mustSettings(t, goodCompany().settings)
+	keys := s.RootKeys()
+	if !s.BackupRecovery() || len(keys) != 2 || keys[0].Label != "A" || keys[0].Card != "root-a" || keys[1].Label != "B" || keys[1].Card != "root-b" {
+		t.Fatalf("keys %+v", keys)
+	}
+	keys[0].Card = "changed"
+	if s.RootKeys()[0].Card != "root-a" {
+		t.Error("RootKeys gives the list of the settings, not a copy")
+	}
+	var none *wanted.Settings
+	if none.RootKeys() != nil || none.BackupRecovery() {
+		t.Error("a nil Settings holds keys")
+	}
+	if err := wanted.CheckCompanyBirth(mustSettings(t, goodSettings), []*wanted.Root{mustRoot(t, "x509", goodRoot)}, nil); err != nil {
+		t.Errorf("a bundle that asks for no key on a card: %v", err)
+	}
+}
+
+func TestTheKeysOfACompanyRootAreRefused(t *testing.T) {
+	wanted.ReadCardBornKeys(t, true)
+	const settings, x509, openpgp = "ritueel.yaml", "want/roots/x509.yaml", "want/roots/openpgp.yaml"
+	set := func(old, repl string) func(*testing.T, *companyBundle) {
+		return func(t *testing.T, b *companyBundle) { b.settings = swap(t, b.settings, old, repl) }
+	}
+	root := func(name, text string) func(*testing.T, *companyBundle) {
+		return func(_ *testing.T, b *companyBundle) { b.roots[name] = text }
+	}
+	card := func(name, old, repl string) func(*testing.T, *companyBundle) {
+		return func(t *testing.T, b *companyBundle) { b.cards[name] = swap(t, b.cards[name], old, repl) }
+	}
+	second := "{label: B, card: root-b}"
+	type refusal struct {
+		name        string
+		test        bool
+		edit        func(*testing.T, *companyBundle)
+		path, words string
+	}
+	cases := []refusal{
+		{"one key", false, set("  - "+second+"\n", ""), settings, "root_keys holds 1 entries, and a company root is born as two keys, each on a root card of its own: write two entries"},
+		{"three keys", false, set(second, second+"\n  - {label: C, card: root-c}"), settings, "root_keys holds 3 entries"},
+		{"one card", false, set("card: root-b", "card: root-a"), settings, "are on one card, root-a: each needs a root card of its own, so name a second card"},
+		{"one label", false, set("label: B", "label: A"), settings, "root_keys[2].label is used twice: give each key its own label"},
+		{"a small letter", false, set("label: B", "label: b"), settings, "root_keys[2].label is one letter from A to Z"},
+		{"two letters", false, set("label: B", "label: AB"), settings, "root_keys[2].label is one letter from A to Z"},
+		{"no label", false, set("label: B, ", ""), settings, "the member root_keys[2].label is required"},
+		{"no card", false, set(", card: root-b", ""), settings, "the member root_keys[2].card is required"},
+		{"a card that is no name", false, set("card: root-b", "card: Root.B"), settings, "root_keys[2].card is the name of a card file"},
+		{"an unknown member", false, set("card: root-b", "card: root-b, row: 3"), settings, `the member "row" is not known`},
+		{"no list", false, set("root_keys:\n"+companyKeyLines, "root_keys: A\n"), settings, "root_keys is a list of 1 to 8 entries"},
+		{"an empty list", false, set("root_keys:\n"+companyKeyLines, "root_keys: []\n"), settings, "root_keys is a list of 1 to 8 entries"},
+		{"recovery as a word", false, set("backup_recovery: true", "backup_recovery: yes"), settings, "backup_recovery must be true or false"},
+		{"recovery with no keys", false, set("root_keys:\n"+companyKeyLines, ""), settings, "backup_recovery needs root_keys"},
+		{"no X.509 root", false, func(_ *testing.T, b *companyBundle) { delete(b.roots, "x509") }, "want/roots", "there is no root file of the kind x509"},
+		{"no OpenPGP root", false, func(_ *testing.T, b *companyBundle) { delete(b.roots, "openpgp") }, "want/roots", "there is no root file of the kind openpgp"},
+		{"two X.509 roots", false, root("zzz", companyX509), "want/roots/zzz.yaml", "the second root file of the kind x509, and a company has one root of each kind: delete one"},
+		{"an SSH root", false, root("ssh", "version: 1\nkind: ssh\n"), "want/roots/ssh.yaml", "a root of the kind ssh is not born on a root card yet, and ritueel.yaml asks for root_keys: delete this file"},
+		{"a test and a real root", false, root("x509", companyX509+"test: true\n"), openpgp, "one of this file and " + x509 + " is a test root (test: true) and the other is not: write test: true in both or in neither"},
+		{"a real and a test root", true, root("x509", companyX509), openpgp, "write test: true in both or in neither"},
+		{"keys in a root file", false, root("openpgp", companyOpenPGP+"keys:\n  - {label: A, role: adopted, fingerprint: "+adoptedFP+`, valid_until: "2029-11-26"}`+"\n"), openpgp, "personal bundle (kind: personal in ritueel.yaml) only; remove them: a company writes its keys once, in ritueel.yaml, member root_keys"},
+		{"encryption in a root file", false, root("openpgp", companyOpenPGP+"encryption: true\n"), openpgp, "remove them"},
+		{"no card file", false, func(_ *testing.T, b *companyBundle) { delete(b.cards, "root-b") }, settings, "root_keys[2].card: the card root-b has no card file in want/cards; add want/cards/root-b.yaml or name another card"},
+		{"a day-to-day card", false, card("root-b", "kind: root", "kind: day-to-day"), settings, "a root key of a company is born on a card of the kind root; name a root card"},
+		{"a rehearsal card for a real root", false, card("root-b", "kind: root", "kind: rehearsal"), settings, "born on a card of the kind root"},
+		{"a root card for a test root", true, card("root-b", "kind: rehearsal", "kind: root"), settings, "born on a rehearsal card only; name a rehearsal card"},
+		{"a card without piv", false, card("root-b", "[piv]", "[openpgp]"), settings, "does not list the application piv; add piv to applications in want/cards/root-b.yaml"},
+		{"no free row", false, card("root-b", "[piv]\n", "[piv]\nother_rows: [2, 3, 4, 5, 6]\n"), settings, "no row is free for this bundle; correct want/cards/root-b.yaml or name another card"},
+		{"one serial twice", false, card("root-b", "00000002", "1"), settings, "has the serial of the card root-b: one card is listed once; keep one of want/cards/root-a.yaml and want/cards/root-b.yaml"},
+		{"the serial of a third file", false, func(_ *testing.T, b *companyBundle) {
+			b.cards["daily"] = swap0(bornCardA, "kind: root", "kind: day-to-day")
+		}, settings, "has the serial of the card daily"},
+	}
+	for _, m := range []string{"role: standby", "user_ids: [a@example.org]", "replaces: A", `overlap_until: "2027-05-26"`, `retire_on: "2027-05-26"`, "retire_reason: old", "fingerprint: " + adoptedFP, `valid_until: "2029-11-26"`} {
+		name, _, _ := strings.Cut(m, ":")
+		cases = append(cases, refusal{"the member " + name, false, set("card: root-b", "card: root-b, "+m), settings, "root_keys[2]: the member " + name + " is a member of a person's key, and a key of a company has a label and a card only; remove it"})
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			b := goodCompany()
+			if c.test {
+				b = testCompany()
+			}
+			c.edit(t, &b)
+			_ = wantFault(t, b.check(t), c.path, -1, c.words)
+		})
+	}
+}
+
+func TestCheckCompanyBirthRefusesWhatNoReaderMade(t *testing.T) {
+	wanted.ReadCardBornKeys(t, true)
+	s := mustSettings(t, goodCompany().settings)
+	roots := []*wanted.Root{mustRoot(t, "x509", companyX509), mustRoot(t, "openpgp", companyOpenPGP)}
+	for _, bad := range []*wanted.Settings{nil, {}, mustSettings(t, goodPersonal)} {
+		_ = wantFault(t, wanted.CheckCompanyBirth(bad, roots, nil), "ritueel.yaml", 0, "not made by the reader for one")
+	}
+	_ = wantFault(t, wanted.CheckCompanyBirth(s, []*wanted.Root{nil}, nil), "want/roots", 0, "not made by the reader")
+	_ = wantFault(t, wanted.CheckCompanyBirth(s, roots, []*wanted.Card{nil}), "want/cards", 0, "not made by the reader")
+}
+
+func TestAPersonalBundleHasNoMembersOfACompanyRoot(t *testing.T) {
+	wanted.ReadCardBornKeys(t, true)
+	for name, text := range map[string]string{"root_keys": "root_keys:\n" + companyKeyLines, "backup_recovery": "backup_recovery: true\n"} {
+		_ = refuseSettings(t, goodPersonal+text, -1, name+" is not allowed in a personal bundle: it is a setting of a company bundle")
+	}
+}
+
+func TestWithTheSwitchOffTheKeysOfACompanyRootStayRefused(t *testing.T) {
+	b := goodCompany()
+	_ = refuseSettings(t, b.settings, -1, `the member "root_keys" is not known`)
+	_ = refuseSettings(t, goodSettings+"backup_recovery: true\n", -1, `the member "backup_recovery" is not known`)
+	_ = refuseSettings(t, goodPersonal+"root_keys: []\n", -1, `the member "root_keys" is not known`)
+	err := wanted.CheckCompanyRoots([]*wanted.Root{mustRoot(t, "openpgp", "version: 1\nkind: openpgp\nencryption: true\n")})
+	_ = wantFault(t, err, "want/roots/openpgp.yaml", 0, "personal bundle")
+	if !strings.HasSuffix(err.Error(), "(kind: personal in ritueel.yaml) only") {
+		t.Errorf("the refusal with the switch off has changed: %v", err)
+	}
+}
+
+func TestTheFirstFreeRowIsTheLowestThatNoOtherBundleHolds(t *testing.T) {
+	card := func(rows string) *wanted.Card { return mustCard(t, "root-a", bornCardA+rows) }
+	for rows, want := range map[string]int{
+		"": 2, "other_rows: []\n": 2, "other_rows: [2]\n": 3, "other_rows: [3]\n": 2, "other_rows: [4, 2, 3]\n": 5, "other_rows: [5, 4, 3, 2]\n": 6,
+	} {
+		if got, ok := card(rows).FirstFreeRow(); !ok || got != want {
+			t.Errorf("%q: row %d %v, want %d", rows, got, ok, want)
+		}
+	}
+	var none *wanted.Card
+	for _, c := range []*wanted.Card{none, {}, card("other_rows: [2, 3, 4, 5, 6]\n")} {
+		if got, ok := c.FirstFreeRow(); ok || got != 0 {
+			t.Errorf("a card with no free row or no reader: row %d %v", got, ok)
+		}
+	}
+}
+
+// FuzzParseCompanyKeys reads ritueel.yaml with the switch on: a value or an error, and what a value promises.
+func FuzzParseCompanyKeys(f *testing.F) {
+	for _, s := range []string{goodCompany().settings, goodSettings, goodPersonal, goodSettings + "root_keys: [{label: A, card: root-a}]\n", goodSettings + "root_keys: [1]\nbackup_recovery: false\n"} {
+		f.Add([]byte(s))
+	}
+	f.Fuzz(func(t *testing.T, data []byte) {
+		wanted.ReadCardBornKeys(t, true)
+		s, err := wanted.ParseSettings(settingsPath, data)
+		var file wanted.File
+		if s != nil {
+			file = s.File
+			keys := s.RootKeys()
+			if len(keys) > wanted.MaxKeys || (s.Personal && len(keys) > 0) || (s.BackupRecovery() && len(keys) == 0) {
+				t.Fatalf("a value that breaks what the reader promises: %+v", s)
+			}
+			seen := map[string]bool{}
+			for _, k := range keys {
+				if len(k.Label) != 1 || k.Label[0] < 'A' || k.Label[0] > 'Z' || wanted.ValidName(k.Card) != nil || seen[k.Label] {
+					t.Fatalf("a key that breaks its rules: %+v", k)
+				}
+				seen[k.Label] = true
+			}
+		}
+		checkResult(t, "settings", data, s != nil, file, err)
+	})
+}
