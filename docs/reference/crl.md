@@ -7,7 +7,7 @@ sidebar:
 
 *Not built yet. This is the page that [record 0006](../decisions/0006-bundle-history-and-trust-files.md) leaves for the format, cadence and rules; the code is [issue #30](https://github.com/truvity/ritueel/issues/30), in M4, and its [test vectors](/reference/crl/#test-vectors) follow this page; the README of the set lists the rules that have no vector yet.*
 
-An intermediate certificate is revoked by a certificate revocation list (CRL), the standard way an X.509 client learns that a certificate it can still build a chain to must not be used (RFC 5280, section 5). Each root key signs a CRL of its own, because a CRL is per issuer, and a client that builds a path through either root key may ask for either list ([Several keys, one root](/learn/two-roots/#what-to-expect-from-clients)). A root key that has revoked nothing signs an empty one, so that the client always has a current list to check.
+An intermediate certificate is revoked by a certificate revocation list (CRL), the standard way an X.509 client learns that a certificate it can still build a chain to must not be used (RFC 5280, section 5). Each root key signs a CRL of its own, because a CRL is per issuer, and a client that builds a path through either root key may ask for either list ([Several keys, one root](/learn/two-roots/#what-to-expect-from-clients)). A root key that has revoked nothing signs an empty one, so that the client always has a current list to check. The exception is a root key on a card that has certified nothing yet: it may be born without a CRL ([record 0006](../decisions/0006-bundle-history-and-trust-files.md), rule 55).
 
 ritueel puts **no CRL distribution point in any certificate** it issues ([the profile](/reference/hand-off-contract/#what-is-issued): "Anything else: absent"). A relying party configures the file, the way a server is told which CRL file to load. The holder's pipeline publishes the files; the names a relying party fetches them under are the holder's choice.
 
@@ -17,12 +17,12 @@ ritueel puts **no CRL distribution point in any certificate** it issues ([the pr
 |---|---|
 | `crl-<label>.pem` | The CRL of the root key `<label>`: one `X509 CRL` in PEM armour (RFC 7468), with LF line endings and Base64 in lines of 64 characters. |
 
-ritueel writes the CRL of every active root key into the trust set with the other trust files ([the bundle](/reference/bundle/#the-layout)). A ceremony **signs** the CRL of the root key that signs it, and **copies unchanged** the newest CRL of every other active root key, so the folder of any sequence holds a current CRL for each root key and the same bundle gives the same bytes.
+ritueel writes the CRL of every active root key that has signed one into the trust set with the other trust files ([the bundle](/reference/bundle/#the-layout)). A ceremony **signs** the CRL of the root key that signs it, and **copies unchanged** the newest CRL of every other active root key, so the folder of any sequence holds a current CRL for each root key and the same bundle gives the same bytes.
 
 ## When a root key signs its CRL
 
 - **At every ceremony in which the root key signs,** whether or not anything changed. It is one more planned signature in the ceremony, counted in the plan's touches, with the kind `crl` ([the plan](/reference/ceremony-record/#the-plan)). It drops entries for certificates that have expired by then.
-- **When a root key is born** (by `apply`), with no entry, so that every active root key has a CRL from its first day.
+- **When a root key is born** (by `apply`), with no entry, so that every active root key has a CRL from its first day. A root key on a card may leave this to the ceremony of its first certification (record 0006, rule 55).
 - **When an intermediate is revoked** (`revoke`): the CRL of **each root key that issued a certificate of that intermediate which has not yet expired** gets an entry, so `revoke` needs the card of each of those root keys. Normally one certificate of an intermediate is alive, and two for about a month while two yearly ceremonies overlap, so one card is the usual case and two the exception. A cloud root has one key.
 - **When the card that issued a live certificate is lost,** its CRL cannot be signed again, and the answer is the one for a lost root key: the root key leaves the root list and the CA bundle, and with it everything it issued ([a lost root card](/guides/lost-root-card/)).
 

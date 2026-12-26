@@ -25,6 +25,8 @@
 14. Only one narrow principal may schedule the deletion of a key. It is not the admin role, it may do nothing else, and it can never Sign. A deletion is scheduled with a waiting period of 30 days, which is the most that the service allows and its default. The admin role may cancel a scheduled deletion; the principal that schedules a deletion still can do nothing else.
 15. An alarm on scheduling a deletion and on disabling a key is taught in the guide and not checked, like the alarm on Sign (rule 10); where the alarm goes is the company's own setting.
 
+16. A company may keep a cloud root that its clients already trust, beside new roots on root cards. ritueel does not have to adopt it.
+
 ## Why
 
 - ritueel can read a key, its policy and its replica, so it checks them. It cannot read what else an account holds, so it does not rule on it. Every workload in the account brings more administrators near the keys, so the advice to keep only ceremony keys there stays.
@@ -44,6 +46,7 @@
 - A cloud root has nothing to alternate with, so it signs at a yearly ceremony.
 - The record needs one key policy for each key and each replica, and a read-back at every signing.
 - A company that wants a root independent of one provider must give it keys on cards too.
+- A cloud root that ritueel has not adopted (rule 16) is in no trust file of ritueel: its owner checks it, puts it in what clients trust and takes it out.
 
 ## Roads not taken
 
@@ -52,6 +55,7 @@
 - **A cloud key service as the only kind of key store.** It would give one anchor and full audit, but it means one provider, no attestation, and no use on single-board computers.
 - **ritueel always creates the key.** It would give one path, but it needs key-creating rights, differs for every organisation and duplicates the holder's code.
 - **Adopt without reading the policy.** It is the least work, but ritueel would trust a claim, and a claim is verified, never trusted.
+- **A present cloud root must be adopted before roots on cards join it.** One list would hold every anchor, but the roots on cards would wait for a cloud key store that they do not need (rule 16).
 - **Adopt a key whose material was imported.** It would let an old key in, but the key then existed outside its key store.
 - **Allow replicas to any administrator.** It would make operations easier, but a copy of the root key could be made in a Region where no one watches.
 - **Refuse replicas for every principal, break-glass included.** It would need no exception to explain, but a lost Region could never be recovered.
