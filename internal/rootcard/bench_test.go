@@ -45,6 +45,9 @@ type bench struct {
 	claim func(s *attesttest.Slot) // when set, the attestation is forged, with what this changes
 	after func()                   // runs when the driver has started, before the card is read
 	edit  func(o *Options)         // changes the options of the next Open
+
+	served   []purpose.Declaration // the one purpose of the driver over the card
+	declared []purpose.Declaration // what the last Open declared to the driver
 }
 
 // ready is a card whose three secrets are not the factory ones.
@@ -69,8 +72,9 @@ func newShapedBench(t *testing.T, card pivtest.Options, f9 *vendortest.F9Options
 	if err != nil {
 		t.Fatal(err)
 	}
+	b.served = []purpose.Declaration{decl}
 	b.sim = yubikeytest.New(t, yubikeytest.Options{Card: card, F9: f9, Service: &yubikey.Options{
-		Serial: serial, Purposes: []purpose.Declaration{decl}, Logger: slog.New(slog.DiscardHandler),
+		Serial: serial, Purposes: b.served, Logger: slog.New(slog.DiscardHandler),
 		Card: &yubikey.CardOptions{StartWithRefusedKeys: true, Allow: func(ctx context.Context, c yubikey.CardCall) error {
 			return b.allow(ctx, c)
 		}},
@@ -83,6 +87,11 @@ func (b *bench) options(job Job) Options {
 	o := Options{Serial: serial, Row: 2, Job: job,
 		start: func(o yubikey.Options) (*yubikey.Service, error) {
 			b.allow = o.Card.Allow
+			// Each new run of the simulation reads the list that it was made with.
+			if b.declared = o.Purposes; len(o.Purposes) != 1 {
+				b.t.Fatalf("an open declares %d purposes", len(o.Purposes))
+			}
+			b.served[0] = o.Purposes[0]
 			svc := b.sim.Restart()
 			if b.after != nil {
 				b.after()

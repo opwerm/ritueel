@@ -34,8 +34,8 @@ type Born struct {
 	Evidence *handoff.Evidence
 }
 
-// MakeKey makes a P-384 key in the empty slot of the row, with PIN always and touch always, then holds its
-// attestation to ritueel's own check. It needs the management key and one touch.
+// MakeKey makes a P-384 key in the empty slot of the row and purpose, with PIN always and touch always, then holds
+// its attestation to ritueel's own check. It needs the management key and one touch.
 //
 // A key that the check does not accept is [ErrNotAccepted] with the outcome [Changed]: the slot holds a half-born
 // key, and Born holds what is known of it, so that the caller can name it to [Card.DeleteHalfBorn]. When the driver
@@ -60,8 +60,8 @@ func (c *Card) MakeKey(ctx context.Context, managementKey []byte) (Born, Outcome
 	return born, Changed, nil
 }
 
-// CheckAttestation holds the key that the slot of the row holds, whose public key is spki, to what a new key is held
-// to: the card attests that it made it, on this card and in this slot, with PIN always and touch always
+// CheckAttestation holds the key that the slot of the open holds, whose public key is spki, to what a new key is
+// held to: the card attests that it made it, on this card and in this slot, with PIN always and touch always
 // ([ErrNotAccepted] otherwise). It is for [JobBirth]. It sends no secret.
 func (c *Card) CheckAttestation(ctx context.Context, spki []byte) error {
 	const op = "check the attestation of a key"
@@ -92,6 +92,10 @@ func (c *Card) CheckAttestation(ctx context.Context, spki []byte) error {
 // accept holds the attestation of the key to ritueel's own check and to what was asked for. The check of the driver
 // is not relied on, but for one thing: that the attested key is the one that was just made, for SPKI and the
 // attestation both come from it.
+//
+// The algorithm is P-384: ritueel's check refuses another. An attestation does not say whether a P-384 key signs or
+// agrees, so it cannot tell the two apart. A card attests only a key that it made, so the attestation is the proof
+// of the origin.
 func (c *Card) accept(ctx context.Context, born *Born) error {
 	leaf, signer, bundle, err := c.o.attest(born.Attestation, born.Signer)
 	if err != nil {
@@ -152,7 +156,7 @@ func placeholder(slot string, now time.Time) ([]byte, error) {
 	return x509.CreateCertificate(rand.Reader, tmpl, tmpl, key.Public(), key)
 }
 
-// WritePlaceholder writes the placeholder certificate of the slot of the row (record 0003, rule 17). A placeholder
+// WritePlaceholder writes the placeholder certificate of the slot of the open (record 0003, rule 17). A placeholder
 // that is there already is left, with the outcome [Unchanged] and nothing sent. Another certificate is left too
 // ([ErrOccupied]). It needs the management key and one touch.
 func (c *Card) WritePlaceholder(ctx context.Context, managementKey []byte) (Outcome, error) {
@@ -184,7 +188,7 @@ func (c *Card) WritePlaceholder(ctx context.Context, managementKey []byte) (Outc
 	return Changed, nil
 }
 
-// DeleteHalfBorn deletes the key of one slot, and only when the caller names the slot of the row and the public key
+// DeleteHalfBorn deletes the key of one slot, and only when the caller names the slot of the open and the public key
 // that it holds. The certificate of the slot stays. It needs the management key and one touch.
 //
 // The card cannot say whether a key is half-born or a finished root: a placeholder certificate proves nothing here,
