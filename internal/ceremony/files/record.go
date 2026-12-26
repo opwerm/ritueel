@@ -6,7 +6,7 @@ import (
 	"ritueel.id/ritueel/internal/wanted"
 )
 
-// The two commands that leave a ceremony record, and the three outcomes of a record.
+// Two of the commands that leave a ceremony record ([CommandRevoke] is the third), and the three outcomes of a record.
 const (
 	// CommandApply is a ceremony of a plan.
 	CommandApply = "apply"
@@ -150,6 +150,8 @@ type Record struct {
 	// OverlapUntil is only in the record of a birth of main keys: the day the overlap of the two keys ends, as the plan
 	// holds it.
 	OverlapUntil string `json:"overlap_until,omitempty"`
+	// Revokes is only in the record of the command revoke.
+	Revokes *RevokedKey `json:"revokes,omitempty"`
 }
 
 // The words of the member change of an applied entry that a reader of the history knows.
@@ -214,6 +216,9 @@ func ReadRecord(data []byte) (*Record, error) {
 	if err := refuseCardAdoptionOff(r.CardAdoption != nil); err != nil {
 		return nil, err
 	}
+	if err := refuseRevokesOff(r.Revokes != nil); err != nil {
+		return nil, err
+	}
 	if err := r.validate(); err != nil {
 		return nil, err
 	}
@@ -269,7 +274,7 @@ func (r *Record) validate() error {
 	c := checker{what: "ceremony record"}
 	steps := []error{
 		c.name("ceremony", r.Ceremony, true),
-		c.oneOf("command", r.Command, CommandApply, CommandClose),
+		c.oneOf("command", r.Command, commands()...),
 		c.oneOf("outcome", r.Outcome, OutcomeCompleted, OutcomeDeclined, OutcomeClosed),
 		c.digest("plan_sha256", r.PlanSHA256, false),
 		c.digest("prev_record_sha256", r.PrevRecordSHA256, false),
@@ -340,6 +345,12 @@ func (r *Record) validateKinds(c checker) error {
 				return formatError(c.what, m.name, "is only in a record of an apply that was completed: a declined record and a closing record have no attempt and no journals")
 			}
 		}
+	}
+	if r.Command == CommandRevoke {
+		return c.revokeRecord(r)
+	}
+	if r.Revokes != nil {
+		return formatError(c.what, "revokes", "is only in a record of revoke")
 	}
 	if r.Command == CommandApply {
 		if r.Outcome == OutcomeClosed {

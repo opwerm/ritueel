@@ -61,6 +61,43 @@ func ReadKeyRevocation(armoured []byte) (*KeyRevocationFile, error) {
 	if err != nil {
 		return nil, err
 	}
+	return keyRevocation(pkt)
+}
+
+// AddedKeyRevocation gives the revocation of the primary that after holds and before does not, when that is the whole
+// difference: after is exactly what [MergeKeyRevocation] makes of before with that one packet. Every other difference,
+// a second packet too, is an [ErrMerge] or the error of the merge.
+func AddedKeyRevocation(before, after []byte) (*KeyRevocationFile, error) {
+	differs := func() error { return fail(ErrMerge, "the certificate differs by more or less than one key revocation") }
+	own, _, err := SplitCertifications(before)
+	if err != nil {
+		return nil, err
+	}
+	pkts, err := certPackets(own)
+	if err != nil {
+		return nil, differs()
+	}
+	// the primary key packet, after which the revocation stands
+	at, n := len(pkts[0].raw), len(after)-len(before)
+	if n <= 0 || !bytes.Equal(after[:at], before[:at]) || !bytes.Equal(after[at+n:], before[at:]) {
+		return nil, differs()
+	}
+	r, err := keyRevocation(slices.Clone(after[at : at+n]))
+	if err != nil {
+		return nil, err
+	}
+	merged, err := MergeKeyRevocation(before, r, r.reason)
+	if err != nil {
+		return nil, err
+	}
+	if !bytes.Equal(merged, after) {
+		return nil, differs()
+	}
+	return r, nil
+}
+
+// keyRevocation reads the facts of one revocation packet of a primary. It verifies nothing.
+func keyRevocation(pkt []byte) (*KeyRevocationFile, error) {
 	issuer, err := RevocationIssuer(pkt) // it holds the type to 0x20
 	if err != nil {
 		return nil, err

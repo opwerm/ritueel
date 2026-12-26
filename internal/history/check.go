@@ -209,14 +209,18 @@ type checker struct {
 	madeAfter map[string]map[string]bool
 	// setVouches are the vouch files of each set with several keys that was judged whole.
 	setVouches map[string]map[string]personalset.Vouch
-	closedPlan map[string]closedPlan // closed ceremony -> its plan's end, read once
-	lowest     int64                 // the lowest trust number of the sets; -1 when none; see lowestSet
-	lowestDone bool
-	unfinished map[string]string // trust sets of an unfinished ceremony -> the end its plan names
-	onChain    map[string]bool   // digests of the records on the chain
-	forked     map[string]bool   // digests of records that two or more records name: the places of a fork
-	depth      map[string]int    // digest of a record on the chain -> the number of records before it
-	ends       []string
+	// revokes are the records of revoke, and birthRevocations, by fingerprint of a born key, the digests of its
+	// root.json by reason.
+	revokes          []*revokeNote
+	birthRevocations map[string]map[string]string
+	closedPlan       map[string]closedPlan // closed ceremony -> its plan's end, read once
+	lowest           int64                 // the lowest trust number of the sets; -1 when none; see lowestSet
+	lowestDone       bool
+	unfinished       map[string]string // trust sets of an unfinished ceremony -> the end its plan names
+	onChain          map[string]bool   // digests of the records on the chain
+	forked           map[string]bool   // digests of records that two or more records name: the places of a fork
+	depth            map[string]int    // digest of a record on the chain -> the number of records before it
+	ends             []string
 
 	// signerRecords are the completed applies whose keys are judged after the walk of the chain, and makers the digests
 	// of the records that made or adopted each key, by label; both only when sets with several keys are judged.
@@ -368,6 +372,7 @@ func (ck *checker) run() error {
 	if err := ck.personalContinuity(); err != nil {
 		return err
 	}
+	ck.unheldRevokes()
 	if err := ck.rootReturns(); err != nil {
 		return err
 	}
@@ -672,6 +677,10 @@ func (ck *checker) listedFiles(info *recInfo, rec *files.Record) error {
 	}
 	if rec.Command == files.CommandApply {
 		return expect(rolePlan, "history/"+folder+"/"+files.PlanFile, rec.PlanSHA256)
+	}
+	if rec.Command == files.CommandRevoke {
+		ck.noteRevoke(folder, rec) // it has no plan and closes nothing
+		return nil
 	}
 	// The journals of the closed attempt stay as they were at the close. A record that names none holds none.
 	for _, j := range []struct{ role, name, digest string }{

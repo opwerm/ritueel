@@ -67,12 +67,15 @@ const (
 	// KindRevocation is a completed apply whose changes are all revoke-subkey and whose trust set has several keys: subkeys of the
 	// published or of the adopted key are revoked.
 	KindRevocation
+	// KindTakeover is a completed revoke of a born main key: its certificate gets the revocation that was made at its
+	// birth. When it is the published key, the standby takes over (record 0008, rule 31).
+	KindTakeover
 )
 
 // IsChange tells whether the kind is a change of the adopted key: a ceremony after the adoption that writes the next trust set.
 // Beside that set, only a make of an encryption key writes a file: its backup.
 func (k Kind) IsChange() bool {
-	return k == KindIdentity || k == KindBinding || k == KindEncryption || k == KindBirth || k == KindRevocation
+	return k == KindIdentity || k == KindBinding || k == KindEncryption || k == KindBirth || k == KindRevocation || k == KindTakeover
 }
 
 // Words names a completed ceremony of the adopted key in fixed words that a person reads.
@@ -94,6 +97,8 @@ func (k Kind) Words() string {
 		return "an adoption of a root card"
 	case KindRevocation:
 		return "a revocation of subkeys"
+	case KindTakeover:
+		return "a revocation of a main key"
 	}
 	return "a change of the user IDs"
 }
@@ -104,6 +109,9 @@ func (k Kind) Words() string {
 func KindOf(rec *files.Record) Kind {
 	if rec.Command == files.CommandClose && rec.Outcome == files.OutcomeClosed {
 		return KindClose
+	}
+	if rec.Command == files.CommandRevoke && rec.Outcome == files.OutcomeCompleted && severalRecord(rec) {
+		return KindTakeover
 	}
 	if rec.Command != files.CommandApply || rec.Outcome != files.OutcomeCompleted {
 		return KindOther
@@ -346,7 +354,8 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 			}
 			continue
 		}
-		if c.Command != files.CommandApply || c.Outcome != files.OutcomeCompleted {
+		revoke := c.Command == files.CommandRevoke
+		if (c.Command != files.CommandApply && !revoke) || c.Outcome != files.OutcomeCompleted {
 			f.Others++
 			continue
 		}
@@ -354,7 +363,9 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 		if err != nil {
 			return nil, err
 		}
-		f.ran = append(f.ran, ranCeremony{folder: c.Folder, rec: rec})
+		if !revoke { // a revoke has no plan and writes no card
+			f.ran = append(f.ran, ranCeremony{folder: c.Folder, rec: rec})
+		}
 		labels, birth := files.MainKeyLabels(rec.Applied)
 		if birth && len(labels) == 1 {
 			return nil, fault(StageFiles, nil, "the ceremony history/%s: %s", c.Folder, files.OneKeyBirthNotBuilt)
@@ -409,7 +420,7 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 		switch done.Kind {
 		case KindAdoption:
 			f.Adoptions++
-		case KindIdentity, KindBinding, KindEncryption, KindBirth, KindRevocation:
+		case KindIdentity, KindBinding, KindEncryption, KindBirth, KindRevocation, KindTakeover:
 			if done.Kind == KindEncryption {
 				if err := keys.completed(fsys, c.Folder, rec); err != nil {
 					return nil, err

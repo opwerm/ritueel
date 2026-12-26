@@ -42,6 +42,8 @@ type mainKey struct {
 	certs  []*openpgp.Certification
 	// revocation is that of the key itself, when [Bundle.RevokeKey] put one into its certificate.
 	revocation *openpgp.KeyRevocationFile
+	// atBirth are the revocation files of a born key, by reason: see [Bundle.RevocationFile].
+	atBirth map[string]*openpgp.KeyRevocationFile
 }
 
 // Bundle is a personal bundle that is being written.
@@ -56,6 +58,8 @@ type Bundle struct {
 	made      int
 	sequence  int64
 	end       string // the digest of the newest record
+	// newestSet is the folder of the newest trust set that a completed ceremony wrote.
+	newestSet string
 
 	// EditRoot, when it is set, changes the root file of a born key before [Bundle.Birth] writes it. The record of the
 	// birth lists the revocations of the root files as they were before the change.
@@ -175,8 +179,11 @@ func (b *Bundle) Birth() {
 		root := &files.RootJSON{
 			Version: 1, Label: label, Store: files.StorePIV, CreatedAt: Born.Format(time.RFC3339),
 			OpenPGPFingerprint: b.Fingerprint(label), OpenPGPCreated: Adopted.Add(-time.Hour).Format(time.RFC3339),
-			Revocations: map[string]string{files.ReasonCompromised: files.Digest([]byte("c" + label)), files.ReasonSuperseded: files.Digest([]byte("s" + label))},
-			StoreRef:    &files.StoreRef{Serial: Serial, Row: 2}, VouchedBy: by,
+			Revocations: map[string]string{
+				files.ReasonCompromised: b.RevocationFile(label, openpgp.Compromised).SHA256(),
+				files.ReasonSuperseded:  b.RevocationFile(label, openpgp.Superseded).SHA256(),
+			},
+			StoreRef: &files.StoreRef{Serial: Serial, Row: 2}, VouchedBy: by,
 			Vouches: &files.Vouches{OpenPGPSHA256: files.Digest(b.vouches[personalset.VouchName(label, by)])},
 		}
 		for _, reason := range []string{files.ReasonCompromised, files.ReasonSuperseded} {
@@ -464,6 +471,9 @@ func (b *Bundle) run(r run) {
 			labels, named = []string{"A", "B", "C"}, b.published
 		}
 		set := "trust/" + personalset.SetName(b.sequence, files.Digest(b.full(named))) + "/"
+		if !r.stopped {
+			b.newestSet = strings.TrimSuffix(set, "/")
+		}
 		for _, label := range labels {
 			cert := b.full(label)
 			armoured, err := openpgp.ArmourPublicKey(cert)

@@ -15,8 +15,8 @@ import (
 )
 
 // This file makes the next trust set of a person with several main keys from the present one, after a change of the
-// certificate of one key: new subkeys of the published key, or revocations of subkeys of the published or the adopted
-// key. It reads no file and no clock and asks no card. Only the two files of the changed key change: each other file
+// certificate of one key: new subkeys of the published key, revocations of subkeys of the published or the adopted
+// key, or the revocation made at birth of a born key. It reads no file and no clock and asks no card. Only the two files of the changed key change: each other file
 // of the set, the vouch files too, is the file of the present set.
 
 // ErrMainSet marks a next trust set that is not made.
@@ -43,11 +43,17 @@ type MainSetIn struct {
 	Change MainKeyChange
 }
 
-// MainKeyChange is what one ceremony adds to the certificate of one key: bindings or revocations, never both.
+// MainKeyChange is what one ceremony adds to the certificate of one key: bindings, revocations of subkeys or the
+// revocation of the key, and only one of the three.
 type MainKeyChange struct {
 	// Key is the fingerprint of the key whose certificate changes: "" or that of the published key, or for
-	// revocations that of the adopted key.
+	// revocations of subkeys that of the adopted key. For the revocation of a key it is named, and the key is a born one.
 	Key string
+	// Revocation is the revocation of the key that was made at its birth, Reason the one that is asked for, and
+	// RevocationSHA256 the digest that revocations of its root.json holds for that reason.
+	Revocation       *openpgp.KeyRevocationFile
+	Reason           openpgp.Reason
+	RevocationSHA256 string
 	// Bindings are new subkeys of the published key, in the order that the certificate gets them: to sign or to
 	// authenticate, from [openpgp.BindAdoptedSubkey], and to encrypt, from [openpgp.BindAdoptedEncryptionSubkey].
 	Bindings []*openpgp.AdoptedBinding
@@ -58,9 +64,11 @@ type MainKeyChange struct {
 // MainSet is the next trust set.
 type MainSet struct {
 	// Dir is the folder of the set, and CertificateSHA256 the digest of the certificate of the published key, which
-	// is the one of the present set when the adopted key changes.
+	// is the one of the present set when the adopted key changes. Published is the fingerprint of that key in the new
+	// set: another one than before when the standby takes over.
 	Dir               string
 	CertificateSHA256 string
+	Published         string
 	// Files are all the files of the set, in path order. Each path begins with Dir.
 	Files []MainSetFile
 }
@@ -78,7 +86,11 @@ func noMainSet(format string, args ...any) error {
 // NextMainSet makes the next trust set. The present set is judged first, by [personalset.JudgeSeveral], and must hold
 // every main key. The bindings must be of the published key, verify with it, and bring keys that no certificate of the
 // set holds. The revocations must be of subkeys of the changed key that are not revoked yet, verify with it and name
-// each subkey once. A standby key is not changed. The new set is judged in the same way before it is returned. It
+// each subkey once. A standby key gets no subkey and no revocation of one.
+//
+// The revocation of a key is of a born key that is not revoked, holds compromised or superseded as asked, has the
+// digest of the birth and verifies with that key. The set is then named after the published key that
+// [personalset.JudgeSeveral] derives from it. The new set is judged in the same way before it is returned. It
 // returns no set with an error, and it changes nothing of in. It refuses more than the history check does.
 //
 // The caller gives the newest set of the chain of records, with the digests of its record. Nothing here can tell an
@@ -132,12 +144,22 @@ func nextMainSet(in MainSetIn, bindings [][]byte) (*MainSet, error) {
 		listed[name] = digestHex(data)
 	}
 	// The folder is named by the certificate of the published key, whichever key changed.
-	published := listed[in.Published+personalset.CertificateExt]
+	holder := in.Published
+	if in.Change.Revocation != nil {
+		certs := map[string][]byte{}
+		for _, k := range in.Keys {
+			certs[k.Fingerprint] = next[k.Fingerprint+personalset.CertificateExt]
+		}
+		if holder, err = personalset.PublishedOf(certs, in.Keys); err != nil {
+			return nil, noMainSet("the new set has no published key: %w", err)
+		}
+	}
+	published := listed[holder+personalset.CertificateExt]
 	name, err := trustset.SetName(in.Next, published)
 	if err != nil {
 		return nil, noMainSet("the set has no name that a trust set can have: %w", err)
 	}
-	out := &MainSet{Dir: trustDir + "/" + name, CertificateSHA256: published}
+	out := &MainSet{Dir: trustDir + "/" + name, CertificateSHA256: published, Published: holder}
 	if _, err := judgeMainSet(out.Dir, next, in.Next, listed, in.Keys); err != nil {
 		return nil, noMainSet("the new set does not pass the rules of a set with several keys: %w", err)
 	}
@@ -158,6 +180,24 @@ func changeCertificate(in MainSetIn, judged *personalset.Several, bindings [][]b
 		key = judged.Published
 	}
 	adopted := slices.ContainsFunc(in.Keys, func(k personalset.MainKey) bool { return k.Adopted && k.Fingerprint == key })
+	if r := in.Change.Revocation; r != nil {
+		born := slices.ContainsFunc(in.Keys, func(k personalset.MainKey) bool { return !k.Adopted && k.Fingerprint == in.Change.Key })
+		switch {
+		case !born:
+			return "", nil, noMainSet("the key that is revoked is not a key of the set that was born on a card")
+		case len(bindings) > 0 || len(revocations) > 0:
+			return "", nil, noMainSet("the revocation of a key is a change of its own")
+		case in.Change.Reason != openpgp.Compromised && in.Change.Reason != openpgp.Superseded:
+			return "", nil, noMainSet("a key on a card is revoked as compromised or superseded")
+		case r.SHA256() != in.Change.RevocationSHA256:
+			return "", nil, noMainSet("the revocation is not the one that was made at the birth of the key: its digest differs")
+		}
+		cert, err := openpgp.MergeKeyRevocation(judged.Certificates[key], r, in.Change.Reason)
+		if err != nil {
+			return "", nil, noMainSet("the revocation is not added: %w", err)
+		}
+		return key, cert, nil
+	}
 	switch {
 	case key != judged.Published && !adopted:
 		return "", nil, noMainSet("the key that changes is neither the published key nor the adopted one")
