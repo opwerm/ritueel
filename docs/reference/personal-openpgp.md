@@ -191,7 +191,7 @@ Not built yet. These are [record 0008](../decisions/0008-a-persons-own-key.md), 
 
 ### When the published primary is lost
 
-The command `revoke` is built and switched off in releases; the steps after it are not built yet. The standby takes over ([record 0008](../decisions/0008-a-persons-own-key.md), rules 31 to 35). Use it when the published primary's card is lost, broken or stolen. The reason is always `compromised` ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rule 13).
+The command `revoke` and the steps after it are built and switched off in releases. [A lost root card](../guides/lost-root-card.md#a-persons-main-key) walks through them. The standby takes over ([record 0008](../decisions/0008-a-persons-own-key.md), rules 31 to 35). Use it when the published primary's card is lost, broken or stolen. The reason is always `compromised` ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rule 13).
 
 The revocation file of the birth carries the birth date, so `superseded` does not hold. `gpg` 2.4.9 treats both reasons alike. `sqv` 1.5.0 accepted later signatures again under `superseded`, after a newer self-signature of the key ([measured 2026-12-26](../research/revocation-made-ahead-2026-12-26.md)).
 
@@ -199,7 +199,7 @@ The revocation file of the birth carries the birth date, so `superseded` does no
 2. If a ceremony attempt is open, [close](/reference/cli/#commands) it.
 3. Run [`ritueel revoke`](/reference/cli/#revoke-for-a-persons-key) with that file. It needs no card. The standby is now the published primary.
 4. Publish by hand the revoked certificate and the new published certificate.
-5. In the root file, remove the revoked key. Give the standby the role `published`, with `replaces` and the same `overlap_until`. Raise `encryption_generation`.
+5. In the root file, remove the revoked key. Give the standby the role `published`, with `replaces` and the same `overlap_until`. With `encryption: true`, raise `encryption_generation` in the same edit.
 6. Add a card file for a new day-to-day card, and delegations with new names. Then run `ritueel apply` until the keys are made and loaded.
 
 The revoked certificate and every vouch file stay in every later trust set. A revoked primary ends every subkey under it, for programs that read the revocation. So nothing is bound under the new published primary until step 6. During the overlap, the old cards of the adopted primary still work.

@@ -9,9 +9,25 @@ sidebar:
 
 Until the revocation reaches outsiders, whoever holds the card **and** its PIN can sign things they trust. A card without its PIN locks after three wrong tries, which limits the exposure. Act in this order.
 
-A person's main key on a lost card is different: it is always revoked as *compromised*, also when the card was lost safely. [The standby takes over](/reference/personal-openpgp/#when-the-published-primary-is-lost) (not built yet).
+A person's main key on a lost card is different. Follow [the steps for a person](#a-persons-main-key), not the steps for a root.
 
-## Steps
+## A person's main key
+
+These steps are built, and switched off in releases. Use them when the card of the published primary is lost, broken or stolen. The reason is always *compromised*, also when the card was lost safely ([why](/reference/personal-openpgp/#when-the-published-primary-is-lost)). The standby takes over. The lost card is not needed.
+
+1. **Fetch** the *compromised* revocation file of the published primary from one of its two places. Have the standby's card and its PIN at hand.
+2. **Close** an open ceremony attempt, if there is one: `ritueel close`.
+3. **Revoke:** `ritueel revoke KEY --reason compromised --material FILE`. `KEY` is the label of the published primary, such as `B`. It needs no card. The standby is now the published primary.
+4. **Publish** by hand the two `.asc` files that `revoke` names.
+5. **Edit the root file.** Take the entry of the revoked key out. Give the standby's entry `role: published`, with `replaces` and the same `overlap_until` as before. Keep its `card` and `user_ids`, and keep the entry of the adopted key. If the root file says `encryption: true`, raise `encryption_generation` in the same edit: no plan is made until you do.
+6. **Add a new day-to-day card:** a card file of its own, and delegations with new names that name it. An old card is never written again, and it still reads old mail. A request that was made for an earlier primary is not used again; make a new one.
+7. **Run `ritueel apply`** again and again until it says that nothing is due. It sets up the new card, makes the signing and authentication keys, makes the encryption key, and loads it. The new published primary signs on its root card.
+8. **Check:** `ritueel check history` passes. `ritueel status` says that a new standby is due, and nothing else about the main keys.
+9. **Delete** the working copy of the revocation file. Keep the stored copies.
+
+Until step 7 is done, nothing under the new published primary signs or decrypts. During the overlap, the old cards of the adopted primary still work.
+
+## Steps for a root
 
 1. **Revoke the root key.** Fetch the stored revocation signature for your reason (*compromised* if the card may be in another's hands, *superseded* if it was lost safely) and the lost root key's removal authorisation, both made when the root key was born and stored apart from the card. Name the lost card as CARD, insert the surviving card, and run `ritueel revoke --card CARD --reason compromised --material FILE` (`--reason` and `--material` are proposed). Publish the new root list, with a higher trust sequence and without the lost root key: the surviving root key signs it, and the lost root key's removal authorisation is in the list, also when the card still works, because a change of the root keys needs the signature or the stored removal authorisation of every active root key ([the root list](/reference/root-list/#who-signs)), and because a host that took a thief's list takes the revoke list only if it names the lost root key ([the way back](/reference/root-list/#how-a-host-reads-it)). Revoke a stolen root key; do not retire it. If the removal authorisation is lost and the card still works, `revoke` goes on without it and warns that the list names no key, so a host that took a thief's list will not take it. For OpenPGP, publish the revocation signature that was made when the primary was born and stored apart from the card. The break-glass SSH CA key of the lost root key leaves the SSH CA key list with it. Result: clients that fetch the root list stop trusting the lost root key, hosts that fetch the SSH CA key list stop trusting its break-glass key, and users of `gpg` and Sequoia (`sqv`) who receive the signature stop trusting the lost primary. A user of `gpgv` or apt does not notice the signature; step 2 is what protects them.
 2. **Publish new trust files without the lost root key.** A new CA bundle, and a new keyring file; your pipeline builds the package and signs it with the current subkey. The lost root key signs no more CRLs: it cannot sign one, and everything it issued dies with it. Result: new installs and package updates carry only the surviving root key. **For apt users this is the revocation:** `gpgv` ignores revocation signatures, so the lost primary stops being trusted only when the keyring package without it is installed.
