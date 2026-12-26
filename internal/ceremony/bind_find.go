@@ -74,6 +74,10 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 	if published != nil && !wanted.CardBornKeys() {
 		return nil, refused(ReasonPublishedKeyActive, "the published key %s is the active main key of this bundle, and it is on a root card: this version cannot bind a new subkey or make an encryption key under it yet, and it does not do so under the adopted key instead; card set-up and card load stop here too", published.Label)
 	}
+	// A published key that is revoked has no standby to take over: nothing is planned, so that nothing is asked of the person in vain.
+	if published != nil && published.Revoked {
+		return nil, refused(ReasonKeyRevoked, "the published key %s is revoked, and no standby can take over: no subkey is bound, no encryption key is made and no card is written; nothing was written", published.Label)
+	}
 	root := rf.roots[0]
 	keys := adoptedKeys(root)
 	publishedCard := ""

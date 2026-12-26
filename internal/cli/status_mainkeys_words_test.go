@@ -16,6 +16,7 @@ func TestTheWordsOfARevokedPublishedKeyAndOfTheOtherKeys(t *testing.T) {
 	for _, name := range []string{
 		status.NameAdoptedKeyEnded, status.NameAdoptedKeyEnds, status.NameAdoptedKeyNoEnd, status.NameAdoptedKeyRevoked,
 		status.NameStandbyKeyEnded, status.NameStandbyKeyEnds, status.NameStandbyKeyNoEnd, status.NameStandbyKeyRevoked,
+		status.NameFormerKeyRevoked,
 	} {
 		role, _, _ := strings.Cut(name, "-")
 		// the published mark is that of the findings of the active key, and these are of others

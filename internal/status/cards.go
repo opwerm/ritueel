@@ -44,8 +44,11 @@ func (r *Result) judgeCards(st *personalstate.State) {
 	current, cert, digest := f.Encryption.Current, st.Certificate, st.CertificateSHA256
 	cards := true
 	if p, a := st.Published(), st.Adopted(); p != nil && a != nil {
-		// only a plan that was edited by hand names another main key
-		if u := current.Under; u != "" && u != p.Fingerprint && u != a.Fingerprint {
+		// Only a plan that was edited by hand names no main key, or a standby that never was published.
+		made := func(k personalstate.MainKey) bool {
+			return k.Fingerprint == current.Under && (k.Role != personalstate.RoleStandby || k.TookOver)
+		}
+		if current.Under != "" && !slices.ContainsFunc(st.MainKeys, made) {
 			r.add(Alert, KindRoot, NameEncryptionKeyNotInCertificate, nil, time.Time{})
 			return
 		}

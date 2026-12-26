@@ -150,11 +150,12 @@ type ClosedAttempt struct {
 // ClosedCertificate reads the certificate of the closed set of an attempt, which has a Set, of the main key that was
 // active in it. A set of one key is of the adopted key, whatever key is active today, and is read as the sets of the
 // completed records are read: the set is whole, and its certificate is the file that the closing record lists. A set
-// with several keys gives the certificate of the published key, held to the listed digest. The set stays no trust: a
+// with several keys gives the certificate of the key that was published when the set was written, held to the listed
+// digest: the one whose certificate the name of the folder is of. The set stays no trust: a
 // run that wrote it made its signatures, and no more follows from it.
 func (st *State) ClosedCertificate(fsys fsx.FS, c ClosedAttempt) ([]byte, error) {
 	const wrong = "the certificate of the closed set is not of the adopted key"
-	if p := st.Published(); p != nil && !c.Birth && slices.ContainsFunc(c.files, isVouchFile) {
+	if p := st.publishedIn(c); p != nil && !c.Birth && slices.ContainsFunc(c.files, isVouchFile) {
 		file := "trust/" + c.Set + "/" + p.Fingerprint + personalset.CertificateExt
 		i := slices.IndexFunc(c.files, func(f files.FileRef) bool { return f.Path == file })
 		if i < 0 {
@@ -178,6 +179,25 @@ func (st *State) ClosedCertificate(fsys fsx.FS, c ClosedAttempt) ([]byte, error)
 	}
 	cert, _, err := st.AdoptedState().readSet(fsys, Set{Dir: "trust/" + c.Set, Sequence: c.SetNumber, CertificateSHA256: c.certificate}, wrong)
 	return cert, err
+}
+
+// publishedIn is the key that was published when the closed set was written: the born key whose certificate the name of
+// the folder is of, and else the published key. That born key may be a former one, or a standby that was revoked after it
+// had taken over.
+func (st *State) publishedIn(c ClosedAttempt) *MainKey {
+	for i := range st.MainKeys {
+		k := &st.MainKeys[i]
+		if k.Role == RoleAdopted {
+			continue
+		}
+		file := "trust/" + c.Set + "/" + k.Fingerprint + personalset.CertificateExt
+		if slices.ContainsFunc(c.files, func(f files.FileRef) bool {
+			return f.Path == file && c.Set == personalset.SetName(c.SetNumber, f.SHA256)
+		}) {
+			return k
+		}
+	}
+	return st.Published()
 }
 
 // isVouchFile reports whether the file is a vouch file of a trust set.
@@ -535,8 +555,9 @@ func (st *State) readChanges(fsys fsx.FS, cert []byte, key *openpgp.ForeignKey, 
 	prev := f.completed[after].info.TrustSequence
 	for _, c := range f.completed[after+1:] {
 		rec := c.rec
-		if c.info.Kind == KindBinding {
-			if err := walk.bind(rec); err != nil {
+		// The delegations of a set of one key are under the adopted key.
+		if c.info.Kind == KindBinding && !severalRecord(rec) {
+			if err := walk.bind(rec, st.Fingerprint); err != nil {
 				return err
 			}
 		}
@@ -555,6 +576,11 @@ func (st *State) readChanges(fsys fsx.FS, cert []byte, key *openpgp.ForeignKey, 
 			dir, digest, adopted, err := walk.set(fsys, rec, c.info.TrustSequence, st.Fingerprint)
 			if err != nil {
 				return err
+			}
+			if c.info.Kind == KindBinding {
+				if err := walk.bind(rec, walk.judged.Published); err != nil {
+					return err
+				}
 			}
 			if c.info.Kind == KindRevocation {
 				if err := onlyRevokes(before, walk.judged); err != nil {
@@ -622,7 +648,7 @@ func (st *State) readChanges(fsys fsx.FS, cert []byte, key *openpgp.ForeignKey, 
 	one := MainKey{
 		Label: st.Label, Fingerprint: st.Fingerprint, Role: RoleAdopted, Active: true, Created: st.Created, MadeAt: st.AdoptedAt,
 		End: st.End, HasEnd: st.HasEnd, Revoked: st.Revoked, UserIDs: st.UserIDs, PrimaryUserID: st.PrimaryUserID,
-		RetiredUserIDs: st.RetiredUserIDs, Subkeys: st.Subkeys, Delegations: walk.bound[RoleAdopted],
+		RetiredUserIDs: st.RetiredUserIDs, Subkeys: st.Subkeys, Delegations: walk.bound[st.Fingerprint],
 		Certificate: st.Certificate, OwnCertificate: st.Certificate, CertificateSHA256: st.CertificateSHA256, Revocations: st.Revocations,
 	}
 	if one.Revoked {

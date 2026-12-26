@@ -40,18 +40,22 @@ type mainKey struct {
 	signer *ecdsa.PrivateKey
 	own    []byte // the certificate without certifications of others
 	certs  []*openpgp.Certification
+	// revocation is that of the key itself, when [Bundle.RevokeKey] put one into its certificate.
+	revocation *openpgp.KeyRevocationFile
 }
 
 // Bundle is a personal bundle that is being written.
 type Bundle struct {
-	t        testing.TB
-	Dir      string
-	keys     map[string]*mainKey
-	vouches  map[string][]byte
-	born     bool
-	made     int
-	sequence int64
-	end      string // the digest of the newest record
+	t       testing.TB
+	Dir     string
+	keys    map[string]*mainKey
+	vouches map[string][]byte
+	born    bool
+	// published is the label of the published key: the name of the folder of a set after the birth is of it.
+	published string
+	made      int
+	sequence  int64
+	end       string // the digest of the newest record
 
 	// EditRoot, when it is set, changes the root file of a born key before [Bundle.Birth] writes it. The record of the
 	// birth lists the revocations of the root files as they were before the change.
@@ -64,7 +68,7 @@ type Bundle struct {
 func New(t testing.TB) *Bundle {
 	t.Helper()
 	history.SeveralMainKeysForTest(t)
-	b := &Bundle{t: t, Dir: t.TempDir(), keys: map[string]*mainKey{}, vouches: map[string][]byte{}}
+	b := &Bundle{t: t, Dir: t.TempDir(), keys: map[string]*mainKey{}, vouches: map[string][]byte{}, published: "B"}
 	b.put("ritueel.yaml", []byte("name: test\n"))
 	for _, label := range []string{"A", "B", "C"} {
 		b.keys[label] = b.newKey(label)
@@ -112,11 +116,16 @@ func (b *Bundle) Fingerprint(label string) string {
 func (b *Bundle) full(label string) []byte {
 	b.t.Helper()
 	k := b.keys[label]
-	if len(k.certs) == 0 {
-		return k.own
+	out := k.own
+	if len(k.certs) > 0 {
+		merged, err := openpgp.MergeCertifications(k.own, k.certs...)
+		out = must(b, merged, err)
 	}
-	out, err := openpgp.MergeCertifications(k.own, k.certs...)
-	return must(b, out, err)
+	if k.revocation != nil {
+		revoked, err := openpgp.MergeKeyRevocation(out, k.revocation, k.revocation.Reason())
+		out = must(b, revoked, err)
+	}
+	return out
 }
 
 func (b *Bundle) certify(issuer, target string) {
@@ -452,7 +461,7 @@ func (b *Bundle) run(r run) {
 		plan.TrustSequence = &seq
 		labels, named := []string{"A"}, "A"
 		if b.born {
-			labels, named = []string{"A", "B", "C"}, "B"
+			labels, named = []string{"A", "B", "C"}, b.published
 		}
 		set := "trust/" + personalset.SetName(b.sequence, files.Digest(b.full(named))) + "/"
 		for _, label := range labels {

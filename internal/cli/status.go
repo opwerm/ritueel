@@ -330,6 +330,10 @@ func findingWords(f status.Finding) string {
 		return "the certificate of a standby key states no end, and a main key always has one"
 	case status.NameStandbyKeyRevoked:
 		return "the certificate of a standby key is revoked"
+	case status.NameFormerKeyRevoked:
+		return "the certificate of a former key, which was published, is revoked, and not everything is bound under the published key"
+	case status.NameStandbyDue:
+		return "a new standby is due: no standby key that is not revoked stands behind the published key"
 	case status.NameDrillOld:
 		return "the newest restore report that counts is older than 13 months; it was due on " + f.ExpiresAt + days
 	case status.NameDrillMissing:

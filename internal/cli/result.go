@@ -191,6 +191,8 @@ type DueRef struct {
 	Label       string   `json:"label"`
 	Delegations []string `json:"delegations"`
 	Encryption  bool     `json:"encryption"`
+	// Standby says that a new standby is due. It is absent otherwise.
+	Standby bool `json:"standby,omitempty"`
 }
 
 // RetirementRef is the member "retirement" of status: the retirement rule of the adopted key.
