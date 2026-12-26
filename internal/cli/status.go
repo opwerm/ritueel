@@ -127,7 +127,7 @@ func closedBirthSetWords(set string) string {
 }
 
 // closedBirthDue is the line of what a closed birth of main keys leaves to be done.
-const closedBirthDue = "a root card may hold a key of a stopped birth of new main keys; the next birth that ritueel plans deletes it first"
+const closedBirthDue = "a root card may hold a key of a stopped birth of new main keys; a later birth on that card deletes it first"
 
 // cutReason cuts a reason to maxReasonBytes at a character boundary, with a fixed mark that it was cut.
 func cutReason(reason string) string {

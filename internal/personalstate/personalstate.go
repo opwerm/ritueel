@@ -139,7 +139,7 @@ type ClosedAttempt struct {
 	// Birth says that the attempt was a birth of main keys. Its set, if it left one, may be a part of a set of several
 	// keys: [State.ClosedCertificate] does not read it.
 	Birth bool
-	// Settled says of a birth that a later birth was finished, which deleted what it had left on the cards.
+	// Settled says of a birth that later births were finished in every slot where it may have left a key.
 	Settled bool
 	// certificate is the digest that the closing record lists for the certificate of that set.
 	certificate string

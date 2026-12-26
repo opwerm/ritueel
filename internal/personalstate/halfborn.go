@@ -75,6 +75,37 @@ func halfBornAfter(fsys fsx.FS, closes *files.Closes, birth *files.MainKeyBirthP
 	return list, nil
 }
 
+// settleBirth takes out of the list the slots of the keys that a completed birth made: it deleted what was there, and
+// made a key in each. A key in another slot, or on another card, stays. A closed birth with no slot left in the list
+// is settled.
+func (f *Facts) settleBirth(fsys fsx.FS, rec *files.Record) error {
+	for _, a := range rec.Artifacts {
+		if _, ok := rootLabel(a.Path); !ok || len(f.HalfBorn) == 0 {
+			continue
+		}
+		const words = "the root file of a main key is not the one that a record lists"
+		b, err := fsx.ReadFile(fsys, a.Path)
+		if err != nil {
+			return fileFault("the root file of a main key", err)
+		}
+		r, err := files.ReadRootJSON(b)
+		if err != nil || files.Digest(b) != a.SHA256 {
+			return fault(StageFiles, err, words)
+		}
+		for _, p := range files.BornAttestationPaths(r) {
+			f.HalfBorn = slices.DeleteFunc(f.HalfBorn, func(h HalfBornSlot) bool {
+				return h.Serial == r.StoreRef.Serial && strings.HasSuffix(p, "/slot-"+h.Slot+".pem")
+			})
+		}
+	}
+	for i, c := range f.Closed {
+		if c.Birth && !slices.ContainsFunc(f.HalfBorn, func(h HalfBornSlot) bool { return h.Ceremony == c.Ceremony }) {
+			f.Closed[i].Settled = true
+		}
+	}
+	return nil
+}
+
 // NamedKeys are the public keys that the completed ceremonies of a checked history name, of every card and of none:
 // keys holds each public key of a certificate that a record lists, as DER SubjectPublicKeyInfo, and is never nil.
 // digests holds the SHA-256 of those, and of each key in the journal of births of a ceremony that was not closed.
