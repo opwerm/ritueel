@@ -20,7 +20,8 @@ import (
 
 // This file is what the make of an encryption key adds to the run of a change of the adopted key ([run.runChange]): the passphrase of the backup, the
 // new key, its binding, and the backup, which is written, read back and opened BEFORE anything public is written. A run that finishes a stopped make
-// opens its backup before the attempt and seals nothing. A file under sealed/ is never replaced or removed. No card has a part in it.
+// opens its backup before the attempt and seals nothing. A file under sealed/ is never replaced or removed. No day card has a part in it. Under the
+// published key a root card makes the one signature, and there is no key file.
 //
 // The scalar, the block for GnuPG and the passphrases are wiped on every path. Copies of them that cannot be cleared stay in memory: the one inside
 // crypto/ecdh, the strings and buffers of the JSON and base64 packages through which the content of a backup passes, and what the terminal
@@ -154,8 +155,8 @@ func (r *run) newBackupPassphrase(p *changePrep) error {
 		switch {
 		case err == nil:
 			same := false
-			// both passphrases are in memory: they are compared in constant time
-			if !p.session.Try(software.KeyFile, func(key []byte) { same = subtle.ConstantTimeCompare(key, pass) == 1 }) {
+			// both passphrases are in memory: they are compared in constant time. Under the published key there is no key file.
+			if p.session != nil && !p.session.Try(software.KeyFile, func(key []byte) { same = subtle.ConstantTimeCompare(key, pass) == 1 }) {
 				clear(pass)
 				return ownf("the passphrase of the backup could not be compared with that of the key file; nothing was written")
 			}
@@ -272,6 +273,11 @@ func (e *encryptionRun) make(ctx context.Context, m *changeMaker) ([]byte, error
 	if err != nil {
 		return nil, err
 	}
+	if m.announce != nil {
+		if err := m.announce(PlanSubkey{Ends: e.doc.Ends}, e.sub.Fingerprint()); err != nil {
+			return nil, err
+		}
+	}
 	binding, err := openpgp.BindAdoptedEncryptionSubkey(nil, m.issuer, e.sub, m.plan.Time)
 	if err != nil {
 		return nil, ownErr(err, "the binding %d was not made", s.n)
@@ -312,11 +318,19 @@ func (r *run) sealBackup(e *encryptionRun, made *ChangeMade) (step string, err e
 		made.Checked = append(made.Checked, checkedBackupOpened)
 		return "", nil
 	}
-	held, err := openpgp.ParseHeldDigest(made.CertificateSHA256)
+	cert, certDigest := made.Certificate, made.CertificateSHA256
+	if made.set != nil { // the published key's certificate holds the certification by the adopted key, which the block does not take
+		own, _, err := openpgp.SplitCertifications(cert)
+		if err != nil {
+			return StepSeal, ownErr(err, "the new certificate does not split")
+		}
+		cert, certDigest = own, digestHex(own)
+	}
+	held, err := openpgp.ParseHeldDigest(certDigest)
 	if err != nil {
 		return StepSeal, ownErr(err, "the digest of the new certificate is not in its form")
 	}
-	block, err := openpgp.EncryptionSecretBlock(made.Certificate, held, e.scalar)
+	block, err := openpgp.EncryptionSecretBlock(cert, held, e.scalar)
 	if err != nil {
 		return StepSeal, ownErr(err, "the block for GnuPG was not made")
 	}

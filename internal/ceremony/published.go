@@ -333,22 +333,13 @@ func madeForAdopted(ctx context.Context, f *Found, b bindWanted, in ChangeInputs
 }
 
 // refusePublishedRun refuses what this version plans under the published key and does not run, before a folder, a passphrase or a card is asked
-// for: the make and the load of an encryption key, and new subkeys that also extend the key. A set-up uses no main key and runs.
+// for: new subkeys, an encryption key among them, that also extend the key.
 func refusePublishedRun(p *PlanOut) error {
-	load := p.CardLoad != nil && p.CardLoad.Published != ""
-	if !wanted.CardBornKeys() || !load && !p.SignsOnRootCard() {
+	extends := p.Bindings != nil && p.Bindings.Extension != nil || p.EncryptionKey != nil && p.EncryptionKey.Extension != nil
+	if !wanted.CardBornKeys() || !p.SignsOnRootCard() || !extends {
 		return nil
 	}
-	var what string
-	switch {
-	case load:
-		what = "load an encryption key while it is active"
-	case p.MakesEncryptionKey():
-		what = "make an encryption key under it"
-	case p.Bindings != nil && p.Bindings.Extension != nil:
-		what = "write an extension of its end into a trust set, which this plan needs for a new subkey"
-	default:
-		return nil
-	}
-	return refused(ReasonPublishedRunNotSupported, "the published key on a root card is the active main key, and this version makes the plan of such a ceremony (apply --plan-only) and does not %s yet; nothing was asked and no card was opened", what)
+	return refused(ReasonPublishedRunNotSupported, "the published key on a root card ends before the new subkey would, so this plan also extends it. "+
+		"This version does not write that extension. Keep using the subkeys that you have until they end. "+
+		"Run apply again with a version of ritueel that extends the published key; nothing was asked and no card was opened")
 }

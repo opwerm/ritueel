@@ -32,6 +32,7 @@ const (
 // The checks of the make step of a change, as the transcript names them.
 const (
 	CheckedChangeKeyFile     = "the key file, against the certificate of the bundle"
+	CheckedChangeRootCard    = "the key on the root card, against the certificate of the bundle"
 	CheckedChangeSignatures  = "each signature, by a second library"
 	CheckedChangeCertificate = "the new certificate, which holds every packet of the old one in its order"
 )
@@ -161,11 +162,15 @@ func makeChange(ctx context.Context, m *changeMaker, op *changeOp, key crypto.Si
 	if err := armourReadsBack(armoured, cert); err != nil {
 		return nil, err
 	}
+	signer := CheckedChangeKeyFile
+	if m.join != nil {
+		signer = CheckedChangeRootCard
+	}
 	return &ChangeMade{
 		Label: k.label, Fingerprint: k.fingerprint,
 		Certificate: cert, Armoured: armoured, CertificateSHA256: digestHex(cert),
 		Signatures: slices.Clone(m.made), Journal: JournalRead{Lines: slices.Clone(m.lines)},
-		Checked: []string{CheckedChangeKeyFile, CheckedChangeSignatures, CheckedChangeCertificate},
+		Checked: []string{signer, CheckedChangeSignatures, CheckedChangeCertificate},
 	}, nil
 }
 

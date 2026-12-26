@@ -4,6 +4,8 @@ package cli
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -114,6 +116,48 @@ func TestAnApplyUnderThePublishedKeyThroughTheCommandRuns(t *testing.T) {
 		if h := m.k.do(nil, nil, args...); h.code != ExitOK {
 			t.Errorf("%v: (%d, %q, %q)", args, int(h.code), h.stdout, h.stderr)
 		}
+	}
+}
+
+// The make of an encryption key through the command: the PIN of the root card and the passphrase of the backup twice, with no card of the day and no
+// key directory.
+func TestAnEncryptionKeyUnderThePublishedKeyThroughTheCommandIsMade(t *testing.T) {
+	m, k := pkNew(t)
+	c := m.k.c
+	if err := os.Remove(filepath.Join(c.bundle, "want", "delegations", "daily.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.ReadFile(filepath.Join(c.bundle, "want", "roots", "openpgp.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	asked := strings.Replace(string(root), "encryption: false", "encryption: true\nencryption_generation: 1", 1)
+	if asked == string(root) {
+		t.Fatalf("the root file does not say encryption: false: %s", root)
+	}
+	c.put("want/roots/openpgp.yaml", asked)
+	c.now = c.now.Add(time.Second)
+	path, digest := pkPlan(c, k)
+	opens := k.opens
+	descriptor := crDo(c, k, nil, m.root, "apply", path, "--confirm", digest, "--passphrase-fd", "3")
+	if descriptor.code != ExitUsage || !strings.Contains(descriptor.stderr, "leave --passphrase-fd out") {
+		t.Errorf("a descriptor: (%d, %q)", int(descriptor.code), descriptor.stderr)
+	}
+	term := crTerm(rcaPIN, ekPass, ekPass)
+	r := crDo(c, k, term, m.root, "apply", path, "--confirm", digest)
+	if r.code != ExitOK {
+		t.Fatalf("the make: (%d, %q, %q)", int(r.code), r.stderr, term.written)
+	}
+	if term.asked != 3 || k.opens != opens {
+		t.Errorf("%d entries, the day card opened %d times: %q", term.asked, k.opens-opens, term.written)
+	}
+	for _, secret := range []string{rcaPIN, ekPass} {
+		if strings.Contains(r.stdout+r.stderr+term.written, secret) {
+			t.Error("a secret is shown")
+		}
+	}
+	if h := m.k.do(nil, nil, "check", "history"); h.code != ExitOK {
+		t.Errorf("check history: (%d, %q, %q)", int(h.code), h.stdout, h.stderr)
 	}
 }
 

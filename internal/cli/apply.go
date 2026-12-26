@@ -285,7 +285,7 @@ func runIn(ctx context.Context, c *Call, dir string, saved bool) (*Result, error
 			in.Wanted = found.Wanted
 		}
 		// any other such plan is refused by the run before anything is asked
-		if in.Plan.Binds() {
+		if in.Plan.Binds() || in.Plan.MakesEncryptionKey() {
 			if err := rootChangeRunIn(c, &in, console, makes); err != nil {
 				return nil, applyError(err)
 			}

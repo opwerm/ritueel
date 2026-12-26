@@ -37,8 +37,13 @@ func (r *run) underRoot() bool { return r.plan.SignsOnRootCard() }
 
 // proveRoot makes the signer of the root card of the plan and proves its PIN. The card is closed when it returns.
 func (r *run) proveRoot(p *changePrep) error {
-	b := r.plan.Bindings
-	card := b.RootCard
+	// the make of an encryption key uses no day card
+	card, day := (*files.RootSigner)(nil), ""
+	if b := r.plan.Bindings; b != nil {
+		card, day = b.RootCard, b.CardSerial
+	} else {
+		card = r.plan.EncryptionKey.RootCard
+	}
 	touches := 0
 	for _, s := range r.plan.changeSignatures() {
 		if s.kind != files.KindSubkeyBackSignature { // the new keys sign those, on the day card
@@ -47,7 +52,7 @@ func (r *run) proveRoot(p *changePrep) error {
 	}
 	cert, _ := signingCert(r.state)
 	s, err := NewRootSigner(RootSignerIn{
-		Card: card.Card, Serial: card.Serial, Row: int(card.Row), Certificate: cert, DayCardSerial: b.CardSerial,
+		Card: card.Card, Serial: card.Serial, Row: int(card.Row), Certificate: cert, DayCardSerial: day,
 		MinFirmware: p.op.found.Settings.Policy.MinFirmware, Touches: touches,
 		Prompts: r.in.RootSign.Prompts, Say: r.console.Err, Open: r.in.RootSign.Open,
 	})
@@ -77,6 +82,9 @@ func dayCardWords(card string, err error) error {
 func (r *run) openRoot(prep *changePrep, m *changeMaker) (*RootSigner, error) {
 	s := prep.root
 	m.announce = func(sub PlanSubkey, fingerprint string) error {
+		if sub.Delegation == "" { // the encryption key has none
+			return s.Next(fmt.Sprintf("the encryption subkey %s, ends %s", fingerprint, sub.Ends))
+		}
 		return s.Next(fmt.Sprintf("the subkey %s of the delegation %s, %s, ends %s", fingerprint, jsonset.EscapeExact(sub.Delegation), sub.Capability, sub.Ends))
 	}
 	m.join = func(made []*openpgp.AdoptedBinding) ([]byte, error) {
