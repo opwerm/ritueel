@@ -280,7 +280,7 @@ func TestPublishedRunIsRefused(t *testing.T) {
 		err := refusePublishedRun(p)
 		pbRefused(t, err, ReasonPublishedRunNotSupported, "also extends it")
 		if err != nil {
-			pbHas(t, err.Error(), "Run apply again with a version of ritueel that extends the published key", "no card was opened")
+			pbHas(t, err.Error(), "This version of ritueel does not write that extension", "no card was opened")
 		} else {
 			t.Error(what, "runs")
 		}

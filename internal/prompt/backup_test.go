@@ -26,7 +26,7 @@ func TestANewBackupPassphraseIsTypedTwiceAndIsOneOfItsOwn(t *testing.T) {
 		if !errors.Is(err, tc.want) || string(got) != want || term.reads != 2 || term.restores != 1 {
 			t.Errorf("%s: %v, %d reads", name, err, term.reads)
 		}
-		if asked := strings.Join(term.written(), ""); !strings.Contains(asked, "backup of the encryption key") || !strings.Contains(asked, "one of its own, not the one of your key file") {
+		if asked := strings.Join(term.written(), ""); !strings.Contains(asked, "backup of the encryption key") || !strings.Contains(asked, "one of its own: not one that opens another file") {
 			t.Errorf("%s: asked %q", name, asked)
 		}
 		clear(got)
@@ -40,7 +40,7 @@ func TestANewBackupPassphraseIsTypedTwiceAndIsOneOfItsOwn(t *testing.T) {
 func TestTheBackupPassphraseIsAskedOnceAndNamesTheFile(t *testing.T) {
 	term := newPM("short")
 	got, err := pmSource(t, term).BackupPassphrase(context.Background(), "sealed/encryption/x.age")
-	const ask = "Passphrase of the backup sealed/encryption/x.age (its own, not the one of your key file): "
+	const ask = "Passphrase of the backup sealed/encryption/x.age (the one that you typed when it was made): "
 	if err != nil || string(got) != "short" || term.reads != 1 || !strings.Contains(strings.Join(term.written(), ""), ask) {
 		t.Errorf("%v, %d reads, %q", err, term.reads, term.written())
 	}
