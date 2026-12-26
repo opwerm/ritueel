@@ -191,7 +191,7 @@ Not built yet. These are [record 0008](../decisions/0008-a-persons-own-key.md), 
 
 ### When the published primary is lost
 
-Not built yet. The standby takes over ([record 0008](../decisions/0008-a-persons-own-key.md), rules 31 to 35). Use it when the published primary's card is lost, broken or stolen. The reason is always `compromised` ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rule 13).
+The command `revoke` is built and switched off in releases; the steps after it are not built yet. The standby takes over ([record 0008](../decisions/0008-a-persons-own-key.md), rules 31 to 35). Use it when the published primary's card is lost, broken or stolen. The reason is always `compromised` ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rule 13).
 
 The revocation file of the birth carries the birth date, so `superseded` does not hold. `gpg` 2.4.9 treats both reasons alike. `sqv` 1.5.0 accepted later signatures again under `superseded`, after a newer self-signature of the key ([measured 2026-12-26](../research/revocation-made-ahead-2026-12-26.md)).
 

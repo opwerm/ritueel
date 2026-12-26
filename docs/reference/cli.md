@@ -44,7 +44,7 @@ Two more lines are proposed and are not rules. `revoke` could stop a ceremony th
 
 ### `revoke` for a person's key
 
-Nothing of this is built or switched on yet. A person whose daily keys are under a [published primary](/reference/personal-openpgp/#stage-two-primaries-born-on-root-cards) has two uses for `revoke`:
+The first form below is built for a person's key born on a card, and switched off in releases: there `revoke` is no command yet. The form with `--card`, and a company's root, are not built. A person whose daily keys are under a [published primary](/reference/personal-openpgp/#stage-two-primaries-born-on-root-cards) has two uses for `revoke`:
 
 | Form | For | Needs |
 |---|---|---|
@@ -52,6 +52,14 @@ Nothing of this is built or switched on yet. A person whose daily keys are under
 | `ritueel revoke --card CARD --reason REASON` | A lost day-to-day card. `CARD` names it. The primary that bound its subkeys revokes them. | For a new card, the published primary's root card. For an [old card](/reference/cards/#the-cards-of-a-person-after-the-birth), the adopted key's file. |
 
 `REASON` is `compromised` or `superseded`. For a primary on a card that is lost, broken or stolen, use `compromised` ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rule 13). `revoke` still takes the `superseded` file and warns you. It shows what stops being valid and asks for a typed confirmation before it writes anything.
+
+The first form, as built:
+
+- **Checks before anything is written.** The history holds and no attempt is open (else [`close`](/reference/cli/#commands) it first). `FILE` is one armour block with one revocation, as a birth writes it, of at most 8 KiB. It is a revocation of the key with that label, it holds the reason of `--reason`, it verifies with that key, and its digest is the one that `root.json` holds from the birth. The key is not revoked, and it is not the adopted key.
+- **Confirmation.** The first 8 characters of the fingerprint of the key, typed at a terminal. There is no `--confirm`.
+- **What it writes.** The next trust set, then a [ceremony record](/reference/ceremony-record/). Nothing is published. It opens no card and no key file and asks for no passphrase and no PIN. Neither the file's name nor its content is printed or recorded.
+- **After a stop.** Run the same command again. It takes the files of the set that stand, adds what is missing and replaces nothing. It refuses a set folder that holds other bytes, as after a stop of a run with another reason, or a temporary name of a write that was cut. It names the folder; remove it and run the command again.
+- **Exit codes.** 0 done. 2 a usage error. 5 not confirmed. 3 a refusal, with nothing written: `history`, `attempt-open`, `not-personal`, `key-state`, `no-born-key`, `adopted-key`, `key-revoked`, `revocation-file`, `revocation-other-key`, `revocation-reason`, `revocation-not-of-birth`, `set-stands` and `bundle-changed`. 1 a failure; the line says what is written.
 
 ### Earlier names
 

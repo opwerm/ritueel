@@ -1,0 +1,309 @@
+package ceremony_test
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"ritueel.id/ritueel/internal/ceremony"
+	"ritueel.id/ritueel/internal/fsx"
+	"ritueel.id/ritueel/internal/history"
+	"ritueel.id/ritueel/internal/openpgp"
+	"ritueel.id/ritueel/internal/personalstate"
+	"ritueel.id/ritueel/internal/personalstate/severaltest"
+	"ritueel.id/ritueel/internal/wanted"
+)
+
+var errRvkCut = errors.New("cut")
+
+// rvkCut is a folder where the writes stop: after left steps that write, every further one fails, as after a process
+// that was killed. Reads go on.
+type rvkCut struct {
+	fsx.FS
+	left *int
+}
+
+func (c rvkCut) step() error {
+	if *c.left <= 0 {
+		return errRvkCut
+	}
+	*c.left--
+	return nil
+}
+
+func (c rvkCut) OpenDir(name string) (fsx.FS, error) {
+	sub, err := c.FS.OpenDir(name)
+	if err != nil {
+		return nil, err
+	}
+	return rvkCut{FS: sub, left: c.left}, nil
+}
+
+func (c rvkCut) Mkdir(name string, perm fs.FileMode) error {
+	if err := c.step(); err != nil {
+		return err
+	}
+	return c.FS.Mkdir(name, perm)
+}
+
+func (c rvkCut) CreateExcl(name string, perm fs.FileMode) (fsx.File, error) {
+	if err := c.step(); err != nil {
+		return nil, err
+	}
+	return c.FS.CreateExcl(name, perm)
+}
+
+func (c rvkCut) RenameNoReplace(oldName, newName string) error {
+	if err := c.step(); err != nil {
+		return err
+	}
+	return c.FS.RenameNoReplace(oldName, newName)
+}
+
+func (c rvkCut) Sync() error {
+	if err := c.step(); err != nil {
+		return err
+	}
+	return c.FS.Sync()
+}
+
+// rvkRun revokes B of the bundle in dir with the file, confirmed, with writes that stop after left steps.
+func rvkRun(t *testing.T, dir, fingerprint string, reason openpgp.Reason, file []byte, left *int) (*ceremony.RevokeDone, error) {
+	t.Helper()
+	fsys, err := fsx.OpenFS(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = fsys.Close() }()
+	return ceremony.Revoke(context.Background(), ceremony.RevokeIn{
+		Writer: &fsx.Writer{FS: rvkCut{FS: fsys, left: left}},
+		Env: ceremony.Env{
+			Now: func() time.Time { return severaltest.Born.AddDate(0, 1, 0) },
+			In:  strings.NewReader(fingerprint[:8] + "\n"), InIsTerminal: true,
+			Out: ceremony.NewConsole(io.Discard, io.Discard),
+		},
+		Label: "B", Reason: reason, File: file,
+	})
+}
+
+// rvkFiles are the files of the bundle that have no temporary name, by path.
+func rvkFiles(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return err
+		case fsx.HasTempPrefix(d.Name()) && d.IsDir():
+			return fs.SkipDir
+		case fsx.HasTempPrefix(d.Name()) || d.IsDir():
+			return nil
+		}
+		data, err := os.ReadFile(p)
+		rel, _ := filepath.Rel(dir, p)
+		out[filepath.ToSlash(rel)] = string(data)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func rvkPublished(t *testing.T, dir string) string {
+	t.Helper()
+	fsys, err := fsx.OpenFS(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = fsys.Close() }()
+	rep, err := history.Check(context.Background(), fsys)
+	if err != nil || !rep.Clean() {
+		t.Fatalf("the history: %v %+v", err, rep.Failing())
+	}
+	st, err := personalstate.Read(context.Background(), fsys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return st.Published().Label
+}
+
+func TestRevokeStoppedAtEachWriteIsFinishedByTheSameRun(t *testing.T) {
+	t.Cleanup(wanted.SetCardBornKeys(true))
+	b := severaltest.New(t)
+	b.Adopt()
+	b.Birth()
+	fp := b.Fingerprint("B")
+	compromised, superseded := b.RevocationArmour("B", openpgp.Compromised), b.RevocationArmour("B", openpgp.Superseded)
+	stops, refusedOther, withTemp := 0, 0, 0
+	for n := 0; ; n++ {
+		if n > 300 {
+			t.Fatal("the run does not end")
+		}
+		dir := filepath.Join(t.TempDir(), "bundle")
+		if err := os.CopyFS(dir, os.DirFS(b.Dir)); err != nil {
+			t.Fatal(err)
+		}
+		before := rvkFiles(t, dir)
+		left := n
+		_, err := rvkRun(t, dir, fp, openpgp.Compromised, compromised, &left)
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, errRvkCut) {
+			t.Fatalf("stop %d: %v", n, err)
+		}
+		stops++
+		stopped := rvkFiles(t, dir)
+		recorded := false
+		otherBytes := false // a file that the other reason writes otherwise stands
+		for p := range stopped {
+			if _, ok := before[p]; ok {
+				continue
+			}
+			recorded = recorded || strings.HasSuffix(p, "-revoke/record.json")
+			otherBytes = otherBytes || strings.HasPrefix(p, "trust/") && (strings.HasSuffix(p, fp+".pgp") || strings.HasSuffix(p, fp+".asc"))
+		}
+		if otherBytes && !recorded {
+			// Another reason meets other bytes: it is refused with the folder to remove, and writes nothing.
+			all := 1000
+			_, err := rvkRun(t, dir, fp, openpgp.Superseded, superseded, &all)
+			var r *ceremony.RefusedError
+			if !errors.As(err, &r) || !slices.Equal(r.Reasons, []string{ceremony.ReasonSetStands}) || !strings.Contains(r.Msg, "the folder trust/3-") || all != 1000 {
+				t.Fatalf("stop %d, another reason: %v (%d steps)", n, err, 1000-all)
+			}
+			refusedOther++
+		}
+		all := 1000
+		_, err = rvkRun(t, dir, fp, openpgp.Compromised, compromised, &all)
+		var r *ceremony.RefusedError
+		temps, _ := filepath.Glob(filepath.Join(dir, "trust", "3-*", ".*"))
+		inVouches, _ := filepath.Glob(filepath.Join(dir, "trust", "3-*", "vouches", ".*"))
+		switch {
+		case recorded && (!errors.As(err, &r) || !slices.Equal(r.Reasons, []string{ceremony.ReasonKeyRevoked})):
+			t.Fatalf("stop %d: the record stands, and the rerun: %v", n, err)
+		case !recorded && len(temps)+len(inVouches) > 0:
+			// A stop in the middle of a file of the set leaves a temporary name there: the rerun names the folder, and
+			// the person removes it.
+			if !errors.As(err, &r) || !slices.Equal(r.Reasons, []string{ceremony.ReasonSetStands}) || !strings.Contains(r.Msg, "temporary name") || all != 1000 {
+				t.Fatalf("stop %d: a temporary name, and the rerun: %v", n, err)
+			}
+			sets, _ := filepath.Glob(filepath.Join(dir, "trust", "3-*"))
+			if len(sets) != 1 || os.RemoveAll(sets[0]) != nil {
+				t.Fatalf("stop %d: the folder to remove: %v", n, sets)
+			}
+			withTemp++
+			stopped = nil
+			if _, err = rvkRun(t, dir, fp, openpgp.Compromised, compromised, &all); err != nil {
+				t.Fatalf("stop %d: the rerun after the removal: %v", n, err)
+			}
+		case !recorded && err != nil:
+			t.Fatalf("stop %d: the rerun: %v", n, err)
+		}
+		after := rvkFiles(t, dir)
+		for p, data := range stopped {
+			if after[p] != data {
+				t.Errorf("stop %d: the rerun replaced %s", n, p)
+			}
+		}
+		if got := rvkPublished(t, dir); got != "C" {
+			t.Fatalf("stop %d: the published key is %s", n, got)
+		}
+	}
+	if stops < 20 || refusedOther == 0 || withTemp == 0 {
+		t.Errorf("%d stops, %d refusals of another reason, %d with a temporary name", stops, refusedOther, withTemp)
+	}
+}
+
+// rvkThen is a person who types line after something else was done.
+type rvkThen struct {
+	then func()
+	line io.Reader
+}
+
+func (r *rvkThen) Read(p []byte) (int, error) {
+	if r.then != nil {
+		r.then()
+		r.then = nil
+	}
+	return r.line.Read(p)
+}
+
+func TestRevokeRefusesABundleThatChangedWhileItWaited(t *testing.T) {
+	t.Cleanup(wanted.SetCardBornKeys(true))
+	b := severaltest.New(t)
+	b.Adopt()
+	b.Birth()
+	fsys, err := fsx.OpenFS(b.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = fsys.Close() })
+	var after map[string]string
+	person := &rvkThen{line: strings.NewReader(b.Fingerprint("B")[:8] + "\n"), then: func() {
+		b.RevokeKey("C", openpgp.Compromised)
+		after = rvkFiles(t, b.Dir)
+	}}
+	_, err = ceremony.Revoke(context.Background(), ceremony.RevokeIn{
+		Writer: &fsx.Writer{FS: fsys},
+		Env: ceremony.Env{Now: func() time.Time { return severaltest.Born.AddDate(0, 1, 0) }, In: person, InIsTerminal: true,
+			Out: ceremony.NewConsole(io.Discard, io.Discard)},
+		Label: "B", Reason: openpgp.Compromised, File: b.RevocationArmour("B", openpgp.Compromised),
+	})
+	var r *ceremony.RefusedError
+	if !errors.As(err, &r) || !slices.Equal(r.Reasons, []string{ceremony.ReasonBundleChanged}) {
+		t.Fatalf("%v", err)
+	}
+	if got := rvkFiles(t, b.Dir); after == nil || len(got) != len(after) {
+		t.Errorf("%d files, and %d after the other command", len(got), len(after))
+	}
+}
+
+// A file in the folder of the set that the command does not write is refused, and stays.
+func TestRevokeRefusesAStrangerInTheFolderOfTheSet(t *testing.T) {
+	t.Cleanup(wanted.SetCardBornKeys(true))
+	b := severaltest.New(t)
+	b.Adopt()
+	b.Birth()
+	fp := b.Fingerprint("B")
+	file := b.RevocationArmour("B", openpgp.Compromised)
+	dir := filepath.Join(t.TempDir(), "bundle")
+	if err := os.CopyFS(dir, os.DirFS(b.Dir)); err != nil {
+		t.Fatal(err)
+	}
+	all := 1000
+	done, err := rvkRun(t, dir, fp, openpgp.Compromised, file, &all)
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := filepath.Dir(done.Artifacts[0].Path) // the same folder in every copy of the bundle
+	if strings.HasSuffix(set, "vouches") {
+		set = filepath.Dir(set)
+	}
+	stranger := filepath.Join(b.Dir, set, "stranger.asc")
+	if err := os.MkdirAll(filepath.Dir(stranger), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(stranger, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	before := rvkFiles(t, b.Dir)
+	all = 1000
+	_, err = rvkRun(t, b.Dir, fp, openpgp.Compromised, file, &all)
+	var r *ceremony.RefusedError
+	if !errors.As(err, &r) || !slices.Equal(r.Reasons, []string{ceremony.ReasonSetStands}) || all != 1000 {
+		t.Fatalf("%v", err)
+	}
+	after := rvkFiles(t, b.Dir)
+	if len(after) != len(before) || !bytes.Equal([]byte(after[filepath.ToSlash(set)+"/stranger.asc"]), []byte("x")) {
+		t.Errorf("the folder changed: %d files, and %d before", len(after), len(before))
+	}
+}

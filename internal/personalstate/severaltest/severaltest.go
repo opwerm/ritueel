@@ -44,6 +44,8 @@ type mainKey struct {
 	revocation *openpgp.KeyRevocationFile
 	// atBirth are the revocation files of a born key, by reason: see [Bundle.RevocationFile].
 	atBirth map[string]*openpgp.KeyRevocationFile
+	// armoured are the bytes of those files, by reason.
+	armoured map[string][]byte
 }
 
 // Bundle is a personal bundle that is being written.

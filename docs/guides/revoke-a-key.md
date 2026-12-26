@@ -5,7 +5,7 @@ sidebar:
   order: 5
 ---
 
-*Design phase: not built yet. This page is the plan that `ritueel revoke` will follow, and the plan for the revocation signatures that the first `ritueel apply` will make. Read [Revoke](/learn/revoke/) first.*
+*Design phase: not built yet. This page is the plan that `ritueel revoke` will follow, and the plan for the revocation signatures that the first `ritueel apply` will make. One part is built and switched off in releases: [`revoke` of a person's primary born on a card](/reference/cli/#revoke-for-a-persons-key). Read [Revoke](/learn/revoke/) first.*
 
 ## What you start with
 
