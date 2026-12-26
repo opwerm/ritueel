@@ -26,7 +26,9 @@ const sigTypeSubkeyBinding = 0x18
 
 // Bindings is the member bindings of a plan that binds subkeys: the adopted key as it stands and each subkey that it gets. It holds public facts only.
 type Bindings struct {
-	// Label and Fingerprint are the adopted key's, and Algorithm is "RSA 4096", "ECDSA P-384" or "EdDSA Ed25519".
+	// RootCard is the root card that signs, when the published key is the active main key.
+	RootCard *files.RootSigner `json:"root_card,omitempty"`
+	// Label and Fingerprint are the signing key's, and Algorithm is "RSA 4096", "ECDSA P-384" or "EdDSA Ed25519".
 	Label       string `json:"label"`
 	Fingerprint string `json:"fingerprint"`
 	Algorithm   string `json:"algorithm"`
@@ -195,8 +197,11 @@ func (d *bindPlanDoc) check() (*PlanOut, error) {
 	if err := b.check(t, d.TrustSequence); err != nil {
 		return nil, fmt.Errorf("bindings: %w", err)
 	}
-	if *d.Root != (files.PlanRoot{Label: b.Label, Store: storeSoftware, OpenPGP: b.Fingerprint, Test: d.Root.Test, Copyable: true}) {
-		return nil, errors.New("root is not the adopted key, a software key that can be copied")
+	if *d.Root != *planRootWant(b.Label, b.Fingerprint, d.Root.Test, b.RootCard) {
+		return nil, errors.New("root is not the adopted key, a software key that can be copied, and not the published key on the root card of the plan")
+	}
+	if err := checkRootSigner(b.RootCard, b.CardSerial); err != nil {
+		return nil, fmt.Errorf("bindings: %w", err)
 	}
 	rootName, err := d.checkWanted()
 	if err != nil {

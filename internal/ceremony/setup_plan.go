@@ -103,6 +103,8 @@ func (d *setupPlanDoc) check() (*PlanOut, error) {
 		return nil, errors.New("version or command")
 	case d.Ritueel == nil || s == nil:
 		return nil, errors.New("a member is missing")
+	case !publishedNamed(s.Published, s.PublishedCard):
+		return nil, errors.New("published and published_card are not a key and its root card")
 	case d.MadeAt != d.CeremonyTime:
 		return nil, errors.New("made_at and ceremony_time are not one instant")
 	case !files.IsDigest(d.LastRecordSHA256):
@@ -193,10 +195,15 @@ func checkSetupStale(ctx context.Context, fsys fsx.FS, env Env, plan *PlanOut) e
 	if err != nil {
 		return err
 	}
+	return setupStale(found, p)
+}
+
+// setupStale holds the plan of a set-up to what Find found now.
+func setupStale(found *Found, p *PlanOut) error {
 	switch {
 	case found.State == nil || found.State.End != p.Plan.LastRecordSHA256:
 		return refused(ReasonPlanStale, "the plan was made against a history that ended at a ceremony record that is not the end of the history now: a record was written after the plan was made")
-	case !found.SetsUp() || !sameSetup(found.setup, p.CardSetup) || !slices.Equal(wantedRefs(found.Wanted), p.Wanted):
+	case !found.SetsUp() || !sameSetup(found.setup, p.CardSetup) || !samePublished(found, p.CardSetup.Published, p.CardSetup.PublishedCard) || !slices.Equal(wantedRefs(found.Wanted), p.Wanted):
 		return refused(ReasonPlanStale, "the plan sets up a card as the bundle asked when it was made, and the card file, ritueel.yaml or what is to be done has changed since")
 	}
 	return nil

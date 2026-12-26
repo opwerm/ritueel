@@ -40,6 +40,10 @@ type CardSetup struct {
 	// Finishes is the sealed file of a stopped set-up that this one finishes, and nil when the set-up
 	// seals a new file.
 	Finishes *FileRef `json:"finishes,omitempty"`
+	// Published is the label of the published key when it is the active main key, and empty otherwise.
+	Published string `json:"published,omitempty"`
+	// PublishedCard is the name of the card file of the root card that holds the published key; it stands with Published.
+	PublishedCard string `json:"published_card,omitempty"`
 }
 
 // SealedCardPath is the path of the sealed file of the card name whose bytes have the digest:

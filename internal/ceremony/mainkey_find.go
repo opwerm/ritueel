@@ -42,6 +42,9 @@ func planMainKeys(found *Found, fsys fsx.FS, cardFiles []*wanted.Card, userIDs *
 		return nil
 	}
 	root, key, facts := found.Root, found.Key, found.Facts
+	if key.Published() != nil {
+		return nil // the keys are born; [checkPublishedRoot] held the root file to them
+	}
 	var published, standby *wanted.Key
 	keys := root.Keys()
 	for i := range keys {

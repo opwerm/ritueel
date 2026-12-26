@@ -18,13 +18,18 @@ func (p *PlanOut) encryptionWords() []string {
 	if p.testKey() {
 		lines = append(lines, TestKeyWords)
 	}
+	which := "the adopted key"
+	if k.RootCard != nil {
+		which = "the published key"
+		lines = append(lines, rootCardSignsWords(k.Label, k.RootCard))
+	}
 	if f := k.Finishes; f == nil {
 		lines = append(lines,
-			fmt.Sprintf("makes the encryption key of generation %d: a new encryption subkey (%s) of the adopted key %s of the bundle, fingerprint %s", k.Generation, esc(k.Algorithm), esc(k.Label), groupedFingerprint(k.Fingerprint)))
+			fmt.Sprintf("makes the encryption key of generation %d: a new encryption subkey (%s) of %s %s of the bundle, fingerprint %s", k.Generation, esc(k.Algorithm), which, esc(k.Label), groupedFingerprint(k.Fingerprint)))
 	} else {
 		subkey, _, _ := files.ParseEncryptionKeyPath(f.Path) // the reader of the plan held the path to its form
 		lines = append(lines,
-			fmt.Sprintf("finishes the stopped make of the encryption key of generation %d, for the adopted key %s of the bundle, fingerprint %s", k.Generation, esc(k.Label), groupedFingerprint(k.Fingerprint)),
+			fmt.Sprintf("finishes the stopped make of the encryption key of generation %d, for %s %s of the bundle, fingerprint %s", k.Generation, which, esc(k.Label), groupedFingerprint(k.Fingerprint)),
 			fmt.Sprintf("no new key is made: the subkey is %s, made %s", groupedFingerprint(subkey), esc(k.Created)),
 			fmt.Sprintf("its backup is the file %s, digest %s", esc(f.Path), esc(prefixOf(f.SHA256))),
 			"that file opens with the passphrase that you typed in the stopped run",
@@ -32,10 +37,10 @@ func (p *PlanOut) encryptionWords() []string {
 	}
 	lines = append(lines, "the new subkey ends "+esc(k.Ends))
 	if x := k.Extension; x != nil {
-		lines = append(lines, "the adopted key ends before that: this ceremony extends the key first, and it then ends "+esc(x.End))
+		lines = append(lines, which+" ends before that: this ceremony extends the key first, and it then ends "+esc(x.End))
 		lines = append(lines, x.userIDWords()...)
 	} else {
-		lines = append(lines, "this ceremony does not change the end of the adopted key")
+		lines = append(lines, "this ceremony does not change the end of "+which)
 	}
 	if p.Plan != nil && p.Plan.TrustSequence != nil {
 		lines = append(lines, fmt.Sprintf("follows trust set number %d, whose certificate has the digest %s, and writes trust set number %d", p.Plan.BaseSequence, esc(prefixOf(k.CertificateSHA256)), *p.Plan.TrustSequence))
@@ -52,7 +57,7 @@ func (p *PlanOut) encryptionWords() []string {
 	if k.Finishes == nil {
 		lines = append(lines,
 			"a passphrase of its own locks the backup: you type it twice, at the terminal",
-			"do not use the one of your key file",
+			backupPassphraseWords(k.RootCard),
 			"write it down, apart from the bundle: without it this key never reaches a card",
 			"the backup is written and opened with that passphrase before anything public is written")
 	} else {
@@ -70,9 +75,16 @@ func (p *PlanOut) encryptionWords() []string {
 	if k.Extension != nil {
 		stays = "every packet of the certificate stays as it is, and the new ones are added to it; no user ID is added or retired, and no revocation is changed"
 	}
-	lines = append(lines, "touches: 0; no card is used, and this ceremony puts the key on none", stays+", and nothing is published")
+	touches := "touches: 0; no card is used, and this ceremony puts the key on none"
+	if k.RootCard != nil {
+		touches = "touches: " + rootTouchWords(k.RootCard.Card, p.BindSignatures) + "; no day-to-day card is used, and this ceremony puts the key on none"
+	}
+	lines = append(lines, touches, stays+", and nothing is published")
 	for _, w := range k.Writes {
 		lines = append(lines, "writes "+esc(w))
+	}
+	if k.RootCard != nil {
+		lines = append(lines, otherSetFilesWords)
 	}
 	if k.Finishes == nil {
 		lines = append(lines, "after it, commit the bundle and back it up: the new file under "+files.SealedEncryptionDir+"/ is the only copy of the key")
@@ -88,5 +100,13 @@ func (p *PlanOut) encryptionWords() []string {
 	for _, w := range p.Wanted {
 		lines = append(lines, fmt.Sprintf("wanted file %s, digest %s", esc(w.Path), esc(prefixOf(w.SHA256))))
 	}
-	return append(lines, "limit: "+p.limit(AcceptedChangeLimit, AcceptedTestChangeLimit), "plan digest "+esc(p.SHA256))
+	return append(lines, "limit: "+p.changeLimit(k.RootCard), "plan digest "+esc(p.SHA256))
+}
+
+// backupPassphraseWords says which passphrase not to use for a new backup.
+func backupPassphraseWords(signer *files.RootSigner) string {
+	if signer != nil {
+		return "do not use it for anything else"
+	}
+	return "do not use the one of your key file"
 }

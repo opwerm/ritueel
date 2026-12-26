@@ -17,12 +17,19 @@ const AcceptedChangeLimit = "The adopted key is a file. Anyone who copies the ke
 // it follows and the one that it writes; each subkey; what is said of a key in a file; the signatures; what the ceremony does not do; what it leaves out; the files; the limit; and last the plan digest. Every text that is not fixed words is escaped.
 func (p *PlanOut) bindingWords() []string {
 	b, esc := p.Bindings, jsonset.EscapeExact
+	which := "the adopted key " + esc(b.Label)
+	if b.RootCard != nil {
+		which = "the published key " + esc(b.Label)
+	}
 	lines := []string{
 		fmt.Sprintf("ceremony %s, made at %s, by ritueel %s (%s)", esc(p.Name), timeText(p.Time), esc(p.Program.Version), esc(p.Program.OSArch)),
-		fmt.Sprintf("adds %s to the adopted key %s of the bundle: %s, fingerprint %s", plural(int64(len(b.Subkeys)), "subkey", "subkeys"), esc(b.Label), jsonset.Escape(b.Algorithm), groupedFingerprint(b.Fingerprint)),
+		fmt.Sprintf("adds %s to %s of the bundle: %s, fingerprint %s", plural(int64(len(b.Subkeys)), "subkey", "subkeys"), which, jsonset.Escape(b.Algorithm), groupedFingerprint(b.Fingerprint)),
 	}
 	if p.testKey() {
 		lines = slices.Insert(lines, 1, TestKeyWords)
+	}
+	if s := b.RootCard; s != nil {
+		lines = append(lines, rootCardSignsWords(b.Label, s))
 	}
 	if x := b.Extension; x != nil {
 		verb := "ends"
@@ -81,9 +88,20 @@ func (p *PlanOut) bindingWords() []string {
 	if len(p.CardBirths) > 0 {
 		touches = fmt.Sprintf("touches: %d, one for the back signature of each new key whose touch is on or cached", touchesOf(p.CardBirths))
 	}
+	if b.RootCard != nil {
+		signs := rootTouchWords(b.RootCard.Card, p.BindSignatures)
+		if len(p.CardBirths) == 0 {
+			touches = "touches: " + signs
+		} else {
+			touches += "; and " + signs
+		}
+	}
 	lines = append(lines, touches, stays+", no private key of a subkey is seen, and nothing is published")
 	for _, w := range b.Writes {
 		lines = append(lines, "writes "+esc(w))
+	}
+	if b.RootCard != nil {
+		lines = append(lines, otherSetFilesWords)
 	}
 	if len(p.LeavesOut) == 0 {
 		lines = append(lines, "leaves out: nothing")
@@ -99,7 +117,38 @@ func (p *PlanOut) bindingWords() []string {
 			lines = append(lines, fmt.Sprintf("request file %s, digest %s", esc(w.Path), esc(prefixOf(w.SHA256))))
 		}
 	}
-	return append(lines, "limit: "+p.limit(AcceptedChangeLimit, AcceptedTestChangeLimit), "plan digest "+esc(p.SHA256))
+	return append(lines, "limit: "+p.changeLimit(b.RootCard), "plan digest "+esc(p.SHA256))
+}
+
+// changeLimit is the limit of a change: of a key in a file, or of the published key on a root card.
+func (p *PlanOut) changeLimit(signer *files.RootSigner) string {
+	if signer != nil {
+		return AcceptedRootCardLimit
+	}
+	return p.limit(AcceptedChangeLimit, AcceptedTestChangeLimit)
+}
+
+// AcceptedRootCardLimit is the limit of a change that the published key on a root card signs.
+const AcceptedRootCardLimit = "The published key is on a root card and cannot be copied. Whoever has that card and its PIN can sign as you, with a touch for each signature. ritueel cannot check what else runs on this machine."
+
+// otherSetFilesWords is said of the files of a trust set with several keys that a change copies.
+const otherSetFilesWords = "every other file of the trust set is copied unchanged"
+
+// rootCardSignsWords names the signer of a plan under the published key.
+func rootCardSignsWords(label string, s *files.RootSigner) string {
+	esc := jsonset.EscapeExact
+	return fmt.Sprintf("root card %s signs with the published key %s: serial %s, PIV slot %s; the key cannot be copied", esc(s.Card), esc(label), esc(s.Serial), esc(s.Slot))
+}
+
+// rootTouchWords says how many touches the signatures of the published key ask for. A back signature is made by the new key on the day-to-day card.
+func rootTouchWords(card string, sigs []BindSignature) string {
+	n := 0
+	for _, s := range sigs {
+		if s.Kind != files.KindSubkeyBackSignature {
+			n++
+		}
+	}
+	return fmt.Sprintf("%s on root card %s, one for each of its signatures", plural(int64(n), "touch", "touches"), jsonset.EscapeExact(card))
 }
 
 // userIDWords are the lines of an extension that say which user IDs the key signs again.

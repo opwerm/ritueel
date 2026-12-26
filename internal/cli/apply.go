@@ -202,7 +202,9 @@ func runIn(ctx context.Context, c *Call, dir string, saved bool) (*Result, error
 	adoptsCard := (saved && in.Plan.AdoptsCard()) || (!saved && found.AdoptsCard())
 	// Only the set-up of a card, the load of an encryption key and the adoption of a root card open no key file, so only the plan says whether the
 	// folder is needed.
-	if !setsUp && !loads && !adoptsCard && noKeyDir {
+	// The published key is on a root card: no plan that it signs opens a key file.
+	onCard := (saved && in.Plan.SignsOnRootCard()) || (!saved && found.UnderPublished())
+	if !setsUp && !loads && !adoptsCard && !onCard && noKeyDir {
 		return nil, UsageError{Msg: needsKeyDir}
 	}
 	if !makes && !setsUp && !loads && !adoptsCard && !bears && c.FlagSet(flagCardPort) {
@@ -272,6 +274,15 @@ func runIn(ctx context.Context, c *Call, dir string, saved bool) (*Result, error
 		return nil, UsageError{Msg: importAlreadyAdopted}
 	case changes && !saved && found.Nothing():
 		return &Result{ExitCode: ExitOK, Text: nothingText(found)}, nil
+	case changes && onCard:
+		// no key file and no passphrase of one: the run judges the plan, and does not run it yet
+		in.KeyDir, in.BundleDir = "", ""
+		if !saved {
+			if in.Plan, err = changePlan(ctx, found, changeInputs(c), env); err != nil {
+				return nil, applyError(err)
+			}
+			in.Wanted = found.Wanted
+		}
 	case changes:
 		clean, err := changeRunIn(ctx, c, found, &in, env, makes)
 		if err != nil {
@@ -586,7 +597,7 @@ func planOnlyIn(ctx context.Context, c *Call, dir string) (*Result, error) {
 	case found.Nothing():
 		return &Result{ExitCode: ExitOK, Text: nothingWithNotes(found)}, nil
 	}
-	if c.FlagSet(flagKeyDir) && !found.SetsUp() && !found.LoadsCard() && !found.AdoptsCard() {
+	if c.FlagSet(flagKeyDir) && !found.SetsUp() && !found.LoadsCard() && !found.AdoptsCard() && !found.UnderPublished() {
 		// The key directory is judged against the path text of the bundle, not the opened folder; holding it to the folder by identity comes with the part that makes keys.
 		check := ceremony.CheckKeyDir
 		switch {

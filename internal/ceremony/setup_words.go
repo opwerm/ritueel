@@ -21,7 +21,7 @@ func (p *PlanOut) setupWords() []string {
 		lines = append(lines,
 			fmt.Sprintf("sets up the card %s, serial %s: a new Admin PIN of its OpenPGP application, generation %d", card, serial, s.Generation),
 			fmt.Sprintf("sets a random Admin PIN on the card %s; it is sealed in the bundle first; you will not know it", serial),
-			"you type the passphrase of the sealed file twice, at the terminal; use the one of your key file or your backup",
+			"you type the passphrase of the sealed file twice, at the terminal; "+setupPassphraseWords(s.Published),
 			"the sealed file is written and opened with that passphrase before the card is changed")
 	} else {
 		tries, asked = daycard.FinishTries, "the Admin PIN that the card had before the stopped set-up"
@@ -47,7 +47,7 @@ func (p *PlanOut) setupWords() []string {
 	lines = append(lines,
 		"press Enter alone if the card has the factory PIN; a typed 12345678 is refused",
 		"a wrong answer spends a try",
-		"no key file is opened, no key is made or changed, nothing is signed, and the user PIN stays as it is")
+		setupUnusedWords(s.PublishedCard)+", no key is made or changed, nothing is signed, and the user PIN stays as it is")
 	if s.Finishes == nil {
 		lines = append(lines, "writes sealed/cards/"+card+"-*.age", "after it, commit the bundle and back it up: the new file is the only copy of the PIN")
 	} else {
