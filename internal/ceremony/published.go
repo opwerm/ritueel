@@ -1,17 +1,16 @@
 package ceremony
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/handoff"
 	"ritueel.id/ritueel/internal/jsonset"
-	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/personalstate"
 	"ritueel.id/ritueel/internal/wanted"
 )
@@ -25,7 +24,7 @@ const (
 	ReasonOldCard = "old-card"
 	// ReasonRootCardAsDayCard is a day-to-day card that is a root card.
 	ReasonRootCardAsDayCard = "root-card-as-day-card"
-	// ReasonNameBound is a delegation whose name was bound under the adopted key and that names another card now.
+	// ReasonNameBound is a delegation whose name was bound under an earlier main key and that names another card now.
 	ReasonNameBound = "name-bound-under-the-adopted-key"
 	// ReasonPublishedRunNotSupported is the run of a plan under the published key, which this version does not do.
 	ReasonPublishedRunNotSupported = "published-run-not-supported"
@@ -156,22 +155,35 @@ func boundOf(fsys fsx.FS, key *personalstate.State) (map[string]bool, error) {
 }
 
 // checkPublishedRoot holds the root file to the main keys of the newest trust set: the adopted key with its fingerprint, each born key with its label, its
-// role and its root card, the day of the overlap, and no other key. The name of the card file of the published key is returned.
+// role and its root card, the day of the overlap, and no other key. A key that a standby took over is not listed. The name of the card file of the
+// published key is returned.
 func checkPublishedRoot(root *wanted.Root, cards []*wanted.Card, key *personalstate.State) (string, error) {
+	var former []string
+	var main []personalstate.MainKey
+	for _, m := range key.MainKeys {
+		if m.Role == personalstate.RoleFormer {
+			former = append(former, m.Label)
+		} else {
+			main = append(main, m)
+		}
+	}
 	differs := func() (string, error) {
+		if len(former) > 0 {
+			return "", takeoverRootError(root, cards, key, former)
+		}
 		return "", fmt.Errorf("%w: the root file %s must list the main keys as the newest trust set holds them: the adopted key with its fingerprint, each born key with its label, its role and its root card, the published key with its overlap_until, and no other key; nothing was written", ErrNotBuilt, jsonset.EscapeExact(root.File.Path))
 	}
 	keys := root.Keys()
-	if len(keys) != len(key.MainKeys) {
+	if len(keys) != len(main) {
 		return differs()
 	}
 	card := ""
 	for _, k := range keys {
-		i := slices.IndexFunc(key.MainKeys, func(m personalstate.MainKey) bool { return m.Label == k.Label })
+		i := slices.IndexFunc(main, func(m personalstate.MainKey) bool { return m.Label == k.Label })
 		if i < 0 {
 			return differs()
 		}
-		m := key.MainKeys[i]
+		m := main[i]
 		if k.Role != wanted.RolePublished && k.Role != wanted.RoleStandby {
 			if m.Role != personalstate.RoleAdopted || m.Fingerprint != k.Fingerprint {
 				return differs()
@@ -190,6 +202,23 @@ func checkPublishedRoot(root *wanted.Root, cards []*wanted.Card, key *personalst
 		}
 	}
 	return card, nil
+}
+
+// takeoverRootError refuses a root file that does not say what a takeover left, and says what the file must hold (record 0008, rules 31 to 33). former are
+// the labels of the revoked keys that a standby took over.
+func takeoverRootError(root *wanted.Root, cards []*wanted.Card, key *personalstate.State, former []string) error {
+	a, p := key.Adopted(), key.Published()
+	card := "of its root card"
+	if i := slices.IndexFunc(cards, func(c *wanted.Card) bool { return c.SerialKey() == p.CardSerial }); i >= 0 {
+		card = jsonset.EscapeExact(cards[i].Name)
+	}
+	overlap := "the day of the overlap"
+	if !p.OverlapUntil.IsZero() {
+		overlap = `"` + p.OverlapUntil.Format(time.DateOnly) + `"`
+	}
+	return fmt.Errorf("a wanted file is refused, and nothing was written: %w", &wanted.Error{Path: root.File.Path, Msg: fmt.Sprintf(
+		"key %s is revoked, and key %s is the published key now. Take every revoked key that was published (%s) out of keys. Give key %s role: published, card: %s, replaces: %s and overlap_until: %s, and keep its user_ids. Keep key %s with role: adopted and fingerprint: %s",
+		strings.Join(former, ", "), p.Label, strings.Join(former, ", "), p.Label, card, a.Label, overlap, a.Label, a.Fingerprint)})
 }
 
 // bornKeysDiffer says whether the root file asks for another state of the published or the standby key than its certificate shows: other user IDs than
@@ -240,25 +269,40 @@ func rootCardSerial(serial string, root *wanted.Root, cards []*wanted.Card, fact
 	})
 }
 
+// earlierWords names, in a refusal, the main key of the role, which is not the published one: the adopted key, or one that was published before.
+func earlierWords(role personalstate.Role) string {
+	if role == personalstate.RoleAdopted {
+		return "the adopted key"
+	}
+	return "an earlier main key"
+}
+
 // refuseDayCard refuses a card that the published key must not write as a day-to-day card: an old card, or a root card. what says who names it.
 func refuseDayCard(what string, card *wanted.Card, root *wanted.Root, cards []*wanted.Card, facts *personalstate.Facts, key *personalstate.State) error {
 	serial, name := card.SerialKey(), jsonset.EscapeExact(card.Name)
 	switch {
 	case key.OldCard(serial):
-		return refused(ReasonOldCard, "%s names the card %s, which was written for a key of the adopted key, and ritueel writes nothing more to it: add a new card with a card file of its own, and name new delegations for it; or take %s out", what, name, what)
+		// a card of the adopted key and one of a former key are not told apart, so after a takeover, or with no key left, the words hold for both
+		whose := earlierWords(personalstate.RoleAdopted)
+		if p := key.Published(); p != nil && (p.Revoked || slices.ContainsFunc(key.MainKeys, func(m personalstate.MainKey) bool { return m.Role == personalstate.RoleFormer })) {
+			whose = earlierWords(personalstate.RoleFormer)
+		}
+		return refused(ReasonOldCard, "%s names the card %s, which was written for a key of %s, and ritueel writes nothing more to it: add a new card with a card file of its own, and name new delegations for it; or take %s out", what, name, whose, what)
 	case rootCardSerial(serial, root, cards, facts, key):
 		return refused(ReasonRootCardAsDayCard, "%s names the card %s, whose serial is that of a root card: a root card is never a day-to-day card; name another card, or take the application openpgp out of the card file of the root card", what, name)
 	}
 	return nil
 }
 
-// refuseBoundName refuses a delegation whose name was bound under the adopted key and that names a card which is not old: the name is not used again.
+// refuseBoundName refuses a delegation whose name was bound under an earlier main key, not under the published one, and that names a card which is not
+// old: the name is not used again (record 0008, rules 27 and 33).
 func refuseBoundName(object string, card *wanted.Card, key *personalstate.State) error {
-	a, p := key.Adopted(), key.Published()
-	if a == nil || !slices.Contains(a.Delegations, object) || slices.Contains(p.Delegations, object) || key.OldCard(card.SerialKey()) {
+	p := key.Published()
+	i := slices.IndexFunc(key.MainKeys, func(m personalstate.MainKey) bool { return slices.Contains(m.Delegations, object) })
+	if i < 0 || slices.Contains(p.Delegations, object) || key.OldCard(card.SerialKey()) {
 		return nil
 	}
-	return refused(ReasonNameBound, "the name of %s was bound under the adopted key and is not used again, and its file now names the card %s: write a delegation with a new name", jsonset.EscapeExact(object), jsonset.EscapeExact(card.Name))
+	return refused(ReasonNameBound, "the name of %s was bound under %s and is not used again, and its file now names the card %s: write a delegation with a new name", jsonset.EscapeExact(object), earlierWords(key.MainKeys[i].Role), jsonset.EscapeExact(card.Name))
 }
 
 // encryptionDueUnder is [encryptionDue] under the published key: all are the keys of the whole history, mine those that were made under the published key,
@@ -313,23 +357,19 @@ func encryptionLive(key *personalstate.State, now func() time.Time) (bool, error
 	return due != nil && !due.Encryption, nil
 }
 
-// madeForAdopted reports whether a request that the published key refuses for its primary names the adopted key: the check of the primaries passes
-// under the adopted key.
-func madeForAdopted(ctx context.Context, f *Found, b bindWanted, in ChangeInputs, t time.Time) bool {
-	a := f.Key.Adopted()
-	if a == nil {
-		return false
+// madeForEarlier names the earlier main key that the proof of a request names as its one primary, for a request that the published key refuses for its
+// primary. It is "" when the request names none. A revoked key is read this way too, which no check of a request does.
+func madeForEarlier(key *personalstate.State, req *handoff.Request) string {
+	proof, err := handoff.ReadProof(req.Files[handoff.FileProof])
+	if err != nil || len(proof.Primaries) != 1 {
+		return ""
 	}
-	held, err := openpgp.ParseHeldDigest(files.Digest(a.OwnCertificate))
-	if err != nil {
-		return false
+	for _, m := range key.MainKeys {
+		if (m.Role == personalstate.RoleAdopted || m.Role == personalstate.RoleFormer) && proof.Primaries[0] == m.Fingerprint {
+			return earlierWords(m.Role)
+		}
 	}
-	fk, err := openpgp.ReadForeignCertificate(a.OwnCertificate, held)
-	if err != nil {
-		return false
-	}
-	verdict, err := checkBindRequest(ctx, f.Settings, b, in, fk, t)
-	return err == nil && verdict.Code != handoff.CodeUnknownPrimary
+	return ""
 }
 
 // refusePublishedRun refuses what this version plans under the published key and does not run, before a folder, a passphrase or a card is asked
@@ -339,6 +379,6 @@ func refusePublishedRun(p *PlanOut) error {
 	if !wanted.CardBornKeys() || !p.SignsOnRootCard() || !extends {
 		return nil
 	}
-	return refused(ReasonPublishedRunNotSupported, "the published key on a root card ends before the new subkey would, so this plan also extends it. "+
+	return refused(ReasonPublishedRunNotSupported, "the key on a root card that signs this plan ends before the new subkey would, so the plan also extends it. "+
 		"This version of ritueel does not write that extension; nothing was asked and no card was opened")
 }

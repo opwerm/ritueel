@@ -68,6 +68,8 @@ type Bundle struct {
 	EditRoot func(*files.RootJSON)
 	// NoRequests leaves the requests out of the record of a [Bundle.BindCard].
 	NoRequests bool
+	// Overlap, when it is set, is the member overlap_until of the record of [Bundle.Birth].
+	Overlap string
 }
 
 // New makes an empty bundle and turns the switch of several main keys on until the test ends.
@@ -201,7 +203,7 @@ func (b *Bundle) Birth() {
 		}
 	}
 	b.apply("", "", extra, func(r *files.Record) {
-		r.Revocations = revocations
+		r.Revocations, r.OverlapUntil = revocations, b.Overlap
 		for _, label := range []string{"B", "C"} {
 			r.Applied = append(r.Applied, map[string]any{"change": files.ChangeMakeMainKey, "object": "openpgp/" + label})
 		}

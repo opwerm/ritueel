@@ -287,8 +287,10 @@ func planOneBinding(ctx context.Context, f *Found, b bindWanted, in ChangeInputs
 	case err != nil:
 		return fail(fmt.Errorf("the request %s could not be checked, and nothing was written: %w", name, err))
 	case verdict.Refused():
-		if f.Key.Published() != nil && verdict.Code == handoff.CodeUnknownPrimary && madeForAdopted(ctx, f, b, in, t) {
-			return fail(refused(ReasonRequestRefused, "the request %s was made for the adopted key, and it is not used again: %s signs now; take the delegation out and write one with a new name, and make its request for %s", name, signerWords(f.Key), signerWords(f.Key)))
+		if f.Key.Published() != nil && verdict.Code == handoff.CodeUnknownPrimary {
+			if whose := madeForEarlier(f.Key, b.request); whose != "" {
+				return fail(refused(ReasonRequestRefused, "the request %s was made for %s, and it is not used again: %s signs now; take the delegation out and write one with a new name, and make its request for %s", name, whose, signerWords(f.Key), signerWords(f.Key)))
+			}
 		}
 		return fail(&RefusedError{Reasons: []string{ReasonRequestRefused, string(verdict.Code)},
 			Msg: fmt.Sprintf("the request %s is refused (%s): %s; nothing was written", name, verdict.Code, verdict.Detail)})
