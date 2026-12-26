@@ -20,8 +20,8 @@
 12. The proof of a ritueel release is the checksum file `SHA256SUMS`, signed by a release subkey that the project's root binds, with a keyless cosign signature beside it. The release subkey is named `ritueel-release-<year-month>`.
 13. The release subkey signs the checksum file only, never a git tag. There is no personal signature of the maintainer.
 
-14. No release is signed before the gate. The first signed release (M5) follows the adoption of the project's root and its drill (M4): the root adopted and attested or read, the revocation signatures stored apart, the adoption drill passed, and the two checks of rule 29 run.
-15. There is no provisional software primary, no bootstrap key and no release signed by a person's key. Keys on cards are added to the root after the first release (M6), as a transition.
+14. No release is signed before the gate. The first signed release (M5) follows the birth of the project's root on root cards: its keys born and attested, their revocation signatures stored apart, the rehearsals on test cards passed before the birth, and the two checks of rule 29 run. No adoption of a cloud root is needed first.
+15. There is no provisional software primary, no bootstrap key and no release signed by a person's key.
 16. The release chain is: an unsigned release candidate, then the personal key rebuilt, then the company's OpenPGP key, then the company's key signs ritueel's release.
 
 17. A revocation signature is published for the users who read it (gpg, Sequoia). For a subkey, the primary that signs in that year makes it (rule 7). For a primary, it is the one made at its birth and stored apart.
@@ -47,6 +47,8 @@
 34. The keyless signature is a second check beside the OpenPGP signature. A pass of one never replaces a failure of the other. The keyring is the project's own trust, and the guides say to check it first.
 35. The public log entry names the repository, the workflow and the commit, and cannot be withdrawn. The keyless signature begins with the first signed release (rule 14), and not earlier.
 
+36. A recovery drill on the project's real root keys gets a date. The first signed release does not wait for it.
+
 ## Why
 
 - A release is trusted because its signature verifies against a key the user already holds. The root primaries are used once a year, so a signer works with a subkey that a primary has bound, and any active primary can bind it. ritueel's scope ends at files: it makes the keyring file, and a pipeline packages it. Hard revocation must reach tools that cannot read a revocation signature, such as gpgv and apt, so the new package is the revocation.
@@ -56,7 +58,8 @@
 
 ## What it costs
 
-- No release is signed until the root is adopted and its drill is passed.
+- No release is signed until the root is born on cards and the rehearsals have passed (rule 14).
+- The first release goes out before the way back has been tried on the real keys (rule 36).
 - A package that adds a primary is signed by an old key.
 - A late verifier has only the keyring version of the time: no historical package is built.
 - The pipeline must follow the name and version rule of the package.
@@ -78,6 +81,8 @@
 - **A shorter expiry for primaries and subkeys.** It bounds an unrevoked key further, but costs more ceremonies and keyring updates for a gain the 13-month bindings already give.
 - **Keep a compromised subkey, with its revocation.** Old signatures stay checkable, but gpgv and apt would keep accepting the compromised key.
 - **Drop expired subkeys.** The package is tidier, but good old signatures stop verifying.
+- **The first release after the adoption of a cloud root and its drill, with cards added later.** The way back would be tried first, but every release would wait for a cloud key store, and the root would change once more when the cards join.
+- **A recovery drill on the real root before the first release.** Stronger proof, but one more command to build before any release (rule 36).
 - **A provisional software primary for the first releases.** Releases start sooner, but early users trust a copyable key and live through a transition with no purpose.
 - **Sigstore keyless signing as the main mechanism.** There is no key to hold, but apt and rpm do not read it and trust moves to a public service; it is the second, additional way (rules 30 to 35), not the main one.
 - **Release when the keyless signature failed.** The release goes out sooner, but it would carry one proof, and every instruction would need two cases.
@@ -97,4 +102,5 @@
 - **Not yet proven.** The project does not watch the public log for signatures made in its name ([#202](https://github.com/truvity/ritueel/issues/202)).
 - **Not yet proven.** The two checks of rule 29 are not run yet: `apt` with `gpgv` on the Ubuntu and Debian releases that carry `apt` 2.7.13 or later, and `rpm` on RHEL 8 and 9 with an ECDSA key ([#25](https://github.com/truvity/ritueel/issues/25)).
 - **Proposed.** Whether a well-known package repository (Maven Central) accepts a signing subkey under a certify-only primary is not known; its page says it can only verify against a primary key. A test comes before the first signed release ([#25](https://github.com/truvity/ritueel/issues/25)).
+- **Proposed.** What the recovery drill of rule 36 does is not decided; [record 0007](0007-changing-and-losing-a-root.md), rule 24, keeps a drill that changes anything on test keys ([#30](https://github.com/truvity/ritueel/issues/30)).
 - **Proposed.** Which primary signs in a year, and so binds the subkey (rule 7), when the OpenPGP root has a key on a card and a key in the cloud: the card of the year ([record 0007](0007-changing-and-losing-a-root.md), rule 16) names cards, and a cloud key has none ([#137](https://github.com/truvity/ritueel/issues/137)).

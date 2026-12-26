@@ -13,7 +13,7 @@ A transition moves trust from one root key to another without breaking a client 
 
 | State | Meaning | Set by |
 |---|---|---|
-| `active` | On the root list. It signs, its certificate is in the CA bundle, its primary is in the keyring package, it signs its CRL, and its break-glass key is on the SSH CA key list. | The first `apply`; an `apply` for an added key |
+| `active` | On the root list. It signs, its certificate is in the CA bundle, its primary is in the keyring package, it signs its CRL, and its break-glass key is on the SSH CA key list (a root key on a card may have neither yet: record 0006, rules 29 and 55). | The first `apply`; an `apply` for an added key |
 | `retired` | Ended in good order. It is in none of those trust files. What it certified is still certified by another active root key. | An `apply` once the wanted retirement date is reached |
 | `revoked` | Ended by loss, theft or compromise. As retired, and its revocation signature is published beside the keyring. | `revoke` |
 

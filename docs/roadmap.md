@@ -2,7 +2,7 @@
 
 Each milestone delivers something a person can use. Dates are not promised; the order is.
 
-**Status as of 2026-12-25:** design phase, no release yet. The written design (M0) is done. The proofs on a rehearsal card (M1) are being written up. [Some commands are built](reference/cli.md#built-so-far). One finding is open: a cut during a write can break a bundle on a real USB stick ([issue #40](https://github.com/opwerm/ritueel/issues/40)). The [status page](/status/) has the numbers.
+**Status as of 2026-12-26:** design phase, no release yet. The written design (M0) is done. The proofs on a rehearsal card (M1) are being written up. [Some commands are built](reference/cli.md#built-so-far). Nothing of a company's roots on cards is built or switched on. One finding is open: a cut during a write can break a bundle on a real USB stick ([issue #40](https://github.com/opwerm/ritueel/issues/40)). The [status page](/status/) has the numbers.
 
 ## The first version
 
@@ -15,16 +15,19 @@ The rows stand in the order of the work. A number is the name of a milestone, no
 | **M1: Proofs on a rehearsal card** | The decided but unproven points are tried on a rehearsal card before anything is built on them. | [#41](https://github.com/opwerm/ritueel/issues/41), [#40](https://github.com/opwerm/ritueel/issues/40) |
 | **M3: A person's key** | A person's two OpenPGP primary keys are born, one on each of two root cards, and daily keys on day-to-day cards. The public key goes to the keyservers after a typed confirmation. | [#10](https://github.com/opwerm/ritueel/issues/10), [#44](https://github.com/opwerm/ritueel/issues/44) |
 | **M2: Release candidate** | A tagged, unsigned build that a system holding intermediates can pin and test against. It has a software root for tests, a cloud root, the history and a read-only page. | [Issues](https://github.com/opwerm/ritueel/milestone/3) |
+| **M6: A company's card roots** | A company's root can live on a pair of root cards, and several bundles can share a pair. Its first part launches with M3: the root is born on the cards beside the person's key. | [#3](https://github.com/opwerm/ritueel/issues/3), [#36](https://github.com/opwerm/ritueel/issues/36) |
 | **M5: First signed release** | A checksum file signed by a release subkey that the project's root binds, with a keyless signature beside it. | [#42](https://github.com/opwerm/ritueel/issues/42), [#13](https://github.com/opwerm/ritueel/issues/13), [#7](https://github.com/opwerm/ritueel/issues/7) |
 | **M4: A company's cloud root** | A company's root in AWS KMS is adopted, and a drill shows that it can be recovered. A root key can be replaced without breaking anyone. | [Issues](https://github.com/opwerm/ritueel/milestone/5) |
-| **M6: A company's card roots** | A company's root can live on a pair of root cards, and several bundles can share a pair. | [#3](https://github.com/opwerm/ritueel/issues/3), [#36](https://github.com/opwerm/ritueel/issues/36) |
 | **M7: Afterwards** | What is designed and waits for a user: the guided mode, more drills, and software keys in 1Password or the system keyring. | [Issues](https://github.com/opwerm/ritueel/milestone/8) |
 
 ### Why this order
 
 - One person's key is the smallest case, so M3 comes first. An existing key can be adopted; it then vouches for the new one ([record 0008](decisions/0008-a-persons-own-key.md)).
-- M5 follows it and does not wait for a company's root. [Record 0009](decisions/0009-release-keys-and-the-keyring.md), rules 14 to 16, still states the older order and must be changed before M5. Revocation signatures that are stored apart and a passed recovery drill stay required, unless that change says otherwise.
-- M4 and M6 bring a company's root, first in the cloud and then on cards.
+- A person's key and a company's root on cards launch together, after all of their development: one launch.
+- At the launch the company's root is born on the two root cards, in one ceremony, and certifies nothing yet. A root that the company has in a cloud stays trusted by its clients ([record 0004](decisions/0004-the-cloud-root.md), rule 16). The launch needs no cloud key store.
+- Certifying intermediates with the card roots, and the break-glass SSH CA key, come later.
+- M5 follows the launch ([record 0009](decisions/0009-release-keys-and-the-keyring.md), rules 14 and 29). It needs the root born on cards and its revocation signatures stored apart. It also needs passed rehearsals on test cards and two verifier checks. A recovery drill on the real root keys gets a date; M5 does not wait for it.
+- M4 and the rest of M6 follow. Whether M2's cloud root moves to M4 is proposed, not decided.
 
 ## After the first version
 
