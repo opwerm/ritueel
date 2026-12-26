@@ -279,7 +279,13 @@ func Run(ctx context.Context, in RunIn) (*Done, error) {
 			_ = r.store.Close()
 		}
 	}()
-	switch kindOfPlan(in.Plan) {
+	kind := kindOfPlan(in.Plan)
+	if (kind == kindChange || kind == kindSetup || kind == kindLoad) && ctx != nil && in.Writer != nil && in.Writer.FS != nil {
+		if err := refusePublishedRun(ctx, in.Writer.FS, in.Plan); err != nil {
+			return nil, err
+		}
+	}
+	switch kind {
 	case kindMainKeys:
 		if in.Writer == nil || in.Writer.FS == nil {
 			return nil, errors.New("ceremony: there is no bundle to read")

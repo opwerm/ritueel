@@ -125,6 +125,8 @@ type Found struct {
 	// keyDiffers and wantedEnd are what the wanted files ask of the adopted key itself: another state than it has, its end apart, and its valid_until.
 	keyDiffers bool
 	wantedEnd  time.Time
+	// publishedCard is the name of the card file of the published key, when that is the active one.
+	publishedCard string
 }
 
 // Nothing reports whether Find found nothing to apply. A Found of this kind has no plan.
@@ -186,7 +188,7 @@ func Find(ctx context.Context, in FindInput) (*Found, error) {
 			if err != nil {
 				return nil, err
 			}
-			found, err := findChange(in.FS, settings, rf, pf, facts, st.Chain, key, requests)
+			found, err := findChange(in.FS, settings, rf, pf, facts, st.Chain, key, requests, in.Now)
 			if err != nil {
 				return nil, err
 			}

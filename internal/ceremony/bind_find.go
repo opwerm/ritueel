@@ -65,18 +65,24 @@ const leftOutKeyWord = "key"
 // such folder is applied too: a card makes its key in the ceremony ([findBirth]), and all such keys are on one card. Everything else that is wanted is left out
 // with a reason, in this order: delegations, the encryption of the root, the key itself, requests. When nothing can be bound and the wanted files ask for
 // something that is not built, that is [ErrNotBuilt] and not an empty result.
-func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf personalFiles, facts *personalstate.Facts, chain []history.CeremonyInfo, key *personalstate.State, requests []string) (*Found, error) {
+func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf personalFiles, facts *personalstate.Facts, chain []history.CeremonyInfo, key *personalstate.State, requests []string, now func() time.Time) (*Found, error) {
 	if len(rf.roots) != 1 || !rf.roots[0].Valid() || rf.roots[0].Kind != wanted.RootOpenPGP || settings.Person == nil {
 		return nil, errors.New("a personal bundle has one OpenPGP root file, and the wanted files do not hold it, so no plan is made")
 	}
-	// Everything below signs with the key file, which holds the adopted key. With a published key on a card that key is
-	// the active one (record 0008, rule 21), and nothing is bound under the adopted key in its place.
-	if p := key.Published(); p != nil {
-		return nil, refused(ReasonPublishedKeyActive, "the published key %s is the active main key of this bundle, and it is on a root card: this version cannot bind a new subkey or make an encryption key under it yet, and it does not do so under the adopted key instead; card set-up and card load stop here too", p.Label)
+	// With a published key on a card that key is the active one (record 0008, rule 21), and nothing is bound under the adopted key in its place.
+	published := key.Published()
+	if published != nil && !wanted.CardBornKeys() {
+		return nil, refused(ReasonPublishedKeyActive, "the published key %s is the active main key of this bundle, and it is on a root card: this version cannot bind a new subkey or make an encryption key under it yet, and it does not do so under the adopted key instead; card set-up and card load stop here too", published.Label)
 	}
 	root := rf.roots[0]
 	keys := adoptedKeys(root)
-	if len(keys) != 1 || keys[0].Label != key.Label || keys[0].Fingerprint != key.Fingerprint {
+	publishedCard := ""
+	if published != nil {
+		var err error
+		if publishedCard, err = checkPublishedRoot(root, pf.cards, key); err != nil {
+			return nil, err
+		}
+	} else if len(keys) != 1 || keys[0].Label != key.Label || keys[0].Fingerprint != key.Fingerprint {
 		return nil, fmt.Errorf("%w: the root file %s must list the key that the bundle adopted, with its label and its fingerprint, and no other key; nothing was written", ErrNotBuilt, jsonset.EscapeExact(root.File.Path))
 	}
 	if root.Test != key.Test {
@@ -96,7 +102,14 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 			return nil, err
 		}
 	}
-	found := &Found{Settings: settings, Root: root, Facts: facts, Key: key}
+	found := &Found{Settings: settings, Root: root, Facts: facts, Key: key, publishedCard: publishedCard}
+	// dayCard refuses, under the published key, a card that it must not write as a day-to-day card
+	dayCard := func(what string, card *wanted.Card) error {
+		if published == nil {
+			return nil
+		}
+		return refuseDayCard(what, card, root, pf.cards, facts, key)
+	}
 	names := make(map[string]bool, len(pf.delegations))
 	delegations := slices.Clone(pf.delegations)
 	slices.SortFunc(delegations, func(a, b *wanted.Delegation) int { return strings.Compare(a.Name, b.Name) })
@@ -112,6 +125,15 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 		object := leftOutDelegationPrefix + d.Name
 		switch {
 		case isBound(d.Name):
+			if published != nil {
+				card, err := cardOf(pf.cards, d)
+				if err != nil {
+					return nil, err
+				}
+				if err := refuseBoundName(object, card, key); err != nil {
+					return nil, err
+				}
+			}
 			leave(object, bindLeftBound)
 		case !slices.Contains(requests, d.Name) && d.Touch == "":
 			leave(object, bindLeftNoRequest)
@@ -122,15 +144,15 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 			birthCard = d.Card
 			if bound == nil {
 				var err error
-				if bound, err = boundKeys(key.Certificate); err != nil {
-					return nil, ownErr(err, "the certificate of the adopted key cannot be read again; nothing was written")
-				}
-				if err := addClosedBound(fsys, key, facts.Closed, bound); err != nil {
+				if bound, err = boundOf(fsys, key); err != nil {
 					return nil, err
 				}
 			}
 			card, err := cardOf(pf.cards, d)
 			if err != nil {
+				return nil, err
+			}
+			if err := dayCard("the delegation "+jsonset.EscapeExact(d.Name), card); err != nil {
 				return nil, err
 			}
 			birth, err := findBirth(fsys, card, facts, chain, bound, d)
@@ -145,6 +167,9 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 		default:
 			card, err := cardOf(pf.cards, d)
 			if err != nil {
+				return nil, err
+			}
+			if err := dayCard("the delegation "+jsonset.EscapeExact(d.Name), card); err != nil {
 				return nil, err
 			}
 			req, err := loadBindRequest(fsys, d.Name)
@@ -164,18 +189,43 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 	case !planEncryptionKeys:
 		leave(root.Name+"/"+leftOutEncryptionWord, bindLeftEncryption)
 	default:
+		current := facts.Encryption.Current
 		var err error
-		if encryption, err = encryptionDue(root, facts.Encryption); err != nil {
+		if published == nil {
+			encryption, err = encryptionDue(root, facts.Encryption)
+		} else {
+			mine := key.EncryptionOf(published)
+			current = mine.Current
+			var live bool
+			if live, err = encryptionLive(key, now); err == nil {
+				encryption, err = encryptionDueUnder(root, facts.Encryption, mine, live)
+			}
+		}
+		if err != nil {
 			return nil, err
 		}
 		if encryption != nil {
 			leave(root.Name+"/"+leftOutEncryptionWord, encryptionLater)
-		} else if loads, err = dueLoads(pf.cards, facts, key.Test); err != nil {
+		} else if loads, err = dueLoads(usableCards(pf.cards, key), facts, key.Test, current); err != nil {
 			return nil, err
 		}
 	}
-	found.keyDiffers, found.wantedEnd = wantedKeyDiffers(settings, root, pf.userIDs, key), keys[0].ValidUntil.Time()
-	keyLeft := keyLeftReason(found.keyDiffers, found.wantedEnd, key.End)
+	var keyLeft string
+	if published == nil {
+		found.keyDiffers, found.wantedEnd = wantedKeyDiffers(settings, root, pf.userIDs, key), keys[0].ValidUntil.Time()
+		keyLeft = keyLeftReason(found.keyDiffers, found.wantedEnd, key.End)
+	} else {
+		// the adopted key is compared with its own certificate, and the published key with its entry of the root file
+		a := key.AdoptedState()
+		keyLeft = keyLeftReason(wantedKeyDiffers(settings, root, pf.userIDs, a), keys[0].ValidUntil.Time(), a.End)
+		differs, err := bornKeysDiffer(settings, root, pf.userIDs, key.MainKeys)
+		if err != nil {
+			return nil, err
+		}
+		if differs {
+			keyLeft = bindLeftKey
+		}
+	}
 	if keyLeft != "" {
 		leave(root.Name+"/"+leftOutKeyWord, keyLeft)
 	}
@@ -188,7 +238,11 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 		}
 	}
 	if len(found.Applies) == 0 && keyLeft == bindLeftKey && encryption == nil && len(loads) == 0 {
-		return nil, fmt.Errorf("%w: the wanted files ask for other user IDs, a later end or other revocation reasons than the adopted key has; a change of the key itself is not built yet; nothing was written", ErrNotBuilt)
+		whose := "the adopted key has"
+		if published != nil {
+			whose = "a main key of the bundle has"
+		}
+		return nil, fmt.Errorf("%w: the wanted files ask for other user IDs, a later end or other revocation reasons than %s; a change of the key itself is not built yet; nothing was written", ErrNotBuilt, whose)
 	}
 	found.Wanted = personalWanted(settings, root, pf)
 	for _, b := range found.binds {
@@ -200,9 +254,15 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 	}
 	slices.SortFunc(found.Wanted, func(a, b wanted.File) int { return strings.Compare(a.Path, b.Path) })
 	if planCardSetups {
-		if err := planSetup(found, pf.cards, facts, key.Test); err != nil {
+		if err := planSetup(found, usableCards(pf.cards, key), facts, key.Test); err != nil {
 			return nil, err
 		}
+	}
+	if published != nil && found.setup != nil {
+		if err := dayCardOfPlan(found.setup.Card, pf.cards, dayCard); err != nil {
+			return nil, err
+		}
+		found.setup.Published, found.setup.PublishedCard = published.Label, publishedCard
 	}
 	if encryption != nil && !found.SetsUp() && len(found.Applies) == 0 {
 		if err := planMakeEncryption(found, encryption); err != nil {
@@ -213,8 +273,28 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 		if err := planLoad(found, loads); err != nil {
 			return nil, err
 		}
+		if err := dayCard("the load of the encryption key", found.load.card); err != nil {
+			return nil, err
+		}
 	}
 	return found, nil
+}
+
+// usableCards are the card files that a set-up or a load may be planned on: without the old cards (record 0008, rule 26).
+func usableCards(cards []*wanted.Card, key *personalstate.State) []*wanted.Card {
+	if key.Published() == nil {
+		return cards
+	}
+	return slices.DeleteFunc(slices.Clone(cards), func(c *wanted.Card) bool { return key.OldCard(c.Serial) })
+}
+
+// dayCardOfPlan judges the card with the name, which a plan writes, with dayCard.
+func dayCardOfPlan(name string, cards []*wanted.Card, dayCard func(string, *wanted.Card) error) error {
+	i := slices.IndexFunc(cards, func(c *wanted.Card) bool { return c.Name == name })
+	if i < 0 {
+		return fmt.Errorf("the card file of %s was not read, so no plan is made; nothing was written", jsonset.EscapeExact(name))
+	}
+	return dayCard("the set-up of a card", cards[i])
 }
 
 // bindWanted is one subkey that is to be bound: the wanted delegation, the wanted file of the card that it names, and either the files of its request, as

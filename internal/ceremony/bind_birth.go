@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"maps"
 	"strings"
 	"time"
 
@@ -242,26 +241,6 @@ func closedBirths(fsys fsx.FS, ceremony, place string) (planned bool, digests []
 		digests = append(digests, line.PublicKeySHA256)
 	}
 	return planned, digests, nil
-}
-
-// addClosedBound adds to bound the keys of the certificates of the closed trust sets. A run that wrote its set and stopped made those bindings, so such a
-// key counts as bound although no completed ceremony holds it. A set that was closed before the adoption has no such key, and may be of another primary.
-func addClosedBound(fsys fsx.FS, key *personalstate.State, closed []personalstate.ClosedAttempt, bound map[string]bool) error {
-	for _, c := range closed {
-		if c.Set == "" || c.BeforeAdoption || c.Birth { // a birth binds no subkey
-			continue
-		}
-		cert, err := key.ClosedCertificate(fsys, c)
-		var keys map[string]bool
-		if err == nil {
-			keys, err = boundKeys(cert)
-		}
-		if err != nil {
-			return fmt.Errorf("the closed trust set trust/%s cannot be read, so which keys were bound is not known; nothing was written: %w", jsonset.EscapeExact(c.Set), err)
-		}
-		maps.Copy(bound, keys)
-	}
-	return nil
 }
 
 // boundKeys are the digests of the public keys, as a birth journal gives them, of the subkeys of a certificate that are on P-384: the only keys that a card

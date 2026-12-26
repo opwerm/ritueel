@@ -28,9 +28,11 @@ type EncryptionMake struct {
 	Label             string `json:"label"`
 	Fingerprint       string `json:"fingerprint"`
 	CertificateSHA256 string `json:"certificate_sha256"`
-	Generation        int64  `json:"generation"`
-	Algorithm         string `json:"algorithm"`
-	KDF               string `json:"kdf"`
+	// RootCard is the root card that signs, when the published key is the active main key.
+	RootCard   *files.RootSigner `json:"root_card,omitempty"`
+	Generation int64             `json:"generation"`
+	Algorithm  string            `json:"algorithm"`
+	KDF        string            `json:"kdf"`
 	// Created is the creation time of the subkey, which its fingerprint is made from: the ceremony time of the plan, or that of the stopped make
 	// which this one finishes. Ends counts from the ceremony time of this plan.
 	Created string `json:"created"`
@@ -100,8 +102,9 @@ func makeEncryptionPlan(f *Found, env Env) (*encryptionPlanned, error) {
 		return nil, fmt.Errorf("the end of the subkey cannot be computed: %w", err)
 	}
 	st, due := f.Key, f.encryption
+	signer := f.rootSigner()
 	key := &EncryptionMake{
-		Label: st.Label, Fingerprint: st.Fingerprint, CertificateSHA256: st.CertificateSHA256, Generation: due.generation,
+		Label: st.Label, Fingerprint: st.Fingerprint, CertificateSHA256: st.CertificateSHA256, RootCard: signer, Generation: due.generation,
 		Algorithm: files.EncryptionAlgorithm, KDF: files.EncryptionKDF, Created: timeText(t), Ends: timeText(ends),
 	}
 	sequence := f.Facts.NextSequence()
@@ -131,7 +134,7 @@ func makeEncryptionPlan(f *Found, env Env) (*encryptionPlanned, error) {
 		Applies:          slices.Clone(f.Applies),
 		LeavesOut:        slices.Clone(f.LeavesOut),
 		LastRecordSHA256: f.State.End,
-		Root:             &files.PlanRoot{Label: st.Label, Store: storeSoftware, OpenPGP: st.Fingerprint, Test: st.Test, Copyable: true},
+		Root:             planRoot(st, signer),
 		EncryptionKey:    key,
 		BaseSequence:     f.Facts.TrustSequence,
 		TrustSequence:    sequence,
@@ -145,7 +148,8 @@ func makeEncryptionPlan(f *Found, env Env) (*encryptionPlanned, error) {
 		doc.Signatures = slices.Clone(x.sigs)
 		doc.LeavesOut = f.leavesOutAfter(x.end)
 	}
-	if err := checkEncryptionRoom(st.Certificate, st.CertificateSHA256, fk, len(doc.Signatures), made, t, key.Finishes == nil); err != nil {
+	cert, digest := signingCert(st)
+	if err := checkEncryptionRoom(cert, digest, fk, len(doc.Signatures), made, t, key.Finishes == nil); err != nil {
 		return nil, err
 	}
 	doc.Signatures = append(doc.Signatures, encryptionBinding(key, t))
@@ -241,8 +245,11 @@ func (d *encryptionPlanDoc) check() (*PlanOut, error) {
 		return nil, errors.New("base_sequence or trust_sequence")
 	case !isRootLabel(k.Label) || !isLowerHex(k.Fingerprint, wanted.FingerprintLen) || !files.IsDigest(k.CertificateSHA256):
 		return nil, errors.New("encryption_key does not name an adopted key")
-	case *d.Root != (files.PlanRoot{Label: k.Label, Store: storeSoftware, OpenPGP: k.Fingerprint, Test: d.Root.Test, Copyable: true}):
-		return nil, errors.New("root is not the adopted key, a software key that can be copied")
+	case *d.Root != *planRootWant(k.Label, k.Fingerprint, d.Root.Test, k.RootCard):
+		return nil, errors.New("root is not the adopted key, a software key that can be copied, and not the published key on the root card of the plan")
+	}
+	if err := checkRootSigner(k.RootCard, ""); err != nil {
+		return nil, fmt.Errorf("encryption_key: %w", err)
 	}
 	t, err := planTime(d.CeremonyTime)
 	if err != nil {

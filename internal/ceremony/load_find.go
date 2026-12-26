@@ -45,8 +45,7 @@ func (f *Found) LoadsCard() bool { return f != nil && f.load != nil }
 
 // dueLoads are the cards that wait for a load, in the order of their names: a card of the kind that a set-up is for, whose set-up is complete and not
 // due, and which was not loaded since that set-up with the current key and the wanted touch setting. A card whose set-up is due or stopped waits for it.
-func dueLoads(cardFiles []*wanted.Card, facts *personalstate.Facts, test bool) ([]dueLoad, error) {
-	current := facts.Encryption.Current
+func dueLoads(cardFiles []*wanted.Card, facts *personalstate.Facts, test bool, current *personalstate.EncryptionKey) ([]dueLoad, error) {
 	if current == nil {
 		return nil, nil
 	}
@@ -101,11 +100,12 @@ func planLoad(found *Found, due []dueLoad) error {
 // is not after now is refused too ([ReasonKeyExpired]). With replaced it is an older key that a card may hold: that one may be revoked or expired, which is a
 // reason to take it off the card.
 func heldPublic(st *personalstate.State, key files.LoadKey, replaced bool, now time.Time) (point []byte, created time.Time, err error) {
-	held, err := openpgp.ParseHeldDigest(st.CertificateSHA256)
+	cert, digest := signingCert(st)
+	held, err := openpgp.ParseHeldDigest(digest)
 	if err != nil {
 		return nil, created, ownErr(err, "the digest of the newest certificate is not in its form; nothing was written")
 	}
-	point, created, ends, ok, err := openpgp.CertificateEncryptionKey(st.Certificate, held, key.Fingerprint, replaced)
+	point, created, ends, ok, err := openpgp.CertificateEncryptionKey(cert, held, key.Fingerprint, replaced)
 	if err != nil {
 		return nil, created, ownErr(err, "the certificate of the newest trust set cannot be read; nothing was written")
 	}

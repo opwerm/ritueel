@@ -43,6 +43,8 @@ type EncryptionKey struct {
 	Fingerprint string `json:"fingerprint"`
 	// CertificateSHA256 is the digest of the certificate that the subkey is added to.
 	CertificateSHA256 string `json:"certificate_sha256"`
+	// RootCard is the root card that signs, when the published key is the active main key.
+	RootCard *RootSigner `json:"root_card,omitempty"`
 	// Generation is the encryption_generation that the key is made for, from 1.
 	Generation int64 `json:"generation"`
 	// Algorithm is [EncryptionAlgorithm] and KDF is [EncryptionKDF].
@@ -74,6 +76,20 @@ type CardLoad struct {
 	// Replaces are the older keys that the card may hold, the newest first, and nil when there is none. The load overwrites the one that the card holds.
 	// They are the keys that the completed and the stopped loads of this card name.
 	Replaces []LoadKey `json:"replaces,omitempty"`
+	// Published is the label of the published key when it is the active main key, and empty otherwise.
+	Published string `json:"published,omitempty"`
+	// PublishedCard is the name of the card file of the root card that holds the published key; it stands with Published.
+	PublishedCard string `json:"published_card,omitempty"`
+}
+
+// RootSigner is the member root_card of a plan that the published key signs: the root card that holds that key.
+type RootSigner struct {
+	// Card is the name of the card file, without ".yaml", and Serial the serial of the card.
+	Card   string `json:"card"`
+	Serial string `json:"serial"`
+	// Row is the row of the slot map, and Slot the PIV slot of the key.
+	Row  int64  `json:"row"`
+	Slot string `json:"slot"`
 }
 
 // MaxReplacedKeys is the most keys that the plan of a load names to be replaced: as many as a history holds backups.

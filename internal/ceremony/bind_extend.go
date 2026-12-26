@@ -77,13 +77,13 @@ func planExtension(st *personalstate.State, fk *openpgp.ForeignKey, root *wanted
 	}
 	if end.Equal(wantedEnd) {
 		if why := adoptedKeys(root)[0].ExpiryProblem(t); why != "" {
-			return nil, refused(ReasonExpiryBound, "the adopted key must be extended for this ceremony, and the new end that the root file asks for is refused: %s", why)
+			return nil, refused(ReasonExpiryBound, "%s must be extended for this ceremony, and the new end that the root file asks for is refused: %s", signerWords(st), why)
 		}
 	}
 	params := openpgp.AdoptionParams{CeremonyTime: t, ExpiresAt: end, PrimaryUserID: st.PrimaryUserID}
 	plan, err := openpgp.PlanAdoption(fk, params)
 	if err != nil {
-		return nil, refused(ReasonExtensionRefused, "the adopted key must be extended for this ceremony, and its new self-signatures cannot be planned: %s", errText(err))
+		return nil, refused(ReasonExtensionRefused, "%s must be extended for this ceremony, and its new self-signatures cannot be planned: %s", signerWords(st), errText(err))
 	}
 	x := &extensionPlan{doc: &KeyExtension{End: timeText(end)}, params: params, planned: plan.Signatures, end: end}
 	for i, p := range plan.Signatures {
@@ -113,6 +113,10 @@ func planExtension(st *personalstate.State, fk *openpgp.ForeignKey, root *wanted
 // leavesOutAfter is leaves_out of a plan after which the key ends at end: the entry of the key itself is judged against the new end, at its place before the
 // requests.
 func (f *Found) leavesOutAfter(end time.Time) []LeftOut {
+	if f.UnderPublished() {
+		// the published key has no wanted end, and the entry of the key is of what its end does not change
+		return slices.Clone(f.LeavesOut)
+	}
 	object := f.Root.Name + "/" + leftOutKeyWord
 	out := slices.DeleteFunc(slices.Clone(f.LeavesOut), func(l LeftOut) bool { return l.Object == object })
 	reason := keyLeftReason(f.keyDiffers, f.wantedEnd, end)

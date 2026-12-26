@@ -42,7 +42,7 @@ func (p *PlanOut) loadWords() []string {
 		"you type the passphrase of the backup at the terminal; it is tried on the other files of this ceremony first",
 		"the Admin PIN of the card is read from its sealed file, and sent once",
 		"the card needs 2 tries left of its Admin PIN",
-		"the main key and your key file are not used, no key is made, nothing is signed, and the user PIN stays as it is"),
+		loadUnusedWords(l.PublishedCard)+", no key is made, nothing is signed, and the user PIN stays as it is"),
 		p.leftAndWanted()...)
 }
 

@@ -81,6 +81,7 @@ func makeBindingPlan(ctx context.Context, f *Found, in ChangeInputs, env Env) (*
 		return nil, err
 	}
 	st := f.Key
+	signer := f.rootSigner()
 	doc := &bindPlanDoc{
 		Version:          files.FormatVersion,
 		Ceremony:         ceremonyName(t),
@@ -91,8 +92,9 @@ func makeBindingPlan(ctx context.Context, f *Found, in ChangeInputs, env Env) (*
 		Applies:          slices.Clone(f.Applies),
 		LeavesOut:        slices.Clone(f.LeavesOut),
 		LastRecordSHA256: f.State.End,
-		Root:             &files.PlanRoot{Label: st.Label, Store: storeSoftware, OpenPGP: st.Fingerprint, Test: st.Test, Copyable: true},
+		Root:             planRoot(st, signer),
 		Bindings: &Bindings{
+			RootCard:          signer,
 			Label:             st.Label,
 			Fingerprint:       st.Fingerprint,
 			Algorithm:         fk.Primary.Algorithm.String(),
@@ -251,18 +253,19 @@ func (p placeholderKey) Sign(digest []byte) ([]byte, error) {
 // that is revoked, and one with a signature that is not older than the ceremony. A key that has ended is not refused: the ceremony extends it.
 func bindingKey(f *Found, t time.Time) (*openpgp.ForeignKey, error) {
 	st := f.Key
-	held, err := openpgp.ParseHeldDigest(st.CertificateSHA256)
+	cert, digest := signingCert(st)
+	held, err := openpgp.ParseHeldDigest(digest)
 	if err != nil {
 		return nil, ownErr(err, "the digest that the record holds for the certificate is not in its form; nothing was written")
 	}
-	fk, err := openpgp.ReadForeignCertificate(st.Certificate, held)
+	fk, err := openpgp.ReadForeignCertificate(cert, held)
 	if err != nil {
-		return nil, ownErr(err, "the certificate of the adopted key cannot be read again; nothing was written")
+		return nil, ownErr(err, "the certificate of %s cannot be read again; nothing was written", signerWords(st))
 	}
 	basis := fk.SigningBasis()
 	switch {
 	case st.Revoked || fk.Primary.Revoked || basis.Revoked:
-		return nil, refused(ReasonKeyRevoked, "the adopted key is revoked, and a revoked key binds no subkey")
+		return nil, refused(ReasonKeyRevoked, "%s is revoked, and a revoked key binds no subkey", signerWords(st))
 	case !t.After(basis.Newest) || t.Before(fk.Primary.Created):
 		return nil, refused(ReasonTimeBeforeKey, "the ceremony time %s is not after the newest signature of the key (%s): run it a second later, or check the clock of this machine", timeText(t), timeText(basis.Newest))
 	}
@@ -284,6 +287,9 @@ func planOneBinding(ctx context.Context, f *Found, b bindWanted, in ChangeInputs
 	case err != nil:
 		return fail(fmt.Errorf("the request %s could not be checked, and nothing was written: %w", name, err))
 	case verdict.Refused():
+		if f.Key.Published() != nil && verdict.Code == handoff.CodeUnknownPrimary && madeForAdopted(ctx, f, b, in, t) {
+			return fail(refused(ReasonRequestRefused, "the request %s was made for the adopted key, and it is not used again: %s signs now; take the delegation out and write one with a new name, and make its request for %s", name, signerWords(f.Key), signerWords(f.Key)))
+		}
 		return fail(&RefusedError{Reasons: []string{ReasonRequestRefused, string(verdict.Code)},
 			Msg: fmt.Sprintf("the request %s is refused (%s): %s; nothing was written", name, verdict.Code, verdict.Detail)})
 	case !verdict.Accepted() || verdict.Subkey == nil || verdict.Evidence == nil:
