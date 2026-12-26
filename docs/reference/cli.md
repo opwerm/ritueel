@@ -12,7 +12,7 @@ You write what you want in wanted files. ritueel finds what is not applied yet, 
 ## Commands
 
 :::note[Proposed]
-These names and flags are proposed, awaiting the maintainer: the template names of `new` other than `personal`, the spelling of `--test-root` ([#136](https://github.com/truvity/ritueel/issues/136)), `--with`, `--material`, `--delegation`, `--reason` of `apply` and `revoke`, `--card` of `revoke`, the exit code 3 of `join`, and `--decline`. `status`, `close` and `join` read the [trace area](/reference/trace-area/) first (0005 rule 39), `check history` reads files only (so do the built `status` and `close`), and the flag that names the area is proposed here as `--area SOURCE`, a device or a copy of it; which command prepares the trace area is open too ([#181](https://github.com/truvity/ritueel/issues/181)). `want accept` and `want decline` are later and belong to [record 0010](../decisions/0010-the-engine-the-process-and-the-page.md). The flag `--only` and an age limit of a plan are not decided ([#143](https://github.com/truvity/ritueel/issues/143), [#142](https://github.com/truvity/ritueel/issues/142)); the page names them, but they are not rules. `apply --plan-only` has neither: it has no `--only` and no age limit.
+These names and flags are proposed, awaiting the maintainer: the template names of `new` other than `personal`, the spelling of `--test-root` ([#136](https://github.com/truvity/ritueel/issues/136)), `--with`, `--material`, `--delegation`, `--reason` of `apply` and `revoke`, `--card` of `revoke`, the exit code 3 of `join`, and `--decline`. For a person's key, `--material`, `--reason` and `--card` of `revoke` are [decided](#revoke-for-a-persons-key). `status`, `close` and `join` read the [trace area](/reference/trace-area/) first (0005 rule 39), `check history` reads files only (so do the built `status` and `close`), and the flag that names the area is proposed here as `--area SOURCE`, a device or a copy of it; which command prepares the trace area is open too ([#181](https://github.com/truvity/ritueel/issues/181)). `want accept` and `want decline` are later and belong to [record 0010](../decisions/0010-the-engine-the-process-and-the-page.md). The flag `--only` and an age limit of a plan are not decided ([#143](https://github.com/truvity/ritueel/issues/143), [#142](https://github.com/truvity/ritueel/issues/142)); the page names them, but they are not rules. `apply --plan-only` has neither: it has no `--only` and no age limit.
 :::
 
 | Command | Does | Needs a person | Decided by |
@@ -41,6 +41,17 @@ Two more lines are proposed and are not rules. `revoke` could stop a ceremony th
 :::
 
 *The age limit and `--only`.* A scheduled run needs a guard that a plan made long ago, or a change added last week, is not signed without a look. Two ideas are proposed: an age limit of a plan, and a flag `--only OBJECT...` that a script must pass to confirm, and that narrows the plan to those objects. Neither is decided. No number and no spelling is fixed ([#142](https://github.com/truvity/ritueel/issues/142), [#143](https://github.com/truvity/ritueel/issues/143)).
+
+### `revoke` for a person's key
+
+Nothing of this is built or switched on yet. A person whose daily keys are under a [published primary](/reference/personal-openpgp/#stage-two-primaries-born-on-root-cards) has two uses for `revoke`:
+
+| Form | For | Needs |
+|---|---|---|
+| `ritueel revoke KEY --reason REASON --material FILE` | A primary born on a card that is lost, broken or stolen. `KEY` is its label. When it is the published primary, the [standby takes over](/reference/personal-openpgp/#when-the-published-primary-is-lost). | The revocation file made at its birth. No card, no key file and no PIN. |
+| `ritueel revoke --card CARD --reason REASON` | A lost day-to-day card. `CARD` names it. The primary that bound its subkeys revokes them. | For a new card, the published primary's root card. For an [old card](/reference/cards/#the-cards-of-a-person-after-the-birth), the adopted key's file. |
+
+`REASON` is `compromised` or `superseded`. For a primary on a card that is lost, broken or stolen, use `compromised` ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rule 13). `revoke` still takes the `superseded` file and warns you. It shows what stops being valid and asks for a typed confirmation before it writes anything.
 
 ### Earlier names
 

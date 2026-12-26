@@ -15,7 +15,7 @@ sidebar:
 
 ## Revoke an OpenPGP key
 
-1. **Fetch the revocation signature** for your reason from its stored place, and run `ritueel check material FILE`. Result: you hold the right file, and ritueel has printed nothing of it. Use the *compromised* file if the key may be in another's hands, and the *superseded* file if it was safe and has been replaced ([Revoke](/learn/revoke/#reasons-matter)).
+1. **Fetch the revocation signature** for your reason from its stored place, and run `ritueel check material FILE`. Result: you hold the right file, and ritueel has printed nothing of it. Use the *compromised* file if the key may be in another's hands, and the *superseded* file if it was safe and has been replaced ([Revoke](/learn/revoke/#reasons-matter)). For a person's main key on a card that is lost, broken or stolen, always use *compromised* ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rule 13).
 
    **Use it in GnuPG** (this works today). GnuPG must have the public key. For the encrypted file of an adoption, run `age -d A.revocation.compromised.pgp.age | gpg --import` and type the passphrase of your key files. [Other files](/reference/revocation-material/#using-a-stored-file-by-hand) have their own command. Result: GnuPG shows the key as revoked.
 2. **Publish it:** to your key directory or website, and to the places people look for your key. To the keyservers that `ritueel publish` uses, `ritueel publish --revocation FILE` sends it; all of this is proposed: the flag, the second kind of server, the stricter typed confirmation, and that it is never sent from a scheduler.

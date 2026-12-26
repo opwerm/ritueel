@@ -22,7 +22,7 @@ For each primary key, one **key revocation signature** (RFC 9580, section 5.2.1.
 | Retired | 3 | Only if the wanted root file lists it | The same as superseded. |
 | No reason | 0 | Only if the wanted root file lists it | Left to the verifier. |
 
-The reasons listed in the wanted root file are added to the two that are always made. The default set is two reasons because the event cannot be known at birth: a card that is lost and may be locked is not the same as a card that is stolen with its PIN, and a soft reason on a stolen key tells verifiers to believe a thief's backdated signatures ([Revoke](/learn/revoke/#reasons-matter)).
+The reasons listed in the wanted root file are added to the two that are always made. The default set is two reasons because the event cannot be known at birth: a key that is replaced is not the same as a key that is stolen, and a soft reason on a stolen key tells verifiers to believe a thief's backdated signatures ([Revoke](/learn/revoke/#reasons-matter)). A person's primary on a card that is lost, broken or stolen is revoked with `compromised`, never with the soft reason ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rule 13).
 
 Each signature is version 4, SHA-384, over the primary's public key packet alone. Its hashed area holds the signature creation time (the ceremony time), the reason for revocation (the code and the word of the table), and the issuer fingerprint; its unhashed area holds the issuer key ID ([the packet rule](/reference/hand-off-contract/#issuer-key-id)). It is signed through the key store that holds the primary, so a card key takes a touch: one for each reason, counted in the plan.
 
@@ -81,7 +81,7 @@ Not built: no command takes `--revocation-dir`, and `check material` does not ex
 
 ## Using one
 
-`revoke` is the one command that uses stored material: it checks the revocation signature and the removal authorisation, as `check material` does (a root key that can sign and has lost its authorisation is the one exception: `revoke` goes on and warns that the list names no key), and attaches the authorisation to the new root list ([root transitions](/reference/transitions/#revoking-a-root-key)); the revocation signature is published beside the keyring package (record 0009, rule 18). For a person's primary the guide is [Revoke a key](/guides/revoke-a-key/).
+`revoke` is the one command that uses stored material: it checks the revocation signature and the removal authorisation, as `check material` does (a root key that can sign and has lost its authorisation is the one exception: `revoke` goes on and warns that the list names no key), and attaches the authorisation to the new root list ([root transitions](/reference/transitions/#revoking-a-root-key)); the revocation signature is published beside the keyring package (record 0009, rule 18). For a person's primary born on a card there is no removal authorisation and no keyring package: `revoke` writes the trust set with the revoked certificate ([the steps](/reference/personal-openpgp/#when-the-published-primary-is-lost)). The guide is [Revoke a key](/guides/revoke-a-key/).
 
 ## Using a stored file by hand
 
