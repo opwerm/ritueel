@@ -34,13 +34,21 @@ func (b *Bundle) RevocationFile(label string, reason openpgp.Reason) *openpgp.Ke
 	n, err := w.Write(pkt)
 	must(b, n, err)
 	must(b, 0, w.Close())
-	r, err := openpgp.ReadKeyRevocation(append(buf.Bytes(), '\n'))
+	armoured := append(buf.Bytes(), '\n')
+	r, err := openpgp.ReadKeyRevocation(armoured)
 	r = must(b, r, err)
 	if k.atBirth == nil {
-		k.atBirth = map[string]*openpgp.KeyRevocationFile{}
+		k.atBirth, k.armoured = map[string]*openpgp.KeyRevocationFile{}, map[string][]byte{}
 	}
-	k.atBirth[reason.Text] = r
+	k.atBirth[reason.Text], k.armoured[reason.Text] = r, armoured
 	return r
+}
+
+// RevocationArmour is the content of the file of [Bundle.RevocationFile].
+func (b *Bundle) RevocationArmour(label string, reason openpgp.Reason) []byte {
+	b.t.Helper()
+	b.RevocationFile(label, reason)
+	return bytes.Clone(b.keys[label].armoured[reason.Text])
 }
 
 // RevokeKey writes the record of revoke of the born key with the label, with the reason, and its trust set. While B is
