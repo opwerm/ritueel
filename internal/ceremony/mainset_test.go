@@ -430,6 +430,18 @@ func TestTheMainSetRefuses(t *testing.T) {
 	closed.Change, closed.Closed, closed.Next = msChange(made), w.in.Sequence+1, w.in.Sequence+2
 	w.next(closed)
 
+	// revoke puts its revocation into the certificate of the key
+	revoke := func(in *ceremony.MainSetIn, key string) {
+		p := msPackets(t, in.Files[key+".pgp"])
+		cert := slices.Concat(p[0], w.revocation(key), bytes.Join(p[1:], nil))
+		armoured, err := openpgp.ArmourPublicKey(cert)
+		if err != nil {
+			t.Fatal(err)
+		}
+		in.Files[key+".pgp"], in.Files[key+".asc"] = cert, armoured
+		in.Listed[key+".pgp"], in.Listed[key+".asc"] = files.Digest(cert), files.Digest(armoured)
+	}
+
 	cases := map[string]struct {
 		change func(in *ceremony.MainSetIn)
 		says   string
@@ -459,16 +471,15 @@ func TestTheMainSetRefuses(t *testing.T) {
 			*in = msAfter(first, w.next(first))
 			in.Change = msChange(made)
 		}, "a key of the set already"},
+		// C takes over from a revoked B, so the set is named after C
 		"B is revoked": {func(in *ceremony.MainSetIn) {
-			p := msPackets(t, in.Files[b+".pgp"])
-			cert := slices.Concat(p[0], w.revocation(b), bytes.Join(p[1:], nil))
-			armoured, err := openpgp.ArmourPublicKey(cert)
-			if err != nil {
-				t.Fatal(err)
-			}
-			in.Files[b+".pgp"], in.Files[b+".asc"] = cert, armoured
-			in.Listed[b+".pgp"], in.Listed[b+".asc"] = files.Digest(cert), files.Digest(armoured)
-			in.Dir = "trust/" + personalset.SetName(in.Sequence, files.Digest(cert))
+			revoke(in, b)
+			in.Dir = "trust/" + personalset.SetName(in.Sequence, in.Listed[c+".pgp"])
+		}, "not the published key"},
+		"B and C are revoked": {func(in *ceremony.MainSetIn) {
+			revoke(in, b)
+			revoke(in, c)
+			in.Dir = "trust/" + personalset.SetName(in.Sequence, in.Listed[b+".pgp"])
 		}, "is revoked"},
 	}
 	for name, c := range cases {

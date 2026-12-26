@@ -613,6 +613,7 @@ func TestARevokedKeyMakesNoVouch(t *testing.T) {
 	t.Run("the first set of the standby after the published key is revoked", func(t *testing.T) {
 		w, bn, b := born(t)
 		bn.certs["B"] = must(openpgp.MergeCertifications(revokedCert(w.b, openpgp.Compromised), w.ab...))
+		bn.setOf = "C" // the standby is published, and names the folder
 		r := b.apply(bn.write(t, w, 2))
 		wantFindings(t, b.run(), []wf{{PersonalSetInvalid, "trust/" + r.set + "/vouches/openpgp-C-by-B.pgp"}})
 	})

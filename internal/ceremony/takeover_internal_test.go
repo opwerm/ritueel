@@ -46,7 +46,7 @@ func TestFindRefusesOnceNoKeyIsLeft(t *testing.T) {
 			t.Errorf("encryption_generation %d: applies %v, leaves out %v", generation, found.Applies, found.LeavesOut)
 			continue
 		}
-		pbRefused(t, err, ReasonKeyRevoked, "the published key B is revoked", "nothing was written")
+		pbRefused(t, err, ReasonKeyRevoked, "the published key B is revoked", "no card is written")
 	}
 }
 
