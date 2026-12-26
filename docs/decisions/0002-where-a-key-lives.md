@@ -39,6 +39,8 @@
 
 28. A passphrase of a key file (rules 21 and 22) is generated and not chosen: six random words or more, or 15 characters or more. ritueel checks only what it can see: valid UTF-8, no control character, and 15 characters or more, counted as Unicode code points. It says that it did not check that the passphrase was generated; that is the holder's duty. Its scrypt work factor is at least 2^18 and at most 2^22.
 
+29. A root card may also hold, in `piv`, a key-agreement key that is no root key: the `backup-recovery` key of a bundle ([record 0003](0003-root-cards.md), rules 25 and 26). It signs nothing, anchors no trust, is in no trust list and has no revocation signature. A program that seals the holder's backups may encrypt to its public key, and uses the private key only as record 0003, rule 30, says. Rule 25 does not cover it.
+
 ## Why
 
 - A card or KMS key cannot be copied, so a calendar would force a new anchor on every relying party for no gain.
@@ -54,6 +56,7 @@
 - A work factor above 2^22 is not allowed (rule 28), so the cost of guessing a passphrase cannot be raised beyond it. A file with a higher value would not open with the age reference code in its default setting.
 - The bundle is not public material only: sealed files rest on the unlock key and the recovery key, and the unlock key's private half is in memory at each unlock. The sealed file of a card is different: it opens with its passphrase only and has no recovery key ([record 0003](0003-root-cards.md), rule 15).
 - A lost recovery key together with every card named as a way to open the file means the key files cannot be opened. The guides say where the recovery file and passphrase go.
+- A root card with a `backup-recovery` key has a second use: a program other than ritueel asks for its PIN in an emergency (rule 29).
 
 ## Roads not taken
 

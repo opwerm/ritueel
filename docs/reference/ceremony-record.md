@@ -220,7 +220,7 @@ A ceremony that makes keys also creates `births.jsonl`, with the attempt and bef
 
 The journal and its lines are built in `internal/ceremony/files` and `internal/ceremony`, with the six members above, all required and none added, and each line in the canonical form of RFC 8785.
 
-A label may have two lines, one for each purpose: its X.509 key (`x509-root`) and its OpenPGP primary (`openpgp-primary`). A key is born once for each pair of label and purpose, so a second line for the same pair is an error, and the error names the label and the purpose. A journal holds at most 190 lines, the same limit as the journal of signatures: 7 for each of the 26 labels that a trust set can hold, and 8 more. A journal that is longer is not a journal of this program.
+A label may have two lines, one for each purpose: its X.509 key (`x509-root`) and its OpenPGP primary (`openpgp-primary`). A third purpose, `backup-recovery`, for the key of a root card that is no root key, is proposed and not built ([#8](https://github.com/truvity/ritueel/issues/8)). A key is born once for each pair of label and purpose, so a second line for the same pair is an error, and the error names the label and the purpose. A journal holds at most 190 lines, the same limit as the journal of signatures: 7 for each of the 26 labels that a trust set can hold, and 8 more. A journal that is longer is not a journal of this program.
 
 ### The journal of signatures
 

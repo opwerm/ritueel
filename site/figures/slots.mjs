@@ -21,7 +21,7 @@ export const COLUMNS = [
   { type: 'X.509', sub: 'root key' },
   { type: 'OpenPGP', sub: 'primary' },
   { type: 'SSH CA', sub: 'break-glass' },
-  { type: 'empty', sub: 'stays empty' },
+  { type: 'backup', sub: 'recovery' },
 ];
 
 /** The 24 PIV slot ids of a root card, six rows of four, in reading order. */

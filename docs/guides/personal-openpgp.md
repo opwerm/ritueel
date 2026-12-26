@@ -11,7 +11,7 @@ You want to sign commits and releases, and maybe log in, with a key that cannot 
 
 ## What you start with
 
-- A card for daily use, with an OpenPGP applet and firmware 5.7 or later. Not a root card: a root card holds only root keys ([Prepare a root card](/guides/prepare-a-root-card/)).
+- A card for daily use, with an OpenPGP applet and firmware 5.7 or later. Not a root card: a root card holds only the keys of roots ([Prepare a root card](/guides/prepare-a-root-card/)).
 - A place offline for the key directory, such as an encrypted drive, and a second one for a copy.
 - Two places apart from both for the revocation files.
 - Your password manager, with an entry for the card's PIN and, if you have no root cards, one for the key file's passphrase.
