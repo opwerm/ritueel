@@ -30,6 +30,16 @@ func (c *Card) Unlock(ctx context.Context, pin []byte) error {
 	if c.o.Job != JobSign {
 		return refused(op, ErrJob)
 	}
+	if e := c.givePIN(ctx, op, pin, yubikey.PINHoldSession); e != nil {
+		return e
+	}
+	c.unlocked = true
+	return nil
+}
+
+// givePIN gives the PIN to the driver once, to hold as hold says, under the rules of [Card.Unlock]. Its callers say
+// which job may.
+func (c *Card) givePIN(ctx context.Context, op string, pin []byte, hold yubikey.PINHold) *Error {
 	if string(pin) == factoryPIN {
 		return refused(op, ErrFactoryPIN)
 	}
@@ -45,7 +55,7 @@ func (c *Card) Unlock(ctx context.Context, pin []byte) error {
 	if c.wasSent(kindPIN, pin) {
 		return refused(op, ErrSentBefore)
 	}
-	err = c.svc.Unlocker().Unlock(ctx, pin, yubikey.PINHoldSession)
+	err = c.svc.Unlocker().Unlock(ctx, pin, hold)
 	c.noteSent(kindPIN, pin, err)
 	if err != nil {
 		e := fromCard(op, err)
@@ -53,7 +63,6 @@ func (c *Card) Unlock(ctx context.Context, pin []byte) error {
 		e.Outcome = Unchanged
 		return e
 	}
-	c.unlocked = true
 	return nil
 }
 
@@ -163,13 +172,19 @@ func (s *signer) ready() error {
 // signError is record 0003, rule 20: a refusal of the card after ten seconds or more is a missing touch or a lost
 // PIN, a sooner one is a refusal. Another error is returned as it is.
 func signError(err error, waited time.Duration) error {
+	return useError(err, waited, ErrSignRefused, "the signature failed")
+}
+
+// useError is that rule for any use of a key: sooner is the refusal of the use, and failed says what another error
+// ended.
+func useError(err error, waited time.Duration, sooner error, failed string) error {
 	// The driver says "touch" when the card refused for the touch, and "locked" when it refused for the PIN.
 	reason, ok := refusal.Reason(err)
 	switch {
 	case !ok || (reason != "touch" && reason != "locked"):
-		return fmt.Errorf("rootcard: the signature failed: %w", err)
+		return fmt.Errorf("rootcard: %s: %w", failed, err)
 	case waited >= noTouchWait:
 		return errors.Join(ErrTouchOrPIN, err)
 	}
-	return errors.Join(ErrSignRefused, err)
+	return errors.Join(sooner, err)
 }

@@ -11,6 +11,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"time"
 
@@ -49,14 +50,21 @@ func (c *Card) MakeKey(ctx context.Context, managementKey []byte) (Born, Outcome
 	c.noteKey(managementKey, err)
 	if err != nil {
 		e := fromCard(op, err)
+		// The slot may hold another key than before: the one of an earlier call is not named for it.
+		if e.Outcome != Unchanged {
+			c.born = nil
+		}
 		return Born{}, e.Outcome, e
 	}
+	c.born = nil
 	born := Born{Slot: made.Slot, SPKI: made.SPKI, Attestation: made.Attestation, Signer: made.AttestationSigner}
 	if err := c.accept(ctx, &born); err != nil {
 		e := refused(op, fmt.Errorf("%w: %w", ErrNotAccepted, err))
 		e.Outcome = Changed
 		return born, Changed, e
 	}
+	// A new key has no proof yet ([Card.ProveAgreement]).
+	c.born, c.proven = slices.Clone(born.SPKI), false
 	return born, Changed, nil
 }
 
@@ -224,5 +232,7 @@ func (c *Card) DeleteHalfBorn(ctx context.Context, slot string, spki []byte, bun
 		e := fromCard(op, err)
 		return e.Outcome, e
 	}
+	// No key of this run is left to prove.
+	c.born = nil
 	return Changed, nil
 }

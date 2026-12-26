@@ -253,7 +253,7 @@ func TestSignWithTheX509Root(t *testing.T) {
 }
 
 // The driver serves the backup recovery key to an agreement in the run that made it, after the PIN, and never to a
-// signature. Package rootcard has no agreement yet, so the driver is asked itself.
+// signature. The driver is asked itself.
 func TestTheDriverAgreesInTheRunOfTheBirth(t *testing.T) {
 	b := newBench(t, ready())
 	c := b.openFor(2, "backup-recovery", JobBirth)
