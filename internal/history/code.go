@@ -35,7 +35,8 @@ const (
 	FileDigest Code = "file-digest"
 	// FileMissing: a file that a record lists is not there.
 	FileMissing Code = "file-missing"
-	// FileUnlisted: a file inside a trust set that no ceremony record lists.
+	// FileUnlisted: a file inside a trust set that no ceremony record lists, or a journal of a closed attempt that its
+	// closing record says was not there.
 	FileUnlisted Code = "file-unlisted"
 	// SealedUnlisted: an entry under sealed/cards/ or sealed/encryption/ that no ceremony record lists, or
 	// sealed or one of those two when it is not a folder.

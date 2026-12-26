@@ -317,7 +317,7 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 								f.ClosedFiles = append(f.ClosedFiles, a.Path)
 							}
 						}
-						if f.HalfBorn, err = halfBornAfter(fsys, rec.Closes.Ceremony, birth, f.HalfBorn); err != nil {
+						if f.HalfBorn, err = halfBornAfter(fsys, rec.Closes, birth, f.HalfBorn); err != nil {
 							return nil, err
 						}
 					}

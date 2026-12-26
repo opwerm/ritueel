@@ -78,7 +78,14 @@ type Closes struct {
 	AttemptSHA256 string `json:"attempt_sha256"`
 	// Reason is the reason the person gave.
 	Reason string `json:"reason"`
+	// BirthsSHA256 and SignaturesSHA256 are the digests of the two journals of that attempt as they stood at the close,
+	// over all their bytes, or [JournalAbsent]. A record that was written before the members holds neither.
+	BirthsSHA256     string `json:"births_sha256,omitempty"`
+	SignaturesSHA256 string `json:"signatures_sha256,omitempty"`
 }
+
+// JournalAbsent is the value of a journal member of "closes" for a journal that was not there at the close.
+const JournalAbsent = "absent"
 
 // Record is record.json, version 1: the members of the table "The record" of
 // docs/reference/ceremony-record.md. A member whose shape the page leaves open or Proposed is
@@ -192,6 +199,7 @@ func (r *Record) Changes() ([]AppliedChange, error) {
 var recordNoEmpty = []string{
 	"prev_record_sha256", "plan_sha256", "started_at", "finished_at", "root_reason", "ran_on",
 	"confirmation.at", "advisory_review.at", "attempt_sha256", "births_sha256", "signatures_sha256", "overlap_until",
+	"closes.births_sha256", "closes.signatures_sha256",
 }
 
 // ReadRecord reads the bytes of one record.json. It reads the version first and alone: a version
@@ -366,5 +374,18 @@ func (r *Record) validateKinds(c checker) error {
 	if err := c.name("closes.ceremony", r.Closes.Ceremony, true); err != nil {
 		return err
 	}
-	return c.digest("closes.attempt_sha256", r.Closes.AttemptSHA256, true)
+	if err := c.digest("closes.attempt_sha256", r.Closes.AttemptSHA256, true); err != nil {
+		return err
+	}
+	// Both journals are named, or neither: one alone would leave the other unheld in silence.
+	births, signs := r.Closes.BirthsSHA256, r.Closes.SignaturesSHA256
+	if (births == "") != (signs == "") {
+		return formatError(c.what, "closes", "names one journal and not the other: births_sha256 and signatures_sha256 are both there or both absent")
+	}
+	for _, m := range []struct{ name, value string }{{"closes.births_sha256", births}, {"closes.signatures_sha256", signs}} {
+		if m.value != "" && m.value != JournalAbsent && !IsDigest(m.value) {
+			return formatError(c.what, m.name, "is not a SHA-256 digest and not the word absent")
+		}
+	}
+	return nil
 }

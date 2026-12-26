@@ -109,6 +109,9 @@ const (
 	roleOwnAttempt = "its attempt"
 	roleBirths     = "its birth journal"
 	roleSigns      = "its journal of signatures"
+
+	roleClosedBirths = "the birth journal of the attempt it closes, as it stood at the close"
+	roleClosedSigns  = "the journal of signatures of the attempt it closes, as it stood at the close"
 )
 
 // recInfo is what the walk keeps of one record after it was checked: no list of its files.
@@ -669,6 +672,28 @@ func (ck *checker) listedFiles(info *recInfo, rec *files.Record) error {
 	}
 	if rec.Command == files.CommandApply {
 		return expect(rolePlan, "history/"+folder+"/"+files.PlanFile, rec.PlanSHA256)
+	}
+	// The journals of the closed attempt stay as they were at the close. A record that names none holds none.
+	for _, j := range []struct{ role, name, digest string }{
+		{roleClosedBirths, files.BirthsFile, rec.Closes.BirthsSHA256},
+		{roleClosedSigns, files.SignaturesFile, rec.Closes.SignaturesSHA256},
+	} {
+		path := "history/" + rec.Closes.Ceremony + "/" + j.name
+		switch j.digest {
+		case "":
+		case files.JournalAbsent:
+			st, err := ck.rd.digest(path)
+			if err != nil {
+				return err
+			}
+			if st.kind != standMissing {
+				ck.col.add(FileUnlisted, path, "it was added after the close: the closing record "+folder+" says that it was not there")
+			}
+		default:
+			if err := expect(j.role, path, j.digest); err != nil {
+				return err
+			}
+		}
 	}
 	// The attempt that a closing record resolves is in the folder of the ceremony it names.
 	return expect(roleAttempt, "history/"+rec.Closes.Ceremony+"/"+files.AttemptFile, rec.Closes.AttemptSHA256)
