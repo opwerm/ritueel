@@ -1,7 +1,8 @@
 // Package rootcard is what a ceremony does at a root card (record 0003): it opens one card by its serial number,
 // reads its state, sets the PUK and the management key at an adoption, makes one key of one row, and signs with it.
 // The key is the X.509 root, the OpenPGP primary or the backup recovery key, which agrees: ritueel never signs
-// with it. The card is reached through the driver of atoom for the PIV application (record 0012). The package asks
+// with it. It agrees once, at its birth, to prove that it can ([Card.ProveAgreement]); no other agreement is
+// offered. The card is reached through the driver of atoom for the PIV application (record 0012). The package asks
 // no person and writes no file: the caller does.
 //
 // # One card, one job

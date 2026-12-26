@@ -55,6 +55,8 @@ type Options struct {
 	// the pinned set of the maker.
 	attest func(leaf, signer []byte) ([]byte, []byte, *attest.Bundle, error)
 	now    func() time.Time // nil: the clock of the machine
+	// agreed sees the two shared secrets of a proof before they are compared: the card's and the software's.
+	agreed func(card, software []byte)
 }
 
 // Card is one open root card, for one key of a row and one job.
@@ -71,6 +73,11 @@ type Card struct {
 	unlocked bool
 	closed   bool
 	stops    []func()
+
+	// born is the public key that MakeKey of this run made and accepted. tried: the PIN of its proof was sent. proven:
+	// the card agreed.
+	born          []byte
+	tried, proven bool
 }
 
 // Format prints a fixed text for every verb.
