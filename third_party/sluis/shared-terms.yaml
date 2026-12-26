@@ -242,7 +242,7 @@ terms:
     owner: ritueel
     status: decided
     not:
-      - "the backup recovery key of sluis, a cloud KMS key in the anchor account of a boundary"
+      - "the backup recovery key of sluis, a P-384 key that opens the backups of sluis"
       - "the unlock key, the age key whose private half a passkey on a root card unwraps"
 
   - term: recovery recipient
@@ -250,7 +250,7 @@ terms:
     owner: ritueel
     status: decided
     not:
-      - "the backup recovery key of sluis, a cloud KMS key in the anchor account of a boundary"
+      - "the backup recovery key of sluis, a P-384 key that opens the backups of sluis"
 
   - term: card
     definition: "A hardware token, such as a YubiKey. A card has one of four kinds and never changes it: root, day-to-day, server or rehearsal."
