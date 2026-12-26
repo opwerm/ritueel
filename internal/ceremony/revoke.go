@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"slices"
 	"strings"
+	"time"
 
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/fsx"
@@ -24,10 +25,10 @@ import (
 // and the file, shows what stops being valid, asks the person to type the first eight characters of the fingerprint
 // of the key, and writes the next trust set and then the record. It reads no wanted file and makes no plan.
 //
-// Every file of the set depends on the bundle and the revocation file only, so the same command run again after a stop
-// writes the same bytes. It takes the files that stand as they are when they are those bytes, adds what is missing and
-// replaces nothing. A set that stands with other bytes, as after a stop of a run with another reason, is refused, and
-// so is one with a temporary name in it: the person removes the folder.
+// The set is written whole or not at all, and its files depend on the bundle and the revocation file only. After a stop
+// the same command finds no set, or the whole set with the same bytes, and then writes the record only. A set that
+// stands with other bytes, as after a stop of a run with another reason, is refused: the person removes the folder. What
+// a cut write leaves under a temporary name beside the set is a notice of the history check, and stays.
 //
 // The revocation file is bytes that the caller read. Neither its packet nor its name is printed or recorded. All of it
 // is behind the switch [wanted.CardBornKeys].
@@ -83,8 +84,8 @@ type revocation struct {
 	before personalstate.MainKey // the published key of the present set
 	after  personalstate.MainKey // that of the new set
 	set    *MainSet
-	// missing are the files of the set that do not stand yet.
-	missing []MainSetFile
+	// stands says that the folder of the set stands already, with the files of the set.
+	stands bool
 }
 
 // Revoke runs the command. A refusal is a *[RefusedError] and writes nothing, and nothing is written when the person
@@ -143,9 +144,11 @@ func Revoke(ctx context.Context, in RevokeIn) (*RevokeDone, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	const way = "run the same command again, with the same file and the same reason: it adds what is missing and replaces nothing, or it names a folder to remove first"
-	if err := writeRevokedSet(ctx, in.Writer, p.set.Dir, p.missing); err != nil {
-		return nil, fmt.Errorf("revoke stopped while it wrote %s, and no record is written; %s: %w", p.set.Dir, way, err)
+	const way = "run the same command again, with the same file and the same reason"
+	if !p.stands {
+		if err := writeRevokedSet(in.Writer, p.set); err != nil {
+			return nil, fmt.Errorf("revoke stopped while it wrote %s, and no record is written; %s: %w", p.set.Dir, way, err)
+		}
 	}
 	for _, f := range p.set.Files {
 		if back, err := fsx.ReadFile(in.Writer.FS, f.Path); err != nil || !bytes.Equal(back, f.Data) {
@@ -253,7 +256,7 @@ func judgeRevocation(ctx context.Context, in RevokeIn) (*revocation, error) {
 		return nil, fmt.Errorf("revoke wrote nothing: the new set has no published key of the bundle")
 	}
 	p.after = st.MainKeys[i]
-	if p.missing, err = missingFiles(fsys, p.set); err != nil {
+	if p.stands, err = wholeSetStands(fsys, p.set); err != nil {
 		return nil, err
 	}
 	if other := "trust/" + left; left != "" && other != p.set.Dir {
@@ -357,65 +360,59 @@ func standsRefusal(dir string) error {
 		"Look at it, remove that folder yourself, and run the command again", jsonset.EscapeExact(dir))
 }
 
-// missingFiles holds what stands in the folder of the set to the files of the set, and returns those that are not
-// there. A temporary name, which a write leaves when it is cut in the middle of a file, is refused: a finished set
-// holds none (record 0006, rule 41), and ritueel deletes nothing of a bundle.
-func missingFiles(fsys fsx.FS, set *MainSet) ([]MainSetFile, error) {
+// wholeSetStands says whether the folder of the set stands. When it does, it must hold the files of the set and nothing
+// else, as a run that stopped before its record leaves it.
+func wholeSetStands(fsys fsx.FS, set *MainSet) (bool, error) {
+	if _, err := fsx.ReadDir(fsys, set.Dir); errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
 	want := map[string][]byte{}
 	for _, f := range set.Files {
 		want[f.Path] = f.Data
 	}
-	stands := map[string]bool{}
+	found := 0
 	for _, dir := range []string{set.Dir, set.Dir + "/" + personalset.VouchesDir} {
 		ents, err := fsx.ReadDir(fsys, dir)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
 		if err != nil {
-			return nil, standsRefusal(set.Dir)
+			return false, standsRefusal(set.Dir)
 		}
 		for _, e := range ents {
 			path := dir + "/" + e.Name()
 			switch {
-			case fsx.HasTempPrefix(e.Name()):
-				return nil, refused(ReasonSetStands, "the folder %s holds a temporary name, which a write that was cut in the middle of a file left, and a finished set holds none. "+
-					"Remove that folder yourself, and run the same command again", jsonset.EscapeExact(set.Dir))
 			case dir == set.Dir && e.Name() == personalset.VouchesDir && e.IsDir():
 			case !e.Type().IsRegular() || want[path] == nil:
-				return nil, standsRefusal(set.Dir)
+				return false, standsRefusal(set.Dir)
 			default:
 				if b, err := fsx.ReadFile(fsys, path); err != nil || !bytes.Equal(b, want[path]) {
-					return nil, standsRefusal(set.Dir)
+					return false, standsRefusal(set.Dir)
 				}
-				stands[path] = true
+				found++
 			}
 		}
 	}
-	return slices.DeleteFunc(slices.Clone(set.Files), func(f MainSetFile) bool { return stands[f.Path] }), nil
+	if found != len(set.Files) {
+		return false, standsRefusal(set.Dir)
+	}
+	return true, nil
 }
 
 func sameSetFile(a, b MainSetFile) bool { return a.Path == b.Path && a.SHA256 == b.SHA256 }
 
-// writeRevokedSet makes the folders of the set that are not there, and writes each missing file, whole or not at all.
-func writeRevokedSet(ctx context.Context, w *fsx.Writer, dir string, missing []MainSetFile) error {
-	for _, d := range []string{trustDir, dir, dir + "/" + personalset.VouchesDir} {
-		_, err := fsx.ReadDir(w.FS, d)
-		if errors.Is(err, fs.ErrNotExist) {
-			err = w.Mkdir(d, dirMode)
-		}
-		if err != nil {
-			return err
-		}
-	}
-	for _, f := range missing {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		if err := w.WriteFile(f.Path, f.Data, fileMode); err != nil {
-			return err
+// writeRevokedSet writes the set with its vouch files, whole or not at all.
+func writeRevokedSet(w *fsx.Writer, set *MainSet) error {
+	var top, vouches []fsx.NewFile
+	for _, f := range set.Files {
+		name := strings.TrimPrefix(f.Path, set.Dir+"/")
+		if v, ok := strings.CutPrefix(name, personalset.VouchesDir+"/"); ok {
+			vouches = append(vouches, fsx.NewFile{Name: v, Data: f.Data, Perm: fileMode})
+		} else {
+			top = append(top, fsx.NewFile{Name: name, Data: f.Data, Perm: fileMode})
 		}
 	}
-	return nil
+	return w.WriteSetWithFolder(set.Dir, top, personalset.VouchesDir, vouches)
 }
 
 // record is the record of the command, held to the reader of records before anything is written.
@@ -504,6 +501,18 @@ func (p *revocation) finish(ctx context.Context, in RevokeIn, done *RevokeDone) 
 	due := st.DueUnderPublished(now)
 	if due == nil {
 		out.Err("no key that was born on a card is published now: nothing can be bound under any of them")
+		out.Err("no new standby can be made: the published key would have to certify it")
+		a := p.st.Adopted()
+		switch {
+		case a.Revoked || (a.HasEnd && !a.End.After(now)):
+			out.Err("the adopted key %s is revoked or has ended too", a.Label)
+		default:
+			until := "has no end date"
+			if a.HasEnd {
+				until = "ends on " + a.End.UTC().Format(time.DateOnly)
+			}
+			out.Err("what is left: the adopted key %s, fingerprint %s, which %s; this command changes nothing of it", a.Label, a.Fingerprint, until)
+		}
 	} else {
 		out.Err("the published key is key %s, fingerprint %s", p.after.Label, p.after.Fingerprint)
 		if len(due.Capabilities) > 0 {
