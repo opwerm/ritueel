@@ -188,9 +188,9 @@ type CardRow struct {
 // DueRef is the member "due_under_published" of status: what stands under an earlier main key and not yet under the
 // published one.
 type DueRef struct {
-	Label       string   `json:"label"`
-	Delegations []string `json:"delegations"`
-	Encryption  bool     `json:"encryption"`
+	Label        string   `json:"label"`
+	Capabilities []string `json:"capabilities"`
+	Encryption   bool     `json:"encryption"`
 	// Standby says that a new standby is due. It is absent otherwise.
 	Standby bool `json:"standby,omitempty"`
 }

@@ -99,6 +99,8 @@ type RunIn struct {
 	RootCard RootCardIn
 	// MainKeys is for the plan of the birth of main keys on root cards. With no prompts the run is refused as not built.
 	MainKeys MainKeysIn
+	// RootSign is used by a change that the published key on a root card signs, which opens no key file.
+	RootSign RootSignIn
 }
 
 // RootInfo is one root key of the ceremony, as the result of a run lists it (docs/reference/cli.md,
@@ -281,7 +283,7 @@ func Run(ctx context.Context, in RunIn) (*Done, error) {
 	}()
 	kind := kindOfPlan(in.Plan)
 	if (kind == kindChange || kind == kindSetup || kind == kindLoad) && ctx != nil && in.Writer != nil && in.Writer.FS != nil {
-		if err := refusePublishedRun(ctx, in.Writer.FS, in.Plan); err != nil {
+		if err := refusePublishedRun(in.Plan); err != nil {
 			return nil, err
 		}
 	}
@@ -408,10 +410,12 @@ func (r *run) beginKind(kind planKind) error {
 		return errors.New("ceremony: there is no console, and a person must read the plan before it is confirmed")
 	}
 	r.console = in.Env.Out
-	if in.KeyDir == "" {
+	// a change that a root card signs has no key file
+	onCard := kind == kindChange && in.Plan.SignsOnRootCard()
+	if in.KeyDir == "" && !onCard {
 		return &UsageError{Msg: "apply needs --key-dir DIR, the folder for the key files, which must exist outside the bundle"}
 	}
-	if in.BundleDir == "" {
+	if in.BundleDir == "" && !onCard {
 		return errors.New("ceremony: the path of the bundle folder is needed to judge the key directory")
 	}
 	if in.Plan == nil || len(in.Plan.JSON) == 0 {

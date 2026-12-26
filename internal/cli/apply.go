@@ -275,13 +275,20 @@ func runIn(ctx context.Context, c *Call, dir string, saved bool) (*Result, error
 	case changes && !saved && found.Nothing():
 		return &Result{ExitCode: ExitOK, Text: nothingText(found)}, nil
 	case changes && onCard:
-		// no key file and no passphrase of one: the run judges the plan, and does not run it yet
+		// no key file and no passphrase of one: the root card signs, and the bundle is the folder of w
 		in.KeyDir, in.BundleDir = "", ""
+		in.Change = changeInputs(c)
 		if !saved {
-			if in.Plan, err = changePlan(ctx, found, changeInputs(c), env); err != nil {
+			if in.Plan, err = changePlan(ctx, found, in.Change, env); err != nil {
 				return nil, applyError(err)
 			}
 			in.Wanted = found.Wanted
+		}
+		// any other such plan is refused by the run before anything is asked
+		if in.Plan.Binds() {
+			if err := rootChangeRunIn(c, &in, console, makes); err != nil {
+				return nil, applyError(err)
+			}
 		}
 	case changes:
 		clean, err := changeRunIn(ctx, c, found, &in, env, makes)

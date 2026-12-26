@@ -79,7 +79,9 @@ type changePrep struct {
 	// card is the card of a plan with births, nil for any other plan, and sealed the current sealed file of that card.
 	card   *cardRun
 	sealed *cardSealed
-	once   sync.Once
+	// root is the signer of the root card when the published key signs; store, session and key are then nil.
+	root *RootSigner
+	once sync.Once
 }
 
 // release wipes the opened key, closes the store and clears the session. It is safe on a value that holds only some of its parts, and a second call does
@@ -102,6 +104,11 @@ func (p *changePrep) release() {
 		defer func() {
 			if p.card != nil {
 				_ = p.card.card.Done()
+			}
+		}()
+		defer func() {
+			if p.root != nil {
+				p.root.Release()
 			}
 		}()
 		if p.op != nil {
@@ -128,6 +135,9 @@ func (p *changePrep) release() {
 //     are looked at again, since a person took time;
 //  8. the plan folder of a direct apply is written, and 9. the state is judged again.
 //
+// When the published key signs, no key directory and no key file is used. Step 7 is then: the PIN of the root card is
+// proven and the card closed, and only then the day card of a plan with births is opened, checked and unlocked.
+//
 // On every error the opened key, the store and the session are released here.
 func (r *run) prepareChange() (prep *changePrep, err error) {
 	p := &changePrep{}
@@ -151,8 +161,12 @@ func (r *run) prepareChange() (prep *changePrep, err error) {
 	if makes && (isNilValue(r.in.OpenCard) || isNilValue(r.in.CardUserPIN)) {
 		return nil, ownf("there is no way to open the card or to ask for its user PIN, and the plan has a card make a key; nothing was written")
 	}
-	if isNilValue(r.in.Passphrases) {
+	under := r.underRoot()
+	if !under && isNilValue(r.in.Passphrases) {
 		return nil, ownf("there is no source of passphrases for the key file; nothing was written")
+	}
+	if under && isNilValue(r.in.RootSign.Prompts) {
+		return nil, ownf("there is no way to ask for the PIN of the root card; nothing was written")
 	}
 	if err := r.stateAndCopies(); err != nil {
 		return nil, err
@@ -164,15 +178,19 @@ func (r *run) prepareChange() (prep *changePrep, err error) {
 		return nil, err
 	}
 	r.plan = p.op.plan
-	if err := r.openChangeStore(p); err != nil {
-		return nil, err
+	if !under {
+		if err := r.openChangeStore(p); err != nil {
+			return nil, err
+		}
 	}
 	if makes {
 		if err := r.findCardSealed(p); err != nil {
 			return nil, err
 		}
-		if err := r.openCard(p); err != nil {
-			return nil, err
+		if !under {
+			if err := r.openCard(p); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if p.op.enc != nil {
@@ -183,23 +201,36 @@ func (r *run) prepareChange() (prep *changePrep, err error) {
 	if err := r.show(); err != nil {
 		return nil, err
 	}
-	if p.card != nil {
+	if p.sealed != nil {
 		r.console.Err("the Admin PIN of the card is not typed: it is read from the sealed file at %s", jsonset.EscapeExact(p.sealed.path))
-		for _, note := range p.card.notes {
-			r.console.Err("%s", note)
-		}
 	}
+	r.cardNotes(p)
 	if err := r.confirm(); err != nil {
 		return nil, err
 	}
 	if err := r.checkConsole(); err != nil {
 		return nil, err
 	}
-	if err := r.openAdoptedKey(p); err != nil {
+	if under {
+		if err := r.proveRoot(p); err != nil {
+			return nil, err
+		}
+		if makes {
+			if err := r.openCard(p); err != nil {
+				return nil, dayCardWords(p.sealed.card, err)
+			}
+			r.cardNotes(p)
+			// no key file is open here, so the passphrase of the sealed file is always asked, ahead of the user PIN
+			r.console.Err("next is the day card %s: first the passphrase of its sealed file, then its user PIN", jsonset.EscapeExact(p.sealed.card))
+		}
+	} else if err := r.openAdoptedKey(p); err != nil {
 		return nil, err
 	}
 	if makes {
 		if err := r.unlockCard(p); err != nil {
+			if under {
+				err = dayCardWords(p.sealed.card, err)
+			}
 			return nil, err
 		}
 	}
@@ -222,6 +253,15 @@ func (r *run) prepareChange() (prep *changePrep, err error) {
 	}
 	ok = true
 	return p, nil
+}
+
+// cardNotes says what the look at the open card adds to the words of the plan.
+func (r *run) cardNotes(p *changePrep) {
+	if p.card != nil {
+		for _, note := range p.card.notes {
+			r.console.Err("%s", note)
+		}
+	}
 }
 
 // checkChangeClock holds the clock to the plan: not behind its ceremony time, and not more than [MaxChangePlanAge] after it. The end of the key needs no

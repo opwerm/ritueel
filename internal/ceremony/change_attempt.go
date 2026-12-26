@@ -2,6 +2,7 @@ package ceremony
 
 import (
 	"bytes"
+	"crypto"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -100,7 +101,12 @@ func (r *run) runChange() (*Done, error) {
 			return nil, r.changeStop(StepArtifacts, err)
 		}
 	}
-	set, err := r.writeChangeSet(made)
+	var set *changeSet
+	if made.set != nil {
+		set, err = r.writeRootSet(made.set, prep.op.records())
+	} else {
+		set, err = r.writeChangeSet(made)
+	}
 	if err != nil {
 		return nil, r.changeStop(StepArtifacts, err)
 	}
@@ -145,7 +151,24 @@ func (r *run) makeChangeCounted(prep *changePrep, trace Trace) (*ChangeMade, err
 			return nil, r.changeStop(step, err)
 		}
 	}
-	made, err := makeChange(r.ctx, m, prep.op, prep.key)
+	var signer crypto.Signer = prep.key
+	var root *RootSigner
+	if prep.root != nil { // the day card is closed by now, or was never opened
+		root, err = r.openRoot(prep, m)
+		if err == nil {
+			signer, err = root.Open(r.ctx)
+		}
+		if err != nil {
+			return nil, r.changeStop(StepChangeSign, err)
+		}
+	}
+	made, err := makeChange(r.ctx, m, prep.op, signer)
+	if root != nil {
+		if stopped := root.Stopped(); err != nil && stopped != nil {
+			err = stopped // the signer's own words, whatever wrapped them
+		}
+		_ = root.Close() // every signature that was made is counted already
+	}
 	r.wrote.lines, r.wrote.lineMaybe = len(m.lines), m.cut
 	if err != nil {
 		step := StepChangeSign
@@ -154,6 +177,7 @@ func (r *run) makeChangeCounted(prep *changePrep, trace Trace) (*ChangeMade, err
 		}
 		return nil, r.changeStop(step, err)
 	}
+	made.set = m.set
 	if births != nil {
 		made.Births, made.BirthJournal = births, JournalRead{Lines: birthLines}
 		made.Checked = append(made.Checked, checkedCardKeys)
@@ -304,17 +328,31 @@ func (r *run) recordChange(set *changeSet, requests []files.RecordRequest) ([]by
 	if err := r.ctx.Err(); err != nil {
 		return nil, err
 	}
-	now, err := r.in.Env.now()
+	in, err := r.changeRecordIn(set, requests)
 	if err != nil {
 		return nil, err
+	}
+	r.wrote.recordTried = true
+	rb, err := r.folder.Record(in)
+	if err != nil {
+		return nil, err
+	}
+	r.wrote.recorded = true
+	return rb, nil
+}
+
+// changeRecordIn is what the record of a change that wrote the set says.
+func (r *run) changeRecordIn(set *changeSet, requests []files.RecordRequest) (RecordIn, error) {
+	now, err := r.in.Env.now()
+	if err != nil {
+		return RecordIn{}, err
 	}
 	root := *r.plan.Plan.Root
 	artifacts := slices.Clone(set.paths)
 	if e := r.encryption(); e != nil {
 		artifacts = append(artifacts, e.path)
 	}
-	r.wrote.recordTried = true
-	rb, err := r.folder.Record(RecordIn{
+	return RecordIn{
 		Command:          files.CommandApply,
 		Outcome:          files.OutcomeCompleted,
 		PrevRecordSHA256: r.plan.Plan.LastRecordSHA256,
@@ -326,12 +364,7 @@ func (r *run) recordChange(set *changeSet, requests []files.RecordRequest) ([]by
 		LimitShown:       r.limitShown,
 		Artifacts:        artifacts,
 		Requests:         requests,
-	})
-	if err != nil {
-		return nil, err
-	}
-	r.wrote.recorded = true
-	return rb, nil
+	}, nil
 }
 
 // changeSelfCheck reads the record again, runs the check of the history, which must be clean, one record longer and end at the new record, and reads the
@@ -377,6 +410,10 @@ func (r *run) changeSelfCheck(made *ChangeMade, rb []byte) (*Done, error) {
 	if e != nil && k.end == "" && r.state.HasEnd {
 		k.end = timeText(r.state.End) // a make with no extension leaves the end of the key as it was
 	}
+	store := storeSoftware
+	if r.underRoot() {
+		store = files.StorePIV
+	}
 	done := &Done{
 		Ceremony:      r.plan.Name,
 		RecordPath:    recPath,
@@ -384,7 +421,7 @@ func (r *run) changeSelfCheck(made *ChangeMade, rb []byte) (*Done, error) {
 		Artifacts:     slices.Clone(rec.Artifacts),
 		TrustSequence: rec.TrustSequence,
 		TrustSet:      r.wrote.setDir,
-		Roots:         []RootInfo{{Label: k.label, Store: storeSoftware, OpenPGPFingerprint: k.fingerprint, NotAfter: notNever(k.end), Test: r.plan.testKey()}},
+		Roots:         []RootInfo{{Label: k.label, Store: store, OpenPGPFingerprint: k.fingerprint, NotAfter: notNever(k.end), Test: r.plan.testKey()}},
 		End:           rep.Ends[0],
 		Records:       rep.Records,
 		EndLine:       rep.EndLine(),
@@ -405,7 +442,11 @@ func notNever(end string) string {
 // the history.
 func (r *run) changeSummary(done *Done, births []MadeBirth) {
 	r.console.Err("ceremony %s is recorded: %s, digest %s", done.Ceremony, done.RecordPath, done.RecordSHA256)
-	r.console.Err("trust set %s, sequence %d: the certificate of the key and its armoured form; the trust set before it stays", done.TrustSet, done.TrustSequence)
+	holds := "the certificate of the key and its armoured form"
+	if r.underRoot() {
+		holds = "the certificates of the main keys, and only that of key " + done.Roots[0].Label + " has new subkeys"
+	}
+	r.console.Err("trust set %s, sequence %d: %s; the trust set before it stays", done.TrustSet, done.TrustSequence, holds)
 	if r.plan.Binds() {
 		for _, s := range r.plan.Bindings.Subkeys {
 			fingerprint := s.Fingerprint
@@ -423,8 +464,14 @@ func (r *run) changeSummary(done *Done, births []MadeBirth) {
 			r.console.Err("%s", line)
 		}
 	}
-	r.console.Err("nothing was published, the key directory was only read, and your own OpenPGP program was not touched")
-	done.NextSteps = changeNextSteps(done)
+	if a := r.state.Adopted(); r.underRoot() && a != nil {
+		r.console.Err("nothing was published and your own OpenPGP program was not touched; the certificate of the old key %s did not change", a.Label)
+		r.console.Err("compare the result with the plan on a second device before the certificate is published or handed over")
+		done.NextSteps = rootNextSteps(done)
+	} else {
+		r.console.Err("nothing was published, the key directory was only read, and your own OpenPGP program was not touched")
+		done.NextSteps = changeNextSteps(done)
+	}
 	if e != nil {
 		done.NextSteps = e.nextSteps(done.NextSteps)
 	}
@@ -447,8 +494,17 @@ func (r *run) changeStop(step string, err error) error {
 		w = &changeProgress{}
 	}
 	r.probeChange(w)
-	msg := fmt.Sprintf("the ceremony history/%s stopped at %s%s; %s; ritueel wrote nothing to the key directory and deleted nothing; %s",
-		jsonset.EscapeExact(r.plan.Name), step, plainCause(err), r.changeStands(step, w)+r.encryption().stands(), r.changeGoOn(w))
+	cause := plainCause(err)
+	var root *RootStopError
+	if errors.As(err, &root) { // its words say what the root card did and what was signed
+		cause = ": " + root.Msg
+	}
+	left := "ritueel wrote nothing to the key directory and deleted nothing"
+	if r.underRoot() {
+		left = "ritueel deleted nothing"
+	}
+	msg := fmt.Sprintf("the ceremony history/%s stopped at %s%s; %s; %s; %s",
+		jsonset.EscapeExact(r.plan.Name), step, cause, r.changeStands(step, w)+r.encryption().stands(), left, r.changeGoOn(w))
 	return &StoppedError{Ceremony: r.plan.Name, Step: step, Attempt: w.attempt > 0 && !w.recorded, Msg: msg, err: err}
 }
 
@@ -547,7 +603,9 @@ func (r *run) changeStands(step string, w *changeProgress) string {
 	words := name + " holds an attempt that is open, and its journal of signatures lists " + plural(int64(w.lines), "signature", "signatures")
 	// the back signatures of new keys are not signatures of the adopted key
 	makes := r.plan.MakesKeys()
-	if !makes {
+	if !makes && r.underRoot() {
+		words += " of the published key"
+	} else if !makes {
 		words += " of the adopted key"
 	}
 	if w.lineMaybe {
@@ -573,7 +631,10 @@ func (r *run) changeStands(step string, w *changeProgress) string {
 // changeGoOn says how to go on after a stop: an open attempt is closed with ritueel close, which lists a trust set that stands, and apply is then run again
 // in this bundle with the same key directory.
 func (r *run) changeGoOn(w *changeProgress) string {
-	const again = "run ritueel apply again in this bundle with the same key directory: it makes a new plan"
+	again := "run ritueel apply again in this bundle with the same key directory: it makes a new plan"
+	if r.underRoot() {
+		again = "run ritueel apply again in this bundle: it makes a new plan"
+	}
 	name := jsonset.EscapeExact(r.plan.Name)
 	closing := "close the attempt with ritueel close " + name + " --reason \"<why>\""
 	if w.set {

@@ -45,6 +45,9 @@ type Env struct {
 	// driver on the USB devices of the machine, which refuses a test binary.
 	MainKeyBirthOpener MainKeyBirthOpener
 	MainKeySignOpener  MainKeySignOpener
+	// RootSignOpener opens the root card of the published key for the signatures of a later ceremony. A test sets its own; nil is the driver on
+	// the USB devices of the machine, which refuses a test binary.
+	RootSignOpener RootSignOpener
 }
 
 // withDefaults returns the Env with every nil stream replaced, so that the command line

@@ -37,7 +37,7 @@ func mainKeyRefs(r *status.Result, res *Result) {
 		res.Roots = append(res.Roots, root)
 	}
 	if d := r.Due; d != nil {
-		res.DueUnderPublished = &DueRef{Label: d.Label, Delegations: append([]string{}, d.Delegations...), Encryption: d.Encryption, Standby: d.Standby}
+		res.DueUnderPublished = &DueRef{Label: d.Label, Capabilities: append([]string{}, d.Capabilities...), Encryption: d.Encryption, Standby: d.Standby}
 	}
 	if x := r.Retirement; x != nil {
 		res.Retirement = &RetirementRef{Label: x.Label, OverlapEnds: x.OverlapEnds.UTC().Format(time.RFC3339), OverlapOver: x.Over, Missing: append([]string{}, x.Missing...)}
@@ -85,7 +85,7 @@ func writeMainKeys(b *strings.Builder, keys []personalstate.MainKey, test bool) 
 
 // dueNothing reports whether a bundle with several main keys waits for nothing under its published key.
 func dueNothing(d *personalstate.Due) bool {
-	return d == nil || (len(d.Delegations) == 0 && !d.Encryption && !d.Standby)
+	return d == nil || (len(d.Capabilities) == 0 && !d.Encryption && !d.Standby)
 }
 
 // writeDue writes what is due under the published key, and the retirement rule of the adopted key.
@@ -96,8 +96,10 @@ func writeDue(b *strings.Builder, r *status.Result) {
 		}
 	}
 	if d := r.Due; !dueNothing(d) {
-		for _, name := range d.Delegations {
-			fmt.Fprintf(b, "due under key %s: the subkey of %s, which is bound under an earlier key only\n", d.Label, jsonset.Escape(name))
+		for _, what := range d.Capabilities {
+			if what != "encrypt" { // the next line says it
+				fmt.Fprintf(b, "due under key %s: a subkey to %s; no live one is bound under it\n", d.Label, what)
+			}
 		}
 		if d.Encryption {
 			fmt.Fprintf(b, "due under key %s: a new encryption key; the one under an earlier key is not taken over\n", d.Label)

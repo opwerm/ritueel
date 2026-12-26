@@ -74,8 +74,8 @@ func TestASlotIsHeldToWhatThePlanNames(t *testing.T) {
 			if !errors.As(err, &refusal) || refusal.Reasons[0] != ReasonSlotOccupied || replaced != nil {
 				t.Errorf("%s: %+v, %v", name, replaced, err)
 			}
-			// a bound key is refused as a key of the certificate, whatever fingerprint the slot shows
-			if x.bound && !strings.Contains(err.Error(), "holds a subkey of the certificate") {
+			// a bound key is refused as a bound key, whatever fingerprint the slot shows
+			if x.bound && !strings.Contains(err.Error(), "holds a key that a main key has bound") {
 				t.Errorf("%s: the words %v", name, err)
 			}
 			continue

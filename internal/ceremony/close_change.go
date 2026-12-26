@@ -58,6 +58,16 @@ func standingSet(fsys fsx.FS, st *history.State, f *closeFacts) (*closedSet, err
 	}
 	name := st.Unlisted[0].Name
 	dir := trustDir + "/" + name
+	if f.underRoot() {
+		if len(f.signs) != len(f.plan.Signatures) || f.signsCut {
+			return nil, odd("the journal of signatures does not list every signature of the plan, and a run writes its trust set after them")
+		}
+		refs, err := rootCloseSet(fsys, dir, want, f.plan.Root.OpenPGP, st.Chain)
+		if err != nil {
+			return nil, odd("trust/%s is not a whole trust set of the main keys: %s", jsonset.EscapeExact(name), causeText(err))
+		}
+		return &closedSet{name: name, files: refs}, nil
+	}
 	ents, err := fsx.ReadDir(fsys, dir)
 	if err != nil {
 		return nil, fmt.Errorf("the folder %s cannot be listed, and nothing was written: %w", jsonset.EscapeExact(dir), err)
@@ -103,6 +113,11 @@ func standingSet(fsys fsx.FS, st *history.State, f *closeFacts) (*closedSet, err
 	return set, nil
 }
 
+// underRoot reports whether a key on a root card signed what the stopped run of a change planned.
+func (f *closeFacts) underRoot() bool {
+	return f.plan.Root != nil && f.plan.Root.Store == files.StorePIV
+}
+
 // changeWords are the lines that close prints before the confirmation for the stopped run of a change of the adopted key: what the closing record lists,
 // and what became of the signatures. It is nil for any other plan.
 func (f *closeFacts) changeWords() []string {
@@ -123,6 +138,8 @@ func (f *closeFacts) changeWords() []string {
 		lines = append(lines, "whether a temporary folder of the writer stands in trust/ was not established: if one does, every reader of the bundle skips it, and it may hold the certificate of the stopped run, with signatures that the real key made: "+keep)
 	case f.backup != nil && f.backup.file != nil:
 		lines = append(lines, "no trust set stands from the stopped run; the binding that it made, if it made one, is inside the backup, which only its passphrase opens")
+	case len(f.born) > 0 && f.underRoot():
+		lines = append(lines, "no trust set stands from the stopped run, so no file of the bundle holds a signature of the published key that the journal lists")
 	case len(f.born) > 0:
 		lines = append(lines, "no trust set stands from the stopped run, so no file of the bundle holds a signature of the adopted key that the journal lists")
 	default:
@@ -244,9 +261,13 @@ func (f *closeFacts) wayOn(way *closeWay) []string {
 	}
 	lines := append([]string{"the plan of this ceremony is never run again, and ritueel apply refuses it"}, f.backupWayOn()...)
 	const hands = "nothing is to be deleted or changed in the history by hand"
+	with := " with the same key directory"
+	if f.underRoot() {
+		with = ""
+	}
 	switch {
 	case way != nil && way.known && len(way.words) == 0:
-		return append(lines, "to try again, run ritueel apply again in this bundle with the same key directory: it makes a new plan; "+hands)
+		return append(lines, "to try again, run ritueel apply again in this bundle"+with+": it makes a new plan; "+hands)
 	case way != nil && way.known:
 		return append(lines, "ritueel apply cannot be run again in this bundle yet: "+strings.Join(way.words, "; ")+"; "+hands)
 	}

@@ -53,6 +53,8 @@ type ChangeMade struct {
 	// change that makes no key.
 	Births       []MadeBirth
 	BirthJournal JournalRead
+	// set is the next trust set of a change that the published key signed, nil for any other.
+	set *MainSet
 }
 
 // changeMaker makes the signatures of a change.
@@ -68,6 +70,11 @@ type changeMaker struct {
 	lines   [][]byte
 	cut     bool // a line was tried and its write failed: it may stand
 	merging bool // every signature was made and counted
+	// With a root card: announce says what the binding that comes next is of, join makes the certificate from the
+	// bindings, and set is the trust set that join made.
+	announce func(sub PlanSubkey, fingerprint string) error
+	join     func(made []*openpgp.AdoptedBinding) ([]byte, error)
+	set      *MainSet
 }
 
 // next returns the entry of the plan for the signature that is made next, held to the kind and the subject that the operation is about to sign.
@@ -134,7 +141,13 @@ func makeChange(ctx context.Context, m *changeMaker, op *changeOp, key crypto.Si
 	if err := openpgp.CertExtends(m.old, cert); err != nil {
 		return nil, ownErr(err, "the new certificate does not hold every packet of the old one in its order")
 	}
-	if _, err := readBackCertificateJustMade(cert); err != nil {
+	own := cert
+	if m.join != nil { // the certificate of the published key holds the certification by the adopted key
+		if own, _, err = openpgp.SplitCertifications(cert); err != nil {
+			return nil, ownErr(err, "the new certificate does not split")
+		}
+	}
+	if _, err := readBackCertificateJustMade(own); err != nil {
 		return nil, err
 	}
 	ents, err := pgp.ReadKeyRing(bytes.NewReader(cert))
@@ -194,6 +207,11 @@ func (b *boundPlan) op() *changeOp {
 				}
 				params, fingerprint, tbs = x.params, x.fingerprint, x.tbs
 			}
+			if m.announce != nil {
+				if err := m.announce(sub, fingerprint); err != nil {
+					return nil, err
+				}
+			}
 			binding, err := openpgp.BindAdoptedSubkey(nil, m.issuer, params)
 			if err != nil {
 				return nil, ownErr(err, "the binding %d was not made", s.n)
@@ -218,6 +236,12 @@ func (m *changeMaker) merge(ctx context.Context, ext *openpgp.Extension, made ..
 	m.merging = true
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	if m.join != nil {
+		if ext != nil {
+			return nil, ownf("an extension of the published key is not written into a trust set")
+		}
+		return m.join(made)
 	}
 	base, held := m.old, m.held
 	if ext != nil {
