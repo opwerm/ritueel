@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
@@ -381,7 +382,7 @@ func TestTheMainKeyRunWritesTheOtherRevocationFiles(t *testing.T) {
 		}
 	}
 	mrBroken(t, st)
-	_, msg := m.stoppedLosing("these revocation files were not written, and their revocations are lost, so this birth cannot be finished: ", "each may hold a revocation")
+	_, msg := m.stoppedLosing("these revocation files do not stand whole under their names, so this birth cannot be finished: ", "each may hold a revocation", "keep every file")
 	written := 0
 	for _, n := range m.revocations() {
 		if strings.HasSuffix(n, ".asc") {
@@ -398,4 +399,49 @@ func TestTheMainKeyRunWritesTheOtherRevocationFiles(t *testing.T) {
 func (m *mrW) stoppedLosing(says ...string) (*ceremony.PlanOut, string) {
 	m.t.Helper()
 	return m.stopped(ceremony.StepRevocationFiles, says...)
+}
+
+// blindFS is a folder whose listing fails at one call.
+type blindFS struct {
+	fsx.FS
+	listed, blind int
+}
+
+func (f *blindFS) ReadDir() ([]fs.DirEntry, error) {
+	if f.listed++; f.listed == f.blind {
+		return nil, errors.New("test: the listing failed")
+	}
+	return f.FS.ReadDir()
+}
+
+// The test of the folder removes only what it made itself: a temporary file of an earlier birth may hold a revocation.
+func TestTheMainKeyRunKeepsTheLeftoverOfAnEarlierBirth(t *testing.T) {
+	// the listing of the folder is the first call, the one before the test file the second
+	for says, blind := range map[string]int{"did not take a test file": 0, "cannot be listed": 2} {
+		t.Run(says, func(t *testing.T) {
+			m := mrNew(t, 1)
+			old := filepath.Join(m.revDir, fsx.TempPrefix+"earlier")
+			if err := os.WriteFile(old, []byte("a revocation"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			st := &qsFSState{kind: "write", err: syscall.ENOSPC}
+			st.onAny = func(kind, desc string) {
+				if kind == "write" && st.at == 0 && strings.HasPrefix(desc, "write ") {
+					st.at = st.writes + 1
+				}
+			}
+			t.Cleanup(ceremony.ReplaceRevocationFolderForTest(func(path string) (*fsx.Writer, error) {
+				inner, err := fsx.OpenFS(path)
+				if err != nil {
+					return nil, err
+				}
+				return &fsx.Writer{FS: &blindFS{FS: &qsFS{in: inner, st: st}, blind: blind}}, nil
+			}, nil))
+			p, found := m.mkyPlan()
+			m.refused(p, found, says)
+			if b, err := os.ReadFile(old); err != nil || string(b) != "a revocation" {
+				t.Errorf("the leftover of an earlier birth: %q, %v", b, err)
+			}
+		})
+	}
 }

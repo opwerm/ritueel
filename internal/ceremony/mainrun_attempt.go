@@ -484,11 +484,13 @@ func (s *mainRun) revocationWords() string {
 		words = "no revocation file of this run stands in the revocation folder"
 	}
 	if len(lost) > 0 {
-		words += "; these revocation files were not written, and their revocations are lost, so this birth cannot be finished: " + strings.Join(lost, " ")
+		words += "; these revocation files do not stand whole under their names, so this birth cannot be finished: " + strings.Join(lost, " ") +
+			"; keep every file that is in the folder"
 	}
 	// A write that failed leaves its temporary file, which holds a revocation.
-	if left := s.temporaries(); len(left) > 0 {
-		words += "; a write that failed left these files in the revocation folder, and each may hold a revocation: " + strings.Join(left, " ")
+	if left, _ := s.temporaries(); len(left) > 0 {
+		words += "; a write that failed, of this run or an earlier one, left these files in the revocation folder, and each may hold a revocation: " +
+			jsonset.EscapeExact(strings.Join(left, " "))
 	}
 	return words
 }
