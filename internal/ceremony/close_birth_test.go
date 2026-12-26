@@ -34,7 +34,8 @@ func (m *mrW) mbStop() *ceremony.PlanOut {
 }
 
 // mbClosed closes the stopped birth and holds the bundle to what every command needs after it: a clean history, a
-// verified status that lists the closed attempt, and no new birth, refused before any card is changed.
+// verified status that lists the closed attempt, and a next birth that deletes first, or asks for new labels when
+// files stand under roots/.
 func (m *mrW) mbClosed(p *ceremony.PlanOut) (string, *files.Record) {
 	m.t.Helper()
 	writes := m.writes()
@@ -62,10 +63,7 @@ func (m *mrW) mbClosed(p *ceremony.PlanOut) (string, *files.Record) {
 	if err != nil || res.Key == nil || res.History == nil || len(res.Closed) != 1 || res.Closed[0].Ceremony != p.Name {
 		m.t.Fatalf("status after the close: %v %+v", err, res)
 	}
-	var r *ceremony.RefusedError
-	if _, err := m.find(); !errors.As(err, &r) || !slices.Equal(r.Reasons, []string{ceremony.ReasonBirthStopped}) {
-		m.t.Errorf("Find after the close: %v", err)
-	}
+	m.mbNext(slices.ContainsFunc(rec.Artifacts, func(a files.FileRef) bool { return strings.HasPrefix(a.Path, "roots/") }))
 	if m.writes() != writes {
 		m.t.Error("a card was changed")
 	}
@@ -79,6 +77,22 @@ func (m *mrW) mbClosed(p *ceremony.PlanOut) (string, *files.Record) {
 		m.t.Error("close prints a secret")
 	}
 	return words, rec
+}
+
+// mbNext holds Find after a close: with files under roots/ the labels are taken, else a birth is planned whose plan
+// deletes on both cards.
+func (m *mrW) mbNext(filesStand bool) {
+	m.t.Helper()
+	found, err := m.find()
+	var r *ceremony.RefusedError
+	switch {
+	case filesStand:
+		if !errors.As(err, &r) || !slices.Equal(r.Reasons, []string{ceremony.ReasonBirthStopped}) {
+			m.t.Errorf("Find after the close, with files under roots/: %v", err)
+		}
+	case err != nil || !found.BearsMainKeys():
+		m.t.Errorf("Find after the close: %v", err)
+	}
 }
 
 // mbListed holds the closing record to list every finished file that stands under roots/B, roots/C and the new set.

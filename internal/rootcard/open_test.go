@@ -194,7 +194,7 @@ func TestRuleOfEachJob(t *testing.T) {
 	}
 	for job, want := range map[Job][]string{
 		JobAdopt: {"Describe", "ReadCertificate 9c", "ChangePuk", "CheckPuk", "SetManagementKey", "CheckManagementKey"},
-		JobBirth: {"Describe", "ReadCertificate 9c", "CheckManagementKey", "MakeKey openpgp-primary", "WriteCertificate 83", "DeleteKey 83"},
+		JobBirth: {"Describe", "ReadCertificate 9c", "ReadUnacceptedAttestation 83", "CheckManagementKey", "MakeKey openpgp-primary", "WriteCertificate 83", "DeleteKey 83"},
 		JobSign:  {"Describe", "ReadCertificate 9c"},
 	} {
 		var got []string

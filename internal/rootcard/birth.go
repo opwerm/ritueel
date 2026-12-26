@@ -14,6 +14,9 @@ import (
 	"strconv"
 	"time"
 
+	"connectrpc.com/connect"
+
+	keyv1alpha1 "atoom.id/key/gen/atoom/key/v1alpha1"
 	"atoom.id/key/yubikey"
 
 	"ritueel.id/ritueel/internal/handoff"
@@ -55,6 +58,35 @@ func (c *Card) MakeKey(ctx context.Context, managementKey []byte) (Born, Outcome
 		return born, Changed, e
 	}
 	return born, Changed, nil
+}
+
+// CheckAttestation holds the key that the slot of the row holds, whose public key is spki, to what a new key is held
+// to: the card attests that it made it, on this card and in this slot, with PIN always and touch always
+// ([ErrNotAccepted] otherwise). It is for [JobBirth]. It sends no secret.
+func (c *Card) CheckAttestation(ctx context.Context, spki []byte) error {
+	const op = "check the attestation of a key"
+	if c.o.Job != JobBirth {
+		return refused(op, ErrJob)
+	}
+	if c.closed {
+		return refused(op, ErrEnded)
+	}
+	born := Born{Slot: c.decl.Slot, SPKI: spki}
+	res, err := c.svc.Attest(ctx, connect.NewRequest(&keyv1alpha1.AttestRequest{Purpose: c.decl.Name}))
+	if err == nil {
+		born.Attestation, born.Signer = res.Msg.GetAttestation(), res.Msg.GetAttestationSigner()
+	} else {
+		// a key that the driver does not serve has its attestation here
+		unaccepted, err := c.setup.ReadUnacceptedAttestation(ctx, c.decl.Slot)
+		if err != nil {
+			return fromCard(op, err)
+		}
+		born.Attestation, born.Signer = unaccepted.Attestation, unaccepted.Signer
+	}
+	if err := c.accept(ctx, &born); err != nil {
+		return refused(op, fmt.Errorf("%w: %w", ErrNotAccepted, err))
+	}
+	return nil
 }
 
 // accept holds the attestation of the key to ritueel's own check and to what was asked for. The check of the driver

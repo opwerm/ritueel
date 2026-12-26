@@ -158,6 +158,11 @@ func (p mainKeyPrompts) PIN(ctx context.Context, card, serial string) ([]byte, e
 	return p.src.BirthPIN(ctx, jsonset.EscapeExact(card), jsonset.EscapeExact(serial))
 }
 
+// Deletes refuses: this version has no words at the terminal for the delete of the keys of a stopped birth.
+func (p mainKeyPrompts) Deletes(context.Context, []ceremony.MainKeyHalfBorn) ([]byte, error) {
+	return nil, &ceremony.BackendError{Msg: "this version cannot ask at the terminal for the delete of the keys of a stopped birth; no card was changed"}
+}
+
 func (p mainKeyPrompts) Fingerprints(ctx context.Context, shown []ceremony.MainKeyShown) ([]byte, error) {
 	keys := make([]prompt.BirthKey, len(shown))
 	for i, s := range shown {

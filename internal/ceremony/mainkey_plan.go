@@ -356,8 +356,11 @@ func checkMainKeyBirth(b *files.MainKeyBirthPlan, t time.Time) error {
 			return bad("needs")
 		case !files.SealedCardFits(k.SealedFile, k.Card):
 			return bad("sealed_file")
-		case !slices.Equal(k.CardSteps, files.StepsOfMainKey()):
+		case !slices.Equal(k.CardSteps, files.StepsOfMainKey(k.HalfBorn != nil)):
 			return bad("card_steps")
+		case k.HalfBorn != nil && (!label(k.HalfBorn.Label) || fsx.CheckName(k.HalfBorn.Ceremony) != nil ||
+			k.HalfBorn.PublicKeySHA256 != "" && (len(k.HalfBorn.PublicKeySHA256) != 64 || strings.Trim(k.HalfBorn.PublicKeySHA256, "0123456789abcdef") != "")):
+			return bad("half_born")
 		}
 	}
 	return nil

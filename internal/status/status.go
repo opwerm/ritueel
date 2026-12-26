@@ -189,6 +189,8 @@ type Closed struct {
 	// Birth says that the attempt was a birth of main keys: its set is a part of a set of several keys, and a root
 	// card may hold a key of it.
 	Birth bool
+	// Due says that a root card may still hold a key of this attempt: no birth was finished since.
+	Due bool
 }
 
 // Restore is the newest report that counts.
@@ -425,7 +427,7 @@ func Judge(in Input, now time.Time) (*Result, error) {
 // addClosed notes the attempts that a closing record settled.
 func (r *Result) addClosed(list []personalstate.ClosedAttempt) {
 	for _, c := range list {
-		r.Closed = append(r.Closed, Closed{Ceremony: c.Ceremony, Reason: c.Reason, Set: c.Set, Birth: c.Birth})
+		r.Closed = append(r.Closed, Closed{Ceremony: c.Ceremony, Reason: c.Reason, Set: c.Set, Birth: c.Birth, Due: c.Birth && !c.Settled})
 	}
 }
 

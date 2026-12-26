@@ -36,6 +36,11 @@ const (
 	StepWritePlaceholder = "write-placeholder"
 	// StepMakeKey is the making of the key in the slot.
 	StepMakeKey = "make-key"
+	// StepDeleteHalfBorn is the delete of the key that a closed birth may have left in the slot.
+	StepDeleteHalfBorn = "delete-half-born-key"
+
+	// PurposeHalfBornDeleted is the purpose of a line of the journal of births for a key that is gone from a slot.
+	PurposeHalfBornDeleted = "half-born-deleted"
 )
 
 // MainKeyBirthPlan is the member main_key_birth of a plan. It holds no secret.
@@ -85,6 +90,17 @@ type MainKeyPlan struct {
 	SealedFile FileRef `json:"sealed_file"`
 	// CardSteps are the steps on the card before its signatures that need the management key, in order.
 	CardSteps []string `json:"card_steps"`
+	// HalfBorn is the key that a closed birth may have left in the slot, and is deleted first.
+	HalfBorn *HalfBornKey `json:"half_born,omitempty"`
+}
+
+// HalfBornKey is what a plan says of a key that a closed birth may have left.
+type HalfBornKey struct {
+	// Ceremony is the closed birth, and Label the label that the key had there.
+	Ceremony string `json:"ceremony"`
+	Label    string `json:"label"`
+	// PublicKeySHA256 is the digest of its public key, and absent when the key was not read.
+	PublicKeySHA256 string `json:"public_key_sha256,omitempty"`
 }
 
 // MainKeyNeeds is what the card must be before anything is changed.
@@ -101,8 +117,12 @@ func NeedsOfMainKey() MainKeyNeeds {
 	return MainKeyNeeds{PINTries: MainKeyPINTries, PIN: RootCardPINNotFactory, Firmware: RootCardFirmware, Slot: MainKeySlotEmpty, ManagementKey: MainKeyManagementSealed}
 }
 
-// StepsOfMainKey are the steps on one card that need the management key, in order.
-func StepsOfMainKey() []string {
+// StepsOfMainKey are the steps on one card that need the management key, in order. halfBorn adds the delete of the key
+// that a closed birth may have left.
+func StepsOfMainKey(halfBorn bool) []string {
+	if halfBorn {
+		return []string{StepCheckManagementKey, StepDeleteHalfBorn, StepWritePlaceholder, StepMakeKey}
+	}
 	return []string{StepCheckManagementKey, StepWritePlaceholder, StepMakeKey}
 }
 

@@ -1,0 +1,116 @@
+package personalstate
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/hex"
+	"encoding/pem"
+	"errors"
+	"io/fs"
+	"slices"
+	"strings"
+
+	"ritueel.id/ritueel/internal/ceremony/files"
+	"ritueel.id/ritueel/internal/fsx"
+	"ritueel.id/ritueel/internal/history"
+)
+
+// HalfBornSlot is a slot of a root card that may hold a key of a closed birth of main keys.
+type HalfBornSlot struct {
+	Serial, Slot, Card string
+	// Ceremony is the closed birth that may have left the key, and Label the label that the key had there.
+	Ceremony, Label string
+	// PublicKeySHA256 is the digest of the public key in the journal of that birth, "" when the key was not read.
+	PublicKeySHA256 string
+}
+
+// halfBornAfter is the list of slots after one more closed birth, read from its plan and its journal of births. A
+// birth deletes before it makes a key, and writes a line for each delete. So a key that was made replaces what was in
+// the slot. A delete leaves only a key that was not read. A birth with no line for a slot that was in the list
+// changed nothing that is known. A line that does not read is not counted, as close does not count it.
+func halfBornAfter(fsys fsx.FS, ceremony string, birth *files.MainKeyBirthPlan, list []HalfBornSlot) ([]HalfBornSlot, error) {
+	lines, _, err := fsx.ReadJournal(fsys, "history/"+ceremony+"/"+files.BirthsFile)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, fault(StageFiles, err, "the journal of births of the closed attempt history/%s cannot be read", ceremony)
+	}
+	made, deleted := map[string]string{}, map[string]bool{}
+	for _, raw := range lines {
+		l, err := files.ReadBirthLine(raw)
+		switch {
+		case err != nil:
+		case l.Purpose == files.PurposeHalfBornDeleted:
+			deleted[l.Place] = true
+		default:
+			made[l.Place] = l.PublicKeySHA256
+		}
+	}
+	for _, k := range birth.Keys {
+		place := k.Serial + "/" + k.Slot
+		at := slices.IndexFunc(list, func(h HalfBornSlot) bool { return h.Serial == k.Serial && h.Slot == k.Slot })
+		now := HalfBornSlot{Serial: k.Serial, Slot: k.Slot, Card: k.Card, Ceremony: ceremony, Label: k.Label, PublicKeySHA256: made[place]}
+		switch {
+		case at < 0:
+			list = append(list, now)
+		case made[place] != "" || deleted[place]:
+			list[at] = now
+		}
+	}
+	return list, nil
+}
+
+// NamedKeys are the public keys that the completed ceremonies of a checked history name, of every card and of none:
+// keys holds each public key of a certificate that a record lists, as DER SubjectPublicKeyInfo, and is never nil.
+// digests holds the SHA-256 of those, and of each key in the journal of births of a ceremony that was not closed.
+func NamedKeys(fsys fsx.FS, hs *history.State) (keys [][]byte, digests map[string]bool, err error) {
+	keys, digests = [][]byte{}, map[string]bool{}
+	add := func(spki []byte) {
+		sum := sha256.Sum256(spki)
+		digests[hex.EncodeToString(sum[:])] = true
+		if !slices.ContainsFunc(keys, func(k []byte) bool { return bytes.Equal(k, spki) }) {
+			keys = append(keys, spki)
+		}
+	}
+	for _, c := range hs.Chain {
+		if c.Command == files.CommandClose {
+			continue
+		}
+		rec, err := readChainRecord(fsys, c)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, a := range rec.Artifacts {
+			if !strings.HasSuffix(a.Path, ".pem") {
+				continue
+			}
+			data, err := fsx.ReadFile(fsys, a.Path)
+			if err != nil {
+				return nil, nil, fault(StageFiles, err, "a certificate that a record lists cannot be read")
+			}
+			for block, rest := pem.Decode(data); block != nil; block, rest = pem.Decode(rest) {
+				if block.Type != "CERTIFICATE" {
+					continue
+				}
+				cert, err := x509.ParseCertificate(block.Bytes)
+				if err != nil {
+					return nil, nil, fault(StageFiles, err, "a certificate that a record lists does not read")
+				}
+				add(cert.RawSubjectPublicKeyInfo)
+			}
+		}
+		if rec.BirthsSHA256 == "" {
+			continue
+		}
+		path := "history/" + c.Folder + "/" + files.BirthsFile
+		data, err := fsx.ReadFile(fsys, path)
+		if err != nil || files.Digest(data) != rec.BirthsSHA256 {
+			return nil, nil, fault(StageFiles, err, "a journal of births is not the one that its record names")
+		}
+		for _, raw := range bytes.Split(data, []byte("\n")) {
+			if l, err := files.ReadBirthLine(raw); err == nil && l.Purpose != files.PurposeHalfBornDeleted {
+				digests[l.PublicKeySHA256] = true
+			}
+		}
+	}
+	return keys, digests, nil
+}

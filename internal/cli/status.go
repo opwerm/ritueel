@@ -127,7 +127,7 @@ func closedBirthSetWords(set string) string {
 }
 
 // closedBirthDue is the line of what a closed birth of main keys leaves to be done.
-const closedBirthDue = "a root card may hold a key of a stopped birth of new main keys, and this version plans no new birth yet"
+const closedBirthDue = "a root card may hold a key of a stopped birth of new main keys; the next birth that ritueel plans deletes it first"
 
 // cutReason cuts a reason to maxReasonBytes at a character boundary, with a fixed mark that it was cut.
 func cutReason(reason string) string {
@@ -223,7 +223,7 @@ func statusText(r *status.Result) string {
 		}
 		fmt.Fprintf(&b, "closed attempt: %s, reason: %s\n", jsonset.Escape(c.Ceremony), jsonset.Escape(cutReason(c.Reason)))
 	}
-	if slices.ContainsFunc(r.Closed, func(c status.Closed) bool { return c.Birth }) {
+	if slices.ContainsFunc(r.Closed, func(c status.Closed) bool { return c.Due }) {
 		b.WriteString(closedBirthDue + "\n")
 	}
 	for i, w := range r.Waiting {

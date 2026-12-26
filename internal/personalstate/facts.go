@@ -221,6 +221,8 @@ type Facts struct {
 	// ClosedFiles are the files under roots/ that the closing records of those attempts list and that a birth of
 	// their plans writes. They are not files of a key of the bundle. ClosedLabels are the labels of those plans.
 	ClosedFiles, ClosedLabels []string
+	// HalfBorn are the slots of root cards that may still hold a key of a closed birth. A completed birth settles all.
+	HalfBorn []HalfBornSlot
 	// Closed are the attempts that the closing records settled, in the order of the chain, and Chain the digests of every record.
 	Closed []ClosedAttempt
 	Chain  []string
@@ -300,6 +302,9 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 								f.ClosedFiles = append(f.ClosedFiles, a.Path)
 							}
 						}
+						if f.HalfBorn, err = halfBornAfter(fsys, rec.Closes.Ceremony, birth, f.HalfBorn); err != nil {
+							return nil, err
+						}
 					}
 				}
 				f.ClosedSequence = max(f.ClosedSequence, closed.SetNumber)
@@ -330,6 +335,12 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 		rec, err := readChainRecord(fsys, c)
 		if err != nil {
 			return nil, err
+		}
+		if _, birth := files.MainKeyLabels(rec.Applied); birth {
+			f.HalfBorn = nil // a finished birth settles the closed ones before it
+			for i := range f.Closed {
+				f.Closed[i].Settled = f.Closed[i].Settled || f.Closed[i].Birth
+			}
 		}
 		done := Completed{Folder: c.Folder, SHA256: c.SHA256, Kind: KindOf(rec), TrustSequence: rec.TrustSequence}
 		if done.Kind == KindCardAdoption {

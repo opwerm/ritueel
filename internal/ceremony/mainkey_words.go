@@ -67,7 +67,20 @@ func (p *PlanOut) mainKeyWords() []string {
 	}
 	lines = append(lines,
 		fmt.Sprintf("  the key %s is in a key file and needs no touch", adopted),
-		"a birth that stopped is never resumed, and this version cannot delete the keys of a stopped birth yet")
+		"a birth that stopped is never resumed: close it, and the next plan of a birth deletes its keys first")
+	for _, k := range b.Keys {
+		h := k.HalfBorn
+		if h == nil {
+			continue
+		}
+		public := "public key not read, so only the card can say which key it is"
+		if h.PublicKeySHA256 != "" {
+			public = "public key SHA-256 " + esc(h.PublicKeySHA256)
+		}
+		lines = append(lines, fmt.Sprintf("before the new keys: deletes the key %s that the stopped birth history/%s may have left on the card %s, serial %s, slot %s, %s",
+			esc(h.Label), esc(h.Ceremony), esc(k.Card), esc(k.Serial), esc(k.Slot), public),
+			"  that key is lost for good; the run asks for a confirmation of its own before it deletes")
+	}
 	lines = append(lines, p.overlapWords()...)
 	lines = append(lines,
 		"a new encryption key and new daily keys under the new published key come later, each in a ceremony of its own",

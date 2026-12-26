@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"ritueel.id/ritueel/internal/ceremony/files"
+	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/jsonset"
 	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/personalstate"
@@ -15,7 +16,8 @@ import (
 // This file is the part of Find that asks whether the new main keys of a person are to be born: the published key and the standby, each on its own
 // root card, in one ceremony that the adopted key certifies (record 0008, rule 19). All of it is behind the switch [wanted.CardBornKeys].
 
-// ReasonBirthStopped is a history with a closed attempt of a birth: the card may hold a key of that attempt, and this version cannot plan its removal.
+// ReasonBirthStopped is a closed birth that stands in the way of a new one: its files hold the labels of the root
+// file, or it may have left a key on a card that the new birth does not use.
 const ReasonBirthStopped = "birth-stopped"
 
 // mainKeyNote starts every note about a birth that is not planned.
@@ -35,7 +37,7 @@ func (f *Found) BearsMainKeys() bool { return f != nil && f.mainKeys != nil }
 // planMainKeys turns found into the birth of the two main keys of the root file, when it is due: the root file lists a published key and a standby,
 // the adopted key can certify them, both of their root cards are adopted and nothing else is to be applied. A birth that the root file asks for and
 // that is not due gets a note that says why. It comes after [planRootCard]: a card is adopted before a key is born on it.
-func planMainKeys(found *Found, cardFiles []*wanted.Card, userIDs *wanted.UserIDs, sealed map[string]personalstate.RootCardSealed) error {
+func planMainKeys(found *Found, fsys fsx.FS, cardFiles []*wanted.Card, userIDs *wanted.UserIDs, sealed map[string]personalstate.RootCardSealed) error {
 	if !wanted.CardBornKeys() {
 		return nil
 	}
@@ -91,9 +93,6 @@ func planMainKeys(found *Found, cardFiles []*wanted.Card, userIDs *wanted.UserID
 	case cards[0].SerialKey() == cards[1].SerialKey():
 		return fmt.Errorf("a wanted file is refused, and nothing was written: %w", &wanted.Error{Path: cards[1].File.Path, Msg: "the published key and the standby are on one card: each needs a root card of its own"})
 	}
-	if err := halfBornMainKeys(facts.ClosedBirths); err != nil {
-		return err
-	}
 	ends := ""
 	if key.HasEnd {
 		ends = timeText(key.End)
@@ -116,10 +115,16 @@ func planMainKeys(found *Found, cardFiles []*wanted.Card, userIDs *wanted.UserID
 		due.plan.Keys = append(due.plan.Keys, files.MainKeyPlan{
 			Label: k.Label, Role: string(k.Role), Card: c.Name, Serial: c.SerialKey(), Row: s.Row, Slot: files.RootCardSlots(s.Row)[1],
 			Algorithm: files.MainKeyAlgorithm, PINPolicy: files.MainKeyPINPolicy, TouchPolicy: files.MainKeyTouchPolicy,
-			UserIDs: ids, Needs: files.NeedsOfMainKey(), SealedFile: s.File, CardSteps: files.StepsOfMainKey(),
+			UserIDs: ids, Needs: files.NeedsOfMainKey(), SealedFile: s.File, CardSteps: files.StepsOfMainKey(false),
 		})
 		found.Applies = append(found.Applies, Change{Change: files.ChangeMakeMainKey, Object: root.Name + "/" + k.Label})
 		found.Wanted = append(found.Wanted, c.File)
+	}
+	if err := planHalfBorn(facts, &due.plan); err != nil {
+		return err
+	}
+	if err := checkBirthFolders(fsys, facts, &due.plan); err != nil {
+		return err
 	}
 	slices.SortFunc(found.Wanted, func(a, b wanted.File) int { return strings.Compare(a.Path, b.Path) })
 	found.mainKeys = due
@@ -147,14 +152,4 @@ func mainKeyUserIDs(person wanted.Person, further *wanted.UserIDs, k *wanted.Key
 		out = append(out, text)
 	}
 	return out, nil
-}
-
-// halfBornMainKeys is the place where the closed attempts of a birth are judged. A key that such an attempt made is never used, and its slot is to be
-// emptied before new keys are born. The journal of the attempt is not read for that yet, so a history with one is refused.
-func halfBornMainKeys(closed []string) error {
-	if len(closed) == 0 {
-		return nil
-	}
-	return refused(ReasonBirthStopped, "a birth of new main keys was started and closed (history/%s): a root card may hold a key of that attempt, "+
-		"and this version cannot plan the removal of that key, so it plans no new birth; nothing was written", jsonset.EscapeExact(closed[len(closed)-1]))
 }

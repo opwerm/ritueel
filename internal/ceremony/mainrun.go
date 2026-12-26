@@ -49,6 +49,9 @@ type MainKeyPrompts interface {
 	// Fingerprints asks, after both fingerprints were shown, for the word yes, and returns the line that was typed. shown
 	// holds both new keys, so that the question can show them too.
 	Fingerprints(ctx context.Context, shown []MainKeyShown) ([]byte, error)
+	// Deletes asks, before the first change of a card, for the word delete: the keys of a stopped birth that are
+	// listed are deleted then. It returns the line that was typed. It is asked only when there is such a key.
+	Deletes(ctx context.Context, keys []MainKeyHalfBorn) ([]byte, error)
 }
 
 // MainKeysIn is what the run of a birth takes from outside the bundle, beside the key directory and the passphrases
@@ -97,6 +100,7 @@ type mainRun struct {
 	after bool
 	made  *MainKeyMade
 	wrote mainProgress
+	old   halfBornRun
 }
 
 // The calls on the folder for the revocation files that a test replaces.
@@ -271,6 +275,9 @@ func (s *mainRun) prepare() error {
 	if err := s.ask(); err != nil {
 		return err
 	}
+	if err := s.confirmDeletes(); err != nil {
+		return err
+	}
 	if err := s.checkConsole(); err != nil {
 		return err
 	}
@@ -324,7 +331,7 @@ func (s *mainRun) judge() error {
 		}
 	}
 	s.state, s.facts, s.recordsBefore = st.AdoptedState(), facts, insp.State.Records
-	return nil
+	return s.judgeHalfBorn(fsys, insp.State, facts)
 }
 
 // openRevocationFolder judges the folder for the revocation files and opens it, so that the files go to the folder
@@ -494,7 +501,7 @@ func (s *mainRun) checkRootCard(i int) error {
 		return err != nil || olderThan(v, s.rootCerts.Policy.MinFirmware)
 	}():
 		return refused(ReasonFirmwareOld, "the firmware of the root card %s is older than the policy of the bundle asks for", name)
-	case at < 0 || st.Slots[at].Key != rootcard.No || st.Slots[at].Certificate == rootcard.OtherCertificate:
+	case at < 0 || st.Slots[at].Key != rootcard.No && (k.HalfBorn == nil || st.Slots[at].Key != rootcard.Yes) || st.Slots[at].Certificate == rootcard.OtherCertificate:
 		return refused(ReasonSlotOccupied, "slot %s of the root card %s is not empty, or the card does not say that it is", jsonset.EscapeExact(k.Slot), name)
 	case st.PIN.Factory != rootcard.No:
 		return &BackendError{Reasons: []string{ReasonPINDefault}, Msg: "the root card " + name + " has the factory PIN, or does not say: set your own PIN with ykman first; " + mainRunNothing}
@@ -507,7 +514,7 @@ func (s *mainRun) checkRootCard(i int) error {
 	if st.Slots[at].Certificate == rootcard.Placeholder {
 		s.skipped++
 	}
-	return nil
+	return s.lookAtHalfBorn(card, i, st.Slots[at])
 }
 
 // ask is the questions, in order: the passphrase of the key file of the adopted key, the passphrase of the sealed
