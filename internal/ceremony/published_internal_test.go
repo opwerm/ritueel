@@ -274,15 +274,21 @@ func TestPublishedRunIsRefused(t *testing.T) {
 	t.Cleanup(wanted.SetCardBornKeys(true))
 	card := pbRootSigner()
 	for what, p := range map[string]*PlanOut{
-		"make an encryption key": {EncryptionKey: &EncryptionMake{RootCard: &card}},
-		"write an extension":     {Bindings: &Bindings{RootCard: &card, Extension: &KeyExtension{}}},
-		"load an encryption key": {CardLoad: &files.CardLoad{Published: "B", PublishedCard: "root-1"}},
+		"a binding that extends":     {Bindings: &Bindings{RootCard: &card, Extension: &KeyExtension{}}},
+		"an encryption key likewise": {EncryptionKey: &EncryptionMake{RootCard: &card, Extension: &KeyExtension{}}},
 	} {
-		pbRefused(t, refusePublishedRun(p), ReasonPublishedRunNotSupported, what)
+		err := refusePublishedRun(p)
+		pbRefused(t, err, ReasonPublishedRunNotSupported, "also extends it")
+		if err != nil {
+			pbHas(t, err.Error(), "Run apply again with a version of ritueel that extends the published key", "no card was opened")
+		} else {
+			t.Error(what, "runs")
+		}
 	}
-	// new subkeys that need no extension run, as do a set-up and what the adopted key signs or loads
-	for _, p := range []*PlanOut{{Bindings: &Bindings{RootCard: &card}}, {Bindings: &Bindings{Extension: &KeyExtension{}}},
-		{CardSetup: &files.CardSetup{Published: "B"}}, {CardLoad: &files.CardLoad{}}, {}} {
+	// what needs no extension runs, as do a set-up, a load and what the adopted key signs
+	for _, p := range []*PlanOut{{Bindings: &Bindings{RootCard: &card}}, {EncryptionKey: &EncryptionMake{RootCard: &card}},
+		{Bindings: &Bindings{Extension: &KeyExtension{}}}, {EncryptionKey: &EncryptionMake{Extension: &KeyExtension{}}},
+		{CardSetup: &files.CardSetup{Published: "B"}}, {CardLoad: &files.CardLoad{Published: "B", PublishedCard: "root-1"}}, {}} {
 		if err := refusePublishedRun(p); err != nil {
 			t.Errorf("%+v: %v", p, err)
 		}
