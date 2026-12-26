@@ -260,7 +260,7 @@ func TestTheMainKeyDeleteLeavesBehindTheKeyOfALostCard(t *testing.T) {
 		left[0].Ceremony != stopped.Name || left[0].PublicKeySHA256 == "" {
 		t.Fatalf("left behind: %+v", left)
 	}
-	const says = "reset or destroy it, but only when no other bundle uses it"
+	const says = "when the card turns up, do not reset it: it may hold other root keys"
 	if words := strings.Join(p.Words(), "\n"); !strings.Contains(words, "was not deleted and stays on that card") || !strings.Contains(words, says) {
 		t.Errorf("the plan:\n%s", words)
 	}
