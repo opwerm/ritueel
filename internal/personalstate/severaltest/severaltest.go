@@ -7,7 +7,9 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -190,12 +192,138 @@ func (b *Bundle) Birth() {
 // authenticate or encrypt, and name the delegation; an encryption key has no delegation.
 func (b *Bundle) Bind(label, what, name string, at time.Time) {
 	b.t.Helper()
+	change, object := files.ChangeBindSubkey, "delegations/"+name
+	if what == "encrypt" {
+		change, object = "identity", "openpgp/A" // any change of the key that is no addition of a delegated subkey
+	}
+	k := b.keys[label]
+	k.own, _ = b.bound(label, what, at)
+	b.apply(change, object, nil, nil)
+}
+
+// Card is a card that a ceremony writes: the name of its card file and its serial.
+type Card struct{ Name, Serial string }
+
+// BindCard is [Bundle.Bind] with a plan that says which card holds the subkey. With born the card makes the key, and
+// the plan names its serial; else the card file that the ceremony keeps does. It returns the subkey's fingerprint.
+func (b *Bundle) BindCard(label, what, name string, card Card, born bool, at time.Time) string {
+	b.t.Helper()
+	own, fp := b.bound(label, what, at)
+	b.keys[label].own = own
+	b.run(b.bindRun(label, name, card, born))
+	return fp
+}
+
+// StoppedBind is a [Bundle.BindCard] that stopped after it wrote its trust set, and its closing record: the set stands,
+// and no later set holds the subkey. It returns the subkey's fingerprint.
+func (b *Bundle) StoppedBind(label, what, name string, card Card, at time.Time) string {
+	b.t.Helper()
+	own, fp := b.bound(label, what, at)
+	before := b.keys[label].own
+	b.keys[label].own = own
+	r := b.bindRun(label, name, card, false)
+	r.stopped = true
+	b.run(r)
+	b.keys[label].own = before
+	return fp
+}
+
+func (b *Bundle) bindRun(label, name string, card Card, born bool) run {
+	b.t.Helper()
+	bindings := map[string]any{"fingerprint": b.Fingerprint(label), "subkeys": []any{map[string]any{"card": card.Name}}}
+	if born {
+		bindings["card_serial"], bindings["subkeys"] = card.Serial, []any{}
+	}
+	raw, err := json.Marshal(bindings)
+	raw = must(b, raw, err)
+	r := run{change: files.ChangeBindSubkey, object: "delegations/" + name, root: label, plan: func(p *files.Plan) { p.Bindings = raw }}
+	if !born {
+		r.cards = []Card{card}
+	}
+	return r
+}
+
+// Make is a ceremony that makes an encryption key under the key with the label, and returns what a load names.
+func (b *Bundle) Make(label string, generation int64, at time.Time) files.LoadKey {
+	b.t.Helper()
+	return b.make(label, generation, at, false, nil)
+}
+
+// StoppedMake is a [Bundle.Make] that stopped after it sealed its backup, and its closing record.
+func (b *Bundle) StoppedMake(label string, generation int64, at time.Time) files.LoadKey {
+	b.t.Helper()
+	return b.make(label, generation, at, true, nil)
+}
+
+// FinishMake is a ceremony that finishes, under the key with the label, the backup that a stopped make left.
+func (b *Bundle) FinishMake(label string, key files.LoadKey, at time.Time) {
+	b.t.Helper()
+	b.make(label, key.Generation, at, false, &key)
+}
+
+func (b *Bundle) make(label string, generation int64, at time.Time, stopped bool, finishes *files.LoadKey) files.LoadKey {
+	b.t.Helper()
+	k := b.keys[label]
+	before := k.own
+	var fp string
+	k.own, fp = b.bound(label, "encrypt", at)
+	data := []byte(fmt.Sprintf("backup %d\n", b.made))
+	key := files.LoadKey{Fingerprint: fp, Generation: generation, Sealed: files.FileRef{Path: files.EncryptionKeyPath(fp, files.Digest(data)), SHA256: files.Digest(data)}}
+	if finishes != nil {
+		key, data = *finishes, nil
+	}
+	plan := &files.EncryptionKey{
+		Label: label, Fingerprint: b.Fingerprint(label), CertificateSHA256: files.Digest(before), Generation: generation,
+		Algorithm: files.EncryptionAlgorithm, KDF: files.EncryptionKDF, Created: at.Format(time.RFC3339),
+		Ends: at.AddDate(1, 1, 0).Format(time.RFC3339), Writes: []string{"trust/a.asc"},
+	}
+	r := run{change: files.ChangeMakeEncryptionKey, object: "openpgp/encryption", root: label, stopped: stopped}
+	if finishes != nil {
+		plan.Finishes = &key.Sealed
+		r.listed = []files.FileRef{key.Sealed}
+	} else {
+		r.extra = map[string][]byte{key.Sealed.Path: data}
+	}
+	r.plan = func(p *files.Plan) {
+		base := b.sequence - 1
+		p.EncryptionKey, p.BaseSequence = plan, base
+		p.Signatures = []any{map[string]any{"n": 1, "kind": "subkey-binding", "derived": true}}
+	}
+	b.run(r)
+	if stopped {
+		k.own = before
+	}
+	return key
+}
+
+// Load is a ceremony that loads the key on the card.
+func (b *Bundle) Load(card Card, key files.LoadKey) {
+	b.t.Helper()
+	b.load(card, key, false)
+}
+
+// StoppedLoad is a [Bundle.Load] that stopped after its attempt, and its closing record.
+func (b *Bundle) StoppedLoad(card Card, key files.LoadKey) {
+	b.t.Helper()
+	b.load(card, key, true)
+}
+
+func (b *Bundle) load(card Card, key files.LoadKey, stopped bool) {
+	b.t.Helper()
+	b.run(run{change: files.ChangeLoadEncryptionKey, object: "cards/" + card.Name, stopped: stopped, noSet: true, plan: func(p *files.Plan) {
+		p.CardLoad = &files.CardLoad{Card: card.Name, Serial: card.Serial, Generation: 1, Touch: "on", Key: key}
+	}})
+}
+
+// bound is the certificate of the key with one new subkey, and the fingerprint of that subkey.
+func (b *Bundle) bound(label, what string, at time.Time) ([]byte, string) {
+	b.t.Helper()
 	k := b.keys[label]
 	key := b.read(k.own)
 	issuer, err := openpgp.NewAdoptedIssuer(key, k.signer)
 	issuer = must(b, issuer, err)
 	var binding *openpgp.AdoptedBinding
-	change, object := files.ChangeBindSubkey, "delegations/"+name
+	var fingerprint string
 	if what == "encrypt" {
 		scalar, err := openpgp.GenerateEncryptionScalar(rand.Reader)
 		scalar = must(b, scalar, err)
@@ -203,7 +331,7 @@ func (b *Bundle) Bind(label, what, name string, at time.Time) {
 		sub = must(b, sub, err)
 		binding, err = openpgp.BindAdoptedEncryptionSubkey(rand.Reader, issuer, sub, at)
 		binding = must(b, binding, err)
-		change, object = "identity", "openpgp/A" // any change of the key that is no addition of a delegated subkey
+		fingerprint = sub.Fingerprint()
 	} else {
 		s, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 		s = must(b, s, err)
@@ -215,12 +343,12 @@ func (b *Bundle) Bind(label, what, name string, at time.Time) {
 		back = must(b, back, err)
 		binding, err = openpgp.BindAdoptedSubkey(rand.Reader, issuer, openpgp.AdoptedBindParams{CeremonyTime: at, Subkey: sub.Packet(), BackSig: back[0], Capability: what})
 		binding = must(b, binding, err)
+		fingerprint = sub.Fingerprint()
 	}
 	held, err := openpgp.ParseHeldDigest(files.Digest(k.own))
 	held = must(b, held, err)
 	own, err := openpgp.MergeBindings(k.own, held, binding)
-	k.own = must(b, own, err)
-	b.apply(change, object, nil, nil)
+	return must(b, own, err), fingerprint
 }
 
 type digestSigner struct{ key *ecdsa.PrivateKey }
@@ -239,63 +367,125 @@ func (d digestSigner) Sign(digest []byte) ([]byte, error) {
 // apply writes the folder of a completed ceremony, its record, and the trust set of the keys as they are now.
 func (b *Bundle) apply(change, object string, extra map[string][]byte, tweak func(*files.Record)) {
 	b.t.Helper()
+	b.run(run{change: change, object: object, extra: extra, tweak: tweak})
+}
+
+// run is one ceremony as [Bundle.run] writes it.
+type run struct {
+	change, object string
+	// extra are the files that the ceremony writes beside its trust set, and listed those that it lists and that
+	// stand already.
+	extra  map[string][]byte
+	listed []files.FileRef
+	tweak  func(*files.Record)
+	plan   func(*files.Plan)
+	// root is the label of the root that the plan names, "" for the adopted key before the birth and none after it.
+	root string
+	// cards are the cards whose files the ceremony keeps a copy of.
+	cards []Card
+	// noSet is a ceremony that writes no trust set, and stopped one that a closing record settles.
+	noSet, stopped bool
+}
+
+// run writes the folder of a ceremony and the record that settles it: its own, or a closing record.
+func (b *Bundle) run(r run) {
+	b.t.Helper()
 	b.made++
-	b.sequence++
 	folder := fmt.Sprintf("2026%04dT100000Z-apply", b.made)
-	labels, named := []string{"A"}, "A"
-	if b.born {
-		labels, named = []string{"A", "B", "C"}, "B"
-	}
 	artifacts := map[string][]byte{}
-	for p, data := range extra {
+	for p, data := range r.extra {
 		artifacts[p] = data
 	}
-	set := "trust/" + personalset.SetName(b.sequence, files.Digest(b.full(named))) + "/"
-	for _, label := range labels {
-		cert := b.full(label)
-		armoured, err := openpgp.ArmourPublicKey(cert)
-		artifacts[set+b.Fingerprint(label)+".pgp"] = cert
-		artifacts[set+b.Fingerprint(label)+".asc"] = must(b, armoured, err)
-	}
-	if b.born {
-		for name, data := range b.vouches {
-			artifacts[set+personalset.VouchesDir+"/"+name] = data
+	plan := files.Plan{Version: 1, Command: files.CommandApply, Ceremony: folder, LastRecordSHA256: b.end}
+	if !r.noSet {
+		b.sequence++
+		seq := b.sequence
+		plan.TrustSequence = &seq
+		labels, named := []string{"A"}, "A"
+		if b.born {
+			labels, named = []string{"A", "B", "C"}, "B"
+		}
+		set := "trust/" + personalset.SetName(b.sequence, files.Digest(b.full(named))) + "/"
+		for _, label := range labels {
+			cert := b.full(label)
+			armoured, err := openpgp.ArmourPublicKey(cert)
+			artifacts[set+b.Fingerprint(label)+".pgp"] = cert
+			artifacts[set+b.Fingerprint(label)+".asc"] = must(b, armoured, err)
+		}
+		if b.born {
+			for name, data := range b.vouches {
+				artifacts[set+personalset.VouchesDir+"/"+name] = data
+			}
+		}
+		root := r.root
+		if root == "" && !b.born {
+			root = "A"
+		}
+		if root != "" {
+			plan.Root = &files.PlanRoot{Label: root, Store: files.StoreSoftware, OpenPGP: b.Fingerprint(root), Copyable: true}
+			if root != "A" {
+				plan.Root.Store, plan.Root.Copyable = files.StorePIV, false
+			}
 		}
 	}
-	wanted := []byte(fmt.Sprintf("name: bundle %d\n", b.made))
-	transcript := []byte(fmt.Sprintf("ceremony %d\n", b.made))
-	seq := b.sequence
-	plan := files.Plan{Version: 1, Command: files.CommandApply, Ceremony: folder, LastRecordSHA256: b.end, TrustSequence: &seq,
-		Wanted: []files.FileRef{{Path: "ritueel.yaml", SHA256: files.Digest(wanted)}}}
-	record := files.Record{Version: 1, Command: files.CommandApply, Outcome: files.OutcomeCompleted, Ceremony: folder,
-		PrevRecordSHA256: b.end, TrustSequence: seq, Wanted: plan.Wanted, TranscriptSHA256: files.Digest(transcript)}
-	if change != "" {
-		record.Applied = []any{map[string]any{"change": change, "object": object}}
+	copies := map[string][]byte{"ritueel.yaml": []byte(fmt.Sprintf("name: bundle %d\n", b.made))}
+	for _, c := range r.cards {
+		copies["want/cards/"+c.Name+".yaml"] = []byte("version: 1\nserial: \"" + c.Serial + "\"\nkind: day-to-day\napplications: [openpgp]\n")
 	}
-	if !b.born {
-		record.Root = &files.PlanRoot{Label: "A", Store: files.StoreSoftware, OpenPGP: b.Fingerprint("A"), Copyable: true}
-		plan.Root = record.Root
+	for _, p := range slices.Sorted(maps.Keys(copies)) {
+		plan.Wanted = append(plan.Wanted, files.FileRef{Path: p, SHA256: files.Digest(copies[p])})
 	}
+	if r.change != "" {
+		plan.Applies = []any{map[string]any{"change": r.change, "object": r.object}}
+	}
+	if r.plan != nil {
+		r.plan(&plan)
+	}
+	listed := slices.Clone(r.listed)
 	for p, data := range artifacts {
-		record.Artifacts = append(record.Artifacts, files.FileRef{Path: p, SHA256: files.Digest(data)})
+		listed = append(listed, files.FileRef{Path: p, SHA256: files.Digest(data)})
 		b.put(p, data)
 	}
-	slices.SortFunc(record.Artifacts, func(x, y files.FileRef) int { return strings.Compare(x.Path, y.Path) })
-	if tweak != nil {
-		tweak(&record)
+	slices.SortFunc(listed, func(x, y files.FileRef) int { return strings.Compare(x.Path, y.Path) })
+	if listed == nil {
+		listed = []files.FileRef{}
 	}
 	planBytes, err := plan.Canonical()
 	planBytes = must(b, planBytes, err)
 	attempt := files.Attempt{Version: 1, Ceremony: folder, PlanSHA256: files.Digest(planBytes)}
+	if plan.Root != nil {
+		attempt.Root = plan.Root.Label
+	}
 	attemptBytes, err := attempt.Canonical()
-	record.PlanSHA256 = files.Digest(planBytes)
-	recordBytes, rerr := record.Canonical()
+	attemptBytes = must(b, attemptBytes, err)
 	base := "history/" + folder + "/"
 	b.put(base+files.PlanFile, planBytes)
-	b.put(base+files.AttemptFile, must(b, attemptBytes, err))
-	b.put(base+files.WantedDir+"/ritueel.yaml", wanted)
+	b.put(base+files.AttemptFile, attemptBytes)
+	for p, data := range copies {
+		b.put(base+files.WantedDir+"/"+p, data)
+	}
+	transcript := []byte(fmt.Sprintf("ceremony %d\n", b.made))
+	record := files.Record{Version: 1, Command: files.CommandApply, Outcome: files.OutcomeCompleted, Ceremony: folder,
+		PrevRecordSHA256: b.end, Wanted: plan.Wanted, TranscriptSHA256: files.Digest(transcript), PlanSHA256: files.Digest(planBytes),
+		Applied: plan.Applies, Root: plan.Root, Artifacts: listed}
+	if plan.TrustSequence != nil {
+		record.TrustSequence = *plan.TrustSequence
+	}
+	if r.stopped {
+		b.made++
+		folder = fmt.Sprintf("2026%04dT100000Z-close", b.made)
+		base = "history/" + folder + "/"
+		record = files.Record{Version: 1, Command: files.CommandClose, Outcome: files.OutcomeClosed, Ceremony: folder,
+			PrevRecordSHA256: b.end, Artifacts: listed, TranscriptSHA256: files.Digest(transcript),
+			Closes: &files.Closes{Ceremony: plan.Ceremony, AttemptSHA256: files.Digest(attemptBytes), Reason: "the run stopped"}}
+	}
 	b.put(base+files.TranscriptFile, transcript)
-	b.put(base+files.RecordFile, must(b, recordBytes, rerr))
+	if r.tweak != nil {
+		r.tweak(&record)
+	}
+	recordBytes, err := record.Canonical()
+	recordBytes = must(b, recordBytes, err)
+	b.put(base+files.RecordFile, recordBytes)
 	b.end = files.Digest(recordBytes)
 }
 

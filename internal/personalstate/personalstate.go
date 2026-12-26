@@ -96,6 +96,10 @@ type State struct {
 	// 0008, rule 19) the members above that are those of one key are those of the ACTIVE key: see [MainKey] and
 	// [State.AdoptedState]. Test and AdoptedAt are always those of the adoption.
 	MainKeys []MainKey
+	// OldCards are the serials, with no leading zero, of the cards that a ceremony bound a subkey for, or
+	// loaded an encryption key of, under a main key that is not the published one. A stopped ceremony counts. It is nil
+	// without a published key.
+	OldCards []string
 
 	// HistoryNotices is the number of notices that check history gives for this history: findings that do not fail it (a stray file or folder in
 	// history/, a leftover temporary name). It is set once the history was judged clean.
@@ -139,15 +143,47 @@ type ClosedAttempt struct {
 	Settled bool
 	// certificate is the digest that the closing record lists for the certificate of that set.
 	certificate string
+	// files are the files of trust sets that the closing record lists.
+	files []files.FileRef
 }
 
-// ClosedCertificate reads the certificate of the closed set of an attempt, which has a Set, as the sets of the completed records are read: the set is
-// whole, its certificate is the file that the closing record lists, and it is of the adopted key. The set stays no trust: a run that wrote it made its
-// signatures, and no more follows from it.
+// ClosedCertificate reads the certificate of the closed set of an attempt, which has a Set, of the main key that was
+// active in it. A set of one key is of the adopted key, whatever key is active today, and is read as the sets of the
+// completed records are read: the set is whole, and its certificate is the file that the closing record lists. A set
+// with several keys gives the certificate of the published key, held to the listed digest. The set stays no trust: a
+// run that wrote it made its signatures, and no more follows from it.
 func (st *State) ClosedCertificate(fsys fsx.FS, c ClosedAttempt) ([]byte, error) {
-	cert, _, err := st.readSet(fsys, Set{Dir: "trust/" + c.Set, Sequence: c.SetNumber, CertificateSHA256: c.certificate},
-		"the certificate of the closed set is not of the adopted key")
+	const wrong = "the certificate of the closed set is not of the adopted key"
+	if p := st.Published(); p != nil && !c.Birth && slices.ContainsFunc(c.files, isVouchFile) {
+		file := "trust/" + c.Set + "/" + p.Fingerprint + personalset.CertificateExt
+		i := slices.IndexFunc(c.files, func(f files.FileRef) bool { return f.Path == file })
+		if i < 0 {
+			return nil, fault(StageFiles, nil, "the closed set holds no certificate of the published key")
+		}
+		cert, err := fsx.ReadFile(fsys, file)
+		if err != nil {
+			return nil, fileFault("the certificate of the closed set", err)
+		}
+		if files.Digest(cert) != c.files[i].SHA256 {
+			return nil, fault(StageFiles, nil, "the certificate is not the file that the record lists")
+		}
+		k, err := readMainKey(cert, RolePublished)
+		if err != nil {
+			return nil, err
+		}
+		if k.Fingerprint != p.Fingerprint {
+			return nil, fault(StageFiles, nil, "the certificate of the closed set is not of the published key")
+		}
+		return cert, nil
+	}
+	cert, _, err := st.AdoptedState().readSet(fsys, Set{Dir: "trust/" + c.Set, Sequence: c.SetNumber, CertificateSHA256: c.certificate}, wrong)
 	return cert, err
+}
+
+// isVouchFile reports whether the file is a vouch file of a trust set.
+func isVouchFile(f files.FileRef) bool {
+	parts := strings.Split(f.Path, "/")
+	return len(parts) == 4 && parts[2] == personalset.VouchesDir
 }
 
 // Unverified is what [Read] had settled when it stopped, for a command that tells the person why. The history facts are of a

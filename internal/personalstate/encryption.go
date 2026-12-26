@@ -25,6 +25,8 @@ type EncryptionKey struct {
 	Created, Ends string
 	// Ceremony is the folder of the ceremony whose plan says so: the completed one, or the stopped one.
 	Ceremony string
+	// Under is the fingerprint of the main key that the plan of that ceremony names, and "" when it names none.
+	Under string
 }
 
 // Encryption are the encryption keys that the history holds.
@@ -179,10 +181,14 @@ func (w *keyWalk) key(f files.FileRef, plan *files.Plan, folder string) (*Encryp
 		return nil, fault(StageFiles, ErrKeyGenerationDown, "%s", ErrKeyGenerationDown)
 	}
 	w.generation = k.Generation
-	return &EncryptionKey{
+	out := &EncryptionKey{
 		Fingerprint: fingerprint, Path: f.Path, SHA256: f.SHA256,
 		Generation: k.Generation, Created: k.Created, Ends: k.Ends, Ceremony: folder,
-	}, nil
+	}
+	if plan.Root != nil {
+		out.Under = plan.Root.OpenPGP
+	}
+	return out, nil
 }
 
 func (w *keyWalk) add() error {
@@ -224,7 +230,8 @@ func (w *keyWalk) completed(fsys fsx.FS, folder string, rec *files.Record) error
 		if w.listed[file.Path] {
 			return fault(StageFiles, ErrBackupNotNew, "%s", ErrBackupNotNew)
 		}
-	} else if c := w.waiting[file]; *finishes != file || c == nil || c.Generation != k.Generation {
+	} else if c := w.waiting[file]; *finishes != file || c == nil || c.Generation != k.Generation || c.Under != k.Under {
+		// a backup of one main key is never finished under another
 		return fault(StageFiles, ErrBackupNoCandidate, "%s", ErrBackupNoCandidate)
 	}
 	// A candidate that is finished was counted when it was listed.
