@@ -165,7 +165,9 @@ type closedPlan struct {
 	load *files.CardLoad
 	// birth is the member main_key_birth of the plan, nil when it is not the plan of a birth of main keys.
 	birth *files.MainKeyBirthPlan
-	why   string
+	// company is the member company_birth, also beside why when the attempt of a company's birth names a root.
+	company *files.CompanyBirthPlan
+	why     string
 }
 
 // wrongEntry is a known name of a ceremony folder that is not the kind of entry it should be. It is
@@ -207,6 +209,8 @@ type checker struct {
 	mainKeys  []personalset.MainKey        // the main keys that the records made or adopted, when they are
 	// madeAfter is, by fingerprint of a main key, the records that the records of that key follow ("" for none).
 	madeAfter map[string]map[string]bool
+	// companyKeys are the keys of a company's labels on cards, by label.
+	companyKeys map[string]companyKey
 	// setVouches are the vouch files of each set with several keys that was judged whole.
 	setVouches map[string]map[string]personalset.Vouch
 	// revokes are the records of revoke, and birthRevocations, by fingerprint of a born key, the digests of its
@@ -369,6 +373,9 @@ func (ck *checker) run() error {
 		return err
 	}
 	ck.trustSequence()
+	if err := ck.closedCompanySets(); err != nil {
+		return err
+	}
 	if err := ck.personalContinuity(); err != nil {
 		return err
 	}
@@ -610,6 +617,9 @@ func (ck *checker) record(folder string) error {
 		return err
 	}
 	if err := ck.noteSigners(rec); err != nil {
+		return err
+	}
+	if err := ck.judgeCompany(folder, rec); err != nil {
 		return err
 	}
 	if err := ck.setupRecord(folder, rec); err != nil {
@@ -903,7 +913,7 @@ func (ck *checker) trust() error {
 				ck.leftSets = map[string]bool{}
 			}
 			ck.leftSets[name] = true
-			ck.col.add(UnexpectedFile, path, "it holds no finished file: a birth of main keys that was stopped and closed left it")
+			ck.col.add(UnexpectedFile, path, "it holds no finished file: a birth of keys that was stopped and closed left it")
 			continue
 		}
 		cands := open[n]
@@ -1014,6 +1024,12 @@ func (ck *checker) openAttempts() (map[int64][]string, string, error) {
 		}
 		if p.CardLoad != nil {
 			continue // a load writes no file and no trust set
+		}
+		if b := p.CompanyBirth; b != nil && files.CheckBirthAttempt(a, p) == nil {
+			// a company's birth writes a sealed file for each of its two cards, and a trust set
+			for _, k := range b.Keys {
+				setups[k.Card] = append(setups[k.Card], folder)
+			}
 		}
 		if k := p.EncryptionKey; k != nil && k.Finishes == nil && files.CheckMakeAttempt(a, p) == nil {
 			makes = append(makes, folder)
@@ -1348,8 +1364,13 @@ func (ck *checker) readPlanOfClosed(c, attemptDigest string) (closedPlan, error)
 		return closedPlan{why: "its plan cannot be read"}, nil
 	}
 	cp := closedPlan{last: p.LastRecordSHA256, setup: p.CardSetup, adopts: p.CardAdoption, made: p.EncryptionKey, load: p.CardLoad,
-		birth: p.MainKeyBirth}
+		birth: p.MainKeyBirth, company: p.CompanyBirth}
+	if p.TrustSequence != nil {
+		cp.sequence = *p.TrustSequence
+	}
 	switch {
+	case p.CompanyBirth != nil && files.CheckBirthAttempt(a, p) != nil:
+		return closedPlan{company: p.CompanyBirth, why: "its attempt names a root, and a birth of a company's root uses none"}, nil
 	case p.MainKeyBirth != nil && files.CheckBirthAttempt(a, p) != nil:
 		return closedPlan{why: "its attempt names a root, and a birth of main keys uses none"}, nil
 	case p.CardAdoption != nil && files.CheckSetupAttempt(a) != nil:
@@ -1361,9 +1382,6 @@ func (ck *checker) readPlanOfClosed(c, attemptDigest string) (closedPlan, error)
 	case p.CardLoad != nil && files.CheckLoadAttempt(a) != nil:
 		// load stays: a closed load with this is a finding even when its closing record lists nothing.
 		return closedPlan{load: p.CardLoad, why: "its attempt names a root, and a load uses none"}, nil
-	}
-	if p.TrustSequence != nil {
-		cp.sequence = *p.TrustSequence
 	}
 	if p.Root != nil {
 		cp.fingerprint = p.Root.OpenPGP
