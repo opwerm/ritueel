@@ -1,0 +1,611 @@
+package ceremony
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"slices"
+	"strings"
+	"time"
+
+	"ritueel.id/ritueel/internal/ceremony/files"
+	"ritueel.id/ritueel/internal/fsx"
+	"ritueel.id/ritueel/internal/history"
+	"ritueel.id/ritueel/internal/jsonset"
+	"ritueel.id/ritueel/internal/openpgp"
+	"ritueel.id/ritueel/internal/personalset"
+	"ritueel.id/ritueel/internal/personalstate"
+	"ritueel.id/ritueel/internal/wanted"
+)
+
+// revoke ends a main key that was born on a root card, with the revocation that was made at its birth (record 0007,
+// rule 11; record 0008, rule 31). It asks no card, opens no key file and asks for no passphrase: it judges the bundle
+// and the file, shows what stops being valid, asks the person to type the first eight characters of the fingerprint
+// of the key, and writes the next trust set and then the record. It reads no wanted file and makes no plan.
+//
+// The set is written whole or not at all, and its files depend on the bundle and the revocation file only. After a stop
+// the same command finds no set, or the whole set with the same bytes, and then writes the record only. A set that
+// stands with other bytes, as after a stop of a run with another reason, is refused: the person removes the folder. What
+// a cut write leaves under a temporary name beside the set is a notice of the history check, and stays.
+//
+// The revocation file is bytes that the caller read. Neither its packet nor its name is printed or recorded. All of it
+// is behind the switch [wanted.CardBornKeys].
+
+// The reason codes of a refusal of revoke, beside [ReasonHistory], [ReasonAttemptOpen], [ReasonKeyRevoked],
+// [ReasonNotPersonal], [ReasonSetStands] and [ReasonBundleChanged].
+const (
+	// ReasonNoBornKey is a bundle that holds no key that was born on a card, or no key of the label.
+	ReasonNoBornKey = "no-born-key"
+	// ReasonAdoptedKey is the adopted key, which this command does not revoke.
+	ReasonAdoptedKey = "adopted-key"
+	// ReasonRevocationFile is a file that is not a revocation of the key as ritueel writes one.
+	ReasonRevocationFile = ReasonRevocation
+	// ReasonRevocationOtherKey is a revocation of another key, ReasonRevocationReason one with another reason than
+	// --reason says, and ReasonRevocationNotOfBirth one that is not the file of the birth.
+	ReasonRevocationOtherKey   = "revocation-other-key"
+	ReasonRevocationReason     = "revocation-reason"
+	ReasonRevocationNotOfBirth = "revocation-not-of-birth"
+)
+
+// SupersededWarning is said before the confirmation of a revocation as superseded: what was measured on 2026-12-26.
+var SupersededWarning = []string{
+	"WARNING: this revocation file carries the date of the birth of the key, so superseded does not hold.",
+	"gpg 2.4.9 treats it as it treats compromised. sqv 1.5.0 accepted later signatures of the key again after a newer self-signature of it.",
+	"For a key on a card that is lost, broken or stolen, use compromised.",
+}
+
+// RevokeIn is what revoke needs.
+type RevokeIn struct {
+	// Writer is the bundle folder, opened once.
+	Writer *fsx.Writer
+	// Env gives the clock, the terminal of the typed confirmation and the console.
+	Env Env
+	// Label is the label of the key, Reason compromised or superseded, and File the content of the revocation file.
+	Label  string
+	Reason openpgp.Reason
+	File   []byte
+}
+
+// RevokeDone is what revoke wrote.
+type RevokeDone struct {
+	Ceremony     string
+	RecordPath   string
+	RecordSHA256 string
+	// Artifacts are the files of the new trust set.
+	Artifacts []files.FileRef
+}
+
+// revocation is what the look at the bundle and the file came to.
+type revocation struct {
+	st     *personalstate.State
+	key    personalstate.MainKey
+	before personalstate.MainKey // the published key of the present set
+	after  personalstate.MainKey // that of the new set
+	set    *MainSet
+	// stands says that the folder of the set stands already, with the files of the set.
+	stands bool
+}
+
+// Revoke runs the command. A refusal is a *[RefusedError] and writes nothing, and nothing is written when the person
+// does not confirm ([ErrNotConfirmed]). When the record was written and the run still ended in an error, the
+// [RevokeDone] is returned with the error.
+func Revoke(ctx context.Context, in RevokeIn) (*RevokeDone, error) {
+	if !wanted.CardBornKeys() || in.Writer == nil || in.Writer.FS == nil || in.Env.Out == nil {
+		return nil, errors.New("revoke needs the bundle folder and a console, and is not built in this program")
+	}
+	now, err := in.Env.now()
+	if err != nil {
+		return nil, err
+	}
+	p, err := judgeRevocation(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	out := in.Env.Out
+	p.describe(out, in.Reason)
+	if !in.Env.InIsTerminal || in.Env.In == nil {
+		out.Err("not confirmed: standard input is not a terminal, and revoke asks a person")
+		return nil, ErrNotConfirmed
+	}
+	out.Err("type the first %d characters of the fingerprint of key %s, and nothing more, and press Enter:", typedLength, p.key.Label)
+	if line, err := readTypedLine(in.Env.In); err != nil || !typedMatches(line, p.key.Fingerprint) {
+		out.Err("not confirmed: what was typed is not the first %d characters of the fingerprint", typedLength)
+		return nil, ErrNotConfirmed
+	}
+	out.Err("confirmed by typing the first %d characters of the fingerprint", typedLength)
+	confirmed, err := in.Env.now()
+	if err != nil {
+		return nil, err
+	}
+	transcript, err := out.Transcript()
+	if err != nil {
+		return nil, err
+	}
+	if err := checkTranscript(transcript); err != nil {
+		return nil, fmt.Errorf("the transcript cannot be written, and nothing was written: %w", err)
+	}
+	// The bundle is judged again after the person was waited for.
+	again, err := judgeRevocation(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	if again.st.Last != p.st.Last || again.set.Dir != p.set.Dir || !slices.EqualFunc(again.set.Files, p.set.Files, sameSetFile) {
+		return nil, refused(ReasonBundleChanged, "the bundle changed while revoke waited; run it again and read what it shows")
+	}
+	p = again
+
+	name := now.UTC().Format(ceremonyTimeLayout) + "-" + files.CommandRevoke
+	rec, data, err := p.record(name, in.Reason, transcript, timeText(now), timeText(confirmed))
+	if err != nil {
+		return nil, fmt.Errorf("the record cannot be made, and nothing was written: %w", err)
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	const way = "run the same command again, with the same file and the same reason"
+	if !p.stands {
+		if err := writeRevokedSet(in.Writer, p.set); err != nil {
+			return nil, fmt.Errorf("revoke stopped while it wrote %s, and no record is written; %s: %w", p.set.Dir, way, err)
+		}
+	}
+	for _, f := range p.set.Files {
+		if back, err := fsx.ReadFile(in.Writer.FS, f.Path); err != nil || !bytes.Equal(back, f.Data) {
+			return nil, fmt.Errorf("revoke stopped: %s does not read back as it was written; no record is written", f.Path)
+		}
+	}
+	done := &RevokeDone{Ceremony: name, RecordPath: historyDir + "/" + name + "/" + files.RecordFile, RecordSHA256: digestHex(data), Artifacts: rec.Artifacts}
+	err = in.Writer.WriteSet(historyDir+"/"+name, []fsx.NewFile{
+		{Name: files.TranscriptFile, Data: transcript, Perm: fileMode},
+		{Name: files.RecordFile, Data: data, Perm: fileMode},
+	})
+	if err != nil {
+		var fe *fsx.Error
+		if errors.As(err, &fe) && recordStands(fe) {
+			return done, fmt.Errorf("the record history/%s is written, but the flush of history/ after it failed; ritueel check history says whether it stands: %w", name, err)
+		}
+		return nil, fmt.Errorf("revoke stopped before its record was written; %s: %w", way, err)
+	}
+	return done, p.finish(context.WithoutCancel(ctx), in, done)
+}
+
+// judgeRevocation holds the bundle and the file to every rule, and makes the next trust set. It writes nothing.
+func judgeRevocation(ctx context.Context, in RevokeIn) (*revocation, error) {
+	fsys := in.Writer.FS
+	insp, err := history.Inspect(ctx, fsys)
+	if err != nil {
+		return nil, err
+	}
+	if len(insp.Unfinished) > 0 {
+		return nil, refused(ReasonAttemptOpen, "a ceremony attempt is open in history/%s: settle it first with ritueel close and the name of that folder", jsonset.EscapeExact(insp.Unfinished[0]))
+	}
+	// A run of this command that stopped leaves its set, which no record lists. The bundle is judged without it, and
+	// its files are held to the ones that this run writes.
+	view, left := fsys, ""
+	if insp.Report != nil && !insp.Report.Clean() {
+		if left = unlistedSet(insp.Report); left != "" {
+			view = hiddenSet{FS: fsys, name: left}
+			if insp, err = history.Inspect(ctx, view); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if insp.Report == nil || !insp.Report.Clean() || insp.State == nil {
+		return nil, refused(ReasonHistory, "the history of the bundle does not hold; run ritueel check history and read what it says")
+	}
+	st, err := personalstate.ReadFrom(view, insp)
+	var se *personalstate.Error
+	switch {
+	case errors.Is(err, personalstate.ErrNotPersonal):
+		return nil, refused(ReasonNotPersonal, "revoke of a key is built for a personal bundle only")
+	case errors.As(err, &se) && !se.ReadFault:
+		return nil, refused(ReasonKeyState, "the keys of the bundle cannot be judged: %s; ritueel status says more", jsonset.Escape(se.Reason))
+	case err != nil:
+		return nil, err
+	}
+	p := &revocation{st: st}
+	labels := make([]string, 0, len(st.MainKeys))
+	found := false
+	for _, k := range st.MainKeys {
+		labels = append(labels, k.Label)
+		if k.Label == in.Label {
+			p.key, found = k, true
+		}
+	}
+	switch {
+	case !st.SeveralKeys():
+		return nil, refused(ReasonNoBornKey, "the bundle holds no key that was born on a card")
+	case !found:
+		return nil, refused(ReasonNoBornKey, "the bundle holds no main key of that label; its keys are %s", strings.Join(labels, ", "))
+	case p.key.Role == personalstate.RoleAdopted:
+		return nil, refused(ReasonAdoptedKey, "key %s is the adopted key, and revoke ends a key that was born on a card only; the adopted key retires in another way, which is not built", p.key.Label)
+	case p.key.Revoked:
+		// the next steps are said again: a person may have lost the last words of the run that revoked it
+		now, err := in.Env.now()
+		if err != nil {
+			return nil, err
+		}
+		nextSteps(in.Env.Out, st, p.key, now)
+		return nil, refused(ReasonKeyRevoked, "key %s is revoked already", p.key.Label)
+	}
+	r, err := openpgp.ReadKeyRevocation(in.File)
+	switch {
+	case err != nil:
+		return nil, refused(ReasonRevocationFile, "the file of --material is not a revocation file of a key as a birth writes it: one armour block with one revocation, of at most %d bytes", openpgp.MaxSignatureFileBytes)
+	case r.Issuer() != p.key.Fingerprint:
+		return nil, refused(ReasonRevocationOtherKey, "the file of --material is a revocation of another key than key %s", p.key.Label)
+	case r.Reason() != in.Reason:
+		return nil, refused(ReasonRevocationReason, "the file of --material holds another reason than --reason %s says", in.Reason.Text)
+	}
+	if _, err := openpgp.MergeKeyRevocation(p.key.Certificate, r, in.Reason); err != nil {
+		return nil, refused(ReasonRevocationFile, "the revocation in the file of --material does not verify with key %s", p.key.Label)
+	}
+	if r.SHA256() != p.key.Revocations[in.Reason.Text] {
+		return nil, refused(ReasonRevocationNotOfBirth, "the file of --material is not the %s revocation that was made at the birth of key %s: its digest is not the one in the root.json of the key", in.Reason.Text, p.key.Label)
+	}
+	published := st.Published()
+	if published == nil || len(st.Sets) == 0 {
+		return nil, refused(ReasonNoBornKey, "the bundle holds no published key")
+	}
+	p.before = *published
+	present, err := presentSet(view, st)
+	if err != nil {
+		return nil, err
+	}
+	present.Change = MainKeyChange{Key: p.key.Fingerprint, Revocation: r, Reason: in.Reason, RevocationSHA256: p.key.Revocations[in.Reason.Text]}
+	if p.set, err = NextMainSet(*present); err != nil {
+		return nil, fmt.Errorf("revoke wrote nothing: %w", err)
+	}
+	i := slices.IndexFunc(st.MainKeys, func(k personalstate.MainKey) bool { return k.Fingerprint == p.set.Published })
+	if i < 0 {
+		return nil, fmt.Errorf("revoke wrote nothing: the new set has no published key of the bundle")
+	}
+	p.after = st.MainKeys[i]
+	stands, whole := folderStands(fsys, p.set)
+	switch other := "trust/" + left; {
+	case left != "" && other != p.set.Dir:
+		return nil, standsRefusal(fsys, st, *present, other, in.Label)
+	case stands && !whole:
+		return nil, standsRefusal(fsys, st, *present, p.set.Dir, in.Label)
+	}
+	p.stands = whole
+	return p, nil
+}
+
+// standsRefusal refuses a trust set that no record lists and that is not the set of this run. It says which revocation
+// the folder is of only when the folder holds, byte for byte, the set that this revocation makes of the present set.
+// It never asks to remove the folder: it may be the only copy of newer certificates.
+func standsRefusal(fsys fsx.FS, st *personalstate.State, present MainSetIn, dir, asked string) error {
+	const newest = "Check that this is the newest copy of the bundle: if another copy holds the record of this folder, use that copy. "
+	name := jsonset.EscapeExact(dir)
+	if k, reason, ok := revocationOfSet(fsys, st, present, dir); ok {
+		then := "then this command again"
+		if k.Label == asked {
+			then = "a key is revoked once, so this run is then not needed"
+		}
+		return refused(ReasonSetStands, "the folder %s is listed by no record. It holds the trust set that revoke of key %s as %s writes, and no record of it. "+
+			newest+"Else run ritueel revoke %s --reason %s --material FILE, with the %s revocation file of key %s, first; %s",
+			name, k.Label, reason.Text, k.Label, reason.Text, reason.Text, k.Label, then)
+	}
+	return refused(ReasonSetStands, "the folder %s is listed by no record, and this command cannot tell what wrote it. "+
+		"It may be of a revoke of another key or reason that stopped, or of a newer state of the bundle whose record is missing. "+
+		newest+"If a revoke stopped, run that one again first. Only when neither fits, move the folder out of the bundle, keep it, and run this command again", name)
+}
+
+// revocationOfSet is the born key and the reason whose revocation made the folder dir of the present set, when that is
+// sure: one certificate of the folder adds the revocation of the birth and nothing else, and the folder is the whole set
+// that this revocation makes.
+func revocationOfSet(fsys fsx.FS, st *personalstate.State, present MainSetIn, dir string) (personalstate.MainKey, openpgp.Reason, bool) {
+	for _, k := range st.MainKeys {
+		if k.Role == personalstate.RoleAdopted || k.Revoked {
+			continue
+		}
+		cert, err := fsx.ReadFile(fsys, dir+"/"+k.Fingerprint+personalset.CertificateExt)
+		if err != nil {
+			continue
+		}
+		r, err := openpgp.AddedKeyRevocation(k.Certificate, cert)
+		if err != nil || r.SHA256() != k.Revocations[r.Reason().Text] {
+			continue
+		}
+		present.Change = MainKeyChange{Key: k.Fingerprint, Revocation: r, Reason: r.Reason(), RevocationSHA256: r.SHA256()}
+		set, err := NextMainSet(present)
+		if err != nil || set.Dir != dir {
+			continue
+		}
+		if _, whole := folderStands(fsys, set); whole {
+			return k, r.Reason(), true
+		}
+	}
+	return personalstate.MainKey{}, openpgp.Reason{}, false
+}
+
+// unlistedSet is the folder name of the one trust set that no record lists, when the history fails on that folder and
+// on nothing else, and else "".
+func unlistedSet(r *history.Report) string {
+	name, unlisted := "", false
+	for _, f := range r.Failing() {
+		rest, ok := strings.CutPrefix(f.Path, "trust/")
+		n, _, inside := strings.Cut(rest, "/")
+		if !ok || (name != "" && n != name) {
+			return ""
+		}
+		name = n
+		unlisted = unlisted || !inside && f.Code == history.TrustSetUnlisted
+	}
+	if !unlisted {
+		return ""
+	}
+	return name
+}
+
+// hiddenSet is the bundle without the folder name of trust/. It is for reading only.
+type hiddenSet struct {
+	fsx.FS
+	name    string
+	inTrust bool
+}
+
+func (h hiddenSet) OpenDir(name string) (fsx.FS, error) {
+	switch {
+	case h.inTrust && name == h.name:
+		return nil, fs.ErrNotExist
+	case h.inTrust:
+		return h.FS.OpenDir(name)
+	}
+	sub, err := h.FS.OpenDir(name)
+	if err != nil || name != trustDir {
+		return sub, err
+	}
+	return hiddenSet{FS: sub, name: h.name, inTrust: true}, nil
+}
+
+func (h hiddenSet) ReadDir() ([]fs.DirEntry, error) {
+	ents, err := h.FS.ReadDir()
+	if !h.inTrust {
+		return ents, err
+	}
+	return slices.DeleteFunc(ents, func(e fs.DirEntry) bool { return e.Name() == h.name }), err
+}
+
+// presentSet reads the files of the newest trust set, with the digests of the record that lists it, and the main keys
+// as their root files name them. The history and the state held all of it already.
+func presentSet(fsys fsx.FS, st *personalstate.State) (*MainSetIn, error) {
+	last := st.Sets[len(st.Sets)-1]
+	raw, err := fsx.ReadFile(fsys, historyDir+"/"+last.Folder+"/"+files.RecordFile)
+	if err != nil {
+		return nil, err
+	}
+	rec, err := files.ReadRecord(raw)
+	if err != nil {
+		return nil, fmt.Errorf("the record of the newest trust set cannot be read: %w", err)
+	}
+	in := &MainSetIn{Dir: last.Dir, Sequence: last.Sequence, Files: map[string][]byte{}, Listed: map[string]string{},
+		Published: st.Published().Fingerprint, Next: st.Facts.NextSequence(), Closed: st.Facts.ClosedSequence}
+	for _, a := range rec.Artifacts {
+		name, ok := strings.CutPrefix(a.Path, last.Dir+"/")
+		if !ok {
+			continue
+		}
+		if in.Files[name], err = fsx.ReadFile(fsys, a.Path); err != nil {
+			return nil, err
+		}
+		in.Listed[name] = a.SHA256
+	}
+	for _, k := range st.MainKeys {
+		b, err := fsx.ReadFile(fsys, "roots/"+k.Label+"/root.json")
+		if err != nil {
+			return nil, err
+		}
+		root, err := files.ReadRootJSON(b)
+		if err != nil {
+			return nil, fmt.Errorf("the root file of key %s cannot be read: %w", k.Label, err)
+		}
+		key := personalset.MainKey{Label: k.Label, Fingerprint: k.Fingerprint, Adopted: root.Adopted, VouchedBy: root.VouchedBy}
+		if root.Vouches != nil {
+			key.VouchSHA256 = root.Vouches.OpenPGPSHA256
+		}
+		in.Keys = append(in.Keys, key)
+	}
+	return in, nil
+}
+
+// folderStands says whether the folder of the set stands, and whether it is whole: the files of the set and nothing
+// else, as a run that stopped before its record leaves it.
+func folderStands(fsys fsx.FS, set *MainSet) (stands, whole bool) {
+	if _, err := fsx.ReadDir(fsys, set.Dir); errors.Is(err, fs.ErrNotExist) {
+		return false, false
+	}
+	want := map[string][]byte{}
+	for _, f := range set.Files {
+		want[f.Path] = f.Data
+	}
+	found := 0
+	for _, dir := range []string{set.Dir, set.Dir + "/" + personalset.VouchesDir} {
+		ents, err := fsx.ReadDir(fsys, dir)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return true, false
+		}
+		for _, e := range ents {
+			path := dir + "/" + e.Name()
+			switch {
+			case dir == set.Dir && e.Name() == personalset.VouchesDir && e.IsDir():
+			case !e.Type().IsRegular() || want[path] == nil:
+				return true, false
+			default:
+				if b, err := fsx.ReadFile(fsys, path); err != nil || !bytes.Equal(b, want[path]) {
+					return true, false
+				}
+				found++
+			}
+		}
+	}
+	return true, found == len(set.Files)
+}
+
+func sameSetFile(a, b MainSetFile) bool { return a.Path == b.Path && a.SHA256 == b.SHA256 }
+
+// writeRevokedSet writes the set with its vouch files, whole or not at all.
+func writeRevokedSet(w *fsx.Writer, set *MainSet) error {
+	var top, vouches []fsx.NewFile
+	for _, f := range set.Files {
+		name := strings.TrimPrefix(f.Path, set.Dir+"/")
+		if v, ok := strings.CutPrefix(name, personalset.VouchesDir+"/"); ok {
+			vouches = append(vouches, fsx.NewFile{Name: v, Data: f.Data, Perm: fileMode})
+		} else {
+			top = append(top, fsx.NewFile{Name: name, Data: f.Data, Perm: fileMode})
+		}
+	}
+	return w.WriteSetWithFolder(set.Dir, top, personalset.VouchesDir, vouches)
+}
+
+// record is the record of the command, held to the reader of records before anything is written.
+func (p *revocation) record(name string, reason openpgp.Reason, transcript []byte, now, confirmed string) (*files.Record, []byte, error) {
+	rec := &files.Record{
+		Version: files.FormatVersion, Ceremony: name, Command: files.CommandRevoke, Outcome: files.OutcomeCompleted,
+		PrevRecordSHA256: p.st.Last, StartedAt: now, FinishedAt: confirmed, RanOn: RanOnWorkstation,
+		Confirmation:     &files.Confirmation{By: ConfirmedTyped, At: confirmed},
+		TranscriptSHA256: files.Digest(transcript),
+		TrustSequence:    p.st.Facts.NextSequence(),
+		Applied:          []any{map[string]any{"change": files.ChangeRevokeMainKey, "object": "openpgp/" + p.key.Label}},
+		Root:             &files.PlanRoot{Label: p.after.Label, Store: files.StorePIV, OpenPGP: p.after.Fingerprint, Test: p.st.Test},
+		Revokes: &files.RevokedKey{Label: p.key.Label, Fingerprint: p.key.Fingerprint, Reason: reason.Text,
+			RevocationSHA256: p.key.Revocations[reason.Text], BaseSet: p.st.SetDir, TrustSet: p.set.Dir},
+	}
+	for _, f := range p.set.Files {
+		rec.Artifacts = append(rec.Artifacts, files.FileRef{Path: f.Path, SHA256: f.SHA256})
+	}
+	data, err := rec.Canonical()
+	if err != nil {
+		return nil, nil, err
+	}
+	if _, err := files.ReadRecord(data); err != nil {
+		return nil, nil, err
+	}
+	return rec, data, nil
+}
+
+// describe says what the command would do, before the confirmation.
+func (p *revocation) describe(out *Console, reason openpgp.Reason) {
+	k := p.key
+	out.Err("revoke key %s, fingerprint %s, as %s", k.Label, k.Fingerprint, reason.Text)
+	if p.st.Test {
+		out.Err("this is a TEST key (TEST ONLY)")
+	}
+	switch {
+	case p.after.Revoked || p.after.Fingerprint == k.Fingerprint:
+		// there is no standby behind the key that is revoked, or the key that the set falls back to is revoked
+		out.Err("no standby can take over: no key that was born on a card will be published, and nothing can be bound under any")
+	case p.after.Fingerprint != p.before.Fingerprint:
+		out.Err("key %s, fingerprint %s, becomes the published key", p.after.Label, p.after.Fingerprint)
+	default:
+		out.Err("the published key stays key %s; key %s is a standby, and no standby will be left behind key %s", p.before.Label, k.Label, p.before.Label)
+	}
+	out.Err("what stops being valid, for programs that read the revocation:")
+	out.Err("  the certificate of key %s, and what key %s certified", k.Label, k.Label)
+	if reason == openpgp.Compromised {
+		out.Err("  every signature that key %s and its subkeys made, older ones too", k.Label)
+	}
+	for _, s := range k.Subkeys {
+		if !s.Revoked {
+			out.Err("  subkey %s (%s)", s.Fingerprint, strings.Join(s.Capabilities, ", "))
+		}
+	}
+	for _, d := range k.Delegations {
+		out.Err("  the binding of %s under key %s", jsonset.Escape(d), k.Label)
+	}
+	out.Err("this command publishes nothing: it writes the bundle only")
+	if reason == openpgp.Superseded {
+		for _, w := range SupersededWarning {
+			out.Err("%s", w)
+		}
+	}
+}
+
+// finish checks the history after the record, and says the last words.
+func (p *revocation) finish(ctx context.Context, in RevokeIn, done *RevokeDone) error {
+	out := in.Env.Out
+	rep, err := history.Check(ctx, in.Writer.FS)
+	if err != nil {
+		return fmt.Errorf("the record is written, and the history could not be checked after it: %w", err)
+	}
+	if !rep.Clean() || len(rep.Ends) != 1 || rep.Ends[0] != done.RecordSHA256 {
+		return errors.New("the record is written, and the check of the history refuses the bundle or does not end at it: run ritueel check history and read what it says")
+	}
+	st, err := personalstate.Read(ctx, in.Writer.FS)
+	if err != nil {
+		return fmt.Errorf("the record is written, and the keys could not be read after it: %w", err)
+	}
+	now, err := in.Env.now()
+	if err != nil {
+		return err
+	}
+	out.Err("the record is %s, digest %s", done.RecordPath, done.RecordSHA256)
+	out.Err("key %s is revoked (%s)", p.key.Label, in.Reason.Text)
+	i := slices.IndexFunc(st.MainKeys, func(k personalstate.MainKey) bool { return k.Fingerprint == p.key.Fingerprint })
+	if i < 0 {
+		return errors.New("the record is written, and the keys after it do not hold the revoked key: run ritueel status")
+	}
+	nextSteps(out, st, st.MainKeys[i], now)
+	out.Out("%s", rep.EndLine())
+	return nil
+}
+
+// nextSteps says what the person does after the revocation of the born key k, in order. It is said after the record, and
+// again by a run for a key that is revoked already.
+func nextSteps(out *Console, st *personalstate.State, k personalstate.MainKey, now time.Time) {
+	due, published := st.DueUnderPublished(now), st.Published()
+	out.Err("next steps, in this order:")
+	out.Err("1. publish by hand, from %s:", st.SetDir)
+	out.Err("  %s%s (key %s, with its revocation)", k.Fingerprint, personalset.ArmouredExt, k.Label)
+	if due != nil {
+		out.Err("  %s%s (key %s, the published key)", published.Fingerprint, personalset.ArmouredExt, published.Label)
+	}
+	out.Err("2. run ritueel status, which shows what is due")
+	if due == nil {
+		out.Err("no key that was born on a card is published now: nothing can be bound under any of them")
+		out.Err("no new standby can be made: the published key would have to certify it")
+		a := st.Adopted()
+		switch {
+		case a.Revoked || (a.HasEnd && !a.End.After(now)):
+			out.Err("the adopted key %s is revoked or has ended too", a.Label)
+		default:
+			until := "has no end date"
+			if a.HasEnd {
+				until = "ends on " + a.End.UTC().Format(time.DateOnly)
+			}
+			out.Err("what is left: the adopted key %s, fingerprint %s, which %s; this command changes nothing of it", a.Label, a.Fingerprint, until)
+		}
+	} else {
+		out.Err("the published key is key %s, fingerprint %s", published.Label, published.Fingerprint)
+		if len(due.Capabilities) > 0 || due.Encryption || len(due.Delegations) > 0 {
+			takenOver := k.Role == personalstate.RoleFormer
+			if takenOver {
+				out.Err("3. make the daily keys, the delegations and the encryption key under key %s, again where key %s had them", published.Label, k.Label)
+			} else {
+				out.Err("3. make what is due under key %s", published.Label)
+			}
+			if len(due.Capabilities) > 0 {
+				out.Err("  due under key %s: a live subkey to %s", due.Label, strings.Join(due.Capabilities, ", "))
+			}
+			for _, d := range due.Delegations {
+				out.Err("  to bind again, under a new name: %s", jsonset.Escape(d))
+			}
+			if takenOver {
+				out.Err("  ritueel does not do this after a takeover yet: see \"When the published primary is lost\" on the Personal OpenPGP page of the documentation")
+			}
+		}
+		if due.Standby {
+			out.Err("due: a new standby key behind key %s", due.Label)
+		}
+	}
+	// a standby that never took over has no day-to-day cards
+	if k.Role != personalstate.RoleStandby || k.TookOver {
+		out.Err("the day-to-day cards of key %s are old now: ritueel writes them no more; keep them to read old mail", k.Label)
+	}
+	out.Err("delete the working copy of the revocation file that you gave; keep the stored copies of the revocation files")
+}

@@ -37,14 +37,14 @@ These names and flags are proposed, awaiting the maintainer: the template names 
 ritueel also prints the end of the history after every ceremony.
 
 :::note[Proposed]
-Two more lines are proposed and are not rules. `revoke` could stop a ceremony that runs on the same machine, or wait for it, and could leave a ceremony record like any ceremony ([#141](https://github.com/truvity/ritueel/issues/141)). An adoption could leave a ceremony record, and could be a plan of its own that is applied before the plan that makes keys ([#144](https://github.com/truvity/ritueel/issues/144)).
+Two more lines are proposed and are not rules. `revoke` could stop a ceremony that runs on the same machine, or wait for it, and could leave a ceremony record like any ceremony ([#141](https://github.com/truvity/ritueel/issues/141)). The [built form for a person's key](#revoke-for-a-persons-key) leaves a ceremony record already. An adoption could leave a ceremony record, and could be a plan of its own that is applied before the plan that makes keys ([#144](https://github.com/truvity/ritueel/issues/144)).
 :::
 
 *The age limit and `--only`.* A scheduled run needs a guard that a plan made long ago, or a change added last week, is not signed without a look. Two ideas are proposed: an age limit of a plan, and a flag `--only OBJECT...` that a script must pass to confirm, and that narrows the plan to those objects. Neither is decided. No number and no spelling is fixed ([#142](https://github.com/truvity/ritueel/issues/142), [#143](https://github.com/truvity/ritueel/issues/143)).
 
 ### `revoke` for a person's key
 
-Nothing of this is built or switched on yet. A person whose daily keys are under a [published primary](/reference/personal-openpgp/#stage-two-primaries-born-on-root-cards) has two uses for `revoke`:
+The first form below is built for a person's key born on a card, and switched off in releases: there `revoke` is no command yet. The form with `--card`, and a company's root, are not built. A person whose daily keys are under a [published primary](/reference/personal-openpgp/#stage-two-primaries-born-on-root-cards) has two uses for `revoke`:
 
 | Form | For | Needs |
 |---|---|---|
@@ -52,6 +52,16 @@ Nothing of this is built or switched on yet. A person whose daily keys are under
 | `ritueel revoke --card CARD --reason REASON` | A lost day-to-day card. `CARD` names it. The primary that bound its subkeys revokes them. | For a new card, the published primary's root card. For an [old card](/reference/cards/#the-cards-of-a-person-after-the-birth), the adopted key's file. |
 
 `REASON` is `compromised` or `superseded`. For a primary on a card that is lost, broken or stolen, use `compromised` ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rule 13). `revoke` still takes the `superseded` file and warns you. It shows what stops being valid and asks for a typed confirmation before it writes anything.
+
+The first form, as built:
+
+- **Checks before anything is written.** The history holds and no attempt is open (else [`close`](/reference/cli/#commands) it first). `FILE` is one armour block with one revocation, as a birth writes it, of at most 8 KiB. It is a revocation of the key with that label, it holds the reason of `--reason`, it verifies with that key, and its digest is the one that `root.json` holds from the birth. The key is not revoked, and it is not the adopted key.
+- **Confirmation.** The first 8 characters of the fingerprint of the key, typed at a terminal. There is no `--confirm`.
+- **What it writes.** The next trust set, then a [ceremony record](/reference/ceremony-record/). Nothing is published. It opens no card and no key file and asks for no passphrase and no PIN. Neither the file's name nor its content is printed or recorded.
+- **After a stop.** The trust set is written whole or not at all. Run the same command again: it writes the set, or takes the whole set that stands, and writes the record. A temporary folder that a cut write left in `trust/` is a notice of `check history` and stops nothing.
+- **A set that no record lists.** A run that is not the one that wrote it refuses (`set-stands`). Check first that this is the newest copy of the bundle. If the folder holds, byte for byte, what `revoke` of another key or reason writes, the refusal names that command: run it first. If not, the refusal says that it cannot tell what wrote the folder. The folder may be the only copy of newer certificates: keep it. Only when nothing else fits, move it out of the bundle.
+- **After the record.** The command prints the next steps: publish the named `.asc` files, then run `ritueel status`, then make the daily keys, delegations and encryption key under the published key. The last of these is [not built yet](/reference/personal-openpgp/#when-the-published-primary-is-lost). A run for a key that is revoked already prints the same steps and refuses.
+- **Exit codes.** 0 done. 2 a usage error. 5 not confirmed. 3 a refusal, with nothing written: `history`, `attempt-open`, `not-personal`, `key-state`, `no-born-key`, `adopted-key`, `key-revoked`, `revocation-file`, `revocation-other-key`, `revocation-reason`, `revocation-not-of-birth`, `set-stands` and `bundle-changed`. 1 a failure; the line says what is written.
 
 ### Earlier names
 

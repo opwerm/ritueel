@@ -37,8 +37,10 @@ The name of an `apply` has no suffix. Two ceremonies of one second meet on one n
 
 Two commands leave a ceremony folder: `apply`, with the plan, and `close`, with a closing record (0005 rules 10 and 13). The folder of a closing record is `<time>-close-<8 characters of the attempt digest>`, where `<time>` is the time part of the name of the closed ceremony, so that an attempt can be closed once only; the time of the close is in `finished_at` and `confirmation.at`. It holds two files, `transcript.txt` and `record.json`: it has no plan, no attempt and no journal. `join` leaves none: it adds the ceremony folders of another copy as they are (0006 rules 35 and 36).
 
+`revoke` of [a person's primary born on a card](/reference/cli/#revoke-for-a-persons-key), built and switched off in releases, leaves a ceremony folder with a transcript and a record, and prints the end of the history. The record has the command `revoke`, one change `revoke-main-key`, the member `revokes`, and lists the files of the trust set that it writes.
+
 :::note[Proposed]
-Whether `revoke` leaves a ceremony folder, a ceremony record and a printed end of the history is not decided ([#141](https://github.com/truvity/ritueel/issues/141)); it reads no plan. If it leaves no ceremony record, no ceremony record lists the trust set that it writes, and [the hash chain](/reference/ceremony-record/#the-hash-chain) check for such a trust set would report it.
+For every other `revoke`, whether it leaves a ceremony folder, a ceremony record and a printed end of the history is not decided ([#141](https://github.com/truvity/ritueel/issues/141)); it reads no plan. If it leaves no ceremony record, no ceremony record lists the trust set that it writes, and [the hash chain](/reference/ceremony-record/#the-hash-chain) check for such a trust set would report it.
 :::
 
 The adoption of a card leaves a ceremony record ([record 0003](../decisions/0003-root-cards.md), rule 15), and so does [the set-up of its Admin PIN](#the-plan-of-a-card-set-up). The set-up is built; the adoption of a card is not.
