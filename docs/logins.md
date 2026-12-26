@@ -25,7 +25,7 @@ No ritueel tool is needed for your own logins. This page gives you advice instea
 
 ---
 
-**ritueel: a command-line program for root keys. Design phase, no release yet.**
+**ritueel: a command-line program for root keys. In test, no release yet.**
 
 **[Read how passkeys work](learn/how-passkeys-work.md)**
 
