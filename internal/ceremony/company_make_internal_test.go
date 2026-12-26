@@ -24,6 +24,7 @@ import (
 	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/rootcard"
 	"ritueel.id/ritueel/internal/rootcard/rootcardtest"
+	"ritueel.id/ritueel/internal/rootlist"
 	"ritueel.id/ritueel/internal/verifier"
 )
 
@@ -60,7 +61,7 @@ func cmNew(t *testing.T, test, recovery bool) *cmKit {
 	k := &cmKit{keys: map[CompanyKey]crypto.Signer{}}
 	k.in = CompanyMakeIn{
 		Name: "Example Co", Address: "release@example.com", Test: test, Time: time.Date(2027, 1, 31, 10, 0, 0, 0, time.UTC),
-		Labels: cmLabels, Serials: map[string]*big.Int{}, Attested: map[CompanyKey][]byte{}, Recovery: map[string][]byte{},
+		Sequence: 1, Labels: cmLabels, Serials: map[string]*big.Int{}, Attested: map[CompanyKey][]byte{}, Recovery: map[string][]byte{},
 	}
 	for i, l := range cmLabels {
 		k.in.Serials[l] = new(big.Int).Lsh(big.NewInt(int64(i)+5), 100)
@@ -119,7 +120,7 @@ func cmFile(t *testing.T, files []CompanyFile, suffix string) []byte {
 
 func TestCompanyPlanListsElevenSignatures(t *testing.T) {
 	var got []string
-	for _, s := range PlanCompanySignatures(cmLabels) {
+	for _, s := range PlanCompanySignatures(cmLabels, 1) {
 		got = append(got, fmt.Sprintf("%d %s %s %s %s", s.N, s.Label, s.Purpose, s.Kind, s.Reason))
 	}
 	want := []string{
@@ -138,7 +139,7 @@ func TestCompanyArtifactsAreMadeAndOpenSSLReadsTheRoots(t *testing.T) {
 	for _, test := range []bool{true, false} {
 		k := cmNew(t, test, true)
 		made := k.make(t)
-		if !slices.Equal(k.done, PlanCompanySignatures(cmLabels)) {
+		if !slices.Equal(k.done, PlanCompanySignatures(cmLabels, 1)) {
 			t.Fatal("not the signatures of the plan", k.done)
 		}
 		if len(made.Files) != 6 || len(made.Outside) != 6 || !strings.HasPrefix(made.SetDir, "trust/1-") {
@@ -170,6 +171,52 @@ func TestCompanyArtifactsAreMadeAndOpenSSLReadsTheRoots(t *testing.T) {
 	k := cmNew(t, true, false)
 	if made := k.make(t); len(made.Files) != 4 {
 		t.Fatal(len(made.Files))
+	}
+}
+
+// The first trusted list may stand at a later number, after sets that no host trusts, and names the record before
+// it. At number 1 it may name one too. The judge reads each with the host's reader.
+func TestCompanyFirstListAtANumberAndAfterARecord(t *testing.T) {
+	anchor := digestHex([]byte("the last record"))
+	for _, c := range []struct {
+		sequence int64
+		anchor   string
+	}{{1, anchor}, {3, anchor}} {
+		k := cmNew(t, true, true)
+		k.in.Sequence, k.in.LastRecordSHA256 = c.sequence, c.anchor
+		made := k.make(t)
+		if !slices.Equal(k.done, PlanCompanySignatures(cmLabels, c.sequence)) || !strings.HasPrefix(made.SetDir, fmt.Sprintf("trust/%d-", c.sequence)) {
+			t.Fatal(made.SetDir, k.done)
+		}
+		list, err := rootlist.ParseList(cmFile(t, made.Files, "root-list.json"))
+		if err != nil || list.Sequence != c.sequence || list.LastRecordSHA256 != c.anchor {
+			t.Fatal(list, err)
+		}
+		if !bytes.HasPrefix(cmFile(t, made.Files, "ca-bundle.pem"), fmt.Appendf(nil, "# trust-sequence: %d\n", c.sequence)) {
+			t.Fatal("the CA bundle has another number")
+		}
+	}
+}
+
+func TestCompanyRefusesANumberAndADigestThatAreNone(t *testing.T) {
+	anchor := digestHex([]byte("the last record"))
+	for name, c := range map[string]struct {
+		sequence int64
+		anchor   string
+		want     string
+	}{
+		"number 0":                   {0, "", "below 1"},
+		"a number below 0":           {-1, anchor, "below 1"},
+		"number 2 with no record":    {2, "", "missing after sequence 1"},
+		"a short digest at number 1": {1, anchor[1:], "not one"},
+		"a digest in upper case":     {2, strings.ToUpper(anchor), "not one"},
+	} {
+		k := cmNew(t, true, false)
+		k.in.Sequence, k.in.LastRecordSHA256 = c.sequence, c.anchor
+		k.refused(t, c.want)
+		if len(k.asked) != 0 {
+			t.Error(name, "a signer was asked for")
+		}
 	}
 }
 
@@ -297,6 +344,8 @@ func TestCompanyJudgeHoldsTheFilesToTheInput(t *testing.T) {
 		"not a test root":  func(in *CompanyMakeIn) { in.Test = false },
 		"other keys":       func(in *CompanyMakeIn) { in.Attested = other.in.Attested },
 		"no recovery keys": func(in *CompanyMakeIn) { in.Recovery = nil },
+		"another sequence": func(in *CompanyMakeIn) { in.Sequence = 2 },
+		"another record":   func(in *CompanyMakeIn) { in.LastRecordSHA256 = digestHex([]byte("x")) },
 	} {
 		in := k.in
 		change(&in)

@@ -63,7 +63,7 @@ type List struct {
 	SignedAt, ExpiresAt time.Time
 	// Roots are the active root keys, in the order of the file; there is at least one.
 	Roots []Root
-	// LastRecordSHA256 is empty in the first list.
+	// LastRecordSHA256 is empty when no ceremony record came before the list.
 	LastRecordSHA256 string
 	// Removals are the entries of the member removals, in the order of the file; none when the
 	// member is absent.

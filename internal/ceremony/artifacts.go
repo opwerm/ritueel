@@ -569,7 +569,7 @@ func checkListSignature(listJWS []byte, w RootListWant) error {
 }
 
 // CheckCABundle judges ca-bundle.pem against the accepted list with rootlist.VerifyCABundle,
-// and walks it with encoding/pem: the first line is "# trust-sequence: 1", and the certificates are
+// and walks it with encoding/pem: the first line is "# trust-sequence: " and the number of the list, and the certificates are
 // the ones of the root certificates, in the order of the list, byte for byte. The error is an [*ArtifactError].
 func CheckCABundle(bundle []byte, list *rootlist.List, w RootListWant) error {
 	const art = "ca-bundle.pem"
@@ -580,9 +580,9 @@ func CheckCABundle(bundle []byte, list *rootlist.List, w RootListWant) error {
 	if v := rootlist.VerifyCABundle(bundle, list); !v.Accepted {
 		return bad("verdict", "the reader of the CA bundle refuses it: %s", v.Detail)
 	}
-	body, ok := bytes.CutPrefix(bundle, []byte("# trust-sequence: 1\n"))
+	body, ok := bytes.CutPrefix(bundle, fmt.Appendf(nil, "# trust-sequence: %d\n", list.Sequence))
 	if !ok {
-		return bad("first line", "is not the trust sequence line of the first set")
+		return bad("first line", "is not the trust sequence line of the list")
 	}
 	for i := range w.Certificates {
 		blk, rest := pem.Decode(body)

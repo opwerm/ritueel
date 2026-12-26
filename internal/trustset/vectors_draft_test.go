@@ -109,6 +109,7 @@ func vectorInput(t testing.TB, m *vectorManifest, id, previousID string, deps []
 			}
 		}
 	}
+	in.First = previousID == ""
 	if previousID != "" {
 		prevData, prev := vectorList(t, m, previousID)
 		in.Previous = prevData

@@ -33,7 +33,7 @@ func newIFixture(t *testing.T) *iFixture {
 	roots := []Root{{Label: "A", X509SPKISHA256: f.a.pin}, {Label: "B", X509SPKISHA256: f.b.pin}}
 	certs := map[string][]byte{"A": f.a.cert.Raw, "B": f.b.cert.Raw}
 	var err error
-	f.first, err = NewDraft(Input{Sequence: 1, SignedAt: iAt, Roots: roots, Certificates: certs})
+	f.first, err = NewDraft(Input{Sequence: 1, First: true, SignedAt: iAt, Roots: roots, Certificates: certs})
 	if err != nil {
 		t.Fatal(err)
 	}

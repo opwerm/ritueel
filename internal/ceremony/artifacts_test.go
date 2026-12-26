@@ -694,7 +694,7 @@ func TestTheFirstListNeedsOneOfTheTwoKeysAndAsksNoKeyForTwo(t *testing.T) {
 		roots = append(roots, trustset.Root{Label: k.Label, X509SPKISHA256: k.Pin})
 		certs[k.Label] = k.Cert.DER
 	}
-	d, err := trustset.NewDraft(trustset.Input{Sequence: 1, SignedAt: pfClock, Roots: roots, Certificates: certs})
+	d, err := trustset.NewDraft(trustset.Input{Sequence: 1, First: true, SignedAt: pfClock, Roots: roots, Certificates: certs})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,0 +1,305 @@
+package files
+
+import (
+	"slices"
+	"strings"
+
+	"ritueel.id/ritueel/internal/keystore/port"
+	"ritueel.id/ritueel/internal/strictjson"
+	"ritueel.id/ritueel/internal/wanted"
+)
+
+// The birth of a company's root on two root cards (record 0003, rules 3 and 31): the ceremony that makes the keys of two
+// labels on the cards, in one row of each. All of it is read only with [wanted.CardBornKeys]. The attempt of such a plan
+// is held by [CheckBirthAttempt], and the steps and the half-born key are those of the birth of main keys.
+
+const (
+	// ChangeMakeCompanyKey is the change of the birth of the keys of one label. Its object is the label. A plan and a
+	// record of a birth hold one for each of the two labels, in the order of the labels, and no other change.
+	ChangeMakeCompanyKey = "make-company-key"
+
+	// StepProveRecoveryKey is the last step on a card with a backup recovery key: the run proves that the key agrees.
+	StepProveRecoveryKey = "prove-recovery-key"
+	// PurposeRecoveryProven is the purpose of the line of the journal of births that says that the recovery key was
+	// proven. Its digest and place are those of the line of the key.
+	PurposeRecoveryProven = "recovery-proven"
+
+	// CompanyRowEmpty is what a plan says the row of the keys must be.
+	CompanyRowEmpty = "empty"
+	// CompanyManagementAnswered is what a plan says of the management key of a card: it is proven, and it comes from
+	// the answer to the request for card secrets.
+	CompanyManagementAnswered = "from-answer"
+
+	// companyFirstRow is the first row of a company: row 2 is that of an adoption, so it is another bundle's.
+	companyFirstRow = 3
+	// companyRequestPrefix starts the name of the folder of the request for a card's secrets.
+	companyRequestPrefix = "card-secrets-"
+)
+
+// companyReasons are the revocations that are made for each key of a company at its birth (record 0007, rule 21).
+var companyReasons = []string{ReasonCompromised, ReasonSuperseded}
+
+// CompanyBirthPlan is the member company_birth of a plan. It holds no secret.
+type CompanyBirthPlan struct {
+	// Keys are the two labels of the birth, in order.
+	Keys []CompanyKeyPlan `json:"keys"`
+	// Reasons are the reasons of the revocations that are made for each label.
+	Reasons []string `json:"reasons"`
+	// Writes are the files that the run writes into the bundle; a "*" stands for what the birth gives.
+	Writes []string `json:"writes"`
+	// OutsideFiles are the names of the files that go to a folder apart. A plan names no folder.
+	OutsideFiles []string `json:"outside_files"`
+	// LeftBehind are the keys that closed births may have left on cards that the settings name no more.
+	LeftBehind []LeftBehindKey `json:"left_behind,omitempty"`
+}
+
+// CompanyKeyPlan is what is born on the card of one label.
+type CompanyKeyPlan struct {
+	Label string `json:"label"`
+	// Card is the name of the card file, Serial the serial of the card and Row the row of the keys.
+	Card   string       `json:"card"`
+	Serial string       `json:"serial"`
+	Row    int64        `json:"row"`
+	Slots  CompanySlots `json:"slots"`
+	// CertificateSerial is the serial of the root certificate, in hexadecimal.
+	CertificateSerial string          `json:"certificate_serial"`
+	Needs             CompanyKeyNeeds `json:"needs"`
+	// CardSteps are the steps on the card before its signatures that need the management key or a proof, in order.
+	CardSteps []string `json:"card_steps"`
+	// Answer is the answer with the secrets of the card, and Request the request that it answers.
+	Answer  FileRef `json:"answer"`
+	Request FileRef `json:"request"`
+	// HalfBorn are the keys that closed births may have left in the row, and are deleted first.
+	HalfBorn *CompanyHalfBorn `json:"half_born,omitempty"`
+}
+
+// CompanySlots are the slots of the keys of one label, by purpose (a member name holds no hyphen, so the purposes are
+// written with an underscore). A bundle without backup recovery keys leaves the third out.
+type CompanySlots struct {
+	X509Root       string `json:"x509_root"`
+	OpenPGPPrimary string `json:"openpgp_primary"`
+	BackupRecovery string `json:"backup_recovery,omitempty"`
+}
+
+// CompanyHalfBorn are the half-born keys of one row, by the purpose of the slot.
+type CompanyHalfBorn struct {
+	X509Root       *HalfBornKey `json:"x509_root,omitempty"`
+	OpenPGPPrimary *HalfBornKey `json:"openpgp_primary,omitempty"`
+	BackupRecovery *HalfBornKey `json:"backup_recovery,omitempty"`
+}
+
+// keys are the keys that are there, in the order of the slots.
+func (h *CompanyHalfBorn) keys() []*HalfBornKey {
+	if h == nil {
+		return nil
+	}
+	return slices.DeleteFunc([]*HalfBornKey{h.X509Root, h.OpenPGPPrimary, h.BackupRecovery}, func(k *HalfBornKey) bool { return k == nil })
+}
+
+// CompanyKeyNeeds is what the card must be before anything is changed.
+type CompanyKeyNeeds struct {
+	PINTries      int64  `json:"pin_tries"`
+	PIN           string `json:"pin"`
+	Firmware      string `json:"firmware"`
+	Row           string `json:"row"`
+	ManagementKey string `json:"management_key"`
+}
+
+// NeedsOfCompanyKey is what a card of a company's birth must be.
+func NeedsOfCompanyKey() CompanyKeyNeeds {
+	return CompanyKeyNeeds{PINTries: MainKeyPINTries, PIN: RootCardPINNotFactory, Firmware: RootCardFirmware, Row: CompanyRowEmpty,
+		ManagementKey: CompanyManagementAnswered}
+}
+
+// StepsOfCompanyKey are the steps on one card of a company's birth, in order: the proof of the management key, a delete
+// for each half-born key, the placeholder and the key of each slot, and the proof of the recovery key.
+func StepsOfCompanyKey(deletes int, recovery bool) []string {
+	steps := []string{StepCheckManagementKey}
+	for range deletes {
+		steps = append(steps, StepDeleteHalfBorn)
+	}
+	keys := 2
+	if recovery {
+		keys = 3
+	}
+	for range keys {
+		steps = append(steps, StepWritePlaceholder, StepMakeKey)
+	}
+	if recovery {
+		steps = append(steps, StepProveRecoveryKey)
+	}
+	return steps
+}
+
+// CompanyKeyLabels reads a list that is exactly the changes of a company's birth and returns its two labels.
+func CompanyKeyLabels(changes []any) (labels []string, ok bool) {
+	if len(changes) != 2 {
+		return nil, false
+	}
+	for _, c := range changes {
+		object, ok := oneChange([]any{c}, ChangeMakeCompanyKey)
+		if !ok || (checker{}).label("applies", object) != nil {
+			return nil, false
+		}
+		labels = append(labels, object)
+	}
+	return labels, labels[0] < labels[1]
+}
+
+// refuseCompanyBirthOff refuses a member company_birth while the switch is off, with the words of a member that no
+// version knows.
+func refuseCompanyBirthOff(present bool) error {
+	if !present || wanted.CardBornKeys() {
+		return nil
+	}
+	return strictjson.Unmarshal([]byte(`{"company_birth":{}}`), &struct{}{}, strictjson.Options{MaxBytes: strictjson.DefaultMaxBytes})
+}
+
+// companyPlan checks the plan of a company's birth.
+func (c checker) companyPlan(data []byte, p *Plan) error {
+	b := p.CompanyBirth
+	if b == nil {
+		return c.missing("company_birth")
+	}
+	labels, ok := CompanyKeyLabels(p.Applies)
+	if !ok || !slices.EqualFunc(b.Keys, labels, func(k CompanyKeyPlan, label string) bool { return k.Label == label }) {
+		return formatError(c.what, "applies", "a plan with company_birth applies the change %s of each of its two labels, in order, and no other", ChangeMakeCompanyKey)
+	}
+	if p.TrustSequence == nil || *p.TrustSequence < 1 {
+		return c.missing("trust_sequence")
+	}
+	if err := c.refuseMembers(data, "is absent in the plan of a company's birth", "root", "root_reason", "requests", "adoption", "bindings",
+		"card_setup", "encryption_key", "card_load", "card_adoption", "card_secrets_answer", "main_key_birth"); err != nil {
+		return err
+	}
+	if !slices.Equal(b.Reasons, companyReasons) {
+		return formatError(c.what, "company_birth.reasons", "is not compromised and superseded")
+	}
+	for _, k := range b.Keys {
+		if err := c.companyKey(k); err != nil {
+			return err
+		}
+	}
+	a, z := b.Keys[0], b.Keys[1]
+	switch {
+	case a.Card == z.Card || a.Serial == z.Serial:
+		return formatError(c.what, "company_birth.keys", "names one card for both labels")
+	case a.CertificateSerial == z.CertificateSerial:
+		return formatError(c.what, "company_birth.keys", "gives the two certificates one serial")
+	case (a.Slots.BackupRecovery == "") != (z.Slots.BackupRecovery == ""):
+		return formatError(c.what, "company_birth.keys", "has a recovery key for one label and none for the other")
+	}
+	return nil
+}
+
+// companyKey checks what a plan says of one label.
+func (c checker) companyKey(k CompanyKeyPlan) error {
+	const at = "company_birth.keys."
+	switch {
+	case wanted.ValidName(k.Card) != nil:
+		return formatError(c.what, at+"card", "is not the name of a card file")
+	case k.Serial == "" || k.Serial == "0" || wanted.SerialKey(k.Serial) != k.Serial:
+		return formatError(c.what, at+"serial", "is not a serial of 1 to %d digits without leading zeros, other than 0", wanted.MaxSerialDigits)
+	case k.Row < companyFirstRow || k.Row > lastKeyRow:
+		return formatError(c.what, at+"row", "is not a row from %d to %d: row 2 is that of an adoption", companyFirstRow, lastKeyRow)
+	}
+	row := RootCardSlots(k.Row)
+	switch {
+	case k.Slots.X509Root != row[0] || k.Slots.OpenPGPPrimary != row[1] || k.Slots.BackupRecovery != "" && k.Slots.BackupRecovery != row[3]:
+		return formatError(c.what, at+"slots", "are not the slots of the row for these purposes")
+	case k.CertificateSerial == "" || len(k.CertificateSerial) > 40 || k.CertificateSerial[0] == '0' || strings.Trim(k.CertificateSerial, "0123456789abcdef") != "":
+		return formatError(c.what, at+"certificate_serial", "is not a serial of 1 to 40 lower-case hexadecimal digits without leading zeros")
+	case k.Needs != NeedsOfCompanyKey():
+		return formatError(c.what, at+"needs", "is not what a card of a company's birth needs")
+	case !slices.Equal(k.CardSteps, StepsOfCompanyKey(len(k.HalfBorn.keys()), k.Slots.BackupRecovery != "")):
+		return formatError(c.what, at+"card_steps", "are not the steps of these keys")
+	}
+	for _, h := range k.HalfBorn.keys() {
+		for _, err := range []error{
+			c.name(at+"half_born.ceremony", h.Ceremony, true),
+			c.label(at+"half_born.label", h.Label),
+			c.digest(at+"half_born.public_key_sha256", h.PublicKeySHA256, false),
+		} {
+			if err != nil {
+				return err
+			}
+		}
+	}
+	request, answer, err := CardSecretsRequestPaths(companyRequestPrefix + k.Card)
+	if err != nil || k.Request.Path != request || k.Answer.Path != answer {
+		return formatError(c.what, at+"answer", "and request are not the files of the request for the secrets of the card")
+	}
+	if err := c.digest(at+"answer.sha256", k.Answer.SHA256, true); err != nil {
+		return err
+	}
+	return c.digest(at+"request.sha256", k.Request.SHA256, true)
+}
+
+// companyRecovery is the public file of the recovery key of a label.
+func companyRecovery(label string) string { return "roots/" + label + "/recovery.pub.pem" }
+
+func lists(artifacts []FileRef, path string) bool {
+	return slices.ContainsFunc(artifacts, func(a FileRef) bool { return a.Path == path })
+}
+
+// companyRecord holds a record with the change of a company's birth to its form.
+func (c checker) companyRecord(data []byte, r *Record) error {
+	if !holdsChange(r.Applied, ChangeMakeCompanyKey) {
+		return nil
+	}
+	labels, ok := CompanyKeyLabels(r.Applied)
+	if !ok || r.Command != CommandApply || r.Outcome != OutcomeCompleted {
+		return formatError(c.what, "applied", "a company's birth is the change %s of two labels, in order, in a record of an apply that was completed", ChangeMakeCompanyKey)
+	}
+	var roots []string
+	for _, a := range r.Artifacts {
+		if parts := strings.Split(a.Path, "/"); len(parts) == 3 && parts[0] == "roots" && parts[2] == RootJSONFile {
+			roots = append(roots, parts[1])
+		}
+	}
+	slices.Sort(roots)
+	switch {
+	case !slices.Equal(roots, labels):
+		return formatError(c.what, "artifacts", "a company's birth lists the root.json of each of its labels and no other root.json")
+	case lists(r.Artifacts, companyRecovery(labels[0])) != lists(r.Artifacts, companyRecovery(labels[1])):
+		return formatError(c.what, "artifacts", "lists the recovery file of one label and not that of the other")
+	case r.TrustSequence < 1:
+		return c.missing("trust_sequence")
+	case r.BirthsSHA256 == "":
+		return c.missing("births_sha256")
+	case r.SignaturesSHA256 == "":
+		return c.missing("signatures_sha256")
+	}
+	return c.refuseMembers(data, "is absent in the record of a company's birth",
+		"root", "root_reason", "requests", "card_adoption", "card_secrets_answer", "overlap_until")
+}
+
+// CheckCompanyProven holds the record of a company's birth with recovery keys to the journal of births: each label has
+// the line of its recovery key and, after it, the line that says that this key was proven. A record of another kind is
+// not judged.
+func CheckCompanyProven(r *Record, births []*BirthLine) error {
+	labels, ok := CompanyKeyLabels(r.Applied)
+	if !wanted.CardBornKeys() || !ok {
+		return nil
+	}
+	for _, label := range labels {
+		var key *BirthLine
+		proven := false
+		for _, l := range births {
+			switch {
+			case l.Label != label:
+			case l.Purpose == port.PurposeBackupRecovery:
+				key = l
+			case l.Purpose == PurposeRecoveryProven:
+				proven = key != nil && l.PublicKeySHA256 == key.PublicKeySHA256 && l.Place == key.Place
+			}
+		}
+		switch listed := lists(r.Artifacts, companyRecovery(label)); {
+		case listed && !proven:
+			return formatError("ceremony record", "births_sha256", "the journal does not say that the recovery key of %s was made and then proven", label)
+		case !listed && key != nil:
+			return formatError("ceremony record", "artifacts", "does not list the recovery file of %s, and the journal has its key", label)
+		}
+	}
+	return nil
+}

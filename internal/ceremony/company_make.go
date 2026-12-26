@@ -16,6 +16,7 @@ import (
 
 	"github.com/ProtonMail/go-crypto/openpgp/armor"
 
+	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/keystore/port"
 	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/pki"
@@ -38,8 +39,8 @@ type CompanySignature struct {
 	Label, Purpose string
 	// Kind is the kind of the signature, and Reason the reason of a revocation.
 	Kind, Reason string
-	// File is the file that holds the signature. "1-*" stands for the name of the trust set, which the list decides,
-	// and "<fingerprint of A>" and "<pin of A>" for what names the key.
+	// File is the file that holds the signature. "<number>-*" stands for the name of the trust set, which the list
+	// decides, and "<fingerprint of A>" and "<pin of A>" for what names the key.
 	File string
 }
 
@@ -50,13 +51,14 @@ var companyReasons = []string{"compromised", "superseded"}
 // of the first label signs, then everything that the card of the second signs. On each card the OpenPGP primary
 // signs before the X.509 root, so that each key is used in one stretch. The first root list has one signature
 // (docs/reference/root-list.md, "Who signs"). The key of the second label makes it, because the list needs the
-// certificates of both cards: so no card is used again. Each signature takes one touch.
-func PlanCompanySignatures(labels [2]string) []CompanySignature {
+// certificates of both cards: so no card is used again. Each signature takes one touch. The sequence is the number
+// of the trust set; it changes the folder alone.
+func PlanCompanySignatures(labels [2]string, sequence int64) []CompanySignature {
 	var out []CompanySignature
 	add := func(label, purpose, kind, reason, file string) {
 		out = append(out, CompanySignature{N: len(out) + 1, Label: label, Purpose: purpose, Kind: kind, Reason: reason, File: file})
 	}
-	set := trustDir + "/1-*/"
+	set := fmt.Sprintf("%s/%d-*/", trustDir, sequence)
 	for i, l := range labels {
 		add(l, port.PurposeOpenPGPPrimary, kindPrimarySelf, "", set+trustset.KeyringFile)
 		for _, r := range companyReasons {
@@ -78,6 +80,12 @@ type CompanyMakeIn struct {
 	Test          bool
 	// Time is the ceremony time, in whole seconds: the creation time of the primaries too.
 	Time time.Time
+	// Sequence is the trust sequence of the first trust set: the number after those that stand under trust/, 1 or
+	// more. The list is the first one that a host trusts.
+	Sequence int64
+	// LastRecordSHA256 is the SHA-256 of the last ceremony record of the history, in lower-case hexadecimal. It is
+	// empty when no record comes before the birth, and it is needed when Sequence is above 1.
+	LastRecordSHA256 string
 	// Labels are the labels of the two root cards, in order.
 	Labels [2]string
 	// Serials are the certificate serials of the plan, by label.
@@ -133,7 +141,7 @@ type companyMaker struct {
 // judge accepts it. Any error gives no result, and nothing is tried again.
 func MakeCompany(ctx context.Context, in CompanyMakeIn) (made *CompanyMade, err error) {
 	m := &companyMaker{
-		in: in, plan: PlanCompanySignatures(in.Labels),
+		in: in, plan: PlanCompanySignatures(in.Labels, in.Sequence),
 		signers: map[CompanyKey]*gateSigner{}, public: map[CompanyKey]*ecdsa.PublicKey{},
 		certs: map[string][]byte{}, primaries: map[string][]byte{}, prints: map[string]string{},
 	}
@@ -163,6 +171,12 @@ func (m *companyMaker) check() error {
 	}
 	if in.Time.IsZero() || in.Time.Nanosecond() != 0 {
 		return ownf("the ceremony time is not in whole seconds")
+	}
+	if in.Sequence < 1 {
+		return ownf("the trust sequence is below 1")
+	}
+	if (in.Sequence > 1 || in.LastRecordSHA256 != "") && !files.IsDigest(in.LastRecordSHA256) {
+		return ownf("the digest of the last record is not one, or is missing after sequence 1")
 	}
 	purposes := []string{port.PurposeX509Root, port.PurposeOpenPGPPrimary}
 	if len(in.Recovery) != 0 {
@@ -417,8 +431,8 @@ func (m *companyMaker) signList(ctx context.Context, l string) (*trustset.Set, e
 		roots = append(roots, trustset.Root{Label: label, X509SPKISHA256: digestHex(m.in.Attested[CompanyKey{label, port.PurposeX509Root}]),
 			OpenPGPFingerprint: m.prints[label]})
 	}
-	d, err := trustset.NewDraft(trustset.Input{Sequence: firstTrustSequence, SignedAt: m.in.Time, Roots: roots,
-		Certificates: m.certs, OpenPGPCertificates: m.primaries})
+	d, err := trustset.NewDraft(trustset.Input{Sequence: m.in.Sequence, First: true, LastRecordSHA256: m.in.LastRecordSHA256,
+		SignedAt: m.in.Time, Roots: roots, Certificates: m.certs, OpenPGPCertificates: m.primaries})
 	if err != nil {
 		return nil, ownErr(err, "the first root list was not made")
 	}

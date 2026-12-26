@@ -12,7 +12,7 @@ type Kind int
 // The kinds of list. A list is of one kind: the root keys of a list change by one act at a time
 // (record 0007, rule 9; the transitions page).
 const (
-	// KindFirst is the first list of a bundle: no list before it, sequence 1.
+	// KindFirst is the first list of a bundle: no trusted list before it.
 	KindFirst Kind = iota + 1
 	// KindRenewal has the same entries of roots as the list before it.
 	KindRenewal

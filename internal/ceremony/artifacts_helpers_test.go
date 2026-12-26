@@ -56,7 +56,7 @@ func (s mkSetSpec) build(t testing.TB) *trustset.Set {
 		roots = append(roots, trustset.Root{Label: k.Label, X509SPKISHA256: k.Pin})
 		certs[k.Label] = k.Cert.DER
 	}
-	d, err := trustset.NewDraft(trustset.Input{Sequence: seq, SignedAt: at, Roots: roots, Certificates: certs})
+	d, err := trustset.NewDraft(trustset.Input{Sequence: seq, First: true, SignedAt: at, Roots: roots, Certificates: certs})
 	if err != nil {
 		t.Fatalf("NewDraft: %v", err)
 	}

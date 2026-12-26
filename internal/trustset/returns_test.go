@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"ritueel.id/ritueel/internal/history"
+	"ritueel.id/ritueel/internal/rootlist"
 	"ritueel.id/ritueel/internal/trustset"
 )
 
@@ -371,7 +372,39 @@ func TestAFirstListHasNothingBeforeIt(t *testing.T) {
 		in.Earlier = []history.RootList{historyList("x", rootsOf(t, false, "A", "B"))}
 	}), "no list before it")
 	refuses(t, one(func(in *trustset.Input) { in.Departures = []trustset.Departure{retire(t, "A")} }), "no root key that leaves")
-	refuses(t, one(func(in *trustset.Input) { in.LastRecordSHA256 = hexOf("x") }), "no last_record_sha256")
+}
+
+// A list is first because the input says so, never by its number: without the word, a list with no
+// list before it is refused, and with it the number is any that stands free, with the anchor.
+func TestAFirstListIsSaidAndNotToldByItsNumber(t *testing.T) {
+	one := func(change func(*trustset.Input)) trustset.Input {
+		return newChain(t).input(next{labels: []string{"A", "B"}, change: change})
+	}
+	for _, sequence := range []int64{1, 3} {
+		refuses(t, one(func(in *trustset.Input) {
+			in.First, in.Sequence, in.LastRecordSHA256 = false, sequence, hexOf("end")
+		}), "needs the previous list")
+		for _, anchor := range []string{"", hexOf("end")} {
+			if sequence > 1 && anchor == "" {
+				refuses(t, one(func(in *trustset.Input) { in.Sequence = sequence }), "last_record_sha256 is required")
+				continue
+			}
+			d, err := trustset.NewDraft(one(func(in *trustset.Input) { in.Sequence, in.LastRecordSHA256 = sequence, anchor }))
+			if err != nil {
+				t.Fatalf("a first list of sequence %d: %v", sequence, err)
+			}
+			l, err := rootlist.ParseList(d.ListJSON())
+			if err != nil || d.Kind() != trustset.KindFirst || l.Sequence != sequence || l.LastRecordSHA256 != anchor {
+				t.Errorf("sequence %d: kind %v, list %+v, %v", sequence, d.Kind(), l, err)
+			}
+		}
+	}
+	prev := previousOf(t, 2, firstCeremony, rootsOf(t, false, "A", "B"))
+	refuses(t, one(func(in *trustset.Input) {
+		in.Sequence, in.LastRecordSHA256, in.Previous = 3, hexOf("end"), prev
+	}), "no list before it")
+	// A list that is not first has a list before it, so its number is at least 2.
+	refuses(t, one(func(in *trustset.Input) { in.First, in.Previous = false, prev }), "needs the previous list")
 }
 
 // Entries of an earlier list that are not in the form of the page are refused: a label A to Z,

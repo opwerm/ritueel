@@ -515,6 +515,8 @@ The first `apply` of an X.509 test root writes `version`, `label`, `store`, `tes
 | `store_ref` | For a key in `piv` (from M6) or `aws-kms` (from M2); absent for `software`. For `piv`: `{ "serial", "row" }`, the card's serial and the key's row in the [slot map](../decisions/0003-root-cards.md); the slots follow from the built-in map. For `aws-kms`: `{ "x509_arn", "openpgp_arn", "ssh_arn" }`, the ARNs of the primary keys, one for each kind of root the bundle uses ([the cloud root](/reference/kms-root/#what-ritueel-creates)). |
 | `vouched_by`, `vouches` | For a key added by a transition, from M4: the digests of the two vouch files as first made ([the transitions page](/reference/transitions/#in-rootjson)). |
 
+A company's key on a root card has `store` `piv` and `store_ref`, with a row from 3 to 6, and neither `vouched_by` nor `vouches`. It has `x509_spki_sha256`, `openpgp_fingerprint` and `removal_sha256`. Its `attestation/` folder holds `slot-XX.pem` for the slots of its X.509 and OpenPGP keys, `card.pem` and `result.json`. It holds the slot of the recovery key exactly when `recovery.pub.pem` is there. **Not built yet:** only the format is in the code, and a released program refuses `store_ref`.
+
 :::note[Proposed]
 Revocation material that is made again later (record 0007, rule 23) cannot change this file. Where its digest is kept besides the ceremony record of the ceremony that made it is open ([issue #8](https://github.com/truvity/ritueel/issues/8)).
 :::

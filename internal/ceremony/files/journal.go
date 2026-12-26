@@ -65,9 +65,10 @@ var signatureKinds = []string{
 
 // BirthLine is one line of births.jsonl, the birth journal: the members of "The birth journal" of
 // docs/reference/ceremony-record.md. A line is written after the key exists. It holds no secret.
-// [ReadBirthLine] requires every member: a line has no optional member. A label may have two lines,
-// one for each purpose (its X.509 key and its OpenPGP primary): the pair of label and purpose is
-// born once, and the reader of one line does not know the others.
+// [ReadBirthLine] requires every member: a line has no optional member. A label may have a line for
+// each purpose (its X.509 key and its OpenPGP primary; in a company's birth also its backup recovery
+// key and, with [PurposeRecoveryProven], the proof of that key): the pair of label and purpose
+// stands once, and the reader of one line does not know the others.
 type BirthLine struct {
 	// At is when the key existed: a time.
 	At string `json:"at"`

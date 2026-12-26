@@ -131,7 +131,7 @@ func FuzzMarshalList(f *testing.F) {
 		if back, err := trustset.MarshalList(turned); err != nil || !bytes.Equal(back, out) {
 			t.Fatalf("the entries in the other order give other bytes (%v)", err)
 		}
-		if (l.Sequence == 1) != (l.LastRecordSHA256 == "") {
+		if l.Sequence > 1 && l.LastRecordSHA256 == "" {
 			t.Fatalf("sequence %d with the anchor %q", l.Sequence, l.LastRecordSHA256)
 		}
 		// Writing what was read gives the same bytes.

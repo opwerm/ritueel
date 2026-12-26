@@ -208,6 +208,22 @@ The first bundle [answers a request](/reference/cards/#a-pair-shared-by-bundles)
 - The record has `card_secrets_answer`: `{ "card", "serial", "request_sha256", "answer_sha256" }`. Its `artifacts` is an empty list, so the answer can be deleted later. It has no `root`, `trust_sequence`, `signatures` or journal digests.
 - Neither names the second bundle.
 
+## The plan of the birth of a company's root
+
+Two keys of a company's root are born on two root cards, one label on each ([record 0003](../decisions/0003-root-cards.md), rules 3 and 31). **Not built yet:** only the formats are in the code, no command makes this ceremony, and a released program refuses them.
+
+- `applies` is `{"change":"make-company-key","object":LABEL}` for each of the two labels, in the order of the labels, and no other change.
+- The plan has `company_birth`: `{ "keys", "reasons", "writes", "outside_files", "left_behind" }`. `left_behind` is left out when empty. `reasons` is `["compromised", "superseded"]`.
+- `keys` has one entry for each label: `{ "label", "card", "serial", "row", "slots", "certificate_serial", "needs", "card_steps", "answer", "request", "half_born" }`.
+- `row` is 3 to 6: row 2 is that of an adoption. `slots` is `{ "x509_root", "openpgp_primary", "backup_recovery" }`, the first, second and fourth slot of the row. A bundle without recovery keys leaves `backup_recovery` out.
+- `needs` is `{ "pin_tries": 3, "pin": "not-factory", "firmware": "5.7.4", "row": "empty", "management_key": "from-answer" }`.
+- `card_steps` is `check-management-key`; a `delete-half-born-key` for each half-born key; `write-placeholder` and `make-key` for each key; and `prove-recovery-key` with a recovery key.
+- `answer` and `request` are `{ "path", "sha256" }` of the files in `requests/card-secrets-CARD/`, where `CARD` is the card file.
+- `half_born` names by `x509_root`, `openpgp_primary` or `backup_recovery` a key of a closed birth: `{ "ceremony", "label", "public_key_sha256" }`.
+- The plan has `births`, `signatures`, `touches` and `trust_sequence`, and no `root`. Each signature names its key by the label. The attempt names no `root`.
+- The record has no member of its own. It lists the `root.json` of both labels, the recovery files of both or of neither, `trust_sequence` and both journal digests.
+- With recovery keys, the journal of births has for each label the line `backup-recovery` and, after it, a line with the purpose `recovery-proven`. Its `place` and digest are those of the key.
+
 ## The attempt
 
 | Member | Meaning |
@@ -230,7 +246,7 @@ A ceremony that makes keys also creates `births.jsonl`, with the attempt and bef
 
 The journal and its lines are built in `internal/ceremony/files` and `internal/ceremony`, with the six members above, all required and none added, and each line in the canonical form of RFC 8785.
 
-A label may have two lines, one for each purpose: its X.509 key (`x509-root`) and its OpenPGP primary (`openpgp-primary`). A third purpose, `backup-recovery`, for the key of a root card that is no root key, is proposed and not built ([#8](https://github.com/truvity/ritueel/issues/8)). A key is born once for each pair of label and purpose, so a second line for the same pair is an error, and the error names the label and the purpose. A journal holds at most 190 lines, the same limit as the journal of signatures: 7 for each of the 26 labels that a trust set can hold, and 8 more. A journal that is longer is not a journal of this program.
+A label may have two lines, one for each purpose: its X.509 key (`x509-root`) and its OpenPGP primary (`openpgp-primary`). A third purpose, `backup-recovery`, for the key of a root card that is no root key, and `recovery-proven`, for the proof of that key ([a company's birth](#the-plan-of-the-birth-of-a-companys-root)), are not built. A key is born once for each pair of label and purpose, so a second line for the same pair is an error, and the error names the label and the purpose. A journal holds at most 190 lines, the same limit as the journal of signatures: 7 for each of the 26 labels that a trust set can hold, and 8 more. A journal that is longer is not a journal of this program.
 
 ### The journal of signatures
 

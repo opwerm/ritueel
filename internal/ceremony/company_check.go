@@ -6,6 +6,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/x509"
 	"encoding/pem"
+	"fmt"
 
 	pgp "github.com/ProtonMail/go-crypto/openpgp"
 	"github.com/ProtonMail/go-crypto/openpgp/armor"
@@ -51,7 +52,7 @@ func judgeCompany(in CompanyMakeIn, made *CompanyMade) error {
 	listJWS := files[made.SetDir+"/"+trustset.RootListJWSFile]
 	caBundle := files[made.SetDir+"/"+trustset.CABundleFile]
 	keyring := files[made.SetDir+"/"+trustset.KeyringFile]
-	if made.SetDir != trustDir+"/1-"+digestHex(listJSON)[:8] {
+	if made.SetDir != fmt.Sprintf("%s/%d-%s", trustDir, in.Sequence, digestHex(listJSON)[:8]) {
 		return bad("set", "is not named by its number and the digest of root-list.json")
 	}
 
@@ -220,8 +221,8 @@ func judgeCompanyList(in CompanyMakeIn, listJSON, listJWS, caBundle []byte, keys
 		return bad(trustset.RootListFile, "is refused by the reader of the root list: check %d, %s", v.Check, string(v.Reason))
 	}
 	list := v.List
-	if list.Sequence != 1 || !list.SignedAt.Equal(in.Time) || !list.ExpiresAt.Equal(addMonthsClamped(in.Time, listExpiryMonths)) ||
-		list.LastRecordSHA256 != "" || len(list.Removals) != 0 || len(list.Roots) != len(keys) {
+	if list.Sequence != in.Sequence || !list.SignedAt.Equal(in.Time) || !list.ExpiresAt.Equal(addMonthsClamped(in.Time, listExpiryMonths)) ||
+		list.LastRecordSHA256 != in.LastRecordSHA256 || len(list.Removals) != 0 || len(list.Roots) != len(keys) {
 		return bad(trustset.RootListFile, "is not the first list of this ceremony")
 	}
 	for i, k := range keys {
