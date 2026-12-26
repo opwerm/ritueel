@@ -200,7 +200,7 @@ A [card set-up](/reference/cards/#setting-up-the-admin-pin) sets a card's Admin 
 
 ## The plan of an answer to a request for card secrets
 
-The first bundle [answers a request](/reference/cards/#a-pair-shared-by-bundles) of a second bundle for the secrets of a root card. **Not built yet:** only the formats are in the code, no command makes this ceremony, and a released program refuses them.
+The first bundle [answers a request](/reference/cards/#a-pair-shared-by-bundles) of a second bundle for the secrets of a root card. **Not built yet:** the ceremony is in the code, and no released command makes it: a released program refuses its plan and record.
 
 - `applies` is `[{"change":"answer-card-secrets","object":"cards/NAME"}]`, and it is the only change. `NAME` is the card file of the answering bundle.
 - The plan has `card_secrets_answer`: `{ "card", "serial", "for_card", "generation", "source", "request", "writes", "needs" }`. `for_card` and `generation` are the card file name and the generation of the request. `source` is `{ "path", "sha256" }` of the sealed file that is opened, and `request` that of the request. `writes` is the answer beside the request. `needs` is `["source-passphrase", "hand-over-passphrase"]`.

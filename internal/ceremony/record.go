@@ -395,6 +395,11 @@ func (r *recordReader) build(in RecordIn) (*files.Record, error) {
 	if b := p.MainKeyBirth; b != nil {
 		rec.OverlapUntil = b.OverlapUntil
 	}
+	if a := p.CardSecretsAnswer; a != nil {
+		if err := r.cardAnswer(a, rec); err != nil {
+			return nil, err
+		}
+	}
 	if err := r.attempt(rec, p); err != nil {
 		return nil, err
 	}
@@ -513,7 +518,7 @@ func (r *recordReader) journals(p *files.Plan, rec *files.Record) error {
 	}
 	// The record of a set-up of a card, of a load or of an adoption of a root card holds no digest of a journal: both journals are empty, and it says
 	// nothing of them.
-	if p.CardSetup != nil || p.CardLoad != nil || p.CardAdoption != nil {
+	if p.CardSetup != nil || p.CardLoad != nil || p.CardAdoption != nil || p.CardSecretsAnswer != nil {
 		sb, err := r.read(dir+files.SignaturesFile, "signatures.jsonl")
 		if err != nil {
 			return err

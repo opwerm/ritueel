@@ -61,6 +61,8 @@ type rcAdoption struct {
 	empty bool
 	// gives are the files that the plan gives up.
 	gives []files.FileRef
+	// content makes the bytes of a new sealed file for the folder of the adoption; nil writes fixed bytes.
+	content func(folder string) []byte
 }
 
 func (w *cgW) rcWrite(c rcAdoption) files.FileRef {
@@ -73,6 +75,9 @@ func (w *cgW) rcWrite(c rcAdoption) files.FileRef {
 	w.now = w.now.Add(time.Hour)
 	folder := w.now.UTC().Format("20060102T150405Z") + "-apply"
 	data := fmt.Sprintf("sealed %s %d %s\n", card, gen, folder)
+	if c.content != nil {
+		data = string(c.content(folder))
+	}
 	digest := files.Digest([]byte(data))
 	ref := files.FileRef{Path: files.SealedCardPath(card, digest), SHA256: digest}
 	if c.file != nil {

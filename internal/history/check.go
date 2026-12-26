@@ -1012,8 +1012,8 @@ func (ck *checker) openAttempts() (map[int64][]string, string, error) {
 			}
 			continue
 		}
-		if p.CardLoad != nil {
-			continue // a load writes no file and no trust set
+		if p.CardLoad != nil || p.CardSecretsAnswer != nil {
+			continue // a load and an answer to a request for card secrets write no file that a record lists and no trust set
 		}
 		if k := p.EncryptionKey; k != nil && k.Finishes == nil && files.CheckMakeAttempt(a, p) == nil {
 			makes = append(makes, folder)
@@ -1350,6 +1350,8 @@ func (ck *checker) readPlanOfClosed(c, attemptDigest string) (closedPlan, error)
 	cp := closedPlan{last: p.LastRecordSHA256, setup: p.CardSetup, adopts: p.CardAdoption, made: p.EncryptionKey, load: p.CardLoad,
 		birth: p.MainKeyBirth}
 	switch {
+	case p.CardSecretsAnswer != nil && files.CheckSetupAttempt(a) != nil:
+		return closedPlan{why: "its attempt names a root, and an answer to a request for card secrets uses none"}, nil
 	case p.MainKeyBirth != nil && files.CheckBirthAttempt(a, p) != nil:
 		return closedPlan{why: "its attempt names a root, and a birth of main keys uses none"}, nil
 	case p.CardAdoption != nil && files.CheckSetupAttempt(a) != nil:

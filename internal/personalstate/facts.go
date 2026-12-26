@@ -70,6 +70,9 @@ const (
 	// KindTakeover is a completed revoke of a born main key: its certificate gets the revocation that was made at its
 	// birth. When it is the published key, the standby takes over (record 0008, rule 31).
 	KindTakeover
+	// KindCardAnswer is a completed apply that holds card_secrets_answer: a second bundle gets a copy of the secrets of a root card. It changes
+	// nothing of the key.
+	KindCardAnswer
 )
 
 // IsChange tells whether the kind is a change of the adopted key: a ceremony after the adoption that writes the next trust set.
@@ -95,6 +98,8 @@ func (k Kind) Words() string {
 		return "the birth of new main keys"
 	case KindCardAdoption:
 		return "an adoption of a root card"
+	case KindCardAnswer:
+		return "an answer to a request for card secrets"
 	case KindRevocation:
 		return "a revocation of subkeys"
 	case KindTakeover:
@@ -118,6 +123,9 @@ func KindOf(rec *files.Record) Kind {
 	}
 	if _, ok := rec.AdoptedCard(); ok {
 		return KindCardAdoption
+	}
+	if rec.CardSecretsAnswer != nil {
+		return KindCardAnswer
 	}
 	// A birth has its change word and its files. A record with one and not the other is of no kind.
 	kind := kindOfChanges(rec)
@@ -212,6 +220,8 @@ type Facts struct {
 	Cards map[CardID]CardSealed
 	// RootCards are the sealed files of the adoptions of root cards, by the serial of the card. It is nil when there is none.
 	RootCards map[string]RootCardSealed
+	// CardAnswers are the completed answers to requests for card secrets, in the order of the chain.
+	CardAnswers []files.CardSecretsAnswer
 	// Encryption are the encryption keys, and Loads what each card was last loaded with since its newest set-up. Loads is nil when
 	// there is none.
 	Encryption Encryption
@@ -381,6 +391,10 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 			if err := roots.completed(fsys, c.Folder, rec); err != nil {
 				return nil, err
 			}
+			continue
+		}
+		if done.Kind == KindCardAnswer {
+			f.CardAnswers = append(f.CardAnswers, *rec.CardSecretsAnswer)
 			continue
 		}
 		roots.note(rec.Artifacts)

@@ -122,6 +122,8 @@ type Found struct {
 	load *dueLoad
 	// rootCard is the adoption of a root card, when that is the one change; binds is then empty.
 	rootCard *files.CardAdoptionPlan
+	// cardAnswer is the answer to a request for card secrets, when that is the one change; binds is then empty.
+	cardAnswer *files.CardSecretsAnswerPlan
 	// mainKeys is the birth of the new main keys, when that is what is to be done; binds is then empty.
 	mainKeys *dueMainKeys
 	// keyDiffers and wantedEnd are what the wanted files ask of the adopted key itself: another state than it has, its end apart, and its valid_until.
@@ -198,6 +200,9 @@ func Find(ctx context.Context, in FindInput) (*Found, error) {
 				return nil, err
 			}
 			if err := planMainKeys(found, in.FS, pf.cards, pf.userIDs, facts.RootCards); err != nil {
+				return nil, err
+			}
+			if err := planCardAnswer(found, in.FS, pf.cards, facts); err != nil {
 				return nil, err
 			}
 			found.State = st

@@ -256,6 +256,9 @@ func (f *closeFacts) wayOn(way *closeWay) []string {
 	if f.loads() {
 		return loadWayOn(way)
 	}
+	if f.answers() {
+		return f.cardAnswerWayOn(way)
+	}
 	if !f.change {
 		return wayOn(f.adoption, way)
 	}
