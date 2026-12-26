@@ -327,7 +327,7 @@ func (m *mainMaker) check() error {
 	}
 	m.sequence = *p.Plan.TrustSequence
 	if len(b.Keys) != 2 {
-		return ownf("the plan has not two keys")
+		return ownf("the plan has not two keys: " + files.OneKeyBirthNotBuilt)
 	}
 	if err := checkMainKeyBirth(b, p.Time); err != nil {
 		return ownErr(err, "the plan of the birth is refused: main_key_birth.%v", err)

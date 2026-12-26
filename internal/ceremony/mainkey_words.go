@@ -14,6 +14,9 @@ import (
 // what it leaves out; the files; and last the plan digest. The words are Proposed.
 func (p *PlanOut) mainKeyWords() []string {
 	b, esc := p.MainKeyBirth, jsonset.EscapeExact
+	if len(b.Keys) != 2 {
+		return []string{files.OneKeyBirthNotBuilt, "plan digest " + esc(p.SHA256)}
+	}
 	published, standby := b.Keys[0], b.Keys[1]
 	adopted := esc(b.Adopted.Label)
 	lines := []string{

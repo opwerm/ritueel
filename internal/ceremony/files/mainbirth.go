@@ -9,13 +9,16 @@ import (
 	"ritueel.id/ritueel/internal/wanted"
 )
 
-// The birth of the new main keys of a person on two root cards (record 0008, rule 19): the one ceremony that makes the published key and the
-// standby. All of it is read only with [wanted.CardBornKeys].
+// The birth of the new main keys of a person on root cards (record 0008, rule 19): the ceremony that makes the published key and the
+// standby, or that of one new standby. All of it is read only with [wanted.CardBornKeys].
 
 const (
 	// ChangeMakeMainKey is the change of the birth of one main key on a root card. Its object is <root name>/<label>. A plan and a record of a
-	// birth hold two, one for each key, and no other change.
+	// birth hold one for each key that is born, two or one, and no other change.
 	ChangeMakeMainKey = "make-main-key"
+
+	// OneKeyBirthNotBuilt is what a part that does not handle the birth of one standby says when it meets one.
+	OneKeyBirthNotBuilt = "this version does not build the birth of one standby key yet"
 
 	// MainKeyAlgorithm is the algorithm of a main key on a root card.
 	MainKeyAlgorithm = "ECDSA P-384"
@@ -45,12 +48,15 @@ const (
 
 // MainKeyBirthPlan is the member main_key_birth of a plan. It holds no secret.
 type MainKeyBirthPlan struct {
-	// Adopted is the adopted key, which certifies both new keys.
-	Adopted MainKeyAdopted `json:"adopted"`
-	// Keys are the published key and then the standby.
+	// Adopted is the adopted key, which certifies each new key. It is absent only in the birth of one standby, when the adopted key certifies
+	// nothing.
+	Adopted *MainKeyAdopted `json:"adopted,omitempty"`
+	// Certifier is the published key, which certifies the new standby in a birth of one key. A birth of two keys has none.
+	Certifier *MainKeyCertifier `json:"certifier,omitempty"`
+	// Keys are the published key and then the standby, or the standby alone.
 	Keys []MainKeyPlan `json:"keys"`
-	// OverlapUntil is the day the overlap ends, as the root file writes it.
-	OverlapUntil string `json:"overlap_until"`
+	// OverlapUntil is the day the overlap ends, as the root file writes it. A birth of one key has none.
+	OverlapUntil string `json:"overlap_until,omitempty"`
 	// Reasons are the reasons of the revocations that are made for each new key.
 	Reasons []string `json:"reasons"`
 	// Writes are the files that the run writes into the bundle; a "*" stands for what the birth gives.
@@ -80,6 +86,17 @@ type MainKeyAdopted struct {
 	Fingerprint string `json:"fingerprint"`
 	// Ends is when the adopted key ends, and absent when it has no end.
 	Ends string `json:"ends,omitempty"`
+}
+
+// MainKeyCertifier is the published key of a plan of the birth of one standby, and the root card that holds it.
+type MainKeyCertifier struct {
+	Label       string `json:"label"`
+	Fingerprint string `json:"fingerprint"`
+	// Card is the name of the card file, Serial the serial of the card, Row and Slot where the key is on it.
+	Card   string `json:"card"`
+	Serial string `json:"serial"`
+	Row    int64  `json:"row"`
+	Slot   string `json:"slot"`
 }
 
 // MainKeyPlan is one key to be born.
@@ -141,7 +158,30 @@ func StepsOfMainKey(halfBorn bool) []string {
 	return []string{StepCheckManagementKey, StepWritePlaceholder, StepMakeKey}
 }
 
-// RootFile reports whether the path is one that the birth of this plan writes under roots/: of one of its two labels,
+// VouchPairs are the certifications that the birth writes as files, each as the label certified and the label that certifies it.
+func (b *MainKeyBirthPlan) VouchPairs() [][2]string {
+	var by []string
+	if b.Certifier != nil {
+		by = append(by, b.Certifier.Label)
+	}
+	if b.Adopted != nil {
+		by = append(by, b.Adopted.Label)
+	}
+	var out [][2]string
+	switch len(b.Keys) {
+	case 1:
+		for _, issuer := range by {
+			out = append(out, [2]string{b.Keys[0].Label, issuer})
+		}
+	case 2:
+		if b.Adopted != nil {
+			out = [][2]string{{b.Keys[0].Label, b.Adopted.Label}, {b.Keys[1].Label, b.Adopted.Label}, {b.Keys[1].Label, b.Keys[0].Label}}
+		}
+	}
+	return out
+}
+
+// RootFile reports whether the path is one that the birth of this plan writes under roots/: of one of its labels,
 // and root.json or a file of the attestation of the key in its slot.
 func (b *MainKeyBirthPlan) RootFile(path string) bool {
 	return slices.ContainsFunc(b.Keys, func(k MainKeyPlan) bool {
@@ -152,12 +192,13 @@ func (b *MainKeyBirthPlan) RootFile(path string) bool {
 }
 
 // SetFile reports whether the name, below the folder of a trust set, is one that the birth of this plan writes there: a
-// certificate under a fingerprint, or the vouch file of one of its three pairs of keys.
+// certificate under a fingerprint, or the vouch file of one of its pairs of keys.
 func (b *MainKeyBirthPlan) SetFile(name string) bool {
-	if len(b.Keys) != 2 {
+	pairs := b.VouchPairs()
+	if len(pairs) == 0 {
 		return false
 	}
-	for _, v := range [][2]string{{b.Keys[0].Label, b.Adopted.Label}, {b.Keys[1].Label, b.Adopted.Label}, {b.Keys[1].Label, b.Keys[0].Label}} {
+	for _, v := range pairs {
 		if name == "vouches/openpgp-"+v[0]+"-by-"+v[1]+".pgp" {
 			return true
 		}
@@ -200,9 +241,10 @@ func (c checker) overlapRecord(r *Record) error {
 	return nil
 }
 
-// MainKeyLabels reads a list that is exactly the two changes of a birth, of two keys of one root, and returns their labels in the order of the list.
+// MainKeyLabels reads a list that is exactly the changes of a birth, of one key or of two keys of one root, and returns their labels in the order
+// of the list. A record does not say the role of a key: what reads the root.json of a single key holds it to be a standby.
 func MainKeyLabels(changes []any) (labels []string, ok bool) {
-	if len(changes) != 2 {
+	if len(changes) < 1 || len(changes) > 2 {
 		return nil, false
 	}
 	root := ""
@@ -241,7 +283,10 @@ func (c checker) mainKeyRecord(data []byte, r *Record) error {
 	}
 	labels, ok := MainKeyLabels(r.Applied)
 	if !ok || r.Command != CommandApply || r.Outcome != OutcomeCompleted {
-		return formatError(c.what, "applied", "a birth of main keys is two changes %s of two keys of one root, in a record of an apply that was completed", ChangeMakeMainKey)
+		return formatError(c.what, "applied", "a birth of main keys is one change %s or two, of keys of one root, in a record of an apply that was completed", ChangeMakeMainKey)
+	}
+	if len(labels) == 1 && r.OverlapUntil != "" {
+		return formatError(c.what, "overlap_until", "is absent in the record of a birth of one key")
 	}
 	var roots []string
 	for _, a := range r.Artifacts {
@@ -251,7 +296,7 @@ func (c checker) mainKeyRecord(data []byte, r *Record) error {
 	}
 	slices.Sort(roots)
 	if !birthFiles(r.Artifacts) || !slices.Equal(roots, slices.Sorted(slices.Values(labels))) {
-		return formatError(c.what, "artifacts", "a birth of main keys lists the root.json of each of its two keys, no other root.json, and the vouch files")
+		return formatError(c.what, "artifacts", "a birth of main keys lists the root.json of each of its keys, no other root.json, and the vouch files")
 	}
 	if r.TrustSequence < 1 {
 		return c.missing("trust_sequence")
@@ -266,11 +311,18 @@ func (c checker) mainKeyPlan(data []byte, p *Plan) error {
 		return c.missing("main_key_birth")
 	}
 	labels, ok := MainKeyLabels(p.Applies)
-	if !ok || len(b.Keys) != len(labels) || b.Keys[0].Label != labels[0] || b.Keys[1].Label != labels[1] {
-		return formatError(c.what, "applies", "a plan with main_key_birth applies the change %s of each of its two keys, and no other", ChangeMakeMainKey)
+	if !ok || !slices.EqualFunc(b.Keys, labels, func(k MainKeyPlan, label string) bool { return k.Label == label }) {
+		return formatError(c.what, "applies", "a plan with main_key_birth applies the change %s of each of its keys, and no other", ChangeMakeMainKey)
 	}
-	if slices.Contains(labels, b.Adopted.Label) {
+	switch {
+	case len(labels) == 2 && (b.Adopted == nil || b.Certifier != nil):
+		return formatError(c.what, "main_key_birth", "a birth of two keys has the adopted key and no certifier")
+	case len(labels) == 1 && b.Certifier == nil:
+		return formatError(c.what, "main_key_birth", "a birth of one key has a certifier")
+	case b.Adopted != nil && slices.Contains(labels, b.Adopted.Label):
 		return formatError(c.what, "main_key_birth", "a new key has the label of the adopted key")
+	case b.Certifier != nil && slices.Contains(labels, b.Certifier.Label):
+		return formatError(c.what, "main_key_birth", "a new key has the label of the certifier")
 	}
 	if p.TrustSequence == nil {
 		return c.missing("trust_sequence")

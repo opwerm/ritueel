@@ -577,7 +577,10 @@ func readCloseFacts(fsys fsx.FS, name string) (*closeFacts, error) {
 // listed by the closing record ([standingSet], which is kept in f), so only a state that [standingSet] does not cover is refused here, as the refusal that it gives.
 func setStands(fsys fsx.FS, st *history.State, f *closeFacts) error {
 	const words = "the stopped run left %s standing, and closing that case is not built yet; ritueel check history says what stands"
-	if f.plan.MainKeyBirth != nil {
+	if b := f.plan.MainKeyBirth; b != nil {
+		if len(b.Keys) != 2 {
+			return refused(ReasonSetStands, "%s, so close does not settle its stopped run", files.OneKeyBirthNotBuilt)
+		}
 		var err error
 		f.left, err = standingBirth(fsys, st, f.plan)
 		return err

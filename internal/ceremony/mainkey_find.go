@@ -101,7 +101,7 @@ func planMainKeys(found *Found, fsys fsx.FS, cardFiles []*wanted.Card, userIDs *
 		ends = timeText(key.End)
 	}
 	due := &dueMainKeys{root: root.Name, overlap: published.OverlapUntil, plan: files.MainKeyBirthPlan{
-		Adopted:      files.MainKeyAdopted{Label: key.Label, Fingerprint: key.Fingerprint, Ends: ends},
+		Adopted:      &files.MainKeyAdopted{Label: key.Label, Fingerprint: key.Fingerprint, Ends: ends},
 		OverlapUntil: published.OverlapUntil.String(),
 		Reasons:      reasonWords(root.RevocationReasons()),
 	}}

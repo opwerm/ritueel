@@ -36,6 +36,8 @@ type MainKeySignOpener func(ctx context.Context, serial uint32, row int) (ceremo
 // cards are connected. The ports are only listed.
 func birthRunIn(c *Call, in *ceremony.RunIn, plan *files.MainKeyBirthPlan, bundleDir string) error {
 	switch {
+	case len(plan.Keys) != 2:
+		return applyError(fmt.Errorf("%w: %s; nothing was written", ceremony.ErrNotBuilt, files.OneKeyBirthNotBuilt))
 	case c.FlagSet(flagCardPort):
 		return UsageError{Msg: birthCardPort}
 	case c.FlagSet(flagPassphraseFD):

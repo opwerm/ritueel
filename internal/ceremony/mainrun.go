@@ -234,6 +234,9 @@ func (s *mainRun) prepare() error {
 		return err
 	}
 	s.birth = s.plan.MainKeyBirth
+	if len(s.birth.Keys) != 2 {
+		return fmt.Errorf("%w: %s; nothing was asked, no card was opened and nothing was written", ErrNotBuilt, files.OneKeyBirthNotBuilt)
+	}
 	if isNilValue(s.in.Passphrases) || s.in.MainKeys.Management == nil {
 		return ownf("there is no source of passphrases or no way to read a card; nothing was written")
 	}
