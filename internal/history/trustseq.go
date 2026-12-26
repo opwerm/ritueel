@@ -18,7 +18,8 @@ import (
 // A skip is allowed: a number higher than the one before it is right, however much higher. The
 // order is the order of the chain and never the order of the numbers: the place of a set is the
 // place of the record that lists it, as for [checker.rootReturns], so a number that goes down is
-// found and not sorted away. The sets that are left out are those that stand at no sure place: the
+// found and not sorted away. The set of a closed company's birth is not judged here, and its number
+// counts as one before. The sets that are left out are those that stand at no sure place: the other
 // sets that a closing record lists, a set that two records list with different records before them,
 // a set whose record is not on the chain, and the sets of a fork (records that name one record). A
 // record that lists more than one set gives them one place: they are judged one after the other in
@@ -40,7 +41,7 @@ func (ck *checker) trustSequence() {
 	}
 	var sets []judged
 	for name, w := range ck.listed {
-		if w.conflict || w.closes != "" || ck.forked[w.prev] {
+		if w.conflict || w.closes != "" && !ck.deadSets[name] || ck.forked[w.prev] {
 			continue
 		}
 		place, ok := ck.afterRecord(w.prev)
@@ -88,6 +89,13 @@ func (ck *checker) trustSequence() {
 		path := "trust/" + s.name
 		if !ok {
 			ck.col.add(TrustSequence, path, "its name has no trust number, so the number and the sequence of its root list cannot be compared (record 0006, rule 14)")
+			continue
+		}
+		if ck.deadSets[s.name] {
+			// Its number stays taken, so a later set is higher. closedCompanySets judges the set itself.
+			if !haveBefore || n > beforeNumber {
+				before, beforeNumber, haveBefore = s.name, n, true
+			}
 			continue
 		}
 		var why []string

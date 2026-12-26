@@ -144,10 +144,7 @@ func (ck *checker) judgeCompany(folder string, rec *files.Record) error {
 	if err := ck.companyBirths(folder, p, rec, roots, bad); err != nil {
 		return err
 	}
-	if err := ck.companySet(rec, roots, bad); err != nil {
-		return err
-	}
-	return ck.companyOutside(roots)
+	return ck.companySet(rec, roots, bad)
 }
 
 // listedBytes is the bytes of a listed file, or nil when the file is not the listed one, which its own finding says.
@@ -271,8 +268,8 @@ func (ck *checker) companyBirths(folder string, p *files.Plan, rec *files.Record
 			return nil
 		}
 		lines = append(lines, l)
-		if l.Purpose == files.PurposeRecoveryProven {
-			continue // held below, with the line of the key
+		if l.Purpose == files.PurposeRecoveryProven || l.Purpose == files.PurposeHalfBornDeleted {
+			continue // held below: with the line of the key, and with the plan
 		}
 		name := l.Label + " " + l.Purpose
 		if digests[name] != "" || keys[l.PublicKeySHA256] {
@@ -280,6 +277,7 @@ func (ck *checker) companyBirths(folder string, p *files.Plan, rec *files.Record
 		}
 		digests[name], keys[l.PublicKeySHA256] = l.PublicKeySHA256, true
 	}
+	lines = companyDeleted(plan, lines, bad)
 	if err := files.CheckCompanyProven(p, rec, lines); err != nil {
 		bad("%s", err)
 	}
@@ -321,6 +319,48 @@ func (ck *checker) companyBirths(folder string, p *files.Plan, rec *files.Record
 	return nil
 }
 
+// companyDeleted takes the lines of the deletes of half-born keys out of the journal of births and holds them to the
+// plan, by the rule of a birth of main keys: each is the delete of a key that the plan lists, once, and a key whose
+// digest the plan names has its line. It returns the other lines.
+func companyDeleted(plan []files.CompanyKeyPlan, lines []*files.BirthLine, bad func(string, ...any)) []*files.BirthLine {
+	type doomed struct{ label, place, digest string }
+	var want []doomed
+	for _, k := range plan {
+		h, slots := k.HalfBorn, files.RootCardSlots(k.Row)
+		if h == nil || len(slots) < 4 {
+			continue
+		}
+		for _, d := range []struct {
+			slot string
+			key  *files.HalfBornKey
+		}{{slots[0], h.X509Root}, {slots[1], h.OpenPGPPrimary}, {slots[3], h.BackupRecovery}} {
+			if d.key != nil {
+				want = append(want, doomed{k.Label, k.Serial + "/" + d.slot, d.key.PublicKeySHA256})
+			}
+		}
+	}
+	seen := make([]bool, len(want))
+	var others []*files.BirthLine
+	for _, l := range lines {
+		if l.Purpose != files.PurposeHalfBornDeleted {
+			others = append(others, l)
+			continue
+		}
+		i := slices.IndexFunc(want, func(d doomed) bool { return d.label == l.Label && d.place == l.Place })
+		if i < 0 || seen[i] || l.Store != files.StorePIV || want[i].digest != "" && want[i].digest != l.PublicKeySHA256 {
+			bad("its journal of births holds a line of a delete that the plan does not list")
+			continue
+		}
+		seen[i] = true
+	}
+	for i, d := range want {
+		if d.digest != "" && !seen[i] {
+			bad("its journal of births has no line for the delete of a key of %s that the plan lists", d.label)
+		}
+	}
+	return others
+}
+
 // companySet holds the root list of the trust set of a birth to its number and to the two root.json files. The
 // reader of records holds the record to the four files of one set, and the anchor is judged with that of every set.
 func (ck *checker) companySet(rec *files.Record, roots []*files.RootJSON, bad func(string, ...any)) error {
@@ -354,18 +394,53 @@ func (ck *checker) companySet(rec *files.Record, roots []*files.RootJSON, bad fu
 	return nil
 }
 
-// companyOutside looks for the files of the birth that are kept apart from the bundle, by their names, in the folder
-// of the bundle and in the folder of each label (record 0007, rule 23).
-func (ck *checker) companyOutside(roots []*files.RootJSON) error {
-	for _, r := range roots {
-		for _, name := range []string{r.X509SPKISHA256 + ".removal.jws", r.OpenPGPFingerprint + ".compromised.asc", r.OpenPGPFingerprint + ".superseded.asc"} {
-			for _, path := range []string{name, "roots/" + r.Label + "/" + name} {
-				_, st, err := ck.rd.read(path)
+// companyOutside looks for the files of the births that are kept apart from the bundle, by their names, in the folder
+// of the bundle, in the folder of each label and in its attestation folder (record 0007, rule 23). The names of a
+// closed birth are known only from a root.json that stands: without it they are not looked for.
+func (ck *checker) companyOutside() error {
+	if !wanted.CardBornKeys() {
+		return nil
+	}
+	keys := map[string]companyKey{} // by label
+	maps.Copy(keys, ck.companyKeys)
+	labels := slices.Collect(maps.Keys(keys))
+	for _, c := range slices.Sorted(maps.Keys(ck.closedAttempts)) {
+		cp, err := ck.planOfClosed(c, ck.closedAttempts[c])
+		if err != nil {
+			return err
+		}
+		if cp.why != "" || cp.company == nil {
+			continue
+		}
+		for _, k := range cp.company.Keys {
+			labels = append(labels, k.Label)
+			data, st, err := ck.rd.read("roots/" + k.Label + "/" + files.RootJSONFile)
+			if err != nil {
+				return err
+			}
+			if st.kind != standOK {
+				continue
+			}
+			if r, rerr := files.ReadRootJSON(data); rerr == nil && r.CompanyOnCard() && r.Label == k.Label {
+				keys[k.Label] = companyKey{r.X509SPKISHA256, r.OpenPGPFingerprint}
+			}
+		}
+	}
+	slices.Sort(labels)
+	folders := []string{""}
+	for _, l := range slices.Compact(labels) {
+		folders = append(folders, "roots/"+l+"/", "roots/"+l+"/attestation/")
+	}
+	for _, label := range slices.Sorted(maps.Keys(keys)) {
+		k := keys[label]
+		for _, name := range []string{k.pin + ".removal.jws", k.print + ".compromised.asc", k.print + ".superseded.asc"} {
+			for _, dir := range folders {
+				_, st, err := ck.rd.read(dir + name)
 				if err != nil {
 					return err
 				}
 				if st.kind != standMissing {
-					ck.col.add(FileUnlisted, path, "it is revocation material, which is never kept in a bundle: the record holds its digest only (record 0007, rule 23)")
+					ck.col.add(FileUnlisted, dir+name, "it is revocation material, which is never kept in a bundle: the record holds its digest only (record 0007, rule 23)")
 				}
 			}
 		}
@@ -374,7 +449,8 @@ func (ck *checker) companyOutside(roots []*files.RootJSON) error {
 }
 
 // closedCompanySets judges each listed set of a closed company's birth. The set is not trust: it is held to the number
-// that the plan of the birth names and to the names of the files of a set, and no more.
+// that the plan of the birth names and to the names of the files of a set, and no more. Its root list has no place
+// among the lists ([checker.placeLists]), and its number stays taken ([checker.trustSequence]).
 func (ck *checker) closedCompanySets() error {
 	for _, name := range slices.Sorted(maps.Keys(ck.closedPaths)) {
 		cp, ok, err := ck.closedCompanySet(name)
@@ -397,6 +473,10 @@ func (ck *checker) closedCompanySets() error {
 			ck.bornSets = map[string]bool{}
 		}
 		ck.bornSets[name] = true
+		if ck.deadSets == nil {
+			ck.deadSets = map[string]bool{}
+		}
+		ck.deadSets[name] = true
 	}
 	return nil
 }

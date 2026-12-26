@@ -199,6 +199,7 @@ type checker struct {
 	closedPaths    map[string][]string
 	bornSets       map[string]bool
 	leftSets       map[string]bool
+	deadSets       map[string]bool // those of bornSets that a closed company's birth left: their root lists are not trust
 
 	setNames  []string // the trust sets, in order of name
 	sets      map[string]bool
@@ -372,8 +373,11 @@ func (ck *checker) run() error {
 	if err := ck.anchors(); err != nil {
 		return err
 	}
-	ck.trustSequence()
 	if err := ck.closedCompanySets(); err != nil {
+		return err
+	}
+	ck.trustSequence()
+	if err := ck.companyOutside(); err != nil {
 		return err
 	}
 	if err := ck.personalContinuity(); err != nil {
