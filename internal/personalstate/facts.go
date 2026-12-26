@@ -14,8 +14,8 @@ import (
 	"ritueel.id/ritueel/internal/wanted"
 )
 
-// MaxCompletedApplies is the most completed applies, the set-ups and the loads of cards and the adoptions of root cards aside, that
-// [ReadFacts] takes, and MaxCardSetups the most completed set-ups of cards. [MaxCardAdoptions] bounds the adoptions of root cards,
+// MaxCompletedApplies is the most completed applies, the set-ups and the loads of cards, the adoptions of root cards and every revoke
+// aside, that [ReadFacts] takes, and MaxCardSetups the most completed set-ups of cards. [MaxCardAdoptions] bounds the adoptions of root cards,
 // [MaxCardLoads] the loads, and [MaxEncryptionKeys] the backups of
 // encryption keys. A history that holds more is its own case ([ErrTooManyApplies], [ErrTooManyCardSetups],
 // [ErrTooManyCardLoads], [ErrTooManyEncryptionKeys]) and not a fault of a read: the person is not told a thing that was not
@@ -206,7 +206,7 @@ type Facts struct {
 	Adoptions, Changes, Others, Closes int
 	// CompletedApplies counts the records of a completed apply of any kind but the set-up of a card and the load of one, which
 	// Setups and LoadCount count. Neither is a ceremony of the key: each is in none of the other members, and it never stands in
-	// the way of a later apply.
+	// the way of a later apply. A revoke is not counted here: it is in Changes.
 	CompletedApplies, Setups, LoadCount int
 	// Cards are the sealed files of each card that a set-up was recorded for, by its name and serial. It is nil when there is none.
 	Cards map[CardID]CardSealed
@@ -279,7 +279,7 @@ func (f *Facts) NextSequence() int64 { return max(f.TrustSequence, f.ClosedSeque
 
 // ReadFacts reads the records of the chain of a history that was judged clean and whose order was settled (the State of its inspection), once
 // each, and returns the facts. The digest of every record that is read is held to the digest that the chain gives. More than
-// [MaxCompletedApplies] completed applies that are no set-up, no load and no adoption of a root card, more than [MaxCardSetups]
+// [MaxCompletedApplies] completed applies that are no set-up, no load, no revoke and no adoption of a root card, more than [MaxCardSetups]
 // set-ups, more than [MaxCardAdoptions] adoptions of root cards, more than
 // [MaxCardLoads] loads ([ErrTooManyCardLoads]) or more than [MaxEncryptionKeys] backups of encryption keys
 // ([ErrTooManyEncryptionKeys]) stops the walk with an error that wraps [ErrTooManyApplies]; that error is not a finding of the
@@ -414,8 +414,11 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 			f.Loads[id] = CardLoaded{Key: l.Key, SetupGeneration: l.Generation, Touch: l.Touch, Ceremony: c.Folder}
 			continue
 		}
-		if f.CompletedApplies++; f.CompletedApplies > MaxCompletedApplies {
-			return nil, fmt.Errorf("%w: at most %d are read", ErrTooManyApplies, MaxCompletedApplies)
+		// A revoke is no apply, and it must be read when the history is full. History takes one for each born key at most.
+		if done.Kind != KindTakeover {
+			if f.CompletedApplies++; f.CompletedApplies > MaxCompletedApplies {
+				return nil, fmt.Errorf("%w: at most %d are read", ErrTooManyApplies, MaxCompletedApplies)
+			}
 		}
 		switch done.Kind {
 		case KindAdoption:

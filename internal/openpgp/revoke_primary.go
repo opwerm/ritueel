@@ -86,12 +86,10 @@ func AddedKeyRevocation(before, after []byte) (*KeyRevocationFile, error) {
 	if err != nil {
 		return nil, err
 	}
-	merged, err := MergeKeyRevocation(before, r, r.reason)
-	if err != nil {
+	// after is before with these bytes after the primary key, which is what the merge writes: its refusals are what is
+	// left to hold.
+	if _, err := MergeKeyRevocation(before, r, r.reason); err != nil {
 		return nil, err
-	}
-	if !bytes.Equal(merged, after) {
-		return nil, differs()
 	}
 	return r, nil
 }
@@ -140,6 +138,14 @@ func MergeKeyRevocation(cert []byte, r *KeyRevocationFile, reason Reason) ([]byt
 	if r.reason != reason {
 		return nil, fail(ErrRevocationReason, "the file holds the reason %s and %s is asked for", r.reason.Text, reason.Text)
 	}
+	// Whether the reader counts it or not.
+	held, err := HoldsKeyRevocation(cert)
+	if err != nil {
+		return nil, err
+	}
+	if held {
+		return nil, fail(ErrMerge, "the certificate holds a key revocation already")
+	}
 	own, _, err := SplitCertifications(cert)
 	if err != nil {
 		return nil, err
@@ -147,15 +153,6 @@ func MergeKeyRevocation(cert []byte, r *KeyRevocationFile, reason Reason) ([]byt
 	pkts, err := certPackets(own)
 	if err != nil {
 		return nil, fail(ErrMerge, "the certificate does not split into packets")
-	}
-	// Whether the reader counts it or not.
-	for _, p := range pkts {
-		if p.tag != tagSignature {
-			continue
-		}
-		if a, err := splitSig(p.body); err == nil && a.sigType == sigKeyRevocation {
-			return nil, fail(ErrMerge, "the certificate holds a key revocation already")
-		}
 	}
 	k, err := ReadForeignCertificate(own, HeldDigest{sum: sha256.Sum256(own)})
 	if err != nil {
@@ -182,6 +179,26 @@ func MergeKeyRevocation(cert []byte, r *KeyRevocationFile, reason Reason) ([]byt
 		return nil, err
 	}
 	return res, CertExtends(cert, res)
+}
+
+// HoldsKeyRevocation reports whether the certificate holds a signature of the type of a revocation of its primary,
+// certifications of other keys aside. It verifies nothing.
+func HoldsKeyRevocation(cert []byte) (bool, error) {
+	own, _, err := SplitCertifications(cert)
+	if err != nil {
+		return false, err
+	}
+	pkts, err := certPackets(own)
+	if err != nil {
+		return false, fail(ErrMerge, "the certificate does not split into packets")
+	}
+	return slices.ContainsFunc(pkts, func(p certPacket) bool {
+		if p.tag != tagSignature {
+			return false
+		}
+		a, err := splitSig(p.body)
+		return err == nil && a.sigType == sigKeyRevocation
+	}), nil
 }
 
 // checkRevoked reads the certificate with the reader of the package and holds it to be revoked with the reason.

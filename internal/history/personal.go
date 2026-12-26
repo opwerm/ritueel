@@ -156,6 +156,7 @@ func (ck *checker) personalContinuity() error {
 	var vouches map[string]personalset.Vouch
 	base := ""                // the name of the set before
 	seen := map[string]bool{} // the keys of the sets before
+	var passed []placedCerts  // the sets before, with their places
 	for i, s := range sets {
 		digests := ck.wholeSets[s.name]
 		certs := map[string][]byte{}
@@ -188,11 +189,13 @@ func (ck *checker) personalContinuity() error {
 			}
 		}
 		ck.holdRevokes(s.name, base, before, certs, vouches, ck.setVouches[s.name])
+		ck.holdNewRevocations(s.name, before, certs)
+		passed = append(passed, placedCerts{s.place, certs})
 		base = s.name
 		ck.vouchContinuity(s.name, vouches, ck.setVouches[s.name])
 		ck.revokedIssuers(s.name, vouches, ck.setVouches[s.name])
 		ck.bornKeys(s.name, s.place, certs, seen)
 		before, vouches = certs, ck.setVouches[s.name]
 	}
-	return nil
+	return ck.closedSetRevocations(passed)
 }

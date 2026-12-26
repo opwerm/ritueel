@@ -27,10 +27,28 @@ func revokeDoc() map[string]any {
 	}
 }
 
-func TestTheRecordOfRevokeIsStrict(t *testing.T) {
-	if _, err := files.ReadRecord(encode(t, revokeDoc(), nil)); err == nil {
-		t.Error("read with the switch off")
+// With the switch off a record of revoke is refused with the words of a version that does not know it.
+func TestTheRecordOfRevokeWithTheSwitchOff(t *testing.T) {
+	words := func(m map[string]any) string {
+		_, err := files.ReadRecord(encode(t, m, nil))
+		if err == nil {
+			t.Fatal("read with the switch off")
+		}
+		return err.Error()
 	}
+	if got := words(revokeDoc()); !strings.Contains(got, "revokes: unknown member") {
+		t.Errorf("the member revokes: %s", got)
+	}
+	m := applyDoc()
+	m["command"] = "destroy"
+	want := strings.ReplaceAll(words(m), "destroy", "revoke")
+	m["command"] = "revoke"
+	if got := words(m); got != want {
+		t.Errorf("the command: %q, want %q", got, want)
+	}
+}
+
+func TestTheRecordOfRevokeIsStrict(t *testing.T) {
 	files.BornCardKeysForTest(t)
 	if _, err := files.ReadRecord(encode(t, revokeDoc(), nil)); err != nil {
 		t.Fatalf("the good record: %v", err)

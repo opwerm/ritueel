@@ -126,6 +126,36 @@ func TestTheStandbyTakesOverFromARevokedPublishedKey(t *testing.T) {
 	}
 }
 
+// A history that holds as many completed applies as are read is read after a takeover too: a revoke is not one of
+// them, and history takes one for each born key at most.
+func TestAFullHistoryIsReadAfterATakeover(t *testing.T) {
+	b := severaltest.New(t)
+	b.Adopt()
+	b.Birth()
+	for range personalstate.MaxCompletedApplies - 2 {
+		b.ApplyNothing()
+	}
+	if st := mkState(t, b); st.CompletedApplies != personalstate.MaxCompletedApplies {
+		t.Fatalf("%d completed applies", st.CompletedApplies)
+	}
+	b.RevokeKey("B", openpgp.Compromised)
+	st, err := mkRead(t, b)
+	if err != nil {
+		t.Fatalf("after the takeover: %v", err)
+	}
+	if st.Label != "C" || st.CompletedApplies != personalstate.MaxCompletedApplies {
+		t.Errorf("after the takeover: %s, %d completed applies", st.Label, st.CompletedApplies)
+	}
+	b.RevokeKey("C", openpgp.Compromised)
+	if _, err := mkRead(t, b); err != nil {
+		t.Errorf("after the second loss: %v", err)
+	}
+	b.ApplyNothing()
+	if _, err := mkRead(t, b); !errors.Is(err, personalstate.ErrTooManyApplies) {
+		t.Errorf("one apply more: %v", err)
+	}
+}
+
 // With no key left to bind under, every card that was written under any main key stays old.
 func TestEveryWrittenCardStaysOldWhenNoKeyIsLeft(t *testing.T) {
 	var (

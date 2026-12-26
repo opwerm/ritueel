@@ -81,6 +81,65 @@ func (ck *checker) revokeDiffers(n *revokeNote, base string, before, certs map[s
 	return ""
 }
 
+// placedCerts are the certificates of a set, by fingerprint, and its place in the chain of records.
+type placedCerts struct {
+	place int
+	certs map[string][]byte
+}
+
+// holdNewRevocations refuses a set that brings the revocation of a born key with no record of revoke that names the
+// key and the set. before are the certificates of the set before in the chain of records, nil for the first. A set
+// that only carries a revocation on brings none. The adopted key is revoked at its retirement by another way.
+func (ck *checker) holdNewRevocations(name string, before, certs map[string][]byte) {
+	revoked := func(cert []byte) bool {
+		held, err := openpgp.HoldsKeyRevocation(cert)
+		return held || err != nil
+	}
+	for _, k := range ck.mainKeys {
+		fp := k.Fingerprint
+		if k.Adopted || certs[fp] == nil || !revoked(certs[fp]) || (before[fp] != nil && revoked(before[fp])) {
+			continue
+		}
+		if slices.ContainsFunc(ck.revokes, func(n *revokeNote) bool { return n.key.TrustSet == "trust/"+name && n.key.Fingerprint == fp }) {
+			continue
+		}
+		ck.col.add(PersonalSetInvalid, "trust/"+name+"/"+fp+personalset.CertificateExt,
+			"holds a revocation of the key that the set before does not hold, and only a record of revoke adds one to a born key")
+	}
+}
+
+// closedSetRevocations holds each set that a closing record lists to [checker.holdNewRevocations], against the newest
+// completed set before that record. sets are the completed ones in the order of the chain.
+func (ck *checker) closedSetRevocations(sets []placedCerts) error {
+	for _, name := range slices.Sorted(maps.Keys(ck.wholeSets)) {
+		w := ck.listed[name]
+		if w == nil || w.conflict || w.closes == "" {
+			continue
+		}
+		var before map[string][]byte
+		for prev := range w.by { // one closing record, and so one record before it
+			place, ok := ck.afterRecord(prev)
+			for _, s := range sets {
+				if ok && s.place < place {
+					before = s.certs
+				}
+			}
+		}
+		certs := map[string][]byte{}
+		for fp, digest := range ck.wholeSets[name] {
+			cert, st, err := ck.rd.read("trust/" + name + "/" + fp + personalset.CertificateExt)
+			if err != nil {
+				return err
+			}
+			if st.kind == standOK && files.Digest(cert) == digest {
+				certs[fp] = cert
+			}
+		}
+		ck.holdNewRevocations(name, before, certs)
+	}
+	return nil
+}
+
 // unheldRevokes refuses a record of revoke whose set was never held to it: what it adds is not known.
 func (ck *checker) unheldRevokes() {
 	for _, n := range ck.revokes {
