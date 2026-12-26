@@ -139,10 +139,11 @@ type ranCeremony struct {
 }
 
 // oldCards are the serials of the cards that a ceremony bound a subkey for, or loaded an encryption key of, under a
-// main key other than the published one. They come from the plans of the history and the copies of the card files that
-// each ceremony kept, never from the wanted files of today.
-func (st *State) oldCards(fsys fsx.FS, published string) ([]string, error) {
+// main key other than the published one, or, when the published key is revoked, under any main key. They come from the
+// plans of the history and the copies of the card files that each ceremony kept, never from the wanted files of today.
+func (st *State) oldCards(fsys fsx.FS, published *MainKey) ([]string, error) {
 	var out []string
+	current := func(fingerprint string) bool { return !published.Revoked && fingerprint == published.Fingerprint }
 	for _, c := range st.Facts.ran {
 		words := "the plan of history/" + jsonset.EscapeExact(c.folder) + " or a card file of it cannot be read, so which cards it wrote is not known"
 		var plan *files.Plan
@@ -155,7 +156,7 @@ func (st *State) oldCards(fsys fsx.FS, published string) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		if l := plan.CardLoad; l != nil && st.Facts.keyUnder[l.Key.Sealed] != published {
+		if l := plan.CardLoad; l != nil && !current(st.Facts.keyUnder[l.Key.Sealed]) {
 			out = append(out, wanted.SerialKey(l.Serial))
 		}
 		if plan.Bindings == nil {
@@ -171,7 +172,7 @@ func (st *State) oldCards(fsys fsx.FS, published string) ([]string, error) {
 		if err := json.Unmarshal(plan.Bindings, &b); err != nil {
 			return nil, fault(StageFiles, err, "%s", words)
 		}
-		if b.Fingerprint == published {
+		if current(b.Fingerprint) {
 			continue
 		}
 		if b.CardSerial != "" {

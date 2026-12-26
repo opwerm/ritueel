@@ -28,6 +28,8 @@ const (
 	RoleAdopted   Role = "adopted"
 	RolePublished Role = "published"
 	RoleStandby   Role = "standby"
+	// RoleFormer is a key that was published, is revoked, and was taken over by a standby. No root file says it.
+	RoleFormer Role = "former"
 )
 
 // MainKey is one main key of the person.
@@ -50,6 +52,8 @@ type MainKey struct {
 	// Revoked is true when the certificate carries a revocation of the primary, and Reason then says why in fixed words.
 	Revoked bool
 	Reason  string
+	// TookOver is true for a revoked standby that was the published key of an earlier trust set of a completed ceremony.
+	TookOver bool
 	// CardSerial and Row say where a born key is: its root card and the row of the slot map. They are "" and 0 for the
 	// adopted key.
 	CardSerial string
@@ -145,6 +149,22 @@ type Due struct {
 	// Encryption is true when the published key has no live encryption subkey: a new one is due under it, and the one
 	// of the adopted key is not taken over (rule 19).
 	Encryption bool
+	// Standby is true when no standby stands behind the published key: a new one is due (rule 34).
+	Standby bool
+}
+
+// StandbyDue reports whether a new standby is due: the published key is not revoked and every standby is, or there is
+// none.
+func (st *State) StandbyDue() bool {
+	p := st.Published()
+	return p != nil && !p.Revoked && !slices.ContainsFunc(st.MainKeys, func(k MainKey) bool { return k.Role == RoleStandby && !k.Revoked })
+}
+
+// NothingMissingUnderPublished reports whether sign, authenticate and encrypt each have a live binding under the
+// published key at the time now.
+func (st *State) NothingMissingUnderPublished(now time.Time) bool {
+	p := st.Published()
+	return p != nil && len(p.missing(now)) == 0
 }
 
 // DueUnderPublished says what is due under the published key at the time now. It is nil when there is no published key,
@@ -154,7 +174,7 @@ func (st *State) DueUnderPublished(now time.Time) *Due {
 	if p == nil || p.Revoked {
 		return nil
 	}
-	d := &Due{Label: p.Label, Capabilities: p.missing(now), Encryption: !p.live("encrypt", now)}
+	d := &Due{Label: p.Label, Capabilities: p.missing(now), Encryption: !p.live("encrypt", now), Standby: st.StandbyDue()}
 	if !slices.Contains(d.Capabilities, "sign") && !slices.Contains(d.Capabilities, "authenticate") {
 		return d
 	}
@@ -300,27 +320,26 @@ type mainWalk struct {
 	judged  *personalset.Several
 	// read are the files of the judged set, by their paths inside it, as they were judged.
 	read map[string][]byte
-	// bound are the delegations bound under the adopted key and under the published one.
-	bound map[Role][]string
+	// bound are the delegations bound under each key, by its fingerprint.
+	bound map[string][]string
+	// published are the fingerprints of the keys that were published in a set of a completed ceremony.
+	published map[string]bool
 }
 
 func newMainWalk() *mainWalk {
-	return &mainWalk{roots: map[string]*files.RootJSON{}, listed: map[string]bool{}, revocations: map[string]map[string]string{}, bound: map[Role][]string{}}
+	return &mainWalk{roots: map[string]*files.RootJSON{}, listed: map[string]bool{}, revocations: map[string]map[string]string{}, bound: map[string][]string{}, published: map[string]bool{}}
 }
 
-// bind notes the delegations of a record of an addition of subkeys. A set of one key is under the adopted key; a set
-// with several is under the published key, the only one that binds then (rule 21).
-func (w *mainWalk) bind(rec *files.Record) error {
+// bind notes the delegations of a record of an addition of subkeys under the key with the fingerprint under: the
+// adopted key for a set of one key, and for a set with several the key that was published in that set, the only one
+// that binds then (rule 21).
+func (w *mainWalk) bind(rec *files.Record, under string) error {
 	changes, err := rec.Changes()
 	if err != nil {
 		return fault(StageFiles, err, "a record of the chain cannot be read")
 	}
-	role := RoleAdopted
-	if severalRecord(rec) {
-		role = RolePublished
-	}
 	for _, c := range changes {
-		w.bound[role] = append(w.bound[role], c.Object)
+		w.bound[under] = append(w.bound[under], c.Object)
 	}
 	return nil
 }
@@ -419,18 +438,13 @@ func (w *mainWalk) set(fsys fsx.FS, rec *files.Record, sequence int64, adopted s
 		return "", "", nil, err
 	}
 	w.judged = judged
+	w.published[judged.Published] = true
 	cert = judged.Certificates[adopted]
 	return dir, listed[adopted+personalset.CertificateExt], cert, nil
 }
 
 // mainKeys lists the keys of the newest set with several keys, and puts the active one into the members of the state.
 func (st *State) mainKeys(fsys fsx.FS, w *mainWalk) error {
-	var adoptedLabel string
-	for _, r := range w.roots {
-		if r.Adopted {
-			adoptedLabel = r.Label
-		}
-	}
 	for _, label := range slices.Sorted(maps.Keys(w.roots)) {
 		r := w.roots[label]
 		full := w.judged.Certificates[r.OpenPGPFingerprint]
@@ -441,8 +455,10 @@ func (st *State) mainKeys(fsys fsx.FS, w *mainWalk) error {
 		switch {
 		case r.Adopted:
 			role = RoleAdopted
-		case r.VouchedBy == adoptedLabel:
+		case r.OpenPGPFingerprint == w.judged.Published:
 			role = RolePublished
+		case slices.Contains(w.judged.Former, r.OpenPGPFingerprint):
+			role = RoleFormer
 		}
 		k, err := readMainKey(full, role)
 		if err != nil {
@@ -473,7 +489,8 @@ func (st *State) mainKeys(fsys fsx.FS, w *mainWalk) error {
 			}
 		}
 		k.Label, k.MadeAt, k.Revocations = label, made.UTC(), r.Revocations
-		k.Delegations = w.bound[role]
+		k.Delegations = w.bound[k.Fingerprint]
+		k.TookOver = role == RoleStandby && k.Revoked && w.published[k.Fingerprint]
 		if r.StoreRef != nil {
 			k.CardSerial, k.Row = r.StoreRef.Serial, r.StoreRef.Row
 		}
@@ -490,7 +507,7 @@ func (st *State) mainKeys(fsys fsx.FS, w *mainWalk) error {
 	}
 	active.CertifiedAt = certified
 	st.takeKey(active)
-	if st.OldCards, err = st.oldCards(fsys, active.Fingerprint); err != nil {
+	if st.OldCards, err = st.oldCards(fsys, active); err != nil {
 		return err
 	}
 	return noUnlistedKeyFiles(fsys, st.Facts.listedWithClosed(w.listed))

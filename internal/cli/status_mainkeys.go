@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -26,7 +27,7 @@ func mainKeyStore(k personalstate.MainKey) string {
 func mainKeyRefs(r *status.Result, res *Result) {
 	res.Roots = nil
 	for _, k := range r.MainKeys {
-		root := RootRef{Label: k.Label, Store: mainKeyStore(k), Test: r.Key.Test, OpenPGPFingerprint: k.Fingerprint, Role: string(k.Role), Active: k.Active, Revoked: k.Reason}
+		root := RootRef{Label: k.Label, Store: mainKeyStore(k), Test: r.Key.Test, OpenPGPFingerprint: k.Fingerprint, Role: string(k.Role), Active: k.Active && !k.Revoked, Revoked: k.Reason}
 		if k.HasEnd {
 			root.NotAfter = k.End.UTC().Format(time.RFC3339)
 		}
@@ -36,7 +37,7 @@ func mainKeyRefs(r *status.Result, res *Result) {
 		res.Roots = append(res.Roots, root)
 	}
 	if d := r.Due; d != nil {
-		res.DueUnderPublished = &DueRef{Label: d.Label, Delegations: append([]string{}, d.Delegations...), Encryption: d.Encryption}
+		res.DueUnderPublished = &DueRef{Label: d.Label, Delegations: append([]string{}, d.Delegations...), Encryption: d.Encryption, Standby: d.Standby}
 	}
 	if x := r.Retirement; x != nil {
 		res.Retirement = &RetirementRef{Label: x.Label, OverlapEnds: x.OverlapEnds.UTC().Format(time.RFC3339), OverlapOver: x.Over, Missing: append([]string{}, x.Missing...)}
@@ -52,7 +53,10 @@ func writeMainKeys(b *strings.Builder, keys []personalstate.MainKey, test bool) 
 			where = fmt.Sprintf("key on the root card %s, row %d, as the bundle says", jsonset.Escape(k.CardSerial), k.Row)
 		}
 		role := string(k.Role)
-		if k.Active {
+		switch {
+		case k.Active && k.Revoked:
+			role += ", revoked, so no key is active"
+		case k.Active:
 			role += ", the active key"
 		}
 		fmt.Fprintf(b, "key %s: %s, %s, fingerprint %s\n", k.Label, role, where, k.Fingerprint)
@@ -67,6 +71,9 @@ func writeMainKeys(b *strings.Builder, keys []personalstate.MainKey, test bool) 
 		if k.Revoked {
 			fmt.Fprintf(b, "  revoked: %s\n", k.Reason)
 		}
+		if k.TookOver {
+			b.WriteString("  it was the published key after a takeover, before it was revoked\n")
+		}
 		for _, u := range k.UserIDs {
 			fmt.Fprintf(b, "  user ID: %s\n", jsonset.Escape(u))
 		}
@@ -78,7 +85,7 @@ func writeMainKeys(b *strings.Builder, keys []personalstate.MainKey, test bool) 
 
 // dueNothing reports whether a bundle with several main keys waits for nothing under its published key.
 func dueNothing(d *personalstate.Due) bool {
-	return d == nil || (len(d.Delegations) == 0 && !d.Encryption)
+	return d == nil || (len(d.Delegations) == 0 && !d.Encryption && !d.Standby)
 }
 
 // writeDue writes what is due under the published key, and the retirement rule of the adopted key.
@@ -95,6 +102,9 @@ func writeDue(b *strings.Builder, r *status.Result) {
 		if d.Encryption {
 			fmt.Fprintf(b, "due under key %s: a new encryption key; the one under an earlier key is not taken over\n", d.Label)
 		}
+		if d.Standby {
+			fmt.Fprintf(b, "due under key %s: a new standby key\n", d.Label)
+		}
 	}
 	x := r.Retirement
 	if x == nil {
@@ -103,6 +113,11 @@ func writeDue(b *strings.Builder, r *status.Result) {
 	over := "ends"
 	if x.Over {
 		over = "ended"
+	}
+	if slices.ContainsFunc(r.MainKeys, func(k personalstate.MainKey) bool { return k.Label == x.Under && k.Revoked }) {
+		fmt.Fprintf(b, "retirement of key %s: the overlap %s %s; key %s is revoked, so it has no live binding; key %s may not retire\n",
+			x.Label, over, x.OverlapEnds.UTC().Format(time.RFC3339), x.Under, x.Label)
+		return
 	}
 	live := "sign, authenticate and encrypt each have a live binding under key " + x.Under
 	if len(x.Missing) > 0 {

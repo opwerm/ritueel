@@ -90,6 +90,10 @@ const (
 	NameStandbyKeyEnds    = "standby-key-ends"
 	NameStandbyKeyNoEnd   = "standby-key-has-no-end"
 	NameStandbyKeyRevoked = "standby-key-revoked"
+	// A former key is one that was published and that a standby took over. NameStandbyDue says that no standby stands
+	// behind the published key.
+	NameFormerKeyRevoked = "former-key-revoked"
+	NameStandbyDue       = "standby-due"
 
 	NameDrillOld     = "restore-check-old"
 	NameDrillMissing = "restore-check-missing"
@@ -441,7 +445,8 @@ func historyOf(records int, last string) *History {
 }
 
 // judgeMainKeys adds the facts of a bundle with several main keys, and the findings of the keys that are not the active
-// one; judgeKey made those of the active one. What is due and the retirement rule are facts: no finding is made of them.
+// one; judgeKey made those of the active one. What is due and the retirement rule are facts: no finding is made of them,
+// but for a standby that is due.
 func (r *Result) judgeMainKeys(st *personalstate.State, now time.Time, dated bool) error {
 	if !st.SeveralKeys() {
 		return nil
@@ -467,13 +472,28 @@ func (r *Result) judgeMainKeys(st *personalstate.State, now time.Time, dated boo
 			}
 		}
 	}
+	if st.StandbyDue() {
+		r.add(Alert, KindRoot, NameStandbyDue, nil, time.Time{})
+	}
 	return nil
 }
 
 // judgeOtherKey makes the findings of a main key that is not the active one. A revoked key has no finding of its end.
 // The adopted key that is revoked as superseded or retired has none once the published key has taken its place; when
-// dated is false that cannot be told.
+// dated is false that cannot be told. A former key, which is revoked, has a finding until sign, authenticate and
+// encrypt are live under the published key: critical for a compromised one.
 func (r *Result) judgeOtherKey(st *personalstate.State, k *personalstate.MainKey, now time.Time, dated bool) error {
+	if k.Role == personalstate.RoleFormer {
+		if dated && st.NothingMissingUnderPublished(now) {
+			return nil
+		}
+		level := Alert
+		if k.Reason == openpgp.Compromised.Text {
+			level = Critical
+		}
+		r.add(level, KindRoot, NameFormerKeyRevoked, nil, time.Time{})
+		return nil
+	}
 	names := endNames{NameStandbyKeyNoEnd, NameStandbyKeyEnded, NameStandbyKeyEnds}
 	revoked := NameStandbyKeyRevoked
 	if k.Role == personalstate.RoleAdopted {

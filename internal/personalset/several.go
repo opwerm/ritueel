@@ -79,6 +79,9 @@ type Several struct {
 	Certificates map[string][]byte
 	// Published is the fingerprint of the published key.
 	Published string
+	// Former are the fingerprints of the keys that were published before it and are revoked, the first one first. It is
+	// empty when no standby took over.
+	Former []string
 	// Vouches are the vouch files of the set, by name.
 	Vouches map[string]Vouch
 }
@@ -109,7 +112,14 @@ type setKey struct {
 //
 // It holds: every file of the folder is listed and every listed file is there, with its digest; each key of the set
 // has a .pgp and a .asc file, the armoured form of it; each is a key of the bundle, one of them adopted, exactly
-// one published (vouched by the adopted key) and at least one standby that the published key vouched for; the name of the folder is that of the published key's certificate;
+// one that the first birth made to publish (vouched by the adopted key), and every other born key vouched by a key
+// that is or was published.
+//
+// The published key is that first one, unless its certificate carries a revocation of the primary that verifies and
+// exactly one born key that it vouched for is not revoked: then that key is published, and so on. When every key that
+// it vouched for is revoked, the one that vouched for a key of its own was published, and the walk goes on from it. No
+// successor leaves the revoked key published; two are refused. A set in which no key was taken over holds at least one
+// standby that the published key vouched for. The name of the folder is that of the published key's certificate;
 // each certificate is one that its primary signed, with no certification of another key but those that a vouch file
 // of it holds, placed as [openpgp.MergeCertifications] places them; a born key has the vouch files by the adopted
 // key and by the key that its root.json names, and holds their certifications. A vouch file may be read after a key
@@ -172,12 +182,9 @@ func JudgeSeveral(dir string, ents, vouches []fs.DirEntry, read func(name string
 			return nil, refuse("", nil, "the certificates of the set hold more than "+strconv.Itoa(maxSetCertifications)+" certifications of other keys")
 		}
 	}
-	published, err := publishedOf(byLabel, all)
+	first, err := firstPublishedOf(byLabel, all)
 	if err != nil {
 		return nil, err
-	}
-	if path.Base(dir) != SetName(sequence, listed[published.Fingerprint+CertificateExt]) {
-		return nil, refuse("", nil, "the name of the folder is not the trust number and the first eight characters of the digest of the certificate of the published key")
 	}
 
 	vouchData := map[string][]byte{}
@@ -211,7 +218,14 @@ func JudgeSeveral(dir string, ents, vouches []fs.DirEntry, read func(name string
 			return nil, err
 		}
 	}
-	out := &Several{Certificates: map[string][]byte{}, Published: published.Fingerprint, Vouches: map[string]Vouch{}}
+	published, former, err := publishedOf(all, first)
+	if err != nil {
+		return nil, err
+	}
+	if path.Base(dir) != SetName(sequence, listed[published.Fingerprint+CertificateExt]) {
+		return nil, refuse("", nil, "the name of the folder is not the trust number and the first eight characters of the digest of the certificate of the published key")
+	}
+	out := &Several{Certificates: map[string][]byte{}, Published: published.Fingerprint, Former: former, Vouches: map[string]Vouch{}}
 	for _, name := range vouchNames {
 		target, signer, _ := parseVouchName(name)
 		t := byLabel[target]
@@ -279,8 +293,8 @@ func (k *setKey) verify() error {
 	return nil
 }
 
-// publishedOf holds the set to one adopted key and one published key, and returns the published one.
-func publishedOf(byLabel map[string]*setKey, all []*setKey) (*setKey, error) {
+// firstPublishedOf holds the set to one adopted key and one key that it vouched for to publish, and returns that one.
+func firstPublishedOf(byLabel map[string]*setKey, all []*setKey) (*setKey, error) {
 	var adopted, published *setKey
 	for _, k := range all {
 		if k.Adopted {
@@ -310,23 +324,44 @@ func publishedOf(byLabel map[string]*setKey, all []*setKey) (*setKey, error) {
 	if published == nil {
 		return nil, refuse("", nil, "the set holds no published key, one that the adopted key vouched for")
 	}
-	standbys := 0
+	return published, nil
+}
+
+// publishedOf walks from the first published key to the published one, over the keys that are revoked, and returns it
+// with the fingerprints of those keys. The certificates of the keys are verified.
+func publishedOf(all []*setKey, first *setKey) (*setKey, []string, error) {
+	vouchedBy := func(k *setKey) []*setKey {
+		return slices.DeleteFunc(slices.Clone(all), func(o *setKey) bool { return o.Adopted || o == first || o.VouchedBy != k.Label })
+	}
+	published, former := first, []string(nil)
+	chain := map[string]bool{first.Label: true} // the labels of the keys that are or were published
+	for published.key.Primary.Revoked {
+		next := slices.DeleteFunc(vouchedBy(published), func(o *setKey) bool { return o.key.Primary.Revoked })
+		if len(next) == 0 {
+			next = slices.DeleteFunc(vouchedBy(published), func(o *setKey) bool { return len(vouchedBy(o)) == 0 })
+		}
+		if len(next) == 0 {
+			break
+		}
+		if len(next) > 1 {
+			return nil, nil, refuse(published.Fingerprint+CertificateExt, nil, "is of a revoked published key with more than one standby that could take its place")
+		}
+		former = append(former, published.Fingerprint)
+		published = next[0]
+		chain[published.Label] = true
+	}
 	for _, k := range all {
-		if k.Adopted || k == published {
-			continue
+		if !k.Adopted && k != first && !chain[k.VouchedBy] {
+			return nil, nil, refuse(k.Fingerprint+CertificateExt, nil, "is of a standby key that the published key did not vouch for")
 		}
-		if k.VouchedBy != published.Label {
-			return nil, refuse(k.Fingerprint+CertificateExt, nil, "is of a standby key that the published key did not vouch for")
-		}
-		standbys++
 	}
 	// The history carries no signature, so who can write the bundle can take the published key out of it and give a
 	// standby the adopted key's vouch only. A birth makes a standby that the published key certifies, and that
-	// certification is verified with the rest of the set.
-	if standbys == 0 {
-		return nil, refuse("", nil, "the set holds no standby that the published key vouched for")
+	// certification is verified with the rest of the set. A standby that took over leaves the set with none.
+	if len(vouchedBy(first)) == 0 {
+		return nil, nil, refuse("", nil, "the set holds no standby that the published key vouched for")
 	}
-	return published, nil
+	return published, former, nil
 }
 
 // embedded judges the certifications inside the certificate of the key against those of its vouch files.
