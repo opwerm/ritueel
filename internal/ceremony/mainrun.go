@@ -1,24 +1,16 @@
 package ceremony
 
 import (
-	"bytes"
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
-	"io/fs"
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
 	"ritueel.id/ritueel/internal/ceremony/files"
-	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/jsonset"
-	"ritueel.id/ritueel/internal/keydir"
 	"ritueel.id/ritueel/internal/keystore/software"
 	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/personalstate"
@@ -87,96 +79,22 @@ var revocationName = regexp.MustCompile(`(?i)^[0-9a-f]{40}\.(compromised|superse
 // mainRun is one run of a birth: what it holds before the attempt and what it knows it did after it.
 type mainRun struct {
 	*run
-	birth       *files.MainKeyBirthPlan
-	facts       *personalstate.Facts
-	rootCerts   *wanted.Settings
-	revocations *fsx.Writer
-	prep        *changePrep
-	issuer      *openpgp.AdoptedIssuer
-	pins, keys  [2][]byte
-	cards       [2]MainKeyBirthCard
-	touches     int
+	birth      *files.MainKeyBirthPlan
+	facts      *personalstate.Facts
+	rootCerts  *wanted.Settings
+	outside    outsideFolder
+	prep       *changePrep
+	issuer     *openpgp.AdoptedIssuer
+	pins, keys [2][]byte
+	cards      [2]MainKeyBirthCard
+	touches    int
 	// skipped is the number of touches of the plan that no card asks for: a placeholder stands already.
 	skipped int
-	// revPath is the folder for the revocation files, as it was judged.
-	revPath string
 	// after is true from the attempt on.
 	after bool
 	made  *MainKeyMade
 	wrote mainProgress
 	old   halfBornRun
-}
-
-// The calls on the folder for the revocation files that a test replaces.
-var (
-	openRevocations = fsx.Open
-	removeProbe     = os.Remove
-)
-
-// probeSize is more than the four revocation files take together, each in a block of its own.
-const probeSize = 4 * 4096
-
-// probeRevocations writes a file of the size of the revocation files into their folder, as they are written, reads it
-// back and removes it. A folder that does not take it is refused before a key exists: the revocations exist only in
-// memory when they are written.
-func (s *mainRun) probeRevocations() error {
-	refuse := func(why string) error {
-		return &BackendError{Reasons: []string{ReasonRevocationDir}, Msg: why + "; " + mainRunNothingBundle}
-	}
-	random := make([]byte, 8)
-	if _, err := rand.Read(random); err != nil {
-		return ownErr(err, "no random name for the test of the revocation folder; %s", mainRunNothingBundle)
-	}
-	name := "ritueel-write-probe-" + hex.EncodeToString(random)
-	data := bytes.Repeat([]byte{'p'}, probeSize)
-	// one that stands already is never removed: it may hold a revocation of an earlier birth
-	before, listed := s.temporaries()
-	if !listed {
-		return refuse("the revocation folder cannot be listed")
-	}
-	// a writer of its own over the judged folder: a writer stops at its first failure
-	w := &fsx.Writer{FS: s.revocations.FS}
-	err := w.WriteFile(name, data, revocationMode)
-	if err == nil {
-		var back []byte
-		if back, err = fsx.ReadFile(s.revocations.FS, name); err == nil && !bytes.Equal(back, data) {
-			err = errors.New("the file does not read back")
-		}
-		if rerr := removeProbe(filepath.Join(s.revPath, name)); rerr != nil {
-			return refuse("the test file " + name + " cannot be removed from the revocation folder: remove it yourself, and give a folder that lets a file be removed")
-		}
-	}
-	if err != nil {
-		why := fmt.Sprintf("the revocation folder did not take a test file of %d bytes: it may be full, read-only, of another user, or on a file system that cannot hold a file safely; "+
-			"give a folder on a disk of your own, with free space", probeSize)
-		// the writer leaves its temporary file, which is of the test and holds nothing
-		var left []string
-		now, _ := s.temporaries()
-		for _, n := range now {
-			if !slices.Contains(before, n) && removeProbe(filepath.Join(s.revPath, n)) != nil {
-				left = append(left, n)
-			}
-		}
-		if len(left) > 0 {
-			why += "; the test left these files there, which cannot be removed and hold nothing secret: " + jsonset.EscapeExact(strings.Join(left, " "))
-		}
-		return refuse(why)
-	}
-	return nil
-}
-
-// temporaries are the names of the temporary files in the revocation folder, and false when it cannot be listed.
-func (s *mainRun) temporaries() (names []string, listed bool) {
-	ents, err := s.revocations.FS.ReadDir()
-	if err != nil {
-		return nil, false
-	}
-	for _, e := range ents {
-		if strings.HasPrefix(e.Name(), fsx.TempPrefix) {
-			names = append(names, e.Name())
-		}
-	}
-	return names, true
 }
 
 // planned is a refusal of the second judgement and of what follows it before the attempt. In the direct form the plan
@@ -213,9 +131,7 @@ func (s *mainRun) release() {
 		}
 	}
 	s.prep.release()
-	if s.revocations != nil {
-		_ = s.revocations.Close()
-	}
+	s.outside.close()
 }
 
 // runMainKeys is apply of the plan of a birth. Every fault from the attempt on is a [*StoppedError].
@@ -257,7 +173,9 @@ func (s *mainRun) prepare() error {
 		return err
 	}
 	s.rootCerts = settings
-	if err := s.openRevocationFolder(); err != nil {
+	// a birth of two keys writes four revocation files
+	s.outside = outsideFolder{name: revocationName, files: 4}
+	if err := s.outside.open(s.in.MainKeys.RevocationDir, s.in.BundleDir); err != nil {
 		return err
 	}
 	s.console.Err("this apply needs the two root cards %s and %s, both plugged in, and no other YubiKey",
@@ -304,7 +222,7 @@ func (s *mainRun) prepare() error {
 		}
 	}
 	// time has passed since the folder was tried
-	return s.planned(s.probeRevocations())
+	return s.planned(s.outside.probe())
 }
 
 // judge judges the state of the bundle: the history holds, no attempt is open, the key files are what the record says,
@@ -339,44 +257,6 @@ func (s *mainRun) judge() error {
 	}
 	s.state, s.facts, s.recordsBefore = st.AdoptedState(), facts, insp.State.Records
 	return s.judgeHalfBorn(fsys, insp.State, facts)
-}
-
-// openRevocationFolder judges the folder for the revocation files and opens it, so that the files go to the folder
-// that was judged. Nothing is written.
-func (s *mainRun) openRevocationFolder() error {
-	refuse := func(reason, why string) error {
-		return &BackendError{Reasons: []string{reason}, Msg: why + "; " + mainRunNothing}
-	}
-	dir := s.in.MainKeys.RevocationDir
-	if dir == "" {
-		return &UsageError{Msg: "apply needs --revocation-dir DIR, the folder for the revocation files, which must exist outside the bundle"}
-	}
-	path, err := keydir.CheckStat(os.Stat, dir, s.in.BundleDir)
-	if err != nil {
-		var r *keydir.Refusal
-		why := "the revocation folder cannot be checked"
-		if errors.As(err, &r) {
-			why = strings.ReplaceAll(r.Reason, "the key directory", "the revocation folder")
-		}
-		return refuse(ReasonRevocationDir, why)
-	}
-	if fi, err := os.Stat(path); err != nil || fi.Mode().Perm()&0o200 == 0 {
-		return refuse(ReasonRevocationDir, "the revocation folder cannot be written")
-	}
-	w, err := openRevocations(path)
-	if err != nil {
-		return refuse(ReasonRevocationDir, "the revocation folder cannot be opened")
-	}
-	s.revocations, s.revPath = w, path
-	ents, err := w.FS.ReadDir()
-	if err != nil {
-		return refuse(ReasonRevocationDir, "the revocation folder cannot be listed")
-	}
-	// The names of this birth hold fingerprints that no one knows yet, so any revocation file is refused.
-	if slices.ContainsFunc(ents, func(e fs.DirEntry) bool { return revocationName.MatchString(e.Name()) }) {
-		return refuse(ReasonRevocationExists, "the revocation folder holds a revocation file already: give an empty folder; a revocation file is never written over")
-	}
-	return s.probeRevocations()
 }
 
 // serialOf is the serial number of the card of a key as the driver takes it.

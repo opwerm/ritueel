@@ -2,6 +2,7 @@ package ceremony
 
 import (
 	"bytes"
+	"cmp"
 	"maps"
 	"slices"
 	"strings"
@@ -290,8 +291,9 @@ type recordReader struct {
 	// signatures, from the bytes that were read.
 	selfKeys map[string]string
 	// labelKeys holds, for each label that a signature of the plan names as its key, the key of the lines of
-	// signatures.jsonl for those signatures. It is filled by signatures.
-	labelKeys map[string]string
+	// signatures.jsonl for those signatures: one key, and a second for its X.509 key when it has one. It is filled by
+	// signatures.
+	labelKeys map[labelledKey]string
 	// rootJSONs holds the bytes of each root.json among the artifacts, by label. It is filled by
 	// artifacts, from the bytes that were read, so that a file is read once.
 	rootJSONs map[string][]byte
@@ -696,7 +698,7 @@ func (r *recordReader) signatures(p *files.Plan, lines [][]byte) ([]any, error) 
 		m := maps.Clone(planned)
 		if label, byLabel := files.SignerLabel(planned); byLabel {
 			// The record keeps the label, as the plan has it: the fingerprint is in the journal and in root.json.
-			if err := r.labelKey(i+1, label, l.Key); err != nil {
+			if err := r.labelKey(i+1, label, l.Kind, l.Key); err != nil {
 				return nil, err
 			}
 		} else if key, has := m["key"]; has {
@@ -712,34 +714,53 @@ func (r *recordReader) signatures(p *files.Plan, lines [][]byte) ([]any, error) 
 	return out, nil
 }
 
-// labelKey holds the lines of the signatures of one label to one key, and the key to one label.
-func (r *recordReader) labelKey(n int, label, key string) error {
+// labelledKey is one key of a label. x509 is true for its X.509 key: a signature of an X.509 kind whose key in the
+// journal has the 64 digits of an X.509 key. Every other signature is of the other key of the label.
+type labelledKey struct {
+	label string
+	x509  bool
+}
+
+// x509Digits is the length of the key of an X.509 key in the journal of signatures.
+const x509Digits = 64
+
+// labelKey holds the lines of the signatures of one key of a label to one key of the journal, and that to one key of a
+// label.
+func (r *recordReader) labelKey(n int, label, kind, key string) error {
 	if r.labelKeys == nil {
-		r.labelKeys = make(map[string]string)
+		r.labelKeys = make(map[labelledKey]string)
 	}
+	x509Kind := kind == kindRootCertificate || kind == kindRootRemoval || kind == kindRootList
+	this := labelledKey{label: label, x509: x509Kind && len(key) == x509Digits}
 	for other, k := range r.labelKeys {
-		if (other == label) != (k == key) {
+		if (other == this) != (k == key) {
 			return r.mismatch("signature %d: the journal does not give each key that the plan names one key of its own", n)
 		}
 	}
-	r.labelKeys[label] = key
+	r.labelKeys[this] = key
 	return nil
 }
 
-// labelledKeys holds the key of the journal of each label whose root.json is among the artifacts, a key that this
-// ceremony makes, to the OpenPGP fingerprint of that file.
+// labelledKeys holds the keys of the journal of each label whose root.json is among the artifacts, keys that this
+// ceremony makes, to that file: the X.509 key to its pin, and the other to its OpenPGP fingerprint.
 func (r *recordReader) labelledKeys() error {
-	for _, label := range slices.Sorted(maps.Keys(r.labelKeys)) {
-		raw, ok := r.rootJSONs[label]
+	byLabel := func(a, b labelledKey) int {
+		return cmp.Or(strings.Compare(a.label, b.label), strings.Compare(r.labelKeys[a], r.labelKeys[b]))
+	}
+	for _, k := range slices.SortedFunc(maps.Keys(r.labelKeys), byLabel) {
+		raw, ok := r.rootJSONs[k.label]
 		if !ok {
 			continue // a key of an earlier ceremony: check history holds it
 		}
 		rj, err := files.ReadRootJSON(raw)
 		if err != nil {
-			return newError(r.op, ErrDiskMismatch, err, "the root.json of the key %s on disk is refused by its reader", jsonset.Quote(label))
+			return newError(r.op, ErrDiskMismatch, err, "the root.json of the key %s on disk is refused by its reader", jsonset.Quote(k.label))
 		}
-		if rj.OpenPGPFingerprint != r.labelKeys[label] {
-			return r.mismatch("the root.json of the key %s has another OpenPGP fingerprint than its lines of signatures.jsonl", label)
+		switch {
+		case k.x509 && rj.X509SPKISHA256 != r.labelKeys[k]:
+			return r.mismatch("the root.json of the key %s has another X.509 pin than its lines of signatures.jsonl", k.label)
+		case !k.x509 && rj.OpenPGPFingerprint != r.labelKeys[k]:
+			return r.mismatch("the root.json of the key %s has another OpenPGP fingerprint than its lines of signatures.jsonl", k.label)
 		}
 	}
 	return nil

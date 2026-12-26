@@ -66,18 +66,29 @@ func filesBelow(fsys fsx.FS, dir string, depth int) ([]string, error) {
 	return out, nil
 }
 
-// standingBirth looks for the files that the stopped run of a birth left: under roots/ those that the plan names, and
-// the files of the one unlisted trust set of the number of the plan. An unlisted folder that holds no finished file is
-// not a set: no record can list it.
+// birthFiles says which files the run of a planned birth writes: RootFile a path under roots/, SetFile a name below
+// the folder of its trust set.
+type birthFiles interface {
+	RootFile(path string) bool
+	SetFile(name string) bool
+}
+
+// standingBirth is [standingFiles] for the plan of a birth of main keys.
 func standingBirth(fsys fsx.FS, st *history.State, plan *files.Plan) (*birthLeft, error) {
+	return standingFiles(fsys, st, plan.MainKeyBirth, keyLabels(plan.MainKeyBirth), plan.TrustSequence)
+}
+
+// standingFiles looks for the files that the stopped run of a birth left: under roots/ those that the plan names for
+// the labels, and the files of the one unlisted trust set of the number of the plan, sequence. An unlisted folder that
+// holds no finished file is not a set: no record can list it.
+func standingFiles(fsys fsx.FS, st *history.State, b birthFiles, labels []string, sequence *int64) (*birthLeft, error) {
 	odd := func(format string, args ...any) error {
 		return refused(ReasonSetStands, "the stopped birth left a state that close will not list: "+format+"; nothing was written; ritueel check history says what stands", args...)
 	}
-	b := plan.MainKeyBirth
 	out := &birthLeft{}
 	var paths []string
-	for _, k := range b.Keys {
-		dir := "roots/" + k.Label
+	for _, l := range labels {
+		dir := "roots/" + l
 		found, err := filesBelow(fsys, dir, 1)
 		if errors.Is(err, errBirthFolder) {
 			return nil, odd("%s/ holds something that no run writes", jsonset.EscapeExact(dir))
@@ -93,7 +104,7 @@ func standingBirth(fsys fsx.FS, st *history.State, plan *files.Plan) (*birthLeft
 		paths = append(paths, found...)
 		out.dirs = append(out.dirs, dir, dir+"/attestation")
 	}
-	if plan.TrustSequence == nil {
+	if sequence == nil {
 		return nil, odd("the plan of the ceremony names no trust set")
 	}
 	for _, u := range st.Unlisted {
@@ -106,16 +117,16 @@ func standingBirth(fsys fsx.FS, st *history.State, plan *files.Plan) (*birthLeft
 		case err != nil:
 			return nil, err
 		}
-		if u.Number == *plan.TrustSequence {
+		if u.Number == *sequence {
 			out.dirs = append(out.dirs, dir, dir+"/vouches")
 		}
 		switch {
 		case len(found) == 0:
 			continue
-		case u.Number != *plan.TrustSequence:
-			return nil, odd("%s has another number than the one that the plan names, %d", shown, *plan.TrustSequence)
+		case u.Number != *sequence:
+			return nil, odd("%s has another number than the one that the plan names, %d", shown, *sequence)
 		case out.set != "":
-			return nil, odd("two folders have the number %d that the plan names, and a run writes one", *plan.TrustSequence)
+			return nil, odd("two folders have the number %d that the plan names, and a run writes one", *sequence)
 		}
 		for _, p := range found {
 			if !b.SetFile(strings.TrimPrefix(p, dir+"/")) {

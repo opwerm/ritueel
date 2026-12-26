@@ -76,7 +76,7 @@ func (s *mainRun) attemptAndBear() (*Done, error) {
 	}
 	// The revocations exist in memory only, so their files come before anything else can fail, and before a line is
 	// printed: a closed pipe ends the process at a print.
-	if err := s.writeRevocations(); err != nil {
+	if err := s.outside.write(s.made.RevocationFiles); err != nil {
 		return nil, s.stopMain(StepRevocationFiles, err)
 	}
 	s.console.Err("wrote: the revocation files, into the revocation folder")
@@ -187,32 +187,6 @@ func (s *mainRun) sayTouch(t MainKeyTouch) {
 	}
 	s.console.Err("touch %d of %d: touch the card %s, serial %s, when it blinks, %s", s.touches, s.plan.Touches-int64(s.skipped),
 		jsonset.EscapeExact(t.Card), jsonset.EscapeExact(t.Serial), what)
-}
-
-// writeRevocations writes each revocation file, which never replaces a file, and reads it back. The writer flushes
-// the file and the folder. A cancelled run still writes them, and after one that fails the others are still written:
-// each is all that stays of its revocation.
-func (s *mainRun) writeRevocations() error {
-	var first error
-	for _, f := range s.made.RevocationFiles {
-		// a writer of its own over the judged folder: a writer stops at its first failure
-		w := &fsx.Writer{FS: s.revocations.FS}
-		err := w.WriteFile(f.Path, f.Data, revocationMode)
-		switch {
-		case errors.Is(err, fs.ErrExist):
-			err = ownErr(err, "a file of the name %s stands in the revocation folder already, and it was not changed", f.Path)
-		case err != nil:
-			err = ownErr(err, "the revocation file %s was not written", f.Path)
-		default:
-			if back, rerr := fsx.ReadFile(s.revocations.FS, f.Path); rerr != nil || !bytes.Equal(back, f.Data) {
-				err = ownErr(rerr, "the revocation file %s does not read back", f.Path)
-			}
-		}
-		if first == nil {
-			first = err
-		}
-	}
-	return first
 }
 
 // closeMainJournals closes the two journals and holds what reads back to the lines that were written.
@@ -467,33 +441,8 @@ func (s *mainRun) standsWords() string {
 
 // revocationWords says which revocation files of this run stand in the revocation folder.
 func (s *mainRun) revocationWords() string {
-	if s.made == nil || len(s.made.RevocationFiles) == 0 {
+	if s.made == nil {
 		return ""
 	}
-	var stand, lost []string
-	for _, f := range s.made.RevocationFiles {
-		if back, err := fsx.ReadFile(s.revocations.FS, f.Path); err == nil && bytes.Equal(back, f.Data) {
-			stand = append(stand, f.Path)
-		} else {
-			lost = append(lost, f.Path)
-		}
-	}
-	what := "these revocation files stand in the revocation folder and are of a birth that did not finish: "
-	if s.wrote.record == written {
-		what = "these revocation files stand in the revocation folder: "
-	}
-	words := what + strings.Join(stand, " ")
-	if len(stand) == 0 {
-		words = "no revocation file of this run stands in the revocation folder"
-	}
-	if len(lost) > 0 {
-		words += "; these revocation files do not stand whole under their names, so this birth cannot be finished: " + strings.Join(lost, " ") +
-			"; keep every file that is in the folder"
-	}
-	// A write that failed leaves its temporary file, which holds a revocation.
-	if left, _ := s.temporaries(); len(left) > 0 {
-		words += "; a write that failed, of this run or an earlier one, left these files in the revocation folder, and each may hold a revocation: " +
-			jsonset.EscapeExact(strings.Join(left, " "))
-	}
-	return words
+	return s.outside.words(s.made.RevocationFiles, s.wrote.record == written)
 }

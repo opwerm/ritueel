@@ -38,17 +38,31 @@ func planHalfBorn(facts *personalstate.Facts, b *files.MainKeyBirthPlan) error {
 	return nil
 }
 
-// checkBirthFolders refuses a plan of a birth whose folders hold a file: roots/<label>/ of each new key, and a folder
-// of the number of the new trust set. A birth replaces nothing.
+// checkBirthFolders is [checkLabelFolders] for the labels of a birth of main keys.
 func checkBirthFolders(fsys fsx.FS, facts *personalstate.Facts, b *files.MainKeyBirthPlan) error {
+	return checkLabelFolders(fsys, facts, keyLabels(b))
+}
+
+// keyLabels are the labels of the new keys of a birth of main keys.
+func keyLabels(b *files.MainKeyBirthPlan) []string {
+	labels := make([]string, len(b.Keys))
+	for i, k := range b.Keys {
+		labels[i] = k.Label
+	}
+	return labels
+}
+
+// checkLabelFolders refuses a plan of a birth whose folders hold a file: roots/<label>/ of each new key, and a folder
+// of the number of the new trust set. A birth replaces nothing.
+func checkLabelFolders(fsys fsx.FS, facts *personalstate.Facts, labels []string) error {
 	var taken []string
-	for _, k := range b.Keys {
-		held, err := holdsFile("roots/"+k.Label, fsys)
+	for _, l := range labels {
+		held, err := holdsFile("roots/"+l, fsys)
 		if err != nil {
 			return err
 		}
 		if held {
-			taken = append(taken, k.Label)
+			taken = append(taken, l)
 		}
 	}
 	if len(taken) > 0 {

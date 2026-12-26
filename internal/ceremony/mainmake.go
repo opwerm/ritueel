@@ -612,38 +612,45 @@ func (m *mainMaker) born(k *mainKey, born rootcard.Born) ([]byte, error) {
 	return raw, nil
 }
 
-// accept holds the new key to the plan, by what the evidence of the attestation says and by what the card says of the
-// slot. The chain of the attestation is checked by package rootcard only, not here.
+// accept holds the new key to the plan.
 func (m *mainMaker) accept(ctx context.Context, i int) error {
 	k := m.keys[i]
-	p, born, e := k.plan, k.born, k.born.Evidence
-	if k.pub == nil || k.fingerprint == "" || k.pub.Curve != elliptic.P384() {
-		return ownf("the key %s is not a P-384 key", p.Label)
+	// born sets the public key and the fingerprint together, or neither
+	return checkBornKey(ctx, k.plan.Label, k.plan.Serial, k.plan.Slot, k.born, k.pub, m.in.Cards[i].Birth)
+}
+
+// checkBornKey holds a new key to its label, serial number and slot, by what the evidence of the attestation says and
+// by what the card says of the slot. pub is the public key that born holds, nil when it does not read. The chain of
+// the attestation is checked by package rootcard only, not here.
+func checkBornKey(ctx context.Context, label, serial, slot string, born rootcard.Born, pub *ecdsa.PublicKey, card MainKeyBirthCard) error {
+	e := born.Evidence
+	if pub == nil || pub.Curve != elliptic.P384() {
+		return ownf("the key %s is not a P-384 key", label)
 	}
 	var major, minor, patch int
 	switch {
-	case e == nil || e.Key == nil || born.Slot != p.Slot:
-		return ownf("the attestation of the key %s was not read", p.Label)
-	case !e.Key.Equal(k.pub):
-		return ownf("the attested key is not the key %s", p.Label)
-	case e.Serial != p.Serial:
-		return ownf("the attestation of the key %s is of another card", p.Label)
-	case e.Details[attest.DetailSlot] != p.Slot:
-		return ownf("the attestation of the key %s is of another slot", p.Label)
+	case e == nil || e.Key == nil || born.Slot != slot:
+		return ownf("the attestation of the key %s was not read", label)
+	case !e.Key.Equal(pub):
+		return ownf("the attested key is not the key %s", label)
+	case e.Serial != serial:
+		return ownf("the attestation of the key %s is of another card", label)
+	case e.Details[attest.DetailSlot] != slot:
+		return ownf("the attestation of the key %s is of another slot", label)
 	case e.PINPolicy != handoff.PINAlways || e.TouchPolicy != files.MainKeyTouchPolicy:
-		return ownf("the key %s does not have PIN always and touch always", p.Label)
+		return ownf("the key %s does not have PIN always and touch always", label)
 	}
 	if _, err := fmt.Sscanf(e.Firmware, "%d.%d.%d", &major, &minor, &patch); err != nil || slices.Compare([]int{major, minor, patch}, []int{5, 7, 4}) < 0 {
-		return ownf("the firmware of the card of the key %s is below %s", p.Label, files.RootCardFirmware)
+		return ownf("the firmware of the card of the key %s is below %s", label, files.RootCardFirmware)
 	}
-	s, err := m.in.Cards[i].Birth.Look(ctx)
+	s, err := card.Look(ctx)
 	if err != nil {
 		return err
 	}
-	at := slices.IndexFunc(s.Slots, func(t rootcard.SlotState) bool { return t.Slot == p.Slot })
+	at := slices.IndexFunc(s.Slots, func(t rootcard.SlotState) bool { return t.Slot == slot })
 	if at < 0 || !reflect.DeepEqual(s.Slots[at].SPKI, born.SPKI) || s.Slots[at].Origin != "generated" || s.Slots[at].Algorithm != "P-384" ||
 		s.Slots[at].PINPolicy != files.MainKeyPINPolicy || s.Slots[at].TouchPolicy != files.MainKeyTouchPolicy {
-		return ownf("the card does not say that it made the key %s in the slot %s with PIN always and touch always", p.Label, p.Slot)
+		return ownf("the card does not say that it made the key %s in the slot %s with PIN always and touch always", label, slot)
 	}
 	return nil
 }
