@@ -57,6 +57,8 @@ type RootSignerIn struct {
 	Say     func(format string, args ...any)
 	// Open opens the card for its signatures; nil is package rootcard on the USB devices of the machine.
 	Open func(ctx context.Context, serial uint32, row int) (RootSignCard, error)
+	// Touched, when set, is called before each touch in the place of the line that Say would show.
+	Touched func()
 }
 
 // RootStopError is a stop of the work with the root card. The run ends: the signer refuses everything after it.
@@ -344,6 +346,10 @@ func (r *RootSigner) Next(what string) error {
 func (r *RootSigner) touch() {
 	r.touches++
 	r.touched = true
+	if r.in.Touched != nil {
+		r.in.Touched()
+		return
+	}
 	r.in.Say("touch %d of %d: touch the root card %s, serial %s, when it blinks, to sign %s", r.touches, r.in.Touches,
 		jsonset.EscapeExact(r.in.Card), jsonset.EscapeExact(r.in.Serial), jsonset.Escape(r.armed))
 }

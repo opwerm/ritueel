@@ -59,14 +59,25 @@ type keyFiles struct {
 // result makes the files and reads them back.
 func (m *mainMaker) result() error {
 	b, t := m.birth, m.in.Plan.Time
-	adoptedKey, err := libraryKey(m.in.AdoptedCertificate)
-	if err != nil {
-		return ownErr(err, "the second library does not read the adopted key")
+	libraries := map[string]*packet.PublicKey{}
+	prints := map[string]string{}
+	keys := map[string]*openpgp.ForeignKey{}
+	certificates := map[string][]byte{}
+	if a := b.Adopted; a != nil {
+		adoptedKey, err := libraryKey(m.in.AdoptedCertificate)
+		if err != nil {
+			return ownErr(err, "the second library does not read the adopted key")
+		}
+		libraries[a.Label], prints[a.Label], keys[a.Label], certificates[a.Label] = adoptedKey, a.Fingerprint, m.adopted, m.in.AdoptedCertificate
 	}
-	libraries := map[string]*packet.PublicKey{b.Adopted.Label: adoptedKey}
-	prints := map[string]string{b.Adopted.Label: b.Adopted.Fingerprint}
-	keys := map[string]*openpgp.ForeignKey{b.Adopted.Label: m.adopted}
-	certificates := map[string][]byte{b.Adopted.Label: m.in.AdoptedCertificate}
+	if c := b.Certifier; c != nil {
+		lib, err := libraryKey(m.certifierOwn)
+		if err != nil || fmt.Sprintf("%x", lib.Fingerprint) != c.Fingerprint {
+			return ownErr(err, "the second library does not read the certificate of the key %s", c.Label)
+		}
+		// the certificate is not written anew: its digest names the set, and it is no file of this birth
+		libraries[c.Label], keys[c.Label], certificates[c.Label] = lib, m.certifier, m.in.Certifier.Certificate
+	}
 	made := map[string]*keyFiles{}
 	for _, k := range m.keys {
 		label := k.plan.Label
@@ -107,10 +118,13 @@ func (m *mainMaker) result() error {
 		}
 	}
 
-	published, standby := m.keys[0].plan.Label, m.keys[1].plan.Label
-	vouchPairs := [][2]string{{published, b.Adopted.Label}, {standby, b.Adopted.Label}, {standby, published}}
+	// published certifies the standby: the first key of two, or the certifier. It names the folder of the set.
+	published, standby := m.keys[0].plan.Label, m.keys[len(m.keys)-1].plan.Label
+	if b.Certifier != nil {
+		published = b.Certifier.Label
+	}
 	vouchFiles := map[string][]byte{}
-	for _, pair := range vouchPairs {
+	for _, pair := range b.VouchPairs() {
 		data, err := openpgp.CertificationFile(vouched[pair]...)
 		if err == nil {
 			_, err = openpgp.ReadCertificationFile(data, keys[pair[1]], keys[pair[0]])
@@ -124,7 +138,10 @@ func (m *mainMaker) result() error {
 	// The certificates, each with the certifications of others that the set holds inside it.
 	for _, k := range m.keys {
 		label := k.plan.Label
-		inside := slices.Clone(vouched[[2]string{label, b.Adopted.Label}])
+		var inside []*openpgp.Certification
+		if b.Adopted != nil {
+			inside = slices.Clone(vouched[[2]string{label, b.Adopted.Label}])
+		}
 		if label == standby {
 			inside = append(inside, vouched[[2]string{label, published}]...)
 		}
@@ -144,7 +161,10 @@ func (m *mainMaker) result() error {
 
 	m.made.SetDir = trustDir + "/" + personalset.SetName(m.sequence, digestHex(certificates[published]))
 	inSet := map[string][]byte{}
-	var labels = []string{b.Adopted.Label, published, standby}
+	labels := []string{standby}
+	if b.Certifier == nil {
+		labels = []string{b.Adopted.Label, published, standby}
+	}
 	for _, label := range labels {
 		armoured, err := openpgp.ArmourPublicKey(certificates[label])
 		if err != nil {
@@ -163,7 +183,10 @@ func (m *mainMaker) result() error {
 	}
 
 	m.made.Evidence = map[string]map[string]any{}
-	mainKeys := []personalset.MainKey{{Label: b.Adopted.Label, Fingerprint: b.Adopted.Fingerprint, Adopted: true}}
+	var mainKeys []personalset.MainKey
+	if b.Certifier == nil {
+		mainKeys = append(mainKeys, personalset.MainKey{Label: b.Adopted.Label, Fingerprint: b.Adopted.Fingerprint, Adopted: true})
+	}
 	for _, k := range m.keys {
 		root, err := m.bornFiles(k, revocations[k.plan.Label], vouchFiles)
 		if err != nil {
@@ -178,10 +201,61 @@ func (m *mainMaker) result() error {
 		}
 	}
 	slices.SortFunc(m.made.Files, func(a, b MainKeyFile) int { return strings.Compare(a.Path, b.Path) })
-	if err := judgeBornSet(m.made.SetDir, inSet, m.sequence, mainKeys); err != nil {
-		return ownErr(err, "the new trust set does not pass the rules of a set with several keys: %v", err)
+	if b.Certifier == nil {
+		if err := judgeBornSet(m.made.SetDir, inSet, m.sequence, mainKeys); err != nil {
+			return ownErr(err, "the new trust set does not pass the rules of a set with several keys: %v", err)
+		}
+	} else if err := judgeBornKey(m.keys[0], inSet, vouchFiles, b.VouchPairs(), keys); err != nil {
+		// the set as a whole has files that this step does not get, so the new key's own files are judged
+		return ownErr(err, "the files of the new key do not pass the rules of a key of a set: %v", err)
 	}
 	return m.asPlanned(prints)
+}
+
+// judgeBornKey judges the files of one born key from the bytes, by the rules that a trust set holds such a key to: its
+// certificate is one that its primary signed, with exactly the certifications of the vouch files, where ritueel writes
+// them.
+func judgeBornKey(k *mainKey, inSet, vouchFiles map[string][]byte, pairs [][2]string, keys map[string]*openpgp.ForeignKey) error {
+	cert := inSet[k.fingerprint+personalset.CertificateExt]
+	armoured, err := openpgp.ArmourPublicKey(cert)
+	if err != nil || !bytes.Equal(armoured, inSet[k.fingerprint+personalset.ArmouredExt]) {
+		return ownErr(err, "the armoured form is not that of the certificate")
+	}
+	own, others, err := openpgp.SplitCertifications(cert)
+	if err != nil || !bytes.Equal(own, k.cert) {
+		return ownErr(err, "the certificate does not hold what its primary signed")
+	}
+	read, err := readCertificate(own)
+	if err != nil || read.Primary.Fingerprint != k.fingerprint {
+		return ownErr(err, "the certificate is not of the key")
+	}
+	held := map[string]*openpgp.Certification{}
+	for _, pair := range pairs {
+		certs, err := openpgp.ReadStoredCertificationFile(vouchFiles[personalset.VouchName(pair[0], pair[1])], keys[pair[1]], read)
+		if err != nil || len(certs) != len(k.plan.UserIDs) {
+			return ownErr(err, "a vouch file does not certify each user ID of the key")
+		}
+		for _, c := range certs {
+			held[string(c.Signature())] = c
+		}
+	}
+	var inside []*openpgp.Certification
+	for _, other := range others {
+		c := held[string(other)]
+		if c == nil {
+			return ownf("the certificate holds a certification that no vouch file holds, or one twice")
+		}
+		inside = append(inside, c)
+		delete(held, string(other))
+	}
+	if len(held) != 0 {
+		return ownf("the certificate lacks a certification of a vouch file")
+	}
+	merged, err := openpgp.MergeCertifications(own, inside...)
+	if err != nil || !bytes.Equal(merged, cert) {
+		return ownErr(err, "the certifications are not where ritueel writes them")
+	}
+	return nil
 }
 
 // userID is the text of the user ID that the subject of a signature names.
@@ -199,10 +273,15 @@ func (m *mainMaker) userID(label, subject string) string {
 // bornFiles makes the root.json, the attestation files and the revocation files of one key.
 func (m *mainMaker) bornFiles(k *mainKey, revs []signedPacket, vouchFiles map[string][]byte) (*files.RootJSON, error) {
 	p, e := k.plan, k.born.Evidence
-	published := m.keys[0].plan.Label
-	by := m.birth.Adopted.Label
-	if p.Label != published {
-		by = published
+	// the published key vouched for a standby, and the adopted key for the published one
+	var by string
+	switch {
+	case m.birth.Certifier != nil:
+		by = m.birth.Certifier.Label
+	case p.Label != m.keys[0].plan.Label:
+		by = m.keys[0].plan.Label
+	default:
+		by = m.birth.Adopted.Label
 	}
 	digests := map[string]string{}
 	primary, err := openpgp.NewPrimaryKey(k.pub, m.in.Plan.Time)
