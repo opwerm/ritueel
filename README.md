@@ -10,7 +10,7 @@ ritueel continues here the project developed at [truvity/ritueel](https://github
 
 The site is slim on purpose. The long explanations are read here on GitHub, under `docs/`: the [custody chain](docs/learn/custody-chain.md), [how a YubiKey holds keys](docs/learn/how-a-yubikey-holds-keys.md), [how passkeys work](docs/learn/how-passkeys-work.md), [how a KMS key works](docs/learn/how-a-kms-key-works.md) and the [key stores compared](docs/learn/compared.md). So are most guides, the tool pages, the specifications and the research.
 
-> **Status as of 2026-12-25: design phase, no release yet. Part of the program is built: [the list of commands](docs/reference/cli.md#built-so-far) says what each one does today. It works for test roots and for a person's own OpenPGP key in a key file, and it can make that key's signing and SSH subkeys on a YubiKey. It cannot yet keep a root on a card or in the cloud. The local page exists as code and as a demo (`ui/`, `proto/`).** The decision records are accepted. M0, the written design, is done, and the proofs of M1 are being written up, as the [roadmap](docs/roadmap.md) says.
+> **Status as of 2026-12-26: in test, no release yet. Part of the program is built: [the list of commands](docs/reference/cli.md#built-so-far) says what each one does today. It works for test roots and for a person's own OpenPGP key in a key file, and it can make that key's signing and SSH subkeys on a YubiKey. It cannot yet keep a root on a card or in the cloud. The local page exists as code and as a demo (`ui/`, `proto/`).** The decision records are accepted. M0, the written design, is done, and the proofs of M1 are being written up, as the [roadmap](docs/roadmap.md) says.
 
 ## What ritueel does
 
