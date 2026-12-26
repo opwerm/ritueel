@@ -300,6 +300,32 @@ A card file never holds another bundle's name. A row of another bundle is declar
 Where a test root is marked, for example in its wanted root file, and how a test bundle starts, is open ([issue #136](https://github.com/truvity/ritueel/issues/136)).
 :::
 
+### The wanted files during the overlap
+
+Not built yet: today the root file refuses the roles and members of stage two. This is what a personal bundle would want while the adopted primary and the published one overlap ([record 0008](../decisions/0008-a-persons-own-key.md), rules 19 to 30). The old files stay, and the new ones stand beside them.
+
+```yaml
+# want/roots/openpgp.yaml
+version: 1
+kind: openpgp
+encryption: true
+encryption_generation: 2   # one higher than before
+keys:
+  - {label: A, role: adopted, fingerprint: "89abcdef0123456789abcdef0123456789abcdef", valid_until: "2029-11-26"}
+  - {label: B, role: published, card: root-1, replaces: A, overlap_until: "2027-06-30", user_ids: [ben@example.com]}
+  - {label: C, role: standby, card: root-2, user_ids: [ben@example.com]}
+```
+
+| File | What it is | In the overlap |
+|---|---|---|
+| `want/cards/day-ben.yaml` | The old day-to-day card | Unchanged. |
+| `want/delegations/daily.yaml`, `ssh.yaml` | Its keys, with `card: day-ben` | Unchanged. |
+| `want/cards/root-1.yaml`, `root-2.yaml` | The root cards, of the kind `root` | Added for the birth. |
+| `want/cards/day-ben-2.yaml` | The new day-to-day card | Added. |
+| `want/delegations/daily-2.yaml`, `ssh-2.yaml` | Its keys, with `card: day-ben-2` and `touch` | Added, under new names. |
+
+The names are examples. ritueel writes nothing to the old card.
+
 ## `ritueel.yaml`
 
 A person writes it; `new` makes the starter file. An unknown key is an error, as in the contract. It holds settings only. Each delegation has its own file ([above](/reference/bundle/#the-wanted-files)).

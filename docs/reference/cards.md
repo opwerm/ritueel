@@ -22,6 +22,26 @@ A server card works like a small do-it-yourself HSM, but it is an ordinary card,
 | `server` | Stays plugged into a server of a requester system and signs for its services. | Lists it and only ever reads it. Its slots follow the requester's layout. No adoption, no sealed file, no layout check. |
 | `rehearsal` | Practice and tests. It never holds a real key, may be reset, and serves only a test root. | Sets up its Admin PIN as on a day-to-day card. The M1 proofs and the drills use it. |
 
+## The cards of a person after the birth
+
+Not built yet. After the [birth of a published primary](/reference/personal-openpgp/#stage-two-primaries-born-on-root-cards), a person's daily keys involve three cards ([record 0008](../decisions/0008-a-persons-own-key.md), rules 25 to 30):
+
+| Card | Kind | What a run does with it |
+|---|---|---|
+| Old day-to-day card: a run, a stopped one included, used it for a key of the adopted primary | `day-to-day` | Writes nothing to it: no set-up, no new key, no load. Keep it; it still reads old mail. |
+| New day-to-day card | `day-to-day` | Sets it up, makes its keys and loads the encryption key. |
+| Root card of the published primary | `root` | Signs the bindings. |
+
+A test key uses `rehearsal` cards in these places.
+
+:::note[Proposed]
+How a run tells two plugged-in cards apart is proposed, awaiting the maintainer's word:
+
+1. `--card-port PORT` names the day-to-day card only.
+2. The root card is found by the serial number of its card file.
+3. Each line that asks for a PIN or a touch says "root card" or "day card".
+:::
+
 ## Files
 
 | Path | Written by | Holds |
@@ -229,7 +249,7 @@ Check 10 comes after the key is made, so a failure stops the run after the attem
 
 A run that loads a card does one card and uses no main key. It needs the backup of the key and the sealed file of the card ([the ceremony](/reference/personal-openpgp/#the-load)). A card of the kind `day-to-day` with `openpgp` is due when its set-up is complete and no load of the current key with the wanted touch setting is recorded on that set-up. A test key uses `rehearsal` cards instead.
 
-Every card gets the newest key. No setting pins a card to an older one.
+Every card gets the newest key. No setting pins a card to an older one. After the birth of a published primary, an [old card](#the-cards-of-a-person-after-the-birth) is the exception (not built yet).
 
 The decryption slot decides what happens. ritueel compares the public key in the slot, not its fingerprint:
 

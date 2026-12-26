@@ -130,7 +130,7 @@ A refusal before the attempt writes nothing:
 
 A new key that fails the check of its attestation stops the run after the attempt, with exit code 1 ([a stop](/reference/personal-openpgp/#a-stop)).
 
-A lost card is answered with a wanted delegation file for a key on a new card, then `ritueel apply`, after the primary has revoked the old subkey (a subkey revocation, type `0x28`, made by the primary at that ceremony). No pre-made file is needed, because the primary is a file.
+A lost card is answered with a wanted delegation file for a key on a new card, then `ritueel apply`, after the primary has revoked the old subkey (a subkey revocation, type `0x28`, made by the primary at that ceremony). No ceremony makes that revocation yet. No pre-made file is needed while the primary that signs it is a file. After the birth of a [published primary](#stage-two-primaries-born-on-root-cards), that primary is a key on a root card and not a file.
 
 ### The plan of a key that a card makes
 
@@ -175,6 +175,19 @@ Decided in [record 0008](../decisions/0008-a-persons-own-key.md), rules 19 to 24
 3. After six months of overlap, and once each capability is bound under the published primary, the adopted primary publishes its "superseded" revocation.
 
 The trust set then holds the certificate of each primary and the vouch files. The first step runs on the workstation, once, as an exception to the rule that a key that can be copied is used only in the offline system. No real root card is used before a rehearsal with two rehearsal cards has passed.
+
+### Daily keys under the published primary
+
+Not built yet. These are [record 0008](../decisions/0008-a-persons-own-key.md), rules 25 to 30, for the time after the birth:
+
+| Subject | Rule |
+|---|---|
+| Who binds | Only the published primary binds daily keys. The adopted primary's certificate does not change until that primary ends. |
+| Old cards | ritueel writes nothing to them: no set-up, no new key, no load ([cards](/reference/cards/#the-cards-of-a-person-after-the-birth)). |
+| New cards | Their delegations have new names. A request made for the adopted primary is not used again ([the wanted files](/reference/bundle/#the-wanted-files-during-the-overlap)). |
+| Encryption key | It is a new one. You raise `encryption_generation`. A backup made under an earlier primary is never finished or loaded. |
+| Trust set | A new binding adds to the published primary's certificate only. Every other file is copied unchanged. |
+| End of the primary | The published primary is extended only when a new subkey needs it. |
 
 ### A test key
 
@@ -353,7 +366,7 @@ A card is due as [the cards page](/reference/cards/#loading-the-encryption-key) 
 
 It checks the card with reads only, shows what the card holds, and takes the confirmation. Then it asks for the passphrase of the backup. It tries that passphrase on the other files too, and asks for one only when it does not open that file. Then it sends the Admin PIN of the sealed file once, sets the touch setting, loads the key and reads it back. The record lists no file.
 
-**Every card gets the newest key.** No setting pins a card to an older one.
+**Every card gets the newest key.** No setting pins a card to an older one. After the birth of a published primary, an [old card](#daily-keys-under-the-published-primary) is the exception (not built yet).
 
 | Exit code | Reason | When |
 |---|---|---|
@@ -374,7 +387,7 @@ The refusals of the card are [on the cards page](/reference/cards/#loading-the-e
 
 Raise `encryption_generation` by one. `apply` makes a new key, and then loads each card, one run each. The old subkey is not revoked: senders use the newest one. The old backups stay.
 
-A card holds one decryption key. After a replacement it does not open old mail: [open the old backup in GnuPG](/guides/personal-openpgp/#open-a-backup-by-hand). That is why a load overwrites an older key only after its backup opened. Every card that has a card file gets the newest key. Read old mail with the old backup.
+A card holds one decryption key. After a replacement it does not open old mail: [open the old backup in GnuPG](/guides/personal-openpgp/#open-a-backup-by-hand). That is why a load overwrites an older key only after its backup opened. Every card that has a card file gets the newest key; an old card after the birth is the exception (not built yet). Read old mail with the old backup.
 
 ## Retiring a subkey
 
