@@ -106,7 +106,7 @@ func TestTheMainKeyPlanOfTwoRootCards(t *testing.T) {
 	for _, line := range []string{
 		"two new main keys on two root cards: B to publish and C as its standby", "apply runs it at a terminal, with --key-dir and --revocation-dir",
 		"the root card root-a, serial 101", "the root card root-b, serial 202", "the passphrase of the key file of A",
-		"the PIN of each root card, once", "a birth that stopped is never resumed, and this version cannot delete the keys of a stopped birth yet",
+		"the PIN of each root card, once", "a birth that stopped is never resumed: close it, and the next plan of a birth deletes its keys first",
 		"primary-self-signature of B/user-id-1 by key B, ends 2029-11-27T15:00:00Z", "openpgp-vouch of C/user-id-1 by key A, ends 2027-12-27T15:00:00Z",
 		"the certifications (openpgp-vouch) end after 13 months", "a card blinks while it waits for your touch",
 		"the overlap ends on 2027-05-26, 180 days after this ceremony",
@@ -476,12 +476,14 @@ func (w *cgW) mkyClosed(root string) *ceremony.PlanOut {
 	return p
 }
 
-func TestAMainKeyBirthThatWasClosedIsNotPlannedAgain(t *testing.T) {
+func TestAMainKeyBirthAfterAClosedOneDeletesFirst(t *testing.T) {
 	w, _, _ := mkyNew(t)
 	p := w.mkyClosed("")
-	var r *ceremony.RefusedError
-	if _, err := w.find(); !errors.As(err, &r) || !slices.Equal(r.Reasons, []string{ceremony.ReasonBirthStopped}) || !strings.Contains(err.Error(), p.Name) {
-		t.Errorf("Find: %v", err)
+	next, _ := w.mkyPlan()
+	for _, k := range next.MainKeyBirth.Keys {
+		if h := k.HalfBorn; h == nil || h.Ceremony != p.Name || h.Label != k.Label || h.PublicKeySHA256 != "" {
+			t.Errorf("the key %s: %+v", k.Label, k.HalfBorn)
+		}
 	}
 }
 

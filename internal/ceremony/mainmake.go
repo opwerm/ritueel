@@ -1,6 +1,7 @@
 package ceremony
 
 import (
+	"bytes"
 	"context"
 	"crypto"
 	"crypto/ecdsa"
@@ -48,6 +49,8 @@ type MainKeyBirthCard interface {
 	ProveManagementKey(ctx context.Context, key []byte) error
 	WritePlaceholder(ctx context.Context, managementKey []byte) (rootcard.Outcome, error)
 	MakeKey(ctx context.Context, managementKey []byte) (rootcard.Born, rootcard.Outcome, error)
+	CheckAttestation(ctx context.Context, spki []byte) error
+	DeleteHalfBorn(ctx context.Context, slot string, spki []byte, bundle [][]byte, managementKey []byte) (rootcard.Outcome, error)
 	Close() error
 }
 
@@ -65,6 +68,10 @@ type MainKeyCard struct {
 	// Sign opens the same card again for its signatures: a card is open for one job at a time.
 	Sign               func(ctx context.Context) (MainKeySignCard, error)
 	PIN, ManagementKey []byte
+	// Doomed is the public key of a stopped birth that the person confirmed for delete, nil when there is none. Named
+	// are the public keys that the bundle names, none of which is deleted.
+	Doomed []byte
+	Named  [][]byte
 }
 
 // Format prints no member: a card input holds the PIN and the management key.
@@ -136,6 +143,9 @@ type MainKeyMade struct {
 	Signatures []MadeAdoptSignature
 	// Unknown says which act may have happened without a result, or is empty.
 	Unknown string
+	// Deleted are the keys of a stopped birth that were deleted, and DeleteAsked is true once a card was asked to.
+	Deleted     []MainKeyBorn
+	DeleteAsked bool
 	// Births and SignatureLines are the lines that the journals took.
 	Births, SignatureLines JournalRead
 
@@ -267,6 +277,10 @@ func (m *mainMaker) run(ctx context.Context) error {
 			return err
 		}
 	}
+	// every delete comes before the first new key
+	if err := m.deleteHalfBorn(ctx); err != nil {
+		return err
+	}
 	for i := range m.keys {
 		if err := m.bear(ctx, i); err != nil {
 			return err
@@ -326,6 +340,11 @@ func (m *mainMaker) check() error {
 	for _, c := range in.Cards {
 		if isNilValue(c.Birth) || c.Sign == nil || len(c.PIN) == 0 || len(c.ManagementKey) == 0 {
 			return ownf("the input of a card is not whole")
+		}
+	}
+	for i, c := range in.Cards {
+		if c.Doomed != nil && (b.Keys[i].HalfBorn == nil || c.Named == nil) {
+			return ownf("a key is to be deleted that the plan does not list")
 		}
 	}
 	if m.adopted, err = readCertificate(in.AdoptedCertificate); err != nil {
@@ -428,12 +447,20 @@ func (m *mainMaker) look(ctx context.Context) error {
 			return ownf("the root card %s needs a PIN of your own with %d tries left", p.Card, files.MainKeyPINTries)
 		case s.ManagementKeyFactory != rootcard.No:
 			return ownf("the management key of the root card %s is not the sealed one", p.Card)
-		case at < 0 || s.Slots[at].Key != rootcard.No || s.Slots[at].Certificate == rootcard.OtherCertificate:
+		case at < 0 || s.Slots[at].Certificate == rootcard.OtherCertificate || !holdsOnly(s.Slots[at], m.in.Cards[i].Doomed):
 			return ownf("the slot %s of the root card %s is not empty", p.Slot, p.Card)
 		}
 		k.placeholder = s.Slots[at].Certificate == rootcard.Placeholder
 	}
 	return nil
+}
+
+// holdsOnly reports whether the slot holds what the run expects: the key that is to be deleted, or no key.
+func holdsOnly(s rootcard.SlotState, doomed []byte) bool {
+	if doomed == nil {
+		return s.Key == rootcard.No
+	}
+	return s.Key == rootcard.Yes && bytes.Equal(s.SPKI, doomed)
 }
 
 func (m *mainMaker) touch(k *mainKey, step string) {

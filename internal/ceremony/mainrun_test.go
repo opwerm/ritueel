@@ -71,6 +71,9 @@ type mrW struct {
 	yesErr  error
 	onPIN   func()
 	births  int // the openings of a card for the birth
+	// deletes is what the person was shown of the keys to delete, and deleteAnswer what they type.
+	deletes      []ceremony.MainKeyHalfBorn
+	deleteAnswer string
 	// birthErr and signErr, when they are not nil, are what the opening of a card gives at the number.
 	birthErr, signErr func(n int) error
 }
@@ -101,7 +104,7 @@ func mrNewWith(t *testing.T, userIDs int, alter func(card string, ceremonyName *
 			w.mkyRoot("user_ids: [quokka@example.org, newer@example.org]}", "user_ids: [quokka@example.org]}")
 		}
 	}
-	m := &mrW{cgW: w, revDir: t.TempDir(), pass: mrPass, pins: slices.Clone(mmkPINs), answer: "yes", calls: &mmkRun{t: t}}
+	m := &mrW{cgW: w, revDir: t.TempDir(), pass: mrPass, pins: slices.Clone(mmkPINs), answer: "yes", deleteAnswer: "delete", calls: &mmkRun{t: t}}
 	for i, serial := range []uint32{101, 202} {
 		m.cards = append(m.cards, rootcardtest.New(t, rootcardtest.Options{Serial: serial, PIN: string(mmkPINs[i]), PUK: "87654321",
 			ManagementKey: mmkKeys[i], ManagementKeyTouch: true}))
@@ -177,6 +180,12 @@ func (m *mrW) PIN(_ context.Context, card, _ string) ([]byte, error) {
 		m.onPIN()
 	}
 	return bytes.Clone(m.pins[map[string]int{"root-a": 0, "root-b": 1}[card]]), nil
+}
+
+func (m *mrW) Deletes(_ context.Context, keys []ceremony.MainKeyHalfBorn) ([]byte, error) {
+	m.asked = append(m.asked, "delete")
+	m.deletes = keys
+	return []byte(m.deleteAnswer), nil
 }
 
 func (m *mrW) Fingerprints(context.Context, []ceremony.MainKeyShown) ([]byte, error) {

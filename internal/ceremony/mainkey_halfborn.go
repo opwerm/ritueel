@@ -1,0 +1,88 @@
+package ceremony
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"slices"
+	"strings"
+
+	"ritueel.id/ritueel/internal/ceremony/files"
+	"ritueel.id/ritueel/internal/fsx"
+	"ritueel.id/ritueel/internal/jsonset"
+	"ritueel.id/ritueel/internal/personalstate"
+)
+
+// This file is what a closed birth of main keys means for the next plan of one: the keys to delete first and the
+// folders that must be free.
+
+// planHalfBorn adds to each key of the plan the delete of the key that a closed birth may have left in its slot. A
+// slot that may hold such a key and that the plan does not use is a refusal: no step of the plan could empty it.
+func planHalfBorn(facts *personalstate.Facts, b *files.MainKeyBirthPlan) error {
+	for _, h := range facts.HalfBorn {
+		i := slices.IndexFunc(b.Keys, func(k files.MainKeyPlan) bool { return k.Serial == h.Serial && k.Slot == h.Slot })
+		if i < 0 {
+			return refused(ReasonBirthStopped, "the closed birth history/%s may have left a key on the card %s, serial %s, slot %s, and the root file asks for no new key there: "+
+				"name the same root cards in the root file, so that the next birth deletes that key first; nothing was written",
+				jsonset.EscapeExact(h.Ceremony), jsonset.EscapeExact(h.Card), jsonset.EscapeExact(h.Serial), jsonset.EscapeExact(h.Slot))
+		}
+		b.Keys[i].HalfBorn = &files.HalfBornKey{Ceremony: h.Ceremony, Label: h.Label, PublicKeySHA256: h.PublicKeySHA256}
+		b.Keys[i].CardSteps = files.StepsOfMainKey(true)
+	}
+	return nil
+}
+
+// checkBirthFolders refuses a plan of a birth whose folders hold a file: roots/<label>/ of each new key, and a folder
+// of the number of the new trust set. A birth replaces nothing.
+func checkBirthFolders(fsys fsx.FS, facts *personalstate.Facts, b *files.MainKeyBirthPlan) error {
+	var taken []string
+	for _, k := range b.Keys {
+		held, err := holdsFile("roots/"+k.Label, fsys)
+		if err != nil {
+			return err
+		}
+		if held {
+			taken = append(taken, k.Label)
+		}
+	}
+	if len(taken) > 0 {
+		list := strings.Join(taken, " and ")
+		if slices.ContainsFunc(taken, func(l string) bool { return slices.Contains(facts.ClosedLabels, l) }) {
+			return refused(ReasonBirthStopped, "roots/ holds files of a stopped birth under the label %s, and nothing there is ever replaced: "+
+				"give both new keys new labels in the root file, then run apply again; nothing was written", list)
+		}
+		return refused(ReasonSetStands, "roots/ holds files under the label %s, and a birth replaces nothing: look at them with ritueel check history; nothing was written", list)
+	}
+	ents, err := fsx.ReadDir(fsys, trustDir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("the folder %s cannot be listed, and nothing was written: %w", trustDir, err)
+	}
+	prefix := fmt.Sprintf("%d-", facts.NextSequence())
+	for _, e := range ents {
+		if !strings.HasPrefix(e.Name(), prefix) {
+			continue
+		}
+		dir := trustDir + "/" + e.Name()
+		held, err := holdsFile(dir, fsys)
+		if err != nil {
+			return err
+		}
+		if held {
+			return refused(ReasonSetStands, "%s/ holds files already, and the birth writes the trust set of that number: look at it with ritueel check history; nothing was written",
+				jsonset.EscapeExact(dir))
+		}
+	}
+	return nil
+}
+
+// holdsFile reports whether a folder of a birth holds a finished file, or something that no run writes.
+func holdsFile(dir string, fsys fsx.FS) (bool, error) {
+	found, err := filesBelow(fsys, dir, 1)
+	if errors.Is(err, errBirthFolder) {
+		return true, nil
+	}
+	return len(found) > 0, err
+}

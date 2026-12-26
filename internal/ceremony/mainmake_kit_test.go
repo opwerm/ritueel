@@ -203,6 +203,18 @@ func (m *mmkCard) ProveManagementKey(ctx context.Context, key []byte) error {
 	return err
 }
 
+func (m *mmkCard) CheckAttestation(ctx context.Context, spki []byte) error {
+	err := m.c.CheckAttestation(ctx, spki)
+	m.r.note(err, "%s:attestation", m.label)
+	return err
+}
+
+func (m *mmkCard) DeleteHalfBorn(ctx context.Context, slot string, spki []byte, bundle [][]byte, key []byte) (rootcard.Outcome, error) {
+	out, err := m.c.DeleteHalfBorn(ctx, slot, spki, bundle, key)
+	m.r.note(err, "%s:delete", m.label)
+	return out, err
+}
+
 func (m *mmkCard) WritePlaceholder(ctx context.Context, key []byte) (rootcard.Outcome, error) {
 	out, err := m.c.WritePlaceholder(ctx, key)
 	m.r.note(err, "%s:placeholder", m.label)

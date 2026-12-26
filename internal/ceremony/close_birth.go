@@ -167,14 +167,26 @@ func (f *closeFacts) birthLines() []string {
 	b, esc := f.plan.MainKeyBirth, jsonset.EscapeExact
 	lines := []string{fmt.Sprintf("the attempt is of the birth of the new main keys %s and %s, which the key %s was to certify",
 		esc(b.Keys[0].Label), esc(b.Keys[1].Label), esc(b.Adopted.Label))}
-	born := map[string]string{}
+	born, gone := map[string]string{}, map[string]string{}
 	for _, l := range f.births {
-		if line, err := files.ReadBirthLine(l); err == nil {
+		switch line, err := files.ReadBirthLine(l); {
+		case err != nil:
+		case line.Purpose == files.PurposeHalfBornDeleted:
+			gone[line.Place] = line.PublicKeySHA256
+		default:
 			born[line.Label] = line.PublicKeySHA256
 		}
 	}
 	for _, k := range b.Keys {
 		at := fmt.Sprintf("on the card %s, serial %s, slot %s", esc(k.Card), esc(k.Serial), esc(k.Slot))
+		if h := k.HalfBorn; h != nil {
+			if digest := gone[k.Serial+"/"+k.Slot]; digest != "" {
+				lines = append(lines, fmt.Sprintf("the key %s of the earlier stopped birth is gone from the card %s, serial %s, slot %s: public key SHA-256 %s",
+					esc(h.Label), esc(k.Card), esc(k.Serial), esc(k.Slot), digest))
+			} else {
+				lines = append(lines, fmt.Sprintf("the key %s of the earlier stopped birth may still be %s: the journal has no line for its delete", esc(h.Label), at))
+			}
+		}
 		if digest := born[k.Label]; digest != "" {
 			lines = append(lines, fmt.Sprintf("the key %s was made %s, and may still be there: public key SHA-256 %s", esc(k.Label), at, digest))
 		} else {
@@ -220,11 +232,17 @@ func (f *closeFacts) birthLines() []string {
 	return append(lines, "keep them while the keys are on their cards; after those keys are deleted the files are useless and may be thrown away")
 }
 
-// birthWayOn says what the next apply does after the close of a birth.
-func birthWayOn() []string {
+// birthWayOn says what the next apply does after the close of a birth. filesStand is true when files of the stopped
+// run stand under roots/.
+func birthWayOn(filesStand bool) []string {
+	labels := "the labels in the root file can stay as they are"
+	if filesStand {
+		labels = "the files under roots/ stay and nothing there is replaced: give both new keys new labels in the root file"
+	}
 	return []string{
 		"the plan of this ceremony is never run again, and ritueel apply refuses it",
-		"this version cannot delete the keys of a stopped birth, so ritueel apply plans no new birth in this bundle; status and check history work as before",
+		"the next ritueel apply plans a new birth, which first deletes the keys of this one that are still on the two cards, after you confirm it",
+		labels,
 		"do not delete anything by hand, on a card or in a folder",
 	}
 }

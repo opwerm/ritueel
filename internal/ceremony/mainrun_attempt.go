@@ -115,7 +115,7 @@ func (s *mainRun) attemptAndBear() (*Done, error) {
 func (s *mainRun) makeIn(trace Trace) MainKeyMakeIn {
 	cards := make([]MainKeyCard, len(s.cards))
 	for i := range s.cards {
-		cards[i] = MainKeyCard{Birth: s.cards[i], PIN: s.pins[i], ManagementKey: s.keys[i],
+		cards[i] = MainKeyCard{Birth: s.cards[i], PIN: s.pins[i], ManagementKey: s.keys[i], Doomed: s.old.doomed[i], Named: s.old.named,
 			Sign: func(ctx context.Context) (MainKeySignCard, error) { return s.signCard(ctx, i) }}
 	}
 	return MainKeyMakeIn{Env: s.in.Env, Plan: s.plan, Cards: cards, Adopted: s.issuer, AdoptedCertificate: s.state.Certificate, Trace: trace,
@@ -171,6 +171,8 @@ func (s *mainRun) sayTouch(t MainKeyTouch) {
 	s.touches++
 	what := "to check its management key"
 	switch t.Step {
+	case files.StepDeleteHalfBorn:
+		what = "to delete the key of the stopped birth"
 	case files.StepWritePlaceholder:
 		what = "to write the certificate that marks the slot"
 	case files.StepMakeKey:
@@ -359,6 +361,7 @@ func (s *mainRun) summary(done *Done, rep *history.Report) {
 	s.console.Err("the key %s is retired only after %s, and only when signing, sign-in and encryption work under %s; nothing was published",
 		adopted, esc(s.birth.OverlapUntil), esc(published.Label))
 	s.printDigests()
+	s.deletedSummary()
 	s.console.Err("make a second copy of the revocation files now, and keep the two copies apart, and apart from the cards")
 	s.console.Err("check both copies with sha256sum against these lines, which transcript.txt of this ceremony holds too")
 	s.console.Err("do not read them with gpg --import: that marks the key as revoked in your own keyring")
@@ -379,7 +382,7 @@ func (s *mainRun) stopMain(step string, err error) error {
 	name := jsonset.EscapeExact(s.plan.Name)
 	parts := []string{fmt.Sprintf("the ceremony history/%s stopped at %s: %s", name, step, causeText(err)), s.keysWords()}
 	parts = append(parts, s.standsWords(), s.revocationWords(), "nothing is published")
-	parts = append(parts, "nothing was retried, and ritueel deleted nothing: do not delete anything by hand, on a card or in a folder")
+	parts = append(parts, s.deletedWords())
 	closing := "close the attempt with ritueel close " + name + " --reason \"<why>\""
 	switch {
 	case w.record == written:

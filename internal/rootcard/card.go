@@ -113,8 +113,8 @@ func rule(job Job, slot string) func(context.Context, yubikey.CardCall) error {
 			// A certificate is written only where nothing is: never over another one, and never removed.
 			case "WriteCertificate":
 				ok = call.Slot == slot && !call.Replace && !call.Remove
-			// The only removal of a job: the delete of a half-born key.
-			case "DeleteKey":
+			// The only removal of a job: the delete of a half-born key. Its attestation is read first.
+			case "DeleteKey", "ReadUnacceptedAttestation":
 				ok = call.Slot == slot
 			}
 		}

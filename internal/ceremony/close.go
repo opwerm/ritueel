@@ -710,7 +710,13 @@ func (f *closeFacts) describe(out *Console, name, attemptDigest, reason string) 
 		out.Err("this command did not look at the card")
 		return
 	}
-	out.Err("the journal of births lists %s", plural(int64(len(f.births)), "key", "keys"))
+	keys := 0
+	for _, l := range f.births {
+		if line, err := files.ReadBirthLine(l); err != nil || line.Purpose != files.PurposeHalfBornDeleted {
+			keys++
+		}
+	}
+	out.Err("the journal of births lists %s", plural(int64(keys), "key", "keys"))
 	for _, l := range f.births {
 		out.Err("  %s", string(l))
 	}

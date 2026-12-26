@@ -526,6 +526,10 @@ func (r *recordReader) births(p *files.Plan, lines [][]byte) error {
 	// the plan of a birth of main keys names its births in main_key_birth
 	if b := p.MainKeyBirth; b != nil {
 		births = nil
+		var err error
+		if lines, err = r.halfBornLines(b, lines); err != nil {
+			return err
+		}
 		for _, k := range b.Keys {
 			births = append(births, map[string]any{"label": k.Label, "purpose": mainKeyPurpose, "store": files.StorePIV, "place": k.Serial + "/" + k.Slot})
 		}

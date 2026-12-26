@@ -193,7 +193,7 @@ func Find(ctx context.Context, in FindInput) (*Found, error) {
 			if err := planRootCard(found, pf.cards, facts.RootCards); err != nil {
 				return nil, err
 			}
-			if err := planMainKeys(found, pf.cards, pf.userIDs, facts.RootCards); err != nil {
+			if err := planMainKeys(found, in.FS, pf.cards, pf.userIDs, facts.RootCards); err != nil {
 				return nil, err
 			}
 			found.State = st
