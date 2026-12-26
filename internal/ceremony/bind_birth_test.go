@@ -331,6 +331,9 @@ func TestAClosedAttemptThatCannotBeReadStopsThePlan(t *testing.T) {
 	name := cbStopped(w)
 	w.write("history/"+name+"/"+files.BirthsFile, "not a line\n")
 	w.now = w.now.Add(3600e9)
+	w.cjRefusedByHistory()
+	// a closing record from before the journal members holds no digest of the journal
+	w.cjOldRecord()
 	if _, _, err := w.plan(); err == nil || !strings.Contains(err.Error(), "what stands in a slot of a card is not known") {
 		t.Errorf("a damaged journal: %v", err)
 	}
@@ -345,6 +348,10 @@ func TestAClosedAttemptWhoseJournalIsNotItsPlanStopsThePlan(t *testing.T) {
 	w.cbWant("ssh", "authenticate", "off", "day", cbSerial)
 	w.now = w.now.Add(3600e9)
 	digest := strings.Repeat("ab", 32)
+	w.write("history/"+name+"/"+files.BirthsFile, "a line added after the close\n")
+	w.cjRefusedByHistory()
+	// a closing record from before the journal members holds no digest of the journal
+	w.cjOldRecord()
 	elsewhere := cbLine("openpgp-sign", "signature", digest)
 	elsewhere.Place = "77/signature"
 	otherLabel := cbLine("openpgp-sign", "signature", digest)

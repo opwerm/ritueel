@@ -30,6 +30,27 @@ func (w *cgW) cjRecord() (string, *files.Record) {
 	return path, rec
 }
 
+// cjOldRecord rewrites the closing record in the form that was written before the journal members. It is the end of the
+// chain, so no other record names its digest.
+func (w *cgW) cjOldRecord() {
+	w.t.Helper()
+	path, rec := w.cjRecord()
+	rec.Closes.BirthsSHA256, rec.Closes.SignaturesSHA256 = "", ""
+	data, err := rec.Canonical()
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	w.write(path, string(data))
+}
+
+// cjRefusedByHistory holds the plan to the refusal of a history that does not pass its check.
+func (w *cgW) cjRefusedByHistory() {
+	w.t.Helper()
+	if _, err := w.find(); err == nil || !strings.Contains(err.Error(), "fails its own check") {
+		w.t.Errorf("a journal that was changed after the close: %v", err)
+	}
+}
+
 // cjFindings are the findings of check history, each as one line.
 func (w *cgW) cjFindings() []string {
 	w.t.Helper()

@@ -690,11 +690,15 @@ func confirmClose(in CloseIn, digest string) (string, error) {
 func (f *closeFacts) describe(out *Console, name, attemptDigest, reason string) {
 	out.Err("closing the attempt of the ceremony history/%s: the attempt is %s, written for the plan %s, and no record settles it", jsonset.EscapeExact(name), attemptDigest[:8], f.attempt.PlanSHA256[:8])
 	out.Err("the reason given: %s", jsonset.Escape(reason))
-	for _, j := range []struct{ file, digest string }{{files.BirthsFile, f.birthsSHA}, {files.SignaturesFile, f.signsSHA}} {
-		if j.digest == files.JournalAbsent {
-			out.Err("the closing record says that %s is not there", j.file)
-		} else {
-			out.Err("the closing record holds the digest of %s as it stands: %s", j.file, j.digest)
+	// a set-up, a load or the adoption of a card says its journals only when they hold something
+	empty := len(f.births) == 0 && len(f.signs) == 0 && !f.birthsCut && !f.signsCut
+	if !empty || (f.sealed == nil && !f.loads()) {
+		for _, j := range []struct{ file, digest string }{{files.BirthsFile, f.birthsSHA}, {files.SignaturesFile, f.signsSHA}} {
+			if j.digest == files.JournalAbsent {
+				out.Err("the closing record says that %s is not there", j.file)
+			} else {
+				out.Err("the closing record holds the digest of %s as it stands: %s", j.file, j.digest)
+			}
 		}
 	}
 	if f.left != nil {
