@@ -1,0 +1,242 @@
+package ceremony
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io/fs"
+	"maps"
+	"slices"
+	"strings"
+
+	"ritueel.id/ritueel/internal/openpgp"
+	"ritueel.id/ritueel/internal/personalset"
+	"ritueel.id/ritueel/internal/trustset"
+)
+
+// This file makes the next trust set of a person with several main keys from the present one, after a change of the
+// certificate of the published key. It reads no file and no clock and asks no card. Only the two files of the
+// published key change: each other file of the set, the vouch files too, is the file of the present set.
+
+// ErrMainSet marks a next trust set that is not made.
+var ErrMainSet = errors.New("ceremony: the next trust set is not made")
+
+// MainSetIn is the present trust set and what changes in the certificate of its published key.
+type MainSetIn struct {
+	// Dir is the folder of the present set, trust/<n>-<8>, and Sequence its trust number.
+	Dir      string
+	Sequence int64
+	// Files are the files of the present set, by the path inside the folder, and Listed the digest of each, by the
+	// same path, as the record that lists the set says it.
+	Files  map[string][]byte
+	Listed map[string]string
+	// Keys are the main keys that the records of the bundle made or adopted.
+	Keys []personalset.MainKey
+	// Published is the fingerprint of the published key: the one whose certificate changes.
+	Published string
+	// Next is the trust number of the new set.
+	Next int64
+	// Change is what the certificate of the published key gets.
+	Change MainKeyChange
+}
+
+// MainKeyChange is what one ceremony adds to the certificate of the published key.
+type MainKeyChange struct {
+	// Bindings are new subkeys, in the order that the certificate gets them. Each is a public subkey packet and the
+	// binding signature of the published key over it, as [openpgp.AdoptedBinding.Packets] gives them.
+	Bindings [][]byte
+}
+
+// MainSet is the next trust set.
+type MainSet struct {
+	// Dir is the folder of the set, and CertificateSHA256 the digest of the new certificate of the published key.
+	Dir               string
+	CertificateSHA256 string
+	// Files are all the files of the set, in path order. Each path begins with Dir.
+	Files []MainSetFile
+}
+
+// MainSetFile is one file of a trust set, by its path in the bundle.
+type MainSetFile struct {
+	Path, SHA256 string
+	Data         []byte
+}
+
+func noMainSet(format string, args ...any) error {
+	return fmt.Errorf("%w: "+format, append([]any{ErrMainSet}, args...)...)
+}
+
+// NextMainSet makes the next trust set. The present set is judged first, as the history and the state of the key judge
+// it, and must hold every main key. The bindings must be of the published key, verify with it, and bring keys that no
+// certificate of the set holds. The new set is judged in the same way before it is returned. It returns no set with an
+// error, and it changes nothing of in.
+func NextMainSet(in MainSetIn) (*MainSet, error) {
+	present := map[string][]byte{}
+	for name, data := range in.Files {
+		present[name] = bytes.Clone(data)
+	}
+	judged, err := judgeMainSet(in.Dir, present, in.Sequence, in.Listed, in.Keys)
+	if err != nil {
+		return nil, noMainSet("the present set does not pass the rules of a set with several keys: %w", err)
+	}
+	if in.Published != judged.Published {
+		return nil, noMainSet("the key that changes is not the published key of the set")
+	}
+	if in.Next <= in.Sequence {
+		return nil, noMainSet("the trust number of the new set is not higher than that of the present one")
+	}
+	old := judged.Certificates[in.Published]
+	cert, err := addBindings(old, judged.Certificates, in.Published, in.Change.Bindings)
+	if err != nil {
+		return nil, err
+	}
+
+	armoured, err := openpgp.ArmourPublicKey(cert)
+	if err != nil {
+		return nil, noMainSet("the armoured form of the certificate was not made: %w", err)
+	}
+	if err := armourReadsBack(armoured, cert); err != nil {
+		return nil, noMainSet("%w", err)
+	}
+	next := maps.Clone(present)
+	next[in.Published+personalset.CertificateExt] = cert
+	next[in.Published+personalset.ArmouredExt] = armoured
+	listed := map[string]string{}
+	for name, data := range next {
+		listed[name] = digestHex(data)
+	}
+	name, err := trustset.SetName(in.Next, digestHex(cert))
+	if err != nil {
+		return nil, noMainSet("the set has no name that a trust set can have: %w", err)
+	}
+	out := &MainSet{Dir: trustDir + "/" + name, CertificateSHA256: digestHex(cert)}
+	if _, err := judgeMainSet(out.Dir, next, in.Next, listed, in.Keys); err != nil {
+		return nil, noMainSet("the new set does not pass the rules of a set with several keys: %w", err)
+	}
+	if err := mainSetKeeps(in.Published, present, next); err != nil {
+		return nil, err
+	}
+	for _, file := range slices.Sorted(maps.Keys(next)) {
+		out.Files = append(out.Files, MainSetFile{Path: out.Dir + "/" + file, SHA256: listed[file], Data: next[file]})
+	}
+	return out, nil
+}
+
+// addBindings puts the bindings at the end of the certificate of the published key, after its subkeys, so that every
+// packet that it has stays in its place. certs are the certificates of the present set, by fingerprint.
+func addBindings(old []byte, certs map[string][]byte, published string, bindings [][]byte) ([]byte, error) {
+	switch {
+	case len(bindings) == 0:
+		return nil, noMainSet("there is nothing to add")
+	case len(bindings) > openpgp.MaxForeignSubkeys:
+		return nil, noMainSet("there are more new subkeys than a certificate holds")
+	}
+	held := map[string]bool{}
+	for _, fp := range slices.Sorted(maps.Keys(certs)) {
+		keys, err := openpgp.KeyMaterials(certs[fp])
+		if err != nil {
+			return nil, noMainSet("a certificate of the set does not split: %w", err)
+		}
+		for _, k := range keys {
+			held[k] = true
+		}
+	}
+	cert := bytes.Clone(old)
+	for i, b := range bindings {
+		_, sig, err := openpgp.SplitBoundFile(b)
+		if err != nil {
+			return nil, noMainSet("binding %d is not a subkey and a signature: %w", i, err)
+		}
+		if issuer, err := openpgp.BindingIssuer(sig); err != nil || issuer != published {
+			return nil, noMainSet("binding %d is not signed by the published key", i)
+		}
+		if !openpgp.IsSubkeyBinding(sig) {
+			return nil, noMainSet("the signature of binding %d is not a subkey binding", i)
+		}
+		keys, err := openpgp.KeyMaterials(b)
+		if err != nil || len(keys) != 1 {
+			return nil, noMainSet("binding %d holds no key that can be read", i)
+		}
+		if held[keys[0]] {
+			return nil, noMainSet("the key of binding %d is a key of the set already, or is given twice", i)
+		}
+		held[keys[0]] = true
+		cert = append(cert, b...)
+	}
+	if len(cert) > openpgp.MaxForeignKeyBytes {
+		return nil, noMainSet("the certificate would be longer than a certificate may be")
+	}
+	return cert, verifyAdded(cert)
+}
+
+// verifyAdded reads the certificate without the certifications of others. The reader verifies every signature of the
+// primary and takes no certificate with a packet that it would not write.
+func verifyAdded(cert []byte) error {
+	own, _, err := openpgp.SplitCertifications(cert)
+	if err != nil {
+		return noMainSet("the new certificate does not split: %w", err)
+	}
+	digest, err := openpgp.ParseHeldDigest(digestHex(own))
+	if err != nil {
+		return noMainSet("no digest: %w", err)
+	}
+	key, err := openpgp.ReadForeignCertificate(own, digest)
+	if err != nil {
+		return noMainSet("the bindings do not verify with the published key: %w", err)
+	}
+	if key.Primary.Revoked {
+		return noMainSet("the published key is revoked")
+	}
+	return nil
+}
+
+// mainSetKeeps holds a new set to the present one: the same files, each one but those of the published key byte for
+// byte, and a certificate of the published key that keeps every packet of the present one in its order.
+func mainSetKeeps(published string, present, next map[string][]byte) error {
+	if len(present) != len(next) {
+		return noMainSet("the new set does not hold the files of the present one")
+	}
+	for name, data := range present {
+		made, ok := next[name]
+		switch {
+		case !ok:
+			return noMainSet("the new set lacks the file %s", name)
+		case name == published+personalset.CertificateExt:
+			if err := openpgp.CertExtends(data, made); err != nil {
+				return noMainSet("%w", err)
+			}
+		case name != published+personalset.ArmouredExt && !bytes.Equal(data, made):
+			return noMainSet("the new set changes the file %s", name)
+		}
+	}
+	return nil
+}
+
+// judgeMainSet judges a set that is in memory as a later ceremony and the history do, and holds it to every main key.
+func judgeMainSet(dir string, set map[string][]byte, sequence int64, listed map[string]string, keys []personalset.MainKey) (*personalset.Several, error) {
+	var ents, vouches []fs.DirEntry
+	for _, name := range slices.Sorted(maps.Keys(set)) {
+		if v, ok := strings.CutPrefix(name, personalset.VouchesDir+"/"); ok {
+			vouches = append(vouches, setEntry{name: v})
+		} else {
+			ents = append(ents, setEntry{name: name})
+		}
+	}
+	if len(vouches) > 0 {
+		ents = append(ents, setEntry{name: personalset.VouchesDir, dir: true})
+	}
+	read := func(name string) ([]byte, error) {
+		if data, ok := set[name]; ok {
+			return bytes.Clone(data), nil
+		}
+		return nil, fs.ErrNotExist
+	}
+	judged, err := personalset.JudgeSeveral(dir, ents, vouches, read, sequence, listed, keys)
+	if err != nil {
+		return nil, err
+	}
+	if len(judged.Certificates) != len(keys) {
+		return nil, fmt.Errorf("the set does not hold every main key: %d of %d", len(judged.Certificates), len(keys))
+	}
+	return judged, nil
+}
