@@ -64,12 +64,15 @@ const (
 	KindBirth
 	// KindCardAdoption is a completed apply that holds card_adoption: a root card gets new secrets. It changes nothing of the key.
 	KindCardAdoption
+	// KindRevocation is a completed apply whose changes are all revoke-subkey and whose trust set has several keys: subkeys of the
+	// published or of the adopted key are revoked.
+	KindRevocation
 )
 
 // IsChange tells whether the kind is a change of the adopted key: a ceremony after the adoption that writes the next trust set.
 // Beside that set, only a make of an encryption key writes a file: its backup.
 func (k Kind) IsChange() bool {
-	return k == KindIdentity || k == KindBinding || k == KindEncryption || k == KindBirth
+	return k == KindIdentity || k == KindBinding || k == KindEncryption || k == KindBirth || k == KindRevocation
 }
 
 // Words names a completed ceremony of the adopted key in fixed words that a person reads.
@@ -89,6 +92,8 @@ func (k Kind) Words() string {
 		return "the birth of new main keys"
 	case KindCardAdoption:
 		return "an adoption of a root card"
+	case KindRevocation:
+		return "a revocation of subkeys"
 	}
 	return "a change of the user IDs"
 }
@@ -108,7 +113,7 @@ func KindOf(rec *files.Record) Kind {
 	}
 	// A birth has its change word and its files. A record with one and not the other is of no kind.
 	kind := kindOfChanges(rec)
-	if (kind == KindBirth) != birthRecord(rec) {
+	if (kind == KindBirth) != birthRecord(rec) || kind == KindRevocation && !severalRecord(rec) {
 		return KindOther
 	}
 	return kind
@@ -126,6 +131,8 @@ func kindOfChanges(rec *files.Record) Kind {
 	switch {
 	case changes[0].Change == files.ChangeBindSubkey:
 		return KindBinding
+	case changes[0].Change == files.ChangeRevokeSubkey:
+		return KindRevocation
 	case changes[0].Change == files.ChangeMakeMainKey:
 		if _, ok := files.MainKeyLabels(rec.Applied); ok {
 			return KindBirth
@@ -395,7 +402,7 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 		switch done.Kind {
 		case KindAdoption:
 			f.Adoptions++
-		case KindIdentity, KindBinding, KindEncryption, KindBirth:
+		case KindIdentity, KindBinding, KindEncryption, KindBirth, KindRevocation:
 			if done.Kind == KindEncryption {
 				if err := keys.completed(fsys, c.Folder, rec); err != nil {
 					return nil, err

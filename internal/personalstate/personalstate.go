@@ -551,9 +551,15 @@ func (st *State) readChanges(fsys fsx.FS, cert []byte, key *openpgp.ForeignKey, 
 			if err := walk.rootFiles(fsys, rec); err != nil {
 				return err
 			}
+			before := walk.judged // the set with several keys before this one
 			dir, digest, adopted, err := walk.set(fsys, rec, c.info.TrustSequence, st.Fingerprint)
 			if err != nil {
 				return err
+			}
+			if c.info.Kind == KindRevocation {
+				if err := onlyRevokes(before, walk.judged); err != nil {
+					return err
+				}
 			}
 			held, err := openpgp.ParseHeldDigest(digest)
 			if err == nil {

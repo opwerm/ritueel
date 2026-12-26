@@ -155,6 +155,10 @@ const (
 	// ChangeBindSubkey is the change that binds a subkey, whose request came from outside, under the adopted key. Its object is the delegation. A
 	// ceremony may bind more than one, and then its record holds one entry for each.
 	ChangeBindSubkey = "bind-subkey"
+	// ChangeRevokeSubkey is the change that revokes a subkey of the published or the adopted key. A later version of ritueel makes it; the
+	// word is known now, so that the state of a bundle that holds such a record is read. A ceremony may revoke more than one, and then its
+	// record holds one entry for each.
+	ChangeRevokeSubkey = "revoke-subkey"
 )
 
 // AppliedChange is one entry of "applied" of a record: the word of the change and the object it applied to. Both are bytes of the bundle, shown
