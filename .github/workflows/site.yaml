@@ -55,7 +55,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: truvity/ci-actions/setup-devbox@20ac3b00eb467df81a8288192feda853d8e7085d # v3.12.0
+      - uses: truvity/ci-actions/setup-devbox@3152a8b146886d783af7d999cd1b594c4d89d228 # v3.15.0
       - name: Build the site (strict)
         run: devbox run -- just site-build
         env:
@@ -112,7 +112,7 @@ jobs:
         if: ${{ steps.gate.outputs.ready == 'true' }}
         with:
           persist-credentials: false
-      - uses: truvity/ci-actions/setup-devbox@20ac3b00eb467df81a8288192feda853d8e7085d # v3.12.0
+      - uses: truvity/ci-actions/setup-devbox@3152a8b146886d783af7d999cd1b594c4d89d228 # v3.15.0
         if: ${{ steps.gate.outputs.ready == 'true' }}
       - name: Build the site (strict)
         if: ${{ steps.gate.outputs.ready == 'true' }}
