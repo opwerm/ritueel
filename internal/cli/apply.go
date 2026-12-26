@@ -200,11 +200,12 @@ func runIn(ctx context.Context, c *Call, dir string, saved bool) (*Result, error
 	loads := (saved && in.Plan.Loads()) || (!saved && found.LoadsCard())
 	// false while the keys that are born on root cards are not read
 	adoptsCard := (saved && in.Plan.AdoptsCard()) || (!saved && found.AdoptsCard())
-	// Only the set-up of a card, the load of an encryption key and the adoption of a root card open no key file, so only the plan says whether the
-	// folder is needed.
+	answers := (saved && in.Plan.AnswersCardSecrets()) || (!saved && found.AnswersCardSecrets())
+	// Only the set-up of a card, the load of an encryption key, the adoption of a root card and an answer for its secrets open no key file, so
+	// only the plan says whether the folder is needed.
 	// The published key is on a root card: no plan that it signs opens a key file.
 	onCard := (saved && in.Plan.SignsOnRootCard()) || (!saved && found.UnderPublished())
-	if !setsUp && !loads && !adoptsCard && !onCard && noKeyDir {
+	if !setsUp && !loads && !adoptsCard && !answers && !onCard && noKeyDir {
 		return nil, UsageError{Msg: needsKeyDir}
 	}
 	if !makes && !setsUp && !loads && !adoptsCard && !bears && c.FlagSet(flagCardPort) {
@@ -224,6 +225,19 @@ func runIn(ctx context.Context, c *Call, dir string, saved bool) (*Result, error
 		}
 		if err := birthRunIn(c, &in, plan.MainKeyBirth, dir); err != nil {
 			return nil, err
+		}
+	case answers && c.FlagSet(flagImport):
+		return nil, UsageError{Msg: importAlreadyAdopted}
+	case answers:
+		in.KeyDir, in.BundleDir = "", ""
+		if err := cardAnswerRunIn(c, &in); err != nil {
+			return nil, err
+		}
+		if !saved {
+			if in.Plan, err = ceremony.MakeCardAnswerPlan(found, env); err != nil {
+				return nil, applyError(err)
+			}
+			in.Wanted = found.Wanted
 		}
 	case adoptsCard && c.FlagSet(flagImport):
 		return nil, UsageError{Msg: importAlreadyAdopted}
@@ -604,7 +618,7 @@ func planOnlyIn(ctx context.Context, c *Call, dir string) (*Result, error) {
 	case found.Nothing():
 		return &Result{ExitCode: ExitOK, Text: nothingWithNotes(found)}, nil
 	}
-	if c.FlagSet(flagKeyDir) && !found.SetsUp() && !found.LoadsCard() && !found.AdoptsCard() && !found.UnderPublished() {
+	if c.FlagSet(flagKeyDir) && !found.SetsUp() && !found.LoadsCard() && !found.AdoptsCard() && !found.AnswersCardSecrets() && !found.UnderPublished() {
 		// The key directory is judged against the path text of the bundle, not the opened folder; holding it to the folder by identity comes with the part that makes keys.
 		check := ceremony.CheckKeyDir
 		switch {
@@ -637,6 +651,8 @@ func planOnlyIn(ctx context.Context, c *Call, dir string) (*Result, error) {
 		plan, err = ceremony.MakeLoadPlan(found, env)
 	case found.AdoptsCard():
 		plan, err = ceremony.MakeRootCardPlan(found, env)
+	case found.AnswersCardSecrets():
+		plan, err = ceremony.MakeCardAnswerPlan(found, env)
 	case found.BearsMainKeys():
 		plan, err = ceremony.MakeMainKeyPlan(found, env)
 	case found.Adopted():

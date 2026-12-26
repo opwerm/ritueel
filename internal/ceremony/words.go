@@ -40,6 +40,9 @@ func (p *PlanOut) Words() []string {
 	if p.CardAdoption != nil {
 		return p.rootCardWords()
 	}
+	if p.CardSecretsAnswer != nil {
+		return p.cardAnswerWords()
+	}
 	if p.EncryptionKey != nil {
 		return p.encryptionWords()
 	}

@@ -52,6 +52,8 @@ func (ck *checker) setupRecord(folder string, rec *files.Record) error {
 	case rec.CardAdoption != nil:
 		why, err = ck.completedCardAdoption(folder, rec)
 	case companyBirthRecord(rec): // its two sealed files are judged in company.go
+	case rec.CardSecretsAnswer != nil:
+		why, err = ck.completedCardAnswer(folder, rec)
 	case len(sealed) > 0:
 		why = "it lists a sealed file of a card, and it is not a completed set-up of one"
 	}

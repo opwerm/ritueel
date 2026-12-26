@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"path"
 	"slices"
 	"sort"
 	"strings"
@@ -244,7 +245,7 @@ func Close(ctx context.Context, in CloseIn) (*CloseDone, error) {
 	}
 	// what stands in the way of a new apply is looked at before the record is written, and said after it
 	way := &closeWay{}
-	if facts.adoption || facts.change || facts.sealed != nil || facts.loads() {
+	if facts.adoption || facts.change || facts.sealed != nil || facts.loads() || facts.answers() {
 		way.words, way.known = inTheWay(fsys, st, name)
 	}
 	if facts.sealed != nil && facts.plan.CardSetup != nil {
@@ -436,7 +437,7 @@ func sameSealed(fsys fsx.FS, again *history.Inspection, plan *files.Plan, was *c
 // refs are the files that the closing record lists, never nil: the sealed file of a set-up, or the files of the trust set of a change, and for a make
 // the backup too, all in the order of their paths.
 func (f *closeFacts) refs() []files.FileRef {
-	if f.loads() {
+	if f.loads() || f.answers() {
 		return []files.FileRef{}
 	}
 	if f.left != nil {
@@ -459,6 +460,9 @@ func (f *closeFacts) looksAt(born []closeBirth) []string {
 	}
 	if f.plan.EncryptionKey != nil {
 		return []string{files.SealedEncryptionDir}
+	}
+	if a := f.plan.CardSecretsAnswer; a != nil {
+		return []string{path.Dir(a.Writes)}
 	}
 	if f.left != nil {
 		return f.left.dirs
@@ -695,7 +699,7 @@ func (f *closeFacts) describe(out *Console, name, attemptDigest, reason string) 
 	out.Err("the reason given: %s", jsonset.Escape(reason))
 	// a set-up, a load or the adoption of a card says its journals only when they hold something
 	empty := len(f.births) == 0 && len(f.signs) == 0 && !f.birthsCut && !f.signsCut
-	if !empty || (f.sealed == nil && !f.loads()) {
+	if !empty || (f.sealed == nil && !f.loads() && !f.answers()) {
 		for _, j := range []struct{ file, digest string }{{files.BirthsFile, f.birthsSHA}, {files.SignaturesFile, f.signsSHA}} {
 			if j.digest == files.JournalAbsent {
 				out.Err("the closing record says that %s is not there", j.file)
@@ -726,7 +730,12 @@ func (f *closeFacts) describe(out *Console, name, attemptDigest, reason string) 
 			out.Err("%s", line)
 		}
 	}
-	if (f.sealed != nil || f.loads()) && len(f.births) == 0 && len(f.signs) == 0 && !f.birthsCut && !f.signsCut {
+	if f.answers() {
+		for _, line := range f.cardAnswerLines() {
+			out.Err("%s", line)
+		}
+	}
+	if (f.sealed != nil || f.loads() || f.answers()) && len(f.births) == 0 && len(f.signs) == 0 && !f.birthsCut && !f.signsCut {
 		for _, line := range f.temp.words() {
 			out.Err("%s", line)
 		}

@@ -97,6 +97,8 @@ type RunIn struct {
 	Load LoadIn
 	// RootCard is for the plan of the adoption of a root card, and is required then.
 	RootCard RootCardIn
+	// CardAnswer is for the plan of an answer to a request for card secrets, and is required then.
+	CardAnswer CardAnswerIn
 	// MainKeys is for the plan of the birth of main keys on root cards. With no prompts the run is refused as not built.
 	MainKeys MainKeysIn
 	// RootSign is used by a change that the published key on a root card signs, which opens no key file.
@@ -306,6 +308,8 @@ func Run(ctx context.Context, in RunIn) (*Done, error) {
 		return r.runLoad()
 	case kindRootCard:
 		return r.runRootCard()
+	case kindCardAnswer:
+		return r.runCardAnswer()
 	}
 	if err := r.begin(); err != nil {
 		return nil, err
@@ -358,6 +362,8 @@ func (p *PlanOut) kind() planKind {
 		return kindLoad
 	case p.AdoptsCard():
 		return kindRootCard
+	case p.AnswersCardSecrets():
+		return kindCardAnswer
 	case p.BearsMainKeys():
 		return kindMainKeys
 	}
@@ -381,6 +387,8 @@ const (
 	kindLoad
 	// kindRootCard is the adoption of a root card.
 	kindRootCard
+	// kindCardAnswer is the answer to a request for card secrets.
+	kindCardAnswer
 	// kindMainKeys is the birth of new main keys on root cards, which is not run yet.
 	kindMainKeys
 )
