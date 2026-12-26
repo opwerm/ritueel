@@ -1,6 +1,7 @@
 package history
 
 import (
+	"fmt"
 	"io/fs"
 	"path"
 	"slices"
@@ -50,6 +51,7 @@ func (ck *checker) setupRecord(folder string, rec *files.Record) error {
 		why, err = ck.completedSetup(folder, card, rec)
 	case rec.CardAdoption != nil:
 		why, err = ck.completedCardAdoption(folder, rec)
+	case companyBirthRecord(rec): // its two sealed files are judged in company.go
 	case len(sealed) > 0:
 		why = "it lists a sealed file of a card, and it is not a completed set-up of one"
 	}
@@ -101,6 +103,10 @@ func (ck *checker) closedSetup(rec *files.Record, sealed []files.FileRef) (strin
 		return "", err
 	case cp.why != "":
 		return "it lists a sealed file of a card, and the plan of the ceremony it closed cannot be read (" + cp.why + ")", nil
+	case cp.company != nil:
+		var why string
+		ck.companySealed(cp.company.Keys, sealed, false, func(format string, args ...any) { why = fmt.Sprintf(format, args...) })
+		return why, nil
 	case !seals:
 		return "it lists a sealed file of a card, and the ceremony it closed is not " + sealers, nil
 	case len(sealed) != 1 || !files.SealedCardFits(sealed[0], card):

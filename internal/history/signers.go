@@ -176,8 +176,9 @@ func (ck *checker) signersOf(s signerRecord, memo map[string]bool) error {
 		}
 		seen[d], digests[i] = true, d
 		label, _ := files.SignerLabel(e)
-		if k, ok := ck.mainKey(label); ok && ck.madeBy(label, s.at, memo) {
-			keys[i] = k.Fingerprint
+		kind, _ := m["kind"].(string)
+		if key, ok := ck.signerKey(label, kind); ok && ck.madeBy(label, s.at, memo) {
+			keys[i] = key
 		} else if !unknown[label] {
 			unknown[label] = true
 			bad("signature %d is by the key %s, which was not made or adopted by this ceremony or one before it", i+1, label)
