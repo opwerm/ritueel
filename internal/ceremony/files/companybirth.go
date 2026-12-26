@@ -1,6 +1,7 @@
 package files
 
 import (
+	"path"
 	"slices"
 	"strings"
 
@@ -168,6 +169,9 @@ func (c checker) companyPlan(data []byte, p *Plan) error {
 	if p.TrustSequence == nil || *p.TrustSequence < 1 {
 		return c.missing("trust_sequence")
 	}
+	if *p.TrustSequence > 1 && p.LastRecordSHA256 == "" {
+		return c.missing("last_record_sha256")
+	}
 	if err := c.refuseMembers(data, "is absent in the plan of a company's birth", "root", "root_reason", "requests", "adoption", "bindings",
 		"card_setup", "encryption_key", "card_load", "card_adoption", "card_secrets_answer", "main_key_birth"); err != nil {
 		return err
@@ -184,6 +188,8 @@ func (c checker) companyPlan(data []byte, p *Plan) error {
 	switch {
 	case a.Card == z.Card || a.Serial == z.Serial:
 		return formatError(c.what, "company_birth.keys", "names one card for both labels")
+	case a.Row != z.Row:
+		return formatError(c.what, "company_birth.keys", "has two rows: at the first birth both cards take one row")
 	case a.CertificateSerial == z.CertificateSerial:
 		return formatError(c.what, "company_birth.keys", "gives the two certificates one serial")
 	case (a.Slots.BackupRecovery == "") != (z.Slots.BackupRecovery == ""):
@@ -192,13 +198,17 @@ func (c checker) companyPlan(data []byte, p *Plan) error {
 	return nil
 }
 
+// companySerial reports whether s is the serial of a card as a company's files write it: its digits with no leading
+// zero, other than 0.
+func companySerial(s string) bool { return s != "" && s != "0" && wanted.SerialKey(s) == s }
+
 // companyKey checks what a plan says of one label.
 func (c checker) companyKey(k CompanyKeyPlan) error {
 	const at = "company_birth.keys."
 	switch {
 	case wanted.ValidName(k.Card) != nil:
 		return formatError(c.what, at+"card", "is not the name of a card file")
-	case k.Serial == "" || k.Serial == "0" || wanted.SerialKey(k.Serial) != k.Serial:
+	case !companySerial(k.Serial):
 		return formatError(c.what, at+"serial", "is not a serial of 1 to %d digits without leading zeros, other than 0", wanted.MaxSerialDigits)
 	case k.Row < companyFirstRow || k.Row > lastKeyRow:
 		return formatError(c.what, at+"row", "is not a row from %d to %d: row 2 is that of an adoption", companyFirstRow, lastKeyRow)
@@ -269,20 +279,65 @@ func (c checker) companyRecord(data []byte, r *Record) error {
 		return c.missing("births_sha256")
 	case r.SignaturesSHA256 == "":
 		return c.missing("signatures_sha256")
+	case !companySetListed(r):
+		return formatError(c.what, "artifacts", "lists the four files of one trust set, of the number that trust_sequence says, and no other file under trust/")
+	case !companyRevoked(r.Revocations, labels):
+		return formatError(c.what, "revocations", "are not the two revocations and the removal authorisation of each of the two labels")
 	}
 	return c.refuseMembers(data, "is absent in the record of a company's birth",
 		"root", "root_reason", "requests", "card_adoption", "card_secrets_answer", "overlap_until")
 }
 
-// CheckCompanyProven holds the record of a company's birth with recovery keys to the journal of births: each label has
-// the line of its recovery key and, after it, the line that says that this key was proven. A record of another kind is
-// not judged.
-func CheckCompanyProven(r *Record, births []*BirthLine) error {
+// companySetListed reports whether the files under trust/ that the record lists are those of one trust set of a
+// company, in a folder of the number that the record says.
+func companySetListed(r *Record) bool {
+	var listed []string
+	for _, a := range r.Artifacts {
+		if strings.HasPrefix(a.Path, "trust/") {
+			listed = append(listed, a.Path)
+		}
+	}
+	if len(listed) == 0 {
+		return false
+	}
+	slices.Sort(listed)
+	dir := path.Dir(listed[0])
+	n, ok := setNumber(dir)
+	return ok && n == r.TrustSequence &&
+		slices.Equal(listed, []string{dir + "/ca-bundle.pem", dir + "/keyring.gpg", dir + "/root-list.json", dir + "/root-list.jws"})
+}
+
+// companyRevoked reports whether the list holds, for each label, both revocations and the removal authorisation, and
+// nothing else. The reader of the list refused a label and a reason that stand twice.
+func companyRevoked(list []RevocationEntry, labels []string) bool {
+	reasons := append([]string{KindRootRemoval}, companyReasons...)
+	for _, label := range labels {
+		for _, reason := range reasons {
+			if !slices.ContainsFunc(list, func(e RevocationEntry) bool { return e.Label == label && e.Reason == reason }) {
+				return false
+			}
+		}
+	}
+	return len(list) == len(labels)*len(reasons)
+}
+
+// CheckCompanyProven holds the record of a company's birth to its plan and its journal of births. A label for which the
+// plan has a recovery key has its file in the record, and in the journal the line of the key and, after it, the line
+// that says that this key was proven. A label without one has neither. A record of another kind is not judged.
+func CheckCompanyProven(p *Plan, r *Record, births []*BirthLine) error {
 	labels, ok := CompanyKeyLabels(r.Applied)
 	if !wanted.CardBornKeys() || !ok {
 		return nil
 	}
+	if p == nil || p.CompanyBirth == nil {
+		return formatError("ceremony record", "plan_sha256", "names a plan that is not of a company's birth")
+	}
 	for _, label := range labels {
+		i := slices.IndexFunc(p.CompanyBirth.Keys, func(k CompanyKeyPlan) bool { return k.Label == label })
+		if i < 0 {
+			return formatError("ceremony record", "applied", "names the label %s, and the plan does not", label)
+		}
+		planned := p.CompanyBirth.Keys[i].Slots.BackupRecovery != ""
 		var key *BirthLine
 		proven := false
 		for _, l := range births {
@@ -295,10 +350,12 @@ func CheckCompanyProven(r *Record, births []*BirthLine) error {
 			}
 		}
 		switch listed := lists(r.Artifacts, companyRecovery(label)); {
-		case listed && !proven:
+		case !planned && (listed || key != nil):
+			return formatError("ceremony record", "artifacts", "has or journals a recovery key of %s, and the plan has none", label)
+		case planned && !proven:
 			return formatError("ceremony record", "births_sha256", "the journal does not say that the recovery key of %s was made and then proven", label)
-		case !listed && key != nil:
-			return formatError("ceremony record", "artifacts", "does not list the recovery file of %s, and the journal has its key", label)
+		case planned && !listed:
+			return formatError("ceremony record", "artifacts", "does not list the recovery file of %s, and the plan has its key", label)
 		}
 	}
 	return nil

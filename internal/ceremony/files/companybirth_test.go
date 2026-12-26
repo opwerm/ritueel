@@ -49,6 +49,8 @@ func TestTheRootFileOfACompanyKeyOnACard(t *testing.T) {
 		"a serial that is a word": {func(r *files.RootJSON) { r.StoreRef.Serial = "abc" }, "store_ref.serial"},
 		"row 2":                   {func(r *files.RootJSON) { r.StoreRef.Row = 2 }, "store_ref.row"},
 		"row 7":                   {func(r *files.RootJSON) { r.StoreRef.Row = 7 }, "store_ref.row"},
+		"a serial of zero":        {func(r *files.RootJSON) { r.StoreRef.Serial = "0" }, "store_ref.serial"},
+		"a leading zero":          {func(r *files.RootJSON) { r.StoreRef.Serial = "0012345" }, "store_ref.serial"},
 		"a person's members": {func(r *files.RootJSON) {
 			r.VouchedBy, r.Vouches = "B", &files.Vouches{OpenPGPSHA256: dg('c')}
 		}, "x509_spki_sha256"},
@@ -164,17 +166,26 @@ func TestThePlanOfACompanyBirth(t *testing.T) {
 		edit   func(map[string]any)
 		member string
 	}{
-		"no member":                    {without("company_birth"), "company_birth"},
-		"one change":                   {set("applies", []any{change("make-company-key", "A")}), "applies"},
-		"labels out of order":          {set("applies", []any{change("make-company-key", "B"), change("make-company-key", "A")}), "applies"},
-		"a change of a person":         {set("applies", []any{change("make-company-key", "A"), change("make-main-key", "openpgp/B")}), "applies"},
-		"the member of a person":       {set("main_key_birth", map[string]any{}), "main_key_birth"},
-		"a root":                       {set("root", map[string]any{"label": "A"}), "root"},
-		"no trust sequence":            {without("trust_sequence"), "trust_sequence"},
+		"no member":               {without("company_birth"), "company_birth"},
+		"one change":              {set("applies", []any{change("make-company-key", "A")}), "applies"},
+		"labels out of order":     {set("applies", []any{change("make-company-key", "B"), change("make-company-key", "A")}), "applies"},
+		"a change of a person":    {set("applies", []any{change("make-company-key", "A"), change("make-main-key", "openpgp/B")}), "applies"},
+		"no trust sequence":       {without("trust_sequence"), "trust_sequence"},
+		"number 2 with no record": {set("trust_sequence", 2), "last_record_sha256"},
+		"two rows": {inKey(1, func(k map[string]any) {
+			row := files.RootCardSlots(4)
+			k["row"], k["slots"] = 4, map[string]any{"x509_root": row[0], "openpgp_primary": row[1], "backup_recovery": row[3]}
+		}), "two rows"},
+		"one card by its name": {func(m map[string]any) {
+			m["company_birth"].(map[string]any)["keys"].([]any)[1] = companyKeyDoc("B", "root-1", "7654321", "2b")
+		}, "names one card"},
+		"a half-born key of no label": {halfBorn(map[string]any{"ceremony": "20261101T100000Z-apply", "label": "c"}), "half_born.label"},
+		"a half-born key of a short digest": {halfBorn(map[string]any{"ceremony": "20261101T100000Z-apply", "label": "C",
+			"public_key_sha256": "abc"}), "half_born.public_key_sha256"},
 		"row 2":                        {in("row", 2), "keys.row:"},
 		"a slot of another row":        {in("slots", map[string]any{"x509_root": "82", "openpgp_primary": "87", "backup_recovery": "89"}), "slots"},
 		"a slot for another purpose":   {in("slots", map[string]any{"x509_root": "86", "openpgp_primary": "87", "backup_recovery": "88"}), "slots"},
-		"one card twice":               {in("serial", "1234567"), "company_birth.keys:"},
+		"one card by its serial":       {in("serial", "1234567"), "names one card"},
 		"one certificate serial twice": {in("certificate_serial", "1a"), "company_birth.keys:"},
 		"a serial with a zero":         {in("certificate_serial", "0a"), "certificate_serial"},
 		"other needs":                  {in("needs", map[string]any{"pin_tries": 1}), "needs"},
@@ -197,10 +208,44 @@ func TestThePlanOfACompanyBirth(t *testing.T) {
 			t.Errorf("%s: err = %v, want a fault of %s", name, err, c.member)
 		}
 	}
-	answer := encode(t, companyPlanDoc(), set("card_secrets_answer", map[string]any{}))
-	if _, err := files.ReadPlan(answer); err == nil {
-		t.Error("a birth with the member of an answer was taken")
+	// A second birth after a record, at a number above 1, is read.
+	later := func(m map[string]any) { m["trust_sequence"], m["last_record_sha256"] = 2, dg('a') }
+	if _, err := files.ReadPlan(encode(t, companyPlanDoc(), later)); err != nil {
+		t.Errorf("number 2 after a record: %v", err)
 	}
+	for _, member := range []string{"root", "root_reason", "requests", "adoption", "bindings", "card_setup", "encryption_key", "card_load",
+		"card_adoption", "main_key_birth"} {
+		var v any = map[string]any{}
+		switch member {
+		case "root_reason":
+			v = "x"
+		case "requests":
+			v = []any{}
+		}
+		want := "plan: member " + member + ": is absent in the plan of a company's birth"
+		if _, err := files.ReadPlan(encode(t, companyPlanDoc(), set(member, v))); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: err = %v, want %q", member, err, want)
+		}
+	}
+	// The rules of an answer come first, so they are the ones that refuse its member here.
+	answer := encode(t, companyPlanDoc(), set("card_secrets_answer", map[string]any{}))
+	if _, err := files.ReadPlan(answer); err == nil || !strings.Contains(err.Error(), "card_secrets_answer") {
+		t.Errorf("a birth with the member of an answer: %v", err)
+	}
+	// And they name the member of a company's birth as one that an answer does not have.
+	want := "plan: member company_birth: is absent in the plan of an answer"
+	if _, err := files.ReadPlan(encode(t, answerPlanDoc(), set("company_birth", map[string]any{}))); err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("an answer with the member of a birth: %v", err)
+	}
+}
+
+// halfBorn gives the label A one half-born key, with the step that deletes it.
+func halfBorn(key map[string]any) func(map[string]any) {
+	return inKey(0, func(k map[string]any) {
+		k["half_born"] = map[string]any{"x509_root": key}
+		k["card_steps"] = []any{"check-management-key", "delete-half-born-key", "write-placeholder", "make-key", "write-placeholder",
+			"make-key", "write-placeholder", "make-key", "prove-recovery-key"}
+	})
 }
 
 func TestThePlanOfACompanyBirthIsRefusedWithTheSwitchOff(t *testing.T) {
@@ -223,8 +268,17 @@ func TestAnAttemptOfACompanyBirthNamesNoRoot(t *testing.T) {
 func companyRecordDoc() map[string]any {
 	m := applyDoc()
 	m["applied"] = []any{map[string]any{"change": "make-company-key", "object": "A"}, map[string]any{"change": "make-company-key", "object": "B"}}
+	set := "trust/1-0a1b2c3d/"
 	m["artifacts"] = []any{ref("roots/A/recovery.pub.pem", '5'), ref("roots/A/root.json", '6'), ref("roots/B/recovery.pub.pem", '7'),
-		ref("roots/B/root.json", '8')}
+		ref("roots/B/root.json", '8'), ref(set+"ca-bundle.pem", '1'), ref(set+"keyring.gpg", '2'), ref(set+"root-list.json", '3'),
+		ref(set+"root-list.jws", '4')}
+	var revoked []any
+	for i, label := range []string{"A", "B"} {
+		for j, reason := range []string{"root-removal", "compromised", "superseded"} {
+			revoked = append(revoked, map[string]any{"label": label, "reason": reason, "sha256": dg("123456789"[3*i+j])})
+		}
+	}
+	m["revocations"] = revoked
 	m["trust_sequence"], m["births_sha256"], m["signatures_sha256"] = 1, dg('a'), dg('b')
 	return m
 }
@@ -235,18 +289,30 @@ func TestTheRecordOfACompanyBirth(t *testing.T) {
 		t.Fatal(err)
 	}
 	artifacts := companyRecordDoc()["artifacts"].([]any)
+	revoked := companyRecordDoc()["revocations"].([]any)
+	of := func(label, reason string) any {
+		return map[string]any{"label": label, "reason": reason, "sha256": dg('c')}
+	}
 	declined := func(m map[string]any) {
 		m["outcome"] = "declined"
-		without("births_sha256", "signatures_sha256")(m)
+		without("births_sha256", "signatures_sha256", "revocations")(m)
 	}
 	for name, c := range map[string]struct {
 		edit   func(map[string]any)
 		member string
 	}{
 		"one label":                      {set("applied", []any{map[string]any{"change": "make-company-key", "object": "A"}}), "applied"},
-		"a root file missing":            {set("artifacts", artifacts[:3]), "artifacts"},
+		"a root file missing":            {set("artifacts", slices.Delete(slices.Clone(artifacts), 3, 4)), "artifacts: a company"},
+		"no trust set":                   {set("artifacts", artifacts[:4]), "four files"},
+		"a file of the set missing":      {set("artifacts", artifacts[:7]), "four files"},
+		"a file more under trust/":       {set("artifacts", append(slices.Clone(artifacts), ref("trust/1-0a1b2c3d/x", '9'))), "four files"},
+		"a set of another number":        {set("trust_sequence", 2), "four files"},
+		"no revocations":                 {without("revocations"), "revocations: are not"},
+		"a revocation missing":           {set("revocations", revoked[:5]), "revocations: are not"},
+		"a revocation of another":        {set("revocations", append(slices.Clone(revoked[:5]), of("C", "superseded"))), "revocations: are not"},
+		"one revocation more":            {set("revocations", append(slices.Clone(revoked), of("C", "superseded"))), "revocations: are not"},
 		"a root file of another":         {set("artifacts", append(slices.Clone(artifacts), ref("roots/C/root.json", '9'))), "artifacts"},
-		"a recovery file of one":         {set("artifacts", artifacts[1:]), "artifacts"},
+		"a recovery file of one":         {set("artifacts", artifacts[1:]), "recovery file of one"},
 		"no trust sequence":              {without("trust_sequence"), "trust_sequence"},
 		"no digest of the births":        {without("births_sha256"), "births_sha256"},
 		"no digest of the signatures":    {without("signatures_sha256"), "signatures_sha256"},
@@ -274,29 +340,55 @@ func TestACompanyBirthNeedsTheProofOfItsRecoveryKeys(t *testing.T) {
 	if _, err := whole[1].Canonical(); err != nil {
 		t.Errorf("the line of the proof: %v", err)
 	}
-	if err := files.CheckCompanyProven(r, whole); err != nil {
+	p, err := files.ReadPlan(encode(t, companyPlanDoc(), nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := files.CheckCompanyProven(p, r, whole); err != nil {
 		t.Errorf("both proven: %v", err)
 	}
+	elsewhere := line("A", proven, 'a')
+	elsewhere.Place = "A/85"
 	for name, lines := range map[string][]*files.BirthLine{
 		"no line at all":         nil,
 		"one label is missing":   whole[:2],
 		"a key that is not said": whole[:3],
 		"another key":            {whole[0], whole[1], whole[2], line("A", proven, 'c')},
+		"another place":          {whole[0], whole[1], whole[2], elsewhere},
 		"proven before the key":  {whole[0], whole[1], whole[3], whole[2]},
 	} {
-		if err := files.CheckCompanyProven(r, lines); err == nil {
-			t.Errorf("%s: taken", name)
+		if err := files.CheckCompanyProven(p, r, lines); err == nil || !strings.Contains(err.Error(), "made and then proven") {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 	bare := *r
 	bare.Artifacts = []files.FileRef{r.Artifacts[1], r.Artifacts[3]}
-	if err := files.CheckCompanyProven(&bare, nil); err != nil {
+	if err := files.CheckCompanyProven(p, &bare, whole); err == nil || !strings.Contains(err.Error(), "does not list the recovery file") {
+		t.Errorf("recovery keys that the record does not list: %v", err)
+	}
+	if err := files.CheckCompanyProven(p, &bare, nil); err == nil || !strings.Contains(err.Error(), "made and then proven") {
+		t.Errorf("no recovery file and no lines, with recovery planned: %v", err)
+	}
+	// A plan with no recovery keys.
+	none := *p.CompanyBirth
+	none.Keys = slices.Clone(none.Keys)
+	for i := range none.Keys {
+		none.Keys[i].Slots.BackupRecovery = ""
+	}
+	without := &files.Plan{CompanyBirth: &none}
+	if err := files.CheckCompanyProven(without, &bare, nil); err != nil {
 		t.Errorf("a birth with no recovery keys: %v", err)
 	}
-	if err := files.CheckCompanyProven(&bare, whole); err == nil {
-		t.Error("recovery keys that the record does not list were taken")
+	for name, err := range map[string]error{
+		"a file":  files.CheckCompanyProven(without, r, nil),
+		"a line":  files.CheckCompanyProven(without, &bare, whole[:1]),
+		"no plan": files.CheckCompanyProven(&files.Plan{}, r, whole),
+	} {
+		if err == nil || !strings.Contains(err.Error(), "plan") {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
-	if err := files.CheckCompanyProven(&files.Record{}, nil); err != nil {
+	if err := files.CheckCompanyProven(nil, &files.Record{}, nil); err != nil {
 		t.Errorf("another record: %v", err)
 	}
 }
