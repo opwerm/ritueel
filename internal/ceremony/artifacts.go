@@ -162,6 +162,8 @@ type RootCertWant struct {
 	NotBefore time.Time
 	// NotAfter is the end of the validity that the plan names.
 	NotAfter time.Time
+	// NoTestMark is true for a root that is not a test root: its common name has no " (TEST ONLY)".
+	NoTestMark bool
 }
 
 // tbsDoc is the TBSCertificate as RFC 5280 writes it. It is read, and written again, so that a
@@ -280,7 +282,7 @@ func checkRootNames(bad func(string, string, ...any) error, tbs tbsDoc, w RootCe
 	if !ok {
 		return bad("subject", "the common name is not a text")
 	}
-	if want := w.Name + " Root " + w.Label + testMark; cn != want {
+	if want := w.Name + " Root " + w.Label + mark(!w.NoTestMark); cn != want {
 		return bad("subject", "the common name is not <name> Root <label> (TEST ONLY) for this key")
 	}
 	return nil

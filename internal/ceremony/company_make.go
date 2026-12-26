@@ -1,0 +1,448 @@
+package ceremony
+
+import (
+	"bytes"
+	"context"
+	"crypto"
+	"crypto/ecdsa"
+	"crypto/x509"
+	"encoding/base64"
+	"fmt"
+	"math/big"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/ProtonMail/go-crypto/openpgp/armor"
+
+	"ritueel.id/ritueel/internal/keystore/port"
+	"ritueel.id/ritueel/internal/openpgp"
+	"ritueel.id/ritueel/internal/pki"
+	"ritueel.id/ritueel/internal/trustset"
+)
+
+// This file makes the artifacts of the birth of a company's root on two root cards from keys that the cards hold
+// already (record 0003, rule 31). It opens no card, asks no person and writes no file: the caller gives a signer for
+// each key, and gets bytes with their paths. company_check.go judges the bytes before they are given out.
+
+// CompanyKey names one key of the birth: a label and a purpose of the cards (package port).
+type CompanyKey struct{ Label, Purpose string }
+
+// CompanySignature is one signature of the plan of the birth.
+type CompanySignature struct {
+	// N is the place in the plan, from 1.
+	N int
+	// Label and Purpose name the key that signs, on the card of the label.
+	Label, Purpose string
+	// Kind is the kind of the signature, and Reason the reason of a revocation.
+	Kind, Reason string
+	// File is the file that holds the signature. "1-*" stands for the name of the trust set, which the list decides,
+	// and "<fingerprint of A>" and "<pin of A>" for what names the key.
+	File string
+}
+
+// companyReasons are the revocation signatures that are made at birth (record 0007, rule 21).
+var companyReasons = []string{"compromised", "superseded"}
+
+// PlanCompanySignatures lists every signature of the birth in the order that they are made: everything that the card
+// of the first label signs, then everything that the card of the second signs. On each card the OpenPGP primary
+// signs before the X.509 root, so that each key is used in one stretch. The first root list has one signature
+// (docs/reference/root-list.md, "Who signs"). The key of the second label makes it, because the list needs the
+// certificates of both cards: so no card is used again. Each signature takes one touch.
+func PlanCompanySignatures(labels [2]string) []CompanySignature {
+	var out []CompanySignature
+	add := func(label, purpose, kind, reason, file string) {
+		out = append(out, CompanySignature{N: len(out) + 1, Label: label, Purpose: purpose, Kind: kind, Reason: reason, File: file})
+	}
+	set := trustDir + "/1-*/"
+	for i, l := range labels {
+		add(l, port.PurposeOpenPGPPrimary, kindPrimarySelf, "", set+trustset.KeyringFile)
+		for _, r := range companyReasons {
+			add(l, port.PurposeOpenPGPPrimary, kindPrimaryRevocation, r, "<fingerprint of "+l+">."+r+".asc")
+		}
+		add(l, port.PurposeX509Root, kindRootCertificate, "", set+trustset.CABundleFile)
+		add(l, port.PurposeX509Root, kindRootRemoval, "", "<pin of "+l+">.removal.jws")
+		if i == 1 {
+			add(l, port.PurposeX509Root, kindRootList, "", set+trustset.RootListJWSFile)
+		}
+	}
+	return out
+}
+
+// CompanyMakeIn is what [MakeCompany] needs.
+type CompanyMakeIn struct {
+	// Name and Address are the name and the release address of ritueel.yaml. Test marks test roots.
+	Name, Address string
+	Test          bool
+	// Time is the ceremony time, in whole seconds: the creation time of the primaries too.
+	Time time.Time
+	// Labels are the labels of the two root cards, in order.
+	Labels [2]string
+	// Serials are the certificate serials of the plan, by label.
+	Serials map[string]*big.Int
+	// Attested are the public keys that the attestations of the cards name, as DER SubjectPublicKeyInfo.
+	Attested map[CompanyKey][]byte
+	// Recovery are the public files of the backup recovery keys, by label, as their proof at birth gave them. Empty
+	// when the bundle has no such key; else one for each label, and Attested holds its key.
+	Recovery map[string][]byte
+	// Signer gives the signer of a key. It is asked once for each key, when the plan first needs it, so the caller
+	// may end the use of the key before.
+	Signer func(ctx context.Context, key CompanyKey) (crypto.Signer, error)
+	// Before is called before each signature, and After with the digest of each that was made, as the journal of
+	// signatures holds it. An error of either stops. Both may be nil.
+	Before func(CompanySignature) error
+	After  func(s CompanySignature, signatureSHA256 string) error
+}
+
+// CompanyFile is a file of the birth. Path is in the bundle, or a name only for a file that goes outside it.
+type CompanyFile struct {
+	Path string
+	Data []byte
+}
+
+// CompanyMade is what [MakeCompany] returns.
+type CompanyMade struct {
+	// SetDir is the folder of the first trust set.
+	SetDir string
+	// Files are the files of the bundle, in path order.
+	Files []CompanyFile
+	// Outside are the revocation signatures and the removal authorisations, in path order. They go to a folder apart
+	// and never into the bundle (record 0007, rule 23).
+	Outside []CompanyFile
+}
+
+// companyMaker is one run of [MakeCompany].
+type companyMaker struct {
+	in      CompanyMakeIn
+	plan    []CompanySignature
+	made    int
+	signers map[CompanyKey]*gateSigner
+	public  map[CompanyKey]*ecdsa.PublicKey
+
+	certs, primaries map[string][]byte
+	prints           map[string]string
+	outside          []CompanyFile
+}
+
+// MakeCompany makes the root certificate, the OpenPGP primary with its two revocation signatures and the removal
+// authorisation of each of the two keys, and the first trust set of both. It makes the signatures of
+// [PlanCompanySignatures], each once and in order, and no other. The result is judged, and returned only when the
+// judge accepts it. Any error gives no result, and nothing is tried again.
+func MakeCompany(ctx context.Context, in CompanyMakeIn) (made *CompanyMade, err error) {
+	m := &companyMaker{
+		in: in, plan: PlanCompanySignatures(in.Labels),
+		signers: map[CompanyKey]*gateSigner{}, public: map[CompanyKey]*ecdsa.PublicKey{},
+		certs: map[string][]byte{}, primaries: map[string][]byte{}, prints: map[string]string{},
+	}
+	err = guardMake("card or key", func() error {
+		if err := m.check(); err != nil {
+			return err
+		}
+		set, err := m.sign(ctx)
+		if err != nil {
+			return err
+		}
+		made, err = m.result(set)
+		return err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("the artifacts of the company's root were not made: %w", err)
+	}
+	return made, nil
+}
+
+// check refuses everything that can be seen before a key is asked.
+func (m *companyMaker) check() error {
+	in := m.in
+	a, b := in.Labels[0], in.Labels[1]
+	if in.Signer == nil || a >= b {
+		return ownf("the input is not whole, or the two labels are not in order")
+	}
+	if in.Time.IsZero() || in.Time.Nanosecond() != 0 {
+		return ownf("the ceremony time is not in whole seconds")
+	}
+	purposes := []string{port.PurposeX509Root, port.PurposeOpenPGPPrimary}
+	if len(in.Recovery) != 0 {
+		purposes = append(purposes, port.PurposeBackupRecovery)
+	}
+	if len(in.Attested) != 2*len(purposes) || (len(in.Recovery) != 0 && len(in.Recovery) != 2) || len(in.Serials) != 2 {
+		return ownf("the keys, the serials or the recovery files are not those of the two labels")
+	}
+	seen := map[string]bool{}
+	for _, l := range in.Labels {
+		if _, err := pki.RootCommonName(in.Name, l, in.Test); err != nil {
+			return ownErr(err, "the name or the label is refused")
+		}
+		if _, err := openpgp.UserID(in.Name, l, in.Address, in.Test); err != nil {
+			return ownErr(err, "the name or the release address is refused")
+		}
+		if err := pki.CheckSerial(in.Serials[l]); err != nil {
+			return ownErr(err, "the serial of the certificate %s is refused", l)
+		}
+		if len(in.Recovery) != 0 && len(in.Recovery[l]) == 0 {
+			return ownf("the recovery file of the key %s is not there", l)
+		}
+		for _, purpose := range purposes {
+			key := CompanyKey{l, purpose}
+			parsed, err := x509.ParsePKIXPublicKey(in.Attested[key])
+			pub, ok := parsed.(*ecdsa.PublicKey)
+			if err != nil || !ok {
+				return ownErr(err, "there is no attested key %s of the label %s", purpose, l)
+			}
+			if seen[string(in.Attested[key])] {
+				return ownf("one key is given twice")
+			}
+			seen[string(in.Attested[key])] = true
+			m.public[key] = pub
+		}
+	}
+	if in.Serials[a].Cmp(in.Serials[b]) == 0 {
+		return ownf("the two certificates have one serial")
+	}
+	return nil
+}
+
+// signer is the gated signer of a key, asked for the first time the plan needs it. A signer of another key than the
+// attested one is refused before it signs.
+func (m *companyMaker) signer(ctx context.Context, key CompanyKey) (*gateSigner, error) {
+	if g := m.signers[key]; g != nil {
+		return g, nil
+	}
+	s, err := m.in.Signer(ctx, key)
+	if err != nil {
+		return nil, ownErr(err, "the %s key of the label %s was not opened", key.Purpose, key.Label)
+	}
+	if isNilValue(s) {
+		return nil, ownf("there is no signer of the %s key of the label %s", key.Purpose, key.Label)
+	}
+	pub, ok := s.Public().(*ecdsa.PublicKey)
+	if !ok || !m.public[key].Equal(pub) {
+		return nil, ownf("the signer of the %s key of the label %s holds another key than the attested one", key.Purpose, key.Label)
+	}
+	m.signers[key] = &gateSigner{Signer: s}
+	return m.signers[key], nil
+}
+
+// next holds the signature that is about to be made to the plan and arms its signer for one signature.
+func (m *companyMaker) next(ctx context.Context, kind, label string) (CompanySignature, *gateSigner, error) {
+	if err := ctx.Err(); err != nil {
+		return CompanySignature{}, nil, err
+	}
+	if m.made >= len(m.plan) || m.plan[m.made].Kind != kind || m.plan[m.made].Label != label {
+		return CompanySignature{}, nil, ownf("the signature %d is not the one that the plan lists at that place", m.made+1)
+	}
+	s := m.plan[m.made]
+	g, err := m.signer(ctx, CompanyKey{s.Label, s.Purpose})
+	if err != nil {
+		return s, nil, err
+	}
+	if m.in.Before != nil {
+		if err := m.in.Before(s); err != nil {
+			return s, nil, err
+		}
+	}
+	g.armed = true
+	return s, g, nil
+}
+
+// count notes a signature that was made.
+func (m *companyMaker) count(s CompanySignature, sha string) error {
+	m.made++
+	if m.in.After != nil {
+		return m.in.After(s, sha)
+	}
+	return nil
+}
+
+// sign makes the signatures of the plan and the trust set.
+func (m *companyMaker) sign(ctx context.Context) (*trustset.Set, error) {
+	for i, l := range m.in.Labels {
+		if err := m.signPrimary(ctx, l); err != nil {
+			return nil, err
+		}
+		if err := m.signCertificate(ctx, l); err != nil {
+			return nil, err
+		}
+		if err := m.signRemoval(ctx, l); err != nil {
+			return nil, err
+		}
+		if i == 1 {
+			return m.signList(ctx, l)
+		}
+	}
+	return nil, ownf("no key signs the root list")
+}
+
+func (m *companyMaker) signPrimary(ctx context.Context, l string) error {
+	t := m.in.Time
+	s, g, err := m.next(ctx, kindPrimarySelf, l)
+	if err != nil {
+		return err
+	}
+	uid, err := openpgp.UserID(m.in.Name, l, m.in.Address, m.in.Test)
+	if err != nil {
+		return err
+	}
+	end, err := pki.AddMonths(t, pki.RootValidityMonths)
+	if err != nil {
+		return err
+	}
+	cert, err := openpgp.NewPrimary(nil, openpgp.PrimaryParams{Key: g, CreationTime: t, CeremonyTime: t, ExpiresAt: end, UserID: uid})
+	if err != nil {
+		return ownErr(err, "the OpenPGP primary of %s was not made", l)
+	}
+	m.primaries[l] = cert
+	if m.prints[l], err = openpgp.Fingerprint(m.public[CompanyKey{l, s.Purpose}], t); err != nil {
+		return err
+	}
+	// The self-signature is the last packet of the certificate; its digest is that of the whole packet.
+	_, sig, ok := bytes.Cut(cert, []byte(uid))
+	if !ok {
+		return ownf("the OpenPGP primary of %s does not hold its user ID", l)
+	}
+	if err := m.count(s, digestHex(sig)); err != nil {
+		return err
+	}
+	for _, word := range companyReasons {
+		s, g, err := m.next(ctx, kindPrimaryRevocation, l)
+		if err != nil {
+			return err
+		}
+		reason, ok := reasonOf(word)
+		if !ok || s.Reason != word {
+			return ownf("the reason %s is not the one of the plan", word)
+		}
+		pkt, err := openpgp.RevocationSignature(nil, openpgp.PrimaryParams{Key: g, CreationTime: t, CeremonyTime: t}, reason)
+		if err != nil {
+			return ownErr(err, "a revocation signature of %s was not made", l)
+		}
+		file, err := armouredRevocation(pkt)
+		if err != nil {
+			return ownErr(err, "a revocation file of %s was not written", l)
+		}
+		m.outside = append(m.outside, CompanyFile{Path: m.prints[l] + "." + word + ".asc", Data: file})
+		if err := m.count(s, digestHex(pkt)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// armouredRevocation is the file of a revocation signature (docs/reference/revocation-material.md, "The armoured
+// form").
+func armouredRevocation(pkt []byte) ([]byte, error) {
+	var buf bytes.Buffer
+	w, err := armor.Encode(&buf, openpgp.RevocationArmourType, nil)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := w.Write(pkt); err != nil {
+		return nil, err
+	}
+	if err := w.Close(); err != nil {
+		return nil, err
+	}
+	buf.WriteByte('\n')
+	return buf.Bytes(), nil
+}
+
+func (m *companyMaker) signCertificate(ctx context.Context, l string) error {
+	s, g, err := m.next(ctx, kindRootCertificate, l)
+	if err != nil {
+		return err
+	}
+	pub := m.public[CompanyKey{l, s.Purpose}]
+	params := pki.RootParams{Name: m.in.Name, Label: l, Test: m.in.Test, CeremonyTime: m.in.Time, Key: pub, Serial: m.in.Serials[l]}
+	tbs, err := pki.RootTBS(params)
+	if err != nil {
+		return ownErr(err, "the root certificate of %s was not planned", l)
+	}
+	sig, err := pki.SignRoot(nil, g, params, tbs)
+	if err != nil {
+		return ownErr(err, "the root certificate of %s was not signed", l)
+	}
+	if m.certs[l], err = pki.Assemble(tbs, sig, pub); err != nil {
+		return ownErr(err, "the root certificate of %s was not made", l)
+	}
+	return m.count(s, digestHex(sig))
+}
+
+// trustsetSigner is the signer of the X.509 key of a label for the list and the authorisation.
+func (m *companyMaker) trustsetSigner(l string, g *gateSigner) (trustset.Signer, error) {
+	cert, err := x509.ParseCertificate(m.certs[l])
+	if err != nil {
+		return nil, ownErr(err, "the certificate of %s does not parse", l)
+	}
+	return trustset.NewKeySigner(l, cert, g)
+}
+
+func (m *companyMaker) signRemoval(ctx context.Context, l string) error {
+	s, g, err := m.next(ctx, kindRootRemoval, l)
+	if err != nil {
+		return err
+	}
+	signer, err := m.trustsetSigner(l, g)
+	if err != nil {
+		return err
+	}
+	text, err := trustset.NewRemoval(signer)
+	if err != nil {
+		return ownErr(err, "the removal authorisation of %s was not made", l)
+	}
+	sig, err := base64.RawURLEncoding.DecodeString(text[strings.LastIndexByte(text, '.')+1:])
+	if err != nil {
+		return ownErr(err, "the removal authorisation of %s does not read", l)
+	}
+	m.outside = append(m.outside, CompanyFile{Path: digestHex(m.in.Attested[CompanyKey{l, s.Purpose}]) + ".removal.jws", Data: []byte(text)})
+	return m.count(s, digestHex(sig))
+}
+
+func (m *companyMaker) signList(ctx context.Context, l string) (*trustset.Set, error) {
+	roots := make([]trustset.Root, 0, len(m.in.Labels))
+	for _, label := range m.in.Labels {
+		roots = append(roots, trustset.Root{Label: label, X509SPKISHA256: digestHex(m.in.Attested[CompanyKey{label, port.PurposeX509Root}]),
+			OpenPGPFingerprint: m.prints[label]})
+	}
+	d, err := trustset.NewDraft(trustset.Input{Sequence: firstTrustSequence, SignedAt: m.in.Time, Roots: roots,
+		Certificates: m.certs, OpenPGPCertificates: m.primaries})
+	if err != nil {
+		return nil, ownErr(err, "the first root list was not made")
+	}
+	s, g, err := m.next(ctx, kindRootList, l)
+	if err != nil {
+		return nil, err
+	}
+	signer, err := m.trustsetSigner(l, g)
+	if err != nil {
+		return nil, err
+	}
+	set, err := d.Sign([]trustset.Signer{signer}, func(signed trustset.Signed) error { return m.count(s, signed.SignatureSHA256) })
+	if err != nil {
+		return nil, ownErr(err, "the first trust set was not made")
+	}
+	return set, nil
+}
+
+// result puts the files together and gives them out only when the judge accepts them.
+func (m *companyMaker) result(set *trustset.Set) (*CompanyMade, error) {
+	if m.made != len(m.plan) {
+		return nil, ownf("not every signature of the plan was made")
+	}
+	made := &CompanyMade{SetDir: trustDir + "/" + set.Name(), Outside: m.outside}
+	for _, f := range set.Files() {
+		made.Files = append(made.Files, CompanyFile{Path: made.SetDir + "/" + f.Name, Data: f.Data})
+	}
+	for l, data := range m.in.Recovery {
+		made.Files = append(made.Files, CompanyFile{Path: recoveryPath(l), Data: slices.Clone(data)})
+	}
+	byPath := func(a, b CompanyFile) int { return strings.Compare(a.Path, b.Path) }
+	slices.SortFunc(made.Files, byPath)
+	slices.SortFunc(made.Outside, byPath)
+	if err := judgeCompany(m.in, made); err != nil {
+		return nil, err
+	}
+	return made, nil
+}
+
+// recoveryPath is the public file of the backup recovery key of a label.
+func recoveryPath(label string) string { return rootsDir + "/" + label + "/recovery.pub.pem" }
