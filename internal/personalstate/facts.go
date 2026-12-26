@@ -147,27 +147,28 @@ func kindOfChanges(rec *files.Record) Kind {
 	return KindOther
 }
 
-// closedBirth reports whether the closed attempt of the closing record was a birth of main keys. An attempt that names a root was not one. Every other
-// attempt says nothing of its kind, so its plan must be read: an attempt or a plan that cannot be read is a fault, never "not a birth".
-func closedBirth(fsys fsx.FS, rec *files.Record) (bool, error) {
+// closedBirth returns the member main_key_birth of the plan of the closed attempt of the closing record, nil when the attempt was not a birth of main
+// keys. An attempt that names a root was not one. Every other attempt says nothing of its kind, so its plan must be read: an attempt or a plan that
+// cannot be read is a fault, never "not a birth".
+func closedBirth(fsys fsx.FS, rec *files.Record) (*files.MainKeyBirthPlan, error) {
 	words := fmt.Sprintf("the closed attempt history/%s cannot be read whole, so it cannot be known that it was not a birth of main keys; "+
 		"restore its %s and %s from a copy of the bundle", rec.Closes.Ceremony, files.AttemptFile, files.PlanFile)
 	b, err := fsx.ReadFile(fsys, "history/"+rec.Closes.Ceremony+"/"+files.AttemptFile)
 	if err != nil {
-		return false, fault(StageFiles, err, "%s", words)
+		return nil, fault(StageFiles, err, "%s", words)
 	}
 	attempt, err := files.ReadAttempt(b)
 	if err != nil || files.Digest(b) != rec.Closes.AttemptSHA256 {
-		return false, fault(StageFiles, err, "%s", words)
+		return nil, fault(StageFiles, err, "%s", words)
 	}
 	if attempt.Root != "" {
-		return false, nil
+		return nil, nil
 	}
 	plan, err := planAt(fsys, rec.Closes.Ceremony, attempt.PlanSHA256, words)
 	if err != nil {
-		return false, fault(StageFiles, err, "%s", words)
+		return nil, fault(StageFiles, err, "%s", words)
 	}
-	return plan.MainKeyBirth != nil, nil
+	return plan.MainKeyBirth, nil
 }
 
 // Completed is a record of a completed apply.
@@ -217,9 +218,9 @@ type Facts struct {
 	TrustSequence int64
 	// ClosedBirths are the ceremony folders of the closed attempts of a birth of main keys, in the order of the chain.
 	ClosedBirths []string
-	// ClosedFiles are the files under roots/ that the closing records of those attempts list. They are not files of a
-	// key of the bundle.
-	ClosedFiles []string
+	// ClosedFiles are the files under roots/ that the closing records of those attempts list and that a birth of
+	// their plans writes. They are not files of a key of the bundle. ClosedLabels are the labels of those plans.
+	ClosedFiles, ClosedLabels []string
 	// Closed are the attempts that the closing records settled, in the order of the chain, and Chain the digests of every record.
 	Closed []ClosedAttempt
 	Chain  []string
@@ -282,16 +283,20 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 					}
 				}
 				if wanted.CardBornKeys() {
-					born, err := closedBirth(fsys, rec)
+					birth, err := closedBirth(fsys, rec)
 					if err != nil {
 						return nil, err
 					}
-					if born {
+					if birth != nil {
 						f.ClosedBirths = append(f.ClosedBirths, rec.Closes.Ceremony)
 						// a set of several keys, or a part of one: it has no certificate of the adopted key to read
 						closed.Birth, closed.certificate = true, ""
+						for _, k := range birth.Keys {
+							f.ClosedLabels = append(f.ClosedLabels, k.Label)
+						}
+						// only what a birth of this plan writes: any other file under roots/ stays unlisted
 						for _, a := range rec.Artifacts {
-							if strings.HasPrefix(a.Path, "roots/") {
+							if birth.RootFile(a.Path) {
 								f.ClosedFiles = append(f.ClosedFiles, a.Path)
 							}
 						}

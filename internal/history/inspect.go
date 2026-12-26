@@ -291,7 +291,7 @@ func (ck *checker) chainAndUnlisted(st *State) (why string) {
 		byName[l.set] = l
 	}
 	for _, name := range slices.Sorted(slices.Values(ck.setNames)) {
-		if ck.listed[name] != nil {
+		if ck.listed[name] != nil || ck.leftSets[name] {
 			continue
 		}
 		n, ok := trustNumberFrom1(name)

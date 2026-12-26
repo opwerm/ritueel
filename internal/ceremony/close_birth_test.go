@@ -3,15 +3,19 @@ package ceremony_test
 import (
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/ceremony/files"
+	"ritueel.id/ritueel/internal/cli"
 	"ritueel.id/ritueel/internal/fsx"
+	"ritueel.id/ritueel/internal/history"
 	"ritueel.id/ritueel/internal/rootcard/rootcardtest"
 	"ritueel.id/ritueel/internal/status"
 )
@@ -147,7 +151,7 @@ func (m *mrW) mbFull(file string) {
 }
 
 func TestTheMainKeyCloseAfterAStopAtTheWrites(t *testing.T) {
-	for _, file := range []string{"births.jsonl", "roots/B/", "roots/C/", "trust/", "vouches/", "/transcript", "/record.json"} {
+	for _, file := range []string{"births.jsonl", "roots/B/", "create roots/B/attestation/", "roots/C/", "trust/", "vouches/", "/transcript", "/record.json"} {
 		t.Run(file, func(t *testing.T) {
 			m := mrNew(t, 1)
 			m.mbFull(file)
@@ -229,13 +233,245 @@ func TestTheMainKeyCloseRefusesAStrangeFile(t *testing.T) {
 			p := m.mbStop()
 			sets, _ := filepath.Glob(filepath.Join(m.dir(), "trust", "2-*"))
 			plant(m, "trust/"+filepath.Base(sets[0]))
+			before := m.tree()
 			words, err := m.suCloseRun(p.Name)
 			var r *ceremony.RefusedError
-			if !errors.As(err, &r) {
+			// a set of another number is a finding of the history itself
+			want := ceremony.ReasonSetStands
+			if name == "a set of another number" {
+				want = ceremony.ReasonHistory
+			}
+			if !errors.As(err, &r) || !slices.Equal(r.Reasons, []string{want}) {
 				t.Fatalf("close: %v\n%s", err, words)
+			}
+			if !maps.Equal(m.tree(), before) {
+				t.Error("a refused close wrote something")
 			}
 		})
 	}
+}
+
+// A folder inside a folder of a birth is deeper than any run writes, and close says so.
+func TestTheMainKeyCloseRefusesAStrangeFolder(t *testing.T) {
+	m := mrNew(t, 1)
+	m.mbFull("vouches/")
+	p := m.mbStop()
+	m.write("roots/B/attestation/deeper/x", "x")
+	words, err := m.suCloseRun(p.Name)
+	var r *ceremony.RefusedError
+	if !errors.As(err, &r) || !slices.Equal(r.Reasons, []string{ceremony.ReasonSetStands}) || !strings.Contains(err.Error(), "holds something that no run writes") {
+		t.Fatalf("close: %v\n%s", err, words)
+	}
+}
+
+// A file that changes while close waits for the person is not listed as it was shown.
+func TestTheMainKeyCloseReadsTheFilesAgain(t *testing.T) {
+	m := mrNew(t, 1)
+	m.mbFull("vouches/")
+	p := m.mbStop()
+	digest := files.Digest(m.read("history/" + p.Name + "/plan.json"))
+	in := &suReader{text: digest[:8] + "\n", before: func() { m.write("roots/B/root.json", "changed") }}
+	out := qwCLI(t, qwCall{now: m.now.Add(time.Minute), reader: in, terminal: true}, "--dir", m.dir(), "close", p.Name, "--reason", "the run stopped")
+	if out.code != cli.ExitRefused || !strings.Contains(out.stderr, "what close showed changed while it waited") {
+		t.Fatalf("close: %d %s", out.code, out.stderr)
+	}
+	if found, _ := filepath.Glob(filepath.Join(m.dir(), "history", "*-close-*")); len(found) != 0 {
+		t.Errorf("a closing record was written: %v", found)
+	}
+}
+
+// mbClear takes the fault of the file system away.
+func (m *mrW) mbClear() { m.fsst.at, m.fsst.onAny = 0, nil }
+
+// mbForge rewrites the closing record, which is the end of the chain, so no other record names its digest.
+func (m *mrW) mbForge(change func(rec *files.Record)) {
+	m.t.Helper()
+	found, err := filepath.Glob(filepath.Join(m.dir(), "history", "*-close-*", "record.json"))
+	if err != nil || len(found) != 1 {
+		m.t.Fatalf("closing records: %v %v", found, err)
+	}
+	path := "history/" + filepath.Base(filepath.Dir(found[0])) + "/record.json"
+	rec, err := files.ReadRecord(m.read(path))
+	if err != nil {
+		m.t.Fatal(err)
+	}
+	change(rec)
+	slices.SortFunc(rec.Artifacts, func(a, b files.FileRef) int { return strings.Compare(a.Path, b.Path) })
+	data, err := rec.Canonical()
+	if err != nil {
+		m.t.Fatal(err)
+	}
+	m.write(path, string(data))
+}
+
+// mbAdd writes a file and lists it in the closing record.
+func (m *mrW) mbAdd(path string) {
+	m.t.Helper()
+	m.write(path, "planted")
+	m.mbForge(func(rec *files.Record) {
+		rec.Artifacts = append(rec.Artifacts, files.FileRef{Path: path, SHA256: files.Digest([]byte("planted"))})
+	})
+}
+
+// mbClosedWithSet closes a birth that stopped inside its trust set, and returns the folder of the set.
+func (m *mrW) mbClosedWithSet() string {
+	m.t.Helper()
+	m.mbFull("vouches/")
+	p := m.mbStop()
+	m.mbClosed(p)
+	sets, _ := filepath.Glob(filepath.Join(m.dir(), "trust", "2-*"))
+	if len(sets) != 1 {
+		m.t.Fatalf("sets %v", sets)
+	}
+	return "trust/" + filepath.Base(sets[0])
+}
+
+// mbFinding reports whether check history has a finding of the code at the path, with words in its detail.
+func (m *mrW) mbFinding(code history.Code, path, words string) bool {
+	m.t.Helper()
+	rep, err := history.Check(context.Background(), m.fs())
+	if err != nil {
+		m.t.Fatal(err)
+	}
+	return slices.ContainsFunc(rep.Findings, func(f history.Finding) bool {
+		return f.Code == code && f.Path == path && strings.Contains(f.Line(), words)
+	})
+}
+
+// The set of a closed birth is held to the plan of that birth.
+func TestTheMainKeyCloseForgedSetIsSeen(t *testing.T) {
+	t.Run("a planted file", func(t *testing.T) {
+		m := mrNew(t, 1)
+		set := m.mbClosedWithSet()
+		m.mbAdd(set + "/other.txt")
+		if !m.mbFinding(history.PersonalSetInvalid, set+"/other.txt", "writes no file of this name") {
+			t.Errorf("findings %v", m.findings())
+		}
+	})
+	t.Run("a vouch file of another pair", func(t *testing.T) {
+		m := mrNew(t, 1)
+		set := m.mbClosedWithSet()
+		m.mbAdd(set + "/vouches/openpgp-A-by-B.pgp")
+		if !m.mbFinding(history.PersonalSetInvalid, set+"/vouches/openpgp-A-by-B.pgp", "writes no file of this name") {
+			t.Errorf("findings %v", m.findings())
+		}
+	})
+	t.Run("another number", func(t *testing.T) {
+		m := mrNew(t, 1)
+		set := m.mbClosedWithSet()
+		other := "trust/3-" + strings.TrimPrefix(set, "trust/2-")
+		if err := os.Rename(filepath.Join(m.dir(), set), filepath.Join(m.dir(), other)); err != nil {
+			t.Fatal(err)
+		}
+		m.mbForge(func(rec *files.Record) {
+			for i := range rec.Artifacts {
+				rec.Artifacts[i].Path = strings.Replace(rec.Artifacts[i].Path, set+"/", other+"/", 1)
+			}
+		})
+		if !m.mbFinding(history.PersonalSetInvalid, other, "trust number is not the one") {
+			t.Errorf("findings %v", m.findings())
+		}
+	})
+	t.Run("a bundle with a root list", func(t *testing.T) {
+		m := mrNew(t, 1)
+		set := m.mbClosedWithSet()
+		m.write("trust/9-aaaaaaaa/root-list.json", "{}")
+		if !m.mbFinding(history.PersonalSetInvalid, set, "has a root list") {
+			t.Errorf("findings %v", m.findings())
+		}
+	})
+	t.Run("an attempt that names a root", func(t *testing.T) {
+		m := mrNew(t, 1)
+		set := m.mbClosedWithSet()
+		found, _ := filepath.Glob(filepath.Join(m.dir(), "history", "*-close-*", "record.json"))
+		rec, err := files.ReadRecord(m.read("history/" + filepath.Base(filepath.Dir(found[0])) + "/record.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := "history/" + rec.Closes.Ceremony + "/attempt.json"
+		a, err := files.ReadAttempt(m.read(path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.Root = "A"
+		data, err := a.Canonical()
+		if err != nil {
+			t.Fatal(err)
+		}
+		m.write(path, string(data))
+		m.mbForge(func(rec *files.Record) { rec.Closes.AttemptSHA256 = files.Digest(data) })
+		if len(m.findings()) == 0 {
+			t.Errorf("the forged attempt is not seen for the set %s", set)
+		}
+	})
+}
+
+// The set of a closed birth binds no subkey and is read as no certificate of the adopted key, so a later bind runs.
+func TestTheMainKeyCloseThenABindAfterASet(t *testing.T) {
+	m := mrNew(t, 1)
+	m.mbClosedWithSet()
+	m.mbClear()
+	m.request("daily", "sign")
+	m.now = m.now.Add(time.Minute)
+	m.mustRun()
+	m.clean("after the bind")
+}
+
+// A folder without a finished file is taken as what a closed birth left only when it has the number of that birth.
+func TestTheMainKeyCloseKeepsAnotherEmptyFolderAFinding(t *testing.T) {
+	m := mrNew(t, 1)
+	m.mbFull("create trust/")
+	p := m.mbStop()
+	m.mbClosed(p)
+	if err := os.Mkdir(filepath.Join(m.dir(), "trust", "7-00000000"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if !m.mbFinding(history.TrustSetUnlisted, "trust/7-00000000", "no record lists it") {
+		t.Errorf("findings %v", m.findings())
+	}
+}
+
+// A closing record cannot make any file under roots/ one of a stopped birth.
+func TestTheMainKeyCloseForgedRootFileIsSeen(t *testing.T) {
+	for _, path := range []string{"roots/A/x", "roots/Q/root.json", "roots/B/x"} {
+		t.Run(path, func(t *testing.T) {
+			m := mrNew(t, 1)
+			m.mbClosedWithSet()
+			m.mbAdd(path)
+			res, err := status.Run(context.Background(), m.fs(), m.now)
+			if err == nil && res.Key != nil {
+				t.Errorf("status takes the planted %s", path)
+			}
+		})
+	}
+}
+
+// After a birth that stopped at its empty set folder, a later change that stops before or after its set is closed, and
+// one that completes: the folder that the birth left stands in no way.
+func TestTheMainKeyCloseThenAChangeThatStops(t *testing.T) {
+	m := mrNew(t, 1)
+	m.mbFull("create trust/")
+	p := m.mbStop()
+	m.mbClosed(p)
+	m.request("daily", "sign")
+	for _, at := range []string{"trust/", "/transcript"} {
+		m.mbClear()
+		m.now = m.now.Add(time.Minute)
+		plan, found := m.mustPlan()
+		m.mbFull(at)
+		if _, err := m.run(plan, found); err == nil {
+			t.Fatalf("%s: the change did not stop", at)
+		}
+		m.mbClear()
+		m.suCloseStopped(plan.Name)
+	}
+	m.request("other", "sign")
+	if err := os.RemoveAll(filepath.Join(m.dir(), "requests", "daily")); err != nil {
+		t.Fatal(err)
+	}
+	m.now = m.now.Add(time.Minute)
+	m.mustRun()
+	m.clean("after the change that completes")
 }
 
 // What the closing record lists is held to its digest, and the record itself to the history.

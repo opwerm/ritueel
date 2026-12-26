@@ -19,6 +19,7 @@ import (
 	"io/fs"
 	"maps"
 	"path"
+	"slices"
 	"strings"
 	"time"
 
@@ -368,13 +369,7 @@ func (st *State) readFiles(fsys fsx.FS, rec *files.Record) error {
 	}
 	// With several main keys the files under roots/ are held once all the records were read: [noUnlistedKeyFiles].
 	if !st.Facts.severalKeys {
-		var err error
-		if len(st.Facts.ClosedFiles) == 0 {
-			err = noUnlistedRoots(fsys, st.Label)
-		} else {
-			err = noUnlistedKeyFiles(fsys, st.Facts.listedWithClosed(map[string]bool{rootPath: true}))
-		}
-		if err != nil {
+		if err := noUnlistedRoots(fsys, st.Label, st.Facts.listedWithClosed(map[string]bool{}), st.Facts.ClosedLabels); err != nil {
 			return err
 		}
 	}
@@ -603,8 +598,9 @@ func listedPath(rec *files.Record, p string) bool {
 // root.json and nothing else. Any other entry of roots/ must be a folder that holds nothing but temporary names, as [FilesStand] judges it: a closed
 // attempt may have left an empty folder of another label, and that is no file of the bundle. A file, a link or any entry that is not a folder is
 // refused. A name that starts with the temporary prefix is not looked at, as the history skips it. A file that no record lists is a state that is
-// not verified, and the reason names none of the names.
-func noUnlistedRoots(fsys fsx.FS, label string) error {
+// not verified, and the reason names none of the names. closed are the labels of the closed births: the folder of such a label may also hold the
+// files of listed and a folder attestation with files of listed, or nothing but temporary names.
+func noUnlistedRoots(fsys fsx.FS, label string, listed map[string]bool, closed []string) error {
 	const words = "a file stands under roots/ that no ceremony record lists"
 	roots, err := listPlain(fsys, "roots")
 	if err != nil {
@@ -619,7 +615,23 @@ func noUnlistedRoots(fsys fsx.FS, label string) error {
 			return err
 		}
 		for _, f := range inner {
-			if e.Name() != label || f.Name() != files.RootJSONFile {
+			p := "roots/" + e.Name() + "/" + f.Name()
+			switch {
+			case e.Name() == label && f.Name() == files.RootJSONFile:
+			case !slices.Contains(closed, e.Name()):
+				return fault(StageFiles, nil, "%s", words)
+			case f.Type().IsRegular() && listed[p]:
+			case f.IsDir() && f.Name() == "attestation":
+				attestation, err := listPlain(fsys, p)
+				if err != nil {
+					return err
+				}
+				for _, a := range attestation {
+					if !a.Type().IsRegular() || !listed[p+"/"+a.Name()] {
+						return fault(StageFiles, nil, "%s", words)
+					}
+				}
+			default:
 				return fault(StageFiles, nil, "%s", words)
 			}
 		}
