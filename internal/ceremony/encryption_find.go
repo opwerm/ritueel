@@ -83,7 +83,7 @@ func encryptionDue(root *wanted.Root, keys personalstate.Encryption) (*dueEncryp
 func planMakeEncryption(found *Found, due *dueEncryption) error {
 	// a candidate was counted when it was listed, so finishing it adds no key
 	if due.finishes == nil && found.Facts.Encryption.Held >= personalstate.MaxEncryptionKeys {
-		return refused(ReasonEncryptionKeysFull, "the history of the bundle holds %d encryption keys, and ritueel reads no more: no new one is made; nothing was written", found.Facts.Encryption.Held)
+		return refused(ReasonEncryptionKeysFull, "the history of the bundle holds %d encryption keys, and ritueel reads no more: no new one is made", found.Facts.Encryption.Held)
 	}
 	object := found.Root.Name + files.EncryptionObjectSuffix
 	found.LeavesOut = slices.DeleteFunc(found.LeavesOut, func(l LeftOut) bool { return l.Object == object })

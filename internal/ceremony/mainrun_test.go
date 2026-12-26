@@ -104,7 +104,7 @@ func mrNewWith(t *testing.T, userIDs int, alter func(card string, ceremonyName *
 			w.mkyRoot("user_ids: [quokka@example.org, newer@example.org]}", "user_ids: [quokka@example.org]}")
 		}
 	}
-	m := &mrW{cgW: w, revDir: t.TempDir(), pass: mrPass, pins: slices.Clone(mmkPINs), answer: "yes", deleteAnswer: "delete", calls: &mmkRun{t: t}}
+	m := &mrW{cgW: w, revDir: t.TempDir(), pass: mrPass, pins: slices.Clone(mmkPINs), answer: "yes", calls: &mmkRun{t: t}}
 	for i, serial := range []uint32{101, 202} {
 		m.cards = append(m.cards, rootcardtest.New(t, rootcardtest.Options{Serial: serial, PIN: string(mmkPINs[i]), PUK: "87654321",
 			ManagementKey: mmkKeys[i], ManagementKeyTouch: true}))
@@ -113,7 +113,7 @@ func mrNewWith(t *testing.T, userIDs int, alter func(card string, ceremonyName *
 	return m
 }
 
-func (m *mrW) index(serial uint32) int { return map[uint32]int{101: 0, 202: 1}[serial] }
+func (m *mrW) index(serial uint32) int { return map[uint32]int{101: 0, 202: 1, 303: 1}[serial] } // 303 replaces 202
 
 func (m *mrW) open(serial uint32, job rootcard.Job) (*mmkCard, error) {
 	c, err := rootcard.Open(context.Background(), m.cards[m.index(serial)].Options(job))
@@ -185,6 +185,9 @@ func (m *mrW) PIN(_ context.Context, card, _ string) ([]byte, error) {
 func (m *mrW) Deletes(_ context.Context, keys []ceremony.MainKeyHalfBorn) ([]byte, error) {
 	m.asked = append(m.asked, "delete")
 	m.deletes = keys
+	if m.deleteAnswer == "" { // the person who means it types what is asked for
+		return []byte(ceremony.DeleteAnswer(keys)), nil
+	}
 	return []byte(m.deleteAnswer), nil
 }
 

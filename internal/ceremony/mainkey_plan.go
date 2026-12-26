@@ -177,10 +177,10 @@ func MakeMainKeyPlan(f *Found, env Env) (*PlanOut, error) {
 func mainKeyDoc(f *Found, t time.Time, program buildinfo.Program) (*mainKeyPlanDoc, error) {
 	due := f.mainKeys
 	if f.Key.HasEnd && !f.Key.End.After(t) {
-		return nil, refused(ReasonBirthNotDue, "the adopted key has ended, so it cannot certify new keys: extend it first; nothing was written")
+		return nil, refused(ReasonBirthNotDue, "the adopted key has ended, so it cannot certify new keys: extend it first")
 	}
 	if !due.overlap.Time().After(t) {
-		return nil, refused(ReasonBirthNotDue, "overlap_until of the published key is %s, and that day is not after this ceremony: write the day the overlap ends, as YYYY-MM-DD, in the root file; nothing was written", due.plan.OverlapUntil)
+		return nil, refused(ReasonBirthNotDue, "overlap_until of the published key is %s, and that day is not after this ceremony: write the day the overlap ends, as YYYY-MM-DD, in the root file", due.plan.OverlapUntil)
 	}
 	end, err := pki.AddMonths(t, mainKeyMonths)
 	if err != nil {
@@ -359,12 +359,24 @@ func checkMainKeyBirth(b *files.MainKeyBirthPlan, t time.Time) error {
 		case !slices.Equal(k.CardSteps, files.StepsOfMainKey(k.HalfBorn != nil)):
 			return bad("card_steps")
 		case k.HalfBorn != nil && (!label(k.HalfBorn.Label) || fsx.CheckName(k.HalfBorn.Ceremony) != nil ||
-			k.HalfBorn.PublicKeySHA256 != "" && (len(k.HalfBorn.PublicKeySHA256) != 64 || strings.Trim(k.HalfBorn.PublicKeySHA256, "0123456789abcdef") != "")):
+			k.HalfBorn.PublicKeySHA256 != "" && !hexDigest(k.HalfBorn.PublicKeySHA256)):
 			return bad("half_born")
+		}
+	}
+	for i, l := range b.LeftBehind {
+		same := func(o files.LeftBehindKey) bool { return o.Serial == l.Serial && o.Slot == l.Slot }
+		if !label(l.Label) || fsx.CheckName(l.Ceremony) != nil || wanted.ValidName(l.Card) != nil ||
+			l.Serial == "" || wanted.SerialKey(l.Serial) != l.Serial || len(l.Slot) != 2 || strings.Trim(l.Slot, "0123456789abcdef") != "" ||
+			l.PublicKeySHA256 != "" && !hexDigest(l.PublicKeySHA256) || slices.ContainsFunc(b.LeftBehind[:i], same) ||
+			slices.ContainsFunc(b.Keys, func(k files.MainKeyPlan) bool { return k.Serial == l.Serial }) {
+			return fmt.Errorf("left_behind[%d]", i+1)
 		}
 	}
 	return nil
 }
+
+// hexDigest reports whether s is 64 lower-case hex digits, as a plan writes the digest of a public key.
+func hexDigest(s string) bool { return len(s) == 64 && strings.Trim(s, "0123456789abcdef") == "" }
 
 // userIDsHold reports whether the list is 1 to the most user IDs of a key, each a text with no control character, none twice.
 func userIDsHold(ids []string) bool {

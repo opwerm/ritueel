@@ -80,7 +80,7 @@ func dueLoads(cardFiles []*wanted.Card, facts *personalstate.Facts, test bool) (
 // planLoad turns found, which applies nothing, into the load of the first card by name that waits for one. The other cards that wait are left out.
 func planLoad(found *Found, due []dueLoad) error {
 	if found.Facts.LoadCount >= personalstate.MaxCardLoads {
-		return refused(ReasonCardLoadsFull, "the history of the bundle holds %d loads of cards, and ritueel reads no more: no card is loaded; nothing was written", found.Facts.LoadCount)
+		return refused(ReasonCardLoadsFull, "the history of the bundle holds %d loads of cards, and ritueel reads no more: no card is loaded", found.Facts.LoadCount)
 	}
 	chosen := due[0]
 	name := chosen.card.Name
@@ -113,12 +113,12 @@ func heldPublic(st *personalstate.State, key files.LoadKey, replaced bool, now t
 		return nil, created, refused(ReasonKeyNotInCertificate,
 			"the backup %s is not the backup of an encryption subkey of the certificate of the newest trust set, so no card takes its key: "+
 				"the bundle may have been changed by hand, or the subkey revoked; look at the history of the bundle's repository, "+
-				"or raise encryption_generation in the root file to make a new key; nothing was written", key.Sealed.Path)
+				"or raise encryption_generation in the root file to make a new key", key.Sealed.Path)
 	}
 	if !replaced && !ends.IsZero() && !now.Before(ends) {
 		return nil, created, refused(ReasonKeyExpired,
 			"the encryption key %s expired at %s, so no card is loaded with it: a sender no longer encrypts to it; "+
-				"raise encryption_generation in the root file, and apply makes a new key; nothing was written", key.Fingerprint, timeText(ends.UTC()))
+				"raise encryption_generation in the root file, and apply makes a new key", key.Fingerprint, timeText(ends.UTC()))
 	}
 	return point, created, nil
 }

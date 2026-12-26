@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/jsonset"
 )
 
@@ -80,7 +81,12 @@ func (p *PlanOut) mainKeyWords() []string {
 		lines = append(lines, fmt.Sprintf("before the new keys: deletes the key %s that the stopped birth history/%s may have left on the card %s, serial %s, slot %s, %s",
 			esc(h.Label), esc(h.Ceremony), esc(k.Card), esc(k.Serial), esc(k.Slot), public),
 			"  that key is lost for good; the run asks for a confirmation of its own before it deletes")
+		if h.PublicKeySHA256 == "" {
+			lines = append(lines, "  ritueel cannot tell it from a finished key of another bundle, or of a newer copy of this bundle",
+				"  if any birth ended well on this card after "+sinceOf(h.Ceremony)+", stop here")
+		}
 	}
+	lines = append(lines, leftBehindWords(b)...)
 	lines = append(lines, p.overlapWords()...)
 	lines = append(lines,
 		"a new encryption key and new daily keys under the new published key come later, each in a ceremony of its own",
@@ -93,6 +99,23 @@ func (p *PlanOut) mainKeyWords() []string {
 		lines = append(lines, "  "+jsonset.Escape(f))
 	}
 	return append(lines, p.leftAndWanted()...)
+}
+
+// leftBehindWords says of each key that the run does not delete, in the plan and at the end of the run.
+func leftBehindWords(b *files.MainKeyBirthPlan) []string {
+	esc := jsonset.EscapeExact
+	var lines []string
+	for _, l := range b.LeftBehind {
+		public := "public key not read"
+		if l.PublicKeySHA256 != "" {
+			public = "public key SHA-256 " + esc(l.PublicKeySHA256)
+		}
+		lines = append(lines, fmt.Sprintf("not deleted: the key %s that the stopped birth history/%s may have left on the card %s, serial %s, slot %s, %s",
+			esc(l.Label), esc(l.Ceremony), esc(l.Card), esc(l.Serial), esc(l.Slot), public),
+			"  the root file names that card no more, so this key was not deleted and stays on that card",
+			"  it is not a key of this bundle and nothing of it is published; when the card turns up, reset or destroy it, but only when no other bundle uses it")
+	}
+	return lines
 }
 
 // overlapWords says when the overlap ends, how many days after the day of the ceremony that is, when the adopted key may be retired, and when that key

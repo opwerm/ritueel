@@ -147,7 +147,7 @@ func refuseKeyOfRequest(fsys fsx.FS, requests []string, d *wanted.Delegation, b 
 		for _, old := range b.destroys {
 			if held[old.PublicKeySHA256] {
 				shown := jsonset.EscapeExact(name)
-				return refused(ReasonSlotOccupied, "the new key for the delegation %s would destroy the key of the request requests/%s, which is finished and can still be bound: name the delegation %s, or move requests/%s out of the bundle when its key is not wanted; nothing was written",
+				return refused(ReasonSlotOccupied, "the new key for the delegation %s would destroy the key of the request requests/%s, which is finished and can still be bound: name the delegation %s, or move requests/%s out of the bundle when its key is not wanted",
 					jsonset.EscapeExact(d.Name), shown, shown, shown)
 			}
 		}
