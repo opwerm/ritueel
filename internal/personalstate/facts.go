@@ -240,6 +240,10 @@ type Facts struct {
 	severalKeys bool
 
 	completed []completedRecord
+	// ran are the ceremonies that completed applies and closing records name, and keyUnder the main key, by
+	// fingerprint, of each backup that a completed make left.
+	ran      []ranCeremony
+	keyUnder map[files.FileRef]string
 }
 
 // completedRecord is a completed record that was read, with the digest the chain gives for it. closedBefore is the highest number of a closed set that a closing
@@ -279,7 +283,11 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 			if rec.Closes != nil {
 				closed := ClosedAttempt{Ceremony: rec.Closes.Ceremony, Reason: rec.Closes.Reason, BeforeAdoption: f.Adoptions == 0}
 				closed.Set, closed.SetNumber = closedSetOf(rec)
+				f.ran = append(f.ran, ranCeremony{folder: rec.Closes.Ceremony, rec: rec})
 				for _, a := range rec.Artifacts {
+					if strings.HasPrefix(a.Path, "trust/") {
+						closed.files = append(closed.files, a)
+					}
 					if closed.Set != "" && strings.HasPrefix(a.Path, "trust/"+closed.Set+"/") && strings.HasSuffix(a.Path, personalset.CertificateExt) {
 						closed.certificate = a.SHA256
 					}
@@ -336,6 +344,7 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 		if err != nil {
 			return nil, err
 		}
+		f.ran = append(f.ran, ranCeremony{folder: c.Folder, rec: rec})
 		if _, birth := files.MainKeyLabels(rec.Applied); birth {
 			f.HalfBorn = nil // a finished birth settles the closed ones before it
 			for i := range f.Closed {
@@ -416,6 +425,10 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 	f.Cards, f.RootCards, f.Encryption = sealed.cards, roots.cards, keys.keys
 	f.Encryption.Held = keys.count
 	f.named = keys.namedKeys()
+	f.keyUnder = map[files.FileRef]string{}
+	for file, k := range keys.made {
+		f.keyUnder[file] = k.Under
+	}
 	return f, nil
 }
 

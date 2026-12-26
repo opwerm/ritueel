@@ -33,28 +33,36 @@ func inCertificate(cert []byte, digest, fingerprint string) (bool, error) {
 
 // judgeCards adds what is said of the current encryption key and the cards. A card whose set-up stopped is in [Result.Waiting] instead, and nothing is
 // said about its key. The history alone is read: a changed touch setting in a card file is not seen here.
+//
+// With a published key the cards are judged by its encryption key alone. An old card takes no key of it, so nothing is
+// said of one. Until it has a key, the key of the adopted key is only held to that key's certificate.
 func (r *Result) judgeCards(st *personalstate.State) {
 	f := st.Facts
 	if f == nil || f.Encryption.Current == nil {
 		return
 	}
-	current := f.Encryption.Current
-	ok, err := inCertificate(st.Certificate, st.CertificateSHA256, current.Fingerprint)
-	if st.SeveralKeys() {
-		// the current encryption key stands under the main key that it was made under, which need not be the active one
-		for _, k := range st.MainKeys {
-			if found, ferr := inCertificate(k.OwnCertificate, files.Digest(k.OwnCertificate), current.Fingerprint); ferr == nil && found {
-				ok, err = true, nil
-				break
-			}
+	current, cert, digest := f.Encryption.Current, st.Certificate, st.CertificateSHA256
+	cards := true
+	if p, a := st.Published(), st.Adopted(); p != nil && a != nil {
+		under := p
+		if current = st.EncryptionOf(p).Current; current == nil {
+			under, current, cards = a, st.EncryptionOf(a).Current, false
 		}
+		if current == nil {
+			return
+		}
+		cert, digest = under.OwnCertificate, files.Digest(under.OwnCertificate)
 	}
+	ok, err := inCertificate(cert, digest, current.Fingerprint)
 	if err != nil || !ok {
 		r.add(Alert, KindRoot, NameEncryptionKeyNotInCertificate, nil, time.Time{})
 		return
 	}
+	if !cards {
+		return
+	}
 	for id, sealed := range f.Cards {
-		if sealed.Current == nil || len(sealed.Candidates) > 0 {
+		if sealed.Current == nil || len(sealed.Candidates) > 0 || st.OldCard(id.Serial) {
 			continue
 		}
 		loaded, ok := f.LoadedOf(id.Name, id.Serial)

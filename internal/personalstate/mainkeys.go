@@ -132,11 +132,14 @@ func (k *MainKey) live(what string, now time.Time) bool {
 	})
 }
 
-// Due is what stands under an earlier key and not yet under the published one.
+// Due is what the published key does not have yet.
 type Due struct {
 	// Label is the label of the published key.
 	Label string
-	// Delegations are bound under another key and not under the published one.
+	// Capabilities are those with no live binding under the published key, in the order sign, authenticate, encrypt.
+	Capabilities []string
+	// Delegations are bound under another key and not under the published one. They are listed only while sign or
+	// authenticate is in Capabilities: a new key is bound under a new name, so an old name stays unbound for ever.
 	Delegations []string
 	// Encryption is true when the published key has no live encryption subkey: a new one is due under it, and the one
 	// of the adopted key is not taken over (rule 19).
@@ -150,7 +153,10 @@ func (st *State) DueUnderPublished(now time.Time) *Due {
 	if p == nil || p.Revoked {
 		return nil
 	}
-	d := &Due{Label: p.Label, Encryption: !p.live("encrypt", now)}
+	d := &Due{Label: p.Label, Capabilities: p.missing(now), Encryption: !p.live("encrypt", now)}
+	if !slices.Contains(d.Capabilities, "sign") && !slices.Contains(d.Capabilities, "authenticate") {
+		return d
+	}
 	for _, k := range st.MainKeys {
 		for _, name := range k.Delegations {
 			if !slices.Contains(p.Delegations, name) && !slices.Contains(d.Delegations, name) {
@@ -211,12 +217,19 @@ func (st *State) overlapAt(now time.Time) (*Retirement, error) {
 		ends = p.OverlapUntil.Add(24 * time.Hour)
 	}
 	r := &Retirement{Label: a.Label, Under: p.Label, OverlapEnds: ends, Over: !now.Before(ends)}
+	r.Missing = p.missing(now)
+	return r, nil
+}
+
+// missing are the needed capabilities with no live binding under the key at the time now.
+func (k *MainKey) missing(now time.Time) []string {
+	var out []string
 	for _, c := range neededCapabilities {
-		if !p.live(c, now) {
-			r.Missing = append(r.Missing, c)
+		if !k.live(c, now) {
+			out = append(out, c)
 		}
 	}
-	return r, nil
+	return out
 }
 
 // severalRecord reports whether a record lists the files of a set with several keys: its vouch files.
@@ -453,6 +466,9 @@ func (st *State) mainKeys(fsys fsx.FS, w *mainWalk) error {
 	}
 	active.CertifiedAt = certified
 	st.takeKey(active)
+	if st.OldCards, err = st.oldCards(fsys, active.Fingerprint); err != nil {
+		return err
+	}
 	return noUnlistedKeyFiles(fsys, st.Facts.listedWithClosed(w.listed))
 }
 

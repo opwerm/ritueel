@@ -2,6 +2,7 @@ package personalstate_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -31,7 +32,11 @@ func mkState(t *testing.T, b *severaltest.Bundle) *personalstate.State {
 	t.Helper()
 	st, err := mkRead(t, b)
 	if err != nil {
-		t.Fatalf("%v (%+v)", err, err)
+		var e *personalstate.Error
+		if errors.As(err, &e) && e.Report != nil {
+			t.Fatalf("%v: %+v", err, e.Report.Failing())
+		}
+		t.Fatalf("%v", err)
 	}
 	return st
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"testing"
+	"time"
 
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/fsx"
@@ -52,6 +53,45 @@ func TestAnEncryptionKeyUnderTheAdoptedKeyIsInACertificateAfterTheBirth(t *testi
 		if slices.Contains(names(r), "alert root "+NameEncryptionKeyNotInCertificate) == found {
 			t.Errorf("%s: %q", fingerprint, names(r))
 		}
+	}
+}
+
+func TestAnOldCardDoesNotWaitForTheKeyOfThePublishedKey(t *testing.T) {
+	b := severaltest.New(t)
+	b.Adopt()
+	old, fresh := severaltest.Card{Name: "day-old", Serial: "1111"}, severaltest.Card{Name: "day-new", Serial: "3333"}
+	adopted := b.Make("A", 1, severaltest.Adopted.AddDate(0, 0, 1))
+	b.Load(old, adopted)
+	b.Birth()
+	at := severaltest.Born.AddDate(0, 1, 0)
+	cards := func() []CardKey {
+		t.Helper()
+		fsys, err := fsx.OpenFS(b.Dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = fsys.Close() })
+		st, err := personalstate.Read(context.Background(), fsys)
+		if err != nil {
+			t.Fatal(err)
+		}
+		st.Facts.Cards = map[personalstate.CardID]personalstate.CardSealed{}
+		for _, c := range []severaltest.Card{old, fresh} {
+			st.Facts.Cards[personalstate.CardID{Name: c.Name, Serial: c.Serial}] = personalstate.CardSealed{Current: &personalstate.SealedCard{Serial: c.Serial, Generation: 1}}
+		}
+		r := judge(t, Input{State: st, Reports: listing()}, at)
+		if slices.Contains(names(r), "alert root "+NameEncryptionKeyNotInCertificate) {
+			t.Errorf("%q", names(r))
+		}
+		return r.Cards
+	}
+	// B has no key: no card waits for one, and none is said to hold the key of A
+	if got := cards(); len(got) != 0 {
+		t.Errorf("before the key of B: %+v", got)
+	}
+	b.Make("B", 2, at.Add(-time.Hour))
+	if got := cards(); !slices.Equal(got, []CardKey{{Card: "day-new", Serial: "3333", Waits: true}}) {
+		t.Errorf("after the key of B: %+v", got)
 	}
 }
 
