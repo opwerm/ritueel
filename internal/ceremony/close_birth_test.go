@@ -68,7 +68,7 @@ func (m *mrW) mbClosed(p *ceremony.PlanOut) (string, *files.Record) {
 		m.t.Error("a card was changed")
 	}
 	for _, s := range []string{"nothing of this attempt is published", "this birth cannot be finished", "may or may not stand",
-		"is not on disk", "do not delete anything by hand", "useless"} {
+		"is not on disk", "do not delete anything by hand", "useless", "an empty folder for the revocation files"} {
 		if !strings.Contains(words, s) {
 			m.t.Errorf("the words of close miss %q:\n%s", s, words)
 		}

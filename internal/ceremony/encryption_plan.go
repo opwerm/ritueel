@@ -184,7 +184,7 @@ func checkEncryptionRoom(cert []byte, digest string, fk *openpgp.ForeignKey, ext
 		return fail(err)
 	}
 	if err := encryptionRoom(fk, sub, at, extension); err != nil {
-		return refused(ReasonBindingRefused, "the encryption subkey cannot be bound: %s; nothing was written", errText(err))
+		return refused(ReasonBindingRefused, "the encryption subkey cannot be bound: %s", errText(err))
 	}
 	if !sealed {
 		return nil
@@ -194,7 +194,7 @@ func checkEncryptionRoom(cert []byte, digest string, fk *openpgp.ForeignKey, ext
 		return fail(err)
 	}
 	if !encryptionBlockFits(n) {
-		return refused(ReasonBackupTooLarge, "a backup of the encryption key of this certificate would be too large: its user ID or a signature of it is too long; nothing was written")
+		return refused(ReasonBackupTooLarge, "a backup of the encryption key of this certificate would be too large: its user ID or a signature of it is too long")
 	}
 	return nil
 }

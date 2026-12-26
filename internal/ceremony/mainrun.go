@@ -49,8 +49,12 @@ type MainKeyPrompts interface {
 	// Fingerprints asks, after both fingerprints were shown, for the word yes, and returns the line that was typed. shown
 	// holds both new keys, so that the question can show them too.
 	Fingerprints(ctx context.Context, shown []MainKeyShown) ([]byte, error)
-	// Deletes asks, before the first change of a card, for the word delete: the keys of a stopped birth that are
-	// listed are deleted then. It returns the line that was typed. It is asked only when there is such a key.
+	// Deletes asks, before the first change of a card, for [DeleteAnswer] of the keys: the keys of a stopped birth
+	// that are listed are deleted then. It returns the line that was typed. It is asked only when there is such a key.
+	// The run prints one line for each key and no more. So the prompt says how the answer is formed, and warns of a
+	// key that was not recorded: it cannot be told from a finished key of another bundle, or of a newer copy of this
+	// one, and the person stops if a birth ended well on that card after its Since. The prompt never prints the whole
+	// answer.
 	Deletes(ctx context.Context, keys []MainKeyHalfBorn) ([]byte, error)
 }
 

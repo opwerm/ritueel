@@ -24,10 +24,43 @@ const (
 	birthYesQuestion = "These are the two new keys:\n%s" +
 		"Nothing has been signed yet. Type yes to sign with these keys; anything else stops the ceremony (it is not shown): "
 	birthYesKey = "  key %s, on the root card %s, serial %s: %s\n"
+
+	birthDeleteQuestion = "To be deleted, the keys of a stopped birth:\n%s" +
+		"The delete cannot be undone. %s Anything else stops and no card is changed (it is not shown): "
+	birthDeleteWord  = "Type the word delete to go on."
+	birthDeleteChars = "To go on, type the word delete. Then, for each key above that the stopped birth did not write down, in the order shown,\n" +
+		"type the first 8 characters of its public key SHA-256: its first two groups, written together. Put one space between the words."
+	birthDeleteKey        = "  key %s, on the root card %s, serial %s, slot %s, public key SHA-256:\n%s"
+	birthDeleteUnrecorded = "    The stopped birth history/%s did not write this key down.\n" +
+		"    ritueel cannot tell this key from a finished key of another bundle, or of a newer copy of this bundle.\n" +
+		"    If any birth ended well on this card since that stopped ceremony, stop here.\n"
 )
 
 // BirthKey is one new key as the question for the yes shows it.
 type BirthKey struct{ Label, Card, Serial, Fingerprint string }
+
+// BirthOldKey is one key of a stopped birth as the question for its delete shows it. Label is the one it had in that birth. Recorded is false when
+// that birth did not write the key down. Ceremony is the name of that birth.
+type BirthOldKey struct {
+	Label, Card, Serial, Slot, PublicKeySHA256 string
+	Recorded                                   bool
+	Ceremony                                   string
+}
+
+// digestGroups is a digest in groups of four characters, eight groups a line, so that a person can compare it with another.
+func digestGroups(digest string) string {
+	var out strings.Builder
+	for i := 0; i < len(digest); i += 4 {
+		if i%32 == 0 {
+			out.WriteString("   ")
+		}
+		out.WriteString(" " + digest[i:min(i+4, len(digest))])
+		if i%32 == 28 || i+4 >= len(digest) {
+			out.WriteString("\n")
+		}
+	}
+	return out.String()
+}
 
 // BirthKeyPassphrase asks for the passphrase of the key file of the adopted key, whose label is label, once. p is what the key store asks for.
 func (s *Source) BirthKeyPassphrase(ctx context.Context, p software.Purpose, label string) ([]byte, error) {
@@ -63,4 +96,19 @@ func (s *Source) BirthYes(ctx context.Context, keys []BirthKey) ([]byte, error) 
 		fmt.Fprintf(&list, birthYesKey, k.Label, k.Card, k.Serial, k.Fingerprint)
 	}
 	return s.ask(ctx, func(h Hidden) ([]byte, error) { return s.line(h, fmt.Sprintf(birthYesQuestion, list.String())) })
+}
+
+// BirthDelete shows the keys of a stopped birth that are to be deleted, says how to confirm and returns the line as typed, which it does not
+// judge. The question names each key, because standard error may go to a file.
+func (s *Source) BirthDelete(ctx context.Context, keys []BirthOldKey) ([]byte, error) {
+	var list strings.Builder
+	how := birthDeleteWord
+	for _, k := range keys {
+		fmt.Fprintf(&list, birthDeleteKey, k.Label, k.Card, k.Serial, k.Slot, digestGroups(k.PublicKeySHA256))
+		if !k.Recorded {
+			fmt.Fprintf(&list, birthDeleteUnrecorded, k.Ceremony)
+			how = birthDeleteChars
+		}
+	}
+	return s.ask(ctx, func(h Hidden) ([]byte, error) { return s.line(h, fmt.Sprintf(birthDeleteQuestion, list.String(), how)) })
 }

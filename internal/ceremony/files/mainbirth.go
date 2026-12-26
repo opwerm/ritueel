@@ -57,6 +57,21 @@ type MainKeyBirthPlan struct {
 	Writes []string `json:"writes"`
 	// RevocationFiles are the names of the revocation files, which go to a folder apart. A plan names no folder.
 	RevocationFiles []string `json:"revocation_files"`
+	// LeftBehind are the keys that closed births may have left on cards that the root file names no more. The run
+	// does not delete them.
+	LeftBehind []LeftBehindKey `json:"left_behind,omitempty"`
+}
+
+// LeftBehindKey is a key of a closed birth on a card that the plan does not use.
+type LeftBehindKey struct {
+	// Ceremony is the closed birth, and Label the label that the key had there.
+	Ceremony string `json:"ceremony"`
+	Label    string `json:"label"`
+	Card     string `json:"card"`
+	Serial   string `json:"serial"`
+	Slot     string `json:"slot"`
+	// PublicKeySHA256 is the digest of its public key, and absent when the key was not read.
+	PublicKeySHA256 string `json:"public_key_sha256,omitempty"`
 }
 
 // MainKeyAdopted is the adopted key of a plan of a birth.

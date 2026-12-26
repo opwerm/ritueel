@@ -121,7 +121,7 @@ A trace record is one slot, S bytes, big-endian. `n` counts the records of one c
 Before each key birth and each signature, ritueel writes an intent. It then does the act and writes the result, a birth line or a signature line (0005 rule 38). So the order of the chain for one act is: intent, act, result.
 
 - An intent names the act with what the plan already fixes: for a birth, the label, the purpose and the key store; for a signature, its place in the plan's list of signatures.
-- After a cut, an intent that no result follows means that the act may have happened: a key may exist, a signature may have been made. `status` and `close` show it. The holder deletes the slot of a half-born key or schedules the cloud key for deletion, as the [birth journal](/reference/ceremony-record/#the-birth-journal) says today.
+- After a cut, an intent that no result follows means that the act may have happened: a key may exist, a signature may have been made. `status` and `close` show it. The next birth deletes a half-born key on a root card, after a confirmation. The holder schedules a half-born cloud key for deletion, as the [birth journal](/reference/ceremony-record/#the-birth-journal) says today.
 - The files do not carry intents. When a ceremony ends normally, every intent has its result, and the files hold the results only.
 
 :::note[Proposed]

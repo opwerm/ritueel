@@ -72,7 +72,7 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 	// Everything below signs with the key file, which holds the adopted key. With a published key on a card that key is
 	// the active one (record 0008, rule 21), and nothing is bound under the adopted key in its place.
 	if p := key.Published(); p != nil {
-		return nil, refused(ReasonPublishedKeyActive, "the published key %s is the active main key of this bundle, and it is on a root card: this version cannot bind a new subkey or make an encryption key under it yet, and it does not do so under the adopted key instead; card set-up and card load stop here too; nothing was written", p.Label)
+		return nil, refused(ReasonPublishedKeyActive, "the published key %s is the active main key of this bundle, and it is on a root card: this version cannot bind a new subkey or make an encryption key under it yet, and it does not do so under the adopted key instead; card set-up and card load stop here too", p.Label)
 	}
 	root := rf.roots[0]
 	keys := adoptedKeys(root)
@@ -80,7 +80,7 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 		return nil, fmt.Errorf("%w: the root file %s must list the key that the bundle adopted, with its label and its fingerprint, and no other key; nothing was written", ErrNotBuilt, jsonset.EscapeExact(root.File.Path))
 	}
 	if root.Test != key.Test {
-		return nil, refused(ReasonTestMarkChanged, "the root file %s %s, and the adopted key %s: the test mark is set when a key is made and never changes; write the root file as it was; nothing was written", jsonset.EscapeExact(root.File.Path), testMarkPhrase(root.Test), testMarkPhrase(key.Test))
+		return nil, refused(ReasonTestMarkChanged, "the root file %s %s, and the adopted key %s: the test mark is set when a key is made and never changes; write the root file as it was", jsonset.EscapeExact(root.File.Path), testMarkPhrase(root.Test), testMarkPhrase(key.Test))
 	}
 	// The user IDs that the wanted files give the key carry the same mark as the key.
 	userIDs := []string{personText(*settings.Person)}

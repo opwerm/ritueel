@@ -17,14 +17,20 @@ import (
 // folders that must be free.
 
 // planHalfBorn adds to each key of the plan the delete of the key that a closed birth may have left in its slot. A
-// slot that may hold such a key and that the plan does not use is a refusal: no step of the plan could empty it.
+// key on a card that the plan does not use is listed as left behind, so that a lost card does not stop every birth.
+// Another slot of a card that the plan uses is a refusal: no step of the plan could empty it.
 func planHalfBorn(facts *personalstate.Facts, b *files.MainKeyBirthPlan) error {
 	for _, h := range facts.HalfBorn {
 		i := slices.IndexFunc(b.Keys, func(k files.MainKeyPlan) bool { return k.Serial == h.Serial && k.Slot == h.Slot })
 		if i < 0 {
-			return refused(ReasonBirthStopped, "the closed birth history/%s may have left a key on the card %s, serial %s, slot %s, and the root file asks for no new key there: "+
-				"name the same root cards in the root file, so that the next birth deletes that key first; nothing was written",
-				jsonset.EscapeExact(h.Ceremony), jsonset.EscapeExact(h.Card), jsonset.EscapeExact(h.Serial), jsonset.EscapeExact(h.Slot))
+			if slices.ContainsFunc(b.Keys, func(k files.MainKeyPlan) bool { return k.Serial == h.Serial }) {
+				return refused(ReasonBirthStopped, "the closed birth history/%s may have left a key on the card %s, serial %s, slot %s, and the root file asks for no new key there: "+
+					"name the same root cards in the root file, so that the next birth deletes that key first",
+					jsonset.EscapeExact(h.Ceremony), jsonset.EscapeExact(h.Card), jsonset.EscapeExact(h.Serial), jsonset.EscapeExact(h.Slot))
+			}
+			b.LeftBehind = append(b.LeftBehind, files.LeftBehindKey{Ceremony: h.Ceremony, Label: h.Label, Card: h.Card,
+				Serial: h.Serial, Slot: h.Slot, PublicKeySHA256: h.PublicKeySHA256})
+			continue
 		}
 		b.Keys[i].HalfBorn = &files.HalfBornKey{Ceremony: h.Ceremony, Label: h.Label, PublicKeySHA256: h.PublicKeySHA256}
 		b.Keys[i].CardSteps = files.StepsOfMainKey(true)
@@ -49,9 +55,9 @@ func checkBirthFolders(fsys fsx.FS, facts *personalstate.Facts, b *files.MainKey
 		list := strings.Join(taken, " and ")
 		if slices.ContainsFunc(taken, func(l string) bool { return slices.Contains(facts.ClosedLabels, l) }) {
 			return refused(ReasonBirthStopped, "roots/ holds files of a stopped birth under the label %s, and nothing there is ever replaced: "+
-				"give both new keys new labels in the root file, then run apply again; nothing was written", list)
+				"give both new keys new labels in the root file, then run apply again", list)
 		}
-		return refused(ReasonSetStands, "roots/ holds files under the label %s, and a birth replaces nothing: look at them with ritueel check history; nothing was written", list)
+		return refused(ReasonSetStands, "roots/ holds files under the label %s, and a birth replaces nothing: look at them with ritueel check history", list)
 	}
 	ents, err := fsx.ReadDir(fsys, trustDir)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -71,7 +77,7 @@ func checkBirthFolders(fsys fsx.FS, facts *personalstate.Facts, b *files.MainKey
 			return err
 		}
 		if held {
-			return refused(ReasonSetStands, "%s/ holds files already, and the birth writes the trust set of that number: look at it with ritueel check history; nothing was written",
+			return refused(ReasonSetStands, "%s/ holds files already, and the birth writes the trust set of that number: look at it with ritueel check history",
 				jsonset.EscapeExact(dir))
 		}
 	}

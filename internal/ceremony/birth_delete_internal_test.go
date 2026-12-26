@@ -65,13 +65,48 @@ func TestTheMainKeyDeleteNeverTakesAKeyThatIsNamedOrNotTheOne(t *testing.T) {
 }
 
 func TestTheMainKeyDeletePlanRefusesAKeyItCannotReach(t *testing.T) {
-	b := mdBirth("")
-	for _, h := range []personalstate.HalfBornSlot{{Serial: "303", Slot: "83", Ceremony: "c"}, {Serial: "101", Slot: "87", Ceremony: "c"}} {
-		err := planHalfBorn(&personalstate.Facts{HalfBorn: []personalstate.HalfBornSlot{h}}, b)
-		var r *RefusedError
-		if !errors.As(err, &r) || r.Reasons[0] != ReasonBirthStopped {
-			t.Errorf("%+v: %v", h, err)
+	// another slot of a card that the plan uses
+	h := personalstate.HalfBornSlot{Serial: "101", Slot: "87", Ceremony: "c"}
+	err := planHalfBorn(&personalstate.Facts{HalfBorn: []personalstate.HalfBornSlot{h}}, mdBirth(""))
+	var r *RefusedError
+	if !errors.As(err, &r) || r.Reasons[0] != ReasonBirthStopped {
+		t.Errorf("%+v: %v", h, err)
+	}
+}
+
+// At a stop, each key that is deleted and the one that may be are named.
+func TestTheMainKeyDeleteWordsOfAStopNameTheKeys(t *testing.T) {
+	k := func(card string) MainKeyBorn {
+		return MainKeyBorn{Card: card, Slot: "83", SPKI: []byte("key of " + card)}
+	}
+	unknown := k("root-c")
+	s := &mainRun{made: &MainKeyMade{DeleteAsked: true, Deleted: []MainKeyBorn{k("root-a"), k("root-b")}, DeleteUnknown: &unknown}}
+	words := s.deletedWords()
+	for _, want := range []string{
+		"the key in slot 83 of the card root-a, public key SHA-256 " + digestHex([]byte("key of root-a")) + ", is deleted",
+		"the key in slot 83 of the card root-b, public key SHA-256 " + digestHex([]byte("key of root-b")) + ", is deleted",
+		"the key in slot 83 of the card root-c may be deleted", "do not delete anything by hand",
+	} {
+		if !strings.Contains(words, want) {
+			t.Errorf("the words miss %q: %s", want, words)
 		}
+	}
+}
+
+// A key on a card that the plan does not use is listed, and no step is added for it.
+func TestTheMainKeyDeletePlanListsAKeyOfACardItNamesNoMore(t *testing.T) {
+	b := mdBirth("")
+	b.Keys[0].HalfBorn, b.Keys[1].HalfBorn = nil, nil
+	h := personalstate.HalfBornSlot{Serial: "303", Slot: "83", Card: "root-x", Ceremony: "c", Label: "D"}
+	if err := planHalfBorn(&personalstate.Facts{HalfBorn: []personalstate.HalfBornSlot{h}}, b); err != nil {
+		t.Fatal(err)
+	}
+	want := files.LeftBehindKey{Ceremony: "c", Label: "D", Card: "root-x", Serial: "303", Slot: "83"}
+	if len(b.LeftBehind) != 1 || b.LeftBehind[0] != want || b.Keys[0].HalfBorn != nil || b.Keys[1].HalfBorn != nil {
+		t.Errorf("%+v %+v", b.LeftBehind, b.Keys)
+	}
+	if words := strings.Join(leftBehindWords(b), "\n"); !strings.Contains(words, "public key not read") || !strings.Contains(words, "destroy the card or reset it") {
+		t.Errorf("%s", words)
 	}
 }
 

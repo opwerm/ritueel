@@ -146,6 +146,8 @@ type MainKeyMade struct {
 	// Deleted are the keys of a stopped birth that were deleted, and DeleteAsked is true once a card was asked to.
 	Deleted     []MainKeyBorn
 	DeleteAsked bool
+	// DeleteUnknown is the key whose delete has no known result, or nil.
+	DeleteUnknown *MainKeyBorn
 	// Births and SignatureLines are the lines that the journals took.
 	Births, SignatureLines JournalRead
 

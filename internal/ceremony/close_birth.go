@@ -243,6 +243,7 @@ func birthWayOn(filesStand bool) []string {
 		"the plan of this ceremony is never run again, and ritueel apply refuses it",
 		"the next ritueel apply plans a new birth, which first deletes the keys of this one that are still on the two cards, after you confirm it",
 		labels,
+		"give the next birth an empty folder for the revocation files, and keep those of this one apart",
 		"do not delete anything by hand, on a card or in a folder",
 	}
 }
