@@ -446,16 +446,21 @@ func (s *mainRun) signCard(ctx context.Context, i int) (c MainKeySignCard, err e
 
 // cardRefusal is the error of a root card that could not be opened or read before the attempt.
 func (s *mainRun) cardRefusal(k files.MainKeyPlan, err error) error {
-	name := jsonset.EscapeExact(k.Card)
+	return rootCardRefusal(jsonset.EscapeExact(k.Card), k.Serial, err, mainRunNothing)
+}
+
+// rootCardRefusal is the error of the root card of the name that could not be opened or read. nothing says what the
+// run left untouched.
+func rootCardRefusal(name, serial string, err error, nothing string) error {
 	switch {
 	case errors.Is(err, rootcard.ErrNoCard), errors.Is(err, rootcard.ErrWrongCard), errors.Is(err, openpgpapp.ErrWrongSerial):
-		return refused(ReasonCardUnknown, "the root card %s, serial %s, was not found: plug it in and run apply again", name, jsonset.EscapeExact(k.Serial))
+		return refused(ReasonCardUnknown, "the root card %s, serial %s, was not found: plug it in and run apply again", name, jsonset.EscapeExact(serial))
 	case errors.Is(err, rootcard.ErrFactory):
 		return &BackendError{Reasons: []string{ReasonPINDefault}, Msg: "the root card " + name + " has the factory PIN, the factory PUK or the factory management key: " +
-			"a card of a bundle has none, so set your own PIN with ykman and adopt the card; " + mainRunNothing}
+			"a card of a bundle has none, so set your own PIN with ykman and adopt the card; " + nothing}
 	case errors.Is(err, rootcard.ErrTriesLow):
 		return &BackendError{Reasons: []string{ReasonPINTriesLow}, Msg: fmt.Sprintf("the root card %s does not have %d tries of its PIN left: "+
-			"use the PIN once with the maker's tool (ykman), which gives the tries back; %s", name, files.MainKeyPINTries, mainRunNothing)}
+			"use the PIN once with the maker's tool (ykman), which gives the tries back; %s", name, files.MainKeyPINTries, nothing)}
 	case errors.Is(err, rootcard.ErrFirmware):
 		return refused(ReasonFirmwareOld, "the firmware of the root card %s is older than %s", name, files.RootCardFirmware)
 	}
@@ -621,28 +626,12 @@ func (s *mainRun) openSealedKey(i int) error {
 func (s *mainRun) provePIN(i int) error {
 	k := s.birth.Keys[i]
 	name := jsonset.EscapeExact(k.Card)
-	what := "the PIN of the root card " + name
-	for n := 1; ; n++ {
-		var typed []byte
-		if err := guardPrompt(func() (e error) { typed, e = s.in.MainKeys.Prompts.PIN(s.ctx, k.Card, k.Serial); return e }); err != nil {
-			clear(typed)
-			return s.answered(what, err)
-		}
-		if err := s.ctx.Err(); err != nil {
-			clear(typed)
-			return err
-		}
-		if len(typed) >= 6 && len(typed) <= 8 && !slices.ContainsFunc(typed, func(b byte) bool { return b < 0x20 || b > 0x7E }) {
-			s.pins[i] = slices.Clone(typed)
-			clear(typed)
-			break
-		}
-		clear(typed)
-		if n >= maxPassphraseTries {
-			return ownf("%s was not taken: a PIN has 6 to 8 characters; it was not sent; %s", what, mainRunNothing)
-		}
-		s.console.Err("a PIN has 6 to 8 characters; nothing was sent to the card; %s left", plural(int64(maxPassphraseTries-n), "try", "tries"))
+	pin, err := s.askRootPIN(s.ctx, name, func() ([]byte, error) { return s.in.MainKeys.Prompts.PIN(s.ctx, k.Card, k.Serial) },
+		s.console.Err, mainRunNothing)
+	if err != nil {
+		return err
 	}
+	s.pins[i] = pin
 	card, err := s.signCard(s.ctx, i)
 	if err != nil {
 		return err
@@ -652,10 +641,42 @@ func (s *mainRun) provePIN(i int) error {
 	if err == nil {
 		return nil
 	}
+	return rootPINRefusal(name, err, mainRunNothing)
+}
+
+// askRootPIN asks for the PIN of the root card of the name until the answer has the form of a PIN, three times at
+// most. Nothing is sent to the card. The caller wipes the result.
+func (r *run) askRootPIN(ctx context.Context, name string, ask func() ([]byte, error), say func(string, ...any), nothing string) ([]byte, error) {
+	what := "the PIN of the root card " + name
+	for n := 1; ; n++ {
+		var typed []byte
+		if err := guardPrompt(func() (e error) { typed, e = ask(); return e }); err != nil {
+			clear(typed)
+			return nil, r.answered(what, err)
+		}
+		if err := ctx.Err(); err != nil {
+			clear(typed)
+			return nil, err
+		}
+		if len(typed) >= 6 && len(typed) <= 8 && !slices.ContainsFunc(typed, func(b byte) bool { return b < 0x20 || b > 0x7E }) {
+			pin := slices.Clone(typed)
+			clear(typed)
+			return pin, nil
+		}
+		clear(typed)
+		if n >= maxPassphraseTries {
+			return nil, ownf("%s was not taken: a PIN has 6 to 8 characters; it was not sent; %s", what, nothing)
+		}
+		say("a PIN has 6 to 8 characters; nothing was sent to the card; %s left", plural(int64(maxPassphraseTries-n), "try", "tries"))
+	}
+}
+
+// rootPINRefusal is the error of a PIN that the root card of the name did not take or was not given.
+func rootPINRefusal(name string, err error, nothing string) error {
 	var refusal *rootcard.Error
 	switch {
 	case errors.Is(err, rootcard.ErrFactoryPIN):
-		return &BackendError{Reasons: []string{ReasonPINDefault}, Msg: "the factory PIN was typed for " + name + ", and it is never sent; " + mainRunNothing}
+		return &BackendError{Reasons: []string{ReasonPINDefault}, Msg: "the factory PIN was typed for " + name + ", and it is never sent; " + nothing}
 	case errors.As(err, &refusal) && (refusal.TryMayBeSpent || errors.Is(err, rootcard.ErrTriesLow)):
 		left := "the card does not say how many tries are left"
 		if refusal.TriesLeft >= 0 {
@@ -667,7 +688,7 @@ func (s *mainRun) provePIN(i int) error {
 		}
 		return &BackendError{Reasons: []string{ReasonWrongPIN}, Msg: fmt.Sprintf("the root card %s did not take the PIN, and %s; %s; ritueel sends a PIN only to a card with %d tries, "+
 			"so it does not ask again: use the right PIN once with the maker's tool (ykman), which gives the tries back, then run apply again; %s",
-			name, used, left, files.MainKeyPINTries, mainRunNothing)}
+			name, used, left, files.MainKeyPINTries, nothing)}
 	}
 	return cardError(fmt.Errorf("the PIN of the root card %s was not proven: %w", name, err))
 }
