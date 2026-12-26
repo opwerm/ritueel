@@ -76,11 +76,13 @@ var codes = []struct {
 	{ErrNotBuilt, "not-built"},
 	{ErrSealedFile, "sealed-secret-wrong"},
 	{ErrBackupFile, "backup-wrong"},
+	{ErrAnswerOtherCard, "answer-other-card"},
+	{ErrAnswerOtherRequest, "answer-other-request"},
 }
 
 // Code is the reason code of a refusal of this package: key-dir, key-exists, key-file,
-// key-file-mode, passphrase, passphrase-wrong, not-built, sealed-secret-wrong or backup-wrong. It is "" for an error that
-// wraps none of the sentinels that have a code, ErrParams (a fault of the caller, not a refusal) among them.
+// key-file-mode, passphrase, passphrase-wrong, not-built, sealed-secret-wrong, backup-wrong, answer-other-card or
+// answer-other-request. It is "" for an error that wraps none of the sentinels that have a code, ErrParams (a fault of the caller, not a refusal) among them.
 func Code(err error) string {
 	if err == nil {
 		return ""

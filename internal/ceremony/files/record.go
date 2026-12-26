@@ -147,6 +147,8 @@ type Record struct {
 	Revocations []RevocationEntry `json:"revocations,omitempty"`
 	// CardAdoption is only in the record of a completed adoption of a root card.
 	CardAdoption *CardAdoption `json:"card_adoption,omitempty"`
+	// CardSecretsAnswer is only in the record of a completed answer to a request for card secrets.
+	CardSecretsAnswer *CardSecretsAnswer `json:"card_secrets_answer,omitempty"`
 	// OverlapUntil is only in the record of a birth of main keys: the day the overlap of the two keys ends, as the plan
 	// holds it.
 	OverlapUntil string `json:"overlap_until,omitempty"`
@@ -219,10 +221,18 @@ func ReadRecord(data []byte) (*Record, error) {
 	if err := refuseRevokesOff(r.Revokes != nil); err != nil {
 		return nil, err
 	}
+	if err := refuseCardSecretsAnswerOff(r.CardSecretsAnswer != nil); err != nil {
+		return nil, err
+	}
 	if err := r.validate(); err != nil {
 		return nil, err
 	}
 	c := checker{what: "ceremony record"}
+	if r.CardSecretsAnswer != nil || (wanted.CardBornKeys() && holdsChange(r.Applied, ChangeAnswerCardSecrets)) {
+		if err := c.cardSecretsAnswerRecord(data, &r); err != nil {
+			return nil, err
+		}
+	}
 	if r.CardAdoption != nil || (wanted.CardBornKeys() && holdsChange(r.Applied, ChangeAdoptCard)) {
 		if err := c.cardAdoptionRecord(data, &r); err != nil {
 			return nil, err

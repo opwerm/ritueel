@@ -40,11 +40,12 @@
 24. Version 2 of the slot map gives the fourth column of rows 2 to 6 its purpose and moves nothing. What was adopted, born or recorded under version 1 stays valid, and under version 1 that column is empty.
 25. A `backup-recovery` key is an ECDH P-384 key that only agrees keys, with a PIN and a touch at each use. It is born on the card and attested. In row 3 it is slot `89`.
 26. Each card of a pair holds its own `backup-recovery` key, one for each bundle that has one, and it is never copied.
-27. The first bundle answers a request for the card secrets (rule 9) with a sealed file under a new passphrase, typed twice.
-28. The second bundle proves the card secrets on the card before it records them.
+27. The first bundle answers a request for the card secrets (rule 9) with a sealed file under a new passphrase, typed twice. The answer is a ceremony with a record. The second bundle writes the request with no ceremony.
+28. The second bundle proves the card secrets on the card before it records them. It seals them again, under a passphrase and a ceremony name of its own. It does both in the ceremony that makes its keys, before the first key.
 29. The first keys of a bundle on a card take the lowest row that is empty there and that the card file does not declare for another bundle.
 30. Another program may use one slot of a root card, the `backup-recovery` slot of the bundle's row, only in an emergency and only on the holder's ceremony workstation. Three wrong PINs in any program lock every bundle on the card.
 31. A company's root that is born on root cards is born in one ceremony: on each of the two cards the X.509 root key, the OpenPGP release primary and, when the bundle has one, the `backup-recovery` key.
+32. The card file of a shared root card declares, in `other_rows`, the rows of the bundle that adopted the card. A bundle that finds them asks for the card secrets and does not adopt the card.
 
 ## Why
 
@@ -87,6 +88,8 @@ Each card makes its own keys, so no copy exists and each key can be attested at 
 - **A root card's sealed file sealed to the key file's recipients.** One secret to type, but a key born on a card has no key file.
 - **A passkey or a recovery key for a root card's sealed file.** A second way in, but one more secret to keep, and the keys sign without the file.
 - **Second bundle opens the first one's sealed file.** Both bundles are needed and the secret is in the clear.
+- **The second bundle keeps the answered file.** One passphrase less, but the file names the first bundle's ceremony and opens with a hand-over passphrase.
+- **A ceremony of its own that takes the answer in.** The secrets would be proven earlier, but it adds two ceremonies and a record before the birth.
 - **No placeholder certificate.** Tools looking for empty slots would offer to overwrite a root key.
 - **Card reset for a half-born key.** It destroys every other root on the card.
 - **The card list written only by ritueel.** One writer, but a row of another bundle needs a person to declare it; the card files are wanted files and the card map is what the check saw (rules 10 and 5).
@@ -113,7 +116,6 @@ Each card makes its own keys, so no copy exists and each key can be attested at 
 - **Proposed.** How the wanted files ask for a `backup-recovery` key, the file that holds its public half and how its birth proves that it agrees keys are not decided ([#11](https://github.com/truvity/ritueel/issues/11)).
 - **Proposed.** The severity of an undeclared occupied row, and whether it blocks a ceremony or sets an exit code, are open ([#11](https://github.com/truvity/ritueel/issues/11)).
 - **Proposed.** Whether a root card's adoption is a plan of its own applied before the plan that makes keys, or a first step of that plan ([#144](https://github.com/truvity/ritueel/issues/144)).
-- **Proposed.** The form of the request for the card secrets, and whether the second bundle keeps the answered file or seals the secrets again, are not decided ([#11](https://github.com/truvity/ritueel/issues/11)).
 - **Proposed.** Two slots of row 3 (`87` and `89`) are also used by purposes of [atoom](https://github.com/truvity/atoom), for other cards. Each program declares only its own slots ([#11](https://github.com/truvity/ritueel/issues/11)).
 - **Not yet proven.** That the program that opens a backup can use slot `89` for the key agreement ([#11](https://github.com/truvity/ritueel/issues/11)).
 - **Proposed.** How a break-glass SSH CA key joins a root key that is already born on a card ([record 0006](0006-bundle-history-and-trust-files.md), rule 29) is not decided ([#55](https://github.com/truvity/ritueel/issues/55)).
