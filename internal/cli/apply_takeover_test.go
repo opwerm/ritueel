@@ -1,0 +1,192 @@
+//go:build linux
+
+package cli
+
+import (
+	"context"
+	"maps"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"ritueel.id/ritueel/internal/ceremony"
+	"ritueel.id/ritueel/internal/fsx"
+	"ritueel.id/ritueel/internal/personalstate"
+	"ritueel.id/ritueel/internal/rootcard"
+	"ritueel.id/ritueel/internal/rootcard/rootcardtest"
+	"ritueel.id/ritueel/internal/smartcard/openpgpcardtest"
+)
+
+// A takeover from the first birth to the keys under the standby, through the command, on simulated cards. The names start with to.
+
+// toSerial is the serial of the new day-to-day card, and toCard the name of its card file.
+const (
+	toSerial = "12345678"
+	toCard   = "spare"
+)
+
+// standbyRoot opens the simulated root card of the standby, and fails the test for that of the revoked key.
+func (m *mkbRig) standbyRoot(e *Env) {
+	e.RootSignOpener = func(ctx context.Context, serial uint32, row int) (ceremony.RootSignCard, error) {
+		if serial != 202 {
+			m.k.c.t.Errorf("the root card %d was opened to sign", serial)
+		}
+		o := m.cards[serial].Options(rootcard.JobSign)
+		o.Serial, o.Row = serial, row
+		card, err := rootcard.Open(ctx, o)
+		if err != nil {
+			return nil, err
+		}
+		m.k.c.t.Cleanup(func() { _ = card.Close() })
+		return card, nil
+	}
+}
+
+// toState is the state of the bundle in dir.
+func toState(t *testing.T, dir string) *personalstate.State {
+	t.Helper()
+	fsys, err := fsx.OpenFS(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = fsys.Close() })
+	st, err := personalstate.Read(context.Background(), fsys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return st
+}
+
+// toRun plans what is due, a second later than the run before, and runs the saved plan at a terminal that gives the lines. port names the port of a day
+// card, which a run that has none does not take.
+func toRun(c *acCase, k *crCard, root func(e *Env), port bool, lines ...string) {
+	c.t.Helper()
+	c.now = c.now.Add(time.Second)
+	path, digest := pkPlan(c, k)
+	term := crTerm(lines...)
+	args := []string{"apply", path, "--confirm", digest}
+	if port {
+		args = append(args, "--card-port", crPort)
+	}
+	r := crDo(c, k, term, root, args...)
+	if r.code != ExitOK || term.asked != len(lines) {
+		c.t.Fatalf("%v: (%d, %q), %d entries: %q", lines, int(r.code), r.stderr, term.asked, term.written)
+	}
+	// no key directory is given, so no run here can sign with the adopted key; this holds that none asks for it either
+	if strings.Contains(term.written, "passphrase of the key file") || strings.Contains(r.stderr, "key directory") {
+		c.t.Errorf("the run asks for the adopted key: %q %q", term.written, r.stderr)
+	}
+}
+
+func toReplace(c *acCase, rel, old, new string) {
+	c.t.Helper()
+	data, err := os.ReadFile(filepath.Join(c.bundle, filepath.FromSlash(rel)))
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	if !strings.Contains(string(data), old) {
+		c.t.Fatalf("no %q in %s: %s", old, rel, data)
+	}
+	c.put(rel, strings.Replace(string(data), old, new, 1))
+}
+
+func toDelegation(c *acCase, name, capability, card string) {
+	c.put("want/delegations/"+name+".yaml", "version: 1\ntype: openpgp-subkey\nroot: openpgp\ncapability: "+capability+"\ncard: "+card+"\ntouch: on\n")
+}
+
+func TestATakeoverThroughTheCommandsEndsWithANewStandbyDue(t *testing.T) {
+	const root = "want/roots/openpgp.yaml"
+	m, k := pkNew(t)
+	c := m.k.c
+
+	// under B: the daily signing key and the encryption key
+	toRun(c, k, m.root, true, rcaPIN, stPass, crUserPIN)
+	toReplace(c, root, "encryption: false", "encryption: true\nencryption_generation: 1")
+	toRun(c, k, m.root, false, rcaPIN, ekPass, ekPass)
+
+	// a plan under B that is saved and not run
+	toDelegation(c, "later", "authenticate", "day")
+	c.now = c.now.Add(time.Second)
+	stalePath, staleDigest := pkPlan(c, k)
+
+	b := toState(t, c.bundle).Published().Fingerprint
+	files, err := filepath.Glob(filepath.Join(m.revDir, b+".compromised.asc"))
+	if err != nil || len(files) != 1 {
+		t.Fatalf("the revocation file of B: %v, %v", files, err)
+	}
+	c.now = c.now.Add(time.Second)
+	r := crDo(c, k, nil, func(e *Env) { e.Stdin, e.StdinIsTerminal = strings.NewReader(b[:8]+"\n"), true },
+		"revoke", "B", "--reason", "compromised", "--material", files[0])
+	if r.code != ExitOK {
+		t.Fatalf("revoke: (%d, %q)", int(r.code), r.stderr)
+	}
+
+	// the saved plan is stale, and the root file as it was is refused: nothing is asked and nothing is written
+	before := rvSnapshot(t, c.bundle)
+	opens, verifies := k.opens, k.verifies()
+	term := crTerm()
+	r = crDo(c, k, term, m.standbyRoot, "apply", stalePath, "--confirm", staleDigest, "--card-port", crPort)
+	if r.code != ExitRefused || !strings.Contains(r.stderr, "was made against") {
+		t.Errorf("the saved plan of B: (%d, %q)", int(r.code), r.stderr)
+	}
+	r = crDo(c, k, term, m.standbyRoot, "apply", "--plan-only")
+	for _, want := range []string{"key B is revoked, and key C is the published key now", "Give key C role: published, card: root-b, replaces: A and overlap_until: \"2027-05-26\""} {
+		if r.code == ExitOK || !strings.Contains(r.stderr, want) {
+			t.Errorf("the root file as it was: (%d), no %q in %q", int(r.code), want, r.stderr)
+		}
+	}
+	if term.asked != 0 || term.written != "" || k.opens != opens || k.verifies() != verifies {
+		t.Errorf("%d entries, %q, the day card was used", term.asked, term.written)
+	}
+	if after := rvSnapshot(t, c.bundle); !maps.Equal(before, after) {
+		t.Error("a refusal wrote into the bundle")
+	}
+
+	// the edited files. No signature is asked of the card of B from here on.
+	signsOfB := m.cards[101].Received(rootcardtest.Authenticate)
+	if signsOfB == 0 {
+		t.Fatal("the card of B signed nothing before the takeover, so the count says nothing")
+	}
+	toReplace(c, root, "  - {label: B, role: published, card: root-a, replaces: A, overlap_until: \"2027-05-26\", user_ids: [quokka@example.org]}\n", "")
+	toReplace(c, root, "role: standby, card: root-b,", "role: published, card: root-b, replaces: A, overlap_until: \"2027-05-26\",")
+	if err := os.Remove(filepath.Join(c.bundle, "want", "delegations", "later.yaml")); err != nil {
+		t.Fatal(err)
+	}
+	c.put("want/cards/"+toCard+".yaml", "version: 1\nserial: \""+toSerial+"\"\nkind: day-to-day\napplications: [openpgp]\n")
+	toDelegation(c, "sign-c", "sign", toCard)
+	toDelegation(c, "auth-c", "authenticate", toCard)
+	c.now = c.now.Add(time.Second)
+	k2 := crNewCard(t, c.now, openpgpcardtest.Options{Serial: toSerial, AdminPIN: stFactory})
+	k2.number = 12345678
+
+	// the encryption key of B was of generation 1, so the file must ask for a higher one before anything is planned
+	r = crDo(c, k2, nil, nil, "apply", "--plan-only")
+	if r.code == ExitOK || !strings.Contains(r.stderr, "write 2") {
+		t.Errorf("generation 1 after the takeover: (%d, %q)", int(r.code), r.stderr)
+	}
+	toReplace(c, root, "encryption_generation: 1", "encryption_generation: 2")
+
+	toRun(c, k2, m.standbyRoot, true, stPass, stPass, "")
+	c.now = c.now.Add(time.Minute)
+	k2.maker = useMadeUpMaker(t, c.now)
+	toRun(c, k2, m.standbyRoot, true, mkbPIN, stPass, crUserPIN)
+	toRun(c, k2, m.standbyRoot, false, mkbPIN, ekPass, ekPass)
+	toRun(c, k2, m.standbyRoot, true, ekPass, stPass)
+
+	if m.cards[101].Received(rootcardtest.Authenticate) != signsOfB {
+		t.Error("the card of B was asked to sign after the takeover")
+	}
+	st := toState(t, c.bundle)
+	if p := st.Published(); p.Label != "C" || len(p.Delegations) != 2 || !st.NothingMissingUnderPublished(c.now) || st.EncryptionOf(p).Current == nil || st.EncryptionOf(p).Current.Generation != 2 {
+		t.Errorf("under C: %+v", p)
+	}
+	if h := m.k.do(nil, nil, "check", "history"); h.code != ExitOK {
+		t.Errorf("check history: (%d, %q, %q)", int(h.code), h.stdout, h.stderr)
+	}
+	s := m.k.do(nil, nil, "--output", "json", "status")
+	if s.code != ExitAlert || !strings.Contains(s.stdout, `"findings":[{"level":"alert","kind":"root","name":"standby-due"}]}`) {
+		t.Errorf("status: (%d)\n%s", int(s.code), s.stdout)
+	}
+}

@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"cmp"
 	"encoding/binary"
 	"fmt"
 	"slices"
@@ -40,6 +41,8 @@ type crCard struct {
 	touch        map[openpgpcardtest.Slot]byte
 	// pin is the Admin PIN that the card was made with, and sealed the one of the sealed file of the set-up.
 	pin, sealed string
+	// number is the serial that the attestations of the card name; 0 is that of crSerial.
+	number int64
 }
 
 func crNewCard(t *testing.T, now time.Time, o openpgpcardtest.Options) *crCard {
@@ -143,7 +146,7 @@ func (w *crWire) Transmit(command []byte, budget time.Duration) ([]byte, error) 
 		public := w.k.model.PublicKey(slot)
 		fields := attesttest.CardFieldsOf(t, attesttest.SubkeyFile(t, public, w.k.created[slot]))
 		// the number of crSerial
-		fields = fields.With(attesttest.CardSerial, attesttest.Integer(t, 87654321))
+		fields = fields.With(attesttest.CardSerial, attesttest.Integer(t, cmp.Or(w.k.number, 87654321)))
 		if touch := w.k.touch[slot]; touch != 1 {
 			fields = fields.With(attesttest.CardTouch, attesttest.Octets(t, touch))
 		}

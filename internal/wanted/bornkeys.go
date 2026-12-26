@@ -193,7 +193,7 @@ func (m *mapping) checkKeys(keys []Key) error {
 	fail := func(k *Key, msg string) error { return errorf(m.d.file.Path, k.line, msg) }
 	switch {
 	case standby != nil && published == nil:
-		return fail(standby, "a key of the role standby stands only beside a key of the role published")
+		return fail(standby, "a key of the role standby stands only beside a key of the role published; after a takeover, give this key the role published, with replaces and overlap_until")
 	case published != nil && (adopted == nil || published.Replaces != adopted.Label):
 		return fail(published, "replaces of the published key must be the label of the adopted key of this file")
 	case standby != nil && published.Card == standby.Card:
