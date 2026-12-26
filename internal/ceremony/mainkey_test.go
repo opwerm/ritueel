@@ -356,7 +356,7 @@ func TestAMainKeyPlanIsReadStrictly(t *testing.T) {
 			both(set("object", "x509/B", "applies", 0), set("object", "x509/C", "applies", 1))},
 		"wanted":     {"wanted is not", set("path", "want/cards/other.yaml", "wanted", 1)},
 		"leaves_out": {"leaves_out", set("leaves_out", []any{map[string]any{"object": "openpgp/key", "reason": "x"}})},
-		"label":      {"keys[2].label", both(set("label", "A", key...), set("object", "openpgp/A", "applies", 1))},
+		"label":      {"a new key has the label of the adopted key", both(set("label", "A", key...), set("object", "openpgp/A", "applies", 1))},
 		"role":       {"keys[2].role", set("role", "published", key...)},
 		"card":       {"keys[2].card", set("card", "root-a", key...)},
 		"serial":     {"keys[2].serial", set("serial", "101", key...)},

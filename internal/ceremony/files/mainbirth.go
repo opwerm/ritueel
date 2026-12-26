@@ -234,6 +234,9 @@ func (c checker) mainKeyPlan(data []byte, p *Plan) error {
 	if !ok || len(b.Keys) != len(labels) || b.Keys[0].Label != labels[0] || b.Keys[1].Label != labels[1] {
 		return formatError(c.what, "applies", "a plan with main_key_birth applies the change %s of each of its two keys, and no other", ChangeMakeMainKey)
 	}
+	if slices.Contains(labels, b.Adopted.Label) {
+		return formatError(c.what, "main_key_birth", "a new key has the label of the adopted key")
+	}
 	if p.TrustSequence == nil {
 		return c.missing("trust_sequence")
 	}
