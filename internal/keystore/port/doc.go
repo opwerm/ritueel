@@ -11,8 +11,9 @@
 //
 // What a key says about its store, the kind and whether it can be copied, comes from what the store says
 // about itself (Capabilities) through one table in this package, [Describe]. A store that the table does
-// not hold is refused. For a card store the table also names the one key that ritueel keeps there
-// ([CardPurpose]); no code of ritueel opens such a store yet.
+// not hold is refused. For a card store the table also names the three keys that ritueel keeps in a row
+// ([CardPurposeNamed]). Package rootcard opens such a store and, for a key that signs, takes its signer
+// here.
 //
 // [Birth] is the one way that a key is made here, and never in a card store: the key must be absent, the
 // store must say that it made the key, the public key must read back as the one that was made, and a

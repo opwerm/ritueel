@@ -11,6 +11,7 @@ package rootcardtest
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"testing"
 	"time"
@@ -68,7 +69,8 @@ type Card struct {
 	t      testing.TB
 	serial uint32
 	row    int
-	trust  *attest.Bundle // the maker of the simulation
+	served []purpose.Declaration // the one purpose of the driver over the card
+	trust  *attest.Bundle        // the maker of the simulation
 	allow  func(context.Context, yubikey.CardCall) error
 	waited time.Duration // what the clock of package rootcard is ahead of the machine's
 	step   time.Duration // what that clock gains at each reading
@@ -87,11 +89,11 @@ func New(t testing.TB, o Options) *Card {
 	if err != nil {
 		t.Fatalf("rootcardtest: %v", err)
 	}
-	c := &Card{t: t, serial: o.Serial, row: o.Row}
+	c := &Card{t: t, serial: o.Serial, row: o.Row, served: []purpose.Declaration{decl}}
 	c.Sim = yubikeytest.New(t, yubikeytest.Options{
 		Card: pivtest.Options{PIN: o.PIN, PUK: o.PUK, ManagementKey: o.ManagementKey, ManagementKeyTouch: o.ManagementKeyTouch},
 		Service: &yubikey.Options{
-			Serial: o.Serial, Purposes: []purpose.Declaration{decl}, Logger: slog.New(slog.DiscardHandler),
+			Serial: o.Serial, Purposes: c.served, Logger: slog.New(slog.DiscardHandler),
 			Card: &yubikey.CardOptions{StartWithRefusedKeys: true,
 				Allow: func(ctx context.Context, call yubikey.CardCall) error { return c.allow(ctx, call) }},
 		},
@@ -108,12 +110,18 @@ func New(t testing.TB, o Options) *Card {
 }
 
 // Options are those with which rootcard.Open opens the card for a job. A card that is pulled out is not found.
+// The caller may set the purpose: the driver over the card then serves that one.
 func (c *Card) Options(job rootcard.Job) rootcard.Options {
 	c.t.Helper()
 	start := func(o yubikey.Options) (*yubikey.Service, error) {
 		if c.Pulled() {
 			return nil, yubikey.ErrNoCard
 		}
+		if len(o.Purposes) != 1 {
+			return nil, fmt.Errorf("rootcardtest: %d purposes, and an open declares one", len(o.Purposes))
+		}
+		// Each new run of the simulation reads the list that it was made with.
+		c.served[0] = o.Purposes[0]
 		c.allow = o.Card.Allow
 		return c.Restart(), nil
 	}

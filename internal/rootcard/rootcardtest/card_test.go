@@ -42,6 +42,26 @@ func TestABirthAndASignature(t *testing.T) {
 	}
 }
 
+// A purpose that the caller sets is the one that the driver over the card serves.
+func TestABirthOfAnotherPurpose(t *testing.T) {
+	sim := rootcardtest.New(t, ready())
+	for name, slot := range map[string]string{"x509-root": "82", "backup-recovery": "85"} {
+		o := sim.Options(rootcard.JobBirth)
+		o.Purpose = name
+		c, err := rootcard.Open(ctx, o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		born, out, err := c.MakeKey(ctx, key)
+		if err != nil || out != rootcard.Changed || born.Slot != slot {
+			t.Fatal(name, born.Slot, out, err)
+		}
+		if err := c.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestACutConnection(t *testing.T) {
 	sim := rootcardtest.New(t, ready())
 	c := sim.Open(rootcard.JobBirth)

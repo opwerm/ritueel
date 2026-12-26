@@ -1,14 +1,16 @@
 // Package rootcard is what a ceremony does at a root card (record 0003): it opens one card by its serial number,
-// reads its state, sets the PUK and the management key at an adoption, makes the OpenPGP primary of one row, and
-// signs with it. The card is reached through the driver of atoom for the PIV application (record 0012). The package
-// asks no person and writes no file: the caller does.
+// reads its state, sets the PUK and the management key at an adoption, makes one key of one row, and signs with it.
+// The key is the X.509 root, the OpenPGP primary or the backup recovery key, which agrees: ritueel never signs
+// with it. The card is reached through the driver of atoom for the PIV application (record 0012). The package asks
+// no person and writes no file: the caller does.
 //
 // # One card, one job
 //
-// [Open] gives one [Card] for one card, one row and one [Job]. The driver asks the rule of the job before every
-// call that sets up the card, so an adoption can never make or delete a key, and a birth can never change the PUK
-// or the management key. No job changes or unblocks the PIN, or sends a PIN or a PUK on its last try. The caller
-// defers [Card.Close].
+// [Open] gives one [Card] for one card, one key of one row and one [Job]. The driver is told of that one key, so it
+// serves no other. It asks the rule of the job before every call that sets up the card, so an adoption can never
+// make or delete a key, and a birth can never change the PUK or the management key, or make, write or delete in
+// another slot. No job changes or unblocks the PIN, or sends a PIN or a PUK on its last try. The caller defers
+// [Card.Close].
 //
 // No job replaces or removes a certificate: the rule refuses such a write, so a placeholder is written only where
 // nothing is. The one removal is the delete of a half-born key ([Card.DeleteHalfBorn]).

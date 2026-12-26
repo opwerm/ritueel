@@ -57,10 +57,10 @@ func (c *Card) Unlock(ctx context.Context, pin []byte) error {
 	return nil
 }
 
-// Signer gives the signer of the key of the row. It is for [JobSign] only, after [Card.Unlock]. attested is the
-// public key of the attestation that the bundle holds, as a DER SubjectPublicKeyInfo: a slot with another key is
-// [ErrOtherKey]. touch is called before each signature, when the person has to touch the card. It must not be nil
-// and must not call the card.
+// Signer gives the signer of the key that the card was opened for. It is for [JobSign] only, after [Card.Unlock].
+// attested is the public key of the attestation that the bundle holds, as a DER SubjectPublicKeyInfo: a slot with
+// another key is [ErrOtherKey]. touch is called before each signature, when the person has to touch the card. It
+// must not be nil and must not call the card.
 //
 // Before touch, the signer looks at ctx and asks the driver whether it still holds the PIN and can send it. A ctx
 // that has ended is returned and does not end the signer. A lost PIN, a pulled card or a PIN on its last try ends it,

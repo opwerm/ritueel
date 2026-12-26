@@ -85,6 +85,88 @@ func TestCardPurposeIsTheOpenPGPPrimaryOfARow(t *testing.T) {
 	}
 }
 
+func TestCardPurposeNamedOfEveryRow(t *testing.T) {
+	slots := map[int][4]string{
+		2: {"82", "83", "84", "85"}, 3: {"86", "87", "88", "89"}, 4: {"8a", "8b", "8c", "8d"},
+		5: {"8e", "8f", "90", "91"}, 6: {"92", "93", "94", "95"},
+	}
+	built := []struct {
+		name      string
+		column    int
+		algorithm string
+		operation purpose.Operation
+	}{
+		{"x509-root", 0, "ES384", purpose.Sign},
+		{"openpgp-primary", 1, "ES384", purpose.Sign},
+		{"backup-recovery", 3, "ECDH-P384", purpose.Agree},
+	}
+	for row, in := range slots {
+		for _, b := range built {
+			got, err := port.CardPurposeNamed(row, b.name)
+			want := purpose.Declaration{
+				Name: b.name, Algorithm: b.algorithm, Operations: []purpose.Operation{b.operation},
+				Slot: in[b.column], PINPolicy: "always", TouchPolicy: "always",
+			}
+			if err != nil || !reflect.DeepEqual(got, want) {
+				t.Errorf("row %d, %s: %+v, %v, want %+v", row, b.name, got, err, want)
+			}
+			if _, err := purpose.New([]purpose.Declaration{got}); err != nil {
+				t.Errorf("row %d, %s: atom does not accept the declaration: %v", row, b.name, err)
+			}
+		}
+		got, err := port.CardPurposeNamed(row, "ssh-break-glass")
+		if !errors.Is(err, port.ErrCardNotBuilt) || !errors.Is(err, port.ErrCardPurpose) || got.Slot != "" {
+			t.Errorf("row %d, ssh-break-glass: %+v, %v, want ErrCardNotBuilt", row, got, err)
+		}
+		for _, name := range []string{"", "empty", "wrapping", "X509-root"} {
+			got, err := port.CardPurposeNamed(row, name)
+			if !errors.Is(err, port.ErrCardPurpose) || errors.Is(err, port.ErrCardNotBuilt) || got.Slot != "" {
+				t.Errorf("row %d, %q: %+v, %v, want ErrCardPurpose", row, name, got, err)
+			}
+		}
+	}
+	for _, row := range []int{-1, 0, 1, 7} {
+		for _, b := range built {
+			if got, err := port.CardPurposeNamed(row, b.name); !errors.Is(err, port.ErrCardPurpose) || got.Slot != "" {
+				t.Errorf("row %d, %s: %+v, %v, want ErrCardPurpose", row, b.name, got, err)
+			}
+		}
+	}
+}
+
+// Each purpose of a card is judged by its own algorithm and operation. The signer of the port signs only: the
+// backup recovery key that is served as it should be gets no signer.
+func TestNewKeyJudgesEachCardPurposeByItsOwn(t *testing.T) {
+	listed := func(name, algorithm, operation string) *keyv1alpha1.PurposeInfo {
+		return &keyv1alpha1.PurposeInfo{Name: name, Algorithm: algorithm, Operations: []string{operation}, Touch: true}
+	}
+	for label, tc := range map[string]struct {
+		listed *keyv1alpha1.PurposeInfo
+		want   error
+	}{
+		"backup-recovery as it is":   {listed("backup-recovery", "ECDH-P384", "agree"), signer.ErrOperation},
+		"backup-recovery that signs": {listed("backup-recovery", "ES384", "sign"), port.ErrCardPurpose},
+		"backup-recovery, sign":      {listed("backup-recovery", "ECDH-P384", "sign"), port.ErrCardPurpose},
+		"x509-root that agrees":      {listed("x509-root", "ECDH-P384", "agree"), port.ErrCardPurpose},
+		"x509-root, another":         {listed("x509-root", "ES256", "sign"), port.ErrCardPurpose},
+		"ssh-break-glass":            {listed("ssh-break-glass", "ES384", "sign"), port.ErrCardPurpose},
+	} {
+		c := newCard(t, tc.listed)
+		k, err := port.NewKey(context.Background(), c, tc.listed.Name)
+		if k != nil || !errors.Is(err, tc.want) {
+			t.Errorf("%s: NewKey = %v, %v, want %v", label, k, err, tc.want)
+		}
+		if c.count("Sign") != 0 {
+			t.Errorf("%s: a signature was asked for: %v", label, c.calls)
+		}
+	}
+	// The root of X.509 is served like the primary: the signer asks on for its public key.
+	c := newCard(t, listed("x509-root", "ES384", "sign"))
+	if _, err := port.NewKey(context.Background(), c, "x509-root"); errors.Is(err, port.ErrCardPurpose) || c.count("PublicKey") != 1 {
+		t.Errorf("x509-root: %v, calls %v", err, c.calls)
+	}
+}
+
 func TestNewKeyOfTheCardPrimarySigns(t *testing.T) {
 	k, err := port.NewKey(context.Background(), named{newCard(t, primary())}, port.PurposeOpenPGPPrimary)
 	if err != nil {

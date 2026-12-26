@@ -30,10 +30,10 @@ type Job int
 const (
 	// JobAdopt sets the PUK and the management key of a card. It never makes or deletes a key.
 	JobAdopt Job = iota + 1
-	// JobBirth makes the key of the row, its placeholder, or deletes a half-born key. It never changes the PUK or the
-	// management key.
+	// JobBirth makes the key of the row and purpose, its placeholder, or deletes a half-born key. It never changes the
+	// PUK or the management key.
 	JobBirth
-	// JobSign signs with the key of the row. It needs neither.
+	// JobSign signs with the key of the row and purpose. It needs neither. A key that does not sign has no such job.
 	JobSign
 )
 
@@ -43,6 +43,8 @@ type Options struct {
 	Serial uint32
 	// Row is the row of the bundle on the card, 2 to 6 (record 0003, rule 3). Required.
 	Row int
+	// Purpose is the key of the row, a purpose of [port.CardPurposeNamed]. Empty: [port.PurposeOpenPGPPrimary].
+	Purpose string
 	// Job is the work at hand. Required.
 	Job Job
 
@@ -55,7 +57,7 @@ type Options struct {
 	now    func() time.Time // nil: the clock of the machine
 }
 
-// Card is one open root card, for one row and one job.
+// Card is one open root card, for one key of a row and one job.
 type Card struct {
 	o    Options
 	decl purpose.Declaration
@@ -84,8 +86,22 @@ func startDriver(o yubikey.Options) (*yubikey.Service, error) {
 	return yubikey.New(o)
 }
 
-// rule is what the host of the driver allows: the calls of one job, on the key of one row.
+// purposeOf is the built purpose whose key lives in the slot, or "" for a slot of none.
+func purposeOf(slot string) string {
+	for row := 2; row <= 6; row++ {
+		for _, name := range []string{port.PurposeX509Root, port.PurposeOpenPGPPrimary, port.PurposeBackupRecovery} {
+			if d, err := port.CardPurposeNamed(row, name); err == nil && d.Slot == slot {
+				return name
+			}
+		}
+	}
+	return ""
+}
+
+// rule is what the host of the driver allows: the calls of one job, on the one key of the slot and its purpose.
+// Reading the card and the certificate of any slot is allowed to every job.
 func rule(job Job, slot string) func(context.Context, yubikey.CardCall) error {
+	name := purposeOf(slot)
 	return func(_ context.Context, call yubikey.CardCall) error {
 		// A last try is never sent: a wrong value would block the card.
 		if call.LastTry {
@@ -107,7 +123,7 @@ func rule(job Job, slot string) func(context.Context, yubikey.CardCall) error {
 			case "CheckManagementKey":
 				ok = true
 			case "MakeKey":
-				ok = call.Purpose == port.PurposeOpenPGPPrimary
+				ok = name != "" && call.Purpose == name
 			// A certificate is written only where nothing is: never over another one, and never removed.
 			case "WriteCertificate":
 				ok = call.Slot == slot && !call.Replace && !call.Remove
@@ -128,13 +144,23 @@ func rule(job Job, slot string) func(context.Context, yubikey.CardCall) error {
 // ([ErrNotReported]) and a factory PIN ([ErrFactory]). For a birth and a signature it also refuses a factory PUK or
 // management key (record 0003, rule 14). A secret is factory when its present value is the factory one, also after a
 // change back to it. A card that is not found is [ErrNoCard]. It sends no secret. The caller closes the card.
+//
+// The card is opened for one key: that of the row and the purpose of the options. The driver is told of no other. A
+// purpose that is not built is [ErrOptions] with [port.ErrCardNotBuilt], and [JobSign] for a key that does not sign
+// is [ErrJob]. Both are refused before the driver starts.
 func Open(ctx context.Context, o Options) (*Card, error) {
 	if ctx == nil || o.Serial == 0 || o.Job < JobAdopt || o.Job > JobSign {
 		return nil, ErrOptions
 	}
-	decl, err := port.CardPurpose(o.Row)
+	if o.Purpose == "" {
+		o.Purpose = port.PurposeOpenPGPPrimary
+	}
+	decl, err := port.CardPurposeNamed(o.Row, o.Purpose)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrOptions, err)
+	}
+	if o.Job == JobSign && !decl.Allows(purpose.Sign) {
+		return nil, fmt.Errorf("%w: the %s key does not sign", ErrJob, decl.Name)
 	}
 	if o.start == nil {
 		o.start = startDriver
@@ -236,7 +262,7 @@ func (c *Card) Close() error {
 	return c.svc.Close()
 }
 
-// Slot is the slot of the key of the row, "83" for row 2.
+// Slot is the slot of the key that the card was opened for, "83" for the OpenPGP primary of row 2.
 func (c *Card) Slot() string { return c.decl.Slot }
 
 // Answer is what a card says to a question of yes or no.
@@ -297,7 +323,8 @@ func (c Certificate) String() string {
 type SlotState struct {
 	Slot string
 	Row  int
-	// Column is the job of the slot in its row: "x509-root", "openpgp-primary", "ssh-break-glass" or "empty".
+	// Column is the job of the slot in its row: "x509-root", "openpgp-primary", "ssh-break-glass" or
+	// "backup-recovery".
 	Column string
 	// Key is whether the slot holds a key. The members that follow are set when it does.
 	Key                    Answer
@@ -345,7 +372,7 @@ func (s State) String() string {
 	return b.String()
 }
 
-var columns = [4]string{"x509-root", "openpgp-primary", "ssh-break-glass", "empty"}
+var columns = [4]string{port.PurposeX509Root, port.PurposeOpenPGPPrimary, port.PurposeSSHBreakGlass, port.PurposeBackupRecovery}
 
 // Look reads the state of the card. It sends no secret and spends no try.
 func (c *Card) Look(ctx context.Context) (State, error) {
