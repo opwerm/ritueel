@@ -39,7 +39,7 @@
 
 28. A passphrase of a key file (rules 21 and 22) is generated and not chosen: six random words or more, or 15 characters or more. ritueel checks only what it can see: valid UTF-8, no control character, and 15 characters or more, counted as Unicode code points. It says that it did not check that the passphrase was generated; that is the holder's duty. Its scrypt work factor is at least 2^18 and at most 2^22.
 
-29. A root card may also hold, in `piv`, a key-agreement key that is no root key: the `backup-recovery` key of a bundle ([record 0003](0003-root-cards.md), rules 25 and 26). It signs nothing, anchors no trust, is in no trust list and has no revocation signature. A program that seals the holder's backups may encrypt to its public key, and uses the private key only as record 0003, rule 30, says. Rule 25 does not cover it.
+29. A root card may also hold, in `piv`, a key-agreement key that is no root key: the `backup-recovery` key of a bundle ([record 0003](0003-root-cards.md), rules 25 and 26). It signs nothing, anchors no trust, is in no trust list and has no revocation signature. A program that seals the holder's backups may encrypt to the pair that this key belongs to ([record 0015](0015-a-backup-recovery-key-is-a-pair.md)), and uses the private key only as record 0003, rule 30, says. Rule 25 does not cover it.
 
 ## Why
 
