@@ -17,9 +17,9 @@
 9. Adding a root key is a two-card ceremony; the yearly ceremony stays one-card. A change of the root keys runs alone, never with renewals of delegations or of the root list.
 
 10. A transition never moves a key, whatever the key stores. Every transition is one change of the wanted root file with the new key store's own checks; the new key store must give evidence for a root.
-11. `revoke` is an act of its own, outside `apply`. It waits for nothing but the stored revocation material, checks it against bundle digests and writes the trust set without the key. What only that key had certified is critical in `status` until a ceremony certifies it again.
+11. `revoke` is an act of its own, outside `apply`. It waits for nothing but the stored revocation material, checks it against bundle digests and writes the trust set without the key. What only that key had certified is critical in `status` until a ceremony certifies it again. For a person's primary, `revoke` writes the trust set with the key's certificate and its revocation in it, and the rules about root lists do not apply ([record 0008](0008-a-persons-own-key.md), rule 31).
 12. Revoking a root key means a new root list without it, signed by the surviving keys and carrying its removal authorisation, also when the key can still sign, with a new trust set beside it. The revoked key is not asked to sign: its authorisation stands for its signature. If the authorisation is lost and the key can still sign, the key signs the list itself and the list carries no authorisation for it: `revoke` goes on and warns that the list names no key, so a host that took a thief's list will not take it. A list that retires a root key carries no removal authorisation for it and names no key, so it is not a way back for a host that took a thief's list: a host decides by the entries only ([record 0006](0006-bundle-history-and-trust-files.md), rule 53). The writer names a key in `removals` when it revokes the key and holds its removal authorisation, and for no other change.
-13. `revoke` takes the reason `compromised` or `superseded` for every kind of key, and `cessation` for an X.509 intermediate only; a value that the kind does not have is refused. In a CRL entry they are written as `keyCompromise`, `superseded` and `cessationOfOperation`.
+13. `revoke` takes the reason `compromised` or `superseded` for every kind of key, and `cessation` for an X.509 intermediate only; a value that the kind does not have is refused. In a CRL entry they are written as `keyCompromise`, `superseded` and `cessationOfOperation`. A person always revokes a primary on a card that is lost, broken or stolen with `compromised`. `revoke` still takes the `superseded` file of a primary born on a card, and warns of what was measured.
 14. A stolen intermediate is a small event: revoke it and certify a new key with the card of the year. Revoking it needs the card of each root key that issued one of its unexpired certificates; if that card is lost, that root key is revoked, with all it issued.
 
 15. A root key is valid for about three years and each use extends it. The signing card extends its own key: a new OpenPGP self-signature and an X.509 root certificate issued again over the same key and subject. Every ceremony using a card includes this as one more planned, recorded signature. A dead or lost card shows itself by not extending. A person's published primary differs: it is extended only when a new subkey needs it ([record 0008](0008-a-persons-own-key.md), rule 30).
@@ -49,8 +49,11 @@
 - As of 2026-11-13 the cloud key store lists ML-DSA and the cards do not, and the verifiers are not ready: for X.509 there are RFC 9881 and the composite RFC 10073, but Chrome has no plan to add post-quantum certificates to its root store; OpenPGP needs version 6 keys, which `gpg` cannot read; SSH has no standard. Add and overlap already carry a new key, so the process is ready and the formats and the places to hold the key are not (rule 30).
 - A root certificate and an OpenPGP primary last about three years (rule 15) because the cards alternate by year (rule 16): one card signs about every second year, so a life of two years or less would end before the card signs again, and a much longer life would let a dead card stay silent for years (the road "A fixed ten-year root, or no expiry").
 
+- A revocation made in advance carries the date of the birth (rule 13). `gpg` 2.4.9 treats both reasons alike. `sqv` 1.5.0 accepted later signatures again under `superseded`, once the key had a newer self-signature ([measured 2026-12-26](../research/revocation-made-ahead-2026-12-26.md)). Only `compromised` held.
+
 ## What it costs
 
+- A person's card that is only lost is revoked as `compromised`, so verifiers distrust everything that primary signed before too.
 - The holder chooses the overlap length, the target and each early step.
 - A longer overlap costs a ceremony each year.
 - A client's copy of a root certificate ends at most about three years after the last ceremony that client saw. The root list, which lasts 13 months, shows a missed ceremony sooner to every host that reads it; a plain TLS library does not read it.
@@ -80,6 +83,7 @@
 - **One OpenPGP subkey bound under both primaries.** Verifies under either, but rotation needs both cards and a revocation must be made twice.
 - **A designated revoker, each root for the other.** Revocation without the stored signature, but RFC 9580 deprecates it and it widens what one stolen card can do.
 - **One revocation signature, reason chosen at birth.** Simpler, but a wrong guess either believes a thief's backdated signatures or distrusts every release.
+- **`superseded` for a person's card that is lost safely.** It says what happened, but the revocation carries the birth date, and a verifier can accept later signatures again.
 - **A signature made at the event, from the card.** Right reason, but a lost card cannot sign.
 - **No removal authorisation; a lost root removed from each host by hand.** Nothing more to make, but every host's pins need replacing out of band.
 - **Write the signatures into the bundle, encrypted.** Backed up with it, but the bundle is cloned and pushed where a revocation should never be.

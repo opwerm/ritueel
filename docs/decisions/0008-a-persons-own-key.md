@@ -21,7 +21,7 @@
 12. A passkey for an employer's sign-in may live on a person's own day-to-day card.
 13. The openpgp-card store speaks to the card's OpenPGP application through ritueel's own command layer, on the USB transport that atoom's driver gives ([record 0012](0012-key-stores-come-from-atoom.md)); no outside card library is vendored. It holds a person's day-to-day signing and authentication subkeys and the encryption subkey loaded from software. Its evidence is the card's own attestation command (80 FB 01 00 on a YubiKey). The layer must read the supported algorithms of firmware 5.8, write the correct ECDSA fingerprint with PUT DATA, verify the user PIN in each process and send the attestation command. On a card that is set up, the Admin PIN is the sealed one ([record 0003](0003-root-cards.md), rule 15). ritueel owns the layer and the attestation bundle.
 
-14. A lost card is answered by the primary, which revokes the subkey and binds a new one. The primary's own revocation signatures are for the day the primary is lost, and the "superseded" one also ends a replaced primary (rule 23).
+14. A lost card is answered by the primary, which revokes the subkey and binds a new one. The primary's own revocation signatures are for the day the primary is lost, and for a primary on a card that day takes the "compromised" one ([record 0007](0007-changing-and-losing-a-root.md), rule 13). The "superseded" one ends a replaced primary (rule 23).
 15. A replaced subkey is retired by a revocation with the reason "superseded", dated on the day of the switch, or by expiry; "compromised" is for compromise only. Leftover software-only subkey sets are left to expire. What verifiers do with the signatures of a retired subkey is in [a dated research note](../research/openpgp-subkey-retirement-2026-11-10.md).
 16. Changing an identity is a ceremony like any other. A person edits the wanted user IDs: one to add, or an old one to retire. `apply` then makes a new self-certification for the new user ID and gives the old user ID a revocation that says it is no longer valid. The fingerprint and all trust stay. For a person's own key it is in the milestone of a person's key (M3).
 
@@ -31,7 +31,7 @@
 
 19. Stage two starts with one ceremony that births two new primaries on two root cards, one to publish and one as its standby. The adopted primary certifies both, and the published one also certifies the standby. Only after that are new daily keys made under the published primary, on new day-to-day cards. The encryption subkey is a new one too, with a backup of its own (rule 10); the present one is not taken over. The old cards are kept and never wiped, and they still read the old mail.
 20. Each new primary carries the user IDs that the root file lists for its key (`user_ids`), and the first of them is its primary user ID.
-21. The person's active primary is the published key. The standby binds no daily key and is not published.
+21. The person's active primary is the published key. The standby binds no daily key and is not published. It is in the active state of [record 0007](0007-changing-and-losing-a-root.md), rule 3, and is not the person's active primary until it takes over (rule 31).
 22. The adopted primary's certification of each new primary is inside the new public certificate and also in a file of its own under `vouches/` ([record 0007](0007-changing-and-losing-a-root.md), rule 7).
 23. The overlap of this change is six months, written as the wanted end date ([record 0007](0007-changing-and-losing-a-root.md), rule 5); ritueel does not fill it in. Then the adopted primary ends by publishing its "superseded" revocation, made long before, and not by expiry. It retires only when rule 8 of record 0007 is met.
 24. The birth ceremony of rule 19 runs on the holder's workstation, once. This is an exception to [record 0005](0005-a-ceremony-and-where-it-runs.md), rule 22, for this ceremony only: the adopted key can be copied, and it signs there. No real root card is used before a rehearsal with two rehearsal cards has passed.
@@ -41,11 +41,17 @@
 28. The encryption key under the published primary is a new one (rule 19), so the person raises `encryption_generation`. A backup that was made under an earlier primary is never finished or loaded.
 29. A ceremony that binds a subkey under the published primary adds to that primary's certificate only. It copies every other file of the trust set unchanged.
 30. Unlike rule 7, a published primary is extended only when a new subkey needs it.
+31. When the published primary is lost, broken or stolen, the standby takes over. `revoke` adds the revocation made at birth to the published primary's certificate, with no card. The revoked certificate and every vouch file stay in every later set.
+32. The published primary is the one that the first birth made to publish. When the published primary is revoked, the unrevoked standby that it certified becomes the published primary. No file of a key is rewritten for that.
+33. After a takeover, daily keys are bound under the new published primary as after the birth: new keys, new delegation names, a new day-to-day card. The encryption key is a new one too, with a higher `encryption_generation`. Rules 26 to 29 then read "the adopted primary" as "any earlier primary".
+34. When the published primary has no standby, after a takeover or after the standby is revoked, one ceremony births a new standby on a root card. The published primary certifies it, and the adopted primary must certify it too while the adopted primary is not revoked. Its revocation signatures are made as at the first birth. The ceremony runs on the holder's workstation, an exception to [record 0005](0005-a-ceremony-and-where-it-runs.md), rule 22, like rule 24. A standby that is not revoked is never replaced. Until the ceremony, `status` says that a standby is due.
+35. The holder of a revoked primary publishes its certificate with the revocation, and the certificate of the new published primary.
 
 ## Why
 
 - The new primaries are born and vouched for before the new daily keys (rule 19), so no new daily key hangs from a primary that is about to end.
 - After the birth one primary binds (rules 25 to 29), so no new key hangs from the ending one, and the old cards keep what they hold.
+- The standby is born with the published primary, so a loss needs no birth on the day (rules 31 to 33). `revoke` needs no card and no wanted file, so it acts at once, and a new standby restores the cover (rule 34).
 - A person is the smallest case of the root ritual, so it shares the engine and comes first. A card cannot be copied and has no backup, so the primary stays in a file and the cards hold subkeys that the primary can replace. Adoption keeps the history that contacts have certified under the person's own name. The profiles are in the [personal OpenPGP reference](/reference/personal-openpgp/) and the wanted files in the [bundle page](/reference/bundle/); the card layouts are in the [cards reference](/reference/cards/).
 - The encryption subkey is X25519 (rule 10) because it is the default of GnuPG (since 2.3) and of Sequoia `sq`, the OpenPGP applet of a YubiKey holds it for decryption, and RFC 9580 makes X25519 mandatory to implement, while ECDH on P-384 is optional (RFC 6637, RFC 9580). The sender can be anyone with any mail tool, so the curve that the standard makes mandatory is the safer one.
 - An adopted primary may be Ed25519 as well as RSA-4096 (rule 5) because Ed25519 is the GnuPG default since 2.3.0 and many keys of 2021 to 2026 are Ed25519; every `gpg` since 2.1 reads it, and the standards do not object to an existing key.
@@ -59,6 +65,10 @@
 - A lost old card cannot be replaced under the adopted primary: its replacement is a new card under the published one. To revoke the lost card's subkeys, the file of the adopted primary is opened once more.
 - A request made for the adopted primary is made again for the published one, under a new delegation name.
 - A published primary that needs no new subkey is not extended, and its end comes closer.
+- After a takeover, nothing is bound under the new published primary until a new day-to-day card is at hand.
+- A new standby needs a third root card, and opens the adopted key once more on a networked computer while that key is not revoked.
+- Until the new standby is born, the new published primary has no successor.
+- Whoever holds the revoked certificate has to be given the new one.
 - During the birth ceremony the adopted key is open on a networked computer. A program that controls the workstation then could copy it, and could sign with it until it ends (rule 24).
 - The encryption subkey exists outside the card.
 - ritueel owns the command layer for the card's OpenPGP application and the attestation bundle, and keeps both.
@@ -78,6 +88,10 @@
 - **Write to an old card after the birth.** Fewer cards to buy, but new daily keys would replace keys that are still in use.
 - **Leave the subkeys of a lost old card valid.** The old key file stays closed, but only the card's PIN protects the subkeys until they expire.
 - **Carry a request for the adopted primary over.** No new key is made elsewhere, but its back-signature names the adopted primary and binds under no other.
+- **Bind the same daily keys again under the standby.** No new card is needed, but one key would sit under a revoked and a live primary, and keys already on a card would need new code.
+- **A takeover as a line in a wanted file.** One way for every change, but it waits for a valid wanted state while a stolen key lives.
+- **No new standby.** Nothing more to build, but the next loss of a primary has no successor.
+- **A new standby that only the published primary certifies.** The adopted key stays closed, but people lose the path they already trust, and the standby has one vouch only.
 - **A separate tool for personal keys.** Each tool is smaller, but the ceremony, the ceremony records and the checks are written twice.
 - **A release identity for a person.** It is a name that outlives the person, but a person's key is certified by contacts under their own name.
 - **A day-to-day subkey in a PIV slot.** One applet serves every key, but gpg reads the OpenPGP applet, so the key would not be usable day-to-day.
@@ -103,8 +117,8 @@
 ## Not yet proven or only proposed
 
 - **Not yet proven.** That ritueel's own layer for the card's OpenPGP application (rule 13) handles a missed touch on an authentication, and the fixed touch setting, on a real card with firmware 5.8, on the transport that atoom's driver gives. Making, using and attesting signing, authentication and encryption keys worked there on a rehearsal card on 2026-12-24. On 2026-12-25 the layer changed both factory PINs there, and `apply` made and bound a signing and an authentication key with touch off, and with touch on. The same day a touch worked for a decipher, and the layer loaded an X25519 key ([the measurements](../research/yubikey-openpgp-touch-and-x25519-load-2026-12-25.md)). Later that day `apply` made an encryption key and loaded it there ([the measurements](../research/encryption-key-on-a-card-2026-12-25.md)) ([#18](https://github.com/truvity/ritueel/issues/18)).
-- **Not yet proven.** Stage two (rules 19 to 30) is not built (M3, after the card proofs): each new primary is born in the personal bundle's row of its root card, and both are keys of the person's one OpenPGP root ([record 0001](0001-what-ritueel-is.md), rule 29) ([#204](https://github.com/truvity/ritueel/issues/204)).
-- **Proposed.** Which state of [record 0007](0007-changing-and-losing-a-root.md), rule 3, the standby of rule 21 has is open ([#204](https://github.com/truvity/ritueel/issues/204)).
+- **Not yet proven.** Stage two (rules 19 to 35) is not built (M3, after the card proofs): each new primary is born in the personal bundle's row of its root card, and both are keys of the person's one OpenPGP root ([record 0001](0001-what-ritueel-is.md), rule 29) ([#204](https://github.com/truvity/ritueel/issues/204)).
+- **Proposed.** The "superseded" revocation of rule 23 is made fresh at the retirement, when the adopted key is at hand, and the one of the adoption day is not used ([#204](https://github.com/truvity/ritueel/issues/204)).
 - **Not yet proven.** That the encryption subkey of rule 10 is X25519: one test with mail tools of correspondents, and a decryption by GnuPG with a real touch. `apply` loaded such a key onto a rehearsal card, and GnuPG 2.4.8 decrypted through it with touch off ([measured 2026-12-25](../research/encryption-key-on-a-card-2026-12-25.md)) ([#18](https://github.com/truvity/ritueel/issues/18)).
 - **Proposed.** The plan certifies the new user ID, makes it primary and revokes the old one (rule 16); non-ASCII characters show as U+XXXX; the list of next steps ends with publishing ([#18](https://github.com/truvity/ritueel/issues/18)).
 - **Proposed.** Who owns the user IDs of the adopted key and when a later change of them is applied: once for the root, or for each primary; and how an old user ID is marked to retire in the wanted file. The first user IDs of the new primaries are wanted for each key (rule 20) ([#18](https://github.com/truvity/ritueel/issues/18)).
