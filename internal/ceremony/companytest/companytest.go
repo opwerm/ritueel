@@ -65,6 +65,9 @@ type Bundle struct {
 	Ceremonies []*Ceremony
 	// NoRecovery leaves the backup recovery keys out of the next birth.
 	NoRecovery bool
+	// HalfBorn are the keys that the next birth deletes first, by label. A key with no digest has no line in the
+	// journal of births; its delete writes the lines that stand before those of the new keys.
+	HalfBorn map[string]*files.CompanyHalfBorn
 }
 
 // New makes an empty bundle and turns the switch of the keys on root cards on until the test ends.
@@ -212,6 +215,20 @@ func (b *Bundle) Birth(first, second string) *Ceremony {
 	signers := map[ceremony.CompanyKey]crypto.Signer{}
 	var births []byte
 	pins, prints := map[string]string{}, map[string]string{}
+	for _, l := range labels {
+		h := b.HalfBorn[l]
+		if h == nil {
+			continue
+		}
+		slots := files.RootCardSlots(Row)
+		for j, k := range []*files.HalfBornKey{h.X509Root, h.OpenPGPPrimary, h.BackupRecovery} {
+			if k == nil || k.PublicKeySHA256 == "" {
+				continue
+			}
+			births = append(append(births, b.canonical(&files.BirthLine{At: stamp, Label: l, Purpose: files.PurposeHalfBornDeleted,
+				Store: files.StorePIV, Place: serials[l] + "/" + slots[[]int{0, 1, 3}[j]], PublicKeySHA256: k.PublicKeySHA256})...), '\n')
+		}
+	}
 	for i, l := range labels {
 		in.Serials[l] = new(big.Int).Lsh(big.NewInt(int64(i)+5), 100) // a serial has 64 bits or more
 		purposes := []string{port.PurposeX509Root, port.PurposeOpenPGPPrimary}
@@ -314,6 +331,16 @@ func (b *Bundle) Birth(first, second string) *Ceremony {
 			CardSteps: files.StepsOfCompanyKey(0, !b.NoRecovery)}
 		if !b.NoRecovery {
 			k.Slots.BackupRecovery = slots[3]
+		}
+		if h := b.HalfBorn[l]; h != nil {
+			k.HalfBorn = h
+			n := 0
+			for _, x := range []*files.HalfBornKey{h.X509Root, h.OpenPGPPrimary, h.BackupRecovery} {
+				if x != nil {
+					n++
+				}
+			}
+			k.CardSteps = files.StepsOfCompanyKey(n, !b.NoRecovery)
 		}
 		request, answer, err := files.CardSecretsRequestPaths("card-secrets-" + cards[l])
 		b.check(err)

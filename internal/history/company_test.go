@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"ritueel.id/ritueel/internal/canonjson"
 	"ritueel.id/ritueel/internal/ceremony/companytest"
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/fsx"
@@ -384,6 +385,152 @@ func TestRevocationMaterialInTheBundleIsFound(t *testing.T) {
 	if len(want) != 6 {
 		t.Fatalf("%d files apart", len(want))
 	}
+	coWant(t, b, want...)
+}
+
+// halfBornBirth is a birth that first deletes three keys for the label A: two that the plan names by digest, and one
+// that it does not.
+func halfBornBirth(b *companytest.Bundle) *companytest.Ceremony {
+	key := func(digest string) *files.HalfBornKey {
+		return &files.HalfBornKey{Ceremony: "20261101T100000Z-apply", Label: "C", PublicKeySHA256: digest}
+	}
+	b.HalfBorn = map[string]*files.CompanyHalfBorn{"A": {
+		X509Root: key(files.Digest([]byte("x"))), OpenPGPPrimary: key(files.Digest([]byte("o"))), BackupRecovery: key(""),
+	}}
+	return b.Birth("A", "B")
+}
+
+// The lines of the deletes are not keys that the birth made: each is held to half_born of the plan.
+func TestTheDeletesOfACompanyBirthAreHeldToItsPlan(t *testing.T) {
+	b := companytest.New(t)
+	halfBornBirth(b)
+	coClean(t, b)
+
+	const unlisted = "a line of a delete that the plan does not list"
+	const gone = "no line for the delete of a key of A that the plan lists"
+	edit := func(change func(line string) string) func(*companytest.Bundle, *companytest.Ceremony) {
+		return func(b *companytest.Bundle, c *companytest.Ceremony) {
+			path, first := c.Path(files.BirthsFile), true
+			var out strings.Builder
+			for l := range strings.Lines(string(b.Files[path])) {
+				if first {
+					l, first = change(l), false
+				}
+				out.WriteString(l)
+			}
+			b.Files[path] = []byte(out.String())
+		}
+	}
+	replace := func(old, with string) func(*companytest.Bundle, *companytest.Ceremony) {
+		return edit(func(l string) string { return strings.Replace(l, old, with, 1) })
+	}
+	for name, c := range map[string]struct {
+		change func(*companytest.Bundle, *companytest.Ceremony)
+		want   []string
+	}{
+		"a line twice":        {edit(func(l string) string { return l + l }), []string{unlisted}},
+		"a line is not there": {edit(func(string) string { return "" }), []string{gone}},
+		"another digest":      {replace(files.Digest([]byte("x")), files.Digest([]byte("y"))), []string{unlisted, gone}},
+		"another slot":        {replace("1234567/"+files.RootCardSlots(companytest.Row)[0], "1234567/"+files.RootCardSlots(companytest.Row)[2]), []string{unlisted, gone}},
+		"another label":       {replace(`"label":"A"`, `"label":"B"`), []string{unlisted, gone}},
+		"another store":       {replace(`"store":"piv"`, `"store":"openpgp"`), []string{unlisted, gone}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := companytest.New(t)
+			c.change(b, halfBornBirth(b))
+			coWant(t, b, c.want...)
+		})
+	}
+}
+
+// coRenew adds a completed apply that lists a root list of the keys of the birth, of the trust number given.
+func coRenew(b *companytest.Bundle, birth *companytest.Ceremony, number int) {
+	last := b.Write()
+	c := &companytest.Ceremony{Folder: "20261201T100000Z-apply"}
+	sequence := int64(number)
+	c.Record = &files.Record{Version: 1, Ceremony: c.Folder, Command: files.CommandApply, Outcome: files.OutcomeCompleted,
+		TrustSequence: sequence, Wanted: []files.FileRef{{Path: "ritueel.yaml"}}}
+	for _, n := range []string{"root-list.json", "root-list.jws", "ca-bundle.pem", "keyring.gpg"} {
+		data := string(b.Files[b.SetDir(birth)+"/"+n])
+		if n == "root-list.json" {
+			data = strings.Replace(data, fmt.Sprintf(`"sequence":%d`, birth.Sequence), fmt.Sprintf(`"sequence":%d`, number), 1)
+			data = strings.Replace(data, "{", `{"last_record_sha256":"`+last+`",`, 1)
+		}
+		p := fmt.Sprintf("trust/%d-aaaaaaaa/%s", number, n)
+		b.Files[p] = []byte(data)
+		c.Record.Artifacts = append(c.Record.Artifacts, files.FileRef{Path: p})
+	}
+	plan, err := canonjson.Marshal(&files.Plan{Version: 1, Ceremony: c.Folder, Command: files.CommandApply, TrustSequence: &sequence, LastRecordSHA256: last})
+	if err != nil {
+		panic(err)
+	}
+	b.Files[c.Path(files.PlanFile)] = plan
+	b.Files[c.Path(files.TranscriptFile)] = []byte("t")
+	b.Files[c.Path("wanted/ritueel.yaml")] = b.Files["ritueel.yaml"]
+	b.Ceremonies = append(b.Ceremonies, c)
+	b.Write()
+}
+
+// coState is the State of the bundle, whose report must be clean.
+func coState(t *testing.T, b *companytest.Bundle) *history.State {
+	t.Helper()
+	fsys, err := fsx.OpenFS(b.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = fsys.Close() }()
+	in, err := history.Inspect(context.Background(), fsys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if in.State == nil {
+		t.Fatalf("no state: %v\n%s", in.OrderErr, coReport(t, b))
+	}
+	return in.State
+}
+
+// The set of a closed birth is not trust: its keys are no returns and it is not the last trusted list. Its number
+// stays taken.
+func TestTheSetOfAClosedCompanyBirthIsNotTrust(t *testing.T) {
+	bundle := func(t *testing.T) (*companytest.Bundle, *companytest.Ceremony) {
+		b := companytest.New(t)
+		good := b.Birth("A", "B")
+		b.Close(b.Birth("C", "D"), coPrefix("trust/", "roots/", "sealed/"))
+		return b, good
+	}
+	state := func(t *testing.T, b *companytest.Bundle, lists int, last string) {
+		t.Helper()
+		st := coState(t, b)
+		if len(st.Lists) != lists || st.Newest == nil || st.NewestListed == nil || st.Newest.Name != last || st.NewestListed.Name != last {
+			t.Fatalf("lists %d, newest %+v, newest listed %+v, want %d and %s", len(st.Lists), st.Newest, st.NewestListed, lists, last)
+		}
+	}
+	b, good := bundle(t)
+	state(t, b, 1, strings.TrimPrefix(b.SetDir(good), "trust/"))
+	coRenew(b, good, 3)
+	coClean(t, b)
+	state(t, b, 2, "3-aaaaaaaa")
+
+	taken, first := bundle(t)
+	coRenew(taken, first, 2)
+	coWant(t, taken, "trust-sequence trust/2-aaaaaaaa: the number in its name, 2, is not higher than 2")
+}
+
+// The names of a closed birth are known from its root.json, and every folder of a label is looked in.
+func TestRevocationMaterialOfAClosedCompanyBirthIsFound(t *testing.T) {
+	b := companytest.New(t)
+	good := b.Birth("A", "B")
+	closed := b.Birth("C", "D")
+	b.Close(closed, coPrefix("trust/", "roots/", "sealed/"))
+	var want []string
+	put := func(dir string, outside map[string][]byte, pin string) {
+		name := pin + ".removal.jws"
+		b.Files[dir+name] = outside[name]
+		want = append(want, "file-unlisted "+dir+name+": it is revocation material")
+	}
+	put("roots/C/attestation/", closed.Outside, b.Root("C").X509SPKISHA256)
+	put("roots/D/", good.Outside, b.Root("A").X509SPKISHA256)
+	put("roots/B/attestation/", good.Outside, b.Root("B").X509SPKISHA256)
 	coWant(t, b, want...)
 }
 

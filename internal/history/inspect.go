@@ -53,7 +53,8 @@ type State struct {
 	Records int
 	// End is the digest of the one end of the hash chain, "" when there is no record.
 	End string
-	// Lists is every root list of the bundle, in the order of the hash chain, the newest last, in
+	// Lists is every root list of the bundle but that of the set of a closed company's birth, which
+	// is not trust (its number stays taken), in the order of the hash chain, the newest last, in
 	// the form that [FindReturns] takes. Name is the folder name of the set (without "trust/"). A
 	// list in it is never Unreadable. A label is as the walk kept it: it may be cut short, and it
 	// may hold control characters or an escape sequence, so a caller shows it only through the

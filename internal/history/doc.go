@@ -146,7 +146,8 @@
 //   - [State.NewestListed] is the last set of [State.Lists] that a record lists, a closing record
 //     too, with its trust number and a copy of its root list. It is taken from the order of the
 //     chain of records, and is nil when no record lists a set. It differs from [State.Newest] when
-//     an unfinished ceremony left a set with a higher number.
+//     an unfinished ceremony left a set with a higher number. The set of a closed company's birth is
+//     in neither, and not in [State.Lists]: it is not trust.
 //
 // A name with no trust number (a name that begins 0- too) gives no State for a bundle where one of
 // these sets carries it: [Inspection.OrderErr] says so, and the report is the same as for [Check].

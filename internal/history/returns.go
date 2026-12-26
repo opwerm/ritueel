@@ -412,6 +412,9 @@ func (ck *checker) placeLists() (all []placing, placed, floating []setList, mult
 	// ceremony record keeps the places that its root lists claim.
 	noChain := len(ck.recs) > 0 && len(ck.onChain) == 0
 	for _, l := range ck.rootLists {
+		if ck.deadSets[l.set] {
+			continue // the list of a closed company's birth is not trust
+		}
 		var ps []placing
 		if !noChain {
 			ps = ck.placingsOf(l)
