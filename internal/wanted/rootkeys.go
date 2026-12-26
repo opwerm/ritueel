@@ -166,7 +166,7 @@ func (m *mapping) keyEntry(e *yaml.Node, at string) (Key, error) {
 	if k.Label, err = km.str("label"); err != nil {
 		return Key{}, err
 	}
-	if len(k.Label) != 1 || k.Label[0] < 'A' || k.Label[0] > 'Z' {
+	if !isKeyLabel(k.Label) {
 		return Key{}, km.fail("label", at+".label is one letter from A to Z")
 	}
 	role, err := km.str("role")
@@ -206,6 +206,9 @@ func (m *mapping) keyEntry(e *yaml.Node, at string) (Key, error) {
 	}
 	return k, nil
 }
+
+// isKeyLabel reports whether s is the label of a key: one letter from A to Z.
+func isKeyLabel(s string) bool { return len(s) == 1 && s[0] >= 'A' && s[0] <= 'Z' }
 
 // adopted reads the members of a key of the role adopted: its fingerprint and the day it expires.
 func (km *mapping) adopted(k *Key, at string) error {

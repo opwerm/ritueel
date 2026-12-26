@@ -166,6 +166,7 @@ func TestTheTablesAreComplete(t *testing.T) {
 	for name, table := range map[string][]member{
 		"settings": settingsMembers, "person": personMembers, "policy": policyMembers, "keyring": keyringMembers,
 		"aws_kms": awsKMSMembers, "delegation": delegationMembers, "root": rootMembers,
+		"company settings": companySettingsMembers, "company key": companyKeyMembers,
 	} {
 		if len(table) == 0 {
 			t.Errorf("the table %s is empty: a check that finds nothing fails", name)
@@ -189,6 +190,14 @@ func TestTheTablesAreComplete(t *testing.T) {
 		if !slices.Contains(rootKindEnum, string(rootKindOf(typ))) {
 			t.Errorf("the type %s needs the kind %s, which no root file can have", typ, rootKindOf(typ))
 		}
+	}
+	// With the switch on, ritueel.yaml holds two members more, and a key of a company has a label and a card.
+	more := slices.DeleteFunc(names(companySettingsMembers), func(n string) bool { return slices.Contains(names(settingsMembers), n) })
+	if !slices.Equal(more, []string{"backup_recovery", "root_keys"}) || !slices.Equal(requiredOf(companySettingsMembers), requiredOf(settingsMembers)) {
+		t.Errorf("the company settings add %v", more)
+	}
+	if !slices.Equal(names(companyKeyMembers), []string{"card", "label"}) || !slices.Equal(requiredOf(companyKeyMembers), []string{"card", "label"}) {
+		t.Errorf("the members of a company key %v", names(companyKeyMembers))
 	}
 	// The members of a root file, with version and kind required.
 	if !slices.Equal(names(rootMembers), []string{"encryption", "encryption_generation", "keys", "kind", "revocation_reasons", "test", "version"}) || !slices.Equal(requiredOf(rootMembers), []string{"kind", "version"}) {

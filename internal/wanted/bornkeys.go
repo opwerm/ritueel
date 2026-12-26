@@ -214,7 +214,7 @@ func checkBornKeys(root *Root, person *Person, further []UserID, cards []*Card) 
 		}
 		at := fmt.Sprintf("keys[%d]", i+1)
 		fail := func(msg string) error { return errorf(root.File.Path, k.line, at+msg) }
-		if why := bornCardProblem(root.Test, k.Card, cards); why != "" {
+		if why, _ := bornCardProblem(root.Test, k.Card, "a key of a person", cards); why != "" {
 			return fail(".card: " + why)
 		}
 		for j, address := range k.userIDs[:k.nUserIDs] {
@@ -243,27 +243,28 @@ func checkBornKeys(root *Root, person *Person, further []UserID, cards []*Card) 
 	return nil
 }
 
-// bornCardProblem is what is wrong with the card of a key that is born on it, or "" when nothing is.
-func bornCardProblem(test bool, name string, cards []*Card) string {
+// bornCardProblem is what is wrong with the card of a key that is born on it, and what to do about it; both are ""
+// when nothing is wrong. whose names the key in the refusal of a card of another kind than root.
+func bornCardProblem(test bool, name, whose string, cards []*Card) (why, todo string) {
 	i := slices.IndexFunc(cards, func(c *Card) bool { return c.Name == name })
 	if i < 0 {
-		return "the card " + name + " has no card file in " + CardsDir
+		return "the card " + name + " has no card file in " + CardsDir, "add " + cardPath(name) + " or name another card"
 	}
 	c := cards[i]
 	switch {
 	case test && c.Kind != CardRehearsal:
-		return "the card " + name + " is of the kind " + string(c.Kind) + ": a test key (test: true) is born on a rehearsal card only"
+		return "the card " + name + " is of the kind " + string(c.Kind) + ": a test key (test: true) is born on a rehearsal card only", "name a rehearsal card"
 	case !test && c.Kind != CardRoot:
-		return "the card " + name + " is of the kind " + string(c.Kind) + ": a key of a person is born on a card of the kind root"
+		return "the card " + name + " is of the kind " + string(c.Kind) + ": " + whose + " is born on a card of the kind root", "name a root card"
 	case !slices.Contains(c.Applications, AppPIV):
-		return "the card " + name + " does not list the application piv"
+		return "the card " + name + " does not list the application piv", "add piv to applications in " + cardPath(name)
 	case len(c.OtherRows) >= MaxOtherRows:
-		return "the card " + name + " declares every row in " + otherRowsMember + ", so no row is free for this bundle"
+		return "the card " + name + " declares every row in " + otherRowsMember + ", so no row is free for this bundle", "correct " + cardPath(name) + " or name another card"
 	}
 	for _, o := range cards {
 		if o.Name != name && o.SerialKey() == c.SerialKey() {
-			return "the card " + name + " has the serial of the card " + o.Name + ": one card is listed once"
+			return "the card " + name + " has the serial of the card " + o.Name + ": one card is listed once", "keep one of " + cardPath(name) + " and " + cardPath(o.Name)
 		}
 	}
-	return ""
+	return "", ""
 }

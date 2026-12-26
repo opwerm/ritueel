@@ -157,14 +157,19 @@ func checkSubkeys(root *Root, delegations []*Delegation, cards []*Card) error {
 }
 
 // CheckCompanyRoots refuses, in a bundle that is not personal, the members of a root file that are a person's:
-// the keys and the encryption switch of an OpenPGP root. The revocation reasons are no person's alone.
+// the keys and the encryption switch of an OpenPGP root. The revocation reasons are no person's alone. With
+// [readCardBornKeys] on, the refusal also says where a company writes its keys.
 func CheckCompanyRoots(roots []*Root) error {
 	for _, r := range roots {
 		if !r.Valid() {
 			return errorf(RootsDir, 0, "a root file was not made by the reader")
 		}
 		if len(r.keys) > 0 || r.encryptionS {
-			return errorf(r.File.Path, 0, "the members keys and encryption are for the OpenPGP root of a personal bundle (kind: personal in ritueel.yaml) only")
+			msg := "the members keys and encryption are for the OpenPGP root of a personal bundle (kind: personal in ritueel.yaml) only"
+			if readCardBornKeys {
+				msg += "; remove them: a company writes its keys once, in " + SettingsPath + ", member " + settingsRootKeys
+			}
+			return errorf(r.File.Path, 0, msg)
 		}
 	}
 	return nil
