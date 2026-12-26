@@ -57,9 +57,11 @@ func TestARecordIsAMainKeyBirthByItsWordAndItsFiles(t *testing.T) {
 		files   []files.FileRef
 		want    Kind
 	}{
-		"both":                 {[]map[string]any{made("B"), made("C")}, born, KindBirth},
-		"the files, no word":   {nil, born, KindOther},
-		"the files, one word":  {[]map[string]any{made("B")}, born, KindOther},
+		"both":                {[]map[string]any{made("B"), made("C")}, born, KindBirth},
+		"the files, no word":  {nil, born, KindOther},
+		"the files, one word": {[]map[string]any{made("B")}, born, KindOther},
+		"one key": {[]map[string]any{made("B")},
+			[]files.FileRef{{Path: "roots/B/root.json"}, {Path: "trust/2-3fa9c1d2/vouches/openpgp-B-by-A.pgp"}}, KindOther},
 		"the word of two more": {[]map[string]any{made("D"), made("E")}, born, KindOther},
 		"the word, no files":   {[]map[string]any{made("B"), made("C")}, nil, KindOther},
 	} {

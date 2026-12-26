@@ -134,7 +134,7 @@ func kindOfChanges(rec *files.Record) Kind {
 	case changes[0].Change == files.ChangeRevokeSubkey:
 		return KindRevocation
 	case changes[0].Change == files.ChangeMakeMainKey:
-		if _, ok := files.MainKeyLabels(rec.Applied); ok {
+		if labels, ok := files.MainKeyLabels(rec.Applied); ok && len(labels) == 2 {
 			return KindBirth
 		}
 		return KindOther
@@ -174,6 +174,9 @@ func closedBirth(fsys fsx.FS, rec *files.Record) (*files.MainKeyBirthPlan, error
 	plan, err := planAt(fsys, rec.Closes.Ceremony, attempt.PlanSHA256, words)
 	if err != nil {
 		return nil, fault(StageFiles, err, "%s", words)
+	}
+	if b := plan.MainKeyBirth; b != nil && len(b.Keys) == 1 {
+		return nil, fault(StageFiles, nil, "the closed attempt history/%s: %s", rec.Closes.Ceremony, files.OneKeyBirthNotBuilt)
 	}
 	return plan.MainKeyBirth, nil
 }
@@ -352,7 +355,11 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 			return nil, err
 		}
 		f.ran = append(f.ran, ranCeremony{folder: c.Folder, rec: rec})
-		if _, birth := files.MainKeyLabels(rec.Applied); birth {
+		labels, birth := files.MainKeyLabels(rec.Applied)
+		if birth && len(labels) == 1 {
+			return nil, fault(StageFiles, nil, "the ceremony history/%s: %s", c.Folder, files.OneKeyBirthNotBuilt)
+		}
+		if birth && len(labels) == 2 {
 			f.HalfBorn = nil // a finished birth settles the closed ones before it
 			for i := range f.Closed {
 				f.Closed[i].Settled = f.Closed[i].Settled || f.Closed[i].Birth

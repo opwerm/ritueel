@@ -72,8 +72,8 @@ type mainKeyPlanDoc struct {
 // BearsMainKeys reports whether the plan is the birth of the new main keys: it holds the member main_key_birth.
 func (p *PlanOut) BearsMainKeys() bool { return p != nil && p.MainKeyBirth != nil }
 
-// mainKeySignatures are the signatures of a birth at the time t, in the order of the run: for the published key and then the standby its
-// self-signatures and its revocations; then the published key certifies the standby; then the adopted key certifies both.
+// mainKeySignatures are the signatures of a birth at the time t, in the order of the run: for each new key its self-signatures and its
+// revocations; then the published key certifies the standby; then the adopted key, when it certifies, each new key.
 func mainKeySignatures(b *files.MainKeyBirthPlan, t time.Time) ([]MainKeySignature, error) {
 	end, err := pki.AddMonths(t, mainKeyMonths)
 	if err != nil {
@@ -101,9 +101,15 @@ func mainKeySignatures(b *files.MainKeyBirthPlan, t time.Time) ([]MainKeySignatu
 			add(kindOpenPGPVouch, userIDWord(k.Label, i+1), by, "", sigTypeVouch, timeText(certEnd))
 		}
 	}
-	vouch(b.Keys[0].Label, b.Keys[1])
-	for _, k := range b.Keys {
-		vouch(b.Adopted.Label, k)
+	if b.Certifier != nil {
+		vouch(b.Certifier.Label, b.Keys[0])
+	} else {
+		vouch(b.Keys[0].Label, b.Keys[1])
+	}
+	if b.Adopted != nil {
+		for _, k := range b.Keys {
+			vouch(b.Adopted.Label, k)
+		}
 	}
 	return out, nil
 }
@@ -126,6 +132,10 @@ func mainKeyTouches(b *files.MainKeyBirthPlan, sigs []MainKeySignature) int64 {
 		steps, signatures := cardTouches(k, sigs)
 		n += steps + signatures
 	}
+	if c := b.Certifier; c != nil { // the card of the certifier signs, and changes nothing
+		_, signatures := cardTouches(files.MainKeyPlan{Label: c.Label}, sigs)
+		n += signatures
+	}
 	return int64(n)
 }
 
@@ -139,10 +149,15 @@ func mainKeyWrites(b *files.MainKeyBirthPlan, sequence int64) (writes, revocatio
 			revocations = append(revocations, "<fingerprint of "+k.Label+">."+r+".asc")
 		}
 	}
-	for _, label := range []string{b.Adopted.Label, b.Keys[0].Label, b.Keys[1].Label} {
+	// a birth of one key writes the certificate of the new key only; the others stay as they are
+	certificates := []string{b.Keys[0].Label}
+	if len(b.Keys) == 2 {
+		certificates = []string{b.Adopted.Label, b.Keys[0].Label, b.Keys[1].Label}
+	}
+	for _, label := range certificates {
 		writes = append(writes, set+"<fingerprint of "+label+">.pgp", set+"<fingerprint of "+label+">.asc")
 	}
-	for _, v := range [][2]string{{b.Keys[0].Label, b.Adopted.Label}, {b.Keys[1].Label, b.Adopted.Label}, {b.Keys[1].Label, b.Keys[0].Label}} {
+	for _, v := range b.VouchPairs() {
 		writes = append(writes, set+"vouches/openpgp-"+v[0]+"-by-"+v[1]+".pgp")
 	}
 	return writes, revocations
@@ -241,7 +256,7 @@ func (d *mainKeyPlanDoc) check() (*PlanOut, error) {
 	switch {
 	case d.Version != files.FormatVersion || d.Command != files.CommandApply:
 		return nil, errors.New("version or command")
-	case d.Ritueel == nil || b == nil || len(b.Keys) != 2:
+	case d.Ritueel == nil || b == nil || len(b.Keys) < 1 || len(b.Keys) > 2:
 		return nil, errors.New("a member is missing")
 	case d.MadeAt != d.CeremonyTime:
 		return nil, errors.New("made_at and ceremony_time are not one instant")
@@ -269,7 +284,7 @@ func (d *mainKeyPlanDoc) check() (*PlanOut, error) {
 	}
 	for i, k := range b.Keys {
 		if len(d.Applies) != len(b.Keys) || d.Applies[i] != (Change{Change: files.ChangeMakeMainKey, Object: rootName + "/" + k.Label}) {
-			return nil, errors.New("applies is not the birth of the two keys")
+			return nil, errors.New("applies is not the birth of the keys")
 		}
 	}
 	sigs, err := mainKeySignatures(b, t)
@@ -305,15 +320,45 @@ func (d *mainKeyPlanDoc) check() (*PlanOut, error) {
 // checkMainKeyBirth judges the members of main_key_birth at the ceremony time t, writes and revocation_files apart. Its error starts with the member.
 func checkMainKeyBirth(b *files.MainKeyBirthPlan, t time.Time) error {
 	label := func(s string) bool { return len(s) == 1 && s[0] >= 'A' && s[0] <= 'Z' }
-	if !label(b.Adopted.Label) || len(b.Adopted.Fingerprint) != 40 || strings.Trim(b.Adopted.Fingerprint, "0123456789abcdef") != "" {
-		return errors.New("adopted is not a label and a fingerprint")
+	fingerprint := func(s string) bool { return len(s) == 40 && strings.Trim(s, "0123456789abcdef") == "" }
+	one := len(b.Keys) == 1
+	switch {
+	case len(b.Keys) < 1 || len(b.Keys) > 2:
+		return errors.New("keys are not one key or two")
+	case one && b.Certifier == nil:
+		return errors.New("certifier is missing: a birth of one key is certified by the published key")
+	case !one && b.Certifier != nil:
+		return errors.New("certifier is only in a birth of one key")
+	case !one && b.Adopted == nil:
+		return errors.New("adopted is missing")
 	}
-	if b.Adopted.Ends != "" {
-		if end, err := planTime(b.Adopted.Ends); err != nil || !end.After(t) {
-			return errors.New("adopted.ends is not a time after the ceremony")
+	adopted, certifier := files.MainKeyAdopted{}, files.MainKeyCertifier{}
+	if b.Adopted != nil {
+		adopted = *b.Adopted
+		if !label(adopted.Label) || !fingerprint(adopted.Fingerprint) {
+			return errors.New("adopted is not a label and a fingerprint")
+		}
+		if adopted.Ends != "" {
+			if end, err := planTime(adopted.Ends); err != nil || !end.After(t) {
+				return errors.New("adopted.ends is not a time after the ceremony")
+			}
 		}
 	}
-	if day, err := time.Parse(time.DateOnly, b.OverlapUntil); err != nil || !day.After(t) {
+	if one {
+		certifier = *b.Certifier
+		slots := files.RootCardSlots(certifier.Row)
+		switch {
+		case !label(certifier.Label) || !fingerprint(certifier.Fingerprint) || certifier.Label == adopted.Label || certifier.Fingerprint == adopted.Fingerprint:
+			return errors.New("certifier is not another key than the adopted one, with a label and a fingerprint")
+		case wanted.ValidName(certifier.Card) != nil || certifier.Serial == "" || wanted.SerialKey(certifier.Serial) != certifier.Serial:
+			return errors.New("certifier is not on a root card with a serial")
+		case certifier.Row < wanted.FirstBundleRow || certifier.Row > wanted.LastRow || slots == nil || certifier.Slot != slots[1]:
+			return errors.New("certifier has no row and slot of a root card")
+		}
+		if b.OverlapUntil != "" {
+			return errors.New("overlap_until is only in a birth of two keys")
+		}
+	} else if day, err := time.Parse(time.DateOnly, b.OverlapUntil); err != nil || !day.After(t) {
 		return errors.New("overlap_until is not a day after the ceremony")
 	}
 	if !slices.Equal(b.Reasons, reasonWords(b.Reasons)) || slices.ContainsFunc(b.Reasons, func(w string) bool { _, ok := reasonOf(w); return !ok }) ||
@@ -326,15 +371,18 @@ func checkMainKeyBirth(b *files.MainKeyBirthPlan, t time.Time) error {
 	}
 	for i, k := range b.Keys {
 		role := []wanted.KeyRole{wanted.RolePublished, wanted.RoleStandby}[i]
+		if one {
+			role = wanted.RoleStandby
+		}
 		bad := func(member string) error { return fmt.Errorf("keys[%d].%s", i+1, member) }
 		switch {
-		case !label(k.Label) || k.Label == b.Adopted.Label || i > 0 && k.Label == b.Keys[0].Label:
+		case !label(k.Label) || k.Label == adopted.Label || k.Label == certifier.Label || i > 0 && k.Label == b.Keys[0].Label:
 			return bad("label")
 		case k.Role != string(role):
 			return bad("role")
-		case wanted.ValidName(k.Card) != nil || i > 0 && k.Card == b.Keys[0].Card:
+		case wanted.ValidName(k.Card) != nil || k.Card == certifier.Card || i > 0 && k.Card == b.Keys[0].Card:
 			return bad("card")
-		case k.Serial == "" || wanted.SerialKey(k.Serial) != k.Serial || i > 0 && k.Serial == b.Keys[0].Serial:
+		case k.Serial == "" || wanted.SerialKey(k.Serial) != k.Serial || k.Serial == certifier.Serial || i > 0 && k.Serial == b.Keys[0].Serial:
 			return bad("serial")
 		case k.Row < wanted.FirstBundleRow || k.Row > wanted.LastRow:
 			return bad("row")
@@ -368,7 +416,7 @@ func checkMainKeyBirth(b *files.MainKeyBirthPlan, t time.Time) error {
 		if !label(l.Label) || fsx.CheckName(l.Ceremony) != nil || wanted.ValidName(l.Card) != nil ||
 			l.Serial == "" || wanted.SerialKey(l.Serial) != l.Serial || len(l.Slot) != 2 || strings.Trim(l.Slot, "0123456789abcdef") != "" ||
 			l.PublicKeySHA256 != "" && !hexDigest(l.PublicKeySHA256) || slices.ContainsFunc(b.LeftBehind[:i], same) ||
-			slices.ContainsFunc(b.Keys, func(k files.MainKeyPlan) bool { return k.Serial == l.Serial }) {
+			l.Serial == certifier.Serial || slices.ContainsFunc(b.Keys, func(k files.MainKeyPlan) bool { return k.Serial == l.Serial }) {
 			return fmt.Errorf("left_behind[%d]", i+1)
 		}
 	}
@@ -394,7 +442,13 @@ func userIDsHold(ids []string) bool {
 // wantedRoot reports whether wanted is ritueel.yaml, the two card files, want/openpgp.yaml when it is there and one root file, in path order, and
 // returns the name of the root file.
 func (d *mainKeyPlanDoc) wantedRoot() (string, bool) {
-	cards := []string{wanted.CardsDir + "/" + d.MainKeyBirth.Keys[0].Card + ".yaml", wanted.CardsDir + "/" + d.MainKeyBirth.Keys[1].Card + ".yaml"}
+	var cards []string
+	for _, k := range d.MainKeyBirth.Keys {
+		cards = append(cards, wanted.CardsDir+"/"+k.Card+".yaml")
+	}
+	if c := d.MainKeyBirth.Certifier; c != nil {
+		cards = append(cards, wanted.CardsDir+"/"+c.Card+".yaml")
+	}
 	var paths []string
 	root, users := "", 0
 	for _, w := range d.Wanted {

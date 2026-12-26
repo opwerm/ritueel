@@ -1,6 +1,7 @@
 package files_test
 
 import (
+	"strings"
 	"testing"
 
 	"ritueel.id/ritueel/internal/ceremony/files"
@@ -59,6 +60,63 @@ func TestTheOverlapDayIsOnlyInARecordOfAMainKeyBirth(t *testing.T) {
 	t.Cleanup(wanted.SetCardBornKeys(false))
 	if _, err := files.ReadRecord(birth("2027-05-26")); err == nil {
 		t.Error("with the switch off the record was taken")
+	}
+}
+
+// A birth of one standby key records one change, and it starts no overlap.
+func TestARecordOfAOneKeyBirth(t *testing.T) {
+	t.Cleanup(wanted.SetCardBornKeys(true))
+	record := func(edit func(map[string]any)) []byte {
+		m := applyDoc()
+		m["applied"] = []any{map[string]any{"change": "make-main-key", "object": "openpgp/D"}}
+		m["artifacts"] = []any{ref("roots/D/root.json", '5'), ref("trust/2-3fa9c1d2/vouches/openpgp-D-by-B.pgp", '7')}
+		m["trust_sequence"] = 2
+		return encode(t, m, edit)
+	}
+	if _, err := files.ReadRecord(record(nil)); err != nil {
+		t.Errorf("the record of a birth of one key: %v", err)
+	}
+	if _, err := files.ReadRecord(record(set("overlap_until", "2027-05-26"))); err == nil {
+		t.Error("a birth of one key with an overlap was taken")
+	}
+}
+
+// The outline of a plan holds the number of keys to the adopted key and the certifier.
+func TestTheOutlineOfAMainKeyPlan(t *testing.T) {
+	t.Cleanup(wanted.SetCardBornKeys(true))
+	plan := func(labels []string, members string) error {
+		applies, keys := []string{}, []string{}
+		for _, l := range labels {
+			applies = append(applies, `{"change":"make-main-key","object":"openpgp/`+l+`"}`)
+			keys = append(keys, `{"label":"`+l+`"}`)
+		}
+		_, err := files.ReadPlan([]byte(`{"applies":[` + strings.Join(applies, ",") + `],"ceremony":"20261127T150000Z-apply",` +
+			`"ceremony_time":"2026-11-27T15:00:00Z","command":"apply","main_key_birth":{` + members + `"keys":[` + strings.Join(keys, ",") + `]},` +
+			`"made_at":"2026-11-27T15:00:00Z","trust_sequence":2,"version":1}`))
+		return err
+	}
+	const adopted, certifier = `"adopted":{"label":"A"},`, `"certifier":{"label":"B"},`
+	one, two := []string{"D"}, []string{"B", "C"}
+	for name, err := range map[string]error{
+		"two keys":                    plan(two, adopted),
+		"one key":                     plan(one, adopted+certifier),
+		"one key with no adopted key": plan(one, certifier),
+	} {
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	for name, err := range map[string]error{
+		"two keys and a certifier":     plan(two, adopted+`"certifier":{"label":"D"},`),
+		"two keys and no adopted key":  plan(two, ""),
+		"one key and no certifier":     plan(one, adopted),
+		"the label of the certifier":   plan([]string{"B"}, certifier),
+		"the label of the adopted key": plan([]string{"A"}, adopted+certifier),
+		"three keys":                   plan([]string{"B", "C", "D"}, adopted),
+	} {
+		if err == nil {
+			t.Errorf("%s: the plan was taken", name)
+		}
 	}
 }
 

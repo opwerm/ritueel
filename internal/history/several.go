@@ -85,6 +85,9 @@ func (ck *checker) noteMainKeys(folder string, rec *files.Record) error {
 			named[label] = true
 		}
 	}
+	if len(named) == 1 {
+		ck.col.add(RecordInvalid, record, "applied says "+files.ChangeMakeMainKey+" for one key, and "+files.OneKeyBirthNotBuilt)
+	}
 	for _, label := range slices.Sorted(maps.Keys(named)) {
 		if !slices.ContainsFunc(rec.Artifacts, func(a files.FileRef) bool { return a.Path == "roots/"+label+"/"+files.RootJSONFile }) {
 			ck.col.add(RecordInvalid, record, "applied says "+files.ChangeMakeMainKey+" for a key whose root.json it does not list")

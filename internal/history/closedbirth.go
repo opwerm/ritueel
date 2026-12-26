@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/fsx"
 )
 
@@ -25,6 +26,9 @@ func (ck *checker) closedBirthSet(name string) (bool, error) {
 		return false, err
 	}
 	set := "trust/" + name
+	if len(cp.birth.Keys) == 1 {
+		ck.col.add(PersonalSetInvalid, set, "a closing record lists it, and "+files.OneKeyBirthNotBuilt)
+	}
 	if n, ok := trustNumberFrom1(name); !ok || n != cp.sequence {
 		ck.col.add(PersonalSetInvalid, set, "a closing record lists it, and its trust number is not the one that the plan of the closed birth names")
 	}
