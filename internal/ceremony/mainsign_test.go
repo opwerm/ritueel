@@ -45,6 +45,25 @@ type rsKit struct {
 	unlocks int
 	// onOpen runs after a card was opened.
 	onOpen func()
+	// noSigner, when set, is what the card says to a request for the signer.
+	noSigner error
+	// firmware, when set, is what the card says of its firmware.
+	firmware string
+}
+
+func (c rsCard) Look(ctx context.Context) (rootcard.State, error) {
+	s, err := c.Card.Look(ctx)
+	if c.k.firmware != "" {
+		s.Firmware = c.k.firmware
+	}
+	return s, err
+}
+
+func (c rsCard) Signer(ctx context.Context, attested []byte, touch func()) (crypto.Signer, error) {
+	if c.k.noSigner != nil {
+		return nil, c.k.noSigner
+	}
+	return c.Card.Signer(ctx, attested, touch)
 }
 
 // rsCard counts the PINs that go to the card.
@@ -70,10 +89,10 @@ func (k *rsKit) tries() int {
 	return st.PIN.TriesLeft
 }
 
-func (k *rsKit) PIN(_ context.Context, label, serial string) ([]byte, error) {
+func (k *rsKit) PIN(_ context.Context, card, serial string) ([]byte, error) {
 	k.asked++
-	if label != "main-2" || serial != "101" {
-		k.t.Errorf("the PIN was asked for %q, serial %q", label, serial)
+	if card != "root-a" || serial != "101" {
+		k.t.Errorf("the PIN was asked for %q, serial %q", card, serial)
 	}
 	return []byte(k.answer), nil
 }
@@ -117,7 +136,7 @@ func rsNew(t *testing.T) *rsKit {
 
 func (k *rsKit) in() ceremony.RootSignerIn {
 	return ceremony.RootSignerIn{
-		Label: "main-2", Serial: "101", Row: 2, Certificate: k.cert, DayCardSerial: "202", MinFirmware: "5.7.4", Touches: 2,
+		Card: "root-a", Serial: "101", Row: 2, Certificate: k.cert, DayCardSerial: "202", MinFirmware: "5.7.4", Touches: 2,
 		Prompts: k, Say: func(format string, args ...any) { k.said = append(k.said, fmt.Sprintf(format, args...)) },
 		Open: func(ctx context.Context, serial uint32, row int) (ceremony.RootSignCard, error) {
 			if serial != rsSerial || row != 2 {
@@ -224,8 +243,8 @@ func TestRootSignerSignsTwice(t *testing.T) {
 		}
 	}
 	want := []string{
-		"touch 1 of 2: touch the root card main-2, serial 101, when it blinks, to sign the binding of a made-up subkey",
-		"touch 2 of 2: touch the root card main-2, serial 101, when it blinks, to sign the binding of another",
+		"touch 1 of 2: touch the root card root-a, serial 101, when it blinks, to sign the binding of a made-up subkey",
+		"touch 2 of 2: touch the root card root-a, serial 101, when it blinks, to sign the binding of another",
 	}
 	if !slices.Equal(k.said, want) || k.card.Received(rootcardtest.Authenticate)-asked != 2 {
 		t.Errorf("lines %q, commands %d", k.said, k.card.Received(rootcardtest.Authenticate)-asked)
@@ -470,6 +489,84 @@ func TestRootSignerStopsAtASignature(t *testing.T) {
 			}
 			k.quiet(err)
 		})
+	}
+}
+
+// A card that gives no signer for the key stops the proof, before the run writes anything: no line, no signature.
+func TestRootSignerAsksForTheSignerAtTheProof(t *testing.T) {
+	k := rsNew(t)
+	k.noSigner = errors.New("the key is refused")
+	asked := k.card.Received(rootcardtest.Authenticate)
+	r := k.signer()
+	err := r.Prove(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "nothing was written") || !errors.Is(err, k.noSigner) {
+		t.Error(err)
+	}
+	if len(k.said) != 0 || k.card.Received(rootcardtest.Authenticate) != asked || r.IsOpen() || ceremony.HeldRootPIN(r) != nil {
+		t.Error("a touch line, a signature, an open card or a kept PIN")
+	}
+}
+
+// No stop of the second open says that nothing was written: the run has written by then.
+func TestRootSignerStopsOfTheSecondOpenKnowOfTheWrite(t *testing.T) {
+	for name, change := range map[string]func(k *rsKit, r *ceremony.RootSigner){
+		"pulled": func(k *rsKit, _ *ceremony.RootSigner) {
+			k.onOpen = func() { k.card.PullBefore(rootcardtest.Point{Command: rootcardtest.AnyCommand}) }
+		},
+		"no signer":   func(k *rsKit, _ *ceremony.RootSigner) { k.noSigner = errors.New("the key is refused") },
+		"another PIN": func(_ *rsKit, r *ceremony.RootSigner) { copy(ceremony.HeldRootPIN(r), "999999") },
+		"tries low": func(k *rsKit, _ *ceremony.RootSigner) {
+			c := k.card.Open(rootcard.JobSign)
+			_ = c.Unlock(context.Background(), []byte("999999"))
+			_ = c.Close()
+		},
+		"older than the policy": func(k *rsKit, _ *ceremony.RootSigner) { k.firmware = "1.0.0" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			k := rsNew(t)
+			r := k.signer()
+			if err := r.Prove(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			change(k, r)
+			_, err := r.Open(context.Background())
+			var stop *ceremony.RootStopError
+			if !errors.As(err, &stop) || strings.Contains(stop.Msg, "nothing was written") || !strings.Contains(stop.Msg, "no key was changed") {
+				t.Error(err)
+			}
+			k.quiet(err)
+		})
+	}
+}
+
+func TestRootSignerWords(t *testing.T) {
+	k := rsNew(t)
+	if text := fmt.Sprintf("%v %+v", *k.signer(), k.signer()); strings.Contains(text, "101") {
+		t.Error("a member is printed:", text)
+	}
+	for _, card := range []string{"", "Root-A", "root a", "root-a\n", "../root-a"} {
+		in := k.in()
+		in.Card = card
+		if _, err := ceremony.NewRootSigner(in); err == nil {
+			t.Errorf("the name %q is taken", card)
+		}
+	}
+	r, s := k.opened()
+	for _, what := range []string{strings.Repeat("a", 201), "two  spaces", "a\nline"} {
+		if err := r.Next(what); err == nil {
+			t.Errorf("%q is taken", what)
+		}
+	}
+	if _, err := rsSign(r, s, strings.Repeat("a", 200)); err != nil {
+		t.Fatal(err)
+	}
+	k.card.NoTouch()
+	_, err := rsSign(r, s, "a binding")
+	rsStopped(t, err, ceremony.RootStopTouch)
+	for _, w := range []string{"no signature was made for it", "1 signature of the root card was made before it"} {
+		if !strings.Contains(fmt.Sprint(err), w) {
+			t.Errorf("the words miss %q: %v", w, err)
+		}
 	}
 }
 

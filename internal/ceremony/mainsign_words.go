@@ -24,9 +24,8 @@ const (
 	RootStopTouch RootStopPoint = "missed-touch"
 	// RootStopRefused is a card that refused to sign.
 	RootStopRefused RootStopPoint = "refused"
-	// RootStopBadSignature is a signature that the published key does not verify.
-	RootStopBadSignature RootStopPoint = "bad-signature"
-	// RootStopUnknown is a signature without an answer: it may have been made.
+	// RootStopUnknown is a signature that the card was asked for and that did not come back usable: it may have been
+	// made.
 	RootStopUnknown RootStopPoint = "unknown"
 )
 
@@ -36,15 +35,13 @@ func rootStopWords(at RootStopPoint) string {
 	case RootStopPIN:
 		return "the PIN is not sent again"
 	case RootStopOpen:
-		return "nothing was signed after it, and the PIN is not sent again"
+		return "no signature was asked for, and the PIN is not sent again"
 	case RootStopNotAsked:
-		return "the root card was not asked to sign: it was pulled out, the PIN was lost or the run was interrupted, and nothing was signed"
+		return "the root card was not asked to sign: it was pulled out, the PIN was lost or the run was interrupted, and nothing was signed for it"
 	case RootStopTouch:
-		return "the root card gave no signature: nobody touched it in time, or it no longer held the PIN; no signature was made, and it is not asked for again"
+		return "the root card gave no signature: nobody touched it in time, or it no longer held the PIN; no signature was made for it, and it is not asked for again"
 	case RootStopRefused:
-		return "the root card refused to sign; no signature was made, and it is not asked for again"
-	case RootStopBadSignature:
-		return "the signature of the root card does not verify with the published key, so it is not used, and no other one is made"
+		return "the root card refused to sign; no signature was made for it, and it is not asked for again"
 	}
-	return "it is not known whether the root card signed: its answer did not come, and the card may have been pulled out; no signature is made again"
+	return "no usable signature came back from the root card, and it may have signed: the card may have been pulled out; no signature is made again"
 }

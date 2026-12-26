@@ -11,18 +11,21 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/jsonset"
 	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/rootcard"
 	"ritueel.id/ritueel/internal/smartcard/openpgpapp"
+	"ritueel.id/ritueel/internal/wanted"
 )
 
 // This file gives a run the signer of the published main key, which lives in the PIV application of one root card
 // (record 0008). The PIN is proven before anything is written and the card is closed again, so that a day card can be
 // used in between. Later the card is opened once more and signs. One card is open at a time, no signature is made
-// without a touch line, and nothing is repeated after an error.
+// without a touch line, and nothing is repeated after an error. The key asks for the PIN always, so the held PIN goes
+// to the card once at an open and once more before each signature.
 
 // RootSignCard is what the signer does at a root card, as a *[rootcard.Card] opened for [rootcard.JobSign] does it.
 type RootSignCard interface {
@@ -32,14 +35,15 @@ type RootSignCard interface {
 
 // RootSignerPrompts is what the signer asks a person. The PIN is asked for once; the signer wipes it.
 type RootSignerPrompts interface {
-	PIN(ctx context.Context, label, serial string) ([]byte, error)
+	PIN(ctx context.Context, card, serial string) ([]byte, error)
 }
 
 // RootSignerIn is what [NewRootSigner] needs.
 type RootSignerIn struct {
-	// Label, Serial and Row are those of the published key, as its root.json and the record of its birth give them.
-	Label, Serial string
-	Row           int
+	// Card is the name of the card file of the root card, and Serial and Row say where the published key is, as the
+	// record of its birth gives them.
+	Card, Serial string
+	Row          int
 	// Certificate is the certificate of the published key in the present trust set, held to the record by the caller.
 	Certificate []byte
 	// DayCardSerial is the serial number of the day card of the plan, empty when the plan uses none.
@@ -82,19 +86,25 @@ type RootSigner struct {
 	armed   string       // what the next signature signs, "" when none is announced
 	touches int
 	touched bool // the card was asked for the signature that is being made
+	made    int  // the signatures that came back
 	stopped error
 }
 
+// maxRootSignWhat is the most bytes of the words that say what a signature signs.
+const maxRootSignWhat = 200
+
 // Format prints no member: the signer holds the PIN.
-func (*RootSigner) Format(f fmt.State, _ rune) { _, _ = f.Write([]byte("ceremony.RootSigner{}")) }
+func (RootSigner) Format(f fmt.State, _ rune) { _, _ = f.Write([]byte("ceremony.RootSigner{}")) }
 
 // NewRootSigner refuses what can be seen without a card. It opens none and asks nothing.
 func NewRootSigner(in RootSignerIn) (*RootSigner, error) {
-	name := jsonset.EscapeExact(in.Label)
+	name := jsonset.EscapeExact(in.Card)
 	n, err := strconv.ParseUint(in.Serial, 10, 32)
 	switch {
-	case in.Label == "" || in.Row < 2 || in.Row > 6 || in.Touches < 1 || isNilValue(in.Prompts) || in.Say == nil:
+	case in.Row < 2 || in.Row > 6 || in.Touches < 1 || isNilValue(in.Prompts) || in.Say == nil:
 		return nil, ownf("the input of the root card signer is not whole; %s", rootNothing)
+	case wanted.ValidName(in.Card) != nil:
+		return nil, ownf("the name of the root card is not one that a card file can have; %s", rootNothing)
 	case err != nil || n == 0:
 		return nil, ownErr(err, "the serial number of the root card %s is not one of a card; %s", name, rootNothing)
 	}
@@ -138,8 +148,9 @@ func (r *RootSigner) IsOpen() bool { return r.card != nil }
 // error of the signer, so a caller looks here after a failure.
 func (r *RootSigner) Stopped() error { return r.stopped }
 
-// Prove reads the card, asks for the PIN once, gives it to the card once and closes the card. Any failure ends the
-// work: a wrong PIN is never asked for again. With fewer than three tries left the PIN is not asked for.
+// Prove reads the card, asks for the PIN once, gives it to the card once, asks for the signer of the published key
+// without signing, and closes the card. Any failure ends the work: a wrong PIN is never asked for again. With fewer
+// than three tries left the PIN is not asked for.
 func (r *RootSigner) Prove(ctx context.Context) error {
 	switch {
 	case r.stopped != nil:
@@ -157,18 +168,18 @@ func (r *RootSigner) Prove(ctx context.Context) error {
 }
 
 func (r *RootSigner) prove(ctx context.Context) error {
-	name := jsonset.EscapeExact(r.in.Label)
+	name := jsonset.EscapeExact(r.in.Card)
 	// a card that would refuse does so before the person is asked
 	if err := r.openCard(ctx); err != nil {
 		return err
 	}
-	if err := r.check(ctx); err != nil {
+	if err := r.checkBeforeWrite(ctx); err != nil {
 		return err
 	}
 	if err := r.Close(); err != nil {
 		return rootNoKeyWords(cardError(fmt.Errorf("the root card %s did not close: %w", name, err)))
 	}
-	pin, err := (&run{ctx: ctx}).askRootPIN(ctx, name, func() ([]byte, error) { return r.in.Prompts.PIN(ctx, r.in.Label, r.in.Serial) },
+	pin, err := (&run{ctx: ctx}).askRootPIN(ctx, name, func() ([]byte, error) { return r.in.Prompts.PIN(ctx, r.in.Card, r.in.Serial) },
 		r.in.Say, rootNothing)
 	if err != nil {
 		return rootNoKeyWords(err)
@@ -178,18 +189,55 @@ func (r *RootSigner) prove(ctx context.Context) error {
 	if err := r.openCard(ctx); err != nil {
 		return err
 	}
-	if err := r.check(ctx); err != nil {
+	if err := r.checkBeforeWrite(ctx); err != nil {
 		return err
 	}
 	if err := guardCard(func() error { return r.card.Unlock(ctx, r.pin) }); err != nil {
 		return rootPINRefusal(name, err, rootNothing)
 	}
+	// a key whose attestation or policy is refused stops the run here; the signer is dropped, so nothing is signed
+	if _, err := r.signer(ctx, func() {}); err != nil {
+		return ownErr(err, "the root card %s gave no signer for the published key: %s; %s", name, causeText(err), rootNothing)
+	}
 	return nil
 }
 
+// signer asks the open and unlocked card for the signer of the published key.
+func (r *RootSigner) signer(ctx context.Context, touch func()) (s crypto.Signer, err error) {
+	err = guardCard(func() (e error) { s, e = r.card.Signer(ctx, r.spki, touch); return e })
+	if err == nil && isNilValue(s) {
+		err = ownf("it gave no signer")
+	}
+	return s, err
+}
+
+// checkBeforeWrite is [RootSigner.check] with the words of a run that has written nothing.
+func (r *RootSigner) checkBeforeWrite(ctx context.Context) error {
+	err := r.check(ctx)
+	var found *rootFinding
+	switch {
+	case err == nil:
+		return nil
+	case !errors.As(err, &found):
+		return rootNoKeyWords(rootCardRefusal(jsonset.EscapeExact(r.in.Card), r.in.Serial, err, rootNothing))
+	case found.backend:
+		return &BackendError{Reasons: []string{found.reason}, Msg: found.msg + "; " + rootNothing}
+	}
+	return rootNoKeyWords(refused(found.reason, "%s", found.msg))
+}
+
+// rootFinding is what the check of the open card refuses. Its words have no ending: what is true of the bundle then
+// depends on when the card was checked.
+type rootFinding struct {
+	reason, msg string
+	backend     bool
+}
+
+func (f *rootFinding) Error() string { return f.msg }
+
 // openCard opens the card. Its errors are those of a refusal before anything is written.
 func (r *RootSigner) openCard(ctx context.Context) error {
-	name := jsonset.EscapeExact(r.in.Label)
+	name := jsonset.EscapeExact(r.in.Card)
 	var c RootSignCard
 	err := guardCard(func() (e error) { c, e = r.in.Open(ctx, r.serial, r.in.Row); return e })
 	switch {
@@ -203,34 +251,38 @@ func (r *RootSigner) openCard(ctx context.Context) error {
 }
 
 // check holds the open card to the serial number, the firmware of the policy, the tries of the PIN and the key of the
-// published certificate. It sends nothing secret.
+// published certificate. It sends nothing secret. A refusal is a [*rootFinding], and a card that cannot be read gives
+// its own error.
 func (r *RootSigner) check(ctx context.Context) error {
-	name := jsonset.EscapeExact(r.in.Label)
+	name := jsonset.EscapeExact(r.in.Card)
 	var st rootcard.State
 	if err := guardCard(func() (e error) { st, e = r.card.Look(ctx); return e }); err != nil {
-		return rootNoKeyWords(rootCardRefusal(name, r.in.Serial, err, rootNothing))
+		return err
+	}
+	find := func(reason, format string, args ...any) error {
+		return &rootFinding{reason: reason, msg: fmt.Sprintf(format, args...)}
 	}
 	var v openpgpapp.Firmware
 	_, ferr := fmt.Sscanf(st.Firmware, "%d.%d.%d", &v.Major, &v.Minor, &v.Patch)
 	at := slices.IndexFunc(st.Slots, func(s rootcard.SlotState) bool { return s.Row == r.in.Row && s.Column == mainKeyPurpose })
 	switch {
 	case st.Serial != r.serial:
-		return rootNoKeyWords(refused(ReasonCardUnknown, "the card that was opened for the root card %s is not the card of the plan", name))
+		return find(ReasonCardUnknown, "the card that was opened for the root card %s is not the card of the plan", name)
 	case ferr != nil || olderThan(v, r.in.MinFirmware):
-		return rootNoKeyWords(refused(ReasonFirmwareOld, "the firmware of the root card %s is older than the policy of the bundle asks for", name))
+		return find(ReasonFirmwareOld, "the firmware of the root card %s is older than the policy of the bundle asks for", name)
 	case at < 0 || st.Slots[at].Key != rootcard.Yes || !bytes.Equal(st.Slots[at].SPKI, r.spki):
-		return rootNoKeyWords(refused(ReasonCardUnknown, "the slot of the root card %s does not hold the published key of the present trust set", name))
+		return find(ReasonCardUnknown, "the slot of the root card %s does not hold the published key of the present trust set", name)
 	case st.PIN.TriesLeft < files.MainKeyPINTries:
-		return &BackendError{Reasons: []string{ReasonPINTriesLow}, Msg: fmt.Sprintf("the root card %s does not have %d tries of its PIN left, and ritueel asks for a PIN only then: "+
-			"look at the card with ykman piv info, and use the PIN once with the maker's tool (ykman), which gives the tries back; %s",
-			name, files.MainKeyPINTries, rootNothing)}
+		return &rootFinding{reason: ReasonPINTriesLow, backend: true, msg: fmt.Sprintf("the root card %s does not have %d tries of its PIN left, and ritueel asks for a PIN only then: "+
+			"look at the card with ykman piv info, and use the PIN once with the maker's tool (ykman), which gives the tries back",
+			name, files.MainKeyPINTries)}
 	}
 	return nil
 }
 
-// Open opens the card again, checks it again, gives it the held PIN once and returns the signer of the published key.
-// The signer signs SHA-384 digests, each announced by [RootSigner.Next], until the card is closed. Any failure ends
-// the work.
+// Open opens the card again, checks it again, gives it the held PIN and returns the signer of the published key. The
+// signer signs SHA-384 digests, each announced by [RootSigner.Next], until the card is closed; the PIN goes to the
+// card again before each. Any failure ends the work.
 func (r *RootSigner) Open(ctx context.Context) (crypto.Signer, error) {
 	switch {
 	case r.stopped != nil:
@@ -243,7 +295,7 @@ func (r *RootSigner) Open(ctx context.Context) (crypto.Signer, error) {
 	inner, at, err := r.open(ctx)
 	if err != nil {
 		return nil, r.stop(at, fmt.Sprintf("the root card %s, serial %s, did not open for its signatures: %s",
-			jsonset.EscapeExact(r.in.Label), jsonset.EscapeExact(r.in.Serial), causeText(err)), err)
+			jsonset.EscapeExact(r.in.Card), jsonset.EscapeExact(r.in.Serial), causeText(err)), err)
 	}
 	r.opened++
 	return &rootSigner{r: r, open: r.opened, inner: inner}, nil
@@ -263,13 +315,10 @@ func (r *RootSigner) open(ctx context.Context) (crypto.Signer, RootStopPoint, er
 		return nil, RootStopOpen, err
 	}
 	if err := guardCard(func() error { return r.card.Unlock(ctx, r.pin) }); err != nil {
-		return nil, RootStopPIN, rootPINRefusal(jsonset.EscapeExact(r.in.Label), err, rootNoKey)
+		// not the words of the first proof: the run has written by now
+		return nil, RootStopPIN, ownErr(err, "it did not take the PIN that it took before, or may not have: %s", causeText(err))
 	}
-	var s crypto.Signer
-	err = guardCard(func() (e error) { s, e = r.card.Signer(ctx, r.spki, r.touch); return e })
-	if err == nil && isNilValue(s) {
-		err = ownf("it gave no signer")
-	}
+	s, err := r.signer(ctx, r.touch)
 	return s, RootStopOpen, err
 }
 
@@ -282,6 +331,8 @@ func (r *RootSigner) Next(what string) error {
 		return ownf("the root card is not open")
 	case what == "" || r.armed != "":
 		return ownf("one signature is announced at a time, and each says what it signs")
+	case len(what) > maxRootSignWhat || strings.Contains(what, "  ") || strings.ContainsFunc(what, unicode.IsControl):
+		return ownf("the words of a signature are at most %d bytes, with no control character and no two spaces in a row", maxRootSignWhat)
 	case r.touches >= r.in.Touches:
 		return ownf("the plan has %s of the root card, and no more is made", plural(int64(r.in.Touches), "signature", "signatures"))
 	}
@@ -294,7 +345,7 @@ func (r *RootSigner) touch() {
 	r.touches++
 	r.touched = true
 	r.in.Say("touch %d of %d: touch the root card %s, serial %s, when it blinks, to sign %s", r.touches, r.in.Touches,
-		jsonset.EscapeExact(r.in.Label), jsonset.EscapeExact(r.in.Serial), jsonset.Escape(r.armed))
+		jsonset.EscapeExact(r.in.Card), jsonset.EscapeExact(r.in.Serial), jsonset.Escape(r.armed))
 }
 
 // Close closes the card. The PIN stays for the next [RootSigner.Open]. A second Close does nothing.
@@ -325,7 +376,11 @@ func (r *RootSigner) wipe() {
 func (r *RootSigner) stop(at RootStopPoint, what string, cause error) error {
 	_ = r.Close()
 	r.wipe()
-	r.stopped = &RootStopError{Point: at, Msg: what + "; " + rootStopWords(at) + "; " + rootNoKey, err: cause}
+	msg := what + "; " + rootStopWords(at)
+	if r.made > 0 {
+		msg += "; " + plural(int64(r.made), "signature of the root card was made before it", "signatures of the root card were made before it")
+	}
+	r.stopped = &RootStopError{Point: at, Msg: msg + "; " + rootNoKey, err: cause}
 	return r.stopped
 }
 
@@ -359,6 +414,7 @@ func (s *rootSigner) Sign(random io.Reader, digest []byte, opts crypto.SignerOpt
 	err := guardCard(func() (e error) { sig, e = s.inner.Sign(random, digest, opts); return e })
 	r.armed = ""
 	if err == nil {
+		r.made++
 		return sig, nil
 	}
 	at := RootStopUnknown
@@ -367,13 +423,11 @@ func (s *rootSigner) Sign(random io.Reader, digest []byte, opts crypto.SignerOpt
 		at = RootStopTouch
 	case errors.Is(err, rootcard.ErrSignRefused):
 		at = RootStopRefused
-	case errors.Is(err, rootcard.ErrSignature):
-		at = RootStopBadSignature
 	case !r.touched:
 		at = RootStopNotAsked
 	}
 	return nil, r.stop(at, fmt.Sprintf("the signature by the root card %s for %s failed: %s",
-		jsonset.EscapeExact(r.in.Label), jsonset.Escape(what), causeText(err)), err)
+		jsonset.EscapeExact(r.in.Card), jsonset.Escape(what), causeText(err)), err)
 }
 
 // rootNoKeyWords adds to a refusal that no key was changed on the root card, when it does not say so.
