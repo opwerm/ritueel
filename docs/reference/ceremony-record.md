@@ -210,7 +210,10 @@ The first bundle [answers a request](/reference/cards/#a-pair-shared-by-bundles)
 
 ## The plan of the birth of a company's root
 
-Two keys of a company's root are born on two root cards, one label on each ([record 0003](../decisions/0003-root-cards.md), rules 3 and 31). **Not built yet:** only the formats are in the code, no command makes this ceremony, and a released program refuses them.
+Two keys of a company's root are born on two root cards, one label on each ([record 0003](../decisions/0003-root-cards.md), rules 3 and 31). **Not built yet:** `apply` writes the requests for card secrets and the plan, and does not run the birth. A released program refuses all of it.
+
+- Only the first birth is planned: every record of the history closes a stopped birth. The trust set takes the next number under `trust/`.
+- The plan also has `trust_sequence`, `births` (the keys of the second label first), `signatures` and `touches`. In a signature `key` and `subject` are the label; the root list has the subject `root-list`. `last_record_sha256` is there when a record comes before the plan.
 
 - `applies` is `{"change":"make-company-key","object":LABEL}` for each of the two labels, in the order of the labels, and no other change.
 - The plan has `company_birth`: `{ "keys", "reasons", "writes", "outside_files", "left_behind" }`. `left_behind` is left out when empty. `reasons` is `["compromised", "superseded"]`.

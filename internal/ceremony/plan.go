@@ -139,6 +139,10 @@ type PlanOut struct {
 	MainKeyBirth      *files.MainKeyBirthPlan
 	MainKeySignatures []MainKeySignature
 	Touches           int64
+	// CompanyBirth is the member company_birth of the plan of a company's root on two root cards, and CompanySignatures its signatures; such a plan
+	// has Births and Touches too (see [MakeCompanyPlan]). Both are empty for every other plan.
+	CompanyBirth      *files.CompanyBirthPlan
+	CompanySignatures []CompanyPlanSignature
 	// EncryptionKey is the member encryption_key of the plan of the make of an encryption key, whose signatures are BindSignatures; nil for every other
 	// plan (see [MakeEncryptionPlan]).
 	EncryptionKey *EncryptionMake
@@ -294,6 +298,9 @@ func ReadPlanOut(b []byte) (*PlanOut, error) {
 	var out *PlanOut
 	var again []byte
 	switch {
+	case fp.CompanyBirth != nil:
+		// The member company_birth is the plan of the birth of a company's root, the same way.
+		out, again, err = readCompanyDoc(own)
 	case fp.MainKeyBirth != nil:
 		// The member main_key_birth is the plan of the birth of main keys on root cards, the same way.
 		out, again, err = readMainKeyDoc(own)

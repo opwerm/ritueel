@@ -1,0 +1,489 @@
+package ceremony
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io/fs"
+	"path"
+	"slices"
+	"strings"
+
+	"ritueel.id/ritueel/internal/ceremony/files"
+	"ritueel.id/ritueel/internal/fsx"
+	"ritueel.id/ritueel/internal/history"
+	"ritueel.id/ritueel/internal/jsonset"
+	"ritueel.id/ritueel/internal/personalset"
+	"ritueel.id/ritueel/internal/personalstate"
+	"ritueel.id/ritueel/internal/wanted"
+)
+
+// This file is the part of Find for a company whose ritueel.yaml has root_keys: the birth of its root on two root cards (record 0003, rule 31), and
+// the requests for the card secrets that the birth waits for. root_keys is read only with [wanted.CardBornKeys], so all of it is behind that switch.
+
+const (
+	// maxCompanyCardName is the longest name of a card of a company: its request folder is card-secrets-<card>, and such a name has 63 characters.
+	maxCompanyCardName = 50
+	// maxSealedAnswer is the most bytes of an answer with card secrets that is read.
+	maxSealedAnswer = 64 << 10
+	// companyRequestName starts the name of a request for card secrets.
+	companyRequestName = "card-secrets-"
+	// companyFirstKeyRow is the first row of the keys of a company: row 2 is that of an adoption.
+	companyFirstKeyRow = wanted.FirstBundleRow + 1
+)
+
+// What Find says beside the plan of a company's birth.
+const (
+	companyTestNote = "THIS IS A TEST ROOT (TEST ONLY): its names, certificates and armoured files say so; name rehearsal cards only, never the serial of a real card"
+	companyRealNote = "THIS IS A REAL ROOT, without the test mark: it is made once, on real root cards"
+)
+
+// CardSecretsAsk is a request for the secrets of a root card that the birth of a company's root waits for.
+type CardSecretsAsk struct {
+	// Card is the name of the card file.
+	Card string
+	// Path and Data are the request, and AnswerPath where its answer is expected.
+	Path, AnswerPath string
+	Data             []byte
+	// Stands is true when the request is in the bundle with these bytes.
+	Stands bool
+}
+
+// dueCompany is the birth of a company's root as Find judged it: the plan without what depends on the ceremony time, or the requests it waits for.
+type dueCompany struct {
+	plan     files.CompanyBirthPlan
+	sequence int64
+	asks     []CardSecretsAsk
+}
+
+// companyPast is what the closed births of a company left in its bundle.
+type companyPast struct {
+	labels, sets []string
+	// halfBorn are the keys that closed births may have left on the cards. Nothing reads them yet, so it is empty.
+	halfBorn []personalstate.HalfBornSlot
+}
+
+// BearsCompanyBirth reports whether the plan that this Found makes is the birth of a company's root.
+func (f *Found) BearsCompanyBirth() bool {
+	return f != nil && f.company != nil && len(f.Applies) > 0
+}
+
+// CardSecretsAsks are the requests for card secrets that the birth of a company's root waits for. There is no plan while there is one.
+func (f *Found) CardSecretsAsks() []CardSecretsAsk {
+	if f == nil || f.company == nil {
+		return nil
+	}
+	return slices.Clone(f.company.asks)
+}
+
+// findCompanyBirth is Find for a company with root_keys, after no attempt is open. It takes the first birth only: the history holds nothing but
+// closed births, and every file that it needs is judged before a request is given out.
+func findCompanyBirth(fsys fsx.FS, s *wanted.Settings, rf rootFiles, cardFiles []*wanted.Card, st *history.State) (*Found, error) {
+	if err := wanted.CheckCompanyBirth(s, rf.roots, cardFiles); err != nil {
+		return nil, companyFileRefused(err)
+	}
+	if !slices.Contains(s.Policy.Stores, files.StorePIV) {
+		return nil, companyFileRefused(&wanted.Error{Path: wanted.SettingsPath, Msg: "root_keys makes keys on PIV cards, and policy.stores does not hold piv: add piv"})
+	}
+	past, err := readCompanyPast(fsys, st)
+	if err != nil {
+		return nil, err
+	}
+	keys := s.RootKeys()
+	slices.SortFunc(keys, func(a, b wanted.CompanyKey) int { return strings.Compare(a.Label, b.Label) })
+	cards := make([]*wanted.Card, len(keys))
+	rows := make([]int, len(keys))
+	labels := make([]string, len(keys))
+	for i, k := range keys {
+		j := slices.IndexFunc(cardFiles, func(c *wanted.Card) bool { return c.Name == k.Card })
+		if j < 0 {
+			return nil, fmt.Errorf("the card file of %s was not read, so the birth is not planned; nothing was written", jsonset.EscapeExact(k.Card))
+		}
+		cards[i], labels[i] = cardFiles[j], k.Label
+		if rows[i], err = companyRow(cards[i]); err != nil {
+			return nil, companyFileRefused(err)
+		}
+	}
+	if rows[0] != rows[1] {
+		return nil, companyFileRefused(&wanted.Error{Path: cards[0].File.Path, Msg: fmt.Sprintf(
+			"the first free row of this card is %d and that of %s is %d, and both keys are born in one row: correct other_rows of one of the two files",
+			rows[0], jsonset.EscapeExact(cards[1].File.Path), rows[1])})
+	}
+	if err := checkCompanyFolders(fsys, past, labels); err != nil {
+		return nil, err
+	}
+	sequence, err := nextCompanySequence(fsys, past)
+	if err != nil {
+		return nil, err
+	}
+	if sequence > 1 && st.End == "" {
+		return nil, refused(ReasonSetStands, "%s/ holds a folder with a number and the history holds no record: remove that empty folder", trustDir)
+	}
+
+	due := &dueCompany{sequence: sequence, plan: files.CompanyBirthPlan{Reasons: []string{files.ReasonCompromised, files.ReasonSuperseded}}}
+	found := &Found{Settings: s, State: st, company: due}
+	for i, c := range cards {
+		ask, answer, err := askCardSecrets(fsys, c)
+		if err != nil {
+			return nil, err
+		}
+		if answer == nil || !ask.Stands {
+			due.asks = append(due.asks, ask)
+			continue
+		}
+		slots := files.RootCardSlots(int64(rows[i]))
+		k := files.CompanyKeyPlan{Label: labels[i], Card: c.Name, Serial: c.SerialKey(), Row: int64(rows[i]),
+			Slots: files.CompanySlots{X509Root: slots[0], OpenPGPPrimary: slots[1]}, Needs: files.NeedsOfCompanyKey(),
+			Request: files.FileRef{Path: ask.Path, SHA256: files.Digest(ask.Data)},
+			Answer:  files.FileRef{Path: ask.AnswerPath, SHA256: files.Digest(answer)}}
+		if s.BackupRecovery() {
+			k.Slots.BackupRecovery = slots[3]
+		}
+		k.CardSteps = files.StepsOfCompanyKey(0, s.BackupRecovery())
+		due.plan.Keys = append(due.plan.Keys, k)
+	}
+	if len(due.asks) > 0 {
+		return found, nil
+	}
+	if err := planCompanyHalfBorn(&due.plan, past.halfBorn); err != nil {
+		return nil, err
+	}
+
+	requests, err := requestNames(fsys)
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range requests {
+		found.LeavesOut = append(found.LeavesOut, LeftOut{Object: "requests/" + name, Reason: leftOutReason})
+	}
+	found.Wanted = []wanted.File{s.File}
+	for _, c := range cards {
+		found.Wanted = append(found.Wanted, c.File)
+	}
+	for _, r := range rf.roots {
+		found.Wanted = append(found.Wanted, r.File)
+	}
+	slices.SortFunc(found.Wanted, func(a, b wanted.File) int { return strings.Compare(a.Path, b.Path) })
+	for _, l := range labels {
+		found.Applies = append(found.Applies, Change{Change: files.ChangeMakeCompanyKey, Object: l})
+	}
+	note := companyRealNote
+	if rf.roots[0].Test {
+		note = companyTestNote
+	}
+	found.Notes = []string{note}
+	return found, nil
+}
+
+func companyFileRefused(err error) error {
+	return fmt.Errorf("a wanted file is refused, and nothing was written: %w", err)
+}
+
+// companyRow is the row of the company's keys on a shared card: the first one that other_rows does not declare.
+func companyRow(c *wanted.Card) (int, error) {
+	bad := func(format string, args ...any) (int, error) {
+		return 0, &wanted.Error{Path: c.File.Path, Msg: fmt.Sprintf(format, args...)}
+	}
+	if len(c.Name) > maxCompanyCardName {
+		return bad("the name of a card of a company is at most %d characters, because it is part of the name of the request folder: give the file a shorter name", maxCompanyCardName)
+	}
+	if len(c.OtherRows) == 0 {
+		return bad("write other_rows: a company shares each root card with the bundle that adopted it, and other_rows names the rows of that bundle")
+	}
+	row, ok := c.FirstFreeRow()
+	switch {
+	case !ok:
+		return bad("other_rows declares every row, so no row is left for the keys of this bundle")
+	case row < companyFirstKeyRow:
+		return bad("other_rows leaves row %d free, and an adoption takes that row: write %d in other_rows", row, row)
+	}
+	return row, nil
+}
+
+// readCompanyPast holds the history to that of a first birth: every record closes an attempt of a company's birth.
+func readCompanyPast(fsys fsx.FS, st *history.State) (companyPast, error) {
+	var past companyPast
+	if st == nil {
+		return past, errors.New("the history gave no state, and nothing was written")
+	}
+	notFirst := func(what string) error {
+		return fmt.Errorf("%w: the bundle has %s; only the first birth of a company's root is built, and nothing was written", ErrNotFirst, what)
+	}
+	read := func(name, digest string) ([]byte, error) {
+		b, err := fsx.ReadFile(fsys, name)
+		if err == nil && files.Digest(b) != digest {
+			err = errors.New("the file is not the one that the history names")
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%s cannot be read, and nothing was written: %w", jsonset.EscapeExact(name), err)
+		}
+		return b, nil
+	}
+	for _, c := range st.Chain {
+		if c.Command != files.CommandClose {
+			return past, notFirst("a ceremony record that does not close a stopped birth")
+		}
+		b, err := read("history/"+c.Folder+"/"+files.RecordFile, c.SHA256)
+		if err != nil {
+			return past, err
+		}
+		rec, err := files.ReadRecord(b)
+		if err != nil || rec.Closes == nil {
+			return past, fmt.Errorf("a closing record of the history cannot be read, and nothing was written: %w", err)
+		}
+		dir := "history/" + rec.Closes.Ceremony + "/"
+		if b, err = read(dir+files.AttemptFile, rec.Closes.AttemptSHA256); err != nil {
+			return past, err
+		}
+		attempt, err := files.ReadAttempt(b)
+		if err != nil {
+			return past, fmt.Errorf("an attempt of the history cannot be read, and nothing was written: %w", err)
+		}
+		other := notFirst("a closed attempt that was not a company's birth")
+		if attempt.Root != "" {
+			return past, other
+		}
+		if b, err = read(dir+files.PlanFile, attempt.PlanSHA256); err != nil {
+			return past, err
+		}
+		plan, err := files.ReadPlan(b)
+		if err != nil {
+			return past, fmt.Errorf("a plan of the history cannot be read, and nothing was written: %w", err)
+		}
+		if plan.CompanyBirth == nil {
+			return past, other
+		}
+		for _, k := range plan.CompanyBirth.Keys {
+			past.labels = append(past.labels, k.Label)
+		}
+		for _, a := range rec.Artifacts {
+			if rest, ok := strings.CutPrefix(a.Path, trustDir+"/"); ok {
+				set, _, _ := strings.Cut(rest, "/")
+				past.sets = append(past.sets, set)
+			}
+		}
+	}
+	// No record but a closing one stands, so a trust set that no closing record lists is one that nothing explains.
+	for _, l := range st.Lists {
+		if !slices.Contains(past.sets, l.Name) {
+			return past, notFirst("a trust set")
+		}
+	}
+	return past, nil
+}
+
+// checkCompanyFolders refuses a birth whose folders hold a file that it may not stand beside: roots/<label>/ of a new key, a folder under roots/
+// that no closed birth explains, and a trust set that no closed birth lists. A birth replaces nothing.
+func checkCompanyFolders(fsys fsx.FS, past companyPast, labels []string) error {
+	list := func(dir string) ([]string, error) {
+		ents, err := fsx.ReadDir(fsys, dir)
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, fmt.Errorf("the folder %s cannot be listed, and nothing was written: %w", dir, err)
+		}
+		var held []string
+		for _, e := range ents {
+			if fsx.HasTempPrefix(e.Name()) {
+				continue
+			}
+			has := true
+			if e.IsDir() {
+				if has, err = holdsFile(dir+"/"+e.Name(), fsys); err != nil {
+					return nil, err
+				}
+			}
+			if has {
+				held = append(held, e.Name())
+			}
+		}
+		return held, nil
+	}
+	roots, err := list(rootsDir)
+	if err != nil {
+		return err
+	}
+	for _, name := range roots {
+		closed := slices.Contains(past.labels, name)
+		switch {
+		case slices.Contains(labels, name) && closed:
+			return refused(ReasonBirthStopped, "roots/ holds files of a stopped birth under the label %s, and nothing there is ever replaced: "+
+				"give both keys new labels in root_keys of ritueel.yaml, then run apply again", name)
+		case slices.Contains(labels, name):
+			return refused(ReasonSetStands, "roots/ holds files under the label %s, and a birth replaces nothing: look at them with ritueel check history", name)
+		case !closed:
+			return fmt.Errorf("%w: the bundle has an entry under roots/ that no stopped birth explains, %s; nothing was written", ErrNotFirst, jsonset.EscapeExact(name))
+		}
+	}
+	sets, err := list(trustDir)
+	if err != nil {
+		return err
+	}
+	for _, name := range sets {
+		if !slices.Contains(past.sets, name) {
+			return fmt.Errorf("%w: the bundle has a trust set that no stopped birth explains, %s; nothing was written", ErrNotFirst, jsonset.EscapeExact(trustDir+"/"+name))
+		}
+	}
+	return nil
+}
+
+// nextCompanySequence is the number of the trust set of the birth: the next after every number under trust/, also of closed ceremonies.
+func nextCompanySequence(fsys fsx.FS, past companyPast) (int64, error) {
+	ents, err := fsx.ReadDir(fsys, trustDir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return 0, fmt.Errorf("the folder %s cannot be listed, and nothing was written: %w", trustDir, err)
+	}
+	names := slices.Clone(past.sets)
+	for _, e := range ents {
+		names = append(names, e.Name())
+	}
+	var highest int64
+	for _, name := range names {
+		if n, ok := personalset.SetNumber(name); ok {
+			highest = max(highest, n)
+		}
+	}
+	return highest + 1, nil
+}
+
+// askCardSecrets is the request for the secrets of a card and the bytes of its answer, nil while there is none. A request with other bytes, a folder
+// that holds anything else and a delegation of the same name are refused.
+func askCardSecrets(fsys fsx.FS, c *wanted.Card) (CardSecretsAsk, []byte, error) {
+	none := CardSecretsAsk{}
+	name := companyRequestName + c.Name
+	request, answer, err := files.CardSecretsRequestPaths(name)
+	if err != nil {
+		return none, nil, companyFileRefused(&wanted.Error{Path: c.File.Path, Msg: "the name of the card file cannot be part of the name of a request folder: use small letters, digits and hyphens"})
+	}
+	data, err := files.CardSecretsRequest{Name: name, Card: c.Name, Serial: c.SerialKey(), Generation: int64(c.AdminPINGeneration)}.Marshal()
+	if err != nil {
+		return none, nil, fmt.Errorf("the request for the secrets of the card %s cannot be made, and nothing was written: %w", jsonset.EscapeExact(c.Name), err)
+	}
+	ask := CardSecretsAsk{Card: c.Name, Path: request, AnswerPath: answer, Data: data}
+	dir := path.Dir(request)
+	delegation := wanted.DelegationsDir + "/" + name + ".yaml"
+	if _, err := fsx.ReadFile(fsys, delegation); !errors.Is(err, fs.ErrNotExist) {
+		return none, nil, refused(ReasonRequestRefused, "a delegation has the name of the request folder %s: give the delegation another name", dir)
+	}
+	ents, err := fsx.ReadDir(fsys, dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return ask, nil, nil
+	}
+	if err != nil {
+		return none, nil, fmt.Errorf("the folder %s cannot be listed, and nothing was written: %w", dir, err)
+	}
+	var sealed []byte
+	for _, e := range ents {
+		at := dir + "/" + e.Name()
+		switch {
+		case fsx.HasTempPrefix(e.Name()):
+		case at == request:
+			held, err := fsx.ReadFileMax(fsys, at, files.MaxCardSecretsRequestSize)
+			if err != nil && !errors.Is(err, fsx.ErrTooLarge) {
+				return none, nil, fmt.Errorf("%s cannot be read, and nothing was written: %w", at, err)
+			}
+			if err != nil || !bytes.Equal(held, data) {
+				return none, nil, refused(ReasonRequestRefused, "%s is not the request that the card file asks for now: delete the folder %s, then run apply again", at, dir)
+			}
+			ask.Stands = true
+		case at == answer:
+			if sealed, err = fsx.ReadFileMax(fsys, at, maxSealedAnswer); err != nil {
+				return none, nil, fmt.Errorf("%s cannot be read, and nothing was written: %w", at, err)
+			}
+		default:
+			return none, nil, refused(ReasonRequestRefused, "the folder %s holds %s, which is neither the request for card secrets nor its answer", dir, jsonset.EscapeExact(e.Name()))
+		}
+	}
+	return ask, sealed, nil
+}
+
+// planCompanyHalfBorn adds to each key of the plan the delete of the keys that closed births may have left in the slots of its row. A key on a card
+// that the plan does not use is listed as left behind. Another slot of a card that the plan uses is a refusal: no step of the plan could empty it.
+func planCompanyHalfBorn(b *files.CompanyBirthPlan, left []personalstate.HalfBornSlot) error {
+	for _, h := range left {
+		i := slices.IndexFunc(b.Keys, func(k files.CompanyKeyPlan) bool { return k.Serial == h.Serial })
+		if i < 0 {
+			b.LeftBehind = append(b.LeftBehind, files.LeftBehindKey{Ceremony: h.Ceremony, Label: h.Label, Card: h.Card,
+				Serial: h.Serial, Slot: h.Slot, PublicKeySHA256: h.PublicKeySHA256})
+			continue
+		}
+		k := &b.Keys[i]
+		slots := files.RootCardSlots(k.Row)
+		if k.HalfBorn == nil {
+			k.HalfBorn = &files.CompanyHalfBorn{}
+		}
+		key := &files.HalfBornKey{Ceremony: h.Ceremony, Label: h.Label, PublicKeySHA256: h.PublicKeySHA256}
+		switch h.Slot {
+		case slots[0]:
+			k.HalfBorn.X509Root = key
+		case slots[1]:
+			k.HalfBorn.OpenPGPPrimary = key
+		case slots[3]:
+			k.HalfBorn.BackupRecovery = key
+		default:
+			return refused(ReasonBirthStopped, "the closed birth history/%s may have left a key on the card %s, serial %s, slot %s, and this birth makes no key there: "+
+				"name the rows of that birth in other_rows again, so that this birth deletes that key first",
+				jsonset.EscapeExact(h.Ceremony), jsonset.EscapeExact(h.Card), jsonset.EscapeExact(h.Serial), jsonset.EscapeExact(h.Slot))
+		}
+		k.CardSteps = files.StepsOfCompanyKey(companyDeletes(k.HalfBorn), k.Slots.BackupRecovery != "")
+	}
+	return nil
+}
+
+func companyDeletes(h *files.CompanyHalfBorn) int {
+	n := 0
+	if h != nil {
+		for _, k := range []*files.HalfBornKey{h.X509Root, h.OpenPGPPrimary, h.BackupRecovery} {
+			if k != nil {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// WriteCardSecretsRequests writes each request that does not stand yet, whole or not at all.
+func WriteCardSecretsRequests(w *fsx.Writer, asks []CardSecretsAsk) error {
+	for _, a := range asks {
+		if a.Stands {
+			continue
+		}
+		dir := path.Dir(a.Path)
+		for _, d := range []string{path.Dir(dir), dir} {
+			_, err := fsx.ReadDir(w.FS, d)
+			if errors.Is(err, fs.ErrNotExist) {
+				err = w.Mkdir(d, 0o700)
+			}
+			if err != nil {
+				return fmt.Errorf("the folder %s of a request for card secrets was not made: %w", d, err)
+			}
+		}
+		if err := w.WriteFile(a.Path, a.Data, 0o644); err != nil {
+			return fmt.Errorf("the request %s was not written: %w", a.Path, err)
+		}
+	}
+	return nil
+}
+
+// CardSecretsWords says which requests the birth waits for and what to do next, one string a line. written is true when this run wrote those that did
+// not stand.
+func CardSecretsWords(asks []CardSecretsAsk, written bool) []string {
+	lines := []string{"no plan yet: the birth of the company's root needs the secrets of its root cards from the bundle that adopted them"}
+	for _, a := range asks {
+		state := "would be written"
+		switch {
+		case a.Stands:
+			state = "stands already"
+		case written:
+			state = "written"
+		}
+		lines = append(lines, fmt.Sprintf("request for the card %s: %s, %s", jsonset.EscapeExact(a.Card), a.Path, state))
+	}
+	for _, a := range asks {
+		lines = append(lines,
+			fmt.Sprintf("for the card %s: copy the folder %s into the requests/ folder of the bundle that adopted the card", jsonset.EscapeExact(a.Card), path.Dir(a.Path)),
+			"  run ritueel apply there, then copy the folder back here: it then holds "+a.AnswerPath)
+	}
+	return append(lines, "then run ritueel apply here again")
+}
