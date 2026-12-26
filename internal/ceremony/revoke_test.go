@@ -143,7 +143,7 @@ func TestRevokeStoppedAtEachWriteIsFinishedByTheSameRun(t *testing.T) {
 	b.Birth()
 	fp := b.Fingerprint("B")
 	compromised, superseded := b.RevocationArmour("B", openpgp.Compromised), b.RevocationArmour("B", openpgp.Superseded)
-	stops, refusedOther, withTemp := 0, 0, 0
+	stops, refusedOther, withTemp, setStood := 0, 0, 0, 0
 	for n := 0; ; n++ {
 		if n > 300 {
 			t.Fatal("the run does not end")
@@ -164,16 +164,22 @@ func TestRevokeStoppedAtEachWriteIsFinishedByTheSameRun(t *testing.T) {
 		stops++
 		stopped := rvkFiles(t, dir)
 		recorded := false
-		otherBytes := false // a file that the other reason writes otherwise stands
+		added := 0 // the files of the new set that stand
 		for p := range stopped {
 			if _, ok := before[p]; ok {
 				continue
 			}
 			recorded = recorded || strings.HasSuffix(p, "-revoke/record.json")
-			otherBytes = otherBytes || strings.HasPrefix(p, "trust/") && (strings.HasSuffix(p, fp+".pgp") || strings.HasSuffix(p, fp+".asc"))
+			if strings.HasPrefix(p, "trust/3-") {
+				added++
+			}
 		}
-		if otherBytes && !recorded {
-			// Another reason meets other bytes: it is refused with the folder to remove, and writes nothing.
+		if temps, _ := filepath.Glob(filepath.Join(dir, "trust", ".*")); len(temps) > 0 {
+			withTemp++
+		}
+		if added > 0 && !recorded {
+			// The set stands whole, and another reason meets other bytes: it is refused with the folder to remove.
+			setStood++
 			all := 1000
 			_, err := rvkRun(t, dir, fp, openpgp.Superseded, superseded, &all)
 			var r *ceremony.RefusedError
@@ -183,30 +189,15 @@ func TestRevokeStoppedAtEachWriteIsFinishedByTheSameRun(t *testing.T) {
 			refusedOther++
 		}
 		all := 1000
-		_, err = rvkRun(t, dir, fp, openpgp.Compromised, compromised, &all)
+		done, err := rvkRun(t, dir, fp, openpgp.Compromised, compromised, &all)
 		var r *ceremony.RefusedError
-		temps, _ := filepath.Glob(filepath.Join(dir, "trust", "3-*", ".*"))
-		inVouches, _ := filepath.Glob(filepath.Join(dir, "trust", "3-*", "vouches", ".*"))
 		switch {
 		case recorded && (!errors.As(err, &r) || !slices.Equal(r.Reasons, []string{ceremony.ReasonKeyRevoked})):
 			t.Fatalf("stop %d: the record stands, and the rerun: %v", n, err)
-		case !recorded && len(temps)+len(inVouches) > 0:
-			// A stop in the middle of a file of the set leaves a temporary name there: the rerun names the folder, and
-			// the person removes it.
-			if !errors.As(err, &r) || !slices.Equal(r.Reasons, []string{ceremony.ReasonSetStands}) || !strings.Contains(r.Msg, "temporary name") || all != 1000 {
-				t.Fatalf("stop %d: a temporary name, and the rerun: %v", n, err)
-			}
-			sets, _ := filepath.Glob(filepath.Join(dir, "trust", "3-*"))
-			if len(sets) != 1 || os.RemoveAll(sets[0]) != nil {
-				t.Fatalf("stop %d: the folder to remove: %v", n, sets)
-			}
-			withTemp++
-			stopped = nil
-			if _, err = rvkRun(t, dir, fp, openpgp.Compromised, compromised, &all); err != nil {
-				t.Fatalf("stop %d: the rerun after the removal: %v", n, err)
-			}
 		case !recorded && err != nil:
 			t.Fatalf("stop %d: the rerun: %v", n, err)
+		case !recorded && added > 0 && added != len(done.Artifacts):
+			t.Fatalf("stop %d: a part of the set stood: %d of %d files", n, added, len(done.Artifacts))
 		}
 		after := rvkFiles(t, dir)
 		for p, data := range stopped {
@@ -218,8 +209,43 @@ func TestRevokeStoppedAtEachWriteIsFinishedByTheSameRun(t *testing.T) {
 			t.Fatalf("stop %d: the published key is %s", n, got)
 		}
 	}
-	if stops < 20 || refusedOther == 0 || withTemp == 0 {
-		t.Errorf("%d stops, %d refusals of another reason, %d with a temporary name", stops, refusedOther, withTemp)
+	if stops < 20 || setStood == 0 || refusedOther != setStood || withTemp == 0 {
+		t.Errorf("%d stops, %d with the set, %d refusals of another reason, %d with a temporary folder", stops, setStood, refusedOther, withTemp)
+	}
+}
+
+// A set that stands without one of its files is not what the command writes: it is refused, and nothing is added to it.
+func TestRevokeRefusesASetThatLacksAFile(t *testing.T) {
+	t.Cleanup(wanted.SetCardBornKeys(true))
+	b := severaltest.New(t)
+	b.Adopt()
+	b.Birth()
+	fp := b.Fingerprint("B")
+	file := b.RevocationArmour("B", openpgp.Compromised)
+	for n := 0; ; n++ {
+		dir := filepath.Join(t.TempDir(), "bundle")
+		if err := os.CopyFS(dir, os.DirFS(b.Dir)); err != nil {
+			t.Fatal(err)
+		}
+		left := n
+		if _, err := rvkRun(t, dir, fp, openpgp.Compromised, file, &left); err == nil || n > 300 {
+			t.Fatal("no stop left a whole set")
+		}
+		asc, _ := filepath.Glob(filepath.Join(dir, "trust", "3-*", fp+".asc"))
+		if len(asc) == 0 {
+			continue
+		}
+		if err := os.Remove(asc[0]); err != nil {
+			t.Fatal(err)
+		}
+		before := rvkFiles(t, dir)
+		all := 1000
+		_, err := rvkRun(t, dir, fp, openpgp.Compromised, file, &all)
+		var r *ceremony.RefusedError
+		if !errors.As(err, &r) || !slices.Equal(r.Reasons, []string{ceremony.ReasonSetStands}) || all != 1000 || len(rvkFiles(t, dir)) != len(before) {
+			t.Fatalf("%v (%d steps)", err, 1000-all)
+		}
+		return
 	}
 }
 

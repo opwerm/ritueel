@@ -8,11 +8,13 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/ProtonMail/go-crypto/openpgp/armor"
 
+	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/history"
 	"ritueel.id/ritueel/internal/openpgp"
@@ -192,7 +194,8 @@ func TestRevokeOfThePublishedKeyHandsOverToTheStandby(t *testing.T) {
 	if res.code != ExitOK {
 		t.Fatalf("the second loss: exit %d: %s", res.code, res.stderr)
 	}
-	for _, want := range []string{"WARNING", "gpg 2.4.9", "use compromised", "no key that was born on a card is published now"} {
+	for _, want := range []string{"WARNING", "gpg 2.4.9", "use compromised", "no key that was born on a card is published now",
+		"no new standby can be made", "what is left: the adopted key A, fingerprint " + b.Fingerprint("A")} {
 		if !strings.Contains(res.stderr, want) {
 			t.Errorf("no %q in:\n%s", want, res.stderr)
 		}
@@ -321,6 +324,85 @@ func TestRevokeOfABundleWithNoBornKeyRefusesAndWritesNothing(t *testing.T) {
 		t.Errorf("exit %d: %s", res.code, res.stderr)
 	}
 	rvUnchanged(t, b, before)
+}
+
+func TestRevokeRefusesACompanyBundleAndKeysThatCannotBeJudged(t *testing.T) {
+	t.Cleanup(wanted.SetCardBornKeys(true))
+	material := rvFile(t, []byte("x"))
+	refusal := func(t *testing.T, dir, reason, words string) {
+		t.Helper()
+		before := rvSnapshot(t, dir)
+		res := run(t, "--dir", dir, "--output", "json", "revoke", "B", "--reason", "compromised", "--material", material)
+		if res.code != ExitRefused || !strings.Contains(res.stdout, `"`+reason+`"`) || !strings.Contains(res.stderr, words) {
+			t.Errorf("exit %d, %s, %s", res.code, res.stdout, res.stderr)
+		}
+		rvUnchanged(t, &severaltest.Bundle{Dir: dir}, before)
+	}
+	t.Run("a company bundle", func(t *testing.T) {
+		dir, keys := arBundle(t)
+		path, digest := arPlan(t, apClock, dir, "--key-dir", keys)
+		if r := arRun(t, newTicker(apClock).now, strings.NewReader(""), false, "--dir", dir, "apply", path, "--key-dir", keys, "--confirm", digest); r.code != ExitOK {
+			t.Fatalf("the apply: %d %s", r.code, r.stderr)
+		}
+		refusal(t, dir, ceremony.ReasonNotPersonal, "personal bundle only")
+	})
+	t.Run("a file under roots that no record lists", func(t *testing.T) {
+		b := rvBundle(t)
+		if err := os.WriteFile(filepath.Join(b.Dir, "roots", "stray"), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		refusal(t, b.Dir, ceremony.ReasonKeyState, "cannot be judged")
+	})
+}
+
+// The file of --material is a regular file, or a link to one. Nothing else is opened, so nothing waits for a writer,
+// and no more than the limit is read.
+func TestRevokeRefusesAMaterialThatIsNoRevocationFile(t *testing.T) {
+	b := rvBundle(t)
+	tmp := t.TempDir()
+	fifo := filepath.Join(tmp, rvName+"-fifo")
+	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := func(to string) string {
+		path := filepath.Join(t.TempDir(), rvName+"-link")
+		if err := os.Symlink(to, path); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	huge := rvFile(t, nil)
+	if err := os.Truncate(huge, 1<<40); err != nil {
+		t.Fatal(err)
+	}
+	before := rvSnapshot(t, b.Dir)
+	for name, c := range map[string]struct{ path, want string }{
+		"a FIFO":            {fifo, "cannot be read"},
+		"a folder":          {tmp, "cannot be read"},
+		"a link to a FIFO":  {link(fifo), "cannot be read"},
+		"a link to nothing": {link(filepath.Join(tmp, "nothing")), "cannot be read"},
+		"a device":          {"/dev/zero", "cannot be read"},
+		"too large":         {huge, "of at most 8192 bytes"},
+	} {
+		done := make(chan result, 1)
+		go func() {
+			done <- rvRun(t, b, rvTyped(b, "B"), true, "B", "--reason", "compromised", "--material", c.path)
+		}()
+		select {
+		case res := <-done:
+			if res.code != ExitRefused || !strings.Contains(res.stderr, c.want) {
+				t.Errorf("%s: exit %d: %s", name, res.code, res.stderr)
+			}
+		case <-time.After(time.Minute):
+			t.Fatalf("%s: the command waits", name)
+		}
+	}
+	rvUnchanged(t, b, before)
+	// a link to the file itself is followed
+	res := rvRun(t, b, rvTyped(b, "B"), true, "B", "--reason", "compromised", "--material", link(rvFile(t, b.RevocationArmour("B", openpgp.Compromised))))
+	if res.code != ExitOK {
+		t.Errorf("a link to the file: exit %d: %s", res.code, res.stderr)
+	}
 }
 
 // rvSpoil changes the last byte of the signature in an armoured revocation.
