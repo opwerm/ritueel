@@ -132,7 +132,7 @@ A PIN is never a flag or an environment variable. The holder types the user PIN 
 
 ## The first version's commands
 
-M2 builds these, with the software store and the cloud store ([issue #8](https://github.com/truvity/ritueel/issues/8), [issue #9](https://github.com/truvity/ritueel/issues/9), [issue #10](https://github.com/truvity/ritueel/issues/10)). The paths are those of [the bundle](/reference/bundle/#the-layout). A ceremony writes its [plan, attempt, journals, transcript and ceremony record](/reference/ceremony-record/) in its ceremony folder, and the trust set of its new trust sequence beside them. Every name it writes carries its identity, and the ceremony record is written last ([record 0006](../decisions/0006-bundle-history-and-trust-files.md), rule 31).
+M2 builds these, with the software store ([issue #8](https://github.com/truvity/ritueel/issues/8), [issue #9](https://github.com/truvity/ritueel/issues/9), [issue #10](https://github.com/truvity/ritueel/issues/10)). The cloud store comes with M4. The paths are those of [the bundle](/reference/bundle/#the-layout). A ceremony writes its [plan, attempt, journals, transcript and ceremony record](/reference/ceremony-record/) in its ceremony folder, and the trust set of its new trust sequence beside them. Every name it writes carries its identity, and the ceremony record is written last ([record 0006](../decisions/0006-bundle-history-and-trust-files.md), rule 31).
 
 | Command | Reads | Writes | Exit codes |
 |---|---|---|---|

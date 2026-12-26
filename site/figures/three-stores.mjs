@@ -4,8 +4,8 @@
 //   Key file: record 0002 rules 7, 8 and 15; 0005 rules 22 and 26; 0008 rule 6.
 //   Two root cards: 0003 rules 1 and 3; 0005 rules 23 and 24; 0002 rule 16.
 //   Cloud key: 0004 rules 1, 2, 5 and 8; 0005 rules 23 and 24; 0002 rule 16.
-//   "Planned: M2 / M6 / M2" is the page's row "Built in" and the roadmap (M2 the file and the cloud store,
-//   M6 the cards); it is in no record.
+//   "Planned: M2 / M6 / M4" is the roadmap (M2 the file, M6 the cards, M4 the cloud store);
+//   for the cloud store it is also in record 0004 rule 13.
 // The accent marks the two stores that cannot be copied, in the panels and in the flow. A key file can
 // be copied, so its header and its name box are dashed. Wide (760 units) and narrow (360 units) are
 // made from the same table, so their words cannot drift.
@@ -42,7 +42,7 @@ const STORES = [
   {
     name: 'Cloud key',
     dim: 'cannot be copied out',
-    planned: 'Planned: M2',
+    planned: 'Planned: M4',
     rows: [
       ['Holds', ['one key for each kind of root', 'in an account kept for them']],
       ['Runs on', ['your workstation, through', 'the ceremony role that signs']],
