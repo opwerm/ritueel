@@ -131,6 +131,12 @@ func (ck *checker) noteMainKeys(folder string, rec *files.Record) error {
 		switch {
 		case i < 0:
 			ck.mainKeys = append(ck.mainKeys, k)
+			if r.Born() {
+				if ck.birthRevocations == nil {
+					ck.birthRevocations = map[string]map[string]string{}
+				}
+				ck.birthRevocations[k.Fingerprint] = r.Revocations
+			}
 		case ck.mainKeys[i] != k:
 			ck.col.add(RecordInvalid, record, "it lists a root.json of the key "+label+" that says another thing than the root.json of an earlier record")
 			continue

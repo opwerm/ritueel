@@ -1,0 +1,123 @@
+package files
+
+import (
+	"strconv"
+	"strings"
+
+	"ritueel.id/ritueel/internal/strictjson"
+)
+
+// The record of the command revoke of a main key that was born on a root card (record 0008, rule 31). It has no
+// plan, no attempt, no journal and no wanted file: it signs nothing. It lists the files of the trust set that it
+// writes, which is the set before it and the revocation made at the birth.
+
+const (
+	// CommandRevoke is the command of the record.
+	CommandRevoke = "revoke"
+	// ChangeRevokeMainKey is its one change. Its object is openpgp/ and the label of the key.
+	ChangeRevokeMainKey = "revoke-main-key"
+)
+
+// RevokedKey is "revokes" of a record of the command revoke.
+type RevokedKey struct {
+	// Label and Fingerprint are of the key that is revoked.
+	Label       string `json:"label"`
+	Fingerprint string `json:"fingerprint"`
+	// Reason is compromised or superseded.
+	Reason string `json:"reason"`
+	// RevocationSHA256 is the digest of the revocation packet that was used, as revocations of the key's root.json
+	// holds it for the reason.
+	RevocationSHA256 string `json:"revocation_sha256"`
+	// BaseSet is the trust set before, and TrustSet the one that the record lists, each as trust/<n>-<8>.
+	BaseSet  string `json:"base_set"`
+	TrustSet string `json:"trust_set"`
+}
+
+// commands are the words of the member command that this version reads.
+func commands() []string {
+	if bornOn() {
+		return []string{CommandApply, CommandClose, CommandRevoke}
+	}
+	return []string{CommandApply, CommandClose}
+}
+
+// refuseRevokesOff refuses a member revokes while the switch is off, with the words of a member that no version knows.
+func refuseRevokesOff(present bool) error {
+	if !present || bornOn() {
+		return nil
+	}
+	return strictjson.Unmarshal([]byte(`{"revokes":{}}`), &struct{}{}, strictjson.Options{MaxBytes: strictjson.DefaultMaxBytes})
+}
+
+// revokeRecord holds a record of the command revoke to what such a record says, and to nothing else.
+func (c checker) revokeRecord(r *Record) error {
+	for _, m := range []struct {
+		name    string
+		present bool
+	}{
+		{"arguments", r.Arguments != nil}, {"plan_sha256", r.PlanSHA256 != ""}, {"root_reason", r.RootReason != ""},
+		{"slot_map_version", r.SlotMapVersion != 0}, {"wanted", r.Wanted != nil}, {"left_out", r.LeftOut != nil},
+		{"signatures", r.Signatures != nil}, {"advisory_review", r.AdvisoryReview != nil}, {"declined", r.Declined != nil},
+		{"closes", r.Closes != nil}, {"card_adoption", r.CardAdoption != nil}, {"overlap_until", r.OverlapUntil != ""},
+	} {
+		if m.present {
+			return formatError(c.what, m.name, "is absent in a record of revoke")
+		}
+	}
+	k := r.Revokes
+	switch {
+	case r.Outcome != OutcomeCompleted:
+		return formatError(c.what, "outcome", "a record of revoke has the outcome completed")
+	case k == nil:
+		return c.missing("revokes")
+	case r.PrevRecordSHA256 == "":
+		return c.missing("prev_record_sha256")
+	case r.TrustSequence < 2:
+		return formatError(c.what, "trust_sequence", "is the number of the new trust set, which follows another one")
+	case r.Root == nil || r.Root.Label == "" || r.Root.OpenPGP == "":
+		return c.missing("root")
+	case r.Root.Store != StorePIV || r.Root.X509 != "" || r.Root.Copyable:
+		return formatError(c.what, "root", "is the published key: a key on a PIV card with no X.509 key")
+	}
+	if err := c.label("revokes.label", k.Label); err != nil {
+		return err
+	}
+	if !isHex(k.Fingerprint, 40) {
+		return formatError(c.what, "revokes.fingerprint", "is not an OpenPGP fingerprint of 40 lower-case hexadecimal characters")
+	}
+	if err := c.oneOf("revokes.reason", k.Reason, ReasonCompromised, ReasonSuperseded); err != nil {
+		return err
+	}
+	if err := c.digest("revokes.revocation_sha256", k.RevocationSHA256, true); err != nil {
+		return err
+	}
+	base, ok1 := setNumber(k.BaseSet)
+	next, ok2 := setNumber(k.TrustSet)
+	if !ok1 || !ok2 || next != r.TrustSequence || base >= next {
+		return formatError(c.what, "revokes", "base_set and trust_set are not trust/<n>-<8> with the number of the new set after that of the set before")
+	}
+	changes, err := r.Changes()
+	if err != nil {
+		return err
+	}
+	if len(changes) != 1 || changes[0] != (AppliedChange{Change: ChangeRevokeMainKey, Object: "openpgp/" + k.Label}) {
+		return formatError(c.what, "applied", "is one change %s of the key that revokes names", ChangeRevokeMainKey)
+	}
+	if len(r.Artifacts) == 0 {
+		return formatError(c.what, "artifacts", "lists the files of the new trust set")
+	}
+	for _, a := range r.Artifacts {
+		if !strings.HasPrefix(a.Path, k.TrustSet+"/") {
+			return formatError(c.what, "artifacts", "lists a file that is not of the new trust set: a revocation writes no other file")
+		}
+	}
+	return nil
+}
+
+// setNumber is the trust number of the folder trust/<n>-<8 lower-case hexadecimal characters>.
+func setNumber(dir string) (int64, bool) {
+	name, ok := strings.CutPrefix(dir, "trust/")
+	digits, digest, found := strings.Cut(name, "-")
+	n, err := strconv.ParseInt(digits, 10, 64)
+	return n, ok && found && err == nil && n >= 1 && strconv.FormatInt(n, 10) == digits && isHex(digest, 8)
+}

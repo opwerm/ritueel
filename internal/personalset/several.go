@@ -249,6 +249,40 @@ func JudgeSeveral(dir string, ents, vouches []fs.DirEntry, read func(name string
 	return out, nil
 }
 
+// PublishedOf is the fingerprint of the published key of a set with the certificates certs, by fingerprint, by the
+// rules of [JudgeSeveral]. It is for who makes a set and needs its name before the set can be judged: it judges the
+// certificates only, and no vouch file.
+func PublishedOf(certs map[string][]byte, keys []MainKey) (string, error) {
+	byLabel := map[string]*setKey{}
+	var all []*setKey
+	for _, m := range keys {
+		cert := certs[m.Fingerprint]
+		own, _, err := openpgp.SplitCertifications(cert)
+		if err != nil {
+			return "", refuse(m.Fingerprint+CertificateExt, err, "is not a certificate of the form that ritueel writes")
+		}
+		k := &setKey{MainKey: m, cert: cert, own: own}
+		if m.Adopted {
+			k.own = cert
+		}
+		byLabel[k.Label], all = k, append(all, k)
+	}
+	first, err := firstPublishedOf(byLabel, all)
+	if err != nil {
+		return "", err
+	}
+	for _, k := range all {
+		if err := k.verify(); err != nil {
+			return "", err
+		}
+	}
+	published, _, err := publishedOf(all, first)
+	if err != nil {
+		return "", err
+	}
+	return published.Fingerprint, nil
+}
+
 // read reads the two files of the key and parts the certifications of others from the certificate. It verifies
 // nothing.
 func (k *setKey) read(file func(string, int) ([]byte, error), fp string) error {
