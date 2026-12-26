@@ -36,14 +36,18 @@ export const pieces = [
   },
 ];
 
-ritueel is in test and has no release yet. It runs ceremonies for test roots and for your own OpenPGP key in a file. It cannot yet keep a root on a card or in a cloud key service. What these pages mark "Today" works without it.
+<div class="state-today">
+
+ritueel is a command-line program that plans, carries out and records each use of a root key: the root of a private certificate authority, or an OpenPGP primary key. **It is in test and has no release yet.** It runs ceremonies for test roots and for your own OpenPGP key in a file. It cannot yet keep a root on a card or in the cloud.
+
+</div>
 
 <CardGrid>
   {pieces.map((p) => (
     <LinkCard title={p.who} href={p.href} description={`${p.pains.join('<br>')}<br><strong>${p.link}</strong>`} />
   ))}
   <Card title="About ritueel and this site">
-    ritueel is a command-line program that plans, carries out and records each use of a root key: the root of a private certificate authority, or an OpenPGP primary key (the key that vouches for your other keys). For your own logins it is not needed.
+    An OpenPGP primary key is the key that vouches for your other keys. For your own logins ritueel is not needed.
 
     <LinkButton href="/learn/what-is-a-root/" variant="minimal">What is a root?</LinkButton>
     <LinkButton href="/how-it-works/" variant="minimal">How it works</LinkButton>
@@ -53,12 +57,12 @@ ritueel is in test and has no release yet. It runs ceremonies for test roots and
   </Card>
 </CardGrid>
 
-Lost or exposed a key? [Revoke.](learn/revoke.md)
+What these pages mark "Today" works without ritueel. Lost or exposed a key? [Revoke.](learn/revoke.md)
 
 <div class="where-this-fits">
 
 **Where this fits.** One of a set of projects for a small cloud of your own. [atoom](https://atoom.id): the parts. [sluis](https://sluis.id): sign-in and access. sleutels: keys. **ritueel**: root keys. [The hive](https://hive.tsarev.id): the place to test and use them. [How the projects fit together](https://atoom.id/together) · [Who makes them](https://tsarev.id)
 
-ritueel is for the few moments in a year when a person uses a root key. Daily signing and logging in stay with the tools you already use. Between ritueel and a system that holds intermediate keys [only files pass](reference/hand-off-contract.md): a certificate request goes in, a certificate comes out.
+ritueel is for the few moments in a year when a person uses a root key. With other systems it exchanges [only files](reference/hand-off-contract.md): a certificate request goes in, a certificate comes out.
 
 </div>
