@@ -143,12 +143,12 @@ func (s *signer) Sign(random io.Reader, digest []byte, opts crypto.SignerOpts) (
 // PIN.
 func (s *signer) ready() error {
 	if err := s.ctx.Err(); err != nil {
-		return fmt.Errorf("rootcard: nothing was signed: %w", err)
+		return fmt.Errorf("rootcard: the card was not asked for this signature: %w", err)
 	}
 	st, err := s.card.svc.Unlocker().Status(s.ctx)
 	switch {
 	case err != nil:
-		return fmt.Errorf("rootcard: nothing was signed: %w", err)
+		return fmt.Errorf("rootcard: the card was not asked for this signature: %w", err)
 	case st.Locked:
 		s.ended = true
 		return ErrLocked
