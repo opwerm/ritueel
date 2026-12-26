@@ -42,7 +42,7 @@ type State struct {
 	Unfinished  []string
 
 	// CompletedApplies is how many records of the chain are of a completed apply, adoptions or not: a personal bundle with none has no
-	// ceremony behind it, and one with some and no adoption holds a ceremony of another kind.
+	// ceremony behind it, and one with some and no adoption holds a ceremony of another kind. A revoke is not counted.
 	CompletedApplies int
 	// Closed are the attempts that a closing record settled, in the order of the chain: the ceremony and the reason the person gave. Both are
 	// bytes of the bundle, shown only escaped.

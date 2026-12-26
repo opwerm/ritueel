@@ -153,6 +153,111 @@ func TestAChangedByteOfTheSetOfARevokeIsRefused(t *testing.T) {
 	}
 }
 
+// The revocation of a born key comes into a set by a record of revoke and by no other. That of the adopted key comes
+// by another way, and every later set carries a revocation on.
+func TestARevocationThatNoRecordOfRevokeBrings(t *testing.T) {
+	const words = "only a record of revoke adds"
+	day := severaltest.Card{Name: "day", Serial: "7000001"}
+	later := severaltest.Born.Add(time.Hour)
+	ordinary := func(b *severaltest.Bundle, under string) { b.Bind(under, "sign", "daily", later) }
+	closed := func(b *severaltest.Bundle, under string) { b.StoppedBind(under, "sign", "daily", day, later) }
+	for _, c := range []struct {
+		name, revoked, under string
+		bring                func(*severaltest.Bundle, string)
+	}{
+		{"an ordinary apply brings it", "B", "C", ordinary},
+		{"a closed set brings it", "B", "C", closed},
+		{"the standby's, by an ordinary apply", "C", "B", ordinary},
+		{"the first set holds it", "B", "", nil},
+		{"the adopted key's, by an ordinary apply", "A", "B", ordinary},
+		{"the adopted key's, in a closed set", "A", "B", closed},
+		{"the adopted key's, in the first set", "A", "", nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			b := severaltest.New(t)
+			b.Adopt()
+			if c.bring == nil {
+				b.SetRevocation(c.revoked, openpgp.Superseded)
+				b.Birth()
+			} else {
+				b.Birth()
+				b.SetRevocation(c.revoked, openpgp.Superseded)
+				c.bring(b, c.under)
+			}
+			got := rvFindings(t, b)
+			at := b.Fingerprint(c.revoked) + ".pgp Detail:"
+			switch {
+			case c.revoked != "A":
+				if !strings.Contains(got, at) || !strings.Contains(got, words) {
+					t.Errorf("not refused at the certificate of %s: %q", c.revoked, got)
+				}
+			case c.bring != nil && got != "":
+				t.Errorf("findings: %s", got)
+			case strings.Contains(got, words):
+				t.Errorf("the adopted key is held to it: %s", got)
+			}
+		})
+	}
+}
+
+func TestARecordOfRevokeAddsOnlyItsOwnKeyInItsOwnSet(t *testing.T) {
+	later := severaltest.Born.Add(time.Hour)
+	for name, then := range map[string]struct {
+		key string
+		do  func(*severaltest.Bundle)
+	}{
+		"a revoke of another key": {"C", func(b *severaltest.Bundle) {
+			b.RevokeKey("B", openpgp.Compromised)
+			b.SetRevocation("C", openpgp.Superseded)
+			b.Bind("C", "sign", "daily", later)
+		}},
+		"a later revoke of the same key": {"B", func(b *severaltest.Bundle) {
+			b.SetRevocation("B", openpgp.Superseded)
+			b.Bind("C", "sign", "daily", later)
+			b.RevokeKey("B", openpgp.Superseded)
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := rvBorn(t)
+			then.do(b)
+			got := rvFindings(t, b)
+			if !strings.Contains(got, b.Fingerprint(then.key)+".pgp Detail:holds a revocation of the key that the set before does not hold") {
+				t.Errorf("not refused: %s", got)
+			}
+		})
+	}
+}
+
+func TestLaterSetsCarryARevocationOn(t *testing.T) {
+	b := rvBorn(t)
+	day := severaltest.Card{Name: "day", Serial: "7000001"}
+	later := severaltest.Born.Add(time.Hour)
+	b.StoppedBind("B", "sign", "daily", day, later)
+	b.RevokeKey("B", openpgp.Compromised)
+	if got := rvFindings(t, b); got != "" {
+		t.Fatalf("a revoke after a closed set: %s", got)
+	}
+	b.Bind("C", "sign", "daily-2", later)
+	b.StoppedBind("C", "sign", "daily-3", day, later.Add(time.Hour))
+	if got := rvFindings(t, b); got != "" {
+		t.Fatalf("later sets: %s", got)
+	}
+	b.RevokeKey("B", openpgp.Compromised)
+	if got := rvFindings(t, b); !strings.Contains(got, "exactly one revocation") {
+		t.Errorf("a second revoke of one key: %q", got)
+	}
+}
+
+func TestARecordOfRevokeBeforeTheBirthIsRefused(t *testing.T) {
+	b := severaltest.New(t)
+	b.Adopt()
+	b.RevokeKey("B", openpgp.Compromised)
+	b.Birth()
+	if got := rvFindings(t, b); !strings.Contains(got, "-revoke/record.json Detail:the trust set that it lists is not judged") {
+		t.Errorf("findings: %q", got)
+	}
+}
+
 // A record of revoke whose set is not judged says nothing that was held.
 func TestARecordOfRevokeWhoseSetIsNotHeldIsRefused(t *testing.T) {
 	b := rvBorn(t)

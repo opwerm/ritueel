@@ -137,6 +137,52 @@ func TestReadKeyRevocationRefusesAReasonOrATimeThatABirthDoesNotWrite(t *testing
 	}
 }
 
+func TestAddedKeyRevocation(t *testing.T) {
+	t.Parallel()
+	w := newCertWorld(t)
+	certified, err := openpgp.MergeCertifications(w.tgt.cert, w.certify(t)...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := len(wrap(tagPublicKey, splitPackets(t, certified)[0].Body))
+	insert := func(pkts ...[]byte) []byte {
+		return slices.Concat(certified[:at], slices.Concat(pkts...), certified[at:])
+	}
+	compromised, superseded := rkRevocation(t, w.tgt, openpgp.Compromised), rkRevocation(t, w.tgt, openpgp.Superseded)
+	revoked := insert(compromised)
+	r, err := openpgp.AddedKeyRevocation(certified, revoked)
+	if err != nil || r.Reason() != openpgp.Compromised || r.SHA256() != rkRead(t, compromised).SHA256() {
+		t.Fatalf("the good one: %v %v", r, err)
+	}
+	for held, cert := range map[bool][]byte{false: certified, true: revoked} {
+		if got, err := openpgp.HoldsKeyRevocation(cert); err != nil || got != held {
+			t.Errorf("holds a revocation: %v %v, want %v", got, err, held)
+		}
+	}
+	changed := slices.Clone(revoked)
+	changed[len(changed)-1] ^= 1
+	forged := slices.Clone(compromised)
+	forged[len(forged)-1] ^= 1
+	for name, c := range map[string]struct {
+		before, after []byte
+		says          string
+	}{
+		"nothing added":                    {certified, certified, "more or less than one"},
+		"taken away":                       {revoked, certified, "more or less than one"},
+		"at the end":                       {certified, slices.Concat(certified, compromised), "more or less than one"},
+		"another byte changed":             {certified, changed, "more or less than one"},
+		"two revocations":                  {certified, insert(compromised, superseded), "not one signature packet"},
+		"a second one":                     {revoked, insert(superseded, compromised), "already"},
+		"of another key":                   {certified, insert(rkRevocation(t, w.iss, openpgp.Compromised)), "another key"},
+		"a signature that does not verify": {certified, insert(forged), "does not verify"},
+	} {
+		got, err := openpgp.AddedKeyRevocation(c.before, c.after)
+		if got != nil || err == nil || !strings.Contains(err.Error(), c.says) {
+			t.Errorf("%s: %v, want %q", name, err, c.says)
+		}
+	}
+}
+
 func TestMergeKeyRevocation(t *testing.T) {
 	t.Parallel()
 	w := newCertWorld(t)

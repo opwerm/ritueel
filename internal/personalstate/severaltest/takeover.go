@@ -59,6 +59,12 @@ func (b *Bundle) RevokeRecord(label string, reason openpgp.Reason, edit func(*fi
 	b.revoke(label, reason.Text, r.SHA256(), b.newestSet, edit)
 }
 
+// ApplyNothing writes a completed ceremony whose trust set holds the keys as they are: one more completed apply.
+func (b *Bundle) ApplyNothing() {
+	b.t.Helper()
+	b.apply("identity", "openpgp/A", nil, nil)
+}
+
 // AddSubkey puts one new signing subkey into the certificate of the key with the label, without a ceremony: the next
 // one writes it.
 func (b *Bundle) AddSubkey(label string, at time.Time) {
@@ -66,10 +72,12 @@ func (b *Bundle) AddSubkey(label string, at time.Time) {
 	b.keys[label].own, _ = b.bound(label, "sign", at)
 }
 
-// SetRevocation puts the revocation of the born key with the label into its certificate, without a ceremony.
+// SetRevocation puts the revocation of the key with the label into its certificate, without a ceremony: every later one
+// writes it, with no record of revoke.
 func (b *Bundle) SetRevocation(label string, reason openpgp.Reason) {
 	b.t.Helper()
 	b.keys[label].revocation = b.RevocationFile(label, reason)
+	b.publish()
 }
 
 // RemakeRevocation forgets the revocation file of the key for the reason, so that the next one is signed anew: a

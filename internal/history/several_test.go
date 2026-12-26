@@ -616,7 +616,9 @@ func TestARevokedKeyMakesNoVouch(t *testing.T) {
 		bn.certs["B"] = must(openpgp.MergeCertifications(revokedCert(w.b, openpgp.Compromised), w.ab...))
 		bn.setOf = "C" // the standby is published, and names the folder
 		r := b.apply(bn.write(t, w, 2))
-		wantFindings(t, b.run(), []wf{{PersonalSetInvalid, "trust/" + r.set + "/vouches/openpgp-C-by-B.pgp"}})
+		// no record of a revoke brought the revocation, so it is a finding of its own
+		wantFindings(t, b.run(), []wf{{PersonalSetInvalid, "trust/" + r.set + "/" + w.b.fp + ".pgp"},
+			{PersonalSetInvalid, "trust/" + r.set + "/vouches/openpgp-C-by-B.pgp"}})
 	})
 	t.Run("a newer vouch of the adopted key after it is revoked", func(t *testing.T) {
 		w, bn, b := born(t)

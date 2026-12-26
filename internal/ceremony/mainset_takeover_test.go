@@ -123,6 +123,9 @@ func TestMainSetRefusesAWrongRevocationOfAKey(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
+	if out, err := ceremony.MainSetOfPacketsForTest(good, [][]byte{{1}}); out != nil || err == nil || !strings.Contains(err.Error(), "a change of its own") {
+		t.Errorf("with a binding: %v", err)
+	}
 	b.RevokeKey("B", openpgp.Compromised)
 	again := mstIn(t, b, "B", openpgp.Compromised)
 	if _, err := ceremony.NextMainSet(again); err == nil || !strings.Contains(err.Error(), "holds a key revocation already") {
