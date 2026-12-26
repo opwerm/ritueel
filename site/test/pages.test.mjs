@@ -140,13 +140,12 @@ test('no published page links a site path, except / and the status page and the 
   }
 });
 
-test('the start page has a hero with a title and a tagline, and the copy writes it as JSON', () => {
+test('the start page has a hero whose title is the name mark, and the copy writes it as JSON', () => {
   const hero = pages['index.mdx'].hero;
   assert.ok(hero && typeof hero === 'object', 'index.mdx has no hero');
   assert.equal(typeof hero.title, 'string');
   assert.ok(hero.title.trim() !== '');
-  assert.equal(typeof hero.tagline, 'string');
-  assert.ok(hero.tagline.trim() !== '');
+  assert.ok(hero.title.includes('class="mark"'), 'the title of the start page is not the name mark');
   const out = results().find((o) => o.file === 'index.mdx');
   const line = frontLines(out.data).find((l) => l.startsWith('hero: '));
   assert.ok(line, 'the copy has no hero line');

@@ -284,14 +284,14 @@
 /* THE NAME MARK: the name in the mono type of the site, "ritu" in the text colour and "eel" in the accent,
    and a small round dot after it (the eye of the eel). The dot's centre sits at half the x-height of the
    face (0.531em for Plex Mono semi-bold), so it stands 0.531em / 2 - 0.3em / 2 = 0.116em above the
-   baseline. It stands once on the site, as the tagline of the start page (docs/index.mdx), under the
-   question; no other page and no other word carries it. The top bar keeps the plain name. The face is the preloaded mono semi-bold (src/route-middleware.ts), so the
+   baseline. It stands once on the site, as the title of the start page (site/pages.mjs);
+   no other page and no other word carries it. The top bar keeps the plain name. The face is the preloaded mono semi-bold (src/route-middleware.ts), so the
    mark does not jump at the first paint. `--sl-color-white` is the text colour of the theme (dark in the
    light theme), so the mark reads in both. The rules name Starlight's `.hero` too, so that they leave
    alone the `mark` class of a code line (Expressive Code's `.ec-line.mark`). */
 .hero .mark {
   font-family: var(--sl-font-mono);
-  font-size: 1.5em;
+  font-size: 1em;
   font-weight: 600;
   letter-spacing: -0.03em;
   color: var(--sl-color-white);
@@ -350,6 +350,11 @@
    the page still fits one screen, and the hero stands closer to them. */
 .state-today {
   line-height: 1.5;
+}
+/* The question above the pieces. */
+.state-today + .sl-heading-wrapper {
+  --sl-text-h2: 1.5rem;
+  margin-top: 1rem;
 }
 .hero .stack,
 .hero .copy {

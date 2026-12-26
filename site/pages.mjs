@@ -21,8 +21,7 @@ export const pages = {
       'ritueel is a command-line program for the root of a private certificate authority or an OpenPGP primary key. In test, no release yet. Pick your case.',
     template: 'splash',
     hero: {
-      title: 'Which case is yours?',
-      tagline: '<span class="mark" translate="no">ritu<b>eel</b></span>',
+      title: '<span class="mark" translate="no">ritu<b>eel</b></span>',
     },
   },
   'design.md': {
