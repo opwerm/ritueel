@@ -362,7 +362,7 @@ A stop after the attempt was written has exit code 1 and leaves an open attempt,
 
 ## The encryption key
 
-Built, and tried on one spare card with a test key ([measured 2026-12-25](../research/encryption-key-on-a-card-2026-12-25.md)); a decryption with a real touch is not tried. The key is X25519, made in software, and it can be copied ([record 0008](../decisions/0008-a-persons-own-key.md), rule 10). It takes two runs of `apply`, the **make** and the **load**. The make needs the main key and no card. The load needs a card and no main key.
+Built, and tried on one spare card with a test key ([measured 2026-12-25](../research/encryption-key-on-a-card-2026-12-25.md)). A decryption with a real touch worked in a [rehearsal](../research/rehearsals-on-real-cards-2026-12-27.md) through a test program; GnuPG with a touch is not tried. The key is X25519, made in software, and it can be copied ([record 0008](../decisions/0008-a-persons-own-key.md), rule 10). It takes two runs of `apply`, the **make** and the **load**. The make needs the main key and no card. The load needs a card and no main key.
 
 `encryption: true` in the root file asks for the key. `apply` plans, one ceremony each and in this order: a card set-up that is due, a signing or authentication subkey that is due, the make, then the load of the first due card by name. Run `apply` again after each one.
 
