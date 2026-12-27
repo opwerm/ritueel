@@ -36,8 +36,6 @@ type MainKeySignOpener func(ctx context.Context, serial uint32, row int) (ceremo
 // cards are connected. The ports are only listed.
 func birthRunIn(c *Call, in *ceremony.RunIn, plan *files.MainKeyBirthPlan, bundleDir string) error {
 	switch {
-	case len(plan.Keys) != 2:
-		return applyError(fmt.Errorf("%w: %s; nothing was written", ceremony.ErrNotBuilt, files.OneKeyBirthNotBuilt))
 	case c.FlagSet(flagCardPort):
 		return UsageError{Msg: birthCardPort}
 	case c.FlagSet(flagPassphraseFD):
@@ -53,8 +51,11 @@ func birthRunIn(c *Call, in *ceremony.RunIn, plan *files.MainKeyBirthPlan, bundl
 	if !terminal.IsTerminal() {
 		return UsageError{Msg: birthNoTerminal}
 	}
-	if err := ceremony.CheckChangeKeyDir(in.KeyDir, bundleDir, plan.Adopted.Label); err != nil {
-		return applyError(err)
+	// the birth of a standby after the adopted key is revoked reads no key file
+	if plan.Adopted != nil {
+		if err := ceremony.CheckChangeKeyDir(in.KeyDir, bundleDir, plan.Adopted.Label); err != nil {
+			return applyError(err)
+		}
 	}
 	if err := twoCards(c.Env.CardPorts); err != nil {
 		return err
@@ -146,6 +147,9 @@ type mainKeyPrompts struct {
 }
 
 func (p mainKeyPrompts) Passphrase(ctx context.Context, purpose software.Purpose) ([]byte, error) {
+	if p.plan.Certifier != nil {
+		return p.src.BirthStandbyKeyPassphrase(ctx, purpose, jsonset.EscapeExact(p.plan.Adopted.Label))
+	}
 	return p.src.BirthKeyPassphrase(ctx, purpose, jsonset.EscapeExact(p.plan.Adopted.Label))
 }
 

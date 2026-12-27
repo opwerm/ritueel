@@ -24,6 +24,9 @@ type MainKeyCertifierIn struct {
 	PIN         []byte
 	// Open opens its root card for its signatures; nil is package rootcard on the USB devices of the machine.
 	Open func(ctx context.Context, serial uint32, row int) (RootSignCard, error)
+	// proven is the signer of the published key when the run proved its PIN, and that of the new key's card, before
+	// the attempt. Then neither PIN is proven again.
+	proven *RootSigner
 }
 
 // Format prints no member: the input holds the PIN.
@@ -69,14 +72,21 @@ func (m *mainMaker) checkCertifier(b *files.MainKeyBirthPlan) error {
 // proveOne proves both PINs before the new key is born, and leaves the card of the new key open for its birth.
 func (m *mainMaker) proveOne(ctx context.Context) error {
 	c := m.birth.Certifier
+	touched := func() {
+		m.touched = true
+		m.in.Touch(MainKeyTouch{Card: c.Card, Serial: c.Serial, Label: c.Label, Step: "sign",
+			N: m.current.N, Kind: m.current.Kind, Subject: m.current.Subject})
+	}
+	if signer := m.in.Certifier.proven; signer != nil {
+		signer.in.Touched, m.root = touched, signer
+		if err := m.openBirth(ctx); err != nil {
+			return err
+		}
+		return m.look(ctx)
+	}
 	signer, err := NewRootSigner(RootSignerIn{Card: c.Card, Serial: c.Serial, Row: int(c.Row), Certificate: m.certifierOwn,
 		MinFirmware: files.RootCardFirmware, Touches: certifierSignatures(m.in.Plan.MainKeySignatures, c.Label),
-		Prompts: certifierPIN(m.in.Certifier.PIN), Say: func(string, ...any) {}, Open: m.in.Certifier.Open,
-		Touched: func() {
-			m.touched = true
-			m.in.Touch(MainKeyTouch{Card: c.Card, Serial: c.Serial, Label: c.Label, Step: "sign",
-				N: m.current.N, Kind: m.current.Kind, Subject: m.current.Subject})
-		}})
+		Prompts: certifierPIN(m.in.Certifier.PIN), Say: func(string, ...any) {}, Open: m.in.Certifier.Open, Touched: touched})
 	if err != nil {
 		return err
 	}

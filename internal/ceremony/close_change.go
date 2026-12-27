@@ -245,7 +245,7 @@ func (f *closeFacts) cardWords() []string {
 // that the key is in, since a change writes nothing there.
 func (f *closeFacts) wayOn(way *closeWay) []string {
 	if f.left != nil {
-		return birthWayOn(slices.ContainsFunc(f.left.files, func(a files.FileRef) bool { return strings.HasPrefix(a.Path, "roots/") }))
+		return birthWayOn(slices.ContainsFunc(f.left.files, func(a files.FileRef) bool { return strings.HasPrefix(a.Path, "roots/") }), len(f.plan.MainKeyBirth.Keys))
 	}
 	if f.sealed != nil {
 		if f.plan.CardAdoption != nil {

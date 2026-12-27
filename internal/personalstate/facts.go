@@ -199,6 +199,8 @@ type Completed struct {
 	// Folder is the ceremony folder of the record, and SHA256 its digest.
 	Folder, SHA256 string
 	Kind           Kind
+	// Standby is true for the birth of one new standby key.
+	Standby bool
 	// TrustSequence is the trust sequence that the record names, 0 when it names none.
 	TrustSequence int64
 }
@@ -381,7 +383,8 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 		if !revoke { // a revoke has no plan and writes no card
 			f.ran = append(f.ran, ranCeremony{folder: c.Folder, rec: rec})
 		}
-		if labels, birth := files.MainKeyLabels(rec.Applied); birth {
+		labels, birth := files.MainKeyLabels(rec.Applied)
+		if birth {
 			if len(labels) == 1 && !wanted.CardBornKeys() {
 				return nil, fault(StageFiles, nil, "the ceremony history/%s: %s", c.Folder, files.OneKeyBirthNotBuilt)
 			}
@@ -389,7 +392,7 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 				return nil, err
 			}
 		}
-		done := Completed{Folder: c.Folder, SHA256: c.SHA256, Kind: KindOf(rec), TrustSequence: rec.TrustSequence}
+		done := Completed{Folder: c.Folder, SHA256: c.SHA256, Kind: KindOf(rec), TrustSequence: rec.TrustSequence, Standby: birth && len(labels) == 1}
 		if done.Kind == KindCardAdoption {
 			if err := roots.completed(fsys, c.Folder, rec); err != nil {
 				return nil, err

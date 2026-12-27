@@ -124,6 +124,16 @@ type Set struct {
 	// Folder is the ceremony folder of the record that lists the set, and Kind says whether it is the adoption or a change.
 	Folder string
 	Kind   Kind
+	// Standby is true for the birth of one new standby key.
+	Standby bool
+}
+
+// Words names the ceremony of the set in fixed words that a person reads.
+func (s Set) Words() string {
+	if s.Standby && s.Kind == KindBirth {
+		return "the birth of a new standby main key"
+	}
+	return s.Kind.Words()
 }
 
 // ClosedAttempt is an attempt that a closing record settled.
@@ -597,7 +607,7 @@ func (st *State) readChanges(fsys fsx.FS, cert []byte, key *openpgp.ForeignKey, 
 				return fault(StageFiles, err, changedKeyWords, c.info.Kind.Words())
 			}
 			cert = adopted
-			st.Sets = append(st.Sets, Set{Dir: dir, Sequence: c.info.TrustSequence, CertificateSHA256: digest, Folder: c.info.Folder, Kind: c.info.Kind})
+			st.Sets = append(st.Sets, Set{Dir: dir, Sequence: c.info.TrustSequence, CertificateSHA256: digest, Folder: c.info.Folder, Kind: c.info.Kind, Standby: c.info.Standby})
 			prev = c.info.TrustSequence
 			continue
 		}
@@ -630,7 +640,7 @@ func (st *State) readChanges(fsys fsx.FS, cert []byte, key *openpgp.ForeignKey, 
 		if err := requestsFit(rec, c.info.Kind); err != nil {
 			return err
 		}
-		set := Set{Dir: dir, Sequence: c.info.TrustSequence, CertificateSHA256: certRef.SHA256, Folder: c.info.Folder, Kind: c.info.Kind}
+		set := Set{Dir: dir, Sequence: c.info.TrustSequence, CertificateSHA256: certRef.SHA256, Folder: c.info.Folder, Kind: c.info.Kind, Standby: c.info.Standby}
 		var err error
 		if cert, key, err = st.readSet(fsys, set, fmt.Sprintf(changedKeyWords, c.info.Kind.Words())); err != nil {
 			return err

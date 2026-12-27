@@ -176,8 +176,17 @@ func (f *closeFacts) signerNames() map[string]string {
 // that were left and the revocation files.
 func (f *closeFacts) birthLines() []string {
 	b, esc := f.plan.MainKeyBirth, jsonset.EscapeExact
-	lines := []string{fmt.Sprintf("the attempt is of the birth of the new main keys %s and %s, which the key %s was to certify",
-		esc(b.Keys[0].Label), esc(b.Keys[1].Label), esc(b.Adopted.Label))}
+	var lines []string
+	if c := b.Certifier; c != nil {
+		by := "the published key " + esc(c.Label)
+		if a := b.Adopted; a != nil {
+			by += " and the key " + esc(a.Label)
+		}
+		lines = append(lines, fmt.Sprintf("the attempt is of the birth of a new standby main key %s, which %s were to certify", esc(b.Keys[0].Label), by))
+	} else {
+		lines = append(lines, fmt.Sprintf("the attempt is of the birth of the new main keys %s and %s, which the key %s was to certify",
+			esc(b.Keys[0].Label), esc(b.Keys[1].Label), esc(b.Adopted.Label)))
+	}
 	born, gone := map[string]string{}, map[string]string{}
 	for _, l := range f.births {
 		switch line, err := files.ReadBirthLine(l); {
@@ -243,12 +252,24 @@ func (f *closeFacts) birthLines() []string {
 	return append(lines, "keep them while the keys are on their cards; after those keys are deleted the files are useless and may be thrown away")
 }
 
+// newKeys are the words for the labels that the next birth of the number of keys needs.
+func newKeys(keys int) string {
+	if keys == 1 {
+		return "the new standby a new label"
+	}
+	return "both new keys new labels"
+}
+
 // birthWayOn says what the next apply does after the close of a birth. filesStand is true when files of the stopped
 // run stand under roots/.
-func birthWayOn(filesStand bool) []string {
+func birthWayOn(filesStand bool, keys int) []string {
 	labels := "the labels in the root file can stay as they are"
-	if filesStand {
-		labels = "the files under roots/ stay and nothing there is replaced: give both new keys new labels in the root file"
+	switch {
+	case filesStand:
+		labels = "the files under roots/ stay and nothing there is replaced: give " + newKeys(keys) + " in the root file"
+	case keys == 1:
+		// a new standby never takes the label of a stopped birth, with files or without
+		labels = "give " + newKeys(keys) + " in the root file: the label of a stopped birth is not used again"
 	}
 	return []string{
 		"the plan of this ceremony is never run again, and ritueel apply refuses it",

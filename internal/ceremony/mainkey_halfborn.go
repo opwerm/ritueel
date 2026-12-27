@@ -74,7 +74,7 @@ func checkLabelFolders(fsys fsx.FS, facts *personalstate.Facts, labels []string)
 		list := strings.Join(taken, " and ")
 		if slices.ContainsFunc(taken, func(l string) bool { return slices.Contains(facts.ClosedLabels, l) }) {
 			return refused(ReasonBirthStopped, "roots/ holds files of a stopped birth under the label %s, and nothing there is ever replaced: "+
-				"give both new keys new labels in the root file, then run apply again", list)
+				"give %s in the root file, then run apply again", list, newKeys(len(labels)))
 		}
 		return refused(ReasonSetStands, "roots/ holds files under the label %s, and a birth replaces nothing: look at them with ritueel check history", list)
 	}

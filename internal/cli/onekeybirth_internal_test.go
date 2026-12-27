@@ -4,13 +4,18 @@ import (
 	"strings"
 	"testing"
 
-	"ritueel.id/ritueel/internal/ceremony/files"
+	"ritueel.id/ritueel/internal/personalstate"
+	"ritueel.id/ritueel/internal/status"
 )
 
-// apply of the plan of a birth of one key is refused before a flag is read or a card is looked for.
-func TestAOneKeyBirthIsNotAppliedFromTheCommandLine(t *testing.T) {
-	err := birthRunIn(&Call{}, nil, &files.MainKeyBirthPlan{Keys: []files.MainKeyPlan{{Label: "D"}}}, t.TempDir())
-	if err == nil || !strings.Contains(err.Error(), files.OneKeyBirthNotBuilt) {
-		t.Errorf("%v", err)
+// status names the ceremony of one new standby for what it is, and that of the first birth as before.
+func TestAOneKeyBirthIsNamedInStatus(t *testing.T) {
+	text := statusText(&status.Result{Key: &status.Key{Ceremonies: []personalstate.Set{
+		{Folder: "one", Kind: personalstate.KindBirth}, {Folder: "two", Kind: personalstate.KindBirth, Standby: true},
+	}}})
+	for _, want := range []string{"ceremony one: the birth of new main keys,", "ceremony two: the birth of a new standby main key,"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the text misses %q:\n%s", want, text)
+		}
 	}
 }

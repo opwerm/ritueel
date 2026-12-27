@@ -198,7 +198,7 @@ func statusText(r *status.Result) string {
 				if first+i == n-1 {
 					use = ", the one in use"
 				}
-				fmt.Fprintf(&b, "  ceremony %s: %s, trust set %s%s\n", jsonset.EscapeExact(c.Folder), c.Kind.Words(), jsonset.EscapeExact(c.Dir), use)
+				fmt.Fprintf(&b, "  ceremony %s: %s, trust set %s%s\n", jsonset.EscapeExact(c.Folder), c.Words(), jsonset.EscapeExact(c.Dir), use)
 			}
 		}
 	}

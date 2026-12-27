@@ -191,12 +191,33 @@ func (b *MainKeyBirthPlan) RootFile(path string) bool {
 	})
 }
 
+// copiedVouch reports whether the name is a vouch file that the set of a birth of one key copies from the set before
+// it: one that neither certifies the new key nor is made by it.
+func (b *MainKeyBirthPlan) copiedVouch(name string) bool {
+	rest, ok := strings.CutPrefix(name, "vouches/")
+	if !ok || len(b.Keys) != 1 {
+		return false
+	}
+	for c := 'A'; c <= 'Z'; c++ {
+		for s := 'A'; s <= 'Z'; s++ {
+			if rest == "openpgp-"+string(c)+"-by-"+string(s)+".pgp" {
+				return string(c) != b.Keys[0].Label && string(s) != b.Keys[0].Label
+			}
+		}
+	}
+	return false
+}
+
 // SetFile reports whether the name, below the folder of a trust set, is one that the birth of this plan writes there: a
-// certificate under a fingerprint, or the vouch file of one of its pairs of keys.
+// certificate under a fingerprint, the vouch file of one of its pairs of keys, or, in a birth of one key, a vouch file
+// that the run copies from the set before.
 func (b *MainKeyBirthPlan) SetFile(name string) bool {
 	pairs := b.VouchPairs()
 	if len(pairs) == 0 {
 		return false
+	}
+	if b.copiedVouch(name) {
+		return true
 	}
 	for _, v := range pairs {
 		if name == "vouches/openpgp-"+v[0]+"-by-"+v[1]+".pgp" {
