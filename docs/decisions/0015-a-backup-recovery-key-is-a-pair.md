@@ -1,6 +1,6 @@
 # 0015 — A backup recovery key is a pair: P-384 on a card and ML-KEM-1024 on paper
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-27
 
 ## Decision
@@ -11,7 +11,7 @@
 4. A holder with two root cards has three pairs: one for each root card and one in software. A backup is closed to all three, and each pair opens it alone.
 5. The P-384 half of a root card's pair is the `backup-recovery` key of [record 0003](0003-root-cards.md), rules 25 and 26. It is used for this pair and for nothing else.
 6. The ML-KEM half of a root card's pair exists on paper only. ritueel makes it in memory, shows it once at the terminal and writes it to no file. It is never in the bundle, a backup, a password manager or a ceremony record.
-7. The paper has numbered lines, each with check digits of its own, and names the form that it follows. When it is typed in, ritueel says which line is wrong.
+7. The person writes the paper by hand and never prints it, because a printer may keep what it printed. The paper has numbered lines, each with check digits of its own, and names the form that it follows. When it is typed in, ritueel says which line is wrong.
 8. In the ceremony that makes the pair, the person types the paper back. ritueel opens a test file with the typed half and the card, and goes on only when that worked.
 9. The papers of both root cards lie at both places where the cards are kept. A paper has no passphrase, because it opens nothing without the card and its PIN.
 10. The pair in software is one file with both halves, closed with a passphrase of its own. The file may lie in a password manager. The passphrase lies on paper and never in that password manager.
@@ -49,6 +49,5 @@ Somebody who copies a closed backup today can keep it until a quantum computer o
 
 - **Not yet proven.** That a root card gives the P-384 half through atoom's driver. A stand-in in software and a simulated card did it; a real card has not been tried ([#3](https://github.com/opwerm/ritueel/issues/3)).
 - **Not yet proven.** Nothing of the pairs is built. The birth of a company's root plans a P-384 key alone ([#3](https://github.com/opwerm/ritueel/issues/3)).
-- **Proposed.** The person writes the paper by hand. A printer is quicker, but it may keep what it printed ([#3](https://github.com/opwerm/ritueel/issues/3)).
 - **Proposed.** The number of lines on the paper and the form of the check digits; they get a reference page with test values ([#3](https://github.com/opwerm/ritueel/issues/3)).
 - **Proposed.** How a new P-384 half is born on a card whose slot is in use, when only the paper was lost (rule 12) ([#3](https://github.com/opwerm/ritueel/issues/3)).

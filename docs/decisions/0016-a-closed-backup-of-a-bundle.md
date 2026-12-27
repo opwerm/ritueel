@@ -1,6 +1,6 @@
 # 0016 — A backup of a bundle is one closed file that its storage cannot open
 
-**Status:** Proposed
+**Status:** Accepted
 **Date:** 2026-12-27
 
 ## Decision
