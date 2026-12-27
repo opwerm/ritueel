@@ -54,7 +54,7 @@ The maintainer merges. An agent merges only while the maintainer's standing word
 
 Use conventional commits: `feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`, `ci:`, `build:`. Add `!` after the type for a breaking change, for example `feat!:`. An optional scope names the part, for example `docs(decisions):`.
 
-Write the subject in the imperative, in one short line. Say why in the body when it is not obvious. The history feeds the release notes.
+Write the subject in the imperative, in one short line. Say why in the body when it is not obvious. The text of a release page is not made from the history: it is the version's section of [`CHANGELOG.md`](https://github.com/opwerm/ritueel/blob/main/CHANGELOG.md).
 
 ## CHANGELOG
 

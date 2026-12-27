@@ -2,6 +2,8 @@
 /bin/
 /dist/
 /out/
+# Made before each release build and snapshot by tools/licenses
+/THIRD_PARTY_LICENSES
 *.test
 *.out
 coverage.*

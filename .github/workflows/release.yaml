@@ -98,7 +98,7 @@ jobs:
           # The commit the event named (for a tag push, the tag's commit when it was pushed), the same
           # as `build` checks out, so that a tag moved since is seen by `publish` and not followed here.
           ref: ${{ github.sha }}
-          # The tag, the history (the release notes) and origin/main (the commit must be on it).
+          # The tag, the history and origin/main (the commit must be on it).
           fetch-depth: 0
           persist-credentials: false
       - name: Say which commit is checked out
@@ -298,13 +298,13 @@ jobs:
             sum=$((sum + size))
           done <<<"$listing"
           [ "$sum" -le "$limit" ] || fail "the members of $archive add up to $sum bytes, more than $limit"
-          # Only these three plain files, no link, no device, no path (so none can reach outside the folder).
-          [ "$(tar -tzf "$archive" | LC_ALL=C sort | tr '\n' ' ')" = "LICENSE README.md ritueel " ] || fail "$archive does not hold exactly LICENSE README.md ritueel"
+          # Only these four plain files, no link, no device, no path (so none can reach outside the folder).
+          [ "$(tar -tzf "$archive" | LC_ALL=C sort | tr '\n' ' ')" = "LICENSE README.md THIRD_PARTY_LICENSES ritueel " ] || fail "$archive does not hold exactly LICENSE README.md THIRD_PARTY_LICENSES ritueel"
           [ "$(cut -c1 <<<"$listing" | sort -u | tr -d '\n')" = "-" ] || fail "$archive holds a member that is not a plain file"
           dir="$RUNNER_TEMP/unpacked"
           mkdir "$dir"
           tar -xzf "$archive" -C "$dir" --no-same-owner
-          [ "$(find "$dir" -mindepth 1 | LC_ALL=C sort | tr '\n' ' ')" = "$dir/LICENSE $dir/README.md $dir/ritueel " ] || fail "the unpacked folder does not hold exactly the three files"
+          [ "$(find "$dir" -mindepth 1 | LC_ALL=C sort | tr '\n' ' ')" = "$dir/LICENSE $dir/README.md $dir/THIRD_PARTY_LICENSES $dir/ritueel " ] || fail "the unpacked folder does not hold exactly the four files"
           [ -f "$dir/ritueel" ] && [ ! -L "$dir/ritueel" ] && [ -x "$dir/ritueel" ] || fail "ritueel is not a regular executable file"
           printf 'ritueel %s (commit %s)\n' "$TAG" "$COMMIT" > "$RUNNER_TEMP/want"
           "$dir/ritueel" version > "$RUNNER_TEMP/got"

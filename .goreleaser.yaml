@@ -1,10 +1,11 @@
 # The release build, GoReleaser version 2. The `build` job of .github/workflows/release.yaml runs it
 # on a tag `vX.Y.Z` through `just go-release-build`; `just go-release-check` runs the same file as a
 # snapshot, which needs no tag. The pinned GoReleaser is the one in devbox.json. GoReleaser only
-# BUILDS here (`--skip=publish`): it makes the archives, SHA256SUMS and the release notes
-# (dist/CHANGELOG.md). It never publishes. The `publish` job of the workflow uploads those files
-# with `gh`, and refuses a tag that already has a release, so nothing is replaced (GOVERNANCE.md: a
-# published version is never reused, moved or deleted).
+# BUILDS here (`--skip=publish`): it makes the archives and SHA256SUMS. It never publishes. The text
+# of the release page is not GoReleaser's: it is the section of CHANGELOG.md (tools/releasenotes). The
+# `publish` job of the workflow uploads those files with `gh`, and refuses a tag that already has a
+# release, so nothing is replaced (GOVERNANCE.md: a published version is never reused, moved or
+# deleted).
 #
 # NOTHING HERE IS SIGNED. The archives and SHA256SUMS are plain files, and a consumer's trust in a
 # release is the digest it pinned, not a signature. No release is signed until the project's root is
@@ -16,6 +17,13 @@
 version: 2
 
 project_name: ritueel
+
+# The licence and NOTICE texts of the Go toolchain and of every module linked into the binary, made
+# before every build from the module cache (tools/licenses). The file is not kept in git (.gitignore).
+# It is written beside LICENSE and not into dist/, which `--clean` removes.
+before:
+  hooks:
+    - go run ./tools/licenses --out THIRD_PARTY_LICENSES
 
 # The same build as the `go-build` recipe of the Justfile: static (CGO_ENABLED=0), paths trimmed, the
 # version and the commit stamped in. The version is the tag with its `v`, as `git describe` gives in
@@ -35,9 +43,10 @@ builds:
     # The file times are the commit's, so that two builds of one commit give the same bytes.
     mod_timestamp: "{{ .CommitTimestamp }}"
 
-# One .tar.gz for each platform: the binary, the licence and the README. The name is the GoReleaser
-# default and is proposed, not decided (consumers pin by name, so renaming is free only before the
-# first tag).
+# One .tar.gz for each platform: the binary, the licence, the third-party licences and the README.
+# The name is the GoReleaser default and is proposed, not decided (consumers pin by name, so renaming
+# is free only before the first tag). Owner, group, mode and time of every member are set here, so
+# that they do not come from the user or the umask of the machine that builds.
 archives:
   - id: ritueel
     ids: [ritueel]
@@ -46,11 +55,26 @@ archives:
     files:
       - src: LICENSE
         info:
+          owner: root
+          group: root
+          mode: 0644
           mtime: "{{ .CommitDate }}"
       - src: README.md
         info:
+          owner: root
+          group: root
+          mode: 0644
+          mtime: "{{ .CommitDate }}"
+      - src: THIRD_PARTY_LICENSES
+        info:
+          owner: root
+          group: root
+          mode: 0644
           mtime: "{{ .CommitDate }}"
     builds_info:
+      owner: root
+      group: root
+      mode: 0755
       mtime: "{{ .CommitDate }}"
 
 # Plain SHA-256 digests, unsigned.
@@ -66,13 +90,7 @@ snapshot:
 # There is no `release:` section: GoReleaser does not publish. Whether a release is a pre-release (a tag
 # with a suffix such as `-rc.1`, or any `v0.x.y`: GOVERNANCE.md) is decided by the `publish` job only.
 
-# The notes come from the commit history (docs/contributing/workflow.md: the history feeds them).
-# The commit subjects are conventional (`docs(scope): ...`), so each filter also takes a scope.
+# No list of commits: the text of the release page is the version's section of CHANGELOG.md, which
+# `go-release-build` takes with tools/releasenotes.
 changelog:
-  sort: asc
-  filters:
-    exclude:
-      - "^docs(\\(.+\\))?!?:"
-      - "^test(\\(.+\\))?!?:"
-      - "^ci(\\(.+\\))?!?:"
-      - "^chore(\\(.+\\))?!?:"
+  disable: true

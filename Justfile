@@ -359,18 +359,24 @@ go-release-check:
     GORELEASER_CURRENT_TAG="${tag}" goreleaser release --snapshot --clean
     "{{ just_executable() }}" --justfile "{{ justfile() }}" _go-release-verify "${tag}" "${commit}"
     "{{ just_executable() }}" --justfile "{{ justfile() }}" _go-release-stage
+    # The release text of a snapshot is the section Unreleased. It is made to prove that the
+    # changelog is readable, and is not staged: a snapshot is never published.
+    go run ./tools/releasenotes --unreleased > dist/NOTES.md
 
 # What a release build in dist/ must be: exactly one Linux binary for each of amd64 and arm64 (a check
 # that finds no binary fails), each a static Linux executable that was built without cgo, with
-# -trimpath, and that carries the stamped tag and commit. The architecture is checked twice, from the
-# same word (`goarch` in dist/artifacts.json, which the first check below limits to amd64 and arm64):
+# -trimpath, and that carries the stamped tag and commit.
+# Each archive holds exactly the binary, LICENSE, README.md and THIRD_PARTY_LICENSES.
+# The architecture is checked twice, from the same word (`goarch` in dist/artifacts.json, which the
+# first check below limits to amd64 and arm64):
 # tools/elfcheck --arch reads the machine out of the ELF header, and the build settings in the file must
 # say GOARCH of that word. So a binary built for the other machine than its entry names fails. A
 # binary for this machine's architecture is also run: `version` must print exactly what was stamped and
 # no arguments must exit 2, as in go-build. A binary for the other architecture cannot run here (the
 # arm64 one on an amd64 runner), so it gets the file checks only, and the output says so. The binary
-# in each archive must be the one that was checked, the archives must hold the licence and the README,
-# and SHA256SUMS must name exactly the archives and match them.
+# in each archive must be the one that was checked, the archives must hold the licence, the README
+# and the third-party licences (the file that was made for this build), and SHA256SUMS must name exactly
+# the archives and match them.
 [private]
 _go-release-verify $tag $commit:
     #!/usr/bin/env bash
@@ -405,6 +411,7 @@ _go-release-verify $tag $commit:
       fi
     done < <(jq -r '.[] | select(.type == "Binary") | [.goarch, .path] | @tsv' dist/artifacts.json)
     [ "${ran}" -ge 1 ] || fail "no binary could be run on this machine (${host})"
+    [ -s THIRD_PARTY_LICENSES ] || fail "THIRD_PARTY_LICENSES is missing or empty"
     archives="$(jq -r '.[] | select(.type == "Archive") | .name' dist/artifacts.json | sort)"
     [ "$(wc -l <<<"${archives}")" -eq 2 ] || fail "wanted two archives, got: ${archives}"
     for arch in amd64 arm64; do
@@ -412,9 +419,10 @@ _go-release-verify $tag $commit:
       bin="$(jq -r --arg a "${arch}" '.[] | select(.type == "Binary" and .goarch == $a) | .path' dist/artifacts.json)"
       [ -n "${archive}" ] || fail "no archive for ${arch}"
       case "${archive}" in *"_linux_${arch}.tar.gz") ;; *) fail "the archive '${archive}' of ${arch} does not end in _linux_${arch}.tar.gz" ;; esac
-      listing="$(tar -tzf "dist/${archive}" | sort | tr '\n' ' ')"
-      [ "${listing}" = "LICENSE README.md ritueel " ] || fail "${archive} holds '${listing}', wanted 'LICENSE README.md ritueel '"
+      listing="$(tar -tzf "dist/${archive}" | LC_ALL=C sort | tr '\n' ' ')"
+      [ "${listing}" = "LICENSE README.md THIRD_PARTY_LICENSES ritueel " ] || fail "${archive} holds '${listing}', wanted 'LICENSE README.md THIRD_PARTY_LICENSES ritueel '"
       tar -xzOf "dist/${archive}" ritueel | cmp -s - "${bin}" || fail "the binary in ${archive} is not the one that was checked"
+      tar -xzOf "dist/${archive}" THIRD_PARTY_LICENSES | cmp -s - THIRD_PARTY_LICENSES || fail "THIRD_PARTY_LICENSES in ${archive} is not the file that was made for this build"
     done
     [ -f dist/SHA256SUMS ] || fail "dist/SHA256SUMS is missing"
     names="$(awk '{print $2}' dist/SHA256SUMS | sort)"
@@ -436,13 +444,16 @@ _go-release-stage:
     [ "$(find dist/upload -type f | wc -l)" -eq 3 ] || { echo "go-release-stage: dist/upload must hold two archives and SHA256SUMS" >&2; exit 1; }
     (cd dist/upload && sha256sum -c SHA256SUMS)
 
-# The release build, for the workflow only (the `build` job of .github/workflows/release.yaml). It builds
+# The release build, of the workflow (the `build` job of .github/workflows/release.yaml); a reader may run
+# it to compare digests (docs/contributing/tools.md). It builds
 # the release for the tag in RELEASE_TAG and PUBLISHES NOTHING: it needs no token, and the job that
 # runs it is read-only and passes none to any step that runs repository code (`checkout` and the
 # install action receive that read-only token inside the actions). It refuses unless the tag is
 # `vX.Y.Z` or `vX.Y.Z-suffix` (no leading zeros) and is not `v0.0.0-snapshot` (the name of the dry run),
 # points at the commit that is checked out, and that commit is an ancestor of origin/main. Then
-# `goreleaser release --skip=publish` builds the archives, SHA256SUMS and the release notes, and
+# the text of the release is taken from CHANGELOG.md (tools/releasenotes: it fails when the section
+# `## X.Y.Z - YYYY-MM-DD` of the tag is missing or has no text), before anything is built.
+# `goreleaser release --skip=publish` builds the archives and SHA256SUMS, and
 # `_go-release-verify` judges that very build (the one go-release-check judges as a snapshot). What it
 # leaves in dist/upload/ is the two archives, SHA256SUMS (the files of the release) and NOTES.md (the
 # text of the release page). The `publish` job uploads the archives and SHA256SUMS and uses NOTES.md as
@@ -460,13 +471,17 @@ go-release-build:
     commit="$(git rev-parse HEAD)"
     [ "$(git rev-parse --verify "refs/tags/${tag}^{commit}")" = "${commit}" ] || fail "tag ${tag} does not point at the checked-out commit ${commit}"
     git merge-base --is-ancestor "${commit}" refs/remotes/origin/main || fail "commit ${commit} is not on origin/main"
+    notes="$(mktemp)"
+    trap 'rm -f "${notes}"' EXIT
+    go run ./tools/releasenotes --tag "${tag}" > "${notes}"
     export GORELEASER_CURRENT_TAG="${tag}"
     goreleaser check
     goreleaser release --clean --skip=publish
     "{{ just_executable() }}" --justfile "{{ justfile() }}" _go-release-verify "${tag}" "${commit}"
-    [ -s dist/CHANGELOG.md ] || fail "dist/CHANGELOG.md (the release notes) is missing or empty"
+    [ -s "${notes}" ] || fail "the release text is empty"
     "{{ just_executable() }}" --justfile "{{ justfile() }}" _go-release-stage
-    cp dist/CHANGELOG.md dist/upload/NOTES.md
+    cp "${notes}" dist/upload/NOTES.md
+    chmod 0644 dist/upload/NOTES.md
     (cd dist/upload && sha256sum -c SHA256SUMS && ls -l)
 
 # Everything a pull request must pass.
