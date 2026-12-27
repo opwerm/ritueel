@@ -303,6 +303,9 @@ func ReadPlanOut(b []byte) (*PlanOut, error) {
 	var out *PlanOut
 	var again []byte
 	switch {
+	case fp.Renewal != nil:
+		// files reads the format of a renewal, and no command of this version makes or runs one
+		return nil, errors.New("the plan is the plan of a renewal, which this version of ritueel does not run")
 	case fp.CompanyBirth != nil:
 		// The member company_birth is the plan of the birth of a company's root, the same way.
 		out, again, err = readCompanyDoc(own)

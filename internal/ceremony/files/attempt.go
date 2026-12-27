@@ -90,6 +90,8 @@ type Plan struct {
 	CompanyBirth *CompanyBirthPlan `json:"company_birth,omitempty"`
 	// CardRevocation is only in the plan of the revocation of the subkeys of a lost card.
 	CardRevocation *CardRevocationPlan `json:"card_revocation,omitempty"`
+	// Renewal is only in the plan of a renewal, which is not built: see [RenewalPlan].
+	Renewal *RenewalPlan `json:"renewal,omitempty"`
 	// TrustSequence is a pointer so that a missing member is told from a zero. It is nil only in the
 	// plan of a set-up, in the plan of a load, in the plan of the adoption of a root card and in the plan of an answer.
 	TrustSequence *int64 `json:"trust_sequence,omitempty"`
@@ -132,7 +134,10 @@ func ReadPlan(data []byte) (*Plan, error) {
 	}
 	var shape func([]byte, *Plan) error
 	switch {
-	// The revocation of a card comes first: its rules refuse the member of every other kind.
+	// A renewal comes before all, so that no other kind reads a plan that holds one: its rules refuse the member of every other kind.
+	case p.Renewal != nil || holdsChange(p.Applies, ChangeRenew):
+		shape = c.renewalPlan
+	// The revocation of a card comes next, and refuses the member of every other kind too.
 	case p.CardRevocation != nil:
 		shape = c.cardRevocationPlan
 	// The answer comes first: its rules refuse the member of every other kind.

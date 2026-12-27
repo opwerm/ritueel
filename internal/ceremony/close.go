@@ -559,6 +559,10 @@ func readCloseFacts(fsys fsx.FS, name string) (*closeFacts, error) {
 	if f.plan.Ceremony != name {
 		return nil, damaged("the plan in the folder of the ceremony is the plan of another ceremony")
 	}
+	// a renewal is not built: close would not know what its run left, and would settle it as another kind
+	if f.plan.Renewal != nil {
+		return nil, damaged("the plan of the ceremony is the plan of a renewal, which this version of ritueel does not close")
+	}
 	// the history links the trust set of an attempt only when the plan names that folder, and the root file is looked for under the label of the
 	// plan, so the attempt and the plan must name one root
 	if (f.plan.Root == nil && f.attempt.Root != "") || (f.plan.Root != nil && f.attempt.Root != f.plan.Root.Label) {

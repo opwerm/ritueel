@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"ritueel.id/ritueel/internal/wanted"
 )
 
 // The member requests of a ceremony record: what a ceremony holds of each request that it bound
@@ -51,6 +53,9 @@ var (
 type RecordRequest struct {
 	// Stem is the name of the request: its folder is requests/<stem>.
 	Stem string `json:"stem"`
+	// Delegation is the name of the delegation that the request is for, when it is not the stem. Only the record of a
+	// renewal has it (see [RecordRequest.DelegationName]): a second request for one delegation needs a stem of its own.
+	Delegation *string `json:"delegation,omitempty"`
 	// Type is the type of the request.
 	Type string `json:"type"`
 	// RequestSHA256 is the digest of the file of the request, <stem>.subkey.pgp, and ProofSHA256
@@ -114,9 +119,24 @@ func (r RecordRequest) Files() (request, proof FileRef) {
 // bind-subkey. The name of the request is the name of the delegation.
 const bindObjectPrefix = "delegations/"
 
+// DelegationName is the name of the delegation that the request is for: the member delegation, and the stem without it.
+func (r RecordRequest) DelegationName() string {
+	if r.Delegation != nil {
+		return *r.Delegation
+	}
+	return r.Stem
+}
+
 // CheckRequestsFit holds the requests of a record to its changes: one request for each change
-// bind-subkey, in the order of the changes, with the name of the delegation as its stem.
+// bind-subkey, in the order of the changes, with the name of the delegation as its stem. A renewal has at most one
+// request for each delegation that it renews, in the order of the changes: a key that ritueel made needs none.
 func CheckRequestsFit(changes []AppliedChange, requests []RecordRequest) error {
+	if slices.ContainsFunc(changes, func(c AppliedChange) bool { return c.Change == ChangeRenew }) {
+		return checkRenewalRequestsFit(changes, requests)
+	}
+	if slices.ContainsFunc(requests, func(r RecordRequest) bool { return r.Delegation != nil }) {
+		return formatError("ceremony record", "requests.delegation", "is only in the record of a renewal")
+	}
 	var names []string
 	for _, c := range changes {
 		if c.Change != ChangeBindSubkey {
@@ -130,6 +150,22 @@ func CheckRequestsFit(changes []AppliedChange, requests []RecordRequest) error {
 	}
 	if !slices.EqualFunc(names, requests, func(name string, r RecordRequest) bool { return name == r.Stem }) {
 		return formatError("ceremony record", "requests", "does not hold one request for each subkey that was bound, in the order of the changes")
+	}
+	return nil
+}
+
+// checkRenewalRequestsFit is [CheckRequestsFit] for a renewal: the delegations of the requests are some of those of the
+// changes, each once and in their order.
+func checkRenewalRequestsFit(changes []AppliedChange, requests []RecordRequest) error {
+	next := 0
+	for _, r := range requests {
+		i := slices.IndexFunc(changes[next:], func(c AppliedChange) bool {
+			return c.Change == ChangeRenew && c.Object == bindObjectPrefix+r.DelegationName()
+		})
+		if i < 0 {
+			return formatError("ceremony record", "requests", "holds a request for a delegation that the renewal does not renew, two for one, or one out of the order of the changes")
+		}
+		next += i + 1
 	}
 	return nil
 }
@@ -167,6 +203,14 @@ func (c checker) requests(list []RecordRequest) error {
 			return formatError(c.what, at+".stem", "is the stem of an earlier entry")
 		}
 		seen[r.Stem] = true
+		if r.Delegation != nil {
+			if wanted.ValidName(*r.Delegation) != nil {
+				return formatError(c.what, at+".delegation", "is not the name of a delegation")
+			}
+			if *r.Delegation == r.Stem {
+				return formatError(c.what, at+".delegation", "is the stem: the member is left out then")
+			}
+		}
 		if err := c.request(at, r); err != nil {
 			return err
 		}

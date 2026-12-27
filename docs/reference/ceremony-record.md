@@ -284,6 +284,30 @@ With recovery keys, the run makes the ML-KEM half of each pair before the attemp
 - A birth with no journal line and fewer than two sealed files shows no key. Its slots in another row than the new plan takes go to `left_behind`, and do not refuse the birth.
 - A later plan offers such a slot until a completed birth takes it or the journal of a later birth shows its delete. A slot of a person's row is never offered.
 
+## A renewal
+
+A renewal signs what stands again, over the same key, with a later end ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rules 18 and 19). **It is decided and not built.** No command writes what this section says. The formats are read. `apply` and `close` refuse a plan of a renewal. `check history` judges neither a completed renewal nor a closed one: it reports a completed one as `record-invalid`, and so no later ceremony runs on that bundle with a version that cannot judge it.
+
+A renewal has one change word, `renew`, in `applies` and in `applied`, and no other change. Each object stands once, and is one of these:
+
+| Object | What is signed again |
+|---|---|
+| `delegations/<name>` | The binding or certificate of a delegated key. |
+| `<root name>/encryption` | The binding of the encryption subkey. |
+| `roots/<label>` | The root certificate and the self-signatures of a root key. |
+| `vouches/<file>` | The certification of one key by another, by the name of its file. |
+| `root-list` | The root list. |
+
+The plan has `root`, `last_record_sha256`, `trust_sequence` and the member `renewal`: `{ "previous_set", "items", "writes" }`.
+
+- `previous_set` is the trust set that the renewal starts from, `trust/<n>-<8>`, with a number below `trust_sequence`.
+- `items` is a list of `{ "object", "key", "ends_before", "ends" }`, not empty: the object, the fingerprint of the key that is signed again (40 hexadecimal digits for an OpenPGP key, the SHA-256 of the public key for an X.509 one), and its end before and after. `ends` is after `ends_before`. No pair of `object` and `key` stands twice, the items of one object stand together, and `applies` has one change for each object, in the same order.
+- `writes` names the files a run writes, not empty, none twice.
+
+The plan has no `births`, and no member of another kind of ceremony.
+
+The record has `trust_sequence`, at least 2, and no `births_sha256`, `revocations` or `overlap_until`. It has [`requests`](/reference/ceremony-record/#the-requests) only for an outside requester: at most one for each `delegations/<name>` of `applied`, in the same order. The member `delegation` of a request names that delegation when the stem is another, as it is for a second request for one delegation: nothing under `requests/` is overwritten.
+
 ## The attempt
 
 | Member | Meaning |
@@ -336,7 +360,7 @@ The ceremony record is the file `record.json`, written last in its ceremony fold
 | `confirmation` | `{ "by", "at" }`: `typed` or `flag`, and when (0005 rule 9). | No. `at` is not required; when it is there it is checked. |
 | `ran_on` | Proposed. Where the ceremony ran: `workstation` or `offline-system`. Every ceremony record says it (0005 rule 3); the name and the two values are proposed. Whether a second-device check was declared, and what was compared, is open ([#30](https://github.com/truvity/ritueel/issues/30)). Built as proposed: `apply` writes `workstation`, and `offline-system` is not written yet. | No |
 | `limit_shown` | The first `apply` and an adoption: true, because each prints the [accepted limit](../decisions/0005-a-ceremony-and-where-it-runs.md) (0005 rule 20). | No |
-| `requests` | One for each subkey that the ceremony bound, in the order of `applied`, [below](/reference/ceremony-record/#the-requests). Only in a completed `apply` that binds subkeys. A record that was written before this member was built has none. | No. When the member is there, `check history` checks its shape, and the two files of each request ([the hash chain](/reference/ceremony-record/#the-hash-chain)). |
+| `requests` | One for each subkey that the ceremony bound, in the order of `applied`, [below](/reference/ceremony-record/#the-requests). Only in a completed `apply` that binds subkeys, or that renews with an outside requester ([a renewal](/reference/ceremony-record/#a-renewal), not built). A record that was written before this member was built has none. | No. When the member is there, `check history` checks its shape, and the two files of each request ([the hash chain](/reference/ceremony-record/#the-hash-chain)). |
 | `wanted` | The plan's list of wanted files, by digest (0006 rule 8). | Yes for `apply`, and the list is not empty. |
 | `applied` | The changes the ceremony applied, as `applies` in the plan. | No |
 | `card_secrets_answer` | Only for an [answer to a request for card secrets](/reference/ceremony-record/#the-plan-of-an-answer-to-a-request-for-card-secrets), which no released command makes yet. | Only with that change. |
@@ -373,9 +397,10 @@ The record of a later ceremony that adds subkeys is the same with these differen
 
 ### The requests
 
-Each member of `requests` holds what the [hand-off contract records](/reference/hand-off-contract/#what-the-certifier-records): `stem`, `type`, `request_sha256`, `proof_sha256`, `store`, `key`, `evidence`, `policy`, `outcome` and `artifacts`. All are required. It is written for a subkey made elsewhere and for one that a card makes.
+Each member of `requests` holds what the [hand-off contract records](/reference/hand-off-contract/#what-the-certifier-records): `stem`, `type`, `request_sha256`, `proof_sha256`, `store`, `key`, `evidence`, `policy`, `outcome` and `artifacts`. All of these are required. It is written for a subkey made elsewhere and for one that a card makes.
 
 - `stem` is the name of the request, which is the name of the delegation. No two entries have one stem.
+- `delegation` is the one optional member: the name of the delegation when it is not the stem. Without it the delegation is the stem, and a member that repeats the stem is `record-invalid`. Only the record of [a renewal](/reference/ceremony-record/#a-renewal) has it.
 - `type` is `openpgp-subkey`, the one type that a ceremony answers today.
 - `request_sha256` is the digest of `requests/<stem>/<stem>.subkey.pgp`, and `proof_sha256` that of `<stem>.proof.json`. They are of the bytes that were checked and bound. Before the record is written, the files are read again, and a file with another digest stops the run.
 - `store` is the key store that the proof says, and `key` the OpenPGP fingerprint of the subkey.
@@ -384,7 +409,7 @@ Each member of `requests` holds what the [hand-off contract records](/reference/
 - `outcome` is `issued`.
 - `artifacts` are the files of the answer with their digests, as in `result.json`. No answer file is written today, so the list is empty.
 
-The entries fit `applied`: one for each change `bind-subkey`, in the same order, each with the name of its delegation. Another list is `record-invalid`.
+The entries fit `applied`: one for each change `bind-subkey`, in the same order, each with the name of its delegation. [A renewal](/reference/ceremony-record/#a-renewal) has a rule of its own. Another list is `record-invalid`.
 
 A lost or changed file of a listed request fails `check history`, so every later `apply` and `close` stops, and `status` reports the history as critical and shows no state. The only way on is to put the same bytes back from a copy of the bundle, for example from its git repository. For a key that a card made, the files cannot be made again.
 
