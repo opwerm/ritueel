@@ -390,7 +390,7 @@ func (m *companyMaking) run() error {
 }
 
 // countTouches sets the number of touches of the whole birth: those of the plan, but for a placeholder that stands
-// already and a delete of a slot that holds no key. The two proofs of the management keys were asked for already.
+// already and a delete of a slot that holds no key. The two proofs of the management keys were asked for already, as touches 1 and 2.
 func (m *companyMaking) countTouches() {
 	skipped := 0
 	snapshot := func(i int, slot string) rootcard.SlotState {

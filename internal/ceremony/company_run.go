@@ -233,7 +233,7 @@ func (s *companyRun) judge() error {
 	if err != nil {
 		return err
 	}
-	if err := refuseWhileOpen(insp.State); err != nil {
+	if err := refuseWhileOpenBundle(fsys, insp.State); err != nil {
 		return err
 	}
 	if err := checkCompanyStale(s.ctx, fsys, s.in.Env, s.plan); err != nil {

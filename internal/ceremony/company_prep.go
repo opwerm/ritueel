@@ -139,7 +139,7 @@ func newCompanyPrep(r *run, in CompanyPrepIn) (*companyPrep, error) {
 		r.in.Writer == nil || r.in.Writer.FS == nil || isNilValue(in.Prompts) || in.Management == nil:
 		return nil, ownf("the input of the start of a company's birth is not whole; %s and nothing was written", companyPrepNothing)
 	}
-	s := &companyPrep{run: r, input: in, birth: r.plan.CompanyBirth}
+	s := &companyPrep{run: r, input: in, birth: r.plan.CompanyBirth, touchesInAll: r.plan.Touches}
 	for _, k := range s.birth.Keys {
 		if err := checkCompanyNeeds(k.Needs); err != nil {
 			return nil, err
@@ -414,7 +414,14 @@ func (s *companyPrep) proveSecrets(i int, k files.CompanyKeyPlan, serial uint32)
 		}
 	}()
 
-	s.console.Err("next: touch the root card %s, serial %s, when it blinks, to check its management key", name, jsonset.EscapeExact(k.Serial))
+	// what the run skips is known only after both cards are read, so after a closed birth the total is a bound, as in the plan
+	most := ""
+	if slices.ContainsFunc(s.birth.Keys, func(k files.CompanyKeyPlan) bool { return k.HalfBorn != nil }) {
+		most = "at most "
+	}
+	s.touches++
+	s.console.Err("touch %d of %s%d: touch the root card %s, serial %s, when it blinks, to check its management key",
+		s.touches, most, s.touchesInAll, name, jsonset.EscapeExact(k.Serial))
 	if err := s.checkConsole(); err != nil {
 		return nil, err
 	}

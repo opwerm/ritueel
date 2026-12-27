@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"ritueel.id/ritueel/internal/ceremony/files"
+	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/history"
 )
 
@@ -83,6 +84,21 @@ func TestTheWordsOfABundleThatIsNotPersonalAreUnchanged(t *testing.T) {
 	}
 	if strings.Contains(on, "new bundle") {
 		t.Errorf("the way on after the close of an adoption sends the person to a new bundle:\n%s", on)
+	}
+}
+
+// An attempt whose plan cannot be read has no kind, so the words promise neither that close settles it nor that it refuses it.
+func TestAnOpenAttemptOfNoKnownKindIsSaidWithCare(t *testing.T) {
+	dir, err := fsx.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = dir.Close() }()
+	err = refuseWhileOpenBundle(dir.FS, &history.State{Unfinished: []string{"20261120T100000Z-apply"}})
+	var ref *RefusedError
+	const want = "an attempt is open in history/20261120T100000Z-apply: the folder holds an attempt and no ceremony record, so apply makes no plan and runs none until it is closed with ritueel close, the name of that folder and --reason; where ritueel close cannot settle it, it says why and writes no record; nothing was written"
+	if !errors.As(err, &ref) || ref.Msg != want || !slices.Equal(ref.Reasons, []string{ReasonUnfinishedCeremony}) {
+		t.Errorf("%v", err)
 	}
 }
 

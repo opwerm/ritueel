@@ -217,12 +217,12 @@ func Find(ctx context.Context, in FindInput) (*Found, error) {
 		}
 	} else {
 		if len(settings.RootKeys()) > 0 {
-			if err := refuseWhileOpenCompany(st); err != nil {
+			if err := refuseWhileOpenBundle(in.FS, st); err != nil {
 				return nil, err
 			}
 			return findCompanyBirth(in.FS, settings, rf, pf.cards, st)
 		}
-		if err := refuseWhileOpen(st); err != nil {
+		if err := refuseWhileOpenBundle(in.FS, st); err != nil {
 			return nil, err
 		}
 		if err := refuseCompanyNotFirst(in.FS, st); err != nil {
@@ -406,6 +406,38 @@ func refuseWhileOpen(st *history.State) error {
 	return &RefusedError{
 		Reasons: []string{ReasonUnfinishedCeremony},
 		Msg:     "an attempt is open in " + openFoldersText(st) + ": the folder holds an attempt and no ceremony record, so apply makes no plan and runs none until it is closed with ritueel close and the name of that folder, unless a root file or a trust set stands from the stopped run: closing that case is not built yet, and ritueel close refuses it; nothing was written",
+	}
+}
+
+// refuseWhileOpenBundle is [refuseWhileOpen] for a bundle that is not personal, which holds its words to the kind of each open attempt, read
+// from its plan. The birth of a company's root is closed whatever its run left ([refuseWhileOpenCompany]). The first apply that leaves a root
+// file or a trust set is not ([setStands]), so it keeps the exception. Where a plan cannot be read, the kinds differ or are another one, or there
+// are more than [maxOpenLooked] attempts, the words promise neither.
+func refuseWhileOpenBundle(fsys fsx.FS, st *history.State) error {
+	if st == nil || len(st.Unfinished) == 0 {
+		return nil
+	}
+	company, first := 0, 0
+	for _, name := range st.Unfinished[:min(len(st.Unfinished), maxOpenLooked)] {
+		f, err := readCloseFacts(fsys, name)
+		switch {
+		case err != nil:
+		case f.plan.CompanyBirth != nil:
+			company++
+		case f.plan.MainKeyBirth == nil && !f.change && f.plan.TrustSequence != nil:
+			first++
+		}
+	}
+	switch len(st.Unfinished) {
+	case company:
+		return refuseWhileOpenCompany(st)
+	case first:
+		return refuseWhileOpen(st)
+	}
+	return &RefusedError{
+		Reasons: []string{ReasonUnfinishedCeremony},
+		Msg: "an attempt is open in " + openFoldersText(st) + ": the folder holds an attempt and no ceremony record, so apply makes no plan and runs none until it is closed " +
+			"with ritueel close, the name of that folder and --reason; where ritueel close cannot settle it, it says why and writes no record; nothing was written",
 	}
 }
 

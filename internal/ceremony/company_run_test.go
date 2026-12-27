@@ -25,26 +25,47 @@ import (
 	"ritueel.id/ritueel/internal/wanted"
 )
 
-// touches holds that the announced touches are the two proofs of the management keys and then the numbers 3 to total, without a gap.
-func (w *crunW) touches(total int) {
+// touches holds that the announced touches are the numbers 1 to total, without a gap or a repeat, and that the first two are the proofs of
+// the management keys. After a closed birth bound is the number of the plan, which the two proofs can only say as "at most".
+func (w *crunW) touches(total int, bound ...int) {
 	w.t.Helper()
-	proofs := 0
 	var said []string
 	for _, l := range strings.Split(w.console.String(), "\n") {
-		if strings.HasPrefix(l, "next: touch ") && strings.HasSuffix(l, "to check its management key") {
-			proofs++
-		}
 		if strings.HasPrefix(l, "touch ") {
-			said = append(said, strings.SplitN(l, ":", 2)[0])
+			said = append(said, l)
 		}
 	}
-	for n, s := range said {
-		if want := "touch " + strconv.Itoa(n+3) + " of " + strconv.Itoa(total); s != want {
-			w.t.Errorf("%q, want %q", s, want)
+	for n, l := range said {
+		of := strconv.Itoa(total)
+		if n < 2 && len(bound) > 0 {
+			of = "at most " + strconv.Itoa(bound[0])
+		}
+		if want := "touch " + strconv.Itoa(n+1) + " of " + of + ": touch the "; !strings.HasPrefix(l, want) {
+			w.t.Errorf("%q, want %q", l, want)
+		}
+		if proof := strings.HasSuffix(l, "to check its management key"); proof != (n < 2) {
+			w.t.Errorf("touch %d: %q", n+1, l)
 		}
 	}
-	if proofs != 2 || len(said) != total-2 {
-		w.t.Errorf("%d proofs and %d touches said of %d", proofs, len(said), total)
+	if len(said) != total {
+		w.t.Errorf("%d touches said of %d", len(said), total)
+	}
+}
+
+// An apply of a saved plan over the attempt of a stopped birth says the plain way: close it, whatever its run left.
+func TestCrunAnOpenBirthIsSaidToCloseWhateverItLeft(t *testing.T) {
+	w := crunNew(t, ckOptions{})
+	w.typed = "no"
+	if _, err := w.run(aoClock, nil); err == nil {
+		t.Fatal("the run did not stop")
+	}
+	env := aoClockEnv()
+	_, err := w.apply(env, w.plan, nil, true, nil)
+	var r *ceremony.RefusedError
+	const way = "until it is closed with ritueel close, the name of that folder and --reason, and the closing record lists what the stopped run left; nothing was written"
+	if !errors.As(err, &r) || !slices.Equal(r.Reasons, []string{ceremony.ReasonUnfinishedCeremony}) || !strings.HasSuffix(r.Msg, way) ||
+		!strings.Contains(r.Msg, "history/"+w.plan.Name) {
+		t.Errorf("%v", err)
 	}
 }
 
@@ -649,7 +670,7 @@ func TestCompanyRunDeletesHalfBornKeys(t *testing.T) {
 	// the stopped birth, its close and this birth
 	w.complete(done, 2)
 	// six deletes are added to the 27, and the six placeholders that stand take six away
-	w.touches(27)
+	w.touches(27, 33)
 	if len(w.asked) != 6 || w.plan.Touches != 33 {
 		t.Errorf("%d asked, %d touches", len(w.asked), w.plan.Touches)
 	}
