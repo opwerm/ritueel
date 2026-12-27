@@ -96,7 +96,8 @@ type companyPrep struct {
 	input CompanyPrepIn
 	birth *files.CompanyBirthPlan
 
-	// answers hold the secrets of each card from its answer, and handOver the passphrases of the answers.
+	// answers hold the secrets of each card from its answer until [companyPrep.sealCards] sealed both, and handOver the
+	// passphrases of the answers.
 	answers     [2]*software.CardSecrets
 	generations [2]int64
 	handOver    [2][]byte
@@ -107,6 +108,26 @@ type companyPrep struct {
 	sealed []companySealed
 	// begun is true from the first call that makes the keys.
 	begun bool
+	// touches is the number of the last touch that was asked for, and touchesInAll the number of the whole birth.
+	touches, touchesInAll int64
+}
+
+// say announces a touch of the card, with its number in the whole birth.
+func (s *companyPrep) say(card, serial, what string) {
+	s.touches++
+	s.console.Err("touch %d of %d: touch the card %s, serial %s, when it blinks, %s", s.touches, s.touchesInAll,
+		jsonset.EscapeExact(card), jsonset.EscapeExact(serial), what)
+}
+
+// stands is the look at the context and at the console before a change, a PIN or a touch.
+func (s *companyPrep) stands() error {
+	if err := s.ctx.Err(); err != nil {
+		return err
+	}
+	if _, err := s.console.Transcript(); err != nil {
+		return ownErr(err, "a line could not be shown")
+	}
+	return nil
 }
 
 // newCompanyPrep holds the plan of a company's birth, which r carries, to what the start of a run needs.
@@ -287,7 +308,13 @@ func (s *companyPrep) bringCard(ctx context.Context, i int, nothing string) (mgm
 			return info, refused(ReasonCardUnknown, "%s; %s", said, nothing)
 		}
 		s.console.Err("the root card %s, serial %s, is wanted: %s", name, jsonset.EscapeExact(k.Serial), there)
-		err = guardPrompt(func() error { return s.input.Prompts.SwapCard(ctx, ask) })
+		swap := func() error { return s.input.Prompts.SwapCard(ctx, ask) }
+		// the words of a panic of guardPrompt say that nothing was written, which is not true after the attempt
+		if nothing == "" {
+			err = guardMake("question to the person", swap)
+		} else {
+			err = guardPrompt(swap)
+		}
 		switch {
 		case err == nil:
 		case nothing == "":
@@ -574,6 +601,10 @@ func (s *companyPrep) sealCards() (refs []files.FileRef, step string, err error)
 		refs = append(refs, files.FileRef{Path: w.path, SHA256: w.digest})
 		s.console.Err("the PUK and management key of the root card %s are sealed in %s; the file was read back and opened",
 			jsonset.EscapeExact(k.Card), jsonset.EscapeExact(w.path))
+	}
+	// the births use the copies in the proofs
+	for _, a := range s.answers {
+		a.Wipe()
 	}
 	return refs, "", nil
 }

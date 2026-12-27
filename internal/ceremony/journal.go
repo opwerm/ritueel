@@ -25,7 +25,8 @@ const (
 // [files.ReadSignatureLine] would refuse. The lines of the journal of signatures are numbered
 // from 1 without a gap, and a key is born once: the unit is the pair of label and purpose, because
 // one label names an X.509 key and an OpenPGP primary together (docs/reference/bundle.md, "root.json"),
-// and the two are two births. The state is behind a lock, so two goroutines
+// and the two are two births. A delete of a half-born key is noted once for each place, because
+// one label has keys in several slots of its card. The state is behind a lock, so two goroutines
 // that append keep every line whole and in one order.
 type fileJournal struct {
 	j    *fsx.Journal
@@ -37,7 +38,8 @@ type fileJournal struct {
 	born  map[birthKey]bool
 }
 
-// birthKey is the unit of a birth: a label and the purpose of the key.
+// birthKey is the unit of a birth: a label and the purpose of the key. For the line of a delete of a half-born key,
+// label holds the place of the key instead.
 type birthKey struct{ label, purpose string }
 
 // Append checks line and writes it. It copies the line first, so a caller that changes its bytes
@@ -75,7 +77,8 @@ func (j *fileJournal) Append(line []byte) error {
 	return nil
 }
 
-// check judges a line and returns the label of a birth line, "" for a line of the other journal.
+// check judges a line and returns the label of a birth line, its place for the line of a delete, "" for a line of the
+// other journal.
 func (j *fileJournal) check(line []byte) (label string, err error) {
 	k, err := j.checkKey(line)
 	return k.label, err
@@ -91,6 +94,12 @@ func (j *fileJournal) checkKey(line []byte) (key birthKey, err error) {
 			return birthKey{}, newError(j.op, ErrInvalidInput, err, "the line is refused by its reader")
 		}
 		k := birthKey{l.Label, l.Purpose}
+		if l.Purpose == files.PurposeHalfBornDeleted {
+			k.label = l.Place
+			if j.born[k] {
+				return birthKey{}, newError(j.op, ErrInvalidInput, nil, "the delete of the key in %s is noted twice", l.Place)
+			}
+		}
 		if j.born[k] {
 			return birthKey{}, newError(j.op, ErrInvalidInput, nil, "the key %s is born twice for the purpose %s", l.Label, l.Purpose)
 		}

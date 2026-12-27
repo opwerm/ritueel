@@ -1,6 +1,7 @@
 package ceremony
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/x509"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"ritueel.id/ritueel/internal/ceremony/files"
+	"ritueel.id/ritueel/internal/handoff"
 	"ritueel.id/ritueel/internal/jsonset"
 	"ritueel.id/ritueel/internal/keystore/port"
 	"ritueel.id/ritueel/internal/openpgp"
@@ -90,8 +92,10 @@ type CompanyKeyMade struct {
 	Created time.Time
 	// Fingerprint is that of the OpenPGP primary, and empty for another key.
 	Fingerprint string
-	// Checked is true when the attestation and the card's own words were accepted.
-	Checked bool
+	// Checked is true when the attestation and the card's own words were accepted, and Evidence is then what the check
+	// of the attestation read.
+	Checked  bool
+	Evidence *handoff.Evidence
 	// Recovery is the public file of a backup recovery key, set once the key was proven and its line written.
 	Recovery []byte
 }
@@ -105,7 +109,7 @@ type CompanyKeysMade struct {
 	Deleted       []MainKeyBorn
 	DeleteAsked   bool
 	DeleteUnknown *MainKeyBorn
-	// Unknown says which act may have happened without a result, or is empty.
+	// Unknown says which act may have happened without a result, or is empty. It is ready to be shown.
 	Unknown string
 	// Births are the lines that the journal of births took.
 	Births JournalRead
@@ -113,11 +117,12 @@ type CompanyKeysMade struct {
 	Touches, TouchesInAll int64
 }
 
-// Attested are the public keys of the accepted keys, as [CompanyMakeIn] takes them.
+// Attested are the public keys of the accepted keys, as [CompanyMakeIn] takes them. A backup recovery key that was not
+// proven is not one of them.
 func (m *CompanyKeysMade) Attested() map[CompanyKey][]byte {
 	out := map[CompanyKey][]byte{}
 	for _, k := range m.Keys {
-		if k.Checked {
+		if k.Checked && (k.Purpose != port.PurposeBackupRecovery || k.Recovery != nil) {
 			out[CompanyKey{k.Label, k.Purpose}] = slices.Clone(k.SPKI)
 		}
 	}
@@ -183,11 +188,15 @@ func companyHalfBorn(k files.CompanyKeyPlan) (out []struct {
 	return out
 }
 
-// openBirthCard opens the card of the key i for the key of one purpose.
-func (s *companyPrep) openBirthCard(i int, purpose string) (CompanyBirthCard, error) {
+// openBirthCard opens the card of the key i for the key of one purpose. nothing is as in [companyPrep.bringCard].
+func (s *companyPrep) openBirthCard(i int, purpose, nothing string) (CompanyBirthCard, error) {
 	k := s.birth.Keys[i]
 	name := jsonset.EscapeExact(k.Card)
-	_, serial, err := serialOfCompanyCard(k, "")
+	end := ""
+	if nothing != "" {
+		end = "; " + nothing
+	}
+	_, serial, err := serialOfCompanyCard(k, nothing)
 	if err != nil {
 		return nil, err
 	}
@@ -206,17 +215,17 @@ func (s *companyPrep) openBirthCard(i int, purpose string) (CompanyBirthCard, er
 	}
 	var card CompanyBirthCard
 	if err := guardCard(func() (e error) { card, e = open(s.ctx, serial, int(k.Row), purpose); return e }); err != nil {
-		return nil, ownErr(err, "the root card %s, serial %s, could not be opened for its %s: %s", name, jsonset.EscapeExact(k.Serial), companyKind(purpose), causeText(err))
+		return nil, ownErr(err, "the root card %s, serial %s, could not be opened for its %s: %s%s", name, jsonset.EscapeExact(k.Serial), companyKind(purpose), causeText(err), end)
 	}
 	if isNilValue(card) {
-		return nil, ownf("the root card %s was not opened", name)
+		return nil, ownf("the root card %s was not opened%s", name, end)
 	}
 	return card, nil
 }
 
 // lookAt opens the card of the key i, reads it and closes it.
 func (s *companyPrep) lookAt(i int, purpose string) (st rootcard.State, err error) {
-	card, err := s.openBirthCard(i, purpose)
+	card, err := s.openBirthCard(i, purpose, "")
 	if err != nil {
 		return st, err
 	}
@@ -234,9 +243,9 @@ func (s *companyPrep) lookAt(i int, purpose string) (st rootcard.State, err erro
 // confirmCompanyDeletes is the question for the delete of the half-born keys of the plan, before the attempt. It looks
 // at each card that has one, which may ask for a swap, holds each key to what may be deleted and asks for the word
 // delete once. It changes nothing. named are the public keys that completed ceremonies of the bundle name, never nil,
-// and digests theirs.
+// and digests theirs, never nil.
 func (s *companyPrep) confirmCompanyDeletes(named [][]byte, digests map[string]bool, prompt deletePrompt) (*CompanyDoomed, error) {
-	if named == nil || isNilValue(prompt) {
+	if named == nil || digests == nil || isNilValue(prompt) {
 		return nil, ownf("the input of the delete is not whole; %s", companyPrepNothing)
 	}
 	out := &CompanyDoomed{named: named, keys: map[string][]byte{}}
@@ -267,7 +276,7 @@ func (s *companyPrep) confirmCompanyDeletes(named [][]byte, digests map[string]b
 }
 
 func (s *companyPrep) lookAtCompanySlot(doomed *CompanyDoomed, i int, purpose string, t slotTarget, digests map[string]bool) (*MainKeyHalfBorn, error) {
-	card, err := s.openBirthCard(i, purpose)
+	card, err := s.openBirthCard(i, purpose, companyPrepNothing)
 	if err != nil {
 		return nil, err
 	}
@@ -321,6 +330,7 @@ func (s *companyPrep) makeCompanyKeys(in CompanyKeysIn) (*CompanyKeysMade, error
 	}
 	m.made.Deleted, m.made.DeleteAsked, m.made.DeleteUnknown = m.lines.Deleted, m.lines.DeleteAsked, m.lines.DeleteUnknown
 	m.made.Unknown, m.made.Births = m.lines.Unknown, m.lines.Births
+	m.made.Touches, m.made.TouchesInAll = s.touches, s.touchesInAll
 	if err != nil {
 		return m.made, &CompanyKeysStopError{Step: m.step, Err: err}
 	}
@@ -393,25 +403,7 @@ func (m *companyMaking) countTouches() {
 			}
 		}
 	}
-	m.made.Touches, m.made.TouchesInAll = int64(len(m.birth.Keys)), m.plan.Touches-int64(skipped)
-}
-
-// say announces a touch of the card.
-func (m *companyMaking) say(card, serial, what string) {
-	m.made.Touches++
-	m.console.Err("touch %d of %d: touch the card %s, serial %s, when it blinks, %s", m.made.Touches, m.made.TouchesInAll,
-		jsonset.EscapeExact(card), jsonset.EscapeExact(serial), what)
-}
-
-// stands is the look at the context and at the console before a change, a PIN or a touch.
-func (m *companyMaking) stands() error {
-	if err := m.ctx.Err(); err != nil {
-		return err
-	}
-	if _, err := m.console.Transcript(); err != nil {
-		return ownErr(err, "a line could not be shown")
-	}
-	return nil
+	m.touches, m.touchesInAll = int64(len(m.birth.Keys)), m.plan.Touches-int64(skipped)
 }
 
 // card does everything that is done on the card of the key i before its signatures. The card is closed between the
@@ -440,6 +432,7 @@ func (m *companyMaking) card(i int, births []PlanBirth) error {
 	}
 	m.step = StepCompanyBirth
 	var born []string
+	first := len(m.made.Keys)
 	for _, b := range births {
 		slot, ok := strings.CutPrefix(b.Place, k.Serial+"/")
 		if !ok {
@@ -463,6 +456,13 @@ func (m *companyMaking) card(i int, births []PlanBirth) error {
 	if slot := changedSlot(proof.state.Slots, after.Slots, append(born, emptied...)); slot != "" {
 		return ownf("slot %s of the root card %s, serial %s, changed during the births, and no birth of the plan is in it",
 			jsonset.EscapeExact(slot), jsonset.EscapeExact(k.Card), jsonset.EscapeExact(k.Serial))
+	}
+	for _, key := range m.made.Keys[first:] {
+		at := slices.IndexFunc(after.Slots, func(x rootcard.SlotState) bool { return x.Slot == key.Slot })
+		if at < 0 || after.Slots[at].Key != rootcard.Yes || !bytes.Equal(after.Slots[at].SPKI, key.SPKI) || after.Slots[at].Certificate != rootcard.Placeholder {
+			return ownf("slot %s of the root card %s, serial %s, does not hold the key that was made in it, with the certificate that marks it",
+				jsonset.EscapeExact(key.Slot), jsonset.EscapeExact(k.Card), jsonset.EscapeExact(k.Serial))
+		}
 	}
 	return nil
 }
@@ -489,7 +489,7 @@ func (m *companyMaking) delete(i int, purpose string, t slotTarget) error {
 	if doomed == nil && (at < 0 || m.proofs[i].state.Slots[at].Key != rootcard.No) {
 		return ownf("the delete of the key in slot %s of the root card %s was not confirmed", jsonset.EscapeExact(t.Slot), jsonset.EscapeExact(t.Card))
 	}
-	card, err := m.openBirthCard(i, purpose)
+	card, err := m.openBirthCard(i, purpose, "")
 	if err != nil {
 		return err
 	}
@@ -510,11 +510,18 @@ func (m *companyMaking) delete(i int, purpose string, t slotTarget) error {
 // proof and its line. While the card is asked to change something, the result says that the change may have happened.
 func (m *companyMaking) bear(i int, purpose, slot string) error {
 	k, proof := m.birth.Keys[i], m.proofs[i]
-	where := "slot " + slot + " of the card " + k.Card + ", serial " + k.Serial
+	where := "slot " + jsonset.EscapeExact(slot) + " of the card " + jsonset.EscapeExact(k.Card) + ", serial " + jsonset.EscapeExact(k.Serial)
 	failed := func(what string, err error) error {
-		return ownErr(err, "%s of the label %s in %s: %s: %s", companyKind(purpose), jsonset.EscapeExact(k.Label), jsonset.EscapeExact(where), what, causeText(err))
+		return ownErr(err, "%s of the label %s in %s: %s: %s", companyKind(purpose), jsonset.EscapeExact(k.Label), where, what, causeText(err))
 	}
-	card, err := m.openBirthCard(i, purpose)
+	// a check that the end of the context stopped says nothing about the key
+	refusedKey := func(err error) error {
+		if ended := m.ctx.Err(); ended != nil {
+			return failed("the key is in the slot and was not checked", errors.Join(ended, err))
+		}
+		return failed("the key is in the slot and was not accepted", err)
+	}
+	card, err := m.openBirthCard(i, purpose, "")
 	if err != nil {
 		return err
 	}
@@ -540,14 +547,15 @@ func (m *companyMaking) bear(i int, purpose, slot string) error {
 			m.lines.Unknown = ""
 		}
 		if err != nil {
-			if out != rootcard.Unchanged {
-				entry(CompanyPlaceholder)
+			if out == rootcard.Unchanged {
+				return failed("the certificate that marks the slot was not written", err)
 			}
-			return failed("the certificate that marks the slot was not written", err)
+			entry(CompanyPlaceholder)
+			return failed("the certificate that marks the slot may have been written", err)
 		}
 		made = entry(CompanyPlaceholder)
 	}
-	if err := m.in.About(MainKeyAct{Label: k.Label}); err != nil {
+	if err := m.in.About(MainKeyAct{Label: k.Label, Purpose: purpose}); err != nil {
 		return err
 	}
 	if err := m.stands(); err != nil {
@@ -561,12 +569,13 @@ func (m *companyMaking) bear(i int, purpose, slot string) error {
 	err = guardCard(func() (e error) { born, out, e = card.MakeKey(m.ctx, proof.managementKey); return e })
 	if len(born.SPKI) == 0 {
 		if err == nil {
-			return ownf("the card gave no public key for the %s in %s", companyKind(purpose), jsonset.EscapeExact(where))
+			return ownf("the card gave no public key for the %s in %s", companyKind(purpose), where)
 		}
 		if out == rootcard.Unchanged {
 			made.Stands, m.lines.Unknown = CompanyPlaceholder, ""
+			return failed("the key was not made", err)
 		}
-		return failed("the key was not made", err)
+		return failed("the key may have been made", err)
 	}
 	m.lines.Unknown = ""
 	made.Stands, made.SPKI, made.Pin = CompanyKeyExists, slices.Clone(born.SPKI), digestHex(born.SPKI)
@@ -576,7 +585,7 @@ func (m *companyMaking) bear(i int, purpose, slot string) error {
 		return errors.Join(lineErr, err)
 	}
 	if err != nil {
-		return failed("the key is in the slot and was not accepted", err)
+		return refusedKey(err)
 	}
 	parsed, parseErr := x509.ParsePKIXPublicKey(born.SPKI)
 	pub, ok := parsed.(*ecdsa.PublicKey)
@@ -584,14 +593,14 @@ func (m *companyMaking) bear(i int, purpose, slot string) error {
 		pub = nil
 	}
 	if err := checkBornKey(m.ctx, k.Label, k.Serial, slot, born, pub, card); err != nil {
-		return failed("the key is in the slot and was not accepted", err)
+		return refusedKey(err)
 	}
 	if purpose == port.PurposeOpenPGPPrimary {
 		if made.Fingerprint, err = openpgp.Fingerprint(pub, m.plan.Time); err != nil {
 			return failed("the fingerprint was not computed", err)
 		}
 	}
-	made.Checked = true
+	made.Checked, made.Evidence = true, born.Evidence
 	if purpose != port.PurposeBackupRecovery {
 		return nil
 	}
@@ -613,7 +622,7 @@ func (m *companyMaking) bear(i int, purpose, slot string) error {
 		return failed(what, err)
 	}
 	if len(agreed.PublicKey) == 0 {
-		return ownf("the card gave no public file for the proven key in %s", jsonset.EscapeExact(where))
+		return ownf("the card gave no public file for the proven key in %s", where)
 	}
 	if err := m.line(made, files.PurposeRecoveryProven); err != nil {
 		return err

@@ -85,6 +85,8 @@ type MainKeyAct struct {
 	Label         string
 	N             int64
 	Kind, Subject string
+	// Purpose is the purpose of the key that is born in a company's birth. A person's run leaves it empty.
+	Purpose string
 }
 
 // MainKeyTouch says which card waits for a touch, and what for.

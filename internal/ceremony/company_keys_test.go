@@ -45,6 +45,8 @@ type ckOptions struct {
 	both, noRecovery bool
 	// halfBorn are the slots that hold a key of a stopped birth, by serial.
 	halfBorn map[string][]string
+	// gone are slots of the plan's half-born keys that hold no key any more, by serial.
+	gone map[string][]string
 }
 
 var ckPurposes = map[string]string{"86": "x509-root", "87": port.PurposeOpenPGPPrimary, "89": port.PurposeBackupRecovery}
@@ -75,6 +77,23 @@ func ckNew(t *testing.T, o ckOptions) *ckW {
 		}
 		k := &w.plan.CompanyBirth.Keys[i]
 		k.HalfBorn = h
+		k.CardSteps = files.StepsOfCompanyKey(len(slots), !o.noRecovery)
+		w.plan.Touches += int64(len(slots))
+	}
+	for serial, slots := range o.gone {
+		k := &w.plan.CompanyBirth.Keys[slices.Index([]string{"101", "202"}, serial)]
+		k.HalfBorn = &files.CompanyHalfBorn{}
+		for _, slot := range slots {
+			key := &files.HalfBornKey{Ceremony: "20260101T000000Z-apply", Label: "C", PublicKeySHA256: files.Digest([]byte(serial + slot))}
+			switch slot {
+			case "86":
+				k.HalfBorn.X509Root = key
+			case "87":
+				k.HalfBorn.OpenPGPPrimary = key
+			case "89":
+				k.HalfBorn.BackupRecovery = key
+			}
+		}
 		k.CardSteps = files.StepsOfCompanyKey(len(slots), !o.noRecovery)
 		w.plan.Touches += int64(len(slots))
 	}
@@ -396,7 +415,7 @@ func (w *ckW) confirm(o ckOptions) *ceremony.CompanyDoomed {
 	if o.halfBorn == nil {
 		return nil
 	}
-	d, err := w.p.ConfirmDeletes([][]byte{}, nil, w)
+	d, err := w.p.ConfirmDeletes([][]byte{}, map[string]bool{}, w)
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -443,11 +462,15 @@ func TestCompanyKeysRefuseADeleteThatIsNotConfirmed(t *testing.T) {
 		t.Errorf("keys are made without the confirmation: %v", err)
 	}
 	w.deletes = "no"
-	if _, err := w.p.ConfirmDeletes([][]byte{}, nil, w); err == nil || !strings.Contains(err.Error(), "not confirmed") {
+	if _, err := w.p.ConfirmDeletes([][]byte{}, map[string]bool{}, w); err == nil || !strings.Contains(err.Error(), "not confirmed") {
 		t.Errorf("%v", err)
 	}
-	if _, err := w.p.ConfirmDeletes(nil, nil, w); err == nil {
-		t.Errorf("no list of named keys is taken")
+	w.deletes = ""
+	if _, err := w.p.ConfirmDeletes(nil, map[string]bool{}, w); err == nil || !strings.Contains(err.Error(), "not whole") {
+		t.Errorf("no list of named keys is taken: %v", err)
+	}
+	if _, err := w.p.ConfirmDeletes([][]byte{}, nil, w); err == nil || !strings.Contains(err.Error(), "not whole") {
+		t.Errorf("no digests of named keys are taken: %v", err)
 	}
 	if got := w.held(); !slices.Equal(got, before) {
 		t.Errorf("held %q, before %q", got, before)
