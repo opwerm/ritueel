@@ -41,10 +41,14 @@ func loadRunIn(c *Call, in *ceremony.RunIn) error {
 }
 
 // backupPrompts is [ceremony.EncryptionPrompts] and [ceremony.LoadPrompts] at a terminal.
-type backupPrompts struct{ src *prompt.Source }
+type backupPrompts struct {
+	src *prompt.Source
+	// underPublished is true for a run of the published key, which has no key file.
+	underPublished bool
+}
 
 func (p backupPrompts) NewBackupPassphrase(ctx context.Context) ([]byte, error) {
-	return p.src.NewBackupPassphrase(ctx)
+	return p.src.NewBackupPassphrase(ctx, p.underPublished)
 }
 
 func (p backupPrompts) BackupPassphrase(ctx context.Context, path string, _ bool) ([]byte, error) {

@@ -39,14 +39,25 @@ func setupRunIn(c *Call, in *ceremony.RunIn, console *ceremony.Console) error {
 	return nil
 }
 
+// setupPromptsFor is prompts, told whether the card is one of the published key.
+func setupPromptsFor(prompts ceremony.SetupPrompts, underPublished bool) ceremony.SetupPrompts {
+	if p, ok := prompts.(setupPrompts); ok {
+		p.underPublished = underPublished
+		return p
+	}
+	return prompts
+}
+
 // setupPrompts is [ceremony.SetupPrompts] at a terminal.
 type setupPrompts struct {
 	src     *prompt.Source
 	console *ceremony.Console
+	// underPublished is true for a card of the published key, which has no key file.
+	underPublished bool
 }
 
 func (p setupPrompts) NewPassphrase(ctx context.Context) ([]byte, error) {
-	return p.src.NewSealedPassphrase(ctx)
+	return p.src.NewSealedPassphrase(ctx, p.underPublished)
 }
 
 func (p setupPrompts) SealedPassphrase(ctx context.Context, path string, _ bool) ([]byte, error) {

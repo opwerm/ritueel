@@ -27,7 +27,7 @@ You need:
 
 ## Steps
 
-1. **Ask for the two keys.** In `ritueel.yaml`, add `piv` to `policy.stores`. Write a card file for each root card, `want/cards/root-a.yaml` and `root-b.yaml`, with `kind: root`, `applications: [piv]` and the card's `serial`. Add two entries to `keys` in `want/roots/openpgp.yaml`. `overlap_until` is the day the overlap ends:
+1. **Ask for the two keys.** In `ritueel.yaml`, add `piv` to `policy.stores`. Write a card file for each root card, `want/cards/root-a.yaml` and `root-b.yaml`, with `version: 1`, `kind: root`, `applications: [piv]` and the card's `serial`, in quotes. Add two entries to `keys` in `want/roots/openpgp.yaml`. `overlap_until` is the day the overlap ends:
 
    ```yaml
      - {label: B, role: published, card: root-a, replaces: A, overlap_until: "2027-06-30", user_ids: [person@example.org]}
@@ -40,11 +40,11 @@ You need:
 4. **Make the two keys.** Plug in both root cards, and unplug every card that takes no part. With a third card connected the run is refused and no card is opened. Run `ritueel --dir DIR apply --key-dir KEYS --revocation-dir REV`. Type the digest characters, then, when asked, the passphrase of `A`, that of each sealed file, and the PIN of each card. Touch a card each time it blinks. Compare the two fingerprints on a second device and type `yes`. Result: `B` and `C` exist, `A` certifies both, and `B` certifies `C`. `REV` holds four revocation files.
 5. **Keep the revocation files.** Copy them from `REV` to your two places now. Check both copies with `sha256sum` against the lines that `apply` printed. Do not open them with `gpg --import`: that marks the key as revoked in your own keyring. When both copies check, delete the files in `REV`. Result: each file is in two places.
 6. **See what is due.** Run `ritueel --dir DIR status`. It lists what is due under `B`: a signing key and an authentication key, and an encryption key. Publish nothing yet.
-7. **Ask for daily keys.** Write `want/cards/day-b.yaml` for the new day-to-day card, with `kind: day-to-day` and `applications: [openpgp]`. Write `want/delegations/sign-b.yaml` and `auth-b.yaml` ([the file](personal-openpgp.md#make-a-key-on-your-day-to-day-card)), with `capability: sign` and `authenticate`, and with `touch`. Use names that no earlier delegation had. Result: the wanted files ask for two keys on the new card.
+7. **Ask for daily keys.** Write `want/cards/day-b.yaml` for the new day-to-day card, with `version: 1`, `kind: day-to-day`, `applications: [openpgp]` and the card's `serial`, in quotes. Write `want/delegations/sign-b.yaml` and `auth-b.yaml` ([the file](personal-openpgp.md#make-a-key-on-your-day-to-day-card)), with `capability: sign` and `authenticate`, and with `touch`. Use names that no earlier delegation had. Result: the wanted files ask for two keys on the new card.
 8. **Set up the day card.** Plug it in. Run `ritueel --dir DIR apply`. Type the digest characters, then a new passphrase for the card's sealed file, twice. Then the card's Admin PIN, or Enter alone for the factory one. Result: a random Admin PIN, sealed.
 9. **Make the daily keys.** Plug in the day card and the root card of `B`. Run `ritueel --dir DIR apply`. With several day cards, add `--card-port PORT`. Type the digest characters, the PIN of the root card, the passphrase of the sealed file and the user PIN of the day card. Touch each card when asked. Result: two keys on the day card, bound by `B`.
 10. **Ask for an encryption key.** In `want/roots/openpgp.yaml` write `encryption: true` and `encryption_generation: 1`. A bundle that had an encryption key already needs a higher number. Result: `apply --plan-only` says it makes one.
-11. **Make it and load it.** Run `ritueel --dir DIR apply`: type the PIN of the root card, then a new passphrase for the backup, twice. Write that passphrase down apart from the bundle. Touch the root card. Then plug in the day card and run `apply` again: type the passphrase of the backup, and that of the card's sealed file when asked. Result: `apply --plan-only` says `nothing to apply`.
+11. **Make it and load it.** Run `ritueel --dir DIR apply`: type the PIN of the root card, then a new passphrase for the backup, twice. Write that passphrase down apart from the bundle. Touch the root card. Commit. Compare the result with the plan on a second device, before you go on. Then plug in the day card and run `apply` again: type the passphrase of the backup, and that of the card's sealed file when asked. Result: `apply --plan-only` says `nothing to apply`.
 12. **Move to the new key.** Publish the certificate files of the newest folder of `trust/` by hand. Import them where you use the old key. Result: others can check what `B` signs, through the certification of `A`.
 
 ## Check that it worked
@@ -73,8 +73,8 @@ Lost, broken or stolen: the reason is always `compromised`. The full steps are i
 
 1. Fetch the `compromised` revocation file of `B`. Run `ritueel --dir DIR revoke B --reason compromised --material FILE`. Type the first eight characters of the fingerprint of `B`. It needs no card. `C` is the published key now.
 2. Publish the two `.asc` files that `revoke` names.
-3. Do the edit of the root file that `revoke` prints: take the entry of `B` out, give `C` `role: published` with `replaces` and the same `overlap_until`. With `encryption: true`, raise `encryption_generation` in the same edit.
-4. Add a new day-to-day card and delegations with new names, then run `ritueel --dir DIR apply` until it says `nothing to apply`. The old cards are never written again, and they still read old mail.
+3. Do the edit of the root file that `revoke` prints: take the entry of `B` out, give `C` `role: published` with `replaces` and the same `overlap_until`. With `encryption: true`, raise `encryption_generation` in the same edit. Take out each delegation that the steps name as never bound.
+4. Add a new day-to-day card and delegations with new names, as in step 7. Then run `ritueel --dir DIR apply` until it says `nothing to apply`. After a new encryption key is made, compare it as in step 11. The old cards are never written again, and they still read old mail.
 
 ## The standby card is lost
 
@@ -85,9 +85,9 @@ Lost, broken or stolen: the reason is always `compromised`. The full steps are i
 
 Do this after a takeover or after a lost standby. A standby that is not revoked is never replaced. The new label is one that no key of this bundle had, here `D`. After a takeover, `C` is the published key and certifies `D`.
 
-1. Add a card file `want/cards/root-c.yaml` for a third root card. Add `- {label: D, role: standby, card: root-c, user_ids: [person@example.org]}` to the root file. It replaces the entry of a revoked standby.
+1. Add a card file `want/cards/root-c.yaml` for a third root card, as in step 1. Add `- {label: D, role: standby, card: root-c, user_ids: [person@example.org]}` to the root file. It replaces the entry of a revoked standby.
 2. Run `ritueel --dir DIR apply` with only the new card plugged in, to adopt it, as in step 2. That is the safest way. With another card connected, add `--card-port PORT`: only the card at that port is asked, and it is refused if it is not the card of the card file. Make any due daily keys first: `apply` plans them before the birth.
-3. Plug in the new card and the card of the published key, and no other card. Run `ritueel --dir DIR apply --revocation-dir REV --key-dir KEYS`, with an empty `REV`. Type the passphrase of the new card's sealed file, the PIN of each card and the passphrase of `A`. Compare the fingerprint and type `yes`.
+3. Plug in the new card and the card of the published key, and no other card. Run `ritueel --dir DIR apply --revocation-dir REV --key-dir KEYS`, with an empty `REV`. Type the passphrase of the new card's sealed file, the PIN of each card and the passphrase of `A`. Touch a card each time it blinks. Compare the fingerprint and type `yes`.
 4. Keep the two new revocation files in two places, as in step 5.
 
 Result: `status` no longer says that a standby is due.

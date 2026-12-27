@@ -146,6 +146,9 @@ func TestPublishedEncryptionIsMadeAndLoadedOnTwoDayCards(t *testing.T) {
 		t.Fatalf("the make: %v\n%s", err, w.console)
 	}
 	w.ekMade("the make", done)
+	if len(done.NextSteps) == 0 || done.NextSteps[0].Code != ceremony.NextCompareResult || !strings.Contains(done.NextSteps[0].Text, "Compare the result with the plan") {
+		t.Errorf("the first next step of the make: %v", done.NextSteps)
+	}
 	// one PIN, asked once and sent twice; one signature; one new passphrase; no day card
 	if !slices.Equal(w.asked, []string{"pin root-a"}) || w.pinSends-sends != 2 || w.rootSigns != 1 || w.rootOpens-rootOpens != 3 ||
 		!slices.Equal(a.calls, []string{"new"}) || w.day.opens != opens {
@@ -192,7 +195,8 @@ func TestPublishedEncryptionIsMadeAndLoadedOnTwoDayCards(t *testing.T) {
 			t.Errorf("the plan of the load: %+v", lp.CardLoad)
 		}
 		w.ekHolds(c.name, c.hand)
-		w.says(w.console.String(), "the main key on root card root-a is not used", "/"+w.state().Published().Fingerprint+".asc")
+		w.says(w.console.String(), "the main key on root card root-a is not used", "If you did not compare the result of the make with its plan",
+			"/"+w.state().Published().Fingerprint+".asc")
 		w.clean("after the load on " + c.name)
 		w.ekSecrets(nil)
 	}

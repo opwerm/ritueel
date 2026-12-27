@@ -10,15 +10,19 @@ import (
 const backupPass = "backup phrase for the prompt tests"
 
 func TestANewBackupPassphraseIsTypedTwiceAndIsOneOfItsOwn(t *testing.T) {
+	const adopted, published = "The one of your key file is refused.", "ritueel does not compare it with another."
 	for name, tc := range map[string]struct {
-		typed []string
-		want  error
+		typed          []string
+		want           error
+		underPublished bool
+		says, saysNot  string
 	}{
-		"the same": {[]string{backupPass, backupPass}, nil},
-		"differ":   {[]string{backupPass, backupPass + "x"}, ErrMismatch},
+		"the same":            {[]string{backupPass, backupPass}, nil, false, adopted, "compare"},
+		"differ":              {[]string{backupPass, backupPass + "x"}, ErrMismatch, false, adopted, "compare"},
+		"under the published": {[]string{backupPass, backupPass}, nil, true, published, "key file"},
 	} {
 		term := newPM(tc.typed...)
-		got, err := pmSource(t, term).NewBackupPassphrase(context.Background())
+		got, err := pmSource(t, term).NewBackupPassphrase(context.Background(), tc.underPublished)
 		want := backupPass
 		if tc.want != nil {
 			want = ""
@@ -26,7 +30,7 @@ func TestANewBackupPassphraseIsTypedTwiceAndIsOneOfItsOwn(t *testing.T) {
 		if !errors.Is(err, tc.want) || string(got) != want || term.reads != 2 || term.restores != 1 {
 			t.Errorf("%s: %v, %d reads", name, err, term.reads)
 		}
-		if asked := strings.Join(term.written(), ""); !strings.Contains(asked, "backup of the encryption key") || !strings.Contains(asked, "one of its own: not one that opens another file") {
+		if asked := strings.Join(term.written(), ""); !strings.Contains(asked, "backup of the encryption key") || !strings.Contains(asked, tc.says) || strings.Contains(asked, tc.saysNot) {
 			t.Errorf("%s: asked %q", name, asked)
 		}
 		clear(got)
