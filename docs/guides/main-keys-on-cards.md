@@ -1,6 +1,6 @@
 ---
 title: Main keys on root cards
-description: Move your own OpenPGP key to two main keys born on root cards, make new daily keys, and replace a lost card with the standby.
+description: Move your own OpenPGP key to two main keys born on root cards, make new daily keys, and replace a lost card.
 sidebar:
   order: 9.5
 ---
@@ -37,7 +37,7 @@ You need:
    Result: the wanted files say which keys, on which cards.
 2. **Adopt each root card.** Run `ritueel --dir DIR apply` and plug in the card that the plan names. Type the digest characters, then a new passphrase for this card's sealed file, twice. Press Enter alone for a factory PUK and management key. Touch the card once. Then run `apply` again for the other card. Give each file a passphrase of its own, and write it down apart from the bundle. Result: each card has a random PUK and management key, sealed in `sealed/cards/`.
 3. **Read the plan of the birth.** Run `ritueel --dir DIR apply --plan-only`. Result: it says `makes two new main keys`, lists what to have ready, and counts the touches of each card.
-4. **Make the two keys.** Plug in both root cards. Run `ritueel --dir DIR apply --key-dir KEYS --revocation-dir REV`. Type the digest characters, then, when asked, the passphrase of `A`, that of each sealed file, and the PIN of each card. Touch a card each time it blinks. Compare the two fingerprints on a second device and type `yes`. Result: `B` and `C` exist, `A` certifies both, and `B` certifies `C`. `REV` holds four revocation files.
+4. **Make the two keys.** Plug in both root cards, and unplug every card that takes no part. With a third card connected the run is refused and no card is opened. Run `ritueel --dir DIR apply --key-dir KEYS --revocation-dir REV`. Type the digest characters, then, when asked, the passphrase of `A`, that of each sealed file, and the PIN of each card. Touch a card each time it blinks. Compare the two fingerprints on a second device and type `yes`. Result: `B` and `C` exist, `A` certifies both, and `B` certifies `C`. `REV` holds four revocation files.
 5. **Keep the revocation files.** Copy them from `REV` to your two places now. Check both copies with `sha256sum` against the lines that `apply` printed. Do not open them with `gpg --import`: that marks the key as revoked in your own keyring. When both copies check, delete the files in `REV`. Result: each file is in two places.
 6. **See what is due.** Run `ritueel --dir DIR status`. It lists what is due under `B`: a signing key and an authentication key, and an encryption key. Publish nothing yet.
 7. **Ask for daily keys.** Write `want/cards/day-b.yaml` for the new day-to-day card, with `kind: day-to-day` and `applications: [openpgp]`. Write `want/delegations/sign-b.yaml` and `auth-b.yaml` ([the file](personal-openpgp.md#make-a-key-on-your-day-to-day-card)), with `capability: sign` and `authenticate`, and with `touch`. Use names that no earlier delegation had. Result: the wanted files ask for two keys on the new card.
@@ -52,6 +52,8 @@ You need:
 - `ritueel --dir DIR check history` has no finding.
 - `ritueel --dir DIR status` shows `B` as published, `C` as standby, and nothing due under `B`.
 - A later `ritueel --dir DIR apply --plan-only` says `nothing to apply`.
+
+`status` also tells by its exit code what is urgent. After a takeover it exits 12 until the daily keys and the encryption key are bound under the new published key. Then it exits 11 while no standby stands.
 
 ## What to keep, and where
 
@@ -84,21 +86,29 @@ Lost, broken or stolen: the reason is always `compromised`. The full steps are i
 Do this after a takeover or after a lost standby. A standby that is not revoked is never replaced. The new label is one that no key of this bundle had, here `D`. After a takeover, `C` is the published key and certifies `D`.
 
 1. Add a card file `want/cards/root-c.yaml` for a third root card. Add `- {label: D, role: standby, card: root-c, user_ids: [person@example.org]}` to the root file. It replaces the entry of a revoked standby.
-2. Run `ritueel --dir DIR apply` with only the new card plugged in, to adopt it, as in step 2. Make any due daily keys first: `apply` plans them before the birth.
-3. Plug in the new card and the card of the published key. Run `ritueel --dir DIR apply --revocation-dir REV --key-dir KEYS`, with an empty `REV`. Type the passphrase of the new card's sealed file, the PIN of each card and the passphrase of `A`. Compare the fingerprint and type `yes`.
+2. Run `ritueel --dir DIR apply` with only the new card plugged in, to adopt it, as in step 2. That is the safest way. With another card connected, add `--card-port PORT`: only the card at that port is asked, and it is refused if it is not the card of the card file. Make any due daily keys first: `apply` plans them before the birth.
+3. Plug in the new card and the card of the published key, and no other card. Run `ritueel --dir DIR apply --revocation-dir REV --key-dir KEYS`, with an empty `REV`. Type the passphrase of the new card's sealed file, the PIN of each card and the passphrase of `A`. Compare the fingerprint and type `yes`.
 4. Keep the two new revocation files in two places, as in step 5.
 
 Result: `status` no longer says that a standby is due.
 
 ## A day card is lost
 
-Make a new card file and delegations with new names, and run `ritueel --dir DIR apply`. The new card gets new keys and the current encryption key. No command revokes the keys of the lost card yet, so they stay valid until they end. Their user PIN and tries limit protect them.
+Revoke the keys of the lost card, then replace the card. The reason for a lost or stolen card is `compromised`. `superseded` is for a card that stayed safe and is replaced. `CARD` is the name of the card file, or the serial of the card.
+
+1. Choose who revokes. For a card with keys under the published key, plug in the root card of that key and run `ritueel --dir DIR revoke --card CARD --reason compromised`. For an old card with a key under `A`, add `--key-dir KEYS`; no card is needed.
+2. Read the plan: the card and its serial, the reason and the subkeys. Type the first eight characters of the plan digest. Then type the PIN of the root card, and touch the card once for each subkey. With `--key-dir`, type the passphrase of the key file instead. Result: a new trust set.
+3. Commit. Publish the certificate files of the newest folder of `trust/` by hand. Until you do, others still accept the lost keys.
+4. Make a new card file for the new card, and delegations with names that no earlier delegation had. Take out the delegations that name the lost card. Run `ritueel --dir DIR apply` until it says `nothing to apply`. The new card gets new keys and the current encryption key. `ritueel` writes nothing more to the lost card.
+5. The encryption key is not revoked: whoever has the lost card and its user PIN can read the mail encrypted so far. To make a new one, raise `encryption_generation` in the root file and run `apply` again, as in step 11.
+
+`status` says what is still due, and names the delegations that still name the lost card.
 
 ## If something goes wrong
 
-- **A run stopped.** Unplug the cards. Run `ritueel --dir DIR status`, which names the ceremony, then `ritueel --dir DIR close NAME --reason "<why>"`. Then run `apply` again.
-- **A birth stopped.** It is never resumed. After `close`, the next plan of a birth names the keys that the stopped run left on the cards and deletes them when you confirm. Give a new empty `REV`, and do not publish anything from the stopped run.
-- **`revocation folder holds a revocation file already`.** Give an empty folder. A revocation file is never written over.
+- **A run stopped.** Unplug the cards. Run `ritueel --dir DIR status`, which names the ceremony, then `ritueel --dir DIR close NAME --reason "<why>"`. Then run the same command again: `apply`, or `revoke --card`.
+- **A birth stopped.** It is never resumed. After `close`, the next plan of a birth names the keys that the stopped run left on the cards and deletes them when you confirm. Give a folder that holds no revocation file: the same `REV` is accepted if the stopped run left none there. Do not publish anything from the stopped run.
+- **`revocation folder holds a revocation file already`.** Give a folder that holds none. A revocation file is never written over.
 - **`encryption_generation is 1 ... write 2`.** A takeover needs a new encryption key. Raise the number in the root file.
 - **`status` says a key is revoked and lists `critical`.** That stays until daily keys and the encryption key are bound under the published key.
 - **A wrong PIN** spends a try and ends the run. Check the PIN before you run again.

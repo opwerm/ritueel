@@ -51,8 +51,15 @@ type mkbRig struct {
 // mkbNew is a bundle with both root cards adopted through the command and the saved plan of the birth.
 func mkbNew(t *testing.T) *mkbRig {
 	t.Helper()
-	m := &mkbRig{k: rcaNew(t, rootcardtest.Options{}), cards: map[uint32]*rootcardtest.Card{}, mg: map[uint32]*mgmtcardtest.Card{},
+	return mkbOn(t, rcaNew(t, rootcardtest.Options{}))
+}
+
+// mkbOn is mkbNew on the rig of a bundle that exists.
+func mkbOn(t *testing.T, rig *rcaRig) *mkbRig {
+	t.Helper()
+	m := &mkbRig{k: rig, cards: map[uint32]*rootcardtest.Card{}, mg: map[uint32]*mgmtcardtest.Card{},
 		ports: map[string]uint32{"1-1": 202, "1-2": 101}, cardsPlugged: []string{"1-1", "1-2"}, revDir: t.TempDir()}
+	had := stSealed(rig.c)
 	for _, serial := range []uint32{101, 202} {
 		if serial == 202 {
 			m.k.card = rootcardtest.New(t, rootcardtest.Options{Serial: serial, PIN: mkbPIN})
@@ -67,7 +74,8 @@ func mkbNew(t *testing.T) *mkbRig {
 	m.k.c.now = m.k.c.now.Add(time.Second)
 	m.path, m.digest = m.k.plan()
 	m.writesAfterAdopts = m.writes()
-	files := stSealed(m.k.c)
+	// the sealed files of the two root cards: a day card that was set up before has one too
+	files := slices.DeleteFunc(stSealed(m.k.c), func(rel string) bool { return slices.Contains(had, rel) })
 	for _, rel := range files {
 		data, err := os.ReadFile(filepath.Join(m.k.c.bundle, rel))
 		if err != nil {

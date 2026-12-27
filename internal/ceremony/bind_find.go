@@ -109,6 +109,9 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 	found := &Found{Settings: settings, Root: root, Facts: facts, Key: key, publishedCard: publishedCard, now: now}
 	// dayCard refuses, under the published key, a card that it must not write as a day-to-day card
 	dayCard := func(what string, card *wanted.Card) error {
+		if key.LostCard(card.SerialKey()) {
+			return refused(ReasonLostCard, "%s names the card %s, whose subkeys were revoked, and ritueel writes nothing more to it: make a new card file for a new card, and name new delegations for it; or take %s out", what, jsonset.EscapeExact(card.Name), what)
+		}
 		if published == nil {
 			return nil
 		}
@@ -284,12 +287,13 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 	return found, nil
 }
 
-// usableCards are the card files that a set-up or a load may be planned on: without the old cards (record 0008, rule 26).
+// usableCards are the card files that a set-up or a load may be planned on: without the old cards (record 0008, rule 26)
+// and without the cards whose subkeys were revoked.
 func usableCards(cards []*wanted.Card, key *personalstate.State) []*wanted.Card {
 	if key.Published() == nil {
 		return cards
 	}
-	return slices.DeleteFunc(slices.Clone(cards), func(c *wanted.Card) bool { return key.OldCard(c.Serial) })
+	return slices.DeleteFunc(slices.Clone(cards), func(c *wanted.Card) bool { return key.OldCard(c.Serial) || key.LostCard(c.Serial) })
 }
 
 // dayCardOfPlan judges the card with the name, which a plan writes, with dayCard.

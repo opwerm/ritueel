@@ -516,6 +516,9 @@ func (st *State) mainKeys(fsys fsx.FS, w *mainWalk) error {
 	if st.OldCards, err = st.oldCards(fsys, active); err != nil {
 		return err
 	}
+	if st.LostCards, err = st.lostCards(fsys); err != nil {
+		return err
+	}
 	return noUnlistedKeyFiles(fsys, st.Facts.listedWithClosed(w.listed))
 }
 

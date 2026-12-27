@@ -1,9 +1,7 @@
 package ceremony_test
 
 import (
-	"bytes"
 	"context"
-	"crypto/rand"
 	"errors"
 	"os"
 	"path/filepath"
@@ -15,9 +13,7 @@ import (
 	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/openpgp"
-	"ritueel.id/ritueel/internal/personalstate"
 	"ritueel.id/ritueel/internal/personalstate/severaltest"
-	"ritueel.id/ritueel/internal/verifier"
 	"ritueel.id/ritueel/internal/wanted"
 )
 
@@ -112,47 +108,6 @@ func TestTheCardRevocationOfAPublishedKeyCard(t *testing.T) {
 			t.Errorf("the words lack %q:\n%s", want, words)
 		}
 	}
-	var asked []string
-	set, err := c.Sign(context.Background(), rand.Reader, w.b.Signer("B"), func(s personalstate.CardSubkey) error {
-		asked = append(asked, s.Fingerprint)
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Equal(asked, []string{w.sign, w.auth}) {
-		t.Errorf("announced %v", asked)
-	}
-
-	// GnuPG takes the new certificate and shows exactly the two subkeys as revoked.
-	var cert []byte
-	for _, f := range set.Files {
-		if strings.HasSuffix(f.Path, c.By.Fingerprint+".pgp") {
-			cert = f.Data
-		}
-	}
-	h := verifier.NewGPGHome(t)
-	for _, data := range [][]byte{c.By.Certificate, cert} {
-		if _, status, err := h.Run(data, "--import"); err != nil {
-			t.Fatalf("import: %v: %s", err, status)
-		}
-	}
-	listed, status, err := h.Run(nil, "--with-colons", "--with-subkey-fingerprint", "--list-keys", c.By.Fingerprint)
-	if err != nil {
-		t.Fatalf("list: %v: %s", err, status)
-	}
-	revoked, mark := map[string]bool{}, ""
-	for _, line := range strings.Split(string(listed), "\n") {
-		switch f := strings.Split(line, ":"); {
-		case f[0] == "sub":
-			mark = f[1]
-		case f[0] == "fpr" && mark != "":
-			revoked[strings.ToLower(f[9])], mark = mark == "r", ""
-		}
-	}
-	if !revoked[w.sign] || !revoked[w.auth] || revoked[w.other] {
-		t.Errorf("GnuPG: %v\n%s", revoked, listed)
-	}
 }
 
 func TestTheCardRevocationOfAnOldCardIsByTheAdoptedKey(t *testing.T) {
@@ -163,43 +118,6 @@ func TestTheCardRevocationOfAnOldCardIsByTheAdoptedKey(t *testing.T) {
 	}
 	if !c.UnderAdopted() || c.By.Label != "A" || !slices.Equal(crvNames(c), []string{w.old}) || !strings.Contains(c.Words()[0], "key file") {
 		t.Fatalf("%+v by %s: %v", c.Subkeys, c.By.Label, c.Words())
-	}
-	// The key of B is not the key that revokes here, and no set is made with it.
-	if set, err := c.Sign(context.Background(), rand.Reader, w.b.Signer("B"), nil); set != nil || err == nil {
-		t.Errorf("signed with B: %v", err)
-	}
-	set, err := c.Sign(context.Background(), rand.Reader, w.b.Signer("A"), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, f := range set.Files {
-		if strings.HasSuffix(f.Path, c.By.Fingerprint+".pgp") && bytes.Equal(f.Data, c.By.Certificate) {
-			t.Error("the certificate of A did not change")
-		}
-	}
-}
-
-func TestTheCardRevocationStopsBeforeASignature(t *testing.T) {
-	w := crvBundle(t)
-	c, err := w.judge(t, "day-new")
-	if err != nil {
-		t.Fatal(err)
-	}
-	stop := errors.New("no touch")
-	n := 0
-	set, err := c.Sign(context.Background(), rand.Reader, w.b.Signer("B"), func(personalstate.CardSubkey) error {
-		if n++; n == 2 {
-			return stop
-		}
-		return nil
-	})
-	if set != nil || !errors.Is(err, stop) {
-		t.Errorf("%v %v", set, err)
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	if set, err := c.Sign(ctx, rand.Reader, w.b.Signer("B"), nil); set != nil || !errors.Is(err, context.Canceled) {
-		t.Errorf("cancelled: %v %v", set, err)
 	}
 }
 

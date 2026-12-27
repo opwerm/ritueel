@@ -70,7 +70,7 @@ func (r *Result) judgeCards(st *personalstate.State) {
 		return
 	}
 	for id, sealed := range f.Cards {
-		if sealed.Current == nil || len(sealed.Candidates) > 0 || st.OldCard(id.Serial) {
+		if sealed.Current == nil || len(sealed.Candidates) > 0 || st.OldCard(id.Serial) || st.LostCard(id.Serial) {
 			continue
 		}
 		loaded, ok := f.LoadedOf(id.Name, id.Serial)

@@ -2,10 +2,8 @@ package ceremony
 
 import (
 	"context"
-	"crypto"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"slices"
 	"strings"
@@ -19,9 +17,9 @@ import (
 	"ritueel.id/ritueel/internal/wanted"
 )
 
-// This file judges the revocation of the subkeys of one lost day-to-day card and signs it: which card, which subkeys,
-// which main key revokes them, and the next trust set. It writes nothing. The ceremony around it (plan, attempt,
-// journal, record) is not built, and no command calls it.
+// This file judges the revocation of the subkeys of one lost day-to-day card: which card, which subkeys and which
+// main key revokes them. It writes nothing and signs nothing. The ceremony around it (plan, attempt, journal, record)
+// signs, in card_revoke_plan.go.
 
 // Reason codes of the revocation of a card (exit code 3).
 const (
@@ -209,37 +207,4 @@ func (c *CardRevocation) Words() []string {
 		out = append(out, "for a card that is lost or stolen, use compromised: superseded leaves signatures made before the revocation believed.")
 	}
 	return out
-}
-
-// Sign signs one revocation for each subkey with the key of [CardRevocation.By], and makes the next trust set from
-// them. before is called ahead of each signature, for the words of a touch; its error stops the run. Nothing is
-// written.
-func (c *CardRevocation) Sign(ctx context.Context, rnd io.Reader, signer crypto.Signer, before func(personalstate.CardSubkey) error) (*MainSet, error) {
-	issuer, err := openpgp.NewAdoptedIssuer(c.key, signer)
-	if err != nil {
-		return nil, fmt.Errorf("the signer is not the key %s: %w", c.By.Label, err)
-	}
-	revocations := make([]*openpgp.SubkeyRevocation, 0, len(c.Subkeys))
-	for _, s := range c.Subkeys {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		plan, err := openpgp.PlanSubkeyRevocation(c.key, c.At, s.Fingerprint, c.Reason)
-		if err != nil {
-			return nil, fmt.Errorf("the revocation of the subkey %s is not planned: %w", s.Fingerprint, err)
-		}
-		if before != nil {
-			if err := before(s); err != nil {
-				return nil, err
-			}
-		}
-		r, err := openpgp.RevokeAdoptedSubkey(rnd, issuer, plan)
-		if err != nil {
-			return nil, fmt.Errorf("the revocation of the subkey %s is not signed: %w", s.Fingerprint, err)
-		}
-		revocations = append(revocations, r)
-	}
-	in := c.present
-	in.Change = MainKeyChange{Key: c.By.Fingerprint, Revocations: revocations}
-	return NextMainSet(in)
 }

@@ -225,6 +225,8 @@ type Result struct {
 	Waiting []Waiting
 	// Cards say of each card whether it holds the current encryption key, in the order of the card names. They are facts.
 	Cards []CardKey
+	// Lost are the cards whose subkeys were revoked, in the order of their serials. They are facts.
+	Lost []Lost
 	// Findings are the findings, highest level first.
 	Findings []Finding
 	// Info are the information lines, in a fixed order.
@@ -277,7 +279,12 @@ func Run(ctx context.Context, fsys fsx.FS, now time.Time) (*Result, error) {
 	case in.Err != nil:
 		in.Setups, in.Loads = openCards(fsys, in.Err.Unverified.Unfinished)
 	}
-	return Judge(in, now)
+	res, err := Judge(in, now)
+	if err != nil {
+		return nil, err
+	}
+	res.nameLost(fsys)
+	return res, nil
 }
 
 // maxSetupsLooked is the most open attempts whose plans are read to say that they are set-ups of cards.
@@ -400,6 +407,8 @@ func Judge(in Input, now time.Time) (*Result, error) {
 			return nil, err
 		}
 		res.judgeCards(st)
+		res.judgeLost(st)
+		res.Waiting = slices.DeleteFunc(res.Waiting, func(w Waiting) bool { return st.LostCard(w.Serial) })
 		if err := res.judgeMainKeys(st, now, dated); err != nil {
 			return nil, err
 		}

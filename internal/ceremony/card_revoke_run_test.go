@@ -346,7 +346,18 @@ func rvSettle(w *cgW, runErr error, again func() (*ceremony.Done, error)) {
 	w.clean("after the next run")
 }
 
-func TestACardRevocationThatStopsAtAnyWriteIsSettled(t *testing.T) {
+// Each cut is a whole run or two. The three tests take every third cut, so that they can run side by side.
+func TestACardRevocationThatStopsAtAnyWriteIsSettled(t *testing.T) { rvStopsAtEveryThirdWrite(t, 0) }
+
+func TestACardRevocationThatStopsAtAnyWriteIsSettledSecondThird(t *testing.T) {
+	rvStopsAtEveryThirdWrite(t, 1)
+}
+
+func TestACardRevocationThatStopsAtAnyWriteIsSettledLastThird(t *testing.T) {
+	rvStopsAtEveryThirdWrite(t, 2)
+}
+
+func rvStopsAtEveryThirdWrite(t *testing.T, third int) {
 	base := rvPublished(t)
 	if _, err := base.lose(); err != nil {
 		t.Fatal(err)
@@ -360,10 +371,14 @@ func TestACardRevocationThatStopsAtAnyWriteIsSettled(t *testing.T) {
 	if len(writes) < 20 {
 		t.Fatalf("the run has %d changing calls: %v", len(writes), writes)
 	}
+	cuts := 0
 	for at, desc := range writes {
-		// Each cut is a whole run, so only the calls that change what stands in the bundle are cut, and each call on the journal.
+		// Only the calls that change what stands in the bundle are cut, and each call on the journal.
 		verb, _, _ := strings.Cut(desc, " ")
 		if verb != "mkdir" && verb != "rename" && verb != "sync-dir" && !strings.Contains(desc, files.SignaturesFile) {
+			continue
+		}
+		if cuts++; cuts%3 != third {
 			continue
 		}
 		t.Run(fmt.Sprintf("%02d", at+1), func(t *testing.T) {
