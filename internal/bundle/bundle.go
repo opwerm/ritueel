@@ -214,6 +214,7 @@ func configOf(s *wanted.Settings, d *wanted.Delegation, roots []handoff.RootRef,
 		}
 		hd.PermittedURIHosts = append(hd.PermittedURIHosts, d.PermittedURIHosts...)
 		hd.PermittedDNSNames = append(hd.PermittedDNSNames, d.PermittedDNSNames...)
+		hd.PermittedIPRanges = append(hd.PermittedIPRanges, d.PermittedIPRanges...)
 		if d.KMSReadRoles != nil {
 			hd.KMSReadRoles = make(map[string]string, len(d.KMSReadRoles))
 			for k, v := range d.KMSReadRoles {

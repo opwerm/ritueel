@@ -3,6 +3,8 @@ package pki
 import (
 	"bytes"
 	"encoding/asn1"
+	"net"
+	"net/netip"
 	"strings"
 )
 
@@ -10,17 +12,17 @@ import (
 //
 // What a request may constrain is what the hand-off contract says in version 1 ("Name constraints"
 // in the table of the request, and the rule of the reference policy), decided with the strict form of
-// each name: a permitted subtree is a DNS name or a URI host and nothing else, the excluded subtrees
-// are none or the two IP ranges, and every name has the form that RFC 5280 gives its kind. E-mail
-// names and the five rare kinds are refused, as is every other excluded subtree (the planned excluded
-// DNS subtrees and other IP ranges are for a later version). Each rule is one named function of this
-// file:
+// each name: a permitted subtree is a DNS name, a URI host or an IP range and nothing else, the
+// excluded subtrees are none or the two ranges of all addresses, and every name has the form that
+// RFC 5280 gives its kind. E-mail names and the five rare kinds are refused, as is every other
+// excluded subtree. Each rule is one named function of this file:
 //
-//   - permittedBase: a permitted subtree is a DNS name or a URI host (the contract refuses "an IP
-//     range or an e-mail name as a permitted subtree", and its policy lists DNS zones and URI
-//     hosts). There is at least one ("At least one permitted subtree").
+//   - permittedBase: a permitted subtree is a DNS name, a URI host or an IP range (the contract
+//     refuses an e-mail name and every other kind). There is at least one DNS name or URI host: an IP
+//     range bounds IP addresses only.
+//   - ipRange: the form of a permitted IP range.
 //   - excludedSubtrees: none, or exactly 0.0.0.0/0 and ::/0, both, in either order ("so that an IP
-//     address is not left unconstrained (RFC 5280)").
+//     address is not left unconstrained (RFC 5280)"); none when an IP range is permitted.
 //   - hostName: the text of a DNS name and of a URI host.
 //
 // The structure is read by RFC 5280, section 4.2.1.10 and 4.2.1.6 (readNameConstraints), and the
@@ -34,18 +36,19 @@ var (
 	allIPv6 = append([]byte{0x30, 0x22, 0x87, 0x20}, make([]byte, 32)...)
 )
 
-// The tags of the two name forms that a permitted subtree may have (RFC 5280, section 4.2.1.6).
+// The tags of the three name forms that a permitted subtree may have (RFC 5280, section 4.2.1.6).
 const (
 	generalNameDNS = 2
 	generalNameURI = 6
+	generalNameIP  = 7
 )
 
 // NameConstraints are the name constraints of a request that [ParseRequest] has read and found to be
 // of the form that this package issues (see the rules at the top of nameconstraints.go): the
-// permitted DNS names and URI constraints, which are host names in lower case, and whether the
-// excluded subtrees are the two that exclude every IP address. Nothing else can be in a request that
-// is read: other name forms, other excluded subtrees and an empty list of permitted subtrees are
-// refused. The values are copies.
+// permitted DNS names and URI constraints, which are host names in lower case, the permitted IP
+// ranges, and whether the excluded subtrees are the two that exclude every IP address. Nothing else
+// can be in a request that is read: other name forms, other excluded subtrees and a request with no
+// permitted DNS name and no URI constraint are refused. The values are copies.
 type NameConstraints struct {
 	// PermittedDNS are the permitted DNS names, in the order of the request: each a host name; every
 	// name with these labels on its right is permitted (RFC 5280, 4.2.1.10).
@@ -53,6 +56,11 @@ type NameConstraints struct {
 	// PermittedURI are the permitted URI constraints, in the order of the request: a host name, or a
 	// period and a domain name (RFC 5280, 4.2.1.10).
 	PermittedURI []string
+	// PermittedIP are the permitted IP ranges, in the order of the request, each an IPv4 or IPv6
+	// prefix with no bit set beyond its length. With one or more, nothing is excluded, and an address
+	// of either family that is inside none of them is not permitted (RFC 5280, 4.2.1.10: iPAddress is
+	// one name form).
+	PermittedIP []netip.Prefix
 	// ExcludesAllIP is true when the excluded subtrees are exactly 0.0.0.0/0 and ::/0, and false
 	// when there are none.
 	ExcludesAllIP bool
@@ -121,16 +129,23 @@ func readNameConstraints(value []byte) (NameConstraints, error) {
 	}
 	var out NameConstraints
 	for _, s := range permitted {
-		if err := permittedBase(s.base); err != nil {
+		prefix, err := permittedBase(s.base)
+		if err != nil {
 			return none, err
 		}
-		if s.base.Tag == generalNameDNS {
+		switch s.base.Tag {
+		case generalNameDNS:
 			out.PermittedDNS = append(out.PermittedDNS, string(s.base.Bytes))
-		} else {
+		case generalNameURI:
 			out.PermittedURI = append(out.PermittedURI, string(s.base.Bytes))
+		default:
+			out.PermittedIP = append(out.PermittedIP, prefix)
 		}
 	}
-	if err := excludedSubtrees(excluded); err != nil {
+	if len(out.PermittedDNS)+len(out.PermittedURI) == 0 {
+		return none, failRequest(CheckPolicy, "the name constraints permit IP ranges and no DNS name or URI host, which leaves DNS names and URIs without a limit (hand-off contract, the request)")
+	}
+	if err := excludedSubtrees(excluded, len(out.PermittedIP) > 0); err != nil {
 		return none, err
 	}
 	out.ExcludesAllIP = len(excluded) > 0
@@ -180,11 +195,12 @@ func generalNameTag(v asn1.RawValue) bool {
 	return false
 }
 
-// permittedBase is the rule for the base of a permitted subtree: a DNS name or a URI host, and
-// nothing else. It is the contract's rule for version 1: the reference policy refuses "an IP range or
-// an e-mail name as a permitted subtree", and the other forms (otherName, x400Address,
-// directoryName, ediPartyName, registeredID) are not read by the standard library or OpenSSL in a
-// chain. The text of the name is read by RFC 5280, section 4.2.1.10:
+// permittedBase is the rule for the base of a permitted subtree: a DNS name, a URI host or an IP
+// range, and nothing else; it returns the range of an IP subtree. It is the contract's rule for
+// version 1: the reference policy refuses an e-mail name as a permitted subtree, and the other forms
+// (otherName, x400Address, directoryName, ediPartyName, registeredID) are not read by the standard
+// library or OpenSSL in a chain. An IP range is read by ipRange. The text of a name is read by RFC
+// 5280, section 4.2.1.10:
 //
 //   - a DNS name: "DNS name restrictions are expressed as host.example.com. Any DNS name that can
 //     be constructed by simply adding zero or more labels to the left-hand side of the name
@@ -200,21 +216,24 @@ func generalNameTag(v asn1.RawValue) bool {
 // library also admits the subdomains of the host. The contract's own rule for a URI host ("a URI
 // host is inside only when it equals a listed host") is the stricter one. The contract's page names
 // this one known difference.
-func permittedBase(base asn1.RawValue) error {
+func permittedBase(base asn1.RawValue) (netip.Prefix, error) {
+	var none netip.Prefix
 	text := string(base.Bytes)
 	switch base.Tag {
 	case generalNameDNS:
 		if !hostName(text) {
-			return failRequest(CheckPolicy, "%s", hostNameFault("a DNS name constraint", text))
+			return none, failRequest(CheckPolicy, "%s", hostNameFault("a DNS name constraint", text))
 		}
 	case generalNameURI:
 		if host := strings.TrimPrefix(text, "."); !hostName(host) {
-			return failRequest(CheckPolicy, "%s", hostNameFault("a URI constraint", host))
+			return none, failRequest(CheckPolicy, "%s", hostNameFault("a URI constraint", host))
 		}
+	case generalNameIP:
+		return ipRange(base.Bytes)
 	default:
-		return failRequest(CheckPolicy, "a permitted subtree is a DNS name or a URI host: this version issues no other name form (hand-off contract, the reference policy)")
+		return none, failRequest(CheckPolicy, "a permitted subtree is a DNS name, a URI host or an IP range: this version issues no other name form (hand-off contract, the reference policy)")
 	}
-	return nil
+	return none, nil
 }
 
 // hostNameFault is the text of a refusal of a host name that hostName refuses: the one fault that
@@ -228,11 +247,15 @@ func hostNameFault(what, name string) string {
 
 // excludedSubtrees is the rule for the excluded subtrees: none, or exactly every IPv4 address and
 // every IPv6 address, both, in either order (hand-off contract, the request and the reference
-// policy). Any other excluded subtree, alone or beside these, is refused; the planned excluded DNS
-// subtrees and other IP ranges are for a later version of the contract.
-func excludedSubtrees(list []subtree) error {
+// policy). A request that permits an IP range excludes nothing: an exclusion wins over a permission,
+// so those two would take the permitted range back, and the permission already shuts out every other
+// address of both families. Any other excluded subtree, alone or beside these, is refused.
+func excludedSubtrees(list []subtree, permitsIP bool) error {
 	if len(list) == 0 {
 		return nil
+	}
+	if permitsIP {
+		return failRequest(CheckPolicy, "the name constraints permit an IP range and have an excluded subtree (hand-off contract, the request)")
 	}
 	if len(list) == 2 {
 		a, b := list[0].full, list[1].full
@@ -275,6 +298,42 @@ func ValidDNSName(s string) bool {
 // period does not count in the length of the name.
 func ValidURIHost(s string) bool {
 	return hostName(strings.TrimPrefix(s, "."))
+}
+
+// ParseIPRange reads s as a permitted IP range as a delegation file writes it: an IPv4 or IPv6 prefix
+// such as 192.0.2.0/24 or 2001:db8::/32, with no bit set beyond the prefix length (one address is /32
+// or /128), in the one text form of the standard library (RFC 5952 for IPv6: lower case, shortest),
+// and not an IPv4 address written as IPv6. It reports false for every other text.
+func ParseIPRange(s string) (netip.Prefix, bool) {
+	p, err := netip.ParsePrefix(s)
+	if err != nil || p.Addr().Is4In6() || p != p.Masked() || p.String() != s {
+		return netip.Prefix{}, false
+	}
+	return p, true
+}
+
+// ipRange reads the content of an iPAddress that is a name constraint: the address and then the mask,
+// 8 octets for IPv4 and 32 for IPv6 (RFC 5280, section 4.2.1.10). The mask is ones followed by zeros,
+// the address has no bit set beyond them, and an IPv4 address is not written as IPv6: the range has one
+// form, the one of [ParseIPRange], and the policy compares it for equality.
+func ipRange(b []byte) (netip.Prefix, error) {
+	var none netip.Prefix
+	if len(b) != 8 && len(b) != 32 {
+		return none, failRequest(CheckPolicy, "an IP range constraint is not an address and a mask of 8 octets (IPv4) or 32 (IPv6) (RFC 5280, 4.2.1.10)")
+	}
+	addr, _ := netip.AddrFromSlice(b[:len(b)/2])
+	ones, size := net.IPMask(b[len(b)/2:]).Size()
+	if size == 0 {
+		return none, failRequest(CheckPolicy, "an IP range constraint has a mask that is not ones followed by zeros (RFC 5280, 4.2.1.10: CIDR)")
+	}
+	p := netip.PrefixFrom(addr, ones)
+	if p != p.Masked() {
+		return none, failRequest(CheckPolicy, "an IP range constraint has address bits set beyond its mask (hand-off contract, the request)")
+	}
+	if addr.Is4In6() {
+		return none, failRequest(CheckPolicy, "an IP range constraint is an IPv4 address written as IPv6 (hand-off contract, the request)")
+	}
+	return p, nil
 }
 
 // shapeOfHostName is the shape of hostName without the rule for the last label.

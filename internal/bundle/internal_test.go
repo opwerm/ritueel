@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -400,6 +401,9 @@ func TestTheDelegationReachesTheConfigurationWithEverythingTheChecksRead(t *test
 	}{
 		{"x509 with both lists", "version: 1\ntype: x509-intermediate\nroot: acme-tls\npermitted_uri_hosts: [example.org, .example.org]\npermitted_dns_names: [example.org]\n",
 			handoff.Delegation{Name: "example", Type: handoff.TypeX509, Root: "acme-tls", PermittedURIHosts: []string{"example.org", ".example.org"}, PermittedDNSNames: []string{"example.org"}}},
+		{"x509 with IP ranges", "version: 1\ntype: x509-intermediate\nroot: acme-tls\npermitted_dns_names: [example.org]\npermitted_ip_ranges: [192.0.2.0/24, \"2001:db8::/32\"]\n",
+			handoff.Delegation{Name: "example", Type: handoff.TypeX509, Root: "acme-tls", PermittedDNSNames: []string{"example.org"},
+				PermittedIPRanges: []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24"), netip.MustParsePrefix("2001:db8::/32")}}},
 		{"x509 with one list and roles", "version: 1\ntype: x509-intermediate\nroot: acme-tls\npermitted_dns_names: [a.example.org]\n" + roles,
 			handoff.Delegation{Name: "example", Type: handoff.TypeX509, Root: "acme-tls", PermittedDNSNames: []string{"a.example.org"},
 				KMSReadRoles: map[string]string{"111122223333": "arn:aws:iam::111122223333:role/a", "444455556666": "arn:aws:iam::444455556666:role/b"}}},
@@ -422,7 +426,8 @@ func TestTheDelegationReachesTheConfigurationWithEverythingTheChecksRead(t *test
 				t.Fatal("no delegation in the configuration")
 			}
 			if got.Name != tc.want.Name || got.Type != tc.want.Type || got.Root != tc.want.Root || got.Capability != tc.want.Capability || got.Use != tc.want.Use ||
-				!slices.Equal(got.PermittedURIHosts, tc.want.PermittedURIHosts) || !slices.Equal(got.PermittedDNSNames, tc.want.PermittedDNSNames) {
+				!slices.Equal(got.PermittedURIHosts, tc.want.PermittedURIHosts) || !slices.Equal(got.PermittedDNSNames, tc.want.PermittedDNSNames) ||
+				!slices.Equal(got.PermittedIPRanges, tc.want.PermittedIPRanges) {
 				t.Errorf("delegation %+v, want %+v", *got, tc.want)
 			}
 			if len(got.KMSReadRoles) != len(tc.want.KMSReadRoles) {
@@ -444,6 +449,12 @@ func TestTheDelegationReachesTheConfigurationWithEverythingTheChecksRead(t *test
 				got.PermittedDNSNames[0] = "changed"
 				if d.PermittedDNSNames[0] == "changed" {
 					t.Error("the DNS list is shared")
+				}
+			}
+			if len(got.PermittedIPRanges) > 0 {
+				got.PermittedIPRanges[0] = netip.Prefix{}
+				if !d.PermittedIPRanges[0].IsValid() {
+					t.Error("the range list is shared")
 				}
 			}
 			for k := range got.KMSReadRoles {

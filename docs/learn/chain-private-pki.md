@@ -26,6 +26,7 @@ A break in one environment must not reach the others. With its own intermediate,
 What follows:
 
 - **Constrain both DNS names and addresses, and always issue with a SAN.** A kind of name that you do not constrain is open.
+- **IPv4 and IPv6 addresses are one kind of name.** An intermediate that permits only IPv4 ranges permits no IPv6 address. Go 1.27, OpenSSL 3.5 and OpenSSL 3.6 read it so (2026-12-27).
 - **A constraint is only as good as each client.** A client that reads only the common name can be led past it.
 - **Set two more limits.** The intermediate should not be able to certify another CA. One for servers should not be able to sign client certificates.
 

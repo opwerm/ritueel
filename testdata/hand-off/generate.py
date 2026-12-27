@@ -395,7 +395,7 @@ def make_csr(key, cn="acme example intermediate CA", nc=("%s" % HOST,), pathlen=
         subtrees = (b"".join(der(0x30, der(0x86, h.encode())) for h in nc) + b"".join(der(0x30, der(t, c)) for t, c in raw_permitted)
                     + b"".join(raw_subtrees))
         b = b.add_extension(x509.UnrecognizedExtension(ObjectIdentifier("2.5.29.30"), der(0x30, der(0xA0, subtrees))), critical=True)
-    elif nc:
+    elif nc or extra_permitted:
         # excluded: IP ranges as strings ("0.0.0.0/0"), or DNS names as x509.DNSName
         ex = [e if isinstance(e, x509.GeneralName) else x509.IPAddress(ipaddress.ip_network(e)) for e in excluded]
         permitted = [x509.UniformResourceIdentifier(h) for h in nc] + list(extra_permitted)
@@ -737,6 +737,39 @@ with stream("x509-ip-excluded"):
                            store="software", cfg="development", reason="policy")
     k = ec384(); x509_case("x509-dns-excluded", key=k, csr=make_csr(k, excluded=(x509.DNSName("other.example"),)),
                            store="software", cfg="development", reason="policy")
+
+# Permitted IP ranges (issue 24). A request permits a range only when it equals an entry of the delegation, and then it excludes
+# nothing. The reference policy lists the two documentation ranges of IP_RANGES. A range that is permitted for one family shuts
+# out every address of the other (RFC 5280, 4.2.1.10): x509-ip-permitted-v4-only is the request for such an intermediate.
+IP_RANGES = ["192.0.2.0/24", "2001:db8::/32"]
+
+
+def ip_name(net):
+    return x509.IPAddress(ipaddress.ip_network(net))
+
+
+def ip_raw(addr, mask):
+    """An iPAddress of a name constraint by its octets, for a range that the library refuses to write."""
+    return (0x87, ipaddress.ip_address(addr).packed + ipaddress.ip_address(mask).packed)
+
+
+with stream("x509-ip-permitted"):
+    def ip_case(case, ranges=(), expect="refuse", **kw):
+        kw.setdefault("extra_permitted", [ip_name(n) for n in ranges])
+        k = ec384(); x509_case(case, key=k, csr=make_csr(k, **kw), store="software", cfg="development", expect=expect,
+                               reason=None if expect == "accept" else "policy")
+
+    ip_case("x509-ip-permitted", expect="accept", extra_permitted=[x509.DNSName(HOST)] + [ip_name(n) for n in IP_RANGES])
+    ip_case("x509-ip-permitted-v4-only", IP_RANGES[:1], expect="accept")
+    ip_case("x509-ip-permitted-narrower", ["192.0.2.0/25"])
+    ip_case("x509-ip-permitted-wider", ["192.0.2.0/23"])
+    ip_case("x509-ip-permitted-one-unlisted", ["192.0.2.0/24", "198.51.100.0/24"])
+    ip_case("x509-ip-permitted-and-all-excluded", IP_RANGES[:1], excluded=("0.0.0.0/0", "::/0"))
+    ip_case("x509-ip-permitted-and-v6-excluded", IP_RANGES[:1], excluded=("::/0",))
+    ip_case("x509-ip-permitted-no-name", IP_RANGES, nc=())
+    ip_case("x509-ip-permitted-host-bits", extra_permitted=(), raw_permitted=[ip_raw("192.0.2.1", "255.255.255.0")])
+    ip_case("x509-ip-permitted-mapped", extra_permitted=(), raw_permitted=[ip_raw("::ffff:192.0.2.0", "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ff00")])
+    ip_case("x509-ip-permitted-mask-gap", extra_permitted=(), raw_permitted=[ip_raw("192.0.2.0", "255.0.255.0")])
 k = ec384(); x509_case("x509-kms-key-mismatch", key=k, store="aws-kms", evidence_pub=ec384().public_key(),
                        stub=kms_stub(k.public_key()), reason="key-mismatch")
 k = ec384(); x509_case("x509-kms-two-actors", key=k, store="aws-kms", stub=kms_stub(k.public_key(), two_actors=True), reason="policy")
@@ -1259,7 +1292,8 @@ if os.environ.get("VERIFY_DIR"):
 
 # ---- manifest
 policy = {"min_firmware": "5.7.4", "pin_policy": ["once", "always"], "require_name_constraints": True,
-          "permitted_uri_hosts": [HOST, "." + HOST], "permitted_dns_names": [HOST], "validity_months": 13, "kms_read_roles": {"111122223333": READ_ROLE}}
+          "permitted_uri_hosts": [HOST, "." + HOST], "permitted_dns_names": [HOST], "permitted_ip_ranges": IP_RANGES,
+          "validity_months": 13, "kms_read_roles": {"111122223333": READ_ROLE}}
 wj("manifest.json", {
     "handoff": 1,
     "clock": ts(CLOCK),

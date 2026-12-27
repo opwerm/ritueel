@@ -13,6 +13,7 @@ This file is written by hand, for the person who uses a release. It is not a lis
 
 ## Unreleased
 
+- A delegation file can list permitted IP ranges (`permitted_ip_ranges`), and `ritueel check request` accepts a request whose permitted IP ranges each equal a listed one, and names them. Such a request excludes no IP range. Before, it was refused.
 - `ritueel revoke --card CARD --reason compromised|superseded` revokes the subkeys of a lost day-to-day card of a person whose main keys are on root cards. `apply` then writes nothing more to that card, and `status` names it. It is switched off in releases, like the other commands of these keys.
 - `ritueel apply`, `revoke` and `close` read the history once more right before they write a record. They write none when another command changed the bundle meanwhile, and say how to go on. Run one command at a time.
 - `ritueel status` no longer says that nothing is due while a card waits for the current encryption key. The line now says what it knows: nothing is due in the history, and `ritueel apply --plan-only` compares the wanted files with it. Two former keys that are revoked are named apart.

@@ -123,7 +123,6 @@ var refusalChecks = map[string]pki.Check{
 	"a subtree has no base that is DER (RFC 5280, 4.2.1.10)":                                                                                     pki.CheckPolicy,
 	"the base of a subtree is not a general name, tags 0 to 8 in the form of the CHOICE (RFC 5280, 4.2.1.6)":                                     pki.CheckPolicy,
 	"a subtree has more than its base: the minimum must be zero and the maximum absent, and a subtree has one base (RFC 5280, 4.2.1.10)":         pki.CheckPolicy,
-	"a permitted subtree is a DNS name or a URI host: this version issues no other name form (hand-off contract, the reference policy)":          pki.CheckPolicy,
 	"the excluded subtrees are not none or exactly 0.0.0.0/0 and ::/0 (hand-off contract, the request)":                                          pki.CheckPolicy,
 	"%s has an attribute whose value is an empty string (RFC 5280, 4.1.2.4: SIZE (1..MAX))":                                                      pki.CheckPolicy,
 	"%s has a domainComponent or e-mail attribute that is not an IA5String (RFC 5280, Appendix A.1)":                                             pki.CheckPolicy,
@@ -136,6 +135,15 @@ var refusalChecks = map[string]pki.Check{
 	"%s has an attribute type that stands more than once in one relative name (X.501)":                                                           pki.CheckPolicy,
 	"%s has a value with %s": pki.CheckPolicy,
 	"%s has an attribute type that stands more than once, other than the organisational unit and the domain component": pki.CheckPolicy,
+
+	// check 9, the permitted subtrees: the other name forms, and the IP ranges.
+	"a permitted subtree is a DNS name, a URI host or an IP range: this version issues no other name form (hand-off contract, the reference policy)":      pki.CheckPolicy,
+	"the name constraints permit IP ranges and no DNS name or URI host, which leaves DNS names and URIs without a limit (hand-off contract, the request)": pki.CheckPolicy,
+	"the name constraints permit an IP range and have an excluded subtree (hand-off contract, the request)":                                               pki.CheckPolicy,
+	"an IP range constraint is not an address and a mask of 8 octets (IPv4) or 32 (IPv6) (RFC 5280, 4.2.1.10)":                                            pki.CheckPolicy,
+	"an IP range constraint has a mask that is not ones followed by zeros (RFC 5280, 4.2.1.10: CIDR)":                                                     pki.CheckPolicy,
+	"an IP range constraint has address bits set beyond its mask (hand-off contract, the request)":                                                        pki.CheckPolicy,
+	"an IP range constraint is an IPv4 address written as IPv6 (hand-off contract, the request)":                                                          pki.CheckPolicy,
 }
 
 // faultTexts are the texts that failRequest and nameFail get through "%s" from a function: a refusal of a host name, and of the text of a

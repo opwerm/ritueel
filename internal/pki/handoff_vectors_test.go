@@ -69,6 +69,12 @@ var cannotJudge = map[string]string{
 	"x509-piv-old-firmware":        "the fault is in the attestation of the proof (the firmware of the card); the request is an ordinary request",
 	"x509-name-constraint-outside": "the permitted URI host is outside the subtrees that the policy of the requester lists: that list is in the configuration, not in the request",
 	"x509-kms-two-actors":          "the fault is in the proof (the same actor as requester and approver): the request is an ordinary request",
+
+	// A range is outside when it equals no entry of the policy's list, which is not in the request.
+	"x509-nc-ip-range":               "the permitted IP range 10.0.0.0/8 is not one that the policy lists",
+	"x509-ip-permitted-narrower":     "the permitted IP range is inside a listed one and equals none",
+	"x509-ip-permitted-wider":        "the permitted IP range holds a listed one and equals none",
+	"x509-ip-permitted-one-unlisted": "one of the permitted IP ranges is not listed",
 }
 
 // builderCodes are the reason codes that name a check that this package makes.

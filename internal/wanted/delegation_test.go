@@ -240,6 +240,33 @@ func TestAListHasNoRepeatAndItsEntriesAreStrings(t *testing.T) {
 	_ = refuseDelegation(t, "version: 1\ntype: x509-intermediate\nroot: acme-tls\npermitted_uri_hosts: {a: b}\n", 4, "permitted_uri_hosts must be a list")
 }
 
+func TestPermittedIPRanges(t *testing.T) {
+	const head = "version: 1\ntype: x509-intermediate\nroot: acme-tls\npermitted_dns_names: [example.org]\n"
+	d := mustDelegation(t, "example", head+"permitted_ip_ranges: [192.0.2.0/24, \"2001:db8::/32\", 192.0.2.7/32]\n")
+	var got []string
+	for _, p := range d.PermittedIPRanges {
+		got = append(got, p.String())
+	}
+	if want := []string{"192.0.2.0/24", "2001:db8::/32", "192.0.2.7/32"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("ranges = %v, want %v", got, want)
+	}
+	if d := mustDelegation(t, "example", head+"permitted_ip_ranges: []\n"); len(d.PermittedIPRanges) != 0 {
+		t.Errorf("an empty list gave %v", d.PermittedIPRanges)
+	}
+	for _, entry := range []string{"192.0.2.0", "192.0.2.1/24", "2001:DB8::/32", "\"::ffff:192.0.2.0/120\"", "example.org"} {
+		t.Run(entry, func(t *testing.T) {
+			_ = refuseDelegation(t, head+"permitted_ip_ranges: [198.51.100.0/24, "+entry+"]\n", 5, "permitted_ip_ranges entry 2", "IP range")
+		})
+	}
+	_ = refuseDelegation(t, head+"permitted_ip_ranges: [192.0.2.0/24, 192.0.2.0/24]\n", 5, "permitted_ip_ranges entry 2", "repeats")
+	_ = refuseDelegation(t, head+"permitted_ip_ranges: 192.0.2.0/24\n", 5, "permitted_ip_ranges must be a list")
+	// Ranges are not names: a delegation with ranges alone has no name to permit.
+	_ = refuseDelegation(t, "version: 1\ntype: x509-intermediate\nroot: acme-tls\npermitted_ip_ranges: [192.0.2.0/24]\n", 1, "name constraints")
+	for _, other := range []string{"version: 1\ntype: openpgp-subkey\nroot: acme-release\ncapability: sign\n", "version: 1\ntype: ssh-ca-key\nroot: acme-ssh\nuse: user\n"} {
+		_ = refuseDelegation(t, other+"permitted_ip_ranges: [192.0.2.0/24]\n", -1, "permitted_ip_ranges is not a member")
+	}
+}
+
 func TestKMSReadRoles(t *testing.T) {
 	pgp := func(roles string) string {
 		return "version: 1\ntype: openpgp-subkey\nroot: acme-release\ncapability: sign\nkms_read_roles:\n" + roles
