@@ -1,0 +1,63 @@
+{
+  "recovery_paper": 1,
+  "papers": [
+    {
+      "id": "counting",
+      "seed": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+      "mlkem1024_public_sha256": "c7b8fa0aa471d5ae18922d6ccad5b31e1d84f92ae723abfd13747018740a8530",
+      "lines": [
+        "0008 20C2 0A1G 7G52",
+        "0G28 A1C6 0T3G FE5B",
+        "1048 J2CA 1A5G Q5NX",
+        "1G68 T3CE 1T7G ZE5B",
+        "2089 24CJ 2A9H 77E9",
+        "2GA9 A5CP 2TBH FB51",
+        "30C9 J6CT 3ADH QBXE",
+        "3GE9 T7CY 3TFH Z790"
+      ]
+    },
+    {
+      "id": "all-zero",
+      "seed": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "mlkem1024_public_sha256": "29e3692e1c08422f548ca7e683e89015482c09a5442f8d2ead471c3931a5ee76",
+      "lines": [
+        "0000 0000 0000 0G2P",
+        "0000 0000 0000 0J6H",
+        "0000 0000 0000 0WCS",
+        "0000 0000 0000 0ZQF",
+        "0000 0000 0000 0726",
+        "0000 0000 0000 0N81",
+        "0000 0000 0000 0J5M",
+        "0000 0000 0000 0THC"
+      ]
+    },
+    {
+      "id": "all-one",
+      "seed": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "mlkem1024_public_sha256": "c0d08ae96ee6bd677536337e3a93fdfc580f4bfb5af74a85f697670b07175740",
+      "lines": [
+        "FZZZ ZZZZ ZZZZ ZYMT",
+        "FZZZ ZZZZ ZZZZ Z76M",
+        "FZZZ ZZZZ ZZZZ Z13B",
+        "FZZZ ZZZZ ZZZZ ZFNG",
+        "FZZZ ZZZZ ZZZZ Z57X",
+        "FZZZ ZZZZ ZZZZ Z6YZ",
+        "FZZZ ZZZZ ZZZZ Z4F8",
+        "FZZZ ZZZZ ZZZZ ZR5Y"
+      ]
+    }
+  ],
+  "lines": [
+    { "id": "as-written", "number": 1, "typed": "0008 20C2 0A1G 7G52", "expect": "accept", "bytes": "0001020304050607" },
+    { "id": "lower-case-and-hyphens", "number": 1, "typed": " 0008-20c2-0a1g7g52 ", "expect": "accept", "bytes": "0001020304050607" },
+    { "id": "o-i-l-for-0-and-1", "number": 1, "typed": "Ooo8 2oC2 oAlG 7G52", "expect": "accept", "bytes": "0001020304050607" },
+    { "id": "one-character-wrong", "number": 1, "typed": "0008 20C2 0A1G 7G53", "expect": "refuse", "reason": "check-digits" },
+    { "id": "two-neighbours-swapped", "number": 1, "typed": "0008 20C2 01AG 7G52", "expect": "refuse", "reason": "check-digits" },
+    { "id": "line-1-typed-as-line-2", "number": 2, "typed": "0008 20C2 0A1G 7G52", "expect": "refuse", "reason": "check-digits" },
+    { "id": "one-character-short", "number": 1, "typed": "0008 20C2 0A1G 7G5", "expect": "refuse", "reason": "length" },
+    { "id": "one-character-more", "number": 1, "typed": "0008 20C2 0A1G 7G522", "expect": "refuse", "reason": "length" },
+    { "id": "u-is-no-character", "number": 1, "typed": "0008 20C2 0A1G 7U52", "expect": "refuse", "reason": "character" },
+    { "id": "underscore-is-no-separator", "number": 1, "typed": "0008_20C2 0A1G 7G52", "expect": "refuse", "reason": "character" },
+    { "id": "first-character-above-f", "number": 1, "typed": "G008 20C2 0A1G 7G52", "expect": "refuse", "reason": "character" }
+  ]
+}
