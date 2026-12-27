@@ -28,7 +28,8 @@ import (
 //
 // The folder is made whole under a temporary name that every reader of the history skips, and renamed into place in one step that never replaces: a
 // cut at any moment leaves the bundle closed, or as it was but for a temporary folder that every reader skips. After a cut the command can be run again, and the check of the history does not mind the
-// leftover. A bundle where the stopped run left a root file or a trust set standing is refused (set-stands): closing that case is not built.
+// leftover. A bundle where the stopped run of an adoption or of a first apply left a root file or a trust set standing is refused (set-stands): closing
+// that case is not built ([setStands]).
 //
 // The name of the closing folder is the same for every close of one attempt: the time part of the name of the closed ceremony's own folder,
 // "-close-" and the first eight characters of the digest of the attempt. The rename that never replaces lets exactly one close win, so two closes of

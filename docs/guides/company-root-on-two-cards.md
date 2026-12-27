@@ -13,7 +13,7 @@ Read the whole page before you start. A run that stops is not resumed.
 
 ## What to have ready
 
-- **Two root cards.** A third is not needed. Each has a PIN that you set ([Prepare a root card](prepare-a-root-card.md)) and is adopted in your personal bundle. The company uses another row of the same cards. The one-time password application (OTP) is off.
+- **Two root cards.** A third is not needed. Each has a PIN that you set ([Prepare a root card](prepare-a-root-card.md)) and is adopted in your personal bundle: a key of that bundle with the role `published` or `standby` names it. So do steps 1 and 2 of [Main keys on root cards](main-keys-on-cards.md) first, and then finish its steps 3 to 5: while the birth of your own two keys is due, `apply` in `PERSON` plans it before it answers a company's request. The company uses another row of the same cards. The one-time password application (OTP) is off.
 - The personal bundle that adopted both cards, committed, and the passphrase of each card's sealed file in it.
 - A Linux computer and a terminal that has an alternate screen. `TERM` is not `dumb`, and standard error is not redirected. `apply` keeps its memory out of swap: see [protection of secrets](/reference/cli/#protection-of-secrets).
 - One card reader, or two. With two cards plugged in there is no swap.
@@ -27,7 +27,7 @@ Read the whole page before you start. A run that stops is not resumed.
 
 ## Steps
 
-1. **Make the bundle.** Run `ritueel new DIR`. In `DIR/ritueel.yaml`, write the company's `name` and `release_address`: both are signed into the keys. Add:
+1. **Make the bundle.** Run `ritueel new DIR`. In `DIR/ritueel.yaml`, write the company's `name` and `release_address`: both are signed into the keys. The `name` has 1 to 45 characters: ASCII letters (A to Z, a to z), digits, single spaces and hyphens, with no space at the start or the end. Add:
 
    ```yaml
    root_keys:
@@ -59,7 +59,7 @@ Nothing that you type at a question is shown, but for the lines of a paper.
 1. The first eight characters of the plan digest.
 2. The hand-over passphrase of the answer for `root-a`, then for `root-b`.
 3. A new passphrase for the sealed file of `root-a` in this bundle, twice, then for `root-b`. It is not a hand-over passphrase.
-4. The PIN of `root-a`. With one reader, swap to `root-b` and press Enter. The PIN of `root-b`.
+4. For `root-a`: touch the card when it blinks, to check its management key, then type its PIN. With one reader, swap to `root-b` and press Enter. For `root-b`: the same touch, then its PIN.
 5. After a stopped birth only: the word `delete` for the keys that it left.
 6. **The papers**, one key after the other, on a screen of their own. Press Enter and the paper is shown. Write its head and its eight lines on both sheets. Press Enter: it is not shown again. Then type the eight lines of the first sheet, and of the second. Type `new` to throw a paper away and get another.
 7. The keys are made, those of `B` first, then those of `A`. Touch the card each time it blinks.
@@ -75,7 +75,7 @@ With one reader there are three swaps, and the screen names the card each time.
 | `root-a` | 13 | 5 |
 | `root-b` | 14 | 6, the root list last |
 
-Without recovery keys there are 21 touches in all. The run numbers each touch.
+Without recovery keys there are 21 touches in all. The run numbers each touch. After a stopped birth the plan says `at most N`, because fewer touches may be needed. The first two touches of the run say it too.
 
 ## Check that it worked
 

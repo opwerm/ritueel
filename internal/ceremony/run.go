@@ -539,7 +539,7 @@ func (r *run) judgeState() error {
 			return factsError(err)
 		}
 		sequence = facts.TrustSequence
-	} else if err := refuseWhileOpen(st); err != nil {
+	} else if err := refuseWhileOpenBundle(fsys, st); err != nil {
 		return err
 	}
 	if r.in.Saved || kind == kindChange {

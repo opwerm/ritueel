@@ -125,7 +125,7 @@ func refuseWhileOpenCompany(st *history.State) error {
 	return &RefusedError{
 		Reasons: []string{ReasonUnfinishedCeremony},
 		Msg: "an attempt is open in " + openFoldersText(st) + ": the folder holds an attempt and no ceremony record, so apply makes no plan and runs none until it is closed " +
-			"with ritueel close, the name of that folder and --reason; nothing was written",
+			"with ritueel close, the name of that folder and --reason, and the closing record lists what the stopped run left; nothing was written",
 	}
 }
 

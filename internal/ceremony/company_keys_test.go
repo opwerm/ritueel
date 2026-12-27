@@ -292,7 +292,8 @@ func (w *ckW) journal() (out []string) {
 
 func (w *ckW) touchLines() (n int) {
 	for _, l := range strings.Split(w.console.String(), "\n") {
-		if strings.HasPrefix(l, "touch ") {
+		// the two proofs of the start of the run are touches 1 and 2, and are not of the making of the keys
+		if strings.HasPrefix(l, "touch ") && !strings.HasSuffix(l, "to check its management key") {
 			n++
 		}
 	}
