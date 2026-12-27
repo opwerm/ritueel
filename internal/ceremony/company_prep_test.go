@@ -15,6 +15,8 @@ import (
 	"strings"
 	"testing"
 
+	"atoom.id/key/yubikey/yubikeytest"
+
 	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/fsx"
@@ -45,6 +47,12 @@ type cpW struct {
 	// puks and keys are what the answers hold.
 	puks    [2]string
 	plugged map[string]bool
+	// unread is what the search says of a port that it could not read, when the card is not found.
+	unread string
+	// failSearch is what every search of a card fails with.
+	failSearch error
+	// given are the slices of the secrets that each card got, by serial.
+	given map[string][][]byte
 	// otp is the serial whose card has OTP on.
 	otp string
 	// log is what was asked of the cards and of the person, in order.
@@ -70,7 +78,7 @@ type cpOptions struct {
 
 func cpNew(t *testing.T, o cpOptions) *cpW {
 	t.Helper()
-	w := &cpW{t: t, cards: map[string]*rootcardtest.Card{}, plugged: map[string]bool{"101": true},
+	w := &cpW{t: t, cards: map[string]*rootcardtest.Card{}, plugged: map[string]bool{"101": true}, given: map[string][][]byte{},
 		pins: map[string]string{"101": cpPINA, "202": cpPINB}, on: map[string]func(){},
 		hand: map[string]string{cbAnswerA: caHand, cbAnswerB: caHand},
 		pass: map[string]string{"root-a": cpPassA, "root-b": cpPassB}}
@@ -138,12 +146,14 @@ func (c cpCard) Look(ctx context.Context) (rootcard.State, error) {
 	if err == nil && c.w.look != nil {
 		c.w.look(c.serial, &st)
 	}
+	c.w.hook("looked", c.serial)
 	return st, err
 }
 
 func (c cpCard) ProveManagementKey(ctx context.Context, key []byte) error {
 	c.w.log = append(c.w.log, "key "+c.serial)
 	c.w.hook("key", c.serial)
+	c.w.given[c.serial] = append(c.w.given[c.serial], key)
 	err := c.Card.ProveManagementKey(ctx, key)
 	c.w.hook("keyed", c.serial)
 	return err
@@ -156,6 +166,7 @@ func (c cpCard) ProvePUK(ctx context.Context, puk []byte) (rootcard.PUKState, er
 
 func (c cpCard) Unlock(ctx context.Context, pin []byte) error {
 	c.w.log = append(c.w.log, "pin "+c.serial)
+	c.w.given[c.serial] = append(c.w.given[c.serial], pin)
 	return c.Card.Unlock(ctx, pin)
 }
 
@@ -177,7 +188,13 @@ func (w *cpW) input() ceremony.CompanyPrepIn {
 		Prompts: w,
 		Management: func(_ context.Context, serial openpgpapp.Serial) (ceremony.ManagementSession, error) {
 			s := strconv.FormatUint(uint64(serial), 10)
+			if w.failSearch != nil {
+				return nil, w.failSearch
+			}
 			if !w.plugged[s] {
+				if w.unread != "" {
+					return nil, &ceremony.CardUnreadPortsError{Ports: w.unread, Err: &ceremony.BackendError{Msg: "not found"}}
+				}
 				return nil, openpgpapp.ErrWrongSerial
 			}
 			apps := mgmtapp.AppPIV
@@ -309,6 +326,12 @@ func TestCompanyPrepProvesBothCardsAndSealsBoth(t *testing.T) {
 			if got := w.sent(); !slices.Equal(got, cpAll) {
 				t.Errorf("sent %q", got)
 			}
+			// one proof of the management key is two commands and one touch; one PUK is one change of the PUK to itself
+			for serial, card := range w.cards {
+				if auth, puk := card.Received(yubikeytest.Command(0x87)), card.Received(yubikeytest.Command(0x24)); auth != 2 || puk != 1 {
+					t.Errorf("card %s: %d commands of authentication and %d of the PUK", serial, auth, puk)
+				}
+			}
 			want := []ceremony.CompanySwap{{Card: "root-b", Serial: "202", HeldCard: "root-a", HeldSerial: "101"}}
 			if both {
 				want = nil
@@ -356,14 +379,37 @@ func TestCompanyPrepProvesBothCardsAndSealsBoth(t *testing.T) {
 	}
 }
 
+// wiped says that every slice that a card of one of the serials got is zero now.
+func (w *cpW) wiped(serials ...string) {
+	w.t.Helper()
+	for _, serial := range serials {
+		for n, s := range w.given[serial] {
+			if len(bytes.Trim(s, "\x00")) != 0 {
+				w.t.Errorf("the secret %d that the card %s got was not wiped", n, serial)
+			}
+		}
+	}
+}
+
 // cpRefuses runs the start, which must be refused with the words, after nothing but what is listed was sent, with no sealed file.
 func cpRefuses(t *testing.T, w *cpW, sent []string, words ...string) {
 	t.Helper()
 	before := tree(t, w.dir)
-	_, err := w.run(nil)
+	p, err := w.run(nil)
 	if err == nil {
 		t.Fatal("not refused")
 	}
+	// the card that was proven keeps its secrets until the release, the card that was refused does not
+	for i, serial := range []string{"101", "202"} {
+		if p != nil && p.Snapshot(i) == 0 {
+			w.wiped(serial)
+		}
+	}
+	// a plan that is refused at once has no start
+	if p != nil {
+		p.Release()
+	}
+	w.wiped("101", "202")
 	for _, word := range words {
 		if !strings.Contains(err.Error(), word) {
 			t.Errorf("no %q in %q", word, err.Error())
@@ -438,6 +484,10 @@ func TestCompanyPrepTakesAPlaceholderAndOnlyThePlannedHalfBornKey(t *testing.T) 
 			rootcard.SlotState{Slot: slots[0], Key: rootcard.Yes, SPKI: []byte("k")}, false},
 		"a half-born key of another slot": {&files.CompanyHalfBorn{OpenPGPPrimary: &files.HalfBornKey{}}, slots[0],
 			rootcard.SlotState{Slot: slots[0], Key: rootcard.Yes, SPKI: []byte("k")}, false},
+		"a half-born key whose digest matches": {&files.CompanyHalfBorn{X509Root: &files.HalfBornKey{PublicKeySHA256: files.Digest([]byte("k"))}},
+			slots[0], rootcard.SlotState{Slot: slots[0], Key: rootcard.Yes, SPKI: []byte("k")}, true},
+		"a half-born key without a public key": {&files.CompanyHalfBorn{X509Root: &files.HalfBornKey{}}, slots[0],
+			rootcard.SlotState{Slot: slots[0], Key: rootcard.Yes}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := cpNew(t, cpOptions{})
@@ -486,7 +536,8 @@ func TestCompanyPrepStopsAtASecretThatTheCardDoesNotTake(t *testing.T) {
 	}{
 		"the management key": {cpOptions{card: func(_ int, o *rootcardtest.Options) { o.ManagementKey = bytes.Repeat([]byte{7, 9, 11, 13}, 6) }},
 			nil, []string{"key 101"}, []string{"does not have the management key", "no try of a counter"}},
-		"no touch": {cpOptions{}, func(w *cpW) { w.on["key 101"] = w.cards["101"].NoTouch }, []string{"key 101"}, []string{"not touched in time"}},
+		"no touch": {cpOptions{}, func(w *cpW) { w.on["key 101"] = w.cards["101"].NoTouch }, []string{"key 101"},
+			[]string{"not touched in time, or it does not have the management key of the answer"}},
 		"the PUK": {cpOptions{card: func(_ int, o *rootcardtest.Options) { o.PUK = "87654321" }}, nil, []string{"key 101", "puk 101"},
 			[]string{"did not take the PUK", "one try of the PUK was used", "tries of its PUK left: 2", "gives the tries back"}},
 		"the PIN": {cpOptions{}, func(w *cpW) { w.pins["101"] = "55555555" }, []string{"key 101", "puk 101", "pin 101"},
@@ -510,7 +561,8 @@ func TestCompanyPrepLooksAtTheContextBeforeEverySecret(t *testing.T) {
 		at   string
 		sent []string
 	}{
-		"before the management key": {"look 101", nil},
+		"before the look":           {"look 101", nil},
+		"before the management key": {"looked 101", nil},
 		"before the PUK":            {"keyed 101", []string{"key 101"}},
 		"before the PIN":            {"sign 101", []string{"key 101", "puk 101"}},
 		"before the second card":    {"open 202", []string{"key 101", "puk 101", "pin 101"}},
@@ -528,7 +580,8 @@ func TestCompanyPrepAsksForTheCardThatIsMissing(t *testing.T) {
 	t.Run("the swap is not done", func(t *testing.T) {
 		w := cpNew(t, cpOptions{})
 		w.swapDoes = func(ceremony.CompanySwap) error { return nil }
-		cpRefuses(t, w, sentA, "the root card root-b, serial 202, was not found", "the root card root-a, serial 101, is there")
+		cpRefuses(t, w, sentA, "the root card root-b, serial 202, was not found", "the root card root-a, serial 101, is there",
+			"no key was made or deleted on a root card")
 		if len(w.swaps) != 3 {
 			t.Errorf("%d swaps", len(w.swaps))
 		}
@@ -537,7 +590,7 @@ func TestCompanyPrepAsksForTheCardThatIsMissing(t *testing.T) {
 		w := cpNew(t, cpOptions{})
 		w.plugged = map[string]bool{}
 		w.swapDoes = func(ceremony.CompanySwap) error { return nil }
-		cpRefuses(t, w, nil, "root-a, serial 101, was not found: no root card of this birth is there")
+		cpRefuses(t, w, nil, "root-a, serial 101, was not found: no root card of this birth was found")
 	})
 	t.Run("the second card only at the start", func(t *testing.T) {
 		w := cpNew(t, cpOptions{})
@@ -556,6 +609,117 @@ func TestCompanyPrepAsksForTheCardThatIsMissing(t *testing.T) {
 		w.swapDoes = func(ceremony.CompanySwap) error { return context.Canceled }
 		cpRefuses(t, w, sentA, context.Canceled.Error())
 	})
+}
+
+func TestCompanyPrepAsksForASwapWhenAPortCannotBeRead(t *testing.T) {
+	w := cpNew(t, cpOptions{})
+	w.unread = "USB port 1-3: another program may hold the card there"
+	if _, err := w.run(nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(w.swaps) != 1 || !strings.Contains(w.console.String(), "not every port could be read. "+w.unread) {
+		t.Errorf("%+v %q", w.swaps, w.console.String())
+	}
+}
+
+func TestCompanyPrepRefusesAfterTheAttemptWithoutTheWordsOfBefore(t *testing.T) {
+	broken := errors.New("test: the device gave no answer")
+	for name, set := range map[string]func(w *cpW){
+		"not found": func(w *cpW) { w.swapDoes = func(ceremony.CompanySwap) error { return nil } },
+		"a port not read": func(w *cpW) {
+			w.unread, w.swapDoes = "USB port 1-3: busy", func(ceremony.CompanySwap) error { return nil }
+		},
+		"the question":  func(w *cpW) { w.swapDoes = func(ceremony.CompanySwap) error { return broken } },
+		"another error": func(w *cpW) { w.failSearch = broken },
+	} {
+		for _, after := range []bool{false, true} {
+			t.Run(name+" "+strconv.FormatBool(after), func(t *testing.T) {
+				w := cpNew(t, cpOptions{})
+				set(w)
+				p, err := w.start(nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				err = p.Bring(1, after)
+				if err == nil {
+					t.Fatal("not refused")
+				}
+				old := false
+				for _, words := range []string{"no key was made", "nothing was written", "run apply again"} {
+					old = old || strings.Contains(err.Error(), words)
+				}
+				// the words of an entry that failed are those of the entry, before the attempt
+				if after && old || !after && name != "the question" && !old {
+					t.Errorf("%q", err.Error())
+				}
+				if name == "a port not read" && !strings.Contains(err.Error(), "USB port 1-3") {
+					t.Errorf("%q", err.Error())
+				}
+			})
+		}
+	}
+}
+
+func TestCompanyPrepProvesACardOnce(t *testing.T) {
+	w := cpNew(t, cpOptions{})
+	p, err := w.run(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Prepare(0); err == nil || !strings.Contains(err.Error(), "is proven already") || !slices.Equal(w.sent(), cpAll) {
+		t.Errorf("%v %q", err, w.sent())
+	}
+}
+
+func TestCompanyPrepStopsBetweenTheTwoSealedFiles(t *testing.T) {
+	w := cpNew(t, cpOptions{})
+	st := &qsFSState{onAny: func(kind, desc string) {
+		if kind == "read" && strings.Contains(desc, "sealed/cards/root-a-") {
+			w.cancel()
+		}
+	}}
+	p, err := w.run(&qsFS{in: w.fsys, st: st})
+	if err != nil {
+		t.Fatal(err)
+	}
+	refs, step, err := p.Seal()
+	if !errors.Is(err, context.Canceled) || step != ceremony.StepSeal || len(refs) != 1 || len(p.Stands()) != 1 || !p.Stands()[refs[0]] {
+		t.Errorf("%v %q %v %v", refs, step, err, p.Stands())
+	}
+}
+
+func TestCompanyPrepSaysThatASealedFileIsNotTheOneSealed(t *testing.T) {
+	w := cpNew(t, cpOptions{})
+	st := &qsFSState{flip: "sealed/cards/root-a-", flipAt: 1}
+	p, err := w.run(&qsFS{in: w.fsys, st: st})
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.arm()
+	refs, step, err := p.Seal()
+	if err == nil || step != ceremony.StepReadBack || len(refs) != 0 || len(p.Misnamed()) != 1 || !p.Stands()[p.Misnamed()[0]] {
+		t.Errorf("%v %q %v %v", refs, step, err, p.Misnamed())
+	}
+}
+
+func TestCompanyPrepSaysWhatIsKnownOfAPUKThatWasNotProven(t *testing.T) {
+	for name, c := range map[string]struct {
+		state rootcard.PUKState
+		err   *rootcard.Error
+		has   string
+		not   []string
+	}{
+		"refused": {rootcard.PUKRefused, &rootcard.Error{TryMayBeSpent: true, TriesLeft: 2}, "one try of the PUK was used", nil},
+		"unknown": {rootcard.PUKUnknown, &rootcard.Error{TryMayBeSpent: true, TriesLeft: -1}, "a try of the PUK may have been used",
+			[]string{"was used; the", "did not take", "new answer"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			said := ceremony.CompanyPUKRefusal("root-a", c.state, c.err).Error()
+			if !strings.Contains(said, c.has) || slices.ContainsFunc(c.not, func(x string) bool { return strings.Contains(said, x) }) {
+				t.Errorf("%q", said)
+			}
+		})
+	}
 }
 
 func TestCompanyPrepHoldsEachAnswerToThePlanAndTheRequest(t *testing.T) {
