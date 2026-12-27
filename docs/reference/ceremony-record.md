@@ -246,7 +246,7 @@ Two keys of a company's root are born on two root cards, one label on each ([rec
 - Listed files are not trust, and the number of a listed trust set is never used again.
 - It refuses, with nothing written, what it cannot list: a sealed file that does not fit its name, a second one of a card, or a file that the plan could not have written. It also refuses revocation material in the bundle.
 - It has no list of keys. The transcript says for each card which keys exist or may exist, what the card holds, and which files may stand outside the bundle.
-- A key may lie on a card when the record lists both sealed files or the journal of births has a line. Each planned slot of both cards then counts, also without a line.
+- Each planned slot of both cards of a closed birth counts, whatever files stand: a file or a journal line may be lost. A slot that holds no key is left as it is.
 - A later plan offers such a slot until a completed birth takes it or the journal of a later birth shows its delete. A slot of a person's row is never offered.
 
 ## The attempt

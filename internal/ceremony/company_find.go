@@ -447,7 +447,8 @@ func planCompanyHalfBorn(b *files.CompanyBirthPlan, left []personalstate.HalfBor
 		default:
 			return refused(ReasonBirthStopped, "the closed birth history/%s may have left a key on the card %s, serial %s, slot %s, and this birth makes no key there: "+
 				"correct other_rows of the card file, so that this birth takes the row of that one and deletes that key first: "+
-				"add a row that is missing in other_rows, or take out a row that was added to it",
+				"add a row that is missing in other_rows, or take out a row that was added to it. "+
+				"Do not take back a row that another bundle uses now: that bundle's key is in it",
 				jsonset.EscapeExact(h.Ceremony), jsonset.EscapeExact(h.Card), jsonset.EscapeExact(h.Serial), jsonset.EscapeExact(h.Slot))
 		}
 		k.CardSteps = files.StepsOfCompanyKey(companyDeletes(k.HalfBorn), k.Slots.BackupRecovery != "")
