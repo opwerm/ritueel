@@ -217,7 +217,7 @@ func takeoverRootError(root *wanted.Root, cards []*wanted.Card, key *personalsta
 		overlap = `"` + p.OverlapUntil.Format(time.DateOnly) + `"`
 	}
 	return fmt.Errorf("a wanted file is refused, and nothing was written: %w", &wanted.Error{Path: root.File.Path, Msg: fmt.Sprintf(
-		"key %s is revoked, and key %s is the published key now. Take every revoked key that was published (%s) out of keys. Give key %s role: published, card: %s, replaces: %s and overlap_until: %s, and keep its user_ids. Keep key %s with role: adopted and fingerprint: %s",
+		"key %s is revoked, and key %s is the published key now. Take every revoked key that was published (%s) out of keys. Give key %s role: published, card: %s, replaces: %s and overlap_until: %s, and keep its user_ids. Keep key %s with role: adopted and fingerprint: %s, and list no other key: this version does not make a new standby yet",
 		strings.Join(former, ", "), p.Label, strings.Join(former, ", "), p.Label, card, a.Label, overlap, a.Label, a.Fingerprint)})
 }
 
