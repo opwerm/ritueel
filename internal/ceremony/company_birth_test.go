@@ -3,9 +3,17 @@
 package ceremony_test
 
 import (
+	"bytes"
 	"context"
+	"crypto"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
+	"math/big"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,10 +21,13 @@ import (
 	"testing"
 	"time"
 
+	pgp "github.com/ProtonMail/go-crypto/openpgp"
+
 	"ritueel.id/ritueel/internal/canonjson"
 	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/fsx"
+	"ritueel.id/ritueel/internal/keystore/port"
 	"ritueel.id/ritueel/internal/wanted"
 )
 
@@ -295,8 +306,9 @@ func TestCompanyBirthPlanGoesStale(t *testing.T) {
 	}
 }
 
-// A birth that stopped before any file and was closed: the next one is planned after that record.
-func TestCompanyBirthAfterAClosedOne(t *testing.T) {
+// cbOpen is a company bundle with an open attempt of its birth, and the plan of it.
+func cbOpen(t *testing.T, births string) (string, *ceremony.PlanOut) {
+	t.Helper()
 	dir := cbNew(t, true, nil)
 	p, found := cbPlan(t, dir)
 	w, err := fsx.Open(dir)
@@ -318,14 +330,26 @@ func TestCompanyBirthAfterAClosedOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	cbWrite(t, dir, "history/"+p.Name+"/attempt.json", string(attempt))
-	cbWrite(t, dir, "history/"+p.Name+"/births.jsonl", "")
+	cbWrite(t, dir, "history/"+p.Name+"/births.jsonl", births)
 	cbWrite(t, dir, "history/"+p.Name+"/signatures.jsonl", "")
-	later := aoClock.Add(time.Hour)
-	out := qwCLI(t, qwCall{now: later}, "--dir", dir, "close", p.Name, "--reason", "a test stop", "--confirm", p.SHA256)
+	return dir, p
+}
+
+// cbClose closes the attempt of the plan an hour after it.
+func cbClose(t *testing.T, dir string, p *ceremony.PlanOut) {
+	t.Helper()
+	out := qwCLI(t, qwCall{now: aoClock.Add(time.Hour)}, "--dir", dir, "close", p.Name, "--reason", "a test stop", "--confirm", p.SHA256)
 	if out.code != 0 {
 		t.Fatalf("close: %d %q %q", out.code, out.stdout, out.stderr)
 	}
-	found, err = cbFind(t, dir)
+}
+
+// A birth that stopped before any file and was closed: the next one is planned after that record.
+func TestCompanyBirthAfterAClosedOne(t *testing.T) {
+	dir, p := cbOpen(t, "")
+	cbClose(t, dir, p)
+	later := aoClock.Add(time.Hour)
+	found, err := cbFind(t, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -337,6 +361,158 @@ func TestCompanyBirthAfterAClosedOne(t *testing.T) {
 	}
 	if next.Plan.LastRecordSHA256 == "" || *next.Plan.TrustSequence != 1 {
 		t.Errorf("%s", next.JSON)
+	}
+}
+
+// A closed birth whose journal of births holds a line may have left keys on the cards, and their delete is not planned yet.
+func TestCompanyBirthAfterAClosedOneWithAKeyIsRefused(t *testing.T) {
+	line := `{"at":"2026-11-26T12:00:00Z","label":"B","place":"202/86","public_key_sha256":"` + strings.Repeat("a", 64) + `","purpose":"x509-root","store":"piv"}`
+	for name, births := range map[string]string{"a line": line + "\n", "a cut line": line[:20]} {
+		t.Run(name, func(t *testing.T) {
+			dir, p := cbOpen(t, births)
+			cbClose(t, dir, p)
+			before := tree(t, dir)
+			out := cbApply(t, dir)
+			sameTree(t, name, before, tree(t, dir))
+			_, err := cbFind(t, dir)
+			var r *ceremony.RefusedError
+			if !errors.As(err, &r) || !slices.Equal(r.Reasons, []string{ceremony.ReasonBirthStopped}) || out.code == 0 ||
+				!strings.Contains(out.stderr, "keys of that stopped birth may lie on the card, and planning their deletion is not built yet") {
+				t.Errorf("%d %v %q", out.code, err, out.stderr)
+			}
+		})
+	}
+}
+
+func TestCompanyBirthWithAnOpenAttemptIsRefused(t *testing.T) {
+	dir, _ := cbOpen(t, "")
+	before := tree(t, dir)
+	out := cbApply(t, dir)
+	sameTree(t, "apply", before, tree(t, dir))
+	_, err := cbFind(t, dir)
+	var r *ceremony.RefusedError
+	if !errors.As(err, &r) || !slices.Equal(r.Reasons, []string{ceremony.ReasonUnfinishedCeremony}) || out.code == 0 {
+		t.Errorf("%d %v %q", out.code, err, out.stderr)
+	}
+}
+
+// An answer that the program cannot use is never to be deleted: it is moved out and kept.
+func TestCompanyBirthRefusesAnAnswerWithoutItsRequestAndAnEmptyOne(t *testing.T) {
+	for name, c := range map[string]struct {
+		change func(dir string)
+		want   string
+	}{
+		"no request": {func(dir string) {
+			if err := os.Remove(filepath.Join(dir, filepath.FromSlash(cbRequestA))); err != nil {
+				t.Fatal(err)
+			}
+		}, cbAnswerA + " is an answer that has no request: move it out of the bundle and keep it"},
+		"empty": {func(dir string) { cbWrite(t, dir, cbAnswerB, "") }, cbAnswerB + " is empty, so it is no answer: move it out of the bundle and keep it"},
+		"another request": {func(dir string) { cbWrite(t, dir, cbRequestA, "{}") },
+			"move the folder requests/card-secrets-root-a out of the bundle and keep it"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := cbNew(t, true, nil)
+			c.change(dir)
+			before := tree(t, dir)
+			out := cbApply(t, dir)
+			sameTree(t, name, before, tree(t, dir))
+			if out.code == 0 || !strings.Contains(out.stderr, c.want) || strings.Contains(out.stderr, "delete") {
+				t.Errorf("%d %q", out.code, out.stderr)
+			}
+		})
+	}
+}
+
+// What the plan shows of the signed texts and ends is what the signing puts into the certificates and keys.
+func TestCompanyBirthPlanShowsWhatIsSigned(t *testing.T) {
+	p, _ := cbPlan(t, cbNew(t, true, nil))
+	b := p.CompanyBirth
+	if b.Name != "Example" || b.ReleaseAddress != "release@example.org" || !b.Test || b.Ends != "2029-11-26T12:00:00Z" {
+		t.Fatalf("%s", p.JSON)
+	}
+	in := ceremony.CompanyMakeIn{Name: b.Name, Address: b.ReleaseAddress, Test: b.Test, Time: p.Time, Sequence: 1,
+		Labels: [2]string{b.Keys[0].Label, b.Keys[1].Label}, Serials: map[string]*big.Int{}, Attested: map[ceremony.CompanyKey][]byte{}}
+	signers := map[ceremony.CompanyKey]crypto.Signer{}
+	for _, k := range b.Keys {
+		serial, ok := new(big.Int).SetString(k.CertificateSerial, 16)
+		if !ok {
+			t.Fatal(k.CertificateSerial)
+		}
+		in.Serials[k.Label] = serial
+		for _, purpose := range []string{port.PurposeX509Root, port.PurposeOpenPGPPrimary} {
+			key, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+			if err != nil {
+				t.Fatal(err)
+			}
+			id := ceremony.CompanyKey{Label: k.Label, Purpose: purpose}
+			signers[id] = key
+			if in.Attested[id], err = x509.MarshalPKIXPublicKey(key.Public()); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	in.Signer = func(_ context.Context, id ceremony.CompanyKey) (crypto.Signer, error) { return signers[id], nil }
+	made, err := ceremony.MakeCompany(context.Background(), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := 0
+	for _, f := range made.Files {
+		switch {
+		case strings.HasSuffix(f.Path, "/ca-bundle.pem"):
+			for block, rest := pem.Decode(f.Data); block != nil; block, rest = pem.Decode(rest) {
+				cert, err := x509.ParseCertificate(block.Bytes)
+				if err != nil {
+					t.Fatal(err)
+				}
+				i := slices.IndexFunc(b.Keys, func(k files.CompanyKeyPlan) bool { return k.CertificateName == cert.Subject.CommonName })
+				if i < 0 || cert.NotAfter.UTC().Format(time.RFC3339) != b.Ends {
+					t.Errorf("certificate %q ends %v", cert.Subject.CommonName, cert.NotAfter)
+				}
+				seen++
+			}
+		case strings.HasSuffix(f.Path, "/keyring.gpg"):
+			keys, err := pgp.ReadKeyRing(bytes.NewReader(f.Data))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, e := range keys {
+				for id, identity := range e.Identities {
+					life := identity.SelfSignature.KeyLifetimeSecs
+					if !slices.ContainsFunc(b.Keys, func(k files.CompanyKeyPlan) bool { return k.UserID == id }) || life == nil ||
+						e.PrimaryKey.CreationTime.Add(time.Duration(*life)*time.Second).UTC().Format(time.RFC3339) != b.Ends {
+						t.Errorf("user ID %q, lifetime %v", id, life)
+					}
+					seen++
+				}
+			}
+		}
+	}
+	if seen != 4 {
+		t.Errorf("%d certificates and user IDs", seen)
+	}
+}
+
+// A real root has no test mark, and the firmware that is asked for is that of the policy when it is higher.
+func TestCompanyBirthPlanOfARealRoot(t *testing.T) {
+	dir := cbNew(t, false, nil)
+	for p, text := range cbFiles() {
+		text = strings.Replace(text, "kind: rehearsal", "kind: root", 1)
+		text = strings.Replace(text, "test: true\n", "", 1)
+		cbWrite(t, dir, p, strings.Replace(text, "min_firmware: 5.7.0", "min_firmware: 5.8.0", 1))
+	}
+	if out := cbApply(t, dir); out.code != 0 {
+		t.Fatalf("the requests: %d %s", out.code, out.stderr)
+	}
+	cbWrite(t, dir, cbAnswerA, "answer of a")
+	cbWrite(t, dir, cbAnswerB, "answer of b")
+	p, _ := cbPlan(t, dir)
+	words := strings.Join(p.Words(), "\n")
+	if p.CompanyBirth.Test || p.CompanyBirth.Keys[1].Needs.Firmware != "5.8.0" || strings.Contains(words, "TEST ONLY") ||
+		!strings.Contains(words, "THIS IS A REAL ROOT") || !strings.Contains(words, "a real root is made once") ||
+		!strings.Contains(words, "firmware 5.8.0 or later") || !strings.Contains(words, "certificate name: Example Root A\n") {
+		t.Errorf("%s\n%s", p.JSON, words)
 	}
 }
 
@@ -378,6 +554,17 @@ func TestCompanyBirthPlanIsReadStrictly(t *testing.T) {
 		"made_at":           func(m map[string]any) { m["made_at"] = "2026-01-01T00:00:00Z" },
 		"ceremony":          func(m map[string]any) { m["ceremony"] = "20260101T000000Z-apply" },
 		"an unknown member": func(m map[string]any) { m["base_sequence"] = 1 },
+		"another name":      func(m map[string]any) { birth(m)["name"] = "Other" },
+		"another address":   func(m map[string]any) { birth(m)["release_address"] = "other@example.org" },
+		"no test mark":      func(m map[string]any) { birth(m)["test"] = false },
+		"test left out":     func(m map[string]any) { delete(birth(m), "test") },
+		"another end":       func(m map[string]any) { birth(m)["ends"] = "2030-11-26T12:00:00Z" },
+		"another certificate name": func(m map[string]any) {
+			obj(list(birth(m)["keys"])[1])["certificate_name"] = "Example Root A (TEST ONLY)"
+		},
+		"another user ID": func(m map[string]any) {
+			obj(list(birth(m)["keys"])[0])["user_id"] = "Example Release Root A <release@example.org>"
+		},
 	} {
 		var m map[string]any
 		if err := json.Unmarshal(p.JSON, &m); err != nil {
@@ -408,7 +595,8 @@ func cbGolden(t *testing.T, p *ceremony.PlanOut) {
 
 const cbCompanyWords = `ceremony 20261126T120000Z-apply, made at 2026-11-26T12:00:00Z, by ritueel dev (linux/amd64)
 makes the company's root on two root cards: the keys A and B, in row 3 of each card
-a real root is made once: a second birth gives other keys and fingerprints, and every host must then take them anew
+THIS IS A TEST ROOT (TEST ONLY): its names, certificates and armoured files say so; name rehearsal cards only, never the serial of a real card
+signed into the certificates and keys: the company's name Example and the release address release@example.org
 apply runs it at a terminal, with --revocation-dir
 have ready:
   the root card root-a, serial 101, row 3, with its PIN
@@ -419,15 +607,25 @@ have ready:
   an empty folder outside the bundle for --revocation-dir
 the factory PIN is never sent; the answer files are deleted by hand after the birth
 key A: card root-a, serial 101, row 3
-  slot 86: the X.509 root, ECDSA P-384; it signs its certificate, its removal authorisation and root lists
-  slot 87: the OpenPGP release primary, ECDSA P-384; it signs itself and its revocations
-  slot 89: the backup recovery key, ECDH P-384; it signs nothing and is for an emergency only
+  certificate name: Example Root A (TEST ONLY)
+  user ID: Example Release Root A (TEST ONLY) <release@example.org>
+  made at 2026-11-26T12:00:00Z, which fixes the fingerprint; the certificate and the primary end 2029-11-26T12:00:00Z
+  slot 86: the X.509 root, ECDSA P-384, PIN always, touch always; it signs its certificate, its removal authorisation and root lists
+  slot 87: the OpenPGP release primary, ECDSA P-384, PIN always, touch always; it signs itself and its revocations
+  slot 89: the backup recovery key, ECDH P-384, PIN always, touch always; it signs nothing and is for an emergency only
   the card needs 3 tries left of its PIN, a PIN that you set, the slots of row 3 empty, and firmware 5.7.4 or later
+  OTP, the one-time password application, must be off on the card
+  the PUK of the answer is proven on the card; a wrong PUK costs one of its tries
 key B: card root-b, serial 202, row 3
-  slot 86: the X.509 root, ECDSA P-384; it signs its certificate, its removal authorisation and root lists
-  slot 87: the OpenPGP release primary, ECDSA P-384; it signs itself and its revocations
-  slot 89: the backup recovery key, ECDH P-384; it signs nothing and is for an emergency only
+  certificate name: Example Root B (TEST ONLY)
+  user ID: Example Release Root B (TEST ONLY) <release@example.org>
+  made at 2026-11-26T12:00:00Z, which fixes the fingerprint; the certificate and the primary end 2029-11-26T12:00:00Z
+  slot 86: the X.509 root, ECDSA P-384, PIN always, touch always; it signs its certificate, its removal authorisation and root lists
+  slot 87: the OpenPGP release primary, ECDSA P-384, PIN always, touch always; it signs itself and its revocations
+  slot 89: the backup recovery key, ECDH P-384, PIN always, touch always; it signs nothing and is for an emergency only
   the card needs 3 tries left of its PIN, a PIN that you set, the slots of row 3 empty, and firmware 5.7.4 or later
+  OTP, the one-time password application, must be off on the card
+  the PUK of the answer is proven on the card; a wrong PUK costs one of its tries
 the order of the cards, with one card reader:
   1. put in root-a: it is proven, and nothing is changed
   2. swap to root-b: it is proven; both sealed files are written; then its keys are born

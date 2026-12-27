@@ -214,19 +214,25 @@ The first bundle [answers a request](/reference/cards/#a-pair-shared-by-bundles)
 
 Two keys of a company's root are born on two root cards, one label on each ([record 0003](../decisions/0003-root-cards.md), rules 3 and 31). **Not built yet:** `apply` writes the requests for card secrets and the plan, and does not run the birth. A released program refuses all of it.
 
-- Only the first birth is planned: every record of the history closes a stopped birth. The trust set takes the next number under `trust/`.
-- The plan also has `trust_sequence`, `births` (the keys of the second label first), `signatures` and `touches`. In a signature `key` and `subject` are the label; the root list has the subject `root-list`. `last_record_sha256` is there when a record comes before the plan.
-
+- Only the first birth is planned: every record of the history closes a stopped birth whose journal of births is empty. The trust set takes the next number under `trust/`.
+- A stopped birth with a line in that journal is refused: its keys may lie on a card, and planning their deletion is not built.
+- The plan has `births` (the keys of the second label first), `signatures`, `touches` and `trust_sequence`, and no `root`.
+- In a signature `key` and `subject` are the label; the root list has the subject `root-list`. The attempt names no `root`.
+- A `trust_sequence` above 1 needs `last_record_sha256`, and the member is there when a record comes before the plan.
 - `applies` is `{"change":"make-company-key","object":LABEL}` for each of the two labels, in the order of the labels, and no other change.
-- The plan has `company_birth`: `{ "keys", "reasons", "writes", "outside_files", "left_behind" }`. `left_behind` is left out when empty. `reasons` is `["compromised", "superseded"]`.
-- `keys` has one entry for each label: `{ "label", "card", "serial", "row", "slots", "certificate_serial", "needs", "card_steps", "answer", "request", "half_born" }`.
+- The plan has `company_birth`: `{ "name", "release_address", "test", "ends", "keys", "reasons", "writes", "outside_files", "left_behind" }`. `left_behind` is left out when empty. `reasons` is `["compromised", "superseded"]`.
+- `name` and `release_address` are those of `ritueel.yaml`. `test` is `true` for a test root, whose words say TEST ONLY.
+- `ends` is the end of each certificate and each primary: 36 months after the ceremony time.
+- `keys` has one entry for each label: `{ "label", "card", "serial", "row", "slots", "certificate_serial", "certificate_name", "user_id", "rules", "needs", "card_steps", "answer", "request", "half_born" }`.
+- `certificate_name` is the X.509 common name and `user_id` the OpenPGP user ID, as they are signed.
+- `rules` has for each member of `slots` its `{ "pin_policy", "touch_policy" }`, both `always` ([record 0003](../decisions/0003-root-cards.md), rule 2).
 - `row` is 3 to 6: row 2 is that of an adoption. `slots` is `{ "x509_root", "openpgp_primary", "backup_recovery" }`, the first, second and fourth slot of the row. A bundle without recovery keys leaves `backup_recovery` out.
-- `needs` is `{ "pin_tries": 3, "pin": "not-factory", "firmware": "5.7.4", "row": "empty", "management_key": "from-answer" }`.
+- `needs` is `{ "pin_tries": 3, "pin": "not-factory", "firmware", "row": "empty", "management_key": "from-answer", "otp": "off", "puk": "proven" }`.
+- `firmware` is the higher of `5.7.4` and `policy.min_firmware`. The run proves the PUK, and a wrong one costs one of its tries.
 - `card_steps` is `check-management-key`; a `delete-half-born-key` for each half-born key; `write-placeholder` and `make-key` for each key; and `prove-recovery-key` with a recovery key.
 - `answer` and `request` are `{ "path", "sha256" }` of the files in `requests/card-secrets-CARD/`, where `CARD` is the card file.
 - `half_born` names by `x509_root`, `openpgp_primary` or `backup_recovery` a key of a closed birth: `{ "ceremony", "label", "public_key_sha256" }`.
-- The plan has `births`, `signatures`, `touches` and `trust_sequence`, and no `root`. Each signature names its key by the label. The attempt names no `root`.
-- Both cards take the same `row` at the first birth. A `trust_sequence` above 1 needs `last_record_sha256`.
+- Both cards take the same `row` at the first birth.
 - The record has no member of its own. It lists the `root.json` of both labels, and the recovery files of both or of neither. It has `trust_sequence` and both journal digests.
 - The record lists `ca-bundle.pem`, `keyring.gpg`, `root-list.json` and `root-list.jws` of the one trust set of that number.
 - Its `revocations` hold `compromised`, `superseded` and `root-removal` for each label, and nothing else.

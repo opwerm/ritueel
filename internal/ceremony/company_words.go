@@ -11,8 +11,7 @@ import (
 
 // companyWords returns the plan of the birth of a company's root in words, one string a line, printable ASCII: the ceremony; what it does; what to
 // have ready; each card and its keys; the order of the cards; the signatures; the touches; what a stop leaves; what it writes; what is lost with the
-// files that go outside the bundle; what it leaves out; the files; and last the plan digest. The plan does not say whether the root is a test root:
-// Find says that beside it. The words are Proposed.
+// files that go outside the bundle; what it leaves out; the files; and last the plan digest. The words are Proposed.
 func (p *PlanOut) companyWords() []string {
 	b, esc := p.CompanyBirth, jsonset.EscapeExact
 	if len(b.Keys) != 2 {
@@ -22,10 +21,17 @@ func (p *PlanOut) companyWords() []string {
 	lines := []string{
 		fmt.Sprintf("ceremony %s, made at %s, by ritueel %s (%s)", esc(p.Name), timeText(p.Time), esc(p.Program.Version), esc(p.Program.OSArch)),
 		fmt.Sprintf("makes the company's root on two root cards: the keys %s and %s, in row %d of each card", esc(first.Label), esc(second.Label), first.Row),
-		"a real root is made once: a second birth gives other keys and fingerprints, and every host must then take them anew",
-		"apply runs it at a terminal, with --revocation-dir",
-		"have ready:",
 	}
+	if b.Test {
+		lines = append(lines, companyTestNote)
+	} else {
+		lines = append(lines, companyRealNote,
+			"a real root is made once: a second birth gives other keys and fingerprints, and every host must then take them anew")
+	}
+	lines = append(lines,
+		fmt.Sprintf("signed into the certificates and keys: the company's name %s and the release address %s", jsonset.Escape(b.Name), jsonset.Escape(b.ReleaseAddress)),
+		"apply runs it at a terminal, with --revocation-dir",
+		"have ready:")
 	for _, k := range b.Keys {
 		lines = append(lines,
 			fmt.Sprintf("  the root card %s, serial %s, row %d, with its PIN", esc(k.Card), esc(k.Serial), k.Row),
@@ -36,7 +42,7 @@ func (p *PlanOut) companyWords() []string {
 		"  an empty folder outside the bundle for --revocation-dir",
 		"the factory PIN is never sent; the answer files are deleted by hand after the birth")
 	for _, k := range b.Keys {
-		lines = append(lines, companyCardWords(k)...)
+		lines = append(lines, companyCardWords(k, timeText(p.Time), b.Ends)...)
 	}
 	a, z := esc(first.Card), esc(second.Card)
 	lines = append(lines,
@@ -87,19 +93,32 @@ func (p *PlanOut) companyWords() []string {
 	return append(lines, p.leftAndWanted()...)
 }
 
-// companyCardWords are the keys that are born on the card of one label, with the use of each, and what the card must be.
-func companyCardWords(k files.CompanyKeyPlan) []string {
+// companyCardWords are the keys that are born on the card of one label, with what is signed of them, the use and the rules of each slot, and what
+// the card must be. made and ends are the times of the keys.
+func companyCardWords(k files.CompanyKeyPlan, made, ends string) []string {
 	esc := jsonset.EscapeExact
+	rules := func(r files.CompanySlotRule) string {
+		return "PIN " + esc(r.PINPolicy) + ", touch " + esc(r.TouchPolicy)
+	}
 	lines := []string{
 		fmt.Sprintf("key %s: card %s, serial %s, row %d", esc(k.Label), esc(k.Card), esc(k.Serial), k.Row),
-		fmt.Sprintf("  slot %s: the X.509 root, ECDSA P-384; it signs its certificate, its removal authorisation and root lists", esc(k.Slots.X509Root)),
-		fmt.Sprintf("  slot %s: the OpenPGP release primary, ECDSA P-384; it signs itself and its revocations", esc(k.Slots.OpenPGPPrimary)),
+		"  certificate name: " + jsonset.Escape(k.CertificateName),
+		"  user ID: " + jsonset.Escape(k.UserID),
+		fmt.Sprintf("  made at %s, which fixes the fingerprint; the certificate and the primary end %s", esc(made), esc(ends)),
+		fmt.Sprintf("  slot %s: the X.509 root, ECDSA P-384, %s; it signs its certificate, its removal authorisation and root lists",
+			esc(k.Slots.X509Root), rules(k.Rules.X509Root)),
+		fmt.Sprintf("  slot %s: the OpenPGP release primary, ECDSA P-384, %s; it signs itself and its revocations",
+			esc(k.Slots.OpenPGPPrimary), rules(k.Rules.OpenPGPPrimary)),
 	}
-	if k.Slots.BackupRecovery != "" {
-		lines = append(lines, fmt.Sprintf("  slot %s: the backup recovery key, ECDH P-384; it signs nothing and is for an emergency only", esc(k.Slots.BackupRecovery)))
+	if k.Slots.BackupRecovery != "" && k.Rules.BackupRecovery != nil {
+		lines = append(lines, fmt.Sprintf("  slot %s: the backup recovery key, ECDH P-384, %s; it signs nothing and is for an emergency only",
+			esc(k.Slots.BackupRecovery), rules(*k.Rules.BackupRecovery)))
 	}
-	return append(lines, fmt.Sprintf("  the card needs %d tries left of its PIN, a PIN that you set, the slots of row %d empty, and firmware %s or later",
-		k.Needs.PINTries, k.Row, esc(k.Needs.Firmware)))
+	return append(lines,
+		fmt.Sprintf("  the card needs %d tries left of its PIN, a PIN that you set, the slots of row %d empty, and firmware %s or later",
+			k.Needs.PINTries, k.Row, esc(k.Needs.Firmware)),
+		fmt.Sprintf("  OTP, the one-time password application, must be %s on the card", esc(k.Needs.OTP)),
+		fmt.Sprintf("  the PUK of the answer is %s on the card; a wrong PUK costs one of its tries", esc(k.Needs.PUK)))
 }
 
 // companyHalfBornWords says of each key that a closed birth may have left on the card that the run deletes it first.

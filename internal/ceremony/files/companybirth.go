@@ -3,6 +3,7 @@ package files
 import (
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 
 	"ritueel.id/ritueel/internal/keystore/port"
@@ -30,6 +31,10 @@ const (
 	// CompanyManagementAnswered is what a plan says of the management key of a card: it is proven, and it comes from
 	// the answer to the request for card secrets.
 	CompanyManagementAnswered = "from-answer"
+	// CompanyOTPOff is what a plan says the one-time password application of a card must be.
+	CompanyOTPOff = "off"
+	// CompanyPUKProven is what a plan says of the PUK of a card: the run proves it, and a wrong one costs a try.
+	CompanyPUKProven = "proven"
 
 	// companyFirstRow is the first row of a company: row 2 is that of an adoption, so it is another bundle's.
 	companyFirstRow = 3
@@ -42,6 +47,13 @@ var companyReasons = []string{ReasonCompromised, ReasonSuperseded}
 
 // CompanyBirthPlan is the member company_birth of a plan. It holds no secret.
 type CompanyBirthPlan struct {
+	// Name and ReleaseAddress are the company's name and release address, which are signed into the certificates and
+	// the keys. Test is true for a test root.
+	Name           string `json:"name"`
+	ReleaseAddress string `json:"release_address"`
+	Test           bool   `json:"test"`
+	// Ends is the end of each root certificate and of each OpenPGP primary.
+	Ends string `json:"ends"`
 	// Keys are the two labels of the birth, in order.
 	Keys []CompanyKeyPlan `json:"keys"`
 	// Reasons are the reasons of the revocations that are made for each label.
@@ -63,8 +75,13 @@ type CompanyKeyPlan struct {
 	Row    int64        `json:"row"`
 	Slots  CompanySlots `json:"slots"`
 	// CertificateSerial is the serial of the root certificate, in hexadecimal.
-	CertificateSerial string          `json:"certificate_serial"`
-	Needs             CompanyKeyNeeds `json:"needs"`
+	CertificateSerial string `json:"certificate_serial"`
+	// CertificateName is the common name of the root certificate, and UserID the user ID of the OpenPGP primary.
+	CertificateName string `json:"certificate_name"`
+	UserID          string `json:"user_id"`
+	// Rules are the PIN rule and the touch rule of each slot.
+	Rules CompanySlotRules `json:"rules"`
+	Needs CompanyKeyNeeds  `json:"needs"`
 	// CardSteps are the steps on the card before its signatures that need the management key or a proof, in order.
 	CardSteps []string `json:"card_steps"`
 	// Answer is the answer with the secrets of the card, and Request the request that it answers.
@@ -80,6 +97,45 @@ type CompanySlots struct {
 	X509Root       string `json:"x509_root"`
 	OpenPGPPrimary string `json:"openpgp_primary"`
 	BackupRecovery string `json:"backup_recovery,omitempty"`
+}
+
+// CompanySlotRule is the PIN rule and the touch rule of the key of one slot.
+type CompanySlotRule struct {
+	PINPolicy   string `json:"pin_policy"`
+	TouchPolicy string `json:"touch_policy"`
+}
+
+// CompanySlotRules are the rules of the slots of one label, by purpose.
+type CompanySlotRules struct {
+	X509Root       CompanySlotRule  `json:"x509_root"`
+	OpenPGPPrimary CompanySlotRule  `json:"openpgp_primary"`
+	BackupRecovery *CompanySlotRule `json:"backup_recovery,omitempty"`
+}
+
+// RulesOfCompanyKey are the rules of the keys of a row, as the declaration that opens a card to make each key has
+// them. A row that is not one of a bundle gives empty rules.
+func RulesOfCompanyKey(row int64, recovery bool) CompanySlotRules {
+	of := func(purpose string) CompanySlotRule {
+		d, err := port.CardPurposeNamed(int(row), purpose)
+		if err != nil {
+			return CompanySlotRule{}
+		}
+		return CompanySlotRule{PINPolicy: string(d.PINPolicy), TouchPolicy: string(d.TouchPolicy)}
+	}
+	rules := CompanySlotRules{X509Root: of(port.PurposeX509Root), OpenPGPPrimary: of(port.PurposeOpenPGPPrimary)}
+	if recovery {
+		r := of(port.PurposeBackupRecovery)
+		rules.BackupRecovery = &r
+	}
+	return rules
+}
+
+// same reports whether the two name the same rules for the same slots.
+func (r CompanySlotRules) same(o CompanySlotRules) bool {
+	if r.X509Root != o.X509Root || r.OpenPGPPrimary != o.OpenPGPPrimary || (r.BackupRecovery == nil) != (o.BackupRecovery == nil) {
+		return false
+	}
+	return r.BackupRecovery == nil || *r.BackupRecovery == *o.BackupRecovery
 }
 
 // CompanyHalfBorn are the half-born keys of one row, by the purpose of the slot.
@@ -104,12 +160,37 @@ type CompanyKeyNeeds struct {
 	Firmware      string `json:"firmware"`
 	Row           string `json:"row"`
 	ManagementKey string `json:"management_key"`
+	// OTP is what the one-time password application must be, and PUK what the run does with the PUK.
+	OTP string `json:"otp"`
+	PUK string `json:"puk"`
 }
 
-// NeedsOfCompanyKey is what a card of a company's birth must be.
-func NeedsOfCompanyKey() CompanyKeyNeeds {
-	return CompanyKeyNeeds{PINTries: MainKeyPINTries, PIN: RootCardPINNotFactory, Firmware: RootCardFirmware, Row: CompanyRowEmpty,
-		ManagementKey: CompanyManagementAnswered}
+// NeedsOfCompanyKey is what a card of a company's birth must be. minFirmware is policy.min_firmware: the firmware is
+// the higher of it and that of every root card.
+func NeedsOfCompanyKey(minFirmware string) CompanyKeyNeeds {
+	firmware := RootCardFirmware
+	if higherVersion(minFirmware, firmware) {
+		firmware = minFirmware
+	}
+	return CompanyKeyNeeds{PINTries: MainKeyPINTries, PIN: RootCardPINNotFactory, Firmware: firmware, Row: CompanyRowEmpty,
+		ManagementKey: CompanyManagementAnswered, OTP: CompanyOTPOff, PUK: CompanyPUKProven}
+}
+
+// higherVersion reports whether a and b are three numbers joined by periods and a is the higher version.
+func higherVersion(a, b string) bool {
+	parse := func(s string) (v []int, ok bool) {
+		for _, p := range strings.Split(s, ".") {
+			n, err := strconv.Atoi(p)
+			if err != nil || n < 0 {
+				return nil, false
+			}
+			v = append(v, n)
+		}
+		return v, len(v) == 3
+	}
+	x, ok := parse(a)
+	y, floor := parse(b)
+	return ok && floor && slices.Compare(x, y) > 0
 }
 
 // StepsOfCompanyKey are the steps on one card of a company's birth, in order: the proof of the management key, a delete
@@ -176,6 +257,15 @@ func (c checker) companyPlan(data []byte, p *Plan) error {
 		"card_setup", "encryption_key", "card_load", "card_adoption", "card_secrets_answer", "main_key_birth"); err != nil {
 		return err
 	}
+	switch {
+	case b.Name == "":
+		return c.missing("company_birth.name")
+	case b.ReleaseAddress == "":
+		return c.missing("company_birth.release_address")
+	}
+	if err := c.time("company_birth.ends", b.Ends, true); err != nil {
+		return err
+	}
 	if !slices.Equal(b.Reasons, companyReasons) {
 		return formatError(c.what, "company_birth.reasons", "is not compromised and superseded")
 	}
@@ -190,6 +280,8 @@ func (c checker) companyPlan(data []byte, p *Plan) error {
 		return formatError(c.what, "company_birth.keys", "names one card for both labels")
 	case a.Row != z.Row:
 		return formatError(c.what, "company_birth.keys", "has two rows: at the first birth both cards take one row")
+	case a.Needs != z.Needs:
+		return formatError(c.what, "company_birth.keys", "asks two different things of the two cards")
 	case a.CertificateSerial == z.CertificateSerial:
 		return formatError(c.what, "company_birth.keys", "gives the two certificates one serial")
 	case (a.Slots.BackupRecovery == "") != (z.Slots.BackupRecovery == ""):
@@ -219,7 +311,13 @@ func (c checker) companyKey(k CompanyKeyPlan) error {
 		return formatError(c.what, at+"slots", "are not the slots of the row for these purposes")
 	case k.CertificateSerial == "" || len(k.CertificateSerial) > 40 || k.CertificateSerial[0] == '0' || strings.Trim(k.CertificateSerial, "0123456789abcdef") != "":
 		return formatError(c.what, at+"certificate_serial", "is not a serial of 1 to 40 lower-case hexadecimal digits without leading zeros")
-	case k.Needs != NeedsOfCompanyKey():
+	case k.CertificateName == "":
+		return c.missing(at + "certificate_name")
+	case k.UserID == "":
+		return c.missing(at + "user_id")
+	case !k.Rules.same(RulesOfCompanyKey(k.Row, k.Slots.BackupRecovery != "")):
+		return formatError(c.what, at+"rules", "are not the PIN and touch rules of the keys of these slots")
+	case k.Needs != NeedsOfCompanyKey(k.Needs.Firmware):
 		return formatError(c.what, at+"needs", "is not what a card of a company's birth needs")
 	case !slices.Equal(k.CardSteps, StepsOfCompanyKey(len(k.HalfBorn.keys()), k.Slots.BackupRecovery != "")):
 		return formatError(c.what, at+"card_steps", "are not the steps of these keys")
