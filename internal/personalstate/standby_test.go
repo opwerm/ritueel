@@ -14,7 +14,15 @@ import (
 	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/personalstate"
 	"ritueel.id/ritueel/internal/personalstate/severaltest"
+	"ritueel.id/ritueel/internal/wanted"
 )
+
+// sbNew writes the birth of one standby key, with the switch of the keys on root cards on until the test ends.
+func sbNew(t *testing.T, b *severaltest.Bundle, s severaltest.Standby) {
+	t.Helper()
+	t.Cleanup(wanted.SetCardBornKeys(true))
+	b.NewStandby(s)
+}
 
 // sbRefused holds the read of the bundle to a refusal of the history that says each of the words.
 func sbRefused(t *testing.T, b *severaltest.Bundle, words ...string) {
@@ -57,7 +65,7 @@ func TestANewStandbyAfterATakeoverCanTakeOverToo(t *testing.T) {
 		t.Fatalf("before: %v %s", err, tkRoles(before))
 	}
 
-	b.NewStandby(severaltest.Standby{Label: "D", By: "C"})
+	sbNew(t, b, severaltest.Standby{Label: "D", By: "C"})
 	st := mkState(t, b)
 	if got := tkRoles(st); got != "A adopted, B former, C published active, D standby" {
 		t.Fatalf("roles: %s", got)
@@ -91,7 +99,7 @@ func TestANewStandbyAfterARevokedStandby(t *testing.T) {
 	if !mkState(t, b).StandbyDue() {
 		t.Fatal("no standby is due")
 	}
-	b.NewStandby(severaltest.Standby{Label: "D", By: "B"})
+	sbNew(t, b, severaltest.Standby{Label: "D", By: "B"})
 	st := mkState(t, b)
 	if got := tkRoles(st); got != "A adopted, B published active, C standby, D standby" || st.StandbyDue() {
 		t.Fatalf("roles: %s", got)
@@ -106,7 +114,7 @@ func TestANewStandbyNeedsNoCertificationOfARevokedAdoptedKey(t *testing.T) {
 	b := sbBorn(t, "B")
 	b.SetRevocation("A", openpgp.Superseded)
 	b.ApplyNothing()
-	b.NewStandby(severaltest.Standby{Label: "D", By: "C"})
+	sbNew(t, b, severaltest.Standby{Label: "D", By: "C"})
 	b.RevokeKey("C", openpgp.Compromised)
 	st := mkState(t, b)
 	if got := tkRoles(st); got != "A adopted, B former, C former, D published active" || !st.Adopted().Revoked || !st.Published().CertifiedAt.IsZero() {
@@ -117,7 +125,7 @@ func TestANewStandbyNeedsNoCertificationOfARevokedAdoptedKey(t *testing.T) {
 func TestTheVouchOfTheAdoptedKey(t *testing.T) {
 	t.Run("needed while A is not revoked", func(t *testing.T) {
 		b := sbBorn(t, "C")
-		b.NewStandby(severaltest.Standby{Label: "D", By: "B", NoAdopted: true})
+		sbNew(t, b, severaltest.Standby{Label: "D", By: "B", NoAdopted: true})
 		sbRefused(t, b, "has no vouch file of the key D by the adopted key")
 	})
 	t.Run("of the first published key, also when A is revoked", func(t *testing.T) {
@@ -132,7 +140,7 @@ func TestTheVouchOfTheAdoptedKey(t *testing.T) {
 		b := sbBorn(t, "C")
 		b.SetRevocation("A", openpgp.Superseded)
 		b.ApplyNothing()
-		b.NewStandby(severaltest.Standby{Label: "D", By: "B", RevokedAdopted: true})
+		sbNew(t, b, severaltest.Standby{Label: "D", By: "B", RevokedAdopted: true})
 		sbRefused(t, b, "by a key that is revoked in this set")
 	})
 }
@@ -166,7 +174,7 @@ func TestABirthOfOneKeyThatIsRefused(t *testing.T) {
 			if c.change != nil {
 				c.change(b)
 			}
-			b.NewStandby(c.standby)
+			sbNew(t, b, c.standby)
 			sbRefused(t, b, c.words)
 		})
 	}
@@ -175,13 +183,13 @@ func TestABirthOfOneKeyThatIsRefused(t *testing.T) {
 func TestABirthOfOneKeyIsNotTheFirstBirth(t *testing.T) {
 	b := severaltest.New(t)
 	b.Adopt()
-	b.NewStandby(severaltest.Standby{Label: "B", By: "A"})
+	sbNew(t, b, severaltest.Standby{Label: "B", By: "A"})
 	sbRefused(t, b, "the set holds no standby that the published key vouched for")
 }
 
 func TestALaterSetWithoutTheNewStandbyIsRefused(t *testing.T) {
 	b := sbBorn(t, "C")
-	b.NewStandby(severaltest.Standby{Label: "D", By: "B"})
+	sbNew(t, b, severaltest.Standby{Label: "D", By: "B"})
 	fp := b.Fingerprint("D")
 	b.Drop("D")
 	b.ApplyNothing()
@@ -190,7 +198,7 @@ func TestALaterSetWithoutTheNewStandbyIsRefused(t *testing.T) {
 
 func TestEveryFileOfANewStandbyIsHeld(t *testing.T) {
 	b := sbBorn(t, "C")
-	b.NewStandby(severaltest.Standby{Label: "D", By: "B"})
+	sbNew(t, b, severaltest.Standby{Label: "D", By: "B"})
 	st := mkState(t, b)
 	fp := b.Fingerprint("D")
 	paths := []string{
@@ -230,7 +238,7 @@ func TestEveryFileOfANewStandbyIsHeld(t *testing.T) {
 func TestAStoppedBirthOfAStandbyIsNoState(t *testing.T) {
 	b := sbBorn(t, "C")
 	before := mkState(t, b)
-	b.NewStandby(severaltest.Standby{Label: "D", By: "B", Stopped: true})
+	sbNew(t, b, severaltest.Standby{Label: "D", By: "B", Stopped: true})
 	st := mkState(t, b)
 	f := st.Facts
 	if tkRoles(st) != tkRoles(before) || st.SetDir != before.SetDir || !st.StandbyDue() {
@@ -242,7 +250,7 @@ func TestAStoppedBirthOfAStandbyIsNoState(t *testing.T) {
 
 	// A birth in the same slot of another card leaves the key of the stopped one where it is.
 	b.EditRoot = func(r *files.RootJSON) { r.StoreRef.Serial = "7654321" }
-	b.NewStandby(severaltest.Standby{Label: "E", By: "B"})
+	sbNew(t, b, severaltest.Standby{Label: "E", By: "B"})
 	st = mkState(t, b)
 	if st.StandbyDue() || len(st.Facts.HalfBorn) != 1 || st.Facts.HalfBorn[0].Label != "D" || st.Closed[0].Settled {
 		t.Errorf("after a birth on another card: %s %+v", tkRoles(st), st.Facts.HalfBorn)
@@ -250,7 +258,7 @@ func TestAStoppedBirthOfAStandbyIsNoState(t *testing.T) {
 	// One on that card settles it.
 	b.EditRoot = nil
 	b.RevokeKey("E", openpgp.Compromised)
-	b.NewStandby(severaltest.Standby{Label: "F", By: "B"})
+	sbNew(t, b, severaltest.Standby{Label: "F", By: "B"})
 	st = mkState(t, b)
 	if len(st.Facts.HalfBorn) != 0 || !st.Closed[0].Settled {
 		t.Errorf("after a birth on that card: %+v %+v", st.Facts.HalfBorn, st.Closed)
@@ -260,9 +268,9 @@ func TestAStoppedBirthOfAStandbyIsNoState(t *testing.T) {
 // A completed birth on the same card settles only the slot that it used.
 func TestABirthInAnotherSlotLeavesTheStoppedKeyListed(t *testing.T) {
 	b := sbBorn(t, "C")
-	b.NewStandby(severaltest.Standby{Label: "D", By: "B", Stopped: true}) // slot 83
-	b.EditRoot = func(r *files.RootJSON) { r.StoreRef.Row = 3 }           // slot 87
-	b.NewStandby(severaltest.Standby{Label: "E", By: "B"})
+	sbNew(t, b, severaltest.Standby{Label: "D", By: "B", Stopped: true}) // slot 83
+	b.EditRoot = func(r *files.RootJSON) { r.StoreRef.Row = 3 }          // slot 87
+	sbNew(t, b, severaltest.Standby{Label: "E", By: "B"})
 	st := mkState(t, b)
 	h := st.Facts.HalfBorn
 	if len(h) != 1 || h[0].Label != "D" || h[0].Serial != severaltest.Serial || h[0].Slot != "83" || st.Closed[0].Settled {

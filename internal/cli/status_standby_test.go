@@ -9,6 +9,7 @@ import (
 	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/personalstate/severaltest"
 	"ritueel.id/ritueel/internal/status"
+	"ritueel.id/ritueel/internal/wanted"
 )
 
 func TestTheWordsAndMembersOfStatusWithANewStandby(t *testing.T) {
@@ -16,6 +17,7 @@ func TestTheWordsAndMembersOfStatusWithANewStandby(t *testing.T) {
 	b.Adopt()
 	b.Birth()
 	b.RevokeKey("C", openpgp.Compromised)
+	t.Cleanup(wanted.SetCardBornKeys(true))
 	b.NewStandby(severaltest.Standby{Label: "D", By: "B"})
 	fsys, err := fsx.OpenFS(b.Dir)
 	if err != nil {

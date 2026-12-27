@@ -30,7 +30,9 @@ type Standby struct {
 // NewStandby writes the ceremony of the birth of one standby key.
 func (b *Bundle) NewStandby(s Standby) {
 	b.t.Helper()
-	b.t.Cleanup(wanted.SetCardBornKeys(true)) // a birth of one key is read with the one switch only
+	if !wanted.CardBornKeys() {
+		b.t.Fatal("a birth of one key is read only with the switch of the keys on root cards on: the test turns it on")
+	}
 	b.keys[s.Label] = b.newKey(s.Label)
 	before, vouches := slices.Clone(b.labels), maps.Clone(b.vouches)
 	b.born = true
