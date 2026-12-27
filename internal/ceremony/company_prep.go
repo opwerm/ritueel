@@ -70,6 +70,8 @@ type CompanyPrepIn struct {
 	// Open opens a card to prove its management key and PUK, and Sign to prove its PIN; nil is package rootcard on the USB devices of the machine.
 	Open func(ctx context.Context, serial uint32, row int) (RootCard, error)
 	Sign func(ctx context.Context, serial uint32, row int) (MainKeySignCard, error)
+	// Birth opens a card for the key of one purpose of the row; nil is package rootcard on the USB devices of the machine.
+	Birth func(ctx context.Context, serial uint32, row int, purpose string) (CompanyBirthCard, error)
 }
 
 // companyProof is what the run holds of one card that it proved.
@@ -103,6 +105,8 @@ type companyPrep struct {
 	proofs      [2]*companyProof
 	// sealed are the files of the sealing that stand or may stand, in the order of the writes.
 	sealed []companySealed
+	// begun is true from the first call that makes the keys.
+	begun bool
 }
 
 // newCompanyPrep holds the plan of a company's birth, which r carries, to what the start of a run needs.
