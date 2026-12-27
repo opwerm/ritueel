@@ -7,10 +7,12 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 
 	"ritueel.id/ritueel/internal/fsx"
+	"ritueel.id/ritueel/internal/wanted"
 )
 
 // ErrOrder is the reason a clean report has no [State]: the order of the root lists cannot be
@@ -61,6 +63,11 @@ type State struct {
 	// escape of internal/jsonset. The next list is built from Newest.ListJSON and never from these
 	// labels.
 	Lists []RootList
+	// DeadNumbers are the trust numbers that a stopped and closed ceremony took and that no list of
+	// Lists has, in ascending order, each once: the numbers of the sets of closed companies' births,
+	// also of a folder that holds no finished file, and the numbers below the newest list that the
+	// plans of those births name. The builder of the next list counts them beside Lists.
+	DeadNumbers []int64
 	// Newest is the last of Lists, the newest set: it is the last of the chain and it holds the
 	// highest sequence of all lists (a bundle where it does not has no State). It is nil when there
 	// is no trust set with a root list.
@@ -221,6 +228,9 @@ func (ck *checker) state(rep *Report) (st *State, why string, err error) {
 	if why := ck.chainAndUnlisted(st); why != "" {
 		return nil, why, nil
 	}
+	if st.DeadNumbers, err = ck.deadNumbers(st.Lists); err != nil {
+		return nil, "", err
+	}
 	st.Unfinished = ck.unfinishedFolders()
 	return st, "", nil
 }
@@ -306,6 +316,40 @@ func (ck *checker) chainAndUnlisted(st *State) (why string) {
 		st.Unlisted = append(st.Unlisted, info)
 	}
 	return ""
+}
+
+// deadNumbers is [State.DeadNumbers]. A folder without a finished file can be lost, when a bundle is copied or
+// committed, so the plan of the closed birth is asked too: it stays in the history. Its number counts only below the
+// newest list, since a number that nothing took is used again.
+func (ck *checker) deadNumbers(lists []RootList) ([]int64, error) {
+	held := map[int64]bool{}
+	var newest int64
+	for _, l := range lists {
+		if n, ok := trustNumberFrom1(l.Name); ok {
+			held[n], newest = true, max(newest, n)
+		}
+	}
+	var out []int64
+	for _, sets := range []map[string]bool{ck.deadSets, ck.leftSets} {
+		for name := range sets {
+			if n, ok := trustNumberFrom1(name); ok {
+				out = append(out, n)
+			}
+		}
+	}
+	if wanted.CardBornKeys() {
+		for _, c := range slices.Sorted(maps.Keys(ck.closedAttempts)) {
+			cp, err := ck.planOfClosed(c, ck.closedAttempts[c])
+			if err != nil {
+				return nil, err
+			}
+			if cp.why == "" && cp.company != nil && cp.sequence >= 1 && cp.sequence < newest {
+				out = append(out, cp.sequence)
+			}
+		}
+	}
+	slices.Sort(out)
+	return slices.DeleteFunc(slices.Compact(out), func(n int64) bool { return held[n] }), nil
 }
 
 // rootListOf turns a list that was read into the form of [FindReturns]: each pin and fingerprint as

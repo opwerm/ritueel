@@ -35,7 +35,7 @@ The root list holds the active root keys, each pinned by the SHA-256 of its Subj
 | Member | Required | Meaning |
 |---|---|---|
 | `version` | yes | `1`. |
-| `sequence` | yes | The trust sequence of this set of trust files: an integer of at least 1 that grows by one whenever any trust file changes, for the holder; a host that takes a list by the way back holds a lower number afterwards, or the same number with another list. |
+| `sequence` | yes | The trust sequence of this set of trust files: an integer of at least 1 that grows by one whenever any trust file changes, for the holder, and skips the number of a stopped and closed ceremony; a host that takes a list by the way back holds a lower number afterwards, or the same number with another list. |
 | `signed_at` | yes | When the list was signed: the time of the ceremony. A host refuses a list whose `signed_at` is later than its own clock (`malformed`). |
 | `expires_at` | yes | 13 calendar months after `signed_at`: the same day and time of the month, or the last day of the month if it has none, as for an intermediate. A host refuses a list whose `expires_at` is not exactly so (`malformed`). |
 | `roots` | yes | The active root keys, one or more, in a fixed order: the order in which a hand-off request lists `primaries`. Each is an object below. |

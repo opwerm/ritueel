@@ -96,7 +96,7 @@ A personal bundle also holds the wrapped backup of the encryption subkey (record
 
 ### Where the trust sequence is carried
 
-The trust sequence is one integer for the bundle. It grows by one whenever any trust file changes, there is no second counter, and every trust file carries it ([record 0006](../decisions/0006-bundle-history-and-trust-files.md), rule 14). It grows for the holder: a host that takes a root list by the way back holds a lower number afterwards, or the same number with another list ([record 0006](../decisions/0006-bundle-history-and-trust-files.md), rule 53). It is carried here:
+The trust sequence is one integer for the bundle. It grows by one whenever any trust file changes, there is no second counter, and every trust file carries it ([record 0006](../decisions/0006-bundle-history-and-trust-files.md), rule 14). A stopped and closed ceremony keeps the number of its trust set, and it is not used again. So the numbers of the root lists can skip there, and the next list is built with that number counted as taken. It grows for the holder: a host that takes a root list by the way back holds a lower number afterwards, or the same number with another list ([record 0006](../decisions/0006-bundle-history-and-trust-files.md), rule 53). It is carried here:
 
 | Trust file | Where it carries the sequence |
 |---|---|
@@ -590,7 +590,7 @@ These are named and are not rules. Nothing on this page depends on them.
 - A change over several files, written as one step.
 - A decided repair of a fork ([issue #138](https://github.com/truvity/ritueel/issues/138)).
 - The sealed single-file form of the history, for backups that reveal nothing ([the roadmap](/roadmap/#after-the-first-version)).
-- Trust numbers that skip. Until then the number grows by one (record 0006, rule 14).
+- Trust numbers that skip for another reason than a stopped and closed ceremony. Until then the number grows by one (record 0006, rule 14).
 - Root state as files: a key's state is read from the ceremony records, as in [`root.json`](/reference/bundle/#rootjson).
 
 ## Standards

@@ -584,6 +584,39 @@ func TestCloseCompanyBirthTwiceThenBorn(t *testing.T) {
 	w.complete(done, 3)
 }
 
+// A closed birth that wrote no finished file of its trust set leaves an empty folder, which a copy of the bundle can lose.
+// The plan of that birth still says which number it took.
+func TestCloseCompanyDeadNumberOfALostFolder(t *testing.T) {
+	o := ckOptions{noRecovery: true, both: true}
+	writes := ccWrites(t, o)
+	w := crunNew(t, o)
+	at := slices.IndexFunc(writes, func(op string) bool { return strings.Contains(op, "trust/1-") })
+	st := &qsFSState{kind: "write", at: at + 1, err: errors.New("test: the disk is gone")}
+	if _, err := w.run(aoClock, func(f fsx.FS) fsx.FS { return &qsFS{in: f, st: st} }); err == nil {
+		t.Fatal("no stop")
+	}
+	ccClose(t, w.dir, w.plan.Name, w.plan.SHA256, aoClock.Add(time.Hour))
+	// A kill inside the first write leaves the folder with no finished file; here it is made by hand.
+	left := filepath.Join(w.dir, "trust", "1-0123abcd")
+	if err := os.MkdirAll(left, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ccRelabel(t, w)
+	w.out = t.TempDir()
+	done, err := w.run(aoClock.Add(2*time.Hour), nil)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, w.console.String())
+	}
+	w.complete(done, 2)
+	if err := os.RemoveAll(left); err != nil {
+		t.Fatal(err)
+	}
+	insp, err := history.Inspect(context.Background(), pfOpen(t, w.dir))
+	if err != nil || insp.State == nil || !slices.Equal(insp.State.DeadNumbers, []int64{1}) {
+		t.Fatalf("%v %+v", err, insp)
+	}
+}
+
 // The first birth that completes after a closed one that left a trust set has the number 2.
 func TestCloseCompanyBirthThenBornAtNumberTwo(t *testing.T) {
 	o := ckOptions{noRecovery: true, both: true}
@@ -616,19 +649,23 @@ func TestCloseCompanyBirthThenBornAtNumberTwo(t *testing.T) {
 	if err != nil || done.TrustSequence != 2 || list.Sequence != 2 || !strings.Contains(string(listJSON), before.State.End) {
 		t.Fatalf("sequence %d: %v %s", done.TrustSequence, err, listJSON)
 	}
-	// The next list: the builder counts one earlier list for each number before it, and the closed set is none. This
-	// is how it stands; the rule is not changed here.
+	// The next list: the builder counts the number of the closed set as taken, so one earlier list is enough.
 	insp, err := history.Inspect(context.Background(), pfOpen(t, w.dir))
-	if err != nil || len(insp.State.Lists) != 1 {
-		t.Fatalf("%v", err)
+	if err != nil || len(insp.State.Lists) != 1 || !slices.Equal(insp.State.DeadNumbers, []int64{1}) {
+		t.Fatalf("%v %+v", err, insp.State)
 	}
 	var roots []trustset.Root
 	for _, r := range list.Roots {
 		roots = append(roots, trustset.Root{Label: r.Label, X509SPKISHA256: r.X509SPKISHA256, OpenPGPFingerprint: r.OpenPGPFingerprint})
 	}
-	_, err = trustset.NewDraft(trustset.Input{Sequence: 3, SignedAt: aoClock.Add(3 * time.Hour), Roots: roots,
-		LastRecordSHA256: insp.State.End, Previous: listJSON, Earlier: insp.State.Lists})
-	if err == nil || !strings.Contains(err.Error(), "needs the previous list and 2 earlier lists") {
+	in := trustset.Input{Sequence: 3, SignedAt: aoClock.Add(3 * time.Hour), Roots: roots,
+		LastRecordSHA256: insp.State.End, Previous: listJSON, Earlier: insp.State.Lists, DeadNumbers: insp.State.DeadNumbers}
+	// No certificates are given here, so the builder stops at them: the count and the end of the history have passed.
+	if _, err = trustset.NewDraft(in); err == nil || !strings.Contains(err.Error(), "certificate") {
 		t.Errorf("the next list: %v", err)
+	}
+	in.DeadNumbers = nil
+	if _, err = trustset.NewDraft(in); err == nil || !strings.Contains(err.Error(), "needs the previous list and 2 earlier lists") {
+		t.Errorf("the next list without the dead numbers: %v", err)
 	}
 }
