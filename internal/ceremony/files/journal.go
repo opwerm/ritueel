@@ -68,7 +68,8 @@ var signatureKinds = []string{
 // [ReadBirthLine] requires every member: a line has no optional member. A label may have a line for
 // each purpose (its X.509 key and its OpenPGP primary; in a company's birth also its backup recovery
 // key and, with [PurposeRecoveryProven], the proof of that key): the pair of label and purpose
-// stands once, and the reader of one line does not know the others.
+// stands once. Lines of [PurposeHalfBornDeleted] are the exception: one label has one for each
+// place that was emptied. The reader of one line does not know the others.
 type BirthLine struct {
 	// At is when the key existed: a time.
 	At string `json:"at"`
