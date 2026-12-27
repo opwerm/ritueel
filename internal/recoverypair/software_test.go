@@ -205,7 +205,14 @@ func TestRecipientIsMLKEMThenP384(t *testing.T) {
 
 // The vectors are what another program is written from.
 func TestSoftwareVectors(t *testing.T) {
-	dir := filepath.Join(testrepo.Root(t), "testdata", "recovery-software", "v1")
+	for set, leadingZero := range map[string]bool{"recovery-software": false, "recovery-software-leading-zero": true} {
+		t.Run(set, func(t *testing.T) { softwareVectors(t, set, leadingZero) })
+	}
+}
+
+// softwareVectors holds one set. leadingZero says that its P-384 private key begins with a zero byte, which a reader must keep.
+func softwareVectors(t *testing.T, set string, leadingZero bool) {
+	dir := filepath.Join(testrepo.Root(t), "testdata", set, "v1")
 	read := func(name string) []byte {
 		data, err := os.ReadFile(filepath.Join(dir, name))
 		if err != nil {
@@ -237,6 +244,9 @@ func TestSoftwareVectors(t *testing.T) {
 	}
 	if got := content(t, s); !bytes.Equal(got, read(m.Content)) {
 		t.Error("the content is not that of the file")
+	}
+	if (s.scalar[0] == 0) != leadingZero {
+		t.Error("the first byte of the P-384 private key is not what the set is for")
 	}
 	dk, err := mlkem.NewDecapsulationKey1024(s.seed)
 	if err != nil {

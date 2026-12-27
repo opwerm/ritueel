@@ -62,4 +62,4 @@ The `age` program opens the file with the passphrase and prints the content. It 
 
 ## Test values
 
-The [test vectors](https://github.com/opwerm/ritueel/tree/main/testdata/recovery-software) have a file with a TEST passphrase, its content, the public record and one message closed to the pair.
+The [test vectors](https://github.com/opwerm/ritueel/tree/main/testdata/recovery-software) have a file with a TEST passphrase, its content, the public record and one message closed to the pair. A [second set](https://github.com/opwerm/ritueel/tree/main/testdata/recovery-software-leading-zero) has a `p384_private` that begins with a zero byte.
