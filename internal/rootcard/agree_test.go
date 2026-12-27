@@ -82,6 +82,25 @@ func noSecret(t *testing.T, secret []byte, values ...any) {
 
 func allZero(b []byte) bool { return len(b) > 0 && bytes.Count(b, []byte{0}) == len(b) }
 
+// A proof that the caller makes counts only when it asked the card and returned no error.
+func TestAProofOfTheCallerThatDoesNotProve(t *testing.T) {
+	own := errors.New("the answer does not open")
+	for name, use := range map[string]func(ecdh.KeyExchanger) error{
+		"the card is not asked": func(ecdh.KeyExchanger) error { return nil },
+		"an error of its own":   func(ecdh.KeyExchanger) error { return own },
+	} {
+		b := newBench(t, ready())
+		c, _ := b.recovery(3)
+		got, err := c.ProveAgreementBy(ctx, pin, func() { t.Error(name, "a touch was asked for") }, use)
+		if !errors.Is(err, ErrAgreement) || got.PublicKey != nil {
+			t.Error(name, err)
+		}
+		if name == "an error of its own" && !errors.Is(err, own) {
+			t.Error(name, "the cause is lost:", err)
+		}
+	}
+}
+
 func TestProveAgreement(t *testing.T) {
 	b := newBench(t, ready())
 	for _, row := range []int{2, 3, 4, 5, 6} {

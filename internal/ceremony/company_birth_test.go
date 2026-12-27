@@ -666,6 +666,8 @@ have ready:
   its answer requests/card-secrets-root-a/card-secrets-root-a.card-secrets.age and the hand-over passphrase of that answer
   the root card root-b, serial 202, row 3, with its PIN
   its answer requests/card-secrets-root-b/card-secrets-root-b.card-secrets.age and the hand-over passphrase of that answer
+  two sheets of paper for each recovery key and a pen, and about 10 minutes for each key: you write each paper by hand, two copies, and type both back
+  a place for each copy: one copy of each paper goes to each of the two places where the cards are kept
   a new passphrase for the sealed file of each card: one may serve both cards, and it is not a hand-over passphrase
   an empty folder outside the bundle for --revocation-dir
 the factory PIN is never sent; the answer files are deleted by hand after the birth
@@ -691,7 +693,7 @@ key B: card root-b, serial 202, row 3
   the PUK of the answer is proven on the card; a wrong PUK costs one of its tries
 the order of the cards, with one card reader:
   1. put in root-a: it is proven, and nothing is changed
-  2. swap to root-b: it is proven; both sealed files are written; then its keys are born
+  2. swap to root-b: it is proven; then you write and type back the papers; both sealed files are written; then its keys are born
   3. swap to root-a: its keys are born, you compare the fingerprints, and it signs
   4. swap to root-b: it signs, the root list last
   with both cards plugged in there is no swap
@@ -719,6 +721,7 @@ writes into the bundle:
   roots/A/attestation/card.pem
   roots/A/attestation/result.json
   roots/A/recovery.pub.pem
+  roots/A/recovery-pair.json
   roots/B/root.json
   roots/B/attestation/slot-86.pem
   roots/B/attestation/slot-87.pem
@@ -726,6 +729,7 @@ writes into the bundle:
   roots/B/attestation/card.pem
   roots/B/attestation/result.json
   roots/B/recovery.pub.pem
+  roots/B/recovery-pair.json
   sealed/cards/root-a-*.age
   sealed/cards/root-b-*.age
   trust/1-*/root-list.json

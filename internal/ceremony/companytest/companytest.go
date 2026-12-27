@@ -28,6 +28,7 @@ import (
 	"ritueel.id/ritueel/internal/keystore/port"
 	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/pki"
+	"ritueel.id/ritueel/internal/recoverypair"
 	"ritueel.id/ritueel/internal/wanted"
 )
 
@@ -200,6 +201,27 @@ func (b *Bundle) key() (*ecdsa.PrivateKey, []byte) {
 	return k, der
 }
 
+// pair is the recovery-pair.json of the card's key, with a paper half that nobody keeps.
+func (b *Bundle) pair(card *ecdsa.PublicKey) []byte {
+	b.t.Helper()
+	seed := make([]byte, recoverypair.SeedSize)
+	_, _ = rand.Read(seed)
+	point, err := card.ECDH()
+	b.check(err)
+	pair, err := recoverypair.NewPair(seed, point)
+	b.check(err)
+	return b.canonical(pair)
+}
+
+// certificate is a certificate of the key, in the place of the attestation of its slot.
+func (b *Bundle) certificate(k *ecdsa.PrivateKey) []byte {
+	b.t.Helper()
+	template := &x509.Certificate{SerialNumber: big.NewInt(1), NotBefore: Born, NotAfter: Born.AddDate(1, 0, 0)}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, &k.PublicKey, k)
+	b.check(err)
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+}
+
 // Birth adds the completed birth of the keys of the two labels.
 func (b *Bundle) Birth(first, second string) *Ceremony {
 	b.t.Helper()
@@ -321,7 +343,13 @@ func (b *Bundle) Birth(first, second string) *Ceremony {
 		b.check(err)
 		add("roots/"+l+"/"+files.RootJSONFile, data)
 		for _, p := range files.CompanyAttestationPaths(root, !b.NoRecovery) {
-			add(p, []byte(p+" "+c.Folder))
+			data := []byte(p + " " + c.Folder)
+			if !b.NoRecovery && strings.HasSuffix(p, "/slot-"+files.RootCardSlots(Row)[3]+".pem") {
+				k := signers[ceremony.CompanyKey{Label: l, Purpose: port.PurposeBackupRecovery}].(*ecdsa.PrivateKey)
+				add(files.RecoveryPairPath(l), b.pair(&k.PublicKey))
+				data = b.certificate(k)
+			}
+			add(p, data)
 		}
 		sealed := []byte("sealed " + cards[l] + " " + c.Folder)
 		add(files.SealedCardPath(cards[l], files.Digest(sealed)), sealed)

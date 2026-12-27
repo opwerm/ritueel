@@ -3,7 +3,9 @@
 package ceremony_test
 
 import (
+	"bytes"
 	"context"
+	"crypto/ecdh"
 	"encoding/hex"
 	"errors"
 	"slices"
@@ -32,6 +34,8 @@ type ckW struct {
 	after  func(call string)
 	born   func(call string, b *rootcard.Born)
 	state  func(call string, s *rootcard.State)
+	// agrees changes the check of a recovery key's proof.
+	agrees func(use func(ecdh.KeyExchanger) error) func(ecdh.KeyExchanger) error
 	typed  string
 	shown  []ceremony.CompanyKeyMade
 	// deletes is what the person types for a delete; empty: the right answer.
@@ -212,8 +216,11 @@ func (c *ckCard) DeleteHalfBorn(ctx context.Context, slot string, spki []byte, b
 	return out, err
 }
 
-func (c *ckCard) ProveAgreement(ctx context.Context, pin []byte, touch func()) (a rootcard.Agreement, err error) {
-	if e := c.call("agree", func() { a, err = c.Card.ProveAgreement(ctx, pin, touch) }); e != nil {
+func (c *ckCard) ProveAgreementBy(ctx context.Context, pin []byte, touch func(), use func(ecdh.KeyExchanger) error) (a rootcard.Agreement, err error) {
+	if c.w.agrees != nil {
+		use = c.w.agrees(use)
+	}
+	if e := c.call("agree", func() { a, err = c.Card.ProveAgreementBy(ctx, pin, touch, use) }); e != nil {
 		return a, e
 	}
 	return a, err
@@ -238,7 +245,12 @@ func (w *ckW) Births() ceremony.Journal     { return w.births }
 func (w *ckW) Signatures() ceremony.Journal { return &mmkJournal{} }
 
 func (w *ckW) keysIn() ceremony.CompanyKeysIn {
-	return ceremony.CompanyKeysIn{AttemptWritten: true, Env: aoClockEnv(), Trace: w, Prompts: w,
+	// the typed papers: any 64 bytes are a seed
+	seeds := map[string][]byte{}
+	for _, k := range w.plan.CompanyBirth.Keys {
+		seeds[k.Label] = bytes.Repeat([]byte(k.Label), 64)
+	}
+	return ceremony.CompanyKeysIn{AttemptWritten: true, Env: aoClockEnv(), Trace: w, Prompts: w, Seeds: seeds,
 		About: func(ceremony.MainKeyAct) error { return nil }}
 }
 

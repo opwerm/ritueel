@@ -46,7 +46,18 @@ func IsTerminalFD(fd int) bool { return fd >= 0 && isTerminalFD(fd) }
 type fileTerminal struct {
 	in  *os.File
 	out io.Writer
+	// echo leaves the echo on, for the screen of a paper, where the person sees what they type.
+	echo bool
 }
+
+// newEchoTerminal is [NewTerminal] whose Hide leaves the echo on.
+func newEchoTerminal(in io.Reader, out io.Writer) Terminal {
+	f, _ := in.(*os.File)
+	return &fileTerminal{in: f, out: out, echo: true}
+}
+
+// Discard throws away the input that was typed and not read.
+func (h *hidden) Discard() { _ = flushInput(h.fd) }
 
 // NewTerminal returns the terminal of in, with out as the stream for the questions. The input must
 // be an *os.File that is a terminal for [Terminal.IsTerminal] to say yes: any other reader (a pipe
@@ -130,6 +141,9 @@ func (t *fileTerminal) hide(ctx context.Context) (*hidden, error) {
 	signal.Notify(h.sigs, endingSignals...)
 	quiet := *saved
 	quiet.Lflag &^= unix.ECHO
+	if t.echo {
+		quiet.Lflag |= unix.ECHO
+	}
 	quiet.Lflag |= unix.ICANON | unix.ISIG
 	quiet.Iflag |= unix.ICRNL
 	if err := unix.IoctlSetTermios(fd, ioctlSet, &quiet); err != nil {

@@ -72,6 +72,15 @@ func (p Pair) Head(label string) string {
 	return fmt.Sprintf("ritueel recovery paper, version %d\nkey: %s\npublic half: %x\n", p.Version, label, sum[:4])
 }
 
+// HeadOf is [Pair.Head] for a seed whose card half is not born yet.
+func HeadOf(label string, seed []byte) (string, error) {
+	dk, err := mlkem.NewDecapsulationKey1024(seed)
+	if err != nil {
+		return "", fmt.Errorf("the seed: %w", err)
+	}
+	return Pair{Version: Version, MLKEM1024: dk.EncapsulationKey().Bytes()}.Head(label), nil
+}
+
 // CheckPaper checks the typed seed alone against the recorded ML-KEM public half.
 // The second half of the seed, z, is no part of the public key, so this check
 // cannot see a fault in lines 5 to 8. Such a fault does not stop a backup from

@@ -145,7 +145,8 @@ func (b *CompanyBirthPlan) RootFile(path string) bool {
 		if !ok {
 			return false
 		}
-		if k.Slots.BackupRecovery != "" && (path == companyRecovery(k.Label) || name == "attestation/slot-"+k.Slots.BackupRecovery+".pem") {
+		if k.Slots.BackupRecovery != "" && (path == companyRecovery(k.Label) || path == RecoveryPairPath(k.Label) ||
+			name == "attestation/slot-"+k.Slots.BackupRecovery+".pem") {
 			return true
 		}
 		return name == RootJSONFile || name == "attestation/card.pem" || name == "attestation/result.json" ||
@@ -366,6 +367,14 @@ func (c checker) companyKey(k CompanyKeyPlan) error {
 // companyRecovery is the public file of the recovery key of a label.
 func companyRecovery(label string) string { return "roots/" + label + "/recovery.pub.pem" }
 
+// RecoveryPairPath is the file with both public halves of the recovery pair of a label.
+func RecoveryPairPath(label string) string { return "roots/" + label + "/recovery-pair.json" }
+
+// halfRecovery reports whether the list has one of the two files of the recovery key of a label without the other.
+func halfRecovery(artifacts []FileRef, label string) bool {
+	return lists(artifacts, companyRecovery(label)) != lists(artifacts, RecoveryPairPath(label))
+}
+
 func lists(artifacts []FileRef, path string) bool {
 	return slices.ContainsFunc(artifacts, func(a FileRef) bool { return a.Path == path })
 }
@@ -391,6 +400,8 @@ func (c checker) companyRecord(data []byte, r *Record) error {
 		return formatError(c.what, "artifacts", "a company's birth lists the root.json of each of its labels and no other root.json")
 	case lists(r.Artifacts, companyRecovery(labels[0])) != lists(r.Artifacts, companyRecovery(labels[1])):
 		return formatError(c.what, "artifacts", "lists the recovery file of one label and not that of the other")
+	case halfRecovery(r.Artifacts, labels[0]) || halfRecovery(r.Artifacts, labels[1]):
+		return formatError(c.what, "artifacts", "lists one of recovery.pub.pem and recovery-pair.json of a label without the other")
 	case r.TrustSequence < 1:
 		return c.missing("trust_sequence")
 	case r.BirthsSHA256 == "":
@@ -468,7 +479,7 @@ func CheckCompanyProven(p *Plan, r *Record, births []*BirthLine) error {
 			}
 		}
 		switch listed := lists(r.Artifacts, companyRecovery(label)); {
-		case !planned && (listed || key != nil):
+		case !planned && (listed || key != nil || lists(r.Artifacts, RecoveryPairPath(label))):
 			return formatError("ceremony record", "artifacts", "has or journals a recovery key of %s, and the plan has none", label)
 		case planned && !proven:
 			return formatError("ceremony record", "births_sha256", "the journal does not say that the recovery key of %s was made and then proven", label)

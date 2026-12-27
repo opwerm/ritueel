@@ -2,7 +2,7 @@
 // an ML-KEM-1024 key whose seed a person writes on paper, and a P-384 key that a
 // card holds. The form of the paper is docs/reference/recovery-paper.md.
 //
-// Built as a library: no command uses it yet.
+// The birth of a company's root on two root cards uses it, and that birth is not offered yet.
 //
 // A seed and a line of it are []byte, never a string, and the caller wipes them
 // with Wipe. Go keeps copies that nothing can wipe: mlkem.DecapsulationKey1024

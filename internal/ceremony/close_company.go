@@ -232,6 +232,10 @@ func (f *closeFacts) companyLines() []string {
 		lines = append(lines, "the last line of a journal was cut and is not counted")
 	}
 	lines = append(lines, "which act was under way when the run stopped is not on disk: nothing here says that a key or a signature does not exist")
+	// the papers are typed back before the attempt is opened, so an attempt says that sheets were written
+	if companyRecovery(b) {
+		lines = append(lines, sheetsWords)
+	}
 	if refs := f.company.left.files; len(refs) == 0 {
 		lines = append(lines, "no finished file of the stopped run stands under roots/ or trust/")
 	} else {

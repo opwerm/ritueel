@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"context"
 	"crypto"
+	"crypto/ecdh"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/pem"
@@ -24,6 +27,7 @@ import (
 	"ritueel.id/ritueel/internal/jws"
 	"ritueel.id/ritueel/internal/keystore/port"
 	"ritueel.id/ritueel/internal/personalstate"
+	"ritueel.id/ritueel/internal/recoverypair"
 	"ritueel.id/ritueel/internal/rootcard"
 	"ritueel.id/ritueel/internal/rootlist"
 	"ritueel.id/ritueel/internal/smartcard/openpgpapp"
@@ -34,6 +38,9 @@ import (
 // seals, makes the keys, signs, and writes the files outside the bundle first, then the bundle and the record. company_stop.go holds the words of a
 // stop. All of it is behind the switch [wanted.CardBornKeys].
 
+// mlkemNote says, in result.json and to the person, what no attestation covers.
+const mlkemNote = "the ML-KEM-1024 half of each recovery pair was made in software, typed back from paper, and is not attested"
+
 // StepCompanySign is the step of the signatures of a company's birth.
 const StepCompanySign = "sign"
 
@@ -41,6 +48,7 @@ const StepCompanySign = "sign"
 type CompanyPrompts interface {
 	CompanyPrepPrompts
 	CompanyKeysPrompts
+	CompanyPaperPrompts
 	// Deletes is as [MainKeyPrompts.Deletes].
 	Deletes(ctx context.Context, keys []MainKeyHalfBorn) ([]byte, error)
 }
@@ -70,6 +78,11 @@ type companyRun struct {
 	prep    *companyPrep
 	outside outsideFolder
 
+	// seeds are the typed seeds of the papers by label, until the proof of each recovery key, and shown is true once a
+	// paper was shown.
+	seeds map[string][]byte
+	shown bool
+
 	doomed *CompanyDoomed
 	keys   *CompanyKeysMade
 	made   *CompanyMade
@@ -95,9 +108,26 @@ func (r *run) runCompany() (*Done, error) {
 	s := &companyRun{run: r, signing: -1}
 	defer s.release()
 	if err := s.prepare(); err != nil {
-		return nil, err
+		return nil, s.withSheets(err)
 	}
 	return s.attemptAndBear()
+}
+
+// withSheets adds to an error before the attempt what to do with the sheets of a paper that was shown.
+func (s *companyRun) withSheets(err error) error {
+	if !s.shown {
+		return err
+	}
+	msg := err.Error() + "; " + sheetsWords
+	var refusal *RefusedError
+	var backend *BackendError
+	switch {
+	case errors.As(err, &refusal):
+		return &RefusedError{Reasons: slices.Clone(refusal.Reasons), Msg: msg}
+	case errors.As(err, &backend):
+		return &BackendError{Reasons: slices.Clone(backend.Reasons), Msg: msg}
+	}
+	return ownErr(err, "%s", msg)
 }
 
 // release wipes every secret and closes what is open.
@@ -105,6 +135,9 @@ func (s *companyRun) release() {
 	s.endSigning()
 	if s.prep != nil {
 		s.prep.release()
+	}
+	for _, seed := range s.seeds {
+		recoverypair.Wipe(seed)
 	}
 	s.outside.close()
 }
@@ -117,6 +150,9 @@ func (s *companyRun) prepare() error {
 	s.birth, s.input = s.plan.CompanyBirth, s.in.Company
 	if isNilValue(s.input.Prompts) || s.input.Management == nil || len(s.birth.Keys) != 2 {
 		return ownf("the input of the run of a company's birth is not whole; nothing was written")
+	}
+	if err := s.checkPaperScreen(); err != nil {
+		return err
 	}
 	if err := s.judge(); err != nil {
 		return err
@@ -163,6 +199,10 @@ func (s *companyRun) prepare() error {
 		return err
 	}
 	if s.doomed, err = s.confirmDeletes(); err != nil {
+		return err
+	}
+	// the last thing before the writes: a wrong paper costs no key
+	if err := s.makePapers(); err != nil {
 		return err
 	}
 	if err := s.checkConsole(); err != nil {
@@ -257,11 +297,11 @@ func (s *companyRun) attemptAndBear() (*Done, error) {
 	trace, err := s.folder.Start(files.Attempt{Version: files.FormatVersion, Ceremony: s.plan.Name, PlanSHA256: s.plan.SHA256, StartedAt: s.started})
 	if err != nil {
 		if errors.Is(err, ErrAttemptExists) {
-			return nil, &RefusedError{
+			return nil, s.withSheets(&RefusedError{
 				Reasons: []string{ReasonPlanUsed},
 				Msg: fmt.Sprintf("history/%s holds an attempt already, so another run of this plan was first; this run wrote no attempt and changed no card; look at the folder and at ritueel check history",
 					jsonset.EscapeExact(s.plan.Name)),
-			}
+			})
 		}
 		s.attempt = writeTried
 		return nil, s.stopCompany(StepAttempt, err)
@@ -322,7 +362,7 @@ func (s *companyRun) attemptAndBear() (*Done, error) {
 
 // makeAndSign makes the keys on both cards and the signatures with them. After an error step says where it was.
 func (s *companyRun) makeAndSign(trace Trace) (string, error) {
-	keys, err := s.prep.makeCompanyKeys(CompanyKeysIn{AttemptWritten: true, Env: s.in.Env, Trace: trace, Prompts: s.input.Prompts, Doomed: s.doomed,
+	keys, err := s.prep.makeCompanyKeys(CompanyKeysIn{AttemptWritten: true, Env: s.in.Env, Trace: trace, Prompts: s.input.Prompts, Doomed: s.doomed, Seeds: s.seeds,
 		About: func(a MainKeyAct) error {
 			if err := s.prep.stands(); err != nil {
 				return ownErr(err, "before the %s of the label %s was made: %s", companyKind(a.Purpose), jsonset.EscapeExact(a.Label), causeText(err))
@@ -628,6 +668,10 @@ func (s *companyRun) bundleFiles() ([]CompanyFile, companyArtifacts, error) {
 		keys := []*CompanyKeyMade{x, p}
 		if r != nil {
 			keys = append(keys, r)
+			if err := checkPairFile(s.made.Files, k.Label, r); err != nil {
+				return nil, out, err
+			}
+			bundle = append(bundle, CompanyFile{Path: files.RecoveryPairPath(k.Label), Data: slices.Clone(r.Pair)})
 		}
 		attestation, err := s.attestationFiles(root, keys)
 		if err != nil {
@@ -649,6 +693,41 @@ func (s *companyRun) bundleFiles() ([]CompanyFile, companyArtifacts, error) {
 		return nil, out, err
 	}
 	return bundle, out, nil
+}
+
+// checkPairFile holds the public halves of a recovery key to the key that was attested and proven, and to its public
+// file among those that the signing made.
+func checkPairFile(made []CompanyFile, label string, r *CompanyKeyMade) error {
+	bad := func(err error) error {
+		return ownErr(err, "the two files of the recovery key of %s are not of its attested key", jsonset.EscapeExact(label))
+	}
+	at := slices.IndexFunc(made, func(f CompanyFile) bool { return f.Path == recoveryPath(label) })
+	if at < 0 {
+		return ownf("the files of the recovery key of %s are not whole: there is no public file", jsonset.EscapeExact(label))
+	}
+	pair, err := recoverypair.ParsePair(r.Pair)
+	if err != nil {
+		return bad(err)
+	}
+	spki, err := rootcard.ReadRecoveryPublicKey(made[at].Data)
+	if err != nil || !bytes.Equal(spki, r.SPKI) {
+		return bad(err)
+	}
+	point, err := recoveryPoint(spki)
+	if err != nil || !bytes.Equal(point.Bytes(), pair.P384) {
+		return bad(err)
+	}
+	return nil
+}
+
+// recoveryPoint is the P-384 key of a DER SubjectPublicKeyInfo, as the pair takes it.
+func recoveryPoint(spki []byte) (*ecdh.PublicKey, error) {
+	parsed, err := x509.ParsePKIXPublicKey(spki)
+	pub, ok := parsed.(*ecdsa.PublicKey)
+	if err != nil || !ok || pub.Curve != elliptic.P384() {
+		return nil, errors.New("not a P-384 key")
+	}
+	return pub.ECDH()
 }
 
 // outsideData is the file of the name that stays outside the bundle, or nil.
@@ -676,6 +755,9 @@ func (s *companyRun) attestationFiles(root *files.RootJSON, keys []*CompanyKeyMa
 	result.AttestationBundle.Version = first.Details[attest.DetailBundleVersion]
 	result.AttestationBundle.SHA256 = first.Details[attest.DetailBundleSHA256]
 	certificate := func(der []byte) []byte { return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}) }
+	if len(keys) == 3 {
+		result.RecoveryMLKEM1024 = mlkemNote
+	}
 	var out []CompanyFile
 	for n, k := range keys {
 		cert, err := x509.ParseCertificate(k.Attestation)
@@ -878,6 +960,10 @@ func (s *companyRun) summary(done *Done, rep *history.Report) {
 	s.console.Err("the trust set is %s; its root list expires %s; nothing was published", done.TrustSet, timeText(addMonthsClamped(s.plan.Time, listExpiryMonths)))
 	s.printOutsideDigests()
 	s.console.Err("make a second copy of the folder outside the bundle now, and keep the two copies apart, and apart from the cards")
+	if companyRecovery(s.birth) {
+		s.console.Err("take one copy of each paper to each of the two places where the cards are kept")
+		s.console.Err("%s: %s", "a backup recovery key is its card and its paper", mlkemNote)
+	}
 	s.console.Err("check both copies with sha256sum against these lines, which transcript.txt of this ceremony holds too")
 	s.console.Err("do not read them with gpg --import: that marks a key as revoked in your own keyring")
 	s.console.Err("whoever has these files cannot sign with them, but can end a key or remove it from the list")

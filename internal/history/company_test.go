@@ -282,13 +282,30 @@ func TestAChangedCompanyBirthIsFound(t *testing.T) {
 			c.Record.Revocations = c.Record.Revocations[1:]
 		}, "removal authorisation"},
 
-		"no attestation of a key":     {drop("roots/A/attestation/slot-86.pem"), "slot-86.pem, an attestation file"},
-		"no card certificate":         {drop("roots/B/attestation/card.pem"), "card.pem, an attestation file"},
-		"no result of the card":       {drop("roots/B/attestation/result.json"), "result.json, an attestation file"},
-		"no attestation, no key":      {drop("roots/A/attestation/slot-87.pem"), "which was not made or adopted"},
-		"no recovery file of one key": {drop("roots/A/recovery.pub.pem"), "the recovery file of one label"},
+		"no attestation of a key": {drop("roots/A/attestation/slot-86.pem"), "slot-86.pem, an attestation file"},
+		"no card certificate":     {drop("roots/B/attestation/card.pem"), "card.pem, an attestation file"},
+		"no result of the card":   {drop("roots/B/attestation/result.json"), "result.json, an attestation file"},
+		"no attestation, no key":  {drop("roots/A/attestation/slot-87.pem"), "which was not made or adopted"},
+		"no recovery files of one key": {func(b *companytest.Bundle, c *companytest.Ceremony) {
+			coDrop(b, c, "roots/A/recovery.pub.pem")
+			coDrop(b, c, "roots/A/recovery-pair.json")
+		}, "the recovery file of one label"},
+		"pairs without their public files": {func(b *companytest.Bundle, c *companytest.Ceremony) {
+			coDrop(b, c, "recovery.pub.pem")
+		}, "without the other"},
+		"a public file without its pair": {drop("roots/A/recovery-pair.json"), "without the other"},
+		"the pair of another key": {func(b *companytest.Bundle, _ *companytest.Ceremony) {
+			b.Files["roots/A/recovery-pair.json"] = b.Files["roots/B/recovery-pair.json"]
+		}, "the recovery-pair.json of A does not hold the key of its recovery.pub.pem"},
+		"a pair of another version": {func(b *companytest.Bundle, c *companytest.Ceremony) {
+			coEdit(b, "roots/A/recovery-pair.json", `"version":1`, `"version":2`)
+		}, "the recovery-pair.json of A cannot be read"},
+		"the attestation of another key": {func(b *companytest.Bundle, _ *companytest.Ceremony) {
+			b.Files["roots/A/attestation/slot-89.pem"] = b.Files["roots/B/attestation/slot-89.pem"]
+		}, "the attestation of the recovery key of A is not of the key of its pair"},
 		"no recovery files though planned": {func(b *companytest.Bundle, c *companytest.Ceremony) {
 			coDrop(b, c, "recovery.pub.pem")
+			coDrop(b, c, "recovery-pair.json")
 			coDrop(b, c, "slot-89.pem")
 			coLines(b, c, func(l string) bool { return !strings.Contains(l, "recovery") })
 		}, "does not say that the recovery key of A was made and then proven"},

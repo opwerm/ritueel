@@ -63,6 +63,9 @@ type crunW struct {
 	// onTouch runs while a signature waits for its touch, with the number of that signature.
 	onTouch func(n int)
 	touched int
+	// paper is the person at the screen of the papers, and stdout what the run printed there.
+	paper  *cpaper
+	stdout bytes.Buffer
 }
 
 func (c crunSignCard) Signer(ctx context.Context, spki []byte, touch func()) (crypto.Signer, error) {
@@ -82,7 +85,7 @@ func crunNew(t *testing.T, o ckOptions) *crunW {
 		f["ritueel.yaml"] = strings.Replace(cbSettings, "backup_recovery: true\n", "", 1)
 	}
 	w := &crunW{ckW: &ckW{cpW: cpNew(t, cpOptions{files: f}), births: &mmkJournal{}, typed: "yes", spki: map[string]string{}, old: map[string]string{}},
-		out: t.TempDir(), signs: map[string]string{}}
+		out: t.TempDir(), signs: map[string]string{}, paper: &cpaper{sheets: map[string][]string{}}}
 	if o.both {
 		w.plugged["202"] = true
 	}
@@ -146,8 +149,7 @@ func (w *crunW) run(now time.Time, fsys func(fsx.FS) fsx.FS) (*ceremony.Done, er
 func (w *crunW) apply(env ceremony.Env, plan *ceremony.PlanOut, used []wanted.File, saved bool, fsys func(fsx.FS) fsx.FS) (*ceremony.Done, error) {
 	w.t.Helper()
 	w.plan = plan
-	var out bytes.Buffer
-	env.Out = ceremony.NewConsole(&w.console, &out)
+	env.Out = ceremony.NewConsole(&w.console, &w.stdout)
 	in := w.input()
 	dir := pfOpen(w.t, w.dir)
 	if fsys != nil {
@@ -347,6 +349,11 @@ func (w *crunW) stoppedWords(err error) string {
 			w.t.Errorf("%s holds a key and is not named: %s", at, words)
 		}
 	}
+	// a run that showed a paper says what to do with the sheets
+	if said := strings.Contains(words, crunSheets); said != (w.paper.shown > 0 && !exists(files.RecordFile)) {
+		w.t.Errorf("sheets said %v with %d papers shown: %s", said, w.paper.shown, words)
+	}
+	w.noPaper(err)
 	w.noSecretAnywhere(err)
 	w.wipedAll()
 	return words

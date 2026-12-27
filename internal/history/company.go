@@ -2,7 +2,10 @@ package history
 
 import (
 	"bytes"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/sha256"
+	"crypto/x509"
 	"encoding/hex"
 	"encoding/pem"
 	"fmt"
@@ -12,6 +15,7 @@ import (
 
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/keystore/port"
+	"ritueel.id/ritueel/internal/recoverypair"
 	"ritueel.id/ritueel/internal/wanted"
 )
 
@@ -294,6 +298,9 @@ func (ck *checker) companyBirths(folder string, p *files.Plan, rec *files.Record
 			continue
 		}
 		born, proven = born+1, proven+1
+		if err := ck.companyPair(rec, r, digests[r.Label+" "+port.PurposeBackupRecovery], bad); err != nil {
+			return err
+		}
 		path := "roots/" + r.Label + "/recovery.pub.pem"
 		n := slices.IndexFunc(rec.Artifacts, func(a files.FileRef) bool { return a.Path == path })
 		if n < 0 {
@@ -317,6 +324,64 @@ func (ck *checker) companyBirths(folder string, p *files.Plan, rec *files.Record
 		bad("its journal of births does not hold exactly the lines of the keys of the plan")
 	}
 	return nil
+}
+
+// companyPair holds the public halves of a recovery pair, of a version that this program reads, and the attestation
+// of the P-384 key to the key that the journal of births names, which is the one of recovery.pub.pem. A file that the
+// record does not list is said by the reader of records.
+func (ck *checker) companyPair(rec *files.Record, r *files.RootJSON, digest string, bad func(string, ...any)) error {
+	listed := func(path string) ([]byte, error) {
+		n := slices.IndexFunc(rec.Artifacts, func(a files.FileRef) bool { return a.Path == path })
+		if n < 0 {
+			return nil, nil
+		}
+		return ck.listedBytes(rec.Artifacts[n])
+	}
+	data, err := listed(files.RecoveryPairPath(r.Label))
+	if err != nil {
+		return err
+	}
+	if data != nil {
+		var point *ecdsa.PublicKey
+		pair, perr := recoverypair.ParsePair(data)
+		if perr == nil {
+			point, perr = ecdsa.ParseUncompressedPublicKey(elliptic.P384(), pair.P384)
+		}
+		var der []byte
+		if perr == nil {
+			der, perr = x509.MarshalPKIXPublicKey(point)
+		}
+		switch {
+		case perr != nil:
+			bad("the recovery-pair.json of %s cannot be read: %s", r.Label, perr)
+		case spkiDigest(der) != digest:
+			bad("the recovery-pair.json of %s does not hold the key of its recovery.pub.pem, which the journal of births names", r.Label)
+		}
+	}
+	slots := files.RootCardSlots(r.StoreRef.Row)
+	if len(slots) < 4 {
+		return nil
+	}
+	file, err := listed("roots/" + r.Label + "/attestation/slot-" + slots[3] + ".pem")
+	if err != nil || file == nil {
+		return err
+	}
+	var spki []byte
+	if block, _ := pem.Decode(file); block != nil {
+		if cert, cerr := x509.ParseCertificate(block.Bytes); cerr == nil {
+			spki = cert.RawSubjectPublicKeyInfo
+		}
+	}
+	if spki == nil || spkiDigest(spki) != digest {
+		bad("the attestation of the recovery key of %s is not of the key of its pair", r.Label)
+	}
+	return nil
+}
+
+// spkiDigest is the SHA-256 of a public key's SPKI, as the journal of births writes it.
+func spkiDigest(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
 }
 
 // companyDeleted takes the lines of the deletes of half-born keys out of the journal of births and holds them to the
