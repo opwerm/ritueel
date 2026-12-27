@@ -233,7 +233,7 @@ func CheckChangeJournals(p *PlanOut, made *ChangeMade, births, signatures Journa
 	}
 	// the new keys that signed, by the name of their request
 	newKeys := map[string]string{}
-	var held map[string]bool // the public keys of the subkeys of the new certificate
+	var held map[string]string // the public keys of the subkeys of the new certificate
 	if len(p.CardBirths) > 0 {
 		var err error
 		if held, err = boundKeys(made.Certificate); err != nil {
@@ -246,7 +246,7 @@ func CheckChangeJournals(p *PlanOut, made *ChangeMade, births, signatures Journa
 			return artifactCause(art, "births.jsonl", err, "the line %d is not a line of the form that ritueel writes", i+1)
 		}
 		b, m := p.CardBirths[i], made.Births[i]
-		if l.Label != b.Label || l.Purpose != b.Purpose || l.Store != b.Store || l.Place != b.Place || l.PublicKeySHA256 != m.PublicKeySHA256 || !held[l.PublicKeySHA256] {
+		if l.Label != b.Label || l.Purpose != b.Purpose || l.Store != b.Store || l.Place != b.Place || l.PublicKeySHA256 != m.PublicKeySHA256 || held[l.PublicKeySHA256] == "" {
 			return bad("births.jsonl", "the line %d is not the key of the plan that was bound", i+1)
 		}
 		if !bytes.Equal(raw, made.BirthJournal.Lines[i]) {

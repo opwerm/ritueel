@@ -250,11 +250,39 @@ func TestWhyABindingIsNotRenewed(t *testing.T) {
 		ReasonRenewalNotWanted:   {{Delegation: "work", Card: true, CardSerial: "7000002"}},
 	} {
 		thing := renewalThing{key: "F"}
-		renewalDelegation(&thing, records, "sign", key, personalFiles{delegations: []*wanted.Delegation{}})
+		renewalDelegation(&thing, records, "sign", true, key, personalFiles{delegations: []*wanted.Delegation{}})
 		if thing.code != code {
 			t.Errorf("%q, want %q", thing.code, code)
 		}
 	}
+}
+
+// A subkey that was made elsewhere needs a new request (record 0007, rule 19), also when its delegation names a card: it
+// is left out, holds no other renewal up, and alone makes nothing due.
+func TestASubkeyMadeElsewhereNeedsARequest(t *testing.T) {
+	w := prNew(t)
+	w.b.BindCard("B", "authenticate", "elsewhere", prCard, false, severaltest.Born.Add(2*time.Hour))
+	w.write("want/delegations/elsewhere.yaml", "version: 1\ntype: openpgp-subkey\nroot: openpgp\ncapability: authenticate\ncard: day\ntouch: off\n")
+	w.b.Make("B", 1, severaltest.Born.Add(3*time.Hour))
+	w.root(1)
+
+	plan, found := prPlan(w, prAt(2026, time.December, 15))
+	want := []string{"delegations/work", "openpgp/encryption", "vouches/" + prVouch(t, plan)}
+	if got := prObjects(plan); !slices.Equal(got, want) {
+		t.Errorf("%v, want %v", got, want)
+	}
+	says := []string{"delegations/elsewhere is not renewed (" + ReasonRenewalRequestNeeded + ")", "has to send a new request"}
+	pbHas(t, strings.Join(found.Notes, "\n"), says...)
+	pbHas(t, strings.Join(plan.Words(), "\n"), ReasonRenewalRequestNeeded)
+	w.b.RunRenewalPlan(plan.JSON)
+	prClean(t, w)
+
+	// now only the foreign subkey ends soon
+	after := prMustFind(w, prAt(2026, time.December, 16))
+	if after.RenewalDue() || after.RenewalStop() != nil {
+		t.Error("a subkey that cannot be renewed makes a renewal due")
+	}
+	pbHas(t, strings.Join(after.Notes, "\n"), says...)
 }
 
 func TestASubkeyOfTheAdoptedKeyIsNotRenewedHere(t *testing.T) {
