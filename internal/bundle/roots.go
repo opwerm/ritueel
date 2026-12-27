@@ -10,9 +10,11 @@ import (
 	"fmt"
 	"io/fs"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
+	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/handoff"
 	"ritueel.id/ritueel/internal/jsonset"
@@ -25,6 +27,9 @@ const (
 	rootListFile = "root-list.json"
 	caBundleFile = "ca-bundle.pem"
 )
+
+// historyDir is the folder of the ceremonies of a bundle.
+const historyDir = "history"
 
 // TrustSet names a trust set: its folder name and its number.
 type TrustSet struct {
@@ -59,9 +64,10 @@ func parseSetName(name string) (TrustSet, bool) {
 // The newest set is the one with the largest number, compared as a number. A name that is not a trust set
 // is ignored, and so is a leftover temporary name; two sets with one number are an error; no set is an error
 // that wraps [ErrNoTrustSet]. The newest set is never replaced by an older one: when its files are bad the
-// error says so, and no older set is read. The list is read by the strict reader of package rootlist, its
-// sequence must be the number of the folder, and the CA bundle must be the bundle of that list, as
-// [rootlist.VerifyCABundle] checks it. Each certificate must hold an ECDSA key on P-384.
+// error says so, and no older set is read. A newest set of a closed birth of a company's root is an error too. The
+// list is read by the strict reader of package rootlist, its sequence must be the number of the folder, and the CA
+// bundle must be the bundle of that list, as [rootlist.VerifyCABundle] checks it. Each certificate must hold an ECDSA
+// key on P-384.
 //
 // The signature of the list (root-list.jws) and the date of its expiry are not checked here: verify
 // root-list and check history do that, and an expired list must not stop a person from reading a request.
@@ -123,6 +129,9 @@ func (b *Bundle) readNewest() (*newestSet, error) {
 	if err := b.refusePersonal(newest); err != nil {
 		return nil, err
 	}
+	if err := b.refuseClosedBirth(newest); err != nil {
+		return nil, err
+	}
 	list, refs, err := b.readSet(newest)
 	if err != nil {
 		return nil, err
@@ -152,6 +161,39 @@ func (b *Bundle) refusePersonal(set TrustSet) error {
 		return fmt.Errorf("the newest trust set %s holds files of a personal set and no root list: %w", jsonset.EscapeExact(set.Name), ErrPersonalSet)
 	}
 	return fmt.Errorf("the newest trust set %s has the two files of a personal set and no root list: %w", jsonset.EscapeExact(set.Name), ErrPersonalSet)
+}
+
+// refuseClosedBirth returns an error for a trust set of a birth of a company's root that was closed: a closing record
+// lists a file of the set, and the plan of the ceremony that it closed is that birth. Such a set is not trust, and no
+// older set is read in its place. A record or a plan that cannot be read says nothing here: check history finds it.
+func (b *Bundle) refuseClosedBirth(set TrustSet) error {
+	ents, err := fsx.ReadDir(b.fsys, historyDir)
+	if err != nil {
+		return nil
+	}
+	at := TrustDir + "/" + set.Name + "/"
+	for _, e := range ents {
+		if strings.HasPrefix(strings.ToLower(e.Name()), fsx.TempPrefix) {
+			continue
+		}
+		data, err := fsx.ReadFile(b.fsys, historyDir+"/"+e.Name()+"/"+files.RecordFile)
+		if err != nil {
+			continue
+		}
+		rec, err := files.ReadRecord(data)
+		if err != nil || rec.Command != files.CommandClose ||
+			!slices.ContainsFunc(rec.Artifacts, func(a files.FileRef) bool { return strings.HasPrefix(a.Path, at) }) {
+			continue
+		}
+		data, err = fsx.ReadFile(b.fsys, historyDir+"/"+rec.Closes.Ceremony+"/"+files.PlanFile)
+		if err != nil {
+			continue
+		}
+		if plan, err := files.ReadPlan(data); err == nil && plan.CompanyBirth != nil {
+			return fmt.Errorf("bundle: the newest trust set %s is of a birth of a company's root that was closed (history/%s): it is not trust, and no root is read from it", set.Name, rec.Closes.Ceremony)
+		}
+	}
+	return nil
 }
 
 // readSet reads the list and the CA bundle of one trust set and returns the list and its roots in the order of

@@ -5,6 +5,7 @@ package history_test
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -514,6 +515,34 @@ func TestTheSetOfAClosedCompanyBirthIsNotTrust(t *testing.T) {
 	taken, first := bundle(t)
 	coRenew(taken, first, 2)
 	coWant(t, taken, "trust-sequence trust/2-aaaaaaaa: the number in its name, 2, is not higher than 2")
+}
+
+// The set of a closed birth takes its place in the chain from the record that closed the birth, not from the start
+// of the chain: a closed birth after a renewal is sound.
+func TestTheSetOfAClosedCompanyBirthStandsAtItsClosingRecord(t *testing.T) {
+	b := companytest.New(t)
+	coRenew(b, b.Birth("A", "B"), 2)
+	b.Close(b.Birth("C", "D"), coPrefix("trust/", "roots/", "sealed/"))
+	coClean(t, b)
+}
+
+// A closed birth whose number is not higher than the number of the set before it in the chain is found.
+func TestTheSetOfAClosedCompanyBirthWithALowNumberIsFound(t *testing.T) {
+	b := companytest.New(t)
+	coRenew(b, b.Birth("A", "B"), 5)
+	// The next birth takes the number after the highest folder, so the renewed set is put aside while it is made.
+	aside := map[string][]byte{}
+	for path, data := range b.Files {
+		if strings.HasPrefix(path, "trust/5-") {
+			aside[path] = data
+			delete(b.Files, path)
+		}
+	}
+	birth := b.Birth("C", "D")
+	dead := b.SetDir(birth)
+	maps.Copy(b.Files, aside)
+	b.Close(birth, coPrefix("trust/", "roots/", "sealed/"))
+	coWant(t, b, "trust-sequence "+dead+": the number in its name, 2, is not higher than 5")
 }
 
 // The names of a closed birth are known from its root.json, and every folder of a label is looked in.

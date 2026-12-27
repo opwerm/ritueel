@@ -18,8 +18,9 @@ import (
 // A skip is allowed: a number higher than the one before it is right, however much higher. The
 // order is the order of the chain and never the order of the numbers: the place of a set is the
 // place of the record that lists it, as for [checker.rootReturns], so a number that goes down is
-// found and not sorted away. The set of a closed company's birth is not judged here, and its number
-// counts as one before. The sets that are left out are those that stand at no sure place: the other
+// found and not sorted away. The set of a closed company's birth stands at the place of its closing
+// record. Only its number is judged, against the set before it, and the number then counts as one
+// before. The sets that are left out are those that stand at no sure place: the other
 // sets that a closing record lists, a set that two records list with different records before them,
 // a set whose record is not on the chain, and the sets of a fork (records that name one record). A
 // record that lists more than one set gives them one place: they are judged one after the other in
@@ -41,10 +42,23 @@ func (ck *checker) trustSequence() {
 	}
 	var sets []judged
 	for name, w := range ck.listed {
-		if w.conflict || w.closes != "" && !ck.deadSets[name] || ck.forked[w.prev] {
+		if w.conflict || w.closes != "" && !ck.deadSets[name] {
 			continue
 		}
-		place, ok := ck.afterRecord(w.prev)
+		prev := w.prev
+		if ck.deadSets[name] {
+			// A closing record lists it: w.prev is empty, and the record before the closing one is in w.by.
+			if len(w.by) != 1 {
+				continue // closing records with different records before them give no sure place
+			}
+			for p := range w.by {
+				prev = p
+			}
+		}
+		if ck.forked[prev] {
+			continue
+		}
+		place, ok := ck.afterRecord(prev)
 		if !ok {
 			continue
 		}
@@ -91,15 +105,10 @@ func (ck *checker) trustSequence() {
 			ck.col.add(TrustSequence, path, "its name has no trust number, so the number and the sequence of its root list cannot be compared (record 0006, rule 14)")
 			continue
 		}
-		if ck.deadSets[s.name] {
-			// Its number stays taken, so a later set is higher. closedCompanySets judges the set itself.
-			if !haveBefore || n > beforeNumber {
-				before, beforeNumber, haveBefore = s.name, n, true
-			}
-			continue
-		}
+		dead := ck.deadSets[s.name]
 		var why []string
-		if a := seqOf[s.name]; a != nil && a.hasSequence && a.sequence != n {
+		// The list of a dead set is not trust, so its sequence is not compared. closedCompanySets judges the set.
+		if a := seqOf[s.name]; !dead && a != nil && a.hasSequence && a.sequence != n {
 			why = append(why, "the number in its name, "+strconv.FormatInt(n, 10)+", is not the sequence of its root list, "+strconv.FormatInt(a.sequence, 10))
 		}
 		if haveBefore && n <= beforeNumber {
@@ -112,7 +121,10 @@ func (ck *checker) trustSequence() {
 			}
 			ck.col.add(TrustSequence, path, d+" (record 0006, rules 14 and 21)")
 		}
-		before, beforeNumber, haveBefore = s.name, n, true
+		// The number of a dead set stays taken, so a later set is higher also when the dead one was too low.
+		if !dead || !haveBefore || n > beforeNumber {
+			before, beforeNumber, haveBefore = s.name, n, true
+		}
 	}
 }
 
