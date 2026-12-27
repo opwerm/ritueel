@@ -274,7 +274,7 @@ With recovery keys, the run makes the ML-KEM half of each pair before the attemp
 
 ## A renewal
 
-A renewal signs what stands again, over the same key, with a later end ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rules 18 and 19). **It is decided and not built.** No command writes what this section says. The formats are read. `apply` and `close` refuse a plan of a renewal. `check history` judges neither a completed renewal nor a closed one: it reports a completed one as `record-invalid`, and so no later ceremony runs on that bundle with a version that cannot judge it.
+A renewal signs what stands again, over the same key, with a later end ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rules 18 and 19). **No command makes a renewal yet.** `apply` finds none, and `apply` and `close` refuse a plan of a renewal. `check history` judges a renewal of a person's bundle ([what it holds](#what-check-history-holds-of-a-renewal)). A renewal of a company's root is not judged: it is `record-invalid`, and so no later ceremony runs on that bundle with a version that cannot judge it.
 
 A renewal has one change word, `renew`, in `applies` and in `applied`, and no other change. Each object stands once, and is one of these:
 
@@ -295,6 +295,22 @@ The plan has `root`, `last_record_sha256`, `trust_sequence` and the member `rene
 The plan has no `births`, and no member of another kind of ceremony.
 
 The record has `trust_sequence`, at least 2, and no `births_sha256`, `revocations` or `overlap_until`. It has [`requests`](/reference/ceremony-record/#the-requests) only for an outside requester: at most one for each `delegations/<name>` of `applied`, in the same order. The member `delegation` of a request names that delegation when the stem is another, as it is for a second request for one delegation: nothing under `requests/` is overwritten.
+
+### What `check history` holds of a renewal
+
+A completed renewal of a person's bundle is held to its plan and to the trust set before it in the chain of records:
+
+- The record applies what its plan applies, has the root and the `trust_sequence` of the plan, and follows the record that the plan names. Its `signatures`, and the lines of `signatures.jsonl`, are those of the plan, each once.
+- It lists the files of one trust set, and no other file: no `root.json`, no sealed file and no new key. `previous_set` is the set before that one.
+- The new set holds the same keys and the same vouch files as the previous one. Each certificate is the one before with signatures added, and nothing else changed or removed.
+- Each added signature belongs to one item, each item has its signatures, and the added signatures are those of the record. The certificate of a key that no item names is byte for byte the same.
+- `ends_before` is the end in the previous set, and `ends`, which is later, is the end that the new signatures give. So no end gets shorter.
+- A published or an adopted key renews every form. A standby key renews its own `roots/<label>` only, and a revoked key renews nothing.
+- `delegations/<name>`: an earlier record bound the subkey for that name. The subkey is not revoked, and no card that holds it was lost: a card with a revoked subkey in the previous set, which a revoked card always is.
+- `<root name>/encryption`: the subkey encrypts and is not revoked. The rule of the lost card does not apply to it, because one encryption key is on several cards.
+- `vouches/<file>`: the certification is of a standby key that is in the previous set and is not revoked, by the key that signs. The new certifications are in the certificate of the standby and in the vouch file.
+
+A closed renewal made no key. A trust set that it wrote is not trust, and its number is not used again. With no set, the number is free.
 
 ## The attempt
 

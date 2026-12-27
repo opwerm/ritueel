@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"ritueel.id/ritueel/internal/personalstate/severaltest"
 )
 
 // checkInspectInvariants holds what is true of every Inspection of every bundle: the report is the
@@ -205,6 +207,8 @@ func FuzzInspectBundle(f *testing.F) {
 	for pick := 1; pick < 80; pick += 9 {
 		seed(uint8(pick))
 	}
+	record, _, attempt, plan := severaltest.RenewalSeed(f)
+	f.Add(record, attempt, plan, []byte{}, uint8(0))
 	f.Add([]byte{}, []byte("{}"), []byte("{}"), []byte("{}"), uint8(3))
 	f.Add([]byte(`{`), []byte{}, []byte{}, []byte{}, uint8(200))
 	pool := hostileNames()

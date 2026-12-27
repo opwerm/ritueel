@@ -5,6 +5,8 @@ package history
 import (
 	"fmt"
 	"testing"
+
+	"ritueel.id/ritueel/internal/personalstate/severaltest"
 )
 
 // FuzzInspectAdditions puts bytes into the root list and the name of a trust set that a stopped
@@ -27,6 +29,8 @@ func FuzzInspectAdditions(f *testing.F) {
 	f.Add(ok(3, kA), []byte(`{}`), []byte(``), "10-aaaaaaaa", uint8(31))
 	f.Add([]byte(`{`), []byte(`null`), []byte(`[]`), "0-a", uint8(255))
 	f.Add(rootsJSON(0, kA), []byte(`{}`), []byte(`{}`), "", uint8(7))
+	record, _, attempt, _ := severaltest.RenewalSeed(f)
+	f.Add(ok(3, kA), attempt, record, "3-aaaaaaaa", uint8(16))
 	f.Fuzz(func(t *testing.T, list, attempt, record []byte, set string, shape uint8) {
 		if len(list)+len(attempt)+len(record)+len(set) > 1<<14 || len(set) > 64 {
 			t.Skip("large")

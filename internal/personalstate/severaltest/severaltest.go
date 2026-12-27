@@ -4,6 +4,7 @@
 package severaltest
 
 import (
+	"bytes"
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -63,6 +64,7 @@ type Bundle struct {
 	made      int
 	sequence  int64
 	end       string // the digest of the newest record
+	good, bad []byte // see [Renewal.Bad]
 	// newestSet is the folder of the newest trust set that a completed ceremony wrote.
 	newestSet string
 
@@ -136,7 +138,15 @@ func (b *Bundle) full(label string) []byte {
 		revoked, err := openpgp.MergeKeyRevocation(out, k.revocation, k.revocation.Reason())
 		out = must(b, revoked, err)
 	}
-	return out
+	return b.swapped(out)
+}
+
+// swapped puts the spoiled bytes of a [Renewal.Bad] in the place of the good ones.
+func (b *Bundle) swapped(data []byte) []byte {
+	if b.good == nil {
+		return data
+	}
+	return bytes.ReplaceAll(data, b.good, b.bad)
 }
 
 func (b *Bundle) certify(issuer, target string) { b.certifyAt(issuer, target, Born) }
@@ -505,7 +515,7 @@ func (b *Bundle) run(r run) {
 		}
 		if b.born {
 			for name, data := range b.vouches {
-				artifacts[set+personalset.VouchesDir+"/"+name] = data
+				artifacts[set+personalset.VouchesDir+"/"+name] = b.swapped(data)
 			}
 		}
 		root := r.root

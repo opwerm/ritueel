@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"ritueel.id/ritueel/internal/personalstate/severaltest"
 )
 
 // cloneMem copies a bundle in memory, so that a fuzz run changes its own copy.
@@ -50,6 +52,8 @@ func FuzzCheckClosing(f *testing.F) {
 	f.Add(get(paths.closing), []byte(`{}`), []byte(`{`), seqList("0", kA), get(paths.first), get(paths.last))
 	f.Add(get(paths.closing), get(paths.plan), get(paths.attempt), []byte(`{`), seqList("1", kA, kB), seqList("5", kA, kB))
 	_ = last
+	record, _, attempt, plan := severaltest.RenewalSeed(f)
+	f.Add(get(paths.closing), plan, attempt, get(paths.left), get(paths.first), record)
 	f.Fuzz(func(t *testing.T, closingRec, plan, attempt, left, firstList, lastList []byte) {
 		m := cloneMem(root)
 		for p, data := range map[string][]byte{paths.closing: closingRec, paths.plan: plan, paths.attempt: attempt, paths.left: left, paths.first: firstList, paths.last: lastList} {

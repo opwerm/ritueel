@@ -26,8 +26,8 @@ func TestKindOfTellsTheFiveKindsOfRecord(t *testing.T) {
 		want Kind
 	}{
 		"a new subkey":               {recOf("apply", "completed", change("bind-subkey")), KindBinding},
-		"a renewal":                  {recOf("apply", "completed", change("renew")), KindOther},
-		"a renewal of two":           {recOf("apply", "completed", change("renew"), change("renew")), KindOther},
+		"a renewal":                  {recOf("apply", "completed", change("renew")), KindRenewal},
+		"a renewal of two":           {recOf("apply", "completed", change("renew"), change("renew")), KindRenewal},
 		"two new subkeys":            {recOf("apply", "completed", change("bind-subkey"), change("bind-subkey")), KindBinding},
 		"a subkey and an identity":   {recOf("apply", "completed", change("bind-subkey"), change("identity")), KindOther},
 		"an adoption and a subkey":   {recOf("apply", "completed", change("adopt"), change("bind-subkey")), KindOther},

@@ -219,7 +219,8 @@ func (st *State) lostCards(fsys fsx.FS) ([]string, error) {
 	}
 	var out []string
 	for _, c := range st.Facts.ran {
-		if c.rec.Closes != nil || !slices.ContainsFunc(c.rec.Requests, func(r files.RecordRequest) bool { return revoked[r.Key] }) {
+		// a renewal binds nothing: the card of its request was counted at the binding, and its plan may keep no card file
+		if c.rec.Closes != nil || kindOfChanges(c.rec) == KindRenewal || !slices.ContainsFunc(c.rec.Requests, func(r files.RecordRequest) bool { return revoked[r.Key] }) {
 			continue
 		}
 		words := "the plan of history/" + jsonset.EscapeExact(c.folder) + " or a card file of it cannot be read, so which cards were revoked is not known"
