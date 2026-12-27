@@ -43,6 +43,30 @@ func (s *companyRun) probeCompany() {
 	}
 	look(&s.attempt, files.AttemptFile)
 	look(&s.record, files.RecordFile)
+	if s.prep == nil {
+		return
+	}
+	// a sealed file whose write was only tried: it is not there, it is the one that was sealed, or it is another
+	s.prep.sealed = slices.DeleteFunc(s.prep.sealed, func(f companySealed) bool {
+		if f.file != writeTried || f.misnamed {
+			return false
+		}
+		_, err := fsx.ReadFile(s.in.Writer.FS, f.ref.Path)
+		return errors.Is(err, fs.ErrNotExist)
+	})
+	for i := range s.prep.sealed {
+		f := &s.prep.sealed[i]
+		if f.file != writeTried || f.misnamed {
+			continue
+		}
+		switch data, err := fsx.ReadFile(s.in.Writer.FS, f.ref.Path); {
+		case err != nil:
+		case files.Digest(data) == f.ref.SHA256:
+			f.file = written
+		default:
+			f.misnamed = true
+		}
+	}
 }
 
 // cardWords says what stands on the cards, and which signatures were made.
@@ -70,7 +94,7 @@ func (s *companyRun) cardWords() string {
 			}
 		}
 		if m.Unknown != "" {
-			words = append(words, "it is not known whether this happened: "+jsonset.EscapeExact(m.Unknown))
+			words = append(words, "it is not known whether this happened: "+m.Unknown)
 		}
 	}
 	if len(words) == 0 {
