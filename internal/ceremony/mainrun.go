@@ -95,7 +95,16 @@ type mainRun struct {
 	made  *MainKeyMade
 	wrote mainProgress
 	old   halfBornRun
+	// Of a birth of one standby: the present trust set, the signer of the published key, whose PIN is proven, and a
+	// copy of that PIN.
+	current *personalstate.State
+	present *MainSetIn
+	signer  *RootSigner
+	certPIN []byte
 }
+
+// standby reports whether the run is the birth of one new standby, which the published key certifies.
+func (s *mainRun) standby() bool { return s.birth.Certifier != nil }
 
 // planned is a refusal of the second judgement and of what follows it before the attempt. In the direct form the plan
 // folder is written then, so the refusal says so, and not that nothing was written.
@@ -130,6 +139,10 @@ func (s *mainRun) release() {
 			s.cards[i] = nil
 		}
 	}
+	if s.signer != nil {
+		s.signer.Release()
+	}
+	clear(s.certPIN)
 	s.prep.release()
 	s.outside.close()
 }
@@ -150,9 +163,6 @@ func (s *mainRun) prepare() error {
 		return err
 	}
 	s.birth = s.plan.MainKeyBirth
-	if len(s.birth.Keys) != 2 {
-		return fmt.Errorf("%w: %s; nothing was asked, no card was opened and nothing was written", ErrNotBuilt, files.OneKeyBirthNotBuilt)
-	}
 	if isNilValue(s.in.Passphrases) || s.in.MainKeys.Management == nil {
 		return ownf("there is no source of passphrases or no way to read a card; nothing was written")
 	}
@@ -173,13 +183,17 @@ func (s *mainRun) prepare() error {
 		return err
 	}
 	s.rootCerts = settings
-	// a birth of two keys writes four revocation files
-	s.outside = outsideFolder{name: revocationName, files: 4}
+	// each new key has two revocation files
+	s.outside = outsideFolder{name: revocationName, files: 2 * len(s.birth.Keys)}
 	if err := s.outside.open(s.in.MainKeys.RevocationDir, s.in.BundleDir); err != nil {
 		return err
 	}
+	first, second := s.birth.Keys[0].Card, s.birth.Keys[len(s.birth.Keys)-1].Card
+	if s.standby() {
+		first = s.birth.Certifier.Card
+	}
 	s.console.Err("this apply needs the two root cards %s and %s, both plugged in, and no other YubiKey",
-		jsonset.EscapeExact(s.birth.Keys[0].Card), jsonset.EscapeExact(s.birth.Keys[1].Card))
+		jsonset.EscapeExact(first), jsonset.EscapeExact(second))
 	for i := range s.birth.Keys {
 		if err := s.checkRootCard(i); err != nil {
 			return err
@@ -216,7 +230,8 @@ func (s *mainRun) prepare() error {
 	if err := s.judge(); err != nil {
 		return s.planned(err)
 	}
-	for i := range s.birth.Keys {
+	// a birth of one standby keeps one card open at a time, so the make step opens its card
+	for i := 0; i < len(s.birth.Keys) && !s.standby(); i++ {
 		if err := s.openForBirth(i); err != nil {
 			return s.planned(err)
 		}
@@ -247,8 +262,13 @@ func (s *mainRun) judge() error {
 	if err != nil {
 		return err
 	}
-	if !phase.Adopted() || st == nil || st.AdoptedState().Fingerprint != s.birth.Adopted.Fingerprint || st.AdoptedState().Label != s.birth.Adopted.Label {
+	if a := s.birth.Adopted; !phase.Adopted() || st == nil || a != nil && (st.AdoptedState().Fingerprint != a.Fingerprint || st.AdoptedState().Label != a.Label) {
 		return refused(ReasonPlanStale, "the plan was made for another adopted key than the one that the bundle holds")
+	}
+	if s.standby() {
+		if err := s.judgePresent(fsys, st); err != nil {
+			return err
+		}
 	}
 	if s.in.Saved {
 		if err := refuseUsedPlan(fsys, s.plan.Name); err != nil {
@@ -287,6 +307,9 @@ func (s *mainRun) birthCard(ctx context.Context, i int) (c MainKeyBirthCard, err
 	}
 	err = guardCard(func() (e error) { c, e = open(ctx, serial, int(k.Row)); return e })
 	switch {
+	case s.after && (err != nil || isNilValue(c)):
+		// a birth of one standby opens its card after the attempt
+		return nil, ownErr(err, "the root card %s, serial %s, did not open for the birth: %s", jsonset.EscapeExact(k.Card), jsonset.EscapeExact(k.Serial), causeText(err))
 	case err != nil:
 		return nil, s.cardRefusal(k, err)
 	case isNilValue(c):
@@ -381,6 +404,7 @@ func (s *mainRun) checkRootCard(i int) error {
 	if err != nil {
 		return err
 	}
+	// a birth of one standby opens the next card after this one is closed
 	defer func() { _ = guardCard(card.Close) }()
 	var st rootcard.State
 	if err := guardCard(func() (e error) { st, e = card.Look(s.ctx); return e }); err != nil {
@@ -414,7 +438,11 @@ func (s *mainRun) checkRootCard(i int) error {
 
 // ask is the questions, in order: the passphrase of the key file of the adopted key, the passphrase of the sealed
 // file of each card, and the PIN of each card. Each answer is proven before the next question; no key is made.
+// A birth of one standby asks in another order: see [mainRun.askStandby].
 func (s *mainRun) ask() error {
+	if s.standby() {
+		return s.askStandby()
+	}
 	if err := s.openAdopted(); err != nil {
 		return err
 	}

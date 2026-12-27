@@ -136,7 +136,7 @@ func TestNewStandbyAfterATakeover(t *testing.T) {
 		"one touch fewer when the slot holds the placeholder already", "card root-2: 1, for signatures only",
 		"roots/D/root.json", "vouches/openpgp-D-by-C.pgp", "vouches/openpgp-D-by-A.pgp",
 		"copies unchanged into the new trust set every other file of the present one", "--revocation-dir", "<fingerprint of D>.compromised.asc",
-		"does not run it: "+files.OneKeyBirthNotBuilt, "plan digest "+p.SHA256)
+		"plan digest "+p.SHA256)
 }
 
 func TestNewStandbyWithoutTheAdoptedKey(t *testing.T) {

@@ -85,7 +85,6 @@ func (p *PlanOut) standbyWords() []string {
 		lines = append(lines, "your adopted key does not certify it, because it is revoked")
 	}
 	lines = append(lines,
-		"this version shows this plan and does not run it: "+files.OneKeyBirthNotBuilt,
 		"have ready:",
 		fmt.Sprintf("  the root card %s, serial %s, its PIN and its sealed file %s", esc(k.Card), esc(k.Serial), esc(k.SealedFile.Path)),
 		fmt.Sprintf("  the root card %s, serial %s, and its PIN", esc(c.Card), esc(c.Serial)))

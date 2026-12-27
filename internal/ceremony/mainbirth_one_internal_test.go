@@ -1,10 +1,7 @@
 package ceremony
 
 import (
-	"context"
 	"encoding/json"
-	"errors"
-	"io"
 	"slices"
 	"strings"
 	"testing"
@@ -12,7 +9,6 @@ import (
 	"ritueel.id/ritueel/internal/buildinfo"
 	"ritueel.id/ritueel/internal/canonjson"
 	"ritueel.id/ritueel/internal/ceremony/files"
-	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/wanted"
 )
 
@@ -124,14 +120,15 @@ func TestAOneKeyBirthPlanIsReadWithItsSignaturesTouchesAndFiles(t *testing.T) {
 		}
 		for name, is := range map[string]bool{
 			"vouches/openpgp-D-by-B.pgp": true, "vouches/openpgp-D-by-A.pgp": adopted,
-			"vouches/openpgp-B-by-D.pgp": false, "vouches/openpgp-B-by-A.pgp": false,
+			// B-by-A is of neither side of D, so the run copies it
+			"vouches/openpgp-B-by-D.pgp": false, "vouches/openpgp-B-by-A.pgp": true,
 		} {
 			if got := p.MainKeyBirth.SetFile(name); got != is {
 				t.Errorf("adopted %t: SetFile(%s) is %t", adopted, name, got)
 			}
 		}
 		words := strings.Join(p.Words(), "\n")
-		if !strings.Contains(words, files.OneKeyBirthNotBuilt) || !strings.Contains(words, p.SHA256) {
+		if strings.Contains(words, "does not run it") || !strings.Contains(words, p.SHA256) {
 			t.Errorf("adopted %t: words %q", adopted, words)
 		}
 	}
@@ -196,34 +193,6 @@ func TestAOneKeyBirthPlanIsRefused(t *testing.T) {
 		if err := checkMainKeyBirth(b, at); err == nil || err.Error() != "keys[1].label" {
 			t.Errorf("a new key with the label %s: %v", label, err)
 		}
-	}
-}
-
-// What takes two keys refuses a birth of one before it reads anything else.
-func TestAOneKeyBirthIsNotClosed(t *testing.T) {
-	err := setStands(nil, nil, &closeFacts{plan: &files.Plan{MainKeyBirth: obBirth()}})
-	if err == nil || !strings.Contains(err.Error(), files.OneKeyBirthNotBuilt) {
-		t.Errorf("%v", err)
-	}
-}
-
-func TestAOneKeyBirthIsNotRun(t *testing.T) {
-	t.Cleanup(wanted.SetCardBornKeys(true))
-	p, err := obRead(t, obDoc(t, obBirth()))
-	if err != nil {
-		t.Fatal(err)
-	}
-	fsys, err := fsx.OpenFS(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = fsys.Close() })
-	s := &mainRun{run: &run{ctx: context.Background(), in: RunIn{
-		Writer: &fsx.Writer{FS: fsys}, Env: Env{Out: NewConsole(io.Discard, io.Discard)}, KeyDir: "/keys", BundleDir: "/bundle", Plan: p,
-	}}}
-	// no source of passphrases is given: the refusal comes before anything is asked
-	if err := s.prepare(); !errors.Is(err, ErrNotBuilt) || !strings.Contains(err.Error(), files.OneKeyBirthNotBuilt) {
-		t.Errorf("run: %v", err)
 	}
 }
 

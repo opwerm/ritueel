@@ -83,6 +83,11 @@ func (s *mainRun) attemptAndBear() (*Done, error) {
 	if err := s.closeMainJournals(); err != nil {
 		return nil, s.stopMain(StepJournals, err)
 	}
+	if s.standby() {
+		if err := s.wholeSet(); err != nil {
+			return nil, s.stopMain(StepArtifacts, err)
+		}
+	}
 	if err := s.writeMainFiles(); err != nil {
 		return nil, s.stopMain(StepArtifacts, err)
 	}
@@ -113,12 +118,22 @@ func (s *mainRun) attemptAndBear() (*Done, error) {
 
 // makeIn is the input of the make step.
 func (s *mainRun) makeIn(trace Trace) MainKeyMakeIn {
-	cards := make([]MainKeyCard, len(s.cards))
-	for i := range s.cards {
-		cards[i] = MainKeyCard{Birth: s.cards[i], PIN: s.pins[i], ManagementKey: s.keys[i], Doomed: s.old.doomed[i], Named: s.old.named,
-			Sign: func(ctx context.Context) (MainKeySignCard, error) { return s.signCard(ctx, i) }}
+	var cards []MainKeyCard
+	var certifier *MainKeyCertifierIn
+	adopted := s.state.Certificate
+	if s.standby() {
+		cards, certifier = s.standbyIn()
+		if s.birth.Adopted == nil {
+			adopted = nil
+		}
+	} else {
+		cards = make([]MainKeyCard, len(s.cards))
+		for i := range s.cards {
+			cards[i] = MainKeyCard{Birth: s.cards[i], PIN: s.pins[i], ManagementKey: s.keys[i], Doomed: s.old.doomed[i], Named: s.old.named,
+				Sign: func(ctx context.Context) (MainKeySignCard, error) { return s.signCard(ctx, i) }}
+		}
 	}
-	return MainKeyMakeIn{Env: s.in.Env, Plan: s.plan, Cards: cards, Adopted: s.issuer, AdoptedCertificate: s.state.Certificate, Trace: trace,
+	return MainKeyMakeIn{Env: s.in.Env, Plan: s.plan, Cards: cards, Certifier: certifier, Adopted: s.issuer, AdoptedCertificate: adopted, Trace: trace,
 		// The journals are flushed with each line; what is about to be done is the next act of the plan that has none.
 		About: func(MainKeyAct) error {
 			if err := s.ctx.Err(); err != nil {
@@ -133,7 +148,11 @@ func (s *mainRun) makeIn(trace Trace) MainKeyMakeIn {
 
 // showFingerprints shows both fingerprints before the first signature; the prompt asks for the word yes.
 func (s *mainRun) showFingerprints(shown []MainKeyShown) error {
-	s.console.Err("both keys exist on their cards; these are their fingerprints:")
+	if s.standby() {
+		s.console.Err("the new key exists on its card; this is its fingerprint:")
+	} else {
+		s.console.Err("both keys exist on their cards; these are their fingerprints:")
+	}
 	for _, k := range shown {
 		s.console.Err("  key %s, on the card %s: %s", jsonset.EscapeExact(k.Label), jsonset.EscapeExact(k.Card), k.Fingerprint)
 	}
@@ -211,7 +230,11 @@ func (s *mainRun) writeMainFiles() error {
 	if err := s.ctx.Err(); err != nil {
 		return err
 	}
-	s.console.Err("writes: the root.json and the attestation files of both keys, and the trust set %s", s.made.SetDir)
+	if s.standby() {
+		s.console.Err("writes: the root.json and the attestation files of the new key, and the trust set %s, with every file of the present set unchanged", s.made.SetDir)
+	} else {
+		s.console.Err("writes: the root.json and the attestation files of both keys, and the trust set %s", s.made.SetDir)
+	}
 	s.wrote.files = true
 	for _, f := range s.made.Files { // in path order: roots/ before trust/
 		elems := strings.Split(f.Path, "/")
@@ -294,7 +317,15 @@ func (s *mainRun) checkBirth(rb []byte) (*Done, error) {
 		return nil, ownErr(err, "the keys of the bundle cannot be read again")
 	}
 	published := st.Published()
-	if published == nil || published.Fingerprint != s.made.Keys[0].Fingerprint {
+	if s.standby() {
+		made := s.made.Keys[0].Fingerprint
+		standby := slices.ContainsFunc(st.MainKeys, func(k personalstate.MainKey) bool {
+			return k.Fingerprint == made && k.Role == personalstate.RoleStandby && !k.Revoked
+		})
+		if published == nil || published.Fingerprint != s.birth.Certifier.Fingerprint || !standby || st.StandbyDue() {
+			return nil, ownf("the bundle does not hold the new key as the standby of the published key")
+		}
+	} else if published == nil || published.Fingerprint != s.made.Keys[0].Fingerprint {
 		return nil, ownf("the published key of the bundle is not the one that was made")
 	}
 	done := &Done{
@@ -326,21 +357,34 @@ func (s *mainRun) summary(done *Done, rep *history.Report) {
 	for _, f := range rep.Notices() {
 		s.console.Err("check history notice: %s", f.Line())
 	}
-	published, standby := s.made.Keys[0], s.made.Keys[1]
-	adopted := esc(s.birth.Adopted.Label)
 	s.console.Err("ceremony %s is recorded: %s, digest %s", done.Ceremony, done.RecordPath, done.RecordSHA256)
-	s.console.Err("new main key %s, to publish, on the card %s: %s", esc(published.Label), esc(published.Card), published.Fingerprint)
-	s.console.Err("new main key %s, its standby, on the card %s: %s", esc(standby.Label), esc(standby.Card), standby.Fingerprint)
-	s.console.Err("your key %s certifies both, and %s certifies %s; the trust set is %s", adopted, esc(published.Label), esc(standby.Label), done.TrustSet)
-	s.console.Err("the key %s is retired only after %s, and only when signing, sign-in and encryption work under %s; nothing was published",
-		adopted, esc(s.birth.OverlapUntil), esc(published.Label))
+	var next string
+	if c := s.birth.Certifier; c != nil {
+		key := s.made.Keys[0]
+		s.console.Err("new standby main key %s, on the card %s: %s", esc(key.Label), esc(key.Card), key.Fingerprint)
+		too := ""
+		if a := s.birth.Adopted; a != nil {
+			too = ", and your key " + esc(a.Label) + " too"
+		}
+		s.console.Err("your published key %s certifies it%s; nothing was published; the trust set is %s", esc(c.Label), too, done.TrustSet)
+		next = "next: commit the bundle and back it up, then run ritueel status for what is due next"
+	} else {
+		published, standby := s.made.Keys[0], s.made.Keys[1]
+		adopted := esc(s.birth.Adopted.Label)
+		s.console.Err("new main key %s, to publish, on the card %s: %s", esc(published.Label), esc(published.Card), published.Fingerprint)
+		s.console.Err("new main key %s, its standby, on the card %s: %s", esc(standby.Label), esc(standby.Card), standby.Fingerprint)
+		s.console.Err("your key %s certifies both, and %s certifies %s; the trust set is %s", adopted, esc(published.Label), esc(standby.Label), done.TrustSet)
+		s.console.Err("the key %s is retired only after %s, and only when signing, sign-in and encryption work under %s; nothing was published",
+			adopted, esc(s.birth.OverlapUntil), esc(published.Label))
+		next = "next: commit the bundle and back it up; new daily keys and a new encryption key under " + esc(published.Label) + " come in ceremonies of their own"
+	}
 	s.printDigests()
 	s.deletedSummary()
 	s.console.Err("make a second copy of the revocation files now, and keep the two copies apart, and apart from the cards")
 	s.console.Err("check both copies with sha256sum against these lines, which transcript.txt of this ceremony holds too")
 	s.console.Err("do not read them with gpg --import: that marks the key as revoked in your own keyring")
 	s.console.Err("whoever has such a file can end the key, but cannot sign with it")
-	s.console.Err("next: commit the bundle and back it up; new daily keys and a new encryption key under %s come in ceremonies of their own", esc(published.Label))
+	s.console.Err("%s", next)
 	s.console.Out("%s", done.EndLine)
 }
 

@@ -15,6 +15,10 @@ import (
 const (
 	birthKeyQuestion = "The passphrase of the key file %s, your main key of today (it is not shown).\n" +
 		"It is used to certify both new keys: "
+	birthStandbyKeyQuestion = "The passphrase of the key file %s, your adopted main key (it is not shown).\n" +
+		"It is used to certify the new standby key: "
+	birthStandbyYesQuestion = "This is the new standby key:\n%s" +
+		"Nothing has been signed yet. Type yes to sign with this key; anything else stops the ceremony (it is not shown): "
 	birthSealedQuestion = "The passphrase of the sealed file of the root card %s, serial %s (it is not shown).\n" +
 		"The file %s holds the management key of the card, which makes the new key on it: "
 	birthSealedAgain = "That passphrase did not open the file. "
@@ -69,6 +73,13 @@ func (s *Source) BirthKeyPassphrase(ctx context.Context, p software.Purpose, lab
 	})
 }
 
+// BirthStandbyKeyPassphrase is [Source.BirthKeyPassphrase] for the birth of one new standby.
+func (s *Source) BirthStandbyKeyPassphrase(ctx context.Context, p software.Purpose, label string) ([]byte, error) {
+	return s.ask(ctx, func(h Hidden) ([]byte, error) {
+		return s.entry(h, p.Role, fmt.Sprintf(birthStandbyKeyQuestion, label))
+	})
+}
+
 // BirthSealedPassphrase asks for the passphrase of the sealed file of one of the two root cards, once. again is true after one that did not open
 // the file.
 func (s *Source) BirthSealedPassphrase(ctx context.Context, card, serial, path string, again bool) ([]byte, error) {
@@ -95,7 +106,11 @@ func (s *Source) BirthYes(ctx context.Context, keys []BirthKey) ([]byte, error) 
 	for _, k := range keys {
 		fmt.Fprintf(&list, birthYesKey, k.Label, k.Card, k.Serial, k.Fingerprint)
 	}
-	return s.ask(ctx, func(h Hidden) ([]byte, error) { return s.line(h, fmt.Sprintf(birthYesQuestion, list.String())) })
+	question := birthYesQuestion
+	if len(keys) == 1 {
+		question = birthStandbyYesQuestion
+	}
+	return s.ask(ctx, func(h Hidden) ([]byte, error) { return s.line(h, fmt.Sprintf(question, list.String())) })
 }
 
 // BirthDelete shows the keys of a stopped birth that are to be deleted, says how to confirm and returns the line as typed, which it does not
