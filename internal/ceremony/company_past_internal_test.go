@@ -3,12 +3,14 @@
 package ceremony
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/fsx"
@@ -19,7 +21,11 @@ import (
 
 func cpFS(t *testing.T, held map[string]string) fsx.FS {
 	t.Helper()
-	dir := t.TempDir()
+	return cpFSIn(t, t.TempDir(), held)
+}
+
+func cpFSIn(t *testing.T, dir string, held map[string]string) fsx.FS {
+	t.Helper()
 	for p, text := range held {
 		full := filepath.Join(dir, filepath.FromSlash(p))
 		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
@@ -84,6 +90,82 @@ func TestCompanyPastIsOnlyClosedCompanyBirths(t *testing.T) {
 	}
 }
 
+// A closed attempt that names a root, or whose plan is of another kind, was not a company's birth.
+func TestCompanyPastRefusesAClosedAttemptOfAnotherKind(t *testing.T) {
+	const folder = "20260101T000000Z-apply"
+	plan := `{"ceremony":"` + folder + `","command":"apply","trust_sequence":1,"version":1}`
+	for name, root := range map[string]string{"a root": "A", "a plan of another kind": ""} {
+		attempt, err := (&files.Attempt{Version: files.FormatVersion, Ceremony: folder, PlanSHA256: files.Digest([]byte(plan)), Root: root}).Canonical()
+		if err != nil {
+			t.Fatal(err)
+		}
+		record, err := (&files.Record{Version: files.FormatVersion, Ceremony: "20260102T000000Z-close", Command: files.CommandClose,
+			Outcome: files.OutcomeClosed, TranscriptSHA256: files.Digest(nil),
+			Closes: &files.Closes{Ceremony: folder, AttemptSHA256: files.Digest(attempt), Reason: "a test"}}).Canonical()
+		if err != nil {
+			t.Fatal(err)
+		}
+		held := map[string]string{
+			"history/" + folder + "/attempt.json":        string(attempt),
+			"history/20260102T000000Z-close/record.json": string(record),
+		}
+		// with a root the attempt alone says it, and the plan is not looked at: there is none
+		if root == "" {
+			held["history/"+folder+"/plan.json"] = plan
+		}
+		fsys := cpFS(t, held)
+		st := &history.State{Records: 1, Chain: []history.CeremonyInfo{{Folder: "20260102T000000Z-close", Command: files.CommandClose,
+			SHA256: files.Digest(record)}}}
+		if _, err := readCompanyPast(fsys, st); !errors.Is(err, ErrNotFirst) || !strings.Contains(err.Error(), "a closed attempt that was not a company's birth") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// A journal of births that the closing record names and that is gone is not read as empty.
+func TestCompanyJournalThatIsGoneIsRefused(t *testing.T) {
+	closes := &files.Closes{Ceremony: "x", BirthsSHA256: files.Digest(nil)}
+	if err := refuseJournalledBirth(cpFS(t, nil), closes); err == nil {
+		t.Error("a journal that is gone")
+	}
+	closes.BirthsSHA256 = files.JournalAbsent
+	if err := refuseJournalledBirth(cpFS(t, nil), closes); err != nil {
+		t.Errorf("a journal that never was: %v", err)
+	}
+}
+
+// An empty folder with a number under trust/ and no record in the history: the number would have no record before it. The check of the history
+// reports such a folder first, so the refusal is asked directly.
+func TestCompanyBirthWithANumberAndNoRecordIsRefused(t *testing.T) {
+	t.Cleanup(wanted.SetCardBornKeys(true))
+	card := func(serial string) string {
+		return "version: 1\nserial: \"" + serial + "\"\nkind: rehearsal\napplications: [piv]\nother_rows: [2]\n"
+	}
+	held := map[string]string{
+		"ritueel.yaml": "version: 1\nname: Example\nrelease_address: release@example.org\npolicy:\n  stores: [piv]\n  min_firmware: 5.7.4\n" +
+			"  pin_policy: [once, always]\n  require_name_constraints: true\n  validity_months: 13\n" +
+			"root_keys:\n  - {label: A, card: root-a}\n  - {label: B, card: root-b}\n",
+		"want/roots/x509.yaml":    "version: 1\nkind: x509\ntest: true\n",
+		"want/roots/openpgp.yaml": "version: 1\nkind: openpgp\ntest: true\nrevocation_reasons: [retired]\n",
+		"want/cards/root-a.yaml":  card("101"),
+		"want/cards/root-b.yaml":  card("202"),
+	}
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "trust", "1-0123abcd"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fsys := cpFSIn(t, dir, held)
+	s, rf, pf, err := readWanted(context.Background(), fsys, time.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var r *RefusedError
+	_, err = findCompanyBirth(fsys, s, rf, pf.cards, &history.State{})
+	if !errors.As(err, &r) || r.Reasons[0] != ReasonSetStands || !strings.Contains(err.Error(), "move that empty folder out of the bundle") {
+		t.Errorf("%v", err)
+	}
+}
+
 // The folder of a request is not made under the name of a delegation, and the answer is read only up to its limit.
 func TestCompanyRequestFolderIsItsOwn(t *testing.T) {
 	cardFS := map[string]string{"want/cards/root-a.yaml": "version: 1\nserial: \"101\"\nkind: root\napplications: [piv]\n"}
@@ -132,7 +214,13 @@ func TestCompanyHalfBornKeysAreDeletedFirst(t *testing.T) {
 		}
 	}
 	var r *RefusedError
-	if err := planCompanyHalfBorn(plan(), []personalstate.HalfBornSlot{slot("101", "83")}); !errors.As(err, &r) || r.Reasons[0] != ReasonBirthStopped {
-		t.Errorf("a slot of another row: %v", err)
+	err := planCompanyHalfBorn(plan(), []personalstate.HalfBornSlot{slot("101", "83")})
+	if !errors.As(err, &r) || r.Reasons[0] != ReasonBirthStopped {
+		t.Fatalf("a slot of another row: %v", err)
+	}
+	for _, want := range []string{"add a row that is missing in other_rows", "take out a row that was added to it"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("no %q in %v", want, err)
+		}
 	}
 }

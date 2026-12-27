@@ -27,6 +27,7 @@ import (
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/keystore/port"
 	"ritueel.id/ritueel/internal/openpgp"
+	"ritueel.id/ritueel/internal/pki"
 	"ritueel.id/ritueel/internal/wanted"
 )
 
@@ -300,8 +301,11 @@ func (b *Bundle) Birth(first, second string) *Ceremony {
 	for _, f := range out.Files {
 		add(f.Path, f.Data)
 	}
+	ends, err := pki.AddMonths(at, pki.RootValidityMonths)
+	b.check(err)
 	plan := &files.Plan{Version: 1, Ceremony: c.Folder, Command: files.CommandApply, TrustSequence: &c.Sequence,
 		LastRecordSHA256: last, Signatures: planned, CompanyBirth: &files.CompanyBirthPlan{
+			Name: in.Name, ReleaseAddress: in.Address, Test: in.Test, Ends: ends.Format(time.RFC3339),
 			Reasons: []string{files.ReasonCompromised, files.ReasonSuperseded},
 			Writes:  []string{"roots/*/root.json"}, OutsideFiles: []string{"*.removal.jws"},
 		}}
@@ -327,9 +331,14 @@ func (b *Bundle) Birth(first, second string) *Ceremony {
 		rec.Revocations = append(rec.Revocations, files.RevocationEntry{Label: l, Reason: files.ReasonRootRemoval, SHA256: root.RemovalSHA256})
 
 		slots := files.RootCardSlots(Row)
+		certificateName, err := pki.RootCommonName(in.Name, l, in.Test)
+		b.check(err)
+		userID, err := openpgp.UserID(in.Name, l, in.Address, in.Test)
+		b.check(err)
 		k := files.CompanyKeyPlan{Label: l, Card: cards[l], Serial: serials[l], Row: Row,
 			Slots:             files.CompanySlots{X509Root: slots[0], OpenPGPPrimary: slots[1]},
-			CertificateSerial: in.Serials[l].Text(16), Needs: files.NeedsOfCompanyKey(),
+			CertificateSerial: in.Serials[l].Text(16), Needs: files.NeedsOfCompanyKey(files.RootCardFirmware),
+			CertificateName: certificateName, UserID: userID, Rules: files.RulesOfCompanyKey(Row, !b.NoRecovery),
 			CardSteps: files.StepsOfCompanyKey(0, !b.NoRecovery)}
 		if !b.NoRecovery {
 			k.Slots.BackupRecovery = slots[3]

@@ -190,6 +190,10 @@ func companySerials(random io.Reader) ([2]string, error) {
 func companyDoc(f *Found, t time.Time, program buildinfo.Program, serials [2]string) *companyPlanDoc {
 	due := f.company
 	birth := due.plan
+	// An end that is no time of a certificate stays empty, and the reader of the plan refuses it.
+	if end, err := companyKeyEnd(t); err == nil {
+		birth.Ends = timeText(end)
+	}
 	birth.Keys = slices.Clone(due.plan.Keys)
 	for i := range birth.Keys {
 		birth.Keys[i].CertificateSerial = serials[i]
@@ -262,6 +266,9 @@ func (d *companyPlanDoc) check() (*PlanOut, error) {
 	if err := d.checkWanted(); err != nil {
 		return nil, err
 	}
+	if err := checkCompanySigned(b, t); err != nil {
+		return nil, err
+	}
 	sigs := companySignatures(b, d.TrustSequence, t)
 	writes, outside := companyWrites(b, d.TrustSequence)
 	switch {
@@ -294,6 +301,25 @@ func (d *companyPlanDoc) check() (*PlanOut, error) {
 		CompanySignatures: slices.Clone(d.Signatures),
 		Touches:           d.Touches,
 	}, nil
+}
+
+// checkCompanySigned judges what is shown of the signed texts and the end: each is what the signing makes of the name, the release address, the
+// label, the test mark and the ceremony time.
+func checkCompanySigned(b *files.CompanyBirthPlan, t time.Time) error {
+	end, err := companyKeyEnd(t)
+	if err != nil || b.Ends != timeText(end) {
+		return errors.New("company_birth.ends is not the end of a key born at the time of the ceremony")
+	}
+	for _, k := range b.Keys {
+		certificateName, userID, err := companyKeyNames(b.Name, b.ReleaseAddress, k.Label, b.Test)
+		if err != nil {
+			return fmt.Errorf("company_birth: %w", err)
+		}
+		if k.CertificateName != certificateName || k.UserID != userID {
+			return errors.New("company_birth.keys: certificate_name and user_id are not those of the name, the address, the label and the test mark")
+		}
+	}
+	return nil
 }
 
 // checkWanted judges the list of wanted files: ritueel.yaml, the two card files and two root files, in path order.
