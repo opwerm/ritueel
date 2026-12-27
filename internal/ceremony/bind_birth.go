@@ -144,7 +144,7 @@ func refuseKeyOfRequest(fsys fsx.FS, requests []string, d *wanted.Delegation, b 
 			continue
 		}
 		for _, old := range b.destroys {
-			if held[old.PublicKeySHA256] {
+			if held[old.PublicKeySHA256] != "" {
 				shown := jsonset.EscapeExact(name)
 				return refused(ReasonSlotOccupied, "the new key for the delegation %s would destroy the key of the request requests/%s, which is finished and can still be bound: name the delegation %s, or move requests/%s out of the bundle when its key is not wanted",
 					jsonset.EscapeExact(d.Name), shown, shown, shown)
@@ -244,10 +244,10 @@ func closedBirths(fsys fsx.FS, ceremony, place string) (planned bool, digests []
 }
 
 // boundKeys are the digests of the public keys, as a birth journal gives them, of the subkeys of a certificate that are on P-384: the only keys that a card
-// makes here.
-func boundKeys(cert []byte) (map[string]bool, error) {
+// makes here. Each digest has the fingerprint of its subkey.
+func boundKeys(cert []byte) (map[string]string, error) {
 	const tagSubkey = 14
-	out := map[string]bool{}
+	out := map[string]string{}
 	r := packet.NewOpaqueReader(bytes.NewReader(cert))
 	for {
 		p, err := r.Next()
@@ -275,7 +275,7 @@ func boundKeys(cert []byte) (map[string]bool, error) {
 		if err != nil {
 			return nil, err
 		}
-		out[files.Digest(der)] = true
+		out[files.Digest(der)] = sub.Fingerprint()
 	}
 }
 

@@ -1,6 +1,7 @@
 package personalstate
 
 import (
+	"bytes"
 	"fmt"
 	"slices"
 
@@ -18,6 +19,39 @@ type BoundFor struct {
 	// file cannot be read.
 	Card       bool
 	CardSerial string
+}
+
+// BornKeys reads the public keys that the completed ceremonies of the chain made, by their digests: the lines of each
+// birth journal that a completed record names. A key that no such journal holds was not made by a ceremony of this
+// bundle, whatever the wanted files say.
+func BornKeys(fsys fsx.FS, chain []history.CeremonyInfo) (map[string]bool, error) {
+	out := map[string]bool{}
+	for _, c := range chain {
+		rec, err := readChainRecord(fsys, c)
+		if err != nil {
+			return nil, err
+		}
+		if rec.Command != files.CommandApply || rec.Outcome != files.OutcomeCompleted || rec.BirthsSHA256 == "" {
+			continue
+		}
+		data, err := fsx.ReadFile(fsys, "history/"+c.Folder+"/"+files.BirthsFile)
+		if err != nil || files.Digest(data) != rec.BirthsSHA256 {
+			return nil, fault(StageFiles, err, "a journal of births is not the one that its record names")
+		}
+		for _, raw := range bytes.Split(data, []byte("\n")) {
+			if len(raw) == 0 {
+				continue
+			}
+			l, err := files.ReadBirthLine(raw)
+			if err != nil {
+				return nil, fault(StageFiles, err, "a journal of births cannot be read")
+			}
+			if l.Purpose != files.PurposeHalfBornDeleted {
+				out[l.PublicKeySHA256] = true
+			}
+		}
+	}
+	return out, nil
 }
 
 // BoundDelegations reads, from the completed records of the chain, which subkey was bound for which delegation, by the

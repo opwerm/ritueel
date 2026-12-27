@@ -45,6 +45,9 @@ const (
 	ReasonRenewalEncryptionOff = "encryption-not-wanted"
 	ReasonRenewalStandbyEnded  = "standby-ended"
 	ReasonRenewalNotRecorded   = "subkey-not-recorded"
+	// ReasonRenewalRequestNeeded is a signing or authentication subkey that no ceremony of the bundle made (record 0007,
+	// rule 19).
+	ReasonRenewalRequestNeeded = "request-needed"
 )
 
 // The key flags of the subkeys that are renewed (RFC 9580, section 5.2.3.29).
@@ -147,6 +150,21 @@ func planRenewal(found *Found, fsys fsx.FS, chain []history.CeremonyInfo, pf per
 	if err != nil {
 		return ownErr(err, "the certificate of the published key cannot be read again; nothing was written")
 	}
+	// the subkeys that a ceremony of this bundle made: only those are renewed with no new request
+	born, err := personalstate.BornKeys(fsys, chain)
+	if err != nil {
+		return err
+	}
+	held, err := boundKeys(p.OwnCertificate)
+	if err != nil {
+		return ownErr(err, "the subkeys of the published key cannot be read again; nothing was written")
+	}
+	made := map[string]bool{}
+	for digest, fingerprint := range held {
+		if born[digest] {
+			made[strings.ToLower(fingerprint)] = true
+		}
+	}
 	encryption := ""
 	if c := key.EncryptionOf(p).Current; c != nil {
 		encryption = c.Fingerprint
@@ -162,7 +180,7 @@ func planRenewal(found *Found, fsys fsx.FS, chain []history.CeremonyInfo, pf per
 			if s.Flags == renewFlagAuthenticate {
 				capability = "authenticate"
 			}
-			renewalDelegation(&thing, bound[s.Fingerprint], capability, key, pf)
+			renewalDelegation(&thing, bound[s.Fingerprint], capability, made[strings.ToLower(s.Fingerprint)], key, pf)
 		case s.Flags != 0 && s.Flags&^renewFlagEncrypt == 0:
 			if !strings.EqualFold(s.Fingerprint, encryption) {
 				continue // an encryption key that a newer one replaced ends as it is
@@ -270,8 +288,9 @@ func (r *dueRenewal) at4(t time.Time) (due, left []renewalThing, err error) {
 
 // renewalDelegation gives the binding of a subkey that signs or authenticates its delegation, or says why it is not
 // renewed. It judges as the history does (package history, renewing.delegation): a record bound the subkey for the
-// delegation, and no card that holds it was lost.
-func renewalDelegation(thing *renewalThing, records []personalstate.BoundFor, capability string, key *personalstate.State, pf personalFiles) {
+// delegation, and no card that holds it was lost. Further than the history, only a key that a ceremony made (made) is
+// renewed with no new request.
+func renewalDelegation(thing *renewalThing, records []personalstate.BoundFor, capability string, made bool, key *personalstate.State, pf personalFiles) {
 	if len(records) == 0 {
 		thing.object = leftOutDelegationPrefix + thing.key
 		thing.code, thing.why = ReasonRenewalNotRecorded, "no ceremony record says for which delegation the subkey was bound"
@@ -300,6 +319,10 @@ func renewalDelegation(thing *renewalThing, records []personalstate.BoundFor, ca
 	card, err := cardOf(pf.cards, d)
 	if d.Capability != capability || err != nil || serial != "" && card.SerialKey() != serial {
 		thing.code, thing.why = ReasonRenewalNotWanted, "the delegation now asks for another capability or card than the subkey was bound for"
+		return
+	}
+	if !made {
+		thing.code, thing.why = ReasonRenewalRequestNeeded, "the key was made elsewhere, and its maker has to send a new request; this version cannot take that request for a renewal yet"
 		return
 	}
 	thing.file = &d.File
