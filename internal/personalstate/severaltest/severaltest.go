@@ -9,6 +9,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/x509"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -67,6 +68,9 @@ type Bundle struct {
 	good, bad []byte // see [Renewal.Bad]
 	// newestSet is the folder of the newest trust set that a completed ceremony wrote.
 	newestSet string
+	// lastSubkey is the public key of the signing or authentication subkey that was bound last, as a birth journal
+	// gives it.
+	lastSubkey []byte
 
 	// EditRoot, when it is set, changes the root file of a born key before [Bundle.Birth] writes it. The record of the
 	// birth lists the revocations of the root files as they were before the change.
@@ -292,8 +296,33 @@ func (b *Bundle) BindCard(label, what, name string, card Card, born bool, at tim
 	if !b.NoRequests {
 		r.tweak = b.request(name, what, card, fp)
 	}
+	if born {
+		r.tweak = b.birthJournal(label, what, card, r.tweak)
+	}
 	b.run(r)
 	return fp
+}
+
+// birthJournal writes the birth journal of the subkey that was bound last, which a card made, and returns what names it
+// in the record, after before.
+func (b *Bundle) birthJournal(label, what string, card Card, before func(*files.Record)) func(*files.Record) {
+	b.t.Helper()
+	slot := "signature"
+	if what == "authenticate" {
+		slot = "authentication"
+	}
+	line, err := (&files.BirthLine{At: Born.UTC().Format(time.RFC3339), Label: label, Purpose: "openpgp-" + what,
+		Store: "openpgp-card", Place: card.Serial + "/" + slot, PublicKeySHA256: files.Digest(b.lastSubkey)}).Canonical()
+	journal := append(must(b, line, err), '\n')
+	return func(r *files.Record) {
+		if before != nil {
+			before(r)
+		}
+		if r.Outcome == files.OutcomeCompleted {
+			r.BirthsSHA256 = files.Digest(journal)
+			b.put("history/"+r.Ceremony+"/"+files.BirthsFile, journal)
+		}
+	}
 }
 
 // request writes the two files of a request and returns what puts its entry in the record of the binding. The entry is
@@ -433,6 +462,8 @@ func (b *Bundle) bound(label, what string, at time.Time) ([]byte, string) {
 	} else {
 		s, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 		s = must(b, s, err)
+		der, err := x509.MarshalPKIXPublicKey(&s.PublicKey)
+		b.lastSubkey = must(b, der, err)
 		sub, err := openpgp.NewSubkey(&s.PublicKey, at)
 		sub = must(b, sub, err)
 		primary, err := openpgp.AdoptedPrimaryKey(key)

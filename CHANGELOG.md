@@ -13,6 +13,8 @@ This file is written by hand, for the person who uses a release. It is not a lis
 
 ## Unreleased
 
+- `apply --plan-only` now plans the renewal of your published key on a root card when it is due (from 4 months before an end) and nothing else is left to apply: the plan names what is signed again, with the old and new ends and the touches. No command runs a renewal yet; `apply` does your other changes as before, and stops with `renewal-run-not-supported` when the renewal is all that is left. A subkey that was made elsewhere is left out of the plan (`request-needed`).
+
 ## 0.1.0 - 2026-12-28
 
 The first version. It is an unsigned pre-release, it is early, and nobody outside the project has reviewed it. ritueel runs key ceremonies on your own computer: it shows a plan, you confirm it, and it writes a record of what it did into a folder that you keep, the bundle. Commands, output and flags may still change.
