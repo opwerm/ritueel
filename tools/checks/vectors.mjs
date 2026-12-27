@@ -4,8 +4,9 @@
 // git, say) fails every case that names it, and a file nobody names is one nobody tests.
 //
 // A manifest with the member `root_list` is a root list set (docs/reference/root-list.md), one with
-// `ssh_ca_keys` an SSH CA key list set (docs/reference/ssh-ca-key-list.md) and one with `crl` a CRL set
-// (docs/reference/crl.md), each with its own rules, listed at checkRootList, checkSshCaKeys and checkCrl
+// `ssh_ca_keys` an SSH CA key list set (docs/reference/ssh-ca-key-list.md), one with `crl` a CRL set
+// (docs/reference/crl.md) and one with `recovery_paper` a recovery paper set (docs/reference/recovery-paper.md),
+// each with its own rules, listed at checkRootList, checkSshCaKeys, checkCrl and checkRecoveryPaper
 // below. For every other tracked testdata/<set>/v<N>/manifest.json, a hand-off set
 // (docs/reference/hand-off-contract.md):
 //   - every file it names (in `pinned`, in each case's `files` and `kms_stub`, in each response's
@@ -68,6 +69,8 @@ for (const mpath of manifests) {
     checkSshCaKeys(mpath, m, read, need);
   } else if (m.crl !== undefined) {
     checkCrl(mpath, m, read, need);
+  } else if (m.recovery_paper !== undefined) {
+    checkRecoveryPaper(mpath, m);
   } else {
     for (const p of paths(m.pinned ?? {})) need(p, 'pinned');
     const ids = new Set();
@@ -114,6 +117,44 @@ for (const mpath of manifests) {
   }
 }
 r.finish(manifests.length && files, 'vector files');
+
+// A recovery paper set (docs/reference/recovery-paper.md), written here a second time from that page:
+//   - each paper's `lines` are the eight lines of its `seed`;
+//   - each line case is accepted with its `bytes` or refused with its `reason`, as `number` and `typed` give;
+//   - ids are unique, and there is at least one paper, one accepted line and one refused line.
+function checkRecoveryPaper(mpath, m) {
+  const alphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+  const check = (number, data) => sha(Buffer.concat([Buffer.from('ritueel recovery paper v1'), Buffer.from([number]), data]));
+  const digits = (v, n) => Array.from({ length: n }, (_, i) => alphabet[Number((v >> BigInt(5 * (n - 1 - i))) & 31n)]).join('');
+  const write = (number, data) => (digits(data.readBigUInt64BE(), 13) + digits(BigInt(`0x${check(number, data).slice(0, 4)}`) >> 1n, 3)).match(/.{4}/g).join(' ');
+  const read = (number, typed) => {
+    const chars = [...typed].filter((c) => c !== ' ' && c !== '-')
+      .map((c) => (/^[a-z]$/.test(c) ? c.toUpperCase() : c)).map((c) => ({ O: '0', I: '1', L: '1' })[c] ?? c);
+    if (chars.some((c) => !alphabet.includes(c))) return { reason: 'character' };
+    if (chars.length !== 16) return { reason: 'length' };
+    if (alphabet.indexOf(chars[0]) > 15) return { reason: 'character' };
+    const data = Buffer.alloc(8);
+    data.writeBigUInt64BE(chars.slice(0, 13).reduce((v, c) => (v << 5n) | BigInt(alphabet.indexOf(c)), 0n));
+    return write(number, data).replaceAll(' ', '') === chars.join('') ? { bytes: data.toString('hex') } : { reason: 'check-digits' };
+  };
+  const ids = new Set();
+  for (const c of [...(m.papers ?? []), ...(m.lines ?? [])]) {
+    if (ids.has(c.id)) E(`${mpath}: id ${c.id} is used twice`);
+    ids.add(c.id);
+  }
+  for (const p of m.papers ?? []) {
+    const seed = Buffer.from(p.seed, 'hex');
+    if (seed.length !== 64) { E(`${mpath}: paper ${p.id}: the seed has ${seed.length} bytes`); continue; }
+    const lines = Array.from({ length: 8 }, (_, i) => write(i + 1, seed.subarray(8 * i, 8 * i + 8)));
+    if (lines.join('\n') !== (p.lines ?? []).join('\n')) E(`${mpath}: paper ${p.id}: lines are not the lines of the seed`);
+  }
+  for (const c of m.lines ?? []) {
+    const got = read(c.number, c.typed);
+    const want = c.expect === 'accept' ? { bytes: c.bytes } : { reason: c.reason };
+    if (got.bytes !== want.bytes || got.reason !== want.reason) E(`${mpath}: line ${c.id}: the line gives ${got.bytes ?? got.reason}, not what the case expects`);
+  }
+  if (!(m.papers ?? []).length || !['accept', 'refuse'].every((e) => (m.lines ?? []).some((c) => c.expect === e))) E(`${mpath}: no paper, or not both accepted and refused lines`);
+}
 
 // A floor answer: the certificate alone. The anchors are the CA certificates the operator installed.
 function checkFloor(mpath, m, s, read, reqFiles) {

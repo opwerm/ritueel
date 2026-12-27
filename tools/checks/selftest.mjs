@@ -429,6 +429,15 @@ expect('a page of sluis.id is not looked up here', 'shared-terms', termsShape('h
 expect('a schema that is not 1', 'shared-terms', termsShape('schema: 1', 'schema: 2'), 'fail', { has: ['schema must be 1'] });
 expect('a line the reader does not know', 'shared-terms', termsShape(TERM_FIRST, `${TERM_FIRST}    definition: [a, b]\n`), 'fail', { has: ['double-quoted strings only'] });
 
+// ---- recovery paper vectors: the committed manifest, broken one way at a time
+const rp = readFileSync(join(repo, 'testdata', 'recovery-paper', 'v1', 'manifest.json'), 'utf8');
+// another set with files comes along: the sweep needs one
+const rpSet = (edit = (t) => t) => ({ ...vec(), 'testdata/paper/v1/manifest.json': edit(rp) });
+expect('a recovery paper set that matches its manifest', 'vectors', rpSet(), 'pass', { has: ['vector files, no errors'] });
+expect('a recovery paper line that is not of its seed', 'vectors', rpSet((t) => t.replace('"0G28 A1C6 0T3G FE5B"', '"0G28 A1C6 0T3G FE5C"')), 'fail', { has: ['paper counting: lines are not the lines of the seed'] });
+expect('a recovery paper case that expects other bytes', 'vectors', rpSet((t) => t.replace('"bytes": "0001020304050607"', '"bytes": "0001020304050608"')), 'fail', { has: ['line as-written: the line gives 0001020304050607'] });
+expect('a recovery paper case with the wrong reason', 'vectors', rpSet((t) => t.replace('"reason": "length"', '"reason": "character"')), 'fail', { has: ['line one-character-short: the line gives length'] });
+
 rmSync(scratch, { recursive: true, force: true });
 if (failures) {
   console.error(`selftest: ${failures} of ${cases} cases failed`);
