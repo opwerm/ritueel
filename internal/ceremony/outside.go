@@ -31,6 +31,8 @@ type outsideFolder struct {
 	name *regexp.Regexp
 	// files is the number of files that the run writes.
 	files int
+	// kept is the name of one further file that the run writes and that an earlier run may have left, or "".
+	kept string
 	// writer and path are the folder, as it was judged.
 	writer *fsx.Writer
 	path   string
@@ -75,6 +77,9 @@ func (o *outsideFolder) open(dir, bundleDir string) error {
 	// The names of this birth hold fingerprints that no one knows yet, so any revocation file is refused.
 	if slices.ContainsFunc(ents, func(e fs.DirEntry) bool { return o.name.MatchString(e.Name()) }) {
 		return refuse(ReasonRevocationExists, "the revocation folder holds a revocation file already: give an empty folder; a revocation file is never written over")
+	}
+	if o.kept != "" && slices.ContainsFunc(ents, func(e fs.DirEntry) bool { return strings.EqualFold(e.Name(), o.kept) }) {
+		return refuse(ReasonRevocationExists, "the revocation folder holds "+o.kept+" already, of an earlier run: give an empty folder; that file is never written over")
 	}
 	return o.probe()
 }

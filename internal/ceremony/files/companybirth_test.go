@@ -314,7 +314,8 @@ func companyRecordDoc() map[string]any {
 	set := "trust/1-0a1b2c3d/"
 	m["artifacts"] = []any{ref("roots/A/recovery-pair.json", '9'), ref("roots/A/recovery.pub.pem", '5'), ref("roots/A/root.json", '6'),
 		ref("roots/B/recovery-pair.json", '0'), ref("roots/B/recovery.pub.pem", '7'), ref("roots/B/root.json", '8'),
-		ref(set+"ca-bundle.pem", '1'), ref(set+"keyring.gpg", '2'), ref(set+"root-list.json", '3'), ref(set+"root-list.jws", '4')}
+		ref(set+"ca-bundle.pem", '1'), ref(set+"keyring.gpg", '2'), ref(set+"root-list.json", '3'), ref(set+"root-list.jws", '4'),
+		ref(files.SoftwarePairPath("A"), 'c')}
 	var revoked []any
 	for i, label := range []string{"A", "B"} {
 		for j, reason := range []string{"root-removal", "compromised", "superseded"} {
@@ -324,6 +325,19 @@ func companyRecordDoc() map[string]any {
 	m["revocations"] = revoked
 	m["trust_sequence"], m["births_sha256"], m["signatures_sha256"] = 1, dg('a'), dg('b')
 	return m
+}
+
+// The run writes the public halves of the pair in software under the first label, and only with recovery keys.
+func TestTheRootFilesOfAPairInSoftware(t *testing.T) {
+	slots := files.CompanySlots{X509Root: "86", OpenPGPPrimary: "87", BackupRecovery: "89"}
+	b := &files.CompanyBirthPlan{Keys: []files.CompanyKeyPlan{{Label: "A", Slots: slots}, {Label: "B", Slots: slots}}}
+	if !b.RootFile("roots/A/recovery-software-pair.json") || b.RootFile("roots/B/recovery-software-pair.json") {
+		t.Error("the pair in software belongs under the first label only")
+	}
+	b.Keys[0].Slots.BackupRecovery, b.Keys[1].Slots.BackupRecovery = "", ""
+	if b.RootFile("roots/A/recovery-software-pair.json") {
+		t.Error("a birth without recovery keys writes no pair in software")
+	}
 }
 
 func TestTheRecordOfACompanyBirth(t *testing.T) {
@@ -358,6 +372,10 @@ func TestTheRecordOfACompanyBirth(t *testing.T) {
 		"a recovery file of one":         {set("artifacts", artifacts[2:]), "recovery file of one"},
 		"pairs without public files":     {set("artifacts", slices.Delete(slices.Delete(slices.Clone(artifacts), 4, 5), 1, 2)), "without the other"},
 		"a public file without its pair": {set("artifacts", artifacts[1:]), "without the other"},
+		"no pair in software":            {set("artifacts", artifacts[:10]), "pair in software"},
+		"a pair under the wrong label":   {set("artifacts", append(slices.Clone(artifacts[:10]), ref(files.SoftwarePairPath("B"), 'c'))), "pair in software"},
+		"a pair under both labels":       {set("artifacts", append(slices.Clone(artifacts), ref(files.SoftwarePairPath("B"), 'c'))), "pair in software"},
+		"a pair in software, no keys":    {set("artifacts", append(slices.Clone(artifacts[2:3]), append(slices.Clone(artifacts[5:6]), artifacts[6:]...)...)), "pair in software"},
 		"no trust sequence":              {without("trust_sequence"), "trust_sequence"},
 		"no digest of the births":        {without("births_sha256"), "births_sha256"},
 		"no digest of the signatures":    {without("signatures_sha256"), "signatures_sha256"},

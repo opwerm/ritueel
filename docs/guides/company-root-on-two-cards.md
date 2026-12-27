@@ -7,7 +7,7 @@ sidebar:
 
 *Built, and switched off in releases: no release has this yet. It stays off until it was rehearsed on real cards. A run of the tests walks every step on simulated cards.*
 
-At the end a company has two root keys, `A` and `B`, each on its own card. Each has an X.509 root certificate, an OpenPGP primary key and, with recovery keys, a backup recovery key. One root list names both. You also have revocation files outside the bundle and two paper copies of each recovery key. The formats are in [Ceremony records](../reference/ceremony-record.md#the-plan-of-the-birth-of-a-companys-root).
+At the end a company has two root keys, `A` and `B`, each on its own card. Each has an X.509 root certificate, an OpenPGP primary key and, with recovery keys, a backup recovery key. One root list names both. You also have revocation files outside the bundle and two paper copies of each recovery key. With recovery keys, a third recovery pair is made in software, in one file outside the bundle. The formats are in [Ceremony records](../reference/ceremony-record.md#the-plan-of-the-birth-of-a-companys-root).
 
 Read the whole page before you start. A run that stops is not resumed.
 
@@ -22,6 +22,7 @@ Read the whole page before you start. A run that stops is not resumed.
 - **Two other places for the revocation files**, not with a card: for example a password manager and a USB stick that is kept elsewhere.
 - **An empty folder outside the bundle, on a USB stick.** Call it `REV`. It must not be inside the bundle or its repository.
 - New passphrases, written down apart from the bundle.
+- **A passphrase for the file of the pair in software**, used for nothing else. You write it on paper. The file may lie in a password manager, and the passphrase is never stored there.
 
 `DIR` is the company bundle. `PERSON` is the personal bundle. Run one command at a time.
 
@@ -59,12 +60,13 @@ Nothing that you type at a question is shown, but for the lines of a paper.
 1. The first eight characters of the plan digest.
 2. The hand-over passphrase of the answer for `root-a`, then for `root-b`.
 3. A new passphrase for the sealed file of `root-a` in this bundle, twice, then for `root-b`. It is not a hand-over passphrase.
-4. For `root-a`: touch the card when it blinks, to check its management key, then type its PIN. With one reader, swap to `root-b` and press Enter. For `root-b`: the same touch, then its PIN.
-5. After a stopped birth only: the word `delete` for the keys that it left.
-6. **The papers**, one key after the other, on a screen of their own. Press Enter and the paper is shown. Write its head and its eight lines on both sheets. Press Enter: it is not shown again. Then type the eight lines of the first sheet, and of the second. Type `new` to throw a paper away and get another.
-7. The keys are made, those of `B` first, then those of `A`. Touch the card each time it blinks.
-8. The fingerprints of every new key. Compare them with what the screen showed above, and type `yes`. Nothing is signed before that.
-9. The signatures of `A`, then those of `B`. Touch each time.
+4. With recovery keys, a passphrase for the file of the pair in software, twice. It is none of the passphrases above.
+5. For `root-a`: touch the card when it blinks, to check its management key, then type its PIN. With one reader, swap to `root-b` and press Enter. For `root-b`: the same touch, then its PIN.
+6. After a stopped birth only: the word `delete` for the keys that it left.
+7. **The papers**, one key after the other, on a screen of their own. Press Enter and the paper is shown. Write its head and its eight lines on both sheets. Press Enter: it is not shown again. Then type the eight lines of the first sheet, and of the second. Type `new` to throw a paper away and get another.
+8. The keys are made, those of `B` first, then those of `A`. Touch the card each time it blinks.
+9. The fingerprints of every new key. Compare them with what the screen showed above, and type `yes`. Nothing is signed before that.
+10. The signatures of `A`, then those of `B`. Touch each time.
 
 With one reader there are three swaps, and the screen names the card each time.
 
@@ -89,9 +91,10 @@ The run publishes nothing.
 ## What to do at once
 
 1. `REV` on its stick is the first copy of the revocation files. Make a second one in the other place. Check both copies with `sha256sum` against the lines that the run printed. Do not open them with `gpg --import`: that marks a key as revoked in your own keyring.
-2. Take one card and one paper copy of each key to each of the two places. Keep `REV` and its copy away from both.
-3. Delete the two `.age` answer files in `DIR/requests/`.
-4. Commit the bundle and back it up.
+2. With recovery keys, move `recovery-software.age` out of `REV` to where you keep it, for example a password manager. Check the copy with `sha256sum` against the line that the run printed for it, which `transcript.txt` holds too. Do not keep the file only inside a backup that this pair opens.
+3. Take one card and one paper copy of each key to each of the two places. Keep `REV` and its copy away from both.
+4. Delete the two `.age` answer files in `DIR/requests/`.
+5. Commit the bundle and back it up.
 
 ## What to keep, and where
 
@@ -100,6 +103,8 @@ The run publishes nothing.
 | The two cards | one in each place | One loss must not take both keys. |
 | Paper copies of the recovery keys | one of each key in each place | A recovery key is its card **and** its paper. No attestation covers the paper half. |
 | Revocation files and removal authorisations | two copies, apart from the cards and the bundle | They end a key. Whoever has one can end a key, but cannot sign with it. |
+| `recovery-software.age`, the pair in software | for example a password manager, apart from the cards | It opens a backup alone, so it needs no card and no paper. |
+| Its passphrase | on paper, never in the password manager that holds the file | Whoever has both can read every backup. |
 | Card PINs and sealed passphrases | written down, apart from the bundle and the cards | Without them a card cannot be used. |
 | The bundle | its git repository and a backup | It holds the certificates, the sealed files and the history. |
 
@@ -108,6 +113,7 @@ The run publishes nothing.
 A birth is never resumed. Do not publish anything from a run that stopped.
 
 1. Destroy the sheets of that run, if a paper was shown. They open nothing.
+   Delete `recovery-software.age`, if the run wrote it: it opens nothing, and the next birth makes a new pair.
 2. Unplug the cards. If the run left an attempt, run `ritueel --dir DIR close NAME --reason "<why>"`. The error and `apply --plan-only` name it. Commit.
 3. Run `ritueel --dir DIR apply --plan-only`, then `apply` again with a new empty folder. The same answers serve. The plan names the keys that the stopped run left on the cards, and deletes them when you type `delete`.
 

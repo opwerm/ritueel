@@ -320,6 +320,9 @@ func (ck *checker) companyBirths(folder string, p *files.Plan, rec *files.Record
 			bad("the recovery file of %s is not the key that the journal of births names", r.Label)
 		}
 	}
+	if err := ck.softwarePairRecord(rec, p.CompanyBirth.SoftwarePairPath(), bad); err != nil {
+		return err
+	}
 	if len(digests) != born || len(lines) != born+proven {
 		bad("its journal of births does not hold exactly the lines of the keys of the plan")
 	}
@@ -374,6 +377,23 @@ func (ck *checker) companyPair(rec *files.Record, r *files.RootJSON, digest stri
 	}
 	if spki == nil || spkiDigest(spki) != digest {
 		bad("the attestation of the recovery key of %s is not of the key of its pair", r.Label)
+	}
+	return nil
+}
+
+// softwarePairRecord holds the public halves of the pair in software, when the record lists them, to their form. Both
+// private halves are in the file outside the bundle, so no key of the bundle is compared with them.
+func (ck *checker) softwarePairRecord(rec *files.Record, path string, bad func(string, ...any)) error {
+	n := slices.IndexFunc(rec.Artifacts, func(a files.FileRef) bool { return a.Path == path })
+	if n < 0 {
+		return nil // the reader of records holds it to the recovery files
+	}
+	data, err := ck.listedBytes(rec.Artifacts[n])
+	if err != nil || data == nil {
+		return err
+	}
+	if _, err := recoverypair.ParsePair(data); err != nil {
+		bad("%s cannot be read: %s", path, err)
 	}
 	return nil
 }

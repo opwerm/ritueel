@@ -130,6 +130,9 @@ func companyWrites(b *files.CompanyBirthPlan, sequence int64) (writes, outside [
 		writes = append(writes, dir+"attestation/card.pem", dir+"attestation/result.json")
 		if k.Slots.BackupRecovery != "" {
 			writes = append(writes, recoveryPath(k.Label), files.RecoveryPairPath(k.Label))
+			if k.Label == b.Keys[0].Label {
+				writes = append(writes, b.SoftwarePairPath())
+			}
 		}
 	}
 	for _, k := range b.Keys {
@@ -142,6 +145,9 @@ func companyWrites(b *files.CompanyBirthPlan, sequence int64) (writes, outside [
 		if s.Kind == kindRootRemoval || s.Kind == kindPrimaryRevocation {
 			outside = append(outside, s.File)
 		}
+	}
+	if companyRecovery(b) {
+		outside = append(outside, files.SoftwarePairFile)
 	}
 	return writes, outside
 }

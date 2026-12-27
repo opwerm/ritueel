@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"ritueel.id/ritueel/internal/keystore/port"
+	"ritueel.id/ritueel/internal/recoverypair"
 )
 
 // CaptureCompanyBundle keeps the run that puts its bundle together. refusals changes one thing of what that run holds at a time, puts the bundle
@@ -45,4 +46,11 @@ func CaptureCompanyBundle() (refusals func() map[string]error, restore func()) {
 		return out
 	}
 	return refusals, func() { companyBundled = old }
+}
+
+// SetOpenSoftware replaces the call that opens the file of the pair in software after its write.
+func SetOpenSoftware(open func(pass, file []byte, record recoverypair.Pair) (*recoverypair.Software, error)) (restore func()) {
+	old := openSoftware
+	openSoftware = open
+	return func() { openSoftware = old }
 }

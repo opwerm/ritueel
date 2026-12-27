@@ -83,6 +83,11 @@ type companyRun struct {
 	seeds map[string][]byte
 	shown bool
 
+	// soft is the pair in software of a birth with backup recovery keys, and softState what the run knows of its file:
+	// notWritten, writeTried or written.
+	soft      *softwarePair
+	softState int
+
 	doomed *CompanyDoomed
 	keys   *CompanyKeysMade
 	made   *CompanyMade
@@ -180,6 +185,10 @@ func (s *companyRun) prepare() error {
 	}
 	// each key has two revocation files and one removal authorisation
 	s.outside = outsideFolder{name: companyOutsideName, files: 3 * len(s.birth.Keys)}
+	if companyRecovery(s.birth) {
+		s.outside.files++
+		s.outside.kept = files.SoftwarePairFile
+	}
 	if err := s.outside.open(s.input.RevocationDir, s.in.BundleDir); err != nil {
 		return err
 	}
@@ -322,6 +331,9 @@ func (s *companyRun) attemptAndBear() (*Done, error) {
 		return nil, s.stopCompany(StepRevocationFiles, err)
 	}
 	s.console.Err("wrote: the revocation files and the removal authorisations, into the folder outside the bundle")
+	if err := s.writeSoftwarePair(); err != nil {
+		return nil, s.stopCompany(StepSoftwarePair, err)
+	}
 	if err := s.closeCompanyJournals(); err != nil {
 		return nil, s.stopCompany(StepJournals, err)
 	}
@@ -679,6 +691,9 @@ func (s *companyRun) bundleFiles() ([]CompanyFile, companyArtifacts, error) {
 		}
 		bundle = append(bundle, attestation...)
 	}
+	if s.soft != nil {
+		bundle = append(bundle, CompanyFile{Path: s.birth.SoftwarePairPath(), Data: slices.Clone(s.soft.record)})
+	}
 	slices.SortFunc(bundle, func(a, b CompanyFile) int { return strings.Compare(a.Path, b.Path) })
 	var refs []files.FileRef
 	for _, f := range bundle {
@@ -871,6 +886,9 @@ func (s *companyRun) printOutsideDigests() {
 	for _, f := range s.made.Outside {
 		s.console.Err("  %s  %s", digestHex(f.Data), f.Path)
 	}
+	if s.softState == written {
+		s.console.Err("  %s  %s", digestHex(s.soft.sealed), files.SoftwarePairFile)
+	}
 }
 
 // writeRecord writes the ceremony record, last.
@@ -962,6 +980,8 @@ func (s *companyRun) summary(done *Done, rep *history.Report) {
 	s.console.Err("make a second copy of the folder outside the bundle now, and keep the two copies apart, and apart from the cards")
 	if companyRecovery(s.birth) {
 		s.console.Err("take one copy of each paper to each of the two places where the cards are kept")
+		s.console.Err("%s is the backup recovery pair in software: keep it as the guide says, and its passphrase on paper, "+
+			"never in the password manager that holds the file", files.SoftwarePairFile)
 		s.console.Err("%s: %s", "a backup recovery key is its card and its paper", mlkemNote)
 	}
 	s.console.Err("check both copies with sha256sum against these lines, which transcript.txt of this ceremony holds too")

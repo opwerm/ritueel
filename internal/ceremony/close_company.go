@@ -51,6 +51,9 @@ func standingCompany(fsys fsx.FS, st *history.State, rep *history.Report, plan *
 	if err := refuseOutsideFiles(fsys, left.files); err != nil {
 		return nil, err
 	}
+	if err := refuseOtherPair(fsys, b, left.files); err != nil {
+		return nil, err
+	}
 	out := &companyLeft{left: left}
 	for _, k := range b.Keys {
 		sealed, err := standingSealedCard(fsys, rep, k.Card, nil)
@@ -269,8 +272,13 @@ func (f *closeFacts) companyOutsideLines(all bool, born map[string]string) []str
 			lines = append(lines, "  "+esc(prints[k.Label])+"."+esc(r)+".asc")
 		}
 	}
-	return append(lines, "never publish them and never import them with gpg",
+	lines = append(lines, "never publish them and never import them with gpg",
 		"keep them while these keys are on their cards; after the keys are deleted the files are worthless and may be thrown away")
+	if companyRecovery(f.plan.CompanyBirth) {
+		lines = append(lines, "the folder may also hold "+files.SoftwarePairFile+", the backup recovery pair in software of this run: "+
+			files.SoftwarePairFile+" opens nothing, delete it")
+	}
+	return lines
 }
 
 // companyWayOn says what the next apply does after the close of a company's birth.

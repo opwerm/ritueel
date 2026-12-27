@@ -18,6 +18,9 @@ const (
 	companySealedNew     = "A new passphrase for the sealed file of the root card %s in this bundle (it is not shown).\n" +
 		"It must not be a hand-over passphrase. At least %d characters: "
 	companySealedAgain = "The same passphrase again (it is not shown): "
+	companySoftware    = "A new passphrase for the file of the backup recovery pair in software (it is not shown).\n" +
+		"The file goes to the folder of --revocation-dir. Write this passphrase on paper, never in the password manager that holds the file.\n" +
+		"It must differ from every other passphrase of this run. At least %d characters: "
 	companySwapHeld    = "Take out the root card %s, serial %s, and put in the root card %s, serial %s.\n"
 	companySwapNone    = "Put in the root card %s, serial %s.\n"
 	companySwapDone    = "Press Enter when it is done: "
@@ -42,6 +45,11 @@ func (s *Source) CompanyHandOverPassphrase(ctx context.Context, card, serial, pa
 // CompanyNewPassphrase asks twice for the passphrase of the new sealed file of a root card.
 func (s *Source) CompanyNewPassphrase(ctx context.Context, card string) ([]byte, error) {
 	return s.sealedTwice(ctx, fmt.Sprintf(companySealedNew, card, software.MinPassphraseChars), companySealedAgain)
+}
+
+// CompanySoftwarePassphrase asks twice for the passphrase of the file of the backup recovery pair in software.
+func (s *Source) CompanySoftwarePassphrase(ctx context.Context) ([]byte, error) {
+	return s.sealedTwice(ctx, fmt.Sprintf(companySoftware, software.MinPassphraseChars), companySealedAgain)
 }
 
 // CompanySwap says which card to take out and which to put in, and returns after Enter. held is empty when no card of the birth was found. What

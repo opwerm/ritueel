@@ -671,6 +671,7 @@ have ready:
   two sheets of paper for each recovery key and a pen, and about 10 minutes for each key: you write each paper by hand, two copies, and type both back
   a place for each copy: one copy of each paper goes to each of the two places where the cards are kept
   a new passphrase for the sealed file of each card: one may serve both cards, and it is not a hand-over passphrase
+  a passphrase for the file of the backup recovery pair in software, not used elsewhere in this run: write it on paper, never in the password manager that holds the file
   an empty folder outside the bundle for --revocation-dir
 the factory PIN is never sent; the answer files are deleted by hand after the birth
 key A: card root-a, serial 101, row 3
@@ -724,6 +725,7 @@ writes into the bundle:
   roots/A/attestation/result.json
   roots/A/recovery.pub.pem
   roots/A/recovery-pair.json
+  roots/A/recovery-software-pair.json
   roots/B/root.json
   roots/B/attestation/slot-86.pem
   roots/B/attestation/slot-87.pem
@@ -745,6 +747,8 @@ writes these files to the folder outside the bundle, and to no other place:
   <fingerprint of B>.compromised.asc
   <fingerprint of B>.superseded.asc
   <pin of B>.removal.jws
+  recovery-software.age
+  recovery-software.age is the backup recovery pair in software: keep it as the guide says, apart from its passphrase; the two lines below are of the other files
   keep two copies, apart from the cards; they cannot sign, and whoever has one can end a key
   if they are lost and a card or its PIN is lost too, you cannot revoke that key, nor take it out of the root list without its own signature
 leaves out requests/acme: a change of the root keys runs alone (record 0007, rule 9)

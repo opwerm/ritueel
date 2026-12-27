@@ -23,7 +23,7 @@ func (s *companyRun) stopCompany(step string, err error) error {
 	}
 	s.probeCompany()
 	parts := []string{fmt.Sprintf("the ceremony history/%s stopped at %s: %s", jsonset.EscapeExact(s.plan.Name), step, causeText(err)),
-		s.cardWords(), s.diskWords(), s.outsideWords(), "nothing is published", "nothing was retried: delete nothing by hand", s.nextWords()}
+		s.cardWords(), s.diskWords(), s.outsideWords(), s.softwareWords(), "nothing is published", "nothing was retried: delete nothing by hand", s.nextWords()}
 	if s.shown && s.record != written {
 		parts = append(parts, sheetsWords)
 	}

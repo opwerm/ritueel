@@ -108,6 +108,10 @@ func (p companyPrompts) NewPassphrase(ctx context.Context, card string) ([]byte,
 	return p.src.CompanyNewPassphrase(ctx, jsonset.EscapeExact(card))
 }
 
+func (p companyPrompts) SoftwarePassphrase(ctx context.Context) ([]byte, error) {
+	return p.src.CompanySoftwarePassphrase(ctx)
+}
+
 func (p companyPrompts) PIN(ctx context.Context, card, serial string) ([]byte, error) {
 	return p.src.BirthPIN(ctx, jsonset.EscapeExact(card), jsonset.EscapeExact(serial))
 }

@@ -48,6 +48,9 @@ type CompanyPrepPrompts interface {
 	HandOverPassphrase(ctx context.Context, path string, again bool) ([]byte, error)
 	// NewPassphrase asks for the passphrase of the new sealed file of the card, typed twice.
 	NewPassphrase(ctx context.Context, card string) ([]byte, error)
+	// SoftwarePassphrase asks for the passphrase of the file of the backup recovery pair in software, typed twice. It
+	// is asked in a birth with backup recovery keys only.
+	SoftwarePassphrase(ctx context.Context) ([]byte, error)
 	// PIN asks for the PIN of the root card.
 	PIN(ctx context.Context, card, serial string) ([]byte, error)
 	// SwapCard asks to take out one card and to put in another, and returns when the person says that it is done.
@@ -103,7 +106,9 @@ type companyPrep struct {
 	handOver    [2][]byte
 	// passphrases open the new sealed files.
 	passphrases [2][]byte
-	proofs      [2]*companyProof
+	// softPass closes the file of the pair in software.
+	softPass []byte
+	proofs   [2]*companyProof
 	// sealed are the files of the sealing that stand or may stand, in the order of the writes.
 	sealed []companySealed
 	// begun is true from the first call that makes the keys.
@@ -162,6 +167,7 @@ func checkCompanyNeeds(n files.CompanyKeyNeeds) error {
 
 // release wipes every secret of the start of the run. It is safe on a run that holds only some of them.
 func (s *companyPrep) release() {
+	clear(s.softPass)
 	for i := range s.answers {
 		s.answers[i].Wipe()
 		clear(s.handOver[i])
@@ -173,7 +179,8 @@ func (s *companyPrep) release() {
 	}
 }
 
-// openAnswers opens both answers in memory, each with its hand-over passphrase, and asks for the passphrase of the new sealed file of each card.
+// openAnswers opens both answers in memory, each with its hand-over passphrase, and asks for the passphrase of the new sealed file of each card
+// and, in a birth with backup recovery keys, for that of the pair in software.
 func (s *companyPrep) openAnswers() error {
 	for i := range s.birth.Keys {
 		if err := s.openAnswer(i); err != nil {
@@ -194,6 +201,11 @@ func (s *companyPrep) openAnswers() error {
 			return err
 		}
 		s.passphrases[i] = pass
+	}
+	if companyRecovery(s.birth) {
+		if err := s.softwarePassphrase(); err != nil {
+			return err
+		}
 	}
 	for _, h := range s.handOver {
 		clear(h)

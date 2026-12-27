@@ -300,12 +300,17 @@ func TestAChangedCompanyBirthIsFound(t *testing.T) {
 		"a pair of another version": {func(b *companytest.Bundle, c *companytest.Ceremony) {
 			coEdit(b, "roots/A/recovery-pair.json", `"version":1`, `"version":2`)
 		}, "the recovery-pair.json of A cannot be read"},
+		"no pair in software": {drop("roots/A/recovery-software-pair.json"), "the pair in software"},
+		"a pair in software that does not read": {func(b *companytest.Bundle, c *companytest.Ceremony) {
+			coEdit(b, "roots/A/recovery-software-pair.json", `"version":1`, `"version":2`)
+		}, "roots/A/recovery-software-pair.json cannot be read"},
 		"the attestation of another key": {func(b *companytest.Bundle, _ *companytest.Ceremony) {
 			b.Files["roots/A/attestation/slot-89.pem"] = b.Files["roots/B/attestation/slot-89.pem"]
 		}, "the attestation of the recovery key of A is not of the key of its pair"},
 		"no recovery files though planned": {func(b *companytest.Bundle, c *companytest.Ceremony) {
 			coDrop(b, c, "recovery.pub.pem")
 			coDrop(b, c, "recovery-pair.json")
+			coDrop(b, c, "recovery-software-pair.json")
 			coDrop(b, c, "slot-89.pem")
 			coLines(b, c, func(l string) bool { return !strings.Contains(l, "recovery") })
 		}, "does not say that the recovery key of A was made and then proven"},
