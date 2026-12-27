@@ -15,7 +15,7 @@ import (
 
 // Input is what NewDraft needs. Nothing in it is read from the clock, a file or the environment.
 type Input struct {
-	// Sequence is the sequence of the new list: the number of the list before it plus one, at most
+	// Sequence is the sequence of the new list: the next number that no list and no closed ceremony took, at most
 	// MaxEarlier + 1. For a first list it is the next number after those that stand under trust/,
 	// those of closed ceremonies too, so it is 1 or higher.
 	Sequence int64
@@ -45,6 +45,9 @@ type Input struct {
 	// order: the order is the caller's, from the history. A partial or a disordered Earlier is the
 	// fault that record 0006, rule 54 exists to catch, so the builder counts it (see checkHistory).
 	Earlier []history.RootList
+	// DeadNumbers are the trust numbers before this one that no list of the bundle has, since a stopped and closed
+	// ceremony took them: history.State.DeadNumbers.
+	DeadNumbers []int64
 	// Departures has one entry for every root key of the previous list that is not in Roots.
 	Departures []Departure
 }

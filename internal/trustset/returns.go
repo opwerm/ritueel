@@ -1,6 +1,7 @@
 package trustset
 
 import (
+	"strconv"
 	"strings"
 
 	"ritueel.id/ritueel/internal/history"
@@ -52,16 +53,43 @@ func checkEarlier(earlier []history.RootList) error {
 	return nil
 }
 
+// checkDead checks that each dead number is before the new list, is given once and is not the number of an earlier list. It
+// returns them as a set.
+func checkDead(in Input) (map[int64]bool, error) {
+	listed := map[int64]bool{}
+	for _, l := range in.Earlier {
+		digits, _, _ := strings.Cut(l.Name, "-")
+		if n, err := strconv.ParseInt(digits, 10, 64); err == nil {
+			listed[n] = true
+		}
+	}
+	dead := make(map[int64]bool, len(in.DeadNumbers))
+	for _, n := range in.DeadNumbers {
+		switch {
+		case n < 1 || n >= in.Sequence:
+			return nil, fail(ErrParams, "the dead number %d is not before the new list of sequence %d, and a number is never used again", n, in.Sequence)
+		case dead[n]:
+			return nil, fail(ErrParams, "the dead number %d is given twice", n)
+		case listed[n]:
+			return nil, fail(ErrParams, "the dead number %d is the number of an earlier list", n)
+		}
+		dead[n] = true
+	}
+	return dead, nil
+}
+
 // checkHistory is the check of the count and of the end of the history. A first list, one that the
 // input says has no trusted list before it, has no Previous and no Earlier, at any sequence. For
-// every other list Earlier holds one list for each sequence before the new one, so len(Earlier) is
-// Sequence - 1; the last of them holds the same entries as Previous; and Previous is read as a list
-// of sequence Sequence - 1. It returns the list before the new one, nil for a first list. A bundle
-// whose numbers skip between two trusted lists is not built until the bundle page says how it is
-// numbered (it says: "Until then the number grows by one"); when it does, this is the one place to
-// change.
+// every other list each sequence before the new one is either a list of Earlier or a dead number, so
+// len(Earlier) and the number of dead numbers are together Sequence - 1; the last of Earlier holds
+// the same entries as Previous; and Previous is read as a list of the highest sequence that is not
+// dead. It returns the list before the new one, nil for a first list.
 func checkHistory(in Input) (*rootlist.List, error) {
 	if err := checkEarlier(in.Earlier); err != nil {
+		return nil, err
+	}
+	dead, err := checkDead(in)
+	if err != nil {
 		return nil, err
 	}
 	if in.First {
@@ -70,8 +98,9 @@ func checkHistory(in Input) (*rootlist.List, error) {
 		}
 		return nil, nil
 	}
-	if in.Previous == nil || in.Sequence < 2 || int64(len(in.Earlier)) != in.Sequence-1 {
-		return nil, fail(ErrParams, "a list of sequence %d needs the previous list and %d earlier lists, the root lists of the bundle in the order of the history, or the input says that it is a first list", in.Sequence, in.Sequence-1)
+	want := in.Sequence - 1 - int64(len(dead))
+	if in.Previous == nil || in.Sequence < 2 || want < 1 || int64(len(in.Earlier)) != want {
+		return nil, fail(ErrParams, "a list of sequence %d needs the previous list and %d earlier lists, the root lists of the bundle in the order of the history, or the input says that it is a first list", in.Sequence, max(want, 1))
 	}
 	if len(in.Previous) > MaxBytes {
 		return nil, fail(ErrParams, "the previous root-list.json is longer than %d bytes", MaxBytes)
@@ -80,8 +109,12 @@ func checkHistory(in Input) (*rootlist.List, error) {
 	if err != nil {
 		return nil, failWith(ErrParams, "the previous root-list.json cannot be read", err)
 	}
-	if held.List.Sequence != in.Sequence-1 {
-		return nil, fail(ErrParams, "the previous list has sequence %d, the new list needs it to be %d", held.List.Sequence, in.Sequence-1)
+	last := in.Sequence - 1
+	for dead[last] {
+		last--
+	}
+	if held.List.Sequence != last {
+		return nil, fail(ErrParams, "the previous list has sequence %d, the new list needs it to be %d", held.List.Sequence, last)
 	}
 	if !sameKeys(held.List.Roots, in.Earlier[len(in.Earlier)-1].Keys) {
 		return nil, fail(ErrParams, "the last of the earlier lists does not hold the entries of the previous list")
