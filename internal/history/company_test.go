@@ -21,6 +21,13 @@ import (
 	"ritueel.id/ritueel/internal/wanted"
 )
 
+// coNew is an empty company bundle, with the switch of the keys on root cards on until the test ends.
+func coNew(t *testing.T) *companytest.Bundle {
+	t.Helper()
+	t.Cleanup(wanted.SetCardBornKeys(true))
+	return companytest.New(t)
+}
+
 // coReport is every finding of the bundle, notices included, one a line.
 func coReport(t *testing.T, b *companytest.Bundle) string {
 	t.Helper()
@@ -94,7 +101,7 @@ func coLines(b *companytest.Bundle, c *companytest.Ceremony, keep func(line stri
 
 func TestACompanyBirthIsClean(t *testing.T) {
 	for _, noRecovery := range []bool{false, true} {
-		b := companytest.New(t)
+		b := coNew(t)
 		b.NoRecovery = noRecovery
 		b.Birth("A", "B")
 		coClean(t, b)
@@ -116,7 +123,7 @@ func TestABirthAfterAClosedOneIsClean(t *testing.T) {
 		"no sealed files": {coPrefix("trust/", "roots/"), 2},
 	} {
 		t.Run(name, func(t *testing.T) {
-			b := companytest.New(t)
+			b := coNew(t)
 			b.Close(b.Birth("A", "B"), c.keep)
 			coClean(t, b)
 			next := b.Birth("C", "D")
@@ -131,14 +138,14 @@ func TestABirthAfterAClosedOneIsClean(t *testing.T) {
 // What a stopped birth can leave that no record lists, a temporary name in its set or an empty folder for its set, is
 // a notice and no failure.
 func TestTheLeftoversOfAClosedCompanyBirthAreNotices(t *testing.T) {
-	b := companytest.New(t)
+	b := coNew(t)
 	closing := b.Close(b.Birth("A", "B"), coPrefix("trust/", "roots/", "sealed/"))
 	b.Files[b.SetDir(closing)+"/"+fsx.TempPrefix+"x"] = []byte("x")
 	b.Write()
 	if got := coReport(t, b); !strings.HasPrefix(got, "unexpected-file "+b.SetDir(closing)) || strings.Contains(got, "\n") {
 		t.Errorf("a temporary name:\n%s", got)
 	}
-	empty := companytest.New(t)
+	empty := coNew(t)
 	empty.Close(empty.Birth("A", "B"), coPrefix())
 	if err := os.MkdirAll(filepath.Join(empty.Dir, "trust", "1-00000000"), 0o700); err != nil {
 		t.Fatal(err)
@@ -149,7 +156,7 @@ func TestTheLeftoversOfAClosedCompanyBirthAreNotices(t *testing.T) {
 }
 
 func TestOneKeyUnderTheLabelsOfTwoBirthsIsFound(t *testing.T) {
-	b := companytest.New(t)
+	b := coNew(t)
 	b.Birth("A", "B")
 	b.Birth("C", "D")
 	pin := b.Root("A").X509SPKISHA256
@@ -175,7 +182,7 @@ func TestACompanyRootInAPersonsBundleIsFound(t *testing.T) {
 }
 
 func TestAnOpenCompanyBirthIsUnfinished(t *testing.T) {
-	b := companytest.New(t)
+	b := coNew(t)
 	b.Birth("A", "B").Record = nil
 	b.Write()
 	got := coReport(t, b)
@@ -222,7 +229,7 @@ func TestWhatAClosedCompanyBirthMayNotList(t *testing.T) {
 		}, "its trust number is not the one"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			b := companytest.New(t)
+			b := coNew(t)
 			birth := b.Birth("A", "B")
 			c.change(b, birth, b.Close(birth, all))
 			coWant(t, b, c.want)
@@ -360,7 +367,7 @@ func TestAChangedCompanyBirthIsFound(t *testing.T) {
 		"the plan of another birth": {plan(`"object":"A"`, `"object":"C"`), "the plan cannot be read"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			b := companytest.New(t)
+			b := coNew(t)
 			c.change(b, b.Birth("A", "B"))
 			coWant(t, b, c.want)
 		})
@@ -368,7 +375,7 @@ func TestAChangedCompanyBirthIsFound(t *testing.T) {
 }
 
 func TestRevocationMaterialInTheBundleIsFound(t *testing.T) {
-	b := companytest.New(t)
+	b := coNew(t)
 	c := b.Birth("A", "B")
 	var want []string
 	for name, data := range c.Outside {
@@ -403,7 +410,7 @@ func halfBornBirth(b *companytest.Bundle) *companytest.Ceremony {
 
 // The lines of the deletes are not keys that the birth made: each is held to half_born of the plan.
 func TestTheDeletesOfACompanyBirthAreHeldToItsPlan(t *testing.T) {
-	b := companytest.New(t)
+	b := coNew(t)
 	halfBornBirth(b)
 	coClean(t, b)
 
@@ -437,7 +444,7 @@ func TestTheDeletesOfACompanyBirthAreHeldToItsPlan(t *testing.T) {
 		"another store":       {replace(`"store":"piv"`, `"store":"openpgp"`), []string{unlisted, gone}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			b := companytest.New(t)
+			b := coNew(t)
 			c.change(b, halfBornBirth(b))
 			coWant(t, b, c.want...)
 		})
@@ -494,7 +501,7 @@ func coState(t *testing.T, b *companytest.Bundle) *history.State {
 // stays taken.
 func TestTheSetOfAClosedCompanyBirthIsNotTrust(t *testing.T) {
 	bundle := func(t *testing.T) (*companytest.Bundle, *companytest.Ceremony) {
-		b := companytest.New(t)
+		b := coNew(t)
 		good := b.Birth("A", "B")
 		b.Close(b.Birth("C", "D"), coPrefix("trust/", "roots/", "sealed/"))
 		return b, good
@@ -520,7 +527,7 @@ func TestTheSetOfAClosedCompanyBirthIsNotTrust(t *testing.T) {
 // The set of a closed birth takes its place in the chain from the record that closed the birth, not from the start
 // of the chain: a closed birth after a renewal is sound.
 func TestTheSetOfAClosedCompanyBirthStandsAtItsClosingRecord(t *testing.T) {
-	b := companytest.New(t)
+	b := coNew(t)
 	coRenew(b, b.Birth("A", "B"), 2)
 	b.Close(b.Birth("C", "D"), coPrefix("trust/", "roots/", "sealed/"))
 	coClean(t, b)
@@ -528,7 +535,7 @@ func TestTheSetOfAClosedCompanyBirthStandsAtItsClosingRecord(t *testing.T) {
 
 // A closed birth whose number is not higher than the number of the set before it in the chain is found.
 func TestTheSetOfAClosedCompanyBirthWithALowNumberIsFound(t *testing.T) {
-	b := companytest.New(t)
+	b := coNew(t)
 	coRenew(b, b.Birth("A", "B"), 5)
 	// The next birth takes the number after the highest folder, so the renewed set is put aside while it is made.
 	aside := map[string][]byte{}
@@ -547,7 +554,7 @@ func TestTheSetOfAClosedCompanyBirthWithALowNumberIsFound(t *testing.T) {
 
 // The names of a closed birth are known from its root.json, and every folder of a label is looked in.
 func TestRevocationMaterialOfAClosedCompanyBirthIsFound(t *testing.T) {
-	b := companytest.New(t)
+	b := coNew(t)
 	good := b.Birth("A", "B")
 	closed := b.Birth("C", "D")
 	b.Close(closed, coPrefix("trust/", "roots/", "sealed/"))
@@ -565,7 +572,7 @@ func TestRevocationMaterialOfAClosedCompanyBirthIsFound(t *testing.T) {
 
 // With the switch off the bundle is judged as before: nothing of a company's birth is read.
 func TestACompanyBundleWithTheSwitchOff(t *testing.T) {
-	b := companytest.New(t)
+	b := coNew(t)
 	b.Birth("A", "B")
 	restore := wanted.SetCardBornKeys(false)
 	defer restore()
