@@ -387,6 +387,10 @@ func (b *Bundle) Birth(first, second string) *Ceremony {
 		k.Answer = files.FileRef{Path: answer, SHA256: files.Digest([]byte(answer))}
 		plan.CompanyBirth.Keys = append(plan.CompanyBirth.Keys, k)
 	}
+	if !b.NoRecovery {
+		k, _ := b.key()
+		add(files.SoftwarePairPath(labels[0]), b.pair(&k.PublicKey))
+	}
 	plan.Applies = rec.Applied
 
 	planData := b.canonical(plan)

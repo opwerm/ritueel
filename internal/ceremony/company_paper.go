@@ -72,7 +72,7 @@ func (s *companyRun) checkPaperScreen() error {
 	return nil
 }
 
-// makePapers makes the paper of each recovery key, one label after the other, and keeps the typed seed of each.
+// makePapers makes the pair in software, then the paper of each recovery key, one label after the other, and keeps the typed seed of each.
 func (s *companyRun) makePapers() error {
 	if !companyRecovery(s.birth) {
 		return nil
@@ -82,6 +82,10 @@ func (s *companyRun) makePapers() error {
 		paperMinutes)
 	s.console.Err("each paper is shown once, on the alternate screen of this terminal; no line of it enters the transcript")
 	s.seeds = map[string][]byte{}
+	// before the first paper: a pair in software that cannot be made costs no sheet
+	if err := guardMake("backup recovery pair in software", s.makeSoftwarePair); err != nil {
+		return err
+	}
 	for _, k := range s.birth.Keys {
 		if k.Slots.BackupRecovery == "" {
 			continue

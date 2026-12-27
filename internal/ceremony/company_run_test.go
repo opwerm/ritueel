@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"ritueel.id/ritueel/internal/recoverypair"
+
 	"ritueel.id/ritueel/internal/buildinfo"
 	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/ceremony/files"
@@ -203,13 +205,39 @@ func crunNames(t *testing.T, root string, under ...string) (out []string) {
 func (w *crunW) noSecretAnywhere(err error) {
 	w.t.Helper()
 	w.noSecret(err)
-	for _, name := range crunNames(w.t, w.dir, "history", "roots", "trust") {
+	for _, name := range crunNames(w.t, w.dir, "history", "recovery", "roots", "trust") {
 		data, _ := os.ReadFile(filepath.Join(w.dir, name))
-		for _, s := range []string{caHand, cpPassA, cpPassB, cpPINA, cpPINB, w.puks[0], w.puks[1], cpKeys[0], cpKeys[1]} {
+		for _, s := range []string{caHand, cpPassA, cpPassB, cpPassS, cpPINA, cpPINB, w.puks[0], w.puks[1], cpKeys[0], cpKeys[1]} {
 			if bytes.Contains(data, []byte(s)) {
 				w.t.Errorf("a secret is in %s", name)
 			}
 		}
+	}
+}
+
+// softwareBorn holds the two files of the pair in software to each other: the file outside opens with its passphrase,
+// against the public halves that the bundle keeps, and its pair opens its own test file.
+func (w *crunW) softwareBorn() {
+	w.t.Helper()
+	file, err := os.ReadFile(filepath.Join(w.out, files.SoftwarePairFile))
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(w.dir, files.SoftwarePairPath("A")))
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	record, err := recoverypair.ParsePair(data)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	pair, err := recoverypair.OpenSoftware([]byte(cpPassS), file, record)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	defer pair.Wipe()
+	if err := pair.Test(); err != nil {
+		w.t.Error(err)
 	}
 }
 
@@ -310,12 +338,23 @@ func TestCompanyRunBearsTheRoot(t *testing.T) {
 			if want := []string{"101 openpgp-primary", "101 x509-root", "202 openpgp-primary", "202 x509-root"}; !slices.Equal(w.opened, want) {
 				t.Errorf("opened %q", w.opened)
 			}
-			if got := crunNames(t, w.out, "."); len(got) != 6 {
+			outside := 7
+			if o.noRecovery {
+				outside = 6
+				if asked := slices.Contains(w.log, "new software"); asked || slices.ContainsFunc(crunNames(t, w.dir, "roots"), func(f string) bool { return strings.Contains(f, "recovery") }) {
+					t.Errorf("a birth without recovery keys has a pair in software: asked %v", asked)
+				}
+			}
+			if got := crunNames(t, w.out, "."); len(got) != outside {
 				t.Errorf("outside %q", got)
+			}
+			if !o.noRecovery {
+				w.softwareBorn()
 			}
 			for _, f := range crunNames(t, w.out, ".") {
 				data, _ := os.ReadFile(filepath.Join(w.out, f))
-				if !strings.Contains(w.console.String(), files.Digest(data)+"  "+f) {
+				script, _ := os.ReadFile(filepath.Join(w.dir, "history", w.plan.Name, files.TranscriptFile))
+				if line := files.Digest(data) + "  " + f; !strings.Contains(w.console.String(), line) || !strings.Contains(string(script), line) {
 					t.Errorf("no digest of %s", f)
 				}
 			}
@@ -678,7 +717,7 @@ func TestCompanyRunDeletesHalfBornKeys(t *testing.T) {
 
 // The folder outside the bundle must be one that holds no file of an earlier birth.
 func TestCompanyRunRefusesAnOutsideFolderWithAFile(t *testing.T) {
-	for _, name := range []string{strings.Repeat("a", 64) + ".removal.jws", strings.Repeat("b", 40) + ".compromised.asc"} {
+	for _, name := range []string{strings.Repeat("a", 64) + ".removal.jws", strings.Repeat("b", 40) + ".compromised.asc", "Recovery-Software.age"} {
 		w := crunNew(t, ckOptions{})
 		if err := os.WriteFile(filepath.Join(w.out, name), []byte("x"), 0o600); err != nil {
 			t.Fatal(err)
@@ -687,6 +726,109 @@ func TestCompanyRunRefusesAnOutsideFolderWithAFile(t *testing.T) {
 		var r *ceremony.BackendError
 		if done != nil || !errors.As(err, &r) || !slices.Equal(r.Reasons, []string{ceremony.ReasonRevocationExists}) || len(w.log) != 0 {
 			t.Errorf("%s: %v, %q", name, err, w.log)
+		}
+	}
+}
+
+// The file of the pair in software never replaces a file, and one that does not open after its write stops the run. A
+// stopped run names the file that it wrote, and so does its close.
+func TestCompanyRunStopsAtThePairInSoftware(t *testing.T) {
+	const gone = "recovery-software.age opens nothing, delete it"
+	t.Run("a file stands", func(t *testing.T) {
+		w := crunNew(t, ckOptions{both: true})
+		path := filepath.Join(w.out, files.SoftwarePairFile)
+		w.before = func(c string) error {
+			if c == "101/89 agree" {
+				if err := os.WriteFile(path, []byte("an earlier file"), 0o600); err != nil {
+					w.t.Fatal(err)
+				}
+			}
+			return nil
+		}
+		_, err := w.run(aoClock, nil)
+		var stop *ceremony.StoppedError
+		if !errors.As(err, &stop) || stop.Step != ceremony.StepSoftwarePair || !strings.Contains(stop.Error(), "it was not changed") {
+			t.Fatalf("%v", err)
+		}
+		// a file that is not of this run is never said to be deleted
+		if strings.Contains(stop.Error(), gone) {
+			t.Error(stop.Error())
+		}
+		if data, _ := os.ReadFile(path); string(data) != "an earlier file" {
+			t.Errorf("the file was changed: %q", data)
+		}
+	})
+	t.Run("it does not open", func(t *testing.T) {
+		w := crunNew(t, ckOptions{both: true})
+		t.Cleanup(ceremony.SetOpenSoftware(func([]byte, []byte, recoverypair.Pair) (*recoverypair.Software, error) {
+			return nil, errors.New("test: it does not open")
+		}))
+		_, err := w.run(aoClock, nil)
+		var stop *ceremony.StoppedError
+		if !errors.As(err, &stop) || stop.Step != ceremony.StepSoftwarePair {
+			t.Fatalf("%v", err)
+		}
+		if words := w.stoppedWords(err); !strings.Contains(words, gone) || len(crunNames(t, w.dir, "recovery", "roots")) != 0 {
+			t.Error(words)
+		}
+		out := qwCLI(t, qwCall{now: aoClock.Add(time.Hour)}, "--dir", w.dir, "close", w.plan.Name, "--reason", "a test stop", "--confirm", w.plan.SHA256)
+		if out.code != 0 || !strings.Contains(out.stdout+out.stderr, gone) {
+			t.Errorf("%d %q %q", out.code, out.stdout, out.stderr)
+		}
+		w.noSecretAnywhere(err)
+	})
+}
+
+// Close lists one of the two public files of a card's pair alone, which is a normal cut. It refuses the two of them
+// when they do not hold one key.
+func TestCompanyRunCloseHoldsTheTwoFilesOfARecoveryKeyToEachOther(t *testing.T) {
+	o := ckOptions{both: true}
+	writes := ccWrites(t, o)
+	at := slices.IndexFunc(writes, func(op string) bool { return strings.Contains(op, "trust/") })
+	w := crunNew(t, o)
+	st := &qsFSState{kind: "write", at: at + 1, err: errors.New("test: the disk is gone")}
+	_, err := w.run(aoClock, func(f fsx.FS) fsx.FS { return &qsFS{in: f, st: st} })
+	if err == nil || at < 0 {
+		t.Fatalf("no stop: %q", writes)
+	}
+	if words := w.stoppedWords(err); !strings.Contains(words, "recovery-software.age opens nothing, delete it") {
+		t.Error(words)
+	}
+	record := filepath.Join(w.dir, "roots", "A", "recovery-pair.json")
+	other, rerr := os.ReadFile(filepath.Join(w.dir, "roots", "B", "recovery-pair.json"))
+	if rerr != nil {
+		t.Fatal(rerr)
+	}
+	if err := os.WriteFile(record, other, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	closing := func() qwOut {
+		return qwCLI(t, qwCall{now: aoClock.Add(time.Hour)}, "--dir", w.dir, "close", w.plan.Name, "--reason", "a test stop", "--confirm", w.plan.SHA256)
+	}
+	// the public halves of the pair in software have their place under the first label only
+	wrong := filepath.Join(w.dir, "roots", "B", "recovery-software-pair.json")
+	if err := os.WriteFile(wrong, other, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out := closing(); out.code == 0 || !strings.Contains(out.stderr, "roots/B/recovery-software-pair.json is not a file that the plan writes") {
+		t.Errorf("%d %q %q", out.code, out.stdout, out.stderr)
+	}
+	if err := os.Remove(wrong); err != nil {
+		t.Fatal(err)
+	}
+	before := tree(t, w.dir)
+	if out := closing(); out.code == 0 || !strings.Contains(out.stderr, "roots/A/recovery.pub.pem and roots/A/recovery-pair.json do not hold the same key") {
+		t.Errorf("%d %q %q", out.code, out.stdout, out.stderr)
+	}
+	sameTree(t, "after the refusal", before, tree(t, w.dir))
+	if err := os.Remove(record); err != nil {
+		t.Fatal(err)
+	}
+	out := closing()
+	for _, want := range []string{"roots/A/recovery.pub.pem, digest ", "roots/A/recovery-software-pair.json, digest ",
+		"the files under roots/ stay", "recovery-software.age opens nothing, delete it"} {
+		if out.code != 0 || !strings.Contains(out.stdout+out.stderr, want) {
+			t.Errorf("no %q: %d %q %q", want, out.code, out.stdout, out.stderr)
 		}
 	}
 }

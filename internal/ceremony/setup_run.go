@@ -300,7 +300,11 @@ func (s *setupRun) newPassphrase() (err error) {
 
 // newSealedPassphrase is [setupRun.newPassphrase] for any run that seals a file of a card. nothing ends the words of the refusal after three tries.
 func (r *run) newSealedPassphrase(ask func(context.Context) ([]byte, error), nothing string) ([]byte, error) {
-	const what = "the passphrase of the sealed file"
+	return r.newPassphrase("the passphrase of the sealed file", "the sealed file", ask, nothing)
+}
+
+// newPassphrase is [run.newSealedPassphrase] for the file that file names; what names the passphrase itself.
+func (r *run) newPassphrase(what, file string, ask func(context.Context) ([]byte, error), nothing string) ([]byte, error) {
 	for i := 1; ; i++ {
 		var pass []byte
 		err := guardPrompt(func() (e error) { pass, e = ask(r.ctx); return e })
@@ -321,7 +325,7 @@ func (r *run) newSealedPassphrase(ask func(context.Context) ([]byte, error), not
 		}
 		clear(pass)
 		if i >= maxPassphraseTries {
-			return nil, ownf("%s; no passphrase was taken for the sealed file, %s", said, nothing)
+			return nil, ownf("%s; no passphrase was taken for %s, %s", said, file, nothing)
 		}
 		r.console.Err("%s; %s left", said, plural(int64(maxPassphraseTries-i), "try", "tries"))
 	}

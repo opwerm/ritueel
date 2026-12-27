@@ -82,6 +82,7 @@ How a run tells two plugged-in cards apart is proposed, awaiting the maintainer'
 | `roots/<label>/attestation/slot-<slot>.pem` | ritueel | The attestation certificate of one key, as the card made it: one file for each key born for the root key, the `backup-recovery` key included, in the slots of this bundle's row. |
 | `roots/<label>/recovery.pub.pem` (proposed) | ritueel | The public half of the `backup-recovery` key on the card of this root key; the ceremony record holds its digest. |
 | `roots/<label>/recovery-pair.json` | ritueel | The public halves of the recovery pair: the P-384 key of `recovery.pub.pem` and the ML-KEM-1024 key of the [paper](/reference/recovery-paper/). The ceremony record holds its digest. A bundle has both files or neither. |
+| `roots/<label>/recovery-software-pair.json` | ritueel | The public halves of the [pair in software](/reference/recovery-software/), one for a birth, under its first label only. Its private halves are never in the bundle. |
 | `roots/<label>/attestation/card.pem` | ritueel | The token's own certificate (slot `f9`), which signed the slot certificates. |
 | `roots/<label>/attestation/result.json` | ritueel | What ritueel read and checked, as below. |
 

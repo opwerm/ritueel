@@ -9,6 +9,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"io/fs"
@@ -19,6 +20,9 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"ritueel.id/ritueel/internal/ceremony/files"
+	"ritueel.id/ritueel/internal/keystore/software"
 
 	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/prompt"
@@ -130,6 +134,28 @@ func cpaperSeed(t *testing.T, lines []string) []byte {
 
 // noPaper holds that no seed and no line of a paper is in a file of the bundle or of the folder outside, on the
 // console, on standard output or in the error, and that what was typed is wiped and the screen left.
+// cpaperSoftwareSecrets are the two private halves of the file of the pair in software, in the forms that a leak would take.
+func cpaperSoftwareSecrets(t *testing.T, file []byte) (out []string) {
+	t.Helper()
+	data, err := software.OpenRecoveryFile([]byte(cpPassS), file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var c struct {
+		Seed   []byte `json:"mlkem1024_seed"`
+		Scalar []byte `json:"p384_private"`
+	}
+	if err := json.Unmarshal(data, &c); err != nil || len(c.Seed) != 64 || len(c.Scalar) != 48 {
+		t.Fatalf("the content of the file of the pair in software: %v", err)
+	}
+	out = append(out, cpPassS)
+	for _, half := range [][]byte{c.Seed, c.Scalar} {
+		out = append(out, string(half), hex.EncodeToString(half), strings.ToUpper(hex.EncodeToString(half)),
+			base64.RawStdEncoding.EncodeToString(half), base64.RawURLEncoding.EncodeToString(half))
+	}
+	return out
+}
+
 func (w *crunW) noPaper(err error) {
 	w.t.Helper()
 	places := map[string]string{"the console": w.console.String(), "standard output": w.stdout.String()}
@@ -159,6 +185,10 @@ func (w *crunW) noPaper(err error) {
 			joined := strings.ReplaceAll(l, " ", "")
 			needles = append(needles, l, joined, strings.ToLower(l), strings.ToLower(joined))
 		}
+	}
+	// the file of the pair in software holds its halves closed: they stand nowhere open
+	if file, ferr := os.ReadFile(filepath.Join(w.out, files.SoftwarePairFile)); ferr == nil {
+		needles = append(needles, cpaperSoftwareSecrets(w.t, file)...)
 	}
 	for name, text := range places {
 		if slices.ContainsFunc(needles, func(n string) bool { return strings.Contains(text, n) }) {

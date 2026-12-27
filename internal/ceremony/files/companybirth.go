@@ -146,7 +146,7 @@ func (b *CompanyBirthPlan) RootFile(path string) bool {
 			return false
 		}
 		if k.Slots.BackupRecovery != "" && (path == companyRecovery(k.Label) || path == RecoveryPairPath(k.Label) ||
-			name == "attestation/slot-"+k.Slots.BackupRecovery+".pem") {
+			path == b.SoftwarePairPath() || name == "attestation/slot-"+k.Slots.BackupRecovery+".pem") {
 			return true
 		}
 		return name == RootJSONFile || name == "attestation/card.pem" || name == "attestation/result.json" ||
@@ -370,6 +370,16 @@ func companyRecovery(label string) string { return "roots/" + label + "/recovery
 // RecoveryPairPath is the file with both public halves of the recovery pair of a label.
 func RecoveryPairPath(label string) string { return "roots/" + label + "/recovery-pair.json" }
 
+// SoftwarePairFile is the name of the file of the backup recovery pair in software, in the folder outside the bundle.
+const SoftwarePairFile = "recovery-software.age"
+
+// SoftwarePairPath is the file with both public halves of the pair in software of a birth, which stands under the
+// first label of the plan.
+func SoftwarePairPath(first string) string { return "roots/" + first + "/recovery-software-pair.json" }
+
+// SoftwarePairPath is [SoftwarePairPath] for the first label of the plan.
+func (b *CompanyBirthPlan) SoftwarePairPath() string { return SoftwarePairPath(b.Keys[0].Label) }
+
 // halfRecovery reports whether the list has one of the two files of the recovery key of a label without the other.
 func halfRecovery(artifacts []FileRef, label string) bool {
 	return lists(artifacts, companyRecovery(label)) != lists(artifacts, RecoveryPairPath(label))
@@ -412,6 +422,10 @@ func (c checker) companyRecord(data []byte, r *Record) error {
 		return formatError(c.what, "artifacts", "lists the four files of one trust set, of the number that trust_sequence says, and no other file under trust/")
 	case !companyRevoked(r.Revocations, labels):
 		return formatError(c.what, "revocations", "are not the two revocations and the removal authorisation of each of the two labels")
+	case lists(r.Artifacts, SoftwarePairPath(labels[0])) != lists(r.Artifacts, companyRecovery(labels[0])) ||
+		lists(r.Artifacts, SoftwarePairPath(labels[1])):
+		return formatError(c.what, "artifacts", "lists the public halves of the pair in software under the first label exactly when it lists the recovery keys, "+
+			"and under no other label")
 	}
 	return c.refuseMembers(data, "is absent in the record of a company's birth",
 		"root", "root_reason", "requests", "card_adoption", "card_secrets_answer", "overlap_until")

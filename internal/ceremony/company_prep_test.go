@@ -30,6 +30,7 @@ import (
 const (
 	cpPassA = "a company passphrase for the first card"
 	cpPassB = "a company passphrase for the second card"
+	cpPassS = "a company passphrase for the pair in software"
 	cpPINA  = "12349876"
 	cpPINB  = "98761234"
 )
@@ -59,8 +60,10 @@ type cpW struct {
 	// pins, hand and pass are the answers of the person.
 	pins, hand, pass map[string]string
 	swapDoes         func(ask ceremony.CompanySwap) error
-	ctx              context.Context
-	cancel           context.CancelFunc
+	// software answers the question for the passphrase of the pair in software; nil answers cpPassS
+	software func() ([]byte, error)
+	ctx      context.Context
+	cancel   context.CancelFunc
 	// on is called before the call on the card of the serial that is named: "look", "key", "puk", "pin", "open", "sign".
 	on      map[string]func()
 	look    func(serial string, st *rootcard.State)
@@ -230,6 +233,14 @@ func (w *cpW) NewPassphrase(_ context.Context, card string) ([]byte, error) {
 	return []byte(w.pass[card]), nil
 }
 
+func (w *cpW) SoftwarePassphrase(context.Context) ([]byte, error) {
+	w.log = append(w.log, "new software")
+	if w.software != nil {
+		return w.software()
+	}
+	return []byte(cpPassS), nil
+}
+
 func (w *cpW) PIN(_ context.Context, card, serial string) ([]byte, error) {
 	w.log = append(w.log, "ask-pin "+card)
 	return []byte(w.pins[serial]), nil
@@ -290,7 +301,7 @@ func (w *cpW) noSecret(err error) {
 	if err != nil {
 		text += err.Error()
 	}
-	for _, s := range []string{caHand, cpPassA, cpPassB, cpPINA, cpPINB, w.puks[0], w.puks[1], cpKeys[0], cpKeys[1]} {
+	for _, s := range []string{caHand, cpPassA, cpPassB, cpPassS, cpPINA, cpPINB, w.puks[0], w.puks[1], cpKeys[0], cpKeys[1]} {
 		if strings.Contains(text, s) {
 			w.t.Errorf("a secret is shown: %q", text)
 		}
@@ -766,6 +777,35 @@ func TestCompanyPrepRefusesAHandOverPassphraseForTheSealedFile(t *testing.T) {
 		if _, err := w.run(nil); err != nil {
 			t.Fatal(err)
 		}
+	})
+}
+
+// The passphrase of the pair in software opens nothing else of the run. Another one is asked for, and the words name no
+// secret.
+func TestCompanyPrepRefusesAnotherPassphraseOfTheRunForThePairInSoftware(t *testing.T) {
+	for name, taken := range map[string]string{"the hand-over one": caHand, "the first sealed one": cpPassA, "the second sealed one": cpPassB} {
+		t.Run(name, func(t *testing.T) {
+			w := cpNew(t, cpOptions{})
+			asked := 0
+			w.software = func() ([]byte, error) {
+				if asked++; asked == 1 {
+					return []byte(taken), nil
+				}
+				return []byte(cpPassS), nil
+			}
+			if _, err := w.run(nil); err != nil {
+				t.Fatal(err)
+			}
+			if asked != 2 || !strings.Contains(w.console.String(), "it is another passphrase of this run; 2 tries left") {
+				t.Errorf("asked %d times: %s", asked, w.console.String())
+			}
+			w.noSecret(nil)
+		})
+	}
+	t.Run("never another one", func(t *testing.T) {
+		w := cpNew(t, cpOptions{})
+		w.software = func() ([]byte, error) { return []byte(cpPassA), nil }
+		cpRefuses(t, w, nil, "no passphrase was taken for the pair in software")
 	})
 }
 

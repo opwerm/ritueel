@@ -254,9 +254,12 @@ Two keys of a company's root are born on two root cards, one label on each ([rec
 - The record has no member of its own. It lists the `root.json` of both labels, and the recovery files of both or of neither. It has `trust_sequence` and both journal digests.
 - The record lists `ca-bundle.pem`, `keyring.gpg`, `root-list.json` and `root-list.jws` of the one trust set of that number.
 - Its `revocations` hold `compromised`, `superseded` and `root-removal` for each label, and nothing else.
+- With recovery keys in the plan, `writes` also has `roots/<label>/recovery-software-pair.json` for the first label, and `outside_files` ends with `recovery-software.age`. The record lists that file exactly when it lists the recovery files, and under no other label. The run prints the SHA-256 of `recovery-software.age` with those of the other outside files. The record does not list it.
 - With recovery keys in the plan, the record lists both recovery files and, for each label, `roots/<label>/recovery-pair.json`. The journal of births has for each label the line `backup-recovery` and, after it, a line with the purpose `recovery-proven`. Its `place` and digest are those of the key.
 
 ### The papers of a company's birth
+
+With recovery keys, the run also asks for the passphrase of the [pair in software](/reference/recovery-software/) with the other new passphrases. It is typed twice and is none of the other passphrases of the run. The run makes that pair, tests it and closes its file before the first paper. After the revocation files it writes `recovery-software.age`, reads it back, opens it and tests the pair again.
 
 With recovery keys, the run makes the ML-KEM half of each pair before the attempt and before any card is changed. A wrong paper therefore costs no key.
 
@@ -274,9 +277,9 @@ With recovery keys, the run makes the ML-KEM half of each pair before the attemp
 
 - Its `artifacts` list the sealed file of each card that stands, and each finished file under `roots/` and in the trust set. `check history` is clean after it.
 - Listed files are not trust, and the number of a listed trust set is never used again.
-- It refuses, with nothing written, what it cannot list: a sealed file that does not fit its name, a second one of a card, or a file that the plan could not have written. It also refuses revocation material in the bundle.
+- It refuses, with nothing written, what it cannot list: a sealed file that does not fit its name, a second one of a card, or a file that the plan could not have written. It also refuses revocation material in the bundle, and a `recovery.pub.pem` and `recovery-pair.json` of one label that do not hold one key. One of the two alone is listed.
 - It has no list of keys. The transcript says for each card which keys exist or may exist, what the card holds, and which files may stand outside the bundle.
-- For a birth with recovery keys, it says to destroy the sheets of that run.
+- For a birth with recovery keys, it says to destroy the sheets of that run. It says that `recovery-software.age` opens nothing: delete it. The next birth makes a new pair.
 - Each planned slot of both cards of a closed birth counts, whatever files stand: a file or a journal line may be lost. A slot that holds no key is left as it is, so the plan's `touches` is then an upper bound.
 - A birth with no journal line and fewer than two sealed files shows no key. Its slots in another row than the new plan takes go to `left_behind`, and do not refuse the birth.
 - A later plan offers such a slot until a completed birth takes it or the journal of a later birth shows its delete. A slot of a person's row is never offered.

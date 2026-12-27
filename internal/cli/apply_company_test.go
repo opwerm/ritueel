@@ -33,6 +33,7 @@ const (
 	coHandB = "hand over words for the second card"
 	coPassA = "company sealed words for the first card"
 	coPassB = "company sealed words for the second card"
+	coPassS = "company words for the pair in software"
 )
 
 // coRig is a company bundle that asks for its root, beside the personal bundle that adopted both cards and was born.
@@ -186,6 +187,7 @@ var (
 		{regexp.MustCompile(`hand-over passphrase of the answer for the root card root-b[^:]*[\s\S]*?\.card-secrets\.age: `), coHandB},
 		{regexp.MustCompile(`new passphrase for the sealed file of the root card root-a[\s\S]*?characters: `), coPassA},
 		{regexp.MustCompile(`new passphrase for the sealed file of the root card root-b[\s\S]*?characters: `), coPassB},
+		{regexp.MustCompile(`new passphrase for the file of the backup recovery pair in software[\s\S]*?characters: `), coPassS},
 		{regexp.MustCompile(`The PIN of the root card root-a[\s\S]*?three tries: `), rcaPIN},
 		{regexp.MustCompile(`The PIN of the root card root-b[\s\S]*?three tries: `), mkbPIN},
 		{regexp.MustCompile(`Type the word delete to go on\.[\s\S]*?\(it is not shown\): `), "delete"},
@@ -234,7 +236,7 @@ func (k *coRig) person(master *os.File) string {
 					k.sheets = append(k.sheets, l[2])
 				}
 			}
-			if strings.HasPrefix(answer, "company sealed words") {
+			if strings.HasPrefix(answer, "company sealed words") || answer == coPassS {
 				last = answer
 			}
 			if answer != "" {
@@ -281,7 +283,7 @@ func (k *coRig) atTerminal(args ...string) (result, string) {
 func (k *coRig) noSecret(r result, revDirs ...string) {
 	t := k.m.k.c.t
 	t.Helper()
-	secrets := slices.Concat([]string{coHandA, coHandB, coPassA, coPassB, rcaPass, rcaPIN, mkbPIN}, k.m.sealed)
+	secrets := slices.Concat([]string{coHandA, coHandB, coPassA, coPassB, coPassS, rcaPass, rcaPIN, mkbPIN}, k.m.sealed)
 	var paper []string
 	for _, l := range k.sheets {
 		paper = append(paper, l, strings.ReplaceAll(l, " ", ""))

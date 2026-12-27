@@ -47,7 +47,12 @@ func (p *PlanOut) companyWords() []string {
 			"  a place for each copy: one copy of each paper goes to each of the two places where the cards are kept")
 	}
 	lines = append(lines,
-		"  a new passphrase for the sealed file of each card: one may serve both cards, and it is not a hand-over passphrase",
+		"  a new passphrase for the sealed file of each card: one may serve both cards, and it is not a hand-over passphrase")
+	if companyRecovery(b) {
+		lines = append(lines, "  a passphrase for the file of the backup recovery pair in software, not used elsewhere in this run: write it on paper, "+
+			"never in the password manager that holds the file")
+	}
+	lines = append(lines,
 		"  an empty folder outside the bundle for --revocation-dir",
 		"the factory PIN is never sent; the answer files are deleted by hand after the birth")
 	for _, k := range b.Keys {
@@ -108,6 +113,10 @@ func (p *PlanOut) companyWords() []string {
 	lines = append(lines, "writes these files to the folder outside the bundle, and to no other place:")
 	for _, f := range b.OutsideFiles {
 		lines = append(lines, "  "+jsonset.Escape(f))
+	}
+	if companyRecovery(b) {
+		lines = append(lines, "  "+files.SoftwarePairFile+" is the backup recovery pair in software: keep it as the guide says, apart from its passphrase; "+
+			"the two lines below are of the other files")
 	}
 	lines = append(lines,
 		"  keep two copies, apart from the cards; they cannot sign, and whoever has one can end a key",

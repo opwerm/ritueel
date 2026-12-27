@@ -5,7 +5,7 @@ sidebar:
   order: 19
 ---
 
-*Built as a library, no command makes it yet (`internal/recoverypair`). This is version 1 of the file. This page and the specifications it names are enough to write a reader again.*
+*The [birth of a company's root on two cards](/reference/ceremony-record/#the-plan-of-the-birth-of-a-companys-root) makes it, and that birth is switched off in releases: no release makes this file yet (`internal/recoverypair`). This is version 1 of the file. This page and the specifications it names are enough to write a reader again.*
 
 A backup recovery pair is two private keys, an ECDH P-384 key and an ML-KEM-1024 key. A root card and a [paper](/reference/recovery-paper/) hold the halves of the card pairs. The pair in software has both halves in one file, and only a passphrase protects it.
 
@@ -19,6 +19,12 @@ An [age](https://age-encryption.org/v1) file with one passphrase recipient (`scr
 | Work factor | 18 as written. A reader takes 18 to 22. |
 
 The passphrase follows the rule of every passphrase of ritueel. It is UTF-8 with at least 15 characters and at most 1024 bytes, with no control or format character.
+
+## Where the two files are
+
+The birth writes the closed file as `recovery-software.age` into the folder of `--revocation-dir`, never into the bundle. The public record is `roots/<label>/recovery-software-pair.json` in the bundle, under the first label of the birth.
+
+The file may lie in a password manager. Its passphrase is written on paper, and never stored in that password manager. The passphrase is not any other passphrase of the run.
 
 ## The content
 

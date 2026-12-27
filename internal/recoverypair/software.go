@@ -14,7 +14,7 @@ import (
 )
 
 // The pair in software is one file with both private halves, closed with a passphrase of its own (record 0015). Its form
-// is docs/reference/recovery-software.md. Built as a library, no command makes it yet.
+// is docs/reference/recovery-software.md. The birth of a company's root makes it, behind the switch.
 //
 // Each half is made from random bytes of its own. The 32-byte seed from which the HPKE draft derives both halves is never
 // made, stored or used.
