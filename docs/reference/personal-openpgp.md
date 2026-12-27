@@ -168,7 +168,7 @@ The wanted root file names it with its fingerprint and the day it expires, `vali
 
 ## Stage two: primaries born on root cards
 
-Decided in [record 0008](../decisions/0008-a-persons-own-key.md), rules 19 to 24. Not built: it depends on the root cards and their proofs (M1, M3). Each new primary is born in the personal bundle's row of its root card ([record 0003](../decisions/0003-root-cards.md)). The standby is the answer to a card that has no backup. In this order:
+Decided in [record 0008](../decisions/0008-a-persons-own-key.md), rules 19 to 24. Built, and switched off in releases: the birth, the daily keys under the published primary, the [takeover](#when-the-published-primary-is-lost) and [a new standby](#a-new-standby). The retirement of the adopted primary is not built. [Main keys on root cards](/guides/main-keys-on-cards/) walks through it. Each new primary is born in the personal bundle's row of its root card ([record 0003](../decisions/0003-root-cards.md)). The standby is the answer to a card that has no backup. In this order:
 
 1. One ceremony births two new primaries on two root cards: one to publish and its standby. The adopted primary certifies both, and the published one certifies the standby.
 2. New daily keys are made under the published primary, on new day-to-day cards, and a new encryption key with them. The old cards are kept and never wiped: old mail is read with them, or with the old key.
@@ -178,7 +178,7 @@ The trust set then holds the certificate of each primary and the vouch files. Th
 
 ### Daily keys under the published primary
 
-Not built yet. These are [record 0008](../decisions/0008-a-persons-own-key.md), rules 25 to 30, for the time after the birth:
+Built, and switched off in releases, except the revocation of a lost old card's subkeys. These are [record 0008](../decisions/0008-a-persons-own-key.md), rules 25 to 30, for the time after the birth:
 
 | Subject | Rule |
 |---|---|
@@ -391,7 +391,7 @@ A card is due as [the cards page](/reference/cards/#loading-the-encryption-key) 
 
 It checks the card with reads only, shows what the card holds, and takes the confirmation. Then it asks for the passphrase of the backup. It tries that passphrase on the other files too, and asks for one only when it does not open that file. Then it sends the Admin PIN of the sealed file once, sets the touch setting, loads the key and reads it back. The record lists no file.
 
-**Every card gets the newest key.** No setting pins a card to an older one. After the birth of a published primary, an [old card](#daily-keys-under-the-published-primary) is the exception (not built yet).
+**Every card gets the newest key.** No setting pins a card to an older one. After the birth of a published primary, an [old card](#daily-keys-under-the-published-primary) is the exception.
 
 | Exit code | Reason | When |
 |---|---|---|
