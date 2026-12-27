@@ -551,6 +551,8 @@ var (
 	qsRxLookBundle = regexp.MustCompile(`^the plan folder history/\S+ stands, attempt.json was written, so an attempt is open, and its two journals hold no line$`)
 	qsRxLookNone   = regexp.MustCompile(`^no key was made and nothing was signed, and no transcript, trust set or record was written by this run$`)
 	qsRxLookWay    = regexp.MustCompile(`^close this attempt with ritueel close \S+ --reason "<why>", and an attempt of another run that stopped too by its own name \(an attempt that made signatures first\), and then make a new plan$`)
+	// the sentence of a stop at the look just before the record
+	qsRxLateBundle = regexp.MustCompile(`^the plan folder history/\S+ holds the attempt of this run and its two journals$`)
 	qsRxOwn        = regexp.MustCompile(`^the plan folder history/\S+ stands, with its attempt and its two journals$`)
 	qsRxWhole      = regexp.MustCompile(`^the plan folder history/\S+ holds the whole ceremony, which means the transcript, root.json, the trust set and the record were written, and the record closes the attempt$`)
 	qsRxSigLines   = regexp.MustCompile(`^the journal of signatures holds (?:the )?(\d+) lines(?: that the make step wrote)?(, or one more when the last write was cut)?$`)
@@ -627,6 +629,8 @@ func (w *qsW) falseSentences(text string, d qsDisk) []string {
 		case qsRxLookWay.MatchString(a):
 			// the words name ritueel close, so close must not refuse the attempt: it is open, and no root file and no trust set stands
 			noneOf(a, d.attempt && !d.record && !d.rootJSON && !d.setDir, "the attempt is not open, or a root file or a trust set stands")
+		case qsRxLateBundle.MatchString(a):
+			noneOf(a, d.plan && d.attempt && d.birthsFile && d.sigsFile && d.setDir && !d.record, "the attempt, a journal or the trust set does not stand, or a record does")
 		case qsRxOwn.MatchString(a):
 			noneOf(a, d.plan && d.attempt && d.birthsFile && d.sigsFile, "the attempt or a journal does not stand")
 		case a == "record.json stands, and it closes the attempt":
