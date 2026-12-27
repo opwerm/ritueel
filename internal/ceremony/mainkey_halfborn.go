@@ -21,6 +21,11 @@ import (
 // Another slot of a card that the plan uses is a refusal: no step of the plan could empty it.
 func planHalfBorn(facts *personalstate.Facts, b *files.MainKeyBirthPlan) error {
 	for _, h := range facts.HalfBorn {
+		if c := b.Certifier; c != nil && c.Serial == h.Serial {
+			// the card of the certifier signs and changes nothing, so no step of the plan could delete the key
+			return refused(ReasonBirthStopped, "the closed birth history/%s may have left a key on the card %s of the published key, serial %s, slot %s, and no step of this birth changes that card: no new standby is planned",
+				jsonset.EscapeExact(h.Ceremony), jsonset.EscapeExact(c.Card), jsonset.EscapeExact(h.Serial), jsonset.EscapeExact(h.Slot))
+		}
 		i := slices.IndexFunc(b.Keys, func(k files.MainKeyPlan) bool { return k.Serial == h.Serial && k.Slot == h.Slot })
 		if i < 0 {
 			if slices.ContainsFunc(b.Keys, func(k files.MainKeyPlan) bool { return k.Serial == h.Serial }) {
