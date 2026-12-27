@@ -132,6 +132,9 @@ func (b *Bundle) readNewest() (*newestSet, error) {
 	if err := b.refuseClosedBirth(newest); err != nil {
 		return nil, err
 	}
+	if err := b.refuseOpenBirth(newest); err != nil {
+		return nil, err
+	}
 	list, refs, err := b.readSet(newest)
 	if err != nil {
 		return nil, err
@@ -192,6 +195,46 @@ func (b *Bundle) refuseClosedBirth(set TrustSet) error {
 		if plan, err := files.ReadPlan(data); err == nil && plan.CompanyBirth != nil {
 			return fmt.Errorf("bundle: the newest trust set %s is of a birth of a company's root that was closed (history/%s): it is not trust, and no root is read from it", set.Name, rec.Closes.Ceremony)
 		}
+	}
+	return nil
+}
+
+// refuseOpenBirth returns an error for a trust set of a birth of a company's root whose attempt is open: the plan of a
+// ceremony with an attempt is that birth and names the number of the set, and no record lists a file of the set. Such a
+// set is not trust yet, and no older set is read in its place. A bundle with no ceremony folder is read as before. A
+// file that cannot be read says nothing here: check history finds it.
+func (b *Bundle) refuseOpenBirth(set TrustSet) error {
+	ents, err := fsx.ReadDir(b.fsys, historyDir)
+	if err != nil {
+		return nil
+	}
+	at := TrustDir + "/" + set.Name + "/"
+	open := ""
+	for _, e := range ents {
+		if strings.HasPrefix(strings.ToLower(e.Name()), fsx.TempPrefix) {
+			continue
+		}
+		dir := historyDir + "/" + e.Name() + "/"
+		data, err := fsx.ReadFile(b.fsys, dir+files.RecordFile)
+		if err == nil {
+			rec, err := files.ReadRecord(data)
+			if err == nil && slices.ContainsFunc(rec.Artifacts, func(a files.FileRef) bool { return strings.HasPrefix(a.Path, at) }) {
+				return nil // a record settles the set: its own ceremony's, or a closing record (judged before)
+			}
+			continue
+		}
+		if _, err := fsx.ReadFile(b.fsys, dir+files.AttemptFile); err != nil {
+			continue
+		}
+		if data, err = fsx.ReadFile(b.fsys, dir+files.PlanFile); err != nil {
+			continue
+		}
+		if plan, err := files.ReadPlan(data); err == nil && plan.CompanyBirth != nil && plan.TrustSequence != nil && *plan.TrustSequence == set.Number {
+			open = e.Name()
+		}
+	}
+	if open != "" {
+		return fmt.Errorf("bundle: the newest trust set %s is of a birth of a company's root that is not finished (history/%s has an attempt and no record): it is not trust, and no root is read from it", set.Name, open)
 	}
 	return nil
 }

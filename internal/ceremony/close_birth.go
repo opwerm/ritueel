@@ -164,7 +164,8 @@ func (f *closeFacts) signerNames() map[string]string {
 			continue
 		}
 		for _, p := range planned {
-			if p.N == line.N {
+			// a company's label signs with two keys: the OpenPGP fingerprint, of 40 digits, is the one that names files
+			if p.N == line.N && (f.company == nil || len(line.Key) == 40) {
 				out[p.Key] = line.Key
 			}
 		}

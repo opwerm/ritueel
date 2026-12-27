@@ -170,12 +170,9 @@ func (s *companyRun) nextWords() string {
 		return "no attempt was opened, so nothing needs closing; run ritueel apply again"
 	case s.attempt == writeTried:
 		return "if attempt.json stands, " + closing + "; if not, run ritueel apply again"
-	case s.bundleTried:
-		return "ritueel close refuses an attempt after which a root file or a trust set stands, and closing that case is not built yet; keep the bundle as it is"
-	case s.prep != nil && len(s.prep.sealed) > 0:
-		// Every key is made after both sealed files, so this is every stop with a key on a card.
-		return "closing this attempt is not built yet: ritueel close would write a record that does not list the sealed files, and ritueel check history " +
-			"would then refuse the bundle; do not close it with this version, and keep the bundle as it is"
+	case s.prep != nil && slices.ContainsFunc(s.prep.sealed, func(f companySealed) bool { return f.misnamed }):
+		// no record can list such a file, and the card keeps the secrets of its answer
+		return "move the file that is not what was sealed out of the bundle and keep it, then " + closing + "; then make a new plan"
 	}
 	return closing + "; then make a new plan"
 }

@@ -20,7 +20,6 @@ import (
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/history"
-	"ritueel.id/ritueel/internal/personalstate"
 	"ritueel.id/ritueel/internal/rootcard"
 	"ritueel.id/ritueel/internal/rootlist"
 	"ritueel.id/ritueel/internal/wanted"
@@ -419,9 +418,9 @@ func TestCompanyRunSaysWhatStandsAfterAStop(t *testing.T) {
 			}
 		}, []string{"stopped at sign", "slot 88 of the root card root-b, serial 202, changed during the signatures", "11 signatures were made",
 			"no revocation file and no removal authorisation was written: those that were signed are lost with this run"}},
-		"the first placeholder": {call("202/86 placeholder"), []string{"stopped at birth", "do not close it with this version"}},
-		"a key":                 {call("101/87 make"), []string{"may exist in slot 87 of the card root-a", "do not close it with this version"}},
-		"the recovery proof":    {call("101/89 agree"), []string{"exists in slot 89 of the card root-a", "do not close it with this version"}},
+		"the first placeholder": {call("202/86 placeholder"), []string{"stopped at birth", "close the attempt with ritueel close "}},
+		"a key":                 {call("101/87 make"), []string{"may exist in slot 87 of the card root-a", "; then make a new plan"}},
+		"the recovery proof":    {call("101/89 agree"), []string{"exists in slot 89 of the card root-a", "close the attempt with ritueel close "}},
 		"the fingerprints":      {func(w *crunW) { w.typed = "no" }, []string{"stopped at fingerprints", "nothing was signed"}},
 		"the first open":        {sign("101 openpgp-primary", "open"), []string{"stopped at sign", "exists in slot 86 of the card root-b"}},
 		"a PIN":                 {sign("101 x509-root", "pin"), []string{"3 signatures were made", "are lost with this run"}},
@@ -552,7 +551,7 @@ func TestCompanyRunStopsAtACancel(t *testing.T) {
 
 // A delete that failed: the run stops there and makes no key.
 func TestCompanyRunStopsAtADelete(t *testing.T) {
-	w, _ := crunClosed(t)
+	w := crunClosed(t)
 	w.before = func(call string) error {
 		if strings.HasSuffix(call, " delete") {
 			return errors.New("test: the card is gone")
@@ -618,46 +617,24 @@ func TestCompanyRunAppliesASavedPlan(t *testing.T) {
 	w.wipedAll()
 }
 
-// crunClosed is a birth that stopped after its keys and was closed, and the keys that it left.
-func crunClosed(t *testing.T) (*crunW, []personalstate.HalfBornSlot) {
+// crunClosed is a birth that stopped after its keys and was closed.
+func crunClosed(t *testing.T) *crunW {
 	t.Helper()
 	w := crunNew(t, ckOptions{})
 	w.signs["101 openpgp-primary"] = "open"
 	if _, err := w.run(aoClock, nil); err == nil {
 		t.Fatal("no stop")
 	}
-	stopped := w.plan
-	// close does not list the sealed files of a company's birth yet, so the check of the history refuses them; the test takes them away
-	for _, f := range cpSealedFiles(t, w.dir) {
-		if err := os.Remove(f); err != nil {
-			t.Fatal(err)
-		}
-	}
-	cbClose(t, w.dir, stopped)
-	var left []personalstate.HalfBornSlot
-	lines, _, err := fsx.ReadJournal(pfOpen(t, w.dir), "history/"+stopped.Name+"/"+files.BirthsFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, raw := range lines {
-		l, err := files.ReadBirthLine(raw)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if serial, slot, _ := strings.Cut(l.Place, "/"); l.Purpose != files.PurposeRecoveryProven {
-			left = append(left, personalstate.HalfBornSlot{Serial: serial, Slot: slot, Card: map[string]string{"101": "root-a", "202": "root-b"}[serial],
-				Ceremony: stopped.Name, Label: l.Label, PublicKeySHA256: l.PublicKeySHA256})
-		}
-	}
-	t.Cleanup(ceremony.SetCompanyLeftBy(func(*files.Closes) []personalstate.HalfBornSlot { return left }))
+	// the sealed files of the stopped run stand, and the closing record lists them
+	cbClose(t, w.dir, w.plan)
 	delete(w.signs, "101 openpgp-primary")
 	w.console.Reset()
-	return w, left
+	return w
 }
 
 // A birth that stopped after its keys, closed: the next run deletes the half-born keys and bears the root.
 func TestCompanyRunDeletesHalfBornKeys(t *testing.T) {
-	w, left := crunClosed(t)
+	w := crunClosed(t)
 	done, err := w.run(aoClock.Add(2*time.Hour), nil)
 	if err != nil {
 		t.Fatalf("%v\n%s", err, w.console.String())
@@ -666,8 +643,8 @@ func TestCompanyRunDeletesHalfBornKeys(t *testing.T) {
 	w.complete(done, 2)
 	// six deletes are added to the 27, and the six placeholders that stand take six away
 	w.touches(27)
-	if len(left) != 6 || len(w.asked) != 6 || w.plan.Touches != 33 {
-		t.Errorf("%d left, %d asked, %d touches", len(left), len(w.asked), w.plan.Touches)
+	if len(w.asked) != 6 || w.plan.Touches != 33 {
+		t.Errorf("%d asked, %d touches", len(w.asked), w.plan.Touches)
 	}
 }
 

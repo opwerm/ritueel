@@ -31,11 +31,46 @@ type HalfBornSlot struct {
 // changed nothing that is known. A line that does not read is not counted, as close does not count it. The journal is
 // held to what the closing record says of it, when the record says anything.
 func halfBornAfter(fsys fsx.FS, closes *files.Closes, birth *files.MainKeyBirthPlan, list []HalfBornSlot) ([]HalfBornSlot, error) {
+	journal, err := closedBirthLines(fsys, closes)
+	if err != nil {
+		return nil, err
+	}
+	for _, k := range birth.Keys {
+		list = mergeHalfBorn(list, journal, HalfBornSlot{Serial: k.Serial, Slot: k.Slot, Card: k.Card, Ceremony: closes.Ceremony, Label: k.Label})
+	}
+	return list, nil
+}
+
+// closedJournal is what the journal of births of a closed birth says by place: the keys that were made and the slots
+// that were emptied. written is true when the file holds anything, a line that was cut too.
+type closedJournal struct {
+	made    map[string]string
+	deleted map[string]bool
+	written bool
+}
+
+// mergeHalfBorn takes into the list the slot of one key of a closed birth, now, by the rule of [halfBornAfter].
+func mergeHalfBorn(list []HalfBornSlot, journal closedJournal, now HalfBornSlot) []HalfBornSlot {
+	place := now.Serial + "/" + now.Slot
+	at := slices.IndexFunc(list, func(h HalfBornSlot) bool { return h.Serial == now.Serial && h.Slot == now.Slot })
+	now.PublicKeySHA256 = journal.made[place]
+	switch {
+	case at < 0:
+		list = append(list, now)
+	case journal.made[place] != "" || journal.deleted[place]:
+		list[at] = now
+	}
+	return list
+}
+
+// closedBirthLines reads the journal of births of a closed birth, held to what its closing record says of it.
+func closedBirthLines(fsys fsx.FS, closes *files.Closes) (closedJournal, error) {
+	none := closedJournal{}
 	ceremony := closes.Ceremony
 	path := "history/" + ceremony + "/" + files.BirthsFile
-	lines, _, err := fsx.ReadJournal(fsys, path)
+	lines, partial, err := fsx.ReadJournal(fsys, path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return nil, fault(StageFiles, err, "the journal of births of the closed attempt history/%s cannot be read", ceremony)
+		return none, fault(StageFiles, err, "the journal of births of the closed attempt history/%s cannot be read", ceremony)
 	}
 	if want := closes.BirthsSHA256; want != "" {
 		found := files.JournalAbsent
@@ -44,35 +79,25 @@ func halfBornAfter(fsys fsx.FS, closes *files.Closes, birth *files.MainKeyBirthP
 		case err == nil:
 			found = files.Digest(data)
 		case !errors.Is(err, fs.ErrNotExist):
-			return nil, fault(StageFiles, err, "the journal of births of the closed attempt history/%s cannot be read", ceremony)
+			return none, fault(StageFiles, err, "the journal of births of the closed attempt history/%s cannot be read", ceremony)
 		}
 		if found != want {
-			return nil, fault(StageFiles, nil, "%s is not as its closing record says it was at the close", path)
+			return none, fault(StageFiles, nil, "%s is not as its closing record says it was at the close", path)
 		}
 	}
-	made, deleted := map[string]string{}, map[string]bool{}
+	out := closedJournal{made: map[string]string{}, deleted: map[string]bool{}, written: len(lines) > 0 || len(partial) > 0}
 	for _, raw := range lines {
 		l, err := files.ReadBirthLine(raw)
 		switch {
 		case err != nil:
 		case l.Purpose == files.PurposeHalfBornDeleted:
-			deleted[l.Place] = true
+			out.deleted[l.Place] = true
+		// the line of the proof of a key names the place and the digest of its line, so it adds nothing
 		default:
-			made[l.Place] = l.PublicKeySHA256
+			out.made[l.Place] = l.PublicKeySHA256
 		}
 	}
-	for _, k := range birth.Keys {
-		place := k.Serial + "/" + k.Slot
-		at := slices.IndexFunc(list, func(h HalfBornSlot) bool { return h.Serial == k.Serial && h.Slot == k.Slot })
-		now := HalfBornSlot{Serial: k.Serial, Slot: k.Slot, Card: k.Card, Ceremony: ceremony, Label: k.Label, PublicKeySHA256: made[place]}
-		switch {
-		case at < 0:
-			list = append(list, now)
-		case made[place] != "" || deleted[place]:
-			list[at] = now
-		}
-	}
-	return list, nil
+	return out, nil
 }
 
 // settleBirth takes out of the list the slots of the keys that a completed birth made: it deleted what was there, and

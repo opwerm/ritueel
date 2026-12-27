@@ -4,10 +4,7 @@ import (
 	"maps"
 	"slices"
 
-	"ritueel.id/ritueel/internal/ceremony/files"
-	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/keystore/port"
-	"ritueel.id/ritueel/internal/personalstate"
 )
 
 // CaptureCompanyBundle keeps the run that puts its bundle together. refusals changes one thing of what that run holds at a time, puts the bundle
@@ -48,11 +45,4 @@ func CaptureCompanyBundle() (refusals func() map[string]error, restore func()) {
 		return out
 	}
 	return refusals, func() { companyBundled = old }
-}
-
-// SetCompanyLeftBy gives what a closed birth may have left on the cards, which no code reads yet, and returns what puts it back.
-func SetCompanyLeftBy(left func(closes *files.Closes) []personalstate.HalfBornSlot) func() {
-	old := companyLeftBy
-	companyLeftBy = func(_ fsx.FS, closes *files.Closes) ([]personalstate.HalfBornSlot, error) { return left(closes), nil }
-	return func() { companyLeftBy = old }
 }
