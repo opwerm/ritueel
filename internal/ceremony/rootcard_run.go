@@ -263,9 +263,15 @@ func otpOn(i mgmtapp.Info) bool {
 }
 
 // managementInfo opens the management application, reads what the card says and closes it again. Nothing is written.
-func (s *rootCardRun) managementInfo(ctx context.Context) (info mgmtapp.Info, err error) {
+func (s *rootCardRun) managementInfo(ctx context.Context) (mgmtapp.Info, error) {
+	return managementInfoOf(ctx, s.in.RootCard.Management, s.serial)
+}
+
+// managementInfoOf reads what the management application of the card of the serial number says, through open, and closes it again.
+func managementInfoOf(ctx context.Context, open func(context.Context, openpgpapp.Serial) (ManagementSession, error),
+	serial openpgpapp.Serial) (info mgmtapp.Info, err error) {
 	err = guardCard(func() error {
-		sess, err := s.in.RootCard.Management(ctx, s.serial)
+		sess, err := open(ctx, serial)
 		if err != nil {
 			return err
 		}

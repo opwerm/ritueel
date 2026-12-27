@@ -303,13 +303,7 @@ func (s *mainRun) signCard(ctx context.Context, i int) (c MainKeySignCard, err e
 	}
 	open := s.in.MainKeys.Sign
 	if open == nil {
-		open = func(ctx context.Context, serial uint32, row int) (MainKeySignCard, error) {
-			c, err := rootcard.Open(ctx, rootcard.Options{Serial: serial, Row: row, Job: rootcard.JobSign})
-			if err != nil {
-				return nil, err
-			}
-			return c, nil
-		}
+		open = defaultSignCard
 	}
 	err = guardCard(func() (e error) { c, e = open(ctx, serial, int(k.Row)); return e })
 	name := jsonset.EscapeExact(k.Card)
@@ -323,6 +317,15 @@ func (s *mainRun) signCard(ctx context.Context, i int) (c MainKeySignCard, err e
 		return nil, s.cardRefusal(k, err)
 	case isNilValue(c):
 		return nil, ownf("the root card was not opened; %s", mainRunNothing)
+	}
+	return c, nil
+}
+
+// defaultSignCard opens the card on the USB devices of the machine for its signatures. A test binary reaches none: the driver refuses it.
+func defaultSignCard(ctx context.Context, serial uint32, row int) (MainKeySignCard, error) {
+	c, err := rootcard.Open(ctx, rootcard.Options{Serial: serial, Row: row, Job: rootcard.JobSign})
+	if err != nil {
+		return nil, err // not c: a nil *Card in an interface is not nil
 	}
 	return c, nil
 }

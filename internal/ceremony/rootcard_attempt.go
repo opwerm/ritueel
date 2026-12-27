@@ -159,37 +159,63 @@ func (s *rootCardRun) sealRootCard() (step string, err error) {
 	}
 	content := s.secretsContent()
 	defer content.Wipe()
-	data, err := software.SealCardSecrets(s.passphrase, content)
+	var w sealedWrite
+	step, err = s.sealCardFile(s.passphrase, content, &w)
+	if w.path != "" {
+		s.path, s.wroteAdoption.file, s.wroteAdoption.misnamed = w.path, w.file, w.misnamed
+	}
+	if err != nil {
+		return step, err
+	}
+	clear(s.passphrase)
+	s.console.Err("the new PUK and management key are sealed in %s; the file was read back and opened", jsonset.EscapeExact(w.path))
+	return "", nil
+}
+
+// sealedWrite is what a run knows of one sealed file that it writes.
+type sealedWrite struct {
+	path, digest string // empty until the file is written under its name
+	file         int    // notWritten, writeTried or written
+	misnamed     bool   // the disk holds other bytes than what was sealed
+}
+
+// sealCardFile seals the content of a root card under pass, writes it under its name, never over a file, reads it back, opens it and compares it.
+// w is told what is known of the file as it goes. It returns the step that failed.
+func (r *run) sealCardFile(pass []byte, content *software.CardSecrets, w *sealedWrite) (step string, err error) {
+	if err := r.ctx.Err(); err != nil {
+		return StepSeal, err
+	}
+	data, err := software.SealCardSecrets(pass, content)
 	if err != nil {
 		return StepSeal, err
 	}
-	path, err := software.CardSecretsPath(s.a.Card, data)
+	path, err := software.CardSecretsPath(content.Card, data)
 	if err != nil {
 		return StepSeal, err
 	}
 	for _, dir := range []string{"sealed", files.SealedCardsDir} {
-		if err := s.ensureDir(dir); err != nil {
+		if err := r.ensureDir(dir); err != nil {
 			return StepSeal, err
 		}
 	}
-	s.path, s.wroteAdoption.file = path, writeTried
-	if err := s.in.Writer.WriteFile(path, data, sealedFileMode); err != nil {
+	w.path, w.digest, w.file = path, files.Digest(data), writeTried
+	if err := r.in.Writer.WriteFile(path, data, sealedFileMode); err != nil {
 		if errors.Is(err, fs.ErrExist) {
-			s.wroteAdoption.file = notWritten
+			w.file = notWritten
 			return StepSeal, ownErr(err, "a file of the name %s stands already, and it was not changed", jsonset.EscapeExact(path))
 		}
 		return StepSeal, err
 	}
-	s.wroteAdoption.file = written
-	back, err := fsx.ReadFile(s.in.Writer.FS, path)
+	w.file = written
+	back, err := fsx.ReadFile(r.in.Writer.FS, path)
 	if err != nil {
 		return StepReadBack, err
 	}
-	if files.Digest(back) != files.Digest(data) {
-		s.wroteAdoption.misnamed = true
+	if files.Digest(back) != w.digest {
+		w.misnamed = true
 		return StepReadBack, ownf("the file on the disk is not the file that was sealed")
 	}
-	opened, err := software.OpenPIVCardSecrets(s.passphrase, back, software.SecretsOfCard(s.a.Card, s.a.Serial, int(s.a.Generation)))
+	opened, err := software.OpenPIVCardSecrets(pass, back, software.SecretsOfCard(content.Card, content.Serial, content.Generation))
 	if err != nil {
 		return StepReadBack, err
 	}
@@ -197,8 +223,6 @@ func (s *rootCardRun) sealRootCard() (step string, err error) {
 	if !software.SameCardSecrets(content, opened) {
 		return StepReadBack, ownf("the file holds other content than what was sealed")
 	}
-	clear(s.passphrase)
-	s.console.Err("the new PUK and management key are sealed in %s; the file was read back and opened", jsonset.EscapeExact(path))
 	return "", nil
 }
 

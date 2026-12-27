@@ -1,0 +1,522 @@
+package ceremony
+
+import (
+	"context"
+	"crypto/subtle"
+	"errors"
+	"fmt"
+	"io/fs"
+	"regexp"
+	"slices"
+	"strconv"
+
+	"ritueel.id/ritueel/internal/ceremony/files"
+	"ritueel.id/ritueel/internal/fsx"
+	"ritueel.id/ritueel/internal/jsonset"
+	"ritueel.id/ritueel/internal/keystore/software"
+	"ritueel.id/ritueel/internal/rootcard"
+	"ritueel.id/ritueel/internal/smartcard/mgmtapp"
+	"ritueel.id/ritueel/internal/smartcard/openpgpapp"
+	"ritueel.id/ritueel/internal/wanted"
+)
+
+// This file is the start of the run of a company's birth, before the first key: both answers with card secrets are opened, both cards are proven
+// and the secrets of both are sealed again for the company. It makes no key, writes no attempt and no journal. All of it is behind the switch
+// [wanted.CardBornKeys].
+
+// companyPrepNothing ends the words of a refusal of a company birth before the first key.
+const companyPrepNothing = "no key was made or deleted on a root card"
+
+// CompanyPrepPrompts is what the start of a company's birth asks a person at a terminal. Each call asks once. The run wipes every secret that it
+// gets, and after an error a call returns none.
+type CompanyPrepPrompts interface {
+	// HandOverPassphrase asks for the passphrase of the answer at the path. again is true after one that did not open it.
+	HandOverPassphrase(ctx context.Context, path string, again bool) ([]byte, error)
+	// NewPassphrase asks for the passphrase of the new sealed file of the card, typed twice.
+	NewPassphrase(ctx context.Context, card string) ([]byte, error)
+	// PIN asks for the PIN of the root card.
+	PIN(ctx context.Context, card, serial string) ([]byte, error)
+	// SwapCard asks to take out one card and to put in another, and returns when the person says that it is done.
+	SwapCard(ctx context.Context, ask CompanySwap) error
+}
+
+// CompanySwap is what a swap of cards names: the card that is wanted and, when the run found one of this birth, the card that is there.
+type CompanySwap struct {
+	Card, Serial         string
+	HeldCard, HeldSerial string
+}
+
+// CompanyPrepIn is what the start of a company's birth takes from outside the bundle.
+type CompanyPrepIn struct {
+	// Prompts and Management are required.
+	Prompts CompanyPrepPrompts
+	// Management opens the management application of the card of a serial number. A card that is not there is [openpgpapp.ErrWrongSerial].
+	Management func(ctx context.Context, serial openpgpapp.Serial) (ManagementSession, error)
+	// Open opens a card to prove its management key and PUK, and Sign to prove its PIN; nil is package rootcard on the USB devices of the machine.
+	Open func(ctx context.Context, serial uint32, row int) (RootCard, error)
+	Sign func(ctx context.Context, serial uint32, row int) (MainKeySignCard, error)
+}
+
+// companyProof is what the run holds of one card that it proved.
+type companyProof struct {
+	// state is the card as it was before anything was sent: every root slot of it.
+	state rootcard.State
+	// managementKey and pin are the secrets that the birth uses. release wipes them.
+	managementKey, pin []byte
+}
+
+// companySealed is one sealed file of the run that stands, or may stand.
+type companySealed struct {
+	ref  files.FileRef
+	file int // notWritten, writeTried or written
+}
+
+// companyPrep is the start of one run of a company's birth. The caller defers [companyPrep.release].
+type companyPrep struct {
+	*run
+	input CompanyPrepIn
+	birth *files.CompanyBirthPlan
+
+	// answers hold the secrets of each card from its answer, and handOver the passphrases of the answers.
+	answers     [2]*software.CardSecrets
+	generations [2]int64
+	handOver    [2][]byte
+	// passphrases open the new sealed files.
+	passphrases [2][]byte
+	proofs      [2]*companyProof
+	// sealed are the files of the sealing that stand or may stand, in the order of the writes.
+	sealed []companySealed
+}
+
+// newCompanyPrep holds the plan of a company's birth, which r carries, to what the start of a run needs.
+func newCompanyPrep(r *run, in CompanyPrepIn) (*companyPrep, error) {
+	switch {
+	case !wanted.CardBornKeys():
+		return nil, fmt.Errorf("%w: the run of a company's birth; %s and nothing was written", ErrNotBuilt, companyPrepNothing)
+	case r == nil || r.ctx == nil || r.console == nil || r.plan == nil || !r.plan.BearsCompanyBirth() || len(r.plan.CompanyBirth.Keys) != 2 ||
+		r.in.Writer == nil || r.in.Writer.FS == nil || isNilValue(in.Prompts) || in.Management == nil:
+		return nil, ownf("the input of the start of a company's birth is not whole; %s and nothing was written", companyPrepNothing)
+	}
+	s := &companyPrep{run: r, input: in, birth: r.plan.CompanyBirth}
+	for _, k := range s.birth.Keys {
+		if err := checkCompanyNeeds(k.Needs); err != nil {
+			return nil, err
+		}
+	}
+	return s, nil
+}
+
+var versionForm = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
+
+// checkCompanyNeeds refuses a need of a card that the run does not hold the card to.
+func checkCompanyNeeds(n files.CompanyKeyNeeds) error {
+	known := files.NeedsOfCompanyKey("")
+	if n.PINTries < known.PINTries || n.PIN != known.PIN || !versionForm.MatchString(n.Firmware) || n.Row != known.Row ||
+		n.ManagementKey != known.ManagementKey || n.OTP != known.OTP || n.PUK != known.PUK {
+		return ownf("the plan asks something of a card that this program does not check; %s and nothing was written", companyPrepNothing)
+	}
+	return nil
+}
+
+// release wipes every secret of the start of the run. It is safe on a run that holds only some of them.
+func (s *companyPrep) release() {
+	for i := range s.answers {
+		s.answers[i].Wipe()
+		clear(s.handOver[i])
+		clear(s.passphrases[i])
+		if p := s.proofs[i]; p != nil {
+			clear(p.managementKey)
+			clear(p.pin)
+		}
+	}
+}
+
+// openAnswers opens both answers in memory, each with its hand-over passphrase, and asks for the passphrase of the new sealed file of each card.
+func (s *companyPrep) openAnswers() error {
+	for i := range s.birth.Keys {
+		if err := s.openAnswer(i); err != nil {
+			return err
+		}
+	}
+	for i, k := range s.birth.Keys {
+		pass, err := s.newSealedPassphrase(func(ctx context.Context) ([]byte, error) {
+			pass, err := s.input.Prompts.NewPassphrase(ctx, k.Card)
+			if err == nil && slices.ContainsFunc(s.handOver[:], func(h []byte) bool { return subtle.ConstantTimeCompare(pass, h) == 1 }) {
+				clear(pass)
+				return nil, software.RuleRefusal("it is the hand-over passphrase of an answer")
+			}
+			return pass, err
+		}, "so no sealed file was written and nothing was sent to a card")
+		if err != nil {
+			clear(pass)
+			return err
+		}
+		s.passphrases[i] = pass
+	}
+	for _, h := range s.handOver {
+		clear(h)
+	}
+	return nil
+}
+
+// readPlanned reads a file that the plan names, of at most max bytes, with the digest that the plan has.
+func (s *companyPrep) readPlanned(ref files.FileRef, max int64) ([]byte, error) {
+	name := jsonset.EscapeExact(ref.Path)
+	data, err := fsx.ReadFileMax(s.in.Writer.FS, ref.Path, max)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil, refused(ReasonPlanStale, "%s is not in the bundle, and the plan was made with it", name)
+	case err != nil && !errors.Is(err, fsx.ErrTooLarge):
+		return nil, fmt.Errorf("%s cannot be read, and nothing was written: %w", name, err)
+	case err != nil || files.Digest(data) != ref.SHA256:
+		return nil, refused(ReasonPlanStale, "%s is not the file that the plan was made with", name)
+	}
+	return data, nil
+}
+
+// openAnswer holds the request and the answer of one card to the plan, and opens the answer.
+func (s *companyPrep) openAnswer(i int) error {
+	k := s.birth.Keys[i]
+	request, err := s.readPlanned(k.Request, files.MaxCardSecretsRequestSize)
+	if err != nil {
+		return err
+	}
+	req, err := files.ReadCardSecretsRequest(companyRequestName+k.Card, request)
+	if err != nil || req.Card != k.Card || req.Serial != k.Serial {
+		return refused(ReasonRequestRefused, "%s is not the request for the secrets of the card %s of the plan", jsonset.EscapeExact(k.Request.Path),
+			jsonset.EscapeExact(k.Card))
+	}
+	data, err := s.readPlanned(k.Answer, maxSealedAnswer)
+	if err != nil {
+		return err
+	}
+	name := jsonset.EscapeExact(k.Answer.Path)
+	from := sealedPassphraseSource{ask: s.input.Prompts.HandOverPassphrase}
+	return s.askSealed(k.Answer.Path, from, func(pass []byte) (bool, error) {
+		content, err := software.OpenCardSecretsAnswer(pass, data, k.Card, k.Serial, int(req.Generation))
+		switch {
+		case errors.Is(err, software.ErrWrongPassphrase), errors.Is(err, software.ErrPassphrase):
+			return true, nil
+		case errors.Is(err, software.ErrAnswerOtherCard):
+			return false, refused(ReasonSealedWrong, "the answer %s holds the secrets of another card than %s", name, jsonset.EscapeExact(k.Card))
+		case errors.Is(err, software.ErrAnswerOtherRequest):
+			return false, refused(ReasonSealedWrong, "the answer %s was not made for this card file and generation", name)
+		case err != nil:
+			return false, refused(ReasonSealedWrong, "the file %s does not open as an answer with the secrets of a root card", name)
+		}
+		s.answers[i], s.generations[i], s.handOver[i] = content, req.Generation, slices.Clone(pass)
+		return false, nil
+	})
+}
+
+// serialOfCompanyCard is the serial number of the card of a key, as the two openers take it.
+func serialOfCompanyCard(k files.CompanyKeyPlan) (openpgpapp.Serial, uint32, error) {
+	serial, err := openpgpapp.ParseSerial(k.Serial)
+	n, numErr := strconv.ParseUint(k.Serial, 10, 32)
+	if err != nil || numErr != nil {
+		return serial, 0, ownErr(errors.Join(err, numErr), "the serial number of the card %s is not one of a card; %s", jsonset.EscapeExact(k.Card), companyPrepNothing)
+	}
+	return serial, uint32(n), nil
+}
+
+// bringCard returns when the card of the key i is there, with what its management application says. It asks for a swap only when the card is not
+// there, maxPassphraseTries times at most, and opens no other card.
+func (s *companyPrep) bringCard(ctx context.Context, i int) (mgmtapp.Info, error) {
+	k := s.birth.Keys[i]
+	serial, _, err := serialOfCompanyCard(k)
+	if err != nil {
+		return mgmtapp.Info{}, err
+	}
+	name := jsonset.EscapeExact(k.Card)
+	for n := 0; ; n++ {
+		if err := ctx.Err(); err != nil {
+			return mgmtapp.Info{}, err
+		}
+		info, err := managementInfoOf(ctx, s.input.Management, serial)
+		if err == nil {
+			return info, nil
+		}
+		if !errors.Is(err, openpgpapp.ErrWrongSerial) && !errors.Is(err, rootcard.ErrNoCard) && !errors.Is(err, rootcard.ErrWrongCard) {
+			return info, rootCardRefusal(name, k.Serial, err, companyPrepNothing)
+		}
+		ask := CompanySwap{Card: k.Card, Serial: k.Serial}
+		there := "no root card of this birth is there"
+		if other := s.birth.Keys[1-i]; s.cardThere(ctx, other) {
+			ask.HeldCard, ask.HeldSerial = other.Card, other.Serial
+			there = "the root card " + jsonset.EscapeExact(other.Card) + ", serial " + jsonset.EscapeExact(other.Serial) + ", is there"
+		}
+		if n >= maxPassphraseTries {
+			return info, refused(ReasonCardUnknown, "the root card %s, serial %s, was not found: %s; %s", name, jsonset.EscapeExact(k.Serial), there,
+				companyPrepNothing)
+		}
+		s.console.Err("the root card %s, serial %s, is wanted: %s", name, jsonset.EscapeExact(k.Serial), there)
+		if err := guardPrompt(func() error { return s.input.Prompts.SwapCard(ctx, ask) }); err != nil {
+			return info, s.answered("the swap of the root cards", err)
+		}
+	}
+}
+
+// cardThere reports whether the card of the key answers.
+func (s *companyPrep) cardThere(ctx context.Context, k files.CompanyKeyPlan) bool {
+	serial, _, err := serialOfCompanyCard(k)
+	if err != nil {
+		return false
+	}
+	_, err = managementInfoOf(ctx, s.input.Management, serial)
+	return err == nil
+}
+
+// prepareCard proves the card of the key i: everything that can refuse without a secret, then the management key, the PUK and the PIN, each sent
+// once. It changes nothing on the card and leaves it closed.
+func (s *companyPrep) prepareCard(i int) error {
+	k := s.birth.Keys[i]
+	name := jsonset.EscapeExact(k.Card)
+	_, serial, err := serialOfCompanyCard(k)
+	if err != nil {
+		return err
+	}
+	if s.answers[i] == nil {
+		return ownf("the answer of the card %s was not opened; %s", name, companyPrepNothing)
+	}
+	info, err := s.bringCard(s.ctx, i)
+	if err != nil {
+		return err
+	}
+	if otpOn(info) {
+		return &BackendError{Msg: "the one-time password application (OTP) of the root card " + name +
+			" is on, and the adoption of a root card switches it off; " + companyPrepNothing}
+	}
+	proof, err := s.proveSecrets(i, k, serial)
+	if err != nil {
+		return err
+	}
+	s.proofs[i] = proof
+	if err := s.provePINOf(k, serial, proof); err != nil {
+		s.proofs[i] = nil
+		clear(proof.managementKey)
+		clear(proof.pin)
+		return err
+	}
+	s.console.Err("done: the root card %s is proven, and nothing was changed on it", name)
+	return nil
+}
+
+// proveSecrets opens the card, holds it to what the plan needs and proves its management key, with a touch, and its PUK.
+func (s *companyPrep) proveSecrets(i int, k files.CompanyKeyPlan, serial uint32) (*companyProof, error) {
+	name := jsonset.EscapeExact(k.Card)
+	open := s.input.Open
+	if open == nil {
+		open = defaultRootCard
+	}
+	var card RootCard
+	if err := guardCard(func() (e error) { card, e = open(s.ctx, serial, int(k.Row)); return e }); err != nil {
+		return nil, rootCardRefusal(name, k.Serial, err, companyPrepNothing)
+	}
+	if isNilValue(card) {
+		return nil, ownf("the root card %s was not opened; %s", name, companyPrepNothing)
+	}
+	defer func() { _ = guardCard(card.Close) }()
+	var st rootcard.State
+	if err := guardCard(func() (e error) { st, e = card.Look(s.ctx); return e }); err != nil {
+		if cancelled := s.ctx.Err(); cancelled != nil {
+			return nil, cancelled
+		}
+		return nil, rootCardRefusal(name, k.Serial, err, companyPrepNothing)
+	}
+	if err := checkCompanyCard(k, serial, st); err != nil {
+		return nil, err
+	}
+
+	puk, ok := s.answers[i].Secret(software.ApplicationPIV, software.SecretPUK)
+	key, err := s.answers[i].ManagementKey()
+	if !ok || err != nil {
+		clear(key)
+		return nil, refused(ReasonSealedWrong, "the answer of the card %s holds no PUK and management key", name)
+	}
+	proof := &companyProof{state: st, managementKey: key}
+	kept := false
+	defer func() {
+		if !kept {
+			clear(key)
+		}
+	}()
+
+	s.console.Err("next: touch the root card %s, serial %s, when it blinks, to check its management key", name, jsonset.EscapeExact(k.Serial))
+	if err := s.checkConsole(); err != nil {
+		return nil, err
+	}
+	if err := s.ctx.Err(); err != nil {
+		return nil, err
+	}
+	if err := guardCard(func() error { return card.ProveManagementKey(s.ctx, key) }); err != nil {
+		return nil, companyKeyRefusal(name, err)
+	}
+	if err := s.ctx.Err(); err != nil {
+		return nil, err
+	}
+	var state rootcard.PUKState
+	err = guardCard(func() (e error) { state, e = card.ProvePUK(s.ctx, puk); return e })
+	if err != nil || state != rootcard.PUKProven {
+		return nil, companyPUKRefusal(name, err)
+	}
+	kept = true
+	return proof, nil
+}
+
+// checkCompanyCard holds what the card says of itself to what the plan needs: firmware, the tries of PIN and PUK, that none of PIN, PUK and
+// management key is the factory value, and the four slots of the row.
+func checkCompanyCard(k files.CompanyKeyPlan, serial uint32, st rootcard.State) error {
+	name := jsonset.EscapeExact(k.Card)
+	backend := func(reason, format string, args ...any) error {
+		return &BackendError{Reasons: []string{reason}, Msg: fmt.Sprintf(format, args...) + "; " + companyPrepNothing}
+	}
+	var v openpgpapp.Firmware
+	if st.Serial != serial {
+		return refused(ReasonCardUnknown, "the card that was opened for %s is not the card of the plan", name)
+	}
+	if _, err := fmt.Sscanf(st.Firmware, "%d.%d.%d", &v.Major, &v.Minor, &v.Patch); err != nil || olderThan(v, k.Needs.Firmware) {
+		return refused(ReasonFirmwareOld, "the firmware of the root card %s is older than %s", name, jsonset.EscapeExact(k.Needs.Firmware))
+	}
+	switch tries := int(k.Needs.PINTries); {
+	case st.PIN.TriesLeft < tries:
+		return backend(ReasonPINTriesLow, "the root card %s does not have %d tries of its PIN left, and ritueel sends a PIN only then: "+
+			"use the PIN once with the maker's tool (ykman), which gives the tries back", name, tries)
+	case st.PUK.TriesLeft < tries:
+		return backend(ReasonPINTriesLow, "the root card %s does not have %d tries of its PUK left, and ritueel sends a PUK only then: "+
+			"use the PUK once with the maker's tool (ykman piv access change-puk, the PUK to itself), which gives the tries back", name, tries)
+	case st.PIN.Factory != rootcard.No:
+		return backend(ReasonPINDefault, "the root card %s has the factory PIN, or does not say: set your own PIN with ykman first", name)
+	case st.PUK.Factory != rootcard.No || st.ManagementKeyFactory != rootcard.No:
+		return backend(ReasonPINDefault, "the root card %s has the factory PUK or management key, or does not say: a card of a bundle has none, so adopt the card first", name)
+	}
+	return checkCompanySlots(k, st)
+}
+
+// checkCompanySlots refuses a slot of the row that is not empty. The slot of a key that the plan lists as half-born may hold that key, and a slot
+// that the birth writes may hold the placeholder that a stopped birth left.
+func checkCompanySlots(k files.CompanyKeyPlan, st rootcard.State) error {
+	slots := files.RootCardSlots(k.Row)
+	half := map[string]*files.HalfBornKey{}
+	if h := k.HalfBorn; h != nil {
+		half[slots[0]], half[slots[1]], half[slots[3]] = h.X509Root, h.OpenPGPPrimary, h.BackupRecovery
+	}
+	for n, slot := range slots {
+		at := slices.IndexFunc(st.Slots, func(x rootcard.SlotState) bool { return x.Slot == slot })
+		occupied := func(why string) error {
+			return refused(ReasonSlotOccupied, "slot %s of the root card %s %s; %s", jsonset.EscapeExact(slot), jsonset.EscapeExact(k.Card), why, companyPrepNothing)
+		}
+		if at < 0 {
+			return occupied("is not read, so it is not known to be empty")
+		}
+		x, h := st.Slots[at], half[slot]
+		// slot 88, of the SSH key, is never written
+		if x.Certificate == rootcard.OtherCertificate || x.Certificate == rootcard.Placeholder && n == 2 {
+			return occupied("holds a certificate, so it is not empty")
+		}
+		switch {
+		case x.Key == rootcard.No:
+		case x.Key != rootcard.Yes || h == nil:
+			return occupied("is not empty, or the card does not say that it is")
+		case h.PublicKeySHA256 != "" && h.PublicKeySHA256 != digestHex(x.SPKI):
+			return occupied("holds another key than the one that the stopped birth made")
+		}
+	}
+	return nil
+}
+
+// companyKeyRefusal is the error of a management key that the card did not prove. It has no counter of tries.
+func companyKeyRefusal(name string, err error) error {
+	switch {
+	case errors.Is(err, rootcard.ErrNoTouch):
+		return &BackendError{Msg: "the root card " + name + " was not touched in time, so its management key was not proven; " +
+			"no try of a counter was used; run apply again; " + companyPrepNothing}
+	case errors.Is(err, rootcard.ErrWrongKey):
+		return &BackendError{Reasons: []string{ReasonSealedWrong}, Msg: "the root card " + name + " does not have the management key of the answer; " +
+			"no try of a counter was used; ask for a new answer from the bundle that adopted the card; " + companyPrepNothing}
+	}
+	return cardError(fmt.Errorf("the management key of the root card %s was not proven: %w", name, err))
+}
+
+// companyPUKRefusal is the error of a PUK that the card did not take or was not given.
+func companyPUKRefusal(name string, err error) error {
+	var refusal *rootcard.Error
+	switch {
+	case errors.As(err, &refusal) && (refusal.TryMayBeSpent || errors.Is(err, rootcard.ErrTriesLow)):
+		used := "a PUK was not sent"
+		if refusal.TryMayBeSpent {
+			used = "one try of the PUK was used"
+		}
+		left := "the card does not say how many tries are left"
+		if refusal.TriesLeft >= 0 {
+			left = "tries of its PUK left: " + strconv.Itoa(refusal.TriesLeft)
+		}
+		return &BackendError{Reasons: []string{ReasonWrongPIN}, Msg: "the root card " + name + " did not take the PUK of the answer, and " + used + "; " + left +
+			"; a right use of the PUK with the maker's tool (ykman piv access change-puk, the PUK to itself) gives the tries back; " +
+			"ask for a new answer from the bundle that adopted the card; " + companyPrepNothing}
+	case err == nil:
+		return ownf("the root card %s did not say that it has the PUK; %s", name, companyPrepNothing)
+	}
+	return cardError(fmt.Errorf("the PUK of the root card %s was not proven: %w", name, err))
+}
+
+// provePINOf asks for the PIN of the card and gives it to the card once, for its signatures.
+func (s *companyPrep) provePINOf(k files.CompanyKeyPlan, serial uint32, proof *companyProof) error {
+	name := jsonset.EscapeExact(k.Card)
+	pin, err := s.askRootPIN(s.ctx, name, func() ([]byte, error) { return s.input.Prompts.PIN(s.ctx, k.Card, k.Serial) }, s.console.Err, companyPrepNothing)
+	if err != nil {
+		return err
+	}
+	proof.pin = pin
+	open := s.input.Sign
+	if open == nil {
+		open = defaultSignCard
+	}
+	var card MainKeySignCard
+	if err := guardCard(func() (e error) { card, e = open(s.ctx, serial, int(k.Row)); return e }); err != nil {
+		return rootCardRefusal(name, k.Serial, err, companyPrepNothing)
+	}
+	if isNilValue(card) {
+		return ownf("the root card %s was not opened; %s", name, companyPrepNothing)
+	}
+	defer func() { _ = guardCard(card.Close) }()
+	if err := s.ctx.Err(); err != nil {
+		return err
+	}
+	if err := guardCard(func() error { return card.Unlock(s.ctx, proof.pin) }); err != nil {
+		return rootPINRefusal(name, err, companyPrepNothing)
+	}
+	return nil
+}
+
+// sealCards seals the secrets of both cards again, under the new passphrase of each and the name of this ceremony, as the adoption writes them, and
+// returns the references of the files. It seals nothing before both cards are proven. After an error s.sealed says which files stand or may
+// stand, and step says where it failed.
+func (s *companyPrep) sealCards() (refs []files.FileRef, step string, err error) {
+	if s.proofs[0] == nil || s.proofs[1] == nil {
+		return nil, StepSeal, ownf("both root cards are proven before a sealed file is written; %s", companyPrepNothing)
+	}
+	// the passphrases are wiped after their use, so a second sealing would be under empty bytes
+	if len(s.sealed) != 0 {
+		return nil, StepSeal, ownf("the sealed files of this run are written already; %s", companyPrepNothing)
+	}
+	for i, k := range s.birth.Keys {
+		content := &software.CardSecrets{Card: k.Card, Serial: k.Serial, Generation: int(s.generations[i]), Ceremony: s.plan.Name}
+		for _, x := range s.answers[i].Secrets {
+			content.Secrets = append(content.Secrets, software.NewCardSecret(x.Application, x.Name, slices.Clone(x.Value())))
+		}
+		var w sealedWrite
+		step, err = s.sealCardFile(s.passphrases[i], content, &w)
+		content.Wipe()
+		if w.path != "" && w.file != notWritten {
+			s.sealed = append(s.sealed, companySealed{ref: files.FileRef{Path: w.path, SHA256: w.digest}, file: w.file})
+		}
+		if err != nil {
+			return refs, step, err
+		}
+		clear(s.passphrases[i])
+		refs = append(refs, files.FileRef{Path: w.path, SHA256: w.digest})
+		s.console.Err("the PUK and management key of the root card %s are sealed in %s; the file was read back and opened",
+			jsonset.EscapeExact(k.Card), jsonset.EscapeExact(w.path))
+	}
+	return refs, "", nil
+}
