@@ -80,6 +80,43 @@ func (st *State) CardSubkeys(fsys fsx.FS, serial string, now time.Time) ([]CardS
 	return nil, ErrNoSuchCard
 }
 
+// CardSerialsOfName are the serials, as [wanted.SerialKey] writes them, that the card file with the name held in the
+// ceremonies that ran, each once. It is the history's own name of a card, which stays when the card file is removed.
+// More than one serial means that the name stood for more than one card.
+func (st *State) CardSerialsOfName(fsys fsx.FS, name string) ([]string, error) {
+	if st.Facts == nil || wanted.ValidName(name) != nil {
+		return nil, nil
+	}
+	path := wanted.CardsDir + "/" + name + ".yaml"
+	var out []string
+	for _, c := range st.Facts.ran {
+		words := "the plan of history/" + jsonset.EscapeExact(c.folder) + " or a card file of it cannot be read, so which card a name stands for is not known"
+		plan, err := c.plan(fsys, words)
+		if err != nil {
+			return nil, err
+		}
+		if !slices.ContainsFunc(plan.Wanted, func(f files.FileRef) bool { return f.Path == path }) {
+			continue
+		}
+		serial, err := serialThen(fsys, c.folder, plan, name, words)
+		if err != nil {
+			return nil, err
+		}
+		if !slices.Contains(out, serial) {
+			out = append(out, serial)
+		}
+	}
+	return out, nil
+}
+
+// plan reads the plan of a ceremony that ran: its own, or that of the attempt that its closing record settled.
+func (c ranCeremony) plan(fsys fsx.FS, words string) (*files.Plan, error) {
+	if c.rec.Closes != nil {
+		return closedPlanOf(fsys, c.rec, words)
+	}
+	return planAt(fsys, c.folder, c.rec.PlanSHA256, words)
+}
+
 // rootCard reports whether the serial, as [wanted.SerialKey] writes it, is that of a root card.
 func (st *State) rootCard(serial string) bool {
 	for s := range st.Facts.RootCards {
@@ -100,12 +137,7 @@ func (st *State) boundFor(fsys fsx.FS, serial string) (written bool, bound map[s
 	bound = map[string]files.RecordRequest{}
 	for _, c := range st.Facts.ran {
 		words := "the plan of history/" + jsonset.EscapeExact(c.folder) + " or a card file of it cannot be read, so which subkeys a card holds is not known"
-		var plan *files.Plan
-		if c.rec.Closes != nil {
-			plan, err = closedPlanOf(fsys, c.rec, words)
-		} else {
-			plan, err = planAt(fsys, c.folder, c.rec.PlanSHA256, words)
-		}
+		plan, err := c.plan(fsys, words)
 		if err != nil {
 			return false, nil, err
 		}

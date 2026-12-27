@@ -4,6 +4,7 @@
 package severaltest
 
 import (
+	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -266,6 +267,9 @@ func (b *Bundle) BindAsRevocation(label string, at time.Time) {
 	b.keys[label].own, _ = b.bound(label, "sign", at)
 	b.apply(files.ChangeRevokeSubkey, "openpgp/"+label, nil, nil)
 }
+
+// Signer is the private key with the label: A, B or C.
+func (b *Bundle) Signer(label string) crypto.Signer { return b.keys[label].signer }
 
 // Card is a card that a ceremony writes: the name of its card file and its serial.
 type Card struct{ Name, Serial string }
