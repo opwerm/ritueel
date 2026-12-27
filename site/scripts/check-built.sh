@@ -200,7 +200,7 @@ if [ -s "$dist/status/index.html" ]; then
 fi
 
 # The landing page says that ritueel is in test and that its first version is an unsigned pre-release.
-grep -q 'Its first version, 0.1.0, is an unsigned pre-release' "$dist/index.html" || bad "the landing page lacks the status paragraph"
+grep -q 'In test: version 0.1.0 is an unsigned pre-release' "$dist/index.html" || bad "the landing page lacks the status paragraph"
 
 [ "$fail" -eq 0 ] || exit 1
 echo "check-built: ok ($(find "$dist" -name '*.html' | wc -l) HTML files)"

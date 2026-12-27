@@ -12,7 +12,7 @@
 - Keep the [OpenPGP root](learn/chain-openpgp.md) in a [cloud key](learn/choosing-where-a-root-lives.mdx) (ritueel support planned, [M4](roadmap.md)).
 - Or keep it on two [root cards](how-it-works/index.mdx#root-card) (ritueel support partly built, [M6](roadmap.md)).
 
-M4 and M6 are milestones on the [roadmap](roadmap.md). ritueel can make a company's root on two root cards, proven with test keys only. It cannot yet sign a release key with it or renew it.
+M4 and M6 are milestones on the [roadmap](roadmap.md).
 
 ## What not to do
 
@@ -21,7 +21,7 @@ M4 and M6 are milestones on the [roadmap](roadmap.md). ritueel can make a compan
 
 ## What ritueel does for you
 
-ritueel plans each [ceremony](glossary.md), the rare use of the root, and a person confirms it. So far it makes the root; it cannot yet certify a release key under it. It does not package or publish releases.
+ritueel plans each [ceremony](glossary.md), the rare use of the root; a person confirms it. It makes a root on two cards, so far with test keys only. It cannot yet certify or renew a release key, and it does not publish releases.
 
 ---
 
