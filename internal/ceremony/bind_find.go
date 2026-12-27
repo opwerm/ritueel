@@ -44,11 +44,12 @@ func testMarkPhrase(test bool) string {
 	return "is not a test key"
 }
 
-// The reasons that a plan that binds subkeys gives in leaves_out. A delegation has the first two, the key bindLeftKey or bindLeftEnd, and a request the
+// The reasons that a plan that binds subkeys gives in leaves_out. A delegation has the first three, the key bindLeftKey or bindLeftEnd, and a request the
 // last two.
 const (
 	bindLeftNoRequest    = "no request with the name of this delegation stands in requests/, so there is no subkey to bind"
 	bindLeftBound        = "an earlier ceremony bound the subkey of this delegation; its renewal and its replacement are built by a later version of ritueel"
+	bindLeftLost         = "the subkey of this delegation was revoked with its card, and nothing more is made for it: take this delegation out, and write one with a new name for the new card"
 	bindLeftEncryption   = "an encryption subkey is built by a later version of ritueel"
 	bindLeftKey          = "a change of the user IDs, of the end or of the revocation reasons of the key is built by a later version of ritueel"
 	bindLeftEnd          = "the key ends after valid_until of the root file, and an earlier end is built by a later version of ritueel; write the day that the key ends into the root file"
@@ -139,6 +140,10 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 				}
 				if err := refuseBoundName(object, card, key); err != nil {
 					return nil, err
+				}
+				if key.LostCard(card.SerialKey()) {
+					leave(object, bindLeftLost)
+					continue
 				}
 			}
 			leave(object, bindLeftBound)

@@ -292,6 +292,9 @@ func TestRevokeCardTheLifeOfALostDayCardOfThePublishedKey(t *testing.T) {
 	}
 	c.put("want/cards/day.yaml", "version: 1\nserial: \""+crSerial+"\"\nkind: day-to-day\napplications: [openpgp]\nadmin_pin_generation: 2\n")
 	l.after("a higher generation of the lost card", "sign auth", "nothing to apply")
+	if p := l.m.k.do(nil, nil, "apply", "--plan-only"); strings.Count(p.stdout+p.stderr, "was revoked with its card") != 2 || strings.Contains(p.stdout+p.stderr, "of this delegation; its renewal") {
+		t.Errorf("the words about the old delegations: (%d, %q, %q)", int(p.code), p.stdout, p.stderr)
+	}
 	// sign-x takes the place of sign-b for a moment: a card takes one delegation of a capability
 	signB := filepath.Join(c.bundle, "want", "delegations", "sign-b.yaml")
 	kept, err := os.ReadFile(signB)
