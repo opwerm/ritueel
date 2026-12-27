@@ -141,7 +141,8 @@ func companyHalfBornWords(k files.CompanyKeyPlan) []string {
 		}
 		lines = append(lines, fmt.Sprintf("before the new keys: deletes the key %s that the stopped birth history/%s may have left on the card %s, serial %s, slot %s, %s",
 			esc(s.key.Label), esc(s.key.Ceremony), esc(k.Card), esc(k.Serial), esc(s.slot), public),
-			"  that key is lost for good; the run asks for a confirmation of its own before it deletes")
+			"  that key is lost for good; the run asks for a confirmation of its own before it deletes",
+			"  a slot that holds no key is left as it is: no confirmation, no touch and no PIN")
 	}
 	return lines
 }

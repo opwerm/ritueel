@@ -12,7 +12,6 @@ import (
 	"ritueel.id/ritueel/internal/history"
 	"ritueel.id/ritueel/internal/jsonset"
 	"ritueel.id/ritueel/internal/keystore/port"
-	"ritueel.id/ritueel/internal/personalstate"
 )
 
 // What close does with a stopped birth of a company's root. The closing record lists the sealed file of each card that stands and each file that the
@@ -130,13 +129,20 @@ func refuseWhileOpenCompany(st *history.State) error {
 	}
 }
 
-// keysPossible says that the stopped run may have made or deleted a key: see [personalstate.CompanyKeysPossible].
-func (f *closeFacts) keysPossible() bool {
-	sealed := 0
+// sealedStanding is the number of sealed files of the stopped run that stand.
+func (f *closeFacts) sealedStanding() int {
+	n := 0
 	for _, s := range f.company.sealed {
-		sealed += len(s.refs())
+		n += len(s.refs())
 	}
-	return personalstate.CompanyKeysPossible(sealed, len(f.births) > 0 || f.birthsCut)
+	return n
+}
+
+// keysPossible says that the disk shows that the stopped run may have made or deleted a key: the sealed files of both
+// cards stand, which the run writes before it changes a key, or its journal of births holds a line. It chooses the
+// words only: the next plan looks at every planned slot.
+func (f *closeFacts) keysPossible() bool {
+	return f.sealedStanding() == len(f.company.sealed) || len(f.births) > 0 || f.birthsCut
 }
 
 // companyLines are the lines of close for a stopped birth of a company's root: what stands on each card, what each card holds, the signatures, the
@@ -158,21 +164,28 @@ func (f *closeFacts) companyLines() []string {
 			born[line.Label+" "+line.Purpose] = line.PublicKeySHA256
 		}
 	}
-	if !f.keysPossible() {
-		lines = append(lines, "no key of this birth was made and none was deleted: a key is touched only after the sealed files of both cards are written, "+
-			"one of them does not stand, and the journal of births is empty")
-	} else {
-		for _, k := range b.Keys {
-			on := fmt.Sprintf("of the card %s, serial %s", esc(k.Card), esc(k.Serial))
-			for _, h := range companyHalfBorn(k) {
-				if digest, ok := gone[k.Serial+"/"+h.target.Slot]; ok {
-					lines = append(lines, fmt.Sprintf("the key %s of an earlier stopped birth was deleted from slot %s %s %s",
-						esc(h.target.HalfBorn.Label), esc(h.target.Slot), on, digest))
-				} else {
-					lines = append(lines, fmt.Sprintf("the key %s of an earlier stopped birth may still be in slot %s %s: the journal has no line for its delete",
-						esc(h.target.HalfBorn.Label), esc(h.target.Slot), on))
-				}
+	possible := f.keysPossible()
+	if !possible {
+		stands := "none"
+		if f.sealedStanding() > 0 {
+			stands = "one"
+		}
+		lines = append(lines, "a key is made only after the sealed files of both cards are written, and "+stands+" of them stands, "+
+			"so no key was made unless such a file was taken away since; the next plan looks at the slots")
+	}
+	// what the plan of the attempt was to delete stands whatever the attempt did
+	for _, k := range b.Keys {
+		on := fmt.Sprintf("of the card %s, serial %s", esc(k.Card), esc(k.Serial))
+		for _, h := range companyHalfBorn(k) {
+			if digest, ok := gone[k.Serial+"/"+h.target.Slot]; ok {
+				lines = append(lines, fmt.Sprintf("the key %s of an earlier stopped birth was deleted from slot %s %s %s",
+					esc(h.target.HalfBorn.Label), esc(h.target.Slot), on, digest))
+			} else {
+				lines = append(lines, fmt.Sprintf("the key %s of an earlier stopped birth may still be in slot %s %s: the journal has no line for its delete",
+					esc(h.target.HalfBorn.Label), esc(h.target.Slot), on))
 			}
+		}
+		if possible {
 			for _, s := range []struct{ purpose, slot string }{{purposeX509Root, k.Slots.X509Root},
 				{port.PurposeOpenPGPPrimary, k.Slots.OpenPGPPrimary}, {port.PurposeBackupRecovery, k.Slots.BackupRecovery}} {
 				if s.slot == "" {
@@ -259,11 +272,7 @@ func (f *closeFacts) companyOutsideLines(all bool, born map[string]string) []str
 // companyWayOn says what the next apply does after the close of a company's birth.
 func (f *closeFacts) companyWayOn() []string {
 	lines := []string{"the plan of this ceremony is never run again, and ritueel apply refuses it"}
-	if f.keysPossible() {
-		lines = append(lines, "the next ritueel apply plans a new birth, which first deletes the keys of stopped births that may still be on the cards, after you confirm it")
-	} else {
-		lines = append(lines, "the next ritueel apply plans a new birth")
-	}
+	lines = append(lines, "the next ritueel apply plans a new birth, which first deletes the keys of stopped births that may still be on the cards, after you confirm it")
 	if slices.ContainsFunc(f.company.left.files, func(a files.FileRef) bool { return strings.HasPrefix(a.Path, rootsDir+"/") }) {
 		lines = append(lines, "the files under roots/ stay and nothing there is replaced: give both keys new labels in root_keys of ritueel.yaml")
 	} else {

@@ -42,11 +42,10 @@ func halfBornAfter(fsys fsx.FS, closes *files.Closes, birth *files.MainKeyBirthP
 }
 
 // closedJournal is what the journal of births of a closed birth says by place: the keys that were made and the slots
-// that were emptied. written is true when the file holds anything, a line that was cut too.
+// that were emptied.
 type closedJournal struct {
 	made    map[string]string
 	deleted map[string]bool
-	written bool
 }
 
 // mergeHalfBorn takes into the list the slot of one key of a closed birth, now, by the rule of [halfBornAfter].
@@ -68,7 +67,7 @@ func closedBirthLines(fsys fsx.FS, closes *files.Closes) (closedJournal, error) 
 	none := closedJournal{}
 	ceremony := closes.Ceremony
 	path := "history/" + ceremony + "/" + files.BirthsFile
-	lines, partial, err := fsx.ReadJournal(fsys, path)
+	lines, _, err := fsx.ReadJournal(fsys, path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return none, fault(StageFiles, err, "the journal of births of the closed attempt history/%s cannot be read", ceremony)
 	}
@@ -85,7 +84,7 @@ func closedBirthLines(fsys fsx.FS, closes *files.Closes) (closedJournal, error) 
 			return none, fault(StageFiles, nil, "%s is not as its closing record says it was at the close", path)
 		}
 	}
-	out := closedJournal{made: map[string]string{}, deleted: map[string]bool{}, written: len(lines) > 0 || len(partial) > 0}
+	out := closedJournal{made: map[string]string{}, deleted: map[string]bool{}}
 	for _, raw := range lines {
 		l, err := files.ReadBirthLine(raw)
 		switch {

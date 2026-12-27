@@ -234,7 +234,7 @@ func TestCloseCompanyBirthStoppedAtAWrite(t *testing.T) {
 		roots string
 		words string
 	}{
-		"the first sealed file": {"sealed/cards", false, 0, "", "no key of this birth was made"},
+		"the first sealed file": {"sealed/cards", false, 4, "", "and none of them stands, so no key was made unless such a file was taken away since; the next plan looks at the slots"},
 		// both sealed files stand and the journal is empty: nothing on disk says that no key was touched
 		"behind the second file":   {"sealed/cards", true, 4, "", "may exist in slot 86 of the card root-b"},
 		"a root file of the B":     {"roots/B", false, 4, "", "the closing record lists the files that the stopped run left"},
@@ -288,7 +288,7 @@ func (f *ccKill) RenameNoReplace(oldName, newName string) error {
 // A run that is killed shows no words of a stop. What the next apply says leads to a clean history and a new plan.
 func TestCloseCompanyBirthKilledAfterASealedFile(t *testing.T) {
 	openName := regexp.MustCompile(`an attempt is open in history/([^:]+):`)
-	for n, deletes := range map[int]int{1: 0, 2: 6} {
+	for n, deletes := range map[int]int{1: 6, 2: 6} {
 		w := crunNew(t, ckOptions{})
 		killed, copied := t.TempDir(), 0
 		// what stands on the disk at this moment is what a kill leaves
@@ -378,6 +378,180 @@ func TestCloseCompanyBirthRefusesAStateThatItCannotList(t *testing.T) {
 		if err := os.Remove(filepath.Join(w.dir, filepath.FromSlash(name))); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// A key is on the card, its line is lost and a sealed file was taken away: the next birth still looks at the slot,
+// deletes the key and completes.
+func TestCloseCompanyBirthWithALostSealedFileAndNoLine(t *testing.T) {
+	for name, c := range map[string]struct {
+		taken int
+		words string
+	}{
+		"one gone":  {1, "and one of them stands, so no key was made unless such a file was taken away since"},
+		"both gone": {2, "and none of them stands, so no key was made unless such a file was taken away since"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := crunNew(t, ckOptions{})
+			ccCall("202/87 make")(w)
+			if _, err := w.run(aoClock, nil); err == nil {
+				t.Fatal("no stop")
+			}
+			if err := os.Truncate(filepath.Join(w.dir, "history", w.plan.Name, files.BirthsFile), 0); err != nil {
+				t.Fatal(err)
+			}
+			for _, f := range cpSealedFiles(t, w.dir)[:c.taken] {
+				if err := os.Rename(f, filepath.Join(t.TempDir(), "kept")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			ccAfter(t, w, 6, []string{c.words})
+			w.before = nil
+			w.console.Reset()
+			done, err := w.run(aoClock.Add(2*time.Hour), nil)
+			if err != nil {
+				t.Fatalf("%v\n%s", err, w.console.String())
+			}
+			w.complete(done, 2)
+		})
+	}
+}
+
+// Birth 2 stops after the deletes of one card: the slots of that card are offered under the new label with no digest,
+// and neither the old label nor the digest of the deleted key.
+func TestCloseCompanyBirthAfterADeleteOffersTheNewLabel(t *testing.T) {
+	w := crunNew(t, ckOptions{})
+	ccCall("101/87 make")(w)
+	if _, err := w.run(aoClock, nil); err == nil {
+		t.Fatal("no stop")
+	}
+	ccClose(t, w.dir, w.plan.Name, w.plan.SHA256, aoClock.Add(time.Hour))
+	first := w.plan.Name
+	p, _, err := ccPlan(t, w.dir, aoClock.Add(2*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := map[string]string{}
+	for _, k := range p.CompanyBirth.Keys {
+		old[k.Serial] = k.HalfBorn.X509Root.PublicKeySHA256
+	}
+	if old["202"] == "" {
+		t.Fatalf("no digest of the key on the card 202: %v", old)
+	}
+	ccRelabel(t, w)
+	ccCall("202/86 make")(w)
+	if _, err := w.run(aoClock.Add(2*time.Hour), nil); err == nil {
+		t.Fatalf("no stop\n%s", w.console.String())
+	}
+	second := w.plan.Name
+	shown := ccClose(t, w.dir, second, w.plan.SHA256, aoClock.Add(3*time.Hour))
+	if !strings.Contains(shown, "of an earlier stopped birth was deleted from slot 86 of the card root-b") {
+		t.Fatalf("no delete: %s", shown)
+	}
+	p, _, err = ccPlan(t, w.dir, aoClock.Add(4*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range p.CompanyBirth.Keys {
+		h := k.HalfBorn.X509Root
+		switch k.Serial {
+		case "202":
+			if h.Label != "D" || h.PublicKeySHA256 != "" || h.Ceremony != second {
+				t.Errorf("the deleted slot: %+v", h)
+			}
+		default:
+			if h.Label != "A" || h.PublicKeySHA256 != old["101"] || h.Ceremony != first {
+				t.Errorf("the other card: %+v", h)
+			}
+		}
+	}
+}
+
+// A birth that stops before any delete says what its plan was to delete, and that the next plan deletes first.
+func TestCloseCompanyBirthSaysTheDeletesThatItsPlanHad(t *testing.T) {
+	w := crunNew(t, ckOptions{})
+	ccCall("101/87 make")(w)
+	if _, err := w.run(aoClock, nil); err == nil {
+		t.Fatal("no stop")
+	}
+	ccClose(t, w.dir, w.plan.Name, w.plan.SHA256, aoClock.Add(time.Hour))
+	w.before = nil
+	st := &qsFSState{kind: "write", err: errors.New("test: the disk is gone")}
+	// the write after the first one of a sealed file fails
+	st.onOp = func(kind, desc string, n int) {
+		if st.at == 0 && kind == "write" && strings.Contains(desc, "sealed/cards") {
+			st.at = n + 1
+		}
+	}
+	if _, err := w.run(aoClock.Add(2*time.Hour), func(f fsx.FS) fsx.FS { return &qsFS{in: f, st: st} }); err == nil || st.at == 0 {
+		t.Fatalf("no stop\n%s", w.console.String())
+	}
+	shown := ccClose(t, w.dir, w.plan.Name, w.plan.SHA256, aoClock.Add(3*time.Hour))
+	for _, want := range []string{"and none of them stands", "the key B of an earlier stopped birth may still be in slot 86 of the card root-b",
+		"the key A of an earlier stopped birth may still be in slot 86 of the card root-a", "which first deletes the keys of stopped births"} {
+		if !strings.Contains(shown, want) {
+			t.Errorf("not said: %q in %s", want, shown)
+		}
+	}
+}
+
+// ccChange is standard input that changes the bundle before it gives the confirmation.
+type ccChange struct {
+	change func()
+	line   *strings.Reader
+}
+
+func (c *ccChange) Read(p []byte) (int, error) {
+	if c.change != nil {
+		c.change()
+		c.change = nil
+	}
+	return c.line.Read(p)
+}
+
+// What close showed is looked at again after the confirmation: a file that changed while it waited is a refusal.
+func TestCloseCompanyBirthLooksAgainAfterTheConfirmation(t *testing.T) {
+	o := ckOptions{noRecovery: true, both: true}
+	writes := ccWrites(t, o)
+	w := crunNew(t, o)
+	at := slices.IndexFunc(writes, func(op string) bool { return strings.Contains(op, "record.json") })
+	st := &qsFSState{kind: "write", at: at + 1, err: errors.New("test: the disk is gone")}
+	if _, err := w.run(aoClock, func(f fsx.FS) fsx.FS { return &qsFS{in: f, st: st} }); err == nil {
+		t.Fatal("no stop")
+	}
+	for name, pattern := range map[string]string{"a sealed file": "sealed/cards/*.age", "a root file": "roots/B/attestation/card.pem",
+		"a file of the trust set": "trust/*/keyring.gpg"} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.CopyFS(dir, os.DirFS(w.dir)); err != nil {
+				t.Fatal(err)
+			}
+			found, err := filepath.Glob(filepath.Join(dir, filepath.FromSlash(pattern)))
+			if err != nil || len(found) == 0 {
+				t.Fatalf("%v %v", found, err)
+			}
+			var changed map[string]string
+			in := &ccChange{line: strings.NewReader(w.plan.SHA256[:8] + "\n"), change: func() {
+				// a sealed file is moved out, so that the history still holds; another file gets one byte more
+				if strings.HasPrefix(pattern, "sealed/") {
+					err = os.Rename(found[0], filepath.Join(t.TempDir(), "kept"))
+				} else {
+					var data []byte
+					if data, err = os.ReadFile(found[0]); err == nil {
+						err = os.WriteFile(found[0], append(data, 'x'), 0o600)
+					}
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				changed = tree(t, dir)
+			}}
+			out := qwCLI(t, qwCall{now: aoClock.Add(time.Hour), reader: in, terminal: true}, "--dir", dir, "close", w.plan.Name, "--reason", "a test stop")
+			if out.code == 0 || changed == nil || !strings.Contains(out.stderr, "changed while") {
+				t.Fatalf("%d %q", out.code, out.stderr)
+			}
+			sameTree(t, name, changed, tree(t, dir))
+		})
 	}
 }
 

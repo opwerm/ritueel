@@ -219,7 +219,8 @@ func TestCompanyHalfBornKeysAreDeletedFirst(t *testing.T) {
 	if !errors.As(err, &r) || r.Reasons[0] != ReasonBirthStopped {
 		t.Fatalf("a slot of another row: %v", err)
 	}
-	for _, want := range []string{"add a row that is missing in other_rows", "take out a row that was added to it"} {
+	for _, want := range []string{"add a row that is missing in other_rows", "take out a row that was added to it",
+		"Do not take back a row that another bundle uses now: that bundle's key is in it"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("no %q in %v", want, err)
 		}
