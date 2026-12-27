@@ -32,7 +32,7 @@ const (
 	rcaPass  = "a passphrase of the sealed file only"
 	rcaPUK   = "Ab3dEf7h"
 	rcaKey   = "0f0e0d0c0b0a09080706050403020100aabbccddeeff0011"
-	rcaPIN   = "246813"
+	rcaPIN   = "hz6vk3" // not six digits: the tests look for it in files full of random hexadecimal text
 	rcaPort  = "1-2"
 	rcaOther = "3-1"
 )
