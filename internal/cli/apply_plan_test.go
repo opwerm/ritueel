@@ -71,6 +71,7 @@ func apRun(t testing.TB, now time.Time, args ...string) result {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
 	code := Run(context.Background(), args, Env{
+		Harden: hardenOK,
 		Stdin:  strings.NewReader(""),
 		Stdout: &stdout,
 		Stderr: &stderr,

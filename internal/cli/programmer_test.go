@@ -350,6 +350,7 @@ var outcomeOfCode = map[ExitCode]Outcome{
 	ExitOK: OutcomeDone, ExitFailure: OutcomeFailed, ExitUsage: OutcomeUsage,
 	ExitRefused: OutcomeRefused, ExitBackend: OutcomeRefused, ExitNotConfirmed: OutcomeNotConfirmed,
 	ExitNotice: OutcomeNotice, ExitAlert: OutcomeAlert, ExitCritical: OutcomeCritical,
+	ExitSwapLoss: OutcomeFailed,
 }
 
 func TestTheOutcomeFollowsTheExitCode(t *testing.T) {

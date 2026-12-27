@@ -21,6 +21,8 @@ var statusSpec = spec{
 	name:  "status",
 	usage: "show what a personal bundle says is due: the adopted key and its end, open attempts, the history and the restore check, and write nothing",
 	run:   runStatus,
+
+	secrets: opensNothing,
 }
 
 // proposedStatusArguments are the arguments that the page gives status and that are not built.

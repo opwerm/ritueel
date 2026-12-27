@@ -114,7 +114,7 @@ func TestApplyWithAStandardErrorThatBreaksAtTheConfirmationIsExitCode1AndWritesN
 				}
 				var stdout bytes.Buffer
 				code := Run(context.Background(), args, Env{
-					Stdin: in, Stdout: &stdout, Stderr: stderr, Build: testBuild,
+					Harden: hardenOK, Stdin: in, Stdout: &stdout, Stderr: stderr, Build: testBuild,
 					Now: newTicker(apClock).now, StdinIsTerminal: c.typed,
 				})
 				if stderr.refusals() == 0 {

@@ -43,7 +43,8 @@ func quRun(t testing.TB, now time.Time, args ...string) (cli.ExitCode, string, s
 	t.Helper()
 	var stdout, stderr bytes.Buffer
 	code := cli.Run(context.Background(), args, cli.Env{
-		Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr,
+		Harden: func(func(error)) error { return nil }, // the protection of the program, which a test does without
+		Stdin:  strings.NewReader(""), Stdout: &stdout, Stderr: &stderr,
 		Build: buildinfo.Info{Version: "v1.2.3", Commit: "abc"}, Now: func() time.Time { return now },
 	})
 	return code, stdout.String(), stderr.String()
@@ -142,7 +143,8 @@ func quCompany(t testing.TB) string {
 	n := 0
 	var stdout, stderr bytes.Buffer
 	c := cli.Run(context.Background(), []string{"--dir", dir, "apply", plan.Plan.Path, "--key-dir", keys, "--confirm", plan.Plan.SHA256}, cli.Env{
-		Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Build: buildinfo.Info{Version: "v1.2.3", Commit: "abc"},
+		Harden: func(func(error)) error { return nil },
+		Stdin:  strings.NewReader(""), Stdout: &stdout, Stderr: &stderr, Build: buildinfo.Info{Version: "v1.2.3", Commit: "abc"},
 		Now: func() time.Time { n++; return tick.Add(time.Duration(n) * time.Second) },
 	})
 	if c != cli.ExitOK {

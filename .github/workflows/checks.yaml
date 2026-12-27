@@ -140,7 +140,11 @@ jobs:
             go-${{ runner.os }}-
       # The modules against go.sum, before any of their code runs.
       - run: devbox run -- just go-verify
-      - run: devbox run -- just go-test --part "${{ matrix.part }}/${{ strategy.job-total }}"
+      # Some tests run the program with a command that opens a key. It refuses when its memory could reach
+      # the swap of the runner, so this shell, and what it starts, may lock memory without a limit.
+      - run: |
+          sudo prlimit --pid "$$" --memlock=unlimited:unlimited
+          devbox run -- just go-test --part "${{ matrix.part }}/${{ strategy.job-total }}"
 
   # The repository rules (tools/checks/, `just check-rules`), and the same public-content scan
   # over the commit messages and the pull request's title and body (`just check-messages`).

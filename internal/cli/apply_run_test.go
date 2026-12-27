@@ -54,7 +54,7 @@ func arRun(t testing.TB, clock func() time.Time, in io.Reader, term bool, args .
 	t.Helper()
 	var stdout, stderr bytes.Buffer
 	code := Run(context.Background(), args, Env{
-		Stdin: in, Stdout: &stdout, Stderr: &stderr, Build: testBuild, Now: clock, StdinIsTerminal: term,
+		Harden: hardenOK, Stdin: in, Stdout: &stdout, Stderr: &stderr, Build: testBuild, Now: clock, StdinIsTerminal: term,
 	})
 	return result{code: code, stdout: stdout.String(), stderr: stderr.String()}
 }
@@ -828,7 +828,7 @@ func TestAStreamThatRefusesALineAfterTheRecordIsAFailureThatSaysTheCeremonyIsRec
 	stderr := &arLate{words: "is recorded"}
 	tick := newTicker(apClock)
 	code := Run(context.Background(), []string{"--dir", dir, "--output", "json", "apply", path, "--key-dir", keys, "--confirm", digest}, Env{
-		Stdout: &stdout, Stderr: stderr, Build: testBuild, Now: tick.now,
+		Harden: hardenOK, Stdout: &stdout, Stderr: stderr, Build: testBuild, Now: tick.now,
 	})
 	if code != ExitFailure {
 		t.Fatalf("exit %d, want 1", code)

@@ -133,7 +133,10 @@ jobs:
           enable-cache: "false"
           refresh-cli: "true"
       # What the `go` and `go-test` jobs of checks.yaml run, in one; it includes go-release-check, the snapshot build.
-      - run: devbox run -- just go-check
+      # It may lock memory without a limit, for the reason that the job `go-test` gives.
+      - run: |
+          sudo prlimit --pid "$$" --memlock=unlimited:unlimited
+          devbox run -- just go-check
 
   # Read-only: the job's own token is `contents: read`, and no step that runs repository code is given
   # a write token or any token through `env`. `checkout` (a token input) and the devbox install action

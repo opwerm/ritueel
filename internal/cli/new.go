@@ -32,6 +32,7 @@ var newSpec = spec{
 	argsUsage: "[--template personal] [--test-root] DIR",
 	flags:     newFlags,
 	run:       runNew,
+	secrets:   opensNothing,
 }
 
 func newFlags() []ucli.Flag {

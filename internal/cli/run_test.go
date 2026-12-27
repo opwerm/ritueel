@@ -87,6 +87,7 @@ func run(t *testing.T, args ...string) result {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
 	code := Run(t.Context(), args, Env{
+		Harden: hardenOK,
 		Stdin:  strings.NewReader(""),
 		Stdout: &stdout,
 		Stderr: &stderr,

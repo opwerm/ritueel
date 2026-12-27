@@ -26,6 +26,10 @@ type Env struct {
 	// Self describes the program that runs, for the member ritueel of a report, as the plan of a ceremony does; nil means
 	// buildinfo.Self, which hashes the file of the running program.
 	Self func() (buildinfo.Program, error)
+	// Harden protects the process before a command touches a key, a PIN, a passphrase or a card, and registers
+	// onSwapLoss to be called when swap appears later. Only the program itself sets it; a test sets a fake. Nil means
+	// that the process cannot be protected: such a command then refuses.
+	Harden func(onSwapLoss func(reason error)) error
 	// Terminal is where the passphrases of an adoption are asked for when --passphrase-fd is not given. Nil means the
 	// terminal of Stdin, which is a terminal only when Stdin is the file of one; a test puts a terminal of its own here.
 	Terminal prompt.Terminal

@@ -27,6 +27,7 @@ var closeSpec = spec{
 	argsUsage: "CEREMONY --reason TEXT [--confirm DIGEST]",
 	flags:     closeFlags,
 	run:       runClose,
+	secrets:   opensNothing,
 }
 
 func closeFlags() []ucli.Flag {

@@ -29,6 +29,8 @@ var checkHistorySpec = spec{
 	name:  "history",
 	usage: "walk the hash chain of the ceremony records of a bundle and check the files they list",
 	run:   runCheckHistory,
+
+	secrets: opensNothing,
 }
 
 // omittedFormat is the line that follows the findings when the report left some out, with the

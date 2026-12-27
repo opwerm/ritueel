@@ -26,6 +26,7 @@ var revokeSpec = spec{
 	argsUsage: "KEY --reason compromised|superseded --material FILE",
 	flags:     revokeFlags,
 	run:       runRevoke,
+	secrets:   opensNothing,
 }
 
 func revokeFlags() []ucli.Flag {
