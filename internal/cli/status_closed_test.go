@@ -11,6 +11,19 @@ import (
 	"ritueel.id/ritueel/internal/status"
 )
 
+// The line of a closed birth that is not settled is said once, in these words.
+func TestStatusSaysWhatAClosedBirthLeavesToDo(t *testing.T) {
+	const line = "a root card may hold a key of a stopped birth of new main keys; a later birth on that card deletes it first\n"
+	due := status.Closed{Ceremony: "20261127T000000Z-apply", Birth: true, Due: true}
+	if text := statusText(&status.Result{Closed: []status.Closed{due, due}}); strings.Count(text, line) != 1 {
+		t.Errorf("no single line %q in:\n%s", line, text)
+	}
+	due.Due = false
+	if text := statusText(&status.Result{Closed: []status.Closed{due}}); strings.Contains(text, "a root card may hold") {
+		t.Errorf("a settled birth has the line:\n%s", text)
+	}
+}
+
 // status prints a bounded number of closed attempts, each with a bounded reason.
 func TestStatusBoundsWhatItPrintsOfTheClosedAttempts(t *testing.T) {
 	long := strings.Repeat("é", 150) // 300 bytes

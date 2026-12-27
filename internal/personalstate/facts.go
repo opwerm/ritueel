@@ -236,7 +236,9 @@ type Facts struct {
 	// ClosedFiles are the files under roots/ that the closing records of those attempts list and that a birth of
 	// their plans writes. They are not files of a key of the bundle. ClosedLabels are the labels of those plans.
 	ClosedFiles, ClosedLabels []string
-	// HalfBorn are the slots of root cards that may still hold a key of a closed birth. A completed birth settles the slots of its keys.
+	// HalfBorn are the slots of root cards that may still hold a key of a closed birth. A completed birth takes out the
+	// slots of its keys. A slot has one entry, also when two closed births used it: the later one takes the entry when it
+	// made or deleted a key there. [ClosedAttempt.Settled] says what it means for a closed birth to have no entry.
 	HalfBorn []HalfBornSlot
 	// Closed are the attempts that the closing records settled, in the order of the chain, and Chain the digests of every record.
 	Closed []ClosedAttempt
