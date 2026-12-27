@@ -52,6 +52,24 @@ func (s *Source) CompanySoftwarePassphrase(ctx context.Context) ([]byte, error) 
 	return s.sealedTwice(ctx, fmt.Sprintf(companySoftware, software.MinPassphraseChars), companySealedAgain)
 }
 
+// The questions of a pair in software that is made or checked alone, with no bundle.
+const (
+	pairNew = "A new passphrase for the file of the backup recovery pair in software (it is not shown).\n" +
+		"The file goes to the folder of --out. Write this passphrase on paper, never in the password manager that holds the file.\n" +
+		"At least %d characters: "
+	pairOld = "The passphrase of the file of the backup recovery pair in software (it is not shown): "
+)
+
+// PairNewPassphrase asks twice for the passphrase of the file of a pair in software that is made alone.
+func (s *Source) PairNewPassphrase(ctx context.Context) ([]byte, error) {
+	return s.sealedTwice(ctx, fmt.Sprintf(pairNew, software.MinPassphraseChars), companySealedAgain)
+}
+
+// PairPassphrase asks once for the passphrase of the file of a pair in software.
+func (s *Source) PairPassphrase(ctx context.Context) ([]byte, error) {
+	return s.ask(ctx, func(h Hidden) ([]byte, error) { return s.entry(h, software.KeyFile, pairOld) })
+}
+
 // CompanySwap says which card to take out and which to put in, and returns after Enter. held is empty when no card of the birth was found. What
 // is typed before Enter is not looked at.
 func (s *Source) CompanySwap(ctx context.Context, card, serial, held, heldSerial string) error {

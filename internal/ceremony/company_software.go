@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"slices"
 
-	"ritueel.id/ritueel/internal/canonjson"
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/jsonset"
@@ -60,26 +59,26 @@ func (s *companyPrep) softwarePassphrase() error {
 // makeSoftwarePair makes the pair, lets it open its own test file, closes it with the passphrase and wipes both private
 // halves.
 func (s *companyRun) makeSoftwarePair() error {
-	pair, err := recoverypair.NewSoftware()
+	made, step, err := recoverypair.MakeSoftwareFile(s.prep.softPass)
 	if err != nil {
-		return ownErr(err, "the backup recovery pair in software was not made; nothing was written")
+		return ownErr(err, "%s", softwareFault(step))
 	}
-	defer pair.Wipe()
-	if err := pair.Test(); err != nil {
-		return ownErr(err, "the backup recovery pair in software did not pass its test; nothing was written")
-	}
-	sealed, err := pair.Seal(s.prep.softPass)
-	if err != nil {
-		return ownErr(err, "the file of the backup recovery pair in software was not closed; nothing was written")
-	}
-	public := pair.Pair()
-	record, err := canonjson.Marshal(public)
-	if err != nil {
-		return ownErr(err, "the public halves of the pair in software cannot be written; nothing was written")
-	}
-	s.soft = &softwarePair{public: public, record: record, sealed: sealed}
+	s.soft = &softwarePair{public: made.Public, record: made.Record, sealed: made.Sealed}
 	s.console.Err("done: the backup recovery pair in software is made and passed its test")
 	return nil
+}
+
+// softwareFault are the words of the step of the making of a pair in software that failed.
+func softwareFault(step recoverypair.SoftwareStep) string {
+	switch step {
+	case recoverypair.SoftwareTest:
+		return "the backup recovery pair in software did not pass its test; nothing was written"
+	case recoverypair.SoftwareSeal:
+		return "the file of the backup recovery pair in software was not closed; nothing was written"
+	case recoverypair.SoftwareRecord:
+		return "the public halves of the pair in software cannot be written; nothing was written"
+	}
+	return "the backup recovery pair in software was not made; nothing was written"
 }
 
 // writeSoftwarePair writes the file into the folder outside the bundle, never over a file, then reads it back from the

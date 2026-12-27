@@ -176,6 +176,15 @@ func CheckStat(stat Stat, keyDir, bundleDir string) (string, error) {
 	return key, nil
 }
 
+// Resolve returns the folder or file that the operating system finds at path, as [CheckStat] resolves a path, for a
+// judgement that has no bundle to compare with. Its error can hold the path.
+func Resolve(path string) (string, error) {
+	if path == "" {
+		return "", refuse(ErrKeyDir, "the folder is empty")
+	}
+	return resolve(path)
+}
+
 // resolve makes a path absolute and follows every link in it, element by element, in order, as
 // the operating system does. It does not clean the path first: filepath.Abs and filepath.Join
 // clean a path, and the cleaning of "L/../b" gives "b" whatever L is, where the system gives the

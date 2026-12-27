@@ -25,20 +25,21 @@ const (
 var proposedTemplates = []string{"two-cards", "cloud", "file"}
 
 // newSpec is the word new: it makes the folder of a bundle and the starter wanted files, and touches no card
-// and no key (record 0005, rule 20).
+// and no key (record 0005, rule 20). With --out it makes a recovery pair in software instead (recoverypair.go).
 var newSpec = spec{
 	name:      "new",
-	usage:     "make a bundle folder with starter wanted files; no key is made and no card is touched",
-	argsUsage: "[--template personal] [--test-root] DIR",
+	usage:     "make a bundle folder with starter wanted files, with no key and no card; or make a recovery pair in software",
+	argsUsage: "[--template personal] [--test-root] DIR | recovery-pair --out DIR",
 	flags:     newFlags,
 	run:       runNew,
-	secrets:   opensNothing,
+	secrets:   opensSecrets, // for a recovery pair only; a bundle is made with no secret
 }
 
 func newFlags() []ucli.Flag {
 	return []ucli.Flag{
 		&ucli.StringFlag{Name: flagTemplate, Usage: "make the starter files of a `NAME`: personal is a bundle of a person, who adopts their own OpenPGP key; without it the starter is a company bundle"},
 		&ucli.BoolFlag{Name: flagTestRoot, Usage: "mark the roots of the new bundle as test roots (TEST ONLY) and let the policy allow the software store; with --template personal it makes a bundle for a test key, set at birth"},
+		&ucli.StringFlag{Name: flagOut, Usage: "with the argument " + recoveryPairWord + ": make a backup recovery pair in software and write its two files into the folder `DIR`, which must exist outside a bundle"},
 	}
 }
 
@@ -48,7 +49,13 @@ func newFlags() []ucli.Flag {
 // not a verdict of a check; so is a DIR that has a folder above it with a ritueel.yaml, because a bundle is not
 // made inside a bundle (exit code 1, nothing written). After the first error nothing more is written, nothing is deleted, and the
 // person is told which folder to remove.
-func runNew(_ context.Context, c *Call) (*Result, error) {
+func runNew(ctx context.Context, c *Call) (*Result, error) {
+	if c.FlagSet(flagOut) {
+		return runNewRecoveryPair(ctx, c)
+	}
+	if len(c.Args) == 1 && c.Args[0] == recoveryPairWord {
+		return nil, UsageError{Msg: "new " + recoveryPairWord + " needs --" + flagOut + " DIR, the folder for the two files; for a bundle folder of that name, write ./" + recoveryPairWord}
+	}
 	// A flag that is given twice is a usage error and nothing is read: the library keeps the last value, so the
 	// first would be dropped without a word (apply does the same).
 	for _, name := range []string{flagTemplate, flagTestRoot} {

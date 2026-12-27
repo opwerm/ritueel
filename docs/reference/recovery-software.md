@@ -5,7 +5,7 @@ sidebar:
   order: 19
 ---
 
-*The [birth of a company's root on two cards](/reference/ceremony-record/#the-plan-of-the-birth-of-a-companys-root) makes it (`internal/recoverypair`). It was made and opened in a [rehearsal on real cards](../research/rehearsals-on-real-cards-2026-12-27.md) with test keys; no real ceremony has been held. This is version 1 of the file. This page and the specifications it names are enough to write a reader again.*
+*The [birth of a company's root on two cards](/reference/ceremony-record/#the-plan-of-the-birth-of-a-companys-root) makes it, and so does `ritueel new recovery-pair`, alone and with no bundle ([the command](/reference/cli/#a-recovery-pair-in-software), `internal/recoverypair`). The birth's pair was made and opened in a [rehearsal on real cards](../research/rehearsals-on-real-cards-2026-12-27.md) with test keys; no real ceremony has been held. This is version 1 of the file. This page and the specifications it names are enough to write a reader again.*
 
 A backup recovery pair is two private keys, an ECDH P-384 key and an ML-KEM-1024 key. A root card and a [paper](/reference/recovery-paper/) hold the halves of the card pairs. The pair in software has both halves in one file, and only a passphrase protects it.
 
@@ -24,7 +24,13 @@ The passphrase follows the rule of every passphrase of ritueel. It is UTF-8 with
 
 The birth writes the closed file as `recovery-software.age` into the folder of `--revocation-dir`, never into the bundle. The public record is `roots/<label>/recovery-software-pair.json` in the bundle, under the first label of the birth.
 
-The file may lie in a password manager. Its passphrase is written on paper, and never stored in that password manager. The passphrase is not any other passphrase of the run.
+`ritueel new recovery-pair --out DIR` writes both into `DIR`: the closed file as `recovery-software.age`, and the public record as `recovery-software-pair.json`, byte for byte in the same form as in a bundle. The birth does not take over a pair that was made this way: that is not built.
+
+The file may lie in a password manager. Its passphrase is written on paper, and never stored in that password manager. The passphrase of a birth's pair is not any other passphrase of the run.
+
+## The label
+
+The label is the short name of a pair, which a person compares between programs: the SHA-256 of the [recipient](#the-recipient), `mlkem1024` followed by `p384`, 1665 bytes, in the base32 of [RFC 4648](https://www.rfc-editor.org/rfc/rfc4648) in lower case and without padding. It has 52 characters. `new recovery-pair` and `check recovery-pair` print it. It stands in no file, so no file format changes with it. The label of the first set of [test values](#test-values) is `626lhujid6ifnlktpt45fy5zuii2y52hy4h4c576ziqj47gmtana`, and that of the second set is `inj37mvqd4v3kgk77litic5ctqxkn4quhucqxtslvuwg3tkcefma`.
 
 ## The content
 

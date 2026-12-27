@@ -55,6 +55,9 @@ type Result struct {
 	// order the command names them; the member is there for an accepted list and for nothing
 	// else (the member "checked" of docs/reference/cli.md, built by verify root-list).
 	Checked []CheckedFile `json:"checked,omitempty"`
+	// PairLabel is the label of a recovery pair in software (the member "pair_label" of docs/reference/cli.md), of new
+	// recovery-pair and check recovery-pair; absent otherwise.
+	PairLabel string `json:"pair_label,omitempty"`
 	// Again is true for an accepted list that is the list the host holds, byte for byte, coming
 	// again (the member "again" of docs/reference/cli.md); the member is absent otherwise.
 	Again bool `json:"again,omitempty"`

@@ -12,8 +12,8 @@ import (
 	"ritueel.id/ritueel/internal/jsonset"
 )
 
-// checkSpec is the word check. Its second words are the read-only checks of a bundle; each is one
-// entry on its own line, so that a part that adds a second word adds one line.
+// checkSpec is the word check. Its second words are the read-only checks of a bundle, and of a recovery pair in
+// software; each is one entry on its own line, so that a part that adds a second word adds one line.
 var checkSpec = spec{
 	name:  "check",
 	usage: "check what a bundle holds, and change nothing",
@@ -21,6 +21,7 @@ var checkSpec = spec{
 		checkHistorySpec,
 		checkRequestSpec,
 		checkRestoreSpec,
+		checkRecoveryPairSpec,
 	},
 }
 

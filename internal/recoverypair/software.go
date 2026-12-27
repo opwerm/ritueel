@@ -11,10 +11,12 @@ import (
 
 	"ritueel.id/ritueel/internal/canonjson"
 	"ritueel.id/ritueel/internal/keystore/software"
+	"ritueel.id/ritueel/internal/strictjson"
 )
 
 // The pair in software is one file with both private halves, closed with a passphrase of its own (record 0015). Its form
-// is docs/reference/recovery-software.md. The birth of a company's root makes it, behind the switch.
+// is docs/reference/recovery-software.md. The birth of a company's root makes it, behind the switch, and new
+// recovery-pair makes it alone.
 //
 // Each half is made from random bytes of its own. The 32-byte seed from which the HPKE draft derives both halves is never
 // made, stored or used.
@@ -25,6 +27,22 @@ const (
 	// scalarSize is the length of a P-384 private key, big-endian, with leading zeros.
 	scalarSize = 48
 )
+
+// What a refusal of [OpenSoftware] is besides [software.ErrRecoveryFile], so that a caller can say it in its own words.
+var (
+	// ErrOtherPair marks a file that opens and is not the pair of the public record.
+	ErrOtherPair = errors.New("recoverypair: the file is not the pair of the public record")
+	// ErrOtherVersion marks a file or a public record of another version.
+	ErrOtherVersion = errors.New("recoverypair: another version")
+)
+
+// marked is an error with a mark that [errors.Is] finds; its text is that of the error.
+type marked struct {
+	error
+	mark error
+}
+
+func (e marked) Unwrap() []error { return []error{e.error, e.mark} }
 
 // softwareContent is the JSON inside the file.
 type softwareContent struct {
@@ -128,6 +146,9 @@ func readSoftware(data []byte, record Pair) (*Software, error) {
 	var c softwareContent
 	if err := software.ReadRecoveryContent(data, SoftwareVersion, &c); err != nil {
 		Wipe(c.Seed, c.Scalar)
+		if n, ok, perr := strictjson.PeekInt(data, "version", len(data)); perr == nil && ok && n != SoftwareVersion {
+			err = marked{err, ErrOtherVersion}
+		}
 		return nil, err
 	}
 	s, err := softwareOf(c.Seed, c.Scalar)
@@ -144,9 +165,11 @@ func readSoftware(data []byte, record Pair) (*Software, error) {
 	case !bytes.Equal(s.pair.P384, c.P384):
 		return refused("the P-384 public half of the file is not that of its private half")
 	case record.Version != s.pair.Version:
-		return refused("the public record is of another version")
+		_, err := refused("the public record is of another version")
+		return nil, marked{err, ErrOtherVersion}
 	case !bytes.Equal(s.pair.MLKEM1024, record.MLKEM1024) || !bytes.Equal(s.pair.P384, record.P384):
-		return refused("the file is not the pair of the public record")
+		_, err := refused("the file is not the pair of the public record")
+		return nil, marked{err, ErrOtherPair}
 	}
 	return s, nil
 }

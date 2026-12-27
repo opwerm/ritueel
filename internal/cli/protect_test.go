@@ -150,7 +150,7 @@ func TestEveryWordSaysWhetherItOpensSecrets(t *testing.T) {
 		}
 	}
 	walk(append(slices.Clone(specs), revokeSpec), "")
-	if want := []string{"check restore", "apply", "revoke"}; !slices.Equal(opening, want) {
+	if want := []string{"check restore", "check recovery-pair", "new", "apply", "revoke"}; !slices.Equal(opening, want) {
 		t.Errorf("the words that open secrets are %q, want %q; give a new one a case in the tests of the protection", opening, want)
 	}
 }
@@ -181,6 +181,8 @@ func protectedRuns(t *testing.T) map[string][]string {
 		"check restore":             {"--dir", ca, "check", "restore", "--key-dir", keys},
 		"apply":                     {"--dir", ca, "apply", "--key-dir", keys},
 		"apply plan with an import": {"--dir", ca, "apply", "--plan-only", "--import", root + "/no-file"},
+		"new recovery-pair":         {"new", "recovery-pair", "--out", keys},
+		"check recovery-pair":       {"check", "recovery-pair", root + "/no-file", "--public", root + "/no-file"},
 	}
 }
 
@@ -206,6 +208,11 @@ func TestACommandThatCannotBeProtectedRefusesBeforeAnySecret(t *testing.T) {
 				})
 				if code != ExitFailure || !strings.Contains(stderr.String(), tc.want) || !strings.Contains(stdout.String(), `"outcome": "failed"`) && !strings.Contains(stdout.String(), `"outcome":"failed"`) {
 					t.Errorf("code %d, stderr %q, stdout %q", code, stderr.String(), stdout.String())
+				}
+				if command == "new recovery-pair" {
+					if entries, err := os.ReadDir(args[3]); err != nil || len(entries) != 0 {
+						t.Errorf("the folder of --out: %v %v", entries, err)
+					}
 				}
 				if tc.harden != nil && !strings.Contains(stderr.String(), nothingDone) {
 					t.Errorf("stderr does not say that nothing was read or written: %q", stderr.String())
