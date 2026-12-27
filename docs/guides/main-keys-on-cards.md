@@ -13,6 +13,8 @@ For six months, or as long as you choose, both `A` and `B` are alive. This is th
 
 ## Before you start
 
+Use a Linux computer. `apply` keeps its memory out of swap: switch swap off, or give the program the right to lock its memory ([protection of secrets](/reference/cli/#protection-of-secrets)).
+
 You need:
 
 - the personal bundle, committed, and the key directory `KEYS` of `A` with its passphrase;

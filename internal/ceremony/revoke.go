@@ -155,6 +155,10 @@ func Revoke(ctx context.Context, in RevokeIn) (*RevokeDone, error) {
 			return nil, fmt.Errorf("revoke stopped: %s does not read back as it was written; no record is written", f.Path)
 		}
 	}
+	// The last look, right before the record: the set is written by now, so this is no refusal that says nothing was written.
+	if err := lookBeforeRevokeRecord(ctx, in, p); err != nil {
+		return nil, fmt.Errorf("revoke stopped and wrote no record: %s stands, and no record lists it; %w; run ritueel status and read what it says, then run the same command again", p.set.Dir, err)
+	}
 	done := &RevokeDone{Ceremony: name, RecordPath: historyDir + "/" + name + "/" + files.RecordFile, RecordSHA256: digestHex(data), Artifacts: rec.Artifacts}
 	err = in.Writer.WriteSet(historyDir+"/"+name, []fsx.NewFile{
 		{Name: files.TranscriptFile, Data: transcript, Perm: fileMode},
@@ -168,6 +172,21 @@ func Revoke(ctx context.Context, in RevokeIn) (*RevokeDone, error) {
 		return nil, fmt.Errorf("revoke stopped before its record was written; %s: %w", way, err)
 	}
 	return done, p.finish(context.WithoutCancel(ctx), in, done)
+}
+
+// lookBeforeRevokeRecord judges the history once more, without the set of this run: no attempt is open, and the history still ends at the record
+// that was judged.
+func lookBeforeRevokeRecord(ctx context.Context, in RevokeIn, p *revocation) error {
+	insp, err := history.Inspect(ctx, hiddenSet{FS: in.Writer.FS, name: strings.TrimPrefix(p.set.Dir, trustDir+"/")})
+	switch {
+	case err != nil:
+		return fmt.Errorf("the bundle could not be looked at again: %w", err)
+	case len(insp.Unfinished) > 0:
+		return fmt.Errorf("an attempt was opened in history/%s while revoke ran", jsonset.EscapeExact(insp.Unfinished[0]))
+	case insp.Report == nil || !insp.Report.Clean() || insp.State == nil || insp.State.End != p.st.Last:
+		return errors.New("the history moved while revoke ran, or it does not hold now")
+	}
+	return nil
 }
 
 // judgeRevocation holds the bundle and the file to every rule, and makes the next trust set. It writes nothing.

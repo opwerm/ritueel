@@ -43,6 +43,8 @@ type adoptProgress struct {
 	arts     *AdoptedArtifacts
 	tried    map[string]bool // transcript, root.json, set, record: a write was tried
 	recorded bool
+	// late: the look just before the record failed; overtaken: it found the bundle not as this run left it.
+	late, overtaken bool
 }
 
 func (a *adoptProgress) try(what string) {
@@ -110,6 +112,11 @@ func (r *run) runAdoption() (*Done, error) {
 	arts, err := r.writeAdoptedArtifacts(prep, made)
 	if err != nil {
 		return nil, err
+	}
+	// the last look before the record, as in the other runs: another command may have written while this run worked
+	if err := r.lookBeforeRecord(); err != nil {
+		ad.late, ad.overtaken = true, errors.Is(err, errBundleChanged)
+		return nil, r.adoptStop(StepLookAgain, err)
 	}
 	rb, err := r.recordAdoption(prep, made, arts)
 	if err != nil {
@@ -405,7 +412,7 @@ func (r *run) adoptStop(step string, err error) error {
 		mode = goAttemptMaybe
 	}
 	msg := fmt.Sprintf("the ceremony history/%s stopped at %s%s; %s; %s; the exported file was not touched; ritueel deleted nothing; %s",
-		jsonset.EscapeExact(r.plan.Name), step, plainCause(err), r.bundleWords(step, ad), r.keyDirWords(step, ad), goOn(mode, step != StepAttempt && step != StepWritePlan && step != StepAdoptInput && step != StepLookAgain, r.plan.Name, adoptSetMayStand(step, ad)))
+		jsonset.EscapeExact(r.plan.Name), step, plainCause(err), r.bundleWords(step, ad), r.keyDirWords(step, ad), goOn(mode, step != StepAttempt && step != StepWritePlan && step != StepAdoptInput && (step != StepLookAgain || ad.late), r.plan.Name, adoptSetMayStand(step, ad)))
 	return &StoppedError{Ceremony: r.plan.Name, Step: step, Attempt: open && ad.attempt > 0, Msg: msg, err: err}
 }
 
@@ -614,7 +621,14 @@ func (r *run) bundleWords(step string, ad *adoptProgress) string {
 	case StepWritePlan:
 		return "the plan folder history/" + name + " may hold some of its files, and no attempt, journal line, root.json, trust set or record was written"
 	case StepLookAgain:
-		return lookStopWords(r.plan.Name, lookNothingAdoption)
+		if !ad.late {
+			return lookStopWords(r.plan.Name, lookNothingAdoption)
+		}
+		words := "the plan folder history/" + name + " holds the attempt of this run and its two journals; the transcript, root.json and the trust set were written; record.json was not written"
+		if ad.overtaken {
+			words += "; the attempt may be closed by now; run ritueel check history and read what it says"
+		}
+		return words
 	case StepAttempt:
 		switch ad.attempt {
 		case 0:
@@ -732,7 +746,7 @@ func setMayStand(step string) bool { return step == StepArtifacts || step == Ste
 // adoptSetMayStand is setMayStand for the run of an adoption, which knows more: a stop at the artifacts step that did not try to write root.json or the
 // trust set (it made the folders roots/ and trust/ at most) leaves no root file and no trust set, and close does not refuse it.
 func adoptSetMayStand(step string, ad *adoptProgress) bool {
-	if step == StepRecord {
+	if step == StepRecord || step == StepLookAgain && ad != nil && ad.late {
 		return true
 	}
 	return step == StepArtifacts && (ad == nil || ad.tried["root.json"] || ad.tried["set"])

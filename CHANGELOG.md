@@ -13,6 +13,8 @@ This file is written by hand, for the person who uses a release. It is not a lis
 
 ## Unreleased
 
+- `ritueel apply`, `revoke` and `close` read the history once more right before they write a record. They write none when another command changed the bundle meanwhile, and say how to go on. Run one command at a time.
+- `ritueel status` no longer says that nothing is due while a card waits for the current encryption key. The line now says what it knows: nothing is due in the history, and `ritueel apply --plan-only` compares the wanted files with it. Two former keys that are revoked are named apart.
 - On Linux, no other program of the same person can read the memory of a running `ritueel`, and a crash writes no core file. Every command starts so, and a program that cannot be closed like this does not start. The administrator of the machine can still read it.
 - **Breaking:** A command that opens a key or asks for a passphrase or a PIN now keeps its memory out of swap, or refuses with exit code 1. These are `apply` and `check restore`; a plan without `--import` is not one. On a computer with swap, switch swap off, or give the program the right to lock its memory. If swap appears during a run, the run stops with exit code 70. These commands are built for Linux only.
 - `ritueel close` now writes the digest of each journal of the closed attempt into the closing record, and shows it before the confirmation (for a card, only when a journal holds something). `ritueel check history` then reports a journal that was changed, removed or added after the close. A closing record written earlier stays valid and its journals are not checked. An earlier build refuses a bundle with a new closing record (`record-invalid`).

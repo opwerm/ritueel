@@ -142,6 +142,8 @@ type Finding struct {
 	LoadCard string
 	// Published is true for a finding of a key that is of the published key, the active one, and not of the adopted key.
 	Published bool
+	// Key is the label of the main key of a finding of a former key, and "" for every other finding.
+	Key string
 }
 
 // Waiting is a set-up of a card that stopped, was closed and waits to be finished: a fact, not a finding.
@@ -492,6 +494,7 @@ func (r *Result) judgeOtherKey(st *personalstate.State, k *personalstate.MainKey
 			level = Critical
 		}
 		r.add(level, KindRoot, NameFormerKeyRevoked, nil, time.Time{})
+		r.Findings[len(r.Findings)-1].Key = k.Label
 		return nil
 	}
 	names := endNames{NameStandbyKeyNoEnd, NameStandbyKeyEnded, NameStandbyKeyEnds}

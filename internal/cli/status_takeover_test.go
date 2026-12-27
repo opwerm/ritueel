@@ -29,7 +29,7 @@ func TestTheWordsAndMembersOfStatusAfterATakeover(t *testing.T) {
 	text := statusText(r)
 	for _, want := range []string{
 		"key B: former, ", "  revoked: compromised\n", "key C: published, the active key, ", "due under key C: a new standby key\n",
-		"a new standby is due", "the certificate of a former key, which was published, is revoked",
+		"a new standby is due", "the certificate of the former key B, which was published, is revoked",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("no %q in:\n%s", want, text)

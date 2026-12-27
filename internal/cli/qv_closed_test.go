@@ -113,7 +113,7 @@ func qvClosedAttempts(t *testing.T, fx *rcFixture) {
 			t.Fatalf("(%d) %v\n%s", s.Code, s.names(), s.text.stdout)
 		}
 		want := "closed attempt: " + first + ", reason: the first stop\nclosed attempt: 20261121T100000Z-apply, reason: the second stop\n"
-		if !strings.Contains(s.text.stdout, "history: 2 ceremony records, end "+files.Digest(nb)[:8]+"\n"+want+"nothing is due\n") {
+		if !strings.Contains(s.text.stdout, "history: 2 ceremony records, end "+files.Digest(nb)[:8]+"\n"+want+nothingDueLine+"\n") {
 			t.Errorf("%s", s.text.stdout)
 		}
 	})
