@@ -130,7 +130,7 @@ func TestNewStandbyAfterATakeover(t *testing.T) {
 		"your published key C ("+w.b.Fingerprint("C")+") certifies it on its root card root-2",
 		"your adopted key A ("+w.b.Fingerprint("A")+") certifies it too, from its key file", "the key A itself ends at "+b.Adopted.Ends,
 		"the root card root-3, serial "+nsSerial+", its PIN and its sealed file",
-		"the key file of A and its passphrase", "the passphrase of the sealed file of the root card root-3", "the PIN of each root card, once",
+		"the key file of A and its passphrase", "you are asked for, in this order:\n  the passphrase of the sealed file of the root card root-3\n  the PIN of the root card ",
 		"signatures: 5;", "  1: primary-self-signature of D/user-id-1 by key D", "  4: openpgp-vouch of D/user-id-1 by key C",
 		"  5: openpgp-vouch of D/user-id-1 by key A", "touches: 7;", "card root-3: 6, of them 3 to set up the key", "and 3 for signatures",
 		"one touch fewer when the slot holds the placeholder already", "card root-2: 1, for signatures only",
@@ -221,7 +221,10 @@ func TestNewStandbyRefusals(t *testing.T) {
 		"the card root-3", "written as a day-to-day card", "name another root card")
 	nsRefused(t, w, func(f *personalstate.Facts) { f.Loads = map[personalstate.CardID]personalstate.CardLoaded{cardID: {}} },
 		"written as a day-to-day card")
-	nsRefused(t, w, func(f *personalstate.Facts) { f.ClosedLabels = []string{"D"} }, "the label D was used by a stopped birth")
+	// the label of a stopped birth with no file under roots/ is free again
+	if p, _ := nsPlan(t, w, func(f *personalstate.Facts) { f.ClosedLabels = []string{"D"} }); p.MainKeyBirth.Keys[0].Label != "D" {
+		t.Errorf("the label of a stopped birth: %+v", p.MainKeyBirth.Keys)
+	}
 	nsRefused(t, w, func(f *personalstate.Facts) { f.RootCards[pbStandbySerial].Current.Row = 3 },
 		"the published key C is on the card", "do not say the same")
 
@@ -361,7 +364,7 @@ func TestNewStandbyOfAKeyThatAStoppedBirthLeft(t *testing.T) {
 	if h := p.MainKeyBirth.Keys[0].HalfBorn; h == nil || h.Label != "E" || p.Touches != 8 {
 		t.Errorf("half born %+v, %d touches", h, p.Touches)
 	}
-	pbHas(t, strings.Join(p.Words(), "\n"), "before the new keys: deletes the key E", "that key is lost for good")
+	pbHas(t, strings.Join(p.Words(), "\n"), "before the new key: deletes the key E", "that key is lost for good")
 	nsRefused(t, w, left(pbStandbySerial, "root-2"), "may have left a key on the card root-2 of the published key", "no new standby is planned")
 }
 

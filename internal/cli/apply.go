@@ -223,7 +223,8 @@ func runIn(ctx context.Context, c *Call, dir string, saved bool) (*Result, error
 	// only the plan says whether the folder is needed.
 	// The published key is on a root card: no plan that it signs opens a key file.
 	onCard := (saved && in.Plan.SignsOnRootCard()) || (!saved && found.UnderPublished())
-	if !setsUp && !loads && !adoptsCard && !answers && !onCard && noKeyDir {
+	// whether a birth reads a key file only its plan says: [birthRunIn] judges that
+	if !setsUp && !loads && !adoptsCard && !answers && !onCard && !bears && noKeyDir {
 		return nil, UsageError{Msg: needsKeyDir}
 	}
 	if !makes && !setsUp && !loads && !adoptsCard && !bears && c.FlagSet(flagCardPort) {

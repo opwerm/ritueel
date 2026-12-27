@@ -97,7 +97,6 @@ type mainRun struct {
 	old   halfBornRun
 	// Of a birth of one standby: the present trust set, the signer of the published key, whose PIN is proven, and a
 	// copy of that PIN.
-	current *personalstate.State
 	present *MainSetIn
 	signer  *RootSigner
 	certPIN []byte
@@ -596,13 +595,21 @@ func rootPINRefusal(name string, err error, nothing string) error {
 		if refusal.TriesLeft >= 0 {
 			left = "tries of its PIN left: " + strconv.Itoa(refusal.TriesLeft)
 		}
-		used := "a PIN was not sent"
-		if refusal.TryMayBeSpent {
-			used = "one try of the PIN was used"
+		var reasons []string
+		var said string
+		switch {
+		case rootcard.WrongSecret(err):
+			reasons = []string{ReasonWrongPIN}
+			said = "the root card " + name + " did not take the PIN, and one try of the PIN was used"
+		case refusal.TryMayBeSpent:
+			said = "the PIN of the root card " + name + " was not proven: a try of the PIN may have been used, and it is not known whether the PIN is right"
+		default:
+			reasons = []string{ReasonPINTriesLow}
+			said = "the PIN was not sent to the root card " + name
 		}
-		return &BackendError{Reasons: []string{ReasonWrongPIN}, Msg: fmt.Sprintf("the root card %s did not take the PIN, and %s; %s; ritueel sends a PIN only to a card with %d tries, "+
+		return &BackendError{Reasons: reasons, Msg: fmt.Sprintf("%s; %s; ritueel sends a PIN only to a card with %d tries, "+
 			"so it does not ask again: use the right PIN once with the maker's tool (ykman), which gives the tries back, then run apply again; %s",
-			name, used, left, files.MainKeyPINTries, nothing)}
+			said, left, files.MainKeyPINTries, nothing)}
 	}
 	return cardError(fmt.Errorf("the PIN of the root card %s was not proven: %w", name, err))
 }

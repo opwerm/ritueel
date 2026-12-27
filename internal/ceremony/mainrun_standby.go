@@ -27,7 +27,7 @@ func (s *mainRun) judgePresent(fsys fsx.FS, st *personalstate.State) error {
 	if err != nil {
 		return ownErr(err, "the present trust set does not read: %s", causeText(err))
 	}
-	s.current, s.present = st, present
+	s.present = present
 	return nil
 }
 
@@ -141,10 +141,7 @@ func (s *mainRun) wholeSet() error {
 	if _, err := judgeMainSet(dir, next, *s.plan.Plan.TrustSequence, listed, keys); err != nil {
 		return ownErr(err, "the whole new trust set does not pass the rules of a set with several keys: %v", err)
 	}
-	for name, data := range present.Files {
-		if !bytes.Equal(next[name], data) {
-			return ownf("the file %s of the present trust set is not copied unchanged", jsonset.EscapeExact(name))
-		}
+	for name := range present.Files {
 		s.made.Files = append(s.made.Files, MainKeyFile{Path: dir + "/" + name, Data: next[name]})
 	}
 	slices.SortFunc(s.made.Files, func(a, b MainKeyFile) int { return strings.Compare(a.Path, b.Path) })
