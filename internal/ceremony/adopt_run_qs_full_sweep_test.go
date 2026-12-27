@@ -127,10 +127,25 @@ func qsStepIndex(step string) int { return slices.Index(qsStepOrder, step) }
 // qsMonotone fails when the steps of a sweep, taken in the order of the cuts, ever go back.
 func qsMonotone(t *testing.T, what string, at []int, steps []string) {
 	t.Helper()
-	for i := 1; i < len(steps); i++ {
-		if steps[i] != "" && steps[i-1] != "" && qsStepIndex(steps[i]) < qsStepIndex(steps[i-1]) {
-			t.Errorf("%s: a cut at %d stops at %s, and an earlier cut at %d stops at %s", what, at[i], steps[i], at[i-1], steps[i-1])
+	// a run looks twice: after its attempt, and again between the artifacts and the record
+	late := false
+	index := func(step string) int {
+		late = late || step == ceremony.StepArtifacts
+		if late && step == ceremony.StepLookAgain {
+			return qsStepIndex(ceremony.StepArtifacts)
 		}
+		return qsStepIndex(step)
+	}
+	last, before := -1, 0
+	for i, step := range steps {
+		if step == "" {
+			continue
+		}
+		n := index(step)
+		if last >= 0 && n < before {
+			t.Errorf("%s: a cut at %d stops at %s, and an earlier cut at %d stops at %s", what, at[i], step, at[last], steps[last])
+		}
+		last, before = i, n
 	}
 }
 
