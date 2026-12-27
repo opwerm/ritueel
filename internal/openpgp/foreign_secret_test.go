@@ -95,8 +95,9 @@ func TestForeignSecretsThatAreNotTheSecret(t *testing.T) {
 				fault{"three numbers", fkEncode(d, p, q), "", "four numbers"},
 				fault{"five numbers", fkEncode(d, p, q, u, u), "", "bytes after"},
 				fault{"d flipped", fkEncode(flip(d, 3), p, q, u), "", "do not make the key"},
-				fault{"p flipped", fkEncode(d, flip(p, 3), q, u), "", "not a prime"},
-				fault{"q flipped", fkEncode(d, p, flip(q, 3), u), "", "not a prime"},
+				// one flipped prime in about 700 is a prime again: the numbers then do not make the key
+				fault{"p flipped", fkEncode(d, flip(p, 3), q, u), "", "not a prime|do not make the key"},
+				fault{"q flipped", fkEncode(d, p, flip(q, 3), u), "", "not a prime|do not make the key"},
 				fault{"u flipped", fkEncode(d, p, q, flip(u, 3)), "", "number u"},
 				fault{"u of one", fkEncode(d, p, q, []byte{1}), "", "number u"},
 				fault{"p and q swapped, u kept", fkEncode(d, q, p, u), "", ""},
