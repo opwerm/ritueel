@@ -119,6 +119,10 @@ func (e *Error) Error() string {
 // Unwrap gives the reason.
 func (e *Error) Unwrap() error { return e.err }
 
+// WrongSecret reports whether the card itself refused the PIN or the PUK that was sent to it. A try that only may
+// have been used, as with a card that was pulled, is not this.
+func WrongSecret(err error) bool { return errors.Is(err, yubikey.ErrCardWrongSecret) }
+
 // refused is a refusal of this package before anything that changes the card was sent.
 func refused(op string, reason error) *Error {
 	return &Error{Op: op, Outcome: Unchanged, TriesLeft: -1, err: reason}

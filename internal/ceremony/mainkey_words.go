@@ -93,13 +93,14 @@ func (p *PlanOut) standbyWords() []string {
 	}
 	lines = append(lines, "  a folder for the revocation files (--revocation-dir), and a second place for a copy of them")
 	lines = append(lines, newKeyWords(k)...)
-	lines = append(lines, "you are asked for:")
+	lines = append(lines, "you are asked for, in this order:",
+		fmt.Sprintf("  the passphrase of the sealed file of the root card %s", esc(k.Card)),
+		fmt.Sprintf("  the PIN of the root card %s, once", esc(c.Card)),
+		fmt.Sprintf("  the PIN of the root card %s, once; the factory PIN is never sent", esc(k.Card)))
 	if a := b.Adopted; a != nil {
 		lines = append(lines, fmt.Sprintf("  the passphrase of the key file of %s", esc(a.Label)))
 	}
 	lines = append(lines,
-		fmt.Sprintf("  the passphrase of the sealed file of the root card %s", esc(k.Card)),
-		"  the PIN of each root card, once; the factory PIN is never sent",
 		fmt.Sprintf("signatures: %d; each covers the new key, so none can be fixed before it is born", len(p.MainKeySignatures)))
 	lines = append(lines, p.mainSignatureWords()...)
 	steps, signatures := cardTouches(k, p.MainKeySignatures)
@@ -183,8 +184,12 @@ func halfBornWords(b *files.MainKeyBirthPlan) []string {
 		if h.PublicKeySHA256 != "" {
 			public = "public key SHA-256 " + esc(h.PublicKeySHA256)
 		}
-		lines = append(lines, fmt.Sprintf("before the new keys: deletes the key %s that the stopped birth history/%s may have left on the card %s, serial %s, slot %s, %s",
-			esc(h.Label), esc(h.Ceremony), esc(k.Card), esc(k.Serial), esc(k.Slot), public),
+		before := "before the new keys"
+		if len(b.Keys) == 1 {
+			before = "before the new key"
+		}
+		lines = append(lines, fmt.Sprintf("%s: deletes the key %s that the stopped birth history/%s may have left on the card %s, serial %s, slot %s, %s",
+			before, esc(h.Label), esc(h.Ceremony), esc(k.Card), esc(k.Serial), esc(k.Slot), public),
 			"  that key is lost for good; the run asks for a confirmation of its own before it deletes")
 		if h.PublicKeySHA256 == "" {
 			lines = append(lines, "  ritueel cannot tell it from a finished key of another bundle, or of a newer copy of this bundle",

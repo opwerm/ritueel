@@ -53,6 +53,9 @@ func birthRunIn(c *Call, in *ceremony.RunIn, plan *files.MainKeyBirthPlan, bundl
 	}
 	// the birth of a standby after the adopted key is revoked reads no key file
 	if plan.Adopted != nil {
+		if in.KeyDir == "" {
+			return UsageError{Msg: needsKeyDir}
+		}
 		if err := ceremony.CheckChangeKeyDir(in.KeyDir, bundleDir, plan.Adopted.Label); err != nil {
 			return applyError(err)
 		}

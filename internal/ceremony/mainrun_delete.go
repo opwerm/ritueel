@@ -165,7 +165,11 @@ func (r *run) confirmSlotDeletes(keys []MainKeyHalfBorn, prompt deletePrompt) er
 		return nil
 	}
 	esc := jsonset.EscapeExact
-	r.console.Err("before the new keys, these keys of a stopped birth are deleted:")
+	if len(keys) == 1 {
+		r.console.Err("before anything new is made, this key of a stopped birth is deleted:")
+	} else {
+		r.console.Err("before the new keys, these keys of a stopped birth are deleted:")
+	}
 	for _, k := range keys {
 		known := "as the stopped birth recorded it"
 		if !k.Recorded {

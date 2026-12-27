@@ -429,7 +429,9 @@ func (r *run) beginKind(kind planKind) error {
 	r.console = in.Env.Out
 	// a change that a root card signs has no key file
 	onCard := kind == kindChange && in.Plan.SignsOnRootCard()
-	if in.KeyDir == "" && !onCard {
+	// nor has a birth that the adopted key does not certify, because it is revoked
+	noAdopted := kind == kindMainKeys && in.Plan.MainKeyBirth.Adopted == nil
+	if in.KeyDir == "" && !onCard && !noAdopted {
 		return &UsageError{Msg: "apply needs --key-dir DIR, the folder for the key files, which must exist outside the bundle"}
 	}
 	if in.BundleDir == "" && !onCard {

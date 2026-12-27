@@ -264,16 +264,16 @@ func newKeys(keys int) string {
 // run stand under roots/.
 func birthWayOn(filesStand bool, keys int) []string {
 	labels := "the labels in the root file can stay as they are"
-	switch {
-	case filesStand:
+	if filesStand {
 		labels = "the files under roots/ stay and nothing there is replaced: give " + newKeys(keys) + " in the root file"
-	case keys == 1:
-		// a new standby never takes the label of a stopped birth, with files or without
-		labels = "give " + newKeys(keys) + " in the root file: the label of a stopped birth is not used again"
+	}
+	deletes := "the keys of this one that are still on the two cards"
+	if keys == 1 {
+		deletes = "the key of this one, if it is still on its card"
 	}
 	return []string{
 		"the plan of this ceremony is never run again, and ritueel apply refuses it",
-		"the next ritueel apply plans a new birth, which first deletes the keys of this one that are still on the two cards, after you confirm it",
+		"the next ritueel apply plans a new birth, which first deletes " + deletes + ", after you confirm it",
 		labels,
 		"give the next birth an empty folder for the revocation files, and keep those of this one apart",
 		"do not delete anything by hand, on a card or in a folder",

@@ -195,9 +195,6 @@ func planStandby(found *Found, fsys fsx.FS, cardFiles []*wanted.Card, userIDs *w
 	if slices.ContainsFunc(key.MainKeys, func(m personalstate.MainKey) bool { return m.Label == k.Label }) {
 		return refuse("the label %s is that of a main key of the bundle: give the new standby a label that no key has had", k.Label)
 	}
-	if slices.Contains(found.Facts.ClosedLabels, k.Label) {
-		return refuse("the label %s was used by a stopped birth: give the new standby a label that no key has had", k.Label)
-	}
 	j := slices.IndexFunc(cardFiles, func(c *wanted.Card) bool { return c.Name == k.Card })
 	if j < 0 {
 		return fmt.Errorf("the card file of %s was not read, so the birth is not planned; nothing was written", jsonset.EscapeExact(k.Card))

@@ -46,10 +46,19 @@ const (
 // writes the root file that asks for D.
 func msrNew(t *testing.T, revoked string) *msrW {
 	t.Helper()
+	return msrNewAfter(t, revoked, nil)
+}
+
+// msrNewAfter is [msrNew] with what after does to the bundle right after the first birth.
+func msrNewAfter(t *testing.T, revoked string, after func(*mrW)) *msrW {
+	t.Helper()
 	m := mrNew(t, 1)
 	_, done, err := m.birth()
 	if err != nil {
 		t.Fatalf("the first birth: %v", err)
+	}
+	if after != nil {
+		after(m)
 	}
 	s := &msrW{mrW: m, label: "D", published: map[string]uint32{"B": 202, "C": 101}[revoked],
 		cards: map[uint32]*rootcardtest.Card{101: m.cards[0], 202: m.cards[1]}}
@@ -238,7 +247,8 @@ func msrRuns(t *testing.T, revoked string) {
 	}
 }
 
-// close settles the stopped run, the root file gets the label next, and the next birth runs to its end.
+// close settles the stopped run, the root file gets the label next, and the next birth runs to its end. next is the
+// label of the stopped birth, unless files of it stand under roots/: then that label is refused.
 func (s *msrW) closeAndBear(p *ceremony.PlanOut, stopped error, next string) {
 	t := s.t
 	t.Helper()
@@ -257,10 +267,19 @@ func (s *msrW) closeAndBear(p *ceremony.PlanOut, stopped error, next string) {
 	if o.code != 0 {
 		t.Fatalf("close after %v: %d %s%s", stopped, o.code, o.stdout, o.stderr)
 	}
-	if !strings.Contains(o.stderr, "give the new standby a new label") {
+	way := "the labels in the root file can stay as they are"
+	if next != s.label {
+		way = "give the new standby a new label"
+	}
+	if !strings.Contains(o.stderr, way) || !strings.Contains(o.stderr, "deletes the key of this one") {
 		t.Errorf("the way on: %s", o.stderr)
 	}
 	s.clean("after the close")
+	if next != s.label {
+		if _, err := s.find(); err == nil || !strings.Contains(err.Error(), "give the new standby a new label") {
+			t.Errorf("the label with files under roots/: %v", err)
+		}
+	}
 	s.mkyRoot("label: "+s.label+",", "label: "+next+",")
 	s.label = next
 	s.now = s.now.Add(time.Minute)
@@ -309,7 +328,7 @@ func TestTheMainKeyStandbyRunStopsAtEachTouch(t *testing.T) {
 			if err != nil && i < 7 && strings.Contains(s.console.String(), fmt.Sprintf("touch %d of 7:", i+1)) {
 				t.Errorf("stopped after touch %d: %v", i, err)
 			}
-			s.closeAndBear(p, err, "E")
+			s.closeAndBear(p, err, "D")
 		})
 	}
 }
@@ -319,7 +338,7 @@ func TestTheMainKeyStandbyRunStopsAtTheFingerprintAndTheRevocationFolder(t *test
 		s := msrNew(t, "B")
 		s.answer = "no"
 		p, _, err := s.bear()
-		s.closeAndBear(p, err, "E")
+		s.closeAndBear(p, err, "D")
 		if len(s.deletes) != 1 || s.deletes[0].Label != "D" {
 			t.Errorf("the delete that was asked: %+v", s.deletes)
 		}
@@ -335,7 +354,7 @@ func TestTheMainKeyStandbyRunStopsAtTheFingerprintAndTheRevocationFolder(t *test
 		}
 		p, _, err := s.bear()
 		s.onYes = nil
-		s.closeAndBear(p, err, "E")
+		s.closeAndBear(p, err, "D")
 	})
 }
 
