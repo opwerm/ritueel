@@ -167,6 +167,27 @@ func subkeyLine(s personalstate.Subkey) string {
 	return line
 }
 
+// writeLost writes what is left to do about the cards whose subkeys were revoked.
+func writeLost(b *strings.Builder, cards []status.Lost) {
+	for i, l := range cards {
+		if i == maxClosedLines {
+			fmt.Fprintf(b, "and %d more revoked cards\n", len(cards)-maxClosedLines)
+			break
+		}
+		fmt.Fprintf(b, "card with serial %s: its subkeys are revoked, and ritueel writes nothing more to it; a new card needs a new card file and new delegation names\n", jsonset.Escape(l.Serial))
+		if l.HoldsKey {
+			b.WriteString("  it was loaded with the current encryption key, which is not revoked: raise encryption_generation in the root file to make a new one\n")
+		}
+		if l.Card == "" {
+			continue
+		}
+		fmt.Fprintf(b, "  the card file %s still has its serial: keep it or take it out; apply does not use it\n", jsonset.Escape(l.Card))
+		if len(l.Delegations) > 0 {
+			fmt.Fprintf(b, "  these delegations still name it, and nothing is made for them: %s; take them out, and write new ones for the new card\n", jsonset.Escape(strings.Join(l.Delegations, ", ")))
+		}
+	}
+}
+
 // statusText is the lines for a person: the facts of the verified state, the findings highest first, and the information. Every word
 // that came from the bundle is escaped; the rest is fixed.
 func statusText(r *status.Result) string {
@@ -254,11 +275,13 @@ func statusText(r *status.Result) string {
 		}
 		fmt.Fprintf(&b, "card %s, serial %s, %s\n", jsonset.Escape(c.Card), jsonset.Escape(c.Serial), says)
 	}
+	writeLost(&b, r.Lost)
 	if rc := r.Restore; rc != nil {
 		fmt.Fprintf(&b, "restore check: the newest report file that counts finished %s; a report file is a note in the bundle, and it does not show that a copy is good\n", rc.FinishedAt.UTC().Format(time.RFC3339))
 	}
 	writeDue(&b, r)
-	if len(r.Findings) == 0 && dueNothing(r.Due) && !slices.ContainsFunc(r.Cards, func(c status.CardKey) bool { return c.Waits }) {
+	if len(r.Findings) == 0 && dueNothing(r.Due) && !slices.ContainsFunc(r.Cards, func(c status.CardKey) bool { return c.Waits }) &&
+		!slices.ContainsFunc(r.Lost, func(l status.Lost) bool { return l.HoldsKey || len(l.Delegations) > 0 }) {
 		b.WriteString(nothingDueLine + "\n")
 	}
 	for _, f := range r.Findings {

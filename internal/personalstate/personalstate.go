@@ -100,6 +100,9 @@ type State struct {
 	// loaded an encryption key of, under a main key that is not the published one. A stopped ceremony counts. It is nil
 	// without a published key.
 	OldCards []string
+	// LostCards are the serials, with no leading zero, of the cards for which a subkey was bound that is revoked now: a
+	// card that was revoked, lost or not. It is nil without several main keys.
+	LostCards []string
 
 	// HistoryNotices is the number of notices that check history gives for this history: findings that do not fail it (a stray file or folder in
 	// history/, a leftover temporary name). It is set once the history was judged clean.

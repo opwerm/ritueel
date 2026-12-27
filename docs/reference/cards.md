@@ -52,6 +52,8 @@ A company's root on root cards is born in one ceremony. Each card gets the X.509
 
 ## The cards of a person after the birth
 
+A lost day-to-day card is revoked with [`revoke --card`](/reference/cli/#revoke-for-a-persons-key), and `ritueel` writes nothing more to it. It is built and switched off in releases.
+
 Not built yet. After the [birth of a published primary](/reference/personal-openpgp/#stage-two-primaries-born-on-root-cards), a person's daily keys involve three cards ([record 0008](../decisions/0008-a-persons-own-key.md), rules 25 to 30):
 
 | Card | Kind | What a run does with it |

@@ -11,50 +11,72 @@ import (
 
 	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/fsx"
+	"ritueel.id/ritueel/internal/jsonset"
 	"ritueel.id/ritueel/internal/openpgp"
+	"ritueel.id/ritueel/internal/prompt"
 )
 
 // flagMaterial is the name of the flag of revoke that gives the revocation file.
 const flagMaterial = "material"
 
-// revokeSpec is the word revoke, for a main key that was born on a root card. It is a word of the program only with
-// the switch [wanted.CardBornKeys] on: see newRoot. It reads the bundle and the one file of --material, opens no card
-// and no key file, asks for no passphrase, and asks the person at a terminal.
+// flagCard is the name of the flag of revoke that names a lost card.
+const flagCard = "card"
+
+// revokeSpec is the word revoke, for a main key that was born on a root card, and for the subkeys of a lost day card.
+// It is a word of the program only with the switch [wanted.CardBornKeys] on: see newRoot.
+//
+// revoke KEY reads the bundle and the one file of --material, opens no card and no key file, asks for no passphrase,
+// and asks the person at a terminal. revoke --card signs: it opens a root card with its PIN, or the key file of the
+// adopted key with its passphrase.
 var revokeSpec = spec{
 	name:      "revoke",
-	usage:     "revoke a main key that was born on a root card, with the revocation file made at its birth; the standby takes over from the published key",
-	argsUsage: "KEY --reason compromised|superseded --material FILE",
+	usage:     "revoke a main key that was born on a root card, with the revocation file made at its birth (the standby takes over from the published key); or, with --card, revoke the signing and authentication subkeys of a lost day card",
+	argsUsage: "KEY --reason compromised|superseded --material FILE | --card CARD --reason compromised|superseded [--key-dir DIR]",
 	flags:     revokeFlags,
 	run:       runRevoke,
-	secrets:   opensNothing,
+	secrets:   opensSecrets,
 }
 
 func revokeFlags() []ucli.Flag {
 	return []ucli.Flag{
-		&ucli.StringFlag{Name: flagReason, Usage: "compromised or superseded, the reason that the revocation file holds; for a key on a card that is lost, broken or stolen use compromised; needed"},
-		&ucli.StringFlag{Name: flagMaterial, Usage: "the revocation `FILE` of the key for that reason, as its birth wrote it; its name and place are neither recorded nor printed; needed"},
+		&ucli.StringFlag{Name: flagReason, Usage: "compromised or superseded; for revoke KEY it is the reason that the revocation file holds; for a card or a key that is lost, broken or stolen use compromised; needed"},
+		&ucli.StringFlag{Name: flagMaterial, Usage: "for revoke KEY: the revocation `FILE` of the key for that reason, as its birth wrote it; its name and place are neither recorded nor printed"},
+		&ucli.StringFlag{Name: flagCard, Usage: "the lost day card: the name of its `CARD` file (want/cards/CARD.yaml) or its serial; its signing and authentication subkeys are revoked"},
+		&ucli.StringFlag{Name: flagKeyDir, Usage: "for a card of the adopted key only: the folder `DIR` of the key files of the adoption, which is only read"},
 	}
+}
+
+// reasonOfFlag is the reason that --reason gives.
+func reasonOfFlag(c *Call) (openpgp.Reason, error) {
+	switch c.FlagString(flagReason) {
+	case openpgp.Compromised.Text:
+		return openpgp.Compromised, nil
+	case openpgp.Superseded.Text:
+		return openpgp.Superseded, nil
+	}
+	return openpgp.Reason{}, UsageError{Msg: "revoke needs --reason compromised or --reason superseded"}
 }
 
 // runRevoke is revoke. The usage errors come first and read nothing. No text holds an argument or a path: a person
 // may give the file where the label belongs.
 func runRevoke(ctx context.Context, c *Call) (*Result, error) {
-	for _, name := range []string{flagReason, flagMaterial} {
+	for _, name := range []string{flagReason, flagMaterial, flagCard, flagKeyDir} {
 		if c.FlagCount(name) > 1 {
 			return nil, UsageError{Msg: "--" + name + " is given once"}
 		}
 	}
-	if len(c.Args) != 1 {
-		return nil, UsageError{Msg: "revoke takes the label of one key, as ritueel status shows it"}
+	if c.FlagSet(flagCard) {
+		return runRevokeCard(ctx, c)
 	}
-	var reason openpgp.Reason
-	switch c.FlagString(flagReason) {
-	case openpgp.Compromised.Text:
-		reason = openpgp.Compromised
-	case openpgp.Superseded.Text:
-		reason = openpgp.Superseded
-	default:
-		return nil, UsageError{Msg: "revoke needs --reason compromised or --reason superseded"}
+	if c.FlagSet(flagKeyDir) {
+		return nil, UsageError{Msg: "--key-dir is for revoke --card, of a card of the adopted key: revoke KEY opens no key file"}
+	}
+	if len(c.Args) != 1 {
+		return nil, UsageError{Msg: "revoke takes the label of one key, as ritueel status shows it, or --card CARD"}
+	}
+	reason, err := reasonOfFlag(c)
+	if err != nil {
+		return nil, err
 	}
 	if c.FlagString(flagMaterial) == "" {
 		return nil, UsageError{Msg: "revoke needs --material FILE, the revocation file of the key"}
@@ -93,6 +115,108 @@ func runRevoke(ctx context.Context, c *Call) (*Result, error) {
 	res := &Result{ExitCode: ExitOK, Ceremony: done.Ceremony, Record: &RecordRef{Path: done.RecordPath, SHA256: done.RecordSHA256}}
 	for _, a := range done.Artifacts {
 		res.Artifacts = append(res.Artifacts, ArtifactRef{Path: a.Path, SHA256: a.SHA256})
+	}
+	return res, nil
+}
+
+// The words of the usage errors of revoke --card.
+const (
+	revokeBoth         = "revoke takes the label of one key or --card CARD, not both"
+	revokeCardMaterial = "--material is for revoke KEY: revoke --card signs the revocation itself and takes no file"
+	revokeCardEmpty    = "--card needs the name of a card file or the serial of the card"
+	revokeNoTerminal   = "revoke --card shows a plan to confirm and asks for a PIN or a passphrase at a terminal, and standard input is not a terminal: run it at a terminal"
+	revokeNeedsKeyDir  = "the subkeys of this card are of the adopted key, which signs with its key file: give --key-dir DIR, the key directory of the adoption"
+	revokeNoKeyDir     = "the subkeys of this card are of the published key, which signs on its root card and opens no key file: leave --key-dir out"
+)
+
+// runRevokeCard is revoke --card: it judges the card, protects the process, and runs the ceremony, which shows its plan
+// and asks for the confirmation.
+func runRevokeCard(ctx context.Context, c *Call) (*Result, error) {
+	switch {
+	case len(c.Args) > 0:
+		return nil, UsageError{Msg: revokeBoth}
+	case c.FlagSet(flagMaterial):
+		return nil, UsageError{Msg: revokeCardMaterial}
+	case c.FlagString(flagCard) == "":
+		return nil, UsageError{Msg: revokeCardEmpty}
+	}
+	reason, err := reasonOfFlag(c)
+	if err != nil {
+		return nil, err
+	}
+	terminal := terminalOf(c)
+	if !terminal.IsTerminal() {
+		return nil, UsageError{Msg: revokeNoTerminal}
+	}
+	dir, err := bundleDir(c)
+	if err != nil {
+		return nil, err
+	}
+	w, err := fsx.Open(dir)
+	if err != nil {
+		return nil, err
+	}
+	released := false
+	defer func() {
+		if !released {
+			_ = w.Close()
+		}
+	}()
+	// Judged before anything is asked: whether the card can be revoked, and which key signs.
+	judged, err := ceremony.JudgeCardRevocation(ctx, w.FS, c.FlagString(flagCard), reason, c.Env.Now())
+	if err != nil {
+		return nil, applyError(err)
+	}
+	keyDir := c.FlagString(flagKeyDir)
+	switch {
+	case judged.UnderAdopted() && keyDir == "":
+		return nil, UsageError{Msg: revokeNeedsKeyDir}
+	case !judged.UnderAdopted() && c.FlagSet(flagKeyDir):
+		return nil, UsageError{Msg: revokeNoKeyDir}
+	}
+	if ctx, err = c.protect(ctx); err != nil {
+		return nil, err
+	}
+	src, err := prompt.NewSource(terminal)
+	if err != nil {
+		return nil, err
+	}
+	stdout := c.Env.Stdout
+	if c.Global.Output == OutputJSON {
+		stdout = io.Discard
+	}
+	console := ceremony.NewConsole(c.Env.Stderr, stdout)
+	in := ceremony.RunIn{
+		Writer:     w,
+		Env:        ceremony.Env{Now: c.Env.Now, In: c.Env.Stdin, InIsTerminal: c.Env.StdinIsTerminal, Out: console},
+		RevokeCard: ceremony.RevokeCardIn{Card: c.FlagString(flagCard), Reason: reason},
+	}
+	if judged.UnderAdopted() {
+		in.KeyDir, in.BundleDir = keyDir, dir
+		in.Passphrases, in.PassphrasesAgain = src, true
+	} else {
+		in.RootSign = ceremony.RootSignIn{Prompts: rootSignPrompts{src: src}, Open: c.Env.RootSignOpener}
+	}
+	done, err := ceremony.Run(ctx, in)
+	released = true
+	if cerr := w.Close(); cerr != nil && err == nil {
+		err = fmt.Errorf("the bundle folder could not be released: %w", cerr)
+		if done != nil {
+			err = fmt.Errorf("the ceremony %s is recorded, but the bundle folder could not be released: %w", jsonset.EscapeExact(done.Ceremony), cerr)
+		}
+	}
+	if err != nil {
+		return nil, applyError(err)
+	}
+	if _, err := console.Transcript(); errors.Is(err, ceremony.ErrPrintFailed) {
+		return nil, fmt.Errorf("the ceremony %s is recorded, but a line of it could not be shown: %w", jsonset.EscapeExact(done.Ceremony), err)
+	}
+	res := &Result{ExitCode: ExitOK, Ceremony: done.Ceremony, Record: &RecordRef{Path: done.RecordPath, SHA256: done.RecordSHA256}, TrustSequence: done.TrustSequence}
+	for _, a := range done.Artifacts {
+		res.Artifacts = append(res.Artifacts, ArtifactRef{Path: a.Path, SHA256: a.SHA256})
+	}
+	for _, step := range done.NextSteps {
+		res.NextSteps = append(res.NextSteps, step.Code)
 	}
 	return res, nil
 }

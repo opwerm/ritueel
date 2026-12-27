@@ -198,6 +198,53 @@ func (st *State) oldCards(fsys fsx.FS, published *MainKey) ([]string, error) {
 	return slices.Compact(out), nil
 }
 
+// LostCard reports whether the card with the serial is in [State.LostCards].
+func (st *State) LostCard(serial string) bool {
+	return st != nil && slices.Contains(st.LostCards, wanted.SerialKey(serial))
+}
+
+// lostCards are the serials of the cards for which a completed binding made a subkey that a main key has revoked. The
+// serial is the one of the copy of the card file that the binding kept.
+func (st *State) lostCards(fsys fsx.FS) ([]string, error) {
+	revoked := map[string]bool{}
+	for _, k := range st.MainKeys {
+		for _, s := range k.Subkeys {
+			if s.Revoked {
+				revoked[s.Fingerprint] = true
+			}
+		}
+	}
+	if len(revoked) == 0 {
+		return nil, nil
+	}
+	var out []string
+	for _, c := range st.Facts.ran {
+		if c.rec.Closes != nil || !slices.ContainsFunc(c.rec.Requests, func(r files.RecordRequest) bool { return revoked[r.Key] }) {
+			continue
+		}
+		words := "the plan of history/" + jsonset.EscapeExact(c.folder) + " or a card file of it cannot be read, so which cards were revoked is not known"
+		plan, err := c.plan(fsys, words)
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range c.rec.Requests {
+			if !revoked[r.Key] {
+				continue
+			}
+			if r.Policy == nil {
+				return nil, fault(StageFiles, nil, "%s", words)
+			}
+			serial, err := serialThen(fsys, c.folder, plan, r.Policy.Delegation.Card, words)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, serial)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out), nil
+}
+
 // serialThen is the serial of the card with the name, as the card file of the ceremony in folder gave it.
 func serialThen(fsys fsx.FS, folder string, plan *files.Plan, name, words string) (string, error) {
 	p := wanted.CardsDir + "/" + name + ".yaml"

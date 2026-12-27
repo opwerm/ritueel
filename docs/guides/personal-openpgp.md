@@ -147,7 +147,7 @@ Adding a new user ID and retiring the old one is a ceremony, not a new key: the 
 
 ## When something goes wrong
 
-- **The card is lost.** Without the PIN it is locked after three tries. Use the primary key to revoke the subkey and bind a new one on a new card; remove the old public key from every service that lists it ([Revoke a key](/guides/revoke-a-key/)).
+- **The card is lost.** Without the PIN it is locked after three tries. Use the primary key to revoke the subkey and bind a new one on a new card; remove the old public key from every service that lists it ([Revoke a key](/guides/revoke-a-key/)). With main keys on root cards, `ritueel revoke --card` does the revocation ([a day card is lost](/guides/main-keys-on-cards/#a-day-card-is-lost)); it is switched off in releases.
 - **You replace a subkey that is safe.** Retire it with a revocation for the reason "superseded", dated on the day of the switch, or let it expire; use "compromised" only for compromise. Keep the old key in your keyring: `git verify-tag` fails for a revoked and for an expired key alike (measured 2026-11-10, [the measurements](/research/openpgp-subkey-retirement-2026-11-10/)). How to check old tags is not yet measured.
 - **The primary key's file is lost.** Open the copy. If every copy is gone, only the stored revocation signature remains: publish it, and start again with a new key.
 - **The primary key is stolen.** What opens the key file (a root card named to open it, the recovery key's passphrase, or the file's own passphrase) is all that stands in the way. Publish the *compromised* revocation signature and make a new key.

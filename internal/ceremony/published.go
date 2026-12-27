@@ -22,6 +22,8 @@ import (
 const (
 	// ReasonOldCard is a card that was written for a key of the adopted key, which ritueel writes no more.
 	ReasonOldCard = "old-card"
+	// ReasonLostCard is a card whose subkeys were revoked, which ritueel writes no more.
+	ReasonLostCard = "lost-card"
 	// ReasonRootCardAsDayCard is a day-to-day card that is a root card.
 	ReasonRootCardAsDayCard = "root-card-as-day-card"
 	// ReasonNameBound is a delegation whose name was bound under an earlier main key and that names another card now.

@@ -51,7 +51,12 @@ type rcaRig struct {
 func rcaNew(t *testing.T, o rootcardtest.Options) *rcaRig {
 	t.Helper()
 	t.Cleanup(wanted.SetCardBornKeys(true))
-	c := acNew(t, acAdopt(t, exporttest.P384))
+	return rcaOn(t, acNew(t, acAdopt(t, exporttest.P384)), o)
+}
+
+// rcaOn is rcaNew on a bundle that exists, with the switch on.
+func rcaOn(t *testing.T, c *acCase, o rootcardtest.Options) *rcaRig {
+	t.Helper()
 	edit := func(rel, old, to string) {
 		b, err := os.ReadFile(filepath.Join(c.bundle, rel))
 		if err != nil {
