@@ -382,6 +382,15 @@ const crl = copyOf('crl');
 expect('a CRL set that matches its manifest', 'vectors', crl, 'pass', { has: ['vector files, no errors'] });
 expect('a CRL whose number is not the manifest\'s', 'vectors', edited(crl, 'manifest.json', (t) => t.replace('"number": 7,', '"number": 9,')), 'fail', { has: ['the CRL number is 7, not 9'] });
 expect('a revocation case the CRL does not bear out', 'vectors', edited(crl, 'manifest.json', (t) => t.replace('"expect": "revoked"', '"expect": "good"')), 'fail', { has: ['lists ca-a-1, but the case expects good'] });
+const softwarePair = Object.fromEntries(['manifest.json', 'content.json', 'record.json', 'pair.age.b64', 'message.b64']
+  .map((p) => [`testdata/set/v1/${p}`, readFileSync(join(repo, 'testdata', 'recovery-software', 'v1', p))]));
+expect('a pair in software that matches its manifest', 'vectors', softwarePair, 'pass', { has: ['vector files, no errors'] });
+expect('a public record of another pair than the content', 'vectors', edited(softwarePair, 'record.json', (t) => t.replace('"p384":"BM', '"p384":"BN')), 'fail', { has: ['p384 is not that of content.json'] });
+expect('a P-384 private key of zero', 'vectors', edited(softwarePair, 'content.json', (t) => t.replace(/"p384_private":"[^"]*"/, `"p384_private":"${'A'.repeat(64)}"`)), 'fail', { has: ['not from 1 to below the order'] });
+expect('a seed that is too short', 'vectors', edited(softwarePair, 'content.json', (t) => t.replace('PD0+Pw==', 'PD0+')), 'fail', { has: ['mlkem1024_seed has not 64 bytes'] });
+expect('a member the content does not have', 'vectors', edited(softwarePair, 'content.json', (t) => t.replace('"version":1', '"other":1,"version":1')), 'fail', { has: ['not the members of version 1'] });
+expect('a pair file that is not an age file', 'vectors', edited(softwarePair, 'pair.age.b64', () => 'eA==\n'), 'fail', { has: ['is not an age file'] });
+expect('a message of another length', 'vectors', edited(softwarePair, 'manifest.json', (t) => t.replace('closed to a pair', 'closed to pairs')), 'fail', { has: ['has not the length'] });
 
 // ---- shared terms: the file shared with sluis, its pinned copy and the pages its links name
 const termsReal = readFileSync(join(repo, 'docs', 'shared-terms.yaml'), 'utf8');
