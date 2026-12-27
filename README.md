@@ -6,7 +6,7 @@ ritueel helps one person or a small team keep a private root and an OpenPGP prim
 
 The site at [ritueel.id](https://ritueel.id) leads you from your case to what you can do, some of it today, and explains the root key behind it: what it is, where it can live and how its life goes. The tools come after, because the steps are mostly manual ceremonies. ritueel is open source (MIT). The program is written in Go; its local page is written in TypeScript (`ui/`).
 
-ritueel continues here the project developed at [truvity/ritueel](https://github.com/truvity/ritueel), with the same history and under the same MIT licence. An issue or pull request number in an older text refers to that repository.
+An issue or pull request number in an older text refers to [truvity/ritueel](https://github.com/truvity/ritueel).
 
 The site is slim on purpose. The long explanations are read here on GitHub, under `docs/`: the [custody chain](docs/learn/custody-chain.md), [how a YubiKey holds keys](docs/learn/how-a-yubikey-holds-keys.md), [how passkeys work](docs/learn/how-passkeys-work.md), [how a KMS key works](docs/learn/how-a-kms-key-works.md) and the [key stores compared](docs/learn/compared.md). So are most guides, the tool pages, the specifications and the research.
 
