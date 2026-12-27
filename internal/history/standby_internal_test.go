@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/personalset"
 )
 
@@ -53,7 +54,13 @@ func TestWhatABirthOfOneKeyMayNotDo(t *testing.T) {
 		change func(s *sbState)
 		words  string
 	}{
-		"certified by a former key":            {func(s *sbState) { s.ck.setPublished["base"] = s.ck.mainKeys[2].Fingerprint }, notPublished},
+		// C was published before this set and stands in it, so B is a former key.
+		"certified by a former key": {func(s *sbState) {
+			fp := s.ck.mainKeys[2].Fingerprint
+			s.before[fp] = s.before[s.ck.mainKeys[1].Fingerprint]
+			s.certs[fp] = s.before[fp]
+			s.ck.setPublished["base"], s.ck.madeAfter[fp] = fp, map[string]bool{"": true}
+		}, notPublished},
 		"certified by the standby":             {func(s *sbState) { s.key.VouchedBy = "C" }, notPublished},
 		"the key was in the set before":        {func(s *sbState) { s.before[s.key.Fingerprint] = s.certs[s.key.Fingerprint] }, "does not add the key"},
 		"no earlier record made the certifier": {func(s *sbState) { s.ck.madeAfter = nil }, "no earlier record made"},
@@ -69,6 +76,30 @@ func TestWhatABirthOfOneKeyMayNotDo(t *testing.T) {
 		c.change(s)
 		if why := s.differs(); !strings.Contains(why, c.words) {
 			t.Errorf("%s: %q", name, why)
+		}
+	}
+}
+
+// After the first birth, only a record of a birth of one key brings a born key.
+func TestANewBornKeyThatNoBirthOfOneKeyMade(t *testing.T) {
+	const words = "which no birth of one standby made"
+	s := sbNew(t)
+	s.ck.holdBirths("s", "base", 1, s.before, s.certs, s.beforeVouches, s.vouches)
+	wantOne(t, &Report{Findings: s.ck.col.list}, PersonalSetInvalid, "trust/s", words)
+
+	// A second birth of two keys, C and D: its record is not kept as a birth of one key.
+	s = sbNew(t)
+	c := s.ck.mainKeys[2].Fingerprint
+	s.certs[c] = s.certs[s.key.Fingerprint]
+	s.ck.noteStandbyBirth("c", &files.Record{Artifacts: []files.FileRef{{Path: "trust/s/x"}}}, map[string]bool{"C": true, "D": true})
+	s.ck.holdBirths("s", "base", 1, s.before, s.certs, s.beforeVouches, s.vouches)
+	got := s.ck.col.list
+	if len(got) != 2 {
+		t.Fatalf("one finding for each key: %+v", got)
+	}
+	for i, fp := range []string{c, s.key.Fingerprint} {
+		if got[i].Code != PersonalSetInvalid || !strings.Contains(got[i].Detail, fp+", "+words) {
+			t.Errorf("%+v", got[i])
 		}
 	}
 }

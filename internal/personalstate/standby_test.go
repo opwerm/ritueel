@@ -256,3 +256,16 @@ func TestAStoppedBirthOfAStandbyIsNoState(t *testing.T) {
 		t.Errorf("after a birth on that card: %+v %+v", st.Facts.HalfBorn, st.Closed)
 	}
 }
+
+// A completed birth on the same card settles only the slot that it used.
+func TestABirthInAnotherSlotLeavesTheStoppedKeyListed(t *testing.T) {
+	b := sbBorn(t, "C")
+	b.NewStandby(severaltest.Standby{Label: "D", By: "B", Stopped: true}) // slot 83
+	b.EditRoot = func(r *files.RootJSON) { r.StoreRef.Row = 3 }           // slot 87
+	b.NewStandby(severaltest.Standby{Label: "E", By: "B"})
+	st := mkState(t, b)
+	h := st.Facts.HalfBorn
+	if len(h) != 1 || h[0].Label != "D" || h[0].Serial != severaltest.Serial || h[0].Slot != "83" || st.Closed[0].Settled {
+		t.Errorf("after a birth in another slot: %+v %+v", h, st.Closed)
+	}
+}
