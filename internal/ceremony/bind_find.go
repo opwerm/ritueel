@@ -106,7 +106,7 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 			return nil, err
 		}
 	}
-	found := &Found{Settings: settings, Root: root, Facts: facts, Key: key, publishedCard: publishedCard}
+	found := &Found{Settings: settings, Root: root, Facts: facts, Key: key, publishedCard: publishedCard, now: now}
 	// dayCard refuses, under the published key, a card that it must not write as a day-to-day card
 	dayCard := func(what string, card *wanted.Card) error {
 		if published == nil {

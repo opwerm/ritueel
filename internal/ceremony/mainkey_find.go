@@ -174,7 +174,19 @@ func planStandby(found *Found, fsys fsx.FS, cardFiles []*wanted.Card, userIDs *w
 	}
 	k := newStandby(root, cardFiles, key)
 	if k == nil {
-		note("is due, since no standby stands behind the published key %s: add a key of the role standby to the root file, with a new label, on a root card of its own, in place of a revoked standby", p.Label)
+		t, err := Env{Now: found.now}.now()
+		if err != nil {
+			return err
+		}
+		why, err := standbyEndsWhy(key, !key.Adopted().Revoked, t)
+		if err != nil {
+			return err
+		}
+		if why != "" {
+			note("is due, since no standby stands behind the published key %s, but it cannot be planned: %s", p.Label, why)
+			return nil
+		}
+		note("is due, since no standby stands behind the published key %s: write a key of the role standby in the root file, with a new label, on a root card that has held no key of this bundle. It takes the place of the entry of a revoked standby", p.Label)
 		return nil
 	}
 	refuse := func(format string, args ...any) error {

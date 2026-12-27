@@ -210,7 +210,7 @@ A takeover makes no new standby, and `status` says that one is due. One ceremony
 
 A standby that is not revoked is never replaced. If the standby's card is lost, revoke the standby first. Then the same ceremony makes a new one.
 
-To ask for one, add a key of the role `standby` to the root file, with a label that no key has had and an adopted root card of its own. A revoked standby may stay listed until then, or be taken out. `ritueel apply --plan-only` then shows the plan: the new key, the card that certifies it, every signature and touch, and the files. It plans after the daily keys that are due. It plans nothing when the published primary ends before its certification of the new standby would, 13 months on. Extending the primary is not built. `apply` does not run this plan yet.
+To ask for one, add a key of the role `standby` to the root file, with a label that no key has had. Give it an adopted root card that has held no key of this bundle. A card that has held a main key never takes the new one. A revoked standby may stay listed until then, or be taken out. The file holds one standby, so the new entry replaces a revoked one. `ritueel apply --plan-only` then shows the plan: the new key, the card that certifies it, every signature and touch, and the files. It plans after the daily keys that are due. It plans nothing when the published primary ends before its certification of the new standby would, 13 months on. It plans nothing either when the adopted primary has ended and is not revoked. Extending a primary is not built. Until then, take the new entry out of the root file. `apply` does not run this plan yet.
 
 ### A test key
 

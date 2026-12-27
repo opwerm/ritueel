@@ -128,7 +128,7 @@ func TestNewStandbyAfterATakeover(t *testing.T) {
 	pbHas(t, words,
 		"makes one new standby main key, D, on the root card root-3, serial "+nsSerial,
 		"your published key C ("+w.b.Fingerprint("C")+") certifies it on its root card root-2",
-		"your adopted key A ("+w.b.Fingerprint("A")+") certifies it too, from its key file",
+		"your adopted key A ("+w.b.Fingerprint("A")+") certifies it too, from its key file", "the key A itself ends at "+b.Adopted.Ends,
 		"the root card root-3, serial "+nsSerial+", its PIN and its sealed file",
 		"the key file of A and its passphrase", "the passphrase of the sealed file of the root card root-3", "the PIN of each root card, once",
 		"signatures: 5;", "  1: primary-self-signature of D/user-id-1 by key D", "  4: openpgp-vouch of D/user-id-1 by key C",
@@ -165,7 +165,7 @@ func TestNewStandbyAfterARevokedStandby(t *testing.T) {
 	w.b.RevokeKey("C", openpgp.Compromised)
 	w.now = pbNow.Add(time.Hour)
 	// C listed as before: nothing is planned, and the note says what to do
-	nsNotPlanned(t, w, nil, "is due", "published key B", "in place of a revoked standby")
+	nsNotPlanned(t, w, nil, "is due", "published key B", "has held no key of this bundle", "takes the place of the entry of a revoked standby")
 	edit := func(entry string) {
 		t.Helper()
 		w.root(0)
@@ -210,7 +210,8 @@ func TestNewStandbyIsNotDueWithALiveStandby(t *testing.T) {
 	if !errors.Is(err, ErrNotBuilt) {
 		t.Fatalf("%v", err)
 	}
-	pbHas(t, err.Error(), "lists D as the standby", "key C is the standby and is not revoked", "Revoke C first", "nothing was written")
+	pbHas(t, err.Error(), "lists D as the standby", "key C is the standby and is not revoked",
+		"never replaced. List C as it was. Only if its card is lost or stolen, revoke C first", "nothing was written")
 }
 
 func TestNewStandbyRefusals(t *testing.T) {
@@ -268,9 +269,84 @@ func TestNewStandbyNeedsAPublishedKeyThatLivesAsLongAsItsCertification(t *testin
 	}
 	_, err = MakeMainKeyPlan(found, w.env())
 	pbRefused(t, err, ReasonBirthNotDue, "the published key C ends at "+timeText(end), "would end, at "+timeText(end.Add(time.Second)),
-		"C must be extended first", "does not build that extension")
+		"C must be extended first", "does not build that extension", "take key D out of the root file")
+
+	// with D taken out, the note gives the same reason and does not ask for a new key
+	w.takenOver(0, pbEntryCNow)
+	nsNotPlanned(t, w, nil, "is due", "cannot be planned", "the published key C ends at "+timeText(end), "C must be extended first")
+	if found, err = nsFind(t, w, nil); err != nil || strings.Contains(strings.Join(found.Notes, "\n"), "write a key") {
+		t.Errorf("%v %v", err, found.Notes)
+	}
+	w.takenOver(0, pbEntryCNow+nsEntry)
 	w.now = end.AddDate(-1, -1, 0)
 	nsPlan(t, w, nil)
+}
+
+func TestNewStandbyWithAnEndedAdoptedKey(t *testing.T) {
+	w := nsTakenOver(t, nil)
+	found, err := nsFind(t, w, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := found.Key.Adopted()
+	a.End, a.HasEnd = w.now, true
+	_, err = MakeMainKeyPlan(found, w.env())
+	pbRefused(t, err, ReasonBirthNotDue, "the adopted key A ended at "+timeText(w.now), "does not build that extension", "take key D out of the root file")
+}
+
+// A revoked key certifies nothing, so its end does not matter.
+func TestNewStandbyWithARevokedAndEndedAdoptedKey(t *testing.T) {
+	w := nsTakenOver(t, func(b *severaltest.Bundle) {
+		b.SetRevocation("A", openpgp.Superseded)
+		b.ApplyNothing()
+	})
+	found, err := nsFind(t, w, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := found.Key.Adopted()
+	a.End, a.HasEnd = w.now.Add(-time.Hour), true
+	if _, err := MakeMainKeyPlan(found, w.env()); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestNewStandbyRefusesARowOfAnotherBundle(t *testing.T) {
+	w := nsTakenOver(t, nil)
+	other := func(name, serial string) {
+		w.write("want/cards/"+name+".yaml", "version: 1\nserial: \""+serial+"\"\nkind: root\napplications: [piv]\nother_rows: [2]\n")
+	}
+	other("root-3", nsSerial)
+	nsRefused(t, w, nil, "root-3.yaml", "other_rows holds row 2")
+	w.card("root-3", nsSerial, "root", "piv")
+	other("root-2", pbStandbySerial)
+	nsRefused(t, w, nil, "root-2.yaml", "other_rows holds row 2")
+}
+
+// The history refuses a file under roots/ first, so the folder of the new trust set is what a birth of one key can find taken.
+func TestNewStandbyRefusesATakenSetFolder(t *testing.T) {
+	w := nsTakenOver(t, nil)
+	nsRefused(t, w, func(f *personalstate.Facts) { f.TrustSequence, f.ClosedSequence = f.TrustSequence-1, 0 },
+		"holds files already, and the birth writes the trust set of that number")
+}
+
+// After a new standby and a takeover, the refusal keeps the live standby listed.
+func TestNewStandbyThatLivesStaysInTheRootFile(t *testing.T) {
+	w := nsTakenOver(t, nil)
+	found, err := nsFind(t, w, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	card, err := wanted.ParseCard("root-3", []byte("version: 1\nserial: \""+nsSerial+"\"\nkind: root\napplications: [piv]\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	found.Key.MainKeys = append(found.Key.MainKeys, personalstate.MainKey{Label: "D", Role: personalstate.RoleStandby, CardSerial: nsSerial})
+	err = takeoverRootError(found.Root, []*wanted.Card{card}, found.Key, []string{"B"})
+	pbHas(t, err.Error(), "keep key D with role: standby and card: root-3, and list no other key")
+	if strings.Contains(err.Error(), "new standby") {
+		t.Error(err)
+	}
 }
 
 func TestNewStandbyOfAKeyThatAStoppedBirthLeft(t *testing.T) {
@@ -297,4 +373,16 @@ func TestNewStandbyWithTheSwitchOff(t *testing.T) {
 	if err := planMainKeys(found, w.fs, nil, nil, nil); err != nil || found.BearsMainKeys() {
 		t.Errorf("%v", err)
 	}
+	// Find refuses the root file that asks for the standby, and with the adopted key alone it refuses the bundle
+	find := func() {
+		t.Helper()
+		got, err := Find(t.Context(), FindInput{FS: w.fs, Now: func() time.Time { return w.now }})
+		if err == nil || got.BearsMainKeys() {
+			t.Errorf("a switch off: %v %+v", err, got)
+		}
+	}
+	find()
+	w.write("want/roots/openpgp.yaml", "version: 1\nkind: openpgp\nencryption: false\nkeys:\n  - {label: A, role: adopted, fingerprint: \""+
+		w.b.Fingerprint("A")+"\", valid_until: \"2029-01-02\"}\n")
+	find()
 }
