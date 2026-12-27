@@ -31,7 +31,7 @@ concurrency:
 
 jobs:
   save:
-    name: save (build, test, save the Go caches)
+    name: save (build, compile the tests, save the Go caches)
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -57,11 +57,10 @@ jobs:
           restore-keys: |
             go-${{ runner.os }}-${{ hashFiles('go.sum', 'devbox.lock') }}-
             go-${{ runner.os }}-
-      - name: Build and test, which fills the caches
-        # Memory may be locked without a limit, for the reason that the job `go-test` of checks.yaml gives.
-        run: |
-          sudo prlimit --pid "$$" --memlock=unlimited:unlimited
-          devbox run -- just go-build go-test
+      # The tests are compiled and not run: checks.yaml ran them before the merge, and the whole suite takes longer
+      # than this job may.
+      - name: Build, vet and compile the tests, which fills the caches
+        run: devbox run -- just go-build go-vet go-test-compile
       - name: Save the Go caches
         if: steps.restore.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

@@ -291,11 +291,19 @@ go-verify:
 # or in CI. The tests of two packages seal many key files at the real scrypt cost and take longer than
 # Go's default limit of 10 minutes for one package, so the limit of one process is set here.
 # tools/testshard runs the tests of each package in several processes, as many at a time as there
-# are CPUs, and fails unless every listed test ran exactly once. `args` are its flags: `--part 1/4`
-# runs one of four shares (CI does), `-j 4` sets the number of processes at a time. `--first` starts
+# are CPUs, and fails unless every listed test ran exactly once. `args` are its flags: `--part 1/8`
+# runs one of eight shares (CI does), `-j 4` sets the number of processes at a time. `--first` starts
 # the test that takes longest (minutes on its own) before the others.
 go-test *args:
     RITUEEL_REQUIRE_TOOLS=1 go run ./tools/testshard --timeout 45m --first '^TestQuCheckRestore$' {{ args }} {{ go_packages }}
+
+# Compile every test and run none: what go-cache.yaml does to fill the build cache that the go jobs read.
+go-test-compile:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    out=$(mktemp -d)
+    trap 'rm -rf "$out"' EXIT
+    go test -c -o "$out/" {{ go_packages }}
 
 # The release build, as the release makes it: static, no cgo, paths trimmed, the version and the commit
 # stamped in (VERSION and COMMIT in the environment override git's answer). Both must be plain
