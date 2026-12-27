@@ -4,10 +4,14 @@ package cli
 
 import (
 	"context"
+	"crypto"
+	"errors"
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -125,6 +129,81 @@ func toEditRoot(c *acCase, rel, printed string) {
 
 func toDelegation(c *acCase, name, capability, card string) {
 	c.put("want/delegations/"+name+".yaml", "version: 1\ntype: openpgp-subkey\nroot: openpgp\ncapability: "+capability+"\ncard: "+card+"\ntouch: on\n")
+}
+
+// toCut is a root card that is pulled out when it is to sign.
+type toCut struct{ ceremony.RootSignCard }
+
+func (c toCut) Signer(ctx context.Context, attested []byte, touch func()) (crypto.Signer, error) {
+	s, err := c.RootSignCard.Signer(ctx, attested, touch)
+	return toNoSign{s}, err
+}
+
+type toNoSign struct{ crypto.Signer }
+
+func (toNoSign) Sign(io.Reader, []byte, crypto.SignerOpts) ([]byte, error) {
+	return nil, errors.New("test: the root card was pulled out")
+}
+
+// The day card was set up under B and used for no key, so it is not old and C binds a key of it.
+func TestATakeoverRunThatStoppedIsClosedAndRunAgain(t *testing.T) {
+	const root = "want/roots/openpgp.yaml"
+	m, k := pkNew(t)
+	c := m.k.c
+
+	b := toState(t, c.bundle).Published().Fingerprint
+	c.now = c.now.Add(time.Second)
+	r := crDo(c, k, nil, func(e *Env) { e.Stdin, e.StdinIsTerminal = strings.NewReader(b[:8]+"\n"), true },
+		"revoke", "B", "--reason", "compromised", "--material", filepath.Join(m.revDir, b+".compromised.asc"))
+	if r.code != ExitOK {
+		t.Fatalf("revoke: (%d, %q)", int(r.code), r.stderr)
+	}
+	toEditRoot(c, root, r.stderr)
+	signsOfB := m.cards[101].Received(rootcardtest.Authenticate)
+
+	c.now = c.now.Add(time.Second)
+	path, digest := pkPlan(c, k)
+	name := filepath.Base(filepath.Dir(path))
+	term := crTerm(mkbPIN, stPass, crUserPIN)
+	r = crDo(c, k, term, func(e *Env) {
+		m.standbyRoot(e)
+		open := e.RootSignOpener
+		e.RootSignOpener = func(ctx context.Context, serial uint32, row int) (ceremony.RootSignCard, error) {
+			card, err := open(ctx, serial, row)
+			return toCut{card}, err
+		}
+	}, "apply", path, "--confirm", digest, "--card-port", crPort)
+	if r.code != ExitFailure || !strings.Contains(r.stderr, "the root card was pulled out") || !strings.Contains(r.stderr, "ritueel close "+name) {
+		t.Fatalf("the stop: (%d, %q)", int(r.code), r.stderr)
+	}
+	for file, stands := range map[string]bool{"attempt.json": true, "record.json": false} {
+		if _, err := os.Stat(filepath.Join(c.bundle, "history", name, file)); (err == nil) != stands {
+			t.Errorf("%s after the stop: %v", file, err)
+		}
+	}
+
+	c.now = c.now.Add(time.Second)
+	if r = crDo(c, k, nil, nil, "close", name, "--reason", "the root card was pulled out", "--confirm", digest); r.code != ExitOK {
+		t.Fatalf("close: (%d, %q)", int(r.code), r.stderr)
+	}
+	c.now = c.now.Add(time.Minute)
+	// the request of the key that the stopped run made stands, so C signs it and no day card is used
+	opens := k.opens
+	toRun(c, k, m.standbyRoot, false, mkbPIN)
+	if k.opens != opens {
+		t.Errorf("the day card was opened %d times", k.opens-opens)
+	}
+
+	st := toState(t, c.bundle)
+	if p := st.Published(); p.Label != "C" || !slices.Contains(p.Delegations, "delegations/daily") || len(p.Subkeys) != 1 {
+		t.Errorf("under C: %+v", p)
+	}
+	if m.cards[101].Received(rootcardtest.Authenticate) != signsOfB {
+		t.Error("the card of B was asked to sign after the takeover")
+	}
+	if h := m.k.do(nil, nil, "check", "history"); h.code != ExitOK {
+		t.Errorf("check history: (%d, %q, %q)", int(h.code), h.stdout, h.stderr)
+	}
 }
 
 func TestATakeoverThroughTheCommandsEndsWithANewStandbyDue(t *testing.T) {
