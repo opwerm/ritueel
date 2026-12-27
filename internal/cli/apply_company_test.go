@@ -303,9 +303,9 @@ func (k *coRig) noSecret(r result, revDirs ...string) {
 		t.Fatal("no paper was shown")
 	}
 	look := func(where, text string, needles []string) {
-		for _, s := range needles {
+		for i, s := range needles {
 			if strings.Contains(text, s) {
-				t.Errorf("a secret is in %s", where)
+				t.Errorf("a secret is in %s: number %d of the list, %d bytes long", where, i, len(s))
 				return
 			}
 		}

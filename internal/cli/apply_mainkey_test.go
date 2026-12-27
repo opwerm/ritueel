@@ -30,8 +30,8 @@ import (
 // The birth of two main keys through the command, on two simulated root cards and a scripted terminal. No device is listed or opened. The names hold
 // MainKeyBirthThroughTheCommand.
 
-// mkbPIN is the PIN of the second card; the first has rcaPIN.
-const mkbPIN = "135792"
+// mkbPIN is the PIN of the second card; the first has rcaPIN. Like that one it can never stand in hexadecimal text by chance.
+const mkbPIN = "wq8nj5"
 
 type mkbRig struct {
 	k     *rcaRig

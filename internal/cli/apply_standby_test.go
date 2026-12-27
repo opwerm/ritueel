@@ -18,7 +18,7 @@ import (
 // The birth of one new standby through the command, after a first birth and the revoke of its standby.
 
 // mkbPINNew is the PIN of the third card.
-const mkbPINNew = "246802"
+const mkbPINNew = "tx4rm9"
 
 func TestAMainKeyStandbyBirthThroughTheCommandRuns(t *testing.T) {
 	m := mkbNew(t)
