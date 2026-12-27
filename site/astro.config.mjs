@@ -136,7 +136,7 @@ export default defineConfig({
           label: 'Status and roadmap',
           collapsed: false,
           // The status page is built from the repository and the issues (src/pages/status.astro).
-          items: [{ label: 'Status', link: '/status/' }, { slug: 'roadmap', label: 'Roadmap' }],
+          items: [{ label: 'Status', link: '/status/' }, { slug: 'tested', label: 'Tested on real cards' }, { slug: 'roadmap', label: 'Roadmap' }],
         },
         { label: 'Glossary', slug: 'glossary' },
         { label: 'The design', slug: 'design' },
