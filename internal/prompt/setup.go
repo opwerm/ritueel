@@ -11,14 +11,22 @@ import (
 
 // This file asks what the set-up of a card asks beside the Admin PIN: the passphrase of the sealed file, and which Admin PIN the card has.
 
-// newSealedQuestion is the first question of [Source.NewSealedPassphrase].
-const newSealedQuestion = "A new passphrase for the sealed file of the card (at least %d characters).\n" +
-	"Prefer the one that you use for your key file or your backup: "
+// The first question of [Source.NewSealedPassphrase]: under the adopted key, and under the published key, which has no key file.
+const (
+	newSealedQuestion = "A new passphrase for the sealed file of the card (at least %d characters).\n" +
+		"Prefer the one that you use for your key file or your backup: "
+	newSealedQuestionPublished = "A new passphrase for the sealed file of the card (at least %d characters).\n" +
+		"Prefer the one of your backup of the encryption key, or a new one: "
+)
 
-// NewSealedPassphrase asks for the passphrase of a new sealed file, twice, with the echo off. The rules, the errors and the clearing are those of
-// [Source.Passphrase] for a new passphrase: two entries that differ are an [ErrMismatch].
-func (s *Source) NewSealedPassphrase(ctx context.Context) ([]byte, error) {
-	return s.sealedTwice(ctx, fmt.Sprintf(newSealedQuestion, software.MinPassphraseChars), "Again: ")
+// NewSealedPassphrase asks for the passphrase of a new sealed file, twice, with the echo off. underPublished is true for a card of the published key.
+// The rules, the errors and the clearing are those of [Source.Passphrase] for a new passphrase: two entries that differ are an [ErrMismatch].
+func (s *Source) NewSealedPassphrase(ctx context.Context, underPublished bool) ([]byte, error) {
+	question := newSealedQuestion
+	if underPublished {
+		question = newSealedQuestionPublished
+	}
+	return s.sealedTwice(ctx, fmt.Sprintf(question, software.MinPassphraseChars), "Again: ")
 }
 
 // sealedTwice asks the two questions for the passphrase of a new sealed file, after the notice.

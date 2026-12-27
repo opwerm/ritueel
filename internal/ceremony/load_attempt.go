@@ -189,7 +189,7 @@ func (s *loadRun) loadSelfCheck(rb []byte) (*Done, error) {
 		End:          rep.Ends[0],
 		Records:      rep.Records,
 		EndLine:      rep.EndLine(),
-		NextSteps:    loadNextSteps(s.key),
+		NextSteps:    loadNextSteps(s.key, s.l.Published != ""),
 	}
 	s.console.Err("ceremony %s is recorded: %s, digest %s", done.Ceremony, done.RecordPath, done.RecordSHA256)
 	s.console.Err("the card %s holds the encryption key %s", jsonset.EscapeExact(s.l.Card), jsonset.EscapeExact(s.l.Key.Fingerprint))
@@ -201,10 +201,14 @@ func (s *loadRun) loadSelfCheck(rb []byte) (*Done, error) {
 }
 
 // loadNextSteps are the next steps after a load, which is when a card holds the key: import the certificate of the newest trust set, commit the bundle,
-// and publish by hand if wanted.
-func loadNextSteps(key *personalstate.State) []NextStep {
+// and publish by hand if wanted. Under the published key the certificate is compared with the plan of its make first.
+func loadNextSteps(key *personalstate.State, underPublished bool) []NextStep {
+	compare := ""
+	if underPublished {
+		compare = "If you did not compare the result of the make with its plan on a second device, do that first. "
+	}
 	steps := []NextStep{
-		{NextImportCertificate, fmt.Sprintf("Import the public certificate into your own OpenPGP program on each machine that decrypts or signs: %s/%s.asc in the bundle.", key.SetDir, key.Fingerprint)},
+		{NextImportCertificate, compare + fmt.Sprintf("Import the public certificate into your own OpenPGP program on each machine that decrypts or signs: %s/%s.asc in the bundle.", key.SetDir, key.Fingerprint)},
 		{NextCommitBundle, "Commit the bundle in your own repository."},
 		{NextPublishOptional, "Publishing is optional and not built into the tool yet: a sender needs this certificate to encrypt to you, and you can upload the file by hand."},
 	}

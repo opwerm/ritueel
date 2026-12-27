@@ -64,7 +64,7 @@ func rootChangeRunIn(c *Call, in *ceremony.RunIn, console *ceremony.Console, mak
 	}
 	// the passphrase of the backup of an encryption key is typed at the same terminal, twice for a new one
 	if in.Plan.MakesEncryptionKey() {
-		in.Encryption = ceremony.EncryptionIn{Prompts: backupPrompts{src: src}}
+		in.Encryption = ceremony.EncryptionIn{Prompts: backupPrompts{src: src, underPublished: true}}
 		in.PassphrasesAgain = true
 	}
 	in.RootSign = ceremony.RootSignIn{Prompts: rootSignPrompts{src: src}, Open: c.Env.RootSignOpener}

@@ -23,6 +23,9 @@ const (
 // written down apart from the bundle.
 const NextKeepDigest = "keep-digest"
 
+// NextCompareResult is the first step after a make of an encryption key under the published key.
+const NextCompareResult = "compare-result"
+
 // changeNextSteps are the next steps after a change of the adopted key that completed: import the new certificate, keep the new digest, commit the
 // bundle, run status, and publish by hand if wanted. The key directory did not change, so its copies are as good as they were.
 func changeNextSteps(done *Done) []NextStep {

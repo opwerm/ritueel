@@ -476,6 +476,11 @@ func (e *encryptionRun) summaryLines() []string {
 	return lines
 }
 
+// compareBeforePublishing is the first step after a make under the published key: the steps that import and publish come only with the load.
+func compareBeforePublishing() NextStep {
+	return NextStep{NextCompareResult, "Compare the result with the plan on a second device. Do not import or publish the new certificate before a later apply has put the key on a card."}
+}
+
 // nextSteps are the steps of a change without the import and the publishing of the certificate: a program that has it encrypts to the new subkey, and
 // no card holds the key yet. The load of the key on a card offers both.
 func (e *encryptionRun) nextSteps(steps []NextStep) []NextStep {

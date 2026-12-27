@@ -66,7 +66,7 @@ func toState(t *testing.T, dir string) *personalstate.State {
 
 // toRun plans what is due, a second later than the run before, and runs the saved plan at a terminal that gives the lines. port names the port of a day
 // card, which a run that has none does not take.
-func toRun(c *acCase, k *crCard, root func(e *Env), port bool, lines ...string) {
+func toRun(c *acCase, k *crCard, root func(e *Env), port bool, lines ...string) string {
 	c.t.Helper()
 	c.now = c.now.Add(time.Second)
 	path, digest := pkPlan(c, k)
@@ -83,6 +83,7 @@ func toRun(c *acCase, k *crCard, root func(e *Env), port bool, lines ...string) 
 	if strings.Contains(term.written, "passphrase of the key file") || strings.Contains(r.stderr, "key directory") {
 		c.t.Errorf("the run asks for the adopted key: %q %q", term.written, r.stderr)
 	}
+	return term.written
 }
 
 func toReplace(c *acCase, rel, old, new string) {
@@ -157,6 +158,10 @@ func TestATakeoverRunThatStoppedIsClosedAndRunAgain(t *testing.T) {
 		"revoke", "B", "--reason", "compromised", "--material", filepath.Join(m.revDir, b+".compromised.asc"))
 	if r.code != ExitOK {
 		t.Fatalf("revoke: (%d, %q)", int(r.code), r.stderr)
+	}
+	// the delegation was never bound, and its card is not old
+	if strings.Contains(r.stderr, "take out delegations/") {
+		t.Errorf("revoke asks to take a delegation out:\n%s", r.stderr)
 	}
 	toEditRoot(c, root, r.stderr)
 	signsOfB := m.cards[101].Received(rootcardtest.Authenticate)
@@ -265,6 +270,17 @@ func TestATakeoverThroughTheCommandsEndsWithANewStandbyDue(t *testing.T) {
 		t.Fatal("the card of B signed nothing before the takeover, so the count says nothing")
 	}
 	toEditRoot(c, root, printed)
+	// later was never bound and names the old card: the steps ask to take it out. A second run asks so too, and no
+	// longer for the edit of the root file that is made.
+	const takeOut = "  take out delegations/later: it was never bound and names an old card, so apply refuses it\n"
+	if !strings.Contains(printed, takeOut) || strings.Contains(printed, "take out delegations/daily") {
+		t.Errorf("the steps of the takeover:\n%s", printed)
+	}
+	r = crDo(c, k, nil, func(e *Env) { e.Stdin, e.StdinIsTerminal = strings.NewReader(""), true },
+		"revoke", "B", "--reason", "compromised", "--material", files[0])
+	if r.code != ExitRefused || !strings.Contains(r.stderr, takeOut) || !strings.Contains(r.stderr, toCardStep) || toRootStep.MatchString(r.stderr) {
+		t.Errorf("a second revoke after the edit: (%d, %q)", int(r.code), r.stderr)
+	}
 	if err := os.Remove(filepath.Join(c.bundle, "want", "delegations", "later.yaml")); err != nil {
 		t.Fatal(err)
 	}
@@ -282,11 +298,17 @@ func TestATakeoverThroughTheCommandsEndsWithANewStandbyDue(t *testing.T) {
 	}
 	toReplace(c, root, "encryption_generation: 1", "encryption_generation: 2")
 
-	toRun(c, k2, m.standbyRoot, true, stPass, stPass, "")
+	// under a published key the questions for a new passphrase name no key file
+	const backupOf = "Prefer the one of your backup of the encryption key, or a new one"
+	if said := toRun(c, k2, m.standbyRoot, true, stPass, stPass, ""); !strings.Contains(said, backupOf) {
+		t.Errorf("the set-up under C asks: %q", said)
+	}
 	c.now = c.now.Add(time.Minute)
 	k2.maker = useMadeUpMaker(t, c.now)
 	toRun(c, k2, m.standbyRoot, true, mkbPIN, stPass, crUserPIN)
-	toRun(c, k2, m.standbyRoot, false, mkbPIN, ekPass, ekPass)
+	if said := toRun(c, k2, m.standbyRoot, false, mkbPIN, ekPass, ekPass); !strings.Contains(said, "ritueel does not compare it with another") {
+		t.Errorf("the make under C asks: %q", said)
+	}
 	toRun(c, k2, m.standbyRoot, true, ekPass, stPass)
 
 	if m.cards[101].Received(rootcardtest.Authenticate) != signsOfB {

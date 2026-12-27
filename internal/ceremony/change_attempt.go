@@ -491,6 +491,9 @@ func (r *run) changeSummary(done *Done, births []MadeBirth) {
 	}
 	if e != nil {
 		done.NextSteps = e.nextSteps(done.NextSteps)
+		if r.underRoot() {
+			done.NextSteps = append([]NextStep{compareBeforePublishing()}, done.NextSteps...)
+		}
 	}
 	r.console.Err("next steps:")
 	for i, step := range done.NextSteps {

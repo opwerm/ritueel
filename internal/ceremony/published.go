@@ -27,7 +27,7 @@ const (
 	// ReasonRootCardAsDayCard is a day-to-day card that is a root card.
 	ReasonRootCardAsDayCard = "root-card-as-day-card"
 	// ReasonNameBound is a delegation whose name was bound under an earlier main key and that names another card now.
-	ReasonNameBound = "name-bound-under-the-adopted-key"
+	ReasonNameBound = "name-bound-under-an-earlier-key"
 	// ReasonPublishedRunNotSupported is the run of a plan under the published key, which this version does not do.
 	ReasonPublishedRunNotSupported = "published-run-not-supported"
 )

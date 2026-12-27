@@ -23,7 +23,8 @@ import (
 // revoke ends a main key that was born on a root card, with the revocation that was made at its birth (record 0007,
 // rule 11; record 0008, rule 31). It asks no card, opens no key file and asks for no passphrase: it judges the bundle
 // and the file, shows what stops being valid, asks the person to type the first eight characters of the fingerprint
-// of the key, and writes the next trust set and then the record. It reads no wanted file and makes no plan.
+// of the key, and writes the next trust set and then the record. It judges by no wanted file and makes no plan; only the
+// words of the next steps look at them.
 //
 // The set is written whole or not at all, and its files depend on the bundle and the revocation file only. After a stop
 // the same command finds no set, or the whole set with the same bytes, and then writes the record only. A set that
@@ -245,7 +246,7 @@ func judgeRevocation(ctx context.Context, in RevokeIn) (*revocation, error) {
 		if err != nil {
 			return nil, err
 		}
-		nextSteps(in.Env.Out, st, p.key, now)
+		nextSteps(in.Env.Out, fsys, st, p.key, now)
 		return nil, refused(ReasonKeyRevoked, "key %s is revoked already", p.key.Label)
 	}
 	r, err := openpgp.ReadKeyRevocation(in.File)
@@ -569,14 +570,53 @@ func (p *revocation) finish(ctx context.Context, in RevokeIn, done *RevokeDone) 
 	if i < 0 {
 		return errors.New("the record is written, and the keys after it do not hold the revoked key: run ritueel status")
 	}
-	nextSteps(out, st, st.MainKeys[i], now)
+	nextSteps(out, in.Writer.FS, st, st.MainKeys[i], now)
 	out.Out("%s", rep.EndLine())
 	return nil
 }
 
+// entryStands reports whether a wanted root file still has a key with the label. When the files cannot be read, or
+// none of them lists a key, it reports true: the step is then said.
+func entryStands(fsys fsx.FS, label string) bool {
+	roots, err := wanted.ListRoots(fsys)
+	if err != nil {
+		return true
+	}
+	var keys []wanted.Key
+	for _, r := range roots {
+		keys = append(keys, r.Keys()...)
+	}
+	return len(keys) == 0 || slices.ContainsFunc(keys, func(k wanted.Key) bool { return k.Label == label })
+}
+
+// unboundOnOldCards are the wanted delegations that no ceremony bound and that name an old card, as delegations/NAME.
+// A wanted file that cannot be read is left to apply, which says what is wrong with it.
+func unboundOnOldCards(fsys fsx.FS, st *personalstate.State) []string {
+	settings, err := wanted.LoadSettings(fsys)
+	if err != nil {
+		return nil
+	}
+	delegations, err := wanted.ListDelegations(fsys, settings)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, d := range delegations {
+		object := leftOutDelegationPrefix + d.Name
+		if d.Type != wanted.TypeOpenPGPSubkey || slices.ContainsFunc(st.MainKeys, func(k personalstate.MainKey) bool { return slices.Contains(k.Delegations, object) }) {
+			continue
+		}
+		card, err := wanted.LoadCard(fsys, d.Card)
+		if err == nil && st.OldCard(card.SerialKey()) {
+			out = append(out, object)
+		}
+	}
+	return out
+}
+
 // nextSteps says what the person does after the revocation of the born key k, in order. It is said after the record, and
 // again by a run for a key that is revoked already.
-func nextSteps(out *Console, st *personalstate.State, k personalstate.MainKey, now time.Time) {
+func nextSteps(out *Console, fsys fsx.FS, st *personalstate.State, k personalstate.MainKey, now time.Time) {
 	due, published := st.DueUnderPublished(now), st.Published()
 	out.Err("next steps, in this order:")
 	out.Err("1. publish by hand, from %s:", st.SetDir)
@@ -615,9 +655,17 @@ func nextSteps(out *Console, st *personalstate.State, k personalstate.MainKey, n
 				out.Err("  to bind again, under a new name: %s", jsonset.Escape(d))
 			}
 			if takenOver {
-				out.Err("  in the root file: take the entry of key %s out of keys, give key %s role: published with replaces: %s and the same overlap_until, "+
-					"keep its card and user_ids; with encryption: true, raise encryption_generation in the same edit", k.Label, published.Label, st.Adopted().Label)
+				// once the entry is out of the root file, that edit was made
+				if entryStands(fsys, k.Label) {
+					out.Err("  in the root file: take the entry of key %s out of keys, give key %s role: published with replaces: %s and the same overlap_until, "+
+						"keep its card and user_ids; with encryption: true, raise encryption_generation in the same edit", k.Label, published.Label, st.Adopted().Label)
+				}
 				out.Err("  add a card file for a new day-to-day card and delegations with new names, then run ritueel apply until it says nothing to apply")
+			}
+		}
+		if k.Role == personalstate.RoleFormer {
+			for _, d := range unboundOnOldCards(fsys, st) {
+				out.Err("  take out %s: it was never bound and names an old card, so apply refuses it", jsonset.EscapeExact(d))
 			}
 		}
 		if due.Standby {

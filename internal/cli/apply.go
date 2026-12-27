@@ -320,6 +320,10 @@ func runIn(ctx context.Context, c *Call, dir string, saved bool) (*Result, error
 			}
 			in.Wanted = found.Wanted
 		}
+		// the plan says whether the card is one of the published key, and so which passphrase to advise
+		if in.Plan != nil && in.Plan.CardSetup != nil {
+			in.Setup.Prompts = setupPromptsFor(in.Setup.Prompts, in.Plan.CardSetup.Published != "")
+		}
 	case adopts:
 		clean, err := adoptionRunIn(c, dir, found, &in, env)
 		if err != nil {

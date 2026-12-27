@@ -10,15 +10,19 @@ import (
 const sealedPass = "sealed file phrase for the tests"
 
 func TestANewSealedPassphraseIsTypedTwiceAndAdvisesTheOneOfTheKeyFile(t *testing.T) {
+	const adopted, published = "your key file or your backup", "the one of your backup of the encryption key, or a new one"
 	for name, tc := range map[string]struct {
-		typed []string
-		want  error
+		typed          []string
+		want           error
+		underPublished bool
+		says, saysNot  string
 	}{
-		"the same": {[]string{sealedPass, sealedPass}, nil},
-		"differ":   {[]string{sealedPass, sealedPass + "x"}, ErrMismatch},
+		"the same":            {[]string{sealedPass, sealedPass}, nil, false, adopted, "encryption key"},
+		"differ":              {[]string{sealedPass, sealedPass + "x"}, ErrMismatch, false, adopted, "encryption key"},
+		"under the published": {[]string{sealedPass, sealedPass}, nil, true, published, "key file"},
 	} {
 		term := newPM(tc.typed...)
-		got, err := pmSource(t, term).NewSealedPassphrase(context.Background())
+		got, err := pmSource(t, term).NewSealedPassphrase(context.Background(), tc.underPublished)
 		want := sealedPass
 		if tc.want != nil {
 			want = ""
@@ -26,7 +30,7 @@ func TestANewSealedPassphraseIsTypedTwiceAndAdvisesTheOneOfTheKeyFile(t *testing
 		if !errors.Is(err, tc.want) || string(got) != want || term.reads != 2 || term.restores != 1 {
 			t.Errorf("%s: %v, %d reads", name, err, term.reads)
 		}
-		if asked := strings.Join(term.written(), ""); !strings.Contains(asked, "sealed file of the card") || !strings.Contains(asked, "your key file or your backup") {
+		if asked := strings.Join(term.written(), ""); !strings.Contains(asked, "sealed file of the card") || !strings.Contains(asked, tc.says) || strings.Contains(asked, tc.saysNot) {
 			t.Errorf("%s: asked %q", name, asked)
 		}
 		clear(got)
