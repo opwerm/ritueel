@@ -108,13 +108,28 @@ func TestTheAttestationFilesOfACompanyKey(t *testing.T) {
 	}
 }
 
+func always() map[string]any { return map[string]any{"pin_policy": "always", "touch_policy": "always"} }
+
+func companyNeeds(firmware string) map[string]any {
+	return map[string]any{"pin_tries": 3, "pin": "not-factory", "firmware": firmware, "row": "empty", "management_key": "from-answer",
+		"otp": "off", "puk": "proven"}
+}
+
+// inBirth changes a member of company_birth.
+func inBirth(member string, v any) func(map[string]any) {
+	return func(m map[string]any) { m["company_birth"].(map[string]any)[member] = v }
+}
+
 // companyKeyDoc is what a plan says of one label, as JSON.
 func companyKeyDoc(label, card, serial, certificate string) map[string]any {
 	return map[string]any{
 		"label": label, "card": card, "serial": serial, "row": 3,
 		"slots":              map[string]any{"x509_root": "86", "openpgp_primary": "87", "backup_recovery": "89"},
 		"certificate_serial": certificate,
-		"needs":              map[string]any{"pin_tries": 3, "pin": "not-factory", "firmware": "5.7.4", "row": "empty", "management_key": "from-answer"},
+		"certificate_name":   "Example Root " + label,
+		"user_id":            "Example Release Root " + label + " <release@example.org>",
+		"rules":              map[string]any{"x509_root": always(), "openpgp_primary": always(), "backup_recovery": always()},
+		"needs":              companyNeeds("5.7.4"),
 		"card_steps": []any{"check-management-key", "write-placeholder", "make-key", "write-placeholder", "make-key",
 			"write-placeholder", "make-key", "prove-recovery-key"},
 		"answer":  ref("requests/card-secrets-"+card+"/card-secrets-"+card+".card-secrets.age", '5'),
@@ -128,6 +143,7 @@ func companyPlanDoc() map[string]any {
 		"version": 1, "ceremony": "20261114T100000Z-apply", "command": "apply", "trust_sequence": 1,
 		"applies": []any{change("A"), change("B")},
 		"company_birth": map[string]any{
+			"name": "Example", "release_address": "release@example.org", "test": false, "ends": "2029-11-14T10:00:00Z",
 			"keys":    []any{companyKeyDoc("A", "root-1", "1234567", "1a"), companyKeyDoc("B", "root-2", "7654321", "2b")},
 			"reasons": []any{"compromised", "superseded"}, "writes": []any{"roots/A/root.json"}, "outside_files": []any{"*.removal.jws"},
 		},
@@ -146,9 +162,23 @@ func TestThePlanOfACompanyBirth(t *testing.T) {
 		t.Fatal(err)
 	}
 	k := p.CompanyBirth.Keys[1]
-	if k.Slots != (files.CompanySlots{X509Root: "86", OpenPGPPrimary: "87", BackupRecovery: "89"}) || k.Needs != files.NeedsOfCompanyKey() ||
+	if k.Slots != (files.CompanySlots{X509Root: "86", OpenPGPPrimary: "87", BackupRecovery: "89"}) || k.Needs != files.NeedsOfCompanyKey("5.7.0") ||
 		!slices.Equal(k.CardSteps, files.StepsOfCompanyKey(0, true)) {
 		t.Errorf("read %+v", k)
+	}
+	newer := func(m map[string]any) {
+		for i := range 2 {
+			inKey(i, func(k map[string]any) { k["needs"] = companyNeeds("5.8.0") })(m)
+		}
+	}
+	if _, err := files.ReadPlan(encode(t, companyPlanDoc(), newer)); err != nil {
+		t.Errorf("a higher firmware: %v", err)
+	}
+	// The firmware is the higher of the floor of a root card and the policy of the bundle.
+	for min, want := range map[string]string{"5.7.0": "5.7.4", "5.7.4": "5.7.4", "5.8.0": "5.8.0", "5.7.10": "5.7.10", "5.7.1000": "5.7.1000", "": "5.7.4"} {
+		if got := files.NeedsOfCompanyKey(min).Firmware; got != want {
+			t.Errorf("min_firmware %q: %s, want %s", min, got, want)
+		}
 	}
 	half := inKey(0, func(k map[string]any) {
 		k["half_born"] = map[string]any{"openpgp_primary": map[string]any{"ceremony": "20261101T100000Z-apply", "label": "C"}}
@@ -189,6 +219,16 @@ func TestThePlanOfACompanyBirth(t *testing.T) {
 		"one certificate serial twice": {in("certificate_serial", "1a"), "company_birth.keys:"},
 		"a serial with a zero":         {in("certificate_serial", "0a"), "certificate_serial"},
 		"other needs":                  {in("needs", map[string]any{"pin_tries": 1}), "needs"},
+		"firmware below the floor":     {in("needs", companyNeeds("5.7.3")), "keys.needs:"},
+		"two firmwares":                {in("needs", companyNeeds("5.8.0")), "two different things"},
+		"a touch rule":                 {in("rules", map[string]any{"x509_root": always(), "openpgp_primary": map[string]any{"pin_policy": "always", "touch_policy": "never"}, "backup_recovery": always()}), "keys.rules:"},
+		"a PIN rule":                   {in("rules", map[string]any{"x509_root": always(), "openpgp_primary": always(), "backup_recovery": map[string]any{"pin_policy": "once", "touch_policy": "always"}}), "keys.rules:"},
+		"no rule of the recovery key":  {in("rules", map[string]any{"x509_root": always(), "openpgp_primary": always()}), "keys.rules:"},
+		"no certificate name":          {in("certificate_name", ""), "certificate_name"},
+		"no user ID":                   {in("user_id", ""), "user_id"},
+		"no name":                      {inBirth("name", ""), "company_birth.name"},
+		"no release address":           {inBirth("release_address", ""), "company_birth.release_address"},
+		"no end":                       {inBirth("ends", ""), "company_birth.ends"},
 		"other steps":                  {in("card_steps", []any{"make-key"}), "card_steps"},
 		"another request":              {in("request", ref("requests/x/x.card-secrets.json", '6')), "request"},
 		"other reasons": {func(m map[string]any) {
@@ -196,6 +236,7 @@ func TestThePlanOfACompanyBirth(t *testing.T) {
 		}, "reasons"},
 		"recovery for one label": {inKey(1, func(k map[string]any) {
 			k["slots"] = map[string]any{"x509_root": "86", "openpgp_primary": "87"}
+			k["rules"] = map[string]any{"x509_root": always(), "openpgp_primary": always()}
 			k["card_steps"] = []any{"check-management-key", "write-placeholder", "make-key", "write-placeholder", "make-key"}
 		}), "company_birth.keys:"},
 		"a half-born key with no ceremony": {inKey(1, func(k map[string]any) {

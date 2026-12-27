@@ -73,6 +73,23 @@ func PlanCompanySignatures(labels [2]string, sequence int64) []CompanySignature 
 	return out
 }
 
+// companyKeyNames are the texts that are signed into the two keys of a label: the common name of the root certificate and the user ID of the
+// OpenPGP primary. The plan shows them and the signing takes them from here.
+func companyKeyNames(name, address, label string, test bool) (certificateName, userID string, err error) {
+	if certificateName, err = pki.RootCommonName(name, label, test); err != nil {
+		return "", "", fmt.Errorf("the name of the root certificate: %w", err)
+	}
+	if userID, err = openpgp.UserID(name, label, address, test); err != nil {
+		return "", "", fmt.Errorf("the user ID of the OpenPGP primary: %w", err)
+	}
+	return certificateName, userID, nil
+}
+
+// companyKeyEnd is the end of the certificate and of the primary of a key born at t.
+func companyKeyEnd(t time.Time) (time.Time, error) {
+	return pki.AddMonths(t, pki.RootValidityMonths)
+}
+
 // CompanyMakeIn is what [MakeCompany] needs.
 type CompanyMakeIn struct {
 	// Name and Address are the name and the release address of ritueel.yaml. Test marks test roots.
@@ -187,11 +204,8 @@ func (m *companyMaker) check() error {
 	}
 	seen := map[string]bool{}
 	for _, l := range in.Labels {
-		if _, err := pki.RootCommonName(in.Name, l, in.Test); err != nil {
-			return ownErr(err, "the name or the label is refused")
-		}
-		if _, err := openpgp.UserID(in.Name, l, in.Address, in.Test); err != nil {
-			return ownErr(err, "the name or the release address is refused")
+		if _, _, err := companyKeyNames(in.Name, in.Address, l, in.Test); err != nil {
+			return ownErr(err, "the name, the label or the release address is refused")
 		}
 		if err := pki.CheckSerial(in.Serials[l]); err != nil {
 			return ownErr(err, "the serial of the certificate %s is refused", l)
@@ -303,11 +317,11 @@ func (m *companyMaker) signPrimary(ctx context.Context, l string) error {
 	if err != nil {
 		return err
 	}
-	uid, err := openpgp.UserID(m.in.Name, l, m.in.Address, m.in.Test)
+	_, uid, err := companyKeyNames(m.in.Name, m.in.Address, l, m.in.Test)
 	if err != nil {
 		return err
 	}
-	end, err := pki.AddMonths(t, pki.RootValidityMonths)
+	end, err := companyKeyEnd(t)
 	if err != nil {
 		return err
 	}
