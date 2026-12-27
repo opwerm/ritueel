@@ -15,8 +15,6 @@ import (
 	"strings"
 	"testing"
 
-	"atoom.id/key/yubikey/yubikeytest"
-
 	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/fsx"
@@ -328,7 +326,7 @@ func TestCompanyPrepProvesBothCardsAndSealsBoth(t *testing.T) {
 			}
 			// one proof of the management key is two commands and one touch; one PUK is one change of the PUK to itself
 			for serial, card := range w.cards {
-				if auth, puk := card.Received(yubikeytest.Command(0x87)), card.Received(yubikeytest.Command(0x24)); auth != 2 || puk != 1 {
+				if auth, puk := card.Received(rootcardtest.Authenticate), card.Received(rootcardtest.ChangeReference); auth != 2 || puk != 1 {
 					t.Errorf("card %s: %d commands of authentication and %d of the PUK", serial, auth, puk)
 				}
 			}
