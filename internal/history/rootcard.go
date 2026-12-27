@@ -24,6 +24,7 @@ func (ck *checker) completedCardAdoption(folder string, rec *files.Record) (stri
 	case q.Finishes != nil && *q.Finishes != rec.Artifacts[0]:
 		return "it lists another file than the one that its plan finishes", nil
 	}
+	ck.noteCardSealed(a.Card, a.Serial, rec.Artifacts[0])
 	return "", nil
 }
 

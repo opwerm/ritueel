@@ -203,6 +203,12 @@ type Completed struct {
 	TrustSequence int64
 }
 
+// AnsweredCardSecrets is the record of one completed answer to a request for card secrets, and the folder of its ceremony.
+type AnsweredCardSecrets struct {
+	files.CardSecretsAnswer
+	Ceremony string
+}
+
 // Facts are what the history of a bundle says of the ceremonies of a personal bundle, worked out from the one [history.Inspection] and the
 // records of its chain. They are the whole of what the next apply needs of the history; nothing here was held to the files of the key.
 type Facts struct {
@@ -218,7 +224,7 @@ type Facts struct {
 	// RootCards are the sealed files of the adoptions of root cards, by the serial of the card. It is nil when there is none.
 	RootCards map[string]RootCardSealed
 	// CardAnswers are the completed answers to requests for card secrets, in the order of the chain.
-	CardAnswers []files.CardSecretsAnswer
+	CardAnswers []AnsweredCardSecrets
 	// Encryption are the encryption keys, and Loads what each card was last loaded with since its newest set-up. Loads is nil when
 	// there is none.
 	Encryption Encryption
@@ -391,7 +397,7 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 			continue
 		}
 		if done.Kind == KindCardAnswer {
-			f.CardAnswers = append(f.CardAnswers, *rec.CardSecretsAnswer)
+			f.CardAnswers = append(f.CardAnswers, AnsweredCardSecrets{CardSecretsAnswer: *rec.CardSecretsAnswer, Ceremony: c.Folder})
 			continue
 		}
 		roots.note(rec.Artifacts)

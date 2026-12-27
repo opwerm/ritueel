@@ -13,8 +13,8 @@ import (
 const (
 	cardAnswerSourceQuestion = "The passphrase of the sealed file %s of this root card (it is not shown): "
 	handOverQuestion         = "The answer gets a hand-over passphrase of its own, not that of the sealed file.\n" +
-		"You give it only to the holder of the request. The answer holds the PUK and the management key of the card.\n" +
-		"Type the new passphrase (at least %d characters; it is not shown): "
+		"You give it only to the person who asked you. The answer holds the PUK and the management key of the card.\n" +
+		"Type a new passphrase that is used for nothing else (at least %d characters; it is not shown): "
 	handOverAgain = "Type the same passphrase again (it is not shown): "
 )
 

@@ -142,7 +142,9 @@ func (p *PlanOut) cardAnswerWords() []string {
 		"no card is used: no PIN and no touch, and nothing is signed",
 		"the answer holds the PUK and the management key of the card",
 		"you type a new hand-over passphrase twice, which is not the passphrase of the sealed file",
-		"give the hand-over passphrase only to the holder of the request",
+		"the request does not prove who made it: answer only a request that you expect",
+		"give the hand-over passphrase only to the person who asked you",
+		"the request has the SHA-256 digest " + esc(a.Request.SHA256) + ": compare it with the person who asks",
 		"do not commit the answer; delete it, in both bundles, after the second bundle has taken it in",
 		"a stop after the answer was written leaves it in place: close, delete it by hand, then run apply again",
 	}

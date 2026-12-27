@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"path"
 	"slices"
 
 	"ritueel.id/ritueel/internal/ceremony/files"
@@ -385,7 +386,7 @@ func (s *cardAnswerRun) check(rb []byte) (*Done, error) {
 		EndLine: rep.EndLine(), NextSteps: []NextStep{{Code: stepNextCommit,
 			Text: "commit the bundle without the answer " + jsonset.EscapeExact(s.a.Writes) + ", and take that file to the second bundle"}}}
 	s.console.Err("ceremony %s is recorded: %s, digest %s", done.Ceremony, done.RecordPath, done.RecordSHA256)
-	s.console.Err("the answer is %s; give the hand-over passphrase only to the holder of the request", jsonset.EscapeExact(s.a.Writes))
+	s.console.Err("the answer is %s; give the hand-over passphrase only to the person who asked you", jsonset.EscapeExact(s.a.Writes))
 	for _, step := range done.NextSteps {
 		s.console.Err("next: %s", step.Text)
 	}
@@ -434,6 +435,10 @@ func (s *cardAnswerRun) stop(step string, err error) error {
 		way = "run ritueel close with the name of this ceremony, then ritueel apply again"
 	default:
 		way = "run ritueel close with the name of this ceremony, delete " + answer + " by hand, then run ritueel apply again"
+	}
+	// a write that failed leaves its temporary file, which holds what was sealed: it was made by this run, so it is deleted by hand
+	if s.answerSHA != "" && mayHoldTemporaryName(s.in.Writer.FS, path.Dir(s.a.Writes)) {
+		way += "; " + answerTemporaryWords(s.a.Writes)
 	}
 	msg := fmt.Sprintf("the ceremony history/%s stopped at %s: %s; %s; no card was used; %s; nothing was retried, and ritueel deleted nothing",
 		jsonset.EscapeExact(s.plan.Name), step, causeText(err), stands, way)

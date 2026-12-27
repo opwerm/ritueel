@@ -85,6 +85,7 @@ func (ck *checker) completedSetup(folder, card string, rec *files.Record) (strin
 	case p.CardSetup.Finishes != nil && *p.CardSetup.Finishes != rec.Artifacts[0]:
 		return "it lists another file than the one that its plan finishes", nil
 	}
+	ck.noteCardSealed(card, p.CardSetup.Serial, rec.Artifacts[0])
 	return "", nil
 }
 
