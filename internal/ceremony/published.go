@@ -200,7 +200,7 @@ func checkPublishedRoot(root *wanted.Root, cards []*wanted.Card, key *personalst
 	}
 	differs := func() (string, error) {
 		if live, other := liveStandby(key), otherStandby(root, key); live != nil && other != "" {
-			return "", fmt.Errorf("%w: the root file %s lists %s as the standby, and key %s is the standby and is not revoked: a standby that is not revoked is never replaced. Revoke %s first with ritueel revoke, or list %s as it was; nothing was written",
+			return "", fmt.Errorf("%w: the root file %s lists %s as the standby, and key %s is the standby and is not revoked: a standby that is not revoked is never replaced. List %s as it was. Only if its card is lost or stolen, revoke %s first with ritueel revoke; nothing was written",
 				ErrNotBuilt, jsonset.EscapeExact(root.File.Path), other, live.Label, live.Label, live.Label)
 		}
 		if len(former) > 0 {
@@ -269,7 +269,7 @@ func takeoverRootError(root *wanted.Root, cards []*wanted.Card, key *personalsta
 	if !p.OverlapUntil.IsZero() {
 		overlap = `"` + p.OverlapUntil.Format(time.DateOnly) + `"`
 	}
-	rest := "and list no other key, but a new standby if you want one: a key of the role standby with a new label, on a root card of its own"
+	rest := "and list no other key, but a new standby if you want one: a key of the role standby with a new label, on a root card that has held no key of this bundle"
 	if s := liveStandby(key); s != nil {
 		standby := "of its root card"
 		if i := slices.IndexFunc(cards, func(c *wanted.Card) bool { return c.SerialKey() == s.CardSerial }); i >= 0 {

@@ -14,6 +14,7 @@ import (
 	"ritueel.id/ritueel/internal/canonjson"
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/fsx"
+	"ritueel.id/ritueel/internal/personalstate"
 	"ritueel.id/ritueel/internal/pki"
 	"ritueel.id/ritueel/internal/strictjson"
 	"ritueel.id/ritueel/internal/wanted"
@@ -192,7 +193,7 @@ func MakeMainKeyPlan(f *Found, env Env) (*PlanOut, error) {
 func mainKeyDoc(f *Found, t time.Time, program buildinfo.Program) (*mainKeyPlanDoc, error) {
 	due := f.mainKeys
 	if due.plan.Certifier != nil {
-		if err := checkStandbyEnds(f, due.plan.Adopted != nil, t); err != nil {
+		if err := checkStandbyEnds(f, due.plan.Keys[0].Label, due.plan.Adopted != nil, t); err != nil {
 			return nil, err
 		}
 	} else {
@@ -236,22 +237,31 @@ func mainKeyDoc(f *Found, t time.Time, program buildinfo.Program) (*mainKeyPlanD
 	}, nil
 }
 
-// checkStandbyEnds holds, at the ceremony time t, the published key to live as long as its certification of a new standby would, and the adopted key,
-// when it certifies, to live at all.
-func checkStandbyEnds(f *Found, adopted bool, t time.Time) error {
-	if a := f.Key.Adopted(); adopted && a.HasEnd && !a.End.After(t) {
-		return refused(ReasonBirthNotDue, "the adopted key %s ended at %s, so it cannot certify the new standby: it must be extended first, and this version does not build that extension, so no new standby is planned",
-			a.Label, timeText(a.End))
+// checkStandbyEnds refuses the plan of the new standby of the label when [standbyEndsWhy] says why it cannot be born at the ceremony time t.
+func checkStandbyEnds(f *Found, label string, adopted bool, t time.Time) error {
+	why, err := standbyEndsWhy(f.Key, adopted, t)
+	if err != nil || why == "" {
+		return err
+	}
+	return refused(ReasonBirthNotDue, "%s, so no new standby is planned. Until then, take key %s out of the root file", why, label)
+}
+
+// standbyEndsWhy holds, at the time t, the published key to live as long as its certification of a new standby would, and the adopted key, when it
+// certifies, to live at all. It says why not, or "".
+func standbyEndsWhy(key *personalstate.State, adopted bool, t time.Time) (string, error) {
+	if a := key.Adopted(); adopted && a.HasEnd && !a.End.After(t) {
+		return fmt.Sprintf("the adopted key %s ended at %s, so it cannot certify the new standby: it must be extended first, and this version does not build that extension",
+			a.Label, timeText(a.End)), nil
 	}
 	certEnd, err := pki.AddMonths(t, certificationLives)
 	if err != nil {
-		return fmt.Errorf("the end of a certification cannot be computed: %w", err)
+		return "", fmt.Errorf("the end of a certification cannot be computed: %w", err)
 	}
-	if p := f.Key.Published(); p.HasEnd && p.End.Before(certEnd) {
-		return refused(ReasonBirthNotDue, "the published key %s ends at %s, before its certification of the new standby would end, at %s: %s must be extended first, and this version does not build that extension, so no new standby is planned",
-			p.Label, timeText(p.End), timeText(certEnd), p.Label)
+	if p := key.Published(); p.HasEnd && p.End.Before(certEnd) {
+		return fmt.Sprintf("the published key %s ends at %s, before its certification of the new standby would end, at %s: %s must be extended first, and this version does not build that extension",
+			p.Label, timeText(p.End), timeText(certEnd), p.Label), nil
 	}
-	return nil
+	return "", nil
 }
 
 // ReasonBirthNotDue is a birth that cannot be planned at this time.

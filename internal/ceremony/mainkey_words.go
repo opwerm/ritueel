@@ -78,6 +78,9 @@ func (p *PlanOut) standbyWords() []string {
 	}
 	if a := b.Adopted; a != nil {
 		lines = append(lines, fmt.Sprintf("your adopted key %s (%s) certifies it too, from its key file", esc(a.Label), esc(a.Fingerprint)))
+		if a.Ends != "" {
+			lines = append(lines, fmt.Sprintf("the key %s itself ends at %s", esc(a.Label), esc(a.Ends)))
+		}
 	} else {
 		lines = append(lines, "your adopted key does not certify it, because it is revoked")
 	}

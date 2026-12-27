@@ -133,6 +133,8 @@ type Found struct {
 	wantedEnd  time.Time
 	// publishedCard is the name of the card file of the published key, when that is the active one.
 	publishedCard string
+	// now is the clock that a personal Find was given.
+	now func() time.Time
 }
 
 // Nothing reports whether Find found nothing to apply. A Found of this kind has no plan.
