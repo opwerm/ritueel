@@ -22,7 +22,7 @@
 13. `apply` does the whole ceremony and can write the plan and stop; a saved plan is executed after checking that it still matches the bundle (at least the end of the history and the trust sequence), and asks for the first eight characters of its digest.
 14. `close` asks the person to type the first eight characters of the digest of the plan, as `apply` does (rule 9); a script gives `--confirm DIGEST`.
 15. `close` writes a closing record. It names the attempt it closes and the reason the holder gave.
-16. Renewals are separate actions of one ceremony, not commands, and there is no "yearly" command. `apply` renews what is due, 60 days before its end date ([record 0007](0007-changing-and-losing-a-root.md), rule 18, [record 0006](0006-bundle-history-and-trust-files.md), rules 20, 26); a CRL follows [record 0006](0006-bundle-history-and-trust-files.md), rule 24. A plan is like the confirmation page of a bank transfer: the fixed order ritueel executes, not a script.
+16. Renewals are separate actions of one ceremony, not commands, and there is no "yearly" command. `apply` renews what is due, from 4 months before its end date ([record 0007](0007-changing-and-losing-a-root.md), rule 18, [record 0006](0006-bundle-history-and-trust-files.md), rules 20, 26); a CRL follows [record 0006](0006-bundle-history-and-trust-files.md), rule 24. A plan is like the confirmation page of a bank transfer: the fixed order ritueel executes, not a script.
 17. Nothing happens without the user's confirmation, and the PIN and the touch stay on the card.
 18. ritueel verifies where an intermediate key lives, signs an intermediate's PKCS#10 request into an intermediate CA certificate, and binds an OpenPGP subkey after checking the back-signatures.
 

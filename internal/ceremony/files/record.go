@@ -1,6 +1,8 @@
 package files
 
 import (
+	"slices"
+
 	"ritueel.id/ritueel/internal/canonjson"
 	"ritueel.id/ritueel/internal/strictjson"
 	"ritueel.id/ritueel/internal/wanted"
@@ -228,6 +230,13 @@ func ReadRecord(data []byte) (*Record, error) {
 		return nil, err
 	}
 	c := checker{what: "ceremony record"}
+	if holdsChange(r.Applied, ChangeRenew) {
+		if err := c.renewalRecord(data, &r); err != nil {
+			return nil, err
+		}
+	} else if slices.ContainsFunc(r.Requests, func(q RecordRequest) bool { return q.Delegation != nil }) {
+		return nil, formatError(c.what, "requests.delegation", "is only in the record of a renewal: the stem of a request that binds a subkey is the name of its delegation")
+	}
 	if r.CardSecretsAnswer != nil || (wanted.CardBornKeys() && holdsChange(r.Applied, ChangeAnswerCardSecrets)) {
 		if err := c.cardSecretsAnswerRecord(data, &r); err != nil {
 			return nil, err

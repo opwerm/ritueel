@@ -630,6 +630,7 @@ func (ck *checker) record(folder string) error {
 	if err := ck.listedFiles(&info, rec); err != nil {
 		return err
 	}
+	ck.noteRenewal(folder, rec)
 	if err := ck.noteMainKeys(folder, rec); err != nil {
 		return err
 	}
@@ -1389,6 +1390,9 @@ func (ck *checker) readPlanOfClosed(c, attemptDigest string) (closedPlan, error)
 		cp.sequence = *p.TrustSequence
 	}
 	switch {
+	case p.Renewal != nil:
+		// no version writes a renewal yet: a closed one is not judged as a plan of another kind
+		return closedPlan{why: "it is the plan of a renewal, which this version does not judge"}, nil
 	case p.CompanyBirth != nil && files.CheckBirthAttempt(a, p) != nil:
 		return closedPlan{company: p.CompanyBirth, why: "its attempt names a root, and a birth of a company's root uses none"}, nil
 	case p.CardSecretsAnswer != nil && files.CheckSetupAttempt(a) != nil:

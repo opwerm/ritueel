@@ -44,7 +44,9 @@ func seedFiles(f *testing.F, docs ...map[string]any) {
 }
 
 func FuzzReadRecord(f *testing.F) {
-	seedFiles(f, applyDoc(), closeDoc(), declineDoc())
+	renewed := renewRecordDoc()
+	renewed["requests"] = []any{requestDoc("work")}
+	seedFiles(f, applyDoc(), closeDoc(), declineDoc(), renewed)
 	if r, err := (&files.Record{Version: 1, Ceremony: "c", Command: "apply", Outcome: "completed", PlanSHA256: dg('1'),
 		TranscriptSHA256: dg('3'), Wanted: []files.FileRef{{Path: "ritueel.yaml", SHA256: dg('4')}}}).Canonical(); err == nil {
 		f.Add(r)
@@ -100,7 +102,7 @@ func FuzzReadAttempt(f *testing.F) {
 }
 
 func FuzzReadPlan(f *testing.F) {
-	seedFiles(f, planDoc())
+	seedFiles(f, planDoc(), renewalDoc())
 	f.Fuzz(func(t *testing.T, data []byte) {
 		p, err := files.ReadPlan(data)
 		if err != nil {
