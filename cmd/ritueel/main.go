@@ -8,6 +8,7 @@ import (
 	"os"
 	"time"
 
+	"atoom.id/common/harden"
 	"atoom.id/common/nodump"
 
 	"ritueel.id/ritueel/internal/buildinfo"
@@ -29,12 +30,21 @@ func main() {
 		Stderr:           os.Stderr,
 		Build:            buildinfo.Read(),
 		Now:              time.Now,
+		Harden:           hardenProcess,
 		StdinIsTerminal:  stdinIsTerminal(),
 		CardPorts:        usbreader.List,
 		CardOpener:       usbreader.Open,
 		ManagementOpener: usbreader.OpenManagement,
 	}
 	os.Exit(int(cli.Run(context.Background(), os.Args[1:], env)))
+}
+
+// hardenProcess is the full protection of a process that holds opened keys. The hook is registered first, so that no
+// loss of swap comes before it.
+func hardenProcess(onSwapLoss func(error)) error {
+	harden.OnSwapLoss(onSwapLoss)
+	_, err := harden.Process()
+	return err
 }
 
 // stdinIsTerminal reports whether standard input is a character device, which is what a terminal is. A

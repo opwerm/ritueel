@@ -134,7 +134,7 @@ func (c *qvCase) runPlain(now time.Time, args ...string) result {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	code := Run(ctx, args, Env{
-		Stdin: in, StdinIsTerminal: true, Terminal: term, Stdout: &stdout, Stderr: &stderr, Build: testBuild,
+		Harden: hardenOK, Stdin: in, StdinIsTerminal: true, Terminal: term, Stdout: &stdout, Stderr: &stderr, Build: testBuild,
 		Now: func() time.Time { c.clockReads.Add(1); return now },
 		Self: func() (buildinfo.Program, error) {
 			c.t.Errorf("%v described the running program", args)

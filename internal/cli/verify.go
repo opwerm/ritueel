@@ -28,6 +28,7 @@ var verifySpec = spec{
 		argsUsage: "FILE (--held FILE | --pin SHA256... [--min-sequence N]) [--ca-bundle FILE]",
 		flags:     verifyRootListFlags,
 		run:       runVerifyRootList,
+		secrets:   opensNothing,
 	}},
 }
 

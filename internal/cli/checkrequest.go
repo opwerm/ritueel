@@ -31,6 +31,7 @@ var checkRequestSpec = spec{
 	argsUsage: "STEM [--delegation NAME]",
 	flags:     checkRequestFlags,
 	run:       runCheckRequest,
+	secrets:   opensNothing,
 }
 
 func checkRequestFlags() []ucli.Flag {

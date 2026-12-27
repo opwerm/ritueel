@@ -296,7 +296,8 @@ func qwCLI(t testing.TB, c qwCall, args ...string) qwOut {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	code := cli.Run(ctx, args, cli.Env{
-		Stdin: in, StdinIsTerminal: c.terminal, Stdout: &stdout, Stderr: &stderr,
+		Harden: func(func(error)) error { return nil }, // the protection of the program, which a test does without
+		Stdin:  in, StdinIsTerminal: c.terminal, Stdout: &stdout, Stderr: &stderr,
 		Build: buildinfo.Info{Version: "v1.2.3", Commit: "abc"}, Now: func() time.Time { return now },
 	})
 	return qwOut{code: code, stdout: stdout.String(), stderr: stderr.String()}

@@ -84,6 +84,7 @@ func TestApplyPlanOnlyWritesTheFolderThatItJudgedWhenAParentIsSwappedBetweenTheT
 			}
 			var stdout, stderr bytes.Buffer
 			env := Env{
+				Harden: hardenOK,
 				Stdin:  strings.NewReader(""),
 				Stdout: &stdout,
 				Stderr: &stderr,

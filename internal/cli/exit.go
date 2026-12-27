@@ -43,6 +43,9 @@ const (
 	ExitAlert ExitCode = 11
 	// ExitCritical is status only: the highest finding is critical.
 	ExitCritical ExitCode = 12
+	// ExitSwapLoss is a run that stopped because swap appeared: the code with which atoom.id/common/harden ends the
+	// process.
+	ExitSwapLoss ExitCode = 70
 )
 
 // Outcome is the word of the "outcome" member of the JSON output.
@@ -77,7 +80,7 @@ func outcomeOf(code ExitCode) Outcome {
 	switch code {
 	case ExitOK:
 		return OutcomeDone
-	case ExitFailure:
+	case ExitFailure, ExitSwapLoss:
 		return OutcomeFailed
 	case ExitUsage:
 		return OutcomeUsage

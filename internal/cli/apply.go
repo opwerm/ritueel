@@ -54,6 +54,7 @@ var applySpec = spec{
 	argsUsage: "--plan-only [--import FILE] [--key-dir DIR] | [--key-dir DIR] [--import FILE] [--confirm DIGEST] [--passphrase-fd N] [--card-port PORT] [PLAN]",
 	flags:     applyFlags,
 	run:       runApply,
+	secrets:   opensSecrets,
 }
 
 // applyFlags are the flags of apply. --revocation-dir is one only with the switch of the keys born on root cards, so that nobody sees a flag of a
@@ -128,6 +129,12 @@ func runApply(ctx context.Context, c *Call) (*Result, error) {
 		return nil, err
 	}
 	if planOnly {
+		// A plan reads no secret, but for the exported secret key of --import: protect before the file is read.
+		if c.FlagSet(flagImport) {
+			if ctx, err = c.protect(ctx); err != nil {
+				return nil, err
+			}
+		}
 		return planOnlyIn(ctx, c, dir)
 	}
 	return runIn(ctx, c, dir, saved)
@@ -224,6 +231,13 @@ func runIn(ctx context.Context, c *Call, dir string, saved bool) (*Result, error
 	}
 	if !bears && wanted.CardBornKeys() && c.FlagSet(flagRevocationDir) {
 		return nil, UsageError{Msg: notABirthRevoke}
+	}
+	// Every run from here on can ask for a passphrase or a PIN, open a card or read an exported key: protect first.
+	// The one that does not is a run that finds nothing to apply.
+	if saved || !found.Nothing() || bears || answers || adoptsCard || loads || setsUp || adopts {
+		if ctx, err = c.protect(ctx); err != nil {
+			return nil, err
+		}
 	}
 	switch {
 	case bears:

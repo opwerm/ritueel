@@ -7,6 +7,7 @@ import (
 	"io"
 	"slices"
 	"strings"
+	"sync/atomic"
 
 	ucli "github.com/urfave/cli/v3"
 
@@ -35,6 +36,8 @@ type Call struct {
 	cmd   *ucli.Command // the library's command of the word that runs, for the flag accessors
 	word  string        // the words that ran, for the text of a programmer error
 	flags []string      // the flag names the word may read: its own, those of the words above it, and the global ones
+
+	inv *invocation // the run, which a loss of swap ends
 }
 
 // The accessors below are for the flags that the word that runs declares, those of the words
@@ -92,11 +95,13 @@ type spec struct {
 	flags func() []ucli.Flag
 	subs  []spec      // second words ("verify root-list"); a word with subs has no run
 	run   commandFunc // a word without subs has one
+	// secrets says whether a run of the word opens a key or reads a PIN or a passphrase; a word with a run has it.
+	secrets secretUse
 }
 
 // specs are the command words that exist. Usage lists only these.
 var specs = []spec{
-	{name: "version", usage: "print the version and the commit", run: runVersion},
+	{name: "version", usage: "print the version and the commit", run: runVersion, secrets: opensNothing},
 	verifySpec,
 	checkSpec,
 	statusSpec,
@@ -112,6 +117,9 @@ type invocation struct {
 	output  string // the raw value of --output
 	command string // the first word of the command being run, "" when none was named
 	result  *Result
+
+	ended chan struct{} // closed when Run has written the end of the run
+	lost  atomic.Bool   // swap appeared while the run was on
 }
 
 // Run runs ritueel with the arguments that follow the program name and returns the exit
@@ -143,8 +151,9 @@ type invocation struct {
 // command refused: a refusal with no reason code, and reason codes with any other outcome, are
 // mistakes of the programmer and end the run with a panic.
 func Run(ctx context.Context, args []string, env Env) ExitCode {
-	inv := &invocation{env: env.withDefaults()}
-	return inv.finish(inv.execute(ctx, args))
+	inv := &invocation{env: env.withDefaults(), ended: make(chan struct{})}
+	defer close(inv.ended)
+	return inv.finish(inv.afterSwapLoss(inv.execute(ctx, args)))
 }
 
 // execute runs the command line library. A panic in a command or in the library ends the run
@@ -259,6 +268,7 @@ func (inv *invocation) newCommand(s spec, parents, inherited []string) *ucli.Com
 			cmd:    c,
 			word:   strings.Join(path, " "),
 			flags:  append(slices.Clone(askable), "dir", "output"),
+			inv:    inv,
 		})
 		if err != nil {
 			// The panic of a code and an outcome that disagree must happen here, inside the run

@@ -89,7 +89,7 @@ func adRun(t testing.TB, edit func(e *Env), args ...string) result {
 	t.Helper()
 	var stdout bytes.Buffer
 	stderr := &adLocked{}
-	env := Env{Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: stderr, Build: testBuild, Now: func() time.Time { return apClock }}
+	env := Env{Harden: hardenOK, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: stderr, Build: testBuild, Now: func() time.Time { return apClock }}
 	if edit != nil {
 		edit(&env)
 	}
@@ -214,7 +214,7 @@ func TestApplyOfAnAdoptionInTheDirectFormAtATerminal(t *testing.T) {
 		{"Again:", adNewPass},
 	})
 	var stdout bytes.Buffer
-	env := Env{Stdin: slave, StdinIsTerminal: true, Stdout: &stdout, Stderr: stderr, Build: testBuild, Now: func() time.Time { return apClock }}
+	env := Env{Harden: hardenOK, Stdin: slave, StdinIsTerminal: true, Stdout: &stdout, Stderr: stderr, Build: testBuild, Now: func() time.Time { return apClock }}
 	code := Run(context.Background(), []string{"--dir", dir2, "apply", "--import", file, "--key-dir", keys}, env)
 	r := result{code: code, stdout: stdout.String(), stderr: stderr.String()}
 	if r.code != ExitOK {

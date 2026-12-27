@@ -449,7 +449,7 @@ func qwRunCancelled(t testing.TB, trigger string, args ...string) qwOut {
 		cancel()
 	}
 	var stdout bytes.Buffer
-	code := cli.Run(ctx, args, cli.Env{Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: stderr, Build: buildinfo.Info{Version: "v1.2.3", Commit: "abc"}, Now: func() time.Time { return qwNow }})
+	code := cli.Run(ctx, args, cli.Env{Harden: func(func(error)) error { return nil }, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: stderr, Build: buildinfo.Info{Version: "v1.2.3", Commit: "abc"}, Now: func() time.Time { return qwNow }})
 	return qwOut{code: code, stdout: stdout.String(), stderr: stderr.buf.String()}
 }
 

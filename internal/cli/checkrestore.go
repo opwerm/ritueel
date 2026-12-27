@@ -40,6 +40,7 @@ var checkRestoreSpec = spec{
 	argsUsage: "--key-dir COPY [--passphrase-fd N] [--expect-last DIGEST] [--accept-not-run N]...",
 	flags:     checkRestoreFlags,
 	run:       runCheckRestore,
+	secrets:   opensSecrets,
 }
 
 func checkRestoreFlags() []ucli.Flag {
@@ -74,6 +75,11 @@ func runCheckRestore(ctx context.Context, c *Call) (*Result, error) {
 	accept, err := acceptedSteps(c.FlagStrings(flagAcceptNotRun))
 	if err != nil {
 		return nil, err
+	}
+	// before the source of the passphrase of the key files
+	ctx, err = c.protect(ctx)
+	if err != nil {
+		return nil, attempted(err)
 	}
 	source, clean, err := restoreSource(c)
 	if err != nil {
