@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ecdsa"
 	"errors"
+	"net/netip"
 	"time"
 
 	"ritueel.id/ritueel/internal/jsonset"
@@ -196,6 +197,9 @@ type Delegation struct {
 	// PermittedDNSNames are the DNS names a request's name constraints may hold. A permitted DNS name is
 	// inside only when it equals an entry (record 0006, rule 30).
 	PermittedDNSNames []string
+	// PermittedIPRanges are the IP ranges a request's name constraints may permit. A permitted IP range is
+	// inside only when it equals an entry: a range inside an entry is not (record 0006, rule 30).
+	PermittedIPRanges []netip.Prefix
 	// Capability is the capability of an openpgp-subkey delegation, sign or authenticate. It is required for
 	// that type and empty for any other ([New]); a request of that type must have exactly this one capability
 	// (check 9).

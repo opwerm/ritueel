@@ -37,7 +37,7 @@ Source of the table: [10].
 
 ## Not tested
 
-Nothing here was run against a ritueel intermediate. The name constraint that allows one permitted DNS zone comes with milestone M2 ([record 0006](../decisions/0006-bundle-history-and-trust-files.md), rule 30). A database is a case of its own: [PostgreSQL with CloudNativePG](/guides/postgresql-with-cloudnativepg/).
+Nothing here was run against a ritueel intermediate. `ritueel check request` checks the name constraints of a request: permitted DNS names, URI hosts and IP ranges ([record 0006](../decisions/0006-bundle-history-and-trust-files.md), rule 30). The command that signs an intermediate is not built. A database is a case of its own: [PostgreSQL with CloudNativePG](/guides/postgresql-with-cloudnativepg/).
 
 ## Sources
 

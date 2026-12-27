@@ -7,6 +7,7 @@ import (
 	"encoding/asn1"
 	"errors"
 	"math/big"
+	"net/netip"
 	"slices"
 	"strings"
 	"testing"
@@ -280,6 +281,41 @@ func TestEveryPermittedNameMustEqualAnEntryTheDelegationLists(t *testing.T) {
 				c.Delegation.PermittedURIHosts, c.Delegation.PermittedDNSNames = tc.uri, tc.dns
 			})
 			v, err := ncVerdict(t, chk, goodExtensions(tc.permitted...))
+			if tc.ok {
+				wantAccepted(t, v, err)
+			} else {
+				wantRefusal(t, v, err, handoff.CodePolicy, 9)
+			}
+		})
+	}
+}
+
+func TestEveryPermittedIPRangeMustEqualAnEntryTheDelegationLists(t *testing.T) {
+	v4 := ipRange([]byte{192, 0, 2, 0}, []byte{255, 255, 255, 0})
+	narrower := ipRange([]byte{192, 0, 2, 0}, []byte{255, 255, 255, 128})
+	wider := ipRange([]byte{192, 0, 2, 0}, []byte{255, 255, 254, 0})
+	listed := []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")}
+	host := uriName("example.org")
+	for _, tc := range []struct {
+		name     string
+		ranges   []generalName
+		excluded []generalName
+		list     []netip.Prefix
+		ok       bool
+	}{
+		{"a listed range", []generalName{v4}, nil, listed, true},
+		{"a listed range twice", []generalName{v4, v4}, nil, listed, true},
+		{"a range inside a listed one", []generalName{narrower}, nil, listed, false},
+		{"a range that holds a listed one", []generalName{wider}, nil, listed, false},
+		{"a listed range and one that is not", []generalName{v4, narrower}, nil, listed, false},
+		{"a range when no range is listed", []generalName{v4}, nil, nil, false},
+		{"a listed range and both exclusions", []generalName{v4}, allIPs(), listed, false},
+		{"no range and both exclusions, with ranges listed", nil, allIPs(), listed, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			chk := newCheckerWith(t, func(c *handoff.Config) { c.Delegation.PermittedIPRanges = tc.list })
+			exts := replaceExt(goodExtensions(host), extNameConstraints(true, append([]generalName{host}, tc.ranges...), tc.excluded))
+			v, err := ncVerdict(t, chk, exts)
 			if tc.ok {
 				wantAccepted(t, v, err)
 			} else {

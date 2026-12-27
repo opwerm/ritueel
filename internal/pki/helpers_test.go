@@ -698,8 +698,19 @@ func viewIsTheBody(t testing.TB, req *pki.Request, tbs []byte) {
 	if !slices.Equal(nc.PermittedDNS, cert.PermittedDNSDomains) || !slices.Equal(nc.PermittedURI, cert.PermittedURIDomains) {
 		t.Errorf("the name constraints of the view (%v, %v) are not those of the body (%v, %v)", nc.PermittedDNS, nc.PermittedURI, cert.PermittedDNSDomains, cert.PermittedURIDomains)
 	}
-	if nc.ExcludesAllIP != (len(cert.ExcludedIPRanges) == 2) || len(cert.ExcludedDNSDomains) != 0 || len(cert.PermittedIPRanges) != 0 {
+	if nc.ExcludesAllIP != (len(cert.ExcludedIPRanges) == 2) || len(cert.ExcludedDNSDomains) != 0 {
 		t.Errorf("the excluded ranges of the view (%v) are not those of the body (%v)", nc.ExcludesAllIP, cert.ExcludedIPRanges)
+	}
+	var permitted []string
+	for _, p := range cert.PermittedIPRanges {
+		permitted = append(permitted, p.String())
+	}
+	var viewed []string
+	for _, p := range nc.PermittedIP {
+		viewed = append(viewed, p.String())
+	}
+	if !slices.Equal(viewed, permitted) {
+		t.Errorf("the permitted ranges of the view (%v) are not those of the body (%v)", viewed, permitted)
 	}
 }
 

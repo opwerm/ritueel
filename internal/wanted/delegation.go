@@ -2,6 +2,7 @@ package wanted
 
 import (
 	"errors"
+	"net/netip"
 	"slices"
 	"strconv"
 
@@ -31,8 +32,8 @@ const (
 )
 
 // delegationMembers is the table of the members of a delegation file, in the order of docs/reference/bundle.md.
-// Which of capability, use, card, touch and the lists (permitted_uri_hosts, permitted_dns_names and
-// kms_read_roles) is allowed depends on the type and on the bundle, and is checked by the code.
+// Which of capability, use, card, touch and the lists (permitted_uri_hosts, permitted_dns_names,
+// permitted_ip_ranges and kms_read_roles) is allowed depends on the type and on the bundle, and is checked by the code.
 var delegationMembers = []member{
 	{name: "version", required: true},
 	{name: "type", required: true, enum: typeEnum},
@@ -41,6 +42,7 @@ var delegationMembers = []member{
 	{name: "use", enum: useEnum},
 	{name: "permitted_uri_hosts"},
 	{name: "permitted_dns_names"},
+	{name: "permitted_ip_ranges"},
 	{name: "kms_read_roles"},
 	{name: "card"},
 	{name: "touch", enum: touchEnum},
@@ -63,6 +65,9 @@ type Delegation struct {
 	// PermittedDNSNames are the DNS names a request may hold (x509-intermediate), in the form of the
 	// hand-off contract. None twice.
 	PermittedDNSNames []string
+	// PermittedIPRanges are the IP ranges a request may hold (x509-intermediate), in the form of the
+	// hand-off contract. None twice.
+	PermittedIPRanges []netip.Prefix
 	// Capability is sign or authenticate (openpgp-subkey), and empty for the other types.
 	Capability string
 	// Use is user or host (ssh-ca-key), and empty for the other types.
@@ -207,11 +212,17 @@ func (out *Delegation) takeByType(top *mapping, s *Settings) error {
 				return err
 			}
 		}
+		if top.has("permitted_ip_ranges") {
+			if out.PermittedIPRanges, err = top.ipRanges("permitted_ip_ranges"); err != nil {
+				return err
+			}
+		}
+		// IP ranges do not count: a request needs a DNS name or a URI host beside them (the contract).
 		if s.Policy.RequireNameConstraints && len(out.PermittedURIHosts)+len(out.PermittedDNSNames) == 0 {
 			return top.d.fail(top.node, "an x509-intermediate delegation has an entry in permitted_uri_hosts or in permitted_dns_names, because the policy requires name constraints")
 		}
 	case TypeOpenPGPSubkey:
-		if err = forbid("permitted_uri_hosts", "permitted_dns_names", "use"); err != nil {
+		if err = forbid("permitted_uri_hosts", "permitted_dns_names", "permitted_ip_ranges", "use"); err != nil {
 			return err
 		}
 		if !top.has("capability") {
@@ -225,7 +236,7 @@ func (out *Delegation) takeByType(top *mapping, s *Settings) error {
 		}
 		return out.takeTouch(top, s)
 	default:
-		if err = forbid("permitted_uri_hosts", "permitted_dns_names", "capability", "card", "touch"); err != nil {
+		if err = forbid("permitted_uri_hosts", "permitted_dns_names", "permitted_ip_ranges", "capability", "card", "touch"); err != nil {
 			return err
 		}
 		if !top.has("use") {
@@ -282,6 +293,25 @@ func (out *Delegation) takeTouch(top *mapping, s *Settings) error {
 	}
 	out.Touch = touch
 	return nil
+}
+
+// ipRanges reads a list of IP ranges, each in the one form of [pki.ParseIPRange]. A range written twice
+// is one text twice, which the list refuses. The error names the list and the position of the entry,
+// never the entry.
+func (m *mapping) ipRanges(name string) ([]netip.Prefix, error) {
+	list, err := m.strings(name, 0, nil)
+	if err != nil {
+		return nil, err
+	}
+	var out []netip.Prefix
+	for i, e := range list {
+		p, ok := pki.ParseIPRange(e)
+		if !ok {
+			return nil, m.d.fail(m.val[name].Content[i], name+" entry "+strconv.Itoa(i+1)+" is not an IP range in the form of the hand-off contract (an IPv4 or IPv6 prefix such as 192.0.2.0/24 or 2001:db8::/32, no bit set beyond its length, IPv6 in lower case and shortest form, no IPv4 address written as IPv6)")
+		}
+		out = append(out, p)
+	}
+	return out, nil
 }
 
 // hosts reads a list of names, each in the form that valid accepts. The error names the list and the position

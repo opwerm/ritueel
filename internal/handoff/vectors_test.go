@@ -10,6 +10,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"maps"
+	"net/netip"
 	"path"
 	"slices"
 	"sort"
@@ -40,6 +41,7 @@ type vectorConfig struct {
 	RequireNameConstraints bool              `json:"require_name_constraints"`
 	PermittedURIHosts      []string          `json:"permitted_uri_hosts"`
 	PermittedDNSNames      []string          `json:"permitted_dns_names"`
+	PermittedIPRanges      []netip.Prefix    `json:"permitted_ip_ranges"`
 	ValidityMonths         int               `json:"validity_months"`
 	KMSReadRoles           map[string]string `json:"kms_read_roles"`
 }
@@ -179,6 +181,7 @@ func configOfCase(t testing.TB, m vectorManifest, c vectorCase, roots []handoff.
 		Root:              "example-root",
 		PermittedURIHosts: cfg.PermittedURIHosts,
 		PermittedDNSNames: cfg.PermittedDNSNames,
+		PermittedIPRanges: cfg.PermittedIPRanges,
 		KMSReadRoles:      cfg.KMSReadRoles,
 	}
 	cfgOut := handoff.Config{Policy: p, Delegation: d, Roots: roots, Now: func() time.Time { return clock }}

@@ -564,8 +564,8 @@ func (r *Request) SubjectName() [][]NameAttribute {
 	return out
 }
 
-// NameConstraints returns the name constraints of the request, read: the permitted DNS names and
-// URI constraints, and whether every IP address is excluded. A request that is read has them (they
+// NameConstraints returns the name constraints of the request, read: the permitted DNS names, URI
+// constraints and IP ranges, and whether every IP address is excluded. A request that is read has them (they
 // are required), and they are of the form that this package issues.
 func (r *Request) NameConstraints() NameConstraints {
 	if r == nil {
@@ -574,6 +574,7 @@ func (r *Request) NameConstraints() NameConstraints {
 	return NameConstraints{
 		PermittedDNS:  slices.Clone(r.asked.nc.PermittedDNS),
 		PermittedURI:  slices.Clone(r.asked.nc.PermittedURI),
+		PermittedIP:   slices.Clone(r.asked.nc.PermittedIP),
 		ExcludesAllIP: r.asked.nc.ExcludesAllIP,
 	}
 }

@@ -72,6 +72,7 @@ func New(cfg Config) (*Checker, error) {
 		d := *cfg.Delegation
 		d.PermittedURIHosts = slices.Clone(d.PermittedURIHosts)
 		d.PermittedDNSNames = slices.Clone(d.PermittedDNSNames)
+		d.PermittedIPRanges = slices.Clone(d.PermittedIPRanges)
 		d.KMSReadRoles = maps.Clone(d.KMSReadRoles)
 		s.delegation = d
 	}
@@ -473,9 +474,10 @@ func kmsRules(list []Principal) string {
 
 // nameRules holds every permitted subtree of the request's name constraints to the delegation's lists:
 // a permitted URI constraint is inside only when it equals an entry of PermittedURIHosts, and a
-// permitted DNS name only when it equals an entry of PermittedDNSNames. A host with a period at its start
-// is an entry of its own; a subdomain of an entry is not inside it. There must be at least one permitted
-// subtree.
+// permitted DNS name only when it equals an entry of PermittedDNSNames, and a permitted IP range only when
+// it equals an entry of PermittedIPRanges. A host with a period at its start is an entry of its own; a
+// subdomain of an entry is not inside it, and neither is a range inside an entry. There must be at least one
+// permitted DNS name or URI constraint.
 func (s *settings) nameRules(req *pki.Request) string {
 	nc := req.NameConstraints()
 	if len(nc.PermittedURI)+len(nc.PermittedDNS) == 0 {
@@ -489,6 +491,11 @@ func (s *settings) nameRules(req *pki.Request) string {
 	for _, name := range nc.PermittedDNS {
 		if !slices.Contains(s.delegation.PermittedDNSNames, name) {
 			return "a permitted DNS name is not an entry of the delegation: " + jsonset.Escape(name)
+		}
+	}
+	for _, r := range nc.PermittedIP {
+		if !slices.Contains(s.delegation.PermittedIPRanges, r) {
+			return "a permitted IP range is not an entry of the delegation: " + r.String()
 		}
 	}
 	return ""

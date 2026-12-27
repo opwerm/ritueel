@@ -16,6 +16,7 @@ import (
 	"ritueel.id/ritueel/internal/handoff/evidence/piv"
 	"ritueel.id/ritueel/internal/handoff/evidence/yubico"
 	"ritueel.id/ritueel/internal/jsonset"
+	"ritueel.id/ritueel/internal/pki"
 	"ritueel.id/ritueel/internal/wanted"
 )
 
@@ -143,6 +144,17 @@ func runCheckRequest(ctx context.Context, c *Call) (*Result, error) {
 		return nil, checkRequestError(stem, v, err)
 	}
 	res, err := requestOutcome(stem, name, v)
+	if line := ipRangesLine(req); line != "" {
+		// The person reads the ranges in every run that did not refuse the request; a refusal names the
+		// range that is not listed.
+		var open *notJudged
+		switch {
+		case errors.As(err, &open):
+			open.text = line + open.text
+		case err == nil && v.Accepted():
+			res.Text = line + res.Text
+		}
+	}
 	if err == nil && v.Accepted() && attestedCard(v) != nil && (d == nil || d.Card == "") {
 		res.Warnings = append([]string{cardWarning}, res.Warnings...)
 	}
@@ -162,6 +174,28 @@ func attestedCard(v handoff.Verdict) *handoff.Evidence {
 		return nil
 	}
 	return v.Evidence
+}
+
+// ipRangesLine is the line that names the permitted IP ranges of an x509-intermediate request, in the order
+// of the request. It is empty for a request with none, for a request of another type and for a file that
+// does not read, which a check refuses.
+func ipRangesLine(r *handoff.Request) string {
+	csr, ok := r.Files[handoff.FileCSR]
+	if !ok {
+		return ""
+	}
+	req, err := pki.ParseRequestFile(csr)
+	if err != nil {
+		return ""
+	}
+	var ranges []string
+	for _, p := range req.NameConstraints().PermittedIP {
+		ranges = append(ranges, p.String())
+	}
+	if len(ranges) == 0 {
+		return ""
+	}
+	return "permitted IP ranges of the request: " + strings.Join(ranges, ", ") + "\n"
 }
 
 // attestedLine is the line of an accepted request that says what the attestation of a card shows: the firmware and

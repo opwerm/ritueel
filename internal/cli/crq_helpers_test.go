@@ -12,6 +12,7 @@ import (
 	"encoding/pem"
 	"fmt"
 	"io/fs"
+	"net/netip"
 	"os"
 	"path"
 	"path/filepath"
@@ -51,6 +52,7 @@ type crqConfig struct {
 	RequireNameConstraints bool              `json:"require_name_constraints"`
 	PermittedURIHosts      []string          `json:"permitted_uri_hosts"`
 	PermittedDNSNames      []string          `json:"permitted_dns_names"`
+	PermittedIPRanges      []string          `json:"permitted_ip_ranges"`
 	ValidityMonths         int               `json:"validity_months"`
 	KMSReadRoles           map[string]string `json:"kms_read_roles"`
 }
@@ -193,6 +195,9 @@ func crqDelegationText(t testing.TB, c crqCase, cfg crqConfig) string {
 		}
 		if len(cfg.PermittedDNSNames) > 0 {
 			b.WriteString("permitted_dns_names: " + crqList(cfg.PermittedDNSNames) + "\n")
+		}
+		if len(cfg.PermittedIPRanges) > 0 {
+			b.WriteString("permitted_ip_ranges: " + crqList(cfg.PermittedIPRanges) + "\n")
 		}
 	case "openpgp-subkey":
 		capability := "sign"
@@ -445,6 +450,9 @@ func crqLibraryWith(t testing.TB, m crqManifest, c crqCase, withDelegation bool)
 		PermittedURIHosts: cfg.PermittedURIHosts,
 		PermittedDNSNames: cfg.PermittedDNSNames,
 		KMSReadRoles:      cfg.KMSReadRoles,
+	}
+	for _, r := range cfg.PermittedIPRanges {
+		d.PermittedIPRanges = append(d.PermittedIPRanges, netip.MustParsePrefix(r))
 	}
 	switch c.Type {
 	case "openpgp-subkey":

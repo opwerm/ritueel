@@ -317,6 +317,7 @@ func TestEveryVectorCaseWithNoDelegationIsTheCaseWithOneUpToTheTwoRules(t *testi
 		"the name constraints have no permitted subtree",
 		"a permitted URI constraint is not an entry of the delegation",
 		"a permitted DNS name is not an entry of the delegation",
+		"a permitted IP range is not an entry of the delegation",
 	}
 	var compared, accepted, partial, refusedAt9, refusedEarlier int
 	for _, c := range m.Cases {
