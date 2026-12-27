@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -92,6 +93,36 @@ func toReplace(c *acCase, rel, old, new string) {
 	c.put(rel, strings.Replace(string(data), old, new, 1))
 }
 
+// The two lines that revoke prints after a takeover. The labels of the edit below are read from the first.
+var toRootStep = regexp.MustCompile(`(?m)^  in the root file: take the entry of key ([A-Z]) out of keys, give key ([A-Z]) role: published with replaces: ([A-Z]) ` +
+	`and the same overlap_until, keep its card and user_ids; with encryption: true, raise encryption_generation in the same edit$`)
+
+const toCardStep = "  add a card file for a new day-to-day card and delegations with new names, then run ritueel apply until it says nothing to apply\n"
+
+// toEditRoot makes the edit of the root file that the printed line asks for, all but the number of the encryption key.
+func toEditRoot(c *acCase, rel, printed string) {
+	c.t.Helper()
+	m := toRootStep.FindStringSubmatch(printed)
+	if m == nil || !strings.Contains(printed, toCardStep) {
+		c.t.Fatalf("the steps after the takeover are not printed:\n%s", printed)
+	}
+	data, err := os.ReadFile(filepath.Join(c.bundle, filepath.FromSlash(rel)))
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	entry := func(label string) string {
+		line := regexp.MustCompile(`(?m)^  - \{label: ` + label + `,.*\n`).FindString(string(data))
+		if line == "" {
+			c.t.Fatalf("no key %s in %s: %s", label, rel, data)
+		}
+		return line
+	}
+	gone, next := entry(m[1]), entry(m[2])
+	overlap := regexp.MustCompile(`overlap_until: "[^"]*"`).FindString(gone)
+	toReplace(c, rel, gone, "")
+	toReplace(c, rel, next, strings.Replace(next, "role: standby,", "role: published, replaces: "+m[3]+", "+overlap+",", 1))
+}
+
 func toDelegation(c *acCase, name, capability, card string) {
 	c.put("want/delegations/"+name+".yaml", "version: 1\ntype: openpgp-subkey\nroot: openpgp\ncapability: "+capability+"\ncard: "+card+"\ntouch: on\n")
 }
@@ -123,6 +154,11 @@ func TestATakeoverThroughTheCommandsEndsWithANewStandbyDue(t *testing.T) {
 		t.Fatalf("revoke: (%d, %q)", int(r.code), r.stderr)
 	}
 
+	printed := r.stderr
+	// the files of the trust set that revoke wrote, to hold them to those of the set at the end
+	revoked := toState(t, c.bundle)
+	set := rvSnapshot(t, filepath.Join(c.bundle, filepath.FromSlash(revoked.SetDir)))
+
 	// the saved plan is stale, and the root file as it was is refused: nothing is asked and nothing is written
 	before := rvSnapshot(t, c.bundle)
 	opens, verifies := k.opens, k.verifies()
@@ -149,8 +185,7 @@ func TestATakeoverThroughTheCommandsEndsWithANewStandbyDue(t *testing.T) {
 	if signsOfB == 0 {
 		t.Fatal("the card of B signed nothing before the takeover, so the count says nothing")
 	}
-	toReplace(c, root, "  - {label: B, role: published, card: root-a, replaces: A, overlap_until: \"2027-05-26\", user_ids: [quokka@example.org]}\n", "")
-	toReplace(c, root, "role: standby, card: root-b,", "role: published, card: root-b, replaces: A, overlap_until: \"2027-05-26\",")
+	toEditRoot(c, root, printed)
 	if err := os.Remove(filepath.Join(c.bundle, "want", "delegations", "later.yaml")); err != nil {
 		t.Fatal(err)
 	}
@@ -181,6 +216,23 @@ func TestATakeoverThroughTheCommandsEndsWithANewStandbyDue(t *testing.T) {
 	st := toState(t, c.bundle)
 	if p := st.Published(); p.Label != "C" || len(p.Delegations) != 2 || !st.NothingMissingUnderPublished(c.now) || st.EncryptionOf(p).Current == nil || st.EncryptionOf(p).Current.Generation != 2 {
 		t.Errorf("under C: %+v", p)
+	}
+	// the last printed step: run apply until it says this
+	if r = crDo(c, k2, nil, nil, "apply", "--plan-only"); r.code != ExitOK || !strings.Contains(r.stdout, nothingToApply) {
+		t.Errorf("after the last run: (%d, %q, %q)", int(r.code), r.stdout, r.stderr)
+	}
+	// only the certificate of the new published key was added to (record 0008, rule 29)
+	last := rvSnapshot(t, filepath.Join(c.bundle, filepath.FromSlash(st.SetDir)))
+	own := st.Published().Fingerprint
+	if len(last) != len(set) {
+		t.Errorf("the trust set has %d entries, and had %d after the revoke", len(last), len(set))
+	}
+	for path, data := range set {
+		rel := strings.TrimPrefix(path, filepath.Join(c.bundle, filepath.FromSlash(revoked.SetDir)))
+		now, ok := last[filepath.Join(c.bundle, filepath.FromSlash(st.SetDir))+rel]
+		if !ok || (now != data) != (strings.HasPrefix(rel, "/"+own+".")) {
+			t.Errorf("%s of the trust set: there %v, changed %v", rel, ok, now != data)
+		}
 	}
 	if h := m.k.do(nil, nil, "check", "history"); h.code != ExitOK {
 		t.Errorf("check history: (%d, %q, %q)", int(h.code), h.stdout, h.stderr)

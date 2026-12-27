@@ -185,7 +185,8 @@ func TestRevokeOfThePublishedKeyHandsOverToTheStandby(t *testing.T) {
 	steps := []string{
 		"next steps, in this order:", "1. publish by hand, from " + st.SetDir, b.Fingerprint("B") + ".asc (key B, with its revocation)",
 		b.Fingerprint("C") + ".asc (key C, the published key)", "2. run ritueel status", "3. make the daily keys, the delegations and the encryption key under key C",
-		"to bind again, under a new name: delegations/daily", "\"When the published primary is lost\"", "day-to-day cards of key B are old",
+		"to bind again, under a new name: delegations/daily", "in the root file: take the entry of key B out of keys, give key C role: published with replaces: A",
+		"then run ritueel apply until it says nothing to apply", "day-to-day cards of key B are old",
 	}
 	inOrder := func(out string) {
 		at := 0
@@ -229,7 +230,7 @@ func TestRevokeOfTheStandbyChangesNoRole(t *testing.T) {
 	if res.code != ExitOK || !strings.Contains(res.stderr, "the published key stays key B") {
 		t.Fatalf("exit %d: %s", res.code, res.stderr)
 	}
-	if strings.Contains(res.stderr, "cards of key C are old") || strings.Contains(res.stderr, "takeover") {
+	if strings.Contains(res.stderr, "cards of key C are old") || strings.Contains(res.stderr, "takeover") || strings.Contains(res.stderr, "in the root file") {
 		t.Errorf("a standby has no cards, and nothing was taken over:\n%s", res.stderr)
 	}
 	st := rvState(t, b)

@@ -596,7 +596,9 @@ func nextSteps(out *Console, st *personalstate.State, k personalstate.MainKey, n
 				out.Err("  to bind again, under a new name: %s", jsonset.Escape(d))
 			}
 			if takenOver {
-				out.Err("  ritueel does not do this after a takeover yet: see \"When the published primary is lost\" on the Personal OpenPGP page of the documentation")
+				out.Err("  in the root file: take the entry of key %s out of keys, give key %s role: published with replaces: %s and the same overlap_until, "+
+					"keep its card and user_ids; with encryption: true, raise encryption_generation in the same edit", k.Label, published.Label, st.Adopted().Label)
+				out.Err("  add a card file for a new day-to-day card and delegations with new names, then run ritueel apply until it says nothing to apply")
 			}
 		}
 		if due.Standby {
