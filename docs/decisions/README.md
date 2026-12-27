@@ -57,3 +57,4 @@ Every record has these parts, in this order:
 | [0014](0014-ritueel-knows-two-keyservers.md) | ritueel knows two keyservers, a list of your own replaces them, and a person confirms every send | Accepted |
 | [0015](0015-a-backup-recovery-key-is-a-pair.md) | A backup recovery key is a pair: P-384 on a card and ML-KEM-1024 on paper; three pairs, each opens a backup alone | Accepted |
 | [0016](0016-a-closed-backup-of-a-bundle.md) | A backup of a bundle is one closed file that its storage cannot open, with one copy outside every service and outside the house | Accepted |
+| [0017](0017-a-command-that-opens-a-secret-protects-its-memory.md) | A command that opens a secret protects its memory first, or does not run | Accepted |
