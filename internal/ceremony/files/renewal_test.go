@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"ritueel.id/ritueel/internal/ceremony/files"
-	"ritueel.id/ritueel/internal/wanted"
 )
 
 const (
@@ -133,14 +132,12 @@ func TestARenewalPlanIsHeldToItsShape(t *testing.T) {
 			wantMember(t, err, c.member)
 		}
 	}
-	// With the switch of the born keys on, the revocation of a card is read too, and its rules do not come before these.
-	restore := wanted.SetCardBornKeys(true)
+	// The revocation of a card is read too, and its rules do not come before these.
 	if _, err := read(top("card_revocation", map[string]any{})); err == nil {
 		t.Error("a plan of a renewal with card_revocation was read")
 	} else {
 		wantMember(t, err, "card_revocation")
 	}
-	restore()
 	for name, change := range map[string]func(doc, r map[string]any){
 		"an unknown member of renewal": member("more", 1),
 		"an unknown member of an item": func(_, r map[string]any) { item(r, 0)["more"] = 1 },

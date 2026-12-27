@@ -32,7 +32,7 @@ import (
 // a cut write leaves under a temporary name beside the set is a notice of the history check, and stays.
 //
 // The revocation file is bytes that the caller read. Neither its packet nor its name is printed or recorded. All of it
-// is behind the switch [wanted.CardBornKeys].
+// is here.
 
 // The reason codes of a refusal of revoke, beside [ReasonHistory], [ReasonAttemptOpen], [ReasonKeyRevoked],
 // [ReasonNotPersonal], [ReasonSetStands] and [ReasonBundleChanged].
@@ -93,7 +93,7 @@ type revocation struct {
 // does not confirm ([ErrNotConfirmed]). When the record was written and the run still ended in an error, the
 // [RevokeDone] is returned with the error.
 func Revoke(ctx context.Context, in RevokeIn) (*RevokeDone, error) {
-	if !wanted.CardBornKeys() || in.Writer == nil || in.Writer.FS == nil || in.Env.Out == nil {
+	if in.Writer == nil || in.Writer.FS == nil || in.Env.Out == nil {
 		return nil, errors.New("revoke needs the bundle folder and a console, and is not built in this program")
 	}
 	now, err := in.Env.now()

@@ -541,8 +541,7 @@ type requestFolders struct {
 
 // listRequests lists the names under requests/, once. A folder that does not exist has none. A name
 // that is not a plain name (fsx.CheckName) is an error that names it, escaped, and more than
-// maxRequestNames names is an error: a check that cannot run is not a pass. No file is read. With
-// [wanted.CardBornKeys] off every name is a delegation request.
+// maxRequestNames names is an error: a check that cannot run is not a pass. No file is read.
 func listRequests(fsys fsx.FS) (requestFolders, error) {
 	var none requestFolders
 	ents, err := fsx.ReadDir(fsys, "requests")
@@ -565,7 +564,7 @@ func listRequests(fsys fsx.FS) (requestFolders, error) {
 			return none, fmt.Errorf("the name %s under requests/ is not a plain name, and nothing was written: %w", jsonset.EscapeExact(e.Name()), err)
 		}
 		share := false
-		if wanted.CardBornKeys() && e.IsDir() {
+		if e.IsDir() {
 			if share, err = holdsCardSecretsRequest(fsys, e.Name()); err != nil {
 				return none, err
 			}

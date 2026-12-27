@@ -15,7 +15,6 @@ import (
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/personalstate/severaltest"
-	"ritueel.id/ritueel/internal/wanted"
 )
 
 // The tests of the look just before the record. The names start with Lb.
@@ -70,7 +69,6 @@ func lbRecords(t *testing.T, bundle string) int {
 }
 
 func TestLbARevokeLooksAgainBeforeItsRecord(t *testing.T) {
-	t.Cleanup(wanted.SetCardBornKeys(true))
 	t.Run("an attempt was opened", func(t *testing.T) {
 		b := severaltest.New(t)
 		b.Adopt()

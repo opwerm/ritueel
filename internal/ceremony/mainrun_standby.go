@@ -15,8 +15,7 @@ import (
 )
 
 // This file is what the run of a birth does more for one new standby key (record 0008, rule 34): the present trust
-// set, the proof of the PIN of the published key and the whole new set. All of it is behind the switch
-// [wanted.CardBornKeys].
+// set, the proof of the PIN of the published key and the whole new set.
 
 // judgePresent reads the newest trust set, which holds the published key, and holds it to the rules of a set.
 func (s *mainRun) judgePresent(fsys fsx.FS, st *personalstate.State) error {

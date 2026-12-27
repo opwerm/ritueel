@@ -30,7 +30,6 @@ func byLabel(labels ...string) func(*spec) {
 // with the fingerprint.
 func signed(t *testing.T, fingerprint string, keys []string, labels ...string) *flow {
 	t.Helper()
-	files.BornCardKeysForTest(t)
 	b := newBundle(t)
 	s := newSpec(name1, 1, "")
 	byLabel(labels...)(s)

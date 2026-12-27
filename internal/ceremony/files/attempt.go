@@ -3,7 +3,6 @@ package files
 import (
 	"ritueel.id/ritueel/internal/canonjson"
 	"ritueel.id/ritueel/internal/strictjson"
-	"ritueel.id/ritueel/internal/wanted"
 )
 
 // Attempt is attempt.json, version 1: the members of the table "The attempt" of
@@ -117,21 +116,6 @@ func ReadPlan(data []byte) (*Plan, error) {
 			return nil, err
 		}
 	}
-	if err := refuseCardAdoptionOff(p.CardAdoption != nil); err != nil {
-		return nil, err
-	}
-	if err := refuseMainKeyBirthOff(p.MainKeyBirth != nil); err != nil {
-		return nil, err
-	}
-	if err := refuseCardSecretsAnswerOff(p.CardSecretsAnswer != nil); err != nil {
-		return nil, err
-	}
-	if err := refuseCompanyBirthOff(p.CompanyBirth != nil); err != nil {
-		return nil, err
-	}
-	if err := refuseCardRevocationOff(p.CardRevocation != nil); err != nil {
-		return nil, err
-	}
 	var shape func([]byte, *Plan) error
 	switch {
 	// A renewal comes before all, so that no other kind reads a plan that holds one: its rules refuse the member of every other kind.
@@ -141,13 +125,13 @@ func ReadPlan(data []byte) (*Plan, error) {
 	case p.CardRevocation != nil:
 		shape = c.cardRevocationPlan
 	// The answer comes first: its rules refuse the member of every other kind.
-	case p.CardSecretsAnswer != nil || (wanted.CardBornKeys() && holdsChange(p.Applies, ChangeAnswerCardSecrets)):
+	case p.CardSecretsAnswer != nil || holdsChange(p.Applies, ChangeAnswerCardSecrets):
 		shape = c.cardSecretsAnswerPlan
-	case p.CompanyBirth != nil || (wanted.CardBornKeys() && holdsChange(p.Applies, ChangeMakeCompanyKey)):
+	case p.CompanyBirth != nil || holdsChange(p.Applies, ChangeMakeCompanyKey):
 		shape = c.companyPlan
-	case p.MainKeyBirth != nil || (wanted.CardBornKeys() && holdsChange(p.Applies, ChangeMakeMainKey)):
+	case p.MainKeyBirth != nil || holdsChange(p.Applies, ChangeMakeMainKey):
 		shape = c.mainKeyPlan
-	case p.CardAdoption != nil || (wanted.CardBornKeys() && holdsChange(p.Applies, ChangeAdoptCard)):
+	case p.CardAdoption != nil || holdsChange(p.Applies, ChangeAdoptCard):
 		shape = c.cardAdoptionPlan
 	case p.CardSetup != nil || holdsSetup(p.Applies):
 		shape = c.setupPlan

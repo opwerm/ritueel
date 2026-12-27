@@ -37,7 +37,7 @@ The name of an `apply` has no suffix. Two ceremonies of one second meet on one n
 
 Two commands leave a ceremony folder: `apply`, with the plan, and `close`, with a closing record (0005 rules 10 and 13). The folder of a closing record is `<time>-close-<8 characters of the attempt digest>`, where `<time>` is the time part of the name of the closed ceremony, so that an attempt can be closed once only; the time of the close is in `finished_at` and `confirmation.at`. It holds two files, `transcript.txt` and `record.json`: it has no plan, no attempt and no journal. `join` leaves none: it adds the ceremony folders of another copy as they are (0006 rules 35 and 36).
 
-`revoke KEY` of [a person's primary born on a card](/reference/cli/#revoke-for-a-persons-key), built and switched off in releases, leaves a ceremony folder with a transcript and a record, and prints the end of the history. The record has the command `revoke`, one change `revoke-main-key`, the member `revokes`, and lists the files of the trust set that it writes.
+`revoke KEY` of [a person's primary born on a card](/reference/cli/#revoke-for-a-persons-key) leaves a ceremony folder with a transcript and a record, and prints the end of the history. The record has the command `revoke`, one change `revoke-main-key`, the member `revokes`, and lists the files of the trust set that it writes.
 
 :::note[Proposed]
 For every other `revoke`, whether it leaves a ceremony folder, a ceremony record and a printed end of the history is not decided ([#141](https://github.com/truvity/ritueel/issues/141)); it reads no plan. If it leaves no ceremony record, no ceremony record lists the trust set that it writes, and [the hash chain](/reference/ceremony-record/#the-hash-chain) check for such a trust set would report it.
@@ -218,7 +218,7 @@ A [card set-up](/reference/cards/#setting-up-the-admin-pin) sets a card's Admin 
 
 ## The plan of an answer to a request for card secrets
 
-The first bundle [answers a request](/reference/cards/#a-pair-shared-by-bundles) of a second bundle for the secrets of a root card. **Not built yet:** the ceremony is in the code, and no released command makes it: a released program refuses its plan and record.
+The first bundle [answers a request](/reference/cards/#a-pair-shared-by-bundles) of a second bundle for the secrets of a root card. Built: `apply` makes it.
 
 - `applies` is `[{"change":"answer-card-secrets","object":"cards/NAME"}]`, and it is the only change. `NAME` is the card file of the answering bundle.
 - The plan has `card_secrets_answer`: `{ "card", "serial", "for_card", "generation", "source", "request", "writes", "needs" }`. `for_card` and `generation` are the card file name and the generation of the request. `source` is `{ "path", "sha256" }` of the sealed file that is opened, and `request` that of the request. `writes` is the answer beside the request. `needs` is `["source-passphrase", "hand-over-passphrase"]`.
@@ -228,7 +228,7 @@ The first bundle [answers a request](/reference/cards/#a-pair-shared-by-bundles)
 
 ## The plan of the birth of a company's root
 
-Two keys of a company's root are born on two root cards, one label on each ([record 0003](../decisions/0003-root-cards.md), rules 3 and 31). **Built, and switched off in releases:** a released program refuses all of it, until the birth was rehearsed on real cards. The steps are in [A company's root on two cards](../guides/company-root-on-two-cards.md).
+Two keys of a company's root are born on two root cards, one label on each ([record 0003](../decisions/0003-root-cards.md), rules 3 and 31). **Built,** and proven with test keys on one card model and firmware ([rehearsals](../research/rehearsals-on-real-cards-2026-12-27.md)); no real ceremony has been held. The steps are in [A company's root on two cards](../guides/company-root-on-two-cards.md).
 
 - The command of a birth is `apply --revocation-dir DIR` at a terminal, or `apply PLAN` with the same flag. It takes `--confirm`, and none of `--key-dir`, `--card-port`, `--passphrase-fd` and `--import`. One or two cards are connected; with one, the run asks for the swaps.
 - Only the first birth is planned: every earlier record of the history closes a stopped birth. The trust set takes the next number under `trust/`.
@@ -355,7 +355,7 @@ The ceremony record is the file `record.json`, written last in its ceremony fold
 | `prev_record_sha256` | The SHA-256 of the ceremony record before it in the chain. Absent in the first ceremony record of the bundle, and only there (0006 rule 8). | The chain walk reads it ([the hash chain](/reference/ceremony-record/#the-hash-chain)). |
 | `started_at`, `finished_at` | When the attempt was written, and when the ceremony record was. | No |
 | `root`, `root_reason` | As in the plan. Absent in a closing record. | No |
-| `overlap_until` | Only for a birth of main keys, which no released command runs yet: the day the overlap of the two keys ends, as in the plan. | No |
+| `overlap_until` | Only for a birth of main keys: the day the overlap of the two keys ends, as in the plan. | No |
 | `slot_map_version` | For a root key on a card: the version of the slot map ([record 0003](../decisions/0003-root-cards.md), rule 4). Absent for a key file or a cloud key. | No |
 | `confirmation` | `{ "by", "at" }`: `typed` or `flag`, and when (0005 rule 9). | No. `at` is not required; when it is there it is checked. |
 | `ran_on` | Proposed. Where the ceremony ran: `workstation` or `offline-system`. Every ceremony record says it (0005 rule 3); the name and the two values are proposed. Whether a second-device check was declared, and what was compared, is open ([#30](https://github.com/truvity/ritueel/issues/30)). Built as proposed: `apply` writes `workstation`, and `offline-system` is not written yet. | No |
@@ -363,7 +363,7 @@ The ceremony record is the file `record.json`, written last in its ceremony fold
 | `requests` | One for each subkey that the ceremony bound, in the order of `applied`, [below](/reference/ceremony-record/#the-requests). Only in a completed `apply` that binds subkeys, or that renews with an outside requester ([a renewal](/reference/ceremony-record/#a-renewal), not built). A record that was written before this member was built has none. | No. When the member is there, `check history` checks its shape, and the two files of each request ([the hash chain](/reference/ceremony-record/#the-hash-chain)). |
 | `wanted` | The plan's list of wanted files, by digest (0006 rule 8). | Yes for `apply`, and the list is not empty. |
 | `applied` | The changes the ceremony applied, as `applies` in the plan. | No |
-| `card_secrets_answer` | Only for an [answer to a request for card secrets](/reference/ceremony-record/#the-plan-of-an-answer-to-a-request-for-card-secrets), which no released command makes yet. | Only with that change. |
+| `card_secrets_answer` | Only for an [answer to a request for card secrets](/reference/ceremony-record/#the-plan-of-an-answer-to-a-request-for-card-secrets). | Only with that change. |
 | `left_out` | The changes the ceremony left out, each with the reason, as `leaves_out` in the plan. | No |
 | `signatures` | The plan's list, each with `signature_sha256`: the SHA-256 of the signature made. For an OpenPGP signature it is the SHA-256 of the whole signature packet in binary; for a revocation signature it is also the digest that `revocations` and `root.json` hold. | No |
 | `artifacts` | A list of `{ "path", "sha256" }`: every file the ceremony wrote other than the plan, the copies of the wanted files, the attempt, the two journals, the transcript and the ceremony record itself, in path order. The trust set is among them. The attempt and the two journals are not artifacts: each has a member of its own, below. A closing record lists what its stopped ceremony left and no other file ([the hash chain](/reference/ceremony-record/#the-hash-chain)). Such files are a trust set, root files, and the sealed file of a [card set-up](/reference/ceremony-record/#the-plan-of-a-card-set-up) or of a [company's birth](#closing-a-stopped-birth-of-a-companys-root). | Yes |
@@ -470,9 +470,9 @@ Exit code 1 means that the bundle was not checked: a file could not be read, a l
 
 A trust set that a stopped ceremony left stays unlisted after `close` writes its closing record, unless the closing record lists it: the closing record names the attempt, and names the trust set only when it lists its files. For a stopped ceremony that adds subkeys to an adopted key, `close` lists the two files of the trust set that stands, with their digests, in the `artifacts` of its closing record. The set is then closed: it is not trust, no later ceremony builds on it, and its number is never used again. Before it lists the set, `close` holds it to the plan and the journal, and a set that a run of that plan could not have written is refused (`set-stands`), with nothing written. A stopped adoption whose root file or trust set stands is refused with the same reason. When a closing record lists the set, `check history` reads it like any other set that a record lists: it looks in it for files that no record lists, and the anchor of its root list is the end that the plan of the closed ceremony names (see `anchor-unknown`). A trust set that a closed, stopped ceremony left and that no closing record lists is `trust-set-unlisted`.
 
-A stopped birth of main keys is closed in the same way, and only a test reaches it today. Its run writes the files one by one, so `close` lists each finished file that stands under `roots/` and in the trust set, which may be a part of a set. A file that the plan could not have written is refused (`set-stands`). `check history` holds each listed file to its digest and does not judge the set as a set of a key. A temporary name in such a set is a notice. A folder of that trust number with no finished file is a notice too, because no record can list it. The closing record holds no list of keys: the transcript of the close says which keys exist or may exist.
+A stopped birth of main keys is closed in the same way. Its run writes the files one by one, so `close` lists each finished file that stands under `roots/` and in the trust set, which may be a part of a set. A file that the plan could not have written is refused (`set-stands`). `check history` holds each listed file to its digest and does not judge the set as a set of a key. A temporary name in such a set is a notice. A folder of that trust number with no finished file is a notice too, because no record can list it. The closing record holds no list of keys: the transcript of the close says which keys exist or may exist.
 
-A completed birth of a company's root, built and switched off, is held to what it names. Each of these is `record-invalid` on its record, or on the closing record of a birth:
+A completed birth of a company's root is held to what it names. Each of these is `record-invalid` on its record, or on the closing record of a birth:
 
 - the closing record says it closes a company's birth, and the attempt or the plan it names is not one;
 - the record lists the `root.json` of a company's key, and `applied` does not say `make-company-key`;

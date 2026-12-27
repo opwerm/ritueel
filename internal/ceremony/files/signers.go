@@ -18,14 +18,12 @@ func SignerLabel(entry any) (string, bool) {
 }
 
 // signers holds the root and the signatures of a plan or of a record to one of the two forms. The form with the
-// labels is read only with the switch of the born keys on.
+// labels is that of a key born on a card.
 func (c checker) signers(root *PlanRoot, sigs []any) error {
 	for i, e := range sigs {
 		_, byLabel := SignerLabel(e)
 		why := ""
 		switch {
-		case byLabel && !bornOn():
-			why = "names a key by its label, which is not written by this version"
 		case byLabel && root != nil:
 			why = "names a key by its label beside a root: a file has one of the two"
 		case !byLabel && root == nil:

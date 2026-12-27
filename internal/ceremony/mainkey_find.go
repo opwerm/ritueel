@@ -14,8 +14,7 @@ import (
 )
 
 // This file is the part of Find that asks whether main keys of a person are to be born: the published key and the standby, each on its own root card, in
-// one ceremony that the adopted key certifies (record 0008, rule 19), or one new standby (rule 34). All of it is behind the switch
-// [wanted.CardBornKeys].
+// one ceremony that the adopted key certifies (record 0008, rule 19), or one new standby (rule 34).
 
 // ReasonBirthStopped is a closed birth that stands in the way of a new one: its files hold the labels of the root
 // file, or it may have left a key on a card that the new birth does not use.
@@ -39,9 +38,6 @@ func (f *Found) BearsMainKeys() bool { return f != nil && f.mainKeys != nil }
 // the adopted key can certify them, both of their root cards are adopted and nothing else is to be applied. A birth that the root file asks for and
 // that is not due gets a note that says why. It comes after [planRootCard]: a card is adopted before a key is born on it.
 func planMainKeys(found *Found, fsys fsx.FS, cardFiles []*wanted.Card, userIDs *wanted.UserIDs, sealed map[string]personalstate.RootCardSealed) error {
-	if !wanted.CardBornKeys() {
-		return nil
-	}
 	root, key := found.Root, found.Key
 	if key.Published() != nil {
 		// the keys are born, and [checkPublishedRoot] held the root file to them; a standby may be due

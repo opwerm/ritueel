@@ -29,7 +29,6 @@ import (
 	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/pki"
 	"ritueel.id/ritueel/internal/recoverypair"
-	"ritueel.id/ritueel/internal/wanted"
 )
 
 func init() {
@@ -72,12 +71,9 @@ type Bundle struct {
 	HalfBorn map[string]*files.CompanyHalfBorn
 }
 
-// New makes an empty bundle. The test turns the switch of the keys on root cards on before it calls New.
+// New makes an empty bundle.
 func New(t testing.TB) *Bundle {
 	t.Helper()
-	if !wanted.CardBornKeys() {
-		t.Fatal("the switch of the keys on root cards is off: the test turns it on")
-	}
 	return &Bundle{t: t, Dir: t.TempDir(), Files: map[string][]byte{"ritueel.yaml": []byte("name: Example Co\n")}}
 }
 

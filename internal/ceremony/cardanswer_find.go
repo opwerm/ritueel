@@ -15,7 +15,7 @@ import (
 )
 
 // This file is the part of Find that asks whether a request of a second bundle for the secrets of a root card waits for its answer
-// (record 0003, rules 9 and 27). All of it is behind the switch [wanted.CardBornKeys].
+// (record 0003, rules 9 and 27).
 
 // AnswersCardSecrets reports whether the plan that this Found makes answers a request for card secrets.
 func (f *Found) AnswersCardSecrets() bool { return f != nil && f.cardAnswer != nil }
@@ -33,9 +33,6 @@ type dueCardAnswer struct {
 // other plan: while other work is due, or for the requests after the first, a note says that they wait. A request that cannot be answered refuses
 // the apply only when no other can be planned.
 func planCardAnswer(found *Found, fsys fsx.FS, cardFiles []*wanted.Card, facts *personalstate.Facts) error {
-	if !wanted.CardBornKeys() {
-		return nil
-	}
 	folders, err := listRequests(fsys)
 	if err != nil {
 		return err

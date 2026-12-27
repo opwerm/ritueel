@@ -27,9 +27,8 @@ const (
 // table of "`root.json`" in docs/reference/bundle.md that this version writes: version, label, store,
 // test, created_at, x509_spki_sha256, openpgp_fingerprint, openpgp_created, revocations,
 // removal_sha256 and adopted. The members store_ref, vouched_by and vouches are those of a key that
-// is born on a root card, and store_ref alone that of a company's key on a card: they are read and
-// written only when the switch of such keys is on (see rootjson_born.go), and are refused as unknown
-// members otherwise.
+// is born on a root card, and store_ref alone that of a company's key on a card: they are of the
+// form in rootjson_born.go.
 //
 // [ReadRootJSON] requires version, label, store and created_at, and at least one key: an X.509 pin,
 // or an OpenPGP fingerprint with its creation time. A root key with a primary has revocations, and
@@ -76,22 +75,6 @@ type RootJSON struct {
 	Vouches *Vouches `json:"vouches,omitempty"`
 }
 
-// rootJSONBefore is a root.json without the members of a born key: what the reader takes when the
-// switch of born keys is off, so that those members are unknown members.
-type rootJSONBefore struct {
-	Version            int64             `json:"version"`
-	Label              string            `json:"label"`
-	Store              string            `json:"store"`
-	Test               bool              `json:"test,omitempty"`
-	CreatedAt          string            `json:"created_at"`
-	X509SPKISHA256     string            `json:"x509_spki_sha256,omitempty"`
-	OpenPGPFingerprint string            `json:"openpgp_fingerprint,omitempty"`
-	OpenPGPCreated     string            `json:"openpgp_created,omitempty"`
-	Revocations        map[string]string `json:"revocations,omitempty"`
-	RemovalSHA256      string            `json:"removal_sha256,omitempty"`
-	Adopted            bool              `json:"adopted,omitempty"`
-}
-
 // rootJSONNoEmpty are the optional members of a root.json that are left out rather than written as an
 // empty text.
 var rootJSONNoEmpty = []string{"x509_spki_sha256", "openpgp_fingerprint", "openpgp_created", "removal_sha256"}
@@ -106,20 +89,8 @@ var rootJSONNoEmpty = []string{"x509_spki_sha256", "openpgp_fingerprint", "openp
 // space, a line feed at the end) is refused, and what is read is exactly what the writer writes.
 func ReadRootJSON(b []byte) (*RootJSON, error) {
 	var r RootJSON
-	if bornOn() {
-		if err := readVersioned(b, "root.json", &r, append(slices.Clone(rootJSONNoEmpty), bornNoEmpty...)...); err != nil {
-			return nil, err
-		}
-	} else {
-		var old rootJSONBefore
-		if err := readVersioned(b, "root.json", &old, rootJSONNoEmpty...); err != nil {
-			return nil, err
-		}
-		r = RootJSON{
-			Version: old.Version, Label: old.Label, Store: old.Store, Test: old.Test, CreatedAt: old.CreatedAt,
-			X509SPKISHA256: old.X509SPKISHA256, OpenPGPFingerprint: old.OpenPGPFingerprint, OpenPGPCreated: old.OpenPGPCreated,
-			Revocations: old.Revocations, RemovalSHA256: old.RemovalSHA256, Adopted: old.Adopted,
-		}
+	if err := readVersioned(b, "root.json", &r, append(slices.Clone(rootJSONNoEmpty), bornNoEmpty...)...); err != nil {
+		return nil, err
 	}
 	if err := r.validate(); err != nil {
 		return nil, err

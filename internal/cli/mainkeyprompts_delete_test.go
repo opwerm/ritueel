@@ -11,7 +11,6 @@ import (
 
 	"ritueel.id/ritueel/internal/rootcard"
 	"ritueel.id/ritueel/internal/rootcard/rootcardtest"
-	"ritueel.id/ritueel/internal/wanted"
 )
 
 // The delete of the keys of a stopped birth through the command, on two simulated root cards and a scripted terminal. The names hold
@@ -159,17 +158,5 @@ func TestAMainKeyBirthThroughTheCommandAsksNoDeleteOfEmptySlots(t *testing.T) {
 	}
 	if !strings.Contains(r.stderr, "there is nothing to delete there") || m.deletes() != 0 {
 		t.Errorf("the plan held no key of the stopped birth, or one was deleted: %q", r.stderr)
-	}
-}
-
-func TestAMainKeyBirthThroughTheCommandDeletesNothingWithTheSwitchOff(t *testing.T) {
-	m := mkbNew(t)
-	mkbStopped(t, m, adNewPass, rcaPass, rcaPass, rcaPIN, mkbPIN, "no")
-	before := m.writes()
-	t.Cleanup(wanted.SetCardBornKeys(false))
-	term := crTerm()
-	r := m.run(term, nil, "apply", m.path, "--confirm", m.digest, "--key-dir", m.k.c.keys)
-	if r.code == ExitOK || term.asked != 0 || term.written != "" || m.writes() != before || m.deletes() != 0 {
-		t.Errorf("(%d, %q), %d entries", int(r.code), r.stderr, term.asked)
 	}
 }

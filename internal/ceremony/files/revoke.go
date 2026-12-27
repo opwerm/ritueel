@@ -3,8 +3,6 @@ package files
 import (
 	"strconv"
 	"strings"
-
-	"ritueel.id/ritueel/internal/strictjson"
 )
 
 // The record of the command revoke of a main key that was born on a root card (record 0008, rule 31). It has no
@@ -34,20 +32,7 @@ type RevokedKey struct {
 }
 
 // commands are the words of the member command that this version reads.
-func commands() []string {
-	if bornOn() {
-		return []string{CommandApply, CommandClose, CommandRevoke}
-	}
-	return []string{CommandApply, CommandClose}
-}
-
-// refuseRevokesOff refuses a member revokes while the switch is off, with the words of a member that no version knows.
-func refuseRevokesOff(present bool) error {
-	if !present || bornOn() {
-		return nil
-	}
-	return strictjson.Unmarshal([]byte(`{"revokes":{}}`), &struct{}{}, strictjson.Options{MaxBytes: strictjson.DefaultMaxBytes})
-}
+func commands() []string { return []string{CommandApply, CommandClose, CommandRevoke} }
 
 // revokeRecord holds a record of the command revoke to what such a record says, and to nothing else.
 func (c checker) revokeRecord(r *Record) error {

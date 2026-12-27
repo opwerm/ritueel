@@ -199,7 +199,6 @@ func adoption(t testing.TB, w *severalWorld) func(*rec) {
 
 func born(t testing.TB) (*severalWorld, *birth, *bundle) {
 	t.Helper()
-	SeveralMainKeysForTest(t)
 	w, bn := newBirth(t)
 	b := newBundle(t)
 	b.apply(adoption(t, w))
@@ -250,31 +249,6 @@ func TestABirthWithoutItsChangeWordIsRefused(t *testing.T) {
 			wantOne(t, b.run(), RecordInvalid, "history/"+r.folder+"/record.json", c.words)
 		})
 	}
-}
-
-// With the switch off the history says the same of a record with the change word of a birth, a wrong one or none.
-func TestTheMainKeyWordIsNotJudgedByTheHistoryWithTheSwitchOff(t *testing.T) {
-	for name, applied := range map[string][]any{
-		"none":          nil,
-		"a wrong label": {map[string]any{"change": files.ChangeMakeMainKey, "object": "openpgp/D"}},
-	} {
-		t.Run(name, func(t *testing.T) {
-			w, bn, b := born(t)
-			r := b.apply(bn.write(t, w, 2, func(r *rec) { r.record.Applied = applied }))
-			judgeSeveralKeys = false // the cleanup of born restores it
-			wantFindings(t, b.run(), []wf{{PersonalSetInvalid, "trust/" + r.set}})
-		})
-	}
-}
-
-func TestASetWithSeveralKeysIsRefusedWithTheSwitchOff(t *testing.T) {
-	w, bn, b := born(t)
-	r := b.apply(bn.write(t, w, 2))
-	wantFindings(t, b.run(), nil)
-	judgeSeveralKeys = false // the cleanup of born restores it
-	got := b.run()
-	wantFindings(t, got, []wf{{PersonalSetInvalid, "trust/" + r.set}})
-	wantOne(t, got, PersonalSetInvalid, "trust/"+r.set, "the set has no root list, and it is not the two files of a personal set; no version of ritueel writes such a set")
 }
 
 func TestWhatASetWithSeveralKeysMayNotBe(t *testing.T) {
@@ -594,7 +568,6 @@ func TestARevokedKeyMakesNoVouch(t *testing.T) {
 	const words = "by a key that is revoked in this set"
 	for name, reason := range map[string]openpgp.Reason{"compromised": openpgp.Compromised, "superseded": openpgp.Superseded} {
 		t.Run("a birth after the adopted key is revoked as "+name, func(t *testing.T) {
-			SeveralMainKeysForTest(t)
 			w, bn := newBirth(t)
 			revoked := revokedCert(w.a, reason)
 			b := newBundle(t)

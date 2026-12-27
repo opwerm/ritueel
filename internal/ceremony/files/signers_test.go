@@ -26,33 +26,26 @@ func TestThePlanAndTheRecordHaveOneFormOfSigner(t *testing.T) {
 	cases := map[string]struct {
 		root  any
 		sigs  []any
-		on    bool
 		at    string // the member at fault, "" when the file is read
 		words string
 	}{
-		"a root and no key":                 {root: root, sigs: []any{sig(""), sig("")}},
-		"a root and a fingerprint":          {root: root, sigs: []any{sig(fp), sig("")}},
-		"a root and a pin":                  {root: root, sigs: []any{sig(dg('a'))}},
-		"no root and no signature":          {},
-		"no root and an empty list":         {sigs: []any{}},
-		"no root and a label on each":       {sigs: []any{sig("A"), sig("B")}, on: true},
-		"the switch off":                    {sigs: []any{sig("A"), sig("B")}, at: "signatures[0].key", words: "not written by this version"},
-		"the switch off, a root and labels": {root: root, sigs: []any{sig(""), sig("B")}, at: "signatures[1].key", words: "not written by this version"},
-		"a root and a label":                {root: root, sigs: []any{sig(""), sig("B")}, on: true, at: "signatures[1].key", words: "one of the two"},
-		"no root and no key":                {sigs: []any{sig("")}, at: "signatures[0].key", words: "has no root"},
-		"no root and no key, switch on":     {sigs: []any{sig("")}, on: true, at: "signatures[0].key", words: "has no root"},
-		"no root and a key on one only":     {sigs: []any{sig("A"), sig("")}, on: true, at: "signatures[1].key", words: "has no root"},
-		"no root and a fingerprint":         {sigs: []any{sig(fp)}, on: true, at: "signatures[0].key", words: "has no root"},
-		"no root and two letters":           {sigs: []any{sig("AB")}, on: true, at: "signatures[0].key", words: "has no root"},
-		"no root and a small letter":        {sigs: []any{sig("a")}, on: true, at: "signatures[0].key", words: "has no root"},
-		"no root and a number as the key":   {sigs: []any{map[string]any{"key": 1}}, on: true, at: "signatures[0].key", words: "has no root"},
-		"a signature that is no object":     {sigs: []any{"A"}, on: true, at: "signatures[0].key", words: "has no root"},
+		"a root and no key":               {root: root, sigs: []any{sig(""), sig("")}},
+		"a root and a fingerprint":        {root: root, sigs: []any{sig(fp), sig("")}},
+		"a root and a pin":                {root: root, sigs: []any{sig(dg('a'))}},
+		"no root and no signature":        {},
+		"no root and an empty list":       {sigs: []any{}},
+		"no root and a label on each":     {sigs: []any{sig("A"), sig("B")}},
+		"a root and a label":              {root: root, sigs: []any{sig(""), sig("B")}, at: "signatures[1].key", words: "one of the two"},
+		"no root and no key":              {sigs: []any{sig("")}, at: "signatures[0].key", words: "has no root"},
+		"no root and a key on one only":   {sigs: []any{sig("A"), sig("")}, at: "signatures[1].key", words: "has no root"},
+		"no root and a fingerprint":       {sigs: []any{sig(fp)}, at: "signatures[0].key", words: "has no root"},
+		"no root and two letters":         {sigs: []any{sig("AB")}, at: "signatures[0].key", words: "has no root"},
+		"no root and a small letter":      {sigs: []any{sig("a")}, at: "signatures[0].key", words: "has no root"},
+		"no root and a number as the key": {sigs: []any{map[string]any{"key": 1}}, at: "signatures[0].key", words: "has no root"},
+		"a signature that is no object":   {sigs: []any{"A"}, at: "signatures[0].key", words: "has no root"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			if c.on {
-				files.BornCardKeysForTest(t)
-			}
 			edit := func(m map[string]any) {
 				delete(m, "root")
 				if c.root != nil {

@@ -18,7 +18,6 @@ import (
 	"ritueel.id/ritueel/internal/history"
 	"ritueel.id/ritueel/internal/keystore/software"
 	"ritueel.id/ritueel/internal/rootcard/rootcardtest"
-	"ritueel.id/ritueel/internal/wanted"
 )
 
 // The tests of the answer to a request for card secrets. The names have CardAnswer. No card is opened: every way to a card fails the test.
@@ -59,7 +58,6 @@ func caSomeone() *caPerson { return &caPerson{source: rrPass, hand: caHand} }
 // caNew is an adopted bundle that has adopted the root card root-a, serial 101, and names it for no key.
 func caNew(t *testing.T) *cgW {
 	t.Helper()
-	t.Cleanup(wanted.SetCardBornKeys(true))
 	w := cgNew(t)
 	w.write("ritueel.yaml", strings.Replace(string(w.read("ritueel.yaml")), "software]", "software, piv]", 1))
 	w.rcCard("root-a", "101", "")
@@ -329,7 +327,6 @@ func TestCardAnswerRunWithAWrongPassphraseWritesNoAttempt(t *testing.T) {
 }
 
 func TestCardAnswerRunRefusesASourceOfAnotherCeremony(t *testing.T) {
-	t.Cleanup(wanted.SetCardBornKeys(true))
 	w := cgNew(t)
 	w.write("ritueel.yaml", strings.Replace(string(w.read("ritueel.yaml")), "software]", "software, piv]", 1))
 	w.rcCard("root-a", "101", "")
@@ -549,7 +546,6 @@ func TestCardAnswerForgedRecordIsAFinding(t *testing.T) {
 		"unlisted source": {"root-a", "101", func(_, _ files.FileRef) files.FileRef { return other }, unlisted},
 	} {
 		t.Run(name, func(t *testing.T) {
-			t.Cleanup(wanted.SetCardBornKeys(true))
 			w := cgNew(t)
 			adopted := w.rcRecord("root-a", "101", 1, false)
 			setUp := w.suRecord("day", "303", 1, false)
@@ -567,23 +563,6 @@ func TestCardAnswerForgedRecordIsAFinding(t *testing.T) {
 				t.Errorf("clean %v:\n%s", rep.Clean(), all)
 			}
 		})
-	}
-}
-
-func TestCardAnswerIsBehindTheSwitch(t *testing.T) {
-	w := caNew(t)
-	w.caAsk("101")
-	found := w.suFind()
-	p, err := ceremony.MakeCardAnswerPlan(found, w.env(""))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(wanted.SetCardBornKeys(false))
-	if _, err := ceremony.ReadPlanOut(p.JSON); err == nil {
-		t.Error("the plan is read with the switch off")
-	}
-	if found, err := w.find(); err == nil && found.AnswersCardSecrets() {
-		t.Error("an answer is planned with the switch off")
 	}
 }
 

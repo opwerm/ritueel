@@ -23,7 +23,6 @@ import (
 	"ritueel.id/ritueel/internal/prompt"
 	"ritueel.id/ritueel/internal/smartcard/openpgpapp"
 	"ritueel.id/ritueel/internal/smartcard/usbreader"
-	"ritueel.id/ritueel/internal/wanted"
 )
 
 // rvName is in the name of every revocation file of the tests, and stands in no output and in no file of the bundle.
@@ -43,10 +42,9 @@ func (n noTerminal) Hide(context.Context) (prompt.Hidden, error) {
 	return nil, errors.New("no")
 }
 
-// rvBundle is a bundle of an adoption and a birth, with the switch on.
+// rvBundle is a bundle of an adoption and a birth.
 func rvBundle(t *testing.T) *severaltest.Bundle {
 	t.Helper()
-	t.Cleanup(wanted.SetCardBornKeys(true))
 	b := severaltest.New(t)
 	b.Adopt()
 	b.Birth()
@@ -333,7 +331,6 @@ func TestRevokeRefusalsWriteNothing(t *testing.T) {
 }
 
 func TestRevokeOfABundleWithNoBornKeyRefusesAndWritesNothing(t *testing.T) {
-	t.Cleanup(wanted.SetCardBornKeys(true))
 	b := severaltest.New(t)
 	b.Adopt()
 	args := rvArgs(t, b, "B", openpgp.Compromised)
@@ -346,7 +343,6 @@ func TestRevokeOfABundleWithNoBornKeyRefusesAndWritesNothing(t *testing.T) {
 }
 
 func TestRevokeRefusesACompanyBundleAndKeysThatCannotBeJudged(t *testing.T) {
-	t.Cleanup(wanted.SetCardBornKeys(true))
 	material := rvFile(t, []byte("x"))
 	refusal := func(t *testing.T, dir, reason, words string) {
 		t.Helper()
@@ -449,17 +445,4 @@ func rvSpoil(t *testing.T, armoured []byte) []byte {
 		t.Fatal(err)
 	}
 	return append(out.Bytes(), '\n')
-}
-
-// With the switch off the word is not one of the program, and the answer is that of any unknown word.
-func TestRevokeIsNoCommandWithTheSwitchOff(t *testing.T) {
-	for _, args := range [][]string{{"revoke"}, {"revoke", "B"}, {"revoke", "B", "--reason", "compromised", "--material", "x"}, {"revoke", "--help"}} {
-		got := run(t, args...)
-		other := append([]string{"nosuch"}, args[1:]...)
-		want := run(t, other...)
-		if got.code != want.code || got.stdout != strings.ReplaceAll(want.stdout, "nosuch", "revoke") ||
-			got.stderr != strings.ReplaceAll(want.stderr, "nosuch", "revoke") {
-			t.Errorf("%v: %d %q %q, and an unknown word: %d %q %q", args, got.code, got.stdout, got.stderr, want.code, want.stdout, want.stderr)
-		}
-	}
 }

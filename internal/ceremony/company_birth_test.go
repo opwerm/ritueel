@@ -28,7 +28,6 @@ import (
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/keystore/port"
-	"ritueel.id/ritueel/internal/wanted"
 )
 
 // The tests of the plan of a company's birth on two root cards. The names start with cb.
@@ -68,10 +67,9 @@ func cbFiles() map[string]string {
 	}
 }
 
-// cbNew is a company bundle that asks for its birth, with the switch on. answered puts both requests and their answers in it.
+// cbNew is a company bundle that asks for its birth. answered puts both requests and their answers in it.
 func cbNew(t *testing.T, answered bool, change func(map[string]string)) string {
 	t.Helper()
-	t.Cleanup(wanted.SetCardBornKeys(true))
 	dir := pfWrite(t, cbFiles())
 	if answered {
 		if out := cbApply(t, dir); out.code != 0 {
@@ -209,18 +207,6 @@ func TestCompanyBirthWritesNoRequestWhenACardIsRefused(t *testing.T) {
 	sameTree(t, "a refused card", before, tree(t, dir))
 }
 
-func TestCompanyBirthWithTheSwitchOff(t *testing.T) {
-	dir := cbNew(t, true, nil)
-	p, _ := cbPlan(t, dir)
-	wanted.SetCardBornKeys(false)
-	if _, err := cbFind(t, dir); err == nil {
-		t.Error("root_keys is read")
-	}
-	if _, err := ceremony.ReadPlanOut(p.JSON); err == nil || !strings.Contains(err.Error(), "company_birth") {
-		t.Errorf("the plan is read: %v", err)
-	}
-}
-
 func TestCompanyBirthPlanIsSavedReadAndNotRun(t *testing.T) {
 	dir := cbNew(t, true, func(m map[string]string) {
 		m["requests/acme/acme.csr.pem"] = "x"
@@ -246,17 +232,6 @@ func TestCompanyBirthPlanIsSavedReadAndNotRun(t *testing.T) {
 		t.Errorf("%s", p.JSON)
 	}
 	cbGolden(t, p)
-	// with the switch off a saved plan and a direct apply are refused as not built, and nothing changes
-	on := wanted.SetCardBornKeys(false)
-	for _, args := range [][]string{{name}, nil} {
-		now := tree(t, dir)
-		out := cbApply(t, dir, args...)
-		sameTree(t, "apply", now, tree(t, dir))
-		if out.code == 0 {
-			t.Errorf("apply %v: %d %q", args, out.code, out.stderr)
-		}
-	}
-	on()
 	if len(tree(t, dir)) == len(before) {
 		t.Error("no plan was written")
 	}

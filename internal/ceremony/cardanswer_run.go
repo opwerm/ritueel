@@ -16,7 +16,6 @@ import (
 	"ritueel.id/ritueel/internal/jsonset"
 	"ritueel.id/ritueel/internal/keystore/software"
 	"ritueel.id/ritueel/internal/personalstate"
-	"ritueel.id/ritueel/internal/wanted"
 )
 
 // This file is the run of an answer to a request for card secrets. It uses no card. A line of the console never holds a secret. Nothing is
@@ -65,7 +64,7 @@ func (s *cardAnswerRun) release() {
 
 // runCardAnswer is apply of the plan of an answer. Every fault from the attempt on is a [*StoppedError].
 func (r *run) runCardAnswer() (*Done, error) {
-	if !wanted.CardBornKeys() || isNilValue(r.in.CardAnswer.Prompts) {
+	if isNilValue(r.in.CardAnswer.Prompts) {
 		return nil, fmt.Errorf("%w: the run of an answer to a request for card secrets; apply --plan-only makes its plan, and nothing was written", ErrNotBuilt)
 	}
 	s := &cardAnswerRun{run: r}

@@ -19,7 +19,7 @@ import (
 )
 
 // This file is the part of Find for a company whose ritueel.yaml has root_keys: the birth of its root on two root cards (record 0003, rule 31), and
-// the requests for the card secrets that the birth waits for. root_keys is read only with [wanted.CardBornKeys], so all of it is behind that switch.
+// the requests for the card secrets that the birth waits for.
 
 const (
 	// maxCompanyCardName is the longest name of a card of a company: its request folder is card-secrets-<card>, and such a name has 63 characters.

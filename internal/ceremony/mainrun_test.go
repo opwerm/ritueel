@@ -24,7 +24,6 @@ import (
 	"ritueel.id/ritueel/internal/rootcard/rootcardtest"
 	"ritueel.id/ritueel/internal/smartcard/mgmtapp"
 	"ritueel.id/ritueel/internal/smartcard/openpgpapp"
-	"ritueel.id/ritueel/internal/wanted"
 )
 
 // The tests of the run of the birth of main keys, on two simulated root cards. The names have MainKeyRun.
@@ -478,15 +477,6 @@ func TestTheMainKeyRunNeverUsesTheLastPINTry(t *testing.T) {
 	s, err := m.cards[1].Open(rootcard.JobSign).Look(context.Background())
 	if err != nil || s.PIN.TriesLeft != 2 {
 		t.Errorf("tries %+v %v", s.PIN, err)
-	}
-}
-
-func TestTheMainKeyRunIsBehindTheSwitch(t *testing.T) {
-	m := mrNew(t, 1)
-	p, found := m.mkyPlan()
-	t.Cleanup(wanted.SetCardBornKeys(false))
-	if _, err := m.run(p, found); err == nil || m.writes() != 0 || len(m.asked) != 0 {
-		t.Errorf("with the switch off: %v", err)
 	}
 }
 

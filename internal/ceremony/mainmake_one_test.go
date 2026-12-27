@@ -18,7 +18,6 @@ import (
 	"ritueel.id/ritueel/internal/openpgp/exporttest"
 	"ritueel.id/ritueel/internal/rootcard"
 	"ritueel.id/ritueel/internal/rootcard/rootcardtest"
-	"ritueel.id/ritueel/internal/wanted"
 )
 
 // The tests of the make step of the birth of one standby key (mainmake_one.go). The names have MainKeyOne. First a
@@ -433,13 +432,6 @@ func TestMainKeyOneRefusesBeforeTheKey(t *testing.T) {
 			}
 		})
 	}
-	t.Run("the switch off", func(t *testing.T) {
-		r := o.run(t, nil)
-		t.Cleanup(wanted.SetCardBornKeys(false))
-		if made, err := r.make(); made != nil || !errors.Is(err, ceremony.ErrNotBuilt) || len(r.log) != 0 {
-			t.Errorf("%v", err)
-		}
-	})
 	input("no certifier", "not those of the plan", func(r *mmoRun) { r.in.Certifier = nil })
 	input("an empty PIN of the published key", "not those of the plan", func(r *mmoRun) { r.in.Certifier.PIN = nil })
 	input("no certificate of the published key", "not those of the plan", func(r *mmoRun) { r.in.Certifier.Certificate = nil })

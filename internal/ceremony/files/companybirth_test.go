@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"ritueel.id/ritueel/internal/ceremony/files"
-	"ritueel.id/ritueel/internal/wanted"
 )
 
 func companyRoot() *files.RootJSON {
@@ -25,7 +24,6 @@ const companyText = `{"created_at":"2026-11-14T10:00:00Z","label":"A","openpgp_c
 	`"store":"piv","store_ref":{"row":3,"serial":"1234567"},"test":true,"version":1,"x509_spki_sha256":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}`
 
 func TestTheRootFileOfACompanyKeyOnACard(t *testing.T) {
-	files.BornCardKeysForTest(t)
 	b, err := companyRoot().Canonical()
 	if err != nil || string(b) != companyText {
 		t.Fatalf("Canonical = %s, %v", b, err)
@@ -63,17 +61,7 @@ func TestTheRootFileOfACompanyKeyOnACard(t *testing.T) {
 	}
 }
 
-func TestTheRootFileOfACompanyKeyIsRefusedWithTheSwitchOff(t *testing.T) {
-	if _, err := files.ReadRootJSON([]byte(companyText)); err == nil || !strings.Contains(err.Error(), "unknown member") {
-		t.Errorf("read: %v, want an unknown member", err)
-	}
-	if r := companyRoot(); r.CompanyOnCard() || files.CompanyAttestationPaths(r, true) != nil || files.CheckCompanyArtifacts(r, nil) != nil {
-		t.Error("a company key on a card with the switch off")
-	}
-}
-
 func TestTheAttestationFilesOfACompanyKey(t *testing.T) {
-	files.BornCardKeysForTest(t)
 	r := companyRoot()
 	dir := "roots/A/attestation/"
 	with := []string{dir + "slot-86.pem", dir + "slot-87.pem", dir + "slot-89.pem", dir + "card.pem", dir + "result.json"}
@@ -158,7 +146,6 @@ func inKey(i int, edit func(k map[string]any)) func(map[string]any) {
 }
 
 func TestThePlanOfACompanyBirth(t *testing.T) {
-	t.Cleanup(wanted.SetCardBornKeys(true))
 	p, err := files.ReadPlan(encode(t, companyPlanDoc(), nil))
 	if err != nil {
 		t.Fatal(err)
@@ -291,13 +278,6 @@ func halfBorn(key map[string]any) func(map[string]any) {
 	})
 }
 
-func TestThePlanOfACompanyBirthIsRefusedWithTheSwitchOff(t *testing.T) {
-	t.Cleanup(wanted.SetCardBornKeys(false))
-	if _, err := files.ReadPlan(encode(t, companyPlanDoc(), nil)); err == nil || !strings.Contains(err.Error(), "unknown member") {
-		t.Errorf("read: %v, want an unknown member", err)
-	}
-}
-
 func TestAnAttemptOfACompanyBirthNamesNoRoot(t *testing.T) {
 	birth := &files.Plan{CompanyBirth: &files.CompanyBirthPlan{}}
 	if err := files.CheckBirthAttempt(&files.Attempt{Root: "A"}, birth); err == nil {
@@ -341,7 +321,6 @@ func TestTheRootFilesOfAPairInSoftware(t *testing.T) {
 }
 
 func TestTheRecordOfACompanyBirth(t *testing.T) {
-	t.Cleanup(wanted.SetCardBornKeys(true))
 	if _, err := files.ReadRecord(encode(t, companyRecordDoc(), nil)); err != nil {
 		t.Fatal(err)
 	}
@@ -390,7 +369,6 @@ func TestTheRecordOfACompanyBirth(t *testing.T) {
 }
 
 func TestACompanyBirthNeedsTheProofOfItsRecoveryKeys(t *testing.T) {
-	t.Cleanup(wanted.SetCardBornKeys(true))
 	r, err := files.ReadRecord(encode(t, companyRecordDoc(), nil))
 	if err != nil {
 		t.Fatal(err)

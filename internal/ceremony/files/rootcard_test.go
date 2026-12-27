@@ -2,11 +2,9 @@ package files_test
 
 import (
 	"slices"
-	"strings"
 	"testing"
 
 	"ritueel.id/ritueel/internal/ceremony/files"
-	"ritueel.id/ritueel/internal/wanted"
 )
 
 func rootCardPlanDoc() map[string]any {
@@ -34,7 +32,6 @@ func rootCardRecordDoc() map[string]any {
 }
 
 func TestThePlanOfARootCardRefuses(t *testing.T) {
-	t.Cleanup(wanted.SetCardBornKeys(true))
 	if _, err := files.ReadPlan(encode(t, rootCardPlanDoc(), nil)); err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +67,6 @@ func TestThePlanOfARootCardRefuses(t *testing.T) {
 }
 
 func TestTheRecordOfARootCard(t *testing.T) {
-	t.Cleanup(wanted.SetCardBornKeys(true))
 	r, err := files.ReadRecord(encode(t, rootCardRecordDoc(), nil))
 	if err != nil {
 		t.Fatal(err)
@@ -92,17 +88,6 @@ func TestTheRecordOfARootCard(t *testing.T) {
 	} {
 		if _, err := files.ReadRecord(encode(t, rootCardRecordDoc(), edit)); err == nil {
 			t.Errorf("%s: accepted", name)
-		}
-	}
-}
-
-func TestARootCardIsNotReadWithTheSwitchOff(t *testing.T) {
-	for name, err := range map[string]error{
-		"plan":   func() error { _, err := files.ReadPlan(encode(t, rootCardPlanDoc(), nil)); return err }(),
-		"record": func() error { _, err := files.ReadRecord(encode(t, rootCardRecordDoc(), nil)); return err }(),
-	} {
-		if err == nil || !strings.Contains(err.Error(), "card_adoption: unknown member") {
-			t.Errorf("%s: %v", name, err)
 		}
 	}
 }

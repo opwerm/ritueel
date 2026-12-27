@@ -5,7 +5,7 @@ sidebar:
   order: 9.6
 ---
 
-*Built, and switched off in releases: no release has this yet. It stays off until it was rehearsed on real cards. A run of the tests walks every step on simulated cards.*
+*Built. It passed a [rehearsal on real cards](../research/rehearsals-on-real-cards-2026-12-27.md) with test keys, on one card model and firmware. No real ceremony has been held, and there is no signed release: this is an early program. Replacing a lost root card is not built.*
 
 At the end a company has two root keys, `A` and `B`, each on its own card. Each has an X.509 root certificate, an OpenPGP primary key and, with recovery keys, a backup recovery key. One root list names both. You also have revocation files outside the bundle and two paper copies of each recovery key. With recovery keys, a third recovery pair is made in software, in one file outside the bundle. The formats are in [Ceremony records](../reference/ceremony-record.md#the-plan-of-the-birth-of-a-companys-root).
 

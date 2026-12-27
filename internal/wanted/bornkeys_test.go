@@ -8,7 +8,7 @@ import (
 	"ritueel.id/ritueel/internal/wanted"
 )
 
-// The keys that are born on root cards, which the reader reads only with its switch on.
+// The keys that are born on root cards.
 
 const (
 	bornAdopted   = `  - {label: A, role: adopted, fingerprint: a1b2c3d4e5f60718293a4b5c6d7e8f9012345678, valid_until: "2029-11-26", retire_on: "2027-06-01", retire_reason: replaced by B}` + "\n"
@@ -69,8 +69,7 @@ func (b bornBundle) check(t *testing.T) error {
 	return wanted.CheckPersonal(mustSettings(t, b.person), []*wanted.Root{root}, nil, cards, ids, personalNow)
 }
 
-func TestCardBornKeysAreReadWithTheSwitchOn(t *testing.T) {
-	wanted.ReadCardBornKeys(t, true)
+func TestCardBornKeysAreRead(t *testing.T) {
 	for name, b := range map[string]bornBundle{"a real key": goodBorn(), "a test key": testBorn()} {
 		if err := b.check(t); err != nil {
 			t.Errorf("%s: %v", name, err)
@@ -102,7 +101,6 @@ func TestCardBornKeysAreReadWithTheSwitchOn(t *testing.T) {
 }
 
 func TestCardBornKeysAreRefused(t *testing.T) {
-	wanted.ReadCardBornKeys(t, true)
 	const nine = "[a@example.org, b@example.org, c@example.org, d@example.org, e@example.org, f@example.org, g@example.org, h@example.org, i@example.org]"
 	root := func(old, repl string) func(*testing.T, *bornBundle) {
 		return func(t *testing.T, b *bornBundle) { b.root = swap(t, b.root, old, repl) }
@@ -179,12 +177,4 @@ func TestCardBornKeysAreRefused(t *testing.T) {
 			_ = wantFault(t, b.check(t), "", -1, c.words)
 		})
 	}
-}
-
-func TestWithTheSwitchOffTheCardBornKeysStayRefused(t *testing.T) {
-	_, err := wanted.ParseRoot("openpgp", []byte(bornRoot))
-	_ = wantFault(t, err, "want/roots/openpgp.yaml", 5, "keys[1]: the member retire_on is reserved for stage two, which is not built yet; remove it")
-	_, err = wanted.ParseRoot("openpgp", []byte(swap(t, personalOpenPGP, "role: adopted", "role: adopted, user_ids: [person@example.org]")))
-	_ = wantFault(t, err, "want/roots/openpgp.yaml", -1, `the member "user_ids" is not known`)
-	_ = refuseSettings(t, goodBorn().person, -1, "policy.stores holds piv, which is reserved for stage two")
 }

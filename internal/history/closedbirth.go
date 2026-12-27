@@ -11,13 +11,12 @@ import (
 // The trust set that a stopped birth of main keys left (record 0006, rule 45; record 0008, rule 19). The run writes
 // its files one by one, so the set can be a part of one. The closing record lists the files that stand, and each is
 // held to its digest and to the names that the plan of the birth writes. The set is not judged as a set of the key: it
-// is not trust, and no ceremony follows it. All of it is behind the switch of the sets with several keys.
-
+// is not trust, and no ceremony follows it.
 // closedBirthSet judges the listed set name when the one closing record that lists it closed a birth. It is false for
 // every other set, also for one that a completed record lists too: that one is judged as every set is.
 func (ck *checker) closedBirthSet(name string) (bool, error) {
 	l := ck.listed[name]
-	if !severalOn() || l == nil || l.closes == "" || l.conflict {
+	if l == nil || l.closes == "" || l.conflict {
 		return false, nil
 	}
 	cp, err := ck.planOfClosed(l.closes, l.attempt)
@@ -50,9 +49,6 @@ func (ck *checker) closedBirthSet(name string) (bool, error) {
 // leftByClosedBirth reports whether the unlisted set name holds no finished file and has the trust number of a birth
 // that a closing record closed: the folder that a stopped birth left before its first file. No record can list it.
 func (ck *checker) leftByClosedBirth(name string, number int64) (bool, error) {
-	if !severalOn() {
-		return false, nil
-	}
 	for _, c := range slices.Sorted(maps.Keys(ck.closedAttempts)) {
 		cp, err := ck.planOfClosed(c, ck.closedAttempts[c])
 		if err != nil {

@@ -16,13 +16,12 @@ import (
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/keystore/port"
 	"ritueel.id/ritueel/internal/recoverypair"
-	"ritueel.id/ritueel/internal/wanted"
 )
 
 // The birth of a company's root on two root cards (record 0003, rules 3 and 31), and the closing record of a birth
 // that stopped. The record of a completed birth is held to its plan, to the two root.json files, to the journal of
 // births, to the sealed files of the two cards and to its trust set. The trust set that a stopped birth left is not
-// trust. All of it is behind [wanted.CardBornKeys].
+// trust.
 
 // companyKey is one key pair of a company's label, as its root.json names it.
 type companyKey struct{ pin, print string }
@@ -55,14 +54,11 @@ func (ck *checker) signerKey(label, kind string) (string, bool) {
 // companyBirthRecord reports whether rec is the record of a company's birth.
 func companyBirthRecord(rec *files.Record) bool {
 	_, ok := files.CompanyKeyLabels(rec.Applied)
-	return ok && wanted.CardBornKeys()
+	return ok
 }
 
 // judgeCompany judges what the record that was read last says of a company's keys on cards.
 func (ck *checker) judgeCompany(folder string, rec *files.Record) error {
-	if !wanted.CardBornKeys() {
-		return nil
-	}
 	record := "history/" + folder + "/" + files.RecordFile
 	bad := func(format string, args ...any) { ck.col.add(RecordInvalid, record, fmt.Sprintf(format, args...)) }
 	switch {
@@ -483,9 +479,6 @@ func (ck *checker) companySet(rec *files.Record, roots []*files.RootJSON, bad fu
 // of the bundle, in the folder of each label and in its attestation folder (record 0007, rule 23). The names of a
 // closed birth are known only from a root.json that stands: without it they are not looked for.
 func (ck *checker) companyOutside() error {
-	if !wanted.CardBornKeys() {
-		return nil
-	}
 	keys := map[string]companyKey{} // by label
 	maps.Copy(keys, ck.companyKeys)
 	labels := slices.Collect(maps.Keys(keys))
@@ -569,7 +562,7 @@ func (ck *checker) closedCompanySets() error {
 // closedCompanySet reports whether the one closing record that lists the set closed a company's birth.
 func (ck *checker) closedCompanySet(name string) (closedPlan, bool, error) {
 	l := ck.listed[name]
-	if !wanted.CardBornKeys() || l == nil || l.closes == "" || l.conflict {
+	if l == nil || l.closes == "" || l.conflict {
 		return closedPlan{}, false, nil
 	}
 	cp, err := ck.planOfClosed(l.closes, l.attempt)

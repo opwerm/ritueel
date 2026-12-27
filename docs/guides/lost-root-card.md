@@ -5,7 +5,7 @@ sidebar:
   order: 2
 ---
 
-*Design phase: the steps for a root are not built yet. The steps for a person are built, and switched off in releases. The revocation behaviour of the verifiers was measured on 2026-11-01 (see [OpenPGP release keys](/learn/openpgp-release-keys/#revocation)); the drill has not run. For a root, this page is the plan that the commands `ritueel revoke` and `ritueel apply` will follow, and the adoption drill (M4) that will rehearse it.*
+*Design phase: the steps for a root are not built yet. The steps for a person are built. The revocation behaviour of the verifiers was measured on 2026-11-01 (see [OpenPGP release keys](/learn/openpgp-release-keys/#revocation)); the drill has not run. For a root, this page is the plan that the commands `ritueel revoke` and `ritueel apply` will follow, and the adoption drill (M4) that will rehearse it.*
 
 Until the revocation reaches outsiders, whoever holds the card **and** its PIN can sign things they trust. A card without its PIN locks after three wrong tries, which limits the exposure. Act in this order.
 
@@ -13,7 +13,7 @@ A person's main key on a lost card is different. Follow [the steps for a person]
 
 ## A person's main key
 
-These steps are built, and switched off in releases. Use them when the card of the published primary is lost, broken or stolen. The reason is always *compromised*, also when the card was lost safely ([why](/reference/personal-openpgp/#when-the-published-primary-is-lost)). The standby takes over. The lost card is not needed.
+These steps are built. They passed a [rehearsal on real cards](../research/rehearsals-on-real-cards-2026-12-27.md) with test keys, on one card model and firmware; no real ceremony has been held. Use them when the card of the published primary is lost, broken or stolen. The reason is always *compromised*, also when the card was lost safely ([why](/reference/personal-openpgp/#when-the-published-primary-is-lost)). The standby takes over. The lost card is not needed.
 
 1. **Fetch** the *compromised* revocation file of the published primary from one of its two places. Have the standby's card and its PIN at hand.
 2. **Close** an open ceremony attempt, if there is one: `ritueel close`.

@@ -22,7 +22,7 @@ import (
 )
 
 // This file is the run of the adoption of a root card up to the attempt: the preflight, which only reads, the confirmation and what the person is
-// asked. rootcard_attempt.go is the run from the attempt on. All of it is behind the switch [wanted.CardBornKeys].
+// asked. rootcard_attempt.go is the run from the attempt on.
 
 // RootCard is the card of an adoption, as *rootcard.Card opened for [rootcard.JobAdopt] is.
 type RootCard interface {
@@ -120,7 +120,7 @@ func (s *rootCardRun) closeCard() {
 // runRootCard is apply of the plan of an adoption of a root card. Every fault from the attempt on is a [*StoppedError].
 func (r *run) runRootCard() (*Done, error) {
 	in := r.in.RootCard
-	if !wanted.CardBornKeys() || isNilValue(in.Prompts) || in.Management == nil {
+	if isNilValue(in.Prompts) || in.Management == nil {
 		return nil, fmt.Errorf("%w: the run of the adoption of a root card; apply --plan-only makes its plan, and nothing was written", ErrNotBuilt)
 	}
 	s := &rootCardRun{run: r}

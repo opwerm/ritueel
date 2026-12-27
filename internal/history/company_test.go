@@ -18,13 +18,11 @@ import (
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/history"
 	"ritueel.id/ritueel/internal/personalstate/severaltest"
-	"ritueel.id/ritueel/internal/wanted"
 )
 
 // coNew is an empty company bundle, with the switch of the keys on root cards on until the test ends.
 func coNew(t *testing.T) *companytest.Bundle {
 	t.Helper()
-	t.Cleanup(wanted.SetCardBornKeys(true))
 	return companytest.New(t)
 }
 
@@ -166,7 +164,6 @@ func TestOneKeyUnderTheLabelsOfTwoBirthsIsFound(t *testing.T) {
 
 // A bundle of a person holds no key of a company.
 func TestACompanyRootInAPersonsBundleIsFound(t *testing.T) {
-	t.Cleanup(wanted.SetCardBornKeys(true))
 	b := severaltest.New(t)
 	b.EditRoot = func(r *files.RootJSON) {
 		if r.Label == "B" {
@@ -590,16 +587,4 @@ func TestRevocationMaterialOfAClosedCompanyBirthIsFound(t *testing.T) {
 	put("roots/D/", good.Outside, b.Root("A").X509SPKISHA256)
 	put("roots/B/attestation/", good.Outside, b.Root("B").X509SPKISHA256)
 	coWant(t, b, want...)
-}
-
-// With the switch off the bundle is judged as before: nothing of a company's birth is read.
-func TestACompanyBundleWithTheSwitchOff(t *testing.T) {
-	b := coNew(t)
-	b.Birth("A", "B")
-	restore := wanted.SetCardBornKeys(false)
-	defer restore()
-	got := coReport(t, b)
-	if !strings.Contains(got, "record-invalid") || !strings.Contains(got, "unknown member") && !strings.Contains(got, "not written by this version") {
-		t.Errorf("findings:\n%s", got)
-	}
 }

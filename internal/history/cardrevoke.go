@@ -32,7 +32,7 @@ func (ck *checker) cardRevokeFinding(folder, why string) {
 
 // noteCardRevocation reads the plan and the journal of a completed ceremony that revoked subkeys.
 func (ck *checker) noteCardRevocation(folder string, rec *files.Record) error {
-	if !severalOn() || rec.Command != files.CommandApply || rec.Outcome != files.OutcomeCompleted {
+	if rec.Command != files.CommandApply || rec.Outcome != files.OutcomeCompleted {
 		return nil
 	}
 	changes, err := rec.Changes()

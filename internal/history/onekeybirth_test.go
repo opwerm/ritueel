@@ -11,7 +11,6 @@ import (
 // The closed set of a birth of one key holds copies of the vouch files of the set before it, and nothing else that the
 // plan does not write.
 func TestTheFilesOfAClosedSetOfAOneKeyBirth(t *testing.T) {
-	SeveralMainKeysForTest(t)
 	const name = "2-3fa9c1d2"
 	set := "trust/" + name + "/"
 	for file, want := range map[string]bool{

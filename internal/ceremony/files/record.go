@@ -5,7 +5,6 @@ import (
 
 	"ritueel.id/ritueel/internal/canonjson"
 	"ritueel.id/ritueel/internal/strictjson"
-	"ritueel.id/ritueel/internal/wanted"
 )
 
 // Two of the commands that leave a ceremony record ([CommandRevoke] is the third), and the three outcomes of a record.
@@ -217,15 +216,6 @@ func ReadRecord(data []byte) (*Record, error) {
 	if err := readVersioned(data, "ceremony record", &r, recordNoEmpty...); err != nil {
 		return nil, err
 	}
-	if err := refuseCardAdoptionOff(r.CardAdoption != nil); err != nil {
-		return nil, err
-	}
-	if err := refuseRevokesOff(r.Revokes != nil); err != nil {
-		return nil, err
-	}
-	if err := refuseCardSecretsAnswerOff(r.CardSecretsAnswer != nil); err != nil {
-		return nil, err
-	}
 	if err := r.validate(); err != nil {
 		return nil, err
 	}
@@ -237,12 +227,12 @@ func ReadRecord(data []byte) (*Record, error) {
 	} else if slices.ContainsFunc(r.Requests, func(q RecordRequest) bool { return q.Delegation != nil }) {
 		return nil, formatError(c.what, "requests.delegation", "is only in the record of a renewal: the stem of a request that binds a subkey is the name of its delegation")
 	}
-	if r.CardSecretsAnswer != nil || (wanted.CardBornKeys() && holdsChange(r.Applied, ChangeAnswerCardSecrets)) {
+	if r.CardSecretsAnswer != nil || holdsChange(r.Applied, ChangeAnswerCardSecrets) {
 		if err := c.cardSecretsAnswerRecord(data, &r); err != nil {
 			return nil, err
 		}
 	}
-	if r.CardAdoption != nil || (wanted.CardBornKeys() && holdsChange(r.Applied, ChangeAdoptCard)) {
+	if r.CardAdoption != nil || holdsChange(r.Applied, ChangeAdoptCard) {
 		if err := c.cardAdoptionRecord(data, &r); err != nil {
 			return nil, err
 		}
@@ -250,13 +240,11 @@ func ReadRecord(data []byte) (*Record, error) {
 	if err := c.overlapRecord(&r); err != nil {
 		return nil, err
 	}
-	if wanted.CardBornKeys() {
-		if err := c.mainKeyRecord(data, &r); err != nil {
-			return nil, err
-		}
-		if err := c.companyRecord(data, &r); err != nil {
-			return nil, err
-		}
+	if err := c.mainKeyRecord(data, &r); err != nil {
+		return nil, err
+	}
+	if err := c.companyRecord(data, &r); err != nil {
+		return nil, err
 	}
 	for _, kind := range []struct {
 		word  string

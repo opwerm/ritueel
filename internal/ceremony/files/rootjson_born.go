@@ -3,7 +3,6 @@ package files
 import (
 	"fmt"
 	"slices"
-	"testing"
 
 	"ritueel.id/ritueel/internal/wanted"
 )
@@ -14,26 +13,6 @@ import (
 //
 // A company's key on a card (record 0003, rule 3) says the card and the row too, and has no vouching member: it has
 // the X.509 key, the OpenPGP primary and the removal authorisation.
-
-// readBornCardKeys is the switch of the root.json of a key that is born on a root card, which only tests turn on.
-// With it off, the members store_ref, vouched_by and vouches are unknown members, and are not written.
-var readBornCardKeys = false
-
-// bornOn reports whether born keys are read: with their own switch, or with [wanted.CardBornKeys], the one switch of
-// the keys that are born on root cards.
-func bornOn() bool { return readBornCardKeys || wanted.CardBornKeys() }
-
-// BornCardKeysForTest turns the switch on until the test ends. It panics in a program that is not a test binary. A
-// test that calls it does not run in parallel with another test of the same binary.
-func BornCardKeysForTest(tb testing.TB) {
-	if !testing.Testing() {
-		panic("files: the keys that are born on root cards are turned on by tests only")
-	}
-	tb.Helper()
-	was := readBornCardKeys
-	readBornCardKeys = true
-	tb.Cleanup(func() { readBornCardKeys = was })
-}
 
 // The rows of a root card that hold the keys of a bundle: row 1 is the card's own (record 0003, rule 3).
 const (
@@ -55,16 +34,15 @@ type Vouches struct {
 	OpenPGPSHA256 string `json:"openpgp_sha256"`
 }
 
-// Born reports whether the root.json is of a person's main key that is born on a root card. It is false when the
-// switch is off.
+// Born reports whether the root.json is of a person's main key that is born on a root card.
 func (r *RootJSON) Born() bool {
-	return bornOn() && r != nil && (r.VouchedBy != "" || r.Vouches != nil)
+	return r != nil && (r.VouchedBy != "" || r.Vouches != nil)
 }
 
 // CompanyOnCard reports whether the root.json is of a company's key that lives on a root card: it says the card, and no
-// key vouched for it. It is false when the switch is off.
+// key vouched for it.
 func (r *RootJSON) CompanyOnCard() bool {
-	return bornOn() && r != nil && r.StoreRef != nil && !r.Born()
+	return r != nil && r.StoreRef != nil && !r.Born()
 }
 
 // validateCompanyOnCard holds a company's key on a card to its one shape: an X.509 key with its removal
@@ -130,12 +108,6 @@ func CheckCompanyArtifacts(r *RootJSON, artifacts []FileRef) error {
 }
 
 func (r *RootJSON) validateBorn(c checker) error {
-	if !bornOn() {
-		if r.StoreRef != nil || r.VouchedBy != "" || r.Vouches != nil {
-			return formatError(c.what, "store_ref", "store_ref, vouched_by and vouches are not written by this version")
-		}
-		return nil
-	}
 	if r.CompanyOnCard() {
 		return r.validateCompanyOnCard(c)
 	}

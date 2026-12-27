@@ -158,7 +158,7 @@ func quLast(t *testing.T, c *quCase) string {
 func quExpectLastWithFilesThatFail(t *testing.T, fx *quFixtures) {
 	c := fx.main.clone(t)
 	d := quLast(t, c)
-	quRewriteMap(t, c.bundle, func(m map[string]any) { m["label"] = "B" })
+	quRewriteMap(t, c.bundle, func(m map[string]any) { m["test"] = true }) // the history does not read the test mark
 	// the digest of the record is that of the file as it was rewritten
 	last := quRecordDigest(t, c)
 	if last == d {

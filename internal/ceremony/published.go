@@ -16,7 +16,7 @@ import (
 )
 
 // This file holds what differs once the published key on a root card is the active main key (record 0008, rules 25 to 30): what the root file must list,
-// which cards may be written, when an encryption key is due, and the words for the signer. All of it is behind the switch [wanted.CardBornKeys].
+// which cards may be written, when an encryption key is due, and the words for the signer.
 
 // Reason codes of the plans under the published key (exit code 3).
 const (
@@ -99,8 +99,6 @@ func checkRootSigner(s *files.RootSigner, day string) error {
 	}
 	slots := files.RootCardSlots(s.Row)
 	switch {
-	case !wanted.CardBornKeys():
-		return errors.New("root_card is not made by this version")
 	case wanted.ValidName(s.Card) != nil || s.Serial == "" || wanted.SerialKey(s.Serial) != s.Serial || slots == nil || s.Slot != slots[1]:
 		return errors.New("root_card is not a root card with its row and slot")
 	case s.Serial == day:
@@ -114,7 +112,7 @@ func publishedNamed(label, card string) bool {
 	if label == "" {
 		return card == ""
 	}
-	return wanted.CardBornKeys() && isRootLabel(label) && wanted.ValidName(card) == nil
+	return isRootLabel(label) && wanted.ValidName(card) == nil
 }
 
 // setupPassphraseWords says which passphrase the person may use for a sealed file. published is the label of the published key, or "".
@@ -444,7 +442,7 @@ func madeForEarlier(key *personalstate.State, req *handoff.Request) string {
 // for: new subkeys, an encryption key among them, that also extend the key.
 func refusePublishedRun(p *PlanOut) error {
 	extends := p.Bindings != nil && p.Bindings.Extension != nil || p.EncryptionKey != nil && p.EncryptionKey.Extension != nil
-	if !wanted.CardBornKeys() || !p.SignsOnRootCard() || !extends {
+	if !p.SignsOnRootCard() || !extends {
 		return nil
 	}
 	return refused(ReasonPublishedRunNotSupported, "the key on a root card that signs this plan ends before the new subkey would, so the plan also extends it. "+

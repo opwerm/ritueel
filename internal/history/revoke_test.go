@@ -17,7 +17,7 @@ import (
 	"ritueel.id/ritueel/internal/personalstate/severaltest"
 )
 
-// rvBorn is a bundle of an adoption and a birth, with the switch on.
+// rvBorn is a bundle of an adoption and a birth.
 func rvBorn(t *testing.T) *severaltest.Bundle {
 	t.Helper()
 	b := severaltest.New(t)

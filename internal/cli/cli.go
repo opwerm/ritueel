@@ -12,7 +12,6 @@ import (
 	ucli "github.com/urfave/cli/v3"
 
 	"ritueel.id/ritueel/internal/jsonset"
-	"ritueel.id/ritueel/internal/wanted"
 )
 
 const programName = "ritueel"
@@ -172,11 +171,7 @@ func (inv *invocation) execute(ctx context.Context, args []string) (err error) {
 }
 
 func (inv *invocation) newRoot() *ucli.Command {
-	words := specs
-	if wanted.CardBornKeys() {
-		// with the switch off the word is not one of the program, as every word that is not built
-		words = append(slices.Clone(specs), revokeSpec)
-	}
+	words := append(slices.Clone(specs), revokeSpec)
 	cmds := make([]*ucli.Command, 0, len(words))
 	for _, s := range words {
 		cmds = append(cmds, inv.newCommand(s, nil, nil))

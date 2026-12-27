@@ -4,14 +4,12 @@ import (
 	"slices"
 	"strings"
 
-	"ritueel.id/ritueel/internal/strictjson"
 	"ritueel.id/ritueel/internal/wanted"
 )
 
 // The answer to the request of a second bundle for the secrets of a root card: the one change of an apply that opens this bundle's sealed file of
 // the card and seals the secrets again for the card file and the generation of the request (record 0003, rules 9 and 27). It uses no card, signs
 // nothing and writes no trust set. Its record lists no artifact, so the answer may be deleted later. All of it is read only with
-// [wanted.CardBornKeys].
 
 const (
 	// ChangeAnswerCardSecrets is the change of the answer. Its object is cards/<name>, the card file of the answering bundle, and it is the only
@@ -52,14 +50,6 @@ type CardSecretsAnswer struct {
 // NeedsOfCardSecretsAnswer is what the run of an answer needs: no card, no PIN and no touch.
 func NeedsOfCardSecretsAnswer() []string {
 	return []string{NeedSourcePassphrase, NeedHandOverPassphrase}
-}
-
-// refuseCardSecretsAnswerOff refuses a member card_secrets_answer while the switch is off, with the words of a member that no version knows.
-func refuseCardSecretsAnswerOff(present bool) error {
-	if !present || wanted.CardBornKeys() {
-		return nil
-	}
-	return strictjson.Unmarshal([]byte(`{"card_secrets_answer":{}}`), &struct{}{}, strictjson.Options{MaxBytes: strictjson.DefaultMaxBytes})
 }
 
 // cardSecretsAnswerObject reads the one change of an answer and returns the name of its card.

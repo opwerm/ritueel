@@ -14,7 +14,6 @@ import (
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/personalstate/severaltest"
-	"ritueel.id/ritueel/internal/wanted"
 )
 
 // The tests of the revocation of the subkeys of a lost card. The names have CardRevocation.
@@ -34,7 +33,6 @@ type crvW struct {
 
 func crvBundle(t *testing.T) *crvW {
 	t.Helper()
-	t.Cleanup(wanted.SetCardBornKeys(true))
 	b := severaltest.New(t)
 	w := &crvW{b: b}
 	b.Adopt()

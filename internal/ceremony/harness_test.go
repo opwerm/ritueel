@@ -559,7 +559,11 @@ func (fl *flow) writeArtifacts() error {
 	if err := w.Mkdir("roots/"+s.label, 0o755); err != nil {
 		return err
 	}
-	if err := w.WriteFile("roots/"+s.label+"/root.json", []byte(`{"label":"`+s.label+`"}`), 0o644); err != nil {
+	rootJSON, err := (&files.RootJSON{Version: files.FormatVersion, Label: s.label, Store: files.StoreSoftware, Test: true, CreatedAt: ts, X509SPKISHA256: s.pin}).Canonical()
+	if err != nil {
+		return err
+	}
+	if err := w.WriteFile("roots/"+s.label+"/root.json", rootJSON, 0o644); err != nil {
 		return err
 	}
 	return w.WriteSet(s.setName(), []fsx.NewFile{{Name: "root-list.json", Data: s.rootListText(fl.t), Perm: 0o644}})
