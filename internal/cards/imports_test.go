@@ -19,7 +19,8 @@ import (
 var allowedImports = []string{
 	// The standard library.
 	"bytes", "cmp", "context", "crypto/sha256", "encoding/hex", "errors", "fmt", "io", "io/fs",
-	"net/mail", // used by settings.go for the release address; it is not the network
+	"net/mail",  // used by settings.go for the release address; it is not the network
+	"net/netip", // the IP ranges of a delegation file; a value type, it opens no connection
 	"regexp", "slices", "sort", "strconv", "strings", "unicode", "unicode/utf8",
 	"time", // the date of a key of a root file and the time that the caller gives; a value type, no clock is read
 	// The strict YAML reader.
