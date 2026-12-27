@@ -48,5 +48,4 @@ Somebody who copies a closed backup today can keep it until a quantum computer o
 ## Not yet proven or only proposed
 
 - **Not yet proven.** A real ceremony. The birth of a company's root made the three pairs on real cards with test keys, and each opened, the two on the cards with a touch ([rehearsals on real cards](../research/rehearsals-on-real-cards-2026-12-27.md); one card model and firmware) ([#3](https://github.com/opwerm/ritueel/issues/3)).
-- **Proposed.** The number of lines on [the paper](/reference/recovery-paper/) and the form of the check digits. They can change until the first release ([#3](https://github.com/opwerm/ritueel/issues/3)).
 - **Proposed.** How a new P-384 half is born on a card whose slot is in use, when only the paper was lost (rule 12) ([#3](https://github.com/opwerm/ritueel/issues/3)).

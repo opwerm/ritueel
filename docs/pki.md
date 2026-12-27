@@ -8,9 +8,9 @@
 ## What to do
 
 - Keep the root in a [cloud key](learn/choosing-where-a-root-lives.mdx) with a copy in a second region (ritueel support planned, [M4](roadmap.md)).
-- Or keep it on two [root cards](how-it-works/index.mdx#root-card) (ritueel support planned, [M6](roadmap.md)).
+- Or keep it on two [root cards](how-it-works/index.mdx#root-card) (ritueel support partly built, [M6](roadmap.md)).
 
-M4 and M6 are milestones on the [roadmap](roadmap.md). ritueel cannot keep a company's root today.
+M4 and M6 are milestones on the [roadmap](roadmap.md). ritueel can make a company's root on two root cards, proven with test keys only. It cannot yet certify anything under it or renew it.
 
 ## What not to do
 
@@ -19,7 +19,7 @@ M4 and M6 are milestones on the [roadmap](roadmap.md). ritueel cannot keep a com
 
 ## What ritueel does for you
 
-ritueel will plan each [ceremony](glossary.md), the rare use of the root; a person confirms it. HSMs and AWS Private CA roots are not covered.
+ritueel plans each [ceremony](glossary.md), the rare use of the root, and a person confirms it. So far it makes the root, not intermediates. HSMs and AWS Private CA roots are not covered.
 
 ---
 
@@ -30,13 +30,13 @@ ritueel will plan each [ceremony](glossary.md), the rare use of the root; a pers
 | YubiKey, cloud key | Where the key is kept. |
 | <span class="nb">Vault, OpenBao, step-ca</span><br><span class="nb">AWS Private CA</span> | Who issues certificates every day. |
 | Script, wiki page | How it was done. |
-| ritueel (planned) | The rare root ceremony, checked and recorded. |
+| ritueel (partly built) | The rare root ceremony, checked and recorded. |
 
 Aim: in three years, another person repeats the ceremony, and the history will show what was signed.
 
 ---
 
-**ritueel: a command-line program for root keys. In test, no release yet.**
+**ritueel: a command-line program for root keys. In test; its first version, 0.1.0, is an unsigned pre-release.**
 
 Built today: [the list of commands](reference/cli.md#built-so-far).
 

@@ -1,15 +1,42 @@
 # Governance
 
 This file says who decides what in ritueel, how a decision is made and kept, and how releases are numbered.
-It describes the project as it is today: one maintainer, no release yet, and a plan to tighten the rules before production use.
+It describes the project as it is today: one maintainer, an early first version (0.1.0, an unsigned pre-release), and a plan to tighten the rules before production use.
 
 ## Branches and versions
 
 - `main` is the only long-lived branch. Every change reaches it through a pull request.
-- Versions follow semantic versioning. Until the first stable release they are pre-releases named `v0.x.y`; a `v0` minor release may break compatibility, and says so in the CHANGELOG.
+- Versions follow semantic versioning. Until the first stable release they are pre-releases named `v0.x.y`; a `v0` minor release may change commands, output and flags, and says so in the CHANGELOG. The files that a release writes are the exception ([below](#formats-fixed-by-the-first-version)).
 - **A published version is never reused, moved or deleted.** Module proxies cache every version they have seen, so reuse breaks checksums. A tag ruleset enforces it for `v*` tags. A mistake is fixed by the next version.
 - Published history is not rewritten. One exception: before the first version ships, while the design and the decision records are being completed, the maintainer may rewrite or remove history, decision records and documentation to take out content that leaked, or to simplify the repository and reduce the context a reader needs. Released versions and their tags are never rewritten.
-- Compatibility follows semantic versioning once there is a stable release. A breaking change ships in a major release, or in a minor release that says so in the CHANGELOG, announces it and carries an upgrade note. Stored data, such as ceremony records, stays readable by the next release. The hand-off contract with other systems is versioned and checked for breaking changes.
+- Compatibility follows semantic versioning once there is a stable release. A breaking change ships in a major release, or in a minor release that says so in the CHANGELOG, announces it and carries an upgrade note. What a released version wrote stays readable by every later version. The hand-off contract with other systems is versioned and checked for breaking changes.
+
+### Formats fixed by the first version
+
+The first version is 0.1.0, an unsigned pre-release. The formats that it really writes are fixed from then on. What a released version wrote stays readable by every later version. Commands, output, flags and exit codes may still change.
+
+A change to a member or a rule of a fixed file is a new version of that file. There is one exception. A wanted file, `ritueel.yaml` included, may get a new optional member without a new version: an older program refuses such a file and names the member, which is safe.
+
+| Fixed file | The page that owns its format |
+|---|---|
+| `history/<ceremony>/plan.json`, `attempt.json` and `record.json`, closing records included | [Ceremony records](docs/reference/ceremony-record.md) |
+| `history/<ceremony>/births.jsonl` and `signatures.jsonl`. They have no version member: the plan and the attempt of the same folder carry it | [Ceremony records](docs/reference/ceremony-record.md) |
+| `ritueel.yaml`, `want/roots/`, `want/delegations/`, `want/openpgp.yaml` and their copies in `wanted/` | [The bundle](docs/reference/bundle.md) |
+| `want/cards/` | [Cards](docs/reference/cards.md) |
+| `roots/<label>/root.json` | [The bundle](docs/reference/bundle.md) |
+| `roots/<label>/attestation/`, `recovery.pub.pem`, `recovery-pair.json` and `recovery-software-pair.json` | [Cards](docs/reference/cards.md) |
+| `root-list.json`, `root-list.jws` and `ca-bundle.pem` of a trust set, and a removal authorisation | [The root list](docs/reference/root-list.md) |
+| `keyring.gpg` in its first form | [The keyring](docs/reference/keyring-package.md) |
+| The certificates and vouching files of a person's trust set | [Personal OpenPGP](docs/reference/personal-openpgp.md) |
+| The requests, proofs and answers of the types `x509-intermediate` and `openpgp-subkey` | [Hand-off contract](docs/reference/hand-off-contract.md) |
+| The request and the answer for the secrets of a card | [Ceremony records](docs/reference/ceremony-record.md) |
+| `sealed/cards/` | [Cards](docs/reference/cards.md) |
+| `sealed/encryption/`, and the key files of the key directory | [The bundle](docs/reference/bundle.md) |
+| `drills/<time>-restore.json` | [The restore check](docs/reference/drill.md) |
+| Revocation files | [Revocation material](docs/reference/revocation-material.md) |
+| The recovery paper and the file of the pair in software | [Recovery paper](docs/reference/recovery-paper.md), [the software pair](docs/reference/recovery-software.md) |
+
+`transcript.txt` is text for people and is not a format. Parts that are not built stay open and can change: the type `ssh-ca-key`, the SSH CA key list, CRLs, the cloud root (`aws_kms`), the blocks `keyring` and `keyservers`, renewal, the offline system and its stick (with the trace area), and the card maps.
 
 ## Roles
 
@@ -53,7 +80,7 @@ Roadmap, features, architecture and decisions are public. Internal reasoning and
 
 **Now.** Every change to `main` goes through a pull request. The maintainer reviews it, and the review agent reviews it too. Findings from the review agent are answered or fixed, and the pull request is merged when checks pass. Changes that touch key handling, signing, revocation, trust files or the hand-off contract also carry a short security note in the pull request: what could go wrong, and which test shows it does not.
 
-**Agents.** The maintainer merges, or may let an agent working for the maintainer merge. That is the maintainer's standing word, and the maintainer can take it back at any time. An agent opens the pull request, keeps CI green and answers or fixes the review bots' threads. Without the word it reports the pull request URL, the head sha and the CI result, never merges and never uses `--admin`. With it, it merges only when every required check passed on the head commit and the findings are answered, as a rebase pinned to that head, one pull request at a time, and then checks `main` and reports; the conditions are in [record 0013](docs/decisions/0013-an-agent-may-merge-for-the-maintainer.md). The merge uses the maintainer's administrator right (`--admin`) because the repository requires a review that the maintainer cannot give to a pull request under the maintainer's own account, and uses it for nothing else, never to pass a check that did not pass. Under the delegation no person reads a change before it lands; the maintainer reads after. That is acceptable only at today's stage, one maintainer and no release. An agent never decides scope, never accepts or rejects a decision record, never tags or releases, and never changes governance files without the maintainer, who merges `GOVERNANCE.md` personally.
+**Agents.** The maintainer merges, or may let an agent working for the maintainer merge. That is the maintainer's standing word, and the maintainer can take it back at any time. An agent opens the pull request, keeps CI green and answers or fixes the review bots' threads. Without the word it reports the pull request URL, the head sha and the CI result, never merges and never uses `--admin`. With it, it merges only when every required check passed on the head commit and the findings are answered, as a rebase pinned to that head, one pull request at a time, and then checks `main` and reports; the conditions are in [record 0013](docs/decisions/0013-an-agent-may-merge-for-the-maintainer.md). The merge uses the maintainer's administrator right (`--admin`) because the repository requires a review that the maintainer cannot give to a pull request under the maintainer's own account, and uses it for nothing else, never to pass a check that did not pass. Under the delegation no person reads a change before it lands; the maintainer reads after. That is acceptable only at today's stage, one maintainer and an early, unsigned version. An agent never decides scope, never accepts or rejects a decision record, never tags or releases, and never changes governance files without the maintainer, who merges `GOVERNANCE.md` personally.
 
 **Later.** The rules tighten before ritueel is used for production roots. The bar is:
 

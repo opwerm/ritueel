@@ -4,7 +4,7 @@ import Figure from '../../site/src/components/Figure.astro';
 
 ritueel guides each use of a root key and keeps a record of it. A *root* is what others trust without further proof, such as the root of your certificates or your OpenPGP primary key. A *ceremony* is one planned and recorded use of a root.
 
-ritueel is in test and has no release yet: only [a part is built](../reference/cli.md#built-so-far). The pictures show the design.
+ritueel is in test, and its first version is an unsigned pre-release: only [a part is built](../reference/cli.md#built-so-far). The pictures show the design.
 
 ## Three layers
 
@@ -51,7 +51,7 @@ A *subkey* is a key for daily work, such as signing commits. Your card makes a s
   Binding your card’s subkeys to a primary key in a key file. That a passkey on a root card opens the file is decided, not yet proven.
 </Figure>
 
-The picture shows an existing primary key that ritueel adopted into an encrypted file. The plan is two new primary keys, one born on each of two root cards.
+The picture shows an existing primary key that ritueel adopted into an encrypted file. ritueel can also make two new primary keys, one born on each of two root cards, proven with test keys only.
 
 ## Root card
 

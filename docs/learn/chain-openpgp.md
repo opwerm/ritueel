@@ -38,9 +38,9 @@ The revocation signature of the primary key is made when the key is born, and ke
 
 ## Where ritueel fits
 
-ritueel is for the primary key, not for the daily work. Today it adopts a person's existing primary key into an encrypted file and makes its revocation signatures. It can also bind a subkey that was made elsewhere.
+ritueel is for the primary key, not for the daily work. Today it adopts a person's existing primary key into an encrypted file and makes its revocation signatures. It can also bind a subkey that was made elsewhere or on a card.
 
-The plan for a person is two new primary keys, one born on each of two root cards: one is published, the other stands by. The subkeys live on [day-to-day cards](../how-it-works/index.mdx#day-to-day-card). For a project, ritueel is to write the keyring file, and the project's pipeline builds the package from it.
+ritueel also makes two new primary keys for a person, one born on each of two root cards. One is published, the other stands by. This is proven with test keys only. The subkeys live on [day-to-day cards](../how-it-works/index.mdx#day-to-day-card). For a project, ritueel is to write the keyring file, and the project's pipeline builds the package from it.
 
 If your subkeys are already on a card, these guides work today:
 
@@ -52,8 +52,7 @@ If your subkeys are already on a card, these guides work today:
 
 ## Not built yet
 
-- A new primary key, on cards or in the cloud.
-- The encryption subkey of a card. A signing and an authentication subkey can be made on a card.
+- A primary key in the cloud.
 - The yearly renewal of the subkeys.
 - The full keyring file.
 

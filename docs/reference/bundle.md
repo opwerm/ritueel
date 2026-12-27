@@ -5,7 +5,7 @@ sidebar:
   order: 6
 ---
 
-*Partly built. `ritueel new` writes the starter wanted files; `apply` writes the plan and ceremony folders, `roots/` and the trust sets; `close` writes the closing records and `check restore` the restore reports; `check history` and `status` read the bundle. For keys on root cards `apply` also writes the `attestation/` files and the request and answer for card secrets. Not built: `join`, `want`, the answers to delegation requests, and the writers of the card maps and the `aws_kms` block. Of the sealed files, `apply` writes [the sealed Admin PIN of a card](/reference/cards/#setting-up-the-admin-pin) and [the backup of an encryption key](#the-backup-of-an-encryption-key). This is the layout the M2 code writes ([issue #8](https://github.com/truvity/ritueel/issues/8), [issue #9](https://github.com/truvity/ritueel/issues/9)); the rules it follows are in [record 0006](../decisions/0006-bundle-history-and-trust-files.md) and [record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md).*
+*Partly built. `ritueel new` writes the starter wanted files; `apply` writes the plan and ceremony folders, `roots/` and the trust sets; `close` writes the closing records and `check restore` the restore reports; `check history` and `status` read the bundle. For keys on root cards `apply` also writes the `attestation/` files and the request and answer for card secrets. Not built: `join`, `want`, the answers to delegation requests, and the writers of the card maps and the `aws_kms` block. Of the sealed files, `apply` writes [the sealed Admin PIN of a card](/reference/cards/#setting-up-the-admin-pin) and [the backup of an encryption key](#the-backup-of-an-encryption-key). This is the layout the M2 code writes ([issue #8](https://github.com/truvity/ritueel/issues/8), [issue #9](https://github.com/truvity/ritueel/issues/9)); the rules it follows are in [record 0006](../decisions/0006-bundle-history-and-trust-files.md) and [record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md). From the first version, 0.1.0, on, the formats that it writes are [fixed](https://github.com/opwerm/ritueel/blob/main/GOVERNANCE.md#formats-fixed-by-the-first-version).*
 
 ritueel keeps everything it knows about one organisation or one person in one **bundle**, a directory of plain files with a fixed structure ([record 0006](../decisions/0006-bundle-history-and-trust-files.md), rule 1). A person writes only the **wanted files**. ritueel writes the rest, and it only adds files: it never rewrites a file of the history (record 0006, rule 31). [Learn](/learn/the-history/) advises on where to keep the bundle and how to back it up and restore it. ritueel needs no git (record 0006, rule 7), and the holder is still advised to keep the bundle in version control (record 0006, rule 11).
 
@@ -65,9 +65,7 @@ acme/
 
 The names `ritueel.yaml`, the eight folders `want/`, `seen/`, `sealed/`, `roots/`, `requests/`, `history/`, `trust/` and `drills/`, and the six files of a ceremony folder are decided, in lower case with no spaces ([record 0006](../decisions/0006-bundle-history-and-trust-files.md), rules 5 and 37).
 
-:::note[Proposed]
-The folders inside `want/`, the folder `wanted/` of a ceremony folder, the files under `roots/<label>/`, the names of the files in `seen/` and `sealed/`, and the spelling of the names that carry an identity are fixed with the code (a card's [sealed file](/reference/cards/#the-sealed-file) has its name already) ([issue #8](https://github.com/truvity/ritueel/issues/8)).
-:::
+The names of the folders inside `want/`, of `wanted/` in a ceremony folder, of the files under `roots/<label>/` and `sealed/`, and the spelling of the names that carry an identity are those on this page. The names under `seen/` are not built and not fixed.
 
 | Path | Mark | Written by | Holds |
 |---|---|---|---|
@@ -174,8 +172,8 @@ A read is bounded, so that a damaged or hostile stick cannot fill the memory. A 
 
 | What | Its name | Source |
 |---|---|---|
-| A ceremony folder | The time in UTC and the command, for example `20261120T100000Z-apply`. | 0006 rule 31. The spelling is Proposed. |
-| A trust set | Its number and the first eight characters of the SHA-256 of its `root-list.json`, for example `13-b41e07a9`. | 0006 rules 12 and 31. The spelling is Proposed. |
+| A ceremony folder | The time in UTC and the command, for example `20261120T100000Z-apply`. | 0006 rule 31. |
+| A trust set | Its number and the first eight characters of the SHA-256 of its `root-list.json`, for example `13-b41e07a9`. | 0006 rules 12 and 31. |
 | An answer to a request | The stem of the request, in the folder of the request. | 0006 rule 6 |
 | A copy of a wanted file | Its path under `wanted/` in the ceremony folder. | 0006 rule 7 |
 | A sealed file | The card's name and part of its digest. The ceremony record names the current one. | 0006 rule 31; 0003 rule 23 |
@@ -277,7 +275,7 @@ Not yet proven on hardware ([record 0005](../decisions/0005-a-ceremony-and-where
 
 A person writes `ritueel.yaml` and one strict YAML file for each card, root and delegation. The further user IDs of a person's key are a wanted file too, `want/openpgp.yaml` (below). A person writes them only on the workstation ([record 0006](../decisions/0006-bundle-history-and-trust-files.md), rule 5). `new` writes the starter files ([record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md), rule 20). `want` opens one in `$EDITOR` and writes only what the person saves ([Commands](/reference/cli/)).
 
-- **Strict YAML** (record 0006, rule 5). What strict means is Proposed (below).
+- **Strict YAML** (record 0006, rule 5): one document in a file, no anchors, no merge keys, no repeated keys, UTF-8 with LF, no byte order mark, no tags, no aliases, and an unknown key is an error. An object name is lower-case letters, digits and hyphens, 1 to 63 characters.
 - **The digest** of a wanted file is the SHA-256 of the bytes as stored, so `sha256sum` gives the same value. The plan lists the wanted files it used by digest ([record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md), rule 7). Two files with one meaning have two digests. This is accepted (record 0005, rule 6).
 - **The name** of an object is the name of its file without `.yaml`. A card's file is named by a name the holder gives, not by its serial (record 0006, rule 5).
 - **A leftover temporary name** in `want/roots`, `want/delegations` or `want/cards`, a name that starts with `.rt-` in any case and of any kind of entry, is skipped when the folder is listed: it is not read, it is no error and it does not count toward the limit of 1,000 names (record 0006, rule 45).
@@ -287,19 +285,11 @@ A person writes `ritueel.yaml` and one strict YAML file for each card, root and 
 |---|---|---|---|
 | `ritueel.yaml` | bundle | The settings ([below](/reference/bundle/#ritueelyaml)). | [0006](../decisions/0006-bundle-history-and-trust-files.md) rule 5 |
 | `want/cards/NAME.yaml` | card | The card's serial and kind, which is `root`, `day-to-day`, `server` or `rehearsal` and never changes; the applications the bundle uses; and the rows of other bundles that the card declares ([the card file](/reference/cards/#the-card-file-wantcardsnameyaml)). | [0003](../decisions/0003-root-cards.md) rules 5, 10 and 11 |
-| `want/roots/NAME.yaml` | root | The kind of the root (X.509, OpenPGP or SSH CA), the revocation reasons to keep ready, and whether it is a test root. The OpenPGP root of a personal bundle also holds `encryption` (`true` or `false`), with `encryption: true` the optional `encryption_generation` (a whole number from 1, and 1 when absent; a higher number makes `apply` [make a new encryption key](/reference/personal-openpgp/#the-encryption-key)), and `keys`: 1 to 8 entries, each with a `label` (one letter, `A` to `Z`), the `role` `adopted`, the `fingerprint` (40 hexadecimal digits) and `valid_until` (a quoted day such as `"2029-11-26"`: the key expires at 00:00 UTC of that day, which is after now and at most 36 months ahead). At most one key is adopted. Proposed: the keys of any other root, each with a place (a card named by its card file, or a cloud key), what it replaces and until when, and an optional retire date with a reason; the number of keys in the file is the number of root keys wanted, and a key listed with no history is born by `apply`. A personal root file also takes the roles `published` and `standby` and the key members `card`, `replaces`, `overlap_until`, `retire_on`, `retire_reason` and `user_ids` (the user IDs of that key, the first one primary; [record 0008](../decisions/0008-a-persons-own-key.md), rule 20). The retirement itself is not built. | [0007](../decisions/0007-changing-and-losing-a-root.md) rules 3, 5, 6, 10, 21 and 23; [0005](../decisions/0005-a-ceremony-and-where-it-runs.md) rules 4, 20 and 26 |
+| `want/roots/NAME.yaml` | root | The kind of the root (X.509, OpenPGP or SSH CA), the revocation reasons to keep ready, and whether it is a test root. The OpenPGP root of a personal bundle also holds `encryption` (`true` or `false`), with `encryption: true` the optional `encryption_generation` (a whole number from 1, and 1 when absent; a higher number makes `apply` [make a new encryption key](/reference/personal-openpgp/#the-encryption-key)), and `keys`: 1 to 8 entries, each with a `label` (one letter, `A` to `Z`), the `role` `adopted`, the `fingerprint` (40 hexadecimal digits) and `valid_until` (a quoted day such as `"2029-11-26"`: the key expires at 00:00 UTC of that day, which is after now and at most 36 months ahead). At most one key is adopted. The two keys of a company's root born on root cards are listed in `ritueel.yaml` as `root_keys`, not in a root file. Keys of other roots are not built. A personal root file also takes the roles `published` and `standby` and the key members `card`, `replaces`, `overlap_until`, `retire_on`, `retire_reason` and `user_ids` (the user IDs of that key, the first one primary; [record 0008](../decisions/0008-a-persons-own-key.md), rule 20). The retirement itself is not built. | [0007](../decisions/0007-changing-and-losing-a-root.md) rules 3, 5, 6, 10, 21 and 23; [0005](../decisions/0005-a-ceremony-and-where-it-runs.md) rules 4, 20 and 26 |
 | `want/delegations/NAME.yaml` | delegation | The type (`x509-intermediate`, `openpgp-subkey` or `ssh-ca-key`), the root it is under, and its limits ([below](/reference/bundle/#a-delegation-file)); in a personal bundle also the card that holds the key. A delegation is a declared name under a root for a key that does daily work. | [0006](../decisions/0006-bundle-history-and-trust-files.md) rule 27; [0008](../decisions/0008-a-persons-own-key.md) rule 9 |
 | `want/openpgp.yaml` | personal bundle | The further user IDs of the person's key (the file is optional): `user_ids`, at most 16 entries (at most 8 that do not retire), each with a `name` (as `person.name`), an `address` (one bare address) and an optional `retire: true`, which retires that user ID. The person of `ritueel.yaml` is the one primary user ID and is not written here; no user ID is written twice. | [0008](../decisions/0008-a-persons-own-key.md) rule 16 (that a person edits the user IDs) |
 
-:::note[Proposed]
-These parts are fixed with the code ([issue #8](https://github.com/truvity/ritueel/issues/8)): the members of the files in the table; what strict means (one document in a file, no anchors, no merge keys, no repeated keys, UTF-8 with LF, no byte order mark, no tags, no aliases, and an unknown key is an error); the form of an object name (lower-case letters, digits and hyphens, 1 to 63 characters).
-
-The rules a request is checked against are split between `policy` in `ritueel.yaml` and each delegation's file ([issue #9](https://github.com/truvity/ritueel/issues/9)).
-
-A card file never holds another bundle's name. A row of another bundle is declared in `other_rows`; the words `use: other-bundle` are the card map's ([issue #11](https://github.com/truvity/ritueel/issues/11)).
-
-Where a test root is marked, for example in its wanted root file, and how a test bundle starts, is open ([issue #136](https://github.com/truvity/ritueel/issues/136)).
-:::
+The rules a request is checked against are split between `policy` in `ritueel.yaml` and each delegation's file. A card file never holds another bundle's name: a row of another bundle is declared in `other_rows`. A test root is marked with `test: true` in its root file, which `ritueel new --test-root` writes.
 
 ### The wanted files during the overlap
 
@@ -356,10 +346,10 @@ keyring:
 | `aws_kms` | Optional, from M4; required when a root key's key store is `aws-kms`. The root account, the two Regions and the two roles ([the block](/reference/kms-root/#ritueelyaml)). |
 | `root_keys` | Optional, company bundle only. The two keys of a company's root that are born on root cards: a list of `{ label, card }` ([the guide](../guides/company-root-on-two-cards.md)). |
 | `backup_recovery` | Optional, with `root_keys`: `true` gives each card a backup recovery key, and makes the recovery pair in software. |
-| `keyring` | Proposed; no record has this member. `license` would be the SPDX identifier written into the `.rpm`, which the release pipeline builds ([record 0009](../decisions/0009-release-keys-and-the-keyring.md), rule 22): the holder's choice, which ritueel does not default ([the keyring package](/reference/keyring-package/)). |
+| `keyring` | Not fixed; no record has this member. The program checks `license` and nothing reads it. `license` would be the SPDX identifier written into the `.rpm`, which the release pipeline builds ([record 0009](../decisions/0009-release-keys-and-the-keyring.md), rule 22): the holder's choice, which ritueel does not default ([the keyring package](/reference/keyring-package/)). |
 | `keyservers` | Decided in [record 0014](../decisions/0014-ritueel-knows-two-keyservers.md); the name of the block and of its members is proposed. The keyservers `ritueel publish` may send the public OpenPGP key to, one entry for each server (an address and the kind, the keys.openpgp.org interface or HKP). Without the block ritueel knows keys.openpgp.org and keyserver.ubuntu.com; a block replaces them as a whole, and an empty one means that nothing is sent. Every send needs a typed confirmation. It is not in the schema below until its names are decided. |
 
-The schema, in JSON Schema (draft 2020-12). The code does not ship it or run it: it checks the file with its own tables of members, and a test compares the member names, the required members, the enum values and `additionalProperties: false` of those tables with this schema:
+The schema, in JSON Schema (draft 2020-12). The code does not ship it or run it: it checks the file with its own tables of members, and a test compares the member names, the required members, the enum values and `additionalProperties: false` of those tables with this schema. The schema does not list `root_keys` and `backup_recovery`. The program accepts them in a company bundle, with the shape of the block after the schema:
 
 ```json
 {
@@ -421,7 +411,27 @@ The schema, in JSON Schema (draft 2020-12). The code does not ship it or run it:
 }
 ```
 
-Three rules the schema does not state: the two Regions of `aws_kms` differ, both its roles are in `account`, and a `name` has no space at its start or its end and no two spaces in a row. ritueel checks all three when it reads the file.
+The two members of a company bundle that the schema does not list:
+
+```json
+{
+  "root_keys": {
+    "type": "array", "minItems": 1, "maxItems": 8,
+    "items": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "card"],
+      "properties": {
+        "label": { "type": "string", "pattern": "^[A-Z]$" },
+        "card": { "type": "string" }
+      }
+    }
+  },
+  "backup_recovery": { "type": "boolean" }
+}
+```
+
+`backup_recovery` needs `root_keys`, no label stands twice, and the birth of a company's root takes two entries. Three rules the schema does not state: the two Regions of `aws_kms` differ, both its roles are in `account`, and a `name` has no space at its start or its end and no two spaces in a row. ritueel checks all three when it reads the file.
 
 ### A delegation file
 
@@ -467,7 +477,7 @@ use: user
 
 A test vector's configuration in `testdata/hand-off/v1/manifest.json` is the `policy` block together with the one delegation's members its requests are for: the `permitted_uri_hosts`, `permitted_dns_names`, `permitted_ip_ranges` and `kms_read_roles` there are that delegation's.
 
-The members are proposed ([issue #8](https://github.com/truvity/ritueel/issues/8)), and so is the split of the rules between `policy` and the delegation file ([issue #9](https://github.com/truvity/ritueel/issues/9)): the contract says the policy lists the rules **for the requester**. The schema of the file:
+The rules are split between `policy` and the delegation file: the contract says the policy lists the rules **for the requester**. The schema of the file:
 
 ```json
 {
@@ -578,7 +588,7 @@ A software root key ([the `software` store](../decisions/0002-where-a-key-lives.
 
 - **Encryption.** The age format (`age-encryption.org/v1`). By default a key file is encrypted to two recipients: the public half of an age key (the unlock key) and a recovery recipient. A passkey on each card named as a way to open the file (the root cards) unwraps the private half of the unlock key; any one of those cards is enough, and a file may name more than two; the recovery key is an age identity in a passphrase-protected file kept apart from the cards ([record 0002](../decisions/0002-where-a-key-lives.md), rules 19 to 21). Encrypting needs no card. The members that hold the wrapped private half of the unlock key, and the recovery file, are fixed with the passkey proof (M1), and are not written here before it.
 - **A passphrase instead,** for a holder without cards: the age passphrase recipient, which derives the key with scrypt (record 0002, rule 22). A passphrase file holds only that recipient, because the age v1 specification says "An scrypt stanza, if present, MUST be the only stanza in the header" (read 2026-11-11, [age v1](https://age-encryption.org/v1)). The passphrase is read from the terminal without echo, or from `--passphrase-fd N`; it is never a flag, an environment variable or a line of output. A script root that is not a test root uses it ([record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md), rule 27).
-- **A test root** is marked at birth and has no passphrase ([record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md), rule 26). What follows about its key files is Proposed ([issue #136](https://github.com/truvity/ritueel/issues/136)). Its X.509 keys are made through the key port of [atoom](https://github.com/truvity/atoom), with no encryption, in the folder `test-only-keys` of the key directory (mode `0700`), one file for each key, named by its purpose: `x509-root-a.p8` for key A (PKCS#8, binary, mode `0600`). The folder's name marks them as test keys, and the files carry no marker line. Its other files are written with no encryption, beside that folder: `<label>.openpgp.key.asc` and `<label>.revocation.<reason>.asc`, ASCII-armoured with the header `Comment: TEST ONLY`, and `<label>.removal.jws`. The names of its keys carry ` (TEST ONLY)` too, and `apply` refuses to put a test root and a real root in one trust set.
+- **A test root** is marked at birth and has no passphrase ([record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md), rule 26). Its X.509 keys are made through the key port of [atoom](https://github.com/truvity/atoom), with no encryption, in the folder `test-only-keys` of the key directory (mode `0700`), one file for each key, named by its purpose: `x509-root-a.p8` for key A (PKCS#8, binary, mode `0600`). The folder's name marks them as test keys, and the files carry no marker line. Its other files are written with no encryption, beside that folder: `<label>.openpgp.key.asc` and `<label>.revocation.<reason>.asc`, ASCII-armoured with the header `Comment: TEST ONLY`, and `<label>.removal.jws`. The names of its keys carry ` (TEST ONLY)` too, and `apply` refuses to put a test root and a real root in one trust set.
 - The holder keeps the revocation files and the removal authorisation apart from the key files, as for a card ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rule 23).
 
 ## Follow-ups

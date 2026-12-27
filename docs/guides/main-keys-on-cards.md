@@ -9,6 +9,11 @@ sidebar:
 
 At the end you have two new main keys on two root cards: one to publish and its standby. You also have new daily keys under the published one. This guide is for a person who has already [brought their own key under ritueel](personal-openpgp.md#if-you-already-have-a-primary). That key is `A` here. The new keys are `B` (published) and `C` (standby). The formats are in [Personal OpenPGP](../reference/personal-openpgp.md#stage-two-primaries-born-on-root-cards).
 
+**Know this before you start.**
+
+- The certification between main keys, and the new daily and encryption keys, end after about 13 months. Renewing them is not built, and `ritueel status` gives no warning before they end. Write the date down.
+- If a write is cut, for example when a USB stick is pulled or the power fails, the bundle can be left broken. This is not yet proven on a real stick ([the bundle](../reference/bundle.md)). Keep a copy of the bundle and make it again after each step.
+
 For six months, or as long as you choose, both `A` and `B` are alive. This is the *overlap*: people move to `B` while your old cards still work. Retiring `A` is not built.
 
 ## Before you start

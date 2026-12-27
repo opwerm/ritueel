@@ -7,6 +7,11 @@ sidebar:
 
 *Partly built: `ritueel new --template personal`, the adoption of a key you already have ([If you already have a primary](#if-you-already-have-a-primary)), the adding of a subkey to that key, made elsewhere or on a card ([Day-to-day subkeys](#day-to-day-subkeys)), and [the encryption key](#encrypted-mail) are built. The make and the load of the encryption key have run on one spare card with a test key ([the measurements](../research/encryption-key-on-a-card-2026-12-25.md)). The steps under Steps, which make a new primary and a subkey on a card, are the plan that `ritueel apply` will follow ([issue #18](https://github.com/truvity/ritueel/issues/18), M3 for stage one); the record behind it, [record 0008](../decisions/0008-a-persons-own-key.md), is `Accepted`: a signing subkey and an authentication subkey on each day-to-day card, an encryption subkey made in software, and a software primary replaced at most every three years. The steps below make the signing subkey; the other subkeys are in [Day-to-day subkeys](#day-to-day-subkeys). The files are in [Personal OpenPGP](/reference/personal-openpgp/). Read [the OpenPGP custody chain](/learn/chain-openpgp/) first for why a primary key and a daily subkey are two keys.*
 
+**Know this before you start.** ritueel is early: an unsigned pre-release that nobody outside the project has reviewed.
+
+- A signing or authentication subkey and an encryption key end after about 13 months. Renewing or replacing a signing or authentication subkey is not built, and `ritueel status` gives no warning before a subkey ends. Write the date down.
+- If a write is cut, for example when a USB stick is pulled or the power fails, the bundle can be left broken. This is not yet proven on a real stick ([the bundle](../reference/bundle.md)). Keep a copy of the bundle and make it again after each step.
+
 You want to sign commits and releases, and maybe log in, with a key that cannot be copied off your computer, and a primary key you can lose a card without losing. The answer is two keys: a **primary key** that signs rarely and stays offline in an encrypted file, and a **daily subkey** that is born on a card and does the signing.
 
 ## What you start with
@@ -17,6 +22,8 @@ You want to sign commits and releases, and maybe log in, with a key that cannot 
 - Your password manager, with an entry for the card's PIN and, if you have no root cards, one for the key file's passphrase.
 
 ## Steps
+
+**These six steps are a plan. Do not follow them: they are not built.** `ritueel want`, `apply --backend file` and a new primary key made in a file do not exist. What you can do today is [adopt a key that you already have](#if-you-already-have-a-primary), and the sections after it.
 
 1. **Make the bundle.** Run `ritueel new --template personal DIR`; it writes `kind: personal` and the root and user ID files. Then run `ritueel want`: set your name and address, and write one delegation called `daily` ([the file](/reference/personal-openpgp/#the-bundle)). Result: a bundle under version control.
 2. **Make the primary key.** `ritueel apply --backend file --key-dir DIR` (`--key-dir` is proposed), the first `apply` of the bundle. The key file is opened as [record 0002](../decisions/0002-where-a-key-lives.md) says; a passkey on each root card is the default way (decided, not yet proven on a card: milestone M1); with no root cards, ritueel asks for a passphrase, once for each key, without echo. Result: the primary key in an encrypted file, two encrypted revocation signatures beside it in the key directory (one for *compromised*, one for *superseded*), and a first public certificate. It tells you plainly that the primary key can be copied. A key file is opened only in the offline system, except for a test root ([record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md), rule 22).
@@ -61,7 +68,7 @@ Built: a signing subkey and an authentication subkey can be made on a day-to-day
 
 ## Make a key on your day-to-day card
 
-Until the first release, use a test key and a spare card only. A [test key](/reference/personal-openpgp/#a-test-key) is made in a bundle from `ritueel new --template personal --test-root`, and its card file has the kind `rehearsal`. A real key later uses your day-to-day card, with the kind `day-to-day`. A run with a test key and a rehearsal card worked on 2026-12-25, with touch `off` and with touch `on` ([the measurements](../research/yubikey-openpgp-touch-and-x25519-load-2026-12-25.md)). A run with touch `cached` has not been tried on a real card.
+While ritueel is this early, start with a test key and a spare card. A [test key](/reference/personal-openpgp/#a-test-key) is made in a bundle from `ritueel new --template personal --test-root`, and its card file has the kind `rehearsal`. A real key later uses your day-to-day card, with the kind `day-to-day`. A run with a test key and a rehearsal card worked on 2026-12-25, with touch `off` and with touch `on` ([the measurements](../research/yubikey-openpgp-touch-and-x25519-load-2026-12-25.md)). A run with touch `cached` has not been tried on a real card.
 
 You need a test bundle with its adopted key and key directory ([Drill](#drill) says how to make one). You also need a card with an OpenPGP applet, firmware 5.7.4 or newer, and an empty slot for each new key.
 
@@ -101,7 +108,7 @@ In steps 4 and 6, with several cards connected, add `--card-port PORT`; ritueel 
 
 One encryption key serves all your day-to-day cards. It is made in software, so it can be copied. A backup of it stays in the bundle, so a lost card does not lose your old mail.
 
-**Measured on one spare card with a test key:** the load worked, and GnuPG 2.4.8 decrypted through the card with touch off ([2026-12-25](../research/encryption-key-on-a-card-2026-12-25.md)). **Not proven yet:** a decryption with a real touch, and a mail program. Use a [test key](/reference/personal-openpgp/#a-test-key) and a spare card until the first release. Renewal is not built: the key ends after about 13 months.
+**Measured on one spare card with a test key:** the load worked, and GnuPG 2.4.8 decrypted through the card with touch off ([2026-12-25](../research/encryption-key-on-a-card-2026-12-25.md)). **Not proven yet:** a decryption with a real touch, and a mail program. Use a [test key](/reference/personal-openpgp/#a-test-key) and a spare card while ritueel is this early. Renewal is not built: the key ends after about 13 months.
 
 You need an adopted key, `encryption: true` in `want/roots/openpgp.yaml`, and a card file of each card, with `applications: [openpgp]`. A card may also set `decryption_touch` to `on` (the default: a touch for every decryption) or `cached` (one touch lasts 15 seconds).
 
@@ -137,7 +144,7 @@ The imported key has **no passphrase** in GnuPG. Anyone who reads that home read
 
 ## Change your name or address
 
-Adding a new user ID and retiring the old one is a ceremony, not a new key: the primary certifies the new user ID, and the old one gets a revocation that says it is no longer valid. Your fingerprint and everyone's trust in it stay. Planned for M3; the wanted file of the user IDs is proposed ([issue #18](https://github.com/truvity/ritueel/issues/18)). You edit the wanted user IDs and run `ritueel apply`; it writes the plan, and you type the first eight characters of its digest. A user ID you published cannot be withdrawn; see [After a ceremony](/guides/after-a-ceremony/).
+Adding a new user ID and retiring the old one is a ceremony, not a new key: the primary certifies the new user ID, and the old one gets a revocation that says it is no longer valid. Your fingerprint and everyone's trust in it stay. Planned for M3; the wanted file of the user IDs is proposed ([issue #18](https://github.com/truvity/ritueel/issues/18)). You will edit the wanted user IDs and run `ritueel apply`; it will write the plan, and you will type the first eight characters of its digest. A user ID you published cannot be withdrawn; see [After a ceremony](/guides/after-a-ceremony/).
 
 ## How you know it worked
 

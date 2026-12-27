@@ -10,8 +10,8 @@
 
 - Today: [sign git commits with a key on your card](guides/openpgp-sign-git.md).
 - Keep your [OpenPGP primary key](learn/chain-openpgp.md), the main key, offline in an encrypted file. Keep two copies in different places.
-- Better: two main keys, one born on each of two [root cards](how-it-works/index.mdx#root-card) (planned, [M3](roadmap.md)). Never a file.
-- Put a signing subkey and an authentication subkey on a [day-to-day card](how-it-works/index.mdx#day-to-day-card) (ritueel makes them on the card in a build from source; no release yet, [M3](roadmap.md)).
+- Better: two main keys, one born on each of two [root cards](how-it-works/index.mdx#root-card) (built, proven with test keys only, [M3](roadmap.md)). Never a file.
+- Put a signing subkey and an authentication subkey on a [day-to-day card](how-it-works/index.mdx#day-to-day-card) (ritueel makes them on the card, [M3](roadmap.md)).
 - Sign your own releases with cosign, and add OpenPGP where users need it.
 
 M3 is a milestone on the [roadmap](roadmap.md).
@@ -23,11 +23,11 @@ M3 is a milestone on the [roadmap](roadmap.md).
 
 ## What ritueel does for you
 
-ritueel will adopt or make your primary key, and bind to it the subkeys born on your day-to-day card. It does not sign your commits: your card does that each day.
+ritueel adopts your primary key, or makes two new ones on root cards, and binds to it the subkeys born on your day-to-day card. It does not sign your commits: your card does that each day.
 
 ---
 
-**ritueel: a command-line program for root keys. In test, no release yet.**
+**ritueel: a command-line program for root keys. In test; its first version, 0.1.0, is an unsigned pre-release.**
 
 Built today: [the list of commands](reference/cli.md#built-so-far).
 

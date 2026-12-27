@@ -15,21 +15,21 @@ Records [0001](decisions/0001-what-ritueel-is.md) and [0002](decisions/0002-wher
 - A key is born in its key store and never leaves it. The key stores are a key file, a pair of root cards and a cloud key service. Only a person's own key may be imported.
 - A root that others rely on lives on cards or in the cloud, because a file can be copied without a trace. The backup is a second card with its own key, or a replica in the cloud.
 - The accepted limit: whoever holds a root card and its PIN, or the cloud role, can sign. That ends when the key is revoked and the news reaches those who trust it.
-- Not built yet: the key that opens your backups on a bad day is a pair, one half on a root card and one half on paper. A backup of a bundle is one closed file that its storage cannot open.
+- The key that opens your backups on a bad day is a pair, one half on a root card and one half on paper. The birth of a company's root makes it, proven with test keys only. Not built yet: the backup of a bundle, one closed file that its storage cannot open.
 
 Records [0002](decisions/0002-where-a-key-lives.md), [0004](decisions/0004-the-cloud-root.md), [0012](decisions/0012-key-stores-come-from-atoom.md), [0015](decisions/0015-a-backup-recovery-key-is-a-pair.md) and [0016](decisions/0016-a-closed-backup-of-a-bundle.md).
 
 ## Cards
 
 - The two root cards protect against loss. They are not a rule that two people must agree.
-- A root key on a card will always need the PIN and a touch.
+- A root key on a card always needs the PIN and a touch.
 - One pair will serve up to four bundles.
 
 Record [0003](decisions/0003-root-cards.md).
 
 ## A ceremony
 
-- One command, `apply`, will run every ceremony. A person writes what is wanted; ritueel finds what is not applied yet and plans it.
+- One command, `apply`, runs the ceremonies; `revoke` is a command of its own. A person writes what is wanted; ritueel finds what is not applied yet and plans it.
 - The plan fixes every byte to sign, except new keys. The person confirms it by typing the first eight characters of its digest, a short fingerprint of the plan.
 - The ceremony record comes last and names the record before it. So the history shows what was signed.
 
@@ -44,7 +44,7 @@ Record [0005](decisions/0005-a-ceremony-and-where-it-runs.md).
 
 ## After a ceremony
 
-- ritueel changes only your bundle. For everything else it will print what to do next.
+- ritueel changes only your bundle. For everything else it prints what to do next.
 - The one thing it may send out is your public OpenPGP key. A separate command will send it to two known keyservers, or to your own list, after a typed confirmation for each.
 
 Records [0011](decisions/0011-publishing-and-what-to-do-after-a-ceremony.md) and [0014](decisions/0014-ritueel-knows-two-keyservers.md).
@@ -58,7 +58,7 @@ Record [0010](decisions/0010-the-engine-the-process-and-the-page.md).
 
 ## A person's key
 
-- A person will have two primary keys, one born on each of two root cards. One is published, the other stands by. An existing key can be adopted first and vouch for both.
+- A person has two primary keys, one born on each of two root cards. One is published, the other stands by. An existing key can be adopted first and vouch for both.
 - Each day-to-day card gets its own signing and authentication subkeys.
 
 Record [0008](decisions/0008-a-persons-own-key.md).

@@ -44,5 +44,5 @@ Each row starts from what you want to do, and names the chain, the keys, what ri
 A decision record is a file in `docs/decisions/` in the repository. [The design](../design.md) says what the records decide. Pages cite the records for the reason behind a rule. Words with one fixed sense are in the [glossary](../glossary.md).
 
 :::note[Design phase]
-ritueel has no release yet. Where a page says what a tool does, the tool is planned unless the page says it is built; the [roadmap](../roadmap.md) has the order.
+ritueel's first version, 0.1.0, is an unsigned pre-release. Where a page says what a tool does, the tool is planned unless the page says it is built; the [roadmap](../roadmap.md) has the order.
 :::

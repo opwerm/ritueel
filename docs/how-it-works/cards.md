@@ -2,7 +2,7 @@
 
 *This page is read here, in the repository. It is not a page of the site [ritueel.id](https://ritueel.id/).*
 
-ritueel is in its design phase: only [a part is built](../reference/cli.md#built-so-far), and the pictures show how its cards are designed to be used ([how a YubiKey holds keys](../learn/how-a-yubikey-holds-keys.md)). A fourth kind, the rehearsal card, is for practice and tests: it never holds a real key and may be reset.
+ritueel is early: only [a part is built](../reference/cli.md#built-so-far), and the pictures show how its cards are designed to be used ([how a YubiKey holds keys](../learn/how-a-yubikey-holds-keys.md)). A fourth kind, the rehearsal card, is for practice and tests: it never holds a real key and may be reset.
 
 ## Root card
 

@@ -78,9 +78,9 @@ How a run tells two plugged-in cards apart is proposed, awaiting the maintainer'
 |---|---|---|
 | `want/cards/NAME.yaml` | A person | The card file: one for each card this bundle uses, of any of the four kinds. It holds the card's serial and kind, the applications the bundle uses, and the rows of other bundles that the card declares. |
 | `cards/NAME.yaml` (proposed path, under `seen/`; the folder name is decided, [record 0006](../decisions/0006-bundle-history-and-trust-files.md), rule 37) | ritueel | The map of one card: every slot of its PIV, OpenPGP and FIDO2 applications and what it is used for. |
-| `sealed/cards/NAME-<8 hex>.age` | ritueel | This bundle's own copy of the card's secrets ([the sealed file](#the-sealed-file)): the management key and PUK, and on a day-to-day or rehearsal card the OpenPGP Admin PIN. Each is sealed under a passphrase of its own ([record 0003](../decisions/0003-root-cards.md), rule 15). A new secret is a new file. Built for the Admin PIN of a day-to-day or rehearsal card, not for a root card. |
+| `sealed/cards/NAME-<8 hex>.age` | ritueel | This bundle's own copy of the card's secrets ([the sealed file](#the-sealed-file)): the management key and PUK, and on a day-to-day or rehearsal card the OpenPGP Admin PIN. Each is sealed under a passphrase of its own ([record 0003](../decisions/0003-root-cards.md), rule 15). A new secret is a new file. Built for the Admin PIN of a day-to-day or rehearsal card, and for the PUK and the management key of a root card. |
 | `roots/<label>/attestation/slot-<slot>.pem` | ritueel | The attestation certificate of one key, as the card made it: one file for each key born for the root key, the `backup-recovery` key included, in the slots of this bundle's row. |
-| `roots/<label>/recovery.pub.pem` (proposed) | ritueel | The public half of the `backup-recovery` key on the card of this root key; the ceremony record holds its digest. |
+| `roots/<label>/recovery.pub.pem` | ritueel | The public half of the `backup-recovery` key on the card of this root key; the ceremony record holds its digest. |
 | `roots/<label>/recovery-pair.json` | ritueel | The public halves of the recovery pair: the P-384 key of `recovery.pub.pem` and the ML-KEM-1024 key of the [paper](/reference/recovery-paper/). The ceremony record holds its digest. A bundle has both files or neither. |
 | `roots/<label>/recovery-software-pair.json` | ritueel | The public halves of the [pair in software](/reference/recovery-software/), one for a birth, under its first label only. Its private halves are never in the bundle. |
 | `roots/<label>/attestation/card.pem` | ritueel | The token's own certificate (slot `f9`), which signed the slot certificates. |
@@ -210,7 +210,7 @@ slots:
 | `born_at` | The time the key was born, UTC. |
 | `attestation` | The path of the attestation file of the key, in the bundle. |
 
-The format is version 1 and is fixed with the card proofs (M1), when the read-only check meets a real card.
+The format of this map is not fixed: nothing writes it yet. It is meant to be version 1, after the card proofs (M1), when the read-only check meets a real card.
 
 ### A pair shared by bundles
 
@@ -353,7 +353,7 @@ The content is one canonical JSON object, strictly read:
 {"version":1,"type":"card-secrets","card":"daily","serial":"123","generation":1,"ceremony":"<name>","secrets":[{"application":"openpgp","name":"admin-pin","value":"…"}]}
 ```
 
-`secrets` is a list, so that the PUK and the management key of a root card can join later. A new entry name is a new version. The Admin PIN is 24 random characters from 32 unambiguous lower-case letters and digits, held to the card's maximum.
+`secrets` is a list. A new entry name is a new version: the file of a root card holds `puk` and `management-key` and has `version` 2. From the first version, 0.1.0, on, both versions are [fixed](https://github.com/opwerm/ritueel/blob/main/GOVERNANCE.md#formats-fixed-by-the-first-version). The Admin PIN is 24 random characters from 32 unambiguous lower-case letters and digits, held to the card's maximum.
 
 The record lists the file with its full SHA-256 ([the record](/reference/ceremony-record/#the-plan-of-a-card-set-up)). A run takes exactly that file, and checks the card, the serial and the generation inside it. At a key ceremony with a main key in a file, the passphrase of the key file is tried on it first. If that does not open it, ritueel asks for the passphrase of the sealed file. Opening a file spends no try of the card.
 
@@ -434,7 +434,7 @@ A card that holds real root keys is never reset (record 0003, rule 17).
 
 ## The sealed file of a root card
 
-Decided in [record 0003](../decisions/0003-root-cards.md), rules 15 and 23, and not built. The file holds the PUK and the management key.
+Decided in [record 0003](../decisions/0003-root-cards.md), rules 15 and 23, and built. The file holds the PUK and the management key, in the form [above](#the-sealed-file) with `version` 2.
 
 - It opens with a passphrase of its own, typed twice and opened once before the card changes. No key file, passkey or recovery key opens it.
 - If the file or the passphrase is lost, the keys on the card still sign with the PIN. The PUK and the management key are gone.

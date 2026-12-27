@@ -4,8 +4,8 @@
 //   Key file: record 0002 rules 7, 8 and 15; 0005 rules 22 and 26; 0008 rule 6.
 //   Two root cards: 0003 rules 1 and 3; 0005 rules 23 and 24; 0002 rule 16.
 //   Cloud key: 0004 rules 1, 2, 5 and 8; 0005 rules 23 and 24; 0002 rule 16.
-//   "Planned: M2 / M6 / M4" is the roadmap (M2 the file, M6 the cards, M4 the cloud store);
-//   for the cloud store it is also in record 0004 rule 13.
+//   "Partly built" (the file and the cards) is the list "Built so far" of the command reference;
+//   "Planned: M4" is the roadmap for the cloud store, also record 0004 rule 13.
 // The accent marks the two stores that cannot be copied, in the panels and in the flow. A key file can
 // be copied, so its header and its name box are dashed. Wide (760 units) and narrow (360 units) are
 // made from the same table, so their words cannot drift.
@@ -22,7 +22,7 @@ const STORES = [
     name: 'Key file',
     dim: 'can be copied',
     copyable: true,
-    planned: 'Planned: M2',
+    planned: 'Partly built',
     rows: [
       ['Holds', ['test roots, drills, development,', 'a person’s own primary']],
       ['Runs on', ['the offline system', '(a test root: also the workstation)']],
@@ -32,7 +32,7 @@ const STORES = [
   {
     name: 'Two root cards',
     dim: 'cannot be copied',
-    planned: 'Planned: M6',
+    planned: 'Partly built',
     rows: [
       ['Holds', ['keys A and B of your roots,', 'one key on each card']],
       ['Runs on', ['your workstation, under four', 'conditions, or the offline system']],
@@ -101,7 +101,7 @@ const LABEL =
   'The key file can be copied. It holds test roots, drills, development and a person’s own primary. It runs on the offline system. It is replaced at most every three years. ' +
   'Two root cards cannot be copied. They hold keys A and B of the roots, one key on each card. They run on the workstation under four conditions, or on the offline system. Their keys end on an event. ' +
   'The cloud key cannot be copied out. It is one key for each kind of root, in an account kept for them. It runs on the workstation through the ceremony role that signs. Its keys end on an event. ' +
-  'Each panel is marked as planned for a milestone. Under the panels, two questions choose a key store, and the first has a mark that says start. ' +
+  'The key file and the root cards are marked partly built; the cloud key is marked planned. Under the panels, two questions choose a key store, and the first has a mark that says start. ' +
   'The first asks whether other people or systems rely on the root. No leads to the key file, with the note that a person’s own primary is the one exception. Yes leads to the second question. ' +
   'The second asks whether the organisation can set up a separate cloud account used only for the root. Yes leads to the cloud key. No leads to two root cards.';
 

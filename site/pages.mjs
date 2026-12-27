@@ -18,7 +18,7 @@ const landing = { template: 'splash', tableOfContents: false, prev: false, next:
 export const pages = {
   'index.mdx': {
     description: 
-      'ritueel is a command-line program for the root of a private certificate authority or an OpenPGP primary key. In test, no release yet. Pick your case.',
+      'ritueel is a command-line program for the root of a private certificate authority or an OpenPGP primary key. An early, unsigned pre-release. Pick your case.',
     template: 'splash',
     hero: {
       title: '<span class="mark" translate="no">ritu<b>eel</b></span>',
@@ -32,22 +32,22 @@ export const pages = {
 
   'pki.md': {
     description:
-      'Where the root of your private certificate authority should live: in a cloud key or on two root cards. ritueel is in test and cannot do this yet.',
+      'Where the root of your private certificate authority should live: in a cloud key or on two root cards. ritueel is in test and cannot certify under it yet.',
     ...landing,
   },
   'sign-releases.md': {
     description:
-      'Keep the OpenPGP root of your releases safe, and sign with cosign and OpenPGP together. ritueel is in test and has no release yet.',
+      'Keep the OpenPGP root of your releases safe, and sign with cosign and OpenPGP together. ritueel is an early, unsigned pre-release.',
     ...landing,
   },
   'commits.md': {
     description:
-      'Sign git commits with a key on your card today, and keep your OpenPGP primary key safe. ritueel is a program in test, with no release yet.',
+      'Sign git commits with a key on your card today, and keep your OpenPGP primary key safe. ritueel is an early, unsigned pre-release.',
     ...landing,
   },
   'ssh.md': {
     description:
-      'Keep the keys behind your SSH logins safe: your own login key, and a break-glass SSH CA key. ritueel is in test and has no release yet.',
+      'Keep the keys behind your SSH logins safe: your own login key, and a break-glass SSH CA key. ritueel is an early, unsigned pre-release.',
     ...landing,
   },
   'logins.md': {

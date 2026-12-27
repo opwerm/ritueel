@@ -5,7 +5,7 @@ sidebar:
   order: 5
 ---
 
-*Partly built. This is version 1 of the files that a ceremony of [record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md) writes into a ceremony folder, under the rules of [record 0006](../decisions/0006-bundle-history-and-trust-files.md). The command `ritueel apply` writes them for the first `apply` of an x509 test root, for the adoption of a person's own key and for each later ceremony that adds subkeys to that key, run directly or from a saved plan ([the command](/reference/cli/#built-so-far)), and the command `ritueel check history` reads them. The command `close` writes a closing record for a stopped adoption whose run left no root file and no trust set, and for a stopped ceremony that adds subkeys ([the closing record](/reference/ceremony-record/#the-record)). Every other ceremony and the trace area of the stick are not built. The code is [issue #9](https://github.com/truvity/ritueel/issues/9), in M2; it follows this page.*
+*Partly built. This is version 1 of the files that a ceremony of [record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md) writes into a ceremony folder, under the rules of [record 0006](../decisions/0006-bundle-history-and-trust-files.md). The command `ritueel apply` writes them for the ceremonies that are [built](/reference/cli/#built-so-far), such as a test root, the adoption of a person's own key, the keys on root cards and a company's root, run directly or from a saved plan, and `ritueel check history` reads them. The command `close` writes a closing record for a stopped ceremony ([the closing record](/reference/ceremony-record/#the-record)). The trace area of the stick is not built. From the first version, 0.1.0, on, these formats are [fixed](https://github.com/opwerm/ritueel/blob/main/GOVERNANCE.md#formats-fixed-by-the-first-version). The code is [issue #9](https://github.com/truvity/ritueel/issues/9), in M2; it follows this page.*
 
 A cite such as (0005 rule 12) names the rule that decides the statement. A statement marked Proposed is not decided and names its open issue. What is later is listed at the end.
 
@@ -25,15 +25,11 @@ Every ceremony leaves one **ceremony folder**, `history/<ceremony>/`, in the his
 
 The names of the six files are decided (0006 rule 37), and so is the path `history/<ceremony>/plan.json` (0006 rule 9).
 
-:::note[Proposed]
-The folder name `wanted/` is fixed with the code ([#8](https://github.com/truvity/ritueel/issues/8)). The copies keep the paths they have in the bundle, under `wanted/`.
-:::
+The folder of copies is named `wanted/`. The copies keep the paths they have in the bundle, under it.
 
 `<ceremony>` is the name of the ceremony folder: its time as `YYYYMMDDThhmmssZ` in UTC, a hyphen, and the command, for example `20261120T100000Z-apply`. The time is the plan's `ceremony_time`, or for a closing record, which has no plan, the time it is written. The time is part of the identity of the name (0006 rule 31).
 
-:::note[Proposed]
-The name of an `apply` has no suffix. Two ceremonies of one second meet on one name, and the second one stops, because a folder that exists is never replaced (0006 rule 42). A closing record has the first eight characters of the digest of the attempt it closes. This is fixed with the code ([#8](https://github.com/truvity/ritueel/issues/8)).
-:::
+The name of an `apply` has no suffix. Two ceremonies of one second meet on one name, and the second one stops, because a folder that exists is never replaced (0006 rule 42). A closing record has the first eight characters of the digest of the attempt it closes.
 
 Two commands leave a ceremony folder: `apply`, with the plan, and `close`, with a closing record (0005 rules 10 and 13). The folder of a closing record is `<time>-close-<8 characters of the attempt digest>`, where `<time>` is the time part of the name of the closed ceremony, so that an attempt can be closed once only; the time of the close is in `finished_at` and `confirmation.at`. It holds two files, `transcript.txt` and `record.json`: it has no plan, no attempt and no journal. `join` leaves none: it adds the ceremony folders of another copy as they are (0006 rules 35 and 36).
 
@@ -43,7 +39,7 @@ Two commands leave a ceremony folder: `apply`, with the plan, and `close`, with 
 For every other `revoke`, whether it leaves a ceremony folder, a ceremony record and a printed end of the history is not decided ([#141](https://github.com/truvity/ritueel/issues/141)); it reads no plan. If it leaves no ceremony record, no ceremony record lists the trust set that it writes, and [the hash chain](/reference/ceremony-record/#the-hash-chain) check for such a trust set would report it.
 :::
 
-The adoption of a card leaves a ceremony record ([record 0003](../decisions/0003-root-cards.md), rule 15), and so does [the set-up of its Admin PIN](#the-plan-of-a-card-set-up). The set-up is built; the adoption of a card is not.
+The adoption of a card leaves a ceremony record ([record 0003](../decisions/0003-root-cards.md), rule 15), and so does [the set-up of its Admin PIN](#the-plan-of-a-card-set-up). Both are built, the adoption for a root card.
 
 ## The order of writes
 
@@ -96,7 +92,7 @@ The plan fixes every byte to be signed in advance: the root keys, each key's fin
 | `command` | `apply`. |
 | `arguments` | An object with every argument that changes what is signed: the cards named with `--with` and, when a person names a card other than the card of the year, the reason given (0007 rule 16), and the names allowed by `--allow-missing` (0007 rule 19). What is wanted is in the wanted files, not in the arguments. Flags that change only how ritueel runs (`--plan-only`, `--confirm`, `--output`, `--passphrase-fd`) are not in it. The flag names are on [the commands page](/reference/cli/#commands). |
 | `made_at` | When the plan was written. |
-| `ritueel` | The copy of ritueel that made the plan: `{ "version", "os_arch", "sha256" }`. That the plan records the digest of the ritueel binary that made it, and that the run uses that version, is decided (0005 rules 32 and 35); the member name and its members are proposed. See the note below the table. |
+| `ritueel` | The copy of ritueel that made the plan: `{ "version", "os_arch", "sha256" }`. That the plan records the digest of the ritueel binary that made it, and that the run uses that version, is decided (0005 rules 32 and 35). See the text below the table. |
 | `ceremony_time` | The time every signature carries and every validity starts from. Drawn once, here (0005 rule 7). |
 | `wanted` | A list of `{ "path", "sha256" }`: every wanted file the plan used, `ritueel.yaml` included, in path order. The digest is over the stored bytes (0005 rule 6). `wanted/` holds exact copies (0005 rule 7; 0006 rules 7 and 8). |
 | `inputs` | A list of `{ "path", "sha256" }`: every other file the plan was made from, the request files among them, in path order. |
@@ -114,11 +110,9 @@ The plan fixes every byte to be signed in advance: the root keys, each key's fin
 
 `check history` reads the plan to check its digest and to link an unfinished ceremony. Today it requires only `version`, `ceremony`, `command` (`apply`) and `trust_sequence`. The list grows when the writer of the plan is built, as for [the ceremony record](/reference/ceremony-record/#the-record).
 
-:::note[Proposed]
-The member `ritueel` holds the version of the program that made the plan, its system and architecture as `os_arch`, and the SHA-256 of that copy. The run uses that version, and ritueel refuses to run the plan with another one. This is what lets the offline system keep several versions on the [USB stick](/reference/bundle/#on-the-stick). The names are a proposal, awaiting the maintainer's word.
-:::
+The member `ritueel` holds the version of the program that made the plan, its system and architecture as `os_arch`, and the SHA-256 of that copy. The run uses that version, and ritueel refuses to run the plan with another one. This is what would let an offline system, which is not built, keep several versions on the [USB stick](/reference/bundle/#on-the-stick).
 
-That the plan lists the wanted files it used by digest, what it applies and what it leaves out with the reason is decided (0005 rule 7). The names of the three members, and of the members inside `applies` and `leaves_out` (an object and a change; a reason as text), are Proposed ([#8](https://github.com/truvity/ritueel/issues/8)).
+That the plan lists the wanted files it used by digest, what it applies and what it leaves out with the reason is decided (0005 rule 7). The members are `wanted`, `applies` (each an object and a change) and `leaves_out` (each an object and a reason as text).
 
 The plan of an adoption of a person's own key ([the plan of an adoption](/reference/personal-openpgp/#the-plan-of-an-adoption)) has `version`, `ceremony`, `command`, `made_at`, `ritueel`, `ceremony_time`, `wanted`, `applies`, `leaves_out`, `root`, `signatures` and `trust_sequence`, and one more member, `adoption`: the public facts of the key, each user ID with its action (`keep`, `add` or `retire`), the subkeys, the counts of what stays and of what is left out, the reasons of the key revocations, and the names of the files a run writes. It has `last_record_sha256` only in a bundle that holds a closing record: the closing record that ends the history, which the record of the adoption then follows. The first plan of a bundle has none. It has no `arguments`, `inputs`, `base_sequence`, `births` or `touches`, because an adoption makes no key and signs with a key file; its `trust_sequence` is 1. The plan holds public facts only. Of the exported file it holds the SHA-256 and nothing else. Each of its `signatures` has a `tbs_sha256`. The `subject` of a signature on a user ID is the label, a slash and `user-id-` with the place of the user ID in `adoption.user_ids`, from 1.
 
@@ -134,16 +128,14 @@ The plan of a later ceremony in which a card makes a key has these differences (
 - `touches` is the number of births with `touch` `on` or `cached`; it is absent when that is 0.
 - `signatures` begins with a `subkey-back-signature` for each birth, before those of an extension. It has `derived` true, no `key`, no `not_after` and no `tbs_sha256`. The `subkey-binding` of such a subkey has `derived` true and no `tbs_sha256`.
 
-:::note[Proposed]
-The change word `bind-subkey` and the member `bindings` with its members are proposed ([#18](https://github.com/truvity/ritueel/issues/18)), and are built as proposed. The plan has no member `requests` yet; the [ceremony record](/reference/ceremony-record/#the-requests) of such a ceremony has one.
-:::
+A plan that adds subkeys uses the change word `bind-subkey` and the member `bindings`. The plan has no member `requests`; the [ceremony record](/reference/ceremony-record/#the-requests) of such a ceremony has one.
 
 Each member of `signatures`:
 
 | Member | Meaning |
 |---|---|
 | `n` | Its place in the order, from 1. |
-| `kind` | `intermediate-certificate`, `subkey-binding`, `subkey-revocation` (the revocation of a subkey of a lost card), `subkey-back-signature` (by a key that the ceremony makes, one for each primary that accepts it; the name is proposed), `root-certificate`, `primary-self-signature` (also each self-signature of a user ID and the direct-key signature of an adopted key), `primary-revocation` (at the birth of an OpenPGP primary, and again by `apply` for the reasons in the wanted root file; one for each reason, with a `reason` member: 0007 rules 21 and 23), `user-id-revocation` (the revocation of a user ID that an adoption retires, with a `reason` member: record 0008, rule 16), `root-removal` (the removal authorisation, at the birth of a root key: 0007 rule 22), `cross-certificate` and `openpgp-vouch` (when a key is added: 0007 rule 7), `root-list`, and from M4 `crl` and `ssh-ca-key-list`. |
+| `kind` | `intermediate-certificate`, `subkey-binding`, `subkey-revocation` (the revocation of a subkey of a lost card), `subkey-back-signature` (by a key that the ceremony makes, one for each primary that accepts it), `root-certificate`, `primary-self-signature` (also each self-signature of a user ID and the direct-key signature of an adopted key), `primary-revocation` (at the birth of an OpenPGP primary, and again by `apply` for the reasons in the wanted root file; one for each reason, with a `reason` member: 0007 rules 21 and 23), `user-id-revocation` (the revocation of a user ID that an adoption retires, with a `reason` member: record 0008, rule 16), `root-removal` (the removal authorisation, at the birth of a root key: 0007 rule 22), `cross-certificate` and `openpgp-vouch` (when a key is added: 0007 rule 7), `root-list`, and from M4 `crl` and `ssh-ca-key-list`. |
 | `key` | The fingerprint of the signing key: the root key's X.509 key or its OpenPGP primary. |
 | `subject` | What is signed for: the request's stem, or the root key's label for its own certificate, self-signature, revocation, CRL, root list and SSH CA key list. |
 | `reason` | For `primary-revocation`: `compromised`, `superseded`, `retired` or `no-reason` (0007 rules 21 and 23). For `user-id-revocation`: `no-longer-valid`. |
@@ -191,10 +183,6 @@ The **plan digest** is the SHA-256 of the bytes of the plan file, shown as 64 lo
 `ritueel apply PLAN` executes a plan made earlier (it asks for the first eight characters of the digest; `--confirm DIGEST` is the flag for scripts: 0005 rule 13). **A plan is bound to the state it was made against:** ritueel refuses it with the reason code `plan-stale` (exit code 3) when the newest trust sequence is no longer `base_sequence`, the end of the history is no longer `last_record_sha256`, or any file of `inputs` has another digest. A plan is also stale when a record was written after it was made, a closing record too. The stick carries no wanted files (0005 rule 30), so on a stick only the end of the history and the trust sequence can be compared. A confirmation never replaces a touch.
 
 A saved plan is refused with exit code 3, before anything is written, for these reasons. `plan-stale` is the one above. `plan-version` is a plan that another copy of ritueel made: the version, the system and architecture, or the digest of the program that runs is not the one in the member `ritueel` of the plan. `plan-used` is a plan whose folder already holds an attempt or a ceremony record, so the plan was started or run, and ritueel does not run it again. `clock-behind` is a clock that shows a time before the plan's `ceremony_time`, because every signature would carry a time that has not come. A saved plan of an adoption is also refused as `plan-too-old` (more than 24 hours old), `plan-differs` (the plan is not the one that the exported file and the wanted files give), `wanted-changed` (a wanted file is not the copy that the plan lists), `expiry-passed` and `export-changed` (the exported file is not the one that the plan was made from) ([running a plan](/reference/personal-openpgp/#running-a-plan)). A saved plan that adds subkeys is refused as `plan-too-old`, `plan-differs` and `wanted-changed` in the same way ([adding a subkey](/reference/personal-openpgp/#adding-a-subkey-made-elsewhere)).
-
-:::note[Proposed]
-The reasons `plan-version`, `plan-used` and `clock-behind` are proposed, and are built as proposed.
-:::
 
 :::note[Proposed]
 What `apply PLAN` does when a wanted file changed after the plan was made, and an age limit of a plan, are not decided ([#142](https://github.com/truvity/ritueel/issues/142)). A flag `--only` that a script must pass to confirm is not decided either ([#143](https://github.com/truvity/ritueel/issues/143)). None of the three is a rule.
@@ -336,11 +324,7 @@ A label may have two lines, one for each purpose: its X.509 key (`x509-root`) an
 
 A ceremony that signs also creates `signatures.jsonl`, with the attempt and before the first signature (0005 rule 10). The `kind` of a line is one of the kinds of the plan; the lines of an adoption are `primary-self-signature`, `user-id-revocation` and `primary-revocation`, and those of a ceremony that adds subkeys are `subkey-binding`, after `primary-self-signature` when it extends the key. When a card makes a key, a `subkey-back-signature` line by the new key comes first. On the stick it is made from the trace area in the same way, and a record of each signature, written before it is made, stays in the area (0005 rules 38 and 39). After each signature is made, and before the next begins, ritueel appends one line (0005 rule 10). The journal holds no secret. `close` prints it with the birth journal.
 
-The journal and its lines are built in `internal/ceremony/files` and `internal/ceremony`, with the members that the note below proposes: `at`, `n`, `kind`, `key` and `signature_sha256`, all required and none added, so a line holds a digest of the signature and not the signature.
-
-:::note[Proposed]
-The members of a line of `signatures.jsonl` are fixed with the code ([#8](https://github.com/truvity/ritueel/issues/8)). The proposal: `{ "at", "n", "kind", "key", "signature_sha256" }`, where `n` is the place in the plan's `signatures`. Whether a line holds the signature itself is open. A line is whole when it ends with a newline. A last line without its newline does not parse and counts as not written, but it may mean that a key or a signature exists; so may a missing line, when the run stopped between making it and writing the line.
-:::
+A line is `{ "at", "n", "kind", "key", "signature_sha256" }`, all required and none added. `n` is the place in the plan's `signatures`, and the line holds a digest of the signature, not the signature. The file has no `version` member: the plan and the attempt of the same folder carry it. A line is whole when it ends with a newline. A last line without its newline does not parse and counts as not written, but it may mean that a key or a signature exists; so may a missing line, when the run stopped between making it and writing the line.
 
 ## The record
 
@@ -358,7 +342,7 @@ The ceremony record is the file `record.json`, written last in its ceremony fold
 | `overlap_until` | Only for a birth of main keys: the day the overlap of the two keys ends, as in the plan. | No |
 | `slot_map_version` | For a root key on a card: the version of the slot map ([record 0003](../decisions/0003-root-cards.md), rule 4). Absent for a key file or a cloud key. | No |
 | `confirmation` | `{ "by", "at" }`: `typed` or `flag`, and when (0005 rule 9). | No. `at` is not required; when it is there it is checked. |
-| `ran_on` | Proposed. Where the ceremony ran: `workstation` or `offline-system`. Every ceremony record says it (0005 rule 3); the name and the two values are proposed. Whether a second-device check was declared, and what was compared, is open ([#30](https://github.com/truvity/ritueel/issues/30)). Built as proposed: `apply` writes `workstation`, and `offline-system` is not written yet. | No |
+| `ran_on` | Where the ceremony ran. Every ceremony record says it (0005 rule 3). `apply` writes `workstation`. The value `offline-system` is not built, nothing writes it, and it is not fixed. Whether a second-device check was declared, and what was compared, is open ([#30](https://github.com/truvity/ritueel/issues/30)). | No |
 | `limit_shown` | The first `apply` and an adoption: true, because each prints the [accepted limit](../decisions/0005-a-ceremony-and-where-it-runs.md) (0005 rule 20). | No |
 | `requests` | One for each subkey that the ceremony bound, in the order of `applied`, [below](/reference/ceremony-record/#the-requests). Only in a completed `apply` that binds subkeys, or that renews with an outside requester ([a renewal](/reference/ceremony-record/#a-renewal), not built). A record that was written before this member was built has none. | No. When the member is there, `check history` checks its shape, and the two files of each request ([the hash chain](/reference/ceremony-record/#the-hash-chain)). |
 | `wanted` | The plan's list of wanted files, by digest (0006 rule 8). | Yes for `apply`, and the list is not empty. |
@@ -385,11 +369,11 @@ The last column lists the members that `check history` requires today. It requir
 
 `check history` holds the folder of the closed ceremony to these members. A changed journal is `file-digest`, a removed one is `file-missing`, and one added where the member says `absent` is `file-unlisted`. A record with one of the two members and not the other is `record-invalid`. As with every newest record, only the end of the history that `close` printed shows a change of the newest closing record itself, until a later record names it.
 
-A closing record written before these members holds neither. It stays valid, its journals are not checked, and `check history` says nothing about that. An earlier build of ritueel refuses a record that has them, as `record-invalid` with an unknown member. The record version stays `1`, because nothing is released yet.
+A closing record written before these members holds neither. It stays valid, its journals are not checked, and `check history` says nothing about that. An earlier build of ritueel refuses a record that has them, as `record-invalid` with an unknown member. The record version stays `1`, because these members came before the first version.
 
 The record names the digest of the attempt and of each journal that its ceremony wrote, in the same way as `transcript_sha256`, and `check history` checks each against its file when the record has the member. This is decided. When the writer of the record is built, a completed `apply` record names the attempt in `attempt_sha256` and each journal that its ceremony wrote in `births_sha256` or `signatures_sha256`, and a completed `apply` record that has such a file in its ceremony folder and leaves its member out is `record-invalid`. Until then, a record that leaves a member out leaves that file without a digest: a journal that no record names is not checked by `check history`, and neither is a journal added beside a record that names only some of them. The three members are only in a record of a completed `apply`. A declined record has no attempt and no journals, because no attempt is written and nothing is signed or born, and a closing record has no journals of its own. A record that is not a completed `apply` and holds one of the three members is `record-invalid`.
 
-That the ceremony record lists the wanted files and the artifacts by digest is decided (0006 rule 8; 0005 rule 7). The names of the three members are Proposed ([#8](https://github.com/truvity/ritueel/issues/8)). A key's state (active, retired or revoked: 0007 rule 3) is read from the ceremony records and the newest root list; no member holds it. The member `roots_target` is not in version 1: the number of keys wanted is the number in the wanted root file (0007 rule 6).
+That the ceremony record lists the wanted files and the artifacts by digest is decided (0006 rule 8; 0005 rule 7). A key's state (active, retired or revoked: 0007 rule 3) is read from the ceremony records and the newest root list; no member holds it. The member `roots_target` is not in version 1: the number of keys wanted is the number in the wanted root file (0007 rule 6).
 
 The record of an adoption of a person's own key has `command` `apply` and `outcome` `completed`, and the members of any `apply` record, among them `applied` (the change `adopt`), `left_out`, `wanted`, `confirmation`, `limit_shown`, `attempt_sha256` and `signatures_sha256`. `births_sha256` is the digest of an empty journal, because no key is born. Its `root` is `{ "label", "store", "openpgp", "copyable" }` with the store `software` and `copyable` true, and has no X.509 member and no `test`. Its `trust_sequence` is 1. Each member of `signatures` has the `signature_sha256` of the signature that was made. Its `artifacts` are three files: `roots/<label>/root.json`, and `<fingerprint>.pgp` and `<fingerprint>.asc` in `trust/1-<8 characters>/`. Its `revocations` has one entry for each reason, `{ "label", "reason", "sha256" }`, with the same digests as `root.json`. The key file and the revocation files are in no record, and the exported file is named nowhere.
 
@@ -512,7 +496,7 @@ A record that decides a field of the ceremony record is named here. A list of fi
 | 0003 rule 4 | The version of the slot map. | `slot_map_version` |
 | 0003 rule 9 | The serial of a card, never the name of another bundle. | `evidence`, fixed with the key stores |
 | 0004 rule 8 | The key ARN and the digest of the key policy of a cloud key. The role session of the ceremony role is also in the ceremony record. | `evidence`; the member for the role session is fixed with the cloud store ([#12](https://github.com/truvity/ritueel/issues/12)) |
-| 0005 rule 3 | Where the ceremony ran. | `ran_on` (proposed) |
+| 0005 rule 3 | Where the ceremony ran. | `ran_on` |
 | 0005 rule 20 | That the accepted limit was shown. | `limit_shown` |
 | 0005 rule 26 | That a root is a test root (TEST ONLY). | `root.test` |
 | 0007 rule 20 | That the holder reviewed the advisories. | `advisory_review` |
@@ -522,6 +506,7 @@ A record that decides a field of the ceremony record is named here. A list of fi
 ## Versions and compatibility
 
 - The plan, the attempt and the ceremony record each carry `version`. This page is version `1` of all three. The journals and the copies of the wanted files carry none.
+- From the first version, 0.1.0, on, these formats are [fixed](https://github.com/opwerm/ritueel/blob/main/GOVERNANCE.md#formats-fixed-by-the-first-version): what a released version wrote stays readable.
 - A change to a member or a rule of any of the three is a new version of that file. Adding a member is a change too, because a reader refuses an unknown member.
 - **Ceremony records are never rewritten**, because a rewritten ceremony record breaks the chain. So a release of ritueel reads every ceremony record version that any earlier release wrote, and a reader that meets a version it does not know refuses it and names it, rather than skipping it.
 - A plan or an attempt is read only by the release that wrote it, or a later one; a release refuses a plan of a version it does not write.
