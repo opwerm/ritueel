@@ -25,6 +25,9 @@ func (p *PlanOut) Words() []string {
 	if p == nil || p.Name == "" || p.SHA256 == "" {
 		return nil
 	}
+	if p.Renews() {
+		return p.renewalWords()
+	}
 	if p.Adoption != nil {
 		return p.adoptionWords()
 	}

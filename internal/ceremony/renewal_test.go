@@ -10,7 +10,7 @@ import (
 	"ritueel.id/ritueel/internal/cli"
 )
 
-// The format of a renewal is read, and no command makes, runs or closes one.
+// The format of a renewal is read, and no command runs or closes one.
 func TestAPlanOfARenewalIsNeitherRunNorClosed(t *testing.T) {
 	w := suNew(t)
 	w.now = w.now.Add(time.Hour)
