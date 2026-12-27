@@ -170,13 +170,18 @@ func (p mainKeyPrompts) PIN(ctx context.Context, card, serial string) ([]byte, e
 }
 
 func (p mainKeyPrompts) Deletes(ctx context.Context, doomed []ceremony.MainKeyHalfBorn) ([]byte, error) {
+	return p.src.BirthDelete(ctx, birthOldKeys(doomed))
+}
+
+// birthOldKeys are the keys of a stopped birth as the question for their delete shows them.
+func birthOldKeys(doomed []ceremony.MainKeyHalfBorn) []prompt.BirthOldKey {
 	keys := make([]prompt.BirthOldKey, len(doomed))
 	for i, k := range doomed {
 		keys[i] = prompt.BirthOldKey{Label: jsonset.EscapeExact(k.Label), Card: jsonset.EscapeExact(k.Card), Serial: jsonset.EscapeExact(k.Serial),
 			Slot: jsonset.EscapeExact(k.Slot), PublicKeySHA256: jsonset.EscapeExact(k.PublicKeySHA256), Recorded: k.Recorded,
 			Ceremony: jsonset.EscapeExact(k.Ceremony)}
 	}
-	return p.src.BirthDelete(ctx, keys)
+	return keys
 }
 
 func (p mainKeyPrompts) Fingerprints(ctx context.Context, shown []ceremony.MainKeyShown) ([]byte, error) {

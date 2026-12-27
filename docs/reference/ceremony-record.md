@@ -228,9 +228,11 @@ The first bundle [answers a request](/reference/cards/#a-pair-shared-by-bundles)
 
 ## The plan of the birth of a company's root
 
-Two keys of a company's root are born on two root cards, one label on each ([record 0003](../decisions/0003-root-cards.md), rules 3 and 31). **Not built yet:** `apply` writes the requests for card secrets and the plan, and does not run the birth. A released program refuses all of it.
+Two keys of a company's root are born on two root cards, one label on each ([record 0003](../decisions/0003-root-cards.md), rules 3 and 31). **Built, and switched off in releases:** a released program refuses all of it, until the birth was rehearsed on real cards. The steps are in [A company's root on two cards](../guides/company-root-on-two-cards.md).
 
-- Only the first birth is planned: every record of the history closes a stopped birth. The trust set takes the next number under `trust/`.
+- The command of a birth is `apply --revocation-dir DIR` at a terminal, or `apply PLAN` with the same flag. It takes `--confirm`, and none of `--key-dir`, `--card-port`, `--passphrase-fd` and `--import`. One or two cards are connected; with one, the run asks for the swaps.
+- Only the first birth is planned: every earlier record of the history closes a stopped birth. The trust set takes the next number under `trust/`.
+- After the completed birth, `apply` and `apply --plan-only` say `nothing to apply`, while the wanted files name the same company, keys and cards. Other wanted files are refused.
 - A [closed birth](#closing-a-stopped-birth-of-a-companys-root) may have left keys on the cards. The plan deletes them first.
 - The plan has `births` (the keys of the second label first), `signatures`, `touches` and `trust_sequence`, and no `root`.
 - In a signature `key` and `subject` are the label; the root list has the subject `root-list`. The attempt names no `root`.
@@ -441,6 +443,22 @@ Exit code 1 means that the bundle was not checked: a file could not be read, a l
 A trust set that a stopped ceremony left stays unlisted after `close` writes its closing record, unless the closing record lists it: the closing record names the attempt, and names the trust set only when it lists its files. For a stopped ceremony that adds subkeys to an adopted key, `close` lists the two files of the trust set that stands, with their digests, in the `artifacts` of its closing record. The set is then closed: it is not trust, no later ceremony builds on it, and its number is never used again. Before it lists the set, `close` holds it to the plan and the journal, and a set that a run of that plan could not have written is refused (`set-stands`), with nothing written. A stopped adoption whose root file or trust set stands is refused with the same reason. When a closing record lists the set, `check history` reads it like any other set that a record lists: it looks in it for files that no record lists, and the anchor of its root list is the end that the plan of the closed ceremony names (see `anchor-unknown`). A trust set that a closed, stopped ceremony left and that no closing record lists is `trust-set-unlisted`.
 
 A stopped birth of main keys is closed in the same way, and only a test reaches it today. Its run writes the files one by one, so `close` lists each finished file that stands under `roots/` and in the trust set, which may be a part of a set. A file that the plan could not have written is refused (`set-stands`). `check history` holds each listed file to its digest and does not judge the set as a set of a key. A temporary name in such a set is a notice. A folder of that trust number with no finished file is a notice too, because no record can list it. The closing record holds no list of keys: the transcript of the close says which keys exist or may exist.
+
+A completed birth of a company's root, built and switched off, is held to what it names. Each of these is `record-invalid` on its record, or on the closing record of a birth:
+
+- the closing record says it closes a company's birth, and the attempt or the plan it names is not one;
+- the record lists the `root.json` of a company's key, and `applied` does not say `make-company-key`;
+- the plan is not that of the birth of these two labels, or `trust_sequence` is not that of the plan;
+- a `root.json` cannot be read, is not of a company's key of its label, or names another card or row than the plan;
+- the two `root.json` files name one card, or one key is named by two labels;
+- a revocation or removal authorisation is missing, or differs from the one that its `root.json` names;
+- the signatures are not those of a birth;
+- the sealed files are not one for each of the two cards;
+- the journal of births cannot be read, names a key twice, or does not hold exactly the lines of the plan, deletes included;
+- the recovery files, `recovery-pair.json` and the attestation of a recovery key do not name the key of the journal;
+- the root list does not hold the sequence of the plan, or the pins and fingerprints of the two keys and no other.
+
+Revocation material in the bundle is `file-unlisted`. In the trust set of a closed birth, a file that a birth does not write is `record-invalid`. So is a set of another number than the closed plan names.
 
 The next birth after a stopped one deletes first. Its plan has a step `delete-half-born-key` on each card, and `half_born` names the stopped ceremony, the label and the public key digest when it was read. The person confirms all deletes before the first one, with the word `delete`. A key that the stopped birth did not read cannot be told from a finished key of another bundle, or of a newer copy of this one. For each such key, in the order shown, the person adds one space and the first 8 characters of its public key SHA-256. A key that a completed ceremony names is never deleted. Each delete gets a line of `births.jsonl` with the purpose `half-born-deleted`. Its `label` is the new key of that slot, and its digest is that of the deleted key. A completed birth settles only the slots of its keys. A key in another slot, or on another card, is still listed for a later birth.
 

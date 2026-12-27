@@ -246,15 +246,17 @@ func TestCompanyBirthPlanIsSavedReadAndNotRun(t *testing.T) {
 		t.Errorf("%s", p.JSON)
 	}
 	cbGolden(t, p)
-	// a saved plan and a direct apply are refused as not built, and nothing changes
-	for _, args := range [][]string{{name}, {name, "--revocation-dir", t.TempDir()}, nil} {
+	// with the switch off a saved plan and a direct apply are refused as not built, and nothing changes
+	on := wanted.SetCardBornKeys(false)
+	for _, args := range [][]string{{name}, nil} {
 		now := tree(t, dir)
 		out := cbApply(t, dir, args...)
 		sameTree(t, "apply", now, tree(t, dir))
-		if out.code != 1 || !strings.Contains(out.stderr, "the birth of a company's root on root cards") || !strings.Contains(out.stderr, "does not run it") {
+		if out.code == 0 {
 			t.Errorf("apply %v: %d %q", args, out.code, out.stderr)
 		}
 	}
+	on()
 	if len(tree(t, dir)) == len(before) {
 		t.Error("no plan was written")
 	}

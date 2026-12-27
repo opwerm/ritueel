@@ -35,6 +35,7 @@ func main() {
 		CardPorts:        usbreader.List,
 		CardOpener:       usbreader.Open,
 		ManagementOpener: usbreader.OpenManagement,
+		Term:             os.Getenv("TERM"),
 	}
 	os.Exit(int(cli.Run(context.Background(), os.Args[1:], env)))
 }

@@ -1,0 +1,126 @@
+---
+title: A company's root on two cards
+description: Make the root of a company on two root cards, check it, keep its files and papers, and know what to do when a run stops or a card is lost.
+sidebar:
+  order: 9.6
+---
+
+*Built, and switched off in releases: no release has this yet. It stays off until it was rehearsed on real cards. A run of the tests walks every step on simulated cards.*
+
+At the end a company has two root keys, `A` and `B`, each on its own card. Each has an X.509 root certificate, an OpenPGP primary key and, with recovery keys, a backup recovery key. One root list names both. You also have revocation files outside the bundle and two paper copies of each recovery key. The formats are in [Ceremony records](../reference/ceremony-record.md#the-plan-of-the-birth-of-a-companys-root).
+
+Read the whole page before you start. A run that stops is not resumed.
+
+## What to have ready
+
+- **Two root cards.** A third is not needed. Each has a PIN that you set ([Prepare a root card](prepare-a-root-card.md)) and is adopted in your personal bundle. The company uses another row of the same cards. The one-time password application (OTP) is off.
+- The personal bundle that adopted both cards, committed, and the passphrase of each card's sealed file in it.
+- A Linux computer and a terminal that has an alternate screen. `TERM` is not `dumb`, and standard error is not redirected. `apply` keeps its memory out of swap: see [protection of secrets](/reference/cli/#protection-of-secrets).
+- One card reader, or two. With two cards plugged in there is no swap.
+- **Paper and a pen:** two sheets for each recovery key, and about 10 minutes for each key.
+- **Two places for the cards**, apart from each other. One card and one paper copy of each key go to each.
+- **Two other places for the revocation files**, not with a card: for example a password manager and a USB stick that is kept elsewhere.
+- **An empty folder outside the bundle, on a USB stick.** Call it `REV`. It must not be inside the bundle or its repository.
+- New passphrases, written down apart from the bundle.
+
+`DIR` is the company bundle. `PERSON` is the personal bundle. Run one command at a time.
+
+## Steps
+
+1. **Make the bundle.** Run `ritueel new DIR`. In `DIR/ritueel.yaml`, write the company's `name` and `release_address`: both are signed into the keys. Add:
+
+   ```yaml
+   root_keys:
+     - {label: A, card: root-a}
+     - {label: B, card: root-b}
+   backup_recovery: true
+   ```
+
+   Write `want/cards/root-a.yaml`, and `root-b.yaml` for the other card:
+
+   ```yaml
+   version: 1
+   serial: "12345678"
+   kind: root
+   applications: [piv]
+   other_rows: [2]
+   ```
+
+   `serial` is the card's own. `other_rows` names the rows of the card that the personal bundle holds. Commit the bundle. Result: the wanted files say which keys, on which cards.
+2. **Ask for the card secrets.** Run `ritueel --dir DIR apply`. It needs no card. Result: a folder `requests/card-secrets-CARD/` for each card.
+3. **Answer each request.** Copy one request folder by hand into `PERSON/requests/`. Run `ritueel --dir PERSON apply`. Type the digest characters, the passphrase of that card's sealed file, and a new hand-over passphrase twice. Copy the answer file back into the same folder of `DIR`. Do the same for the other card: one run answers one request. Result: each folder of `DIR` holds a request and an answer.
+4. **Read the plan.** Run `ritueel --dir DIR apply --plan-only`. Read every line, above all the name and the address. Result: it lists what to have ready, the order of the cards, the signatures, the touches and the files.
+5. **Run the birth.** Plug in both root cards, or one. Run `ritueel --dir DIR apply --revocation-dir REV`. Follow the order below. Result: the keys are on the cards, and the last words say what to do next.
+
+## What the screen asks, in order
+
+Nothing that you type at a question is shown, but for the lines of a paper.
+
+1. The first eight characters of the plan digest.
+2. The hand-over passphrase of the answer for `root-a`, then for `root-b`.
+3. A new passphrase for the sealed file of `root-a` in this bundle, twice, then for `root-b`. It is not a hand-over passphrase.
+4. The PIN of `root-a`. With one reader, swap to `root-b` and press Enter. The PIN of `root-b`.
+5. After a stopped birth only: the word `delete` for the keys that it left.
+6. **The papers**, one key after the other, on a screen of their own. Press Enter and the paper is shown. Write its head and its eight lines on both sheets. Press Enter: it is not shown again. Then type the eight lines of the first sheet, and of the second. Type `new` to throw a paper away and get another.
+7. The keys are made, those of `B` first, then those of `A`. Touch the card each time it blinks.
+8. The fingerprints of every new key. Compare them with what the screen showed above, and type `yes`. Nothing is signed before that.
+9. The signatures of `A`, then those of `B`. Touch each time.
+
+With one reader there are three swaps, and the screen names the card each time.
+
+## The touches
+
+| Card | With recovery keys | Of them for signatures |
+|---|---|---|
+| `root-a` | 13 | 5 |
+| `root-b` | 14 | 6, the root list last |
+
+Without recovery keys there are 21 touches in all. The run numbers each touch.
+
+## Check that it worked
+
+- `ritueel --dir DIR check history` has no finding.
+- `ritueel --dir DIR apply --plan-only` says `nothing to apply`.
+- The run printed the fingerprint, the pin and the certificate end of each key, and when the root list expires. Write them down.
+- `ritueel status` is for a personal bundle. Use `check history` here.
+
+The run publishes nothing.
+
+## What to do at once
+
+1. `REV` on its stick is the first copy of the revocation files. Make a second one in the other place. Check both copies with `sha256sum` against the lines that the run printed. Do not open them with `gpg --import`: that marks a key as revoked in your own keyring.
+2. Take one card and one paper copy of each key to each of the two places. Keep `REV` and its copy away from both.
+3. Delete the two `.age` answer files in `DIR/requests/`.
+4. Commit the bundle and back it up.
+
+## What to keep, and where
+
+| Thing | Where | Why |
+|---|---|---|
+| The two cards | one in each place | One loss must not take both keys. |
+| Paper copies of the recovery keys | one of each key in each place | A recovery key is its card **and** its paper. No attestation covers the paper half. |
+| Revocation files and removal authorisations | two copies, apart from the cards and the bundle | They end a key. Whoever has one can end a key, but cannot sign with it. |
+| Card PINs and sealed passphrases | written down, apart from the bundle and the cards | Without them a card cannot be used. |
+| The bundle | its git repository and a backup | It holds the certificates, the sealed files and the history. |
+
+## When it stops
+
+A birth is never resumed. Do not publish anything from a run that stopped.
+
+1. Destroy the sheets of that run, if a paper was shown. They open nothing.
+2. Unplug the cards. If the run left an attempt, run `ritueel --dir DIR close NAME --reason "<why>"`. The error and `apply --plan-only` name it. Commit.
+3. Run `ritueel --dir DIR apply --plan-only`, then `apply` again with a new empty folder. The same answers serve. The plan names the keys that the stopped run left on the cards, and deletes them when you type `delete`.
+
+A wrong PIN, a wrong PUK or a wrong management key spends a try of the card. Check what you type before you run again.
+
+## When a card is lost afterwards
+
+- **Its recovery key is gone with it.** The other key's recovery key stays.
+- **Its key is ended with its files.** Fetch the revocation file and the removal authorisation of that label from one of your two copies. If the files and the card or its PIN are both lost, that key cannot be revoked. Nor can it leave the root list without its own signature.
+- `ritueel` has **no command** for a company's revocation, replacement or yearly renewal yet. Read [A lost root card](lost-root-card.md) before you act.
+
+## Sources
+
+- The steps: the end-to-end tests of the command on simulated cards, [record 0003](../decisions/0003-root-cards.md) and [record 0007](../decisions/0007-changing-and-losing-a-root.md).
+
+Checked against the repository: 2026-12-27.

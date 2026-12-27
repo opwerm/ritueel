@@ -311,7 +311,7 @@ func Run(ctx context.Context, in RunIn) (*Done, error) {
 		if in.Writer == nil || in.Writer.FS == nil {
 			return nil, errors.New("ceremony: there is no bundle to read")
 		}
-		// The program gives no prompts and refuses before it comes here; only tests run the birth.
+		// With the switch off the program refuses before it comes here.
 		if wanted.CardBornKeys() && !isNilValue(in.Company.Prompts) {
 			return r.runCompany()
 		}
@@ -411,7 +411,7 @@ const (
 	kindCardAnswer
 	// kindMainKeys is the birth of new main keys on root cards, which is not run yet.
 	kindMainKeys
-	// kindCompany is the birth of a company's root on root cards, which the program does not run yet.
+	// kindCompany is the birth of a company's root on root cards, behind the switch [wanted.CardBornKeys].
 	kindCompany
 )
 
