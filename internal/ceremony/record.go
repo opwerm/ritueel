@@ -11,6 +11,7 @@ import (
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/jsonset"
+	"ritueel.id/ritueel/internal/keystore/port"
 )
 
 // The words of the member ran_on of a record: where the ceremony ran (record 0005, rule 3; the
@@ -571,6 +572,13 @@ func (r *recordReader) births(p *files.Plan, lines [][]byte) error {
 			births = append(births, map[string]any{"label": k.Label, "purpose": mainKeyPurpose, "store": files.StorePIV, "place": k.Serial + "/" + k.Slot})
 		}
 	}
+	// the plan of a company's birth names its births in births, and its journal holds lines of its own beside them
+	if b := p.CompanyBirth; b != nil {
+		var err error
+		if lines, err = r.companyLines(b, lines); err != nil {
+			return err
+		}
+	}
 	if len(lines) != len(births) {
 		return r.mismatch("births.jsonl holds %d lines and the plan lists %d births", len(lines), len(births))
 	}
@@ -703,6 +711,9 @@ func (r *recordReader) signatures(p *files.Plan, lines [][]byte) ([]any, error) 
 		m := maps.Clone(planned)
 		if label, byLabel := files.SignerLabel(planned); byLabel {
 			// The record keeps the label, as the plan has it: the fingerprint is in the journal and in root.json.
+			if p.CompanyBirth != nil && len(l.Key) != companyKeyDigits(l.Kind) {
+				return nil, r.mismatch("signature %d: the key of the journal is not the pin of the X.509 key or the fingerprint of the OpenPGP key that its kind asks", i+1)
+			}
 			if err := r.labelKey(i+1, label, l.Kind, l.Key); err != nil {
 				return nil, err
 			}
@@ -735,7 +746,7 @@ func (r *recordReader) labelKey(n int, label, kind, key string) error {
 	if r.labelKeys == nil {
 		r.labelKeys = make(map[labelledKey]string)
 	}
-	x509Kind := kind == kindRootCertificate || kind == kindRootRemoval || kind == kindRootList
+	x509Kind := isX509Kind(kind)
 	this := labelledKey{label: label, x509: x509Kind && len(key) == x509Digits}
 	for other, k := range r.labelKeys {
 		if (other == this) != (k == key) {
@@ -744,6 +755,53 @@ func (r *recordReader) labelKey(n int, label, kind, key string) error {
 	}
 	r.labelKeys[this] = key
 	return nil
+}
+
+// isX509Kind reports whether a signature of the kind is made by an X.509 key.
+func isX509Kind(kind string) bool {
+	return kind == kindRootCertificate || kind == kindRootRemoval || kind == kindRootList
+}
+
+// companyKeyDigits is the length of the key of a company's signature of the kind in the journal: a pin or a fingerprint.
+func companyKeyDigits(kind string) int {
+	if isX509Kind(kind) {
+		return x509Digits
+	}
+	return 40
+}
+
+// companyLines takes out of the journal of a company's birth the lines of the deletes, held to the plan, and after the
+// line of each backup recovery key the line that says that this key was proven, which must be there. It returns the
+// other lines, which are those of the births of the plan.
+func (r *recordReader) companyLines(b *files.CompanyBirthPlan, lines [][]byte) ([][]byte, error) {
+	var targets []slotTarget
+	for _, k := range b.Keys {
+		for _, h := range companyHalfBorn(k) {
+			targets = append(targets, h.target)
+		}
+	}
+	lines, err := r.deleteLines(targets, lines)
+	if err != nil {
+		return nil, err
+	}
+	var born [][]byte
+	for i := 0; i < len(lines); i++ {
+		born = append(born, lines[i])
+		key, err := files.ReadBirthLine(lines[i])
+		if err != nil || key.Purpose != port.PurposeBackupRecovery {
+			continue // the reader of the births judges it
+		}
+		var proven *files.BirthLine
+		if i+1 < len(lines) {
+			proven, err = files.ReadBirthLine(lines[i+1])
+		}
+		if proven == nil || err != nil || proven.Purpose != files.PurposeRecoveryProven || proven.Label != key.Label ||
+			proven.Store != key.Store || proven.Place != key.Place || proven.PublicKeySHA256 != key.PublicKeySHA256 {
+			return nil, r.mismatch("births.jsonl does not say after the line of the recovery key of %s that this key was proven", key.Label)
+		}
+		i++
+	}
+	return born, nil
 }
 
 // labelledKeys holds the keys of the journal of each label whose root.json is among the artifacts, keys that this

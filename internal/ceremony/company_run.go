@@ -1,0 +1,871 @@
+package ceremony
+
+import (
+	"bytes"
+	"context"
+	"crypto"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"math/big"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"ritueel.id/ritueel/internal/canonjson"
+	"ritueel.id/ritueel/internal/ceremony/files"
+	"ritueel.id/ritueel/internal/fsx"
+	"ritueel.id/ritueel/internal/handoff/evidence/attest"
+	"ritueel.id/ritueel/internal/history"
+	"ritueel.id/ritueel/internal/jsonset"
+	"ritueel.id/ritueel/internal/jws"
+	"ritueel.id/ritueel/internal/keystore/port"
+	"ritueel.id/ritueel/internal/personalstate"
+	"ritueel.id/ritueel/internal/rootcard"
+	"ritueel.id/ritueel/internal/rootlist"
+	"ritueel.id/ritueel/internal/smartcard/openpgpapp"
+	"ritueel.id/ritueel/internal/trustset"
+)
+
+// This file is the run of the birth of a company's root on two root cards. Up to the attempt it reads, asks and proves; from the attempt on it
+// seals, makes the keys, signs, and writes the files outside the bundle first, then the bundle and the record. company_stop.go holds the words of a
+// stop. All of it is behind the switch [wanted.CardBornKeys].
+
+// StepCompanySign is the step of the signatures of a company's birth.
+const StepCompanySign = "sign"
+
+// CompanyPrompts is what the run of a company's birth asks a person at a terminal.
+type CompanyPrompts interface {
+	CompanyPrepPrompts
+	CompanyKeysPrompts
+	// Deletes is as [MainKeyPrompts.Deletes].
+	Deletes(ctx context.Context, keys []MainKeyHalfBorn) ([]byte, error)
+}
+
+// CompanyRunIn is what the run of a company's birth takes from outside the bundle.
+type CompanyRunIn struct {
+	// Prompts and Management are required. Management, Open, Sign and Birth are as in [CompanyPrepIn].
+	Prompts    CompanyPrompts
+	Management func(ctx context.Context, serial openpgpapp.Serial) (ManagementSession, error)
+	Open       func(ctx context.Context, serial uint32, row int) (RootCard, error)
+	Sign       func(ctx context.Context, serial uint32, row int) (MainKeySignCard, error)
+	Birth      func(ctx context.Context, serial uint32, row int, purpose string) (CompanyBirthCard, error)
+	// SignKey opens a card for the signatures of the key of one purpose; nil is package rootcard on the USB devices of the machine.
+	SignKey func(ctx context.Context, serial uint32, row int, purpose string) (MainKeySignCard, error)
+	// RevocationDir is the folder for the files that never go into the bundle. It is required, exists, and lies outside the bundle and its work tree.
+	RevocationDir string
+}
+
+// companyOutsideName is the name of a file of a company's birth that stays outside the bundle.
+var companyOutsideName = regexp.MustCompile(`(?i)^([0-9a-f]{40}\.(compromised|superseded|retired|no-reason)\.asc|[0-9a-f]{64}\.removal\.jws)$`)
+
+// companyRun is one run of a company's birth: what it holds and what it knows it did.
+type companyRun struct {
+	*run
+	input   CompanyRunIn
+	birth   *files.CompanyBirthPlan
+	prep    *companyPrep
+	outside outsideFolder
+
+	doomed *CompanyDoomed
+	keys   *CompanyKeysMade
+	made   *CompanyMade
+	// bundle are the files of the bundle that were written, and roots what the result says of the keys.
+	bundle []CompanyFile
+	roots  []RootInfo
+	// sign is the card that is open for signatures, and signing the index of the card that signed last, or -1.
+	sign    MainKeySignCard
+	signing int
+	// current is the signature that was asked for and has no line yet.
+	current *CompanySignature
+	// lines are the lines of the journal of signatures, and signed their digests, by label, kind and reason.
+	lines  [][]byte
+	signed map[[3]string]string
+
+	// attempt and record are notWritten, writeTried or written.
+	attempt, record          int
+	bundleTried, scriptTried bool
+}
+
+// runCompany is apply of the plan of a company's birth. Every fault from the attempt on is a [*StoppedError].
+func (r *run) runCompany() (*Done, error) {
+	s := &companyRun{run: r, signing: -1}
+	defer s.release()
+	if err := s.prepare(); err != nil {
+		return nil, err
+	}
+	return s.attemptAndBear()
+}
+
+// release wipes every secret and closes what is open.
+func (s *companyRun) release() {
+	s.endSigning()
+	if s.prep != nil {
+		s.prep.release()
+	}
+	s.outside.close()
+}
+
+// prepare is the run up to the attempt.
+func (s *companyRun) prepare() error {
+	if err := s.beginKind(kindCompany); err != nil {
+		return err
+	}
+	s.birth, s.input = s.plan.CompanyBirth, s.in.Company
+	if isNilValue(s.input.Prompts) || s.input.Management == nil || len(s.birth.Keys) != 2 {
+		return ownf("the input of the run of a company's birth is not whole; nothing was written")
+	}
+	if err := s.judge(); err != nil {
+		return err
+	}
+	if s.in.Saved {
+		if err := checkVersion(s.in.Env, s.plan); err != nil {
+			return err
+		}
+	}
+	// the creation time of the keys and every end come from the ceremony time, so the plan has an age
+	if err := s.checkChangeClock(); err != nil {
+		return err
+	}
+	folder, err := NewFolder(s.in.Writer, s.plan.Name)
+	if err != nil {
+		return err
+	}
+	s.folder = folder
+	if s.in.Saved {
+		if s.copies, err = folder.Adopt(s.plan.JSON); err != nil {
+			return fmt.Errorf("the plan folder is not the folder that the plan describes, and nothing was written: %w", err)
+		}
+	} else {
+		s.copies = slices.Clone(s.in.Wanted)
+	}
+	// each key has two revocation files and one removal authorisation
+	s.outside = outsideFolder{name: companyOutsideName, files: 3 * len(s.birth.Keys)}
+	if err := s.outside.open(s.input.RevocationDir, s.in.BundleDir); err != nil {
+		return err
+	}
+	if err := s.show(); err != nil {
+		return err
+	}
+	s.limitShown = false // the words of a birth hold no accepted limit
+	if err := s.confirm(); err != nil {
+		return err
+	}
+	now, err := s.in.Env.now()
+	if err != nil {
+		return err
+	}
+	s.confirmed = timeText(now)
+	if err := s.proveCards(); err != nil {
+		return err
+	}
+	if s.doomed, err = s.confirmDeletes(); err != nil {
+		return err
+	}
+	if err := s.checkConsole(); err != nil {
+		return err
+	}
+	if err := s.checkChangeClock(); err != nil {
+		return err
+	}
+	if err := s.judge(); err != nil {
+		return err
+	}
+	if err := s.writeFolder(); err != nil {
+		return err
+	}
+	// the state once more, immediately before the attempt
+	if err := s.judge(); err != nil {
+		return s.planned(err)
+	}
+	// time has passed since the folder was tried
+	return s.planned(s.outside.probe())
+}
+
+// judge judges the state of the bundle: the history holds, no attempt is open, the plan is what the bundle asks for now and the folder of a
+// saved plan was not used.
+func (s *companyRun) judge() error {
+	fsys := s.in.Writer.FS
+	insp, err := inspect(s.ctx, fsys)
+	if err != nil {
+		return err
+	}
+	if err := refuseWhileOpen(insp.State); err != nil {
+		return err
+	}
+	if err := checkCompanyStale(s.ctx, fsys, s.in.Env, s.plan); err != nil {
+		return err
+	}
+	if s.in.Saved {
+		if err := refuseUsedPlan(fsys, s.plan.Name); err != nil {
+			return err
+		}
+	}
+	s.recordsBefore = insp.State.Records
+	return nil
+}
+
+// proveCards opens both answers, proves both cards and asks for the delete of half-born keys. It changes nothing.
+func (s *companyRun) proveCards() error {
+	in := s.input
+	prep, err := newCompanyPrep(s.run, CompanyPrepIn{Prompts: in.Prompts, Management: in.Management, Open: in.Open, Sign: in.Sign, Birth: in.Birth})
+	if err != nil {
+		return err
+	}
+	s.prep = prep
+	if err := prep.openAnswers(); err != nil {
+		return err
+	}
+	for i := range s.birth.Keys {
+		if err := prep.prepareCard(i); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// confirmDeletes asks for the delete of the half-born keys of the plan, or returns nil for a plan without one.
+func (s *companyRun) confirmDeletes() (*CompanyDoomed, error) {
+	if !slices.ContainsFunc(s.birth.Keys, func(k files.CompanyKeyPlan) bool { return k.HalfBorn != nil }) {
+		return nil, nil
+	}
+	fsys := s.in.Writer.FS
+	insp, err := inspect(s.ctx, fsys)
+	if err != nil {
+		return nil, err
+	}
+	named, digests, err := personalstate.NamedKeys(fsys, insp.State)
+	if err != nil {
+		return nil, factsError(err)
+	}
+	return s.prep.confirmCompanyDeletes(named, digests, s.input.Prompts)
+}
+
+// attemptAndBear is the run from the attempt on.
+func (s *companyRun) attemptAndBear() (*Done, error) {
+	now, err := s.in.Env.now()
+	if err == nil {
+		err = s.ctx.Err()
+	}
+	if err != nil {
+		return nil, s.stopCompany(StepAttempt, err)
+	}
+	s.started = timeText(now)
+	trace, err := s.folder.Start(files.Attempt{Version: files.FormatVersion, Ceremony: s.plan.Name, PlanSHA256: s.plan.SHA256, StartedAt: s.started})
+	if err != nil {
+		if errors.Is(err, ErrAttemptExists) {
+			return nil, &RefusedError{
+				Reasons: []string{ReasonPlanUsed},
+				Msg: fmt.Sprintf("history/%s holds an attempt already, so another run of this plan was first; this run wrote no attempt and changed no card; look at the folder and at ritueel check history",
+					jsonset.EscapeExact(s.plan.Name)),
+			}
+		}
+		s.attempt = writeTried
+		return nil, s.stopCompany(StepAttempt, err)
+	}
+	s.attempt = written
+	if err := s.lookAgainSetup(); err != nil {
+		return nil, s.stopCompany(StepLookAgain, err)
+	}
+	if _, step, err := s.prep.sealCards(); err != nil {
+		return nil, s.stopCompany(step, err)
+	}
+	if step, err := s.makeAndSign(trace); err != nil {
+		return nil, s.stopCompany(step, err)
+	}
+	// The revocations exist in memory only, so their files come before anything else can fail, and before a line is
+	// printed: a closed pipe ends the process at a print.
+	if err := s.outside.write(s.outsideFiles()); err != nil {
+		return nil, s.stopCompany(StepRevocationFiles, err)
+	}
+	s.console.Err("wrote: the revocation files and the removal authorisations, into the folder outside the bundle")
+	if err := s.closeCompanyJournals(); err != nil {
+		return nil, s.stopCompany(StepJournals, err)
+	}
+	bundle, record, err := s.bundleFiles()
+	if err == nil {
+		err = s.writeBundle(bundle)
+	}
+	if err != nil {
+		return nil, s.stopCompany(StepArtifacts, err)
+	}
+	// the digests go into the transcript, so the record holds them too
+	s.printOutsideDigests()
+	tb, err := s.console.Transcript()
+	if err == nil {
+		err = s.ctx.Err()
+	}
+	if err == nil {
+		s.scriptTried = true
+		err = s.folder.WriteTranscript(tb)
+	}
+	if err != nil {
+		return nil, s.stopCompany(StepTranscript, err)
+	}
+	// No line is printed from here to the write of the record.
+	if err := s.lookBeforeRecord(); err != nil {
+		return nil, s.stopCompany(StepLookAgain, err)
+	}
+	rb, err := s.writeRecord(record)
+	if err != nil {
+		return nil, s.stopCompany(StepRecord, err)
+	}
+	done, err := s.checkCompanyBirth(rb)
+	if err != nil {
+		return nil, s.stopCompany(StepCheck, err)
+	}
+	return done, nil
+}
+
+// stands is the look at the context and at the console before a PIN, a touch or a write.
+func (s *companyRun) stands(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if _, err := s.console.Transcript(); err != nil {
+		return ownErr(err, "a line could not be shown")
+	}
+	return nil
+}
+
+// makeAndSign makes the keys on both cards and the signatures with them. After an error step says where it was.
+func (s *companyRun) makeAndSign(trace Trace) (string, error) {
+	keys, err := s.prep.makeCompanyKeys(CompanyKeysIn{AttemptWritten: true, Env: s.in.Env, Trace: trace, Prompts: s.input.Prompts, Doomed: s.doomed,
+		About: func(MainKeyAct) error { return s.stands(s.ctx) }})
+	s.keys = keys
+	if err != nil {
+		step := StepCompanyInput
+		var stop *CompanyKeysStopError
+		if errors.As(err, &stop) {
+			step, err = stop.Step, stop.Err
+		}
+		return step, err
+	}
+	serials := map[string]*big.Int{}
+	for _, k := range s.birth.Keys {
+		n, ok := new(big.Int).SetString(k.CertificateSerial, 16)
+		if !ok {
+			return StepCompanySign, ownf("the serial of the certificate %s of the plan is not a number", jsonset.EscapeExact(k.Label))
+		}
+		serials[k.Label] = n
+	}
+	s.signed = map[[3]string]string{}
+	// [MakeCompany] says only which key was not opened, so the reason is kept here for the words of the stop
+	var unopened error
+	made, err := MakeCompany(s.ctx, CompanyMakeIn{
+		Name: s.birth.Name, Address: s.birth.ReleaseAddress, Test: s.birth.Test, Time: s.plan.Time,
+		Sequence: *s.plan.Plan.TrustSequence, LastRecordSHA256: s.plan.Plan.LastRecordSHA256,
+		Labels: companyLabels(s.birth), Serials: serials, Attested: keys.Attested(), Recovery: keys.Recovery(),
+		Signer: func(ctx context.Context, key CompanyKey) (crypto.Signer, error) {
+			signer, err := s.signer(ctx, key)
+			unopened = err
+			return signer, err
+		},
+		Before: func(x CompanySignature) error {
+			if err := s.stands(s.ctx); err != nil {
+				return err
+			}
+			s.current = &x
+			return nil
+		},
+		After: func(x CompanySignature, sha string) error { return s.signatureLine(trace, x, sha) },
+	})
+	s.endSigning()
+	if unopened != nil {
+		err = unopened
+	}
+	if err != nil {
+		return StepCompanySign, err
+	}
+	s.made = made
+	if err := s.checkSigned(s.ctx, s.signing); err != nil {
+		return StepCompanySign, err
+	}
+	return "", nil
+}
+
+// outsideFiles are the files that stay outside the bundle, or none before the signatures are all made.
+func (s *companyRun) outsideFiles() []MainKeyFile {
+	if s.made == nil {
+		return nil
+	}
+	out := make([]MainKeyFile, len(s.made.Outside))
+	for i, f := range s.made.Outside {
+		out[i] = MainKeyFile(f)
+	}
+	return out
+}
+
+// key is the key of a purpose of a label that the run made and accepted, or nil.
+func (s *companyRun) key(label, purpose string) *CompanyKeyMade {
+	if s.keys == nil {
+		return nil
+	}
+	at := slices.IndexFunc(s.keys.Keys, func(k CompanyKeyMade) bool { return k.Label == label && k.Purpose == purpose && k.Checked })
+	if at < 0 {
+		return nil
+	}
+	return &s.keys.Keys[at]
+}
+
+// endSigning closes the card that is open for signatures.
+func (s *companyRun) endSigning() {
+	if s.sign != nil {
+		_ = guardCard(s.sign.Close)
+		s.sign = nil
+	}
+}
+
+// checkSigned holds the card of the key i, after its signatures, to the snapshot: the born keys are in their slots and every other slot is as it was.
+func (s *companyRun) checkSigned(ctx context.Context, i int) error {
+	k := s.birth.Keys[i]
+	if _, err := s.prep.bringCard(ctx, i, ""); err != nil {
+		return err
+	}
+	st, err := s.prep.lookAt(i, port.PurposeX509Root)
+	if err != nil {
+		return err
+	}
+	var except []string
+	for _, h := range companyHalfBorn(k) {
+		except = append(except, h.target.Slot)
+	}
+	for _, m := range s.keys.Keys {
+		if m.Serial != k.Serial {
+			continue
+		}
+		except = append(except, m.Slot)
+		at := slices.IndexFunc(st.Slots, func(x rootcard.SlotState) bool { return x.Slot == m.Slot })
+		if at < 0 || !bytes.Equal(st.Slots[at].SPKI, m.SPKI) {
+			return ownf("slot %s of the root card %s, serial %s, does not hold the key that was made in it",
+				jsonset.EscapeExact(m.Slot), jsonset.EscapeExact(k.Card), jsonset.EscapeExact(k.Serial))
+		}
+	}
+	if slot := changedSlot(s.prep.proofs[i].state.Slots, st.Slots, except); slot != "" {
+		return ownf("slot %s of the root card %s, serial %s, changed during the signatures",
+			jsonset.EscapeExact(slot), jsonset.EscapeExact(k.Card), jsonset.EscapeExact(k.Serial))
+	}
+	return nil
+}
+
+// signer is [CompanyMakeIn.Signer]: the card of the label is brought, opened for the key and given its PIN once.
+func (s *companyRun) signer(ctx context.Context, key CompanyKey) (crypto.Signer, error) {
+	i := slices.IndexFunc(s.birth.Keys, func(k files.CompanyKeyPlan) bool { return k.Label == key.Label })
+	made := s.key(key.Label, key.Purpose)
+	if i < 0 || made == nil {
+		return nil, ownf("there is no made key %s of the label %s", jsonset.EscapeExact(key.Purpose), jsonset.EscapeExact(key.Label))
+	}
+	s.endSigning()
+	if s.signing >= 0 && s.signing != i {
+		if err := s.checkSigned(ctx, s.signing); err != nil {
+			return nil, err
+		}
+	}
+	if _, err := s.prep.bringCard(ctx, i, ""); err != nil {
+		return nil, err
+	}
+	s.signing = i
+	k := s.birth.Keys[i]
+	name := jsonset.EscapeExact(k.Card)
+	_, serial, err := serialOfCompanyCard(k, "")
+	if err != nil {
+		return nil, err
+	}
+	open := s.input.SignKey
+	if open == nil {
+		open = func(ctx context.Context, serial uint32, row int, purpose string) (MainKeySignCard, error) {
+			c, err := rootcard.Open(ctx, rootcard.Options{Serial: serial, Row: row, Purpose: purpose, Job: rootcard.JobSign})
+			if err != nil {
+				return nil, err // not c: a nil *Card in an interface is not nil
+			}
+			return c, nil
+		}
+	}
+	if err := s.stands(ctx); err != nil {
+		return nil, err
+	}
+	var card MainKeySignCard
+	if err := guardCard(func() (e error) { card, e = open(ctx, serial, int(k.Row), key.Purpose); return e }); err != nil {
+		return nil, ownErr(err, "the root card %s, serial %s, did not open for its signatures: %s", name, jsonset.EscapeExact(k.Serial), causeText(err))
+	}
+	if isNilValue(card) {
+		return nil, ownf("the root card %s did not open for its signatures", name)
+	}
+	s.sign = card
+	if err := s.stands(ctx); err != nil {
+		return nil, err
+	}
+	if err := guardCard(func() error { return card.Unlock(ctx, s.prep.proofs[i].pin) }); err != nil {
+		var refusal *rootcard.Error
+		spent := ""
+		if errors.As(err, &refusal) && refusal.TryMayBeSpent {
+			spent = ", and a try of the PIN may have been used"
+		}
+		return nil, ownErr(err, "the root card %s did not take its PIN%s: %s", name, spent, causeText(err))
+	}
+	var signer crypto.Signer
+	err = guardCard(func() (e error) {
+		signer, e = card.Signer(ctx, made.SPKI, func() { s.sayTouch(k) })
+		return e
+	})
+	if err != nil {
+		return nil, ownErr(err, "the root card %s gave no signer for its %s: %s", name, companyKind(key.Purpose), causeText(err))
+	}
+	return signer, nil
+}
+
+// sayTouch says which card waits for the touch of a signature, what for, and the number of the touch.
+func (s *companyRun) sayTouch(k files.CompanyKeyPlan) {
+	s.keys.Touches++
+	what := "for a signature"
+	if x := s.current; x != nil {
+		kind := jsonset.EscapeExact(x.Kind)
+		// the two revocations of a key differ only by their reason
+		if x.Reason != "" {
+			kind += " (" + jsonset.EscapeExact(x.Reason) + ")"
+		}
+		what = fmt.Sprintf("for signature %d: %s by the key %s", x.N, kind, jsonset.EscapeExact(x.Label))
+	}
+	s.console.Err("touch %d of %d: touch the card %s, serial %s, when it blinks, %s", s.keys.Touches, s.keys.TouchesInAll,
+		jsonset.EscapeExact(k.Card), jsonset.EscapeExact(k.Serial), what)
+}
+
+// signatureLine writes the line of a signature that was made.
+func (s *companyRun) signatureLine(trace Trace, x CompanySignature, sha string) error {
+	made := s.key(x.Label, x.Purpose)
+	at, err := s.in.Env.now()
+	if err != nil {
+		return err
+	}
+	if made == nil {
+		return ownf("signature %d is of no made key", x.N)
+	}
+	key := made.Pin
+	if x.Purpose == port.PurposeOpenPGPPrimary {
+		key = made.Fingerprint
+	}
+	raw, err := (&files.SignatureLine{At: timeText(at), N: int64(x.N), Kind: x.Kind, Key: key, SignatureSHA256: sha}).Canonical()
+	if err == nil {
+		err = trace.Signatures().Append(raw)
+	}
+	if err != nil {
+		return ownErr(err, "the line of signature %d was not written: %v", x.N, err)
+	}
+	s.lines = append(s.lines, raw)
+	s.signed[[3]string{x.Label, x.Kind, x.Reason}] = sha
+	s.current = nil
+	return nil
+}
+
+// closeCompanyJournals closes the two journals and holds what reads back to the lines that were written.
+func (s *companyRun) closeCompanyJournals() error {
+	if err := s.stands(s.ctx); err != nil {
+		return err
+	}
+	if err := s.folder.End(); err != nil {
+		return err
+	}
+	for _, j := range []struct {
+		name string
+		want [][]byte
+	}{{files.BirthsFile, s.keys.Births.Lines}, {files.SignaturesFile, s.lines}} {
+		lines, partial, err := fsx.ReadJournal(s.in.Writer.FS, historyDir+"/"+s.plan.Name+"/"+j.name)
+		if err != nil {
+			return err
+		}
+		if len(partial) != 0 || !slices.EqualFunc(lines, j.want, bytes.Equal) {
+			return ownf("%s is not what was written", j.name)
+		}
+	}
+	return nil
+}
+
+// companyArtifacts is what the record says of the files of a birth.
+type companyArtifacts struct {
+	revocations []files.RevocationEntry
+	roots       []RootInfo
+}
+
+// bundleFiles puts together the files of the bundle, in path order, so that roots/ comes before trust/: what the signing made, and the root.json and
+// the attestation files of each label. Each root.json is held to the list of files, and the signatures of the certificates, the removal
+// authorisations and the root list to the journal.
+func (s *companyRun) bundleFiles() ([]CompanyFile, companyArtifacts, error) {
+	var out companyArtifacts
+	bundle := slices.Clone(s.made.Files)
+	var roots []*files.RootJSON
+	for _, k := range s.birth.Keys {
+		x, p, r := s.key(k.Label, port.PurposeX509Root), s.key(k.Label, port.PurposeOpenPGPPrimary), s.key(k.Label, port.PurposeBackupRecovery)
+		if x == nil || p == nil {
+			return nil, out, ownf("the keys of the label %s are not whole", jsonset.EscapeExact(k.Label))
+		}
+		removal := s.outsideData(x.Pin + ".removal.jws")
+		if removal == nil {
+			return nil, out, ownf("there is no removal authorisation of the key %s", jsonset.EscapeExact(k.Label))
+		}
+		_, serial, err := serialOfCompanyCard(k, "")
+		if err != nil {
+			return nil, out, err
+		}
+		revoke := map[string]string{}
+		for _, reason := range companyReasons {
+			sha := s.signed[[3]string{k.Label, kindPrimaryRevocation, reason}]
+			revoke[reason] = sha
+			out.revocations = append(out.revocations, files.RevocationEntry{Label: k.Label, Reason: reason, SHA256: sha})
+		}
+		out.revocations = append(out.revocations, files.RevocationEntry{Label: k.Label, Reason: files.ReasonRootRemoval, SHA256: digestHex(removal)})
+		root := &files.RootJSON{Version: files.FormatVersion, Label: k.Label, Store: files.StorePIV, Test: s.birth.Test, CreatedAt: timeText(s.plan.Time),
+			X509SPKISHA256: x.Pin, OpenPGPFingerprint: p.Fingerprint, OpenPGPCreated: timeText(s.plan.Time), Revocations: revoke,
+			RemovalSHA256: digestHex(removal), StoreRef: &files.StoreRef{Serial: strconv.FormatUint(uint64(serial), 10), Row: k.Row}}
+		data, err := root.Canonical()
+		if err != nil {
+			return nil, out, ownErr(err, "the root.json of %s was not made", jsonset.EscapeExact(k.Label))
+		}
+		roots = append(roots, root)
+		out.roots = append(out.roots, RootInfo{Label: k.Label, Store: files.StorePIV, Test: s.birth.Test, X509SPKISHA256: x.Pin,
+			NotAfter: s.birth.Ends, OpenPGPFingerprint: p.Fingerprint})
+		bundle = append(bundle, CompanyFile{Path: rootsDir + "/" + k.Label + "/" + files.RootJSONFile, Data: data})
+		keys := []*CompanyKeyMade{x, p}
+		if r != nil {
+			keys = append(keys, r)
+		}
+		attestation, err := s.attestationFiles(root, keys)
+		if err != nil {
+			return nil, out, err
+		}
+		bundle = append(bundle, attestation...)
+	}
+	slices.SortFunc(bundle, func(a, b CompanyFile) int { return strings.Compare(a.Path, b.Path) })
+	var refs []files.FileRef
+	for _, f := range bundle {
+		refs = append(refs, files.FileRef{Path: f.Path, SHA256: files.Digest(f.Data)})
+	}
+	for _, root := range roots {
+		if err := files.CheckCompanyArtifacts(root, refs); err != nil {
+			return nil, out, ownErr(err, "the files of the birth are not whole")
+		}
+	}
+	if err := s.checkDigests(bundle); err != nil {
+		return nil, out, err
+	}
+	return bundle, out, nil
+}
+
+// outsideData is the file of the name that stays outside the bundle, or nil.
+func (s *companyRun) outsideData(name string) []byte {
+	for _, f := range s.made.Outside {
+		if f.Path == name {
+			return f.Data
+		}
+	}
+	return nil
+}
+
+// attestationFiles are the certificates of the slots of the keys of one label, that of the card, and result.json.
+func (s *companyRun) attestationFiles(root *files.RootJSON, keys []*CompanyKeyMade) ([]CompanyFile, error) {
+	paths := files.CompanyAttestationPaths(root, len(keys) == 3)
+	if len(paths) != len(keys)+2 {
+		return nil, ownf("the attestation files of the key %s have no paths", jsonset.EscapeExact(root.Label))
+	}
+	first := keys[0].Evidence
+	if first == nil {
+		return nil, ownf("the attestation of the key %s was not read", jsonset.EscapeExact(root.Label))
+	}
+	result := bornResult{Version: files.FormatVersion, Store: files.StorePIV, Serial: first.Serial, Firmware: first.Firmware,
+		FormFactor: first.Details[attest.DetailFormFactor], CheckedAt: timeText(s.plan.Time)}
+	result.AttestationBundle.Version = first.Details[attest.DetailBundleVersion]
+	result.AttestationBundle.SHA256 = first.Details[attest.DetailBundleSHA256]
+	certificate := func(der []byte) []byte { return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}) }
+	var out []CompanyFile
+	for n, k := range keys {
+		cert, err := x509.ParseCertificate(k.Attestation)
+		if err != nil {
+			return nil, ownErr(err, "the attestation of the key %s does not read", jsonset.EscapeExact(root.Label))
+		}
+		if spki, err := x509.MarshalPKIXPublicKey(cert.PublicKey); err != nil || digestHex(spki) != k.Pin || k.Evidence == nil ||
+			!bytes.Equal(k.Signer, keys[0].Signer) {
+			return nil, ownf("the attestation of the %s of the label %s is not of its key and its card", companyKind(k.Purpose), jsonset.EscapeExact(root.Label))
+		}
+		out = append(out, CompanyFile{Path: paths[n], Data: certificate(k.Attestation)})
+		result.Keys = append(result.Keys, bornResultKey{Purpose: k.Purpose, Row: root.StoreRef.Row, Slot: k.Slot, PublicKeySHA256: k.Pin,
+			PINPolicy: string(k.Evidence.PINPolicy), TouchPolicy: k.Evidence.TouchPolicy})
+	}
+	data, err := canonjson.Marshal(&result)
+	if err != nil {
+		return nil, ownErr(err, "result.json of the key %s was not made", jsonset.EscapeExact(root.Label))
+	}
+	return append(out, CompanyFile{Path: paths[len(keys)], Data: certificate(keys[0].Signer)}, CompanyFile{Path: paths[len(keys)+1], Data: data}), nil
+}
+
+// checkDigests holds the signatures that stand in the files to the digests of the journal: each root certificate, each removal authorisation and
+// the root list.
+func (s *companyRun) checkDigests(bundle []CompanyFile) error {
+	file := func(name string) []byte {
+		at := slices.IndexFunc(bundle, func(f CompanyFile) bool { return f.Path == s.made.SetDir+"/"+name })
+		if at < 0 {
+			return nil
+		}
+		return bundle[at].Data
+	}
+	certs := map[string][]byte{}
+	for rest := file(trustset.CABundleFile); ; {
+		var block *pem.Block
+		if block, rest = pem.Decode(rest); block == nil {
+			break
+		}
+		cert, err := x509.ParseCertificate(block.Bytes)
+		if err != nil {
+			return ownErr(err, "a certificate of the trust set does not read")
+		}
+		certs[digestHex(cert.RawSubjectPublicKeyInfo)] = cert.Signature
+	}
+	for _, k := range s.birth.Keys {
+		x := s.key(k.Label, port.PurposeX509Root)
+		if sig := certs[x.Pin]; sig == nil || digestHex(sig) != s.signed[[3]string{k.Label, kindRootCertificate, ""}] {
+			return ownf("the certificate of %s is not the one that the journal names", jsonset.EscapeExact(k.Label))
+		}
+		text := string(s.outsideData(x.Pin + ".removal.jws"))
+		sig, err := base64.RawURLEncoding.DecodeString(text[strings.LastIndexByte(text, '.')+1:])
+		if err != nil || digestHex(sig) != s.signed[[3]string{k.Label, kindRootRemoval, ""}] {
+			return ownf("the removal authorisation of %s is not the one that the journal names", jsonset.EscapeExact(k.Label))
+		}
+	}
+	list, err := jws.ParseGeneral(file(trustset.RootListJWSFile), rootlist.ListTyp)
+	if err != nil || len(list.Signatures) != 1 || digestHex(list.Signatures[0].Sig) != s.signed[[3]string{s.birth.Keys[1].Label, kindRootList, ""}] {
+		return ownf("the root list is not signed as the journal says")
+	}
+	return nil
+}
+
+// writeBundle writes the files of the bundle and reads each one back.
+func (s *companyRun) writeBundle(bundle []CompanyFile) error {
+	if err := s.stands(s.ctx); err != nil {
+		return err
+	}
+	s.console.Err("writes: the root.json and the attestation files of both keys, the recovery files, and the trust set %s", s.made.SetDir)
+	for _, f := range bundle {
+		if err := s.stands(s.ctx); err != nil {
+			return err
+		}
+		s.bundleTried = true
+		elems := strings.Split(f.Path, "/")
+		for i := 1; i < len(elems); i++ {
+			if err := s.ensureDir(strings.Join(elems[:i], "/")); err != nil {
+				return err
+			}
+		}
+		if err := s.in.Writer.WriteFile(f.Path, f.Data, fileMode); err != nil {
+			return err
+		}
+		if err := s.verify(f.Path, f.Data); err != nil {
+			return err
+		}
+	}
+	s.bundle = bundle
+	return nil
+}
+
+// printOutsideDigests prints the SHA-256 of each file outside the bundle, as sha256sum prints it.
+func (s *companyRun) printOutsideDigests() {
+	s.console.Err("the SHA-256 of each file in the folder outside the bundle, as sha256sum prints it:")
+	for _, f := range s.made.Outside {
+		s.console.Err("  %s  %s", digestHex(f.Data), f.Path)
+	}
+}
+
+// writeRecord writes the ceremony record, last.
+func (s *companyRun) writeRecord(a companyArtifacts) ([]byte, error) {
+	s.roots = a.roots
+	now, err := s.in.Env.now()
+	if err != nil {
+		return nil, err
+	}
+	var paths []string
+	for _, f := range s.bundle {
+		paths = append(paths, f.Path)
+	}
+	for _, f := range s.prep.sealed {
+		paths = append(paths, f.ref.Path)
+	}
+	s.record = writeTried
+	rb, err := s.folder.Record(RecordIn{
+		Command:          files.CommandApply,
+		Outcome:          files.OutcomeCompleted,
+		PrevRecordSHA256: s.plan.Plan.LastRecordSHA256,
+		StartedAt:        s.started,
+		FinishedAt:       timeText(now),
+		Confirmation:     &files.Confirmation{By: s.in.Confirm.by(), At: s.confirmed},
+		RanOn:            RanOnWorkstation,
+		LimitShown:       s.limitShown,
+		Artifacts:        paths,
+		Revocations:      a.revocations,
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.record = written
+	return rb, nil
+}
+
+// checkCompanyBirth reads the record again and runs the check of the history, which must be clean, one record longer and end at the new record.
+// Then it says what exists.
+func (s *companyRun) checkCompanyBirth(rb []byte) (*Done, error) {
+	fsys := s.in.Writer.FS
+	recPath := historyDir + "/" + s.plan.Name + "/" + files.RecordFile
+	disk, err := fsx.ReadFile(fsys, recPath)
+	if err != nil || !bytes.Equal(disk, rb) {
+		return nil, ownErr(err, "record.json on disk is not what was written")
+	}
+	rec, err := files.ReadRecord(disk)
+	if err != nil {
+		return nil, ownErr(err, "the record is refused by its reader")
+	}
+	rep, err := history.Check(context.WithoutCancel(s.ctx), fsys)
+	if err != nil {
+		return nil, ownErr(err, "the history check could not run on the bundle that was written")
+	}
+	if !rep.Clean() || rep.Records != s.recordsBefore+1 || len(rep.Ends) != 1 || rep.Ends[0] != files.Digest(rb) {
+		return nil, ownf("the ceremony wrote a bundle that its own check refuses: run ritueel check history")
+	}
+	done := &Done{
+		Ceremony:      s.plan.Name,
+		RecordPath:    recPath,
+		RecordSHA256:  files.Digest(disk),
+		Artifacts:     slices.Clone(rec.Artifacts),
+		TrustSequence: rec.TrustSequence,
+		TrustSet:      s.made.SetDir,
+		End:           rep.Ends[0],
+		Records:       rep.Records,
+		EndLine:       rep.EndLine(),
+		Roots:         s.roots,
+		NextSteps: []NextStep{
+			{Code: stepNextCommit, Text: "commit the bundle and back it up now"},
+			{Code: "copy-revocations", Text: "make a second copy of the revocation files and removal authorisations and compare the SHA-256 of both copies with the lines above (sha256sum)"},
+		},
+	}
+	s.summary(done, rep)
+	return done, nil
+}
+
+// summary says what exists now, what to do with the files outside the bundle and what comes next.
+func (s *companyRun) summary(done *Done, rep *history.Report) {
+	esc := jsonset.EscapeExact
+	for _, f := range rep.Notices() {
+		s.console.Err("check history notice: %s", f.Line())
+	}
+	s.console.Err("ceremony %s is recorded: %s, digest %s", done.Ceremony, done.RecordPath, done.RecordSHA256)
+	for _, r := range done.Roots {
+		s.console.Err("root key %s: fingerprint %s, pin %s; its certificate ends %s", esc(r.Label), r.OpenPGPFingerprint, r.X509SPKISHA256, r.NotAfter)
+	}
+	s.console.Err("the trust set is %s; its root list expires %s; nothing was published", done.TrustSet, timeText(addMonthsClamped(s.plan.Time, listExpiryMonths)))
+	s.printOutsideDigests()
+	s.console.Err("make a second copy of the folder outside the bundle now, and keep the two copies apart, and apart from the cards")
+	s.console.Err("check both copies with sha256sum against these lines, which transcript.txt of this ceremony holds too")
+	s.console.Err("do not read them with gpg --import: that marks a key as revoked in your own keyring")
+	s.console.Err("whoever has these files cannot sign with them, but can end a key or remove it from the list")
+	s.console.Err("delete the folder that this run wrote into after you copied it, and delete the two answer files with card secrets by hand")
+	s.console.Err("next: commit the bundle and back it up now")
+	s.console.Out("%s", done.EndLine)
+}

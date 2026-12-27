@@ -107,7 +107,7 @@ func (s *mainRun) standby() bool { return s.birth.Certifier != nil }
 
 // planned is a refusal of the second judgement and of what follows it before the attempt. In the direct form the plan
 // folder is written then, so the refusal says so, and not that nothing was written.
-func (s *mainRun) planned(err error) error {
+func (s *run) planned(err error) error {
 	if err == nil || s.in.Saved {
 		return err
 	}
