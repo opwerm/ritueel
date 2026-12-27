@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -107,6 +108,13 @@ func (w *cgW) caRun(who ceremony.CardAnswerPrompts) (*ceremony.PlanOut, *ceremon
 	if err != nil {
 		w.t.Fatalf("the plan: %v (applies %v, notes %v)", err, found.Applies, found.Notes)
 	}
+	w.caRide(who)
+	done, err := w.run(p, found)
+	return p, done, err
+}
+
+// caRide gives the next runs the person, and fails the test on any way to a card.
+func (w *cgW) caRide(who ceremony.CardAnswerPrompts) {
 	w.ride = func(in *ceremony.RunIn) {
 		in.CardAnswer = ceremony.CardAnswerIn{Prompts: who}
 		in.OpenCard = nil
@@ -115,8 +123,6 @@ func (w *cgW) caRun(who ceremony.CardAnswerPrompts) (*ceremony.PlanOut, *ceremon
 			return nil, errors.New("test: no card")
 		}}
 	}
-	done, err := w.run(p, found)
-	return p, done, err
 }
 
 // caTree is every file of the bundle with its content.
@@ -160,7 +166,8 @@ func TestCardAnswerOfAnAdoptedCardOpensOnTheOtherSide(t *testing.T) {
 	}
 	words := strings.Join(p.Words(), "\n")
 	for _, line := range []string{"the root card root-a, serial 101", "for the card file name their-card, generation 3", "writes " + caAnswer,
-		"no card is used", "the PUK and the management key", "only to the holder of the request", "do not commit"} {
+		"no card is used", "the PUK and the management key", "does not prove who made it", "only a request that you expect",
+		"only to the person who asked you", "SHA-256 digest " + files.Digest(w.read(caRequest)), "do not commit"} {
 		if !strings.Contains(words, line) {
 			t.Errorf("the words miss %q:\n%s", line, words)
 		}
@@ -184,9 +191,43 @@ func TestCardAnswerOfAnAdoptedCardOpensOnTheOtherSide(t *testing.T) {
 	raw, _ := hex.DecodeString(key)
 	w.suNoSecret(nil, rrPass, caHand, puk, key, string(raw))
 	w.clean("after the answer")
-	if found := w.suFind(); found.AnswersCardSecrets() {
-		t.Error("the answer is due again")
+	if !strings.Contains(string(p.JSON), files.Digest(w.read(caRequest))) {
+		t.Error("plan.json does not hold the digest of the request")
 	}
+	// a request that a record answered is said, with the way to a second answer
+	answered := func(when string) {
+		t.Helper()
+		found := w.suFind()
+		said := strings.Join(found.Notes, "\n")
+		for _, line := range []string{"requests/" + caName + " was answered by the ceremony history/" + p.Name, "raise admin_pin_generation", "delete the old answer"} {
+			if !strings.Contains(said, line) {
+				t.Errorf("%s: the notes miss %q:\n%s", when, line, said)
+			}
+		}
+		if found.AnswersCardSecrets() {
+			t.Errorf("%s: the answer is due again", when)
+		}
+	}
+	answered("after the answer")
+	// a new request beside the old answer: a record names that file
+	request := w.read(caRequest)
+	w.write(caRequest, strings.Replace(string(request), `"generation":3`, `"generation":4`, 1))
+	if string(w.read(caRequest)) == string(request) {
+		t.Fatal("the request was not changed")
+	}
+	old := "is the one that history/" + p.Name + " records for an earlier request: delete it, then run apply again"
+	if _, err := w.find(); err == nil || !strings.Contains(err.Error(), old) {
+		t.Errorf("an old answer beside a new request: %v", err)
+	}
+	kept := w.read(caAnswer)
+	if err := os.Remove(filepath.Join(w.dir(), caAnswer)); err != nil {
+		t.Fatal(err)
+	}
+	if !w.suFind().AnswersCardSecrets() {
+		t.Error("the new request is not answered")
+	}
+	w.write(caRequest, string(request))
+	w.write(caAnswer, string(kept))
 	if out := w.cli("", "status"); out.code != cli.ExitOK {
 		t.Errorf("status: %d %s", out.code, out.stderr)
 	}
@@ -195,9 +236,7 @@ func TestCardAnswerOfAnAdoptedCardOpensOnTheOtherSide(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.clean("after the delete")
-	if found := w.suFind(); found.AnswersCardSecrets() {
-		t.Error("a deleted answer is due again")
-	}
+	answered("after the delete")
 	w.write(caAnswer, "another file")
 	if _, err := w.find(); err == nil || !strings.Contains(err.Error(), "delete it, then run apply again") {
 		t.Errorf("a replaced answer: %v", err)
@@ -322,6 +361,7 @@ func TestCardAnswerRunStoppedAtEachWriteClosesAndRunsAgain(t *testing.T) {
 		}
 	}
 	stops := map[string]bool{}
+	copies := 0 // the cuts that left a sealed copy under a temporary name
 	for _, at := range cuts {
 		w := caNew(t)
 		w.caAsk("101")
@@ -341,12 +381,27 @@ func TestCardAnswerRunStoppedAtEachWriteClosesAndRunsAgain(t *testing.T) {
 				t.Errorf("%s: %s", what, stop.Msg)
 			}
 		}
+		temps, gerr := filepath.Glob(filepath.Join(w.dir(), "requests", caName, ".rt-*"))
+		if gerr != nil {
+			t.Fatal(gerr)
+		}
+		where := "may lie in requests/" + caName + "/ under a temporary name (a name that starts with .rt-): delete it by hand"
+		if stop != nil && strings.Contains(stop.Msg, where) != (len(temps) > 0) {
+			t.Errorf("%s: %d temporary files, and the stop says: %s", what, len(temps), stop.Msg)
+		}
+		if len(temps) > 0 {
+			if b, rerr := os.ReadFile(temps[0]); rerr == nil {
+				if _, oerr := software.OpenCardSecretsAnswer([]byte(caHand), b, "their-card", "101", 3); oerr == nil {
+					copies++
+				}
+			}
+		}
 		if recorded {
 			continue
 		}
 		if w.exists("history/" + p.Name + "/attempt.json") {
 			said, cerr := w.suCloseRun(p.Name)
-			if cerr != nil || !strings.Contains(said, "delete it by hand") {
+			if cerr != nil || !strings.Contains(said, "delete it by hand") || !strings.Contains(said, where) {
 				t.Fatalf("%s: close: %v\n%s", what, cerr, said)
 			}
 			w.clean("after the close")
@@ -364,11 +419,154 @@ func TestCardAnswerRunStoppedAtEachWriteClosesAndRunsAgain(t *testing.T) {
 		}
 		w.clean("after the second run")
 	}
-	t.Logf("cuts: %d, stops: %v", len(cuts), stops)
+	t.Logf("cuts: %d, stops: %v, whole copies: %d", len(cuts), stops, copies)
+	if copies == 0 {
+		t.Error("no cut left a sealed copy under a temporary name, so its words were not tried")
+	}
 	for _, step := range []string{ceremony.StepSeal, ceremony.StepTranscript, ceremony.StepRecord} {
 		if !stops[step] {
 			t.Errorf("no stop at %s: %v", step, stops)
 		}
+	}
+}
+
+func TestCardAnswerSavedPlanIsRun(t *testing.T) {
+	w := caNew(t)
+	w.caAsk("101")
+	w.now = w.now.Add(time.Hour)
+	found := w.suFind()
+	p, err := ceremony.MakeCardAnswerPlan(found, w.env(""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.save(p, found)
+	w.caRide(caSomeone())
+	done, err := w.run(p, nil)
+	if err != nil || done.Ceremony != p.Name {
+		t.Fatalf("the run of a saved plan: %v", err)
+	}
+	if _, err := software.OpenCardSecretsAnswer([]byte(caHand), w.read(caAnswer), "their-card", "101", 3); err != nil {
+		t.Error(err)
+	}
+	w.clean("after a saved plan")
+}
+
+func TestCardAnswerRunRefusesAStalePlan(t *testing.T) {
+	for name, change := range map[string]func(w *cgW){
+		"another request": func(w *cgW) {
+			w.write(caRequest, strings.Replace(string(w.read(caRequest)), `"generation":3`, `"generation":4`, 1))
+		},
+		"a later record":   func(w *cgW) { w.rcCard("root-b", "202", ""); w.caAdopted("root-b", "202") },
+		"the answer there": func(w *cgW) { w.write(caAnswer, "x") },
+	} {
+		for _, saved := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, saved %v", name, saved), func(t *testing.T) {
+				w := caNew(t)
+				w.caAsk("101")
+				w.now = w.now.Add(time.Hour)
+				found := w.suFind()
+				p, err := ceremony.MakeCardAnswerPlan(found, w.env(""))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if saved {
+					w.save(p, found)
+					found = nil
+				}
+				change(w)
+				before := w.caTree()
+				who := caSomeone()
+				w.caRide(who)
+				_, err = w.run(p, found)
+				var no *ceremony.RefusedError
+				if !errors.As(err, &no) || who.asks != 0 {
+					t.Errorf("%v, %d asks", err, who.asks)
+				}
+				if name != "the answer there" {
+					cgRefused(t, name, err, ceremony.ReasonPlanStale)
+				}
+				if after := w.caTree(); len(after) != len(before) || w.exists("history/"+p.Name+"/attempt.json") {
+					t.Errorf("files were written: %d, then %d", len(before), len(after))
+				}
+			})
+		}
+	}
+}
+
+// caForged writes a completed answer that no run made: a record and its plan, for the card of the name and serial and the sealed file source.
+func (w *cgW) caForged(card, serial string, source files.FileRef) {
+	w.t.Helper()
+	insp, err := history.Inspect(context.Background(), w.fs())
+	if err != nil || insp.State == nil {
+		w.t.Fatalf("the history: %v", err)
+	}
+	w.now = w.now.Add(time.Hour)
+	folder := w.now.UTC().Format("20060102T150405Z") + "-apply"
+	request := files.FileRef{Path: caRequest, SHA256: files.Digest([]byte("a request"))}
+	change := []any{map[string]any{"change": files.ChangeAnswerCardSecrets, "object": "cards/" + card}}
+	plan := &files.Plan{Version: 1, Ceremony: folder, Command: files.CommandApply, Applies: change, LastRecordSHA256: insp.State.End,
+		CardSecretsAnswer: &files.CardSecretsAnswerPlan{Card: card, Serial: serial, ForCard: "their-card", Generation: 3, Source: source, Request: request,
+			Writes: caAnswer, Needs: files.NeedsOfCardSecretsAnswer()}}
+	planBytes, err := plan.Canonical()
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	attempt, err := (&files.Attempt{Version: 1, Ceremony: folder, PlanSHA256: files.Digest(planBytes)}).Canonical()
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	w.write("history/"+folder+"/plan.json", string(planBytes))
+	w.write("history/"+folder+"/attempt.json", string(attempt))
+	settings := w.read("ritueel.yaml")
+	w.write("history/"+folder+"/wanted/ritueel.yaml", string(settings))
+	transcript := "transcript of " + folder + "\n"
+	w.write("history/"+folder+"/transcript.txt", transcript)
+	rec := &files.Record{Version: 1, Ceremony: folder, Command: files.CommandApply, Outcome: files.OutcomeCompleted, PlanSHA256: files.Digest(planBytes),
+		PrevRecordSHA256: insp.State.End, Applied: change, Artifacts: []files.FileRef{}, TranscriptSHA256: files.Digest([]byte(transcript)),
+		Wanted:            []files.FileRef{{Path: "ritueel.yaml", SHA256: files.Digest(settings)}},
+		CardSecretsAnswer: &files.CardSecretsAnswer{Card: card, Serial: serial, RequestSHA256: request.SHA256, AnswerSHA256: files.Digest([]byte("x"))}}
+	out, err := rec.Canonical()
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	w.write("history/"+folder+"/record.json", string(out))
+}
+
+func TestCardAnswerForgedRecordIsAFinding(t *testing.T) {
+	const unknown, unlisted = "names a card that no completed set-up or adoption", "opens a sealed file that this history does not list for its card"
+	other := files.FileRef{Path: files.SealedCardPath("root-a", files.Digest([]byte("other"))), SHA256: files.Digest([]byte("other"))}
+	// a plan names a sealed file of its own card name only, so a card of another name has a file of that name
+	ofNoCard := files.FileRef{Path: files.SealedCardPath("root-x", other.SHA256), SHA256: other.SHA256}
+	for name, c := range map[string]struct {
+		card, serial string
+		source       func(adopted, setUp files.FileRef) files.FileRef
+		says         string
+	}{
+		"adopted card":    {"root-a", "101", func(a, _ files.FileRef) files.FileRef { return a }, ""},
+		"card set up":     {"day", "303", func(_, s files.FileRef) files.FileRef { return s }, ""},
+		"unknown name":    {"root-x", "101", func(_, _ files.FileRef) files.FileRef { return ofNoCard }, unknown},
+		"unknown serial":  {"root-a", "999", func(a, _ files.FileRef) files.FileRef { return a }, unknown},
+		"unlisted source": {"root-a", "101", func(_, _ files.FileRef) files.FileRef { return other }, unlisted},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Cleanup(wanted.SetCardBornKeys(true))
+			w := cgNew(t)
+			adopted := w.rcRecord("root-a", "101", 1, false)
+			setUp := w.suRecord("day", "303", 1, false)
+			w.caForged(c.card, c.serial, c.source(adopted, setUp))
+			rep, err := history.Check(context.Background(), w.fs())
+			if err != nil {
+				t.Fatal(err)
+			}
+			var said []string
+			for _, f := range rep.Findings {
+				said = append(said, f.Line())
+			}
+			all := strings.Join(said, "\n")
+			if c.says == "" && !rep.Clean() || c.says != "" && (rep.Clean() || !strings.Contains(all, c.says)) {
+				t.Errorf("clean %v:\n%s", rep.Clean(), all)
+			}
+		})
 	}
 }
 

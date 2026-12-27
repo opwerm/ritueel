@@ -248,6 +248,9 @@ type checker struct {
 	openEnd    string
 	openSetups map[string][]string // the card -> the open set-ups of it that seal a new file
 	openMakes  []string            // the open makes of an encryption key that seal a new backup
+	// cardSealed and answers are the sealed files of the cards and the completed answers that open one: see [checker.cardAnswers].
+	cardSealed map[cardSealed]bool
+	answers    []cardAnswerNote
 }
 
 // Check walks the history of the bundle at fsys and reports what it finds: the chain of the
@@ -365,6 +368,7 @@ func (ck *checker) run() error {
 		}
 	}
 	ck.chain()
+	ck.cardAnswers()
 	if err := ck.labelledSigners(); err != nil {
 		return err
 	}

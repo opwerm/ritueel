@@ -43,17 +43,21 @@ func planCardAnswer(found *Found, fsys fsx.FS, cardFiles []*wanted.Card, facts *
 	var due []*dueCardAnswer
 	var refusals []error
 	var refusedNames []string
+	note := func(name, what string) {
+		found.Notes = append(found.Notes, "the request for card secrets requests/"+jsonset.EscapeExact(name)+" "+what)
+	}
 	for _, name := range folders.cardSecrets {
-		d, err := dueCardAnswerOf(fsys, name, cardFiles, facts)
+		d, answeredBy, err := dueCardAnswerOf(fsys, name, cardFiles, facts)
 		switch {
 		case err != nil:
 			refusals, refusedNames = append(refusals, err), append(refusedNames, name)
 		case d != nil:
 			due = append(due, d)
+		case answeredBy != "":
+			note(name, "was answered by the ceremony history/"+jsonset.EscapeExact(answeredBy)+". For a second answer, in the asking bundle: raise "+
+				"admin_pin_generation in its card file, move its folder requests/"+jsonset.EscapeExact(name)+" out and keep it, and run apply, "+
+				"which writes a new request. Copy that over the request here, delete the old answer here if it stands, and run apply")
 		}
-	}
-	note := func(name, what string) {
-		found.Notes = append(found.Notes, "the request for card secrets requests/"+jsonset.EscapeExact(name)+" "+what)
 	}
 	busy := len(found.Applies) > 0
 	if !busy && len(due) == 0 {
@@ -92,52 +96,63 @@ func planCardAnswer(found *Found, fsys fsx.FS, cardFiles []*wanted.Card, facts *
 }
 
 // dueCardAnswerOf reads the folder requests/<name>: nil and no error when nothing is to be done. An answer that a record names is done, also when
-// it was deleted since.
-func dueCardAnswerOf(fsys fsx.FS, name string, cardFiles []*wanted.Card, facts *personalstate.Facts) (*dueCardAnswer, error) {
+// it was deleted since, and answeredBy is then the ceremony of that record.
+func dueCardAnswerOf(fsys fsx.FS, name string, cardFiles []*wanted.Card, facts *personalstate.Facts) (due *dueCardAnswer, answeredBy string, _ error) {
 	request, answer, err := files.CardSecretsRequestPaths(name)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	data, err := fsx.ReadFileMax(fsys, request, files.MaxCardSecretsRequestSize)
 	if err != nil {
-		return nil, refused(ReasonRequestRefused, "the file %s cannot be read, or is longer than a request: take it again from the second bundle",
+		return nil, "", refused(ReasonRequestRefused, "the file %s cannot be read, or is longer than a request: take it again from the second bundle",
 			jsonset.EscapeExact(request))
 	}
 	r, err := files.ReadCardSecretsRequest(name, data)
 	if err != nil {
-		return nil, refused(ReasonRequestRefused, "the file %s is not a request for card secrets: %s; take it again from the second bundle",
+		return nil, "", refused(ReasonRequestRefused, "the file %s is not a request for card secrets: %s; take it again from the second bundle",
 			jsonset.EscapeExact(request), jsonset.Escape(err.Error()))
 	}
 	d := &dueCardAnswer{name: name, request: r, ref: files.FileRef{Path: request, SHA256: files.Digest(data)}}
-	recorded := slices.DeleteFunc(slices.Clone(facts.CardAnswers), func(a files.CardSecretsAnswer) bool { return a.RequestSHA256 != d.ref.SHA256 })
 	stands, err := fsx.ReadFile(fsys, answer)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		if len(recorded) > 0 {
-			return nil, nil
+		i := slices.IndexFunc(facts.CardAnswers, func(a personalstate.AnsweredCardSecrets) bool { return a.RequestSHA256 == d.ref.SHA256 })
+		if i >= 0 {
+			return nil, facts.CardAnswers[i].Ceremony, nil
 		}
-	case err == nil && slices.ContainsFunc(recorded, func(a files.CardSecretsAnswer) bool { return a.AnswerSHA256 == files.Digest(stands) }):
-		return nil, nil
+	case err != nil:
+		return nil, "", refused(ReasonRequestRefused, "the answer %s cannot be read: move it out of the bundle and keep it, then run apply again",
+			jsonset.EscapeExact(answer))
 	default:
-		return nil, refused(ReasonRequestRefused, "the answer %s stands, and no record names it: delete it, then run apply again", jsonset.EscapeExact(answer))
+		digest := files.Digest(stands)
+		i := slices.IndexFunc(facts.CardAnswers, func(a personalstate.AnsweredCardSecrets) bool { return a.AnswerSHA256 == digest })
+		switch {
+		case i < 0:
+			return nil, "", refused(ReasonRequestRefused, "the answer %s stands, and no record names it: delete it, then run apply again",
+				jsonset.EscapeExact(answer))
+		case facts.CardAnswers[i].RequestSHA256 != d.ref.SHA256:
+			return nil, "", refused(ReasonRequestRefused, "the answer %s is the one that history/%s records for an earlier request: delete it, then run apply again",
+				jsonset.EscapeExact(answer), jsonset.EscapeExact(facts.CardAnswers[i].Ceremony))
+		}
+		return nil, facts.CardAnswers[i].Ceremony, nil
 	}
 	serial := jsonset.EscapeExact(r.Serial)
 	s, known := facts.RootCards[r.Serial]
 	switch {
 	case !known || s.Current == nil && len(s.Stopped) == 0:
-		return nil, refused(ReasonCardUnknown, "%s asks for the root card of serial %s, and this bundle has adopted no root card of that serial",
+		return nil, "", refused(ReasonCardUnknown, "%s asks for the root card of serial %s, and this bundle has adopted no root card of that serial",
 			jsonset.EscapeExact(request), serial)
 	case s.Current == nil:
-		return nil, refused(ReasonCardUnknown, "%s asks for the root card of serial %s, whose adoption stopped: finish it with apply first",
+		return nil, "", refused(ReasonCardUnknown, "%s asks for the root card of serial %s, whose adoption stopped: finish it with apply first",
 			jsonset.EscapeExact(request), serial)
 	}
 	i := slices.IndexFunc(cardFiles, func(c *wanted.Card) bool { return c.Name == s.Current.Card && c.SerialKey() == r.Serial })
 	if i < 0 {
-		return nil, refused(ReasonCardUnknown, "%s asks for the root card of serial %s, and want/cards/%s.yaml does not name that serial",
+		return nil, "", refused(ReasonCardUnknown, "%s asks for the root card of serial %s, and want/cards/%s.yaml does not name that serial",
 			jsonset.EscapeExact(request), serial, jsonset.EscapeExact(s.Current.Card))
 	}
 	d.card, d.sealed = cardFiles[i], *s.Current
-	return d, nil
+	return d, "", nil
 }
 
 // cardAnswerSource is what the history says of the sealed file that the answer is made from.

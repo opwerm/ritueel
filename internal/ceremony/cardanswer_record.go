@@ -1,9 +1,14 @@
 package ceremony
 
 import (
+	"errors"
+	"io/fs"
+	"path"
+	"slices"
 	"strings"
 
 	"ritueel.id/ritueel/internal/ceremony/files"
+	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/jsonset"
 )
 
@@ -30,12 +35,28 @@ func (r *recordReader) cardAnswer(a *files.CardSecretsAnswerPlan, rec *files.Rec
 // answers reports whether the closed ceremony is an answer to a request for card secrets.
 func (f *closeFacts) answers() bool { return f.plan.CardSecretsAnswer != nil }
 
+// answerTemporaryWords say that a cut write of the answer at writes may have left a sealed copy of it under a temporary name.
+func answerTemporaryWords(writes string) string {
+	return "a sealed copy with the card's secrets may lie in " + jsonset.EscapeExact(path.Dir(writes)) + "/ under a temporary name (a name that starts with " +
+		fsx.TempPrefix + "): delete it by hand"
+}
+
+// mayHoldTemporaryName reports whether the folder dir holds a temporary name, or cannot be listed.
+func mayHoldTemporaryName(fsys fsx.FS, dir string) bool {
+	ents, err := fsx.ReadDir(fsys, dir)
+	if err != nil {
+		return !errors.Is(err, fs.ErrNotExist)
+	}
+	return slices.ContainsFunc(ents, func(e fs.DirEntry) bool { return fsx.HasTempPrefix(e.Name()) })
+}
+
 // cardAnswerLines say what the stopped answer was of. close does not look at the answer: it may or may not stand.
 func (f *closeFacts) cardAnswerLines() []string {
 	a, esc := f.plan.CardSecretsAnswer, jsonset.EscapeExact
 	return []string{
 		"the stopped ceremony answers " + esc(a.Request.Path) + " with the secrets of the root card " + esc(a.Card),
 		"if " + esc(a.Writes) + " stands, delete it by hand: no record names it, and it holds the card secrets",
+		answerTemporaryWords(a.Writes),
 		"the closing record lists no file",
 	}
 }
