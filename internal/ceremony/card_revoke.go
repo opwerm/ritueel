@@ -50,6 +50,7 @@ type CardRevocation struct {
 
 	key     *openpgp.ForeignKey
 	present MainSetIn
+	state   *personalstate.State
 }
 
 // UnderAdopted reports whether the adopted key revokes: an old card during the overlap.
@@ -91,7 +92,7 @@ func JudgeCardRevocation(ctx context.Context, fsys fsx.FS, card string, reason o
 	if err != nil {
 		return nil, err
 	}
-	out := &CardRevocation{Serial: serial, Reason: reason, At: at.UTC().Truncate(time.Second)}
+	out := &CardRevocation{Serial: serial, Reason: reason, At: at.UTC().Truncate(time.Second), state: st}
 	out.Subkeys, err = st.CardSubkeys(fsys, serial, out.At)
 	switch {
 	case errors.Is(err, personalstate.ErrNoSuchCard):

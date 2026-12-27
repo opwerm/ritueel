@@ -143,7 +143,7 @@ Each member of `signatures`:
 | Member | Meaning |
 |---|---|
 | `n` | Its place in the order, from 1. |
-| `kind` | `intermediate-certificate`, `subkey-binding`, `subkey-back-signature` (by a key that the ceremony makes, one for each primary that accepts it; the name is proposed), `root-certificate`, `primary-self-signature` (also each self-signature of a user ID and the direct-key signature of an adopted key), `primary-revocation` (at the birth of an OpenPGP primary, and again by `apply` for the reasons in the wanted root file; one for each reason, with a `reason` member: 0007 rules 21 and 23), `user-id-revocation` (the revocation of a user ID that an adoption retires, with a `reason` member: record 0008, rule 16), `root-removal` (the removal authorisation, at the birth of a root key: 0007 rule 22), `cross-certificate` and `openpgp-vouch` (when a key is added: 0007 rule 7), `root-list`, and from M4 `crl` and `ssh-ca-key-list`. |
+| `kind` | `intermediate-certificate`, `subkey-binding`, `subkey-revocation` (the revocation of a subkey of a lost card), `subkey-back-signature` (by a key that the ceremony makes, one for each primary that accepts it; the name is proposed), `root-certificate`, `primary-self-signature` (also each self-signature of a user ID and the direct-key signature of an adopted key), `primary-revocation` (at the birth of an OpenPGP primary, and again by `apply` for the reasons in the wanted root file; one for each reason, with a `reason` member: 0007 rules 21 and 23), `user-id-revocation` (the revocation of a user ID that an adoption retires, with a `reason` member: record 0008, rule 16), `root-removal` (the removal authorisation, at the birth of a root key: 0007 rule 22), `cross-certificate` and `openpgp-vouch` (when a key is added: 0007 rule 7), `root-list`, and from M4 `crl` and `ssh-ca-key-list`. |
 | `key` | The fingerprint of the signing key: the root key's X.509 key or its OpenPGP primary. |
 | `subject` | What is signed for: the request's stem, or the root key's label for its own certificate, self-signature, revocation, CRL, root list and SSH CA key list. |
 | `reason` | For `primary-revocation`: `compromised`, `superseded`, `retired` or `no-reason` (0007 rules 21 and 23). For `user-id-revocation`: `no-longer-valid`. |
@@ -163,6 +163,22 @@ Two ceremonies handle the encryption key (record 0008, rule 10): [the make and t
 **The make** has one change, `make-encryption-key`, with the object `<root name>/encryption`. Its plan has `root`, `base_sequence`, `trust_sequence`, `signatures` and the member `encryption_key`: `{ "label", "fingerprint", "certificate_sha256", "generation", "algorithm", "kdf", "created", "ends", "extension", "writes", "finishes" }`. `fingerprint` is that of the primary. `algorithm` is `ECDH Curve25519` and `kdf` is `SHA-256 AES-128`. `generation` is the `encryption_generation` that the key is made for. `extension` is there only when the ceremony extends the key, and `finishes`, `{ "path", "sha256" }`, only when it finishes the backup of a stopped make. `signatures` holds the `primary-self-signature` entries of an extension, if any, and then one `subkey-binding` with `derived` true. The `subject` of that binding is the label. The plan has no `births`, `touches`, `requests`, `adoption` or `bindings`. The attempt names the root, and `births.jsonl` stays empty. A completed record lists the files of the trust set and one backup, `sealed/encryption/<fingerprint of the subkey>-<first 8 characters of the file's SHA-256>.age`. The closing record of a stopped make may list its backup.
 
 **The load** puts the key on one card. It has one change, `load-encryption-key`, with the object `cards/<name>`. Its plan has the member `card_load`: `{ "card", "serial", "generation", "touch", "key", "replaces" }`. `generation` is that of the set-up of the card, and `touch` is `on` or `cached`. `key` is `{ "fingerprint", "generation", "sealed" }`: the subkey, the generation that it was made for and its backup. `replaces` is there when the card may hold an older key: a list of 1 to 64 such objects, the newest first, each another key than `key`. The card shows which of them it holds, and only the backup of that one is read. The plan has no `root`, `signatures`, `births`, `touches` or `trust_sequence`, and the attempt names no root. Both journals stay empty. The record lists no artifact.
+
+### The revocation of the subkeys of a lost card
+
+This ceremony is made for a bundle with keys born on a root card, and no command runs it yet. It has one change `revoke-subkey` for each subkey, with the object `openpgp/<label>` of the main key that bound the subkeys. The plan is made and confirmed in one run and is never run from a folder.
+
+Its plan has `root`, `base_sequence`, `trust_sequence`, `touches`, `signatures` and the member `card_revocation`: `{ "card", "reason", "label", "fingerprint", "certificate_sha256", "published", "root_card", "subkeys", "writes" }`.
+
+- `card` is the serial of the lost card, and `reason` is `compromised` or `superseded`.
+- `label`, `fingerprint` and `certificate_sha256` are the main key that revokes, and `published` is the fingerprint of the published key of the trust set.
+- `root_card` is there when the published key revokes, and only then. Without it the adopted key revokes, with its key file.
+- `subkeys` is a list of `{ "capability", "delegation", "fingerprint" }`, in the order of the signatures.
+- `signatures` has a `subkey-revocation` for each, with `subject` the fingerprint of the subkey, `key`, `sig_type` 40, `not_before` and `tbs_sha256`.
+- `touches` is the number of signatures when a root card signs, and is left out otherwise.
+- `wanted` lists `ritueel.yaml` alone. The plan has no `births`, `requests`, `inputs` or `leaves_out`.
+
+A completed record lists the files of the next trust set, and its root is the key that revoked. `ritueel check history` holds the set against the one before it. Only the certificate of that key changes, by exactly one revocation of each named subkey with that reason. The digest of each signature packet is the one in `signatures.jsonl` and in the record. The card's serial and the delegations are what the plan says; the certificates do not hold them. A record with `revoke-subkey` whose plan has no `card_revocation` is read as before.
 
 ### The plan digest and the confirmation
 

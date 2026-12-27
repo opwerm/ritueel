@@ -15,6 +15,7 @@ import (
 
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/openpgp"
+	"ritueel.id/ritueel/internal/personalstate"
 )
 
 // This file is the make step of a change of the adopted key: the signatures that the plan lists, each one checked by code that did not make it and
@@ -76,6 +77,8 @@ type changeMaker struct {
 	announce func(sub PlanSubkey, fingerprint string) error
 	join     func(made []*openpgp.AdoptedBinding) ([]byte, error)
 	set      *MainSet
+	// revoking says which subkey the revocation that comes next is of.
+	revoking func(sub personalstate.CardSubkey) error
 }
 
 // next returns the entry of the plan for the signature that is made next, held to the kind and the subject that the operation is about to sign.
@@ -163,7 +166,7 @@ func makeChange(ctx context.Context, m *changeMaker, op *changeOp, key crypto.Si
 		return nil, err
 	}
 	signer := CheckedChangeKeyFile
-	if m.join != nil {
+	if m.plan.SignsOnRootCard() {
 		signer = CheckedChangeRootCard
 	}
 	return &ChangeMade{

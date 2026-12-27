@@ -58,11 +58,15 @@ func standingSet(fsys fsx.FS, st *history.State, f *closeFacts) (*closedSet, err
 	}
 	name := st.Unlisted[0].Name
 	dir := trustDir + "/" + name
-	if f.underRoot() {
+	if f.severalKeys() {
 		if len(f.signs) != len(f.plan.Signatures) || f.signsCut {
 			return nil, odd("the journal of signatures does not list every signature of the plan, and a run writes its trust set after them")
 		}
-		refs, err := rootCloseSet(fsys, dir, want, f.plan.Root.OpenPGP, st.Chain)
+		published := f.plan.Root.OpenPGP
+		if k := f.plan.CardRevocation; k != nil {
+			published = k.Published // the adopted key may have signed, beside the published one
+		}
+		refs, err := rootCloseSet(fsys, dir, want, published, st.Chain)
 		if err != nil {
 			return nil, odd("trust/%s is not a whole trust set of the main keys: %s", jsonset.EscapeExact(name), causeText(err))
 		}
@@ -112,6 +116,10 @@ func standingSet(fsys fsx.FS, st *history.State, f *closeFacts) (*closedSet, err
 	slices.SortFunc(set.files, func(a, b files.FileRef) int { return strings.Compare(a.Path, b.Path) })
 	return set, nil
 }
+
+// severalKeys reports whether the trust set of the stopped run is the set of a bundle with several keys: a key on a root
+// card signed, or a card is revoked, which only such a bundle does.
+func (f *closeFacts) severalKeys() bool { return f.underRoot() || f.plan.CardRevocation != nil }
 
 // underRoot reports whether a key on a root card signed what the stopped run of a change planned.
 func (f *closeFacts) underRoot() bool {

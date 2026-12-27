@@ -105,6 +105,10 @@ type RunIn struct {
 	RootSign RootSignIn
 	// Company is for the plan of the birth of a company's root on root cards. With no prompts the run is refused as not built.
 	Company CompanyRunIn
+	// RevokeCard names a lost day-to-day card. With it the run takes no Plan and no Wanted: it judges the revocation
+	// of the card, makes its plan and confirms it, and signs. Passphrases and KeyDir are for the adopted key, RootSign
+	// for the published one.
+	RevokeCard RevokeCardIn
 }
 
 // RootInfo is one root key of the ceremony, as the result of a run lists it (docs/reference/cli.md,
@@ -285,6 +289,9 @@ func Run(ctx context.Context, in RunIn) (*Done, error) {
 			_ = r.store.Close()
 		}
 	}()
+	if in.RevokeCard.Card != "" {
+		return r.runCardRevocation()
+	}
 	kind := kindOfPlan(in.Plan)
 	if (kind == kindChange || kind == kindSetup || kind == kindLoad) && ctx != nil && in.Writer != nil && in.Writer.FS != nil {
 		if err := refusePublishedRun(in.Plan); err != nil {

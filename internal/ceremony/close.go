@@ -567,7 +567,7 @@ func readCloseFacts(fsys fsx.FS, name string) (*closeFacts, error) {
 		return nil, damaged("the attempt of a load names a root, and a load uses none")
 	}
 	f.adoption = len(f.plan.Adoption) > 0
-	f.change = len(f.plan.Bindings) > 0 || f.plan.EncryptionKey != nil
+	f.change = len(f.plan.Bindings) > 0 || f.plan.EncryptionKey != nil || f.plan.CardRevocation != nil
 	f.labels = planLabels(f.plan)
 	read := func(file string, parse func([]byte) error) ([][]byte, bool, string, error) {
 		lines, partial, err := fsx.ReadJournal(fsys, dir+file)

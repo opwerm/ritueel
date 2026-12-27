@@ -231,6 +231,9 @@ type checker struct {
 	depth            map[string]int    // digest of a record on the chain -> the number of records before it
 	ends             []string
 
+	// cardRevokes are the completed revocations of a card.
+	cardRevokes []*cardRevokeNote
+
 	// signerRecords are the completed applies whose keys are judged after the walk of the chain, and makers the digests
 	// of the records that made or adopted each key, by label; both only when sets with several keys are judged.
 	signerRecords []signerRecord
@@ -392,6 +395,7 @@ func (ck *checker) run() error {
 		return err
 	}
 	ck.unheldRevokes()
+	ck.unheldCardRevocations()
 	ck.unheldStandbys()
 	if err := ck.rootReturns(); err != nil {
 		return err
@@ -627,6 +631,9 @@ func (ck *checker) record(folder string) error {
 		return err
 	}
 	if err := ck.noteMainKeys(folder, rec); err != nil {
+		return err
+	}
+	if err := ck.noteCardRevocation(folder, rec); err != nil {
 		return err
 	}
 	if err := ck.noteSigners(rec); err != nil {
@@ -1400,6 +1407,9 @@ func (ck *checker) readPlanOfClosed(c, attemptDigest string) (closedPlan, error)
 	}
 	if p.Root != nil {
 		cp.fingerprint = p.Root.OpenPGP
+	}
+	if p.CardRevocation != nil {
+		cp.fingerprint = p.CardRevocation.Published // the set of a revocation is listed under the published key
 	}
 	return cp, nil
 }
