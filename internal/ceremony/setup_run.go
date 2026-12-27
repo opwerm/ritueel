@@ -305,29 +305,43 @@ func (r *run) newSealedPassphrase(ask func(context.Context) ([]byte, error), not
 
 // newPassphrase is [run.newSealedPassphrase] for the file that file names; what names the passphrase itself.
 func (r *run) newPassphrase(what, file string, ask func(context.Context) ([]byte, error), nothing string) ([]byte, error) {
+	pass, said, err := tryNewPassphrase(r.ctx, ask, func(line string) { r.console.Err("%s", line) })
+	switch {
+	case said != "":
+		return nil, ownf("%s; no passphrase was taken for %s, %s", said, file, nothing)
+	case pass != nil:
+		return pass, err
+	}
+	return nil, r.answered(what, err)
+}
+
+// tryNewPassphrase asks for a new passphrase, and again after entries that differ or that a rule refuses, three times
+// in all; left says each such line with the tries that are left. It returns the passphrase, with the error of the
+// context; or, after the last try, the words of its refusal in said; or the error that ends the asking.
+func tryNewPassphrase(ctx context.Context, ask func(context.Context) ([]byte, error), left func(line string)) (pass []byte, said string, err error) {
 	for i := 1; ; i++ {
 		var pass []byte
-		err := guardPrompt(func() (e error) { pass, e = ask(r.ctx); return e })
+		err := guardPrompt(func() (e error) { pass, e = ask(ctx); return e })
 		if err == nil {
 			err = software.CheckPassphrase(pass)
 		}
 		var said string
 		switch {
 		case err == nil:
-			return pass, r.ctx.Err()
-		case r.ctx.Err() == nil && classifyEntry(err) == entryMismatch:
+			return pass, "", ctx.Err()
+		case ctx.Err() == nil && classifyEntry(err) == entryMismatch:
 			said = "the two entries are not the same"
-		case r.ctx.Err() == nil && classifyEntry(err) == entryRule:
+		case ctx.Err() == nil && classifyEntry(err) == entryRule:
 			said = "that passphrase is not accepted: " + ruleWords(err)
 		default:
 			clear(pass)
-			return nil, r.answered(what, err)
+			return nil, "", err
 		}
 		clear(pass)
 		if i >= maxPassphraseTries {
-			return nil, ownf("%s; no passphrase was taken for %s, %s", said, file, nothing)
+			return nil, said, nil
 		}
-		r.console.Err("%s; %s left", said, plural(int64(maxPassphraseTries-i), "try", "tries"))
+		left(fmt.Sprintf("%s; %s left", said, plural(int64(maxPassphraseTries-i), "try", "tries")))
 	}
 }
 

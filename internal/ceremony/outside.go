@@ -36,6 +36,17 @@ type outsideFolder struct {
 	// writer and path are the folder, as it was judged.
 	writer *fsx.Writer
 	path   string
+	// noun names the folder in a refusal, and nothing and nothingBundle end one. Empty fields are the words of a birth.
+	noun, nothing, nothingBundle string
+}
+
+// texts are the name of the folder and the two ends of a refusal.
+func (o *outsideFolder) texts() (noun, nothing, nothingBundle string) {
+	noun, nothing, nothingBundle = "revocation folder", mainRunNothing, mainRunNothingBundle
+	if o.noun != "" {
+		noun, nothing, nothingBundle = o.noun, o.nothing, o.nothingBundle
+	}
+	return noun, nothing, nothingBundle
 }
 
 // The calls on the folder that a test replaces.
@@ -62,20 +73,29 @@ func (o *outsideFolder) open(dir, bundleDir string) error {
 		}
 		return refuse(ReasonRevocationDir, why)
 	}
+	return o.use(path)
+}
+
+// use opens the folder path, which was judged to lie where it may.
+func (o *outsideFolder) use(path string) error {
+	noun, nothing, _ := o.texts()
+	refuse := func(reason, why string) error {
+		return &BackendError{Reasons: []string{reason}, Msg: why + "; " + nothing}
+	}
 	if fi, err := os.Stat(path); err != nil || fi.Mode().Perm()&0o200 == 0 {
-		return refuse(ReasonRevocationDir, "the revocation folder cannot be written")
+		return refuse(ReasonRevocationDir, "the "+noun+" cannot be written")
 	}
 	w, err := openRevocations(path)
 	if err != nil {
-		return refuse(ReasonRevocationDir, "the revocation folder cannot be opened")
+		return refuse(ReasonRevocationDir, "the "+noun+" cannot be opened")
 	}
 	o.writer, o.path = w, path
 	ents, err := w.FS.ReadDir()
 	if err != nil {
-		return refuse(ReasonRevocationDir, "the revocation folder cannot be listed")
+		return refuse(ReasonRevocationDir, "the "+noun+" cannot be listed")
 	}
 	// The names of this birth hold fingerprints that no one knows yet, so any revocation file is refused.
-	if slices.ContainsFunc(ents, func(e fs.DirEntry) bool { return o.name.MatchString(e.Name()) }) {
+	if o.name != nil && slices.ContainsFunc(ents, func(e fs.DirEntry) bool { return o.name.MatchString(e.Name()) }) {
 		return refuse(ReasonRevocationExists, "the revocation folder holds a revocation file already: give an empty folder; a revocation file is never written over")
 	}
 	if o.kept != "" && slices.ContainsFunc(ents, func(e fs.DirEntry) bool { return strings.EqualFold(e.Name(), o.kept) }) {
@@ -95,12 +115,13 @@ func (o *outsideFolder) close() {
 // back and removes it. A folder that does not take it is refused before a key exists: the revocations exist only in
 // memory when they are written.
 func (o *outsideFolder) probe() error {
+	noun, _, nothing := o.texts()
 	refuse := func(why string) error {
-		return &BackendError{Reasons: []string{ReasonRevocationDir}, Msg: why + "; " + mainRunNothingBundle}
+		return &BackendError{Reasons: []string{ReasonRevocationDir}, Msg: why + "; " + nothing}
 	}
 	random := make([]byte, 8)
 	if _, err := rand.Read(random); err != nil {
-		return ownErr(err, "no random name for the test of the revocation folder; %s", mainRunNothingBundle)
+		return ownErr(err, "no random name for the test of the %s; %s", noun, nothing)
 	}
 	name := "ritueel-write-probe-" + hex.EncodeToString(random)
 	size := o.files * outsideFile
@@ -108,7 +129,7 @@ func (o *outsideFolder) probe() error {
 	// one that stands already is never removed: it may hold a revocation of an earlier birth
 	before, listed := o.temporaries()
 	if !listed {
-		return refuse("the revocation folder cannot be listed")
+		return refuse("the " + noun + " cannot be listed")
 	}
 	// a writer of its own over the judged folder: a writer stops at its first failure
 	w := &fsx.Writer{FS: o.writer.FS}
@@ -119,12 +140,12 @@ func (o *outsideFolder) probe() error {
 			err = errors.New("the file does not read back")
 		}
 		if rerr := removeProbe(filepath.Join(o.path, name)); rerr != nil {
-			return refuse("the test file " + name + " cannot be removed from the revocation folder: remove it yourself, and give a folder that lets a file be removed")
+			return refuse("the test file " + name + " cannot be removed from the " + noun + ": remove it yourself, and give a folder that lets a file be removed")
 		}
 	}
 	if err != nil {
-		why := fmt.Sprintf("the revocation folder did not take a test file of %d bytes: it may be full, read-only, of another user, or on a file system that cannot hold a file safely; "+
-			"give a folder on a disk of your own, with free space", size)
+		why := fmt.Sprintf("the %s did not take a test file of %d bytes: it may be full, read-only, of another user, or on a file system that cannot hold a file safely; "+
+			"give a folder on a disk of your own, with free space", noun, size)
 		// the writer leaves its temporary file, which is of the test and holds nothing
 		var left []string
 		now, _ := o.temporaries()

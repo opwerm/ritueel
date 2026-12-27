@@ -163,6 +163,11 @@ func bundleAbove(parent string) (string, error) {
 	}
 }
 
+// Above returns the nearest folder from dir up to the root of the file system that holds a name ritueel.yaml, or ""
+// when none does: the judgement by which [Create] makes no bundle inside a bundle. An error means that the answer is
+// not known.
+func Above(dir string) (string, error) { return bundleAbove(dir) }
+
 // holdsSettings tells whether the folder p holds the name ritueel.yaml. It looks at the name itself with a
 // call that follows no link and does not open the folder, so a folder that can be passed but not listed is
 // looked at too. A name that exists, of any kind (a file, a folder, a link, a link to nothing, a pipe), holds

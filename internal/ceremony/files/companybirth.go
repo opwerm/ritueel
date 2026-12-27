@@ -363,9 +363,12 @@ func RecoveryPairPath(label string) string { return "roots/" + label + "/recover
 // SoftwarePairFile is the name of the file of the backup recovery pair in software, in the folder outside the bundle.
 const SoftwarePairFile = "recovery-software.age"
 
+// SoftwarePublicFile is the name of the file with both public halves of a pair in software.
+const SoftwarePublicFile = "recovery-software-pair.json"
+
 // SoftwarePairPath is the file with both public halves of the pair in software of a birth, which stands under the
 // first label of the plan.
-func SoftwarePairPath(first string) string { return "roots/" + first + "/recovery-software-pair.json" }
+func SoftwarePairPath(first string) string { return "roots/" + first + "/" + SoftwarePublicFile }
 
 // SoftwarePairPath is [SoftwarePairPath] for the first label of the plan.
 func (b *CompanyBirthPlan) SoftwarePairPath() string { return SoftwarePairPath(b.Keys[0].Label) }
