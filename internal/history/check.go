@@ -237,6 +237,7 @@ type checker struct {
 	// signerRecords are the completed applies whose keys are judged after the walk of the chain, and makers the digests
 	// of the records that made or adopted each key, by label; both only when sets with several keys are judged.
 	signerRecords []signerRecord
+	signerBytes   int // of the plans behind signerRecords: see [maxSignerPlanBytes]
 	makers        map[string]map[string]bool
 
 	wantedDirs []string // ceremony folders that have a record that was read and a wanted/ folder
@@ -626,6 +627,13 @@ func (ck *checker) record(folder string) error {
 	}
 	if err := ck.noteRequests(rec); err != nil {
 		return err
+	}
+	// The plan of an apply is read once: the check of the listed files and the judgements below take the same bytes.
+	if rec.Command == files.CommandApply {
+		if err := ck.rd.hold("history/" + folder + "/" + files.PlanFile); err != nil {
+			return err
+		}
+		defer ck.rd.drop()
 	}
 	if err := ck.listedFiles(&info, rec); err != nil {
 		return err

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -56,7 +57,7 @@ func TestQuReadGivesNoStateWithAnErrorAndMarksWhatIsNotVerified(t *testing.T) {
 	key := quKeyOf(t, 0)
 	bundle := quAdopt(t, key)
 	b := quCopy(t, bundle)
-	quRootMap(t, b, func(m map[string]any) { m["label"] = "B" })
+	quRootMap(t, b, func(m map[string]any) { m["openpgp_fingerprint"] = strings.Repeat("a", 40) })
 	_, folder := quRecordPath(t, b)
 	names := []string{"20261121T000000Z-apply", "20261122T000000Z-apply"}
 	for _, n := range names {
@@ -76,5 +77,15 @@ func TestQuReadGivesNoStateWithAnErrorAndMarksWhatIsNotVerified(t *testing.T) {
 	u := pe.Unverified
 	if u.Label != "A" || u.Fingerprint != key.Fingerprint || u.Records != 1 || u.Last == "" || !u.AttemptOpen || !slices.Equal(u.Unfinished, names) {
 		t.Errorf("what was settled: %+v", u)
+	}
+
+	// A root file of another label is refused by the history, one stage earlier: nothing is settled.
+	quRootMap(t, b, func(m map[string]any) { m["openpgp_fingerprint"], m["label"] = key.Fingerprint, "B" })
+	st, err = personalstate.Read(context.Background(), quFS(t, b))
+	if !errors.As(err, &pe) || pe.Stage != personalstate.StageHistory || st != nil || pe.Reason != "the history is not clean: 1 findings fail it" {
+		t.Fatalf("the error: %v", err)
+	}
+	if f := pe.Report.Failing(); len(f) != 1 || !strings.Contains(f[0].Line(), "it lists a root.json of another label than its folder") {
+		t.Errorf("the findings %+v", f)
 	}
 }

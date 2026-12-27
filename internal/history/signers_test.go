@@ -4,6 +4,7 @@ package history
 
 import (
 	"bytes"
+	"maps"
 	"strconv"
 	"strings"
 	"testing"
@@ -140,6 +141,9 @@ func TestWhatACeremonyOfSeveralKeysMayNotName(t *testing.T) {
 		},
 		"a record with a root beside a plan of labels": {
 			tweak: func(r *rec) {
+				// the record of a birth names no root, so this one bears no key
+				r.record.Applied = nil
+				maps.DeleteFunc(r.artifacts, func(p string, _ []byte) bool { return strings.HasPrefix(p, "roots/") })
 				r.record.Root = &files.PlanRoot{Label: "A"}
 				r.record.Signatures = []any{map[string]any{"n": int64(1), "kind": files.KindOpenPGPVouch, "key": strings.Repeat("a", 40)}}
 			},

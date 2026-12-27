@@ -288,7 +288,9 @@ func (s *synth) write(t testing.TB, w *fsx.Writer) (planSHA, attemptSHA string) 
 	must("roots/", mkdirIfAbsent(w, "roots"))
 	must("trust/", mkdirIfAbsent(w, "trust"))
 	must("the root folder", w.Mkdir("roots/"+s.label, 0o755))
-	must("root.json", w.WriteFile("roots/"+s.label+"/root.json", []byte(`{"label":"`+s.label+`"}`), 0o644))
+	rootJSON, err := (&files.RootJSON{Version: files.FormatVersion, Label: s.label, Store: files.StoreSoftware, Test: true, CreatedAt: at, X509SPKISHA256: s.pin}).Canonical()
+	must("root.json", err)
+	must("root.json", w.WriteFile("roots/"+s.label+"/root.json", rootJSON, 0o644))
 	must("the trust set", w.WriteSet("trust/"+s.setName, []fsx.NewFile{{Name: "root-list.json", Data: s.rootList, Perm: 0o644}}))
 	// limit_shown is for the first apply only (the record page), so a later ceremony leaves it out.
 	_, err = f.Record(ceremony.RecordIn{
