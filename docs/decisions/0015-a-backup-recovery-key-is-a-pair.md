@@ -47,7 +47,7 @@ Somebody who copies a closed backup today can keep it until a quantum computer o
 
 ## Not yet proven or only proposed
 
-- **Not yet proven.** That a root card gives the P-384 half through atoom's driver. A stand-in in software and a simulated card did it; a real card has not been tried ([#3](https://github.com/opwerm/ritueel/issues/3)).
-- **Not yet proven.** Nothing of the pairs is built. The birth of a company's root plans a P-384 key alone ([#3](https://github.com/opwerm/ritueel/issues/3)).
-- **Proposed.** The number of lines on the paper and the form of the check digits; they get a reference page with test values ([#3](https://github.com/opwerm/ritueel/issues/3)).
+- **Not yet proven.** That a pair opens with a real root card and a touch. Simulated cards did it. atoom's driver has agreed P-384 keys on a real card, with a key that asks for no touch ([#3](https://github.com/opwerm/ritueel/issues/3)).
+- **Not yet proven.** The birth of a company's root makes the three pairs, but it is switched off in releases and has run on simulated cards only ([#3](https://github.com/opwerm/ritueel/issues/3)).
+- **Proposed.** The number of lines on [the paper](/reference/recovery-paper/) and the form of the check digits. They can change until the first release ([#3](https://github.com/opwerm/ritueel/issues/3)).
 - **Proposed.** How a new P-384 half is born on a card whose slot is in use, when only the paper was lost (rule 12) ([#3](https://github.com/opwerm/ritueel/issues/3)).

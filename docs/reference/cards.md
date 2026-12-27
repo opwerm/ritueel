@@ -41,7 +41,7 @@ A company's root on root cards is born in one ceremony. Each card gets the X.509
 
 ### The `backup-recovery` key
 
-*Not built yet.* It is no root key ([record 0002](../decisions/0002-where-a-key-lives.md), rule 29): it signs nothing, is in no root list and has no revocation signature or removal authorisation.
+*Not offered yet: it is built and switched off in releases.* It is no root key ([record 0002](../decisions/0002-where-a-key-lives.md), rule 29): it signs nothing, is in no root list and has no revocation signature or removal authorisation.
 
 - It only agrees keys, with a PIN and a touch at each use.
 - Each card of a pair has its own, born on it and attested. It is never copied.
