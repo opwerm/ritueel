@@ -150,6 +150,10 @@ func (ck *checker) severalSet(name string, ents []fs.DirEntry) error {
 			return nil
 		}
 		sequence, root = cp.sequence, cp.fingerprint
+		// a run on a standby's own card: the set is named by the published key, which its plan does not name
+		if cp.renewal != nil && ownKeyOnly(cp.renewal, cp.renewer) {
+			root = ""
+		}
 	}
 	switch {
 	case l.conflict:

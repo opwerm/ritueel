@@ -9,8 +9,9 @@ import (
 	"ritueel.id/ritueel/internal/ceremony/files"
 )
 
-// No version writes a renewal. A closed one, whose plan the format takes, is not judged as a plan of another kind.
-func TestTheSetOfAClosedRenewalIsNotJudged(t *testing.T) {
+// A renewal of a company's root is not built. A closed one, whose plan the format takes, is not judged as a plan of
+// another kind.
+func TestTheSetOfAClosedRenewalOfACompanyIsNotJudged(t *testing.T) {
 	b := chainBundle(t, false, cset{setN(1), keyList(1, kA)})
 	stopped := b.unfinished(withSet(setN(2), keyList(2, kA)), func(r *rec) {
 		seq := int64(2)
@@ -25,15 +26,16 @@ func TestTheSetOfAClosedRenewalIsNotJudged(t *testing.T) {
 	b.closing(stopped, listsLeftover(stopped, nil))
 	got := b.run()
 	for _, f := range got.Findings {
-		if strings.Contains(f.Detail, "it is the plan of a renewal, which this version does not judge") {
+		if strings.Contains(f.Detail, "it is the plan of a renewal of a company's root, and judging that is not built") {
 			return
 		}
 	}
 	t.Errorf("no finding says that the closed ceremony is a renewal: %+v", got.Findings)
 }
 
-// A completed renewal is a finding, also when the rest of the history is clean: nothing judges what it signed.
-func TestACompletedRenewalIsAFinding(t *testing.T) {
+// A completed renewal of a company's root is a finding, also when the rest of the history is clean: nothing judges
+// what it signed.
+func TestACompletedRenewalOfACompanyIsAFinding(t *testing.T) {
 	b := chainBundle(t, false, cset{setN(1), keyList(1, kA)})
 	if got := b.run(); len(got.Failing()) != 0 {
 		t.Fatalf("the history before the renewal is not clean: %+v", got.Findings)
@@ -48,7 +50,7 @@ func TestACompletedRenewalIsAFinding(t *testing.T) {
 			details = append(details, f.Detail)
 		}
 	}
-	if len(details) != 1 || details[0] != "it is the record of a renewal, which this version does not judge" {
-		t.Errorf("the findings of the record are %q, want the one of a renewal", details)
+	if len(details) != 1 || details[0] != companyRenewalWords {
+		t.Errorf("the findings of the record are %q, want the one of a renewal of a company's root", details)
 	}
 }

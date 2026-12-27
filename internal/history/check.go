@@ -167,6 +167,9 @@ type closedPlan struct {
 	birth *files.MainKeyBirthPlan
 	// company is the member company_birth, also beside why when the attempt of a company's birth names a root.
 	company *files.CompanyBirthPlan
+	// renewal is the member renewal, nil when it is not the plan of a renewal of a personal bundle, and renewer the label of its root.
+	renewal *files.RenewalPlan
+	renewer string
 	why     string
 }
 
@@ -233,6 +236,12 @@ type checker struct {
 
 	// cardRevokes are the completed revocations of a card.
 	cardRevokes []*cardRevokeNote
+
+	// renewals are the completed renewals of a personal bundle. boundKeys are the completed bindings of each subkey for a delegation, and madeKeys the
+	// object of the ceremony that made each encryption subkey, both by the fingerprint of the subkey.
+	renewals  []*renewalNote
+	boundKeys map[string][]boundNote
+	madeKeys  map[string]string
 
 	// signerRecords are the completed applies whose keys are judged after the walk of the chain, and makers the digests
 	// of the records that made or adopted each key, by label; both only when sets with several keys are judged.
@@ -397,6 +406,7 @@ func (ck *checker) run() error {
 	}
 	ck.unheldRevokes()
 	ck.unheldCardRevocations()
+	ck.unheldRenewals()
 	ck.unheldStandbys()
 	if err := ck.rootReturns(); err != nil {
 		return err
@@ -638,7 +648,9 @@ func (ck *checker) record(folder string) error {
 	if err := ck.listedFiles(&info, rec); err != nil {
 		return err
 	}
-	ck.noteRenewal(folder, rec)
+	if err := ck.noteRenewal(folder, rec); err != nil {
+		return err
+	}
 	if err := ck.noteMainKeys(folder, rec); err != nil {
 		return err
 	}
@@ -1398,9 +1410,10 @@ func (ck *checker) readPlanOfClosed(c, attemptDigest string) (closedPlan, error)
 		cp.sequence = *p.TrustSequence
 	}
 	switch {
-	case p.Renewal != nil:
-		// no version writes a renewal yet: a closed one is not judged as a plan of another kind
-		return closedPlan{why: "it is the plan of a renewal, which this version does not judge"}, nil
+	case p.Renewal != nil && slices.ContainsFunc(p.Renewal.Items, func(i files.RenewalItem) bool { return i.Object == files.RenewRootList }):
+		return closedPlan{why: "it is the plan of a renewal of a company's root, and judging that is not built"}, nil
+	case p.Renewal != nil && (p.Root == nil || a.Root != p.Root.Label):
+		return closedPlan{why: "its attempt does not name the root of its plan"}, nil
 	case p.CompanyBirth != nil && files.CheckBirthAttempt(a, p) != nil:
 		return closedPlan{company: p.CompanyBirth, why: "its attempt names a root, and a birth of a company's root uses none"}, nil
 	case p.CardSecretsAnswer != nil && files.CheckSetupAttempt(a) != nil:
@@ -1419,6 +1432,9 @@ func (ck *checker) readPlanOfClosed(c, attemptDigest string) (closedPlan, error)
 	}
 	if p.Root != nil {
 		cp.fingerprint = p.Root.OpenPGP
+	}
+	if p.Renewal != nil {
+		cp.renewal, cp.renewer = p.Renewal, p.Root.Label
 	}
 	if p.CardRevocation != nil {
 		cp.fingerprint = p.CardRevocation.Published // the set of a revocation is listed under the published key

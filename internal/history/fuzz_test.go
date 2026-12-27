@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"ritueel.id/ritueel/internal/personalstate/severaltest"
 )
 
 // FuzzCheck takes the fuzz bytes as the content of record.json, transcript.txt, attempt.json,
@@ -33,6 +35,8 @@ func FuzzCheck(f *testing.F) {
 	d := newBundle(f)
 	stopped := d.unfinished()
 	f.Add([]byte{}, []byte{}, d.get("history/"+stopped.folder+"/attempt.json"), d.get("history/"+stopped.folder+"/plan.json"), d.get("trust/"+stopped.set+"/root-list.json"), uint8(0))
+	record, transcript, attempt, plan := severaltest.RenewalSeed(f)
+	f.Add(record, transcript, attempt, plan, []byte{}, uint8(0))
 	f.Add([]byte(`{"version":2}`), []byte("x"), []byte("{}"), []byte("{}"), []byte("{}"), uint8(5))
 	f.Add([]byte(`{`), []byte{}, []byte{}, []byte{}, []byte{}, uint8(200))
 

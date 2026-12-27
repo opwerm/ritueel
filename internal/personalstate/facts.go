@@ -72,12 +72,15 @@ const (
 	// KindCardAnswer is a completed apply that holds card_secrets_answer: a second bundle gets a copy of the secrets of a root card. It changes
 	// nothing of the key.
 	KindCardAnswer
+	// KindRenewal is a completed apply whose changes are all renew: what stands is signed again with a later end. No key,
+	// subkey or delegation is new.
+	KindRenewal
 )
 
 // IsChange tells whether the kind is a change of the adopted key: a ceremony after the adoption that writes the next trust set.
 // Beside that set, only a make of an encryption key writes a file: its backup.
 func (k Kind) IsChange() bool {
-	return k == KindIdentity || k == KindBinding || k == KindEncryption || k == KindBirth || k == KindRevocation || k == KindTakeover
+	return k == KindIdentity || k == KindBinding || k == KindEncryption || k == KindBirth || k == KindRevocation || k == KindTakeover || k == KindRenewal
 }
 
 // Words names a completed ceremony of the adopted key in fixed words that a person reads.
@@ -103,6 +106,8 @@ func (k Kind) Words() string {
 		return "a revocation of subkeys"
 	case KindTakeover:
 		return "a revocation of a main key"
+	case KindRenewal:
+		return "a renewal"
 	}
 	return "a change of the user IDs"
 }
@@ -148,6 +153,8 @@ func kindOfChanges(rec *files.Record) Kind {
 		return KindBinding
 	case changes[0].Change == files.ChangeRevokeSubkey:
 		return KindRevocation
+	case changes[0].Change == files.ChangeRenew:
+		return KindRenewal
 	case changes[0].Change == files.ChangeMakeMainKey:
 		if _, ok := files.MainKeyLabels(rec.Applied); ok {
 			return KindBirth
@@ -437,7 +444,7 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 		switch done.Kind {
 		case KindAdoption:
 			f.Adoptions++
-		case KindIdentity, KindBinding, KindEncryption, KindBirth, KindRevocation, KindTakeover:
+		case KindIdentity, KindBinding, KindEncryption, KindBirth, KindRevocation, KindTakeover, KindRenewal:
 			if done.Kind == KindEncryption {
 				if err := keys.completed(fsys, c.Folder, rec); err != nil {
 					return nil, err

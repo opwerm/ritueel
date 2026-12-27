@@ -89,7 +89,7 @@ type Plan struct {
 	CompanyBirth *CompanyBirthPlan `json:"company_birth,omitempty"`
 	// CardRevocation is only in the plan of the revocation of the subkeys of a lost card.
 	CardRevocation *CardRevocationPlan `json:"card_revocation,omitempty"`
-	// Renewal is only in the plan of a renewal, which is not built: see [RenewalPlan].
+	// Renewal is only in the plan of a renewal, which no command makes yet: see [RenewalPlan].
 	Renewal *RenewalPlan `json:"renewal,omitempty"`
 	// TrustSequence is a pointer so that a missing member is told from a zero. It is nil only in the
 	// plan of a set-up, in the plan of a load, in the plan of the adoption of a root card and in the plan of an answer.

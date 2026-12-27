@@ -17,6 +17,7 @@ import (
 
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/history"
+	"ritueel.id/ritueel/internal/personalstate/severaltest"
 )
 
 // The fuzz targets of the command. Each reads no file of the machine and starts no program: the
@@ -267,6 +268,8 @@ func FuzzCheckHistoryBundle(f *testing.F) {
 	f.Add(whole.record, whole.transcript, whole.attempt, whole.plan, whole.rootList, "", uint8(0))
 	f.Add(open.record, open.transcript, open.attempt, open.plan, open.rootList, "x", uint8(1))
 	f.Add("", "", open.attempt, open.plan, open.rootList, "", uint8(0))
+	record, transcript, attempt, plan := severaltest.RenewalSeed(f)
+	f.Add(string(record), string(transcript), string(attempt), string(plan), "", "", uint8(0))
 	f.Add(`{"version":2}`, "x", "{}", "{}", "{}", "a b", uint8(5))
 	f.Add(`{`, "", "", "", "", "\x1b[0m", uint8(200))
 	f.Add(whole.record+"\n", whole.transcript, whole.attempt, whole.plan, whole.rootList, "n", uint8(37))
