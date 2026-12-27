@@ -138,7 +138,7 @@ func (w *pbW) find(facts func(*personalstate.Facts)) (*Found, error) {
 	}
 	f.RootCards = map[string]personalstate.RootCardSealed{}
 	for name, serial := range map[string]string{"root-1": severaltest.Serial, "root-2": pbStandbySerial} {
-		f.RootCards[serial] = personalstate.RootCardSealed{Current: &personalstate.SealedRootCard{Card: name, Generation: 1}, Generation: 1}
+		f.RootCards[serial] = personalstate.RootCardSealed{Current: &personalstate.SealedRootCard{Card: name, Generation: 1, Row: 2}, Generation: 1}
 	}
 	if facts != nil {
 		facts(f)

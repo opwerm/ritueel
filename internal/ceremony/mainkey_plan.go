@@ -191,11 +191,17 @@ func MakeMainKeyPlan(f *Found, env Env) (*PlanOut, error) {
 // mainKeyDoc is the plan of the birth that f asks for, at the ceremony time t.
 func mainKeyDoc(f *Found, t time.Time, program buildinfo.Program) (*mainKeyPlanDoc, error) {
 	due := f.mainKeys
-	if f.Key.HasEnd && !f.Key.End.After(t) {
-		return nil, refused(ReasonBirthNotDue, "the adopted key has ended, so it cannot certify new keys: extend it first")
-	}
-	if !due.overlap.Time().After(t) {
-		return nil, refused(ReasonBirthNotDue, "overlap_until of the published key is %s, and that day is not after this ceremony: write the day the overlap ends, as YYYY-MM-DD, in the root file", due.plan.OverlapUntil)
+	if due.plan.Certifier != nil {
+		if err := checkStandbyEnds(f, due.plan.Adopted != nil, t); err != nil {
+			return nil, err
+		}
+	} else {
+		if f.Key.HasEnd && !f.Key.End.After(t) {
+			return nil, refused(ReasonBirthNotDue, "the adopted key has ended, so it cannot certify new keys: extend it first")
+		}
+		if !due.overlap.Time().After(t) {
+			return nil, refused(ReasonBirthNotDue, "overlap_until of the published key is %s, and that day is not after this ceremony: write the day the overlap ends, as YYYY-MM-DD, in the root file", due.plan.OverlapUntil)
+		}
 	}
 	end, err := pki.AddMonths(t, mainKeyMonths)
 	if err != nil {
@@ -228,6 +234,24 @@ func mainKeyDoc(f *Found, t time.Time, program buildinfo.Program) (*mainKeyPlanD
 		Signatures:       sigs,
 		Touches:          mainKeyTouches(&birth, sigs),
 	}, nil
+}
+
+// checkStandbyEnds holds, at the ceremony time t, the published key to live as long as its certification of a new standby would, and the adopted key,
+// when it certifies, to live at all.
+func checkStandbyEnds(f *Found, adopted bool, t time.Time) error {
+	if a := f.Key.Adopted(); adopted && a.HasEnd && !a.End.After(t) {
+		return refused(ReasonBirthNotDue, "the adopted key %s ended at %s, so it cannot certify the new standby: it must be extended first, and this version does not build that extension, so no new standby is planned",
+			a.Label, timeText(a.End))
+	}
+	certEnd, err := pki.AddMonths(t, certificationLives)
+	if err != nil {
+		return fmt.Errorf("the end of a certification cannot be computed: %w", err)
+	}
+	if p := f.Key.Published(); p.HasEnd && p.End.Before(certEnd) {
+		return refused(ReasonBirthNotDue, "the published key %s ends at %s, before its certification of the new standby would end, at %s: %s must be extended first, and this version does not build that extension, so no new standby is planned",
+			p.Label, timeText(p.End), timeText(certEnd), p.Label)
+	}
+	return nil
 }
 
 // ReasonBirthNotDue is a birth that cannot be planned at this time.

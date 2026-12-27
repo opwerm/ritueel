@@ -132,6 +132,11 @@ func (st *State) OldCard(serial string) bool {
 	return slices.Contains(st.OldCards, wanted.SerialKey(serial))
 }
 
+// WrittenCards are the serials of the cards that any ceremony bound a subkey for, or loaded an encryption key of, under any main key.
+func (st *State) WrittenCards(fsys fsx.FS) ([]string, error) {
+	return st.oldCards(fsys, &MainKey{Revoked: true})
+}
+
 // ranCeremony is a ceremony that a record says ran: completed, or stopped and closed. rec is that record.
 type ranCeremony struct {
 	folder string

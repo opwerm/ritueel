@@ -56,7 +56,7 @@ func TestAfterATakeoverTheRootFileSaysWhatIsLeft(t *testing.T) {
 	w := pbTakeover(t, nil)
 	says := []string{"key B is revoked, and key C is the published key now", "Take every revoked key that was published (B) out of keys",
 		`Give key C role: published, card: root-2, replaces: A and overlap_until: "2026-09-01"`, "Keep key A with role: adopted and fingerprint: " + w.b.Fingerprint("A"),
-		"and list no other key: this version does not make a new standby yet"}
+		"and list no other key, but a new standby if you want one"}
 	refused := func(name string) {
 		t.Helper()
 		found, err := w.find(nil)
@@ -83,9 +83,6 @@ func TestAfterATakeoverTheRootFileSaysWhatIsLeft(t *testing.T) {
 	// B still there, as the standby
 	w.takenOver(0, pbEntryCNow+strings.Replace(pbEntryC, "label: C, role: standby, card: root-2", "label: B, role: standby, card: root-1", 1))
 	refused("B as the standby")
-	// C as asked, and one key too many: a new standby that a person added
-	w.takenOver(0, pbEntryCNow+strings.Replace(pbEntryC, "label: C, role: standby, card: root-2", "label: D, role: standby, card: root-1", 1))
-	refused("a new standby D")
 	// C still a standby and no published key: the reader of the root file says what to do
 	w.takenOver(0, pbEntryC)
 	if _, err := w.find(nil); err == nil || !strings.Contains(err.Error(), "after a takeover, give this key the role published") {
