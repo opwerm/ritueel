@@ -60,6 +60,8 @@ type changeOp struct {
 	bound *boundPlan
 	// enc is the make of an encryption key, nil for any other change.
 	enc *encryptionRun
+	// revoke is the revocation of a card, nil for any other change.
+	revoke *cardPlan
 }
 
 // records are the requests as the record holds them; a change with no request has none.
@@ -156,6 +158,9 @@ func (r *run) prepareChange() (prep *changePrep, err error) {
 		if err := r.beginMake(); err != nil {
 			return nil, err
 		}
+	}
+	if r.plan.RevokesCard() && r.in.Saved {
+		return nil, &adoptFault{msg: "the plan of the revocation of a card is made and confirmed in one command, ritueel revoke --card, and is not run from a folder; nothing was written"}
 	}
 	makes := r.plan.MakesKeys()
 	if makes && (isNilValue(r.in.OpenCard) || isNilValue(r.in.CardUserPIN)) {
@@ -300,6 +305,10 @@ func (p *PlanOut) changeKey() changeKeyFacts {
 	if p.Binds() {
 		return changeKeyFacts{label: p.Bindings.Label, fingerprint: p.Bindings.Fingerprint, certSHA256: p.Bindings.CertificateSHA256, end: p.Bindings.endAfter()}
 	}
+	if p.RevokesCard() {
+		k := p.CardRevocation
+		return changeKeyFacts{label: k.Label, fingerprint: k.Fingerprint, certSHA256: k.CertificateSHA256}
+	}
 	return changeKeyFacts{}
 }
 
@@ -323,6 +332,9 @@ func (p *PlanOut) changeSignatures() []changeSignature {
 
 // planAgain is step 3: the wanted files and the requests of the bundle are read now, held to the plan, and the plan is made again from them.
 func (r *run) planAgain() (*changeOp, error) {
+	if r.plan.RevokesCard() {
+		return r.revocationAgain()
+	}
 	f, err := Find(r.ctx, FindInput{FS: r.in.Writer.FS, Now: r.in.Env.Now})
 	if err != nil {
 		return nil, err
@@ -437,7 +449,7 @@ func (r *run) openChangeStore(p *changePrep) error {
 // openAdoptedKey is step 7: the key file is opened with its passphrase and held to the certificate of the bundle. A person at a terminal is asked again
 // after a passphrase that did not open the file.
 func (r *run) openAdoptedKey(p *changePrep) error {
-	st := r.state
+	st := r.state // for a revocation by the adopted key, the judgement put that key's facts here
 	want := software.Expect{Fingerprint: st.Fingerprint, Created: st.Created, Cert: st.Certificate}
 	const what = "the passphrase of the key file"
 	n := r.tries()
@@ -505,6 +517,10 @@ func changeKeyError(what, label string, err error) error {
 // fit is stale. It keeps the verified state of the key for the run.
 func (r *run) judgeChangeState(st *personalstate.State, phase personalstate.Phase, facts *personalstate.Facts) error {
 	k := r.plan.changeKey()
+	// the adopted key revokes an old card while the published key is the active one
+	if r.plan.RevokesCard() && r.plan.CardRevocation.RootCard == nil && st != nil {
+		st = st.AdoptedState()
+	}
 	switch {
 	case !phase.Adopted() || st == nil:
 		return refused(ReasonPlanStale, "the plan changes an adopted key, and the bundle holds none")

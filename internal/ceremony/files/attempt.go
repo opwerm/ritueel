@@ -88,6 +88,8 @@ type Plan struct {
 	MainKeyBirth *MainKeyBirthPlan `json:"main_key_birth,omitempty"`
 	// CompanyBirth is only in the plan of the birth of a company's root on two root cards.
 	CompanyBirth *CompanyBirthPlan `json:"company_birth,omitempty"`
+	// CardRevocation is only in the plan of the revocation of the subkeys of a lost card.
+	CardRevocation *CardRevocationPlan `json:"card_revocation,omitempty"`
 	// TrustSequence is a pointer so that a missing member is told from a zero. It is nil only in the
 	// plan of a set-up, in the plan of a load, in the plan of the adoption of a root card and in the plan of an answer.
 	TrustSequence *int64 `json:"trust_sequence,omitempty"`
@@ -125,8 +127,14 @@ func ReadPlan(data []byte) (*Plan, error) {
 	if err := refuseCompanyBirthOff(p.CompanyBirth != nil); err != nil {
 		return nil, err
 	}
+	if err := refuseCardRevocationOff(p.CardRevocation != nil); err != nil {
+		return nil, err
+	}
 	var shape func([]byte, *Plan) error
 	switch {
+	// The revocation of a card comes first: its rules refuse the member of every other kind.
+	case p.CardRevocation != nil:
+		shape = c.cardRevocationPlan
 	// The answer comes first: its rules refuse the member of every other kind.
 	case p.CardSecretsAnswer != nil || (wanted.CardBornKeys() && holdsChange(p.Applies, ChangeAnswerCardSecrets)):
 		shape = c.cardSecretsAnswerPlan

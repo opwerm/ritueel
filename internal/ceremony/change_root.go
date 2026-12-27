@@ -17,6 +17,7 @@ import (
 	"ritueel.id/ritueel/internal/jsonset"
 	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/personalset"
+	"ritueel.id/ritueel/internal/personalstate"
 	"ritueel.id/ritueel/internal/trustset"
 )
 
@@ -41,6 +42,8 @@ func (r *run) proveRoot(p *changePrep) error {
 	card, day := (*files.RootSigner)(nil), ""
 	if b := r.plan.Bindings; b != nil {
 		card, day = b.RootCard, b.CardSerial
+	} else if k := r.plan.CardRevocation; k != nil {
+		card, day = k.RootCard, k.Card
 	} else {
 		card = r.plan.EncryptionKey.RootCard
 	}
@@ -51,9 +54,15 @@ func (r *run) proveRoot(p *changePrep) error {
 		}
 	}
 	cert, _ := signingCert(r.state)
+	var firmware string
+	if p.op.revoke != nil {
+		firmware = p.op.revoke.minFirmware
+	} else {
+		firmware = p.op.found.Settings.Policy.MinFirmware
+	}
 	s, err := NewRootSigner(RootSignerIn{
 		Card: card.Card, Serial: card.Serial, Row: int(card.Row), Certificate: cert, DayCardSerial: day,
-		MinFirmware: p.op.found.Settings.Policy.MinFirmware, Touches: touches,
+		MinFirmware: firmware, Touches: touches,
 		Prompts: r.in.RootSign.Prompts, Say: r.console.Err, Open: r.in.RootSign.Open,
 	})
 	if err != nil {
@@ -87,6 +96,10 @@ func (r *run) openRoot(prep *changePrep, m *changeMaker) (*RootSigner, error) {
 		}
 		return s.Next(fmt.Sprintf("the subkey %s of the delegation %s, %s, ends %s", fingerprint, jsonset.EscapeExact(sub.Delegation), sub.Capability, sub.Ends))
 	}
+	m.revoking = func(sub personalstate.CardSubkey) error {
+		return s.Next(fmt.Sprintf("the revocation of the subkey %s, %s", sub.Fingerprint, sub.Capability))
+	}
+	// a revocation of a card sets join itself, from the signatures that it made
 	m.join = func(made []*openpgp.AdoptedBinding) ([]byte, error) {
 		set, err := r.nextRootSet(made)
 		if err != nil {

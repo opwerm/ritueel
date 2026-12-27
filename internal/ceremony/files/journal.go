@@ -31,6 +31,8 @@ const (
 	KindIntermediateCertificate = "intermediate-certificate"
 	// KindSubkeyBinding is the binding signature of an OpenPGP subkey.
 	KindSubkeyBinding = "subkey-binding"
+	// KindSubkeyRevocation is the revocation signature of an OpenPGP subkey, type 0x28.
+	KindSubkeyRevocation = "subkey-revocation"
 	// KindSubkeyBackSignature is the signature by which a subkey that the ceremony makes says that it belongs
 	// to the primary. The subkey itself signs it.
 	KindSubkeyBackSignature = "subkey-back-signature"
@@ -58,7 +60,7 @@ const (
 )
 
 var signatureKinds = []string{
-	KindIntermediateCertificate, KindSubkeyBinding, KindSubkeyBackSignature, KindRootCertificate, KindPrimarySelfSignature,
+	KindIntermediateCertificate, KindSubkeyBinding, KindSubkeyRevocation, KindSubkeyBackSignature, KindRootCertificate, KindPrimarySelfSignature,
 	KindPrimaryRevocation, KindUserIDRevocation, KindRootRemoval, KindCrossCertificate, KindOpenPGPVouch, KindRootList,
 	KindCRL, KindSSHCAKeyList,
 }

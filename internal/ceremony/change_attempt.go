@@ -401,6 +401,9 @@ func (r *run) changeSelfCheck(made *ChangeMade, rb []byte) (*Done, error) {
 	if err != nil {
 		return nil, &checkFault{what: checkTrustSet, err: err}
 	}
+	if r.plan.RevokesCard() && !r.underRoot() {
+		st = st.AdoptedState() // the adopted key revoked, and the published key stays the active one
+	}
 	if st.CertificateSHA256 != made.CertificateSHA256 || st.Fingerprint != made.Fingerprint {
 		return nil, &checkFault{what: checkTrustSet, err: ownf("the state of the key is not the certificate that was made")}
 	}
@@ -453,7 +456,14 @@ func (r *run) changeSummary(done *Done, births []MadeBirth) {
 	if r.underRoot() {
 		holds = "the certificates of the main keys, and only that of key " + done.Roots[0].Label + " has new subkeys"
 	}
+	if r.plan.RevokesCard() {
+		holds = "the certificates of the main keys, and only that of key " + done.Roots[0].Label + " changed, by the revocations"
+	}
 	r.console.Err("trust set %s, sequence %d: %s; the trust set before it stays", done.TrustSet, done.TrustSequence, holds)
+	if r.plan.RevokesCard() {
+		r.revocationSummary(done)
+		return
+	}
 	if r.plan.Binds() {
 		for _, s := range r.plan.Bindings.Subkeys {
 			fingerprint := s.Fingerprint
@@ -635,6 +645,9 @@ func (r *run) changeStands(step string, w *changeProgress) string {
 	// the binding of a make is inside its backup too, so those words do not hold for it
 	if (w.lines > 0 || w.lineMaybe) && !makes && r.encryption() == nil {
 		words += "; the signatures themselves are in no file of the bundle but, at most, a temporary folder in trust/ that nothing reads"
+		if r.plan.RevokesCard() {
+			words += ", and a revocation that is not published revokes nothing: it could only take a subkey away, never the main key"
+		}
 	}
 	return words + "; " + none
 }
@@ -645,6 +658,12 @@ func (r *run) changeGoOn(w *changeProgress) string {
 	again := "run ritueel apply again in this bundle with the same key directory: it makes a new plan"
 	if r.underRoot() {
 		again = "run ritueel apply again in this bundle: it makes a new plan"
+	}
+	if r.plan.RevokesCard() {
+		again = "run ritueel revoke --card again in this bundle with the same key directory: it makes a new plan and signs again"
+		if r.underRoot() {
+			again = "run ritueel revoke --card again in this bundle: it makes a new plan and signs again"
+		}
 	}
 	name := jsonset.EscapeExact(r.plan.Name)
 	closing := "close the attempt with ritueel close " + name + " --reason \"<why>\""

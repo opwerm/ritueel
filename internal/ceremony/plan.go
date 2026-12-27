@@ -150,6 +150,9 @@ type PlanOut struct {
 	EncryptionKey *EncryptionMake
 	// CardLoad is the member card_load of the plan of the load of an encryption key on a card; nil for every other plan (see [MakeLoadPlan]).
 	CardLoad *files.CardLoad
+	// CardRevocation is the member card_revocation of the plan of the revocation of a lost card; nil for every other plan. Its signatures are in
+	// BindSignatures, as those of every change of a key.
+	CardRevocation *files.CardRevocationPlan
 }
 
 // MakePlan builds the plan of a Found for the first apply: it reads the clock once, asks the program
@@ -314,6 +317,9 @@ func ReadPlanOut(b []byte) (*PlanOut, error) {
 		out, again, err = readRootCardDoc(own)
 	case fp.CardSecretsAnswer != nil:
 		out, again, err = readCardAnswerDoc(own)
+	case fp.CardRevocation != nil:
+		// The member card_revocation is the plan of the revocation of a lost card.
+		out, again, err = readRevocationDoc(own)
 	case fp.CardLoad != nil:
 		// The member card_load is the plan of a load of an encryption key, the same way.
 		out, again, err = readLoadDoc(own)

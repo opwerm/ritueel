@@ -189,6 +189,7 @@ func (ck *checker) personalContinuity() error {
 			}
 		}
 		ck.holdRevokes(s.name, base, before, certs, vouches, ck.setVouches[s.name])
+		ck.holdCardRevocations(s.name, before, certs, vouches, ck.setVouches[s.name])
 		ck.holdNewRevocations(s.name, before, certs)
 		passed = append(passed, placedCerts{s.place, certs})
 		prior := base // the set before, for the births
