@@ -5,7 +5,7 @@ sidebar:
   order: 2
 ---
 
-*Design phase: not built yet. The revocation behaviour of the verifiers was measured on 2026-11-01 (see [OpenPGP release keys](/learn/openpgp-release-keys/#revocation)); the drill has not run. This page is the plan that the commands `ritueel revoke` and `ritueel apply` will follow, and the adoption drill (M4) that will rehearse it.*
+*Design phase: the steps for a root are not built yet. The steps for a person are built, and switched off in releases. The revocation behaviour of the verifiers was measured on 2026-11-01 (see [OpenPGP release keys](/learn/openpgp-release-keys/#revocation)); the drill has not run. For a root, this page is the plan that the commands `ritueel revoke` and `ritueel apply` will follow, and the adoption drill (M4) that will rehearse it.*
 
 Until the revocation reaches outsiders, whoever holds the card **and** its PIN can sign things they trust. A card without its PIN locks after three wrong tries, which limits the exposure. Act in this order.
 
@@ -19,9 +19,9 @@ These steps are built, and switched off in releases. Use them when the card of t
 2. **Close** an open ceremony attempt, if there is one: `ritueel close`.
 3. **Revoke:** `ritueel revoke KEY --reason compromised --material FILE`. `KEY` is the label of the published primary, such as `B`. It needs no card. The standby is now the published primary.
 4. **Publish** by hand the two `.asc` files that `revoke` names.
-5. **Edit the root file.** Take the entry of the revoked key out. Give the standby's entry `role: published`, with `replaces` and the same `overlap_until` as before. Keep its `card` and `user_ids`, and keep the entry of the adopted key. If the root file says `encryption: true`, raise `encryption_generation` in the same edit: no plan is made until you do.
+5. **Edit the root file.** Take the entry of the revoked key out. Give the standby's entry `role: published`, with `replaces` and the same `overlap_until` as before. Keep its `card` and `user_ids`, and keep the entry of the adopted key. If the root file says `encryption: true`, raise `encryption_generation` in the same edit. The new published primary gets a new encryption key, and a backup made under an earlier primary is never loaded for it. The number tells the two apart. A number that an earlier key already has is refused, and then nothing is planned, not even the set-up of a card.
 6. **Add a new day-to-day card:** a card file of its own, and delegations with new names that name it. An old card is never written again, and it still reads old mail. A request that was made for an earlier primary is not used again; make a new one.
-7. **Run `ritueel apply`** again and again until it says that nothing is due. It sets up the new card, makes the signing and authentication keys, makes the encryption key, and loads it. The new published primary signs on its root card.
+7. **Run `ritueel apply`** again and again until it says `nothing to apply`. It sets up the new card, makes the signing and authentication keys, makes the encryption key, and loads it. The new published primary signs on its root card.
 8. **Check:** `ritueel check history` passes. `ritueel status` says that a new standby is due, and nothing else about the main keys.
 9. **Delete** the working copy of the revocation file. Keep the stored copies.
 
