@@ -90,14 +90,16 @@ func TestTheAttestationFilesOfACompanyKey(t *testing.T) {
 		}
 		return out
 	}
-	recovery := "roots/A/recovery.pub.pem"
+	recovery, pair := "roots/A/recovery.pub.pem", files.RecoveryPairPath("A")
 	for name, c := range map[string]struct {
 		artifacts []files.FileRef
 		ok        bool
 	}{
-		"with":                         {refs(append(with, recovery)...), true},
+		"with":                         {refs(append(with, recovery, pair)...), true},
 		"without":                      {refs(without...), true},
-		"a recovery file, no slot":     {refs(append(without, recovery)...), false},
+		"a recovery file, no pair":     {refs(append(with, recovery)...), false},
+		"a pair, no recovery file":     {refs(append(with, pair)...), false},
+		"a recovery file, no slot":     {refs(append(without, recovery, pair)...), false},
 		"a recovery slot, no file":     {refs(with...), false},
 		"a slot of a key is not there": {refs(without[1:]...), false},
 		"the card is not there":        {refs(without[0], without[1], without[3]), false},
@@ -310,9 +312,9 @@ func companyRecordDoc() map[string]any {
 	m := applyDoc()
 	m["applied"] = []any{map[string]any{"change": "make-company-key", "object": "A"}, map[string]any{"change": "make-company-key", "object": "B"}}
 	set := "trust/1-0a1b2c3d/"
-	m["artifacts"] = []any{ref("roots/A/recovery.pub.pem", '5'), ref("roots/A/root.json", '6'), ref("roots/B/recovery.pub.pem", '7'),
-		ref("roots/B/root.json", '8'), ref(set+"ca-bundle.pem", '1'), ref(set+"keyring.gpg", '2'), ref(set+"root-list.json", '3'),
-		ref(set+"root-list.jws", '4')}
+	m["artifacts"] = []any{ref("roots/A/recovery-pair.json", '9'), ref("roots/A/recovery.pub.pem", '5'), ref("roots/A/root.json", '6'),
+		ref("roots/B/recovery-pair.json", '0'), ref("roots/B/recovery.pub.pem", '7'), ref("roots/B/root.json", '8'),
+		ref(set+"ca-bundle.pem", '1'), ref(set+"keyring.gpg", '2'), ref(set+"root-list.json", '3'), ref(set+"root-list.jws", '4')}
 	var revoked []any
 	for i, label := range []string{"A", "B"} {
 		for j, reason := range []string{"root-removal", "compromised", "superseded"} {
@@ -343,9 +345,9 @@ func TestTheRecordOfACompanyBirth(t *testing.T) {
 		member string
 	}{
 		"one label":                      {set("applied", []any{map[string]any{"change": "make-company-key", "object": "A"}}), "applied"},
-		"a root file missing":            {set("artifacts", slices.Delete(slices.Clone(artifacts), 3, 4)), "artifacts: a company"},
-		"no trust set":                   {set("artifacts", artifacts[:4]), "four files"},
-		"a file of the set missing":      {set("artifacts", artifacts[:7]), "four files"},
+		"a root file missing":            {set("artifacts", slices.Delete(slices.Clone(artifacts), 5, 6)), "artifacts: a company"},
+		"no trust set":                   {set("artifacts", artifacts[:6]), "four files"},
+		"a file of the set missing":      {set("artifacts", artifacts[:9]), "four files"},
 		"a file more under trust/":       {set("artifacts", append(slices.Clone(artifacts), ref("trust/1-0a1b2c3d/x", '9'))), "four files"},
 		"a set of another number":        {set("trust_sequence", 2), "four files"},
 		"no revocations":                 {without("revocations"), "revocations: are not"},
@@ -353,7 +355,9 @@ func TestTheRecordOfACompanyBirth(t *testing.T) {
 		"a revocation of another":        {set("revocations", append(slices.Clone(revoked[:5]), of("C", "superseded"))), "revocations: are not"},
 		"one revocation more":            {set("revocations", append(slices.Clone(revoked), of("C", "superseded"))), "revocations: are not"},
 		"a root file of another":         {set("artifacts", append(slices.Clone(artifacts), ref("roots/C/root.json", '9'))), "artifacts"},
-		"a recovery file of one":         {set("artifacts", artifacts[1:]), "recovery file of one"},
+		"a recovery file of one":         {set("artifacts", artifacts[2:]), "recovery file of one"},
+		"pairs without public files":     {set("artifacts", slices.Delete(slices.Delete(slices.Clone(artifacts), 4, 5), 1, 2)), "without the other"},
+		"a public file without its pair": {set("artifacts", artifacts[1:]), "without the other"},
 		"no trust sequence":              {without("trust_sequence"), "trust_sequence"},
 		"no digest of the births":        {without("births_sha256"), "births_sha256"},
 		"no digest of the signatures":    {without("signatures_sha256"), "signatures_sha256"},
@@ -403,7 +407,7 @@ func TestACompanyBirthNeedsTheProofOfItsRecoveryKeys(t *testing.T) {
 		}
 	}
 	bare := *r
-	bare.Artifacts = []files.FileRef{r.Artifacts[1], r.Artifacts[3]}
+	bare.Artifacts = []files.FileRef{r.Artifacts[2], r.Artifacts[5]}
 	if err := files.CheckCompanyProven(p, &bare, whole); err == nil || !strings.Contains(err.Error(), "does not list the recovery file") {
 		t.Errorf("recovery keys that the record does not list: %v", err)
 	}

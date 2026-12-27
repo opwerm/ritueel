@@ -45,6 +45,7 @@ A company's root on root cards is born in one ceremony. Each card gets the X.509
 
 - It only agrees keys, with a PIN and a touch at each use.
 - Each card of a pair has its own, born on it and attested. It is never copied.
+- It is one half of a pair. The other half is an ML-KEM-1024 key on [paper](/reference/recovery-paper/). That half is made in software and is not attested.
 - A program that seals the holder's backups may encrypt to its public key. Another program may use this one slot of a root card, only in an emergency and only on the holder's ceremony workstation (record 0003, rule 30).
 - Three wrong PINs in any program lock every bundle on the card.
 - A lost card is one recipient fewer: the holder removes it from the program that seals the backups.
@@ -78,6 +79,7 @@ How a run tells two plugged-in cards apart is proposed, awaiting the maintainer'
 | `sealed/cards/NAME-<8 hex>.age` | ritueel | This bundle's own copy of the card's secrets ([the sealed file](#the-sealed-file)): the management key and PUK, and on a day-to-day or rehearsal card the OpenPGP Admin PIN. Each is sealed under a passphrase of its own ([record 0003](../decisions/0003-root-cards.md), rule 15). A new secret is a new file. Built for the Admin PIN of a day-to-day or rehearsal card, not for a root card. |
 | `roots/<label>/attestation/slot-<slot>.pem` | ritueel | The attestation certificate of one key, as the card made it: one file for each key born for the root key, the `backup-recovery` key included, in the slots of this bundle's row. |
 | `roots/<label>/recovery.pub.pem` (proposed) | ritueel | The public half of the `backup-recovery` key on the card of this root key; the ceremony record holds its digest. |
+| `roots/<label>/recovery-pair.json` | ritueel | The public halves of the recovery pair: the P-384 key of `recovery.pub.pem` and the ML-KEM-1024 key of the [paper](/reference/recovery-paper/). The ceremony record holds its digest. A bundle has both files or neither. |
 | `roots/<label>/attestation/card.pem` | ritueel | The token's own certificate (slot `f9`), which signed the slot certificates. |
 | `roots/<label>/attestation/result.json` | ritueel | What ritueel read and checked, as below. |
 
@@ -450,6 +452,7 @@ One canonical JSON object ([the common rules](/reference/ceremony-record/#common
 | `attestation_bundle` | `{ "version", "sha256" }`: the attestation bundle that verified the chain. |
 | `extra_intermediates` | True when a file given by `--extra-intermediates` supplied an intermediate that the attestation bundle lacked. |
 | `checked_at` | The ceremony time. |
+| `recovery_mlkem1024` | Only with a recovery pair: a sentence for a person, that the ML-KEM-1024 half was made in software, typed back from paper and is not attested. |
 
 ## The attestation bundle
 

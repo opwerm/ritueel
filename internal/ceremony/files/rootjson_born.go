@@ -114,6 +114,9 @@ func CheckCompanyArtifacts(r *RootJSON, artifacts []FileRef) error {
 	if !r.CompanyOnCard() {
 		return nil
 	}
+	if halfRecovery(artifacts, r.Label) {
+		return formatError("ceremony record", "artifacts", "lists one of recovery.pub.pem and recovery-pair.json of %s without the other", r.Label)
+	}
 	recovery := lists(artifacts, companyRecovery(r.Label))
 	for _, p := range CompanyAttestationPaths(r, recovery) {
 		if !lists(artifacts, p) {

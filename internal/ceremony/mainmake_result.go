@@ -39,6 +39,8 @@ type bornResult struct {
 	} `json:"attestation_bundle"`
 	ExtraIntermediates bool   `json:"extra_intermediates"`
 	CheckedAt          string `json:"checked_at"`
+	// RecoveryMLKEM1024 says for a person where the other half of a company's recovery pair was made.
+	RecoveryMLKEM1024 string `json:"recovery_mlkem1024,omitempty"`
 }
 
 type bornResultKey struct {

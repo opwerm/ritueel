@@ -5,7 +5,7 @@ sidebar:
   order: 18
 ---
 
-*Built as a library, no command uses it yet (`internal/recoverypair`). This is version 1 of the form. This page and SHA-256 are enough to write the reader again.*
+*The birth of a company's root on two root cards uses it, and that birth is not offered yet (`internal/recoverypair`). This is version 1 of the form. This page and SHA-256 are enough to write the reader again.*
 
 A backup recovery key is a pair. One half is a P-384 key on a card. The other half is an ML-KEM-1024 key, and it exists on this paper only. The paper is written by hand and never printed.
 

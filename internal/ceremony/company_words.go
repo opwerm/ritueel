@@ -38,6 +38,14 @@ func (p *PlanOut) companyWords() []string {
 			fmt.Sprintf("  the root card %s, serial %s, row %d, with its PIN", esc(k.Card), esc(k.Serial), k.Row),
 			fmt.Sprintf("  its answer %s and the hand-over passphrase of that answer", esc(k.Answer.Path)))
 	}
+	papers := ""
+	if companyRecovery(b) {
+		papers = "then you write and type back the papers; "
+		lines = append(lines,
+			fmt.Sprintf("  two sheets of paper for each recovery key and a pen, and about %d minutes for each key: you write each paper by hand, "+
+				"two copies, and type both back", paperMinutes),
+			"  a place for each copy: one copy of each paper goes to each of the two places where the cards are kept")
+	}
 	lines = append(lines,
 		"  a new passphrase for the sealed file of each card: one may serve both cards, and it is not a hand-over passphrase",
 		"  an empty folder outside the bundle for --revocation-dir",
@@ -49,7 +57,7 @@ func (p *PlanOut) companyWords() []string {
 	lines = append(lines,
 		"the order of the cards, with one card reader:",
 		fmt.Sprintf("  1. put in %s: it is proven, and nothing is changed", a),
-		fmt.Sprintf("  2. swap to %s: it is proven; both sealed files are written; then its keys are born", z),
+		fmt.Sprintf("  2. swap to %s: it is proven; %sboth sealed files are written; then its keys are born", z, papers),
 		fmt.Sprintf("  3. swap to %s: its keys are born, you compare the fingerprints, and it signs", a),
 		fmt.Sprintf("  4. swap to %s: it signs, the root list last", z),
 		"  with both cards plugged in there is no swap",

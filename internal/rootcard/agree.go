@@ -59,6 +59,14 @@ type Agreement struct {
 // Every failure before the key is proven is [ErrNotProven], for a key that this run made, and the Agreement still names
 // the key.
 func (c *Card) ProveAgreement(ctx context.Context, pin []byte, touch func()) (Agreement, error) {
+	return c.ProveAgreementBy(ctx, pin, touch, c.softwareAgrees)
+}
+
+// ProveAgreementBy is [Card.ProveAgreement] with the check of the caller in the place of the comparison with the
+// software. use gets the card's side of the key that was made: its public key is the attested one, and its ECDH is the
+// one agreement, with the touch, and works once. The key is proven when use returns nil and the card answered. use keeps
+// nothing of the card's side and wipes the shared secret. An error of use that is not of the card is [ErrAgreement].
+func (c *Card) ProveAgreementBy(ctx context.Context, pin []byte, touch func(), use func(ecdh.KeyExchanger) error) (Agreement, error) {
 	const op = "prove that the key agrees"
 	switch {
 	case c.o.Job != JobBirth || !c.decl.Allows(purpose.Agree):
@@ -69,7 +77,7 @@ func (c *Card) ProveAgreement(ctx context.Context, pin []byte, touch func()) (Ag
 		return Agreement{}, refused(op, ErrEnded)
 	}
 	out := Agreement{Slot: c.decl.Slot, SPKI: slices.Clone(c.born)}
-	public, e := c.prove(ctx, op, pin, touch)
+	public, e := c.prove(ctx, op, pin, touch, use)
 	if e != nil {
 		e.err = fmt.Errorf("%w: %w", ErrNotProven, e.err)
 		return out, e
@@ -79,13 +87,62 @@ func (c *Card) ProveAgreement(ctx context.Context, pin []byte, touch func()) (Ag
 	return out, nil
 }
 
-// prove is the one agreement on the card. It gives the public file of the key when the card agreed. The two shared
-// secrets do not leave it: both are wiped. The private key of the peer cannot be wiped.
-func (c *Card) prove(ctx context.Context, op string, pin []byte, touch func()) ([]byte, *Error) {
+// softwareAgrees is the check of [Card.ProveAgreement]: one agreement with a peer key that is made for it and thrown
+// away must give what the software computes. Both shared secrets are wiped. The private key of the peer cannot be wiped.
+func (c *Card) softwareAgrees(card ecdh.KeyExchanger) error {
+	peer, err := ecdh.P384().GenerateKey(rand.Reader)
+	if err != nil {
+		return err
+	}
+	want, err := peer.ECDH(card.PublicKey())
+	if err != nil {
+		return err
+	}
+	defer clear(want)
+	got, err := card.ECDH(peer.PublicKey())
+	if err != nil {
+		return err
+	}
+	defer clear(got)
+	if c.o.agreed != nil {
+		c.o.agreed(got, want)
+	}
+	if !sameSecret(got, want) {
+		return ErrAgreement
+	}
+	return nil
+}
+
+// agreeingKey is the card's side of the key, as an [ecdh.KeyExchanger] that agrees once.
+type agreeingKey struct {
+	public *ecdh.PublicKey
+	agree  func(peer *ecdh.PublicKey) ([]byte, *Error)
+	asked  bool
+	failed *Error // what the card refused
+}
+
+func (k *agreeingKey) PublicKey() *ecdh.PublicKey { return k.public }
+func (k *agreeingKey) Curve() ecdh.Curve          { return k.public.Curve() }
+
+func (k *agreeingKey) ECDH(peer *ecdh.PublicKey) ([]byte, error) {
+	if k.asked || peer == nil {
+		return nil, ErrEnded
+	}
+	k.asked = true
+	secret, e := k.agree(peer)
+	if e != nil {
+		k.failed = e
+		return nil, e
+	}
+	return secret, nil
+}
+
+// prove is the one agreement on the card. It gives the public file of the key when use took the card's answer.
+func (c *Card) prove(ctx context.Context, op string, pin []byte, touch func(), use func(ecdh.KeyExchanger) error) ([]byte, *Error) {
 	switch {
 	case c.closed || c.tried:
 		return nil, refused(op, ErrEnded)
-	case touch == nil:
+	case touch == nil || use == nil:
 		return nil, refused(op, ErrOptions)
 	// The driver may still send the PIN for a context that has ended, so it is looked at first.
 	case ctx.Err() != nil:
@@ -95,16 +152,6 @@ func (c *Card) prove(ctx context.Context, op string, pin []byte, touch func()) (
 	if err != nil {
 		return nil, refused(op, err)
 	}
-	peer, err := ecdh.P384().GenerateKey(rand.Reader)
-	if err != nil {
-		return nil, refused(op, err)
-	}
-	want, err := peer.ECDH(key)
-	if err != nil {
-		return nil, refused(op, err)
-	}
-	defer clear(want)
-
 	// Before the PIN: the slot still holds the key that was made.
 	d, err := c.describe(ctx)
 	if err != nil {
@@ -126,20 +173,26 @@ func (c *Card) prove(ctx context.Context, op string, pin []byte, touch func()) (
 		return nil, refused(op, err)
 	}
 
-	touch()
-	start := c.o.now()
-	res, err := c.svc.Ecdh(ctx, connect.NewRequest(&keyv1alpha1.EcdhRequest{
-		Purpose: c.decl.Name, PeerPublic: peer.PublicKey().Bytes(),
-	}))
-	if err != nil {
-		return nil, refused(op, useError(err, c.o.now().Sub(start), ErrAgreeRefused, "the agreement failed"))
-	}
-	got := res.Msg.GetSharedSecret()
-	defer clear(got)
-	if c.o.agreed != nil {
-		c.o.agreed(got, want)
-	}
-	if !sameSecret(got, want) {
+	card := &agreeingKey{public: key, agree: func(peer *ecdh.PublicKey) ([]byte, *Error) {
+		touch()
+		start := c.o.now()
+		res, err := c.svc.Ecdh(ctx, connect.NewRequest(&keyv1alpha1.EcdhRequest{
+			Purpose: c.decl.Name, PeerPublic: peer.Bytes(),
+		}))
+		if err != nil {
+			return nil, refused(op, useError(err, c.o.now().Sub(start), ErrAgreeRefused, "the agreement failed"))
+		}
+		return res.Msg.GetSharedSecret(), nil
+	}}
+	err = use(card)
+	switch {
+	case card.failed != nil:
+		return nil, card.failed
+	case errors.Is(err, ErrAgreement):
+		return nil, refused(op, err)
+	case err != nil:
+		return nil, refused(op, fmt.Errorf("%w: %w", ErrAgreement, err))
+	case !card.asked:
 		return nil, refused(op, ErrAgreement)
 	}
 	return public, nil

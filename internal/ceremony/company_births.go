@@ -3,6 +3,7 @@ package ceremony
 import (
 	"bytes"
 	"context"
+	"crypto/ecdh"
 	"crypto/ecdsa"
 	"crypto/x509"
 	"errors"
@@ -13,11 +14,13 @@ import (
 	"strings"
 	"time"
 
+	"ritueel.id/ritueel/internal/canonjson"
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/handoff"
 	"ritueel.id/ritueel/internal/jsonset"
 	"ritueel.id/ritueel/internal/keystore/port"
 	"ritueel.id/ritueel/internal/openpgp"
+	"ritueel.id/ritueel/internal/recoverypair"
 	"ritueel.id/ritueel/internal/rootcard"
 )
 
@@ -47,7 +50,7 @@ const (
 // CompanyBirthCard is what the birth does at a card, as a *[rootcard.Card] opened for [rootcard.JobBirth] does it.
 type CompanyBirthCard interface {
 	MainKeyBirthCard
-	ProveAgreement(ctx context.Context, pin []byte, touch func()) (rootcard.Agreement, error)
+	ProveAgreementBy(ctx context.Context, pin []byte, touch func(), use func(ecdh.KeyExchanger) error) (rootcard.Agreement, error)
 }
 
 // CompanyKeysPrompts is what the making of the keys asks a person at a terminal.
@@ -68,6 +71,9 @@ type CompanyKeysIn struct {
 	Prompts CompanyKeysPrompts
 	// Doomed is what [companyPrep.confirmCompanyDeletes] returned.
 	Doomed *CompanyDoomed
+	// Seeds are the typed seeds of the papers by label, one for each recovery key of the plan. Each is wiped after the
+	// proof of its key.
+	Seeds map[string][]byte
 }
 
 // CompanyDoomed are the keys of stopped births that the person confirmed for delete.
@@ -98,6 +104,8 @@ type CompanyKeyMade struct {
 	Evidence *handoff.Evidence
 	// Recovery is the public file of a backup recovery key, set once the key was proven and its line written.
 	Recovery []byte
+	// Pair is the recovery-pair.json of a backup recovery key, set with Recovery. It holds no secret.
+	Pair []byte
 }
 
 // CompanyKeysMade is what [companyPrep.makeCompanyKeys] returns. After an error it says what stands on the cards.
@@ -353,6 +361,9 @@ func (m *companyMaking) check() error {
 		if k.HalfBorn != nil && in.Doomed == nil {
 			return ownf("the plan deletes keys, and the delete was not confirmed")
 		}
+		if k.Slots.BackupRecovery != "" && len(in.Seeds[k.Label]) != recoverypair.SeedSize {
+			return ownf("the plan makes a recovery key of the label %s, and its paper was not typed back", jsonset.EscapeExact(k.Label))
+		}
 	}
 	return nil
 }
@@ -604,14 +615,28 @@ func (m *companyMaking) bear(i int, purpose, slot string) error {
 	if purpose != port.PurposeBackupRecovery {
 		return nil
 	}
+	// the pair of the typed paper and the attested key
+	seed := m.in.Seeds[k.Label]
+	point, err := recoveryPoint(born.SPKI)
+	if err != nil {
+		return failed("the key is not one of a recovery pair", err)
+	}
+	pair, err := recoverypair.NewPair(seed, point)
+	if err != nil {
+		return failed("the pair of the paper and the key was not made", err)
+	}
+	form, err := canonjson.Marshal(pair)
+	if err != nil {
+		return failed("the public halves of the pair were not written", err)
+	}
 	if err := m.stands(); err != nil {
 		return err
 	}
 	var agreed rootcard.Agreement
 	if err := guardCard(func() (e error) {
-		agreed, e = card.ProveAgreement(m.ctx, proof.pin, func() {
+		agreed, e = card.ProveAgreementBy(m.ctx, proof.pin, func() {
 			m.say(k.Card, k.Serial, "to prove that the backup recovery key of the label "+jsonset.EscapeExact(k.Label)+" agrees")
-		})
+		}, func(cardKey ecdh.KeyExchanger) error { return pair.Test(seed, cardKey) })
 		return e
 	}); err != nil {
 		what := "the key is made and is not proven to agree"
@@ -627,7 +652,8 @@ func (m *companyMaking) bear(i int, purpose, slot string) error {
 	if err := m.line(made, files.PurposeRecoveryProven); err != nil {
 		return err
 	}
-	made.Recovery = slices.Clone(agreed.PublicKey)
+	recoverypair.Wipe(seed)
+	made.Recovery, made.Pair = slices.Clone(agreed.PublicKey), form
 	return nil
 }
 

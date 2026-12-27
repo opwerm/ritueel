@@ -252,7 +252,19 @@ Two keys of a company's root are born on two root cards, one label on each ([rec
 - The record has no member of its own. It lists the `root.json` of both labels, and the recovery files of both or of neither. It has `trust_sequence` and both journal digests.
 - The record lists `ca-bundle.pem`, `keyring.gpg`, `root-list.json` and `root-list.jws` of the one trust set of that number.
 - Its `revocations` hold `compromised`, `superseded` and `root-removal` for each label, and nothing else.
-- With recovery keys in the plan, the record lists both recovery files. The journal of births has for each label the line `backup-recovery` and, after it, a line with the purpose `recovery-proven`. Its `place` and digest are those of the key.
+- With recovery keys in the plan, the record lists both recovery files and, for each label, `roots/<label>/recovery-pair.json`. The journal of births has for each label the line `backup-recovery` and, after it, a line with the purpose `recovery-proven`. Its `place` and digest are those of the key.
+
+### The papers of a company's birth
+
+With recovery keys, the run makes the ML-KEM half of each pair before the attempt and before any card is changed. A wrong paper therefore costs no key.
+
+- Have two sheets of paper and a pen ready for each key. Writing and typing back takes about 10 minutes for each key.
+- The [paper](/reference/recovery-paper/) is shown once, on the alternate screen of the terminal. A terminal without one is refused before any question about cards.
+- You write two copies by hand and type both back. Each copy is compared with the seed, byte for byte. The word `new` throws the paper away and makes a new one.
+- The proof of the recovery key on the card uses the typed seed. The record says `recovery-proven` only after it.
+- One copy of each paper goes to each of the two places where the cards are kept.
+- No seed and no line of it is in the transcript, a journal, the attempt, an error or the bundle.
+- When a run stops after a paper was shown, destroy the sheets of that run. They open nothing, and the next birth makes new ones.
 
 ### Closing a stopped birth of a company's root
 
@@ -262,6 +274,7 @@ Two keys of a company's root are born on two root cards, one label on each ([rec
 - Listed files are not trust, and the number of a listed trust set is never used again.
 - It refuses, with nothing written, what it cannot list: a sealed file that does not fit its name, a second one of a card, or a file that the plan could not have written. It also refuses revocation material in the bundle.
 - It has no list of keys. The transcript says for each card which keys exist or may exist, what the card holds, and which files may stand outside the bundle.
+- For a birth with recovery keys, it says to destroy the sheets of that run.
 - Each planned slot of both cards of a closed birth counts, whatever files stand: a file or a journal line may be lost. A slot that holds no key is left as it is, so the plan's `touches` is then an upper bound.
 - A birth with no journal line and fewer than two sealed files shows no key. Its slots in another row than the new plan takes go to `left_behind`, and do not refuse the birth.
 - A later plan offers such a slot until a completed birth takes it or the journal of a later birth shows its delete. A slot of a person's row is never offered.
@@ -288,7 +301,7 @@ A ceremony that makes keys also creates `births.jsonl`, with the attempt and bef
 
 The journal and its lines are built in `internal/ceremony/files` and `internal/ceremony`, with the six members above, all required and none added, and each line in the canonical form of RFC 8785.
 
-A label may have two lines, one for each purpose: its X.509 key (`x509-root`) and its OpenPGP primary (`openpgp-primary`). A third purpose, `backup-recovery`, for the key of a root card that is no root key, and `recovery-proven`, for the proof of that key ([a company's birth](#the-plan-of-the-birth-of-a-companys-root)), are not built. A key is born once for each pair of label and purpose, so a second line for the same pair is an error, and the error names the label and the purpose. A journal holds at most 190 lines, the same limit as the journal of signatures: 7 for each of the 26 labels that a trust set can hold, and 8 more. A journal that is longer is not a journal of this program.
+A label may have two lines, one for each purpose: its X.509 key (`x509-root`) and its OpenPGP primary (`openpgp-primary`). A third purpose, `backup-recovery`, for the key of a root card that is no root key, and `recovery-proven`, for the proof of that key, are written only by [a company's birth](#the-plan-of-the-birth-of-a-companys-root), which is not offered yet. A key is born once for each pair of label and purpose, so a second line for the same pair is an error, and the error names the label and the purpose. A journal holds at most 190 lines, the same limit as the journal of signatures: 7 for each of the 26 labels that a trust set can hold, and 8 more. A journal that is longer is not a journal of this program.
 
 ### The journal of signatures
 

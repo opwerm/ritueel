@@ -24,6 +24,8 @@ func IsTerminalFD(int) bool { return false }
 // NewTerminal returns a terminal that is none.
 func NewTerminal(io.Reader, io.Writer) Terminal { return noTerminal{} }
 
+func newEchoTerminal(io.Reader, io.Writer) Terminal { return noTerminal{} }
+
 type noTerminal struct{}
 
 func (noTerminal) IsTerminal() bool                     { return false }

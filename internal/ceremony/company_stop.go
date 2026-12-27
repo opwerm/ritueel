@@ -24,6 +24,9 @@ func (s *companyRun) stopCompany(step string, err error) error {
 	s.probeCompany()
 	parts := []string{fmt.Sprintf("the ceremony history/%s stopped at %s: %s", jsonset.EscapeExact(s.plan.Name), step, causeText(err)),
 		s.cardWords(), s.diskWords(), s.outsideWords(), "nothing is published", "nothing was retried: delete nothing by hand", s.nextWords()}
+	if s.shown && s.record != written {
+		parts = append(parts, sheetsWords)
+	}
 	msg := strings.Join(slices.DeleteFunc(parts, func(p string) bool { return p == "" }), "; ")
 	return &StoppedError{Ceremony: s.plan.Name, Step: step, Attempt: s.attempt != notWritten && s.record != written, Msg: jsonset.Escape(msg), err: err}
 }

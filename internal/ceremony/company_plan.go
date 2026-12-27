@@ -129,7 +129,7 @@ func companyWrites(b *files.CompanyBirthPlan, sequence int64) (writes, outside [
 		}
 		writes = append(writes, dir+"attestation/card.pem", dir+"attestation/result.json")
 		if k.Slots.BackupRecovery != "" {
-			writes = append(writes, recoveryPath(k.Label))
+			writes = append(writes, recoveryPath(k.Label), files.RecoveryPairPath(k.Label))
 		}
 	}
 	for _, k := range b.Keys {
