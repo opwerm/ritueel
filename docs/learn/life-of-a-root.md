@@ -2,7 +2,7 @@
 
 A root lives for years, and most of that time it waits. This page follows the few rituals that interrupt the waiting. They are the same for an X.509 root and an OpenPGP primary key. The page assumes the [basics](what-is-a-root.mdx#keys-from-zero).
 
-ritueel can do a small part today. It makes an X.509 test root, adopts a person's own OpenPGP key, and checks the history and the backup of that key.
+ritueel can do a part today. It makes an X.509 test root, adopts a person's own OpenPGP key, and checks the history and the backup of that key. It makes new root keys on root cards, proven with test keys only.
 
 | Ritual | When | What changes |
 |---|---|---|
@@ -66,9 +66,9 @@ You recover after a card is broken, stolen or left in a taxi. You revoke the los
 
 ## Not built yet
 
-- Root keys on cards and in the cloud, their evidence, and a new OpenPGP primary key.
+- Root keys in the cloud, and their evidence.
 - Certifying an intermediate.
-- Re-signing, rotating, revoking and recovering, and the restore check of a company's roots.
+- Re-signing, rotating and recovering, revoking a company's root key, and the restore check of a company's roots.
 
 ## Sources
 

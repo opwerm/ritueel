@@ -24,7 +24,7 @@ A guide walks through one procedure step by step, with the result of each step a
 
 ## Using OpenPGP in practice
 
-Your daily subkeys, put to work. Each of these uses the tools you have today; ritueel can [make them on a test card](/guides/personal-openpgp/#make-a-key-on-your-day-to-day-card), and has no release yet.
+Your daily subkeys, put to work. Each of these uses the tools you have today; ritueel can [make them on a test card](/guides/personal-openpgp/#make-a-key-on-your-day-to-day-card). ritueel is early: its first version is an unsigned pre-release.
 
 | Guide | When | Learn first |
 |---|---|---|

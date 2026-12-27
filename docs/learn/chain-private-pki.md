@@ -62,9 +62,8 @@ Another system holds the intermediate and issues the leaves. It meets ritueel th
 
 ## Not built yet
 
-- Root keys on cards and in the cloud.
+- Root keys in the cloud. Root keys on two root cards are built, proven with test keys only.
 - Signing an intermediate, and revoking one.
-- The CA bundle and the root list of a real root. They exist for a test root.
 - Moving from one root to another.
 
 ## Sources

@@ -11,6 +11,12 @@ At the end a company has two root keys, `A` and `B`, each on its own card. Each 
 
 Read the whole page before you start. A run that stops is not resumed.
 
+**Know this too.**
+
+- The root certifies nothing yet: issuing intermediates is not built.
+- The root list expires after 13 months, and a host that checks it then refuses it. Renewing it is not built. There is no command that revokes a company's root key, and `ritueel status` does not work on a company's bundle. Write the date down.
+- If a write is cut, for example when a USB stick is pulled or the power fails, the bundle can be left broken. This is not yet proven on a real stick ([the bundle](../reference/bundle.md)). Keep a copy of the bundle.
+
 ## What to have ready
 
 - **Two root cards.** A third is not needed. Each has a PIN that you set ([Prepare a root card](prepare-a-root-card.md)) and is adopted in your personal bundle: a key of that bundle with the role `published` or `standby` names it. So do steps 1 and 2 of [Main keys on root cards](main-keys-on-cards.md) first, and then finish its steps 3 to 5: while the birth of your own two keys is due, `apply` in `PERSON` plans it before it answers a company's request. The company uses another row of the same cards. The one-time password application (OTP) is off.

@@ -24,7 +24,7 @@
   states:
     - id: built
       label: built
-      meaning: ritueel does this today. Nothing here is built yet.
+      meaning: ritueel does this today, in an early pre-release. What a row says about test keys holds.
     - id: tool-planned
       label: explained, tool planned
       meaning: A page explains it. A tool is planned, with its milestone.
@@ -53,7 +53,7 @@
       milestone: M4
     - way: Root on two root cards
       state: tool-planned
-      why: The choice when no root-only account exists.
+      why: The choice when no root-only account exists. The two root keys can be made today, with test keys only; nothing is certified under them yet.
       milestone: M6
     - way: Root key in a file
       state: rejected
@@ -87,7 +87,7 @@
       milestone: M4
     - way: Root on two root cards
       state: tool-planned
-      why: The choice when no root-only account exists.
+      why: The choice when no root-only account exists. The two root keys can be made today, with test keys only; no release is signed yet.
       milestone: M6
     - way: cosign together with OpenPGP
       state: no-tool
@@ -122,13 +122,11 @@
   page: /commits/
   rows:
     - way: Primary keys born on two root cards
-      state: tool-planned
-      why: They are never a file. One key is published, the other stands by.
-      milestone: M3
+      state: built
+      why: They are never a file. One key is published, the other stands by. Proven with test keys only.
     - way: Primary key in an encrypted file, kept offline
-      state: tool-planned
+      state: built
       why: For a key that you already have, until the keys on cards take over.
-      milestone: M3
     - way: Primary key in a cloud key of a personal account
       state: planned
       why: Planned, not yet designed. Record 0008, rule 8.
@@ -143,9 +141,8 @@
       state: not-covered
       why: An HSM is not a key store of ritueel now.
     - way: "Daily: signing subkey on a day-to-day card"
-      state: tool-planned
-      why: Born on the card; the primary binds it.
-      milestone: M3
+      state: built
+      why: Born on the card; the primary binds it. Renewal is not built.
     - way: "Daily: subkeys as files on the daily machine"
       state: rejected
       why: A copy leaves no trace.
@@ -181,9 +178,8 @@
       why: An anchor, not a chain.
       milestone: M4
     - way: "Daily, your own login key: on a day-to-day card"
-      state: tool-planned
-      why: The authentication subkey serves SSH.
-      milestone: M3
+      state: built
+      why: The authentication subkey serves SSH. Renewal is not built.
     - way: "Daily, your own login key: a private key in 1Password, used through its SSH agent"
       advice: accepted
       state: no-tool

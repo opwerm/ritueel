@@ -34,7 +34,12 @@ If you want to propose a fix, say so in the advisory. The maintainer can invite 
 
 ## Supported versions
 
-ritueel has no release yet. Until the first release, `main` is the only line, and it carries no support promise. Reports are welcome and handled the same private way. When there are releases, this table will say which are supported, in the same pull request.
+The first version is 0.1.0, an unsigned pre-release that nobody outside has reviewed. Only the newest `v0.x` release is supported. A fix comes as the next version; an older version gets none. `main` carries no support promise. Reports are welcome and handled the same private way.
+
+| Version | Supported |
+|---|---|
+| The newest `v0.x` release | Yes |
+| Any older release | No |
 
 ## Scope
 

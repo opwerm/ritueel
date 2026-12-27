@@ -4,7 +4,7 @@ import Figure from '../../site/src/components/Figure.astro';
 
 A root key lives in one of three key stores: an encrypted file, two root cards, or a cloud key service. Two questions pick one. Choose with care, because a key never moves. A new home means a new key, which everyone who trusts the old one must learn.
 
-Two things are built today: a test root, and the adoption of a person's own OpenPGP key into an encrypted file. Everything else here is the design: see [Not built yet](#not-built-yet). The page assumes the [basics](what-is-a-root.mdx#keys-from-zero).
+Built today: a test root, and the adoption of a person's own OpenPGP key into an encrypted file. New keys on root cards are built too, for a person and for a company. The keys on root cards are proven with test keys only. The rest here is the design: see [Not built yet](#not-built-yet). The page assumes the [basics](what-is-a-root.mdx#keys-from-zero).
 
 ## Two questions
 
@@ -12,10 +12,10 @@ Two things are built today: a test root, and the adoption of a person's own Open
 
 **2. Can your organisation set up a separate cloud account used only for the root?** If yes, the usual choice is a cloud key. If no, use two root cards.
 
-A person's own OpenPGP primary key is a special case. An existing key may live in a file that is kept offline, and that way is built. The plan is two new primary keys, one born on each of two root cards.
+A person's own OpenPGP primary key is a special case. An existing key may live in a file that is kept offline, and that way is built. ritueel can also make two new primary keys, one born on each of two root cards.
 
 <Figure name="three-stores">
-  The first answer that fits is your key store. Planned gives the milestone on the [roadmap](../roadmap.md). Most of it is not built yet.
+  The first answer that fits is your key store. Each store is marked partly built, or planned with its milestone on the [roadmap](../roadmap.md).
 </Figure>
 
 ## A key in a file
@@ -68,10 +68,10 @@ The public rules for certificate authorities ask for more. They ask for two peop
 
 ## Not built yet
 
-- Root keys on cards, and the check of a card.
+- The check of a root card (`check cards`).
 - The cloud key, created or adopted.
-- Opening a key file with a passkey, and the recovery key.
-- The yearly ceremony, revoking a root key, and moving to a new one.
+- Opening a key file with a passkey.
+- The yearly ceremony, revoking a company's root key, and moving to a new one.
 - The restore drill for a company's roots.
 
 ## Sources

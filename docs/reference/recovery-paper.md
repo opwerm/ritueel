@@ -5,7 +5,7 @@ sidebar:
   order: 18
 ---
 
-*The birth of a company's root on two root cards uses it, and that birth is not offered yet (`internal/recoverypair`). This is version 1 of the form. This page and SHA-256 are enough to write the reader again.*
+*The birth of a company's root on two root cards makes and reads it (`internal/recoverypair`). This is version 1 of the form. From the first version, 0.1.0, on, the form is [fixed](https://github.com/opwerm/ritueel/blob/main/GOVERNANCE.md#formats-fixed-by-the-first-version): 8 lines and their check digits. This page and SHA-256 are enough to write the reader again.*
 
 A backup recovery key is a pair. One half is a P-384 key on a card. The other half is an ML-KEM-1024 key, and it exists on this paper only. The paper is written by hand and never printed. The reasons are in [record 0015](../decisions/0015-a-backup-recovery-key-is-a-pair.md).
 

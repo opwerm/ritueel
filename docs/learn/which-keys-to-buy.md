@@ -5,7 +5,7 @@ sidebar:
   order: 12.5
 ---
 
-*Every fact on this page carries the date it was read, 2026-11-01 unless it says otherwise. Prices and firmware change; check the shop and the release notes before you buy. A device is called supported only after ritueel has been proven on it ([record 0002](../decisions/0002-where-a-key-lives.md)). Nothing here is built yet.*
+*Every fact on this page carries the date it was read, 2026-11-01 unless it says otherwise. Prices and firmware change; check the shop and the release notes before you buy. A device is called supported only after ritueel has been proven on it ([record 0002](../decisions/0002-where-a-key-lives.md)). ritueel is early, and this page is about buying, not about a command.*
 
 You do not need hardware to learn the model: a drill runs on software test keys. You need hardware to practise the card parts of a ceremony, and to test a key store before it is called supported. This page says what to buy for that, and what to leave on the shelf. Buy test devices only; never put a real root on a device you bought to experiment with.
 

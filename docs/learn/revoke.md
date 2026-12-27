@@ -100,13 +100,12 @@ To use one, GnuPG must have the public key. Then run this, type the passphrase o
 age -d A.revocation.compromised.pgp.age | gpg --import
 ```
 
-In the design, it does this for every primary key, and a command of its own revokes a key in an emergency. Another command checks that a stored file is the right one. The details are in the [reference](../reference/revocation-material.md) and the [guide](../guides/revoke-a-key.md).
+It writes such files also for the keys that it makes on root cards. `ritueel revoke` uses them for a person's main key, and revokes the subkeys of a lost day card. Both are proven with test keys only. In the design, a command also checks that a stored file is the right one. The details are in the [reference](../reference/revocation-material.md) and the [guide](../guides/revoke-a-key.md).
 
 ## Not built yet
 
-- The command that revokes a key.
+- Revoking a company's root key, an intermediate, or a primary key that you adopted.
 - The command that checks a stored revocation file.
-- Revocation files for primary keys that ritueel makes itself.
 
 ## Sources
 

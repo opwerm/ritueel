@@ -199,8 +199,8 @@ if [ -s "$dist/status/index.html" ]; then
   done < <(grep -rhoE 'href="/status/#[A-Za-z0-9_-]+"' "$dist" --include=index.html | sed -E 's/.*#([^"]+)"/\1/' | sort -u)
 fi
 
-# The landing page says that ritueel is in test and has no release yet.
-grep -q 'It is in test and has no release yet' "$dist/index.html" || bad "the landing page lacks the status paragraph"
+# The landing page says that ritueel is in test and that its first version is an unsigned pre-release.
+grep -q 'Its first version, 0.1.0, is an unsigned pre-release' "$dist/index.html" || bad "the landing page lacks the status paragraph"
 
 [ "$fail" -eq 0 ] || exit 1
 echo "check-built: ok ($(find "$dist" -name '*.html' | wc -l) HTML files)"
