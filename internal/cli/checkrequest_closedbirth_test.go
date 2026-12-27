@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"ritueel.id/ritueel/internal/ceremony/companytest"
-	"ritueel.id/ritueel/internal/wanted"
 )
 
 // The trust set of a company's birth that was closed is not trust: check request refuses to read roots from it.
@@ -20,7 +19,6 @@ func TestCheckRequestRefusesTheRootsOfAClosedCompanyBirth(t *testing.T) {
 		return arRun(t, func() time.Time { return companytest.Born.AddDate(0, 1, 0) }, strings.NewReader(""), false, "--dir", b.Dir, "check", "request", "web")
 	}
 
-	t.Cleanup(wanted.SetCardBornKeys(true))
 	b := companytest.New(t)
 	b.Files["ritueel.yaml"] = []byte(settings)
 	b.Close(b.Birth("A", "B"), all)

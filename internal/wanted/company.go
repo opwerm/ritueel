@@ -8,7 +8,7 @@ import (
 )
 
 // The keys of a company root that is born on root cards (record 0003, rule 31). They are written once, in
-// ritueel.yaml, and hold for every root of the bundle. All of it is read with [readCardBornKeys] on only.
+// ritueel.yaml, and hold for every root of the bundle.
 
 // The members of ritueel.yaml that ask for the keys of a company root.
 const (
@@ -20,7 +20,7 @@ const (
 const companyKeys = 2
 
 var (
-	// companySettingsMembers is the table of the members of ritueel.yaml when [readCardBornKeys] is on.
+	// companySettingsMembers is the table of the members of ritueel.yaml.
 	companySettingsMembers = append(slices.Clone(settingsMembers),
 		member{name: settingsRootKeys},
 		member{name: settingsBackupRecovery},

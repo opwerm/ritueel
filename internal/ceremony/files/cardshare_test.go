@@ -1,13 +1,10 @@
 package files_test
 
 import (
-	"errors"
 	"strings"
 	"testing"
 
 	"ritueel.id/ritueel/internal/ceremony/files"
-	"ritueel.id/ritueel/internal/strictjson"
-	"ritueel.id/ritueel/internal/wanted"
 )
 
 const (
@@ -38,7 +35,6 @@ func answerRecordDoc() map[string]any {
 }
 
 func TestThePlanOfAnAnswerIsReadAndWrittenAgain(t *testing.T) {
-	t.Cleanup(wanted.SetCardBornKeys(true))
 	p, err := files.ReadPlan(encode(t, answerPlanDoc(), nil))
 	if err != nil {
 		t.Fatal(err)
@@ -58,7 +54,6 @@ func TestThePlanOfAnAnswerIsReadAndWrittenAgain(t *testing.T) {
 }
 
 func TestThePlanOfAnAnswerRefuses(t *testing.T) {
-	t.Cleanup(wanted.SetCardBornKeys(true))
 	in := func(name string, v any) func(map[string]any) { return setIn("card_secrets_answer", name, v) }
 	cases := map[string]func(map[string]any){
 		"trust_sequence":        set("trust_sequence", 1),
@@ -92,7 +87,6 @@ func TestThePlanOfAnAnswerRefuses(t *testing.T) {
 }
 
 func TestTheRecordOfAnAnswerIsReadAndWrittenAgain(t *testing.T) {
-	t.Cleanup(wanted.SetCardBornKeys(true))
 	r, err := files.ReadRecord(encode(t, answerRecordDoc(), nil))
 	if err != nil {
 		t.Fatal(err)
@@ -111,7 +105,6 @@ func TestTheRecordOfAnAnswerIsReadAndWrittenAgain(t *testing.T) {
 }
 
 func TestTheRecordOfAnAnswerRefuses(t *testing.T) {
-	t.Cleanup(wanted.SetCardBornKeys(true))
 	in := func(name string, v any) func(map[string]any) { return setIn("card_secrets_answer", name, v) }
 	cases := map[string]func(map[string]any){
 		"an artifact":       set("artifacts", []any{ref(answerFile, 'b')}),
@@ -132,16 +125,6 @@ func TestTheRecordOfAnAnswerRefuses(t *testing.T) {
 	for name, edit := range cases {
 		if _, err := files.ReadRecord(encode(t, answerRecordDoc(), edit)); err == nil {
 			t.Errorf("%s: the record is read", name)
-		}
-	}
-}
-
-func TestWithTheSwitchOffAnAnswerIsAnUnknownMember(t *testing.T) {
-	_, planErr := files.ReadPlan(encode(t, answerPlanDoc(), nil))
-	_, recordErr := files.ReadRecord(encode(t, answerRecordDoc(), nil))
-	for what, err := range map[string]error{"plan": planErr, "record": recordErr} {
-		if !errors.Is(err, strictjson.ErrMalformed) {
-			t.Errorf("%s: %v", what, err)
 		}
 	}
 }

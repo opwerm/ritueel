@@ -5,21 +5,7 @@ import (
 	"testing"
 
 	"ritueel.id/ritueel/internal/ceremony/files"
-	"ritueel.id/ritueel/internal/wanted"
 )
-
-// With the switch off the change word is a word like any other that this version does not know: no rule of it is held.
-func TestTheMainKeyWordIsNotJudgedWithTheSwitchOff(t *testing.T) {
-	t.Cleanup(wanted.SetCardBornKeys(false))
-	for name, edit := range map[string]func(map[string]any){
-		"one change":         set("applied", []any{map[string]any{"change": "make-main-key", "object": "openpgp/B"}}),
-		"the files, no word": set("artifacts", []any{ref("roots/B/root.json", '5'), ref("trust/2-3fa9c1d2/vouches/openpgp-B-by-A.pgp", '7')}),
-	} {
-		if _, err := files.ReadRecord(encode(t, applyDoc(), edit)); err != nil {
-			t.Errorf("%s: %v", name, err)
-		}
-	}
-}
 
 func TestAnAttemptOfAMainKeyBirthNamesNoRoot(t *testing.T) {
 	birth := &files.Plan{MainKeyBirth: &files.MainKeyBirthPlan{}}
@@ -44,7 +30,6 @@ func TestTheOverlapDayIsOnlyInARecordOfAMainKeyBirth(t *testing.T) {
 		m["trust_sequence"] = 2
 		return encode(t, m, set("overlap_until", day))
 	}
-	t.Cleanup(wanted.SetCardBornKeys(true))
 	if r, err := files.ReadRecord(birth("2027-05-26")); err != nil || r.OverlapUntil != "2027-05-26" {
 		t.Fatalf("the record of a birth: %v", err)
 	}
@@ -57,15 +42,10 @@ func TestTheOverlapDayIsOnlyInARecordOfAMainKeyBirth(t *testing.T) {
 			t.Errorf("%s: the record was taken", name)
 		}
 	}
-	t.Cleanup(wanted.SetCardBornKeys(false))
-	if _, err := files.ReadRecord(birth("2027-05-26")); err == nil {
-		t.Error("with the switch off the record was taken")
-	}
 }
 
 // A birth of one standby key records one change, and it starts no overlap.
 func TestARecordOfAOneKeyBirth(t *testing.T) {
-	t.Cleanup(wanted.SetCardBornKeys(true))
 	record := func(edit func(map[string]any)) []byte {
 		m := applyDoc()
 		m["applied"] = []any{map[string]any{"change": "make-main-key", "object": "openpgp/D"}}
@@ -83,7 +63,6 @@ func TestARecordOfAOneKeyBirth(t *testing.T) {
 
 // The outline of a plan holds the number of keys to the adopted key and the certifier.
 func TestTheOutlineOfAMainKeyPlan(t *testing.T) {
-	t.Cleanup(wanted.SetCardBornKeys(true))
 	plan := func(labels []string, members string) error {
 		applies, keys := []string{}, []string{}
 		for _, l := range labels {
@@ -121,7 +100,6 @@ func TestTheOutlineOfAMainKeyPlan(t *testing.T) {
 }
 
 func TestARecordOfAMainKeyBirthHasItsChangeWordAndItsFiles(t *testing.T) {
-	t.Cleanup(wanted.SetCardBornKeys(true))
 	made := func(object string) any { return map[string]any{"change": "make-main-key", "object": object} }
 	rootB, rootC := ref("roots/B/root.json", '5'), ref("roots/C/root.json", '6')
 	vouch := ref("trust/2-3fa9c1d2/vouches/openpgp-B-by-A.pgp", '7')

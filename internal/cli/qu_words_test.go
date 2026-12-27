@@ -86,7 +86,7 @@ func quWordsGroup(t *testing.T, fx *quFixtures) {
 			_ = os.MkdirAll(filepath.Join(c.bundle, "history", name), 0o755)
 			quWrite(t, filepath.Join(c.bundle, "history", name, "attempt.json"), attempt)
 		}
-		quRewriteMap(t, c.bundle, func(m map[string]any) { m["label"] = "B" })
+		quRewriteMap(t, c.bundle, func(m map[string]any) { m["test"] = true }) // the history does not read the test mark
 		r := c.json(adNewPass)
 		r.want(t, ExitRefused, quRes(quPassed, quNotRun, quNotRun, quFailed, quNotRun, quNotRun, quFailed), "[attempt-open not-run trust-set]")
 		if r.reasons[3] != "2 ceremony attempts are open: no record settles them" {

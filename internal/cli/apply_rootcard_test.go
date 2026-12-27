@@ -22,7 +22,6 @@ import (
 	"ritueel.id/ritueel/internal/smartcard/openpgpapp"
 	"ritueel.id/ritueel/internal/smartcard/openpgpcardtest"
 	"ritueel.id/ritueel/internal/smartcard/usbreader"
-	"ritueel.id/ritueel/internal/wanted"
 )
 
 // The adoption of a root card through the command, on the simulated card, its simulated management application and a scripted terminal. No device is
@@ -50,11 +49,10 @@ type rcaRig struct {
 // rcaNew is an adopted bundle whose root file names root-a for the published key and root-b for the standby, and the card root-a.
 func rcaNew(t *testing.T, o rootcardtest.Options) *rcaRig {
 	t.Helper()
-	t.Cleanup(wanted.SetCardBornKeys(true))
 	return rcaOn(t, acNew(t, acAdopt(t, exporttest.P384)), o)
 }
 
-// rcaOn is rcaNew on a bundle that exists, with the switch on.
+// rcaOn is rcaNew on a bundle that exists.
 func rcaOn(t *testing.T, c *acCase, o rootcardtest.Options) *rcaRig {
 	t.Helper()
 	edit := func(rel, old, to string) {
@@ -459,21 +457,5 @@ func TestARootCardThroughTheCommandThatWritesNothing(t *testing.T) {
 				}
 			}
 		})
-	}
-}
-
-// With the switch off the bundle of an adoption is refused by its settings, as before, and no card is listed or opened.
-func TestARootCardThroughTheCommandIsBehindTheSwitch(t *testing.T) {
-	k := rcaNew(t, rootcardtest.Options{})
-	path, digest := k.plan()
-	t.Cleanup(wanted.SetCardBornKeys(false))
-	before := sharedMustTree(t, k.c.bundle)
-	term := crTerm()
-	r := k.do(term, nil, "apply", path, "--confirm", digest)
-	if r.code != ExitFailure || !strings.Contains(r.stderr, "holds piv, which is reserved for stage two") || term.asked != 0 || len(k.opened) != 0 || k.openings != 0 {
-		t.Errorf("(%d, %q), opened %v", int(r.code), r.stderr, k.opened)
-	}
-	if d := sharedDifference(before, sharedMustTree(t, k.c.bundle)); d != "" {
-		t.Errorf("the bundle changed: %s", d)
 	}
 }

@@ -231,17 +231,3 @@ func TestAKeyOfACeremonyThatIsNotBeforeInTheChainWasNotMade(t *testing.T) {
 		}
 	}
 }
-
-// With the switch of the sets with several keys off, the record of such a ceremony is not judged by its keys.
-func TestTheKeysOfARecordAreNotJudgedWithTheSwitchOff(t *testing.T) {
-	w, bn, b := born(t)
-	s := theSigners()
-	s.journal = []string{"B", "B", "C"}
-	b.apply(bn.write(t, w, 2, s.write(w)))
-	judgeSeveralKeys = false // the cleanup of born restores it
-	for _, f := range b.run().Findings {
-		if strings.Contains(f.Detail, "journal of signatures is by the key") {
-			t.Errorf("a finding of the keys: %+v", f)
-		}
-	}
-}

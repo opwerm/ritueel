@@ -7,12 +7,11 @@ import (
 	"strings"
 
 	"ritueel.id/ritueel/internal/keystore/port"
-	"ritueel.id/ritueel/internal/strictjson"
 	"ritueel.id/ritueel/internal/wanted"
 )
 
 // The birth of a company's root on two root cards (record 0003, rules 3 and 31): the ceremony that makes the keys of two
-// labels on the cards, in one row of each. All of it is read only with [wanted.CardBornKeys]. The attempt of such a plan
+// labels on the cards, in one row of each. The attempt of such a plan
 // is held by [CheckBirthAttempt], and the steps and the half-born key are those of the birth of main keys.
 
 const (
@@ -249,15 +248,6 @@ func CompanyKeyLabels(changes []any) (labels []string, ok bool) {
 	return labels, labels[0] < labels[1]
 }
 
-// refuseCompanyBirthOff refuses a member company_birth while the switch is off, with the words of a member that no
-// version knows.
-func refuseCompanyBirthOff(present bool) error {
-	if !present || wanted.CardBornKeys() {
-		return nil
-	}
-	return strictjson.Unmarshal([]byte(`{"company_birth":{}}`), &struct{}{}, strictjson.Options{MaxBytes: strictjson.DefaultMaxBytes})
-}
-
 // companyPlan checks the plan of a company's birth.
 func (c checker) companyPlan(data []byte, p *Plan) error {
 	b := p.CompanyBirth
@@ -469,7 +459,7 @@ func companyRevoked(list []RevocationEntry, labels []string) bool {
 // that says that this key was proven. A label without one has neither. A record of another kind is not judged.
 func CheckCompanyProven(p *Plan, r *Record, births []*BirthLine) error {
 	labels, ok := CompanyKeyLabels(r.Applied)
-	if !wanted.CardBornKeys() || !ok {
+	if !ok {
 		return nil
 	}
 	if p == nil || p.CompanyBirth == nil {

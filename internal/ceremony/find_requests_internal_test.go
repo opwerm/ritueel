@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"ritueel.id/ritueel/internal/fsx"
-	"ritueel.id/ritueel/internal/wanted"
 )
 
 // requestTree writes empty files and lists the requests of the folder.
@@ -33,7 +32,6 @@ func requestTree(t *testing.T, names ...string) (requestFolders, error) {
 }
 
 func TestTheFoldersOfRequestsForCardSecretsAreToldApart(t *testing.T) {
-	t.Cleanup(wanted.SetCardBornKeys(true))
 	got, err := requestTree(t,
 		"requests/card-secrets-b/card-secrets-b.card-secrets.json",
 		"requests/card-secrets-a/card-secrets-a.card-secrets.json",
@@ -56,18 +54,7 @@ func TestTheFoldersOfRequestsForCardSecretsAreToldApart(t *testing.T) {
 	}
 }
 
-func TestWithTheSwitchOffEveryFolderIsADelegationRequest(t *testing.T) {
-	got, err := requestTree(t, "requests/card-secrets-a/card-secrets-a.card-secrets.json", "requests/card-secrets-a/card-secrets-a.proof.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Equal(got.delegations, []string{"card-secrets-a"}) || got.cardSecrets != nil {
-		t.Errorf("%+v", got)
-	}
-}
-
 func TestAFolderThatIsBothRequestsIsRefused(t *testing.T) {
-	t.Cleanup(wanted.SetCardBornKeys(true))
 	const request = "requests/x/x.card-secrets.json"
 	for name, other := range map[string]string{
 		"a proof":                       "requests/x/x.proof.json",

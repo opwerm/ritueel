@@ -18,7 +18,7 @@ func qwHandClose(t *testing.T, bundle string, k int, prev, reason string) string
 	t.Helper()
 	ceremony := fmt.Sprintf("202612%02dT000000Z-apply", k)
 	closing := fmt.Sprintf("202612%02dT000000Z-close-", k)
-	attempt := &files.Attempt{Version: 1, Ceremony: ceremony, PlanSHA256: files.Digest([]byte(fmt.Sprintf("plan %d", k)))}
+	attempt := &files.Attempt{Version: 1, Ceremony: ceremony, PlanSHA256: files.Digest([]byte(fmt.Sprintf("plan %d", k))), Root: "A"}
 	ab, err := attempt.Canonical()
 	if err != nil {
 		t.Fatal(err)

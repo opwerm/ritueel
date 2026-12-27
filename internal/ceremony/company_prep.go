@@ -17,12 +17,10 @@ import (
 	"ritueel.id/ritueel/internal/rootcard"
 	"ritueel.id/ritueel/internal/smartcard/mgmtapp"
 	"ritueel.id/ritueel/internal/smartcard/openpgpapp"
-	"ritueel.id/ritueel/internal/wanted"
 )
 
 // This file is the start of the run of a company's birth, before the first key: both answers with card secrets are opened, both cards are proven
-// and the secrets of both are sealed again for the company. It makes no key, writes no attempt and no journal. All of it is behind the switch
-// [wanted.CardBornKeys].
+// and the secrets of both are sealed again for the company. It makes no key, writes no attempt and no journal.
 
 // companyPrepNothing ends the words of a refusal of a company birth before the first key.
 const companyPrepNothing = "no key was made or deleted on a root card"
@@ -137,11 +135,8 @@ func (s *companyPrep) stands() error {
 
 // newCompanyPrep holds the plan of a company's birth, which r carries, to what the start of a run needs.
 func newCompanyPrep(r *run, in CompanyPrepIn) (*companyPrep, error) {
-	switch {
-	case !wanted.CardBornKeys():
-		return nil, fmt.Errorf("%w: the run of a company's birth; %s and nothing was written", ErrNotBuilt, companyPrepNothing)
-	case r == nil || r.ctx == nil || r.console == nil || r.plan == nil || !r.plan.BearsCompanyBirth() || len(r.plan.CompanyBirth.Keys) != 2 ||
-		r.in.Writer == nil || r.in.Writer.FS == nil || isNilValue(in.Prompts) || in.Management == nil:
+	if r == nil || r.ctx == nil || r.console == nil || r.plan == nil || !r.plan.BearsCompanyBirth() || len(r.plan.CompanyBirth.Keys) != 2 ||
+		r.in.Writer == nil || r.in.Writer.FS == nil || isNilValue(in.Prompts) || in.Management == nil {
 		return nil, ownf("the input of the start of a company's birth is not whole; %s and nothing was written", companyPrepNothing)
 	}
 	s := &companyPrep{run: r, input: in, birth: r.plan.CompanyBirth, touchesInAll: r.plan.Touches}

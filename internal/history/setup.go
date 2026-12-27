@@ -10,7 +10,6 @@ import (
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/jsonset"
-	"ritueel.id/ritueel/internal/wanted"
 )
 
 // The set-up of a card. Its completed record lists one file, the sealed secret of the card, and a
@@ -94,12 +93,9 @@ func (ck *checker) completedSetup(folder, card string, rec *files.Record) (strin
 func (ck *checker) closedSetup(rec *files.Record, sealed []files.FileRef) (string, error) {
 	cp, err := ck.planOfClosed(rec.Closes.Ceremony, rec.Closes.AttemptSHA256)
 	card, finishes, seals := cp.sealer()
-	what, sealers := "set-up", "a set-up"
+	what, sealers := "set-up", "a set-up or the adoption of a root card"
 	if cp.adopts != nil {
 		what = "adoption of a root card"
-	}
-	if wanted.CardBornKeys() {
-		sealers = "a set-up or the adoption of a root card"
 	}
 	switch {
 	case err != nil:

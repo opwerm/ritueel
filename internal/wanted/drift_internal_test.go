@@ -191,7 +191,7 @@ func TestTheTablesAreComplete(t *testing.T) {
 			t.Errorf("the type %s needs the kind %s, which no root file can have", typ, rootKindOf(typ))
 		}
 	}
-	// With the switch on, ritueel.yaml holds two members more, and a key of a company has a label and a card.
+	// ritueel.yaml holds two members more, and a key of a company has a label and a card.
 	more := slices.DeleteFunc(names(companySettingsMembers), func(n string) bool { return slices.Contains(names(settingsMembers), n) })
 	if !slices.Equal(more, []string{"backup_recovery", "root_keys"}) || !slices.Equal(requiredOf(companySettingsMembers), requiredOf(settingsMembers)) {
 		t.Errorf("the company settings add %v", more)

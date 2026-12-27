@@ -303,7 +303,7 @@ func Run(ctx context.Context, in RunIn) (*Done, error) {
 		if in.Writer == nil || in.Writer.FS == nil {
 			return nil, errors.New("ceremony: there is no bundle to read")
 		}
-		if wanted.CardBornKeys() && !isNilValue(in.MainKeys.Prompts) {
+		if !isNilValue(in.MainKeys.Prompts) {
 			return r.runMainKeys()
 		}
 		return nil, RefuseMainKeys(ctx, in.Writer.FS, in.Env, in.Plan)
@@ -311,8 +311,7 @@ func Run(ctx context.Context, in RunIn) (*Done, error) {
 		if in.Writer == nil || in.Writer.FS == nil {
 			return nil, errors.New("ceremony: there is no bundle to read")
 		}
-		// With the switch off the program refuses before it comes here.
-		if wanted.CardBornKeys() && !isNilValue(in.Company.Prompts) {
+		if !isNilValue(in.Company.Prompts) {
 			return r.runCompany()
 		}
 		return nil, RefuseCompanyBirth(ctx, in.Writer.FS, in.Env, in.Plan)
@@ -411,7 +410,7 @@ const (
 	kindCardAnswer
 	// kindMainKeys is the birth of new main keys on root cards, which is not run yet.
 	kindMainKeys
-	// kindCompany is the birth of a company's root on root cards, behind the switch [wanted.CardBornKeys].
+	// kindCompany is the birth of a company's root on root cards.
 	kindCompany
 )
 

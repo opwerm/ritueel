@@ -16,7 +16,6 @@ import (
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/history"
 	"ritueel.id/ritueel/internal/strictjson"
-	"ritueel.id/ritueel/internal/wanted"
 )
 
 // The tests of the finding and the plan of the adoption of a root card. The names have RootCard.
@@ -24,7 +23,6 @@ import (
 // rcNew is an adopted bundle whose root file names root-a for the published key and root-b for the standby.
 func rcNew(t *testing.T) *cgW {
 	t.Helper()
-	t.Cleanup(wanted.SetCardBornKeys(true))
 	w := cgNew(t)
 	w.write("ritueel.yaml", strings.Replace(string(w.read("ritueel.yaml")), "software]", "software, piv]", 1))
 	w.write("want/roots/openpgp.yaml", strings.TrimRight(string(w.read("want/roots/openpgp.yaml")), "\n")+"\n"+
@@ -293,7 +291,6 @@ func TestRootCardClosingRecordIsWordedByItsKind(t *testing.T) {
 
 // The close of an adoption is counted by no other reader: what a closed attempt left in a slot of a card stays named.
 func TestRootCardCloseDoesNotHideALostKey(t *testing.T) {
-	t.Cleanup(wanted.SetCardBornKeys(true))
 	w, _ := cdOne(t)
 	// no sealed file: the reader of the facts, which the run calls, does not know the record of one
 	w.rcWrite(rcAdoption{card: "root-a", serial: "101", gen: 1, stopped: true, empty: true})
@@ -346,18 +343,6 @@ func TestRootCardWaitsForTheWorkUnderTheAdoptedKey(t *testing.T) {
 	found := w.suFind()
 	if found.AdoptsCard() || !found.Binds() {
 		t.Errorf("applies %v", found.Applies)
-	}
-}
-
-func TestRootCardIsNotAdoptedWithTheSwitchOff(t *testing.T) {
-	w := rcNew(t)
-	p, _ := w.rcPlan()
-	t.Cleanup(wanted.SetCardBornKeys(false))
-	if _, err := w.find(); err == nil || !strings.Contains(err.Error(), "reserved for stage two") {
-		t.Errorf("Find: %v", err)
-	}
-	if _, err := ceremony.ReadPlanOut(p.JSON); err == nil || !strings.Contains(err.Error(), "card_adoption: unknown member") {
-		t.Errorf("the plan: %v", err)
 	}
 }
 

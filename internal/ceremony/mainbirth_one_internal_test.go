@@ -81,7 +81,6 @@ func obRead(t *testing.T, d *mainKeyPlanDoc) (*PlanOut, error) {
 }
 
 func TestAOneKeyBirthPlanIsReadWithItsSignaturesTouchesAndFiles(t *testing.T) {
-	t.Cleanup(wanted.SetCardBornKeys(true))
 	for _, adopted := range []bool{true, false} {
 		b := obBirth()
 		if !adopted {
@@ -135,7 +134,6 @@ func TestAOneKeyBirthPlanIsReadWithItsSignaturesTouchesAndFiles(t *testing.T) {
 }
 
 func TestAOneKeyBirthPlanIsRefused(t *testing.T) {
-	t.Cleanup(wanted.SetCardBornKeys(true))
 	certifier := func(edit func(*files.MainKeyCertifier)) func(*files.MainKeyBirthPlan) {
 		return func(b *files.MainKeyBirthPlan) { edit(b.Certifier) }
 	}
@@ -197,7 +195,6 @@ func TestAOneKeyBirthPlanIsRefused(t *testing.T) {
 }
 
 func TestAOneKeyBirthAndATwoKeyBirthDoNotMix(t *testing.T) {
-	t.Cleanup(wanted.SetCardBornKeys(true))
 	second := obKey()
 	second.Label, second.Card, second.Serial = "E", "root-d", "404"
 	sealed := second.SealedFile.SHA256

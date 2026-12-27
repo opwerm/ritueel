@@ -22,7 +22,6 @@ import (
 	"ritueel.id/ritueel/internal/recoverypair"
 	"ritueel.id/ritueel/internal/rootcard"
 	"ritueel.id/ritueel/internal/rootcard/rootcardtest"
-	"ritueel.id/ritueel/internal/wanted"
 )
 
 // The birth of a company's root through the command, on two simulated root cards and a pseudo terminal. No device is listed or opened. The names
@@ -488,12 +487,6 @@ func TestACompanyRootThroughTheCommandRefuses(t *testing.T) {
 		for _, term := range []string{"", "dumb"} {
 			refused(t, func(e *Env) { e.Terminal, e.Stdin, e.Stderr, e.Term = nil, slave, io.MultiWriter(e.Stderr), term }, "and this one cannot", full)
 		}
-	})
-	// with the switch off everything is as before: root_keys is not known, and --revocation-dir is no flag
-	t.Run("switch off", func(t *testing.T) {
-		defer wanted.SetCardBornKeys(false)()
-		refused(t, nil, `the member "root_keys" is not known`, base)
-		refused(t, nil, "revocation-dir", full)
 	})
 	// the folder is judged after the terminal, and before the first question
 	t.Run("a folder inside the bundle", func(t *testing.T) {

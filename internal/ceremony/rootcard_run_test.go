@@ -19,7 +19,6 @@ import (
 	"ritueel.id/ritueel/internal/rootcard/rootcardtest"
 	"ritueel.id/ritueel/internal/smartcard/mgmtapp"
 	"ritueel.id/ritueel/internal/smartcard/openpgpapp"
-	"ritueel.id/ritueel/internal/wanted"
 )
 
 // The tests of the run of the adoption of a root card, on a simulated card. The names have RootCardRun.
@@ -718,22 +717,13 @@ func TestRootCardRunStoppedAtTheRecord(t *testing.T) {
 	w.finish("after the record", p.Name, rrSomeone())
 }
 
-func TestRootCardRunIsBehindTheSwitch(t *testing.T) {
+func TestRootCardRunWithNothingToAskWithIsRefused(t *testing.T) {
 	w := rrNew(t, rootcardtest.Options{})
-	p, found := w.rcPlan()
+	p, _ := w.rcPlan()
 	_, err := ceremony.Run(context.Background(), ceremony.RunIn{Plan: p})
 	const today = "the run of the adoption of a root card; apply --plan-only makes its plan, and nothing was written"
 	if !errors.Is(err, ceremony.ErrNotBuilt) || !strings.HasSuffix(err.Error(), today) {
 		t.Errorf("with nothing to ask with: %v", err)
-	}
-	t.Cleanup(wanted.SetCardBornKeys(false))
-	sent := w.card.Received(rootcardtest.AnyCommand)
-	who := rrSomeone()
-	w.ride = func(in *ceremony.RunIn) { in.RootCard = w.input(who) }
-	_, err = w.run(p, found)
-	if err == nil || !strings.Contains(err.Error(), "card_adoption: unknown member") || len(who.asks) != 0 || w.exists("history/"+p.Name) ||
-		w.card.Received(rootcardtest.AnyCommand) != sent {
-		t.Errorf("with the switch off: %v", err)
 	}
 }
 

@@ -21,7 +21,7 @@ import (
 
 // This file is the run of the birth of the new main keys up to the attempt: the preflight, which only reads, the
 // confirmation and the questions, each answer proven before the next step. mainrun_attempt.go is the run from the
-// attempt on. All of it is behind the switch [wanted.CardBornKeys].
+// attempt on.
 
 // The reasons of a refusal of the folder for the revocation files (docs/reference/revocation-material.md).
 const (

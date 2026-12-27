@@ -12,7 +12,6 @@ import (
 	"strconv"
 
 	"ritueel.id/ritueel/internal/fsx"
-	"ritueel.id/ritueel/internal/wanted"
 )
 
 // ErrOrder is the reason a clean report has no [State]: the order of the root lists cannot be
@@ -337,15 +336,13 @@ func (ck *checker) deadNumbers(lists []RootList) ([]int64, error) {
 			}
 		}
 	}
-	if wanted.CardBornKeys() {
-		for _, c := range slices.Sorted(maps.Keys(ck.closedAttempts)) {
-			cp, err := ck.planOfClosed(c, ck.closedAttempts[c])
-			if err != nil {
-				return nil, err
-			}
-			if cp.why == "" && cp.company != nil && cp.sequence >= 1 && cp.sequence < newest {
-				out = append(out, cp.sequence)
-			}
+	for _, c := range slices.Sorted(maps.Keys(ck.closedAttempts)) {
+		cp, err := ck.planOfClosed(c, ck.closedAttempts[c])
+		if err != nil {
+			return nil, err
+		}
+		if cp.why == "" && cp.company != nil && cp.sequence >= 1 && cp.sequence < newest {
+			out = append(out, cp.sequence)
 		}
 	}
 	slices.Sort(out)

@@ -58,9 +58,6 @@ func (c *CardRevocation) UnderAdopted() bool { return c.By.Role == personalstate
 // at the time at. The serial that a name stands for comes from the card file of today and from those that the
 // ceremonies kept; a name of two cards is refused.
 func JudgeCardRevocation(ctx context.Context, fsys fsx.FS, card string, reason openpgp.Reason, at time.Time) (*CardRevocation, error) {
-	if !wanted.CardBornKeys() {
-		return nil, errors.New("the revocation of a card is not built in this program")
-	}
 	if reason != openpgp.Compromised && reason != openpgp.Superseded {
 		return nil, refused(ReasonRevocationReason, "the subkeys of a card are revoked as compromised or superseded")
 	}

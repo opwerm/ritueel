@@ -6,9 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
-	"time"
 
 	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/fsx"
@@ -46,18 +44,6 @@ func mkBornBundle(t *testing.T) (*severaltest.Bundle, fsx.FS) {
 	}
 	t.Cleanup(func() { _ = fsys.Close() })
 	return b, fsys
-}
-
-func TestNothingIsBoundUnderTheAdoptedKeyOnceAPublishedKeyIsActive(t *testing.T) {
-	_, fsys := mkBornBundle(t)
-	found, err := ceremony.Find(context.Background(), ceremony.FindInput{FS: fsys, Now: func() time.Time { return severaltest.Born.AddDate(0, 1, 0) }})
-	var ref *ceremony.RefusedError
-	if found != nil || !errors.As(err, &ref) || len(ref.Reasons) != 1 || ref.Reasons[0] != ceremony.ReasonPublishedKeyActive {
-		t.Fatalf("%v %v", found, err)
-	}
-	if !strings.Contains(err.Error(), "card set-up and card load stop here too") {
-		t.Errorf("the words do not say what else stops: %v", err)
-	}
 }
 
 func TestARestoreCheckAfterTheBirthIsOfTheAdoptedKey(t *testing.T) {

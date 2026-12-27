@@ -17,7 +17,6 @@ import (
 	"ritueel.id/ritueel/internal/personalstate"
 	"ritueel.id/ritueel/internal/smartcard/openpgpcardtest"
 	"ritueel.id/ritueel/internal/strictjson"
-	"ritueel.id/ritueel/internal/wanted"
 )
 
 // The tests of the close of an adoption of a root card, of the ways on from a stopped one, and of the other readers of its records. The names have
@@ -357,10 +356,6 @@ func TestRootCardsThatWaitAreNamedBesideOtherWork(t *testing.T) {
 		t.Fatalf("applies %v, notes %q", found.Applies, found.Notes)
 	}
 	rcSays(t, "the notes", strings.Join(found.Notes, "\n"), "the root card root-a waits for its adoption", "the root card root-b is not adopted: a second bundle")
-	t.Cleanup(wanted.SetCardBornKeys(false))
-	if _, err := w.find(); err == nil || !strings.Contains(err.Error(), "reserved for stage two") {
-		t.Errorf("with the switch off: %v", err)
-	}
 }
 
 // Every reader of the facts that needs no real card takes a bundle with a finished, a completed and a stopped adoption.

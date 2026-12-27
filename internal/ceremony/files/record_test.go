@@ -174,7 +174,7 @@ func TestReadRecordNamesTheMemberThatBreaksARule(t *testing.T) {
 		{"command run", applyDoc, set("command", "run"), "command"},
 		{"command in capitals", applyDoc, set("command", "Apply"), "command"},
 		{"command join", applyDoc, set("command", "join"), "command"},
-		{"command revoke", applyDoc, set("command", "revoke"), "command"},
+		{"command revoke on the record of an apply", applyDoc, set("command", "revoke"), "plan_sha256"},
 		{"outcome done", applyDoc, set("outcome", "done"), "outcome"},
 		{"outcome refused", applyDoc, set("outcome", "refused"), "outcome"},
 		{"outcome in capitals", applyDoc, set("outcome", "Completed"), "outcome"},

@@ -23,7 +23,6 @@ const bornText = `{"created_at":"2026-11-14T10:00:00Z","label":"B","openpgp_crea
 	`"store":"piv","store_ref":{"row":2,"serial":"1234567"},"version":1,"vouched_by":"A","vouches":{"openpgp_sha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}}`
 
 func TestTheRootFileOfABornKeyIsWrittenAndRead(t *testing.T) {
-	files.BornCardKeysForTest(t)
 	in := bornValue()
 	b, err := in.Canonical()
 	if err != nil {
@@ -38,20 +37,7 @@ func TestTheRootFileOfABornKeyIsWrittenAndRead(t *testing.T) {
 	}
 }
 
-func TestTheRootFileOfABornKeyIsRefusedWithTheSwitchOff(t *testing.T) {
-	_, err := files.ReadRootJSON([]byte(bornText))
-	if err == nil || !strings.Contains(err.Error(), "unknown member") {
-		t.Errorf("read: %v, want an unknown member", err)
-	}
-	if b, err := bornValue().Canonical(); err == nil || b != nil {
-		t.Errorf("written: %s", b)
-	}
-	if bornValue().Born() || files.BornAttestationPaths(bornValue()) != nil {
-		t.Error("a born key with the switch off")
-	}
-}
-
-// A piv root with neither store_ref nor vouched_by is not a born key, and is judged as with the switch off.
+// A piv root with neither store_ref nor vouched_by is not a born key.
 func TestAPIVRootFileWithoutTheBornMembersIsNotABornKey(t *testing.T) {
 	r := bornValue()
 	r.StoreRef, r.VouchedBy, r.Vouches = nil, "", nil
@@ -59,7 +45,6 @@ func TestAPIVRootFileWithoutTheBornMembersIsNotABornKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	files.BornCardKeysForTest(t)
 	back, err := files.ReadRootJSON(off)
 	if err != nil || back.Born() || files.BornAttestationPaths(back) != nil {
 		t.Errorf("read %+v, %v", back, err)
@@ -67,7 +52,6 @@ func TestAPIVRootFileWithoutTheBornMembersIsNotABornKey(t *testing.T) {
 }
 
 func TestARootFileOfABornKeyThatIsNotWhole(t *testing.T) {
-	files.BornCardKeysForTest(t)
 	for name, c := range map[string]struct {
 		change func(r *files.RootJSON)
 		member string
@@ -100,7 +84,6 @@ func TestARootFileOfABornKeyThatIsNotWhole(t *testing.T) {
 }
 
 func TestAnEmptyTextOfABornMemberIsRefused(t *testing.T) {
-	files.BornCardKeysForTest(t)
 	for _, bad := range []string{
 		strings.Replace(bornText, `"vouched_by":"A"`, `"vouched_by":""`, 1),
 		strings.Replace(bornText, `"serial":"1234567"`, `"serial":""`, 1),
@@ -113,7 +96,6 @@ func TestAnEmptyTextOfABornMemberIsRefused(t *testing.T) {
 }
 
 func TestTheAttestationFilesOfABornKeyMustBeListed(t *testing.T) {
-	files.BornCardKeysForTest(t)
 	for row, slot := range map[int64]string{2: "83", 3: "87", 4: "8b", 6: "93"} {
 		r := bornValue()
 		r.StoreRef.Row = row

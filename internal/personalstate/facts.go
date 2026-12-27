@@ -11,7 +11,6 @@ import (
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/history"
 	"ritueel.id/ritueel/internal/personalset"
-	"ritueel.id/ritueel/internal/wanted"
 )
 
 // MaxCompletedApplies is the most completed applies, the set-ups and the loads of cards, the adoptions of root cards and every revoke
@@ -327,27 +326,25 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 						closed.certificate = a.SHA256
 					}
 				}
-				if wanted.CardBornKeys() {
-					birth, err := closedBirth(fsys, rec)
-					if err != nil {
-						return nil, err
+				birth, err := closedBirth(fsys, rec)
+				if err != nil {
+					return nil, err
+				}
+				if birth != nil {
+					f.ClosedBirths = append(f.ClosedBirths, rec.Closes.Ceremony)
+					// a set of several keys, or a part of one: it has no certificate of the adopted key to read
+					closed.Birth, closed.certificate = true, ""
+					for _, k := range birth.Keys {
+						f.ClosedLabels = append(f.ClosedLabels, k.Label)
 					}
-					if birth != nil {
-						f.ClosedBirths = append(f.ClosedBirths, rec.Closes.Ceremony)
-						// a set of several keys, or a part of one: it has no certificate of the adopted key to read
-						closed.Birth, closed.certificate = true, ""
-						for _, k := range birth.Keys {
-							f.ClosedLabels = append(f.ClosedLabels, k.Label)
+					// only what a birth of this plan writes: any other file under roots/ stays unlisted
+					for _, a := range rec.Artifacts {
+						if birth.RootFile(a.Path) {
+							f.ClosedFiles = append(f.ClosedFiles, a.Path)
 						}
-						// only what a birth of this plan writes: any other file under roots/ stays unlisted
-						for _, a := range rec.Artifacts {
-							if birth.RootFile(a.Path) {
-								f.ClosedFiles = append(f.ClosedFiles, a.Path)
-							}
-						}
-						if f.HalfBorn, err = halfBornAfter(fsys, rec.Closes, birth, f.HalfBorn); err != nil {
-							return nil, err
-						}
+					}
+					if f.HalfBorn, err = halfBornAfter(fsys, rec.Closes, birth, f.HalfBorn); err != nil {
+						return nil, err
 					}
 				}
 				f.ClosedSequence = max(f.ClosedSequence, closed.SetNumber)
@@ -385,9 +382,6 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 		}
 		labels, birth := files.MainKeyLabels(rec.Applied)
 		if birth {
-			if len(labels) == 1 && !wanted.CardBornKeys() {
-				return nil, fault(StageFiles, nil, "the ceremony history/%s: %s", c.Folder, files.OneKeyBirthNotBuilt)
-			}
 			if err := f.settleBirth(fsys, rec); err != nil {
 				return nil, err
 			}

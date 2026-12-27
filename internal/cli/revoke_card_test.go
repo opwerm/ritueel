@@ -20,7 +20,6 @@ import (
 	"ritueel.id/ritueel/internal/rootcard/rootcardtest"
 	"ritueel.id/ritueel/internal/smartcard/openpgpcardtest"
 	"ritueel.id/ritueel/internal/verifier"
-	"ritueel.id/ritueel/internal/wanted"
 )
 
 // revoke --card through the command: the refusals, and the life of a lost day card at a pseudo-terminal, on simulated
@@ -94,7 +93,6 @@ func TestRevokeCardRefusesAndWritesNothing(t *testing.T) {
 }
 
 func TestRevokeCardOfTheAdoptedKeyNeedsItsKeyDirectory(t *testing.T) {
-	t.Cleanup(wanted.SetCardBornKeys(true))
 	b := severaltest.New(t)
 	b.Adopt()
 	b.BindCard("A", "sign", "old", severaltest.Card{Name: "day-old", Serial: "7000002"}, false, severaltest.Born.Add(-time.Hour))
@@ -353,7 +351,6 @@ func TestRevokeCardTheLifeOfALostCardOfTheAdoptedKey(t *testing.T) {
 	if r := crDo(c, k, crTerm(crUserPIN), nil, "apply", path, "--key-dir", c.keys, "--confirm", digest, "--passphrase-fd", adPipe(t, adNewPass)); r.code != ExitOK {
 		t.Fatalf("the binding under the adopted key: (%d, %q)", int(r.code), r.stderr)
 	}
-	t.Cleanup(wanted.SetCardBornKeys(true))
 	m := mkbOn(t, rcaOn(t, c, rootcardtest.Options{}))
 	if r := m.run(m.straight(), nil, m.flags()...); r.code != ExitOK {
 		t.Fatalf("the birth: (%d, %q)", int(r.code), r.stderr)

@@ -15,7 +15,6 @@ import (
 	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/fsx"
-	"ritueel.id/ritueel/internal/history"
 	"ritueel.id/ritueel/internal/wanted"
 )
 
@@ -32,7 +31,6 @@ func mkyNew(t *testing.T) (w *cgW, a, b files.FileRef) {
 // the tests of the run.
 func mkyNewWith(t *testing.T, adopt func(w *cgW, card, serial string, key []byte) files.FileRef) (w *cgW, a, b files.FileRef) {
 	t.Helper()
-	history.SeveralMainKeysForTest(t)
 	w = rcNew(t)
 	for range 2 {
 		w.mkyRoot("user_ids: [quokka@example.org]}", "user_ids: [quokka@example.org, newer@example.org]}")
@@ -204,7 +202,6 @@ const (
 )
 
 func TestTheMainKeyPlanWithTheNamesTheOtherWayRound(t *testing.T) {
-	t.Cleanup(wanted.SetCardBornKeys(true))
 	w, _, _ := mkyNew(t)
 	w.mkyRoot("{label: B, role: published, card: root-a,", "{label: C, role: published, card: root-b,")
 	w.mkyRoot("{label: C, role: standby, card: root-b,", "{label: B, role: standby, card: root-a,")
@@ -439,18 +436,6 @@ func TestAMainKeyPlanIsNotRunAndAStaleOneIsRefused(t *testing.T) {
 	stale("another history")
 }
 
-func TestAMainKeyBirthIsNotPlannedWithTheSwitchOff(t *testing.T) {
-	w, _, _ := mkyNew(t)
-	p, _ := w.mkyPlan()
-	t.Cleanup(wanted.SetCardBornKeys(false))
-	if _, err := w.find(); err == nil || !strings.Contains(err.Error(), "reserved for stage two") {
-		t.Errorf("Find: %v", err)
-	}
-	if _, err := ceremony.ReadPlanOut(p.JSON); err == nil || !strings.Contains(err.Error(), "main_key_birth: unknown member") {
-		t.Errorf("the plan: %v", err)
-	}
-}
-
 // mkyClosed writes the history of a birth that was started and closed. The attempt names root when it is not "".
 func (w *cgW) mkyClosed(root string) *ceremony.PlanOut {
 	t := w.t
@@ -511,10 +496,6 @@ func TestAClosedMainKeyAttemptWithAPlanThatCannotBeReadIsNotForgotten(t *testing
 			}
 			if strings.Contains(err.Error(), "was started and closed") {
 				t.Errorf("the attempt is called a birth: %v", err)
-			}
-			t.Cleanup(wanted.SetCardBornKeys(false))
-			if _, err := w.find(); err != nil && strings.Contains(err.Error(), "birth of main keys") {
-				t.Errorf("with the switch off: %v", err)
 			}
 		})
 	}

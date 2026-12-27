@@ -367,25 +367,3 @@ func TestNewStandbyOfAKeyThatAStoppedBirthLeft(t *testing.T) {
 	pbHas(t, strings.Join(p.Words(), "\n"), "before the new key: deletes the key E", "that key is lost for good")
 	nsRefused(t, w, left(pbStandbySerial, "root-2"), "may have left a key on the card root-2 of the published key", "no new standby is planned")
 }
-
-// The switch off: nothing of this is read.
-func TestNewStandbyWithTheSwitchOff(t *testing.T) {
-	w := nsTakenOver(t, nil)
-	found := w.mustFind()
-	t.Cleanup(wanted.SetCardBornKeys(false))
-	if err := planMainKeys(found, w.fs, nil, nil, nil); err != nil || found.BearsMainKeys() {
-		t.Errorf("%v", err)
-	}
-	// Find refuses the root file that asks for the standby, and with the adopted key alone it refuses the bundle
-	find := func() {
-		t.Helper()
-		got, err := Find(t.Context(), FindInput{FS: w.fs, Now: func() time.Time { return w.now }})
-		if err == nil || got.BearsMainKeys() {
-			t.Errorf("a switch off: %v %+v", err, got)
-		}
-	}
-	find()
-	w.write("want/roots/openpgp.yaml", "version: 1\nkind: openpgp\nencryption: false\nkeys:\n  - {label: A, role: adopted, fingerprint: \""+
-		w.b.Fingerprint("A")+"\", valid_until: \"2029-01-02\"}\n")
-	find()
-}

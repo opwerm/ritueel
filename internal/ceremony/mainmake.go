@@ -21,13 +21,12 @@ import (
 	"ritueel.id/ritueel/internal/handoff/evidence/attest"
 	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/rootcard"
-	"ritueel.id/ritueel/internal/wanted"
 )
 
 // This file is the make step of the birth of the new main keys (record 0008, rules 19 to 22 and 34): two keys on two
 // root cards, or one new standby, and all their signatures, in the order of the plan. It opens no file, asks no person and writes nothing but
 // the two journals of the caller's [Trace]: it gets everything and gives back bytes. mainmake_result.go makes the
-// files from what was made. Its refusals are behind the switch [wanted.CardBornKeys].
+// files from what was made.
 
 // The steps that a [*MainKeyStopError] names.
 const (
@@ -345,9 +344,6 @@ func (m *mainMaker) run(ctx context.Context) error {
 // check refuses everything that can be seen before a card is asked.
 func (m *mainMaker) check() error {
 	in := m.in
-	if !wanted.CardBornKeys() {
-		return ErrNotBuilt
-	}
 	p := in.Plan
 	if !p.BearsMainKeys() {
 		return ownf("there is no plan of a birth of main keys")

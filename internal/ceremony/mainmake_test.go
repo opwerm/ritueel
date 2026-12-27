@@ -17,7 +17,6 @@ import (
 	"ritueel.id/ritueel/internal/openpgp/exporttest"
 	"ritueel.id/ritueel/internal/rootcard"
 	"ritueel.id/ritueel/internal/rootcard/rootcardtest"
-	"ritueel.id/ritueel/internal/wanted"
 )
 
 // The tests of the make step of the birth of main keys (mainmake.go). The names have MainKeyMake.
@@ -276,13 +275,6 @@ func TestMainKeyMakeRefusesBeforeAnyChange(t *testing.T) {
 		r := b.run(t)
 		r.in.Trace = nil
 		refused(t, r, ceremony.StepMainKeyInput, "not whole")
-	})
-	t.Run("the switch off", func(t *testing.T) {
-		r := b.run(t)
-		t.Cleanup(wanted.SetCardBornKeys(false))
-		if made, err := r.make(); made != nil || !errors.Is(err, ceremony.ErrNotBuilt) || len(r.log) != 0 {
-			t.Errorf("%v", err)
-		}
 	})
 }
 

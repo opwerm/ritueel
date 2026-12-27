@@ -2,7 +2,6 @@ package wanted
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -30,8 +29,7 @@ const (
 // KeyRole is the role of a key of a root file.
 type KeyRole string
 
-// The roles of a key. [RoleAdopted] is built. The roles published and standby belong to stage two, which is not
-// built: with [readCardBornKeys] off, the reader refuses them by name and reads nothing else of such a key.
+// The roles of a key. The role adopted is a key the person has; the roles published and standby are born on root cards.
 const (
 	// RoleAdopted is a key the person already has, taken over as it is.
 	RoleAdopted KeyRole = "adopted"
@@ -41,11 +39,7 @@ const (
 	RoleStandby KeyRole = "standby"
 )
 
-// reservedKeyMembers are the members of a key that belong to stage two, which is not built. With
-// [readCardBornKeys] off they are refused by name, and their values are never read or checked.
-var reservedKeyMembers = []string{"card", "replaces", "overlap_until", "retire_on", "retire_reason"}
-
-// keyMembers is the table of the members of a key that is read with [readCardBornKeys] off. fingerprint and
+// keyMembers is the table of the members that every key may hold; [bornKeyMembers] adds the others. fingerprint and
 // valid_until are required for the role adopted, and are checked by the code.
 var keyMembers = []member{
 	{name: "label", required: true},
@@ -81,11 +75,9 @@ func (d Date) Time() time.Time {
 	return time.Date(d.year, d.month, d.day, 0, 0, 0, 0, time.UTC)
 }
 
-// Key is one key of an OpenPGP root file. The role adopted is built: a key the person already has, with its
-// fingerprint and the day it expires. The roles published and standby and the members card, replaces,
-// overlap_until, retire_on, retire_reason and user_ids are for stage two, which is not built yet: with
-// [readCardBornKeys] off, a file that holds one is refused and nothing of it is read, so a stage-one file stays
-// valid when stage two is built. A Key has no reference inside it, so a copy is a whole copy.
+// Key is one key of an OpenPGP root file. The role adopted is a key the person already has, with its
+// fingerprint and the day it expires. The roles published and standby are born on root cards. A Key has no
+// reference inside it, so a copy is a whole copy.
 type Key struct {
 	// Label is one letter, A to Z, that is not used by another key of the file.
 	Label string
@@ -148,17 +140,7 @@ func (m *mapping) keys() ([]Key, error) {
 
 // keyEntry reads one entry of keys; at names it in a message.
 func (m *mapping) keyEntry(e *yaml.Node, at string) (Key, error) {
-	table := keyMembers
-	if readCardBornKeys {
-		table = bornKeyMembers
-	} else if e.Kind == yaml.MappingNode {
-		for i := 0; i+1 < len(e.Content); i += 2 {
-			if name := e.Content[i].Value; slices.Contains(reservedKeyMembers, name) {
-				return Key{}, m.d.fail(e.Content[i], at+": the member "+name+" is reserved for stage two, which is not built yet; remove it")
-			}
-		}
-	}
-	km, err := m.d.mappingOf(e, at, table)
+	km, err := m.d.mappingOf(e, at, bornKeyMembers)
 	if err != nil {
 		return Key{}, err
 	}
@@ -177,21 +159,15 @@ func (m *mapping) keyEntry(e *yaml.Node, at string) (Key, error) {
 	case RoleAdopted:
 		k.Role = RoleAdopted
 	case RolePublished, RoleStandby:
-		if !readCardBornKeys {
-			return Key{}, km.fail("role", at+".role "+role+" is reserved for stage two, which is not built yet; the role adopted is read now")
-		}
 		k.Role = KeyRole(role)
 		if err := km.bornKey(&k, at); err != nil {
 			return Key{}, err
 		}
 		return k, nil
 	default:
-		if readCardBornKeys {
-			return Key{}, km.fail("role", at+".role must be adopted, published or standby")
-		}
-		return Key{}, km.fail("role", at+".role must be adopted (the roles published and standby are reserved for stage two, which is not built yet)")
+		return Key{}, km.fail("role", at+".role must be adopted, published or standby")
 	}
-	// The three below are in the table only with the switch on: with it off, mappingOf has refused them.
+	// The members below are those of a key that is born on a card.
 	if err := km.refuseMembers(at, "is for a key that is born on a card (role published or standby)", keyCard, keyUserIDs); err != nil {
 		return Key{}, err
 	}

@@ -176,11 +176,7 @@ func ParseSettings(path string, data []byte) (*Settings, error) {
 
 // settings fills the type from the nodes of the document.
 func (d *document) settings() (*Settings, error) {
-	table := settingsMembers
-	if readCardBornKeys {
-		table = companySettingsMembers
-	}
-	top, err := d.mappingOf(d.root, "", table)
+	top, err := d.mappingOf(d.root, "", companySettingsMembers)
 	if err != nil {
 		return nil, err
 	}
@@ -197,7 +193,6 @@ func (d *document) settings() (*Settings, error) {
 	if err := s.takeWho(top); err != nil {
 		return nil, err
 	}
-	// with the switch off the two members are not in the table, and mappingOf has refused them
 	if err := s.takeCompanyKeys(top); err != nil {
 		return nil, err
 	}
@@ -211,11 +206,9 @@ func (d *document) settings() (*Settings, error) {
 	if s.Personal {
 		for _, store := range s.Policy.Stores {
 			switch {
-			case store == "piv" && readCardBornKeys:
 			case store == "piv":
-				return nil, pol.fail("stores", "policy.stores holds piv, which is reserved for stage two (the new primaries on the root cards of a person), which is not built yet: a personal bundle has the stores "+strings.Join(personalStoreEnum, " and ")+" now")
 			case !slices.Contains(personalStoreEnum, store):
-				return nil, pol.fail("stores", "policy.stores holds "+store+", which a person's key cannot use: a personal bundle has the stores "+strings.Join(personalStoreEnum, " and "))
+				return nil, pol.fail("stores", "policy.stores holds "+store+", which a person's key cannot use: a personal bundle has the stores piv, "+strings.Join(personalStoreEnum, " and "))
 			}
 		}
 	}

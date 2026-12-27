@@ -23,7 +23,6 @@ const flagMaterial = "material"
 const flagCard = "card"
 
 // revokeSpec is the word revoke, for a main key that was born on a root card, and for the subkeys of a lost day card.
-// It is a word of the program only with the switch [wanted.CardBornKeys] on: see newRoot.
 //
 // revoke KEY reads the bundle and the one file of --material, opens no card and no key file, asks for no passphrase,
 // and asks the person at a terminal. revoke --card signs: it opens a root card with its PIN, or the key file of the

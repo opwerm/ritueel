@@ -19,7 +19,6 @@ import (
 	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/personalstate"
 	"ritueel.id/ritueel/internal/personalstate/severaltest"
-	"ritueel.id/ritueel/internal/wanted"
 )
 
 var errRvkCut = errors.New("cut")
@@ -148,7 +147,6 @@ func rvkPublished(t *testing.T, dir string) string {
 }
 
 func TestRevokeStoppedAtEachWriteIsFinishedByTheSameRun(t *testing.T) {
-	t.Cleanup(wanted.SetCardBornKeys(true))
 	b := severaltest.New(t)
 	b.Adopt()
 	b.Birth()
@@ -256,7 +254,6 @@ func rvkRefused(t *testing.T, dir, label, fingerprint string, file []byte) strin
 // Both born keys are lost. The revoke of one stopped after its trust set, and the person runs the other: the words name
 // the run that stopped, and following them ends with both keys revoked and none published.
 func TestRevokeOfOneKeyAfterAStoppedRevokeOfTheOtherNamesIt(t *testing.T) {
-	t.Cleanup(wanted.SetCardBornKeys(true))
 	b := severaltest.New(t)
 	b.Adopt()
 	b.Birth()
@@ -308,7 +305,6 @@ func TestRevokeOfOneKeyAfterAStoppedRevokeOfTheOtherNamesIt(t *testing.T) {
 
 // A copy of the bundle that lost its newest record and kept the trust set of it: the set may be the only copy.
 func TestRevokeOfACopyThatLostItsNewestRecord(t *testing.T) {
-	t.Cleanup(wanted.SetCardBornKeys(true))
 	for _, c := range []struct {
 		name  string
 		lose  func(b *severaltest.Bundle)
@@ -338,7 +334,6 @@ func TestRevokeOfACopyThatLostItsNewestRecord(t *testing.T) {
 
 // A set that stands without one of its files is not what the command writes: it is refused, and nothing is added to it.
 func TestRevokeRefusesASetThatLacksAFile(t *testing.T) {
-	t.Cleanup(wanted.SetCardBornKeys(true))
 	b := severaltest.New(t)
 	b.Adopt()
 	b.Birth()
@@ -388,7 +383,6 @@ func (r *rvkThen) Read(p []byte) (int, error) {
 }
 
 func TestRevokeRefusesABundleThatChangedWhileItWaited(t *testing.T) {
-	t.Cleanup(wanted.SetCardBornKeys(true))
 	b := severaltest.New(t)
 	b.Adopt()
 	b.Birth()
@@ -419,7 +413,6 @@ func TestRevokeRefusesABundleThatChangedWhileItWaited(t *testing.T) {
 
 // A file in the folder of the set that the command does not write is refused, and stays.
 func TestRevokeRefusesAStrangerInTheFolderOfTheSet(t *testing.T) {
-	t.Cleanup(wanted.SetCardBornKeys(true))
 	b := severaltest.New(t)
 	b.Adopt()
 	b.Birth()

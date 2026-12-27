@@ -36,7 +36,7 @@ import (
 
 // This file is the run of the birth of a company's root on two root cards. Up to the attempt it reads, asks and proves; from the attempt on it
 // seals, makes the keys, signs, and writes the files outside the bundle first, then the bundle and the record. company_stop.go holds the words of a
-// stop. All of it is behind the switch [wanted.CardBornKeys].
+// stop.
 
 // mlkemNote says, in result.json and to the person, what no attestation covers.
 const mlkemNote = "the ML-KEM-1024 half of each recovery pair was made in software, typed back from paper, and is not attested"

@@ -583,7 +583,7 @@ func TestTheProgramUsageListsTheFirstWordsOnly(t *testing.T) {
 	if r.code != ExitOK {
 		t.Fatalf("exit code = %d; stderr %q", int(r.code), r.stderr)
 	}
-	if got, want := usageCommands(t, r.stdout), []string{"verify", "check", "plain"}; !slices.Equal(got, want) {
+	if got, want := usageCommands(t, r.stdout), []string{"verify", "check", "plain", revokeSpec.name}; !slices.Equal(got, want) {
 		t.Errorf("commands in the usage = %v, want %v\n%s", got, want, r.stdout)
 	}
 }

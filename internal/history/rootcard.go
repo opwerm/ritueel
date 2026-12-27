@@ -5,7 +5,7 @@ import (
 )
 
 // The adoption of a root card. Its completed record lists one file, the sealed secrets of the card, as a set-up does, and a closing record of a stopped
-// adoption may list that file. The reader of records and plans reads card_adoption only with the switch of the keys born on root cards.
+// adoption may list that file.
 
 // completedCardAdoption says what is wrong with a completed adoption of the root card, or "". An error is a read that failed.
 func (ck *checker) completedCardAdoption(folder string, rec *files.Record) (string, error) {

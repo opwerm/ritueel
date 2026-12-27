@@ -5,12 +5,11 @@ import (
 	"strconv"
 	"strings"
 
-	"ritueel.id/ritueel/internal/strictjson"
 	"ritueel.id/ritueel/internal/wanted"
 )
 
 // The adoption of a root card: the one change of an apply that seals a new PUK and a new management key of a root card in the bundle and sets them on
-// the card. Its plan and its record sign nothing and write no trust set. All of it is read only with [wanted.CardBornKeys].
+// the card. Its plan and its record sign nothing and write no trust set.
 
 const (
 	// ChangeAdoptCard is the change of the adoption of a root card. Its object is cards/<name>, and it is the only change of its plan and record.
@@ -98,14 +97,6 @@ func firmwareHolds(text string) bool {
 	have, ok := parse(text)
 	floor, _ := parse(RootCardFirmware)
 	return ok && slices.Compare(have[:], floor[:]) >= 0
-}
-
-// refuseCardAdoptionOff refuses a member card_adoption while the switch is off, with the words of a member that no version knows.
-func refuseCardAdoptionOff(present bool) error {
-	if !present || wanted.CardBornKeys() {
-		return nil
-	}
-	return strictjson.Unmarshal([]byte(`{"card_adoption":{}}`), &struct{}{}, strictjson.Options{MaxBytes: strictjson.DefaultMaxBytes})
 }
 
 // cardAdoptionObject reads the one change of an adoption and returns the name of its card.

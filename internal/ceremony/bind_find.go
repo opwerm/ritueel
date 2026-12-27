@@ -29,10 +29,6 @@ const changeBind = files.ChangeBindSubkey
 // reasons when a check gave one.
 const ReasonRequestRefused = "request-refused"
 
-// ReasonPublishedKeyActive is a change that was asked for while a published key on a root card is the active main key:
-// this version signs with the key file only.
-const ReasonPublishedKeyActive = "published-key-not-supported"
-
 // ReasonTestMarkChanged is a root file of a personal bundle whose test mark is not the one of the adopted key (record 0005, rule 26).
 const ReasonTestMarkChanged = "test-mark-changed"
 
@@ -72,9 +68,6 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 	}
 	// With a published key on a card that key is the active one (record 0008, rule 21), and nothing is bound under the adopted key in its place.
 	published := key.Published()
-	if published != nil && !wanted.CardBornKeys() {
-		return nil, refused(ReasonPublishedKeyActive, "the published key %s is the active main key of this bundle, and it is on a root card: this version cannot bind a new subkey or make an encryption key under it yet, and it does not do so under the adopted key instead; card set-up and card load stop here too", published.Label)
-	}
 	// A published key that is revoked has no standby to take over: nothing is planned, so that nothing is asked of the person in vain.
 	if published != nil && published.Revoked {
 		return nil, refused(ReasonKeyRevoked, "the published key %s is revoked, and no standby can take over: no subkey is bound, no encryption key is made and no card is written, and no new standby is made, since only a live published key can certify one", published.Label)

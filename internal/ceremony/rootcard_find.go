@@ -12,8 +12,7 @@ import (
 )
 
 // This file is the part of Find that asks whether a root card of a personal bundle is to be adopted: a new random PUK and management key of its PIV
-// application, sealed in the bundle and then set on the card. ("Adoption" alone is the adoption of a key.) All of it is behind the switch
-// [wanted.CardBornKeys].
+// application, sealed in the bundle and then set on the card. ("Adoption" alone is the adoption of a key.)
 
 // changeAdoptCard is the change of the adoption of a root card. Its object is cards/<name>.
 const changeAdoptCard = files.ChangeAdoptCard
@@ -30,8 +29,7 @@ const maxReasonBytes = 1024
 // AdoptsCard reports whether the plan that this Found makes adopts a root card.
 func (f *Found) AdoptsCard() bool { return f != nil && f.rootCard != nil }
 
-// adoptedKeys are the keys of the root file that are not born on root cards: the born ones stand beside the adopted key. With the switch off the
-// reader of wanted files refused a born key, so these are all the keys.
+// adoptedKeys are the keys of the root file that are not born on root cards: the born ones stand beside the adopted key.
 func adoptedKeys(root *wanted.Root) []wanted.Key {
 	return slices.DeleteFunc(root.Keys(), func(k wanted.Key) bool { return k.Role == wanted.RolePublished || k.Role == wanted.RoleStandby })
 }
@@ -149,9 +147,6 @@ func dueRootCardOf(c *wanted.Card, s personalstate.RootCardSealed) (*dueRootCard
 // adopted key does not wait for the root cards. The adoption is the one change of its plan. A card that cannot be adopted is left out with its reason,
 // and refuses the whole apply only when no card can be planned. While other work is due, a note names the root cards that wait.
 func planRootCard(found *Found, cardFiles []*wanted.Card, sealed map[string]personalstate.RootCardSealed) error {
-	if !wanted.CardBornKeys() {
-		return nil
-	}
 	due, refused := dueRootCards(found.Root, cardFiles, sealed)
 	if len(found.Applies) > 0 {
 		for _, d := range due {

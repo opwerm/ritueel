@@ -19,7 +19,6 @@ import (
 	"time"
 
 	"ritueel.id/ritueel/internal/ceremony/files"
-	"ritueel.id/ritueel/internal/history"
 	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/personalset"
 )
@@ -76,10 +75,9 @@ type Bundle struct {
 	Overlap string
 }
 
-// New makes an empty bundle and turns the switch of several main keys on until the test ends.
+// New makes an empty bundle and is for several main keys.
 func New(t testing.TB) *Bundle {
 	t.Helper()
-	history.SeveralMainKeysForTest(t)
 	b := &Bundle{t: t, Dir: t.TempDir(), keys: map[string]*mainKey{}, vouches: map[string][]byte{}, published: "B",
 		labels: []string{"A"}, vouchedBy: map[string]string{}}
 	b.put("ritueel.yaml", []byte("name: test\n"))

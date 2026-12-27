@@ -36,5 +36,4 @@ A secret that reaches swap stays on the disk after the program ends, and nobody 
 
 ## Not yet proven or only proposed
 
-- **Not yet proven.** A whole ceremony with a real card under this protection. The rehearsals before the first real ceremony answer it ([#44](https://github.com/opwerm/ritueel/issues/44)).
-- **Not yet proven.** The stop of rule 6 with real swap. Until now a test plays the loss ([#44](https://github.com/opwerm/ritueel/issues/44)).
+- **Not yet proven.** The stop of rule 6 with real swap. Until now a test plays the loss: the [rehearsals on real cards](../research/rehearsals-on-real-cards-2026-12-27.md) ran whole ceremonies under this protection, on a computer with no swap ([#44](https://github.com/opwerm/ritueel/issues/44)).

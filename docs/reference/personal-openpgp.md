@@ -5,7 +5,7 @@ sidebar:
   order: 15
 ---
 
-*Partly built: `ritueel new --template personal` and the readers of a person's wanted files work, and `ritueel apply` adopts a person's own OpenPGP key, with a plan and a run, a later `ritueel apply` adds subkeys to that key, made elsewhere or on a day-to-day card, makes the encryption key and loads it onto cards (tried on one spare card with a test key), and `close` settles a stopped adoption that left no root file and no trust set, and any stopped ceremony that adds subkeys; the closing of a stopped adoption that left a root file or a trust set standing, a change of the user IDs, renewal, retirement, publishing, an adoption with a cloud key store and stage two are not built. This is the page that [record 0008](../decisions/0008-a-persons-own-key.md) leaves for the details, and that record is `Accepted`. It decides the profile, how long a person's primary lives, the two stages of the key, the day-to-day subkeys and how a subkey is retired. The [hand-off contract](/reference/hand-off-contract/#openpgp-subkey) carries the signing and the authentication capability, with their test vectors. The code is [issue #18](https://github.com/truvity/ritueel/issues/18): stage one and stage two are M3. How to use the result is in [Sign git commits and tags](/guides/openpgp-sign-git/) and [Your own OpenPGP key](/guides/personal-openpgp/).*
+*Partly built: `ritueel new --template personal` and the readers of a person's wanted files work, and `ritueel apply` adopts a person's own OpenPGP key, with a plan and a run, a later `ritueel apply` adds subkeys to that key, made elsewhere or on a day-to-day card, makes the encryption key and loads it onto cards (tried on one spare card with a test key), and `close` settles a stopped adoption that left no root file and no trust set, and any stopped ceremony that adds subkeys; the closing of a stopped adoption that left a root file or a trust set standing, a change of the user IDs, renewal, retirement, publishing and an adoption with a cloud key store are not built. Stage two, two main keys born on root cards, is built and passed a [rehearsal on real cards](../research/rehearsals-on-real-cards-2026-12-27.md) with test keys; no real ceremony has been held. This is the page that [record 0008](../decisions/0008-a-persons-own-key.md) leaves for the details, and that record is `Accepted`. It decides the profile, how long a person's primary lives, the two stages of the key, the day-to-day subkeys and how a subkey is retired. The [hand-off contract](/reference/hand-off-contract/#openpgp-subkey) carries the signing and the authentication capability, with their test vectors. The code is [issue #18](https://github.com/truvity/ritueel/issues/18): stage one and stage two are M3. How to use the result is in [Sign git commits and tags](/guides/openpgp-sign-git/) and [Your own OpenPGP key](/guides/personal-openpgp/).*
 
 There is no key the company issues to staff: every person uses OpenPGP as their own key ([record 0008](../decisions/0008-a-persons-own-key.md)). A person's own OpenPGP key is the same ritual as a service's subkey: a key is made in a key store and bound under a primary. Here the primary is the person's, offline in a key file, and the subkeys are born on the person's cards. ritueel runs it with the engine of the company case, with the X.509 half switched off.
 
@@ -168,7 +168,7 @@ The wanted root file names it with its fingerprint and the day it expires, `vali
 
 ## Stage two: primaries born on root cards
 
-Decided in [record 0008](../decisions/0008-a-persons-own-key.md), rules 19 to 24. Built, and switched off in releases: the birth, the daily keys under the published primary, the [takeover](#when-the-published-primary-is-lost) and [a new standby](#a-new-standby). The retirement of the adopted primary is not built. [Main keys on root cards](/guides/main-keys-on-cards/) walks through it. Each new primary is born in the personal bundle's row of its root card ([record 0003](../decisions/0003-root-cards.md)). The standby is the answer to a card that has no backup. In this order:
+Decided in [record 0008](../decisions/0008-a-persons-own-key.md), rules 19 to 24. Built, and [rehearsed on real cards](../research/rehearsals-on-real-cards-2026-12-27.md) with test keys: the birth, the daily keys under the published primary, the [takeover](#when-the-published-primary-is-lost) and [a new standby](#a-new-standby). The retirement of the adopted primary is not built. [Main keys on root cards](/guides/main-keys-on-cards/) walks through it. Each new primary is born in the personal bundle's row of its root card ([record 0003](../decisions/0003-root-cards.md)). The standby is the answer to a card that has no backup. In this order:
 
 1. One ceremony births two new primaries on two root cards: one to publish and its standby. The adopted primary certifies both, and the published one certifies the standby.
 2. New daily keys are made under the published primary, on new day-to-day cards, and a new encryption key with them. The old cards are kept and never wiped: old mail is read with them, or with the old key.
@@ -178,7 +178,7 @@ The trust set then holds the certificate of each primary and the vouch files. Th
 
 ### Daily keys under the published primary
 
-Built, and switched off in releases, except the revocation of a lost old card's subkeys. These are [record 0008](../decisions/0008-a-persons-own-key.md), rules 25 to 30, for the time after the birth:
+Built. These are [record 0008](../decisions/0008-a-persons-own-key.md), rules 25 to 30, for the time after the birth:
 
 | Subject | Rule |
 |---|---|
@@ -191,7 +191,7 @@ Built, and switched off in releases, except the revocation of a lost old card's 
 
 ### When the published primary is lost
 
-The command `revoke` and the steps after it are built and switched off in releases. [A lost root card](../guides/lost-root-card.md#a-persons-main-key) walks through them. The standby takes over ([record 0008](../decisions/0008-a-persons-own-key.md), rules 31 to 35). Use it when the published primary's card is lost, broken or stolen. The reason is always `compromised` ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rule 13).
+The command `revoke` and the steps after it are built. [A lost root card](../guides/lost-root-card.md#a-persons-main-key) walks through them. The standby takes over ([record 0008](../decisions/0008-a-persons-own-key.md), rules 31 to 35). Use it when the published primary's card is lost, broken or stolen. The reason is always `compromised` ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rule 13).
 
 The revocation file of the birth carries the birth date, so `superseded` does not hold. `gpg` 2.4.9 treats both reasons alike. `sqv` 1.5.0 accepted later signatures again under `superseded`, after a newer self-signature of the key ([measured 2026-12-26](../research/revocation-made-ahead-2026-12-26.md)).
 

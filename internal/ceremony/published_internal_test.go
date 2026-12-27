@@ -22,7 +22,6 @@ import (
 	"ritueel.id/ritueel/internal/personalstate"
 	"ritueel.id/ritueel/internal/personalstate/severaltest"
 	"ritueel.id/ritueel/internal/smartcard/openpgpapp"
-	"ritueel.id/ritueel/internal/wanted"
 )
 
 // The serials of the cards of a test bundle that are not root card B.
@@ -55,7 +54,6 @@ func (w *pbW) write(path, text string) {
 // pbNew is a bundle that was adopted and then born; before runs between the two. The wanted files list the three main keys.
 func pbNew(t *testing.T, before func(b *severaltest.Bundle)) *pbW {
 	t.Helper()
-	t.Cleanup(wanted.SetCardBornKeys(true))
 	b := severaltest.New(t)
 	b.EditRoot = func(r *files.RootJSON) {
 		if r.Label == "C" {
@@ -271,7 +269,6 @@ func TestPublishedBindingPlan(t *testing.T) {
 }
 
 func TestPublishedRunIsRefused(t *testing.T) {
-	t.Cleanup(wanted.SetCardBornKeys(true))
 	card := pbRootSigner()
 	for what, p := range map[string]*PlanOut{
 		"a binding that extends":     {Bindings: &Bindings{RootCard: &card, Extension: &KeyExtension{}}},
@@ -529,18 +526,6 @@ func TestPublishedMembersOfAPlanAreHeld(t *testing.T) {
 	load := &PlanOut{CardLoad: &files.CardLoad{Published: "B", PublishedCard: "root-1"}}
 	pbRefused(t, loadStale(&Found{State: found.State, Key: found.Key}, &PlanOut{Plan: p.Plan, CardLoad: load.CardLoad}), ReasonPlanStale)
 
-	// with the switch off the reader refuses both members
-	if _, err := ReadPlanOut(p.JSON); err != nil {
-		t.Fatal(err)
-	}
-	restore := wanted.SetCardBornKeys(false)
-	defer restore()
-	if _, err := ReadPlanOut(p.JSON); err == nil || !strings.Contains(err.Error(), "published") {
-		t.Errorf("with the switch off: %v", err)
-	}
-	if publishedNamed("B", "root-1") || !publishedNamed("", "") {
-		t.Error("the members pass with the switch off")
-	}
 }
 
 // A history that cannot be read stops the run of a set-up, before anything is asked.

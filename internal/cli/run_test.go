@@ -418,6 +418,7 @@ func TestUsageListsOnlyTheCommands(t *testing.T) {
 	if len(want) == 0 {
 		t.Fatal("the command table is empty: nothing to compare the usage with")
 	}
+	want = append(want, revokeSpec.name)
 	if !slices.Equal(commands, want) {
 		t.Errorf("commands in the usage = %v, want the names in the command table, %v\n%s", commands, want, r.stdout)
 	}

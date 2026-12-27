@@ -26,7 +26,6 @@ func twoKeys(t *testing.T, pin, fingerprint string, kinds, keys, labels []string
 			sig["kind"], sig["key"], sig["subject"] = kinds[i], labels[i], labels[i]
 		}
 	}
-	files.BornCardKeysForTest(t)
 	fl := newFlow(t, b, s)
 	fl.must("births")
 	for i, kind := range kinds {

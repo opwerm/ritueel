@@ -5,7 +5,7 @@ sidebar:
   order: 9.5
 ---
 
-*Built, and switched off in releases: no release has these commands yet. A run of the tests walks every step on simulated cards. Before a real root card is used, [record 0008](../decisions/0008-a-persons-own-key.md) asks for a rehearsal with two spare cards.*
+*Built. It passed a [rehearsal on real cards](../research/rehearsals-on-real-cards-2026-12-27.md) with test keys, on one card model and firmware. No real ceremony has been held, and there is no signed release: this is an early program. Before a real root card is used, [record 0008](../decisions/0008-a-persons-own-key.md) asks for a rehearsal with two spare cards: do yours with your own cards.*
 
 At the end you have two new main keys on two root cards: one to publish and its standby. You also have new daily keys under the published one. This guide is for a person who has already [brought their own key under ritueel](personal-openpgp.md#if-you-already-have-a-primary). That key is `A` here. The new keys are `B` (published) and `C` (standby). The formats are in [Personal OpenPGP](../reference/personal-openpgp.md#stage-two-primaries-born-on-root-cards).
 

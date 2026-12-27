@@ -5,7 +5,7 @@ sidebar:
   order: 19
 ---
 
-*The [birth of a company's root on two cards](/reference/ceremony-record/#the-plan-of-the-birth-of-a-companys-root) makes it, and that birth is switched off in releases: no release makes this file yet (`internal/recoverypair`). This is version 1 of the file. This page and the specifications it names are enough to write a reader again.*
+*The [birth of a company's root on two cards](/reference/ceremony-record/#the-plan-of-the-birth-of-a-companys-root) makes it (`internal/recoverypair`). It was made and opened in a [rehearsal on real cards](../research/rehearsals-on-real-cards-2026-12-27.md) with test keys; no real ceremony has been held. This is version 1 of the file. This page and the specifications it names are enough to write a reader again.*
 
 A backup recovery pair is two private keys, an ECDH P-384 key and an ML-KEM-1024 key. A root card and a [paper](/reference/recovery-paper/) hold the halves of the card pairs. The pair in software has both halves in one file, and only a passphrase protects it.
 

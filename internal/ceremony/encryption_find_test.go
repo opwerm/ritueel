@@ -45,7 +45,7 @@ func (w *cgW) mkWant(gen int) {
 	w.write("want/roots/openpgp.yaml", strings.Join(keep, "")+member)
 }
 
-// mkNew is an adopted bundle that asks for an encryption key, with the switch on.
+// mkNew is an adopted bundle that asks for an encryption key.
 func mkNew(t *testing.T) *cgW {
 	t.Helper()
 	ceremony.PlanEncryptionKeys(t, true)

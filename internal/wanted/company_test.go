@@ -8,7 +8,7 @@ import (
 	"ritueel.id/ritueel/internal/wanted"
 )
 
-// The keys of a company root that is born on root cards, which the reader reads only with its switch on.
+// The keys of a company root that is born on root cards.
 
 const (
 	companyKeyLines = "  - {label: A, card: root-a}\n  - {label: B, card: root-b}\n"
@@ -73,7 +73,6 @@ func sortedNames(m map[string]string) []string {
 }
 
 func TestTheKeysOfACompanyRootAreReadWithTheSwitchOn(t *testing.T) {
-	wanted.ReadCardBornKeys(t, true)
 	for name, b := range map[string]companyBundle{"a real root": goodCompany(), "a test root": testCompany()} {
 		if err := b.check(t); err != nil {
 			t.Errorf("%s: %v", name, err)
@@ -108,7 +107,6 @@ func TestTheKeysOfACompanyRootAreReadWithTheSwitchOn(t *testing.T) {
 }
 
 func TestTheKeysOfACompanyRootAreRefused(t *testing.T) {
-	wanted.ReadCardBornKeys(t, true)
 	const settings, x509, openpgp = "ritueel.yaml", "want/roots/x509.yaml", "want/roots/openpgp.yaml"
 	set := func(old, repl string) func(*testing.T, *companyBundle) {
 		return func(t *testing.T, b *companyBundle) { b.settings = swap(t, b.settings, old, repl) }
@@ -177,7 +175,6 @@ func TestTheKeysOfACompanyRootAreRefused(t *testing.T) {
 }
 
 func TestCheckCompanyBirthRefusesWhatNoReaderMade(t *testing.T) {
-	wanted.ReadCardBornKeys(t, true)
 	s := mustSettings(t, goodCompany().settings)
 	roots := []*wanted.Root{mustRoot(t, "x509", companyX509), mustRoot(t, "openpgp", companyOpenPGP)}
 	for _, bad := range []*wanted.Settings{nil, {}, mustSettings(t, goodPersonal)} {
@@ -188,22 +185,15 @@ func TestCheckCompanyBirthRefusesWhatNoReaderMade(t *testing.T) {
 }
 
 func TestAPersonalBundleHasNoMembersOfACompanyRoot(t *testing.T) {
-	wanted.ReadCardBornKeys(t, true)
 	for name, text := range map[string]string{"root_keys": "root_keys:\n" + companyKeyLines, "backup_recovery": "backup_recovery: true\n"} {
 		_ = refuseSettings(t, goodPersonal+text, -1, name+" is not allowed in a personal bundle: it is a setting of a company bundle")
 	}
 }
 
-func TestWithTheSwitchOffTheKeysOfACompanyRootStayRefused(t *testing.T) {
-	b := goodCompany()
-	_ = refuseSettings(t, b.settings, -1, `the member "root_keys" is not known`)
-	_ = refuseSettings(t, goodSettings+"backup_recovery: true\n", -1, `the member "backup_recovery" is not known`)
-	_ = refuseSettings(t, goodPersonal+"root_keys: []\n", -1, `the member "root_keys" is not known`)
+func TestTheKeysOfACompanyRootStayOutOfAPersonalBundle(t *testing.T) {
+	_ = refuseSettings(t, goodPersonal+"root_keys: []\n", -1, "root_keys")
 	err := wanted.CheckCompanyRoots([]*wanted.Root{mustRoot(t, "openpgp", "version: 1\nkind: openpgp\nencryption: true\n")})
 	_ = wantFault(t, err, "want/roots/openpgp.yaml", 0, "personal bundle")
-	if !strings.HasSuffix(err.Error(), "(kind: personal in ritueel.yaml) only") {
-		t.Errorf("the refusal with the switch off has changed: %v", err)
-	}
 }
 
 func TestTheFirstFreeRowIsTheLowestThatNoOtherBundleHolds(t *testing.T) {
@@ -223,13 +213,12 @@ func TestTheFirstFreeRowIsTheLowestThatNoOtherBundleHolds(t *testing.T) {
 	}
 }
 
-// FuzzParseCompanyKeys reads ritueel.yaml with the switch on: a value or an error, and what a value promises.
+// FuzzParseCompanyKeys reads ritueel.yaml: a value or an error, and what a value promises.
 func FuzzParseCompanyKeys(f *testing.F) {
 	for _, s := range []string{goodCompany().settings, goodSettings, goodPersonal, goodSettings + "root_keys: [{label: A, card: root-a}]\n", goodSettings + "root_keys: [1]\nbackup_recovery: false\n"} {
 		f.Add([]byte(s))
 	}
 	f.Fuzz(func(t *testing.T, data []byte) {
-		wanted.ReadCardBornKeys(t, true)
 		s, err := wanted.ParseSettings(settingsPath, data)
 		var file wanted.File
 		if s != nil {

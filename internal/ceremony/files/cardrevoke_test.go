@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"ritueel.id/ritueel/internal/ceremony/files"
-	"ritueel.id/ritueel/internal/wanted"
 )
 
 // cardRevocationDoc is a plan of the revocation of two subkeys by the published key.
@@ -33,7 +32,6 @@ func cardRevocationDoc() map[string]any {
 }
 
 func TestACardRevocationPlanIsHeldToItsShape(t *testing.T) {
-	t.Cleanup(wanted.SetCardBornKeys(true))
 	read := func(change func(doc, r map[string]any)) error {
 		t.Helper()
 		doc := cardRevocationDoc()
@@ -85,16 +83,5 @@ func TestACardRevocationPlanIsHeldToItsShape(t *testing.T) {
 		if read(change) == nil {
 			t.Errorf("%s was taken", name)
 		}
-	}
-}
-
-func TestACardRevocationPlanIsNotReadWithTheSwitchOff(t *testing.T) {
-	t.Cleanup(wanted.SetCardBornKeys(false))
-	data, err := json.Marshal(cardRevocationDoc())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := files.ReadPlan(data); err == nil || !strings.Contains(err.Error(), "card_revocation") {
-		t.Errorf("read with the switch off: %v", err)
 	}
 }

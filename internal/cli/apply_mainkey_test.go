@@ -24,7 +24,6 @@ import (
 	"ritueel.id/ritueel/internal/smartcard/mgmtcardtest"
 	"ritueel.id/ritueel/internal/smartcard/openpgpapp"
 	"ritueel.id/ritueel/internal/smartcard/usbreader"
-	"ritueel.id/ritueel/internal/wanted"
 )
 
 // The birth of two main keys through the command, on two simulated root cards and a scripted terminal. No device is listed or opened. The names hold
@@ -423,17 +422,5 @@ func TestAMainKeyBirthThroughTheCommandWithSwappedPINsMakesNoKey(t *testing.T) {
 	m.refused(r, term, ExitBackend, "the root card root-a did not take the PIN, and one try of the PIN was used; tries of its PIN left: 2")
 	if term.asked != 4 {
 		t.Errorf("%d entries", term.asked)
-	}
-}
-
-func TestAMainKeyBirthThroughTheCommandIsBehindTheSwitch(t *testing.T) {
-	k := rcaNew(t, rootcardtest.Options{})
-	t.Cleanup(wanted.SetCardBornKeys(false))
-	r := k.do(nil, nil, "apply", "--revocation-dir", t.TempDir())
-	if r.code != ExitUsage || !strings.Contains(r.stderr, "flag provided but not defined") {
-		t.Errorf("(%d, %q)", int(r.code), r.stderr)
-	}
-	if h := k.do(nil, nil, "apply", "--help"); strings.Contains(h.stdout+h.stderr, "revocation-dir") {
-		t.Errorf("the help of a feature that is off: %q %q", h.stdout, h.stderr)
 	}
 }

@@ -3,7 +3,6 @@ package files
 import (
 	"slices"
 
-	"ritueel.id/ritueel/internal/strictjson"
 	"ritueel.id/ritueel/internal/wanted"
 )
 
@@ -46,14 +45,6 @@ type RevokedSubkey struct {
 	Capability  string `json:"capability"`
 	Delegation  string `json:"delegation"`
 	Fingerprint string `json:"fingerprint"`
-}
-
-// refuseCardRevocationOff refuses the member as one that the program does not know, while the switch is off.
-func refuseCardRevocationOff(present bool) error {
-	if !present || bornOn() {
-		return nil
-	}
-	return strictjson.Unmarshal([]byte(`{"card_revocation":{}}`), &struct{}{}, strictjson.Options{MaxBytes: strictjson.DefaultMaxBytes})
 }
 
 // cardRevocationPlan holds a plan with card_revocation: its changes and signatures are those of its subkeys, in order.

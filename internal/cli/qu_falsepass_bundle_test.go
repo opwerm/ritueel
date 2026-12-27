@@ -163,27 +163,28 @@ func quFalsePassBundle(t *testing.T, fx *quFixtures) {
 	rootEdit := func(edit func(m map[string]any)) func(*testing.T, *quCase) {
 		return func(t *testing.T, c *quCase) { quRewriteMap(t, c.bundle, edit) }
 	}
-	form := "the root file of the adopted key is not of the form that ritueel writes"
 	named := "the root file is not the one of the adopted key that the record names"
+	// a root.json that ritueel does not write, listed by a record, already fails the history: step 1 refuses
+	unread := "the history is not clean"
 	specs := []quSpec{
-		{name: "root.json: the version", edit: rootEdit(func(m map[string]any) { m["version"] = 2 }), res: step7, codes: "[not-run trust-set]", step: 7, words: form},
-		{name: "root.json: the label", edit: rootEdit(func(m map[string]any) { m["label"] = "B" }), res: step7, codes: "[not-run trust-set]", step: 7, words: named},
-		{name: "root.json: the label in lower case", edit: rootEdit(func(m map[string]any) { m["label"] = "a" }), res: step7, codes: "[not-run trust-set]", step: 7, words: form},
-		{name: "root.json: the store", edit: rootEdit(func(m map[string]any) { m["store"] = "piv" }), res: step7, codes: "[not-run trust-set]", step: 7, words: form},
+		{name: "root.json: the version", edit: rootEdit(func(m map[string]any) { m["version"] = 2 }), res: history, codes: "[history not-run]", step: 1, words: unread},
+		{name: "root.json: the label", edit: rootEdit(func(m map[string]any) { m["label"] = "B" }), res: history, codes: "[history not-run]", step: 1, words: unread},
+		{name: "root.json: the label in lower case", edit: rootEdit(func(m map[string]any) { m["label"] = "a" }), res: history, codes: "[history not-run]", step: 1, words: unread},
+		{name: "root.json: the store", edit: rootEdit(func(m map[string]any) { m["store"] = "piv" }), res: history, codes: "[history not-run]", step: 1, words: unread},
 		{name: "root.json: the test mark", edit: rootEdit(func(m map[string]any) { m["test"] = true }), res: step7, codes: "[not-run trust-set]", step: 7, words: "the root file and the record do not say the same about the test mark"},
-		{name: "root.json: the adoption mark false", edit: rootEdit(func(m map[string]any) { m["adopted"] = false }), res: step7, codes: "[not-run trust-set]", step: 7, words: form},
+		{name: "root.json: the adoption mark false", edit: rootEdit(func(m map[string]any) { m["adopted"] = false }), res: history, codes: "[history not-run]", step: 1, words: unread},
 		{name: "root.json: the adoption mark left out", edit: rootEdit(func(m map[string]any) { delete(m, "adopted") }), res: step7, codes: "[not-run trust-set]", step: 7, words: named},
 		{name: "root.json: the creation time of the key", edit: rootEdit(func(m map[string]any) { m["openpgp_created"] = "2023-11-14T22:13:21Z" }), res: step7, codes: "[not-run trust-set]", step: 7, words: "the certificate is not of the key that the root file names"},
-		{name: "root.json: the creation time not a time", edit: rootEdit(func(m map[string]any) { m["openpgp_created"] = "yesterday" }), res: step7, codes: "[not-run trust-set]", step: 7, words: form},
+		{name: "root.json: the creation time not a time", edit: rootEdit(func(m map[string]any) { m["openpgp_created"] = "yesterday" }), res: history, codes: "[history not-run]", step: 1, words: unread},
 		{name: "root.json: the fingerprint", edit: rootEdit(func(m map[string]any) { m["openpgp_fingerprint"] = strings.Repeat("a", 40) }), res: step7, codes: "[not-run trust-set]", step: 7, words: named},
-		{name: "root.json: a pin of an X.509 key", edit: rootEdit(func(m map[string]any) { m["x509_spki_sha256"] = strings.Repeat("c", 64) }), res: step7, codes: "[not-run trust-set]", step: 7, words: form},
-		{name: "root.json: a removal authorisation", edit: rootEdit(func(m map[string]any) { m["removal_sha256"] = strings.Repeat("c", 64) }), res: step7, codes: "[not-run trust-set]", step: 7, words: form},
-		{name: "root.json: a member that ritueel does not write", edit: rootEdit(func(m map[string]any) { m["note"] = "x" }), res: step7, codes: "[not-run trust-set]", step: 7, words: form},
+		{name: "root.json: a pin of an X.509 key", edit: rootEdit(func(m map[string]any) { m["x509_spki_sha256"] = strings.Repeat("c", 64) }), res: history, codes: "[history not-run]", step: 1, words: unread},
+		{name: "root.json: a removal authorisation", edit: rootEdit(func(m map[string]any) { m["removal_sha256"] = strings.Repeat("c", 64) }), res: history, codes: "[history not-run]", step: 1, words: unread},
+		{name: "root.json: a member that ritueel does not write", edit: rootEdit(func(m map[string]any) { m["note"] = "x" }), res: history, codes: "[history not-run]", step: 1, words: unread},
 		{name: "root.json: the digest of a revocation", edit: rootEdit(func(m map[string]any) { m["revocations"].(map[string]any)["compromised"] = strings.Repeat("b", 64) }), res: step7, codes: "[not-run trust-set]", step: 7, words: "lists other revocations than the record does"},
 		{name: "root.json: a revocation reason added", edit: rootEdit(func(m map[string]any) { m["revocations"].(map[string]any)["retired"] = strings.Repeat("b", 64) }), res: step7, codes: "[not-run trust-set]", step: 7, words: "lists other revocations than the record does"},
-		{name: "root.json: a revocation reason left out", edit: rootEdit(func(m map[string]any) { delete(m["revocations"].(map[string]any), "superseded") }), res: step7, codes: "[not-run trust-set]", step: 7, words: form},
-		{name: "root.json: the revocations left out", edit: rootEdit(func(m map[string]any) { delete(m, "revocations") }), res: step7, codes: "[not-run trust-set]", step: 7, words: form},
-		{name: "root.json: a digest that is not one", edit: rootEdit(func(m map[string]any) { m["revocations"].(map[string]any)["compromised"] = "xyz" }), res: step7, codes: "[not-run trust-set]", step: 7, words: form},
+		{name: "root.json: a revocation reason left out", edit: rootEdit(func(m map[string]any) { delete(m["revocations"].(map[string]any), "superseded") }), res: history, codes: "[history not-run]", step: 1, words: unread},
+		{name: "root.json: the revocations left out", edit: rootEdit(func(m map[string]any) { delete(m, "revocations") }), res: history, codes: "[history not-run]", step: 1, words: unread},
+		{name: "root.json: a digest that is not one", edit: rootEdit(func(m map[string]any) { m["revocations"].(map[string]any)["compromised"] = "xyz" }), res: history, codes: "[history not-run]", step: 1, words: unread},
 		{name: "root.json: changed and the record not changed to match", edit: func(t *testing.T, c *quCase) {
 			p := filepath.Join(c.bundle, "roots", "A", "root.json")
 			quWrite(t, p, quFlip(quRead(t, p), 20))

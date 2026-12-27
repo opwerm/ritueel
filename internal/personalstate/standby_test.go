@@ -14,13 +14,11 @@ import (
 	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/personalstate"
 	"ritueel.id/ritueel/internal/personalstate/severaltest"
-	"ritueel.id/ritueel/internal/wanted"
 )
 
 // sbNew writes the birth of one standby key, with the switch of the keys on root cards on until the test ends.
 func sbNew(t *testing.T, b *severaltest.Bundle, s severaltest.Standby) {
 	t.Helper()
-	t.Cleanup(wanted.SetCardBornKeys(true))
 	b.NewStandby(s)
 }
 

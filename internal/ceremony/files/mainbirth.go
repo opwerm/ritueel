@@ -5,20 +5,16 @@ import (
 	"strings"
 	"time"
 
-	"ritueel.id/ritueel/internal/strictjson"
 	"ritueel.id/ritueel/internal/wanted"
 )
 
 // The birth of the new main keys of a person on root cards (record 0008, rule 19): the ceremony that makes the published key and the
-// standby, or that of one new standby. All of it is read only with [wanted.CardBornKeys].
+// standby, or that of one new standby.
 
 const (
 	// ChangeMakeMainKey is the change of the birth of one main key on a root card. Its object is <root name>/<label>. A plan and a record of a
 	// birth hold one for each key that is born, two or one, and no other change.
 	ChangeMakeMainKey = "make-main-key"
-
-	// OneKeyBirthNotBuilt is what a part that does not handle the birth of one standby says when it meets one.
-	OneKeyBirthNotBuilt = "this version does not build the birth of one standby key yet"
 
 	// MainKeyAlgorithm is the algorithm of a main key on a root card.
 	MainKeyAlgorithm = "ECDSA P-384"
@@ -228,14 +224,6 @@ func (b *MainKeyBirthPlan) SetFile(name string) bool {
 	return ok && (ext == "pgp" || ext == "asc") && len(stem) == 40 && strings.Trim(stem, "0123456789abcdef") == ""
 }
 
-// refuseMainKeyBirthOff refuses a member main_key_birth while the switch is off, with the words of a member that no version knows.
-func refuseMainKeyBirthOff(present bool) error {
-	if !present || wanted.CardBornKeys() {
-		return nil
-	}
-	return strictjson.Unmarshal([]byte(`{"main_key_birth":{}}`), &struct{}{}, strictjson.Options{MaxBytes: strictjson.DefaultMaxBytes})
-}
-
 // CheckBirthAttempt holds the attempt of a plan to the form of a birth, of main keys or of a company's root: it names
 // no root. A reader of the history takes an attempt that names a root for a ceremony of another kind, so such a birth
 // would be forgotten once closed.
@@ -255,9 +243,6 @@ func CheckBirthAttempt(a *Attempt, p *Plan) error {
 func (c checker) overlapRecord(r *Record) error {
 	if r.OverlapUntil == "" {
 		return nil
-	}
-	if !wanted.CardBornKeys() {
-		return strictjson.Unmarshal([]byte(`{"overlap_until":""}`), &struct{}{}, strictjson.Options{MaxBytes: strictjson.DefaultMaxBytes})
 	}
 	if !holdsChange(r.Applied, ChangeMakeMainKey) {
 		return formatError(c.what, "overlap_until", "is only in the record of a birth of main keys")

@@ -166,7 +166,6 @@ func TestCompanyClosedBirthSignOfAKey(t *testing.T) {
 // An empty folder with a number under trust/ and no record in the history: the number would have no record before it. The check of the history
 // reports such a folder first, so the refusal is asked directly.
 func TestCompanyBirthWithANumberAndNoRecordIsRefused(t *testing.T) {
-	t.Cleanup(wanted.SetCardBornKeys(true))
 	card := func(serial string) string {
 		return "version: 1\nserial: \"" + serial + "\"\nkind: rehearsal\napplications: [piv]\nother_rows: [2]\n"
 	}

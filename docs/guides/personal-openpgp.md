@@ -27,7 +27,7 @@ You want to sign commits and releases, and maybe log in, with a key that cannot 
 
 ## If you already have a primary
 
-You can bring a key you already have under ritueel. ritueel keeps the primary key in an encrypted key file, signs your user IDs again with a new end date, makes the revocation signatures and a new public certificate, and records the ceremony ([record 0008](../decisions/0008-a-persons-own-key.md), rule 5). It publishes nothing, and it never changes your own OpenPGP program or its copy of the key. A subkey on a card comes later, as [a step of its own](#make-a-key-on-your-day-to-day-card). The yearly renewal, publishing and stage two are not built.
+You can bring a key you already have under ritueel. ritueel keeps the primary key in an encrypted key file, signs your user IDs again with a new end date, makes the revocation signatures and a new public certificate, and records the ceremony ([record 0008](../decisions/0008-a-persons-own-key.md), rule 5). It publishes nothing, and it never changes your own OpenPGP program or its copy of the key. A subkey on a card comes later, as [a step of its own](#make-a-key-on-your-day-to-day-card). The yearly renewal and publishing are not built.
 
 The key must be a version 4 primary, RSA-4096, Ed25519 or P-384, with its secret in your own OpenPGP program (not on a card).
 
@@ -51,7 +51,7 @@ A run reads the history again right after it wrote its attempt, before the key s
 
 - **A stopped adoption.** Run the new adoption with `--import FILE` and a fresh key directory. `close` is built for a stop that left no root file and no trust set standing; for another stop it refuses with `set-stands`, that case is not built, and the way on is a new bundle made with `ritueel new --template personal` and the same wanted files. The old key directory holds an encrypted copy of the key under the passphrase chosen then, and revocation signatures that no record lists; it is refused for the new adoption and is never the copy for the restore check. You decide what to do with it.
 
-After the adoption you can move to two main keys on root cards: [Main keys on root cards](main-keys-on-cards.md). It is built, and switched off in releases.
+After the adoption you can move to two main keys on root cards: [Main keys on root cards](main-keys-on-cards.md). It is built, and proven with test keys only.
 
 ## Day-to-day subkeys
 
@@ -147,7 +147,7 @@ Adding a new user ID and retiring the old one is a ceremony, not a new key: the 
 
 ## When something goes wrong
 
-- **The card is lost.** Without the PIN it is locked after three tries. Use the primary key to revoke the subkey and bind a new one on a new card; remove the old public key from every service that lists it ([Revoke a key](/guides/revoke-a-key/)). With main keys on root cards, `ritueel revoke --card` does the revocation ([a day card is lost](/guides/main-keys-on-cards/#a-day-card-is-lost)); it is switched off in releases.
+- **The card is lost.** Without the PIN it is locked after three tries. Use the primary key to revoke the subkey and bind a new one on a new card; remove the old public key from every service that lists it ([Revoke a key](/guides/revoke-a-key/)). With main keys on root cards, `ritueel revoke --card` does the revocation ([a day card is lost](/guides/main-keys-on-cards/#a-day-card-is-lost)).
 - **You replace a subkey that is safe.** Retire it with a revocation for the reason "superseded", dated on the day of the switch, or let it expire; use "compromised" only for compromise. Keep the old key in your keyring: `git verify-tag` fails for a revoked and for an expired key alike (measured 2026-11-10, [the measurements](/research/openpgp-subkey-retirement-2026-11-10/)). How to check old tags is not yet measured.
 - **The primary key's file is lost.** Open the copy. If every copy is gone, only the stored revocation signature remains: publish it, and start again with a new key.
 - **The primary key is stolen.** What opens the key file (a root card named to open it, the recovery key's passphrase, or the file's own passphrase) is all that stands in the way. Publish the *compromised* revocation signature and make a new key.

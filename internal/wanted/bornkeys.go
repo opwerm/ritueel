@@ -8,21 +8,6 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// readCardBornKeys is the switch of the keys that are born on root cards (stage two of a person), which only tests
-// turn on. With it off, the roles published and standby, the members of a key that go with them and the store piv
-// of a personal bundle are refused by name.
-var readCardBornKeys = false
-
-// CardBornKeys reports whether the keys that are born on root cards are read. What other packages do for them is behind the same switch.
-func CardBornKeys() bool { return readCardBornKeys }
-
-// SetCardBornKeys turns the switch, for the tests of other packages, and returns what puts it back. Only tests call it.
-func SetCardBornKeys(on bool) (restore func()) {
-	was := readCardBornKeys
-	readCardBornKeys = on
-	return func() { readCardBornKeys = was }
-}
-
 // The limits of the members of a key that is born on a card.
 const (
 	// MaxKeyUserIDs is the most entries of user_ids of a key.
@@ -41,7 +26,7 @@ const (
 	keyUserIDs      = "user_ids"
 )
 
-// bornKeyMembers is the table of the members of a key when [readCardBornKeys] is on. Which of them a key holds
+// bornKeyMembers is the table of the members of a key. Which of them a key holds
 // depends on its role, and is checked by the code.
 var bornKeyMembers = append(slices.Clone(keyMembers),
 	member{name: keyCard},

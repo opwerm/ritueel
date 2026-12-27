@@ -7,7 +7,6 @@ import (
 
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/personalset"
-	"ritueel.id/ritueel/internal/wanted"
 )
 
 // Reborn is the time of the birth of a later standby.
@@ -30,9 +29,6 @@ type Standby struct {
 // NewStandby writes the ceremony of the birth of one standby key.
 func (b *Bundle) NewStandby(s Standby) {
 	b.t.Helper()
-	if !wanted.CardBornKeys() {
-		b.t.Fatal("a birth of one key is read only with the switch of the keys on root cards on: the test turns it on")
-	}
 	b.keys[s.Label] = b.newKey(s.Label)
 	before, vouches := slices.Clone(b.labels), maps.Clone(b.vouches)
 	b.born = true
