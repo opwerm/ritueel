@@ -8,7 +8,7 @@
     "shellcheck":    "0.11.0",
     "jq":            "1.8.2",
     "buf":           "1.75.0",
-    "go":            "1.27.4",
+    "go":            "1.27.5",
     "golangci-lint": "2.15.0",
     "govulncheck":   "1.7.0",
     "goreleaser":    "2.20.0",
