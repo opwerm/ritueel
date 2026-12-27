@@ -320,21 +320,15 @@ func (s *companyRun) attemptAndBear() (*Done, error) {
 	return done, nil
 }
 
-// stands is the look at the context and at the console before a PIN, a touch or a write.
-func (s *companyRun) stands(ctx context.Context) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if _, err := s.console.Transcript(); err != nil {
-		return ownErr(err, "a line could not be shown")
-	}
-	return nil
-}
-
 // makeAndSign makes the keys on both cards and the signatures with them. After an error step says where it was.
 func (s *companyRun) makeAndSign(trace Trace) (string, error) {
 	keys, err := s.prep.makeCompanyKeys(CompanyKeysIn{AttemptWritten: true, Env: s.in.Env, Trace: trace, Prompts: s.input.Prompts, Doomed: s.doomed,
-		About: func(MainKeyAct) error { return s.stands(s.ctx) }})
+		About: func(a MainKeyAct) error {
+			if err := s.prep.stands(); err != nil {
+				return ownErr(err, "before the %s of the label %s was made: %s", companyKind(a.Purpose), jsonset.EscapeExact(a.Label), causeText(err))
+			}
+			return nil
+		}})
 	s.keys = keys
 	if err != nil {
 		step := StepCompanyInput
@@ -365,7 +359,7 @@ func (s *companyRun) makeAndSign(trace Trace) (string, error) {
 			return signer, err
 		},
 		Before: func(x CompanySignature) error {
-			if err := s.stands(s.ctx); err != nil {
+			if err := s.prep.stands(); err != nil {
 				return err
 			}
 			s.current = &x
@@ -380,10 +374,12 @@ func (s *companyRun) makeAndSign(trace Trace) (string, error) {
 	if err != nil {
 		return StepCompanySign, err
 	}
-	s.made = made
+	// the card that signed last
 	if err := s.checkSigned(s.ctx, s.signing); err != nil {
 		return StepCompanySign, err
 	}
+	// only from here on are the files written
+	s.made = made
 	return "", nil
 }
 
@@ -484,7 +480,7 @@ func (s *companyRun) signer(ctx context.Context, key CompanyKey) (crypto.Signer,
 			return c, nil
 		}
 	}
-	if err := s.stands(ctx); err != nil {
+	if err := s.prep.stands(); err != nil {
 		return nil, err
 	}
 	var card MainKeySignCard
@@ -495,7 +491,7 @@ func (s *companyRun) signer(ctx context.Context, key CompanyKey) (crypto.Signer,
 		return nil, ownf("the root card %s did not open for its signatures", name)
 	}
 	s.sign = card
-	if err := s.stands(ctx); err != nil {
+	if err := s.prep.stands(); err != nil {
 		return nil, err
 	}
 	if err := guardCard(func() error { return card.Unlock(ctx, s.prep.proofs[i].pin) }); err != nil {
@@ -519,7 +515,6 @@ func (s *companyRun) signer(ctx context.Context, key CompanyKey) (crypto.Signer,
 
 // sayTouch says which card waits for the touch of a signature, what for, and the number of the touch.
 func (s *companyRun) sayTouch(k files.CompanyKeyPlan) {
-	s.keys.Touches++
 	what := "for a signature"
 	if x := s.current; x != nil {
 		kind := jsonset.EscapeExact(x.Kind)
@@ -529,8 +524,7 @@ func (s *companyRun) sayTouch(k files.CompanyKeyPlan) {
 		}
 		what = fmt.Sprintf("for signature %d: %s by the key %s", x.N, kind, jsonset.EscapeExact(x.Label))
 	}
-	s.console.Err("touch %d of %d: touch the card %s, serial %s, when it blinks, %s", s.keys.Touches, s.keys.TouchesInAll,
-		jsonset.EscapeExact(k.Card), jsonset.EscapeExact(k.Serial), what)
+	s.prep.say(k.Card, k.Serial, what)
 }
 
 // signatureLine writes the line of a signature that was made.
@@ -562,7 +556,7 @@ func (s *companyRun) signatureLine(trace Trace, x CompanySignature, sha string) 
 
 // closeCompanyJournals closes the two journals and holds what reads back to the lines that were written.
 func (s *companyRun) closeCompanyJournals() error {
-	if err := s.stands(s.ctx); err != nil {
+	if err := s.prep.stands(); err != nil {
 		return err
 	}
 	if err := s.folder.End(); err != nil {
@@ -589,10 +583,14 @@ type companyArtifacts struct {
 	roots       []RootInfo
 }
 
+// companyBundled sees the run that puts its bundle together. A test keeps the run.
+var companyBundled = func(*companyRun) {}
+
 // bundleFiles puts together the files of the bundle, in path order, so that roots/ comes before trust/: what the signing made, and the root.json and
-// the attestation files of each label. Each root.json is held to the list of files, and the signatures of the certificates, the removal
-// authorisations and the root list to the journal.
+// the attestation files of each label. Each root.json is held to the list of files, and the signatures of the primaries, the certificates, the
+// removal authorisations and the root list to the journal.
 func (s *companyRun) bundleFiles() ([]CompanyFile, companyArtifacts, error) {
+	companyBundled(s)
 	var out companyArtifacts
 	bundle := slices.Clone(s.made.Files)
 	var roots []*files.RootJSON
@@ -699,8 +697,22 @@ func (s *companyRun) attestationFiles(root *files.RootJSON, keys []*CompanyKeyMa
 	return append(out, CompanyFile{Path: paths[len(keys)], Data: certificate(keys[0].Signer)}, CompanyFile{Path: paths[len(keys)+1], Data: data}), nil
 }
 
-// checkDigests holds the signatures that stand in the files to the digests of the journal: each root certificate, each removal authorisation and
-// the root list.
+// packetDigests are the digests of the packets of a keyring that [shortPackets] takes, each packet whole with its header.
+func packetDigests(keyring []byte) (out []string) {
+	for len(keyring) > 0 {
+		n := 1
+		for ; n < len(keyring); n++ {
+			if tags, ok := shortPackets(keyring[:n]); ok && len(tags) == 1 {
+				break
+			}
+		}
+		out, keyring = append(out, digestHex(keyring[:n])), keyring[n:]
+	}
+	return out
+}
+
+// checkDigests holds the signatures that stand in the files to the digests of the journal: each self-signature of a primary, each root
+// certificate, each removal authorisation and the root list.
 func (s *companyRun) checkDigests(bundle []CompanyFile) error {
 	file := func(name string) []byte {
 		at := slices.IndexFunc(bundle, func(f CompanyFile) bool { return f.Path == s.made.SetDir+"/"+name })
@@ -721,7 +733,11 @@ func (s *companyRun) checkDigests(bundle []CompanyFile) error {
 		}
 		certs[digestHex(cert.RawSubjectPublicKeyInfo)] = cert.Signature
 	}
+	packets := packetDigests(file(trustset.KeyringFile))
 	for _, k := range s.birth.Keys {
+		if !slices.Contains(packets, s.signed[[3]string{k.Label, kindPrimarySelf, ""}]) {
+			return ownf("the self-signature of the primary of %s is not the one that the journal names", jsonset.EscapeExact(k.Label))
+		}
 		x := s.key(k.Label, port.PurposeX509Root)
 		if sig := certs[x.Pin]; sig == nil || digestHex(sig) != s.signed[[3]string{k.Label, kindRootCertificate, ""}] {
 			return ownf("the certificate of %s is not the one that the journal names", jsonset.EscapeExact(k.Label))
@@ -741,12 +757,12 @@ func (s *companyRun) checkDigests(bundle []CompanyFile) error {
 
 // writeBundle writes the files of the bundle and reads each one back.
 func (s *companyRun) writeBundle(bundle []CompanyFile) error {
-	if err := s.stands(s.ctx); err != nil {
+	if err := s.prep.stands(); err != nil {
 		return err
 	}
 	s.console.Err("writes: the root.json and the attestation files of both keys, the recovery files, and the trust set %s", s.made.SetDir)
 	for _, f := range bundle {
-		if err := s.stands(s.ctx); err != nil {
+		if err := s.prep.stands(); err != nil {
 			return err
 		}
 		s.bundleTried = true

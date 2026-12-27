@@ -5,6 +5,7 @@ package ceremony_test
 import (
 	"bytes"
 	"context"
+	"crypto"
 	"errors"
 	"os"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"ritueel.id/ritueel/internal/buildinfo"
 	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/fsx"
@@ -21,7 +23,31 @@ import (
 	"ritueel.id/ritueel/internal/personalstate"
 	"ritueel.id/ritueel/internal/rootcard"
 	"ritueel.id/ritueel/internal/rootlist"
+	"ritueel.id/ritueel/internal/wanted"
 )
+
+// touches holds that the announced touches are the two proofs of the management keys and then the numbers 3 to total, without a gap.
+func (w *crunW) touches(total int) {
+	w.t.Helper()
+	proofs := 0
+	var said []string
+	for _, l := range strings.Split(w.console.String(), "\n") {
+		if strings.HasPrefix(l, "next: touch ") && strings.HasSuffix(l, "to check its management key") {
+			proofs++
+		}
+		if strings.HasPrefix(l, "touch ") {
+			said = append(said, strings.SplitN(l, ":", 2)[0])
+		}
+	}
+	for n, s := range said {
+		if want := "touch " + strconv.Itoa(n+3) + " of " + strconv.Itoa(total); s != want {
+			w.t.Errorf("%q, want %q", s, want)
+		}
+	}
+	if proofs != 2 || len(said) != total-2 {
+		w.t.Errorf("%d proofs and %d touches said of %d", proofs, len(said), total)
+	}
+}
 
 // The tests of the whole run of a company's birth. The names start with cr.
 
@@ -33,6 +59,21 @@ type crunW struct {
 	signs map[string]string
 	// opened are the keys that were opened for signatures.
 	opened []string
+	// onAny runs at every call of the run on the bundle.
+	onAny func(kind, desc string)
+	// onTouch runs while a signature waits for its touch, with the number of that signature.
+	onTouch func(n int)
+	touched int
+}
+
+func (c crunSignCard) Signer(ctx context.Context, spki []byte, touch func()) (crypto.Signer, error) {
+	return c.Card.Signer(ctx, spki, func() {
+		touch()
+		c.w.touched++
+		if c.w.onTouch != nil {
+			c.w.onTouch(c.w.touched)
+		}
+	})
 }
 
 func crunNew(t *testing.T, o ckOptions) *crunW {
@@ -99,6 +140,12 @@ func (w *crunW) run(now time.Time, fsys func(fsx.FS) fsx.FS) (*ceremony.Done, er
 	if err != nil {
 		return nil, err
 	}
+	return w.apply(env, plan, found.Wanted, false, fsys)
+}
+
+// apply runs the plan, a saved one when saved is true.
+func (w *crunW) apply(env ceremony.Env, plan *ceremony.PlanOut, used []wanted.File, saved bool, fsys func(fsx.FS) fsx.FS) (*ceremony.Done, error) {
+	w.t.Helper()
 	w.plan = plan
 	var out bytes.Buffer
 	env.Out = ceremony.NewConsole(&w.console, &out)
@@ -109,7 +156,7 @@ func (w *crunW) run(now time.Time, fsys func(fsx.FS) fsx.FS) (*ceremony.Done, er
 	}
 	writer := &fsx.Writer{FS: dir}
 	w.t.Cleanup(func() { _ = writer.Close() })
-	return ceremony.Run(w.ctx, ceremony.RunIn{Writer: writer, Env: env, Plan: plan, Wanted: found.Wanted, BundleDir: w.dir,
+	return ceremony.Run(w.ctx, ceremony.RunIn{Writer: writer, Env: env, Plan: plan, Wanted: used, Saved: saved, BundleDir: w.dir,
 		Confirm: ceremony.Confirm{Flag: true, Digest: plan.SHA256},
 		Company: ceremony.CompanyRunIn{Prompts: w, Management: in.Management, Open: in.Open, Sign: in.Sign, Birth: w.openBirth,
 			SignKey: w.signKey, RevocationDir: w.out}})
@@ -187,6 +234,13 @@ func TestCompanyRunBearsTheRoot(t *testing.T) {
 	for name, o := range map[string]ckOptions{"one port": {}, "both plugged in": {both: true}, "no recovery key": {noRecovery: true}} {
 		t.Run(name, func(t *testing.T) {
 			w := crunNew(t, o)
+			// one born bundle serves the refusals of its checks too
+			var refusals func() map[string]error
+			if o.both {
+				table, restore := ceremony.CaptureCompanyBundle()
+				t.Cleanup(restore)
+				refusals = table
+			}
 			done, err := w.run(aoClock, nil)
 			if err != nil {
 				t.Fatalf("%v\n%s", err, w.console.String())
@@ -196,20 +250,33 @@ func TestCompanyRunBearsTheRoot(t *testing.T) {
 			if o.noRecovery {
 				touches = 21
 			}
-			// the two proofs of the management keys are announced in other words
-			var said []string
-			for _, l := range strings.Split(w.console.String(), "\n") {
-				if strings.HasPrefix(l, "touch ") {
-					said = append(said, strings.SplitN(l, ":", 2)[0])
-				}
+			w.touches(touches)
+			if w.plan.Touches != int64(touches) {
+				t.Errorf("the plan has %d touches", w.plan.Touches)
 			}
-			for n, s := range said {
-				if want := "touch " + strconv.Itoa(n+3) + " of " + strconv.Itoa(touches); s != want {
-					t.Errorf("%q, want %q", s, want)
+			if refusals != nil {
+				got := refusals()
+				for change, words := range map[string]string{
+					"nothing":                     "",
+					"self-signature":              "self-signature of the primary",
+					"certificate":                 "the certificate of",
+					"removal":                     "the removal authorisation of",
+					"list":                        "the root list is not signed",
+					"attestation of another key":  "is not of its key and its card",
+					"attestation of another card": "is not of its key and its card",
+					"no evidence":                 "is not of its key and its card",
+					"no evidence of the first":    "was not read",
+					"a recovery file without its attestation":  "are not whole",
+					"an attestation without its recovery file": "are not whole",
+				} {
+					err, tried := got[change]
+					if !tried || (words == "") != (err == nil) || err != nil && !strings.Contains(err.Error(), words) {
+						t.Errorf("%s: %v", change, err)
+					}
 				}
-			}
-			if w.plan.Touches != int64(touches) || len(said) != touches-2 {
-				t.Errorf("%d touches said of %d, the plan has %d", len(said), touches, w.plan.Touches)
+				if len(got) != 11 {
+					t.Errorf("%d changes", len(got))
+				}
 			}
 			swaps := 3
 			if o.both {
@@ -298,10 +365,60 @@ func TestCompanyRunSaysWhatStandsAfterAStop(t *testing.T) {
 			}
 		}
 	}
+	// onDisk changes the bundle once, at the first call of the run after the file of the ceremony stands.
+	onDisk := func(after string, change func(w *crunW)) func(w *crunW) {
+		return func(w *crunW) {
+			done := false
+			w.onAny = func(string, string) {
+				if _, err := os.Stat(filepath.Join(w.dir, "history", w.plan.Name, after)); err == nil && !done {
+					done = true
+					change(w)
+				}
+			}
+		}
+	}
+	write := func(name, data string) func(w *crunW) {
+		return func(w *crunW) {
+			p := filepath.Join(w.dir, name)
+			if err := errors.Join(os.MkdirAll(filepath.Dir(p), 0o700), os.WriteFile(p, []byte(data), 0o600)); err != nil {
+				w.t.Fatal(err)
+			}
+		}
+	}
+	another := write("history/20000101T000000Z-apply/attempt.json", "{}\n")
 	for name, c := range map[string]struct {
 		set   func(w *crunW)
 		words []string
 	}{
+		"look again after the attempt": {onDisk(files.AttemptFile, another), []string{"stopped at look-again", "no key was made or deleted"}},
+		"look again before the record": {onDisk("transcript.txt", another), []string{"stopped at look-again", "11 signatures were made"}},
+		"the check": {onDisk(files.RecordFile, write("roots/A/root.json", "{}\n")),
+			[]string{"stopped at check", "the ceremony has its record"}},
+		"an altered line of a journal": {func(w *crunW) {
+			w.onTouch = func(n int) {
+				if n != 11 {
+					return
+				}
+				name := "history/" + w.plan.Name + "/" + files.BirthsFile
+				data, err := os.ReadFile(filepath.Join(w.dir, name))
+				if err != nil {
+					w.t.Fatal(err)
+				}
+				write(name, strings.Replace(string(data), `"label":"B"`, `"label":"C"`, 1))(w)
+			}
+		}, []string{"stopped at journals", "births.jsonl is not what was written"}},
+		"a slot of card B changed after the signatures": {func(w *crunW) {
+			w.state = func(call string, s *rootcard.State) {
+				if len(w.opened) == 4 && strings.HasPrefix(call, "202/") {
+					for i := range s.Slots {
+						if s.Slots[i].Slot == "88" {
+							s.Slots[i].Key = rootcard.Yes
+						}
+					}
+				}
+			}
+		}, []string{"stopped at sign", "slot 88 of the root card root-b, serial 202, changed during the signatures", "11 signatures were made",
+			"no revocation file and no removal authorisation was written: those that were signed are lost with this run"}},
 		"the first placeholder": {call("202/86 placeholder"), []string{"stopped at birth", "do not close it with this version"}},
 		"a key":                 {call("101/87 make"), []string{"may exist in slot 87 of the card root-a", "do not close it with this version"}},
 		"the recovery proof":    {call("101/89 agree"), []string{"exists in slot 89 of the card root-a", "do not close it with this version"}},
@@ -334,7 +451,11 @@ func TestCompanyRunSaysWhatStandsAfterAStop(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			w := crunNew(t, ckOptions{})
 			c.set(w)
-			done, err := w.run(aoClock, nil)
+			var wrap func(fsx.FS) fsx.FS
+			if w.onAny != nil {
+				wrap = func(f fsx.FS) fsx.FS { return &qsFS{in: f, st: &qsFSState{onAny: w.onAny}} }
+			}
+			done, err := w.run(aoClock, wrap)
 			if done != nil || err == nil {
 				t.Fatalf("no stop: %v", err)
 			}
@@ -362,7 +483,7 @@ func TestCompanyRunStopsAtAFailedWrite(t *testing.T) {
 		}
 	}
 	for part, step := range map[string]string{"attempt.json": ceremony.StepAttempt, "births.jsonl": ceremony.StepAttempt,
-		"sealed/cards": ceremony.StepSeal, "roots/B": ceremony.StepArtifacts, "trust/": ceremony.StepArtifacts,
+		"sealed/cards": ceremony.StepSeal, "create sealed/cards": ceremony.StepSeal, "roots/B": ceremony.StepArtifacts, "trust/": ceremony.StepArtifacts,
 		"transcript.txt": ceremony.StepTranscript, "record.json": ceremony.StepRecord} {
 		t.Run(part, func(t *testing.T) {
 			at := slices.IndexFunc(writes, func(op string) bool { return strings.Contains(op, part) })
@@ -373,13 +494,133 @@ func TestCompanyRunStopsAtAFailedWrite(t *testing.T) {
 			if at < 0 || !errors.As(err, &stop) || stop.Step != step {
 				t.Fatalf("write %d (%s): %v\n%q", at+1, st.fired, err, writes)
 			}
-			w.stoppedWords(err)
+			words := w.stoppedWords(err)
+			// a sealed file whose write left nothing is not said to stand, so the attempt can be closed
+			if part == "create sealed/cards" && (strings.Contains(words, "sealed file") || !strings.Contains(words, "close the attempt with ritueel close")) {
+				t.Errorf("%s", words)
+			}
 		})
 	}
 }
 
-// A birth that stopped after its keys, closed: the next run deletes the half-born keys and bears the root.
-func TestCompanyRunDeletesHalfBornKeys(t *testing.T) {
+// A cancelled run asks nothing more of a card, and the stop says what stands.
+func TestCompanyRunStopsAtACancel(t *testing.T) {
+	for name, c := range map[string]struct {
+		set   func(w *crunW, cancel func())
+		words []string
+	}{
+		// the fifth signature is the last one of card A
+		"during the signatures": {func(w *crunW, cancel func()) {
+			w.onTouch = func(n int) {
+				if n == 5 {
+					cancel()
+				}
+			}
+		}, []string{"stopped at sign", "exists in slot 86 of the card root-b"}},
+		"during the births": {func(w *crunW, cancel func()) {
+			w.after = func(call string) {
+				if call == "202/86 placeholder" {
+					cancel()
+				}
+			}
+		}, []string{"stopped at birth", "of the label B was made"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := crunNew(t, ckOptions{})
+			ctx, cancel := context.WithCancel(context.Background())
+			t.Cleanup(cancel)
+			w.ctx = ctx
+			asked, opened := -1, 0
+			c.set(w, func() {
+				asked, opened = len(w.log), len(w.opened)
+				cancel()
+			})
+			_, err := w.run(aoClock, nil)
+			words := w.stoppedWords(err)
+			for _, want := range c.words {
+				if !strings.Contains(words, want) {
+					t.Errorf("not said: %q in %s", want, words)
+				}
+			}
+			// the call that was running when the run was cancelled is logged already
+			if asked < 0 || len(w.log) != asked || len(w.opened) != opened {
+				t.Errorf("asked after the cancel: %q, opened %q", w.log[max(asked, 0):], w.opened[opened:])
+			}
+		})
+	}
+}
+
+// A delete that failed: the run stops there and makes no key.
+func TestCompanyRunStopsAtADelete(t *testing.T) {
+	w, _ := crunClosed(t)
+	w.before = func(call string) error {
+		if strings.HasSuffix(call, " delete") {
+			return errors.New("test: the card is gone")
+		}
+		return nil
+	}
+	from := len(w.log)
+	_, err := w.run(aoClock.Add(2*time.Hour), nil)
+	var stop *ceremony.StoppedError
+	if !errors.As(err, &stop) || stop.Step != ceremony.StepCompanyDelete || len(w.asked) != 6 ||
+		slices.ContainsFunc(w.log[from:], func(c string) bool { return strings.HasSuffix(c, " make") }) {
+		t.Errorf("%v, %q", err, w.log[from:])
+	}
+	w.noSecretAnywhere(err)
+	w.wipedAll()
+}
+
+// A saved plan is applied as a direct apply is. A bundle that mixes a test root with a card for real roots is refused, and no card is asked.
+func TestCompanyRunAppliesASavedPlan(t *testing.T) {
+	w := crunNew(t, ckOptions{both: true, noRecovery: true})
+	if out := cbApply(t, w.dir, "--plan-only"); out.code != 0 {
+		t.Fatalf("%d %q", out.code, out.stderr)
+	}
+	dir := pfOpen(t, w.dir)
+	plan, err := ceremony.ReadSavedPlan(dir, "history/"+aoClock.UTC().Format("20060102T150405Z")+"-apply/plan.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var card string
+	var text []byte
+	for name := range cbFiles() {
+		data, err := os.ReadFile(filepath.Join(w.dir, name))
+		if err == nil && bytes.Contains(data, []byte("kind: rehearsal")) {
+			card, text = filepath.Join(w.dir, name), data
+		}
+	}
+	if err := os.WriteFile(card, bytes.Replace(text, []byte("kind: rehearsal"), []byte("kind: root"), 1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// the plan was made by the program of the command, so that program applies it
+	env := aoClockEnv()
+	env.Self = func() (buildinfo.Program, error) { return plan.Program, nil }
+	for _, saved := range []bool{true, false} {
+		var done *ceremony.Done
+		if saved {
+			done, err = w.apply(env, plan, nil, true, nil)
+		} else {
+			done, err = w.run(aoClock, nil)
+		}
+		if done != nil || err == nil || !strings.Contains(err.Error(), "rehearsal") || len(w.log) != 0 {
+			t.Fatalf("mixed, saved %v: %v, %q", saved, err, w.log)
+		}
+	}
+	if err := os.WriteFile(card, text, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	done, err := w.apply(env, plan, nil, true, nil)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, w.console.String())
+	}
+	w.complete(done, 1)
+	w.touches(21)
+	w.wipedAll()
+}
+
+// crunClosed is a birth that stopped after its keys and was closed, and the keys that it left.
+func crunClosed(t *testing.T) (*crunW, []personalstate.HalfBornSlot) {
+	t.Helper()
 	w := crunNew(t, ckOptions{})
 	w.signs["101 openpgp-primary"] = "open"
 	if _, err := w.run(aoClock, nil); err == nil {
@@ -411,6 +652,12 @@ func TestCompanyRunDeletesHalfBornKeys(t *testing.T) {
 	t.Cleanup(ceremony.SetCompanyLeftBy(func(*files.Closes) []personalstate.HalfBornSlot { return left }))
 	delete(w.signs, "101 openpgp-primary")
 	w.console.Reset()
+	return w, left
+}
+
+// A birth that stopped after its keys, closed: the next run deletes the half-born keys and bears the root.
+func TestCompanyRunDeletesHalfBornKeys(t *testing.T) {
+	w, left := crunClosed(t)
 	done, err := w.run(aoClock.Add(2*time.Hour), nil)
 	if err != nil {
 		t.Fatalf("%v\n%s", err, w.console.String())
@@ -418,7 +665,8 @@ func TestCompanyRunDeletesHalfBornKeys(t *testing.T) {
 	// the stopped birth, its close and this birth
 	w.complete(done, 2)
 	// six deletes are added to the 27, and the six placeholders that stand take six away
-	if len(left) != 6 || len(w.asked) != 6 || w.plan.Touches != 33 || !strings.Contains(w.console.String(), "touch 27 of 27:") {
+	w.touches(27)
+	if len(left) != 6 || len(w.asked) != 6 || w.plan.Touches != 33 {
 		t.Errorf("%d left, %d asked, %d touches", len(left), len(w.asked), w.plan.Touches)
 	}
 }
