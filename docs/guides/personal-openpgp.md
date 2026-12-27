@@ -108,7 +108,7 @@ In steps 4 and 6, with several cards connected, add `--card-port PORT`; ritueel 
 
 One encryption key serves all your day-to-day cards. It is made in software, so it can be copied. A backup of it stays in the bundle, so a lost card does not lose your old mail.
 
-**Measured on one spare card with a test key:** the load worked, and GnuPG 2.4.8 decrypted through the card with touch off ([2026-12-25](../research/encryption-key-on-a-card-2026-12-25.md)). **Not proven yet:** a decryption with a real touch, and a mail program. Use a [test key](/reference/personal-openpgp/#a-test-key) and a spare card while ritueel is this early. Renewal is not built: the key ends after about 13 months.
+**Measured on one spare card with a test key:** the load worked, and GnuPG 2.4.8 decrypted through the card with touch off ([2026-12-25](../research/encryption-key-on-a-card-2026-12-25.md)). A decryption with a real touch worked in a [rehearsal](../research/rehearsals-on-real-cards-2026-12-27.md), through a test program. **Not proven yet:** GnuPG with a touch, and a mail program. Use a [test key](/reference/personal-openpgp/#a-test-key) and a spare card while ritueel is this early. Renewal is not built: the key ends after about 13 months.
 
 You need an adopted key, `encryption: true` in `want/roots/openpgp.yaml`, and a card file of each card, with `applications: [openpgp]`. A card may also set `decryption_touch` to `on` (the default: a touch for every decryption) or `cached` (one touch lasts 15 seconds).
 
