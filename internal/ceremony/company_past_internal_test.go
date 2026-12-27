@@ -135,6 +135,34 @@ func TestCompanyJournalThatIsGoneIsRefused(t *testing.T) {
 	}
 }
 
+// Two sealed files in the closing record are a sign that a key may be there, and a later closed birth with no sign does
+// not take it away.
+func TestCompanyClosedBirthSignOfAKey(t *testing.T) {
+	birth := &files.CompanyBirthPlan{Keys: []files.CompanyKeyPlan{{Label: "A", Card: "root-a", Serial: "101", Row: 3, Slots: files.CompanySlots{X509Root: "86", OpenPGPPrimary: "87"}}}}
+	record := func(sealed int) *files.Record {
+		rec := &files.Record{Closes: &files.Closes{Ceremony: "20260101T000000Z-apply", BirthsSHA256: files.JournalAbsent}}
+		for range sealed {
+			rec.Artifacts = append(rec.Artifacts, files.FileRef{Path: files.SealedCardsDir + "/x.age"})
+		}
+		return rec
+	}
+	for name, c := range map[string]struct {
+		sealed []int
+		none   bool
+	}{"one": {[]int{1}, true}, "two": {[]int{2}, false}, "two, then none": {[]int{2, 0}, false}, "none, then two": {[]int{0, 2}, false}} {
+		var list []personalstate.HalfBornSlot
+		for _, n := range c.sealed {
+			var err error
+			if list, err = companyLeftBy(cpFS(t, nil), record(n), birth, list); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if len(list) != 2 || list[0].NoEvidence != c.none || list[1].NoEvidence != c.none {
+			t.Errorf("%s: %+v", name, list)
+		}
+	}
+}
+
 // An empty folder with a number under trust/ and no record in the history: the number would have no record before it. The check of the history
 // reports such a folder first, so the refusal is asked directly.
 func TestCompanyBirthWithANumberAndNoRecordIsRefused(t *testing.T) {

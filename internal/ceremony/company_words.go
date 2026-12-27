@@ -3,6 +3,7 @@ package ceremony
 import (
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 
 	"ritueel.id/ritueel/internal/ceremony/files"
@@ -64,17 +65,30 @@ func (p *PlanOut) companyWords() []string {
 		}
 		lines = append(lines, fmt.Sprintf("  %d: %s%s%s by key %s", s.N, esc(s.Kind), of, reason, esc(s.Key)))
 	}
-	lines = append(lines, fmt.Sprintf("touches: %d; a card blinks while it waits for your touch", p.Touches))
+	// a delete of a slot that turns out to be empty, and a certificate that marks a slot already, take no touch
+	most := func(keys ...files.CompanyKeyPlan) string {
+		if slices.ContainsFunc(keys, func(k files.CompanyKeyPlan) bool { return k.HalfBorn != nil }) {
+			return "at most "
+		}
+		return ""
+	}
+	lines = append(lines, fmt.Sprintf("touches: %s%d; a card blinks while it waits for your touch", most(b.Keys...), p.Touches))
 	for _, k := range b.Keys {
 		steps, signatures := companyCardTouches(k, p.CompanySignatures)
-		lines = append(lines, fmt.Sprintf("  card %s: %d, of them %d to set up the keys (%s) and %d for signatures",
-			esc(k.Card), steps+signatures, steps, jsonset.Escape(strings.Join(k.CardSteps, ", ")), signatures))
+		lines = append(lines, fmt.Sprintf("  card %s: %s%d, of them %d to set up the keys (%s) and %d for signatures",
+			esc(k.Card), most(k), steps+signatures, steps, jsonset.Escape(strings.Join(k.CardSteps, ", ")), signatures))
 	}
 	lines = append(lines, "a birth that stopped is never resumed: close it, and then plan the birth again")
 	for _, k := range b.Keys {
 		lines = append(lines, companyHalfBornWords(k)...)
 	}
 	for _, l := range b.LeftBehind {
+		if slices.ContainsFunc(b.Keys, func(k files.CompanyKeyPlan) bool { return k.Serial == l.Serial }) {
+			lines = append(lines, fmt.Sprintf("not deleted: slot %s of the card %s, serial %s, of the stopped birth history/%s, label %s",
+				esc(l.Slot), esc(l.Card), esc(l.Serial), esc(l.Ceremony), esc(l.Label)),
+				"  that birth shows no key: a key is there only if a sealed file was taken away since; another bundle may use that row now, so delete nothing there by hand")
+			continue
+		}
 		lines = append(lines, fmt.Sprintf("not deleted: the key %s that the stopped birth history/%s may have left on the card %s, serial %s, slot %s",
 			esc(l.Label), esc(l.Ceremony), esc(l.Card), esc(l.Serial), esc(l.Slot)),
 			"  ritueel.yaml names that card no more; when it turns up, do not reset it: it may hold other root keys")

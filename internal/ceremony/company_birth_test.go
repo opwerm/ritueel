@@ -391,6 +391,62 @@ func TestCompanyBirthAfterAClosedOneWithAKeyDeletesEveryKey(t *testing.T) {
 	}
 }
 
+// The next birth after a closed one, in the same row and in another row, with and without a sign that a key was made.
+func TestCompanyBirthInARowAfterAClosedOne(t *testing.T) {
+	line := `{"at":"2026-11-26T12:00:00Z","label":"B","place":"202/86","public_key_sha256":"` + strings.Repeat("a", 64) + `","purpose":"x509-root","store":"piv"}` + "\n"
+	const said = "another bundle may use that row now, so delete nothing there by hand"
+	for name, c := range map[string]struct {
+		births  string
+		taken   bool
+		refusal string
+	}{
+		"no sign, the same row":   {"", false, ""},
+		"no sign, another row":    {"", true, ""},
+		"a key line, another row": {line, true, "add a row that is missing in other_rows"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir, p := cbOpen(t, c.births)
+			cbClose(t, dir, p)
+			if c.taken {
+				for card, serial := range map[string]string{"root-a": "101", "root-b": "202"} {
+					cbWrite(t, dir, "want/cards/"+card+".yaml",
+						"version: 1\nserial: \""+serial+"\"\nkind: rehearsal\napplications: [piv]\nother_rows: [2, 3]\n")
+				}
+			}
+			out := qwCLI(t, qwCall{now: aoClock.Add(2 * time.Hour)}, "--dir", dir, "apply", "--plan-only")
+			found, err := cbFind(t, dir)
+			if c.refusal != "" {
+				var r *ceremony.RefusedError
+				if !errors.As(err, &r) || !slices.Equal(r.Reasons, []string{ceremony.ReasonBirthStopped}) || !strings.Contains(err.Error(), c.refusal) {
+					t.Fatalf("%v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			env := aoClockEnv()
+			env.Now = func() time.Time { return aoClock.Add(2 * time.Hour) }
+			next, err := ceremony.MakeCompanyPlan(found, env)
+			if err != nil || out.code != 0 {
+				t.Fatal(err, out.stderr)
+			}
+			left := next.CompanyBirth.LeftBehind
+			all := out.stdout + out.stderr
+			if !c.taken {
+				if len(left) != 0 || next.CompanyBirth.Keys[0].HalfBorn == nil || strings.Contains(all, said) || !strings.Contains(all, "touches: at most 33;") {
+					t.Errorf("%+v %s", left, all)
+				}
+				return
+			}
+			if len(left) != 6 || next.CompanyBirth.Keys[0].Row != 4 || next.CompanyBirth.Keys[0].HalfBorn != nil || next.CompanyBirth.Keys[1].HalfBorn != nil ||
+				!strings.Contains(all, said) || !strings.Contains(all, "not deleted: slot 86 of the card root-b, serial 202") || strings.Contains(all, "at most") {
+				t.Errorf("%+v %s", left, all)
+			}
+		})
+	}
+}
+
 func TestCompanyBirthWithAnOpenAttemptIsRefused(t *testing.T) {
 	dir, _ := cbOpen(t, "")
 	before := tree(t, dir)
