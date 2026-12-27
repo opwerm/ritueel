@@ -256,9 +256,11 @@ func readCompanyPast(fsys fsx.FS, st *history.State) (companyPast, error) {
 		if plan.CompanyBirth == nil {
 			return past, other
 		}
-		if err := refuseJournalledBirth(fsys, rec.Closes); err != nil {
+		left, err := companyLeftBy(fsys, rec.Closes)
+		if err != nil {
 			return past, err
 		}
+		past.halfBorn = append(past.halfBorn, left...)
 		for _, k := range plan.CompanyBirth.Keys {
 			past.labels = append(past.labels, k.Label)
 		}
@@ -276,6 +278,12 @@ func readCompanyPast(fsys fsx.FS, st *history.State) (companyPast, error) {
 		}
 	}
 	return past, nil
+}
+
+// companyLeftBy are the keys that a closed birth may have left on the cards. Reading them is not built, so a birth
+// whose journal holds a line is refused. A test gives them, to run the delete.
+var companyLeftBy = func(fsys fsx.FS, closes *files.Closes) ([]personalstate.HalfBornSlot, error) {
+	return nil, refuseJournalledBirth(fsys, closes)
 }
 
 // refuseJournalledBirth refuses a closed birth whose journal of births holds anything, a line that was cut too: a key may lie on a card, and

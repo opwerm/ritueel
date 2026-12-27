@@ -103,6 +103,8 @@ type RunIn struct {
 	MainKeys MainKeysIn
 	// RootSign is used by a change that the published key on a root card signs, which opens no key file.
 	RootSign RootSignIn
+	// Company is for the plan of the birth of a company's root on root cards. With no prompts the run is refused as not built.
+	Company CompanyRunIn
 }
 
 // RootInfo is one root key of the ceremony, as the result of a run lists it (docs/reference/cli.md,
@@ -302,6 +304,10 @@ func Run(ctx context.Context, in RunIn) (*Done, error) {
 		if in.Writer == nil || in.Writer.FS == nil {
 			return nil, errors.New("ceremony: there is no bundle to read")
 		}
+		// The program gives no prompts and refuses before it comes here; only tests run the birth.
+		if wanted.CardBornKeys() && !isNilValue(in.Company.Prompts) {
+			return r.runCompany()
+		}
 		return nil, RefuseCompanyBirth(ctx, in.Writer.FS, in.Env, in.Plan)
 	case kindAdoption:
 		return r.runAdoption()
@@ -398,7 +404,7 @@ const (
 	kindCardAnswer
 	// kindMainKeys is the birth of new main keys on root cards, which is not run yet.
 	kindMainKeys
-	// kindCompany is the birth of a company's root on root cards, which is not run yet.
+	// kindCompany is the birth of a company's root on root cards, which the program does not run yet.
 	kindCompany
 )
 
@@ -431,7 +437,8 @@ func (r *run) beginKind(kind planKind) error {
 	onCard := kind == kindChange && in.Plan.SignsOnRootCard()
 	// nor has a birth that the adopted key does not certify, because it is revoked
 	noAdopted := kind == kindMainKeys && in.Plan.MainKeyBirth.Adopted == nil
-	if in.KeyDir == "" && !onCard && !noAdopted {
+	// the birth of a company's root writes no key file; its folder outside the bundle is judged against BundleDir
+	if in.KeyDir == "" && !onCard && !noAdopted && kind != kindCompany {
 		return &UsageError{Msg: "apply needs --key-dir DIR, the folder for the key files, which must exist outside the bundle"}
 	}
 	if in.BundleDir == "" && !onCard {
