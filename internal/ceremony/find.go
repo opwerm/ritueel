@@ -71,6 +71,9 @@ type FindInput struct {
 	// whose keys are judged against the day they expire. A nil clock is an error for a personal bundle and
 	// is not read for another.
 	Now func() time.Time
+	// ShowRenewal is set by apply --plan-only, which shows a renewal that is due: an encryption key that has ended
+	// is then left to that renewal and is no refusal.
+	ShowRenewal bool
 }
 
 // Change is one change that a plan applies: the word and the object it applies to, for example
@@ -135,6 +138,10 @@ type Found struct {
 	publishedCard string
 	// now is the clock that a personal Find was given.
 	now func() time.Time
+	// renewal is what a renewal under the published key would sign again, nil without one. It is apart from Applies:
+	// this version does not run it. renewalWanted are the wanted files of the plan that was made of it.
+	renewal       *dueRenewal
+	renewalWanted []wanted.File
 }
 
 // Nothing reports whether Find found nothing to apply. A Found of this kind has no plan.
@@ -196,7 +203,7 @@ func Find(ctx context.Context, in FindInput) (*Found, error) {
 			if err != nil {
 				return nil, err
 			}
-			found, err := findChange(in.FS, settings, rf, pf, facts, st.Chain, key, requests, in.Now)
+			found, err := findChange(in.FS, settings, rf, pf, facts, st.Chain, key, requests, in.Now, in.ShowRenewal)
 			if err != nil {
 				return nil, err
 			}
@@ -207,6 +214,10 @@ func Find(ctx context.Context, in FindInput) (*Found, error) {
 				return nil, err
 			}
 			if err := planCardAnswer(found, in.FS, pf.cards, facts); err != nil {
+				return nil, err
+			}
+			// last: it changes none of what is above
+			if err := planRenewal(found, in.FS, st.Chain, pf); err != nil {
 				return nil, err
 			}
 			found.State = st

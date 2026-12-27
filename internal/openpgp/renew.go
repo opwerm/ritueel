@@ -88,31 +88,11 @@ func RenewBinding(rnd io.Reader, a *AdoptedIssuer, k *ForeignKey, p RenewBinding
 	if p.Extension != nil && (p.Extension.plan == nil || p.Extension.base != a.cert) {
 		return nil, fail(ErrParams, "the extension was made on another certificate")
 	}
-	i := slices.IndexFunc(k.Subkeys, func(s ForeignSubkey) bool { return s.Fingerprint == p.Subkey && s.InCertificate && s.Bound })
-	if i < 0 {
-		return nil, fail(ErrRequest, "the certificate has no such subkey with a binding")
-	}
-	sub := k.Subkeys[i]
-	if everRevoked(sub) {
-		return nil, fail(ErrRequest, "the subkey is revoked")
-	}
-	if sub.Flags != flagSign && sub.Flags != flagAuthenticate && sub.Flags != flagEncrypt {
-		return nil, fail(ErrParams, "the key flags of the subkey are not sign, authenticate or encrypt")
-	}
-	if err := checkSigTime(&a.snap, p.CeremonyTime); err != nil {
-		return nil, err
-	}
-	if sub.Expires.IsZero() || !p.Ends.After(sub.Expires) {
-		return nil, fail(ErrParams, "the new end is not after the end that the subkey has")
-	}
 	primaryEnd := a.snap.expiry().earliest // zero is a key that never ends
 	if p.Extension != nil {
 		primaryEnd = p.Extension.plan.End
 	}
-	if !primaryEnd.IsZero() && p.Ends.After(primaryEnd) {
-		return nil, fail(ErrParams, "the new end is after the end of the primary")
-	}
-	prep, err := prepareRenewal(a.ident, k.cert, sub, p.CeremonyTime, p.Ends)
+	sub, prep, err := renewable(a.ident, &a.snap, k, p.CeremonyTime, p.Subkey, p.Ends, primaryEnd)
 	if err != nil {
 		return nil, err
 	}
@@ -139,6 +119,99 @@ func RenewBinding(rnd io.Reader, a *AdoptedIssuer, k *ForeignKey, p RenewBinding
 		at:     p.CeremonyTime.UTC(),
 		ends:   p.Ends.UTC(),
 	}, nil
+}
+
+// renewable holds a renewal of the binding of the subkey with the fingerprint fp to its rules and makes the
+// specification of the new binding. Nothing is signed.
+func renewable(ident *key, s *fkSnapshot, k *ForeignKey, at time.Time, fp string, ends, primaryEnd time.Time) (ForeignSubkey, *preparedBinding, error) {
+	var none ForeignSubkey
+	i := slices.IndexFunc(k.Subkeys, func(x ForeignSubkey) bool { return x.Fingerprint == fp && x.InCertificate && x.Bound })
+	if i < 0 {
+		return none, nil, fail(ErrRequest, "the certificate has no such subkey with a binding")
+	}
+	sub := k.Subkeys[i]
+	if everRevoked(sub) {
+		return none, nil, fail(ErrRequest, "the subkey is revoked")
+	}
+	if sub.Flags != flagSign && sub.Flags != flagAuthenticate && sub.Flags != flagEncrypt {
+		return none, nil, fail(ErrParams, "the key flags of the subkey are not sign, authenticate or encrypt")
+	}
+	if err := checkSigTime(s, at); err != nil {
+		return none, nil, err
+	}
+	if sub.Expires.IsZero() || !ends.After(sub.Expires) {
+		return none, nil, fail(ErrParams, "the new end is not after the end that the subkey has")
+	}
+	if !primaryEnd.IsZero() && ends.After(primaryEnd) {
+		return none, nil, fail(ErrParams, "the new end is after the end of the primary")
+	}
+	prep, err := prepareRenewal(ident, k.cert, sub, at, ends)
+	if err != nil {
+		return none, nil, err
+	}
+	return sub, prep, nil
+}
+
+// PlanRenewal gives, with no signer, the SHA-256 of the bytes that each new binding of a renewal signs: the
+// PlannedDigest of what [RenewBinding] makes at the time at with the end ends, one for each subkey in the order given.
+// k is the certificate without the certifications of others, full the certificate as it is stored, and ext the plan of
+// the extension of the primary in the same ceremony, or nil.
+//
+// It refuses what [RenewBinding] refuses and, with an [ErrAdoptionLimit], a renewal that the certificate has no room
+// for: all of the extension and of the bindings together, before anything is signed.
+func PlanRenewal(k *ForeignKey, full []byte, ext *AdoptionPlan, at, ends time.Time, subkeys []string) ([][sha256.Size]byte, error) {
+	if k == nil {
+		return nil, fail(ErrParams, "there is no key")
+	}
+	ident, err := identOf(&k.snap)
+	if err != nil {
+		return nil, err
+	}
+	s := &k.snap
+	algo := s.body[5]
+	primaryEnd := s.expiry().earliest
+	var g certGrowth
+	if ext != nil {
+		primaryEnd = ext.End
+		for _, st := range ext.steps {
+			g.packets++
+			g.sigs++
+			g.verifs++
+			g.hashed += 2 * int64(len(st.tbs))
+			g.size += sigPacketBound(st.spec, algo)
+		}
+	}
+	out := make([][sha256.Size]byte, 0, len(subkeys))
+	for n, fp := range subkeys {
+		if slices.Contains(subkeys[:n], fp) {
+			return nil, fail(ErrParams, "a subkey is given twice")
+		}
+		sub, prep, err := renewable(ident, s, k, at, fp, ends, primaryEnd)
+		if err != nil {
+			return nil, err
+		}
+		if len(sub.Signatures) >= MaxForeignSignatures {
+			return nil, fail(ErrAdoptionLimit, "a subkey would have more than MaxForeignSignatures (%d) signatures", MaxForeignSignatures)
+		}
+		tbs, err := sigTBS(prep.spec, algo)
+		if err != nil {
+			return nil, err
+		}
+		// a binding costs what it costs in [checkBindingRoom], its back-signature counted as long as itself
+		g.packets++
+		g.sigs++
+		g.verifs += 4
+		g.hashed += 3*int64(len(tbs)) + 2*int64(len(tbs)+len(prep.backBody))
+		g.size += sigPacketBound(prep.spec, algo)
+		out = append(out, sha256.Sum256(tbs))
+	}
+	if err := checkGrowth(s, g); err != nil {
+		return nil, err
+	}
+	if len(full)+g.size > MaxForeignKeyBytes {
+		return nil, fail(ErrAdoptionLimit, "the certificate would be longer than MaxForeignKeyBytes (%d bytes)", MaxForeignKeyBytes)
+	}
+	return out, nil
 }
 
 // everRevoked tells whether the subkey is revoked, or holds a revocation that a newer binding outranks: a renewal binds no such subkey again.

@@ -218,7 +218,7 @@ func checkCertificationOfOther(pkt []byte, iss, tgt *certParty, userID string) (
 		!bytes.Equal(a.fields[6:], encodeArea(a.hashed)) {
 		return nil, fail(ErrCertification, "a subpacket has not the shortest form of its length")
 	}
-	if err := checkCertificationTime(iss, tgt, created); err != nil {
+	if err := checkCertificationTime(iss, tgt, created, time.Time{}); err != nil {
 		return nil, fail(ErrCertification, "%v", err)
 	}
 	if end, err := certificationEnd(created); err != nil || !end.Equal(expires) {
