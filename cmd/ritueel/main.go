@@ -39,11 +39,17 @@ func main() {
 	os.Exit(int(cli.Run(context.Background(), os.Args[1:], env)))
 }
 
+// The two calls of the protection. A test replaces them; the program never does.
+var (
+	registerSwapLossHook = harden.OnSwapLoss
+	protectProcess       = harden.Process
+)
+
 // hardenProcess is the full protection of a process that holds opened keys. The hook is registered first, so that no
 // loss of swap comes before it.
 func hardenProcess(onSwapLoss func(error)) error {
-	harden.OnSwapLoss(onSwapLoss)
-	_, err := harden.Process()
+	registerSwapLossHook(onSwapLoss)
+	_, err := protectProcess()
 	return err
 }
 

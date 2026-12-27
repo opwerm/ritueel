@@ -70,7 +70,7 @@ func apKeys(t testing.TB) string {
 func apRun(t testing.TB, now time.Time, args ...string) result {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
-	code := Run(context.Background(), args, Env{
+	env, p := guarded(t, Env{
 		Harden: hardenOK,
 		Stdin:  strings.NewReader(""),
 		Stdout: &stdout,
@@ -78,6 +78,8 @@ func apRun(t testing.TB, now time.Time, args ...string) result {
 		Build:  testBuild,
 		Now:    func() time.Time { return now },
 	})
+	code := Run(context.Background(), args, env)
+	p.ran(args, code)
 	return result{code: code, stdout: stdout.String(), stderr: stderr.String()}
 }
 

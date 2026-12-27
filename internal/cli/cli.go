@@ -118,19 +118,21 @@ type invocation struct {
 	command string // the first word of the command being run, "" when none was named
 	result  *Result
 
+	phase atomic.Int32  // phaseOn, then phaseLost or phaseEnding
+	said  chan struct{} // closed when the hook has written the line of a loss of swap
 	ended chan struct{} // closed when Run has written the end of the run
-	lost  atomic.Bool   // swap appeared while the run was on
 }
 
 // Run runs ritueel with the arguments that follow the program name and returns the exit
 // code. It writes only to env's streams and never exits. With --output json it writes
 // exactly one JSON object to env.Stdout when the command ends; text for people goes to
-// env.Stderr. There are two exceptions, and no object is written in either. One is arguments
-// so broken that the output mode is not known. The other is a fault in the table of words (a flag
+// env.Stderr. There are three exceptions, and no object is written in any. One is arguments
+// so broken that the output mode is not known. One is a fault in the table of words (a flag
 // name that clashes with a global flag or is declared twice): it panics when the command line
 // is built, before the flags are read, so even with --output json the run writes the line on
 // standard error and ends with exit code 1. It is a mistake of the programmer, and it shows in
-// every run, the tests included.
+// every run, the tests included. The last is a run that does not end within 5 seconds after swap
+// appeared: the protection ends the process (see [Call.protect]).
 //
 // What a command may rely on. Every error text that reaches a person or a script goes through
 // jsonset.Escape in finish, the one place where it is written: the line on standard error and the
@@ -151,7 +153,7 @@ type invocation struct {
 // command refused: a refusal with no reason code, and reason codes with any other outcome, are
 // mistakes of the programmer and end the run with a panic.
 func Run(ctx context.Context, args []string, env Env) ExitCode {
-	inv := &invocation{env: env.withDefaults(), ended: make(chan struct{})}
+	inv := &invocation{env: env.withDefaults(), said: make(chan struct{}), ended: make(chan struct{})}
 	defer close(inv.ended)
 	return inv.finish(inv.afterSwapLoss(inv.execute(ctx, args)))
 }
@@ -408,7 +410,14 @@ func (inv *invocation) finish(err error) ExitCode {
 	warnings := escapedWarnings(warningsOf(err))
 	inv.writeWarnings(warnings)
 	msg := jsonset.Escape(err.Error())
-	_, _ = fmt.Fprintf(inv.env.Stderr, "%s: %s\n", programName, msg)
+	// The line of a loss of swap is on standard error already: the hook wrote it. Only the error of the run follows.
+	var loss swapLossError
+	switch {
+	case !errors.As(err, &loss):
+		_, _ = fmt.Fprintf(inv.env.Stderr, "%s: %s\n", programName, msg)
+	case loss.err != nil:
+		_, _ = fmt.Fprintf(inv.env.Stderr, "%s: %s\n", programName, jsonset.Escape(loss.err.Error()))
+	}
 	if outcome == OutcomeUsage {
 		_, _ = fmt.Fprintf(inv.env.Stderr, "Run \"%s --help\" for the usage.\n", programName)
 	}

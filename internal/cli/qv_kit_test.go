@@ -133,7 +133,7 @@ func (c *qvCase) runPlain(now time.Time, args ...string) result {
 	c.clockReads.Store(0)
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
-	code := Run(ctx, args, Env{
+	env, p := guarded(c.t, Env{
 		Harden: hardenOK, Stdin: in, StdinIsTerminal: true, Terminal: term, Stdout: &stdout, Stderr: &stderr, Build: testBuild,
 		Now: func() time.Time { c.clockReads.Add(1); return now },
 		Self: func() (buildinfo.Program, error) {
@@ -141,6 +141,8 @@ func (c *qvCase) runPlain(now time.Time, args ...string) result {
 			return buildinfo.Program{}, fmt.Errorf("not allowed")
 		},
 	})
+	code := Run(ctx, args, env)
+	p.ran(args, code)
 	if term.calls.Load() != 0 {
 		c.t.Errorf("%v touched the terminal", args)
 	}

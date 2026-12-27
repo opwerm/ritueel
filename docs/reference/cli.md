@@ -132,9 +132,9 @@ A PIN is never a flag or an environment variable. The holder types the user PIN 
 
 Before `apply` or `check restore` reads a key, a PIN or a passphrase, or touches a card, the process protects itself. It writes no core file, and other programs of the same person cannot read its memory. It has no debug endpoint, and its memory stays out of swap. The memory is locked, or the computer has no swap, or the program's control group cannot swap. `apply --plan-only` does this only with `--import`, and an `apply` that finds nothing to apply does not need it. The other built commands open no secret and run on a computer with swap.
 
-When a step fails, the command reads no secret, writes nothing and exits 1. On a computer with swap, switch swap off, or give the program the right to lock its memory. That is an unlimited memlock limit, or the capability `CAP_IPC_LOCK`. A system other than Linux cannot do it, so these commands are refused there.
+When a step fails, the command reads no secret, writes nothing and exits 1. On a computer with swap, switch swap off, or give the program the right to lock its memory. That is an unlimited memlock limit, or the capability `CAP_IPC_LOCK`. A system other than Linux cannot do it, so these commands are refused there. A finite memlock limit above the size of the program can be reached in the middle of a run, and the program then ends with a runtime error. So give it an unlimited limit.
 
-A run that does not lock its memory checks again for swap every minute. When swap appears, the run stops and the process exits 70. Unplug the card, then run `ritueel status` and `ritueel close`.
+A run that does not lock its memory checks again for swap every minute. When swap appears while the run works, the run stops and the process exits 70. If a card is connected, unplug it. Then run `ritueel status`, and `ritueel close` if it shows an open attempt.
 
 ## Exit codes
 
@@ -285,7 +285,7 @@ Exit codes of these commands are fixed with the code.
 
 ## Machine-readable output
 
-With `--output json`, a command prints **one JSON object on standard output** when it ends, followed by a newline, whatever its outcome. Everything a person reads (the plan in words, prompts, progress, warnings) goes to standard error, and the transcript holds it. Only arguments so broken that `--output json` cannot be read print no object; the exit code is then 2. A fault in the program's own table of words, which is found before any flag is read, prints none either: standard error holds one line and the exit code is 1.
+With `--output json`, a command prints **one JSON object on standard output** when it ends, followed by a newline, whatever its outcome. Everything a person reads (the plan in words, prompts, progress, warnings) goes to standard error, and the transcript holds it. Only arguments so broken that `--output json` cannot be read print no object; the exit code is then 2. A fault in the program's own table of words, which is found before any flag is read, prints none either: standard error holds one line and the exit code is 1. A run that does not end within 5 seconds after swap appeared prints none, and the exit code is 70 ([protection of secrets](#protection-of-secrets)).
 
 Every object has `output`, `command`, `exit_code`, `outcome` and `warnings`. `reasons` is there exactly when the command was refused, and `error` exactly when it failed or was a usage error, so the object of a refusal or of a command that was not confirmed has no `error`:
 

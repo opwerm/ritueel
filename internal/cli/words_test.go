@@ -107,7 +107,7 @@ func words(rec *seen) []spec {
 func runEnv(t *testing.T, now func() time.Time, args ...string) result {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
-	code := Run(t.Context(), args, Env{
+	env, p := guarded(t, Env{
 		Harden: hardenOK,
 		Stdin:  strings.NewReader(""),
 		Stdout: &stdout,
@@ -115,6 +115,8 @@ func runEnv(t *testing.T, now func() time.Time, args ...string) result {
 		Build:  testBuild,
 		Now:    now,
 	})
+	code := Run(t.Context(), args, env)
+	p.ran(args, code)
 	return result{code: code, stdout: stdout.String(), stderr: stderr.String()}
 }
 
