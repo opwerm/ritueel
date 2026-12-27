@@ -320,6 +320,13 @@ func TestAMainKeyBirthThroughTheCommandSearchesTheCard(t *testing.T) {
 		!strings.Contains(held.Msg, "USB port 1-1: another program may hold the card there") || strings.Contains(held.Msg, "1-2") {
 		t.Errorf("a busy port: %v", err)
 	}
+	// a busy third port: the card is not found, and the error says that not every port was read
+	_, err = search(ctx, nil, map[string]error{"1-1": other, "1-2": other, "1-3": usbreader.ErrBusy})
+	var unread *ceremony.CardUnreadPortsError
+	if !errors.As(err, &unread) || !strings.HasPrefix(unread.Ports, "USB port 1-3: another program") || !errors.As(err, &held) ||
+		err.Error() != held.Msg || errors.Is(err, openpgpapp.ErrWrongSerial) {
+		t.Errorf("a busy third port: %v", err)
+	}
 	_, err = search(ctx, nil, map[string]error{"1-1": other, "1-2": broken})
 	var refused *ceremony.RefusedError
 	if !errors.As(err, &refused) || !slices.Equal(refused.Reasons, []string{reasonCardUnknown}) ||

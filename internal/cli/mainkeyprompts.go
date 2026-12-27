@@ -95,7 +95,8 @@ func twoCards(list CardPorts) error {
 // managementBySerial returns the way to open the management application of the root card with a serial number, when several cards are connected.
 // It opens one port after another and keeps the card with that number; another card is only asked which card it is. When no port has the card and
 // every port was read, the error is [openpgpapp.ErrWrongSerial]. Otherwise it says first that the card was not found, and then which ports could
-// not be read and why: a [ceremony.BackendError] when another program holds one of them, else a [ceremony.RefusedError].
+// not be read and why: a [ceremony.CardUnreadPortsError] around a [ceremony.BackendError] when another program holds one of them, else around a
+// [ceremony.RefusedError].
 func managementBySerial(list CardPorts, open ManagementOpener) func(context.Context, openpgpapp.Serial) (ceremony.ManagementSession, error) {
 	return func(ctx context.Context, serial openpgpapp.Serial) (ceremony.ManagementSession, error) {
 		if err := ctx.Err(); err != nil {
@@ -130,10 +131,11 @@ func managementBySerial(list CardPorts, open ManagementOpener) func(context.Cont
 		}
 		msg := "the root card with serial number " + serial.String() + " was not found; not every port could be read. " + strings.Join(unread, ". ") +
 			". Then run this command again; nothing was written"
+		var said error = &ceremony.RefusedError{Reasons: []string{reasonCardUnknown}, Msg: msg}
 		if held {
-			return nil, &ceremony.BackendError{Reasons: []string{reasonCardHeld}, Msg: msg}
+			said = &ceremony.BackendError{Reasons: []string{reasonCardHeld}, Msg: msg}
 		}
-		return nil, &ceremony.RefusedError{Reasons: []string{reasonCardUnknown}, Msg: msg}
+		return nil, &ceremony.CardUnreadPortsError{Ports: strings.Join(unread, ". "), Err: said}
 	}
 }
 
