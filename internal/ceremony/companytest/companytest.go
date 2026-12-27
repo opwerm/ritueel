@@ -70,10 +70,12 @@ type Bundle struct {
 	HalfBorn map[string]*files.CompanyHalfBorn
 }
 
-// New makes an empty bundle and turns the switch of the keys on root cards on until the test ends.
+// New makes an empty bundle. The test turns the switch of the keys on root cards on before it calls New.
 func New(t testing.TB) *Bundle {
 	t.Helper()
-	t.Cleanup(wanted.SetCardBornKeys(true))
+	if !wanted.CardBornKeys() {
+		t.Fatal("the switch of the keys on root cards is off: the test turns it on")
+	}
 	return &Bundle{t: t, Dir: t.TempDir(), Files: map[string][]byte{"ritueel.yaml": []byte("name: Example Co\n")}}
 }
 
