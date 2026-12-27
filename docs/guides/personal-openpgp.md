@@ -51,6 +51,8 @@ A run reads the history again right after it wrote its attempt, before the key s
 
 - **A stopped adoption.** Run the new adoption with `--import FILE` and a fresh key directory. `close` is built for a stop that left no root file and no trust set standing; for another stop it refuses with `set-stands`, that case is not built, and the way on is a new bundle made with `ritueel new --template personal` and the same wanted files. The old key directory holds an encrypted copy of the key under the passphrase chosen then, and revocation signatures that no record lists; it is refused for the new adoption and is never the copy for the restore check. You decide what to do with it.
 
+After the adoption you can move to two main keys on root cards: [Main keys on root cards](main-keys-on-cards.md). It is built, and switched off in releases.
+
 ## Day-to-day subkeys
 
 Built: a subkey that you made elsewhere, with its private key in a file, can be added to an adopted key. Put its request in `requests/<name>/`, beside a wanted delegation of the same name, and run `ritueel apply --key-dir DIR` with the key directory of the adoption. The steps and the refusals are in [adding a subkey made elsewhere](/reference/personal-openpgp/#adding-a-subkey-made-elsewhere).
