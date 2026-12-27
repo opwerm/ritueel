@@ -113,10 +113,11 @@ func TestApplyWithAStandardErrorThatBreaksAtTheConfirmationIsExitCode1AndWritesN
 					in = typer
 				}
 				var stdout bytes.Buffer
-				code := Run(context.Background(), args, Env{
+				env, _ := guarded(t, Env{
 					Harden: hardenOK, Stdin: in, Stdout: &stdout, Stderr: stderr, Build: testBuild,
 					Now: newTicker(apClock).now, StdinIsTerminal: c.typed,
 				})
+				code := Run(context.Background(), args, env)
 				if stderr.refusals() == 0 {
 					t.Fatal("the stream was never broken: the case does not reach the line of the confirmation")
 				}

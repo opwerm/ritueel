@@ -172,7 +172,9 @@ func quDo(t testing.TB, c *qtCall, self func() (buildinfo.Program, error), args 
 	if c.NowFunc != nil {
 		clock = c.NowFunc
 	}
-	code := Run(ctx, args, Env{Harden: hardenOK, Stdin: c.Stdin, StdinIsTerminal: c.StdinIsTerminal, Terminal: c.Terminal, Stdout: c.Stdout, Stderr: c.Stderr, Build: testBuild, Now: clock, Self: self})
+	env, p := guarded(t, Env{Harden: hardenOK, Stdin: c.Stdin, StdinIsTerminal: c.StdinIsTerminal, Terminal: c.Terminal, Stdout: c.Stdout, Stderr: c.Stderr, Build: testBuild, Now: clock, Self: self})
+	code := Run(ctx, args, env)
+	p.ran(args, code)
 	return result{code: code, stdout: c.Stdout.String(), stderr: c.Stderr.String()}
 }
 

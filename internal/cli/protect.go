@@ -24,7 +24,7 @@ const (
 const nothingDone = "no key, PIN or passphrase was read, and nothing was written"
 
 // swapLossLine is the line of a run that stops because swap appeared.
-const swapLossLine = "swap appeared, or can no longer be ruled out: the run stops; unplug the card; then run ritueel status and ritueel close"
+const swapLossLine = "swap appeared, or can no longer be ruled out: the run stops; if a card is connected, unplug it; then run ritueel status, and ritueel close if it shows an open attempt"
 
 // protect makes the process safe for secrets with [Env.Harden]. A command calls it before the first key, PIN,
 // passphrase or card is touched, and returns its error: exit code 1. It goes on with the context that protect
@@ -62,13 +62,27 @@ func hardenFault(err error) error {
 	return fmt.Errorf("the process could not be protected: %w; %s", err, nothingDone)
 }
 
+// The phases of a run, for a loss of swap. A run leaves phaseOn once: for the loss, or for its end.
+const (
+	phaseOn     int32 = iota // the command runs
+	phaseLost                // swap appeared while the command ran
+	phaseEnding              // Run writes the end of the run
+)
+
 // swapLost is the hook of the swap watcher. It ends the context of the running command, so that the run stops at
-// its next safe check and a hidden prompt puts the echo back. It returns when the run has ended: the process is
-// ended when the hook returns, or a few seconds after it was called.
+// its next safe check and a hidden prompt puts the echo back. Only then it writes its line: a terminal that takes no
+// line keeps nothing back. It returns when the run has ended: the process is ended when the hook returns, or a few
+// seconds after it was called. When Run already writes the end of the run, the hook writes nothing and never returns,
+// so that the program exits with the code of the run.
 func (inv *invocation) swapLost(stop context.CancelFunc) {
-	inv.lost.Store(true)
-	_, _ = io.WriteString(inv.env.Stderr, programName+": "+swapLossLine+"\n")
+	if !inv.phase.CompareAndSwap(phaseOn, phaseLost) {
+		select {}
+	}
 	stop()
+	func() {
+		defer close(inv.said)
+		_, _ = io.WriteString(inv.env.Stderr, programName+": "+swapLossLine+"\n")
+	}()
 	<-inv.ended
 }
 
@@ -87,11 +101,13 @@ func (swapLossError) ExitCode() ExitCode    { return ExitSwapLoss }
 func (swapLossError) Outcome() Outcome      { return OutcomeFailed }
 func (swapLossError) ReasonCodes() []string { return nil }
 
-// afterSwapLoss makes the end of a run during which swap appeared say so, with the exit code of the process.
+// afterSwapLoss marks the start of the end of the run. A run during which swap appeared says so, with the exit code of
+// the process, and writes its end after the line of the hook.
 func (inv *invocation) afterSwapLoss(err error) error {
-	if !inv.lost.Load() {
+	if inv.phase.CompareAndSwap(phaseOn, phaseEnding) {
 		return err
 	}
+	<-inv.said
 	if err == nil && inv.result != nil {
 		// The command had ended: its members stay, and the code is the one that the process ends with.
 		inv.result.ExitCode, inv.result.Outcome = ExitSwapLoss, OutcomeFailed

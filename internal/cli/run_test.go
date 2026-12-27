@@ -86,13 +86,15 @@ type result struct {
 func run(t *testing.T, args ...string) result {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
-	code := Run(t.Context(), args, Env{
+	env, p := guarded(t, Env{
 		Harden: hardenOK,
 		Stdin:  strings.NewReader(""),
 		Stdout: &stdout,
 		Stderr: &stderr,
 		Build:  testBuild,
 	})
+	code := Run(t.Context(), args, env)
+	p.ran(args, code)
 	return result{code: code, stdout: stdout.String(), stderr: stderr.String()}
 }
 

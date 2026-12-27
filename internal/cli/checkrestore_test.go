@@ -484,7 +484,9 @@ func TestCheckRestoreOfACopyOfAnAdoptedKey(t *testing.T) {
 			var stdout bytes.Buffer
 			stderr := &qtLocked{}
 			args := append([]string{"--dir", c.bundle, "--output", "json", "check", "restore", "--key-dir", c.keys, "--passphrase-fd", adPipe(t, adNewPass)}, rcAccept...)
-			code := Run(context.Background(), args, Env{Harden: hardenOK, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: stderr, Build: testBuild, Self: self, Now: newTicker(apClock).now})
+			env, p := guarded(t, Env{Harden: hardenOK, Stdin: strings.NewReader(""), Stdout: &stdout, Stderr: stderr, Build: testBuild, Self: self, Now: newTicker(apClock).now})
+			code := Run(context.Background(), args, env)
+			p.ran(args, code)
 			return result{code: code, stdout: stdout.String(), stderr: stderr.String()}
 		}
 		res := run(func() (buildinfo.Program, error) { return want, nil })

@@ -53,9 +53,11 @@ func (c *arCount) Read(p []byte) (int, error) {
 func arRun(t testing.TB, clock func() time.Time, in io.Reader, term bool, args ...string) result {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
-	code := Run(context.Background(), args, Env{
+	env, p := guarded(t, Env{
 		Harden: hardenOK, Stdin: in, Stdout: &stdout, Stderr: &stderr, Build: testBuild, Now: clock, StdinIsTerminal: term,
 	})
+	code := Run(context.Background(), args, env)
+	p.ran(args, code)
 	return result{code: code, stdout: stdout.String(), stderr: stderr.String()}
 }
 
