@@ -473,7 +473,7 @@ func checkMergeResult(k, rk *ForeignKey, old []certPacket, plans []placement, re
 			wantUsers[string(pl.target)] = true
 		case pl.kind == placeUserID && pl.typ == sigCertRevocation:
 			retired[string(pl.target)] = true
-		case pl.kind == placeSubkey:
+		case pl.kind == placeSubkey && pl.typ == sigSubkeyRevoke:
 			revokedSubs[string(pl.target)] = true
 		case pl.kind == placeNewSubkey:
 			wantSubs = append(wantSubs, pl.target)
