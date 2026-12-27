@@ -511,7 +511,8 @@ func CardSecretsWords(asks []CardSecretsAsk, written bool) []string {
 		case written:
 			state = "written"
 		}
-		lines = append(lines, fmt.Sprintf("request for the card %s: %s, %s", jsonset.EscapeExact(a.Card), a.Path, state))
+		lines = append(lines, fmt.Sprintf("request for the card %s: %s, %s", jsonset.EscapeExact(a.Card), a.Path, state),
+			fmt.Sprintf("  its SHA-256 digest is %s: compare it with the person who answers it", files.Digest(a.Data)))
 	}
 	for _, a := range asks {
 		lines = append(lines,
