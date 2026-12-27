@@ -5,9 +5,10 @@
 //
 // A manifest with the member `root_list` is a root list set (docs/reference/root-list.md), one with
 // `ssh_ca_keys` an SSH CA key list set (docs/reference/ssh-ca-key-list.md), one with `crl` a CRL set
-// (docs/reference/crl.md) and one with `recovery_paper` a recovery paper set (docs/reference/recovery-paper.md),
-// each with its own rules, listed at checkRootList, checkSshCaKeys, checkCrl and checkRecoveryPaper
-// below. For every other tracked testdata/<set>/v<N>/manifest.json, a hand-off set
+// (docs/reference/crl.md), one with `recovery_paper` a recovery paper set (docs/reference/recovery-paper.md)
+// and one with `recovery_software` a set of a recovery pair in software (docs/reference/recovery-software.md),
+// each with its own rules, listed at checkRootList, checkSshCaKeys, checkCrl, checkRecoveryPaper and
+// checkRecoverySoftware below. For every other tracked testdata/<set>/v<N>/manifest.json, a hand-off set
 // (docs/reference/hand-off-contract.md):
 //   - every file it names (in `pinned`, in each case's `files` and `kms_stub`, in each response's
 //     `files`) is tracked by git, and the `config` of a case is one of the manifest's `configs`;
@@ -71,6 +72,8 @@ for (const mpath of manifests) {
     checkCrl(mpath, m, read, need);
   } else if (m.recovery_paper !== undefined) {
     checkRecoveryPaper(mpath, m);
+  } else if (m.recovery_software !== undefined) {
+    checkRecoverySoftware(mpath, m, read, need);
   } else {
     for (const p of paths(m.pinned ?? {})) need(p, 'pinned');
     const ids = new Set();
@@ -154,6 +157,41 @@ function checkRecoveryPaper(mpath, m) {
     if (got.bytes !== want.bytes || got.reason !== want.reason) E(`${mpath}: line ${c.id}: the line gives ${got.bytes ?? got.reason}, not what the case expects`);
   }
   if (!(m.papers ?? []).length || !['accept', 'refuse'].every((e) => (m.lines ?? []).some((c) => c.expect === e))) E(`${mpath}: no paper, or not both accepted and refused lines`);
+}
+
+// A set of a recovery pair in software (docs/reference/recovery-software.md):
+//   - the files it names (`file`, `content`, `record`, `message.file`) are tracked, and no other is under v<N>/;
+//   - `file` is Base64 of an age file with one scrypt stanza of work factor 18;
+//   - `content` has the five members of version 1, each of its length, and a P-384 private key from 1 to below the order;
+//   - `record` has the version and both public halves of `content`;
+//   - `message.file` is Base64 of an encapsulation of 1665 bytes, the plaintext and a tag of 16 bytes.
+// It opens neither the age file nor the message, and it derives no public half from a private one.
+function checkRecoverySoftware(mpath, m, read, need) {
+  for (const p of [m.file, m.content, m.record, m.message?.file]) need(String(p), 'the set');
+  const b64 = (text, what) => {
+    const t = String(text).trim();
+    const out = Buffer.from(t, 'base64');
+    if (out.toString('base64') !== t) E(`${mpath}: ${what} is not Base64`);
+    return out;
+  };
+  try {
+    const file = b64(read(m.file).toString('ascii'), m.file).toString('latin1');
+    if (!/^age-encryption\.org\/v1\n-> scrypt [A-Za-z0-9+/]{22} 18\n[A-Za-z0-9+/]+\n--- /.test(file)) E(`${mpath}: ${m.file} is not an age file with one scrypt stanza of work factor 18`);
+    const content = JSON.parse(read(m.content).toString('utf8'));
+    const record = JSON.parse(read(m.record).toString('utf8'));
+    const members = (o) => Object.keys(o).sort().join();
+    if (members(content) !== 'mlkem1024,mlkem1024_seed,p384,p384_private,version' || content.version !== 1) E(`${mpath}: ${m.content}: not the members of version 1`);
+    if (members(record) !== 'mlkem1024,p384,version' || record.version !== 1) E(`${mpath}: ${m.record}: not the members of a record of version 1`);
+    for (const [name, size] of [['mlkem1024_seed', 64], ['p384_private', 48], ['mlkem1024', 1568], ['p384', 97]]) {
+      if (b64(content[name], name).length !== size) E(`${mpath}: ${m.content}: ${name} has not ${size} bytes`);
+    }
+    const order = BigInt('0xffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf581a0db248b0a77aecec196accc52973');
+    const scalar = BigInt(`0x0${b64(content.p384_private, 'p384_private').toString('hex')}`);
+    if (scalar === 0n || scalar >= order) E(`${mpath}: ${m.content}: p384_private is not from 1 to below the order`);
+    for (const name of ['mlkem1024', 'p384']) if (record[name] !== content[name]) E(`${mpath}: ${m.record}: ${name} is not that of ${m.content}`);
+    const message = b64(read(m.message.file).toString('ascii'), m.message.file);
+    if (message.length !== 1665 + Buffer.byteLength(m.message.plaintext) + 16) E(`${mpath}: ${m.message.file} has not the length of its plaintext closed to a pair`);
+  } catch (e) { E(`${mpath}: ${e.message}`); }
 }
 
 // A floor answer: the certificate alone. The anchors are the CA certificates the operator installed.

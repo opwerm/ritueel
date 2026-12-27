@@ -20,6 +20,9 @@ const testInfo = "ritueel recovery pair, version 1, test file only, never a back
 const sharedSize = 48
 
 // Pair is the two public halves as a record keeps them.
+//
+// The recipient of the pair is MLKEM1024 followed by P384, 1665 bytes. That is the public key of MLKEM1024-P384 as
+// crypto/hpke reads it.
 type Pair struct {
 	Version   int    `json:"version"`
 	MLKEM1024 []byte `json:"mlkem1024"` // the encapsulation key, 1568 bytes
