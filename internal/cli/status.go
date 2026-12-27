@@ -25,6 +25,9 @@ var statusSpec = spec{
 	secrets: opensNothing,
 }
 
+// nothingDueLine says only what status judged: it reads the history, and does not compare the wanted files with it.
+const nothingDueLine = "nothing is due in the history; ritueel apply --plan-only compares the wanted files with it"
+
 // proposedStatusArguments are the arguments that the page gives status and that are not built.
 var proposedStatusArguments = []string{"cards", "keys", "certs", "ceremonies"}
 
@@ -36,6 +39,7 @@ type FindingRef struct {
 	Name      string `json:"name"`
 	ExpiresAt string `json:"expires_at,omitempty"`
 	DaysLeft  *int   `json:"days_left,omitempty"`
+	Key       string `json:"key,omitempty"`
 }
 
 // ReasonNotPersonal is the reason of a status of a bundle that is not personal.
@@ -89,7 +93,7 @@ func statusResult(r *status.Result) *Result {
 	}
 	findings := make([]FindingRef, 0, len(r.Findings))
 	for _, f := range r.Findings {
-		findings = append(findings, FindingRef{Level: string(f.Level), Kind: f.Kind, Name: f.Name, ExpiresAt: f.ExpiresAt, DaysLeft: f.DaysLeft})
+		findings = append(findings, FindingRef{Level: string(f.Level), Kind: f.Kind, Name: f.Name, ExpiresAt: f.ExpiresAt, DaysLeft: f.DaysLeft, Key: f.Key})
 	}
 	res.Findings = &findings
 	if k := r.Key; k != nil {
@@ -254,8 +258,8 @@ func statusText(r *status.Result) string {
 		fmt.Fprintf(&b, "restore check: the newest report file that counts finished %s; a report file is a note in the bundle, and it does not show that a copy is good\n", rc.FinishedAt.UTC().Format(time.RFC3339))
 	}
 	writeDue(&b, r)
-	if len(r.Findings) == 0 && dueNothing(r.Due) {
-		b.WriteString("nothing is due\n")
+	if len(r.Findings) == 0 && dueNothing(r.Due) && !slices.ContainsFunc(r.Cards, func(c status.CardKey) bool { return c.Waits }) {
+		b.WriteString(nothingDueLine + "\n")
 	}
 	for _, f := range r.Findings {
 		fmt.Fprintf(&b, "%s: %s %s: %s\n", f.Level, f.Kind, f.Name, findingWords(f))
@@ -333,7 +337,11 @@ func findingWords(f status.Finding) string {
 	case status.NameStandbyKeyRevoked:
 		return "the certificate of a standby key is revoked"
 	case status.NameFormerKeyRevoked:
-		return "the certificate of a former key, which was published, is revoked, and not everything is bound under the published key"
+		which := "a former key"
+		if f.Key != "" {
+			which = "the former key " + jsonset.Escape(f.Key)
+		}
+		return "the certificate of " + which + ", which was published, is revoked, and not everything is bound under the published key"
 	case status.NameStandbyDue:
 		return "a new standby is due: no standby key that is not revoked stands behind the published key"
 	case status.NameDrillOld:

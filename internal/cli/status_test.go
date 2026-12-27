@@ -104,7 +104,7 @@ func TestStatusOfAPersonalBundleThroughTheCommand(t *testing.T) {
 			"ends 2029-11-20T00:00:00Z\n",
 			"  user ID: Quokka Tester <quokka@example.org>\n",
 			"history: 1 ceremony records, end ",
-			"nothing is due\n",
+			nothingDueLine + "\n",
 			"information:\n",
 			"  no restore report counts yet; the first is due 13 months after the adoption\n",
 		} {

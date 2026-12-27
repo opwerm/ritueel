@@ -250,7 +250,7 @@ func qvVerifyAdoptedLabel(t *testing.T, l *qvLife, run result, keys string, now 
 		t.Errorf("status: (%d, %q)", int(st.code), st.stdout)
 	}
 	txt := qtDo(t, qvCallAt(after), "--dir", l.bundle, "status")
-	if strings.Count(txt.stdout, "closed attempt: ") != wantCloses || !strings.Contains(txt.stdout, fmt.Sprintf("history: %d ceremony records, end %s\n", len(chain), end.SHA[:8])) || !strings.Contains(txt.stdout, "nothing is due\n") {
+	if strings.Count(txt.stdout, "closed attempt: ") != wantCloses || !strings.Contains(txt.stdout, fmt.Sprintf("history: %d ceremony records, end %s\n", len(chain), end.SHA[:8])) || !strings.Contains(txt.stdout, nothingDueLine+"\n") {
 		t.Errorf("status text:\n%s", txt.stdout)
 	}
 	// the restore check of a copy of the key directory, with the digest of the next steps

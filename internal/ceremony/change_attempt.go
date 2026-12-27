@@ -33,6 +33,8 @@ type changeProgress struct {
 	setDir      string
 	recordTried bool
 	recorded    bool
+	// late: the look just before the record failed; overtaken: it found the bundle not as this run left it.
+	late, overtaken bool
 	// slots says what the slot of each birth of the plan may hold, once the births began; requests are the names of the requests whose write was tried.
 	slots    []string
 	requests []string
@@ -109,6 +111,11 @@ func (r *run) runChange() (*Done, error) {
 	}
 	if err != nil {
 		return nil, r.changeStop(StepArtifacts, err)
+	}
+	// the last look before the record, as in the other runs: another command may have written while this run worked
+	if err := r.lookBeforeRecord(); err != nil {
+		r.wrote.late, r.wrote.overtaken = true, errors.Is(err, errBundleChanged)
+		return nil, r.changeStop(StepLookAgain, err)
 	}
 	rb, err := r.recordChange(set, prep.op.records())
 	if err != nil {
@@ -591,7 +598,7 @@ func (r *run) changeStands(step string, w *changeProgress) string {
 	switch {
 	case step == StepWritePlan:
 		return "the plan folder " + name + " may hold some of its files, no attempt was written, and the key signed nothing"
-	case step == StepLookAgain:
+	case step == StepLookAgain && !w.late:
 		return lookStopWords(r.plan.Name, lookNothingChange)
 	case w.attempt == 0:
 		return "the plan folder " + name + " stands, no attempt was written, and the key signed nothing"
@@ -601,6 +608,10 @@ func (r *run) changeStands(step string, w *changeProgress) string {
 		return name + " holds the whole ceremony, and its record closes the attempt; the trust set " + w.setDir + " stands"
 	}
 	words := name + " holds an attempt that is open, and its journal of signatures lists " + plural(int64(w.lines), "signature", "signatures")
+	if w.overtaken {
+		words = name + " holds the attempt of this run and no record of it, the attempt may be closed by now, and its journal of signatures lists " +
+			plural(int64(w.lines), "signature", "signatures")
+	}
 	// the back signatures of new keys are not signatures of the adopted key
 	makes := r.plan.MakesKeys()
 	if !makes && r.underRoot() {
@@ -644,6 +655,14 @@ func (r *run) changeGoOn(w *changeProgress) string {
 	if len(w.slots) > 0 {
 		closing += "; a request that stands is bound with no new key; a key with no request that the journal of births lists is in its slot if nothing else was put " +
 			"there: the next plan names it and a run destroys it, and a run refuses any other key in the slot"
+	}
+	if w.overtaken {
+		keep := ""
+		if e := r.encryption(); e != nil && e.file == written {
+			keep = "; keep the backup and its passphrase"
+		}
+		return "another command may have changed the bundle during this run: run ritueel check history and read what it says" + keep +
+			"; then run ritueel status, close the attempt of this run if it is still open, and " + again
 	}
 	if e := r.encryption(); e != nil && !w.recorded && !w.recordTried && w.attempt == 2 {
 		return e.goOn(closing)

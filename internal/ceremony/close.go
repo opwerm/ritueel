@@ -313,8 +313,9 @@ func Close(ctx context.Context, in CloseIn) (*CloseDone, error) {
 		return nil, ierr
 	}
 	// a sealed file that a live run of a set-up wrote during the reads is a notice of the history only, and is looked for by itself
-	if !sameEnd(again, name, st.End) || !sameSealed(fsys, again, facts.plan, facts) {
-		return nil, refused(ReasonBundleChanged, "the bundle changed while close waited: the attempt of history/%s is no longer open, or the history moved, or it does not hold now; run ritueel status and read what it says, and run close again if the attempt is still open", jsonset.EscapeExact(name))
+	opened := func(n string) bool { return !slices.Contains(st.Unfinished, n) }
+	if !sameEnd(again, name, st.End) || slices.ContainsFunc(again.State.Unfinished, opened) || !sameSealed(fsys, again, facts.plan, facts) {
+		return nil, refused(ReasonBundleChanged, "the bundle changed while close waited: the attempt of history/%s is no longer open, or another one was opened, or the history moved, or it does not hold now; run ritueel status and read what it says, and run close again if the attempt is still open", jsonset.EscapeExact(name))
 	}
 	err = in.Writer.WriteSet(folder, []fsx.NewFile{
 		{Name: files.TranscriptFile, Data: transcript, Perm: fileMode},

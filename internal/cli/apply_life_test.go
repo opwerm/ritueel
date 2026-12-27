@@ -74,7 +74,7 @@ var (
 		{"former", regexp.MustCompile(`(?m)^critical: root former-key-revoked:`)},
 		{"standby-due", regexp.MustCompile(`(?m)^alert: root standby-due:`)},
 		{"unloaded", regexp.MustCompile(`(?m)^card \w+, serial \d+, has no load`)},
-		{"nothing", regexp.MustCompile(`(?m)^nothing is due$`)},
+		{"nothing", regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(nothingDueLine) + `$`)},
 	}
 )
 
@@ -295,8 +295,8 @@ func TestTheLifeOfTheMainKeysUnderTheFirstAndTheSecondKey(t *testing.T) {
 	l.dayCard("day", crSerial, 0, "b", rcaPIN, "sign auth enc", "enc")
 	toReplace(l.c, leRoot, "encryption: false", "encryption: true\nencryption_generation: 1")
 	l.after("encryption: true", "enc", "makes the encryption key of generation 1")
-	// status says "nothing is due" beside a card that has no load yet: its card lines are facts of the history only
-	l.encrypt(rcaPIN, "day", "unloaded nothing", "nothing")
+	// a card that has no load yet waits for the key, so status does not say that nothing is due
+	l.encrypt(rcaPIN, "day", "unloaded", "nothing")
 	const takenOver = "sign auth enc standby former standby-due"
 	l.revoke("B", 202, takenOver, "encryption_generation is 1, and the published key has no live encryption key")
 	toReplace(l.c, leRoot, "encryption_generation: 1", "encryption_generation: 2")
