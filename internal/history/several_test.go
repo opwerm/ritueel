@@ -225,7 +225,9 @@ func TestABirthSetWithSeveralKeysIsClean(t *testing.T) {
 	wantFindings(t, b.run(), nil)
 }
 
-// A birth is read by its change word and by its files: a record with one and not the other is refused.
+// A birth is read by its change word and by its files: a record with one and not the other is refused. The record reader
+// refuses a birth record whose root.json files are not exactly those of its words, and a root.json with a vouch file and
+// no word. A root.json of a born key with no vouch file and no word passes the reader, and the history refuses it.
 func TestABirthWithoutItsChangeWordIsRefused(t *testing.T) {
 	word := func(labels ...string) []any {
 		var out []any
@@ -234,18 +236,30 @@ func TestABirthWithoutItsChangeWordIsRefused(t *testing.T) {
 		}
 		return out
 	}
+	identity := []any{map[string]any{"change": "identity", "object": "openpgp/B"}}
+	const unworded = "applied does not say make-main-key for that key"
+	const others = "a birth of main keys lists the root.json of each of its keys, no other root.json, and the vouch files"
 	for name, c := range map[string]struct {
 		applied []any
+		vouched bool // the record lists the vouch files
 		words   string
 	}{
-		"no word":             {nil, "applied does not say make-main-key for that key"},
-		"the word of one key": {word("B"), "applied does not say make-main-key for that key"},
-		"another word":        {[]any{map[string]any{"change": "identity", "object": "openpgp/B"}}, "applied does not say make-main-key for that key"},
-		"a word with no root": {word("B", "C", "D"), "applied says make-main-key for a key whose root.json it does not list"},
+		"no word":                     {nil, false, unworded},
+		"another word":                {identity, false, unworded},
+		"no word, with vouch files":   {nil, true, "and applied does not say make-main-key"},
+		"another word, with vouches":  {identity, true, "and applied does not say make-main-key"},
+		"the word of one key":         {word("B"), true, others},
+		"a word with no root":         {word("B", "D"), true, others},
+		"more words than a birth has": {word("B", "C", "D"), true, "a birth of main keys is one change make-main-key or two"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w, bn, b := born(t)
-			r := b.apply(bn.write(t, w, 2, func(r *rec) { r.record.Applied = c.applied }))
+			r := b.apply(bn.write(t, w, 2, func(r *rec) {
+				r.record.Applied = c.applied
+				if !c.vouched {
+					maps.DeleteFunc(r.artifacts, func(path string, _ []byte) bool { return strings.Contains(path, "/vouches/") })
+				}
+			}))
 			wantOne(t, b.run(), RecordInvalid, "history/"+r.folder+"/record.json", c.words)
 		})
 	}
@@ -253,6 +267,7 @@ func TestABirthWithoutItsChangeWordIsRefused(t *testing.T) {
 
 func TestWhatASetWithSeveralKeysMayNotBe(t *testing.T) {
 	cases := map[string]struct {
+		before bool // a birth of B and C stands before the ceremony under test
 		change func(w *severalWorld, bn *birth)
 		tweak  func(r *rec)
 		member string // the path inside the set, "" for the set
@@ -367,21 +382,32 @@ func TestWhatASetWithSeveralKeysMayNotBe(t *testing.T) {
 			},
 			member: "*", words: "has not both",
 		},
+		// The record of a birth names no root: the ceremony that does is a later one, which bears no key.
 		"a record that names a key that the set does not hold": {
+			before: true,
+			change: func(_ *severalWorld, bn *birth) { bn.roots = nil },
 			tweak: func(r *rec) {
-				r.record.Root = &files.PlanRoot{Label: "D", Store: "piv", OpenPGP: makeSeveral().d.fp}
+				root := &files.PlanRoot{Label: "D", Store: "piv", OpenPGP: makeSeveral().d.fp}
+				r.record.Root, r.plan.Root = root, root
 			},
 			words: "is not that of the published key",
 		},
 		"a record that names the adopted key": {
+			before: true,
+			change: func(_ *severalWorld, bn *birth) { bn.roots = nil },
 			tweak: func(r *rec) {
-				r.record.Root = &files.PlanRoot{Label: "A", Store: "software", OpenPGP: makeSeveral().a.fp}
+				root := &files.PlanRoot{Label: "A", Store: "software", OpenPGP: makeSeveral().a.fp}
+				r.record.Root, r.plan.Root = root, root
 			},
 			words: "is not that of the published key",
 		},
+		// a birth is of one key or two, so the third key has a record of its own
 		"a born key left out of the set": {
+			before: true,
 			change: func(w *severalWorld, bn *birth) {
 				w.secondStandby(bn)
+				delete(bn.roots, "B")
+				delete(bn.roots, "C")
 				bn.leaveOut = "C"
 				delete(bn.vouches, "openpgp-C-by-A.pgp")
 				delete(bn.vouches, "openpgp-C-by-B.pgp")
@@ -432,6 +458,11 @@ func TestWhatASetWithSeveralKeysMayNotBe(t *testing.T) {
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			w, bn, b := born(t)
+			seq := int64(2)
+			if c.before {
+				b.apply(bn.write(t, w, seq))
+				seq++
+			}
 			if c.change != nil {
 				c.change(w, bn)
 			}
@@ -439,7 +470,7 @@ func TestWhatASetWithSeveralKeysMayNotBe(t *testing.T) {
 			if c.tweak != nil {
 				tweaks = append(tweaks, c.tweak)
 			}
-			r := b.apply(bn.write(t, w, 2, tweaks...))
+			r := b.apply(bn.write(t, w, seq, tweaks...))
 			got := b.run()
 			path := "trust/" + r.set
 			switch {
@@ -495,15 +526,23 @@ func TestABornKeyWithoutItsAttestationFilesIsRefused(t *testing.T) {
 func TestASetOfSeveralKeysFollowsTheOneBeforeIt(t *testing.T) {
 	t.Run("a set that drops a key", func(t *testing.T) {
 		w, bn, b := born(t)
-		w.secondStandby(bn)
 		b.apply(bn.write(t, w, 2))
+		// a set without C is judged only while it still holds a standby, so a third key is born first. A birth is of one
+		// key or two, so D has a record of its own, which is refused because C still stands; the set itself is whole.
+		_, second := newBirth(t)
+		w.secondStandby(second)
+		delete(second.roots, "B")
+		delete(second.roots, "C")
+		birthOfD := b.apply(second.write(t, w, 3))
+		wantOne(t, b.run(), RecordInvalid, "history/"+birthOfD.folder+"/record.json", "a standby that is not revoked stood already")
+		// a later ceremony, which bears no key, writes a set without C
 		_, less := newBirth(t)
 		w.secondStandby(less)
+		less.roots = nil
 		delete(less.certs, "C")
-		delete(less.roots, "C")
 		delete(less.vouches, "openpgp-C-by-A.pgp")
 		delete(less.vouches, "openpgp-C-by-B.pgp")
-		r := b.apply(less.write(t, w, 3))
+		r := b.apply(less.write(t, w, 4))
 		got := b.run()
 		wantOne(t, got, PersonalSetContinuity, "trust/"+r.set, w.c.fp)
 		wantOne(t, got, PersonalSetContinuity, "trust/"+r.set+"/vouches/openpgp-C-by-B.pgp", "stays in every later set")
@@ -609,18 +648,18 @@ func TestTheRootThatASetWithSeveralKeysIsListedUnder(t *testing.T) {
 		for _, closed := range []bool{false, true} {
 			t.Run(name+map[bool]string{true: ", closed"}[closed], func(t *testing.T) {
 				w, bn, b := born(t)
-				if closed {
-					b.apply(bn.write(t, w, 2))
-				}
-				seq := int64(2)
+				b.apply(bn.write(t, w, 2))
+				seq := int64(3)
 				root := &files.PlanRoot{Label: label, Store: "piv", OpenPGP: w.fpOf(label)}
-				named := bn.write(t, w, seq, func(r *rec) {
+				// the record of a birth names no root: the ceremony that does is a later one, which bears no key
+				_, change := newBirth(t)
+				change.roots = nil
+				named := change.write(t, w, seq, func(r *rec) {
 					r.record.Root, r.plan.Root = root, root
 					r.refresh()
 				})
 				var r *rec
 				if closed {
-					seq = 3
 					named = bn.write(t, w, seq, func(r *rec) { r.plan.Root = root; r.refresh() })
 					stopped := b.unfinished(named)
 					r = b.closing(stopped, func(c *rec) {
@@ -652,6 +691,8 @@ func TestTwoRootFilesOfOneKeyThatDifferAreAFinding(t *testing.T) {
 	b.apply(bn.write(t, w, 2))
 	_, other := newBirth(t)
 	other.roots["D"] = bornRoot("D", w.b.fp, "A", 3, other.vouches["openpgp-B-by-A.pgp"])
+	delete(other.roots, "B") // a birth is of one key or two: this one lists the new root file alone
+	delete(other.roots, "C")
 	r := b.apply(other.write(t, w, 3))
 	wantOne(t, b.run(), RecordInvalid, "history/"+r.folder+"/record.json", "says another thing")
 }

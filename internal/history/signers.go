@@ -15,10 +15,50 @@ import (
 // plan says which ceremony is one. Its keys are judged after the walk of the chain, because a key must be made or
 // adopted by the ceremony itself or by one that is before it in the chain of prev_record_sha256.
 
-// signerRecord is a completed apply that waits for the chain.
+// signerRecord is a completed apply whose signatures are judged after the chain: what its record and its plan say of
+// them, kept from the one read of each.
 type signerRecord struct {
-	at      int  // the index of the record in checker.recs
-	byLabel bool // the record itself has no root and names a key by a label
+	at                 int   // the index of the record in checker.recs
+	rooted             bool  // the record names a root
+	signatures, wanted []any // the signatures of the record and of its plan
+	journal            string
+}
+
+// maxSignerPlanBytes is the most bytes of the plans whose signatures a run keeps until the chain is known: 16 MiB.
+// Only a plan that names its keys by label counts. A run that meets more stops with [ErrTooMuch].
+const maxSignerPlanBytes = 16 << 20
+
+// keepSigners keeps the signatures of a completed apply whose plan or record names keys by label. The plan is the one
+// held by the reader, so it is not read again.
+func (ck *checker) keepSigners(rec *files.Record) error {
+	dir := "history/" + ck.recs[len(ck.recs)-1].folder + "/"
+	planData, st, err := ck.rd.read(dir + files.PlanFile)
+	if err != nil {
+		return err
+	}
+	if st.kind != standOK || files.Digest(planData) != rec.PlanSHA256 {
+		return nil // the finding of the listed file says it
+	}
+	plan, perr := files.ReadPlan(planData)
+	if perr != nil {
+		ck.col.add(RecordInvalid, dir+files.RecordFile, fmt.Sprintf("its plan cannot be read: %s", perr))
+		return nil
+	}
+	byLabel := rec.Root == nil && slices.ContainsFunc(rec.Signatures, func(e any) bool {
+		_, ok := files.SignerLabel(e)
+		return ok
+	})
+	// The reader of a plan holds a plan with no root to a label on each signature.
+	if (plan.Root != nil || len(plan.Signatures) == 0) && !byLabel {
+		return nil
+	}
+	ck.signerBytes += len(planData)
+	if ck.signerBytes > maxSignerPlanBytes {
+		return fmt.Errorf("%w: more than %d bytes of plans name their keys by label", ErrTooMuch, maxSignerPlanBytes)
+	}
+	ck.signerRecords = append(ck.signerRecords, signerRecord{at: len(ck.recs) - 1, rooted: rec.Root != nil,
+		signatures: rec.Signatures, wanted: plan.Signatures, journal: rec.SignaturesSHA256})
+	return nil
 }
 
 // noteSigners keeps the ceremony for [checker.labelledSigners], and notes the keys that it made or adopted: those of
@@ -28,11 +68,9 @@ func (ck *checker) noteSigners(rec *files.Record) error {
 		return nil
 	}
 	at := len(ck.recs) - 1
-	byLabel := rec.Root == nil && slices.ContainsFunc(rec.Signatures, func(e any) bool {
-		_, ok := files.SignerLabel(e)
-		return ok
-	})
-	ck.signerRecords = append(ck.signerRecords, signerRecord{at: at, byLabel: byLabel})
+	if err := ck.keepSigners(rec); err != nil {
+		return err
+	}
 	for _, a := range rec.Artifacts {
 		label, ok := rootJSONLabel(a.Path)
 		if !ok {
@@ -120,52 +158,22 @@ func (ck *checker) signersOf(s signerRecord, memo map[string]bool) error {
 	bad := func(format string, args ...any) {
 		ck.col.add(RecordInvalid, dir+files.RecordFile, fmt.Sprintf(format, args...))
 	}
-	planData, st, err := ck.rd.read(dir + files.PlanFile)
-	if err != nil {
-		return err
-	}
-	if st.kind != standOK {
-		return nil // the finding of the listed file says it
-	}
-	data, rst, err := ck.rd.read(dir + files.RecordFile)
-	if err != nil {
-		return err
-	}
-	if rst.kind != standOK || files.Digest(data) != info.digest {
-		return fmt.Errorf("%s%s: the bundle changed while it was read", dir, files.RecordFile)
-	}
-	rec, err := files.ReadRecord(data)
-	if err != nil {
-		return err
-	}
-	if files.Digest(planData) != rec.PlanSHA256 {
-		return nil // the finding of the listed file says it
-	}
-	plan, perr := files.ReadPlan(planData)
-	if perr != nil {
-		bad("its plan cannot be read: %s", perr)
-		return nil
-	}
-	// The reader of a plan holds a plan with no root to a label on each signature.
-	if (plan.Root != nil || len(plan.Signatures) == 0) && !s.byLabel {
-		return nil
-	}
-	if rec.Root != nil {
+	if s.rooted {
 		bad("it names a root, and its plan names the keys by label")
 		return nil
 	}
-	if len(rec.Signatures) != len(plan.Signatures) {
-		bad("it holds %d signatures and its plan names %d", len(rec.Signatures), len(plan.Signatures))
+	if len(s.signatures) != len(s.wanted) {
+		bad("it holds %d signatures and its plan names %d", len(s.signatures), len(s.wanted))
 		return nil
 	}
 	// digests and keys are of each signature of the record; a key is "" for a label of no key of the bundle.
-	digests, keys := make([]string, len(rec.Signatures)), make([]string, len(rec.Signatures))
+	digests, keys := make([]string, len(s.signatures)), make([]string, len(s.signatures))
 	seen, unknown := map[string]bool{}, map[string]bool{}
-	for i, e := range rec.Signatures {
+	for i, e := range s.signatures {
 		m, _ := e.(map[string]any)
 		entry := maps.Clone(m)
 		delete(entry, "signature_sha256")
-		if n, _ := entry["n"].(int64); n != int64(i)+1 || !reflect.DeepEqual(any(entry), plan.Signatures[i]) {
+		if n, _ := entry["n"].(int64); n != int64(i)+1 || !reflect.DeepEqual(any(entry), s.wanted[i]) {
 			bad("signature %d is not the signature %d of its plan", i+1, i+1)
 			return nil
 		}
@@ -184,7 +192,7 @@ func (ck *checker) signersOf(s signerRecord, memo map[string]bool) error {
 			bad("signature %d is by the key %s, which was not made or adopted by this ceremony or one before it", i+1, label)
 		}
 	}
-	if rec.SignaturesSHA256 == "" {
+	if s.journal == "" {
 		bad("it names no digest of its journal of signatures")
 		return nil
 	}
@@ -192,7 +200,7 @@ func (ck *checker) signersOf(s signerRecord, memo map[string]bool) error {
 	if err != nil {
 		return err
 	}
-	if st.kind != standOK || files.Digest(journal) != rec.SignaturesSHA256 {
+	if st.kind != standOK || files.Digest(journal) != s.journal {
 		return nil // the finding of the listed file says it
 	}
 	whole, ok := bytes.CutSuffix(journal, []byte("\n"))
@@ -203,7 +211,7 @@ func (ck *checker) signersOf(s signerRecord, memo map[string]bool) error {
 	}
 	for i, raw := range lines {
 		l, lerr := files.ReadSignatureLine(raw)
-		m, _ := rec.Signatures[i].(map[string]any)
+		m, _ := s.signatures[i].(map[string]any)
 		kind, _ := m["kind"].(string)
 		switch {
 		case lerr != nil:

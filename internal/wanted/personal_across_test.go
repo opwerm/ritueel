@@ -282,8 +282,8 @@ func TestACompanyBundleWithTheMembersOfAPerson(t *testing.T) {
 
 func TestACompanyStoreIsNotAPersonalOne(t *testing.T) {
 	// Each store, alone, in each kind of bundle: a person's primary is a software key that the person adopts, and the
-	// subkeys are on an OpenPGP card.
-	for store, personal := range map[string]bool{"openpgp-card": true, "software": true, "piv": false, "aws-kms": false} {
+	// subkeys are on an OpenPGP card. piv is the store of the main keys that are born on root cards.
+	for store, personal := range map[string]bool{"openpgp-card": true, "software": true, "piv": true, "aws-kms": false} {
 		pers := swap(t, personalPerson, "[openpgp-card, software]", "["+store+"]")
 		comp := swap(t, goodSettings, "[piv, openpgp-card, aws-kms]", "["+store+"]")
 		if _, err := wanted.ParseSettings(wanted.SettingsPath, []byte(comp)); err != nil {
@@ -294,7 +294,7 @@ func TestACompanyStoreIsNotAPersonalOne(t *testing.T) {
 			t.Errorf("a personal bundle with the store %s: %v", store, err)
 		}
 	}
-	_ = refuseSettings(t, swap(t, personalPerson, "[openpgp-card, software]", "[piv, aws-kms]"), 5, "policy.stores holds piv, which is reserved for stage two")
+	_ = refuseSettings(t, swap(t, personalPerson, "[openpgp-card, software]", "[piv, aws-kms]"), 5, "policy.stores holds aws-kms, which a person's key cannot use")
 }
 
 // manyDelegations is n delegations of a person that pass their reader: two capabilities on each of n/2 cards.

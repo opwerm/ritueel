@@ -13,6 +13,7 @@ import (
 
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/cli"
+	"ritueel.id/ritueel/internal/history"
 	"ritueel.id/ritueel/internal/openpgp/exporttest"
 	"ritueel.id/ritueel/internal/personalset"
 	"ritueel.id/ritueel/internal/personalstate"
@@ -189,8 +190,6 @@ func TestQuRead(t *testing.T) {
 		}, "do not say the same about the test mark"},
 		{"a root file of a test key and a record of none", func(t *testing.T, b string) { quRootMap(t, b, func(m map[string]any) { m["test"] = true }) },
 			"do not say the same about the test mark"},
-		{"root file of another label", func(t *testing.T, b string) { quRootMap(t, b, func(m map[string]any) { m["label"] = "B" }) },
-			"the root file is not the one of the adopted key that the record names"},
 		{"root file of another fingerprint", func(t *testing.T, b string) {
 			quRootMap(t, b, func(m map[string]any) { m["openpgp_fingerprint"] = strings.Repeat("a", 40) })
 		}, "the root file is not the one of the adopted key that the record names"},
@@ -199,9 +198,6 @@ func TestQuRead(t *testing.T) {
 		{"root file with other revocations", func(t *testing.T, b string) {
 			quRootMap(t, b, func(m map[string]any) { m["revocations"].(map[string]any)["retired"] = strings.Repeat("b", 64) })
 		}, "the root file lists other revocations than the record does"},
-		{"root file with a creation time that is not a time", func(t *testing.T, b string) {
-			quRootMap(t, b, func(m map[string]any) { m["openpgp_created"] = "yesterday" })
-		}, "the root file of the adopted key is not of the form that ritueel writes"},
 		{"root file with another creation time than the certificate", func(t *testing.T, b string) {
 			quRootMap(t, b, func(m map[string]any) { m["openpgp_created"] = "2023-11-14T22:13:21Z" })
 		}, "the certificate is not of the key that the root file names"},
@@ -266,6 +262,32 @@ func TestQuRead(t *testing.T) {
 			pe := stageOf(t, err, personalstate.StageHistory)
 			if pe.Report == nil || pe.Report.Clean() || st != nil || !reflect.DeepEqual(pe.Unverified, personalstate.Unverified{}) {
 				t.Errorf("%+v %+v", pe, st)
+			}
+		})
+	}
+
+	// The history reads every root.json that a completed ceremony lists, so it refuses these first. The words of this package for a root
+	// file that is not of the form that ritueel writes are therefore not reached: the bytes it reads are held to the digest that the record
+	// lists, and the history has read those bytes.
+	for name, c := range map[string]struct {
+		edit  func(m map[string]any)
+		words string
+	}{
+		"root file of another label": {func(m map[string]any) { m["label"] = "B" }, "it lists a root.json of another label than its folder"},
+		"root file with a creation time that is not a time": {func(m map[string]any) { m["openpgp_created"] = "yesterday" },
+			"it lists a root.json that cannot be read: root.json: member openpgp_created:"},
+	} {
+		t.Run("stage 1, the history refuses: "+name, func(t *testing.T) {
+			b := quCopy(t, bundle)
+			quRootMap(t, b, c.edit)
+			st, err := read(t, b)
+			pe := stageOf(t, err, personalstate.StageHistory)
+			if pe.Report == nil || st != nil || !reflect.DeepEqual(pe.Unverified, personalstate.Unverified{}) {
+				t.Fatalf("%+v %+v", pe, st)
+			}
+			if pe.Reason != "the history is not clean: 1 findings fail it" || len(pe.Report.Findings) != 1 ||
+				pe.Report.Findings[0].Code != history.RecordInvalid || !strings.HasPrefix(pe.Report.Findings[0].Detail, c.words) {
+				t.Errorf("%q %+v", pe.Reason, pe.Report.Findings)
 			}
 		})
 	}

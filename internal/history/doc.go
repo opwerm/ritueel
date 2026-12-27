@@ -173,6 +173,7 @@
 // attempt and a root list), files.MaxPathElements (12) for a path in
 // a record, [MaxReadBytes], [MaxFileReads], [MaxWalkEntries], [MaxRootEntries] (with
 // [MaxRootsPerList] for one list), [MaxSetPlaces] (the places at which the trust sets stand, all
-// sets together), [MaxFindingsPerCode] and [MaxNamesShown]. A command that prints the findings
-// prints [Report.Omitted] too.
+// sets together), [MaxFindingsPerCode] and [MaxNamesShown], and 16 MiB of plans whose keys are
+// named by label. A file that is read a second time must hold what it held the first time, else the
+// run ends with an error. A command that prints the findings prints [Report.Omitted] too.
 package history

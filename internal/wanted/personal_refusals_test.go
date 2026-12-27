@@ -103,8 +103,8 @@ func TestTheRulesOfTheKeysOfARootEachBreakAlone(t *testing.T) {
 		{"role ADOPTED", rep("role: adopted", "role: ADOPTED"), "", keyLine, []string{"keys[1].role must be adopted"}},
 		{"role with a space", rep("role: adopted", `role: "adopted "`), "", keyLine, []string{"keys[1].role must be adopted"}},
 		{"role empty", rep("role: adopted", `role: ""`), "", keyLine, []string{"keys[1].role must be adopted"}},
-		{"role published", rep("role: adopted", "role: published"), "", keyLine, []string{"keys[1].role published is reserved for stage two, which is not built yet"}},
-		{"role standby", rep("role: adopted", "role: standby"), "", keyLine, []string{"keys[1].role standby is reserved for stage two, which is not built yet"}},
+		{"role published", rep("role: adopted", "role: published"), "", keyLine, []string{"keys[1]: the member fingerprint is for the adopted key only"}},
+		{"role standby", rep("role: adopted", "role: standby"), "", keyLine, []string{"keys[1]: the member fingerprint is for the adopted key only"}},
 		{"role a boolean", rep("role: adopted", "role: true"), "", keyLine, []string{"keys[1].role must be a string"}},
 		// The fingerprint.
 		{"fingerprint of 39", rep(fp, fp[1:]), "", keyLine, []string{"keys[1].fingerprint is 40 hexadecimal digits"}},
@@ -147,16 +147,22 @@ func TestTheRulesOfTheKeysOfARootEachBreakAlone(t *testing.T) {
 		{"a label twice", keyList(entry("A", fp), entry("A", fp[:39]+"9")), keyList(entry("A", fp)), 6, []string{"keys[2].label is used twice"}},
 		{"a fingerprint twice, in another case", keyList(entry("A", fp), entry("B", strings.ToUpper(fp))), "", 6, []string{"keys[2].fingerprint is the fingerprint of an earlier key"}},
 		{"the role adopted twice", keyList(entry("A", fp), entry("B", fp[:39]+"9")), "", 6, []string{"keys[2].role adopted is used twice"}},
-		{"a second key that is reserved is named by its role", keyList(entry("A", fp), "  - {label: B, role: standby}\n"), "", 6, []string{"keys[2].role standby is reserved for stage two"}},
+		{"a second key that lacks what its role needs is named by its role", keyList(entry("A", fp), "  - {label: B, role: standby}\n"), "", 6, []string{"keys[2].card is required for the role standby"}},
 	}
-	// Every reserved member of a key is refused by name, whatever its value, and its value is not read.
-	for _, member := range []string{"card", "replaces", "overlap_until", "retire_on", "retire_reason"} {
+	// A member of another role, or one of a pair that stands alone, is refused by name, whatever its value, and its value is not read.
+	for member, words := range map[string]string{
+		"card":          "keys[1]: the member card is for a key that is born on a card (role published or standby)",
+		"replaces":      "keys[1]: the member replaces is for the published key only",
+		"overlap_until": "keys[1]: the member overlap_until is for the published key only",
+		"retire_on":     "keys[1].retire_on needs retire_reason: say why the key retires",
+		"retire_reason": "keys[1].retire_reason stands only with retire_on",
+	} {
 		for _, value := range []string{"x", "[1, 2]", "{a: b}", `"a\U0000202eb"`, "2029-01-01", "true"} {
-			rows = append(rows, refusalRow{
-				"the member " + member + ": " + value,
-				rep("role: adopted", "role: adopted, "+member+": "+value), "", keyLine,
-				[]string{"keys[1]: the member " + member + " is reserved for stage two, which is not built yet; remove it"},
-			})
+			bad := rep("role: adopted", "role: adopted, "+member+": "+value)
+			rows = append(rows, refusalRow{"the member " + member + ": " + value, bad, "", keyLine, []string{words}})
+			if err := parseRoot(bad); err != nil && (strings.Contains(err.Error(), "202") && value != "2029-01-01" || strings.ContainsRune(err.Error(), '\u202e')) {
+				t.Errorf("the error echoes the value %s: %v", value, err)
+			}
 		}
 	}
 	runRefusals(t, rootFile, parseRoot, rows)

@@ -10,6 +10,7 @@ import (
 
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/fsx"
+	"ritueel.id/ritueel/internal/jsonset"
 )
 
 // How a file stands when a check looks at it.
@@ -56,7 +57,34 @@ type reader struct {
 	// is how many bytes may still be kept.
 	keep     bool
 	keepLeft int64
+	// first is what the first read of each path found, by the hash of the path: a later read of it that finds another
+	// thing ends the run, so that no judgement is made of other bytes than the ones a file was checked by.
+	first map[[sha256.Size]byte]readMark
+	// heldPath is the one path whose first read is kept for the reads that follow, "" when there is none: see [reader.hold].
+	heldPath  string
+	heldData  []byte
+	heldState fileState
 }
+
+// readMark is what one read of a path found, in a few bytes.
+type readMark struct {
+	kind stand
+	sum  [sha256.Size]byte // of the bytes, for standOK
+}
+
+// hold reads the file at path and keeps what it found until the next hold or [reader.drop]: every read of the path
+// gives it again, and the file is not read a second time.
+func (r *reader) hold(path string) error {
+	r.drop()
+	data, st, err := r.read(path)
+	if err != nil {
+		return err
+	}
+	r.heldPath, r.heldData, r.heldState = path, data, st
+	return nil
+}
+
+func (r *reader) drop() { r.heldPath, r.heldData, r.heldState = "", nil, fileState{} }
 
 func newReader(ctx context.Context, fsys fsx.FS, lim limits) *reader {
 	entries := lim.rootEntries
@@ -70,11 +98,34 @@ func newReader(ctx context.Context, fsys fsx.FS, lim limits) *reader {
 // read reads the file at path (relative to the bundle). It returns its bytes when the file is
 // there and plain. A file that is not there, or is there and is not the file, is a state and not
 // an error. Any other failure (a permission, an input or output error, the context, a limit) is
-// an error and ends the check: it is "cannot read", never a finding.
+// an error and ends the check: it is "cannot read", never a finding. So is a path that was read
+// before and is now found otherwise.
 func (r *reader) read(path string) ([]byte, fileState, error) {
 	if err := r.ctx.Err(); err != nil {
 		return nil, fileState{}, err
 	}
+	if path != "" && path == r.heldPath {
+		return r.heldData, r.heldState, nil
+	}
+	data, st, err := r.readFile(path)
+	if err != nil {
+		return nil, fileState{}, err
+	}
+	key, mark := sha256.Sum256([]byte(path)), readMark{kind: st.kind}
+	if st.kind == standOK {
+		mark.sum = sha256.Sum256(data)
+	}
+	if was, ok := r.first[key]; ok && was != mark {
+		return nil, fileState{}, fmt.Errorf("%s: the bundle changed while it was read", jsonset.EscapeExact(path))
+	}
+	if r.first == nil {
+		r.first = map[[sha256.Size]byte]readMark{}
+	}
+	r.first[key] = mark
+	return data, st, nil
+}
+
+func (r *reader) readFile(path string) ([]byte, fileState, error) {
 	data, err := fsx.ReadFile(r.fsys, path)
 	switch {
 	case err == nil:
