@@ -106,6 +106,11 @@ export const pages = {
   'glossary.md': {
     description: "The words that ritueel's pages and records use in one fixed sense each, and the record that decides each one.",
   },
+  'tested.md': {
+    description:
+      'Two rehearsals of ritueel on real YubiKeys, with test keys only: what ran, what came out, and what is not proven yet.',
+  },
+
   'roadmap.md': {
     description:
       'The milestones of ritueel in the order of the work: a person\'s keys on cards, the first signed release, then a company\'s root. No dates are promised.',

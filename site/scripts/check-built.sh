@@ -10,7 +10,7 @@ fail=0
 bad() { echo "check-built: $*" >&2; fail=1; }
 
 # The pages of site/published.txt (the five case pages, the three guides, the seven pages of Understand,
-# How it works, the glossary, the roadmap, the design, the hand-off contract), the pages made in src/pages,
+# How it works, the glossary, the roadmap, what was tested on real cards, the design, the hand-off contract), the pages made in src/pages,
 # and the demo.
 for f in index.html 404.html sitemap-index.xml robots.txt \
          pki/index.html sign-releases/index.html commits/index.html ssh/index.html logins/index.html \
@@ -19,7 +19,7 @@ for f in index.html 404.html sitemap-index.xml robots.txt \
          learn/what-is-a-root/index.html learn/life-of-a-root/index.html \
          learn/choosing-where-a-root-lives/index.html learn/chain-private-pki/index.html \
          learn/chain-openpgp/index.html learn/chain-ssh/index.html learn/revoke/index.html \
-         how-it-works/index.html glossary/index.html roadmap/index.html reference/hand-off-contract/index.html \
+         how-it-works/index.html glossary/index.html roadmap/index.html tested/index.html reference/hand-off-contract/index.html \
          design/index.html status/index.html \
          demo/index.html demo/scheme.js demo/favicon.svg demo/THIRD-PARTY-LICENSES.md; do
   [ -s "$dist/$f" ] || bad "missing or empty: $f"

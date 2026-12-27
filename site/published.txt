@@ -42,5 +42,8 @@ how-it-works/index.mdx
 glossary.md
 roadmap.md
 
+# What the program was tested with on real cards, and what is not proven.
+tested.md
+
 # Another project reads the hand-off contract at this address; its test vectors stay where they are.
 reference/hand-off-contract.md
