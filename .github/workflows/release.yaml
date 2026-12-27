@@ -4,8 +4,9 @@
 # SHA256SUMS are plain, and a consumer's trust is the digest it pinned. No release is signed until the
 # project's root is adopted and drilled (record 0009, rules 12 to 14).
 #
-# Four jobs, and the one that writes runs no code of this repository:
-#   verify   read-only: go-check on the tagged commit, which includes the snapshot build.
+# Five jobs, and the one that writes runs no code of this repository:
+#   verify   read-only: go-check without the tests on the tagged commit, which includes the snapshot build.
+#   tests    read-only: the Go tests on the same commit, in eight parts side by side, as in checks.yaml.
 #   build    read-only, and no step that runs repository code is given a write token: builds the
 #            release for the tag (GoReleaser, without publishing), checks that build, and keeps the
 #            release files (the two archives and SHA256SUMS) and the release text (NOTES.md) as a
@@ -33,7 +34,7 @@
 #
 # Only a push of a tag runs `publish`. A pull request cannot reach any job: there is no `pull_request`,
 # `pull_request_target` or `workflow_run` trigger. `workflow_dispatch` is a dry run: it runs `verify`,
-# a snapshot `build` (the version `v0.0.0-snapshot`, a name that a real tag may not have) and `test`
+# `tests`, a snapshot `build` (the version `v0.0.0-snapshot`, a name that a real tag may not have) and `test`
 # on both machines, and never publishes. It starts from the Actions tab or
 # `gh workflow run release.yaml --ref <branch>`, and only once this file is on the default branch.
 # No tag is made by this workflow on purpose and none is moved or deleted. One case: if the tag were
@@ -48,8 +49,8 @@
 # person can push a tag whose file has no check. The boundary is who may push tags (a tag ruleset, which
 # is a repository setting) and who has write access to the repository.
 #
-# ABOUT TOKENS. Only `publish` has a write token. The token of every other job is read-only (`verify`
-# and `build`: `contents: read`) or has no permission at all (`test`). No step that runs code of this
+# ABOUT TOKENS. Only `publish` has a write token. The token of every other job is read-only (`verify`,
+# `tests` and `build`: `contents: read`) or has no permission at all (`test`). No step that runs code of this
 # repository, or a binary built from it, is given a write token, and none is given a token through
 # `env`. Two actions of the jobs that run repository code use the job's read-only token on their own:
 #   - `checkout` has a `token` input that defaults to the job's token. It uses it to fetch, and
@@ -84,7 +85,7 @@ jobs:
   # on any branch. For a tag it also refuses a tag that is not `vX.Y.Z` or `vX.Y.Z-suffix` and a commit
   # that is not on main (a guard against mistakes, see above).
   verify:
-    name: verify (tag, go-check, snapshot build)
+    name: verify (tag, go-check without the tests, snapshot build)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -132,11 +133,43 @@ jobs:
           disable-nix-access-token: "true"
           enable-cache: "false"
           refresh-cli: "true"
-      # What the `go` and `go-test` jobs of checks.yaml run, in one; it includes go-release-check, the snapshot build.
-      # It may lock memory without a limit, for the reason that the job `go-test` gives.
+      # What the `go` job of checks.yaml runs; it includes go-release-check, the snapshot build.
+      - run: devbox run -- just go-check-no-tests
+
+  # Read-only. The Go tests on the commit that the event named, in parts as in the job `go-test` of
+  # checks.yaml: in one job they take longer than half an hour. Each part fails unless each of its tests
+  # ran exactly once, and the parts together are all tests. The number of parts is the number of jobs of
+  # the matrix (`strategy.job-total`), so the list of parts must be 1 to its length. No cache is
+  # restored: a release does not start from what another run left.
+  tests:
+    name: tests (part ${{ matrix.part }} of ${{ strategy.job-total }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: jetify-com/devbox-install-action@8c6a66ed6273138b1915457069de78cb52fe3bd7 # v0.15.0
+        with:
+          devbox-version: "0.19.0"
+          # sha256 of the extracted devbox binary (linux-amd64), not of the release archive.
+          sha256-checksum: "828fb26b9bc2ac63eb3fbc09aea365123db1d2810d0870895f67b5bbffd5ecdb"
+          disable-nix-access-token: "true"
+          enable-cache: "false"
+          refresh-cli: "true"
+      # The modules against go.sum, before any of their code runs.
+      - run: devbox run -- just go-verify
+      # It may lock memory without a limit, for the reason that the job `go-test` of checks.yaml gives.
       - run: |
           sudo prlimit --pid "$$" --memlock=unlimited:unlimited
-          devbox run -- just go-check
+          devbox run -- just go-test --part "${{ matrix.part }}/${{ strategy.job-total }}"
 
   # Read-only: the job's own token is `contents: read`, and no step that runs repository code is given
   # a write token or any token through `env`. `checkout` (a token input) and the devbox install action
@@ -148,7 +181,7 @@ jobs:
   # on whatever the tag points at by then.
   build:
     name: build (GoReleaser, no publishing, checked)
-    needs: verify
+    needs: [verify, tests]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -320,7 +353,7 @@ jobs:
   # the digest reach the shell only through env.
   publish:
     name: publish (gh, GitHub Releases, unsigned)
-    needs: [verify, build, test]
+    needs: [verify, tests, build, test]
     if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 10
