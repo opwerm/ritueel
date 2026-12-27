@@ -364,21 +364,28 @@ func TestCompanyBirthAfterAClosedOne(t *testing.T) {
 	}
 }
 
-// A closed birth whose journal of births holds a line may have left keys on the cards, and their delete is not planned yet.
-func TestCompanyBirthAfterAClosedOneWithAKeyIsRefused(t *testing.T) {
+// A closed birth whose journal of births holds a line, also a cut one, may have made any key of its plan: the next one
+// plans to delete each.
+func TestCompanyBirthAfterAClosedOneWithAKeyDeletesEveryKey(t *testing.T) {
 	line := `{"at":"2026-11-26T12:00:00Z","label":"B","place":"202/86","public_key_sha256":"` + strings.Repeat("a", 64) + `","purpose":"x509-root","store":"piv"}`
 	for name, births := range map[string]string{"a line": line + "\n", "a cut line": line[:20]} {
 		t.Run(name, func(t *testing.T) {
 			dir, p := cbOpen(t, births)
 			cbClose(t, dir, p)
-			before := tree(t, dir)
-			out := cbApply(t, dir)
-			sameTree(t, name, before, tree(t, dir))
-			_, err := cbFind(t, dir)
-			var r *ceremony.RefusedError
-			if !errors.As(err, &r) || !slices.Equal(r.Reasons, []string{ceremony.ReasonBirthStopped}) || out.code == 0 ||
-				!strings.Contains(out.stderr, "keys of that stopped birth may lie on the card, and planning their deletion is not built yet") {
-				t.Errorf("%d %v %q", out.code, err, out.stderr)
+			found, err := cbFind(t, dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			env := aoClockEnv()
+			env.Now = func() time.Time { return aoClock.Add(2 * time.Hour) }
+			next, err := ceremony.MakeCompanyPlan(found, env)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, k := range next.CompanyBirth.Keys {
+				if h := k.HalfBorn; h == nil || h.X509Root == nil || h.OpenPGPPrimary == nil || h.BackupRecovery == nil {
+					t.Errorf("%s: %+v", k.Label, k.HalfBorn)
+				}
 			}
 		})
 	}

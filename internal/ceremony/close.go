@@ -36,7 +36,7 @@ import (
 // finished_at and in confirmation.at of the record.
 //
 // For a set-up of a card the closing record lists the sealed file of the stopped run, when one stands (close_setup.go). For a birth of main keys it
-// lists the files that the run left (close_birth.go).
+// lists the files that the run left (close_birth.go). For a birth of a company's root it lists both (close_company.go).
 //
 // THERE IS NO LOCK, AND THERE IS A LOOK. close judges the bundle, waits for the person at the confirmation, and then, right before it writes the closing folder, reads the
 // bundle again and holds that the attempt is still open and that the end of the history is still the one that it judged; if not it refuses with [ReasonBundleChanged] and
@@ -173,6 +173,8 @@ type closeFacts struct {
 	backup *sealedState
 	// left is what the look at roots/ and trust/ found for a birth of main keys ([standingBirth]), nil for any other plan.
 	left *birthLeft
+	// company is what the stopped run of the birth of a company's root left ([standingCompany]), nil for any other plan.
+	company *companyLeft
 	// temp is what the look at the names under a temporary name found, with the digests of the files.
 	temp tempLook
 }
@@ -209,6 +211,9 @@ func Close(ctx context.Context, in CloseIn) (*CloseDone, error) {
 		if err := backupRefusal(fsys, insp, name); err != nil {
 			return nil, err
 		}
+		if err := companyRefusal(fsys, insp, name); err != nil {
+			return nil, err
+		}
 		return nil, refused(ReasonHistory, "the history of the bundle does not hold apart from an open attempt, and close never repairs a history; run ritueel check history and read what it says")
 	}
 	st := insp.State
@@ -229,6 +234,11 @@ func Close(ctx context.Context, in CloseIn) (*CloseDone, error) {
 	}
 	if facts.plan.EncryptionKey != nil {
 		if facts.backup, err = standingBackup(fsys, insp.Report, facts.plan); err != nil {
+			return nil, err
+		}
+	}
+	if facts.plan.CompanyBirth != nil {
+		if facts.company, err = standingCompany(fsys, st, insp.Report, facts.plan); err != nil {
 			return nil, err
 		}
 	}
@@ -343,6 +353,9 @@ func Close(ctx context.Context, in CloseIn) (*CloseDone, error) {
 	if facts.left != nil {
 		done.Set = facts.left.set
 	}
+	if facts.company != nil {
+		done.Set = facts.company.left.set
+	}
 	if err != nil {
 		failure := fmt.Errorf("%s: %w", writeFailureWords(err, closing), err)
 		var fe *fsx.Error
@@ -418,6 +431,13 @@ func sameShown(fsys fsx.FS, again *history.Inspection, name string, was *closeFa
 // sameSealed looks again for the sealed file of a set-up or the backup of a make, and says that it is the one that was shown. It is true for any
 // other plan.
 func sameSealed(fsys fsx.FS, again *history.Inspection, plan *files.Plan, was *closeFacts) bool {
+	if was.company != nil {
+		if again == nil || again.State == nil || again.Report == nil || plan.CompanyBirth == nil {
+			return false
+		}
+		company, err := standingCompany(fsys, again.State, again.Report, plan)
+		return err == nil && company.same(was.company)
+	}
 	if was.backup != nil {
 		if again == nil || again.Report == nil || plan.EncryptionKey == nil {
 			return false
@@ -440,6 +460,9 @@ func sameSealed(fsys fsx.FS, again *history.Inspection, plan *files.Plan, was *c
 func (f *closeFacts) refs() []files.FileRef {
 	if f.loads() || f.answers() {
 		return []files.FileRef{}
+	}
+	if f.company != nil {
+		return f.company.refs()
 	}
 	if f.left != nil {
 		return append([]files.FileRef{}, f.left.files...)
@@ -467,6 +490,9 @@ func (f *closeFacts) looksAt(born []closeBirth) []string {
 	}
 	if f.left != nil {
 		return f.left.dirs
+	}
+	if f.company != nil {
+		return append(slices.Clone(f.company.left.dirs), files.SealedCardsDir)
 	}
 	return closeLooksAt(born)
 }
@@ -582,6 +608,9 @@ func readCloseFacts(fsys fsx.FS, name string) (*closeFacts, error) {
 // listed by the closing record ([standingSet], which is kept in f), so only a state that [standingSet] does not cover is refused here, as the refusal that it gives.
 func setStands(fsys fsx.FS, st *history.State, f *closeFacts) error {
 	const words = "the stopped run left %s standing, and closing that case is not built yet; ritueel check history says what stands"
+	if f.plan.CompanyBirth != nil {
+		return nil // whatever it left is listed by the closing record, or is refused ([standingCompany])
+	}
 	if b := f.plan.MainKeyBirth; b != nil {
 		var err error
 		f.left, err = standingBirth(fsys, st, f.plan)
@@ -705,6 +734,13 @@ func (f *closeFacts) describe(out *Console, name, attemptDigest, reason string) 
 				out.Err("the closing record holds the digest of %s as it stands: %s", j.file, j.digest)
 			}
 		}
+	}
+	if f.company != nil {
+		for _, line := range append(f.companyLines(), f.temp.words()...) {
+			out.Err("%s", line)
+		}
+		out.Err("this command did not look at any card or key directory")
+		return
 	}
 	if f.left != nil {
 		for _, line := range append(f.birthLines(), f.temp.words()...) {

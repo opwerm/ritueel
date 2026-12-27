@@ -64,6 +64,11 @@ func sealingOf(plan *files.Plan) (card string, finishes *files.FileRef, ok bool)
 // sealed/cards/ that no record lists. More than one such file is a refusal that names them, since which one the run wrote cannot be told.
 func standingSealed(fsys fsx.FS, rep *history.Report, plan *files.Plan) (*sealedState, error) {
 	cardName, finishes, _ := sealingOf(plan)
+	return standingSealedCard(fsys, rep, cardName, finishes)
+}
+
+// standingSealedCard is [standingSealed] for one card of a run.
+func standingSealedCard(fsys fsx.FS, rep *history.Report, cardName string, finishes *files.FileRef) (*sealedState, error) {
 	out := &sealedState{}
 	read := func(path string) ([]byte, error) {
 		b, err := fsx.ReadFile(fsys, path)

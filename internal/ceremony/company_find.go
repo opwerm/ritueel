@@ -59,7 +59,7 @@ type dueCompany struct {
 // companyPast is what the closed births of a company left in its bundle.
 type companyPast struct {
 	labels, sets []string
-	// halfBorn are the keys that closed births may have left on the cards. Nothing reads them yet, so it is empty.
+	// halfBorn are the keys that closed births may have left on the cards.
 	halfBorn []personalstate.HalfBornSlot
 }
 
@@ -256,11 +256,9 @@ func readCompanyPast(fsys fsx.FS, st *history.State) (companyPast, error) {
 		if plan.CompanyBirth == nil {
 			return past, other
 		}
-		left, err := companyLeftBy(fsys, rec.Closes)
-		if err != nil {
+		if past.halfBorn, err = companyLeftBy(fsys, rec, plan.CompanyBirth, past.halfBorn); err != nil {
 			return past, err
 		}
-		past.halfBorn = append(past.halfBorn, left...)
 		for _, k := range plan.CompanyBirth.Keys {
 			past.labels = append(past.labels, k.Label)
 		}
@@ -280,28 +278,13 @@ func readCompanyPast(fsys fsx.FS, st *history.State) (companyPast, error) {
 	return past, nil
 }
 
-// companyLeftBy are the keys that a closed birth may have left on the cards. Reading them is not built, so a birth
-// whose journal holds a line is refused. A test gives them, to run the delete.
-var companyLeftBy = func(fsys fsx.FS, closes *files.Closes) ([]personalstate.HalfBornSlot, error) {
-	return nil, refuseJournalledBirth(fsys, closes)
-}
-
-// refuseJournalledBirth refuses a closed birth whose journal of births holds anything, a line that was cut too: a key may lie on a card, and
-// nothing plans its delete yet. A journal that was not there at the close holds no line.
-func refuseJournalledBirth(fsys fsx.FS, closes *files.Closes) error {
-	name := "history/" + closes.Ceremony + "/" + files.BirthsFile
-	lines, partial, err := fsx.ReadJournal(fsys, name)
-	if errors.Is(err, fs.ErrNotExist) && (closes.BirthsSHA256 == "" || closes.BirthsSHA256 == files.JournalAbsent) {
-		return nil
-	}
+// companyLeftBy adds to the list the keys that one closed birth may have left on the cards: rec is its closing record and birth its plan.
+func companyLeftBy(fsys fsx.FS, rec *files.Record, birth *files.CompanyBirthPlan, list []personalstate.HalfBornSlot) ([]personalstate.HalfBornSlot, error) {
+	left, err := personalstate.CompanyHalfBorn(fsys, rec, birth, list)
 	if err != nil {
-		return fmt.Errorf("%s cannot be read, and nothing was written: %w", jsonset.EscapeExact(name), err)
+		return nil, factsError(err)
 	}
-	if len(lines) > 0 || len(partial) > 0 {
-		return refused(ReasonBirthStopped, "the journal of births of the stopped birth history/%s has a line: keys of that stopped birth may lie on the card, "+
-			"and planning their deletion is not built yet", jsonset.EscapeExact(closes.Ceremony))
-	}
-	return nil
+	return left, nil
 }
 
 // checkCompanyFolders refuses a birth whose folders hold a file that it may not stand beside: roots/<label>/ of a new key, a folder under roots/

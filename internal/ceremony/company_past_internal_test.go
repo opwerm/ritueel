@@ -124,13 +124,14 @@ func TestCompanyPastRefusesAClosedAttemptOfAnotherKind(t *testing.T) {
 
 // A journal of births that the closing record names and that is gone is not read as empty.
 func TestCompanyJournalThatIsGoneIsRefused(t *testing.T) {
-	closes := &files.Closes{Ceremony: "x", BirthsSHA256: files.Digest(nil)}
-	if err := refuseJournalledBirth(cpFS(t, nil), closes); err == nil {
+	rec := &files.Record{Closes: &files.Closes{Ceremony: "x", BirthsSHA256: files.Digest(nil)}}
+	birth := &files.CompanyBirthPlan{}
+	if _, err := companyLeftBy(cpFS(t, nil), rec, birth, nil); err == nil {
 		t.Error("a journal that is gone")
 	}
-	closes.BirthsSHA256 = files.JournalAbsent
-	if err := refuseJournalledBirth(cpFS(t, nil), closes); err != nil {
-		t.Errorf("a journal that never was: %v", err)
+	rec.Closes.BirthsSHA256 = files.JournalAbsent
+	if list, err := companyLeftBy(cpFS(t, nil), rec, birth, nil); err != nil || len(list) != 0 {
+		t.Errorf("a journal that never was: %v %v", list, err)
 	}
 }
 

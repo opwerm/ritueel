@@ -138,6 +138,26 @@ func (r CompanySlotRules) same(o CompanySlotRules) bool {
 	return r.BackupRecovery == nil || *r.BackupRecovery == *o.BackupRecovery
 }
 
+// RootFile reports whether the run of the birth writes a file at the path under roots/.
+func (b *CompanyBirthPlan) RootFile(path string) bool {
+	return slices.ContainsFunc(b.Keys, func(k CompanyKeyPlan) bool {
+		name, ok := strings.CutPrefix(path, "roots/"+k.Label+"/")
+		if !ok {
+			return false
+		}
+		if k.Slots.BackupRecovery != "" && (path == companyRecovery(k.Label) || name == "attestation/slot-"+k.Slots.BackupRecovery+".pem") {
+			return true
+		}
+		return name == RootJSONFile || name == "attestation/card.pem" || name == "attestation/result.json" ||
+			name == "attestation/slot-"+k.Slots.X509Root+".pem" || name == "attestation/slot-"+k.Slots.OpenPGPPrimary+".pem"
+	})
+}
+
+// SetFile reports whether the run of the birth writes a file of the name in its trust set.
+func (b *CompanyBirthPlan) SetFile(name string) bool {
+	return name == "root-list.json" || name == "root-list.jws" || name == "ca-bundle.pem" || name == "keyring.gpg"
+}
+
 // CompanyHalfBorn are the half-born keys of one row, by the purpose of the slot.
 type CompanyHalfBorn struct {
 	X509Root       *HalfBornKey `json:"x509_root,omitempty"`

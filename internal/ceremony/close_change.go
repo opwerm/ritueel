@@ -244,6 +244,9 @@ func (f *closeFacts) cardWords() []string {
 // wayOn says how to go on after the close of this ceremony; see [wayOn]. After the close of a change the way on is to apply again with the key directory
 // that the key is in, since a change writes nothing there.
 func (f *closeFacts) wayOn(way *closeWay) []string {
+	if f.company != nil {
+		return f.companyWayOn()
+	}
 	if f.left != nil {
 		return birthWayOn(slices.ContainsFunc(f.left.files, func(a files.FileRef) bool { return strings.HasPrefix(a.Path, "roots/") }), len(f.plan.MainKeyBirth.Keys))
 	}

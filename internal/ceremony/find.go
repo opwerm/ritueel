@@ -216,11 +216,14 @@ func Find(ctx context.Context, in FindInput) (*Found, error) {
 			return nil, pf.dayErr
 		}
 	} else {
+		if len(settings.RootKeys()) > 0 {
+			if err := refuseWhileOpenCompany(st); err != nil {
+				return nil, err
+			}
+			return findCompanyBirth(in.FS, settings, rf, pf.cards, st)
+		}
 		if err := refuseWhileOpen(st); err != nil {
 			return nil, err
-		}
-		if len(settings.RootKeys()) > 0 {
-			return findCompanyBirth(in.FS, settings, rf, pf.cards, st)
 		}
 		if err := refuseCompanyNotFirst(in.FS, st); err != nil {
 			return nil, err
