@@ -292,6 +292,10 @@ func Run(ctx context.Context, in RunIn) (*Done, error) {
 	if in.RevokeCard.Card != "" {
 		return r.runCardRevocation()
 	}
+	// before anything of the bundle is read: a renewal is planned and not run yet
+	if in.Plan.Renews() {
+		return nil, RenewalRunRefusal()
+	}
 	kind := kindOfPlan(in.Plan)
 	if (kind == kindChange || kind == kindSetup || kind == kindLoad) && ctx != nil && in.Writer != nil && in.Writer.FS != nil {
 		if err := refusePublishedRun(in.Plan); err != nil {

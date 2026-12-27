@@ -189,6 +189,14 @@ func runIn(ctx context.Context, c *Call, dir string, saved bool) (*Result, error
 	} else if found, err = ceremony.Find(ctx, ceremony.FindInput{FS: w.FS, Now: c.Env.Now}); err != nil {
 		return nil, applyError(err)
 	}
+	// A renewal is planned and not run yet: refused before anything is written, asked or opened.
+	switch {
+	case saved && in.Plan.Renews():
+		return nil, applyError(ceremony.RenewalRunRefusal())
+	case !saved && found.RenewalDue() && found.Nothing() && !found.BearsMainKeys():
+		sayNotes(ceremony.NewConsole(c.Env.Stderr, c.Env.Stdout), found)
+		return nil, applyError(found.RenewalStop())
+	}
 	// A company's birth on root cards: first the requests for card secrets are written.
 	if asks := found.CardSecretsAsks(); len(asks) > 0 {
 		if err := ceremony.WriteCardSecretsRequests(w, asks); err != nil {
@@ -647,7 +655,21 @@ func planOnlyIn(ctx context.Context, c *Call, dir string) (*Result, error) {
 	}()
 	found, err := ceremony.Find(ctx, ceremony.FindInput{FS: w.FS, Now: c.Env.Now})
 	if err != nil {
-		return nil, applyError(err)
+		// an encryption key that has ended is what apply refuses, and what a renewal gives a later end
+		shown, again := ceremony.Find(ctx, ceremony.FindInput{FS: w.FS, Now: c.Env.Now, ShowRenewal: true})
+		if again != nil || !shown.ShowsRenewal() || !shown.Nothing() {
+			return nil, applyError(err)
+		}
+		found = shown
+	}
+	// A renewal is shown when it is all there is: with another change the plan is that change, as apply runs it.
+	if found.ShowsRenewal() && found.Nothing() && !c.FlagSet(flagImport) {
+		res, err := renewalPlanOnly(c, w, found)
+		released = true
+		if cerr := w.Close(); cerr != nil && err == nil {
+			err = fmt.Errorf("the bundle folder could not be released: %w", cerr)
+		}
+		return res, err
 	}
 	if asks := found.CardSecretsAsks(); len(asks) > 0 {
 		return &Result{ExitCode: ExitOK, Text: cardSecretsText(asks, false)}, nil // --plan-only writes nothing here
@@ -715,7 +737,7 @@ func planOnlyIn(ctx context.Context, c *Call, dir string) (*Result, error) {
 	if err != nil {
 		return nil, applyError(err)
 	}
-	err = writePlan(w, plan, found)
+	err = writePlan(w, plan, found.Wanted)
 	released = true
 	if cerr := w.Close(); cerr != nil && err == nil {
 		err = fmt.Errorf("the bundle folder could not be released: %w", cerr)
@@ -723,6 +745,28 @@ func planOnlyIn(ctx context.Context, c *Call, dir string) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
+	return showPlan(console, plan, found)
+}
+
+// renewalPlanOnly is apply --plan-only of a bundle whose only due change is a renewal.
+func renewalPlanOnly(c *Call, w *fsx.Writer, found *ceremony.Found) (*Result, error) {
+	stdout := c.Env.Stdout
+	if c.Global.Output == OutputJSON {
+		stdout = io.Discard
+	}
+	console := ceremony.NewConsole(c.Env.Stderr, stdout)
+	plan, err := ceremony.MakeRenewalPlan(found, ceremony.Env{Now: c.Env.Now, In: c.Env.Stdin, Out: console})
+	if err != nil {
+		return nil, applyError(err)
+	}
+	if err := writePlan(w, plan, found.RenewalWanted()); err != nil {
+		return nil, err
+	}
+	return showPlan(console, plan, found)
+}
+
+// showPlan prints a plan that was written, and returns the result of apply --plan-only.
+func showPlan(console *ceremony.Console, plan *ceremony.PlanOut, found *ceremony.Found) (*Result, error) {
 	path := historyDir + "/" + plan.Name + "/" + files.PlanFile
 	for _, line := range plan.Words() {
 		console.Err("%s", line)
@@ -762,12 +806,12 @@ func makeAdoptionPlan(found *ceremony.Found, path, bundleDir string, env ceremon
 // writePlan writes the plan folder with ceremony.Folder.WritePlan, the only writer of this command,
 // into the folder that w holds; the caller releases w. A name that is taken, which is a plan made in
 // the same second, is a failure that says so, and the folder that exists is untouched.
-func writePlan(w *fsx.Writer, plan *ceremony.PlanOut, found *ceremony.Found) error {
+func writePlan(w *fsx.Writer, plan *ceremony.PlanOut, used []wanted.File) error {
 	folder, err := ceremony.NewFolder(w, plan.Name)
 	if err != nil {
 		return err
 	}
-	if err := folder.WritePlan(plan.JSON, found.Wanted); err != nil {
+	if err := folder.WritePlan(plan.JSON, used); err != nil {
 		if errors.Is(err, fs.ErrExist) {
 			return fmt.Errorf("a plan was made in the same second, and the folder history/%s exists already; run apply --plan-only again a second later; nothing was written: %w", jsonset.EscapeExact(plan.Name), err)
 		}

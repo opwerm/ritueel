@@ -323,7 +323,7 @@ The request has the name of its delegation, and nothing else joins the two. The 
 
 `ritueel apply --plan-only` makes the plan, `ritueel apply --key-dir DIR` makes it and runs it, and `ritueel apply PLAN --key-dir DIR` runs a saved plan. One ceremony adds the subkeys of every request that is ready. The plan shows the fingerprint of each subkey, to compare with what its maker shows. It names the trust set that it follows, the digest of the exact bytes of each signature, and what it leaves out:
 
-- a delegation that has no request and no `touch`, or whose subkey an earlier ceremony bound: its renewal and its replacement are not built;
+- a delegation that has no request and no `touch`, or whose subkey an earlier ceremony bound: the run of its renewal and its replacement are not built ([what a renewal is due](/reference/ceremony-record/#what-a-renewal-is-due));
 - a request that has no delegation of its name, or that an earlier ceremony answered;
 - the encryption key, which is [made after the subkeys](#the-encryption-key), and a change of the key itself.
 
@@ -372,7 +372,7 @@ A make is due when there is no current key, or `encryption_generation` in the ro
 
 The run asks for the passphrase of the key file, and then for **a passphrase of its own** for the backup, twice. That passphrase may not be the one of your key file. The run makes the key, binds it with the primary and writes [the backup](/reference/bundle/#the-backup-of-an-encryption-key). It opens the backup with the passphrase before anything public is written. No recovery key is printed on paper, so write the passphrase down apart from the bundle.
 
-The new subkey ends about 13 months after the run. **Renewal is not built.** After the end nobody can encrypt to the key, and no card is loaded with it (`key-expired`). Raise `encryption_generation` to make a new one.
+The new subkey ends about 13 months after the run. **A renewal is planned and cannot be run yet** ([what a renewal is due](/reference/ceremony-record/#what-a-renewal-is-due)). After the end nobody can encrypt to the key, and no card is loaded with it (`key-expired`). Raise `encryption_generation` to make a new one.
 
 | Exit code | Reason | When |
 |---|---|---|

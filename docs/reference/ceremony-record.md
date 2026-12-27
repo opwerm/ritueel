@@ -275,7 +275,7 @@ With recovery keys, the run makes the ML-KEM half of each pair before the attemp
 
 ## A renewal
 
-A renewal signs what stands again, over the same key, with a later end ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rules 18 and 19). **No command makes a renewal yet.** `apply` finds none, and `apply` and `close` refuse a plan of a renewal. `check history` judges a renewal of a person's bundle ([what it holds](#what-check-history-holds-of-a-renewal)). A renewal of a company's root is not judged: it is `record-invalid`, and so no later ceremony runs on that bundle with a version that cannot judge it.
+A renewal signs what stands again, over the same key, with a later end ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rules 18 and 19). **A renewal is planned and not run.** For a person's published key on a root card, `apply --plan-only` finds a due renewal and writes its plan ([what is due](#what-a-renewal-is-due)); `apply` and `close` do not run or close such a plan. `check history` judges a renewal of a person's bundle ([what it holds](#what-check-history-holds-of-a-renewal)). A renewal of a company's root is not judged: it is `record-invalid`, and so no later ceremony runs on that bundle with a version that cannot judge it.
 
 A renewal has one change word, `renew`, in `applies` and in `applied`, and no other change. Each object stands once, and is one of these:
 
@@ -294,6 +294,12 @@ The plan has `root`, `last_record_sha256`, `trust_sequence` and the member `rene
 - `writes` names the files a run writes, not empty, none twice.
 
 The plan has no `births`, and no member of another kind of ceremony.
+
+### What a renewal is due
+
+This is for a person's bundle whose published key is on a root card. A renewal is due from 4 months before the end of a binding of a live subkey that signs, authenticates or encrypts, or of the certification of the standby ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rule 18). When one is due, what ends within 6 months is renewed in the same ceremony. A renewed binding or certification ends 13 months after the ceremony. The published key is extended, to 3 years after the ceremony, in the same plan when a new binding would end after it or when it has ended. An end that has passed is renewed too: the new signature makes the subkey valid again.
+
+A binding is left out, with a reason in `leaves_out`, when no record says for which delegation it was bound (`subkey-not-recorded`), when its card was lost (`lost-card`), or when the wanted files ask for it no more (`delegation-not-wanted`, `encryption-not-wanted`). A standby whose own key has ended is not certified again (`standby-ended`). No new request is needed. A renewal is a ceremony of its own: a missing standby and a takeover go before it, and it goes before a new subkey. This version cannot run a renewal, so it holds nothing up: `apply` and `apply --plan-only` do the other changes as before, and `apply --plan-only` shows the renewal when there is no other change. With nothing else to do, `apply` stops with `renewal-run-not-supported` before it writes or asks anything.
 
 The record has `trust_sequence`, at least 2, and no `births_sha256`, `revocations` or `overlap_until`. It has [`requests`](/reference/ceremony-record/#the-requests) only for an outside requester: at most one for each `delegations/<name>` of `applied`, in the same order. The member `delegation` of a request names that delegation when the stem is another, as it is for a second request for one delegation: nothing under `requests/` is overwritten.
 

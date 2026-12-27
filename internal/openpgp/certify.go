@@ -144,7 +144,7 @@ func certPartiesOf(issuer, target *ForeignKey, stored bool) (iss, tgt certParty,
 }
 
 // checkCertificationTime holds the creation time of a certification to the life of both keys.
-func checkCertificationTime(iss, tgt *certParty, t time.Time) error {
+func checkCertificationTime(iss, tgt *certParty, t, issuerEnd time.Time) error {
 	if err := checkTime("the ceremony time", t); err != nil {
 		return err
 	}
@@ -156,7 +156,11 @@ func checkCertificationTime(iss, tgt *certParty, t time.Time) error {
 			return fail(ErrParams, "the ceremony time is before the creation time of the %s", p.name)
 		}
 		// a zero end is a key that never ends
-		if end := p.s.expiry().earliest; !end.IsZero() && !t.Before(end) {
+		end := p.s.expiry().earliest
+		if p.s == &iss.snap && !issuerEnd.IsZero() {
+			end = issuerEnd
+		}
+		if !end.IsZero() && !t.Before(end) {
 			return fail(ErrParams, "the %s has ended at the ceremony time", p.name)
 		}
 	}
@@ -247,11 +251,41 @@ func (p *CertificationPlan) Certifications() []PlannedCertification {
 // when the key ends, or have a signature expiration time. The readers make neither of these last two checks, on the
 // keys or on the user ID: a certification that was made stays readable. It returns no plan with an error.
 func PlanCertification(issuer, target *ForeignKey, p CertificationParams) (*CertificationPlan, error) {
+	return planCertification(issuer, target, p, time.Time{})
+}
+
+// PlanRenewedCertification is [PlanCertification] in a ceremony that first extends the issuer to the end issuerEnd: the
+// issuer may have ended at the ceremony time, and it has not ended when the certifications are signed. A zero issuerEnd
+// is no extension.
+func PlanRenewedCertification(issuer, target *ForeignKey, p CertificationParams, issuerEnd time.Time) (*CertificationPlan, error) {
+	return planCertification(issuer, target, p, issuerEnd)
+}
+
+// Fits refuses, with an [ErrAdoptionLimit], certifications that the certificate of the target or the file of
+// certifications, as they are, have no room for. Nothing needs to be signed to know it.
+func (p *CertificationPlan) Fits(cert, file []byte) error {
+	if p == nil {
+		return fail(ErrParams, "there is no plan")
+	}
+	added := 0
+	for _, s := range p.steps {
+		added += sigPacketBound(s.spec, p.iss.snap.body[5])
+	}
+	switch {
+	case len(cert)+added > MaxForeignKeyBytes:
+		return fail(ErrAdoptionLimit, "the certificate would be longer than MaxForeignKeyBytes (%d bytes)", MaxForeignKeyBytes)
+	case len(file)+added > maxCertificationFile:
+		return fail(ErrAdoptionLimit, "the file of certifications would be longer than %d bytes", maxCertificationFile)
+	}
+	return nil
+}
+
+func planCertification(issuer, target *ForeignKey, p CertificationParams, issuerEnd time.Time) (*CertificationPlan, error) {
 	iss, tgt, err := certParties(issuer, target)
 	if err != nil {
 		return nil, err
 	}
-	if err := checkCertificationTime(&iss, &tgt, p.CeremonyTime); err != nil {
+	if err := checkCertificationTime(&iss, &tgt, p.CeremonyTime, issuerEnd); err != nil {
 		return nil, err
 	}
 	if err := checkCertificationSources(&iss, &tgt); err != nil {
