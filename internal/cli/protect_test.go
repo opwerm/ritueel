@@ -77,6 +77,18 @@ func guarded(t testing.TB, env Env) (Env, *protection) {
 			return open(ctx, serial, row)
 		}
 	}
+	if open := env.CompanyBirthOpener; open != nil {
+		env.CompanyBirthOpener = func(ctx context.Context, serial uint32, row int, purpose string) (ceremony.CompanyBirthCard, error) {
+			p.before("a root card was opened")
+			return open(ctx, serial, row, purpose)
+		}
+	}
+	if open := env.CompanyKeyOpener; open != nil {
+		env.CompanyKeyOpener = func(ctx context.Context, serial uint32, row int, purpose string) (ceremony.MainKeySignCard, error) {
+			p.before("a root card was opened")
+			return open(ctx, serial, row, purpose)
+		}
+	}
 	if open := env.MainKeySignOpener; open != nil {
 		env.MainKeySignOpener = func(ctx context.Context, serial uint32, row int) (ceremony.MainKeySignCard, error) {
 			p.before("a root card was opened")

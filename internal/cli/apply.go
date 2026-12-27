@@ -48,6 +48,8 @@ const nothingToApply = "nothing to apply\n"
 // make a key opens the card (--card-port names its USB port when several are connected), reads its Admin PIN from its sealed file and asks for its
 // user PIN at a terminal. The make of an encryption key opens the key file, asks for the passphrase of the backup at a terminal and opens no card.
 // The load of an encryption key opens a card and the backup, with no key directory, and asks for the passphrases at a terminal.
+// With the switch of the keys born on root cards on, the birth of a company's root is run at a terminal with --revocation-dir and no
+// other flag of those above but --confirm: see [companyRunIn].
 var applySpec = spec{
 	name:      "apply",
 	usage:     "make the plan of the first apply of a test root, of the adoption of a person's own key, of the subkeys that a later ceremony binds under it, of the set-up of a card, or of the making of an encryption key or its load onto a card, and stop, or run it (PLAN is a saved plan); a run that uses a card or a backup asks for its secrets at a terminal",
@@ -193,14 +195,16 @@ func runIn(ctx context.Context, c *Call, dir string, saved bool) (*Result, error
 	} else if found, err = ceremony.Find(ctx, ceremony.FindInput{FS: w.FS, Now: c.Env.Now}); err != nil {
 		return nil, applyError(err)
 	}
-	// A company's birth on root cards: the requests for card secrets are written; the birth is not run yet, so it is refused before anything is asked.
+	// A company's birth on root cards: first the requests for card secrets are written.
 	if asks := found.CardSecretsAsks(); len(asks) > 0 {
 		if err := ceremony.WriteCardSecretsRequests(w, asks); err != nil {
 			return nil, err
 		}
 		return &Result{ExitCode: ExitOK, Text: cardSecretsText(asks, true)}, nil
 	}
-	if (saved && in.Plan.BearsCompanyBirth()) || (!saved && found.BearsCompanyBirth()) {
+	company := (saved && in.Plan.BearsCompanyBirth()) || (!saved && found.BearsCompanyBirth())
+	// With the switch of the keys born on root cards off, a birth is refused before anything is asked.
+	if company && !wanted.CardBornKeys() {
 		return nil, applyError(ceremony.RefuseCompanyBirth(ctx, w.FS, env, in.Plan))
 	}
 	bears := (saved && in.Plan.BearsMainKeys()) || (!saved && found.BearsMainKeys())
@@ -208,7 +212,8 @@ func runIn(ctx context.Context, c *Call, dir string, saved bool) (*Result, error
 	if bears && !wanted.CardBornKeys() {
 		return nil, applyError(ceremony.RefuseMainKeys(ctx, w.FS, env, in.Plan))
 	}
-	if !bears && c.FlagSet(flagCardPort) && c.FlagString(flagCardPort) == "" {
+	// a company's birth judges its flags itself: [companyRunIn]
+	if !bears && !company && c.FlagSet(flagCardPort) && c.FlagString(flagCardPort) == "" {
 		return nil, UsageError{Msg: emptyCardPort}
 	}
 	adopts := (saved && in.Plan.Adopts()) || (!saved && found.Adopts())
@@ -224,23 +229,34 @@ func runIn(ctx context.Context, c *Call, dir string, saved bool) (*Result, error
 	// The published key is on a root card: no plan that it signs opens a key file.
 	onCard := (saved && in.Plan.SignsOnRootCard()) || (!saved && found.UnderPublished())
 	// whether a birth reads a key file only its plan says: [birthRunIn] judges that
-	if !setsUp && !loads && !adoptsCard && !answers && !onCard && !bears && noKeyDir {
+	// a company whose root is made has nothing to apply, and that needs no folder
+	if !setsUp && !loads && !adoptsCard && !answers && !onCard && !bears && !company && !found.CompanyRootMade() && noKeyDir {
 		return nil, UsageError{Msg: needsKeyDir}
 	}
-	if !makes && !setsUp && !loads && !adoptsCard && !bears && c.FlagSet(flagCardPort) {
+	if !makes && !setsUp && !loads && !adoptsCard && !bears && !company && c.FlagSet(flagCardPort) {
 		return nil, UsageError{Msg: "--card-port names the port of a card that makes a key, and this apply makes no key on a card: leave the flag out"}
 	}
-	if !bears && wanted.CardBornKeys() && c.FlagSet(flagRevocationDir) {
+	if !bears && !company && wanted.CardBornKeys() && c.FlagSet(flagRevocationDir) {
 		return nil, UsageError{Msg: notABirthRevoke}
 	}
 	// Every run from here on can ask for a passphrase or a PIN, open a card or read an exported key: protect first.
 	// The one that does not is a run that finds nothing to apply.
-	if saved || !found.Nothing() || bears || answers || adoptsCard || loads || setsUp || adopts {
+	if saved || !found.Nothing() || bears || company || answers || adoptsCard || loads || setsUp || adopts {
 		if ctx, err = c.protect(ctx); err != nil {
 			return nil, err
 		}
 	}
 	switch {
+	case company:
+		if !saved {
+			if in.Plan, err = ceremony.MakeCompanyPlan(found, env); err != nil {
+				return nil, applyError(err)
+			}
+			in.Wanted = found.Wanted
+		}
+		if err := companyRunIn(c, &in, in.Plan.CompanyBirth); err != nil {
+			return nil, err
+		}
 	case bears:
 		plan := in.Plan
 		if !saved {
@@ -656,7 +672,11 @@ func planOnlyIn(ctx context.Context, c *Call, dir string) (*Result, error) {
 	case found.Nothing():
 		return &Result{ExitCode: ExitOK, Text: nothingWithNotes(found)}, nil
 	}
-	if c.FlagSet(flagKeyDir) && !found.SetsUp() && !found.LoadsCard() && !found.AdoptsCard() && !found.AnswersCardSecrets() && !found.UnderPublished() {
+	// the plan of a company's birth is refused a key directory as its run is
+	if c.FlagSet(flagKeyDir) && found.BearsCompanyBirth() && wanted.CardBornKeys() {
+		return nil, UsageError{Msg: companyKeyDir}
+	}
+	if c.FlagSet(flagKeyDir) && !found.BearsCompanyBirth() && !found.SetsUp() && !found.LoadsCard() && !found.AdoptsCard() && !found.AnswersCardSecrets() && !found.UnderPublished() {
 		// The key directory is judged against the path text of the bundle, not the opened folder; holding it to the folder by identity comes with the part that makes keys.
 		check := ceremony.CheckKeyDir
 		switch {

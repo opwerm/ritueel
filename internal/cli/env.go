@@ -49,6 +49,12 @@ type Env struct {
 	// driver on the USB devices of the machine, which refuses a test binary.
 	MainKeyBirthOpener MainKeyBirthOpener
 	MainKeySignOpener  MainKeySignOpener
+	// CompanyBirthOpener and CompanyKeyOpener open a root card of a company's birth, for the key of one purpose and for its signatures. A test
+	// sets its own; nil is the driver on the USB devices of the machine, which refuses a test binary.
+	CompanyBirthOpener CompanyBirthOpener
+	CompanyKeyOpener   CompanyKeyOpener
+	// Term is the value of TERM. A company's birth shows its papers on the alternate screen, and an empty value has none.
+	Term string
 	// RootSignOpener opens the root card of the published key for the signatures of a later ceremony. A test sets its own; nil is the driver on
 	// the USB devices of the machine, which refuses a test binary.
 	RootSignOpener RootSignOpener
