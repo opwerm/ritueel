@@ -348,7 +348,8 @@ func (d *companyPlanDoc) checkWanted() error {
 	return nil
 }
 
-// checkCompanyLeftBehind judges left_behind: keys of closed births on cards that the plan does not use, each once.
+// checkCompanyLeftBehind judges left_behind: keys of closed births on cards that the plan does not use, or in slots
+// of another row than the plan takes on a card, each once.
 func checkCompanyLeftBehind(b *files.CompanyBirthPlan) error {
 	label := func(s string) bool { return len(s) == 1 && s[0] >= 'A' && s[0] <= 'Z' }
 	for i, l := range b.LeftBehind {
@@ -356,7 +357,9 @@ func checkCompanyLeftBehind(b *files.CompanyBirthPlan) error {
 		if !label(l.Label) || fsx.CheckName(l.Ceremony) != nil || wanted.ValidName(l.Card) != nil ||
 			l.Serial == "" || wanted.SerialKey(l.Serial) != l.Serial || len(l.Slot) != 2 || strings.Trim(l.Slot, "0123456789abcdef") != "" ||
 			l.PublicKeySHA256 != "" && !hexDigest(l.PublicKeySHA256) || slices.ContainsFunc(b.LeftBehind[:i], same) ||
-			slices.ContainsFunc(b.Keys, func(k files.CompanyKeyPlan) bool { return k.Serial == l.Serial }) {
+			slices.ContainsFunc(b.Keys, func(k files.CompanyKeyPlan) bool {
+				return k.Serial == l.Serial && slices.Contains(files.RootCardSlots(k.Row), l.Slot)
+			}) {
 			return fmt.Errorf("company_birth.left_behind[%d]", i+1)
 		}
 	}

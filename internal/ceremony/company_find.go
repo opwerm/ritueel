@@ -423,16 +423,20 @@ func askCardSecrets(fsys fsx.FS, c *wanted.Card) (CardSecretsAsk, []byte, error)
 
 // planCompanyHalfBorn adds to each key of the plan the delete of the keys that closed births may have left in the slots of its row. A key on a card
 // that the plan does not use is listed as left behind. Another slot of a card that the plan uses is a refusal: no step of the plan could empty it.
+// Only where nothing shows that a key was ever in such a slot, it is listed as left behind too.
 func planCompanyHalfBorn(b *files.CompanyBirthPlan, left []personalstate.HalfBornSlot) error {
 	for _, h := range left {
 		i := slices.IndexFunc(b.Keys, func(k files.CompanyKeyPlan) bool { return k.Serial == h.Serial })
-		if i < 0 {
+		var slots []string
+		if i >= 0 {
+			slots = files.RootCardSlots(b.Keys[i].Row)
+		}
+		if i < 0 || h.NoEvidence && !slices.Contains(slots, h.Slot) {
 			b.LeftBehind = append(b.LeftBehind, files.LeftBehindKey{Ceremony: h.Ceremony, Label: h.Label, Card: h.Card,
 				Serial: h.Serial, Slot: h.Slot, PublicKeySHA256: h.PublicKeySHA256})
 			continue
 		}
 		k := &b.Keys[i]
-		slots := files.RootCardSlots(k.Row)
 		if k.HalfBorn == nil {
 			k.HalfBorn = &files.CompanyHalfBorn{}
 		}
