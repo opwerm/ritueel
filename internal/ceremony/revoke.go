@@ -31,8 +31,7 @@ import (
 // stands with other bytes, as after a stop of a run with another reason, is refused: the person removes the folder. What
 // a cut write leaves under a temporary name beside the set is a notice of the history check, and stays.
 //
-// The revocation file is bytes that the caller read. Neither its packet nor its name is printed or recorded. All of it
-// is here.
+// The revocation file is bytes that the caller read. Neither its packet nor its name is printed or recorded.
 
 // The reason codes of a refusal of revoke, beside [ReasonHistory], [ReasonAttemptOpen], [ReasonKeyRevoked],
 // [ReasonNotPersonal], [ReasonSetStands] and [ReasonBundleChanged].

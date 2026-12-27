@@ -52,7 +52,7 @@ const nothingToApply = "nothing to apply\n"
 // other flag of those above but --confirm: see [companyRunIn].
 var applySpec = spec{
 	name:      "apply",
-	usage:     "make the plan of the first apply of a test root, of the adoption of a person's own key, of the subkeys that a later ceremony binds under it, of the set-up of a card, or of the making of an encryption key or its load onto a card, and stop, or run it (PLAN is a saved plan); a run that uses a card or a backup asks for its secrets at a terminal",
+	usage:     "make the plan of the first apply of a test root, of the adoption of a person's own key, of the subkeys that a later ceremony binds under it, of the set-up of a card, of the making of an encryption key or its load onto a card, of the adoption of a root card, or of the making of main keys or a company's root on root cards, and stop, or run it (PLAN is a saved plan); a run that uses a card or a backup asks for its secrets at a terminal",
 	argsUsage: "--plan-only [--import FILE] [--key-dir DIR] | [--key-dir DIR] [--import FILE] [--confirm DIGEST] [--passphrase-fd N] [--card-port PORT] [--revocation-dir DIR] [PLAN]",
 	flags:     applyFlags,
 	run:       runApply,

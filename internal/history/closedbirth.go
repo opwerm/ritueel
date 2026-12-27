@@ -12,6 +12,7 @@ import (
 // its files one by one, so the set can be a part of one. The closing record lists the files that stand, and each is
 // held to its digest and to the names that the plan of the birth writes. The set is not judged as a set of the key: it
 // is not trust, and no ceremony follows it.
+
 // closedBirthSet judges the listed set name when the one closing record that lists it closed a birth. It is false for
 // every other set, also for one that a completed record lists too: that one is judged as every set is.
 func (ck *checker) closedBirthSet(name string) (bool, error) {
