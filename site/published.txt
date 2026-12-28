@@ -27,6 +27,7 @@ logins.md
 guides/openpgp-sign-git.md
 guides/openpgp-sign-releases.md
 guides/openpgp-ssh-authentication.md
+guides/make-a-recovery-pair.md
 
 # Understand. The longer explanations stay in the repository.
 learn/what-is-a-root.mdx

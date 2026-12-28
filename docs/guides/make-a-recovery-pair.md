@@ -1,13 +1,8 @@
----
-title: Make a recovery pair for backups
-description: Make the pair of keys that opens your backups when every daily key is lost, keep its file and its passphrase apart, and check the copy that you keep.
-sidebar:
-  order: 9.7
----
+# Make a recovery pair for backups
 
 At the end, you have a pair of keys to which your backups can be closed, a passphrase on paper and one closed file in your password manager. This guide is for a person who needs the pair before the company's root exists. The pair is made in software, on your own computer. What it is: [the file of a recovery pair in software](../reference/recovery-software.md).
 
-`ritueel new recovery-pair` is new: it is in the repository and not yet in a release. It was tested with test values and not in real use. ritueel does not close backups: another program does that with the public file.
+You need ritueel 0.2.0 or later. The command was tested with test values and not in real use. ritueel does not close backups: another program does that with the public file.
 
 **Know this too.** Only the passphrase protects the closed file. Whoever has the file can try passphrases for as long as they like. The [company's birth](company-root-on-two-cards.md) can take this pair over later: then keep the label with your notes, because `ritueel.yaml` of the company names it. Without that, the birth makes a pair of its own.
 
