@@ -229,6 +229,8 @@ type certStep struct {
 type CertificationPlan struct {
 	steps    []certStep
 	iss, tgt certParty
+	// issuerEnd is the end that the issuer gets before it signs, as [PlanRenewedCertification] took it; zero without one.
+	issuerEnd time.Time
 }
 
 // Certifications are the planned certifications, in the order of the parameters. It is a copy.
@@ -298,7 +300,7 @@ func planCertification(issuer, target *ForeignKey, p CertificationParams, issuer
 	if len(p.UserIDs) == 0 || len(p.UserIDs) > MaxForeignUserIDs {
 		return nil, fail(ErrParams, "1 to %d user IDs are certified, not %d", MaxForeignUserIDs, len(p.UserIDs))
 	}
-	plan := &CertificationPlan{iss: iss, tgt: tgt}
+	plan := &CertificationPlan{iss: iss, tgt: tgt, issuerEnd: issuerEnd}
 	for i, text := range p.UserIDs {
 		if !liveUserID(&tgt.snap, text) {
 			return nil, fail(ErrParams, "UserIDs[%d] is not a live user ID of the target", i)
@@ -387,7 +389,7 @@ func CertifyEach(rnd io.Reader, a *AdoptedIssuer, plan *CertificationPlan, each 
 		if err != nil {
 			return nil, err
 		}
-		c, err := checkCertificationOfOther(wrap(tagSignature, body), &plan.iss, &plan.tgt, st.UserID)
+		c, err := checkCertificationOfOther(wrap(tagSignature, body), &plan.iss, &plan.tgt, st.UserID, plan.issuerEnd)
 		if err != nil {
 			return nil, fail(ErrSignature, "the certification does not read back as it was planned: %v", err)
 		}
