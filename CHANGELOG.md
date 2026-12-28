@@ -15,6 +15,7 @@ This file is written by hand, for the person who uses a release. It is not a lis
 
 - The birth of a company's root can take over a recovery pair in software that was made before: name its label in `software_recovery_pair` of `ritueel.yaml` and give the closed file with `apply --recovery-software FILE`. The birth then makes no third pair and writes no closed file. An older version refuses a `ritueel.yaml` with the member.
 - `ritueel new recovery-pair --out DIR` makes a backup recovery pair in software with no bundle: a closed file under a passphrase of yours, and a public file. `ritueel check recovery-pair FILE --public PUBLIC` checks that the file opens and is the pair of the public file. Both show the label of the pair. See the guide [Make a recovery pair for backups](docs/guides/make-a-recovery-pair.md).
+- Fixed: the last words of the birth of a company's root said to delete the folder of `--revocation-dir` after it was copied. Keep it: it is the first of the two copies of the revocation files and removal authorisations. Version 0.1.0 prints the wrong words.
 
 ## 0.1.0 - 2026-12-28
 
