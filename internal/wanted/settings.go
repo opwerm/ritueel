@@ -141,6 +141,7 @@ type Settings struct {
 
 	rootKeys       []CompanyKey
 	backupRecovery bool
+	softwarePair   string
 
 	made bool
 }
@@ -251,7 +252,7 @@ func (s *Settings) takeWho(top *mapping) error {
 				return top.fail(name, name+" is not allowed in a personal bundle: it is a setting of a company bundle, and a person's key is a software key that the person adopts")
 			}
 		}
-		for _, name := range []string{settingsRootKeys, settingsBackupRecovery} {
+		for _, name := range []string{settingsRootKeys, settingsBackupRecovery, settingsSoftwarePair} {
 			if top.has(name) {
 				return top.fail(name, name+" is not allowed in a personal bundle: it is a setting of a company bundle, and the keys of a person are in the root file of the kind openpgp; remove it")
 			}

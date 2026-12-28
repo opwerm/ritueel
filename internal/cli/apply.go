@@ -27,7 +27,8 @@ const (
 	flagImport   = "import"
 	flagCardPort = "card-port"
 
-	flagRevocationDir = "revocation-dir"
+	flagRevocationDir    = "revocation-dir"
+	flagRecoverySoftware = "recovery-software"
 )
 
 // historyDir is the folder of the ceremony folders in the bundle.
@@ -69,6 +70,7 @@ func applyFlags() []ucli.Flag {
 		&ucli.StringFlag{Name: flagConfirm, Usage: "confirm the plan from a script: the whole plan `DIGEST`, 64 lower-case hexadecimal digits; without it the person types the first eight characters at a terminal"},
 		&ucli.StringFlag{Name: flagCardPort, Usage: "the USB `PORT` of the card, for a run that makes a key on a card, sets one up or loads a key onto it; leave it out when one card is connected; a run that makes a key reads the Admin PIN from the sealed file of the card and asks for the user PIN at a terminal"},
 		&ucli.StringFlag{Name: flagRevocationDir, Usage: "the folder `DIR` for the revocation files of new main keys, outside the bundle and its work tree; it must exist and hold no revocation file"},
+		&ucli.StringFlag{Name: flagRecoverySoftware, Usage: "the closed `FILE` of a recovery pair in software that the birth of a company's root takes over, when software_recovery_pair of ritueel.yaml names it; its passphrase is asked at the terminal, and the file is only read"},
 	}
 }
 
@@ -84,7 +86,7 @@ func applyFlags() []ucli.Flag {
 func runApply(ctx context.Context, c *Call) (*Result, error) {
 	// A flag that is given twice is a usage error and nothing is read: the library keeps the last value,
 	// so the first would be dropped without a word (check request does the same for --delegation).
-	names := []string{flagConfirm, flagImport, flagKeyDir, flagPlanOnly, flagPassphraseFD, flagCardPort, flagRevocationDir}
+	names := []string{flagConfirm, flagImport, flagKeyDir, flagPlanOnly, flagPassphraseFD, flagCardPort, flagRevocationDir, flagRecoverySoftware}
 	for _, name := range names {
 		if c.FlagCount(name) > 1 {
 			return nil, UsageError{Msg: "--" + name + " is given once"}
@@ -109,6 +111,9 @@ func runApply(ctx context.Context, c *Call) (*Result, error) {
 	}
 	if planOnly && c.FlagSet(flagRevocationDir) {
 		return nil, UsageError{Msg: "--plan-only makes a plan and writes no revocation file; it does not take --revocation-dir"}
+	}
+	if planOnly && c.FlagSet(flagRecoverySoftware) {
+		return nil, UsageError{Msg: "--plan-only makes a plan and opens no file of a recovery pair; it does not take --recovery-software"}
 	}
 	if saved {
 		if _, err := ceremony.CheckPlanPath(c.Args[0]); err != nil {
@@ -218,6 +223,9 @@ func runIn(ctx context.Context, c *Call, dir string, saved bool) (*Result, error
 	}
 	if !bears && !company && c.FlagSet(flagRevocationDir) {
 		return nil, UsageError{Msg: notABirthRevoke}
+	}
+	if !company && c.FlagSet(flagRecoverySoftware) {
+		return nil, UsageError{Msg: noRecoveryFileHere}
 	}
 	// Every run from here on can ask for a passphrase or a PIN, open a card or read an exported key: protect first.
 	// The one that does not is a run that finds nothing to apply.

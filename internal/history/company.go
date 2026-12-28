@@ -16,6 +16,7 @@ import (
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/keystore/port"
 	"ritueel.id/ritueel/internal/recoverypair"
+	"ritueel.id/ritueel/internal/wanted"
 )
 
 // The birth of a company's root on two root cards (record 0003, rules 3 and 31), and the closing record of a birth
@@ -142,6 +143,9 @@ func (ck *checker) judgeCompany(folder string, rec *files.Record) error {
 	ck.companySignatures(rec, roots, bad)
 	ck.companySealed(plan, rec.Artifacts, true, bad)
 	if err := ck.companyBirths(folder, p, rec, roots, bad); err != nil {
+		return err
+	}
+	if err := ck.companyTakenPair(folder, p.CompanyBirth, rec, bad); err != nil {
 		return err
 	}
 	return ck.companySet(rec, roots, bad)
@@ -390,6 +394,49 @@ func (ck *checker) softwarePairRecord(rec *files.Record, path string, bad func(s
 	}
 	if _, err := recoverypair.ParsePair(data); err != nil {
 		bad("%s cannot be read: %s", path, err)
+	}
+	return nil
+}
+
+// companyTakenPair holds a birth that takes over a pair in software to the ritueel.yaml of its ceremony: that file
+// names a pair exactly when the plan writes no file of one, and the public halves that the record lists are of the pair
+// with that label. A copy that names none, in a birth that made its pair, is judged by nothing here.
+func (ck *checker) companyTakenPair(folder string, b *files.CompanyBirthPlan, rec *files.Record, bad func(string, ...any)) error {
+	label := ""
+	if i := slices.IndexFunc(rec.Wanted, func(w files.FileRef) bool { return w.Path == wanted.SettingsPath }); i >= 0 {
+		path := "history/" + folder + "/" + files.WantedDir + "/" + wanted.SettingsPath
+		data, err := ck.listedBytes(files.FileRef{Path: path, SHA256: rec.Wanted[i].SHA256})
+		if err != nil {
+			return err
+		}
+		if data == nil {
+			return nil // the finding of the wanted copy says it
+		}
+		// a copy that the reader refuses names no pair
+		if s, err := wanted.ParseSettings(path, data); err == nil {
+			label = s.SoftwarePair()
+		}
+	}
+	switch takes := b.TakesSoftwarePair(); {
+	case label == "" && !takes:
+		return nil
+	case label == "":
+		bad("its plan writes no file of the backup recovery pair in software, and ritueel.yaml of the ceremony names no pair to take over")
+		return nil
+	case !takes:
+		bad("ritueel.yaml of the ceremony names a pair in software to take over, and the plan writes %s, so it made its own", files.SoftwarePairFile)
+		return nil
+	}
+	n := slices.IndexFunc(rec.Artifacts, func(a files.FileRef) bool { return a.Path == b.SoftwarePairPath() })
+	if n < 0 {
+		return nil // the reader of records holds it to the recovery files
+	}
+	data, err := ck.listedBytes(rec.Artifacts[n])
+	if err != nil || data == nil {
+		return err
+	}
+	if pair, perr := recoverypair.ParsePair(data); perr == nil && pair.Label() != label {
+		bad("%s is not the pair with the label that ritueel.yaml of the ceremony names", b.SoftwarePairPath())
 	}
 	return nil
 }

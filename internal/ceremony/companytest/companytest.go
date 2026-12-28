@@ -66,6 +66,10 @@ type Bundle struct {
 	Ceremonies []*Ceremony
 	// NoRecovery leaves the backup recovery keys out of the next birth.
 	NoRecovery bool
+	// Takes makes the plan of the next birth one that takes over a pair in software: it writes no file of the pair.
+	Takes bool
+	// Settings, when it is set, makes the ritueel.yaml of the next birth from the label of its pair in software.
+	Settings func(label string) []byte
 	// HalfBorn are the keys that the next birth deletes first, by label. A key with no digest has no line in the
 	// journal of births; its delete writes the lines that stand before those of the new keys.
 	HalfBorn map[string]*files.CompanyHalfBorn
@@ -327,6 +331,10 @@ func (b *Bundle) Birth(first, second string) *Ceremony {
 			Reasons: []string{files.ReasonCompromised, files.ReasonSuperseded},
 			Writes:  []string{"roots/*/root.json"}, OutsideFiles: []string{"*.removal.jws"},
 		}}
+	if !b.NoRecovery && !b.Takes {
+		// the birth makes its pair in software, so its file is written
+		plan.CompanyBirth.OutsideFiles = append(plan.CompanyBirth.OutsideFiles, files.SoftwarePairFile)
+	}
 	for _, l := range labels {
 		rec.Applied = append(rec.Applied, map[string]any{"change": files.ChangeMakeCompanyKey, "object": l})
 		root := &files.RootJSON{
@@ -385,7 +393,13 @@ func (b *Bundle) Birth(first, second string) *Ceremony {
 	}
 	if !b.NoRecovery {
 		k, _ := b.key()
-		add(files.SoftwarePairPath(labels[0]), b.pair(&k.PublicKey))
+		record := b.pair(&k.PublicKey)
+		add(files.SoftwarePairPath(labels[0]), record)
+		if b.Settings != nil {
+			pair, err := recoverypair.ParsePair(record)
+			b.check(err)
+			b.Files["ritueel.yaml"] = b.Settings(pair.Label())
+		}
 	}
 	plan.Applies = rec.Applied
 

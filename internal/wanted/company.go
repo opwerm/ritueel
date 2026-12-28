@@ -3,6 +3,7 @@ package wanted
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -14,6 +15,7 @@ import (
 const (
 	settingsRootKeys       = "root_keys"
 	settingsBackupRecovery = "backup_recovery"
+	settingsSoftwarePair   = "software_recovery_pair"
 )
 
 // companyKeys is the number of keys that are born at the first birth of a company root, each on a card of its own.
@@ -24,6 +26,7 @@ var (
 	companySettingsMembers = append(slices.Clone(settingsMembers),
 		member{name: settingsRootKeys},
 		member{name: settingsBackupRecovery},
+		member{name: settingsSoftwarePair},
 	)
 	companyKeyMembers = []member{
 		{name: "label", required: true},
@@ -56,7 +59,43 @@ func (s *Settings) RootKeys() []CompanyKey {
 // BackupRecovery reports whether backup_recovery is true: each card of root_keys then gets a backup-recovery key too.
 func (s *Settings) BackupRecovery() bool { return s != nil && s.backupRecovery }
 
-// takeCompanyKeys reads root_keys and backup_recovery of a company bundle. A file without them is as before.
+// SoftwarePair is software_recovery_pair: the label of a recovery pair in software that was made before the root, which
+// the birth takes over. It is empty when the member is not there, and the birth then makes the pair.
+func (s *Settings) SoftwarePair() string {
+	if s == nil {
+		return ""
+	}
+	return s.softwarePair
+}
+
+// takeSoftwarePair reads software_recovery_pair, after backup_recovery.
+func (s *Settings) takeSoftwarePair(top *mapping) error {
+	if !top.has(settingsSoftwarePair) {
+		return nil
+	}
+	label, err := top.str(settingsSoftwarePair)
+	if err != nil {
+		return err
+	}
+	if !isPairLabel(label) {
+		return top.fail(settingsSoftwarePair, settingsSoftwarePair+" is the label of a recovery pair in software, 52 characters of a to z and 2 to 7, as ritueel check recovery-pair prints it")
+	}
+	if !s.backupRecovery {
+		return top.fail(settingsSoftwarePair, settingsSoftwarePair+" needs "+settingsBackupRecovery+": true: the pair in software is part of the backup recovery; write it or remove this member")
+	}
+	s.softwarePair = label
+	return nil
+}
+
+// isPairLabel reports whether s has the form of the label of a recovery pair (package recoverypair, which this package
+// cannot import): a SHA-256 digest in lower-case base32 without padding, 52 characters. The last one holds one bit of
+// the digest, so it is a or q.
+func isPairLabel(s string) bool {
+	return len(s) == 52 && strings.Trim(s, "abcdefghijklmnopqrstuvwxyz234567") == "" && (s[51] == 'a' || s[51] == 'q')
+}
+
+// takeCompanyKeys reads root_keys, backup_recovery and software_recovery_pair of a company bundle. A file without them
+// is as before.
 func (s *Settings) takeCompanyKeys(top *mapping) error {
 	var err error
 	if top.has(settingsRootKeys) {
@@ -65,7 +104,7 @@ func (s *Settings) takeCompanyKeys(top *mapping) error {
 		}
 	}
 	if !top.has(settingsBackupRecovery) {
-		return nil
+		return s.takeSoftwarePair(top)
 	}
 	if s.backupRecovery, err = top.boolean(settingsBackupRecovery); err != nil {
 		return err
@@ -73,7 +112,7 @@ func (s *Settings) takeCompanyKeys(top *mapping) error {
 	if s.backupRecovery && len(s.rootKeys) == 0 {
 		return top.fail(settingsBackupRecovery, settingsBackupRecovery+" needs "+settingsRootKeys+": a backup-recovery key is born beside a root key on its card; write "+settingsRootKeys+" or remove this member")
 	}
-	return nil
+	return s.takeSoftwarePair(top)
 }
 
 // companyKeys reads root_keys: 1 to [MaxKeys] entries, no label twice. The length is checked before the first

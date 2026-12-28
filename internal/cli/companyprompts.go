@@ -5,22 +5,26 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path/filepath"
 
 	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/jsonset"
+	"ritueel.id/ritueel/internal/keydir"
 	"ritueel.id/ritueel/internal/keystore/port"
 	"ritueel.id/ritueel/internal/prompt"
 )
 
 // The usage errors of apply of the birth of a company's root on two root cards.
 const (
-	companyKeyDir        = "this apply makes a company's root on two root cards, and it reads and writes no key file: leave --key-dir out"
-	companyCardPort      = "--card-port names one USB port, and a company's birth uses two root cards: ritueel finds each card by its serial number, so leave the flag out"
-	companyNoDescriptor  = "this apply makes a company's root on two root cards, and each passphrase and PIN is typed at a terminal: leave --passphrase-fd out"
-	companyImport        = "a company's root is made on the two root cards, and no key is imported: leave --import out"
-	companyRevocationDir = "apply of a company's birth needs --revocation-dir DIR, the folder for the revocation files and the removal authorisations; make it first, outside the bundle and its work tree"
-	companyNoTerminal    = "this apply makes a company's root on two root cards, which asks for passphrases and PINs at a terminal only, and standard input is not a terminal: run it at a terminal"
+	companyKeyDir         = "this apply makes a company's root on two root cards, and it reads and writes no key file: leave --key-dir out"
+	companyCardPort       = "--card-port names one USB port, and a company's birth uses two root cards: ritueel finds each card by its serial number, so leave the flag out"
+	companyNoDescriptor   = "this apply makes a company's root on two root cards, and each passphrase and PIN is typed at a terminal: leave --passphrase-fd out"
+	companyImport         = "a company's root is made on the two root cards, and no key is imported: leave --import out"
+	companyRevocationDir  = "apply of a company's birth needs --revocation-dir DIR, the folder for the revocation files and the removal authorisations; make it first, outside the bundle and its work tree"
+	companyNoRecoveryFile = "apply of this birth needs --recovery-software FILE: ritueel.yaml names a recovery pair in software that the birth takes over, and FILE is its closed file"
+	noRecoveryFileHere    = "--recovery-software is for the birth of a company's root that takes over a recovery pair in software (software_recovery_pair of ritueel.yaml), and this apply is none: leave the flag out"
+	companyNoTerminal     = "this apply makes a company's root on two root cards, which asks for passphrases and PINs at a terminal only, and standard input is not a terminal: run it at a terminal"
 )
 
 // CompanyBirthOpener is the form of [ceremony.CompanyRunIn.Birth].
@@ -33,7 +37,12 @@ type CompanyKeyOpener func(ctx context.Context, serial uint32, row int, purpose 
 // asked or written, the command line, that this program can reach a card, that there is a terminal and how many cards are connected. The ports are
 // only listed. The library judges the terminal of the papers and the folder of --revocation-dir before its first question.
 func companyRunIn(c *Call, in *ceremony.RunIn, plan *files.CompanyBirthPlan) error {
+	takes := plan.TakesSoftwarePair()
 	switch {
+	case takes && c.FlagString(flagRecoverySoftware) == "":
+		return UsageError{Msg: companyNoRecoveryFile}
+	case !takes && c.FlagSet(flagRecoverySoftware):
+		return UsageError{Msg: noRecoveryFileHere}
 	case c.FlagSet(flagKeyDir):
 		return UsageError{Msg: companyKeyDir}
 	case c.FlagSet(flagCardPort):
@@ -54,11 +63,22 @@ func companyRunIn(c *Call, in *ceremony.RunIn, plan *files.CompanyBirthPlan) err
 	if err := oneOrTwoCards(c.Env.CardPorts); err != nil {
 		return err
 	}
+	var file []byte
+	var fileName string
+	if takes {
+		var err error
+		if file, err = readRecoveryFile(c.FlagString(flagRecoverySoftware), c.FlagString(flagRevocationDir), in.BundleDir); err != nil {
+			return err
+		}
+		fileName = filepath.Base(c.FlagString(flagRecoverySoftware))
+	}
 	src, err := prompt.NewSource(terminal)
 	if err != nil {
 		return err
 	}
 	in.Company = ceremony.CompanyRunIn{
+		SoftwareFile:  file,
+		SoftwareName:  fileName,
 		Prompts:       companyPrompts{src: src, plan: plan, in: c.Env.Stdin, out: c.Env.Stderr, term: c.Env.Term},
 		Management:    managementBySerial(c.Env.CardPorts, c.Env.ManagementOpener),
 		Open:          c.Env.RootCardOpener,
@@ -68,6 +88,40 @@ func companyRunIn(c *Call, in *ceremony.RunIn, plan *files.CompanyBirthPlan) err
 		RevocationDir: c.FlagString(flagRevocationDir),
 	}
 	return nil
+}
+
+// readRecoveryFile reads the closed file of the pair in software that a birth takes over. It refuses one that lies in
+// the folder of --revocation-dir, which is for the files of this birth only and is copied to a second place, or in
+// the bundle, which is committed.
+func readRecoveryFile(path, revocationDir, bundleDir string) ([]byte, error) {
+	name := jsonset.EscapeExact(filepath.Base(path))
+	at, err := keydir.Resolve(path)
+	if err != nil {
+		return nil, fmt.Errorf("the file of --%s cannot be read, and nothing was written: %w", flagRecoverySoftware, err)
+	}
+	for _, f := range []struct{ dir, what string }{
+		{revocationDir, "the folder of --" + flagRevocationDir + ", which is for the files of this birth only and is copied to a second place"},
+		{bundleDir, "the bundle, which is committed"},
+	} {
+		// a folder that does not resolve is refused by the run, in its own words
+		dir, err := keydir.Resolve(f.dir)
+		if err != nil {
+			continue
+		}
+		if rel, err := filepath.Rel(dir, at); err == nil && filepath.IsLocal(rel) {
+			return nil, UsageError{Msg: "the file " + name + " of --" + flagRecoverySoftware + " lies in " + f.what + ": keep it in another place; nothing was written"}
+		}
+	}
+	data, wrong, err := readInput(path)
+	switch {
+	case wrong != "":
+		return nil, Refusal{Reasons: []string{ceremony.ReasonPairFile}, Msg: wrong}
+	case err != nil:
+		return nil, fmt.Errorf("the file of --%s cannot be read, and nothing was written: %w", flagRecoverySoftware, err)
+	case len(data) == 0:
+		return nil, Refusal{Reasons: []string{ceremony.ReasonPairFile}, Msg: name + " is empty"}
+	}
+	return data, nil
 }
 
 // oneOrTwoCards refuses a company's birth unless one or two USB ports hold a card: both root cards, or one of them, and the run then asks for the
@@ -110,6 +164,10 @@ func (p companyPrompts) NewPassphrase(ctx context.Context, card string) ([]byte,
 
 func (p companyPrompts) SoftwarePassphrase(ctx context.Context) ([]byte, error) {
 	return p.src.CompanySoftwarePassphrase(ctx)
+}
+
+func (p companyPrompts) TakenPassphrase(ctx context.Context) ([]byte, error) {
+	return p.src.PairPassphrase(ctx)
 }
 
 func (p companyPrompts) PIN(ctx context.Context, card, serial string) ([]byte, error) {

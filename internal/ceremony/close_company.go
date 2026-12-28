@@ -255,9 +255,14 @@ func (f *closeFacts) companyLines() []string {
 // companyOutsideLines say what may stand in the folder outside the bundle. all is true when the journal lists every signature, which is when the run
 // could have written there.
 func (f *closeFacts) companyOutsideLines(all bool, born map[string]string) []string {
+	// a pair that was taken over is the holder's file: close never says to delete it
+	var taken []string
+	if f.plan.CompanyBirth.TakesSoftwarePair() {
+		taken = []string{"this birth took over your recovery pair in software: " + takenNextWords}
+	}
 	if !all {
-		return []string{"the run writes into the folder of --revocation-dir only after every signature, and the journal does not list every one: " +
-			"no revocation file and no removal authorisation of this run is there to be kept"}
+		return append([]string{"the run writes into the folder of --revocation-dir only after every signature, and the journal does not list every one: " +
+			"no revocation file and no removal authorisation of this run is there to be kept"}, taken...)
 	}
 	esc := jsonset.EscapeExact
 	lines := []string{
@@ -274,11 +279,10 @@ func (f *closeFacts) companyOutsideLines(all bool, born map[string]string) []str
 	}
 	lines = append(lines, "never publish them and never import them with gpg",
 		"keep them while these keys are on their cards; after the keys are deleted the files are worthless and may be thrown away")
-	if companyRecovery(f.plan.CompanyBirth) {
-		lines = append(lines, "the folder may also hold "+files.SoftwarePairFile+", the backup recovery pair in software of this run: "+
-			files.SoftwarePairFile+" opens nothing, delete it")
+	if companyRecovery(f.plan.CompanyBirth) && taken == nil {
+		lines = append(lines, "the folder may also hold the backup recovery pair in software of this run: "+softwareMaybeWords)
 	}
-	return lines
+	return append(lines, taken...)
 }
 
 // companyWayOn says what the next apply does after the close of a company's birth.

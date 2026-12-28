@@ -23,18 +23,109 @@ import (
 // StepSoftwarePair is the step of the write of the file of the pair in software.
 const StepSoftwarePair = "software-pair"
 
-// softwareDeleteWords are what a stop and a close say of the file of the pair in software of a run that did not finish.
-const softwareDeleteWords = files.SoftwarePairFile + " opens nothing, delete it: the next birth makes a new pair"
+// What a stop and a close say of the file of the pair in software of a run that made its pair and did not finish. A
+// person may hold a file of the same name of another pair, so the words name the one file that may be deleted: the one
+// that this run wrote into the folder of --revocation-dir.
+const (
+	softwareOtherWords = "a pair that you made with ritueel new recovery-pair is another file: keep that one"
+	softwareDeadWords  = "it opens nothing, and the next birth makes a new pair; " + softwareOtherWords
+	// softwareDeleteWords are for a stop after the file was written.
+	softwareDeleteWords = "delete only the " + files.SoftwarePairFile + " that this run wrote into the folder of --revocation-dir: " +
+		softwareDeadWords
+	// softwareMaybeWords are for a stop, and a close, that cannot know whether the run wrote the file.
+	softwareMaybeWords = "if this run wrote " + files.SoftwarePairFile + " into the folder of --revocation-dir, delete that one file: " +
+		softwareDeadWords
+)
 
 // softwarePair is what the run keeps of the pair: no private half.
 type softwarePair struct {
 	public recoverypair.Pair
-	// record is the public halves as the bundle keeps them, and sealed the closed file.
+	// record is the public halves as the bundle keeps them, and sealed the closed file, or nil for a pair that is taken
+	// over: its file is the holder's and the run writes none.
 	record, sealed []byte
 }
 
-// openSoftware reads the closed file back; a test replaces it.
-var openSoftware = recoverypair.OpenSoftware
+// What a stop, a close and the end of a birth say of the file of a pair that was taken over. They never say to delete
+// it: it is the only copy that the holder has of the private halves, as far as the run knows.
+const (
+	takenKeepWords = "your file of the backup recovery pair in software was not written and not changed, and it stays the pair: keep it and its passphrase"
+	takenNextWords = takenKeepWords + "; the next birth takes it over again"
+)
+
+// takePair opens the file of the pair that is taken over, holds its pair to the label of ritueel.yaml and lets it open
+// its own test file. It asks for the passphrase at most three times, writes nothing and keeps no private half.
+func (s *companyPrep) takePair() error {
+	in := s.input.Taken
+	name := jsonset.EscapeExact(in.Name)
+	// a refusal ends with its own "nothing was written"
+	const nothing, untouched = "nothing was written and no card was touched", "no card was touched"
+	// The passphrase of the file is one that exists, so it cannot be chosen anew here.
+	for i := 1; ; i++ {
+		var pass []byte
+		err := guardPrompt(func() (e error) { pass, e = s.input.Prompts.TakenPassphrase(s.ctx); return e })
+		if err != nil {
+			clear(pass)
+			if s.ctx.Err() != nil || classifyEntry(err) != entryRule {
+				return s.answered(pairPassphrase, err)
+			}
+		} else if err := s.ctx.Err(); err != nil {
+			clear(pass)
+			return err
+		}
+		var pair *recoverypair.Software
+		if err == nil {
+			pair, err = openTaken(pass, in.File)
+		}
+		if err != nil {
+			clear(pass)
+			switch {
+			case errors.Is(err, recoverypair.ErrOtherVersion):
+				return refused(ReasonPairVersion, "%s is a file of another version, which this program does not read; %s", name, untouched)
+			case errors.Is(err, software.ErrRecoveryFile):
+				return refused(ReasonPairFile, "%s is damaged or is not the file of a recovery pair: give another copy of it; %s", name, untouched)
+			}
+			if i >= maxPassphraseTries {
+				return &BackendError{Reasons: []string{ReasonWrongPassphrase},
+					Msg: "that passphrase did not open " + name + ", or the file is damaged; " + nothing}
+			}
+			s.console.Err("that passphrase did not open %s; %s left", name, plural(int64(maxPassphraseTries-i), "try", "tries"))
+			continue
+		}
+		if slices.ContainsFunc(s.handOver[:], func(h []byte) bool { return subtle.ConstantTimeCompare(pass, h) == 1 }) {
+			clear(pass)
+			pair.Wipe()
+			return refused(ReasonPairPassphrase, "the passphrase of %s is the hand-over passphrase of an answer too, and it must be another; %s", name, untouched)
+		}
+		s.softPass = pass
+		return s.holdTaken(pair, name, in.Label, nothing)
+	}
+}
+
+// holdTaken holds the opened pair to the label and keeps its public halves. It wipes the private ones.
+func (s *companyPrep) holdTaken(pair *recoverypair.Software, name, label, nothing string) error {
+	defer pair.Wipe()
+	public := pair.Pair()
+	if got := public.Label(); got != label {
+		return refused(ReasonPairOther, "%s holds the pair with the label %s, and software_recovery_pair of ritueel.yaml names %s: "+
+			"give the file of that pair, or correct ritueel.yaml and make a new plan; no card was touched", name, got, jsonset.EscapeExact(label))
+	}
+	if err := pair.Test(); err != nil {
+		return ownErr(err, "the pair of the file %s did not pass its test; %s", name, nothing)
+	}
+	record, err := public.Record()
+	if err != nil {
+		return ownErr(err, "the public halves of the pair in software cannot be written; %s", nothing)
+	}
+	s.taken = &softwarePair{public: public, record: record}
+	s.console.Err("done: %s was opened and tested; it is the pair in software with the label %s, which this birth takes over", name, label)
+	return nil
+}
+
+// openSoftware reads the closed file back, and openTaken the file of a pair that is taken over; a test replaces them.
+var (
+	openSoftware = recoverypair.OpenSoftware
+	openTaken    = recoverypair.OpenSoftwareAlone
+)
 
 // softwarePassphrase asks for the passphrase of the file of the pair in software. It differs from each passphrase of the
 // answers and of the sealed files of the run.
@@ -84,7 +175,8 @@ func softwareFault(step recoverypair.SoftwareStep) string {
 // writeSoftwarePair writes the file into the folder outside the bundle, never over a file, then reads it back from the
 // disk, opens it with the passphrase that is in memory and tests the pair that came out of it.
 func (s *companyRun) writeSoftwarePair() error {
-	if s.soft == nil {
+	// a pair that is taken over has its file already, and the run writes none
+	if s.soft == nil || s.birth.TakesSoftwarePair() {
 		return nil
 	}
 	s.softState = writeTried
@@ -118,6 +210,15 @@ func (s *companyRun) writeSoftwarePair() error {
 
 // softwareWords say what a stop leaves of the file of the pair.
 func (s *companyRun) softwareWords() string {
+	if s.birth.TakesSoftwarePair() {
+		switch s.record {
+		case written:
+			return "your file of the backup recovery pair in software is the pair of this ceremony: keep it and its passphrase"
+		case writeTried:
+			return takenKeepWords
+		}
+		return takenNextWords
+	}
 	if s.softState == notWritten {
 		return ""
 	}
@@ -127,8 +228,11 @@ func (s *companyRun) softwareWords() string {
 	case writeTried:
 		return "keep " + files.SoftwarePairFile + " until ritueel check history says whether record.json stands: without the record it opens nothing"
 	}
-	words := softwareDeleteWords
-	if left, _ := s.outside.temporaries(); s.softState == writeTried && len(left) > 0 {
+	if s.softState != writeTried {
+		return softwareDeleteWords
+	}
+	words := softwareMaybeWords
+	if left, _ := s.outside.temporaries(); len(left) > 0 {
 		words += "; delete the temporary files of the revocation folder that hold it too"
 	}
 	return words

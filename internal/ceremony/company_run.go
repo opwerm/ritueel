@@ -65,6 +65,10 @@ type CompanyRunIn struct {
 	SignKey func(ctx context.Context, serial uint32, row int, purpose string) (MainKeySignCard, error)
 	// RevocationDir is the folder for the files that never go into the bundle. It is required, exists, and lies outside the bundle and its work tree.
 	RevocationDir string
+	// SoftwareFile is the closed file of the pair in software that the birth takes over, and SoftwareName its name: both
+	// are set in a plan that takes a pair over and in no other. The run reads the bytes and has no path to the file.
+	SoftwareFile []byte
+	SoftwareName string
 }
 
 // companyOutsideName is the name of a file of a company's birth that stays outside the bundle.
@@ -159,8 +163,22 @@ func (s *companyRun) prepare() error {
 	if err := s.checkPaperScreen(); err != nil {
 		return err
 	}
+	if takes := s.birth.TakesSoftwarePair(); takes != (len(s.input.SoftwareFile) > 0) {
+		if takes {
+			return &UsageError{Msg: "this birth takes over a recovery pair in software: give its closed file; nothing was written"}
+		}
+		return &UsageError{Msg: "this birth takes over no recovery pair in software, so it takes no file of one; nothing was written"}
+	}
 	if err := s.judge(); err != nil {
 		return err
+	}
+	if s.birth.TakesSoftwarePair() {
+		// the label that the plan is confirmed with, from the ritueel.yaml that the plan binds by its digest
+		label, err := plannedPairLabel(s.in.Writer.FS, s.plan)
+		if err != nil {
+			return err
+		}
+		s.plan.pairLabel = label
 	}
 	if s.in.Saved {
 		if err := checkVersion(s.in.Env, s.plan); err != nil {
@@ -185,7 +203,14 @@ func (s *companyRun) prepare() error {
 	}
 	// each key has two revocation files and one removal authorisation
 	s.outside = outsideFolder{name: companyOutsideName, files: 3 * len(s.birth.Keys)}
-	if companyRecovery(s.birth) {
+	switch {
+	case s.birth.TakesSoftwarePair():
+		// The folder holds the files of this birth and is copied to a second place, so the holder's file stays apart.
+		s.outside.kept = files.SoftwarePairFile
+		s.outside.keptWords = "the revocation folder holds " + files.SoftwarePairFile + ", and this birth writes no such file: " +
+			"that folder is for the files of this birth only, and it is copied to a second place; " +
+			"keep your file of the pair apart from it and give an empty folder"
+	case companyRecovery(s.birth):
 		s.outside.files++
 		s.outside.kept = files.SoftwarePairFile
 	}
@@ -260,7 +285,12 @@ func (s *companyRun) judge() error {
 // proveCards opens both answers, proves both cards and asks for the delete of half-born keys. It changes nothing.
 func (s *companyRun) proveCards() error {
 	in := s.input
-	prep, err := newCompanyPrep(s.run, CompanyPrepIn{Prompts: in.Prompts, Management: in.Management, Open: in.Open, Sign: in.Sign, Birth: in.Birth})
+	var taken *TakenPair
+	if s.birth.TakesSoftwarePair() {
+		taken = &TakenPair{File: in.SoftwareFile, Name: in.SoftwareName, Label: s.plan.pairLabel}
+	}
+	prep, err := newCompanyPrep(s.run, CompanyPrepIn{Prompts: in.Prompts, Management: in.Management, Open: in.Open, Sign: in.Sign, Birth: in.Birth,
+		Taken: taken})
 	if err != nil {
 		return err
 	}
@@ -980,14 +1010,19 @@ func (s *companyRun) summary(done *Done, rep *history.Report) {
 	s.console.Err("make a second copy of the folder outside the bundle now, and keep the two copies apart, and apart from the cards")
 	if companyRecovery(s.birth) {
 		s.console.Err("take one copy of each paper to each of the two places where the cards are kept")
-		s.console.Err("%s is the backup recovery pair in software: keep it as the guide says, and its passphrase on paper, "+
-			"never in the password manager that holds the file", files.SoftwarePairFile)
+		if s.birth.TakesSoftwarePair() {
+			s.console.Err("the backup recovery pair in software with the label %s was taken over: this run wrote no file of it; "+
+				"keep your file and its passphrase as before", s.plan.pairLabel)
+		} else {
+			s.console.Err("%s is the backup recovery pair in software: keep it as the guide says, and its passphrase on paper, "+
+				"never in the password manager that holds the file", files.SoftwarePairFile)
+		}
 		s.console.Err("%s: %s", "a backup recovery key is its card and its paper", mlkemNote)
 	}
 	s.console.Err("check both copies with sha256sum against these lines, which transcript.txt of this ceremony holds too")
 	s.console.Err("do not read them with gpg --import: that marks a key as revoked in your own keyring")
 	s.console.Err("whoever has these files cannot sign with them, but can end a key or remove it from the list")
-	s.console.Err("delete the folder that this run wrote into after you copied it, and delete the two answer files with card secrets by hand")
+	s.console.Err("keep the folder of --revocation-dir: it holds the first copy of these files; delete the two answer files with card secrets by hand")
 	s.console.Err("next: commit the bundle and back it up now")
 	s.console.Out("%s", done.EndLine)
 }

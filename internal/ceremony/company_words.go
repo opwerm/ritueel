@@ -29,9 +29,20 @@ func (p *PlanOut) companyWords() []string {
 		lines = append(lines, companyRealNote,
 			"a real root is made once: a second birth gives other keys and fingerprints, and every host must then take them anew")
 	}
+	takes, label := b.TakesSoftwarePair(), esc(p.pairLabel)
+	if p.pairLabel == "" {
+		label = "that software_recovery_pair of ritueel.yaml names"
+	}
+	flags := "--revocation-dir"
+	if takes {
+		flags = "--revocation-dir and --recovery-software"
+		lines = append(lines,
+			"takes over the backup recovery pair in software with the label "+label+", which was made before: this birth makes no new one, "+
+				"and it writes, copies and changes no file of it")
+	}
 	lines = append(lines,
 		fmt.Sprintf("signed into the certificates and keys: the company's name %s and the release address %s", jsonset.Escape(b.Name), jsonset.Escape(b.ReleaseAddress)),
-		"apply runs it at a terminal, with --revocation-dir",
+		"apply runs it at a terminal, with "+flags,
 		"have ready:")
 	for _, k := range b.Keys {
 		lines = append(lines,
@@ -48,7 +59,11 @@ func (p *PlanOut) companyWords() []string {
 	}
 	lines = append(lines,
 		"  a new passphrase for the sealed file of each card: one may serve both cards, and it is not a hand-over passphrase")
-	if companyRecovery(b) {
+	switch {
+	case takes:
+		lines = append(lines, "  your file of the backup recovery pair in software, for --recovery-software, and its passphrase from your paper: "+
+			"it is asked once")
+	case companyRecovery(b):
 		lines = append(lines, "  a passphrase for the file of the backup recovery pair in software, not used elsewhere in this run: write it on paper, "+
 			"never in the password manager that holds the file")
 	}
@@ -114,7 +129,10 @@ func (p *PlanOut) companyWords() []string {
 	for _, f := range b.OutsideFiles {
 		lines = append(lines, "  "+jsonset.Escape(f))
 	}
-	if companyRecovery(b) {
+	switch {
+	case takes:
+		lines = append(lines, "  no file of the backup recovery pair in software: you have it already; the two lines below are of the files above")
+	case companyRecovery(b):
 		lines = append(lines, "  "+files.SoftwarePairFile+" is the backup recovery pair in software: keep it as the guide says, apart from its passphrase; "+
 			"the two lines below are of the other files")
 	}

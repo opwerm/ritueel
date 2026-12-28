@@ -62,8 +62,10 @@ type cpW struct {
 	swapDoes         func(ask ceremony.CompanySwap) error
 	// software answers the question for the passphrase of the pair in software; nil answers cpPassS
 	software func() ([]byte, error)
-	ctx      context.Context
-	cancel   context.CancelFunc
+	// taken answers the question for the passphrase of the file of a pair that is taken over; nil answers cpPassS
+	taken  func() ([]byte, error)
+	ctx    context.Context
+	cancel context.CancelFunc
 	// on is called before the call on the card of the serial that is named: "look", "key", "puk", "pin", "open", "sign".
 	on      map[string]func()
 	look    func(serial string, st *rootcard.State)
@@ -237,6 +239,14 @@ func (w *cpW) SoftwarePassphrase(context.Context) ([]byte, error) {
 	w.log = append(w.log, "new software")
 	if w.software != nil {
 		return w.software()
+	}
+	return []byte(cpPassS), nil
+}
+
+func (w *cpW) TakenPassphrase(context.Context) ([]byte, error) {
+	w.log = append(w.log, "ask software")
+	if w.taken != nil {
+		return w.taken()
 	}
 	return []byte(cpPassS), nil
 }
