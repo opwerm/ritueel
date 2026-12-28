@@ -27,7 +27,7 @@ import (
 // its two root cards issues its X.509 root certificate again over the same key and subject with a new serial, signs
 // the self-signature of its OpenPGP primary again and signs the next root list. Everything of the other key is copied
 // byte for byte. It opens no card, asks no person and writes no file. company_renew_check.go judges the bytes before
-// they are given out. No command runs it yet.
+// they are given out.
 
 // PlanCompanyRenewalSignatures lists the signatures of a renewal by the card of the label, in the order that they are
 // made. As at the birth, the OpenPGP primary signs before the X.509 root. Each signature takes one touch.
