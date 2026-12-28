@@ -79,7 +79,7 @@ func TestTheOneCardOrTheNamedOneIsOpened(t *testing.T) {
 		"the named one of several": {"3-1", []string{"1-2", "3-1", "3-2"}, "3-1"},
 	} {
 		f := newFakeCards(tc.ports...)
-		s, err := cardOpening(tc.port, f.list, f.open)(context.Background(), modelNumber(t))
+		s, err := cardOpening(tc.port, f.list, f.open, nil)(context.Background(), modelNumber(t))
 		if err != nil || s == nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -112,7 +112,7 @@ func TestNoCardIsOpenedWhenTheChoiceIsNotClear(t *testing.T) {
 		"a port with control bytes":      {"1-2\x1b", []string{"1-2"}, `no card at USB port "1-2\x1b": one card is connected, at USB port 1-2`},
 	} {
 		f := newFakeCards(tc.ports...)
-		s, err := cardOpening(tc.port, f.list, f.open)(context.Background(), modelNumber(t))
+		s, err := cardOpening(tc.port, f.list, f.open, nil)(context.Background(), modelNumber(t))
 		var usage UsageError
 		if s != nil || !errors.As(err, &usage) || err.Error() != tc.want {
 			t.Errorf("%s: %v", name, err)
@@ -129,7 +129,7 @@ func TestNoCardIsOpenedWhenTheChoiceIsNotClear(t *testing.T) {
 func TestACardThatAnotherProgramHolds(t *testing.T) {
 	f := newFakeCards("1-2")
 	f.openErr = fmt.Errorf("%w: claim interface 2", usbreader.ErrBusy)
-	s, err := cardOpening("", f.list, f.open)(context.Background(), modelNumber(t))
+	s, err := cardOpening("", f.list, f.open, nil)(context.Background(), modelNumber(t))
 	const want = "another program holds the card at USB port 1-2, such as scdaemon of GnuPG or a PC/SC service; to let go of it, " +
 		"run `gpgconf --kill scdaemon` or end that service, then run this command again (ritueel does not do that for you)"
 	var refused BackendRefusal
@@ -141,10 +141,12 @@ func TestACardThatAnotherProgramHolds(t *testing.T) {
 	}
 }
 
-func TestAnotherCardIsRefusedWithNoSerialNumber(t *testing.T) {
+// The wanted card is named by its name and serial number; the serial number of the card that was found is not printed.
+func TestAnotherCardIsRefusedWithNoSerialNumberOfItsOwn(t *testing.T) {
 	f := newFakeCards("1-2")
-	s, err := cardOpening("", f.list, f.open)(context.Background(), otherSerial)
-	const want = "the card at USB port 1-2 is not the card that this ceremony is for; it was only asked which card it is"
+	s, err := cardOpening("", f.list, f.open, func() string { return "day-a" })(context.Background(), otherSerial)
+	want := "the card at USB port 1-2 is not the card that this ceremony is for. Put in the card day-a, serial " + otherSerial.String() +
+		". The card at the port was only asked which card it is: no PIN of it was asked, and none was sent to it"
 	var refused Refusal
 	if s != nil || !errors.As(err, &refused) || err.Error() != want || !slices.Equal(refused.Reasons, []string{"card-unknown"}) {
 		t.Fatalf("%v", err)
@@ -153,8 +155,8 @@ func TestAnotherCardIsRefusedWithNoSerialNumber(t *testing.T) {
 		t.Errorf("exit %d", code)
 	}
 	for _, text := range []string{err.Error(), fmt.Sprintf("%+v %#v", err, err)} {
-		if strings.Contains(text, modelSerial) || strings.Contains(text, otherSerial.String()) {
-			t.Error("a serial number is in the error")
+		if strings.Contains(text, modelSerial) {
+			t.Error("the serial number of the card at the port is in the error")
 		}
 	}
 	if f.model.Powered() || f.transport.Closed() != 1 {
@@ -165,14 +167,14 @@ func TestAnotherCardIsRefusedWithNoSerialNumber(t *testing.T) {
 func TestOtherFaultsOfTheChoiceStayWhatTheyAre(t *testing.T) {
 	f := newFakeCards("1-2")
 	f.listErr = errors.New("a fault of the tree")
-	s, err := cardOpening("", f.list, f.open)(context.Background(), modelNumber(t))
+	s, err := cardOpening("", f.list, f.open, nil)(context.Background(), modelNumber(t))
 	if code, _ := ExitFor(err); s != nil || !errors.Is(err, f.listErr) || code != ExitFailure || len(f.opened) != 0 {
 		t.Errorf("list: %v", err)
 	}
 
 	f = newFakeCards("1-2")
 	f.openErr = usbreader.ErrNoPermission
-	s, err = cardOpening("", f.list, f.open)(context.Background(), modelNumber(t))
+	s, err = cardOpening("", f.list, f.open, nil)(context.Background(), modelNumber(t))
 	// s == nil also holds that no nil session of the layer is given out as a session.
 	if code, _ := ExitFor(err); s != nil || !errors.Is(err, usbreader.ErrNoPermission) || code != ExitFailure ||
 		!strings.HasPrefix(err.Error(), "the card at USB port 1-2 could not be opened: ") {
@@ -184,7 +186,7 @@ func TestAContextThatEndedOpensNoCard(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	f := newFakeCards("1-2")
-	if s, err := cardOpening("", f.list, f.open)(ctx, modelNumber(t)); s != nil || !errors.Is(err, context.Canceled) || f.lists != 0 || len(f.opened) != 0 {
+	if s, err := cardOpening("", f.list, f.open, nil)(ctx, modelNumber(t)); s != nil || !errors.Is(err, context.Canceled) || f.lists != 0 || len(f.opened) != 0 {
 		t.Errorf("before: %v, %d lists, opened %v", err, f.lists, f.opened)
 	}
 
@@ -192,7 +194,7 @@ func TestAContextThatEndedOpensNoCard(t *testing.T) {
 	defer cancel()
 	f = newFakeCards("1-2")
 	f.onList = cancel
-	if s, err := cardOpening("", f.list, f.open)(ctx, modelNumber(t)); s != nil || !errors.Is(err, context.Canceled) || len(f.opened) != 0 {
+	if s, err := cardOpening("", f.list, f.open, nil)(ctx, modelNumber(t)); s != nil || !errors.Is(err, context.Canceled) || len(f.opened) != 0 {
 		t.Errorf("after the list: %v, opened %v", err, f.opened)
 	}
 }

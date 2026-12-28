@@ -896,12 +896,15 @@ func TestCheckRestoreOfACopyOfAnAdoptedKey(t *testing.T) {
 		res := c.run(adNewPass, "--output", "json")
 		_, _, obj := rcSteps(t, res)
 		if res.code != ExitRefused || obj["verdict"] != "not-passed" || fmt.Sprint(obj["reasons"]) != "[not-run]" ||
-			!strings.Contains(res.stderr, "refused: the copy did not pass the restore check (step 2, the last digest)") {
+			!strings.Contains(res.stderr, "refused: the restore check is not complete, and nothing wrong was found (step 2, the last digest did not run)") {
 			t.Errorf("none accepted: (%d, %q) %v", int(res.code), res.stderr, obj)
 		}
 		text := c.run(adNewPass, "--accept-not-run", "2")
 		if text.code != ExitRefused || !strings.Contains(text.stdout, "3. The signed commits: not run (the check of signed commits is not built yet)\n") ||
-			!strings.Contains(text.stdout, "The copy did not pass the restore check. "+rcKeep+"\n") {
+			!strings.Contains(text.stdout, "\nThe check is not complete, so the copy has not passed it yet. Nothing wrong was found.\n"+
+				"Step 3, the signed commits, did not run: this check is not built yet, so accept it with --accept-not-run 3.\n"+
+				"Run the check again with the full line that apply printed:\n  "+runAgainLine+"\n"+rcKeep+"\n") ||
+			strings.Contains(text.stdout, "did not pass") {
 			t.Errorf("one accepted: (%d, %q)", int(text.code), text.stdout)
 		}
 		if res := c.run(adNewPass, append([]string{"--accept-not-run", "2", "--accept-not-run", "3"}, "--accept-not-run", "3")...); res.code != ExitOK {
@@ -910,7 +913,8 @@ func TestCheckRestoreOfACopyOfAnAdoptedKey(t *testing.T) {
 		// accepting a step that failed does not pass it
 		d := fx.copy(t)
 		_ = os.Remove(filepath.Join(d.keys, "A.revocation.compromised.pgp.age"))
-		if res := d.run(adNewPass, append([]string{"--accept-not-run", "6"}, rcAccept...)...); res.code != ExitRefused || !strings.Contains(res.stderr, "(step 6, the revocation files)") {
+		if res := d.run(adNewPass, append([]string{"--accept-not-run", "6"}, rcAccept...)...); res.code != ExitRefused || !strings.Contains(res.stderr, "(step 6, the revocation files)") ||
+			!strings.Contains(res.stdout, "The copy did not pass the restore check. ") || strings.Contains(res.stdout+res.stderr, "not complete") {
 			t.Errorf("a failed step that was accepted: (%d, %q)", int(res.code), res.stderr)
 		}
 		for _, bad := range []string{"0", "8", "x", "01", "-1", ""} {

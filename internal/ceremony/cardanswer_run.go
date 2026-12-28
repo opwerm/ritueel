@@ -383,7 +383,7 @@ func (s *cardAnswerRun) check(rb []byte) (*Done, error) {
 	}
 	done := &Done{Ceremony: s.plan.Name, RecordPath: recPath, RecordSHA256: files.Digest(disk), End: rep.Ends[0], Records: rep.Records,
 		EndLine: rep.EndLine(), NextSteps: []NextStep{{Code: stepNextCommit,
-			Text: "commit the bundle without the answer " + jsonset.EscapeExact(s.a.Writes) + ", and take that file to the second bundle"}}}
+			Text: keepBundleWords + ", without the answer " + jsonset.EscapeExact(s.a.Writes) + "; take that file to the second bundle"}}}
 	s.console.Err("ceremony %s is recorded: %s, digest %s", done.Ceremony, done.RecordPath, done.RecordSHA256)
 	s.console.Err("the answer is %s; give the hand-over passphrase only to the person who asked you", jsonset.EscapeExact(s.a.Writes))
 	for _, step := range done.NextSteps {

@@ -133,7 +133,7 @@ func qtVerifyDone(t *testing.T, rig *qtRig, res result, asJSON bool, by string, 
 		"2. Keep the key directory safe: make two copies of it, in different places.",
 		"3. Check each copy: ritueel check restore --key-dir <the copy> --expect-last " + d.recordSum + " --accept-not-run 3 --dir <the bundle> (the 3 is accepted because the check of signed commits is not built yet). Write this digest down apart from the bundle (a password manager or paper), not in the bundle's repository. It is the end of the history now and changes with each later ceremony; use the newest one.",
 		"4. Keep the original key in your own OpenPGP program until a copy has passed the restore check.",
-		"5. Commit the bundle in your own repository.",
+		"5. Copy the bundle to another disk or stick now; commit it when you are at a computer with git, in your own repository.",
 		"6. ritueel status shows when the key ends and when a copy was last checked.",
 		"7. Publishing is optional and not built into the tool yet: you can upload the certificate file by hand.",
 	}

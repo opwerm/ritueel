@@ -45,7 +45,7 @@ func TestACompanyRootThroughTheCommandIsRenewed(t *testing.T) {
 	if r.code != ExitOK {
 		t.Fatalf("the renewal: (%d, %q, %q)", int(r.code), r.stdout, r.stderr)
 	}
-	for _, want := range []string{"touch 3 of 3", "ceremony " + filepath.Base(filepath.Dir(renewal)) + " is recorded", "publish trust/2-", "next: commit the bundle"} {
+	for _, want := range []string{"touch 3 of 3", "ceremony " + filepath.Base(filepath.Dir(renewal)) + " is recorded", "publish trust/2-", "next: copy the bundle to another disk or stick now"} {
 		if !strings.Contains(r.stderr, want) {
 			t.Errorf("no %q in %q", want, r.stderr)
 		}

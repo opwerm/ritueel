@@ -49,9 +49,9 @@ func (p *PlanOut) setupWords() []string {
 		"a wrong answer spends a try",
 		setupUnusedWords(s.PublishedCard)+", no key is made or changed, nothing is signed, and the user PIN stays as it is")
 	if s.Finishes == nil {
-		lines = append(lines, "writes sealed/cards/"+card+"-*.age", "after it, commit the bundle and back it up: the new file is the only copy of the PIN")
+		lines = append(lines, "writes sealed/cards/"+card+"-*.age", "after it, "+copyBundleWords+": the new file is the only copy of the PIN; "+commitLaterWords)
 	} else {
-		lines = append(lines, "writes no new sealed file", "after it, commit the bundle and back it up")
+		lines = append(lines, "writes no new sealed file", "after it, "+keepBundleWords)
 	}
 	return append(lines, p.leftAndWanted()...)
 }

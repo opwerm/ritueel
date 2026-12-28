@@ -114,7 +114,7 @@ func (s *rootCardRun) checkAdoption(rb []byte) (*Done, error) {
 		Records:      rep.Records,
 		EndLine:      rep.EndLine(),
 		NextSteps: []NextStep{{Code: stepNextCommit,
-			Text: "commit the bundle and back it up now: the sealed file is the only copy of the PUK and of the management key"}},
+			Text: copyBundleWords + ": the sealed file is the only copy of the PUK and of the management key; " + commitLaterWords}},
 	}
 	s.console.Err("ceremony %s is recorded: %s, digest %s", done.Ceremony, done.RecordPath, done.RecordSHA256)
 	s.console.Err("the root card %s is adopted; its PUK and management key are sealed in %s; its PIN is as you set it",

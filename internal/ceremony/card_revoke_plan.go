@@ -327,7 +327,7 @@ func (r *run) revocationSummary(done *Done) {
 	done.NextSteps = []NextStep{
 		{NextImportCertificate, "Compare the result with the plan on a second device. Then publish the changed certificate everywhere it is published: " + armoured + " in the bundle."},
 		{NextKeepDigest, fmt.Sprintf("Write down the digest of the newest record apart from the bundle, in place of the one before it: %s.", done.RecordSHA256)},
-		{NextCommitBundle, "Commit the bundle in your own repository."},
+		{NextCommitBundle, commitBundleStep},
 		{NextRunStatus, "Then make the new card with new delegations and ritueel apply; ritueel status says what is due."},
 	}
 	r.console.Err("next steps:")

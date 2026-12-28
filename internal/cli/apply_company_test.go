@@ -199,7 +199,7 @@ var (
 		{regexp.MustCompile(`Type the word delete to go on\.[\s\S]*?\(it is not shown\): `), "delete"},
 		{regexp.MustCompile(`Press Enter to see it: `), ""},
 		{regexp.MustCompile(`The paper is not shown again: `), ""},
-		{regexp.MustCompile(`Type yes to sign with these keys[\s\S]*?\(it is not shown\): `), "yes"},
+		{regexp.MustCompile(`type yes in small letters[\s\S]*?\(it is not shown\): `), "yes"},
 	}
 	coAgain = regexp.MustCompile(`The same passphrase again \(it is not shown\): `)
 	coLine  = regexp.MustCompile(`line ([1-8]): `)
@@ -360,10 +360,14 @@ func TestACompanyRootThroughTheCommandLives(t *testing.T) {
 	}
 	k.noSecret(r, k.revDir)
 	for _, want := range []string{"is recorded", "make a second copy of the folder outside the bundle", "each of the two places", "nothing was published",
-		"next: commit the bundle and back it up now"} {
+		"next: copy the bundle to another disk or stick now; commit it when you are at a computer with git"} {
 		if !strings.Contains(shown, want) {
 			t.Errorf("the last words do not say %q", want)
 		}
+	}
+	// the question for the yes shows our own words as they are, with no escape of a space
+	if strings.Contains(shown, `\x20`) || !strings.Contains(shown, "    public key SHA-256 ") || !strings.Contains(shown, "The papers that you wrote in this run are then of no use") {
+		t.Errorf("the question for the yes: %q", shown)
 	}
 	if len(k.sheets) != 2*recoverypair.LineCount {
 		t.Errorf("%d lines of paper", len(k.sheets))

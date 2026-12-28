@@ -34,7 +34,7 @@ func loadRunIn(c *Call, in *ceremony.RunIn) error {
 	if err != nil {
 		return err
 	}
-	in.OpenCard = cardOpening(c.FlagString(flagCardPort), c.Env.CardPorts, c.Env.CardOpener)
+	in.OpenCard = cardOpening(c.FlagString(flagCardPort), c.Env.CardPorts, c.Env.CardOpener, plannedCard(in))
 	in.Load = ceremony.LoadIn{Prompts: backupPrompts{src: src}}
 	in.PassphrasesAgain = true
 	return nil

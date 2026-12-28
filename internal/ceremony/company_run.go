@@ -987,7 +987,7 @@ func (s *companyRun) checkCompanyBirth(rb []byte) (*Done, error) {
 		EndLine:       rep.EndLine(),
 		Roots:         s.roots,
 		NextSteps: []NextStep{
-			{Code: stepNextCommit, Text: "commit the bundle and back it up now"},
+			{Code: stepNextCommit, Text: keepBundleWords},
 			{Code: "copy-revocations", Text: "make a second copy of the revocation files and removal authorisations and compare the SHA-256 of both copies with the lines above (sha256sum)"},
 		},
 	}
@@ -1023,6 +1023,6 @@ func (s *companyRun) summary(done *Done, rep *history.Report) {
 	s.console.Err("do not read them with gpg --import: that marks a key as revoked in your own keyring")
 	s.console.Err("whoever has these files cannot sign with them, but can end a key or remove it from the list")
 	s.console.Err("keep the folder of --revocation-dir: it holds the first copy of these files; delete the two answer files with card secrets by hand")
-	s.console.Err("next: commit the bundle and back it up now")
+	s.console.Err("next: %s", keepBundleWords)
 	s.console.Out("%s", done.EndLine)
 }

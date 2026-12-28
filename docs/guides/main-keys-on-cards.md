@@ -29,7 +29,7 @@ You need:
 - two places for a copy of the revocation files, apart from the bundle and the cards;
 - two USB ports, or a hub. The birth of `B` and `C` needs both root cards plugged in at the same time. Making daily keys needs the day card and the root card of `B` at the same time.
 
-`DIR` is the bundle. Run one command at a time. After every step, commit the bundle and back it up. A command that writes asks you to type the first eight characters of the digest of its plan.
+`DIR` is the bundle. Run one command at a time. After every step, copy the bundle to another disk or stick now; commit it when you are at a computer with git. A command that writes asks you to type the first eight characters of the digest of its plan.
 
 ## Steps
 
@@ -61,7 +61,7 @@ One `apply` works with one card. Give each card its own card file and delegation
 
 - Set up each card before you make its keys. Do steps 7 to 9 for one card, then for the next.
 - Only the waiting delegations of **one** card may have `touch` at a time. A delegation waits until its key is made. With `touch` on the waiting delegations of two cards, `apply` refuses (exit code 3).
-- A delegation without `touch` asks for no key on a card. `apply` can then say `nothing to apply` although that card has no keys. Add `touch` when its turn comes.
+- A delegation without `touch` asks for no key on a card. `apply` can then say `nothing to apply` although that card has no keys; it then says that no key will be made on the card, and which file needs the `touch` line. Add `touch` when its turn comes.
 - The encryption key is made once, in step 11. Then load it on each card, one `apply` for each. With more than one card connected, add `--card-port PORT`.
 
 ## Check that it worked

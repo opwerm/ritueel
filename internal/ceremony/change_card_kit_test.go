@@ -200,7 +200,7 @@ func (k *cdCard) inputs(in *ceremony.RunIn) {
 		}
 		return cdSession{Session: s, k: k}, nil
 	}
-	in.CardUserPIN = func(context.Context) (apdu.Secret, error) {
+	in.CardUserPIN = func(context.Context, string, string, bool) (apdu.Secret, error) {
 		k.asks++
 		if k.pinHook != nil {
 			k.pinHook()

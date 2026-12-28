@@ -209,7 +209,7 @@ func loadNextSteps(key *personalstate.State, underPublished bool) []NextStep {
 	}
 	steps := []NextStep{
 		{NextImportCertificate, compare + fmt.Sprintf("Import the public certificate into your own OpenPGP program on each machine that decrypts or signs: %s/%s.asc in the bundle.", key.SetDir, key.Fingerprint)},
-		{NextCommitBundle, "Commit the bundle in your own repository."},
+		{NextCommitBundle, commitBundleStep},
 		{NextPublishOptional, "Publishing is optional and not built into the tool yet: a sender needs this certificate to encrypt to you, and you can upload the file by hand."},
 	}
 	if key.Test {
@@ -320,7 +320,7 @@ func (s *loadRun) loadGoOn(w *loadProgress) string {
 		return "another command may have changed the bundle during this run: run ritueel check history and read what it says; then run ritueel status, " +
 			"close the attempt of this run if it is still open, and " + again
 	case w.record == written:
-		return "the ceremony has its record: run ritueel check history and read what it says before this bundle is used; commit the bundle"
+		return "the ceremony has its record: run ritueel check history and read what it says before this bundle is used; " + keepBundleWords
 	case w.record == writeTried:
 		return "if record.json stands, it closes the attempt, and ritueel check history says so; if not, " + closing
 	case w.attempt == writeTried:

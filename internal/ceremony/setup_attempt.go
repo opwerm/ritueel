@@ -432,7 +432,7 @@ func (s *setupRun) setupGoOn(step string, w *setupProgress) string {
 	}
 	switch {
 	case w.record == written:
-		return "the ceremony has its record: run ritueel check history and read what it says before this bundle is used; commit the bundle and back it up"
+		return "the ceremony has its record: run ritueel check history and read what it says before this bundle is used; " + keepBundleWords
 	case w.record == writeTried:
 		return "if record.json stands, it closes the attempt, and ritueel check history says so; if not, " + closing
 	case w.attempt == writeTried:

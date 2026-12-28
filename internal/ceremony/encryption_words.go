@@ -25,7 +25,7 @@ func (p *PlanOut) encryptionWords() []string {
 	}
 	if f := k.Finishes; f == nil {
 		lines = append(lines,
-			fmt.Sprintf("makes the encryption key of generation %d: a new encryption subkey (%s) of %s %s of the bundle, fingerprint %s", k.Generation, esc(k.Algorithm), which, esc(k.Label), groupedFingerprint(k.Fingerprint)))
+			fmt.Sprintf("makes the encryption key of generation %d: a new encryption subkey (%s) of %s %s of the bundle, fingerprint %s", k.Generation, jsonset.Escape(k.Algorithm), which, esc(k.Label), groupedFingerprint(k.Fingerprint)))
 	} else {
 		subkey, _, _ := files.ParseEncryptionKeyPath(f.Path) // the reader of the plan held the path to its form
 		lines = append(lines,
@@ -102,9 +102,9 @@ func (p *PlanOut) encryptionWords() []string {
 		lines = append(lines, otherSetFilesWords)
 	}
 	if k.Finishes == nil {
-		lines = append(lines, "after it, commit the bundle and back it up: the new file under "+files.SealedEncryptionDir+"/ is the only copy of the key")
+		lines = append(lines, "after it, "+copyBundleWords+": the new file under "+files.SealedEncryptionDir+"/ is the only copy of the key; "+commitLaterWords)
 	} else {
-		lines = append(lines, "writes no new backup", "after it, commit the bundle and back it up")
+		lines = append(lines, "writes no new backup", "after it, "+keepBundleWords)
 	}
 	if len(p.LeavesOut) == 0 {
 		lines = append(lines, "leaves out: nothing")

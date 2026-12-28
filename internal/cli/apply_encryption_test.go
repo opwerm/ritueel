@@ -54,6 +54,10 @@ func ekMake(c *acCase, k *crCard) {
 	if !strings.Contains(words, "encryption") {
 		c.t.Fatalf("the plan of the make: %q", words)
 	}
+	// the name of the algorithm is our own, so its space is shown as a space
+	if !strings.Contains(words, "(ECDH Curve25519)") || strings.Contains(words, `\x20`) {
+		c.t.Errorf("the plan of the make shows an escape: %q", words)
+	}
 	term := crTerm(adNewPass, ekPass, ekPass)
 	r := crDo(c, k, term, nil, "--output", "json", "apply", path, "--key-dir", c.keys, "--confirm", digest)
 	if r.code != ExitOK {

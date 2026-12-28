@@ -148,6 +148,9 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 			leave(object, bindLeftBound)
 		case !slices.Contains(requests, d.Name) && d.Touch == "":
 			leave(object, bindLeftNoRequest)
+			if d.Card != "" && birthSlots[d.Capability] != "" {
+				found.NoKey = append(found.NoKey, noKeyWords(settings, d))
+			}
 		case !slices.Contains(requests, d.Name):
 			if birthCard != "" && birthCard != d.Card {
 				return nil, refused(ReasonTwoCards, "the delegations ask for keys on the cards %s and %s, and one ceremony works with one card: do one card after the other. Take the member touch out of the delegations of the other card, apply, and put it back", jsonset.EscapeExact(birthCard), jsonset.EscapeExact(d.Card))
@@ -323,6 +326,18 @@ type bindWanted struct {
 	card       *wanted.Card
 	request    *handoff.Request
 	birth      *cardBirth
+}
+
+// noKeyWords says why no key is made for a delegation that names a card and has neither a request nor the member touch, and what to do: a card makes
+// the key only for a delegation with touch ([findBirth]), and a key made elsewhere comes as a request.
+func noKeyWords(settings *wanted.Settings, d *wanted.Delegation) string {
+	name, card := jsonset.EscapeExact(d.Name), jsonset.EscapeExact(d.Card)
+	path := jsonset.EscapeExact(d.File.Path)
+	words := "no key will be made on the card " + card + " for " + path + ": this file has no touch line. For the card to make the key, add the line \"touch: on\" (or off, or cached) to this file"
+	if !slices.Contains(settings.Policy.Stores, "openpgp-card") {
+		words += ", add openpgp-card to policy.stores in " + wanted.SettingsPath
+	}
+	return words + ", and run apply again. For a key that is made elsewhere, put its request in requests/" + name + "/ instead"
 }
 
 // cardOf is the card that a delegation of a personal bundle names. [wanted.CheckPersonal] refused a delegation whose card has no file, so a card that is

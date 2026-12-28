@@ -14,6 +14,15 @@ This file is written by hand, for the person who uses a release. It is not a lis
 ## Unreleased
 
 - The set-up of a card now advises a passphrase of its own for its sealed file, one that opens nothing else. Before, it suggested the passphrase of your key file or of your backup.
+- Questions and messages of a ceremony are clearer. Only words changed:
+  - The question before the first signature of a company's birth shows each fingerprint and each SHA-256 on a line of its own, in plain text. Before, the spaces were printed as `\x20`.
+  - That question now says to type `yes` in small letters, that there is one try, and that the keys are not used after any other answer.
+  - The question for the PIN of a day-to-day card names the card and its serial number, and says that it is not the PIN of the root card when one is in the same run.
+  - A new passphrase of a key file: the question says that it is for this file only, and to write it on paper first.
+  - `check restore` says that the check is not complete when a step did not run and nothing failed. Before, it said that the copy did not pass.
+  - A wrong card at the port: the message names the card to put in.
+  - `apply` names each day-to-day card that gets no key because its file has no `touch` line.
+  - The next step after a ceremony is first to copy the bundle to another disk or stick, and to commit it later. An offline computer may have no git.
 
 ## 0.2.0 - 2026-12-28
 

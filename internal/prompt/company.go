@@ -25,13 +25,19 @@ const (
 	companySwapNone    = "Put in the root card %s, serial %s.\n"
 	companySwapDone    = "Press Enter when it is done: "
 	companyYesQuestion = "These are the new keys:\n%s" +
-		"Nothing has been signed yet. Type yes to sign with these keys; anything else stops the ceremony (it is not shown): "
-	companyYesKey = "  key %s, on the root card %s, serial %s, slot %s: %s\n    %s\n"
+		"Nothing has been signed yet.\n" +
+		"To sign with these keys, type yes in small letters and press Enter. You have one try.\n" +
+		"Any other answer stops the run, and these keys are not used.\n%s" +
+		"Type yes (it is not shown): "
+	companyYesPapers      = "The papers that you wrote in this run are then of no use: destroy them.\n"
+	companyYesKey         = "  key %s, on the root card %s, serial %s, slot %s: %s\n%s"
+	companyYesFingerprint = "    fingerprint %s\n"
+	companyYesPin         = "    public key SHA-256 %s\n"
 )
 
-// CompanyKey is one new key of a company's birth as the question for the yes shows it. Kind says what the key is, and ID the digest of its public
-// key, with the OpenPGP fingerprint when it has one.
-type CompanyKey struct{ Label, Card, Serial, Slot, Kind, ID string }
+// CompanyKey is one new key of a company's birth as the question for the yes shows it. Kind says what the key is, Pin is the digest of its public
+// key, and Fingerprint the OpenPGP fingerprint, empty for a key that has none.
+type CompanyKey struct{ Label, Card, Serial, Slot, Kind, Fingerprint, Pin string }
 
 // CompanyHandOverPassphrase asks for the hand-over passphrase of the answer at path, once. again is true after one that did not open it.
 func (s *Source) CompanyHandOverPassphrase(ctx context.Context, card, serial, path string, again bool) ([]byte, error) {
@@ -83,11 +89,22 @@ func (s *Source) CompanySwap(ctx context.Context, card, serial, held, heldSerial
 }
 
 // CompanyYes shows the new keys of a company's birth, asks for the word yes and returns the line as typed. The question holds the digests,
-// because standard error may go to a file.
-func (s *Source) CompanyYes(ctx context.Context, keys []CompanyKey) ([]byte, error) {
+// because standard error may go to a file. papers is true when the run had papers written, so that the question says what becomes of them.
+func (s *Source) CompanyYes(ctx context.Context, keys []CompanyKey, papers bool) ([]byte, error) {
 	var list strings.Builder
 	for _, k := range keys {
-		fmt.Fprintf(&list, companyYesKey, k.Label, k.Card, k.Serial, k.Slot, k.Kind, k.ID)
+		var id strings.Builder
+		if k.Fingerprint != "" {
+			fmt.Fprintf(&id, companyYesFingerprint, k.Fingerprint)
+		}
+		fmt.Fprintf(&id, companyYesPin, k.Pin)
+		fmt.Fprintf(&list, companyYesKey, k.Label, k.Card, k.Serial, k.Slot, k.Kind, id.String())
 	}
-	return s.ask(ctx, func(h Hidden) ([]byte, error) { return s.line(h, fmt.Sprintf(companyYesQuestion, list.String())) })
+	sheets := ""
+	if papers {
+		sheets = companyYesPapers
+	}
+	return s.ask(ctx, func(h Hidden) ([]byte, error) {
+		return s.line(h, fmt.Sprintf(companyYesQuestion, list.String(), sheets))
+	})
 }

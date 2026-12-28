@@ -428,7 +428,7 @@ The only way back is to reset the card's OpenPGP application. It destroys every 
 
 1. Raise `admin_pin_generation` and run `apply` until it has set the card up and [loaded the encryption key](#loading-the-encryption-key) from its backup ([record 0008](../decisions/0008-a-persons-own-key.md), rule 10).
 2. Revoke the signing and authentication subkeys, and bind new ones under new delegation names ([record 0008](../decisions/0008-a-persons-own-key.md), rule 14).
-3. Commit the bundle and back it up.
+3. Copy the bundle to another disk or stick now; commit it when you are at a computer with git.
 
 A card that holds real root keys is never reset (record 0003, rule 17).
 

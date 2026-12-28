@@ -103,6 +103,8 @@ type Found struct {
 	// Notes are lines for a person beside a plan: the cards of a company bundle whose set-up is not built, beside a plan of nothing, and the
 	// root cards that wait for their adoption while other work is due.
 	Notes []string
+	// NoKey are lines for a person, one for each delegation for which a card would make a key if its file said so, and which is left out.
+	NoKey []string
 	// Root is the one wanted root file of this version; nil when there is nothing to apply.
 	Root *wanted.Root
 	// Settings is ritueel.yaml.

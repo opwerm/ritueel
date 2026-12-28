@@ -209,7 +209,7 @@ func TestADirectSetUpThroughTheCommandReadsNoKeyDirectory(t *testing.T) {
 			if r.code != ExitOK || !strings.HasPrefix(r.stdout, "history: 2 ceremony records, end ") {
 				t.Fatalf("(%d, %q, %q)", int(r.code), r.stdout, r.stderr)
 			}
-			if !strings.Contains(r.stderr, "next: commit the bundle and back it up now") {
+			if !strings.Contains(r.stderr, "next: copy the bundle to another disk or stick now") {
 				t.Errorf("no next step: %q", r.stderr)
 			}
 			files := stSealed(c)

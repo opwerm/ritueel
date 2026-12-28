@@ -8,6 +8,16 @@ import (
 // that did not pass. It is the one place of the sentence.
 const KeepOriginalAdvice = "Keep the original key in your own OpenPGP program until a copy has passed the restore check."
 
+// What every next step and plan says about keeping a changed bundle. An offline computer may have no git and keeps
+// nothing when it is switched off, so the copy comes first and the commit later.
+const (
+	copyBundleWords  = "copy the bundle to another disk or stick now"
+	commitLaterWords = "commit it when you are at a computer with git"
+	keepBundleWords  = copyBundleWords + "; " + commitLaterWords
+	// commitBundleStep is the next step of a change of the adopted key that writes no only copy.
+	commitBundleStep = "Copy the bundle to another disk or stick now; " + commitLaterWords + ", in your own repository."
+)
+
 // The codes of the next steps after an adoption (record 0011, rule 6), in the order that they are printed and listed.
 const (
 	NextImportCertificate = "import-certificate"
@@ -35,7 +45,7 @@ func standbyNextSteps(done *Done) []NextStep {
 	steps := []NextStep{
 		{NextImportCertificate, fmt.Sprintf("Compare the result with the plan on a second device. Only then use the certificate of the standby key: %s in the bundle.", armoured)},
 		{NextKeepDigest, fmt.Sprintf("Write down the digest of the newest record apart from the bundle, in place of the one before it: %s.", done.RecordSHA256)},
-		{NextCommitBundle, "Commit the bundle in your own repository."},
+		{NextCommitBundle, commitBundleStep},
 		{NextRunStatus, "ritueel status shows the keys and when they end."},
 		{NextPublishOptional, fmt.Sprintf("Publish the certificate of the standby key, where you published it before: %s in the bundle. Until then nobody sees its later end. Publishing is not built into the tool: you upload the file by hand.", armoured)},
 		{NextReturnCard, "Take the card of the standby key back to its place."},
@@ -52,7 +62,7 @@ func changeNextSteps(done *Done) []NextStep {
 	steps := []NextStep{
 		{NextImportCertificate, fmt.Sprintf("Import the new public certificate into your own OpenPGP program on each machine that signs: %s/%s.asc in the bundle.", done.TrustSet, done.Roots[0].OpenPGPFingerprint)},
 		{NextKeepDigest, fmt.Sprintf("Write down the digest of the newest record apart from the bundle, in place of the one before it: %s. The key directory did not change, and its copies need no new check.", done.RecordSHA256)},
-		{NextCommitBundle, "Commit the bundle in your own repository."},
+		{NextCommitBundle, commitBundleStep},
 		{NextRunStatus, "ritueel status shows the key, its subkeys and when they end."},
 		{NextPublishOptional, "Publishing is optional and not built into the tool yet: a program that verifies what the new subkey signs needs this certificate, and you can upload the file by hand."},
 	}
@@ -86,7 +96,7 @@ func adoptionNextSteps(done *Done) []NextStep {
 			"Write this digest down apart from the bundle (a password manager or paper), not in the bundle's repository. "+
 			"It is the end of the history now and changes with each later ceremony; use the newest one.", done.RecordSHA256)},
 		{NextKeepOriginal, KeepOriginalAdvice},
-		{NextCommitBundle, "Commit the bundle in your own repository."},
+		{NextCommitBundle, commitBundleStep},
 		{NextRunStatus, "ritueel status shows when the key ends and when a copy was last checked."},
 		{NextPublishOptional, "Publishing is optional and not built into the tool yet: you can upload the certificate file by hand."},
 	}

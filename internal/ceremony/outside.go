@@ -161,7 +161,7 @@ func (o *outsideFolder) probe() error {
 			}
 		}
 		if len(left) > 0 {
-			why += "; the test left these files there, which cannot be removed and hold nothing secret: " + jsonset.EscapeExact(strings.Join(left, " "))
+			why += "; the test left these files there, which cannot be removed and hold nothing secret: " + jsonset.Escape(strings.Join(left, " "))
 		}
 		return refuse(why)
 	}
@@ -237,7 +237,7 @@ func (o *outsideFolder) words(list []MainKeyFile, recorded bool) string {
 	// A write that failed leaves its temporary file, which holds a revocation.
 	if left, _ := o.temporaries(); len(left) > 0 {
 		words += "; a write that failed, of this run or an earlier one, left these files in the revocation folder, and each may hold a revocation: " +
-			jsonset.EscapeExact(strings.Join(left, " "))
+			jsonset.Escape(strings.Join(left, " "))
 	}
 	return words
 }

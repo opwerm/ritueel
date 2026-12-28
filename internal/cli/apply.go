@@ -337,7 +337,7 @@ func runIn(ctx context.Context, c *Call, dir string, saved bool) (*Result, error
 		}
 		// the plan says whether the card is one of the published key, and so which passphrase to advise
 		if in.Plan != nil && in.Plan.CardSetup != nil {
-			in.Setup.Prompts = setupPromptsFor(in.Setup.Prompts, in.Plan.CardSetup.Published != "")
+			in.Setup.Prompts = setupPromptsFor(in.Setup.Prompts, in.Plan.CardSetup)
 		}
 	case adopts:
 		clean, err := adoptionRunIn(c, dir, found, &in, env)
@@ -427,6 +427,9 @@ func nothingText(found *ceremony.Found) string {
 	text := nothingToApply
 	for _, l := range found.LeavesOut {
 		text += "left out " + jsonset.EscapeExact(l.Object) + ": " + jsonset.Escape(l.Reason) + "\n"
+	}
+	for _, n := range found.NoKey {
+		text += n + "\n"
 	}
 	for _, n := range found.Notes {
 		text += jsonset.Escape(n) + "\n"
@@ -546,7 +549,7 @@ func cardInputs(c *Call, in *ceremony.RunIn, console *ceremony.Console) (*prompt
 	if err != nil {
 		return nil, err
 	}
-	in.OpenCard = cardOpening(c.FlagString(flagCardPort), c.Env.CardPorts, c.Env.CardOpener)
+	in.OpenCard = cardOpening(c.FlagString(flagCardPort), c.Env.CardPorts, c.Env.CardOpener, plannedCard(in))
 	in.CardUserPIN = cardUserPIN(src, console)
 	in.SealedPassphrase = setupPrompts{src: src, console: console}.SealedPassphrase
 	return src, nil

@@ -321,10 +321,41 @@ func restoreResult(rep *ceremony.RestoreReport) *Result {
 		res.Text = text.String()
 		return res
 	}
-	text.WriteString("\nThe copy did not pass the restore check. " + keepOriginal + "\n")
+	said := "refused: the copy did not pass the restore check (" + first + ")"
+	if firstFailed {
+		text.WriteString("\nThe copy did not pass the restore check. " + keepOriginal + "\n")
+	} else {
+		text.WriteString(notComplete(rep.Steps) + keepOriginal + "\n")
+		said = "refused: the restore check is not complete, and nothing wrong was found (" + first + " did not run)"
+	}
 	res.ExitCode, res.Verdict, res.Reasons, res.Text, res.Advice = ExitRefused, verdictNotPassed, reasons, text.String(), keepOriginal
-	res.Message = withAdvice("refused: the copy did not pass the restore check (" + first + ")")
+	res.Message = withAdvice(said)
 	return res
+}
+
+// runAgainLine is the line of the check that apply prints after an adoption, with the places and the digest left as words: the digest that the person
+// kept apart is the value of --expect-last, so it is never filled in from the bundle that the check judges.
+const runAgainLine = "ritueel check restore --key-dir <the copy> --expect-last DIGEST --accept-not-run 3 --dir <the bundle>"
+
+// notComplete says why a check in which no step failed did not pass: each step that did not run and was not accepted, what it needs, and the line to run.
+func notComplete(steps []ceremony.RestoreStep) string {
+	var text strings.Builder
+	text.WriteString("\nThe check is not complete, so the copy has not passed it yet. Nothing wrong was found.\n")
+	for _, s := range steps {
+		if s.Result != ceremony.RestoreNotRun || s.Accepted {
+			continue
+		}
+		need := jsonset.Escape(s.Reason)
+		switch s.N {
+		case ceremony.RestoreStepLast:
+			need = "it needs --expect-last with the digest of the newest ceremony record, which you wrote down apart from the bundle"
+		case ceremony.RestoreStepCommits:
+			need = "this check is not built yet, so accept it with --accept-not-run 3"
+		}
+		fmt.Fprintf(&text, "Step %d, %s, did not run: %s.\n", s.N, strings.ToLower(s.Name[:1])+s.Name[1:], need)
+	}
+	text.WriteString("Run the check again with the full line that apply printed:\n  " + runAgainLine + "\n")
+	return text.String()
 }
 
 // stepWords is the result of a step in plain words, with its reason.

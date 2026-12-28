@@ -135,7 +135,7 @@ func (s *setupRun) setupSelfCheck(rb []byte) (*Done, error) {
 		Records:      rep.Records,
 		EndLine:      rep.EndLine(),
 		NextSteps: []NextStep{{Code: stepNextCommit,
-			Text: "commit the bundle and back it up now: the sealed file is the only copy of the Admin PIN of the card"}},
+			Text: copyBundleWords + ": the sealed file is the only copy of the Admin PIN of the card; " + commitLaterWords}},
 	}
 	s.console.Err("ceremony %s is recorded: %s, digest %s", done.Ceremony, done.RecordPath, done.RecordSHA256)
 	s.console.Err("the Admin PIN of the card %s is set; it is sealed in %s", jsonset.EscapeExact(s.s.Card), jsonset.EscapeExact(s.path))
