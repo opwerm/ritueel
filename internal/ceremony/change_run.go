@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -62,6 +63,8 @@ type changeOp struct {
 	enc *encryptionRun
 	// revoke is the revocation of a card, nil for any other change.
 	revoke *cardPlan
+	// renewal is a renewal, nil for any other change.
+	renewal *renewalPlanned
 }
 
 // records are the requests as the record holds them; a change with no request has none.
@@ -309,6 +312,17 @@ func (p *PlanOut) changeKey() changeKeyFacts {
 		k := p.CardRevocation
 		return changeKeyFacts{label: k.Label, fingerprint: k.Fingerprint, certSHA256: k.CertificateSHA256}
 	}
+	if p.Renews() {
+		// the plan of a renewal names the certificate by the record that it follows, and no digest; its end is the new
+		// one of the key, when the renewal extends the key
+		end := ""
+		for _, item := range p.Plan.Renewal.Items {
+			if strings.HasPrefix(item.Object, renewalRootPrefix) {
+				end = item.Ends
+			}
+		}
+		return changeKeyFacts{label: p.Plan.Root.Label, fingerprint: p.Plan.Root.OpenPGP, end: end}
+	}
 	return changeKeyFacts{}
 }
 
@@ -335,9 +349,15 @@ func (r *run) planAgain() (*changeOp, error) {
 	if r.plan.RevokesCard() {
 		return r.revocationAgain()
 	}
+	if r.plan.Renews() {
+		return r.renewalAgain()
+	}
 	f, err := Find(r.ctx, FindInput{FS: r.in.Writer.FS, Now: r.in.Env.Now})
 	if err != nil {
 		return nil, err
+	}
+	if f.Renews() {
+		return nil, refused(ReasonWantedChanged, "%s", renewalFirstOfSaved)
 	}
 	if err := sameWanted(f.Wanted, r.copies); err != nil {
 		return nil, err
@@ -375,6 +395,10 @@ func (r *run) planAgain() (*changeOp, error) {
 	}
 	return op, nil
 }
+
+// renewalFirstOfSaved is the refusal of a saved plan of another change once a due renewal goes first.
+const renewalFirstOfSaved = "a renewal is due and goes first, so this older plan is not run: run ritueel apply, which renews, and then ritueel apply again " +
+	"for the change that this plan describes; nothing was written"
 
 // sameWanted holds the wanted files that Find used now to the copies that the plan was made from: the same paths and the same bytes.
 func sameWanted(now, copies []wanted.File) error {
@@ -524,7 +548,7 @@ func (r *run) judgeChangeState(st *personalstate.State, phase personalstate.Phas
 	switch {
 	case !phase.Adopted() || st == nil:
 		return refused(ReasonPlanStale, "the plan changes an adopted key, and the bundle holds none")
-	case st.Label != k.label || st.Fingerprint != k.fingerprint || st.CertificateSHA256 != k.certSHA256:
+	case st.Label != k.label || st.Fingerprint != k.fingerprint || !r.plan.Renews() && st.CertificateSHA256 != k.certSHA256:
 		return refused(ReasonPlanStale, "the plan was made against another certificate of the adopted key than the one that the bundle holds")
 	case r.plan.Plan.TrustSequence == nil || *r.plan.Plan.TrustSequence != facts.NextSequence():
 		return refused(ReasonPlanStale, "the number of the trust set that the plan writes is not the next number of the bundle")

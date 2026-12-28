@@ -62,7 +62,7 @@ const leftOutKeyWord = "key"
 // such folder is applied too: a card makes its key in the ceremony ([findBirth]), and all such keys are on one card. Everything else that is wanted is left out
 // with a reason, in this order: delegations, the encryption of the root, the key itself, requests. When nothing can be bound and the wanted files ask for
 // something that is not built, that is [ErrNotBuilt] and not an empty result.
-func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf personalFiles, facts *personalstate.Facts, chain []history.CeremonyInfo, key *personalstate.State, requests []string, now func() time.Time, showRenewal bool) (*Found, error) {
+func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf personalFiles, facts *personalstate.Facts, chain []history.CeremonyInfo, key *personalstate.State, requests []string, now func() time.Time) (*Found, error) {
 	if len(rf.roots) != 1 || !rf.roots[0].Valid() || rf.roots[0].Kind != wanted.RootOpenPGP || settings.Person == nil {
 		return nil, errors.New("a personal bundle has one OpenPGP root file, and the wanted files do not hold it, so no plan is made")
 	}
@@ -208,8 +208,8 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 		}
 		ended := false
 		if err != nil {
-			// an encryption key that has ended is renewed, not replaced, where the renewal is shown
-			if !showRenewal || published == nil || !encryptionEnded(key, now) {
+			// an encryption key that has ended is renewed, not replaced
+			if published == nil || !encryptionEnded(key, now) {
 				return nil, err
 			}
 			ended, encryption = true, nil

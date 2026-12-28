@@ -157,6 +157,9 @@ func (f *closeFacts) changeWords() []string {
 		lines = append(lines, f.backupWords()...)
 	}
 	lines = append(lines, f.cardWords()...)
+	if f.plan.Renewal != nil {
+		lines = append(lines, "the stopped run was a renewal: it made no key, and nothing on a card changed")
+	}
 	return append(lines, "the certificate of the newest completed ceremony stays the certificate of the key")
 }
 

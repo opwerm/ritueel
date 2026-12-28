@@ -155,7 +155,9 @@ func (c checker) renewalRecord(data []byte, r *Record) error {
 		return bad("command", "of a renewal is apply")
 	case r.Outcome == OutcomeCompleted && r.TrustSequence < 2:
 		return bad("trust_sequence", "of a completed renewal is at least 2: it follows a trust set")
+	case r.BirthsSHA256 != "" && r.BirthsSHA256 != Digest(nil):
+		return bad("births_sha256", "of a renewal is the digest of an empty journal: a renewal makes no key")
 	}
 	return c.refuseMembers(data, "is absent in the record of a renewal",
-		"births_sha256", "revocations", "card_adoption", "card_secrets_answer", "overlap_until", "revokes")
+		"revocations", "card_adoption", "card_secrets_answer", "overlap_until", "revokes")
 }

@@ -21,7 +21,7 @@ import (
 
 // This file finds that a renewal of a person's keys is due (record 0007, rules 18 and 19; record 0008, rules 7, 30
 // and 37): the bindings of the live subkeys of the published key and its certification of the standby. A due renewal
-// is planned (renewal_plan.go) and not run by this version, so finding it never refuses and never stops another change.
+// is planned (renewal_plan.go) and run (renewal_run.go) as an apply of its own.
 
 const (
 	// renewalDueMonths is the window of record 0007, rule 18: a renewal is due from this long before an end.
@@ -29,12 +29,12 @@ const (
 	// renewalAlongMonths is how far ahead a ceremony that renews looks: what ends within it is renewed too, so that
 	// one visit to the card is enough.
 	renewalAlongMonths = 6
+	// renewalUrgentMonths: an end this close, or one that has passed, puts the renewal before the card steps too.
+	renewalUrgentMonths = 1
 )
 
 // Reason codes of a renewal.
 const (
-	// ReasonRenewalRunNotSupported is the run of a renewal, which this version does not do (exit code 3).
-	ReasonRenewalRunNotSupported = "renewal-run-not-supported"
 	// ReasonRenewalRefused is a renewal whose signatures cannot be planned (exit code 3).
 	ReasonRenewalRefused = "renewal-refused"
 	// ReasonRenewalTooLarge is a renewal that a certificate or a vouch file has no room for (exit code 3).
@@ -101,30 +101,44 @@ type dueRenewal struct {
 func (f *Found) RenewalDue() bool { return f != nil && f.renewal != nil && f.renewal.due }
 
 // ShowsRenewal reports whether a renewal may be planned: it is due, and no birth of a main key goes before it (a
-// missing standby comes first). apply --plan-only plans it when there is no other change.
+// missing standby comes first). A saved plan of a renewal is run on this alone.
 func (f *Found) ShowsRenewal() bool { return f.RenewalDue() && f.mainKeys == nil }
 
-// RenewalStop is the refusal of an apply that has nothing else to do than a renewal that is due: this version does not
-// run one. A clock that is behind the newest signature is said first.
-func (f *Found) RenewalStop() error {
-	if !f.RenewalDue() {
-		return nil
-	}
-	if _, err := renewalKey(f, f.renewal.at); err != nil {
-		return err
-	}
-	return refused(ReasonRenewalRunNotSupported, "a renewal of your keys is due, and this version of ritueel cannot run it yet. Run ritueel apply --plan-only to see what it renews; nothing was asked, no card was opened")
-}
+// Renews reports whether this apply is the renewal: it goes before every other change of the wanted files, which the
+// next apply does ([renewalGoesFirst]).
+func (f *Found) Renews() bool { return f != nil && f.renewalNow }
 
 // Notes of a renewal: fixed words, and the object and the code of what is left out.
 const (
 	renewalNotePrefix = "renewal: "
 	renewalWaitsBirth = renewalNotePrefix + "a renewal is due and waits: the birth of a new main key comes first"
-	renewalWaitsOther = renewalNotePrefix + "a renewal is due, and it comes before a new subkey. This version cannot run it yet: ritueel apply does the other changes as before, and ritueel apply --plan-only shows the renewal when nothing else is left to apply"
+	renewalWaitsCard  = renewalNotePrefix + "a renewal is due and waits for this step, which needs no root card: the ritueel apply after it renews. Within the last month before an end the renewal goes first"
+	renewalFirst      = renewalNotePrefix + "a renewal is due and goes first: run ritueel apply again after it for the other changes of the wanted files"
 )
 
-// planRenewal reads what a renewal would sign again, and says in Notes what of it is not renewed. It refuses nothing:
-// an error is a file that cannot be read.
+// renewalGoesFirst puts a due renewal before the other changes of this apply. A missing standby goes before it. A new
+// subkey and a new encryption key wait, since the same root card signs both. A step that needs no root card (a card
+// that is set up or loaded, a root card that is adopted, an answer for card secrets) goes before the renewal while
+// every end is more than renewalUrgentMonths away, so that a root card that is far away stops nothing else.
+func renewalGoesFirst(found *Found, urgent bool) {
+	cardStep := found.setup != nil || found.load != nil || found.rootCard != nil || found.cardAnswer != nil
+	switch {
+	case !found.renewal.due:
+	case found.mainKeys != nil:
+		found.Notes = append(found.Notes, renewalWaitsBirth)
+	case cardStep && !urgent:
+		found.Notes = append(found.Notes, renewalWaitsCard)
+	default:
+		if len(found.Applies) > 0 {
+			found.Notes = append(found.Notes, renewalFirst)
+		}
+		found.Applies, found.binds, found.setup, found.encryption, found.load, found.rootCard, found.cardAnswer = nil, nil, nil, nil, nil, nil, nil
+		found.renewalNow = true
+	}
+}
+
+// planRenewal reads what a renewal would sign again, says in Notes what of it is not renewed, and has a due renewal go
+// first ([renewalGoesFirst]). It refuses nothing: an error is a file that cannot be read.
 func planRenewal(found *Found, fsys fsx.FS, chain []history.CeremonyInfo, pf personalFiles) error {
 	key := found.Key
 	if key == nil || found.now == nil {
@@ -225,13 +239,8 @@ func planRenewal(found *Found, fsys fsx.FS, chain []history.CeremonyInfo, pf per
 		}
 	}
 	found.renewal = r
-	switch {
-	case !r.due:
-	case found.mainKeys != nil:
-		found.Notes = append(found.Notes, renewalWaitsBirth)
-	case len(found.Applies) > 0:
-		found.Notes = append(found.Notes, renewalWaitsOther)
-	}
+	soon := mustMonths(at, renewalUrgentMonths)
+	renewalGoesFirst(found, slices.ContainsFunc(due, func(t renewalThing) bool { return !t.end.After(soon) }))
 	return nil
 }
 

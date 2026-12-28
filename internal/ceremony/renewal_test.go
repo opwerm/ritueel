@@ -10,8 +10,8 @@ import (
 	"ritueel.id/ritueel/internal/cli"
 )
 
-// The format of a renewal is read, and no command runs or closes one.
-func TestAPlanOfARenewalIsNeitherRunNorClosed(t *testing.T) {
+// The plan of a renewal is read, and close settles an attempt of one and says that it made no key.
+func TestAnAttemptOfARenewalIsClosed(t *testing.T) {
 	w := suNew(t)
 	w.now = w.now.Add(time.Hour)
 	folder := w.now.UTC().Format("20060102T150405Z") + "-apply"
@@ -29,8 +29,9 @@ func TestAPlanOfARenewalIsNeitherRunNorClosed(t *testing.T) {
 	if _, err := files.ReadPlan(plan); err != nil {
 		t.Fatalf("the format refuses the plan: %v", err)
 	}
-	if p, err := ceremony.ReadPlanOut(plan); p != nil || err == nil || !strings.Contains(err.Error(), "plan of a renewal") {
-		t.Errorf("ReadPlanOut = %v, %v, want the refusal of a renewal", p, err)
+	// a plan of a renewal with no signature is not one that the engine made, and is not run
+	if p, err := ceremony.ReadPlanOut(plan); p != nil || err == nil {
+		t.Errorf("ReadPlanOut = %v, %v", p, err)
 	}
 	attempt, err := (&files.Attempt{Version: 1, Ceremony: folder, PlanSHA256: files.Digest(plan), Root: "A"}).Canonical()
 	if err != nil {
@@ -41,10 +42,7 @@ func TestAPlanOfARenewalIsNeitherRunNorClosed(t *testing.T) {
 	}
 	w.now = w.now.Add(time.Minute)
 	out := w.cli("", "close", folder, "--reason", "the run stopped", "--confirm", files.Digest(plan))
-	if out.code == cli.ExitOK || !strings.Contains(out.stderr, "plan of a renewal") {
+	if out.code != cli.ExitOK || !strings.Contains(out.stderr, "it made no key") {
 		t.Errorf("close of a renewal: exit %d, %s", out.code, out.stderr)
-	}
-	if w.exists("history/" + folder + "-close") {
-		t.Error("a closing record was written")
 	}
 }

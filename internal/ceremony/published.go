@@ -46,7 +46,7 @@ func (f *Found) UnderPublished() bool { return f.Adopted() && publishedOf(f.Key)
 // SignsOnRootCard reports whether a key on a root card signs what the plan says, so no key file is opened.
 func (p *PlanOut) SignsOnRootCard() bool {
 	return p != nil && (p.Bindings != nil && p.Bindings.RootCard != nil || p.EncryptionKey != nil && p.EncryptionKey.RootCard != nil ||
-		p.CardRevocation != nil && p.CardRevocation.RootCard != nil)
+		p.CardRevocation != nil && p.CardRevocation.RootCard != nil || p.Renews())
 }
 
 // signingCert is the certificate that the active key signs with, without the certifications of other keys, and its digest.

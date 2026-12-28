@@ -559,10 +559,6 @@ func readCloseFacts(fsys fsx.FS, name string) (*closeFacts, error) {
 	if f.plan.Ceremony != name {
 		return nil, damaged("the plan in the folder of the ceremony is the plan of another ceremony")
 	}
-	// a renewal is not built: close would not know what its run left, and would settle it as another kind
-	if f.plan.Renewal != nil {
-		return nil, damaged("the plan of the ceremony is the plan of a renewal, which this version of ritueel does not close")
-	}
 	// the history links the trust set of an attempt only when the plan names that folder, and the root file is looked for under the label of the
 	// plan, so the attempt and the plan must name one root
 	if (f.plan.Root == nil && f.attempt.Root != "") || (f.plan.Root != nil && f.attempt.Root != f.plan.Root.Label) {
@@ -572,7 +568,8 @@ func readCloseFacts(fsys fsx.FS, name string) (*closeFacts, error) {
 		return nil, damaged("the attempt of a load names a root, and a load uses none")
 	}
 	f.adoption = len(f.plan.Adoption) > 0
-	f.change = len(f.plan.Bindings) > 0 || f.plan.EncryptionKey != nil || f.plan.CardRevocation != nil
+	// a renewal is a change: its run writes a trust set and nothing else
+	f.change = len(f.plan.Bindings) > 0 || f.plan.EncryptionKey != nil || f.plan.CardRevocation != nil || f.plan.Renewal != nil
 	f.labels = planLabels(f.plan)
 	read := func(file string, parse func([]byte) error) ([][]byte, bool, string, error) {
 		lines, partial, err := fsx.ReadJournal(fsys, dir+file)

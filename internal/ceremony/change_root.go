@@ -44,6 +44,8 @@ func (r *run) proveRoot(p *changePrep) error {
 		card, day = b.RootCard, b.CardSerial
 	} else if k := r.plan.CardRevocation; k != nil {
 		card, day = k.RootCard, k.Card
+	} else if x := p.op.renewal; x != nil {
+		card = x.signer
 	} else {
 		card = r.plan.EncryptionKey.RootCard
 	}
@@ -96,6 +98,8 @@ func (r *run) openRoot(prep *changePrep, m *changeMaker) (*RootSigner, error) {
 		}
 		return s.Next(fmt.Sprintf("the subkey %s of the delegation %s, %s, ends %s", fingerprint, jsonset.EscapeExact(sub.Delegation), sub.Capability, sub.Ends))
 	}
+	// a renewal says of each signature itself what it is, and makes its trust set itself
+	m.touch = s.Next
 	m.revoking = func(sub personalstate.CardSubkey) error {
 		return s.Next(fmt.Sprintf("the revocation of the subkey %s, %s", sub.Fingerprint, sub.Capability))
 	}
@@ -121,18 +125,33 @@ func rootCertificate(set *MainSet, fingerprint string) ([]byte, error) {
 	return nil, ownf("the new trust set holds no certificate of the published key")
 }
 
-// nextRootSet makes the next trust set from the newest one and the bindings. The newest set is read with the digests of
-// the record that lists it.
+// nextRootSet makes the next trust set from the newest one and the bindings.
 func (r *run) nextRootSet(made []*openpgp.AdoptedBinding) (*MainSet, error) {
+	in, err := r.newestRootSet()
+	if err != nil {
+		return nil, err
+	}
+	in.Change = MainKeyChange{Bindings: made}
+	set, err := NextMainSet(in)
+	if err != nil {
+		return nil, ownErr(err, "the next trust set was not made: %s", causeText(err))
+	}
+	return set, nil
+}
+
+// newestRootSet is the newest trust set, read with the digests of the record that lists it, and the number of the next
+// one; it holds no change yet.
+func (r *run) newestRootSet() (MainSetIn, error) {
 	st, fsys := r.state, r.in.Writer.FS
+	var none MainSetIn
 	last := st.Sets[len(st.Sets)-1]
 	rec, err := fsx.ReadFile(fsys, historyDir+"/"+last.Folder+"/"+files.RecordFile)
 	if err != nil {
-		return nil, ownErr(err, "the record of the newest trust set cannot be read")
+		return none, ownErr(err, "the record of the newest trust set cannot be read")
 	}
 	record, err := files.ReadRecord(rec)
 	if err != nil {
-		return nil, ownErr(err, "the record of the newest trust set is refused by its reader")
+		return none, ownErr(err, "the record of the newest trust set is refused by its reader")
 	}
 	listed, present := map[string]string{}, map[string][]byte{}
 	for _, a := range record.Artifacts {
@@ -142,7 +161,7 @@ func (r *run) nextRootSet(made []*openpgp.AdoptedBinding) (*MainSet, error) {
 		}
 		listed[name] = a.SHA256
 		if present[name], err = fsx.ReadFile(fsys, a.Path); err != nil {
-			return nil, ownErr(err, "a file of the newest trust set cannot be read")
+			return none, ownErr(err, "a file of the newest trust set cannot be read")
 		}
 	}
 	labels := make([]string, len(st.MainKeys))
@@ -151,16 +170,12 @@ func (r *run) nextRootSet(made []*openpgp.AdoptedBinding) (*MainSet, error) {
 	}
 	keys, err := mainKeysOnDisk(fsys, labels)
 	if err != nil {
-		return nil, err
+		return none, err
 	}
-	set, err := NextMainSet(MainSetIn{
+	return MainSetIn{
 		Dir: last.Dir, Sequence: last.Sequence, Files: present, Listed: listed, Keys: keys, Published: st.Fingerprint,
-		Next: *r.plan.Plan.TrustSequence, Closed: r.changeFacts.ClosedSequence, Change: MainKeyChange{Bindings: made},
-	})
-	if err != nil {
-		return nil, ownErr(err, "the next trust set was not made: %s", causeText(err))
-	}
-	return set, nil
+		Next: *r.plan.Plan.TrustSequence, Closed: r.changeFacts.ClosedSequence,
+	}, nil
 }
 
 // mainKeysOnDisk reads the root.json of each main key with one of the labels.

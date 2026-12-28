@@ -85,7 +85,7 @@ The encryption subkey is the exception: it is X25519, made in software, loaded o
 | `encryption: true`, then `ritueel apply --key-dir DIR`, then `ritueel apply` with a card | Built: the first run [makes the encryption key and its backup](#the-encryption-key), the next ones load it onto one card each. | Yes |
 | An edit of the wanted user IDs, then `ritueel apply` | Not built. One ceremony: the primary certifies the new user ID, and the old user ID gets a revocation that says it is no longer valid (record 0008, rule 16). The fingerprint and all trust stay. The certificate is rebuilt. Whether it also makes the new user ID primary is open ([issue #18](https://github.com/truvity/ritueel/issues/18)). | Yes |
 
-Everything else is planned: `ritueel apply` renews the binding when it is due, from 4 months before its end date ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rule 18), with the root card alone for a key that `ritueel` made ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rule 19); renewing the end of the primary alone is not built, and a ceremony that adds a subkey extends the primary when that subkey needs it; `status` warns at 60, 30 and 14 days for the binding, which is not built; it warns at 6 months, 3 months and 30 days before the adopted key ends, which is built ([the command](/reference/cli/#built-so-far)); and the reasons in the wanted root file and `check material` work as for a root. `check restore` is built for the adopted key ([the check](/reference/drill/#the-restore-check)).
+For a published key on a root card, `ritueel apply` renews the binding when it is due, from 4 months before its end date ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rule 18), with the root card alone for a key that `ritueel` made ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rule 19). Everything else is planned: renewing under an adopted key and renewing the end of the primary alone are not built, and a ceremony that adds a subkey extends the primary when that subkey needs it; `status` warns at 60, 30 and 14 days for the binding, which is not built; it warns at 6 months, 3 months and 30 days before the adopted key ends, which is built ([the command](/reference/cli/#built-so-far)); and the reasons in the wanted root file and `check material` work as for a root. `check restore` is built for the adopted key ([the check](/reference/drill/#the-restore-check)).
 
 ### The ceremony of a day-to-day subkey
 
@@ -323,7 +323,7 @@ The request has the name of its delegation, and nothing else joins the two. The 
 
 `ritueel apply --plan-only` makes the plan, `ritueel apply --key-dir DIR` makes it and runs it, and `ritueel apply PLAN --key-dir DIR` runs a saved plan. One ceremony adds the subkeys of every request that is ready. The plan shows the fingerprint of each subkey, to compare with what its maker shows. It names the trust set that it follows, the digest of the exact bytes of each signature, and what it leaves out:
 
-- a delegation that has no request and no `touch`, or whose subkey an earlier ceremony bound: the run of its renewal and its replacement are not built ([what a renewal is due](/reference/ceremony-record/#what-a-renewal-is-due));
+- a delegation that has no request and no `touch`, or whose subkey an earlier ceremony bound: its replacement is not built, and its renewal is a ceremony of its own for a published key on a root card ([what a renewal is due](/reference/ceremony-record/#what-a-renewal-is-due));
 - a request that has no delegation of its name, or that an earlier ceremony answered;
 - the encryption key, which is [made after the subkeys](#the-encryption-key), and a change of the key itself.
 
@@ -372,7 +372,7 @@ A make is due when there is no current key, or `encryption_generation` in the ro
 
 The run asks for the passphrase of the key file, and then for **a passphrase of its own** for the backup, twice. That passphrase may not be the one of your key file. The run makes the key, binds it with the primary and writes [the backup](/reference/bundle/#the-backup-of-an-encryption-key). It opens the backup with the passphrase before anything public is written. No recovery key is printed on paper, so write the passphrase down apart from the bundle.
 
-The new subkey ends about 13 months after the run. **A renewal is planned and cannot be run yet** ([what a renewal is due](/reference/ceremony-record/#what-a-renewal-is-due)). After the end nobody can encrypt to the key, and no card is loaded with it (`key-expired`). Raise `encryption_generation` to make a new one.
+The new subkey ends about 13 months after the run. For a published key on a root card, `apply` renews it from 4 months before that end, and also after it ([what a renewal is due](/reference/ceremony-record/#what-a-renewal-is-due)). After the end and before the renewal nobody can encrypt to the key, and no card is loaded with it (`key-expired`). For an adopted key the renewal is not built: raise `encryption_generation` to make a new one.
 
 | Exit code | Reason | When |
 |---|---|---|
