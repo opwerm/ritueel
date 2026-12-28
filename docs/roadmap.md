@@ -2,7 +2,7 @@
 
 Each milestone delivers something a person can use. Dates are not promised; the order is.
 
-**Status as of 2026-12-28:** in test. The newest version is 0.2.0, an unsigned pre-release. The written design (M0) is done. The proofs on a rehearsal card (M1) are being written up. [Some commands are built](reference/cli.md#built-so-far). A person's main keys and a company's root on two cards are built and passed [rehearsals with test keys](tested.md) on one card model and firmware; no real ceremony has been held. The yearly renewal of a person's published key and of a company's root is built, tried with simulated cards only. So are a recovery pair made on its own and a company's birth that takes it over. One finding is open: a cut during a write can break a bundle on a real USB stick ([issue #40](https://github.com/opwerm/ritueel/issues/40)). The [status page](/status/) has the numbers.
+**Status as of 2026-12-28:** in test. The newest version is 0.2.0, an unsigned pre-release. The written design (M0) is done. The proofs on a rehearsal card (M1) are being written up. [Some commands are built](reference/cli.md#built-so-far). A person's main keys and a company's root on two cards are built and passed [rehearsals with test keys](tested.md) on one card model and firmware; no real ceremony has been held. The yearly renewal of a person's published key and of a company's root is built and passed the same kind of rehearsal. So did a recovery pair made on its own and a company's birth that takes it over. One finding is open: a cut during a write can break a bundle on a real USB stick ([issue #40](https://github.com/opwerm/ritueel/issues/40)). The [status page](/status/) has the numbers.
 
 ## The first version
 

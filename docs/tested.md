@@ -1,6 +1,6 @@
 # What we tested on real cards
 
-On 2026-12-27 we ran two rehearsals on real cards, with test keys only. Both passed. No real ceremony has been held yet. This page says what ran, what came out, and what is not proven.
+On 2026-12-27 and 2026-12-28 we ran four rehearsals on real cards, with test keys only. All passed. No real ceremony has been held yet. This page says what ran, what came out, and what is not proven.
 
 ## How we tested
 
@@ -36,6 +36,21 @@ The two root keys of a company were born on two root cards, one on each. Each ca
 
 It took 40 touches and about 6 minutes. OpenSSL and GnuPG accepted the root certificates, the keyring and the revocations.
 
+## The yearly renewal
+
+Keys end after about a year, so somebody has to renew them. We moved the clock of the program, not of the computer, to play the years.
+
+| What we did | Result |
+|---|---|
+| Renew a person's daily keys after 340 days, and miss a touch | The run stopped. We closed it, and a new run renewed them. |
+| A year later: make a new encryption key | The primary key was extended first, then the new key was made. |
+| Bring the standby's card home after two years | It extended its own key. |
+| Make a company's root with a recovery key that was made before | The root took it over. |
+| Renew the company's root twice, a year apart | One card renewed it the first time, the other card the second time. |
+| Open a sealed file with a card, its paper and no touch | Refused, and no file was left. With a touch it opened. |
+
+It took 73 touches and about 13 minutes. GnuPG and OpenSSL accepted the renewed certificates and keyrings.
+
 ## What is not proven
 
 - A real ceremony, with keys that somebody uses.
@@ -43,12 +58,12 @@ It took 40 touches and about 6 minutes. OpenSSL and GnuPG accepted the root cert
 - A loss of power. We killed the program, but the card kept its power.
 - The stop when swap appears during a run.
 - The words on the screen, because a script answered them and not a person.
-- The yearly renewal of a person's keys and of a company's root, and the birth of a company's root that takes over a recovery pair made before. They are built, and tried with simulated cards only.
+- Renewing a company's root with the card whose turn it is not. It is built, and tried with simulated cards only.
 - What is not built: a company's certificates under its root, retiring an old primary key, and replacing a company's lost root card.
 
 One finding from before is still open: a cut during a write can break the files on a USB stick ([issue #40](https://github.com/opwerm/ritueel/issues/40)). Keep a copy.
 
 ## Read next
 
-- [The full report of the rehearsals](research/rehearsals-on-real-cards-2026-12-27.md)
+- The full reports: [the first two rehearsals](research/rehearsals-on-real-cards-2026-12-27.md) and [the renewals](research/rehearsal-of-the-renewals-on-real-cards-2026-12-28.md)
 - [Status](/status/) and [roadmap](roadmap.md)

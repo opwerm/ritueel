@@ -56,7 +56,7 @@ In the first of the runs, the script of the rehearsal, not `ritueel`, failed to 
 - Another card model or firmware.
 - The stop when swap appears during a run.
 - A loss of power during a run.
-- The yearly renewal, the retirement of an adopted key and the replacement of a company's lost root card, which are not built.
+- The yearly renewal, the retirement of an adopted key and the replacement of a company's lost root card, which were not built then. The renewal passed [a rehearsal on the next day](rehearsal-of-the-renewals-on-real-cards-2026-12-28.md).
 
 ## Roads not taken
 

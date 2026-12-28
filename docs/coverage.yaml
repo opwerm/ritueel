@@ -142,7 +142,7 @@
       why: An HSM is not a key store of ritueel now.
     - way: "Daily: signing subkey on a day-to-day card"
       state: built
-      why: Born on the card; the primary binds it. Renewed under a published key on a root card, tried with simulated cards only.
+      why: Born on the card; the primary binds it. Renewed under a published key on a root card, proven on a real card with test keys.
     - way: "Daily: subkeys as files on the daily machine"
       state: rejected
       why: A copy leaves no trace.
@@ -179,7 +179,7 @@
       milestone: M4
     - way: "Daily, your own login key: on a day-to-day card"
       state: built
-      why: The authentication subkey serves SSH. Renewed under a published key on a root card, tried with simulated cards only.
+      why: The authentication subkey serves SSH. Renewed under a published key on a root card, proven on a real card with test keys.
     - way: "Daily, your own login key: a private key in 1Password, used through its SSH agent"
       advice: accepted
       state: no-tool
