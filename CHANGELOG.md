@@ -13,8 +13,6 @@ This file is written by hand, for the person who uses a release. It is not a lis
 
 ## Unreleased
 
-- Fixed: the last words of the birth of a company's root said to delete the folder of `--revocation-dir` after it was copied. Keep it: it is the first of the two copies of the revocation files and removal authorisations. Version 0.1.0 prints the wrong words.
-
 ## 0.1.0 - 2026-12-28
 
 The first version. It is an unsigned pre-release, it is early, and nobody outside the project has reviewed it. ritueel runs key ceremonies on your own computer: it shows a plan, you confirm it, and it writes a record of what it did into a folder that you keep, the bundle. Commands, output and flags may still change.
