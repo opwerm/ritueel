@@ -9,13 +9,13 @@ The site is slim: it leads a reader from a case to a step, and gives the reasons
 
 ## What is published
 
-What ritueel.id publishes is the list in `site/published.txt`, and nothing else ([record 0001](../decisions/0001-what-ritueel-is.md), rules 20 to 24). It is twenty written pages, about 13,000 words in all, and the hand-off contract:
+What ritueel.id publishes is the list in `site/published.txt`, and nothing else ([record 0001](../decisions/0001-what-ritueel-is.md), rules 20 to 24). It is twenty-one written pages, about 14,000 words in all, and the hand-off contract:
 
 | Pages | How many |
 |---|---|
 | The start page | 1 |
 | Cases: `pki`, `sign-releases`, `commits`, `ssh`, `logins` | 5 |
-| Do it today: the guides `openpgp-sign-git`, `openpgp-sign-releases`, `openpgp-ssh-authentication` | 3 |
+| Do it today: the guides `openpgp-sign-git`, `openpgp-sign-releases`, `openpgp-ssh-authentication`, `make-a-recovery-pair` | 4 |
 | Understand: `what-is-a-root`, `life-of-a-root`, `choosing-where-a-root-lives`, `chain-private-pki`, `chain-openpgp`, `chain-ssh`, `revoke` | 7 |
 | How it works | 1 |
 | Roadmap, glossary, the design in brief | 3 |
