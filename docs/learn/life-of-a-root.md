@@ -68,7 +68,7 @@ You recover after a card is broken, stolen or left in a taxi. You revoke the los
 
 - Root keys in the cloud, and their evidence.
 - Certifying an intermediate.
-- Re-signing, rotating and recovering for a company's roots, revoking a company's root key, and the restore check of a company's roots.
+- Rotating and recovering a company's roots, revoking a company's root key, and the restore check of a company's roots.
 
 ## Sources
 

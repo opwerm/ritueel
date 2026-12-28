@@ -4,7 +4,7 @@
 
 A key file is a file that holds a private key, encrypted with age, a small file-encryption format. A holder with root cards opens it with a passkey on any one card, or with a recovery key kept apart. A holder without cards opens it with a passphrase alone. No root that others rely on lives in one.
 
-Built today: `apply` adopts a person's own OpenPGP primary and keeps it in a key file that a passphrase opens. A test root keeps its keys as plain files in `test-only-keys`. The rest is not built yet: see [Not built yet](#not-built-yet). ritueel is early: its first version is an unsigned pre-release ([roadmap](../roadmap.md)); the picture shows the design.
+Built today: `apply` adopts a person's own OpenPGP primary and keeps it in a key file that a passphrase opens. A test root keeps its keys as plain files in `test-only-keys`. The rest is not built yet: see [Not built yet](#not-built-yet). ritueel is early: its versions are unsigned pre-releases ([roadmap](../roadmap.md)); the picture shows the design.
 
 This page assumes you know what a key pair is ([keys from zero](what-is-a-root.mdx#keys-from-zero)) and what a passkey is ([how passkeys work](how-passkeys-work.md)).
 

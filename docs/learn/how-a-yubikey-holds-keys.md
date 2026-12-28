@@ -4,7 +4,7 @@
 
 A YubiKey 5 keeps keys in separate applications, each with its own keys and its own lock. PIV has 24 key slots, OpenPGP has 3 keys, and FIDO2 keeps passkeys. The private key in a PIV slot can never be read out, and the card can vouch for a key that it generated. If the PIN and the PUK are both blocked, only a PIV reset is left, and it deletes the key in every slot.
 
-Early: the first version, 0.1.0, is an unsigned pre-release, and only part of this page is built: see [Not built yet](#not-built-yet). The pictures show what Yubico documents, not a ritueel tool. Firmware numbers matter: older firmware does less. Check these facts again before you rely on one: see [Sources](#sources). Measurements on cards are in the [research notes](../research/index.md).
+Early: version 0.2.0 is an unsigned pre-release, and only part of this page is built: see [Not built yet](#not-built-yet). The pictures show what Yubico documents, not a ritueel tool. Firmware numbers matter: older firmware does less. Check these facts again before you rely on one: see [Sources](#sources). Measurements on cards are in the [research notes](../research/index.md).
 
 You are told the root is "on a YubiKey". What is in that card, what can wipe it, and what can it prove? This page opens a YubiKey 5 and shows what it holds, what limits it and how a signature happens.
 

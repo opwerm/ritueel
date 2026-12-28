@@ -27,7 +27,7 @@ A PIN is entered by the holder at the terminal. The tool never retries a wrong P
 
 | Work | When | Card | Result |
 |---|---|---|---|
-| Renewals, yearly: `ritueel apply` | From 4 months before the end; built for a person's main key on a root card only | The card for the year | New 13-month certificates over the same intermediate keys, and new bindings that extend the same subkeys. The card's own root key extended, a new keyring file and root list. |
+| Renewals, yearly: `ritueel apply` | From 4 months before the end; built for a person's main key and a company's root on root cards | The card for the year | New 13-month certificates over the same intermediate keys, and new bindings that extend the same subkeys. The card's own root key extended, a new keyring file and root list. |
 | Intermediate add or replace: `ritueel apply`. Intermediate revoke: `ritueel revoke` | Between yearly ceremonies | The card for the year; for `revoke`, the card of each root key that issued an unexpired certificate of the intermediate | Add: a certificate, binding or SSH CA key listing for a new intermediate. Replace: new key material, on an event. Revoke: the certificate and binding withdrawn, and the certificate put on the issuing root key's [CRL](/reference/crl/). |
 | Root key add or retire: `ritueel apply`. Root key revoke: `ritueel revoke` | A card is lost, retired or compromised | Every active card; for a revoked one, its stored removal authorisation | A new root key that an active root key vouches for, an overlap that ends on a day you name, or a root list without the old root key ([root transitions](/reference/transitions/)). |
 

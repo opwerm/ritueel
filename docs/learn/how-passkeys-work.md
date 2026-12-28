@@ -4,7 +4,7 @@
 
 A passkey is what the FIDO2 standard calls a credential. The card makes its key pair for one site name; the private key never leaves the card, and the site keeps the public key. In a sign-in, the card signs data that begins with a hash of the site name, which the site checks. The PIN and the touch are two different checks, and the signed data says which the card did.
 
-ritueel is early: its first version is an unsigned pre-release ([roadmap](../roadmap.md)). Nothing on this page is built. The pictures show the design and what the standards document, not a program. Firmware numbers matter: a YubiKey 5 with older firmware does less. Check these facts again before you rely on one: see [Sources](#sources).
+ritueel is early: its versions are unsigned pre-releases ([roadmap](../roadmap.md)). Nothing on this page is built. The pictures show the design and what the standards document, not a program. Firmware numbers matter: a YubiKey 5 with older firmware does less. Check these facts again before you rely on one: see [Sources](#sources).
 
 This page is the FIDO2 side of a YubiKey 5. Read [How a YubiKey holds keys](how-a-yubikey-holds-keys.md) first. The reason: it shows what the card holds and how PIV and OpenPGP work, and it assumes the [basics](what-is-a-root.mdx#keys-from-zero). This page teaches what a passkey is, how a sign-in goes, and what the PIN and the touch protect. How a passkey on a card can open a key file is on [a key in a file](a-key-in-a-file.md). To see where passkeys sit among the places a root can live, read [choosing where a root lives](choosing-where-a-root-lives.mdx).
 
