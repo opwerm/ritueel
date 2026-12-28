@@ -180,8 +180,10 @@ const headings = [
       every 15 minutes; each block says the time its data is as of. Without JavaScript the page shows the snapshot taken at the build.
     </p>
 
-    <p class="ps-live-note" data-live-note hidden>
-      The live data could not be read just now, so the issue figures below are the build-time snapshot as of {asOf}.
+    <!-- A status, so that a screen reader says it when the script shows it. -->
+    <p class="ps-live-note" data-live-note role="status" hidden>
+      The live data could not be read just now, so the issue figures below are the build-time snapshot as of {asOf}. Reloading
+      the page tries again.
     </p>
 
     {

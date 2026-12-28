@@ -22,7 +22,7 @@
 //     break stays in `lp-does`. The breaks are dropped;
 //   - a paragraph in "What to do" or "What not to do" is a note under the list (`lp-note`);
 //   - a paragraph that holds only a bold link is the button of the page (`lp-button`), and the last
-//     paragraph of "Read next" is the row of the two quiet links (`lp-links`).
+//     paragraph of "Read next" is the row of the quiet links (`lp-links`), to which the glossary is added.
 // A page without the field is not touched.
 //
 // This is a Satteri mdast plugin, added to the Markdown processor by an integration in
@@ -34,6 +34,11 @@ const text = (n) => (n.children ?? []).map((c) => c.value ?? text(c)).join('').t
 const LANDING_PART = { 'the pain': 'pain', 'what ritueel does for you': 'does', 'what to do': 'do', 'what not to do': 'dont', 'read next': 'read' };
 const isButton = (n) => n.type === 'paragraph' && n.children?.[0]?.type === 'strong' && n.children[0].children?.some((c) => c.type === 'link');
 const withClass = (n, cls) => ({ ...n, data: { ...n.data, hName: 'p', hProperties: { class: cls } } });
+// A case page has no side menu, so its closing row also leads to the glossary.
+const GLOSSARY = [
+  { type: 'text', value: ' · ' },
+  { type: 'link', url: '/glossary/', children: [{ type: 'text', value: 'Glossary' }] },
+];
 
 /** One node of the stage segment: the button, the bold label of the stage, or a line under it. */
 function stageNode(n, i) {
@@ -64,7 +69,10 @@ function landingParts(heading, rest) {
   const kids = rest.slice();
   // A paragraph in "What to do" or "What not to do" is a note under the list, not a point of it.
   if (name === 'do' || name === 'dont') for (let i = 0; i < kids.length; i++) if (kids[i].type === 'paragraph') kids[i] = withClass(kids[i], 'lp-note');
-  if (name === 'read' && kids.length && kids.at(-1).type === 'paragraph') kids.push(withClass(kids.pop(), 'lp-links'));
+  if (name === 'read' && kids.length && kids.at(-1).type === 'paragraph') {
+    const links = kids.pop();
+    kids.push(withClass({ ...links, children: [...links.children, ...GLOSSARY] }, 'lp-links'));
+  }
   return [section(`lp-part lp-${name}`, [heading, ...kids])];
 }
 

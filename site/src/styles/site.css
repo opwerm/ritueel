@@ -2,13 +2,49 @@
    colours, fonts.css the type). Each rule says why it stays. */
 
 /* WIDTH. A page with a side menu: Starlight's 45rem column leaves 450px free at each side at 1920 and wraps
-   a table row onto many lines. 64rem (a documented variable); running text keeps Starlight's own 45rem
-   line, so that tables use the width and no line of text gets longer. Names `.sl-markdown-content`. */
+   a table row onto many lines. 64rem (a documented variable), so that tables use the width. Running text
+   there has a narrower line of 38rem, so that the eye finds the next one; a list and the code inside it
+   have the same width as the text. A page with no side menu keeps Starlight's own 45rem: the start page
+   must fit one screen. Names `.sl-markdown-content`. */
 :root[data-has-sidebar] {
   --sl-content-width: 64rem;
 }
 .sl-markdown-content > :is(p, ul, ol, blockquote) {
   max-width: 45rem;
+}
+:root[data-has-sidebar] .sl-markdown-content > :is(p, ul, ol, blockquote) {
+  max-width: 38rem;
+}
+
+/* REDUCED MOTION. A reader who asks the system for less motion gets none, from Starlight's parts too. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* A FINGER ON A NARROW SCREEN. The two buttons of the top bar take a touch on 44px: the menu button is
+   drawn as before and an unseen box around it takes the touch. A link that stands alone gets padding, so
+   that it is not a line of 20px. Names `.sl-menu-button` and `site-search`. */
+@media (max-width: 49.99rem) {
+  .sl-menu-button::after {
+    content: '';
+    position: absolute;
+    inset: -0.375rem;
+  }
+  site-search button[data-open-modal] {
+    justify-content: center;
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+  :is(.cs-table td, .cs-page, .nf-links) a {
+    display: inline-block;
+    padding: 0.5rem 0.25rem;
+  }
 }
 
 /* ON THIS PAGE. From 72rem Starlight puts the list in a 300px column. Up to 100rem that leaves the

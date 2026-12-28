@@ -110,7 +110,7 @@ A case page stands alone, because a reader may arrive by a shared link. It has a
 - "What to do": the advice, each line with its milestone where a tool is planned. Where a guide works today, it is the first line, marked "Today:", and the button of the page opens it. When nothing can be done with ritueel today, the page says so.
 - "What not to do": each line with its reason in a few words.
 - "What ritueel does for you": what is built, planned or not needed. Cases 1 and 2 add the table "Next to what you already run" and one "Aim:" line. Then come a box that says what ritueel is and what stage it has, and one button.
-- "Read next": a few links, then the link to the status of the case and the link "All cases".
+- "Read next": a few links, then the link to the status of the case and the link "All cases". The site adds a link to the glossary by itself.
 
 A case page promises no tool that is not built. Longer prose that starts from the reader's pain belongs in the Learn pages, not on these pages. The page on own logins holds a "why" of at most 60 words on passkeys, and links the long text in the repository. These pages have no "Sources" section, and the rules of [Plain and short](#plain-and-short) apply to them.
 
