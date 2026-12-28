@@ -1,7 +1,7 @@
 # Governance
 
 This file says who decides what in ritueel, how a decision is made and kept, and how releases are numbered.
-It describes the project as it is today: one maintainer, an early first version (0.1.0, an unsigned pre-release), and a plan to tighten the rules before production use.
+It describes the project as it is today: one maintainer, early versions (the newest, 0.2.0, is an unsigned pre-release), and a plan to tighten the rules before production use.
 
 ## Branches and versions
 
@@ -14,6 +14,8 @@ It describes the project as it is today: one maintainer, an early first version 
 ### Formats fixed by the first version
 
 The first version is 0.1.0, an unsigned pre-release. The formats that it really writes are fixed from then on. What a released version wrote stays readable by every later version. Commands, output, flags and exit codes may still change.
+
+Version 0.2.0 adds the renewal of a key on a root card: the change `renew` and the member `renewal` in `plan.json` and `record.json`. They are fixed from 0.2.0 on.
 
 A change to a member or a rule of a fixed file is a new version of that file. There is one exception. A wanted file, `ritueel.yaml` included, may get a new optional member without a new version: an older program refuses such a file and names the member, which is safe.
 
@@ -36,7 +38,7 @@ A change to a member or a rule of a fixed file is a new version of that file. Th
 | Revocation files | [Revocation material](docs/reference/revocation-material.md) |
 | The recovery paper and the file of the pair in software | [Recovery paper](docs/reference/recovery-paper.md), [the software pair](docs/reference/recovery-software.md) |
 
-`transcript.txt` is text for people and is not a format. Parts that are not built stay open and can change: the type `ssh-ca-key`, the SSH CA key list, CRLs, the cloud root (`aws_kms`), the blocks `keyring` and `keyservers`, renewal, the offline system and its stick (with the trace area), and the card maps.
+`transcript.txt` is text for people and is not a format. Parts that are not built stay open and can change: the type `ssh-ca-key`, the SSH CA key list, CRLs, the cloud root (`aws_kms`), the blocks `keyring` and `keyservers`, the renewal of anything but a key on a root card, the offline system and its stick (with the trace area), and the card maps.
 
 ## Roles
 
