@@ -1,7 +1,8 @@
 # ritueel, the local page (and its demo)
 
 Status: the page and its demo exist; the program that serves the page is not built
-(ritueel is in its design phase), the contract is `v1alpha1` and may change in any
+(the command line is built in part and published as unsigned pre-releases; see
+`docs/reference/cli.md`, "Built so far"), the contract is `v1alpha1` and may change in any
 pre-release (no breaking-change check runs). See [the demo](https://ritueel.id/demo/) and
 [the design of the process and the page](https://ritueel.id/design/#the-process-and-the-page)
 on the site, and `proto/README.md` for the API.
@@ -67,8 +68,9 @@ after 15 minutes without a call, and a retry) and **waiting** (no answer yet). I
 a switch in the bar at the top ("Example bundle") chooses the example bundle, a second
 ("Scene", for `acme` only) steps through its five scenes, and a third ("Page state") makes
 the in-memory transport answer in each state. The Waiting state never ends by itself, on
-purpose, and the screen says so. The ritueel command line is not built yet, and the demo
-says so under every command.
+purpose, and the screen says so. Not every command that the demo shows is built yet, and
+the demo says so under its commands. The list is in `docs/reference/cli.md`, "Built so
+far".
 
 ## Install, test, build, serve
 
@@ -121,9 +123,12 @@ no library (they drive headless Chrome over the DevTools protocol).
   day-to-day card (`day-ana`), three roots (`acme-tls`, `acme-release`, `acme-ssh`), two
   delegations (`acme-ca`, `acme-release`), the request `acme-ca-2027` and thirteen trust
   sets; the keys are A and B on the two cards and C in the cloud, in each root. `globex` is
-  another company with one cloud root and no card. `personal` is one person: an OpenPGP
-  key in a key file, three subkeys on day-to-day cards, and a certificate as its only
-  trust files, as a personal bundle has no root list. Every name, serial, fingerprint,
+  another company with one cloud root and no card. `personal` is one person: a
+  published main key on one root card and its standby on a second (`root-a`, `root-b`), the
+  older key in a key file, three signing subkeys on day-to-day cards, a yearly renewal that
+  is due, and a certificate as its only trust files, as a personal bundle has no root list.
+  The contract has no field for "published" or "standby" and no kind for the certification
+  of one key by another, so those are said in words only. Every name, serial, fingerprint,
   date and count is made up, and looks it. The names of the bundle reference are copied.
   The fixed day is Tuesday 2026-11-24; the first read is at 09:00 UTC.
 - The five **scenes** of `acme` are in `src/fixtures/acme/scenes.json`, read by
@@ -146,7 +151,7 @@ no library (they drive headless Chrome over the DevTools protocol).
   the new bundle cannot show. Until the demo transport has loaded (on the first call)
   nothing says what a bundle holds, and the address is left alone.
 - The commands follow [the command reference](../docs/reference/cli.md): one of its
-  thirteen words after `ritueel`, and flags it lists. `REASON` and `TEXT` in a command are
+  thirteen words after `ritueel`, and flags it lists. `REASON`, `TEXT` and `FILE` in a command are
   placeholders that the page says to replace. No command holds a digest, and `apply` never
   carries `--confirm`: you type the first eight characters of the digest in the terminal.
   A few flags are proposals that the reference marks as such.

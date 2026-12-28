@@ -1,100 +1,139 @@
 {
   "history": {
-    "recordCount": 3,
+    "recordCount": 5,
     "chainState": "CHAIN_STATE_VERIFIED",
     "endRecordSha256": "e5f60718e5f60718e5f60718e5f60718e5f60718e5f60718e5f60718e5f60718",
-    "lastRecordId": "20251210T120000Z-apply-f40b9a62",
-    "lastRecordTitle": "Renewed the subkeys of three cards and extended the primary key",
-    "lastRecordAt": "2025-12-10T12:00:00Z",
+    "lastRecordId": "20260310T120000Z-apply-f40b9a62",
+    "lastRecordTitle": "Made a signing key on the card laptop",
+    "lastRecordAt": "2026-03-10T12:00:00Z",
     "checkedAt": "2026-11-24T09:00:00Z",
-    "message": "All 3 records check out. The newest is 349 days old.",
+    "message": "All 5 records check out. The newest is 259 days old.",
     "ends": 1
   },
   "ceremonies": [
     {
-      "id": "20251210T120000Z-apply-f40b9a62",
+      "id": "20260310T120000Z-apply-f40b9a62",
       "command": "CEREMONY_COMMAND_APPLY",
       "state": "CEREMONY_STATE_RECORDED",
-      "title": "Renewed the subkeys of three cards and extended the primary key",
-      "summary": "The bindings of the three subkeys were signed again and the primary key was extended. The ceremony wrote trust set 3.",
-      "plannedAt": "2025-12-10T12:00:00Z",
-      "ranOn": "RUN_PLACE_OFFLINE_SYSTEM",
+      "title": "Made a signing key on the card laptop",
+      "summary": "The card made a signing key and key B bound it. The ceremony wrote trust set 5.",
+      "plannedAt": "2026-03-10T12:00:00Z",
+      "ranOn": "RUN_PLACE_WORKSTATION",
       "outcome": "CEREMONY_OUTCOME_COMPLETED",
       "planSha256": "f40b9a62f40b9a62f40b9a62f40b9a62f40b9a62f40b9a62f40b9a62f40b9a62",
-      "startedAt": "2025-12-10T12:02:00Z",
-      "finishedAt": "2025-12-10T12:20:00Z",
+      "startedAt": "2026-03-10T12:02:00Z",
+      "finishedAt": "2026-03-10T12:14:00Z",
       "recordSha256": "e5f60718e5f60718e5f60718e5f60718e5f60718e5f60718e5f60718e5f60718",
-      "prevRecordSha256": "d4e5f607d4e5f607d4e5f607d4e5f607d4e5f607d4e5f607d4e5f607d4e5f607",
-      "trustSequence": 3,
-      "trustSetName": "3-f40b9a62",
+      "prevRecordSha256": "7b8c9d0e7b8c9d0e7b8c9d0e7b8c9d0e7b8c9d0e7b8c9d0e7b8c9d0e7b8c9d0e",
+      "trustSequence": 5,
+      "trustSetName": "5-f40b9a62",
       "applied": [
         {
-          "object": {
-            "kind": "OBJECT_KIND_DELEGATION",
-            "id": "desk",
-            "label": "desk"
-          },
-          "kind": "CHANGE_KIND_RENEW",
-          "text": "Renew desk"
-        },
-        {
-          "object": {
-            "kind": "OBJECT_KIND_DELEGATION",
-            "id": "keychain",
-            "label": "keychain"
-          },
-          "kind": "CHANGE_KIND_RENEW",
-          "text": "Renew keychain"
-        },
-        {
-          "object": {
-            "kind": "OBJECT_KIND_DELEGATION",
-            "id": "laptop",
-            "label": "laptop"
-          },
-          "kind": "CHANGE_KIND_RENEW",
-          "text": "Renew laptop"
+          "object": {"kind": "OBJECT_KIND_DELEGATION", "id": "laptop", "label": "laptop"},
+          "kind": "CHANGE_KIND_ISSUE",
+          "text": "Certify laptop"
         }
       ],
-      "signatureCount": 4,
+      "cards": ["laptop", "root-a"],
+      "signatureCount": 2,
+      "touchCount": 2,
       "guidePath": "/design/#a-ceremony"
     },
     {
-      "id": "20250602T120000Z-apply-8c15d7e3",
+      "id": "20251210T110000Z-apply-b72d0f48",
       "command": "CEREMONY_COMMAND_APPLY",
       "state": "CEREMONY_STATE_RECORDED",
-      "title": "Added a second user ID",
-      "summary": "The holder added a second user ID to the wanted file. The ceremony certified it and wrote trust set 2.",
-      "plannedAt": "2025-06-02T12:00:00Z",
+      "title": "Made a signing key on the card keychain",
+      "summary": "The card made a signing key and key B bound it. The ceremony wrote trust set 4.",
+      "plannedAt": "2025-12-10T11:00:00Z",
+      "ranOn": "RUN_PLACE_WORKSTATION",
+      "outcome": "CEREMONY_OUTCOME_COMPLETED",
+      "planSha256": "b72d0f48b72d0f48b72d0f48b72d0f48b72d0f48b72d0f48b72d0f48b72d0f48",
+      "startedAt": "2025-12-10T11:02:00Z",
+      "finishedAt": "2025-12-10T11:14:00Z",
+      "recordSha256": "7b8c9d0e7b8c9d0e7b8c9d0e7b8c9d0e7b8c9d0e7b8c9d0e7b8c9d0e7b8c9d0e",
+      "prevRecordSha256": "6a7b8c9d6a7b8c9d6a7b8c9d6a7b8c9d6a7b8c9d6a7b8c9d6a7b8c9d6a7b8c9d",
+      "trustSequence": 4,
+      "trustSetName": "4-b72d0f48",
+      "applied": [
+        {
+          "object": {"kind": "OBJECT_KIND_DELEGATION", "id": "keychain", "label": "keychain"},
+          "kind": "CHANGE_KIND_ISSUE",
+          "text": "Certify keychain"
+        }
+      ],
+      "cards": ["keychain", "root-a"],
+      "signatureCount": 2,
+      "touchCount": 2,
+      "guidePath": "/design/#a-ceremony"
+    },
+    {
+      "id": "20251210T100000Z-apply-a31c5e07",
+      "command": "CEREMONY_COMMAND_APPLY",
+      "state": "CEREMONY_STATE_RECORDED",
+      "title": "Made a signing key on the card desk",
+      "summary": "The card made a signing key and key B bound it. The ceremony wrote trust set 3.",
+      "plannedAt": "2025-12-10T10:00:00Z",
+      "ranOn": "RUN_PLACE_WORKSTATION",
+      "outcome": "CEREMONY_OUTCOME_COMPLETED",
+      "planSha256": "a31c5e07a31c5e07a31c5e07a31c5e07a31c5e07a31c5e07a31c5e07a31c5e07",
+      "startedAt": "2025-12-10T10:02:00Z",
+      "finishedAt": "2025-12-10T10:14:00Z",
+      "recordSha256": "6a7b8c9d6a7b8c9d6a7b8c9d6a7b8c9d6a7b8c9d6a7b8c9d6a7b8c9d6a7b8c9d",
+      "prevRecordSha256": "d4e5f607d4e5f607d4e5f607d4e5f607d4e5f607d4e5f607d4e5f607d4e5f607",
+      "trustSequence": 3,
+      "trustSetName": "3-a31c5e07",
+      "applied": [
+        {
+          "object": {"kind": "OBJECT_KIND_DELEGATION", "id": "desk", "label": "desk"},
+          "kind": "CHANGE_KIND_ISSUE",
+          "text": "Certify desk"
+        }
+      ],
+      "cards": ["desk", "root-a"],
+      "signatureCount": 2,
+      "touchCount": 2,
+      "guidePath": "/design/#a-ceremony"
+    },
+    {
+      "id": "20251210T090000Z-apply-8c15d7e3",
+      "command": "CEREMONY_COMMAND_APPLY",
+      "state": "CEREMONY_STATE_RECORDED",
+      "title": "Made two main keys on two root cards",
+      "summary": "Key B, the published one, and key C, the standby, were born on the root cards. Key A certified both and B certified C. The ceremony wrote trust set 2.",
+      "plannedAt": "2025-12-10T09:00:00Z",
       "ranOn": "RUN_PLACE_OFFLINE_SYSTEM",
       "outcome": "CEREMONY_OUTCOME_COMPLETED",
       "planSha256": "8c15d7e38c15d7e38c15d7e38c15d7e38c15d7e38c15d7e38c15d7e38c15d7e3",
-      "startedAt": "2025-06-02T12:02:00Z",
-      "finishedAt": "2025-06-02T12:20:00Z",
+      "startedAt": "2025-12-10T09:02:00Z",
+      "finishedAt": "2025-12-10T09:20:00Z",
       "recordSha256": "d4e5f607d4e5f607d4e5f607d4e5f607d4e5f607d4e5f607d4e5f607d4e5f607",
       "prevRecordSha256": "c3d4e5f6c3d4e5f6c3d4e5f6c3d4e5f6c3d4e5f6c3d4e5f6c3d4e5f6c3d4e5f6",
       "trustSequence": 2,
       "trustSetName": "2-8c15d7e3",
       "applied": [
         {
-          "object": {
-            "kind": "OBJECT_KIND_USER_ID",
-            "id": "uid-A-2",
-            "label": "Example Holder <holder@mail.example.com>"
-          },
-          "kind": "CHANGE_KIND_CERTIFY",
-          "text": "Certify Example Holder <holder@mail.example.com>"
+          "object": {"kind": "OBJECT_KIND_KEY", "id": "3B4C5D6E3B4C5D6E3B4C5D6E3B4C5D6E3B4C5D6E", "label": "key B of holder"},
+          "kind": "CHANGE_KIND_BIRTH",
+          "text": "Make key B of holder"
+        },
+        {
+          "object": {"kind": "OBJECT_KIND_KEY", "id": "4C5D6E7F4C5D6E7F4C5D6E7F4C5D6E7F4C5D6E7F", "label": "key C of holder"},
+          "kind": "CHANGE_KIND_BIRTH",
+          "text": "Make key C of holder"
         }
       ],
-      "signatureCount": 1,
+      "cards": ["root-a", "root-b"],
+      "signatureCount": 7,
+      "touchCount": 4,
       "guidePath": "/design/#a-ceremony"
     },
     {
       "id": "20250110T120000Z-apply-2e9a4b11",
       "command": "CEREMONY_COMMAND_APPLY",
       "state": "CEREMONY_STATE_RECORDED",
-      "title": "Adopted the key and bound the subkeys of three cards",
-      "summary": "ritueel adopted the key in the key file and bound one signing subkey on each card. It wrote trust set 1.",
+      "title": "Adopted the key in the key file",
+      "summary": "ritueel adopted the key in the key file, with its two user IDs, and gave it a new end date. It wrote trust set 1.",
       "plannedAt": "2025-01-10T12:00:00Z",
       "ranOn": "RUN_PLACE_OFFLINE_SYSTEM",
       "outcome": "CEREMONY_OUTCOME_COMPLETED",
@@ -106,49 +145,12 @@
       "trustSetName": "1-2e9a4b11",
       "applied": [
         {
-          "object": {
-            "kind": "OBJECT_KIND_KEY",
-            "id": "1A2B3C4D1A2B3C4D1A2B3C4D1A2B3C4D1A2B3C4D",
-            "label": "key A of holder"
-          },
+          "object": {"kind": "OBJECT_KIND_KEY", "id": "1A2B3C4D1A2B3C4D1A2B3C4D1A2B3C4D1A2B3C4D", "label": "key A of holder"},
           "kind": "CHANGE_KIND_ADOPT",
           "text": "Adopt key A of holder"
-        },
-        {
-          "object": {
-            "kind": "OBJECT_KIND_DELEGATION",
-            "id": "desk",
-            "label": "desk"
-          },
-          "kind": "CHANGE_KIND_ISSUE",
-          "text": "Certify desk"
-        },
-        {
-          "object": {
-            "kind": "OBJECT_KIND_DELEGATION",
-            "id": "keychain",
-            "label": "keychain"
-          },
-          "kind": "CHANGE_KIND_ISSUE",
-          "text": "Certify keychain"
-        },
-        {
-          "object": {
-            "kind": "OBJECT_KIND_DELEGATION",
-            "id": "laptop",
-            "label": "laptop"
-          },
-          "kind": "CHANGE_KIND_ISSUE",
-          "text": "Certify laptop"
         }
       ],
-      "cards": [
-        "desk",
-        "keychain",
-        "laptop"
-      ],
-      "signatureCount": 6,
-      "touchCount": 3,
+      "signatureCount": 2,
       "guidePath": "/design/#a-ceremony"
     }
   ],

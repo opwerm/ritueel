@@ -107,7 +107,7 @@ describe('the demo bar', () => {
     expect(acme).toContain('Example bundle');
     expect(acme).toContain('Scene');
     expect(acme).toContain('Page state');
-    expect(acme).toContain('The data is made up, and ritueel is still in design. Nothing here acts.');
+    expect(acme).toContain('The data is made up, and ritueel is an early program. Nothing here acts.');
     expect(acme).toContain('Back to ritueel.id');
     expect(acme).not.toContain('pictures on the site');
     setBundle('globex');
@@ -153,22 +153,22 @@ describe('the scene control', () => {
   });
 });
 
-describe('a command in the demo says the command line is not built yet', () => {
+describe('a command in the demo says it is an example and may not be built', () => {
   it('under a command in the demo; the real build does not say it', async () => {
     const { Cmd } = await import('./ui/Cmd');
     const demo = renderToStaticMarkup(<Cmd>{'ritueel status'}</Cmd>);
-    expect(demo).toMatch(/<p[^>]*role="note"[^>]*>\s*Example only\. The ritueel command line is not built yet\./);
+    expect(demo).toMatch(/<p[^>]*role="note"[^>]*>\s*Example only, with made-up data\. Some of the commands in this demo are not built yet/);
     h.demo = false;
-    expect(renderToStaticMarkup(<Cmd>{'ritueel status'}</Cmd>)).not.toContain('not built yet');
-    expect(source('ui/Cmd.tsx')).toContain('Copied. This is a demo: the ritueel command line is not built yet, so a command is an example.');
+    expect(renderToStaticMarkup(<Cmd>{'ritueel status'}</Cmd>)).not.toContain('Example only');
+    expect(source('ui/Cmd.tsx')).toContain('Copied. This is a demo with made-up data: the command is an example, and some commands are not built yet.');
   });
   it('a table of commands says it once, after the table, and a Cmd in it passes note={false}', async () => {
     const { Trust } = await import('./screens/Trust');
     feed.world = loadWorld('acme', 1);
     const t = text(renderToStaticMarkup(<Trust />));
-    expect(t.match(/Example only\. The ritueel command line is not built yet\./g)).toHaveLength(1);
+    expect(t.match(/Example only, with made-up data\./g)).toHaveLength(1);
     h.demo = false;
-    expect(text(renderToStaticMarkup(<Trust />))).not.toContain('not built yet');
+    expect(text(renderToStaticMarkup(<Trust />))).not.toContain('Example only');
   });
 });
 

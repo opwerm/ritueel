@@ -34,7 +34,7 @@ import {
   ROOT_KIND_WORD,
   STORE_WORD,
 } from '../lib/words';
-import { Cmd } from './Cmd';
+import { Cmd, DEMO_COMMAND_NOTE } from './Cmd';
 import { Fp } from './Fp';
 import { PanelFrame, PanelSection } from './PanelFrame';
 import { PathCopy } from './PathCopy';
@@ -441,7 +441,7 @@ function CeremoniesSection({ touchedBy }: { touchedBy: CeremonyRef[] }) {
 function CommandNote() {
   return isDemo ? (
     <p className="text-sm text-dim" role="note">
-      Example only. The ritueel command line is not built yet.
+      {DEMO_COMMAND_NOTE}
     </p>
   ) : null;
 }

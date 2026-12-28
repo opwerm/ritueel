@@ -35,7 +35,7 @@ export type DemoBundle = 'acme' | 'globex' | 'personal';
 export const DEMO_BUNDLES: { value: DemoBundle; label: string; hint: string }[] = [
   { value: 'acme', label: 'acme', hint: 'A company with two root cards and one cloud key.' },
   { value: 'globex', label: 'globex', hint: 'A company with one cloud root only.' },
-  { value: 'personal', label: 'personal', hint: 'One person: an OpenPGP key in a key file, and day-to-day cards.' },
+  { value: 'personal', label: 'personal', hint: 'One person: two main keys on two root cards, day-to-day cards, and the older key in a key file.' },
 ];
 
 let currentBundle: DemoBundle = 'acme';

@@ -20,7 +20,7 @@ import { CAPS } from '../lib/caps';
 import { daysBetween, inDays, plural } from '../lib/format';
 import { href, hrefForChange } from '../lib/route';
 import { CHAIN_STATE_WORD, CHANGE_STATE_WORD, NEED_KIND_WORD, OBJECT_KIND_WORD } from '../lib/words';
-import { Cmd } from '../ui/Cmd';
+import { Cmd, DEMO_COMMAND_NOTE } from '../ui/Cmd';
 import { DataTable, RowLink } from '../ui/DataTable';
 import { FindingCard } from '../ui/FindingCard';
 import { DemoLede } from '../ui/FirstVisit';
@@ -508,7 +508,7 @@ function FindingsTab({ summary, onRead }: { summary: Loaded<GetSummaryResponse>;
             </ol>
           );
           const example =
-            exampleUnderCards ? <p className="mt-2 max-w-[56ch] text-sm text-dim">Example only. The ritueel command line is not built yet.</p> : null;
+            exampleUnderCards ? <p className="mt-2 max-w-[56ch] text-sm text-dim">{DEMO_COMMAND_NOTE}</p> : null;
           return (
             <>
               {few ? (

@@ -5,6 +5,13 @@ import { COMMAND_CAP, copyable, safeParts, safeString } from '../lib/safe';
 import { useToast } from './Toast';
 
 /**
+ * What the demo says about the commands it shows, one sentence for all of them: some are
+ * built and some are not, and docs/reference/cli.md ("Built so far") says which. That page
+ * is not published on the site, so the sentence does not send a visitor there.
+ */
+export const DEMO_COMMAND_NOTE = 'Example only, with made-up data. Some of the commands in this demo are not built yet.';
+
+/**
  * The Copy control of a text the page shows (a command or a path). It writes
  * exactly what the screen shows: text that holds a character the page would
  * escape (a newline, a bidirectional override), or is longer than the page
@@ -21,7 +28,7 @@ export function useCopy(text: string): { canCopy: boolean; done: boolean; copy: 
       await navigator.clipboard.writeText(text);
       setDone(true);
       window.setTimeout(() => setDone(false), 1600);
-      toast(isDemo ? 'Copied. This is a demo: the ritueel command line is not built yet, so a command is an example.' : 'Copied.');
+      toast(isDemo ? 'Copied. This is a demo with made-up data: the command is an example, and some commands are not built yet.' : 'Copied.');
     } catch {
       setDone(false);
       toast('Could not copy. Select the text and copy it by hand.');
@@ -34,7 +41,7 @@ export function useCopy(text: string): { canCopy: boolean; done: boolean; copy: 
 export const COPY_BUTTON_SX = { borderRadius: 0, color: 'text.primary', minWidth: 96 } as const;
 
 /** The placeholders that a command holds (proto/README.md, rule 7). The page tells the reader to replace each one. */
-const PLACEHOLDERS = ['REASON', 'TEXT'] as const;
+const PLACEHOLDERS = ['REASON', 'TEXT', 'FILE'] as const;
 export const placeholdersOf = (command: string): string[] => PLACEHOLDERS.filter((w) => new RegExp(`(^| )${w}( |$)`).test(command));
 
 /**
@@ -54,8 +61,8 @@ export const placeholdersOf = (command: string): string[] => PLACEHOLDERS.filter
  * `wide` gives the box 72ch in place of 56ch, for a table that has the room: the lines of
  * the command stay under 70 characters.
  *
- * `note` draws, in the demo, the sentence that the command line is not built
- * yet. A table of commands passes `note={false}` and says it once after the
+ * `note` draws, in the demo, the sentence that the command is an example and
+ * may not be built. A table of commands passes `note={false}` and says it once after the
  * table.
  */
 export function Cmd({ children, label = 'Type this in the terminal', note = true, wide = false }: { children: string; label?: string; note?: boolean; wide?: boolean }) {
@@ -85,7 +92,7 @@ export function Cmd({ children, label = 'Type this in the terminal', note = true
       </div>
       {isDemo && note ? (
         <p className="mt-1 text-sm text-dim" role="note">
-          Example only. The ritueel command line is not built yet.
+          {DEMO_COMMAND_NOTE}
         </p>
       ) : null}
       {placeholdersOf(children).map((word) => (

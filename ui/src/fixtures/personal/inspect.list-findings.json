@@ -5,7 +5,7 @@
       "code": "intermediate",
       "severity": "SEVERITY_NOTICE",
       "title": "desk ends in 47 days",
-      "reason": "Its binding ends on 2027-01-10. The request for desk has come, so apply can renew it. The key file is used in the offline system.",
+      "reason": "Its binding ends on 2027-01-10. A renewal is due, and apply does it with the root card of the published key.",
       "object": {
         "kind": "OBJECT_KIND_DELEGATION",
         "id": "desk",
@@ -13,7 +13,7 @@
       },
       "evidence": [
         "Binding valid from 2025-12-10 to 2027-01-10.",
-        "A delegation warns at 60, 30 and 14 days."
+        "A renewal is due from 4 months before the end. A delegation warns at 60, 30 and 14 days."
       ],
       "fixCommand": "ritueel apply --plan-only",
       "learnPath": "/learn/life-of-a-root/#re-sign"
@@ -23,7 +23,7 @@
       "code": "intermediate",
       "severity": "SEVERITY_NOTICE",
       "title": "keychain ends in 47 days",
-      "reason": "Its binding ends on 2027-01-10. The request for keychain has come, so apply can renew it. The key file is used in the offline system.",
+      "reason": "Its binding ends on 2027-01-10. A renewal is due, and apply does it with the root card of the published key.",
       "object": {
         "kind": "OBJECT_KIND_DELEGATION",
         "id": "keychain",
@@ -31,25 +31,24 @@
       },
       "evidence": [
         "Binding valid from 2025-12-10 to 2027-01-10.",
-        "A delegation warns at 60, 30 and 14 days."
+        "A renewal is due from 4 months before the end. A delegation warns at 60, 30 and 14 days."
       ],
       "fixCommand": "ritueel apply --plan-only",
       "learnPath": "/learn/life-of-a-root/#re-sign"
     },
     {
       "id": "f-3",
-      "code": "intermediate",
+      "code": "root",
       "severity": "SEVERITY_NOTICE",
-      "title": "laptop ends in 47 days",
-      "reason": "Its binding ends on 2027-01-10. The request for laptop has come, so apply can renew it. The key file is used in the offline system.",
+      "title": "the certification of standby key C ends in 47 days",
+      "reason": "Key B certified key C until 2027-01-10. A renewal is due, and apply does it with the root card of B.",
       "object": {
-        "kind": "OBJECT_KIND_DELEGATION",
-        "id": "laptop",
-        "label": "laptop"
+        "kind": "OBJECT_KIND_KEY",
+        "id": "4C5D6E7F4C5D6E7F4C5D6E7F4C5D6E7F4C5D6E7F",
+        "label": "key C of holder"
       },
       "evidence": [
-        "Binding valid from 2025-12-10 to 2027-01-10.",
-        "A delegation warns at 60, 30 and 14 days."
+        "Certification valid from 2025-12-10 to 2027-01-10."
       ],
       "fixCommand": "ritueel apply --plan-only",
       "learnPath": "/learn/life-of-a-root/#re-sign"

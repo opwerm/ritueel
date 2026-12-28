@@ -7,7 +7,7 @@ import { daysBetween, inDays } from '../lib/format';
 import { href } from '../lib/route';
 import { safeString } from '../lib/safe';
 import { TRUST_CHECK_WORD, TRUST_KIND_WORD } from '../lib/words';
-import { Cmd } from '../ui/Cmd';
+import { Cmd, DEMO_COMMAND_NOTE } from '../ui/Cmd';
 import { DataTable, type Column } from '../ui/DataTable';
 import { Glyph, type SevKey } from '../ui/Glyph';
 import { Page, Parts } from '../ui/Page';
@@ -185,7 +185,7 @@ export function Trust() {
                 columns={makeColumns(r)}
               />
               {isDemo && r.files.some((f) => f.verifyCommand) ? (
-                <p className="mt-2 max-w-[56ch] text-sm text-dim">Example only. The ritueel command line is not built yet.</p>
+                <p className="mt-2 max-w-[56ch] text-sm text-dim">{DEMO_COMMAND_NOTE}</p>
               ) : null}
             </div>
           </div>

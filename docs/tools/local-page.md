@@ -6,7 +6,7 @@ sidebar:
 ---
 
 :::caution[Partly built]
-The page itself and its [demo](/demo/) exist, as a design to look at and click through. **Planned, not built:** the program that serves the page from your own computer, and every call it makes. It comes with milestone M2 of the [roadmap](/roadmap/). Nothing on the demo reads a real bundle or a real card. ritueel is in its design phase.
+The page itself and its [demo](/demo/) exist, as a design to look at and click through. **Planned, not built:** the program that serves the page from your own computer, and every call it makes. It comes with milestone M2 of the [roadmap](/roadmap/). Nothing on the demo reads a real bundle or a real card. The command line is built in part: see [Built so far](/reference/cli/#built-so-far).
 :::
 
 The local page is the third face of the program, beside the command line and the guided mode in the terminal ([The wizard](/tools/wizard/)). It is served by the one ritueel process on your own computer, to your own browser, only while you use it, and it is a **view**: it shows what is not applied yet, what is wrong, where every key is and what it is for, what happened, and what outsiders install. Its first build writes nothing; the one write it may get later is an inert proposal that nothing acts on. It never confirms anything, and it never asks for or receives a PIN, a passphrase or any secret. You write the wanted files in an editor, you run `ritueel apply` in the terminal, and you type the first eight characters of the plan's digest there.
@@ -26,12 +26,12 @@ Every command is shown as text with a Copy control. The page reads when you open
 
 - `acme`: a company with two root cards, three cloud keys (one for each root), a day-to-day card, three roots (X.509, OpenPGP and SSH CA), two delegations and thirteen trust sets. It follows the example of [the bundle page](/reference/bundle/) and has five scenes.
 - `globex`: another company, with three roots, each with one cloud key, and no card.
-- `personal`: one person, with an OpenPGP key in a key file and three day-to-day cards. Its ceremonies run in the offline system.
+- `personal`: one person, with a published main key on one root card and its standby on a second, three day-to-day cards, and the older key in a key file. A yearly renewal is due. The ceremonies that open the key file run in the offline system, the others on the workstation.
 
 Every name, fingerprint, serial and date in it is invented and looks it. Today in the demo is always 2026-11-24.
 
 - **It acts on nothing.** The page has no button that applies, signs, runs, confirms, revokes or publishes. Every command is text with a Copy control.
-- **It says the command line is not built yet,** under every command and in the message after Copy: the commands are examples.
+- **It says the commands are examples,** under its commands and in the message after Copy, and that not every command it shows is built.
 - **It says it is a demo,** on every screen, with a link back here.
 - **The scenes.** For `acme`, a control "Scene" steps through five moments of one change: a renewal that waits for a request, a user ID added in an editor, the plan printed in the terminal, the signing, and the record. A line says what was done outside the page.
 - **You can change the example bundle.** A switch in the bar changes which bundle the page shows. It exists only in the demo.
