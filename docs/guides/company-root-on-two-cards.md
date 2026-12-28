@@ -22,7 +22,7 @@ Read the whole page before you start. A run that stops is not resumed.
 - **Two root cards.** A third is not needed. Each has a PIN that you set ([Prepare a root card](prepare-a-root-card.md)) and is adopted in your personal bundle: a key of that bundle with the role `published` or `standby` names it. So do steps 1 and 2 of [Main keys on root cards](main-keys-on-cards.md) first, and then finish its steps 3 to 5: while the birth of your own two keys is due, `apply` in `PERSON` plans it before it answers a company's request. The company uses another row of the same cards. The one-time password application (OTP) is off.
 - The personal bundle that adopted both cards, committed, and the passphrase of each card's sealed file in it.
 - A Linux computer and a terminal that has an alternate screen. `TERM` is not `dumb`, and standard error is not redirected. `apply` keeps its memory out of swap: see [protection of secrets](/reference/cli/#protection-of-secrets).
-- One card reader, or two. With two cards plugged in there is no swap.
+- One card reader, or two. With two cards plugged in there is no swap. The company's birth works with one. You need two USB ports, or a hub, for what comes first. The birth of your own two keys needs both root cards at once. Making your daily keys needs two cards at once too.
 - **Paper and a pen:** two sheets for each recovery key, and about 10 minutes for each key.
 - **Two places for the cards**, apart from each other. One card and one paper copy of each key go to each.
 - **Two other places for the revocation files**, not with a card: for example a password manager and a USB stick that is kept elsewhere.

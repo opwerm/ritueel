@@ -113,12 +113,13 @@ func publishedNamed(label, card string) bool {
 	return isRootLabel(label) && wanted.ValidName(card) == nil
 }
 
-// setupPassphraseWords says which passphrase the person may use for a sealed file. published is the label of the published key, or "".
+// setupPassphraseWords says which passphrase the person is to use for a sealed file: one of its own (record 0003, rule 15). published is the label
+// of the published key, or "" for a set-up under the adopted key, which has a key file.
 func setupPassphraseWords(published string) string {
 	if published != "" {
-		return "use the one of your backup or a new one"
+		return "use one of its own, which opens nothing else"
 	}
-	return "use the one of your key file or your backup"
+	return "use one of its own, which opens nothing else, not that of your key file"
 }
 
 // setupUnusedWords says which signer the set-up of a card does not use. card is the name of the root card of the published key, or "".

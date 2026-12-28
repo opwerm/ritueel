@@ -13,6 +13,8 @@ This file is written by hand, for the person who uses a release. It is not a lis
 
 ## Unreleased
 
+- The set-up of a card now advises a passphrase of its own for its sealed file, one that opens nothing else. Before, it suggested the passphrase of your key file or of your backup.
+
 ## 0.2.0 - 2026-12-28
 
 The second version, again an unsigned pre-release that nobody outside the project has reviewed. New: the yearly renewal of a person's published key and of a company's root, warnings before they end, and a recovery pair for backups made on its own. Commands, output and flags may still change.
