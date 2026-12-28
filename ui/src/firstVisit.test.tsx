@@ -157,7 +157,7 @@ describe('a command in the demo says it is an example and may not be built', () 
   it('under a command in the demo; the real build does not say it', async () => {
     const { Cmd } = await import('./ui/Cmd');
     const demo = renderToStaticMarkup(<Cmd>{'ritueel status'}</Cmd>);
-    expect(demo).toMatch(/<p[^>]*role="note"[^>]*>\s*Example only, with made-up data\. Some of the commands in this demo are not built yet/);
+    expect(demo).toMatch(/<p[^>]*role="note"[^>]*>\s*Example only\. Some commands here are not built yet\./);
     h.demo = false;
     expect(renderToStaticMarkup(<Cmd>{'ritueel status'}</Cmd>)).not.toContain('Example only');
     expect(source('ui/Cmd.tsx')).toContain('Copied. This is a demo with made-up data: the command is an example, and some commands are not built yet.');
@@ -166,7 +166,7 @@ describe('a command in the demo says it is an example and may not be built', () 
     const { Trust } = await import('./screens/Trust');
     feed.world = loadWorld('acme', 1);
     const t = text(renderToStaticMarkup(<Trust />));
-    expect(t.match(/Example only, with made-up data\./g)).toHaveLength(1);
+    expect(t.match(/Example only\. Some commands here are not built yet\./g)).toHaveLength(1);
     h.demo = false;
     expect(text(renderToStaticMarkup(<Trust />))).not.toContain('Example only');
   });

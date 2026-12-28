@@ -63,7 +63,7 @@ for (const [name, dir, demo] of [['demo build (dist)', join(root, 'dist'), true]
     expect(has('Back to ritueel.id'), 'holds the way back to the site');
     // the help for a first visitor of the demo
     expect(has('helps you keep a root'), 'says on To do what ritueel is');
-    expect(has('Some of the commands in this demo are not built yet'), 'says not every command of the demo is built');
+    expect(has('Some commands here are not built yet'), 'says not every command of the demo is built');
     expect(has('never answers, on purpose'), 'says the Waiting state is on purpose');
     expect(!has('createConnectTransport'), 'holds no connect-web transport');
   } else {
@@ -72,7 +72,7 @@ for (const [name, dir, demo] of [['demo build (dist)', join(root, 'dist'), true]
     expect(!has('Example Release Root') && !has('acme-keyring') && !has('globex'), 'holds no fixture and none of the example bundles');
     expect(!has('Page state') && !has('Example bundle') && !has('Scene 1 of 5'), 'holds no state switch, bundle switch or scene control');
     // the help for a first visitor of the demo is the demo's alone
-    for (const phrase of ['helps you keep a root', 'Some of the commands in this demo are not built yet', 'never answers, on purpose']) {
+    for (const phrase of ['helps you keep a root', 'Some commands here are not built yet', 'never answers, on purpose']) {
       expect(!has(phrase), `holds no demo help: "${phrase}"`);
     }
     expect(!has('createRouterTransport'), 'holds no in-memory transport');
