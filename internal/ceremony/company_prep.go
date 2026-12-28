@@ -49,6 +49,9 @@ type CompanyPrepPrompts interface {
 	// SoftwarePassphrase asks for the passphrase of the file of the backup recovery pair in software, typed twice. It
 	// is asked in a birth with backup recovery keys only.
 	SoftwarePassphrase(ctx context.Context) ([]byte, error)
+	// TakenPassphrase asks, once, for the passphrase of the file of a pair in software that the birth takes over, which
+	// exists already. It is asked in such a birth only, in place of SoftwarePassphrase.
+	TakenPassphrase(ctx context.Context) ([]byte, error)
 	// PIN asks for the PIN of the root card.
 	PIN(ctx context.Context, card, serial string) ([]byte, error)
 	// SwapCard asks to take out one card and to put in another, and returns when the person says that it is done.
@@ -73,6 +76,15 @@ type CompanyPrepIn struct {
 	Sign func(ctx context.Context, serial uint32, row int) (MainKeySignCard, error)
 	// Birth opens a card for the key of one purpose of the row; nil is package rootcard on the USB devices of the machine.
 	Birth func(ctx context.Context, serial uint32, row int, purpose string) (CompanyBirthCard, error)
+	// Taken is the pair in software that the birth takes over, or nil for a birth that makes its pair or has none.
+	Taken *TakenPair
+}
+
+// TakenPair is a pair in software that was made before the birth: the bytes of its closed file, which the run only
+// reads, and the label that ritueel.yaml names.
+type TakenPair struct {
+	File        []byte
+	Name, Label string
 }
 
 // companyProof is what the run holds of one card that it proved.
@@ -104,9 +116,11 @@ type companyPrep struct {
 	handOver    [2][]byte
 	// passphrases open the new sealed files.
 	passphrases [2][]byte
-	// softPass closes the file of the pair in software.
+	// softPass closes the file of the pair in software, or opens the file of the pair that is taken over.
 	softPass []byte
-	proofs   [2]*companyProof
+	// taken are the public halves of the pair that is taken over, or nil.
+	taken  *softwarePair
+	proofs [2]*companyProof
 	// sealed are the files of the sealing that stand or may stand, in the order of the writes.
 	sealed []companySealed
 	// begun is true from the first call that makes the keys.
@@ -182,12 +196,22 @@ func (s *companyPrep) openAnswers() error {
 			return err
 		}
 	}
+	// the pair that is taken over is opened here: before any new passphrase, any card and any write
+	if s.input.Taken != nil {
+		if err := s.takePair(); err != nil {
+			return err
+		}
+	}
 	for i, k := range s.birth.Keys {
 		pass, err := s.newSealedPassphrase(func(ctx context.Context) ([]byte, error) {
 			pass, err := s.input.Prompts.NewPassphrase(ctx, k.Card)
 			if err == nil && slices.ContainsFunc(s.handOver[:], func(h []byte) bool { return subtle.ConstantTimeCompare(pass, h) == 1 }) {
 				clear(pass)
 				return nil, software.RuleRefusal("it is the hand-over passphrase of an answer")
+			}
+			if err == nil && s.taken != nil && subtle.ConstantTimeCompare(pass, s.softPass) == 1 {
+				clear(pass)
+				return nil, software.RuleRefusal("it is the passphrase of your file of the pair in software")
 			}
 			return pass, err
 		}, "so no sealed file was written and nothing was sent to a card")
@@ -197,7 +221,7 @@ func (s *companyPrep) openAnswers() error {
 		}
 		s.passphrases[i] = pass
 	}
-	if companyRecovery(s.birth) {
+	if companyRecovery(s.birth) && s.input.Taken == nil {
 		if err := s.softwarePassphrase(); err != nil {
 			return err
 		}

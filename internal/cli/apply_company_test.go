@@ -416,6 +416,46 @@ func TestACompanyRootThroughTheCommandStopsAndBeginsAgain(t *testing.T) {
 	}
 }
 
+// The flag --recovery-software and software_recovery_pair of ritueel.yaml go together: one without the other is a
+// usage error, before a card is opened or a question asked.
+func TestACompanyRootThroughTheCommandWantsTheFileExactlyWithTheMember(t *testing.T) {
+	for name, c := range map[string]struct {
+		member, flag bool
+		says         string
+	}{
+		"the flag without the member": {false, true, noRecoveryFileHere},
+		"the member without the flag": {true, false, companyNoRecoveryFile},
+	} {
+		t.Run(name, func(t *testing.T) {
+			k := coNew(t)
+			if c.member {
+				coEdit(t, k.dir, "ritueel.yaml", "", "software_recovery_pair: "+strings.Repeat("a", 52)+"\n")
+			}
+			path, digest := k.plan()
+			args := []string{"--dir", k.dir, "apply", path, "--confirm", digest, "--revocation-dir", k.revDir}
+			if c.flag {
+				file := filepath.Join(t.TempDir(), "recovery-software.age")
+				if err := os.WriteFile(file, []byte("not opened"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				args = append(args, "--recovery-software", file)
+			}
+			term := crTerm()
+			opened, writes := k.m.opened, k.m.writes()
+			r := adRun(t, func(e *Env) {
+				k.wire(e)
+				e.Terminal = term
+			}, args...)
+			if r.code != ExitUsage || !strings.Contains(r.stderr, c.says) {
+				t.Errorf("(%d, %q)", int(r.code), r.stderr)
+			}
+			if term.asked != 0 || term.written != "" || k.m.opened != opened || k.m.writes() != writes {
+				t.Errorf("%d entries, %q, %d openings", term.asked, term.written, k.m.opened-opened)
+			}
+		})
+	}
+}
+
 // Each refusal of the command comes before a card is opened or a question asked.
 func TestACompanyRootThroughTheCommandRefuses(t *testing.T) {
 	k := coNew(t)

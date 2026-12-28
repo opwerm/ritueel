@@ -29,6 +29,7 @@ Read the whole page before you start. A run that stops is not resumed.
 - **An empty folder outside the bundle, on a USB stick.** Call it `REV`. It must not be inside the bundle or its repository.
 - New passphrases, written down apart from the bundle.
 - **A passphrase for the file of the pair in software**, used for nothing else. You write it on paper. The file may lie in a password manager, and the passphrase is never stored there.
+- **If you made the pair before** ([Make a recovery pair for backups](make-a-recovery-pair.md)): instead, its closed file, its passphrase from your paper and its label. Put the file in a folder that is not `REV` and not in the bundle. The birth takes this pair over and writes, copies and changes no file of it.
 
 `DIR` is the company bundle. `PERSON` is the personal bundle. Run one command at a time.
 
@@ -41,6 +42,12 @@ Read the whole page before you start. A run that stops is not resumed.
      - {label: A, card: root-a}
      - {label: B, card: root-b}
    backup_recovery: true
+   ```
+
+   If you made the pair in software before, add its label, the 52 characters that `check recovery-pair` prints:
+
+   ```yaml
+   software_recovery_pair: LABEL
    ```
 
    Write `want/cards/root-a.yaml`, and `root-b.yaml` for the other card:
@@ -57,16 +64,16 @@ Read the whole page before you start. A run that stops is not resumed.
 2. **Ask for the card secrets.** Run `ritueel --dir DIR apply`. It needs no card. Result: a folder `requests/card-secrets-CARD/` for each card.
 3. **Answer each request.** Copy one request folder by hand into `PERSON/requests/`. Run `ritueel --dir PERSON apply`. Type the digest characters, the passphrase of that card's sealed file, and a new hand-over passphrase twice. Copy the answer file back into the same folder of `DIR`. Do the same for the other card: one run answers one request. Result: each folder of `DIR` holds a request and an answer.
 4. **Read the plan.** Run `ritueel --dir DIR apply --plan-only`. Read every line, above all the name and the address. Result: it lists what to have ready, the order of the cards, the signatures, the touches and the files.
-5. **Run the birth.** Plug in both root cards, or one. Run `ritueel --dir DIR apply --revocation-dir REV`. Follow the order below. Result: the keys are on the cards, and the last words say what to do next.
+5. **Run the birth.** Plug in both root cards, or one. Run `ritueel --dir DIR apply --revocation-dir REV`, and with a pair that you made before also `--recovery-software FILE`, its closed file. Follow the order below. Result: the keys are on the cards, and the last words say what to do next.
 
 ## What the screen asks, in order
 
 Nothing that you type at a question is shown, but for the lines of a paper.
 
 1. The first eight characters of the plan digest.
-2. The hand-over passphrase of the answer for `root-a`, then for `root-b`.
+2. The hand-over passphrase of the answer for `root-a`, then for `root-b`. With a pair that you made before, then the passphrase of its file, once (three tries). The file is opened and its label compared with `ritueel.yaml` before any card is touched and before anything is written.
 3. A new passphrase for the sealed file of `root-a` in this bundle, twice, then for `root-b`. It is not a hand-over passphrase.
-4. With recovery keys, a passphrase for the file of the pair in software, twice. It is none of the passphrases above.
+4. With recovery keys and no pair made before, a passphrase for the file of the pair in software, twice. It is none of the passphrases above.
 5. For `root-a`: touch the card when it blinks, to check its management key, then type its PIN. With one reader, swap to `root-b` and press Enter. For `root-b`: the same touch, then its PIN.
 6. After a stopped birth only: the word `delete` for the keys that it left.
 7. **The papers**, one key after the other, on a screen of their own. Press Enter and the paper is shown. Write its head and its eight lines on both sheets. Press Enter: it is not shown again. Then type the eight lines of the first sheet, and of the second. Type `new` to throw a paper away and get another.
@@ -97,7 +104,7 @@ The run publishes nothing.
 ## What to do at once
 
 1. `REV` on its stick is the first copy of the revocation files. Make a second one in the other place. Check both copies with `sha256sum` against the lines that the run printed. Do not open them with `gpg --import`: that marks a key as revoked in your own keyring.
-2. With recovery keys, move `recovery-software.age` out of `REV` to where you keep it, for example a password manager. Check the copy with `sha256sum` against the line that the run printed for it, which `transcript.txt` holds too. Do not keep the file only inside a backup that this pair opens.
+2. With recovery keys (and no pair made before, which wrote no file), move `recovery-software.age` out of `REV` to where you keep it, for example a password manager. Check the copy with `sha256sum` against the line that the run printed for it, which `transcript.txt` holds too. Do not keep the file only inside a backup that this pair opens.
 3. Take one card and one paper copy of each key to each of the two places. Keep `REV` and its copy away from both.
 4. Delete the two `.age` answer files in `DIR/requests/`.
 5. Commit the bundle and back it up.
@@ -119,7 +126,7 @@ The run publishes nothing.
 A birth is never resumed. Do not publish anything from a run that stopped.
 
 1. Destroy the sheets of that run, if a paper was shown. They open nothing.
-   Delete `recovery-software.age`, if the run wrote it: it opens nothing, and the next birth makes a new pair.
+   Delete the `recovery-software.age` that this run wrote into `REV`, if it wrote one, and no other file of that name: it opens nothing, and the next birth makes a new pair. **A file of a pair that you made before is never deleted:** the run did not write it, the pair is as good as before, and the next birth takes it over again.
 2. Unplug the cards. If the run left an attempt, run `ritueel --dir DIR close NAME --reason "<why>"`. The error and `apply --plan-only` name it. Commit.
 3. Run `ritueel --dir DIR apply --plan-only`, then `apply` again with a new empty folder. The same answers serve. The plan names the keys that the stopped run left on the cards, and deletes them when you type `delete`.
 

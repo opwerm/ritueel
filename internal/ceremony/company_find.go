@@ -15,6 +15,7 @@ import (
 	"ritueel.id/ritueel/internal/jsonset"
 	"ritueel.id/ritueel/internal/personalset"
 	"ritueel.id/ritueel/internal/personalstate"
+	"ritueel.id/ritueel/internal/recoverypair"
 	"ritueel.id/ritueel/internal/wanted"
 )
 
@@ -81,8 +82,20 @@ const companyRootMadeNote = "the root of this company is made, in the ceremony h
 	"no later ceremony of a company, such as the renewal of the root list, is built yet"
 
 // sameCompany reports whether the wanted files still ask for the birth that the plan made: the same name, release address, test mark, keys,
-// cards and recovery keys.
-func sameCompany(made *files.CompanyBirthPlan, s *wanted.Settings, test bool, cardFiles []*wanted.Card) bool {
+// cards, recovery keys and, for a pair in software that was taken over, its label.
+func sameCompany(fsys fsx.FS, made *files.CompanyBirthPlan, s *wanted.Settings, test bool, cardFiles []*wanted.Card) bool {
+	if made.TakesSoftwarePair() != (s.SoftwarePair() != "") {
+		return false
+	}
+	if label := s.SoftwarePair(); label != "" {
+		data, err := fsx.ReadFile(fsys, made.SoftwarePairPath())
+		if err != nil {
+			return false
+		}
+		if pair, err := recoverypair.ParsePair(data); err != nil || pair.Label() != label {
+			return false
+		}
+	}
 	keys := s.RootKeys()
 	if made.Name != s.Name || made.ReleaseAddress != s.ReleaseAddress || made.Test != test || len(made.Keys) != len(keys) {
 		return false
@@ -120,7 +133,7 @@ func findCompanyBirth(fsys fsx.FS, s *wanted.Settings, rf rootFiles, cardFiles [
 		return nil, err
 	}
 	if past.made != nil {
-		if !sameCompany(past.made, s, rf.roots[0].Test, cardFiles) {
+		if !sameCompany(fsys, past.made, s, rf.roots[0].Test, cardFiles) {
 			return nil, fmt.Errorf("%w: the root of this company is made, in the ceremony history/%s, and the wanted files ask for another; "+
 				"only the first birth of a company's root is built, and nothing was written", ErrNotFirst, jsonset.EscapeExact(past.madeIn))
 		}

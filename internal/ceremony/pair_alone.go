@@ -25,6 +25,9 @@ import (
 // (new recovery-pair), and the check of its file (check recovery-pair). The pair and both files are those of the birth of
 // a company's root (company_software.go).
 
+// ReasonPairPassphrase refuses a birth whose file of a pair to take over has a passphrase of another file of the run.
+const ReasonPairPassphrase = "pair-passphrase"
+
 // The reason codes of new recovery-pair and check recovery-pair.
 const (
 	ReasonOutDir          = "out-dir"

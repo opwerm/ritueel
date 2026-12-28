@@ -142,7 +142,35 @@ func OpenSoftware(pass, file []byte, record Pair) (*Software, error) {
 	return readSoftware(data, record)
 }
 
+// OpenSoftwareAlone opens the file of a pair when the caller keeps no public record of it, only its label. Both public
+// halves are computed from the private ones and compared with those of the file; the caller compares the label.
+func OpenSoftwareAlone(pass, file []byte) (*Software, error) {
+	data, err := software.OpenRecoveryFile(pass, file)
+	if err != nil {
+		return nil, err
+	}
+	defer clear(data[:cap(data)])
+	return readContent(data)
+}
+
 func readSoftware(data []byte, record Pair) (*Software, error) {
+	s, err := readContent(data)
+	if err != nil {
+		return nil, err
+	}
+	switch {
+	case record.Version != s.pair.Version:
+		s.Wipe()
+		return nil, marked{fmt.Errorf("%w: the public record is of another version", software.ErrRecoveryFile), ErrOtherVersion}
+	case !bytes.Equal(s.pair.MLKEM1024, record.MLKEM1024) || !bytes.Equal(s.pair.P384, record.P384):
+		s.Wipe()
+		return nil, marked{fmt.Errorf("%w: the file is not the pair of the public record", software.ErrRecoveryFile), ErrOtherPair}
+	}
+	return s, nil
+}
+
+// readContent reads the content of an opened file.
+func readContent(data []byte) (*Software, error) {
 	var c softwareContent
 	if err := software.ReadRecoveryContent(data, SoftwareVersion, &c); err != nil {
 		Wipe(c.Seed, c.Scalar)
@@ -164,12 +192,6 @@ func readSoftware(data []byte, record Pair) (*Software, error) {
 		return refused("the ML-KEM-1024 public half of the file is not that of its private half")
 	case !bytes.Equal(s.pair.P384, c.P384):
 		return refused("the P-384 public half of the file is not that of its private half")
-	case record.Version != s.pair.Version:
-		_, err := refused("the public record is of another version")
-		return nil, marked{err, ErrOtherVersion}
-	case !bytes.Equal(s.pair.MLKEM1024, record.MLKEM1024) || !bytes.Equal(s.pair.P384, record.P384):
-		_, err := refused("the file is not the pair of the public record")
-		return nil, marked{err, ErrOtherPair}
 	}
 	return s, nil
 }

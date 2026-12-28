@@ -83,7 +83,12 @@ func (s *companyRun) makePapers() error {
 	s.console.Err("each paper is shown once, on the alternate screen of this terminal; no line of it enters the transcript")
 	s.seeds = map[string][]byte{}
 	// before the first paper: a pair in software that cannot be made costs no sheet
-	if err := guardMake("backup recovery pair in software", s.makeSoftwarePair); err != nil {
+	// A pair that is taken over was opened and tested with the passphrases.
+	if s.birth.TakesSoftwarePair() {
+		if s.soft = s.prep.taken; s.soft == nil {
+			return ownf("the pair in software that this birth takes over was not opened; nothing was written")
+		}
+	} else if err := guardMake("backup recovery pair in software", s.makeSoftwarePair); err != nil {
 		return err
 	}
 	for _, k := range s.birth.Keys {

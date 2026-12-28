@@ -346,10 +346,11 @@ keyring:
 | `aws_kms` | Optional, from M4; required when a root key's key store is `aws-kms`. The root account, the two Regions and the two roles ([the block](/reference/kms-root/#ritueelyaml)). |
 | `root_keys` | Optional, company bundle only. The two keys of a company's root that are born on root cards: a list of `{ label, card }` ([the guide](../guides/company-root-on-two-cards.md)). |
 | `backup_recovery` | Optional, with `root_keys`: `true` gives each card a backup recovery key, and makes the recovery pair in software. |
+| `software_recovery_pair` | Optional, with `backup_recovery: true`: the [label](/reference/recovery-software/#the-label) of a recovery pair in software that was made before. The birth takes that pair over and makes none ([the guide](../guides/company-root-on-two-cards.md)). |
 | `keyring` | Not fixed; no record has this member. The program checks `license` and nothing reads it. `license` would be the SPDX identifier written into the `.rpm`, which the release pipeline builds ([record 0009](../decisions/0009-release-keys-and-the-keyring.md), rule 22): the holder's choice, which ritueel does not default ([the keyring package](/reference/keyring-package/)). |
 | `keyservers` | Decided in [record 0014](../decisions/0014-ritueel-knows-two-keyservers.md); the name of the block and of its members is proposed. The keyservers `ritueel publish` may send the public OpenPGP key to, one entry for each server (an address and the kind, the keys.openpgp.org interface or HKP). Without the block ritueel knows keys.openpgp.org and keyserver.ubuntu.com; a block replaces them as a whole, and an empty one means that nothing is sent. Every send needs a typed confirmation. It is not in the schema below until its names are decided. |
 
-The schema, in JSON Schema (draft 2020-12). The code does not ship it or run it: it checks the file with its own tables of members, and a test compares the member names, the required members, the enum values and `additionalProperties: false` of those tables with this schema. The schema does not list `root_keys` and `backup_recovery`. The program accepts them in a company bundle, with the shape of the block after the schema:
+The schema, in JSON Schema (draft 2020-12). The code does not ship it or run it: it checks the file with its own tables of members, and a test compares the member names, the required members, the enum values and `additionalProperties: false` of those tables with this schema. The schema does not list `root_keys`, `backup_recovery` and `software_recovery_pair`. The program accepts them in a company bundle, with the shape of the block after the schema:
 
 ```json
 {
@@ -427,11 +428,12 @@ The two members of a company bundle that the schema does not list:
       }
     }
   },
-  "backup_recovery": { "type": "boolean" }
+  "backup_recovery": { "type": "boolean" },
+  "software_recovery_pair": { "type": "string", "pattern": "^[a-z2-7]{52}$" }
 }
 ```
 
-`backup_recovery` needs `root_keys`, no label stands twice, and the birth of a company's root takes two entries. Three rules the schema does not state: the two Regions of `aws_kms` differ, both its roles are in `account`, and a `name` has no space at its start or its end and no two spaces in a row. ritueel checks all three when it reads the file.
+`software_recovery_pair` needs `backup_recovery: true`, and its last character is `a` or `q`, because the 52 characters hold 260 bits and a digest has 256. `backup_recovery` needs `root_keys`, no label stands twice, and the birth of a company's root takes two entries. Three rules the schema does not state: the two Regions of `aws_kms` differ, both its roles are in `account`, and a `name` has no space at its start or its end and no two spaces in a row. ritueel checks all three when it reads the file.
 
 ### A delegation file
 

@@ -33,6 +33,8 @@ type outsideFolder struct {
 	files int
 	// kept is the name of one further file that the run writes and that an earlier run may have left, or "".
 	kept string
+	// keptWords refuse a folder that holds kept, when the words of a birth that writes it do not fit.
+	keptWords string
 	// writer and path are the folder, as it was judged.
 	writer *fsx.Writer
 	path   string
@@ -99,7 +101,11 @@ func (o *outsideFolder) use(path string) error {
 		return refuse(ReasonRevocationExists, "the revocation folder holds a revocation file already: give an empty folder; a revocation file is never written over")
 	}
 	if o.kept != "" && slices.ContainsFunc(ents, func(e fs.DirEntry) bool { return strings.EqualFold(e.Name(), o.kept) }) {
-		return refuse(ReasonRevocationExists, "the revocation folder holds "+o.kept+" already, of an earlier run: give an empty folder; that file is never written over")
+		why := o.keptWords
+		if why == "" {
+			why = "the revocation folder holds " + o.kept + " already, of an earlier run: give an empty folder; that file is never written over"
+		}
+		return refuse(ReasonRevocationExists, why)
 	}
 	return o.probe()
 }

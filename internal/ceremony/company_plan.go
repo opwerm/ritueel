@@ -118,7 +118,7 @@ func companyTouches(b *files.CompanyBirthPlan, sigs []CompanyPlanSignature) int6
 }
 
 // companyWrites are the files that the birth writes into the bundle, and those that go to a folder apart.
-func companyWrites(b *files.CompanyBirthPlan, sequence int64) (writes, outside []string) {
+func companyWrites(b *files.CompanyBirthPlan, sequence int64, taken bool) (writes, outside []string) {
 	for _, k := range b.Keys {
 		dir := "roots/" + k.Label + "/"
 		writes = append(writes, dir+files.RootJSONFile)
@@ -146,7 +146,8 @@ func companyWrites(b *files.CompanyBirthPlan, sequence int64) (writes, outside [
 			outside = append(outside, s.File)
 		}
 	}
-	if companyRecovery(b) {
+	// a pair that is taken over is the holder's file, which the run does not write
+	if companyRecovery(b) && !taken {
 		outside = append(outside, files.SoftwarePairFile)
 	}
 	return writes, outside
@@ -174,7 +175,30 @@ func MakeCompanyPlan(f *Found, env Env) (*PlanOut, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the plan cannot be written: %w", err)
 	}
-	return ReadPlanOut(b)
+	out, err := ReadPlanOut(b)
+	if err == nil {
+		out.pairLabel = f.Settings.SoftwarePair()
+	}
+	return out, err
+}
+
+// plannedPairLabel is software_recovery_pair of the ritueel.yaml whose digest the plan has in wanted: the label of the
+// pair that the birth takes over.
+func plannedPairLabel(fsys fsx.FS, plan *PlanOut) (string, error) {
+	at := slices.IndexFunc(plan.Wanted, func(w files.FileRef) bool { return w.Path == wanted.SettingsPath })
+	stale := refused(ReasonPlanStale, "%s is not the file that the plan was made with", wanted.SettingsPath)
+	if at < 0 {
+		return "", stale
+	}
+	data, err := fsx.ReadFile(fsys, wanted.SettingsPath)
+	if err != nil || files.Digest(data) != plan.Wanted[at].SHA256 {
+		return "", stale
+	}
+	settings, err := wanted.ParseSettings(wanted.SettingsPath, data)
+	if err != nil || settings.SoftwarePair() == "" {
+		return "", stale
+	}
+	return settings.SoftwarePair(), nil
 }
 
 func companySerials(random io.Reader) ([2]string, error) {
@@ -204,7 +228,7 @@ func companyDoc(f *Found, t time.Time, program buildinfo.Program, serials [2]str
 	for i := range birth.Keys {
 		birth.Keys[i].CertificateSerial = serials[i]
 	}
-	birth.Writes, birth.OutsideFiles = companyWrites(&birth, due.sequence)
+	birth.Writes, birth.OutsideFiles = companyWrites(&birth, due.sequence, f.Settings.SoftwarePair() != "")
 	sigs := companySignatures(&birth, due.sequence, t)
 	return &companyPlanDoc{
 		Version:          files.FormatVersion,
@@ -276,7 +300,8 @@ func (d *companyPlanDoc) check() (*PlanOut, error) {
 		return nil, err
 	}
 	sigs := companySignatures(b, d.TrustSequence, t)
-	writes, outside := companyWrites(b, d.TrustSequence)
+	// whether the pair is taken over is read from outside_files itself; the digest of ritueel.yaml binds the label
+	writes, outside := companyWrites(b, d.TrustSequence, b.TakesSoftwarePair())
 	switch {
 	case !slices.Equal(d.Signatures, sigs):
 		return nil, errors.New("signatures are not the signatures of the birth of these keys, in their order")

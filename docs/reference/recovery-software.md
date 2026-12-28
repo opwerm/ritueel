@@ -24,13 +24,13 @@ The passphrase follows the rule of every passphrase of ritueel. It is UTF-8 with
 
 The birth writes the closed file as `recovery-software.age` into the folder of `--revocation-dir`, never into the bundle. The public record is `roots/<label>/recovery-software-pair.json` in the bundle, under the first label of the birth.
 
-`ritueel new recovery-pair --out DIR` writes both into `DIR`: the closed file as `recovery-software.age`, and the public record as `recovery-software-pair.json`, byte for byte in the same form as in a bundle. The birth does not take over a pair that was made this way: that is not built.
+`ritueel new recovery-pair --out DIR` writes both into `DIR`: the closed file as `recovery-software.age`, and the public record as `recovery-software-pair.json`, byte for byte in the same form as in a bundle. A birth can take over a pair that was made this way: `ritueel.yaml` names its [label](#the-label) in `software_recovery_pair`, and `apply` gets the closed file with `--recovery-software FILE`. The birth then writes the public record into the bundle, the same bytes, and writes, copies and changes no closed file.
 
 The file may lie in a password manager. Its passphrase is written on paper, and never stored in that password manager. The passphrase of a birth's pair is not any other passphrase of the run.
 
 ## The label
 
-The label is the short name of a pair, which a person compares between programs: the SHA-256 of the [recipient](#the-recipient), `mlkem1024` followed by `p384`, 1665 bytes, in the base32 of [RFC 4648](https://www.rfc-editor.org/rfc/rfc4648) in lower case and without padding. It has 52 characters. `new recovery-pair` and `check recovery-pair` print it. It stands in no file, so no file format changes with it. The label of the first set of [test values](#test-values) is `626lhujid6ifnlktpt45fy5zuii2y52hy4h4c576ziqj47gmtana`, and that of the second set is `inj37mvqd4v3kgk77litic5ctqxkn4quhucqxtslvuwg3tkcefma`.
+The label is the short name of a pair, which a person compares between programs: the SHA-256 of the [recipient](#the-recipient), `mlkem1024` followed by `p384`, 1665 bytes, in the base32 of [RFC 4648](https://www.rfc-editor.org/rfc/rfc4648) in lower case and without padding. It has 52 characters. `new recovery-pair` and `check recovery-pair` print it, and a [birth that takes a pair over](#where-the-two-files-are) is told it in `ritueel.yaml`. It stands in no file of a pair, so no file format changes with it. The label of the first set of [test values](#test-values) is `626lhujid6ifnlktpt45fy5zuii2y52hy4h4c576ziqj47gmtana`, and that of the second set is `inj37mvqd4v3kgk77litic5ctqxkn4quhucqxtslvuwg3tkcefma`.
 
 ## The content
 

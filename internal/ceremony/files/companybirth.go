@@ -363,6 +363,14 @@ func RecoveryPairPath(label string) string { return "roots/" + label + "/recover
 // SoftwarePairFile is the name of the file of the backup recovery pair in software, in the folder outside the bundle.
 const SoftwarePairFile = "recovery-software.age"
 
+// TakesSoftwarePair reports whether the birth takes over a pair in software that was made before: it has recovery keys
+// and its outside_files do not name [SoftwarePairFile], because the run writes none. No member of the plan says it
+// besides that, and the digest of ritueel.yaml in wanted binds the label of the pair.
+func (b *CompanyBirthPlan) TakesSoftwarePair() bool {
+	return slices.ContainsFunc(b.Keys, func(k CompanyKeyPlan) bool { return k.Slots.BackupRecovery != "" }) &&
+		!slices.Contains(b.OutsideFiles, SoftwarePairFile)
+}
+
 // SoftwarePublicFile is the name of the file with both public halves of a pair in software.
 const SoftwarePublicFile = "recovery-software-pair.json"
 

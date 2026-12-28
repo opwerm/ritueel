@@ -89,6 +89,8 @@ type crunW struct {
 	// paper is the person at the screen of the papers, and stdout what the run printed there.
 	paper  *cpaper
 	stdout bytes.Buffer
+	// file is the closed file of a pair in software that the run is given to take over, or nil.
+	file []byte
 }
 
 func (c crunSignCard) Signer(ctx context.Context, spki []byte, touch func()) (crypto.Signer, error) {
@@ -183,7 +185,7 @@ func (w *crunW) apply(env ceremony.Env, plan *ceremony.PlanOut, used []wanted.Fi
 	return ceremony.Run(w.ctx, ceremony.RunIn{Writer: writer, Env: env, Plan: plan, Wanted: used, Saved: saved, BundleDir: w.dir,
 		Confirm: ceremony.Confirm{Flag: true, Digest: plan.SHA256},
 		Company: ceremony.CompanyRunIn{Prompts: w, Management: in.Management, Open: in.Open, Sign: in.Sign, Birth: w.openBirth,
-			SignKey: w.signKey, RevocationDir: w.out}})
+			SignKey: w.signKey, RevocationDir: w.out, SoftwareFile: w.file, SoftwareName: files.SoftwarePairFile}})
 }
 
 // names are the files under the folder, relative to it, without temporary files.
@@ -730,10 +732,15 @@ func TestCompanyRunRefusesAnOutsideFolderWithAFile(t *testing.T) {
 	}
 }
 
+// crunGone is what a stop after the write of the file of the pair says: only the file of this run is deleted.
+const crunGone = "delete only the recovery-software.age that this run wrote into the folder of --revocation-dir: it opens nothing, " +
+	"and the next birth makes a new pair; a pair that you made with ritueel new recovery-pair is another file: keep that one"
+
 // The file of the pair in software never replaces a file, and one that does not open after its write stops the run. A
 // stopped run names the file that it wrote, and so does its close.
 func TestCompanyRunStopsAtThePairInSoftware(t *testing.T) {
-	const gone = "recovery-software.age opens nothing, delete it"
+	// close cannot know whether the run wrote the file, and a run whose file did not prove itself keeps the condition
+	const maybe = "if this run wrote recovery-software.age into the folder of --revocation-dir, delete that one file: it opens nothing"
 	t.Run("a file stands", func(t *testing.T) {
 		w := crunNew(t, ckOptions{both: true})
 		path := filepath.Join(w.out, files.SoftwarePairFile)
@@ -751,7 +758,7 @@ func TestCompanyRunStopsAtThePairInSoftware(t *testing.T) {
 			t.Fatalf("%v", err)
 		}
 		// a file that is not of this run is never said to be deleted
-		if strings.Contains(stop.Error(), gone) {
+		if strings.Contains(stop.Error(), "delete only the") || strings.Contains(stop.Error(), "delete that one file") {
 			t.Error(stop.Error())
 		}
 		if data, _ := os.ReadFile(path); string(data) != "an earlier file" {
@@ -768,11 +775,13 @@ func TestCompanyRunStopsAtThePairInSoftware(t *testing.T) {
 		if !errors.As(err, &stop) || stop.Step != ceremony.StepSoftwarePair {
 			t.Fatalf("%v", err)
 		}
-		if words := w.stoppedWords(err); !strings.Contains(words, gone) || len(crunNames(t, w.dir, "recovery", "roots")) != 0 {
+		// the file did not prove itself, so the words keep their condition
+		if words := w.stoppedWords(err); !strings.Contains(words, maybe) || strings.Contains(words, "delete only the") ||
+			len(crunNames(t, w.dir, "recovery", "roots")) != 0 {
 			t.Error(words)
 		}
 		out := qwCLI(t, qwCall{now: aoClock.Add(time.Hour)}, "--dir", w.dir, "close", w.plan.Name, "--reason", "a test stop", "--confirm", w.plan.SHA256)
-		if out.code != 0 || !strings.Contains(out.stdout+out.stderr, gone) {
+		if out.code != 0 || !strings.Contains(out.stdout+out.stderr, maybe) {
 			t.Errorf("%d %q %q", out.code, out.stdout, out.stderr)
 		}
 		w.noSecretAnywhere(err)
@@ -791,7 +800,7 @@ func TestCompanyRunCloseHoldsTheTwoFilesOfARecoveryKeyToEachOther(t *testing.T) 
 	if err == nil || at < 0 {
 		t.Fatalf("no stop: %q", writes)
 	}
-	if words := w.stoppedWords(err); !strings.Contains(words, "recovery-software.age opens nothing, delete it") {
+	if words := w.stoppedWords(err); !strings.Contains(words, crunGone) {
 		t.Error(words)
 	}
 	record := filepath.Join(w.dir, "roots", "A", "recovery-pair.json")
@@ -826,7 +835,8 @@ func TestCompanyRunCloseHoldsTheTwoFilesOfARecoveryKeyToEachOther(t *testing.T) 
 	}
 	out := closing()
 	for _, want := range []string{"roots/A/recovery.pub.pem, digest ", "roots/A/recovery-software-pair.json, digest ",
-		"the files under roots/ stay", "recovery-software.age opens nothing, delete it"} {
+		"the files under roots/ stay", "if this run wrote recovery-software.age into the folder of --revocation-dir, delete that one file",
+		"made with ritueel new recovery-pair is another file: keep that one"} {
 		if out.code != 0 || !strings.Contains(out.stdout+out.stderr, want) {
 			t.Errorf("no %q: %d %q %q", want, out.code, out.stdout, out.stderr)
 		}
