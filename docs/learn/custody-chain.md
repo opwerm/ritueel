@@ -78,12 +78,11 @@ The second table puts the same four kinds side by side again. Its last row, "Whe
 
 ## Not built yet
 
-Of the ceremonies, only three are built. They are the first ceremony of an X.509 test root, the adoption of a person's own OpenPGP key, and adding a subkey to that key, made elsewhere or on a day-to-day card. This is not built yet:
+What is built is in [the list of commands](../reference/cli.md#built-so-far). This is not built yet:
 
-- Cards and cloud keys as root keys, and an encryption subkey loaded onto a card.
-- The sealed secrets of cards, and the card maps.
-- SSH CA roots, the SSH CA key list and a company's own OpenPGP root.
-- Attestation files, the keyring-file check and the expiry warning.
+- Cloud keys as root keys.
+- The SSH CA key list, and SSH CA roots.
+- For a company: the yearly renewal, revoking a root key, replacing a lost root card, and the warnings before something ends.
 - Certifying an intermediate from a request.
 
 ## Sources
