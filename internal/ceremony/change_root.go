@@ -104,8 +104,8 @@ func (r *run) openRoot(prep *changePrep, m *changeMaker) (*RootSigner, error) {
 		return s.Next(fmt.Sprintf("the revocation of the subkey %s, %s", sub.Fingerprint, sub.Capability))
 	}
 	// a revocation of a card sets join itself, from the signatures that it made
-	m.join = func(made []*openpgp.AdoptedBinding) ([]byte, error) {
-		set, err := r.nextRootSet(made)
+	m.join = func(ext *openpgp.Extension, made []*openpgp.AdoptedBinding) ([]byte, error) {
+		set, err := r.nextRootSet(ext, made)
 		if err != nil {
 			return nil, err
 		}
@@ -125,13 +125,13 @@ func rootCertificate(set *MainSet, fingerprint string) ([]byte, error) {
 	return nil, ownf("the new trust set holds no certificate of the published key")
 }
 
-// nextRootSet makes the next trust set from the newest one and the bindings.
-func (r *run) nextRootSet(made []*openpgp.AdoptedBinding) (*MainSet, error) {
+// nextRootSet makes the next trust set from the newest one, the bindings and the extension that they need, nil for none.
+func (r *run) nextRootSet(ext *openpgp.Extension, made []*openpgp.AdoptedBinding) (*MainSet, error) {
 	in, err := r.newestRootSet()
 	if err != nil {
 		return nil, err
 	}
-	in.Change = MainKeyChange{Bindings: made}
+	in.Change = MainKeyChange{Extension: ext, Bindings: made}
 	set, err := NextMainSet(in)
 	if err != nil {
 		return nil, ownErr(err, "the next trust set was not made: %s", causeText(err))

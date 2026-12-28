@@ -38,6 +38,9 @@ func (p *PlanOut) bindingWords() []string {
 		}
 		lines = append(lines, fmt.Sprintf("the key %s %s, which is before its new subkeys end: this ceremony extends the key first, and it then ends %s", verb, esc(b.End), esc(x.End)))
 		lines = append(lines, x.userIDWords()...)
+		if b.RootCard != nil {
+			lines = append(lines, extensionTouchesWords(p.BindSignatures))
+		}
 	} else {
 		lines = append(lines, "the key ends "+esc(b.End)+", and this ceremony does not change that")
 	}
@@ -149,6 +152,21 @@ func rootTouchWords(card string, sigs []BindSignature) string {
 		}
 	}
 	return fmt.Sprintf("%s on root card %s, one for each of its signatures", plural(int64(n), "touch", "touches"), jsonset.EscapeExact(card))
+}
+
+// extensionTouchesWords says which touches of a ceremony on a root card extend the key.
+func extensionTouchesWords(sigs []BindSignature) string {
+	n := 0
+	for _, s := range sigs {
+		if s.Kind == files.KindPrimarySelfSignature {
+			n++
+		}
+	}
+	first := "the first touch on the root card signs"
+	if n > 1 {
+		first = fmt.Sprintf("the first %d touches on the root card sign", n)
+	}
+	return "a published key is extended when a new subkey would outlive it: " + first + " the key itself again, and the rest sign for the new subkeys"
 }
 
 // userIDWords are the lines of an extension that say which user IDs the key signs again.

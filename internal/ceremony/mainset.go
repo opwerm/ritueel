@@ -57,6 +57,9 @@ type MainKeyChange struct {
 	// Bindings are new subkeys of the published key, in the order that the certificate gets them: to sign or to
 	// authenticate, from [openpgp.BindAdoptedSubkey], and to encrypt, from [openpgp.BindAdoptedEncryptionSubkey].
 	Bindings []*openpgp.AdoptedBinding
+	// Extension is the extension of the published key that comes with Bindings, because a new subkey would outlive the
+	// key: from [openpgp.ExtendAdoptedEach], of the certificate without the certifications of other keys. Nil for none.
+	Extension *openpgp.Extension
 	// Revocations are revocations of subkeys of the key, from [openpgp.RevokeAdoptedSubkey].
 	Revocations []*openpgp.SubkeyRevocation
 }
@@ -180,6 +183,9 @@ func changeCertificate(in MainSetIn, judged *personalset.Several, bindings [][]b
 		key = judged.Published
 	}
 	adopted := slices.ContainsFunc(in.Keys, func(k personalset.MainKey) bool { return k.Adopted && k.Fingerprint == key })
+	if in.Change.Extension != nil && (len(bindings) == 0 || key != judged.Published) {
+		return "", nil, noMainSet("the published key is extended only together with new subkeys of it")
+	}
 	if r := in.Change.Revocation; r != nil {
 		born := slices.ContainsFunc(in.Keys, func(k personalset.MainKey) bool { return !k.Adopted && k.Fingerprint == in.Change.Key })
 		switch {
@@ -206,7 +212,15 @@ func changeCertificate(in MainSetIn, judged *personalset.Several, bindings [][]b
 	case len(bindings) > 0 && key != judged.Published:
 		return "", nil, noMainSet("only the published key binds new subkeys")
 	case len(revocations) == 0:
-		cert, err := addBindings(judged.Certificates[key], judged.Certificates, key, bindings)
+		old := judged.Certificates[key]
+		if ext := in.Change.Extension; ext != nil {
+			// the new self-signatures go in first, each after the older ones of its user ID
+			var err error
+			if old, err = openpgp.MergeRenewal(old, ext); err != nil {
+				return "", nil, noMainSet("the extension is not added: %w", err)
+			}
+		}
+		cert, err := addBindings(old, judged.Certificates, key, bindings)
 		return key, cert, err
 	}
 	cert, err := openpgp.MergeSubkeyRevocations(judged.Certificates[key], revocations...)

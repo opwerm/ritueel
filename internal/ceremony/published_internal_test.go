@@ -268,30 +268,6 @@ func TestPublishedBindingPlan(t *testing.T) {
 	}
 }
 
-func TestPublishedRunIsRefused(t *testing.T) {
-	card := pbRootSigner()
-	for what, p := range map[string]*PlanOut{
-		"a binding that extends":     {Bindings: &Bindings{RootCard: &card, Extension: &KeyExtension{}}},
-		"an encryption key likewise": {EncryptionKey: &EncryptionMake{RootCard: &card, Extension: &KeyExtension{}}},
-	} {
-		err := refusePublishedRun(p)
-		pbRefused(t, err, ReasonPublishedRunNotSupported, "also extends it")
-		if err != nil {
-			pbHas(t, err.Error(), "This version of ritueel does not write that extension", "no card was opened")
-		} else {
-			t.Error(what, "runs")
-		}
-	}
-	// what needs no extension runs, as do a set-up, a load and what the adopted key signs
-	for _, p := range []*PlanOut{{Bindings: &Bindings{RootCard: &card}}, {EncryptionKey: &EncryptionMake{RootCard: &card}},
-		{Bindings: &Bindings{Extension: &KeyExtension{}}}, {EncryptionKey: &EncryptionMake{Extension: &KeyExtension{}}},
-		{CardSetup: &files.CardSetup{Published: "B"}}, {CardLoad: &files.CardLoad{Published: "B", PublishedCard: "root-1"}}, {}} {
-		if err := refusePublishedRun(p); err != nil {
-			t.Errorf("%+v: %v", p, err)
-		}
-	}
-}
-
 func TestPublishedEncryptionPlan(t *testing.T) {
 	// A made a key of generation 2 before the birth, and stopped a make of generation 3
 	w := pbNew(t, func(b *severaltest.Bundle) {

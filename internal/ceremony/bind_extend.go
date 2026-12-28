@@ -70,19 +70,49 @@ func extendedEnd(hasEnd bool, end, needed, wantedEnd time.Time) (time.Time, bool
 	return day, true
 }
 
+// publishedEnd says whether a published key that ends at end must be extended for what ends at needed at the ceremony time t, and the new end: the
+// whole day that is [wanted.MaxValidMonths] after the ceremony, as the renewal sets it. The root file holds no end of a published key.
+func publishedEnd(hasEnd bool, end, needed, t time.Time) (time.Time, bool, error) {
+	if !hasEnd || !end.Before(needed) {
+		return time.Time{}, false, nil
+	}
+	latest, err := pki.AddMonths(t, wanted.MaxValidMonths)
+	if err != nil {
+		return time.Time{}, false, err
+	}
+	return latest.UTC().Truncate(24 * time.Hour), true, nil
+}
+
 // planExtension plans the extension of the key fk, whose state is st, at the ceremony time t for subkeys that end at needed. It returns nil when the key
 // lasts long enough or has no end.
 func planExtension(st *personalstate.State, fk *openpgp.ForeignKey, root *wanted.Root, wantedEnd, needed, t time.Time) (*extensionPlan, error) {
-	end, extend := extendedEnd(st.HasEnd, st.End, needed, wantedEnd)
-	if !extend {
-		return nil, nil
-	}
-	if end.Equal(wantedEnd) {
-		if why := adoptedKeys(root)[0].ExpiryProblem(t); why != "" {
-			return nil, refused(ReasonExpiryBound, "%s must be extended for this ceremony, and the new end that the root file asks for is refused: %s", signerWords(st), why)
+	var params openpgp.AdoptionParams
+	var end time.Time
+	if publishedOf(st) != nil {
+		to, extend, err := publishedEnd(st.HasEnd, st.End, needed, t)
+		if err != nil {
+			return nil, ownErr(err, "the new end of %s cannot be computed; nothing was written", signerWords(st))
 		}
+		if !extend {
+			return nil, nil
+		}
+		end = to
+		if params, err = openpgp.RenewalExtension(fk, t, end); err != nil {
+			return nil, refused(ReasonExtensionRefused, "%s must be extended for this ceremony, and its new self-signatures cannot be planned: %s", signerWords(st), errText(err))
+		}
+	} else {
+		to, extend := extendedEnd(st.HasEnd, st.End, needed, wantedEnd)
+		if !extend {
+			return nil, nil
+		}
+		end = to
+		if end.Equal(wantedEnd) {
+			if why := adoptedKeys(root)[0].ExpiryProblem(t); why != "" {
+				return nil, refused(ReasonExpiryBound, "%s must be extended for this ceremony, and the new end that the root file asks for is refused: %s", signerWords(st), why)
+			}
+		}
+		params = openpgp.AdoptionParams{CeremonyTime: t, ExpiresAt: end, PrimaryUserID: st.PrimaryUserID}
 	}
-	params := openpgp.AdoptionParams{CeremonyTime: t, ExpiresAt: end, PrimaryUserID: st.PrimaryUserID}
 	plan, err := openpgp.PlanAdoption(fk, params)
 	if err != nil {
 		return nil, refused(ReasonExtensionRefused, "%s must be extended for this ceremony, and its new self-signatures cannot be planned: %s", signerWords(st), errText(err))
@@ -195,15 +225,25 @@ func (x *KeyExtension) checkSignatures(sigs []BindSignature, first int64, label,
 	return n, nil
 }
 
+// extensionTouch is what the line of a touch says of a signature that extends the key on a root card, before the new subkeys that need it are bound.
+func extensionTouch(s BindSignature) string {
+	return fmt.Sprintf("the extension of your key itself (%s), new end %s: the bytes of digest %s of the plan", s.Subject, s.NotAfter, prefixOf(s.TBSSHA256))
+}
+
 // sign makes the signatures of the extension, each one verified by the second library and counted before the next is made.
 func (x *extensionPlan) sign(ctx context.Context, m *changeMaker) (*openpgp.Extension, error) {
 	i := 0
-	// with a root card each signature is announced before it is asked for
+	// with a root card each signature is announced before it is asked for; a renewal says its own words
 	announce := func() error {
-		if x.announce == nil || i >= len(x.sigs) {
+		switch {
+		case i >= len(x.sigs):
 			return nil
+		case x.announce != nil:
+			return x.announce()
+		case m.touch != nil:
+			return m.touch(extensionTouch(x.sigs[i]))
 		}
-		return x.announce()
+		return nil
 	}
 	if err := announce(); err != nil {
 		return nil, err

@@ -163,6 +163,9 @@ func makeEncryptionPlan(f *Found, env Env) (*encryptionPlanned, error) {
 	if out.out, err = ReadPlanOut(raw); err != nil {
 		return nil, err
 	}
+	if signer != nil && out.extend != nil {
+		out.out.keyEnded = timeText(st.End)
+	}
 	return out, nil
 }
 

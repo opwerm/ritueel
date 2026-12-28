@@ -11,7 +11,7 @@ At the end you have two new main keys on two root cards: one to publish and its 
 
 **Know this before you start.**
 
-- The certification between main keys, and the new daily and encryption keys, end after about 13 months. Renewing them is not built, and `ritueel status` gives no warning before they end. Write the date down.
+- The certification between main keys, and the new daily and encryption keys, end after about 13 months. `ritueel apply` [renews them](../reference/ceremony-record.md#a-renewal) when they are due, from 4 months before the end, with the root card of the published key. `ritueel status` gives no warning before they end. Write the date down.
 - If a write is cut, for example when a USB stick is pulled or the power fails, the bundle can be left broken. This is not yet proven on a real stick ([the bundle](../reference/bundle.md)). Keep a copy of the bundle and make it again after each step.
 
 For six months, or as long as you choose, both `A` and `B` are alive. This is the *overlap*: people move to `B` while your old cards still work. Retiring `A` is not built.
@@ -70,7 +70,7 @@ You need:
 | Passphrases of the sealed files and of the encryption backup | written down, apart from the bundle | Without them a card's secrets or a key cannot be opened. |
 | The bundle | its git repository and a backup | It holds the certificates, the sealed files and the history. |
 
-A certification between main keys ends after 13 months. Renewing it is not built. Plan for that before the first year ends.
+A certification between main keys ends after 13 months. `ritueel apply` renews it when it is due ([a renewal](../reference/ceremony-record.md#a-renewal)). Run `ritueel apply --plan-only` from time to time, and before the first year ends.
 
 ## The published card is lost
 

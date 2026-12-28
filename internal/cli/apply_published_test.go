@@ -161,26 +161,6 @@ func TestAnEncryptionKeyUnderThePublishedKeyThroughTheCommandIsMade(t *testing.T
 	}
 }
 
-// A subkey that would outlast the published key needs its extension: the apply is refused before anything is asked. By then the certification of the
-// standby has ended, so a renewal goes first, and the new subkey is what the apply after it does.
-func TestAnExtensionOfThePublishedKeyThroughTheCommandIsRefused(t *testing.T) {
-	m, k := pkNew(t)
-	c := m.k.c
-	c.now = time.Date(2029, 1, 1, 10, 0, 0, 0, time.UTC)
-	toRun(c, k, m.root, false, rcaPIN)
-	c.now = c.now.Add(time.Second)
-	path, digest := pkPlan(c, k)
-	verifies, opens := k.verifies(), k.opens
-	term := crTerm()
-	r := crDo(c, k, term, m.root, "apply", path, "--confirm", digest, "--card-port", crPort)
-	if r.code != ExitRefused || !strings.Contains(r.stderr, "does not write that extension") {
-		t.Errorf("(%d, %q)", int(r.code), r.stderr)
-	}
-	if term.asked != 0 || term.written != "" || k.verifies() != verifies || k.opens != opens {
-		t.Errorf("%d entries, %q, the day card was used %d times", term.asked, term.written, k.opens-opens)
-	}
-}
-
 // What the run under the published key refuses before a PIN reaches a card, and the words of a choice of the port.
 func TestTheRefusalsOfAnApplyUnderThePublishedKeyThroughTheCommand(t *testing.T) {
 	m, k := pkNew(t)

@@ -293,11 +293,6 @@ func Run(ctx context.Context, in RunIn) (*Done, error) {
 		return r.runCardRevocation()
 	}
 	kind := kindOfPlan(in.Plan)
-	if (kind == kindChange || kind == kindSetup || kind == kindLoad) && ctx != nil && in.Writer != nil && in.Writer.FS != nil {
-		if err := refusePublishedRun(in.Plan); err != nil {
-			return nil, err
-		}
-	}
 	switch kind {
 	case kindMainKeys:
 		if in.Writer == nil || in.Writer.FS == nil {

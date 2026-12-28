@@ -28,8 +28,6 @@ const (
 	ReasonRootCardAsDayCard = "root-card-as-day-card"
 	// ReasonNameBound is a delegation whose name was bound under an earlier main key and that names another card now.
 	ReasonNameBound = "name-bound-under-an-earlier-key"
-	// ReasonPublishedRunNotSupported is the run of a plan under the published key, which this version does not do.
-	ReasonPublishedRunNotSupported = "published-run-not-supported"
 )
 
 // publishedOf is the published key of the state when it is the active main key, else nil.
@@ -436,15 +434,4 @@ func madeForEarlier(key *personalstate.State, req *handoff.Request) string {
 		}
 	}
 	return ""
-}
-
-// refusePublishedRun refuses what this version plans under the published key and does not run, before a folder, a passphrase or a card is asked
-// for: new subkeys, an encryption key among them, that also extend the key.
-func refusePublishedRun(p *PlanOut) error {
-	extends := p.Bindings != nil && p.Bindings.Extension != nil || p.EncryptionKey != nil && p.EncryptionKey.Extension != nil
-	if !p.SignsOnRootCard() || !extends {
-		return nil
-	}
-	return refused(ReasonPublishedRunNotSupported, "the key on a root card that signs this plan ends before the new subkey would, so the plan also extends it. "+
-		"This version of ritueel does not write that extension; nothing was asked and no card was opened")
 }
