@@ -187,7 +187,7 @@ func (d *loadPlanDoc) leftOutPlace(rootName string, l LeftOut) (stage int, name 
 		return 0, n, n > d.CardLoad.Card && wanted.ValidName(n) == nil && l.Reason == loadLeftCard
 	}
 	if n, found := strings.CutPrefix(l.Object, leftOutDelegationPrefix); found {
-		return 1, n, wanted.ValidName(n) == nil && (l.Reason == bindLeftNoRequest || l.Reason == bindLeftBound || l.Reason == bindLeftLost)
+		return 1, n, wanted.ValidName(n) == nil && (l.Reason == bindLeftNoRequest || leftBound(l.Reason) || l.Reason == bindLeftLost)
 	}
 	if n, found := strings.CutPrefix(l.Object, "requests/"); found {
 		return 3, n, fsx.CheckName(n) == nil && (l.Reason == bindLeftNoDelegation || l.Reason == bindLeftAnswered)

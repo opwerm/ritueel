@@ -63,8 +63,12 @@ func (p *PlanOut) encryptionWords() []string {
 		"no card holds this key yet",
 		"until a later apply has put it on a card, mail to it opens only with the backup",
 		"do not import or publish the new certificate before that",
-		"after the end date nobody can encrypt to this key; old mail stays readable",
-		"the renewal of this key is not built yet")
+		"after the end date nobody can encrypt to this key; old mail stays readable")
+	if k.RootCard != nil {
+		lines = append(lines, "ritueel apply renews this key when that is due, from 4 months before its end")
+	} else {
+		lines = append(lines, "the renewal of this key is not built yet")
+	}
 	if k.Finishes == nil {
 		lines = append(lines,
 			"a passphrase of its own locks the backup: you type it twice, at the terminal",

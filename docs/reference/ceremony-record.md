@@ -275,7 +275,7 @@ With recovery keys, the run makes the ML-KEM half of each pair before the attemp
 
 ## A renewal
 
-A renewal signs what stands again, over the same key, with a later end ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rules 18 and 19). **A renewal is planned and not run.** For a person's published key on a root card, `apply --plan-only` finds a due renewal and writes its plan ([what is due](#what-a-renewal-is-due)); `apply` and `close` do not run or close such a plan. `check history` judges a renewal of a person's bundle ([what it holds](#what-check-history-holds-of-a-renewal)). A renewal of a company's root is not judged: it is `record-invalid`, and so no later ceremony runs on that bundle with a version that cannot judge it.
+A renewal signs what stands again, over the same key, with a later end ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rules 18 and 19). **Built for a person's published key on a root card.** `apply` finds a due renewal ([what is due](#what-a-renewal-is-due)), plans it and runs it, and `close` settles a stopped one. `check history` judges a renewal of a person's bundle ([what it holds](#what-check-history-holds-of-a-renewal)). A renewal of a company's root is not judged: it is `record-invalid`, and so no later ceremony runs on that bundle with a version that cannot judge it.
 
 A renewal has one change word, `renew`, in `applies` and in `applied`, and no other change. Each object stands once, and is one of these:
 
