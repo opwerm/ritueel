@@ -40,6 +40,8 @@ type FindingRef struct {
 	ExpiresAt string `json:"expires_at,omitempty"`
 	DaysLeft  *int   `json:"days_left,omitempty"`
 	Key       string `json:"key,omitempty"`
+	// Object is what ends under the published key: delegations/NAME, ROOT/encryption or vouches/NAME.
+	Object string `json:"object,omitempty"`
 }
 
 // ReasonNotPersonal is the reason of a status of a bundle that is not personal.
@@ -93,7 +95,7 @@ func statusResult(r *status.Result) *Result {
 	}
 	findings := make([]FindingRef, 0, len(r.Findings))
 	for _, f := range r.Findings {
-		findings = append(findings, FindingRef{Level: string(f.Level), Kind: f.Kind, Name: f.Name, ExpiresAt: f.ExpiresAt, DaysLeft: f.DaysLeft, Key: f.Key})
+		findings = append(findings, FindingRef{Level: string(f.Level), Kind: f.Kind, Name: f.Name, ExpiresAt: f.ExpiresAt, DaysLeft: f.DaysLeft, Key: f.Key, Object: f.Object})
 	}
 	res.Findings = &findings
 	if k := r.Key; k != nil {
@@ -280,7 +282,8 @@ func statusText(r *status.Result) string {
 		fmt.Fprintf(&b, "restore check: the newest report file that counts finished %s; a report file is a note in the bundle, and it does not show that a copy is good\n", rc.FinishedAt.UTC().Format(time.RFC3339))
 	}
 	writeDue(&b, r)
-	if len(r.Findings) == 0 && dueNothing(r.Due) && !slices.ContainsFunc(r.Cards, func(c status.CardKey) bool { return c.Waits }) &&
+	renews := slices.ContainsFunc(r.Info, func(i status.Info) bool { return i.Code == status.InfoRenewalDue })
+	if len(r.Findings) == 0 && dueNothing(r.Due) && !renews && !slices.ContainsFunc(r.Cards, func(c status.CardKey) bool { return c.Waits }) &&
 		!slices.ContainsFunc(r.Lost, func(l status.Lost) bool { return l.HoldsKey || len(l.Delegations) > 0 }) {
 		b.WriteString(nothingDueLine + "\n")
 	}
@@ -306,6 +309,9 @@ func findingWords(f status.Finding) string {
 		}
 	}
 	if w := publishedWords(f, days); f.Published && w != "" {
+		return w
+	}
+	if w := renewalWords(f, days); w != "" {
 		return w
 	}
 	switch {
@@ -352,9 +358,9 @@ func findingWords(f status.Finding) string {
 	case status.NameAdoptedKeyRevoked:
 		return "the certificate of the adopted key is revoked"
 	case status.NameStandbyKeyEnded:
-		return "a standby key ended on " + f.ExpiresAt + days
+		return "a standby key ended on " + f.ExpiresAt + days + standbyExtensionWords
 	case status.NameStandbyKeyEnds:
-		return "a standby key ends on " + f.ExpiresAt + days
+		return "a standby key ends on " + f.ExpiresAt + days + standbyExtensionWords
 	case status.NameStandbyKeyNoEnd:
 		return "the certificate of a standby key states no end, and a main key always has one"
 	case status.NameStandbyKeyRevoked:
@@ -377,9 +383,48 @@ func findingWords(f status.Finding) string {
 	return "see the name"
 }
 
+// standbyExtensionWords say who can give a standby key a later end (record 0008, rule 39).
+const standbyExtensionWords = "; only its own card can extend it, and ritueel cannot run that yet (record 0008, rule 39)"
+
+// renewCommand is what renews what ends under the published key.
+const renewCommand = "ritueel apply renews it, with the root card of the published key"
+
+// renewalWords says a finding of what ends under the published key; "" for every other finding.
+func renewalWords(f status.Finding, days string) string {
+	what := ""
+	switch f.Name {
+	case status.NameSubkeyEnds, status.NameSubkeyEnded:
+		what = "the subkey of " + f.Object
+	case status.NameEncryptionKeyEnds, status.NameEncryptionKeyEnded:
+		what = "the encryption subkey"
+	case status.NameStandbyCertificationEnds, status.NameStandbyCertificationEnded:
+		what = "the certification of the standby key (" + f.Object + ")"
+	default:
+		return ""
+	}
+	ends := " ends on "
+	switch f.Name {
+	case status.NameSubkeyEnded, status.NameEncryptionKeyEnded, status.NameStandbyCertificationEnded:
+		ends = " ended on "
+	}
+	next := renewCommand
+	switch f.NotRenewed {
+	case "":
+	case status.NotRenewedRequest:
+		next = "ritueel apply does not renew it: the key was made elsewhere, and its maker has to send a new request, which this version cannot take yet"
+	default:
+		next = "ritueel apply does not renew it: no ceremony record says for which delegation it was bound"
+	}
+	return what + ends + f.ExpiresAt + days + "; " + next
+}
+
 // infoWords says an information line in fixed words.
 func infoWords(i status.Info) string {
 	switch i.Code {
+	case status.InfoRenewalDue:
+		return "a renewal is due: the first to end is " + jsonset.EscapeExact(i.Object) + " on " + i.At + "; run ritueel apply with the root card of the published key (ritueel apply --plan-only shows what it takes)"
+	case status.InfoRenewalNotJudged:
+		return "the wanted files could not be judged, so status warns of every subkey of the published key; ritueel apply --plan-only says why"
 	case status.InfoNoAdoption:
 		return "this personal bundle has no completed adoption of a key yet"
 	case status.InfoNoRestoreCheck:

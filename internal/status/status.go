@@ -144,6 +144,9 @@ type Finding struct {
 	Published bool
 	// Key is the label of the main key of a finding of a former key, and "" for every other finding.
 	Key string
+	// Object is what ends under the published key, as the plan of a renewal names it, escaped; "" for every other
+	// finding. NotRenewed is the code of why apply does not renew it, "" when it does.
+	Object, NotRenewed string
 }
 
 // Waiting is a set-up of a card that stopped, was closed and waits to be finished: a fact, not a finding.
@@ -159,6 +162,8 @@ type Info struct {
 	Count int
 	// Kinds are fixed words, for the information that names kinds of things.
 	Kinds []string
+	// Object and At are what ends first and its end, for a renewal that is due.
+	Object, At string
 }
 
 // Key is what the verified state says of the adopted key.
@@ -284,6 +289,10 @@ func Run(ctx context.Context, fsys fsx.FS, now time.Time) (*Result, error) {
 		return nil, err
 	}
 	res.nameLost(fsys)
+	if err := res.judgeRenewal(ctx, fsys, in.State, now.UTC()); err != nil {
+		return nil, err
+	}
+	slices.SortStableFunc(res.Findings, func(a, b Finding) int { return cmp.Compare(b.Level.rank(), a.Level.rank()) })
 	return res, nil
 }
 

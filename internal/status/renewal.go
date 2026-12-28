@@ -1,0 +1,135 @@
+package status
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"time"
+
+	"ritueel.id/ritueel/internal/ceremony"
+	"ritueel.id/ritueel/internal/fsx"
+	"ritueel.id/ritueel/internal/jsonset"
+	"ritueel.id/ritueel/internal/personalstate"
+)
+
+// This file warns of the end of what was signed under the published key: the bindings of its subkeys and its
+// certification of the standby (record 0007, rule 18). What a renewal signs again, and when one is due, is what
+// ceremony.Find says, which is what apply runs on: status has no second rule. The levels are those that rule 18 gives
+// an intermediate: notice within 60 days, alert within 30, critical within 14 or past.
+
+// The names of the findings of what ends under the published key. The kind of a subkey is intermediate, that of the
+// certification of the standby root.
+const (
+	NameSubkeyEnds                = "subkey-ends"
+	NameSubkeyEnded               = "subkey-ended"
+	NameEncryptionKeyEnds         = "encryption-key-ends"
+	NameEncryptionKeyEnded        = "encryption-key-ended"
+	NameStandbyCertificationEnds  = "standby-certification-ends"
+	NameStandbyCertificationEnded = "standby-certification-ended"
+)
+
+// KindIntermediate is the kind of a finding of a subkey: what a key of a root signed for a time.
+const KindIntermediate = "intermediate"
+
+// NotRenewedRequest is the code of a subkey that was made elsewhere, as [Finding.NotRenewed] holds it.
+const NotRenewedRequest = ceremony.ReasonRenewalRequestNeeded
+
+// The codes of the information of a renewal.
+const (
+	// InfoRenewalDue: apply would renew now. Object and At say what ends first.
+	InfoRenewalDue = "renewal-due"
+	// InfoRenewalNotJudged: the wanted files could not be judged, so status cannot say what a renewal would take. The
+	// ends of the subkeys are still warned about, all of them.
+	InfoRenewalNotJudged = "renewal-not-judged"
+)
+
+// The days before an end at which its finding is critical, an alert and a notice.
+const (
+	criticalDays = 14
+	alertDays    = 30
+	noticeDays   = 60
+)
+
+// judgeRenewal adds what a renewal under the published key has to say, at the time now.
+func (r *Result) judgeRenewal(ctx context.Context, fsys fsx.FS, st *personalstate.State, now time.Time) error {
+	if st == nil || now.Before(st.AdoptedAt.Add(-ClockSkewTolerance)) || len(st.Unfinished) > 0 {
+		return nil // an open attempt is critical already, and nothing is planned over it
+	}
+	p := st.Published()
+	if p == nil || !p.Active || p.Revoked {
+		return nil
+	}
+	found, err := ceremony.Find(ctx, ceremony.FindInput{FS: fsys, Now: func() time.Time { return now }})
+	if err != nil {
+		if ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return err
+		}
+		r.judgeUnjudgedEnds(p.Subkeys, now)
+		return nil
+	}
+	ends := found.RenewalEnds()
+	slices.SortStableFunc(ends, func(a, b ceremony.RenewalEnd) int {
+		return cmp.Or(a.End.Compare(b.End), strings.Compare(a.Object, b.Object), strings.Compare(a.Key, b.Key))
+	})
+	if found.RenewalDue() {
+		for _, e := range ends {
+			if e.NotRenewed == "" {
+				r.Info = append(r.Info, Info{Code: InfoRenewalDue, Object: e.Object, At: e.End.Format(time.RFC3339)})
+				break
+			}
+		}
+	}
+	for _, e := range ends {
+		kind, name, ended := KindIntermediate, NameSubkeyEnds, NameSubkeyEnded
+		switch {
+		case e.Certification:
+			kind, name, ended = KindRoot, NameStandbyCertificationEnds, NameStandbyCertificationEnded
+		case e.Encryption:
+			name, ended = NameEncryptionKeyEnds, NameEncryptionKeyEnded
+		}
+		r.addEnd(kind, name, ended, e.Object, e.NotRenewed, e.End, now)
+	}
+	return nil
+}
+
+// judgeUnjudgedEnds warns of every live subkey of the published key, when what the wanted files ask for is not known. A
+// subkey of a lost card is revoked and is not among them.
+func (r *Result) judgeUnjudgedEnds(subkeys []personalstate.Subkey, now time.Time) {
+	n := len(r.Findings)
+	soon := false
+	for _, s := range subkeys {
+		if s.Revoked || !s.HasEnd {
+			continue
+		}
+		soon = soon || !s.End.After(now.AddDate(0, 4, 0))
+		r.addEnd(KindIntermediate, NameSubkeyEnds, NameSubkeyEnded, s.Fingerprint, "", s.End, now)
+	}
+	if soon || len(r.Findings) > n {
+		r.Info = append(r.Info, Info{Code: InfoRenewalNotJudged})
+	}
+}
+
+// addEnd adds the finding of one end, when it is near enough for one.
+func (r *Result) addEnd(kind, name, ended, object, notRenewed string, end, now time.Time) {
+	const day = 24 * time.Hour
+	var level Level
+	switch {
+	case !end.After(now):
+		level, name = Critical, ended
+	case !end.After(now.Add(criticalDays * day)):
+		level = Critical
+	case !end.After(now.Add(alertDays * day)):
+		level = Alert
+	case !end.After(now.Add(noticeDays * day)):
+		level = Notice
+	default:
+		return
+	}
+	r.add(level, kind, name, daysUntil(now, end), end)
+	f := &r.Findings[len(r.Findings)-1]
+	// a name of a delegation is a word of the bundle
+	f.Object, f.NotRenewed = jsonset.EscapeExact(object), notRenewed
+	f.Published = true
+}
