@@ -275,7 +275,7 @@ With recovery keys, the run makes the ML-KEM half of each pair before the attemp
 
 ## A renewal
 
-A renewal signs what stands again, over the same key, with a later end ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rules 18 and 19). **Built for a person's published key on a root card.** `apply` finds a due renewal ([what is due](#what-a-renewal-is-due)), plans it and runs it, and `close` settles a stopped one. `check history` judges a renewal of a person's bundle ([what it holds](#what-check-history-holds-of-a-renewal)). A renewal of a company's root is not judged: it is `record-invalid`, and so no later ceremony runs on that bundle with a version that cannot judge it.
+A renewal signs what stands again, over the same key, with a later end ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rules 18 and 19). For a person's published key on a root card, `apply` finds a due renewal ([what is due](#what-a-renewal-is-due)), plans it and [runs it](#the-run-of-a-renewal), and `check history` judges it ([what it holds](#what-check-history-holds-of-a-renewal)). **A renewal of a company's root is judged and not run**: `check history` judges its record ([what it holds](#what-check-history-holds-of-a-companys-renewal)), and no command plans, runs or closes one yet.
 
 A renewal has one change word, `renew`, in `applies` and in `applied`, and no other change. Each object stands once, and is one of these:
 
@@ -324,6 +324,20 @@ A completed renewal of a person's bundle is held to its plan and to the trust se
 - `vouches/<file>`: the certification is of a standby key that is in the previous set and is not revoked, by the key that signs. The new certifications are in the certificate of the standby and in the vouch file.
 
 A closed renewal made no key. A trust set that it wrote is not trust, and its number is not used again. With no set, the number is free.
+
+### What `check history` holds of a company's renewal
+
+A renewal of a company's root is signed by one of its two root cards. It renews two objects, `roots/<label>` of that card and `root-list`, with three signatures: the self-signature of the OpenPGP primary, the root certificate and the root list. A completed one is held to its plan, to its journal of signatures and to the trust set before it in the chain of records:
+
+- The record applies what its plan applies, has the `root` (both keys of the label), the `root_reason` and the `trust_sequence` of the plan, and follows the record that the plan names. It has no `requests`. Its `signatures`, and the lines of `signatures.jsonl`, are the three of the plan, each once.
+- It lists the four files of one trust set, `root-list.json`, `root-list.jws`, `ca-bundle.pem` and `keyring.gpg`, and no other file. `previous_set` is the set before that one.
+- The number of the set and the `sequence` of its root list are the `trust_sequence`. The list holds the root keys of the list before it, adds none and drops none, and a host that holds that list takes it. It is signed by the renewing key alone, with the certificate that the key had before, at the `ceremony_time`.
+- The new certificate has the subject, the key, the signature algorithm and the extensions of the one before, so also its constraints, and another serial. It starts at the `ceremony_time` and ends 36 months later, after the one before.
+- The primary of that label gets one self-signature, made at the `ceremony_time`, and ends when the new certificate does. The keyring is otherwise byte for byte the one before, and so is the certificate of the other key.
+- The signatures of the files are those that the record names, and `items` of the plan give the ends before and after: of the certificate, of the primary and of the root list.
+- The card is the card of the year, the one that signed longest ago: a birth counts for both cards, and a tie goes to the lower label ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rule 16). A renewal by the other card has a `root_reason`.
+
+A closed renewal of a company's root is judged as a closed birth is: a trust set that it wrote is not trust, holds no other file names than the four above, and its number is not used again.
 
 ## The attempt
 
