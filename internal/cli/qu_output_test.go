@@ -146,7 +146,7 @@ func quOutput(t *testing.T, fx *quFixtures) {
 		// with nothing failed, the first step that did not run
 		d := fx.main.clone(t)
 		res = d.do(nil, "--dir", d.bundle, "check", "restore", "--key-dir", d.keys, "--passphrase-fd", adPipe(t, adNewPass), "--accept-not-run", "3")
-		if res.code != ExitRefused || !strings.Contains(res.stderr, "(step 2, the last digest)") {
+		if res.code != ExitRefused || !strings.Contains(res.stderr, "is not complete, and nothing wrong was found (step 2, the last digest did not run)") {
 			t.Errorf("(%d) %q", int(res.code), res.stderr)
 		}
 	})
