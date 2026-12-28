@@ -363,7 +363,7 @@ func TestASetUpRunSetsTheFirstPIN(t *testing.T) {
 					t.Errorf("%s holds %d bytes", f, len(b))
 				}
 			}
-			if len(done.NextSteps) != 1 || !strings.Contains(w.console.String(), "commit the bundle and back it up now") || done.TrustSet != "" || len(done.Roots) != 0 {
+			if len(done.NextSteps) != 1 || !strings.Contains(w.console.String(), "copy the bundle to another disk or stick now") || done.TrustSet != "" || len(done.Roots) != 0 {
 				t.Errorf("%+v", done)
 			}
 			w.suNoSecret(nil, pin, suPass, suHandPIN)

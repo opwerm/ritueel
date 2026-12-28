@@ -173,11 +173,11 @@ func TestPmWhatIsWrittenAndReadForEachRoleInOrder(t *testing.T) {
 	}{
 		{"choose with a label", software.Choose, "A", []string{pmGood, pmGood}, []string{
 			"H", "W" + notice,
-			"WA new passphrase for the key file A (at least 15 characters): ", "R", "W\n",
+			"WA new passphrase for the key file A, for this file only (at least 15 characters).\nWrite it on paper first: without it this file cannot be opened.\nType it (it is not shown): ", "R", "W\n",
 			"WAgain: ", "R", "W\n", "X"}},
 		{"choose with no label", software.Choose, "", []string{pmGood, pmGood}, []string{
 			"H", "W" + notice,
-			"WA new passphrase for the key file (at least 15 characters): ", "R", "W\n",
+			"WA new passphrase for the key file, for this file only (at least 15 characters).\nWrite it on paper first: without it this file cannot be opened.\nType it (it is not shown): ", "R", "W\n",
 			"WAgain: ", "R", "W\n", "X"}},
 		{"import", software.Import, "B", []string{"x"}, []string{"H", "WPassphrase of the exported key file B: ", "R", "W\n", "X"}},
 		{"the zero role", software.KeyFile, "C", []string{pmGood}, []string{"H", "WPassphrase of the key file C: ", "R", "W\n", "X"}},
@@ -666,6 +666,8 @@ func TestPmNoControlByteOfALabelReachesTheTerminal(t *testing.T) {
 			}
 			for _, text := range tm.written() {
 				body := strings.TrimSuffix(text, "\n")
+				// the line breaks of the question for a new passphrase are its own, fixed words
+				body = strings.Replace(body, ").\nWrite it on paper first: without it this file cannot be opened.\nType it", ")", 1)
 				for i := 0; i < len(body); i++ {
 					if body[i] < 0x20 || body[i] == 0x7f || body[i] >= 0x80 {
 						t.Errorf("%s, role %d: the byte %#x reached the terminal in %q", name, role, body[i], text)

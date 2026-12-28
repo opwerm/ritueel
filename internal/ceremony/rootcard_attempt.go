@@ -592,7 +592,7 @@ func (s *rootCardRun) rootCardGoOn(step string, w *rootCardProgress, err error) 
 	closing := "close the attempt with ritueel close " + name + " --reason \"<why>\", and then " + again
 	switch {
 	case w.record == written:
-		return "the ceremony has its record: run ritueel check history and read what it says; commit the bundle and back it up"
+		return "the ceremony has its record: run ritueel check history and read what it says; " + keepBundleWords
 	case w.record == writeTried:
 		return "if record.json stands, it closes the attempt, and ritueel check history says so; if not, " + closing
 	case w.attempt == writeTried:

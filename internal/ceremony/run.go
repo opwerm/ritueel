@@ -82,9 +82,10 @@ type RunIn struct {
 	// The members below are for a plan in which a card makes keys, and both are required then. A plan with no birth calls neither.
 	//
 	// OpenCard opens the one card with the serial number, and CardUserPIN asks the person, once, for its user PIN. The Admin PIN is not asked for: it is
-	// read from the sealed file of the card.
+	// read from the sealed file of the card. card is the name of the card file and serial its serial number, and rootCard is true when a root card
+	// signs in the same run: the question names the card, and says that it is not the root card's PIN.
 	OpenCard    func(ctx context.Context, serial openpgpapp.Serial) (daycard.Session, error)
-	CardUserPIN func(ctx context.Context) (apdu.Secret, error)
+	CardUserPIN func(ctx context.Context, card, serial string, rootCard bool) (apdu.Secret, error)
 	// SealedPassphrase asks for the passphrase of the sealed file at the path, when the passphrase of the key file does not open it; again is true
 	// after one that did not. nil is a run with nobody to ask. Such a run stops when the passphrase of the key file does not open the file.
 	SealedPassphrase func(ctx context.Context, path string, again bool) ([]byte, error)

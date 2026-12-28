@@ -208,7 +208,7 @@ func TestAMainKeyBirthThroughTheCommandRuns(t *testing.T) {
 		"The passphrase of the sealed file of the root card root-b, serial 202", "The PIN of the root card root-a, serial 101",
 		"The PIN of the root card root-b, serial 202", "are asked and checked before any key is made", "ends the run and is not asked again",
 		"key B, on the root card root-a, serial 101: ", "key C, on the root card root-b, serial 202: ", "Nothing has been signed yet",
-		"anything else stops the ceremony", "(it is not shown)",
+		"Any other answer stops the run", "(it is not shown)",
 	} {
 		if !strings.Contains(term.written, want) {
 			t.Errorf("the terminal does not say %q: %q", want, term.written)

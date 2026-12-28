@@ -17,7 +17,7 @@ After an adoption of a person's own key that completed, `apply` prints a block `
 2. **Keep the key directory safe:** make two copies of it, in different places.
 3. **Check each copy:** `ritueel check restore --key-dir <the copy> --expect-last DIGEST --accept-not-run 3 --dir <the bundle>`, with the real digest of the newest ceremony record in place of `DIGEST`. The 3 is accepted because the check of signed commits is not built yet ([the check](/reference/drill/#the-restore-check)). Write this digest down apart from the bundle (a password manager or paper), not in the bundle's repository. It is the end of the history now and changes with each later ceremony; use the newest one.
 4. **Keep the original key** in your own OpenPGP program until a copy has passed the restore check.
-5. **Commit the bundle** in your own repository.
+5. **Copy the bundle** to another disk or stick now; commit it when you are at a computer with git, in your own repository.
 6. **Run `ritueel status`.** It shows when the key ends and when a copy was last checked.
 7. **Publishing is optional** and not built into the tool yet: you can upload the certificate file by hand.
 
@@ -25,7 +25,7 @@ After a later ceremony that adds subkeys to that key ([adding a subkey](/referen
 
 1. **Import the new public certificate** into your own OpenPGP program, on each machine that signs.
 2. **Keep the new digest:** write down the digest of the newest ceremony record apart from the bundle, in place of the one before it.
-3. **Commit the bundle** in your own repository.
+3. **Copy the bundle** to another disk or stick now; commit it when you are at a computer with git, in your own repository.
 4. **Run `ritueel status`.** It shows the key, its subkeys and when they end.
 5. **Publishing is optional** and not built into the tool yet. A program that verifies what the new subkey signs needs the new certificate.
 

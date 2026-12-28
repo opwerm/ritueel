@@ -18,7 +18,10 @@ const (
 	birthStandbyKeyQuestion = "The passphrase of the key file %s, your adopted main key (it is not shown).\n" +
 		"It is used to certify the new standby key: "
 	birthStandbyYesQuestion = "This is the new standby key:\n%s" +
-		"Nothing has been signed yet. Type yes to sign with this key; anything else stops the ceremony (it is not shown): "
+		"Nothing has been signed yet.\n" +
+		"To sign with this key, type yes in small letters and press Enter. You have one try.\n" +
+		"Any other answer stops the run, and this key is not used.\n" +
+		"Type yes (it is not shown): "
 	birthSealedQuestion = "The passphrase of the sealed file of the root card %s, serial %s (it is not shown).\n" +
 		"The file %s holds the management key of the card, which makes the new key on it: "
 	birthSealedAgain = "That passphrase did not open the file. "
@@ -26,7 +29,10 @@ const (
 		"The PINs of both root cards are asked and checked before any key is made. This one is then used for the signatures of this card.\n" +
 		"A PIN that the card does not take ends the run and is not asked again. It spends one of three tries: "
 	birthYesQuestion = "These are the two new keys:\n%s" +
-		"Nothing has been signed yet. Type yes to sign with these keys; anything else stops the ceremony (it is not shown): "
+		"Nothing has been signed yet.\n" +
+		"To sign with these keys, type yes in small letters and press Enter. You have one try.\n" +
+		"Any other answer stops the run, and these keys are not used.\n" +
+		"Type yes (it is not shown): "
 	birthYesKey = "  key %s, on the root card %s, serial %s: %s\n"
 
 	birthDeleteQuestion = "To be deleted, the keys of a stopped birth:\n%s" +

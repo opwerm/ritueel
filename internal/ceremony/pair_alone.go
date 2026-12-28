@@ -160,7 +160,7 @@ func writePairFiles(ctx context.Context, folder *outsideFolder, pass []byte, mad
 	// leftovers are the temporary files that a write that failed left.
 	leftovers := func(words string) string {
 		if left, _ := folder.temporaries(); len(left) > 0 {
-			words += "; delete these temporary files of the folder too: " + jsonset.EscapeExact(strings.Join(left, " "))
+			words += "; delete these temporary files of the folder too: " + jsonset.Escape(strings.Join(left, " "))
 		}
 		return words
 	}

@@ -471,7 +471,7 @@ func (e *encryptionRun) summaryLines() []string {
 		"no card holds the key yet: do not import or publish the new certificate before a later apply has put it on a card",
 	}
 	if e.doc.Finishes == nil {
-		lines = append(lines, "commit the bundle and back it up now: that file is the only copy of the key")
+		lines = append(lines, copyBundleWords+": that file is the only copy of the key; "+commitLaterWords)
 	}
 	return lines
 }

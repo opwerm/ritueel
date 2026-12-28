@@ -222,7 +222,7 @@ func (s *Source) line(h Hidden, ask string) ([]byte, error) {
 // the length and the characters, and that the passphrase was generated is the holder's duty.
 const notice = "A passphrase should be generated, not chosen: six random words or more. ritueel checks its length and its characters, not that."
 
-// question is the text of one question, ending in a colon and a space, with no line break.
+// question is the text of one question, ending in a colon and a space, with no line break at its end.
 func question(p software.Purpose, again bool) string {
 	file := "key file"
 	if len(p.Label) == 1 && p.Label[0] >= 'A' && p.Label[0] <= 'Z' {
@@ -235,7 +235,9 @@ func question(p software.Purpose, again bool) string {
 		if again {
 			return "Again: "
 		}
-		return fmt.Sprintf("A new passphrase for the %s (at least %d characters): ", file, software.MinPassphraseChars)
+		return fmt.Sprintf("A new passphrase for the %s, for this file only (at least %d characters).\n"+
+			"Write it on paper first: without it this file cannot be opened.\n"+
+			"Type it (it is not shown): ", file, software.MinPassphraseChars)
 	}
 	return "Passphrase of the " + file + ": "
 }

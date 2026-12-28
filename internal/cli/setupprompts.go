@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"ritueel.id/ritueel/internal/ceremony"
+	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/jsonset"
 	"ritueel.id/ritueel/internal/prompt"
 	"ritueel.id/ritueel/internal/smartcard/apdu"
@@ -34,15 +35,15 @@ func setupRunIn(c *Call, in *ceremony.RunIn, console *ceremony.Console) error {
 	if err != nil {
 		return err
 	}
-	in.OpenCard = cardOpening(c.FlagString(flagCardPort), c.Env.CardPorts, c.Env.CardOpener)
+	in.OpenCard = cardOpening(c.FlagString(flagCardPort), c.Env.CardPorts, c.Env.CardOpener, plannedCard(in))
 	in.Setup = ceremony.SetupIn{Prompts: setupPrompts{src: src, console: console}}
 	return nil
 }
 
-// setupPromptsFor is prompts, told whether the card is one of the published key.
-func setupPromptsFor(prompts ceremony.SetupPrompts, underPublished bool) ceremony.SetupPrompts {
+// setupPromptsFor is prompts, told which card the set-up is of, and whether it is one of the published key.
+func setupPromptsFor(prompts ceremony.SetupPrompts, setup *files.CardSetup) ceremony.SetupPrompts {
 	if p, ok := prompts.(setupPrompts); ok {
-		p.underPublished = underPublished
+		p.underPublished, p.card, p.serial = setup.Published != "", setup.Card, setup.Serial
 		return p
 	}
 	return prompts
@@ -54,6 +55,8 @@ type setupPrompts struct {
 	console *ceremony.Console
 	// underPublished is true for a card of the published key, which has no key file.
 	underPublished bool
+	// card and serial are the name and the serial number of the card of the set-up, for the questions for its PIN.
+	card, serial string
 }
 
 func (p setupPrompts) NewPassphrase(ctx context.Context) ([]byte, error) {
@@ -88,7 +91,7 @@ func (p setupPrompts) CurrentAdminPIN(ctx context.Context, before bool) (apdu.Se
 		ask = p.src.AdminPINBeforeSetUp
 	}
 	for i := 1; ; i++ {
-		pin, empty, err := ask(ctx)
+		pin, empty, err := ask(ctx, jsonset.EscapeExact(p.card), jsonset.EscapeExact(p.serial))
 		if i >= pinTries || !errors.Is(err, prompt.ErrPINLength) && !errors.Is(err, prompt.ErrPINCharacter) {
 			return pin, empty, err
 		}

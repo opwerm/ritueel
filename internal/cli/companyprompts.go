@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"slices"
 
 	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/ceremony/files"
@@ -222,14 +223,12 @@ func (p companyPrompts) Fingerprints(ctx context.Context, shown []ceremony.Compa
 		case port.PurposeBackupRecovery:
 			kind = "backup recovery key"
 		}
-		id := "public key SHA-256 " + k.Pin
-		if k.Fingerprint != "" {
-			id = "fingerprint " + k.Fingerprint + ", " + id
-		}
 		keys[i] = prompt.CompanyKey{Label: jsonset.EscapeExact(k.Label), Card: jsonset.EscapeExact(k.Card), Serial: jsonset.EscapeExact(k.Serial),
-			Slot: jsonset.EscapeExact(k.Slot), Kind: kind, ID: jsonset.EscapeExact(id)}
+			Slot: jsonset.EscapeExact(k.Slot), Kind: kind, Fingerprint: jsonset.EscapeExact(k.Fingerprint), Pin: jsonset.EscapeExact(k.Pin)}
 	}
-	return p.src.CompanyYes(ctx, keys)
+	// a run that makes recovery keys had a paper written for each of them before the keys were born
+	papers := slices.ContainsFunc(p.plan.Keys, func(k files.CompanyKeyPlan) bool { return k.Slots.BackupRecovery != "" })
+	return p.src.CompanyYes(ctx, keys, papers)
 }
 
 func (p companyPrompts) CheckPaperScreen() error { return prompt.CheckScreen(p.in, p.out, p.term) }

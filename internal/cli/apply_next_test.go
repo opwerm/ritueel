@@ -55,7 +55,7 @@ func TestTheNextStepsAfterAnAdoptionAreFixedWordsWithTheRealDigestOfTheEndOfTheH
 		"Write this digest down apart from the bundle (a password manager or paper), not in the bundle's repository. " +
 		"It is the end of the history now and changes with each later ceremony; use the newest one.\n" +
 		"4. " + rcKeep + "\n" +
-		"5. Commit the bundle in your own repository.\n" +
+		"5. Copy the bundle to another disk or stick now; commit it when you are at a computer with git, in your own repository.\n" +
 		"6. ritueel status shows when the key ends and when a copy was last checked.\n" +
 		"7. Publishing is optional and not built into the tool yet: you can upload the certificate file by hand.\n"
 	if !strings.HasPrefix(block, wantBlock) {

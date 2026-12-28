@@ -339,7 +339,7 @@ func (s *mainRun) checkBirth(rb []byte) (*Done, error) {
 		Records:       rep.Records,
 		EndLine:       rep.EndLine(),
 		NextSteps: []NextStep{
-			{Code: stepNextCommit, Text: "commit the bundle and back it up now"},
+			{Code: stepNextCommit, Text: keepBundleWords},
 			{Code: "copy-revocations", Text: "make a second copy of the revocation files and compare the SHA-256 of both copies with the lines above (sha256sum)"},
 		},
 	}
@@ -367,7 +367,7 @@ func (s *mainRun) summary(done *Done, rep *history.Report) {
 			too = ", and your key " + esc(a.Label) + " too"
 		}
 		s.console.Err("your published key %s certifies it%s; nothing was published; the trust set is %s", esc(c.Label), too, done.TrustSet)
-		next = "next: commit the bundle and back it up, then run ritueel status for what is due next"
+		next = "next: " + keepBundleWords + "; then run ritueel status for what is due next"
 	} else {
 		published, standby := s.made.Keys[0], s.made.Keys[1]
 		adopted := esc(s.birth.Adopted.Label)
@@ -376,7 +376,7 @@ func (s *mainRun) summary(done *Done, rep *history.Report) {
 		s.console.Err("your key %s certifies both, and %s certifies %s; the trust set is %s", adopted, esc(published.Label), esc(standby.Label), done.TrustSet)
 		s.console.Err("the key %s is retired only after %s, and only when signing, sign-in and encryption work under %s; nothing was published",
 			adopted, esc(s.birth.OverlapUntil), esc(published.Label))
-		next = "next: commit the bundle and back it up; new daily keys and a new encryption key under " + esc(published.Label) + " come in ceremonies of their own"
+		next = "next: " + keepBundleWords + "; new daily keys and a new encryption key under " + esc(published.Label) + " come in ceremonies of their own"
 	}
 	s.printDigests()
 	s.deletedSummary()

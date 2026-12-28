@@ -78,7 +78,7 @@ Nothing that you type at a question is shown, but for the lines of a paper.
 6. After a stopped birth only: the word `delete` for the keys that it left.
 7. **The papers**, one key after the other, on a screen of their own. Press Enter and the paper is shown. Write its head and its eight lines on both sheets. Press Enter: it is not shown again. Then type the eight lines of the first sheet, and of the second. Type `new` to throw a paper away and get another.
 8. The keys are made, those of `B` first, then those of `A`. Touch the card each time it blinks.
-9. The fingerprints of every new key. Compare them with what the screen showed above, and type `yes`. Nothing is signed before that.
+9. The fingerprints of every new key. Compare them with what the screen showed above, and type `yes` in small letters and press Enter. You have one try: any other answer stops the run, and these keys are not used; with recovery keys, the papers that you wrote in this run are then of no use. Nothing is signed before that.
 10. The signatures of `A`, then those of `B`. Touch each time.
 
 With one reader there are three swaps, and the screen names the card each time.
@@ -107,7 +107,7 @@ The run publishes nothing.
 2. With recovery keys (and no pair made before, which wrote no file), move `recovery-software.age` out of `REV` to where you keep it, for example a password manager. Check the copy with `sha256sum` against the line that the run printed for it, which `transcript.txt` holds too. Do not keep the file only inside a backup that this pair opens.
 3. Take one card and one paper copy of each key to each of the two places. Keep `REV` and its copy away from both.
 4. Delete the two `.age` answer files in `DIR/requests/`.
-5. Commit the bundle and back it up.
+5. Copy the bundle to another disk or stick now; commit it when you are at a computer with git.
 
 ## What to keep, and where
 

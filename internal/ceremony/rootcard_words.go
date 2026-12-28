@@ -67,9 +67,9 @@ func (p *PlanOut) rootCardWords() []string {
 		"a stop before the sealed file leaves the card as it was",
 		"after a later stop, unplug the card and run ritueel close; then ritueel apply finishes with the same file")
 	if a.Finishes == nil {
-		lines = append(lines, "writes sealed/cards/"+card+"-*.age", "after it, commit the bundle and back it up")
+		lines = append(lines, "writes sealed/cards/"+card+"-*.age", "after it, "+keepBundleWords)
 	} else {
-		lines = append(lines, "writes no new sealed file", "after it, commit the bundle and back it up")
+		lines = append(lines, "writes no new sealed file", "after it, "+keepBundleWords)
 	}
 	return append(lines, p.leftAndWanted()...)
 }

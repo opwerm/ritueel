@@ -3,6 +3,7 @@ package prompt
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -13,11 +14,11 @@ func TestTheCurrentAdminPINIsTypedOrAnEmptyAnswer(t *testing.T) {
 		empty bool
 	}{{"", true}, {cardAdmin, false}, {strings.Repeat("k", 127), false}, {"12345678", false}} {
 		term := newPM(tc.typed, "unread")
-		pin, empty, err := pmSource(t, term).CurrentAdminPIN(context.Background())
+		pin, empty, err := pmSource(t, term).CurrentAdminPIN(context.Background(), "day-a", "7")
 		if err != nil || empty != tc.empty || value(pin) != tc.typed || term.reads != 1 || term.restores != 1 {
 			t.Errorf("%d characters: %v, empty %v, %d reads", len(tc.typed), err, empty, term.reads)
 		}
-		if want := "H,W" + currentAdminQuestion + ",R,W\n,X"; strings.Join(term.log, ",") != want {
+		if want := "H,W" + fmt.Sprintf(currentAdminQuestion, "day-a", "7") + ",R,W\n,X"; strings.Join(term.log, ",") != want {
 			t.Errorf("the calls were %q", term.log)
 		}
 		if !pmZero(term.handed) {
@@ -35,7 +36,7 @@ func TestTheAdminPINBeforeASetUp(t *testing.T) {
 		want  error
 	}{{"", true, nil}, {cardAdmin, false, nil}, {"vk3jhn9", false, ErrPINLength}, {"vk3j\thn9p", false, ErrPINCharacter}} {
 		term := newPM(tc.typed)
-		pin, empty, err := pmSource(t, term).AdminPINBeforeSetUp(context.Background())
+		pin, empty, err := pmSource(t, term).AdminPINBeforeSetUp(context.Background(), "day-a", "7")
 		typed := tc.typed
 		if tc.want != nil {
 			typed = ""
@@ -43,7 +44,7 @@ func TestTheAdminPINBeforeASetUp(t *testing.T) {
 		if !errors.Is(err, tc.want) || empty != tc.empty || value(pin) != typed || term.restores != 1 || !pmZero(term.handed) {
 			t.Errorf("%d characters: %v, empty %v", len(tc.typed), err, empty)
 		}
-		if want := "H,W" + beforeSetUpQuestion + ",R,W\n,X"; strings.Join(term.log, ",") != want {
+		if want := "H,W" + fmt.Sprintf(beforeSetUpQuestion, "day-a", "7") + ",R,W\n,X"; strings.Join(term.log, ",") != want {
 			t.Errorf("the calls were %q", term.log)
 		}
 		pin.Wipe()
@@ -53,11 +54,11 @@ func TestTheAdminPINBeforeASetUp(t *testing.T) {
 func TestOnePINThatNoCardTakesIsRefused(t *testing.T) {
 	ask := map[string]func(*Source) (int, bool, error){
 		"the current Admin PIN": func(s *Source) (int, bool, error) {
-			pin, empty, err := s.CurrentAdminPIN(context.Background())
+			pin, empty, err := s.CurrentAdminPIN(context.Background(), "day-a", "7")
 			return pin.Len(), empty, err
 		},
 		"the user PIN": func(s *Source) (int, bool, error) {
-			pin, err := s.CardUserPIN(context.Background())
+			pin, err := s.CardUserPIN(context.Background(), "day-a", "7", false)
 			return pin.Len(), false, err
 		},
 	}
@@ -88,21 +89,21 @@ func TestOnePINThatNoCardTakesIsRefused(t *testing.T) {
 func TestNoSinglePINWithoutATerminalOrAfterASignal(t *testing.T) {
 	term := newPM("")
 	term.terminal = false
-	if _, empty, err := pmSource(t, term).CurrentAdminPIN(context.Background()); !errors.Is(err, ErrPINNotTerminal) || empty {
+	if _, empty, err := pmSource(t, term).CurrentAdminPIN(context.Background(), "day-a", "7"); !errors.Is(err, ErrPINNotTerminal) || empty {
 		t.Errorf("%v, empty %v", err, empty)
 	}
-	if _, err := pmSource(t, term).CardUserPIN(context.Background()); !errors.Is(err, ErrPINNotTerminal) {
+	if _, err := pmSource(t, term).CardUserPIN(context.Background(), "day-a", "7", false); !errors.Is(err, ErrPINNotTerminal) {
 		t.Error(err)
 	}
 	// An empty line that a signal ended is no answer.
 	term = newPM("")
 	term.interrupted = true
-	if _, empty, err := pmSource(t, term).CurrentAdminPIN(context.Background()); !errors.Is(err, ErrInterrupted) || empty {
+	if _, empty, err := pmSource(t, term).CurrentAdminPIN(context.Background(), "day-a", "7"); !errors.Is(err, ErrInterrupted) || empty {
 		t.Errorf("%v, empty %v", err, empty)
 	}
 	term = newPM("")
 	term.readErr = map[int]error{0: ErrNoEntry}
-	if _, empty, err := pmSource(t, term).CurrentAdminPIN(context.Background()); !errors.Is(err, ErrNoEntry) || empty {
+	if _, empty, err := pmSource(t, term).CurrentAdminPIN(context.Background(), "day-a", "7"); !errors.Is(err, ErrNoEntry) || empty {
 		t.Errorf("%v, empty %v", err, empty)
 	}
 }

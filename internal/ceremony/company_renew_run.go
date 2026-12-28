@@ -510,7 +510,7 @@ func (s *companyRenewRun) checkRecord(rb []byte) (*Done, error) {
 		Records:       rep.Records,
 		EndLine:       rep.EndLine(),
 		NextSteps: []NextStep{
-			{Code: stepNextCommit, Text: "commit the bundle and back it up now"},
+			{Code: stepNextCommit, Text: keepBundleWords},
 			{Code: "publish", Text: s.publishWords()},
 		},
 	}
@@ -523,7 +523,7 @@ func (s *companyRenewRun) checkRecord(rb []byte) (*Done, error) {
 	}
 	s.console.Err("the trust set is %s; nothing was published", done.TrustSet)
 	s.console.Err("%s", s.publishWords())
-	s.console.Err("next: commit the bundle and back it up now")
+	s.console.Err("next: %s", keepBundleWords)
 	s.console.Out("%s", done.EndLine)
 	return done, nil
 }
@@ -579,7 +579,7 @@ func (s *companyRenewRun) stop(step string, err error) error {
 	parts = append(parts, "nothing is published", "nothing was retried: delete nothing by hand")
 	switch {
 	case s.record == written:
-		parts = append(parts, check+": when it is clean, commit the bundle, and publish the files of that set")
+		parts = append(parts, check+": when it is clean, "+keepBundleWords+"; then publish the files of that set")
 	case s.record == writeTried:
 		parts = append(parts, check+": if record.json stands, there is nothing to close, and if not, "+closing)
 	case s.attempt == notWritten:

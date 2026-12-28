@@ -304,7 +304,10 @@ func (r *run) unlockCard(p *changePrep) error {
 	}
 	defer admin.Wipe()
 	var user apdu.Secret
-	if err := guardCard(func() (e error) { user, e = r.in.CardUserPIN(r.ctx); return e }); err != nil {
+	if err := guardCard(func() (e error) {
+		user, e = r.in.CardUserPIN(r.ctx, p.sealed.card, r.plan.Bindings.CardSerial, r.plan.Bindings.RootCard != nil)
+		return e
+	}); err != nil {
 		user.Wipe()
 		var refusal *RefusedError
 		var backend *BackendError
