@@ -13,14 +13,35 @@ This file is written by hand, for the person who uses a release. It is not a lis
 
 ## Unreleased
 
-- `ritueel status` now warns before what is under your published key on a root card ends: it says from 4 months before that a renewal is due, with what ends first and on which day, and it warns about each subkey and about the certification of your standby at 60 days (notice, exit code 10), 30 days (alert, 11) and 14 days or past (critical, 12). A standby key that ends soon is said with who can extend it. `--output json` findings have a new member `object`.
-- `apply` now renews your published key on a root card: the yearly renewal of your daily subkeys, your encryption key and the certification of your standby, and of the key itself when a new end would pass its own. It is due from 4 months before an end, takes the root card, its PIN and one touch for each signature, and no day-to-day card. A due renewal goes before a new subkey or a new encryption key; while every end is more than a month away, a step that needs no root card (setting up or loading a card) goes before it. An encryption key that has ended is renewed and no longer refused. A subkey that was made elsewhere is left out (`request-needed`). Tried with simulated cards only, not yet on a real one.
-- `ritueel apply --with CARD`, with the card of your standby key, now extends that key on its own card, to 36 months after the ceremony: bring the card home once, about two years after the keys were made. `status` says so from 12 months before the standby ends. Tried with simulated cards only, not yet on a real one.
-- A new subkey or encryption key that would outlive your published key on a root card now extends that key first, in the same ceremony, to 36 months after it, with one more touch of the root card for each signature of the key itself. Before, `apply` made the plan and refused to run it. This covers a day card that is replaced late, the former standby after a takeover, and a published key that has already ended. Tried with simulated cards only, not yet on a real one.
-- The birth of a company's root can take over a recovery pair in software that was made before: name its label in `software_recovery_pair` of `ritueel.yaml` and give the closed file with `apply --recovery-software FILE`. The birth then makes no third pair and writes no closed file. An older version refuses a `ritueel.yaml` with the member. Tried with simulated cards only, not yet on a real one.
-- `ritueel new recovery-pair --out DIR` makes a backup recovery pair in software with no bundle: a closed file under a passphrase of yours, and a public file. `ritueel check recovery-pair FILE --public PUBLIC` checks that the file opens and is the pair of the public file. Both show the label of the pair. See the guide [Make a recovery pair for backups](docs/guides/make-a-recovery-pair.md).
-- Fixed: the last words of the birth of a company's root said to delete the folder of `--revocation-dir` after it was copied. Keep it: it is the first of the two copies of the revocation files and removal authorisations. Version 0.1.0 prints the wrong words.
-- `apply` now renews a company's root: the yearly renewal of the root certificate, the OpenPGP primary and the root list, over the same keys. It is due from 4 months before the first of those ends, takes one root card (the card of the year, or another with `--with CARD --reason TEXT`), its PIN and three touches, and writes the next trust set for you to publish. `close` settles a run that stopped, and `check history` judges the renewal. `status` now works on a company's bundle too: it shows the root keys, the root list and the card of the year, and warns before the list and the certificates and primaries end. Tried with simulated cards only, not yet on a real one.
+## 0.2.0 - 2026-12-28
+
+The second version, again an unsigned pre-release that nobody outside the project has reviewed. New: the yearly renewal of a person's published key and of a company's root, warnings before they end, and a recovery pair for backups made on its own. Commands, output and flags may still change.
+
+### What is new
+
+- **Renewal of your published key on a root card.** `apply` renews your daily subkeys, your encryption key and the certification of your standby, and the key itself when a new end would pass its own. It is due from 4 months before an end. It takes the root card, its PIN and one touch for each signature, and no day-to-day card. A due renewal goes before a new subkey or encryption key. While every end is more than a month away, setting up or loading a card goes first. An ended encryption key is renewed, no longer refused. A subkey that was made elsewhere is left out (`request-needed`). `close` settles a stopped run, and `check history` judges the renewal. Tried with simulated cards only, not yet on a real one.
+- **Renewal of a company's root.** `apply` renews the root certificate, the OpenPGP primary and the root list, over the same keys. It is due from 4 months before the first of those ends. It takes one root card (the card of the year, or another with `--with CARD --reason TEXT`), its PIN and three touches, and writes the next trust set for you to publish. `close` settles a stopped run, and `check history` judges the renewal. Tried with simulated cards only, not yet on a real one.
+- **Warnings for your published key.** From 4 months before an end, `status` says that a renewal is due, what ends first and on which day. It warns about each subkey and the certification of your standby at 60 days (notice, exit code 10), 30 days (alert, 11) and 14 days or past (critical, 12). For a standby key that ends soon, it says who can extend it. `--output json` findings have a new member `object`.
+- **`status` for a company.** It now works on a company's bundle: it shows the root keys, the root list and the card of the year, and warns before the list and the certificates and primaries end. Tried with simulated cards only, not yet on a real one.
+- **Extending the standby key.** `apply --with CARD`, with the card of your standby, extends that key on its own card, to 36 months after the ceremony. Bring the card home once, about two years after the keys were made; `status` says so from 12 months before the standby ends. Tried with simulated cards only, not yet on a real one.
+- **A new subkey extends your published key.** A new subkey or encryption key that would outlive the key now extends it first, in the same ceremony, to 36 months after it. That takes one more touch for each signature of the key itself. Before, `apply` made the plan and refused to run it. This covers a day card that is replaced late, the former standby after a takeover, and a published key that has already ended. Tried with simulated cards only, not yet on a real one.
+- **A recovery pair on its own.** `new recovery-pair --out DIR` makes a backup recovery pair in software with no bundle: a closed file under a passphrase of yours, and a public file. `check recovery-pair FILE --public PUBLIC` checks that the file opens and is the pair of the public file. Both show the label of the pair. See the guide [Make a recovery pair for backups](https://github.com/opwerm/ritueel/blob/main/docs/guides/make-a-recovery-pair.md).
+- **A company's birth can take that pair over.** Name its label in `software_recovery_pair` of `ritueel.yaml` and give the closed file with `apply --recovery-software FILE`. The birth then makes no third pair and writes no closed file. An older version refuses a `ritueel.yaml` with the member. Tried with simulated cards only, not yet on a real one.
+
+### Fixed
+
+- The last words of the birth of a company's root said to delete the folder of `--revocation-dir` after it was copied. Keep it: it is the first of the two copies of the revocation files and removal authorisations. Version 0.1.0 prints the wrong words.
+
+### What it does not do yet
+
+- **Renewal is partial.** An adopted key, its subkeys and subkeys that ritueel did not make are not renewed. Nothing is renewed by itself: a person runs `apply`, and `status` warns only when you run it. It gives no warning before a subkey of an adopted key ends. Write the dates down.
+- **No intermediates.** A company's root certifies nothing yet.
+- **A cut during a write can break a bundle on a USB stick.** Keep a copy of the bundle.
+- A company's root key cannot be revoked or replaced.
+- No SSH certificate keys, no CRLs, no roots in a cloud key service.
+- No change of your user IDs, no retiring of a primary key, no publishing to keyservers.
+- No `want`, `join`, `publish` or `wizard` command: you edit the wanted files yourself.
+- `check restore` does not check signed commits, and does not check a company's copies.
 
 ## 0.1.0 - 2026-12-28
 

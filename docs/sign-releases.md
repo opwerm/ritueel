@@ -38,7 +38,7 @@ Aim: in three years, another person repeats the ceremony, and a yearly drill tri
 
 ---
 
-**ritueel: a command-line program for root keys. In test; its first version, 0.1.0, is an unsigned pre-release.**
+**ritueel: a command-line program for root keys. In test; version 0.2.0 is an unsigned pre-release.**
 
 Built today: [the list of commands](reference/cli.md#built-so-far).
 

@@ -5,7 +5,7 @@ sidebar:
   order: 3
 ---
 
-*Design phase: not built yet. This page is the plan that `ritueel status` and `ritueel apply` will follow (M2, [issue #30](https://github.com/truvity/ritueel/issues/30)); there is no `yearly` command. To learn why you re-sign and why yearly, and which acts may run unattended, read [Re-sign](/learn/re-sign/) first.*
+*Partly built: `ritueel status` and `ritueel apply` renew a person's published key and a company's root on root cards, tried with simulated cards only. Intermediates, software roots and a cloud root are not built yet, and the steps below are the plan (M2, [issue #30](https://github.com/truvity/ritueel/issues/30)); there is no `yearly` command. To learn why you re-sign and why yearly, and which acts may run unattended, read [Re-sign](/learn/re-sign/) first.*
 
 There are two paths. **Card roots and software roots** take the steps below once a year, with the card of the year, or with the key file; nothing renews them without you. A key file is used only in the offline system, a machine booted from a read-only system. A root on cards may also use your workstation, under the four conditions of [record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md). **A cloud root** takes the same steps ([record 0004](../decisions/0004-the-cloud-root.md), rule 4). Nothing renews a cloud root with no person present.
 

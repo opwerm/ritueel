@@ -4,7 +4,7 @@ Thank you for helping. This file is the entry point for work on ritueel.
 The working rules are written once, in [docs/contributing/](docs/contributing.md), and read here on GitHub. People and AI agents follow the same pages.
 Who decides what is in [GOVERNANCE.md](GOVERNANCE.md). Security reports go through [SECURITY.md](SECURITY.md), not through issues.
 
-The first version is 0.1.0, an unsigned pre-release. What comes next is planned in the [roadmap](docs/roadmap.md), and its work items are the open [issues](https://github.com/opwerm/ritueel/issues) of its milestones.
+The newest version is 0.2.0, an unsigned pre-release. What comes next is planned in the [roadmap](docs/roadmap.md), and its work items are the open [issues](https://github.com/opwerm/ritueel/issues) of its milestones.
 
 ## Before you start
 

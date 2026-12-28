@@ -79,7 +79,7 @@ ritueel's own signed [root list](../reference/root-list.md#who-signs) is the one
 ## Not built yet
 
 - Cards as root keys, and a cloud root key.
-- The yearly ceremony of a company's roots, and adding, overlapping and retiring a root key.
+- Adding, overlapping and retiring a root key.
 - `revoke`, and the CRL of each root key.
 - Revocation material for a root's OpenPGP primary keys, for keys on cards or in the cloud, and for a root key added later. It is built for an adopted personal OpenPGP key and for an X.509 test root.
 - The guide to a lost root card.
