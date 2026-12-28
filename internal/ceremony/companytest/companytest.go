@@ -1,5 +1,6 @@
 // Package companytest writes company bundles for tests: the birth of a company's root on two root cards, completed or
-// stopped and closed. The artifacts are those of [ceremony.MakeCompany] from software keys; the plan, the journals
+// stopped and closed, and its renewals. The artifacts are those of [ceremony.MakeCompany] and
+// [ceremony.RenewCompany] from software keys; the plan, the journals
 // and the record are made by hand, and the attestation and sealed files hold no real content. It is for tests only.
 package companytest
 
@@ -25,10 +26,12 @@ import (
 	"ritueel.id/ritueel/internal/canonjson"
 	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/ceremony/files"
+	"ritueel.id/ritueel/internal/history"
 	"ritueel.id/ritueel/internal/keystore/port"
 	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/pki"
 	"ritueel.id/ritueel/internal/recoverypair"
+	"ritueel.id/ritueel/internal/rootlist"
 )
 
 func init() {
@@ -73,6 +76,8 @@ type Bundle struct {
 	// HalfBorn are the keys that the next birth deletes first, by label. A key with no digest has no line in the
 	// journal of births; its delete writes the lines that stand before those of the new keys.
 	HalfBorn map[string]*files.CompanyHalfBorn
+	// signers are the keys of every birth.
+	signers map[ceremony.CompanyKey]crypto.Signer
 }
 
 // New makes an empty bundle.
@@ -141,6 +146,12 @@ func (b *Bundle) Write() (last string) {
 		b.check(os.WriteFile(p, data, 0o600))
 	}
 	return last
+}
+
+// Signer is the software key in the place of the key of a label on its card, so that a test can forge what a card
+// signs. It is nil when no birth made the key.
+func (b *Bundle) Signer(label, purpose string) crypto.Signer {
+	return b.signers[ceremony.CompanyKey{Label: label, Purpose: purpose}]
 }
 
 // Root is the root.json of the label.
@@ -309,6 +320,10 @@ func (b *Bundle) Birth(first, second string) *Ceremony {
 	}
 	out, err := ceremony.MakeCompany(context.Background(), in)
 	b.check(err)
+	if b.signers == nil {
+		b.signers = map[ceremony.CompanyKey]crypto.Signer{}
+	}
+	maps.Copy(b.signers, signers)
 	for _, f := range out.Outside {
 		c.Outside[f.Path] = f.Data
 	}
@@ -409,6 +424,140 @@ func (b *Bundle) Birth(first, second string) *Ceremony {
 	b.Files[c.Path(files.TranscriptFile)] = []byte("transcript " + c.Folder)
 	b.Files[c.Path("wanted/ritueel.yaml")] = b.Files["ritueel.yaml"]
 	b.Files[c.Path(files.BirthsFile)] = births
+	b.Files[c.Path(files.SignaturesFile)] = signatures
+	b.Ceremonies = append(b.Ceremonies, c)
+	b.Write()
+	return c
+}
+
+// Renewal is how [Bundle.Renew] makes a renewal.
+type Renewal struct {
+	// Reason is the root_reason of the plan and the record: why the card is not the card of the year.
+	Reason string
+	// After is the time since the ceremony of the set that is renewed. It is eleven months when it is zero.
+	After time.Duration
+}
+
+// Renew adds the completed renewal of the company's root by the key of the label: the artifacts are those of
+// [ceremony.RenewCompany] on the newest trust set of a completed ceremony.
+func (b *Bundle) Renew(label string, how Renewal) *Ceremony {
+	b.t.Helper()
+	last := b.Write()
+	var previous *Ceremony
+	var earlier []history.RootList
+	for _, c := range b.Ceremonies {
+		if c.Record == nil || c.Record.Command != files.CommandApply {
+			continue
+		}
+		set := b.SetDir(c)
+		list, err := rootlist.ParseList(b.Files[set+"/root-list.json"])
+		b.check(err)
+		named := history.RootList{Name: strings.TrimPrefix(set, "trust/")}
+		for _, r := range list.Roots {
+			named.Keys = append(named.Keys, history.RootKey{Label: r.Label, Pin: r.X509SPKISHA256, Fingerprint: r.OpenPGPFingerprint})
+		}
+		previous, earlier = c, append(earlier, named)
+	}
+	// The numbers of the sets that no completed ceremony lists are those of stopped ones.
+	listed := map[int64]bool{}
+	for _, l := range earlier {
+		number, _, _ := strings.Cut(l.Name, "-")
+		n, err := strconv.ParseInt(number, 10, 64)
+		b.check(err)
+		listed[n] = true
+	}
+	var dead []int64
+	for n := int64(1); n < b.next(); n++ {
+		if !listed[n] {
+			dead = append(dead, n)
+		}
+	}
+	set := b.SetDir(previous)
+	list, err := rootlist.ParseList(b.Files[set+"/root-list.json"])
+	b.check(err)
+	after := how.After
+	if after == 0 {
+		after = 335 * 24 * time.Hour
+	}
+	at := list.SignedAt.Add(after)
+	stamp := at.Format(time.RFC3339)
+	c := &Ceremony{Folder: at.Format("20060102T150405Z") + "-apply", Sequence: b.next()}
+	root := b.Root(label)
+
+	var signatures []byte
+	var planned, made []any
+	for _, s := range ceremony.PlanCompanyRenewalSignatures(label, c.Sequence) {
+		planned = append(planned, map[string]any{"n": int64(s.N), "kind": s.Kind, "subject": s.Label})
+	}
+	in := ceremony.CompanyRenewIn{
+		Name: "Example Co", Address: "release@example.com", Test: true, Time: at, Sequence: c.Sequence, LastRecordSHA256: last,
+		PreviousList: b.Files[set+"/root-list.json"], PreviousCABundle: b.Files[set+"/ca-bundle.pem"], PreviousKeyring: b.Files[set+"/keyring.gpg"],
+		Earlier: earlier, DeadNumbers: dead, Label: label, Serial: new(big.Int).Lsh(big.NewInt(int64(len(b.Ceremonies))+9), 100),
+		Signer: func(_ context.Context, key ceremony.CompanyKey) (crypto.Signer, error) { return b.signers[key], nil },
+		After: func(s ceremony.CompanySignature, digest string) error {
+			key := root.X509SPKISHA256
+			if s.Purpose == port.PurposeOpenPGPPrimary {
+				key = root.OpenPGPFingerprint
+			}
+			line := &files.SignatureLine{At: stamp, N: int64(s.N), Kind: s.Kind, Key: key, SignatureSHA256: digest}
+			signatures = append(append(signatures, b.canonical(line)...), '\n')
+			entry := maps.Clone(planned[s.N-1].(map[string]any))
+			entry["signature_sha256"] = digest
+			made = append(made, entry)
+			return nil
+		},
+	}
+	out, err := ceremony.RenewCompany(context.Background(), in)
+	b.check(err)
+
+	rootPlan := &files.PlanRoot{Label: label, Store: files.StorePIV, X509: root.X509SPKISHA256, OpenPGP: root.OpenPGPFingerprint}
+	rec := &files.Record{Version: 1, Ceremony: c.Folder, Command: files.CommandApply, Outcome: files.OutcomeCompleted,
+		TrustSequence: c.Sequence, Signatures: made, Root: rootPlan, RootReason: how.Reason, Wanted: []files.FileRef{{Path: "ritueel.yaml"}},
+		Applied: []any{
+			map[string]any{"change": files.ChangeRenew, "object": "roots/" + label},
+			map[string]any{"change": files.ChangeRenew, "object": files.RenewRootList},
+		}}
+	c.Record = rec
+	for _, f := range out.Files {
+		b.Files[f.Path] = f.Data
+		rec.Artifacts = append(rec.Artifacts, files.FileRef{Path: f.Path})
+	}
+
+	// The ends before and after are those that the files say.
+	now, err := rootlist.ParseList(b.Files[out.SetDir+"/root-list.json"])
+	b.check(err)
+	at0 := slices.IndexFunc(list.Roots, func(r rootlist.Root) bool { return r.Label == label })
+	certEnd := func(set string) string {
+		data := b.Files[set+"/ca-bundle.pem"]
+		for i := 0; ; i++ {
+			block, rest := pem.Decode(data)
+			if i < at0 {
+				data = rest
+				continue
+			}
+			cert, err := x509.ParseCertificate(block.Bytes)
+			b.check(err)
+			return cert.NotAfter.UTC().Format(time.RFC3339)
+		}
+	}
+	listEnd := func(l *rootlist.List) string { return l.ExpiresAt.UTC().Format(time.RFC3339) }
+	item := func(object, key, before, ends string) files.RenewalItem {
+		return files.RenewalItem{Object: object, Key: key, EndsBefore: before, Ends: ends}
+	}
+	plan := &files.Plan{Version: 1, Ceremony: c.Folder, Command: files.CommandApply, TrustSequence: &c.Sequence, MadeAt: stamp, CeremonyTime: stamp,
+		LastRecordSHA256: last, Root: rootPlan, RootReason: how.Reason, Signatures: planned, Applies: rec.Applied,
+		Renewal: &files.RenewalPlan{PreviousSet: set, Writes: []string{fmt.Sprintf("trust/%d-*/root-list.json", c.Sequence)}, Items: []files.RenewalItem{
+			item("roots/"+label, root.X509SPKISHA256, certEnd(set), certEnd(out.SetDir)),
+			// The primary of a company's root ends when its certificate does.
+			item("roots/"+label, root.OpenPGPFingerprint, certEnd(set), certEnd(out.SetDir)),
+			item(files.RenewRootList, root.X509SPKISHA256, listEnd(list), listEnd(now)),
+		}}}
+	planData := b.canonical(plan)
+	b.Files[c.Path(files.PlanFile)] = planData
+	b.Files[c.Path(files.AttemptFile)] = b.canonical(&files.Attempt{Version: 1, Ceremony: c.Folder, Root: label, PlanSHA256: files.Digest(planData)})
+	b.Files[c.Path(files.TranscriptFile)] = []byte("transcript " + c.Folder)
+	b.Files[c.Path("wanted/ritueel.yaml")] = b.Files["ritueel.yaml"]
+	b.Files[c.Path(files.BirthsFile)] = []byte{}
 	b.Files[c.Path(files.SignaturesFile)] = signatures
 	b.Ceremonies = append(b.Ceremonies, c)
 	b.Write()

@@ -17,8 +17,8 @@ import (
 
 // This file judges a renewal of a personal bundle (docs/reference/ceremony-record.md, "A renewal"). A completed
 // renewal is held to its plan, to its signatures and to the trust set before it in the chain of records: its trust set
-// is that set with exactly the signatures that the plan names added. A renewal of a company's root is not built and is
-// refused.
+// is that set with exactly the signatures that the plan names added. A renewal of a company's root is judged in
+// companyrenewal.go.
 
 // renewalNote is one completed renewal, and whether its set was held to it.
 type renewalNote struct {
@@ -39,7 +39,6 @@ type boundNote struct {
 }
 
 const (
-	companyRenewalWords = "it is the record of a renewal of a company's root, and judging that is not built"
 	// The key flags of a binding (RFC 9580, section 5.2.3.29).
 	flagsSign, flagsAuthenticate, flagsEncrypt = 0x02, 0x20, 0x0C
 	// The signature types that a renewal is judged by (RFC 9580, section 5.2.1).
@@ -68,6 +67,7 @@ func (ck *checker) noteRenewal(folder string, rec *files.Record) error {
 	if err != nil {
 		return nil // the reader of the change says it
 	}
+	ck.noteCompanyUse(rec, changes)
 	if !slices.ContainsFunc(changes, func(c files.AppliedChange) bool { return c.Change == files.ChangeRenew }) {
 		return ck.noteBound(folder, rec, changes)
 	}
@@ -75,9 +75,10 @@ func (ck *checker) noteRenewal(folder string, rec *files.Record) error {
 	case rec.Outcome != files.OutcomeCompleted:
 		ck.renewalFinding(folder, "it is the record of a renewal that was not completed, which this version does not judge")
 		return nil
-	case slices.ContainsFunc(changes, func(c files.AppliedChange) bool { return c.Object == files.RenewRootList }) ||
-		slices.ContainsFunc(rec.Artifacts, func(a files.FileRef) bool { return isRootList(a.Path) }):
-		ck.renewalFinding(folder, companyRenewalWords)
+	case slices.ContainsFunc(changes, func(c files.AppliedChange) bool { return c.Object == files.RenewRootList }):
+		return ck.noteCompanyRenewal(folder, rec)
+	case slices.ContainsFunc(rec.Artifacts, func(a files.FileRef) bool { return isRootList(a.Path) }):
+		ck.renewalFinding(folder, "it lists a root list and does not renew it: a renewal of a company's root renews the root list too")
 		return nil
 	}
 	p, why, err := ck.planOfRecord(folder, rec)

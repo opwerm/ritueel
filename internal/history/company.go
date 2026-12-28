@@ -573,8 +573,8 @@ func (ck *checker) companyOutside() error {
 	return nil
 }
 
-// closedCompanySets judges each listed set of a closed company's birth. The set is not trust: it is held to the number
-// that the plan of the birth names and to the names of the files of a set, and no more. Its root list has no place
+// closedCompanySets judges each listed set of a closed company's birth or renewal. The set is not trust: it is held to
+// the number that the plan names and to the names of the files of a set, and no more. Its root list has no place
 // among the lists ([checker.placeLists]), and its number stays taken ([checker.trustSequence]).
 func (ck *checker) closedCompanySets() error {
 	for _, name := range slices.Sorted(maps.Keys(ck.closedPaths)) {
@@ -587,11 +587,11 @@ func (ck *checker) closedCompanySets() error {
 		}
 		set := "trust/" + name
 		if n, numbered := trustNumberFrom1(name); !numbered || n != cp.sequence {
-			ck.col.add(RecordInvalid, set, "a closing record lists it, and its trust number is not the one that the plan of the closed birth names")
+			ck.col.add(RecordInvalid, set, "a closing record lists it, and its trust number is not the one that the plan of the closed ceremony names")
 		}
 		for _, p := range ck.closedPaths[name] {
 			if !slices.Contains(companySetFiles, strings.TrimPrefix(p, set+"/")) {
-				ck.col.add(RecordInvalid, p, "a closing record lists it, and the closed birth writes no file of this name")
+				ck.col.add(RecordInvalid, p, "a closing record lists it, and the closed ceremony writes no file of this name")
 			}
 		}
 		if ck.bornSets == nil {
@@ -606,12 +606,12 @@ func (ck *checker) closedCompanySets() error {
 	return nil
 }
 
-// closedCompanySet reports whether the one closing record that lists the set closed a company's birth.
+// closedCompanySet reports whether the one closing record that lists the set closed a company's birth or renewal.
 func (ck *checker) closedCompanySet(name string) (closedPlan, bool, error) {
 	l := ck.listed[name]
 	if l == nil || l.closes == "" || l.conflict {
 		return closedPlan{}, false, nil
 	}
 	cp, err := ck.planOfClosed(l.closes, l.attempt)
-	return cp, err == nil && cp.why == "" && cp.company != nil, err
+	return cp, err == nil && cp.why == "" && (cp.company != nil || cp.companyRenewal), err
 }

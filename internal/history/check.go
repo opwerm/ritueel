@@ -167,10 +167,13 @@ type closedPlan struct {
 	birth *files.MainKeyBirthPlan
 	// company is the member company_birth, also beside why when the attempt of a company's birth names a root.
 	company *files.CompanyBirthPlan
-	// renewal is the member renewal, nil when it is not the plan of a renewal of a personal bundle, and renewer the label of its root.
-	renewal *files.RenewalPlan
-	renewer string
-	why     string
+	// renewal is the member renewal, nil when it is not the plan of a renewal, and renewer the label of its root.
+	// companyRenewal is true when it renews a company's root: the set that such a run left is judged as the set of a
+	// closed company's birth is.
+	renewal        *files.RenewalPlan
+	renewer        string
+	companyRenewal bool
+	why            string
 }
 
 // wrongEntry is a known name of a ceremony folder that is not the kind of entry it should be. It is
@@ -242,6 +245,11 @@ type checker struct {
 	renewals  []*renewalNote
 	boundKeys map[string][]boundNote
 	madeKeys  map[string]string
+
+	// companyRenewals are the completed renewals of a company's root, and companyUses the completed ceremonies that
+	// signed with keys of a company.
+	companyRenewals []*companyRenewal
+	companyUses     []companyUse
 
 	// signerRecords are the completed applies whose keys are judged after the walk of the chain, and makers the digests
 	// of the records that made or adopted each key, by label; both only when sets with several keys are judged.
@@ -398,6 +406,9 @@ func (ck *checker) run() error {
 		return err
 	}
 	ck.trustSequence()
+	if err := ck.companyRenewalsHeld(); err != nil {
+		return err
+	}
 	if err := ck.companyOutside(); err != nil {
 		return err
 	}
@@ -1410,8 +1421,6 @@ func (ck *checker) readPlanOfClosed(c, attemptDigest string) (closedPlan, error)
 		cp.sequence = *p.TrustSequence
 	}
 	switch {
-	case p.Renewal != nil && slices.ContainsFunc(p.Renewal.Items, func(i files.RenewalItem) bool { return i.Object == files.RenewRootList }):
-		return closedPlan{why: "it is the plan of a renewal of a company's root, and judging that is not built"}, nil
 	case p.Renewal != nil && (p.Root == nil || a.Root != p.Root.Label):
 		return closedPlan{why: "its attempt does not name the root of its plan"}, nil
 	case p.CompanyBirth != nil && files.CheckBirthAttempt(a, p) != nil:
@@ -1435,6 +1444,7 @@ func (ck *checker) readPlanOfClosed(c, attemptDigest string) (closedPlan, error)
 	}
 	if p.Renewal != nil {
 		cp.renewal, cp.renewer = p.Renewal, p.Root.Label
+		cp.companyRenewal = slices.ContainsFunc(p.Renewal.Items, func(i files.RenewalItem) bool { return i.Object == files.RenewRootList })
 	}
 	if p.CardRevocation != nil {
 		cp.fingerprint = p.CardRevocation.Published // the set of a revocation is listed under the published key
