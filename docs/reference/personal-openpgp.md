@@ -187,7 +187,7 @@ Built. These are [record 0008](../decisions/0008-a-persons-own-key.md), rules 25
 | New cards | Their delegations have new names. A request made for the adopted primary is not used again ([the wanted files](/reference/bundle/#the-wanted-files-during-the-overlap)). |
 | Encryption key | It is a new one. You raise `encryption_generation`. A backup made under an earlier primary is never finished or loaded. |
 | Trust set | A new binding adds to the published primary's certificate only. Every other file is copied unchanged. |
-| End of the primary | The published primary is extended only when a new subkey needs it. |
+| End of the primary | The published primary is extended only when a new subkey needs it, in [the ceremony that binds it](#adding-a-subkey-made-elsewhere) or renews it. |
 
 ### When the published primary is lost
 
@@ -336,6 +336,8 @@ A run checks the state of the bundle first. Then it holds the wanted files and t
 **A lost or changed request file.** Every later `apply` and `close` then stops, and `status` reports the history as critical and shows no state. The only way on is to put the same bytes back from a copy of the bundle, for example from its git repository. For a key that a card made, the files cannot be made again.
 
 **The end of the primary.** A primary that has ended, or that ends before a new subkey would, is extended first, in the same ceremony. The key signs each of its live user IDs again with the new end, and its direct-key signature when it has one. Then it binds the subkeys. The plan shows the old end and the new end, and lists those signatures before the bindings. The user IDs, the preferences and the revocations of the key do not change. A primary that lasts as long as the new subkeys keeps its end, and so does one with no end.
+
+For a published key on a root card the same holds, in the same ceremony, for a new subkey that a card makes, for one made elsewhere and for a new encryption key. The new end is the whole day 36 months after the ceremony, as at [a renewal](/reference/ceremony-record/#a-renewal); the root file holds no end of a published key. The root card signs the key itself again first, with one touch for each of those signatures, and then signs for the new subkeys. This is also how the former standby gets an end after a takeover, and how a published key that has ended comes back. The rest of this section is about an adopted key.
 
 The new end is `valid_until` of the root file, when that day covers the new subkeys. It is at most 36 months ahead (`expiry-bound`). When `valid_until` is too early, the new end is the first day that covers them, which is the shortest extension. The plan then leaves out `<root>/key`, because the key ends after `valid_until`; write the new end into the root file. A later `valid_until` with no subkey to add is a change of the key itself, which is not built. After the adoption, a `valid_until` that has passed is no fault of the root file.
 

@@ -37,8 +37,19 @@ func (p *PlanOut) encryptionWords() []string {
 	}
 	lines = append(lines, "the new subkey ends "+esc(k.Ends))
 	if x := k.Extension; x != nil {
-		lines = append(lines, which+" ends before that: this ceremony extends the key first, and it then ends "+esc(x.End))
+		ends := " ends before that"
+		if k.RootCard != nil && p.keyEnded != "" {
+			verb := " ends "
+			if p.keyEnded <= timeText(p.Time) { // two times of one form
+				verb = " ended "
+			}
+			ends = verb + esc(p.keyEnded) + ", which is before that"
+		}
+		lines = append(lines, which+ends+": this ceremony extends the key first, and it then ends "+esc(x.End))
 		lines = append(lines, x.userIDWords()...)
+		if k.RootCard != nil {
+			lines = append(lines, extensionTouchesWords(p.BindSignatures))
+		}
 	} else {
 		lines = append(lines, "this ceremony does not change the end of "+which)
 	}

@@ -72,12 +72,12 @@ type changeMaker struct {
 	lines   [][]byte
 	cut     bool // a line was tried and its write failed: it may stand
 	merging bool // every signature was made and counted
-	// touch has the root card expect the next signature of a renewal, which what names.
+	// touch has the root card expect the next signature of a renewal or of an extension, which what names.
 	touch func(what string) error
 	// With a root card: announce says what the binding that comes next is of, join makes the certificate from the
-	// bindings, and set is the trust set that join made.
+	// extension, nil for none, and the bindings, and set is the trust set that join made.
 	announce func(sub PlanSubkey, fingerprint string) error
-	join     func(made []*openpgp.AdoptedBinding) ([]byte, error)
+	join     func(ext *openpgp.Extension, made []*openpgp.AdoptedBinding) ([]byte, error)
 	set      *MainSet
 	// revoking says which subkey the revocation that comes next is of.
 	revoking func(sub personalstate.CardSubkey) error
@@ -248,10 +248,7 @@ func (m *changeMaker) merge(ctx context.Context, ext *openpgp.Extension, made ..
 		return nil, err
 	}
 	if m.join != nil {
-		if ext != nil {
-			return nil, ownf("an extension of the published key is not written into a trust set")
-		}
-		return m.join(made)
+		return m.join(ext, made)
 	}
 	base, held := m.old, m.held
 	if ext != nil {

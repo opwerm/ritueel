@@ -9,7 +9,7 @@ sidebar:
 
 **Know this before you start.** ritueel is early: an unsigned pre-release that nobody outside the project has reviewed.
 
-- A signing or authentication subkey and an encryption key end after about 13 months. Renewing or replacing a signing or authentication subkey is not built, and `ritueel status` gives no warning before a subkey ends. Write the date down.
+- A signing or authentication subkey and an encryption key end after about 13 months. Under a published key on a root card, `ritueel apply` [renews them](../reference/ceremony-record.md#a-renewal) when they are due; under an adopted key the renewal is not built. `ritueel status` gives no warning before a subkey ends. Write the date down.
 - If a write is cut, for example when a USB stick is pulled or the power fails, the bundle can be left broken. This is not yet proven on a real stick ([the bundle](../reference/bundle.md)). Keep a copy of the bundle and make it again after each step.
 
 You want to sign commits and releases, and maybe log in, with a key that cannot be copied off your computer, and a primary key you can lose a card without losing. The answer is two keys: a **primary key** that signs rarely and stays offline in an encrypted file, and a **daily subkey** that is born on a card and does the signing.
@@ -64,7 +64,7 @@ After the adoption you can move to two main keys on root cards: [Main keys on ro
 
 Built: a subkey that you made elsewhere, with its private key in a file, can be added to an adopted key. Put its request in `requests/<name>/`, beside a wanted delegation of the same name, and run `ritueel apply --key-dir DIR` with the key directory of the adoption. The steps and the refusals are in [adding a subkey made elsewhere](/reference/personal-openpgp/#adding-a-subkey-made-elsewhere).
 
-Built: a signing subkey and an authentication subkey can be made on a day-to-day card, one set per card ([the steps](#make-a-key-on-your-day-to-day-card)). Built: an encryption key for mail ([below](#encrypted-mail)). The renewal of a subkey is not built, and neither is the replacement of a signing or authentication subkey. The touch setting of each key is your choice; what each choice costs is written here when stage one is built ([issue #18](https://github.com/truvity/ritueel/issues/18)).
+Built: a signing subkey and an authentication subkey can be made on a day-to-day card, one set per card ([the steps](#make-a-key-on-your-day-to-day-card)). Built: an encryption key for mail ([below](#encrypted-mail)). A subkey is renewed only under a published key on a root card, and only when `ritueel` made it on a card; the replacement of a signing or authentication subkey under an adopted key is not built. The touch setting of each key is your choice; what each choice costs is written here when stage one is built ([issue #18](https://github.com/truvity/ritueel/issues/18)).
 
 ## Make a key on your day-to-day card
 
@@ -140,7 +140,7 @@ The imported key has **no passphrase** in GnuPG. Anyone who reads that home read
 
 ## Every year
 
-`ritueel apply` is meant to renew what is due: to bind the subkey again for another 13 months and to extend the primary key. Neither is built as a step of its own. What is built: when you add a subkey and your primary key has ended, or would end before the subkey, the same ceremony extends the primary first. To choose the new end, write it as `valid_until` into `want/roots/openpgp.yaml` before you run `ritueel apply`, at most 36 months ahead. If that day is too early, ritueel takes the shortest extension that covers the subkey, and the plan shows it. `ritueel status` warns at 6 months, 3 months and 30 days before the adopted primary key ends. The warning at 60, 30 and 14 days before the binding ends is planned.
+`ritueel apply` renews what is due under a published key on a root card: it binds the subkeys again for another 13 months, and extends the published key when a new end would pass its own ([a renewal](../reference/ceremony-record.md#a-renewal)). Under an adopted key the renewal is not built. In both cases, when you add a subkey and your primary key has ended, or would end before the subkey, the same ceremony extends the primary first. A published key then ends 36 months after the ceremony. For an adopted key, to choose the new end, write it as `valid_until` into `want/roots/openpgp.yaml` before you run `ritueel apply`, at most 36 months ahead. If that day is too early, ritueel takes the shortest extension that covers the subkey, and the plan shows it. `ritueel status` warns at 6 months, 3 months and 30 days before the adopted primary key ends. The warning at 60, 30 and 14 days before the binding ends is planned.
 
 ## Change your name or address
 

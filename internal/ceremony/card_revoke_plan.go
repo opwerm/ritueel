@@ -260,7 +260,7 @@ func (c *cardPlan) op(r *run) *changeOp {
 			}
 			made = append(made, rev)
 		}
-		m.join = func([]*openpgp.AdoptedBinding) ([]byte, error) {
+		m.join = func(*openpgp.Extension, []*openpgp.AdoptedBinding) ([]byte, error) {
 			in := j.present
 			in.Change = MainKeyChange{Key: j.By.Fingerprint, Revocations: made}
 			set, err := NextMainSet(in)

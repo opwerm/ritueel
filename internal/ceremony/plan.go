@@ -131,6 +131,9 @@ type PlanOut struct {
 	// order of n; both are empty for every other plan (see [MakeBindingPlan]).
 	Bindings       *Bindings
 	BindSignatures []BindSignature
+	// keyEnded is the end that a published key has before the make of an encryption key extends it, for the words. plan.json of 0.1.0 has no member for
+	// it, so a plan that was read from a file does not have it.
+	keyEnded string
 	// CardBirths are the keys that a card makes in a ceremony that binds subkeys, in the order of their subkeys; empty for every other plan.
 	CardBirths []CardBirth
 	// CardSetup is the member card_setup of the plan of the set-up of a card; nil for every other plan (see [MakeSetupPlan]).
