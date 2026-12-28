@@ -179,7 +179,7 @@ func TestAFirstSetUpThroughTheCommand(t *testing.T) {
 			c, k := stWorld(t, tc.card)
 			r, term, _ := stApply(c, k, nil, stPass, stPass, tc.typed)
 			_, pin := stDone(c, k, r, 1)
-			for _, want := range []string{"A new passphrase for the sealed file of the card", "your key file or your backup", "it is not shown; a wrong answer spends a try"} {
+			for _, want := range []string{"A new passphrase for the sealed file of the card", "one that opens nothing else, not your key file's", "it is not shown; a wrong answer spends a try"} {
 				if !strings.Contains(term.written, want) {
 					t.Errorf("the terminal does not say %q: %q", want, term.written)
 				}

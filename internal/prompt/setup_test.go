@@ -9,8 +9,8 @@ import (
 
 const sealedPass = "sealed file phrase for the tests"
 
-func TestANewSealedPassphraseIsTypedTwiceAndAdvisesTheOneOfTheKeyFile(t *testing.T) {
-	const adopted, published = "your key file or your backup", "the one of your backup of the encryption key, or a new one"
+func TestANewSealedPassphraseIsTypedTwiceAndAdvisesOneOfItsOwn(t *testing.T) {
+	const adopted, published = "one that opens nothing else, not your key file's.", "one that opens nothing else."
 	for name, tc := range map[string]struct {
 		typed          []string
 		want           error

@@ -26,7 +26,8 @@ You need:
 - two root cards, each with a PIN that you set ([Prepare a root card](prepare-a-root-card.md)), and a third for a later standby;
 - a day-to-day card for the new daily keys, not one that holds a key of `A`, with a user PIN that you set;
 - an empty folder `REV` outside the bundle, for the revocation files;
-- two places for a copy of the revocation files, apart from the bundle and the cards.
+- two places for a copy of the revocation files, apart from the bundle and the cards;
+- two USB ports, or a hub. The birth of `B` and `C` needs both root cards plugged in at the same time. Making daily keys needs the day card and the root card of `B` at the same time.
 
 `DIR` is the bundle. Run one command at a time. After every step, commit the bundle and back it up. A command that writes asks you to type the first eight characters of the digest of its plan.
 
@@ -39,6 +40,8 @@ You need:
      - {label: C, role: standby, card: root-b, user_ids: [person@example.org]}
    ```
 
+   In the same file, set `encryption: false` until step 10. A new personal bundle has `encryption: true`. With `true`, `apply` in step 2 makes an encryption key under `A` before it adopts a root card. Once such a key exists, `apply` after the birth refuses with `write 2` until you change the file.
+
    Result: the wanted files say which keys, on which cards.
 2. **Adopt each root card.** Run `ritueel --dir DIR apply` and plug in the card that the plan names. Type the digest characters, then a new passphrase for this card's sealed file, twice. Press Enter alone for a factory PUK and management key. Touch the card once. Then run `apply` again for the other card. Give each file a passphrase of its own, and write it down apart from the bundle. Result: each card has a random PUK and management key, sealed in `sealed/cards/`.
 3. **Read the plan of the birth.** Run `ritueel --dir DIR apply --plan-only`. Result: it says `makes two new main keys`, lists what to have ready, and counts the touches of each card.
@@ -46,11 +49,20 @@ You need:
 5. **Keep the revocation files.** Copy them from `REV` to your two places now. Check both copies with `sha256sum` against the lines that `apply` printed. Do not open them with `gpg --import`: that marks the key as revoked in your own keyring. When both copies check, delete the files in `REV`. Result: each file is in two places.
 6. **See what is due.** Run `ritueel --dir DIR status`. It lists what is due under `B`: a signing key and an authentication key, and an encryption key. Publish nothing yet.
 7. **Ask for daily keys.** Write `want/cards/day-b.yaml` for the new day-to-day card, with `version: 1`, `kind: day-to-day`, `applications: [openpgp]` and the card's `serial`, in quotes. Write `want/delegations/sign-b.yaml` and `auth-b.yaml` ([the file](personal-openpgp.md#make-a-key-on-your-day-to-day-card)), with `capability: sign` and `authenticate`, and with `touch`. Use names that no earlier delegation had. Result: the wanted files ask for two keys on the new card.
-8. **Set up the day card.** Plug it in. Run `ritueel --dir DIR apply`. Type the digest characters, then a new passphrase for the card's sealed file, twice. Then the card's Admin PIN, or Enter alone for the factory one. Result: a random Admin PIN, sealed.
-9. **Make the daily keys.** Plug in the day card and the root card of `B`. Run `ritueel --dir DIR apply`. With several day cards, add `--card-port PORT`. Type the digest characters, the PIN of the root card, the passphrase of the sealed file and the user PIN of the day card. Touch each card when asked. Result: two keys on the day card, bound by `B`.
+8. **Set up the day card.** Plug it in. Run `ritueel --dir DIR apply`. Type the digest characters, then a new passphrase for the card's sealed file, twice. Give it a passphrase of its own, one that opens nothing else. Then type the card's Admin PIN, or Enter alone for the factory one. Result: a random Admin PIN, sealed.
+9. **Make the daily keys.** Plug in the day card and the root card of `B`. Run `ritueel --dir DIR apply --card-port PORT`, with the port of the day card. Two cards are connected, so without the flag `apply` refuses and lists the ports. Type the digest characters, the PIN of the root card, the passphrase of the sealed file and the user PIN of the day card. Touch each card when asked. Result: two keys on the day card, bound by `B`.
 10. **Ask for an encryption key.** In `want/roots/openpgp.yaml` write `encryption: true` and `encryption_generation: 1`. A bundle that had an encryption key already needs a higher number. Result: `apply --plan-only` says it makes one.
-11. **Make it and load it.** Run `ritueel --dir DIR apply`: type the PIN of the root card, then a new passphrase for the backup, twice. Write that passphrase down apart from the bundle. Touch the root card. Commit. Compare the result with the plan on a second device, before you go on. Then plug in the day card and run `apply` again: type the passphrase of the backup, and that of the card's sealed file when asked. Result: `apply --plan-only` says `nothing to apply`.
+11. **Make it and load it.** Run `ritueel --dir DIR apply`: type the PIN of the root card, then a new passphrase for the backup, twice. Write that passphrase down apart from the bundle. Touch the root card. Commit. Compare the result with the plan on a second device, before you go on. Then unplug the root card. Plug in the day card and run `apply` again. Type the passphrase of the backup, and that of the card's sealed file when asked. Result: `apply --plan-only` says `nothing to apply`.
 12. **Move to the new key.** Publish the certificate files of the newest folder of `trust/` by hand. Import them where you use the old key. Result: others can check what `B` signs, through the certification of `A`.
+
+## Several day cards
+
+One `apply` works with one card. Give each card its own card file and delegations, with names that no other delegation has.
+
+- Set up each card before you make its keys. Do steps 7 to 9 for one card, then for the next.
+- Only the waiting delegations of **one** card may have `touch` at a time. A delegation waits until its key is made. With `touch` on the waiting delegations of two cards, `apply` refuses (exit code 3).
+- A delegation without `touch` asks for no key on a card. `apply` can then say `nothing to apply` although that card has no keys. Add `touch` when its turn comes.
+- The encryption key is made once, in step 11. Then load it on each card, one `apply` for each. With more than one card connected, add `--card-port PORT`.
 
 ## Check that it worked
 
@@ -90,7 +102,7 @@ Lost, broken or stolen: the reason is always `compromised`. The full steps are i
 1. Fetch the `compromised` revocation file of `B`. Run `ritueel --dir DIR revoke B --reason compromised --material FILE`. Type the first eight characters of the fingerprint of `B`. It needs no card. `C` is the published key now.
 2. Publish the two `.asc` files that `revoke` names.
 3. Do the edit of the root file that `revoke` prints: take the entry of `B` out, give `C` `role: published` with `replaces` and the same `overlap_until`. With `encryption: true`, raise `encryption_generation` in the same edit. Take out each delegation that the steps name as never bound.
-4. Add a new day-to-day card and delegations with new names, as in step 7. Then run `ritueel --dir DIR apply` until it says `nothing to apply`. After a new encryption key is made, compare it as in step 11. The old cards are never written again, and they still read old mail.
+4. Add a new day-to-day card and delegations with new names, as in step 7. Then run `ritueel --dir DIR apply` until it says `nothing to apply`. When two cards are plugged in, add `--card-port PORT` with the port of the day card. After a new encryption key is made, compare it as in step 11. The old cards are never written again, and they still read old mail.
 
 ## The standby card is lost
 
@@ -115,7 +127,7 @@ Revoke the keys of the lost card, then replace the card. The reason for a lost o
 1. Choose who revokes. For a card with keys under the published key, plug in the root card of that key and run `ritueel --dir DIR revoke --card CARD --reason compromised`. For an old card with a key under `A`, add `--key-dir KEYS`; no card is needed.
 2. Read the plan: the card and its serial, the reason and the subkeys. Type the first eight characters of the plan digest. Then type the PIN of the root card, and touch the card once for each subkey. With `--key-dir`, type the passphrase of the key file instead. Result: a new trust set.
 3. Commit. Publish the certificate files of the newest folder of `trust/` by hand. Until you do, others still accept the lost keys.
-4. Make a new card file for the new card, and delegations with names that no earlier delegation had. Take out the delegations that name the lost card. Run `ritueel --dir DIR apply` until it says `nothing to apply`. The new card gets new keys and the current encryption key. `ritueel` writes nothing more to the lost card.
+4. Make a new card file for the new card, and delegations with names that no earlier delegation had. Take out the delegations that name the lost card. Run `ritueel --dir DIR apply` until it says `nothing to apply`. When two cards are plugged in, add `--card-port PORT` with the port of the day card. The new card gets new keys and the current encryption key. `ritueel` writes nothing more to the lost card.
 5. The encryption key is not revoked: whoever has the lost card and its user PIN can read the mail encrypted so far. To make a new one, raise `encryption_generation` in the root file and run `apply` again, as in step 11.
 
 `status` says what is still due, and names the delegations that still name the lost card.

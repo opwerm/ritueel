@@ -14,9 +14,9 @@ import (
 // The first question of [Source.NewSealedPassphrase]: under the adopted key, and under the published key, which has no key file.
 const (
 	newSealedQuestion = "A new passphrase for the sealed file of the card (at least %d characters).\n" +
-		"Prefer the one that you use for your key file or your backup: "
+		"Choose one of its own: one that opens nothing else, not your key file's. Write it down apart from the bundle: "
 	newSealedQuestionPublished = "A new passphrase for the sealed file of the card (at least %d characters).\n" +
-		"Prefer the one of your backup of the encryption key, or a new one: "
+		"Choose one of its own: one that opens nothing else. Write it down apart from the bundle: "
 )
 
 // NewSealedPassphrase asks for the passphrase of a new sealed file, twice, with the echo off. underPublished is true for a card of the published key.

@@ -299,8 +299,8 @@ func TestATakeoverThroughTheCommandsEndsWithANewStandbyDue(t *testing.T) {
 	toReplace(c, root, "encryption_generation: 1", "encryption_generation: 2")
 
 	// under a published key the questions for a new passphrase name no key file
-	const backupOf = "Prefer the one of your backup of the encryption key, or a new one"
-	if said := toRun(c, k2, m.standbyRoot, true, stPass, stPass, ""); !strings.Contains(said, backupOf) {
+	const ofItsOwn = "Choose one of its own: one that opens nothing else. Write it down"
+	if said := toRun(c, k2, m.standbyRoot, true, stPass, stPass, ""); !strings.Contains(said, ofItsOwn) {
 		t.Errorf("the set-up under C asks: %q", said)
 	}
 	c.now = c.now.Add(time.Minute)

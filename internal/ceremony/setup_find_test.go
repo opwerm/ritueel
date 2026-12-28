@@ -335,7 +335,7 @@ func TestTheWordsOfASetUp(t *testing.T) {
 		has(t, p,
 			"sets up the card daily, serial 12345678: a new Admin PIN of its OpenPGP application, generation 1",
 			"sets a random Admin PIN on the card 12345678; it is sealed in the bundle first; you will not know it",
-			"you type the passphrase of the sealed file twice, at the terminal; use the one of your key file or your backup",
+			"you type the passphrase of the sealed file twice, at the terminal; use one of its own, which opens nothing else, not that of your key file",
 			"the PIN is lost when the sealed file or its passphrase is lost",
 			"a copy of the Admin PIN of this card in another bundle stops working",
 			"the card needs 2 tries left of its Admin PIN",
