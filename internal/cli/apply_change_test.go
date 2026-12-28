@@ -187,7 +187,8 @@ func TestTheCommandLineOfALaterCeremony(t *testing.T) {
 	}
 	// a delegation with no request is left out, and the command says why
 	c.put("want/delegations/later.yaml", "version: 1\ntype: openpgp-subkey\nroot: openpgp\ncapability: sign\ncard: day\n")
-	if r := c.do("apply", "--plan-only"); r.code != ExitOK || r.stdout != nothingToApply+"left out delegations/later: no request with the name of this delegation stands in requests/, so there is no subkey to bind\n" {
+	if r := c.do("apply", "--plan-only"); r.code != ExitOK || r.stdout != nothingToApply+"left out delegations/later: no request with the name of this delegation stands in requests/, so there is no subkey to bind\n"+
+		"no key will be made on the card day for want/delegations/later.yaml: this file has no touch line. For the card to make the key, add the line \"touch: on\" (or off, or cached) to this file, and run apply again. For a key that is made elsewhere, put its request in requests/later/ instead\n" {
 		t.Errorf("a delegation with no request: (%d, %q, %q)", int(r.code), r.stdout, r.stderr)
 	}
 	c.now = c.now.Add(time.Second)
