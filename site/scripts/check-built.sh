@@ -9,13 +9,13 @@ dist=${1:-site/dist}
 fail=0
 bad() { echo "check-built: $*" >&2; fail=1; }
 
-# The pages of site/published.txt (the five case pages, the three guides, the seven pages of Understand,
+# The pages of site/published.txt (the five case pages, the four guides, the seven pages of Understand,
 # How it works, the glossary, the roadmap, what was tested on real cards, the design, the hand-off contract), the pages made in src/pages,
 # and the demo.
 for f in index.html 404.html sitemap-index.xml robots.txt \
          pki/index.html sign-releases/index.html commits/index.html ssh/index.html logins/index.html \
          guides/openpgp-sign-git/index.html guides/openpgp-sign-releases/index.html \
-         guides/openpgp-ssh-authentication/index.html \
+         guides/openpgp-ssh-authentication/index.html guides/make-a-recovery-pair/index.html \
          learn/what-is-a-root/index.html learn/life-of-a-root/index.html \
          learn/choosing-where-a-root-lives/index.html learn/chain-private-pki/index.html \
          learn/chain-openpgp/index.html learn/chain-ssh/index.html learn/revoke/index.html \

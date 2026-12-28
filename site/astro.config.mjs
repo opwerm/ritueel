@@ -114,6 +114,7 @@ export default defineConfig({
             { slug: 'guides/openpgp-sign-git', label: 'Sign git commits' },
             { slug: 'guides/openpgp-sign-releases', label: 'Sign releases' },
             { slug: 'guides/openpgp-ssh-authentication', label: 'SSH with a key on a card' },
+            { slug: 'guides/make-a-recovery-pair', label: 'A recovery pair for backups' },
           ],
         },
         {

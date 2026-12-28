@@ -43,7 +43,8 @@ It took 40 touches and about 6 minutes. OpenSSL and GnuPG accepted the root cert
 - A loss of power. We killed the program, but the card kept its power.
 - The stop when swap appears during a run.
 - The words on the screen, because a script answered them and not a person.
-- What is not built: the yearly renewal, retiring an old primary key, and replacing a company's lost root card.
+- The yearly renewal of a person's keys, and the birth of a company's root that takes over a recovery pair made before. Both are built, and tried with simulated cards only.
+- What is not built: the renewal of a company's certificates, retiring an old primary key, and replacing a company's lost root card.
 
 One finding from before is still open: a cut during a write can break the files on a USB stick ([issue #40](https://github.com/opwerm/ritueel/issues/40)). Keep a copy.
 

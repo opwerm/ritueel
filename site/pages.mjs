@@ -68,6 +68,10 @@ export const pages = {
     description:
       'Log in to a server over SSH with an OpenPGP authentication subkey on a card, through gpg-agent. It works today, without ritueel.',
   },
+  'guides/make-a-recovery-pair.md': {
+    description:
+      'Make the recovery pair that your backups are closed to, on your own computer: the passphrase on paper, the closed file and its check.',
+  },
 
   'learn/what-is-a-root.mdx': {
     description:
