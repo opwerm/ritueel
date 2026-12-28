@@ -29,6 +29,14 @@ const (
 
 	flagRevocationDir    = "revocation-dir"
 	flagRecoverySoftware = "recovery-software"
+	// flagWith names the card file of the root card that renews a company's root in place of the card of the year; it takes --reason.
+	flagWith = "with"
+)
+
+// The usage errors of --with and --reason.
+const (
+	withNotSaved = "--with and --reason say which root card signs the plan that is made: a saved plan names its card already, so leave them out"
+	withNeeds    = "--reason says why another card than the card of the year signs: give it with --with"
 )
 
 // historyDir is the folder of the ceremony folders in the bundle.
@@ -71,6 +79,8 @@ func applyFlags() []ucli.Flag {
 		&ucli.StringFlag{Name: flagCardPort, Usage: "the USB `PORT` of the card, for a run that makes a key on a card, sets one up or loads a key onto it; leave it out when one card is connected; a run that makes a key reads the Admin PIN from the sealed file of the card and asks for the user PIN at a terminal"},
 		&ucli.StringFlag{Name: flagRevocationDir, Usage: "the folder `DIR` for the revocation files of new main keys, outside the bundle and its work tree; it must exist and hold no revocation file"},
 		&ucli.StringFlag{Name: flagRecoverySoftware, Usage: "the closed `FILE` of a recovery pair in software that the birth of a company's root takes over, when software_recovery_pair of ritueel.yaml names it; its passphrase is asked at the terminal, and the file is only read"},
+		&ucli.StringFlag{Name: flagWith, Usage: "for the yearly renewal of a company's root: the `CARD`, by the name of its card file, that signs in place of the card of the year; it needs --reason"},
+		&ucli.StringFlag{Name: flagReason, Usage: "for --with a card that is not the card of the year: why, as a few words (at most 200 bytes), which the ceremony record stores; put no secret and no private detail in it"},
 	}
 }
 
@@ -86,7 +96,7 @@ func applyFlags() []ucli.Flag {
 func runApply(ctx context.Context, c *Call) (*Result, error) {
 	// A flag that is given twice is a usage error and nothing is read: the library keeps the last value,
 	// so the first would be dropped without a word (check request does the same for --delegation).
-	names := []string{flagConfirm, flagImport, flagKeyDir, flagPlanOnly, flagPassphraseFD, flagCardPort, flagRevocationDir, flagRecoverySoftware}
+	names := []string{flagConfirm, flagImport, flagKeyDir, flagPlanOnly, flagPassphraseFD, flagCardPort, flagRevocationDir, flagRecoverySoftware, flagWith, flagReason}
 	for _, name := range names {
 		if c.FlagCount(name) > 1 {
 			return nil, UsageError{Msg: "--" + name + " is given once"}
@@ -114,6 +124,12 @@ func runApply(ctx context.Context, c *Call) (*Result, error) {
 	}
 	if planOnly && c.FlagSet(flagRecoverySoftware) {
 		return nil, UsageError{Msg: "--plan-only makes a plan and opens no file of a recovery pair; it does not take --recovery-software"}
+	}
+	switch {
+	case saved && (c.FlagSet(flagWith) || c.FlagSet(flagReason)):
+		return nil, UsageError{Msg: withNotSaved}
+	case c.FlagSet(flagReason) && !c.FlagSet(flagWith):
+		return nil, UsageError{Msg: withNeeds}
 	}
 	if saved {
 		if _, err := ceremony.CheckPlanPath(c.Args[0]); err != nil {
@@ -186,7 +202,7 @@ func runIn(ctx context.Context, c *Call, dir string, saved bool) (*Result, error
 		if in.Plan, err = ceremony.ReadSavedPlan(w.FS, c.Args[0]); err != nil {
 			return nil, applyError(err)
 		}
-	} else if found, err = ceremony.Find(ctx, ceremony.FindInput{FS: w.FS, Now: c.Env.Now}); err != nil {
+	} else if found, err = ceremony.Find(ctx, findInput(c, w)); err != nil {
 		return nil, applyError(err)
 	}
 	// A company's birth on root cards: first the requests for card secrets are written.
@@ -197,6 +213,7 @@ func runIn(ctx context.Context, c *Call, dir string, saved bool) (*Result, error
 		return &Result{ExitCode: ExitOK, Text: cardSecretsText(asks, true)}, nil
 	}
 	company := (saved && in.Plan.BearsCompanyBirth()) || (!saved && found.BearsCompanyBirth())
+	renewsCompany := (saved && in.Plan.RenewsCompany()) || (!saved && found.RenewsCompany())
 	bears := (saved && in.Plan.BearsMainKeys()) || (!saved && found.BearsMainKeys())
 	// a company's birth judges its flags itself: [companyRunIn]
 	if !bears && !company && c.FlagSet(flagCardPort) && c.FlagString(flagCardPort) == "" {
@@ -215,7 +232,7 @@ func runIn(ctx context.Context, c *Call, dir string, saved bool) (*Result, error
 	onCard := (saved && in.Plan.SignsOnRootCard()) || (!saved && found.UnderPublished())
 	// whether a birth reads a key file only its plan says: [birthRunIn] judges that
 	// a company whose root is made has nothing to apply, and that needs no folder
-	if !setsUp && !loads && !adoptsCard && !answers && !onCard && !bears && !company && !found.CompanyRootMade() && noKeyDir {
+	if !setsUp && !loads && !adoptsCard && !answers && !onCard && !bears && !company && !renewsCompany && !found.CompanyRootMade() && noKeyDir {
 		return nil, UsageError{Msg: needsKeyDir}
 	}
 	if !makes && !setsUp && !loads && !adoptsCard && !bears && !company && c.FlagSet(flagCardPort) {
@@ -229,12 +246,22 @@ func runIn(ctx context.Context, c *Call, dir string, saved bool) (*Result, error
 	}
 	// Every run from here on can ask for a passphrase or a PIN, open a card or read an exported key: protect first.
 	// The one that does not is a run that finds nothing to apply.
-	if saved || !found.Nothing() || bears || company || answers || adoptsCard || loads || setsUp || adopts {
+	if saved || !found.Nothing() || bears || company || renewsCompany || answers || adoptsCard || loads || setsUp || adopts {
 		if ctx, err = c.protect(ctx); err != nil {
 			return nil, err
 		}
 	}
 	switch {
+	case renewsCompany:
+		if err := companyRenewRunIn(c, &in); err != nil {
+			return nil, err
+		}
+		if !saved {
+			if in.Plan, err = ceremony.MakeCompanyRenewalPlan(found, env); err != nil {
+				return nil, applyError(err)
+			}
+			in.Wanted = found.Wanted
+		}
 	case company:
 		if !saved {
 			if in.Plan, err = ceremony.MakeCompanyPlan(found, env); err != nil {
@@ -650,9 +677,23 @@ func planOnlyIn(ctx context.Context, c *Call, dir string) (*Result, error) {
 			_ = w.Close()
 		}
 	}()
-	found, err := ceremony.Find(ctx, ceremony.FindInput{FS: w.FS, Now: c.Env.Now})
+	found, err := ceremony.Find(ctx, findInput(c, w))
 	if err != nil {
 		return nil, applyError(err)
+	}
+	if found.RenewsCompany() {
+		switch {
+		case c.FlagSet(flagKeyDir):
+			return nil, UsageError{Msg: renewKeyDir}
+		case c.FlagSet(flagImport):
+			return nil, UsageError{Msg: companyImport}
+		}
+		res, err := companyRenewPlanOnly(c, w, found)
+		released = true
+		if cerr := w.Close(); cerr != nil && err == nil {
+			err = fmt.Errorf("the bundle folder could not be released: %w", cerr)
+		}
+		return res, err
 	}
 	if found.Renews() && !c.FlagSet(flagImport) {
 		res, err := renewalPlanOnly(c, w, found)
@@ -751,6 +792,28 @@ func renewalPlanOnly(c *Call, w *fsx.Writer, found *ceremony.Found) (*Result, er
 		return nil, applyError(err)
 	}
 	if err := writePlan(w, plan, found.RenewalWanted()); err != nil {
+		return nil, err
+	}
+	return showPlan(console, plan, found)
+}
+
+// findInput is what Find reads: the bundle, the clock, and the card and the reason of --with.
+func findInput(c *Call, w *fsx.Writer) ceremony.FindInput {
+	return ceremony.FindInput{FS: w.FS, Now: c.Env.Now, With: c.FlagString(flagWith), Reason: c.FlagString(flagReason)}
+}
+
+// companyRenewPlanOnly is apply --plan-only of a renewal of a company's root.
+func companyRenewPlanOnly(c *Call, w *fsx.Writer, found *ceremony.Found) (*Result, error) {
+	stdout := c.Env.Stdout
+	if c.Global.Output == OutputJSON {
+		stdout = io.Discard
+	}
+	console := ceremony.NewConsole(c.Env.Stderr, stdout)
+	plan, err := ceremony.MakeCompanyRenewalPlan(found, ceremony.Env{Now: c.Env.Now, In: c.Env.Stdin, Out: console})
+	if err != nil {
+		return nil, applyError(err)
+	}
+	if err := writePlan(w, plan, found.Wanted); err != nil {
 		return nil, err
 	}
 	return showPlan(console, plan, found)

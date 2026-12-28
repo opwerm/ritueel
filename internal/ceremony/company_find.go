@@ -55,8 +55,10 @@ type dueCompany struct {
 	plan     files.CompanyBirthPlan
 	sequence int64
 	asks     []CardSecretsAsk
-	// made is true when the history holds the completed birth, so nothing is left to apply.
+	// made is true when the history holds the completed birth, so no birth is left to apply.
 	made bool
+	// renewal is the renewal of the root that is due, or nil.
+	renewal *dueCompanyRenewal
 }
 
 // companyPast is what the closed births of a company left in its bundle.
@@ -64,22 +66,21 @@ type companyPast struct {
 	labels, sets []string
 	// halfBorn are the keys that closed births may have left on the cards.
 	halfBorn []personalstate.HalfBornSlot
-	// made is the plan of the completed birth, the last record of the history, or nil. madeIn is its ceremony.
+	// made is the plan of the completed birth, or nil. madeIn is its ceremony.
 	made   *files.CompanyBirthPlan
 	madeIn string
+	// used is, for each label, the place in the chain of records of the last completed ceremony that signed with its
+	// key: the birth counts for both (record 0007, rule 16).
+	used map[string]int
 }
 
 // BearsCompanyBirth reports whether the plan that this Found makes is the birth of a company's root.
 func (f *Found) BearsCompanyBirth() bool {
-	return f != nil && f.company != nil && len(f.Applies) > 0
+	return f != nil && f.company != nil && f.company.renewal == nil && len(f.Applies) > 0
 }
 
 // CompanyRootMade reports that the history holds the completed birth of the company's root that the wanted files ask for.
 func (f *Found) CompanyRootMade() bool { return f != nil && f.company != nil && f.company.made }
-
-// companyRootMadeNote is what a run says of a company whose root is made; %s is the ceremony of the birth.
-const companyRootMadeNote = "the root of this company is made, in the ceremony history/%s: check the records with ritueel check history; " +
-	"no later ceremony of a company, such as the renewal of the root list, is built yet"
 
 // sameCompany reports whether the wanted files still ask for the birth that the plan made: the same name, release address, test mark, keys,
 // cards, recovery keys and, for a pair in software that was taken over, its label.
@@ -119,9 +120,10 @@ func (f *Found) CardSecretsAsks() []CardSecretsAsk {
 }
 
 // findCompanyBirth is Find for a company with root_keys, after no attempt is open. It takes the first birth only: the history holds nothing but
-// closed births, and every file that it needs is judged before a request is given out. After the completed birth there is nothing to apply, as
-// long as the wanted files still ask for that birth.
-func findCompanyBirth(fsys fsx.FS, s *wanted.Settings, rf rootFiles, cardFiles []*wanted.Card, st *history.State) (*Found, error) {
+// closed births, and every file that it needs is judged before a request is given out. After the completed birth there is nothing to apply but
+// the renewal of the root when it is due ([findCompanyRenewal]), as long as the wanted files still ask for that birth.
+func findCompanyBirth(in FindInput, s *wanted.Settings, rf rootFiles, cardFiles []*wanted.Card, st *history.State) (*Found, error) {
+	fsys := in.FS
 	if err := wanted.CheckCompanyBirth(s, rf.roots, cardFiles); err != nil {
 		return nil, companyFileRefused(err)
 	}
@@ -133,12 +135,10 @@ func findCompanyBirth(fsys fsx.FS, s *wanted.Settings, rf rootFiles, cardFiles [
 		return nil, err
 	}
 	if past.made != nil {
-		if !sameCompany(fsys, past.made, s, rf.roots[0].Test, cardFiles) {
-			return nil, fmt.Errorf("%w: the root of this company is made, in the ceremony history/%s, and the wanted files ask for another; "+
-				"only the first birth of a company's root is built, and nothing was written", ErrNotFirst, jsonset.EscapeExact(past.madeIn))
-		}
-		return &Found{Settings: s, State: st, company: &dueCompany{made: true},
-			Notes: []string{fmt.Sprintf(companyRootMadeNote, jsonset.EscapeExact(past.madeIn))}}, nil
+		return findCompanyRenewal(in, s, rf, cardFiles, st, past)
+	}
+	if in.With != "" || in.Reason != "" {
+		return nil, &UsageError{Msg: noCompanyRenewalWith}
 	}
 	keys := s.RootKeys()
 	slices.SortFunc(keys, func(a, b wanted.CompanyKey) int { return strings.Compare(a.Label, b.Label) })
@@ -254,10 +254,10 @@ func companyRow(c *wanted.Card) (int, error) {
 	return row, nil
 }
 
-// readCompanyPast holds the history to that of a first birth: every record closes an attempt of a company's birth, but for the last one, which
-// may be the completed birth.
+// readCompanyPast holds the history to that of a company's root: closed births, then the completed birth, then completed and closed renewals
+// of the root.
 func readCompanyPast(fsys fsx.FS, st *history.State) (companyPast, error) {
-	var past companyPast
+	past := companyPast{used: map[string]int{}}
 	if st == nil {
 		return past, errors.New("the history gave no state, and nothing was written")
 	}
@@ -275,12 +275,22 @@ func readCompanyPast(fsys fsx.FS, st *history.State) (companyPast, error) {
 		return b, nil
 	}
 	for i, c := range st.Chain {
-		if c.Command == files.CommandApply && c.Outcome == files.OutcomeCompleted && i == len(st.Chain)-1 {
-			rec, plan := completedCompanyBirth(read, c)
-			if plan != nil {
-				past.made, past.madeIn = plan, c.Folder
+		if c.Command == files.CommandApply && c.Outcome == files.OutcomeCompleted {
+			rec, plan := completedCompanyApply(read, c)
+			switch {
+			case plan != nil && plan.CompanyBirth != nil && past.made == nil:
+				past.made, past.madeIn = plan.CompanyBirth, c.Folder
+				for _, k := range past.made.Keys {
+					past.used[k.Label] = i
+				}
 				past.sets = append(past.sets, recordSets(rec)...)
 				continue
+			case past.made != nil && isCompanyRenewal(plan) && rec.Root != nil:
+				if _, known := past.used[rec.Root.Label]; known {
+					past.used[rec.Root.Label] = i
+					past.sets = append(past.sets, recordSets(rec)...)
+					continue
+				}
 			}
 		}
 		if c.Command != files.CommandClose {
@@ -303,7 +313,7 @@ func readCompanyPast(fsys fsx.FS, st *history.State) (companyPast, error) {
 			return past, fmt.Errorf("an attempt of the history cannot be read, and nothing was written: %w", err)
 		}
 		other := notFirst("a closed attempt that was not a company's birth")
-		if attempt.Root != "" {
+		if attempt.Root != "" && past.made == nil {
 			return past, other
 		}
 		if b, err = read(dir+files.PlanFile, attempt.PlanSHA256); err != nil {
@@ -313,7 +323,12 @@ func readCompanyPast(fsys fsx.FS, st *history.State) (companyPast, error) {
 		if err != nil {
 			return past, fmt.Errorf("a plan of the history cannot be read, and nothing was written: %w", err)
 		}
-		if plan.CompanyBirth == nil {
+		if attempt.Root != "" && isCompanyRenewal(plan) {
+			// a stopped renewal made no key; its set, when one stands, is not trust
+			past.sets = append(past.sets, recordSets(rec)...)
+			continue
+		}
+		if attempt.Root != "" || plan.CompanyBirth == nil {
 			return past, other
 		}
 		if past.halfBorn, err = companyLeftBy(fsys, rec, plan.CompanyBirth, past.halfBorn); err != nil {
@@ -345,9 +360,13 @@ func recordSets(rec *files.Record) []string {
 	return sets
 }
 
-// completedCompanyBirth reads the record and the plan of a completed apply. The plan is nil when one of the two cannot be read, or when the
-// ceremony was not the birth of a company's root.
-func completedCompanyBirth(read func(name, digest string) ([]byte, error), c history.CeremonyInfo) (*files.Record, *files.CompanyBirthPlan) {
+// isCompanyRenewal reports whether the plan is that of a renewal of a company's root: one of its items is the root list.
+func isCompanyRenewal(p *files.Plan) bool {
+	return p != nil && p.Renewal != nil && slices.ContainsFunc(p.Renewal.Items, func(i files.RenewalItem) bool { return i.Object == files.RenewRootList })
+}
+
+// completedCompanyApply reads the record and the plan of a completed apply. The plan is nil when one of the two cannot be read.
+func completedCompanyApply(read func(name, digest string) ([]byte, error), c history.CeremonyInfo) (*files.Record, *files.Plan) {
 	b, err := read("history/"+c.Folder+"/"+files.RecordFile, c.SHA256)
 	if err != nil {
 		return nil, nil
@@ -363,7 +382,7 @@ func completedCompanyBirth(read func(name, digest string) ([]byte, error), c his
 	if err != nil {
 		return nil, nil
 	}
-	return rec, plan.CompanyBirth
+	return rec, plan
 }
 
 // companyLeftBy adds to the list the keys that one closed birth may have left on the cards: rec is its closing record and birth its plan.

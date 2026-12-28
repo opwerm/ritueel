@@ -144,6 +144,13 @@ func (k *coRig) wire(e *Env) {
 		}
 		return c, nil
 	}
+	e.CompanyRenewOpener = func(ctx context.Context, serial uint32, row int, purpose string) (ceremony.RootSignCard, error) {
+		c, err := open(ctx, serial, row, rootcard.JobSign, purpose)
+		if err != nil {
+			return nil, err
+		}
+		return c, nil
+	}
 	e.CompanyKeyOpener = func(ctx context.Context, serial uint32, row int, purpose string) (ceremony.MainKeySignCard, error) {
 		c, err := open(ctx, serial, row, rootcard.JobSign, purpose)
 		if err != nil {

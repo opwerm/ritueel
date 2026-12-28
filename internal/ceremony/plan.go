@@ -151,6 +151,9 @@ type PlanOut struct {
 	// has Births and Touches too (see [MakeCompanyPlan]). Both are empty for every other plan.
 	CompanyBirth      *files.CompanyBirthPlan
 	CompanySignatures []CompanyPlanSignature
+	// CompanyRenewal is the signatures of the plan of the renewal of a company's root, whose member renewal names the card; Touches is their
+	// number. Empty for every other plan (see [MakeCompanyRenewalPlan]).
+	CompanyRenewal []CompanyRenewalSignature
 	// EncryptionKey is the member encryption_key of the plan of the make of an encryption key, whose signatures are BindSignatures; nil for every other
 	// plan (see [MakeEncryptionPlan]).
 	EncryptionKey *EncryptionMake
@@ -309,6 +312,9 @@ func ReadPlanOut(b []byte) (*PlanOut, error) {
 	var out *PlanOut
 	var again []byte
 	switch {
+	case fp.Renewal != nil && fp.Renewal.CertificateSerial != "":
+		// A renewal whose plan names the serial of a new certificate is the renewal of a company's root.
+		out, again, err = readCompanyRenewalDoc(own)
 	case fp.Renewal != nil:
 		// The member renewal is the plan of a renewal, which apply --plan-only makes and no run takes yet.
 		out, again, err = readRenewalDoc(own)

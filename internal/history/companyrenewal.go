@@ -370,6 +370,8 @@ func (ck *checker) companyRenewalDiffers(n *companyRenewal) (string, error) {
 		return "the new certificate changes the subject, the key or the constraints of the one before", nil
 	case now.SerialNumber.Cmp(old.SerialNumber) == 0:
 		return "the new certificate has the serial of the one before", nil
+	case now.SerialNumber.Text(16) != n.plan.CertificateSerial:
+		return "the new certificate has not the serial that its plan names", nil
 	case err != nil || !now.NotBefore.Equal(list.SignedAt) || !now.NotAfter.Equal(end) || !now.NotAfter.After(old.NotAfter):
 		return "the new certificate does not start at the ceremony time and end 36 months later, after the one before", nil
 	}

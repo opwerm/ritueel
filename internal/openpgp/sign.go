@@ -126,28 +126,35 @@ func callSigner(s crypto.Signer, rnd io.Reader, digest []byte, opts crypto.Signe
 	return bytes.Clone(answer), nil
 }
 
+// signedBytes are the fields of a signature that is to be made, everything that its hash covers, and its unhashed area.
+func signedBytes(k signKey, spec sigSpec) (fields, signed, unhashed []byte, err error) {
+	hashed := encodeArea(spec.hashed)
+	unhashed = encodeArea(spec.unhashed)
+	if len(hashed) > 0xFFFF || len(unhashed) > 0xFFFF {
+		return nil, nil, nil, fail(ErrParams, "a subpacket area is longer than 65535 bytes")
+	}
+	fields = []byte{4, spec.sigType, k.algo, hashSHA384, byte(len(hashed) >> 8), byte(len(hashed))}
+	fields = append(fields, hashed...)
+	trailer := []byte{4, 0xFF, 0, 0, 0, 0}
+	binary.BigEndian.PutUint32(trailer[2:], uint32(len(fields)))
+	for _, d := range spec.data {
+		signed = append(signed, d...)
+	}
+	signed = append(append(signed, fields...), trailer...)
+	return fields, signed, unhashed, nil
+}
+
 // signWith makes the body of a version 4 signature packet: it hashes the data and the signature's
 // fields (RFC 9580, section 5.2.4), has s sign the SHA-384 digest, checks the answer with the public
 // key and writes the fields. It returns the body, which the caller wraps in a packet and reads back.
 // The cause that the signer gives is kept in the error, so that errors.Is finds it.
 func signWith(rnd io.Reader, s crypto.Signer, k signKey, spec sigSpec) ([]byte, error) {
-	hashed := encodeArea(spec.hashed)
-	unhashed := encodeArea(spec.unhashed)
-	if len(hashed) > 0xFFFF || len(unhashed) > 0xFFFF {
-		return nil, fail(ErrParams, "a subpacket area is longer than 65535 bytes")
+	fields, signed, unhashed, err := signedBytes(k, spec)
+	if err != nil {
+		return nil, err
 	}
-	fields := []byte{4, spec.sigType, k.algo, hashSHA384, byte(len(hashed) >> 8), byte(len(hashed))}
-	fields = append(fields, hashed...)
-	trailer := []byte{4, 0xFF, 0, 0, 0, 0}
-	binary.BigEndian.PutUint32(trailer[2:], uint32(len(fields)))
-
-	h := sha512.New384()
-	for _, d := range spec.data {
-		h.Write(d)
-	}
-	h.Write(fields)
-	h.Write(trailer)
-	digest := h.Sum(nil)
+	sum := sha512.Sum384(signed)
+	digest := sum[:]
 
 	// The signer is given a copy of the digest and never sees the data.
 	raw, err := callSigner(s, rnd, bytes.Clone(digest), k.opts())

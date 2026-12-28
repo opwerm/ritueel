@@ -71,6 +71,9 @@ type FindInput struct {
 	// whose keys are judged against the day they expire. A nil clock is an error for a personal bundle and
 	// is not read for another.
 	Now func() time.Time
+	// With names the card file of the root card that signs a renewal of a company's root in place of the card of the
+	// year, and Reason why (record 0007, rule 16). Both are empty in every other case.
+	With, Reason string
 }
 
 // Change is one change that a plan applies: the word and the object it applies to, for example
@@ -179,6 +182,9 @@ func Find(ctx context.Context, in FindInput) (*Found, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	if (in.With != "" || in.Reason != "") && (settings.Personal || len(settings.RootKeys()) == 0) {
+		return nil, &UsageError{Msg: noCompanyRenewalWith}
+	}
 	insp, err := inspect(ctx, in.FS)
 	if err != nil {
 		return nil, err
@@ -230,7 +236,7 @@ func Find(ctx context.Context, in FindInput) (*Found, error) {
 			if err := refuseWhileOpenBundle(in.FS, st); err != nil {
 				return nil, err
 			}
-			return findCompanyBirth(in.FS, settings, rf, pf.cards, st)
+			return findCompanyBirth(in, settings, rf, pf.cards, st)
 		}
 		if err := refuseWhileOpenBundle(in.FS, st); err != nil {
 			return nil, err

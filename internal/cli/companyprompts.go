@@ -18,6 +18,9 @@ import (
 // The usage errors of apply of the birth of a company's root on two root cards.
 const (
 	companyKeyDir         = "this apply makes a company's root on two root cards, and it reads and writes no key file: leave --key-dir out"
+	renewKeyDir           = "this apply renews a company's root on a root card, and it reads and writes no key file: leave --key-dir out"
+	renewNoDescriptor     = "this apply renews a company's root on a root card, and the PIN is typed at a terminal: leave --passphrase-fd out"
+	renewNoTerminal       = "this apply renews a company's root on a root card, whose PIN is only typed at a terminal, and standard input is not a terminal: run it at a terminal"
 	companyCardPort       = "--card-port names one USB port, and a company's birth uses two root cards: ritueel finds each card by its serial number, so leave the flag out"
 	companyNoDescriptor   = "this apply makes a company's root on two root cards, and each passphrase and PIN is typed at a terminal: leave --passphrase-fd out"
 	companyImport         = "a company's root is made on the two root cards, and no key is imported: leave --import out"
@@ -32,6 +35,32 @@ type CompanyBirthOpener func(ctx context.Context, serial uint32, row int, purpos
 
 // CompanyKeyOpener is the form of [ceremony.CompanyRunIn.SignKey].
 type CompanyKeyOpener func(ctx context.Context, serial uint32, row int, purpose string) (ceremony.MainKeySignCard, error)
+
+// CompanyRenewOpener is the form of [ceremony.CompanyRenewalRunIn.Open].
+type CompanyRenewOpener func(ctx context.Context, serial uint32, row int, purpose string) (ceremony.RootSignCard, error)
+
+// companyRenewRunIn gives the RunIn of a renewal of a company's root the way to reach its root card and to ask for its PIN. It judges, before
+// anything is opened, asked or written, the command line and that there is a terminal.
+func companyRenewRunIn(c *Call, in *ceremony.RunIn) error {
+	switch {
+	case c.FlagSet(flagKeyDir):
+		return UsageError{Msg: renewKeyDir}
+	case c.FlagSet(flagPassphraseFD):
+		return UsageError{Msg: renewNoDescriptor}
+	case c.FlagSet(flagImport):
+		return UsageError{Msg: companyImport}
+	}
+	terminal := terminalOf(c)
+	if !terminal.IsTerminal() {
+		return UsageError{Msg: renewNoTerminal}
+	}
+	src, err := prompt.NewSource(terminal)
+	if err != nil {
+		return err
+	}
+	in.CompanyRenewal = ceremony.CompanyRenewalRunIn{Prompts: rootSignPrompts{src: src}, Open: c.Env.CompanyRenewOpener}
+	return nil
+}
 
 // companyRunIn gives the RunIn of a company's birth the way to reach both root cards and to ask the person. It judges, before anything is opened,
 // asked or written, the command line, that this program can reach a card, that there is a terminal and how many cards are connected. The ports are

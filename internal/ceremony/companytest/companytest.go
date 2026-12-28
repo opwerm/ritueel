@@ -546,12 +546,14 @@ func (b *Bundle) Renew(label string, how Renewal) *Ceremony {
 	}
 	plan := &files.Plan{Version: 1, Ceremony: c.Folder, Command: files.CommandApply, TrustSequence: &c.Sequence, MadeAt: stamp, CeremonyTime: stamp,
 		LastRecordSHA256: last, Root: rootPlan, RootReason: how.Reason, Signatures: planned, Applies: rec.Applied,
-		Renewal: &files.RenewalPlan{PreviousSet: set, Writes: []string{fmt.Sprintf("trust/%d-*/root-list.json", c.Sequence)}, Items: []files.RenewalItem{
-			item("roots/"+label, root.X509SPKISHA256, certEnd(set), certEnd(out.SetDir)),
-			// The primary of a company's root ends when its certificate does.
-			item("roots/"+label, root.OpenPGPFingerprint, certEnd(set), certEnd(out.SetDir)),
-			item(files.RenewRootList, root.X509SPKISHA256, listEnd(list), listEnd(now)),
-		}}}
+		Renewal: &files.RenewalPlan{PreviousSet: set, Writes: []string{fmt.Sprintf("trust/%d-*/root-list.json", c.Sequence)},
+			CertificateSerial: in.Serial.Text(16), Card: map[string]string{"1234567": "root-1", "7654321": "root-2"}[root.StoreRef.Serial],
+			CardSerial: root.StoreRef.Serial, Row: root.StoreRef.Row, Items: []files.RenewalItem{
+				item("roots/"+label, root.X509SPKISHA256, certEnd(set), certEnd(out.SetDir)),
+				// The primary of a company's root ends when its certificate does.
+				item("roots/"+label, root.OpenPGPFingerprint, certEnd(set), certEnd(out.SetDir)),
+				item(files.RenewRootList, root.X509SPKISHA256, listEnd(list), listEnd(now)),
+			}}}
 	planData := b.canonical(plan)
 	b.Files[c.Path(files.PlanFile)] = planData
 	b.Files[c.Path(files.AttemptFile)] = b.canonical(&files.Attempt{Version: 1, Ceremony: c.Folder, Root: label, PlanSHA256: files.Digest(planData)})

@@ -188,7 +188,7 @@ func TestCompanyBirthWithANumberAndNoRecordIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	var r *RefusedError
-	_, err = findCompanyBirth(fsys, s, rf, pf.cards, &history.State{})
+	_, err = findCompanyBirth(FindInput{FS: fsys}, s, rf, pf.cards, &history.State{})
 	if !errors.As(err, &r) || r.Reasons[0] != ReasonSetStands || !strings.Contains(err.Error(), "move that empty folder out of the bundle") {
 		t.Errorf("%v", err)
 	}

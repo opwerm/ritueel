@@ -425,18 +425,24 @@ func (d *Draft) Unnamed() []string {
 // Sign checks one (not nil, at most MaxBytes, ECDSA on P-384); it need not be the certificate of a
 // root key of this list.
 func (d *Draft) SigningInputSHA256(cert *x509.Certificate) (string, error) {
-	if !d.valid() {
-		return "", fail(ErrParams, "the draft is empty")
-	}
-	own, pub, err := ownCertificate(cert)
-	if err != nil {
-		return "", err
-	}
-	input, err := d.signingInput(signerInfo{cert: own, pub: pub, pin: jws.Pin(own)})
+	input, err := d.SigningInput(cert)
 	if err != nil {
 		return "", err
 	}
 	return hexSHA256(input), nil
+}
+
+// SigningInput is the JWS signing input of [Draft.SigningInputSHA256] itself: a run holds the digest that a card is
+// asked for to it.
+func (d *Draft) SigningInput(cert *x509.Certificate) ([]byte, error) {
+	if !d.valid() {
+		return nil, fail(ErrParams, "the draft is empty")
+	}
+	own, pub, err := ownCertificate(cert)
+	if err != nil {
+		return nil, err
+	}
+	return d.signingInput(signerInfo{cert: own, pub: pub, pin: jws.Pin(own)})
 }
 
 // signingInput returns the bytes that the signer described by info signs: the protected header and
