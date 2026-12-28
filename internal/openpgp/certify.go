@@ -365,6 +365,13 @@ func (c *Certification) SignedSHA256() [sha256.Size]byte { return c.tbs }
 // signer is asked once for each certification, in the order of the plan. Each signature is verified by the reader of
 // this package and by go-crypto, and is over the planned bytes. Nothing is returned with an error.
 func Certify(rnd io.Reader, a *AdoptedIssuer, plan *CertificationPlan) ([]*Certification, error) {
+	return CertifyEach(rnd, a, plan, nil)
+}
+
+// CertifyEach is [Certify] for a ceremony that counts each signature before the next one is made: each is called with
+// the place of the certification in the plan, from 0, and the certification, right after the signature was made and
+// checked, and an error of it ends the work with that error and no certification. A nil each counts nothing.
+func CertifyEach(rnd io.Reader, a *AdoptedIssuer, plan *CertificationPlan, each func(int, *Certification) error) ([]*Certification, error) {
 	if a == nil || a.ident == nil {
 		return nil, fail(ErrParams, "there is no issuer")
 	}
@@ -386,6 +393,11 @@ func Certify(rnd io.Reader, a *AdoptedIssuer, plan *CertificationPlan) ([]*Certi
 		}
 		if c.tbs != st.TBSSHA256 || !c.created.Equal(st.Created) || !c.expires.Equal(st.Expires) {
 			return nil, fail(ErrSignature, "the certification does not read back as it was planned")
+		}
+		if each != nil {
+			if err := each(len(out), c); err != nil {
+				return nil, err
+			}
 		}
 		out = append(out, c)
 	}

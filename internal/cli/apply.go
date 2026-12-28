@@ -189,14 +189,6 @@ func runIn(ctx context.Context, c *Call, dir string, saved bool) (*Result, error
 	} else if found, err = ceremony.Find(ctx, ceremony.FindInput{FS: w.FS, Now: c.Env.Now}); err != nil {
 		return nil, applyError(err)
 	}
-	// A renewal is planned and not run yet: refused before anything is written, asked or opened.
-	switch {
-	case saved && in.Plan.Renews():
-		return nil, applyError(ceremony.RenewalRunRefusal())
-	case !saved && found.RenewalDue() && found.Nothing() && !found.BearsMainKeys():
-		sayNotes(ceremony.NewConsole(c.Env.Stderr, c.Env.Stdout), found)
-		return nil, applyError(found.RenewalStop())
-	}
 	// A company's birth on root cards: first the requests for card secrets are written.
 	if asks := found.CardSecretsAsks(); len(asks) > 0 {
 		if err := ceremony.WriteCardSecretsRequests(w, asks); err != nil {
@@ -338,10 +330,12 @@ func runIn(ctx context.Context, c *Call, dir string, saved bool) (*Result, error
 			if in.Plan, err = changePlan(ctx, found, in.Change, env); err != nil {
 				return nil, applyError(err)
 			}
-			in.Wanted = found.Wanted
+			if in.Wanted = found.Wanted; found.Renews() {
+				in.Wanted = found.RenewalWanted()
+			}
 		}
 		// any other such plan is refused by the run before anything is asked
-		if in.Plan.Binds() || in.Plan.MakesEncryptionKey() {
+		if in.Plan.Binds() || in.Plan.MakesEncryptionKey() || in.Plan.Renews() {
 			if err := rootChangeRunIn(c, &in, console, makes); err != nil {
 				return nil, applyError(err)
 			}
@@ -498,6 +492,9 @@ func changeRunIn(ctx context.Context, c *Call, found *ceremony.Found, in *ceremo
 
 // changePlan is the plan of a change of the adopted key: of the make of an encryption key, or of the subkeys that are bound.
 func changePlan(ctx context.Context, found *ceremony.Found, in ceremony.ChangeInputs, env ceremony.Env) (*ceremony.PlanOut, error) {
+	if found.Renews() {
+		return ceremony.MakeRenewalPlan(found, env)
+	}
 	if found.MakesEncryptionKey() {
 		return ceremony.MakeEncryptionPlan(found, env)
 	}
@@ -655,15 +652,9 @@ func planOnlyIn(ctx context.Context, c *Call, dir string) (*Result, error) {
 	}()
 	found, err := ceremony.Find(ctx, ceremony.FindInput{FS: w.FS, Now: c.Env.Now})
 	if err != nil {
-		// an encryption key that has ended is what apply refuses, and what a renewal gives a later end
-		shown, again := ceremony.Find(ctx, ceremony.FindInput{FS: w.FS, Now: c.Env.Now, ShowRenewal: true})
-		if again != nil || !shown.ShowsRenewal() || !shown.Nothing() {
-			return nil, applyError(err)
-		}
-		found = shown
+		return nil, applyError(err)
 	}
-	// A renewal is shown when it is all there is: with another change the plan is that change, as apply runs it.
-	if found.ShowsRenewal() && found.Nothing() && !c.FlagSet(flagImport) {
+	if found.Renews() && !c.FlagSet(flagImport) {
 		res, err := renewalPlanOnly(c, w, found)
 		released = true
 		if cerr := w.Close(); cerr != nil && err == nil {

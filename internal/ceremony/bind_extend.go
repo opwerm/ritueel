@@ -49,6 +49,8 @@ type extensionPlan struct {
 	// planned are the entries of the signatures, in their order.
 	planned []openpgp.PlannedSignature
 	end     time.Time
+	// announce, when set, is called before each signature is asked for.
+	announce func() error
 }
 
 // extendedEnd says whether a key that ends at end must be extended for what ends at needed, and the new end: valid_until of the root file when that is not
@@ -196,6 +198,16 @@ func (x *KeyExtension) checkSignatures(sigs []BindSignature, first int64, label,
 // sign makes the signatures of the extension, each one verified by the second library and counted before the next is made.
 func (x *extensionPlan) sign(ctx context.Context, m *changeMaker) (*openpgp.Extension, error) {
 	i := 0
+	// with a root card each signature is announced before it is asked for
+	announce := func() error {
+		if x.announce == nil || i >= len(x.sigs) {
+			return nil
+		}
+		return x.announce()
+	}
+	if err := announce(); err != nil {
+		return nil, err
+	}
 	ext, err := openpgp.ExtendAdoptedEach(nil, m.issuer, x.params, func(p openpgp.PlannedSignature, add openpgp.Addition) error {
 		if i >= len(x.sigs) {
 			return ownf("the extension of the key has more signatures than the plan lists")
@@ -211,10 +223,13 @@ func (x *extensionPlan) sign(ctx context.Context, m *changeMaker) (*openpgp.Exte
 			return ownErr(err, "the self-signature %d does not verify", s.n)
 		}
 		i++
-		return m.count(s, add.Signature())
+		if err := m.count(s, add.Signature()); err != nil {
+			return err
+		}
+		return announce()
 	})
 	if err != nil {
-		return nil, ownErr(err, "the adopted key was not extended")
+		return nil, ownErr(err, "the key was not extended")
 	}
 	return ext, nil
 }

@@ -47,7 +47,7 @@ func prNew(t *testing.T) *pbW {
 
 func prFind(w *pbW, now time.Time) (*Found, error) {
 	w.now = now
-	return Find(context.Background(), FindInput{FS: w.fs, Now: func() time.Time { return w.now }, ShowRenewal: true})
+	return Find(context.Background(), FindInput{FS: w.fs, Now: func() time.Time { return w.now }})
 }
 
 func prMustFind(w *pbW, now time.Time) *Found {
@@ -192,10 +192,11 @@ func TestAnEndThatHasPassedIsRenewed(t *testing.T) {
 		w.b.Make("B", 1, severaltest.Born.Add(3*time.Hour))
 		w.root(1)
 		now := prAt(2027, time.May, 1)
-		if _, err := Find(context.Background(), FindInput{FS: w.fs, Now: func() time.Time { return now }}); err == nil {
-			t.Error("apply without --plan-only takes an ended encryption key, which it did not before")
+		// an ended encryption key is not refused: apply renews it
+		plan, found := prPlan(w, now)
+		if !found.Renews() {
+			t.Errorf("apply does not renew: %v, %q", found.Applies, found.Notes)
 		}
-		plan, _ := prPlan(w, now)
 		if !slices.Contains(prObjects(plan), "openpgp/encryption") {
 			t.Errorf("the ended encryption key is not renewed: %v", prObjects(plan))
 		}
@@ -279,7 +280,7 @@ func TestASubkeyMadeElsewhereNeedsARequest(t *testing.T) {
 
 	// now only the foreign subkey ends soon
 	after := prMustFind(w, prAt(2026, time.December, 16))
-	if after.RenewalDue() || after.RenewalStop() != nil {
+	if after.RenewalDue() || after.Renews() {
 		t.Error("a subkey that cannot be renewed makes a renewal due")
 	}
 	pbHas(t, strings.Join(after.Notes, "\n"), says...)
@@ -302,13 +303,6 @@ func TestARenewalIsRefused(t *testing.T) {
 		_, err := MakeRenewalPlan(found, w.env())
 		pbRefused(t, err, ReasonTimeBeforeKey, "clock")
 	})
-	t.Run("a run", func(t *testing.T) {
-		w := prNew(t)
-		plan, found := prPlan(w, prAt(2026, time.December, 15))
-		pbRefused(t, found.RenewalStop(), ReasonRenewalRunNotSupported, "apply --plan-only")
-		_, err := Run(context.Background(), RunIn{Plan: plan})
-		pbRefused(t, err, ReasonRenewalRunNotSupported, "no card was opened")
-	})
 	t.Run("a revoked published key with no takeover in the wanted files", func(t *testing.T) {
 		w := prNew(t)
 		w.b.RevokeKey("B", openpgp.Compromised)
@@ -318,16 +312,43 @@ func TestARenewalIsRefused(t *testing.T) {
 	})
 }
 
-// A due renewal does not stop another change, and the new subkey waits behind it only in what --plan-only shows.
-func TestARenewalGoesBeforeANewSubkeyAndBlocksNothing(t *testing.T) {
+// A step that needs no root card goes before a due renewal while every end is more than a month away; from then on the
+// renewal goes first.
+func TestACardStepGoesBeforeARenewalUntilAMonthBeforeAnEnd(t *testing.T) {
 	w := prNew(t)
 	w.write("want/delegations/second.yaml", "version: 1\ntype: openpgp-subkey\nroot: openpgp\ncapability: authenticate\ncard: day\ntouch: off\n")
-	found := prMustFind(w, prAt(2026, time.December, 15))
-	// the other change here is the secret of the day card: apply does it, renewal due or not
-	if !found.ShowsRenewal() || found.Nothing() {
-		t.Fatalf("shows %v, applies %v", found.ShowsRenewal(), found.Applies)
+	// the certification of the standby ends first, 2027-04-01T10:00:00Z, and the step here is the secret of the day card
+	last := prAt(2027, time.March, 1)
+	for _, now := range []time.Time{prAt(2026, time.December, 15), last.Add(-time.Second)} {
+		found := prMustFind(w, now)
+		if !found.ShowsRenewal() || found.Renews() || found.Nothing() {
+			t.Fatalf("at %s: shows %v, renews %v, applies %v", now, found.ShowsRenewal(), found.Renews(), found.Applies)
+		}
+		pbHas(t, strings.Join(found.Notes, "\n"), renewalWaitsCard)
 	}
-	pbHas(t, strings.Join(found.Notes, "\n"), "it comes before a new subkey")
+	for _, now := range []time.Time{last, prAt(2027, time.May, 1)} {
+		found := prMustFind(w, now)
+		if !found.Renews() || len(found.Applies) != 0 || found.Nothing() {
+			t.Fatalf("at %s: renews %v, applies %v", now, found.Renews(), found.Applies)
+		}
+		pbHas(t, strings.Join(found.Notes, "\n"), renewalFirst)
+	}
+}
+
+// A new subkey waits behind a due renewal, and is what apply does once the renewal is done.
+func TestANewSubkeyWaitsForTheRenewal(t *testing.T) {
+	found := &Found{renewal: &dueRenewal{due: true}, binds: []bindWanted{{}}, Applies: []Change{{}}}
+	renewalGoesFirst(found, false)
+	if !found.Renews() || found.binds != nil || len(found.Applies) != 0 {
+		t.Errorf("renews %v, binds %v, applies %v", found.Renews(), found.binds, found.Applies)
+	}
+	pbHas(t, strings.Join(found.Notes, "\n"), renewalFirst)
+	found = &Found{renewal: &dueRenewal{due: true}, mainKeys: &dueMainKeys{}}
+	renewalGoesFirst(found, true)
+	if found.Renews() || found.mainKeys == nil {
+		t.Error("the renewal took the place of the birth of a standby")
+	}
+	pbHas(t, strings.Join(found.Notes, "\n"), renewalWaitsBirth)
 }
 
 func FuzzReadRenewalPlan(f *testing.F) {

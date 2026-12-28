@@ -40,12 +40,36 @@ type renewalPlanDoc struct {
 	TrustSequence    int64              `json:"trust_sequence"`
 }
 
-// Renews reports whether the plan is the plan of a renewal, which this version does not run.
+// Renews reports whether the plan is the plan of a renewal.
 func (p *PlanOut) Renews() bool { return p != nil && p.Plan != nil && p.Plan.Renewal != nil }
 
-// RenewalRunRefusal is the refusal of the run of a saved plan of a renewal.
-func RenewalRunRefusal() error {
-	return refused(ReasonRenewalRunNotSupported, "this plan renews your keys, and this version of ritueel cannot run a renewal yet; nothing was asked, no card was opened")
+// The objects of the items of a renewal that are not a subkey: the published key itself and a vouch file.
+const (
+	renewalRootPrefix  = "roots/"
+	renewalVouchPrefix = "vouches/"
+)
+
+// renewalPlanned is the plan of a renewal with what its signatures are made from.
+type renewalPlanned struct {
+	out *PlanOut
+	// key is the published key as its certificate reads, and signer the root card that holds it.
+	key    *openpgp.ForeignKey
+	signer *files.RootSigner
+	// ends is the new end of every renewed subkey.
+	ends time.Time
+	// extend are the new self-signatures of the published key, nil when the key lasts long enough.
+	extend         *extensionPlan
+	certifications []renewalCertification
+	wanted         []wanted.File
+}
+
+// renewalCertification is the certification of a standby that is signed again: the standby, the name of its vouch file
+// and the plan of the signatures.
+type renewalCertification struct {
+	standby     *renewalStandby
+	fingerprint string
+	name        string
+	plan        *openpgp.CertificationPlan
 }
 
 // RenewalWanted are the wanted files of the plan of the renewal that [MakeRenewalPlan] made last from this Found.
@@ -77,6 +101,16 @@ func renewalRefused(err error) error {
 // once, needs no key, opens no card and writes nothing. The sizes of the certificates and of the vouch file are
 // checked here, before anybody is asked for a touch.
 func MakeRenewalPlan(f *Found, env Env) (*PlanOut, error) {
+	p, err := planRenewalSignatures(f, env)
+	if err != nil {
+		return nil, err
+	}
+	f.renewalWanted = p.wanted
+	return p.out, nil
+}
+
+// planRenewalSignatures is [MakeRenewalPlan] with what the run signs from.
+func planRenewalSignatures(f *Found, env Env) (*renewalPlanned, error) {
 	if !f.RenewalDue() || f.State == nil || f.Facts == nil || f.Key == nil {
 		return nil, errors.New("there is no renewal due, so there is no plan")
 	}
@@ -133,16 +167,17 @@ func MakeRenewalPlan(f *Found, env Env) (*PlanOut, error) {
 	keyEnd := fk.SigningBasis().ExpiryEarliest
 	subkeys := slices.ContainsFunc(things, func(x renewalThing) bool { return x.standby == nil })
 	var extension *openpgp.AdoptionPlan
+	var extensionParams openpgp.AdoptionParams
 	var extendedEnd time.Time
+	planned := &renewalPlanned{key: fk, signer: signer, ends: ends}
 	if !keyEnd.IsZero() && (subkeys && ends.After(keyEnd) || !keyEnd.After(t)) {
 		if extendedEnd, err = pki.AddMonths(t, mainKeyMonths); err != nil {
 			return nil, fmt.Errorf("the new end of the key cannot be computed: %w", err)
 		}
-		params, err := openpgp.RenewalExtension(fk, t, extendedEnd)
-		if err != nil {
+		if extensionParams, err = openpgp.RenewalExtension(fk, t, extendedEnd); err != nil {
 			return nil, renewalRefused(err)
 		}
-		if extension, err = openpgp.PlanAdoption(fk, params); err != nil {
+		if extension, err = openpgp.PlanAdoption(fk, extensionParams); err != nil {
 			return nil, renewalRefused(err)
 		}
 		add(files.RenewalItem{Object: "roots/" + r.label, Key: r.fingerprint, EndsBefore: timeText(keyEnd), Ends: timeText(extendedEnd)})
@@ -206,6 +241,7 @@ func MakeRenewalPlan(f *Found, env Env) (*PlanOut, error) {
 			return nil, renewalRefused(err)
 		}
 		certifications := plan.Certifications()
+		planned.certifications = append(planned.certifications, renewalCertification{standby: s, fingerprint: x.key, name: strings.TrimPrefix(x.object, renewalVouchPrefix), plan: plan})
 		add(files.RenewalItem{Object: x.object, Key: x.key, EndsBefore: timeText(x.end), Ends: timeText(certifications[0].Expires)})
 		for i, c := range certifications {
 			doc.Signatures = append(doc.Signatures, BindSignature{
@@ -231,12 +267,14 @@ func MakeRenewalPlan(f *Found, env Env) (*PlanOut, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the plan cannot be written: %w", err)
 	}
-	out, err := ReadPlanOut(raw)
-	if err != nil {
+	if planned.out, err = ReadPlanOut(raw); err != nil {
 		return nil, err
 	}
-	f.renewalWanted = wantedFiles
-	return out, nil
+	if extension != nil {
+		planned.extend = &extensionPlan{params: extensionParams, planned: extension.Signatures, sigs: slices.Clone(doc.Signatures[:len(extension.Signatures)])}
+	}
+	planned.wanted = wantedFiles
+	return planned, nil
 }
 
 // readRenewalDoc is the reading of the plan of a renewal by [ReadPlanOut]. files.ReadPlan judged the member renewal

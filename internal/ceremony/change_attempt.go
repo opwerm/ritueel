@@ -143,7 +143,12 @@ func (r *run) beforeChangeAttempt(err error) error {
 // makeChangeCounted is the make step with the journal of the attempt.
 func (r *run) makeChangeCounted(prep *changePrep, trace Trace) (*ChangeMade, error) {
 	m := &changeMaker{env: r.in.Env, plan: r.plan, old: r.state.Certificate, journal: trace.Signatures()}
-	held, err := certificateHeld(m.old, r.plan.changeKey().certSHA256)
+	listed := r.plan.changeKey().certSHA256
+	if r.plan.Renews() {
+		// the plan of a renewal names no certificate: the one that the newest record lists is held, as judged under the lock
+		listed = r.state.CertificateSHA256
+	}
+	held, err := certificateHeld(m.old, listed)
 	if err != nil {
 		return nil, r.changeStop(StepChangeSign, err)
 	}
@@ -285,6 +290,12 @@ func (r *run) writeChangeTranscript(made *ChangeMade) error {
 	if e := r.encryption(); e != nil && e.doc.Finishes == nil {
 		writes = append([]string{jsonset.EscapeExact(e.path)}, writes...)
 	}
+	if r.plan.Renews() {
+		writes = writes[:0]
+		for _, f := range made.set.Files {
+			writes = append(writes, jsonset.EscapeExact(f.Path))
+		}
+	}
 	r.console.Err("writes: %s", strings.Join(writes, ", "))
 	tb, err := r.console.Transcript()
 	if err != nil {
@@ -417,8 +428,8 @@ func (r *run) changeSelfCheck(made *ChangeMade, rb []byte) (*Done, error) {
 		r.console.Err("check history notice: %s", f.Line())
 	}
 	k := r.plan.changeKey()
-	if e != nil && k.end == "" && r.state.HasEnd {
-		k.end = timeText(r.state.End) // a make with no extension leaves the end of the key as it was
+	if (e != nil || r.plan.Renews()) && k.end == "" && r.state.HasEnd {
+		k.end = timeText(r.state.End) // a make or a renewal with no extension leaves the end of the key as it was
 	}
 	store := storeSoftware
 	if r.underRoot() {
@@ -459,7 +470,13 @@ func (r *run) changeSummary(done *Done, births []MadeBirth) {
 	if r.plan.RevokesCard() {
 		holds = "the certificates of the main keys, and only that of key " + done.Roots[0].Label + " changed, by the revocations"
 	}
+	if r.plan.Renews() {
+		holds = "the certificates of the main keys with the new signatures of key " + done.Roots[0].Label + ", and the vouch files"
+	}
 	r.console.Err("trust set %s, sequence %d: %s; the trust set before it stays", done.TrustSet, done.TrustSequence, holds)
+	if r.plan.Renews() {
+		r.renewalSummary()
+	}
 	if r.plan.RevokesCard() {
 		r.revocationSummary(done)
 		return
@@ -639,6 +656,9 @@ func (r *run) changeStands(step string, w *changeProgress) string {
 		words += "; transcript.txt may stand"
 	}
 	words += r.cardWords(w)
+	if r.plan.Renews() {
+		words += "; a renewal makes no key, and nothing on the root card changed"
+	}
 	switch {
 	case w.recordTried:
 		return words + "; the trust set " + w.setDir + " stands, and record.json may or may not stand"

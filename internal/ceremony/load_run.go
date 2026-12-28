@@ -235,6 +235,9 @@ func (s *loadRun) planAgainLoad() error {
 	if err != nil {
 		return err
 	}
+	if f.Renews() {
+		return refused(ReasonWantedChanged, "%s", renewalFirstOfSaved)
+	}
 	if !f.LoadsCard() {
 		return refused(ReasonWantedChanged, "the bundle no longer asks for the change that the plan describes")
 	}

@@ -51,7 +51,6 @@ func (p *PlanOut) renewalWords() []string {
 	lines = append(lines,
 		fmt.Sprintf("touches: %d on the root card, one for each signature", len(p.BindSignatures)),
 		"if a run stops: no key is made and nothing on a card changes. Close the stopped run with ritueel close, then run ritueel apply again: it makes a new plan and asks for every touch again",
-		"this version of ritueel cannot run a renewal yet",
 		fmt.Sprintf("follows trust set %s and writes trust set number %d", esc(r.PreviousSet), *p.Plan.TrustSequence),
 		"every packet of a certificate stays as it is, and the new signatures are added; nothing is published")
 	for _, w := range r.Writes {

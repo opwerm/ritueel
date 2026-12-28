@@ -72,6 +72,8 @@ type changeMaker struct {
 	lines   [][]byte
 	cut     bool // a line was tried and its write failed: it may stand
 	merging bool // every signature was made and counted
+	// touch has the root card expect the next signature of a renewal, which what names.
+	touch func(what string) error
 	// With a root card: announce says what the binding that comes next is of, join makes the certificate from the
 	// bindings, and set is the trust set that join made.
 	announce func(sub PlanSubkey, fingerprint string) error

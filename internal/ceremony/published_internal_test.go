@@ -145,7 +145,7 @@ func (w *pbW) find(facts func(*personalstate.Facts)) (*Found, error) {
 	if err != nil {
 		return nil, err
 	}
-	found, err := findChange(in.FS, settings, rf, pf, f, insp.State.Chain, key, requests, in.Now, false)
+	found, err := findChange(in.FS, settings, rf, pf, f, insp.State.Chain, key, requests, in.Now)
 	if err != nil {
 		return nil, err
 	}

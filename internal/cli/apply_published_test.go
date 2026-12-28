@@ -161,11 +161,14 @@ func TestAnEncryptionKeyUnderThePublishedKeyThroughTheCommandIsMade(t *testing.T
 	}
 }
 
-// A subkey that would outlast the published key needs its extension: the apply is refused before anything is asked.
+// A subkey that would outlast the published key needs its extension: the apply is refused before anything is asked. By then the certification of the
+// standby has ended, so a renewal goes first, and the new subkey is what the apply after it does.
 func TestAnExtensionOfThePublishedKeyThroughTheCommandIsRefused(t *testing.T) {
 	m, k := pkNew(t)
 	c := m.k.c
 	c.now = time.Date(2029, 1, 1, 10, 0, 0, 0, time.UTC)
+	toRun(c, k, m.root, false, rcaPIN)
+	c.now = c.now.Add(time.Second)
 	path, digest := pkPlan(c, k)
 	verifies, opens := k.verifies(), k.opens
 	term := crTerm()
