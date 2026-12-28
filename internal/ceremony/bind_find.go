@@ -40,11 +40,17 @@ func testMarkPhrase(test bool) string {
 	return "is not a test key"
 }
 
+// bindLeftBoundOld is the reason of version 0.1.0 for [bindLeftBound]: a plan that it wrote is still read.
+const bindLeftBoundOld = "an earlier ceremony bound the subkey of this delegation; its renewal and its replacement are built by a later version of ritueel"
+
+// leftBound reports whether a plan leaves a delegation out because an earlier ceremony bound its subkey.
+func leftBound(reason string) bool { return reason == bindLeftBound || reason == bindLeftBoundOld }
+
 // The reasons that a plan that binds subkeys gives in leaves_out. A delegation has the first three, the key bindLeftKey or bindLeftEnd, and a request the
 // last two.
 const (
 	bindLeftNoRequest    = "no request with the name of this delegation stands in requests/, so there is no subkey to bind"
-	bindLeftBound        = "an earlier ceremony bound the subkey of this delegation; its renewal and its replacement are built by a later version of ritueel"
+	bindLeftBound        = "an earlier ceremony bound the subkey of this delegation; under a published key, ritueel apply renews it when that is due; its replacement is built by a later version of ritueel"
 	bindLeftLost         = "the subkey of this delegation was revoked with its card, and nothing more is made for it: take this delegation out, and write one with a new name for the new card"
 	bindLeftEncryption   = "an encryption subkey is built by a later version of ritueel"
 	bindLeftKey          = "a change of the user IDs, of the end or of the revocation reasons of the key is built by a later version of ritueel"
