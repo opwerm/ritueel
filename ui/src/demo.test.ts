@@ -94,7 +94,7 @@ describe('the demo starts on acme, scene 1', () => {
 const WORLD: Record<DemoBundle, { kind: number; records: number; trust: number }> = {
   acme: { kind: 1, records: 14, trust: 13 },
   globex: { kind: 1, records: 2, trust: 2 },
-  personal: { kind: 2, records: 3, trust: 3 },
+  personal: { kind: 2, records: 5, trust: 5 },
 };
 
 describe('the fixtures tell the made-up world, one bundle at a time', () => {
@@ -358,23 +358,29 @@ describe('the fixtures tell the made-up world, one bundle at a time', () => {
     for (const f of g.trust.files.filter((x) => x.kind === TrustFileKind.CRL)) expect(monthsApart(day(f.builtAt), day(f.validUntil)), f.name).toBe(25);
     setBundle('personal');
     const p = await world();
-    const primary = p.inventory.keys.find((k) => k.role === inspectPb.KeyRole.ROOT_KEY)!;
-    expect(daysApart(day(p.summary.readAt), day(primary.expiresAt))).toBe(747);
-    expect(p.findings.findings.filter((f) => f.object?.id === primary.fingerprint), 'the primary has no finding').toEqual([]);
+    // Main keys: B (published) on root-a, C (standby) on root-b, 3 years from their birth.
+    const main = (label: string) => p.inventory.keys.find((k) => k.label === label)!;
+    expect([main('B').place?.store, main('B').place?.card, main('C').place?.store, main('C').place?.card]).toEqual([Store.PIV, 'root-a', Store.PIV, 'root-b']);
+    for (const label of ['B', 'C']) expect(day(main(label).expiresAt), label).toBe('2028-12-10');
+    expect(p.findings.findings.filter((f) => f.object?.id === main('B').fingerprint), 'the published key has no finding').toEqual([]);
     const subkeys = p.inventory.keys.filter((k) => k.role === inspectPb.KeyRole.DELEGATED_KEY);
     expect(subkeys.length).toBeGreaterThan(0);
-    for (const k of subkeys) {
-      expect(daysApart(day(p.summary.readAt), day(k.expiresAt)), k.fingerprint).toBe(47);
-      expect(day(k.expiresAt), k.fingerprint).toBe('2027-01-10');
-      expect(p.inventory.requests.some((r) => r.key === k.fingerprint), `a request for ${k.fingerprint}`).toBe(true);
-    }
-    // Each subkey is bound for 13 months, from 2025-12-10 to 2027-01-10.
+    expect(subkeys.map((k) => day(k.expiresAt))).toEqual(['2027-01-10', '2027-01-10', '2027-04-10']);
+    expect(daysApart(day(p.summary.readAt), '2027-01-10')).toBe(47);
+    // Each subkey is bound by B for 13 months.
     const bindings = p.inventory.certifications.filter((c) => c.kind === inspectPb.CertificationKind.SUBKEY_BINDING);
     expect(bindings).toHaveLength(subkeys.length);
     for (const c of bindings) {
-      expect(day(c.validFrom), c.id).toBe('2025-12-10');
-      expect(day(c.validUntil), c.id).toBe('2027-01-10');
+      expect(c.issuer, c.id).toBe(main('B').fingerprint);
+      expect(monthsApart(day(c.validFrom), day(c.validUntil)), c.id).toBe(13);
     }
+    // A renewal is due from 4 months before an end; what ends within 6 months goes in the same
+    // ceremony (laptop). It takes the root card of B and needs no request.
+    for (const c of p.inventory.changes) {
+      expect(c.needs.map((n) => [n.kind, n.name]), c.id).toEqual([[inspectPb.NeedKind.CARD, 'root-a']]);
+      expect(monthsApart(day(p.summary.readAt), day(c.dueAt)), c.id).toBeLessThanOrEqual(6);
+    }
+    expect(p.findings.findings.map((f) => f.object?.id).sort()).toEqual([main('C').fingerprint, 'desk', 'keychain'].sort());
   });
 
   it('the touches follow the store, and each bundle runs where its keys are', async () => {
@@ -384,7 +390,8 @@ describe('the fixtures tell the made-up world, one bundle at a time', () => {
         if (c.cards.length === 0) expect(c.touchCount, `${b} ${c.id}`).toBe(0);
         expect(c.touchCount, `${b} ${c.id}`).toBeLessThanOrEqual(c.signatureCount);
         if (b === 'globex') expect(c.touchCount, c.id).toBe(0);
-        if (b === 'personal' && c.ranOn !== RunPlace.UNSPECIFIED) expect(c.ranOn, c.id).toBe(RunPlace.OFFLINE_SYSTEM);
+        // A ceremony that opens the key file (A) runs in the offline system; one with cards only may run on the workstation.
+        if (b === 'personal' && c.ranOn !== RunPlace.UNSPECIFIED) expect(c.ranOn, c.id).toBe(c.applied.some((a) => a.kind === inspectPb.ChangeKind.ADOPT || a.kind === inspectPb.ChangeKind.BIRTH) ? RunPlace.OFFLINE_SYSTEM : RunPlace.WORKSTATION);
         if (b === 'acme' && c.ranOn !== RunPlace.UNSPECIFIED) expect(c.ranOn, c.id).toBe(RunPlace.WORKSTATION);
       }
     }
@@ -796,7 +803,7 @@ describe('switching the example bundle or the scene keeps the screen', () => {
   it('an inventory object stays when the new bundle has it, and drops to the list of the same view when not', async () => {
     setBundle('acme');
     const inv = await inspect.getInventory({});
-    const card = '#/inventory/cards/card/root-a';
+    const card = '#/inventory/cards/card/day-ana'; // personal has its own root-a and root-b
     const fp = encodeURIComponent(inv.keys[0].fingerprint);
     expect(switchFrom('acme', card, 'acme')).toEqual({ hash: card, writes: [] });
     for (const to of ['globex', 'personal'] as const) {

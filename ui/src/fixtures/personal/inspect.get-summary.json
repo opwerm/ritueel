@@ -9,14 +9,14 @@
   "demo": true,
   "programVersion": "0.0.0-demo",
   "history": {
-    "recordCount": 3,
+    "recordCount": 5,
     "chainState": "CHAIN_STATE_VERIFIED",
     "endRecordSha256": "e5f60718e5f60718e5f60718e5f60718e5f60718e5f60718e5f60718e5f60718",
-    "lastRecordId": "20251210T120000Z-apply-f40b9a62",
-    "lastRecordTitle": "Renewed the subkeys of three cards and extended the primary key",
-    "lastRecordAt": "2025-12-10T12:00:00Z",
+    "lastRecordId": "20260310T120000Z-apply-f40b9a62",
+    "lastRecordTitle": "Made a signing key on the card laptop",
+    "lastRecordAt": "2026-03-10T12:00:00Z",
     "checkedAt": "2026-11-24T09:00:00Z",
-    "message": "All 3 records check out. The newest is 349 days old.",
+    "message": "All 5 records check out. The newest is 259 days old.",
     "ends": 1
   },
   "findingCounts": [
@@ -26,9 +26,9 @@
     }
   ],
   "changes": {
-    "ready": 3,
+    "ready": 4,
     "waits": 0
   },
-  "trustSequence": 3,
+  "trustSequence": 5,
   "applyCommand": "ritueel apply --plan-only"
 }

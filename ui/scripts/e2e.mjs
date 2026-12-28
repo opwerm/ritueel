@@ -210,7 +210,7 @@ await go('#/todo');
   await sleep(400);
   const clip = await evalJs(`navigator.clipboard.readText().catch((e) => 'ERR ' + e.message)`);
   check('C: Copy writes exactly the command that is shown', shown === 'ritueel apply --allow-missing acme-release' && clip === shown, JSON.stringify({ shown, clip }));
-  check('C: the Copy answer says the command line is not built yet', /not built yet/.test(await evalJs(`${sel('.MuiSnackbarContent-message')}?.textContent || ''`)));
+  check('C: the Copy answer says the command is an example and not every command is built', /some commands are not built yet/.test(await evalJs(`${sel('.MuiSnackbarContent-message')}?.textContent || ''`)));
 }
 await useBundle('globex');
 await go('#/todo');
@@ -402,7 +402,7 @@ await go('#/trust');
     }
   }
   check('F: every Copy writes exactly the command that is shown', buttons >= 7 && allExact, String(buttons));
-  check('F: the text says once that the commands are examples', (t.match(/Example only\. The ritueel command line is not built yet\./g) ?? []).length === 1);
+  check('F: the text says once that the commands are examples', (t.match(/Example only, with made-up data\./g) ?? []).length === 1);
 }
 await useScene(5);
 await go('#/trust');
@@ -608,7 +608,7 @@ for (const [w, h] of [[1440, 900], [1920, 970]]) {
       if (m.ratio > aim + 0.005) over.push(`${where}: ${ratio} (aim ${aim})`);
       check(`L: the document is not more than ${AIM_SLACK} above its aim (${where})`, m.ratio <= aim + AIM_SLACK, `${ratio} > ${aim} + ${AIM_SLACK}`);
       check(`L: the document is not wider than the window (${where})`, m.sw <= m.cw, `${m.sw} > ${m.cw}`);
-      const noted = (await evalJs(`document.body.innerText`)).match(/Example only\. The ritueel command line is not built yet\./g) ?? [];
+      const noted = (await evalJs(`document.body.innerText`)).match(/Example only, with made-up data\./g) ?? [];
       check(`L: the note that a command is an example stands at most once (${where})`, noted.length <= 1, String(noted.length));
       const line = JSON.parse(await evalJs(LONGEST_LINE));
       check(`L: no line of text is longer than 70 characters (${where})`, line.chars <= 70, `${line.chars}: ${line.text}`);

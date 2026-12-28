@@ -2,6 +2,60 @@
   "readAt": "2026-11-24T09:00:00Z",
   "cards": [
     {
+      "serial": "00000004",
+      "name": "root-a",
+      "kind": "CARD_KIND_ROOT",
+      "model": "YubiKey 5C NFC",
+      "firmware": "5.8.0",
+      "holder": "Example Holder",
+      "kept": "in the safe at home",
+      "layoutVersion": 1,
+      "lastSeenAt": "2026-03-10T12:14:00Z",
+      "lastCheckedAt": "2026-03-10T12:14:00Z",
+      "roleSummary": "Root card. Holds key B, the published main key.",
+      "oneTimeCodesOff": true,
+      "piv": {
+        "use": "APPLICATION_USE_IN_USE",
+        "rows": [
+          {"number": 1, "label": "card", "slots": [{"id": "9a", "state": "SLOT_STATE_EMPTY"}, {"id": "9c", "state": "SLOT_STATE_EMPTY"}, {"id": "9d", "state": "SLOT_STATE_EMPTY"}, {"id": "9e", "state": "SLOT_STATE_EMPTY"}]},
+          {"number": 2, "label": "B", "keyLabel": "B", "slots": [{"id": "82", "state": "SLOT_STATE_EMPTY"}, {"id": "83", "state": "SLOT_STATE_USED", "use": "SLOT_USE_OPENPGP_PRIMARY", "purpose": "OpenPGP main key B, the published one", "keyLabel": "B", "algorithm": "ecdsa-p384", "pinRule": "PIN_RULE_ALWAYS", "touchRule": "TOUCH_RULE_ALWAYS", "publicKeySha256": "6b1e4d096b1e4d096b1e4d096b1e4d096b1e4d096b1e4d096b1e4d096b1e4d09", "bornAt": "2025-12-10T09:00:00Z", "attested": true}, {"id": "84", "state": "SLOT_STATE_EMPTY"}, {"id": "85", "state": "SLOT_STATE_EMPTY"}]},
+          {"number": 3, "label": "free", "slots": [{"id": "86", "state": "SLOT_STATE_SPARE"}, {"id": "87", "state": "SLOT_STATE_SPARE"}, {"id": "88", "state": "SLOT_STATE_SPARE"}, {"id": "89", "state": "SLOT_STATE_SPARE"}]},
+          {"number": 4, "label": "free", "slots": [{"id": "8a", "state": "SLOT_STATE_SPARE"}, {"id": "8b", "state": "SLOT_STATE_SPARE"}, {"id": "8c", "state": "SLOT_STATE_SPARE"}, {"id": "8d", "state": "SLOT_STATE_SPARE"}]},
+          {"number": 5, "label": "free", "slots": [{"id": "8e", "state": "SLOT_STATE_SPARE"}, {"id": "8f", "state": "SLOT_STATE_SPARE"}, {"id": "90", "state": "SLOT_STATE_SPARE"}, {"id": "91", "state": "SLOT_STATE_SPARE"}]},
+          {"number": 6, "label": "free", "slots": [{"id": "92", "state": "SLOT_STATE_SPARE"}, {"id": "93", "state": "SLOT_STATE_SPARE"}, {"id": "94", "state": "SLOT_STATE_SPARE"}, {"id": "95", "state": "SLOT_STATE_SPARE"}]}
+        ]
+      },
+      "openpgp": {"use": "APPLICATION_USE_UNUSED", "slots": [{"id": "sig", "state": "SLOT_STATE_EMPTY"}, {"id": "dec", "state": "SLOT_STATE_EMPTY"}, {"id": "aut", "state": "SLOT_STATE_EMPTY"}]},
+      "fido2": {"use": "APPLICATION_USE_UNUSED"}
+    },
+    {
+      "serial": "00000005",
+      "name": "root-b",
+      "kind": "CARD_KIND_ROOT",
+      "model": "YubiKey 5C NFC",
+      "firmware": "5.8.0",
+      "holder": "Example Holder",
+      "kept": "apart, at a second place",
+      "layoutVersion": 1,
+      "lastSeenAt": "2025-12-10T09:00:00Z",
+      "lastCheckedAt": "2025-12-10T09:00:00Z",
+      "roleSummary": "Root card. Holds key C, the standby main key.",
+      "oneTimeCodesOff": true,
+      "piv": {
+        "use": "APPLICATION_USE_IN_USE",
+        "rows": [
+          {"number": 1, "label": "card", "slots": [{"id": "9a", "state": "SLOT_STATE_EMPTY"}, {"id": "9c", "state": "SLOT_STATE_EMPTY"}, {"id": "9d", "state": "SLOT_STATE_EMPTY"}, {"id": "9e", "state": "SLOT_STATE_EMPTY"}]},
+          {"number": 2, "label": "C", "keyLabel": "C", "slots": [{"id": "82", "state": "SLOT_STATE_EMPTY"}, {"id": "83", "state": "SLOT_STATE_USED", "use": "SLOT_USE_OPENPGP_PRIMARY", "purpose": "OpenPGP main key C, the standby", "keyLabel": "C", "algorithm": "ecdsa-p384", "pinRule": "PIN_RULE_ALWAYS", "touchRule": "TOUCH_RULE_ALWAYS", "publicKeySha256": "7c2f5e1a7c2f5e1a7c2f5e1a7c2f5e1a7c2f5e1a7c2f5e1a7c2f5e1a7c2f5e1a", "bornAt": "2025-12-10T09:00:00Z", "attested": true}, {"id": "84", "state": "SLOT_STATE_EMPTY"}, {"id": "85", "state": "SLOT_STATE_EMPTY"}]},
+          {"number": 3, "label": "free", "slots": [{"id": "86", "state": "SLOT_STATE_SPARE"}, {"id": "87", "state": "SLOT_STATE_SPARE"}, {"id": "88", "state": "SLOT_STATE_SPARE"}, {"id": "89", "state": "SLOT_STATE_SPARE"}]},
+          {"number": 4, "label": "free", "slots": [{"id": "8a", "state": "SLOT_STATE_SPARE"}, {"id": "8b", "state": "SLOT_STATE_SPARE"}, {"id": "8c", "state": "SLOT_STATE_SPARE"}, {"id": "8d", "state": "SLOT_STATE_SPARE"}]},
+          {"number": 5, "label": "free", "slots": [{"id": "8e", "state": "SLOT_STATE_SPARE"}, {"id": "8f", "state": "SLOT_STATE_SPARE"}, {"id": "90", "state": "SLOT_STATE_SPARE"}, {"id": "91", "state": "SLOT_STATE_SPARE"}]},
+          {"number": 6, "label": "free", "slots": [{"id": "92", "state": "SLOT_STATE_SPARE"}, {"id": "93", "state": "SLOT_STATE_SPARE"}, {"id": "94", "state": "SLOT_STATE_SPARE"}, {"id": "95", "state": "SLOT_STATE_SPARE"}]}
+        ]
+      },
+      "openpgp": {"use": "APPLICATION_USE_UNUSED", "slots": [{"id": "sig", "state": "SLOT_STATE_EMPTY"}, {"id": "dec", "state": "SLOT_STATE_EMPTY"}, {"id": "aut", "state": "SLOT_STATE_EMPTY"}]},
+      "fido2": {"use": "APPLICATION_USE_UNUSED"}
+    },
+    {
       "serial": "00000001",
       "name": "desk",
       "kind": "CARD_KIND_DAY_TO_DAY",
@@ -163,7 +217,7 @@
             "purpose": "Signing subkey of the desk delegation",
             "algorithm": "ecdsa-p384",
             "publicKeySha256": "5dad41fb5dad41fb5dad41fb5dad41fb5dad41fb5dad41fb5dad41fb5dad41fb",
-            "bornAt": "2025-01-10T12:00:00Z"
+            "bornAt": "2025-12-10T10:00:00Z"
           },
           {
             "id": "dec",
@@ -339,7 +393,7 @@
             "purpose": "Signing subkey of the keychain delegation",
             "algorithm": "ecdsa-p384",
             "publicKeySha256": "baf98b01baf98b01baf98b01baf98b01baf98b01baf98b01baf98b01baf98b01",
-            "bornAt": "2025-01-10T12:00:00Z"
+            "bornAt": "2025-12-10T11:00:00Z"
           },
           {
             "id": "dec",
@@ -515,7 +569,7 @@
             "purpose": "Signing subkey of the laptop delegation",
             "algorithm": "ecdsa-p384",
             "publicKeySha256": "9a39741d9a39741d9a39741d9a39741d9a39741d9a39741d9a39741d9a39741d",
-            "bornAt": "2025-01-10T12:00:00Z"
+            "bornAt": "2026-03-10T12:00:00Z"
           },
           {
             "id": "dec",
@@ -538,12 +592,14 @@
       "name": "holder",
       "kind": "KEY_KIND_OPENPGP",
       "keyIds": [
-        "1A2B3C4D1A2B3C4D1A2B3C4D1A2B3C4D1A2B3C4D"
+        "1A2B3C4D1A2B3C4D1A2B3C4D1A2B3C4D1A2B3C4D",
+        "3B4C5D6E3B4C5D6E3B4C5D6E3B4C5D6E3B4C5D6E",
+        "4C5D6E7F4C5D6E7F4C5D6E7F4C5D6E7F4C5D6E7F"
       ],
       "adopted": true,
       "wantedPath": "want/roots/holder.yaml",
       "createdAt": "2025-01-10T12:00:00Z",
-      "note": "Adopted from the key the holder already used."
+      "note": "A was adopted from the key the holder already used. B is the published key and C the standby, born on two root cards."
     }
   ],
   "keys": [
@@ -560,14 +616,42 @@
         "path": "~/keys/personal/A.openpgp.key.age"
       },
       "createdAt": "2025-01-10T12:00:00Z",
-      "expiresAt": "2028-12-10T12:00:00Z",
-      "revokeCommand": "ritueel revoke personal/A --reason REASON",
+      "expiresAt": "2028-01-10T12:00:00Z",
       "touchedBy": [
-        {
-          "id": "20250110T120000Z-apply-2e9a4b11",
-          "at": "2025-01-10T12:00:00Z",
-          "command": "CEREMONY_COMMAND_APPLY"
-        }
+        {"id": "20251210T090000Z-apply-8c15d7e3", "at": "2025-12-10T09:00:00Z", "command": "CEREMONY_COMMAND_APPLY"},
+        {"id": "20250110T120000Z-apply-2e9a4b11", "at": "2025-01-10T12:00:00Z", "command": "CEREMONY_COMMAND_APPLY"}
+      ]
+    },
+    {
+      "fingerprint": "3B4C5D6E3B4C5D6E3B4C5D6E3B4C5D6E3B4C5D6E",
+      "label": "B",
+      "role": "KEY_ROLE_ROOT_KEY",
+      "kind": "KEY_KIND_OPENPGP",
+      "root": "holder",
+      "state": "KEY_STATE_ACTIVE",
+      "algorithm": "ecdsa-p384",
+      "place": {"store": "STORE_PIV", "card": "root-a", "slot": "83"},
+      "createdAt": "2025-12-10T09:00:00Z",
+      "expiresAt": "2028-12-10T09:00:00Z",
+      "revokeCommand": "ritueel revoke B --reason REASON --material FILE",
+      "touchedBy": [
+        {"id": "20251210T090000Z-apply-8c15d7e3", "at": "2025-12-10T09:00:00Z", "command": "CEREMONY_COMMAND_APPLY"}
+      ]
+    },
+    {
+      "fingerprint": "4C5D6E7F4C5D6E7F4C5D6E7F4C5D6E7F4C5D6E7F",
+      "label": "C",
+      "role": "KEY_ROLE_ROOT_KEY",
+      "kind": "KEY_KIND_OPENPGP",
+      "root": "holder",
+      "state": "KEY_STATE_ACTIVE",
+      "algorithm": "ecdsa-p384",
+      "place": {"store": "STORE_PIV", "card": "root-b", "slot": "83"},
+      "createdAt": "2025-12-10T09:00:00Z",
+      "expiresAt": "2028-12-10T09:00:00Z",
+      "revokeCommand": "ritueel revoke C --reason REASON --material FILE",
+      "touchedBy": [
+        {"id": "20251210T090000Z-apply-8c15d7e3", "at": "2025-12-10T09:00:00Z", "command": "CEREMONY_COMMAND_APPLY"}
       ]
     },
     {
@@ -583,9 +667,8 @@
         "card": "desk",
         "slot": "sig"
       },
-      "createdAt": "2025-01-10T12:00:00Z",
-      "expiresAt": "2027-01-10T12:00:00Z",
-      "revokeCommand": "ritueel revoke desk --reason REASON"
+      "createdAt": "2025-12-10T10:00:00Z",
+      "expiresAt": "2027-01-10T12:00:00Z"
     },
     {
       "fingerprint": "2A0000022A0000022A0000022A0000022A000002",
@@ -600,9 +683,8 @@
         "card": "keychain",
         "slot": "sig"
       },
-      "createdAt": "2025-01-10T12:00:00Z",
-      "expiresAt": "2027-01-10T12:00:00Z",
-      "revokeCommand": "ritueel revoke keychain --reason REASON"
+      "createdAt": "2025-12-10T11:00:00Z",
+      "expiresAt": "2027-01-10T12:00:00Z"
     },
     {
       "fingerprint": "2A0000032A0000032A0000032A0000032A000003",
@@ -617,9 +699,8 @@
         "card": "laptop",
         "slot": "sig"
       },
-      "createdAt": "2025-01-10T12:00:00Z",
-      "expiresAt": "2027-01-10T12:00:00Z",
-      "revokeCommand": "ritueel revoke laptop --reason REASON"
+      "createdAt": "2026-03-10T12:00:00Z",
+      "expiresAt": "2027-04-10T12:00:00Z"
     }
   ],
   "userIds": [
@@ -635,14 +716,29 @@
       "id": "uid-A-2",
       "key": "1A2B3C4D1A2B3C4D1A2B3C4D1A2B3C4D1A2B3C4D",
       "text": "Example Holder <holder@mail.example.com>",
-      "createdAt": "2025-06-02T12:00:00Z",
+      "createdAt": "2025-01-10T12:00:00Z",
+      "certified": true
+    },
+    {
+      "id": "uid-B-1",
+      "key": "3B4C5D6E3B4C5D6E3B4C5D6E3B4C5D6E3B4C5D6E",
+      "text": "Example Holder <holder@example.com>",
+      "primary": true,
+      "createdAt": "2025-12-10T09:00:00Z",
       "certified": true,
       "touchedBy": [
-        {
-          "id": "20250602T120000Z-apply-8c15d7e3",
-          "at": "2025-06-02T12:00:00Z",
-          "command": "CEREMONY_COMMAND_APPLY"
-        }
+        {"id": "20251210T090000Z-apply-8c15d7e3", "at": "2025-12-10T09:00:00Z", "command": "CEREMONY_COMMAND_APPLY"}
+      ]
+    },
+    {
+      "id": "uid-C-1",
+      "key": "4C5D6E7F4C5D6E7F4C5D6E7F4C5D6E7F4C5D6E7F",
+      "text": "Example Holder <holder@example.com>",
+      "primary": true,
+      "createdAt": "2025-12-10T09:00:00Z",
+      "certified": true,
+      "touchedBy": [
+        {"id": "20251210T090000Z-apply-8c15d7e3", "at": "2025-12-10T09:00:00Z", "command": "CEREMONY_COMMAND_APPLY"}
       ]
     }
   ],
@@ -660,16 +756,7 @@
       "wantedPath": "want/delegations/desk.yaml",
       "certification": "cert-3",
       "touchedBy": [
-        {
-          "id": "20251210T120000Z-apply-f40b9a62",
-          "at": "2025-12-10T12:00:00Z",
-          "command": "CEREMONY_COMMAND_APPLY"
-        },
-        {
-          "id": "20250110T120000Z-apply-2e9a4b11",
-          "at": "2025-01-10T12:00:00Z",
-          "command": "CEREMONY_COMMAND_APPLY"
-        }
+        {"id": "20251210T100000Z-apply-a31c5e07", "at": "2025-12-10T10:00:00Z", "command": "CEREMONY_COMMAND_APPLY"}
       ]
     },
     {
@@ -685,16 +772,7 @@
       "wantedPath": "want/delegations/keychain.yaml",
       "certification": "cert-4",
       "touchedBy": [
-        {
-          "id": "20251210T120000Z-apply-f40b9a62",
-          "at": "2025-12-10T12:00:00Z",
-          "command": "CEREMONY_COMMAND_APPLY"
-        },
-        {
-          "id": "20250110T120000Z-apply-2e9a4b11",
-          "at": "2025-01-10T12:00:00Z",
-          "command": "CEREMONY_COMMAND_APPLY"
-        }
+        {"id": "20251210T110000Z-apply-b72d0f48", "at": "2025-12-10T11:00:00Z", "command": "CEREMONY_COMMAND_APPLY"}
       ]
     },
     {
@@ -710,16 +788,7 @@
       "wantedPath": "want/delegations/laptop.yaml",
       "certification": "cert-5",
       "touchedBy": [
-        {
-          "id": "20251210T120000Z-apply-f40b9a62",
-          "at": "2025-12-10T12:00:00Z",
-          "command": "CEREMONY_COMMAND_APPLY"
-        },
-        {
-          "id": "20250110T120000Z-apply-2e9a4b11",
-          "at": "2025-01-10T12:00:00Z",
-          "command": "CEREMONY_COMMAND_APPLY"
-        }
+        {"id": "20260310T120000Z-apply-f40b9a62", "at": "2026-03-10T12:00:00Z", "command": "CEREMONY_COMMAND_APPLY"}
       ]
     }
   ],
@@ -733,9 +802,9 @@
         "id": "uid-A-1",
         "label": "Example Holder <holder@example.com>"
       },
-      "validFrom": "2025-12-10T12:00:00Z",
-      "validUntil": "2028-12-10T12:00:00Z",
-      "ceremonyId": "20251210T120000Z-apply-f40b9a62"
+      "validFrom": "2025-01-10T12:00:00Z",
+      "validUntil": "2028-01-10T12:00:00Z",
+      "ceremonyId": "20250110T120000Z-apply-2e9a4b11"
     },
     {
       "id": "cert-2",
@@ -746,73 +815,69 @@
         "id": "uid-A-2",
         "label": "Example Holder <holder@mail.example.com>"
       },
-      "validFrom": "2025-12-10T12:00:00Z",
-      "validUntil": "2028-12-10T12:00:00Z",
-      "ceremonyId": "20251210T120000Z-apply-f40b9a62"
+      "validFrom": "2025-01-10T12:00:00Z",
+      "validUntil": "2028-01-10T12:00:00Z",
+      "ceremonyId": "20250110T120000Z-apply-2e9a4b11"
+    },
+    {
+      "id": "cert-6",
+      "kind": "CERTIFICATION_KIND_PRIMARY_SELF_SIGNATURE",
+      "issuer": "3B4C5D6E3B4C5D6E3B4C5D6E3B4C5D6E3B4C5D6E",
+      "subject": {"kind": "OBJECT_KIND_USER_ID", "id": "uid-B-1", "label": "Example Holder <holder@example.com>"},
+      "validFrom": "2025-12-10T09:00:00Z",
+      "validUntil": "2028-12-10T09:00:00Z",
+      "ceremonyId": "20251210T090000Z-apply-8c15d7e3"
+    },
+    {
+      "id": "cert-7",
+      "kind": "CERTIFICATION_KIND_PRIMARY_SELF_SIGNATURE",
+      "issuer": "4C5D6E7F4C5D6E7F4C5D6E7F4C5D6E7F4C5D6E7F",
+      "subject": {"kind": "OBJECT_KIND_USER_ID", "id": "uid-C-1", "label": "Example Holder <holder@example.com>"},
+      "validFrom": "2025-12-10T09:00:00Z",
+      "validUntil": "2028-12-10T09:00:00Z",
+      "ceremonyId": "20251210T090000Z-apply-8c15d7e3"
     },
     {
       "id": "cert-3",
       "kind": "CERTIFICATION_KIND_SUBKEY_BINDING",
-      "issuer": "1A2B3C4D1A2B3C4D1A2B3C4D1A2B3C4D1A2B3C4D",
+      "issuer": "3B4C5D6E3B4C5D6E3B4C5D6E3B4C5D6E3B4C5D6E",
       "subject": {
         "kind": "OBJECT_KIND_DELEGATION",
         "id": "desk",
         "label": "desk"
       },
-      "validFrom": "2025-12-10T12:00:00Z",
+      "validFrom": "2025-12-10T10:00:00Z",
       "validUntil": "2027-01-10T12:00:00Z",
-      "ceremonyId": "20251210T120000Z-apply-f40b9a62"
+      "ceremonyId": "20251210T100000Z-apply-a31c5e07"
     },
     {
       "id": "cert-4",
       "kind": "CERTIFICATION_KIND_SUBKEY_BINDING",
-      "issuer": "1A2B3C4D1A2B3C4D1A2B3C4D1A2B3C4D1A2B3C4D",
+      "issuer": "3B4C5D6E3B4C5D6E3B4C5D6E3B4C5D6E3B4C5D6E",
       "subject": {
         "kind": "OBJECT_KIND_DELEGATION",
         "id": "keychain",
         "label": "keychain"
       },
-      "validFrom": "2025-12-10T12:00:00Z",
+      "validFrom": "2025-12-10T11:00:00Z",
       "validUntil": "2027-01-10T12:00:00Z",
-      "ceremonyId": "20251210T120000Z-apply-f40b9a62"
+      "ceremonyId": "20251210T110000Z-apply-b72d0f48"
     },
     {
       "id": "cert-5",
       "kind": "CERTIFICATION_KIND_SUBKEY_BINDING",
-      "issuer": "1A2B3C4D1A2B3C4D1A2B3C4D1A2B3C4D1A2B3C4D",
+      "issuer": "3B4C5D6E3B4C5D6E3B4C5D6E3B4C5D6E3B4C5D6E",
       "subject": {
         "kind": "OBJECT_KIND_DELEGATION",
         "id": "laptop",
         "label": "laptop"
       },
-      "validFrom": "2025-12-10T12:00:00Z",
-      "validUntil": "2027-01-10T12:00:00Z",
-      "ceremonyId": "20251210T120000Z-apply-f40b9a62"
+      "validFrom": "2026-03-10T12:00:00Z",
+      "validUntil": "2027-04-10T12:00:00Z",
+      "ceremonyId": "20260310T120000Z-apply-f40b9a62"
     }
   ],
-  "requests": [
-    {
-      "stem": "desk-2028",
-      "delegation": "desk",
-      "type": "DELEGATION_TYPE_OPENPGP_SUBKEY",
-      "key": "2A0000012A0000012A0000012A0000012A000001",
-      "path": "requests/desk-2028/"
-    },
-    {
-      "stem": "keychain-2028",
-      "delegation": "keychain",
-      "type": "DELEGATION_TYPE_OPENPGP_SUBKEY",
-      "key": "2A0000022A0000022A0000022A0000022A000002",
-      "path": "requests/keychain-2028/"
-    },
-    {
-      "stem": "laptop-2028",
-      "delegation": "laptop",
-      "type": "DELEGATION_TYPE_OPENPGP_SUBKEY",
-      "key": "2A0000032A0000032A0000032A0000032A000003",
-      "path": "requests/laptop-2028/"
-    }
-  ],
+  "requests": [],
   "changes": [
     {
       "id": "chg-1",
@@ -826,13 +891,8 @@
       "text": "Renew desk",
       "needs": [
         {
-          "kind": "NEED_KIND_KEY_FILE",
-          "name": "A.openpgp.key.age",
-          "met": true
-        },
-        {
-          "kind": "NEED_KIND_REQUEST",
-          "name": "desk",
+          "kind": "NEED_KIND_CARD",
+          "name": "root-a",
           "met": true
         }
       ],
@@ -858,13 +918,8 @@
       "text": "Renew keychain",
       "needs": [
         {
-          "kind": "NEED_KIND_KEY_FILE",
-          "name": "A.openpgp.key.age",
-          "met": true
-        },
-        {
-          "kind": "NEED_KIND_REQUEST",
-          "name": "keychain",
+          "kind": "NEED_KIND_CARD",
+          "name": "root-a",
           "met": true
         }
       ],
@@ -890,24 +945,38 @@
       "text": "Renew laptop",
       "needs": [
         {
-          "kind": "NEED_KIND_KEY_FILE",
-          "name": "A.openpgp.key.age",
-          "met": true
-        },
-        {
-          "kind": "NEED_KIND_REQUEST",
-          "name": "laptop",
+          "kind": "NEED_KIND_CARD",
+          "name": "root-a",
           "met": true
         }
       ],
       "source": "CHANGE_SOURCE_DATE",
-      "dueAt": "2027-01-10T12:00:00Z",
+      "dueAt": "2027-04-10T12:00:00Z",
       "involves": [
         {
           "kind": "OBJECT_KIND_CERTIFICATION",
           "id": "cert-5",
           "label": "binding of laptop"
         }
+      ]
+    },
+    {
+      "id": "chg-4",
+      "object": {
+        "kind": "OBJECT_KIND_KEY",
+        "id": "4C5D6E7F4C5D6E7F4C5D6E7F4C5D6E7F4C5D6E7F",
+        "label": "key C of holder"
+      },
+      "kind": "CHANGE_KIND_RENEW",
+      "state": "CHANGE_STATE_READY",
+      "text": "Renew the certification of the standby C",
+      "needs": [
+        {"kind": "NEED_KIND_CARD", "name": "root-a", "met": true}
+      ],
+      "source": "CHANGE_SOURCE_DATE",
+      "dueAt": "2027-01-10T09:00:00Z",
+      "involves": [
+        {"kind": "OBJECT_KIND_KEY", "id": "3B4C5D6E3B4C5D6E3B4C5D6E3B4C5D6E3B4C5D6E", "label": "key B of holder"}
       ]
     }
   ]
