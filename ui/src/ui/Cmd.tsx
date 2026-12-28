@@ -9,7 +9,7 @@ import { useToast } from './Toast';
  * built and some are not, and docs/reference/cli.md ("Built so far") says which. That page
  * is not published on the site, so the sentence does not send a visitor there.
  */
-export const DEMO_COMMAND_NOTE = 'Example only, with made-up data. Some of the commands in this demo are not built yet.';
+export const DEMO_COMMAND_NOTE = 'Example only. Some commands here are not built yet.';
 
 /**
  * The Copy control of a text the page shows (a command or a path). It writes
