@@ -9,7 +9,7 @@ sidebar:
 
 **Know this before you start.** ritueel is early: an unsigned pre-release that nobody outside the project has reviewed.
 
-- A signing or authentication subkey and an encryption key end after about 13 months. Under a published key on a root card, `ritueel apply` [renews them](../reference/ceremony-record.md#a-renewal) when they are due; under an adopted key the renewal is not built. `ritueel status` gives no warning before a subkey ends. Write the date down.
+- A signing or authentication subkey and an encryption key end after about 13 months. Under a published key on a root card, `ritueel apply` [renews them](../reference/ceremony-record.md#a-renewal) when they are due; under an adopted key the renewal is not built. Under a published key on a root card `ritueel status` says from 4 months before the end that a renewal is due, and warns at 60, 30 and 14 days; under an adopted key it gives no warning before a subkey ends. It only speaks when you run it, so write the date down.
 - If a write is cut, for example when a USB stick is pulled or the power fails, the bundle can be left broken. This is not yet proven on a real stick ([the bundle](../reference/bundle.md)). Keep a copy of the bundle and make it again after each step.
 
 You want to sign commits and releases, and maybe log in, with a key that cannot be copied off your computer, and a primary key you can lose a card without losing. The answer is two keys: a **primary key** that signs rarely and stays offline in an encrypted file, and a **daily subkey** that is born on a card and does the signing.
