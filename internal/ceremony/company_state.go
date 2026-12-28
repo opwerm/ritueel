@@ -1,0 +1,108 @@
+package ceremony
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"time"
+
+	"ritueel.id/ritueel/internal/fsx"
+	"ritueel.id/ritueel/internal/history"
+)
+
+// This file is what a company's bundle holds of its root, for status. It reads the bundle only, and it reads the trust
+// set and the card of the year as the renewal does.
+
+// CompanyState is what the ceremonies of a company's bundle say of its root.
+type CompanyState struct {
+	// Made is true once a birth completed. Every member below but HalfBorn is of a root that is made.
+	Made bool
+	// HalfBorn is how many slots of root cards the closed births may have left a key in.
+	HalfBorn int
+	// Closed are the stopped ceremonies that a closing record settled, the oldest first.
+	Closed []CompanyClosed
+	// Name is the name of the company and Test its test mark, as the birth has them.
+	Name string
+	Test bool
+	// SetDir is the newest completed trust set, Sequence its number, and SignedAt and ListEnd the dates of its root list.
+	SetDir            string
+	Sequence          int64
+	SignedAt, ListEnd time.Time
+	// Keys are the two root keys, by label.
+	Keys []CompanyStateKey
+	// Year is the label of the card of the year and YearCard its card file.
+	Year, YearCard string
+	// First is the first end of what the next renewal is for, FirstWhat what it is of, and RenewalFrom the day from which
+	// apply renews. Due is true from that day on, at the time that was asked.
+	First, RenewalFrom time.Time
+	FirstWhat          string
+	Due                bool
+}
+
+// CompanyClosed is one stopped ceremony that was closed: the reason that the person gave, and the folder, without
+// trust/, of a trust set that the closing record lists, or "". All are bytes of the bundle.
+type CompanyClosed struct{ Ceremony, Reason, Set string }
+
+// CompanyStateKey is one root key of a company.
+type CompanyStateKey struct {
+	Label, Card string
+	// Pin and Fingerprint name the X.509 root key and the OpenPGP primary.
+	Pin, Fingerprint string
+	// CertificateEnd and PrimaryEnd are their ends in the newest trust set.
+	CertificateEnd, PrimaryEnd time.Time
+	// SignedIn is the last completed ceremony that signed with the key.
+	SignedIn string
+}
+
+// ReadCompanyState reads what the bundle holds of a company's root at the time at. st is the state of a clean history.
+// A history that is not that of a company's root made by ritueel on two root cards, and not on the way to one, is an
+// error that wraps [ErrNotFirst].
+func ReadCompanyState(fsys fsx.FS, st *history.State, at time.Time) (*CompanyState, error) {
+	if st == nil {
+		return nil, errors.New("the history gave no state, and nothing was written")
+	}
+	// The set of an open attempt is listed by no record and is not trust: it is not looked at.
+	listed := *st
+	listed.Lists = slices.DeleteFunc(slices.Clone(st.Lists), func(l history.RootList) bool {
+		return slices.ContainsFunc(st.Unlisted, func(u history.SetInfo) bool { return u.Name == l.Name })
+	})
+	past, err := readCompanyPast(fsys, &listed)
+	if err != nil {
+		return nil, err
+	}
+	out := &CompanyState{HalfBorn: len(past.halfBorn), Closed: past.closed}
+	made := past.made
+	if made == nil {
+		return out, nil
+	}
+	r, err := newestCompanySet(fsys, made, st)
+	if err != nil {
+		return nil, err
+	}
+	out.Made, out.Name, out.Test = true, made.Name, made.Test
+	out.SetDir, out.Sequence = r.setDir, st.NewestListed.Number
+	for _, k := range made.Keys {
+		now, err := readCompanyKey(r, k.Label)
+		if err != nil {
+			return nil, err
+		}
+		signed, ok := past.used[k.Label]
+		if !ok || signed >= len(st.Chain) {
+			return nil, ownf("the history names no ceremony that signed with a root key; nothing was written")
+		}
+		out.ListEnd, out.SignedAt = now.list, now.signed
+		out.Keys = append(out.Keys, CompanyStateKey{Label: k.Label, Card: k.Card, Pin: now.pin, Fingerprint: now.fingerprint,
+			CertificateEnd: now.cert, PrimaryEnd: now.primary, SignedIn: st.Chain[signed].Folder})
+	}
+	slices.SortFunc(out.Keys, func(a, b CompanyStateKey) int { return strings.Compare(a.Label, b.Label) })
+	out.Year = cardOfTheYear(past.used)
+	i := slices.IndexFunc(out.Keys, func(k CompanyStateKey) bool { return k.Label == out.Year })
+	if i < 0 {
+		return nil, ownf("the birth of the history has no key of the card of the year; nothing was written")
+	}
+	year := out.Keys[i]
+	out.YearCard = year.Card
+	out.First, out.FirstWhat = firstEnd(year.CertificateEnd, year.PrimaryEnd, out.ListEnd, year.Card)
+	out.RenewalFrom, out.Due = mustMonths(out.First, -renewalDueMonths), companyRenewalDue(out.First, at)
+	return out, nil
+}

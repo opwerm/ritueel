@@ -15,11 +15,11 @@ import (
 	"ritueel.id/ritueel/internal/status"
 )
 
-// statusSpec is the word status, for a personal bundle: what is due, from the bundle alone. It reads the bundle and nothing else: no
+// statusSpec is the word status, for a personal bundle and for a company's bundle with a root on two root cards: what is due, from the bundle alone. It reads the bundle and nothing else: no
 // key directory, no passphrase, no terminal, no network, no trace area. It writes nothing. The exit code is the highest finding.
 var statusSpec = spec{
 	name:  "status",
-	usage: "show what a personal bundle says is due: the adopted key and its end, open attempts, the history and the restore check, and write nothing",
+	usage: "show what a personal or a company's bundle says is due: the keys and their ends, open attempts and the history, and write nothing",
 	run:   runStatus,
 
 	secrets: opensNothing,
@@ -44,10 +44,14 @@ type FindingRef struct {
 	Object string `json:"object,omitempty"`
 }
 
-// ReasonNotPersonal is the reason of a status of a bundle that is not personal.
+// ReasonNotPersonal is the reason of a status of a bundle that status does not judge: not personal, and not a
+// company's with a root on two root cards.
 const ReasonNotPersonal = "not-personal"
 
-// runStatus is status. A usage error is first and reads nothing. A bundle that is not personal is refused (exit code 3, not-personal):
+// notJudgedMessage is the line of that refusal.
+const notJudgedMessage = "status judges a personal bundle, and a company's bundle whose root is made on two root cards; this bundle is neither: check history checks the records of any bundle"
+
+// runStatus is status. A usage error is first and reads nothing. A bundle that status does not judge is refused (exit code 3, not-personal):
 // no partial status is given, because none of the warnings of another bundle is built and an exit code 0 would be a false comfort.
 func runStatus(ctx context.Context, c *Call) (*Result, error) {
 	if len(c.Args) > 0 {
@@ -72,8 +76,7 @@ func runStatus(ctx context.Context, c *Call) (*Result, error) {
 	}()
 	r, err := status.Run(ctx, fsys, c.Env.Now())
 	if errors.Is(err, status.ErrNotPersonal) {
-		return &Result{ExitCode: ExitRefused, Reasons: []string{ReasonNotPersonal},
-			Message: "status is built for a personal bundle only; check history checks the records of any bundle"}, nil
+		return &Result{ExitCode: ExitRefused, Reasons: []string{ReasonNotPersonal}, Message: notJudgedMessage}, nil
 	}
 	if err != nil {
 		return nil, err
@@ -107,6 +110,9 @@ func statusResult(r *status.Result) *Result {
 	}
 	if len(r.MainKeys) > 0 {
 		mainKeyRefs(r, res)
+	}
+	if r.Company != nil {
+		res.Roots = companyRoots(r.Company)
 	}
 	for _, i := range r.Info {
 		res.Warnings = append(res.Warnings, i.Code)
@@ -194,6 +200,7 @@ func writeLost(b *strings.Builder, cards []status.Lost) {
 // that came from the bundle is escaped; the rest is fixed.
 func statusText(r *status.Result) string {
 	var b strings.Builder
+	writeCompany(&b, r.Company)
 	if k := r.Key; k != nil {
 		if len(r.MainKeys) > 0 {
 			writeMainKeys(&b, r.MainKeys, k.Test)
@@ -247,12 +254,15 @@ func statusText(r *status.Result) string {
 			if c.Birth {
 				words = closedBirthSetWords(c.Set)
 			}
+			if r.Company != nil {
+				words = closedCompanySetWords(c.Set)
+			}
 			fmt.Fprintf(&b, "closed attempt: %s, %s, reason: %s\n", jsonset.Escape(c.Ceremony), words, jsonset.Escape(cutReason(c.Reason)))
 			continue
 		}
 		fmt.Fprintf(&b, "closed attempt: %s, reason: %s\n", jsonset.Escape(c.Ceremony), jsonset.Escape(cutReason(c.Reason)))
 	}
-	if slices.ContainsFunc(r.Closed, func(c status.Closed) bool { return c.Due }) {
+	if r.Company == nil && slices.ContainsFunc(r.Closed, func(c status.Closed) bool { return c.Due }) {
 		b.WriteString(closedBirthDue + "\n")
 	}
 	for i, w := range r.Waiting {
@@ -284,11 +294,18 @@ func statusText(r *status.Result) string {
 	writeDue(&b, r)
 	renews := slices.ContainsFunc(r.Info, func(i status.Info) bool { return i.Code == status.InfoRenewalDue })
 	if len(r.Findings) == 0 && dueNothing(r.Due) && !renews && !slices.ContainsFunc(r.Cards, func(c status.CardKey) bool { return c.Waits }) &&
-		!slices.ContainsFunc(r.Lost, func(l status.Lost) bool { return l.HoldsKey || len(l.Delegations) > 0 }) {
+		!slices.ContainsFunc(r.Lost, func(l status.Lost) bool { return l.HoldsKey || len(l.Delegations) > 0 }) && (r.Company == nil || r.Company.State.Made) {
 		b.WriteString(nothingDueLine + "\n")
 	}
 	for _, f := range r.Findings {
-		fmt.Fprintf(&b, "%s: %s %s: %s\n", f.Level, f.Kind, f.Name, findingWords(f))
+		words := ""
+		if r.Company != nil {
+			words = companyFindingWords(f, r.Company)
+		}
+		if words == "" {
+			words = findingWords(f)
+		}
+		fmt.Fprintf(&b, "%s: %s %s: %s\n", f.Level, f.Kind, f.Name, words)
 	}
 	if len(r.Info) > 0 {
 		b.WriteString("information:\n")
@@ -299,15 +316,20 @@ func statusText(r *status.Result) string {
 	return b.String()
 }
 
+// daysWords says the days of a finding with a date.
+func daysWords(f status.Finding) string {
+	switch {
+	case f.DaysLeft == nil:
+		return ""
+	case *f.DaysLeft < 0:
+		return fmt.Sprintf(", %d days ago", -*f.DaysLeft)
+	}
+	return fmt.Sprintf(", %d days left", *f.DaysLeft)
+}
+
 // findingWords says a finding in fixed words, with its date.
 func findingWords(f status.Finding) string {
-	days := ""
-	if f.DaysLeft != nil {
-		days = fmt.Sprintf(", %d days left", *f.DaysLeft)
-		if *f.DaysLeft < 0 {
-			days = fmt.Sprintf(", %d days ago", -*f.DaysLeft)
-		}
-	}
+	days := daysWords(f)
 	if w := publishedWords(f, days); f.Published && w != "" {
 		return w
 	}
@@ -422,6 +444,9 @@ func renewalWords(f status.Finding, days string) string {
 func infoWords(i status.Info) string {
 	switch i.Code {
 	case status.InfoRenewalDue:
+		if i.From != "" {
+			return "a renewal is due from " + i.From + ": the first to end is " + jsonset.Escape(i.Object) + ", on " + i.At + "; run ritueel apply --plan-only to see what it takes"
+		}
 		return "a renewal is due: the first to end is " + jsonset.EscapeExact(i.Object) + " on " + i.At + "; run ritueel apply with the root card of the published key (ritueel apply --plan-only shows what it takes)"
 	case status.InfoRenewalNotJudged:
 		return "the wanted files could not be judged, so status warns of every subkey of the published key; ritueel apply --plan-only says why"
@@ -438,6 +463,9 @@ func infoWords(i status.Info) string {
 			return "check history has 1 notice: run it to see it"
 		}
 		return fmt.Sprintf("check history has %d notices: run it to see them", i.Count)
+	}
+	if w := companyInfoWords(i); w != "" {
+		return w
 	}
 	return i.Code
 }

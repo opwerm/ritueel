@@ -64,10 +64,36 @@ func cardOfTheYear(used map[string]int) string {
 	return year
 }
 
-// companyKeyNow is what the newest set holds of one key, and the ends that its renewal would move.
+// companyKeyNow is what the newest set holds of one key, and the ends that its renewal would move. signed is when its
+// root list was signed.
 type companyKeyNow struct {
-	pin, fingerprint    string
-	cert, primary, list time.Time
+	pin, fingerprint            string
+	cert, primary, list, signed time.Time
+}
+
+// companyRenewalDue says whether apply renews at the time at what first ends at first.
+func companyRenewalDue(first, at time.Time) bool {
+	return !first.After(mustMonths(at, renewalDueMonths))
+}
+
+// newestCompanySet reads the newest completed trust set of a company whose root is made, for its renewal and for
+// status. made is the plan of the birth and st the state of the history.
+func newestCompanySet(fsys fsx.FS, made *files.CompanyBirthPlan, st *history.State) (*dueCompanyRenewal, error) {
+	if st.NewestListed == nil {
+		return nil, fmt.Errorf("the root of this company is made, and no ceremony record lists a trust set: run ritueel check history; nothing was written")
+	}
+	r := &dueCompanyRenewal{name: made.Name, address: made.ReleaseAddress, test: made.Test,
+		setDir: trustDir + "/" + st.NewestListed.Name, earlier: st.Lists, dead: st.DeadNumbers}
+	for _, f := range []struct {
+		name string
+		to   *[]byte
+	}{{trustset.RootListFile, &r.list}, {trustset.CABundleFile, &r.caBundle}, {trustset.KeyringFile, &r.keyring}} {
+		var err error
+		if *f.to, err = fsx.ReadFile(fsys, r.setDir+"/"+f.name); err != nil {
+			return nil, fmt.Errorf("%s/%s cannot be read, and nothing was written: %w", jsonset.EscapeExact(r.setDir), f.name, err)
+		}
+	}
+	return r, nil
 }
 
 func readCompanyKey(r *dueCompanyRenewal, label string) (companyKeyNow, error) {
@@ -85,7 +111,7 @@ func readCompanyKey(r *dueCompanyRenewal, label string) (companyKeyNow, error) {
 		return k, err
 	}
 	k.pin, k.fingerprint = old.list.Roots[old.at].X509SPKISHA256, old.list.Roots[old.at].OpenPGPFingerprint
-	k.cert, k.list = c.NotAfter, old.list.ExpiresAt
+	k.cert, k.list, k.signed = c.NotAfter, old.list.ExpiresAt, old.list.SignedAt
 	return k, nil
 }
 
@@ -112,19 +138,11 @@ func findCompanyRenewal(in FindInput, s *wanted.Settings, rf rootFiles, cardFile
 	if err != nil {
 		return nil, err
 	}
-	if st.NewestListed == nil {
-		return nil, fmt.Errorf("the root of this company is made, and no ceremony record lists a trust set: run ritueel check history; nothing was written")
+	r, err := newestCompanySet(fsys, made, st)
+	if err != nil {
+		return nil, err
 	}
-	r := &dueCompanyRenewal{name: made.Name, address: made.ReleaseAddress, test: made.Test, minFirmware: s.Policy.MinFirmware,
-		setDir: trustDir + "/" + st.NewestListed.Name, earlier: st.Lists, dead: st.DeadNumbers, at: at}
-	for _, f := range []struct {
-		name string
-		to   *[]byte
-	}{{trustset.RootListFile, &r.list}, {trustset.CABundleFile, &r.caBundle}, {trustset.KeyringFile, &r.keyring}} {
-		if *f.to, err = fsx.ReadFile(fsys, r.setDir+"/"+f.name); err != nil {
-			return nil, fmt.Errorf("%s/%s cannot be read, and nothing was written: %w", jsonset.EscapeExact(r.setDir), f.name, err)
-		}
-	}
+	r.minFirmware, r.at = s.Policy.MinFirmware, at
 	key := func(label string) (files.CompanyKeyPlan, bool) {
 		i := slices.IndexFunc(made.Keys, func(k files.CompanyKeyPlan) bool { return k.Label == label })
 		if i < 0 {
@@ -143,7 +161,7 @@ func findCompanyRenewal(in FindInput, s *wanted.Settings, rf rootFiles, cardFile
 		return nil, err
 	}
 	r.first, r.firstWhat = firstEnd(ends.cert, ends.primary, ends.list, year.Card)
-	due := !r.first.After(mustMonths(at, renewalDueMonths))
+	due := companyRenewalDue(r.first, at)
 
 	if !sameCompany(fsys, made, s, rf.roots[0].Test, cardFiles) {
 		msg := "the root of this company is made, in the ceremony history/" + jsonset.EscapeExact(past.madeIn) +

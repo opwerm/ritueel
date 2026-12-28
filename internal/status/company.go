@@ -1,0 +1,168 @@
+package status
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"slices"
+	"time"
+
+	"ritueel.id/ritueel/internal/ceremony"
+	"ritueel.id/ritueel/internal/fsx"
+	"ritueel.id/ritueel/internal/history"
+	"ritueel.id/ritueel/internal/jsonset"
+	"ritueel.id/ritueel/internal/wanted"
+)
+
+// This file judges a company's bundle whose root ritueel made on two root cards (record 0007, rule 18): the end of the
+// root list and of the certificate and OpenPGP primary of each root key. It reads the bundle only. What the newest
+// trust set holds, the card of the year and the day from which apply renews are what [ceremony.ReadCompanyState] says,
+// which reads them as apply does: status has no second rule.
+
+// KindRootList is the kind of a finding of the root list of a company.
+const KindRootList = "root-list"
+
+// The names of the findings of a company's root. Those of a certificate and of a primary have the kind root, the label
+// of their key in [Finding.Key] and "roots/<label>" in [Finding.Object].
+const (
+	NameRootListEnds         = "root-list-ends"
+	NameRootListEnded        = "root-list-ended"
+	NameRootCertificateEnds  = "root-certificate-ends"
+	NameRootCertificateEnded = "root-certificate-ended"
+	NameRootPrimaryEnds      = "root-primary-ends"
+	NameRootPrimaryEnded     = "root-primary-ended"
+	// NameClockBeforeCeremony is a clock that stands before the root list of the bundle was signed.
+	NameClockBeforeCeremony = "clock-before-ceremony"
+)
+
+// The codes of the information of a company's root that is not made.
+const (
+	// InfoCompanyRootNotMade: apply plans the birth, or an open attempt of it stands.
+	InfoCompanyRootNotMade = "company-root-not-made"
+	// InfoCompanyCardSecrets: the birth waits for the secrets of the root cards.
+	InfoCompanyCardSecrets = "company-card-secrets-needed"
+	// InfoCompanyNotJudged: the wanted files do not let apply plan the birth now.
+	InfoCompanyNotJudged = "company-root-not-judged"
+	// InfoCompanyHalfBorn: closed births may have left keys on the root cards. Count is the slots.
+	InfoCompanyHalfBorn = "half-born-keys"
+)
+
+// Company is what the bundle says of a company's root. State.Made is false before the birth.
+type Company struct {
+	State *ceremony.CompanyState
+	// Open is true while an attempt is open, so that apply plans nothing.
+	Open bool
+}
+
+// judgeCompany judges a company's bundle whose root is on two root cards, made or asked for. It returns nil and no
+// error for every other bundle, and for one whose history does not hold: that is told first, for every bundle.
+func judgeCompany(ctx context.Context, fsys fsx.FS, now time.Time) (*Result, error) {
+	settings, err := wanted.LoadSettings(fsys)
+	if err != nil {
+		// The records of a root that is made say what is judged, also when ritueel.yaml cannot be read.
+		settings = nil
+	} else if settings.Personal {
+		return nil, nil
+	}
+	insp, err := history.Inspect(ctx, fsys)
+	if err != nil {
+		return nil, err
+	}
+	if insp.Report == nil || !insp.Report.Clean() || insp.State == nil {
+		return nil, nil
+	}
+	state, err := ceremony.ReadCompanyState(fsys, insp.State, now)
+	onCards := settings != nil && len(settings.RootKeys()) > 0
+	// Without a ritueel.yaml that asks for keys on root cards, a fault here is left to the other readers.
+	if err != nil && onCards && !errors.Is(err, ceremony.ErrNotFirst) {
+		return nil, err
+	}
+	made := err == nil && state.Made
+	// A bundle with no such root, made or asked for, is judged as before: its open attempts are told, and one that
+	// holds a root list is refused.
+	if !made && (err != nil || !onCards) {
+		return nil, nil
+	}
+	hs := insp.State
+	res := &Result{History: historyOf(hs.Records, hs.End), Company: &Company{State: state, Open: len(hs.Unfinished) > 0}}
+	for _, c := range state.Closed {
+		res.Closed = append(res.Closed, Closed{Ceremony: c.Ceremony, Reason: c.Reason, Set: c.Set})
+	}
+	names := slices.Clone(hs.Unfinished)
+	slices.Sort(names)
+	for _, n := range names {
+		res.add(Critical, KindAttempt, jsonset.Escape(n), nil, time.Time{})
+	}
+	if made {
+		err = res.judgeCompanyEnds(state, now)
+	} else {
+		err = res.judgeUnborn(ctx, fsys, state, now)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if n := len(insp.Report.Notices()); n > 0 {
+		res.Info = append(res.Info, Info{Code: InfoHistoryNotices, Count: n})
+	}
+	slices.SortStableFunc(res.Findings, func(a, b Finding) int { return cmp.Compare(b.Level.rank(), a.Level.rank()) })
+	return res, nil
+}
+
+// judgeCompanyEnds adds the findings of the ends of a root that is made, and the information of a renewal that is due.
+func (r *Result) judgeCompanyEnds(c *ceremony.CompanyState, now time.Time) error {
+	if now.Before(c.SignedAt.Add(-ClockSkewTolerance)) {
+		r.add(Critical, KindRoot, NameClockBeforeCeremony, nil, time.Time{})
+		return nil
+	}
+	r.addEnd(KindRootList, NameRootListEnds, NameRootListEnded, "root-list", "", c.ListEnd, now)
+	if n := len(r.Findings); n > 0 && r.Findings[n-1].Kind == KindRootList {
+		r.Findings[n-1].Published = false
+	}
+	for _, k := range c.Keys {
+		for _, e := range []struct {
+			names endNames
+			end   time.Time
+		}{
+			{endNames{ended: NameRootCertificateEnded, ends: NameRootCertificateEnds}, k.CertificateEnd},
+			{endNames{ended: NameRootPrimaryEnded, ends: NameRootPrimaryEnds}, k.PrimaryEnd},
+		} {
+			n := len(r.Findings)
+			if err := r.judgeEnd(e.names, e.end, true, now, true); err != nil {
+				return err
+			}
+			if len(r.Findings) > n {
+				r.Findings[n].Key = jsonset.EscapeExact(k.Label)
+				r.Findings[n].Object = "roots/" + jsonset.EscapeExact(k.Label)
+			}
+		}
+	}
+	if c.Due && !r.Company.Open {
+		r.Info = append(r.Info, Info{Code: InfoRenewalDue, Object: c.FirstWhat, At: c.First.UTC().Format(time.RFC3339),
+			From: c.RenewalFrom.UTC().Format(time.RFC3339)})
+	}
+	return nil
+}
+
+// judgeUnborn says what stands before the birth: what apply would do now, and the keys that closed births may have
+// left. It makes no finding of its own.
+func (r *Result) judgeUnborn(ctx context.Context, fsys fsx.FS, c *ceremony.CompanyState, now time.Time) error {
+	code := InfoCompanyRootNotMade
+	if !r.Company.Open {
+		found, err := ceremony.Find(ctx, ceremony.FindInput{FS: fsys, Now: func() time.Time { return now }})
+		switch {
+		case err != nil && ctx.Err() != nil:
+			return err
+		case err != nil:
+			code = InfoCompanyNotJudged
+		case len(found.CardSecretsAsks()) > 0:
+			code = InfoCompanyCardSecrets
+		case !found.BearsCompanyBirth():
+			code = InfoCompanyNotJudged
+		}
+	}
+	r.Info = append(r.Info, Info{Code: code})
+	if c.HalfBorn > 0 {
+		r.Info = append(r.Info, Info{Code: InfoCompanyHalfBorn, Count: c.HalfBorn})
+	}
+	return nil
+}
