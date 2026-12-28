@@ -45,7 +45,7 @@ func ReadCertification(pkt []byte, issuer, target *ForeignKey, userID string) (c
 	if err != nil {
 		return nil, fail(ErrCertification, "%v", err)
 	}
-	return checkCertificationOfOther(pkt, &iss, &tgt, userID)
+	return checkCertificationOfOther(pkt, &iss, &tgt, userID, time.Time{})
 }
 
 // ReadCertificationFile reads a file that [CertificationFile] writes: the public key packet of target, then for one
@@ -130,7 +130,7 @@ func readCertificationFile(file []byte, issuer, target *ForeignKey, stored bool)
 			if tag != tagSignature {
 				return nil, fail(ErrCertification, "a packet is not a certification")
 			}
-			c, err := checkCertificationOfOther(raw, &iss, &tgt, string(text))
+			c, err := checkCertificationOfOther(raw, &iss, &tgt, string(text), time.Time{})
 			if err != nil {
 				return nil, err
 			}
@@ -186,7 +186,8 @@ func newestSelfCertification(cert, text []byte) []byte {
 }
 
 // checkCertificationOfOther is the one check of a certification of another key, for [Certify] and for the readers.
-func checkCertificationOfOther(pkt []byte, iss, tgt *certParty, userID string) (*Certification, error) {
+// issuerEnd is zero for a reader, and the end that the issuer gets in the ceremony that signs, when it gets one.
+func checkCertificationOfOther(pkt []byte, iss, tgt *certParty, userID string, issuerEnd time.Time) (*Certification, error) {
 	tag, body, rest, err := splitPacket(pkt)
 	if err != nil || tag != tagSignature || len(rest) != 0 {
 		return nil, fail(ErrCertification, "the bytes are not one signature packet")
@@ -218,7 +219,7 @@ func checkCertificationOfOther(pkt []byte, iss, tgt *certParty, userID string) (
 		!bytes.Equal(a.fields[6:], encodeArea(a.hashed)) {
 		return nil, fail(ErrCertification, "a subpacket has not the shortest form of its length")
 	}
-	if err := checkCertificationTime(iss, tgt, created, time.Time{}); err != nil {
+	if err := checkCertificationTime(iss, tgt, created, issuerEnd); err != nil {
 		return nil, fail(ErrCertification, "%v", err)
 	}
 	if end, err := certificationEnd(created); err != nil || !end.Equal(expires) {
