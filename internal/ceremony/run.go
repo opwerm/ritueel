@@ -105,6 +105,8 @@ type RunIn struct {
 	RootSign RootSignIn
 	// Company is for the plan of the birth of a company's root on root cards. With no prompts the run is refused as not built.
 	Company CompanyRunIn
+	// CompanyRenewal is for the plan of the renewal of a company's root, and is required then.
+	CompanyRenewal CompanyRenewalRunIn
 	// RevokeCard names a lost day-to-day card. With it the run takes no Plan and no Wanted: it judges the revocation
 	// of the card, makes its plan and confirms it, and signs. Passphrases and KeyDir are for the adopted key, RootSign
 	// for the published one.
@@ -310,6 +312,8 @@ func Run(ctx context.Context, in RunIn) (*Done, error) {
 			return r.runCompany()
 		}
 		return nil, RefuseCompanyBirth(ctx, in.Writer.FS, in.Env, in.Plan)
+	case kindCompanyRenewal:
+		return r.runCompanyRenewal()
 	case kindAdoption:
 		return r.runAdoption()
 	case kindChange:
@@ -380,6 +384,8 @@ func (p *PlanOut) kind() planKind {
 		return kindMainKeys
 	case p.BearsCompanyBirth():
 		return kindCompany
+	case p.RenewsCompany():
+		return kindCompanyRenewal
 	}
 	return kindFirstApply
 }
@@ -407,6 +413,8 @@ const (
 	kindMainKeys
 	// kindCompany is the birth of a company's root on root cards.
 	kindCompany
+	// kindCompanyRenewal is the yearly renewal of a company's root on one root card.
+	kindCompanyRenewal
 )
 
 // beginAs is begin for the plan of an adoption (adopt is true) or for any other plan: the plan of the other
@@ -439,7 +447,7 @@ func (r *run) beginKind(kind planKind) error {
 	// nor has a birth that the adopted key does not certify, because it is revoked
 	noAdopted := kind == kindMainKeys && in.Plan.MainKeyBirth.Adopted == nil
 	// the birth of a company's root writes no key file; its folder outside the bundle is judged against BundleDir
-	if in.KeyDir == "" && !onCard && !noAdopted && kind != kindCompany {
+	if in.KeyDir == "" && !onCard && !noAdopted && kind != kindCompany && kind != kindCompanyRenewal {
 		return &UsageError{Msg: "apply needs --key-dir DIR, the folder for the key files, which must exist outside the bundle"}
 	}
 	if in.BundleDir == "" && !onCard {

@@ -275,7 +275,7 @@ With recovery keys, the run makes the ML-KEM half of each pair before the attemp
 
 ## A renewal
 
-A renewal signs what stands again, over the same key, with a later end ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rules 18 and 19). For a person's published key on a root card, `apply` finds a due renewal ([what is due](#what-a-renewal-is-due)), plans it and [runs it](#the-run-of-a-renewal), and `check history` judges it ([what it holds](#what-check-history-holds-of-a-renewal)). **A renewal of a company's root is judged and not run**: `check history` judges its record ([what it holds](#what-check-history-holds-of-a-companys-renewal)), and no command plans, runs or closes one yet.
+A renewal signs what stands again, over the same key, with a later end ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rules 18 and 19). For a person's published key on a root card, `apply` finds a due renewal ([what is due](#what-a-renewal-is-due)), plans it and [runs it](#the-run-of-a-renewal), and `check history` judges it ([what it holds](#what-check-history-holds-of-a-renewal)). For a company's root, `apply` does the same ([the renewal of a company's root](#the-renewal-of-a-companys-root)), and `check history` judges it ([what it holds](#what-check-history-holds-of-a-companys-renewal)).
 
 A renewal has one change word, `renew`, in `applies` and in `applied`, and no other change. Each object stands once, and is one of these:
 
@@ -325,6 +325,18 @@ A completed renewal of a person's bundle is held to its plan and to the trust se
 
 A closed renewal made no key. A trust set that it wrote is not trust, and its number is not used again. With no set, the number is free.
 
+### The renewal of a company's root
+
+**When it is due.** From 4 months before the first of three ends: of the certificate and of the OpenPGP primary of the card of the year, and of the root list. The root list ends 13 months after it was signed, so it is the yearly clock. An end that has passed is renewed the same way. The wanted files must still ask for what the birth made: another name, release address, test mark, label or card is refused. An unfinished birth comes first.
+
+**The card.** The card of the year signed longest ago; a birth counts for both cards, and a tie goes to the lower label. `apply --with CARD --reason TEXT` names the other card, for example when the card of the year is away. The reason is required then, is recorded as `root_reason`, and is refused for the card of the year. `--with` takes the name of a card file. The other root card is not needed: a card is opened by its serial number.
+
+**The plan** has `root` (both keys of the label, in the store `piv`), `root_reason` when `--with` names the other card, `last_record_sha256`, `trust_sequence`, `touches` 3, `signatures` and `renewal`. `renewal` has `previous_set`, three `items` (the certificate, the primary and the root list, each with its end before and after), `writes` (the four files of the next set), `certificate_serial`, `card`, `card_serial` and `row`. Each of the `signatures` has `n`, `kind`, `subject`, `key`, `not_before`, `not_after` and `tbs_sha256`, the SHA-256 of the exact bytes that the signature hashes.
+
+**The run** opens the card by its serial number, reads the two slots of its row and holds them to the newest trust set, asks for the PIN once and proves it before anything is written. It then writes the attempt and signs, each with one touch that it names before: the self-signature of the primary, the root certificate and the root list. It refuses to ask the card for bytes other than the plan's. It writes the next trust set, the transcript and the record, and makes no key. The last words say what to publish: `ca-bundle.pem`, `root-list.json`, `root-list.jws` and `keyring.gpg` of the new set, before the old list ends.
+
+A run that stops is not resumed. `ritueel close` closes its attempt, and `apply` then makes a new plan that asks for all three touches again. A set that the stopped run wrote is listed by the closing record: it is not trust, and its number is not used again.
+
 ### What `check history` holds of a company's renewal
 
 A renewal of a company's root is signed by one of its two root cards. It renews two objects, `roots/<label>` of that card and `root-list`, with three signatures: the self-signature of the OpenPGP primary, the root certificate and the root list. A completed one is held to its plan, to its journal of signatures and to the trust set before it in the chain of records:
@@ -332,7 +344,7 @@ A renewal of a company's root is signed by one of its two root cards. It renews 
 - The record applies what its plan applies, has the `root` (both keys of the label), the `root_reason` and the `trust_sequence` of the plan, and follows the record that the plan names. It has no `requests`. Its `signatures`, and the lines of `signatures.jsonl`, are the three of the plan, each once.
 - It lists the four files of one trust set, `root-list.json`, `root-list.jws`, `ca-bundle.pem` and `keyring.gpg`, and no other file. `previous_set` is the set before that one.
 - The number of the set and the `sequence` of its root list are the `trust_sequence`. The list holds the root keys of the list before it, adds none and drops none, and a host that holds that list takes it. It is signed by the renewing key alone, with the certificate that the key had before, at the `ceremony_time`.
-- The new certificate has the subject, the key, the signature algorithm and the extensions of the one before, so also its constraints, and another serial. It starts at the `ceremony_time` and ends 36 months later, after the one before.
+- The new certificate has the subject, the key, the signature algorithm and the extensions of the one before, so also its constraints, and another serial, the `certificate_serial` of the plan. It starts at the `ceremony_time` and ends 36 months later, after the one before.
 - The primary of that label gets one self-signature, made at the `ceremony_time`, and ends when the new certificate does. The keyring is otherwise byte for byte the one before, and so is the certificate of the other key.
 - The signatures of the files are those that the record names, and `items` of the plan give the ends before and after: of the certificate, of the primary and of the root list.
 - The card is the card of the year, the one that signed longest ago: a birth counts for both cards, and a tie goes to the lower label ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rule 16). A renewal by the other card has a `root_reason`.

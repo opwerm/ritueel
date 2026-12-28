@@ -53,6 +53,9 @@ type Env struct {
 	// sets its own; nil is the driver on the USB devices of the machine, which refuses a test binary.
 	CompanyBirthOpener CompanyBirthOpener
 	CompanyKeyOpener   CompanyKeyOpener
+	// CompanyRenewOpener opens the root card of a renewal of a company's root, for the key of one purpose. A test sets its own; nil is the
+	// driver on the USB devices of the machine, which refuses a test binary.
+	CompanyRenewOpener CompanyRenewOpener
 	// Term is the value of TERM. A company's birth shows its papers on the alternate screen, and an empty value has none.
 	Term string
 	// RootSignOpener opens the root card of the published key for the signatures of a later ceremony. A test sets its own; nil is the driver on

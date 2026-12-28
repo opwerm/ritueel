@@ -13,6 +13,7 @@ import (
 	"ritueel.id/ritueel/internal/history"
 	"ritueel.id/ritueel/internal/jsonset"
 	"ritueel.id/ritueel/internal/personalset"
+	"ritueel.id/ritueel/internal/trustset"
 )
 
 // What close does with the trust set that the stopped run of a change of the adopted key left. The set was written whole, or it stands under a temporary
@@ -58,6 +59,9 @@ func standingSet(fsys fsx.FS, st *history.State, f *closeFacts) (*closedSet, err
 	}
 	name := st.Unlisted[0].Name
 	dir := trustDir + "/" + name
+	if f.renewsCompany() {
+		return standingCompanySet(fsys, name, f)
+	}
 	if f.severalKeys() {
 		if len(f.signs) != len(f.plan.Signatures) || f.signsCut {
 			return nil, odd("the journal of signatures does not list every signature of the plan, and a run writes its trust set after them")
@@ -117,6 +121,47 @@ func standingSet(fsys fsx.FS, st *history.State, f *closeFacts) (*closedSet, err
 	return set, nil
 }
 
+// renewsCompany reports whether the stopped run was the renewal of a company's root.
+func (f *closeFacts) renewsCompany() bool {
+	return f.plan.Renewal != nil && f.plan.Renewal.CertificateSerial != ""
+}
+
+// standingCompanySet is [standingSet] for the renewal of a company's root: the one folder is listed when it holds the four files of a trust set of a
+// company and nothing else, and the journal shows every signature of the plan, which is written before the set.
+func standingCompanySet(fsys fsx.FS, name string, f *closeFacts) (*closedSet, error) {
+	shown := jsonset.EscapeExact(name)
+	odd := func(what string) error {
+		return refused(ReasonSetStands, "a trust set stands that no record lists, and close does not list it: %s; ritueel check history says what stands", what)
+	}
+	if len(f.signs) != len(f.plan.Signatures) || f.signsCut {
+		return nil, odd("the journal of signatures does not list every signature of the plan, and a run writes its trust set after them")
+	}
+	dir := trustDir + "/" + name
+	ents, err := fsx.ReadDir(fsys, dir)
+	if err != nil {
+		return nil, fmt.Errorf("the folder %s cannot be listed, and nothing was written: %w", jsonset.EscapeExact(dir), err)
+	}
+	want := append(trustset.FileNames(), trustset.KeyringFile)
+	slices.Sort(want)
+	var have []string
+	for _, e := range ents {
+		have = append(have, e.Name())
+	}
+	slices.Sort(have)
+	if !slices.Equal(have, want) {
+		return nil, odd("trust/" + shown + " is not the four files of a trust set of a company")
+	}
+	set := &closedSet{name: name}
+	for _, file := range want {
+		b, err := fsx.ReadFile(fsys, dir+"/"+file)
+		if err != nil {
+			return nil, fmt.Errorf("a file of the trust set %s cannot be read, and nothing was written: %w", jsonset.EscapeExact(dir), err)
+		}
+		set.files = append(set.files, files.FileRef{Path: dir + "/" + file, SHA256: files.Digest(b)})
+	}
+	return set, nil
+}
+
 // severalKeys reports whether the trust set of the stopped run is the set of a bundle with several keys: a key on a root
 // card signed, or a card is revoked, which only such a bundle does.
 func (f *closeFacts) severalKeys() bool { return f.underRoot() || f.plan.CardRevocation != nil }
@@ -133,6 +178,9 @@ func (f *closeFacts) changeWords() []string {
 		return nil
 	}
 	const keep = "it is not trust, no ceremony follows it, and its certificate is not to be imported into any OpenPGP program or published"
+	if f.renewsCompany() {
+		return f.companyRenewalCloseWords()
+	}
 	var lines []string
 	switch {
 	case f.set != nil:
@@ -161,6 +209,28 @@ func (f *closeFacts) changeWords() []string {
 		lines = append(lines, "the stopped run was a renewal: it made no key, and nothing on a card changed")
 	}
 	return append(lines, "the certificate of the newest completed ceremony stays the certificate of the key")
+}
+
+// companyRenewalCloseWords is [closeFacts.changeWords] for the renewal of a company's root.
+func (f *closeFacts) companyRenewalCloseWords() []string {
+	var lines []string
+	switch {
+	case f.set != nil:
+		lines = append(lines, fmt.Sprintf("the stopped run left the trust set trust/%s, and the closing record lists its files, so that its number is never used again: "+
+			"it is not trust, no ceremony follows it, and none of its files is to be published", jsonset.EscapeExact(f.set.name)))
+		for _, a := range f.set.files {
+			lines = append(lines, fmt.Sprintf("  %s, digest %s", jsonset.EscapeExact(a.Path), a.SHA256))
+		}
+	case f.trustTemp == standsYes:
+		lines = append(lines, "a temporary name stands in trust/, and every reader of the bundle skips it: what stands under it is named below, with its digests; "+
+			"it may hold signatures that the real key made: it is not to be published, and nothing is to be deleted by hand")
+	case f.trustTemp == standsUnknown:
+		lines = append(lines, "whether a temporary folder of the writer stands in trust/ was not established: if one does, every reader of the bundle skips it")
+	default:
+		lines = append(lines, "no trust set stands from the stopped run, so no file of the bundle holds a signature that the journal lists")
+	}
+	return append(lines, "the stopped run was a renewal: it made no key, and nothing on a card changed",
+		"the newest completed trust set stays the trust of the company")
 }
 
 // closeBirth is one birth of the plan of the stopped run of a change: the slot, the name of its request, whether the journal of births has a line for

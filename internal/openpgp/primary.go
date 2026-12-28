@@ -91,21 +91,66 @@ func ExtendPrimary(rnd io.Reader, p PrimaryParams) (selfSig []byte, err error) {
 	return sig, err
 }
 
+// PrimarySelfSignedBytes are the bytes that the self-signature of [ExtendPrimary] would hash: the public key, the user
+// ID and the signature's own hashed fields. The signer signs their SHA-384 digest. A plan names a self-signature by
+// these bytes before any key signs, and a run holds the digest that a card is asked for to them. p.Key is not used:
+// pub is the public half of the primary.
+func PrimarySelfSignedBytes(pub crypto.PublicKey, p PrimaryParams) ([]byte, error) {
+	p.Key = publicOnly{pub}
+	g, spec, _, err := selfSpec(nil, p)
+	if err != nil {
+		return nil, err
+	}
+	_, signed, _, err := signedBytes(signKey{algo: algoECDSA, ec: g.ec}, spec)
+	return signed, err
+}
+
+// publicOnly is a signer of a public key that signs nothing.
+type publicOnly struct{ pub crypto.PublicKey }
+
+func (k publicOnly) Public() crypto.PublicKey { return k.pub }
+
+func (publicOnly) Sign(io.Reader, []byte, crypto.SignerOpts) ([]byte, error) {
+	return nil, fail(ErrSignature, "a public key signs nothing")
+}
+
 // selfSign makes the self-signature packet of p and reads it back.
 func selfSign(rnd io.Reader, p PrimaryParams) (*signer, []byte, error) {
-	if err := checkUserID(p.UserID); err != nil {
+	g, spec, life, err := selfSpec(rnd, p)
+	if err != nil {
 		return nil, nil, err
+	}
+	body, err := g.sign(spec)
+	if err != nil {
+		return nil, nil, err
+	}
+	pkt := wrap(tagSignature, body)
+	cert, err := checkCertification(pkt, g.key, p.UserID, g.created)
+	if err != nil {
+		return nil, nil, fail(ErrSignature, "the self-signature does not read back as it was built: %v", err)
+	}
+	if !cert.created.Equal(p.CeremonyTime) || cert.life != life {
+		return nil, nil, fail(ErrSignature, "the self-signature does not read back as it was built")
+	}
+	return g, bytes.Clone(pkt), nil
+}
+
+// selfSpec is the self-signature of p that is to be made, its signer and the lifetime of the key that it says.
+func selfSpec(rnd io.Reader, p PrimaryParams) (*signer, sigSpec, uint32, error) {
+	bad := func(err error) (*signer, sigSpec, uint32, error) { return nil, sigSpec{}, 0, err }
+	if err := checkUserID(p.UserID); err != nil {
+		return bad(err)
 	}
 	g, err := newPrimarySigner(rnd, p)
 	if err != nil {
-		return nil, nil, err
+		return bad(err)
 	}
 	life, err := lifetime("the expiry of the key", g.created, p.ExpiresAt, p.CeremonyTime)
 	if err != nil {
-		return nil, nil, err
+		return bad(err)
 	}
 	uid := []byte(p.UserID)
-	body, err := g.sign(sigSpec{
+	return g, sigSpec{
 		sigType: sigPositiveCertification,
 		hashed: []subpacket{
 			{typ: spCreationTime, data: u32(unixU32(p.CeremonyTime))},
@@ -119,19 +164,7 @@ func selfSign(rnd io.Reader, p PrimaryParams) (*signer, []byte, error) {
 			{0xB4, byte(len(uid) >> 24), byte(len(uid) >> 16), byte(len(uid) >> 8), byte(len(uid))},
 			uid,
 		},
-	})
-	if err != nil {
-		return nil, nil, err
-	}
-	pkt := wrap(tagSignature, body)
-	cert, err := checkCertification(pkt, g.key, p.UserID, g.created)
-	if err != nil {
-		return nil, nil, fail(ErrSignature, "the self-signature does not read back as it was built: %v", err)
-	}
-	if !cert.created.Equal(p.CeremonyTime) || cert.life != life {
-		return nil, nil, fail(ErrSignature, "the self-signature does not read back as it was built")
-	}
-	return g, bytes.Clone(pkt), nil
+	}, life, nil
 }
 
 // maxCertificationBody is the most bytes of the body of one self-certification that is read. The

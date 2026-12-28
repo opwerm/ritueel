@@ -1,0 +1,393 @@
+package ceremony
+
+import (
+	"context"
+	"crypto/ecdsa"
+	"crypto/sha256"
+	"crypto/sha512"
+	"crypto/x509"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"math/big"
+	"slices"
+	"strings"
+	"time"
+
+	"ritueel.id/ritueel/internal/buildinfo"
+	"ritueel.id/ritueel/internal/canonjson"
+	"ritueel.id/ritueel/internal/ceremony/files"
+	"ritueel.id/ritueel/internal/fsx"
+	"ritueel.id/ritueel/internal/jsonset"
+	"ritueel.id/ritueel/internal/openpgp"
+	"ritueel.id/ritueel/internal/pki"
+	"ritueel.id/ritueel/internal/rootlist"
+	"ritueel.id/ritueel/internal/strictjson"
+	"ritueel.id/ritueel/internal/trustset"
+	"ritueel.id/ritueel/internal/wanted"
+)
+
+// This file is the plan of the yearly renewal of a company's root: its typed value, the making and the reading of it,
+// and the look at a saved one.
+
+// CompanyRenewalSignature is one signature of the plan of a renewal of a company's root: the digest tbs_sha256 is
+// SHA-256 of the exact bytes that the signature hashes, fixed before the card is asked.
+type CompanyRenewalSignature struct {
+	N       int64  `json:"n"`
+	Kind    string `json:"kind"`
+	Subject string `json:"subject"`
+	// Key is the pin of the X.509 key or the fingerprint of the OpenPGP primary that signs.
+	Key       string `json:"key"`
+	NotBefore string `json:"not_before"`
+	NotAfter  string `json:"not_after"`
+	TBSSHA256 string `json:"tbs_sha256"`
+}
+
+// companyRenewalDoc is the plan as a typed value: exactly the members that [MakeCompanyRenewalPlan] writes and
+// [ReadPlanOut] accepts.
+type companyRenewalDoc struct {
+	Version          int64                     `json:"version"`
+	Ceremony         string                    `json:"ceremony"`
+	Command          string                    `json:"command"`
+	MadeAt           string                    `json:"made_at"`
+	Ritueel          *buildinfo.Program        `json:"ritueel"`
+	CeremonyTime     string                    `json:"ceremony_time"`
+	Wanted           []files.FileRef           `json:"wanted"`
+	Applies          []Change                  `json:"applies"`
+	LastRecordSHA256 string                    `json:"last_record_sha256"`
+	Root             *files.PlanRoot           `json:"root"`
+	RootReason       string                    `json:"root_reason,omitempty"`
+	Renewal          *files.RenewalPlan        `json:"renewal"`
+	Signatures       []CompanyRenewalSignature `json:"signatures"`
+	Touches          int64                     `json:"touches"`
+	TrustSequence    int64                     `json:"trust_sequence"`
+}
+
+// RenewsCompany reports whether the plan is the renewal of a company's root.
+func (p *PlanOut) RenewsCompany() bool {
+	return p != nil && p.Plan != nil && p.Plan.Renewal != nil && p.Plan.Renewal.CertificateSerial != ""
+}
+
+// companyRenewalPlanned is a plan with the bytes that its three signatures hash, by kind, and what it was made from.
+type companyRenewalPlanned struct {
+	doc *companyRenewalDoc
+	// digests are SHA-384 of the bytes of each signature: what a card is asked to sign.
+	digests map[string][]byte
+	// due is what [Find] found, in the look at a saved or a made plan.
+	due *dueCompanyRenewal
+}
+
+// makeCompanyRenewal is the plan of the renewal that f found, at the ceremony time t and with this certificate serial.
+func makeCompanyRenewal(f *Found, t time.Time, program buildinfo.Program, serial *big.Int) (*companyRenewalPlanned, error) {
+	r := f.company.renewal
+	sequence := f.company.sequence
+	end, err := companyKeyEnd(t)
+	if err != nil {
+		return nil, err
+	}
+	old, err := readCompanyOld(CompanyRenewIn{Name: r.name, Address: r.address, Test: r.test, Label: r.label,
+		PreviousList: r.list, PreviousCABundle: r.caBundle, PreviousKeyring: r.keyring})
+	if err != nil {
+		return nil, fmt.Errorf("the newest trust set cannot be read for a renewal, and nothing was written: %w", err)
+	}
+	before, err := x509.ParseCertificate(old.certs[old.at])
+	if err != nil {
+		return nil, ownErr(err, "the certificate of %s does not parse", r.label)
+	}
+	pub, ok := before.PublicKey.(*ecdsa.PublicKey)
+	if !ok {
+		return nil, ownf("the certificate of %s does not hold an ECDSA key", r.label)
+	}
+	_, uid, err := companyKeyNames(r.name, r.address, r.label, r.test)
+	if err != nil {
+		return nil, ownErr(err, "the name, the label or the release address is refused")
+	}
+	if !end.After(r.certEnd) || !end.After(r.primaryEnd) {
+		return nil, refused(ReasonRenewalRefused, "a renewal at %s would not give the certificate and the primary of the card %s a later end: check the clock of this machine",
+			timeText(t), jsonset.EscapeExact(r.card))
+	}
+	primary := old.primaries[old.at]
+	self, err := openpgp.PrimarySelfSignedBytes(primary.PublicKey(), openpgp.PrimaryParams{CreationTime: primary.Created(), CeremonyTime: t, ExpiresAt: end, UserID: uid})
+	if err != nil {
+		return nil, refused(ReasonRenewalRefused, "the self-signature of the renewal cannot be planned: %s", errText(err))
+	}
+	tbs, err := pki.RootTBS(pki.RootParams{Name: r.name, Label: r.label, Test: r.test, CeremonyTime: t, Key: pub, Serial: serial})
+	if err != nil {
+		return nil, ownErr(err, "the root certificate of the renewal cannot be planned")
+	}
+	// the next list holds keys, not certificates, so it is the list of the run
+	roots := make([]trustset.Root, 0, len(old.list.Roots))
+	certs, primaries := map[string][]byte{}, map[string][]byte{}
+	for j, x := range old.list.Roots {
+		roots = append(roots, trustset.Root{Label: x.Label, X509SPKISHA256: x.X509SPKISHA256, OpenPGPFingerprint: x.OpenPGPFingerprint})
+		certs[x.Label], primaries[x.Label] = old.certs[j], slices.Concat(old.keys[j]...)
+	}
+	draft, err := trustset.NewDraft(trustset.Input{Sequence: sequence, LastRecordSHA256: f.State.End, SignedAt: t, Roots: roots,
+		Certificates: certs, OpenPGPCertificates: primaries, Previous: r.list, Earlier: r.earlier, DeadNumbers: r.dead})
+	if err != nil {
+		return nil, refused(ReasonRenewalRefused, "the next root list cannot be made from this history: %s", errText(err))
+	}
+	input, err := draft.SigningInput(before)
+	if err != nil {
+		return nil, ownErr(err, "the signing input of the root list cannot be made")
+	}
+	list, err := rootlist.ParseList(draft.ListJSON())
+	if err != nil {
+		return nil, ownErr(err, "the next root list cannot be read")
+	}
+
+	doc := &companyRenewalDoc{
+		Version:          files.FormatVersion,
+		Ceremony:         ceremonyName(t),
+		Command:          files.CommandApply,
+		MadeAt:           timeText(t),
+		Ritueel:          &program,
+		CeremonyTime:     timeText(t),
+		Wanted:           wantedRefs(f.Wanted),
+		Applies:          slices.Clone(f.Applies),
+		LastRecordSHA256: f.State.End,
+		Root: &files.PlanRoot{Label: r.label, Store: files.StorePIV, X509: r.pin, OpenPGP: r.fingerprint,
+			Test: r.test},
+		RootReason: r.reason,
+		Renewal: &files.RenewalPlan{PreviousSet: r.setDir, CertificateSerial: serial.Text(16), Card: r.card, CardSerial: r.serial, Row: r.row,
+			Items: []files.RenewalItem{
+				{Object: "roots/" + r.label, Key: r.pin, EndsBefore: timeText(r.certEnd), Ends: timeText(end)},
+				{Object: "roots/" + r.label, Key: r.fingerprint, EndsBefore: timeText(r.primaryEnd), Ends: timeText(end)},
+				{Object: files.RenewRootList, Key: r.pin, EndsBefore: timeText(r.listEnd), Ends: timeText(list.ExpiresAt)},
+			}},
+		TrustSequence: sequence,
+	}
+	for _, name := range append(trustset.FileNames(), trustset.KeyringFile) {
+		doc.Renewal.Writes = append(doc.Renewal.Writes, fmt.Sprintf("%s/%d-*/%s", trustDir, sequence, name))
+	}
+	out := &companyRenewalPlanned{doc: doc, digests: map[string][]byte{}}
+	signed := map[string][]byte{kindPrimarySelf: self, kindRootCertificate: tbs, kindRootList: input}
+	ends := map[string]string{kindPrimarySelf: timeText(end), kindRootCertificate: timeText(end), kindRootList: timeText(list.ExpiresAt)}
+	for _, s := range PlanCompanyRenewalSignatures(r.label, sequence) {
+		key := r.pin
+		if s.Kind == kindPrimarySelf {
+			key = r.fingerprint
+		}
+		subject := s.Label
+		if s.Kind == kindRootList {
+			subject = companyListSubject
+		}
+		sum := sha256.Sum256(signed[s.Kind])
+		doc.Signatures = append(doc.Signatures, CompanyRenewalSignature{N: int64(s.N), Kind: s.Kind, Subject: subject, Key: key,
+			NotBefore: timeText(t), NotAfter: ends[s.Kind], TBSSHA256: hex.EncodeToString(sum[:])})
+		long := sha512.Sum384(signed[s.Kind])
+		out.digests[s.Kind] = long[:]
+	}
+	doc.Touches = int64(len(doc.Signatures))
+	return out, nil
+}
+
+// MakeCompanyRenewalPlan builds the plan of the renewal of a company's root from a Found that [Find] made with one due.
+// It reads the clock once, draws the serial of the new certificate from Env.Rand, needs no key, opens no card and
+// writes nothing.
+func MakeCompanyRenewalPlan(f *Found, env Env) (*PlanOut, error) {
+	if !f.RenewsCompany() || f.State == nil {
+		return nil, errors.New("there is no renewal of a company's root due, so there is no plan")
+	}
+	t, err := env.now()
+	if err != nil {
+		return nil, err
+	}
+	program, err := env.program()
+	if err != nil {
+		return nil, fmt.Errorf("the digest of the program cannot be computed, so no plan is made: %w", err)
+	}
+	serial, err := pki.NewSerial(env.Rand)
+	if err != nil {
+		return nil, fmt.Errorf("a serial number for the root certificate cannot be drawn: %w", err)
+	}
+	p, err := makeCompanyRenewal(f, t, program, serial)
+	if err != nil {
+		return nil, err
+	}
+	b, err := canonjson.Marshal(p.doc)
+	if err != nil {
+		return nil, fmt.Errorf("the plan cannot be written: %w", err)
+	}
+	return ReadPlanOut(b)
+}
+
+// checkCompanyRenewalStale refuses a plan of a renewal that is not what the bundle asks for now: the plan is made again
+// at its own ceremony time, with its own serial and with the card and the reason that it names, and every byte of it
+// must be the same. It returns what the signatures of the plan hash.
+func checkCompanyRenewalStale(ctx context.Context, fsys fsx.FS, env Env, plan *PlanOut) (*companyRenewalPlanned, error) {
+	p, err := ReadPlanOut(plan.JSON)
+	if err != nil {
+		return nil, fmt.Errorf("the plan is refused by its reader, and nothing was written: %w", err)
+	}
+	stale := refused(ReasonPlanStale, "the plan renews the company's root as the bundle asked when it was made, and a wanted file, a trust set or the history has changed since")
+	if !p.RenewsCompany() {
+		return nil, stale
+	}
+	in := FindInput{FS: fsys, Now: env.Now}
+	if p.Plan.RootReason != "" {
+		in.With, in.Reason = p.Plan.Renewal.Card, p.Plan.RootReason
+	}
+	found, err := Find(ctx, in)
+	var usage *UsageError
+	if errors.As(err, &usage) {
+		return nil, stale
+	}
+	if err != nil {
+		return nil, err
+	}
+	serial, ok := new(big.Int).SetString(p.Plan.Renewal.CertificateSerial, 16)
+	if !found.RenewsCompany() || found.State == nil || !ok {
+		return nil, stale
+	}
+	again, err := makeCompanyRenewal(found, p.Time, p.Program, serial)
+	if err != nil {
+		return nil, err
+	}
+	b, err := canonjson.Marshal(again.doc)
+	if err != nil {
+		return nil, fmt.Errorf("the plan cannot be written again: %w", err)
+	}
+	if string(b) != string(p.JSON) {
+		return nil, stale
+	}
+	again.due = found.company.renewal
+	return again, nil
+}
+
+// readCompanyRenewalDoc is the reading of the plan by [ReadPlanOut]. files.ReadPlan judged the member renewal against
+// applies.
+func readCompanyRenewalDoc(own []byte) (*PlanOut, []byte, error) {
+	var doc companyRenewalDoc
+	if err := strictjson.Unmarshal(own, &doc, strictjson.Options{MaxBytes: strictjson.DefaultMaxBytes}); err != nil {
+		return nil, nil, fmt.Errorf("the plan is not the plan of a renewal of a company's root: it has a member that this version does not make, or a member of the wrong form: %w", err)
+	}
+	out, err := doc.check()
+	if err != nil {
+		return nil, nil, fmt.Errorf("the plan is not the plan of a renewal of a company's root: %w", err)
+	}
+	again, err := canonjson.Marshal(&doc)
+	if err != nil {
+		return nil, nil, fmt.Errorf("the plan cannot be written again: %w", err)
+	}
+	return out, again, nil
+}
+
+// check judges the typed plan against its shape and returns the PlanOut without the bytes and the digest.
+func (d *companyRenewalDoc) check() (*PlanOut, error) {
+	r := d.Renewal
+	switch {
+	case d.Version != files.FormatVersion || d.Command != files.CommandApply:
+		return nil, errors.New("version or command")
+	case d.Ritueel == nil || d.Root == nil || r == nil:
+		return nil, errors.New("a member is missing")
+	case d.MadeAt != d.CeremonyTime:
+		return nil, errors.New("made_at and ceremony_time are not one instant")
+	case !files.IsDigest(d.LastRecordSHA256):
+		return nil, errors.New("last_record_sha256 is not a SHA-256 digest")
+	case d.TrustSequence < 2:
+		return nil, errors.New("trust_sequence")
+	case !isRootLabel(d.Root.Label) || d.Root.Store != files.StorePIV || !files.IsDigest(d.Root.X509) || !isLowerHex(d.Root.OpenPGP, wanted.FingerprintLen) || d.Root.Copyable:
+		return nil, errors.New("root is not the two keys of a label on a card")
+	}
+	t, err := planTime(d.CeremonyTime)
+	if err != nil {
+		return nil, err
+	}
+	if d.Ceremony != ceremonyName(t) {
+		return nil, errors.New("ceremony is not the time of the ceremony and the command")
+	}
+	if err := checkProgram(*d.Ritueel); err != nil {
+		return nil, fmt.Errorf("ritueel: %w", err)
+	}
+	end, err := companyKeyEnd(t)
+	if err != nil {
+		return nil, errors.New("the new end is outside the years 1 to 9999")
+	}
+	want := PlanCompanyRenewalSignatures(d.Root.Label, d.TrustSequence)
+	if len(r.Items) != len(want) || len(d.Signatures) != len(want) || d.Touches != int64(len(want)) {
+		return nil, errors.New("a renewal has three items, three signatures and one touch for each")
+	}
+	for i, x := range []struct{ object, key, ends string }{
+		{"roots/" + d.Root.Label, d.Root.X509, timeText(end)},
+		{"roots/" + d.Root.Label, d.Root.OpenPGP, timeText(end)},
+		{files.RenewRootList, d.Root.X509, r.Items[2].Ends},
+	} {
+		if r.Items[i].Object != x.object || r.Items[i].Key != x.key || r.Items[i].Ends != x.ends {
+			return nil, fmt.Errorf("renewal.items[%d] is not the item of a renewal of this root", i+1)
+		}
+	}
+	for i, s := range d.Signatures {
+		key, subject, ends := d.Root.X509, d.Root.Label, timeText(end)
+		switch want[i].Kind {
+		case kindPrimarySelf:
+			key = d.Root.OpenPGP
+		case kindRootList:
+			subject, ends = companyListSubject, r.Items[2].Ends
+		}
+		if s.N != int64(i)+1 || s.Kind != want[i].Kind || s.Key != key || s.Subject != subject || s.NotBefore != timeText(t) || s.NotAfter != ends || !files.IsDigest(s.TBSSHA256) {
+			return nil, fmt.Errorf("signatures[%d] is not the signature of a renewal at its place", i+1)
+		}
+	}
+	set := fmt.Sprintf("%s/%d-*/", trustDir, d.TrustSequence)
+	var writes []string
+	for _, name := range append(trustset.FileNames(), trustset.KeyringFile) {
+		writes = append(writes, set+name)
+	}
+	if !slices.Equal(r.Writes, writes) {
+		return nil, errors.New("renewal.writes is not the four files of the next trust set")
+	}
+	rootName := ""
+	for i, w := range d.Wanted {
+		if i > 0 && w.Path <= d.Wanted[i-1].Path {
+			return nil, errors.New("wanted is not in the order of the paths")
+		}
+		if name, ok := strings.CutPrefix(w.Path, wanted.RootsDir+"/"); ok {
+			rootName = strings.TrimSuffix(name, ".yaml")
+		}
+	}
+	if wanted.ValidName(rootName) != nil {
+		return nil, errors.New("wanted holds no root file")
+	}
+	return &PlanOut{
+		Name:           d.Ceremony,
+		Time:           t,
+		Program:        *d.Ritueel,
+		Wanted:         slices.Clone(d.Wanted),
+		Applies:        slices.Clone(d.Applies),
+		CompanyRenewal: slices.Clone(d.Signatures),
+		Touches:        d.Touches,
+	}, nil
+}
+
+// companyRenewalWords are the words of the plan.
+func (p *PlanOut) companyRenewalWords() []string {
+	esc := jsonset.EscapeExact
+	r, root := p.Plan.Renewal, p.Plan.Root
+	test := ""
+	if root.Test {
+		test = ", TEST ONLY"
+	}
+	lines := []string{
+		fmt.Sprintf("ceremony %s, made at %s, by ritueel %s (%s)", esc(p.Name), timeText(p.Time), esc(p.Program.Version), esc(p.Program.OSArch)),
+		fmt.Sprintf("renews the company's root with the key %s%s, on the root card %s, serial %s, row %d", esc(root.Label), test, esc(r.Card), esc(r.CardSerial), r.Row),
+		"the other root card is not needed: leave it where it is kept",
+	}
+	if p.Plan.RootReason != "" {
+		lines = append(lines, "this card is not the card of the year; the reason, which is recorded: "+jsonset.Escape(p.Plan.RootReason))
+	}
+	what := []string{"the certificate of the root", "its OpenPGP primary", "the root list"}
+	for i, item := range r.Items {
+		lines = append(lines, fmt.Sprintf("new end of %s: %s, now %s", what[i%len(what)], esc(item.Ends), esc(item.EndsBefore)))
+	}
+	lines = append(lines, fmt.Sprintf("writes the trust set %s/%d-*/ and no other file beside the ceremony folder; no key is made and nothing on a card changes", trustDir, *p.Plan.TrustSequence),
+		"the other root is copied byte for byte from "+esc(r.PreviousSet),
+		fmt.Sprintf("signatures: %d, each with one touch, and the PIN of the card is asked once", len(p.CompanyRenewal)))
+	for _, s := range p.CompanyRenewal {
+		lines = append(lines, fmt.Sprintf("signature %d: %s of %s, signs the bytes with the digest %s", s.N, esc(s.Kind), esc(s.Subject), esc(s.TBSSHA256)))
+	}
+	for _, w := range p.Wanted {
+		lines = append(lines, fmt.Sprintf("wanted file %s, digest %s", esc(w.Path), esc(prefixOf(w.SHA256))))
+	}
+	return append(lines, "plan digest: "+esc(p.SHA256))
+}

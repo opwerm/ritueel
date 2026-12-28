@@ -33,6 +33,13 @@ type RenewalPlan struct {
 	Items []RenewalItem `json:"items"`
 	// Writes are the names of the files that a run writes beside the ceremony folder.
 	Writes []string `json:"writes"`
+	// The four that follow are in the plan of a renewal of a company's root and in no other, all four or none, and
+	// with the item root-list: the serial of the new certificate, the name of the card file and the serial number of the root card that
+	// signs, and the row of the bundle's keys on it.
+	CertificateSerial string `json:"certificate_serial,omitempty"`
+	Card              string `json:"card,omitempty"`
+	CardSerial        string `json:"card_serial,omitempty"`
+	Row               int64  `json:"row,omitempty"`
 }
 
 // RenewalItem is one signed thing: what it belongs to, the key that it is about, and its end before and after.
@@ -123,6 +130,21 @@ func (c checker) renewalPlan(data []byte, p *Plan) error {
 		return ok && len(m) == 2 && m["change"] == ChangeRenew && m["object"] == object
 	}) {
 		return bad("applies", "is not one change %s for each object of renewal.items, in their order", ChangeRenew)
+	}
+	// a person's renewal may renew a root list too, and has none of the four
+	if r.CertificateSerial != "" || r.Card != "" || r.CardSerial != "" || r.Row != 0 {
+		switch {
+		case !slices.Contains(objects, RenewRootList):
+			return bad("renewal", "has a member of the renewal of a company's root, and no item root-list")
+		case r.CertificateSerial == "" || len(r.CertificateSerial) > 40 || r.CertificateSerial[0] == '0' || strings.Trim(r.CertificateSerial, "0123456789abcdef") != "":
+			return bad("renewal.certificate_serial", "is not the serial of a certificate in lower-case hexadecimal digits")
+		case wanted.ValidName(r.Card) != nil:
+			return bad("renewal.card", "is not the name of a card file")
+		case r.CardSerial == "" || wanted.SerialKey(r.CardSerial) != r.CardSerial:
+			return bad("renewal.card_serial", "is not the serial number of a card")
+		case r.Row < 2 || r.Row > 6:
+			return bad("renewal.row", "is not a row of 2 to 6")
+		}
 	}
 	if len(r.Writes) == 0 {
 		return c.missing("renewal.writes")

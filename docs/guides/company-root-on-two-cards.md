@@ -14,7 +14,7 @@ Read the whole page before you start. A run that stops is not resumed.
 **Know this too.**
 
 - The root certifies nothing yet: issuing intermediates is not built.
-- The root list expires after 13 months, and a host that checks it then refuses it. Renewing it is not built. There is no command that revokes a company's root key, and `ritueel status` does not work on a company's bundle. Write the date down.
+- The root list expires after 13 months, and a host that checks it then refuses it. [Renew it each year](#renew-each-year), from 4 months before it ends. There is no command that revokes a company's root key, and `ritueel status` does not work on a company's bundle. Write the date down.
 - If a write is cut, for example when a USB stick is pulled or the power fails, the bundle can be left broken. This is not yet proven on a real stick ([the bundle](../reference/bundle.md)). Keep a copy of the bundle.
 
 ## What to have ready
@@ -121,6 +121,20 @@ The run publishes nothing.
 | Card PINs and sealed passphrases | written down, apart from the bundle and the cards | Without them a card cannot be used. |
 | The bundle | its git repository and a backup | It holds the certificates, the sealed files and the history. |
 
+## Renew each year
+
+*Tried with simulated cards only, not yet on a real one.*
+
+Once a year, from 4 months before the root list ends, sign the root again with one card. The keys stay, and no key is made.
+
+1. In the company bundle run `ritueel --dir DIR apply --plan-only`. Before the renewal is due, it says from which day it is, and which card signs then: the two cards take turns.
+2. Read the plan, then run `ritueel --dir DIR apply` at a terminal. Plug in the card that the plan names; leave the other one where it is kept. Type its PIN once and touch it three times, each time after the line that names the touch.
+3. Commit, and publish from the new `trust/` folder, before the old root list ends: `ca-bundle.pem`, `root-list.json`, `root-list.jws` and `keyring.gpg`. Hosts and users who trust the root need the new files.
+
+If the card of the year cannot be used, run `apply --with CARD --reason "<why>"`, where `CARD` is the name of the card file of the other card. The reason is recorded.
+
+If the run stops, close it with `ritueel --dir DIR close NAME --reason "<why>"` and run `apply` again. It asks for all three touches again. Publish nothing from the stopped run.
+
 ## When it stops
 
 A birth is never resumed. Do not publish anything from a run that stopped.
@@ -136,7 +150,7 @@ A wrong PIN, a wrong PUK or a wrong management key spends a try of the card. Che
 
 - **Its recovery key is gone with it.** The other key's recovery key stays.
 - **Its key is ended with its files.** Fetch the revocation file and the removal authorisation of that label from one of your two copies. If the files and the card or its PIN are both lost, that key cannot be revoked. Nor can it leave the root list without its own signature.
-- `ritueel` has **no command** for a company's revocation, replacement or yearly renewal yet. Read [A lost root card](lost-root-card.md) before you act.
+- `ritueel` has **no command** for a company's revocation or replacement yet. The [yearly renewal](#renew-each-year) goes on with the card that is left, with `--with` when the lost card is the card of the year. Read [A lost root card](lost-root-card.md) before you act.
 
 ## Sources
 
