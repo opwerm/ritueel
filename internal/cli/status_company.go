@@ -1,0 +1,137 @@
+package cli
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"ritueel.id/ritueel/internal/ceremony/files"
+	"ritueel.id/ritueel/internal/jsonset"
+	"ritueel.id/ritueel/internal/status"
+)
+
+// The words and members of status for a company's bundle. Every word that came from the bundle is escaped.
+
+// companyRoots is the member roots of a company's root that is made: its two keys.
+func companyRoots(c *status.Company) []RootRef {
+	var out []RootRef
+	for _, k := range c.State.Keys {
+		out = append(out, RootRef{Label: k.Label, Store: files.StorePIV, Test: c.State.Test, X509SPKISHA256: k.Pin,
+			OpenPGPFingerprint: k.Fingerprint, NotAfter: k.CertificateEnd.UTC().Format(time.RFC3339)})
+	}
+	return out
+}
+
+// signedIn says when a ceremony ran, by the time that starts the name of its folder.
+func signedIn(folder string) string {
+	name := "history/" + jsonset.EscapeExact(folder)
+	stamp, _, _ := strings.Cut(folder, "-")
+	at, err := time.Parse("20060102T150405Z", stamp)
+	if err != nil {
+		return "in the ceremony " + name
+	}
+	return "on " + at.Format(time.RFC3339) + ", in the ceremony " + name
+}
+
+// writeCompany writes the facts of a company's root that is made; before the birth the information lines say all.
+func writeCompany(b *strings.Builder, company *status.Company) {
+	if company == nil || !company.State.Made {
+		return
+	}
+	c := company.State
+	test := ""
+	if c.Test {
+		test = ", a TEST root (TEST ONLY): never rely on it and never publish it"
+	}
+	fmt.Fprintf(b, "company %s%s\n", jsonset.Escape(c.Name), test)
+	for _, k := range c.Keys {
+		fmt.Fprintf(b, "root key %s, on the card %s: X.509 pin %s, OpenPGP fingerprint %s\n",
+			jsonset.EscapeExact(k.Label), jsonset.EscapeExact(k.Card), k.Pin, k.Fingerprint)
+		fmt.Fprintf(b, "  certificate ends %s, OpenPGP primary ends %s\n", k.CertificateEnd.UTC().Format(time.RFC3339), k.PrimaryEnd.UTC().Format(time.RFC3339))
+		fmt.Fprintf(b, "  it signed last %s\n", signedIn(k.SignedIn))
+	}
+	fmt.Fprintf(b, "root list: sequence %d, trust set %s, ends %s\n", c.Sequence, jsonset.EscapeExact(c.SetDir), c.ListEnd.UTC().Format(time.RFC3339))
+	fmt.Fprintf(b, "card of the year: %s (key %s); the other card may sign with ritueel apply --with CARD --reason TEXT\n",
+		jsonset.EscapeExact(c.YearCard), jsonset.EscapeExact(c.Year))
+	if !c.Due {
+		fmt.Fprintf(b, "the next renewal is due from %s\n", c.RenewalFrom.UTC().Format(time.RFC3339))
+	}
+}
+
+// closedCompanySetWords are the words of the trust set of a stopped ceremony of a company's root.
+func closedCompanySetWords(set string) string {
+	return "files of a trust set that the closing record lists stand in trust/" + jsonset.EscapeExact(set) + " and are not in use: publish none of them"
+}
+
+// companyFindingWords says a finding of a company's bundle in fixed words, with the command that helps; "" for a finding
+// whose words are those of every bundle.
+func companyFindingWords(f status.Finding, company *status.Company) string {
+	if f.Kind == status.KindAttempt {
+		return "an attempt was started and no record settles it; it may mean a signature that was made and never recorded; close it with ritueel close " + f.Name
+	}
+	c := company.State
+	next := "ritueel apply --plan-only shows what the renewal takes"
+	if company.Open {
+		next = "close the open attempt first with ritueel close, then run ritueel apply"
+	}
+	on := f.ExpiresAt + daysWords(f)
+	switch f.Name {
+	case status.NameClockBeforeCeremony:
+		return "the clock of this machine is before the root list was signed, so no date can be judged; set the clock"
+	case status.NameRootListEnds:
+		return "the root list ends on " + on + ", and a host refuses it from then on; " + next
+	case status.NameRootListEnded:
+		return "the root list ended on " + on + ": a host refuses it until it has a new list; " + next
+	}
+	what, effect := "", ""
+	ended := false
+	switch f.Name {
+	case status.NameRootCertificateEnds:
+		what = "the certificate"
+	case status.NameRootCertificateEnded:
+		what, effect, ended = "the certificate", ": a host that checks its dates refuses what it certified", true
+	case status.NameRootPrimaryEnds:
+		what = "the OpenPGP primary"
+	case status.NameRootPrimaryEnded:
+		what, effect, ended = "the OpenPGP primary", ": an OpenPGP program treats the key as expired until it has the new one", true
+	default:
+		return ""
+	}
+	card := ""
+	for _, k := range c.Keys {
+		if jsonset.EscapeExact(k.Label) == f.Key {
+			card = k.Card
+		}
+	}
+	// apply renews what the card that signs holds, so the other card's ends wait for a renewal that it signs
+	switch {
+	case company.Open:
+	case f.Key != jsonset.EscapeExact(c.Year):
+		next = "a renewal renews it only when this card signs: ritueel apply --plan-only --with " + jsonset.EscapeExact(card) + " --reason TEXT"
+		if !c.Due {
+			next += ", from " + c.RenewalFrom.UTC().Format(time.RFC3339)
+		}
+	case !c.Due:
+		next = "ritueel apply --plan-only shows the renewal from " + c.RenewalFrom.UTC().Format(time.RFC3339)
+	}
+	verb := " ends on "
+	if ended {
+		verb = " ended on "
+	}
+	return what + " of the root key " + f.Key + " (card " + jsonset.EscapeExact(card) + ")" + verb + on + effect + "; " + next
+}
+
+// companyInfoWords says an information line of a company's bundle; "" for every other line.
+func companyInfoWords(i status.Info) string {
+	switch i.Code {
+	case status.InfoCompanyRootNotMade:
+		return "no root of this company is made yet; ritueel apply --plan-only shows the birth on the two root cards, and refuses while an attempt is open"
+	case status.InfoCompanyCardSecrets:
+		return "no root of this company is made yet: the birth waits for the secrets of the root cards; ritueel apply writes the requests and says what to do"
+	case status.InfoCompanyNotJudged:
+		return "no root of this company is made yet, and status does not judge why apply plans no birth now: ritueel apply --plan-only says it"
+	case status.InfoCompanyHalfBorn:
+		return fmt.Sprintf("stopped births may have left a key in %d slots of the root cards; ritueel apply says what it does with them", i.Count)
+	}
+	return ""
+}

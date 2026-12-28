@@ -14,7 +14,7 @@ Read the whole page before you start. A run that stops is not resumed.
 **Know this too.**
 
 - The root certifies nothing yet: issuing intermediates is not built.
-- The root list expires after 13 months, and a host that checks it then refuses it. [Renew it each year](#renew-each-year), from 4 months before it ends. There is no command that revokes a company's root key, and `ritueel status` does not work on a company's bundle. Write the date down.
+- The root list expires after 13 months, and a host that checks it then refuses it. [Renew it each year](#renew-each-year), from 4 months before it ends. There is no command that revokes a company's root key. `ritueel status` warns before the list ends, but only when you run it: write the date down too.
 - If a write is cut, for example when a USB stick is pulled or the power fails, the bundle can be left broken. This is not yet proven on a real stick ([the bundle](../reference/bundle.md)). Keep a copy of the bundle.
 
 ## What to have ready
@@ -97,7 +97,7 @@ Without recovery keys there are 21 touches in all. The run numbers each touch. A
 - `ritueel --dir DIR check history` has no finding.
 - `ritueel --dir DIR apply --plan-only` says `nothing to apply`.
 - The run printed the fingerprint, the pin and the certificate end of each key, and when the root list expires. Write them down.
-- `ritueel status` is for a personal bundle. Use `check history` here.
+- `ritueel --dir DIR status` shows both keys, the root list and the card of the year, with exit code 0.
 
 The run publishes nothing.
 
@@ -125,7 +125,7 @@ The run publishes nothing.
 
 *Tried with simulated cards only, not yet on a real one.*
 
-Once a year, from 4 months before the root list ends, sign the root again with one card. The keys stay, and no key is made.
+Once a year, from 4 months before the root list ends, sign the root again with one card. The keys stay, and no key is made. `ritueel --dir DIR status` says when this is due, and warns 60, 30 and 14 days before the list ends (exit codes 10, 11 and 12). It reads the bundle only, and needs no card.
 
 1. In the company bundle run `ritueel --dir DIR apply --plan-only`. Before the renewal is due, it says from which day it is, and which card signs then: the two cards take turns.
 2. Read the plan, then run `ritueel --dir DIR apply` at a terminal. Plug in the card that the plan names; leave the other one where it is kept. Type its PIN once and touch it three times, each time after the line that names the touch.

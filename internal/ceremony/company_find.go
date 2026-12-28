@@ -69,6 +69,8 @@ type companyPast struct {
 	// made is the plan of the completed birth, or nil. madeIn is its ceremony.
 	made   *files.CompanyBirthPlan
 	madeIn string
+	// closed are the ceremonies that a closing record settled, in the order of the chain.
+	closed []CompanyClosed
 	// used is, for each label, the place in the chain of records of the last completed ceremony that signed with its
 	// key: the birth counts for both (record 0007, rule 16).
 	used map[string]int
@@ -304,6 +306,11 @@ func readCompanyPast(fsys fsx.FS, st *history.State) (companyPast, error) {
 		if err != nil || rec.Closes == nil {
 			return past, fmt.Errorf("a closing record of the history cannot be read, and nothing was written: %w", err)
 		}
+		closed := CompanyClosed{Ceremony: rec.Closes.Ceremony, Reason: rec.Closes.Reason}
+		if sets := recordSets(rec); len(sets) > 0 {
+			closed.Set = sets[0]
+		}
+		past.closed = append(past.closed, closed)
 		dir := "history/" + rec.Closes.Ceremony + "/"
 		if b, err = read(dir+files.AttemptFile, rec.Closes.AttemptSHA256); err != nil {
 			return past, err

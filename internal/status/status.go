@@ -12,7 +12,8 @@
 //   - the restore check, counted from the reports of the bundle by the rule of [Judge]; a report is a file that anyone can write and
 //     proves nothing about a copy of the key by itself;
 //
-// A bundle that is not personal is not judged: [Judge] returns [ErrNotPersonal].
+// A company's bundle whose root is on two root cards is judged by [Run] (company.go). A bundle of neither kind that
+// holds a root list is not judged: [ErrNotPersonal].
 package status
 
 import (
@@ -162,8 +163,9 @@ type Info struct {
 	Count int
 	// Kinds are fixed words, for the information that names kinds of things.
 	Kinds []string
-	// Object and At are what ends first and its end, for a renewal that is due.
-	Object, At string
+	// Object and At are what ends first and its end, for a renewal that is due. From is the day from which it is due,
+	// for a company's root only.
+	Object, At, From string
 }
 
 // Key is what the verified state says of the adopted key.
@@ -211,6 +213,9 @@ type Restore struct {
 
 // Result is what a bundle says is due.
 type Result struct {
+	// Company is what the bundle says of a company's root, and nil for every other bundle. Key and what is of a
+	// personal key are then empty.
+	Company *Company
 	// Key is nil unless the state of the adopted key was verified.
 	Key *Key
 	// History is nil unless the history is clean.
@@ -266,6 +271,10 @@ type Input struct {
 // Run reads the bundle that fsys reads and judges it at the time now. It writes nothing. A fault of the run (a read that failed, a
 // limit, the context) is an error; so is a bundle that is not personal, which is [ErrNotPersonal].
 func Run(ctx context.Context, fsys fsx.FS, now time.Time) (*Result, error) {
+	// A company's bundle is judged first: the readers of a personal state do not read its records.
+	if res, err := judgeCompany(ctx, fsys, now.UTC()); res != nil || err != nil {
+		return res, err
+	}
 	st, err := personalstate.Read(ctx, fsys)
 	in := Input{State: st}
 	if err != nil && !errors.As(err, &in.Err) {

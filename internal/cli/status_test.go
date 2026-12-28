@@ -321,7 +321,7 @@ func TestStatusOfAPersonalBundleThroughTheCommand(t *testing.T) {
 		c := &rcCase{t: t, fx: fx, root: filepath.Dir(dir), bundle: dir, keys: keys}
 		res, obj := stJSON(t, c, adopted)
 		if res.code != ExitRefused || fmt.Sprint(obj["reasons"]) != "[not-personal]" || obj["outcome"] != "refused" ||
-			!strings.Contains(res.stderr, "status is built for a personal bundle only; check history checks the records of any bundle") {
+			!strings.Contains(res.stderr, "this bundle is neither: check history checks the records of any bundle") {
 			t.Errorf("(%d, %q) %v", int(res.code), res.stderr, obj)
 		}
 		if _, has := obj["findings"]; has {

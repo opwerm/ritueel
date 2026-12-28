@@ -200,8 +200,8 @@ func qwCloseAtEachStop(t *testing.T, stops []*qwStop, again string) {
 			status := qwCLI(t, qwCall{}, "--dir", bundle, "status")
 			qwSame(t, "status", before, w.list())
 			wantCritical := s.attempt
-			// status is built for a personal bundle, and refuses a bundle whose roots stand: it says so and judges nothing
-			statusRefused := status.code == cli.ExitRefused && strings.Contains(status.stderr, "status is built for a personal bundle only")
+			// status does not judge a root in software, and refuses a bundle whose roots stand: it says so and judges nothing
+			statusRefused := status.code == cli.ExitRefused && strings.Contains(status.stderr, "this bundle is neither")
 			if got := status.code == cli.ExitCritical && strings.Contains(status.stdout, "critical: attempt "+s.name+": "); got != wantCritical && !statusRefused {
 				t.Errorf("status of the stopped bundle: (%d) critical attempt line %v, attempt open %v\n%s", status.code, got, wantCritical, status.stdout)
 			}

@@ -378,8 +378,8 @@ func TestACompanyRootThroughTheCommandLives(t *testing.T) {
 			t.Errorf("%v after the birth: (%d, %q, %q)", args, int(h.code), h.stdout, h.stderr)
 		}
 	}
-	if h := k.do(nil, "status"); h.code != ExitRefused || !strings.Contains(h.stderr, "check history checks the records of any bundle") {
-		t.Errorf("status: (%d, %q)", int(h.code), h.stderr)
+	if h := k.do(nil, "status"); h.code != ExitOK || !strings.Contains(h.stdout, "card of the year: root-a") {
+		t.Errorf("status: (%d, %q, %q)", int(h.code), h.stdout, h.stderr)
 	}
 	if h, _ := k.atTerminal("apply", path, "--confirm", digest, "--revocation-dir", t.TempDir()); h.code != ExitRefused {
 		t.Errorf("the used plan: (%d, %q)", int(h.code), h.stderr)

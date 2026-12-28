@@ -154,7 +154,7 @@ func qvMisc(t *testing.T, fx *rcFixture) {
 	t.Run("a bundle that is not personal: the words and the reason, with no key and no findings", func(t *testing.T) {
 		c := qvNotPersonal(t, fx)
 		s := c.status(adopted)
-		if s.Code != 3 || s.Outcome != "refused" || strings.Join(s.Reasons, ",") != "not-personal" || s.text.stdout != "" || s.json.stderr != "ritueel: status is built for a personal bundle only; check history checks the records of any bundle\n" {
+		if s.Code != 3 || s.Outcome != "refused" || strings.Join(s.Reasons, ",") != "not-personal" || s.text.stdout != "" || s.json.stderr != "ritueel: status judges a personal bundle, and a company's bundle whose root is made on two root cards; this bundle is neither: check history checks the records of any bundle\n" {
 			t.Errorf("(%d) %v %q %q", s.Code, s.Reasons, s.text.stdout, s.json.stderr)
 		}
 	})
