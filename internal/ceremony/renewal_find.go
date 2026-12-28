@@ -95,6 +95,8 @@ type dueRenewal struct {
 	// due is true when something ended or ends within renewalDueMonths of the clock of Find, and at is that clock.
 	due bool
 	at  time.Time
+	// visit is set for the visit of the standby's card: label and the certificates above are then the standby's.
+	visit *standbyVisit
 }
 
 // RenewalDue reports whether a renewal is due.
@@ -217,6 +219,11 @@ func planRenewal(found *Found, fsys fsx.FS, chain []history.CeremonyInfo, pf per
 	})
 	if err := r.readStandby(fsys, key, p); err != nil {
 		return err
+	}
+	if s := liveStandby(key); s != nil && s.HasEnd {
+		if i := slices.IndexFunc(pf.cards, func(c *wanted.Card) bool { return c.SerialKey() == s.CardSerial }); i >= 0 {
+			found.standbyCard, found.standbyEnd = pf.cards[i].Name, s.End.UTC()
+		}
 	}
 	if err := r.readSet(fsys); err != nil {
 		return err

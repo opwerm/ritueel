@@ -70,7 +70,13 @@ func standingSet(fsys fsx.FS, st *history.State, f *closeFacts) (*closedSet, err
 		if k := f.plan.CardRevocation; k != nil {
 			published = k.Published // the adopted key may have signed, beside the published one
 		}
-		refs, err := rootCloseSet(fsys, dir, want, published, st.Chain)
+		var refs []files.FileRef
+		var err error
+		if standbyOnly(f.plan.Renewal, f.plan.Root) { // the key of the plan signed, and it is not the published one
+			refs, err = checkVisitSet(fsys, dir, want, f.plan.Renewal, published, st.Chain)
+		} else {
+			refs, err = rootCloseSet(fsys, dir, want, published, st.Chain)
+		}
 		if err != nil {
 			return nil, odd("trust/%s is not a whole trust set of the main keys: %s", jsonset.EscapeExact(name), causeText(err))
 		}
@@ -352,9 +358,13 @@ func (f *closeFacts) wayOn(way *closeWay) []string {
 	if f.underRoot() {
 		with = ""
 	}
+	apply := "ritueel apply"
+	if standbyOnly(f.plan.Renewal, f.plan.Root) {
+		apply += " --with " + jsonset.EscapeExact(cardFileName(f.plan.Wanted))
+	}
 	switch {
 	case way != nil && way.known && len(way.words) == 0:
-		return append(lines, "to try again, run ritueel apply again in this bundle"+with+": it makes a new plan; "+hands)
+		return append(lines, "to try again, run "+apply+" again in this bundle"+with+": it makes a new plan; "+hands)
 	case way != nil && way.known:
 		return append(lines, "ritueel apply cannot be run again in this bundle yet: "+strings.Join(way.words, "; ")+"; "+hands)
 	}

@@ -52,6 +52,8 @@ type RootSignerIn struct {
 	MinFirmware string
 	// Touches is the number of signatures of the plan.
 	Touches int
+	// Key names the key on the card in a sentence; empty is the published key.
+	Key string
 	// Prompts and Say are required. Say shows one line to the person.
 	Prompts RootSignerPrompts
 	Say     func(format string, args ...any)
@@ -199,9 +201,17 @@ func (r *RootSigner) prove(ctx context.Context) error {
 	}
 	// a key whose attestation or policy is refused stops the run here; the signer is dropped, so nothing is signed
 	if _, err := r.signer(ctx, func() {}); err != nil {
-		return ownErr(err, "the root card %s gave no signer for the published key: %s; %s", name, causeText(err), rootNothing)
+		return ownErr(err, "the root card %s gave no signer for %s: %s; %s", name, r.keyWords(), causeText(err), rootNothing)
 	}
 	return nil
+}
+
+// keyWords names the key of the card in a sentence.
+func (r *RootSigner) keyWords() string {
+	if r.in.Key != "" {
+		return r.in.Key
+	}
+	return "the published key"
 }
 
 // signer asks the open and unlocked card for the signer of the published key.
@@ -273,7 +283,7 @@ func (r *RootSigner) check(ctx context.Context) error {
 	case ferr != nil || olderThan(v, r.in.MinFirmware):
 		return find(ReasonFirmwareOld, "the firmware of the root card %s is older than the policy of the bundle asks for", name)
 	case at < 0 || st.Slots[at].Key != rootcard.Yes || !bytes.Equal(st.Slots[at].SPKI, r.spki):
-		return find(ReasonCardUnknown, "the slot of the root card %s does not hold the published key of the present trust set", name)
+		return find(ReasonCardUnknown, "the slot of the root card %s does not hold %s of the present trust set", name, r.keyWords())
 	case st.PIN.TriesLeft < files.MainKeyPINTries:
 		return &rootFinding{reason: ReasonPINTriesLow, backend: true, msg: fmt.Sprintf("the root card %s does not have %d tries of its PIN left, and ritueel asks for a PIN only then: "+
 			"look at the card with ykman piv info, and use the PIN once with the maker's tool (ykman), which gives the tries back",

@@ -25,6 +25,15 @@ type RenewalEnd struct {
 	NotRenewed string
 }
 
+// StandbyVisit returns the card file of the live standby's root card and the end of the standby key, which only that
+// card extends (record 0008, rule 39). ok is false without such a key and such a file.
+func (f *Found) StandbyVisit() (card string, end time.Time, ok bool) {
+	if f == nil {
+		return "", time.Time{}, false
+	}
+	return f.standbyCard, f.standbyEnd, f.standbyCard != ""
+}
+
 // RenewalEnds returns what of the published key has an end. A binding of a lost card, one that the wanted files ask for
 // no more and the certification of a standby that has ended are not among them: nothing is to be done for them. It is
 // empty when the published key is not the active main key.

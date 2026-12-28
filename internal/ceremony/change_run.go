@@ -545,10 +545,13 @@ func (r *run) judgeChangeState(st *personalstate.State, phase personalstate.Phas
 	if r.plan.RevokesCard() && r.plan.CardRevocation.RootCard == nil && st != nil {
 		st = st.AdoptedState()
 	}
+	visit := r.plan.renewsStandby()
 	switch {
 	case !phase.Adopted() || st == nil:
 		return refused(ReasonPlanStale, "the plan changes an adopted key, and the bundle holds none")
-	case st.Label != k.label || st.Fingerprint != k.fingerprint || !r.plan.Renews() && st.CertificateSHA256 != k.certSHA256:
+	case visit && standbyKey(st, k.label, k.fingerprint) == nil:
+		return refused(ReasonPlanStale, "the plan extends a standby key that the bundle does not hold as its standby")
+	case !visit && (st.Label != k.label || st.Fingerprint != k.fingerprint || !r.plan.Renews() && st.CertificateSHA256 != k.certSHA256):
 		return refused(ReasonPlanStale, "the plan was made against another certificate of the adopted key than the one that the bundle holds")
 	case r.plan.Plan.TrustSequence == nil || *r.plan.Plan.TrustSequence != facts.NextSequence():
 		return refused(ReasonPlanStale, "the number of the trust set that the plan writes is not the next number of the bundle")

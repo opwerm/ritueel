@@ -63,6 +63,8 @@ type renewalPlanned struct {
 	extend         *extensionPlan
 	certifications []renewalCertification
 	wanted         []wanted.File
+	// own is the certificate that the root card is opened with, without the certifications of others.
+	own []byte
 }
 
 // renewalCertification is the certification of a standby that is signed again: the standby, the name of its vouch file
@@ -125,22 +127,29 @@ func planRenewalSignatures(f *Found, env Env) (*renewalPlanned, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the digest of the program cannot be computed, so no plan is made: %w", err)
 	}
-	fk, err := renewalKey(f, t)
-	if err != nil {
-		return nil, err
-	}
-	things, left, err := r.at4(t)
-	if err != nil {
-		return nil, err
-	}
-	if len(things) == 0 {
-		return nil, errors.New("there is no renewal due at this time, so there is no plan")
+	var fk *openpgp.ForeignKey
+	var things, left []renewalThing
+	signer := f.rootSigner()
+	if r.visit != nil { // the standby's own card signs its key, and nothing else
+		if fk, left, err = r.visitAt(t); err != nil {
+			return nil, err
+		}
+		signer = r.visit.signer
+	} else {
+		if fk, err = renewalKey(f, t); err != nil {
+			return nil, err
+		}
+		if things, left, err = r.at4(t); err != nil {
+			return nil, err
+		}
+		if len(things) == 0 {
+			return nil, errors.New("there is no renewal due at this time, so there is no plan")
+		}
 	}
 	ends, err := pki.AddMonths(t, pki.IntermediateValidityMonths)
 	if err != nil {
 		return nil, fmt.Errorf("the new end cannot be computed: %w", err)
 	}
-	signer := f.rootSigner()
 	if signer == nil {
 		return nil, errors.New("the published key is on no root card that this version knows, so no plan is made; nothing was written")
 	}
@@ -171,8 +180,8 @@ func planRenewalSignatures(f *Found, env Env) (*renewalPlanned, error) {
 	var extension *openpgp.AdoptionPlan
 	var extensionParams openpgp.AdoptionParams
 	var extendedEnd time.Time
-	planned := &renewalPlanned{key: fk, signer: signer, ends: ends}
-	if !keyEnd.IsZero() && (subkeys && ends.After(keyEnd) || !keyEnd.After(t)) {
+	planned := &renewalPlanned{key: fk, signer: signer, ends: ends, own: r.own}
+	if r.visit != nil || !keyEnd.IsZero() && (subkeys && ends.After(keyEnd) || !keyEnd.After(t)) {
 		if extendedEnd, err = pki.AddMonths(t, mainKeyMonths); err != nil {
 			return nil, fmt.Errorf("the new end of the key cannot be computed: %w", err)
 		}

@@ -43,7 +43,13 @@ const (
 	// InfoRenewalNotJudged: the wanted files could not be judged, so status cannot say what a renewal would take. The
 	// ends of the subkeys are still warned about, all of them.
 	InfoRenewalNotJudged = "renewal-not-judged"
+	// InfoStandbyVisit: the standby key ends within standbyVisitMonths, and only its own card extends it. Object is the
+	// name of that card's file and At the end of the key.
+	InfoStandbyVisit = "standby-visit"
 )
+
+// standbyVisitMonths is how long before the end of the standby key status says to bring its card home.
+const standbyVisitMonths = 12
 
 // The days before an end at which its finding is critical, an alert and a notice.
 const (
@@ -68,6 +74,9 @@ func (r *Result) judgeRenewal(ctx context.Context, fsys fsx.FS, st *personalstat
 		}
 		r.judgeUnjudgedEnds(p.Subkeys, now)
 		return nil
+	}
+	if card, end, ok := found.StandbyVisit(); ok && !end.After(now.AddDate(0, standbyVisitMonths, 0)) {
+		r.Info = append(r.Info, Info{Code: InfoStandbyVisit, Object: card, At: end.Format(time.RFC3339)})
 	}
 	ends := found.RenewalEnds()
 	slices.SortStableFunc(ends, func(a, b ceremony.RenewalEnd) int {

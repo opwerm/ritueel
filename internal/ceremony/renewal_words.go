@@ -25,6 +25,11 @@ func (p *PlanOut) renewalWords() []string {
 		fmt.Sprintf("renews what ends soon under your published key %s, fingerprint %s; no new key is made", esc(root.Label), groupedFingerprint(root.OpenPGP)),
 		fmt.Sprintf("you need: the root card of key %s%s and its PIN. No day-to-day card is needed, and no backup is opened", esc(root.Label), card),
 	}
+	visit := p.renewsStandby()
+	if visit {
+		lines[1] = fmt.Sprintf("extends your standby key %s, fingerprint %s, on its own card (record 0008, rule 39); the same key, no new key is made", esc(root.Label), groupedFingerprint(root.OpenPGP))
+		lines[2] = fmt.Sprintf("you need: the root card of the standby key %s%s and its PIN. The card of your published key is not needed, and no backup is opened", esc(root.Label), card)
+	}
 	if root.Test {
 		lines = slices.Insert(lines, 1, TestKeyWords)
 	}
@@ -44,13 +49,23 @@ func (p *PlanOut) renewalWords() []string {
 		if i.EndsBefore <= timeText(p.Time) { // two times of one form
 			verb = "ended"
 		}
+		if visit {
+			what = "your standby key " + esc(root.Label) + " itself"
+			if verb == "ended" {
+				what += ", which has ended and is made valid again"
+			}
+		}
 		lines = append(lines, fmt.Sprintf("renews %s: %s %s, then ends %s", what, verb, esc(i.EndsBefore), esc(i.Ends)))
 	}
 	lines = append(lines, fmt.Sprintf("signatures: %d, each fixed now; the key will sign exactly the bytes whose digest is shown", len(p.BindSignatures)))
 	lines = append(lines, signatureWords(p.BindSignatures)...)
+	again := "ritueel apply"
+	if visit {
+		again += " --with " + esc(cardFileName(p.Wanted))
+	}
 	lines = append(lines,
 		fmt.Sprintf("touches: %d on the root card, one for each signature", len(p.BindSignatures)),
-		"if a run stops: no key is made and nothing on a card changes. Close the stopped run with ritueel close, then run ritueel apply again: it makes a new plan and asks for every touch again",
+		"if a run stops: no key is made and nothing on a card changes. Close the stopped run with ritueel close, then run "+again+" again: it makes a new plan and asks for every touch again",
 		fmt.Sprintf("follows trust set %s and writes trust set number %d", esc(r.PreviousSet), *p.Plan.TrustSequence),
 		"every packet of a certificate stays as it is, and the new signatures are added; nothing is published")
 	for _, w := range r.Writes {

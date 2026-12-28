@@ -79,7 +79,7 @@ func applyFlags() []ucli.Flag {
 		&ucli.StringFlag{Name: flagCardPort, Usage: "the USB `PORT` of the card, for a run that makes a key on a card, sets one up or loads a key onto it; leave it out when one card is connected; a run that makes a key reads the Admin PIN from the sealed file of the card and asks for the user PIN at a terminal"},
 		&ucli.StringFlag{Name: flagRevocationDir, Usage: "the folder `DIR` for the revocation files of new main keys, outside the bundle and its work tree; it must exist and hold no revocation file"},
 		&ucli.StringFlag{Name: flagRecoverySoftware, Usage: "the closed `FILE` of a recovery pair in software that the birth of a company's root takes over, when software_recovery_pair of ritueel.yaml names it; its passphrase is asked at the terminal, and the file is only read"},
-		&ucli.StringFlag{Name: flagWith, Usage: "for the yearly renewal of a company's root: the `CARD`, by the name of its card file, that signs in place of the card of the year; it needs --reason"},
+		&ucli.StringFlag{Name: flagWith, Usage: "the `CARD`, by the name of its card file: for a person's bundle the card of the standby key, whose one visit extends that key; for the yearly renewal of a company's root the card that signs in place of the card of the year, with --reason"},
 		&ucli.StringFlag{Name: flagReason, Usage: "for --with a card that is not the card of the year: why, as a few words (at most 200 bytes), which the ceremony record stores; put no secret and no private detail in it"},
 	}
 }

@@ -142,11 +142,12 @@ func (r *run) beforeChangeAttempt(err error) error {
 
 // makeChangeCounted is the make step with the journal of the attempt.
 func (r *run) makeChangeCounted(prep *changePrep, trace Trace) (*ChangeMade, error) {
-	m := &changeMaker{env: r.in.Env, plan: r.plan, old: r.state.Certificate, journal: trace.Signatures()}
+	old, held0 := r.signedCertificate()
+	m := &changeMaker{env: r.in.Env, plan: r.plan, old: old, journal: trace.Signatures()}
 	listed := r.plan.changeKey().certSHA256
 	if r.plan.Renews() {
 		// the plan of a renewal names no certificate: the one that the newest record lists is held, as judged under the lock
-		listed = r.state.CertificateSHA256
+		listed = held0
 	}
 	held, err := certificateHeld(m.old, listed)
 	if err != nil {
@@ -415,7 +416,11 @@ func (r *run) changeSelfCheck(made *ChangeMade, rb []byte) (*Done, error) {
 	if r.plan.RevokesCard() && !r.underRoot() {
 		st = st.AdoptedState() // the adopted key revoked, and the published key stays the active one
 	}
-	if st.CertificateSHA256 != made.CertificateSHA256 || st.Fingerprint != made.Fingerprint {
+	held := st.CertificateSHA256 == made.CertificateSHA256 && st.Fingerprint == made.Fingerprint
+	if r.plan.renewsStandby() {
+		held = standbyMadeHeld(st, made)
+	}
+	if !held {
 		return nil, &checkFault{what: checkTrustSet, err: ownf("the state of the key is not the certificate that was made")}
 	}
 	e := r.encryption()
@@ -473,6 +478,9 @@ func (r *run) changeSummary(done *Done, births []MadeBirth) {
 	if r.plan.Renews() {
 		holds = "the certificates of the main keys with the new signatures of key " + done.Roots[0].Label + ", and the vouch files"
 	}
+	if r.plan.renewsStandby() {
+		holds = "the certificates of the main keys, and only that of the standby key " + done.Roots[0].Label + " has new signatures; every other file is as it was"
+	}
 	r.console.Err("trust set %s, sequence %d: %s; the trust set before it stays", done.TrustSet, done.TrustSequence, holds)
 	if r.plan.Renews() {
 		r.renewalSummary()
@@ -502,6 +510,9 @@ func (r *run) changeSummary(done *Done, births []MadeBirth) {
 		r.console.Err("nothing was published and your own OpenPGP program was not touched; the certificate of the old key %s did not change", a.Label)
 		r.console.Err("compare the result with the plan on a second device before the certificate is published or handed over")
 		done.NextSteps = rootNextSteps(done)
+		if r.plan.renewsStandby() {
+			done.NextSteps = standbyNextSteps(done)
+		}
 	} else {
 		r.console.Err("nothing was published, the key directory was only read, and your own OpenPGP program was not touched")
 		done.NextSteps = changeNextSteps(done)
@@ -645,7 +656,7 @@ func (r *run) changeStands(step string, w *changeProgress) string {
 	// the back signatures of new keys are not signatures of the adopted key
 	makes := r.plan.MakesKeys()
 	if !makes && r.underRoot() {
-		words += " of the published key"
+		words += " of " + r.rootKeyWords()
 	} else if !makes {
 		words += " of the adopted key"
 	}
@@ -681,6 +692,9 @@ func (r *run) changeGoOn(w *changeProgress) string {
 	again := "run ritueel apply again in this bundle with the same key directory: it makes a new plan"
 	if r.underRoot() {
 		again = "run ritueel apply again in this bundle: it makes a new plan"
+	}
+	if r.plan.renewsStandby() {
+		again = "run ritueel apply --with " + jsonset.EscapeExact(cardFileName(r.plan.Wanted)) + " again in this bundle: it makes a new plan"
 	}
 	if r.plan.RevokesCard() {
 		again = "run ritueel revoke --card again in this bundle with the same key directory: it makes a new plan and signs again"

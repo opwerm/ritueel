@@ -56,6 +56,9 @@ func (r *run) proveRoot(p *changePrep) error {
 		}
 	}
 	cert, _ := signingCert(r.state)
+	if x := p.op.renewal; x != nil {
+		cert = x.own // the standby's own in its visit
+	}
 	var firmware string
 	if p.op.revoke != nil {
 		firmware = p.op.revoke.minFirmware
@@ -64,7 +67,7 @@ func (r *run) proveRoot(p *changePrep) error {
 	}
 	s, err := NewRootSigner(RootSignerIn{
 		Card: card.Card, Serial: card.Serial, Row: int(card.Row), Certificate: cert, DayCardSerial: day,
-		MinFirmware: firmware, Touches: touches,
+		MinFirmware: firmware, Touches: touches, Key: r.rootKeyWords(),
 		Prompts: r.in.RootSign.Prompts, Say: r.console.Err, Open: r.in.RootSign.Open,
 	})
 	if err != nil {
@@ -376,15 +379,28 @@ func recordedMainKeyLabels(fsys fsx.FS, chain []history.CeremonyInfo) ([]string,
 // rootCloseSet judges the folder of a trust set of several keys that a stopped run of a change left: every file of it, in
 // path order, or what is wrong with it. chain are the records of the history, which say what the main keys are.
 func rootCloseSet(fsys fsx.FS, dir string, sequence int64, published string, chain []history.CeremonyInfo) ([]files.FileRef, error) {
+	refs, got, err := judgeCloseSet(fsys, dir, sequence, chain)
+	if err != nil {
+		return nil, err
+	}
+	if got != published {
+		return nil, ownf("its published key is not the key of the plan")
+	}
+	return refs, nil
+}
+
+// judgeCloseSet is [rootCloseSet] without a key to hold the set to: it returns the files and the fingerprint of the
+// published key of the set.
+func judgeCloseSet(fsys fsx.FS, dir string, sequence int64, chain []history.CeremonyInfo) ([]files.FileRef, string, error) {
 	listed, set := map[string]string{}, map[string][]byte{}
 	labels, err := recordedMainKeyLabels(fsys, chain)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	for _, sub := range []string{"", personalset.VouchesDir} {
 		ents, err := fsx.ReadDir(fsys, path.Join(dir, sub))
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		for _, e := range ents {
 			name := path.Join(sub, e.Name())
@@ -392,28 +408,25 @@ func rootCloseSet(fsys fsx.FS, dir string, sequence int64, published string, cha
 				continue
 			}
 			if set[name], err = fsx.ReadFile(fsys, dir+"/"+name); err != nil {
-				return nil, err
+				return nil, "", err
 			}
 			listed[name] = files.Digest(set[name])
 		}
 	}
 	keys, err := mainKeysOnDisk(fsys, labels)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	judged, err := judgeMainSet(dir, set, sequence, listed, keys)
 	if err != nil {
-		return nil, err
-	}
-	if judged.Published != published {
-		return nil, ownf("its published key is not the key of the plan")
+		return nil, "", err
 	}
 	var out []files.FileRef
 	for _, name := range slices.Sorted(maps.Keys(listed)) {
 		out = append(out, files.FileRef{Path: dir + "/" + name, SHA256: listed[name]})
 	}
 	slices.SortFunc(out, func(a, b files.FileRef) int { return strings.Compare(a.Path, b.Path) })
-	return out, nil
+	return out, judged.Published, nil
 }
 
 // rootNextSteps are the next steps of a change that the published key signed.

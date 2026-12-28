@@ -26,6 +26,26 @@ const NextKeepDigest = "keep-digest"
 // NextCompareResult is the first step after a make of an encryption key under the published key.
 const NextCompareResult = "compare-result"
 
+// NextReturnCard is the last step after the visit of the standby's card: take the card back to its place.
+const NextReturnCard = "return-card"
+
+// standbyNextSteps are the next steps after the visit of the standby's card (record 0008, rule 39).
+func standbyNextSteps(done *Done) []NextStep {
+	armoured := done.TrustSet + "/" + done.Roots[0].OpenPGPFingerprint + ".asc"
+	steps := []NextStep{
+		{NextImportCertificate, fmt.Sprintf("Compare the result with the plan on a second device. Only then use the certificate of the standby key: %s in the bundle.", armoured)},
+		{NextKeepDigest, fmt.Sprintf("Write down the digest of the newest record apart from the bundle, in place of the one before it: %s.", done.RecordSHA256)},
+		{NextCommitBundle, "Commit the bundle in your own repository."},
+		{NextRunStatus, "ritueel status shows the keys and when they end."},
+		{NextPublishOptional, fmt.Sprintf("Publish the certificate of the standby key, where you published it before: %s in the bundle. Until then nobody sees its later end. Publishing is not built into the tool: you upload the file by hand.", armoured)},
+		{NextReturnCard, "Take the card of the standby key back to its place."},
+	}
+	if testKeyDone(done) {
+		return testSteps(steps)
+	}
+	return steps
+}
+
 // changeNextSteps are the next steps after a change of the adopted key that completed: import the new certificate, keep the new digest, commit the
 // bundle, run status, and publish by hand if wanted. The key directory did not change, so its copies are as good as they were.
 func changeNextSteps(done *Done) []NextStep {
