@@ -74,6 +74,8 @@ export default defineConfig({
       description:
         'ritueel teaches how to keep the root of a PKI and the primary key of OpenPGP safe, and plans tools that simplify the ceremonies. Open source, taught in the open.',
       favicon: '/favicon.svg',
+      // The mark is decorative: the name stands beside it.
+      logo: { dark: './src/assets/ritueel-mark-dark.svg', light: './src/assets/ritueel-mark-light.svg', alt: '' },
       social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/opwerm/ritueel' }],
       // Each page of docs/ names its own edit link in its front matter (site/scripts/sync-content.mjs);
       // the base is the same one, from site/lib/published.mjs.
