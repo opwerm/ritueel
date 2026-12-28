@@ -123,7 +123,7 @@ The run publishes nothing.
 
 ## Renew each year
 
-*Tried with simulated cards only, not yet on a real one.*
+*Proven on real cards with test keys ([rehearsal](../research/rehearsal-of-the-renewals-on-real-cards-2026-12-28.md)), with the card of the year; the other card, `--with`, was tried with simulated cards only.*
 
 Once a year, from 4 months before the root list ends, sign the root again with one card. The keys stay, and no key is made. `ritueel --dir DIR status` says when this is due, and warns 60, 30 and 14 days before the list ends (exit codes 10, 11 and 12). It reads the bundle only, and needs no card.
 

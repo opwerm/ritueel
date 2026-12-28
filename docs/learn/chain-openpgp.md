@@ -53,7 +53,7 @@ If your subkeys are already on a card, these guides work today:
 ## Not built yet
 
 - A primary key in the cloud.
-- The yearly renewal of the subkeys of a company's key, and of an adopted key. For a person's main key on a root card it is built, and tried with simulated cards only.
+- The yearly renewal of the subkeys of a company's key, and of an adopted key. For a person's main key on a root card it is built, and proven with test keys only.
 - The full keyring file.
 
 ## Sources
