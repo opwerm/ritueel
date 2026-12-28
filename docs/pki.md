@@ -10,7 +10,7 @@
 - Keep the root in a [cloud key](learn/choosing-where-a-root-lives.mdx) with a copy in a second region (ritueel support planned, [M4](roadmap.md)).
 - Or keep it on two [root cards](how-it-works/index.mdx#root-card) (ritueel support partly built, [M6](roadmap.md)).
 
-M4 and M6 are milestones on the [roadmap](roadmap.md). ritueel can make a company's root on two root cards, proven with test keys only. It cannot yet certify anything under it or renew it.
+M4 and M6 are milestones on the [roadmap](roadmap.md). ritueel can make a company's root on two root cards, proven with test keys only. It can also renew that root each year, tried with simulated cards only. It cannot yet certify anything under it.
 
 ## What not to do
 
