@@ -275,7 +275,7 @@ func TestStatusWarnsWhenTheWantedFilesCannotBeJudgedAndOfTheStandby(t *testing.T
 	standby := toState(t, c.bundle).MainKeys
 	i := slices.IndexFunc(standby, func(k personalstate.MainKey) bool { return k.Label == "C" })
 	c.now = standby[i].End.AddDate(0, 0, -20)
-	if s := l.m.k.do(nil, nil, "status"); s.code != ExitCritical || !strings.Contains(s.stdout, "a standby key ends on ") || !strings.Contains(s.stdout, "only its own card can extend it, and ritueel cannot run that yet (record 0008, rule 39)") {
+	if s := l.m.k.do(nil, nil, "status"); s.code != ExitCritical || !strings.Contains(s.stdout, "a standby key ends on ") || !strings.Contains(s.stdout, "only its own card can extend it: bring the standby's card home once and run ritueel apply --with CARD (record 0008, rule 39)") {
 		t.Errorf("(%d) %s", int(s.code), s.stdout)
 	}
 }

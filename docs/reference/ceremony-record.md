@@ -309,6 +309,14 @@ A run that stops made no key and changed nothing on a card. `close` settles it, 
 
 The record has `trust_sequence`, at least 2, and no `revocations` or `overlap_until`. Its `births_sha256`, when present, is the digest of an empty journal. It has [`requests`](/reference/ceremony-record/#the-requests) only for an outside requester: at most one for each `delegations/<name>` of `applied`, in the same order. The member `delegation` of a request names that delegation when the stem is another, as it is for a second request for one delegation: nothing under `requests/` is overwritten.
 
+### The visit of the standby's card
+
+The standby key ends 36 months after its birth, and only its own card can extend it ([record 0008](../decisions/0008-a-persons-own-key.md), rule 39). `apply --with CARD`, where `CARD` is the name of that card's file, plans a renewal whose one item is `roots/<label>` of the standby: its card signs a new self-signature of every live user ID over the same key, and the new end is 36 months after the ceremony. The plan has the format of any renewal, with the standby as its `root`. A plain `apply` never plans it, so it stands in the way of no other step.
+
+It may be asked at any time while the standby is not revoked, as long as the new end is later than the present one. A standby that has ended is extended too. When a renewal under the published key is due, the visit still plans the standby alone, and `leaves_out` says so (`object` `renewal`, `renewal-due`).
+
+The run is that of a renewal with the standby's card alone: its key and attestation are checked, one PIN, one touch for each signature. The card of the published key is not needed. The new trust set holds the standby's certificate with the signatures added; every other key and every vouch file is as it was. Then publish the certificate of the standby, and take its card back to its place.
+
 ### What `check history` holds of a renewal
 
 A completed renewal of a person's bundle is held to its plan and to the trust set before it in the chain of records:

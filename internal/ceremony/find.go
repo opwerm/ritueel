@@ -72,7 +72,8 @@ type FindInput struct {
 	// is not read for another.
 	Now func() time.Time
 	// With names the card file of the root card that signs a renewal of a company's root in place of the card of the
-	// year, and Reason why (record 0007, rule 16). Both are empty in every other case.
+	// year, and Reason why (record 0007, rule 16). In a person's bundle With names the card file of the standby's root
+	// card, and Find then finds its one visit (record 0008, rule 39), with no Reason. Both are empty in every other case.
 	With, Reason string
 }
 
@@ -136,6 +137,9 @@ type Found struct {
 	wantedEnd  time.Time
 	// publishedCard is the name of the card file of the published key, when that is the active one.
 	publishedCard string
+	// standbyCard and standbyEnd are the card file of the live standby's root card and the end of that key; "" without them.
+	standbyCard string
+	standbyEnd  time.Time
 	// now is the clock that a personal Find was given.
 	now func() time.Time
 	// renewal is what a renewal under the published key would sign again, nil without one. It is apart from Applies:
@@ -182,7 +186,10 @@ func Find(ctx context.Context, in FindInput) (*Found, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if (in.With != "" || in.Reason != "") && (settings.Personal || len(settings.RootKeys()) == 0) {
+	switch {
+	case in.Reason != "" && settings.Personal:
+		return nil, &UsageError{Msg: standbyReasonWords}
+	case (in.With != "" || in.Reason != "") && !settings.Personal && len(settings.RootKeys()) == 0:
 		return nil, &UsageError{Msg: noCompanyRenewalWith}
 	}
 	insp, err := inspect(ctx, in.FS)
@@ -212,6 +219,13 @@ func Find(ctx context.Context, in FindInput) (*Found, error) {
 			if err != nil {
 				return nil, err
 			}
+			if in.With != "" { // the visit of the standby's card: that renewal and nothing else (record 0008, rule 39)
+				if err := planStandbyVisit(found, in.FS, st.Chain, pf, in.With); err != nil {
+					return nil, err
+				}
+				found.State = st
+				return found, nil
+			}
 			if err := planRootCard(found, pf.cards, facts.RootCards); err != nil {
 				return nil, err
 			}
@@ -227,6 +241,9 @@ func Find(ctx context.Context, in FindInput) (*Found, error) {
 			}
 			found.State = st
 			return found, nil
+		}
+		if in.With != "" {
+			return nil, &UsageError{Msg: standbyWithWords + "; this bundle has no standby key yet"}
 		}
 		if pf.dayErr != nil {
 			return nil, pf.dayErr

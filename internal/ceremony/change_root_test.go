@@ -39,6 +39,8 @@ type rkW struct {
 	rootPIN           []byte
 	onSign            func(n int)
 	rootOpenErr       error
+	// rootAt is the card of w.cards that openRoot opens: 0 that of the published key, 1 that of the standby.
+	rootAt int
 }
 
 func rkNew(t *testing.T) *rkW {
@@ -124,7 +126,7 @@ func (w *rkW) openRoot(ctx context.Context, _ uint32, _ int) (ceremony.RootSignC
 	if w.rootOpenErr != nil {
 		return nil, w.rootOpenErr
 	}
-	c, err := rootcard.Open(ctx, w.cards[0].Options(rootcard.JobSign))
+	c, err := rootcard.Open(ctx, w.cards[w.rootAt].Options(rootcard.JobSign))
 	if err != nil {
 		return nil, err
 	}

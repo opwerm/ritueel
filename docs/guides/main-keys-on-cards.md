@@ -72,6 +72,17 @@ You need:
 
 A certification between main keys ends after 13 months. `ritueel apply` renews it when it is due ([a renewal](../reference/ceremony-record.md#a-renewal)). Run `ritueel apply --plan-only` from time to time, and before the first year ends.
 
+## Extend the standby
+
+The standby key `C` ends 36 months after its birth, and only its own card can extend it. About 24 months after the birth, bring that card home once. `status` says when, from 12 months before the end.
+
+1. Plug in the card of `C`. The card of `B` is not needed. Run `ritueel --dir DIR apply --with root-b`, with the name of the card file of `C`.
+2. Type the digest characters, then the PIN of the card. Touch the card each time it blinks. Commit the bundle.
+3. Publish the certificate of `C` from the newest folder of `trust/`, where you published it before.
+4. Take the card back to its place.
+
+`C` now ends 36 months after this visit. A visit after the end works too.
+
 ## The published card is lost
 
 Lost, broken or stolen: the reason is always `compromised`. The full steps are in [A lost root card](lost-root-card.md#a-persons-main-key). In short:

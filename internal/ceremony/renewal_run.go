@@ -30,7 +30,11 @@ import (
 // renewalAgain is [run.planAgain] for a renewal: the plan is made again from the bundle at the ceremony time of the
 // plan, and its bytes must be those of the plan.
 func (r *run) renewalAgain() (*changeOp, error) {
-	f, err := Find(r.ctx, FindInput{FS: r.in.Writer.FS, Now: r.in.Env.Now})
+	in := FindInput{FS: r.in.Writer.FS, Now: r.in.Env.Now}
+	if r.plan.renewsStandby() { // the plan of a visit names the card among its wanted files
+		in.With = cardFileName(r.plan.Wanted)
+	}
+	f, err := Find(r.ctx, in)
 	if err != nil {
 		return nil, err
 	}
@@ -56,12 +60,16 @@ func (r *run) renewalAgain() (*changeOp, error) {
 	return op, nil
 }
 
-// renewalTouch says what the signature of the plan that comes next is, for the line that asks for its touch.
-func renewalTouch(s BindSignature) string {
+// renewalTouch says what the signature of the plan that comes next is, for the line that asks for its touch. standby is
+// set in the visit of the standby's card.
+func renewalTouch(s BindSignature, standby bool) string {
 	what := "the subkey of " + s.Subject
 	switch s.Kind {
 	case files.KindPrimarySelfSignature:
 		what = "your key itself (" + s.Subject + ")"
+		if standby {
+			what = "your standby key itself (" + s.Subject + ")"
+		}
 	case kindOpenPGPVouch:
 		what = "your certification of the standby (" + s.Subject + ")"
 	}
@@ -74,7 +82,7 @@ func (r *run) announceRenewal(m *changeMaker) error {
 	if m.touch == nil || i >= len(m.plan.BindSignatures) {
 		return ownf("the signature %d is not one that the root card can be asked for", i+1)
 	}
-	return m.touch(renewalTouch(m.plan.BindSignatures[i]))
+	return m.touch(renewalTouch(m.plan.BindSignatures[i], m.plan.renewsStandby()))
 }
 
 // renew signs what the plan of a renewal lists and returns the certificate of the published key in the next trust set,

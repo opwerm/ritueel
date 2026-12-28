@@ -406,7 +406,7 @@ func findingWords(f status.Finding) string {
 }
 
 // standbyExtensionWords say who can give a standby key a later end (record 0008, rule 39).
-const standbyExtensionWords = "; only its own card can extend it, and ritueel cannot run that yet (record 0008, rule 39)"
+const standbyExtensionWords = "; only its own card can extend it: bring the standby's card home once and run ritueel apply --with CARD (record 0008, rule 39)"
 
 // renewCommand is what renews what ends under the published key.
 const renewCommand = "ritueel apply renews it, with the root card of the published key"
@@ -448,6 +448,9 @@ func infoWords(i status.Info) string {
 			return "a renewal is due from " + i.From + ": the first to end is " + jsonset.Escape(i.Object) + ", on " + i.At + "; run ritueel apply --plan-only to see what it takes"
 		}
 		return "a renewal is due: the first to end is " + jsonset.EscapeExact(i.Object) + " on " + i.At + "; run ritueel apply with the root card of the published key (ritueel apply --plan-only shows what it takes)"
+	case status.InfoStandbyVisit:
+		return "only its own card can extend your standby key, whose end is " + i.At + ": bring the standby's card home once and run ritueel apply --with " +
+			jsonset.EscapeExact(i.Object) + " (record 0008, rule 39)"
 	case status.InfoRenewalNotJudged:
 		return "the wanted files could not be judged, so status warns of every subkey of the published key; ritueel apply --plan-only says why"
 	case status.InfoNoAdoption:
