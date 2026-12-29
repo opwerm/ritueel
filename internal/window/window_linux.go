@@ -39,6 +39,7 @@ type Window struct {
 	going sync.Mutex // one change of the page at a time
 
 	mu      sync.Mutex
+	probe   *probe           // answers the window while the checks of the start run, nil after them
 	origins map[int64]string // the script contexts of the window, with the origin that the browser names
 	at      string           // the address where the window is
 	place   string           // the address of the app page, to come back to
@@ -53,8 +54,10 @@ var _ Asker = (*Window)(nil)
 
 // trial is what only a test of this package can change. Its zero value is what the program does.
 type trial struct {
-	newer   bool   // takes a browser that is newer than the newest one that was tested
-	pattern string // the file that says where the kernel sends core dumps, or empty for the one of the kernel
+	pattern string                       // the file that says where the kernel sends core dumps, or empty for the one of the kernel
+	flags   func([]string) []string      // changes the flags of the browser
+	change  func(request, answer) answer // changes what the pages of the checks get
+	lap     func(string, time.Duration)  // gets the time of each check, from several goroutines
 }
 
 // Open starts the browser, checks it, and shows the app page. When the error is nil, the caller calls Close. The window
@@ -97,7 +100,7 @@ func open(ctx context.Context, o Options, binary string, t trial) (*Window, erro
 	// The events start before Start returns. They wait here until the window knows its browser.
 	known := make(chan struct{})
 	b, err := browser.Start(browser.Options{
-		Binary: binary, Address: AppOrigin + "/", Headless: o.Headless, Getenv: o.Getenv, CorePattern: t.pattern,
+		Binary: binary, Address: AppOrigin + "/", Headless: o.Headless, Getenv: o.Getenv, CorePattern: t.pattern, Flags: t.flags,
 		Handler: func(e devtools.Event) {
 			<-known
 			w.event(e)
@@ -114,7 +117,7 @@ func open(ctx context.Context, o Options, binary string, t trial) (*Window, erro
 
 	start, cancel := context.WithTimeout(run, startWait)
 	defer cancel()
-	if err := w.prepare(start, binary, t.newer); err != nil {
+	if err := w.prepare(start, binary, t); err != nil {
 		if gone := w.client.Err(); gone != nil && ctx.Err() == nil {
 			err = &browser.Refusal{Why: "the browser ended while it started"}
 		}
@@ -124,29 +127,34 @@ func open(ctx context.Context, o Options, binary string, t trial) (*Window, erro
 }
 
 // prepare finds the window, checks the browser and shows the app page.
-func (w *Window) prepare(ctx context.Context, binary string, newer bool) error {
+func (w *Window) prepare(ctx context.Context, binary string, t trial) error {
 	if err := w.find(ctx); err != nil {
 		return err
 	}
-	if err := w.check(ctx, binary, newer); err != nil {
-		return err
-	}
 	for _, c := range []struct {
-		session, method string
-		params          any
+		method string
+		params any
 	}{
-		{"", "Target.setDiscoverTargets", map[string]any{"discover": true}},
-		{w.session, "Inspector.enable", nil},
-		{w.session, "Page.enable", nil},
-		{w.session, "Runtime.enable", nil},
-		{w.session, "Runtime.addBinding", map[string]any{"name": question.Binding}},
-		{w.session, "Fetch.enable", map[string]any{"patterns": []any{map[string]any{"urlPattern": "*"}}}},
+		{"Inspector.enable", nil},
+		{"Page.enable", nil},
+		{"Runtime.enable", nil},
+		{"Runtime.addBinding", map[string]any{"name": question.Binding}},
 	} {
-		if err := w.client.Call(ctx, c.session, c.method, c.params, nil); err != nil {
+		if err := w.client.Call(ctx, w.session, c.method, c.params, nil); err != nil {
 			return err
 		}
 	}
-	return w.navigate(ctx, AppOrigin+"/")
+	// The checks also let ritueel answer the requests of the window (Fetch.enable).
+	if err := w.check(ctx, binary, t); err != nil {
+		return err
+	}
+	if err := w.client.Call(ctx, "", "Target.setDiscoverTargets", map[string]any{"discover": true}, nil); err != nil {
+		return err
+	}
+	if err := w.navigate(ctx, AppOrigin+"/"); err != nil {
+		return err
+	}
+	return w.forget(ctx)
 }
 
 type target struct {
@@ -158,13 +166,11 @@ type target struct {
 // find waits for the page of the window and attaches to it.
 func (w *Window) find(ctx context.Context) error {
 	for {
-		var all struct {
-			Targets []target `json:"targetInfos"`
-		}
-		if err := w.client.Call(ctx, "", "Target.getTargets", nil, &all); err != nil {
+		all, err := w.targets(ctx)
+		if err != nil {
 			return err
 		}
-		for _, t := range all.Targets {
+		for _, t := range all {
 			if t.Type == "page" {
 				session, err := w.attach(ctx, t.ID)
 				w.mu.Lock()
@@ -179,6 +185,15 @@ func (w *Window) find(ctx context.Context) error {
 		case <-time.After(20 * time.Millisecond):
 		}
 	}
+}
+
+// targets lists the pages of the browser, and the frames that have a process of their own.
+func (w *Window) targets(ctx context.Context) ([]target, error) {
+	var all struct {
+		Targets []target `json:"targetInfos"`
+	}
+	err := w.client.Call(ctx, "", "Target.getTargets", nil, &all)
+	return all.Targets, err
 }
 
 func (w *Window) attach(ctx context.Context, id string) (string, error) {
@@ -204,34 +219,10 @@ const (
 }))`
 )
 
-// check asks the browser itself for its version, its extensions and its policies.
-func (w *Window) check(ctx context.Context, binary string, newer bool) error {
-	var version struct {
-		Product string `json:"product"`
-	}
-	if err := w.client.Call(ctx, "", "Browser.getVersion", nil, &version); err != nil {
-		return err
-	}
-	if err := judgeVersion(version.Product, newer); err != nil {
-		return err
-	}
-	text, err := w.ownPage(ctx, "chrome://extensions-internals/", extensionsScript)
-	if err != nil {
-		return err
-	}
-	if err := judgeExtensions(text, binary); err != nil {
-		return err
-	}
-	if text, err = w.ownPage(ctx, "chrome://policy/", policiesScript); err != nil {
-		return err
-	}
-	return judgePolicies(text)
-}
-
 // ownPage opens a page of the browser itself, which nobody sees, and returns what a script finds there.
 func (w *Window) ownPage(ctx context.Context, address, script string) (string, error) {
 	fail := func(err error) (string, error) {
-		return "", fmt.Errorf("window: the browser does not answer the check of %s: %w", address, err)
+		return "", fmt.Errorf("its page %s does not answer: %w", address, err)
 	}
 	var made target
 	if err := w.client.Call(ctx, "", "Target.createTarget", map[string]any{"url": address, "hidden": true, "background": true}, &made); err != nil {
@@ -243,23 +234,13 @@ func (w *Window) ownPage(ctx context.Context, address, script string) (string, e
 		return fail(err)
 	}
 	for {
-		var out struct {
-			Result struct {
-				Value string `json:"value"`
-			} `json:"result"`
-			Exception json.RawMessage `json:"exceptionDetails"`
-		}
-		err := w.client.Call(ctx, session, "Runtime.evaluate", map[string]any{
-			// The first document of a new page is an empty one, where the script finds nothing.
-			"expression":    "location.href === " + quote(address) + " ? " + script + " : ''",
-			"awaitPromise":  true,
-			"returnByValue": true,
-		}, &out)
-		if err == nil && out.Exception == nil && out.Result.Value != "" {
-			return out.Result.Value, nil
+		// The first document of a new page is an empty one, where the script finds nothing.
+		text, err := w.evaluate(ctx, session, "location.href === "+quote(address)+" ? "+script+" : ''")
+		if err == nil && text != "" {
+			return text, nil
 		}
 		var refused *devtools.CallError
-		if err != nil && !errors.As(err, &refused) {
+		if err != nil && !errors.Is(err, errScript) && !errors.As(err, &refused) {
 			return fail(err)
 		}
 		select {
@@ -458,8 +439,14 @@ func (w *Window) event(e devtools.Event) {
 		w.mu.Lock()
 		clear(w.origins)
 		w.mu.Unlock()
+	case "Page.backForwardCacheNotUsed":
+		if p := w.probing(); p != nil {
+			p.notKept(e.Params)
+		}
 	case "Page.frameNavigated":
-		w.arrived(e, page)
+		if w.probing() == nil {
+			w.arrived(e, page)
+		}
 	case "Page.navigatedWithinDocument":
 		var p struct {
 			Frame string `json:"frameId"`
@@ -577,6 +564,10 @@ func (w *Window) said(e devtools.Event) {
 	} else {
 		text = text[1 : len(text)-1]
 	}
+	if p := w.probing(); p != nil {
+		p.hear(origin, text)
+		return
+	}
 	w.desk.Message(origin, text)
 }
 
@@ -596,7 +587,11 @@ func (w *Window) requested(e devtools.Event, page string) {
 	if json.Unmarshal(e.Params, &p) != nil {
 		return
 	}
-	a, known := w.server.serve(request{
+	serve := w.server.serve
+	if p := w.probing(); p != nil {
+		serve = p.serve
+	}
+	a, known := serve(request{
 		address: p.Request.URL, method: p.Request.Method, body: p.Request.Body,
 		page: p.Kind == "Document" && p.Frame == page,
 	})

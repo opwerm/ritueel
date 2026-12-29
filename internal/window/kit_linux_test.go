@@ -47,21 +47,25 @@ type kit struct {
 	*Window
 }
 
-// played opens a window without a screen. It takes a browser that is newer than newestBrowser, and where the kernel of this
-// computer sends core dumps does not matter.
-func played(ctx context.Context, t *testing.T, binary string) (*Window, error) {
+// played opens a window without a screen. Where the kernel of this computer sends core dumps does not matter.
+func played(ctx context.Context, t *testing.T, binary string, changed ...trial) (*Window, error) {
 	t.Helper()
 	pattern := filepath.Join(t.TempDir(), "core_pattern")
 	if err := os.WriteFile(pattern, []byte("core\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	return open(ctx, Options{App: testApp, Getenv: os.Getenv, Headless: true}, binary, trial{newer: true, pattern: pattern})
+	var how trial
+	if len(changed) > 0 {
+		how = changed[0]
+	}
+	how.pattern = pattern
+	return open(ctx, Options{App: testApp, Getenv: os.Getenv, Headless: true}, binary, how)
 }
 
 func newKit(t *testing.T) *kit {
 	t.Helper()
 	w, err := played(t.Context(), t, installed(t))
-	if err != nil && strings.Contains(err.Error(), "this ritueel was tested with") {
+	if err != nil && strings.Contains(err.Error(), "ritueel needs version") {
 		cannot(t, err)
 	}
 	if err != nil {

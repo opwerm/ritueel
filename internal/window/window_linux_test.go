@@ -397,12 +397,22 @@ func TestAnAnswerCountsOnlyFromTheQuestionPageAndForTheOpenQuestion(t *testing.T
 	k.until("the refusal of the old number", func() bool { return k.desk.Refused() == refused+1 })
 
 	// The app page knows the number of the open question, and says no with it at once.
-	// It speaks before its first line of HTML, because the window does not stay there.
-	k.call(k.session, "Page.addScriptToEvaluateOnNewDocument", map[string]any{
-		"source": `if (location.origin === '` + AppOrigin + `') ritueel('` + number + ` no');`,
-	}, nil)
-	k.call(k.session, "Page.navigate", map[string]any{"url": AppOrigin + "/"}, nil)
-	k.until("the refusal of the app page", func() bool { return k.desk.Refused() == refused+2 })
+	// It speaks before its first line of HTML, because the window does not stay there. On a busy computer the window can be
+	// away before the page spoke at all, so the page gets more than one chance, each time with the number of the moment.
+	for left := 10; k.desk.Refused() == refused+1; left-- {
+		if left == 0 {
+			t.Fatal("the app page never spoke")
+		}
+		k.settled("The PIN")
+		number = k.eval(`document.body.dataset.number`)
+		var added struct{ Identifier string }
+		k.call(k.session, "Page.addScriptToEvaluateOnNewDocument", map[string]any{
+			"source": `if (location.origin === '` + AppOrigin + `') ritueel('` + number + ` no');`,
+		}, &added)
+		k.call(k.session, "Page.navigate", map[string]any{"url": AppOrigin + "/"}, nil)
+		k.settled("The PIN")
+		k.call(k.session, "Page.removeScriptToEvaluateOnNewDocument", map[string]any{"identifier": added.Identifier}, nil)
+	}
 	still(t, end)
 
 	// The window came back to the question by itself, with a new number.
@@ -649,7 +659,7 @@ func TestTheWindowEndsWithItsContext(t *testing.T) {
 	}
 }
 
-// Open itself takes only a browser that was tested, and only a kernel that writes no core dump. Which of the two answers
+// Open itself takes only a browser that passes every check, and only a kernel that writes no core dump. Which of the two answers
 // comes depends on this computer.
 func TestOpenGivesAWindowOrSaysWhyNot(t *testing.T) {
 	t.Parallel()
@@ -669,21 +679,6 @@ func TestOpenGivesAWindowOrSaysWhyNot(t *testing.T) {
 	}
 	if (w == nil) != (err != nil) {
 		t.Errorf("the window is %v and the error is %v", w, err)
-	}
-}
-
-// The log of this test tells when newestBrowser can be raised: the other tests ran with the installed browser.
-func TestTheInstalledBrowserIsNotNewerThanTheTestedOne(t *testing.T) {
-	t.Parallel()
-	k := newKit(t)
-	var version struct{ Product string }
-	k.call("", "Browser.getVersion", nil, &version)
-	major, err := majorOf(version.Product)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if major > newestBrowser {
-		t.Logf("RAISE newestBrowser in check.go from %d to %d when all tests of the window pass: the installed browser is %s", newestBrowser, major, version.Product)
 	}
 }
 

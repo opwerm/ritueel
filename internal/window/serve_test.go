@@ -96,22 +96,54 @@ func TestTheServerAnswersOnlyItsTwoOrigins(t *testing.T) {
 	}
 }
 
+func TestThePowersOfAPageAreJudged(t *testing.T) {
+	good := func() []power {
+		all := []power{{Name: "geolocation", Allowed: true}}
+		for rule := range strings.SplitSeq(powers, ", ") {
+			if name := strings.TrimSuffix(rule, "=()"); name != "bluetooth" { // As Chrome on Linux answers.
+				p := power{Name: name}
+				p.Locator.Reason = "Header"
+				all = append(all, p)
+			}
+		}
+		return all
+	}
+	if len(good()) != 11 {
+		t.Fatalf("the powers are %+v", good())
+	}
+	if err := judgePowers(good()); err != nil {
+		t.Error(err)
+	}
+	for says, change := range map[string]func([]power) []power{
+		"does not know the rule about clipboard-read": func(all []power) []power { return slices.Delete(all, 1, 2) },
+		"has the power clipboard-write":               func(all []power) []power { all[2].Allowed = true; return all },
+		"refuse fullscreen because of the rules":      func(all []power) []power { all[3].Locator.Reason = "IframeAttribute"; return all },
+		"does not know the rule":                      func([]power) []power { return nil },
+	} {
+		if err := judgePowers(change(good())); err == nil || !strings.Contains(err.Error(), says) {
+			t.Errorf("%s: %v", says, err)
+		}
+	}
+}
+
 func TestTheChecksOfTheStart(t *testing.T) {
 	const binary = "/opt/google/chrome/chrome"
+	version := func(product string) error {
+		_, err := judgeVersion(product)
+		return err
+	}
 	const builtIn = `{"id":"mhj","name":"PDF","location":"COMPONENT","path":"/opt/google/chrome/resources/pdf"}`
 	for _, c := range []struct {
 		name string
 		err  error
 		says string // empty when the check passes
 	}{
-		{"the tested version", judgeVersion("Chrome/159.0.8154.112", false), ""},
-		{"Chromium", judgeVersion("Chromium/159.0.1.2", false), ""},
-		{"an old version", judgeVersion("Chrome/158.0.1.2", false), "version 158, and this ritueel was tested with version 159 only"},
-		{"an old version in a test", judgeVersion("Chrome/158.0.1.2", true), "version 158"},
-		{"a newer version", judgeVersion("Chrome/160.0.1.2", false), "version 160, and this ritueel was tested with version 159 only"},
-		{"a newer version in a test", judgeVersion("Chrome/160.0.1.2", true), ""},
-		{"another program", judgeVersion("Firefox/159.0", true), "its version"},
-		{"no version", judgeVersion("", true), "its version"},
+		{"the oldest version", version("Chrome/159.0.8154.112"), ""},
+		{"Chromium", version("Chromium/159.0.1.2"), ""},
+		{"an old version", version("Chrome/158.0.1.2"), "version 158, and ritueel needs version 159 or a newer one"},
+		{"a newer version", version("Chrome/171.0.1.2"), ""},
+		{"another program", version("Firefox/159.0"), "its version"},
+		{"no version", version(""), "its version"},
 
 		{"no extension", judgeExtensions(`[]`, binary), ""},
 		{"a part of the browser", judgeExtensions(`[`+builtIn+`]`, binary), ""},
