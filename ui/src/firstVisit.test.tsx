@@ -107,7 +107,7 @@ describe('the demo bar', () => {
     expect(acme).toContain('Example bundle');
     expect(acme).toContain('Scene');
     expect(acme).toContain('Page state');
-    expect(acme).toContain('The data is made up, and ritueel is an early program. Nothing here acts.');
+    expect(acme).toContain('Made-up data. ritueel is an early program. Nothing here acts.');
     expect(acme).toContain('Back to ritueel.id');
     expect(acme).not.toContain('pictures on the site');
     setBundle('globex');
