@@ -777,6 +777,7 @@ func TestAnotherProcessCannotOpenTheChannel(t *testing.T) {
 		name, _, _ := strings.Cut(v, "=")
 		switch name {
 		case "HOME", "TMPDIR", "PATH", "LANG", "LANGUAGE", "LC_ALL", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS":
+		case "INVOCATION_ID": // systemd-run sets it on a computer with swap: a random number of the run.
 		default:
 			t.Errorf("the browser got the variable %s", name)
 		}
