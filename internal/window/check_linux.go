@@ -16,8 +16,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"golang.org/x/sys/unix"
-
 	"ritueel.id/ritueel/internal/jsonset"
 	"ritueel.id/ritueel/internal/window/browser"
 	"ritueel.id/ritueel/internal/window/question"
@@ -239,13 +237,17 @@ func (w *Window) tryWindow(ctx context.Context, run func(string, func(context.Co
 	defer p.desk.Close()
 	w.setProbe(p)
 	defer w.setProbe(nil)
+	port := helperPort
+	if t.port != 0 {
+		port = t.port
+	}
 	for _, c := range []struct {
 		what string
 		f    func(context.Context) error
 	}{
 		{"the way to the network", w.checkAddresses}, // The first one: ritueel does not answer the window yet.
 		{"the app page", func(ctx context.Context) error { return w.checkAppPage(ctx, p) }},
-		{"WebRTC", w.checkWebRTC},
+		{"WebRTC", func(ctx context.Context) error { return w.checkWebRTC(ctx, port) }},
 		{"the separate processes", w.checkProcesses},
 		{"the page cache", func(ctx context.Context) error { return w.checkPageCache(ctx, p) }},
 		{"the question page", func(ctx context.Context) error { return w.checkQuestionPage(ctx, p) }},
@@ -376,31 +378,31 @@ func (w *Window) checkOrigin(ctx context.Context, p *probe, word, origin string)
 	}
 }
 
-// checkWebRTC lets the app page ask for the addresses of this computer, with a helper at a port of ritueel. The browser
-// must try and end with no address, and no packet may come. Without a network WebRTC does not even try, whatever its
-// settings are, so there is nothing to see then and the check is left out.
-func (w *Window) checkWebRTC(ctx context.Context) error {
+// helperPort is the port of this computer that WebRTC gets as the address of its helper: the usual one of such helpers. The
+// browser refuses most ports below 1024.
+const helperPort = 3478
+
+// checkWebRTC lets the app page ask for the addresses of this computer, with a helper on this computer that nobody runs.
+// The browser must try and end soon, with no address and without waiting for the helper. ritueel opens no port to listen
+// for a packet (record 0012, rule 1): that none comes is tested with a listener in the tests of this package. Without a
+// network WebRTC does not even try, whatever its settings are, so there is nothing to see then and the check is left out.
+func (w *Window) checkWebRTC(ctx context.Context, port int) error {
 	if !hasRoute() {
 		return nil
 	}
-	e, err := listen()
+	text, err := w.evaluate(ctx, w.session, fmt.Sprintf(`check.webrtc(%d)`, port))
 	if err != nil {
 		return err
 	}
-	defer e.close()
-	text, err := w.evaluate(ctx, w.session, fmt.Sprintf(`check.webrtc(%d)`, e.port()))
-	if err != nil {
-		return err
-	}
-	var saw struct{ Candidate, Tried bool }
+	var saw struct{ Candidate, Asked, Tried bool }
 	if err := json.Unmarshal([]byte(text), &saw); err != nil {
 		return errScript
 	}
 	switch {
-	case e.heard():
-		return errors.New("it sent a packet past ritueel")
 	case saw.Candidate:
 		return errors.New("it opened a way past ritueel")
+	case saw.Asked:
+		return errors.New("it asked a helper past ritueel")
 	case !saw.Tried:
 		return errors.New("it did not try to send, so its silence says nothing")
 	}
@@ -418,71 +420,6 @@ func hasRoute() bool {
 	}
 	return false
 }
-
-// ear is a port of the loopback address that is open for one check. It only tells whether a packet came: it reads none of
-// it, and the kernel refuses to send anything from it.
-type ear struct{ conn *net.UDPConn }
-
-// listen opens an ear and tries it with one packet of its own.
-func listen() (*ear, error) {
-	conn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
-	if err != nil {
-		return nil, err
-	}
-	e := &ear{conn: conn}
-	if err := e.silence(); err != nil {
-		e.close()
-		return nil, err
-	}
-	own, err := net.Dial("udp4", conn.LocalAddr().String())
-	if err == nil {
-		_, err = own.Write([]byte{0})
-		_ = own.Close()
-	}
-	if err != nil || !e.heard() || e.heard() {
-		e.close()
-		return nil, errors.New("this computer does not deliver a packet to itself, so nothing can be heard")
-	}
-	return e, nil
-}
-
-// silence takes from the port the way to send.
-func (e *ear) silence() error {
-	raw, err := e.conn.SyscallConn()
-	if err != nil {
-		return err
-	}
-	var refused error
-	if err := raw.Control(func(fd uintptr) { refused = unix.Shutdown(int(fd), unix.SHUT_WR) }); err != nil {
-		return err
-	}
-	// The kernel says that nobody is connected, and shuts the way all the same.
-	if refused != nil && !errors.Is(refused, unix.ENOTCONN) {
-		return refused
-	}
-	return nil
-}
-
-func (e *ear) port() int { return e.conn.LocalAddr().(*net.UDPAddr).Port }
-
-// heard takes one packet that is there and reports whether there was one. It does not wait.
-func (e *ear) heard() bool {
-	raw, err := e.conn.SyscallConn()
-	if err != nil {
-		return true
-	}
-	came := true
-	if err := raw.Read(func(fd uintptr) bool {
-		_, _, err := unix.Recvfrom(int(fd), make([]byte, 1), unix.MSG_DONTWAIT)
-		came = !errors.Is(err, unix.EAGAIN)
-		return true
-	}); err != nil {
-		return true
-	}
-	return came
-}
-
-func (e *ear) close() { _ = e.conn.Close() }
 
 // checkProcesses shows a page with a frame of the other origin. The browser must list the frame as a page of its own, with
 // a script engine of its own: each process has one.
