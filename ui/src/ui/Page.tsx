@@ -15,7 +15,7 @@ export function Page({ title, purpose, line, children }: { title: string; purpos
         <Typography variant="h1" component="h1" id="page-title" tabIndex={-1} className="outline-none sm:col-start-1 sm:row-start-1" sx={{ fontSize: { xs: '1.75rem', lg: '2rem' } }}>
           {title}
         </Typography>
-        {purpose ? <p className="mt-1 max-w-[62ch] sm:col-span-2 sm:col-start-1 sm:row-start-2">{purpose}</p> : null}
+        {purpose ? <p className="mt-1 max-w-[56ch] sm:col-span-2 sm:col-start-1 sm:row-start-2">{purpose}</p> : null}
         {line ? <div className="mt-1 min-w-0 text-sm text-dim sm:col-start-2 sm:row-start-1 sm:mt-0 sm:text-right">{line}</div> : null}
       </header>
       <div className="space-y-4">{children}</div>
