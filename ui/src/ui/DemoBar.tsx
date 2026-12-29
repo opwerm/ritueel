@@ -58,7 +58,7 @@ export function DemoBar() {
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 px-4 py-1">
         <p className="order-1 flex w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-0 text-sm lg:w-auto">
           <span className="border border-rule bg-panel px-1.5 font-mono text-xs font-bold tracking-wider">DEMO</span>
-          <span className="max-w-[56ch]">The data is made up, and ritueel is an early program. Nothing here acts.</span>
+          <span className="max-w-[56ch]">Made-up data. ritueel is an early program. Nothing here acts.</span>
           {/* Below lg the way back is the DEMO mark in the header under this bar and the link in the footer. */}
           <a className="hidden items-center font-semibold text-accent underline underline-offset-4 lg:inline-flex" href={siteUrl()}>
             Back to ritueel.id
