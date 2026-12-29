@@ -3,6 +3,7 @@ package ceremony_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -241,17 +242,6 @@ func TestTheMainKeyRunRefusesAfterThePlanFolder(t *testing.T) {
 		p, _, err := m.birth()
 		m.mrPlanWritten(p, err, "cannot be removed")
 	})
-	t.Run("a card that does not open for the birth", func(t *testing.T) {
-		m := mrNew(t, 1)
-		m.birthErr = func(n int) error {
-			if n == 3 {
-				return rootcard.ErrNoCard
-			}
-			return nil
-		}
-		p, _, err := m.birth()
-		m.mrPlanWritten(p, err, "was not found")
-	})
 	t.Run("the bundle changes during the questions", func(t *testing.T) {
 		m := mrNew(t, 1)
 		changed := false
@@ -264,6 +254,27 @@ func TestTheMainKeyRunRefusesAfterThePlanFolder(t *testing.T) {
 		p, _, err := m.birth()
 		m.mrPlanWritten(p, err, "the plan")
 	})
+}
+
+// A card is opened for its first look, for the proof of its management key and for the birth. The cards of the birth are open before the plan folder
+// is written, so none of these leaves a file.
+func TestTheMainKeyRunRefusesACardThatDoesNotOpen(t *testing.T) {
+	for at := 1; at <= 6; at++ {
+		t.Run(fmt.Sprint(at), func(t *testing.T) {
+			m := mrNew(t, 1)
+			m.birthErr = func(n int) error {
+				if n == at {
+					return rootcard.ErrNoCard
+				}
+				return nil
+			}
+			p, found := m.mkyPlan()
+			m.refused(p, found, "was not found")
+			if m.births != at || m.exists("history/"+p.Name) {
+				t.Errorf("%d openings", m.births)
+			}
+		})
+	}
 }
 
 func TestTheMainKeyRunLooksAtTheClockAfterTheQuestions(t *testing.T) {

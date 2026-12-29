@@ -15,6 +15,7 @@ This file is written by hand, for the person who uses a release. It is not a lis
 
 - Commands that write to a card also work on a system whose kernel is built without `madvise`, such as AirgapOS. Before, they refused to run there.
 - The set-up of a card now advises a passphrase of its own for its sealed file, one that opens nothing else. Before, it suggested the passphrase of your key file or of your backup.
+- The birth of your main keys, and of a new standby, proves the management key of each new card before it opens an attempt. A touch that is missed there ends the run with no card changed and nothing to close. When a root card is missing, a wrong card is there or a third one is connected, the run says so and waits, as the birth of a company's root does. Before, it ended.
 - Questions and messages of a ceremony are clearer. Only words changed:
   - The question before the first signature of a company's birth shows each fingerprint and each SHA-256 on a line of its own, in plain text. Before, the spaces were printed as `\x20`.
   - That question now says to type `yes` in small letters, that there is one try, and that the keys are not used after any other answer.

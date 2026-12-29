@@ -113,6 +113,11 @@ func (s *msrW) input() ceremony.MainKeysIn {
 	}
 	in.Prompts = s
 	in.Management = func(_ context.Context, serial openpgpapp.Serial) (ceremony.ManagementSession, error) {
+		if s.usb != nil {
+			if err := s.usb.find(fmt.Sprint(uint32(serial))); err != nil {
+				return nil, err
+			}
+		}
 		return rrSession{o: &rrOTP{}, info: mgmtapp.Info{Serial: serial, USB: mgmtapp.Interface{Enabled: mgmtapp.AppPIV}}}, nil
 	}
 	in.Birth = func(_ context.Context, serial uint32, _ int) (ceremony.MainKeyBirthCard, error) {
@@ -134,6 +139,9 @@ func (s *msrW) input() ceremony.MainKeysIn {
 
 func (s *msrW) PIN(_ context.Context, card, _ string) ([]byte, error) {
 	s.asked = append(s.asked, "pin "+card)
+	if s.onPIN != nil {
+		s.onPIN()
+	}
 	if card == s.wrongPIN {
 		return []byte("13572468"), nil
 	}
@@ -301,8 +309,8 @@ func (s *msrW) closeAndBear(p *ceremony.PlanOut, stopped error, next string) {
 }
 
 func TestTheMainKeyStandbyRunStopsAtEachTouch(t *testing.T) {
-	// 1 to 6 are of D's card, 7 of the card of the published key
-	for i := 1; i <= 7; i++ {
+	// 1 to 6 are of D's card, 7 of the card of the published key; 1 comes before the attempt, see TestTheMainKeyCardsOfAStandby
+	for i := 2; i <= 7; i++ {
 		t.Run(fmt.Sprint(i), func(t *testing.T) {
 			s := msrNew(t, "B")
 			card := s.cards[303]
@@ -312,9 +320,6 @@ func TestTheMainKeyStandbyRunStopsAtEachTouch(t *testing.T) {
 			hit := false
 			// the hook runs before a line is written, so the line before the touch arms it
 			before := fmt.Sprintf("touch %d of 7:", i-1)
-			if i == 1 {
-				before = "touches: 7;"
-			}
 			s.onLine = func(out string) {
 				if !hit && strings.Contains(out, before) {
 					hit = true

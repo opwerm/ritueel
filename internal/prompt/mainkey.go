@@ -35,6 +35,12 @@ const (
 		"Type yes (it is not shown): "
 	birthYesKey = "  key %s, on the root card %s, serial %s: %s\n"
 
+	birthCardsTooMany = "%d cards are connected. Leave the root cards %s and %s, and take out every other card.\n" +
+		"A YubiKey can type characters when it is touched. They would go into a question that has one try, such as the one for a PIN.\n"
+	birthCardsOut     = "Take out the card %s: it takes no part in this birth.\n"
+	birthCardsUnknown = "Take out the card that is neither %s nor %s: it takes no part in this birth.\n"
+	birthCardsUnread  = "Not every USB port could be read. %s.\n"
+
 	birthDeleteQuestion = "To be deleted, the keys of a stopped birth:\n%s" +
 		"The delete cannot be undone. %s Anything else stops and no card is changed (it is not shown): "
 	birthDeleteWord  = "Type the word delete to go on."
@@ -103,6 +109,44 @@ func (s *Source) BirthPIN(ctx context.Context, card, serial string) ([]byte, err
 		return nil, ErrPINNotTerminal
 	}
 	return line, err
+}
+
+// BirthCard is a root card as the question for the change of the cards names it.
+type BirthCard struct{ Card, Serial string }
+
+// BirthCardChange is what the person changes before a birth goes on. With Connected above zero that many cards are connected and all but Both go.
+// Else the cards of Missing are put in, the cards of TakeOut are taken out, and with Unknown one more, whose name is not known. Unread says which
+// ports could not be read.
+type BirthCardChange struct {
+	Both      [2]BirthCard
+	Missing   []BirthCard
+	TakeOut   []string
+	Unknown   bool
+	Unread    string
+	Connected int
+}
+
+// BirthCards asks for a change of the connected cards and returns when the person presses Enter. What is typed before it is not read.
+func (s *Source) BirthCards(ctx context.Context, c BirthCardChange) error {
+	var question strings.Builder
+	if c.Connected > 0 {
+		fmt.Fprintf(&question, birthCardsTooMany, c.Connected, c.Both[0].Card, c.Both[1].Card)
+	}
+	for _, name := range c.TakeOut {
+		fmt.Fprintf(&question, birthCardsOut, name)
+	}
+	if c.Unknown {
+		fmt.Fprintf(&question, birthCardsUnknown, c.Both[0].Card, c.Both[1].Card)
+	}
+	for _, m := range c.Missing {
+		fmt.Fprintf(&question, companySwapNone, m.Card, m.Serial)
+	}
+	if c.Unread != "" {
+		fmt.Fprintf(&question, birthCardsUnread, c.Unread)
+	}
+	line, err := s.ask(ctx, func(h Hidden) ([]byte, error) { return s.line(h, question.String()+companySwapDone) })
+	clear(line)
+	return err
 }
 
 // BirthYes shows the fingerprints of the new keys, asks for the word yes and returns the line as typed. The question holds the fingerprints,

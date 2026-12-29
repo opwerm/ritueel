@@ -129,7 +129,7 @@ func (s *mainRun) makeIn(trace Trace) MainKeyMakeIn {
 	} else {
 		cards = make([]MainKeyCard, len(s.cards))
 		for i := range s.cards {
-			cards[i] = MainKeyCard{Birth: s.cards[i], PIN: s.pins[i], ManagementKey: s.keys[i], Doomed: s.old.doomed[i], Named: s.old.named,
+			cards[i] = MainKeyCard{Birth: s.cards[i], PIN: s.pins[i], ManagementKey: s.keys[i], Proven: true, Doomed: s.old.doomed[i], Named: s.old.named,
 				Sign: func(ctx context.Context) (MainKeySignCard, error) { return s.signCard(ctx, i) }}
 		}
 	}

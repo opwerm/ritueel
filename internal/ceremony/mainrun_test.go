@@ -75,6 +75,45 @@ type mrW struct {
 	deleteAnswer string
 	// birthErr and signErr, when they are not nil, are what the opening of a card gives at the number.
 	birthErr, signErr func(n int) error
+	// usb is what the computer has at its ports. With nil it has the cards of the plan.
+	usb *mrUSB
+	// changes is what the person was asked to change of the connected cards, and onCards what they do then.
+	changes []ceremony.MainKeyCards
+	onCards func(n int) error
+}
+
+// mrUSB is a computer with one card at each port, by serial number. A card of held is held by another program.
+type mrUSB struct{ cards, held []string }
+
+func (u *mrUSB) ports() (out []string, _ error) {
+	for i := range u.cards {
+		out = append(out, fmt.Sprintf("3-%d", i+1))
+	}
+	return out, nil
+}
+
+// find is the search for a card by its serial number.
+func (u *mrUSB) find(serial string) error {
+	unread := ""
+	for i, c := range u.cards {
+		switch {
+		case slices.Contains(u.held, c):
+			unread = fmt.Sprintf("USB port 3-%d: another program may hold the card there", i+1)
+		case c == serial:
+			return nil
+		}
+	}
+	if unread == "" {
+		return openpgpapp.ErrWrongSerial
+	}
+	return &ceremony.CardUnreadPortsError{Ports: unread, Err: &ceremony.BackendError{Reasons: []string{"card-held"}, Msg: "test: held"}}
+}
+
+// plug puts a card into a free port, and unplug takes one out.
+func (u *mrUSB) plug(serial string) { u.cards = append(u.cards, serial) }
+
+func (u *mrUSB) unplug(serial string) {
+	u.cards = slices.DeleteFunc(slices.Clone(u.cards), func(c string) bool { return c == serial })
 }
 
 func mrNew(t *testing.T, userIDs int) *mrW {
@@ -123,12 +162,24 @@ func (m *mrW) open(serial uint32, job rootcard.Job) (*mmkCard, error) {
 	return &mmkCard{r: m.calls, label: []string{"B", "C"}[m.index(serial)], c: c}, nil
 }
 
+func (m *mrW) ports() ([]string, error) {
+	if m.usb == nil {
+		return []string{"3-1", "3-2"}, nil
+	}
+	return m.usb.ports()
+}
+
 func (m *mrW) input() ceremony.MainKeysIn {
 	return ceremony.MainKeysIn{
-		Prompts: m, RevocationDir: m.revDir,
+		Prompts: m, RevocationDir: m.revDir, Ports: m.ports,
 		Management: func(_ context.Context, serial openpgpapp.Serial) (ceremony.ManagementSession, error) {
 			if fmt.Sprint(uint32(serial)) == m.absent {
 				return nil, openpgpapp.ErrWrongSerial
+			}
+			if m.usb != nil {
+				if err := m.usb.find(fmt.Sprint(uint32(serial))); err != nil {
+					return nil, err
+				}
 			}
 			apps := mgmtapp.AppPIV
 			if m.otpOn {
@@ -179,6 +230,15 @@ func (m *mrW) PIN(_ context.Context, card, _ string) ([]byte, error) {
 		m.onPIN()
 	}
 	return bytes.Clone(m.pins[map[string]int{"root-a": 0, "root-b": 1}[card]]), nil
+}
+
+func (m *mrW) Cards(_ context.Context, ask ceremony.MainKeyCards) error {
+	m.asked = append(m.asked, "cards")
+	m.changes = append(m.changes, ask)
+	if m.onCards != nil {
+		return m.onCards(len(m.changes))
+	}
+	return nil
 }
 
 func (m *mrW) Deletes(_ context.Context, keys []ceremony.MainKeyHalfBorn) ([]byte, error) {

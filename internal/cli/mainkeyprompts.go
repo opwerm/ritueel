@@ -32,8 +32,8 @@ type MainKeyBirthOpener func(ctx context.Context, serial uint32, row int) (cerem
 type MainKeySignOpener func(ctx context.Context, serial uint32, row int) (ceremony.MainKeySignCard, error)
 
 // birthRunIn gives the RunIn of a birth the way to reach both root cards and to ask the person. It judges, before anything is opened, asked or
-// written, the command line, that this program can reach a card, that there is a terminal, that the key directory holds the key file and that two
-// cards are connected. The ports are only listed.
+// written, the command line, that this program can reach a card, that there is a terminal and that the key directory holds the key file. The run
+// itself waits for the two root cards.
 func birthRunIn(c *Call, in *ceremony.RunIn, plan *files.MainKeyBirthPlan, bundleDir string) error {
 	switch {
 	case c.FlagSet(flagCardPort):
@@ -60,9 +60,6 @@ func birthRunIn(c *Call, in *ceremony.RunIn, plan *files.MainKeyBirthPlan, bundl
 			return applyError(err)
 		}
 	}
-	if err := twoCards(c.Env.CardPorts); err != nil {
-		return err
-	}
 	src, err := prompt.NewSource(terminal)
 	if err != nil {
 		return err
@@ -74,24 +71,8 @@ func birthRunIn(c *Call, in *ceremony.RunIn, plan *files.MainKeyBirthPlan, bundl
 		Birth:         c.Env.MainKeyBirthOpener,
 		Sign:          c.Env.MainKeySignOpener,
 		Management:    managementBySerial(c.Env.CardPorts, c.Env.ManagementOpener),
+		Ports:         c.Env.CardPorts,
 		RevocationDir: c.FlagString(flagRevocationDir),
-	}
-	return nil
-}
-
-// twoCards refuses a birth unless exactly two USB ports hold a card. A card may be opened to read its serial number, so this is judged before the
-// first one is opened.
-func twoCards(list CardPorts) error {
-	ports, err := list()
-	switch {
-	case err != nil:
-		return fmt.Errorf("the connected cards could not be listed, and nothing was written: %w", err)
-	case len(ports) > 2:
-		return UsageError{Msg: connectedAt(ports) + ": leave only the two root cards connected and run this command again (none was opened)"}
-	case len(ports) == 1:
-		return UsageError{Msg: connectedAt(ports) + ": both root cards must be connected at the same time; connect both and run this command again (none was opened)"}
-	case len(ports) == 0:
-		return UsageError{Msg: "no card is connected: both root cards must be connected at the same time; connect both and run this command again"}
 	}
 	return nil
 }
@@ -167,6 +148,21 @@ func (p mainKeyPrompts) SealedPassphrase(ctx context.Context, path string, again
 
 func (p mainKeyPrompts) PIN(ctx context.Context, card, serial string) ([]byte, error) {
 	return p.src.BirthPIN(ctx, jsonset.EscapeExact(card), jsonset.EscapeExact(serial))
+}
+
+func (p mainKeyPrompts) Cards(ctx context.Context, ask ceremony.MainKeyCards) error {
+	card := func(c ceremony.MainKeyCardName) prompt.BirthCard {
+		return prompt.BirthCard{Card: jsonset.EscapeExact(c.Card), Serial: jsonset.EscapeExact(c.Serial)}
+	}
+	change := prompt.BirthCardChange{Both: [2]prompt.BirthCard{card(ask.Both[0]), card(ask.Both[1])}, Unknown: ask.Unknown,
+		Unread: jsonset.Escape(ask.Unread), Connected: ask.Connected}
+	for _, c := range ask.Missing {
+		change.Missing = append(change.Missing, card(c))
+	}
+	for _, name := range ask.TakeOut {
+		change.TakeOut = append(change.TakeOut, jsonset.EscapeExact(name))
+	}
+	return p.src.BirthCards(ctx, change)
 }
 
 func (p mainKeyPrompts) Deletes(ctx context.Context, doomed []ceremony.MainKeyHalfBorn) ([]byte, error) {

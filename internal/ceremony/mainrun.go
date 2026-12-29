@@ -48,6 +48,9 @@ type MainKeyPrompts interface {
 	// one, and the person stops if a birth ended well on that card after its Since. The prompt never prints the whole
 	// answer.
 	Deletes(ctx context.Context, keys []MainKeyHalfBorn) ([]byte, error)
+	// Cards asks, before the attempt, to put in a root card of the birth or to take out another card, and returns when the
+	// person says that it is done.
+	Cards(ctx context.Context, ask MainKeyCards) error
 }
 
 // MainKeysIn is what the run of a birth takes from outside the bundle, beside the key directory and the passphrases
@@ -59,8 +62,11 @@ type MainKeysIn struct {
 	// the machine.
 	Birth func(ctx context.Context, serial uint32, row int) (MainKeyBirthCard, error)
 	Sign  func(ctx context.Context, serial uint32, row int) (MainKeySignCard, error)
-	// Management opens the management application of a card. It is required.
+	// Management opens the management application of the card of a serial number. It is required. A card that is not
+	// there is as in [CompanyPrepIn.Management].
 	Management func(ctx context.Context, serial openpgpapp.Serial) (ManagementSession, error)
+	// Ports lists the USB ports that hold a card, and opens none. With nil the run does not see a card that takes no part.
+	Ports func() ([]string, error)
 	// RevocationDir is the folder for the revocation files. It is required, exists, and lies outside the bundle and its
 	// work tree.
 	RevocationDir string
@@ -87,7 +93,9 @@ type mainRun struct {
 	issuer     *openpgp.AdoptedIssuer
 	pins, keys [2][]byte
 	cards      [2]MainKeyBirthCard
-	touches    int
+	// seen are the slots of the card of each key as they were before the plan was shown.
+	seen    [2][]rootcard.SlotState
+	touches int
 	// skipped is the number of touches of the plan that no card asks for: a placeholder stands already.
 	skipped int
 	// after is true from the attempt on.
@@ -187,12 +195,12 @@ func (s *mainRun) prepare() error {
 	if err := s.outside.open(s.in.MainKeys.RevocationDir, s.in.BundleDir); err != nil {
 		return err
 	}
-	first, second := s.birth.Keys[0].Card, s.birth.Keys[len(s.birth.Keys)-1].Card
-	if s.standby() {
-		first = s.birth.Certifier.Card
-	}
+	both := s.rootCards()
 	s.console.Err("this apply needs the two root cards %s and %s, both plugged in, and no other YubiKey",
-		jsonset.EscapeExact(first), jsonset.EscapeExact(second))
+		jsonset.EscapeExact(both[0].Card), jsonset.EscapeExact(both[1].Card))
+	if err := s.bringCards(); err != nil {
+		return err
+	}
 	for i := range s.birth.Keys {
 		if err := s.checkRootCard(i); err != nil {
 			return err
@@ -216,6 +224,10 @@ func (s *mainRun) prepare() error {
 	if err := s.confirmDeletes(); err != nil {
 		return err
 	}
+	// a wait for a card takes time, so it comes before the clock and the last judgement
+	if err := s.openCards(); err != nil {
+		return err
+	}
 	if err := s.checkConsole(); err != nil {
 		return err
 	}
@@ -228,12 +240,6 @@ func (s *mainRun) prepare() error {
 	// the state once more, immediately before the attempt
 	if err := s.judge(); err != nil {
 		return s.planned(err)
-	}
-	// a birth of one standby keeps one card open at a time, so the make step opens its card
-	for i := 0; i < len(s.birth.Keys) && !s.standby(); i++ {
-		if err := s.openForBirth(i); err != nil {
-			return s.planned(err)
-		}
 	}
 	// time has passed since the folder was tried
 	return s.planned(s.outside.probe())
@@ -429,14 +435,16 @@ func (s *mainRun) checkRootCard(i int) error {
 	case otp:
 		return &BackendError{Msg: "the one-time password application (OTP) of the root card " + name + " is on, and the adoption of a root card switches it off; " + mainRunNothing}
 	}
+	s.seen[i] = st.Slots
 	if st.Slots[at].Certificate == rootcard.Placeholder {
 		s.skipped++
 	}
 	return s.lookAtHalfBorn(card, i, st.Slots[at])
 }
 
-// ask is the questions, in order: the passphrase of the key file of the adopted key, the passphrase of the sealed
-// file of each card, and the PIN of each card. Each answer is proven before the next question; no key is made.
+// ask is the questions and the first touches, in order: the passphrase of the key file of the adopted key, the
+// passphrase of the sealed file of each card, and for each card the touch that proves its management key and then its
+// PIN. Each answer is proven before the next question; no key is made.
 // A birth of one standby asks in another order: see [mainRun.askStandby].
 func (s *mainRun) ask() error {
 	if s.standby() {
@@ -451,6 +459,9 @@ func (s *mainRun) ask() error {
 		}
 	}
 	for i := range s.birth.Keys {
+		if err := s.proveManagementKey(i); err != nil {
+			return err
+		}
 		if err := s.provePIN(i); err != nil {
 			return err
 		}
@@ -539,12 +550,19 @@ func (s *mainRun) openSealedKey(i int) error {
 func (s *mainRun) provePIN(i int) error {
 	k := s.birth.Keys[i]
 	name := jsonset.EscapeExact(k.Card)
+	if err := s.bringCards(); err != nil {
+		return err
+	}
 	pin, err := s.askRootPIN(s.ctx, name, func() ([]byte, error) { return s.in.MainKeys.Prompts.PIN(s.ctx, k.Card, k.Serial) },
 		s.console.Err, mainRunNothing)
 	if err != nil {
 		return err
 	}
 	s.pins[i] = pin
+	// the person took time, and a card may be gone
+	if err := s.bringCards(); err != nil {
+		return err
+	}
 	card, err := s.signCard(s.ctx, i)
 	if err != nil {
 		return err
@@ -612,14 +630,4 @@ func rootPINRefusal(name string, err error, nothing string) error {
 			said, left, files.MainKeyPINTries, nothing)}
 	}
 	return cardError(fmt.Errorf("the PIN of the root card %s was not proven: %w", name, err))
-}
-
-// openForBirth opens a card for the birth. The card stays open for [MakeMainKeys].
-func (s *mainRun) openForBirth(i int) error {
-	card, err := s.birthCard(s.ctx, i)
-	if err != nil {
-		return err
-	}
-	s.cards[i] = card
-	return nil
 }

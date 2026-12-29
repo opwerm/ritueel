@@ -35,11 +35,15 @@ func (s *mainRun) certifierFile() []byte {
 	return s.present.Files[s.birth.Certifier.Fingerprint+personalset.CertificateExt]
 }
 
-// askStandby asks for the passphrase of the sealed file of the new key's card, then the PIN of the published key,
-// whose card is closed again, then the PIN of the new key's card, then the passphrase of the key file of the adopted
-// key when the plan names it. No key is made.
+// askStandby asks for the passphrase of the sealed file of the new key's card and for the touch that proves its
+// management key, then the PIN of the published key, whose card is closed again and needs no touch before its
+// signatures, then the PIN of the new key's card, then the passphrase of the key file of the adopted key when the plan
+// names it. No key is made.
 func (s *mainRun) askStandby() error {
 	if err := s.openSealedKey(0); err != nil {
+		return err
+	}
+	if err := s.proveManagementKey(0); err != nil {
 		return err
 	}
 	if err := s.proveCertifier(); err != nil {
@@ -61,6 +65,10 @@ func (a certifierAsk) PIN(ctx context.Context, card, serial string) ([]byte, err
 	typed, err := a.s.in.MainKeys.Prompts.PIN(ctx, card, serial)
 	clear(a.s.certPIN)
 	a.s.certPIN = slices.Clone(typed)
+	if err == nil {
+		// the person took time, and a card may be gone
+		err = a.s.bringCards()
+	}
 	return typed, err
 }
 
@@ -93,13 +101,16 @@ func (s *mainRun) proveCertifier() error {
 		return err
 	}
 	s.signer = signer
+	if err := s.bringCards(); err != nil {
+		return err
+	}
 	return signer.Prove(s.ctx)
 }
 
 // standbyIn is the input of the make step for one standby: its card is opened by the make step, and both PINs are
 // proven already.
 func (s *mainRun) standbyIn() ([]MainKeyCard, *MainKeyCertifierIn) {
-	return []MainKeyCard{{PIN: s.pins[0], ManagementKey: s.keys[0], Doomed: s.old.doomed[0], Named: s.old.named,
+	return []MainKeyCard{{PIN: s.pins[0], ManagementKey: s.keys[0], Proven: true, Doomed: s.old.doomed[0], Named: s.old.named,
 		OpenBirth: func(ctx context.Context) (MainKeyBirthCard, error) { return s.birthCard(ctx, 0) },
 		Sign:      func(ctx context.Context) (MainKeySignCard, error) { return s.signCard(ctx, 0) },
 	}}, &MainKeyCertifierIn{Certificate: s.certifierFile(), PIN: s.certPIN, proven: s.signer}

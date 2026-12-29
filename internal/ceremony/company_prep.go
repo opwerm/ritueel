@@ -306,64 +306,33 @@ func (s *companyPrep) bringCard(ctx context.Context, i int, nothing string) (mgm
 		return mgmtapp.Info{}, err
 	}
 	name := jsonset.EscapeExact(k.Card)
-	for n := 0; ; n++ {
-		if err := ctx.Err(); err != nil {
-			return mgmtapp.Info{}, err
+	var info mgmtapp.Info
+	err = s.waitForCards(ctx, "the swap of the root cards", nothing, func() (*cardsAway, error) {
+		var err error
+		if info, err = managementInfoOf(ctx, s.input.Management, serial); err == nil {
+			return nil, nil
 		}
-		info, err := managementInfoOf(ctx, s.input.Management, serial)
-		if err == nil {
-			return info, nil
-		}
-		var unread *CardUnreadPortsError
+		away, unread := cardIsAway(err)
 		switch {
-		case errors.As(err, &unread), errors.Is(err, openpgpapp.ErrWrongSerial), errors.Is(err, rootcard.ErrNoCard), errors.Is(err, rootcard.ErrWrongCard):
-		case nothing == "":
-			return info, ownErr(err, "the root card %s, serial %s, could not be read: %s", name, jsonset.EscapeExact(k.Serial), causeText(err))
-		default:
-			return info, rootCardRefusal(name, k.Serial, err, nothing)
+		case !away && nothing == "":
+			return nil, ownErr(err, "the root card %s, serial %s, could not be read: %s", name, jsonset.EscapeExact(k.Serial), causeText(err))
+		case !away:
+			return nil, rootCardRefusal(name, k.Serial, err, nothing)
 		}
 		ask := CompanySwap{Card: k.Card, Serial: k.Serial}
 		there := "no root card of this birth was found"
-		if other := s.birth.Keys[1-i]; s.cardThere(ctx, other) {
+		if other := s.birth.Keys[1-i]; cardThere(ctx, s.input.Management, other.Serial) {
 			ask.HeldCard, ask.HeldSerial = other.Card, other.Serial
 			there = "the root card " + jsonset.EscapeExact(other.Card) + ", serial " + jsonset.EscapeExact(other.Serial) + ", is there"
 		}
 		if unread != nil {
 			there += "; not every port could be read. " + unread.Ports
 		}
-		if n >= maxPassphraseTries {
-			said := fmt.Sprintf("the root card %s, serial %s, was not found: %s", name, jsonset.EscapeExact(k.Serial), there)
-			if nothing == "" {
-				return info, ownf("%s", said)
-			}
-			return info, refused(ReasonCardUnknown, "%s; %s", said, nothing)
-		}
-		s.console.Err("the root card %s, serial %s, is wanted: %s", name, jsonset.EscapeExact(k.Serial), there)
-		swap := func() error { return s.input.Prompts.SwapCard(ctx, ask) }
-		// the words of a panic of guardPrompt say that nothing was written, which is not true after the attempt
-		if nothing == "" {
-			err = guardMake("question to the person", swap)
-		} else {
-			err = guardPrompt(swap)
-		}
-		switch {
-		case err == nil:
-		case nothing == "":
-			return info, ownErr(err, "the swap of the root cards was not done: %s", causeText(err))
-		default:
-			return info, s.answered("the swap of the root cards", err)
-		}
-	}
-}
-
-// cardThere reports whether the card of the key answers.
-func (s *companyPrep) cardThere(ctx context.Context, k files.CompanyKeyPlan) bool {
-	serial, _, err := serialOfCompanyCard(k, "")
-	if err != nil {
-		return false
-	}
-	_, err = managementInfoOf(ctx, s.input.Management, serial)
-	return err == nil
+		card := fmt.Sprintf("the root card %s, serial %s, ", name, jsonset.EscapeExact(k.Serial))
+		return &cardsAway{wanted: card + "is wanted: " + there, gone: card + "was not found: " + there,
+			ask: func() error { return s.input.Prompts.SwapCard(ctx, ask) }}, nil
+	})
+	return info, err
 }
 
 // prepareCard proves the card of the key i: everything that can refuse without a secret, then the management key, the PUK and the PIN, each sent
@@ -460,7 +429,7 @@ func (s *companyPrep) proveSecrets(i int, k files.CompanyKeyPlan, serial uint32)
 		return nil, err
 	}
 	if err := guardCard(func() error { return card.ProveManagementKey(s.ctx, key) }); err != nil {
-		return nil, companyKeyRefusal(name, err)
+		return nil, managementKeyRefusal(name, "the answer", "ask for a new answer from the bundle that adopted the card", companyPrepNothing, err)
 	}
 	if err := s.ctx.Err(); err != nil {
 		return nil, err
@@ -535,19 +504,6 @@ func checkCompanySlots(k files.CompanyKeyPlan, st rootcard.State) error {
 		}
 	}
 	return nil
-}
-
-// companyKeyRefusal is the error of a management key that the card did not prove. It has no counter of tries.
-func companyKeyRefusal(name string, err error) error {
-	switch {
-	case errors.Is(err, rootcard.ErrNoTouch):
-		return &BackendError{Msg: "the root card " + name + " was not touched in time, or it does not have the management key of the answer, so the key " +
-			"was not proven; no try of a counter was used; run apply again and touch the card when it blinks; " + companyPrepNothing}
-	case errors.Is(err, rootcard.ErrWrongKey):
-		return &BackendError{Reasons: []string{ReasonSealedWrong}, Msg: "the root card " + name + " does not have the management key of the answer; " +
-			"no try of a counter was used; ask for a new answer from the bundle that adopted the card; " + companyPrepNothing}
-	}
-	return cardError(fmt.Errorf("the management key of the root card %s was not proven: %w", name, err))
 }
 
 // companyPUKRefusal is the error of a PUK that the card did not take or was not given.

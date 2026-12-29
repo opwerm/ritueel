@@ -174,6 +174,8 @@ Decided in [record 0008](../decisions/0008-a-persons-own-key.md), rules 19 to 24
 2. New daily keys are made under the published primary, on new day-to-day cards, and a new encryption key with them. The old cards are kept and never wiped: old mail is read with them, or with the old key.
 3. After six months of overlap, and once each capability is bound under the published primary, the adopted primary publishes its "superseded" revocation.
 
+The run of the first step needs both root cards and no other card. Before it writes the attempt, it waits for them. It names the card that is missing or that takes no part, and asks for the change three times at most. Then it refuses with `card-unknown`, or with `card-held` when another program holds a card. Also before the attempt, it proves the management key of each card with one touch, which the plan counts. A touch that is missed there ends the run with no attempt, no change on a card and nothing to close. A touch that is missed after the attempt stops the birth. [A new standby](#a-new-standby) goes the same way, with one touch before the attempt, on the new card.
+
 The trust set then holds the certificate of each primary and the vouch files. The first step runs on the workstation, once, as an exception to the rule that a key that can be copied is used only in the offline system. No real root card is used before a rehearsal with two rehearsal cards has passed.
 
 ### Daily keys under the published primary
