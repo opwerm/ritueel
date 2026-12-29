@@ -22,7 +22,7 @@ window.check = {
     }
   },
   connect: async (port) => {
-    const saw = { candidate: false, tried: false };
+    const saw = { candidate: false, asked: false, tried: false };
     const peer = new RTCPeerConnection({
       iceServers: [
         { urls: `stun:127.0.0.1:${port}` },
@@ -30,7 +30,13 @@ window.check = {
       ],
     });
     const ended = new Promise((end) => {
-      peer.onicecandidateerror = () => { saw.tried = true; };
+      // The TCP way goes through the search for names, which fails, and that is the sign of a try. The UDP way must not
+      // even begin: a browser that uses it waits some ten seconds for an answer.
+      peer.onicecandidateerror = (e) => {
+        if (e.url.startsWith('turn:')) saw.tried = true;
+        else saw.asked = true;
+      };
+      setTimeout(() => { saw.asked = true; end(); }, 4000);
       peer.onicecandidate = (e) => {
         if (!e.candidate?.candidate) return;
         saw.candidate = true;

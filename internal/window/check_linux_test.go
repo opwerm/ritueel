@@ -3,16 +3,20 @@ package window
 import (
 	"bytes"
 	"errors"
+	"net"
+	"os"
 	"slices"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
 	"time"
 
 	"ritueel.id/ritueel/internal/window/browser"
 	"ritueel.id/ritueel/internal/window/question"
 )
+
+// webRTCRule is the flag that lets WebRTC send nothing past a proxy, and there is no proxy.
+const webRTCRule = "--webrtc-ip-handling-policy=disable_non_proxied_udp"
 
 // flag replaces a part of a flag. It fails the test when no flag has that part.
 func flag(t *testing.T, old, new string) func([]string) []string {
@@ -74,8 +78,16 @@ func TestABrowserWithoutASettingIsRefused(t *testing.T) {
 			trial{flags: flag(t, "MAP * ~NOTFOUND", "MAP * ~NOTFOUND,EXCLUDE localhost")},
 			[]string{"the way to the network", "http://localhost/"},
 		},
-		"WebRTC sends": {
-			trial{flags: flag(t, "--webrtc-ip-handling-policy=disable_non_proxied_udp", "")},
+		"WebRTC without a rule": {
+			trial{flags: flag(t, webRTCRule, "")},
+			[]string{"WebRTC", "past ritueel"},
+		},
+		"WebRTC with the rule for the public address": {
+			trial{flags: flag(t, webRTCRule, "--webrtc-ip-handling-policy=default_public_interface_only")},
+			[]string{"WebRTC", "past ritueel"},
+		},
+		"WebRTC with the rule for the public and private address": {
+			trial{flags: flag(t, webRTCRule, "--webrtc-ip-handling-policy=default_public_and_private_interfaces")},
 			[]string{"WebRTC", "past ritueel"},
 		},
 		"a page that was left lives on": {
@@ -132,7 +144,7 @@ func TestABrowserWithoutASettingIsRefused(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			if name == "WebRTC sends" && !hasRoute() {
+			if strings.HasPrefix(name, "WebRTC") && !hasRoute() {
 				t.Skip("without a network WebRTC does not try to send")
 			}
 			w, err := played(t.Context(), t, binary, c.how)
@@ -219,17 +231,45 @@ func TestTheStartTriesTheBrowserAndLeavesNothingOfIt(t *testing.T) {
 	}
 }
 
-func TestTheEarHearsAPacketAndCannotAnswer(t *testing.T) {
+// The program opens no port, so only a test can listen for the packets of WebRTC. The browser without the setting shows that
+// the listener would hear one.
+func TestWebRTCSendsNoPacket(t *testing.T) {
 	t.Parallel()
-	e, err := listen() // It tries the port with a packet of its own.
-	if err != nil {
-		t.Fatal(err)
+	binary := installed(t)
+	if !hasRoute() {
+		t.Skip("without a network WebRTC does not try to send")
 	}
-	defer e.close()
-	if e.heard() {
-		t.Error("it hears a packet that nobody sent")
-	}
-	if _, err := e.conn.WriteTo([]byte("x"), e.conn.LocalAddr()); !errors.Is(err, syscall.EPIPE) {
-		t.Errorf("the port could send: %v", err)
+	for name, c := range map[string]struct {
+		flags func([]string) []string
+		sends bool
+	}{
+		"with the setting":    {nil, false},
+		"without the setting": {flag(t, webRTCRule, ""), true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			conn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = conn.Close() }()
+			w, err := played(t.Context(), t, binary, trial{flags: c.flags, port: conn.LocalAddr().(*net.UDPAddr).Port})
+			if err == nil {
+				defer func() { _ = w.Close() }()
+			}
+			if (err != nil) != c.sends {
+				t.Fatalf("the start ended with: %v", err)
+			}
+			if err := conn.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
+				t.Fatal(err)
+			}
+			_, _, err = conn.ReadFrom(make([]byte, 1500))
+			if err != nil && !errors.Is(err, os.ErrDeadlineExceeded) {
+				t.Fatal(err)
+			}
+			if heard := err == nil; heard != c.sends {
+				t.Errorf("a packet came: %t", heard)
+			}
+		})
 	}
 }

@@ -58,6 +58,7 @@ type trial struct {
 	flags   func([]string) []string      // changes the flags of the browser
 	change  func(request, answer) answer // changes what the pages of the checks get
 	lap     func(string, time.Duration)  // gets the time of each check, from several goroutines
+	port    int                          // the port of the helper that WebRTC gets, or 0 for the one of the program
 }
 
 // Open starts the browser, checks it, and shows the app page. When the error is nil, the caller calls Close. The window
