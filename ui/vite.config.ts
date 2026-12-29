@@ -17,6 +17,8 @@ export default defineConfig({
     __RITUEEL_MODE__: JSON.stringify(mode),
     // Where "back to the site" goes. It is a link the visitor follows, never a fetch.
     __SITE_URL__: JSON.stringify(process.env.SITE_URL ?? 'https://ritueel.id/'),
+    // Who maintains ritueel: a link in the footer of the demo, and of the demo only.
+    __MAINTAINER_URL__: JSON.stringify('https://tsarev.id'),
   },
   build: {
     target: 'es2022',

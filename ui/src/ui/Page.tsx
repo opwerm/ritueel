@@ -3,23 +3,20 @@ import Typography from '@mui/material/Typography';
 import { learnPathOk, learnUrl } from '../lib/finding';
 
 /**
- * The head of a screen: the title, and one line under it (the bundle and the
- * time of the read). The head is compact, so a screen keeps its height for the
- * list. The heading takes focus when the screen changes. A `lede` (the demo's
- * first words) stands at the right of the title from 1440 px, so it costs no row.
+ * The head of a screen, the same on every screen: the title, one line that says
+ * what the screen is for, and, at the right from 640 px, the facts of the read
+ * (`line`: the bundle and the time). On a phone the facts follow the sentence.
+ * The heading takes focus when the screen changes.
  */
-export function Page({ title, line, aside, lede, children }: { title: string; line?: ReactNode; aside?: ReactNode; lede?: ReactNode; children: ReactNode }) {
+export function Page({ title, purpose, line, children }: { title: string; purpose?: string; line?: ReactNode; children: ReactNode }) {
   return (
     <>
-      <header className="mb-2 flex flex-wrap items-end justify-between gap-x-8 gap-y-2">
-        <div className="min-w-0">
-          <Typography variant="h1" component="h1" id="page-title" tabIndex={-1} className="outline-none" sx={{ fontSize: { xs: '1.75rem', lg: '2rem' } }}>
-            {title}
-          </Typography>
-          {line ? <p className="mt-0.5 max-w-[58ch] text-[0.9375rem] text-dim">{line}</p> : null}
-        </div>
-        {lede ? <div className="min-w-0 flex-1 basis-[40rem]">{lede}</div> : null}
-        {aside ? <div className="text-sm text-dim">{aside}</div> : null}
+      <header className="mb-2 sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end sm:gap-x-8">
+        <Typography variant="h1" component="h1" id="page-title" tabIndex={-1} className="outline-none sm:col-start-1 sm:row-start-1" sx={{ fontSize: { xs: '1.75rem', lg: '2rem' } }}>
+          {title}
+        </Typography>
+        {purpose ? <p className="mt-1 max-w-[62ch] sm:col-span-2 sm:col-start-1 sm:row-start-2">{purpose}</p> : null}
+        {line ? <div className="mt-1 min-w-0 text-sm text-dim sm:col-start-2 sm:row-start-1 sm:mt-0 sm:text-right">{line}</div> : null}
       </header>
       <div className="space-y-4">{children}</div>
     </>
@@ -27,7 +24,7 @@ export function Page({ title, line, aside, lede, children }: { title: string; li
 }
 
 /**
- * The parts of the line under a title, with a dot between two parts. The dot belongs to the part
+ * The parts of a line, with a dot between two parts. The dot belongs to the part
  * after it and is drawn in the space left of that part. The row is clipped one step from its left
  * edge, so the dot of a part that wraps to the start of a line is cut off. A line then never ends
  * or starts with a dot.

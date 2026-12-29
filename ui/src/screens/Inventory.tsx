@@ -39,6 +39,7 @@ import { DataTable, RowLink, type Column, type Group } from '../ui/DataTable';
 import { Page, Parts } from '../ui/Page';
 import { GoToPanel, Panel } from '../ui/Panel';
 import { ReadTime } from '../ui/ReadTime';
+import { SlotName } from '../ui/SlotName';
 import { Empty, Load } from '../ui/Sec';
 import { SplitView } from '../ui/SplitView';
 import { T } from '../ui/T';
@@ -81,7 +82,7 @@ function ViewSwitch({ view, object }: { view: InventoryView; object?: ObjectId }
         onChange={(_e, next: InventoryView | null) => {
           if (next) window.location.hash = href.inventory(next, object);
         }}
-        sx={{ '& .MuiToggleButton-root': { minHeight: { xs: 44, lg: 36 }, fontSize: '0.875rem' } }}
+        sx={{ '& .MuiToggleButton-root': { minHeight: { xs: 44, lg: 32 }, fontSize: '0.875rem' } }}
       >
         {VIEWS.map((v) => (
           <ToggleButton key={v.value} value={v.value}>
@@ -118,7 +119,7 @@ function placeWord(k: Key): ReactNode {
     case Store.OPENPGP_CARD:
       return (
         <>
-          card <T cap={CAPS['Place.card']}>{p.card}</T> {'·'} <T cap={CAPS['Place.slot']}>{p.slot}</T>
+          card <T cap={CAPS['Place.card']}>{p.card}</T> {'·'} <SlotName store={p.store} slot={p.slot} />
         </>
       );
     case Store.AWS_KMS:
@@ -164,7 +165,7 @@ function CardsView({ ix, shown }: { ix: InvIndex; shown?: ObjectId }) {
         const p = l.key.place;
         if (p?.store === Store.AWS_KMS) return <T cap={CAPS['Place.region']}>{p.region}</T>;
         if (p?.store === Store.SOFTWARE) return dim('key file');
-        return <T cap={CAPS['Place.slot']}>{p?.slot}</T>;
+        return p ? <SlotName store={p.store} slot={p.slot} /> : null;
       },
     },
     {
@@ -198,8 +199,10 @@ function CardsView({ ix, shown }: { ix: InvIndex; shown?: ObjectId }) {
             <T cap={CAPS['Card.name']}>{g.card.name}</T>
           </RowLink>{' '}
           <span className="font-normal text-dim">
-            {CARD_KIND_WORD[g.card.kind]} {'·'} <T cap={CAPS['Card.serial']}>{g.card.serial}</T> {'·'} firmware <T cap={CAPS['Card.firmware']}>{g.card.firmware}</T>
+            serial <T cap={CAPS['Card.serial']}>{g.card.serial}</T>
           </span>
+          {/* What the card is for, in the words of the bundle: "published main key", "standby". */}
+          <span className="block font-normal">{g.card.roleSummary ? <T cap={CAPS['Card.role_summary']}>{g.card.roleSummary}</T> : CARD_KIND_WORD[g.card.kind]}</span>
         </span>
       );
     }
@@ -259,7 +262,8 @@ function asideMark(changes: Change[]): ReactNode {
   return changes.length === 0 ? null : (
     <div className="grid grid-cols-[5.5fr_5fr]">
       <span />
-      <span>{marks(changes)}</span>
+      {/* The same left edge as the box in a key's row, which stands inside the cell's own padding. */}
+      <span className="sm:pl-2">{marks(changes)}</span>
     </div>
   );
 }
@@ -524,8 +528,12 @@ export function Inventory({ view, object }: { view: InventoryView; object?: Obje
           </Parts>
         ) : undefined
       }
-      aside={<ViewSwitch view={view} object={object} />}
+      purpose="Where every key is, what it is for, and when it ends."
     >
+      {/* The view switch is content, above the list it rules; the header has the same shape on every screen. */}
+      <div className="mb-2">
+        <ViewSwitch view={view} object={object} />
+      </div>
       <Load
         res={res}
         what="the inventory"

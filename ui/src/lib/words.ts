@@ -52,6 +52,13 @@ export const STORE_WORD: Record<number, string> = {
   [Store.SOFTWARE]: 'key file',
 };
 
+/** The three slots of the OpenPGP application of a card, by their short names. */
+export const OPENPGP_SLOT_WORD: Record<string, string> = {
+  sig: 'signing key',
+  dec: 'decryption key',
+  aut: 'authentication key',
+};
+
 /** The company that runs a cloud key service. */
 export const CLOUD_PROVIDER_WORD: Record<number, string> = {
   [CloudProvider.AWS]: 'AWS',

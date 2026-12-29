@@ -88,8 +88,15 @@ await sleep(1300);
 // ======== A. the frame ===================================================================
 check('A: the title of To do names the page and the demo', (await evalJs('document.title')) === 'To do - ritueel local page (demo)', await evalJs('document.title'));
 {
+  const shut = await rectOfSel('[aria-label="This is a demo"]');
+  check('A: the demo bar is one line, at most 50 px, with its controls closed', shut && shut.height <= 50 && !/Example bundle/.test(await text()), JSON.stringify(shut));
+  await clickButton('Change the example');
+  await sleep(200);
   const t = await text();
-  check('A: the demo bar names its controls: Example bundle, Scene and Page state', /Example bundle/.test(t) && /\bScene\b/.test(t) && /Page state/.test(t) && !/Try a bundle|Try the states/.test(t));
+  check('A: the button opens the controls: Example bundle, Scene and Page state', /Example bundle/.test(t) && /\bScene\b/.test(t) && /Page state/.test(t) && !/Try a bundle|Try the states/.test(t));
+  await evalJs(`${sel('button[aria-controls=demo-panel]')}.focus()`);
+  await press('Escape');
+  check('A: Escape closes the controls and leaves the focus on the button', (await evalJs(`${sel('#demo-panel')}.hidden`)) === true && (await active()).text === 'Change the example', JSON.stringify(await active()));
   const names = JSON.parse(await evalJs(`JSON.stringify([...${selAll('[aria-labelledby="bundle-switch-label"] button')}].map((b) => b.textContent.trim()))`));
   check('A: the switch offers acme, globex and personal, in that order, and the demo starts on acme', JSON.stringify(names) === '["acme","globex","personal"]' && JSON.stringify(await pressedNames('bundle-switch-label')) === '["acme"]', JSON.stringify(names));
   check('A: the sidebar names the bundle and where it is', (await textOf('aside')).includes('acme') && (await textOf('aside')).includes('~/ritueel/acme'));
@@ -677,15 +684,18 @@ await phone(390, 844);
   await go('#/todo/findings');
   await evalJs('window.scrollTo(0, 1500)');
   await sleep(300);
-  const chip = await evalJs(`(() => { const a = ${sel('a[aria-label^="This is a demo"]')}; if (!a) return null; const r = a.getBoundingClientRect(); return { top: r.top, h: r.height, w: r.width }; })()`);
-  check('phone: the DEMO mark stays in view after scrolling', chip && chip.top >= 0 && chip.top < 20 && chip.h >= 44, JSON.stringify(chip));
+  const line = await rectOfSel('[aria-label="This is a demo"]');
+  check('phone: the one line of the demo stays in view after scrolling, at most 60 px high', line && line.top === 0 && line.height <= 60, JSON.stringify(line));
   await go('#/inventory/cards/card/' + encodeURIComponent(OVERRIDE + 'x'.repeat(6000)));
   check('phone: a hostile address shows a capped panel and the page does not scroll sideways', (await evalJs('document.documentElement.scrollWidth <= window.innerWidth')) && !(await text()).includes(OVERRIDE));
   await go('#/todo');
   const tiny = await evalJs(`(() => { let worst = 99; for (const e of document.querySelectorAll('body *')) { if (e.children.length === 0 && e.textContent.trim() && e.offsetParent !== null) { const s = parseFloat(getComputedStyle(e).fontSize); if (s < worst && !e.closest('svg')) worst = s; } } return worst; })()`);
   check('phone: no text on To do is smaller than 12px at 390', tiny >= 12, String(tiny));
-  const lede = await evalJs(`(() => { const p = [...document.querySelectorAll('p')].find((e) => e.textContent.includes('helps you keep a root')); if (!p) return null; const r = p.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, height: innerHeight }; })()`);
-  check('phone: the first sentence of what ritueel is lies inside the first screen (390x844)', lede && lede.top >= 0 && lede.bottom <= lede.height, JSON.stringify(lede));
+  await clickButton('Change the example');
+  await sleep(200);
+  const about = await evalJs(`(() => { const p = [...document.querySelectorAll('#demo-panel p')].find((e) => e.textContent.includes('helps you keep a root')); if (!p) return null; const r = p.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, height: innerHeight }; })()`);
+  check('phone: opened, the demo bar says what ritueel is inside the first screen (390x844)', about && about.top >= 0 && about.bottom <= about.height, JSON.stringify(about));
+  await clickButton('Close the demo options');
 }
 // small phone: nothing is wider than the window
 await phone(360, 740, 2);
@@ -698,6 +708,8 @@ await fresh('#/todo');
   check('phone 360x740: the bottom bar is not wider than the window', bar && bar.right <= bar.innerWidth && bar.width <= bar.innerWidth, JSON.stringify(bar));
   const last = await rectOfSel('nav[aria-label=Screens].fixed > :last-child');
   check('phone 360x740: Trust set, the last entry, lies inside the window', last && last.left >= 0 && last.right <= last.innerWidth, JSON.stringify(last));
+  await clickButton('Change the example');
+  await sleep(200);
   const rights = JSON.parse(await evalJs(`JSON.stringify(['bundle-switch-label', 'scene-switch-label', 'state-switch-label'].map((id) => { const g = document.querySelector('[aria-labelledby="' + id + '"]'); return [id, g ? Math.round(g.getBoundingClientRect().right) : null]; }))`));
   check('phone 360x740: the three switches of the demo bar end inside the window', rights.every(([, r]) => r !== null && r <= 360), JSON.stringify(rights));
 }

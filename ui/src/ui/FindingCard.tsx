@@ -43,7 +43,7 @@ export function FindingCard({ f, commandNote = true }: { f: Finding; commandNote
             <span className="inline-flex min-h-11 items-center gap-1.5 lg:min-h-8">
               <span className="text-dim">About:</span>
               <span className="text-dim">{OBJECT_KIND_WORD[f.object.kind]}</span>
-              <a className="font-semibold text-accent underline underline-offset-4" href={hrefForObject(f.object)}>
+              <a className="tap font-semibold text-accent underline underline-offset-4" href={hrefForObject(f.object)}>
                 <T cap={CAPS['ObjectRef.label']}>{f.object.label}</T>
               </a>
             </span>

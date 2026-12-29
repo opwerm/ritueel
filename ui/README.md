@@ -65,9 +65,9 @@ Every screen handles four states, in honest words: **loaded**, **empty** (the re
 worked and nothing is there, with what comes next), **failed** (the read did not
 work: never drawn as empty, with the reason, the sentence that the ritueel process ends
 after 15 minutes without a call, and a retry) and **waiting** (no answer yet). In the demo,
-a switch in the bar at the top ("Example bundle") chooses the example bundle, a second
-("Scene", for `acme` only) steps through its five scenes, and a third ("Page state") makes
-the in-memory transport answer in each state. The Waiting state never ends by itself, on
+the button "Change the example" in the bar at the top opens the switches: "Example bundle"
+chooses the example bundle, "Scene" (for `acme` only) steps through its five scenes, and
+"Page state" makes the in-memory transport answer in each state. The Waiting state never ends by itself, on
 purpose, and the screen says so. Not every command that the demo shows is built yet, and
 the demo says so under its commands. The list is in `docs/reference/cli.md`, "Built so
 far".

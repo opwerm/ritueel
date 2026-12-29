@@ -83,12 +83,13 @@ site/scripts/check-csp.mjs "$dist" || bad "the Content-Security-Policy does not 
 # The demo of the local page (ui/, built by `just ui-demo` into site/public/demo): its page names its
 # files under /demo/, loads no script that is inline, and no file of it names a host other than the few
 # that are text, not requests: XML namespaces, the pages React and MUI name in an error message, the
-# link back to this site, the in-memory transport's placeholder and Tailwind's licence banner.
+# link back to this site, the link to the maintainer's site in the footer, the in-memory transport's
+# placeholder and Tailwind's licence banner.
 # (`ui/scripts/check-dist.mjs` checks the bundles themselves; this is the same check on what is served.)
 if [ -s "$dist/demo/index.html" ]; then
   grep -q 'src="/demo/assets/' "$dist/demo/index.html" || bad "demo/index.html does not load its bundle from /demo/assets/ (is the base path /demo/?)"
   [ -n "$(ls "$dist"/demo/assets/*.js 2>/dev/null)" ] || bad "no script under demo/assets/"
-  if grep -rEoh 'https?://[A-Za-z0-9.-]+' "$dist"/demo/assets "$dist/demo/index.html" | sort -u | grep -Evx 'https?://(www\.w3\.org|mui\.com|react\.dev|ritueel\.id|in-memory|tailwindcss\.com)'; then
+  if grep -rEoh 'https?://[A-Za-z0-9.-]+' "$dist"/demo/assets "$dist/demo/index.html" | sort -u | grep -Evx 'https?://(www\.w3\.org|mui\.com|react\.dev|ritueel\.id|tsarev\.id|in-memory|tailwindcss\.com)'; then
     bad "the demo's files name a host other than those of its allow-list (above)"
   fi
 fi
