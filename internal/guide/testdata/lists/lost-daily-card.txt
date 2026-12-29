@@ -1,0 +1,30 @@
+revoke-daily-card:day-a (card, revoke-subkey)
+  in: root-a
+  run: ritueel revoke --card day-a --reason compromised
+publish (you)
+  after: revoke-daily-card:day-a
+prepare-cards (you)
+  after: publish
+write-wanted (you)
+  after: prepare-cards
+set-up-daily-card:day-c (card, set-card-secret)
+  after: write-wanted
+  in: day-c
+  out: root-a, root-b, day-b
+  no other card
+  run: ritueel apply
+make-daily-keys:day-c (card, bind-subkey)
+  after: set-up-daily-card:day-c
+  in: day-c, root-a
+  run: ritueel apply --card-port PORT
+load-encryption-key:day-c (card, load-encryption-key)
+  after: make-daily-keys:day-c
+  in: day-c
+  out: root-a, root-b, day-b
+  no other card
+  run: ritueel apply
+check-result (you)
+  after: load-encryption-key:day-c
+  run: ritueel check history
+publish:2 (you)
+  after: check-result

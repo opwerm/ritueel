@@ -1,0 +1,51 @@
+fetch-revocation-file (you)
+revoke-main-key:root-a (file, revoke-main-key)
+  after: fetch-revocation-file
+  run: ritueel revoke KEY --reason compromised --material FILE
+publish (you)
+  after: revoke-main-key:root-a
+prepare-cards (you)
+  after: publish
+write-wanted (you)
+  after: prepare-cards
+set-up-daily-card:day-b (card, set-card-secret)
+  after: write-wanted
+  in: day-b
+  out: root-b, root-c, day-a
+  no other card
+  run: ritueel apply
+make-daily-keys:day-b (card, bind-subkey)
+  after: set-up-daily-card:day-b
+  in: day-b, root-b
+  run: ritueel apply --card-port PORT
+make-encryption-key (card, make-encryption-key)
+  after: make-daily-keys:day-b
+  in: root-b
+  run: ritueel apply
+load-encryption-key:day-b (card, load-encryption-key)
+  after: make-encryption-key
+  in: day-b
+  out: root-b, root-c, day-a
+  no other card
+  run: ritueel apply
+adopt-root-card:root-c (card, adopt-card)
+  after: load-encryption-key:day-b
+  in: root-c
+  out: root-b, day-a, day-b
+  no other card
+  run: ritueel apply
+make-standby:root-c (card, make-main-key)
+  after: adopt-root-card:root-c
+  in: root-c, root-b
+  out: day-a, day-b
+  no other card
+  run: ritueel apply --key-dir KEYS --revocation-dir REV
+keep-revocation-files (you)
+  after: make-standby:root-c
+check-result (you)
+  after: keep-revocation-files
+  run: ritueel check history
+publish:2 (you)
+  after: check-result
+store-cards (you)
+  after: publish:2

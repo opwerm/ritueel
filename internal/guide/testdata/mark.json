@@ -1,0 +1,77 @@
+{
+  "about": "Cases of the function that marks the steps of a list: done, next or waits. A step in done is done. The first other step whose after are all done is next. Every other step waits. The Go code and the page read this file.",
+  "cases": [
+    {
+      "name": "nothing is done",
+      "steps": [{"id": "a"}, {"id": "b", "after": ["a"]}, {"id": "c", "after": ["b"]}],
+      "done": [],
+      "states": ["next", "waits", "waits"]
+    },
+    {
+      "name": "the first step is done",
+      "steps": [{"id": "a"}, {"id": "b", "after": ["a"]}, {"id": "c", "after": ["b"]}],
+      "done": ["a"],
+      "states": ["done", "next", "waits"]
+    },
+    {
+      "name": "everything is done",
+      "steps": [{"id": "a"}, {"id": "b", "after": ["a"]}],
+      "done": ["a", "b"],
+      "states": ["done", "done"]
+    },
+    {
+      "name": "of two steps that wait for nothing only the first is next",
+      "steps": [{"id": "a"}, {"id": "b:1", "after": ["a"]}, {"id": "b:2", "after": ["a"]}, {"id": "c", "after": ["b:1", "b:2"]}],
+      "done": ["a"],
+      "states": ["done", "next", "waits", "waits"]
+    },
+    {
+      "name": "the second of two steps was done first",
+      "steps": [{"id": "a"}, {"id": "b:1", "after": ["a"]}, {"id": "b:2", "after": ["a"]}, {"id": "c", "after": ["b:1", "b:2"]}],
+      "done": ["b:2", "a"],
+      "states": ["done", "next", "done", "waits"]
+    },
+    {
+      "name": "a step waits for all of its steps",
+      "steps": [{"id": "a"}, {"id": "b"}, {"id": "c", "after": ["a", "b"]}, {"id": "d"}],
+      "done": ["a"],
+      "states": ["done", "next", "waits", "waits"]
+    },
+    {
+      "name": "a step that still waits is passed over",
+      "steps": [{"id": "c", "after": ["a"]}, {"id": "a"}, {"id": "b"}],
+      "done": [],
+      "states": ["waits", "next", "waits"]
+    },
+    {
+      "name": "a step can be done although the one before it is not",
+      "steps": [{"id": "a"}, {"id": "b", "after": ["a"]}, {"id": "c", "after": ["b"]}],
+      "done": ["b"],
+      "states": ["next", "done", "waits"]
+    },
+    {
+      "name": "a done step that the list does not have is not read",
+      "steps": [{"id": "a"}, {"id": "b", "after": ["a"]}],
+      "done": ["x", "a", "a"],
+      "states": ["done", "next"]
+    },
+    {
+      "name": "a step that waits for a step that the list does not have never comes",
+      "steps": [{"id": "a", "after": ["x"]}],
+      "done": [],
+      "states": ["waits"]
+    },
+    {
+      "name": "a step that is not built is marked like any other",
+      "steps": [{"id": "a", "built": false}, {"id": "b", "after": ["a"], "built": true}],
+      "done": [],
+      "states": ["next", "waits"]
+    },
+    {
+      "name": "an empty list",
+      "steps": [],
+      "done": ["a"],
+      "states": []
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+rehearse (you)
+finish-own-keys (you)
+  after: rehearse
+start-bundle (you)
+  after: finish-own-keys
+  run: ritueel new DIR
+write-wanted (you)
+  after: start-bundle
+ask-card-secrets (file)
+  after: write-wanted
+  run: ritueel apply
+answer-card-secrets:root-a (card, answer-card-secrets)
+  bundle: personal
+  after: ask-card-secrets
+  run: ritueel --dir PERSON apply
+answer-card-secrets:root-b (card, answer-card-secrets)
+  bundle: personal
+  after: ask-card-secrets
+  run: ritueel --dir PERSON apply
+make-company-keys (card, make-company-key)
+  after: answer-card-secrets:root-a, answer-card-secrets:root-b
+  in: root-a, root-b
+  no other card
+  run: ritueel apply --revocation-dir REV
+keep-revocation-files (you)
+  after: make-company-keys
+delete-answers (you)
+  after: keep-revocation-files
+check-result (you)
+  after: delete-answers
+  run: ritueel check history
+publish (you)
+  after: check-result
+store-cards (you)
+  after: publish
