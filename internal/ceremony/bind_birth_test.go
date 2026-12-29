@@ -171,15 +171,36 @@ func cbCardSerialOf(t testing.TB, w *cgW, name string) string {
 	return serial
 }
 
-func TestKeysOnTwoCardsAreRefused(t *testing.T) {
+// The card that is first by its name takes its keys, whatever the names of the delegations are, and the keys of the other cards are left out.
+func TestKeysOnTwoCardsAreMadeOnTheFirstCardByName(t *testing.T) {
 	t.Parallel()
 	w := cgNew(t)
+	w.cbWant("auth", "authenticate", "on", "spare", "999")
 	w.cbWant("daily", "sign", "on", "day", cbSerial)
-	w.cbWant("spare", "sign", "on", "spare", "999")
-	_, _, err := w.plan()
-	cgRefused(t, "two cards", err, ceremony.ReasonTwoCards)
-	if err == nil || !strings.Contains(err.Error(), "do one card after the other") {
-		t.Errorf("the text: %v", err)
+	w.cbWant("sign", "sign", "on", "spare", "999")
+	p, found := w.mustPlan()
+	if len(p.CardBirths) != 1 || p.CardBirths[0].Place != cbSerial+"/signature" || p.Bindings.CardSerial != cbSerial {
+		t.Errorf("births %+v", p.CardBirths)
+	}
+	for _, name := range []string{"auth", "sign"} {
+		if got := suLeft(found, "delegations/"+name); got != "one ceremony makes the keys of one card: run apply again after it" {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+	if again, err := ceremony.ReadPlanOut(p.JSON); err != nil || again.SHA256 != p.SHA256 {
+		t.Errorf("the plan read back: %v", err)
+	}
+	// a card that must be set up first: its set-up is planned, and the plan is read back
+	w.asNew = true
+	w.cbWant("early", "sign", "on", "candle", "777")
+	p, found = w.suPlan()
+	suApplies(t, found, "candle")
+	if suLeft(found, "delegations/early") != "set up the card candle first, then run apply again" ||
+		suLeft(found, "delegations/daily") != "one ceremony makes the keys of one card: run apply again after it" {
+		t.Errorf("leaves out %v", found.LeavesOut)
+	}
+	if _, err := ceremony.ReadPlanOut(p.JSON); err != nil {
+		t.Errorf("the plan read back: %v", err)
 	}
 }
 

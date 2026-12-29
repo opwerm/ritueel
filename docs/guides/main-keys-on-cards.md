@@ -40,7 +40,9 @@ You need:
      - {label: C, role: standby, card: root-b, user_ids: [person@example.org]}
    ```
 
-   In the same file, set `encryption: false` until step 10. A new personal bundle has `encryption: true`. With `true`, `apply` in step 2 makes an encryption key under `A` before it adopts a root card. Once such a key exists, `apply` after the birth refuses with `write 2` until you change the file.
+   In the same file, write `encryption: true`. A bundle that has an encryption key of `A` already also needs a higher `encryption_generation`: write one more than that key has. The key is made in step 11, under `B`.
+
+   You can write the files of step 7 now too. What is for `B` waits for its birth, and `apply` says so ([what waits](../reference/personal-openpgp.md#what-waits-for-the-birth)).
 
    Result: the wanted files say which keys, on which cards.
 2. **Adopt each root card.** Run `ritueel --dir DIR apply` and plug in the card that the plan names. Type the digest characters, then a new passphrase for this card's sealed file, twice. Press Enter alone for a factory PUK and management key. Touch the card once. Then run `apply` again for the other card. Give each file a passphrase of its own, and write it down apart from the bundle. Result: each card has a random PUK and management key, sealed in `sealed/cards/`.
@@ -48,10 +50,10 @@ You need:
 4. **Make the two keys.** Plug in both root cards, and unplug every card that takes no part. Run `ritueel --dir DIR apply --key-dir KEYS --revocation-dir REV`. When a root card is missing, or another card is connected, the run says which one and waits until you change it. Another YubiKey must go, because it can type characters when it is touched, and they would go into a question that has one try. Type the digest characters, then, when asked, the passphrase of `A` and that of each sealed file. Then, for each card, touch it when it blinks and type its PIN. These first two touches come before anything is made. If you miss one, the run ends, no card is changed and there is nothing to close: run `apply` again. A touch that you miss later stops the birth. Touch a card each time it blinks. Compare the two fingerprints on a second device and type `yes`. Result: `B` and `C` exist, `A` certifies both, and `B` certifies `C`. `REV` holds four revocation files.
 5. **Keep the revocation files.** Copy them from `REV` to your two places now. Check both copies with `sha256sum` against the lines that `apply` printed. Do not open them with `gpg --import`: that marks the key as revoked in your own keyring. When both copies check, delete the files in `REV`. Result: each file is in two places.
 6. **See what is due.** Run `ritueel --dir DIR status`. It lists what is due under `B`: a signing key and an authentication key, and an encryption key. Publish nothing yet.
-7. **Ask for daily keys.** Write `want/cards/day-b.yaml` for the new day-to-day card, with `version: 1`, `kind: day-to-day`, `applications: [openpgp]` and the card's `serial`, in quotes. Write `want/delegations/sign-b.yaml` and `auth-b.yaml` ([the file](personal-openpgp.md#make-a-key-on-your-day-to-day-card)), with `capability: sign` and `authenticate`, and with `touch`. Use names that no earlier delegation had. Result: the wanted files ask for two keys on the new card.
+7. **Ask for daily keys,** if you did not do it in step 1. Write `want/cards/day-b.yaml` for the new day-to-day card, with `version: 1`, `kind: day-to-day`, `applications: [openpgp]` and the card's `serial`, in quotes. Write `want/delegations/sign-b.yaml` and `auth-b.yaml` ([the file](personal-openpgp.md#make-a-key-on-your-day-to-day-card)), with `capability: sign` and `authenticate`, and with `touch`. Use names that no earlier delegation had. Result: the wanted files ask for two keys on the new card.
 8. **Set up the day card.** Plug it in. Run `ritueel --dir DIR apply`. Type the digest characters, then a new passphrase for the card's sealed file, twice. Give it a passphrase of its own, one that opens nothing else. Then type the card's Admin PIN, or Enter alone for the factory one. Result: a random Admin PIN, sealed.
 9. **Make the daily keys.** Plug in the day card and the root card of `B`. Run `ritueel --dir DIR apply --card-port PORT`, with the port of the day card. Two cards are connected, so without the flag `apply` refuses and lists the ports. Type the digest characters, the PIN of the root card, the passphrase of the sealed file and the user PIN of the day card. Touch each card when asked. Result: two keys on the day card, bound by `B`.
-10. **Ask for an encryption key.** In `want/roots/openpgp.yaml` write `encryption: true` and `encryption_generation: 1`. A bundle that had an encryption key already needs a higher number. Result: `apply --plan-only` says it makes one.
+10. **Read the plan of the encryption key.** Run `ritueel --dir DIR apply --plan-only`. Result: it says that it makes the encryption key. If it says `nothing to apply`, write `encryption: true` in `want/roots/openpgp.yaml`, as in step 1.
 11. **Make it and load it.** Run `ritueel --dir DIR apply`: type the PIN of the root card, then a new passphrase for the backup, twice. Write that passphrase down apart from the bundle. Touch the root card. Commit. Compare the result with the plan on a second device, before you go on. Then unplug the root card. Plug in the day card and run `apply` again. Type the passphrase of the backup, and that of the card's sealed file when asked. Result: `apply --plan-only` says `nothing to apply`.
 12. **Move to the new key.** Publish the certificate files of the newest folder of `trust/` by hand. Import them where you use the old key. Result: others can check what `B` signs, through the certification of `A`.
 
@@ -59,10 +61,9 @@ You need:
 
 One `apply` works with one card. Give each card its own card file and delegations, with names that no other delegation has.
 
-- Set up each card before you make its keys. Do steps 7 to 9 for one card, then for the next.
-- Only the waiting delegations of **one** card may have `touch` at a time. A delegation waits until its key is made. With `touch` on the waiting delegations of two cards, `apply` refuses (exit code 3).
-- A delegation without `touch` asks for no key on a card. `apply` can then say `nothing to apply` although that card has no keys; it then says that no key will be made on the card, and which file needs the `touch` line. Add `touch` when its turn comes.
-- The encryption key is made once, in step 11. Then load it on each card, one `apply` for each. With more than one card connected, add `--card-port PORT`.
+- Write the files of all cards at once, each delegation with `touch`. `apply` takes the first card by name: it sets the card up, then makes its keys, then goes to the next card. Do steps 8 and 9 for each card. The plan names the card to plug in, and the delegations that wait for a later run.
+- A delegation without `touch` asks for no key on a card. `apply` can then say `nothing to apply` although that card has no keys; it then says that no key will be made on the card, and which file needs the `touch` line.
+- The encryption key is made once, in step 11, after the keys of all cards. Then load it on each card, one `apply` for each. With more than one card connected, add `--card-port PORT`.
 
 ## Check that it worked
 

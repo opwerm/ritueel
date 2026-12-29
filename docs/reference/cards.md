@@ -335,6 +335,7 @@ The card check above runs every six months, with a proof of life, between the ye
 - A set-up is a ceremony of its own. When a delegation needs a key on a due card, the plan holds the set-up only. It leaves the keys out and says: set the card up first, then run `apply` again.
 - A due card that no delegation needs is planned only when nothing else is due.
 - One ceremony uses one card. Of several due cards, the first by name is taken.
+- While a person's published primary is wanted and not born, the set-up of a new card [waits for the birth](/reference/personal-openpgp/#what-waits-for-the-birth), and `apply` says so.
 - That card is taken even if you do not have it at hand; taking `openpgp` out of its card file leaves it out.
 
 A card has one Admin PIN for every bundle. A second bundle sees a due card whose PIN is not the factory one, and cannot tell it from a PIN set by hand. If you type the PIN from the first bundle's file there, the first copy goes stale: its next key ceremony spends a try. Keep one bundle for a card, or reset the card first. A reset of the OpenPGP application erases every OpenPGP key of the card, the signing and authentication keys too. After one, raise `admin_pin_generation` in the bundle that had set the card up, before its next `apply`.

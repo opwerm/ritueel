@@ -344,7 +344,9 @@ func TestAStoppedRootCardThroughTheCommandIsGivenUp(t *testing.T) {
 // While other work is due, the plan says which root cards wait and which are refused, before the person confirms.
 func TestTheNotesOfARootCardThroughTheCommandAreSaidBesideAnotherPlan(t *testing.T) {
 	k := rcaNew(t, rootcardtest.Options{})
-	stCardFile(k.c, "") // a day-to-day card that is to be set up
+	// a day-to-day card of the adopted key that is to be set up: a request for that key stands on it, and a key is to be made on it
+	k.c.ask("laptop", "sign", crSerial, "1")
+	toDelegation(k.c, "shell", "authenticate", "day-laptop")
 	k.c.put("want/cards/root-b.yaml", "version: 1\nserial: \"202\"\nkind: root\napplications: [piv]\nother_rows: [3]\n")
 	day := crNewCard(t, k.c.now, openpgpcardtest.Options{AdminPIN: stFactory})
 	waits := "the root card root-a waits for its adoption: run apply again after this ceremony\n"

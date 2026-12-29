@@ -438,11 +438,11 @@ func (d *bindPlanDoc) checkLeavesOut(rootName string) error {
 // bindLeftOutPlace tells which kind of thing an entry of leaves_out names and its name, and whether the entry has a reason of its kind.
 func bindLeftOutPlace(l LeftOut, rootName string) (stage int, name string, ok bool) {
 	if n, found := strings.CutPrefix(l.Object, leftOutDelegationPrefix); found {
-		return 0, n, wanted.ValidName(n) == nil && (l.Reason == bindLeftNoRequest || leftBound(l.Reason) || l.Reason == bindLeftLost)
+		return 0, n, wanted.ValidName(n) == nil && (l.Reason == bindLeftNoRequest || leftBound(l.Reason) || l.Reason == bindLeftLost || l.Reason == bindLeftCard || leftComing(l.Reason))
 	}
 	switch l.Object {
 	case rootName + "/" + leftOutEncryptionWord:
-		return 1, "", l.Reason == bindLeftEncryption || l.Reason == encryptionLater
+		return 1, "", l.Reason == bindLeftEncryption || l.Reason == encryptionLater || leftComing(l.Reason)
 	case rootName + "/" + leftOutKeyWord:
 		return 2, "", l.Reason == bindLeftKey || l.Reason == bindLeftEnd
 	}

@@ -380,15 +380,19 @@ func TestRootCardRecordsAreTakenByEveryReader(t *testing.T) {
 		},
 		"an encryption key": func(t *testing.T, w *cgW) {
 			w.mkWant(1)
-			if _, _, err := w.mkRun(mkPerson()); err != nil {
-				t.Fatal(err)
-			}
+			w.cmBefore(func() {
+				if _, _, err := w.mkRun(mkPerson()); err != nil {
+					t.Fatal(err)
+				}
+			})
 		},
 		"a set-up of a card": func(t *testing.T, w *cgW) {
 			w.suCard(suCardFile, suSerial, "")
-			if _, _, err := w.suRun(suNewCard(openpgpcardtest.Options{AdminPIN: suFactory}), suPerson()); err != nil {
-				t.Fatal(err)
-			}
+			w.cmBefore(func() {
+				if _, _, err := w.suRun(suNewCard(openpgpcardtest.Options{AdminPIN: suFactory}), suPerson()); err != nil {
+					t.Fatal(err)
+				}
+			})
 		},
 		"the close of a set-up": func(t *testing.T, w *cgW) {
 			w.suCard(suCardFile, suSerial, "")

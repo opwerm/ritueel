@@ -168,7 +168,8 @@ func (d *setupPlanDoc) leftOutPlace(l LeftOut) (stage int, name string, ok bool)
 		return 0, n, n != s.Card && wanted.ValidName(n) == nil && l.Reason == setupLeftCard
 	}
 	if n, found := strings.CutPrefix(l.Object, leftOutDelegationPrefix); found {
-		return 1, n, wanted.ValidName(n) == nil && (l.Reason == bindLeftNoRequest || leftBound(l.Reason) || l.Reason == bindLeftLost || l.Reason == setupFirst(s.Card))
+		return 1, n, wanted.ValidName(n) == nil && (l.Reason == bindLeftNoRequest || leftBound(l.Reason) || l.Reason == bindLeftLost || l.Reason == bindLeftCard ||
+			leftComing(l.Reason) || l.Reason == setupFirst(s.Card))
 	}
 	if n, found := strings.CutPrefix(l.Object, "requests/"); found {
 		return 4, n, fsx.CheckName(n) == nil && (l.Reason == bindLeftNoDelegation || l.Reason == bindLeftAnswered)
@@ -177,7 +178,7 @@ func (d *setupPlanDoc) leftOutPlace(l LeftOut) (stage int, name string, ok bool)
 	switch {
 	case wanted.ValidName(root) != nil:
 	case word == leftOutEncryptionWord:
-		return 2, "", l.Reason == bindLeftEncryption || l.Reason == encryptionLater
+		return 2, "", l.Reason == bindLeftEncryption || l.Reason == encryptionLater || leftComing(l.Reason)
 	case word == leftOutKeyWord:
 		return 3, "", l.Reason == bindLeftKey || l.Reason == bindLeftEnd
 	}
