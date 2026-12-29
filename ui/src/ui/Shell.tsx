@@ -54,14 +54,16 @@ function screenKey(r: Route): string {
   }
 }
 
+// The eel mark of the site (site/src/assets/ritueel-mark-*.svg). The eye is the last part of the path: a circle wound
+// the other way, so it is a hole, and the drawing needs no mask and no id.
+const EEL =
+  'M12.52 20.35L13.28 20.35L14.04 20.35L14.81 20.35L15.57 20.35L16.33 20.31L17.09 20.27L17.86 20.23L18.62 20.19L19.38 20.15L20.14 20.11L20.91 20.07L21.67 20.03L22.49 19.99L24.45 19.88L25.83 19.59L27.06 19.08L28.19 18.31L29.12 17.27L29.74 16.02L30.02 14.71L30.02 13.18L29.61 11.60L29.16 10.41L28.63 9.29L27.99 8.21L27.27 7.20L26.46 6.25L25.57 5.37L24.61 4.58L23.58 3.87L22.49 3.26L21.36 2.74L20.18 2.32L18.97 2.01L17.74 1.81L16.50 1.71L15.25 1.72L14.01 1.84L12.78 2.07L11.58 2.40L10.41 2.84L9.29 3.37L8.21 4.01L7.20 4.73L6.25 5.54L5.37 6.43L4.58 7.39L3.87 8.42L3.26 9.51L2.74 10.64L2.33 11.82L2.05 13.03L1.87 14.27L1.81 15.50L1.87 16.74L2.03 17.96L2.31 19.16L2.69 20.32L3.18 21.44L3.76 22.51L4.43 23.51L5.18 24.45L6.02 25.31L6.92 26.09L7.88 26.77L8.89 27.37L9.95 27.87L11.04 28.27L12.16 28.57L13.29 28.76L14.42 28.86L15.55 28.85L16.67 28.74L17.76 28.53L18.82 28.22L19.84 27.83L20.82 27.35L21.74 26.79L22.59 26.15L23.38 25.45L24.09 24.69L23.74 24.28L22.90 24.84L22.04 25.31L21.16 25.70L20.25 26.01L19.33 26.24L18.40 26.38L17.47 26.45L16.55 26.43L15.64 26.34L14.75 26.17L13.89 25.93L13.06 25.62L12.27 25.24L11.52 24.80L10.81 24.30L10.16 23.75L9.56 23.15L9.02 22.51L8.53 21.83L8.11 21.12L7.76 20.38L7.47 19.62L7.24 18.85L7.08 18.06L6.99 17.27L6.96 16.47L7.00 15.69L7.10 14.91L7.26 14.14L7.48 13.40L7.75 12.67L8.07 11.96L8.45 11.28L8.89 10.64L9.39 10.04L9.93 9.49L10.52 8.99L11.15 8.54L11.82 8.14L12.52 7.81L13.25 7.54L14.00 7.33L14.76 7.19L15.53 7.11L16.31 7.11L17.08 7.17L17.85 7.29L18.60 7.49L19.33 7.75L20.04 8.07L20.72 8.45L21.36 8.89L21.96 9.39L22.51 9.93L23.01 10.52L23.46 11.15L23.86 11.82L24.19 12.52L24.46 13.23L24.68 13.99L24.65 14.14L24.63 14.28L24.64 14.26L24.67 14.22L24.62 14.24L24.38 14.29L23.99 14.33L22.37 14.33L21.67 14.29L20.91 14.25L20.14 14.21L19.38 14.17L18.62 14.13L17.86 14.09L17.09 14.05L16.33 14.01L15.57 13.97L14.81 13.97L14.04 13.97L13.28 13.97L12.52 13.97A3.19 3.19 0 0 0 12.52 20.35Z' +
+  'M13.67 16.58A0.92 0.92 0 1 1 11.83 16.58A0.92 0.92 0 1 1 13.67 16.58Z';
+
 function Mark({ size = 22 }: { size?: number }) {
-  // Four slots: used, empty, reserved, spare. The shapes of the slot grid.
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden focusable={false}>
-      <rect x="1.5" y="1.5" width="9" height="9" fill="currentColor" />
-      <rect x="13.5" y="1.5" width="9" height="9" fill="none" stroke="currentColor" strokeWidth="1.6" />
-      <rect x="1.5" y="13.5" width="9" height="9" fill="none" stroke="currentColor" strokeWidth="1.6" strokeDasharray="3 2" />
-      <rect x="13.5" y="13.5" width="9" height="9" fill="none" stroke="currentColor" strokeWidth="1.6" strokeDasharray="0.1 3" strokeLinecap="round" />
+    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden focusable={false} className="shrink-0 text-accent">
+      <path fill="currentColor" d={EEL} />
     </svg>
   );
 }
@@ -187,22 +189,29 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
               </nav>
               <div className="mt-auto space-y-3 border-t border-line pt-4 text-sm text-dim">
                 {data ? (
-                  <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5">
-                    <dt>Bundle</dt>
-                    <dd className="min-w-0 font-mono text-ink [overflow-wrap:anywhere]">
-                      <T cap={CAPS['Bundle.name']}>{data.bundle?.name}</T>
-                      <span className="block text-dim">
-                        <T cap={CAPS['Bundle.path#shell']}>{data.bundle?.path}</T>
-                      </span>
-                    </dd>
-                    <dt className="col-span-2">Read</dt>
-                    <dd className="col-span-2 min-w-0 font-mono text-ink">
-                      <ReadTime ts={data.readAt} label={false} />
-                    </dd>
-                    <dt>Build</dt>
-                    <dd className="font-mono text-ink">
-                      <T cap={CAPS['GetSummaryResponse.program_version']}>{data.programVersion}</T>
-                    </dd>
+                  // Each term stands over its value, so a path has the whole width and a time stays with its word.
+                  <dl className="space-y-2">
+                    <div>
+                      <dt>Bundle</dt>
+                      <dd className="min-w-0 font-mono text-ink [overflow-wrap:anywhere]">
+                        <T cap={CAPS['Bundle.name']}>{data.bundle?.name}</T>
+                        <span className="block text-dim">
+                          <T cap={CAPS['Bundle.path#shell']}>{data.bundle?.path}</T>
+                        </span>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Read</dt>
+                      <dd className="min-w-0 font-mono text-ink">
+                        <ReadTime ts={data.readAt} label={false} />
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Build</dt>
+                      <dd className="font-mono text-ink">
+                        <T cap={CAPS['GetSummaryResponse.program_version']}>{data.programVersion}</T>
+                      </dd>
+                    </div>
                   </dl>
                 ) : null}
                 <SchemeSwitch />
@@ -212,20 +221,12 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
 
           <div className="flex min-w-0 flex-col">
             {isDemo ? <DemoBar /> : null}
-            <header data-print="hide" className="sticky top-0 z-40 flex min-w-0 items-center justify-between gap-1 border-b-[3px] border-double border-rule bg-bg px-3 py-1 sm:px-4 lg:hidden">
+            {/* In the demo the line of the demo bar is the one that stays in view, so this header scrolls away. */}
+            <header data-print="hide" className={`${isDemo ? '' : 'sticky top-0 z-40 '}flex min-w-0 items-center justify-between gap-1 border-b-[3px] border-double border-rule bg-bg px-3 py-1 sm:px-4 lg:hidden`}>
               <a href={href.todo()} className="flex min-h-11 items-center gap-2 text-ink no-underline max-[359px]:min-w-11 max-[359px]:justify-center" aria-label="ritueel local page, to do">
                 <Mark size={22} />
                 <span className="font-mono text-base font-bold max-[359px]:sr-only">ritueel</span>
               </a>
-              {isDemo ? (
-                <a
-                  href={siteUrl()}
-                  aria-label="This is a demo. Back to ritueel.id"
-                  className="inline-flex min-h-11 items-center border border-rule bg-sunk px-1.5 font-mono text-xs font-bold tracking-wider text-ink no-underline"
-                >
-                  DEMO
-                </a>
-              ) : null}
               <SchemeSwitch />
             </header>
             <main className="mx-auto flex w-full max-w-[112rem] flex-1 flex-col px-4 pt-4 pb-28 lg:px-8 lg:pt-5 lg:pb-5">
@@ -234,16 +235,33 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
                 <p className="max-w-[60ch]">
                   This page only shows. It never asks for a PIN, a passphrase or a key, and it cannot confirm a ceremony. You confirm in the terminal.
                 </p>
-                <p className="flex flex-wrap gap-x-6 lg:shrink-0">
-                  <a className="inline-flex min-h-11 items-center underline underline-offset-4 lg:min-h-8" href={`${import.meta.env.BASE_URL}THIRD-PARTY-LICENSES.md`}>
-                    Licences of the parts this page is built from
-                  </a>
-                  {isDemo ? (
-                    <a className="inline-flex min-h-11 items-center font-semibold text-accent underline underline-offset-4 lg:min-h-8" href={siteUrl()}>
-                      Back to ritueel.id
+                {/* The links stand under each other beside the sentence and stay low, so a full screen does not grow. */}
+                <div className="lg:shrink-0">
+                  <p className="flex flex-wrap gap-x-6">
+                    <a className="inline-flex min-h-11 items-center underline underline-offset-4 lg:min-h-6" href={`${import.meta.env.BASE_URL}THIRD-PARTY-LICENSES.md`}>
+                      Licences of the parts this page is built from
                     </a>
+                    {isDemo ? (
+                      <a className="inline-flex min-h-11 items-center font-semibold text-accent underline underline-offset-4 lg:min-h-6" href={siteUrl()}>
+                        Back to ritueel.id
+                      </a>
+                    ) : null}
+                  </p>
+                  {isDemo ? (
+                    <p className="flex min-h-11 items-center lg:min-h-6">
+                      <span>
+                        Maintained by Oleg Tsarev ·{' '}
+                        <a className="tap underline underline-offset-4" href={__MAINTAINER_URL__}>
+                          tsarev.id
+                        </a>{' '}
+                        ·{' '}
+                        <a className="tap underline underline-offset-4" href={siteUrl('about/')}>
+                          About ritueel
+                        </a>
+                      </span>
+                    </p>
                   ) : null}
-                </p>
+                </div>
               </footer>
             </main>
           </div>

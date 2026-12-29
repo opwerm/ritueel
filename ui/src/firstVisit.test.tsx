@@ -58,43 +58,31 @@ describe('Waiting is the purpose of the switch, and the screen says so', () => {
   });
 });
 
-describe('the lede is in the demo and not in the real build', () => {
-  it('To do in the demo has the lede in each read state and on both tabs', async () => {
+describe('the words for a first visitor are in the demo and not in the real build', () => {
+  it('no screen holds them, in any read state: they belong to the demo bar', async () => {
     const { Todo } = await import('./screens/Todo');
     feed.world = loadWorld('acme', 1);
-    for (const state of ['loading', 'error', 'ready'] as const) {
-      feed.state = state;
-      for (const tab of ['changes', 'findings'] as const) {
-        const t = text(renderToStaticMarkup(<Todo tab={tab} />));
-        expect(t, `${state} ${tab}`).toContain('ritueel helps you keep a root');
-        expect(t, `${state} ${tab}`).toContain('a root that others trust');
+    for (const demo of [true, false]) {
+      h.demo = demo;
+      for (const state of ['loading', 'error', 'ready'] as const) {
+        feed.state = state;
+        const t = text(renderToStaticMarkup(<Todo tab="changes" />));
+        expect(t, state).not.toContain('helps you keep a root');
+        expect(t, state).not.toContain('glossary');
+        expect(t, state).toContain('What is not applied yet, and what is wrong.');
       }
     }
   });
-  it('To do in the real build has neither the lede nor anything of FirstVisit', async () => {
-    const { Todo } = await import('./screens/Todo');
-    h.demo = false;
-    feed.world = loadWorld('acme', 1);
-    for (const state of ['loading', 'error', 'ready'] as const) {
-      feed.state = state;
-      const t = text(renderToStaticMarkup(<Todo tab="changes" />));
-      expect(t, state).not.toContain('helps you keep a root');
-      expect(t, state).not.toContain('glossary');
-    }
+  it('only the demo bar imports FirstVisit, and the frame draws the bar only in the demo', () => {
+    expect(source('ui/DemoBar.tsx')).toMatch(/<DemoAbout \/>/);
+    for (const f of ['screens/Todo.tsx', 'screens/Inventory.tsx', 'screens/History.tsx', 'screens/Trust.tsx', 'ui/Shell.tsx', 'ui/Cmd.tsx', 'ui/Sec.tsx', 'App.tsx']) expect(source(f), f).not.toMatch(/FirstVisit/);
   });
-  it('Todo.tsx draws the lede only behind isDemo, outside the data load, and nothing else imports FirstVisit', () => {
-    const todo = source('screens/Todo.tsx');
-    expect(todo).toMatch(/lede=\{isDemo \? <DemoLede \/> : undefined\}/);
-    expect(todo.indexOf('<DemoLede />')).toBeLessThan(todo.indexOf('<Tabs'));
-    for (const f of ['screens/Inventory.tsx', 'screens/History.tsx', 'screens/Trust.tsx', 'ui/Shell.tsx', 'ui/Cmd.tsx', 'ui/Sec.tsx', 'App.tsx']) expect(source(f), f).not.toMatch(/FirstVisit/);
-  });
-  it('the lede is two short paragraphs that name the root, the bar and the glossary', async () => {
-    const { DemoLede } = await import('./ui/FirstVisit');
-    const html = renderToStaticMarkup(<DemoLede />);
+  it('they are two short paragraphs that name the root and the glossary', async () => {
+    const { DemoAbout } = await import('./ui/FirstVisit');
+    const html = renderToStaticMarkup(<DemoAbout />);
     expect(html.match(/<p\b/g)).toHaveLength(2);
     const t = text(html);
     expect(t).toMatch(/keep a root that others trust\./);
-    expect(t).toContain('step through the five scenes of acme');
     expect(t).toContain('glossary');
     expect(html).not.toMatch(/<(input|textarea|form)\b/);
   });
@@ -107,7 +95,7 @@ describe('the demo bar', () => {
     expect(acme).toContain('Example bundle');
     expect(acme).toContain('Scene');
     expect(acme).toContain('Page state');
-    expect(acme).toContain('Made-up data. ritueel is an early program. Nothing here acts.');
+    expect(acme).toContain('The data is made up, and ritueel is an early program. Nothing here acts.');
     expect(acme).toContain('Back to ritueel.id');
     expect(acme).not.toContain('pictures on the site');
     setBundle('globex');
@@ -115,12 +103,17 @@ describe('the demo bar', () => {
     expect(globex).toContain('Example bundle');
     expect(globex).toContain('Page state');
     expect(globex).not.toMatch(/\bScene\b/);
-    // Below lg the link in the bar is hidden; the DEMO mark in the header and the footer link stay, so a phone has two ways back.
+    // Below lg the link in the line is hidden; the panel of the bar and the footer have one, so a phone has two ways back.
     const bar = source('ui/DemoBar.tsx');
-    expect(bar).toMatch(/className="hidden items-center [^"]*lg:inline-flex" href=\{siteUrl\(\)\}>\s*Back to ritueel\.id/);
-    const shell = source('ui/Shell.tsx');
-    expect(shell).toContain('aria-label="This is a demo. Back to ritueel.id"');
-    expect(shell.match(/Back to ritueel\.id/g)!.length).toBeGreaterThanOrEqual(2);
+    expect(bar).toMatch(/className="hidden [^"]*lg:inline-flex" href=\{siteUrl\(\)\}>\s*Back to ritueel\.id/);
+    expect(bar).toMatch(/className="[^"]*lg:hidden" href=\{siteUrl\(\)\}>\s*Back to ritueel\.id/);
+    expect(source('ui/Shell.tsx')).toMatch(/Back to ritueel\.id/);
+  });
+  it('is one line with one labelled button; the controls are closed until it is pressed', async () => {
+    const { DemoBar } = await import('./ui/DemoBar');
+    const html = renderToStaticMarkup(<DemoBar />);
+    expect(html).toMatch(/<button[^>]*aria-expanded="false"[^>]*aria-controls="demo-panel"[^>]*>Change the example/);
+    expect(html).toMatch(/<div id="demo-panel" hidden=""/);
   });
   it('the demo bar is drawn by the frame only in the demo build', () => {
     expect(source('ui/Shell.tsx')).toMatch(/\{isDemo \? <DemoBar \/> : null\}/);

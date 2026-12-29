@@ -26,7 +26,7 @@ import { T } from './T';
 //   recorded  the digest, the record, and the step after the record
 //   closed    the digest, and the closing record that names it
 
-const LINK = 'font-semibold text-accent underline underline-offset-4';
+const LINK = 'tap font-semibold text-accent underline underline-offset-4';
 
 const Link = ({ to, children }: { to: string; children: ReactNode }) => (
   <a className={LINK} href={to}>

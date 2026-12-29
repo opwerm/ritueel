@@ -15,6 +15,7 @@ import {
   type Need,
 } from '../gen/ritueel/local/v1alpha1/inspect_service_pb';
 import { isDemo } from '../api/client';
+import { Glyph } from '../ui/Glyph';
 import { combine, useFindings, useInventory, useSummary, type Loaded } from '../api/hooks';
 import { CAPS } from '../lib/caps';
 import { daysBetween, inDays, plural } from '../lib/format';
@@ -23,7 +24,6 @@ import { CHAIN_STATE_WORD, CHANGE_STATE_WORD, NEED_KIND_WORD, OBJECT_KIND_WORD }
 import { Cmd, DEMO_COMMAND_NOTE } from '../ui/Cmd';
 import { DataTable, RowLink } from '../ui/DataTable';
 import { FindingCard } from '../ui/FindingCard';
-import { DemoLede } from '../ui/FirstVisit';
 import { Page, Parts } from '../ui/Page';
 import { Day, ReadTime } from '../ui/ReadTime';
 import { Empty, Load, Sec } from '../ui/Sec';
@@ -70,7 +70,7 @@ export function Todo({ tab }: { tab: TabName }) {
   return (
     <Page
       title="To do"
-      lede={isDemo ? <DemoLede /> : undefined}
+      purpose="What is not applied yet, and what is wrong."
       line={
         s && stamp ? (
           <Parts>
@@ -81,6 +81,7 @@ export function Todo({ tab }: { tab: TabName }) {
       }
     >
       <div>
+        {tab === 'changes' && s ? <NeedsYou s={s} /> : null}
         <Tabs value={tab} aria-label="To do" sx={{ minHeight: { xs: 44, lg: 38 }, '& .MuiTab-root': { minHeight: { xs: 44, lg: 38 } }, borderBottom: 1, borderColor: 'divider' }}>
           <Tab component="a" href={href.todo()} value="changes" id="todo-tab-changes" aria-controls="todo-panel" label={label('Not applied yet', changes)} />
           <Tab component="a" href={href.findings()} value="findings" id="todo-tab-findings" aria-controls="todo-panel" label={label('Findings', findings)} />
@@ -90,6 +91,23 @@ export function Todo({ tab }: { tab: TabName }) {
         </div>
       </div>
     </Page>
+  );
+}
+
+/** Findings at the level alert or above stand on the other tab: the first tab says so before anything else. Nothing is drawn without one. */
+function NeedsYou({ s }: { s: GetSummaryResponse }) {
+  const counts = s.findingCounts.filter((c) => c.severity >= Severity.ALERT && c.count > 0);
+  const n = counts.reduce((sum, c) => sum + c.count, 0);
+  if (n === 0) return null;
+  const critical = counts.some((c) => c.severity >= Severity.CRITICAL);
+  return (
+    <p className="mb-2 flex flex-wrap items-center gap-x-2 text-[0.9375rem] font-semibold">
+      <Glyph level={critical ? 'critical' : 'alert'} size={16} />
+      {plural(n, 'finding')} {n === 1 ? 'needs' : 'need'} you.
+      <a className="tap font-semibold text-accent underline underline-offset-4" href={href.findings()}>
+        Read {n === 1 ? 'it' : 'them'}
+      </a>
+    </p>
   );
 }
 
@@ -135,7 +153,7 @@ function ChangesTab({ summary, onRead }: { summary: Loaded<GetSummaryResponse>; 
 function StateMark({ ready }: { ready: boolean }) {
   // A filled disc is ready, a ring waits: the state is a shape and a word, never colour alone.
   return (
-    <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden focusable={false} className="shrink-0">
+    <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden focusable={false} className="shrink-0 self-center">
       {ready ? <circle cx="6" cy="6" r="5" fill="currentColor" /> : <circle cx="6" cy="6" r="4.2" fill="none" stroke="currentColor" strokeWidth="1.6" />}
     </svg>
   );
@@ -228,7 +246,7 @@ function ChangeTable({ inv }: { inv: GetInventoryResponse }) {
             width: 11.5,
             render: (c) => (
               <>
-                <span className="inline-flex items-center gap-1.5 font-semibold">
+                <span className="inline-flex items-baseline gap-1.5 font-semibold">
                   <StateMark ready={c.state === ChangeState.READY} />
                   {CHANGE_STATE_WORD[c.state]}
                 </span>
@@ -240,7 +258,7 @@ function ChangeTable({ inv }: { inv: GetInventoryResponse }) {
                 {c.inCeremony ? (
                   <span className="mt-0.5 block text-dim [overflow-wrap:anywhere]">
                     In the plan of{' '}
-                    <a className="font-mono text-[0.8125rem] underline underline-offset-4" href={href.history(c.inCeremony)}>
+                    <a className="tap font-mono text-[0.8125rem] underline underline-offset-4" href={href.history(c.inCeremony)}>
                       <T cap={CAPS['Ceremony.id']}>{c.inCeremony}</T>
                     </a>
                   </span>
@@ -368,7 +386,7 @@ function HistoryFact({ s }: { s: GetSummaryResponse }) {
  * `row` lays the facts side by side (the strip under the findings); otherwise they stand in a column.
  */
 function BundleBlock({ s, row = false }: { s: GetSummaryResponse; row?: boolean }) {
-  const link = 'font-semibold text-accent underline underline-offset-4';
+  const link = 'tap font-semibold text-accent underline underline-offset-4';
   const last = s.history?.lastRecordId;
   const without = s.ceremoniesWithoutRecord;
   const item = row ? 'flex gap-x-2' : 'flex gap-x-4';

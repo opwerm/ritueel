@@ -39,6 +39,7 @@ import { Fp } from './Fp';
 import { PanelFrame, PanelSection } from './PanelFrame';
 import { PathCopy } from './PathCopy';
 import { SlotGrids } from './SlotGrid';
+import { SlotName } from './SlotName';
 import { T } from './T';
 
 // The panel of Inventory: one object, in the same sections for every kind.
@@ -48,7 +49,7 @@ import { T } from './T';
 // keyboard rules of the panel; this file owns what it says. It shows commands
 // and paths as text with a Copy control and never acts.
 
-const LINK = 'font-semibold text-accent underline underline-offset-4';
+const LINK = 'tap font-semibold text-accent underline underline-offset-4';
 
 const Link = ({ to, children }: { to: string; children: ReactNode }) => (
   <a className={LINK} href={to}>
@@ -83,7 +84,7 @@ function Facts({ rows, pairs = false }: { rows: Fact[]; pairs?: boolean }) {
   const two = pairs ? 'min-[1440px]:max-[1799px]:grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)]' : '';
   const span = pairs ? 'min-[1440px]:max-[1799px]:col-span-4' : '';
   return (
-    <dl className={`grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 ${two}`}>
+    <dl className={`grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 lg:gap-y-0.5 ${two}`}>
       {rows.map((r, i) =>
         r ? (
           <Fragment key={i}>
@@ -221,7 +222,7 @@ function PlaceFacts({ k }: { k: Key }): Fact[] {
             <Link to={hrefForObject({ kind: ObjectKind.CARD, id: p.card })}>
               <T cap={CAPS['Place.card']}>{p.card}</T>
             </Link>
-            , slot <T cap={CAPS['Place.slot']}>{p.slot}</T>
+            , <SlotName store={p.store} slot={p.slot} />
           </>,
         ],
       ];

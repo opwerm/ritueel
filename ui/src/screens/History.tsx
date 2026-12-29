@@ -72,7 +72,7 @@ function CeremonyRowLink({ c, current }: { c: Ceremony; current: boolean }) {
       aria-current={current ? 'true' : undefined}
       aria-label={name}
       aria-description={safeString(c.id, CAPS['Ceremony.id'])}
-      className="whitespace-nowrap font-semibold text-accent underline underline-offset-4"
+      className="tap whitespace-nowrap font-semibold text-accent underline underline-offset-4"
     >
       {dateOf(c)}
     </a>
@@ -88,8 +88,8 @@ const COLUMNS: Column<Ceremony>[] = [
     header: 'State',
     width: 7,
     render: (c) => (
-      <span className="inline-flex items-start gap-1.5">
-        <span className="mt-[3px]">
+      <span className="inline-flex items-baseline gap-1.5">
+        <span className="mt-[3px] flex self-start">
           <Glyph level={stateLevel(c)} size={14} />
         </span>
         <span>{stateWord(c)}</span>
@@ -147,6 +147,7 @@ export function History({ id }: { id?: string }) {
   return (
     <Page
       title="History"
+      purpose="What happened, newest first, and what is still open."
       line={
         ready ? (
           <Parts>
@@ -185,8 +186,19 @@ export function History({ id }: { id?: string }) {
           const selectedKey = shown ? domKey(shown.id) : undefined;
           const fork = (status?.ends ?? 0) > 1;
           const broken = status?.chainState === ChainState.BROKEN;
+          // A ceremony that was started and has no record is the one thing here that waits for the reader.
+          const open = d.ceremonies.filter((c) => c.state === CeremonyState.STARTED);
           const list = (
             <>
+              {open.length > 0 ? (
+                <p className="mb-2 flex flex-wrap items-center gap-x-2 text-[0.9375rem] font-semibold">
+                  <Glyph level="critical" size={16} />
+                  {open.length === 1 ? 'A ceremony was started and has no record.' : `${open.length} ceremonies were started and have no record.`}
+                  <a className="tap font-semibold text-accent underline underline-offset-4" href={href.history(open[0].id)}>
+                    Look at it
+                  </a>
+                </p>
+              ) : null}
               {status?.message ? (
                 <p className="mb-2 max-w-[56ch] text-[0.9375rem] text-dim">
                   <T cap={CAPS['HistoryStatus.message#history']}>{status.message}</T>

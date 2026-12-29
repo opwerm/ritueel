@@ -66,7 +66,7 @@ export function PanelFrame({ kind, title, backHref, rowId, children }: { kind: s
       <h2 id="panel-title" ref={heading} tabIndex={-1} className="mb-3 text-xl leading-tight font-semibold [overflow-wrap:anywhere] outline-none">
         {title}
       </h2>
-      <div className="space-y-4 min-[1800px]:columns-2 min-[1800px]:gap-x-6 min-[1800px]:space-y-0">{children}</div>
+      <div className="space-y-4 lg:space-y-2.5 min-[1800px]:columns-2 min-[1800px]:gap-x-6 min-[1800px]:space-y-0">{children}</div>
     </aside>
   );
 }
@@ -75,8 +75,8 @@ export function PanelFrame({ kind, title, backHref, rowId, children }: { kind: s
 export function PanelSection({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="min-w-0 break-inside-avoid min-[1800px]:mb-4">
-      <h3 className="mb-1.5 border-b border-line pb-1 text-base font-bold">{title}</h3>
-      <div className="space-y-2 text-[0.9375rem]">{children}</div>
+      <h3 className="mb-1.5 border-b border-line pb-1 text-base font-bold lg:mb-1 lg:pb-0.5">{title}</h3>
+      <div className="space-y-2 text-[0.9375rem] lg:space-y-1">{children}</div>
     </section>
   );
 }

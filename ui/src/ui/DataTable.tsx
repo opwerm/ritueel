@@ -46,7 +46,7 @@ export function focusRowAfterRender(id: string | undefined): void {
 /** The link of a row. `current` puts `aria-current="true"` on it. */
 export function RowLink({ href, current, children }: { href: string; current?: boolean; children: ReactNode }) {
   return (
-    <a href={href} aria-current={current ? 'true' : undefined} className="font-semibold text-accent underline underline-offset-4">
+    <a href={href} aria-current={current ? 'true' : undefined} className="tap font-semibold text-accent underline underline-offset-4">
       {children}
     </a>
   );
@@ -104,8 +104,9 @@ export function DataTable<R>({ columns, rows, groups, caption, selectedKey, rowK
       const current = chosen(row);
       const [first, ...rest] = columns;
       return (
-        <li key={rowKey(row)} {...attrsOf(row)} className={`border-b border-line px-1 py-2 ${current ? 'bg-sunk' : ''}`}>
-          <div className="min-h-11 text-base">{first.render(row, { current })}</div>
+        // A link of a row keeps its 44 px touch area, but the area takes no room of its own, so the lines of a row stand close.
+        <li key={rowKey(row)} {...attrsOf(row)} className={`border-b border-line px-1 py-2 [&_.tap]:my-[-12px] ${current ? 'bg-sunk' : ''}`}>
+          <div className="mb-1 text-base empty:hidden">{first.render(row, { current })}</div>
           {rest.map((c) => {
             const cell = c.render(row, { current });
             if (c.block && !isEmptyCell(cell))
@@ -116,7 +117,7 @@ export function DataTable<R>({ columns, rows, groups, caption, selectedKey, rowK
                 </div>
               );
             return isEmptyCell(cell) ? null : (
-              <div key={c.key} className="flex gap-2 py-0.5 text-sm">
+              <div key={c.key} className="flex items-baseline gap-2 py-0.5 text-sm">
                 <span className="w-24 shrink-0 text-dim">{c.header}</span>
                 <div className="min-w-0 flex-1">{cell}</div>
               </div>
@@ -133,9 +134,10 @@ export function DataTable<R>({ columns, rows, groups, caption, selectedKey, rowK
           {groups
             ? groups.map((g) => (
                 <li key={g.key} className="list-none">
-                  <div className="flex flex-wrap items-baseline justify-between gap-2 border-b-2 border-rule bg-sunk px-1 py-1.5 font-bold">
-                    <div className="min-w-0">{g.header}</div>
-                    {g.aside ? <div className="text-sm font-normal">{g.aside}</div> : null}
+                  <div className="flex items-start justify-between gap-2 border-b-2 border-rule bg-sunk px-1 py-1.5 font-bold">
+                    <div className="min-w-0 flex-1">{g.header}</div>
+                    {/* The mark stays at the right of the first line; it never drops to a line of its own. */}
+                    {g.aside ? <div className="shrink-0 text-sm font-normal">{g.aside}</div> : null}
                   </div>
                   <ul className="m-0 list-none p-0">{g.rows.map(item)}</ul>
                 </li>
