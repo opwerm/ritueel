@@ -3,7 +3,7 @@ module ritueel.id/ritueel
 go 1.27.0
 
 require (
-	atoom.id/common v0.31.0 // pinned exactly: the call context of the key port client, in process (record 0012, rule 1; its contract is v1alpha1)
+	atoom.id/common v0.37.0 // pinned exactly: the call context of the key port client, in process (record 0012, rule 1; its contract is v1alpha1)
 	atoom.id/key v0.31.0 // pinned exactly: the key port, its purposes and its Signer (record 0012, rule 1; its contract is v1alpha1)
 	atoom.id/key/pivattest v0.31.0 // pinned exactly: the check of the attestation of a key born on a card (record 0012, rules 1 and 2)
 	atoom.id/key/software v0.31.0 // pinned exactly: the software driver for the keys of a test root (record 0012, rule 2)
