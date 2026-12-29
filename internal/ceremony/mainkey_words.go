@@ -49,6 +49,8 @@ func (p *PlanOut) mainKeyWords() []string {
 	}
 	lines = append(lines,
 		fmt.Sprintf("  the key %s is in a key file and needs no touch", adopted),
+		"  touches 1 and 2 prove the management keys of the two cards before an attempt is opened: one that is missed ends the run, changes no card and leaves nothing to close",
+		"  a touch that is missed after them stops the birth",
 		"a birth that stopped is never resumed: close it, and the next plan of a birth deletes its keys first")
 	lines = append(lines, halfBornWords(b)...)
 	lines = append(lines, leftBehindWords(b)...)
@@ -115,7 +117,11 @@ func (p *PlanOut) standbyWords() []string {
 	if a := b.Adopted; a != nil {
 		lines = append(lines, fmt.Sprintf("  the key %s is in a key file and needs no touch", esc(a.Label)))
 	}
-	lines = append(lines, "a birth that stopped is never resumed: close it, and the next plan of a birth deletes its keys first")
+	lines = append(lines,
+		fmt.Sprintf("  touch 1 proves the management key of the root card %s before an attempt is opened: when it is missed, the run ends, changes no card and leaves nothing to close",
+			esc(k.Card)),
+		"  a touch that is missed after it stops the birth",
+		"a birth that stopped is never resumed: close it, and the next plan of a birth deletes its keys first")
 	lines = append(lines, halfBornWords(b)...)
 	lines = append(lines, leftBehindWords(b)...)
 	lines = append(lines,

@@ -265,36 +265,56 @@ func TestAMainKeyBirthThroughTheCommandRunsDirect(t *testing.T) {
 	}
 }
 
-// The ports are counted before one is opened or a question asked.
-func TestAMainKeyBirthThroughTheCommandCountsTheCards(t *testing.T) {
+// The run waits until the two root cards and no other card are connected. A person who does not change it is asked three times, and no more than
+// two cards are ever opened.
+func TestAMainKeyBirthThroughTheCommandWaitsForTheCards(t *testing.T) {
 	m := mkbNew(t)
+	m.mg[303] = mgmtcardtest.New(mgmtcardtest.Options{Serial: 303})
 	for name, c := range map[string]struct {
-		ports []string
-		says  string
+		ports  []string
+		first  uint32 // the card at port 1-1
+		opens  bool
+		asks   string
+		refuse string
 	}{
-		"none":  {nil, "no card is connected: both root cards must be connected at the same time"},
-		"one":   {[]string{"1-2"}, "one card is connected, at USB port 1-2: both root cards must be connected at the same time"},
-		"three": {[]string{"1-1", "1-2", "1-3"}, "3 cards are connected, at USB ports 1-1, 1-2, 1-3: leave only the two root cards connected"},
+		"none": {nil, 202, false, "Put in the root card root-a, serial 101.\nPut in the root card root-b, serial 202.\nPress Enter when it is done: ",
+			"were not found: no card is connected"},
+		"one": {[]string{"1-2"}, 202, true, "Put in the root card root-b, serial 202.\nPress Enter when it is done: ",
+			"the root card root-b, serial 202, was not found: the root card root-a, serial 101, is there"},
+		"three": {[]string{"1-1", "1-2", "1-3"}, 202, false, "3 cards are connected. Leave the root cards root-a and root-b, and take out every other card.\n",
+			"3 cards are connected, at USB ports 1-1, 1-2, 1-3"},
+		"another card": {[]string{"1-1", "1-2"}, 303, true, "Take out the card that is neither root-a nor root-b: it takes no part in this birth.\n" +
+			"Put in the root card root-b, serial 202.\n", "a card that no card file of this bundle names is there and takes no part"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			m.cardsPlugged = c.ports
-			term := crTerm()
+			m.cardsPlugged, m.ports["1-1"] = c.ports, c.first
+			term := crTerm("", "", "", "")
 			opened, births := m.opened, m.births
 			r := m.run(term, nil, m.flags()...)
-			m.refused(r, term, ExitUsage, c.says)
-			if term.asked != 0 || term.written != "" || m.opened != opened || m.births != births {
+			m.refused(r, term, ExitRefused, c.refuse)
+			if term.asked != 3 || strings.Count(term.written, c.asks) != 3 || (m.opened != opened) != c.opens || m.births != births {
 				t.Errorf("%d entries, %q, %d and %d openings", term.asked, term.written, m.opened-opened, m.births-births)
+			}
+			if strings.Contains(term.written+r.stderr, "303") {
+				t.Errorf("the serial number of a foreign card is shown: %q %q", term.written, r.stderr)
 			}
 		})
 	}
-	// two cards, of which one is not the standby of the plan
-	m.cardsPlugged, m.ports["1-1"] = []string{"1-1", "1-2"}, 303
-	m.mg[303] = mgmtcardtest.New(mgmtcardtest.Options{Serial: 303})
-	term := crTerm()
-	r := m.run(term, nil, m.flags()...)
-	m.refused(r, term, ExitRefused, "the root card root-b, serial 202, was not found")
-	if term.asked != 0 {
-		t.Errorf("%d entries", term.asked)
+	// the same run goes on when the card is there
+	m.cardsPlugged, m.ports["1-1"] = []string{"1-1", "1-2"}, 202
+	term := m.straight()
+	term.lines = append([][]byte{nil}, term.lines...)
+	r := m.run(term, func(e *Env) {
+		list := e.CardPorts
+		e.CardPorts = func() ([]string, error) {
+			if term.asked == 0 {
+				return []string{"1-2"}, nil
+			}
+			return list()
+		}
+	}, m.flags()...)
+	if r.code != ExitOK || term.asked != 7 || !strings.HasPrefix(term.written, "Put in the root card root-b, serial 202.\n") {
+		t.Errorf("(%d, %q), %d entries, %q", int(r.code), r.stderr, term.asked, term.written)
 	}
 }
 

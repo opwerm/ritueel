@@ -69,6 +69,9 @@ type MainKeyCard struct {
 	// OpenBirth is in the place of Birth in a birth of one key, which opens no card before it needs it.
 	OpenBirth          func(ctx context.Context) (MainKeyBirthCard, error)
 	PIN, ManagementKey []byte
+	// Proven is true when the caller proved the management key at the card in this run, with the touch of the plan. The make
+	// step then asks for no touch to prove it again. Each write and each birth still gives the card the key, with a touch.
+	Proven bool
 	// Doomed is the public key of a stopped birth that the person confirmed for delete, nil when there is none. Named
 	// are the public keys that the bundle names, none of which is deleted.
 	Doomed []byte
@@ -252,7 +255,7 @@ func (g *gateSigner) Sign(random io.Reader, digest []byte, opts crypto.SignerOpt
 
 // MakeMainKeys makes the main keys of a plan of a birth on their root cards, and every signature of the plan. A
 // birth of one standby keeps one card open at a time (mainmake_one.go). A birth of two keys runs in this order: it tries every certification with keys that are thrown away; it reads both cards and proves
-// both management keys; on each card it writes the placeholder, makes the key and checks its attestation; it shows
+// both management keys, but for a key that the caller proved; on each card it writes the placeholder, makes the key and checks its attestation; it shows
 // both fingerprints; it opens both cards again, gives each its PIN once and makes the signatures of the plan in
 // their order; and it reads everything back from the bytes. Any error stops the run: there is no retry, and no card
 // command but a close follows. The result is not nil from the proof of the management keys on, and says what exists.
@@ -525,9 +528,9 @@ func (m *mainMaker) touch(k *mainKey, step string) {
 	m.in.Touch(MainKeyTouch{Card: k.plan.Card, Serial: k.plan.Serial, Label: k.plan.Label, Step: step})
 }
 
-// prove holds the management key of one card to the card.
+// prove holds the management key of one card to the card, unless the caller did so.
 func (m *mainMaker) prove(ctx context.Context, i int) error {
-	if err := ctx.Err(); err != nil {
+	if err := ctx.Err(); err != nil || m.in.Cards[i].Proven {
 		return err
 	}
 	m.touch(m.keys[i], files.StepCheckManagementKey)
