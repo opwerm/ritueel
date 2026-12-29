@@ -1,0 +1,31 @@
+fetch-revocation-file (you)
+revoke-main-key:root-b (file, revoke-main-key)
+  after: fetch-revocation-file
+  run: ritueel revoke KEY --reason compromised --material FILE
+publish (you)
+  after: revoke-main-key:root-b
+prepare-cards (you)
+  after: publish
+write-wanted (you)
+  after: prepare-cards
+adopt-root-card:root-c (card, adopt-card)
+  after: write-wanted
+  in: root-c
+  out: root-a, day-a
+  no other card
+  run: ritueel apply
+make-standby:root-c (card, make-main-key)
+  after: adopt-root-card:root-c
+  in: root-c, root-a
+  out: day-a
+  no other card
+  run: ritueel apply --key-dir KEYS --revocation-dir REV
+keep-revocation-files (you)
+  after: make-standby:root-c
+check-result (you)
+  after: keep-revocation-files
+  run: ritueel check history
+publish:2 (you)
+  after: check-result
+store-cards (you)
+  after: publish:2

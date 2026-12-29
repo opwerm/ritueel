@@ -1,0 +1,36 @@
+export-old-key (you)
+start-bundle (you)
+  run: ritueel new --template personal DIR
+adopt-old-key (file, adopt)
+  after: export-old-key, start-bundle
+  run: ritueel apply --import FILE --key-dir KEYS
+keep-key-folder (you)
+  after: adopt-old-key
+  run: ritueel check restore --key-dir COPY --expect-last DIGEST --accept-not-run 3
+prepare-cards (you)
+  after: keep-key-folder
+write-wanted (you)
+  after: prepare-cards
+set-up-daily-card:day-a (card, set-card-secret)
+  after: write-wanted
+  in: day-a
+  no other card
+  run: ritueel apply
+make-daily-keys:day-a (card, bind-subkey)
+  after: set-up-daily-card:day-a
+  in: day-a
+  no other card
+  run: ritueel apply --key-dir KEYS
+make-encryption-key (file, make-encryption-key)
+  after: make-daily-keys:day-a
+  run: ritueel apply --key-dir KEYS
+load-encryption-key:day-a (card, load-encryption-key)
+  after: make-encryption-key
+  in: day-a
+  no other card
+  run: ritueel apply
+check-result (you)
+  after: load-encryption-key:day-a
+  run: ritueel check history
+publish (you)
+  after: check-result
