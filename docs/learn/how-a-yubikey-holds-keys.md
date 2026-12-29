@@ -38,6 +38,27 @@ PIV and OpenPGP use the smart-card interface of the card, and only one program c
 - A FIDO reset needs no PIN. Plug the card in, ask within about ten seconds, and touch. It removes the FIDO2 PIN and every passkey, and it resets U2F too.
 - The FIDO2 PIN is separate from the PIV PIN on a YubiKey 5.
 
+## What is fixed, and what you can change
+
+| | PIV: 24 slots | OpenPGP: 3 keys |
+|---|---|---|
+| **Read a private key out** | Never | Never |
+| **Number of places** | Fixed | Fixed |
+| **Make a key on the card** | Yes, in each of the 24 slots | Yes, for each of the 3 |
+| **Load a key from outside** | Yes, in each of the 24 slots. A copy may exist, and the card cannot vouch for it. | Yes, for each of the 3. The same limits hold. |
+| **Replace a key** | Yes. The old key is gone. | Yes. The old key is gone. |
+| **Bring a key to another place** | To another slot of the same card, from firmware 5.7. Its certificate stays behind. | No |
+| **Change the touch rule of a key** | Never | Yes, unless it was set to "fixed" |
+| **Change the PIN** | Yes | Yes |
+| **Reset** | Deletes the keys of this application only | Deletes the keys of this application only |
+
+The firmware of a card is fixed too. Two things are easy to mix up:
+
+- **Three or twenty-four.** The three places belong to OpenPGP, the part that `gpg` uses. The command `keytocard` of `gpg` loads a key from the computer into one of these three. The 24 places belong to PIV.
+- **The factory key f9.** It is not one of the 24. It can be overwritten, and the original cannot be brought back, so leave it alone.
+
+ritueel makes a key on the card, or in the cloud key service, where it will live. It loads only one kind of key onto a card, the encryption subkey of a person ([record 0002](../decisions/0002-where-a-key-lives.md), rule 2).
+
 ## One PIV slot, up close
 
 A slot is a numbered place for one private key. Four things belong to it.
@@ -78,7 +99,7 @@ Three things follow:
 
 - **One PIN for all 24 slots.** Storing the management key PIN-protected is a convention of ykman and other tools, not a firmware feature. When it is stored that way, whoever knows the PIN can authenticate as manager and overwrite or delete any slot. The management key authority is all-or-nothing, not scoped per slot. The slots are one area of trust, not twenty-four.
 - **A blocked card can lose everything.** Three wrong PINs block the PIN. The PUK unblocks it. If both are blocked, only a reset is left, and it deletes every key.
-- **Nothing can be changed after birth:** not the PIN rule, not the touch rule, not the firmware. Cards older than firmware 5.7 have a known weakness in ECDSA signing.
+- **The rules of a PIV key never change after birth:** not the PIN rule and not the touch rule. The firmware of the card cannot change either. Cards older than firmware 5.7 have a known weakness in ECDSA signing.
 - **No key leaves the card.** So two cards, each with a key born on it, hold two different keys.
 - **The card can vouch for a key.** For a key generated on it, the card issues a certificate. The certificate states that the key was made on this card, with this serial, this firmware, this PIN rule and this touch rule. Anyone can ask for it without the PIN. An imported key cannot get one.
 - **The card can describe itself.** From firmware 5.3 it reports, per slot, the kind of key, the rules, whether it was generated or imported, and the public key.
@@ -116,9 +137,10 @@ The readings below were made on 2026-11-10 in Yubico's documentation, in the FID
 
 - Yubico, [YubiKey 5 applications](https://docs.yubico.com/hardware/yubikey/yk-tech-manual/yk5-apps-index.html): applications are separate, with separate storage for keys.
 - Yubico, [YubiKey 5 PIV](https://docs.yubico.com/hardware/yubikey/yk-tech-manual/yk5-apps-piv.html), [YubiKey 5 firmware 5.7](https://docs.yubico.com/hardware/yubikey/yk-tech-manual/yk5-firmware-5.7.html) (key kinds, move and delete: "5.7.x and later" in its summary, "As of 5.7.4" in its command tables; the tool ykman checks 5.7.0 for both; 100 passkeys from 5.7.4), [PIV certificate slots](https://developers.yubico.com/PIV/Introduction/Certificate_slots.html), [PIV admin access](https://developers.yubico.com/PIV/Introduction/Admin_access.html) (the management key authority is all-or-nothing, not scoped per slot), [PIV PIN, PUK and management key](https://docs.yubico.com/yesdk/users-manual/application-piv/pin-puk-mgmt-key.html), [PIV PIN and touch policies](https://docs.yubico.com/yesdk/users-manual/application-piv/pin-touch-policies.html), [PIV attestation](https://docs.yubico.com/yesdk/users-manual/application-piv/attestation.html) and [keeping track of keys](https://docs.yubico.com/yesdk/users-manual/application-piv/keeping-track.html) (the 5.3 metadata).
+- Yubico, [PIV slots](https://docs.yubico.com/yesdk/users-manual/application-piv/slots.html): the slots that take a key from outside, and what happens when f9 is overwritten; [move a key](https://developers.yubico.com/yubico-piv-tool/Actions/key_move.html) (both read 2026-12-30).
 - A PIV reset has no effect on other applications such as FIDO: Yubico PIV PIN page.
 - Yubico, [YSA-2024-03](https://www.yubico.com/support/security-advisories/ysa-2024-03/): the ECDSA weakness (CVE-2024-45678) of cards older than firmware 5.7.
-- Yubico, [YubiKey 5 OpenPGP](https://docs.yubico.com/hardware/yubikey/yk-tech-manual/yk5-apps-openpgp.html): the three keys and their kinds; [OpenPGP attestation](https://developers.yubico.com/PGP/Attestation.html).
+- Yubico, [YubiKey 5 OpenPGP](https://docs.yubico.com/hardware/yubikey/yk-tech-manual/yk5-apps-openpgp.html): the three keys and their kinds; [OpenPGP attestation](https://developers.yubico.com/PGP/Attestation.html); [ykman, OpenPGP commands](https://docs.yubico.com/software/yubikey/tools/ykman/OpenPGP_Commands.html): the touch setting of a key can change unless it is "fixed" (read 2026-12-30).
 - Yubico, [YubiKey 5 FIDO](https://docs.yubico.com/hardware/yubikey/yk-tech-manual/yk5-apps-fido.html): PIN, tries and reset. The page still says "up to 25 resident keys" (older text); the firmware 5.7 page gives 100 from firmware 5.7.4.
 - FIDO Alliance, [CTAP 2.2](https://fidoalliance.org/specs/fido-v2.2-ps-20250714/fido-client-to-authenticator-protocol-v2.2-ps-20250714.html): section 6.6 (reset).
 
