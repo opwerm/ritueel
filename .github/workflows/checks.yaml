@@ -146,6 +146,44 @@ jobs:
           sudo prlimit --pid "$$" --memlock=unlimited:unlimited
           devbox run -- just go-test --part "${{ matrix.part }}/${{ strategy.job-total }}"
 
+  # The tests of the window (`just window-test`) with the Chrome of the runner, which has swap. In `go-test` they
+  # skip where the browser cannot be used. ritueel refuses a browser that anyone but root could have changed, and
+  # the image of the runner leaves its folders open to all, so they are closed first.
+  window:
+    name: window (the installed Chrome)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jetify-com/devbox-install-action@8c6a66ed6273138b1915457069de78cb52fe3bd7 # v0.15.0
+        with:
+          devbox-version: "0.19.0"
+          # sha256 of the extracted devbox binary (linux-amd64), not of the release archive.
+          sha256-checksum: "828fb26b9bc2ac63eb3fbc09aea365123db1d2810d0870895f67b5bbffd5ecdb"
+          enable-cache: "false"
+          refresh-cli: "true"
+      - name: Restore the Go caches (this job never saves them)
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-${{ runner.os }}-${{ hashFiles('go.sum', 'devbox.lock') }}-${{ github.sha }}
+          restore-keys: |
+            go-${{ runner.os }}-${{ hashFiles('go.sum', 'devbox.lock') }}-
+            go-${{ runner.os }}-
+      - run: devbox run -- just go-verify
+      - name: Close the folders of Chrome, and show what the runner has
+        run: |
+          sudo chmod go-w /opt /opt/google /opt/google/chrome /opt/google/chrome/chrome
+          /opt/google/chrome/chrome --version
+          cat /proc/swaps /proc/sys/kernel/core_pattern
+      - run: |
+          sudo prlimit --pid "$$" --memlock=unlimited:unlimited
+          devbox run -- just window-test -v
+
   # The repository rules (tools/checks/, `just check-rules`), and the same public-content scan
   # over the commit messages and the pull request's title and body (`just check-messages`).
   # PUBLIC_CONTENT_DENYLIST is a repository secret: the private names that must never appear
@@ -176,16 +214,16 @@ jobs:
 
   # One name to require. A job that was skipped or cancelled is not a pass.
   checks:
-    needs: [site, ui, workflows, rules, go, go-test]
+    needs: [site, ui, workflows, rules, go, go-test, window]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Every check succeeded
         env:
-          RESULTS: ${{ needs.site.result }} ${{ needs.ui.result }} ${{ needs.workflows.result }} ${{ needs.rules.result }} ${{ needs.go.result }} ${{ needs.go-test.result }}
+          RESULTS: ${{ needs.site.result }} ${{ needs.ui.result }} ${{ needs.workflows.result }} ${{ needs.rules.result }} ${{ needs.go.result }} ${{ needs.go-test.result }} ${{ needs.window.result }}
         run: |
-          echo "site ui workflows rules go go-test: $RESULTS"
+          echo "site ui workflows rules go go-test window: $RESULTS"
           for r in $RESULTS; do
             [ "$r" = "success" ] || { echo "::error::a check did not succeed"; exit 1; }
           done

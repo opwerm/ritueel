@@ -297,6 +297,11 @@ go-verify:
 go-test *args:
     RITUEEL_REQUIRE_TOOLS=1 go run ./tools/testshard --timeout 45m --first '^TestQuCheckRestore$' {{ args }} {{ go_packages }}
 
+# The tests of the window with the Chrome or Chromium that is installed on this computer, without a screen. In `go-test`
+# they skip on a computer that has no browser that the window can use. Here they fail.
+window-test *args:
+    RITUEEL_REQUIRE_WINDOW=1 go test -count=1 {{ args }} ./internal/window/...
+
 # Compile every test and run none: what go-cache.yaml does to fill the build cache that the go jobs read.
 go-test-compile:
     #!/usr/bin/env bash
