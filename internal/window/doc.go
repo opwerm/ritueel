@@ -18,15 +18,39 @@
 // questions the window then shows a quiet page of the same origin, which takes no answer. Otherwise the app page comes
 // between them, and it could hear a person who types on.
 //
-// Every request of the window is answered by ritueel itself, or refused. There is no port and no server, and nothing
-// goes to the network.
+// Every request of the window is answered by ritueel itself, or refused. There is no server, and nothing goes to the
+// network. The only port is one of the check of WebRTC, at the start: see below.
 //
 // # What is checked at the start
 //
-// The version of the browser is one that the tests of this package ran with. The browser has only the extensions that are built into it.
-// No policy of the computer is active: a policy can add extensions, send the pages elsewhere or forbid the channel, and
-// this package does not judge which one is harmless. [Open] refuses otherwise, with a browser.Refusal that names the
-// reason.
+// A new version of the browser comes every few weeks, and it can do something else with a setting. So [Open] does not trust
+// a version. Before the app page loads it tries, with the browser that runs and in the window itself, what the settings do:
+//
+//   - The way to the network: an address in numbers and a name are not found, because every search fails.
+//   - The app page: with the rules that the app page gets, a page cannot take the whole screen, cannot open another window
+//     or one that stays above the others, and has none of the powers that the rules take away, the clipboard among them.
+//     The browser names the right origin for it.
+//   - WebRTC, which follows no rule of a page: it tries, finds no address to speak from, and sends no packet.
+//   - The separate processes: a frame of the other origin has a script engine of its own.
+//   - The page cache: a page that was left is gone when the window comes back, and the browser says that the cache is off.
+//   - The question page itself, with a made-up text: each key comes as one message from the right origin, and the field
+//     holds only dummy characters.
+//   - The extensions are only those that are built into the browser, and no policy of the computer is active. A policy can
+//     add extensions, send the pages elsewhere or forbid the channel, and this package does not judge which one is harmless.
+//
+// A check that looks for something that must not happen also needs a sign that it would have happened: that the browser
+// tried, or that it names the setting as the reason. Without the sign the check fails. When a check fails, Open refuses with
+// a browser.Refusal that names the check and the version. Only a version older than the first tested one is refused by its
+// number.
+//
+// For the check of WebRTC, ritueel opens one UDP port of the loopback address, for a fraction of a second. It only notices
+// that a packet came and does not look into it, and the kernel refuses to send anything from that port. Another program that
+// sends a packet there can make the start fail, and nothing else. On a computer without a way to other computers WebRTC
+// does not try to send, whatever its settings are. The check is left out there, so it does not cover a network that comes
+// while the window is open.
+//
+// The checks see only what they try. That no process of the browser opens a network connection of another kind, and that no
+// process holds a whole secret, is tested with the browser that is installed where the tests run, and not at each start.
 //
 // # The end
 //

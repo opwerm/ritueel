@@ -37,6 +37,9 @@ type Options struct {
 	// CorePattern is a file that a test plays instead of the one in which the kernel says where core dumps go. The program
 	// leaves it empty.
 	CorePattern string
+	// Flags changes the flags of the browser, so that a test can take a setting away and see that the check of it fails.
+	// The program leaves it nil.
+	Flags func([]string) []string
 	// Handler gets the events of the browser (package devtools).
 	Handler func(devtools.Event)
 }
@@ -167,6 +170,9 @@ func arguments(o Options, f *folder) []string {
 	}
 	if o.Headless {
 		out = append(out, "--headless=new")
+	}
+	if o.Flags != nil {
+		out = o.Flags(out)
 	}
 	return append(out, "--app="+o.Address)
 }

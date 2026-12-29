@@ -12,45 +12,49 @@ import (
 	"ritueel.id/ritueel/internal/window/browser"
 )
 
-// The versions of the browser that the window takes. The tests of this package ran with each of them. A newer browser can
-// do something else with the settings that keep it off the network and forget its pages, and no check of the start would see
-// that. The next step is such a check, of what the settings do: that a name leads nowhere, that WebRTC sends nothing, that a
-// page that was left does not live on. It would let newer versions in.
-//
-// The tests run with a newer browser too. When they pass with it, newestBrowser can be raised.
-const (
-	oldestBrowser = 159
-	newestBrowser = 159
-)
+// oldestBrowser is the oldest version that the window takes: the first one that the tests of this package ran with. There
+// is no newest one. The start tries what the settings of the browser do, and a newer version that passes is taken.
+const oldestBrowser = 159
 
-// tested names a range of versions.
-func tested(oldest, newest int) string {
-	if oldest == newest {
-		return fmt.Sprintf("version %d", oldest)
-	}
-	return fmt.Sprintf("the versions %d to %d", oldest, newest)
-}
-
-// majorOf takes the answer of Browser.getVersion, such as "Chrome/159.0.8154.112", and returns the first number of the
-// version.
-func majorOf(product string) (int, error) {
+// judgeVersion takes the answer of Browser.getVersion, such as "Chrome/159.0.8154.112", and returns the version. It
+// refuses one that is too old.
+func judgeVersion(product string) (version string, err error) {
 	name, version, _ := strings.Cut(product, "/")
 	first, _, _ := strings.Cut(version, ".")
 	major, err := strconv.Atoi(first)
 	if err != nil || (name != "Chrome" && name != "HeadlessChrome" && name != "Chromium") {
-		return 0, &browser.Refusal{Why: fmt.Sprintf("the browser does not say its version (%s)", jsonset.Escape(product))}
+		return "", &browser.Refusal{Why: fmt.Sprintf("the browser does not say its version (%s)", jsonset.Escape(product))}
 	}
-	return major, nil
+	if major < oldestBrowser {
+		return "", &browser.Refusal{Why: fmt.Sprintf("the browser has version %d, and ritueel needs version %d or a newer one", major, oldestBrowser)}
+	}
+	return jsonset.Escape(version), nil
 }
 
-// judgeVersion refuses a version that was not tested. newer lets a later one in, for the tests.
-func judgeVersion(product string, newer bool) error {
-	major, err := majorOf(product)
-	if err != nil {
-		return err
-	}
-	if major < oldestBrowser || major > newestBrowser && !newer {
-		return &browser.Refusal{Why: fmt.Sprintf("the browser has version %d, and this ritueel was tested with %s only", major, tested(oldestBrowser, newestBrowser))}
+// power is what the browser says of one power of a page: whether the page has it, and why not.
+type power struct {
+	Name    string `json:"feature"`
+	Allowed bool   `json:"allowed"`
+	Locator struct {
+		Reason string `json:"blockReason"`
+	} `json:"locator"`
+}
+
+// judgePowers looks for each power that the rules of a page take away ([powers]). The browser must know it by that name and
+// refuse it because of the rules. Bluetooth is the exception: Chrome on Linux does not have it.
+func judgePowers(all []power) error {
+	for rule := range strings.SplitSeq(powers, ", ") {
+		name := strings.TrimSuffix(rule, "=()")
+		i := slices.IndexFunc(all, func(p power) bool { return p.Name == name })
+		switch {
+		case i < 0 && name == "bluetooth":
+		case i < 0:
+			return fmt.Errorf("it does not know the rule about %s", name)
+		case all[i].Allowed:
+			return fmt.Errorf("the page has the power %s", name)
+		case all[i].Locator.Reason != "Header":
+			return fmt.Errorf("it does not refuse %s because of the rules of the page", name)
+		}
 	}
 	return nil
 }
