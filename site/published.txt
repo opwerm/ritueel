@@ -43,6 +43,9 @@ how-it-works/index.mdx
 glossary.md
 roadmap.md
 
+# Who maintains ritueel. The link stands in the header of every page.
+about.md
+
 # What the program was tested with on real cards, and what is not proven.
 tested.md
 
