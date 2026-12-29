@@ -162,9 +162,10 @@ func (d *loadPlanDoc) checkWanted() (string, error) {
 	return name, nil
 }
 
-// checkLeavesOut judges leaves_out: the cards, the delegations, the key and the requests, in that order and each by name, with a reason of its kind.
+// checkLeavesOut judges leaves_out: the cards, the delegations, the encryption of the root, the key and the requests, in that order and each by name,
+// with a reason of its kind. The encryption is there only when the next key waits for a main key that is not born.
 func (d *loadPlanDoc) checkLeavesOut(rootName string) error {
-	if len(d.LeavesOut) > wanted.MaxCards+wanted.MaxPersonalDelegations+1+maxRequestNames {
+	if len(d.LeavesOut) > wanted.MaxCards+wanted.MaxPersonalDelegations+2+maxRequestNames {
 		return errors.New("leaves_out is longer than a plan leaves out")
 	}
 	prevStage, prevName := -1, ""
@@ -187,12 +188,15 @@ func (d *loadPlanDoc) leftOutPlace(rootName string, l LeftOut) (stage int, name 
 		return 0, n, n > d.CardLoad.Card && wanted.ValidName(n) == nil && l.Reason == loadLeftCard
 	}
 	if n, found := strings.CutPrefix(l.Object, leftOutDelegationPrefix); found {
-		return 1, n, wanted.ValidName(n) == nil && (l.Reason == bindLeftNoRequest || leftBound(l.Reason) || l.Reason == bindLeftLost)
+		return 1, n, wanted.ValidName(n) == nil && (l.Reason == bindLeftNoRequest || leftBound(l.Reason) || l.Reason == bindLeftLost || leftComing(l.Reason))
 	}
 	if n, found := strings.CutPrefix(l.Object, "requests/"); found {
-		return 3, n, fsx.CheckName(n) == nil && (l.Reason == bindLeftNoDelegation || l.Reason == bindLeftAnswered)
+		return 4, n, fsx.CheckName(n) == nil && (l.Reason == bindLeftNoDelegation || l.Reason == bindLeftAnswered)
 	}
-	return 2, "", l.Object == rootName+"/"+leftOutKeyWord && (l.Reason == bindLeftKey || l.Reason == bindLeftEnd)
+	if l.Object == rootName+files.EncryptionObjectSuffix {
+		return 2, "", leftComing(l.Reason)
+	}
+	return 3, "", l.Object == rootName+"/"+leftOutKeyWord && (l.Reason == bindLeftKey || l.Reason == bindLeftEnd)
 }
 
 // checkLoadStale refuses a saved plan of a load that is not what the bundle asks for now: the history ends elsewhere, a wanted file changed, or

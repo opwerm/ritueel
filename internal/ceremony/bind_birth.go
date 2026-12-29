@@ -27,9 +27,6 @@ import (
 // This file is the part of the plan of a ceremony that binds subkeys for a key that a card makes in that ceremony: the birth, the slot it takes and what
 // may already be in that slot. The plan opens no card (record 0005, rule 7). The run of such a plan is in change_card.go.
 
-// ReasonTwoCards is a bundle whose wanted files ask for keys to be made on more than one card: one ceremony works with one card (exit code 3).
-const ReasonTwoCards = "two-cards"
-
 const (
 	// sigTypeBackSignature is the type of the signature by which a new subkey says that it belongs to the primary.
 	sigTypeBackSignature = 0x19

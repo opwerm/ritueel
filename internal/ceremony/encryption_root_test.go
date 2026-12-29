@@ -405,11 +405,13 @@ func TestPublishedEncryptionNeverFinishesABackupOfTheAdoptedKey(t *testing.T) {
 	w := ekNew(t, func(m *mrW) {
 		ceremony.PlanEncryptionKeys(t, true)
 		ride, again := m.ride, m.again
-		m.mkWant(1)
-		first := m.mkStoppedRun()
-		old = m.mkBackups()[0]
-		m.mkClose(first.Name)
-		m.mkWant(0)
+		m.cmBefore(func() {
+			m.mkWant(1)
+			first := m.mkStoppedRun()
+			old = m.mkBackups()[0]
+			m.mkClose(first.Name)
+			m.mkWant(0)
+		})
 		m.ride, m.again = ride, again
 	})
 	// the generation of A's backup is refused under B, so that backup is not finished

@@ -158,7 +158,7 @@ func (d *rootCardPlanDoc) checkLeavesOut() error {
 			stage, name, ok = 0, n, n != card && wanted.ValidName(n) == nil && why
 		} else {
 			stage, name, ok = others.leftOutPlace(l)
-			ok = ok && l.Reason != setupFirst(card)
+			ok = ok && l.Reason != setupFirst(card) && l.Reason != bindLeftCard
 		}
 		if !ok {
 			return fmt.Errorf("leaves_out[%d] is not something that this plan leaves out, with the reason of its kind", i+1)

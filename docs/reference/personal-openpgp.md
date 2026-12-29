@@ -139,7 +139,8 @@ Built: `ritueel apply --plan-only` shows and saves it, and `ritueel apply` runs 
 - A delegation with the member `touch`, not bound yet and with no folder `requests/<name>/`, is a key that the card makes in the ceremony. Without `touch` the delegation is left out until a request stands.
 - When the folder `requests/<name>/` stands, the request is bound as [a subkey made elsewhere](/reference/personal-openpgp/#adding-a-subkey-made-elsewhere), also with `touch`. No new key is made.
 - The plan needs no card and opens none. It takes the serial from the card file.
-- One ceremony works with one card. Delegations that ask for keys on two cards are refused with `two-cards`. Take `touch` out of the delegations of one card, apply the other, and put it back.
+- One ceremony makes the keys of one card. Of several cards, the first by name is taken. The delegations of the others are left out, and the reason says to run `apply` again.
+- While a published primary is wanted and not born, a delegation may [wait for its birth](#what-waits-for-the-birth).
 - The plan lists each [birth](/reference/ceremony-record/#the-plan) with its slot, algorithm, creation time and touch setting, and counts the touches.
 - The binding and the back-signature of a new key are derived: they have no digest of their bytes yet.
 
@@ -177,6 +178,26 @@ Decided in [record 0008](../decisions/0008-a-persons-own-key.md), rules 19 to 24
 The run of the first step needs both root cards and no other card. Before it writes the attempt, it waits for them. It names the card that is missing or that takes no part, and asks for the change three times at most. Then it refuses with `card-unknown`, or with `card-held` when another program holds a card. Also before the attempt, it proves the management key of each card with one touch, which the plan counts. A touch that is missed there ends the run with no attempt, no change on a card and nothing to close. A touch that is missed after the attempt stops the birth. [A new standby](#a-new-standby) goes the same way, with one touch before the attempt, on the new card.
 
 The trust set then holds the certificate of each primary and the vouch files. The first step runs on the workstation, once, as an exception to the rule that a key that can be copied is used only in the offline system. No real root card is used before a rehearsal with two rehearsal cards has passed.
+
+### What waits for the birth
+
+You can write all wanted files at the start: the root cards, the two new primaries, the new day-to-day cards with their delegations, and `encryption: true`. Then run `ritueel apply` until it says `nothing to apply`. No file changes between the runs.
+
+While the published primary is wanted and not born, `apply` does this:
+
+| What is wanted | Before the birth |
+|---|---|
+| A root card to adopt | Done now. |
+| A key on a day-to-day card, the set-up of the card, a load on it | Waits, unless the card belongs to the adopted primary. |
+| An encryption key | Waits. One exception: a make under the adopted primary that stopped with its backup written is finished under that primary, because no other key can finish it. |
+| A request that stands | Bound by the adopted primary, for which it was made. |
+| The revocation of a lost old card | Possible at any time, with [`revoke --card`](/reference/cli/#revoke-for-a-persons-key). |
+
+A day-to-day card belongs to the adopted primary in two cases. A ceremony bound a subkey for it or loaded an encryption key on it, a stopped ceremony included. Or a request stands for a subkey on it. A card that is only set up belongs to no primary yet, so what is wanted on it waits. No wanted file says for which primary a new card is. To make a key under the adopted primary on a new card first, add the new primaries to the root file after that.
+
+`apply` names each thing that waits, and the new primary that it waits for. An encryption key of the adopted primary is not the one of the new primary: when `encryption_generation` is not above it, `apply` says which number to write.
+
+After the birth the order is: the set-up of a day-to-day card, the keys of that card, then the next card by name. After all cards the encryption key is made once, and then it is loaded on each card.
 
 ### Daily keys under the published primary
 
@@ -345,7 +366,6 @@ The new end is `valid_until` of the root file, when that day covers the new subk
 
 | Exit code | Reason | When |
 |---|---|---|
-| 3 | `two-cards` | The delegations ask for keys on two cards. |
 | 3 | `request-refused` | The request is not whole, or a check of the contract refuses it. The code of the contract follows in `reasons`. |
 | 3 | `binding-refused` | The certificate has the key already, two requests are for one subkey, or the certificate has no room for it. |
 | 3 | `key-revoked` | The adopted key is revoked. |
@@ -368,7 +388,7 @@ A stop after the attempt was written has exit code 1 and leaves an open attempt,
 
 Built, and tried on one spare card with a test key ([measured 2026-12-25](../research/encryption-key-on-a-card-2026-12-25.md)). A decryption with a real touch worked in a [rehearsal](../research/rehearsals-on-real-cards-2026-12-27.md) through a test program; GnuPG with a touch is not tried. The key is X25519, made in software, and it can be copied ([record 0008](../decisions/0008-a-persons-own-key.md), rule 10). It takes two runs of `apply`, the **make** and the **load**. The make needs the main key and no card. The load needs a card and no main key.
 
-`encryption: true` in the root file asks for the key. `apply` plans, one ceremony each and in this order: a card set-up that is due, a signing or authentication subkey that is due, the make, then the load of the first due card by name. Run `apply` again after each one.
+`encryption: true` in the root file asks for the key. `apply` plans, one ceremony each and in this order: a card set-up that is due, a signing or authentication subkey that is due, the make, then the load of the first due card by name. Run `apply` again after each one. While a published primary is wanted and not born, the make [waits for its birth](#what-waits-for-the-birth).
 
 ### The make
 

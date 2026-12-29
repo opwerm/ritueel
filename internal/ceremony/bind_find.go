@@ -46,12 +46,13 @@ const bindLeftBoundOld = "an earlier ceremony bound the subkey of this delegatio
 // leftBound reports whether a plan leaves a delegation out because an earlier ceremony bound its subkey.
 func leftBound(reason string) bool { return reason == bindLeftBound || reason == bindLeftBoundOld }
 
-// The reasons that a plan that binds subkeys gives in leaves_out. A delegation has the first three, the key bindLeftKey or bindLeftEnd, and a request the
-// last two.
+// The reasons that a plan that binds subkeys gives in leaves_out. A delegation has the first four, the key bindLeftKey or bindLeftEnd, and a request the
+// last two. A delegation and the encryption key that wait for a main key that is not born have the reason of [comingKey].
 const (
 	bindLeftNoRequest    = "no request with the name of this delegation stands in requests/, so there is no subkey to bind"
 	bindLeftBound        = "an earlier ceremony bound the subkey of this delegation; under a published key, ritueel apply renews it when that is due; its replacement is built by a later version of ritueel"
 	bindLeftLost         = "the subkey of this delegation was revoked with its card, and nothing more is made for it: take this delegation out, and write one with a new name for the new card"
+	bindLeftCard         = "one ceremony makes the keys of one card: run apply again after it"
 	bindLeftEncryption   = "an encryption subkey is built by a later version of ritueel"
 	bindLeftKey          = "a change of the user IDs, of the end or of the revocation reasons of the key is built by a later version of ritueel"
 	bindLeftEnd          = "the key ends after valid_until of the root file, and an earlier end is built by a later version of ritueel; write the day that the key ends into the root file"
@@ -65,7 +66,8 @@ const leftOutKeyWord = "key"
 // findChange is Find for a personal bundle that holds its adoption and whose files of the key agree with its records (key is that state). A delegation
 // is applied when no completed ceremony bound its subkey and a folder of its own name stands under requests/: the name of the request is the name of the
 // delegation, and nothing else joins the two. Its files are read here, once, and judged when the plan is made. A delegation with the member touch and no
-// such folder is applied too: a card makes its key in the ceremony ([findBirth]), and all such keys are on one card. Everything else that is wanted is left out
+// such folder is applied too: a card makes its key in the ceremony ([findBirth]), and all such keys are on one card, the first by name. What is for a published main
+// key that is wanted and not born waits for it ([comingKeyOf]). Everything else that is wanted is left out
 // with a reason, in this order: delegations, the encryption of the root, the key itself, requests. When nothing can be bound and the wanted files ask for
 // something that is not built, that is [ErrNotBuilt] and not an empty result.
 func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf personalFiles, facts *personalstate.Facts, chain []history.CeremonyInfo, key *personalstate.State, requests []string, now func() time.Time) (*Found, error) {
@@ -126,7 +128,24 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 	isBound := func(name string) bool { return slices.Contains(facts.Bound, leftOutDelegationPrefix+name) }
 	// bound are the public keys of the certificate and of the closed trust sets, read when the first birth asks for them.
 	var bound map[string]bool
+	coming, err := comingKeyOf(fsys, root, pf, facts, key, requests)
+	if err != nil {
+		return nil, err
+	}
+	// birthCard is the first card by name on which a key is to be made now: one ceremony makes the keys of one card
 	birthCard := ""
+	for _, d := range delegations {
+		if d.Touch == "" || isBound(d.Name) || slices.Contains(requests, d.Name) {
+			continue
+		}
+		card, err := cardOf(pf.cards, d)
+		if err != nil {
+			return nil, err
+		}
+		if !coming.waits(card) && (birthCard == "" || card.Name < birthCard) {
+			birthCard = card.Name
+		}
+	}
 	for _, d := range delegations {
 		names[d.Name] = true
 		object := leftOutDelegationPrefix + d.Name
@@ -152,22 +171,25 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 				found.NoKey = append(found.NoKey, noKeyWords(settings, d))
 			}
 		case !slices.Contains(requests, d.Name):
-			if birthCard != "" && birthCard != d.Card {
-				return nil, refused(ReasonTwoCards, "the delegations ask for keys on the cards %s and %s, and one ceremony works with one card: do one card after the other. Take the member touch out of the delegations of the other card, apply, and put it back", jsonset.EscapeExact(birthCard), jsonset.EscapeExact(d.Card))
-			}
-			birthCard = d.Card
-			if bound == nil {
-				var err error
-				if bound, err = boundOf(fsys, key); err != nil {
-					return nil, err
-				}
-			}
 			card, err := cardOf(pf.cards, d)
 			if err != nil {
 				return nil, err
 			}
+			if coming.waits(card) {
+				leave(object, coming.reason())
+				continue
+			}
 			if err := dayCard("the delegation "+jsonset.EscapeExact(d.Name), card); err != nil {
 				return nil, err
+			}
+			if card.Name != birthCard {
+				leave(object, bindLeftCard)
+				continue
+			}
+			if bound == nil {
+				if bound, err = boundOf(fsys, key); err != nil {
+					return nil, err
+				}
 			}
 			birth, err := findBirth(fsys, card, facts, chain, bound, d)
 			if err != nil {
@@ -207,6 +229,14 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 		var err error
 		if published == nil {
 			encryption, err = encryptionDue(root, facts.Encryption)
+			// the backup of a stopped make is of the adopted key, and no other key finishes it (record 0008, rule 28)
+			if encryption != nil && encryption.finishes == nil && coming != nil {
+				encryption = nil
+				leave(root.Name+"/"+leftOutEncryptionWord, coming.reason())
+			}
+			if err == nil && encryption == nil {
+				coming.noteGeneration(found, root, current)
+			}
 		} else {
 			mine := key.EncryptionOf(published)
 			current = mine.Current
@@ -230,6 +260,7 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 		} else if loads, err = dueLoads(usableCards(pf.cards, key), facts, key.Test, current); err != nil {
 			return nil, err
 		}
+		loads = coming.loadNow(found, loads)
 	}
 	var keyLeft string
 	if published == nil {
@@ -275,7 +306,11 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 	}
 	slices.SortFunc(found.Wanted, func(a, b wanted.File) int { return strings.Compare(a.Path, b.Path) })
 	if planCardSetups {
-		if err := planSetup(found, usableCards(pf.cards, key), facts, key.Test); err != nil {
+		usable, err := coming.setUpNow(found, usableCards(pf.cards, key), facts, key.Test)
+		if err != nil {
+			return nil, err
+		}
+		if err := planSetup(found, usable, facts, key.Test); err != nil {
 			return nil, err
 		}
 	}
