@@ -54,7 +54,7 @@ function makeColumns(d: ListTrustFilesResponse): Column<TrustFile>[] {
             <T cap={CAPS['TrustFile.path']}>{f.path}</T>
           </span>
           {f.checkDetail ? (
-            <span className="mt-1 block max-w-[62ch] text-dim">
+            <span className="mt-1 block max-w-[56ch] text-dim">
               <T cap={CAPS['TrustFile.check_detail']}>{f.checkDetail}</T>
             </span>
           ) : null}
@@ -139,7 +139,7 @@ function Attention({ d }: { d: ListTrustFilesResponse }) {
         <Glyph level={level} size={18} /> {text}
       </p>
       {next?.validUntil ? (
-        <p className="max-w-[62ch]">
+        <p className="max-w-[56ch]">
           First to end:{' '}
           <span className="font-mono [overflow-wrap:anywhere]">
             <T cap={CAPS['TrustFile.name']}>{next.name}</T>
@@ -169,7 +169,7 @@ function Facts({ d }: { d: ListTrustFilesResponse }) {
           ) : null}
         </p>
       ) : null}
-      <p className="max-w-[62ch] text-dim">Hosts and relying parties check these files with ritueel verify.</p>
+      <p className="max-w-[56ch] text-dim">Hosts and relying parties check these files with ritueel verify.</p>
     </div>
   );
 }
