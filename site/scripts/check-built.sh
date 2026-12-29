@@ -20,10 +20,13 @@ for f in index.html 404.html sitemap-index.xml robots.txt \
          learn/choosing-where-a-root-lives/index.html learn/chain-private-pki/index.html \
          learn/chain-openpgp/index.html learn/chain-ssh/index.html learn/revoke/index.html \
          how-it-works/index.html glossary/index.html roadmap/index.html tested/index.html reference/hand-off-contract/index.html \
-         design/index.html status/index.html \
+         design/index.html about/index.html status/index.html \
          demo/index.html demo/scheme.js demo/favicon.svg demo/THIRD-PARTY-LICENSES.md; do
   [ -s "$dist/$f" ] || bad "missing or empty: $f"
 done
+
+# Every page leads to About and to tsarev.id.
+node site/scripts/check-about.mjs "$dist" || bad "a page does not lead to About or to tsarev.id"
 
 # Nothing else of docs/ is built: a page of an address that list-unpublished.mjs names (a file of
 # docs/ that site/published.txt does not list) has no HTML page and no sitemap entry.

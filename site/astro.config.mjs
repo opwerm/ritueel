@@ -89,7 +89,9 @@ export default defineConfig({
       ],
       // The look is Starlight's own: its parts and templates, with the colours and the fonts set through
       // its variables (theme.css, fonts.css). site.css holds the few rules a page is broken without,
-      // each with its reason. No component of Starlight is replaced.
+      // each with its reason. Two parts of Starlight are ours: the name in the header has the link "About" beside
+      // it, and the footer says who maintains the project where a date of the last update would stand.
+      components: { SiteTitle: './src/components/SiteTitle.astro', LastUpdated: './src/components/LastUpdated.astro' },
       expressiveCode: { customizeTheme: codeSyntaxColours },
       customCss: ['./src/styles/theme.css', './src/styles/fonts.css', './src/styles/site.css'],
       routeMiddleware: './src/route-middleware.ts',

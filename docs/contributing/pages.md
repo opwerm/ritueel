@@ -9,7 +9,7 @@ The site is slim: it leads a reader from a case to a step, and gives the reasons
 
 ## What is published
 
-What ritueel.id publishes is the list in `site/published.txt`, and nothing else ([record 0001](../decisions/0001-what-ritueel-is.md), rules 20 to 24). It is twenty-one written pages, about 14,000 words in all, and the hand-off contract:
+What ritueel.id publishes is the list in `site/published.txt`, and nothing else ([record 0001](../decisions/0001-what-ritueel-is.md), rules 20 to 24). It is twenty-three written pages, about 14,000 words in all, and the hand-off contract:
 
 | Pages | How many |
 |---|---|
@@ -19,12 +19,14 @@ What ritueel.id publishes is the list in `site/published.txt`, and nothing else 
 | Understand: `what-is-a-root`, `life-of-a-root`, `choosing-where-a-root-lives`, `chain-private-pki`, `chain-openpgp`, `chain-ssh`, `revoke` | 7 |
 | How it works | 1 |
 | Roadmap, glossary, the design in brief | 3 |
+| What was tested on real cards | 1 |
+| About: what ritueel is and who maintains it | 1 |
 
 Two pages are not written by hand: the demo (`/demo/`, a build product of `ui/`) and the status page (`/status/`). The hand-off contract is published because another project reads it at its address.
 
 Everything else is written under `docs/` at its usual path and read on GitHub: the long explanations of Learn and How it works, the other guides, and the tool, reference, principles, research and contributor pages. A new page starts there. It is added to the list only when a reader who came with a case cannot go on without it. A guide is added only when every step uses a tool that exists today. Do not add a page to the list to make a link work; link it as usual, and the build turns a link to an unpublished page into a link to the file on GitHub.
 
-The menu has eight entries, written in `site/astro.config.mjs`: Cases, Do it today, Understand, How it works, Demo, Status and roadmap, Glossary and The design. A page is added to the menu there, and its slug must also be a line of `site/published.txt`. The start page and the hand-off contract are not in the menu; the design page links the contract.
+The menu has eight entries, written in `site/astro.config.mjs`: Cases, Do it today, Understand, How it works, Demo, Status and roadmap, Glossary and The design. A page is added to the menu there, and its slug must also be a line of `site/published.txt`. The start page, About and the hand-off contract are not in the menu; the link "About" stands in the header of every page, and the design page links the contract.
 
 ## Where a page lives
 

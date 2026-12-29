@@ -1,0 +1,9 @@
+---
+// Starlight's name of the site, and beside it the link "About". It stands here and not with the icons
+// at the right, because a narrow screen hides those, and the start page has no menu there.
+import Default from '@astrojs/starlight/components/SiteTitle.astro';
+const here = Astro.url.pathname.replace(/\/?$/, '/') === '/about/';
+---
+
+<Default />
+<a class="about-link" href="/about/" aria-current={here ? 'page' : undefined}>About</a>

@@ -644,3 +644,25 @@
 .ps-state {
   color: var(--sl-color-gray-3);
 }
+
+/* ABOUT AND WHO MAINTAINS IT. The link "About" stands beside the name in the header, on a phone too
+   (src/components/SiteTitle.astro); the line in the footer is src/components/LastUpdated.astro. Names
+   `.title-wrapper`. */
+.header .title-wrapper {
+  align-items: center;
+  gap: 1rem;
+}
+.about-link {
+  flex: none;
+  padding: 0.75rem 0.25rem;
+  color: var(--sl-color-white);
+  font-size: var(--sl-text-sm);
+  text-decoration: none;
+}
+.about-link:is(:hover, [aria-current='page']) {
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+.maintained-by a {
+  color: var(--sl-color-text-accent);
+}

@@ -24,6 +24,12 @@ export const pages = {
       title: '<span class="mark" translate="no">ritu<b>eel</b></span>',
     },
   },
+  'about.md': {
+    description: 'What ritueel is, who maintains it, and how it fits with the other projects for a small cloud of your own.',
+    tableOfContents: false,
+    prev: false,
+    next: false,
+  },
   'design.md': {
     description:
       'What ritueel decides, by area, in short sentences, with what is not yet proven and what is only proposed marked; each part links its record.',
