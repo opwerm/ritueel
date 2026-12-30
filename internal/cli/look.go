@@ -221,8 +221,11 @@ func lookAt(ctx context.Context, path string, now time.Time) (bundleLook, error)
 	settings, settingsErr := owners.Look(fsys)
 	if settingsErr == nil && settings.Name != "" {
 		b.name, b.kind = settings.Name, guide.KeyRoot
-		if settings.Personal {
+		switch {
+		case settings.Personal:
 			b.kind = guide.KeyGPG
+		case wanted.IsSoftware(fsys):
+			b.kind = guide.KeySoftware
 		}
 	}
 	b.res, err = status.Run(ctx, fsys, now)

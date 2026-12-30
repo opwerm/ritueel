@@ -39,11 +39,11 @@ func TestEveryTemplateThatIsNotBuiltIsAUsageErrorAndWritesNothing(t *testing.T) 
 		args  []string
 		words string
 	}{
-		"two-cards":          {[]string{"--template", "two-cards"}, "the template two-cards is proposed and not built; the template built is personal"},
+		"two-cards":          {[]string{"--template", "two-cards"}, "the template two-cards is proposed and not built; the templates built are personal and software"},
 		"cloud":              {[]string{"--template", "cloud"}, "the template cloud is proposed and not built"},
 		"file":               {[]string{"--template", "file"}, "the template file is proposed and not built"},
 		"cloud, one word":    {[]string{"--template=cloud"}, "the template cloud is proposed and not built"},
-		"a made-up name":     {[]string{"--template", "company"}, "the template is personal; no other template is built"},
+		"a made-up name":     {[]string{"--template", "company"}, "the template is personal or software; no other template is built"},
 		"no name":            {[]string{"--template="}, "no other template is built"},
 		"a name of spaces":   {[]string{"--template", " "}, "no other template is built"},
 		"upper case":         {[]string{"--template", "PERSONAL"}, "no other template is built"},

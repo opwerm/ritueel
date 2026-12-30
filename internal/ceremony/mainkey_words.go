@@ -26,12 +26,19 @@ func (p *PlanOut) mainKeyWords() []string {
 	lines := []string{
 		fmt.Sprintf("ceremony %s, made at %s, by ritueel %s (%s)", esc(p.Name), timeText(p.Time), esc(p.Program.Version), esc(p.Program.OSArch)),
 	}
-	if adopted != "" {
+	software := softwareBirth(b)
+	switch {
+	case software:
+		lines = append(lines,
+			fmt.Sprintf("makes the two main keys of a key for software on two root cards: %s to publish and %s as its standby", esc(published.Label), esc(standby.Label)),
+			fmt.Sprintf("each key names the release address and no person; %s certifies %s; the trust set gets the keyring file of both public keys", esc(published.Label), esc(standby.Label)),
+			"apply runs it at a terminal, with --revocation-dir")
+	case adopted != "":
 		lines = append(lines,
 			fmt.Sprintf("makes two new main keys on two root cards: %s to publish and %s as its standby", esc(published.Label), esc(standby.Label)),
 			fmt.Sprintf("your main key of today, %s (%s), certifies both, and %s certifies %s", adopted, esc(b.Adopted.Fingerprint), esc(published.Label), esc(standby.Label)),
 			"apply runs it at a terminal, with --key-dir and --revocation-dir")
-	} else {
+	default:
 		lines = append(lines,
 			fmt.Sprintf("makes your first two main keys on two root cards: %s to publish and %s as its standby", esc(published.Label), esc(standby.Label)),
 			fmt.Sprintf("your root file says that you had no key before: no other key certifies %s, and %s certifies %s", esc(published.Label), esc(published.Label), esc(standby.Label)),
@@ -72,10 +79,13 @@ func (p *PlanOut) mainKeyWords() []string {
 		"a birth that stopped is never resumed: close it, and the next plan of a birth deletes its keys first")
 	lines = append(lines, halfBornWords(b)...)
 	lines = append(lines, leftBehindWords(b)...)
-	if adopted != "" {
+	switch {
+	case software:
+		lines = append(lines, "the signing key below the published key is not built yet, so these keys sign no release")
+	case adopted != "":
 		lines = append(lines, p.overlapWords()...)
 		lines = append(lines, "a new encryption key and new daily keys under the new published key come later, each in a ceremony of its own")
-	} else {
+	default:
 		lines = append(lines, "your daily keys and your encryption key come later, each in a ceremony of its own")
 	}
 	lines = append(lines, "writes into the bundle:")

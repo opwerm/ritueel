@@ -53,6 +53,9 @@ type State struct {
 	// NoEarlierKey is true for the bundle of a person who had no key before (record 0027): the record of the birth of its first two main keys
 	// says so. No key is adopted, [State.Adopted] is nil, and that birth stands in the place of the adoption in AdoptedAt, Adoption and Sets.
 	NoEarlierKey bool
+	// ForSoftware is true for the bundle of a key for software, as the record of the birth of its two main keys says. It is only true with
+	// NoEarlierKey.
+	ForSoftware bool
 	// AdoptedAt is when the adopted key was taken in: the time of the ceremony, as root.json holds it.
 	AdoptedAt time.Time
 	// Adoption is the folder of the newest completed record of an adoption, and AdoptionSHA256 its digest.
@@ -393,6 +396,7 @@ func (st *State) read(fsys fsx.FS, in *history.Inspection, facts *Facts) error {
 	if i := slices.IndexFunc(facts.completed, func(c completedRecord) bool { return c.rec.NoEarlierKey }); i >= 0 {
 		info := facts.completed[i].info
 		st.NoEarlierKey, st.Adoption, st.AdoptionSHA256 = true, info.Folder, info.SHA256
+		st.ForSoftware = facts.completed[i].rec.ForSoftware
 		return st.readChanges(fsys, i, nil, nil, newMainWalk())
 	}
 	rec, info, err := facts.adoptionRecord()

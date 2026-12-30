@@ -25,7 +25,7 @@ type StarterOptions struct {
 	// holds "test: true", and the policy allows the software store for the requests of a test bundle.
 	TestRoot bool
 	// Template names a family of starter files. "" is the company bundle with an X.509 and an OpenPGP root;
-	// [TemplatePersonal] is the bundle of a person. Any other name is an error. With TestRoot, the key of the
+	// [TemplatePersonal] is the bundle of a person and [TemplateSoftware] that of a key for software. Any other name is an error. With TestRoot, the key of the
 	// personal bundle is a test key.
 	Template string
 	// NoEarlierKey is for [TemplatePersonal] and a person who has no OpenPGP key yet (record 0027): the root file asks for
@@ -106,6 +106,8 @@ func Starter(opt StarterOptions) ([]wanted.File, error) {
 	case "":
 	case TemplatePersonal:
 		return personalStarter(opt)
+	case TemplateSoftware:
+		return softwareStarter(opt)
 	default:
 		return nil, errors.New("bundle: the starter template is not built")
 	}

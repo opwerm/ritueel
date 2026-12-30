@@ -58,6 +58,8 @@ func TestLists(t *testing.T) {
 		"person-no-old-key-two-root-cards-one-daily": {Goal: guide.GoalMakeGPG, Place: cards, DailyCards: 1},
 		// docs/guides/personal-openpgp.md
 		"person-key-in-a-file": {Goal: guide.GoalMakeGPG, Place: guide.PlaceFile, OldKey: true, DailyCards: 1},
+		// docs/reference/bundle.md, "A key for software": the signing card of the answers has no step, because the signing key is not built
+		"software-two-cards": {Goal: guide.GoalMakeSoftware, Place: cards, Below: cards},
 		// docs/guides/company-root-on-two-cards.md
 		"company-two-cards": {Goal: guide.GoalMakeRoot, Place: cards},
 		// docs/reference/kms-root.md
@@ -172,7 +174,8 @@ func TestNotBuilt(t *testing.T) {
 		"a practice of a root in the cloud":    {Goal: guide.GoalPractise, Key: root, Place: cloud},
 		"a renewal of a GPG key in the cloud":  {Goal: guide.GoalRenew, Key: gpg, Place: cloud},
 		"a real root in a locked file":         {Goal: guide.GoalMakeRoot, Place: file},
-		"a key for software":                   {Goal: guide.GoalMakeSoftware, Place: cards},
+		"a key for software in the cloud":      {Goal: guide.GoalMakeSoftware, Place: cloud, Below: cloud},
+		"a key for software in a locked file":  {Goal: guide.GoalMakeSoftware, Place: file, Below: cards},
 		"an intermediate, the root in a file":  {Goal: guide.GoalSignIntermediate, Place: file, Request: guide.RequestSluis},
 		"a plain request, the root in a file":  {Goal: guide.GoalSignIntermediate, Place: file, Request: guide.RequestOpenBao},
 		"a day-to-day card, cloud":             {Goal: guide.GoalAddCard, Place: cloud},

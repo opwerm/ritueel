@@ -186,6 +186,13 @@ func (m *mainMaker) result() error {
 	for name, data := range vouchFiles {
 		inSet[personalset.VouchesDir+"/"+name] = data
 	}
+	if softwareBirth(b) {
+		keyring, err := m.softwareKeyring()
+		if err != nil {
+			return err
+		}
+		inSet[personalset.KeyringFile] = keyring
+	}
 	for name, data := range inSet {
 		m.made.Files = append(m.made.Files, MainKeyFile{Path: m.made.SetDir + "/" + name, Data: data})
 	}
@@ -200,7 +207,7 @@ func (m *mainMaker) result() error {
 		if err != nil {
 			return err
 		}
-		main := personalset.MainKey{Label: root.Label, Fingerprint: root.OpenPGPFingerprint, First: root.NoEarlierKey, VouchedBy: root.VouchedBy}
+		main := personalset.MainKey{Label: root.Label, Fingerprint: root.OpenPGPFingerprint, First: root.NoEarlierKey, ForSoftware: root.ForSoftware, VouchedBy: root.VouchedBy}
 		if root.Vouches != nil {
 			main.VouchSHA256 = root.Vouches.OpenPGPSHA256
 		}
@@ -329,6 +336,7 @@ func (m *mainMaker) bornFiles(k *mainKey, revs []signedPacket, vouchFiles map[st
 		Label: p.Label, Store: files.StorePIV, Test: m.test, CreatedAt: timeText(m.in.Plan.Time),
 		OpenPGPFingerprint: k.fingerprint, OpenPGPCreated: p.Created, Revocations: digests,
 		StoreRef: &files.StoreRef{Serial: p.Serial, Row: p.Row}, VouchedBy: by, NoEarlierKey: by == "",
+		ForSoftware: m.birth.ForSoftware,
 	}
 	if by != "" {
 		root.Vouches = &files.Vouches{OpenPGPSHA256: digestHex(vouchFiles[personalset.VouchName(p.Label, by)])}

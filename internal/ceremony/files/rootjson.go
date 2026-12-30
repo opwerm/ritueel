@@ -80,6 +80,9 @@ type RootJSON struct {
 	// NoEarlierKey is true for the published key of a person who had no key before: no key certified it, and it stands
 	// in place of VouchedBy and Vouches. It is a member of version 2.
 	NoEarlierKey bool `json:"no_earlier_key,omitempty"`
+	// ForSoftware is true for each main key of a key for software: the published one, beside NoEarlierKey, and its
+	// standby, beside VouchedBy. It is a member of version 2.
+	ForSoftware bool `json:"for_software,omitempty"`
 }
 
 // rootJSONNoEmpty are the optional members of a root.json that are left out rather than written as an

@@ -1,0 +1,32 @@
+rehearse (you)
+start-bundle (you)
+  after: rehearse
+  run: ritueel new --template software DIR
+prepare-cards (you)
+  after: start-bundle
+write-wanted (you)
+  after: prepare-cards
+adopt-root-card:root-a (card, adopt-card)
+  after: write-wanted
+  in: root-a
+  out: root-b
+  no other card
+  run: ritueel apply
+adopt-root-card:root-b (card, adopt-card)
+  after: write-wanted
+  in: root-b
+  out: root-a
+  no other card
+  run: ritueel apply
+make-main-keys (card, make-main-key)
+  after: adopt-root-card:root-a, adopt-root-card:root-b
+  in: root-a, root-b
+  no other card
+  run: ritueel apply --revocation-dir REV
+keep-revocation-files (you)
+  after: make-main-keys
+check-result (you)
+  after: keep-revocation-files
+  run: ritueel check history
+store-cards (you)
+  after: check-result

@@ -41,6 +41,10 @@ func PlanOf(a Answers) (Plan, error) {
 	if err := a.name(); err != nil {
 		return Plan{}, err
 	}
+	// a list that does a part of the goal only is not the plan of the goal
+	if w, ok := workingOf(a.Goal, a.Key); ok && w.part && notYet == nil {
+		notYet = &NotBuilt{Goal: a.Goal, Key: a.Key, Msg: w.limit}
+	}
 	p := Plan{Names: a.Names, Built: notYet == nil}
 	if notYet != nil {
 		p.Why = notYet.Msg

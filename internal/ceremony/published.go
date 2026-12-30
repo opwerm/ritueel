@@ -200,6 +200,10 @@ func checkPublishedRoot(root *wanted.Root, cards []*wanted.Card, key *personalst
 		}
 	}
 	differs := func() (string, error) {
+		if SoftwareKey(key) {
+			return "", fmt.Errorf("%w: the root file %s must list the main keys as the newest trust set holds them: the published key with replaces: %s and the standby, each with its label and its root card, and no other key; a new standby is not built for a software key; nothing was written",
+				ErrNotBuilt, jsonset.EscapeExact(root.File.Path), wanted.ReplacesNone)
+		}
 		if live, other := liveStandby(key), otherStandby(root, key); live != nil && other != "" {
 			return "", fmt.Errorf("%w: the root file %s lists %s as the standby, and key %s is the standby and is not revoked: a standby that is not revoked is never replaced. List %s as it was. Only if its card is lost or stolen, revoke %s first with ritueel revoke; nothing was written",
 				ErrNotBuilt, jsonset.EscapeExact(root.File.Path), other, live.Label, live.Label, live.Label)

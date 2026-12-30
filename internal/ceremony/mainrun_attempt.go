@@ -380,6 +380,9 @@ func (s *mainRun) summary(done *Done, rep *history.Report) {
 			s.console.Err("the key %s is retired only after %s, and only when signing, sign-in and encryption work under %s; nothing was published",
 				adopted, esc(s.birth.OverlapUntil), esc(published.Label))
 			next = "next: " + keepBundleWords + "; new daily keys and a new encryption key under " + esc(published.Label) + " come in ceremonies of their own"
+		} else if softwareBirth(s.birth) {
+			s.console.Err("%s certifies %s; the trust set is %s, with the keyring file of both public keys; nothing was published", esc(published.Label), esc(standby.Label), done.TrustSet)
+			next = "next: " + keepBundleWords + "; the signing key below " + esc(published.Label) + " is not built yet, so these keys sign no release"
 		} else {
 			s.console.Err("%s certifies %s; the trust set is %s; nothing was published", esc(published.Label), esc(standby.Label), done.TrustSet)
 			next = "next: " + keepBundleWords + "; your daily keys and your encryption key under " + esc(published.Label) + " come in ceremonies of their own"

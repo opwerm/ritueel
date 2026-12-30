@@ -399,7 +399,7 @@ func (w *mainWalk) keys() []personalset.MainKey {
 	var out []personalset.MainKey
 	for _, label := range slices.Sorted(maps.Keys(w.roots)) {
 		r := w.roots[label]
-		k := personalset.MainKey{Label: r.Label, Fingerprint: r.OpenPGPFingerprint, Adopted: r.Adopted, First: r.NoEarlierKey, VouchedBy: r.VouchedBy}
+		k := personalset.MainKey{Label: r.Label, Fingerprint: r.OpenPGPFingerprint, Adopted: r.Adopted, First: r.NoEarlierKey, ForSoftware: r.ForSoftware, VouchedBy: r.VouchedBy}
 		if r.Vouches != nil {
 			k.VouchSHA256 = r.Vouches.OpenPGPSHA256
 		}
@@ -468,6 +468,9 @@ func (st *State) mainKeys(fsys fsx.FS, w *mainWalk) error {
 	}
 	for _, label := range slices.Sorted(maps.Keys(w.roots)) {
 		r := w.roots[label]
+		if r.ForSoftware != st.ForSoftware {
+			return fault(StageFiles, nil, "a root file of a main key and the record of the first birth say different things about whether the key is for software")
+		}
 		full := w.judged.Certificates[r.OpenPGPFingerprint]
 		if full == nil {
 			return fault(StageFiles, nil, "the newest trust set does not hold a main key of the bundle")

@@ -563,6 +563,7 @@ The ceremony record is the file `record.json`, written last in its ceremony fold
 | `root`, `root_reason` | As in the plan. Absent in a closing record. | No |
 | `overlap_until` | Only for a birth of main keys: the day the overlap of the two keys ends, as in the plan. | No |
 | `no_earlier_key` | Only for a birth of two main keys of a person who had no key before: `true`, as in the plan, and then no `overlap_until`. Such a record has version `2`. Absent otherwise ([with no earlier key](/reference/personal-openpgp/#with-no-earlier-key)). | The history check: no record of the bundle adopted a key, and no other record says the same. |
+| `for_software` | Only beside `no_earlier_key`, in the birth of the two main keys of [a key for software](/reference/bundle/#a-key-for-software): `true`, as `for_software` in `main_key_birth` of the plan. Such a record has version `2`. Absent otherwise: the keys are a person's, whatever their user IDs look like. | The history check: the `root.json` of both keys says the same. |
 | `slot_map_version` | For a root key on a card: the version of the slot map ([record 0003](../decisions/0003-root-cards.md), rule 4). Absent for a key file or a cloud key. | No |
 | `confirmation` | `{ "by", "at" }`: how the yes was given, and when (0005 rule 9, 0018 rule 8). In version 1 `by` is `typed` or `flag`. In version 2 it is `name` (the name was typed), `email` (the e-mail address was typed) or `button`. A record with `button` lists no signature. A record that is version 2 for what it says, and not for its yes, may also have `typed` or `flag`. In any other record a word of the other version is `record-invalid`. In every record a word of neither version is. | In version 2: yes. In version 1: no. `at` is not required; when it is there it is checked. |
 | `ran_on` | Where the ceremony ran. Every ceremony record says it (0005 rule 3). `apply` writes `workstation`. The value `offline-system` is not built, nothing writes it, and it is not fixed. Whether a second-device check was declared, and what was compared, is open ([#30](https://github.com/truvity/ritueel/issues/30)). | No |
@@ -740,12 +741,14 @@ A record that decides a field of the ceremony record is named here. A list of fi
   - the birth of a [certificate root](#a-certificate-root);
   - the birth and the renewal of a [root in AWS KMS](#the-plan-of-the-birth-of-a-cloud-root);
   - a ceremony that signs [an intermediate](#an-intermediate);
-  - the birth of the first two main keys of a person [with no earlier key](/reference/personal-openpgp/#with-no-earlier-key).
+  - the birth of the first two main keys of a person [with no earlier key](/reference/personal-openpgp/#with-no-earlier-key);
+  - the birth of the main keys of [a key for software](/reference/bundle/#a-key-for-software), with `for_software`.
 - **Version 2 of the plan** is for:
   - the birth and the renewal of a [certificate root](#a-certificate-root);
   - a ceremony that signs [an intermediate](#an-intermediate);
   - the birth and the renewal of a [root in AWS KMS](#the-plan-of-the-birth-of-a-cloud-root);
-  - a birth of main keys [with no earlier key](/reference/personal-openpgp/#with-no-earlier-key): the first two, and each later standby of that person.
+  - a birth of main keys [with no earlier key](/reference/personal-openpgp/#with-no-earlier-key): the first two, and each later standby of that person;
+  - a plan that holds `for_software` in `main_key_birth`.
 - Any other ceremony that is confirmed on the command line still writes version `1`, so its files stay readable for 0.1.0 and 0.2.0. One history can hold both. Versions 0.1.0 and 0.2.0 refuse a plan of version 2, and a history that holds a version 2 record with `record-version-unknown`, and change nothing. No release writes version 2 yet.
 - From the first version, 0.1.0, on, these formats are [fixed](https://github.com/opwerm/ritueel/blob/main/GOVERNANCE.md#formats-fixed-by-the-first-version): what a released version wrote stays readable.
 - A change to a member or a rule of any of the three is a new version of that file. Adding a member is a change too, because a reader refuses an unknown member.

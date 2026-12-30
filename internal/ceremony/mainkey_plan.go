@@ -14,6 +14,8 @@ import (
 	"ritueel.id/ritueel/internal/canonjson"
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/fsx"
+	"ritueel.id/ritueel/internal/openpgp"
+	"ritueel.id/ritueel/internal/personalset"
 	"ritueel.id/ritueel/internal/personalstate"
 	"ritueel.id/ritueel/internal/pki"
 	"ritueel.id/ritueel/internal/strictjson"
@@ -161,6 +163,9 @@ func mainKeyWrites(b *files.MainKeyBirthPlan, sequence int64) (writes, revocatio
 	}
 	for _, label := range certificates {
 		writes = append(writes, set+"<fingerprint of "+label+">.pgp", set+"<fingerprint of "+label+">.asc")
+	}
+	if softwareBirth(b) {
+		writes = append(writes, set+personalset.KeyringFile)
 	}
 	for _, v := range b.VouchPairs() {
 		writes = append(writes, set+"vouches/openpgp-"+v[0]+"-by-"+v[1]+".pgp")
@@ -375,6 +380,8 @@ func checkMainKeyBirth(b *files.MainKeyBirthPlan, t time.Time) error {
 		return errors.New("adopted is absent beside no_earlier_key")
 	case !one && b.Adopted == nil && !b.NoEarlierKey:
 		return errors.New("adopted is missing")
+	case b.ForSoftware && one:
+		return errors.New("for_software is only in a birth of two keys: a new standby of a software key is not built")
 	}
 	adopted, certifier := files.MainKeyAdopted{}, files.MainKeyCertifier{}
 	if b.Adopted != nil {
@@ -428,6 +435,8 @@ func checkMainKeyBirth(b *files.MainKeyBirthPlan, t time.Time) error {
 			return bad("label")
 		case k.Role != string(role):
 			return bad("role")
+		case b.ForSoftware && (len(k.UserIDs) != 1 || !openpgp.IsReleaseUserID(k.UserIDs[0], k.Label)):
+			return bad("user_ids")
 		case wanted.ValidName(k.Card) != nil || k.Card == certifier.Card || i > 0 && k.Card == b.Keys[0].Card:
 			return bad("card")
 		case k.Serial == "" || wanted.SerialKey(k.Serial) != k.Serial || k.Serial == certifier.Serial || i > 0 && k.Serial == b.Keys[0].Serial:

@@ -95,6 +95,9 @@ func (ck *checker) noteMainKeys(folder string, rec *files.Record) error {
 		case r.NoEarlierKey && !rec.NoEarlierKey:
 			ck.col.add(RecordInvalid, record, "it lists a root.json that says that the person had no key before, and the record does not say so")
 			continue
+		case r.Born() && r.ForSoftware != rec.ForSoftware:
+			ck.col.add(RecordInvalid, record, "it lists a root.json that says another thing than the record about whether the key is for software")
+			continue
 		}
 		if r.NoEarlierKey {
 			first++
@@ -103,7 +106,7 @@ func (ck *checker) noteMainKeys(folder string, rec *files.Record) error {
 			ck.col.add(RecordInvalid, record, err.Error())
 			continue
 		}
-		k := personalset.MainKey{Label: r.Label, Fingerprint: r.OpenPGPFingerprint, Adopted: r.Adopted, First: r.NoEarlierKey, VouchedBy: r.VouchedBy}
+		k := personalset.MainKey{Label: r.Label, Fingerprint: r.OpenPGPFingerprint, Adopted: r.Adopted, First: r.NoEarlierKey, ForSoftware: r.ForSoftware, VouchedBy: r.VouchedBy}
 		if r.Vouches != nil {
 			k.VouchSHA256 = r.Vouches.OpenPGPSHA256
 		}

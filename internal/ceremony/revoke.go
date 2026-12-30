@@ -225,6 +225,9 @@ func judgeRevocation(ctx context.Context, in RevokeIn) (*revocation, error) {
 	case err != nil:
 		return nil, err
 	}
+	if SoftwareKey(st) {
+		return nil, fmt.Errorf("%w: revoke of a software key is not built yet; its revocation files are kept as they are; nothing was written", ErrNotBuilt)
+	}
 	p := &revocation{st: st}
 	labels := make([]string, 0, len(st.MainKeys))
 	found := false
@@ -423,7 +426,7 @@ func presentSet(fsys fsx.FS, st *personalstate.State) (*MainSetIn, error) {
 		if err != nil {
 			return nil, fmt.Errorf("the root file of key %s cannot be read: %w", k.Label, err)
 		}
-		key := personalset.MainKey{Label: k.Label, Fingerprint: k.Fingerprint, Adopted: root.Adopted, First: root.NoEarlierKey, VouchedBy: root.VouchedBy}
+		key := personalset.MainKey{Label: k.Label, Fingerprint: k.Fingerprint, Adopted: root.Adopted, First: root.NoEarlierKey, ForSoftware: root.ForSoftware, VouchedBy: root.VouchedBy}
 		if root.Vouches != nil {
 			key.VouchSHA256 = root.Vouches.OpenPGPSHA256
 		}
