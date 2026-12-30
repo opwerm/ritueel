@@ -1,7 +1,6 @@
 package pki_test
 
 import (
-	"errors"
 	"testing"
 
 	"ritueel.id/ritueel/internal/pki"
@@ -34,7 +33,6 @@ func TestTheKeyIdentifierToCompareIsTheOneThatOpenBaoShows(t *testing.T) {
 	if err != nil || got != openBaoShows {
 		t.Errorf("%s, %v; OpenBao shows %s", got, err, openBaoShows)
 	}
-	if _, err := pki.ShownKeyIdentifier(&p256Key(t).PublicKey); !errors.Is(err, pki.ErrParams) {
-		t.Errorf("a key on P-256: %v", err)
-	}
+	_, err = pki.ShownKeyIdentifier(&p256Key(t).PublicKey)
+	refused(t, err, pki.ErrParams)
 }
