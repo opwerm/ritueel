@@ -55,7 +55,7 @@ user_ids:
   - {name: Ben Example, address: ben@work.example.com}
 ```
 
-`kind: personal` replaces `name` and `release_address` with `person` (a name of 1 to 64 characters and an address) and is otherwise [the same file](/reference/bundle/#ritueelyaml). `require_name_constraints` is `true` here too. A personal bundle has no X.509 key, so the rule has nothing to check. It is additive: a file without `kind` is a company bundle. The stores are `openpgp-card` and `software`; `piv` is reserved for stage two. The person is the one primary user ID of the key, and `want/openpgp.yaml` holds only further ones. A delegation is one key: `daily` (`capability: sign`) and `ssh` (`capability: authenticate`) are wanted delegation files under the OpenPGP root, each naming one card in `card` ([a delegation file](/reference/bundle/#a-delegation-file)). A card has a capability once, and a bundle holds at most 16 delegations.
+`kind: personal` replaces `name` and `release_address` with `person` (a name of 1 to 64 characters and an address) and is otherwise [the same file](/reference/bundle/#ritueelyaml). `require_name_constraints` is `true` here too. A personal bundle has no X.509 key, so the rule has nothing to check. It is additive: a file without `kind` is a company bundle. The stores are `openpgp-card` and `software`; `piv` is reserved for stage two. The person is the one primary user ID of the key, and `want/openpgp.yaml` holds only further ones. A name may hold letters such as é or ж ([the rule](/reference/bundle/#ritueelyaml)). A delegation is one key: `daily` (`capability: sign`) and `ssh` (`capability: authenticate`) are wanted delegation files under the OpenPGP root, each naming one card in `card` ([a delegation file](/reference/bundle/#a-delegation-file)). A card has a capability once, and a bundle holds at most 16 delegations.
 
 | Part | In a company bundle | In a personal bundle |
 |---|---|---|
@@ -178,6 +178,16 @@ Decided in [record 0008](../decisions/0008-a-persons-own-key.md), rules 19 to 24
 The run of the first step needs both root cards and no other card. Before it writes the attempt, it waits for them. It names the card that is missing or that takes no part, and asks for the change three times at most. Then it refuses with `card-unknown`, or with `card-held` when another program holds a card. Also before the attempt, it proves the management key of each card with one touch, which the plan counts. A touch that is missed there ends the run with no attempt, no change on a card and nothing to close. A touch that is missed after the attempt stops the birth. [A new standby](#a-new-standby) goes the same way, with one touch before the attempt, on the new card.
 
 The trust set then holds the certificate of each primary and the vouch files. The first step runs on the workstation, once, as an exception to the rule that a key that can be copied is used only in the offline system. No real root card is used before a rehearsal with two rehearsal cards has passed.
+
+### With no earlier key
+
+[Record 0027](../decisions/0027-a-first-gpg-key-starts-on-cards.md) decides the birth for a person who has no OpenPGP key: two new primaries on two root cards, one published and one standby, with no adopted key and no overlap. The published key certifies the standby. This ceremony is not built.
+
+The files for it are read already. The published key says `replaces: none` in the root file, and the plan, the record and the `root.json` of that key say `no_earlier_key`. ritueel never takes a missing adopted key for this statement: a bundle that does not say it is refused, as before.
+
+- `apply` refuses a root file with `replaces: none` as not built, and writes nothing.
+- `check history` and `status` read a bundle that started this way. `check history` refuses the statement when any record of the history adopted a key.
+- `revoke` with a key works in such a bundle. No other ceremony does.
 
 ### What waits for the birth
 

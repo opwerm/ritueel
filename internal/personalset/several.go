@@ -41,6 +41,9 @@ type MainKey struct {
 	Label, Fingerprint string
 	// Adopted is true for the adopted key. A key that is not adopted is born on a root card.
 	Adopted bool
+	// First is true for a born key whose root.json says that the person had no key before (record 0027): it is the first
+	// published key, no key certified it, and no key of the bundle is adopted.
+	First bool
 	// VouchedBy is the label of the key that certified a born key, and VouchSHA256 the digest of that vouch file.
 	VouchedBy, VouchSHA256 string
 }
@@ -113,7 +116,8 @@ type setKey struct {
 // It holds: every file of the folder is listed and every listed file is there, with its digest; each key of the set
 // has a .pgp and a .asc file, the armoured form of it; each is a key of the bundle, one of them adopted, exactly
 // one that the first birth made to publish (vouched by the adopted key), and every other born key vouched by a key
-// that is or was published.
+// that is or was published. In the bundle of a person who had no key before, one key says that it is the first
+// ([MainKey.First]) in place of the adopted key and its vouch. A set that only lacks an adopted key is refused.
 //
 // The published key is that first one, unless its certificate carries a revocation of the primary that verifies and
 // exactly one born key that it vouched for is not revoked: then that key is published, and so on. When every key that
@@ -199,6 +203,8 @@ func JudgeSeveral(dir string, ents, vouches []fs.DirEntry, read func(name string
 			return nil, refuse(at, nil, "names a key that is not a key of the set")
 		case t == s || t.Adopted:
 			return nil, refuse(at, nil, "certifies a key that is not born on a card, or by itself")
+		case first.First && t.VouchedBy != signer:
+			return nil, refuse(at, nil, "certifies a key by another key than the one that its root.json names, and with no adopted key no other key certifies it")
 		}
 		data, err := file(at, maxVouchFile)
 		if err != nil {
@@ -328,8 +334,37 @@ func (k *setKey) verify() error {
 	return nil
 }
 
-// firstPublishedOf holds the set to one adopted key and one key that it vouched for to publish, and returns that one.
+// firstKeyOf holds a set in which a key says that it is the first one to that one key, with no adopted key, and returns
+// it. It is nil when no key says so.
+func firstKeyOf(byLabel map[string]*setKey, all []*setKey) (*setKey, error) {
+	i := slices.IndexFunc(all, func(k *setKey) bool { return k.First })
+	if i < 0 {
+		return nil, nil
+	}
+	first := all[i]
+	for _, k := range all {
+		switch {
+		case k == first:
+		case k.First:
+			return nil, refuse("", nil, "the set holds two keys that say that there was no key before them")
+		case k.Adopted:
+			return nil, refuse("", nil, "the set holds an adopted key and a key that says that there was no key before it")
+		case byLabel[k.VouchedBy] == nil:
+			return nil, refuse(k.Fingerprint+CertificateExt, nil, "is of a key that was vouched by a key that is not in the set")
+		}
+	}
+	if first.VouchedBy != "" {
+		return nil, refuse(first.Fingerprint+CertificateExt, nil, "is of a key that says that there was no key before it, and that another key vouched for it")
+	}
+	return first, nil
+}
+
+// firstPublishedOf holds the set to one adopted key and one key that it vouched for to publish, and returns that one. In
+// a set of a person who had no key before it is the key that says so ([firstKeyOf]).
 func firstPublishedOf(byLabel map[string]*setKey, all []*setKey) (*setKey, error) {
+	if first, err := firstKeyOf(byLabel, all); first != nil || err != nil {
+		return first, err
+	}
 	var adopted, published *setKey
 	for _, k := range all {
 		if k.Adopted {
@@ -433,16 +468,18 @@ func (k *setKey) embedded(byLabel map[string]*setKey, vouches map[string]Vouch) 
 		}
 	}
 	// The certifications of a born key by the adopted key (record 0008, rule 22) and by the key that its root.json
-	// names are vouch files of the set and are inside its certificate.
-	signers := []struct {
+	// names are vouch files of the set and are inside its certificate. No key certified the first key of a person who had
+	// none, and [firstPublishedOf] holds a set with no adopted key to such a key.
+	type signerOf struct {
 		key  *setKey
 		what string
-	}{{adopted, "the adopted key"}}
-	if k.VouchedBy != adopted.Label {
-		signers = append(signers, struct {
-			key  *setKey
-			what string
-		}{byLabel[k.VouchedBy], "the key that vouched for it"})
+	}
+	var signers []signerOf
+	if adopted != nil {
+		signers = append(signers, signerOf{adopted, "the adopted key"})
+	}
+	if !k.First && (adopted == nil || k.VouchedBy != adopted.Label) {
+		signers = append(signers, signerOf{byLabel[k.VouchedBy], "the key that vouched for it"})
 	}
 	for _, s := range signers {
 		if _, ok := vouches[VouchName(k.Label, s.key.Label)]; !ok {

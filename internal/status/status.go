@@ -433,8 +433,8 @@ func Judge(in Input, now time.Time) (*Result, error) {
 		switch {
 		case in.ReportsUnreadable:
 			res.add(Notice, KindDrill, NameDrillsUnreadable, nil, time.Time{})
-		case dated:
-			// a restore check opens the key file, which holds the adopted key
+		case dated && !st.NoEarlierKey:
+			// a restore check opens the key file, which holds the adopted key; with no earlier key there is no key file
 			if err := res.judgeRestore(st.AdoptedState(), in.Reports, now); err != nil {
 				return nil, err
 			}

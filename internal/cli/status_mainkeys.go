@@ -101,8 +101,15 @@ func writeDue(b *strings.Builder, r *status.Result) {
 				fmt.Fprintf(b, "due under key %s: a subkey to %s; no live one is bound under it\n", d.Label, what)
 			}
 		}
-		if d.Encryption {
+		// a person who had no key before has no earlier one until a standby takes over
+		earlier := slices.ContainsFunc(r.MainKeys, func(k personalstate.MainKey) bool {
+			return k.Role == personalstate.RoleAdopted || k.Role == personalstate.RoleFormer
+		})
+		switch {
+		case d.Encryption && earlier:
 			fmt.Fprintf(b, "due under key %s: a new encryption key; the one under an earlier key is not taken over\n", d.Label)
+		case d.Encryption:
+			fmt.Fprintf(b, "due under key %s: an encryption key\n", d.Label)
 		}
 		if d.Standby {
 			fmt.Fprintf(b, "due under key %s: a new standby key\n", d.Label)

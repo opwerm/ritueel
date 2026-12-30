@@ -218,7 +218,10 @@ func TestTheUserIDsOfAPerson(t *testing.T) {
 		"a name with a newline":          {one(`{name: "Ada\nB", address: a@example.org}`), []string{"user_ids[1].name has 1 to 64 characters"}},
 		"a name with a bidi":             {one(`{name: "Ada\u202eB", address: a@example.org}`), []string{"user_ids[1].name has 1 to 64 characters"}},
 		"a name with a control":          {one(`{name: "Ada\u0007B", address: a@example.org}`), []string{"user_ids[1].name has 1 to 64 characters"}},
-		"a name that is not ASCII":       {one(`{name: "Adá", address: a@example.org}`), []string{"user_ids[1].name has 1 to 64 characters"}},
+		"a name of two scripts":          {one("{name: \"Ad\u0430\", address: a@example.org}"), []string{"user_ids[1].name mixes Latin and Cyrillic letters"}},
+		"a name that only looks Latin":   {one("{name: \"\u0421\u0430\u0440\u0430\", address: a@example.org}"), []string{"user_ids[1].name holds only Cyrillic letters that look like Latin ones"}},
+		"an accent of its own":           {one("{name: \"Ada\u0301\", address: a@example.org}"), []string{"user_ids[1].name holds an accent that is a character of its own (U+0301)"}},
+		"a name read right to left":      {one("{name: \"\u05d0\u05d1\", address: a@example.org}"), []string{"user_ids[1].name holds the character U+05D0"}},
 		"a name with an angle":           {one(`{name: "Ada <b>", address: a@example.org}`), []string{"user_ids[1].name has 1 to 64 characters"}},
 		"a name of 65 characters":        {one("{name: " + strings.Repeat("a", 65) + ", address: a@example.org}"), []string{"user_ids[1].name has 1 to 64 characters"}},
 		"a trailing space":               {one(`{name: "Ada ", address: a@example.org}`), []string{"user_ids[1].name has no space at the end"}},
@@ -292,6 +295,25 @@ func TestACardOfAPersonalDelegation(t *testing.T) {
 	if _, err := wanted.ParseDelegation("daily", []byte(goodOpenPGPDelegation), company); err != nil {
 		t.Errorf("a company delegation without a card: %v", err)
 	}
+}
+
+// A person writes their own name with its own letters, in ritueel.yaml and in want/openpgp.yaml, up to 64 of them.
+func TestANameWithLettersOutsideASCII(t *testing.T) {
+	for _, name := range []string{
+		"Zo\u00e9 Example", "\u0141ukasz O'Tester-\u017b\u00f3\u0142\u0107", "\u0416\u0430\u043d\u043d\u0430 \u041f\u0440\u0438\u043c\u0435\u0440", "\u0416\u0430\u043d\u043d\u0430 (TEST ONLY)",
+		strings.Repeat("\u0436", 64),
+	} {
+		s, err := wanted.ParseSettings(wanted.SettingsPath, []byte(strings.Replace(personalPerson, "Ben Example", name, 1)))
+		if err != nil || s.Person.Name != name {
+			t.Errorf("%+q in ritueel.yaml: %v", name, err)
+		}
+		u, err := wanted.ParseUserIDs([]byte("version: 1\nuser_ids:\n  - {name: \"" + name + "\", address: a@example.org}\n"))
+		if err != nil || u.Entries()[0].Name != name {
+			t.Errorf("%+q in want/openpgp.yaml: %v", name, err)
+		}
+	}
+	_ = refuseSettings(t, strings.Replace(personalPerson, "Ben Example", strings.Repeat("\u0436", 65), 1), 3, "person.name has 1 to 64 characters")
+	_ = refuseSettings(t, strings.Replace(personalPerson, "Ben Example", "B\u0435n Example", 1), 3, "person.name mixes Latin and Cyrillic letters")
 }
 
 func TestThePersonalRefusalsOfRitueelYaml(t *testing.T) {

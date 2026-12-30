@@ -76,6 +76,9 @@ type RootJSON struct {
 	// CertificateOnly is true for a company's key on a card that has no OpenPGP primary, because its root is a certificate
 	// root. It is a member of version 2.
 	CertificateOnly bool `json:"certificate_only,omitempty"`
+	// NoEarlierKey is true for the published key of a person who had no key before: no key certified it, and it stands
+	// in place of VouchedBy and Vouches.
+	NoEarlierKey bool `json:"no_earlier_key,omitempty"`
 }
 
 // rootJSONNoEmpty are the optional members of a root.json that are left out rather than written as an

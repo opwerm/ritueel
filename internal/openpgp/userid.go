@@ -4,6 +4,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"ritueel.id/ritueel/internal/personname"
 )
 
 const (
@@ -154,9 +156,10 @@ func checkUserIDText(id string) error {
 
 // checkPersonUserID is the rule for a NEW user ID of a person's own key (record 0008, rule 16), which has
 // the name and the address that the person gives, in any form and with no shape of a release root's. It is
-// printable ASCII only: the bytes 0x20 to 0x7E, with no space at the start or the end, not empty and at
-// most 1024 bytes. The wanted files that feed it are ASCII, and a text of ASCII has no letter that is
-// invisible, no letter that is read from right to left, and no two letters that look the same. A user ID
+// printable ASCII, the bytes 0x20 to 0x7E, and in the name, which is all before the last " <", the letters
+// that package personname allows, such as é or ж. It has no space at the start or the end, is not empty and is at
+// most 1024 bytes. So it has no letter that is invisible, no letter that is read from right to left, and no
+// letters of two scripts that look the same. The wanted files that feed it are held to the same rule. A user ID
 // that the key already has keeps its exact bytes and is held to [checkExistingUserID].
 func checkPersonUserID(id string) error {
 	if id == "" {
@@ -165,10 +168,17 @@ func checkPersonUserID(id string) error {
 	if len(id) > maxUserID {
 		return fail(ErrParams, "the user ID is longer than %d bytes", maxUserID)
 	}
-	for i := 0; i < len(id); i++ {
-		if id[i] < ' ' || id[i] > '~' {
-			return fail(ErrParams, "the user ID holds a character that is not printable ASCII (byte %d)", i)
+	name := id
+	if at := strings.LastIndex(id, " <"); at >= 0 {
+		name = id[:at]
+	}
+	for i, r := range id {
+		if (r < ' ' || r > '~') && (i >= len(name) || !personname.Allowed(r)) {
+			return fail(ErrParams, "the user ID holds a character that is not printable ASCII and not a letter that a name may hold (byte %d)", i)
 		}
+	}
+	if why := personname.Problem(name); why != "" {
+		return fail(ErrParams, "the name of the user ID %s", why)
 	}
 	if id[0] == ' ' || id[len(id)-1] == ' ' {
 		return fail(ErrParams, "the user ID has a space at its start or its end")

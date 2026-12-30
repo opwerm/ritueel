@@ -83,6 +83,52 @@ func TestARootFileOfABornKeyThatIsNotWhole(t *testing.T) {
 	}
 }
 
+// The first published key of a person who had no key before says so, in place of the key that certified it.
+func TestTheRootFileOfAFirstKey(t *testing.T) {
+	first := func(change func(r *files.RootJSON)) *files.RootJSON {
+		r := bornValue()
+		r.VouchedBy, r.Vouches, r.NoEarlierKey = "", nil, true
+		if change != nil {
+			change(r)
+		}
+		return r
+	}
+	b, err := first(nil).Canonical()
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, err := files.ReadRootJSON(b)
+	if err != nil || !reflect.DeepEqual(back, first(nil)) || !back.Born() || back.CompanyOnCard() || len(files.BornAttestationPaths(back)) != 3 {
+		t.Errorf("read back %+v, %v", back, err)
+	}
+	if !strings.Contains(string(b), `"no_earlier_key":true`) {
+		t.Errorf("the file does not say it: %s", b)
+	}
+	for name, c := range map[string]struct {
+		change func(r *files.RootJSON)
+		member string
+	}{
+		"a key that certified it": {func(r *files.RootJSON) { r.VouchedBy = "A" }, "vouched_by"},
+		"a vouch file":            {func(r *files.RootJSON) { r.Vouches = &files.Vouches{OpenPGPSHA256: dg('c')} }, "vouches"},
+		"adopted":                 {func(r *files.RootJSON) { r.Adopted = true }, "adopted"},
+		"a key in a file":         {func(r *files.RootJSON) { r.Store, r.StoreRef = files.StoreSoftware, nil }, "store"},
+		"no card":                 {func(r *files.RootJSON) { r.StoreRef = nil }, "store_ref"},
+		"an X.509 key":            {func(r *files.RootJSON) { r.X509SPKISHA256 = dg('d') }, "x509_spki_sha256"},
+	} {
+		if b, err := first(c.change).Canonical(); err == nil || b != nil || !strings.Contains(err.Error(), c.member) {
+			t.Errorf("%s: err = %v, want a fault of %s", name, err, c.member)
+		}
+	}
+	// A file that only lost the key that certified it, and one that says false, are not such a file.
+	silent := strings.Replace(string(b), `"no_earlier_key":true,`, "", 1)
+	if r, err := files.ReadRootJSON([]byte(silent)); err == nil && r.Born() {
+		t.Error("a file that does not say it was read as a born key")
+	}
+	if _, err := files.ReadRootJSON([]byte(strings.Replace(string(b), `"no_earlier_key":true`, `"no_earlier_key":false`, 1))); err == nil {
+		t.Error("a file that says false was read")
+	}
+}
+
 func TestAnEmptyTextOfABornMemberIsRefused(t *testing.T) {
 	for _, bad := range []string{
 		strings.Replace(bornText, `"vouched_by":"A"`, `"vouched_by":""`, 1),

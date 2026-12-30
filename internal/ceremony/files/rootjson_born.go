@@ -9,7 +9,8 @@ import (
 
 // A key that is born on a root card is a person's main key that the card makes (record 0008, rules 19 to 22). Its
 // root.json has the store piv, an OpenPGP primary and no X.509 key, and says the card and the row of the key, the
-// key that certified it and the digest of the vouch file. Its attestation files stand beside it.
+// key that certified it and the digest of the vouch file. Its attestation files stand beside it. The first published
+// key of a person who had no key before (record 0027) says no_earlier_key in place of the last two: no key certified it.
 //
 // A company's key on a card (record 0003, rule 3) says the card and the row too, and has no vouching member: it has
 // the X.509 key, the OpenPGP primary and the removal authorisation.
@@ -36,7 +37,7 @@ type Vouches struct {
 
 // Born reports whether the root.json is of a person's main key that is born on a root card.
 func (r *RootJSON) Born() bool {
-	return r != nil && (r.VouchedBy != "" || r.Vouches != nil)
+	return r != nil && (r.VouchedBy != "" || r.Vouches != nil || r.NoEarlierKey)
 }
 
 // CompanyOnCard reports whether the root.json is of a company's key that lives on a root card: it says the card, and no
@@ -142,6 +143,12 @@ func (r *RootJSON) validateBorn(c checker) error {
 		return formatError(c.what, "store_ref.serial", "is not a serial of 1 to %d digits", wanted.MaxSerialDigits)
 	case r.StoreRef.Row < firstKeyRow || r.StoreRef.Row > lastKeyRow:
 		return formatError(c.what, "store_ref.row", "is not a row from %d to %d", firstKeyRow, lastKeyRow)
+	case r.NoEarlierKey && r.VouchedBy != "":
+		return formatError(c.what, "vouched_by", "is absent beside no_earlier_key: no key certified the first one")
+	case r.NoEarlierKey && r.Vouches != nil:
+		return formatError(c.what, "vouches", "is absent beside no_earlier_key: no key certified the first one")
+	case r.NoEarlierKey:
+		return nil
 	case r.VouchedBy == "":
 		return c.missing("vouched_by")
 	case r.Vouches == nil:

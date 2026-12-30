@@ -164,6 +164,9 @@ func CheckRestore(ctx context.Context, in RestoreIn) (*RestoreReport, error) {
 		}
 		return nil, &RefusedError{Reasons: []string{code}, Msg: pe.Reason + ", so there is nothing to restore-check; nothing was read from the key directory"}
 	}
+	if st != nil && st.NoEarlierKey {
+		return nil, &RefusedError{Reasons: []string{ReasonNoAdoption}, Msg: "the main keys of this bundle were born on root cards and no earlier key was adopted, so there is no key file to restore-check; nothing was read from the key directory"}
+	}
 	if st != nil {
 		st = st.AdoptedState() // the key file holds the adopted key, whichever main key is the active one
 	}

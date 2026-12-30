@@ -8,17 +8,18 @@ import (
 	"testing"
 	"time"
 
+	"ritueel.id/ritueel/internal/personname"
 	"ritueel.id/ritueel/internal/wanted"
 )
 
 // Fuzz targets for the two readers that a person's files added. They read bytes in memory only. The root file with
 // keys: an accepted file gives keys of the shape that the page states, and a file made again from those keys is
-// read to the same keys. The user IDs file: an accepted file holds no byte outside printable ASCII in any user ID,
-// and the same holds after it is written again.
+// read to the same keys. The user IDs file: an accepted file holds only printable ASCII and the letters of a name in any
+// user ID, and the same holds after it is written again.
 
 var (
 	fingerprintShape = regexp.MustCompile(`^[0-9a-f]{40}$`)
-	userNameShape    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 .'-]{0,63}$`)
+	userNameShape    = regexp.MustCompile(`^[\pL0-9][\pL0-9 .'-]{0,63}( \(TEST ONLY\))?$`)
 )
 
 func personalRootSeeds() []string {
@@ -155,6 +156,7 @@ func userIDSeeds() []string {
 		idsHead + "  - {name: Ada Old, address: ada@old.example.com, retire: true}\n  - {name: Ada, address: ADA@Example.org}\n",
 		idsHead + "  - {name: " + strings.Repeat("N", 64) + ", address: " + addressOf(254) + "}\n",
 		idsHead + "  - {name: \"Ada\\U0000202eB\", address: a@example.org}\n",
+		idsHead + "  - {name: Zo\u00e9 Example, address: a@example.org}\n  - {name: \u0416\u0430\u043d\u043d\u0430, address: a@example.org}\n",
 		idsHead + "  - {name: Ada, address: \"a@[127.0.0.1]\"}\n",
 		idsHead + "  - {name: Ada, address: \"\\\"a@b\\\"@example.org\"}\n",
 		idsHead + "  - {name: Ada, address: a@example.org}\n  - {name: ADA, address: A@EXAMPLE.ORG}\n",
@@ -197,8 +199,8 @@ func FuzzPersonalUserIDs(f *testing.F) {
 					t.Fatalf("a name that breaks the rule: %q", e.Name)
 				case len(e.Address) == 0 || len(e.Address) > 254 || strings.Count(e.Address, "@") != 1 || strings.ContainsAny(e.Address, "<>[]"):
 					t.Fatalf("an address that breaks the rule: %q", e.Address)
-				case !printable(whole) || strings.ContainsAny(e.Address, " \t\n"):
-					t.Fatalf("a user ID with a byte outside printable ASCII: %q", whole)
+				case personname.Problem(strings.TrimSuffix(e.Name, " (TEST ONLY)")) != "" || !printable(e.Address) || strings.ContainsAny(e.Address, " \t\n"):
+					t.Fatalf("a user ID with a character that it does not hold: %q", whole)
 				case len(whole) > 1024:
 					t.Fatalf("a user ID of %d bytes", len(whole))
 				}

@@ -28,7 +28,7 @@ const adoptionMonths = 36
 var userIDGone = Reason{Code: 32, Text: "no longer valid"}
 
 // NewIdentity is a user ID to add to an adopted key: the name and the address that the person gave. The
-// text of the user ID is "name <address>", in printable ASCII only (see [checkPersonUserID]).
+// text of the user ID is "name <address>", in printable ASCII and the letters of a name (see [checkPersonUserID]).
 type NewIdentity struct {
 	Name    string
 	Address string
@@ -37,7 +37,7 @@ type NewIdentity struct {
 // Text is the user ID that the identity makes. It is not checked here: the planning checks it.
 func (n NewIdentity) Text() string { return n.Name + " <" + n.Address + ">" }
 
-// check holds the identity to the rule for a new user ID: printable ASCII with no space at either end, a
+// check holds the identity to the rule for a new user ID: the characters of [checkPersonUserID] with no space at either end, a
 // name with no angle bracket (so that the text splits one way only) and an address of the one shape.
 func (n NewIdentity) check() error {
 	if n.Name == "" || strings.ContainsAny(n.Name, "<>") || n.Name[0] == ' ' || n.Name[len(n.Name)-1] == ' ' {

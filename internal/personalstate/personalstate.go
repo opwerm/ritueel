@@ -50,6 +50,9 @@ type State struct {
 	// Chain are the digests of every ceremony record of the history, oldest first: a clean history has them all on one chain, so a
 	// digest that is in Chain is the digest of a record of this bundle.
 	Chain []string
+	// NoEarlierKey is true for the bundle of a person who had no key before (record 0027): the record of the birth of its first two main keys
+	// says so. No key is adopted, [State.Adopted] is nil, and that birth stands in the place of the adoption in AdoptedAt, Adoption and Sets.
+	NoEarlierKey bool
 	// AdoptedAt is when the adopted key was taken in: the time of the ceremony, as root.json holds it.
 	AdoptedAt time.Time
 	// Adoption is the folder of the newest completed record of an adoption, and AdoptionSHA256 its digest.
@@ -387,6 +390,11 @@ func (st *State) read(fsys fsx.FS, in *history.Inspection, facts *Facts) error {
 	if facts.NotJudged() {
 		return fault(StageApplicable, ErrNotJudged, "%s", ErrNotJudged)
 	}
+	if i := slices.IndexFunc(facts.completed, func(c completedRecord) bool { return c.rec.NoEarlierKey }); i >= 0 {
+		info := facts.completed[i].info
+		st.NoEarlierKey, st.Adoption, st.AdoptionSHA256 = true, info.Folder, info.SHA256
+		return st.readChanges(fsys, i, nil, nil, newMainWalk())
+	}
 	rec, info, err := facts.adoptionRecord()
 	if err != nil {
 		return err
@@ -491,7 +499,13 @@ func (st *State) readFiles(fsys fsx.FS, rec *files.Record) error {
 	if st.Facts.severalKeys {
 		walk.roots[st.Label], walk.listed[rootPath] = root, true
 	}
-	return st.readChanges(fsys, cert, key, walk)
+	after := 0
+	for i, c := range st.Facts.completed {
+		if c.info.Kind == KindAdoption {
+			after = i + 1
+		}
+	}
+	return st.readChanges(fsys, after, cert, key, walk)
 }
 
 // The words of the faults of a certificate that is not of the adopted key: the adoption's own and a change's.
@@ -535,6 +549,7 @@ func (st *State) readSet(fsys fsx.FS, set Set, wrong string) ([]byte, *openpgp.F
 const (
 	changeRootWords  = "a record of %s lists a root file, and a change lists none"
 	changeShapeWords = "a record of %s does not list exactly the two files of its trust set"
+	changeOneWords   = "a record of %s lists a trust set of one key, and this bundle started with the birth of two main keys"
 	changeSeqWords   = "the trust sequence of %s is not the number after the highest sequence of the trust sets that a record before it lists"
 	requestsFitWords = "the requests of a record of %s do not fit the subkeys that it says were bound"
 )
@@ -558,18 +573,19 @@ func requestsFit(rec *files.Record, kind Kind) error {
 // the certificate of the newest completed record: the adoption's, or the newest change's. A change is acceptable only when it lists exactly the two
 // files of its trust set and no root file, its trust sequence is exactly the number after the highest of every trust set that a record before it lists (a closed set counts: a number is never used twice and never skipped), and its certificate is the adopted key's by fingerprint
 // and creation time. The continuity of the sets is the business of the history check, which was clean when this is read. cert and key are those of
-// the adoption.
-func (st *State) readChanges(fsys fsx.FS, cert []byte, key *openpgp.ForeignKey, walk *mainWalk) error {
+// the adoption, and from is the place of the first change in the completed records. With NoEarlierKey the first change is the birth that the key
+// starts with, there is no cert and no key, and every set has several keys: its certificate in Sets is that of the key that was published in it.
+func (st *State) readChanges(fsys fsx.FS, from int, cert []byte, key *openpgp.ForeignKey, walk *mainWalk) error {
 	f := st.Facts
-	after := -1
-	for i, c := range f.completed {
-		if c.info.Kind == KindAdoption {
-			after = i
-		}
+	var prev int64
+	if !st.NoEarlierKey {
+		prev = f.completed[from-1].info.TrustSequence
 	}
-	prev := f.completed[after].info.TrustSequence
-	for _, c := range f.completed[after+1:] {
+	for _, c := range f.completed[from:] {
 		rec := c.rec
+		if st.NoEarlierKey && !severalRecord(rec) {
+			return fault(StageFiles, nil, changeOneWords, c.info.Kind.Words())
+		}
 		// The delegations of a set of one key are under the adopted key.
 		if c.info.Kind == KindBinding && !severalRecord(rec) {
 			if err := walk.bind(rec, st.Fingerprint); err != nil {
@@ -602,12 +618,14 @@ func (st *State) readChanges(fsys fsx.FS, cert []byte, key *openpgp.ForeignKey, 
 					return err
 				}
 			}
-			held, err := openpgp.ParseHeldDigest(digest)
-			if err == nil {
-				key, err = openpgp.ReadForeignCertificate(adopted, held)
-			}
-			if err != nil || key.Primary.Fingerprint != st.Fingerprint || !key.Primary.Created.Equal(st.Created) {
-				return fault(StageFiles, err, changedKeyWords, c.info.Kind.Words())
+			if !st.NoEarlierKey { // [State.mainKeys] reads the certificate of every born key
+				held, err := openpgp.ParseHeldDigest(digest)
+				if err == nil {
+					key, err = openpgp.ReadForeignCertificate(adopted, held)
+				}
+				if err != nil || key.Primary.Fingerprint != st.Fingerprint || !key.Primary.Created.Equal(st.Created) {
+					return fault(StageFiles, err, changedKeyWords, c.info.Kind.Words())
+				}
 			}
 			cert = adopted
 			st.Sets = append(st.Sets, Set{Dir: dir, Sequence: c.info.TrustSequence, CertificateSHA256: digest, Folder: c.info.Folder, Kind: c.info.Kind, Standby: c.info.Standby})
@@ -654,6 +672,9 @@ func (st *State) readChanges(fsys fsx.FS, cert []byte, key *openpgp.ForeignKey, 
 	st.Changes = len(st.Sets) - 1
 	last := st.Sets[len(st.Sets)-1]
 	st.SetDir = last.Dir
+	if st.NoEarlierKey {
+		return st.mainKeys(fsys, walk)
+	}
 	if err := st.takeFacts(key, cert, last.CertificateSHA256); err != nil {
 		return err
 	}

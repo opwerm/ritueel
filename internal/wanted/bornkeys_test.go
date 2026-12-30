@@ -100,6 +100,46 @@ func TestCardBornKeysAreRead(t *testing.T) {
 	}
 }
 
+// firstBorn is the good bundle of a person who had no key before: the published key says so, and no key is adopted.
+func firstBorn() bornBundle {
+	b := goodBorn()
+	b.root = swap0(swap0(b.root, bornAdopted, ""), `replaces: A, overlap_until: "2027-05-26"`, "replaces: none")
+	return b
+}
+
+func TestAPublishedKeyThatReplacesNone(t *testing.T) {
+	b := firstBorn()
+	if err := b.check(t); err != nil {
+		t.Fatal(err)
+	}
+	keys := mustRoot(t, "openpgp", b.root).Keys()
+	if p := keys[0]; len(keys) != 2 || p.Role != wanted.RolePublished || !p.First || p.Replaces != "" || !p.OverlapUntil.IsZero() || p.Card != "root-a" {
+		t.Errorf("the published key: %+v", keys[0])
+	}
+	if keys[1].First || mustRoot(t, "openpgp", bornRoot).Keys()[1].First {
+		t.Error("another key says that it is the first one")
+	}
+	// It is the word that says it, and never a member that is missing.
+	for _, c := range []struct{ name, old, repl, words string }{
+		{"replaces is missing", "replaces: none, ", "", "overlap_until is required for the role published"},
+		{"replaces is missing beside an overlap", "replaces: none", `overlap_until: "2027-05-26"`, "replaces is required for the role published"},
+		{"replaces is empty", "replaces: none", `replaces: ""`, "overlap_until is required"},
+		{"the word in capitals", "replaces: none", "replaces: NONE", "overlap_until is required"},
+		{"the word null", "replaces: none", "replaces: null", ""},
+		{"an overlap with no earlier key", "replaces: none", `replaces: none, overlap_until: "2027-05-26"`, "overlap_until is absent beside replaces: none"},
+		{"an adopted key beside it", "keys:\n", "keys:\n" + bornAdopted, "replaces of the published key is none, and this file lists an adopted key"},
+		{"replaces on the standby", "role: standby,", "role: standby, replaces: none,", "is for the published key only"},
+		{"a day of expiry", "replaces: none", `replaces: none, valid_until: "2029-11-26"`, "is for the adopted key only"},
+		{"one card for both", "card: root-b", "card: root-a", "are on one card"},
+	} {
+		b := firstBorn()
+		b.root = swap(t, b.root, c.old, c.repl)
+		if err := b.check(t); err == nil || !strings.Contains(err.Error(), c.words) {
+			t.Errorf("%s: %v", c.name, err)
+		}
+	}
+}
+
 func TestCardBornKeysAreRefused(t *testing.T) {
 	const nine = "[a@example.org, b@example.org, c@example.org, d@example.org, e@example.org, f@example.org, g@example.org, h@example.org, i@example.org]"
 	root := func(old, repl string) func(*testing.T, *bornBundle) {

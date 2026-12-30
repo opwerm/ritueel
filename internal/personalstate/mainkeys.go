@@ -17,8 +17,9 @@ import (
 )
 
 // The main keys of a person (record 0008, rules 19 to 23). A bundle holds the adopted key, and after a birth ceremony a
-// published and a standby key on root cards. All of them are read from the root.json files that records list and from
-// the newest trust set. This file says facts: it plans nothing.
+// published and a standby key on root cards. A person who had no key before has the last two alone (record 0027). All of
+// them are read from the root.json files that records list and from the newest trust set. This file says facts: it plans
+// nothing.
 
 // Role is the part that a main key has.
 type Role string
@@ -90,11 +91,13 @@ func (st *State) keyOfRole(role Role) *MainKey {
 // Published returns the published key, nil when there is none.
 func (st *State) Published() *MainKey { return st.keyOfRole(RolePublished) }
 
-// Adopted returns the adopted key of a state that lists its main keys, nil for one that does not.
+// Adopted returns the adopted key of a state that lists its main keys, nil for one that does not and for the bundle of a
+// person who had no key before ([State.NoEarlierKey]).
 func (st *State) Adopted() *MainKey { return st.keyOfRole(RoleAdopted) }
 
 // AdoptedState is the state with the facts of the adopted key in its members, for what works with the key file: the
-// key file holds the adopted key and no other. It is the state itself when the adopted key is the active one.
+// key file holds the adopted key and no other. It is the state itself when the adopted key is the active one, and when
+// there is none: such a bundle has no key file, and a caller that needs one asks [State.Adopted] first.
 func (st *State) AdoptedState() *State {
 	a := st.Adopted()
 	if a == nil || a.Active {
@@ -396,7 +399,7 @@ func (w *mainWalk) keys() []personalset.MainKey {
 	var out []personalset.MainKey
 	for _, label := range slices.Sorted(maps.Keys(w.roots)) {
 		r := w.roots[label]
-		k := personalset.MainKey{Label: r.Label, Fingerprint: r.OpenPGPFingerprint, Adopted: r.Adopted, VouchedBy: r.VouchedBy}
+		k := personalset.MainKey{Label: r.Label, Fingerprint: r.OpenPGPFingerprint, Adopted: r.Adopted, First: r.NoEarlierKey, VouchedBy: r.VouchedBy}
 		if r.Vouches != nil {
 			k.VouchSHA256 = r.Vouches.OpenPGPSHA256
 		}
@@ -406,7 +409,8 @@ func (w *mainWalk) keys() []personalset.MainKey {
 }
 
 // set judges the set with several keys that a record lists, and returns it with its folder, the digest of the adopted
-// key's certificate and that certificate.
+// key's certificate and that certificate. With no adopted key, adopted is "" and they are of the key that is published
+// in the set.
 func (w *mainWalk) set(fsys fsx.FS, rec *files.Record, sequence int64, adopted string) (dir, digest string, cert []byte, err error) {
 	const shape = "a record does not list the files of one trust set with several keys"
 	listed := map[string]string{}
@@ -445,12 +449,23 @@ func (w *mainWalk) set(fsys fsx.FS, rec *files.Record, sequence int64, adopted s
 	}
 	w.judged = judged
 	w.published[judged.Published] = true
+	if adopted == "" {
+		adopted = judged.Published
+	}
 	cert = judged.Certificates[adopted]
 	return dir, listed[adopted+personalset.CertificateExt], cert, nil
 }
 
 // mainKeys lists the keys of the newest set with several keys, and puts the active one into the members of the state.
 func (st *State) mainKeys(fsys fsx.FS, w *mainWalk) error {
+	marked := "the adopted key"
+	if st.NoEarlierKey {
+		first, made, err := w.firstKey()
+		if err != nil {
+			return err
+		}
+		st.Test, st.AdoptedAt, marked = first.Test, made, "the first main key"
+	}
 	for _, label := range slices.Sorted(maps.Keys(w.roots)) {
 		r := w.roots[label]
 		full := w.judged.Certificates[r.OpenPGPFingerprint]
@@ -482,7 +497,7 @@ func (st *State) mainKeys(fsys fsx.FS, w *mainWalk) error {
 			created, err := time.Parse(time.RFC3339, r.OpenPGPCreated)
 			switch {
 			case r.Test != st.Test:
-				return fault(StageFiles, nil, "the root file of a born key does not have the test mark of the adopted key")
+				return fault(StageFiles, nil, "the root file of a born key does not have the test mark of %s", marked)
 			case err != nil || !created.Equal(k.Created):
 				return fault(StageFiles, err, "the root file of a born key states another creation time than its certificate")
 			case !maps.Equal(r.Revocations, w.revocations[label]):
@@ -502,16 +517,20 @@ func (st *State) mainKeys(fsys fsx.FS, w *mainWalk) error {
 		}
 		st.MainKeys = append(st.MainKeys, *k)
 	}
-	active := st.Published()
-	if active == nil || st.Adopted() == nil {
+	active, adopted := st.Published(), st.Adopted()
+	switch {
+	case st.NoEarlierKey && (active == nil || adopted != nil):
+		return fault(StageFiles, nil, "the main keys of a bundle that started with no earlier key are not a published key and its standby keys")
+	case !st.NoEarlierKey && (active == nil || adopted == nil):
 		return fault(StageFiles, nil, "the main keys of the bundle are not an adopted and a published key")
 	}
 	active.Active = true
-	certified, err := w.certifiedAt(st.Adopted(), active)
-	if err != nil {
-		return err
+	var err error
+	if adopted != nil {
+		if active.CertifiedAt, err = w.certifiedAt(adopted, active); err != nil {
+			return err
+		}
 	}
-	active.CertifiedAt = certified
 	st.takeKey(active)
 	if st.OldCards, err = st.oldCards(fsys, active); err != nil {
 		return err
@@ -520,6 +539,28 @@ func (st *State) mainKeys(fsys fsx.FS, w *mainWalk) error {
 		return err
 	}
 	return noUnlistedKeyFiles(fsys, st.Facts.listedWithClosed(w.listed))
+}
+
+// firstKey is the root file of the one key that says that the person had no key before it.
+func (w *mainWalk) firstKey() (*files.RootJSON, time.Time, error) {
+	var first *files.RootJSON
+	for _, r := range w.roots {
+		switch {
+		case !r.NoEarlierKey:
+		case first != nil:
+			return nil, time.Time{}, fault(StageFiles, nil, "two root files say that the person had no key before")
+		default:
+			first = r
+		}
+	}
+	if first == nil {
+		return nil, time.Time{}, fault(StageFiles, nil, "a record says that the person had no key before, and no root file says so")
+	}
+	made, err := time.Parse(time.RFC3339, first.CreatedAt)
+	if err != nil {
+		return nil, time.Time{}, fault(StageFiles, err, "the root file has a time of making that cannot be read")
+	}
+	return first, made.UTC(), nil
 }
 
 // listedWithClosed adds to listed the files that the closing records of stopped births list.

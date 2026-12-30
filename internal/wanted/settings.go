@@ -9,6 +9,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 	"ritueel.id/ritueel/internal/fsx"
+	"ritueel.id/ritueel/internal/personname"
 )
 
 // The path of ritueel.yaml and the folders of the wanted files in a bundle, with "/" as the separator.
@@ -98,8 +99,9 @@ const (
 
 // Person is the person of a personal bundle.
 type Person struct {
-	// Name is 1 to 64 characters of ASCII letters, digits, spaces, periods, apostrophes and hyphens, starting
-	// with a letter or a digit, with no space at the end and no two spaces in a row.
+	// Name is 1 to 64 characters of letters, digits, spaces, periods, apostrophes and hyphens, starting
+	// with a letter or a digit, with no space at the end and no two spaces in a row. The letters are of one script,
+	// Latin, Greek or Cyrillic (package personname).
 	Name string
 	// Address is one bare e-mail address in printable ASCII.
 	Address string
@@ -327,18 +329,23 @@ func (s *Settings) takePerson(top *mapping) error {
 // personTestMark is what ends the name in each user ID of a test key.
 const personTestMark = " (TEST ONLY)"
 
-// personNamePattern is the form of person.name, with the mark of a test key taken from its end.
-var personNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 .'-]{0,63}$`)
+// personNamePattern is the form of person.name, with the mark of a test key taken from its end. The letters are for
+// [personname.Problem].
+var personNamePattern = regexp.MustCompile(`^[\pL0-9][\pL\pM0-9 .'-]{0,63}$`)
 
 // personNameProblem is what is wrong with a name of a person (person.name, and the name of a user ID), or ""
-// when nothing is: 1 to 64 characters of ASCII letters, digits, spaces, periods, apostrophes and hyphens,
-// starting with a letter or a digit, with no space at the end and no two spaces in a row.
+// when nothing is: 1 to 64 characters of letters, digits, spaces, periods, apostrophes and hyphens,
+// starting with a letter or a digit, with no space at the end and no two spaces in a row. The letters are those of
+// one script that package personname allows, as in a user ID of the key.
 func personNameProblem(s string) string {
 	// The mark of a test key may end a name. An adoption holds it to the test mark of the key.
 	s = strings.TrimSuffix(s, personTestMark)
+	why := personname.Problem(s)
 	switch {
 	case !personNamePattern.MatchString(s):
-		return "has 1 to 64 characters: ASCII letters, digits, spaces, periods, apostrophes and hyphens, starting with a letter or a digit"
+		return "has 1 to 64 characters: letters, digits, spaces, periods, apostrophes and hyphens, starting with a letter or a digit"
+	case why != "":
+		return why
 	case strings.HasSuffix(s, " "):
 		return "has no space at the end"
 	case strings.Contains(s, "  "):
