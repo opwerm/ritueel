@@ -1,0 +1,30 @@
+{
+  "lead": "After this your day-to-day keys are valid until 30 Nov 2028.",
+  "notBuilt": "ritueel does not publish your keys in this window yet. You do that yourself at the end.",
+  "rows": [
+    {
+      "title": "New dates",
+      "does": "ritueel gives every key a new last day. You need root-a and its PIN. 4 touches."
+    },
+    {
+      "title": "Publish",
+      "does": "Publish the new dates yourself. This cannot be taken back."
+    },
+    {
+      "title": "Put root-a back",
+      "does": "In its place."
+    }
+  ],
+  "ready": "root-a and its PIN.",
+  "who": [
+    {
+      "text": "Others fetch your public key again."
+    }
+  ],
+  "guide": {
+    "page": "guide",
+    "slug": "main-keys-on-cards",
+    "place": "cards"
+  },
+  "canStart": true
+}

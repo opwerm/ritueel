@@ -26,6 +26,8 @@ export type FirstStep = StepBase &
         about?: string[];
         /** For a step that asks for a typed yes: what happens after it, one sentence each. */
         sure?: string[];
+        /** ritueel publishes nothing after the step, so no word says that it did. */
+        local?: boolean;
       }
     /**
      * The places for the files that can end a key (Now.places). It comes before the keys are made, because ritueel writes the

@@ -127,7 +127,7 @@ func Goals() []Goal {
 			Asks:    []Question{askPlace(KeySoftware), askBelowSoftware(), askTest(), askNames()},
 		},
 		{
-			ID: GoalAddCard, Title: "Add a day-to-day card", Command: "ritueel keys add", Guide: guideAddCard,
+			ID: GoalAddCard, Title: "Add a day-to-day card", Command: "ritueel keys add", CommandBuilt: true, Guide: guideAddCard,
 			Summary: "Give one more card its own day-to-day keys.",
 			Keys:    []Way{keyWay(KeyGPG, all(), cards())},
 			Asks:    []Question{askPlace(KeyGPG), askCardsNow(), askTest(), askNames()},
@@ -139,7 +139,7 @@ func Goals() []Goal {
 			Asks:    []Question{askPlace(KeyRoot), askRequest(), askTest()},
 		},
 		{
-			ID: GoalRenew, Title: "Renew for a year", Command: "ritueel keys renew", Guide: guideRenew,
+			ID: GoalRenew, Title: "Renew for a year", Command: "ritueel keys renew", CommandBuilt: true, Guide: guideRenew,
 			Summary: "Sign again what ends soon, with the same keys.",
 			Keys:    []Way{keyWay(KeyGPG, all(), nil), keyWay(KeyRoot, all(), nil), keyWay(KeySoftware, all(), nil)},
 			Asks:    []Question{askKey(KeyGPG, KeyRoot, KeySoftware), askPlace(KeyGPG), askPlace(KeyRoot), askPlace(KeySoftware), askTest(), askNames()},
@@ -167,7 +167,7 @@ func Goals() []Goal {
 		},
 		{
 			// A card can serve several keys: a list is made for one key, so the caller makes one for each key of the card.
-			ID: GoalLostCard, Title: "A card is lost or stolen", Command: "ritueel cards lost", Guide: guideLostCard,
+			ID: GoalLostCard, Title: "A card is lost or stolen", Command: "ritueel cards lost", CommandBuilt: true, Guide: guideLostCard,
 			Summary: "End the keys of a lost, broken or stolen card, and put a new card in its place.",
 			Keys:    []Way{keyWay(KeyGPG, all(), cards()), keyWay(KeyRoot, all(), nil), keyWay(KeySoftware, all(), all())},
 			Asks: []Question{

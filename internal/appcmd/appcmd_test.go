@@ -145,6 +145,36 @@ func TestTheKeeperKeepsThePlanOfASignature(t *testing.T) {
 	}
 }
 
+// The plans of the goals for keys that are there come back as they were kept.
+func TestTheKeeperKeepsThePlansOfADayCard(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	k := newKeeper(t, home)
+	dir, err := k.NewBundle("Quokka Tester (TEST ONLY)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	roots := []string{"root-a", "root-b"}
+	for _, plan := range []app.Plan{
+		{Goal: "first-gpg", Roots: roots, Days: []string{"day-a"}},
+		{Goal: "first-gpg", Roots: roots, Days: []string{"day-a"}, NoOldKey: true},
+		{Goal: "add-card", Roots: roots, Days: []string{"day-b"}},
+		{Goal: "lost-card", Roots: roots, Days: []string{"day-a"}},
+		{Goal: "lost-card", Roots: roots, Days: []string{"day-a", "day-b"}},
+		{Goal: "renew", Roots: roots},
+		{Goal: "renew", Roots: []string{"root-b", "root-a"}, Root: true},
+	} {
+		plan.Dir, plan.AgreedAt = dir, time.Date(2026, 12, 30, 9, 0, 0, 0, time.UTC)
+		if err := k.KeepPlan(plan); err != nil {
+			t.Fatalf("%+v: %v", plan, err)
+		}
+		got := read(t, newKeeper(t, home)).Plan
+		if got == nil || got.Goal != plan.Goal || got.Dir != dir || !slices.Equal(got.Roots, plan.Roots) || !slices.Equal(got.Days, plan.Days) || got.NoOldKey != plan.NoOldKey || got.Root != plan.Root {
+			t.Errorf("kept %+v, read %+v", plan, got)
+		}
+	}
+}
+
 func TestADamagedListIsKeptAndBuiltAgain(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()

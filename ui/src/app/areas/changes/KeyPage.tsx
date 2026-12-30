@@ -77,7 +77,11 @@ interface Said {
 }
 
 export function KeySheet({ facts, changes }: { facts: KeyFacts; changes: ChangesView }) {
-  return <Sheet kicker={kickerOf(facts.way, facts.owner)} things={facts.things} back={to.keys} {...SAY[facts.kind](facts, changes)} />;
+  // "Publish" is offered only for a key that ritueel can publish: there are facts for its page.
+  const publishes = useView().publish?.some((p) => p.id === facts.id) ?? false;
+  const said = SAY[facts.kind](facts, changes);
+  const doings = said.doings?.filter((d) => publishes || d.to !== link.publish(facts.id));
+  return <Sheet kicker={kickerOf(facts.way, facts.owner)} things={facts.things} back={to.keys} {...said} doings={doings} />;
 }
 
 const LOST = 'It is lost or stolen';
@@ -163,7 +167,7 @@ function top(key: KeyFacts): Said {
       ),
     };
   }
-  return { title: titleOf(key), facts, doings, below: <NewKey facts={key} /> };
+  return { title: titleOf(key), facts, doings, below: key.places.length ? <NewKey facts={key} /> : undefined };
 }
 
 const titleOf = ({ way, names }: KeyFacts) => (way === 'root' ? `Your root ${names.length > 1 ? 'keys' : 'key'}.` : way === 'software' ? 'The main key of your software.' : 'Your main key.');

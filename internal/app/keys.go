@@ -72,6 +72,8 @@ func holds(bundles []*Facts, k KnownCard) (lines List[string], state string, goo
 			lines, state, good = append(lines, "Your published main key"), upToDate, true
 		case name == f.Standby:
 			lines, state, good = append(lines, "Your standby main key"), upToDate, true
+		case c.Lost:
+			state = "Its keys are ended. Do not use it again."
 		case c.Loaded:
 			lines, state, good = append(lines, "Your keys to sign, to log in and to open mail"), upToDate, true
 		case c.Keys:

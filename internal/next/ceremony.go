@@ -20,6 +20,8 @@ type Ceremony struct {
 	used []wanted.File
 	// onRootCard is true when the published key on a root card signs, and cardMakes when a day-to-day card makes keys.
 	onRootCard, cardMakes bool
+	// revoke is set by [Bundle.Revocation]; found is nil then.
+	revoke *ceremony.RevokeCardIn
 }
 
 // Kind is which ceremony it is.
@@ -139,6 +141,14 @@ type PlanInputs struct {
 // MakePlan makes the plan. A saved ceremony has one, and keeps it.
 func (c *Ceremony) MakePlan(ctx context.Context, in PlanInputs) error {
 	if c.saved {
+		return nil
+	}
+	if c.revoke != nil {
+		plan, err := ceremony.PlanCardRevocation(ctx, c.b.w.FS, *c.revoke, in.Env)
+		if err != nil {
+			return err
+		}
+		c.plan = plan
 		return nil
 	}
 	plan, err := c.makePlan(ctx, in)

@@ -1,0 +1,31 @@
+{
+  "lead": "After this everybody can see that the keys of day-a are ended. Your main keys and your other cards stay as they are.",
+  "warn": "This cannot be taken back. The key that opens your mail is not ended: whoever has day-a and its PIN can still read the mail sent to you so far. To make a new one, see the guide “Main keys on root cards”, under “A day card is lost”.",
+  "notBuilt": "ritueel does not publish your keys in this window yet. You do that yourself at the end.",
+  "rows": [
+    {
+      "title": "End the keys of day-a",
+      "does": "You need root-a and its PIN. 2 touches. This cannot be taken back."
+    },
+    {
+      "title": "New card",
+      "does": "Make a new day-to-day card, now or later."
+    },
+    {
+      "title": "Put root-a back",
+      "does": "In its place."
+    }
+  ],
+  "ready": "root-a and its PIN.",
+  "who": [
+    {
+      "text": "Others fetch your public key again. Take the old login key off each server."
+    }
+  ],
+  "guide": {
+    "page": "guide",
+    "slug": "main-keys-on-cards",
+    "place": "cards"
+  },
+  "canStart": true
+}

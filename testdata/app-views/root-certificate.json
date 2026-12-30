@@ -189,5 +189,89 @@
         }
       }
     }
+  },
+  "changes": {
+    "today": {
+      "year": 2026,
+      "month": 12,
+      "day": 30
+    },
+    "todayText": "30 Dec 2026",
+    "keys": [
+      {
+        "id": "owner-1/root-main",
+        "kind": "top",
+        "way": "root",
+        "place": "cards",
+        "title": "Quokka Lab Root",
+        "names": [
+          "root-a",
+          "root-b"
+        ],
+        "things": [
+          {
+            "name": "root-a",
+            "kind": "card",
+            "role": "root",
+            "colour": "blue"
+          },
+          {
+            "name": "root-b",
+            "kind": "card",
+            "role": "root",
+            "colour": "gold"
+          }
+        ],
+        "until": "30 Jan 2028",
+        "renewBy": "30 Dec 2027",
+        "fingerprints": [],
+        "out": [],
+        "cards": [
+          {
+            "id": "card-1",
+            "name": "root-a",
+            "others": []
+          },
+          {
+            "id": "card-2",
+            "name": "root-b",
+            "others": []
+          }
+        ],
+        "places": []
+      }
+    ],
+    "cards": [
+      {
+        "id": "card-1",
+        "keys": [
+          {
+            "id": "owner-1/root-main",
+            "text": "Your certificate root"
+          }
+        ],
+        "owners": []
+      },
+      {
+        "id": "card-2",
+        "keys": [
+          {
+            "id": "owner-1/root-main",
+            "text": "Your certificate root"
+          }
+        ],
+        "owners": []
+      }
+    ],
+    "nextDay": {
+      "name": "day-a",
+      "kind": "card",
+      "role": "day",
+      "colour": "rose"
+    },
+    "folders": [],
+    "settings": "",
+    "backups": [],
+    "done": []
   }
 }

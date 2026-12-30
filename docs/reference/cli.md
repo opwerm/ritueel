@@ -356,7 +356,7 @@ One second word of `cards` is not a word that only shows: **`ritueel cards check
 
 **The exit code** is 0, also when something is due: the codes 10 to 12 are for `status`, which a script reads. A folder of `--dir` that is not there, cannot be read or is no bundle is a failure (exit code 1), and so is a home folder that is not there. A folder of the list with such a fault is shown with that fault, and the others are shown too. The same holds for the default place, or a folder in it, that cannot be looked at when the list is missing or damaged: it is named as not shown, with its fault. When the program does not know the home folder, it asks for `--dir` (exit code 2).
 
-**What is not built.** Of the goals behind these words, only [`ritueel keys make gpg`](#ritueel-keys-make-gpg), [`ritueel keys make root`](#ritueel-keys-make-root) and [`ritueel keys sign intermediate`](#ritueel-keys-sign-intermediate) are built. The others, such as `ritueel keys renew` and `ritueel cards lost`, say that they are not built and name what works today (exit code 2). No help names them.
+**What is not built.** Of the goals behind these words, [`ritueel keys make gpg`](#ritueel-keys-make-gpg), [`ritueel keys make root`](#ritueel-keys-make-root), [`ritueel keys sign intermediate`](#ritueel-keys-sign-intermediate), [`ritueel keys add` and `ritueel cards lost`](#ritueel-keys-add-and-ritueel-cards-lost) and [`ritueel keys renew`](#ritueel-keys-renew) are built. The others, such as `ritueel keys replace`, say that they are not built and name what works today (exit code 2). No help names them.
 
 ### `ritueel keys make gpg`
 
@@ -395,9 +395,22 @@ One second word of `cards` is not a word that only shows: **`ritueel cards check
 - **Once for each key of a service.** A service that has a certificate already is not signed again here: that is not built yet.
 - **The end.** It saves the answer in a folder that you choose, and shows how to install it.
 
+### `ritueel keys renew`
+
+`ritueel keys renew` is the goal "renew for a year" of [`ritueel app`](#ritueel-app), at a terminal. It gives what ends soon under your GPG key, or under a certificate root, a later last day, says that day first, and asks for a yes. Nothing is due until 4 months before an end; before that it says from which day it renews (exit code 2). It does not renew the certificate of an intermediate, and it does not publish. It takes test keys on test cards only, and it is tested with model cards only. It takes a terminal, no argument, no `--dir` and no JSON output (exit code 2).
+
+### `ritueel keys add` and `ritueel cards lost`
+
+These are two goals of [`ritueel app`](#ritueel-app) for a person's own GPG key, at a terminal. Each says what ends, what stays and the plan first, and then asks for a yes.
+
+- **`ritueel keys add`** makes one more day-to-day card beside the others. The other cards stay as they are.
+- **`ritueel cards lost [CARD]`** is for a lost day-to-day card. It revokes the keys of that card as compromised, which cannot be taken back, and can make a new day-to-day card after that. Without `CARD` it asks which card. A lost root card is not built yet.
+
+They take test keys on test cards only, and they are tested with model cards only. You can type `stop` and run the same command again. At the end they print the `ritueel` commands that do the same. They take a terminal, no `--dir` and no JSON output (exit code 2). Their exit codes are those of `keys make gpg`.
+
 ### `ritueel app`
 
-`ritueel app` opens ritueel in a window of its own and ends when the window closes ([record 0018](../decisions/0018-ritueel-is-used-wholly-in-its-app-or-on-the-command-line.md), rule 3). The window is the installed Chrome or Chromium, on Linux only. It leads three goals today: your own GPG key on cards, from an old GPG key that you exported into a file or without one, a certificate root on two new cards, and the signature of a service's intermediate with such a root ([`keys sign intermediate`](#ritueel-keys-sign-intermediate)).
+`ritueel app` opens ritueel in a window of its own and ends when the window closes ([record 0018](../decisions/0018-ritueel-is-used-wholly-in-its-app-or-on-the-command-line.md), rule 3). The window is the installed Chrome or Chromium, on Linux only. It leads three goals today: your own GPG key on cards, from an old GPG key that you exported into a file or without one, a certificate root on two new cards, and the signature of a service's intermediate with such a root ([`keys sign intermediate`](#ritueel-keys-sign-intermediate)). For keys that are there it also [adds a day-to-day card, handles a lost one](#ritueel-keys-add-and-ritueel-cards-lost) and [renews for a year](#ritueel-keys-renew).
 
 - **Test keys only, not yet with real root cards.** It takes root cards that a card file marks as test cards, and for a GPG key one whose name ends with `(TEST ONLY)`. No flag changes that. The first line on the terminal says so.
 - **Tested with model cards and a made-up window only.** It has not run on a real card.
@@ -414,6 +427,8 @@ One second word of `cards` is not a word that only shows: **`ritueel cards check
 - `keys make gpg`: the GPG goal at a terminal, for test keys ([above](#ritueel-keys-make-gpg)) (exit codes 0, 1, 2, 5 and 70).
 - `keys make root`: the certificate root goal at a terminal, for test keys ([above](#ritueel-keys-make-root)) (exit codes 0, 1, 2, 5 and 70).
 - `keys sign intermediate`: the signature of an intermediate at a terminal, for test keys ([above](#ritueel-keys-sign-intermediate)) (exit codes 0, 1, 2, 5 and 70).
+- `keys renew`: the yearly renewal, for test keys ([above](#ritueel-keys-renew)) (exit codes 0, 1, 2, 5 and 70).
+- `keys add` and `cards lost`: one more day-to-day card, and a lost one, for test keys ([above](#ritueel-keys-add-and-ritueel-cards-lost)) (exit codes 0, 1, 2, 5 and 70).
 - `ritueel` alone, `keys`, `cards` and `files`: the words that only show ([above](#the-words-that-only-show)), for a personal bundle and a company's bundle with a root on two root cards (exit codes 0, 1 and 2). For another bundle they say that ritueel does not judge its keys yet.
 - `cards check-pin`: checks the PIN of a root card after a wrong one, so that a right PIN gives the card its tries again (exit codes 0, 1, 2, 3, 4 and 70; [a mistyped PIN](/reference/cards/#a-mistyped-pin-of-a-root-card)). It writes nothing.
 - `version`: prints the version and the commit it was built from (exit code 0).

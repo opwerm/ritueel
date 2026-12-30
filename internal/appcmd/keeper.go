@@ -36,23 +36,62 @@ var _ app.Keeper = (*keeper)(nil)
 
 // The IDs of the goals that have a plan file here.
 const (
-	goalGPG  = "first-gpg"
-	goalRoot = "first-root"
-	goalSign = "sign-intermediate"
+	goalGPG      = "first-gpg"
+	goalRoot     = "first-root"
+	goalSign     = "sign-intermediate"
+	goalAddCard  = "add-card"
+	goalLostCard = "lost-card"
+	goalRenew    = "renew"
 )
 
-// planOf is the plan of the app from the answers of a plan file, and nil for answers that the app cannot go on with.
-func planOf(a guide.Answers) *app.Plan {
-	switch {
-	case a.Place != guide.PlaceCards || len(a.Names.Root) != 2:
-	case a.Goal == guide.GoalMakeGPG && a.OldKey && len(a.Names.Daily) >= 1:
-		return &app.Plan{Goal: goalGPG, Roots: a.Names.Root, Days: a.Names.Daily}
-	case a.Goal == guide.GoalMakeRoot:
-		return &app.Plan{Goal: goalRoot, Roots: a.Names.Root}
-	case a.Goal == guide.GoalSignIntermediate && a.Request != "":
-		return &app.Plan{Goal: goalSign, Roots: a.Names.Root, Request: a.Request, Service: a.Service}
+// answersOf are the answers that the plan file keeps of a plan (record 0028). The goal of a lost card names the card first in
+// its days, and the new card after it once the person wants one.
+func answersOf(p app.Plan) guide.Answers {
+	a := guide.Answers{Key: guide.KeyGPG, Place: guide.PlaceCards, Names: guide.Names{Root: p.Roots}}
+	switch p.Goal {
+	case goalRoot:
+		a.Goal, a.Key = guide.GoalMakeRoot, guide.KeyRoot
+	case goalSign:
+		a.Goal, a.Key, a.Request, a.Service = guide.GoalSignIntermediate, guide.KeyRoot, p.Request, p.Service
+	case goalAddCard:
+		a.Goal, a.Names.NewDaily = guide.GoalAddCard, p.Days
+	case goalLostCard:
+		a.Goal, a.Lost, a.DailyCards = guide.GoalLostCard, p.Days[0], 1
+		a.Names.Daily, a.Names.NewDaily = p.Days[:1], p.Days[1:]
+	case goalRenew: // the first of its cards is that which signs
+		a.Goal = guide.GoalRenew
+		if p.Root {
+			a.Key = guide.KeyRoot
+		}
+	default:
+		a.Goal, a.OldKey, a.DailyCards, a.Names.Daily = guide.GoalMakeGPG, !p.NoOldKey, len(p.Days), p.Days
 	}
-	return nil
+	return a
+}
+
+// planOf is the plan of the answers that a plan file holds, and false for one that the app cannot go on with.
+func planOf(a guide.Answers) (app.Plan, bool) {
+	p := app.Plan{Roots: a.Names.Root}
+	if a.Place != guide.PlaceCards || len(a.Names.Root) != 2 {
+		return p, false
+	}
+	switch {
+	case a.Goal == guide.GoalMakeRoot:
+		p.Goal = goalRoot
+	case a.Goal == guide.GoalSignIntermediate && a.Request != "":
+		p.Goal, p.Request, p.Service = goalSign, a.Request, a.Service
+	case a.Goal == guide.GoalRenew && (a.Key == guide.KeyGPG || a.Key == guide.KeyRoot):
+		p.Goal, p.Root = goalRenew, a.Key == guide.KeyRoot
+	case a.Goal == guide.GoalMakeGPG && len(a.Names.Daily) > 0:
+		p.Goal, p.Days, p.NoOldKey = goalGPG, a.Names.Daily, !a.OldKey
+	case a.Goal == guide.GoalAddCard && a.Key == guide.KeyGPG && len(a.Names.NewDaily) == 1:
+		p.Goal, p.Days = goalAddCard, a.Names.NewDaily
+	case a.Goal == guide.GoalLostCard && a.Key == guide.KeyGPG && slices.Contains(a.Names.Daily, a.Lost) && len(a.Names.NewDaily) <= 1:
+		p.Goal, p.Days = goalLostCard, append([]string{a.Lost}, a.Names.NewDaily...)
+	default:
+		return p, false
+	}
+	return p, true
 }
 
 // list is the list, built again from the bundles when there is none or it is damaged.
@@ -162,13 +201,13 @@ func (k *keeper) plan(l *owners.List) *app.Plan {
 			}
 			continue
 		}
-		found := planOf(p.Answers)
+		kept, ok := planOf(p.Answers)
 		i := slices.IndexFunc(o.Bundles, func(dir string) bool { return filepath.Base(dir) == p.Bundle })
-		if i < 0 || found == nil || (newest != nil && !p.AgreedAt.After(newest.AgreedAt)) {
+		if i < 0 || !ok || (newest != nil && !p.AgreedAt.After(newest.AgreedAt)) {
 			continue
 		}
-		found.Owner, found.Dir, found.AgreedAt = o.Name, o.Bundles[i], p.AgreedAt
-		newest = found
+		kept.Owner, kept.Dir, kept.AgreedAt = o.Name, o.Bundles[i], p.AgreedAt
+		newest = &kept
 		k.planOwner = o.Folder
 	}
 	return newest
@@ -266,15 +305,7 @@ func (k *keeper) KeepPlan(p app.Plan) error {
 		return err
 	}
 	file.AgreedAt, file.Bundle = p.AgreedAt, filepath.Base(p.Dir)
-	file.Answers = guide.Answers{Goal: guide.GoalMakeGPG, Key: guide.KeyGPG, Place: guide.PlaceCards, OldKey: true, DailyCards: len(p.Days),
-		Names: guide.Names{Root: p.Roots, Daily: p.Days}}
-	switch p.Goal {
-	case goalRoot:
-		file.Answers = guide.Answers{Goal: guide.GoalMakeRoot, Key: guide.KeyRoot, Place: guide.PlaceCards, Names: guide.Names{Root: p.Roots}}
-	case goalSign:
-		file.Answers = guide.Answers{Goal: guide.GoalSignIntermediate, Key: guide.KeyRoot, Place: guide.PlaceCards, Request: p.Request,
-			Service: p.Service, Names: guide.Names{Root: p.Roots}}
-	}
+	file.Answers = answersOf(p)
 	if err := k.store.SavePlan(o, file); err != nil {
 		return err
 	}

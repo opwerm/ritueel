@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"slices"
 	"time"
 
@@ -30,6 +29,8 @@ type Ceremony struct {
 	Step *TouchStep
 	// Now is true when the person pressed the button already, and the questions follow at once.
 	Now bool
+	// Revoke is set for the end of the keys of a lost card, which no wanted file asks for. Its yes ends a key.
+	Revoke *ceremony.RevokeCardIn
 	// Export is that of [next.Inputs]. KeyDir and EndNotices give its folders, for each try anew; nil is a run without one.
 	Export             []byte
 	KeyDir, EndNotices func() (string, error)
@@ -70,11 +71,7 @@ type planned struct {
 	opens allowed
 }
 
-func (l *Leader) env() ceremony.Env {
-	e := l.s.cfg.Env
-	e.Now, e.In, e.InIsTerminal, e.Out = l.s.cfg.Now, nil, false, ceremony.NewConsole(io.Discard, io.Discard)
-	return e
-}
+func (l *Leader) env() ceremony.Env { return l.s.env() }
 
 // Ceremony runs the next ceremony of the bundle when it is the one that c says. It waits for the cards, asks everything, runs, and starts again
 // when the person wants that after a stop. It returns nil when the ceremony is recorded.
@@ -160,7 +157,12 @@ func (l *Leader) plan(ctx context.Context, want Ceremony) (_ *planned, err error
 			_ = b.Close()
 		}
 	}()
-	c, err := b.Next(ctx, l.s.cfg.Now, next.Options{})
+	var c *next.Ceremony
+	if want.Revoke != nil {
+		c, err = b.Revocation(ctx, *want.Revoke)
+	} else {
+		c, err = b.Next(ctx, l.s.cfg.Now, next.Options{})
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -292,6 +294,9 @@ func (l *Leader) try(ctx context.Context, want Ceremony) (done bool, stop *StopV
 	if err == nil {
 		if l.s.cfg.Ran != nil {
 			ran := Ran{Kind: want.Kind, Bundle: l.s.dir, KeyDir: keyDir, EndNotices: endNotices}
+			if want.Revoke != nil {
+				ran.Revoked, ran.Reason = want.Revoke.Card, want.Revoke.Reason.Text
+			}
 			if want.Export != nil && l.old != nil {
 				ran.ExportFile = l.old.path
 			}
@@ -308,6 +313,9 @@ func (l *Leader) ready(ctx context.Context, p *planned, want Ceremony) error {
 	ask := Ask{Kind: AskYes, Name: want.Name}
 	if want.Name == "" {
 		ask = Ask{Kind: AskBegin}
+	}
+	if want.Revoke != nil {
+		ask.Kind = AskEnd
 	}
 	for {
 		a, err := l.Until(ctx, func() (Now, []string, bool) {

@@ -48,7 +48,7 @@ const (
 
 var mgSecrets = []string{mgExportPass, mgOwnPass, mgKeyPass, mgRootPIN, mgDayPIN}
 
-var mgSerials = map[string]uint32{"root-a": 20000101, "root-b": 20000202, "day-a": 20000303}
+var mgSerials = map[string]uint32{"root-a": 20000101, "root-b": 20000202, "day-a": 20000303, "day-b": 20000404}
 
 // mgComputer is a computer with its cards, its sticks and a home folder.
 type mgComputer struct {
@@ -60,6 +60,10 @@ type mgComputer struct {
 	roots  map[uint32]*rootcardtest.Card
 	mg     map[uint32]*mgmtcardtest.Card
 	day    *crCard
+	// second is the card day-b, nil while the computer has none.
+	second *crCard
+	// cardPIN answers "the PIN of your card" where it is not a day-to-day card, as at the renewal of a company's root.
+	cardPIN string
 
 	mu    sync.Mutex
 	now   time.Time
@@ -263,10 +267,11 @@ func mgOpener[C any](m *mgComputer, job rootcard.Job, as func(*rootcard.Card) C)
 }
 
 func (m *mgComputer) dayCard(serial openpgpapp.Serial, o openpgpapp.Options) (*openpgpapp.Session, error) {
-	if m.at(mgPort(uint32(serial))) == 0 || uint32(serial) != mgSerials["day-a"] {
+	card := map[uint32]*crCard{mgSerials["day-a"]: m.day, mgSerials["day-b"]: m.second}[uint32(serial)]
+	if m.at(mgPort(uint32(serial))) == 0 || card == nil {
 		return nil, usbreader.ErrUnplugged
 	}
-	return openpgpapp.Open(&crWire{Transport: m.day.model.Transport(), k: m.day}, serial, o)
+	return openpgpapp.Open(&crWire{Transport: card.model.Transport(), k: card}, serial, o)
 }
 
 func (m *mgComputer) management(serial openpgpapp.Serial, o mgmtapp.Options) (*mgmtapp.Session, error) {
@@ -445,6 +450,8 @@ func (p *mgPerson) answer(news string) string {
 	case strings.HasPrefix(ask, "Press Enter to use them, or type 1 or 2") && !p.changed:
 		p.changed = true
 		return "2"
+	case strings.HasPrefix(ask, "Do you want to make a new day-to-day card now?"):
+		return "yes"
 	case strings.HasPrefix(ask, "Type the names of those"):
 		return "root-a"
 	}
@@ -526,6 +533,9 @@ func (h *mgHidden) ReadLine() ([]byte, error) {
 		p.last = mgDayPIN
 		if strings.Contains(ask, "root card") {
 			p.last = mgRootPIN
+			if p.m.cardPIN != "" { // the cards of a company's root have a PIN of their own
+				p.last = p.m.cardPIN
+			}
 		}
 	case strings.HasPrefix(ask, "Type it (it is not shown)"):
 		switch {

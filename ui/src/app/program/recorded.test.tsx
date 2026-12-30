@@ -14,13 +14,14 @@ import { programOutfit } from './outfit';
 import { Program } from './Program';
 
 // The states that the program recorded in its own tests (testdata/app-views): each has the form of form.ts, and each can be drawn.
-// A name that begins with "preview-" is a Preview, every other file is a View. Until the files are there, form.test.ts and
+// A name that begins with "preview-" is a Preview, one with "change-" a plan of a change, every other file is a View. Until the files are there, form.test.ts and
 // both.test.tsx stand in with the states of "Try it". APP_VIEWS names another folder, for a program that is not merged yet.
 
 const folder = process.env.APP_VIEWS ?? fileURLToPath(new URL('../../../../testdata/app-views', import.meta.url));
 const names = existsSync(folder) ? readdirSync(folder).filter((name) => name.endsWith('.json')) : [];
 const read = (name: string): unknown => JSON.parse(readFileSync(`${folder}/${name}`, 'utf8'));
 const isPreview = (name: string) => name.startsWith('preview-');
+const isChange = (name: string) => name.startsWith('change-');
 const EMPTY: View = { owners: [], cards: [], left: [] };
 
 const engineOf = (view: View): Engine => ({ view: () => view, subscribe: () => () => undefined, preview: () => new Promise(() => undefined), change: () => new Promise(() => undefined), act: async () => undefined });
@@ -30,7 +31,11 @@ const drawn = (element: ReactElement) => renderToStaticMarkup(element).replace(/
 describe.skipIf(!existsSync(folder))('the recorded states of the program', () => {
   it('are there', () => expect(names.length).toBeGreaterThan(0));
 
-  it.each(names.filter((name) => !isPreview(name)))('%s has the right form, and the page draws it', (name) => {
+  it.each(names.filter(isChange))('%s has the form of a plan of a change', (name) => {
+    expect(form.change(read(name))).toBeUndefined();
+  });
+
+  it.each(names.filter((name) => !isPreview(name) && !isChange(name)))('%s has the right form, and the page draws it', (name) => {
     const value = read(name);
     expect(form.view(value)).toBeUndefined();
     const view = value as View;

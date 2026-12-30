@@ -19,20 +19,30 @@ var ErrNotSigned = errors.New("the goal ended, and nothing was signed")
 const testOnlySign = "This version signs with test keys on test cards only."
 
 // SignIntermediate leads a person to a certificate that their root signs for one of their services.
-func SignIntermediate(ctx context.Context, s Setup) (Done, error) { return lead(ctx, s, waySign) }
+func SignIntermediate(ctx context.Context, s Setup) (Done, error) {
+	return lead(ctx, s, waySign, func(ctx context.Context, w *walker, v app.View) error { return w.startSign(ctx, v.Owners) })
+}
 
-// wayOf is the way of an unfinished goal. The signature has the way of the root, so its first step tells it apart.
+// wayOf is the way of an unfinished goal. The signature has the way of the root, so its first step tells it apart, and a
+// change of keys that are there has the way of its keys, so its ID tells it apart.
 func wayOf(g *app.GoalView) string {
+	switch g.ID {
+	case goalAddCard, goalLostCard, goalRenew:
+		return wayChange
+	}
 	if len(g.Steps) > 0 && base(g.Steps[0]).Kind == app.StepSignProgram {
 		return waySign
 	}
 	return g.Way
 }
 
-// command is the command of a way, which goes on with its goal.
+// command is the command of a way, which goes on with its goal. A change has its own command, which the caller says.
 func command(way string) string {
-	if way == waySign {
+	switch way {
+	case waySign:
 		return "ritueel keys sign intermediate"
+	case wayChange:
+		return "the same command"
 	}
 	return "ritueel keys make " + way
 }
@@ -121,9 +131,6 @@ func (w *walker) do(ctx context.Context, word string) error {
 
 // signForm is a step of the signature that no card changes.
 func (w *walker) signForm(ctx context.Context, kind string, now app.Now) error {
-	if kind == app.StepCardBack {
-		return w.cardBack(ctx)
-	}
 	if now.Root == nil || now.Root.Sign == nil {
 		return nil
 	}
@@ -355,12 +362,4 @@ func (w *walker) signInstall(ctx context.Context, s *app.SignNow) error {
 		return w.do(ctx, "sign-save-steps")
 	}
 	return w.do(ctx, "sign-installed")
-}
-
-func (w *walker) cardBack(ctx context.Context) error {
-	line, err := w.enter(ctx, "Press Enter when the card is back in its place, or type later, or stop.", "later")
-	if err != nil {
-		return err
-	}
-	return w.send(ctx, map[string]any{"do": "card-is-back", "placed": line != "later"})
 }

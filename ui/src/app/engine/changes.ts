@@ -73,7 +73,10 @@ export type ChangesRun =
   /** The keys of a new root card. about: what it gets. */
   | 'root-card-keys'
   /** A main key signs for signing keys. about: their names. */
-  | 'sign-below';
+  | 'sign-below'
+  /** The yearly renewal, of a GPG key and of a certificate root. about: the new last day. */
+  | 'renew-dates'
+  | 'renew-root';
 
 export type ChangesStep = StepBase &
   (

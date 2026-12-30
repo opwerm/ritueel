@@ -144,7 +144,7 @@ func (s *Sitting) look(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	f, err := readFacts(ctx, book, s.dir)
+	f, err := s.read(ctx, book, s.dir)
 	if err != nil {
 		return err
 	}
@@ -155,7 +155,7 @@ func (s *Sitting) look(ctx context.Context) error {
 		for _, dir := range o.Bundles {
 			of := f
 			if dir != s.dir {
-				if of, err = readFacts(ctx, book, dir); err != nil {
+				if of, err = s.read(ctx, book, dir); err != nil {
 					s.cfg.Fault(err) // one bundle that cannot be read does not hide the others
 					continue
 				}
@@ -169,6 +169,23 @@ func (s *Sitting) look(ctx context.Context) error {
 	}
 	s.update(func() { s.facts, s.owners, s.bundles = f, owners, bundles })
 	return nil
+}
+
+// read reads the facts of a bundle, with what the goals judge them with.
+func (s *Sitting) read(ctx context.Context, book Book, dir string) (*Facts, error) {
+	f, err := readFacts(ctx, book, dir)
+	if err != nil {
+		return nil, err
+	}
+	f.now, f.env, f.realRootCards = s.cfg.Now, s.env(), s.cfg.RealRootCards
+	return f, nil
+}
+
+// env is the program for a plan and for a run: nothing of it is printed.
+func (s *Sitting) env() ceremony.Env {
+	e := s.cfg.Env
+	e.Now, e.In, e.InIsTerminal, e.Out = s.cfg.Now, nil, false, ceremony.NewConsole(io.Discard, io.Discard)
+	return e
 }
 
 // update changes the state for the page and wakes who waits for it.
@@ -217,7 +234,7 @@ func (s *Sitting) View(ctx context.Context, after int64) (int64, any, error) {
 
 // view is the state of now. The caller holds the lock.
 func (s *Sitting) view() View {
-	v := View{Owners: s.owners, Cards: s.cardList(), Left: slices.Clone(s.left), Just: s.just, Choose: s.choose}
+	v := View{Owners: s.owners, Cards: s.cardList(), Left: slices.Clone(s.left), Just: s.just, Choose: s.choose, Changes: s.changesView()}
 	if s.goal != nil {
 		g := *s.goal
 		v.Goal = &g
@@ -228,12 +245,20 @@ func (s *Sitting) view() View {
 // Preview implements [window.Program].
 func (s *Sitting) Preview(_ context.Context, want window.Message) (any, error) {
 	_, job, err := readWish(want)
+	if errors.Is(err, window.ErrNotNow) {
+		if p, ok := unbuilt(want); ok {
+			return p, nil
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
 	s.mu.Lock()
-	f := s.facts
+	f, err := s.factsOf(job)
 	s.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
 	p, err := job.Preview(f)
 	if err != nil {
 		return nil, err
@@ -284,10 +309,19 @@ func (s *Sitting) Act(_ context.Context, m window.Message) error {
 		if err != nil {
 			return err
 		}
-		if p, err := job.Preview(s.facts); err != nil {
+		f, err := s.factsOf(job)
+		if err != nil {
 			return err
-		} else if first, ok := p.(interface{ canStart() bool }); ok && !first.canStart() {
+		}
+		p, err := job.Preview(f)
+		if err != nil {
+			return err
+		}
+		if first, ok := p.(interface{ canStart() bool }); ok && !first.canStart() {
 			return window.ErrNotNow
+		}
+		if _, there := job.(keyJob); there {
+			s.dir, s.facts = f.Dir, f
 		}
 		s.kind, s.job, s.just = kind, job, nil
 		// a goal of a bundle that is there works in it from the start
@@ -310,6 +344,14 @@ func (s *Sitting) Act(_ context.Context, m window.Message) error {
 	return window.ErrNotNow
 }
 
+// factsOf are the facts that the job is judged with: those of its bundle when its keys are there. The caller holds the lock.
+func (s *Sitting) factsOf(job Job) (*Facts, error) {
+	if k, there := job.(keyJob); there {
+		return k.find(s.sight())
+	}
+	return s.facts, nil
+}
+
 // link opens a page outside the app in the normal browser. This package makes no address itself. A link that did not open is "not now".
 func (s *Sitting) link(to Link) error {
 	if s.cfg.Link == nil || s.cfg.Link(to) != nil {
@@ -318,7 +360,11 @@ func (s *Sitting) link(to Link) error {
 	return nil
 }
 
-const leftCardPlace = "card-place"
+// The lines of "Left to do" that the goals leave.
+const (
+	leftCardPlace = "card-place"
+	leftNoDayCard = "no-day-card"
+)
 
 // begin leads the goal on a goroutine of its own. The caller holds the lock.
 func (s *Sitting) begin() {
@@ -345,6 +391,9 @@ func (s *Sitting) end(l *Leader, err, why error) {
 		if err = s.cfg.Keeper.DropPlan(); err == nil {
 			s.update(func() {
 				s.just, s.left = &Just{Made: s.goal.Way}, append(slices.Clone(s.left), l.left...)
+				if _, there := s.job.(keyJob); there {
+					s.just = &Just{} // done, and no key was made
+				}
 				if ended {
 					s.just = nil
 				}
@@ -386,7 +435,7 @@ func (s *Sitting) rest(now Now) {
 			now = Now{Phase: PhaseForm}
 		}
 		s.goal.Now = now
-		if len(s.facts.Sealed) > 0 {
+		if len(s.facts.Sealed) > 0 && !out.Later {
 			s.goal.Now.Ask = &Ask{Kind: AskOpen, Then: actContinue}
 		}
 	})

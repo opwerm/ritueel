@@ -23,7 +23,7 @@ export const RUNS: Record<ChangesRun, RunWords> = {
     title: (s) => `End the keys of ${s.card}?`,
     go: (s) => `End the keys of ${s.card}`,
     done: (s) => `The keys of ${s.card} are ended.`,
-    after: PUBLISHED,
+    after: (s) => (s.local ? 'ritueel does not publish this. Publish your public key yourself.' : PUBLISHED),
   },
   'end-card-key': {
     ...ends,
@@ -66,6 +66,20 @@ export const RUNS: Record<ChangesRun, RunWords> = {
     next: (s) => `Then ${s.card} gets its keys.`,
     go: () => 'Begin',
     done: (s) => `${s.card} has its keys.`,
+  },
+  'renew-dates': {
+    title: () => 'Renew your keys.',
+    lead: (s) => `${s.cards[0]} signs. About ${touches(s.touches)}. ${EACH}`,
+    next: (s) => (s.about ? `Then your keys are valid until ${about(s)}.` : 'Then your keys get new dates.'),
+    go: () => 'Begin',
+    done: (s) => (s.about ? `Your keys are valid until ${about(s)}.` : 'Your keys have new dates.'),
+  },
+  'renew-root': {
+    title: () => 'Renew your keys.',
+    lead: (s) => `${s.cards[0]} signs. About ${touches(s.touches)}. ${EACH}`,
+    next: (s) => (s.about ? `Then your certificate root is valid until ${about(s)}.` : 'Then your certificate root gets new dates.'),
+    go: () => 'Begin',
+    done: (s) => (s.about ? `Your certificate root is valid until ${about(s)}.` : 'Your certificate root has new dates.'),
   },
   'sign-below': {
     title: (s) => `${s.title}.`,

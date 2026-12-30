@@ -32,6 +32,9 @@ type Leader struct {
 	known map[string]bool
 }
 
+// errOtherSteps says that the answer of the person gave the goal other steps.
+var errOtherSteps = errors.New("app: the goal has other steps now")
+
 // wipe clears every secret.
 func (l *Leader) wipe() {
 	clear(l.pass)
@@ -48,14 +51,16 @@ func (l *Leader) lead(ctx context.Context) error {
 	out := l.s.job.Outline(f)
 	first := min(out.first(f), len(out.Steps)-1)
 	l.s.update(func() { l.s.goal = out.view(l.s.kind.ID(), first) })
-	if err := l.open(ctx, f); err != nil {
-		return err
+	if !out.Later {
+		if err := l.open(ctx, f); err != nil {
+			return err
+		}
 	}
 	for i := first; i < len(out.Steps); i++ {
 		l.s.update(func() {
 			l.s.goal.At, l.s.goal.Now = i, Now{Phase: PhaseWork} // until the step says what it wants
 		})
-		if err := out.Steps[i].Do(ctx, l); errors.Is(err, errNoEarlierKey) || errors.Is(err, errNewSteps) {
+		if err := out.Steps[i].Do(ctx, l); errors.Is(err, errNoEarlierKey) || errors.Is(err, errOtherSteps) {
 			return l.lead(ctx) // the job has other steps now
 		} else if err != nil {
 			return err

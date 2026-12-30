@@ -84,12 +84,8 @@ var digitRow = regexp.MustCompile(`[0-9]{6}`)
 // answerPause is how long the page shows that the answer is saved before the next step.
 var answerPause = 1500 * time.Millisecond
 
-var (
-	// errEnded ends a goal that signed nothing, after the person said so or read why.
-	errEnded = errors.New("app: the goal ends without a signature")
-	// errNewSteps says that an answer of the person changed the steps of the goal.
-	errNewSteps = errors.New("app: the goal has other steps now")
-)
+// errEnded ends a goal that signed nothing, after the person said so or read why.
+var errEnded = errors.New("app: the goal ends without a signature")
 
 // SignPlan is the plan of the goal before the start (ui/src/app/engine/changes.ts, "ChangesPreview").
 type SignPlan struct {
@@ -189,13 +185,6 @@ type SignRefused struct {
 type SignAnswer struct {
 	Files   []string `json:"files"`
 	SavedIn string   `json:"savedIn"`
-}
-
-// CardBackStep puts the card that signed back in its place.
-type CardBackStep struct {
-	Base
-	Card      string `json:"card"`
-	ApartFrom string `json:"apartFrom,omitempty"`
 }
 
 // ID implements [Goal].
@@ -308,7 +297,7 @@ func (j *signJob) Preview(f *Facts) (any, error) {
 		p.Why = renewalNotBuilt
 		return p, nil
 	}
-	j.dir, j.cards = root.dir, slices.Clone(root.Root.Cards)
+	j.dir, j.cards = root.Dir, slices.Clone(root.Root.Cards)
 
 	if len(j.cards) != 2 {
 		p.Why = "This window signs with a root on two cards only."
@@ -511,13 +500,13 @@ func (j *signJob) sayProgram(ctx context.Context, l *Leader) error {
 		return window.ErrNotNow
 	}
 	j.program = a.id
-	return errNewSteps
+	return errOtherSteps
 }
 
 // otherProgram forgets the program and what came with it.
 func (j *signJob) otherProgram() error {
 	j.program, j.got, j.chosen, j.refused, j.steps = "", false, nil, "", nil
-	return errNewSteps
+	return errOtherSteps
 }
 
 func (j *signJob) get(ctx context.Context, l *Leader) error {
@@ -611,7 +600,7 @@ func (j *signJob) open(ctx context.Context, l *Leader) error {
 			return errEnded
 		case actSignRequestYes:
 			j.req, j.chosen, j.stem = j.chosen, nil, ""
-			return errNewSteps
+			return errOtherSteps
 		}
 		// a dropped file gives a name and no place, so the person chooses it
 		c, err := l.choose(ctx, chooseRequest, 0, now, "")
@@ -1167,11 +1156,11 @@ func (j *signJob) install(ctx context.Context, l *Leader) error {
 
 // putBack ends the goal. A card that is not put back now stays on the list of what is left to do.
 func (j *signJob) putBack(ctx context.Context, l *Leader, step *CardBackStep) error {
-	a, err := l.Form(ctx, Now{Phase: PhaseForm}, actCardIsBack)
+	a, err := l.Form(ctx, Now{Phase: PhaseForm}, actCardBack)
 	if err != nil {
 		return err
 	}
-	if !a.placed {
+	if !a.yes {
 		l.left = append(l.left, Left{Kind: leftCardPlace, Card: step.Card, ApartFrom: step.ApartFrom})
 	}
 	return nil
