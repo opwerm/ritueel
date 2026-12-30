@@ -105,11 +105,6 @@ func AnswerPaths(stem string) []string {
 	return []string{base + answerCertificateSuffix, base + answerResultSuffix}
 }
 
-// certificateSerial reports whether s is the serial of a certificate: 1 to 40 lower-case hexadecimal digits, no zero first.
-func certificateSerial(s string) bool {
-	return s != "" && len(s) <= 40 && s[0] != '0' && strings.Trim(s, "0123456789abcdef") == ""
-}
-
 // signedDelegation splits the changes of a ceremony that signs an intermediate: first the one change sign-intermediate, then
 // the renewal of the key that signs.
 func signedDelegation(changes []any) (name string, renewed []any, ok bool) {

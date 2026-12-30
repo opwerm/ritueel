@@ -789,8 +789,10 @@ func recoveryPoint(spki []byte) (*ecdh.PublicKey, error) {
 }
 
 // outsideData is the file of the name that stays outside the bundle, or nil.
-func (s *companyRun) outsideData(name string) []byte {
-	for _, f := range s.made.Outside {
+func (s *companyRun) outsideData(name string) []byte { return s.made.outsideData(name) }
+
+func (m *CompanyMade) outsideData(name string) []byte {
+	for _, f := range m.Outside {
 		if f.Path == name {
 			return f.Data
 		}
@@ -855,8 +857,19 @@ func packetDigests(keyring []byte) (out []string) {
 // checkDigests holds the signatures that stand in the files to the digests of the journal: each self-signature of a primary, each root
 // certificate, each removal authorisation and the root list.
 func (s *companyRun) checkDigests(bundle []CompanyFile) error {
+	labels := companyLabels(s.birth)
+	pins := map[string]string{}
+	for _, l := range labels {
+		pins[l] = s.key(l, port.PurposeX509Root).Pin
+	}
+	return checkMadeDigests(s.made, bundle, labels[:], s.birth.CertificateOnly, pins, s.signed)
+}
+
+// checkMadeDigests is [companyRun.checkDigests] for the keys of the labels, whose last one signed the list. pins are the pins of their X.509 keys and
+// signed the digests of the journal, by label, kind and reason.
+func checkMadeDigests(made *CompanyMade, bundle []CompanyFile, labels []string, certificateOnly bool, pins map[string]string, signed map[[3]string]string) error {
 	file := func(name string) []byte {
-		at := slices.IndexFunc(bundle, func(f CompanyFile) bool { return f.Path == s.made.SetDir+"/"+name })
+		at := slices.IndexFunc(bundle, func(f CompanyFile) bool { return f.Path == made.SetDir+"/"+name })
 		if at < 0 {
 			return nil
 		}
@@ -875,22 +888,21 @@ func (s *companyRun) checkDigests(bundle []CompanyFile) error {
 		certs[digestHex(cert.RawSubjectPublicKeyInfo)] = cert.Signature
 	}
 	packets := packetDigests(file(trustset.KeyringFile))
-	for _, k := range s.birth.Keys {
-		if !s.birth.CertificateOnly && !slices.Contains(packets, s.signed[[3]string{k.Label, kindPrimarySelf, ""}]) {
-			return ownf("the self-signature of the primary of %s is not the one that the journal names", jsonset.EscapeExact(k.Label))
+	for _, l := range labels {
+		if !certificateOnly && !slices.Contains(packets, signed[[3]string{l, kindPrimarySelf, ""}]) {
+			return ownf("the self-signature of the primary of %s is not the one that the journal names", jsonset.EscapeExact(l))
 		}
-		x := s.key(k.Label, port.PurposeX509Root)
-		if sig := certs[x.Pin]; sig == nil || digestHex(sig) != s.signed[[3]string{k.Label, kindRootCertificate, ""}] {
-			return ownf("the certificate of %s is not the one that the journal names", jsonset.EscapeExact(k.Label))
+		if sig := certs[pins[l]]; sig == nil || digestHex(sig) != signed[[3]string{l, kindRootCertificate, ""}] {
+			return ownf("the certificate of %s is not the one that the journal names", jsonset.EscapeExact(l))
 		}
-		text := string(s.outsideData(x.Pin + ".removal.jws"))
+		text := string(made.outsideData(pins[l] + ".removal.jws"))
 		sig, err := base64.RawURLEncoding.DecodeString(text[strings.LastIndexByte(text, '.')+1:])
-		if err != nil || digestHex(sig) != s.signed[[3]string{k.Label, kindRootRemoval, ""}] {
-			return ownf("the removal authorisation of %s is not the one that the journal names", jsonset.EscapeExact(k.Label))
+		if err != nil || digestHex(sig) != signed[[3]string{l, kindRootRemoval, ""}] {
+			return ownf("the removal authorisation of %s is not the one that the journal names", jsonset.EscapeExact(l))
 		}
 	}
 	list, err := jws.ParseGeneral(file(trustset.RootListJWSFile), rootlist.ListTyp)
-	if err != nil || len(list.Signatures) != 1 || digestHex(list.Signatures[0].Sig) != s.signed[[3]string{s.birth.Keys[1].Label, kindRootList, ""}] {
+	if err != nil || len(list.Signatures) != 1 || digestHex(list.Signatures[0].Sig) != signed[[3]string{labels[len(labels)-1], kindRootList, ""}] {
 		return ownf("the root list is not signed as the journal says")
 	}
 	return nil

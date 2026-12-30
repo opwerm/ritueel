@@ -388,6 +388,14 @@ func (c checker) companyPlan(data []byte, p *Plan) error {
 // zero, other than 0.
 func companySerial(s string) bool { return s != "" && s != "0" && wanted.SerialKey(s) == s }
 
+// whyCertificateSerial is the fault of a certificate_serial.
+const whyCertificateSerial = "is not a serial of 1 to 40 lower-case hexadecimal digits without leading zeros"
+
+// certificateSerial reports whether s is the serial of a certificate as a plan writes it: 1 to 40 lower-case hexadecimal digits, no zero first.
+func certificateSerial(s string) bool {
+	return s != "" && len(s) <= 40 && s[0] != '0' && strings.Trim(s, "0123456789abcdef") == ""
+}
+
 // companyKey checks what a plan says of one label. certificateOnly is that of the plan.
 func (c checker) companyKey(k CompanyKeyPlan, certificateOnly bool) error {
 	const at = "company_birth.keys."
@@ -406,8 +414,8 @@ func (c checker) companyKey(k CompanyKeyPlan, certificateOnly bool) error {
 	switch {
 	case k.Slots != SlotsOfCompanyKey(k.Row, certificateOnly, k.Slots.BackupRecovery != ""):
 		return formatError(c.what, at+"slots", "are not the slots of the row for these purposes")
-	case k.CertificateSerial == "" || len(k.CertificateSerial) > 40 || k.CertificateSerial[0] == '0' || strings.Trim(k.CertificateSerial, "0123456789abcdef") != "":
-		return formatError(c.what, at+"certificate_serial", "is not a serial of 1 to 40 lower-case hexadecimal digits without leading zeros")
+	case !certificateSerial(k.CertificateSerial):
+		return formatError(c.what, at+"certificate_serial", whyCertificateSerial)
 	case k.CertificateName == "":
 		return c.missing(at + "certificate_name")
 	case k.UserID == "" && !certificateOnly:
@@ -500,7 +508,7 @@ func (c checker) companyRecord(data []byte, r *Record) error {
 		}
 	}
 	if !holdsChange(r.Applied, ChangeMakeCompanyKey) {
-		if r.CertificateOnly && !r.RevokesCompanyKey() {
+		if r.CertificateOnly && !r.RevokesCompanyKey() && !holdsChange(r.Applied, ChangeMakeCloudKey) {
 			return formatError(c.what, certificateOnlyMember, "is only in the record of a company's birth and of a revoked key of its root")
 		}
 		if r.CertificateOnly { // companyRevokeRecord refused a value, and an empty one is not taken for a member that is absent
@@ -555,7 +563,10 @@ func (c checker) companyRecord(data []byte, r *Record) error {
 
 // companySetListed reports whether the files under trust/ that the record lists are those of one trust set of a
 // company, in a folder of the number that the record says.
-func companySetListed(r *Record) bool {
+func companySetListed(r *Record) bool { return listsSet(r, CompanySetFiles(r.CertificateOnly)) }
+
+// listsSet is [companySetListed] for a trust set of the files with these names.
+func listsSet(r *Record, names []string) bool {
 	var listed []string
 	for _, a := range r.Artifacts {
 		if strings.HasPrefix(a.Path, "trust/") {
@@ -566,20 +577,26 @@ func companySetListed(r *Record) bool {
 		return false
 	}
 	slices.Sort(listed)
+	names = slices.Sorted(slices.Values(names))
 	dir := path.Dir(listed[0])
 	n, ok := setNumber(dir)
-	return ok && n == r.TrustSequence && slices.EqualFunc(listed, CompanySetFiles(r.CertificateOnly), func(at, name string) bool { return at == dir+"/"+name })
+	return ok && n == r.TrustSequence && slices.EqualFunc(listed, names, func(at, name string) bool { return at == dir+"/"+name })
 }
 
 // companyRevoked reports whether the record holds, for each label, both revocations and the removal authorisation, and
 // nothing else: for a certificate root the removal authorisation alone. The reader of the list refused a label and a reason
 // that stand twice.
 func companyRevoked(r *Record) bool {
+	labels, _ := CompanyKeyLabels(r.Applied)
+	return revokedOnce(r, labels)
+}
+
+// revokedOnce is [companyRevoked] for the labels of a birth of either store.
+func revokedOnce(r *Record, labels []string) bool {
 	list, reasons := r.Revocations, []string{KindRootRemoval}
 	if !r.CertificateOnly {
 		reasons = append(reasons, companyReasons...)
 	}
-	labels, _ := CompanyKeyLabels(r.Applied)
 	for _, label := range labels {
 		for _, reason := range reasons {
 			if !slices.ContainsFunc(list, func(e RevocationEntry) bool { return e.Label == label && e.Reason == reason }) {

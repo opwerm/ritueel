@@ -60,12 +60,17 @@ func TestLists(t *testing.T) {
 		"person-key-in-a-file": {Goal: guide.GoalMakeGPG, Place: guide.PlaceFile, OldKey: true, DailyCards: 1},
 		// docs/guides/company-root-on-two-cards.md
 		"company-two-cards": {Goal: guide.GoalMakeRoot, Place: cards},
+		// docs/reference/kms-root.md
+		"company-cloud":         {Goal: guide.GoalMakeRoot, Place: guide.PlaceCloud},
+		"renewal-company-cloud": {Goal: guide.GoalRenew, Key: root, Place: guide.PlaceCloud},
 		// the part of both guides about a year later
-		"renewal-person":  {Goal: guide.GoalRenew, Key: gpg, Place: cards},
-		"renewal-company": {Goal: guide.GoalRenew, Key: root, Place: cards},
-		"intermediate":    {Goal: guide.GoalSignIntermediate, Place: cards, Request: guide.RequestSluis},
+		"renewal-person":     {Goal: guide.GoalRenew, Key: gpg, Place: cards},
+		"renewal-company":    {Goal: guide.GoalRenew, Key: root, Place: cards},
+		"intermediate":       {Goal: guide.GoalSignIntermediate, Place: cards, Request: guide.RequestSluis},
+		"intermediate-cloud": {Goal: guide.GoalSignIntermediate, Place: guide.PlaceCloud, Request: guide.RequestSluis},
 		// docs/reference/hand-off-contract.md, "Plain requests"
-		"intermediate-plain": {Goal: guide.GoalSignIntermediate, Place: cards, Request: guide.RequestOpenBao},
+		"intermediate-plain":       {Goal: guide.GoalSignIntermediate, Place: cards, Request: guide.RequestOpenBao},
+		"intermediate-plain-cloud": {Goal: guide.GoalSignIntermediate, Place: guide.PlaceCloud, Request: guide.RequestOpenBao},
 		// docs/guides/main-keys-on-cards.md, "A day card is lost"
 		"lost-daily-card": {Goal: guide.GoalLostCard, Key: gpg, Place: cards, DailyCards: 2, Lost: "day-a"},
 		// docs/guides/lost-root-card.md, and "Make a new standby" of the guide of the main keys
@@ -164,10 +169,12 @@ func TestNotBuilt(t *testing.T) {
 		"a first key in a file, no old one":    {Goal: guide.GoalMakeGPG, Place: file},
 		"a practice in a file, no old key":     {Goal: guide.GoalPractise, Key: gpg, Place: file},
 		"a GPG key in the cloud":               {Goal: guide.GoalMakeGPG, Place: cloud, OldKey: true},
-		"a root in the cloud":                  {Goal: guide.GoalMakeRoot, Place: cloud},
+		"a practice of a root in the cloud":    {Goal: guide.GoalPractise, Key: root, Place: cloud},
+		"a renewal of a GPG key in the cloud":  {Goal: guide.GoalRenew, Key: gpg, Place: cloud},
 		"a real root in a locked file":         {Goal: guide.GoalMakeRoot, Place: file},
 		"a key for software":                   {Goal: guide.GoalMakeSoftware, Place: cards},
-		"an intermediate, root in the cloud":   {Goal: guide.GoalSignIntermediate, Place: cloud, Request: guide.RequestSluis},
+		"an intermediate, the root in a file":  {Goal: guide.GoalSignIntermediate, Place: file, Request: guide.RequestSluis},
+		"a plain request, the root in a file":  {Goal: guide.GoalSignIntermediate, Place: file, Request: guide.RequestOpenBao},
 		"a day-to-day card, cloud":             {Goal: guide.GoalAddCard, Place: cloud},
 		"a renewal with a key in a file":       {Goal: guide.GoalRenew, Key: gpg, Place: file},
 		"a renewal of test root files":         {Goal: guide.GoalRenew, Key: root, Place: file, Test: true},
@@ -326,8 +333,10 @@ func sound(a guide.Answers, steps []guide.Step) error {
 			return fmt.Errorf("%s is a step of the person and says something of the engine", s.ID)
 		case !you && s.Command == "":
 			return fmt.Errorf("%s is a step of the engine with no command", s.ID)
-		case a.Place == guide.PlaceCloud:
+		case a.Place == guide.PlaceCloud && a.Goal != guide.GoalMakeRoot && a.Goal != guide.GoalSignIntermediate && (a.Goal != guide.GoalRenew || a.Key != guide.KeyRoot):
 			return fmt.Errorf("%s stands in a list with a key in the cloud, which is not built", s.ID)
+		case a.Place == guide.PlaceCloud && len(s.Cards) > 0:
+			return fmt.Errorf("%s needs a card for a key in the cloud", s.ID)
 		}
 		for i, c := range s.Cards {
 			if slices.ContainsFunc(s.Cards[:i], func(o guide.CardNeed) bool { return o.Name == c.Name }) {

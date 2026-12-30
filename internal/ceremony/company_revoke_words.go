@@ -29,12 +29,13 @@ type CompanyRevokedKey struct {
 	Ceremony, SetDir, Signer string
 }
 
-// active are the keys of the birth that no later record revoked, by label.
+// active are the keys of the birth, on cards or in the cloud key service, that no later record revoked, by label.
 func (p companyPast) active() []files.CompanyKeyPlan {
-	if p.made == nil {
+	made := p.root()
+	if made == nil {
 		return nil
 	}
-	out := slices.DeleteFunc(slices.Clone(p.made.Keys), func(k files.CompanyKeyPlan) bool {
+	out := slices.DeleteFunc(slices.Clone(made.Keys), func(k files.CompanyKeyPlan) bool {
 		return slices.ContainsFunc(p.revoked, func(r CompanyRevokedKey) bool { return r.Label == k.Label })
 	})
 	slices.SortFunc(out, func(a, b files.CompanyKeyPlan) int { return strings.Compare(a.Label, b.Label) })
@@ -96,9 +97,10 @@ func (p *companyRevocation) describe(out *Console, reason openpgp.Reason) {
 	}
 }
 
-// noRootLeft says what a person does by hand when no root key of the company can sign: both root cards are lost. A
-// certificate root has no revocation file and no keyring.
-func noRootLeft(out *Console, certificateOnly bool) {
+// noRootLeft says what a person does by hand when no root key of the company can sign: both root cards are lost, or the
+// one key of a root in the cloud key service is no longer to be trusted. A certificate root has no revocation file and no
+// keyring.
+func noRootLeft(out *Console, certificateOnly, cloud bool) {
 	steps := []string{
 		"publish the compromised revocation file of each lost key, from its stored copy, where the OpenPGP keys are published",
 		"tell every host and every user, over another way that they trust, to take out the CA bundle, the root list, the pins and the keyring of this company",
@@ -110,7 +112,11 @@ func noRootLeft(out *Console, certificateOnly bool) {
 		"make a new root in a new bundle, and give out its pins and its files as at the first time",
 		"have everything that this root certified certified again by the new root",
 		"keep this bundle and the stored files: they say what was trusted, and when")
-	out.Err("with no root card left, no root list can take a key off the hosts. What is left to do, by hand:")
+	why := "with no root card left"
+	if cloud {
+		why = "this root has one key, in AWS KMS, and with no other root key"
+	}
+	out.Err("%s, no root list can take a key off the hosts. What is left to do, by hand:", why)
 	for i, l := range steps {
 		out.Err("  %d. %s", i+1, l)
 	}

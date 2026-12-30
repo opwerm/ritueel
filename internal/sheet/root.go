@@ -17,10 +17,10 @@ import (
 )
 
 // company adds the sheets of a company's root that ritueel made on two root cards, and reports whether the bundle is
-// one. It reads the state as status does.
+// one. It reads the state as status does. A root in the cloud key service has no card: its sheet is that of [reader.root].
 func (r *reader) company(st *history.State) bool {
 	c, err := ceremony.ReadCompanyState(r.fsys, st, r.now)
-	if err != nil || !c.Made {
+	if err != nil || !c.Made || c.Cloud {
 		return false
 	}
 	var names []string

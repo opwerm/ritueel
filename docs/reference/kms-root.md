@@ -5,7 +5,7 @@ sidebar:
   order: 10
 ---
 
-*Not usable yet: no command makes, adopts or uses a cloud key. Built and tested against a stand-in for the service, and not on a real account: the settings, the key policy, the checks, and the making of the keys with its journal. This is the page that [record 0004](../decisions/0004-the-cloud-root.md) leaves for the details of the `aws-kms` store; the code is [issue #12](https://github.com/truvity/ritueel/issues/12), in M4. The custody model is in that record: an account the holder chooses, with one key for each kind of root the bundle uses, and a multi-Region replica that is never counted as a second key.*
+*Partly built, and never run against the real AWS KMS: every test uses a made-up service. Do not trust it with a root that you need yet. Built for a company's root: `apply` makes the keys and the root, renews it each year, and signs [an intermediate](/reference/ceremony-record/#an-intermediate) with the CRL of the root; `check history`, `status` and `close` know it. Not built: [the adoption of a key that exists](#adopting-an-existing-key), the key `ssh-break-glass`, the restore drill, and a template of `ritueel new`. This is the page that [record 0004](../decisions/0004-the-cloud-root.md) leaves for the details of the `aws-kms` store; the code is [issue #12](https://github.com/truvity/ritueel/issues/12), in M4. The custody model is in that record: an account the holder chooses, with one key for each kind of root the bundle uses, and a multi-Region replica that is never counted as a second key.*
 
 A KMS key has no attestation. The evidence that it is the root it should be is the key itself and its policy, read from the service every time; its audit trail is the holder's to watch ([principle 4](/principles/)). This page says what ritueel creates or adopts, what it reads, and what makes it refuse.
 
@@ -49,11 +49,25 @@ aws_kms:
 
 The four are different roles. A role name is unique in its account whatever its path and its letter case, so two roles that differ only there are one.
 
-Credentials come from the caller's standard chain ([record 0004](../decisions/0004-the-cloud-root.md)). ritueel assumes the admin role to create and read, and the ceremony role to sign. ritueel does not sign the person in and holds no credential: the chain hands it a session of the ceremony role, and ritueel checks only that the session is the ceremony role's (check 9). The `aws_kms` block is added to the schema of [the bundle](/reference/bundle/#ritueelyaml) with the store; it is additive, so `version` stays `1`.
+A company's root in AWS KMS also needs its entry in `root_keys`: one entry, with a label and the store, and no card.
+
+```yaml
+root_keys:
+  - {label: A, store: aws-kms}
+```
+
+Credentials come from the caller's standard chain ([record 0004](../decisions/0004-the-cloud-root.md)). ritueel works in a session of the admin role to create and read, and in one of the ceremony role to sign. It takes no role itself and does not sign the person in: your AWS profiles give it the two sessions.
+
+| Flag of `apply` | The session |
+|---|---|
+| `--admin-profile NAME` | The AWS profile of the admin role. Needed for the birth, and refused in every other ceremony. |
+| `--ceremony-profile NAME` | The AWS profile of the ceremony role. Without it, the standard chain gives the session. |
+
+ritueel keeps, prints and stores no credential. It checks that each session is of the role that it should be, in `account` (check 9 for the ceremony role). It refuses a setting that sends the calls to another address than that of AWS (`kms-address`): the variables `AWS_ENDPOINT_URL`, `AWS_ENDPOINT_URL_KMS` and `AWS_ENDPOINT_URL_STS`, and `endpoint_url` in the profile. It does not see a proxy or a false certificate authority on the computer, and it does not check the address of the sign-in service of AWS. The `aws_kms` block is added to the schema of [the bundle](/reference/bundle/#ritueelyaml) with the store; it is additive, so `version` stays `1`.
 
 ## What ritueel creates
 
-At the first `apply`, and at an `apply` that adds a root key in `aws-kms`, for each key, one for each kind of root the bundle uses (`x509-root`, `openpgp-primary`, `ssh-break-glass`), under the admin role:
+At the first `apply`, and at an `apply` that adds a root key in `aws-kms`, for each key, one for each kind of root the bundle uses (`x509-root`, `openpgp-primary`, `ssh-break-glass`), under the admin role. Built is the first `apply` of a company's root, with `x509-root` and `openpgp-primary`, or `x509-root` alone for a [certificate root](/reference/ceremony-record/#a-certificate-root):
 
 | Property | Value |
 |---|---|
@@ -85,14 +99,14 @@ The birth journal gets [four lines for each key](/reference/ceremony-record/#the
 Four details on this page are proposed: that the identity of an adopted key is its ARN and not its alias; that ritueel never edits the policy of an adopted key; that the break-glass principal can never `kms:Sign`; and the check `kms-policy-replica` (3b) with its reason code.
 :::
 
-A cloud root may be a key that already exists in the service ([record 0004](../decisions/0004-the-cloud-root.md)). The holder's own infrastructure code may own the key, its alias and its policy. ritueel then does not create the key. At the first `apply`, and at an `apply` that adds a root key, it:
+*Not built, and no agreed use of ritueel needs it. This section is the design, and how the holder would name the key is not in it.* A cloud root may be a key that already exists in the service ([record 0004](../decisions/0004-the-cloud-root.md)). The holder's own infrastructure code may own the key, its alias and its policy. ritueel then does not create the key. At the first `apply`, and at an `apply` that adds a root key, it:
 
 1. reads the public key from the service;
 2. reads the key policy and runs [the checks](/reference/kms-root/#the-checks) on it, the same checks as for a key it created;
 3. fixes the OpenPGP creation time and records it in the bundle and in the certificate;
 4. writes the certificate.
 
-The identity of the key is its ARN, not its alias. ritueel reads the policy at every ceremony and never edits an adopted key's policy. An adopted key must be one born in the service: key material imported from outside is refused, as it is for a created key. A key that fails a check is refused with the check's reason code. How the holder names the key to adopt is fixed with the store ([issue #12](https://github.com/truvity/ritueel/issues/12)). The file `root.json` of the key says it was adopted ([`adopted`](/reference/bundle/#rootjson)).
+The identity of the key is its ARN, not its alias. ritueel reads the policy at every ceremony and never edits an adopted key's policy. An adopted key must be one born in the service: key material imported from outside is refused, as it is for a created key. A key that fails a check is refused with the check's reason code. The file `root.json` of the key says it was adopted ([`adopted`](/reference/bundle/#rootjson)).
 
 ## The key policy
 
@@ -113,7 +127,7 @@ The reference key policy: the same text for every key, with the role ARNs and th
 
 ## The checks
 
-Made at the first `apply` after the keys exist, and again, reading from the service, at every ceremony that signs with the root and at the restore drill ([issue #68](https://github.com/truvity/ritueel/issues/68)). A check that cannot run is `not-run`, and the ceremony stops. When the service denied a read, the outcome is `not-checked-access-denied`, and the ceremony stops too: a check that could not look has found nothing good. The message then says that the key policy or the role's own policy does not allow the read. Exit code 3 for each, except `kms-session`, which is 4: the key store's side refuses the session ([exit codes](/reference/cli/#exit-codes)).
+Made at the first `apply` after the keys exist, and again, reading from the service, at every ceremony that signs with the root and at the restore drill ([issue #68](https://github.com/truvity/ritueel/issues/68)). A check that cannot run is `not-run`, and the ceremony stops. When the service denied a read, the outcome is `not-checked-access-denied`, and the ceremony stops too: a check that could not look has found nothing good. The message then says that the key policy or the role's own policy does not allow the read. Exit code 3 for each, except `kms-session` and `kms-address`, which are 4: the key store's side refuses ([exit codes](/reference/cli/#exit-codes)). After the attempt is written, a check that refuses stops the ceremony, and the exit code is 1.
 
 | # | Check | Code |
 |---|---|---|
@@ -141,19 +155,18 @@ Written at the first `apply` under `roots/<label>/attestation/`, one set for eac
 | `<purpose>.key.json` | One canonical JSON object ([the common rules](/reference/ceremony-record/#common-rules)): `key_arn`, `spec`, `usage`, `origin`, `multi_region`, `state`, `replica_arn`, the tags, `public_key_sha256` and `policy_sha256`. |
 | `result.json` | The checks that ran and their results, the `role_session` (the assumed-role ARN and session name, never a credential), and `checked_at`. |
 
-A ceremony that signs writes a new `result.json` into its ceremony record, not over the old file.
+A later ceremony does not change these files. What it read is in its ceremony record, in the member [`cloud_root`](/reference/ceremony-record/#the-renewal-of-a-cloud-root): the session, the keys and the digests of their policies.
 
 ## Failure
 
 - **A key made and not recorded.** The birth journal ([record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md)) lists every ARN as it is created. `close` prints each key and its replica, and asks the holder to schedule their deletion with the deletion principal, the replica first, with a waiting period of 30 days. It does not delete them.
 - **A key whose name never came back.** The run can stop between the request and the answer. The journal then says that a key was asked for. `close` prints the account, the Region and the tags that the key has, so that the holder can look for it. It does not ask the service itself.
 - **A replica that failed.** The root is not complete: the first `apply` stops before it signs anything, and `status` shows the attempt as critical until a person runs `close`.
-- **A deleted or disabled key** shows as check 1 at the next ceremony or drill. For a root key, that is a loss: answer it with `revoke`, then add a new key to the wanted root file and run `apply`.
+- **A deleted or disabled key** shows as check 1 at the next ceremony or drill. For a root key, that is a loss. The root has one key, so no root list can take it off the hosts: [`revoke`](/reference/cli/#revoke-for-a-companys-root-key) refuses (`last-root`) and says what is left to do by hand.
 
 ## Follow-ups
 
-- The `aws-kms` store, the block, the policy, the checks and their tests against a test account ([issue #12](https://github.com/truvity/ritueel/issues/12)).
-- The adoption path, the checks, and the replica and primary-Region refusal in the reference policy, with tests against a test account ([issue #12](https://github.com/truvity/ritueel/issues/12)).
+- A run of the birth, the renewal, an intermediate and the checks against a test account of the real service ([issue #12](https://github.com/truvity/ritueel/issues/12)).
 
 ## Standards
 

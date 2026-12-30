@@ -151,6 +151,9 @@ type PlanOut struct {
 	// has Births and Touches too (see [MakeCompanyPlan]). Both are empty for every other plan.
 	CompanyBirth      *files.CompanyBirthPlan
 	CompanySignatures []CompanyPlanSignature
+	// CloudBirth is the member cloud_birth of the plan of a company's root in the cloud key service; nil for every other plan. Such a plan has Births
+	// and CompanySignatures too, and no touches (see [MakeCloudRootPlan]).
+	CloudBirth *files.CloudBirthPlan
 	// CompanyRenewal is the signatures of the plan of the renewal of a company's root, whose member renewal names the card; Touches is their
 	// number. Empty for every other plan (see [MakeCompanyRenewalPlan]).
 	CompanyRenewal []CompanyRenewalSignature
@@ -313,8 +316,8 @@ func ReadPlanOut(b []byte) (*PlanOut, error) {
 	var again []byte
 	switch {
 	case fp.CloudBirth != nil:
-		// The one gate of a cloud root: no saved plan of it is read, so none is run.
-		return nil, errCloudNotBuilt
+		// The member cloud_birth is the plan of the birth of a company's root in the cloud key service.
+		out, again, err = readCloudDoc(own)
 	case fp.Renewal != nil && fp.Renewal.CertificateSerial != "":
 		// A renewal whose plan names the serial of a new certificate is the renewal of a company's root.
 		out, again, err = readCompanyRenewalDoc(own)

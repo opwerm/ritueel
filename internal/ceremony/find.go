@@ -468,7 +468,7 @@ func refuseWhileOpenBundle(fsys fsx.FS, st *history.State) error {
 		f, err := readCloseFacts(fsys, name)
 		switch {
 		case err != nil:
-		case f.plan.CompanyBirth != nil:
+		case f.plan.CompanyBirth != nil || f.plan.CloudBirth != nil:
 			company++
 		case f.plan.MainKeyBirth == nil && !f.change && f.plan.TrustSequence != nil:
 			first++

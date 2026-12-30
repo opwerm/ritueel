@@ -44,7 +44,8 @@ func (p *PlanOut) SignsIntermediate() bool {
 
 // MakeCompanyIntermediatePlan builds the plan of a ceremony that signs an intermediate from a Found that [Find] made with one.
 // It holds the request to all the checks of the hand-off contract, with the verifiers of in, reads the clock once, draws the two
-// serials from Env.Rand, opens no card and writes nothing.
+// serials from Env.Rand, opens no card and writes nothing. For a root in the cloud key service it reads the keys as
+// [MakeCompanyRenewalPlan] does.
 func MakeCompanyIntermediatePlan(ctx context.Context, f *Found, in ChangeInputs, env Env) (*PlanOut, error) {
 	if ctx == nil {
 		return nil, errors.New("ceremony: there is no context")
@@ -52,7 +53,7 @@ func MakeCompanyIntermediatePlan(ctx context.Context, f *Found, in ChangeInputs,
 	if !f.SignsIntermediate() || f.State == nil {
 		return nil, errors.New("there is no request for an intermediate, so there is no plan")
 	}
-	return planCompanyRenewal(f, env, func(t time.Time) (*signableIntermediate, error) { return f.company.renewal.judgeAsked(ctx, f, in, t) })
+	return planCompanyRenewal(ctx, f, env, func(t time.Time) (*signableIntermediate, error) { return f.company.renewal.judgeAsked(ctx, f, in, t) })
 }
 
 // judgeAsked holds the request to its checks at the time t, for the roots of the newest trust set.

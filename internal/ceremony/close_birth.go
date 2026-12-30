@@ -73,8 +73,15 @@ type birthFiles interface {
 	SetFile(name string) bool
 }
 
-// standingBirth is [standingFiles] for the plan of a birth of main keys.
+// standingBirth is [standingFiles] for the plan of a birth of main keys, or of a root in the cloud key service.
 func standingBirth(fsys fsx.FS, st *history.State, plan *files.Plan) (*birthLeft, error) {
+	if b := plan.CloudBirth; b != nil {
+		left, err := standingFiles(fsys, st, b, []string{b.Label}, plan.TrustSequence)
+		if err != nil {
+			return nil, err
+		}
+		return left, refuseOutsideFiles(fsys, left.files)
+	}
 	return standingFiles(fsys, st, plan.MainKeyBirth, keyLabels(plan.MainKeyBirth), plan.TrustSequence)
 }
 

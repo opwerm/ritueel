@@ -26,7 +26,11 @@ import (
 
 // companyKey is one key pair of a company's label, as its root.json names it. print is empty for a certificate root,
 // whose root.json says that it is one.
-type companyKey struct{ pin, print string }
+type companyKey struct {
+	pin, print string
+	// inCloud is true for a key in the cloud key service, and false for one on a card.
+	inCloud bool
+}
 
 // The kinds of signature of a company's keys on cards, by the key that makes them.
 var (
@@ -81,18 +85,21 @@ func (ck *checker) judgeCompany(folder string, rec *files.Record) error {
 		return nil
 	}
 	kind := companyCeremonyOfRecord(rec)
-	if kind == nil || !kind.makesKeys {
-		for _, a := range rec.Artifacts {
-			if _, ok := rootJSONLabel(a.Path); !ok {
-				continue
-			}
-			data, err := ck.listedBytes(a)
-			if err != nil {
-				return err
-			}
-			if r, rerr := files.ReadRootJSON(data); rerr == nil && r.CompanyOnCard() {
-				bad("it lists the root.json of a company's key on a card, and applied does not say %s", files.ChangeMakeCompanyKey)
-			}
+	for _, a := range rec.Artifacts {
+		if _, ok := rootJSONLabel(a.Path); !ok {
+			continue
+		}
+		data, err := ck.listedBytes(a)
+		if err != nil {
+			return err
+		}
+		r, rerr := files.ReadRootJSON(data)
+		switch {
+		case rerr != nil || kind != nil && kind.makes != nil && kind.makes(r):
+		case r.CompanyOnCard():
+			bad("it lists the root.json of a company's key on a card, and applied does not say %s", files.ChangeMakeCompanyKey)
+		case r.CompanyInCloud():
+			bad("it lists the root.json of a company's key in the cloud key service, and applied does not say %s", files.ChangeMakeCloudKey)
 		}
 	}
 	if kind == nil {
@@ -156,7 +163,7 @@ func (ck *checker) judgeCompanyBirth(folder string, rec *files.Record) error {
 			bad("%s", err)
 			continue
 		}
-		ck.noteCompanyKey(label, companyKey{r.X509SPKISHA256, r.OpenPGPFingerprint}, bad)
+		ck.noteCompanyKey(label, companyKey{pin: r.X509SPKISHA256, print: r.OpenPGPFingerprint}, bad)
 	}
 	a, b := roots[0], roots[1]
 	if a.StoreRef.Serial == b.StoreRef.Serial {
@@ -582,17 +589,24 @@ func (ck *checker) companyOutside() error {
 		if cp.why != "" {
 			continue
 		}
+		closed := make([]string, 0, len(cp.companyKeys)+1)
 		for _, k := range cp.companyKeys {
-			labels = append(labels, k.Label)
-			data, st, err := ck.rd.read("roots/" + k.Label + "/" + files.RootJSONFile)
+			closed = append(closed, k.Label)
+		}
+		if cp.cloud != nil {
+			closed = append(closed, cp.cloud.Label)
+		}
+		labels = append(labels, closed...)
+		for _, label := range closed {
+			data, st, err := ck.rd.read("roots/" + label + "/" + files.RootJSONFile)
 			if err != nil {
 				return err
 			}
 			if st.kind != standOK {
 				continue
 			}
-			if r, rerr := files.ReadRootJSON(data); rerr == nil && r.CompanyOnCard() && r.Label == k.Label {
-				keys[k.Label] = companyKey{r.X509SPKISHA256, r.OpenPGPFingerprint}
+			if r, rerr := files.ReadRootJSON(data); rerr == nil && (r.CompanyOnCard() || r.CompanyInCloud()) && r.Label == label {
+				keys[label] = companyKey{pin: r.X509SPKISHA256, print: r.OpenPGPFingerprint}
 			}
 		}
 	}

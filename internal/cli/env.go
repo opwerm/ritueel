@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"io"
 	"strings"
 	"time"
@@ -93,6 +94,11 @@ type Env struct {
 	// Only the program itself sets the real one, and a test sets a made-up computer. Nil means that this program cannot
 	// lead a goal: `keys make gpg` then fails before anything is asked.
 	Goals *goalterm.Computer
+	// CloudAdmin and CloudCeremony take the sessions for a company's root in the cloud key service, and CloudPause waits between two tries of a
+	// check. A test sets its own; nil is the caller's own AWS configuration, which refuses a test binary, and the clock.
+	CloudAdmin    CloudAdminConnector
+	CloudCeremony CloudCeremonyConnector
+	CloudPause    func(ctx context.Context, d time.Duration) error
 }
 
 // withDefaults returns the Env with every nil stream replaced, so that the command line

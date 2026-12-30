@@ -621,7 +621,7 @@ func setStands(fsys fsx.FS, st *history.State, f *closeFacts) error {
 	if f.plan.CompanyBirth != nil {
 		return nil // whatever it left is listed by the closing record, or is refused ([standingCompany])
 	}
-	if b := f.plan.MainKeyBirth; b != nil {
+	if f.plan.MainKeyBirth != nil || f.plan.CloudBirth != nil {
 		var err error
 		f.left, err = standingBirth(fsys, st, f.plan)
 		return err

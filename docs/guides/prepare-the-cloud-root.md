@@ -5,7 +5,7 @@ sidebar:
   order: 0.6
 ---
 
-*Design phase: not built yet. The roles and the checks are specified in [The cloud root in AWS KMS](/reference/kms-root/); the code is [issue #12](https://github.com/truvity/ritueel/issues/12), in M4. ritueel creates the keys and their policy, or adopts a key that already exists ([record 0004](../decisions/0004-the-cloud-root.md)); it does not create the account or the roles ([record 0001](../decisions/0001-what-ritueel-is.md)). Try everything in a test account first.*
+*Partly built, and never run against the real AWS KMS: ritueel was tried with a made-up service only. The roles and the checks are specified in [The cloud root in AWS KMS](/reference/kms-root/). ritueel creates the keys and their policy; it cannot adopt a key that already exists yet ([issue #12](https://github.com/truvity/ritueel/issues/12)). It does not create the account or the roles ([record 0001](../decisions/0001-what-ritueel-is.md)). Try everything in a test account first.*
 
 A cloud root is the recommended path for a team with a cloud account ([which path is yours](/learn/key-stores/#which-path-is-yours)), and this guide is its first step. It is a permission: the key never leaves the service, so the root is as safe as the rules about who may use it. Those rules are yours to set up, once, before ritueel makes or adopts the key. This guide says what to make, in words; use whatever infrastructure tool your organisation already uses, and review the result as you would any change to who can sign for you.
 
@@ -26,11 +26,13 @@ A cloud root is the recommended path for a team with a cloud account ([which pat
    - an alarm on every `Sign` by the roots, to a place you read, so a use you did not make is noticed;
    - an alarm on scheduling a deletion and an alarm on disabling a key, to the same place;
    - the audit trail kept somewhere the account's own roles cannot erase.
-7. **Write the names into `ritueel.yaml`** ([the block](/reference/kms-root/#ritueelyaml)). Run the drill on test keys: `ritueel new DIR` and `ritueel apply` in a test account, then the restore check.
+7. **Write the names into `ritueel.yaml`** ([the block](/reference/kms-root/#ritueelyaml)), with `root_keys` and `aws-kms` in `policy.stores`. No template of `ritueel new` writes them yet. Result: `ritueel apply --plan-only` shows the birth and asks AWS nothing.
+8. **Make two AWS profiles** on your computer, one for a session of the admin role and one for a session of the ceremony role. Result: you can name them to `ritueel apply`.
+9. **Run it with a test root first,** in a test account: `ritueel new --test-root DIR`, the names of step 7, and then `ritueel apply --revocation-dir FOLDER --admin-profile NAME --ceremony-profile NAME`. Result: `ritueel check history` finds nothing wrong, and `ritueel status` shows the root.
 
 ## If the key already exists
 
-If your own infrastructure code already owns a key, with its alias and its policy, ritueel can adopt it instead of creating one ([adopting an existing key](/reference/kms-root/#adopting-an-existing-key)). The key must have been born in the service, and its policy must pass the same checks as one ritueel renders, the refusal of new replicas and of moving the primary Region included. ritueel reads the policy at every ceremony ([record 0004](../decisions/0004-the-cloud-root.md), rule 7). Adopting a key is not yet proven: it waits for a test against a real account. Proposed, not decided: ritueel never edits the policy of an adopted key (a change is yours to make in your code), and the key is known by its ARN, not by its alias.
+If your own infrastructure code already owns a key, with its alias and its policy, ritueel is designed to adopt it instead of creating one ([adopting an existing key](/reference/kms-root/#adopting-an-existing-key)). This is not built yet. The key must have been born in the service, and its policy must pass the same checks as one ritueel renders, the refusal of new replicas and of moving the primary Region included. ritueel reads the policy at every ceremony ([record 0004](../decisions/0004-the-cloud-root.md), rule 7). Proposed, not decided: ritueel never edits the policy of an adopted key (a change is yours to make in your code), and the key is known by its ARN, not by its alias.
 
 ## How you know it worked
 
@@ -43,6 +45,8 @@ If your own infrastructure code already owns a key, with its alias and its polic
 
 - **ritueel says the policy has a principal that can sign that it does not expect** (`extra-sign-principal`). A role or user was added to the key policy. Find out why before anything else: this is the check doing its job.
 - **ritueel says the session is not a session of the ceremony role, or has expired** (`kms-session`, exit code 4). Take a new session of the ceremony role and run the ceremony again.
+- **ritueel says that a setting sends the calls to another address** (`kms-address`, exit code 4). Take the setting away that the message names, and find out who made it.
+- **A run stopped after a key was made.** Run `ritueel close`: it names each key that stands in the account. The deletion principal can then schedule their deletion.
 - **The replica is refused.** The two Regions must differ, and the admin role needs the right to create keys in the second one. Once the key policy is in force, only the break-glass principal may replicate.
 - **ritueel says the policy does not refuse replicas** (the reason code `kms-policy-replica` is proposed). A statement allows `ReplicateKey` or `UpdatePrimaryRegion` to a principal other than the break-glass principal. Remove it in your code.
 

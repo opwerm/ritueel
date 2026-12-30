@@ -83,11 +83,11 @@ function preview(world: World, want: Want): Preview {
     thing: { name: 'root certificate', kind: 'document', role: 'root', colour: colourOf(a) },
     text: `A file. ${cards ? 'It holds the certificates of both root keys. ' : ''}You give it to every machine that must trust your root.`,
   });
-  // On two cards that exist already ritueel can do it today. The words about test keys are those of the documentation.
+  // On two cards that exist already, and in the cloud, ritueel can do it today. The words about how it was tried are those of the documentation.
   const missing = !plan.built
     ? plan.why
-    : pair
-      ? 'This is built, and proven with test keys only.'
+    : pair || !cards
+      ? sign.triedWith(want.place)
       : `A certificate root ${world.gpg ? 'on two new cards' : 'without a GPG key made first'} is not built yet.`;
   const second = keysOf(world).some((key) => key.owner === 'me' && key.way === 'root');
   // A line that ends with a full stop is a sentence. It comes after the things.

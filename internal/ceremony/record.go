@@ -89,6 +89,10 @@ type RecordIn struct {
 	// CardFirmware is the firmware that the root card said it has, for a plan with card_adoption and no other: the plan names the rest of the
 	// member card_adoption of the record.
 	CardFirmware string
+	// CloudRoot is what the ceremony read of the keys in the cloud key service that it signed with. It is required for the
+	// plan of a birth and of a renewal there and is refused for any other. [Folder.Record] holds its names to the journal of births, and its keys to
+	// those of the plan of a renewal.
+	CloudRoot *files.CloudRoot
 }
 
 // Record writes record.json, the last file of the ceremony folder, and returns its bytes (the
@@ -190,6 +194,11 @@ func copyRecordIn(in RecordIn) RecordIn {
 	in.Artifacts = slices.Clone(in.Artifacts)
 	in.Revocations = slices.Clone(in.Revocations)
 	in.Requests = slices.Clone(in.Requests)
+	if in.CloudRoot != nil {
+		c := *in.CloudRoot
+		c.Keys = slices.Clone(c.Keys)
+		in.CloudRoot = &c
+	}
 	return in
 }
 
@@ -387,7 +396,15 @@ func (r *recordReader) build(in RecordIn) (*files.Record, error) {
 	// in is the copy that Record made, so the record takes its pointers as they are.
 	rec.Root = in.Root
 	rec.Confirmation = in.Confirmation
-	rec.CertificateOnly = p.CompanyBirth != nil && p.CompanyBirth.CertificateOnly
+	rec.CertificateOnly = p.CompanyBirth != nil && p.CompanyBirth.CertificateOnly || p.CloudBirth != nil && p.CloudBirth.CertificateOnly
+	inCloud := p.Renewal != nil && p.Renewal.Cloud != nil
+	if (in.CloudRoot != nil) != (p.CloudBirth != nil || inCloud) {
+		return nil, newError(r.op, ErrInvalidInput, nil, "the record says what was read of the keys in the cloud key service exactly when the plan makes them or signs with them")
+	}
+	if inCloud && !slices.Equal(in.CloudRoot.Keys, p.Renewal.Cloud.Keys) {
+		return nil, newError(r.op, ErrInvalidInput, nil, "the keys that were read in the cloud key service are not those of the plan, with the digests that it names")
+	}
+	rec.CloudRoot = in.CloudRoot
 	if p.TrustSequence != nil {
 		rec.TrustSequence = *p.TrustSequence
 	}
@@ -535,7 +552,12 @@ func (r *recordReader) journals(p *files.Plan, rec *files.Record) error {
 	if !ok {
 		return r.mismatch("births.jsonl ends in a half line, holds an empty line, or is longer than %d lines", MaxJournalLines)
 	}
-	if err := r.births(p, lines); err != nil {
+	if p.CloudBirth != nil {
+		err = r.cloudBirths(p.CloudBirth, rec.CloudRoot, lines)
+	} else {
+		err = r.births(p, lines)
+	}
+	if err != nil {
 		return err
 	}
 	rec.BirthsSHA256 = files.Digest(bb)
@@ -713,7 +735,7 @@ func (r *recordReader) signatures(p *files.Plan, lines [][]byte) ([]any, error) 
 		m := maps.Clone(planned)
 		if label, byLabel := files.SignerLabel(planned); byLabel {
 			// The record keeps the label, as the plan has it: the fingerprint is in the journal and in root.json.
-			if p.CompanyBirth != nil && len(l.Key) != companyKeyDigits(l.Kind) {
+			if (p.CompanyBirth != nil || p.CloudBirth != nil) && len(l.Key) != companyKeyDigits(l.Kind) {
 				return nil, r.mismatch("signature %d: the key of the journal is not the pin of the X.509 key or the fingerprint of the OpenPGP key that its kind asks", i+1)
 			}
 			if err := r.labelKey(i+1, label, l.Kind, l.Key); err != nil {
@@ -770,6 +792,21 @@ func companyKeyDigits(kind string) int {
 		return x509Digits
 	}
 	return 40
+}
+
+// cloudBirths holds the journal of births of a root in the cloud key service to its plan, and what the record says of the keys to the journal.
+func (r *recordReader) cloudBirths(b *files.CloudBirthPlan, cloud *files.CloudRoot, lines [][]byte) error {
+	born, err := files.ReadCloudBirths(b, lines)
+	if err != nil {
+		return newError(r.op, ErrDiskMismatch, err, "births.jsonl is not the journal of the birth of the plan")
+	}
+	if !slices.EqualFunc(born, cloud.Keys, func(k files.CloudBorn, in files.CloudRootKey) bool {
+		return k.Purpose == in.Purpose && k.KeyARN == in.KeyARN && k.ReplicaARN == in.ReplicaARN
+	}) {
+		return newError(r.op, ErrInvalidInput, nil, "the keys that the record is given are not those of births.jsonl")
+	}
+	r.pins = map[string]string{b.Label: born[0].PublicKeySHA256}
+	return nil
 }
 
 // companyLines takes out of the journal of a company's birth the lines of the deletes, held to the plan, and after the

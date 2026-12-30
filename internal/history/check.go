@@ -170,6 +170,8 @@ type closedPlan struct {
 	// wrong with the attempt.
 	company     *companyCeremony
 	companyKeys []files.CompanyKeyPlan
+	// cloud is the member cloud_birth, nil when it is not the plan of the birth of a root in the cloud key service.
+	cloud *files.CloudBirthPlan
 	// certificateOnly is the marker of the plan of a ceremony of a certificate root, whose trust set has no keyring.
 	certificateOnly bool
 	// renewal is the member renewal, nil when it is not the plan of a renewal, and renewer the label of its root.
@@ -1439,7 +1441,9 @@ func (ck *checker) readPlanOfClosed(c, attemptDigest string) (closedPlan, error)
 			return closedPlan{company: cp.company, why: why}, nil
 		}
 		cp.companyKeys = cp.company.companyKeysOf(p)
-		cp.certificateOnly = p.CompanyBirth != nil && p.CompanyBirth.CertificateOnly || p.Renewal != nil && p.Renewal.CertificateOnly
+		cp.cloud = p.CloudBirth
+		cp.certificateOnly = p.CompanyBirth != nil && p.CompanyBirth.CertificateOnly || p.Renewal != nil && p.Renewal.CertificateOnly ||
+			p.CloudBirth != nil && p.CloudBirth.CertificateOnly
 	}
 	switch {
 	case p.Renewal != nil && (p.Root == nil || a.Root != p.Root.Label):

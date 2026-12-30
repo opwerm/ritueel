@@ -24,7 +24,29 @@ func cloudBirth() map[string]any {
 		"label": "A", "test": false, "account": cloudAccount, "region": "eu-central-1", "replica_region": "eu-west-1",
 		"admin_role": cloudRole("path/admin"), "ceremony_role": cloudRole("ceremony"), "break_glass_role": cloudRole("glass"),
 		"deletion_role": cloudRole("deletion"), "policy_sha256": dg('8'), "purposes": []any{"x509-root", "openpgp-primary"},
+		"name": "Example", "release_address": "release@example.org", "ends": "2029-12-30T10:00:00Z",
+		"certificate_serial": "ab12", "certificate_name": "Example Root A", "user_id": "Example Release Root A <release@example.org>",
+		"reasons": []any{"compromised", "superseded"}, "writes": []any{"roots/A/root.json"}, "outside_files": []any{"<pin of A>.removal.jws"},
 	}
+}
+
+// cloudCertificateBirth makes a plan that of a certificate root.
+func cloudCertificateBirth(m map[string]any) {
+	b := m["cloud_birth"].(map[string]any)
+	b["certificate_only"], b["purposes"] = true, []any{"x509-root"}
+	for _, gpg := range []string{"release_address", "user_id", "reasons"} {
+		delete(b, gpg)
+	}
+}
+
+// canonicalDoc is the document in the form that ritueel writes.
+func canonicalDoc(t *testing.T, m map[string]any, edit func(map[string]any)) []byte {
+	t.Helper()
+	data, err := canonjson.Canonicalize(encode(t, m, edit))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
 }
 
 func cloudPlan() map[string]any {
@@ -49,10 +71,25 @@ func TestThePlanOfACloudRootIsReadAndWrittenBack(t *testing.T) {
 	if got := p.CloudBirth.KeyPlace(); got != "account "+cloudAccount+", Region eu-central-1" {
 		t.Errorf("the place of a key without a name is %q", got)
 	}
-	for _, only := range []string{"x509-root", "openpgp-primary"} {
-		if _, err := files.ReadPlan(encode(t, cloudPlan(), setIn("cloud_birth", "purposes", []any{only}))); err != nil {
-			t.Errorf("a root with only %s: %v", only, err)
+	for path, want := range map[string]bool{
+		"roots/A/root.json": true, "roots/A/attestation/result.json": true, "roots/A/attestation/x509-root.key.json": true,
+		"roots/A/attestation/openpgp-primary.replica-policy.json": true, "roots/B/root.json": false, "roots/A/attestation/card.pem": false,
+	} {
+		if p.CloudBirth.RootFile(path) != want {
+			t.Errorf("the birth writes %s: %v", path, !want)
 		}
+	}
+	if !p.CloudBirth.SetFile("keyring.gpg") || p.CloudBirth.SetFile("other") {
+		t.Error("the files of the trust set are wrong")
+	}
+	if data, err = canonjson.Canonicalize(encode(t, cloudPlan(), cloudCertificateBirth)); err != nil {
+		t.Fatal(err)
+	}
+	if p, err = files.ReadPlan(data); err != nil {
+		t.Fatalf("a certificate root: %v", err)
+	}
+	if p.CloudBirth.SetFile("keyring.gpg") || p.CloudBirth.RootFile("roots/A/attestation/openpgp-primary.key.json") || p.CloudBirth.RevocationReasons() != nil {
+		t.Error("a certificate root has files of a GPG release key")
 	}
 }
 
@@ -81,9 +118,33 @@ func TestThePlanOfACloudRootRefusesWhatDoesNotFit(t *testing.T) {
 		"no key":                       {in("purposes", []any{}), "cloud_birth.purposes"},
 		"a key twice":                  {in("purposes", []any{"x509-root", "x509-root"}), "cloud_birth.purposes"},
 		"a key that is no root of two": {in("purposes", []any{"backup-recovery"}), "cloud_birth.purposes"},
+		"one key and no mark":          {in("purposes", []any{"x509-root"}), "cloud_birth.purposes"},
+		"a mark and two keys":          {in("certificate_only", true), "cloud_birth.purposes"},
+		"no name":                      {in("name", ""), "cloud_birth.name"},
+		"no address":                   {in("release_address", ""), "cloud_birth.release_address"},
+		"no end":                       {in("ends", ""), "cloud_birth.ends"},
+		"a serial with a zero":         {in("certificate_serial", "0a"), "cloud_birth.certificate_serial"},
+		"no common name":               {in("certificate_name", ""), "cloud_birth.certificate_name"},
+		"no user ID":                   {in("user_id", ""), "cloud_birth.user_id"},
+		"one reason":                   {in("reasons", []any{"compromised"}), "cloud_birth.reasons"},
+		"no list of files":             {in("writes", []any{}), "cloud_birth.writes"},
+		"no list of files apart":       {in("outside_files", []any{}), "cloud_birth.outside_files"},
+		"a mark that says false":       {in("certificate_only", false), "file"},
+		"a certificate root with an address": {func(m map[string]any) {
+			cloudCertificateBirth(m)
+			in("release_address", "release@example.org")(m)
+		}, "cloud_birth.release_address"},
+		"a certificate root with a user ID": {func(m map[string]any) {
+			cloudCertificateBirth(m)
+			in("user_id", "Example")(m)
+		}, "cloud_birth.user_id"},
+		"a certificate root with reasons": {func(m map[string]any) {
+			cloudCertificateBirth(m)
+			in("reasons", []any{"compromised", "superseded"})(m)
+		}, "cloud_birth.reasons"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := files.ReadPlan(encode(t, cloudPlan(), c.edit))
+			_, err := files.ReadPlan(canonicalDoc(t, cloudPlan(), c.edit))
 			wantMember(t, err, c.member)
 		})
 	}

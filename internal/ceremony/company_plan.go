@@ -85,8 +85,14 @@ func companyBirths(b *files.CompanyBirthPlan) []PlanBirth {
 
 // companySignatures are the signatures of [PlanCompanySignatures] as a plan lists them, at the ceremony time t.
 func companySignatures(b *files.CompanyBirthPlan, sequence int64, t time.Time) []CompanyPlanSignature {
+	labels := companyLabels(b)
+	return companySignaturesOf(labels[:], b.CertificateOnly, sequence, t)
+}
+
+// companySignaturesOf are the signatures of a birth of the keys of these labels, as a plan lists them.
+func companySignaturesOf(labels []string, certificateOnly bool, sequence int64, t time.Time) []CompanyPlanSignature {
 	var out []CompanyPlanSignature
-	for _, s := range planCompanySignatures(companyLabels(b), sequence, b.CertificateOnly) {
+	for _, s := range planCompanySignatures(labels, sequence, certificateOnly) {
 		subject := s.Label
 		if s.Kind == kindRootList {
 			subject = companyListSubject
@@ -140,16 +146,24 @@ func companyWrites(b *files.CompanyBirthPlan, sequence int64, taken bool) (write
 	for _, name := range companySetNames(b.CertificateOnly) {
 		writes = append(writes, fmt.Sprintf("%s/%d-*/%s", trustDir, sequence, name))
 	}
-	for _, s := range planCompanySignatures(companyLabels(b), sequence, b.CertificateOnly) {
-		if s.Kind == kindRootRemoval || s.Kind == kindPrimaryRevocation {
-			outside = append(outside, s.File)
-		}
-	}
+	labels := companyLabels(b)
+	outside = companyOutsideFiles(labels[:], b.CertificateOnly, sequence)
 	// a pair that is taken over is the holder's file, which the run does not write
 	if companyRecovery(b) && !taken {
 		outside = append(outside, files.SoftwarePairFile)
 	}
 	return writes, outside
+}
+
+// companyOutsideFiles are the signed files of a birth that go to a folder apart: the removals and the revocations.
+func companyOutsideFiles(labels []string, certificateOnly bool, sequence int64) []string {
+	var outside []string
+	for _, s := range planCompanySignatures(labels, sequence, certificateOnly) {
+		if s.Kind == kindRootRemoval || s.Kind == kindPrimaryRevocation {
+			outside = append(outside, s.File)
+		}
+	}
+	return outside
 }
 
 // MakeCompanyPlan builds the plan of the birth of a company's root from a Found that [Find] made with that change. It reads the clock once, draws the
@@ -316,7 +330,7 @@ func (d *companyPlanDoc) check() (*PlanOut, error) {
 	if err := checkCompanyLeftBehind(b); err != nil {
 		return nil, err
 	}
-	if err := d.checkLeavesOut(); err != nil {
+	if err := checkRequestsLeftOut(d.LeavesOut); err != nil {
 		return nil, err
 	}
 	return &PlanOut{
@@ -403,13 +417,13 @@ func checkCompanyLeftBehind(b *files.CompanyBirthPlan) error {
 	return nil
 }
 
-// checkLeavesOut judges leaves_out: one entry for each delegation request, in the order of the names.
-func (d *companyPlanDoc) checkLeavesOut() error {
-	if len(d.LeavesOut) > maxRequestNames {
+// checkRequestsLeftOut judges leaves_out: one entry for each delegation request, in the order of the names.
+func checkRequestsLeftOut(list []LeftOut) error {
+	if len(list) > maxRequestNames {
 		return errors.New("leaves_out is longer than a plan leaves out")
 	}
 	prev := ""
-	for i, l := range d.LeavesOut {
+	for i, l := range list {
 		name, ok := strings.CutPrefix(l.Object, "requests/")
 		if !ok || fsx.CheckName(name) != nil || l.Reason != leftOutReason {
 			return fmt.Errorf("leaves_out[%d] is not a request with the reason of a birth", i+1)

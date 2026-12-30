@@ -227,7 +227,7 @@ func TestWaysAreWhole(t *testing.T) {
 				t.Errorf("%s has no place", what)
 			}
 			for _, p := range w.Built {
-				if !slices.Contains(w.Places, p) || p == guide.PlaceCloud {
+				if !slices.Contains(w.Places, p) || p == guide.PlaceCloud && w.Key != guide.KeyRoot {
 					t.Errorf("%s says that the place %q is built", what, p)
 				}
 			}
@@ -298,9 +298,8 @@ func TestTheCatalogueAndTheListsAgree(t *testing.T) {
 
 // The words of the engine are read from its source, so that a new one without a step fails here.
 func TestEveryChangeOfTheEngineHasAStep(t *testing.T) {
-	// no command of this version writes the change identity: a change of the names of a key is not built. No command makes a
-	// key in the cloud yet, so make-cloud-key has none
-	noStep := []string{"identity", "make-cloud-key"}
+	// no command of this version writes the change identity: a change of the names of a key is not built
+	noStep := []string{"identity"}
 
 	changes := constants(t, filepath.Join("..", "ceremony", "files"), "Change")
 	for name, word := range constants(t, filepath.Join("..", "ceremony"), "change") {

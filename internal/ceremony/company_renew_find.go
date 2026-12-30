@@ -56,6 +56,8 @@ type dueCompanyRenewal struct {
 	first     time.Time
 	firstWhat string
 	at        time.Time
+	// cloud is where the keys of a root in the cloud key service are; nil for a root on cards, which alone has a card.
+	cloud *dueCloud
 }
 
 // RenewsCompany reports whether this apply is the renewal of the company's root and signs no intermediate beside it.
@@ -158,29 +160,31 @@ func readCompanyKey(r *dueCompanyRenewal, label string) (companyKeyNow, error) {
 	return k, nil
 }
 
-// firstEnd is the first of the ends, and what it is the end of. A certificate root has no primary: its end is the zero
+// firstEnd is the first of the ends, and what it is the end of: whose names the card or the key. A certificate root has no primary: its end is the zero
 // time, which is no end.
-func firstEnd(cert, primary, list time.Time, card string) (time.Time, string) {
+func firstEnd(cert, primary, list time.Time, whose string) (time.Time, string) {
 	first, what := list, "the root list"
 	if cert.Before(first) {
-		first, what = cert, "the certificate of the card "+card
+		first, what = cert, "the certificate of the "+whose
 	}
 	if !primary.IsZero() && primary.Before(first) {
-		first, what = primary, "the OpenPGP primary of the card "+card
+		first, what = primary, "the OpenPGP primary of the "+whose
 	}
 	return first, what
 }
 
-// companyTurn is a company whose root signs next: the card of the year with its ends, before it is known who signs.
+// companyTurn is a company whose root signs next: the card of the year with its ends, before it is known who signs. A
+// root in the cloud key service has one key, which signs every time, and no card.
 type companyTurn struct {
 	companyWanted
 	r    *dueCompanyRenewal
 	year files.CompanyKeyPlan
+	ends companyKeyNow
 }
 
 // companyTurnOf reads the newest trust set and tells the card of the year.
 func companyTurnOf(w companyWanted) (*companyTurn, error) {
-	in, made := w.in, w.past.made
+	in, made := w.in, w.past.root()
 	if in.Now == nil {
 		return nil, errors.New("there is no clock, so it cannot be judged whether a renewal is due")
 	}
@@ -204,8 +208,16 @@ func companyTurnOf(w companyWanted) (*companyTurn, error) {
 	if err != nil {
 		return nil, err
 	}
-	r.first, r.firstWhat = firstEnd(ends.cert, ends.primary, ends.list, year.Card)
-	return &companyTurn{companyWanted: w, r: r, year: year}, nil
+	r.first, r.firstWhat = firstEnd(ends.cert, ends.primary, ends.list, w.past.whose(year.Label, year.Card))
+	return &companyTurn{companyWanted: w, r: r, year: year, ends: ends}, nil
+}
+
+// asksForMade reports whether the wanted files still ask for the root that the birth made.
+func (w companyWanted) asksForMade() bool {
+	if w.past.cloud != nil {
+		return sameCloud(w.past.cloud, w.s, w.rf.roots[0].Test)
+	}
+	return sameCompany(w.in.FS, w.past.made, w.s, w.rf.roots[0].Test, w.cards)
 }
 
 // due reports whether the renewal is due.
@@ -218,8 +230,11 @@ func findCompanyRenewal(in FindInput, s *wanted.Settings, rf rootFiles, cardFile
 	if err != nil {
 		return nil, err
 	}
-	fsys, made, r, year, due := in.FS, past.made, turn.r, turn.year, turn.due()
-	if !sameCompany(fsys, made, s, rf.roots[0].Test, cardFiles) {
+	if past.cloud != nil {
+		return turn.cloudRenewal()
+	}
+	r, year, due := turn.r, turn.year, turn.due()
+	if !turn.asksForMade() {
 		msg := "the root of this company is made, in the ceremony history/" + jsonset.EscapeExact(past.madeIn) +
 			", and the wanted files ask for another: a renewal changes no name, address, test mark, label or card, and no other ceremony of a company's root is built"
 		if due {
@@ -232,7 +247,7 @@ func findCompanyRenewal(in FindInput, s *wanted.Settings, rf rootFiles, cardFile
 		if in.With != "" || in.Reason != "" {
 			return nil, &UsageError{Msg: noCompanyRenewalWith}
 		}
-		found := &Found{Settings: s, State: st, company: &dueCompany{made: made != nil}}
+		found := &Found{Settings: s, State: st, company: &dueCompany{made: true}}
 		found.Notes = []string{fmt.Sprintf("the root of this company is made, in the ceremony history/%s: check the records with ritueel check history; "+
 			"the next renewal is due from %s, %d months before %s ends on %s, and the card of the year is %s (key %s)",
 			jsonset.EscapeExact(past.madeIn), timeText(mustMonths(r.first, -renewalDueMonths)), renewalDueMonths, r.firstWhat, timeText(r.first),
@@ -243,15 +258,16 @@ func findCompanyRenewal(in FindInput, s *wanted.Settings, rf rootFiles, cardFile
 	if err != nil {
 		return nil, err
 	}
-	found.Notes = []string{fmt.Sprintf("renewal: the renewal of the company's root is due, since %s ends on %s", r.firstWhat, timeText(r.first))}
-	if !r.listEnd.After(r.at) {
-		found.Notes = append(found.Notes, fmt.Sprintf("renewal: the root list ended on %s: a host refuses it until the new list is published", timeText(r.listEnd)))
-	}
+	found.Notes = r.dueNotes()
 	return found, nil
 }
 
-// sign says which card signs, the card of the year or the one of --with, and what its renewal applies.
+// sign says which card signs, the card of the year or the one of --with, and what its renewal applies. The one key of a
+// root in the cloud key service signs every time.
 func (c *companyTurn) sign() (*Found, error) {
+	if c.past.cloud != nil {
+		return c.signInCloud()
+	}
 	in, past, made, r, year := c.in, c.past, c.past.made, c.r, c.year
 	found := &Found{Settings: c.s, State: c.st, company: &dueCompany{made: true, renewal: r}}
 	var err error
@@ -302,4 +318,13 @@ func (c *companyTurn) sign() (*Found, error) {
 	slices.SortFunc(found.Wanted, func(a, b wanted.File) int { return strings.Compare(a.Path, b.Path) })
 	found.Applies = []Change{{Change: files.ChangeRenew, Object: "roots/" + r.label}, {Change: files.ChangeRenew, Object: files.RenewRootList}}
 	return found, nil
+}
+
+// dueNotes say why the renewal is due.
+func (r *dueCompanyRenewal) dueNotes() []string {
+	notes := []string{fmt.Sprintf("renewal: the renewal of the company's root is due, since %s ends on %s", r.firstWhat, timeText(r.first))}
+	if !r.listEnd.After(r.at) {
+		notes = append(notes, fmt.Sprintf("renewal: the root list ended on %s: a host refuses it until the new list is published", timeText(r.listEnd)))
+	}
+	return notes
 }

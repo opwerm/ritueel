@@ -31,6 +31,19 @@ type Admin struct {
 // Reader returns the reader of the same clients.
 func (a Admin) Reader() Reader { return Reader{Settings: a.Settings, Key: a.Key, Replica: a.Replica} }
 
+// Session returns the ARN of the session, which must be one of the admin role. [Admin.Birth] asks it too: a caller asks
+// it earlier, before a person confirms anything.
+func (a Admin) Session(ctx context.Context) (string, error) {
+	if ctx == nil || a.Identity == nil {
+		return "", errors.New("cloudkms: a birth needs the client that says whose session it is")
+	}
+	name, err := session(ctx, a.Identity, a.Settings.AdminRole, a.Settings.Account)
+	if err != nil {
+		return "", sessionRefusal(err, "the credentials are not a session of the admin role")
+	}
+	return name, nil
+}
+
 // How long a change may take until every read shows it. AWS writes: "typically takes less than a few seconds", "in some
 // cases it can take several minutes".
 const (
@@ -145,8 +158,8 @@ func (a Admin) Birth(ctx context.Context, m Making) (*Born, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := session(ctx, a.Identity, a.Settings.AdminRole, a.Settings.Account); err != nil {
-		return nil, sessionRefusal(err, "the credentials are not a session of the admin role")
+	if _, err := a.Session(ctx); err != nil {
+		return nil, err
 	}
 	if g := m.BreakGlass; g != nil {
 		switch {

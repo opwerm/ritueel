@@ -295,17 +295,37 @@ With recovery keys, the run makes the ML-KEM half of each pair before the attemp
 
 ## The plan of the birth of a cloud root
 
-*Built in the library. No command makes this plan, and `apply` refuses a saved one.* `close` reads it, to say what a stopped birth left in [the cloud key service](/reference/kms-root/).
+**Built,** and tried with a made-up service only. It was never run against the real AWS KMS. The command is `apply --revocation-dir DIR --admin-profile NAME`, or `apply PLAN` with the same flags. `close` reads the plan too, to say what a stopped birth left in [the cloud key service](/reference/kms-root/).
 
-The plan has `version` `2`. It applies one change, `make-cloud-key`, with the label as the object. A cloud root has one label, with one key for each purpose; a replica is no second key. The ARNs are not known before the keys are made, so they are in [the journal](#the-lines-of-a-cloud-key) and not in the plan. The member `cloud_birth` has:
+The plan has `version` `2`, so versions 0.1.0 and 0.2.0 refuse it. It applies one change, `make-cloud-key`, with the label as the object. A cloud root has one label, with one key for each purpose; a replica is no second key. The ARNs are not known before the keys are made, so they are in [the journal](#the-lines-of-a-cloud-key) and not in the plan. The member `cloud_birth` has:
 
 | Member | Meaning |
 |---|---|
+| `certificate_only` | `true` for a [certificate root](#a-certificate-root). Absent otherwise. |
 | `label`, `test` | The label of the root, and whether it is a test root. |
+| `name`, `release_address` | The company's name and release address. A certificate root has no release address. |
+| `ends` | The end of the root certificate and of the OpenPGP primary. |
+| `certificate_serial`, `certificate_name` | The serial number and the common name of the root certificate. |
+| `user_id` | The user ID of the OpenPGP primary. A certificate root has none. |
 | `account`, `region`, `replica_region` | Where the keys are made. |
 | `admin_role`, `ceremony_role`, `break_glass_role`, `deletion_role` | The four roles of the key policy, by ARN. |
 | `policy_sha256` | The digest of the key policy that each key and each replica gets. |
-| `purposes` | The keys in the order in which they are made: `x509-root`, `openpgp-primary` or both. |
+| `purposes` | The keys in the order in which they are made: `x509-root` and `openpgp-primary`, or `x509-root` alone for a certificate root. |
+| `reasons` | The reasons of the revocations that are made. A certificate root has none. |
+| `writes`, `outside_files` | The files for the bundle, and the names of the files for the folder of `--revocation-dir`. |
+
+There are no cards, no PIN and no touch. The plan has `births`, `signatures` and `trust_sequence`, and no `touches`. A label whose closed birth wrote files under `roots/<label>/` is refused with `birth-stopped`: give the new root another label.
+
+**The run** needs two sessions: one of the admin role, which makes and reads the keys, and one of the ceremony role, which signs. It looks at both before it asks for a key, and runs [the checks](/reference/kms-root/#the-checks) of every key before the first signature. The confirmation of the plan is the one question. A stop leaves an open attempt, which `close` settles; the keys that were made stay in the account, and `close` names them.
+
+**The record** has `version` `2` and the member `cloud_root`:
+
+| Member | Meaning |
+|---|---|
+| `role_session` | The session of the ceremony role that signed: its ARN with the session name, and never a credential. |
+| `keys` | One entry for each purpose: `purpose`, `key_arn`, `replica_arn`, `policy_sha256` and `replica_policy_sha256`. |
+
+It lists the `root.json` and the [evidence files](/reference/kms-root/#evidence-files) of the label, and the files of one trust set. `check history` holds the record, the journal, the evidence files, the `root.json` and the trust set to each other and to the plan. It asks the service nothing.
 
 ## A renewal
 
@@ -381,6 +401,22 @@ A run that stops is not resumed. `ritueel close` closes its attempt, and `apply`
 
 The renewal of a [certificate root](#a-certificate-root) has two touches and not three, signs no primary, and writes and publishes no `keyring.gpg`.
 
+### The renewal of a cloud root
+
+A root in AWS KMS signs every year with its one label. **Built,** and tried with a made-up service only. The command is `apply`, with a session of the ceremony role. What is due, the files and the objects that are signed are those of a root on cards. These things differ:
+
+- There is no card of the year, no `--with`, no PIN and no touch.
+- The `root` of the plan has the store `aws-kms`. In place of `card`, `card_serial` and `row`, `renewal` has the member `cloud`: `account`, `region`, `replica_region`, the four roles, and `keys` as in the record of [the birth](#the-plan-of-the-birth-of-a-cloud-root). The plan has `version` `2`.
+- The run reads each key and its replica again and runs [the checks](/reference/kms-root/#the-checks) before it signs. A policy that is not the one of the plan makes the plan stale.
+- When the policy of a key or of a replica is not the one that the last ceremony recorded, the plan says so and shows both digests. The person confirms the change with the plan. The entry of the key then also has `policy_before_sha256` or `replica_policy_before_sha256`.
+- The record has `version` `2` and the member `cloud_root`, with the session and the keys.
+
+`check history` holds a renewal to the ceremony before it: the same keys, and as digests before the ones that the last record has.
+
+**An intermediate.** A root in AWS KMS signs [an intermediate](#an-intermediate) and its CRL as a root card does. The plan and the record are those of an intermediate, with the differences above. From its first CRL on, every renewal of the root signs the CRL again. The record then also lists `crl-<label>.pem`. **Built,** and tried with a made-up service only.
+
+**A revocation** of the key is refused with `last-root`: the root has one key, so no other key can sign a list without it.
+
 ### What `check history` holds of a company's renewal
 
 A renewal of a company's root is signed by one of its two root cards. It renews two objects, `roots/<label>` of that card and `root-list`, with three signatures: the self-signature of the OpenPGP primary, the root certificate and the root list. A completed one is held to its plan, to its journal of signatures and to the trust set before it in the chain of records:
@@ -427,14 +463,14 @@ The other key counts as the one that signed last. From then on only its card can
 
 ### An intermediate
 
-*Built for a company's root on two root cards, and proven with test keys only. No real ceremony has signed one. A request with a proof is of the store `piv` or `software`. [A plain request](/reference/hand-off-contract/#plain-requests) has no proof. A renewal of an intermediate and its revocation are not built.*
+*Built for a company's root on two root cards, and proven with test keys only. No real ceremony has signed one. Built for [a root in AWS KMS](#the-renewal-of-a-cloud-root) too, and tried there with a made-up service only. A request with a proof is of the store `piv` or `software`. [A plain request](/reference/hand-off-contract/#plain-requests) has no proof. A renewal of an intermediate and its revocation are not built.*
 
 **What is signed.** `apply` signs for a delegation of the type `x509-intermediate` whose request stands in `requests/<name>/`, with the name of the delegation. One ceremony signs one intermediate, the first by name. A request with a proof passes the nine checks of the [hand-off contract](/reference/hand-off-contract/#what-the-certifier-checks). A plain request is taken only when the delegation says `plain_request: true`, and passes the rules of its own part of the contract. A key that an earlier ceremony signed is refused, whichever kind of request brought it. A root whose certificate, OpenPGP primary or root list has ended signs nothing: its renewal comes first, and `apply` says that the request waits. A renewal that is only due is done by this ceremony, and `apply` says so. When the request is refused then, nothing is renewed: the refusal gives the date by which the renewal is due, and says to take the folder of the request out of the bundle and to run `apply` again.
 
 **The plan** is `version` `2`. It is the plan of the renewal of the key that signs, because that key extends itself in every ceremony ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rule 15), with these differences:
 
 - `applies` begins with the change `sign-intermediate`, whose object is `delegations/<name>`. The two changes `renew` follow.
-- `signatures` are five, each with one touch: `primary-self-signature`, `root-certificate`, `intermediate-certificate`, `crl` and `root-list`. The `subject` of `intermediate-certificate` is the name of the request. A [certificate root](#a-certificate-root) has four: it has no primary, so the first is absent.
+- `signatures` are five, each with one touch of a root card: `primary-self-signature`, `root-certificate`, `intermediate-certificate`, `crl` and `root-list`. The `subject` of `intermediate-certificate` is the name of the request. A [certificate root](#a-certificate-root) has four: it has no primary, so the first is absent.
 - `inputs` are the two files of the request, or the one file of a plain request. `leaves_out` names each other delegation and each request without a delegation, with the reason. It is absent when nothing is left out.
 - `renewal.writes` names `crl-<label>.pem` of the key that signs, and of each other key that has one.
 - `intermediate` has the members below.
@@ -495,7 +531,7 @@ A label may have two lines, one for each purpose: its X.509 key (`x509-root`) an
 
 ### The lines of a cloud key
 
-*Built in the library. No command writes these lines yet.* A cloud key costs money and has a name before anyone knows its public key. So its journal does not wait for the public key. Each key has four lines in this order, and each is on the disk before the next call to the service:
+[The birth of a cloud root](#the-plan-of-the-birth-of-a-cloud-root) writes these lines. A cloud key costs money and has a name before anyone knows its public key. So its journal does not wait for the public key. Each key has four lines in this order, and each is on the disk before the next call to the service:
 
 | `step` | Written | `place` |
 |---|---|---|
@@ -536,6 +572,7 @@ The ceremony record is the file `record.json`, written last in its ceremony fold
 | `applied` | The changes the ceremony applied, as `applies` in the plan. | No |
 | `card_secrets_answer` | Only for an [answer to a request for card secrets](/reference/ceremony-record/#the-plan-of-an-answer-to-a-request-for-card-secrets). | Only with that change. |
 | `certificate_only` | `true` in the record of the birth of a [certificate root](#a-certificate-root) and of the revocation of one of its keys, and absent in every other one. | Yes for these two. |
+| `cloud_root` | The session and the keys of a [root in AWS KMS](#the-plan-of-the-birth-of-a-cloud-root), in the record of its birth, of its renewal and of an intermediate that it signed. | Yes for these three. |
 | `left_out` | The changes the ceremony left out, each with the reason, as `leaves_out` in the plan. | No |
 | `signatures` | The plan's list, each with `signature_sha256`: the SHA-256 of the signature made. For an OpenPGP signature it is the SHA-256 of the whole signature packet in binary; for a revocation signature it is also the digest that `revocations` and `root.json` hold. | No |
 | `artifacts` | A list of `{ "path", "sha256" }`: every file the ceremony wrote other than the plan, the copies of the wanted files, the attempt, the two journals, the transcript and the ceremony record itself, in path order. The trust set is among them. The attempt and the two journals are not artifacts: each has a member of its own, below. A closing record lists what its stopped ceremony left and no other file ([the hash chain](/reference/ceremony-record/#the-hash-chain)). Such files are a trust set, root files, and the sealed file of a [card set-up](/reference/ceremony-record/#the-plan-of-a-card-set-up) or of a [company's birth](#closing-a-stopped-birth-of-a-companys-root). | Yes |
@@ -685,7 +722,7 @@ A record that decides a field of the ceremony record is named here. A list of fi
 | 0002 rules 7 and 8; 0005 rule 27; 0008 rule 6 | That a key file can be copied. | `root.copyable` |
 | 0003 rule 4 | The version of the slot map. | `slot_map_version` |
 | 0003 rule 9 | The serial of a card, never the name of another bundle. | `evidence`, fixed with the key stores |
-| 0004 rule 8 | The key ARN and the digest of the key policy of a cloud key. The role session of the ceremony role is also in the ceremony record. | `evidence`; the member for the role session is fixed with the cloud store ([#12](https://github.com/truvity/ritueel/issues/12)) |
+| 0004 rule 8 | The key ARN and the digest of the key policy of a cloud key. The role session of the ceremony role is also in the ceremony record. | `cloud_root`, for a company's root in AWS KMS |
 | 0005 rule 3 | Where the ceremony ran. | `ran_on` |
 | 0005 rule 20 | That the accepted limit was shown. | `limit_shown` |
 | 0005 rule 26 | That a root is a test root (TEST ONLY). | `root.test` |
@@ -701,12 +738,13 @@ A record that decides a field of the ceremony record is named here. A list of fi
   - a yes in the window (0018 rule 8);
   - the revocation of [a company's root key](#the-revocation-of-a-companys-root-key);
   - the birth of a [certificate root](#a-certificate-root);
+  - the birth and the renewal of a [root in AWS KMS](#the-plan-of-the-birth-of-a-cloud-root);
   - a ceremony that signs [an intermediate](#an-intermediate);
   - the birth of the first two main keys of a person [with no earlier key](/reference/personal-openpgp/#with-no-earlier-key).
 - **Version 2 of the plan** is for:
   - the birth and the renewal of a [certificate root](#a-certificate-root);
   - a ceremony that signs [an intermediate](#an-intermediate);
-  - a plan that holds `cloud_birth`;
+  - the birth and the renewal of a [root in AWS KMS](#the-plan-of-the-birth-of-a-cloud-root);
   - a birth of main keys [with no earlier key](/reference/personal-openpgp/#with-no-earlier-key): the first two, and each later standby of that person.
 - Any other ceremony that is confirmed on the command line still writes version `1`, so its files stay readable for 0.1.0 and 0.2.0. One history can hold both. Versions 0.1.0 and 0.2.0 refuse a plan of version 2, and a history that holds a version 2 record with `record-version-unknown`, and change nothing. No release writes version 2 yet.
 - From the first version, 0.1.0, on, these formats are [fixed](https://github.com/opwerm/ritueel/blob/main/GOVERNANCE.md#formats-fixed-by-the-first-version): what a released version wrote stays readable.

@@ -23,6 +23,9 @@ type Needs struct {
 	Export bool
 	// RecoveryFile is true when the run takes over a recovery pair in software from its closed file.
 	RecoveryFile bool
+	// AdminSession and CeremonySession are true when the run takes a session of the admin role or of the ceremony role of
+	// the cloud key service, from Env.Cloud. The renewal of a root there needs the second for its plan too.
+	AdminSession, CeremonySession bool
 	// Signs is true when a key signs in the run. A plan that signs nothing sets up a card or opens and seals files.
 	Signs bool
 	// Digest is the digest of the plan, which the person's confirmation is for. Every run needs one.

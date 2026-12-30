@@ -102,7 +102,7 @@ func (w *cwW) plan(now time.Time, with, reason string) (*ceremony.PlanOut, *cere
 	if !found.RenewsCompany() {
 		w.t.Fatalf("no renewal is due: %v", found.Notes)
 	}
-	plan, err := ceremony.MakeCompanyRenewalPlan(found, cwEnv(now))
+	plan, err := ceremony.MakeCompanyRenewalPlan(context.Background(), found, cwEnv(now))
 	if err != nil {
 		w.t.Fatal(err)
 	}

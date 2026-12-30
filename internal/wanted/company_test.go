@@ -229,7 +229,7 @@ func FuzzParseCompanyKeys(f *testing.F) {
 			}
 			seen := map[string]bool{}
 			for _, k := range keys {
-				if len(k.Label) != 1 || k.Label[0] < 'A' || k.Label[0] > 'Z' || wanted.ValidName(k.Card) != nil || seen[k.Label] {
+				if len(k.Label) != 1 || k.Label[0] < 'A' || k.Label[0] > 'Z' || (k.Store == "" && wanted.ValidName(k.Card) != nil) || (k.Store != "" && (k.Store != wanted.StoreAWSKMS || k.Card != "" || len(keys) != 1)) || seen[k.Label] {
 					t.Fatalf("a key that breaks its rules: %+v", k)
 				}
 				seen[k.Label] = true

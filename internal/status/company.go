@@ -14,7 +14,7 @@ import (
 	"ritueel.id/ritueel/internal/wanted"
 )
 
-// This file judges a company's bundle whose root ritueel made on two root cards (record 0007, rule 18): the end of the
+// This file judges a company's bundle whose root ritueel made on two root cards or in the cloud key service (record 0007, rule 18): the end of the
 // root list and of the certificate and OpenPGP primary of each root key. It reads the bundle only. What the newest
 // trust set holds, the card of the year and the day from which apply renews are what [ceremony.ReadCompanyState] says,
 // which reads them as apply does: status has no second rule.
@@ -46,6 +46,8 @@ const (
 const (
 	// InfoCompanyRootNotMade: apply plans the birth, or an open attempt of it stands.
 	InfoCompanyRootNotMade = "company-root-not-made"
+	// InfoCompanyCloudNotMade is the same for a root that is asked for in the cloud key service.
+	InfoCompanyCloudNotMade = "company-cloud-root-not-made"
 	// InfoCompanyCardSecrets: the birth waits for the secrets of the root cards.
 	InfoCompanyCardSecrets = "company-card-secrets-needed"
 	// InfoCompanyNotJudged: the wanted files do not let apply plan the birth now.
@@ -79,15 +81,15 @@ func judgeCompany(ctx context.Context, fsys fsx.FS, now time.Time) (*Result, err
 		return nil, nil
 	}
 	state, err := ceremony.ReadCompanyState(fsys, insp.State, now)
-	onCards := settings != nil && len(settings.RootKeys()) > 0
-	// Without a ritueel.yaml that asks for keys on root cards, a fault here is left to the other readers.
-	if err != nil && onCards && !errors.Is(err, ceremony.ErrNotFirst) {
+	asked := settings != nil && len(settings.RootKeys()) > 0
+	// Without a ritueel.yaml that asks for root keys, a fault here is left to the other readers.
+	if err != nil && asked && !errors.Is(err, ceremony.ErrNotFirst) {
 		return nil, err
 	}
 	made := err == nil && state.Made
 	// A bundle with no such root, made or asked for, is judged as before: its open attempts are told, and one that
 	// holds a root list is refused.
-	if !made && (err != nil || !onCards) {
+	if !made && (err != nil || !asked) {
 		return nil, nil
 	}
 	hs := insp.State
@@ -104,7 +106,8 @@ func judgeCompany(ctx context.Context, fsys fsx.FS, now time.Time) (*Result, err
 		res.judgeCompanySet(state)
 		err = res.judgeCompanyEnds(state, now)
 	} else {
-		err = res.judgeUnborn(ctx, fsys, state, now)
+		_, cloud := settings.CloudRoot()
+		err = res.judgeUnborn(ctx, fsys, state, now, cloud)
 	}
 	if err != nil {
 		return nil, err
@@ -166,9 +169,12 @@ func (r *Result) judgeCompanyEnds(c *ceremony.CompanyState, now time.Time) error
 }
 
 // judgeUnborn says what stands before the birth: what apply would do now, and the keys that closed births may have
-// left. It makes no finding of its own.
-func (r *Result) judgeUnborn(ctx context.Context, fsys fsx.FS, c *ceremony.CompanyState, now time.Time) error {
+// left. It makes no finding of its own. cloud is true for a root that is asked for in the cloud key service.
+func (r *Result) judgeUnborn(ctx context.Context, fsys fsx.FS, c *ceremony.CompanyState, now time.Time, cloud bool) error {
 	code := InfoCompanyRootNotMade
+	if cloud {
+		code = InfoCompanyCloudNotMade
+	}
 	if !r.Company.Open {
 		found, err := ceremony.Find(ctx, ceremony.FindInput{FS: fsys, Now: func() time.Time { return now }})
 		switch {
@@ -178,7 +184,7 @@ func (r *Result) judgeUnborn(ctx context.Context, fsys fsx.FS, c *ceremony.Compa
 			code = InfoCompanyNotJudged
 		case len(found.CardSecretsAsks()) > 0:
 			code = InfoCompanyCardSecrets
-		case !found.BearsCompanyBirth() && !found.AdoptsCard(): // a certificate root adopts its own cards first
+		case !found.BearsCompanyBirth() && !found.BearsCloudRoot() && !found.AdoptsCard(): // a certificate root adopts its own cards first
 			code = InfoCompanyNotJudged
 		}
 	}

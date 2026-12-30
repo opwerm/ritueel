@@ -197,7 +197,7 @@ func (b *Bundle) refuseClosedBirth(set TrustSet) error {
 		if err != nil {
 			continue
 		}
-		if plan, err := files.ReadPlan(data); err == nil && plan.CompanyBirth != nil {
+		if plan, err := files.ReadPlan(data); err == nil && (plan.CompanyBirth != nil || plan.CloudBirth != nil) {
 			return fmt.Errorf("bundle: the newest trust set %s is of a birth of a company's root that was closed (history/%s): it is not trust, and no root is read from it", set.Name, rec.Closes.Ceremony)
 		}
 	}
@@ -234,7 +234,7 @@ func (b *Bundle) refuseOpenBirth(set TrustSet) error {
 		if data, err = fsx.ReadFile(b.fsys, dir+files.PlanFile); err != nil {
 			continue
 		}
-		if plan, err := files.ReadPlan(data); err == nil && plan.CompanyBirth != nil && plan.TrustSequence != nil && *plan.TrustSequence == set.Number {
+		if plan, err := files.ReadPlan(data); err == nil && (plan.CompanyBirth != nil || plan.CloudBirth != nil) && plan.TrustSequence != nil && *plan.TrustSequence == set.Number {
 			open = e.Name()
 		}
 	}

@@ -163,6 +163,9 @@ type Record struct {
 	// CertificateOnly is only in the record of the birth of a certificate root, which has no GPG release key, and of a
 	// revoked key of one. It is a member of version 2.
 	CertificateOnly bool `json:"certificate_only,omitempty"`
+	// CloudRoot is only in the record of a ceremony that signed with a company's root in the cloud key service. It is a
+	// member of version 2.
+	CloudRoot *CloudRoot `json:"cloud_root,omitempty"`
 }
 
 // The words of the member change of an applied entry that a reader of the history knows.
@@ -267,6 +270,9 @@ func ReadRecord(data []byte) (*Record, error) {
 		return nil, err
 	}
 	if err := c.companyRecord(data, &r); err != nil {
+		return nil, err
+	}
+	if err := c.cloudRecord(data, &r); err != nil {
 		return nil, err
 	}
 	for _, kind := range []struct {

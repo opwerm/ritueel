@@ -44,7 +44,6 @@ func NotMet() map[string]string {
 	const (
 		leftOut = "a line of a plan that says what it leaves out; the plan goes on"
 		revokes = "why a key is revoked, which is chosen or written; it is not a stop"
-		cloud   = "a check of a key in the cloud: no command makes it for a root key yet, and sign release makes it in a workflow"
 		signs   = "a stop of sign release, which runs in a release workflow with no person there"
 	)
 	return map[string]string{
@@ -63,18 +62,6 @@ func NotMet() map[string]string {
 		"retired":               revokes,
 		"no-reason":             revokes,
 		"root-removal":          "the kind of a file that takes a root key off a list; it is not a stop",
-		"kms-account":           cloud,
-		"kms-state":             cloud,
-		"kms-key-spec":          cloud,
-		"kms-key-mismatch":      cloud,
-		"kms-policy-sign":       cloud,
-		"extra-sign-principal":  cloud,
-		"kms-policy-replica":    cloud,
-		"kms-policy-admin":      cloud,
-		"kms-grants":            cloud,
-		"kms-replica":           cloud,
-		"kms-tags":              cloud,
-		"kms-session":           cloud,
 		"signing-key-missing":   signs,
 		"signing-key-unbound":   signs,
 		"signing-key-revoked":   signs,
@@ -415,6 +402,40 @@ var table = []Entry{
 			"adopted-key", "ceremony-kind", "no-born-key", "not-personal", "record-not-judged",
 			"renewal-refused",
 		},
+	},
+	{
+		Code: "cloud-session",
+		What: "The sign-in to AWS is missing, has ended, or is of another role than ritueel needs.",
+		Kept: "This stop made no key and no signature. What was published before stays as it is.",
+		Do: "Take a new session of the role that the message names, and check the name of the AWS profile. Then start " +
+			"the step again. If ritueel says that a plan is open, end that plan first, as the message says.",
+		Reasons: []string{"kms-session"},
+	},
+	{
+		Code: "cloud-address",
+		What: "A setting on this computer sends the calls for AWS to another address.",
+		Kept: "ritueel asked that address nothing.",
+		Do: "Take the setting away that the message names, and find out who made it. Whoever answers at another " +
+			"address could show you a false key. Then start the step again.",
+		Reasons: []string{"kms-address"},
+	},
+	{
+		Code: "cloud-policy",
+		What: "The rules of a key in AWS KMS let somebody do more than they may, or do not let the ceremony role sign.",
+		Kept: "ritueel does not sign with a key that did not pass. It does not change its rules.",
+		Do: "Read the message: it says which rule. Look in the audit trail who changed the rules and what the key " +
+			"signed, before you change anything. Put the rules right with the admin role. Then start the step again. " +
+			"If ritueel says that a plan is open, end that plan first, as the message says.",
+		Reasons: []string{"extra-sign-principal", "kms-grants", "kms-policy-admin", "kms-policy-replica", "kms-policy-sign"},
+	},
+	{
+		Code: "cloud-key",
+		What: "A key in AWS KMS, or its replica, is not the one that ritueel expects, or cannot be used now.",
+		Kept: "ritueel does not sign with a key that did not pass. It does not change or delete the key.",
+		Do: "Read the message: it says what is different. Check the account and the two Regions in ritueel.yaml. If " +
+			"somebody disabled the key or scheduled its deletion, stop that with the admin role and find out why. " +
+			"If the key is another one, do not use it.",
+		Reasons: []string{"kms-account", "kms-key-mismatch", "kms-key-spec", "kms-replica", "kms-state", "kms-tags"},
 	},
 	{
 		Code: "limit-reached",

@@ -400,6 +400,13 @@ func TestSignReleaseReachesNoServiceInATest(t *testing.T) {
 	if code := Run(t.Context(), append([]string{"sign", "release"}, w.args()...), env); code != ExitFailure || !strings.Contains(stderr.String(), "no AWS credentials") {
 		t.Errorf("%d %q", code, stderr.String())
 	}
+	env.SigningService = func(context.Context, string) (cloudkms.SigningAPI, error) {
+		return nil, &cloudkms.AddressError{Where: "a setting"}
+	}
+	stderr.Reset()
+	if code := Run(t.Context(), append([]string{"sign", "release"}, w.args()...), env); code != ExitBackend || !strings.Contains(stderr.String(), "refused (kms-address): a setting sends the calls") {
+		t.Errorf("%d %q", code, stderr.String())
+	}
 	if got := w.files(t); !mapsEqual(got, before) {
 		t.Errorf("files %v", got)
 	}

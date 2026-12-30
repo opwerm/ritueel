@@ -27,6 +27,9 @@ const (
 // startAgain is what to do when a step stopped that left nothing behind.
 const startAgain = "Start the step again. Publish nothing from the stopped run."
 
+// endCloudRun is what comes first when a step with a key in a cloud key service stopped.
+const endCloudRun = "Publish nothing from the stopped run. Run ritueel status, which names that run, then ritueel close with that name."
+
 func screenTexts() []StepText {
 	return []StepText{
 		{
@@ -47,7 +50,7 @@ func screenTexts() []StepText {
 			Kind: KindMakeCloudKey, Title: "Make the key in the cloud",
 			Does:    "The cloud key service makes the key itself, and the key never leaves it.",
 			After:   "The key exists in the service.",
-			Stopped: startAgain,
+			Stopped: endCloudRun + " It names each key that the run left in your account. End those keys with the deletion role. Then run the step again with an empty folder for the revocation files.",
 			Learn:   "reference/kms-root",
 		},
 		{
@@ -96,7 +99,7 @@ func screenTexts() []StepText {
 			Kind: KindRenewElsewhere, Title: "Sign for one more year",
 			Does:    "The key signs again what ends soon. No key is made and none is replaced.",
 			After:   "What was due stands for another year.",
-			Stopped: startAgain,
+			Stopped: endCloudRun + " Then run the step again. It makes a new plan and no new key.",
 			Learn:   "guides/re-sign-yearly",
 		},
 		{
@@ -159,7 +162,7 @@ func screenTexts() []StepText {
 			Kind: KindSignIntermediate, Title: "Sign the intermediate",
 			Does:    "You read the plan and say yes. One root key signs the request.",
 			After:   "You have what goes back to the service.",
-			Stopped: startAgain,
+			Stopped: "Publish nothing from the stopped run. With the key in the cloud, run ritueel status, which names that run, then ritueel close with that name. Then start the step again.",
 			Learn:   "reference/hand-off-contract",
 		},
 		{

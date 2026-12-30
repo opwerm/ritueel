@@ -39,12 +39,16 @@ type companyRenewal struct {
 	kinds []string
 	// signatures are the digest of each signature of the record, by its kind.
 	signatures map[string]string
+	// cloud is the member cloud_root of the record, nil for a root on cards.
+	cloud *files.CloudRoot
 }
 
-// companyUse is one completed ceremony that signed with keys of a company: the record before it and the labels.
+// companyUse is one completed ceremony that signed with keys of a company: the record before it and the labels, and the
+// keys of a root in the cloud key service as it recorded them.
 type companyUse struct {
 	prev   string
 	labels []string
+	cloud  []files.CloudRootKey
 }
 
 // companyRenewalKinds are the kinds of signature of every renewal, each made once. A certificate root has no primary.
@@ -64,13 +68,20 @@ func (ck *checker) noteCompanyUse(rec *files.Record, changes []files.AppliedChan
 		return
 	}
 	labels, ok := files.CompanyKeyLabels(rec.Applied)
+	if label, cloud := files.CloudKeyLabel(rec.Applied); cloud {
+		labels, ok = []string{label}, true
+	}
 	if !ok {
 		if rec.Root == nil || rec.Root.X509 == "" || len(changes) == 0 {
 			return
 		}
 		labels = []string{rec.Root.Label}
 	}
-	ck.companyUses = append(ck.companyUses, companyUse{prev: rec.PrevRecordSHA256, labels: labels})
+	use := companyUse{prev: rec.PrevRecordSHA256, labels: labels}
+	if rec.CloudRoot != nil {
+		use.cloud = rec.CloudRoot.Keys
+	}
+	ck.companyUses = append(ck.companyUses, use)
 }
 
 // noteCompanyRenewal holds a completed renewal of a company's root to its plan and to its journal of signatures, and
@@ -120,9 +131,13 @@ func (ck *checker) companyRenewalRecord(folder string, rec *files.Record, p *fil
 	case len(rec.Requests) != 0 && !signsIntermediate(rec):
 		return nil, "it holds a request, and a renewal of a company's root binds no subkey", nil
 	}
+	if why := cloudRenewalDiffers(rec, p); why != "" {
+		return nil, why, nil
+	}
 	label := rec.Root.Label
 	n := &companyRenewal{folder: folder, prev: rec.PrevRecordSHA256, trustSequence: rec.TrustSequence, label: label, pin: rec.Root.X509, print: rec.Root.OpenPGP,
-		reason: rec.RootReason, plan: p.Renewal, ceremonyTime: p.CeremonyTime, signatures: map[string]string{}, kinds: companyRenewalKinds(p.Renewal.CertificateOnly)}
+		reason: rec.RootReason, plan: p.Renewal, ceremonyTime: p.CeremonyTime, signatures: map[string]string{}, kinds: companyRenewalKinds(p.Renewal.CertificateOnly),
+		cloud: rec.CloudRoot}
 	want := []files.AppliedChange{{Change: files.ChangeRenew, Object: "roots/" + label}, {Change: files.ChangeRenew, Object: files.RenewRootList}}
 	if signsIntermediate(rec) {
 		sign, why := signedRequestOf(rec, p)
@@ -329,7 +344,10 @@ func bundleCerts(data []byte, list *rootlist.List) ([]*x509.Certificate, bool) {
 func (ck *checker) companyRenewalDiffers(n *companyRenewal) (string, error) {
 	k, known := ck.companyKeys[n.label]
 	certificateOnly := n.plan.CertificateOnly
-	if !known || k.pin != n.pin || k.print != n.print {
+	if !known || k.pin != n.pin || k.print != n.print || k.inCloud != (n.cloud != nil) {
+		if n.cloud != nil || known && k.inCloud {
+			return "its root is not the key of a company's label that was made in the cloud key service", nil
+		}
 		if certificateOnly {
 			return "its root is not the key of a company's label that was born as a certificate root on a card", nil
 		}
@@ -338,6 +356,11 @@ func (ck *checker) companyRenewalDiffers(n *companyRenewal) (string, error) {
 	place, ok := ck.afterRecord(n.prev)
 	if !ok {
 		return "it is not on the chain of records, so what it renews cannot be known", nil
+	}
+	if n.cloud != nil {
+		if why := ck.cloudKeysBefore(n, place); why != "" {
+			return why, nil
+		}
 	}
 	if w := ck.listed[n.set]; w == nil || w.conflict || w.closes != "" || w.prev != n.prev {
 		return "another record lists a file of its trust set", nil

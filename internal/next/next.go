@@ -46,7 +46,9 @@ const (
 	MainKeys
 	// CompanyBirth makes a company's root on two root cards.
 	CompanyBirth
-	// CompanyRenewal renews a company's root.
+	// CloudRoot makes a company's root in the cloud key service.
+	CloudRoot
+	// CompanyRenewal renews a company's root, on a root card or in the cloud key service: see [Ceremony.InCloud].
 	CompanyRenewal
 	// CompanyIntermediate signs the intermediate of a service with a company's root, from the request of the service.
 	CompanyIntermediate
