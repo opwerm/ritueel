@@ -125,7 +125,7 @@ func TestABrowserWithoutASettingIsRefused(t *testing.T) {
 			[]string{"the question page", "as the origin of a page of " + question.Origin},
 		},
 		"two characters in one message": {
-			trial{change: script(t, "send('add', hex(characters.join('')))", "send('add', hex(characters.join('') + 'a'))")},
+			trial{change: script(t, "send('add', at, hex(sent.join('')))", "send('add', at, hex(sent.join('') + 'a'))")},
 			[]string{"the question page", "one by one"},
 		},
 		"a field that keeps the text": {
@@ -169,7 +169,7 @@ func TestABrowserWithoutASettingIsRefused(t *testing.T) {
 func TestAKeyOfAPersonDuringTheCheckDoesNotRefuseTheBrowser(t *testing.T) {
 	t.Parallel()
 	first := true
-	doubled := script(t, "send('add', hex(characters.join('')))", "send('add', hex(characters.join(''))); send('add', '7a')")
+	doubled := script(t, "send('add', at, hex(sent.join('')))", "send('add', at, hex(sent.join(''))); send('add', at, '7a')")
 	w, err := played(t.Context(), t, installed(t), trial{change: func(r request, a answer) answer {
 		if first && r.address == question.Origin+"/page.js" {
 			first = false

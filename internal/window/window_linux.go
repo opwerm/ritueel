@@ -323,8 +323,21 @@ func (w *Window) Secret(ctx context.Context, q question.Secret) ([]byte, error) 
 	return w.desk.Secret(ctx, q)
 }
 
+// Choose asks for a new PIN or a new passphrase on the question page ([question.Desk.Choose]).
+func (w *Window) Choose(ctx context.Context, c question.Choice) ([]byte, error) {
+	return w.desk.Choose(ctx, c)
+}
+
+// PINs asks for one PIN or two on the question page ([question.Desk.PINs]).
+func (w *Window) PINs(ctx context.Context, p question.PINs) ([][]byte, error) {
+	return w.desk.PINs(ctx, p)
+}
+
 // Confirm asks for the yes to a plan on the question page ([question.Desk.Confirm]).
 func (w *Window) Confirm(ctx context.Context, p question.Plan) error { return w.desk.Confirm(ctx, p) }
+
+// Begin asks on the question page whether a step that signs nothing may start ([question.Desk.Begin]).
+func (w *Window) Begin(ctx context.Context, s question.Step) error { return w.desk.Begin(ctx, s) }
 
 // Hold keeps the app page away for a whole piece of work ([question.Desk.Hold]). While the window is held the app page can
 // ask for no step.
@@ -347,7 +360,8 @@ func (s *shower) Show(ctx context.Context) error {
 	return (*Window)(s).navigate(ctx, question.Origin+"/")
 }
 
-// Leave sends the window back to the app page, to the place where it was, or to the quiet page while the window is held.
+// Leave sends the window back to the app page, to the place where it was, or to the quiet page while the window is held and
+// for a moment after a question ([question.Desk.Held]).
 func (s *shower) Leave() {
 	w := (*Window)(s)
 	w.going.Lock()

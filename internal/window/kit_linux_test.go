@@ -209,6 +209,36 @@ func (k *kit) confirm(p question.Plan) <-chan error {
 	return end
 }
 
+// falsePage lets the app page speak as if it were the page of the open question whose title holds text: it knows the number
+// of the question, says each word with it at once, and is refused each time. It returns the last number that it knew.
+//
+// It speaks before its first line of HTML, because the window does not stay there. On a busy computer the window can be away
+// before the page spoke at all, so the page gets more than one chance, each time with the number of the moment.
+func (k *kit) falsePage(title string, words ...string) (number string) {
+	k.t.Helper()
+	refused := k.desk.Refused()
+	for left := 10; k.desk.Refused() < refused+len(words); left-- {
+		if left == 0 {
+			k.t.Fatal("the app page never spoke")
+		}
+		k.settled(title)
+		number = k.eval(`document.body.dataset.number`)
+		var added struct{ Identifier string }
+		k.call(k.session, "Page.addScriptToEvaluateOnNewDocument", map[string]any{
+			"source": `if (location.origin === '` + AppOrigin + `') for (const word of ` + quoteAll(words) + `) ritueel('` + number + ` ' + word);`,
+		}, &added)
+		k.call(k.session, "Page.navigate", map[string]any{"url": AppOrigin + "/"}, nil)
+		k.settled(title)
+		k.call(k.session, "Page.removeScriptToEvaluateOnNewDocument", map[string]any{"identifier": added.Identifier}, nil)
+	}
+	return number
+}
+
+func quoteAll(words []string) string {
+	out, _ := json.Marshal(words)
+	return string(out)
+}
+
 // take waits for the end of a question.
 func take[T any](t *testing.T, from <-chan T) T {
 	t.Helper()
@@ -236,7 +266,7 @@ const testDigest = "1f2e3d4c5b6a79880123456789abcdef0123456789abcdef0123456789ab
 
 func testPlan() question.Plan {
 	return question.Plan{
-		Root: "example-root", Words: []string{"The root signs the certificate of the intermediate example-ci."}, Signatures: 5,
+		Name: "example-root", Words: []string{"The root signs the certificate of the intermediate example-ci."}, Signatures: 5,
 		Cards:  []question.Card{{Name: "root card A", Serial: "10000001"}},
 		Digest: testDigest,
 		Again:  func(context.Context) (string, error) { return testDigest, nil },
