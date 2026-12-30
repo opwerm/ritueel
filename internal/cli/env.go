@@ -7,6 +7,7 @@ import (
 
 	"ritueel.id/ritueel/internal/appcmd"
 	"ritueel.id/ritueel/internal/buildinfo"
+	"ritueel.id/ritueel/internal/goalterm"
 	"ritueel.id/ritueel/internal/handoff/evidence/kms"
 	"ritueel.id/ritueel/internal/prompt"
 	"ritueel.id/ritueel/internal/publish"
@@ -88,6 +89,10 @@ type Env struct {
 	// own list of key servers. Empty means the list of owners in ~/.config/ritueel below Home, and no list of key servers:
 	// publish then stops, because it does not guess which one applies.
 	ConfigDir string
+	// Goals is what the goal commands need of the computer: its card readers and the folders of the person's keys. Nil means
+	// that this program cannot lead a goal, and `keys make gpg` then says that it is not built. The program itself sets none
+	// yet; a test sets a made-up computer.
+	Goals *goalterm.Computer
 }
 
 // withDefaults returns the Env with every nil stream replaced, so that the command line

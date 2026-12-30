@@ -39,6 +39,8 @@ type asker struct {
 	pins  map[string][]byte
 	// export and keyFile are the passphrases of the exported old key and of its locked file.
 	export, keyFile []byte
+	// collected is true once the secrets of the plan were asked for.
+	collected bool
 }
 
 var (
@@ -112,6 +114,7 @@ func (a *asker) Begin(ctx context.Context, q ceremony.WindowQuestion) (ceremony.
 
 // collect asks for the secrets that the plan names, and gives the window back.
 func (a *asker) collect(ctx context.Context) error {
+	a.collected = true
 	w := a.l.s.cfg.Window
 	for _, s := range a.plan.needs.Secrets {
 		var err error
@@ -210,6 +213,9 @@ func (a *asker) KeyFile(*ceremony.PlanOut) (software.PassphraseSource, bool) { r
 
 // Passphrase implements [software.PassphraseSource] for the old key.
 func (a *asker) Passphrase(ctx context.Context, p software.Purpose) ([]byte, error) {
+	if err := a.gather(ctx); err != nil {
+		return nil, err
+	}
 	from := &a.keyFile
 	if p.Role == software.Import {
 		from = &a.export
@@ -231,7 +237,10 @@ func (a *asker) Passphrase(ctx context.Context, p software.Purpose) ([]byte, err
 }
 
 // CardUserPIN implements [next.Asker].
-func (a *asker) CardUserPIN(_ context.Context, card, _ string, _ bool) (apdu.Secret, error) {
+func (a *asker) CardUserPIN(ctx context.Context, card, _ string, _ bool) (apdu.Secret, error) {
+	if err := a.gather(ctx); err != nil {
+		return apdu.Secret{}, err
+	}
 	pin, err := a.pin(card)
 	if err != nil {
 		return apdu.Secret{}, err
@@ -280,7 +289,12 @@ func (a *asker) CardAnswer() ceremony.CardAnswerPrompts { return nil }
 func (a *asker) Company(*files.CompanyBirthPlan) ceremony.CompanyPrompts { return nil }
 
 // PIN is the PIN of a root card.
-func (a *asker) PIN(_ context.Context, card, _ string) ([]byte, error) { return a.pin(card) }
+func (a *asker) PIN(ctx context.Context, card, _ string) ([]byte, error) {
+	if err := a.gather(ctx); err != nil {
+		return nil, err
+	}
+	return a.pin(card)
+}
 
 // WhichAdminPIN says that a card has the factory PIN: the person called it new.
 func (a *asker) WhichAdminPIN(context.Context, bool) (ceremony.AdminPINAnswer, error) {

@@ -1,0 +1,50 @@
+package goalterm
+
+import "strings"
+
+// plain are the characters that a shell takes as they are.
+const plain = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_./+:@%,=-"
+
+// word writes a path as one word of a shell.
+func word(s string) string {
+	if s != "" && s[0] != '-' && strings.Trim(s, plain) == "" {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// same are the present commands that do what ran (record 0022, rule 8). Every ceremony of a goal is one apply. No line
+// holds a secret or the digest of a plan: each apply asks for both again.
+func (w *walker) same() Done {
+	var d Done
+	for _, r := range w.runs() {
+		line := []string{"ritueel", "--dir", word(r.Bundle), "apply"}
+		if r.Export {
+			key, _ := w.places.OldKeys()
+			file := "FILE"
+			if len(key) > 0 {
+				file = word(key[0].Path)
+			}
+			line = append(line, "--import", file)
+		}
+		if r.KeyDir != "" {
+			line = append(line, "--key-dir", word(r.KeyDir))
+		}
+		if r.EndNotices != "" {
+			line = append(line, "--revocation-dir", word(r.EndNotices))
+		}
+		d.Same = append(d.Same, strings.Join(line, " "))
+	}
+	d.Notes = []string{
+		"The commands sign what ritueel.yaml and want/ of that folder say, which this goal wrote. Run them in this order, with the same files, in a bundle in which nothing was done yet.",
+		"The goal wrote the file want/roots/openpgp.yaml step by step. The first command takes the old key in and needs a file that lists that key alone: leave the lines of the keys on root cards out, say encryption: false, and put them back after it.",
+		"The folders of --key-dir and --revocation-dir of the first run that uses them must be empty then.",
+		"Each card needs a PIN of its own first. No command of ritueel sets one: the goal did it, so set it with the tool of the maker of the card.",
+		"Plug in the cards of one step at a time, or name the port with --card-port.",
+		"The second copy of the files that can end a key is a plain copy of the folder of --revocation-dir.",
+	}
+	if w.resumed {
+		d.Notes = append(d.Notes, "Only the steps of this run are listed. The goal was started before.")
+	}
+	return d
+}
