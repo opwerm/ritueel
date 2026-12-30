@@ -299,8 +299,8 @@ func TestTheCatalogueAndTheListsAgree(t *testing.T) {
 // The words of the engine are read from its source, so that a new one without a step fails here.
 func TestEveryChangeOfTheEngineHasAStep(t *testing.T) {
 	// no command of this version writes the change identity: a change of the names of a key is not built. No command makes a
-	// key in the cloud yet, so make-cloud-key has none, and none adds a root key, so add-company-key has none
-	noStep := []string{"identity", "make-cloud-key", "add-company-key"}
+	// key in the cloud yet, so make-cloud-key has none
+	noStep := []string{"identity", "make-cloud-key"}
 
 	changes := constants(t, filepath.Join("..", "ceremony", "files"), "Change")
 	for name, word := range constants(t, filepath.Join("..", "ceremony"), "change") {

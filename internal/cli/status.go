@@ -296,8 +296,10 @@ func statusText(r *status.Result) string {
 		fmt.Fprintf(&b, "restore check: the newest report file that counts finished %s; a report file is a note in the bundle, and it does not show that a copy is good\n", rc.FinishedAt.UTC().Format(time.RFC3339))
 	}
 	writeDue(&b, r)
-	renews := slices.ContainsFunc(r.Info, func(i status.Info) bool { return i.Code == status.InfoRenewalDue })
-	if len(r.Findings) == 0 && dueNothing(r.Due) && !renews && !slices.ContainsFunc(r.Cards, func(c status.CardKey) bool { return c.Waits }) &&
+	waits := slices.ContainsFunc(r.Info, func(i status.Info) bool {
+		return i.Code == status.InfoRenewalDue || i.Code == status.InfoRootKeyNotMade
+	})
+	if len(r.Findings) == 0 && dueNothing(r.Due) && !waits && !slices.ContainsFunc(r.Cards, func(c status.CardKey) bool { return c.Waits }) &&
 		!slices.ContainsFunc(r.Lost, func(l status.Lost) bool { return l.HoldsKey || len(l.Delegations) > 0 }) && (r.Company == nil || r.Company.State.Made) {
 		b.WriteString(nothingDueLine + "\n")
 	}

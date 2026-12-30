@@ -59,7 +59,7 @@ func judgeCompanyAdd(in CompanyAddIn, made *CompanyMade) error {
 		}
 	}
 	vouch, cross, _ := companyVouchNames(in.Label, in.Voucher)
-	signs, crls := []string{vouch, cross}, in.crlLabels(old)
+	signs, crls := companyVouches(in.Label, in.Voucher, in.CertificateOnly), in.crlLabels(old)
 	for _, l := range crls {
 		signs = append(signs, crlFileName(l))
 	}
@@ -75,12 +75,19 @@ func judgeCompanyAdd(in CompanyAddIn, made *CompanyMade) error {
 		}
 	}
 	extras, _ := extrasOf(set)
-	wantFiles := 4 + len(extras.names())
+	wantFiles, wantOutside, apart := 4+len(extras.names()), 3, "three files"
+	if in.CertificateOnly {
+		wantFiles, wantOutside, apart = 3+len(extras.names()), 1, "one file"
+	}
 	if len(in.Recovery) != 0 {
 		wantFiles++
 	}
-	if len(files) != len(made.Files) || len(files) != wantFiles || len(outside) != len(made.Outside) || len(outside) != 3 {
-		return bad("files", "are not those of one added key: the trust set, the recovery file and three files apart")
+	if len(files) != len(made.Files) || len(files) != wantFiles || len(outside) != len(made.Outside) || len(outside) != wantOutside {
+		return bad("files", "are not those of one added key: the trust set, the recovery file and %s apart", apart)
+	}
+	keyring, hasKeyring := files[made.SetDir+"/"+trustset.KeyringFile]
+	if hasKeyring && in.CertificateOnly {
+		return bad(trustset.KeyringFile, "is there, and a certificate root has no GPG release key")
 	}
 	listJSON := files[made.SetDir+"/"+trustset.RootListFile]
 	if made.SetDir != fmt.Sprintf("%s/%d-%s", trustDir, in.Sequence, digestHex(listJSON)[:8]) {
@@ -128,18 +135,9 @@ func judgeCompanyAdd(in CompanyAddIn, made *CompanyMade) error {
 	if err := CheckCABundle(caBundle, list, want); err != nil {
 		return err
 	}
-	newCert, err := judgeAddedKeyring(in, old, k, at, files[made.SetDir+"/"+trustset.KeyringFile], list)
-	if err != nil {
-		return err
-	}
 	name := k.pin + ".removal.jws"
 	if err := CheckRemovalAuthorisation(k.label, k.pin, k.cert, string(outside[name]), outside[name]); err != nil {
 		return err
-	}
-	for _, word := range companyReasons {
-		if err := judgeCompanyRevocation(in.makeIn(), k, word, outside[k.print+"."+word+".asc"]); err != nil {
-			return err
-		}
 	}
 	if len(in.Recovery) != 0 {
 		spki, err := rootcard.ReadRecoveryPublicKey(files[recoveryPath(k.label)])
@@ -147,8 +145,19 @@ func judgeCompanyAdd(in CompanyAddIn, made *CompanyMade) error {
 			return bad(recoveryPath(k.label), "is not the public file of the attested recovery key")
 		}
 	}
-	if err := judgeVouch(in, old, k, newCert, files[made.SetDir+"/"+vouch]); err != nil {
-		return err
+	if !in.CertificateOnly {
+		newCert, err := judgeAddedKeyring(in, old, k, at, keyring, list)
+		if err != nil {
+			return err
+		}
+		for _, word := range companyReasons {
+			if err := judgeCompanyRevocation(in.makeIn(), k, word, outside[k.print+"."+word+".asc"]); err != nil {
+				return err
+			}
+		}
+		if err := judgeVouch(in, old, k, newCert, files[made.SetDir+"/"+vouch]); err != nil {
+			return err
+		}
 	}
 	return judgeCross(in, old, k, files[made.SetDir+"/"+cross])
 }
@@ -158,18 +167,20 @@ func newKeyOf(in CompanyAddIn, old *companyOld) (k *judgedKey, at int, err error
 	bad := func(format string, args ...any) error {
 		return artifactErr("added root key", "attested", format, args...)
 	}
-	k = &judgedKey{label: in.Label, pin: digestHex(in.Attested[CompanyKey{in.Label, port.PurposeX509Root}]),
-		userID: in.Name + " Release Root " + in.Label + mark(in.Test) + " <" + in.Address + ">"}
-	parsed, err := x509.ParsePKIXPublicKey(in.Attested[CompanyKey{in.Label, port.PurposeOpenPGPPrimary}])
-	pub, ok := parsed.(*ecdsa.PublicKey)
-	if err != nil || !ok {
-		return nil, 0, bad("the OpenPGP key of %s does not parse", in.Label)
-	}
-	if k.print, err = openpgp.Fingerprint(pub, in.Time); err != nil {
-		return nil, 0, bad("the OpenPGP key of %s has no fingerprint", in.Label)
+	k = &judgedKey{label: in.Label, pin: digestHex(in.Attested[CompanyKey{in.Label, port.PurposeX509Root}])}
+	if !in.CertificateOnly {
+		k.userID = in.Name + " Release Root " + in.Label + mark(in.Test) + " <" + in.Address + ">"
+		parsed, err := x509.ParsePKIXPublicKey(in.Attested[CompanyKey{in.Label, port.PurposeOpenPGPPrimary}])
+		pub, ok := parsed.(*ecdsa.PublicKey)
+		if err != nil || !ok {
+			return nil, 0, bad("the OpenPGP key of %s does not parse", in.Label)
+		}
+		if k.print, err = openpgp.Fingerprint(pub, in.Time); err != nil {
+			return nil, 0, bad("the OpenPGP key of %s has no fingerprint", in.Label)
+		}
 	}
 	for _, r := range old.list.Roots {
-		if r.Label == in.Label || r.X509SPKISHA256 == k.pin || r.OpenPGPFingerprint == k.print {
+		if r.Label == in.Label || r.X509SPKISHA256 == k.pin || !in.CertificateOnly && r.OpenPGPFingerprint == k.print {
 			return nil, 0, bad("the previous list has the label or a key of %s already", in.Label)
 		}
 		if r.Label < in.Label {

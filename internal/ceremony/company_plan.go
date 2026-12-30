@@ -22,8 +22,8 @@ import (
 // This file is the plan of the birth of a company's root on two root cards: its typed value, the making and the reading of it, the look at a saved
 // one and the refusal to run it.
 
-// companyListSubject is the subject of the signature of the first root list, which is of no one label.
-const companyListSubject = "root-list"
+// companyListSubject is the subject of each signature of a company's root list, which is of no one label.
+const companyListSubject = files.CompanyListSubject
 
 // CompanyPlanSignature is one signature of the plan of a company's birth. Each covers a key that is born in the ceremony, so it is derived.
 type CompanyPlanSignature struct {

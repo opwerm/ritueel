@@ -136,12 +136,15 @@ func (d *CompanyRevocation) Touches() []string {
 }
 
 // revoked is the number of cross-certificates of the revoked key that the CRL revokes from this ceremony on.
-func (d *CompanyRevocation) revoked() (n int) {
-	if d.crl == nil {
+func (d *CompanyRevocation) revoked() int { return d.crl.since(d.in.Time) }
+
+// since is the number of entries of the CRL that are revoked from the time at on, the time of its ceremony. It is 0 for no CRL.
+func (c *revocationCRL) since(at time.Time) (n int) {
+	if c == nil {
 		return 0
 	}
-	for _, e := range currentEntries(d.crl.params.Entries, d.in.Time) {
-		if e.RevokedAt.Equal(d.in.Time) {
+	for _, e := range currentEntries(c.params.Entries, at) {
+		if e.RevokedAt.Equal(at) {
 			n++
 		}
 	}

@@ -88,17 +88,15 @@ func (c checker) companyRevokeRecord(r *Record) error {
 	switch {
 	case r.Version != ExtendedVersion:
 		return formatError(c.what, "version", "is 2 in a record that revokes a key of a company's root")
-	case several && r.CertificateOnly:
-		return formatError(c.what, certificateOnlyMember, "is absent when two or more keys sign: this version adds no root key to a certificate root")
-	case several:
-	case root == nil || root.Label == "" || root.X509 == "" || root.OpenPGP == "" && !r.CertificateOnly:
-		return c.missing("root")
-	case r.CertificateOnly && root.OpenPGP != "":
+	case r.CertificateOnly && root != nil && root.OpenPGP != "":
 		return formatError(c.what, "root.openpgp", whyNoGPGHalf)
 	case r.CertificateOnly && k.Fingerprint != "":
 		return formatError(c.what, "revokes.fingerprint", whyNoGPGHalf)
 	case r.CertificateOnly && k.RevocationSHA256 != "":
 		return formatError(c.what, "revokes.revocation_sha256", whyNoGPGHalf)
+	case several:
+	case root == nil || root.Label == "" || root.X509 == "" || root.OpenPGP == "" && !r.CertificateOnly:
+		return c.missing("root")
 	case root.Store != StorePIV || root.Copyable:
 		return formatError(c.what, "root", "is the key that signed the root list: a key of the company on a PIV card")
 	case root.Label == k.Label || root.X509 == k.X509SPKISHA256 || !r.CertificateOnly && root.OpenPGP == k.Fingerprint:
@@ -128,7 +126,8 @@ func (c checker) companyRevokeRecord(r *Record) error {
 }
 
 // companyRevokeFiles holds the artifacts to the files of the new trust set: those of every set, the CRL of each key that
-// signed one, and the vouches of the keys that stay for one another, always the two of a pair.
+// signed one, and the vouches of the keys that stay for one another, always the two of a pair, or the cross-certificate
+// alone for a certificate root.
 func (c checker) companyRevokeFiles(r *Record, made []ListSignature) error {
 	set := r.Revokes.TrustSet + "/"
 	var more []string
@@ -137,9 +136,9 @@ func (c checker) companyRevokeFiles(r *Record, made []ListSignature) error {
 			more = append(more, CRLFile(by.Label))
 		}
 		for _, of := range made {
-			vouch, cross, _ := CompanyVouchFiles(of.Label, by.Label)
-			if of != by && (lists(r.Artifacts, set+vouch) || lists(r.Artifacts, set+cross)) {
-				more = append(more, vouch, cross)
+			vouches := CompanyVouches(of.Label, by.Label, r.CertificateOnly)
+			if of != by && slices.ContainsFunc(vouches, func(name string) bool { return lists(r.Artifacts, set+name) }) {
+				more = append(more, vouches...)
 			}
 		}
 	}

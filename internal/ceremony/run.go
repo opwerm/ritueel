@@ -104,7 +104,8 @@ type RunIn struct {
 	MainKeys MainKeysIn
 	// RootSign is used by a change that the published key on a root card signs, which opens no key file.
 	RootSign RootSignIn
-	// Company is for the plan of the birth of a company's root on root cards. With no prompts the run is refused as not built.
+	// Company is for the plan of the birth of a company's root on root cards, and of a root key beside it. With no prompts
+	// the run is refused as not built.
 	Company CompanyRunIn
 	// CompanyRenewal is for the plan of the renewal of a company's root, and is required then. So it is for a plan that signs
 	// an intermediate, which takes Change too: its request is judged again from it.
@@ -430,7 +431,7 @@ const (
 	kindCompanyRenewal
 	// kindCompanyIntermediate is the signature of an intermediate by a company's root.
 	kindCompanyIntermediate
-	// kindCompanyAdd is the adding of a root key beside those of a company's root, which is not run yet.
+	// kindCompanyAdd is the adding of a root key beside those of a company's root.
 	kindCompanyAdd
 )
 

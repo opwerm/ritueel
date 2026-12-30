@@ -27,8 +27,8 @@ const (
 	removalUnread             = "the file of --removal cannot be read: give the removal authorisation of the key, a regular file"
 )
 
-// revokeCompanyKey is revoke KEY for a root key of a company. The other root card signs, so the process is protected and
-// the PIN is asked at a terminal. revocation is empty for a certificate root.
+// revokeCompanyKey is revoke KEY for a root key of a company. Each other root card signs, so the process is protected and
+// the PINs are asked at a terminal. revocation is empty for a certificate root.
 func revokeCompanyKey(ctx context.Context, c *Call, w *fsx.Writer, reason openpgp.Reason, revocation []byte) (*Result, error) {
 	if c.FlagString(flagRemoval) == "" {
 		return nil, UsageError{Msg: revokeRemoval}
@@ -62,6 +62,7 @@ func revokeCompanyKey(ctx context.Context, c *Call, w *fsx.Writer, reason openpg
 		Removal:    removal,
 		Prompts:    rootSignPrompts{src: src},
 		Open:       c.Env.CompanyRenewOpener,
+		Swap:       companyPrompts{src: src}.SwapCard,
 	})
 	if err != nil {
 		if done != nil {

@@ -116,23 +116,31 @@ func TestARenewalThatForgetsTheClosedAddingIsFound(t *testing.T) {
 
 // The vouch of a closed renewal is for a key that stands: no CRL revokes it, until the key itself is revoked.
 func TestTheVouchOfAClosedRenewalGoesWithItsKey(t *testing.T) {
-	b := ovAdded(t)
-	stopped := b.Renew("A", companytest.Renewal{After: 100 * cqDay})
-	set := b.SetDir(stopped)
-	b.Close(stopped, coPrefix("trust/"))
-	coClean(t, b)
-	next := b.Renew("A", companytest.Renewal{After: 120 * cqDay})
-	coClean(t, b)
-	if crl := cqCRL(t, b, b.SetDir(next), "A"); len(crl.Entries) != 0 {
-		t.Errorf("the CRL of A is %+v", crl)
-	}
-	gone := b.Revoke("C", files.ReasonCompromised)
-	coClean(t, b)
-	crl, cross := cqCRL(t, b, b.SetDir(gone), "A"), cqCross(t, b, set, "C", "A")
-	if len(crl.Entries) != 3 || !slices.ContainsFunc(crl.Entries, func(e pki.CRLEntry) bool {
-		return e.Serial.Cmp(cross.SerialNumber) == 0 && e.Reason == pki.CRLKeyCompromise && e.RevokedAt.Equal(crl.ThisUpdate)
-	}) {
-		t.Errorf("the CRL of A is %+v, and the certificate of the closed renewal is %x", crl, cross.SerialNumber)
+	for name, keep := range map[string]func(string) bool{
+		"the whole set": coPrefix("trust/"),
+		// No root list and no other file says it: the closing record alone names the certificate.
+		"only the certificate": func(p string) bool { return strings.HasSuffix(p, cxCross) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := ovAdded(t)
+			stopped := b.Renew("A", companytest.Renewal{After: 100 * cqDay})
+			set := b.SetDir(stopped)
+			b.Close(stopped, keep)
+			coClean(t, b)
+			next := b.Renew("A", companytest.Renewal{After: 120 * cqDay})
+			coClean(t, b)
+			if crl := cqCRL(t, b, b.SetDir(next), "A"); len(crl.Entries) != 0 {
+				t.Errorf("the CRL of A is %+v", crl)
+			}
+			gone := b.Revoke("C", files.ReasonCompromised)
+			coClean(t, b)
+			crl, cross := cqCRL(t, b, b.SetDir(gone), "A"), cqCross(t, b, set, "C", "A")
+			if len(crl.Entries) != 3 || !slices.ContainsFunc(crl.Entries, func(e pki.CRLEntry) bool {
+				return e.Serial.Cmp(cross.SerialNumber) == 0 && e.Reason == pki.CRLKeyCompromise && e.RevokedAt.Equal(crl.ThisUpdate)
+			}) {
+				t.Errorf("the CRL of A is %+v, and the certificate of the closed renewal is %x", crl, cross.SerialNumber)
+			}
+		})
 	}
 }
 

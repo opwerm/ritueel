@@ -137,7 +137,7 @@ Each member of `signatures`:
 | `n` | Its place in the order, from 1. |
 | `kind` | `intermediate-certificate`, `subkey-binding`, `subkey-revocation` (the revocation of a subkey of a lost card), `subkey-back-signature` (by a key that the ceremony makes, one for each primary that accepts it), `root-certificate`, `primary-self-signature` (also each self-signature of a user ID and the direct-key signature of an adopted key), `primary-revocation` (at the birth of an OpenPGP primary, and again by `apply` for the reasons in the wanted root file; one for each reason, with a `reason` member: 0007 rules 21 and 23), `user-id-revocation` (the revocation of a user ID that an adoption retires, with a `reason` member: record 0008, rule 16), `root-removal` (the removal authorisation, at the birth of a root key: 0007 rule 22), `cross-certificate` and `openpgp-vouch` (when a key is added: 0007 rule 7), `root-list`, and from M4 `crl` and `ssh-ca-key-list`. |
 | `key` | The fingerprint of the signing key: the root key's X.509 key or its OpenPGP primary. |
-| `subject` | What is signed for: the request's stem, or the root key's label for its own certificate, self-signature, revocation, CRL, root list and SSH CA key list. |
+| `subject` | What is signed for: the request's stem, or the root key's label for its own certificate, self-signature, revocation, CRL and SSH CA key list. A vouch and a cross-certificate have the label that they are for. A root list has the subject `root-list` in every ceremony of a company; the first apply with software test keys writes the label there. |
 | `reason` | For `primary-revocation`: `compromised`, `superseded`, `retired` or `no-reason` (0007 rules 21 and 23). For `user-id-revocation`: `no-longer-valid`. |
 | `serial` | For a certificate: the serial number, in lower-case hexadecimal, drawn here. |
 | `not_before`, `not_after` | For a certificate or a binding: the validity it gives. |
@@ -309,30 +309,33 @@ The plan has `version` `2`. It applies one change, `make-cloud-key`, with the la
 
 ## An added root key
 
-*Partly built, and no command does it. The program can make and judge the files of this ceremony with test keys, and `check history` judges its plan and its record. `close` settles a stopped one. `apply` does not offer it, and no other command goes on with a bundle that has an added key.*
+*Built for a company's root on root cards, and tested with test keys on simulated cards only. No release has it yet. `apply` plans it and runs it, `check history` judges it, and `close` settles a stopped one. Retiring the key that was replaced is not built.*
 
 This ceremony adds one root key beside those that a company has ([Adding a root key](/reference/transitions/#adding-a-root-key)). It is a change of the root keys, so it runs alone ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rule 9): no key that was there gets a new certificate or a new end, and nothing is ended. The new key is made on a card of its own, as at the birth.
 
-This version adds no root key to a [certificate root](#a-certificate-root). The plan, the record and the `root.json` of an added key all refuse `certificate_only`, and a trust set without a keyring is refused as the one to start from.
+`apply` offers it last. A request for an intermediate that waits, and a renewal that is due, come first. One ceremony adds one key. The secrets of the new card come as at the birth: from the answer of the bundle that adopted the card or, for a [certificate root](#a-certificate-root), from the sealed file of a card that this bundle adopted.
+
+**The run** needs the card of every root key and the new card, one after the other. The first line of the plan names them. Each old card proves its keys and its PIN first, and nothing on it changes. Then the new card makes its keys, and the person compares them and types `yes`. After that the old cards and the new one sign, in the order of the table below. A card that is not there is refused with `root-absent`: when it is lost, revoke its key first. A label that a root key had before is refused with `root-returns`.
 
 **The plan** is of version 2. It has one entry in `applies`, the change `add-company-key` with the new label as its object, and no `root`, because several keys sign. It has `root_reason` when the key that vouches is not on the card of the year. The member `company_add` holds the rest:
 
 | Member | Meaning |
 |---|---|
-| `name`, `release_address`, `test` | As the certificates and the primaries that the company has. |
+| `certificate_only` | `true` for a certificate root, and absent for every other root. |
+| `name`, `release_address`, `test` | As the certificates and the primaries that the company has. A certificate root has no `release_address`. |
 | `store` | `piv`, the only store yet. |
 | `ends` | The end of the new root certificate and of the new primary. |
 | `previous_set` | The trust set that the ceremony starts from. |
 | `key` | What is born, as one of the `keys` of [a company's birth](/reference/ceremony-record/#the-plan-of-the-birth-of-a-companys-root). |
-| `signers` | The root keys that the company has, in label order: `label`, `x509`, `openpgp`, `store`, `card`, `card_serial` and `row`. |
+| `signers` | The root keys that the company has, in label order: `label`, `x509`, `openpgp`, `store`, `card`, `card_serial` and `row`. A signer of a certificate root has no `openpgp`. |
 | `vouched_by`, `cross_serial` | The label of the signer that vouches, and the serial of its cross-certificate. |
 | `vouch_ends`, `crl_ends` | The end of the two vouches, and the `nextUpdate` of the CRL. |
 | `replaces`, `overlap_until` | The signer that the new key is to replace, and the day, in UTC, on which the holder wants that done. Both or neither. |
 | `left_behind` | Keys that closed ceremonies may have left on cards that this one does not use, as at the birth. Absent when there is none. |
-| `reasons` | `compromised` and `superseded`, the reasons of the new revocation signatures. |
+| `reasons` | `compromised` and `superseded`, the reasons of the new revocation signatures. Absent for a certificate root. |
 | `writes`, `outside_files` | The files that the run writes into the bundle, and the names of those that go to a folder apart. |
 
-**The signatures** are made in this order, each with one touch. `key` is the label that signs. `subject` is the same label, and for the two vouches it is the new one.
+**The signatures** are made in this order, each with one touch. `key` is the label that signs. `subject` is the same label. For the two vouches it is the new label, and the root list has the subject `root-list`.
 
 | Signatures | Signed by |
 |---|---|
@@ -348,6 +351,8 @@ When another old key has a CRL already, or must revoke [a cross-certificate](/re
 
 **The record** is of version 2 and lists `roots/<label>/root.json` of the new key and of no other. That `root.json` is of version 2 too.
 
+**In a certificate root** the new key has no GPG half. The record and the `root.json` have `certificate_only`: `true`, as the plan has. `primary-self-signature`, `primary-revocation` and `openpgp-vouch` are not made. So the new key signs `root-certificate` and `root-removal`, and the one vouch is the cross-certificate. In the `root.json`, `vouches` holds `x509_sha256` alone. The trust set has no `keyring.gpg` and one file under `vouches/`. One file goes to the folder apart: the removal authorisation.
+
 ### What `check history` holds of an added root key
 
 - The record applies what its plan applies, and has the `trust_sequence`, the `root_reason` and the `overlap_until` of the plan. Its signatures are those of the table, in that order, and those of its journal.
@@ -360,8 +365,9 @@ When another old key has a CRL already, or must revoke [a cross-certificate](/re
 - The ceremony counts as a signature of every root key for the card of the year, as a birth does.
 - Every CRL of the set before is there. Each old key that has one signed its next one, right before its signature of the root list ([record 0006](../decisions/0006-bundle-history-and-trust-files.md), rule 24). An old key without a CRL gets none, but for the one that vouches and one that must revoke a certificate.
 - Every vouch of the set before is there byte for byte until it ends.
+- The plan, the record and the `root.json` say `certificate_only` together or not at all, and as the birth of the company did.
 
-A closed one is judged as a closed birth is: its trust set is not trust, holds no other file names than those above, and its number and its label are not used again.
+A closed one is judged as a closed birth is: its trust set is not trust, holds no other file names than those above, and its number and its label are not used again. When no file of that set stands, nothing carries the number, so the next trust set may have it.
 
 ### Closing a stopped adding of a root key
 
@@ -371,6 +377,7 @@ A closed one is judged as a closed birth is: its trust set is not trust, holds n
 - After the close, the trust set before it is the root again at once. Every host holds that set, and no key in it signed anything away.
 - The root list of the stopped run must go to no host. A host that took it waits for a signature of the key that was given up, and refuses each later list.
 - When the cross-certificate stands, it is a signed certificate for a key that never became a root key. The closing record lists it, `close` names it, and the next [CRL](/reference/crl/#when-a-root-key-signs-its-crl) of the key that vouched revokes it until it ends. `check history` demands that entry. The OpenPGP vouch has no such list: it is a signature on a key that nobody was given.
+- When the file of the cross-certificate is damaged, no CRL can list it. `close` says so before you confirm. A copy of the bundle may hold the whole file: put it back first.
 - A cross-certificate that was signed but not yet written when the run stopped is not in the bundle, so no CRL can name it. Nobody else has it either.
 - Nothing is deleted from the new card. No command deletes the keys that such a run left there yet.
 - A trust set that holds a cross-certificate is read only when a completed ceremony lists it, also when the plan is damaged.
@@ -505,15 +512,15 @@ The record of a key of a [certificate root](#a-certificate-root) has `certificat
 
 The other key counts as the one that signed last. From then on only its card can renew, and a renewal adds no key, so the revoked key does not come back.
 
-**When two or more keys stay.** *Built in the library. The command does not do it yet.* When a root key was added, three keys can be active, and two stay after a revocation. Each key that stays signs the new root list ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rule 12). The record then differs in three members, and it never has `certificate_only`:
+**When two or more keys stay.** *Built, and tested on simulated cards only.* When a root key was added, three keys can be active, and two stay after a revocation. Each key that stays signs the new root list ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rule 12). The record then differs in three members:
 
 | Member | Content when two or more keys stay |
 |---|---|
 | `root` | Absent: there is no one key that signed. |
 | `signatures` | For each key that stays, in label order: its `crl` when it signs one, then its `root-list`. Each entry has the label in `key`. |
-| `artifacts` | The four files of the new trust set, `crl-<label>.pem` of each key that signs one, and the vouches that are carried on. |
+| `artifacts` | The four files of the new trust set, or the three of a certificate root, `crl-<label>.pem` of each key that signs one, and the vouches that are carried on. |
 
-**The vouches.** A vouch by or for the revoked key is not in the new set. A vouch between two keys that stay is there byte for byte, both files of the pair, when its cross-certificate has not ended at the `ceremony_time`. One that has ended is left out. `check history` demands exactly these files. A renewal or an added root key on top of a set with vouches is a finding in this version. A record with one signature always has `root`, so each revocation has one written form.
+**The vouches.** A vouch by or for the revoked key is not in the new set. A vouch between two keys that stay is there byte for byte, both files of the pair, when its cross-certificate has not ended at the `ceremony_time`. A certificate root has the cross-certificate alone. One that has ended is left out. `check history` demands exactly these files. A record with one signature always has `root`, so each revocation has one written form.
 
 ### An intermediate
 
@@ -625,7 +632,7 @@ The ceremony record is the file `record.json`, written last in its ceremony fold
 | `wanted` | The plan's list of wanted files, by digest (0006 rule 8). | Yes for `apply`, and the list is not empty. |
 | `applied` | The changes the ceremony applied, as `applies` in the plan. | No |
 | `card_secrets_answer` | Only for an [answer to a request for card secrets](/reference/ceremony-record/#the-plan-of-an-answer-to-a-request-for-card-secrets). | Only with that change. |
-| `certificate_only` | `true` in the record of the birth of a [certificate root](#a-certificate-root) and of the revocation of one of its keys, and absent in every other one. | Yes for these two. |
+| `certificate_only` | `true` in the record of the birth of a [certificate root](#a-certificate-root), of a root key that is added to it and of the revocation of one of its keys, and absent in every other one. | Yes for these three. |
 | `left_out` | The changes the ceremony left out, each with the reason, as `leaves_out` in the plan. | No |
 | `signatures` | The plan's list, each with `signature_sha256`: the SHA-256 of the signature made. For an OpenPGP signature it is the SHA-256 of the whole signature packet in binary; for a revocation signature it is also the digest that `revocations` and `root.json` hold. | No |
 | `artifacts` | A list of `{ "path", "sha256" }`: every file the ceremony wrote other than the plan, the copies of the wanted files, the attempt, the two journals, the transcript and the ceremony record itself, in path order. The trust set is among them. The attempt and the two journals are not artifacts: each has a member of its own, below. A closing record lists what its stopped ceremony left and no other file ([the hash chain](/reference/ceremony-record/#the-hash-chain)). Such files are a trust set, root files, and the sealed file of a [card set-up](/reference/ceremony-record/#the-plan-of-a-card-set-up) or of a [company's birth](#closing-a-stopped-birth-of-a-companys-root). | Yes |

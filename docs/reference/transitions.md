@@ -5,7 +5,7 @@ sidebar:
   order: 11
 ---
 
-*Mostly not built yet. [`revoke` for a company's root key on a root card](#revoking-a-root-key) works, tested on simulated cards only. No command adds or retires a company's root key. For [adding one](#adding-a-root-key) on a card, the program can make and check the files with test keys, and `check history` judges [the plan and the record](/reference/ceremony-record/#an-added-root-key). This is the page that [record 0007](../decisions/0007-changing-and-losing-a-root.md) leaves for the rules and profiles; the code is [issue #13](https://github.com/truvity/ritueel/issues/13), in M4. The ideas are taught in [Moving from one root to another](/learn/transitions/).*
+*Partly built. For a company's root on root cards, `apply` [adds a root key](#adding-a-root-key) and [`revoke` takes one off](#revoking-a-root-key). Both are tested on simulated cards only, and no release adds a key yet. No command retires a root key. Nothing here is built for a root in a cloud. This is the page that [record 0007](../decisions/0007-changing-and-losing-a-root.md) leaves for the rules and profiles; the code is [issue #13](https://github.com/truvity/ritueel/issues/13), in M4. The ideas are taught in [Moving from one root to another](/learn/transitions/).*
 
 A transition moves trust from one root key to another without breaking a client that has not learned of the change. It never moves a key: the new root key is born in its key store, and an active root key vouches for it ([principle 1](/principles/)).
 
@@ -47,10 +47,14 @@ The end of the overlap is a wanted end date, a day in UTC, with no default: how 
 
 ### Adding a root key
 
+*Built for a company's root on root cards ([the plan, the record and the checks](/reference/ceremony-record/#an-added-root-key)). A key in a cloud and the SSH CA key are not built.*
+
+You write one more entry in `root_keys` of [`ritueel.yaml`](/reference/bundle/#ritueelyaml) and the file of its card. To replace a key, the entry also has `replaces` and `overlap_until`. `apply` adds one key in one ceremony, and it does so last: a waiting request for an intermediate and a renewal that is due come first. The first line of the plan names every card that you need, and they are used one after the other. This ceremony ends no key: the key that is replaced signs on until it is retired.
+
 Refused with `root-absent` unless every active root key can sign the next root list, and with `root-returns` when the pin of the new key, or its OpenPGP fingerprint under another pin, is one that an earlier root list of the bundle held ([record 0006](../decisions/0006-bundle-history-and-trust-files.md), rule 54): a key that left never returns, so a holder who wants its place makes a new key with a new label.
 
-1. The plan names the births ([record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md)): the new root's X.509 root key, OpenPGP primary and break-glass SSH CA key, with their revocation signatures and the removal authorisation ([Revocation material](/reference/revocation-material/)).
-2. The new root's own certificate, self-signature and CRL are signed by the new keys.
+1. The plan names the births ([record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md)): the new root's X.509 root key, OpenPGP primary and break-glass SSH CA key, with their revocation signatures and the removal authorisation ([Revocation material](/reference/revocation-material/)). In a [certificate root](/reference/ceremony-record/#a-certificate-root) there is no OpenPGP primary, so there are no revocation signatures.
+2. The new root's own certificate and self-signature are signed by the new keys. A new key on a card signs no CRL yet ([record 0006](../decisions/0006-bundle-history-and-trust-files.md), rule 55).
 3. The vouching root key signs the cross-certificate and the OpenPGP certification below, with a touch each on a card (a cloud root key signs on the typed digest and the role session), and the new fingerprints have been shown before the signature.
 4. Every active root key and the new root key sign the next root list, which holds them all; the vouching root key signs the next CRL; the CA bundle, the SSH CA key list and the keyring are built with the new root key.
 
@@ -72,7 +76,7 @@ The plan leaves the retirement out, with the reason, unless all of these hold:
 
 It never waits for anything but the stored revocation material, because it is the emergency exit.
 
-It is built for a company's root on two root cards ([the command](/reference/cli/#revoke-for-a-companys-root-key)). The built form takes one key and always needs the stored files of its birth: both of them, or the removal authorisation alone for a key of a certificate root. The [CRL](/reference/crl/#when-a-root-key-signs-its-crl) of the revoked key leaves the trust set. The other key signs its own next CRL with the new root list, when it has one. Not built: a revocation without the removal authorisation, several keys at once, a key in a cloud and the SSH CA key list. Also not built: certifying an intermediate a second time over the same key, and the report of `status` about an intermediate that the revoked key had certified.
+It is built for a company's root on root cards ([the command](/reference/cli/#revoke-for-a-companys-root-key)). The built form takes one key and always needs the stored files of its birth: both of them, or the removal authorisation alone for a key of a certificate root. The [CRL](/reference/crl/#when-a-root-key-signs-its-crl) of the revoked key leaves the trust set. Each key that stays signs the new root list, and before it its own next CRL when it has one. During an overlap two keys stay, so the cards of both are needed. Not built: a revocation without the removal authorisation, several keys at once, a key in a cloud and the SSH CA key list. Also not built: certifying an intermediate a second time over the same key, and the report of `status` about an intermediate that the revoked key had certified.
 
 | Check | Code |
 |---|---|
@@ -142,7 +146,7 @@ A published primary on a card that is lost, broken or stolen is revoked with `co
 | Member | Meaning |
 |---|---|
 | `vouched_by` | The label of the root key that vouched. Absent for the keys the first `apply` made. |
-| `vouches` | `{ "x509_sha256", "openpgp_sha256" }`: the digests of the two vouch files as first made. |
+| `vouches` | `{ "x509_sha256", "openpgp_sha256" }`: the digests of the two vouch files as first made. A key of a certificate root has `x509_sha256` alone. |
 
 What a key replaces, until when, and when it is retired are in the wanted root file ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rules 3 and 5).
 

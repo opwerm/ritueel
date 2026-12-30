@@ -41,6 +41,8 @@ const (
 type azW struct {
 	*crunW
 	puk string
+	// first is the folder of the files that the birth wrote outside the bundle.
+	first string
 	// order is what the run did, in order: "pin SERIAL", "fingerprints" and "sign SERIAL PURPOSE".
 	order []string
 	// noTouch is the number of the signature whose touch nobody gives, 0 for none, and signs counts them.
@@ -51,6 +53,7 @@ type azW struct {
 func azNew(t *testing.T) *azW {
 	t.Helper()
 	w := &azW{crunW: cwBorn(t).crunW}
+	w.first = w.out
 	puk, err := software.GeneratePUK(nil)
 	if err != nil {
 		t.Fatal(err)
@@ -183,7 +186,7 @@ func (w *azW) add(now time.Time, fsys func(fsx.FS) fsx.FS) (*ceremony.Done, erro
 	}
 	writer := &fsx.Writer{FS: bundle}
 	w.t.Cleanup(func() { _ = writer.Close() })
-	return ceremony.RunCompanyAdd(w.ctx, ceremony.RunIn{Writer: writer, Env: env, Plan: w.plan, Wanted: found.Wanted, BundleDir: w.dir,
+	return ceremony.Run(w.ctx, ceremony.RunIn{Writer: writer, Env: env, Plan: w.plan, Wanted: found.Wanted, BundleDir: w.dir,
 		Confirm: ceremony.Confirm{Flag: true, Digest: w.plan.SHA256},
 		Company: ceremony.CompanyRunIn{Prompts: w, Management: in.Management, Open: in.Open, Sign: in.Sign, Birth: w.openBirth,
 			SignKey: w.openNew, Old: w.openOld, RevocationDir: w.out}})
@@ -213,7 +216,11 @@ func (w *azW) lostNothing(before map[string]string, keys map[string][]byte) {
 			w.t.Errorf("%s is gone or changed", name)
 		}
 	}
-	for at, spki := range w.keys("101", "202") {
+	held := w.keys("101", "202")
+	if len(keys) == 0 || len(held) != len(keys) {
+		w.t.Errorf("the old cards hold %d keys, before %d", len(held), len(keys))
+	}
+	for at, spki := range held {
 		if !bytes.Equal(spki, keys[at]) {
 			w.t.Errorf("the key in %s is another one", at)
 		}
@@ -231,7 +238,7 @@ func (w *azW) keys(serials ...string) map[string][]byte {
 			w.t.Fatal(err)
 		}
 		for _, s := range st.Slots {
-			if s.Row == 3 && s.Key == rootcard.Yes {
+			if s.Row == w.boardRow() && s.Key == rootcard.Yes {
 				out[serial+" "+s.Column] = bytes.Clone(s.SPKI)
 			}
 		}

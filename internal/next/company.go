@@ -52,6 +52,19 @@ var companyCeremonies = []companyCeremony{
 		},
 	},
 	{
+		kind:    CompanyAdd,
+		found:   (*ceremony.Found).AddsCompanyKey,
+		planned: (*ceremony.PlanOut).AddsCompanyKey,
+		plan:    ceremony.MakeCompanyAddPlan,
+		needs:   func(n *Needs, p *ceremony.PlanOut) { n.companyAdd(p.Plan.CompanyAdd) },
+		inputs: func(run *ceremony.RunIn, p *ceremony.PlanOut, in Inputs) {
+			// the questions of a birth, for the one new key; the keys that stand sign as they do in a renewal
+			run.Company = ceremony.CompanyRunIn{Prompts: in.Ask.Company(p.CompanyBorn()), Management: in.Cards.Management,
+				Open: in.Cards.Root, Sign: in.Cards.MainKeySign, Birth: in.Cards.CompanyBirth, SignKey: in.Cards.CompanySign,
+				Old: in.Cards.CompanyRenew, RevocationDir: in.EndNotices}
+		},
+	},
+	{
 		kind:    CompanyRenewal,
 		found:   (*ceremony.Found).RenewsCompany,
 		planned: (*ceremony.PlanOut).RenewsCompany,

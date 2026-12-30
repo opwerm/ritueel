@@ -106,12 +106,19 @@ func TestApThePlanOfAnAddedRootKey(t *testing.T) {
 	if want := []string{"A root-1 1234567", "B root-2 7654321"}; !slices.Equal(signers, want) {
 		t.Errorf("signers %q", signers)
 	}
-	signatures := ceremony.PlanCompanyAddSignatures([]string{"A", "B"}, "C", "A", 2)
+	signatures := ceremony.PlanCompanyAddSignatures(false, []string{"A", "B"}, "C", "A", 2)
 	if len(p.CompanySignatures) != len(signatures) || p.Touches != int64(len(signatures)+len(a.Key.CardSteps)) {
 		t.Fatalf("%d signatures and %d touches", len(p.CompanySignatures), p.Touches)
 	}
 	for i, s := range signatures {
-		if got := p.CompanySignatures[i]; got.N != int64(s.N) || got.Kind != s.Kind || got.Key != s.Label || got.Reason != s.Reason || !got.Derived {
+		subject := s.Label
+		switch s.Kind {
+		case files.KindOpenPGPVouch, files.KindCrossCertificate:
+			subject = "C"
+		case files.KindRootList:
+			subject = "root-list" // as in the birth and in a renewal
+		}
+		if got := p.CompanySignatures[i]; got.N != int64(s.N) || got.Kind != s.Kind || got.Key != s.Label || got.Reason != s.Reason || got.Subject != subject || !got.Derived {
 			t.Errorf("signature %d: %+v", s.N, got)
 		}
 	}
@@ -209,16 +216,25 @@ func TestApWhenNothingIsAdded(t *testing.T) {
 	other := apNew(t)
 	other.Files["ritueel.yaml"] = bytes.Replace(other.Files["ritueel.yaml"], []byte("Example Co"), []byte("Other Co"), 1)
 	for name, c := range map[string]struct {
-		b  *companytest.Bundle
-		at time.Time
+		b      *companytest.Bundle
+		at     time.Time
+		renews bool
+		says   string
 	}{
-		"nothing is asked for": {saBundle(t), saAt},
-		"it is made":           {made, saAt},
-		"a renewal is due":     {apNew(t), companytest.Born.AddDate(0, 12, 0)},
-		"another company":      {other, saAt},
+		"nothing is asked for": {b: saBundle(t), at: saAt},
+		"it is made":           {b: made, at: saAt},
+		"a renewal is due":     {b: apNew(t), at: companytest.Born.AddDate(0, 12, 0), renews: true},
+		"another company":      {b: other, at: saAt, says: "the wanted files ask for another"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if found, plan, err := apFind(t, c.b, c.at, "", ""); found != nil || plan != nil || err != nil {
+			found, plan, err := apFind(t, c.b, c.at, "", "")
+			if c.says != "" {
+				if err == nil || !strings.Contains(err.Error(), c.says) {
+					t.Errorf("found %+v, %v", found, err)
+				}
+				return
+			}
+			if err != nil || plan != nil || found.RenewsCompany() != c.renews {
 				t.Errorf("found %+v, %v", found, err)
 			}
 		})

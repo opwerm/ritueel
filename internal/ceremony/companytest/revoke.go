@@ -72,7 +72,7 @@ func (b *Bundle) revokeBySeveral(label, reason string) *Ceremony {
 		}
 	}
 	draft, err := ceremony.DraftCompanyRevocationBySeveral(ceremony.CompanyRevocationIn{
-		Name: "Example Co", Address: "release@example.com", Test: true, Time: at, Sequence: c.Sequence, LastRecordSHA256: last,
+		Name: "Example Co", Address: b.address(), Test: true, CertificateOnly: b.CertificateOnly, Time: at, Sequence: c.Sequence, LastRecordSHA256: last,
 		PreviousList: b.Files[set+"/root-list.json"], PreviousCABundle: b.Files[set+"/ca-bundle.pem"], PreviousKeyring: b.Files[set+"/keyring.gpg"],
 		PreviousCRLs: b.CRLs(set), PreviousVouches: b.Vouches(set), Entries: entries, Earlier: earlier, DeadNumbers: dead, Label: label, Removal: removal})
 	b.check(err)
@@ -83,7 +83,7 @@ func (b *Bundle) revokeBySeveral(label, reason string) *Ceremony {
 	c.Record = &files.Record{Version: files.ExtendedVersion, Ceremony: c.Folder, Command: files.CommandRevoke, Outcome: files.OutcomeCompleted,
 		StartedAt: stamp, FinishedAt: stamp, Confirmation: &files.Confirmation{By: ceremony.ConfirmedTyped, At: stamp}, TrustSequence: c.Sequence,
 		Applied:    []any{map[string]any{"change": files.ChangeRevokeCompanyKey, "object": "roots/" + label}},
-		Signatures: files.CompanyRevokeSignatures(signed...),
+		Signatures: files.CompanyRevokeSignatures(signed...), CertificateOnly: b.CertificateOnly,
 		Revokes: &files.RevokedKey{Label: label, Fingerprint: gone.OpenPGPFingerprint, X509SPKISHA256: gone.X509SPKISHA256, Reason: reason,
 			RevocationSHA256: gone.Revocations[reason], RemovalSHA256: files.Digest(removal), BaseSet: set, TrustSet: draft.SetDir()}}
 	for _, f := range made {

@@ -306,11 +306,17 @@ func findCompanyRenewal(w companyWanted) (*Found, error) {
 	if !r.listEnd.After(r.at) {
 		found.Notes = append(found.Notes, fmt.Sprintf("renewal: the root list ended on %s: a host refuses it until the new list is published", timeText(r.listEnd)))
 	}
-	for _, k := range added {
-		// A change of the root keys runs alone (record 0007, rule 9).
-		found.Notes = append(found.Notes, fmt.Sprintf("root key %s of ritueel.yaml is not made by this apply: the renewal comes first, and a new root key is made alone; run apply again after it", k.Label))
-	}
+	found.Notes = append(found.Notes, newRootKeyWaits(added, "the renewal")...)
 	return found, nil
+}
+
+// newRootKeyWaits says of each root key that ritueel.yaml adds that the work before it is done first: a change of the root keys
+// runs alone (record 0007, rule 9).
+func newRootKeyWaits(added []wanted.CompanyKey, first string) (notes []string) {
+	for _, k := range added {
+		notes = append(notes, fmt.Sprintf("root key %s of ritueel.yaml is not made by this apply: %s comes first, and a new root key is made alone; run apply again after it", k.Label, first))
+	}
+	return notes
 }
 
 // sign says which card signs, the card of the year or the one of --with, and what its renewal applies.

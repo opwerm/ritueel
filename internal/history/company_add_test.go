@@ -164,6 +164,9 @@ func TestAChangedAddedRootKeyIsFound(t *testing.T) {
 		{"a signature about another key", "its signature 6 is not the openpgp-vouch by the key A", func(_ *companytest.Bundle, c *companytest.Ceremony, _ string) {
 			c.Record.Signatures[5].(map[string]any)["subject"] = "B"
 		}},
+		{"a root list with a label as its subject", "its signature 9 is not the root-list by the key A", func(_ *companytest.Bundle, c *companytest.Ceremony, _ string) {
+			c.Record.Signatures[8].(map[string]any)["subject"] = "A"
+		}},
 		{"a signature less", "it holds 10 signatures, and adding a root key beside 2 takes 11", func(_ *companytest.Bundle, c *companytest.Ceremony, _ string) {
 			c.Record.Signatures = c.Record.Signatures[:10]
 		}},

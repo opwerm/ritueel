@@ -56,16 +56,18 @@ func (s *companyRun) takeOld() error {
 		if err != nil {
 			return ownErr(err, "the certificate of %s does not parse", jsonset.EscapeExact(k.Label))
 		}
-		primary, err := x509.MarshalPKIXPublicKey(held.primaries[held.at].PublicKey())
-		if err != nil {
-			return ownErr(err, "the public key of the primary of %s does not read", jsonset.EscapeExact(k.Label))
-		}
 		if i == len(s.old) {
 			s.old = append(s.old, &oldRootCard{})
 		}
 		o := s.old[i]
 		o.key, o.number, o.pin, o.fingerprint = seat, number, k.X509, k.OpenPGP
-		o.spki = map[string][]byte{port.PurposeX509Root: cert.RawSubjectPublicKeyInfo, port.PurposeOpenPGPPrimary: primary}
+		o.spki = map[string][]byte{port.PurposeX509Root: cert.RawSubjectPublicKeyInfo}
+		if s.add.CertificateOnly {
+			continue
+		}
+		if o.spki[port.PurposeOpenPGPPrimary], err = x509.MarshalPKIXPublicKey(held.primaries[held.at].PublicKey()); err != nil {
+			return ownErr(err, "the public key of the primary of %s does not read", jsonset.EscapeExact(k.Label))
+		}
 	}
 	return nil
 }
@@ -101,6 +103,9 @@ func (s *companyRun) proveOldCard(o *oldRootCard) error {
 		return err
 	}
 	purposes := []string{port.PurposeOpenPGPPrimary, port.PurposeX509Root}
+	if s.add.CertificateOnly {
+		purposes = purposes[1:]
+	}
 	// a card that would refuse does so before the person is asked
 	for _, p := range purposes {
 		if err := s.openOld(s.ctx, o, p); err != nil {
@@ -219,7 +224,8 @@ func (s *companyRun) addKey(in CompanyMakeIn) (*CompanyMade, error) {
 	return AddCompanyKey(s.ctx, add)
 }
 
-// vouchesMade are the digests of the two vouches for the new key, as its root.json names them.
+// vouchesMade are the digests of the vouches for the new key, as its root.json names them. A certificate root has the
+// cross-certificate alone.
 func (s *companyRun) vouchesMade() (*files.Vouches, error) {
 	vouch, cross, _ := companyVouchNames(s.add.Key.Label, s.add.VouchedBy)
 	digest := map[string]string{}
@@ -228,7 +234,7 @@ func (s *companyRun) vouchesMade() (*files.Vouches, error) {
 			digest[name] = files.Digest(f.Data)
 		}
 	}
-	if digest[vouch] == "" || digest[cross] == "" {
+	if (digest[vouch] == "") != s.add.CertificateOnly || digest[cross] == "" {
 		return nil, ownf("the trust set does not hold the vouches for the key %s", jsonset.EscapeExact(s.add.Key.Label))
 	}
 	return &files.Vouches{OpenPGPSHA256: digest[vouch], X509SHA256: digest[cross]}, nil
@@ -246,10 +252,14 @@ func (s *companyRun) listLabels() []string {
 // publishAddedWords says what to publish, and to whom.
 func (s *companyRun) publishAddedWords() string {
 	d := s.made.SetDir
-	extras := s.add.SetFiles()[len(companySetNames(false)):]
-	return fmt.Sprintf("publish %s/%s (the CA bundle), %s/%s and %s/%s (the root list), %s/%s (the OpenPGP keys), and the revocation lists and the vouches of the same set, %s, "+
+	extras := s.add.SetFiles()[len(companySetNames(s.add.CertificateOnly)):]
+	keys := fmt.Sprintf("%s/%s (the OpenPGP keys), ", d, trustset.KeyringFile)
+	if s.add.CertificateOnly {
+		keys = ""
+	}
+	return fmt.Sprintf("publish %s/%s (the CA bundle), %s/%s and %s/%s (the root list), %sand the revocation lists and the vouches of the same set, %s, "+
 		"to every host and user that trusts the company root; a host that holds the old list takes the new one with ritueel verify root-list, and trusts the key %s only then",
-		d, trustset.CABundleFile, d, trustset.RootListFile, d, trustset.RootListJWSFile, d, trustset.KeyringFile, strings.Join(extras, ", "), jsonset.EscapeExact(s.add.Key.Label))
+		d, trustset.CABundleFile, d, trustset.RootListFile, d, trustset.RootListJWSFile, keys, strings.Join(extras, ", "), jsonset.EscapeExact(s.add.Key.Label))
 }
 
 // stoppedAddWords are what a stop of the adding of a root key says beside the words of a stopped birth.

@@ -262,7 +262,7 @@ func TestACompanyRootOnTwoCards(t *testing.T) {
 	if len(root.Cards) != 2 || root.Cards[0].ID != "root-1" || !slices.Equal(root.Cards[0].Others, []string{"Example Co, software key"}) {
 		t.Errorf("%+v", root.Cards)
 	}
-	if !doing(t, root.Doings, "renew").Built || !doing(t, root.Doings, "sign").Built || doing(t, root.Doings, "lost-card").Built {
+	if !doing(t, root.Doings, "renew").Built || !doing(t, root.Doings, "sign").Built || !doing(t, root.Doings, "lost-card").Built {
 		t.Errorf("%+v", root.Doings)
 	}
 	soft := keyOf(t, f, "me/software-main")
@@ -271,7 +271,7 @@ func TestACompanyRootOnTwoCards(t *testing.T) {
 	}
 	card := cardOf(t, f, "root-1")
 	if len(card.Keys) != 2 || card.Pin == nil || card.Pin.Which != "root-card" || card.Pin.Shortest != 6 || card.Pin.Longest != 8 ||
-		card.Lost != nil || doing(t, card.Doings, "lost-card").Built {
+		card.Lost != nil || !doing(t, card.Doings, "lost-card").Built {
 		t.Errorf("%+v", card)
 	}
 }

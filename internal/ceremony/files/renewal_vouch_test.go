@@ -64,6 +64,20 @@ func TestThePlanOfARenewalThatVouchesAgain(t *testing.T) {
 		_, err := files.ReadPlan(encode(t, renewVouchDoc(), c.edit))
 		wantWords(t, name, err, c.words)
 	}
+	// The renewal of a certificate root vouches again with the cross-certificate alone.
+	certificate := func(m map[string]any) {
+		r := m["renewal"].(map[string]any)
+		items := r["items"].([]any)
+		r["certificate_only"], r["items"] = true, []any{items[0], items[2]}
+		r["writes"] = []any{"trust/4-*/ca-bundle.pem", "trust/4-*/root-list.json", "trust/4-*/root-list.jws",
+			"trust/4-*/crl-A.pem", "trust/4-*/vouches/x509-C-by-A.pem"}
+	}
+	p, err = files.ReadPlan(encode(t, renewVouchDoc(), certificate))
+	if err != nil || p.Renewal.VouchesFor != "C" || slices.Contains(p.Renewal.SetFiles(), "keyring.gpg") {
+		t.Fatalf("a certificate root: %v", err)
+	}
+	_, err = files.ReadPlan(encode(t, renewVouchDoc(), both(certificate, short(4))))
+	wantWords(t, "a certificate root without its vouch", err, "does not have the cross-certificate and the CRL")
 }
 
 func TestTheNamesOfVouchesAndCRLs(t *testing.T) {

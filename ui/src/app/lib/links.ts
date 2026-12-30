@@ -35,6 +35,7 @@ export const HELP_CODES = [
   'written-file',
   'key-ended',
   'half-made-key',
+  'root-key-returns',
   'plan-out-of-date',
   'other-version',
   'clock-wrong',

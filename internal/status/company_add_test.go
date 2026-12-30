@@ -87,6 +87,34 @@ func TestAWantedRootKeyIsNoOverlapYet(t *testing.T) {
 	}
 }
 
+// status says that a root key of ritueel.yaml is not made yet, so that nobody waits for a key that no ceremony has made. It
+// says nothing of a key that is made, nor while an attempt is open: that is told, and apply plans nothing then.
+func TestAWantedRootKeyIsNotMadeYet(t *testing.T) {
+	b := companytest.New(t)
+	b.Birth("A", "B")
+	coWants(t, b, "")
+	now := companytest.Born.AddDate(0, 5, 0)
+	waits := func() (out []string) {
+		for _, i := range coRun(t, b.Dir, now).Info {
+			if i.Code == status.InfoRootKeyNotMade {
+				out = append(out, i.Object)
+			}
+		}
+		return out
+	}
+	if got := waits(); !slices.Equal(got, []string{"roots/C"}) {
+		t.Errorf("%q", got)
+	}
+	c := b.Add("C", "A", companytest.Addition{})
+	if got := waits(); got != nil {
+		t.Errorf("after the adding: %q", got)
+	}
+	b.Stop(c, func(string) bool { return false })
+	if got := waits(); got != nil {
+		t.Errorf("while the attempt is open: %q", got)
+	}
+}
+
 // A root key that is added after a revocation makes the set whole again.
 func TestAnAddedRootKeyEndsTheAlertOfARevocation(t *testing.T) {
 	b := companytest.New(t)

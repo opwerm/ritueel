@@ -30,7 +30,7 @@ type companyCeremony struct {
 	// leaves nothing else.
 	closed func(fsys fsx.FS, past *companyPast, rec *files.Record, p *files.Plan) error
 	// due is Find for a company whose root is made: what this kind has to do now, or nil when that is nothing. It is nil
-	// for the birth, which makes the root, and for the adding of a root key, which no wanted file asks for yet.
+	// for the birth, which makes the root.
 	due func(w companyWanted) (*Found, error)
 	// run is apply of its plan.
 	run func(r *run) (*Done, error)
@@ -57,8 +57,9 @@ type companyWanted struct {
 }
 
 // companyCeremonies is the table. Once the root is made, the first kind with something to do is the next ceremony. The
-// renewal is last: it also answers when nothing is due, and it refuses wanted files that ask for more than the birth
-// made. The table is a function, because what a kind runs reads the table too.
+// renewal is last: it also answers when nothing is due, and it refuses wanted files that ask for another root than the one
+// that was made. So a new root key comes after all other work: its own kind leaves the turn to a renewal that is
+// due. The table is a function, because what a kind runs reads the table too.
 func companyCeremonies() []companyCeremony {
 	return []companyCeremony{
 		{
@@ -81,21 +82,6 @@ func companyCeremonies() []companyCeremony {
 			run: (*run).runCompanyBirth,
 		},
 		{
-			kind:      kindCompanyAdd,
-			planned:   func(p *PlanOut) bool { return p != nil && p.Plan != nil && p.Plan.CompanyAdd != nil },
-			is:        func(p *files.Plan) bool { return p.CompanyAdd != nil },
-			completed: addedToCompany,
-			closed: func(fsys fsx.FS, past *companyPast, rec *files.Record, p *files.Plan) error {
-				if past.made == nil {
-					return fmt.Errorf("%w: the bundle has a closed adding of a root key before any root was made; nothing was written", ErrNotFirst)
-				}
-				return keepClosedKeys(fsys, past, rec, []files.CompanyKeyPlan{p.CompanyAdd.Key})
-			},
-			run: func(*run) (*Done, error) {
-				return nil, fmt.Errorf("%w: the adding of a root key; nothing was written", ErrNotBuilt)
-			},
-		},
-		{
 			kind:    kindCompanyIntermediate,
 			planned: (*PlanOut).SignsIntermediate,
 			is:      func(p *files.Plan) bool { return p.Intermediate != nil },
@@ -109,6 +95,21 @@ func companyCeremonies() []companyCeremony {
 			signs: true,
 			due:   findCompanyIntermediate,
 			run:   (*run).runCompanyIntermediate,
+		},
+		{
+			kind:      kindCompanyAdd,
+			planned:   (*PlanOut).AddsCompanyKey,
+			is:        func(p *files.Plan) bool { return p.CompanyAdd != nil },
+			completed: addedToCompany,
+			closed: func(fsys fsx.FS, past *companyPast, rec *files.Record, p *files.Plan) error {
+				if past.made == nil {
+					return fmt.Errorf("%w: the bundle has a closed adding of a root key before any root was made; nothing was written", ErrNotFirst)
+				}
+				return keepClosedKeys(fsys, past, rec, []files.CompanyKeyPlan{p.CompanyAdd.Key})
+			},
+			// it has nothing to do while a renewal is due: a change of the root keys runs alone (record 0007, rule 9)
+			due: findCompanyAdd,
+			run: (*run).runCompanyAdd,
 		},
 		{
 			kind:    kindCompanyRenewal,

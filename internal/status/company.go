@@ -58,6 +58,10 @@ const (
 	InfoCompanyHalfBorn = "half-born-keys"
 )
 
+// InfoRootKeyNotMade says that root_keys of ritueel.yaml asks for one root key more, and no ceremony has made it. Object is
+// "roots/<label>".
+const InfoRootKeyNotMade = "root-key-not-made"
+
 // Company is what the bundle says of a company's root. State.Made is false before the birth.
 type Company struct {
 	State *ceremony.CompanyState
@@ -120,6 +124,7 @@ func judgeCompany(ctx context.Context, fsys fsx.FS, now time.Time) (*Result, err
 	if made {
 		res.judgeCompanySet(state)
 		res.judgeCompanyOverlap(settings, now)
+		res.tellNewKeys(settings)
 		err = res.judgeCompanyEnds(state, now)
 	} else {
 		err = res.judgeUnborn(ctx, fsys, state, now)
@@ -174,6 +179,22 @@ func (r *Result) judgeCompanyOverlap(settings *wanted.Settings, now time.Time) {
 		}
 		r.add(level, KindRootOverlap, NameRootOverlap, daysUntil(now, until), until)
 		r.nameRoot(k.Replaces)
+	}
+}
+
+// tellNewKeys adds the information of each root key that ritueel.yaml asks for and that no list of this company ever had.
+// It does not say whether apply can make it now: apply --plan-only does.
+func (r *Result) tellNewKeys(settings *wanted.Settings) {
+	if r.Company.Open {
+		return // apply plans nothing, and the attempt may be the one that makes the key
+	}
+	c := r.Company.State
+	for _, k := range settings.RootKeys() {
+		if slices.ContainsFunc(c.Keys, func(x ceremony.CompanyStateKey) bool { return x.Label == k.Label }) ||
+			slices.ContainsFunc(c.Revoked, func(x ceremony.CompanyRevokedKey) bool { return x.Label == k.Label }) {
+			continue
+		}
+		r.Info = append(r.Info, Info{Code: InfoRootKeyNotMade, Object: "roots/" + jsonset.EscapeExact(k.Label)})
 	}
 }
 

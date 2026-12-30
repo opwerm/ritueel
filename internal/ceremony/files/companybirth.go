@@ -430,13 +430,12 @@ func (c checker) companyKey(at string, k CompanyKeyPlan, certificateOnly bool) e
 			}
 		}
 	}
-	return c.companySecrets(k)
+	return c.companySecrets(at, k)
 }
 
 // companySecrets checks where the secrets of the card of a key come from: the answer to a request for them, or the sealed
-// file of the adoption of the card by this bundle, and never both.
-func (c checker) companySecrets(k CompanyKeyPlan) error {
-	const at = "company_birth.keys."
+// file of the adoption of the card by this bundle, and never both. at is the prefix of the key's members, as in companyKey.
+func (c checker) companySecrets(at string, k CompanyKeyPlan) error {
 	if s := k.Sealed; s != nil {
 		switch {
 		case k.Answer != nil || k.Request != nil:
@@ -500,8 +499,11 @@ func (c checker) companyRecord(data []byte, r *Record) error {
 		}
 	}
 	if !holdsChange(r.Applied, ChangeMakeCompanyKey) {
+		if r.CertificateOnly && holdsChange(r.Applied, ChangeAddCompanyKey) {
+			return nil // companyAddRecord holds it
+		}
 		if r.CertificateOnly && !r.RevokesCompanyKey() {
-			return formatError(c.what, certificateOnlyMember, "is only in the record of a company's birth and of a revoked key of its root")
+			return formatError(c.what, certificateOnlyMember, "is only in the record of a company's birth, of an added key and of a revoked key of its root")
 		}
 		if r.CertificateOnly { // companyRevokeRecord refused a value, and an empty one is not taken for a member that is absent
 			for _, m := range [][2]string{{"root", "openpgp"}, {"revokes", "fingerprint"}, {"revokes", "revocation_sha256"}} {
@@ -611,7 +613,7 @@ func CheckCompanyProven(p *Plan, r *Record, births []*BirthLine) error {
 	default:
 		keys = p.CompanyBirth.Keys
 	}
-	if born && p.CompanyBirth.CertificateOnly != r.CertificateOnly {
+	if planned := born && p.CompanyBirth.CertificateOnly || added && p.CompanyAdd.CertificateOnly; planned != r.CertificateOnly {
 		return formatError("ceremony record", certificateOnlyMember, "does not agree with the plan: one of the two is of a certificate root and the other is not")
 	}
 	for _, label := range labels {

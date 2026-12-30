@@ -319,6 +319,9 @@ func (b *Bundle) Birth(first, second string) *Ceremony {
 	revocations := map[string]map[string]string{first: {}, second: {}}
 	in.Before = func(s ceremony.CompanySignature) error {
 		entry := map[string]any{"n": int64(s.N), "kind": s.Kind, "subject": s.Label, "key": s.Label}
+		if s.Kind == files.KindRootList {
+			entry["subject"] = files.CompanyListSubject
+		}
 		if s.Reason != "" {
 			entry["reason"] = s.Reason
 		}
@@ -666,6 +669,8 @@ func (b *Bundle) Renew(label string, how Renewal) *Ceremony {
 				subject = how.Request.Stem
 			case files.KindOpenPGPVouch, files.KindCrossCertificate:
 				subject = vouchFor
+			case files.KindRootList:
+				subject = files.CompanyListSubject
 			}
 			planned = append(planned, map[string]any{"n": int64(s.N), "kind": s.Kind, "subject": subject})
 			return nil

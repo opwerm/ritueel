@@ -19,7 +19,7 @@ import (
 )
 
 // This file is the plan of the ceremony that adds a root key to a company's root: its typed value, the making and the
-// reading of it, and its words. [ReadPlanOut] reads it, but no command makes or runs it yet.
+// reading of it, and its words.
 
 // companyAddDoc is the plan as a typed value: exactly the members that are written and read, no others.
 type companyAddDoc struct {
@@ -48,6 +48,9 @@ func (p *PlanOut) companyAdd() *files.CompanyAddPlan {
 	}
 	return p.Plan.CompanyAdd
 }
+
+// AddsCompanyKey reports whether the plan adds a root key to a company's root.
+func (p *PlanOut) AddsCompanyKey() bool { return p.companyAdd() != nil }
 
 // CompanyBorn is what is born on the root cards of a company in the ceremony of the plan: at the birth of its root, or when a
 // root key is added. It is nil for every other plan.
@@ -80,16 +83,20 @@ func companyAddLabels(a *files.CompanyAddPlan) (old []string) {
 func companyAddSignatures(a *files.CompanyAddPlan, sequence int64) []CompanySignature {
 	old, names := companyAddLabels(a), a.SetFiles()
 	crls := slices.DeleteFunc(slices.Clone(old), func(l string) bool { return !slices.Contains(names, files.CRLFile(l)) })
-	return PlanCompanyAddSignatures(old, a.Key.Label, a.VouchedBy, sequence, crls...)
+	return PlanCompanyAddSignatures(a.CertificateOnly, old, a.Key.Label, a.VouchedBy, sequence, crls...)
 }
 
 // companyAddPlanSignatures are those signatures as the plan lists them, at the ceremony time t. A vouch is about the new
-// key, and every other signature about the key that signs.
+// key, the root list has its own subject as in every ceremony of a company, and every other signature is about the key
+// that signs.
 func companyAddPlanSignatures(a *files.CompanyAddPlan, sequence int64, t time.Time) (out []CompanyPlanSignature) {
 	for _, s := range companyAddSignatures(a, sequence) {
 		subject := s.Label
-		if s.Kind == kindOpenPGPVouch || s.Kind == kindCrossCertificate {
+		switch s.Kind {
+		case kindOpenPGPVouch, kindCrossCertificate:
 			subject = a.Key.Label
+		case kindRootList:
+			subject = companyListSubject
 		}
 		out = append(out, CompanyPlanSignature{N: int64(s.N), Kind: s.Kind, Subject: subject, Key: s.Label, Reason: s.Reason,
 			NotBefore: timeText(t), Derived: true})
@@ -102,10 +109,10 @@ func companyAddPlanSignatures(a *files.CompanyAddPlan, sequence int64, t time.Ti
 func companyAddWrites(a *files.CompanyAddPlan, sequence int64, extras []string) (writes, outside []string) {
 	writes = append(companyKeyWrites(a.Key), files.NewSealedCardPaths(a.Key.Card))
 	extras = slices.Sorted(slices.Values(extras))
-	for _, name := range append(companySetNames(false), slices.Compact(extras)...) {
+	for _, name := range append(companySetNames(a.CertificateOnly), slices.Compact(extras)...) {
 		writes = append(writes, fmt.Sprintf("%s/%d-*/%s", trustDir, sequence, name))
 	}
-	for _, s := range PlanCompanyAddSignatures(companyAddLabels(a), a.Key.Label, a.VouchedBy, sequence) {
+	for _, s := range PlanCompanyAddSignatures(a.CertificateOnly, companyAddLabels(a), a.Key.Label, a.VouchedBy, sequence) {
 		if s.Kind == kindRootRemoval || s.Kind == kindPrimaryRevocation {
 			outside = append(outside, s.File)
 		}
@@ -147,8 +154,7 @@ func makeCompanyAddDoc(f *Found, due *dueCompanyAdd, t time.Time, program buildi
 	if err != nil {
 		return nil, err
 	}
-	vouch, cross, _ := companyVouchNames(a.Key.Label, a.VouchedBy)
-	names := append(kept.names(), vouch, cross)
+	names := append(kept.names(), companyVouches(a.Key.Label, a.VouchedBy, a.CertificateOnly)...)
 	for _, l := range in.crlLabels(old) {
 		names = append(names, crlFileName(l))
 	}
@@ -179,10 +185,10 @@ func companyAddTouches(a *files.CompanyAddPlan, sigs []CompanyPlanSignature) int
 	return int64(len(a.Key.CardSteps) + len(sigs))
 }
 
-// newCompanyAddDoc is the plan at the clock of env, with serials that it draws from Env.Rand. It needs no key, opens no card
-// and writes nothing.
-func newCompanyAddDoc(f *Found, due *dueCompanyAdd, env Env) ([]byte, error) {
-	if f == nil || f.State == nil || due == nil {
+// MakeCompanyAddPlan builds the plan of the ceremony that adds a root key, from a Found that [Find] made with that change. It
+// reads the clock once, draws the serials of the two certificates from Env.Rand, needs no key, opens no card and writes nothing.
+func MakeCompanyAddPlan(f *Found, env Env) (*PlanOut, error) {
+	if !f.AddsCompanyKey() || f.State == nil {
 		return nil, errors.New("there is no root key to add, so there is no plan")
 	}
 	t, err := env.now()
@@ -197,7 +203,7 @@ func newCompanyAddDoc(f *Found, due *dueCompanyAdd, env Env) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	doc, err := makeCompanyAddDoc(f, due, t, program, serials)
+	doc, err := makeCompanyAddDoc(f, f.company.add, t, program, serials)
 	if err != nil {
 		return nil, err
 	}
@@ -205,7 +211,11 @@ func newCompanyAddDoc(f *Found, due *dueCompanyAdd, env Env) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the plan cannot be written: %w", err)
 	}
-	return b, nil
+	p, err := ReadPlanOut(b)
+	if err != nil {
+		return nil, fmt.Errorf("the plan that was made is refused by its own reader, and nothing was written: %w", err)
+	}
+	return p, nil
 }
 
 // checkCompanyAddStale refuses a plan that is not what the bundle asks for now: the plan is made again at its own ceremony
@@ -225,7 +235,7 @@ func checkCompanyAddStale(ctx context.Context, fsys fsx.FS, env Env, plan *PlanO
 		i := slices.IndexFunc(a.Signers, func(k files.CompanyAddSigner) bool { return k.Label == a.VouchedBy })
 		in.With, in.Reason = a.Signers[i].Card, p.Plan.RootReason
 	}
-	found, due, err := currentCompanyAdd(ctx, in)
+	found, err := Find(ctx, in)
 	var usage *UsageError
 	if errors.As(err, &usage) {
 		return nil, stale
@@ -233,9 +243,10 @@ func checkCompanyAddStale(ctx context.Context, fsys fsx.FS, env Env, plan *PlanO
 	if err != nil {
 		return nil, err
 	}
-	if due == nil {
+	if !found.AddsCompanyKey() {
 		return nil, stale
 	}
+	due := found.company.add
 	doc, err := makeCompanyAddDoc(found, due, p.Time, p.Program, [2]string{a.Key.CertificateSerial, a.CrossSerial})
 	if err != nil {
 		return nil, err
@@ -311,7 +322,7 @@ func (d *companyAddDoc) check() (*PlanOut, error) {
 	if err != nil || a.VouchEnds != vouch || a.CRLEnds != crl {
 		return nil, errors.New("company_add.vouch_ends and company_add.crl_ends are not the ends of what is signed at the time of the ceremony")
 	}
-	extras := a.SetFiles()[len(companySetNames(false)):]
+	extras := a.SetFiles()[len(companySetNames(a.CertificateOnly)):]
 	if err := checkCompanyAddExtras(a, extras); err != nil {
 		return nil, err
 	}
@@ -351,13 +362,12 @@ func (d *companyAddDoc) check() (*PlanOut, error) {
 // checkCompanyAddExtras holds the CRLs and the vouches of the new set to the keys: beside those of this ceremony, each is of
 // the keys that were there.
 func checkCompanyAddExtras(a *files.CompanyAddPlan, extras []string) error {
-	old := companyAddLabels(a)
-	vouch, cross, _ := companyVouchNames(a.Key.Label, a.VouchedBy)
+	old, made := companyAddLabels(a), companyVouches(a.Key.Label, a.VouchedBy, a.CertificateOnly)
 	for _, name := range extras {
 		label, by, ok := files.VouchLabels(name)
 		switch {
-		case name == vouch || name == cross:
-		case ok && slices.Contains(old, label) && slices.Contains(old, by):
+		case slices.Contains(made, name):
+		case ok && slices.Contains(old, label) && slices.Contains(old, by) && slices.Contains(companyVouches(label, by, a.CertificateOnly), name):
 		case !ok && slices.ContainsFunc(old, func(l string) bool { return files.CRLFile(l) == name }):
 		default:
 			return errors.New("company_add.writes has a CRL or a vouch that is not of the root keys of the company")
@@ -366,7 +376,8 @@ func checkCompanyAddExtras(a *files.CompanyAddPlan, extras []string) error {
 	return nil
 }
 
-// checkWanted judges the list of wanted files: ritueel.yaml, the card file of each key and two root files, in path order.
+// checkWanted judges the list of wanted files: ritueel.yaml, the card file of each key and two root files, in path order. A
+// certificate root has one root file.
 func (d *companyAddDoc) checkWanted() error {
 	need := []string{wanted.SettingsPath, wanted.CardsDir + "/" + d.CompanyAdd.Key.Card + ".yaml"}
 	for _, s := range d.CompanyAdd.Signers {
@@ -387,8 +398,12 @@ func (d *companyAddDoc) checkWanted() error {
 		paths = append(paths, w.Path)
 	}
 	slices.Sort(need)
-	if roots != 2 || !slices.Equal(paths, need) {
-		return errors.New("wanted is not ritueel.yaml, the card file of each root key and the two root files, in path order")
+	count, words := 2, "the two root files"
+	if d.CompanyAdd.CertificateOnly {
+		count, words = 1, "the one root file"
+	}
+	if roots != count || !slices.Equal(paths, need) {
+		return errors.New("wanted is not ritueel.yaml, the card file of each root key and " + words + ", in path order")
 	}
 	return nil
 }
@@ -413,6 +428,14 @@ func (p *PlanOut) companyAddWords() []string {
 		lines = append(lines, fmt.Sprintf("the key %s is to replace the key %s, and you want that done by %s; this ceremony ends no key: both sign after it",
 			esc(k.Label), esc(a.Replaces), esc(a.OverlapUntil)))
 	}
+	// what a certificate root signs, and what a person compares of its keys
+	signed, compare := fmt.Sprintf("signed into the certificate and the key: the company's name %s and the release address %s", jsonset.Escape(a.Name), jsonset.Escape(a.ReleaseAddress)), "the fingerprints"
+	lost := "you cannot revoke the new key, nor take it out of the root list without its own signature"
+	if a.CertificateOnly {
+		lines = append(lines, "a certificate root only (certificate_only in ritueel.yaml): no GPG release key is made")
+		signed, compare = "signed into the certificate: the company's name "+jsonset.Escape(a.Name), "the SHA-256 of the public keys"
+		lost = "you cannot take the new key out of the root list without its own signature"
+	}
 	if a.Test {
 		lines = append(lines, companyTestNote)
 	} else {
@@ -423,7 +446,7 @@ func (p *PlanOut) companyAddWords() []string {
 		lines = append(lines, "that card is not the card of the year; the reason, which is recorded: "+jsonset.Escape(p.Plan.RootReason))
 	}
 	lines = append(lines,
-		fmt.Sprintf("signed into the certificate and the key: the company's name %s and the release address %s", jsonset.Escape(a.Name), jsonset.Escape(a.ReleaseAddress)),
+		signed,
 		"apply runs it at a terminal, with --revocation-dir",
 		"have ready:")
 	for _, s := range a.Signers {
@@ -431,7 +454,7 @@ func (p *PlanOut) companyAddWords() []string {
 	}
 	lines = append(lines,
 		fmt.Sprintf("  the new root card %s, serial %s, row %d, with its PIN", esc(k.Card), esc(k.Serial), k.Row),
-		fmt.Sprintf("  its answer %s and the hand-over passphrase of that answer", esc(k.Answer.Path)))
+		companySecretsLine(k))
 	paper := ""
 	if k.Slots.BackupRecovery != "" {
 		paper = "then you write and type back its paper; "
@@ -439,15 +462,21 @@ func (p *PlanOut) companyAddWords() []string {
 			fmt.Sprintf("  two sheets of paper for the recovery key and a pen, and about %d minutes: you write the paper by hand, two copies, and type both back", paperMinutes),
 			"  a place for each copy, apart from the other")
 	}
-	lines = append(lines,
-		"  a new passphrase for the sealed file of the new card, which is not the hand-over passphrase",
+	// A card that this bundle prepared has its secrets in a sealed file of the bundle: no answer and no hand-over.
+	pass, after := "  a new passphrase for the sealed file of the new card, which is not the hand-over passphrase",
+		"the factory PIN is never sent; the answer file is deleted by hand after the ceremony"
+	if k.Sealed != nil {
+		pass, after = "  a new passphrase for the new sealed file of the new card", "the factory PIN is never sent"
+	}
+	lines = append(lines, pass,
 		"  an empty folder outside the bundle for --revocation-dir",
-		"the factory PIN is never sent; the answer file is deleted by hand after the ceremony",
+		after,
 		"the root keys that the company has:")
 	for _, s := range a.Signers {
-		lines = append(lines,
-			fmt.Sprintf("  key %s: the SHA-256 of its X.509 public key is %s", esc(s.Label), esc(s.X509)),
-			"    and the fingerprint of its OpenPGP primary is "+esc(s.OpenPGP))
+		lines = append(lines, fmt.Sprintf("  key %s: the SHA-256 of its X.509 public key is %s", esc(s.Label), esc(s.X509)))
+		if !a.CertificateOnly {
+			lines = append(lines, "    and the fingerprint of its OpenPGP primary is "+esc(s.OpenPGP))
+		}
 	}
 	lines = append(lines, companyCardWords(k, timeText(p.Time), a.Ends)...)
 
@@ -473,8 +502,8 @@ func (p *PlanOut) companyAddWords() []string {
 	for i, s := range turns {
 		switch {
 		case i == 0:
-			step(cards[s.Key], "it is proven; "+paper+"its sealed file is written; its keys are born, you compare the fingerprints, and it signs its own papers")
-		case s.Kind == kindOpenPGPVouch:
+			step(cards[s.Key], "it is proven; "+paper+"its sealed file is written; its keys are born, you compare "+compare+", and it signs its own papers")
+		case s.Kind == kindOpenPGPVouch || s.Kind == kindCrossCertificate:
 			step(cards[s.Key], "it vouches for the new key")
 		default:
 			step(cards[s.Key], "it signs the root list")
@@ -488,7 +517,7 @@ func (p *PlanOut) companyAddWords() []string {
 			reason = " (" + esc(s.Reason) + ")"
 		}
 		of := " of " + esc(s.Subject)
-		if s.Kind == kindRootList {
+		if s.Subject == companyListSubject {
 			of = ""
 		}
 		lines = append(lines, fmt.Sprintf("  %d: %s%s%s by key %s", s.N, esc(s.Kind), of, reason, esc(s.Key)))
@@ -517,6 +546,6 @@ func (p *PlanOut) companyAddWords() []string {
 	}
 	lines = append(lines,
 		"  keep two copies, apart from the cards; they cannot sign, and whoever has one can end the new key",
-		"  if they are lost and the new card or its PIN is lost too, you cannot revoke the new key, nor take it out of the root list without its own signature")
+		"  if they are lost and the new card or its PIN is lost too, "+lost)
 	return append(lines, p.leftAndWanted()...)
 }

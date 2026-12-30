@@ -174,6 +174,8 @@ func (b *bundleLook) information(ends bool) []thing {
 			t.words = "Your certificate root is not made yet. It waits for the secrets of its root cards."
 		case status.InfoCompanyNotJudged:
 			t.words = "Your certificate root is not made yet, and something is in its way."
+		case status.InfoRootKeyNotMade:
+			t.words = "The new root key " + strings.TrimPrefix(i.Object, "roots/") + " is not made yet."
 		case status.InfoStandbyVisit:
 			t.words = "Your standby main key ends on " + dayOf(i.At) + ", and only its own card can renew it. Bring that card home once."
 			t.next = "apply --with " + jsonset.EscapeExact(i.Object)

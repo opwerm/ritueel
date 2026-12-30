@@ -5,7 +5,7 @@ sidebar:
   order: 2
 ---
 
-*Partly built. The steps for a person are built. For a company's root on two root cards, the revocation is built and tested on simulated cards only; the replacement of the key is not built. The revocation behaviour of the verifiers was measured on 2026-11-01 (see [OpenPGP release keys](/learn/openpgp-release-keys/#revocation)); the drill has not run. The adoption drill (M4) will rehearse this page.*
+*Partly built. The steps for a person are built. For a company's root on two root cards, the revocation and the replacement of the key are built and tested on simulated cards only. The revocation behaviour of the verifiers was measured on 2026-11-01 (see [OpenPGP release keys](/learn/openpgp-release-keys/#revocation)); the drill has not run. The adoption drill (M4) will rehearse this page.*
 
 Until the revocation reaches outsiders, whoever holds the card **and** its PIN can sign things they trust. A card without its PIN locks after three wrong tries, which limits the exposure. Act in this order.
 
@@ -31,7 +31,7 @@ Until step 7 is done, nothing under the new published primary signs or decrypts.
 
 Use these steps when one of the two root cards of [a company's root](/guides/company-root-on-two-cards/) is lost, stolen or broken. The reason is always *compromised*, also when the card was lost safely ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rule 13). The lost card is not needed.
 
-**Steps 1 and 2 are built,** and tested on simulated cards only. **Steps 3 to 5 are a plan.** Do not expect them to run: `ritueel` has no command that adds a root key to a company, or that certifies an intermediate again over the same key. The key that is left can sign an intermediate with a new key ([the request](/reference/ceremony-record/#an-intermediate)).
+**Steps 1, 2, 3 and 5 are built,** and tested on simulated cards only. No release has step 3 yet. **Step 4 is a plan.** Do not expect it to run: `ritueel` has no command that certifies an intermediate again over the same key. The key that is left can sign an intermediate with a new key ([the request](/reference/ceremony-record/#an-intermediate)).
 
 You need:
 
@@ -40,12 +40,14 @@ You need:
 
 1. **Revoke the root key.** Plug in the other root card and run `ritueel revoke KEY --reason compromised --material FILE --removal FILE`. `KEY` is the label of the lost key, such as `A`. The command checks both files, says what stops being trusted, and asks you to type the first 8 characters of the pin. Then it asks for the PIN of the other card, and for one touch. It asks for two touches when the other key has a list of revoked certificates (a [CRL](/reference/crl/)), which it signs again. Result: a new trust set without the lost root key. The other root key signed its root list, and the removal authorisation is in the list. So a host that took a thief's list takes this one ([the way back](/reference/root-list/#how-a-host-reads-it)).
 2. **Publish what the command names.** Do it now, by hand: the root list, the CA bundle, the keyring, and the revocation file of the lost key beside the keyring. When the new set holds a `crl-<label>.pem` of the other key, publish that too. Give new pins to each host that has only the pins of this root and no list yet. Your pipeline builds the keyring package and signs it with the current subkey. Result: clients that fetch the root list stop trusting the lost root key, and users of `gpg` and Sequoia (`sqv`) who receive the revocation stop trusting the lost primary. New installs and package updates carry only the surviving root key. **For apt users the new keyring is the revocation:** `gpgv` ignores revocation signatures, so the lost primary stops being trusted only when the keyring package without it is installed.
-3. **Add a replacement root key.** Write it in the wanted root file (`ritueel want`), on a fresh card or in a cloud key service; the number of keys in the file is the number of root keys you intend to have. Then run `ritueel apply` with the surviving card and the new card. The surviving root key vouches for it with an X.509 cross-certificate, and its primary is certified by the surviving primary. The surviving root key and the new root key both sign the new root list, and the new root key makes its own revocation signatures and removal authorisation: store them apart, as you did for the first keys. Result: two root keys again.
+3. **Add a replacement root key.** In `root_keys` of `ritueel.yaml`, take the entry of the lost key out and write one with a new label and a new card. The number of entries is the number of root keys you intend to have. Then run `ritueel apply` with the surviving card and the new card ([all steps](/guides/company-root-on-two-cards/#add-a-root-key)). The surviving root key vouches for it with an X.509 cross-certificate, and its primary is certified by the surviving primary. A certificate root has the cross-certificate only. The surviving root key and the new root key both sign the new root list, and the new root key makes its own revocation signatures and removal authorisation: store them apart, as you did for the first keys. Result: two root keys again.
 4. **Re-certify what chained only to the lost root key.** With alternating years this is the normal case: the intermediates of the year the lost card signed are signed again by the surviving card, over the same keys, without replacing any of them. Run `ritueel apply` again, as a ceremony of its own, with a fresh request from each intermediate over its same key; `ritueel status` calls them critical until then ([root transitions](/reference/transitions/#revoking-a-root-key)). Result: no intermediate has a certificate that depends on the lost root key.
-5. **Publish the new trust files with the replacement root key,** after the overlap that your slowest client needs.
+5. **Publish the new trust files with the replacement root key.** Do it at once: the lost key is off the list already, so nothing overlaps.
 6. **Keep the record.** `revoke` writes a ceremony record. Copy the bundle to another disk or stick, and commit it.
 
-After step 2, `ritueel status` shows the alert `root-set`: one root key is left. Keep its card safe, and go on with [the yearly renewal](/guides/company-root-on-two-cards/#renew-each-year).
+After step 2, `ritueel status` shows the alert `root-set`: one root key is left. Keep its card safe until step 3 is done. [The yearly renewal](/guides/company-root-on-two-cards/#renew-each-year) goes on with it.
+
+**If a card is lost while three keys are active,** two keys stay after the revocation, and `revoke` needs the cards of both. One `revoke` takes one key. If two of three cards are lost at once, no command can help: each `revoke` needs a card that is lost.
 
 **If both root cards are lost,** no key can sign a new root list. `ritueel revoke` then writes nothing and says what is left: publish the revocation file of each key, tell every host and user in another way to take the old root out, and make a new root in a new bundle.
 

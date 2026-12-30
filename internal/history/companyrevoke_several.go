@@ -39,7 +39,7 @@ func (ck *checker) companyRevokeBySeveralDiffers(n *companyRevoke) (string, erro
 	if !ok {
 		return "it is not on the chain of records, so what it revokes cannot be known", nil
 	}
-	set, _ := trustSetOf(k.TrustSet + "/" + companySetFiles(false)[0])
+	set, _ := trustSetOf(k.TrustSet + "/" + companySetFiles(n.certificateOnly)[0])
 	if w := ck.listed[set]; w == nil || w.conflict || w.closes != "" || w.prev != n.prev {
 		return "another record lists a file of its trust set", nil
 	}
@@ -47,16 +47,18 @@ func (ck *checker) companyRevokeBySeveralDiffers(n *companyRevoke) (string, erro
 	if base == "" || k.BaseSet != "trust/"+base {
 		return "base_set is not the trust set before its own in the chain of records", nil
 	}
-	// A root key is not added to a certificate root, so both sets have a keyring.
-	before, ok1, err := ck.companySetBytes(base, false)
+	before, ok1, err := ck.companySetBytes(base, n.certificateOnly)
 	if err != nil {
 		return "", err
 	}
-	after, ok2, err := ck.companySetBytes(set, false)
+	after, ok2, err := ck.companySetBytes(set, n.certificateOnly)
 	if err != nil {
 		return "", err
 	}
 	if !ok1 || !ok2 {
+		if n.certificateOnly {
+			return "its trust set, or the one before it, does not have the three files of the set of a certificate root", nil
+		}
 		return "its trust set, or the one before it, does not have the four files of a company's set", nil
 	}
 	if why := companyRevokeBySeveralSet(n, set, before, after); why != "" {
@@ -69,7 +71,7 @@ func (ck *checker) companyRevokeBySeveralDiffers(n *companyRevoke) (string, erro
 	if err != nil {
 		return "its root list cannot be read", nil
 	}
-	return ck.carriedVouches(base, set, list)
+	return ck.carriedVouches(base, set, list, n.certificateOnly)
 }
 
 // companyRevokeBySeveralSet holds the files of the set to the files of the one before it.
@@ -106,12 +108,16 @@ func companyRevokeBySeveralSet(n *companyRevoke, set string, before, after map[s
 	if !ok1 || !ok2 {
 		return "its CA bundle, or the one before it, does not fit its root list"
 	}
-	ringBefore, ok1 := cutKeyring(before["keyring.gpg"])
-	ringAfter, ok2 := cutKeyring(after["keyring.gpg"])
-	if !ok1 || !ok2 || len(ringBefore) != len(held.List.Roots) || len(ringAfter) != len(list.Roots) {
-		return "its keyring, or the one before it, does not hold one primary for each key of its root list"
+	var ringBefore, ringAfter [][]byte
+	if !n.certificateOnly {
+		ringBefore, ok1 = cutKeyring(before["keyring.gpg"])
+		ringAfter, ok2 = cutKeyring(after["keyring.gpg"])
+		if !ok1 || !ok2 || len(ringBefore) != len(held.List.Roots) || len(ringAfter) != len(list.Roots) {
+			return "its keyring, or the one before it, does not hold one primary for each key of its root list"
+		}
+		ringBefore = slices.Delete(ringBefore, gone, gone+1)
 	}
-	certsBefore, ringBefore = slices.Delete(certsBefore, gone, gone+1), slices.Delete(ringBefore, gone, gone+1)
+	certsBefore = slices.Delete(certsBefore, gone, gone+1)
 	g, err := jws.ParseGeneral(after["root-list.jws"], rootlist.ListTyp)
 	if err != nil || len(g.Signatures) != len(list.Roots) {
 		return "its root list is not signed by each key that stays"
@@ -120,7 +126,7 @@ func companyRevokeBySeveralSet(n *companyRevoke, set string, before, after map[s
 		if !bytes.Equal(certsAfter[i].Raw, certsBefore[i].Raw) {
 			return "its trust set changes the certificate of " + o.Label + ", and a revocation changes none"
 		}
-		if !bytes.Equal(ringAfter[i], ringBefore[i]) {
+		if !n.certificateOnly && !bytes.Equal(ringAfter[i], ringBefore[i]) {
 			return "its trust set changes the primary of " + o.Label + ", and a revocation changes none"
 		}
 		s := g.Signatures[i]

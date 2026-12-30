@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"ritueel.id/ritueel/internal/ceremony/files"
+	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/pki"
 	"ritueel.id/ritueel/internal/rootlist"
 )
@@ -29,7 +30,10 @@ func (n *companyRenewal) signatureKinds() []string {
 		kinds = append(kinds, kindIntermediate)
 	}
 	if n.plan.VouchesFor != "" {
-		kinds = append(kinds, files.KindOpenPGPVouch, files.KindCrossCertificate)
+		if !n.plan.CertificateOnly {
+			kinds = append(kinds, files.KindOpenPGPVouch)
+		}
+		kinds = append(kinds, files.KindCrossCertificate)
 	}
 	if slices.Contains(n.extras, files.CRLFile(n.label)) {
 		kinds = append(kinds, files.KindCRL)
@@ -51,16 +55,16 @@ func (ck *checker) overlapKey(roots []rootlist.Root, place int) string {
 	return ""
 }
 
-// companyVouch is the pair of vouches of one root key for another in a trust set.
+// companyVouch are the vouches of one root key for another in a trust set, by their names: the two, or the cross-certificate
+// alone for a certificate root.
 type companyVouch struct {
-	names [2]string
-	files [2][]byte
+	files map[string][]byte
 	ends  time.Time
 }
 
 // companyExtras reads the CRLs of a trust set, by their name, and its vouches of the keys of the list for one another.
 // certs are the certificates of the list. why says what is wrong with a file of them.
-func (ck *checker) companyExtras(set string, list *rootlist.List, certs []*x509.Certificate) (crls map[string][]byte, vouches []companyVouch, why string, err error) {
+func (ck *checker) companyExtras(set string, list *rootlist.List, certs []*x509.Certificate, certificateOnly bool) (crls map[string][]byte, vouches []companyVouch, why string, err error) {
 	read := func(name string) ([]byte, stand, error) {
 		b, st, err := ck.rd.read("trust/" + set + "/" + name)
 		return b, st.kind, err
@@ -80,20 +84,31 @@ func (ck *checker) companyExtras(set string, list *rootlist.List, certs []*x509.
 			if of == by {
 				continue
 			}
-			v := companyVouch{}
-			v.names[0], v.names[1], _ = files.CompanyVouchFiles(o.Label, r.Label)
-			var st [2]stand
-			for i, name := range v.names {
-				if v.files[i], st[i], err = read(name); err != nil {
+			v := companyVouch{files: map[string][]byte{}}
+			names, words := files.CompanyVouches(o.Label, r.Label, certificateOnly), "the two vouches"
+			if certificateOnly {
+				words = "the vouch"
+			}
+			stands, missing := 0, 0
+			for _, name := range names {
+				b, st, err := read(name)
+				if err != nil {
 					return nil, nil, "", err
 				}
+				switch st {
+				case standOK:
+					v.files[name] = b
+					stands++
+				case standMissing:
+					missing++
+				}
 			}
-			if st == [2]stand{standMissing, standMissing} {
+			if missing == len(names) {
 				continue
 			}
-			cross, cerr := pki.ReadCross(v.files[1], certs[by].Raw, certs[of].Raw)
-			if st != [2]stand{standOK, standOK} || cerr != nil {
-				return nil, nil, "the two vouches of " + r.Label + " for " + o.Label + " in the trust set " + set + " cannot be read", nil
+			cross, cerr := pki.ReadCross(v.files[names[len(names)-1]], certs[by].Raw, certs[of].Raw)
+			if stands != len(names) || cerr != nil {
+				return nil, nil, words + " of " + r.Label + " for " + o.Label + " in the trust set " + set + " cannot be read", nil
 			}
 			v.ends = cross.NotAfter
 			vouches = append(vouches, v)
@@ -109,7 +124,7 @@ func (ck *checker) extrasFollow(set string, listed, signs []string, crls map[str
 	want := maps.Clone(crls)
 	for _, v := range vouches {
 		if v.ends.After(at) {
-			want[v.names[0]], want[v.names[1]] = v.files[0], v.files[1]
+			maps.Copy(want, v.files)
 		}
 	}
 	names := slices.Clone(signs)
@@ -139,7 +154,7 @@ func (ck *checker) extrasFollow(set string, listed, signs []string, crls map[str
 // signatures of the new files to made.
 func (ck *checker) companyRenewalExtras(n *companyRenewal, base string, place int, list *rootlist.List, certs []*x509.Certificate, keyring []byte,
 	made map[string][sha256.Size]byte) (string, error) {
-	crls, vouches, why, err := ck.companyExtras(base, list, certs)
+	crls, vouches, why, err := ck.companyExtras(base, list, certs, n.plan.CertificateOnly)
 	if err != nil || why != "" {
 		return why, err
 	}
@@ -160,8 +175,7 @@ func (ck *checker) companyRenewalExtras(n *companyRenewal, base string, place in
 
 	var signs []string // the files that this renewal signs
 	if again != "" {
-		vouch, cross, _ := files.CompanyVouchFiles(again, n.label)
-		signs = append(signs, vouch, cross)
+		signs = files.CompanyVouches(again, n.label, n.plan.CertificateOnly)
 	}
 	entries, why, err := ck.crlEntries(n.label, place)
 	if err != nil || why != "" {
@@ -191,13 +205,19 @@ func (ck *checker) companyRenewalExtras(n *companyRenewal, base string, place in
 // ([checker.addedVouches]). target is the place of the added key in the list.
 func (ck *checker) vouchedAgain(n *companyRenewal, certs []*x509.Certificate, keyring []byte, list *rootlist.List, target int,
 	note func(label, kind string, digest [sha256.Size]byte)) (string, error) {
-	ring, ok := cutKeyring(keyring)
-	if !ok || len(ring) != len(list.Roots) {
-		return "its keyring does not fit its root list", nil
-	}
-	own, err := ownKey(ring[target])
-	if err != nil || len(own.UserIDs) != 1 {
-		return "the primary of " + n.plan.VouchesFor + " cannot be read", nil
+	var ring [][]byte
+	var own *openpgp.ForeignKey
+	userID := ""
+	if !n.plan.CertificateOnly {
+		var ok bool
+		if ring, ok = cutKeyring(keyring); !ok || len(ring) != len(list.Roots) {
+			return "its keyring does not fit its root list", nil
+		}
+		var err error
+		if own, err = ownKey(ring[target]); err != nil || len(own.UserIDs) != 1 {
+			return "the primary of " + n.plan.VouchesFor + " cannot be read", nil
+		}
+		userID = own.UserIDs[0].Text
 	}
 	vouchEnds, err1 := pki.AddMonths(list.SignedAt, pki.CrossValidityMonths)
 	crlEnds, err2 := pki.AddMonths(list.SignedAt, pki.CRLValidityMonths)
@@ -205,7 +225,7 @@ func (ck *checker) vouchedAgain(n *companyRenewal, certs []*x509.Certificate, ke
 		return "the ends of its vouches and of its CRL cannot be computed", nil
 	}
 	a := &companyAddition{set: n.set, by: n.label, trustSequence: n.trustSequence, root: &files.RootJSON{Label: n.plan.VouchesFor},
-		plan: &files.CompanyAddPlan{Key: files.CompanyKeyPlan{UserID: own.UserIDs[0].Text}, CrossSerial: n.plan.CrossSerial,
+		plan: &files.CompanyAddPlan{CertificateOnly: n.plan.CertificateOnly, Key: files.CompanyKeyPlan{UserID: userID}, CrossSerial: n.plan.CrossSerial,
 			VouchEnds: renewTime(vouchEnds), CRLEnds: renewTime(crlEnds)}}
 	return ck.addedVouches(a, certs, ring, own, list, target, note)
 }

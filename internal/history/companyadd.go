@@ -20,7 +20,7 @@ import (
 // key"). The completed record is held to its plan, to the root.json, the sealed file and the journals of the new key,
 // as at a birth. Then its trust set is held to the set before it in the chain of records: every key that was there is
 // unchanged, one key is new, one of the old keys vouches for it, and a host that knows only the old list takes the new
-// one.
+// one. A certificate root has no GPG half, so nothing of a primary, of its certification or of a keyring is held there.
 
 // companyAddition is one completed ceremony that added a root key, as its record and its plan say it.
 type companyAddition struct {
@@ -33,8 +33,19 @@ type companyAddition struct {
 	ceremonyTime string
 	// signatures are the digest of each signature of the record, by its label, kind and reason.
 	signatures map[[3]string]string
-	// extras are the CRLs and the vouches that the record lists beside the four files of every set.
+	// extras are the CRLs and the vouches that the record lists beside the files of every set.
 	extras []string
+}
+
+// signaturesOf are the signatures of the ceremony in their order. old are the keys that were there.
+func (n *companyAddition) signaturesOf(old []string) [][3]string {
+	out := addedKeySignatures(old, n.root.Label, n.by, n.extras)
+	if !n.plan.CertificateOnly {
+		return out
+	}
+	return slices.DeleteFunc(out, func(s [3]string) bool {
+		return s[1] == "primary-self-signature" || s[1] == "primary-revocation" || s[1] == files.KindOpenPGPVouch
+	})
 }
 
 // addedKeySignatures are the signatures of the ceremony in their order, as label, kind and reason: the new key signs its
@@ -91,6 +102,8 @@ func (ck *checker) judgeCompanyAdd(folder string, rec *files.Record) error {
 		bad("its root_reason is not that of its plan")
 	case a.OverlapUntil != rec.OverlapUntil:
 		bad("its overlap_until is not that of its plan")
+	case a.CertificateOnly != rec.CertificateOnly:
+		bad("its certificate_only is not that of its plan")
 	case a.VouchedBy != by:
 		bad("the key that vouches is not the one of its plan")
 	default:
@@ -118,6 +131,11 @@ func (ck *checker) judgeAddedKey(folder string, rec *files.Record, p *files.Plan
 		}
 	}
 	vouch, cross, _ := files.CompanyVouchFiles(label, by)
+	vouches := files.Vouches{X509SHA256: listed("trust/" + n.set + "/" + cross).SHA256}
+	named := "the cross-certificate"
+	if !a.CertificateOnly {
+		vouches.OpenPGPSHA256, named = listed("trust/"+n.set+"/"+vouch).SHA256, "the two vouch files"
+	}
 	r, rerr := files.ReadRootJSON(data)
 	switch {
 	case rerr != nil:
@@ -126,11 +144,14 @@ func (ck *checker) judgeAddedKey(folder string, rec *files.Record, p *files.Plan
 	case r.Label != label || !r.CompanyOnCard() || !r.Added():
 		bad("the root.json of %s is not that of a company's key of this label that was added on a card", label)
 		return nil
+	case r.CertificateOnly != a.CertificateOnly:
+		bad("the root.json of %s and the plan do not agree on certificate_only", label)
+		return nil
 	case r.StoreRef.Serial != a.Key.Serial || r.StoreRef.Row != a.Key.Row:
 		bad("the root.json of %s names another card or row than the plan", label)
-	case r.VouchedBy != by || r.Vouches.OpenPGPSHA256 != listed("trust/"+n.set+"/"+vouch).SHA256 || r.Vouches.X509SHA256 != listed("trust/"+n.set+"/"+cross).SHA256:
-		bad("the root.json of %s does not name the two vouch files of its trust set and the key that made them", label)
-	case r.CreatedAt != p.CeremonyTime || r.OpenPGPCreated != p.CeremonyTime || r.Test != a.Test:
+	case r.VouchedBy != by || *r.Vouches != vouches:
+		bad("the root.json of %s does not name %s of its trust set and the key that made them", label, named)
+	case r.CreatedAt != p.CeremonyTime || !a.CertificateOnly && r.OpenPGPCreated != p.CeremonyTime || r.Test != a.Test:
 		bad("the root.json of %s has not the time of the ceremony and the test mark of the plan", label)
 	}
 	n.root = r
@@ -162,7 +183,7 @@ func (ck *checker) addedSignatures(n *companyAddition, rec *files.Record, bad fu
 	for _, s := range n.plan.Signers {
 		old = append(old, s.Label)
 	}
-	want := addedKeySignatures(old, label, n.by, n.extras)
+	want := n.signaturesOf(old)
 	if len(rec.Signatures) != len(want) {
 		bad("it holds %d signatures, and adding a root key beside %d takes %d", len(rec.Signatures), len(old), len(want))
 		return
@@ -174,9 +195,12 @@ func (ck *checker) addedSignatures(n *companyAddition, rec *files.Record, bad fu
 		reason, _ := m["reason"].(string)
 		subject, _ := m["subject"].(string)
 		digest, _ := m["signature_sha256"].(string)
-		about := want[i][0] // a key signs its own papers, and a vouch is about the new key
-		if kind == "openpgp-vouch" || kind == files.KindCrossCertificate {
+		about := want[i][0] // a key signs its own papers and its CRL, a vouch is about the new key, and the root list names itself
+		switch kind {
+		case files.KindOpenPGPVouch, files.KindCrossCertificate:
 			about = label
+		case files.KindRootList:
+			about = files.CompanyListSubject
 		}
 		if got := [3]string{key, kind, reason}; got != want[i] || subject != about {
 			bad("its signature %d is not the %s by the key %s", i+1, want[i][1], want[i][0])
@@ -216,16 +240,18 @@ func (ck *checker) companyAdditionDiffers(n *companyAddition) (string, error) {
 	if base == "" || n.plan.PreviousSet != "trust/"+base {
 		return "previous_set is not the trust set before its own in the chain of records", nil
 	}
-	// Both sets have a keyring: a root key is not added to a certificate root.
-	before, ok1, err := ck.companySetBytes(base, false)
+	before, ok1, err := ck.companySetBytes(base, n.plan.CertificateOnly)
 	if err != nil {
 		return "", err
 	}
-	after, ok2, err := ck.companySetBytes(n.set, false)
+	after, ok2, err := ck.companySetBytes(n.set, n.plan.CertificateOnly)
 	if err != nil {
 		return "", err
 	}
 	if !ok1 || !ok2 {
+		if n.plan.CertificateOnly {
+			return "its trust set, or the one before it, does not have the three files of a certificate root's set", nil
+		}
 		return "its trust set, or the one before it, does not have the four files of a company's set", nil
 	}
 	held, err := rootlist.ParseHeld(before["root-list.json"])
@@ -243,12 +269,12 @@ func (ck *checker) companyAdditionDiffers(n *companyAddition) (string, error) {
 	if !fit {
 		return "the CA bundle of the set before it does not fit its root list", nil
 	}
-	crls, vouches, why, err := ck.companyExtras(base, held.List, certs)
+	crls, vouches, why, err := ck.companyExtras(base, held.List, certs, n.plan.CertificateOnly)
 	if err != nil || why != "" {
 		return why, err
 	}
-	vouch, cross, crl := files.CompanyVouchFiles(n.root.Label, n.by)
-	signs := []string{vouch, cross, crl}
+	crl := files.CRLFile(n.by)
+	signs := append(files.CompanyVouches(n.root.Label, n.by, n.plan.CertificateOnly), crl)
 	entries := map[string][]pki.CRLEntry{}
 	for _, r := range held.List.Roots {
 		if entries[r.Label], why, err = ck.crlEntries(r.Label, place); err != nil || why != "" {
@@ -329,17 +355,20 @@ func (ck *checker) addedPapers(n *companyAddition, before, after map[string][]by
 	if !ok1 || !ok2 {
 		return "its CA bundle, or the one before it, does not fit its root list", nil
 	}
-	ringBefore, ok1 := cutKeyring(before["keyring.gpg"])
-	ring, ok2 := cutKeyring(after["keyring.gpg"])
-	if !ok1 || !ok2 || len(ringBefore) != len(old.Roots) || len(ring) != len(list.Roots) {
-		return "its keyring, or the one before it, does not fit its root list", nil
+	var ringBefore, ring [][]byte
+	if !n.plan.CertificateOnly {
+		ringBefore, ok1 = cutKeyring(before["keyring.gpg"])
+		ring, ok2 = cutKeyring(after["keyring.gpg"])
+		if !ok1 || !ok2 || len(ringBefore) != len(old.Roots) || len(ring) != len(list.Roots) {
+			return "its keyring, or the one before it, does not fit its root list", nil
+		}
 	}
 	for i := range certsBefore {
 		j := i
 		if i >= at {
 			j++
 		}
-		if !bytes.Equal(certs[j].Raw, certsBefore[i].Raw) || !bytes.Equal(ring[j], ringBefore[i]) {
+		if !bytes.Equal(certs[j].Raw, certsBefore[i].Raw) || ring != nil && !bytes.Equal(ring[j], ringBefore[i]) {
 			return "its trust set changes the certificate or the primary of " + old.Roots[i].Label + ", a key that was there", nil
 		}
 	}
@@ -355,20 +384,13 @@ func (ck *checker) addedPapers(n *companyAddition, before, after map[string][]by
 		return "the new certificate does not start at the ceremony time and end when its plan says", nil
 	}
 	note(n.root.Label, "root-certificate", sha256.Sum256(cert.Signature))
-	var keys []openpgp.KeyringEntry
-	for _, r := range list.Roots {
-		keys = append(keys, openpgp.KeyringEntry{Label: r.Label, Fingerprint: r.OpenPGPFingerprint})
+	var own *openpgp.ForeignKey
+	if !n.plan.CertificateOnly {
+		var why string
+		if own, why = n.newPrimary(after["keyring.gpg"], ring[at], list, note); why != "" {
+			return why, nil
+		}
 	}
-	if _, err := openpgp.ReadKeyring(after["keyring.gpg"], keys); err != nil {
-		return "its keyring is refused by the reader of the keyring file", nil
-	}
-	own, err := ownKey(ring[at])
-	placed, perr := openpgp.PlacedSignatures(ring[at])
-	if err != nil || perr != nil || len(placed) != 1 || len(own.UserIDs) != 1 || own.UserIDs[0].Text != n.plan.Key.UserID ||
-		!placed[0].Created.Equal(list.SignedAt) || renewTime(own.SigningBasis().ExpiryEarliest) != n.plan.Ends {
-		return "the new primary is not one key with one self-signature, the user ID of its plan and the end that its plan says", nil
-	}
-	made[[3]string{n.root.Label, "primary-self-signature"}] = placed[0].SHA256
 
 	why, err := ck.addedVouches(n, certs, ring, own, list, at, note)
 	if err != nil || why != "" {
@@ -399,7 +421,7 @@ func (ck *checker) addedPapers(n *companyAddition, before, after map[string][]by
 	for _, r := range old.Roots {
 		labels = append(labels, r.Label)
 	}
-	for _, what := range addedKeySignatures(labels, n.root.Label, n.by, n.extras) {
+	for _, what := range n.signaturesOf(labels) {
 		// The removal authorisation and the revocations are apart from the bundle: the record holds their digests.
 		if d, stands := made[what]; what[1] != "root-removal" && what[2] == "" && (!stands || hex.EncodeToString(d[:]) != n.signatures[what]) {
 			return "the " + what[1] + " of " + what[0] + " in its trust set is not the signature that its record names", nil
@@ -408,13 +430,33 @@ func (ck *checker) addedPapers(n *companyAddition, before, after map[string][]by
 	return "", nil
 }
 
-// addedVouches holds the certification of the new primary and the cross-certificate, and the end of the CRL that the plan says.
+// newPrimary holds the new primary, primary in the keyring of the set, to the plan and the time of the list.
+func (n *companyAddition) newPrimary(keyring, primary []byte, list *rootlist.List, note func(label, kind string, digest [sha256.Size]byte)) (*openpgp.ForeignKey, string) {
+	var keys []openpgp.KeyringEntry
+	for _, r := range list.Roots {
+		keys = append(keys, openpgp.KeyringEntry{Label: r.Label, Fingerprint: r.OpenPGPFingerprint})
+	}
+	if _, err := openpgp.ReadKeyring(keyring, keys); err != nil {
+		return nil, "its keyring is refused by the reader of the keyring file"
+	}
+	own, err := ownKey(primary)
+	placed, perr := openpgp.PlacedSignatures(primary)
+	if err != nil || perr != nil || len(placed) != 1 || len(own.UserIDs) != 1 || own.UserIDs[0].Text != n.plan.Key.UserID ||
+		!placed[0].Created.Equal(list.SignedAt) || renewTime(own.SigningBasis().ExpiryEarliest) != n.plan.Ends {
+		return nil, "the new primary is not one key with one self-signature, the user ID of its plan and the end that its plan says"
+	}
+	note(n.root.Label, "primary-self-signature", placed[0].SHA256)
+	return own, ""
+}
+
+// addedVouches holds the certification of the new primary and the cross-certificate, and the end of the CRL that the plan
+// says. A certificate root has no primary: ring and own are nil then.
 func (ck *checker) addedVouches(n *companyAddition, certs []*x509.Certificate, ring [][]byte, own *openpgp.ForeignKey, list *rootlist.List, at int,
 	note func(label, kind string, digest [sha256.Size]byte)) (string, error) {
 	vouchName, crossName, _ := files.CompanyVouchFiles(n.root.Label, n.by)
 	by := slices.IndexFunc(list.Roots, func(r rootlist.Root) bool { return r.Label == n.by })
 	data := map[string][]byte{}
-	for _, name := range []string{vouchName, crossName} {
+	for _, name := range files.CompanyVouches(n.root.Label, n.by, n.plan.CertificateOnly) {
 		b, st, err := ck.rd.read("trust/" + n.set + "/" + name)
 		if err != nil {
 			return "", err
@@ -424,15 +466,17 @@ func (ck *checker) addedVouches(n *companyAddition, certs []*x509.Certificate, r
 		}
 		data[name] = b
 	}
-	issuer, err := ownKey(ring[by])
-	if err != nil {
-		return "the primary of " + n.by + " cannot be read", nil
+	if !n.plan.CertificateOnly {
+		issuer, err := ownKey(ring[by])
+		if err != nil {
+			return "the primary of " + n.by + " cannot be read", nil
+		}
+		vouches, err := openpgp.ReadCertificationFile(data[vouchName], issuer, own)
+		if err != nil || len(vouches) != 1 || vouches[0].UserID() != n.plan.Key.UserID || !vouches[0].Created().Equal(list.SignedAt) || renewTime(vouches[0].Expires()) != n.plan.VouchEnds {
+			return vouchName + " is not one certification of the new primary by " + n.by + ", from the ceremony time to the end that the plan says", nil
+		}
+		note(n.by, files.KindOpenPGPVouch, sha256.Sum256(vouches[0].Signature()))
 	}
-	vouches, err := openpgp.ReadCertificationFile(data[vouchName], issuer, own)
-	if err != nil || len(vouches) != 1 || vouches[0].UserID() != n.plan.Key.UserID || !vouches[0].Created().Equal(list.SignedAt) || renewTime(vouches[0].Expires()) != n.plan.VouchEnds {
-		return vouchName + " is not one certification of the new primary by " + n.by + ", from the ceremony time to the end that the plan says", nil
-	}
-	note(n.by, "openpgp-vouch", sha256.Sum256(vouches[0].Signature()))
 
 	cross, err := pki.ReadCross(data[crossName], certs[by].Raw, certs[at].Raw)
 	if err != nil || cross.Serial.Text(16) != n.plan.CrossSerial || !cross.NotBefore.Equal(list.SignedAt) || renewTime(cross.NotAfter) != n.plan.VouchEnds {

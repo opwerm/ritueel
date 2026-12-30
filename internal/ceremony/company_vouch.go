@@ -221,7 +221,7 @@ func (x companyExtras) carried(old *companyOld, t time.Time) (companyExtras, err
 		}
 		vouch, cross, _ := companyVouchNames(label, by)
 		made, err := pki.ReadCross(x.vouches[cross], old.certs[place(by)], old.certs[place(label)])
-		if err != nil || len(x.vouches[vouch]) == 0 {
+		if err != nil || (len(x.vouches[vouch]) == 0) != old.certificateOnly() {
 			return out, ownErr(err, "the vouches of %s for %s in the previous trust set cannot be read", by, label)
 		}
 		// Both vouches of a pair are made at one time and end at one time.

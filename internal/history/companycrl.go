@@ -280,8 +280,9 @@ func (ck *checker) companyRevokeCRLs(n *companyRevoke, place int, base, set stri
 }
 
 // carriedVouches holds the vouches of the keys that stay for one another to those of the set before: each pair that has not
-// ended is there byte for byte, and no other. One by or for the revoked key is not carried on.
-func (ck *checker) carriedVouches(base, set string, list *rootlist.List) (string, error) {
+// ended is there byte for byte, and no other. One by or for the revoked key is not carried on. A certificate root has the
+// cross-certificate alone.
+func (ck *checker) carriedVouches(base, set string, list *rootlist.List, certificateOnly bool) (string, error) {
 	for _, by := range list.Roots {
 		for _, of := range list.Roots {
 			if of.Label == by.Label {
@@ -291,8 +292,7 @@ func (ck *checker) carriedVouches(base, set string, list *rootlist.List) (string
 			if err != nil || why != "" {
 				return why, err
 			}
-			vouch, name, _ := files.CompanyVouchFiles(of.Label, by.Label)
-			for _, file := range []string{vouch, name} {
+			for _, file := range files.CompanyVouches(of.Label, by.Label, certificateOnly) {
 				was, _, err := ck.rd.read("trust/" + base + "/" + file)
 				if err != nil {
 					return "", err

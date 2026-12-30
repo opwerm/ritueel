@@ -5,6 +5,7 @@ package ceremony_test
 import (
 	"bytes"
 	"context"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"maps"
@@ -209,6 +210,44 @@ func TestCloseAStoppedAddingOfARootKey(t *testing.T) {
 			if _, _, err := saClose(t, b, add, nil); !errors.As(err, &refusal) || !slices.Equal(refusal.Reasons, []string{ceremony.ReasonAlreadyResolved}) {
 				t.Errorf("a second close: %v", err)
 			}
+		})
+	}
+}
+
+// A cross-certificate that was damaged after the stop is on no CRL, so close promises none and says what follows.
+func TestCloseOfAStoppedAddingSaysADamagedCertificate(t *testing.T) {
+	flipLast := func(t *testing.T, data []byte) []byte {
+		block, _ := pem.Decode(data)
+		if block == nil {
+			t.Fatal("no certificate")
+		}
+		block.Bytes[len(block.Bytes)-1] ^= 1
+		return pem.EncodeToMemory(block)
+	}
+	for name, damage := range map[string]func(b *companytest.Bundle, data []byte) []byte{
+		"no certificate":    func(*companytest.Bundle, []byte) []byte { return []byte("damaged\n") },
+		"another signature": func(_ *companytest.Bundle, data []byte) []byte { return flipLast(t, data) },
+		"one by the other key": func(b *companytest.Bundle, _ []byte) []byte {
+			return b.Files[b.SetDir(b.Ceremonies[0])+"/ca-bundle.pem"]
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := saBundle(t)
+			by := map[bool]string{true: "B", false: "A"}[name == "one by the other key"] // the bundle starts with the certificate of A
+			add := b.Add("C", by, companytest.Addition{Reason: "a test"})
+			path := b.SetDir(add) + "/vouches/x509-C-by-" + by + ".pem"
+			b.Files[path] = damage(b, b.Files[path])
+			b.Stop(add, func(string) bool { return true })
+			done, shown, err := saClose(t, b, add, nil)
+			if err != nil {
+				t.Fatalf("%v\n%s", err, shown)
+			}
+			if !slices.ContainsFunc(done.Artifacts, func(a files.FileRef) bool { return a.Path == path }) {
+				t.Error("the damaged file is not listed")
+			}
+			saSays(t, shown, path+" is damaged: it is not a certificate that the key "+by+" signed", "no CRL can list", "put that file back and close again")
+			saNotSaid(t, shown, "which never became a root key", "a system that checks no CRL accepts it")
+			saRootOfBefore(t, b, 1)
 		})
 	}
 }

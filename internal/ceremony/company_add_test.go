@@ -100,12 +100,12 @@ func (k *caKit) make(t *testing.T) *CompanyMade {
 }
 
 func (k *caKit) plan() []CompanySignature {
-	return PlanCompanyAddSignatures([]string{"A", "B"}, k.in.Label, k.in.Voucher, k.in.Sequence)
+	return PlanCompanyAddSignatures(k.in.CertificateOnly, []string{"A", "B"}, k.in.Label, k.in.Voucher, k.in.Sequence)
 }
 
 func TestCompanyAddPlanListsTheSignatures(t *testing.T) {
 	var got []string
-	for _, s := range PlanCompanyAddSignatures([]string{"A", "B"}, "C", "B", 2) {
+	for _, s := range PlanCompanyAddSignatures(false, []string{"A", "B"}, "C", "B", 2) {
 		got = append(got, fmt.Sprintf("%d %s %s %s %s %s", s.N, s.Label, s.Purpose, s.Kind, s.Reason, s.File))
 	}
 	want := []string{
@@ -408,7 +408,8 @@ func TestCompanyAddRefusals(t *testing.T) {
 		}},
 		{"a set before with a CRL that is none", "the CRL of A in the previous trust set cannot be read", func(_ *testing.T, k *caKit) { k.in.Previous["crl-A.pem"] = []byte("x") }},
 		{"a set before with a file too few", "four files", func(_ *testing.T, k *caKit) { delete(k.in.Previous, "ca-bundle.pem") }},
-		{"the set of a certificate root", "adds no root key to one", func(_ *testing.T, k *caKit) { delete(k.in.Previous, "keyring.gpg") }},
+		{"the set of a certificate root", "four files", func(_ *testing.T, k *caKit) { delete(k.in.Previous, "keyring.gpg") }},
+		{"the set of a root with a GPG half as that of a certificate root", "three files", func(_ *testing.T, k *caKit) { k.in.CertificateOnly, k.in.Address = true, "" }},
 		{"a lost history", "from this history", func(_ *testing.T, k *caKit) { k.in.Earlier = nil }},
 		{"no digest of the last record", "last record", func(_ *testing.T, k *caKit) { k.in.LastRecordSHA256 = "" }},
 		{"the card of another key", "holds another key", func(_ *testing.T, k *caKit) {

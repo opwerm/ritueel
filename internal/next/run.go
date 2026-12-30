@@ -88,7 +88,8 @@ type Asker interface {
 	CardAnswer() ceremony.CardAnswerPrompts
 	// MainKeys are the questions of the birth of main keys, and the passphrase of the key file of the adopted key.
 	MainKeys(birth *files.MainKeyBirthPlan) MainKeyAsker
-	// Company are the questions of a company's birth.
+	// Company are the questions of a company's birth, and of the root key that is added to one: birth then holds that key
+	// alone.
 	Company(birth *files.CompanyBirthPlan) ceremony.CompanyPrompts
 }
 

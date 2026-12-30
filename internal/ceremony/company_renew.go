@@ -201,11 +201,14 @@ func (old *companyOld) readKeyring(keyring []byte) (err error) {
 	return nil
 }
 
+// certificateOnly reports whether the set is that of a certificate root: [readCompanyOld] read no keyring.
+func (old *companyOld) certificateOnly() bool { return len(old.keys) == 0 }
+
 // draftInput are the roots and the certificates of the next list as they stand in the previous set. A certificate root
 // has no OpenPGP certificates, so that map is nil.
 func (old *companyOld) draftInput() (roots []trustset.Root, certs, primaries map[string][]byte) {
 	certs = map[string][]byte{}
-	if len(old.keys) > 0 {
+	if !old.certificateOnly() {
 		primaries = map[string][]byte{}
 	}
 	for j, r := range old.list.Roots {

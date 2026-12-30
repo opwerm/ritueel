@@ -7,8 +7,9 @@ import (
 )
 
 // A renewal of a company's root during an overlap (record 0007, rule 7): the key that renews also vouches again for the
-// key that was added, with a new cross-certificate, a new certification and its next CRL. The plan says so with
-// vouches_for, the label of the added key, and cross_serial, the serial of the new cross-certificate.
+// key that was added, with a new cross-certificate, a new certification and its next CRL. A certificate root has no
+// certification of a primary among them. The plan says so with vouches_for, the label of the added key, and cross_serial,
+// the serial of the new cross-certificate.
 
 // renewalVouch holds the two members of a plan with renewal that vouch again.
 func (c checker) renewalVouch(data []byte, p *Plan) error {
@@ -28,18 +29,21 @@ func (c checker) renewalVouch(data []byte, p *Plan) error {
 		return err
 	}
 	switch {
-	case r.CertificateSerial == "" || r.CertificateOnly:
-		return bad("vouches_for", "stands only in the renewal of a company's root that has a GPG release key")
+	case r.CertificateSerial == "":
+		return bad("vouches_for", "stands only in the renewal of a company's root")
 	case r.VouchesFor == p.Root.Label:
 		return bad("vouches_for", "is the key that renews: a key does not vouch for itself")
 	case !certificateSerial(r.CrossSerial) || r.CrossSerial == r.CertificateSerial:
 		return bad("cross_serial", "is not a serial of 1 to 40 lower-case hexadecimal digits without leading zeros, other than that of the new root certificate")
 	}
 	names := r.SetFiles()
-	vouch, cross, crl := CompanyVouchFiles(r.VouchesFor, p.Root.Label)
-	for _, name := range []string{vouch, cross, crl} {
+	vouches, count := CompanyVouches(r.VouchesFor, p.Root.Label, r.CertificateOnly), "two vouches"
+	if r.CertificateOnly {
+		count = "cross-certificate"
+	}
+	for _, name := range append(vouches, CRLFile(p.Root.Label)) {
 		if !slices.Contains(names, name) {
-			return bad("writes", "does not have the two vouches and the CRL of the key that renews")
+			return bad("writes", "does not have the %s and the CRL of the key that renews", count)
 		}
 	}
 	return nil

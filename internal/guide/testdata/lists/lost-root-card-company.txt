@@ -3,8 +3,29 @@ end-root-key:root-a (card, revoke-company-key)
   after: fetch-revocation-file
   in: root-b
   run: ritueel revoke KEY --reason compromised --removal FILE
-check-result (you)
-  after: end-root-key:root-a
-  run: ritueel check history
 publish (you)
+  after: end-root-key:root-a
+prepare-cards (you)
+  after: publish
+write-wanted (you)
+  after: prepare-cards
+adopt-root-card:root-c (card, adopt-card)
+  after: write-wanted
+  in: root-c
+  out: root-b
+  no other card
+  run: ritueel apply
+make-root-key:root-c (card, add-company-key)
+  after: adopt-root-card:root-c
+  in: root-c, root-b
+  no other card
+  run: ritueel apply --revocation-dir REV
+keep-revocation-files (you)
+  after: make-root-key:root-c
+check-result (you)
+  after: keep-revocation-files
+  run: ritueel check history
+publish:2 (you)
   after: check-result
+store-cards (you)
+  after: publish:2

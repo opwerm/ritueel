@@ -39,10 +39,13 @@ const (
 	companyRealNote = "THIS IS A REAL ROOT, without the test mark: it is made once, on real root cards"
 )
 
-// CardSecretsAsk is a request for the secrets of a root card that the birth of a company's root waits for.
+// CardSecretsAsk is a request for the secrets of a root card that the birth of a company's root waits for, or the adding of a
+// root key to it.
 type CardSecretsAsk struct {
 	// Card is the name of the card file.
 	Card string
+	// NewKey is the label of the root key that is added, and empty at a birth.
+	NewKey string
 	// Path and Data are the request, and AnswerPath where its answer is expected.
 	Path, AnswerPath string
 	Data             []byte
@@ -59,6 +62,8 @@ type dueCompany struct {
 	made bool
 	// renewal is the renewal of the root that is due, or nil.
 	renewal *dueCompanyRenewal
+	// add is the new root key that is made next, or nil.
+	add *dueCompanyAdd
 }
 
 // companyPast is what the closed births of a company left in its bundle.
@@ -95,6 +100,11 @@ func (p companyPast) keys() []files.CompanyKeyPlan {
 	}
 	return out
 }
+
+// adoptsCards reports whether the history may hold the adoption of a root card at this place: before the birth, whose plan says
+// what kind of root it makes, and after it for a certificate root, which prepares the card of a new root key too (record
+// 0019, rule 3).
+func (p companyPast) adoptsCards() bool { return p.made == nil || p.made.CertificateOnly }
 
 // isActive reports whether the label is that of a key that signs for the company.
 func (p companyPast) isActive(label string) bool {
@@ -155,7 +165,8 @@ func sameCompany(fsys fsx.FS, past companyPast, s *wanted.Settings, test bool, c
 	return added, true
 }
 
-// CardSecretsAsks are the requests for card secrets that the birth of a company's root waits for. There is no plan while there is one.
+// CardSecretsAsks are the requests for card secrets that the birth of a company's root, or the adding of a root key, waits for. There is no plan while
+// there is one.
 func (f *Found) CardSecretsAsks() []CardSecretsAsk {
 	if f == nil || f.company == nil {
 		return nil
@@ -385,8 +396,8 @@ func readCompanyPast(fsys fsx.FS, st *history.State) (companyPast, error) {
 	for i, c := range st.Chain {
 		if c.Command == files.CommandApply && c.Outcome == files.OutcomeCompleted {
 			rec, plan := completedCompanyApply(read, c)
-			if past.made == nil && plan != nil && plan.CardAdoption != nil {
-				continue // the adoption of a card of this certificate root, before its birth
+			if plan != nil && plan.CardAdoption != nil && past.adoptsCards() {
+				continue // the adoption of a card of this certificate root
 			}
 			if k := companyCeremonyOfPlan(plan); k != nil && k.completed(&past, companyCompleted{folder: c.Folder, at: i, rec: rec, plan: plan}) {
 				past.sets = append(past.sets, recordSets(rec)...)
@@ -436,7 +447,7 @@ func readCompanyPast(fsys fsx.FS, st *history.State) (companyPast, error) {
 		if err != nil {
 			return past, fmt.Errorf("a plan of the history cannot be read, and nothing was written: %w", err)
 		}
-		if past.made == nil && plan.CardAdoption != nil && attempt.Root == "" {
+		if plan.CardAdoption != nil && attempt.Root == "" && past.adoptsCards() {
 			continue // a stopped adoption of a card: ReadRootCards knows its sealed file
 		}
 		k := companyCeremonyOfPlan(plan)
@@ -710,10 +721,14 @@ func WriteCardSecretsRequests(w *fsx.Writer, asks []CardSecretsAsk) error {
 	return nil
 }
 
-// CardSecretsWords says which requests the birth waits for and what to do next, one string a line. written is true when this run wrote those that did
-// not stand.
+// CardSecretsWords says which requests the birth, or the adding of a root key, waits for and what to do next, one string a line. written is true when this
+// run wrote those that did not stand.
 func CardSecretsWords(asks []CardSecretsAsk, written bool) []string {
 	lines := []string{"no plan yet: the birth of the company's root needs the secrets of its root cards from the bundle that adopted them"}
+	if len(asks) == 1 && asks[0].NewKey != "" {
+		lines[0] = fmt.Sprintf("no plan yet: the new root key %s needs the secrets of its root card from the bundle that adopted that card; "+
+			"the root keys of the company stay as they are", jsonset.EscapeExact(asks[0].NewKey))
+	}
 	for _, a := range asks {
 		state := "would be written"
 		switch {

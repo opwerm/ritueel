@@ -25,7 +25,7 @@ import (
 // and 9): the papers of the new key, as at a birth; the two vouches of one old key for it, with the CRL of that old
 // key; and the next root list, which every old key and the new key sign. The certificates and the primaries of the old
 // keys are copied byte for byte. It opens no card, asks no person and writes no file. company_add_check.go judges the
-// bytes before they are given out. No command calls it yet: apply does not offer an added key.
+// bytes before they are given out.
 
 // The kinds of the signatures of the key that vouches, beside [kindOpenPGPVouch].
 const (
@@ -39,15 +39,24 @@ func companyVouchNames(label, by string) (vouch, cross, crl string) {
 	return files.CompanyVouchFiles(label, by)
 }
 
+// companyVouches are the names of the vouches alone. For a certificate root it is the cross-certificate only.
+func companyVouches(label, by string, certificateOnly bool) []string {
+	return files.CompanyVouches(label, by, certificateOnly)
+}
+
 // PlanCompanyAddSignatures lists every signature of the ceremony that adds the key label to the keys old, in the order
 // that they are made: first what the new key signs for itself, then what the key by signs to vouch for it, and last the
 // root list, which every key signs in label order (record 0006, rule 18). So nothing that a host reads holds the new
 // key before every other artifact of it is made. Each signature takes one touch. No old key extends itself here: a
 // change of the root keys runs alone (record 0007, rule 9). crls are the old keys that sign a CRL beside the key by: each signs it
-// (record 0006, rule 24), right before its signature of the list, so that its card is needed once.
-func PlanCompanyAddSignatures(old []string, label, by string, sequence int64, crls ...string) []CompanySignature {
+// (record 0006, rule 24), right before its signature of the list, so that its card is needed once. A certificate root has no
+// OpenPGP primary, so nothing of one is signed and none is vouched for.
+func PlanCompanyAddSignatures(certificateOnly bool, old []string, label, by string, sequence int64, crls ...string) []CompanySignature {
 	var out []CompanySignature
 	add := func(l, purpose, kind, reason, file string) {
+		if certificateOnly && purpose == port.PurposeOpenPGPPrimary {
+			return
+		}
 		out = append(out, CompanySignature{N: len(out) + 1, Label: l, Purpose: purpose, Kind: kind, Reason: reason, File: file})
 	}
 	set := fmt.Sprintf("%s/%d-*/", trustDir, sequence)
@@ -78,12 +87,14 @@ type CompanyAddIn struct {
 	// ones that the certificates and the user IDs of the previous set carry.
 	Name, Address string
 	Test          bool
+	// CertificateOnly is the marker of the plan of the birth: a root without an OpenPGP primary. Address is empty then.
+	CertificateOnly bool
 	// Time is the ceremony time, in whole seconds: the creation time of the new primary too.
 	Time time.Time
 	// Sequence is the trust sequence of the new set, and LastRecordSHA256 the end of the history.
 	Sequence         int64
 	LastRecordSHA256 string
-	// Previous are the files of the newest trust set, by their name in it: the four of every set, and the CRLs and the
+	// Previous are the files of the newest trust set, by their name in it: those of every set, and the CRLs and the
 	// vouches that it has. A key that has a CRL signs its next one, and a vouch is carried on until it ends.
 	Previous map[string][]byte
 	// Entries are the entries that the next CRL of each old key must have, by its label: those of [NextCRLEntries].
@@ -107,18 +118,17 @@ type CompanyAddIn struct {
 
 // previous reads the set before, seen from the key of the label.
 func (in CompanyAddIn) previous(label string) (*companyOld, error) {
-	want := append(trustset.FileNames(), trustset.KeyringFile)
-	_, others := extrasOf(in.Previous)
-	// A certificate root has no GPG half that a new key could be vouched for with, so it is refused by its name.
-	if _, ok := in.Previous[trustset.KeyringFile]; !ok && others == len(trustset.FileNames()) {
-		return nil, ownf("the previous trust set has no %s, so it is that of a certificate root, and this version adds no root key to one", trustset.KeyringFile)
+	want, count := companySetNames(in.CertificateOnly), "four"
+	if in.CertificateOnly {
+		count = "three"
 	}
+	_, others := extrasOf(in.Previous)
 	for _, name := range want {
 		if len(in.Previous[name]) == 0 || others != len(want) {
-			return nil, ownf("the previous trust set is not the four files of every set and its CRLs and vouches")
+			return nil, ownf("the previous trust set is not the %s files of every set and its CRLs and vouches", count)
 		}
 	}
-	return readCompanyOld(CompanyRenewIn{Name: in.Name, Address: in.Address, Test: in.Test, Label: label,
+	return readCompanyOld(CompanyRenewIn{Name: in.Name, Address: in.Address, Test: in.Test, CertificateOnly: in.CertificateOnly, Label: label,
 		PreviousList: in.Previous[trustset.RootListFile], PreviousCABundle: in.Previous[trustset.CABundleFile],
 		PreviousKeyring: in.Previous[trustset.KeyringFile]})
 }
@@ -137,7 +147,7 @@ func (in CompanyAddIn) crlLabels(old *companyOld) (labels []string) {
 
 // makeIn is the input as the parts of the birth take it: the one new key.
 func (in CompanyAddIn) makeIn() CompanyMakeIn {
-	out := CompanyMakeIn{Name: in.Name, Address: in.Address, Test: in.Test, Time: in.Time, Sequence: in.Sequence, LastRecordSHA256: in.LastRecordSHA256,
+	out := CompanyMakeIn{Name: in.Name, Address: in.Address, Test: in.Test, CertificateOnly: in.CertificateOnly, Time: in.Time, Sequence: in.Sequence, LastRecordSHA256: in.LastRecordSHA256,
 		Serials: map[string]*big.Int{in.Label: in.Serial}, Attested: in.Attested, Signer: in.Signer, Before: in.Before, After: in.After}
 	if len(in.Recovery) != 0 {
 		out.Recovery = map[string][]byte{in.Label: in.Recovery}
@@ -234,16 +244,18 @@ func (m *companyAdder) check() (err error) {
 		if !ok {
 			return ownf("the certificate of %s does not hold an ECDSA key", r.Label)
 		}
-		end, err := primaryEnd(m.old.keys[i], m.old.primaries[i].Created())
-		if err != nil {
-			return err
+		end := cert.NotAfter
+		if !in.CertificateOnly {
+			if end, err = primaryEnd(m.old.keys[i], m.old.primaries[i].Created()); err != nil {
+				return err
+			}
+			m.public[CompanyKey{r.Label, port.PurposeOpenPGPPrimary}] = m.old.primaries[i].PublicKey()
+			m.primaries[r.Label], m.prints[r.Label] = bytes.Join(m.old.keys[i], nil), r.OpenPGPFingerprint
 		}
 		if !in.Time.Before(cert.NotAfter) || !in.Time.Before(end) {
 			return ownf("the certificate or the primary of %s has ended, and it signs this ceremony", r.Label)
 		}
-		m.public[CompanyKey{r.Label, port.PurposeX509Root}] = pub
-		m.public[CompanyKey{r.Label, port.PurposeOpenPGPPrimary}] = m.old.primaries[i].PublicKey()
-		m.certs[r.Label], m.primaries[r.Label], m.prints[r.Label] = m.old.certs[i], bytes.Join(m.old.keys[i], nil), r.OpenPGPFingerprint
+		m.public[CompanyKey{r.Label, port.PurposeX509Root}], m.certs[r.Label] = pub, m.old.certs[i]
 		labels, taken = append(labels, r.Label), append(taken, cert.SerialNumber)
 	}
 	// A label names one key for ever (record 0007, rule 4).
@@ -263,7 +275,7 @@ func (m *companyAdder) check() (err error) {
 		}
 	}
 	crls := in.crlLabels(m.old)
-	m.plan = PlanCompanyAddSignatures(labels, in.Label, in.Voucher, in.Sequence, crls...)
+	m.plan = PlanCompanyAddSignatures(in.CertificateOnly, labels, in.Label, in.Voucher, in.Sequence, crls...)
 	for _, l := range crls {
 		if _, _, err := m.ownCRL(l).nextCRL(); err != nil {
 			return err
@@ -286,10 +298,7 @@ func (m *companyAdder) checkNew() error {
 		}
 		seen[string(der)] = true
 	}
-	purposes := []string{port.PurposeX509Root, port.PurposeOpenPGPPrimary}
-	if len(in.Recovery) != 0 {
-		purposes = append(purposes, port.PurposeBackupRecovery)
-	}
+	purposes := companyPurposes(in.CertificateOnly, len(in.Recovery) != 0)
 	if len(in.Attested) != len(purposes) {
 		return ownf("the attested keys are not those of the new label")
 	}
@@ -297,12 +306,15 @@ func (m *companyAdder) checkNew() error {
 		return err
 	}
 	pin := digestHex(in.Attested[CompanyKey{in.Label, port.PurposeX509Root}])
-	fingerprint, err := openpgp.Fingerprint(m.public[CompanyKey{in.Label, port.PurposeOpenPGPPrimary}], in.Time)
-	if err != nil {
-		return ownErr(err, "the fingerprint of the new primary cannot be computed")
+	fingerprint := ""
+	if !in.CertificateOnly {
+		var err error
+		if fingerprint, err = openpgp.Fingerprint(m.public[CompanyKey{in.Label, port.PurposeOpenPGPPrimary}], in.Time); err != nil {
+			return ownErr(err, "the fingerprint of the new primary cannot be computed")
+		}
 	}
 	for _, l := range in.Earlier {
-		if slices.ContainsFunc(l.Keys, func(k history.RootKey) bool { return k.Pin == pin || k.Fingerprint == fingerprint }) {
+		if slices.ContainsFunc(l.Keys, func(k history.RootKey) bool { return k.Pin == pin || fingerprint != "" && k.Fingerprint == fingerprint }) {
 			return ownf("%s: the new key is one that an earlier root list of this bundle held, and a key that left never returns", ReasonRootReturns)
 		}
 	}
@@ -322,6 +334,9 @@ func (m *companyAdder) draft(labels []string) (*trustset.Draft, error) {
 		roots = append(roots, trustset.Root{Label: l, X509SPKISHA256: pin, OpenPGPFingerprint: m.prints[l]})
 		certs[l], primaries[l] = m.certs[l], m.primaries[l]
 	}
+	if in.CertificateOnly {
+		primaries = nil
+	}
 	d, err := trustset.NewDraft(trustset.Input{Sequence: in.Sequence, LastRecordSHA256: in.LastRecordSHA256, SignedAt: in.Time, Roots: roots,
 		Certificates: certs, OpenPGPCertificates: primaries, Previous: in.Previous[trustset.RootListFile], Earlier: in.Earlier, DeadNumbers: in.DeadNumbers})
 	if err != nil {
@@ -333,8 +348,12 @@ func (m *companyAdder) draft(labels []string) (*trustset.Draft, error) {
 // sign makes the signatures of the plan and the next trust set.
 func (m *companyAdder) sign(ctx context.Context) (*trustset.Set, error) {
 	l := m.add.Label
+	if !m.add.CertificateOnly {
+		if err := m.signPrimary(ctx, l); err != nil {
+			return nil, err
+		}
+	}
 	for _, step := range []func() error{
-		func() error { return m.signPrimary(ctx, l) },
 		func() error { return m.signCertificate(ctx, l) },
 		func() error { return m.signRemoval(ctx, l) },
 		func() error { return m.signVouches(ctx) },
@@ -354,8 +373,10 @@ func (m *companyAdder) signVouches(ctx context.Context) (err error) {
 	v.Name, v.Address, v.Test, v.For, v.CrossSerial = in.Name, in.Address, in.Test, in.Label, in.CrossSerial
 	v.Issuer, v.Target, v.Root = m.primaries[in.Voucher], m.primaries[in.Label], m.certs[in.Label]
 	vouch, cross, _ := companyVouchNames(in.Label, in.Voucher)
-	if m.extras.vouches[vouch], err = m.signCertification(ctx, v); err != nil {
-		return err
+	if !in.CertificateOnly {
+		if m.extras.vouches[vouch], err = m.signCertification(ctx, v); err != nil {
+			return err
+		}
 	}
 	if m.extras.vouches[cross], err = m.signCrossCertificate(ctx, v); err != nil {
 		return err

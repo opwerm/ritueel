@@ -165,6 +165,8 @@ func companyInfoWords(i status.Info) string {
 		return "no root of this company is made yet, and status does not judge why apply plans no birth now: ritueel apply --plan-only says it"
 	case status.InfoCompanyHalfBorn:
 		return fmt.Sprintf("stopped births may have left a key in %d slots of the root cards; ritueel apply says what it does with them", i.Count)
+	case status.InfoRootKeyNotMade:
+		return "the root key " + strings.TrimPrefix(i.Object, "roots/") + " that ritueel.yaml asks for is not made yet; ritueel apply --plan-only shows what comes first"
 	}
 	return ""
 }

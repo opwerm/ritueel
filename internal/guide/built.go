@@ -59,8 +59,8 @@ func builtToday() []working {
 			steps: (*list).lostGPGCard,
 		},
 		{
-			goal: GoalLostCard, key: KeyRoot, built: cards(), today: []string{"ritueel revoke"},
-			limit: "Takes the lost key off the root list. A new root card in its place is not built. Proven with test keys only.",
+			goal: GoalLostCard, key: KeyRoot, built: cards(), today: []string{"ritueel revoke", "ritueel apply"},
+			limit: "Only with the root keys on two cards, and proven with test keys only. The new root card is an empty one.",
 			steps: (*list).lostCompanyRootCard,
 		},
 		{

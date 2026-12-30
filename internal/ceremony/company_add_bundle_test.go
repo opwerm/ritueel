@@ -13,8 +13,8 @@ import (
 	"ritueel.id/ritueel/internal/history"
 )
 
-// No command adds a root key yet. These tests hold what reads a bundle to one that has such a key. The close of a stopped
-// one is in close_company_add_test.go.
+// These tests hold what reads a bundle to one that has an added root key. The close of a stopped adding is in
+// close_company_add_test.go.
 
 // caHistory is the state of the history, which must be clean apart from an open attempt.
 func caHistory(t *testing.T, b *companytest.Bundle) (fsx.FS, *history.State) {

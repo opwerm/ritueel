@@ -322,8 +322,22 @@ func TestTheRecordOfARevokedCompanyKeyThatTwoKeysSign(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) { fault(t, err, "signatures") })
 	}
-	_, err = files.ReadRecord(encode(t, certificateRevokeDoc(), two))
-	fault(t, err, "certificate_only")
+	// The keys of a certificate root sign in the same way, and the one vouch among them is the cross-certificate.
+	for name, change := range map[string]func(map[string]any){
+		"no vouch": two, "a vouch": both(two, revokeLists("vouches/x509-C-by-B.pem")),
+	} {
+		if r, err := files.ReadRecord(encode(t, certificateRevokeDoc(), change)); err != nil || !r.CertificateOnly || len(r.RootListSignatures()) != 2 {
+			t.Errorf("a certificate root with %s: %v", name, err)
+		}
+	}
+	for member, change := range map[string]func(map[string]any){
+		"artifacts":                 revokeLists("vouches/openpgp-C-by-B.pgp", "vouches/x509-C-by-B.pem"),
+		"revokes.fingerprint":       setIn("revokes", "fingerprint", strings.Repeat("a", 40)),
+		"revokes.revocation_sha256": setIn("revokes", "revocation_sha256", dg('a')),
+	} {
+		_, err := files.ReadRecord(encode(t, certificateRevokeDoc(), both(two, change)))
+		t.Run("a certificate root with "+member, func(t *testing.T) { fault(t, err, member) })
+	}
 	// One key that stays has one form: with root, and no key in its signature.
 	_, err = files.ReadRecord(encode(t, companyRevokeDoc(), both(two, func(m map[string]any) { m["signatures"] = m["signatures"].([]any)[:1] })))
 	fault(t, err, "root")

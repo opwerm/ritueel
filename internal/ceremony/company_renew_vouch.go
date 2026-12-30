@@ -11,7 +11,6 @@ import (
 
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/keystore/port"
-	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/rootlist"
 	"ritueel.id/ritueel/internal/trustset"
 )
@@ -65,12 +64,11 @@ func (in CompanyRenewIn) signatures() []CompanySignature {
 
 // signedExtras are the names of the vouches and the CRL that this renewal signs.
 func (in CompanyRenewIn) signedExtras() (names []string) {
-	vouch, cross, crl := companyVouchNames(in.VouchFor, in.Label)
 	if in.VouchFor != "" {
-		names = append(names, vouch, cross)
+		names = companyVouches(in.VouchFor, in.Label, in.CertificateOnly)
 	}
 	if in.signsCRL() {
-		names = append(names, crl)
+		names = append(names, crlFileName(in.Label))
 	}
 	return names
 }
@@ -94,10 +92,13 @@ func (in CompanyRenewIn) vouch(old *companyOld) (companyVouch, error) {
 		return v, nil
 	}
 	at := slices.IndexFunc(old.list.Roots, func(r rootlist.Root) bool { return r.Label == in.VouchFor })
-	if at < 0 || at == old.at || in.CertificateOnly {
+	if at < 0 || at == old.at {
 		return v, ownf("the renewal vouches for another key of the previous root list, and %q is none", in.VouchFor)
 	}
-	v.Issuer, v.Target, v.Root = bytes.Join(old.keys[old.at], nil), bytes.Join(old.keys[at], nil), old.certs[at]
+	v.Root = old.certs[at]
+	if !in.CertificateOnly {
+		v.Issuer, v.Target = bytes.Join(old.keys[old.at], nil), bytes.Join(old.keys[at], nil)
+	}
 	return v, nil
 }
 
@@ -108,9 +109,9 @@ func (in CompanyRenewIn) signedBytes(old *companyOld) (map[string][]byte, error)
 	if err != nil {
 		return nil, err
 	}
-	if in.VouchFor != "" {
-		var plan *openpgp.CertificationPlan
-		if _, plan, err = v.certification(); err != nil {
+	if in.VouchFor != "" && !in.CertificateOnly {
+		_, plan, err := v.certification()
+		if err != nil {
 			return nil, err
 		}
 		signed, err := plan.SignedBytes()
@@ -118,6 +119,8 @@ func (in CompanyRenewIn) signedBytes(old *companyOld) (map[string][]byte, error)
 			return nil, ownErr(err, "the vouch for the primary of %s was not planned", in.VouchFor)
 		}
 		out[kindOpenPGPVouch] = signed[0]
+	}
+	if in.VouchFor != "" {
 		if _, out[kindCrossCertificate], err = v.cross(); err != nil {
 			return nil, err
 		}
@@ -213,11 +216,14 @@ func judgeRenewedExtras(in CompanyRenewIn, old *companyOld, set map[string][]byt
 	// The judges of an added key read the time, the names and the serial.
 	add := CompanyAddIn{Name: in.Name, Address: in.Address, Test: in.Test, Time: in.Time, Label: in.VouchFor, Voucher: in.Label, CrossSerial: in.CrossSerial}
 	at := slices.IndexFunc(old.list.Roots, func(r rootlist.Root) bool { return r.Label == in.VouchFor })
+	vouch, cross, _ := companyVouchNames(in.VouchFor, in.Label)
+	if in.CertificateOnly {
+		return judgeCross(add, old, &judgedKey{label: in.VouchFor, pin: old.list.Roots[at].X509SPKISHA256, cert: old.certs[at]}, set[cross])
+	}
 	k, target, err := judgedTarget(add, old, at)
 	if err != nil {
 		return err
 	}
-	vouch, cross, _ := companyVouchNames(in.VouchFor, in.Label)
 	if err := judgeVouch(add, old, k, target, set[vouch]); err != nil {
 		return err
 	}

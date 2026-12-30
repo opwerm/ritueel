@@ -142,13 +142,29 @@ func closedCrosses(fsys fsx.FS, rec *files.Record, signer string) ([]*x509.Certi
 		if err != nil {
 			return nil, err
 		}
-		if block, _ := pem.Decode(data); block != nil {
-			if cert, err := x509.ParseCertificate(block.Bytes); err == nil {
-				out = append(out, cert)
-			}
+		if cert := certificateOf(data); cert != nil {
+			out = append(out, cert)
 		}
 	}
 	return out, nil
+}
+
+// certificateOf is the first certificate of a file, or nil when the file holds none that can be read.
+func certificateOf(data []byte) *x509.Certificate {
+	block, _ := pem.Decode(data)
+	if block == nil {
+		return nil
+	}
+	cert, err := x509.ParseCertificate(block.Bytes)
+	if err != nil {
+		return nil
+	}
+	return cert
+}
+
+// signedByRoot says that the key of root signed cert. What it did not sign certifies nothing, and no CRL lists it.
+func signedByRoot(root, cert *x509.Certificate) bool {
+	return root.CheckSignature(cert.SignatureAlgorithm, cert.RawTBSCertificate, cert.Signature) == nil
 }
 
 // addClosedEntries adds the entries of the cross-certificates of closed ceremonies that the key signer really signed. The
@@ -184,8 +200,8 @@ func addClosedEntries(out []pki.CRLEntry, sets []listedSet, closed []*x509.Certi
 		return nil, ownf("the newest trust set of the history has no certificate of %s", jsonset.EscapeExact(signer))
 	}
 	for _, cert := range closed {
-		if root.CheckSignature(cert.SignatureAlgorithm, cert.RawTBSCertificate, cert.Signature) != nil {
-			continue // what the key did not sign certifies nothing
+		if !signedByRoot(root, cert) {
+			continue
 		}
 		pin := files.Digest(cert.RawSubjectPublicKeyInfo)
 		entry, gone := revoked[pin]
