@@ -10,8 +10,8 @@
 // [Open] gives one [Card] for one card, one key of one row and one [Job]. The driver is told of that one key, so it
 // serves no other. It asks the rule of the job before every call that sets up the card, so an adoption can never
 // make or delete a key, and a birth can never change the PUK or the management key, or make, write or delete in
-// another slot. No job changes or unblocks the PIN, or sends a PIN or a PUK on its last try. The caller defers
-// [Card.Close].
+// another slot. Only [JobSetPIN] changes the PIN, and it changes nothing else. No job unblocks the PIN, or sends a PIN
+// or a PUK on its last try. The caller defers [Card.Close].
 //
 // No job replaces or removes a certificate: the rule refuses such a write, so a placeholder is written only where
 // nothing is. The one removal is the delete of a half-born key ([Card.DeleteHalfBorn]).
@@ -33,6 +33,15 @@
 // Not all copies can be wiped. The package wipes the buffer that it digests, but not the working words of the hash on
 // the stack. The driver wipes the copies that it can; its page names under "Secrets" what it cannot. No wipe reaches
 // a copy that the system wrote to swap or to a core file.
+//
+// # The PIN of a new card
+//
+// A new card has a PIN that everybody knows. [Card.SetPIN] replaces it with the one that the person chose, and
+// [Card.ResumePIN] finishes that after a stop. Both need the word of the person that this card is new ([CalledNew]).
+// The card says whether it has the factory PIN, so that PIN is sent only where it is right, and a stop costs no try.
+//
+// The new PIN alone guards nothing yet. Until the adoption the card also has the factory PUK, and whoever holds the
+// card can block the PIN, unblock it with that PUK and choose another one. No key is born before the adoption.
 //
 // # The proof of a PUK
 //
