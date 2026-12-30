@@ -1,6 +1,6 @@
 # 0008 — A person uses OpenPGP as their own key, an adopted primary first and card-born primaries later
 
-**Status:** Accepted; amended by 0018, 0019
+**Status:** Accepted; amended by 0018, 0019, 0022
 **Date:** 2026-11-13
 
 ## Decision
