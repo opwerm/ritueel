@@ -198,7 +198,7 @@ func (c *console) PINs(ctx context.Context, q question.PINs) (out [][]byte, err 
 			out = nil
 		}
 	}()
-	c.say("")
+	c.say("\n%s", q.Title)
 	for _, l := range q.Lines {
 		c.say("%s", l)
 	}

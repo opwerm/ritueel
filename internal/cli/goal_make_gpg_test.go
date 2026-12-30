@@ -17,11 +17,14 @@ import (
 	"time"
 
 	"ritueel.id/ritueel/internal/app"
+	"ritueel.id/ritueel/internal/appcmd"
 	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/daycard"
 	"ritueel.id/ritueel/internal/goalterm"
 	"ritueel.id/ritueel/internal/next"
 	"ritueel.id/ritueel/internal/openpgp/exporttest"
+	"ritueel.id/ritueel/internal/owners"
+	"ritueel.id/ritueel/internal/places"
 	"ritueel.id/ritueel/internal/prompt"
 	"ritueel.id/ritueel/internal/rootcard"
 	"ritueel.id/ritueel/internal/rootcard/rootcardtest"
@@ -47,10 +50,11 @@ var mgSecrets = []string{mgExportPass, mgOwnPass, mgKeyPass, mgRootPIN, mgDayPIN
 
 var mgSerials = map[string]uint32{"root-a": 20000101, "root-b": 20000202, "day-a": 20000303}
 
-// mgComputer is a computer with its cards and its list of owners.
+// mgComputer is a computer with its cards, its sticks and a home folder.
 type mgComputer struct {
 	t      *testing.T
 	dir    string
+	home   string
 	sticks []string
 	oldKey string
 	roots  map[uint32]*rootcardtest.Card
@@ -61,7 +65,68 @@ type mgComputer struct {
 	now   time.Time
 	ports map[string]uint32
 	tell  func(usbreader.Change)
-	book  app.Book
+}
+
+// mgDisks are the places of the made-up computer: its sticks and the documents. No disk of the real one is read.
+type mgDisks struct{ m *mgComputer }
+
+func (d mgDisks) Places() (out []places.Place, err error) {
+	for _, path := range d.m.sticks {
+		out = append(out, places.Place{Kind: places.Stick, Name: filepath.Base(path), Path: path})
+	}
+	return append(out, places.Place{Kind: places.Documents, Name: "documents", Path: filepath.Join(d.m.dir, "documents")}), nil
+}
+
+func (d mgDisks) List(place string, way []string) (out places.Listing, err error) {
+	entries, err := os.ReadDir(filepath.Join(append([]string{place}, way...)...))
+	for _, e := range entries {
+		out.Entries = append(out.Entries, places.Entry{Name: e.Name(), Folder: e.IsDir()})
+	}
+	return out, err
+}
+
+func (d mgDisks) Path(place string, way []string) (string, bool, error) {
+	all, _ := d.Places()
+	if !slices.ContainsFunc(all, func(p places.Place) bool { return p.Path == place }) {
+		return "", false, places.ErrGone
+	}
+	path := filepath.Join(append([]string{place}, way...)...)
+	info, err := os.Lstat(path)
+	if err != nil {
+		return "", false, err
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		return "", false, places.ErrNotAllowed
+	}
+	return path, info.IsDir(), nil
+}
+
+// store is the list of owners below the home folder of the made-up computer.
+func (m *mgComputer) store() *owners.Store {
+	m.t.Helper()
+	s, err := owners.New(m.home)
+	if err != nil {
+		m.t.Fatal(err)
+	}
+	return s
+}
+
+// bundle is the folder of keys that a goal made, and a name that is not there when it made none.
+func (m *mgComputer) bundle() string {
+	m.t.Helper()
+	found, err := filepath.Glob(filepath.Join(m.store().DataPath(), "*", "*"))
+	// the plan and the lock of the owner are files beside the folders
+	found = slices.DeleteFunc(found, func(path string) bool {
+		info, err := os.Stat(path)
+		return err != nil || !info.IsDir()
+	})
+	if err != nil || len(found) > 1 {
+		m.t.Fatalf("folders of keys: %q %v", found, err)
+	}
+	if len(found) == 0 {
+		return filepath.Join(m.dir, "no-bundle")
+	}
+	return found[0]
 }
 
 // mgNew is a computer. name is the name of the old key; key is its exported file, or nil to make one.
@@ -70,18 +135,25 @@ func mgNew(t *testing.T, name, comment string, key []byte) *mgComputer {
 	start := time.Date(2026, 12, 30, 9, 0, 0, 0, time.UTC)
 	m := &mgComputer{t: t, dir: t.TempDir(), now: start, ports: map[string]uint32{},
 		roots: map[uint32]*rootcardtest.Card{}, mg: map[uint32]*mgmtcardtest.Card{}}
-	for _, stick := range []string{"blue", "red"} {
-		path := filepath.Join(m.dir, stick)
-		if err := os.MkdirAll(path, 0o700); err != nil {
+	// The old key is in a folder below the documents: the goal does not find it by itself, so the person chooses it.
+	exported := filepath.Join(m.dir, "documents", "exported")
+	for _, folder := range []string{"home", "blue", "red", "green", exported} {
+		if !filepath.IsAbs(folder) {
+			folder = filepath.Join(m.dir, folder)
+		}
+		if err := os.MkdirAll(folder, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		m.sticks = append(m.sticks, path)
+	}
+	m.home = filepath.Join(m.dir, "home")
+	for _, stick := range []string{"blue", "red", "green"} {
+		m.sticks = append(m.sticks, filepath.Join(m.dir, stick))
 	}
 	if key == nil {
 		key = exporttest.Make(t, exporttest.Spec{Algorithm: exporttest.P384, Passphrase: mgExportPass, Subkeys: exporttest.EncryptionAndSigning,
 			Identities: []exporttest.Identity{{Name: name, Comment: comment, Email: "quokka@example.org"}}}).File
 	}
-	m.oldKey = filepath.Join(m.dir, "old-key.asc")
+	m.oldKey = filepath.Join(exported, "old-key.asc")
 	if err := os.WriteFile(m.oldKey, key, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -180,10 +252,11 @@ func (m *mgComputer) management(serial openpgpapp.Serial, o mgmtapp.Options) (*m
 	return mgmtapp.Open(m.mg[uint32(serial)].Transport(), serial, o)
 }
 
-// computer is what the goal gets.
+// computer is what the goal gets: what the program gives it, on these cards and places, with the list of owners below the
+// home folder.
 func (m *mgComputer) computer() *goalterm.Computer {
-	return &goalterm.Computer{
-		Keeper: func(string, func() time.Time) (app.Keeper, error) { return (*mgKeeper)(m), nil },
+	real := &appcmd.Computer{
+		Disks: mgDisks{m},
 		Readers: app.Readers{
 			Watch: func(ctx context.Context, tell func(usbreader.Change)) error {
 				m.mu.Lock()
@@ -206,6 +279,13 @@ func (m *mgComputer) computer() *goalterm.Computer {
 			},
 			RootPIN: func(ctx context.Context, serial uint32) (app.RootPINCard, error) {
 				c, err := m.root(ctx, serial, 0, rootcard.JobSetPIN)
+				if err != nil {
+					return nil, err
+				}
+				return c, nil
+			},
+			RootCheck: func(ctx context.Context, serial uint32, row int) (ceremony.PINCheckCard, error) {
+				c, err := m.root(ctx, serial, row, rootcard.JobCheckPIN)
 				if err != nil {
 					return nil, err
 				}
@@ -241,49 +321,7 @@ func (m *mgComputer) computer() *goalterm.Computer {
 			},
 		},
 	}
-}
-
-// mgKeeper is the list of owners, in memory.
-type mgKeeper mgComputer
-
-func (k *mgKeeper) Read() (app.Book, error) {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	b := app.Book{Cards: slices.Clone(k.book.Cards), Owners: slices.Clone(k.book.Owners)}
-	if k.book.Plan != nil {
-		p := *k.book.Plan
-		b.Plan = &p
-	}
-	return b, nil
-}
-
-func (k *mgKeeper) NewBundle(owner string) (string, error) {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	dir := filepath.Join(k.dir, "keys")
-	k.book.Owners = append(k.book.Owners, app.BookOwner{ID: "owner-1", Name: owner, Bundles: []string{dir}})
-	return dir, nil
-}
-
-func (k *mgKeeper) KeepCard(c app.KnownCard) error {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	k.book.Cards = append(slices.DeleteFunc(k.book.Cards, func(o app.KnownCard) bool { return o.Serial == c.Serial || o.Name == c.Name }), c)
-	return nil
-}
-
-func (k *mgKeeper) KeepPlan(p app.Plan) error {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	k.book.Plan = &p
-	return nil
-}
-
-func (k *mgKeeper) DropPlan() error {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	k.book.Plan = nil
-	return nil
+	return real.Goals()
 }
 
 // mgPerson is the person at the terminal: they read what is written and answer one line at a time.
@@ -298,8 +336,10 @@ type mgPerson struct {
 	// buf is what is left of the line that was typed.
 	buf []byte
 	// lines counts the typed lines, and last is the last hidden answer, for "Type it again".
-	lines int
-	last  string
+	lines, hidden int
+	last          string
+	// changed is true once the second place was changed for another stick.
+	changed bool
 	// say answers a line before the usual answers; ok is false for the usual one.
 	say func(news string) (line string, ok bool)
 }
@@ -374,12 +414,13 @@ func (p *mgPerson) answer(news string) string {
 		return "1"
 	case strings.HasSuffix(ask, "Type yes or no."):
 		return "yes"
-	case strings.HasPrefix(ask, "Type the path of that file"):
+	case strings.HasPrefix(ask, "Type the path of the file of your old key"):
 		return p.m.oldKey
-	case strings.HasPrefix(ask, "Type the path of the first folder"):
-		return p.m.sticks[0]
-	case strings.HasPrefix(ask, "Type the path of the second folder"):
-		return p.m.sticks[1]
+	case strings.HasPrefix(ask, "Type the path of the folder"):
+		return p.m.sticks[2]
+	case strings.HasPrefix(ask, "Press Enter to use them, or type 1 or 2") && !p.changed:
+		p.changed = true
+		return "2"
 	case strings.HasPrefix(ask, "Type the names of those"):
 		return "root-a"
 	}
@@ -426,11 +467,21 @@ func (h *mgHidden) ReadLine() ([]byte, error) {
 	case strings.HasPrefix(q, "A new passphrase for the key file"):
 		p.last = mgKeyPass
 		return []byte(p.last), nil
-	case strings.HasPrefix(q, "Again: "), strings.HasPrefix(q, "Type the same passphrase"):
+	case strings.Contains(q, "A new passphrase for the sealed file"), strings.Contains(q, "A new passphrase for the backup"):
+		p.last = mgOwnPass
 		return []byte(p.last), nil
-	case strings.HasPrefix(q, "Passphrase of the key file"):
+	case strings.HasPrefix(q, "Again: "), strings.HasPrefix(q, "Type the same passphrase"), strings.HasPrefix(q, "The same passphrase again"):
+		return []byte(p.last), nil
+	case strings.HasPrefix(q, "Passphrase of the key file"), strings.Contains(q, "The passphrase of the key file"):
 		return []byte(mgKeyPass), nil
-	case strings.HasPrefix(q, "Press Enter alone"):
+	case strings.HasPrefix(q, "The PIN of the root card"), strings.Contains(q, "\nThe PIN of the root card"):
+		return []byte(mgRootPIN), nil
+	case strings.Contains(q, "Type yes (it is not shown)"), strings.Contains(q, "type yes in small letters"):
+		return []byte("yes"), nil
+	case strings.Contains(q, "passphrase of the sealed file"), strings.Contains(q, "Passphrase of the sealed file"),
+		strings.Contains(q, "assphrase of the backup"):
+		return []byte(mgOwnPass), nil
+	case strings.Contains(q, "Press Enter alone"):
 		return []byte{}, nil
 	case strings.Contains(q, "user PIN"):
 		return []byte(mgDayPIN), nil
@@ -439,8 +490,10 @@ func (h *mgHidden) ReadLine() ([]byte, error) {
 	case strings.Contains(q, "Type the new passphrase"), strings.Contains(q, "Type a new passphrase"):
 		p.last = mgOwnPass
 		return []byte(p.last), nil
-	case strings.Contains(q, "assphrase") && !strings.HasSuffix(q, "Type it (it is not shown): "):
-		return []byte(mgOwnPass), nil
+	}
+	// a question that comes again and again would end no test
+	if p.hidden++; p.hidden > 100 {
+		return nil, io.EOF
 	}
 	switch {
 	case strings.HasPrefix(ask, "Type it again"):
@@ -483,7 +536,7 @@ func mgMake(t *testing.T, m *mgComputer, say func(string) (string, bool), args .
 		args = []string{"--place", "cards"}
 	}
 	r := adRun(t, func(e *Env) {
-		e.Goals, e.Terminal, e.Stdin, e.StdinIsTerminal, e.Now = m.computer(), term, p, true, m.clock
+		e.Goals, e.Home, e.Terminal, e.Stdin, e.StdinIsTerminal, e.Now = m.computer(), m.home, term, p, true, m.clock
 		stderr := e.Stderr
 		e.Stderr = io.MultiWriter(stderr, p)
 	}, append([]string{"keys", "make", "gpg"}, args...)...)
@@ -511,7 +564,14 @@ func TestMakeGPGFromStartToEnd(t *testing.T) {
 	// The commands of "Same as", on a second computer with new cards that have the same PINs, in a bundle in which nothing
 	// was done yet (record 0022, rule 8).
 	same := mgSameLines(r.stdout)
-	before := mgHistory(t, filepath.Join(m.dir, "keys"))
+	bundle := m.bundle()
+	before := mgHistory(t, bundle)
+	// the second copy of the files is on the stick that was chosen, and not on the one that was proposed
+	for stick, want := range map[string]bool{m.sticks[1]: false, m.sticks[2]: true} {
+		if found, err := os.ReadDir(stick); err != nil || (len(found) > 0) != want {
+			t.Errorf("files on %s: %v, want %v (%v)", stick, found, want, err)
+		}
+	}
 	if len(same) == 0 || len(same) != len(before) {
 		t.Fatalf("%d commands and %d ceremonies", len(same), len(before))
 	}
@@ -520,13 +580,14 @@ func TestMakeGPGFromStartToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	m2 := mgNewWithPINs(t, oldKey)
+	bundle2 := strings.Replace(bundle, m.dir, m2.dir, 1)
 	for _, rel := range []string{"ritueel.yaml", "want"} {
-		mgCopy(t, filepath.Join(m.dir, "keys", rel), filepath.Join(m2.dir, "keys", rel))
+		mgCopy(t, filepath.Join(bundle, rel), filepath.Join(bundle2, rel))
 	}
 	p := &mgPerson{t: t, m: m2}
 	// The first command takes the old key in, and then the file of the main keys lists that key alone, as the line about
 	// the commands says.
-	rootFile := filepath.Join(m2.dir, "keys", "want", "roots", "openpgp.yaml")
+	rootFile := filepath.Join(bundle2, "want", "roots", "openpgp.yaml")
 	full, err := os.ReadFile(rootFile)
 	if err != nil {
 		t.Fatal(err)
@@ -554,8 +615,18 @@ func TestMakeGPGFromStartToEnd(t *testing.T) {
 				}
 			}
 		}
+		cards := 0
 		for _, serial := range mgSerials {
-			m2.plug(serial, strings.Contains(before[i].plan, fmt.Sprint(serial)))
+			in := strings.Contains(before[i].plan, fmt.Sprint(serial))
+			m2.plug(serial, in)
+			if in {
+				cards++
+			}
+		}
+		// as the line about the commands says: with a root card in beside it, the port of the day card is named. No printed
+		// command can name it, because a port is of one computer.
+		if day := mgSerials["day-a"]; cards > 1 && strings.Contains(before[i].plan, fmt.Sprint(day)) {
+			args = append(args, "--card-port", mgPort(day))
 		}
 		term := &mgTerm{p: p}
 		p.lines = 0
@@ -565,12 +636,12 @@ func TestMakeGPGFromStartToEnd(t *testing.T) {
 		}
 		mgNoSecret(t, r, term)
 	}
-	after := mgHistory(t, filepath.Join(m2.dir, "keys"))
+	after := mgHistory(t, bundle2)
 	if len(after) != len(before) {
 		t.Fatalf("%d ceremonies by the commands, %d by the goal", len(after), len(before))
 	}
 	for i := range before {
-		if a, b := mgSame(before[i].plan), mgSame(after[i].plan); a != b {
+		if a, b := mgPlan(t, before[i].plan), mgPlan(t, after[i].plan); a != b {
 			t.Errorf("plan %d differs:\n%s\n%s", i+1, a, b)
 		}
 		if a, b := mgRecord(t, before[i].record), mgRecord(t, after[i].record); a != b {
@@ -617,7 +688,7 @@ var mgVaries = []struct {
 	as   string
 }{
 	{regexp.MustCompile(`trust/(\d+)-[0-9a-f]{8}`), "trust/$1"},
-	{regexp.MustCompile(`(sealed/[a-z/-]+?)-[0-9a-f]{8}\.age`), "$1.age"},
+	{regexp.MustCompile(`(sealed/[A-Za-z0-9/-]+?)-[0-9a-f]{8}\.age`), "$1.age"},
 	{regexp.MustCompile(`[0-9a-fA-F]{40,64}`), "HEX"},
 	{regexp.MustCompile(`\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ`), "TIME"},
 	{regexp.MustCompile(`\d{8}T\d{6}Z`), "TIME"},
@@ -629,6 +700,23 @@ func mgSame(s string) string {
 		s = v.what.ReplaceAllString(s, v.as)
 	}
 	return s
+}
+
+// mgPlan is a plan as two runs are compared: without what differs from one run to another, and without the list of what
+// it leaves out. The goal wrote the wanted files step by step, and the commands have them all from the start, so their
+// plans also name what waits for a later run. Everything that a plan does is compared.
+func mgPlan(t *testing.T, plan string) string {
+	t.Helper()
+	var p map[string]any
+	if err := json.Unmarshal([]byte(plan), &p); err != nil {
+		t.Fatal(err)
+	}
+	delete(p, "leaves_out")
+	b, err := json.Marshal(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return mgSame(string(b))
 }
 
 // mgRecord is what a record says was done and how it was confirmed.

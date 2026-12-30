@@ -285,7 +285,11 @@ func (l *Leader) try(ctx context.Context, want Ceremony) (done bool, stop *StopV
 		}})
 	if err == nil {
 		if l.s.cfg.Ran != nil {
-			l.s.cfg.Ran(Ran{Kind: want.Kind, Bundle: l.s.dir, KeyDir: keyDir, EndNotices: endNotices, Export: want.Export != nil})
+			ran := Ran{Kind: want.Kind, Bundle: l.s.dir, KeyDir: keyDir, EndNotices: endNotices}
+			if want.Export != nil && l.old != nil {
+				ran.ExportFile = l.old.path
+			}
+			l.s.cfg.Ran(ran)
 		}
 		l.Show(Now{Phase: PhaseDone, Lines: p.track.shown(), Touched: p.track.touched})
 		return true, nil, nil

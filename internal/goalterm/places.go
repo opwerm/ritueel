@@ -1,80 +1,94 @@
 package goalterm
 
 import (
+	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 
 	"ritueel.id/ritueel/internal/app"
+	"ritueel.id/ritueel/internal/places"
 )
 
-// places are the files and folders that the person named at the terminal. The goal asks for them often and from its own
-// goroutine, so nothing is asked here.
-type places struct {
-	mu      sync.Mutex
-	key     []app.Spot
-	folders []app.Spot
-}
+// The page of the app that chooses a folder or a file, at a terminal. The person types a path. As in the app it must be
+// in one of the places of the computer, and is no hidden name and no link: the goal asks the computer for it again.
 
-var _ app.Places = (*places)(nil)
+// The kind of choice that is a file: the page has the same word.
+const chooseOldKey = "old-key"
 
-// Folders implements [app.Places].
-func (p *places) Folders() ([]app.Spot, error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return append([]app.Spot(nil), p.folders...), nil
-}
-
-// OldKeys implements [app.Places].
-func (p *places) OldKeys() ([]app.Spot, error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return append([]app.Spot(nil), p.key...), nil
-}
-
-// spot is a path as the person typed it, made whole. "~/" is not read by the program but by a shell, so it is read here.
-func spot(path string) (app.Spot, os.FileInfo, bool) {
+// whole is a path as the person typed it, made whole, "" for none. "~/" is not read by the program but by a shell, so it
+// is read here.
+func whole(path string) string {
 	if rest, ok := strings.CutPrefix(path, "~/"); ok {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return app.Spot{}, nil, false
+		if home, err := os.UserHomeDir(); err == nil {
+			path = filepath.Join(home, rest)
 		}
-		path = filepath.Join(home, rest)
 	}
-	whole, err := filepath.Abs(path)
+	full, err := filepath.Abs(path)
 	if err != nil || path == "" {
-		return app.Spot{}, nil, false
+		return ""
 	}
-	info, err := os.Stat(whole)
-	if err != nil {
-		return app.Spot{}, nil, false
-	}
-	return app.Spot{Name: whole, Path: whole}, info, true
+	return full
 }
 
-// setKey takes the file of the exported key, "" for none. It reports whether there is such a file.
-func (p *places) setKey(path string) bool {
-	s, info, ok := spot(path)
-	ok = ok && info.Mode().IsRegular()
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.key = nil
-	if ok {
-		p.key = []app.Spot{s}
+// locate splits a path into the place that holds it and the names from there. The nearest place wins.
+func locate(all []places.Place, path string) (place string, way []string, ok bool) {
+	for _, p := range all {
+		rel, err := filepath.Rel(p.Path, path)
+		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || len(p.Path) < len(place) {
+			continue
+		}
+		place, way, ok = p.Path, []string{}, true
+		if rel != "." {
+			way = strings.Split(rel, string(filepath.Separator))
+		}
 	}
-	return ok
+	return place, way, ok
 }
 
-// setFolders takes the two folders for files. It reports whether both are folders, and not one and the same.
-func (p *places) setFolders(first, second string) bool {
-	a, infoA, okA := spot(first)
-	b, infoB, okB := spot(second)
-	if !okA || !okB || !infoA.IsDir() || !infoB.IsDir() || os.SameFile(infoA, infoB) {
-		return false
+// choose answers the page that chooses: a path, or back.
+func (w *walker) choose(ctx context.Context, v *app.ChooseView) error {
+	file := v.Kind == chooseOldKey
+	switch {
+	case v.Why == "same":
+		w.c.say("That is the folder of the other place. Choose another one.")
+	case v.Why != "":
+		w.c.say("ritueel cannot use that. A hidden name, a link and what is gone cannot be chosen.")
 	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.folders = []app.Spot{a, b}
-	return true
+	what, kind := "the folder, for example on a USB stick,", "folder"
+	if file {
+		what, kind = "the file of your old key", "file"
+		w.c.say("Export your old GPG key to a file: gpg --export-secret-keys --armor YOUR-ADDRESS > old-key.asc")
+	}
+	w.c.say("It must be in one of these:")
+	for _, p := range v.Places {
+		w.c.say("  %s: %s", p.Name, p.Path)
+	}
+	for {
+		w.c.say("Type the path of %s and press Enter, or type back, or stop.", what)
+		line, err := w.c.line()
+		switch {
+		case err != nil || line == "stop":
+			return w.stop(ctx)
+		case line == "back":
+			return w.act(ctx, `{"do":"choose-back"}`)
+		}
+		path := whole(line)
+		info, err := os.Stat(path)
+		if err != nil || info.IsDir() == file || (file && !info.Mode().IsRegular()) {
+			w.c.say("There is no %s with this name.", kind)
+			continue
+		}
+		place, way, ok := locate(v.Places, path)
+		if !ok {
+			w.c.say("That is in none of these.")
+			continue
+		}
+		text, err := json.Marshal(map[string]any{"do": "choose-use", "place": place, "names": way})
+		if err != nil {
+			return err
+		}
+		return w.act(ctx, string(text))
+	}
 }

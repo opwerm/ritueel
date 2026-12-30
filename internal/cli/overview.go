@@ -23,7 +23,7 @@ var keysSpec = spec{
 	usage:   "show your keys by owner, where each one is and until when it is valid",
 	run:     runKeys,
 	secrets: opensNothing,
-	subs:    keysNetworkSubs, // publish, which the offline build leaves out
+	subs:    append(slices.Clone(keysNetworkSubs), makeSpec), // publish is left out by the offline build
 }
 
 var cardsSpec = spec{
@@ -66,7 +66,7 @@ func notBuiltGoal(words []string) error {
 		return UsageError{Msg: msg}
 	}
 	// these have a name in record 0022 and are no goal of the list, and practice is the other spelling
-	for _, c := range []string{"practice", "cards name", "keys make", "keys sign", "files calendar"} {
+	for _, c := range []string{"practice", "cards name", "keys sign", "files calendar"} {
 		if c := programName + " " + c; typed == c || strings.HasPrefix(typed, c+" ") {
 			return UsageError{Msg: c + " is not built"}
 		}

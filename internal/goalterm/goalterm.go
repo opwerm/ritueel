@@ -21,16 +21,22 @@ import (
 	"ritueel.id/ritueel/internal/app"
 	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/guide"
+	"ritueel.id/ritueel/internal/owners"
 	"ritueel.id/ritueel/internal/prompt"
 	"ritueel.id/ritueel/internal/window"
 )
 
-// Computer is what a goal needs of the computer. Both members are required. Only the program itself sets the real ones, and
-// a test sets made-up ones.
+// Computer is what a goal needs of the computer. Every member is required unless it says otherwise. Only the program
+// itself sets the real ones, and a test sets made-up ones.
 type Computer struct {
 	Readers app.Readers
-	// Keeper gives the list of owners, the names of the cards and the unfinished plan of the home folder.
-	Keeper func(home string, now func() time.Time) (app.Keeper, error)
+	// Places are the folders and files of the computer, as the app has them.
+	Places app.Places
+	// Keeper gives the list of owners, the names of the cards and the unfinished plan of the home folder, and holds them
+	// for this run until release is called. fault hears what could not be read and does not stop the goal.
+	Keeper func(home string, now func() time.Time, fault func(error)) (keeper app.Keeper, release func(), err error)
+	// Fault says in one line that something went wrong, without a path or a serial number. nil says nothing.
+	Fault func(error) string
 }
 
 // Setup is what the command line hands over.
@@ -62,6 +68,8 @@ var ErrStopped = errors.New("you stopped before the end; what was done stays, an
 // ErrNoStart is a goal that the person did not start, or that ended before anything was kept.
 var ErrNoStart = errors.New("nothing was started")
 
+var errRead = errors.New("ritueel cannot read your keys. Run \"ritueel status\", which says what is wrong")
+
 // NotBuilt is an answer for which the goal is not built.
 type NotBuilt struct{ Msg string }
 
@@ -75,19 +83,28 @@ func MakeGPG(ctx context.Context, s Setup) (Done, error) {
 	if err != nil {
 		return Done{}, err
 	}
-	keeper, err := s.Computer.Keeper(s.Home, s.Now)
+	c := &console{src: src, in: s.In, out: s.Person}
+	w := &walker{c: c}
+	fault := func(err error) {
+		if s.Computer.Fault != nil && ctx.Err() == nil {
+			c.say("ritueel: %s", s.Computer.Fault(err))
+		}
+	}
+	keeper, release, err := s.Computer.Keeper(s.Home, s.Now, fault)
 	if err != nil {
 		return Done{}, err
 	}
-	c := &console{src: src, in: s.In, out: s.Person}
-	w := &walker{c: c, places: &places{}}
+	defer release()
 	sitting, err := app.New(ctx, app.Config{
-		Window: c, Keeper: keeper, Places: w.places, Readers: s.Computer.Readers, Change: s.Change, Now: s.Now, Env: s.Env,
+		Window: c, Keeper: keeper, Places: s.Computer.Places, Readers: s.Computer.Readers, Change: s.Change, Now: s.Now, Env: s.Env,
 		Typed: func() (io.Reader, *ceremony.Console) { return typed{c}, ceremony.NewConsole(s.Person, s.Out) },
-		Ran:   w.ran,
+		Ran:   w.ran, Fault: fault,
 	})
+	if errors.Is(err, owners.ErrNewer) {
+		return Done{}, owners.ErrNewer
+	}
 	if err != nil {
-		return Done{}, err
+		return Done{}, errRead
 	}
 	w.s = sitting
 
@@ -99,6 +116,7 @@ func MakeGPG(ctx context.Context, s Setup) (Done, error) {
 	}()
 	defer func() {
 		cancel()
+		sitting.Settle() // the goal writes the bundle until it has ended
 		<-watched
 	}()
 
@@ -214,10 +232,18 @@ func (w *walker) act(ctx context.Context, text string) error {
 	if err != nil {
 		return err
 	}
-	// an act that comes too late is nothing: the next state says what is wanted now
-	if err := w.s.Act(ctx, m); err != nil && !errors.Is(err, window.ErrNotNow) {
+	// the number of the state at the act: the answer to it is a later one
+	before, _, err := w.s.View(ctx, 0)
+	if err != nil {
 		return err
 	}
+	switch err := w.s.Act(ctx, m); {
+	case err == nil:
+		w.acted = before
+	case !errors.Is(err, window.ErrNotNow):
+		return err
+	}
+	// an act that comes too late is nothing: the next state says what is wanted now
 	return nil
 }
 
@@ -238,8 +264,9 @@ func (w *walker) runs() []app.Ran {
 type walker struct {
 	s       *app.Sitting
 	c       *console
-	places  *places
 	resumed bool
+	// acted is the number of the state at the last act that was taken.
+	acted int64
 
 	mu   sync.Mutex
 	done []app.Ran

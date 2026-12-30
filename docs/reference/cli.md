@@ -352,7 +352,22 @@ One second word of `cards` is not a word that only shows: **`ritueel cards check
 
 **The exit code** is 0, also when something is due: the codes 10 to 12 are for `status`, which a script reads. A folder of `--dir` that is not there, cannot be read or is no bundle is a failure (exit code 1), and so is a home folder that is not there. A folder of the list with such a fault is shown with that fault, and the others are shown too. The same holds for the default place, or a folder in it, that cannot be looked at when the list is missing or damaged: it is named as not shown, with its fault. When the program does not know the home folder, it asks for `--dir` (exit code 2).
 
-**What is not built.** The goals behind these words, such as `ritueel keys make gpg` and `ritueel cards lost`, are not built. Typed, they say so and name what works today (exit code 2). No help names them.
+**What is not built.** Of the goals behind these words, only [`ritueel keys make gpg`](#ritueel-keys-make-gpg) is built. The others, such as `ritueel keys make root` and `ritueel cards lost`, say that they are not built and name what works today (exit code 2). No help names them.
+
+### `ritueel keys make gpg`
+
+`ritueel keys make gpg [--place cards]` leads a person to their own GPG key on cards, from an old GPG key that they exported into a file ([record 0022](../decisions/0022-the-commands-follow-the-goals.md)). It is the goal of [`ritueel app`](#ritueel-app), at a terminal: it asks one thing at a time, and shows the result, the plan and the steps before it starts.
+
+- **Test keys only, not yet with real root cards.** As the app, it takes root cards that a card file marks as test cards, and an old key whose name ends with `(TEST ONLY)`. No flag changes that.
+- **Tested with model cards only.** It has not run on a real card.
+- **The place of the main key.** Only `--place cards` is built. Without the flag the command asks. `cloud` and `file` are not built (exit code 2).
+- **A yes for each signature.** Before each plan that signs, you type the first eight characters of its digest. There is no `--confirm`.
+- **Your old key and your two places.** It names the exported key that it found in the top folder of a stick, disk or usual folder, and you can choose another file. It proposes two places for files, sticks first, and you can change one. You choose by typing a path, which must be in one of the places that it lists. A hidden name and a link are refused.
+- **Stop and go on.** Type `stop` at a question. What was done stays, and the same command goes on. It also goes on with a goal that you began in the app, and the app with one that you began here.
+- **Same as.** At the end it prints the `apply` commands that do the same, and what you have to know to use them: a new card needs its PIN set with the maker's tool first, and the file of the main keys lists the old key alone for the first command.
+- **One at a time.** While `ritueel app` or another `ritueel keys make gpg` of the same person is open, it is refused (exit code 1).
+- **What it takes.** A terminal. No argument, no `--dir` and no JSON output (exit code 2). It protects its memory first (70 when swap appears).
+- **Exit codes.** 0 when the key is made, 5 when you stopped or did not start, 1 for a failure, 2 for a usage error and 70 as above.
 
 ### `ritueel app`
 
@@ -370,6 +385,7 @@ One second word of `cards` is not a word that only shows: **`ritueel cards check
 ### Built so far
 
 - `app`: the app in a window of its own, for test keys ([above](#ritueel-app)) (exit codes 0, 1, 2 and 70).
+- `keys make gpg`: the same goal at a terminal, for test keys ([above](#ritueel-keys-make-gpg)) (exit codes 0, 1, 2, 5 and 70).
 - `ritueel` alone, `keys`, `cards` and `files`: the words that only show ([above](#the-words-that-only-show)), for a personal bundle and a company's bundle with a root on two root cards (exit codes 0, 1 and 2). For another bundle they say that ritueel does not judge its keys yet.
 - `cards check-pin`: checks the PIN of a root card after a wrong one, so that a right PIN gives the card its tries again (exit codes 0, 1, 2, 3, 4 and 70; [a mistyped PIN](/reference/cards/#a-mistyped-pin-of-a-root-card)). It writes nothing.
 - `version`: prints the version and the commit it was built from (exit code 0).

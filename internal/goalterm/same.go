@@ -19,13 +19,8 @@ func (w *walker) same() Done {
 	var d Done
 	for _, r := range w.runs() {
 		line := []string{"ritueel", "--dir", word(r.Bundle), "apply"}
-		if r.Export {
-			key, _ := w.places.OldKeys()
-			file := "FILE"
-			if len(key) > 0 {
-				file = word(key[0].Path)
-			}
-			line = append(line, "--import", file)
+		if r.ExportFile != "" {
+			line = append(line, "--import", word(r.ExportFile))
 		}
 		if r.KeyDir != "" {
 			line = append(line, "--key-dir", word(r.KeyDir))

@@ -26,6 +26,8 @@ func main() {
 		os.Exit(1)
 	}
 	ignoreBrokenPipe()
+	// the app and the goals at a terminal work with one computer
+	computer := appcmd.ThisComputer(os.Getenv)
 	env := cli.Env{
 		Stdin:            os.Stdin,
 		Stdout:           os.Stdout,
@@ -38,7 +40,8 @@ func main() {
 		CardOpener:       usbreader.Open,
 		ManagementOpener: usbreader.OpenManagement,
 		Term:             os.Getenv("TERM"),
-		App:              appcmd.ThisComputer(os.Getenv),
+		App:              computer,
+		Goals:            computer.Goals(),
 	}
 	// without a home folder every command that is given --dir still works
 	if home, err := os.UserHomeDir(); err == nil {

@@ -177,7 +177,7 @@ func (inv *invocation) execute(ctx context.Context, args []string) (err error) {
 }
 
 func (inv *invocation) newRoot() *ucli.Command {
-	words := goalWords(inv.env, append(slices.Clone(specs), revokeSpec))
+	words := append(slices.Clone(specs), revokeSpec)
 	cmds := make([]*ucli.Command, 0, len(words))
 	for _, s := range words {
 		cmds = append(cmds, inv.newCommand(s, nil, nil))
@@ -334,8 +334,7 @@ func (inv *invocation) onUsageError(_ context.Context, _ *ucli.Command, err erro
 // usageError is the error of flags that could not be read. A goal that is not built is typed with the flags that it will
 // have, which no word declares yet, and the answer is that it is not built (record 0022, rule 13).
 func (inv *invocation) usageError(err error) error {
-	words := typedWords(inv.args)
-	if notBuilt := notBuiltGoal(words); notBuilt != nil && !builtHere(inv.env, words) {
+	if notBuilt := notBuiltGoal(typedWords(inv.args)); notBuilt != nil {
 		return notBuilt
 	}
 	return UsageError{Msg: err.Error()}

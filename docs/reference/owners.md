@@ -5,7 +5,7 @@ sidebar:
   order: 20
 ---
 
-*Built: `ritueel`, `ritueel keys`, `ritueel cards` and `ritueel files` read both files ([the commands](/reference/cli/#the-words-that-only-show)). `ritueel app` writes them, with the owners, cards and plans of the keys that you make in its window. Not built: a command line word that adds an owner or keeps a plan. Decided in [record 0020](../decisions/0020-a-list-of-owners-and-cards-in-the-persons-own-folder.md) and [record 0028](../decisions/0028-an-unfinished-plan-is-kept-in-the-owners-folder.md). This is version 1 of both files.*
+*Built: `ritueel`, `ritueel keys`, `ritueel cards` and `ritueel files` read both files ([the commands](/reference/cli/#the-words-that-only-show)). `ritueel app` and [`ritueel keys make gpg`](/reference/cli/#ritueel-keys-make-gpg) write them, with the owners, cards and plans of the keys that you make there. Not built: a command that only adds an owner or keeps a plan. Decided in [record 0020](../decisions/0020-a-list-of-owners-and-cards-in-the-persons-own-folder.md) and [record 0028](../decisions/0028-an-unfinished-plan-is-kept-in-the-owners-folder.md). This is version 1 of both files.*
 
 An owner is the person or the organisation that keys belong to. You can have several: yourself, a company, a project. ritueel keeps a list of them, so that you do not have to remember where each folder of keys is. Your keys do not depend on the list. Each folder of keys, the [bundle](/reference/bundle/), is whole without it.
 
@@ -60,7 +60,7 @@ A card:
 - **The list is missing or damaged.** The commands show what they find in the default place, say so, and change nothing. A folder in another place is not found this way: name it with `--dir`.
 - **A later version of ritueel wrote it.** It is not damaged, and an older version never writes over it.
 
-`ritueel app` builds the list again when it writes. The damaged file is then kept beside the new one as `list-damaged-<time>.json`. What comes back is what the folders in the default place say: the names of the owners, their folders, and the names and serial numbers of the cards that ritueel set up. Colours, names on GitHub and names of other cards do not come back.
+`ritueel app` and `ritueel keys make gpg` build the list again when they write. The damaged file is then kept beside the new one as `list-damaged-<time>.json`. What comes back is what the folders in the default place say: the names of the owners, their folders, and the names and serial numbers of the cards that ritueel set up. Colours, names on GitHub and names of other cards do not come back.
 
 ## The unfinished plan
 

@@ -13,8 +13,8 @@ import (
 	"ritueel.id/ritueel/internal/guide"
 )
 
-// The goal command `ritueel keys make gpg` (record 0022). The words are only there in a program that was given what a goal
-// needs of the computer ([Env.Goals]). The other goals of `keys make` are not built, and say so.
+// The goal command `ritueel keys make gpg` (record 0022). What it needs of the computer is [Env.Goals]. The other goals
+// of `keys make` are not built, and say so.
 
 const flagPlace = "place"
 
@@ -42,31 +42,18 @@ var makeSpec = spec{
 	},
 }
 
-// goalWords are the words of the table with the goals that this program can lead.
-func goalWords(env Env, words []spec) []spec {
-	if env.Goals == nil {
-		return words
-	}
-	out := slices.Clone(words)
-	for i := range out {
-		if out[i].name == keysSpec.name {
-			out[i].subs = append(slices.Clone(out[i].subs), makeSpec)
-		}
-	}
-	return out
-}
-
-// builtHere reports whether the typed words are those of a goal that this program can lead.
-func builtHere(env Env, words []string) bool {
-	return env.Goals != nil && strings.HasPrefix(strings.Join(words, " ")+" ", "keys make gpg ")
-}
-
 // runMakeGPG is `ritueel keys make gpg`. It is for a person at a terminal: it has no --confirm and no JSON (record 0022,
 // rule 10).
 func runMakeGPG(ctx context.Context, c *Call) (*Result, error) {
-	switch {
-	case len(c.Args) > 0:
+	if len(c.Args) > 0 {
 		return nil, UsageError{Msg: "keys make gpg takes no argument"}
+	}
+	// protected first: what follows may be refused, and none of it may be said by a process that cannot open a key
+	ctx, err := c.protect(ctx)
+	if err != nil {
+		return nil, err
+	}
+	switch {
 	case c.FlagCount(flagPlace) > 1:
 		return nil, UsageError{Msg: "--" + flagPlace + " is given once"}
 	case c.Global.Output == OutputJSON:
@@ -78,13 +65,12 @@ func runMakeGPG(ctx context.Context, c *Call) (*Result, error) {
 	if c.FlagSet(flagPlace) && !slices.Contains([]guide.Place{guide.PlaceCards, guide.PlaceCloud, guide.PlaceFile}, place) {
 		return nil, UsageError{Msg: "--place is cards, cloud or file"}
 	}
+	if c.Env.Goals == nil {
+		return nil, errors.New("this program cannot reach the cards and folders of the computer")
+	}
 	terminal := terminalOf(c)
 	if !terminal.IsTerminal() || !c.Env.StdinIsTerminal {
 		return nil, UsageError{Msg: "keys make gpg asks you one thing at a time, and standard input is not a terminal: a script uses apply"}
-	}
-	ctx, err := c.protect(ctx)
-	if err != nil {
-		return nil, err
 	}
 	done, err := goalterm.MakeGPG(ctx, goalterm.Setup{
 		Computer: c.Env.Goals, Home: c.Env.Home, Now: c.Env.Now, Env: ceremony.Env{Now: c.Env.Now, Self: c.Env.Self}, Change: changeInputs(c),
