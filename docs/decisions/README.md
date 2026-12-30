@@ -41,18 +41,18 @@ Every record has these parts, in this order:
 
 | ADR | Decision | Status |
 |-----|----------|--------|
-| [0001](0001-what-ritueel-is.md) | ritueel keeps roots and teaches how; systems that issue every day keep intermediates | Accepted; amended by 0019, 0022, 0023 |
+| [0001](0001-what-ritueel-is.md) | ritueel keeps roots and teaches how; systems that issue every day keep intermediates | Accepted; amended by 0019, 0022, 0023, 0031 |
 | [0002](0002-where-a-key-lives.md) | A key is born in its key store and never leaves it; a key file opens with a passkey on a card named for it | Accepted; amended by 0018, 0019, 0024, 0026 |
 | [0003](0003-root-cards.md) | Root keys live on two independent root cards laid out as six rows of four slots | Accepted; amended by 0018, 0019, 0026 |
-| [0004](0004-the-cloud-root.md) | Cloud keys are replicated keys in an account the holder chooses, one for each kind of root, created or adopted | Accepted; amended by 0019 |
+| [0004](0004-the-cloud-root.md) | Cloud keys are replicated keys in an account the holder chooses, one for each kind of root, created or adopted | Accepted; amended by 0019, 0032 |
 | [0005](0005-a-ceremony-and-where-it-runs.md) | A ceremony applies what is wanted and not applied yet, in one act; a key that cannot be copied may be used on the workstation | Accepted; amended by 0018, 0019, 0022, 0024 |
 | [0006](0006-bundle-history-and-trust-files.md) | A bundle is for one organisation or one person; a person writes only wanted files, its history is write-once and its trust files are numbered sets | Accepted; amended by 0018, 0020, 0024 |
 | [0007](0007-changing-and-losing-a-root.md) | A root changes by add, overlap, retire and revoke; revocation material and a drill prove the way back | Accepted; amended by 0019 |
 | [0008](0008-a-persons-own-key.md) | A person uses OpenPGP as their own key, an adopted primary first and card-born primaries later | Accepted; amended by 0018, 0019, 0022, 0026, 0027 |
-| [0009](0009-release-keys-and-the-keyring.md) | Release keys are the root primaries; the keyring is a file that ritueel makes and a pipeline packages | Accepted; amended by 0019 |
+| [0009](0009-release-keys-and-the-keyring.md) | Release keys are the root primaries; the keyring is a file that ritueel makes and a pipeline packages | Accepted; amended by 0019, 0031, 0032 |
 | [0010](0010-the-engine-the-process-and-the-page.md) | One engine with three faces, one process on one fixed port, and a page that cannot confirm anything | Accepted; amended by 0018, 0022, 0025 |
 | [0011](0011-publishing-and-what-to-do-after-a-ceremony.md) | ritueel changes only your bundle, sends out only a public OpenPGP key, and prints what to do after a ceremony | Accepted; amended by 0014, 0021, 0024 |
-| [0012](0012-key-stores-come-from-atoom.md) | Key stores come from the shared library atoom, linked into the one executable; a person's keys in a key file are the one exception | Accepted |
+| [0012](0012-key-stores-come-from-atoom.md) | Key stores come from the shared library atoom, linked into the one executable; a person's keys in a key file are the one exception | Accepted; amended by 0030 |
 | [0013](0013-an-agent-may-merge-for-the-maintainer.md) | An agent that works for the maintainer may merge a pull request when its checks pass; the maintainer keeps scope, records, governance and releases | Accepted |
 | [0014](0014-ritueel-knows-two-keyservers.md) | ritueel knows two keyservers, a list of your own replaces them, and a person confirms every send | Accepted; amended by 0021 |
 | [0015](0015-a-backup-recovery-key-is-a-pair.md) | A backup recovery key is a pair: P-384 on a card and ML-KEM-1024 on paper; three pairs, each opens a backup alone | Accepted |
@@ -70,3 +70,7 @@ Every record has these parts, in this order:
 | [0027](0027-a-first-gpg-key-starts-on-cards.md) | A person without an old GPG key starts with two main keys on cards | Accepted |
 | [0028](0028-an-unfinished-plan-is-kept-in-the-owners-folder.md) | An unfinished plan is kept in a small file in the owner's folder, and nothing rests on it | Accepted |
 | [0029](0029-the-e-mail-address-as-the-yes.md) | When the question page cannot show a name, the person types the e-mail address | Accepted |
+| [0030](0030-a-real-key-in-a-locked-file-waits-for-a-driver-of-atoom.md) | A real key in a locked file waits for a driver of atoom that locks its key file | Accepted |
+| [0031](0031-ritueel-itself-signs-a-release-with-a-signing-key-in-the-cloud.md) | ritueel itself signs a release with a signing key in the cloud | Accepted |
+| [0032](0032-the-roles-of-a-cloud-account-of-one-person.md) | A cloud account of one person has the roles of a company's, and the role that makes a signing key signs with it once | Accepted |
+| [0033](0033-a-signed-intermediate-in-version-2-of-the-plan-and-the-record.md) | A signed intermediate is written in version 2 of the plan and the record, under fixed names | Accepted |
