@@ -14,8 +14,8 @@ var ErrSettings = errors.New("cloudkms: the settings of the cloud root cannot be
 // Settings say where the keys of a cloud root live and who may do what with them. The page's four principals
 // are all roles here.
 //
-// The block aws_kms of ritueel.yaml has the first five members today. The break-glass role and the deletion
-// role have no member there yet, and the key policy cannot be written without them.
+// They are the block aws_kms of ritueel.yaml. The break-glass role and the deletion role are optional there, and the
+// key policy cannot be written without them.
 type Settings struct {
 	// Account is the 12-digit id of the root account.
 	Account string

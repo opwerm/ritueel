@@ -39,8 +39,9 @@ type fileJournal struct {
 }
 
 // birthKey is the unit of a birth: a label and the purpose of the key. For the line of a delete of a half-born key,
-// label holds the place of the key instead.
-type birthKey struct{ label, purpose string }
+// label holds the place of the key instead. step is that of a line before a cloud key was read, so each of those lines
+// stands once too.
+type birthKey struct{ label, purpose, step string }
 
 // Append checks line and writes it. It copies the line first, so a caller that changes its bytes
 // after the call cannot change what was checked.
@@ -93,7 +94,10 @@ func (j *fileJournal) checkKey(line []byte) (key birthKey, err error) {
 		if err != nil {
 			return birthKey{}, newError(j.op, ErrInvalidInput, err, "the line is refused by its reader")
 		}
-		k := birthKey{l.Label, l.Purpose}
+		k := birthKey{l.Label, l.Purpose, l.Step}
+		if before := files.CloudStepBefore(l.Step); l.Store == files.StoreAWSKMS && before != "" && !j.born[birthKey{l.Label, l.Purpose, before}] {
+			return birthKey{}, newError(j.op, ErrInvalidInput, nil, "the cloud key %s for the purpose %s has no line of the step %s before this one", l.Label, l.Purpose, before)
+		}
 		if l.Purpose == files.PurposeHalfBornDeleted {
 			k.label = l.Place
 			if j.born[k] {

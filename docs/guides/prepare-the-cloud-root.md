@@ -13,7 +13,7 @@ A cloud root is the recommended path for a team with a cloud account ([which pat
 
 - A cloud account for the root's keys. Keep only keys that are used in ceremonies in it and run no workload there: if the account also runs services, a service's problem becomes the root's problem. ritueel does not check this.
 - Someone who can create roles in it.
-- The names you will put in `ritueel.yaml`: the account id, two Regions, and the two role names. The break-glass principal and the deletion principal are not named in `ritueel.yaml`; they are in the key policy.
+- The names you will put in `ritueel.yaml`: the account id, two Regions, and the ARNs of four roles: admin, ceremony, break-glass and deletion. ritueel takes only the first two. The key policy names all four.
 
 ## Steps
 

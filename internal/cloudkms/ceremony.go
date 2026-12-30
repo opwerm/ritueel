@@ -70,6 +70,19 @@ func (c *Ceremony) Check(ctx context.Context, want Want) (*Report, error) {
 	return rep, nil
 }
 
+// Session runs check 9 alone and returns the ARN of the session. A birth asks it before it makes a key, so that a wrong
+// or an expired session costs no key. It is no check of a key: [Ceremony.Open] needs a report of all nine.
+func (c *Ceremony) Session(ctx context.Context) (string, error) {
+	if ctx == nil || c == nil || c.Identity == nil {
+		return "", errors.New("cloudkms: a ceremony needs the client that says whose session it is")
+	}
+	name, err := session(ctx, c.Identity, c.Settings.CeremonyRole, c.Settings.Account)
+	if err != nil {
+		return "", sessionRefusal(err, "the credentials are not a live session of the ceremony role: take a session of the ceremony role again")
+	}
+	return name, nil
+}
+
 // Open returns the key that signs, for a report of this ceremony in which every check passed. When the policy changed
 // since the last ceremony, a person must have confirmed it with [Report.Confirm].
 //

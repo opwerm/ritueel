@@ -96,6 +96,58 @@ func TestABirthMakesTheKeyItsReplicaAndTheFinalPolicy(t *testing.T) {
 	}
 }
 
+// The journal says that a key is asked for right before the call that makes it, and a journal that does not take that
+// line makes no key.
+func TestABirthAsksTheJournalBeforeItMakesAKey(t *testing.T) {
+	w := newWorld()
+	asked := 0
+	m := making()
+	m.Asks = func() error {
+		asked++
+		if len(writes(w)) != 0 {
+			t.Errorf("the journal was asked after %v", writes(w))
+		}
+		return nil
+	}
+	if _, err := admin(w).Birth(t.Context(), m); err != nil || asked != 1 {
+		t.Fatalf("error %v, asked %d times", err, asked)
+	}
+
+	w = newWorld()
+	m.Asks = func() error { return errors.New("explicit text of the disk") }
+	_, err := admin(w).Birth(t.Context(), m)
+	if err == nil || len(writes(w)) != 0 || len(w.ARNs()) != 0 {
+		t.Errorf("error %v, writes %v, keys %v", err, writes(w), w.ARNs())
+	}
+	quiet(t, err)
+
+	// A wrong session asks for no key, so the journal gets no line about one.
+	m.Asks = func() error { t.Error("the journal was asked"); return nil }
+	if _, err := adminOf(newWorld(), alice, &clock{}).Birth(t.Context(), m); err == nil {
+		t.Error("a birth with the session of another person")
+	}
+}
+
+func TestTheCeremonySessionIsLookedAtAlone(t *testing.T) {
+	w := newWorld()
+	name, err := ceremony(w).Session(t.Context())
+	if err != nil || !strings.Contains(name, ":assumed-role/") {
+		t.Errorf("Session() = %q, %v", name, err)
+	}
+	expired := newWorld()
+	expired.Expire(testSettings().CeremonyRole)
+	for what, c := range map[string]*Ceremony{
+		"the admin role": ceremonyOf(w, testSettings().AdminRole), "another person": ceremonyOf(w, alice),
+		"an expired session": ceremony(expired), "no client": {Settings: testSettings()}, "nothing": nil,
+	} {
+		name, err := c.Session(t.Context())
+		if err == nil || name != "" {
+			t.Errorf("%s: Session() = %q, %v", what, name, err)
+		}
+		quiet(t, err)
+	}
+}
+
 func TestAnAccountThatWantsATagRefusesAKeyWithoutIt(t *testing.T) {
 	w := newWorld()
 	w.MustTag = TagTest
@@ -463,7 +515,7 @@ func TestABirthWaitsForFiveMinutesAndNoLonger(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	a := adminOf(w, testSettings().AdminRole, c)
-	a.pause = func(ctx context.Context, _ time.Duration) error { cancel(); return sleep(ctx, time.Hour) }
+	a.Pause = func(ctx context.Context, _ time.Duration) error { cancel(); return sleep(ctx, time.Hour) }
 	if _, err := a.Birth(ctx, making()); !errors.Is(err, context.Canceled) {
 		t.Errorf("error %v", err)
 	}

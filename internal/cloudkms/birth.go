@@ -24,7 +24,8 @@ type Admin struct {
 	Key, Replica AdminAPI
 	Identity     IdentityAPI
 
-	pause func(context.Context, time.Duration) error // nil is the clock; a test puts its own here
+	// Pause waits between two reads of a change that the service shows late. nil is the clock; a test puts its own here.
+	Pause func(context.Context, time.Duration) error
 }
 
 // Reader returns the reader of the same clients.
@@ -91,6 +92,9 @@ type Making struct {
 	// final one. Under the default policy the account's own policies say who signs, so this is for a test key only, and
 	// the admin role needs DescribeKey, GetKeyPolicy and PutKeyPolicy in its own policy for that time.
 	BreakGlass *BreakGlass
+	// Asks, when it is set, is called right before the call that makes the key, so that the birth journal says that a key
+	// may exist even when no name ever comes back. Its error stops the birth, and no key was made.
+	Asks func() error
 	// Made gets each ARN at once, before the next call to the service, so that the birth journal has it whatever
 	// happens after. Its error stops the birth.
 	Made func(arn string) error
@@ -153,6 +157,11 @@ func (a Admin) Birth(ctx context.Context, m Making) (*Born, error) {
 		}
 		if _, err := session(ctx, g.Identity, a.Settings.BreakGlassRole, a.Settings.Account); err != nil {
 			return nil, sessionRefusal(err, "the credentials are not a session of the break-glass role")
+		}
+	}
+	if m.Asks != nil {
+		if err := m.Asks(); err != nil {
+			return nil, errors.New("cloudkms: the journal did not take the line that comes before the key, so no key was asked for")
 		}
 	}
 	b := &birth{Admin: a, tags: m.Tags, final: final, made: m.Made, glass: m.BreakGlass}
@@ -387,7 +396,7 @@ func (a Admin) until(ctx context.Context, api ReadAPI, arn string, ask func(cont
 var errWaited = errors.New("cloudkms: the service did not show the change within five minutes")
 
 func (a Admin) wait(ctx context.Context, ask func(context.Context) (bool, error)) error {
-	pause := a.pause
+	pause := a.Pause
 	if pause == nil {
 		pause = sleep
 	}

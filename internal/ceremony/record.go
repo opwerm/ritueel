@@ -591,7 +591,7 @@ func (r *recordReader) births(p *files.Plan, lines [][]byte) error {
 		if err != nil {
 			return newError(r.op, ErrDiskMismatch, err, "a line of births.jsonl is refused by its reader")
 		}
-		k := birthKey{l.Label, l.Purpose}
+		k := birthKey{l.Label, l.Purpose, l.Step}
 		if seen[k] {
 			return r.mismatch("births.jsonl holds the key %s twice for the purpose %s", l.Label, l.Purpose)
 		}
