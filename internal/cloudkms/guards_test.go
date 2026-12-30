@@ -31,8 +31,17 @@ var libraryParts = []string{
 }
 
 // Names that load a configuration, build a client that can connect, or read the environment. A caller gives this
-// package its clients.
+// package its clients, and loadFile makes one.
 var loaders = []string{"Entry", "LoadDefaultConfig", "NewFromConfig", "NewDefaultConfig", "Getenv", "LookupEnv"}
+
+// loadFile is the one file that takes the caller's credentials. It may import one more part of the library, and use
+// two of the names. A test cannot connect through it: see TestTheLoaderDoesNotConnectInATest.
+const (
+	loadFile = ownDir + "/load.go"
+	loadPart = "github.com/aws/aws-sdk-go-v2/config"
+)
+
+var loadNames = []string{"LoadDefaultConfig", "NewFromConfig"}
 
 // broken lists the rules that a source file breaks. rel is its path in the module.
 func broken(t testing.TB, rel string, src []byte) []string {
@@ -54,7 +63,7 @@ func broken(t testing.TB, rel string, src []byte) []string {
 			out = append(out, "a program file imports the made-up service")
 		case cloud && !own:
 			out = append(out, "a library of the cloud outside "+ownDir)
-		case cloud && p != driver && !slices.Contains(libraryParts, p):
+		case cloud && p != driver && !slices.Contains(libraryParts, p) && (rel != loadFile || p != loadPart):
 			out = append(out, "a part of the library that is not listed: "+p)
 		case own && (p == "net" || strings.HasPrefix(p, "net/") || p == "os" || strings.HasPrefix(p, "os/") || p == "syscall" || p == "unsafe"):
 			out = append(out, "a way outside: "+p)
@@ -64,7 +73,7 @@ func broken(t testing.TB, rel string, src []byte) []string {
 		id, ok := n.(*ast.Ident)
 		switch {
 		case !ok:
-		case own && slices.Contains(loaders, id.Name):
+		case own && slices.Contains(loaders, id.Name) && (rel != loadFile || !slices.Contains(loadNames, id.Name)):
 			out = append(out, "it names "+id.Name)
 		case id.Name == "BypassPolicyLockoutSafetyCheck" && !test && !inTest:
 			out = append(out, "it can turn the lockout check off")
@@ -74,9 +83,19 @@ func broken(t testing.TB, rel string, src []byte) []string {
 	return out
 }
 
-// Only this package has the libraries of the cloud. It loads no configuration and no credential, and neither it nor
-// its tests can open a file or a connection by themselves.
-func TestOnlyThisPackageHasTheCloudAndItLoadsNothing(t *testing.T) {
+// The loader is stopped in a test binary, so no test of the module reads the credentials of the machine or connects.
+func TestTheLoaderDoesNotConnectInATest(t *testing.T) {
+	if _, err := load(t.Context(), testRegion); err != errTestService { //nolint:errorlint // this very error
+		t.Errorf("load gives %v", err)
+	}
+	if api, err := ConnectSigning(t.Context(), testRegion); api != nil || err != errTestService { //nolint:errorlint // this very error
+		t.Errorf("ConnectSigning gives %v, %v", api, err)
+	}
+}
+
+// Only this package has the libraries of the cloud. Only its file load.go loads a configuration and a credential, and
+// neither the package nor its tests can open a file or a connection by themselves.
+func TestOnlyThisPackageHasTheCloudAndOneFileLoads(t *testing.T) {
 	// The rules find what they look for.
 	for _, c := range []struct {
 		rel, src string
@@ -92,6 +111,14 @@ func TestOnlyThisPackageHasTheCloudAndItLoadsNothing(t *testing.T) {
 		{ownDir + "/x_test.go", `import "` + testPkg + `"`, 0},
 		{ownDir + "/x.go", "var x = awskms.Entry()", 1},
 		{ownDir + "/x.go", "var x = kms.NewFromConfig", 1},
+		{ownDir + "/x.go", "var x = config.LoadDefaultConfig", 1},
+		{loadFile, `import "` + loadPart + `"; var x, y = config.LoadDefaultConfig, kms.NewFromConfig`, 0},
+		{loadFile, `import "github.com/aws/aws-sdk-go-v2/credentials"`, 1},
+		{loadFile, `import "` + loadPart + `/x"`, 1},
+		{loadFile, `import "os"; var x = os.Getenv`, 2},
+		{loadFile, "var x = awskms.Entry()", 1},
+		{ownDir + "/kmstest/load.go", `import "` + loadPart + `"`, 1},
+		{"internal/cli/load.go", `import "` + loadPart + `"`, 1},
 		{ownDir + "/x.go", "var x = kms.CreateKeyInput{BypassPolicyLockoutSafetyCheck: true}", 1},
 		{testDir + "/x.go", "var x = in.BypassPolicyLockoutSafetyCheck", 0},
 		{"internal/cli/x.go", `import "github.com/aws/smithy-go"`, 1},

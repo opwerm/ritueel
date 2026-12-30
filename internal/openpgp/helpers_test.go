@@ -336,7 +336,7 @@ type sigSpec struct {
 	Unhashed []sub
 	Data     [][]byte // what the hash covers before the fields
 	Key      *ecdsa.PrivateKey
-	// Hash is the OpenPGP hash identifier: 8 SHA-256, 9 SHA-384 (the default), 10 SHA-512.
+	// Hash is the OpenPGP hash identifier: 2 SHA-1, 8 SHA-256, 9 SHA-384 (the default), 10 SHA-512.
 	Hash byte
 	// TagXOR is XORed into the two bytes that the packet holds as the start of the digest; the
 	// signature itself is made over the true digest, so it still verifies.
@@ -371,6 +371,8 @@ func (sp sigSpec) build(t testing.TB) []byte {
 	trailer = append(trailer, u32(uint32(len(fields)))...)
 	var h hash.Hash
 	switch hashID {
+	case 2:
+		h = sha1.New() //nolint:gosec // a signature with a weak hash, which a reader must refuse
 	case 8:
 		h = sha256.New()
 	case 10:

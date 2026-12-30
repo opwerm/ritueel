@@ -65,6 +65,9 @@ type Env struct {
 	// RootSignOpener opens the root card of the published key for the signatures of a later ceremony. A test sets its own; nil is the driver on
 	// the USB devices of the machine, which refuses a test binary.
 	RootSignOpener RootSignOpener
+	// SigningService reaches the cloud key service for sign release. A test sets its own; nil is the service with the caller's own
+	// credentials, which refuses a test binary.
+	SigningService SigningService
 }
 
 // withDefaults returns the Env with every nil stream replaced, so that the command line

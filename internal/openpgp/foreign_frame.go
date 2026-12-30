@@ -85,6 +85,11 @@ func armourKindName(head []byte) string {
 // white space at the end of a line is ignored. The size was checked by the caller. Every fault is an
 // [ErrForeignArmour]. No partly decoded byte is left in a buffer that the caller cannot clear.
 func readForeignArmour(file []byte) (out []byte, err error) {
+	return readKeyArmour(file, foreignArmourType)
+}
+
+// readKeyArmour is readForeignArmour for one block of the given type.
+func readKeyArmour(file []byte, blockType string) (out []byte, err error) {
 	out = make([]byte, 0, len(file)/4*3+3)
 	defer func() {
 		if err != nil {
@@ -94,9 +99,9 @@ func readForeignArmour(file []byte) (out []byte, err error) {
 	}()
 	next := newLineReader(file)
 	head, _ := next()
-	begin := []byte(armourDashes + "BEGIN " + foreignArmourType + armourDashes)
+	begin := []byte(armourDashes + "BEGIN " + blockType + armourDashes)
 	if !bytes.Equal(head, begin) {
-		return out, fail(ErrForeignArmour, "the armour is %s: only one block of type %s is read", armourKindName(head), foreignArmourType)
+		return out, fail(ErrForeignArmour, "the armour is %s: only one block of type %s is read", armourKindName(head), blockType)
 	}
 	line, ok := next()
 	for headers := 0; ok && len(line) > 0; headers++ {
@@ -111,13 +116,13 @@ func readForeignArmour(file []byte) (out []byte, err error) {
 	if !ok {
 		return out, fail(ErrForeignArmour, "the armour ends before its blank line")
 	}
-	out, err = readArmourBody(out, next)
+	out, err = readArmourBody(out, next, blockType)
 	return out, err
 }
 
 // readArmourBody reads the base64 lines, the optional CRC-24 line and the end line of a block that
-// readForeignArmour has read the head of, appends the bytes to out and returns them.
-func readArmourBody(out []byte, next func() ([]byte, bool)) ([]byte, error) {
+// readKeyArmour has read the head of, appends the bytes to out and returns them.
+func readArmourBody(out []byte, next func() ([]byte, bool), blockType string) ([]byte, error) {
 	enc := base64.StdEncoding.Strict()
 	var crc []byte
 	padded := false
@@ -127,7 +132,7 @@ func readArmourBody(out []byte, next func() ([]byte, bool)) ([]byte, error) {
 			return out, fail(ErrForeignArmour, "the armour has no end line")
 		}
 		if bytes.HasPrefix(line, []byte(armourDashes)) {
-			return finishArmour(out, crc, line, next)
+			return finishArmour(out, crc, line, next, blockType)
 		}
 		if len(line) > 0 && line[0] == '=' {
 			if crc != nil || len(line) != 5 {
@@ -156,9 +161,9 @@ func readArmourBody(out []byte, next func() ([]byte, bool)) ([]byte, error) {
 }
 
 // finishArmour checks the end line, the CRC-24 line and what follows the block.
-func finishArmour(out, crc, end []byte, next func() ([]byte, bool)) ([]byte, error) {
-	if string(end) != armourDashes+"END "+foreignArmourType+armourDashes {
-		return out, fail(ErrForeignArmour, "the end line of the armour is not the end line of a block of type %s", foreignArmourType)
+func finishArmour(out, crc, end []byte, next func() ([]byte, bool), blockType string) ([]byte, error) {
+	if string(end) != armourDashes+"END "+blockType+armourDashes {
+		return out, fail(ErrForeignArmour, "the end line of the armour is not the end line of a block of type %s", blockType)
 	}
 	for {
 		line, ok := next()

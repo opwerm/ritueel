@@ -1,13 +1,13 @@
 ---
 title: Commands
-description: The thirteen ritueel commands, their forms, the shared flags, the exit codes and the JSON output. The built ones are listed under Built so far.
+description: The fourteen ritueel commands, their forms, the shared flags, the exit codes and the JSON output. The built ones are listed under Built so far.
 sidebar:
   order: 2
 ---
 
 *The commands that are built are listed under [Built so far](/reference/cli/#built-so-far); the other commands are not built. This is the command set of [record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md) and [record 0006](../decisions/0006-bundle-history-and-trust-files.md), with the commands of [record 0007](../decisions/0007-changing-and-losing-a-root.md), [record 0010](../decisions/0010-the-engine-the-process-and-the-page.md) and [record 0011](../decisions/0011-publishing-and-what-to-do-after-a-ceremony.md); the code is [issue #10](https://github.com/truvity/ritueel/issues/10) and [issue #30](https://github.com/truvity/ritueel/issues/30). The commands of M2, with their files, are in [The first version's commands](/reference/cli/#the-first-versions-commands).*
 
-You write what you want in wanted files. ritueel finds what is not applied yet, and `apply` does it in one ceremony. There are thirteen command words: `new`, `status`, `want`, `apply`, `revoke`, `check`, `publish`, `close`, `verify`, `wizard`, `stop`, `version` and `join`.
+You write what you want in wanted files. ritueel finds what is not applied yet, and `apply` does it in one ceremony. There are fourteen command words: `new`, `status`, `want`, `apply`, `revoke`, `check`, `publish`, `close`, `verify`, `wizard`, `stop`, `version`, `join` and `sign`.
 
 ## Commands
 
@@ -35,6 +35,7 @@ These names and flags are proposed, awaiting the maintainer: the template names 
 | `ritueel stop` | Ends the ritueel process if one runs (record 0010, rule 10). Proposed: it exits 0 also when none runs. The process otherwise ends by itself after an idle time. | No | [record 0010](../decisions/0010-the-engine-the-process-and-the-page.md) rule 10 |
 | `ritueel version` | Prints the version and the commit. | No | None |
 | `ritueel join SOURCE` | Adds to the bundle the files of another copy (the stick, a clone; coming back from the stick is a join, 0006 rule 35) that it lacks. It never merges text. It stops when one name has two contents, or when one request has two answers. It prints the end of the history: the first eight characters of the digest of its ceremony record, and the count of ceremony records. Two ends are a fork, shown as a critical finding; the repair of a fork is not decided ([#138](https://github.com/truvity/ritueel/issues/138)). Given the trace area of the stick, it first makes the missing attempt and journal files from it. | No | 0006 rules 11 and 35; 0005 rule 39 |
+| `ritueel sign release FILE --public PUBLIC --signing-key FINGERPRINT --kms-key ARN [--out FILE] [--replace]` | Signs one file with a signing key in AWS KMS and writes a detached OpenPGP signature ([below](#sign-a-release)). It uses no bundle, no card and no root key, and it is no ceremony. | No | [record 0009](../decisions/0009-release-keys-and-the-keyring.md) rules 8 to 10 |
 
 ritueel also prints the end of the history after every ceremony.
 
@@ -126,9 +127,56 @@ The first form, as built:
 
 A removal authorisation that is lost is refused, also when the lost key could still sign. The [exception of the design](/reference/transitions/#revoking-a-root-key) for that case is not built. One run revokes one key.
 
+### Sign a release
+
+:::caution[Never run against the real service]
+This command was tested only against a made-up service in the tests of the project. It was never run against AWS, and no release was signed with it.
+:::
+
+`ritueel sign release FILE` runs in a release workflow. It signs one file, most often the file with the checksums of a release, and asks nothing. [The role that signs releases](/reference/signing-role/) says what the workflow and its key need.
+
+| Argument | Meaning |
+|---|---|
+| `FILE` | The file to sign. |
+| `--public PUBLIC` | The public key file, binary or armoured: the main key with its user IDs, its subkeys and all their signatures. |
+| `--signing-key FINGERPRINT` | The signing key, 40 hexadecimal digits with no spaces. |
+| `--kms-key ARN` | The same key in AWS KMS, by the ARN of the key. An alias or an id is a usage error. |
+| `--out FILE` | Where the signature goes. Without it: the name of the signed file and `.asc`. |
+| `--replace` | Replace a signature file that is there. Without it, that is a refusal. |
+
+It works in this order, and stops at the first fault:
+
+1. It reads the public key file and refuses a signing key that may not sign now.
+2. It looks at the file to sign and at the place of the signature. Nothing was sent to the service yet.
+3. It compares the key in the service with the one in the public key file.
+4. It reads the file once and makes a SHA-384 digest. The service gets only the digest.
+5. It verifies the answer with the public key, and reads the finished signature back.
+6. It writes the signature file whole, under a temporary name first. A run that fails leaves no signature file, and a file that was there stays as it was.
+
+The text output names the file, the signing key and the main key, and has one line with the SHA-256 for each file: the signed file, the public key file and the signature. It verifies with GnuPG and with Sequoia's `sqv`.
+
+A file name has letters, digits, `.`, `-` and `_`; another name is a usage error. The files must be regular files and no links. The signature is written into a folder that is there, on a file system with hard links, or with `--replace` on any.
+
+**Exit codes.** 0 signed. 2 a usage error. 3 a refusal by a check. 4 a refusal by the service. 1 every other fault, such as no credentials or no answer. The codes of the service are on [the page of the role](/reference/signing-role/#when-it-refuses). The others are all exit code 3:
+
+| Code | Meaning |
+|---|---|
+| `public-key-file` | The public key file cannot be read as one. |
+| `signing-key-missing` | The file does not hold this key. |
+| `signing-key-unbound` | No main key binds it for signing alone, with a valid back-signature. |
+| `signing-key-revoked` | It is revoked, or has a revocation that ritueel cannot judge. |
+| `signing-key-ended` | It has ended. |
+| `main-key` | The fingerprint is that of a main key. |
+| `main-key-revoked`, `main-key-ended` | Its main key is revoked or has ended. |
+| `clock-behind` | A signature in the public key file is from after the time of this computer. |
+| `release-file` | The file to sign is a link or no regular file. |
+| `output-file` | The signature file is there already, or may not be replaced. |
+
+A signing key may stand under more than one main key in the file. One main key that lets it sign is enough, unless any of them revoked it.
+
 ### Earlier names
 
-An older page or record may use these words. Each went into one of the thirteen.
+An older page or record may use these words. Each went into one of the commands above.
 
 | Earlier name | Now |
 |---|---|
@@ -287,7 +335,7 @@ M2 builds these, with the software store ([issue #8](https://github.com/truvity/
 
 ### The words that only show
 
-Beside the thirteen command words stand three words for a person, and `ritueel` with no word at all ([record 0022](../decisions/0022-the-commands-follow-the-goals.md), rules 2 and 5). They open no key, ask nothing, need no card and change nothing.
+Beside the fourteen command words stand three words for a person, and `ritueel` with no word at all ([record 0022](../decisions/0022-the-commands-follow-the-goals.md), rules 2 and 5). They open no key, ask nothing, need no card and change nothing.
 
 - **`ritueel`** alone shows what is left to do: a plan that you did not finish, what ends soon or has ended, and what is wanted and not made. Each thing comes with the command that goes on. Then it says what ends first. A person with no keys yet sees what can be made.
 - **`ritueel keys`** shows the keys by owner: which key it is, on which card or in which kind of file, until when it is valid, and its fingerprint.
@@ -306,6 +354,7 @@ Beside the thirteen command words stand three words for a person, and `ritueel` 
 - `version`: prints the version and the commit it was built from (exit code 0).
 - `new recovery-pair` and `check recovery-pair`: make a backup recovery pair in software with no bundle, and check its file ([above](#a-recovery-pair-in-software)) (exit codes 0, 1, 2, 3 and 70).
 - `verify root-list`: the host's side of the signed root list, with the check of a CA bundle (exit codes 0, 1, 2 and 3). It signs and writes nothing.
+- `sign release`: signs one file with a signing key in AWS KMS ([above](#sign-a-release)) (exit codes 0, 1, 2, 3 and 4). It was never run against the real service.
 - `check history`: walks the hash chain of the bundle's ceremony records, checks every file that a record lists against its digest, and checks the names of the history and the trust set of a personal bundle (exit codes 0, 1, 2 and 3; the names of the findings are in `reasons`, the notices in `warnings`). It signs and writes nothing.
 - `close`: settles an open attempt of a stopped ceremony, for a stopped adoption whose run left no root file and no trust set standing, and for a stopped ceremony that adds subkeys (exit codes 0, 1, 2, 3 and 5). It reads the bundle alone, writes one closing folder and asks for the first eight characters of the plan digest, or `--confirm`. The members of the object are the common ones, `ceremony`, `record` and `closes`. Not built: closing a stopped adoption whose root file or trust set stands, and the trace area.
 - `status`: for a personal bundle and a company's bundle with a root on two root cards, with no argument (exit codes 0, 1, 2, 3, 10, 11 and 12). It reads the bundle alone and writes nothing. For a company it shows the root keys, the root list and the card of the year, and warns of their ends. For a person it shows the adopted key with its subkeys and ceremonies, the history, the findings (the end of the key, of its subkeys and of the certification of the standby under a published key, open attempts, a history that does not hold, the restore check) and information lines; it does not compare the wanted files with the key yet, but for what a renewal would sign. The arguments, a company's root in software or in a cloud key, intermediates and CRLs, the trace area and a fork beyond what the history check finds are not built.
@@ -323,7 +372,7 @@ Beside the thirteen command words stand three words for a person, and `ritueel` 
   - **The set-up of a card** comes before a key on it. A card of a personal bundle that lists `openpgp` and is not set up gets a new random Admin PIN, sealed in the bundle. The plan holds the set-up alone and leaves the keys out with words. `apply` and `apply PLAN` run it at a terminal, with no `--key-dir` and no `--passphrase-fd`. A run that completed prints one line `next:` and writes no trust set ([cards](/reference/cards/)).
   - **The renewal of a person's published key** on a root card: `apply` finds it due, plans it and runs it ([a renewal](/reference/ceremony-record/#a-renewal)). With the card of the standby, `apply --with CARD` extends the standby key on its own card. A company's birth may [take over a recovery pair](#a-recovery-pair-in-software). All three are proven on real cards with test keys.
 
-The CA bundle is one of the files `apply` writes into the trust set. A command that prints it alone is proposed. `apply` comes with M2, and `status` is built for a personal bundle; the milestone of `want` is not set. The thirteen command words are decided; the flags and the exit codes of `join` are proposed. `check cards` comes with M6, with the `piv` store, and the name of `check cards` is proposed. `check restore` is built for the adopted key of a personal bundle, with its report; its check of a company's roots is not. `revoke` is built for [a person's key](#revoke-for-a-persons-key) and for [a company's root key](#revoke-for-a-companys-root-key), and the rest of it comes with M4. `verify keyring` comes with M5, and the guided mode comes after the first signed release; the read-only page of `wizard --web` comes with M2. The commands of the trust files that come later are below.
+The CA bundle is one of the files `apply` writes into the trust set. A command that prints it alone is proposed. `apply` comes with M2, and `status` is built for a personal bundle; the milestone of `want` is not set. The command words are decided, `sign` by [record 0031](../decisions/0031-ritueel-itself-signs-a-release-with-a-signing-key-in-the-cloud.md); the flags and the exit codes of `join` are proposed. `check cards` comes with M6, with the `piv` store, and the name of `check cards` is proposed. `check restore` is built for the adopted key of a personal bundle, with its report; its check of a company's roots is not. `revoke` is built for [a person's key](#revoke-for-a-persons-key) and for [a company's root key](#revoke-for-a-companys-root-key), and the rest of it comes with M4. `verify keyring` comes with M5, and the guided mode comes after the first signed release; the read-only page of `wizard --web` comes with M2. The commands of the trust files that come later are below.
 
 ## Commands for the trust files that come later
 
@@ -369,7 +418,7 @@ A script that confirms may also have to pass `--only`. That is proposed and not 
 ## After a ceremony
 
 :::note[Proposed]
-Every flag, form and list name in this section is proposed, awaiting the maintainer; the command words are decided (the thirteen of the command reference). The rules are [record 0011](../decisions/0011-publishing-and-what-to-do-after-a-ceremony.md). ritueel changes only your bundle, sends out only a public OpenPGP key, and never runs a command with administrator rights.
+Every flag, form and list name in this section is proposed, awaiting the maintainer; the command words are decided. The rules are [record 0011](../decisions/0011-publishing-and-what-to-do-after-a-ceremony.md). ritueel changes only your bundle, sends out only a public OpenPGP key, and never runs a command with administrator rights.
 :::
 
 | Command | Does | Needs a person |
@@ -391,10 +440,10 @@ Every object has `output`, `command`, `exit_code`, `outcome` and `warnings`. `re
 | Member | Meaning |
 |---|---|
 | `output` | The version of this format, `1`. |
-| `command` | The first word of the command, one of the thirteen command words (`apply`, `new`, `join`) or of the [words that only show](#the-words-that-only-show). For `ritueel` alone it is the empty string, with the exit code 0. For `verify root-list` it is `verify`, and for `check history` it is `check`. When no command word was read (none given, an unknown word, or a flag the program does not know before the word) it is the empty string. |
+| `command` | The first word of the command, one of the fourteen command words (`apply`, `new`, `join`) or of the [words that only show](#the-words-that-only-show). For `ritueel` alone it is the empty string, with the exit code 0. For `verify root-list` it is `verify`, and for `check history` it is `check`. When no command word was read (none given, an unknown word, or a flag the program does not know before the word) it is the empty string. |
 | `exit_code` | The exit code the command returns. |
 | `outcome` | The word of the exit code: `done` for 0, `failed` for 1 and 70, `usage` for 2, `refused` for 3 and 4, `not-confirmed` for 5. The codes 10, 11 and 12 of `status` have the words `notice`, `alert` and `critical`: the level of the highest finding. |
-| `reasons` | When refused: the codes: `bundle-in-use` of every command that writes to a bundle while another one works in it, those in the [hand-off contract](/reference/hand-off-contract/#the-answer) or the [root list](/reference/root-list/#how-a-host-reads-it) where they apply, the codes of [a card](/reference/cards/#what-is-checked-on-a-card) and of [a KMS root](/reference/kms-root/#the-checks), `plan-stale` for a plan that no longer matches the bundle, `plan-version`, `plan-used` and `clock-behind` ([proposed](/reference/ceremony-record/#the-plan-digest-and-the-confirmation)), `root-returns` for a plan that would add a root key that left the root list ([record 0006](../decisions/0006-bundle-history-and-trust-files.md), rule 54), the codes of the refusals of an adoption ([the plan of an adoption](/reference/personal-openpgp/#the-plan-of-an-adoption) and [running a plan](/reference/personal-openpgp/#running-a-plan)), those of a later ceremony ([adding a subkey](/reference/personal-openpgp/#adding-a-subkey-made-elsewhere)), the codes of `apply` for a personal bundle (`unfinished-ceremony`, `files-stand`, `ceremony-kind`, `key-state`), the codes of `close` (`no-attempt`, `already-resolved`, `clock-behind`, `closing-name-taken`, `set-stands`, `history`, `attempt-damaged`), the codes of `check restore` (`not-personal`, `no-adoption`, `record-not-judged`, `history`, `last-digest`, `attempt-open`, `key-ending`, `key-file`, `revocation-file`, `trust-set`, `not-run`, `wrong-passphrase`, `key-dir`), and the names of the [findings of `check history`](/reference/ceremony-record/#the-hash-chain). |
+| `reasons` | When refused: the codes: `bundle-in-use` of every command that writes to a bundle while another one works in it, those in the [hand-off contract](/reference/hand-off-contract/#the-answer) or the [root list](/reference/root-list/#how-a-host-reads-it) where they apply, the codes of [a card](/reference/cards/#what-is-checked-on-a-card) and of [a KMS root](/reference/kms-root/#the-checks), `plan-stale` for a plan that no longer matches the bundle, `plan-version`, `plan-used` and `clock-behind` ([proposed](/reference/ceremony-record/#the-plan-digest-and-the-confirmation)), `root-returns` for a plan that would add a root key that left the root list ([record 0006](../decisions/0006-bundle-history-and-trust-files.md), rule 54), the codes of the refusals of an adoption ([the plan of an adoption](/reference/personal-openpgp/#the-plan-of-an-adoption) and [running a plan](/reference/personal-openpgp/#running-a-plan)), those of a later ceremony ([adding a subkey](/reference/personal-openpgp/#adding-a-subkey-made-elsewhere)), the codes of `apply` for a personal bundle (`unfinished-ceremony`, `files-stand`, `ceremony-kind`, `key-state`), the codes of `close` (`no-attempt`, `already-resolved`, `clock-behind`, `closing-name-taken`, `set-stands`, `history`, `attempt-damaged`), the codes of `check restore` (`not-personal`, `no-adoption`, `record-not-judged`, `history`, `last-digest`, `attempt-open`, `key-ending`, `key-file`, `revocation-file`, `trust-set`, `not-run`, `wrong-passphrase`, `key-dir`), the codes of [`sign release`](#sign-a-release), and the names of the [findings of `check history`](/reference/ceremony-record/#the-hash-chain). |
 | `error` | When failed or a usage error: a message for a person. Its wording is not part of the format. |
 | `warnings` | A list of strings, one for each warning, in the order the command gave them; a warning given twice is listed twice, and the list is `[]` when there is none. A warning does not change the exit code. The warning of a held list that has expired is `held-expired`. The warning of a `check request` run that prints the nine results, accepted or not, is `trust-set-unchecked`; an accepted OpenPGP subkey on a card, under a delegation that names no card, has `card-not-compared` before it. In both output modes each warning is also a line on standard error, `ritueel: warning: ` and the text, which is shown with escapes like every text on the terminal. The wording of the line is for a person. |
 
@@ -408,6 +457,9 @@ And these where they apply:
 | `closes` | `close` | `{ "ceremony", "attempt_sha256" }`: the ceremony that was closed and the digest of its attempt. |
 | `record` | ceremonies, `close` | `{ "path", "sha256" }`: the ceremony record. |
 | `artifacts` | ceremonies | A list of `{ "path", "sha256" }`, as in the ceremony record. |
+| `artifacts` | `sign release`, when it signed | One `{ "path", "sha256" }`: the signature file. `path` is the one that was given with `--out`, or the path of the signed file and `.asc`. |
+| `checked` | `sign release`, when it signed | Two entries of the form below: the signed file, then the public key file. |
+| `fingerprint` | `sign release`, when it signed | The fingerprint of the signing key. |
 | `trust_sequence` | ceremonies | The trust sequence of the trust set written. |
 | `checked` | `verify root-list`, when the list is accepted | A list of `{ "name", "sha256" }`: one for `root-list.json`, one for its `.jws`, and, when `--ca-bundle` is given and accepted, one for the CA bundle, in this order. `name` is the last element of the path of the file as it was given; `sha256` is the SHA-256 of the bytes that the command read. |
 | `checked` | `new recovery-pair` and `check recovery-pair`, when they succeed | Two entries of the same form: the closed file of the pair, then its public file. |
