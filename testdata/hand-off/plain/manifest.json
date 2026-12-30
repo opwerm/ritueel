@@ -1,0 +1,176 @@
+{
+  "about": "Plain requests: docs/reference/hand-off-contract.md, the part Plain requests. Not messages of version 1.",
+  "ceremony_time": "2026-11-15T12:00:00Z",
+  "root": "../v1/pki/test-root-a.pem",
+  "cases": [
+    {
+      "id": "no-attributes",
+      "request": "no-attributes.csr.pem",
+      "limits": { "dns": ["example.org"], "uri": [], "ip": [], "servers": true, "clients": false },
+      "expect": "signed"
+    },
+    {
+      "id": "no-attributes-ranges",
+      "request": "no-attributes.csr.pem",
+      "limits": { "dns": ["example.org"], "uri": [], "ip": ["192.0.2.0/24", "2001:db8::/32"], "servers": true, "clients": false },
+      "expect": "signed"
+    },
+    {
+      "id": "no-attributes-last-day",
+      "request": "no-attributes.csr.pem",
+      "first_signed": "2023-11-15T12:00:00Z",
+      "limits": { "dns": ["example.org"], "uri": [], "ip": [], "servers": true, "clients": false },
+      "expect": "signed"
+    },
+    {
+      "id": "ca-mark",
+      "request": "ca-mark.csr.pem",
+      "limits": { "dns": ["example.org"], "uri": [], "ip": [], "servers": true, "clients": false },
+      "expect": "signed"
+    },
+    {
+      "id": "ca-mark-and-names",
+      "request": "ca-mark-and-names.csr.pem",
+      "limits": { "dns": ["example.org"], "uri": [], "ip": [], "servers": true, "clients": false },
+      "expect": "signed"
+    },
+    {
+      "id": "key-usage-and-ca-mark",
+      "request": "key-usage-and-ca-mark.csr.pem",
+      "limits": { "dns": ["example.org"], "uri": ["host.example.org"], "ip": [], "servers": true, "clients": true },
+      "expect": "signed"
+    },
+    {
+      "id": "path-length-3",
+      "request": "path-length-3.csr.pem",
+      "limits": { "dns": ["example.org"], "uri": [], "ip": [], "servers": true, "clients": false },
+      "expect": "signed"
+    },
+    {
+      "id": "unknown-extension",
+      "request": "unknown-extension.csr.pem",
+      "limits": { "dns": ["example.org"], "uri": [], "ip": [], "servers": true, "clients": false },
+      "expect": "signed"
+    },
+    {
+      "id": "same-limits",
+      "request": "same-limits.csr.pem",
+      "limits": { "dns": ["example.com", "example.org"], "uri": [], "ip": [], "servers": true, "clients": true },
+      "expect": "signed"
+    },
+    {
+      "id": "same-limits-other-names",
+      "request": "same-limits.csr.pem",
+      "limits": { "dns": ["example.org", "example.net"], "uri": [], "ip": [], "servers": true, "clients": true },
+      "expect": "refused",
+      "reason": "limits-differ"
+    },
+    {
+      "id": "same-limits-fewer-names",
+      "request": "same-limits.csr.pem",
+      "limits": { "dns": ["example.org"], "uri": [], "ip": [], "servers": true, "clients": true },
+      "expect": "refused",
+      "reason": "limits-differ"
+    },
+    {
+      "id": "same-limits-one-more-range",
+      "request": "same-limits.csr.pem",
+      "limits": { "dns": ["example.com", "example.org"], "uri": [], "ip": ["192.0.2.0/24"], "servers": true, "clients": true },
+      "expect": "refused",
+      "reason": "limits-differ"
+    },
+    {
+      "id": "same-limits-other-purposes",
+      "request": "same-limits.csr.pem",
+      "limits": { "dns": ["example.com", "example.org"], "uri": [], "ip": [], "servers": false, "clients": true },
+      "expect": "refused",
+      "reason": "purposes-differ"
+    },
+    {
+      "id": "any-purpose",
+      "request": "any-purpose.csr.pem",
+      "limits": { "dns": ["example.org"], "uri": [], "ip": [], "servers": true, "clients": false },
+      "expect": "refused",
+      "reason": "purposes-differ"
+    },
+    {
+      "id": "no-attributes-key-too-old",
+      "request": "no-attributes.csr.pem",
+      "first_signed": "2023-11-15T11:59:59Z",
+      "limits": { "dns": ["example.org"], "uri": [], "ip": [], "servers": true, "clients": false },
+      "expect": "refused",
+      "reason": "key-too-old"
+    },
+    {
+      "id": "not-a-ca",
+      "request": "not-a-ca.csr.pem",
+      "limits": { "dns": ["example.org"], "uri": [], "ip": [], "servers": true, "clients": false },
+      "expect": "refused",
+      "reason": "not-a-ca"
+    },
+    {
+      "id": "no-certificate-sign",
+      "request": "no-certificate-sign.csr.pem",
+      "limits": { "dns": ["example.org"], "uri": [], "ip": [], "servers": true, "clients": false },
+      "expect": "refused",
+      "reason": "not-a-ca"
+    },
+    {
+      "id": "extension-twice",
+      "request": "extension-twice.csr.pem",
+      "limits": { "dns": ["example.org"], "uri": [], "ip": [], "servers": true, "clients": false },
+      "expect": "refused",
+      "reason": "extension-twice"
+    },
+    {
+      "id": "challenge-password",
+      "request": "challenge-password.csr.pem",
+      "limits": { "dns": ["example.org"], "uri": [], "ip": [], "servers": true, "clients": false },
+      "expect": "refused",
+      "reason": "challenge-password"
+    },
+    {
+      "id": "p256-key",
+      "request": "p256-key.csr.pem",
+      "limits": { "dns": ["example.org"], "uri": [], "ip": [], "servers": true, "clients": false },
+      "expect": "refused",
+      "reason": "key-type"
+    },
+    {
+      "id": "sha256-signature",
+      "request": "sha256-signature.csr.pem",
+      "limits": { "dns": ["example.org"], "uri": [], "ip": [], "servers": true, "clients": false },
+      "expect": "refused",
+      "reason": "signature-algorithm"
+    },
+    {
+      "id": "bad-signature",
+      "request": "bad-signature.csr.pem",
+      "limits": { "dns": ["example.org"], "uri": [], "ip": [], "servers": true, "clients": false },
+      "expect": "refused",
+      "reason": "signature-wrong"
+    },
+    {
+      "id": "empty-subject",
+      "request": "empty-subject.csr.pem",
+      "limits": { "dns": ["example.org"], "uri": [], "ip": [], "servers": true, "clients": false },
+      "expect": "refused",
+      "reason": "subject-empty"
+    },
+    {
+      "id": "name-of-a-root",
+      "request": "name-of-a-root.csr.pem",
+      "limits": { "dns": ["example.org"], "uri": [], "ip": [], "servers": true, "clients": false },
+      "expect": "refused",
+      "reason": "name-of-a-root"
+    },
+    {
+      "id": "proof-broken",
+      "request": "proof-broken.csr.pem",
+      "proof": "proof-broken.proof.json",
+      "limits": { "dns": ["example.org"], "uri": [], "ip": [], "servers": true, "clients": false },
+      "expect": "refused",
+      "reason": "proof-is-there"
+    }
+  ]
+}

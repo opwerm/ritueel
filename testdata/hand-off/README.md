@@ -8,6 +8,10 @@ Every key, serial and signature comes from a stream over one seed, with one stre
 
 The same run writes the [root list vectors](../root-list/README.md), the [SSH CA key list vectors](../ssh-ca-keys/README.md) and the [CRL vectors](../crl/README.md), because the lists and the CRLs are signed by the same test roots. To regenerate all four, run `python3 testdata/hand-off/generate.py testdata/hand-off/v1 testdata/root-list/v1 testdata/ssh-ca-keys/v1 testdata/crl/v1` (Python 3 with `cryptography`) after removing the old files of the sets, then `just check-vectors`: it fails when the manifest and the tracked files disagree. A request of type `ssh-ca-key` has an SSH signature that `ssh-keygen -Y check-novalidate -n ssh-ca-key@ritueel.id -s <stem>.sshca.sig < <stem>.sshca.pub` checks. `.gitignore` keeps key files out of the repository and lets the `.pem` and `.asc` files under `testdata/` in; every key here is a throw-away test key whose private half was never written.
 
+## Plain requests
+
+`plain/` is not a part of version 1. It holds requests with no proof file, and `plain/manifest.json` gives each case the limits that the person set and the outcome ([Plain requests](../../docs/reference/hand-off-contract.md#plain-requests)). `generate.py` does not make these files. `TestPrintThePlainVectors` in `internal/pki/plain_test.go` prints them when `RITUEEL_PRINT_PLAIN_VECTORS` is set, with new throw-away keys each time. `just check-vectors` does not read the folder: `TestThePlainVectors` in `internal/handoff` checks that the manifest names every file, that every file is there, and that each case has its outcome.
+
 ## Extended key usage
 
 A request for an intermediate must state its extended key usage, not critical, and the certificate carries it exactly as requested: the same purposes in the same order, with the same flag. Every X.509 request in the set states `serverAuth` (the default of `make_csr` in `generate.py`), except the cases named `x509-eku-*`:
