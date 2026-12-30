@@ -172,6 +172,12 @@ func TestSignAnIntermediate(t *testing.T) {
 		for _, x := range []string{r.Summary, r.Get.Text, r.Install.Text} {
 			sentence(t, string(r.ID), x)
 		}
+		// The app puts each command below the sentence that names it.
+		for _, i := range []guide.Instruction{r.Get, r.Install} {
+			if n := strings.Count(i.Text, guide.ThisCommand); n != len(i.Type) {
+				t.Errorf("%s: %d sentences name a command, and there are %d: %q", r.ID, n, len(i.Type), i.Text)
+			}
+		}
 		if r.Note != "" {
 			sentence(t, "note", r.Note)
 		}

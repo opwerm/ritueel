@@ -216,6 +216,40 @@ ui-e2e: ui-build
     [ -n "$url" ] || { echo "ui-e2e: the server printed no address" >&2; exit 1; }
     npm run e2e -- "$url"
 
+# "Try it", the app with made-up cards (ui/src/app): its build into ui/dist-try, what the
+# build must and must not hold, and the eight walks in headless Chrome, on a desktop and on a phone, under the site's own
+# Content-Security-Policy: the first own GPG key, a certificate root, an intermediate, a key for software, changes of keys that
+# exist, publishing, stops in the middle of the touches, and the page that chooses a folder or a file.
+ui-try: ui-install
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd ui
+    npm run build:try
+    npm run check:try
+    log=$(mktemp)
+    node scripts/serve.mjs 0 --try --headers ../site/public/_headers > "$log" &
+    server=$!
+    trap 'kill "$server" 2>/dev/null || true; rm -f "$log"' EXIT
+    for _ in $(seq 1 50); do [ -s "$log" ] && break; sleep 0.1; done
+    url=$(head -1 "$log")
+    [ -n "$url" ] || { echo "ui-try: the server printed no address" >&2; exit 1; }
+    for walk in try-walk walk-root walk-sign walk-places walk-changes walk-publish walk-stop walk-choose; do
+        node "scripts/$walk.mjs" "$url" 1280 800 light
+        node "scripts/$walk.mjs" "$url" 390 844 dark
+    done
+
+# The page of the program's own window (ui/src/app/program): its build into internal/window/apppage/files/app, where the next
+# `go build` takes it from (git ignores it), and what the build must and must not hold. Every recipe that builds the program
+# runs this first: a program built without the page refuses `ritueel app`.
+ui-page: ui-install
+    cd ui && npm run build:program && npm run check:program
+
+# The page of the program's own window, and a walk through it in headless Chrome, on a desktop and on a phone, under the
+# policy of the window (internal/window/serve.go). A small server in the script plays the program.
+ui-program: ui-page
+    cd ui && npm run walk:program -- 1280 800 light
+    cd ui && npm run walk:program -- 390 844 dark
+
 # Lint proto/ (buf STANDARD). Needs nothing else.
 proto-lint:
     buf lint
@@ -325,7 +359,7 @@ go-test-compile:
 # static Linux executable for the machine it was built on (tools/elfcheck --arch "$(go env GOARCH)":
 # a file for the other machine fails), `version` prints exactly what was stamped (so a renamed
 # symbol or a broken -X fails here), and a word that is no command exits 2 (a usage error).
-go-build:
+go-build: ui-page
     #!/usr/bin/env bash
     set -euo pipefail
     version="${VERSION:-$(git describe --tags --match 'v[0-9]*' --dirty --always 2>/dev/null || echo dev)}"
@@ -362,7 +396,7 @@ go-vuln:
 # runs each binary from it on a machine of its own architecture). It needs no token from the caller.
 # Nothing is signed.
 # Linux only.
-go-release-check:
+go-release-check: ui-page
     #!/usr/bin/env bash
     set -euo pipefail
     # The name of the dry run. A real release refuses it (`go-release-build`, and `verify` in release.yaml);
@@ -473,7 +507,7 @@ _go-release-stage:
 # text of the release page). The `publish` job uploads the archives and SHA256SUMS and uses NOTES.md as
 # the text, after it has checked all four against the digest that `build` gave; nothing is built again.
 # All of it is unsigned.
-go-release-build:
+go-release-build: ui-page
     #!/usr/bin/env bash
     set -euo pipefail
     fail() { echo "go-release-build: $*" >&2; exit 1; }

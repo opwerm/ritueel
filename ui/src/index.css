@@ -1,5 +1,7 @@
 @layer theme, base, mui, components, utilities;
 @import 'tailwindcss';
+/* The app of "Try it" has its own Tailwind entry, app/look.css. */
+@source not './app';
 
 /*
  * The design lives in theme.ts. MUI turns it into --mui-* variables and this

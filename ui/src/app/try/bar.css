@@ -1,0 +1,14 @@
+/*
+ * The strip "Try it" and the invisible buttons on the drawn cards. The program has neither. The colours of the strip are its
+ * own, the same by day and at night, so that nobody takes it for a part of the app. Its layout is in Bar.tsx.
+ */
+@layer components {
+  :root { --bar: 46px; }
+  .bar { --strip: #2b2822; --strip-ink: #f3eee2; --strip-dark: #1f1c17; --strip-gold: #cfa033; --ring: var(--strip-gold); background: var(--strip) repeating-linear-gradient(135deg, transparent 0 10px, rgba(255, 255, 255, .06) 10px 20px); }
+  :root[data-dark] .bar { background-color: #3d392f; }
+  .bar option { color: var(--strip-dark); background: #fbf8ef; }
+
+  .plugbtn { display: block; width: 100%; cursor: pointer; border-radius: 6px; }
+  /* It lies on the round contact of the drawing. */
+  .touchbtn { position: absolute; left: 32.63%; top: 50%; width: 14.4%; min-width: 30px; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; cursor: pointer; }
+}

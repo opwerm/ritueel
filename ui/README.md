@@ -3,7 +3,8 @@
 Status: the page and its demo exist; the program that serves the page is not built
 (the command line is built in part and published as unsigned pre-releases; see
 `docs/reference/cli.md`, "Built so far"), the contract is `v1alpha1` and may change in any
-pre-release (no breaking-change check runs). See [the demo](https://ritueel.id/demo/) and
+pre-release (no breaking-change check runs). The demo is not on the site any more: its
+address forwards to ["Try it"](https://ritueel.id/try/), the app described below. See
 [the design of the process and the page](https://ritueel.id/design/#the-process-and-the-page)
 on the site, and `proto/README.md` for the API.
 
@@ -15,8 +16,8 @@ Before you change the interface, read the Material UI guidance for agents in
 The local page of [ritueel](https://ritueel.id): the screen a holder opens in
 their own browser to see what is not applied yet, what is wrong, where every key is
 and what it is for, what happened, and what outsiders install. It is a **view** and
-it writes nothing. Built in **demo mode** it is the demo that is served under `/demo/`
-on the site: the real interface, answering from made-up fixtures.
+it writes nothing. Built in **demo mode** it is a demo with the base path `/demo/`:
+the real interface, answering from made-up fixtures.
 
 The page shows **one bundle** at a time. A bundle is the directory with a fixed
 structure that holds everything ritueel knows about one organisation or one person (for example
@@ -43,6 +44,74 @@ root may run on your workstation (wording only, no flag).
 
 The page reads when a screen opens and when its window gets the focus. It has no timer.
 Every screen shows the time of its read, and the state is as of that read, not live.
+
+## "Try it": the app with made-up cards
+
+`src/app/` is a second page in this directory: the app that leads a person through making keys, with made-up cards. It is
+on the site at `/try/`. The same screens stand in [the page of the program](#the-page-of-the-program), which the command `ritueel app`
+opens. Pages that are not built say so. The rest of this README is about the page and the demo, which do not change.
+
+These goals can be clicked through. That says nothing about the program: each plan says what is not built yet.
+
+- The first own GPG key, on two root cards, in a cloud key service or in a locked file, with day-to-day cards and, if you
+  want, a signing key in the cloud.
+- A GPG key for software, in the same three places, with one signing key.
+- An own certificate root, in the same three places, on new cards or on the two root cards that you have.
+- An intermediate that the root signs, for sluis, OpenBao or cert-manager, and its new certificate before the old one ends. No
+  other program is called, and no file is opened. Nobody tried ritueel with OpenBao or cert-manager.
+- A card is lost or stolen: a day-to-day card, or a root card with every key on it.
+- One more day-to-day card.
+- A new main GPG key on two new cards or in a locked file, and the end of the old one.
+- The Publish page of a GPG key: the public key, the key servers and GitHub, as a step of a goal and on its own. The servers
+  are made up too, and nothing is sent, saved or copied.
+
+These are plans to read, and do not start: renewing, a new main GPG
+key in the cloud, a new root or a new software key in place of an old one, a stolen signing key or service key, bringing a
+card up to date, and practising with test cards.
+Adding a signing key has a page that says that it is not there yet.
+
+- `src/app/engine/types.ts` is the border. The screens draw a View and send an Act, and know nothing behind it.
+  `src/app/try/` is the engine with made-up cards, in memory. Only this folder knows that they are made up.
+- What ritueel asks (a PIN, a passphrase, a typed yes) is drawn by `src/app/question/`, which the entry hands to the app.
+  No screen can see what is typed, and no View holds it.
+- `src/guide/lists.json` holds the lists of the program (goals, steps, cards). Only an engine reads it.
+- `src/app/areas/` has one folder for each part of the app: its steps, its pages, its words.
+- It uses React, Material UI and Tailwind, as the page above does, with a look of its own: `src/app/theme.ts` has the
+  colours, the type and the spacing, `src/app/look.css` hands them to Tailwind, and `src/app/Look.tsx` puts both around the
+  app. The parts of every page are in `src/app/ui/`. Hand-written CSS is left for drawings only (`src/app/draw/draw.css`)
+  and for the strip of "Try it" (`src/app/try/bar.css`).
+- Its policy allows no connection at all, and scripts from its own folder only. Styles need `'unsafe-inline'`, for the
+  reason that stands under "How the demo mode works".
+- It stores the choice of light or dark, and nothing else. A reload starts again.
+- It links into the site: `help#<code>` for each help code, and the guides that the site has. `src/app/lib/links.ts` names
+  both. A guide without a page is not linked. The site does not serve "Try it" yet.
+
+`just ui-try` builds it into `dist-try/`, checks the build, and runs the eight walks through it in Chrome. By hand: `npm run build:try`,
+then `node scripts/serve.mjs 8765 --try` and open `http://127.0.0.1:8765/try/`. Its tests run with `npm test`:
+`src/app/rules.test.ts` (the borders between the folders, secrets, storage), `hostile.test.tsx` (every string of every
+View is data), `links.test.tsx` (every link of every page leads to a page), `try/engine.test.ts`, `lists/lists.test.ts`, and
+the tests of each area. `scripts/walk-root.mjs`, `walk-sign.mjs`, `walk-places.mjs`, `walk-changes.mjs` and
+`walk-publish.mjs` walk through the other goals in Chrome, and `walk-stop.mjs` stops in the middle of the touches and goes on. They take the same words as `npm run walk:try`.
+
+## The page of the program
+
+`src/app/program/` is the other entry of the same screens, for the window that ritueel opens itself (`internal/window`). No
+command opens that window yet.
+
+- `engine.ts` asks the program: `GET /view?after=N`, `POST /act`, `POST /preview`. Their form is in `internal/window/doc.go`.
+  The page keeps nothing. The window loads it anew after each question, and it draws the view that it then gets. What a person
+  chose before a goal starts stands in the address (`src/app/lib/route.ts`).
+- `form.ts` says member by member what a view and a plan hold. The compiler holds it to the types of `src/app/engine/`. An answer
+  in another form is not drawn: the page says what to do.
+- No question is asked here. The page says what comes, and its button sends which question it was. ritueel asks on a page of
+  its own (`internal/window/question`).
+- A link to the site or to GitHub is a button: the program holds the address and opens the normal browser.
+- `Program.tsx` has the plain pages for a program that is slow, that is gone, or that says something this page cannot read.
+
+`just ui-program` builds it into `../internal/window/apppage/files/app/`, checks the build and walks through it in Chrome. git
+ignores the build, and the next `go build` embeds it. `scripts/play-program.ts` plays the program for the tests and for the walk,
+with the cards of "Try it" behind it. `src/app/program/both.test.tsx` runs the same person through both engines, and
+`recorded.test.tsx` checks and draws the recorded states of the program in `../testdata/app-views/` when they are there.
 
 ## Screens
 
@@ -75,8 +144,7 @@ far".
 ## Install, test, build, serve
 
 From the repository, inside the devbox shell, the recipes are: `just ui-install`,
-`ui-lint`, `ui-test`, `ui-build`, `ui-demo` (builds the demo into
-`site/public/demo/`, where the site build picks it up), `ui-e2e` (the page in Chrome
+`ui-lint`, `ui-test`, `ui-build`, `ui-e2e` (the page in Chrome
 under the site's own policy), and `proto-gen` / `proto-check` for the generated code
 in `src/gen/`. CI runs them. The same steps by hand, from this directory (`cd` there first):
 
@@ -168,15 +236,14 @@ no library (they drive headless Chrome over the DevTools protocol).
   stay strict: `script-src 'self'`, no inline script. If a stricter policy is wanted
   later, give Emotion a cache with a fixed nonce and list that nonce in `style-src`
   (not tested).
-- **On the site, two policies stack and the stricter wins.** The site's header
-  allows Cloudflare Web Analytics; this page's `script-src 'self'` blocks that
+- **On the site, two policies stack and the stricter wins.** That holds for "Try it", as it did
+  for the demo. The site's header allows Cloudflare Web Analytics; this page's `script-src 'self'` blocks that
   beacon, on purpose (the page has no analytics), and the browser console shows
   one blocked script. The meta tag cannot set `frame-ancestors`, so the protection
   against framing comes from the site's header.
 - **The paths are relative to the base.** `index.html` names `scheme.js` and the
   icon through `%BASE_URL%`, so they follow the base path (`/demo/`, or `./` in the
-  real build). `/demo` without the slash is redirected to `/demo/` by the site's
-  static host.
+  real build).
 - **The icon is the site's icon.** `public/favicon.svg` is a copy of
   `site/public/favicon.svg`; `site/test/favicon.test.mjs` (run by `just site-lint`)
   fails when the two differ.

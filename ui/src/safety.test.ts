@@ -59,8 +59,9 @@ describe('banned calls (src, outside gen/ and fixtures/)', () => {
       expect(code.filter(([, text]) => re.test(text)).map(([f]) => f)).toEqual([]);
     });
   }
-  it('has no fetch: the only network code is the ConnectRPC transport of the real build', () => {
-    expect(code.filter(([, text]) => /(^|[^.\w])fetch\s*\(/.test(text) || /\bglobalThis\s*\.\s*fetch\b/.test(text)).map(([f]) => f)).toEqual([]);
+  it('has one fetch, in the entry of the page that the program shows. The other network code is the ConnectRPC transport of the old real build', () => {
+    const uses = code.filter(([, text]) => /(^|[^.\w])fetch\s*\(/.test(text) || /\b(globalThis|window|self)\s*\.\s*fetch\b/.test(text)).map(([f]) => f.slice(SRC.length));
+    expect(uses).toEqual(['app/program/main.tsx']);
   });
   it('has no remote URL in the styles', () => {
     const css = files.filter((f) => f.endsWith('.css')).map((f) => readFileSync(f, 'utf8'));

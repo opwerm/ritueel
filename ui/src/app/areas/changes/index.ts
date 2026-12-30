@@ -1,0 +1,19 @@
+// Area "changes": the sheet of a key ("key") and of a card ("card"), lost or stolen, add, renew, a new key, the end of an old
+// one, practise ("practise"), files and settings ("files"), opening keys that were made before ("open"), and the plan before a
+// root signs an intermediate ("sign"). Its steps: engine/changes.ts. Its part of the made-up engine: try/parts/changes.ts. A new
+// root certificate is taken on the page of the area "root", which also has the steps of an intermediate.
+import { area } from '../area';
+import { CardPage } from './CardPage';
+import { KeyPage } from './KeyPage';
+import { BehindLine, DayLine, DueLine, NoDayCardLine, SoonLine } from './left';
+import { AddPage, FilesPage, OpenPage, PractisePage } from './pages';
+import { RUNS } from './runs';
+import { SignPage } from './Sign';
+import { ByItself, CardBack, NewCardNow, OldCards } from './steps';
+
+export const changes = area({
+  steps: { 'new-card-now': NewCardNow, 'card-back': CardBack, 'old-cards': OldCards, 'by-itself': ByItself },
+  runs: RUNS,
+  pages: { key: KeyPage, card: CardPage, add: AddPage, practise: PractisePage, files: FilesPage, open: OpenPage, sign: SignPage },
+  left: { 'old-key-day': DayLine, 'old-key-due': DueLine, 'no-day-card': NoDayCardLine, 'card-behind': BehindLine, 'service-soon': SoonLine },
+});

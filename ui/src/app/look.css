@@ -1,0 +1,70 @@
+/*
+ * Tailwind for the app. The look lives in theme.ts: MUI writes it as --mui-* variables, and the block below hands them to
+ * Tailwind under short names. MUI writes into the layer "mui", so a Tailwind class on a part of MUI wins over it.
+ * The other two style files hold drawings only: draw/draw.css, and try/bar.css for the strip of "Try it".
+ */
+@layer theme, base, mui, components, utilities;
+@import 'tailwindcss' source(none);
+@source './**/*.tsx';
+@source not './**/*.test.tsx';
+
+@theme inline {
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-bg: var(--mui-palette-background-default);
+  --color-paper: var(--mui-palette-background-paper);
+  --color-sunk: var(--mui-palette-sunk);
+  --color-ink: var(--mui-palette-text-primary);
+  --color-dim: var(--mui-palette-text-secondary);
+  --color-line: var(--mui-palette-divider);
+  --color-rule: var(--mui-palette-rule);
+  --color-pen: var(--mui-palette-primary-main);
+  --color-crit: var(--mui-palette-error-main);
+  --color-alert: var(--mui-palette-warning-main);
+  --color-ok: var(--mui-palette-success-main);
+  --color-mark: var(--mui-palette-mark);
+  --color-gold: var(--mui-palette-art-gold);
+
+  --font-serif: var(--mui-face-serif);
+  --font-mono: var(--mui-face-mono);
+  --text-*: initial;
+  --text-tiny: var(--mui-textSize-tiny);
+  --text-label: var(--mui-textSize-label);
+  --text-small: var(--mui-textSize-small);
+  --text-body: var(--mui-textSize-body);
+  --text-big: var(--mui-textSize-big);
+  --text-lead: var(--mui-textSize-lead);
+
+  --spacing: var(--mui-spacing);
+}
+
+/* A condition cannot hold a variable: these are the WIDTHS of theme.ts. */
+@theme {
+  --breakpoint-*: initial;
+  --breakpoint-sm: 641px;
+  --breakpoint-md: 901px;
+  --breakpoint-lg: 981px;
+}
+/* A window that is wide and high enough for buttons that stay in sight. */
+@custom-variant stick (@media (min-width: 981px) and (min-height: 620px));
+
+/* The ground is light or dark before the first script has run. */
+:root {
+  color-scheme: light;
+}
+:root[data-dark] {
+  color-scheme: dark;
+}
+
+@layer base {
+  :focus-visible {
+    border-radius: var(--mui-ring-radius);
+  }
+}
+/* One ring for everything that takes the focus. It stands after the layer of MUI, which takes the ring of a button away. */
+@layer components {
+  :focus-visible {
+    outline: var(--mui-ring-width) solid var(--ring, var(--mui-palette-primary-main));
+    outline-offset: var(--mui-ring-offset);
+  }
+}
