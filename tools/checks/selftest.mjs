@@ -116,6 +116,22 @@ expect('no records', 'decisions', { ...adr({}, ''), 'docs/decisions/0001-we-use-
 expect('a missing section', 'decisions', adr(one({ drop: 'What it costs' })), 'fail', { has: ['## What it costs'] });
 expect('an unknown status', 'decisions', adr(one({ status: 'Maybe' })), 'fail', { has: ['not one of'] });
 expect('superseded by a missing record', 'decisions', adr(one({ status: 'Superseded by 0099' }), row('0001', 'we-use-the-example', 'Superseded by 0099')), 'fail', { has: ['0099'] });
+// A record amended by later ones: 0001 with the status under test, and the records 0002 and 0003.
+const amended = (status) => adr({
+  ...one({ status }),
+  'docs/decisions/0002-a-second.md': record({ num: '0002' }),
+  'docs/decisions/0003-a-third.md': record({ num: '0003' }),
+}, row('0001', 'we-use-the-example', status) + row('0002', 'a-second', 'Accepted') + row('0003', 'a-third', 'Accepted'));
+expect('amended by one record', 'decisions', amended('Accepted; amended by 0002'), 'pass', { has: ['3 records'] });
+expect('amended by two records', 'decisions', amended('Accepted; amended by 0002, 0003'), 'pass', { has: ['3 records'] });
+expect('amended by two records, one missing', 'decisions', amended('Accepted; amended by 0002, 0099'), 'fail', { has: ['names record 0099, which does not exist'], lacks: ['names record 0002'] });
+expect('amended by two records, one itself', 'decisions', amended('Accepted; amended by 0001, 0002'), 'fail', { has: ['names the record itself'] });
+expect('amended by the same record twice', 'decisions', amended('Accepted; amended by 0002, 0002'), 'fail', { has: ['in rising order, each once'] });
+expect('amended by two records in falling order', 'decisions', amended('Accepted; amended by 0003, 0002'), 'fail', { has: ['in rising order, each once'] });
+expect('amended by two records without a space', 'decisions', amended('Accepted; amended by 0002,0003'), 'fail', { has: ['not one of'] });
+expect('amended by two records with "and"', 'decisions', amended('Accepted; amended by 0002 and 0003'), 'fail', { has: ['not one of'] });
+expect('amended by a list that ends in a comma', 'decisions', amended('Accepted; amended by 0002,'), 'fail', { has: ['not one of'] });
+expect('superseded by two records', 'decisions', amended('Superseded by 0002, 0003'), 'fail', { has: ['not one of'] });
 expect('a date that is no day', 'decisions', adr(one({ date: '2026-02-30' })), 'fail', { has: ['YYYY-MM-DD'] });
 expect('a title with another number', 'decisions', adr(one({ num: '0002' })), 'fail', { has: ['number 0002'] });
 expect('an index status that differs', 'decisions', adr({}, row('0001', 'we-use-the-example', 'Proposed')), 'fail', { has: ['says "Proposed"'] });

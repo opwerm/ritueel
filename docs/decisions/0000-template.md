@@ -6,6 +6,7 @@
 <!--
 Copy this file to NNNN-short-title.md and fill it in. Delete these comments.
 Status: Proposed, Accepted, Rejected, Superseded by NNNN, or Accepted; amended by NNNN.
+Several amending records stand in rising order with a comma: "amended by 0014, 0021".
 Keep the text public and generic: no private deployment, account, hostname, ticket
 or person other than the maintainer. Use example.com, acme and globex.
 Keep it short: aim at 900 words for Decision, Why and What it costs together.
