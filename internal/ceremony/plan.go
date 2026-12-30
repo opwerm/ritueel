@@ -312,6 +312,9 @@ func ReadPlanOut(b []byte) (*PlanOut, error) {
 	var out *PlanOut
 	var again []byte
 	switch {
+	case fp.CloudBirth != nil:
+		// The one gate of a cloud root: no saved plan of it is read, so none is run.
+		return nil, errCloudNotBuilt
 	case fp.Renewal != nil && fp.Renewal.CertificateSerial != "":
 		// A renewal whose plan names the serial of a new certificate is the renewal of a company's root.
 		out, again, err = readCompanyRenewalDoc(own)

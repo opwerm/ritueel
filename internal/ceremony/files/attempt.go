@@ -87,6 +87,8 @@ type Plan struct {
 	MainKeyBirth *MainKeyBirthPlan `json:"main_key_birth,omitempty"`
 	// CompanyBirth is only in the plan of the birth of a company's root on two root cards.
 	CompanyBirth *CompanyBirthPlan `json:"company_birth,omitempty"`
+	// CloudBirth is only in the plan of the birth of a cloud root, which no command makes yet.
+	CloudBirth *CloudBirthPlan `json:"cloud_birth,omitempty"`
 	// CardRevocation is only in the plan of the revocation of the subkeys of a lost card.
 	CardRevocation *CardRevocationPlan `json:"card_revocation,omitempty"`
 	// Renewal is only in the plan of a renewal, which no command makes yet: see [RenewalPlan].
@@ -121,7 +123,10 @@ func ReadPlan(data []byte) (*Plan, error) {
 	}
 	var shape func([]byte, *Plan) error
 	switch {
-	// A renewal comes before all, so that no other kind reads a plan that holds one: its rules refuse the member of every other kind.
+	// The birth of a cloud root refuses the member of every other kind, the renewal's too.
+	case p.CloudBirth != nil || holdsChange(p.Applies, ChangeMakeCloudKey):
+		shape = c.cloudPlan
+	// A renewal comes before all the others, so that no other kind reads a plan that holds one: its rules refuse the member of every other kind.
 	case p.Renewal != nil || holdsChange(p.Applies, ChangeRenew):
 		shape = c.renewalPlan
 	// The revocation of a card comes next, and refuses the member of every other kind too.

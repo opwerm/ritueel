@@ -87,7 +87,7 @@ The plan fixes every byte to be signed in advance: the root keys, each key's fin
 
 | Member | Meaning |
 |---|---|
-| `version` | `1`, and `2` for a [certificate root](#a-certificate-root): the lowest version that can hold the plan. |
+| `version` | `1`, and `2` for a [certificate root](#a-certificate-root) and for [the birth of a cloud root](#the-plan-of-the-birth-of-a-cloud-root): the lowest version that can hold the plan. |
 | `ceremony` | The ceremony's name. |
 | `command` | `apply`. |
 | `arguments` | An object with every argument that changes what is signed: the cards named with `--with` and, when a person names a card other than the card of the year, the reason given (0007 rule 16), and the names allowed by `--allow-missing` (0007 rule 19). What is wanted is in the wanted files, not in the arguments. Flags that change only how ritueel runs (`--plan-only`, `--confirm`, `--output`, `--passphrase-fd`) are not in it. The flag names are on [the commands page](/reference/cli/#commands). |
@@ -292,6 +292,20 @@ With recovery keys, the run makes the ML-KEM half of each pair before the attemp
 - A birth with no journal line and fewer than two sealed files shows no key. Its slots in another row than the new plan takes go to `left_behind`, and do not refuse the birth.
 - A later plan offers such a slot until a completed birth takes it or the journal of a later birth shows its delete. A slot of a person's row is never offered.
 
+## The plan of the birth of a cloud root
+
+*Built in the library. No command makes this plan, and `apply` refuses a saved one.* `close` reads it, to say what a stopped birth left in [the cloud key service](/reference/kms-root/).
+
+The plan has `version` `2`. It applies one change, `make-cloud-key`, with the label as the object. A cloud root has one label, with one key for each purpose; a replica is no second key. The ARNs are not known before the keys are made, so they are in [the journal](#the-lines-of-a-cloud-key) and not in the plan. The member `cloud_birth` has:
+
+| Member | Meaning |
+|---|---|
+| `label`, `test` | The label of the root, and whether it is a test root. |
+| `account`, `region`, `replica_region` | Where the keys are made. |
+| `admin_role`, `ceremony_role`, `break_glass_role`, `deletion_role` | The four roles of the key policy, by ARN. |
+| `policy_sha256` | The digest of the key policy that each key and each replica gets. |
+| `purposes` | The keys in the order in which they are made: `x509-root`, `openpgp-primary` or both. |
+
 ## A renewal
 
 A renewal signs what stands again, over the same key, with a later end ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rules 18 and 19). For a person's published key on a root card, `apply` finds a due renewal ([what is due](#what-a-renewal-is-due)), plans it and [runs it](#the-run-of-a-renewal), and `check history` judges it ([what it holds](#what-check-history-holds-of-a-renewal)). For a company's root, `apply` does the same ([the renewal of a company's root](#the-renewal-of-a-companys-root)), and `check history` judges it ([what it holds](#what-check-history-holds-of-a-companys-renewal)).
@@ -425,9 +439,22 @@ While an attempt is open, `apply` makes no new plan and runs no plan. A person c
 
 A ceremony that makes keys also creates `births.jsonl`, with the attempt and before the first birth (0005 rule 10). On the stick the file is made from the trace area when the ceremony ends, and its bytes are the same; no member is added to a line, and the number and the chain of a line are in the area only. Before each birth, ritueel writes a record of the act in the area; the file does not carry it (0005 rule 38). After each key exists, and before the next birth begins, ritueel appends one line (0005 rule 10): `{ "at", "label", "purpose", "store", "place", "public_key_sha256" }`, where `place` is as in the plan with the key's ARN for KMS. For an OpenPGP key, `public_key_sha256` is the SHA-256 of its public key as DER `SubjectPublicKeyInfo`. The journal holds no secret. If the run stops, `close` prints it. A main key on a root card is deleted by the next birth, after a confirmation of its own ([the plan](#the-plan)). For any other half-born key, the holder deletes its slot or schedules the key for deletion ([record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md), rule 10; [record 0004](../decisions/0004-the-cloud-root.md), rule 11). That deleting one slot works on firmware 5.7.4 is tried on a rehearsal card in M1. A card that holds roots is never reset ([record 0003](../decisions/0003-root-cards.md), rule 17). On the stick, `close` also shows a birth that has a record before it in the trace area and no result: the key may exist (0005 rule 38). An attempt is resolved by a ceremony record, as before; the journal is not a second record.
 
-The journal and its lines are built in `internal/ceremony/files` and `internal/ceremony`, with the six members above, all required and none added, and each line in the canonical form of RFC 8785.
+The journal and its lines are built in `internal/ceremony/files` and `internal/ceremony`, with the six members above, all required, and each line in the canonical form of RFC 8785. Only a line of the store `aws-kms` can have a seventh, `step`.
 
 A label may have two lines, one for each purpose: its X.509 key (`x509-root`) and its OpenPGP primary (`openpgp-primary`). A third purpose, `backup-recovery`, for the key of a root card that is no root key, and `recovery-proven`, for the proof of that key, are written only by [a company's birth](#the-plan-of-the-birth-of-a-companys-root), which is not offered yet. A key is born once for each pair of label and purpose, so a second line for the same pair is an error, and the error names the label and the purpose. A journal holds at most 190 lines, the same limit as the journal of signatures: 7 for each of the 26 labels that a trust set can hold, and 8 more. A journal that is longer is not a journal of this program.
+
+### The lines of a cloud key
+
+*Built in the library. No command writes these lines yet.* A cloud key costs money and has a name before anyone knows its public key. So its journal does not wait for the public key. Each key has four lines in this order, and each is on the disk before the next call to the service:
+
+| `step` | Written | `place` |
+|---|---|---|
+| `asked` | Right before the service is asked for the key. | The account and the Region. |
+| `made` | When the service gave the name. | The ARN of the key. |
+| `replicated` | When the replica was made, or may have been. | The ARN of the replica. |
+| absent | After the key was read back. | The ARN of the key. |
+
+A line with a `step` has no `public_key_sha256`; the last line has it. A line without the one before it is an error. An `asked` line alone means that a key may exist whose name is not known.
 
 ### The journal of signatures
 
@@ -622,7 +649,8 @@ A record that decides a field of the ceremony record is named here. A list of fi
   - the revocation of [a company's root key](#the-revocation-of-a-companys-root-key);
   - the birth of a [certificate root](#a-certificate-root).
 - **Version 2 of the plan** is for:
-  - the birth and the renewal of a [certificate root](#a-certificate-root).
+  - the birth and the renewal of a [certificate root](#a-certificate-root);
+  - a plan that holds `cloud_birth`.
 - Any other ceremony that is confirmed on the command line still writes version `1`, so its files stay readable for 0.1.0 and 0.2.0. One history can hold both. Versions 0.1.0 and 0.2.0 refuse a plan of version 2, and a history that holds a version 2 record with `record-version-unknown`, and change nothing. No release writes version 2 yet.
 - From the first version, 0.1.0, on, these formats are [fixed](https://github.com/opwerm/ritueel/blob/main/GOVERNANCE.md#formats-fixed-by-the-first-version): what a released version wrote stays readable.
 - A change to a member or a rule of any of the three is a new version of that file. Adding a member is a change too, because a reader refuses an unknown member.

@@ -832,7 +832,7 @@ func CheckJournals(p *PlanOut, pins map[string]string, births, signatures Journa
 			return bad("births.jsonl", "the line %d is refused by its reader: %v", i+1, err)
 		}
 		b := p.Births[i]
-		k := birthKey{l.Label, l.Purpose}
+		k := birthKey{l.Label, l.Purpose, l.Step}
 		if seen[k] || l.Label != b.Label || l.Purpose != b.Purpose || l.Store != b.Store || l.Place != b.Place {
 			return bad("births.jsonl", "the line %d is not the birth %s of the plan, once", i+1, b.Label)
 		}

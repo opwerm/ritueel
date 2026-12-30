@@ -747,6 +747,13 @@ func (f *closeFacts) describe(out *Console, name, attemptDigest, reason string) 
 			}
 		}
 	}
+	if f.plan.CloudBirth != nil {
+		for _, line := range append(f.cloudLines(), f.temp.words()...) {
+			out.Err("%s", line)
+		}
+		out.Err("this command did not ask the cloud key service")
+		return
+	}
 	if f.company != nil {
 		for _, line := range append(f.companyLines(), f.temp.words()...) {
 			out.Err("%s", line)

@@ -77,7 +77,7 @@ func (c *clock) pause(ctx context.Context, d time.Duration) error {
 func adminOf(w *kmstest.World, principal string, c *clock) Admin {
 	return Admin{
 		Settings: testSettings(), Key: w.Client(testRegion, principal), Replica: w.Client(testReplica, principal),
-		Identity: w.Client(testRegion, principal), pause: c.pause,
+		Identity: w.Client(testRegion, principal), Pause: c.pause,
 	}
 }
 

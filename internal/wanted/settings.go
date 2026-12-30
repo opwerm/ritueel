@@ -68,6 +68,8 @@ var (
 		{name: "replica_region", required: true},
 		{name: "admin_role", required: true},
 		{name: "ceremony_role", required: true},
+		{name: "break_glass_role"},
+		{name: "deletion_role"},
 	}
 )
 
@@ -103,8 +105,8 @@ type Person struct {
 	Address string
 }
 
-// KMS is the aws_kms block of ritueel.yaml: the account, the two Regions and the two roles of the KMS root
-// key store. Nothing reads it in this version; it is checked so that a later reader reads a checked value.
+// KMS is the aws_kms block of ritueel.yaml: the account, the two Regions and the roles of the KMS root key store. No
+// command reads it in this version; it is checked so that a later reader reads a checked value.
 type KMS struct {
 	// Account is the 12-digit account id of the root account.
 	Account string
@@ -112,6 +114,9 @@ type KMS struct {
 	Region, ReplicaRegion string
 	// AdminRole and CeremonyRole are role ARNs in Account.
 	AdminRole, CeremonyRole string
+	// BreakGlassRole and DeletionRole are role ARNs in Account, or both empty in a block that was written before they
+	// had a member. The key policy names all four, so no key is made without them.
+	BreakGlassRole, DeletionRole string
 }
 
 // Settings is ritueel.yaml as it was read. Only [ParseSettings] and [LoadSettings] make a usable one: see
@@ -490,10 +495,16 @@ func (m *mapping) kms() (*KMS, error) {
 	if k.Region == k.ReplicaRegion {
 		return nil, km.fail("replica_region", "aws_kms.replica_region differs from aws_kms.region")
 	}
+	if km.has("break_glass_role") != km.has("deletion_role") {
+		return nil, m.fail("aws_kms", "aws_kms.break_glass_role and aws_kms.deletion_role stand together: the key policy names both")
+	}
 	for _, f := range []struct {
 		name string
 		to   *string
-	}{{"admin_role", &k.AdminRole}, {"ceremony_role", &k.CeremonyRole}} {
+	}{{"admin_role", &k.AdminRole}, {"ceremony_role", &k.CeremonyRole}, {"break_glass_role", &k.BreakGlassRole}, {"deletion_role", &k.DeletionRole}} {
+		if !km.has(f.name) {
+			continue // object refused a required member that is missing
+		}
 		if *f.to, err = km.str(f.name); err != nil {
 			return nil, err
 		}

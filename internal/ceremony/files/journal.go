@@ -17,8 +17,8 @@ const MaxJournalLine = 4096
 // labels that a trust set can hold (a certificate, a removal authorisation, a self-signature and up
 // to four revocation signatures, one for each reason: compromised and superseded are always made,
 // retired and no-reason when the holder asks) and 8 more. A journal that is longer is not a journal
-// of this program. The journal of births holds at most two lines for each label (an X.509 key and a
-// primary), far below the limit; both journals share it.
+// of this program. The journal of births holds a few lines for each label (one for each key, and four
+// for a cloud key), far below the limit; both journals share it.
 const MaxJournalLines = 7*26 + 8
 
 // maxPlaceBytes is the most bytes of the member place of a birth line.
@@ -67,7 +67,7 @@ var signatureKinds = []string{
 
 // BirthLine is one line of births.jsonl, the birth journal: the members of "The birth journal" of
 // docs/reference/ceremony-record.md. A line is written after the key exists. It holds no secret.
-// [ReadBirthLine] requires every member: a line has no optional member. A label may have a line for
+// [ReadBirthLine] requires every member but Step, which only a line of a cloud key may have. A label may have a line for
 // each purpose (its X.509 key and its OpenPGP primary; in a company's birth also its backup recovery
 // key and, with [PurposeRecoveryProven], the proof of that key): the pair of label and purpose
 // stands once. Lines of [PurposeHalfBornDeleted] are the exception: one label has one for each
@@ -87,7 +87,11 @@ type BirthLine struct {
 	// PublicKeySHA256 is the SHA-256 digest of the public key: the DER SubjectPublicKeyInfo of an
 	// X.509 key, which is its pin, and of the same encoding of an OpenPGP primary's key (the member
 	// has 64 digits for both; the 40-digit fingerprint of a primary is in the signature lines).
-	PublicKeySHA256 string `json:"public_key_sha256"`
+	// It is absent exactly in a line that has a Step.
+	PublicKeySHA256 string `json:"public_key_sha256,omitempty"`
+	// Step is [StepAsked], [StepMade] or [StepReplicated] in a line that is written before a cloud key was read back,
+	// and absent in the line of a key.
+	Step string `json:"step,omitempty"`
 }
 
 // SignatureLine is one line of signatures.jsonl, the journal of signatures: the members that the
@@ -118,6 +122,10 @@ func ReadBirthLine(b []byte) (*BirthLine, error) {
 	}
 	if err := l.validate(); err != nil {
 		return nil, err
+	}
+	// an empty text of a member that may be absent is not the line that Canonical writes
+	if again, err := canonjson.Marshal(&l); err != nil || !bytes.Equal(again, b) {
+		return nil, formatError("birth journal line", "line", "has an empty member: a member that says nothing is absent")
 	}
 	return &l, nil
 }
@@ -168,13 +176,16 @@ func (l *BirthLine) validate() error {
 		c.word("purpose", l.Purpose),
 		c.word("store", l.Store),
 		c.place("place", l.Place),
-		c.digest("public_key_sha256", l.PublicKeySHA256, true),
+		c.digest("public_key_sha256", l.PublicKeySHA256, l.Step == ""),
 	} {
 		if err != nil {
 			return err
 		}
 	}
-	return nil
+	if l.Step == "" {
+		return nil
+	}
+	return c.cloudStep(l)
 }
 
 func (l *SignatureLine) validate() error {
