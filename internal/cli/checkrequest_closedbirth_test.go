@@ -3,6 +3,9 @@
 package cli
 
 import (
+	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -37,4 +40,40 @@ func TestCheckRequestRefusesTheRootsOfAClosedCompanyBirth(t *testing.T) {
 	if r := check(b); r.code != ExitFailure || !strings.Contains(r.stderr, refusal) {
 		t.Errorf("a closed birth after a completed one: (%d, %q)", int(r.code), r.stderr)
 	}
+
+	// A close that was confirmed in the window (a record of version 2) says the same, and one of a version that is not known
+	// may be a close as well, so no root is read beside it.
+	path := closingRecordOf(t, b.Dir)
+	v1, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	window := bytes.Replace(v1, []byte(`"version":1`), []byte(`"confirmation":{"by":"button"},"version":2`), 1)
+	for _, c := range []struct {
+		record  []byte
+		refusal string
+	}{
+		{window, refusal},
+		{bytes.Replace(v1, []byte(`"version":1`), []byte(`"version":3`), 1), "ceremony record: version 3 is not known; this release reads versions 1 and 2"},
+	} {
+		if bytes.Equal(c.record, v1) {
+			t.Fatal("the version was not changed")
+		}
+		if err := os.WriteFile(path, c.record, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if r := check(b); r.code != ExitFailure || !strings.Contains(r.stderr, c.refusal) {
+			t.Errorf("(%d, %q), want %q", int(r.code), r.stderr, c.refusal)
+		}
+	}
+}
+
+// closingRecordOf is the path of the newest closing record of the bundle.
+func closingRecordOf(t *testing.T, dir string) string {
+	t.Helper()
+	all, err := filepath.Glob(filepath.Join(dir, "history", "*-close", "record.json"))
+	if err != nil || len(all) == 0 {
+		t.Fatalf("no closing record (%v)", err)
+	}
+	return all[len(all)-1]
 }

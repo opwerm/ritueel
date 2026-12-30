@@ -1,14 +1,14 @@
 // Package files holds the names of the files of a ceremony folder and the strict readers of the
 // three that are JSON and that a check needs: the ceremony record (record.json), the attempt
 // (attempt.json) and the plan (plan.json), as docs/reference/ceremony-record.md describes them
-// (version 1) under the rules of record 0006.
+// (version 1, and version 2 of the record) under the rules of record 0006.
 //
 // Each reader works on the bytes of one file, under the rules of the page's "Common rules": one
 // JSON object of at most 256 KiB (strictjson.DefaultMaxBytes) and at most 10,000 levels deep,
 // UTF-8 with no byte order mark, a member once, an unknown member an error, integers only and
 // within strictjson.MinSafeInt to strictjson.MaxSafeInt, no null. The version is read first and
-// alone: a file of a version other than 1 is a *[VersionError] that carries the number, and
-// nothing else in it is read, so a member that version 1 does not know is not an error then
+// alone: a file of a version that is not known is a *[VersionError] that carries the number, and
+// nothing else in it is read, so a member that this package does not know is not an error then
 // (the page: a reader that meets a version it does not know refuses it and names it). Every
 // other fault is an error that wraps strictjson.ErrMalformed or is a *[FormatError].
 //

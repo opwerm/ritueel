@@ -1,0 +1,5 @@
+{"at":"2026-11-20T10:00:08Z","key":"16c63ff0aec65f8c9d23c9d93011e5811823efd9622dfb6b2fa42a4fd7c95f72","kind":"root-certificate","n":1,"signature_sha256":"93d8bed3cbaa251403eadc20034624991b698d39f82377322fe1527b167338fe"}
+{"at":"2026-11-20T10:00:09Z","key":"16c63ff0aec65f8c9d23c9d93011e5811823efd9622dfb6b2fa42a4fd7c95f72","kind":"root-removal","n":2,"signature_sha256":"871517edcef3d719bb65ae81c855cf566a2af93bb45ae8ddb5ea41a17dac3160"}
+{"at":"2026-11-20T10:00:10Z","key":"c50e3f8225932db69c2754bfa84703345339bdc61cb28a80f1fc1af65f0bc9cf","kind":"root-certificate","n":3,"signature_sha256":"5c5da8d709226e56d3b64cfcebd943a75b6fc64d654382f45e744ec11474871f"}
+{"at":"2026-11-20T10:00:11Z","key":"c50e3f8225932db69c2754bfa84703345339bdc61cb28a80f1fc1af65f0bc9cf","kind":"root-removal","n":4,"signature_sha256":"9bffcb7d16d4ea4d01b079d5315758146f8c2f80649d96a7836c06cfc0e44b25"}
+{"at":"2026-11-20T10:00:12Z","key":"16c63ff0aec65f8c9d23c9d93011e5811823efd9622dfb6b2fa42a4fd7c95f72","kind":"root-list","n":5,"signature_sha256":"9f1eb1c36005525b29bd07ba691b372f0d8f9dba3cd95f22d3a3f8e4ace85268"}
