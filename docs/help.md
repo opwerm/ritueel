@@ -1,0 +1,304 @@
+# Help codes
+
+When a step cannot go on, the app of ritueel is designed to say first what is unchanged, then what to do, and then a short code. This page has one part for each code.
+
+The app is not built yet, and the commands of ritueel 0.2.0 show no help code. Some messages of the command line name a longer reason, and `--output json` lists it. Search this page for that name. Some steps that this page speaks of are not built yet.
+
+## touch-late
+
+**The touch came too late. A card waits about 15 seconds for a touch.**
+
+- **What is unchanged:** Nothing that you use is lost, and nothing is published. The plans that are done stay done.
+- **What to do:** Go on with the same step if ritueel offers it: it starts again from its first touch. If ritueel says that a plan is open, end that plan as the message says, and make it again. Touch the card that blinks, on its round contact.
+
+## card-unplugged
+
+**A card was unplugged, or did not answer, while ritueel needed it.**
+
+- **What is unchanged:** Nothing that you use is lost, and nothing is published. The card may have signed once before it went away. ritueel does not ask it for that signature again.
+- **What to do:** Plug the same card in again. Go on with the same step if ritueel offers it. If ritueel says that a plan is open, end that plan as the message says, and make it again.
+
+## fingerprint-differs
+
+**The fingerprints differ. The request file is not from the key that the service showed you.**
+
+- **What is unchanged:** Your root signed nothing, and nothing is published.
+- **What to do:** Do not use this file. End this plan. Make a new request on the service, bring it here yourself and compare the fingerprints again. If they differ again, find out who can change the file on its way to you, before you sign anything.
+
+## card-refused
+
+**A root card refused to sign.**
+
+- **What is unchanged:** That signature was not made. Nothing is published.
+- **What to do:** Read the message. Do not reset the card: a reset erases its keys.
+
+## pin-wrong
+
+**A card did not take a PIN or a PUK.**
+
+- **What is unchanged:** Your keys are still there. One try of that PIN or PUK may be used. A card blocks it after a few wrong tries.
+- **What to do:** Do not guess. Read the message before you run the step again: it can send the same PIN and use another try. The message names the card and the PIN. It is not the PIN that you use for websites.
+- **Reason names:** `wrong-pin`
+
+## pin-few-tries
+
+**A PIN or a PUK of this card has too few tries left, so ritueel did not send it.**
+
+- **What is unchanged:** This stop used no try. The keys on the card are still there.
+- **What to do:** Use the PIN or the PUK once, correctly, with the tool of the card maker: that gives the tries back. If you are not sure of it, do not try. Do not reset the card: a reset erases its keys.
+- **Reason names:** `pin-tries-low`
+
+## pin-factory
+
+**The card, or what was typed, still has a value from the factory.**
+
+- **What is unchanged:** ritueel did not send it, and no try is used.
+- **What to do:** Set your own PIN, PUK and management key as the message says. Then run the step again. Keep them where you will find them.
+- **Reason names:** `pin-default`
+
+## card-missing
+
+**ritueel did not find the card that it needs.**
+
+- **What is unchanged:** Your keys are still there. Another card is only asked which card it is, and gets no PIN.
+- **What to do:** Plug in the card that the message names, with its serial number. Then run the step again.
+- **Reason names:** `card-unknown`
+
+## card-busy
+
+**Another program is using the card.**
+
+- **What is unchanged:** The card and its keys are as they were.
+- **What to do:** Close that program. For GnuPG run `gpgconf --kill scdaemon`, or end the smart card service of the computer. Then run the step again.
+- **Reason names:** `card-held`
+
+## card-not-usable
+
+**This card cannot do what the plan needs: it is too old, or a touch setting is fixed.**
+
+- **What is unchanged:** No key was made or loaded on it. Its keys are still there.
+- **What to do:** Use another card. Do not reset this one to force it: a reset erases its keys.
+- **Reason names:** `firmware-old`, `touch-fixed`
+
+## card-not-empty
+
+**A place on the card that ritueel needs is not empty.**
+
+- **What is unchanged:** What is on the card stays there. ritueel does not write over it.
+- **What to do:** Use an empty card. Do not reset this one before you know what is on it: a reset erases its keys.
+- **Reason names:** `slot-occupied`
+
+## card-not-for-this
+
+**ritueel does not use this card, or this name, for this step.**
+
+- **What is unchanged:** Nothing is written to the card.
+- **What to do:** The message says why: the card was lost before, it belongs to an older key, it is a root card, or the name was used before. Take the card or write the new name that it asks for.
+- **Reason names:** `lost-card`, `old-card`, `root-card`, `root-card-as-day-card`, `name-bound-under-an-earlier-key`
+
+## card-file
+
+**A card file in your bundle, or the card name that you gave, does not fit.**
+
+- **What is unchanged:** Your cards are not touched.
+- **What to do:** Read the message. It names the file, or the serial numbers. Correct the card file or give the serial number.
+- **Reason names:** `card-file-invalid`, `card-serial-twice`, `card-name-of-two-cards`, `no-such-card`
+
+## passphrase-wrong
+
+**A passphrase did not open a file, or the file is damaged.**
+
+- **What is unchanged:** No key file is changed.
+- **What to do:** Type it again with care, and check the keyboard layout. ritueel cannot find or reset a passphrase. Try another copy of the file too. Keep every copy.
+- **Reason names:** `wrong-passphrase`, `passphrase-wrong`
+
+## passphrase-not-accepted
+
+**The new passphrase is not accepted.**
+
+- **What is unchanged:** No key file that you had is changed.
+- **What to do:** The message says why. Choose another passphrase that fits, and start the step again.
+- **Reason names:** `passphrase-refused`, `pair-passphrase`
+
+## old-backup
+
+**The backup of an older encryption key did not open.**
+
+- **What is unchanged:** Nothing was sent to the card. It keeps the old key, which still reads your old mail.
+- **What to do:** Keep this card as it is. Check the passphrase. Take the backup from an earlier commit or another copy of the bundle, or load another card.
+- **Reason names:** `old-backup-unopened`
+
+## key-folder
+
+**The key folder is not the one that this step needs, or a file in it cannot be used.**
+
+- **What is unchanged:** No key in the folder is written over.
+- **What to do:** Give an empty folder for new keys. For a key that you have, give its own folder or a copy that passed the check.
+- **Reason names:** `key-dir`, `key-exists`, `key-file`
+
+## output-folder
+
+**ritueel cannot write to the folder that you gave for new files.**
+
+- **What is unchanged:** Nothing in that folder is written over.
+- **What to do:** Give an empty folder that you can write to, outside the bundle. The message says what is wrong.
+- **Reason names:** `out-dir`, `pair-exists`, `revocation-dir`, `revocation-exists`
+
+## recovery-pair
+
+**A file of a recovery pair is damaged, or belongs to another pair.**
+
+- **What is unchanged:** The files of the pair are not changed.
+- **What to do:** Take the right file, or another copy of it. Keep every copy that you have.
+- **Reason names:** `pair-file`, `pair-other`, `pair-public`
+
+## revocation-file
+
+**A revocation file is not the one that is needed, or cannot be read.**
+
+- **What is unchanged:** This stop revoked no key.
+- **What to do:** Take the file that was made at the birth of this key, for the reason that you chose. If you were checking a copy, keep the original and make the copy again.
+- **Reason names:** `revocation-file`, `revocation-other-key`, `revocation-reason`, `revocation-not-of-birth`
+
+## revoke-finds-nothing
+
+**ritueel found nothing on that card that it can revoke.**
+
+- **What is unchanged:** Nothing is revoked.
+- **What to do:** If the card is lost or stolen, do not stop here. Check the name or serial number of the card, read the message, and see what `ritueel status` says.
+- **Reason names:** `nothing-to-revoke`
+
+## export-file
+
+**The exported key file cannot be used.**
+
+- **What is unchanged:** Your own OpenPGP program and your key are as they were. Keep the key there.
+- **What to do:** Export the secret key of the one right key again. Save it outside the bundle and outside its repository.
+- **Reason names:** `import-refused`, `import-key-differs`, `import-in-bundle`, `primary-no-secret`
+
+## old-key-needs-change
+
+**Something on your existing key stops ritueel from signing it.**
+
+- **What is unchanged:** Your key is as it was. Keep it in your own OpenPGP program.
+- **What to do:** Change what the message names in your own OpenPGP program, export the key again and make the plan again. If the message says that the key may be revoked, check that first.
+- **Reason names:** `adoption-limit`, `adoption-refused`, `extension-refused`, `no-live-user-id`, `revocation-unread`, `template-ambiguous`, `uncounted-newer`, `user-id-existing`, `user-id-local`
+
+## written-file
+
+**Something that is written in your bundle does not fit.**
+
+- **What is unchanged:** Nothing is signed for it.
+- **What to do:** The message names the file and the line or the value. Correct it and make the plan again.
+- **Reason names:** `binding-refused`, `birth-not-due`, `expiry-bound`, `test-mark-changed`, `test-mark-user-id`, `user-id-not-live`, `user-id-text`
+
+## key-ended
+
+**A key has ended, ends soon, is revoked, or is not in your public key.**
+
+- **What is unchanged:** An old encryption key still reads what was sent to it. Do not delete it or reset its card.
+- **What to do:** Read the message. It says whether a new key is needed and what to write for one. Keep the old card.
+- **Reason names:** `key-ending`, `key-expired`, `key-not-in-certificate`, `key-revoked`
+
+## half-made-key
+
+**An earlier run stopped while it made a key, and a half made key may be left.**
+
+- **What is unchanged:** The keys that you used before are not touched. ritueel does not go on with the half made key.
+- **What to do:** Read the message. It names the card or the label, and what to write in the root file. Do not reset a card that holds a key you use.
+- **Reason names:** `birth-stopped`
+
+## plan-out-of-date
+
+**The plan no longer fits: something changed, or too much time passed.**
+
+- **What is unchanged:** This stop made no signature. Your keys are as they were.
+- **What to do:** Make the plan again and read it. If ritueel says that a plan is open, end that one first, as the message says.
+- **Reason names:** `bundle-changed`, `expiry-passed`, `export-changed`, `plan-differs`, `plan-stale`, `plan-too-old`, `plan-used`, `wanted-changed`
+
+## other-version
+
+**A file or a plan is from another version of ritueel.**
+
+- **What is unchanged:** The file is not changed, and your keys are as they were.
+- **What to do:** Use the copy of ritueel that made it, or a newer one. Do not edit the file.
+- **Reason names:** `pair-version`, `plan-version`, `record-version-unknown`, `version-unsupported`
+
+## clock-wrong
+
+**The clock of this computer does not fit the plan or the key.**
+
+- **What is unchanged:** This stop made no signature.
+- **What to do:** Set the date and time right. Then make the plan again.
+- **Reason names:** `clock-behind`, `time-before-key`
+
+## plan-open
+
+**An earlier plan stopped and is still open.**
+
+- **What is unchanged:** The plans that are done stay done. What the open plan made may still be in the bundle and the key folder.
+- **What to do:** End the open plan first: `ritueel close`, with the name that the message gives. Then make a new plan. If it cannot be ended, keep everything as it is and ask the project for help, with no secret in your question.
+- **Reason names:** `attempt-open`, `unfinished-ceremony`
+
+## plan-stopped
+
+**A plan stopped in the middle.**
+
+- **What is unchanged:** The plans that are done stay done, and nothing is published. What this plan made so far stays where it is.
+- **What to do:** Read the message. It says what is there now and how to end the plan. Do not delete files unless it says that you may.
+
+## bundle-damaged
+
+**A file of your bundle is missing, changed, or does not fit the others.**
+
+- **What is unchanged:** This stop does not touch the keys on your cards. Whether a file is lost shows when you compare with another copy.
+- **What to do:** Do not edit or delete anything in the bundle. Run `ritueel check history`, and compare with an earlier commit or another copy.
+- **Reason names:** `anchor-unknown`, `attempt-damaged`, `backup-missing`, `backup-wrong`, `chain-broken`, `closing-name-taken`, `file-digest`, `file-missing`, `file-unlisted`, `files-stand`, `fork`, `history`, `key-state`, `personal-set-continuity`, `personal-set-invalid`, `record-invalid`, `record-not-canonical`, `record-off-chain`, `root-returns`, `sealed-secret-missing`, `sealed-secret-wrong`, `sealed-unlisted`, `set-stands`, `transcript-digest`, `trust-sequence`, `trust-set`, `trust-set-unlisted`, `unexpected-name`
+
+## not-your-bundle
+
+**The bundle does not end with the record that you noted.**
+
+- **What is unchanged:** Nothing is changed.
+- **What to do:** Check what you typed, and take the newest copy of the bundle. If both are right, do not trust this bundle until you know why.
+- **Reason names:** `last-digest`
+
+## check-incomplete
+
+**A part of the check of your copy did not run.**
+
+- **What is unchanged:** Your key and your copy are as they were.
+- **What to do:** Read the lines of the check, and do what they ask. Keep the original key until a copy passes.
+- **Reason names:** `not-run`
+
+## nothing-to-do
+
+**There is nothing here for this step to do.**
+
+- **What is unchanged:** Nothing is changed.
+- **What to do:** Check the name and the bundle that you gave. The message says what ritueel found.
+- **Reason names:** `already-resolved`, `no-adoption`, `no-attempt`
+
+## not-built
+
+**ritueel cannot do this for this bundle or this key.**
+
+- **What is unchanged:** Nothing is changed.
+- **What to do:** Read the message. If a key or a card is lost or stolen, this stop does not protect you: end that key another way, with your own tools and the revocation files that you keep.
+- **Reason names:** `adopted-key`, `ceremony-kind`, `no-born-key`, `not-personal`, `record-not-judged`, `renewal-refused`
+
+## limit-reached
+
+**Your bundle or your key is larger than ritueel can take.**
+
+- **What is unchanged:** Your keys and your bundle are as they were.
+- **What to do:** Do not delete or shorten anything in the bundle. Tell the project which message you got.
+- **Reason names:** `backup-too-large`, `card-loads-full`, `encryption-keys-full`, `history-too-long`, `renewal-too-large`
+
+## file-refused
+
+**A request, an answer or a list of root keys did not pass a check.**
+
+- **What is unchanged:** Nothing is signed from it, and a computer that checks a list keeps the list that it has.
+- **What to do:** Do not use it. The message says which check failed. Get a new one from whoever made it. If it fails again, find out who can change it on its way to you.
+- **Reason names:** `algorithm-unsupported`, `ca-bundle-mismatch`, `expired`, `insufficient-signers`, `issuer`, `key-mismatch`, `malformed`, `policy`, `possession-invalid`, `profile`, `proof-invalid`, `removal-invalid`, `request-mismatch`, `request-refused`, `rollback`, `sequence-conflict`, `signature-invalid`, `store-not-allowed`, `unknown-primary`, `unknown-signer`, `validity`
