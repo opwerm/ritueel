@@ -273,6 +273,9 @@ func judgeCompanyRevoke(ctx context.Context, in CompanyRevokeIn, at time.Time) (
 	if past.made == nil {
 		return nil, refused(ReasonNoBornKey, "the root of this company is not made: the bundle holds no root key to revoke")
 	}
+	if past.made.CertificateOnly {
+		return nil, refused(ReasonCeremonyKind, "this is a certificate root without a GPG release key, and revoke of a key of such a root is not built yet; nothing was written")
+	}
 	p := &companyRevocation{past: past, last: insp.State.End, test: past.made.Test}
 	newest, err := newestCompanySet(view, past.made, insp.State)
 	if err != nil {

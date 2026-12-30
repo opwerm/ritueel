@@ -121,7 +121,7 @@ The first form, as built:
 | 0 | Done. |
 | 1 | A failure. The line says what is written. |
 | 2 | A usage error, also a standard input that is not a terminal. |
-| 3 | A refusal, with nothing written: `history`, `attempt-open`, `no-born-key`, `key-revoked`, `last-root`, `root-absent`, `revocation-invalid`, `revocation-mismatch`, `clock-behind`, `set-stands`, `bundle-changed`, `bundle-in-use`, or a card that is not the right one (`card-unknown`). |
+| 3 | A refusal, with nothing written: `history`, `attempt-open`, `no-born-key`, `ceremony-kind` (a [certificate root](/reference/ceremony-record/#a-certificate-root), whose keys `revoke` does not take yet), `key-revoked`, `last-root`, `root-absent`, `revocation-invalid`, `revocation-mismatch`, `clock-behind`, `set-stands`, `bundle-changed`, `bundle-in-use`, or a card that is not the right one (`card-unknown`). |
 | 4 | The card or its PIN refused. Nothing is written. |
 | 5 | Not confirmed. Nothing is written. |
 

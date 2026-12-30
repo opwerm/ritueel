@@ -99,6 +99,9 @@ func TestCeACertificateRootIsBornAndRenewed(t *testing.T) {
 					t.Errorf("the run says %q:\n%s", word, w.console.String())
 				}
 			}
+			if why := w.refusedWithNoTrace(cvIn{label: "A", revocation: []byte("x")}, ceremony.ReasonCeremonyKind); !strings.Contains(why, "not built yet") || w.opens != nil {
+				t.Errorf("revoke says %q and opened %q", why, w.opens)
+			}
 			w.noSecretAnywhere(nil)
 			w.wipedAll()
 			if st := ceState(t, w, aoClock); !st.CertificateOnly || len(st.Keys) != 2 || st.Keys[0].Fingerprint != "" || !st.Keys[0].PrimaryEnd.IsZero() || st.FirstWhat != "the root list" {

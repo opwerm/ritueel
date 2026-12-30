@@ -65,7 +65,8 @@ func (ck *checker) companyRevokeDiffers(n *companyRevoke) (string, error) {
 	if !ok {
 		return "it is not on the chain of records, so what it revokes cannot be known", nil
 	}
-	set, _ := trustSetOf(k.TrustSet + "/" + companySetFiles[0])
+	// revoke takes no key of a certificate root yet, so a set has the four files of a company with a GPG release key
+	set, _ := trustSetOf(k.TrustSet + "/" + companySetFiles(false)[0])
 	if w := ck.listed[set]; w == nil || w.conflict || w.closes != "" || w.prev != n.prev {
 		return "another record lists a file of its trust set", nil
 	}
@@ -73,11 +74,11 @@ func (ck *checker) companyRevokeDiffers(n *companyRevoke) (string, error) {
 	if base == "" || k.BaseSet != "trust/"+base {
 		return "base_set is not the trust set before its own in the chain of records", nil
 	}
-	before, ok1, err := ck.companySetBytes(base)
+	before, ok1, err := ck.companySetBytes(base, false)
 	if err != nil {
 		return "", err
 	}
-	after, ok2, err := ck.companySetBytes(set)
+	after, ok2, err := ck.companySetBytes(set, false)
 	if err != nil {
 		return "", err
 	}
