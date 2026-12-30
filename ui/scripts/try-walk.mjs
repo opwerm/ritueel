@@ -206,10 +206,22 @@ try {
   await press('Do the touches of this step');
   await see('day-a can now sign, log in and open mail.');
   await shot('30-day-done');
-  await see('Publish your new keys.');
-  await shot('31-before-publish');
-  await press('Stop here');
+  await see('Publish your new keys?');
+  await shot('31-publish');
+  await press('Stop for now');
   await see('You are in part 4 of 5: Publish.');
+  await type('#passphrase', PHRASE);
+  await press('Continue');
+  await see('Publish your new keys?');
+  await click('main input[name=yes]');
+  await press('Publish');
+  await see('Your keys are published.');
+  await shot('32-published');
+  await press('Go on');
+  await see('Put the root cards away.');
+  await press('Finish');
+  await see('Five things are left.');
+  await shot('33-after');
 
   const jump = (id) =>
     evalJs(`(() => { const s = document.querySelector('.bar select'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, ${JSON.stringify(id)}); s.dispatchEvent(new Event('change', { bubbles: true })); })()`);

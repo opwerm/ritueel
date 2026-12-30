@@ -4,6 +4,7 @@
 // What to have ready, who must act and what is not built come from the lists of the program, where they have the goal. The
 // lists know one owner with one key. A card with keys of several owners has its words here.
 import type { ChangesPreview, ChangesRun, ChangesWant } from '../../engine/changes';
+import type { Sends } from '../../engine/publish';
 import type { Ask, Place, Step, Thing, Way } from '../../engine/types';
 import { goalOf, planOf, type Answers, type Names } from '../../lists/catalogue';
 import { list, WAY_WORDS } from '../../lib/words';
@@ -33,6 +34,7 @@ import {
   type MadeKey,
 } from './changesKeys';
 import { mainTouches } from './first';
+import { publishStep } from './publishState';
 
 const NOT_PLAYED = 'This goal is described here, but it cannot be played yet.';
 
@@ -137,9 +139,11 @@ const touch = ({ run, title, needs, touches, cards, card, only, key, about, ends
   done,
 });
 
-const publish = (title = 'Publish what changed'): MadeStep => ({ step: { kind: 'publish', part: 0, title, needs: 'your yes. This cannot be taken back' } });
+/** The step "Publish" of a key: the id of the key is the address of its page. */
+const publish = (key: MadeKey, sends: Omit<Sends, 'id'>): MadeStep => publishStep({ id: `${key.owner}/${key.way === 'gpg' ? 'main' : `${key.way}-main`}`, ...sends });
 const newFiles = (title = 'Save the new files that can end a key'): MadeStep => ({ step: { kind: 'files', part: 0, title, needs: 'your two places for files', isNew: true } });
-const putAway: MadeStep = { step: { kind: 'put-away', part: 0, title: 'Put the root cards away', needs: 'two different places' } };
+/** The page of the area "root", for any two root cards. */
+const putAway = (cards: string[]): MadeStep => ({ step: { kind: 'root-away', part: 0, title: 'Put the root cards away', needs: 'two different places', cards } });
 /** The page of the area "root" for a root that exists: `signer` is the root key that stays, and gives the drawing its colour. */
 const certificate = (name: string, signer: string): MadeStep => ({
   step: { kind: 'root-certificate', part: 0, title: 'Take your new root certificate', needs: 'a place for a file', colour: colourOf(signer), both: true, newOf: name },
@@ -241,7 +245,7 @@ export function newDaySteps(world: World, part: number): MadeStep[] {
   const key = keysOf(world).find((k) => k.owner === 'me' && k.way === 'gpg');
   const [name = ''] = freeNames(world, 'day', 1);
   if (!key) return [];
-  const steps = [...dayCard(name, { name: key.main[0] ?? '', place: key.place }), publish(`Publish the keys of ${name}`)];
+  const steps = [...dayCard(name, { name: key.main[0] ?? '', place: key.place }), publish(key, { which: 'new-day', main: key.main[0] ?? '', names: [name] })];
   const made = steps[1];
   if (made) made.done = (w) => addDay(w, key, name);
   return steps.map((s) => place(s, part));
@@ -322,6 +326,13 @@ function lostRootCard(world: World, name: string): Draft | undefined {
     }),
   ];
 
+  /** What others see of one key: the end of the lost main key, the new standby, and the day-to-day keys that are signed again. */
+  const publishLost = (h: Held): MadeStep => {
+    const daily = daysOf(h);
+    const lost = { card: name, standby: fresh, took: h.first, ended: daily.map((d) => d.old), days: daily.map((d) => d.fresh), owner: many ? h.key.who : undefined };
+    return publish(h.key, { which: 'lost-card', main: mate, names: [mate], lost });
+  };
+
   const parts: Part[] = [
     {
       title: `End the keys of ${name}`,
@@ -346,10 +357,8 @@ function lostRootCard(world: World, name: string): Draft | undefined {
     if (key.way === 'root') {
       parts.push({ title: 'Save', does: 'ritueel saves the new files that can end a key.', steps: [newFiles()] });
       parts.push({ title: 'Root certificate', does: `Take the new file. It holds ${mate} and ${fresh}, and no longer ${name}. Every machine needs it.`, steps: [certificate(key.title, mate)] });
-    } else parts.push({ title: 'Save and publish', does: `ritueel saves the new files that can end a key. It publishes what changed${of(key)}.`, steps: [newFiles(), publish()] });
-    // After a root nothing is published, so the goal ends with the page of the area "root".
-    const { part, title, needs } = putAway.step;
-    parts.push({ title: 'Put away', does: 'Both root cards, in two different places.', steps: [key.way === 'root' ? { step: { kind: 'root-away', part, title, needs, cards: [mate, fresh] } } : putAway] });
+    } else parts.push({ title: 'Save and publish', does: `ritueel saves the new files that can end a key. It publishes what changed${of(key)}.`, steps: [newFiles(), publishLost(only)] });
+    parts.push({ title: 'Put away', does: 'Both root cards, in two different places.', steps: [putAway([mate, fresh])] });
   } else {
     // More than one valid key: after the new card, one part for each key says what happens and who must act.
     parts.push({ title: 'New root card', does: newRoot, steps: makeRoot });
@@ -362,9 +371,9 @@ function lostRootCard(world: World, name: string): Draft | undefined {
           : first
             ? `${mate} holds the published main key now. ${daysOf(h).length ? `${dayLine(h)} ` : ''}${key.way === 'software' && key.signs.length ? 'It signs for the signing keys again. ' : ''}ritueel publishes what changed. Everybody who ${key.way === 'software' ? 'checks the releases' : 'trusts the key'} gets the public key of ${mate}.`
             : `The standby was on ${name}. The published main key stays on ${mate}. ritueel publishes what changed. Nobody else must do anything.`;
-      parts.push({ title: partName(h, many), does, steps: key.way === 'root' ? [certificate(key.title, mate)] : [...takeover(h), publish()] });
+      parts.push({ title: partName(h, many), does, steps: key.way === 'root' ? [certificate(key.title, mate)] : [...takeover(h), publishLost(h)] });
     }
-    parts.push({ title: 'Put away', does: 'Both root cards, in two different places.', steps: [putAway] });
+    parts.push({ title: 'Put away', does: 'Both root cards, in two different places.', steps: [putAway([mate, fresh])] });
   }
 
   const single = !many && stays.length === 1 && ends.length === 1 ? only : undefined;
@@ -448,7 +457,7 @@ function addCard(world: World, key: MadeKey): Draft {
         does: soft ? `Make ${name} ready and make its keys. About 5 touches.` : `Make ${name} ready and make its keys. You need a new card and ${signer}. About 9 touches.`,
         steps: dayCard(name, { name: signer, place: key.place }),
       },
-      { title: 'Publish', does: 'Publish the keys of the new card. This cannot be taken back.', steps: [publish(`Publish the keys of ${name}`)] },
+      { title: 'Publish', does: 'Publish the keys of the new card. This cannot be taken back.', steps: [publish(key, { which: 'new-day', main: signer, names: [name] })] },
       ...(soft ? [] : [back(world, signer)]),
     ],
     ready: lists?.ready ?? `a new card${soft ? '' : `, ${signer} and its PIN`}.`,
@@ -582,13 +591,13 @@ function replace(world: World, facts: MadeKey, want: Extract<ChangesWant, { goal
   parts.push(
     isRoot
       ? { title: 'Root certificate', does: 'Take your new root certificate. Every machine that trusts your old root needs it before the old root ends.' }
-      : { title: 'Publish', does: 'Publish your new main key. This cannot be taken back. Then take your new public key.', steps: steps(() => [publish('Publish your new main key'), { step: { kind: 'public-key', part: 0, title: 'Take your new public key', needs: 'nothing' } }]) },
+      : { title: 'Publish', does: 'Publish your new main key. This cannot be taken back. Then take your new public key.', steps: steps(() => [publish(facts, { which: 'new-main', main: a, names: [...names, ...days], oldSigns: true })]) },
   );
   if (!soft) {
     parts.push({
       title: 'Put away',
       does: `The new root cards go to two different places.${oldSoft ? '' : ` ${old} goes back to its place: you need it once more, on the day that you end the old key.`}`,
-      steps: steps(() => [putAway]),
+      steps: steps(() => [putAway(names)]),
     });
   } else if (!oldSoft) {
     const part = back(world, old);
@@ -664,7 +673,8 @@ function replace(world: World, facts: MadeKey, want: Extract<ChangesWant, { goal
       const at = keysOf(w).find((k) => sameKey(k, facts));
       if (!at) return;
       setKey(w, at, { place: to, main: names, days, old: { place: from, main: olds, days: at.days } });
-      note(w, `New ${word} made and published: ${list(names)}. ${old} signed for it.`);
+      // What was sent to the key servers has its own line.
+      note(w, `New ${word} made: ${list(names)}. ${old} signed for it.`);
     },
   };
 }

@@ -21,7 +21,7 @@ beforeAll(async () => {
     const me = person();
     void me.engine.act({ do: 'start', want });
     // Too many cards, a late touch, the wrong card, an unplugged card, a stop.
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 40 && me.engine.view().goal; i++) {
       const { kind } = me.goal().steps[me.goal().at] ?? {};
       if (kind === 'old-key') {
         void me.engine.act({ do: 'old-key-from', from: 'file' });
@@ -82,7 +82,7 @@ describe('the walk', () => {
   it('meets every kind of step that has a page, and every phase', () => {
     const goals = views.flatMap((v) => (v.goal?.open ? [v.goal] : []));
     const kinds = new Set(goals.map((g) => g.steps[g.at]?.kind));
-    for (const kind of ['old-key', 'who', 'passphrase', 'new-card', 'yes', 'touch', 'files'] as const) expect(kinds, kind).toContain(kind);
+    for (const kind of ['old-key', 'who', 'passphrase', 'new-card', 'yes', 'touch', 'files', 'publish', 'root-away'] as const) expect(kinds, kind).toContain(kind);
     const phases = new Set(goals.map((g) => g.now.phase));
     for (const phase of ['form', 'plug', 'pin', 'touch', 'cards', 'ready', 'run', 'missed', 'done'] as const) expect(phases, phase).toContain(phase);
     expect(views.length).toBeGreaterThan(150);

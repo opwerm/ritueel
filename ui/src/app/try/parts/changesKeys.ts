@@ -8,6 +8,7 @@ import type { FirstLeft } from '../../engine/first';
 import type { KeyGroup, KeyTile, Owner, Place, Thing, View, Way } from '../../engine/types';
 import { list, WAY_WORDS } from '../../lib/words';
 import { colourOf, freeNames, LONG, OLD_KEY, pinOf, RENEW_BY, SHORT, TODAY, type MadeCard, type SignKey, type World } from '../world';
+import { isOut } from './publishState';
 
 /** The key that a new one took the place of. It is valid until the person ends it. */
 export interface MadeOld {
@@ -182,7 +183,7 @@ const KNOWN: Record<string, string> = {
   'root-b': 'D03A 8F17 6C2E 59B4 A1D0 3E7C 94F2 08B6 C5A1 7D3E',
   'root-c': '58E1 C09B 3D74 F6A2 1B8D 40E9 A7C5 6F12 D83B 9E60',
 };
-function fingerprint(name: string): string {
+export function fingerprint(name: string): string {
   const known = KNOWN[name];
   if (known) return known;
   let h = [...name].reduce((sum, letter) => (sum * 131 + letter.charCodeAt(0)) >>> 0, 0);
@@ -326,12 +327,14 @@ function groupOf(world: World, key: MadeKey): KeyGroup {
     return { id: facts.id.slice(key.owner.length + 1), title: title ?? facts.names[0] ?? '', named: title === undefined, text: tileText(world, key, facts), things: facts.things };
   });
   const until = `valid until ${LONG}`;
+  // A person can go on in a plan without sending anything.
+  const out = isOut(world, idOf(key, tileOf(key, 'main')));
   const about: Record<Way, string> = {
     gpg: `Your main key is ${until}, your day-to-day keys until ${SHORT}. Renew them every year, in about 10 minutes.`,
     root: `“${key.title}” is ${until}. Renew the certificates of your services every year: it takes about 10 minutes, and extends your root.`,
-    software: `“${key.title}” is published. Its main key is ${until}, its signing keys until ${SHORT}. Renew them every year, in about 10 minutes.`,
+    software: `“${key.title}” is ${out ? '' : 'not '}published${out ? '' : ' yet'}. Its main key is ${until}, its signing keys until ${SHORT}. Renew them every year, in about 10 minutes.`,
   };
-  return { way: key.way, name: key.title, state: key.way === 'root' ? '' : 'Published.', about: about[key.way], tiles };
+  return { way: key.way, name: key.title, state: key.way === 'root' ? '' : out ? 'Published.' : 'Not published yet.', about: about[key.way], tiles };
 }
 
 const NUMBER = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'];

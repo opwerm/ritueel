@@ -15,11 +15,11 @@ afterEach(() => vi.useRealTimers());
 const start = (want = WANT) => void me.engine.act({ do: 'start', want });
 
 describe('the first own GPG key on two root cards and one day-to-day card', () => {
-  it('goes through its steps in the order of the lists, up to the page before Publish', () => {
+  it('goes through its steps in the order of the lists, to the end', () => {
     start();
     const titles: (string | undefined)[] = [];
     do titles.push(me.title());
-    while (doStep(me, wait));
+    while (doStep(me, wait) && me.engine.view().goal);
     expect(titles).toEqual([
       'Open your old key',
       'Choose one passphrase',
@@ -31,11 +31,16 @@ describe('the first own GPG key on two root cards and one day-to-day card', () =
       'Make day-a ready',
       'Make the keys of day-a',
       'Publish your new keys',
+      'Put the root cards away',
     ]);
-    expect(me.goal().steps.map((s) => s.kind).slice(-3)).toEqual(['publish', 'public-key', 'put-away']);
+    const { just, left, owners } = me.engine.view();
+    expect(just).toEqual({ made: 'gpg' });
+    expect(owners).toHaveLength(1);
+    // The cards are away and the keys are sent. What is left has a day of its own.
+    expect(left.map((l) => l.kind)).toEqual(['calendar', 'publish', 'old-key-day']);
   });
 
-  it('does not pass a step that asks something or has no page yet', () => {
+  it('does not pass a step that asks something', () => {
     start();
     for (let i = 0; i < 3; i++) void me.engine.act({ do: 'next' });
     expect(me.title()).toBe('Open your old key');

@@ -7,7 +7,7 @@ import { goalOf, planOf, type ListPlan, type Names } from '../../lists/catalogue
 import type { Machine, TryPart } from '../part';
 import { freeNames, learn, OLD_KEY, type MadeGoal, type MadeStep, type SignKey, type World } from '../world';
 import { pairOf } from './changesKeys';
-import { awayRow, FILE_RISK, goal as gpgGoal, mainRow, PUT_STICKS_AWAY, stepsOf, withYes } from './first';
+import { awayRow, FILE_RISK, goal as gpgGoal, mainRow, PUT_STICKS_AWAY, stepsOf, withNames, withYes } from './first';
 import { mainAccount, signAccount, signStep, thingAt, useOf, type SoftMain } from './soft';
 
 interface Project {
@@ -137,20 +137,21 @@ function goal(world: World, want: Want): MadeGoal {
     if (from.kind === 'adopt-root-card' && spare) return [];
     return from.group === 'signing' || from.kind === 'use-signing-key' ? signStep(from.kind, signing, nth) : stepsOf(from, nth, soft);
   });
+  const main = soft ? [soft.name] : roots;
   return {
     id: 'first-software',
     title: 'A GPG key for my software',
     way: 'software',
     place: want.place,
     parts: ['Prepare', soft ? 'Main key' : 'Root cards', 'Signing key', 'Publish and use', 'Put away'],
-    steps: withYes(soft ? [...steps, PUT_STICKS_AWAY] : steps),
+    steps: withYes(withNames(soft ? [...steps, PUT_STICKS_AWAY] : steps, roots, { id: 'me/software-main', names: [...main, key.name] })),
     at: 0,
     open: true,
     now: { phase: 'form' },
     finish: (w) => {
-      const main = soft ? [soft.name] : roots;
       w.areas.places.software = { ...(w.areas.places.project ?? EXAMPLE), place: want.place, main, sign: [key] };
       w.soft.push(...(soft ? main : []), ...(key.place === 'cards' ? [] : [key.name]));
+      w.just = { made: 'software' };
       // New keys have new dates.
       w.calendar = false;
     },
@@ -194,6 +195,7 @@ const have =
       made.finish(m.world);
     }
     m.world.calendar = true;
+    m.world.just = undefined;
   };
 
 /* ---- the part ---- */

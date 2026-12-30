@@ -33,10 +33,11 @@ describe('a lost day-to-day card', () => {
     expect(me.engine.view().cards.find((c) => c.name === 'day-a')?.plugged).toBe(false);
   });
 
-  it('makes a new card at once when the person wants it, up to the page before Publish', async () => {
+  it('makes a new card at once when the person wants it, and publishes its keys', async () => {
     const me = at('made');
     await begin(me, { goal: 'lost-card', card: cardId(me, 'day-a') });
-    expect(goThrough(me, wait)).toEqual(['End the keys of day-a', 'Make a new day-to-day card', 'Make day-b ready', 'Make the keys of day-b', 'Publish the keys of day-b']);
+    expect(goThrough(me, wait)).toEqual(['End the keys of day-a', 'Make a new day-to-day card', 'Make day-b ready', 'Make the keys of day-b', 'Publish the keys of day-b', 'Put root-a back in its place']);
+    expect(me.engine.view().goal).toBeUndefined();
     expect(key(me.engine.view(), 'me/day-b')).toBeDefined();
   });
 
@@ -84,7 +85,9 @@ describe('a lost root card', () => {
       'Make the keys of root-c',
       'Save the new files that can end a key',
       'Publish what changed',
+      'Put the root cards away',
     ]);
+    expect(me.engine.view().goal).toBeUndefined();
     expect(me.engine.view().cards.find((c) => c.name === 'root-a')?.lost).toBe(true);
   });
 
@@ -127,10 +130,11 @@ describe('a lost root card', () => {
 });
 
 describe('one more day-to-day card', () => {
-  it('has the yes before the first step that signs, and stays before Publish', async () => {
+  it('has the yes before the first step that signs, is published, and ends with the root card in its place', async () => {
     const me = at('made');
     await begin(me, { goal: 'add-card', key: 'me/main' });
-    expect(goThrough(me, wait)).toEqual(['Make day-b ready', 'Say yes to this plan', 'Make the keys of day-b', 'Publish the keys of day-b']);
+    expect(goThrough(me, wait)).toEqual(['Make day-b ready', 'Say yes to this plan', 'Make the keys of day-b', 'Publish the keys of day-b', 'Put root-a back in its place']);
+    expect(me.engine.view().goal).toBeUndefined();
   });
 });
 
@@ -139,7 +143,7 @@ describe('a new main key', () => {
     cards: ['Make root-c ready', 'Make root-d ready', 'Say yes to this plan', 'Make the two new main keys', 'Save the new files that can end a key'],
     file: ['Say yes to this plan', 'Make the new main key', 'Save your new main key in two places'],
   };
-  it.each(['cards', 'file'] as const)('from cards to %s goes up to the page before Publish', async (place) => {
+  it.each(['cards', 'file'] as const)('from cards to %s goes through to its end', async (place) => {
     const me = at('made');
     const plan = await begin(me, { goal: 'replace', key: 'me/main', place });
     expect(plan.canStart).toBe(true);
@@ -147,7 +151,8 @@ describe('a new main key', () => {
     const titles = goThrough(me, wait);
     expect(titles.slice(0, FIRST[place].length)).toEqual(FIRST[place]);
     expect(titles).toContain(`The old main key signs for the new one`);
-    expect(titles.at(-1)).toBe('Publish your new main key');
+    expect(titles.slice(-2)).toEqual(['Publish your new main key', place === 'cards' ? 'Put the root cards away' : 'Put root-a back in its place']);
+    expect(me.engine.view().goal).toBeUndefined();
   });
 
   it('in the cloud, for a root and for software is a plan to read', async () => {

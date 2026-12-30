@@ -23,7 +23,7 @@ async function walk() {
     const me = person();
     previews.push({ want, preview: await me.engine.preview(want) });
     void me.engine.act({ do: 'start', want });
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 40 && me.engine.view().goal; i++) {
       // The other account, and a stop in the middle of what ritueel does by itself.
       void me.engine.act({ do: 'account-other' });
       if (me.goal().now.phase === 'work') {
@@ -92,7 +92,14 @@ describe('the words', () => {
     expect(html).not.toMatch(/copy/i);
   });
 
-  it('the goal ends at Publish, and says that the page is not there yet', () => {
-    expect(words(SOFTWARE, 'Publish your new keys')).toContain('This page is not part of the app yet.');
+  it('the last step puts the things away, and then the software key is made', () => {
+    expect(words(SOFTWARE, 'Publish your new keys')).not.toContain('This page is not part of the app yet.');
+    expect(words({ ...SOFTWARE, place: 'file' }, 'Put the USB sticks away')).toContain('USB stick');
+    doPlaceStep(me, wait);
+    expect(now()).toContain('Two things are left.');
+    void me.engine.act({ do: 'save-calendar' });
+    void me.engine.act({ do: 'publish-open', id: 'me/software-main' });
+    void me.engine.act({ do: 'publish-look', id: 'me/software-main', at: 'keys.openpgp.org' });
+    expect(now()).toContain('Your software key is made.');
   });
 });

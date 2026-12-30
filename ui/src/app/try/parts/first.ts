@@ -2,10 +2,12 @@
 //
 // Which cards there are, which step comes when, which cards a step needs, what to have ready and what is not built come from
 // the lists of the program. The touches and the minutes are not in the lists: they are made up here.
+import type { Sends } from '../../engine/publish';
 import type { Place, Preview, Want } from '../../engine/types';
 import { goalOf, planOf, type ListPlan, type ListStep, type Names } from '../../lists/catalogue';
 import type { Machine, TryPart } from '../part';
 import { colourOf, freeNames, learn, OLD_KEY, RENEW_BY, type MadeGoal, type MadeStep, type World } from '../world';
+import { publishStep } from './publishState';
 import { signStep, softMainSteps, thingAt, type SoftMain } from './soft';
 
 export const PASSPHRASE_SHORTEST = 12;
@@ -146,7 +148,7 @@ export const NOT_IN_THE_APP: ReadonlySet<string> = new Set(['rehearse', 'export-
 /** Steps of the lists that are one step in the app with the step before them. */
 export const JOINED: ReadonlySet<string> = new Set(['make-encryption-key', 'load-encryption-key']);
 
-/** `soft` is the main key of the goal when it lives in no card. */
+/** `soft` is the main key of the goal when it lives in no card. What is sent and which cards are put away: the goal says it (withNames). */
 export function stepsOf(from: ListStep, nth: () => number, soft?: SoftMain): MadeStep[] {
   const needed = from.cards.filter((c) => c.presence === 'in').map((c) => c.name);
   const [a = '', b = ''] = needed;
@@ -198,19 +200,24 @@ export function stepsOf(from: ListStep, nth: () => number, soft?: SoftMain): Mad
       ];
     }
     case 'publish':
-      return [
-        { step: { kind: 'publish', part: 3, title: 'Publish your new keys', needs: 'your yes. This cannot be taken back' } },
-        { step: { kind: 'public-key', part: 3, title: 'Take your public key', needs: 'nothing' } },
-      ];
+      return [publishStep({ id: '', which: 'first', main: '', names: [] }, 3)];
     case 'store-cards':
-      return [{ step: { kind: 'put-away', part: 4, title: 'Put the root cards away', needs: 'two different places' } }];
+      return [{ step: { kind: 'root-away', part: 4, title: 'Put the root cards away', needs: 'two different places', cards: [] } }];
     default:
       return soft ? softMainSteps(from, soft) : [];
   }
 }
 
+/** The lists do not say which public keys are sent, and which cards are put away at the end. */
+export const withNames = (steps: MadeStep[], roots: string[], sends: Omit<Sends, 'which' | 'main'>): MadeStep[] =>
+  steps.map((made) => {
+    const { step } = made;
+    if (step.kind === 'publish') return { ...made, step: { ...step, ...sends, main: sends.names[0] ?? '' } };
+    return step.kind === 'root-away' ? { ...made, step: { ...step, cards: roots } } : made;
+  });
+
 /** Without a root card the two USB sticks are what goes to two places. The lists have no step for that. */
-export const PUT_STICKS_AWAY: MadeStep = { step: { kind: 'put-away', part: 4, title: 'Put the USB sticks away', needs: 'two different places' } };
+export const PUT_STICKS_AWAY: MadeStep = { step: { kind: 'root-away', part: 4, title: 'Put the USB sticks away', needs: 'two different places', cards: [] } };
 
 const SIGNS: ReadonlySet<string> = new Set(['touch', 'make-key', 'publish']);
 /** One typed yes for a plan that signs, right before the first step that makes a key or signs. */
@@ -226,7 +233,7 @@ function withCloudSign(steps: MadeStep[], main: string | SoftMain, name: string)
   const none = () => 0;
   const later = steps.map(({ step, ...more }) => ({ ...more, step: step.part < 3 ? step : { ...step, part: step.part + 1 } }));
   const publish = later.findIndex((s) => s.step.kind === 'publish');
-  const away = later.findIndex((s) => s.step.kind === 'put-away');
+  const away = later.findIndex((s) => s.step.kind === 'root-away');
   return [
     ...later.slice(0, publish),
     ...['check-cloud-account', 'make-signing-key', 'bind-signing-key'].flatMap((kind) => signStep(kind, signing, none)),
@@ -248,13 +255,17 @@ export function goal(world: World, want: Want): MadeGoal {
     ...(soft ? [PUT_STICKS_AWAY] : []),
   ];
   for (const made of steps) if (made.step.kind === 'touch' && made.step.run === 'main-keys') made.oldKey = want.old;
+  // An old key that becomes the main key in a file signs for nothing: it is the key.
+  const adopted = want.old && want.place === 'file';
+  const sent = [...(soft ? [soft.name] : roots), ...days, ...(want.cloudSign ? [sign] : [])];
+  const named = withNames(steps, roots, { id: 'me/main', names: sent, oldSigns: want.old && !adopted, adopted });
   return {
     id: 'first-gpg',
     title: 'Make my GPG key',
     way: 'gpg',
     place: want.place,
     parts: ['Prepare', soft ? 'Main key' : 'Root cards', days.length > 1 ? 'Day-to-day cards' : 'Day-to-day card', ...(want.cloudSign ? ['Signing key'] : []), 'Publish', 'Put away'],
-    steps: withYes(want.cloudSign ? withCloudSign(steps, soft ?? roots[0] ?? '', sign) : steps),
+    steps: withYes(want.cloudSign ? withCloudSign(named, soft ?? roots[0] ?? '', sign) : named),
     at: 0,
     open: true,
     now: { phase: 'form' },
@@ -263,6 +274,9 @@ export function goal(world: World, want: Want): MadeGoal {
       w.soft.push(...(soft ? [soft.name] : []), ...(want.cloudSign ? [sign] : []));
       // The old key signed for the new ones and is still valid: the person chooses a day for its end.
       if (want.old && want.place !== 'file') w.areas.changes.mine.brought = {};
+      w.just = { made: 'gpg' };
+      // New keys have new dates.
+      w.calendar = false;
     },
   };
 }
@@ -274,7 +288,7 @@ const FIRST_WANT: Want = { way: 'gpg', place: 'cards', days: 1, old: true, cloud
 const oldKeyForm = (from: 'gpg' | 'file', file?: string) => ({ phase: 'form', oldKey: { from, inGpg: OLD_KEY, file }, ask: { kind: 'old-key' } }) as const;
 
 /** The first goal, up to the first step that `is` finds, with the cards that were made before it. */
-function upTo(machine: Machine, is: (made: MadeStep) => boolean): MadeGoal {
+export function upTo(machine: Machine, is: (made: MadeStep) => boolean): MadeGoal {
   const { world } = machine;
   const made = goal(world, FIRST_WANT);
   made.at = made.steps.findIndex(is);

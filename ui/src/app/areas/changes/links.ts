@@ -19,8 +19,8 @@ export const link = {
   open: to.area('open'),
   practise: (way: Way) => to.area('practise', way),
   /* pages of the other areas */
-  /** The one Publish page: the public key, the list of key servers, and what was sent. */
-  publish: (id: string) => to.area('publish', ...cut(id)),
+  /** The one Publish page: the public key, the list of key servers, and what was sent. `from`: where its "Back" goes. */
+  publish: (id: string, ...from: 'files'[]) => to.area('publish', ...cut(id), ...from),
   sign: (id: string) => to.area('sign', cut(id)[0], 'root'),
   signingKey: (owner: string, way: Way) => to.area('signing-key', owner, way),
 };

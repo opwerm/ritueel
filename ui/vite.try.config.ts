@@ -22,6 +22,8 @@ export default defineConfig({
   define: {
     // Where the links to the guides and the help go. A person follows them; the page fetches nothing.
     __SITE_URL__: JSON.stringify(process.env.SITE_URL ?? 'https://ritueel.id/'),
+    // The Publish page links to the settings of GitHub, where a person adds a key by hand.
+    __GITHUB_URL__: JSON.stringify('https://github.com/'),
   },
   server: { fs: { allow: [here('.')] } },
   build: {

@@ -11,7 +11,7 @@
 import type { ChangesAct, ChangesAsk, ChangesLeft, ChangesPreview, ChangesRun, ChangesStep, ChangesView, ChangesWant } from './changes';
 import type { FirstAct, FirstLeft, FirstRun, FirstStep } from './first';
 import type { CloudAccount, KeyUse, PlacesAct, PlacesAsk, PlacesLeft, PlacesRun, PlacesStep } from './places';
-import type { PublishAct, PublishAsk, PublishLeft, PublishRun, PublishStep } from './publish';
+import type { PublishAct, PublishAsk, PublishFacts, PublishLeft, PublishRun, PublishStep } from './publish';
 import type { RootAct, RootAsk, RootLeft,RootNow, RootRun, RootStep } from './root';
 
 /** What a key is for: a person's own GPG key, a certificate root, a GPG key for software. */
@@ -138,7 +138,11 @@ export interface Plan {
 }
 
 /** A page outside the app, by its name. The program holds the addresses. */
-export type LinkName = { page: 'guide'; slug: string; place?: Place } | { page: 'help'; code: string };
+export type LinkName =
+  | { page: 'guide'; slug: string; place?: Place }
+  | { page: 'help'; code: string }
+  /** The settings of GitHub: the list of keys, a new GPG key, a new login key. */
+  | { page: 'github'; kind: 'keys' | 'gpg' | 'ssh' };
 
 /** What every step has: the part of the plan that it belongs to, its title and what the person needs for it. */
 export interface StepBase {
@@ -235,6 +239,8 @@ export interface View {
   just?: { made?: Way; calendar?: boolean };
   /** The facts for the sheets of keys and cards, and for "Files and settings". */
   changes?: ChangesView;
+  /** The facts of the Publish page: of the step of now, or of every GPG key while no goal is started. */
+  publish?: PublishFacts[];
 }
 
 /** What ritueel asks of the person: a secret, or a yes. */
