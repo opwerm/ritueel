@@ -54,7 +54,7 @@ func (p *PlanOut) companyWords() []string {
 	for _, k := range b.Keys {
 		lines = append(lines,
 			fmt.Sprintf("  the root card %s, serial %s, row %d, with its PIN", esc(k.Card), esc(k.Serial), k.Row),
-			fmt.Sprintf("  its answer %s and the hand-over passphrase of that answer", esc(k.Answer.Path)))
+			companySecretsLine(k))
 	}
 	papers := ""
 	if companyRecovery(b) {
@@ -64,8 +64,15 @@ func (p *PlanOut) companyWords() []string {
 				"two copies, and type both back", paperMinutes),
 			"  a place for each copy: one copy of each paper goes to each of the two places where the cards are kept")
 	}
-	lines = append(lines,
-		"  a new passphrase for the sealed file of each card: one may serve both cards, and it is not a hand-over passphrase")
+	// A card that this bundle prepared has its secrets in a sealed file of the bundle, so there is no answer and no hand-over.
+	own := len(b.Keys) > 0 && b.Keys[0].Sealed != nil
+	perCard := "  a new passphrase for the sealed file of each card: one may serve both cards, and it is not a hand-over passphrase"
+	after := "the factory PIN is never sent; the answer files are deleted by hand after the birth"
+	if own {
+		perCard = "  a new passphrase for the new sealed file of each card: one may serve both cards"
+		after = "the factory PIN is never sent"
+	}
+	lines = append(lines, perCard)
 	switch {
 	case takes:
 		lines = append(lines, "  your file of the backup recovery pair in software, for --recovery-software, and its passphrase from your paper: "+
@@ -76,7 +83,7 @@ func (p *PlanOut) companyWords() []string {
 	}
 	lines = append(lines,
 		"  an empty folder outside the bundle for --revocation-dir",
-		"the factory PIN is never sent; the answer files are deleted by hand after the birth")
+		after)
 	for _, k := range b.Keys {
 		lines = append(lines, companyCardWords(k, timeText(p.Time), b.Ends)...)
 	}
@@ -183,11 +190,15 @@ func companyCardWords(k files.CompanyKeyPlan, made, ends string) []string {
 		lines = append(lines, fmt.Sprintf("  slot %s: the backup recovery key, ECDH P-384, %s; it signs nothing and is for an emergency only",
 			esc(k.Slots.BackupRecovery), rules(*k.Rules.BackupRecovery)))
 	}
+	puk := "the answer"
+	if k.Sealed != nil {
+		puk = "the sealed file"
+	}
 	return append(lines,
 		fmt.Sprintf("  the card needs %d tries left of its PIN, a PIN that you set, the slots of row %d empty, and firmware %s or later",
 			k.Needs.PINTries, k.Row, esc(k.Needs.Firmware)),
 		fmt.Sprintf("  OTP, the one-time password application, must be %s on the card", esc(k.Needs.OTP)),
-		fmt.Sprintf("  the PUK of the answer is %s on the card; a wrong PUK costs one of its tries", esc(k.Needs.PUK)))
+		fmt.Sprintf("  the PUK of %s is %s on the card; a wrong PUK costs one of its tries", puk, esc(k.Needs.PUK)))
 }
 
 // companyHalfBornWords says of each key that a closed birth may have left on the card that the run deletes it first.
@@ -215,4 +226,12 @@ func companyHalfBornWords(k files.CompanyKeyPlan) []string {
 			"  a slot that holds no key is left as it is: no confirmation, no touch and no PIN")
 	}
 	return lines
+}
+
+// companySecretsLine names the file that holds the secrets of the card of a key, and the passphrase that opens it.
+func companySecretsLine(k files.CompanyKeyPlan) string {
+	if k.Sealed != nil {
+		return "  its sealed file " + jsonset.EscapeExact(k.Sealed.Path) + " of this bundle and the passphrase of that file"
+	}
+	return fmt.Sprintf("  its answer %s and the hand-over passphrase of that answer", jsonset.EscapeExact(k.Answer.Path))
 }

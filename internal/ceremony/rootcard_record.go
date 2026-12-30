@@ -95,11 +95,11 @@ func (s *rootCardRun) checkAdoption(rb []byte) (*Done, error) {
 	if err != nil {
 		return nil, ownErr(err, "the history cannot be read again")
 	}
-	facts, err := personalstate.ReadFacts(fsys, insp.State)
+	sealed, err := personalstate.ReadRootCards(fsys, insp.State)
 	if err != nil {
 		return nil, ownErr(err, "the history does not give the sealed file of the card")
 	}
-	if current := facts.RootCards[s.a.Serial].Current; current == nil || current.File != rec.Artifacts[0] {
+	if current := sealed[s.a.Serial].Current; current == nil || current.File != rec.Artifacts[0] {
 		return nil, ownf("the history does not give the sealed file of this ceremony as that of the card")
 	}
 	for _, f := range rep.Notices() {

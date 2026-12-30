@@ -218,6 +218,8 @@ A bundle that shares a pair of root cards with another keeps its own card files 
 
 A second bundle cannot adopt the cards again. It gets its sealed copy from the first bundle ([record 0003](../decisions/0003-root-cards.md), rules 9, 27, 28 and 32). The second bundle is a company's, and its card file declares the rows of the first bundle in `other_rows`.
 
+A company's bundle for a certificate root can instead adopt two root cards itself: a card file without `other_rows` asks for that, and the bundle uses row 2. A bundle that has a GPG release key still takes its cards from the bundle that adopted them. The bundle of a certificate root does not answer a request for card secrets, so another bundle cannot take its cards from it.
+
 Built: `apply` writes the request, answers it and takes the answer in. It passed a [rehearsal on real cards](../research/rehearsals-on-real-cards-2026-12-27.md) with test keys. The formats are [the two files](/reference/bundle/#the-layout) and [the answer's ceremony](/reference/ceremony-record/#the-plan-of-an-answer-to-a-request-for-card-secrets).
 
 1. **Request.** When a birth is due and an answer is missing, `apply` in the second bundle writes `requests/card-secrets-<card>/card-secrets-<card>.card-secrets.json`, where `<card>` is the name of its card file. It holds no secret. There is no ceremony and no record, and `--plan-only` only prints it. A file that stands there with other bytes is refused.

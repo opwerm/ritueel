@@ -30,12 +30,16 @@ const (
 	// CompanyManagementAnswered is what a plan says of the management key of a card: it is proven, and it comes from
 	// the answer to the request for card secrets.
 	CompanyManagementAnswered = "from-answer"
+	// CompanyManagementSealed is what it says in its place for a card that this bundle adopted itself: the management key comes
+	// from the sealed file of that adoption (record 0019, rule 3). It is of a certificate root only.
+	CompanyManagementSealed = "from-sealed-file"
 	// CompanyOTPOff is what a plan says the one-time password application of a card must be.
 	CompanyOTPOff = "off"
 	// CompanyPUKProven is what a plan says of the PUK of a card: the run proves it, and a wrong one costs a try.
 	CompanyPUKProven = "proven"
 
-	// companyFirstRow is the first row of a company: row 2 is that of an adoption, so it is another bundle's.
+	// companyFirstRow is the first row of a company on a card that another bundle adopted: row 2 is that of an adoption, so
+	// it is that bundle's. A certificate root on a card that it adopted itself takes row 2.
 	companyFirstRow = 3
 	// companyRequestPrefix starts the name of the folder of the request for a card's secrets.
 	companyRequestPrefix = "card-secrets-"
@@ -87,9 +91,13 @@ type CompanyKeyPlan struct {
 	Needs CompanyKeyNeeds  `json:"needs"`
 	// CardSteps are the steps on the card before its signatures that need the management key or a proof, in order.
 	CardSteps []string `json:"card_steps"`
-	// Answer is the answer with the secrets of the card, and Request the request that it answers.
-	Answer  FileRef `json:"answer"`
-	Request FileRef `json:"request"`
+	// Answer is the answer with the secrets of the card, and Request the request that it answers. Both are absent for a card
+	// that this bundle adopted itself.
+	Answer  *FileRef `json:"answer,omitempty"`
+	Request *FileRef `json:"request,omitempty"`
+	// Sealed is the sealed file of the adoption of the card by this bundle, which holds its secrets. It is a member of
+	// version 2 of the plan, in the plan of a certificate root only, and Answer and Request are absent beside it.
+	Sealed *FileRef `json:"sealed,omitempty"`
 	// HalfBorn are the keys that closed births may have left in the row, and are deleted first.
 	HalfBorn *CompanyHalfBorn `json:"half_born,omitempty"`
 }
@@ -236,6 +244,16 @@ type CompanyKeyNeeds struct {
 	PUK string `json:"puk"`
 }
 
+// WantedNeeds is what the card of this key must be, with the firmware that Needs names: it differs by where the secrets of
+// the card come from.
+func (k CompanyKeyPlan) WantedNeeds() CompanyKeyNeeds {
+	n := NeedsOfCompanyKey(k.Needs.Firmware)
+	if k.Sealed != nil {
+		n.ManagementKey = CompanyManagementSealed
+	}
+	return n
+}
+
 // NeedsOfCompanyKey is what a card of a company's birth must be. minFirmware is policy.min_firmware: the firmware is
 // the higher of it and that of every root card.
 func NeedsOfCompanyKey(minFirmware string) CompanyKeyNeeds {
@@ -378,7 +396,11 @@ func (c checker) companyKey(k CompanyKeyPlan, certificateOnly bool) error {
 		return formatError(c.what, at+"card", "is not the name of a card file")
 	case !companySerial(k.Serial):
 		return formatError(c.what, at+"serial", "is not a serial of 1 to %d digits without leading zeros, other than 0", wanted.MaxSerialDigits)
-	case k.Row < companyFirstRow || k.Row > lastKeyRow:
+	case k.Sealed != nil && !certificateOnly:
+		return formatError(c.what, at+"sealed", "is in the plan of a certificate root only")
+	case k.Sealed != nil && k.Row != wanted.FirstBundleRow:
+		return formatError(c.what, at+"row", "is not %d, the row of the bundle that adopted the card", wanted.FirstBundleRow)
+	case k.Sealed == nil && (k.Row < companyFirstRow || k.Row > lastKeyRow):
 		return formatError(c.what, at+"row", "is not a row from %d to %d: row 2 is that of an adoption", companyFirstRow, lastKeyRow)
 	}
 	switch {
@@ -392,7 +414,7 @@ func (c checker) companyKey(k CompanyKeyPlan, certificateOnly bool) error {
 		return c.missing(at + "user_id")
 	case !k.Rules.same(RulesOfCompanySlots(k.Row, k.Slots)):
 		return formatError(c.what, at+"rules", "are not the PIN and touch rules of the keys of these slots")
-	case k.Needs != NeedsOfCompanyKey(k.Needs.Firmware):
+	case k.Needs != k.WantedNeeds():
 		return formatError(c.what, at+"needs", "is not what a card of a company's birth needs")
 	case !slices.Equal(k.CardSteps, StepsOfCompanySlots(len(k.HalfBorn.keys()), k.Slots)):
 		return formatError(c.what, at+"card_steps", "are not the steps of these keys")
@@ -408,8 +430,24 @@ func (c checker) companyKey(k CompanyKeyPlan, certificateOnly bool) error {
 			}
 		}
 	}
+	return c.companySecrets(k)
+}
+
+// companySecrets checks where the secrets of the card of a key come from: the answer to a request for them, or the sealed
+// file of the adoption of the card by this bundle, and never both.
+func (c checker) companySecrets(k CompanyKeyPlan) error {
+	const at = "company_birth.keys."
+	if s := k.Sealed; s != nil {
+		switch {
+		case k.Answer != nil || k.Request != nil:
+			return formatError(c.what, at+"sealed", "stands beside answer or request")
+		case !SealedCardFits(*s, k.Card):
+			return formatError(c.what, at+"sealed", "is not a sealed file of the card")
+		}
+		return c.digest(at+"sealed.sha256", s.SHA256, true)
+	}
 	request, answer, err := CardSecretsRequestPaths(companyRequestPrefix + k.Card)
-	if err != nil || k.Request.Path != request || k.Answer.Path != answer {
+	if err != nil || k.Request == nil || k.Answer == nil || k.Request.Path != request || k.Answer.Path != answer {
 		return formatError(c.what, at+"answer", "and request are not the files of the request for the secrets of the card")
 	}
 	if err := c.digest(at+"answer.sha256", k.Answer.SHA256, true); err != nil {

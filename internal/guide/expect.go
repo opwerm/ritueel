@@ -427,6 +427,10 @@ func (l *list) newCommand() string {
 			c += " --no-earlier-key"
 		}
 	}
+	// a certificate root has no GPG release key; test keys in files are made by the starter of both roots
+	if l.a.Key == KeyRoot && l.a.cards() {
+		c += " --certificate-only"
+	}
 	if l.a.Test {
 		c += " --test-root"
 	}
@@ -585,6 +589,22 @@ func (l *list) lostGPGCard() {
 	} else {
 		l.lostRootCard()
 	}
+}
+
+// lostCompanyRootCard is a lost root card of a certificate root: its key is taken off the root list with the stored removal
+// authorisation and the other root card. A new root card in its place is not built, so the list ends there.
+func (l *list) lostCompanyRootCard() {
+	a := l.a
+	left := a.Names.Root[0]
+	if a.Lost == left {
+		left = a.Names.Root[1]
+	}
+	ended := l.add(Step{
+		Kind: KindEndRootKey, At: AtCard, Change: files.ChangeRevokeCompanyKey, Card: a.Lost, Cards: with(PresenceIn, left),
+		After:   []string{l.you(KindFetchRevocationFile, "")},
+		Command: "ritueel revoke KEY --reason compromised --removal FILE",
+	})
+	l.finish(false, ended)
 }
 
 // lostDailyCard is a lost day-to-day card: its keys are ended and published first, then a new card takes its place.

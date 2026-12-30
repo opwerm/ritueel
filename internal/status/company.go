@@ -178,7 +178,7 @@ func (r *Result) judgeUnborn(ctx context.Context, fsys fsx.FS, c *ceremony.Compa
 			code = InfoCompanyNotJudged
 		case len(found.CardSecretsAsks()) > 0:
 			code = InfoCompanyCardSecrets
-		case !found.BearsCompanyBirth():
+		case !found.BearsCompanyBirth() && !found.AdoptsCard(): // a certificate root adopts its own cards first
 			code = InfoCompanyNotJudged
 		}
 	}

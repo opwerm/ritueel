@@ -231,7 +231,7 @@ func engineTexts() []StepText {
 		},
 		{
 			Kind: KindFetchRevocationFile, Title: "Fetch the revocation file",
-			Does:    "You take the file that ends the lost key as compromised from one of the two places where you keep it. Use that one also when the card was lost safely.",
+			Does:    "You take the file that ends the lost key as compromised from one of the two places where you keep it: the revocation file of a main key, or the removal authorisation of a root key. Use it also when the card was lost safely.",
 			After:   "You have the file at hand. The lost card is not needed.",
 			Stopped: "Take the file from the other place.",
 			Learn:   "guides/lost-root-card",

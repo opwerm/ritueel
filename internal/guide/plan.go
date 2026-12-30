@@ -71,7 +71,7 @@ func touches(a Answers, s Step) []string {
 		}
 	}
 	switch s.Kind {
-	case KindMakeMainKeys, KindMakeStandby, KindMakeCompanyKeys, KindMakeDailyKeys, KindMakeEncryptionKey, KindSignWithOld, KindMakeRootKey,
+	case KindMakeMainKeys, KindMakeStandby, KindMakeCompanyKeys, KindMakeDailyKeys, KindMakeEncryptionKey, KindSignWithOld,
 		KindBindSigningKey, KindEndRootKey, KindEndSigningKey:
 		return in
 	case KindRevokeDailyCard:

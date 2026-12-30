@@ -430,8 +430,8 @@ func (b *Bundle) Birth(first, second string) *Ceremony {
 		}
 		request, answer, err := files.CardSecretsRequestPaths("card-secrets-" + cards[l])
 		b.check(err)
-		k.Request = files.FileRef{Path: request, SHA256: files.Digest([]byte(request))}
-		k.Answer = files.FileRef{Path: answer, SHA256: files.Digest([]byte(answer))}
+		k.Request = &files.FileRef{Path: request, SHA256: files.Digest([]byte(request))}
+		k.Answer = &files.FileRef{Path: answer, SHA256: files.Digest([]byte(answer))}
 		plan.CompanyBirth.Keys = append(plan.CompanyBirth.Keys, k)
 	}
 	if !b.NoRecovery {

@@ -150,7 +150,7 @@ func (w *ckW) openBirth(_ context.Context, serial uint32, row int, purpose strin
 	o := w.cards[s].Options(rootcard.JobBirth)
 	o.Purpose = purpose
 	c, err := rootcard.Open(context.Background(), o)
-	if err != nil || row != 3 {
+	if err != nil || row != w.boardRow() {
 		return nil, errors.Join(err, errors.New("test"))
 	}
 	w.t.Cleanup(func() { _ = c.Close() })

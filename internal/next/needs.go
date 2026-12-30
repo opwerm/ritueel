@@ -250,8 +250,16 @@ func (n *Needs) company(b *files.CompanyBirthPlan) {
 	recovery := false
 	for _, k := range b.Keys {
 		n.signer(k.Card, k.Serial)
-		n.ask(Secret{Kind: HandOverPassphrase, Card: k.Card, Serial: k.Serial, Path: k.Answer.Path},
-			Secret{Kind: SealedPassphrase, Card: k.Card, Serial: k.Serial, New: true})
+		var secrets Secret
+		if k.Sealed != nil {
+			secrets = Secret{Kind: SealedPassphrase, Card: k.Card, Serial: k.Serial, Path: k.Sealed.Path}
+		} else {
+			secrets = Secret{Kind: HandOverPassphrase, Card: k.Card, Serial: k.Serial}
+			if k.Answer != nil {
+				secrets.Path = k.Answer.Path
+			}
+		}
+		n.ask(secrets, Secret{Kind: SealedPassphrase, Card: k.Card, Serial: k.Serial, New: true})
 		recovery = recovery || k.Slots.BackupRecovery != ""
 	}
 	if recovery {
