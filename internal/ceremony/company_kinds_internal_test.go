@@ -19,8 +19,8 @@ func TestCompanyKindsAreWhole(t *testing.T) {
 		if k.planned == nil || k.is == nil || k.completed == nil || k.run == nil {
 			t.Errorf("the kind %d is not whole", k.kind)
 		}
-		if (k.due == nil) != (k.kind == kindCompany) {
-			t.Errorf("the kind %d: only the birth says nothing once the root is made", k.kind)
+		if (k.due == nil) != (k.kind == kindCompany || k.kind == kindCloudRoot) {
+			t.Errorf("the kind %d: only a birth, on cards or in the cloud, says nothing once the root is made", k.kind)
 		}
 		if k.kind.company() == nil {
 			t.Errorf("the kind %d is not found in its table", k.kind)
