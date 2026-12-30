@@ -356,24 +356,25 @@ One second word of `cards` is not a word that only shows: **`ritueel cards check
 
 ### `ritueel keys make gpg`
 
-`ritueel keys make gpg [--place cards]` leads a person to their own GPG key on cards, from an old GPG key that they exported into a file ([record 0022](../decisions/0022-the-commands-follow-the-goals.md)). It is the goal of [`ritueel app`](#ritueel-app), at a terminal: it asks one thing at a time, and shows the result, the plan and the steps before it starts.
+`ritueel keys make gpg [--place cards]` leads a person to their own GPG key on cards, from an old GPG key that they exported into a file, or without one ([record 0022](../decisions/0022-the-commands-follow-the-goals.md)). It is the goal of [`ritueel app`](#ritueel-app), at a terminal: it asks one thing at a time, and shows the result, the plan and the steps before it starts.
 
-- **Test keys only, not yet with real root cards.** As the app, it takes root cards that a card file marks as test cards, and an old key whose name ends with `(TEST ONLY)`. No flag changes that.
+- **Test keys only, not yet with real root cards.** As the app, it takes root cards that a card file marks as test cards, and a key whose name ends with `(TEST ONLY)`. No flag changes that.
+- **With no GPG key yet.** Answer `no` when it asks for your old key, or type `none` when it looks for the file. It then asks your name and mail address, and makes both main keys new on the root cards ([record 0027](../decisions/0027-a-first-gpg-key-starts-on-cards.md)). The app offers the same with the button "I have no GPG key yet".
 - **Tested with model cards only.** It has not run on a real card.
 - **The place of the main key.** Only `--place cards` is built. Without the flag the command asks. `cloud` and `file` are not built (exit code 2).
 - **A yes for each signature.** Before each plan that signs, you type the first eight characters of its digest. There is no `--confirm`.
 - **Your old key and your two places.** It names the exported key that it found in the top folder of a stick, disk or usual folder, and you can choose another file. It proposes two places for files, sticks first, and you can change one. You choose by typing a path, which must be in one of the places that it lists. A hidden name and a link are refused.
 - **Stop and go on.** Type `stop` at a question. What was done stays, and the same command goes on. It also goes on with a goal that you began in the app, and the app with one that you began here.
-- **Same as.** At the end it prints the `apply` commands that do the same, and what you have to know to use them: a new card needs its PIN set with the maker's tool first, and the file of the main keys lists the old key alone for the first command.
+- **Same as.** At the end it prints the `apply` commands that do the same, and what you have to know to use them: a new card needs its PIN set with the maker's tool first, and, with an old key, the file of the main keys lists that key alone for the first command.
 - **One at a time.** While `ritueel app` or another `ritueel keys make gpg` of the same person is open, it is refused (exit code 1).
 - **What it takes.** A terminal. No argument, no `--dir` and no JSON output (exit code 2). It protects its memory first (70 when swap appears).
 - **Exit codes.** 0 when the key is made, 5 when you stopped or did not start, 1 for a failure, 2 for a usage error and 70 as above.
 
 ### `ritueel app`
 
-`ritueel app` opens ritueel in a window of its own and ends when the window closes ([record 0018](../decisions/0018-ritueel-is-used-wholly-in-its-app-or-on-the-command-line.md), rule 3). The window is the installed Chrome or Chromium, on Linux only. It leads one goal today: your own GPG key on cards, from an old GPG key that you exported into a file.
+`ritueel app` opens ritueel in a window of its own and ends when the window closes ([record 0018](../decisions/0018-ritueel-is-used-wholly-in-its-app-or-on-the-command-line.md), rule 3). The window is the installed Chrome or Chromium, on Linux only. It leads one goal today: your own GPG key on cards, from an old GPG key that you exported into a file, or without one.
 
-- **Test keys only, not yet with real root cards.** It takes root cards that a card file marks as test cards, and an old key whose name ends with `(TEST ONLY)`. No flag changes that. The first line on the terminal says so.
+- **Test keys only, not yet with real root cards.** It takes root cards that a card file marks as test cards, and a key whose name ends with `(TEST ONLY)`. No flag changes that. The first line on the terminal says so.
 - **Tested with model cards and a made-up window only.** It has not run on a real card.
 - **What it keeps.** [The list of your owners](/reference/owners/), and the small file of a plan that is not finished ([record 0028](../decisions/0028-an-unfinished-plan-is-kept-in-the-owners-folder.md)). Each new bundle lies in the folder of its owner.
 - **Your old key and your two places.** It looks for the exported key in the top folder of each stick, disk and usual folder, and takes the first one. It takes the first two places for files, sticks first. Choosing others is not built yet.

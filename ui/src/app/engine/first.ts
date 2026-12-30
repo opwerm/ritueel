@@ -40,6 +40,7 @@ export type FirstAct =
   | { do: 'old-key-from'; from: 'gpg' | 'file' }
   | { do: 'old-key-file' }
   | { do: 'old-key-other' }
+  | { do: 'old-key-none' }
   | { do: 'who'; name: string; address: string }
   | { do: 'change-place'; at: number }
   | { do: 'places-chosen' }

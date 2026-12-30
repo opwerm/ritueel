@@ -169,7 +169,8 @@
           "fingerprint": "",
           "made": ""
         },
-        "file": "old-key.gpg"
+        "file": "old-key.gpg",
+        "none": true
       }
     }
   }

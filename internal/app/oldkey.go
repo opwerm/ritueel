@@ -69,18 +69,25 @@ func (l *Leader) OpenOldKey(ctx context.Context) error {
 				files = []Spot{chosen.spot}
 			}
 			takes := []string{actOldKeyFrom, actOldKeyFile}
+			// while nothing was taken over, the person can still say that there is no old key
+			none := !l.Facts().Adopted
+			if none {
+				takes = append(takes, actOldKeyNone)
+			}
 			if len(files) == 0 {
-				file, shows = Spot{}, Now{Phase: PhaseForm, OldKey: &OldKeyView{From: fromFile, NoFile: true}}
+				file, shows = Spot{}, Now{Phase: PhaseForm, OldKey: &OldKeyView{From: fromFile, NoFile: true, None: none}}
 				return shows, takes, false
 			}
 			file = files[0]
-			shows = Now{Phase: PhaseForm, OldKey: &OldKeyView{From: fromFile, File: file.Name}, Ask: &Ask{Kind: AskOldKey}}
+			shows = Now{Phase: PhaseForm, OldKey: &OldKeyView{From: fromFile, File: file.Name, None: none}, Ask: &Ask{Kind: AskOldKey}}
 			return shows, append(takes, asks(AskOldKey)), false
 		})
 		if err != nil {
 			return err
 		}
 		switch {
+		case a.word == actOldKeyNone:
+			return errNoEarlierKey
 		case a.word == actOldKeyFrom: // only a file can be used, so the state stays
 			continue
 		case a.word == actOldKeyFile:

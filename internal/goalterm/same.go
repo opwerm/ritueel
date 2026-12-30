@@ -17,7 +17,9 @@ func word(s string) string {
 // holds a secret or the digest of a plan: each apply asks for both again.
 func (w *walker) same() Done {
 	var d Done
+	imported := false // an old key is taken in by one of the commands
 	for _, r := range w.runs() {
+		imported = imported || r.ExportFile != ""
 		line := []string{"ritueel", "--dir", word(r.Bundle), "apply"}
 		if r.ExportFile != "" {
 			line = append(line, "--import", word(r.ExportFile))
@@ -32,12 +34,17 @@ func (w *walker) same() Done {
 	}
 	d.Notes = []string{
 		"The commands sign what ritueel.yaml and want/ of that folder say, which this goal wrote. Run them in this order, with the same files, in a bundle in which nothing was done yet.",
-		"The goal wrote the file want/roots/openpgp.yaml step by step. The first command takes the old key in and needs a file that lists that key alone: leave the lines of the keys on root cards out, say encryption: false, and put them back after it.",
-		"The folders of --key-dir and --revocation-dir of the first run that uses them must be empty then.",
+	}
+	folders := "The folder of --revocation-dir of the first run that uses it must be empty then."
+	if imported {
+		d.Notes = append(d.Notes, "The goal wrote the file want/roots/openpgp.yaml step by step. The first command takes the old key in and needs a file that lists that key alone: leave the lines of the keys on root cards out, say encryption: false, and put them back after it.")
+		folders = "The folders of --key-dir and --revocation-dir of the first run that uses them must be empty then."
+	}
+	d.Notes = append(d.Notes, folders,
 		"Each card needs a PIN of its own first. No command of ritueel sets one: the goal did it, so set it with the tool of the maker of the card.",
 		"Plug in the cards of one step at a time, or name the port with --card-port.",
 		"The second copy of the files that can end a key is a plain copy of the folder of --revocation-dir.",
-	}
+	)
 	if w.resumed {
 		d.Notes = append(d.Notes, "Only the steps of this run are listed. The goal was started before.")
 	}

@@ -359,6 +359,15 @@ describe('the answers', () => {
     expect(me.title()).toBe('Make root-a ready');
   });
 
+  it('go on without an old key when the person says that they have none', () => {
+    start();
+    expect(me.goal().now.oldKey?.none).toBe(true);
+    void me.engine.act({ do: 'old-key-none' });
+    expect(me.title()).toBe('Say whose keys these are');
+    void me.engine.act({ do: 'who', name: 'Person Example', address: 'person@example.org' });
+    expect(me.title()).toBe('Choose one passphrase');
+  });
+
   it('take the old key from a file, and ask whether it is the right one', () => {
     start();
     void me.engine.act({ do: 'old-key-from', from: 'file' });

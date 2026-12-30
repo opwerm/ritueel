@@ -30,7 +30,7 @@ func runApp(ctx context.Context, c *Call) (*Result, error) {
 		return nil, errors.New("this program cannot open a window")
 	}
 	err = appcmd.Run(ctx, appcmd.Setup{
-		Computer: c.Env.App, Home: c.Env.Home, Now: c.Env.Now, Terminal: c.Env.Stderr,
+		Computer: c.Env.App, Home: c.Env.Home, Settings: c.Env.ConfigDir, Now: c.Env.Now, Terminal: c.Env.Stderr,
 		Env: ceremony.Env{Now: c.Env.Now, Self: c.Env.Self}, Change: changeInputs(c),
 	})
 	if err != nil {

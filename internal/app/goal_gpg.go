@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -13,8 +14,8 @@ import (
 )
 
 // This file is the goal "your own GPG key on cards": two main keys on two root cards, and day-to-day cards below the first. It begins with an
-// old GPG key, which signs for the new ones. The birth without an old key is the branch !j.old in Outline: it takes the place of the
-// steps that open and adopt the old key. It is not built, so such a wish has a preview and no start.
+// old GPG key, which signs for the new ones. A person who has none (j.old false) says their name and address instead, and nothing is
+// taken over: the step "open your old key" offers that, and the rest of the goal is the same.
 
 type gpgGoal struct{}
 
@@ -71,7 +72,7 @@ func (j *gpgJob) Preview(f *Facts) (any, error) {
 	}
 	p := Preview{
 		Also: "Your old GPG key signs for the new keys, and stays valid until you end it. Every year you renew the new keys, in about 10 minutes.",
-		Plan: PlanView{Minutes: 25 + 5*j.count, Ready: strings.Join(plan.Ready, "; ") + ".", Who: plan.Who, CanStart: j.old,
+		Plan: PlanView{Minutes: 25 + 5*j.count, Ready: strings.Join(plan.Ready, "; ") + ".", Who: plan.Who, CanStart: true,
 			Guide: &Link{Page: "guide", Slug: gpgGuide, Place: placeCards}},
 		NotBuilt: []string{"ritueel does not publish your keys in this window yet. You do that yourself at the end."},
 	}
@@ -88,7 +89,6 @@ func (j *gpgJob) Preview(f *Facts) (any, error) {
 	first := PlanRow{Title: "Prepare", Does: "Open your old key. Choose one passphrase for ritueel.", Needs: "You need the passphrase of your old key. No card yet."}
 	if !j.old {
 		p.Also = "Your main key is valid for three years, your day-to-day keys for 13 months. Every year you renew them, in about 10 minutes."
-		p.Plan.Why = "ritueel cannot make a first GPG key without an old one in this window yet."
 		first.Does, first.Needs = "Type your name and address. Choose one passphrase for ritueel.", "No card yet."
 	}
 	p.Plan.Rows = List[PlanRow]{first,
@@ -130,12 +130,28 @@ func (j *gpgJob) Outline(f *Facts) Outline {
 	places := Work{View: plain(StepEndPlaces, 0, "Choose two places for files", "two places for files, for example two USB sticks"),
 		Do: func(ctx context.Context, l *Leader) error { return l.ChoosePlaces(ctx) }}
 
-	// j.old is always true here: without an old key the steps "who" and the passphrase come, and no adoption
-	add(Work{View: plain(StepOldKey, 0, "Open your old key", "the passphrase of your old key"), Do: func(ctx context.Context, l *Leader) error { return l.OpenOldKey(ctx) }})
+	// a goal that goes on reads from its bundle which of the two it is
+	if f.NoEarlier {
+		j.old = false
+	}
+	if j.old {
+		add(Work{View: plain(StepOldKey, 0, "Open your old key", "the passphrase of your old key"), Do: func(ctx context.Context, l *Leader) error {
+			err := l.OpenOldKey(ctx)
+			if errors.Is(err, errNoEarlierKey) {
+				j.old = false
+			}
+			return err
+		}})
+	} else {
+		add(Work{View: plain(StepWho, 0, "Say whose keys these are", "your name and address"),
+			Done: func(f *Facts) bool { return f.NoEarlier }, Do: j.who})
+	}
 	add(passphrase)
 	add(places)
-	add(Work{View: &YesStep{Base: Base{Kind: "yes", Title: "Take your old key into ritueel", Needs: "the name, typed"}, Covers: []string{"Take your old key into ritueel"}},
-		Done: func(f *Facts) bool { return f.Adopted }, Do: j.adopt})
+	if j.old {
+		add(Work{View: &YesStep{Base: Base{Kind: "yes", Title: "Take your old key into ritueel", Needs: "the name, typed"}, Covers: []string{"Take your old key into ritueel"}},
+			Done: func(f *Facts) bool { return f.Adopted }, Do: j.adopt})
+	}
 
 	// what lives only in one try is asked again when the goal goes on
 	if f.Adopted && len(f.Sealed) == 0 {
@@ -144,15 +160,22 @@ func (j *gpgJob) Outline(f *Facts) Outline {
 	for i, name := range j.roots {
 		add(j.rootCard(i, name))
 	}
-	if f.Adopted && !f.MainKeys() {
+	if !f.MainKeys() && (f.Adopted || f.Cards[j.roots[0]].Ready) {
 		add(places)
+	}
+	sure := []string{"Two new main keys are made, one on each card."}
+	if j.old {
+		sure = append(sure, "Your old key signs for both, so that others can trust them.")
 	}
 	main := &TouchStep{Base: Base{Kind: "touch", Part: 1, Title: "Make the two main keys",
 		Needs: fmt.Sprintf("%s and %s, about %d touches, 5 minutes", j.roots[0], j.roots[1], mainKeyTouches)},
-		Run: RunMainKeys, Cards: j.roots, Only: true, Touches: mainKeyTouches,
-		Sure: []string{"Two new main keys are made, one on each card.", "Your old key signs for both, so that others can trust them."}}
+		Run: RunMainKeys, Cards: j.roots, Only: true, Touches: mainKeyTouches, Sure: sure}
 	add(Work{View: main, Done: func(f *Facts) bool { return f.MainKeys() }, Do: func(ctx context.Context, l *Leader) error {
-		return l.Ceremony(ctx, Ceremony{Kind: next.MainKeys, Phase: PhaseRun, Name: l.Facts().Name, Only: true, Step: main, KeyDir: l.oldKeyFolder, EndNotices: l.noticeFolder})
+		c := Ceremony{Kind: next.MainKeys, Phase: PhaseRun, Name: l.Facts().Name, Only: true, Step: main, EndNotices: l.noticeFolder}
+		if j.old {
+			c.KeyDir = l.oldKeyFolder
+		}
+		return l.Ceremony(ctx, c)
 	}})
 	add(Work{View: &FilesStep{Base: Base{Kind: "files", Part: 1, Title: "Save the files that can end a key", Needs: "the second of your two places"}, Second: true},
 		// the bundle does not say that the files were copied, but the step after this one begins with a card file
@@ -219,6 +242,13 @@ func (j *gpgJob) dayCard(i int, name string) Work {
 			}})
 		},
 	}
+}
+
+// who asks whose keys these are, and makes the bundle of a person who has no key yet.
+func (j *gpgJob) who(ctx context.Context, l *Leader) error {
+	return l.sayWho(ctx, func(owner, dir string) error {
+		return l.s.cfg.Keeper.KeepPlan(Plan{Goal: gpgGoal{}.ID(), Owner: owner, Dir: dir, AgreedAt: l.s.cfg.Now(), Roots: j.roots, Days: j.days})
+	})
 }
 
 // adopt makes the bundle and takes the old key into it.

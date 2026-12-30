@@ -19,6 +19,8 @@ const (
 
 	actOldKeyFrom   = "old-key-from"
 	actOldKeyOther  = "old-key-other"
+	actOldKeyNone   = "old-key-none"
+	actWho          = "who"
 	actPlacesChosen = "places-chosen"
 	actSaveFiles    = "save-files"
 	actCardPlaced   = "card-placed"
@@ -48,7 +50,7 @@ func changeOf(at int) string { return actChangePlace + ":" + strconv.Itoa(at) }
 // folder or a file uses [Leader.choose].
 var notHere = []string{
 	"open-folder",
-	"who", "save-calendar", "change",
+	"save-calendar", "change",
 	"publish-open", "publish-look", "publish-tick", "publish-add", "publish-off", "publish-take", "publish-github", "publish-github-use", "publish-next",
 	"card-now", "card-is-back", "cards-marked", "end-day", "card-told", "open-keys",
 	"root-name", "root-certificate-place", "root-certificate-save",
@@ -68,6 +70,8 @@ type act struct {
 	at    int
 	place string
 	way   []string
+	// name and address are what the person typed for their keys.
+	name, address string
 }
 
 // readAct reads an act. An unknown word and a member that does not belong to the word are a window.ErrMessage.
@@ -78,10 +82,19 @@ func readAct(m window.Message) (act, error) {
 	}
 	a := act{word: word}
 	switch word {
-	case actStop, actContinue, actAgain, actNext, actOldKeyOther, actPlacesChosen, actSaveFiles, actOldKeyFile, actChoosePlaces, actChooseBack:
+	case actStop, actContinue, actAgain, actNext, actOldKeyOther, actOldKeyNone, actPlacesChosen, actSaveFiles, actOldKeyFile, actChoosePlaces, actChooseBack:
 		return a, m.Read(&struct {
 			Do string `json:"do"`
 		}{})
+	case actWho:
+		var in struct {
+			Do      string `json:"do"`
+			Name    string `json:"name"`
+			Address string `json:"address"`
+		}
+		err := m.Read(&in)
+		a.name, a.address = in.Name, in.Address
+		return a, err
 	case actChangePlace:
 		var in struct {
 			Do string `json:"do"`

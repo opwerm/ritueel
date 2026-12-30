@@ -97,7 +97,18 @@ func (s *Store) open(place []string, create bool) (*folder, error) {
 	return openFolder(above, []string{filepath.Base(s.settings)}, create)
 }
 
-// New returns the store of the person with this home folder. It reads nothing.
+// Open returns the store that every command uses: of the person with this home folder, with the list in the folder of
+// settings that [SettingsDir] gave. It reads nothing.
+func Open(home, settings string) (*Store, error) {
+	s, err := New(home)
+	if err != nil {
+		return nil, err
+	}
+	return s.In(settings), nil
+}
+
+// New returns the store of the person with this home folder, with the list below it. It reads nothing. A command uses
+// [Open].
 func New(home string) (*Store, error) {
 	if !filepath.IsAbs(home) {
 		return nil, fmt.Errorf("the home folder %s is not a whole path from the top", jsonset.EscapeExact(home))

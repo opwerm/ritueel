@@ -97,11 +97,12 @@ func (w *walker) ask(ctx context.Context, words, kind string) error {
 
 // about names the step once.
 func (w *walker) about(g *app.GoalView) {
-	if g.At == w.step {
+	b := base(g.Steps[g.At])
+	// without an old key another step stands at the same number
+	if g.At == w.step && b.Title == w.title {
 		return
 	}
-	w.step = g.At
-	b := base(g.Steps[g.At])
+	w.step, w.title = g.At, b.Title
 	w.c.say("\nStep %d of %d: %s. You need %s.", g.At+1, len(g.Steps), b.Title, b.Needs)
 	if t, ok := g.Steps[g.At].(*app.TouchStep); ok {
 		for _, line := range t.Sure {
@@ -190,6 +191,8 @@ func (w *walker) form(ctx context.Context, step app.Step, now app.Now) error {
 	switch base(step).Kind {
 	case app.StepOldKey:
 		return w.openKey(ctx, now)
+	case app.StepWho:
+		return w.who(ctx)
 	case app.StepEndPlaces:
 		return w.twoPlaces(ctx, now, `{"do":"places-chosen"}`, 0)
 	case "files":
@@ -212,8 +215,27 @@ func (w *walker) form(ctx context.Context, step app.Step, now app.Now) error {
 	return nil
 }
 
+// who is the step "say whose keys these are", of a person who has no old key.
+func (w *walker) who(ctx context.Context) error {
+	w.c.say("The name and the address are written into your keys. People see them.")
+	answers := map[string]string{"do": "who"}
+	for _, q := range []struct{ member, words string }{{"name", "your name"}, {"address", "your mail address"}} {
+		w.c.say("Type %s and press Enter, or type stop.", q.words)
+		line, err := w.c.line()
+		if err != nil || line == "stop" {
+			return w.stop(ctx)
+		}
+		answers[q.member] = line
+	}
+	text, err := json.Marshal(answers)
+	if err != nil {
+		return err
+	}
+	return w.act(ctx, string(text))
+}
+
 // openKey is the step "open your old key". The computer names the file that it found, and "other" opens the choice of
-// another one.
+// another one. "none" goes on with a first key, without an old one.
 func (w *walker) openKey(ctx context.Context, now app.Now) error {
 	old := now.OldKey
 	switch {
@@ -230,14 +252,22 @@ func (w *walker) openKey(ctx context.Context, now app.Now) error {
 			return w.act(ctx, `{"do":"old-key-other"}`)
 		}
 		return w.act(ctx, `{"do":"next"}`)
-	case old.NoFile:
-		return w.act(ctx, `{"do":"old-key-file"}`)
 	}
-	line, err := w.enter(ctx, "Press Enter to open "+old.File+", or type other to choose another file, or stop.", "other")
-	if err != nil {
+	// "back" from the choice of a file comes here again
+	ask, words := "No file of an old key was found. Press Enter to choose its file", []string(nil)
+	if !old.NoFile {
+		ask, words = "Press Enter to open "+old.File+", or type other to choose another file", []string{"other"}
+	}
+	if old.None {
+		ask, words = ask+", or type none if you have no GPG key yet", append(words, "none")
+	}
+	line, err := w.enter(ctx, ask+", or stop.", words...)
+	switch {
+	case err != nil:
 		return err
-	}
-	if line == "other" {
+	case line == "none":
+		return w.act(ctx, `{"do":"old-key-none"}`)
+	case line == "other" || old.NoFile:
 		return w.act(ctx, `{"do":"old-key-file"}`)
 	}
 	return w.act(ctx, `{"do":"ask","kind":"`+app.AskOldKey+`"}`)
