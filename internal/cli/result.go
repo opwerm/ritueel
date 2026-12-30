@@ -137,6 +137,8 @@ type Result struct {
 	GitHub *GitHubRef `json:"github,omitempty"`
 	// FoundKeys are the day-to-day keys in the copies that publish --older found.
 	FoundKeys []FoundKeyRef `json:"found_keys,omitempty"`
+	// EndPlan is the one plan from what the person said about these keys. Nothing of it is done: it is not built.
+	EndPlan *EndPlanRef `json:"end_plan,omitempty"`
 	// Keyservers is the list of key servers of this computer.
 	Keyservers *KeyserversRef `json:"keyservers,omitempty"`
 	// Saved is the file that publish --save wrote.

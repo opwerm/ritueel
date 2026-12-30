@@ -222,7 +222,7 @@ async function plan() {
   await has('Saved: ritueel-dates.ics', 'the calendar file is saved');
   await press('Open Publish');
   await see('Your public key is published.');
-  await has('Your old GPG key may be on servers', 'a person with an old key sees that a search for older copies comes later');
+  await has('Your old GPG key may be on servers', 'a person with an old key is offered a search for older copies');
   await press('Back to your keys');
   await see('One thing is left.');
   await press('Choose the day');
@@ -358,8 +358,20 @@ async function ways() {
   await evalJs(`location.hash = '#/publish/me/main'`);
   await sleep(150);
   await open('older');
-  await has('This is not part of the first version.', 'the search for older copies says that it comes later');
+  await has('Each of them sees which key is looked for', 'the servers are named before they are asked');
+  await hasNot('Already ended', 'nothing is asked by itself');
   await shot('61-older');
+  await press('Look now');
+  await sleep(200);
+  await has('Already ended', 'the keys that were found are sorted');
+  await has('Did you make this key?', 'a key that the own copy lacks is asked about');
+  await hasNot('The plan', 'no plan without an answer');
+  await shot('62-found', true);
+  await click('main input[name^="say-"][value="lost"]');
+  await has('Not built yet: ritueel signs nothing here', 'the plan says that it is not built');
+  await click('main input[name^="made-"][value="no"]');
+  await has('Somebody else can use your main key.', 'a key that is not yours leads to a stolen main key');
+  await shot('63-plan', true);
 }
 
 try {

@@ -44,6 +44,8 @@ export interface SentKey {
   adopted?: boolean;
   again?: boolean;
   notAdded?: PublishFacts['notAdded'];
+  /** The person asked for older copies, and what they said about the keys that were found, by key. */
+  older?: { made: Record<string, boolean>; why: Record<string, 'unused' | 'lost'> };
   took?: PublishFacts['took'];
   sent?: PublishFacts['sent'];
 }

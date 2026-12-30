@@ -76,7 +76,7 @@ func changeOf(at int) string { return actChangePlace + ":" + strconv.Itoa(at) }
 // folder or a file uses [Leader.choose].
 var notHere = []string{
 	"open-folder",
-	"publish-open", "publish-look", "publish-tick", "publish-add", "publish-off", "publish-take", "publish-github", "publish-github-use", "publish-next",
+	"publish-open", "publish-look", "publish-tick", "publish-add", "publish-off", "publish-take", "publish-older", "publish-made", "publish-say", "publish-github", "publish-github-use", "publish-next",
 	"cards-marked", "end-day", "card-told", "open-keys",
 	"sign-cloud-yes", "sign-unlocked",
 	"project", "account-yes", "account-other", "use-read",
