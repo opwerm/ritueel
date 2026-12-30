@@ -182,7 +182,7 @@ func noAnswerStands(fsys fsx.FS, stem string) error {
 	for _, path := range files.AnswerPaths(stem) {
 		if name := path[strings.LastIndex(path, "/")+1:]; slices.ContainsFunc(ents, func(e fs.DirEntry) bool { return strings.EqualFold(e.Name(), name) }) {
 			return refused(ReasonAnswerStands, "%s stands, and no completed ceremony signed this request: a ceremony that stopped left it, it is no answer, and nothing is ever replaced; "+
-				"take it out of the bundle and run apply again; nothing was written", jsonset.EscapeExact(path))
+				"take it out of the bundle and run apply again", jsonset.EscapeExact(path))
 		}
 	}
 	return nil
@@ -219,7 +219,7 @@ func (a *askedIntermediate) judge(ctx context.Context, s *wanted.Settings, roots
 		return nil, fmt.Errorf("the request %s could not be checked, and nothing was written: %w", name, err)
 	case verdict.Refused():
 		return nil, &RefusedError{Reasons: []string{ReasonRequestRefused, string(verdict.Code)},
-			Msg: fmt.Sprintf("the request %s is refused (%s): %s; nothing was written", name, verdict.Code, verdict.Detail)}
+			Msg: fmt.Sprintf("the request %s is refused (%s): %s", name, verdict.Code, verdict.Detail)}
 	case !verdict.Accepted() || verdict.Evidence == nil:
 		return nil, fmt.Errorf("the request %s passed no whole set of checks, and nothing was written", name)
 	}
@@ -237,7 +237,7 @@ func (a *askedIntermediate) judge(ctx context.Context, s *wanted.Settings, roots
 		return nil, ownErr(err, "the key of a request that was accepted cannot be read; nothing was written")
 	}
 	if i := slices.IndexFunc(a.signed, func(q files.RecordRequest) bool { return q.Key == key }); i >= 0 {
-		return nil, refused(ReasonRequestRefused, "the request %s is for a key that this root signed already, for %s: a key is signed once under one name; make the request with a new key; nothing was written",
+		return nil, refused(ReasonRequestRefused, "the request %s is for a key that this root signed already, for %s: a key is signed once under one name; make the request with a new key",
 			name, jsonset.EscapeExact("requests/"+a.signed[i].Stem))
 	}
 	var subject pkix.RDNSequence
