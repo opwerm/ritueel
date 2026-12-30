@@ -157,8 +157,8 @@ type Record struct {
 	OverlapUntil string `json:"overlap_until,omitempty"`
 	// Revokes is only in the record of the command revoke.
 	Revokes *RevokedKey `json:"revokes,omitempty"`
-	// CertificateOnly is only in the record of the birth of a certificate root, which has no GPG release key. It is a member
-	// of version 2.
+	// CertificateOnly is only in the record of the birth of a certificate root, which has no GPG release key, and of a
+	// revoked key of one. It is a member of version 2.
 	CertificateOnly bool `json:"certificate_only,omitempty"`
 }
 
@@ -225,8 +225,17 @@ func ReadRecord(data []byte) (*Record, error) {
 		return nil, err
 	}
 	c := checker{what: "ceremony record"}
-	if holdsChange(r.Applied, ChangeRenew) {
-		if err := c.renewalRecord(data, &r); err != nil {
+	signs := holdsChange(r.Applied, ChangeSignIntermediate)
+	if !signs && slices.ContainsFunc(r.Requests, func(q RecordRequest) bool { return q.Type == RequestTypeX509Intermediate }) {
+		return nil, formatError(c.what, "requests", "holds the request of an intermediate, and the record signed none")
+	}
+	if signs {
+		if err := c.intermediateRecord(data, &r); err != nil {
+			return nil, err
+		}
+	}
+	if !signs && holdsChange(r.Applied, ChangeRenew) {
+		if err := c.renewalRecord(data, &r, r.Applied); err != nil {
 			return nil, err
 		}
 	} else if slices.ContainsFunc(r.Requests, func(q RecordRequest) bool { return q.Delegation != nil }) {

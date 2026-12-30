@@ -37,6 +37,8 @@ func TestCompanyKindTakesItsOwnPlan(t *testing.T) {
 		return &files.Plan{Renewal: &files.RenewalPlan{CertificateSerial: serial, Items: []files.RenewalItem{{Object: "roots/A"}, {Object: object}}}}
 	}
 	birth := &files.CompanyBirthPlan{}
+	signs := renewal("1f", files.RenewRootList)
+	signs.Intermediate = &files.IntermediatePlan{Stem: "mesh"}
 	for name, c := range map[string]struct {
 		out  *PlanOut
 		plan *files.Plan
@@ -44,6 +46,7 @@ func TestCompanyKindTakesItsOwnPlan(t *testing.T) {
 	}{
 		"a birth":            {&PlanOut{CompanyBirth: birth}, &files.Plan{CompanyBirth: birth}, kindCompany},
 		"a renewal":          {&PlanOut{Plan: renewal("1f", files.RenewRootList)}, renewal("1f", files.RenewRootList), kindCompanyRenewal},
+		"an intermediate":    {&PlanOut{Plan: signs}, signs, kindCompanyIntermediate},
 		"a person's renewal": {&PlanOut{Plan: renewal("", "vouches/x.asc")}, renewal("", "vouches/x.asc"), kindChange},
 		"no plan":            {nil, nil, kindFirstApply},
 	} {

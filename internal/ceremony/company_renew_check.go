@@ -8,6 +8,7 @@ import (
 	"encoding/pem"
 	"fmt"
 	"slices"
+	"strings"
 
 	pgp "github.com/ProtonMail/go-crypto/openpgp"
 	"github.com/ProtonMail/go-crypto/openpgp/packet"
@@ -23,24 +24,22 @@ import (
 // rule 12). It reads the bytes that will be written and the previous trust set, and calls no builder of internal/pki,
 // internal/openpgp or internal/trustset.
 
-// judgeCompanyRenewal judges the files of made against in: the four files of the next trust set, in which the key of
+// judgeCompanyRenewal judges the files of made against in: the files of the next trust set, in which the key of
 // in.Label has a new root certificate and a new self-signature with later ends and the same subject, everything of
 // the other keys is as it was byte for byte, and the root list holds the same keys under the next number. The set of a
-// certificate root has three files and no OpenPGP key.
+// certificate root has no keyring. The CRLs and the answer to a request are judged too (intermediate_make.go).
 func judgeCompanyRenewal(in CompanyRenewIn, made *CompanyMade) error {
 	bad := func(member, format string, args ...any) error {
 		return artifactErr("company root", member, format, args...)
 	}
-	files := map[string][]byte{}
+	files, set := map[string][]byte{}, map[string][]byte{}
 	for _, f := range made.Files {
-		files[f.Path] = f.Data
+		files[f.Path], set[strings.TrimPrefix(f.Path, made.SetDir+"/")] = f.Data, f.Data
 	}
-	_, hasKeyring := files[made.SetDir+"/"+trustset.KeyringFile]
-	switch {
-	case in.CertificateOnly && (len(made.Files) != 3 || len(files) != 3 || hasKeyring || len(made.Outside) != 0):
-		return bad("files", "are not the three files of one trust set of a certificate root")
-	case !in.CertificateOnly && (len(made.Files) != 4 || len(files) != 4 || len(made.Outside) != 0):
-		return bad("files", "are not the four files of one trust set")
+	names := in.setFiles()
+	missing := slices.ContainsFunc(names, func(name string) bool { _, ok := set[name]; return !ok })
+	if len(made.Files) != len(names) || len(files) != len(names) || missing || len(made.Outside) != 0 {
+		return bad("files", "are not the files of one trust set: %s", strings.Join(names, ", "))
 	}
 	listJSON := files[made.SetDir+"/"+trustset.RootListFile]
 	listJWS := files[made.SetDir+"/"+trustset.RootListJWSFile]
@@ -60,6 +59,12 @@ func judgeCompanyRenewal(in CompanyRenewIn, made *CompanyMade) error {
 	}
 	certs, err := judgeRenewedBundle(in, old, caBundle, list)
 	if err != nil {
+		return err
+	}
+	if err := judgeCompanyCRLs(in, old, set, certs); err != nil {
+		return err
+	}
+	if err := judgeIntermediate(in, made, listJSON, caBundle, certs[old.at]); err != nil {
 		return err
 	}
 	if in.CertificateOnly {

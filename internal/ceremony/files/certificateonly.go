@@ -1,8 +1,8 @@
 package files
 
 // A certificate root without a GPG release key (record 0019, rules 1 to 3): each of its two keys has an X.509 key and no
-// OpenPGP primary. The plan of its birth, its ceremony record, its root.json and the plan of its renewal say so with the
-// member certificate_only, which is true or absent. A file that has no GPG half and does not say so is refused: what is
+// OpenPGP primary. The plan of its birth, its ceremony record, its root.json, the plan of its renewal and the record of a
+// revoked key say so with the member certificate_only, which is true or absent. A file that has no GPG half and does not say so is refused: what is
 // missing never makes a certificate root.
 //
 // The member is not known in version 1, so a file that holds it is of version 2.

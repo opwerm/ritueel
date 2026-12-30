@@ -50,12 +50,20 @@ func companyCeremonies() []companyCeremony {
 			newKeys: func(p *files.Plan) []files.CompanyKeyPlan { return p.CompanyBirth.Keys },
 		},
 		{
+			// the renewal of the key that signs, with an intermediate: both are judged in companyrenewal.go, and held judges
+			// the ceremonies of both kinds, so it stands at the renewal alone
+			name:   "a ceremony that signs an intermediate",
+			record: signsIntermediate,
+			judge:  (*checker).noteCompanyRenewal,
+			plan:   func(p *files.Plan) bool { return p.Intermediate != nil },
+		},
+		{
 			name:   "a renewal of a company's root",
-			record: renewsRootList,
+			record: func(rec *files.Record) bool { return renewsRootList(rec) && !signsIntermediate(rec) },
 			judge:  (*checker).noteCompanyRenewal,
 			held:   (*checker).companyRenewalsHeld,
 			plan: func(p *files.Plan) bool {
-				return p.Renewal != nil && slices.ContainsFunc(p.Renewal.Items, func(i files.RenewalItem) bool { return i.Object == files.RenewRootList })
+				return p.Renewal != nil && p.Intermediate == nil && slices.ContainsFunc(p.Renewal.Items, func(i files.RenewalItem) bool { return i.Object == files.RenewRootList })
 			},
 		},
 	}
@@ -100,6 +108,12 @@ func renewsRootList(rec *files.Record) bool {
 	changes, err := rec.Changes()
 	return err == nil && slices.ContainsFunc(changes, func(c files.AppliedChange) bool { return c.Change == files.ChangeRenew }) &&
 		slices.ContainsFunc(changes, func(c files.AppliedChange) bool { return c.Object == files.RenewRootList })
+}
+
+// signsIntermediate reports whether rec is the record of a ceremony that signed an intermediate.
+func signsIntermediate(rec *files.Record) bool {
+	changes, err := rec.Changes()
+	return err == nil && slices.ContainsFunc(changes, func(c files.AppliedChange) bool { return c.Change == files.ChangeSignIntermediate })
 }
 
 // companyCeremoniesHeld judges, for each kind that needs it, the completed ceremonies against the chain of records.

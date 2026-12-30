@@ -48,6 +48,8 @@ const (
 	CompanyBirth
 	// CompanyRenewal renews a company's root.
 	CompanyRenewal
+	// CompanyIntermediate signs the intermediate of a service with a company's root, from the request of the service.
+	CompanyIntermediate
 )
 
 // Bundle is a bundle folder that this program holds alone. One is for one ceremony and for one goroutine.

@@ -75,7 +75,7 @@ func (w *cwW) revoke(x cvIn) (*ceremony.RevokeDone, error) {
 	if x.reason.Text == "" {
 		x.reason = openpgp.Compromised
 	}
-	if x.revocation == nil {
+	if x.revocation == nil && w.root(x.label).OpenPGPFingerprint != "" { // a certificate root has no revocation file
 		x.revocation = w.revocationOf(x.label, x.reason)
 	}
 	if x.removal == nil {
@@ -612,11 +612,17 @@ func cvSuperseded(t *testing.T, k *cvKit) {
 func TestCvWhichBundleHasACompanysRoot(t *testing.T) {
 	b := companytest.New(t)
 	b.Write()
-	if is, err := ceremony.IsCompanyRoot(pfOpen(t, b.Dir)); err != nil || is {
-		t.Errorf("before the birth: %v %v", is, err)
+	if is, only, err := ceremony.IsCompanyRoot(pfOpen(t, b.Dir)); err != nil || is || only {
+		t.Errorf("before the birth: %v %v %v", is, only, err)
 	}
 	b.Birth("A", "B")
-	if is, err := ceremony.IsCompanyRoot(pfOpen(t, b.Dir)); err != nil || !is {
-		t.Errorf("after the birth: %v %v", is, err)
+	if is, only, err := ceremony.IsCompanyRoot(pfOpen(t, b.Dir)); err != nil || !is || only {
+		t.Errorf("after the birth: %v %v %v", is, only, err)
+	}
+	c := companytest.New(t)
+	c.CertificateOnly = true
+	c.Birth("A", "B")
+	if is, only, err := ceremony.IsCompanyRoot(pfOpen(t, c.Dir)); err != nil || !is || !only {
+		t.Errorf("a certificate root: %v %v %v", is, only, err)
 	}
 }

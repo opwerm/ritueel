@@ -219,6 +219,9 @@ func (r *applyRun) prepare(ctx context.Context) error {
 	switch r.k.Kind() {
 	case next.CompanyRenewal:
 		return r.flagsThenPlan(ctx, companyRenewRunIn)
+	case next.CompanyIntermediate:
+		r.in.Change = changeInputs(r.c)
+		return r.flagsThenPlan(ctx, companyRenewRunIn)
 	case next.CompanyBirth:
 		return r.planThenFlags(ctx, companyRunIn)
 	case next.MainKeys:
@@ -387,7 +390,7 @@ func planOnlyIn(ctx context.Context, c *Call, dir string) (*Result, error) {
 	}
 	console := applyConsole(c)
 	in := next.PlanInputs{Env: ceremony.Env{Now: c.Env.Now, In: c.Env.Stdin, Out: console}}
-	if k.HoldsKey() {
+	if k.HoldsKey() || k.Kind() == next.CompanyIntermediate {
 		in.Change = changeInputs(c)
 	}
 	if k.Kind() == next.KeyAdoption {
@@ -414,9 +417,9 @@ func planOnlyIn(ctx context.Context, c *Call, dir string) (*Result, error) {
 func judgePlanFlags(c *Call, k *next.Ceremony) error {
 	keyDir, imports := c.FlagSet(flagKeyDir), c.FlagSet(flagImport)
 	switch kind := k.Kind(); {
-	case kind == next.CompanyRenewal && keyDir:
+	case (kind == next.CompanyRenewal || kind == next.CompanyIntermediate) && keyDir:
 		return UsageError{Msg: renewKeyDir}
-	case kind == next.CompanyRenewal && imports:
+	case (kind == next.CompanyRenewal || kind == next.CompanyIntermediate) && imports:
 		return UsageError{Msg: companyImport}
 	case kind == next.KeyAdoption && !imports:
 		return UsageError{Msg: "this bundle adopts a key: apply --plan-only needs --import FILE, the secret key that your own OpenPGP program exported (the plan reads its public facts only and asks for no passphrase)"}

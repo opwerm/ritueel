@@ -49,6 +49,11 @@ func builtToday() []working {
 			steps: (*list).renewal,
 		},
 		{
+			goal: GoalSignIntermediate, key: KeyRoot, built: cards(), today: []string{"ritueel apply"},
+			limit: "Only with a request that has a proof, with the root keys on two cards, and proven with test keys only.",
+			steps: (*list).intermediate,
+		},
+		{
 			goal: GoalLostCard, key: KeyGPG, built: cards(), today: []string{"ritueel revoke", "ritueel apply"},
 			limit: "Only with the main keys on two cards.",
 			steps: (*list).lostGPGCard,

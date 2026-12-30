@@ -295,6 +295,22 @@ func TestCRLRefusals(t *testing.T) {
 	}
 }
 
+// A renewal issues the certificate of the root again, also after the old one ended, and signs the list in the same ceremony.
+func TestCRLOfARootThatIsIssuedAgain(t *testing.T) {
+	r := buildRoot(t, nil)
+	late := pki.CRLParams{Root: r.cert, Sequence: 5, CeremonyTime: ceremony.AddDate(4, 0, 0)}
+	_, err := pki.CRLTBS(late)
+	requireCRLError(t, err, pki.ErrParams, "has expired")
+	late.RootIssuedAgain = true
+	body, err := pki.CRLTBS(late)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pki.SignCRL(rand.Reader, r.key, late, body); err != nil {
+		t.Error(err)
+	}
+}
+
 // A root certificate that may not sign lists, made by the standard library so that it can be wrong.
 func otherCert(t testing.TB, key *ecdsa.PrivateKey, mod func(*x509.Certificate)) []byte {
 	t.Helper()

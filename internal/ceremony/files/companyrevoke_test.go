@@ -115,6 +115,86 @@ func TestTheRecordOfARevokedCompanyKeyIsStrict(t *testing.T) {
 	}
 }
 
+// certificateRevokeDoc is the record of the revocation of a key of a certificate root.
+func certificateRevokeDoc() map[string]any {
+	m := companyRevokeDoc()
+	m["certificate_only"] = true
+	delete(m["root"].(map[string]any), "openpgp")
+	delete(m["revokes"].(map[string]any), "fingerprint")
+	delete(m["revokes"].(map[string]any), "revocation_sha256")
+	arts := m["artifacts"].([]any)
+	m["artifacts"] = append(append([]any{}, arts[0]), arts[2:]...)
+	return m
+}
+
+func TestTheRecordOfARevokedKeyOfACertificateRoot(t *testing.T) {
+	in := encode(t, certificateRevokeDoc(), nil)
+	r, err := files.ReadRecord(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !r.RevokesCompanyKey() || !r.CertificateOnly || r.Revokes.Fingerprint != "" || r.LowestVersion() != files.ExtendedVersion {
+		t.Errorf("%+v", r)
+	}
+	out, err := r.Canonical()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want, err := canonjson.Canonicalize(in); err != nil || !bytes.Equal(out, want) {
+		t.Errorf("it is written again as %s (%v)", out, err)
+	}
+	keyring := func(m map[string]any) {
+		arts := m["artifacts"].([]any)
+		m["artifacts"] = append([]any{arts[0], ref("trust/3-3fa9c1d2/keyring.gpg", '6')}, arts[1:]...)
+	}
+	for name, c := range map[string]struct {
+		change func(map[string]any)
+		member string
+	}{
+		"version 1":              {set("version", 1), "version"},
+		"a false marker":         {set("certificate_only", false), "revokes.fingerprint"},
+		"no marker":              {without("certificate_only"), "revokes.fingerprint"},
+		"a fingerprint":          {setIn("revokes", "fingerprint", strings.Repeat("a", 40)), "revokes.fingerprint"},
+		"an empty fingerprint":   {setIn("revokes", "fingerprint", ""), "revokes.fingerprint"},
+		"a revocation":           {setIn("revokes", "revocation_sha256", dg('c')), "revokes.revocation_sha256"},
+		"an empty revocation":    {setIn("revokes", "revocation_sha256", ""), "revokes.revocation_sha256"},
+		"a root with OpenPGP":    {setIn("root", "openpgp", strings.Repeat("b", 40)), "root.openpgp"},
+		"an empty OpenPGP":       {setIn("root", "openpgp", ""), "root.openpgp"},
+		"no pin":                 {setIn("revokes", "x509_spki_sha256", ""), "revokes.x509_spki_sha256"},
+		"a keyring":              {keyring, "artifacts"},
+		"the marker of a person": {nil, "certificate_only"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			doc := certificateRevokeDoc()
+			if name == "the marker of a person" {
+				doc = revokeDoc()
+				confirmedBy(2, "typed")(doc)
+				doc["certificate_only"] = true
+			}
+			_, err := files.ReadRecord(encode(t, doc, c.change))
+			fault(t, err, c.member)
+		})
+	}
+}
+
+// The CRL of the key that signs is copied into the new set, for both kinds of a root. That of the revoked key has no place there.
+func TestTheRecordOfARevokedCompanyKeyListsTheCRLOfTheOther(t *testing.T) {
+	const set = "trust/3-3fa9c1d2/"
+	with := func(file string) func(map[string]any) {
+		return func(m map[string]any) {
+			arts := m["artifacts"].([]any)
+			m["artifacts"] = append([]any{arts[0], ref(set+file, '4')}, arts[1:]...)
+		}
+	}
+	for name, doc := range map[string]func() map[string]any{"a GPG half": companyRevokeDoc, "a certificate root": certificateRevokeDoc} {
+		if _, err := files.ReadRecord(encode(t, doc(), with("crl-B.pem"))); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		_, err := files.ReadRecord(encode(t, doc(), with("crl-A.pem")))
+		fault(t, err, "artifacts")
+	}
+}
+
 // What version 1 can hold stays in version 1, and a person's record takes no member of a company's.
 func TestTheRecordOfAPersonsRevokedKeyTakesNothingOfACompanys(t *testing.T) {
 	_, err := files.ReadRecord(encode(t, revokeDoc(), setIn("revokes", "x509_spki_sha256", dg('a'))))

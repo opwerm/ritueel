@@ -91,8 +91,10 @@ type Plan struct {
 	CloudBirth *CloudBirthPlan `json:"cloud_birth,omitempty"`
 	// CardRevocation is only in the plan of the revocation of the subkeys of a lost card.
 	CardRevocation *CardRevocationPlan `json:"card_revocation,omitempty"`
-	// Renewal is only in the plan of a renewal, which no command makes yet: see [RenewalPlan].
+	// Renewal is in the plan of a renewal, and of a ceremony that signs an intermediate: see [RenewalPlan].
 	Renewal *RenewalPlan `json:"renewal,omitempty"`
+	// Intermediate is only in the plan of a ceremony that signs an intermediate.
+	Intermediate *IntermediatePlan `json:"intermediate,omitempty"`
 	// TrustSequence is a pointer so that a missing member is told from a zero. It is nil only in the
 	// plan of a set-up, in the plan of a load, in the plan of the adoption of a root card and in the plan of an answer.
 	TrustSequence *int64 `json:"trust_sequence,omitempty"`
@@ -126,9 +128,12 @@ func ReadPlan(data []byte) (*Plan, error) {
 	// The birth of a cloud root refuses the member of every other kind, the renewal's too.
 	case p.CloudBirth != nil || holdsChange(p.Applies, ChangeMakeCloudKey):
 		shape = c.cloudPlan
-	// A renewal comes before all the others, so that no other kind reads a plan that holds one: its rules refuse the member of every other kind.
+	// An intermediate comes before the renewal of the key that signs it, and holds that renewal to its rules.
+	case p.Intermediate != nil || holdsChange(p.Applies, ChangeSignIntermediate):
+		shape = c.intermediatePlan
+	// A renewal comes before all others, so that no other kind reads a plan that holds one: its rules refuse the member of every other kind.
 	case p.Renewal != nil || holdsChange(p.Applies, ChangeRenew):
-		shape = c.renewalPlan
+		shape = func(data []byte, p *Plan) error { return c.renewalPlan(data, p, p.Applies) }
 	// The revocation of a card comes next, and refuses the member of every other kind too.
 	case p.CardRevocation != nil:
 		shape = c.cardRevocationPlan

@@ -18,8 +18,11 @@ import (
 
 // CompanyRevokedKey is a root key of a company that a completed revoke took off the root list.
 type CompanyRevokedKey struct {
-	// Label and Card are the key and the card file that its birth named, and Pin and Fingerprint its two halves.
+	// Label and Card are the key and the card file that its birth named, and Pin and Fingerprint its two halves. A key of
+	// a certificate root has no fingerprint.
 	Label, Card, Pin, Fingerprint string
+	// CertificateOnly is a key of a certificate root, and SignerCRL says that SetDir holds the CRL of the key that signed.
+	CertificateOnly, SignerCRL bool
 	// Reason is compromised or superseded.
 	Reason string
 	// Ceremony is the folder of the revoke, SetDir the trust set that it wrote, and Signer the label of the key that signed it.
@@ -49,7 +52,9 @@ func (p *companyPast) takeRevoke(folder string, at int, rec *files.Record) bool 
 	if _, stays := p.used[rec.Root.Label]; i < 0 || !stays {
 		return false
 	}
+	crl := k.TrustSet + "/" + crlFileName(rec.Root.Label)
 	p.revoked = append(p.revoked, CompanyRevokedKey{Label: k.Label, Card: p.active()[i].Card, Pin: k.X509SPKISHA256, Fingerprint: k.Fingerprint,
+		CertificateOnly: rec.CertificateOnly, SignerCRL: slices.ContainsFunc(rec.Artifacts, func(a files.FileRef) bool { return a.Path == crl }),
 		Reason: k.Reason, Ceremony: folder, SetDir: k.TrustSet, Signer: rec.Root.Label})
 	delete(p.used, k.Label)
 	p.used[rec.Root.Label] = at
@@ -58,11 +63,13 @@ func (p *companyPast) takeRevoke(folder string, at int, rec *files.Record) bool 
 
 // describe says what the command would do, before the card is looked at and before the confirmation.
 func (p *companyRevocation) describe(out *Console, reason openpgp.Reason) {
-	k, s := p.key, p.signer
+	k, s, gpg := p.key, p.signer, !p.past.made.CertificateOnly
 	esc := jsonset.EscapeExact
 	out.Err("revoke root key %s of this company, on the root card %s, serial %s, as %s", k.Label, esc(k.Card), esc(k.Serial), reason.Text)
 	out.Err("  its X.509 pin is %s", p.keyRoot.X509SPKISHA256)
-	out.Err("  its OpenPGP fingerprint is %s", p.keyRoot.OpenPGPFingerprint)
+	if gpg {
+		out.Err("  its OpenPGP fingerprint is %s", p.keyRoot.OpenPGPFingerprint)
+	}
 	if p.test {
 		out.Err("this is a TEST root (TEST ONLY)")
 	}
@@ -73,49 +80,74 @@ func (p *companyRevocation) describe(out *Console, reason openpgp.Reason) {
 	}
 	out.Err("what stops being trusted, once a host or a user has the new files:")
 	out.Err("  the certificate of key %s, and everything that chains to key %s only", k.Label, k.Label)
-	out.Err("  the OpenPGP primary of key %s, and what it certified", k.Label)
-	if reason == openpgp.Compromised {
+	if gpg {
+		out.Err("  the OpenPGP primary of key %s, and what it certified", k.Label)
+	}
+	if gpg && reason == openpgp.Compromised {
 		out.Err("  every OpenPGP signature that it made, older ones too, for a program that reads the revocation")
 	}
 	out.Err("one root key is left, %s on the card %s: until a second one is made, losing that card ends this root", s.Label, esc(s.Card))
 	out.Err("the removal authorisation of key %s becomes public with the new root list; this is needed, so that a host that took a list from a thief takes this one", k.Label)
 	out.Err("this command publishes nothing: it writes the bundle only")
-	if reason == openpgp.Superseded {
+	if gpg && reason == openpgp.Superseded { // the warning is about old signatures of an OpenPGP key
 		for _, w := range SupersededWarning {
 			out.Err("%s", w)
 		}
 	}
 }
 
-// noRootLeft says what a person does by hand when no root key of the company can sign: both root cards are lost.
-func noRootLeft(out *Console) {
-	for _, l := range []string{
-		"with no root card left, no root list can take a key off the hosts. What is left to do, by hand:",
-		"  1. publish the compromised revocation file of each lost key, from its stored copy, where the OpenPGP keys are published",
-		"  2. tell every host and every user, over another way that they trust, to take out the CA bundle, the root list, the pins and the keyring of this company",
-		"  3. make a new root in a new bundle, and give out its pins and its files as at the first time",
-		"  4. have everything that this root certified certified again by the new root",
-		"  5. keep this bundle and the stored files: they say what was trusted, and when",
-	} {
-		out.Err("%s", l)
+// noRootLeft says what a person does by hand when no root key of the company can sign: both root cards are lost. A
+// certificate root has no revocation file and no keyring.
+func noRootLeft(out *Console, certificateOnly bool) {
+	steps := []string{
+		"publish the compromised revocation file of each lost key, from its stored copy, where the OpenPGP keys are published",
+		"tell every host and every user, over another way that they trust, to take out the CA bundle, the root list, the pins and the keyring of this company",
+	}
+	if certificateOnly {
+		steps = []string{"tell every host and every user, over another way that they trust, to take out the CA bundle, the root list and the pins of this company"}
+	}
+	steps = append(steps,
+		"make a new root in a new bundle, and give out its pins and its files as at the first time",
+		"have everything that this root certified certified again by the new root",
+		"keep this bundle and the stored files: they say what was trusted, and when")
+	out.Err("with no root card left, no root list can take a key off the hosts. What is left to do, by hand:")
+	for i, l := range steps {
+		out.Err("  %d. %s", i+1, l)
 	}
 }
 
 // companyRevokedSteps says what the person does after the revocation, in order. It is said after the record, and again by a run for a key that is
 // revoked already.
 func companyRevokedSteps(out *Console, k CompanyRevokedKey, active []files.CompanyKeyPlan) {
-	d := jsonset.EscapeExact(k.SetDir)
+	d, n := jsonset.EscapeExact(k.SetDir), 1
+	step := func(format string, args ...any) {
+		n++
+		out.Err("%d. %s", n, fmt.Sprintf(format, args...))
+	}
 	out.Err("next steps, in this order:")
 	out.Err("1. publish by hand, now, to every host and user that trusts the company root:")
 	out.Err("  %s/%s and %s/%s (the root list without key %s)", d, trustset.RootListFile, d, trustset.RootListJWSFile, k.Label)
-	out.Err("  %s/%s (the CA bundle) and %s/%s (the OpenPGP keys), without key %s", d, trustset.CABundleFile, d, trustset.KeyringFile, k.Label)
+	if k.CertificateOnly {
+		out.Err("  %s/%s (the CA bundle), without key %s", d, trustset.CABundleFile, k.Label)
+	} else {
+		out.Err("  %s/%s (the CA bundle) and %s/%s (the OpenPGP keys), without key %s", d, trustset.CABundleFile, d, trustset.KeyringFile, k.Label)
+	}
+	if k.SignerCRL {
+		out.Err("  %s/%s (the CRL of key %s, as it was); the CRL of key %s is no longer in the trust set", d, crlFileName(k.Signer), k.Signer, k.Label)
+	}
 	out.Err("  a later trust set takes the place of this one, but a host that holds an older list needs this list first")
-	out.Err("2. publish the revocation file of key %s, the %s one, beside the keyring and where the key was published: it is not in the bundle", k.Label, k.Reason)
-	out.Err("3. a host that has only the pins of this root, and no list yet, still trusts key %s: give it new pins, without %s", k.Label, k.Pin)
-	out.Err("4. everything that only key %s certified is no longer trusted: have it certified again by the key that is left", k.Label)
-	out.Err("5. if the lost card holds keys of another bundle too, revoke them in that bundle")
+	if !k.CertificateOnly {
+		step("publish the revocation file of key %s, the %s one, beside the keyring and where the key was published: it is not in the bundle", k.Label, k.Reason)
+	}
+	step("a host that has only the pins of this root, and no list yet, still trusts key %s: give it new pins, without %s", k.Label, k.Pin)
+	step("everything that only key %s certified is no longer trusted: have it certified again by the key that is left", k.Label)
+	step("if the lost card holds keys of another bundle too, revoke them in that bundle")
 	for _, a := range active {
 		out.Err("root key %s, on the card %s, is the one that is left: keep it safe; a second root key cannot be added yet", a.Label, jsonset.EscapeExact(a.Card))
+	}
+	if k.CertificateOnly {
+		out.Err("delete the working copy of the file that you gave; keep the stored copies")
+		return
 	}
 	out.Err("delete the working copies of the two files that you gave; keep the stored copies")
 }

@@ -15,7 +15,8 @@ import (
 // This file judges the revocation of a company's root key (docs/reference/ceremony-record.md, "The revocation of a
 // company's root key"). The record has no plan and no attempt. Its trust set is held to the one before it in the chain
 // of records: the root list without the one key, with the removal authorisation that the birth of the key named,
-// signed by the other key, and the certificate and the primary of that other key as they were.
+// signed by the other key, and the certificate, the primary and the CRL of that other key as they were. A certificate root
+// has no primary, so its record has no fingerprint and its trust set no keyring.
 
 // companyRevoke is one record of revoke of a company's root key.
 type companyRevoke struct {
@@ -23,6 +24,8 @@ type companyRevoke struct {
 	trustSequence int64
 	key           files.RevokedKey
 	root          files.PlanRoot
+	// certificateOnly is the marker of the record. Its keys then have no fingerprint, which holds it to the root.json files.
+	certificateOnly bool
 	// signature is the digest of the signature of the root list that the record names.
 	signature string
 }
@@ -31,7 +34,7 @@ type companyRevoke struct {
 // counts for the card of the year.
 func (ck *checker) noteCompanyRevoke(folder string, rec *files.Record) {
 	ck.companyRevokes = append(ck.companyRevokes, &companyRevoke{folder: folder, prev: rec.PrevRecordSHA256, trustSequence: rec.TrustSequence,
-		key: *rec.Revokes, root: *rec.Root, signature: rec.RootListSignature()})
+		key: *rec.Revokes, root: *rec.Root, certificateOnly: rec.CertificateOnly, signature: rec.RootListSignature()})
 	ck.companyUses = append(ck.companyUses, companyUse{prev: rec.PrevRecordSHA256, labels: []string{rec.Root.Label}})
 }
 
@@ -65,8 +68,7 @@ func (ck *checker) companyRevokeDiffers(n *companyRevoke) (string, error) {
 	if !ok {
 		return "it is not on the chain of records, so what it revokes cannot be known", nil
 	}
-	// revoke takes no key of a certificate root yet, so a set has the four files of a company with a GPG release key
-	set, _ := trustSetOf(k.TrustSet + "/" + companySetFiles(false)[0])
+	set, _ := trustSetOf(k.TrustSet + "/" + companySetFiles(n.certificateOnly)[0])
 	if w := ck.listed[set]; w == nil || w.conflict || w.closes != "" || w.prev != n.prev {
 		return "another record lists a file of its trust set", nil
 	}
@@ -74,22 +76,53 @@ func (ck *checker) companyRevokeDiffers(n *companyRevoke) (string, error) {
 	if base == "" || k.BaseSet != "trust/"+base {
 		return "base_set is not the trust set before its own in the chain of records", nil
 	}
-	before, ok1, err := ck.companySetBytes(base, false)
+	before, ok1, err := ck.companySetBytes(base, n.certificateOnly)
 	if err != nil {
 		return "", err
 	}
-	after, ok2, err := ck.companySetBytes(set, false)
+	after, ok2, err := ck.companySetBytes(set, n.certificateOnly)
 	if err != nil {
 		return "", err
 	}
 	if !ok1 || !ok2 {
+		if n.certificateOnly {
+			return "its trust set, or the one before it, does not have the three files of the set of a certificate root", nil
+		}
 		return "its trust set, or the one before it, does not have the four files of a company's set", nil
 	}
-	return companyRevokeSet(n, set, before, after), nil
+	if why := companyRevokeSet(n, set, before, after); why != "" {
+		return why, nil
+	}
+	return ck.companyRevokeCRLs(n, base, set)
+}
+
+// companyRevokeCRLs holds the CRLs of the set to those of the one before it (docs/reference/crl.md): the key that stays
+// keeps its CRL as it was, and the revoked key has none any more.
+func (ck *checker) companyRevokeCRLs(n *companyRevoke, base, set string) (string, error) {
+	labels := []rootlist.Root{{Label: n.root.Label}, {Label: n.key.Label}}
+	before, ok1, err := ck.companyCRLs(base, labels)
+	if err != nil {
+		return "", err
+	}
+	after, ok2, err := ck.companyCRLs(set, labels)
+	if err != nil {
+		return "", err
+	}
+	was, had := before[n.root.Label]
+	is, has := after[n.root.Label]
+	switch _, gone := after[n.key.Label]; {
+	case !ok1 || !ok2:
+		return "a CRL of its trust set, or of the one before it, is not a file", nil
+	case gone:
+		return "its trust set has a CRL of the key that it revokes", nil
+	case had != has || !bytes.Equal(was, is):
+		return "its trust set changes, adds or loses the CRL of " + n.root.Label + ", and a revocation signs none", nil
+	}
+	return "", nil
 }
 
 // companyRevokeMaterial holds the two digests of the record to those that the root.json of the key names, and the test
-// mark to that of the key.
+// mark to that of the key. A certificate root has no revocation there, and its record none.
 func (ck *checker) companyRevokeMaterial(k files.RevokedKey, test bool) (string, error) {
 	data, st, err := ck.rd.read("roots/" + k.Label + "/" + files.RootJSONFile)
 	if err != nil {
@@ -147,17 +180,21 @@ func companyRevokeSet(n *companyRevoke, set string, before, after map[string][]b
 	if !ok1 || !ok2 {
 		return "its CA bundle, or the one before it, does not fit its root list"
 	}
-	ringBefore, ok1 := cutKeyring(before["keyring.gpg"])
-	ringAfter, ok2 := cutKeyring(after["keyring.gpg"])
-	if !ok1 || !ok2 || len(ringBefore) != len(held.List.Roots) || len(ringAfter) != len(list.Roots) {
-		return "its keyring, or the one before it, does not hold one primary for each key of its root list"
+	var ringBefore, ringAfter [][]byte
+	if !n.certificateOnly {
+		ringBefore, ok1 = cutKeyring(before["keyring.gpg"])
+		ringAfter, ok2 = cutKeyring(after["keyring.gpg"])
+		if !ok1 || !ok2 || len(ringBefore) != len(held.List.Roots) || len(ringAfter) != len(list.Roots) {
+			return "its keyring, or the one before it, does not hold one primary for each key of its root list"
+		}
+		ringBefore = slices.Delete(ringBefore, gone, gone+1)
 	}
-	certsBefore, ringBefore = slices.Delete(certsBefore, gone, gone+1), slices.Delete(ringBefore, gone, gone+1)
+	certsBefore = slices.Delete(certsBefore, gone, gone+1)
 	for i, o := range list.Roots {
 		if !bytes.Equal(certsAfter[i].Raw, certsBefore[i].Raw) {
 			return "its trust set changes the certificate of " + o.Label + ", and a revocation changes none"
 		}
-		if !bytes.Equal(ringAfter[i], ringBefore[i]) {
+		if !n.certificateOnly && !bytes.Equal(ringAfter[i], ringBefore[i]) {
 			return "its trust set changes the primary of " + o.Label + ", and a revocation changes none"
 		}
 	}

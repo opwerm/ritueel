@@ -76,6 +76,10 @@ type CompanyRenewIn struct {
 	Label string
 	// Serial is the serial of the new certificate, from the plan.
 	Serial *big.Int
+	// PreviousCRLs are the CRL files of the newest trust set by the label of their key, and Intermediate is the
+	// intermediate that the key signs beside its renewal, or nil (intermediate_make.go).
+	PreviousCRLs map[string][]byte
+	Intermediate *CompanyIntermediateIn
 	// Signer, Before and After are as in [CompanyMakeIn]. Signer is asked for the keys of Label only.
 	Signer func(ctx context.Context, key CompanyKey) (crypto.Signer, error)
 	Before func(CompanySignature) error
@@ -231,15 +235,18 @@ type companyRenewer struct {
 	renew CompanyRenewIn
 	old   *companyOld
 	end   time.Time
+	// intermediate is the DER certificate of the intermediate, and crls are the CRL files of the next set by label.
+	intermediate []byte
+	crls         map[string][]byte
 }
 
-// RenewCompany makes the signatures of [PlanCompanyRenewalSignatures], each once and in order, and the next trust
-// set. The result is judged, and returned only when the judge accepts it. Any error gives no result, and nothing is
-// tried again.
+// RenewCompany makes the signatures of [PlanCompanyRenewalSignatures], and those of an intermediate and a CRL when the
+// input asks for them, each once and in order, and the next trust set. The result is judged, and returned only when the
+// judge accepts it. Any error gives no result, and nothing is tried again.
 func RenewCompany(ctx context.Context, in CompanyRenewIn) (made *CompanyMade, err error) {
 	m := &companyRenewer{renew: in, companyMaker: companyMaker{
 		in:      CompanyMakeIn{Signer: in.Signer, Before: in.Before, After: in.After},
-		plan:    planCompanyRenewalSignatures(in.Label, in.Sequence, in.CertificateOnly),
+		plan:    in.signatures(),
 		signers: map[CompanyKey]*gateSigner{}, public: map[CompanyKey]*ecdsa.PublicKey{},
 	}}
 	err = guardMake("card or key", func() error {
@@ -307,6 +314,9 @@ func (m *companyRenewer) check() (err error) {
 			return ownf("the renewal would not give the certificate and the primary of %s a later end", in.Label)
 		}
 		m.public[CompanyKey{in.Label, port.PurposeOpenPGPPrimary}] = m.old.primaries[i].PublicKey()
+	}
+	if err := m.checkExtras(); err != nil {
+		return err
 	}
 	// The next list with the certificates as they are: what is wrong with the history is found before a touch.
 	_, err = m.draft(nil, nil)
@@ -383,6 +393,10 @@ func (m *companyRenewer) sign(ctx context.Context) (*trustset.Set, error) {
 		return nil, err
 	}
 
+	if err := m.signExtras(ctx); err != nil {
+		return nil, err
+	}
+
 	d, err := m.draft(cert, self)
 	if err != nil {
 		return nil, err
@@ -423,6 +437,15 @@ func (m *companyRenewer) result(set *trustset.Set) (*CompanyMade, error) {
 	made := &CompanyMade{SetDir: trustDir + "/" + set.Name()}
 	for _, f := range set.Files() {
 		made.Files = append(made.Files, CompanyFile{Path: made.SetDir + "/" + f.Name, Data: f.Data})
+	}
+	for l, data := range m.crls {
+		made.Files = append(made.Files, CompanyFile{Path: made.SetDir + "/" + crlFileName(l), Data: data})
+	}
+	if m.renew.Intermediate != nil {
+		var err error
+		if made.Answer, err = m.answerFiles(); err != nil {
+			return nil, err
+		}
 	}
 	slices.SortFunc(made.Files, func(a, b CompanyFile) int { return strings.Compare(a.Path, b.Path) })
 	if err := judgeCompanyRenewal(m.renew, made); err != nil {

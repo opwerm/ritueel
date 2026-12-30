@@ -65,6 +65,10 @@ type CRLParams struct {
 	// Root is the root certificate (DER) of the key that signs. It must be self-signed, a CA, have
 	// cRLSign, and be on P-384.
 	Root []byte
+	// RootIssuedAgain says that this ceremony issues the root certificate again over the same key and
+	// subject, so the end of Root is not compared with the ceremony time. Root may be the certificate
+	// before: a list holds nothing of a certificate but its subject and its key.
+	RootIssuedAgain bool
 	// Sequence is the trust sequence of the ceremony: the CRL number.
 	Sequence int64
 	// CeremonyTime is thisUpdate.
@@ -230,8 +234,8 @@ func crlBody(root crlRoot, number int64, thisUpdate time.Time, entries []CRLEntr
 // and nothing else. The same parameters give the same bytes.
 //
 // It refuses, with an error that wraps [ErrParams]: a root that may not sign lists; a time that is
-// not in whole seconds, that is after the end of the root certificate, or before the time of the list
-// before; a revocation date after the time of the list, or other than in the list before; a CRL
+// not in whole seconds, that is after the end of the root certificate (but see
+// [CRLParams.RootIssuedAgain]), or before the time of the list before; a revocation date after the time of the list, or other than in the list before; a CRL
 // number that is not positive, or not higher than in the list before; a serial that stands twice; a
 // serial of the list before that is not given again.
 //
@@ -246,7 +250,7 @@ func CRLTBS(p CRLParams) ([]byte, error) {
 		return nil, err
 	}
 	thisUpdate := p.CeremonyTime.UTC()
-	if thisUpdate.After(root.notAfter) {
+	if thisUpdate.After(root.notAfter) && !p.RootIssuedAgain {
 		return nil, fail(ErrParams, "the root certificate has expired at the ceremony time")
 	}
 	if p.Sequence <= 0 {

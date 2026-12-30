@@ -17,6 +17,7 @@ import (
 	"ritueel.id/ritueel/internal/canonjson"
 	"ritueel.id/ritueel/internal/history"
 	"ritueel.id/ritueel/internal/jws"
+	"ritueel.id/ritueel/internal/pki"
 	"ritueel.id/ritueel/internal/rootlist"
 	"ritueel.id/ritueel/internal/strictjson"
 	"ritueel.id/ritueel/internal/trustset"
@@ -25,7 +26,10 @@ import (
 // This file makes the trust set of a company after one of its two root keys is revoked (record 0007, rules 11 and 12).
 // The next root list leaves the key out, carries its stored removal authorisation and is signed by the other key. The
 // CA bundle and the keyring are those before without the revoked key, byte for byte. It opens no card, asks no person
-// and writes no file, and it judges what it made before it gives it out.
+// and writes no file, and it judges what it made before it gives it out. A certificate root has no keyring.
+//
+// The CRL of the revoked key leaves the trust set. That of the other key is copied as it is (docs/reference/crl.md): the
+// one signature is that of the root list, and the next apply that this key signs makes its next CRL.
 //
 // The removal authorisation is what heals a host that took a list from a thief: the thief can sign a list with the same
 // keys and a very high number, and a host that holds it refuses every lower number. A list that removes a key and names
@@ -34,8 +38,9 @@ import (
 // CompanyRevocationIn is what [DraftCompanyRevocation] needs.
 type CompanyRevocationIn struct {
 	// Name and Address are the name and the release address of the company, and Test its test mark, as the birth has them.
-	Name, Address string
-	Test          bool
+	// CertificateOnly is a certificate root, which has no address and no keyring.
+	Name, Address         string
+	Test, CertificateOnly bool
 	// Time is the time of the new root list, in whole seconds. Sequence is its number and LastRecordSHA256 the end of
 	// the history.
 	Time             time.Time
@@ -46,6 +51,8 @@ type CompanyRevocationIn struct {
 	PreviousList, PreviousCABundle, PreviousKeyring []byte
 	Earlier                                         []history.RootList
 	DeadNumbers                                     []int64
+	// PreviousCRLs are the CRL files of that set by the label of their key.
+	PreviousCRLs map[string][]byte
 	// Label is the key that is revoked, and Signer the one that stays and signs.
 	Label, Signer string
 	// Removal is the stored removal authorisation of the revoked key, whole.
@@ -67,7 +74,7 @@ func DraftCompanyRevocation(in CompanyRevocationIn) (*CompanyRevocation, error) 
 	if in.Time.IsZero() || in.Time.Nanosecond() != 0 || len(in.Removal) == 0 {
 		return nil, ownf("the input of the revocation is not whole, or its time is not in whole seconds")
 	}
-	old, err := readCompanyOld(CompanyRenewIn{Name: in.Name, Address: in.Address, Test: in.Test, Label: in.Signer,
+	old, err := readCompanyOld(CompanyRenewIn{Name: in.Name, Address: in.Address, Test: in.Test, CertificateOnly: in.CertificateOnly, Label: in.Signer,
 		PreviousList: in.PreviousList, PreviousCABundle: in.PreviousCABundle, PreviousKeyring: in.PreviousKeyring})
 	if err != nil {
 		return nil, err
@@ -86,10 +93,19 @@ func DraftCompanyRevocation(in CompanyRevocationIn) (*CompanyRevocation, error) 
 		return nil, ownErr(err, "the certificate of %s does not parse", in.Signer)
 	}
 	stays, pin := old.list.Roots[old.at], old.list.Roots[d.gone].X509SPKISHA256
+	if crl := in.PreviousCRLs[in.Signer]; crl != nil {
+		if _, err := pki.ReadCRL(crl, old.certs[old.at]); err != nil {
+			return nil, ownErr(err, "the CRL of %s in the newest trust set cannot be read", in.Signer)
+		}
+	}
+	var primaries map[string][]byte
+	if !in.CertificateOnly {
+		primaries = map[string][]byte{stays.Label: bytes.Join(old.keys[old.at], nil)}
+	}
 	d.draft, err = trustset.NewDraft(trustset.Input{Sequence: in.Sequence, LastRecordSHA256: in.LastRecordSHA256, SignedAt: in.Time,
 		Roots:               []trustset.Root{{Label: stays.Label, X509SPKISHA256: stays.X509SPKISHA256, OpenPGPFingerprint: stays.OpenPGPFingerprint}},
 		Certificates:        map[string][]byte{stays.Label: old.certs[old.at]},
-		OpenPGPCertificates: map[string][]byte{stays.Label: bytes.Join(old.keys[old.at], nil)},
+		OpenPGPCertificates: primaries,
 		Previous:            in.PreviousList, Earlier: in.Earlier, DeadNumbers: in.DeadNumbers,
 		Departures: []trustset.Departure{{X509SPKISHA256: pin, Leave: trustset.LeaveRevoked, Authorisation: string(in.Removal)}}})
 	if err != nil {
@@ -122,7 +138,7 @@ func (s *revocationSigner) Sign(rnd io.Reader, digest []byte, opts crypto.Signer
 	return s.Signer.Sign(rnd, digest, opts)
 }
 
-// Sign asks the key for the one signature of the new root list, and returns the four files of the set and the digest of the signature. They
+// Sign asks the key for the one signature of the new root list, and returns the files of the set and the digest of the signature. They
 // are returned only when [CompanyRevocation.Judge] accepts them. Nothing is tried again.
 func (d *CompanyRevocation) Sign(ctx context.Context, key crypto.Signer) (made []CompanyFile, signature string, err error) {
 	err = guardMake("card or key", func() error {
@@ -147,6 +163,9 @@ func (d *CompanyRevocation) Sign(ctx context.Context, key crypto.Signer) (made [
 		for _, f := range set.Files() {
 			made = append(made, CompanyFile{Path: d.SetDir() + "/" + f.Name, Data: f.Data})
 		}
+		if crl := d.in.PreviousCRLs[d.in.Signer]; crl != nil {
+			made = append(made, CompanyFile{Path: d.SetDir() + "/" + crlFileName(d.in.Signer), Data: bytes.Clone(crl)})
+		}
 		slices.SortFunc(made, func(a, b CompanyFile) int { return strings.Compare(a.Path, b.Path) })
 		signature, err = d.Judge(made)
 		return err
@@ -157,7 +176,19 @@ func (d *CompanyRevocation) Sign(ctx context.Context, key crypto.Signer) (made [
 	return made, signature, nil
 }
 
-// Judge holds the four files of a set to this revocation, by code that did not make them (record 0005, rule 12), and returns the digest of the
+// setFiles are the names of the files of the new trust set, and what they are in a refusal.
+func (d *CompanyRevocation) setFiles() (names []string, what string) {
+	names, what = companySetNames(d.in.CertificateOnly), "the four files of the new trust set"
+	if d.in.CertificateOnly {
+		what = "the three files of the new trust set of a certificate root"
+	}
+	if d.in.PreviousCRLs[d.in.Signer] != nil {
+		names, what = append(names, crlFileName(d.in.Signer)), what+" and the CRL of the key that stays"
+	}
+	return names, what
+}
+
+// Judge holds the files of a set to this revocation, by code that did not make them (record 0005, rule 12), and returns the digest of the
 // signature of its root list. A set that stands on the disk after a stop is judged by it too.
 func (d *CompanyRevocation) Judge(made []CompanyFile) (signature string, err error) {
 	bad := func(member, format string, args ...any) (string, error) {
@@ -169,8 +200,12 @@ func (d *CompanyRevocation) Judge(made []CompanyFile) (signature string, err err
 	}
 	dir := d.SetDir() + "/"
 	list, sig, ca, ring := data[dir+trustset.RootListFile], data[dir+trustset.RootListJWSFile], data[dir+trustset.CABundleFile], data[dir+trustset.KeyringFile]
-	if len(made) != 4 || list == nil || sig == nil || ca == nil || ring == nil {
-		return bad("files", "are not the four files of the new trust set")
+	names, what := d.setFiles()
+	if len(made) != len(names) || slices.ContainsFunc(names, func(n string) bool { return data[dir+n] == nil }) {
+		return bad("files", "are not %s", what)
+	}
+	if crl := d.in.PreviousCRLs[d.in.Signer]; !bytes.Equal(data[dir+crlFileName(d.in.Signer)], crl) {
+		return bad(crlFileName(d.in.Signer), "is not the CRL of the key %s as it was", d.in.Signer)
 	}
 	if !bytes.Equal(list, d.draft.ListJSON()) || !bytes.Equal(ca, d.draft.CABundle()) || !bytes.Equal(ring, d.draft.Keyring()) {
 		return bad("files", "are not those of this revocation")
@@ -208,7 +243,7 @@ func (d *CompanyRevocation) Judge(made []CompanyFile) (signature string, err err
 	if v := rootlist.VerifyCABundle(ca, v.List); !v.Accepted || block == nil || !bytes.Equal(block.Bytes, d.old.certs[d.old.at]) {
 		return bad(trustset.CABundleFile, "does not hold the certificate of the key %s as it was, and no other", d.in.Signer)
 	}
-	if !bytes.Equal(ring, bytes.Join(d.old.keys[d.old.at], nil)) {
+	if !d.in.CertificateOnly && !bytes.Equal(ring, bytes.Join(d.old.keys[d.old.at], nil)) {
 		return bad(trustset.KeyringFile, "is not the certificate of the key %s as it was", d.in.Signer)
 	}
 	return digestHex(g.Signatures[0].Sig), nil

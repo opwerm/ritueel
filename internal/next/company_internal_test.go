@@ -15,7 +15,7 @@ func TestCompanyKindsAreWhole(t *testing.T) {
 			t.Errorf("the kind %d is there twice", k.kind)
 		}
 		seen[k.kind] = true
-		if k.found == nil || k.planned == nil || k.plan == nil || k.needs == nil || k.inputs == nil {
+		if k.found == nil || k.planned == nil || (k.plan == nil) == (k.planWith == nil) || k.needs == nil || k.inputs == nil {
 			t.Errorf("the kind %d is not whole", k.kind)
 		}
 	}
@@ -28,11 +28,12 @@ func TestCompanyKindsAreWhole(t *testing.T) {
 func TestASavedPlanOfACompanyIsOfOneKind(t *testing.T) {
 	birth := &ceremony.PlanOut{CompanyBirth: &files.CompanyBirthPlan{Keys: []files.CompanyKeyPlan{{Card: "root-a", Serial: "101"}, {Card: "root-b", Serial: "202"}}}}
 	renewal := &ceremony.PlanOut{Plan: &files.Plan{Renewal: &files.RenewalPlan{CertificateSerial: "1f", Card: "root-a", CardSerial: "101"}}}
+	signs := &ceremony.PlanOut{Plan: &files.Plan{Renewal: renewal.Plan.Renewal, Intermediate: &files.IntermediatePlan{Stem: "mesh"}}}
 	for _, c := range []struct {
 		plan  *ceremony.PlanOut
 		want  Kind
 		cards int
-	}{{birth, CompanyBirth, 2}, {renewal, CompanyRenewal, 1}} {
+	}{{birth, CompanyBirth, 2}, {renewal, CompanyRenewal, 1}, {signs, CompanyIntermediate, 1}} {
 		taken := 0
 		for _, k := range companyCeremonies {
 			if k.planned(c.plan) {

@@ -119,7 +119,7 @@ func (c checker) cloudPlan(data []byte, p *Plan) error {
 	}
 	if err := c.refuseMembers(data, "is absent in the plan of the birth of a cloud root", "root", "root_reason", "requests", "adoption",
 		"bindings", "card_setup", "encryption_key", "card_load", "card_adoption", "card_secrets_answer", "main_key_birth", "company_birth",
-		"card_revocation", "renewal"); err != nil {
+		"card_revocation", "renewal", "intermediate"); err != nil {
 		return err
 	}
 	if err := c.label("cloud_birth.label", b.Label); err != nil {

@@ -26,7 +26,7 @@ import (
 )
 
 // This file is the run of the yearly renewal of a company's root on one root card. Up to the attempt it reads, asks and proves; from the attempt on it
-// signs three times, each with one touch, and writes the next trust set and the record. It makes no key and changes nothing on a card. The other root
+// makes the signatures of its plan, each with one touch, and writes the next trust set and the record. It makes no key and changes nothing on a card. The other root
 // card is not used: a card is opened by its serial number, so a second card that is plugged in is left alone.
 
 // CompanyRenewalRunIn is what the run of a renewal of a company's root takes from outside the bundle.
@@ -51,9 +51,15 @@ func (s *companyRenewRun) left() string {
 // companyRenewRun is one run of a renewal of a company's root.
 type companyRenewRun struct {
 	*run
+	// kind is the kind of its plan, and what the word for such a ceremony.
+	kind   planKind
+	what   string
 	input  CompanyRenewalRunIn
 	due    *dueCompanyRenewal
 	serial uint32
+	// sign is the intermediate that the key signs too, or nil, and answerTried is true once a file of its answer was tried.
+	sign        *plannedIntermediate
+	answerTried bool
 	// spki are the public keys of the card by purpose, and digests what each signature of the plan hashes, by kind.
 	spki    map[string][]byte
 	digests map[string][]byte
@@ -72,7 +78,17 @@ type companyRenewRun struct {
 
 // runCompanyRenewal is apply of the plan of a renewal of a company's root. Every fault from the attempt on is a [*StoppedError].
 func (r *run) runCompanyRenewal() (*Done, error) {
-	s := &companyRenewRun{run: r, spki: map[string][]byte{}}
+	return r.runCompanySigner(kindCompanyRenewal, "renewal")
+}
+
+// runCompanyIntermediate is apply of a plan that signs an intermediate: the renewal of the key that signs, with two signatures
+// and the two files of the answer more.
+func (r *run) runCompanyIntermediate() (*Done, error) {
+	return r.runCompanySigner(kindCompanyIntermediate, "signature of an intermediate")
+}
+
+func (r *run) runCompanySigner(kind planKind, what string) (*Done, error) {
+	s := &companyRenewRun{run: r, kind: kind, what: what, spki: map[string][]byte{}}
 	defer s.release()
 	if err := s.prepare(); err != nil {
 		return nil, err
@@ -94,7 +110,7 @@ func (s *companyRenewRun) closeCard() {
 }
 
 func (s *companyRenewRun) prepare() error {
-	if err := s.beginKind(kindCompanyRenewal); err != nil {
+	if err := s.beginKind(s.kind); err != nil {
 		return err
 	}
 	s.input = s.in.CompanyRenewal
@@ -176,7 +192,7 @@ func (s *companyRenewRun) judge() error {
 	if err := refuseWhileOpenBundle(fsys, insp.State); err != nil {
 		return err
 	}
-	planned, err := checkCompanyRenewalStale(s.ctx, fsys, s.in.Env, s.plan)
+	planned, err := checkCompanyRenewalStale(s.ctx, fsys, s.in.Env, s.plan, s.in.Change)
 	if err != nil {
 		return err
 	}
@@ -185,7 +201,7 @@ func (s *companyRenewRun) judge() error {
 			return err
 		}
 	}
-	s.due, s.digests = planned.due, planned.digests
+	s.due, s.digests, s.sign = planned.due, planned.digests, planned.sign
 	s.recordsBefore = insp.State.Records
 	n, err := strconv.ParseUint(s.due.serial, 10, 32)
 	if err != nil || n == 0 {
@@ -197,7 +213,7 @@ func (s *companyRenewRun) judge() error {
 
 // keysOfCard reads the public keys that the two slots of the row must hold from the newest trust set.
 func (s *companyRenewRun) keysOfCard() error {
-	old, err := readCompanyOld(s.due.oldInput(s.due.label))
+	old, err := readCompanyOld(s.due.input())
 	if err != nil {
 		return fmt.Errorf("the newest trust set cannot be read for a renewal, and nothing was written: %w", err)
 	}
@@ -374,15 +390,13 @@ func (s *companyRenewRun) attemptAndSign() (*Done, error) {
 	if err := s.lookAgainSetup(); err != nil {
 		return nil, s.stop(StepLookAgain, err)
 	}
-	made, err := RenewCompany(s.ctx, CompanyRenewIn{
-		Name: s.due.name, Address: s.due.address, Test: s.due.test, CertificateOnly: s.due.certificateOnly, Time: s.plan.Time,
-		Sequence: *s.plan.Plan.TrustSequence, LastRecordSHA256: s.plan.Plan.LastRecordSHA256,
-		PreviousList: s.due.list, PreviousCABundle: s.due.caBundle, PreviousKeyring: s.due.keyring,
-		Earlier: s.due.earlier, DeadNumbers: s.due.dead, Label: s.due.label, Serial: s.certificateSerial(),
-		Signer: s.signer,
-		Before: func(x CompanySignature) error { s.current = &x; return nil },
-		After:  func(x CompanySignature, sha string) error { return s.signatureLine(trace, x, sha) },
-	})
+	in := s.due.input()
+	in.Time, in.Sequence, in.LastRecordSHA256 = s.plan.Time, *s.plan.Plan.TrustSequence, s.plan.Plan.LastRecordSHA256
+	in.Earlier, in.DeadNumbers, in.Serial, in.Intermediate = s.due.earlier, s.due.dead, s.certificateSerial(), s.sign.input()
+	in.Signer = s.signer
+	in.Before = func(x CompanySignature) error { s.current = &x; return nil }
+	in.After = func(x CompanySignature, sha string) error { return s.signatureLine(trace, x, sha) }
+	made, err := RenewCompany(s.ctx, in)
 	s.closeCard()
 	if err != nil {
 		return nil, s.stop(StepCompanySign, err)
@@ -391,7 +405,13 @@ func (s *companyRenewRun) attemptAndSign() (*Done, error) {
 	if err := s.closeJournal(); err != nil {
 		return nil, s.stop(StepJournals, err)
 	}
+	if err := s.requestStands(); err != nil {
+		return nil, s.stop(StepLookAgain, err)
+	}
 	if err := s.writeSet(); err != nil {
+		return nil, s.stop(StepArtifacts, err)
+	}
+	if err := s.writeAnswer(); err != nil {
 		return nil, s.stop(StepArtifacts, err)
 	}
 	tb, err := s.console.Transcript()
@@ -406,6 +426,9 @@ func (s *companyRenewRun) attemptAndSign() (*Done, error) {
 	}
 	// No line is printed from here to the write of the record.
 	if err := s.lookBeforeRecord(); err != nil {
+		return nil, s.stop(StepLookAgain, err)
+	}
+	if err := s.requestStands(); err != nil {
 		return nil, s.stop(StepLookAgain, err)
 	}
 	rb, err := s.writeRecord()
@@ -461,12 +484,13 @@ func (s *companyRenewRun) writeRecord() ([]byte, error) {
 		return nil, err
 	}
 	var paths []string
-	for _, f := range s.made.Files {
+	for _, f := range slices.Concat(s.made.Files, s.made.Answer) {
 		paths = append(paths, f.Path)
 	}
 	root := *s.plan.Plan.Root
 	s.record = writeTried
 	rb, err := s.folder.Record(RecordIn{
+		Requests:         s.recordedRequests(),
 		Command:          files.CommandApply,
 		Outcome:          files.OutcomeCompleted,
 		PrevRecordSHA256: s.plan.Plan.LastRecordSHA256,
@@ -529,6 +553,10 @@ func (s *companyRenewRun) checkRecord(rb []byte) (*Done, error) {
 	}
 	s.console.Err("the trust set is %s; nothing was published", done.TrustSet)
 	s.console.Err("%s", s.publishWords())
+	if words := s.answerWords(); words != "" {
+		done.NextSteps = append(done.NextSteps, NextStep{Code: "answer", Text: words})
+		s.console.Err("%s", words)
+	}
 	s.console.Err("next: %s", keepBundleWords)
 	s.console.Out("%s", done.EndLine)
 	return done, nil
@@ -550,13 +578,13 @@ func (s *companyRenewRun) publishWords() string {
 		return fmt.Sprintf(after, timeText(end))
 	}
 	if s.due.certificateOnly {
-		return fmt.Sprintf("publish %s/%s (the CA bundle with the new certificate), and %s/%s and %s/%s (the root list) to every host and user that trusts the company root; %s",
-			d, trustset.CABundleFile, d, trustset.RootListFile, d, trustset.RootListJWSFile,
+		return fmt.Sprintf("publish %s/%s (the CA bundle with the new certificate), and %s/%s and %s/%s (the root list)%s to every host and user that trusts the company root; %s",
+			d, trustset.CABundleFile, d, trustset.RootListFile, d, trustset.RootListJWSFile, s.crlPublishWords(),
 			by(s.due.listEnd, "a host must have the new list before the old one ends, on %s", "the old list ended on %s, so a host refuses it until it has the new one"))
 	}
-	return fmt.Sprintf("publish %s/%s (the CA bundle with the new certificate), %s/%s and %s/%s (the root list), and %s/%s (the OpenPGP keys) to every host and user "+
+	return fmt.Sprintf("publish %s/%s (the CA bundle with the new certificate), %s/%s and %s/%s (the root list), and %s/%s (the OpenPGP keys)%s to every host and user "+
 		"that trusts the company root; %s, and %s",
-		d, trustset.CABundleFile, d, trustset.RootListFile, d, trustset.RootListJWSFile, d, trustset.KeyringFile,
+		d, trustset.CABundleFile, d, trustset.RootListFile, d, trustset.RootListJWSFile, d, trustset.KeyringFile, s.crlPublishWords(),
 		by(s.due.listEnd, "a host must have the new list before the old one ends, on %s", "the old list ended on %s, so a host refuses it until it has the new one"),
 		by(s.due.primaryEnd, "takes the new primary before its old end, %s", "the old primary ended on %s, so its signatures count again once the new one is there"))
 }
@@ -574,7 +602,7 @@ func (s *companyRenewRun) stop(step string, err error) error {
 	closing := fmt.Sprintf("close the attempt with ritueel close %s --reason TEXT, then run apply again, which asks for all %d touches again", name, s.plan.Touches)
 	const check = "run ritueel check history and read what it says"
 	parts := []string{fmt.Sprintf("the ceremony history/%s stopped at %s: %s", name, step, causeText(err)),
-		"the renewal makes no key, and nothing on a card changed",
+		"the " + s.what + " makes no key, and nothing on a card changed",
 		fmt.Sprintf("%d of %d signatures have a line in the journal", len(s.lines), s.plan.Touches)}
 	set := fmt.Sprintf("the trust set %d", *s.plan.Plan.TrustSequence)
 	switch {
@@ -587,7 +615,12 @@ func (s *companyRenewRun) stop(step string, err error) error {
 	default:
 		parts = append(parts, "no file of a trust set was written")
 	}
-	parts = append(parts, "nothing is published", "nothing was retried: delete nothing by hand")
+	parts = append(parts, "nothing is published")
+	if words := s.leftAnswerStop(); words != "" {
+		parts = append(parts, "nothing was retried", words)
+	} else {
+		parts = append(parts, "nothing was retried: delete nothing by hand")
+	}
 	switch {
 	case s.record == written:
 		parts = append(parts, check+": when it is clean, "+keepBundleWords+"; then publish the files of that set")

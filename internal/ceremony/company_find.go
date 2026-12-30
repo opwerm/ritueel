@@ -76,6 +76,8 @@ type companyPast struct {
 	used map[string]int
 	// revoked are the keys of the birth that a later record revoked, in the order of the chain.
 	revoked []CompanyRevokedKey
+	// signed are the requests whose intermediate a completed ceremony signed, in the order of the chain.
+	signed []files.RecordRequest
 }
 
 // BearsCompanyBirth reports whether the plan that this Found makes is the birth of a company's root.

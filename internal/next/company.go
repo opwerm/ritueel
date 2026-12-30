@@ -1,12 +1,13 @@
 package next
 
 import (
+	"context"
 	"slices"
 
 	"ritueel.id/ritueel/internal/ceremony"
 )
 
-// companyCeremony is one kind of ceremony of a company's root. Every member is there.
+// companyCeremony is one kind of ceremony of a company's root. Every member is there, but one of plan and planWith.
 type companyCeremony struct {
 	kind Kind
 	// found and planned report whether what was found, or a saved plan, is of this kind. At most one kind says yes.
@@ -14,6 +15,8 @@ type companyCeremony struct {
 	planned func(p *ceremony.PlanOut) bool
 	// plan makes the plan of what was found.
 	plan func(f *ceremony.Found, env ceremony.Env) (*ceremony.PlanOut, error)
+	// planWith stands in the place of plan for a plan that is made from more than the clock.
+	planWith func(ctx context.Context, f *ceremony.Found, in PlanInputs) (*ceremony.PlanOut, error)
 	// needs adds what a person has to bring for the plan. It starts with a plan that signs.
 	needs func(n *Needs, p *ceremony.PlanOut)
 	// inputs hands the run what it uses of the inputs of the caller. The path of the bundle is there already.
@@ -33,6 +36,19 @@ var companyCeremonies = []companyCeremony{
 			run.Company = ceremony.CompanyRunIn{Prompts: in.Ask.Company(p.CompanyBirth), Management: in.Cards.Management,
 				Open: in.Cards.Root, Sign: in.Cards.MainKeySign, Birth: in.Cards.CompanyBirth, SignKey: in.Cards.CompanySign,
 				RevocationDir: in.EndNotices, SoftwareFile: in.RecoveryFile, SoftwareName: in.RecoveryName}
+		},
+	},
+	{
+		kind:    CompanyIntermediate,
+		found:   (*ceremony.Found).SignsIntermediate,
+		planned: (*ceremony.PlanOut).SignsIntermediate,
+		planWith: func(ctx context.Context, f *ceremony.Found, in PlanInputs) (*ceremony.PlanOut, error) {
+			return ceremony.MakeCompanyIntermediatePlan(ctx, f, in.Change, in.Env)
+		},
+		needs: func(n *Needs, p *ceremony.PlanOut) { n.signer(p.Plan.Renewal.Card, p.Plan.Renewal.CardSerial) },
+		inputs: func(run *ceremony.RunIn, _ *ceremony.PlanOut, in Inputs) {
+			run.Change = in.Change // the request is judged again after the yes
+			run.CompanyRenewal = ceremony.CompanyRenewalRunIn{Prompts: in.Ask.RootSigner(), Open: in.Cards.CompanyRenew}
 		},
 	},
 	{

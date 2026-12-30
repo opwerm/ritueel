@@ -106,7 +106,8 @@ type RunIn struct {
 	RootSign RootSignIn
 	// Company is for the plan of the birth of a company's root on root cards. With no prompts the run is refused as not built.
 	Company CompanyRunIn
-	// CompanyRenewal is for the plan of the renewal of a company's root, and is required then.
+	// CompanyRenewal is for the plan of the renewal of a company's root, and is required then. So it is for a plan that signs
+	// an intermediate, which takes Change too: its request is judged again from it.
 	CompanyRenewal CompanyRenewalRunIn
 	// RevokeCard names a lost day-to-day card. With it the run takes no Plan and no Wanted: it judges the revocation
 	// of the card, makes its plan and confirms it, and signs. Passphrases and KeyDir are for the adopted key, RootSign
@@ -427,6 +428,8 @@ const (
 	kindCompany
 	// kindCompanyRenewal is the yearly renewal of a company's root on one root card.
 	kindCompanyRenewal
+	// kindCompanyIntermediate is the signature of an intermediate by a company's root.
+	kindCompanyIntermediate
 )
 
 // beginAs is begin for the plan of an adoption (adopt is true) or for any other plan: the plan of the other

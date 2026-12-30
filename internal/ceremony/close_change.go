@@ -126,13 +126,14 @@ func standingSet(fsys fsx.FS, st *history.State, f *closeFacts) (*closedSet, err
 	return set, nil
 }
 
-// renewsCompany reports whether the stopped run was the renewal of a company's root.
+// renewsCompany reports whether the stopped run was the renewal of a company's root, alone or beside an intermediate.
 func (f *closeFacts) renewsCompany() bool {
 	return f.plan.Renewal != nil && f.plan.Renewal.CertificateSerial != ""
 }
 
 // standingCompanySet is [standingSet] for the renewal of a company's root: the one folder is listed when it holds the four files of a trust set of a
-// company and nothing else, and the journal shows every signature of the plan, which is written before the set.
+// company, or the three of a certificate root, the CRLs that the plan names and nothing else, and the journal shows every signature of the plan, which is
+// written before the set.
 func standingCompanySet(fsys fsx.FS, name string, f *closeFacts) (*closedSet, error) {
 	shown := jsonset.EscapeExact(name)
 	odd := func(what string) error {
@@ -146,9 +147,12 @@ func standingCompanySet(fsys fsx.FS, name string, f *closeFacts) (*closedSet, er
 	if err != nil {
 		return nil, fmt.Errorf("the folder %s cannot be listed, and nothing was written: %w", jsonset.EscapeExact(dir), err)
 	}
-	want, count := companySetNames(f.plan.Renewal.CertificateOnly), "four"
+	want, what := companySetNames(f.plan.Renewal.CertificateOnly), "the four files of a trust set of a company"
 	if f.plan.Renewal.CertificateOnly {
-		count = "three"
+		what = "the three files of a trust set of a company"
+	}
+	for _, l := range crlLabelsOf(f.plan.Renewal.Writes, fmt.Sprintf("%s/%d-*/", trustDir, *f.plan.TrustSequence)) {
+		want, what = append(want, crlFileName(l)), "the files that the plan names"
 	}
 	slices.Sort(want)
 	var have []string
@@ -157,7 +161,7 @@ func standingCompanySet(fsys fsx.FS, name string, f *closeFacts) (*closedSet, er
 	}
 	slices.Sort(have)
 	if !slices.Equal(have, want) {
-		return nil, odd("trust/" + shown + " is not the " + count + " files of a trust set of a company")
+		return nil, odd("trust/" + shown + " is not " + what)
 	}
 	set := &closedSet{name: name}
 	for _, file := range want {
@@ -237,7 +241,12 @@ func (f *closeFacts) companyRenewalCloseWords() []string {
 	default:
 		lines = append(lines, "no trust set stands from the stopped run, so no file of the bundle holds a signature that the journal lists")
 	}
-	return append(lines, "the stopped run was a renewal: it made no key, and nothing on a card changed",
+	lines = append(lines, leftAnswerWords(f.answer)...)
+	what := "a renewal"
+	if f.plan.Intermediate != nil {
+		what = "a signature of an intermediate"
+	}
+	return append(lines, "the stopped run was "+what+": it made no key, and nothing on a card changed",
 		"the newest completed trust set stays the trust of the company")
 }
 
@@ -359,6 +368,9 @@ func (f *closeFacts) wayOn(way *closeWay) []string {
 	}
 	lines := append([]string{"the plan of this ceremony is never run again, and ritueel apply refuses it"}, f.backupWayOn()...)
 	const hands = "nothing is to be deleted or changed in the history by hand"
+	for _, a := range f.answer {
+		lines = append(lines, "take "+jsonset.EscapeExact(a.Path)+" out of the bundle before the next apply: it is no answer")
+	}
 	with := " with the same key directory"
 	if f.underRoot() {
 		with = ""

@@ -42,7 +42,7 @@ type renewalPlanDoc struct {
 
 // Renews reports whether the plan is the plan of a renewal.
 func (p *PlanOut) Renews() bool {
-	return p != nil && p.Plan != nil && p.Plan.Renewal != nil && !p.RenewsCompany()
+	return p != nil && p.Plan != nil && p.Plan.Renewal != nil && !p.renewsCompanyKey()
 }
 
 // The objects of the items of a renewal that are not a subkey: the published key itself and a vouch file.

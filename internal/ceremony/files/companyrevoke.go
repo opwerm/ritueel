@@ -2,6 +2,7 @@ package files
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 )
 
@@ -16,6 +17,12 @@ const ChangeRevokeCompanyKey = "revoke-company-key"
 
 // CompanyListSubject is the subject of the signature of the root list in that record.
 const CompanyListSubject = "root-list"
+
+// whyNoGPGHalf is the fault of a member of the GPG half in the record of a revoked key of a certificate root.
+const whyNoGPGHalf = "is absent in the record of a certificate root: it is of a GPG release key"
+
+// CRLFile is the name of the CRL of a root key in a trust set (docs/reference/crl.md).
+func CRLFile(label string) string { return "crl-" + label + ".pem" }
 
 // RevokesCompanyKey reports whether the record is that of a revoked key of a company's root.
 func (r *Record) RevokesCompanyKey() bool {
@@ -45,11 +52,17 @@ func (c checker) companyRevokeRecord(r *Record) error {
 	switch {
 	case r.Version != ExtendedVersion:
 		return formatError(c.what, "version", "is 2 in a record that revokes a key of a company's root")
-	case root == nil || root.Label == "" || root.X509 == "" || root.OpenPGP == "":
+	case root == nil || root.Label == "" || root.X509 == "" || root.OpenPGP == "" && !r.CertificateOnly:
 		return c.missing("root")
+	case r.CertificateOnly && root.OpenPGP != "":
+		return formatError(c.what, "root.openpgp", whyNoGPGHalf)
+	case r.CertificateOnly && k.Fingerprint != "":
+		return formatError(c.what, "revokes.fingerprint", whyNoGPGHalf)
+	case r.CertificateOnly && k.RevocationSHA256 != "":
+		return formatError(c.what, "revokes.revocation_sha256", whyNoGPGHalf)
 	case root.Store != StorePIV || root.Copyable:
 		return formatError(c.what, "root", "is the key that signed the root list: a key of the company on a PIV card")
-	case root.Label == k.Label || root.X509 == k.X509SPKISHA256 || root.OpenPGP == k.Fingerprint:
+	case root.Label == k.Label || root.X509 == k.X509SPKISHA256 || !r.CertificateOnly && root.OpenPGP == k.Fingerprint:
 		return formatError(c.what, "root", "is the key that is revoked, and the other key signs the list that takes it out")
 	}
 	if err := c.digest("revokes.x509_spki_sha256", k.X509SPKISHA256, true); err != nil {
@@ -64,8 +77,23 @@ func (c checker) companyRevokeRecord(r *Record) error {
 	if digest := r.RootListSignature(); !IsDigest(digest) || !reflect.DeepEqual(r.Signatures[0], any(CompanyRevokeSignature(digest))) {
 		return formatError(c.what, "signatures", "is the one signature of the root list, with its digest")
 	}
-	if len(r.Artifacts) != 4 || !companySetListed(r) || !strings.HasPrefix(r.Artifacts[0].Path, k.TrustSet+"/") {
-		return formatError(c.what, "artifacts", "are the four files of the new trust set, and no other file")
+	names := append(CompanySetFiles(r.CertificateOnly), CRLFile(root.Label))
+	slices.Sort(names)
+	var listed []string
+	for _, a := range r.Artifacts {
+		name, _ := strings.CutPrefix(a.Path, k.TrustSet+"/")
+		listed = append(listed, name)
+	}
+	slices.Sort(listed)
+	if !slices.Contains(listed, CRLFile(root.Label)) {
+		names = slices.DeleteFunc(names, func(n string) bool { return n == CRLFile(root.Label) })
+	}
+	if !slices.Equal(listed, names) {
+		count := "four"
+		if r.CertificateOnly {
+			count = "three"
+		}
+		return formatError(c.what, "artifacts", "are the %s files of the new trust set and the CRL of the key that signed, when it has one, and no other file", count)
 	}
 	return nil
 }
