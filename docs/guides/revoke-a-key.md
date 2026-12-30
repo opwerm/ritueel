@@ -5,7 +5,7 @@ sidebar:
   order: 5
 ---
 
-*Mostly not built yet. This page is the plan that `ritueel revoke` will follow, and the plan for the revocation signatures that the first `ritueel apply` will make. Two parts are built, and proven with test keys only: [`revoke` of a person's primary born on a card, and of the subkeys of a lost day card](/reference/cli/#revoke-for-a-persons-key). For a lost day card, follow [these steps](/guides/main-keys-on-cards/#a-day-card-is-lost). Read [Revoke](/learn/revoke/) first.*
+*Mostly not built yet. This page is the plan that `ritueel revoke` will follow, and the plan for the revocation signatures that the first `ritueel apply` will make. Two parts are built, and proven with test keys only: [`revoke` of a person's primary born on a card, and of the subkeys of a lost day card](/reference/cli/#revoke-for-a-persons-key). A third is built, and tested on simulated cards only: [`revoke` of a company's root key](/reference/cli/#revoke-for-a-companys-root-key). For a lost day card, follow [these steps](/guides/main-keys-on-cards/#a-day-card-is-lost). Read [Revoke](/learn/revoke/) first.*
 
 ## What you start with
 
@@ -30,7 +30,7 @@ sidebar:
 
 ## Revoke a root
 
-For a root key that is lost, stolen or compromised, use [A lost root card](/guides/lost-root-card/): `ritueel revoke --card CARD --reason REASON --material FILE` (`--reason` and `--material` are proposed) ([the checks](/reference/transitions/#revoking-a-root-key)). Revoke it, do not retire it. The revoke list carries the key's removal authorisation, also when the key can still sign, and only a list that names every key it removes lets a host that took a thief's list at a high sequence take the key off its list ([the way back](/reference/root-list/#how-a-host-reads-it)). If the authorisation is lost and the key can still sign, `revoke` goes on and warns that the list names no key and heals no host that took a thief's list.
+For a root key that is lost, stolen or compromised, use [A lost root card](/guides/lost-root-card/#steps-for-a-companys-root): `ritueel revoke KEY --reason compromised --material FILE --removal FILE` ([the checks](/reference/transitions/#revoking-a-root-key)). Revoke it, do not retire it. The revoke list carries the key's removal authorisation, also when the key can still sign, and only a list that names every key it removes lets a host that took a thief's list at a high sequence take the key off its list ([the way back](/reference/root-list/#how-a-host-reads-it)). In the design, if the authorisation is lost and the key can still sign, `revoke` goes on and warns that the list names no key and heals no host that took a thief's list. That is not built: `revoke` refuses without the authorisation.
 
 ## How you know it worked
 

@@ -89,8 +89,8 @@ type Closes struct {
 const JournalAbsent = "absent"
 
 // Record is record.json, version 1 or 2: the members of the table "The record" of
-// docs/reference/ceremony-record.md. The two versions differ only in the confirmation: version 2 must have one, and it is one
-// of the window. A member whose shape the page leaves open or Proposed is
+// docs/reference/ceremony-record.md. Version 2 must have a confirmation. It is one of the window, or any one in a record that
+// holds what version 1 has no member for ([Record.RevokesCompanyKey]). A member whose shape the page leaves open or Proposed is
 // kept as any, a list of any or strictjson.Raw, and is not looked into. The lists revocations and requests
 // are typed: [RevocationEntry] and [RecordRequest].
 //
@@ -205,7 +205,7 @@ func (r *Record) Changes() ([]AppliedChange, error) {
 var recordNoEmpty = []string{
 	"prev_record_sha256", "plan_sha256", "started_at", "finished_at", "root_reason", "ran_on",
 	"confirmation.at", "advisory_review.at", "attempt_sha256", "births_sha256", "signatures_sha256", "overlap_until",
-	"closes.births_sha256", "closes.signatures_sha256",
+	"closes.births_sha256", "closes.signatures_sha256", "revokes.x509_spki_sha256", "revokes.removal_sha256",
 }
 
 // ReadRecord reads the bytes of one record.json. It reads the version first and alone: a version
@@ -335,7 +335,11 @@ func (r *Record) validateConfirmation(c checker) error {
 		if cf == nil {
 			return c.missing("confirmation")
 		}
-		words = []string{ConfirmedName, ConfirmedEmail, ConfirmedButton}
+		if r.needsVersion2() {
+			words = append(words, ConfirmedName, ConfirmedEmail, ConfirmedButton)
+		} else {
+			words = []string{ConfirmedName, ConfirmedEmail, ConfirmedButton}
+		}
 	}
 	if cf == nil {
 		return nil

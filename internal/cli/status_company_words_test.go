@@ -36,6 +36,7 @@ func TestTheFindingsOfACompanyNameTheCommand(t *testing.T) {
 		{f(status.NameRootPrimaryEnds, "B"), true, false, []string{"the OpenPGP primary of the root key B (card root-b) ends on ", "only when this card signs: ritueel apply --plan-only --with root-b --reason TEXT"}},
 		{f(status.NameRootPrimaryEnded, "B"), false, false, []string{"treats the key as expired", "--with root-b --reason TEXT, from 2027-08-27T10:00:00Z"}},
 		{f(status.NameClockBeforeCeremony, ""), false, false, []string{"set the clock"}},
+		{status.Finding{Kind: status.KindRootSet, Name: status.NameRootSet, Key: "B"}, false, false, []string{"the root key B is revoked", "losing the card root-a ends this root", "cannot be added yet"}},
 	} {
 		got := companyFindingWords(x.finding, &status.Company{State: state(x.due), Open: x.open})
 		for _, w := range x.want {

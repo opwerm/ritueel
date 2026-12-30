@@ -234,7 +234,18 @@ var table = []Entry{
 		Kept: "This stop revoked no key.",
 		Do: "Take the file that was made at the birth of this key, for the reason that you chose. If you " +
 			"were checking a copy, keep the original and make the copy again.",
-		Reasons: []string{"revocation-file", "revocation-other-key", "revocation-reason", "revocation-not-of-birth"},
+		Reasons: []string{
+			"revocation-file", "revocation-other-key", "revocation-reason", "revocation-not-of-birth",
+			"revocation-mismatch", "revocation-invalid",
+		},
+	},
+	{
+		Code: "other-root-card",
+		What: "The other root card of the company must sign, and ritueel cannot use it.",
+		Kept: "This stop revoked no key.",
+		Do: "If you have the other root card, plug it in and run `ritueel revoke` again. If you have no " +
+			"root card left, no command can take the root away from its users. The message says what you do by hand.",
+		Reasons: []string{"last-root", "root-absent"},
 	},
 	{
 		Code: "revoke-finds-nothing",

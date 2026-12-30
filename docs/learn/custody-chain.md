@@ -82,7 +82,7 @@ What is built is in [the list of commands](../reference/cli.md#built-so-far). Th
 
 - Cloud keys as root keys.
 - The SSH CA key list, and SSH CA roots.
-- For a company: revoking a root key and replacing a lost root card.
+- For a company: replacing a lost root card. Revoking its key is built.
 - Certifying an intermediate from a request.
 
 ## Sources

@@ -5,7 +5,7 @@ sidebar:
   order: 11
 ---
 
-*Not built yet, except that the program can build and read the X.509 cross-certificate; no command or ceremony makes one. This is the page that [record 0007](../decisions/0007-changing-and-losing-a-root.md) leaves for the rules and profiles; the code is [issue #13](https://github.com/truvity/ritueel/issues/13), in M4. The ideas are taught in [Moving from one root to another](/learn/transitions/).*
+*Mostly not built yet. Two parts are built: the program can build and read the X.509 cross-certificate, though no command or ceremony makes one, and [`revoke` for a company's root key on a root card](#revoking-a-root-key) works, tested on simulated cards only. This is the page that [record 0007](../decisions/0007-changing-and-losing-a-root.md) leaves for the rules and profiles; the code is [issue #13](https://github.com/truvity/ritueel/issues/13), in M4. The ideas are taught in [Moving from one root to another](/learn/transitions/).*
 
 A transition moves trust from one root key to another without breaking a client that has not learned of the change. It never moves a key: the new root key is born in its key store, and an active root key vouches for it ([principle 1](/principles/)).
 
@@ -71,6 +71,8 @@ The plan leaves the retirement out, with the reason, unless all of these hold:
 ### Revoking a root key
 
 It never waits for anything but the stored revocation material, because it is the emergency exit.
+
+It is built for a company's root on two root cards ([the command](/reference/cli/#revoke-for-a-companys-root-key)). The built form takes one key and always needs both stored files. Not built: a revocation without the removal authorisation, several keys at once, a key in a cloud, the CRLs and the SSH CA key list. No command certifies an intermediate yet, so `status` has none to report.
 
 | Check | Code |
 |---|---|

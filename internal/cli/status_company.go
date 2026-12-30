@@ -50,9 +50,17 @@ func writeCompany(b *strings.Builder, company *status.Company) {
 		fmt.Fprintf(b, "  certificate ends %s, OpenPGP primary ends %s\n", k.CertificateEnd.UTC().Format(time.RFC3339), k.PrimaryEnd.UTC().Format(time.RFC3339))
 		fmt.Fprintf(b, "  it signed last %s\n", signedIn(k.SignedIn))
 	}
+	for _, k := range c.Revoked {
+		fmt.Fprintf(b, "revoked root key %s, on the card %s: X.509 pin %s, OpenPGP fingerprint %s\n",
+			jsonset.EscapeExact(k.Label), jsonset.EscapeExact(k.Card), k.Pin, k.Fingerprint)
+		fmt.Fprintf(b, "  revoked as %s %s\n", k.Reason, signedIn(k.Ceremony))
+	}
 	fmt.Fprintf(b, "root list: sequence %d, trust set %s, ends %s\n", c.Sequence, jsonset.EscapeExact(c.SetDir), c.ListEnd.UTC().Format(time.RFC3339))
-	fmt.Fprintf(b, "card of the year: %s (key %s); the other card may sign with ritueel apply --with CARD --reason TEXT\n",
-		jsonset.EscapeExact(c.YearCard), jsonset.EscapeExact(c.Year))
+	other := "the other card may sign with ritueel apply --with CARD --reason TEXT"
+	if len(c.Keys) < 2 {
+		other = "it is the only root card that can sign"
+	}
+	fmt.Fprintf(b, "card of the year: %s (key %s); %s\n", jsonset.EscapeExact(c.YearCard), jsonset.EscapeExact(c.Year), other)
 	if !c.Due {
 		fmt.Fprintf(b, "the next renewal is due from %s\n", c.RenewalFrom.UTC().Format(time.RFC3339))
 	}
@@ -78,6 +86,9 @@ func companyFindingWords(f status.Finding, company *status.Company) string {
 	switch f.Name {
 	case status.NameClockBeforeCeremony:
 		return "the clock of this machine is before the root list was signed, so no date can be judged; set the clock"
+	case status.NameRootSet:
+		return "the root key " + f.Key + " is revoked and no key is in its place, so this company has one root key: losing the card " +
+			jsonset.EscapeExact(c.YearCard) + " ends this root; a second root key cannot be added yet"
 	case status.NameRootListEnds:
 		return "the root list ends on " + on + ", and a host refuses it from then on; " + next
 	case status.NameRootListEnded:

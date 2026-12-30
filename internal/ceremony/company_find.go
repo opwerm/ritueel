@@ -72,8 +72,10 @@ type companyPast struct {
 	// closed are the ceremonies that a closing record settled, in the order of the chain.
 	closed []CompanyClosed
 	// used is, for each label, the place in the chain of records of the last completed ceremony that signed with its
-	// key: the birth counts for both (record 0007, rule 16).
+	// key: the birth counts for both (record 0007, rule 16). A revoked key has none.
 	used map[string]int
+	// revoked are the keys of the birth that a later record revoked, in the order of the chain.
+	revoked []CompanyRevokedKey
 }
 
 // BearsCompanyBirth reports whether the plan that this Found makes is the birth of a company's root.
@@ -284,12 +286,20 @@ func readCompanyPast(fsys fsx.FS, st *history.State) (companyPast, error) {
 				continue
 			}
 		}
-		if c.Command != files.CommandClose {
+		if c.Command != files.CommandClose && c.Command != files.CommandRevoke {
 			return past, notFirst("a ceremony record that does not close a stopped birth")
 		}
 		b, err := read("history/"+c.Folder+"/"+files.RecordFile, c.SHA256)
 		if err != nil {
 			return past, err
+		}
+		if c.Command == files.CommandRevoke {
+			rec, err := files.ReadRecord(b)
+			if err != nil || !past.takeRevoke(c.Folder, i, rec) {
+				return past, notFirst("a record of revoke that is not of a root key of this company")
+			}
+			past.sets = append(past.sets, recordSets(rec)...)
+			continue
 		}
 		rec, err := files.ReadRecord(b)
 		if err != nil || rec.Closes == nil {

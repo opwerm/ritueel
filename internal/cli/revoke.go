@@ -22,15 +22,18 @@ const flagMaterial = "material"
 // flagCard is the name of the flag of revoke that names a lost card.
 const flagCard = "card"
 
-// revokeSpec is the word revoke, for a main key that was born on a root card, and for the subkeys of a lost day card.
+// revokeSpec is the word revoke, for a main key that was born on a root card, for a key of a company's root on a root
+// card, and for the subkeys of a lost day card.
 //
 // revoke KEY reads the bundle and the one file of --material, opens no card and no key file, asks for no passphrase,
-// and asks the person at a terminal. revoke --card signs: it opens a root card with its PIN, or the key file of the
+// and asks the person at a terminal. For a company's root key it reads the file of --removal too, and the other root card
+// signs with its PIN (revoke_company.go). revoke --card signs: it opens a root card with its PIN, or the key file of the
 // adopted key with its passphrase.
 var revokeSpec = spec{
-	name:      "revoke",
-	usage:     "revoke a main key that was born on a root card, with the revocation file made at its birth (the standby takes over from the published key); or, with --card, revoke the signing and authentication subkeys of a lost day card",
-	argsUsage: "KEY --reason compromised|superseded --material FILE | --card CARD --reason compromised|superseded [--key-dir DIR]",
+	name: "revoke",
+	usage: "revoke a main key that was born on a root card, with the revocation file made at its birth (the standby takes over from the published key); " +
+		"or a root key of a company, with its two stored files and the other root card; or, with --card, revoke the signing and authentication subkeys of a lost day card",
+	argsUsage: "KEY --reason compromised|superseded --material FILE [--removal FILE] | --card CARD --reason compromised|superseded [--key-dir DIR]",
 	flags:     revokeFlags,
 	run:       runRevoke,
 	secrets:   opensSecrets,
@@ -40,6 +43,7 @@ func revokeFlags() []ucli.Flag {
 	return []ucli.Flag{
 		&ucli.StringFlag{Name: flagReason, Usage: "compromised or superseded; for revoke KEY it is the reason that the revocation file holds; for a card or a key that is lost, broken or stolen use compromised; needed"},
 		&ucli.StringFlag{Name: flagMaterial, Usage: "for revoke KEY: the revocation `FILE` of the key for that reason, as its birth wrote it; its name and place are neither recorded nor printed"},
+		&ucli.StringFlag{Name: flagRemoval, Usage: "for revoke KEY of a company's root, needed there: the removal authorisation `FILE` of the key (its name ends in .removal.jws), as its birth wrote it"},
 		&ucli.StringFlag{Name: flagCard, Usage: "the lost day card: the name of its `CARD` file (want/cards/CARD.yaml) or its serial; its signing and authentication subkeys are revoked"},
 		&ucli.StringFlag{Name: flagKeyDir, Usage: "for a card of the adopted key only: the folder `DIR` of the key files of the adoption, which is only read"},
 	}
@@ -59,7 +63,7 @@ func reasonOfFlag(c *Call) (openpgp.Reason, error) {
 // runRevoke is revoke. The usage errors come first and read nothing. No text holds an argument or a path: a person
 // may give the file where the label belongs.
 func runRevoke(ctx context.Context, c *Call) (*Result, error) {
-	for _, name := range []string{flagReason, flagMaterial, flagCard, flagKeyDir} {
+	for _, name := range []string{flagReason, flagMaterial, flagRemoval, flagCard, flagKeyDir} {
 		if c.FlagCount(name) > 1 {
 			return nil, UsageError{Msg: "--" + name + " is given once"}
 		}
@@ -93,6 +97,14 @@ func runRevoke(ctx context.Context, c *Call) (*Result, error) {
 		return nil, applyError(err)
 	}
 	defer func() { _ = w.Close() }()
+	switch company, err := ceremony.IsCompanyRoot(w.FS); {
+	case err != nil:
+		return nil, err
+	case company:
+		return revokeCompanyKey(ctx, c, w, reason, file)
+	case c.FlagSet(flagRemoval):
+		return nil, UsageError{Msg: revokeNoRemoval}
+	}
 	stdout := c.Env.Stdout
 	if c.Global.Output == OutputJSON {
 		// With --output json standard output holds the object only.
@@ -136,6 +148,8 @@ func runRevokeCard(ctx context.Context, c *Call) (*Result, error) {
 		return nil, UsageError{Msg: revokeBoth}
 	case c.FlagSet(flagMaterial):
 		return nil, UsageError{Msg: revokeCardMaterial}
+	case c.FlagSet(flagRemoval):
+		return nil, UsageError{Msg: revokeNoRemoval}
 	case c.FlagString(flagCard) == "":
 		return nil, UsageError{Msg: revokeCardEmpty}
 	}
@@ -220,10 +234,16 @@ func runRevokeCard(ctx context.Context, c *Call) (*Result, error) {
 	return res, nil
 }
 
-// readMaterial reads the file of --material: a regular file, and at most one byte more than a signature file may
-// have, so that a longer one is refused by its reader. Its errors hold no name of the file.
+// readMaterial reads the file of --material.
 func readMaterial(path string) ([]byte, error) {
-	unread := errors.New("the file of --material cannot be read: give the revocation file, a regular file")
+	return readStored(path, "the file of --material cannot be read: give the revocation file, a regular file")
+}
+
+// readStored reads a file that the birth of a key left with the holder: a regular file, and at most one byte more than a
+// signature file may have, so that a longer one is refused by its reader. Its error is words, and holds no name of the
+// file.
+func readStored(path, words string) ([]byte, error) {
+	unread := errors.New(words)
 	// looked at before it is opened: opening a FIFO would wait for a writer
 	if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
 		return nil, unread

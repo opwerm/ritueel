@@ -28,8 +28,10 @@ type CompanyState struct {
 	SetDir            string
 	Sequence          int64
 	SignedAt, ListEnd time.Time
-	// Keys are the two root keys, by label.
+	// Keys are the active root keys, by label: two after the birth, and one after a revocation.
 	Keys []CompanyStateKey
+	// Revoked are the root keys that a later record revoked, the oldest first.
+	Revoked []CompanyRevokedKey
 	// Year is the label of the card of the year and YearCard its card file.
 	Year, YearCard string
 	// First is the first end of what the next renewal is for, FirstWhat what it is of, and RenewalFrom the day from which
@@ -81,7 +83,8 @@ func ReadCompanyState(fsys fsx.FS, st *history.State, at time.Time) (*CompanySta
 	}
 	out.Made, out.Name, out.Test = true, made.Name, made.Test
 	out.SetDir, out.Sequence = r.setDir, st.NewestListed.Number
-	for _, k := range made.Keys {
+	out.Revoked = past.revoked
+	for _, k := range past.active() {
 		now, err := readCompanyKey(r, k.Label)
 		if err != nil {
 			return nil, err
