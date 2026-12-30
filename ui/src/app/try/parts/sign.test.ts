@@ -366,17 +366,17 @@ describe('renewing an intermediate before its end', () => {
 
 describe('the plan', () => {
   it.each([
-    ['root-cards', 'Your root signs. You need root-a and its PIN. 2 touches.', 5],
-    ['root-cloud', 'Your root signs, in your cloud account. You need the sign-in to it. No touches.', 4],
-    ['root-file', 'Your root signs. You need your passphrase. No touches.', 4],
-  ])('%s', async (jump, signs, parts) => {
+    ['root-cards', 'Your root signs. You need root-a and its PIN. 2 touches.', 5, 'This is built for a request of sluis, and proven with test keys only.'],
+    ['root-cloud', 'Your root signs, in your cloud account. You need the sign-in to it. No touches.', 4, 'Keys in a cloud key service are not built yet.'],
+    ['root-file', 'Your root signs. You need your passphrase. No touches.', 4, 'This is not built yet with the key in a locked file. It works with the keys on two cards.'],
+  ])('%s', async (jump, signs, parts, today) => {
     me.controls.jump(jump);
     const plan = await me.engine.change({ goal: 'sign', key: 'me/root-main' });
     expect(plan.rows).toHaveLength(parts);
     expect(plan.rows[2]?.does).toBe(signs);
     expect(plan.ready).not.toContain('root-b');
     expect(plan.ready).not.toMatch(/[{}]/);
-    expect(plan.notBuilt).toBe('This is not built yet. Here you can click through it.');
+    expect(plan.notBuilt).toBe(`${today} Here you can click through it.`);
     expect(plan.canStart).toBe(true);
   });
   it('has the parts of the goal', async () => {

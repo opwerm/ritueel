@@ -295,6 +295,9 @@ function find(world: World, want: SignWant): { key: MadeKey; old?: MadeService }
   return key && (want.service === undefined || old) ? { key, old } : undefined;
 }
 
+// What ritueel can do today: the lists know a request with a proof, which is the one of sluis.
+const BUILT = 'This is built for a request of sluis, and proven with test keys only.';
+
 export function preview(world: World, want: SignWant): ChangesPreview {
   const found = find(world, want);
   if (!found) throw new Error('there is no such root or service');
@@ -317,7 +320,7 @@ export function preview(world: World, want: SignWant): ChangesPreview {
     lead: old
       ? `After this ${old.name} has a new certificate, valid for 13 months from today. Your root signs a new request of the service. The certificate of now stays valid until its own end.`
       : 'After this a service of yours can make its own certificates. Your root signs a request of the service. ritueel never makes the key of a service.',
-    notBuilt: `${plan.why} Here you can click through it.`,
+    notBuilt: `${plan.built ? BUILT : plan.why} Here you can click through it.`,
     rows: [
       { title: 'Request', does: old ? `Get a new request from ${title}. ritueel shows how.` : 'Say which program holds the intermediate: sluis, OpenBao or cert-manager. ritueel shows how to get the request file from it.' },
       {
