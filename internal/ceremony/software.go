@@ -17,7 +17,12 @@ import (
 
 // This file holds what a key for software differs in (see [wanted.SoftwareRoot]): its main key is born on two root cards as that of a person who had no
 // key before (record 0027), with a user ID that names the release address and no person (record 0009, rule 2), and the trust set holds the keyring file
-// of both public keys. The signing key below it is not built: [refuseSigningKey] is the one place that says so.
+// of both public keys. A signing key below it is made on a
+// day-to-day card; one that is not on a card is not built: [refuseSigningKey] says so.
+
+// errSoftwareExtension refuses a ceremony that would have to extend a main key of a software key: its self-signature is that of a release key, and no
+// ceremony writes a second one.
+var errSoftwareExtension = fmt.Errorf("%w: the main key of a software key would have to be extended for this ceremony, and extending it is not built yet; nothing was written", ErrNotBuilt)
 
 // softwareBirth reports whether the birth of the plan is that of a key for software. The plan says it with for_software, and nothing else does: a
 // person's user ID may look like that of a release key.
@@ -46,25 +51,35 @@ func softwareUserID(s *wanted.Settings, root *wanted.Root, k *wanted.Key) (strin
 	return id, nil
 }
 
-// refuseSigningKey refuses what a bundle of a key for software asks for below its main key: a delegation or a request. The signing key is not built.
-func refuseSigningKey(delegations []*wanted.Delegation, requests requestFolders) error {
-	var object string
+// refuseSigningKey refuses what a bundle of a key for software asks for below its main key and what is not built: a signing key that is not on a card
+// (the key in a cloud key service takes this place), and a request for card secrets. Before the birth there is no key to bind a subkey under.
+func refuseSigningKey(delegations []*wanted.Delegation, requests requestFolders, born bool) error {
+	object, why := "", ""
+	for _, d := range delegations {
+		if d.Card == "" {
+			object, why = d.File.Path, "asks for a signing key that is not on a card, which is not built yet: name a day-to-day card, or take it out"
+		} else if !born {
+			object, why = d.File.Path, "asks for a signing key below the main key, which is not born yet: take it out until the birth"
+		}
+		if why != "" {
+			break
+		}
+	}
 	switch {
-	case len(delegations) > 0:
-		object = delegations[0].File.Path
-	case len(requests.delegations) > 0:
-		object = "requests/" + requests.delegations[0]
+	case why != "":
 	case len(requests.cardSecrets) > 0:
-		object = "requests/" + requests.cardSecrets[0]
+		object, why = "requests/"+requests.cardSecrets[0], "is a request for card secrets, which is not built for a software key: take it out"
+	case !born && len(requests.delegations) > 0:
+		object, why = "requests/"+requests.delegations[0], "asks for a signing key below the main key, which is not born yet: take it out until the birth"
 	default:
 		return nil
 	}
-	return fmt.Errorf("%w: %s asks for a key below the main key, and the signing key below a software key is not built yet: take it out; nothing was written",
-		ErrNotBuilt, jsonset.EscapeExact(object))
+	return fmt.Errorf("%w: %s %s; nothing was written", ErrNotBuilt, jsonset.EscapeExact(object), why)
 }
 
-// findSoftware is Find for a key for software. Before its birth the root cards are adopted and the two keys are born; after it, nothing is left to
-// apply, and the wanted files are held to the keys that were born.
+// findSoftware is Find for a key for software. Before its birth the root cards are adopted and the two keys are born. After it, the wanted files are
+// held to the keys that were born, and a delegation is bound under the published key as under that of a person: the card is set up, makes the key and
+// signs its cross-signature, and the root card binds it. A renewal that is due goes first.
 func findSoftware(in FindInput, settings *wanted.Settings, rf rootFiles, pf personalFiles, insp *history.Inspection) (*Found, error) {
 	st, root := insp.State, wanted.SoftwareRoot(settings, rf.roots)
 	if err := refuseWhileOpenPersonal(in.FS, st); err != nil {
@@ -82,19 +97,25 @@ func findSoftware(in FindInput, settings *wanted.Settings, rf rootFiles, pf pers
 	if err != nil {
 		return nil, err
 	}
-	delegations, err := wanted.ListDelegations(in.FS, settings)
-	if err != nil {
-		return nil, fmt.Errorf("a wanted file is refused, and nothing was written: %w", err)
-	}
-	if err := refuseSigningKey(delegations, requests); err != nil {
+	if err := refuseSigningKey(pf.delegations, requests, phase.HoldsKey()); err != nil {
 		return nil, err
+	}
+	if phase.HoldsKey() {
+		if err := checkSoftwareKey(settings, root, pf.cards, key); err != nil {
+			return nil, err
+		}
+		found, err := findChange(in.FS, settings, rf, pf, facts, st.Chain, key, requests.delegations, in.Now)
+		if err != nil {
+			return nil, err
+		}
+		if err := planRenewal(found, in.FS, st.Chain, pf); err != nil {
+			return nil, err
+		}
+		found.State = st
+		return found, nil
 	}
 	found := &Found{Settings: settings, State: st, Facts: facts, Root: root, now: in.Now}
 	found.Wanted = []wanted.File{settings.File, root.File}
-	if phase.HoldsKey() {
-		found.Key = key
-		return found, checkSoftwareKey(settings, root, pf.cards, key)
-	}
 	if facts.Setups > 0 || facts.LoadCount > 0 || facts.Encryption.Held > 0 {
 		return nil, refused(ReasonCeremonyKind, "the history holds a ceremony that a software key does not have: restore the bundle from a copy that holds its own")
 	}

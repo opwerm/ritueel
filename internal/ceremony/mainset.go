@@ -142,6 +142,11 @@ func nextMainSet(in MainSetIn, bindings [][]byte) (*MainSet, error) {
 	next := maps.Clone(present)
 	next[changed+personalset.CertificateExt] = cert
 	next[changed+personalset.ArmouredExt] = armoured
+	if _, ok := next[personalset.KeyringFile]; ok {
+		if next[personalset.KeyringFile], err = keyringOf(next, in.Keys); err != nil {
+			return nil, err
+		}
+	}
 	listed := map[string]string{}
 	for name, data := range next {
 		listed[name] = digestHex(data)
@@ -171,6 +176,22 @@ func nextMainSet(in MainSetIn, bindings [][]byte) (*MainSet, error) {
 	}
 	for _, file := range slices.Sorted(maps.Keys(next)) {
 		out.Files = append(out.Files, MainSetFile{Path: out.Dir + "/" + file, SHA256: listed[file], Data: next[file]})
+	}
+	return out, nil
+}
+
+// keyringOf is the keyring file of the set of a key for software: the certificates of its keys as their primaries signed them, in the order of the
+// labels, with their subkeys and without the certifications of other keys (record 0009, rule 21).
+func keyringOf(set map[string][]byte, keys []personalset.MainKey) ([]byte, error) {
+	sorted := slices.Clone(keys)
+	slices.SortFunc(sorted, func(a, b personalset.MainKey) int { return strings.Compare(a.Label, b.Label) })
+	var out []byte
+	for _, k := range sorted {
+		own, _, err := openpgp.SplitCertifications(set[k.Fingerprint+personalset.CertificateExt])
+		if err != nil {
+			return nil, noMainSet("the keyring file was not made: %w", err)
+		}
+		out = append(out, own...)
 	}
 	return out, nil
 }
@@ -313,7 +334,7 @@ func mainSetKeeps(changed string, present, next map[string][]byte) error {
 			if err := openpgp.CertExtends(data, made); err != nil {
 				return noMainSet("%w", err)
 			}
-		case name != changed+personalset.ArmouredExt && !bytes.Equal(data, made):
+		case name != changed+personalset.ArmouredExt && name != personalset.KeyringFile && !bytes.Equal(data, made):
 			return noMainSet("the new set changes the file %s", name)
 		}
 	}

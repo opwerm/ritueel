@@ -102,6 +102,34 @@ func ReadKeyring(file []byte, want []KeyringEntry) (keys []*PrimaryKey, err erro
 	return readKeyring(file, want, checkCertification)
 }
 
+// WithoutSubkeys is the keyring file without the Public-Subkey packets of its certificates and the signatures that follow each of them: what is left of a
+// certificate is its primary, its user ID and its certifications, which [ReadKeyring] reads. It judges no subkey: whoever asks for this holds the
+// subkeys by another reader. It returns [ErrKeyringForm] for a file whose packets are not whole.
+func WithoutSubkeys(file []byte) ([]byte, error) {
+	var out []byte
+	below := false
+	for n, rest := 1, file; len(rest) > 0; n++ {
+		if n > maxKeyringPackets {
+			return nil, fail(ErrKeyringForm, "the file has more than %d packets", maxKeyringPackets)
+		}
+		tag, _, after, err := splitPacket(rest)
+		if err != nil {
+			return nil, fail(ErrKeyringForm, "packet %d is not whole, or its length is a form that is not read", n)
+		}
+		switch tag {
+		case tagPublicKey:
+			below = false
+		case tagSubkey:
+			below = true
+		}
+		if !below {
+			out = append(out, rest[:len(rest)-len(after)]...)
+		}
+		rest = after
+	}
+	return out, nil
+}
+
 // certChecker is the check of one self-certification that the reader runs for each certification
 // of the file: [checkCertification] in [ReadKeyring].
 type certChecker func(pkt []byte, k *key, userID string, notBefore time.Time) (certification, error)

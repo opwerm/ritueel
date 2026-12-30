@@ -97,6 +97,9 @@ func planExtension(st *personalstate.State, fk *openpgp.ForeignKey, root *wanted
 			return nil, nil
 		}
 		end = to
+		if SoftwareKey(st) {
+			return nil, errSoftwareExtension
+		}
 		if params, err = openpgp.RenewalExtension(fk, t, end); err != nil {
 			return nil, refused(ReasonExtensionRefused, "%s must be extended for this ceremony, and its new self-signatures cannot be planned: %s", signerWords(st), errText(err))
 		}

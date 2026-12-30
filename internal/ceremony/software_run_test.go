@@ -142,7 +142,7 @@ func TestTheBirthOfASoftwareKey(t *testing.T) {
 }
 
 // sbGnuPG has GnuPG read the keyring file, with a home of its own, and finds both user IDs.
-func sbGnuPG(t *testing.T, keyring string, ids ...string) {
+func sbGnuPG(t testing.TB, keyring string, ids ...string) {
 	t.Helper()
 	gpg, err := exec.LookPath("gpg")
 	if err != nil {
@@ -164,22 +164,21 @@ func sbGnuPG(t *testing.T, keyring string, ids ...string) {
 	}
 }
 
-// A software key has no signing key below it yet: a delegation and a request are refused, before the cards and after the birth.
-func TestASoftwareKeyHasNoSigningKeyYet(t *testing.T) {
+// A signing key that is not on a card is not built, and before the birth there is no key to bind one under.
+func TestASoftwareKeyHasNoSigningKeyOutsideACard(t *testing.T) {
 	born, _, _ := sbBorn(t)
-	for name, m := range map[string]*mrW{"before the birth": sbCards(t), "after the birth": born} {
-		for _, file := range []string{"want/delegations/release.yaml", "requests/release/release.csr"} {
-			m.write(file, "version: 1\ntype: openpgp-subkey\nroot: openpgp\ncapability: sign\n")
-			found, err := m.find()
-			if !errors.Is(err, ceremony.ErrNotBuilt) || !strings.Contains(err.Error(), "signing key below a software key is not built") {
-				t.Errorf("%s, %s: planned %v, %v", name, file, found, err)
-			}
-			if err := os.Remove(filepath.Join(m.dir(), filepath.FromSlash(file))); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.RemoveAll(filepath.Join(m.dir(), "requests")); err != nil {
-				t.Fatal(err)
-			}
+	for name, c := range map[string]struct {
+		m    *mrW
+		body string
+		says string
+	}{
+		"before the birth": {sbCards(t), "card: root-a\n", ""},
+		"after the birth":  {born, "", "not on a card"},
+	} {
+		c.m.write("want/delegations/release.yaml", "version: 1\ntype: openpgp-subkey\nroot: openpgp\ncapability: sign\n"+c.body)
+		found, err := c.m.find()
+		if err == nil || !strings.Contains(err.Error(), c.says) {
+			t.Errorf("%s: planned %v, %v", name, found, err)
 		}
 	}
 }

@@ -39,7 +39,7 @@ func builtToday() []working {
 		},
 		{
 			goal: GoalMakeSoftware, key: KeySoftware, built: cards(), today: []string{"ritueel new --template software", "ritueel apply"},
-			limit: "The two main keys only, on two cards. The signing key below them is not built yet, so they sign no release.",
+			limit: "The two main keys only, on two cards. A signing key on a day-to-day card is added after them, and this list does not show that step yet.",
 			part:  true,
 			steps: (*list).softwareKeys,
 		},

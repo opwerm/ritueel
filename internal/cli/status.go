@@ -344,7 +344,7 @@ func statusText(r *status.Result) string {
 const softwareNoKeyWords = "this bundle of a key for software holds no main key yet: its two are made on the two root cards"
 
 // softwareNotBuilt says what a key for software does not have yet, on a line of its own after its keys.
-const softwareNotBuilt = "the signing key below the published key is not built yet, so this key signs no release; extending, replacing and revoking its main keys is not built either"
+const softwareNotBuilt = "a signing key that is not on a card is not built yet, and neither is extending, replacing or revoking a main key"
 
 // softwareKeyWords are the words of a finding of a key for software whose words would name a command that is not built for it, and "" for every other.
 func softwareKeyWords(f status.Finding) string {

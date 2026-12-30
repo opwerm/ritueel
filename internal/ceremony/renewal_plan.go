@@ -182,6 +182,9 @@ func planRenewalSignatures(f *Found, env Env) (*renewalPlanned, error) {
 	var extendedEnd time.Time
 	planned := &renewalPlanned{key: fk, signer: signer, ends: ends, own: r.own}
 	if r.visit != nil || !keyEnd.IsZero() && (subkeys && ends.After(keyEnd) || !keyEnd.After(t)) {
+		if SoftwareKey(f.Key) {
+			return nil, errSoftwareExtension
+		}
 		if extendedEnd, err = pki.AddMonths(t, mainKeyMonths); err != nil {
 			return nil, fmt.Errorf("the new end of the key cannot be computed: %w", err)
 		}

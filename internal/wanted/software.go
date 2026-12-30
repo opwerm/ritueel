@@ -23,6 +23,61 @@ func SoftwareRoot(s *Settings, roots []*Root) *Root {
 	return nil
 }
 
+// withSoftware is s for the reader of the delegations of the bundle that fsys reads: a delegation of a key for software names a day-to-day card, as that
+// of a person does. A bundle that is not of this kind keeps its settings.
+func withSoftware(fsys fsx.FS, s *Settings) *Settings {
+	if !s.Valid() || s.Personal || s.certificateOnly || len(s.rootKeys) > 0 || s.ReleaseAddress == "" {
+		return s
+	}
+	roots, err := ListRoots(fsys)
+	if err != nil || SoftwareRoot(s, roots) == nil {
+		return s
+	}
+	out := *s
+	out.software = true
+	return &out
+}
+
+// CheckSoftwareSubkeys judges the delegations of a key for software against its root and its card files. Each asks for a signing subkey and no other,
+// and one that names a card names a day-to-day card (a rehearsal card for a test key) that holds no other signing subkey of the bundle. A delegation
+// without a card asks for a key that is not on a card, which the caller refuses as not built.
+func CheckSoftwareSubkeys(root *Root, delegations []*Delegation, cards []*Card) error {
+	onCard := map[string]string{}
+	for _, d := range delegations {
+		if !d.Valid() {
+			return errorf(DelegationsDir, 0, "a delegation file was not made by the reader")
+		}
+		fail := func(msg string) error { return errorf(d.File.Path, 0, msg) }
+		switch {
+		case d.Type != TypeOpenPGPSubkey:
+			return fail("a key for software holds delegations of the type " + TypeOpenPGPSubkey + " only")
+		case d.Root != root.Name:
+			return fail("the delegation is under the root " + d.Root + ", and a key for software has the one root " + root.Name)
+		case d.Capability != "sign":
+			return fail("a key for software has signing subkeys only: capability is sign")
+		case d.Card == "":
+			continue
+		}
+		i := slices.IndexFunc(cards, func(c *Card) bool { return c.Valid() && c.Name == d.Card })
+		if i < 0 {
+			return fail("the card " + d.Card + " has no card file in " + CardsDir)
+		}
+		switch c := cards[i]; {
+		case root.Test && c.Kind != CardRehearsal:
+			return fail("the card " + d.Card + " is of the kind " + string(c.Kind) + ": this is a test key (test: true), and the subkeys of a test key are on a rehearsal card only")
+		case !root.Test && c.Kind != CardDayToDay:
+			return fail("the card " + d.Card + " is of the kind " + string(c.Kind) + ": the signing subkey is on a day-to-day card (a rehearsal card only for a test root)")
+		case !slices.Contains(c.Applications, AppOpenPGP):
+			return fail("the card " + d.Card + " does not list the application openpgp")
+		}
+		if first, dup := onCard[d.Card]; dup {
+			return fail("the card " + d.Card + " has a signing subkey in the delegation " + first + " already: a card holds one")
+		}
+		onCard[d.Card] = d.Name
+	}
+	return nil
+}
+
 // IsSoftware reports whether the bundle that fsys reads asks for a key for software. A file that cannot be read says nothing: the bundle is then not
 // taken for one.
 func IsSoftware(fsys fsx.FS) bool {

@@ -71,7 +71,9 @@ const leftOutKeyWord = "key"
 // with a reason, in this order: delegations, the encryption of the root, the key itself, requests. When nothing can be bound and the wanted files ask for
 // something that is not built, that is [ErrNotBuilt] and not an empty result.
 func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf personalFiles, facts *personalstate.Facts, chain []history.CeremonyInfo, key *personalstate.State, requests []string, now func() time.Time) (*Found, error) {
-	if len(rf.roots) != 1 || !rf.roots[0].Valid() || rf.roots[0].Kind != wanted.RootOpenPGP || settings.Person == nil {
+	// a key for software has no person: it has the one user ID of a release key, which [checkSoftwareKey] held to the wanted files before
+	software := SoftwareKey(key)
+	if len(rf.roots) != 1 || !rf.roots[0].Valid() || rf.roots[0].Kind != wanted.RootOpenPGP || (settings.Person == nil) != software {
 		return nil, errors.New("a personal bundle has one OpenPGP root file, and the wanted files do not hold it, so no plan is made")
 	}
 	// With a published key on a card that key is the active one (record 0008, rule 21), and nothing is bound under the adopted key in its place.
@@ -99,7 +101,10 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 		return nil, refused(ReasonTestMarkChanged, "the root file %s %s, and the %s key %s: the test mark is set when a key is made and never changes; write the root file as it was", jsonset.EscapeExact(root.File.Path), testMarkPhrase(root.Test), whose, testMarkPhrase(key.Test))
 	}
 	// The user IDs that the wanted files give the key carry the same mark as the key.
-	userIDs := []string{personText(*settings.Person)}
+	var userIDs []string
+	if !software {
+		userIDs = append(userIDs, personText(*settings.Person))
+	}
 	if pf.userIDs != nil {
 		for _, u := range pf.userIDs.Entries() {
 			if !u.Retire {
@@ -275,9 +280,12 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 		if a := key.AdoptedState(); !key.NoEarlierKey {
 			keyLeft = keyLeftReason(wantedKeyDiffers(settings, root, pf.userIDs, a), keys[0].ValidUntil.Time(), a.End)
 		}
-		differs, err := bornKeysDiffer(settings, root, pf.userIDs, key.MainKeys)
-		if err != nil {
-			return nil, err
+		var differs bool
+		if !software {
+			var err error
+			if differs, err = bornKeysDiffer(settings, root, pf.userIDs, key.MainKeys); err != nil {
+				return nil, err
+			}
 		}
 		if differs {
 			keyLeft = bindLeftKey

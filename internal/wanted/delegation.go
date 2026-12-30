@@ -131,7 +131,7 @@ func LoadDelegation(fsys fsx.FS, name string, s *Settings) (*Delegation, error) 
 	if err != nil {
 		return nil, err
 	}
-	d, err := ParseDelegation(name, data, s)
+	d, err := ParseDelegation(name, data, withSoftware(fsys, s))
 	if err != nil {
 		return nil, err
 	}
@@ -295,7 +295,10 @@ func (out *Delegation) takePlain(top *mapping) error {
 // takeCard reads the member card of an openpgp-subkey delegation: required in a personal bundle, which holds one
 // key for one card and one capability, and refused in a company bundle.
 func (out *Delegation) takeCard(top *mapping, s *Settings) error {
-	if !s.Personal {
+	if s.software && !top.has("card") {
+		return nil // a key that is not on a card
+	}
+	if !s.Personal && !s.software {
 		if top.has("card") {
 			return top.fail("card", "card is a member of an openpgp-subkey delegation of a personal bundle only")
 		}
@@ -325,7 +328,7 @@ func (out *Delegation) takeTouch(top *mapping, s *Settings) error {
 	if !top.has("touch") {
 		return nil
 	}
-	if !s.Personal {
+	if !s.Personal && !s.software {
 		return top.fail("touch", "touch is a member of an openpgp-subkey delegation of a personal bundle only")
 	}
 	touch, err := top.enumStr("touch", touchEnum)

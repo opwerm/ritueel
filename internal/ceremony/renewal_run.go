@@ -304,6 +304,11 @@ func renewedMainSet(in MainSetIn, certs, vouches map[string][]byte) (*MainSet, e
 		}
 		next[path] = vouches[name]
 	}
+	if _, ok := next[personalset.KeyringFile]; ok {
+		if next[personalset.KeyringFile], err = keyringOf(next, in.Keys); err != nil {
+			return nil, err
+		}
+	}
 	listed := map[string]string{}
 	for name, data := range next {
 		listed[name] = digestHex(data)
