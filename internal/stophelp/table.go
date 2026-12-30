@@ -1,0 +1,402 @@
+package stophelp
+
+import "slices"
+
+// Entry is one help code. What, Kept and Do are what happened, what is unchanged and what to do, for a
+// person who stands there with a card in the hand. Reasons are the reason codes of the engine that lead
+// here; Stops are the points where the work with a root card stops, which carry no reason code. An entry
+// with neither is a stop that the engine tells in words only, or that the person finds.
+type Entry struct {
+	Code, What, Kept, Do string
+	Reasons, Stops       []string
+}
+
+// Entries returns the table, in the order of docs/help.md. The caller gets a copy.
+func Entries() []Entry {
+	out := slices.Clone(table)
+	for i := range out {
+		out[i].Reasons = slices.Clone(out[i].Reasons)
+		out[i].Stops = slices.Clone(out[i].Stops)
+	}
+	return out
+}
+
+// ForReason returns the entry of a reason code. There is none for a code of [NotMet].
+func ForReason(reason string) (Entry, bool) {
+	return find(func(e Entry) bool { return slices.Contains(e.Reasons, reason) })
+}
+
+// ForStop returns the entry of a stop point of the work with a root card.
+func ForStop(point string) (Entry, bool) {
+	return find(func(e Entry) bool { return slices.Contains(e.Stops, point) })
+}
+
+func find(is func(Entry) bool) (Entry, bool) {
+	all := Entries()
+	if i := slices.IndexFunc(all, is); i >= 0 {
+		return all[i], true
+	}
+	return Entry{}, false
+}
+
+// NotMet returns the reason codes that no person meets as a stop, each with why.
+func NotMet() map[string]string {
+	const (
+		leftOut = "a line of a plan that says what it leaves out; the plan goes on"
+		revokes = "why a key is revoked, which is chosen or written; it is not a stop"
+	)
+	return map[string]string{
+		"declined":              "the person said no at the confirmation, so they know why nothing happened",
+		"unexpected-file":       "a notice of the history check, which ends well",
+		"renewal-due":           leftOut,
+		"encryption-not-wanted": leftOut,
+		"renewal-not-on-card":   leftOut,
+		"delegation-not-wanted": leftOut,
+		"subkey-not-recorded":   leftOut,
+		"standby-ended":         leftOut,
+		"request-needed":        leftOut,
+		"no-longer-valid":       "words of a plan about a name on a key; it is not a stop",
+		"compromised":           revokes,
+		"superseded":            revokes,
+		"retired":               revokes,
+		"no-reason":             revokes,
+		"root-removal":          "the kind of a file that takes a root key off a list; it is not a stop",
+	}
+}
+
+var table = []Entry{
+	{
+		Code: "touch-late",
+		What: "The touch came too late. A card waits about 15 seconds for a touch.",
+		Kept: "Nothing that you use is lost, and nothing is published. The plans that are done stay done.",
+		Do: "Go on with the same step if ritueel offers it: it starts again from its first touch. " +
+			"If ritueel says that a plan is open, end that plan as the message says, and make it again. " +
+			"Touch the card that blinks, on its round contact.",
+		Stops: []string{"missed-touch"},
+	},
+	{
+		Code: "card-unplugged",
+		What: "A card was unplugged, or did not answer, while ritueel needed it.",
+		Kept: "Nothing that you use is lost, and nothing is published. The card may have signed once " +
+			"before it went away. ritueel does not ask it for that signature again.",
+		Do: "Plug the same card in again. Go on with the same step if ritueel offers it. " +
+			"If ritueel says that a plan is open, end that plan as the message says, and make it again.",
+		Stops: []string{"not-asked", "open", "unknown"},
+	},
+	{
+		Code: "fingerprint-differs",
+		What: "The fingerprints differ. The request file is not from the key that the service showed you.",
+		Kept: "Your root signed nothing, and nothing is published.",
+		Do: "Do not use this file. End this plan. Make a new request on the service, bring it here yourself " +
+			"and compare the fingerprints again. If they differ again, find out who can change the file on " +
+			"its way to you, before you sign anything.",
+	},
+	{
+		Code:  "card-refused",
+		What:  "A root card refused to sign.",
+		Kept:  "That signature was not made. Nothing is published.",
+		Do:    "Read the message. Do not reset the card: a reset erases its keys.",
+		Stops: []string{"refused"},
+	},
+	{
+		Code: "pin-wrong",
+		What: "A card did not take a PIN or a PUK.",
+		Kept: "Your keys are still there. One try of that PIN or PUK may be used. A card blocks it after a " +
+			"few wrong tries.",
+		Do: "Do not guess. Read the message before you run the step again: it can send the same PIN and use " +
+			"another try. The message names the card and the PIN. It is not the PIN that you use for websites.",
+		Reasons: []string{"wrong-pin"},
+		Stops:   []string{"pin"},
+	},
+	{
+		Code: "pin-few-tries",
+		What: "A PIN or a PUK of this card has too few tries left, so ritueel did not send it.",
+		Kept: "This stop used no try. The keys on the card are still there.",
+		Do: "Use the PIN or the PUK once, correctly, with the tool of the card maker: that gives the tries " +
+			"back. If you are not sure of it, do not try. Do not reset the card: a reset erases its keys.",
+		Reasons: []string{"pin-tries-low"},
+	},
+	{
+		Code: "pin-factory",
+		What: "The card, or what was typed, still has a value from the factory.",
+		Kept: "ritueel did not send it, and no try is used.",
+		Do: "Set your own PIN, PUK and management key as the message says. Then run the step again. " +
+			"Keep them where you will find them.",
+		Reasons: []string{"pin-default"},
+	},
+	{
+		Code:    "card-missing",
+		What:    "ritueel did not find the card that it needs.",
+		Kept:    "Your keys are still there. Another card is only asked which card it is, and gets no PIN.",
+		Do:      "Plug in the card that the message names, with its serial number. Then run the step again.",
+		Reasons: []string{"card-unknown"},
+	},
+	{
+		Code: "card-busy",
+		What: "Another program is using the card.",
+		Kept: "The card and its keys are as they were.",
+		Do: "Close that program. For GnuPG run `gpgconf --kill scdaemon`, or end the smart card service of " +
+			"the computer. Then run the step again.",
+		Reasons: []string{"card-held"},
+	},
+	{
+		Code:    "card-not-usable",
+		What:    "This card cannot do what the plan needs: it is too old, or a touch setting is fixed.",
+		Kept:    "No key was made or loaded on it. Its keys are still there.",
+		Do:      "Use another card. Do not reset this one to force it: a reset erases its keys.",
+		Reasons: []string{"firmware-old", "touch-fixed"},
+	},
+	{
+		Code: "card-not-empty",
+		What: "A place on the card that ritueel needs is not empty.",
+		Kept: "What is on the card stays there. ritueel does not write over it.",
+		Do: "Use an empty card. Do not reset this one before you know what is on it: a reset erases its " +
+			"keys.",
+		Reasons: []string{"slot-occupied"},
+	},
+	{
+		Code: "card-not-for-this",
+		What: "ritueel does not use this card, or this name, for this step.",
+		Kept: "Nothing is written to the card.",
+		Do: "The message says why: the card was lost before, it belongs to an older key, it is a root card, " +
+			"or the name was used before. Take the card or write the new name that it asks for.",
+		Reasons: []string{"lost-card", "old-card", "root-card", "root-card-as-day-card", "name-bound-under-an-earlier-key"},
+	},
+	{
+		Code: "card-file",
+		What: "A card file in your bundle, or the card name that you gave, does not fit.",
+		Kept: "Your cards are not touched.",
+		Do: "Read the message. It names the file, or the serial numbers. Correct the card file or give the " +
+			"serial number.",
+		Reasons: []string{"card-file-invalid", "card-serial-twice", "card-name-of-two-cards", "no-such-card"},
+	},
+	{
+		Code: "passphrase-wrong",
+		What: "A passphrase did not open a file, or the file is damaged.",
+		Kept: "No key file is changed.",
+		Do: "Type it again with care, and check the keyboard layout. ritueel cannot find or reset a " +
+			"passphrase. Try another copy of the file too. Keep every copy.",
+		Reasons: []string{"wrong-passphrase", "passphrase-wrong"},
+	},
+	{
+		Code:    "passphrase-not-accepted",
+		What:    "The new passphrase is not accepted.",
+		Kept:    "No key file that you had is changed.",
+		Do:      "The message says why. Choose another passphrase that fits, and start the step again.",
+		Reasons: []string{"passphrase-refused", "pair-passphrase"},
+	},
+	{
+		Code: "old-backup",
+		What: "The backup of an older encryption key did not open.",
+		Kept: "Nothing was sent to the card. It keeps the old key, which still reads your old mail.",
+		Do: "Keep this card as it is. Check the passphrase. Take the backup from an earlier commit or " +
+			"another copy of the bundle, or load another card.",
+		Reasons: []string{"old-backup-unopened"},
+	},
+	{
+		Code: "key-folder",
+		What: "The key folder is not the one that this step needs, or a file in it cannot be used.",
+		Kept: "No key in the folder is written over.",
+		Do: "Give an empty folder for new keys. For a key that you have, give its own folder or a copy that " +
+			"passed the check.",
+		Reasons: []string{"key-dir", "key-exists", "key-file"},
+	},
+	{
+		Code:    "output-folder",
+		What:    "ritueel cannot write to the folder that you gave for new files.",
+		Kept:    "Nothing in that folder is written over.",
+		Do:      "Give an empty folder that you can write to, outside the bundle. The message says what is wrong.",
+		Reasons: []string{"out-dir", "pair-exists", "revocation-dir", "revocation-exists"},
+	},
+	{
+		Code:    "recovery-pair",
+		What:    "A file of a recovery pair is damaged, or belongs to another pair.",
+		Kept:    "The files of the pair are not changed.",
+		Do:      "Take the right file, or another copy of it. Keep every copy that you have.",
+		Reasons: []string{"pair-file", "pair-other", "pair-public"},
+	},
+	{
+		Code: "revocation-file",
+		What: "A revocation file is not the one that is needed, or cannot be read.",
+		Kept: "This stop revoked no key.",
+		Do: "Take the file that was made at the birth of this key, for the reason that you chose. If you " +
+			"were checking a copy, keep the original and make the copy again.",
+		Reasons: []string{"revocation-file", "revocation-other-key", "revocation-reason", "revocation-not-of-birth"},
+	},
+	{
+		Code: "revoke-finds-nothing",
+		What: "ritueel found nothing on that card that it can revoke.",
+		Kept: "Nothing is revoked.",
+		Do: "If the card is lost or stolen, do not stop here. Check the name or serial number of the card, " +
+			"read the message, and see what `ritueel status` says.",
+		Reasons: []string{"nothing-to-revoke"},
+	},
+	{
+		Code: "export-file",
+		What: "The exported key file cannot be used.",
+		Kept: "Your own OpenPGP program and your key are as they were. Keep the key there.",
+		Do: "Export the secret key of the one right key again. Save it outside the bundle and outside its " +
+			"repository.",
+		Reasons: []string{"import-refused", "import-key-differs", "import-in-bundle", "primary-no-secret"},
+	},
+	{
+		Code: "old-key-needs-change",
+		What: "Something on your existing key stops ritueel from signing it.",
+		Kept: "Your key is as it was. Keep it in your own OpenPGP program.",
+		Do: "Change what the message names in your own OpenPGP program, export the key again and make the " +
+			"plan again. If the message says that the key may be revoked, check that first.",
+		Reasons: []string{
+			"adoption-limit", "adoption-refused", "extension-refused", "no-live-user-id", "revocation-unread",
+			"template-ambiguous", "uncounted-newer", "user-id-existing", "user-id-local",
+		},
+	},
+	{
+		Code: "written-file",
+		What: "Something that is written in your bundle does not fit.",
+		Kept: "Nothing is signed for it.",
+		Do:   "The message names the file and the line or the value. Correct it and make the plan again.",
+		Reasons: []string{
+			"binding-refused", "birth-not-due", "expiry-bound", "test-mark-changed", "test-mark-user-id",
+			"user-id-not-live", "user-id-text",
+		},
+	},
+	{
+		Code: "key-ended",
+		What: "A key has ended, ends soon, is revoked, or is not in your public key.",
+		Kept: "An old encryption key still reads what was sent to it. Do not delete it or reset its card.",
+		Do: "Read the message. It says whether a new key is needed and what to write for one. Keep the old " +
+			"card.",
+		Reasons: []string{"key-ending", "key-expired", "key-not-in-certificate", "key-revoked"},
+	},
+	{
+		Code: "half-made-key",
+		What: "An earlier run stopped while it made a key, and a half made key may be left.",
+		Kept: "The keys that you used before are not touched. ritueel does not go on with the half made key.",
+		Do: "Read the message. It names the card or the label, and what to write in the root file. Do not " +
+			"reset a card that holds a key you use.",
+		Reasons: []string{"birth-stopped"},
+	},
+	{
+		Code: "plan-out-of-date",
+		What: "The plan no longer fits: something changed, or too much time passed.",
+		Kept: "This stop made no signature. Your keys are as they were.",
+		Do: "Make the plan again and read it. If ritueel says that a plan is open, end that one first, as " +
+			"the message says.",
+		Reasons: []string{
+			"bundle-changed", "expiry-passed", "export-changed", "plan-differs", "plan-stale", "plan-too-old",
+			"plan-used", "wanted-changed",
+		},
+	},
+	{
+		Code:    "other-version",
+		What:    "A file or a plan is from another version of ritueel.",
+		Kept:    "The file is not changed, and your keys are as they were.",
+		Do:      "Use the copy of ritueel that made it, or a newer one. Do not edit the file.",
+		Reasons: []string{"pair-version", "plan-version", "record-version-unknown", "version-unsupported"},
+	},
+	{
+		Code:    "clock-wrong",
+		What:    "The clock of this computer does not fit the plan or the key.",
+		Kept:    "This stop made no signature.",
+		Do:      "Set the date and time right. Then make the plan again.",
+		Reasons: []string{"clock-behind", "time-before-key"},
+	},
+	{
+		Code: "bundle-busy",
+		What: "Another ritueel works in this bundle at this moment.",
+		Kept: "Nothing is changed. The other one goes on.",
+		Do: "Wait until the other ritueel has ended, or end it, and start the step again. If you have two " +
+			"windows open, close one of them.",
+		Reasons: []string{"bundle-in-use"},
+	},
+	{
+		Code: "plan-open",
+		What: "An earlier plan stopped and is still open.",
+		Kept: "The plans that are done stay done. What the open plan made may still be in the bundle and " +
+			"the key folder.",
+		Do: "End the open plan first: `ritueel close`, with the name that the message gives. Then make a " +
+			"new plan. If it cannot be ended, keep everything as it is and ask the project for help, " +
+			"with no secret in your question.",
+		Reasons: []string{"attempt-open", "unfinished-ceremony"},
+	},
+	{
+		Code: "plan-stopped",
+		What: "A plan stopped in the middle.",
+		Kept: "The plans that are done stay done, and nothing is published. What this plan made so far " +
+			"stays where it is.",
+		Do: "Read the message. It says what is there now and how to end the plan. Do not delete files " +
+			"unless it says that you may.",
+	},
+	{
+		Code: "bundle-damaged",
+		What: "A file of your bundle is missing, changed, or does not fit the others.",
+		Kept: "This stop does not touch the keys on your cards. Whether a file is lost shows when you " +
+			"compare with another copy.",
+		Do: "Do not edit or delete anything in the bundle. Run `ritueel check history`, and compare with an " +
+			"earlier commit or another copy.",
+		Reasons: []string{
+			"anchor-unknown", "attempt-damaged", "backup-missing", "backup-wrong", "chain-broken",
+			"closing-name-taken", "file-digest", "file-missing", "file-unlisted", "files-stand", "fork",
+			"history", "key-state", "personal-set-continuity", "personal-set-invalid", "record-invalid",
+			"record-not-canonical", "record-off-chain", "root-returns", "sealed-secret-missing",
+			"sealed-secret-wrong", "sealed-unlisted", "set-stands", "transcript-digest", "trust-sequence",
+			"trust-set", "trust-set-unlisted", "unexpected-name",
+		},
+	},
+	{
+		Code: "not-your-bundle",
+		What: "The bundle does not end with the record that you noted.",
+		Kept: "Nothing is changed.",
+		Do: "Check what you typed, and take the newest copy of the bundle. If both are right, do not trust " +
+			"this bundle until you know why.",
+		Reasons: []string{"last-digest"},
+	},
+	{
+		Code:    "check-incomplete",
+		What:    "A part of the check of your copy did not run.",
+		Kept:    "Your key and your copy are as they were.",
+		Do:      "Read the lines of the check, and do what they ask. Keep the original key until a copy passes.",
+		Reasons: []string{"not-run"},
+	},
+	{
+		Code:    "nothing-to-do",
+		What:    "There is nothing here for this step to do.",
+		Kept:    "Nothing is changed.",
+		Do:      "Check the name and the bundle that you gave. The message says what ritueel found.",
+		Reasons: []string{"already-resolved", "no-adoption", "no-attempt"},
+	},
+	{
+		Code: "not-built",
+		What: "ritueel cannot do this for this bundle or this key.",
+		Kept: "Nothing is changed.",
+		Do: "Read the message. If a key or a card is lost or stolen, this stop does not protect you: end that " +
+			"key another way, with your own tools and the revocation files that you keep.",
+		Reasons: []string{
+			"adopted-key", "ceremony-kind", "no-born-key", "not-personal", "record-not-judged",
+			"renewal-refused",
+		},
+	},
+	{
+		Code: "limit-reached",
+		What: "Your bundle or your key is larger than ritueel can take.",
+		Kept: "Your keys and your bundle are as they were.",
+		Do:   "Do not delete or shorten anything in the bundle. Tell the project which message you got.",
+		Reasons: []string{
+			"backup-too-large", "card-loads-full", "encryption-keys-full", "history-too-long",
+			"renewal-too-large",
+		},
+	},
+	{
+		Code: "file-refused",
+		What: "A request, an answer or a list of root keys did not pass a check.",
+		Kept: "Nothing is signed from it, and a computer that checks a list keeps the list that it has.",
+		Do: "Do not use it. The message says which check failed. Get a new one from whoever made it. If it " +
+			"fails again, find out who can change it on its way to you.",
+		Reasons: []string{
+			"algorithm-unsupported", "ca-bundle-mismatch", "expired", "insufficient-signers", "issuer",
+			"key-mismatch", "malformed", "policy", "possession-invalid", "profile", "proof-invalid",
+			"removal-invalid", "request-mismatch", "request-refused", "rollback", "sequence-conflict",
+			"signature-invalid", "store-not-allowed", "unknown-primary", "unknown-signer", "validity",
+		},
+	},
+}
