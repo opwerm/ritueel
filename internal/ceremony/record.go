@@ -387,6 +387,9 @@ func (r *recordReader) build(in RecordIn) (*files.Record, error) {
 	// in is the copy that Record made, so the record takes its pointers as they are.
 	rec.Root = in.Root
 	rec.Confirmation = in.Confirmation
+	if in.Confirmation != nil {
+		rec.Version = files.RecordVersion(in.Confirmation.By)
+	}
 	if p.TrustSequence != nil {
 		rec.TrustSequence = *p.TrustSequence
 	}

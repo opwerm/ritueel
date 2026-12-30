@@ -28,16 +28,6 @@
 // A set-up asks only for the Admin PIN, and it makes no key. The factory Admin PIN is sent only for [EmptyAnswer],
 // never for a PIN that was typed.
 //
-// # The GPG PIN of a new card
-//
-// The card calls it the user PIN. Its set-up is its own work too, [PINSetup]: check the card, then either replace the
-// factory PIN with the one that the person chose ([PINSetup.Set]) or finish a set-up that stopped ([PINSetup.Finish]).
-// Both verify the new PIN once after a change. The factory user PIN is sent only when the person called this card new
-// ([CalledNew]), and once in a work.
-//
-// The new PIN alone guards nothing yet. Until the Admin PIN is set, the card also has the factory Admin PIN, and
-// whoever holds the card can set another user PIN with it. So both are set before a key is made.
-//
 // # The encryption key
 //
 // A load is its own work, [Loader]: check the card, verify the Admin PIN once, then write the touch setting, the key,
@@ -73,10 +63,10 @@
 //
 // # What it does not do
 //
-// It imports no key but the decryption key of a load. It never resets the application, changes a user PIN other than
-// the factory one or makes a touch setting that cannot be undone, and it never signs with a key that the card held
-// before. It does not judge the attestation: that a key was born on this card is known only after package
-// internal/handoff/evidence has verified it. The serial number that Check compares is the device's own claim.
+// It imports no key but the decryption key of a load. It never resets the application, changes the user PIN or makes
+// a touch setting that cannot be undone, and it never signs with a key that the card held before. It does not judge the
+// attestation: that a key was born on this card is known only after package internal/handoff/evidence has verified
+// it. The serial number that Check compares is the device's own claim.
 //
 // # The PINs
 //

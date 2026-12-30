@@ -27,7 +27,7 @@ func everyKindOfFault(t *testing.T) *bundle {
 	b2 := b.apply()
 	b.apply(prev(a.digest))                                                    // a fork
 	b.apply(noSet, recordAs(func(c []byte) []byte { return append(c, '\n') })) // not canonical
-	b.apply(noSet, recordAs(func([]byte) []byte { return []byte(`{"version":2}`) }))
+	b.apply(noSet, recordAs(func([]byte) []byte { return []byte(`{"version":3}`) }))
 	b.apply(noSet, recordAs(func([]byte) []byte { return []byte(`{"version":1}`) }))
 	b.put("history/"+b2.folder+"/transcript.txt", []byte("changed"))
 	b.remove("trust/" + a.set + "/keys.txt")

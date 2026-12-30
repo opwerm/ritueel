@@ -6,7 +6,7 @@ import (
 	"ritueel.id/ritueel/internal/jsonset"
 )
 
-// VersionError is the error of a file whose version is an integer other than [FormatVersion]. The
+// VersionError is the error of a file whose version is an integer that this package does not know for that file. The
 // reader read the version and nothing else of the file. The text names the version, as the
 // page asks ("refuses it and names it").
 type VersionError struct {
@@ -14,11 +14,17 @@ type VersionError struct {
 	What string
 	// Version is the integer the file carries.
 	Version int64
+	// Newest is the newest version of this file that is read, and 0 when [FormatVersion] is the only one.
+	Newest int64
 }
 
 // Error says which file and which version.
 func (e *VersionError) Error() string {
-	return fmt.Sprintf("%s: version %d is not known; this release reads version %d", e.What, e.Version, FormatVersion)
+	known := fmt.Sprintf("version %d", FormatVersion)
+	if e.Newest > FormatVersion {
+		known = fmt.Sprintf("versions %d and %d", FormatVersion, e.Newest)
+	}
+	return fmt.Sprintf("%s: version %d is not known; this release reads %s", e.What, e.Version, known)
 }
 
 // FormatError is the error of a file that is one valid JSON object under the rules of

@@ -20,7 +20,7 @@ import (
 	"ritueel.id/ritueel/internal/keystore/port"
 )
 
-// factoryPIN is the PIN of a new card. Only [JobSetPIN] sends it, and only as the PIN that is replaced.
+// factoryPIN is the PIN of a new card. It is never sent.
 const factoryPIN = "123456"
 
 // Unlock gives the PIN to the card once, and the driver holds it for the session. It is for [JobSign] only. It needs

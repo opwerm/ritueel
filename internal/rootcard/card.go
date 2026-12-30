@@ -35,9 +35,6 @@ const (
 	JobBirth
 	// JobSign signs with the key of the row and purpose. It needs neither. A key that does not sign has no such job.
 	JobSign
-	// JobSetPIN changes the PIN of a new card from the factory one. It never changes or proves the PUK or the
-	// management key, and never makes, uses or deletes a key.
-	JobSetPIN
 )
 
 // Options say which card is opened, and for what.
@@ -141,8 +138,6 @@ func rule(job Job, slot string) func(context.Context, yubikey.CardCall) error {
 			case "DeleteKey", "ReadUnacceptedAttestation":
 				ok = call.Slot == slot
 			}
-		case JobSetPIN:
-			ok = call.Verb == "ChangePin"
 		}
 		if !ok {
 			return ErrJob
@@ -154,15 +149,14 @@ func rule(job Job, slot string) func(context.Context, yubikey.CardCall) error {
 // Open opens the card with the serial number of the options. It refuses another card ([ErrWrongCard]), firmware
 // below 5.7.4 ([ErrFirmware]), a card that does not say whether its PIN, PUK and management key are factory values
 // ([ErrNotReported]) and a factory PIN ([ErrFactory]). For a birth and a signature it also refuses a factory PUK or
-// management key (record 0003, rule 14). Only [JobSetPIN] takes a card with any factory value, the PIN too. A secret is
-// factory when its present value is the factory one, also after a change back to it. A card that is not found is
-// [ErrNoCard]. It sends no secret. The caller closes the card.
+// management key (record 0003, rule 14). A secret is factory when its present value is the factory one, also after a
+// change back to it. A card that is not found is [ErrNoCard]. It sends no secret. The caller closes the card.
 //
 // The card is opened for one key: that of the row and the purpose of the options. The driver is told of no other. A
 // purpose that is not built is [ErrOptions] with [port.ErrCardNotBuilt], and [JobSign] for a key that does not sign
 // is [ErrJob]. Both are refused before the driver starts.
 func Open(ctx context.Context, o Options) (*Card, error) {
-	if ctx == nil || o.Serial == 0 || o.Job < JobAdopt || o.Job > JobSetPIN {
+	if ctx == nil || o.Serial == 0 || o.Job < JobAdopt || o.Job > JobSign {
 		return nil, ErrOptions
 	}
 	if o.Purpose == "" {
@@ -230,9 +224,9 @@ func admit(d yubikey.CardDescription, job Job) error {
 		factory yubikey.CardAnswer
 		refused bool // for this job
 	}{
-		{"PIN", d.PIN.Factory, job != JobSetPIN},
-		{"PUK", d.PUK.Factory, job != JobSetPIN && job != JobAdopt},
-		{"management key", d.ManagementKey.Factory, job != JobSetPIN && job != JobAdopt},
+		{"PIN", d.PIN.Factory, true},
+		{"PUK", d.PUK.Factory, job != JobAdopt},
+		{"management key", d.ManagementKey.Factory, job != JobAdopt},
 	}
 	for _, s := range secrets {
 		if s.factory != yubikey.CardYes && s.factory != yubikey.CardNo {

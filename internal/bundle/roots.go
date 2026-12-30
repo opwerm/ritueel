@@ -168,7 +168,8 @@ func (b *Bundle) refusePersonal(set TrustSet) error {
 
 // refuseClosedBirth returns an error for a trust set of a birth of a company's root that was closed: a closing record
 // lists a file of the set, and the plan of the ceremony that it closed is that birth. Such a set is not trust, and no
-// older set is read in its place. A record or a plan that cannot be read says nothing here: check history finds it.
+// older set is read in its place. A record of a version that is not known may be such a closing record, so it is refused.
+// Any other record or plan that cannot be read says nothing here: check history finds it.
 func (b *Bundle) refuseClosedBirth(set TrustSet) error {
 	ents, err := fsx.ReadDir(b.fsys, historyDir)
 	if err != nil {
@@ -184,6 +185,10 @@ func (b *Bundle) refuseClosedBirth(set TrustSet) error {
 			continue
 		}
 		rec, err := files.ReadRecord(data)
+		var version *files.VersionError
+		if errors.As(err, &version) {
+			return fmt.Errorf("bundle: history/%s/%s: %w", jsonset.EscapeExact(e.Name()), files.RecordFile, version)
+		}
 		if err != nil || rec.Command != files.CommandClose ||
 			!slices.ContainsFunc(rec.Artifacts, func(a files.FileRef) bool { return strings.HasPrefix(a.Path, at) }) {
 			continue

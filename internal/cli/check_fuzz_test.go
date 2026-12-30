@@ -270,7 +270,7 @@ func FuzzCheckHistoryBundle(f *testing.F) {
 	f.Add("", "", open.attempt, open.plan, open.rootList, "", uint8(0))
 	record, transcript, attempt, plan := severaltest.RenewalSeed(f)
 	f.Add(string(record), string(transcript), string(attempt), string(plan), "", "", uint8(0))
-	f.Add(`{"version":2}`, "x", "{}", "{}", "{}", "a b", uint8(5))
+	f.Add(`{"version":3}`, "x", "{}", "{}", "{}", "a b", uint8(5))
 	f.Add(`{`, "", "", "", "", "\x1b[0m", uint8(200))
 	f.Add(whole.record+"\n", whole.transcript, whole.attempt, whole.plan, whole.rootList, "n", uint8(37))
 	f.Add(strings.Repeat("[", 5000), "", "", "", "", "", uint8(9))

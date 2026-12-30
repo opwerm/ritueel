@@ -115,7 +115,7 @@ func (d *Desk) page() (File, bool) {
 		v = view{
 			Kind: "plan", Button: "Yes, start", Title: "Say yes to this plan.",
 			Note: d.note, Lines: escape(d.plan.Words), Parts: d.plan.parts(), Digest: d.plan.Digest, Signatures: d.plan.Signatures,
-			Name: shownAs(d.plan.typed()), ByEmail: d.plan.typed() != d.plan.Name,
+			Name: shownAs(d.plan.typed()), ByEmail: d.plan.ByEmail(),
 		}
 		if d.plan.Title != "" {
 			v.Title = shownAs(d.plan.Title)

@@ -5,7 +5,7 @@
 //
 // Package browser finds the browser, starts it, watches its memory and ends it. Package devtools is the channel. Package
 // question is the page that asks for a secret or for a yes, and the judgement of an answer. This package puts them
-// together.
+// together. Package yes gives the yes of that page to a ceremony.
 //
 // # Two pages
 //

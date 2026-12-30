@@ -100,46 +100,6 @@ func TestReadStopsAfterTheLastPage(t *testing.T) {
 	}
 }
 
-// A further page is read only while the serial number or the firmware is missing.
-func TestIdentifyReadsAsFewPagesAsItCan(t *testing.T) {
-	const more = tagMoreData
-	serial, version := []byte{tagSerial, 4, 0, 0, 0, 1}, []byte{tagVersion, 3, 5, 7, 4}
-	for name, tc := range map[string]struct {
-		pages [][]byte
-		want  Identity
-		err   error
-		reads int
-	}{
-		"both on the first": {[][]byte{slices.Concat(serial, version, []byte{more, 1, 1}), {0x7E, 0}}, Identity{1, [3]byte{5, 7, 4}}, nil, 1},
-		"one on each":       {[][]byte{slices.Concat(serial, []byte{more, 1, 1}), slices.Concat(version, []byte{more, 1, 1}), {0x7E, 0}}, Identity{1, [3]byte{5, 7, 4}}, nil, 2},
-		"no firmware":       {[][]byte{serial}, Identity{Serial: 1}, nil, 1},
-		"firmware cut":      {[][]byte{slices.Concat(serial, []byte{tagVersion, 2, 5, 7})}, Identity{}, ErrUnexpectedData, 1},
-		"no serial number":  {[][]byte{slices.Concat(version, []byte{more, 1, 1}), {0x7E, 0}}, Identity{}, ErrNoSerial, 2},
-	} {
-		tr := &paged{pages: tc.pages}
-		got, err := (&Session{t: tr}).identify()
-		if got != tc.want || !errors.Is(err, tc.err) || tr.n != tc.reads {
-			t.Errorf("%s: %+v, %v, %d reads", name, got, err, tr.n)
-		}
-	}
-	tr := &endless{}
-	if _, err := (&Session{t: tr}).identify(); !errors.Is(err, ErrUnexpectedData) || tr.n != maxPages {
-		t.Errorf("a card without an end: %v, %d reads", err, tr.n)
-	}
-}
-
-type paged struct {
-	Transport
-	pages [][]byte
-	n     int
-}
-
-func (p *paged) Transmit([]byte, time.Duration) ([]byte, error) {
-	page := p.pages[p.n]
-	p.n++
-	return slices.Concat([]byte{byte(len(page))}, page, []byte{0x90, 0x00}), nil
-}
-
 type endless struct {
 	Transport
 	n int

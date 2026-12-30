@@ -84,6 +84,9 @@ func (p Plan) typed() string {
 	return p.Email
 }
 
+// ByEmail reports whether the person types the Email and not the Name. The record of the ceremony says which (record 0029).
+func (p Plan) ByEmail() bool { return p.typed() != p.Name }
+
 func (p Plan) check() error {
 	switch {
 	case p.Name == "":

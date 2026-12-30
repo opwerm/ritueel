@@ -162,16 +162,9 @@ func (c *Card) Check(want openpgpapp.Serial) (State, error) {
 	return st, nil
 }
 
-// identified is what [identify] needs of a session.
-type identified interface {
-	Identity() openpgpapp.Identity
-	Firmware() (openpgpapp.Firmware, error)
-	PINTries() (openpgpapp.PINTries, error)
-}
-
 // identify reads which card it is, its firmware and the tries of its PINs, and judges the first two. With an error
 // the state holds what was read before it.
-func identify(s identified, want openpgpapp.Serial) (SetupState, error) {
+func identify(s Session, want openpgpapp.Serial) (SetupState, error) {
 	st := SetupState{Serial: s.Identity().Serial}
 	if want == 0 {
 		return st, fmt.Errorf("%w: no card was named", openpgpapp.ErrBadSerial)
