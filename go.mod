@@ -15,6 +15,7 @@ require (
 	filippo.io/age v1.3.2 // pinned exactly: an upgrade is a reviewed change with its key file tests (record 0002, rules 22 and 28)
 	github.com/ProtonMail/go-crypto v1.5.2 // pinned exactly: an upgrade is a reviewed change with its signer test (record 0010, rule 20)
 	github.com/aws/aws-sdk-go-v2 v1.48.0 // pinned exactly, at the version that the cloud driver asks for (record 0012, rule 2)
+	github.com/aws/aws-sdk-go-v2/config v1.33.20 // pinned exactly, at the version that the cloud driver asks for: the caller's own credentials (record 0012, rule 2)
 	github.com/aws/aws-sdk-go-v2/service/kms v1.63.0 // pinned exactly: the calls of the cloud key service that ritueel makes itself (record 0012, rule 2)
 	github.com/aws/aws-sdk-go-v2/service/sts v1.52.0 // pinned exactly: whose session it is (record 0012, rule 2)
 	github.com/aws/smithy-go v1.28.9 // pinned exactly: the error codes of the service (record 0012, rule 2)
@@ -30,7 +31,6 @@ require (
 	atoom.id/store v0.31.0 // indirect
 	atoom.id/strictjson v0.31.0 // indirect
 	filippo.io/hpke v0.4.0 // indirect
-	github.com/aws/aws-sdk-go-v2/config v1.33.20 // indirect
 	github.com/aws/aws-sdk-go-v2/credentials v1.21.2 // indirect
 	github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.9 // indirect
 	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.12 // indirect

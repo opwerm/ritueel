@@ -1,5 +1,6 @@
 // Package cloudkms is the cloud key service of a root: the store aws-kms of record 0004 and
-// docs/reference/kms-root.md. No command calls it yet.
+// docs/reference/kms-root.md. No command uses a cloud root yet. The command `sign release` uses the package's way of a
+// signing key, which is apart from that of a root key.
 //
 // It makes the calls to AWS KMS that ritueel makes itself, and it signs through atom's driver
 // (atoom.id/key/awskms), which is linked in process and may not make a key. Each role of the holder has a
@@ -10,12 +11,16 @@
 //   - [BreakGlass] makes the replica of a test key, when a test run asks for that. It has no other call.
 //   - [Reader] reads a key and its replica back and runs the checks 1 to 8 of the page.
 //   - [Ceremony] is a Reader with a session of the ceremony role. It also runs check 9, and it is the
-//     only type that opens a key that signs. The checks run again before every signature.
+//     only type that opens a root key that signs. The checks run again before every signature.
 //   - [Deletion] schedules the deletion of a test key, for [Admin.EndTestKey], and of nothing else. The
 //     deletion of a root key is an act of the holder: ritueel never does it (record 0004, rule 11).
+//   - [SigningKey] is a key that signs files below a main key ([OpenSigningKey]). It is a single key and
+//     never a root key, and its client has two reads and Sign.
 //
-// The package holds no credential and looks for none: a caller gives it clients. It names no function of
-// the AWS library that loads a configuration or a credential, and a test holds it to that.
+// A caller gives the package its clients. One file, load.go, takes the caller's own credentials from the
+// standard places of AWS and makes a client with them ([ConnectSigning]). It keeps, prints and stores none.
+// No other file names a function of the AWS library that loads a configuration or a credential, a test holds
+// the package to that, and in a test binary load.go connects to nothing.
 //
 // # The birth of a key
 //

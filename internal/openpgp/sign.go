@@ -166,11 +166,17 @@ func signWith(rnd io.Reader, s crypto.Signer, k signKey, spec sigSpec) ([]byte, 
 		return nil, err
 	}
 
+	return signatureBody(fields, unhashed, digest, vals), nil
+}
+
+// signatureBody puts the parts of a signature together: its fields, the unhashed area, the first two bytes of the
+// digest and the values.
+func signatureBody(fields, unhashed, digest, vals []byte) []byte {
 	body := bytes.Clone(fields)
 	body = append(body, byte(len(unhashed)>>8), byte(len(unhashed)))
 	body = append(body, unhashed...)
 	body = append(body, digest[:2]...)
-	return append(body, vals...), nil
+	return append(body, vals...)
 }
 
 // issuers are the two subpackets that every signature carries (record 0009, rule 8): the issuer

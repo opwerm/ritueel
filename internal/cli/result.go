@@ -52,8 +52,8 @@ type Result struct {
 	// standard error alone). Run sets it from the error; a command does not.
 	Error string `json:"error,omitempty"`
 	// Checked names the bytes that a command checked and accepted, one entry for each file, in the
-	// order the command names them; the member is there for an accepted list and for nothing
-	// else (the member "checked" of docs/reference/cli.md, built by verify root-list).
+	// order the command names them (the member "checked" of docs/reference/cli.md): the files of an
+	// accepted list, of a recovery pair, or of a sign release that signed; absent otherwise.
 	Checked []CheckedFile `json:"checked,omitempty"`
 	// PairLabel is the label of a recovery pair in software (the member "pair_label" of docs/reference/cli.md), of new
 	// recovery-pair and check recovery-pair; absent otherwise.
@@ -80,7 +80,8 @@ type Result struct {
 	// its path in the bundle and its digest. It is there for an apply that ran, and absent otherwise.
 	Record *RecordRef `json:"record,omitempty"`
 	// Artifacts are the files that the ceremony record lists, in the order of the record (the member
-	// "artifacts" of docs/reference/cli.md). It is there for an apply that ran, and absent otherwise.
+	// "artifacts" of docs/reference/cli.md), or the one signature file of sign release. It is there for an
+	// apply that ran and a sign release that signed, and absent otherwise.
 	Artifacts []ArtifactRef `json:"artifacts,omitempty"`
 	// TrustSequence is the trust sequence of the trust set that the ceremony wrote (the member
 	// "trust_sequence" of docs/reference/cli.md); absent when no trust set was written.
@@ -113,8 +114,8 @@ type Result struct {
 	Report string `json:"report,omitempty"`
 	// Advice is the advice that check restore gives with a copy that did not pass (the member "advice"); absent otherwise.
 	Advice string `json:"advice,omitempty"`
-	// Fingerprint is the fingerprint of the adopted key that check restore checked a copy of (the member "fingerprint"); absent
-	// otherwise, and for a check that did not get as far as the key.
+	// Fingerprint is the fingerprint of the adopted key that check restore checked a copy of, or of the signing key of sign
+	// release (the member "fingerprint"); absent otherwise, and for a check that did not get as far as the key.
 	Fingerprint string `json:"fingerprint,omitempty"`
 	// LastRecord is the digest of the newest ceremony record of the bundle that check restore read (the member
 	// "last_record_sha256"); absent otherwise.
@@ -157,7 +158,7 @@ type RecordRef struct {
 // ArtifactRef is one entry of Result.Artifacts: a file that the ceremony record lists, with the digest of
 // the bytes that were read back from the disk.
 type ArtifactRef struct {
-	// Path is the path of the file in the bundle.
+	// Path is the path of the file in the bundle; for sign release, the path as it was given.
 	Path string `json:"path"`
 	// SHA256 is the digest of the file, 64 lower-case hexadecimal digits.
 	SHA256 string `json:"sha256"`
