@@ -384,6 +384,8 @@ type walker struct {
 	// root is true while the goal is about a certificate root, which is published in another way than a GPG key. goal is its ID.
 	root bool
 	goal string
+	// noNewCard is true after the person put a new card off, so no run set one up.
+	noNewCard bool
 	// acted is the number of the state at the last act that was taken.
 	acted int64
 

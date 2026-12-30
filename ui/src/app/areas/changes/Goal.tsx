@@ -4,9 +4,10 @@ import { useEffect, useState } from 'react';
 import { Art } from '../../draw/Art';
 import { useEngine, useOutfit } from '../../engine/context';
 import type { ChangesPreview, ChangesWant } from '../../engine/changes';
-import { Actions, Button, GoTo, GuideLine, H1, Lead, Note, Quiet } from '../../ui/bits';
+import { Actions, Button, GoTo, GuideLine, H1, Lead, Note, Quiet, Stuck } from '../../ui/bits';
 import { BESIDE_HAVE, H2, HAVE, Have, NumberRow, PLAN, READY } from '../../ui/layout';
 import { T } from '../../ui/T';
+import { BackTo } from '../../screens/BackTo';
 
 /** The plan of a change. `want` can be a new object each time: what is in it decides. */
 function useChange(want: ChangesWant): ChangesPreview | undefined {
@@ -47,7 +48,7 @@ export function GoalPlan({ want, back, day, preview: plan }: GoalProps & { previ
   const others = (
     <>
       {day && <GoTo to={day.to}>{day.chosen ? 'Change the day' : 'Choose the day'}</GoTo>}
-      <GoTo to={back}>Back</GoTo>
+      <BackTo to={back} />
     </>
   );
   return (
@@ -78,23 +79,25 @@ export function GoalPlan({ want, back, day, preview: plan }: GoalProps & { previ
               <Who who={plan.who} />
               {plan.notBuilt && <Note apart>{plan.notBuilt}</Note>}
               {!plan.canStart && (plan.why || !plan.notBuilt) && <Note apart>{plan.why ?? 'ritueel cannot do this yet.'}</Note>}
-              {plan.canStart && plan.ask ? (
-                <Question ask={plan.ask} go="Start">
-                  {others}
-                </Question>
-              ) : (
-                <Actions>
-                  {plan.canStart && (
-                    <Button tone="main" onClick={() => void engine.act({ do: 'change', want })}>
-                      Start
-                    </Button>
-                  )}
-                  {others}
-                </Actions>
-              )}
               {plan.guide && <GuideLine to={plan.guide} />}
             </div>
           </div>
+          {plan.canStart && plan.ask ? (
+            <Stuck>
+              <Question ask={plan.ask} go="Start">
+                {others}
+              </Question>
+            </Stuck>
+          ) : (
+            <Actions stick>
+              {plan.canStart && (
+                <Button tone="main" onClick={() => void engine.act({ do: 'change', want })}>
+                  Start
+                </Button>
+              )}
+              {others}
+            </Actions>
+          )}
         </>
       )}
     </section>
@@ -185,7 +188,7 @@ export function KeyResult({ next, back, preview }: { next: string; back: string;
             This is what I want
           </GoTo>
         )}
-        <GoTo to={back}>Back</GoTo>
+        <BackTo to={back} />
       </Actions>
     </section>
   );

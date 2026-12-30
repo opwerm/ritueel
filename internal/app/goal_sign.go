@@ -190,6 +190,9 @@ type SignAnswer struct {
 // ID implements [Goal].
 func (signGoal) ID() string { return signID }
 
+// Listed says which goal of the list this is.
+func (signGoal) Listed() guide.GoalID { return guide.GoalSignIntermediate }
+
 // signWish is the wish of the page for this goal (ChangesWant "sign").
 type signWish struct {
 	Goal    string `json:"goal"`

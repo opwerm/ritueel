@@ -7,7 +7,8 @@ import type { View } from '../../engine/types';
 import { Mark } from '../../draw/marks';
 import { to } from '../../lib/route';
 import { list, WAY_WORDS } from '../../lib/words';
-import { Actions, Button, DoneLine, GoTo, GuideLine, H1, Later, Lead, Note, OpenRows, Quiet, type OpenRow } from '../../ui/bits';
+import { BackTo } from '../../screens/BackTo';
+import { Actions, Button, DoneLine, GuideLine, H1, Later, Lead, Note, OpenRows, Quiet, type OpenRow } from '../../ui/bits';
 import { Kicker } from '../../ui/layout';
 import { Mono, T } from '../../ui/T';
 import type { StepProps } from '../area';
@@ -272,7 +273,7 @@ export function PublishPage({ rest }: { rest: string[] }) {
           Look again
         </Button>
       </div>
-      <Places facts={facts} back={<GoTo to={backTo(owner, tile, from)}>Back</GoTo>} />
+      <Places facts={facts} back={<BackTo to={backTo(owner, tile, from)} />} />
       <GuideLine to={{ page: 'guide', slug: 'after-a-ceremony' }} />
     </section>
   );
@@ -282,7 +283,7 @@ const Gone = () => (
   <section>
     <H1>This key is not here any more.</H1>
     <Actions>
-      <GoTo to={to.keys}>Back</GoTo>
+      <BackTo to={to.keys} />
     </Actions>
   </section>
 );
@@ -300,7 +301,7 @@ function RootPage({ view, owner, back }: { view: View; owner: string; back: stri
       <P>Who needs it: every machine that must trust your root, before it meets a service with a certificate from you. You give the file to these machines yourself. A machine without it does not trust your services.</P>
       <P>The file is public. No secret place is needed.</P>
       <Actions>
-        <GoTo to={back}>Back</GoTo>
+        <BackTo to={back} />
       </Actions>
     </section>
   );

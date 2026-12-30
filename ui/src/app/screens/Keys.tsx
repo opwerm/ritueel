@@ -5,23 +5,29 @@ import { doneOf, leftLine } from '../areas';
 import { useEngine, useOutfit, useView } from '../engine/context';
 import type { Goal, KeyGroup, KeyTile, Left, Owner, View } from '../engine/types';
 import { to } from '../lib/route';
+import { freeOwners, waits } from '../lib/waits';
 import { list, WAYS, WAY_WORDS } from '../lib/words';
+import { Ended, PlanWaits } from './Ended';
+import { GoalList } from './GoalList';
 import { Kept } from '../lines/Kept';
 import { madeIn, placeOf } from '../lines/words';
 import { Button, GoTo, H1, Lead, Quiet, TextLink } from '../ui/bits';
 import { Doing, Doings, H2, Kicker, Shelf, Tile, TileLine } from '../ui/layout';
 import { Mono, T } from '../ui/T';
 
-export function Keys() {
+/** `look`: beside a stopped plan, to see the keys that are there. */
+export function Keys({ look }: { look?: boolean }) {
   const view = useView();
-  if (view.goal) return <Stopped goal={view.goal} />;
-  return view.owners.length ? <Made view={view} /> : <FirstDay />;
+  if (view.goal && !(look && view.owners.length)) return <Stopped goal={view.goal} />;
+  return view.owners.some((owner) => owner.groups.length) ? <Made view={view} /> : <FirstDay />;
 }
 
 function FirstDay() {
+  const ended = useView().just?.ended;
   return (
     <section className="grid items-center gap-10 sm:grid-cols-[minmax(0,1fr)_300px]">
       <div>
+        {ended && <Ended {...ended} />}
         <H1>What do you want to make?</H1>
         <Lead>
           ritueel leads you through it one step at a time: on cards such as YubiKeys, in a cloud key service, or in a locked file. Everything happens in this window. You can stop after any step.
@@ -36,7 +42,7 @@ function FirstDay() {
           </a>
         ))}
         <Quiet>
-          You can make the others later. <TextLink to={to.area('open')}>Open keys that I made before</TextLink>
+          You can make the others later. <TextLink to={to.area('open')}>Use my keys on another computer</TextLink>
         </Quiet>
       </div>
       <div className="-rotate-7 max-sm:hidden">
@@ -61,19 +67,31 @@ const Next = ({ title, text, children }: { title: string; text: string; children
 
 const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
+/** Why the plan stopped, when ritueel knows more than that it did. */
+function whyOf(stop: Goal['now']['stop']): string {
+  if (stop?.why === 'late') return ', because a touch came too late';
+  if (stop?.why === 'unplugged') return `, because ${stop.card} was pulled out`;
+  if (stop?.why === 'locked') return `, because ${stop.card} is locked`;
+  return '';
+}
+
 /** At the left where the goal stopped and the one button that goes on, at the right what is kept and what is still to do. */
 function Stopped({ goal }: { goal: Goal }) {
   const engine = useEngine();
   const { Question } = useOutfit();
+  const free = freeOwners(useView());
   const step = goal.steps[goal.at];
   if (!step) return null;
   const at = placeOf(step);
   const go = at ? `Continue with ${at}` : 'Continue';
   const done = madeIn(goal.steps.slice(0, goal.at));
+  const { stop } = goal.now;
+  // The cards that the step needs. A locked card is the one to speak of.
+  const wrong = stop?.why === 'locked' ? [stop.card] : step.kind === 'new-card' ? [step.card] : step.kind === 'touch' ? step.cards : [];
   return (
     <section className="lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-start lg:gap-x-13">
       <div>
-        <Kicker>{`${goal.title}. You stopped on ${goal.stopped ?? 'an earlier day'}.`}</Kicker>
+        <Kicker>{`${goal.title}${goal.about ? ` · ${goal.about}` : ''}. You stopped on ${goal.stopped ?? 'an earlier day'}${whyOf(stop)}.`}</Kicker>
         <H1>{at ? `Your plan stopped at ${at}.` : `You are in part ${step.part + 1} of ${goal.parts.length}: ${goal.parts[step.part]}.`}</H1>
         {done.length > 0 && <Lead>{`${list(done)} ${done.length > 1 ? 'are' : 'is'} done.`}</Lead>}
         <Next title={`Next: ${lower(step.title)}.`} text={`You need ${step.needs}.`}>
@@ -85,6 +103,19 @@ function Stopped({ goal }: { goal: Goal }) {
             </Button>
           )}
         </Next>
+        <Doings>
+          <Doing href={to.area('end-plan')} title="End this plan" text="ritueel closes the plan and shows what stays. You can start it again any day." />
+          {wrong.map((card) => (
+            <Doing key={card} href={to.area('wrong-card', card)} title={`Something is wrong with ${card}`} text="It is locked, lost or broken." />
+          ))}
+        </Doings>
+        {free.length > 0 && (
+          <Quiet>
+            {`This plan is not about the keys of ${list(free.map((owner) => owner.name))}. `}
+            <TextLink to={to.look}>Go on with them</TextLink>
+          </Quiet>
+        )}
+        {goal.behind && <Quiet>{`Another plan is stopped too and waits behind this one: “${goal.behind}”.`}</Quiet>}
       </div>
       <div className="lg:mt-6">
         <Kept goal={goal} doneOf={doneOf} rest={goal.parts.slice(step.part + 1)} />
@@ -166,7 +197,9 @@ const SignNext = ({ owner }: { owner: Owner }) => (
   </Next>
 );
 
-function headOf({ left, just }: View, onlyRoot: boolean): string {
+function headOf({ left, just, goal }: View, onlyRoot: boolean): string {
+  // Beside a stopped plan nothing is said to be in order.
+  if (goal) return 'Your keys.';
   if (left.length) return `${LEFT[left.length] ?? `${left.length} things are`} left.`;
   if (just?.made) return `Your ${{ root: 'root is', software: 'software key is', gpg: 'keys are' }[just.made]} made.`;
   return `Your ${onlyRoot ? 'root is' : 'keys are'} in order.`;
@@ -179,20 +212,21 @@ function Made({ view }: { view: View }) {
   const { owners, left } = view;
   const groups = owners.flatMap((owner) => owner.groups.map((group) => ({ owner, group })));
   const one = groups.length === 1 ? groups[0] : undefined;
-  const missing = WAYS.filter((way) => !groups.some(({ group }) => group.way === way));
   const onlyRoot = one?.group.way === 'root';
   return (
     <section>
       <H1>{headOf(view, onlyRoot)}</H1>
-      {!left.length && <Lead>{one ? one.group.about : CHOOSE}</Lead>}
+      {view.just?.ended && <Ended {...view.just.ended} />}
+      {view.goal && <PlanWaits some={freeOwners(view).length > 0} />}
+      {!left.length && !view.goal && <Lead>{one ? one.group.about : CHOOSE}</Lead>}
       {view.just?.calendar && <CalendarSaid />}
-      <LeftLines left={left} />
+      {!view.goal && <LeftLines left={left} />}
       {one ? (
         <>
           <KeyPictures {...one} />
-          {wantsService(one.group) && <SignNext owner={one.owner} />}
+          {wantsService(one.group) && !waits(view, one.owner.id) && <SignNext owner={one.owner} />}
           <Quiet>{CHOOSE}</Quiet>
-          {!wantsService(one.group) && <AddKey {...one} />}
+          {!wantsService(one.group) && !waits(view, one.owner.id) && <AddKey {...one} />}
         </>
       ) : (
         <div className={owners.length > 1 ? undefined : PAIRS}>
@@ -201,15 +235,7 @@ function Made({ view }: { view: View }) {
           ))}
         </div>
       )}
-      <Doings>
-        {owners.length === 1 && missing.map((way) => <Doing key={way} href={to.result(way)} title={WAY_WORDS[way].make} text={WAY_WORDS[way].what} />)}
-        <Doing
-          href={to.area('practise')}
-          title="Practise with test cards"
-          text={onlyRoot ? 'Spare cards and a test root. Nothing that others rely on is made.' : 'Spare cards and test keys. Nothing is published.'}
-        />
-      </Doings>
-      <Foot />
+      {(!view.goal || freeOwners(view).length > 0) && <GoalList />}
     </section>
   );
 }
@@ -227,12 +253,13 @@ const WAY_OF_OWNER = 'mt-4 border-t border-line pt-3.5 lg:mt-4.5';
 
 function OwnerKeys({ owner, named }: { owner: Owner; named: boolean }) {
   const { groups } = owner;
+  const waiting = waits(useView(), owner.id);
   const [only] = groups;
   const pictures = (group: KeyGroup, half: boolean) => <KeyPictures owner={owner} group={group} half={half} className="mt-5.5 mb-6" />;
   const keys = (group: KeyGroup, half: boolean) => (
     <>
       {pictures(group, half)}
-      <AddKey owner={owner} group={group} />
+      {!waiting && <AddKey owner={owner} group={group} />}
     </>
   );
   if (!named) {
@@ -240,7 +267,7 @@ function OwnerKeys({ owner, named }: { owner: Owner; named: boolean }) {
       <section className={WAY} key={i}>
         <H2 className="mb-[.1em] text-[1.625rem] font-medium">{WAY_WORDS[group.way].title}</H2>
         <Quiet>{groupState(group)}</Quiet>
-        {wantsService(group) ? (
+        {wantsService(group) && !waiting ? (
           <>
             <SignNext owner={owner} />
             {pictures(group, true)}

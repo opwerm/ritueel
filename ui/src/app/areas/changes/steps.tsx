@@ -33,7 +33,7 @@ export function CardBack({ step }: StepProps<'card-back'>) {
   const say = [plugged ? 'Unplug it first.' : '', step.apartFrom ? `It must not stay near ${step.apartFrom}.` : ''].filter(Boolean).join(' ');
   return (
     <>
-      <H1>{`Put ${step.card} back in its place.`}</H1>
+      <H1>{`Put ${step.card || 'the root card'} back in its place.`}</H1>
       {say && <Lead>{say}</Lead>}
       <Actions>
         <Button tone="main" onClick={() => back(true)}>

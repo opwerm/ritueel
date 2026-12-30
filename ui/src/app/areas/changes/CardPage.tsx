@@ -4,15 +4,19 @@ import type { ReactNode } from 'react';
 import { useEngine, useView } from '../../engine/context';
 import type { CardFacts } from '../../engine/changes';
 import type { Card, Thing } from '../../engine/types';
-import { to } from '../../lib/route';
+import { cameFrom, to, useHash } from '../../lib/route';
+import { waits } from '../../lib/waits';
 import { list } from '../../lib/words';
-import { Actions, Check, GoTo, H1, Later, Quiet, TextLink } from '../../ui/bits';
+import { Actions, Check, H1, Later, Quiet, TextLink } from '../../ui/bits';
+import { BackTo } from '../../screens/BackTo';
 import { GoalPage } from './Goal';
 import { link } from './links';
 import { Sheet, type Doing } from './Sheet';
 
 export function CardPage({ rest }: { rest: string[] }) {
-  const { cards, changes } = useView();
+  const view = useView();
+  const { cards, changes } = view;
+  const from = cameFrom(useHash());
   const [id = '', page] = rest;
   const card = cards.find((c) => c.id === id && c.name);
   if (!card) {
@@ -20,14 +24,16 @@ export function CardPage({ rest }: { rest: string[] }) {
       <section>
         <H1>This card is not here any more.</H1>
         <Actions>
-          <GoTo to={to.cards}>Back</GoTo>
+          <BackTo to={to.cards} />
         </Actions>
       </section>
     );
   }
   const facts = changes?.cards.find((c) => c.id === id);
   const back = link.card(id);
-  if (page === 'lost' && facts?.lost) return <GoalPage want={{ goal: 'lost-card', card: id }} back={back} />;
+  if (facts?.keys.some((key) => waits(view, key.id.split('/')[0] ?? ''))) return <CardSheet card={card} facts={facts} waiting />;
+  // "A card is lost" is reached from the first page, from a key and from the card: its "Back" goes where the person came from.
+  if (page === 'lost' && facts?.lost) return <GoalPage want={{ goal: 'lost-card', card: id }} back={from || back} />;
   if (page === 'up' && facts?.lacks) return <GoalPage want={{ goal: 'card-up', card: id }} back={back} />;
   return <CardSheet card={card} facts={facts} />;
 }
@@ -41,7 +47,7 @@ const WHAT: Partial<Record<Thing['role'], string>> = {
 const COUNT = ['', '', '', 'three', 'four', 'five', 'six', 'seven', 'eight'];
 const allKeys = (n: number) => (n === 1 ? 'the key on it' : n === 2 ? 'both keys on it' : `all ${COUNT[n] ?? n} keys on it`);
 
-export function CardSheet({ card, facts }: { card: Card; facts: CardFacts | undefined }) {
+export function CardSheet({ card, facts, waiting }: { card: Card; facts: CardFacts | undefined; waiting?: boolean }) {
   const engine = useEngine();
   const { id, name, role } = card;
   const keys = facts?.keys ?? [];
@@ -108,6 +114,7 @@ export function CardSheet({ card, facts }: { card: Card; facts: CardFacts | unde
           </>
         )
       }
+      waiting={waiting}
       back={to.cards}
     />
   );

@@ -119,12 +119,7 @@ func (l *Leader) settle(ctx context.Context) error {
 		if open == "" {
 			return nil
 		}
-		err := change(l.s.dir, func(w *fsxWriter) error {
-			env, confirm := l.confirm(yesIn(l.s.cfg.Window))
-			_, err := ceremony.Close(ctx, ceremony.CloseIn{Writer: w, Env: env, Ceremony: open, Reason: "the run stopped",
-				Confirm: confirm})
-			return err
-		})
+		err := l.close(ctx, open)
 		if look := l.s.look(ctx); look != nil {
 			return look
 		}
@@ -144,6 +139,16 @@ func (l *Leader) settle(ctx context.Context) error {
 			return err
 		}
 	}
+}
+
+// close ends the open ceremony of the bundle without its work: the bundle keeps that it stopped.
+func (l *Leader) close(ctx context.Context, open string) error {
+	return change(l.s.dir, func(w *fsxWriter) error {
+		env, confirm := l.confirm(yesIn(l.s.cfg.Window))
+		_, err := ceremony.Close(ctx, ceremony.CloseIn{Writer: w, Env: env, Ceremony: open, Reason: "the run stopped",
+			Confirm: confirm})
+		return err
+	})
 }
 
 // plan opens the bundle and plans the ceremony. The caller closes the bundle.
@@ -425,6 +430,10 @@ func (l *Leader) refused(ctx context.Context, err error) (*StopView, error) {
 		return nil, fmt.Errorf("%w: %w", errHalt, err)
 	}
 	stop := &StopView{Why: StopStopped}
+	var locked *lockedError
+	if errors.As(err, &locked) {
+		stop = &StopView{Why: StopLocked, Card: locked.card}
+	}
 	l.rest = Now{Phase: PhaseMissed, Stop: stop}
 	return stop, nil
 }

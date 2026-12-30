@@ -128,9 +128,9 @@ async function sheets() {
   await sleep(120);
   await has('This goal is described here, but it cannot be played yet.', 'renewing is a plan to read');
   await shot('02-renew-plan');
-  await press('Back');
+  await press('Back to the key');
   await see('Your main key.');
-  await press('Back');
+  await press('Back to your keys');
   await see('Your keys are in order.');
   await press('Cards');
   await press('day-a');
@@ -389,8 +389,8 @@ async function small() {
   await press('Files and settings');
   await see('Files and settings.');
   await shot('80-files');
-  await press('Open keys that I made before');
-  await see('Open keys that I made before.');
+  await press('Use my keys on another computer');
+  await see('Use my keys on another computer.');
   await shot('81-open');
   await press('Choose a folder');
   await see('Choose the folder of your keys.');

@@ -219,8 +219,8 @@ func TestTheWholeGoalOfAnIntermediateFromARequestWithAProof(t *testing.T) {
 			t.Errorf("no %s", name)
 		}
 	}
-	// the root goal left one card of its own to put away
-	if n := len(v.Left); n != 2 || v.Left[n-1] != (Left{Kind: leftCardPlace, Card: "root-a", ApartFrom: "root-b"}) {
+	// the root goal left one card of its own to put away, and the line of the calendar
+	if n := len(v.Left); n != 3 || calendarLine(v) == nil || v.Left[n-1] != (Left{Kind: leftCardPlace, Card: "root-a", ApartFrom: "root-b"}) {
 		t.Errorf("left %v", v.Left)
 	}
 }

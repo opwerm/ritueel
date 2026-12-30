@@ -68,6 +68,10 @@
       "kind": "card-place",
       "card": "root-b",
       "apartFrom": "root-a"
+    },
+    {
+      "kind": "calendar",
+      "day": "30 Sep 2027"
     }
   ],
   "goal": {

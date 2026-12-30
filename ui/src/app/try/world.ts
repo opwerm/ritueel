@@ -81,6 +81,10 @@ export interface MadeGoal {
   without?: () => MadeGoal;
   /** What the world is like after the last step. */
   finish: (world: World) => void;
+  /** The thing that the goal is about, which stands after its title. */
+  about?: string;
+  /** The owners whose keys the goal touches. Without them it counts for everybody. */
+  owners?: string[];
 }
 
 /** A signing key. On a card it has the name of the card. */
@@ -108,12 +112,30 @@ export interface World {
   /** What was done last, until the next goal starts. */
   just?: View['just'];
   goal?: MadeGoal;
+  /** Stopped goals that wait while another owner's goal is the one of now. The last one comes back first. */
+  waiting: MadeGoal[];
   /** A folder or a file is being chosen. */
   choosing?: Choosing;
   /** The made-up USB stick SAFE-1 is pulled out. */
   stickOut?: boolean;
   /** What each area keeps for itself. */
   areas: AreaWorlds;
+}
+
+/**
+ * Whether a goal for these owners can start: nothing is open, and no stopped plan is of one of them. A goal that names no
+ * owner counts for everybody.
+ */
+export function mayStart(world: World, owners: string[] | undefined): boolean {
+  if (world.goal?.open) return false;
+  const stopped = [...world.waiting, ...(world.goal ? [world.goal] : [])];
+  return stopped.every((g) => !!g.owners && !!owners && !g.owners.some((owner) => owners.includes(owner)));
+}
+
+/** Sets the stopped goal of now aside, before another owner's goal starts. */
+export function park(world: World): void {
+  if (world.goal) world.waiting.push(world.goal);
+  world.goal = undefined;
 }
 
 let count = 0;

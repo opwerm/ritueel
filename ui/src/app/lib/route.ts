@@ -7,6 +7,8 @@ import { WAYS } from './words';
 export type Route =
   | { page: 'keys' }
   | { page: 'cards' }
+  /** The keys, beside a plan that is stopped. */
+  | { page: 'look' }
   /** What you will have, and what we will do, before anything starts. */
   | { page: 'result' | 'plan'; way: Way }
   /** A page of one of the areas: its name, and what stands behind it in the address. */
@@ -15,6 +17,7 @@ export type Route =
 export const to = {
   keys: '#/keys',
   cards: '#/cards',
+  look: '#/look',
   result: (way: Way) => `#/make/${way}`,
   plan: (way: Way) => `#/make/${way}/plan`,
   area: (name: string, ...rest: string[]) => `#/${[name, ...rest].map(encodeURIComponent).join('/')}`,
@@ -33,6 +36,7 @@ export function parse(hash: string): Route {
   const [name = '', ...rest] = pathIn(hash).split('/').filter(Boolean).map(decoded);
   if (name === '' || name === 'keys') return { page: 'keys' };
   if (name === 'cards') return { page: 'cards' };
+  if (name === 'look') return { page: 'look' };
   if (name === 'make') {
     const way = WAYS.find((w) => w === rest[0]);
     if (way && rest.length === 1) return { page: 'result', way };
@@ -98,6 +102,14 @@ export const useHash = (): string =>
     () => window.location.hash,
     () => '',
   );
+
+let trail = { now: '', before: '' };
+
+/** The address of the page before the one with `hash`, or nothing on the first page. */
+export function cameFrom(hash: string): string {
+  if (hash !== trail.now) trail = { now: hash, before: trail.now };
+  return trail.before;
+}
 
 /** Goes to a page without leaving the last one in the history. */
 export function swapTo(address: string): void {

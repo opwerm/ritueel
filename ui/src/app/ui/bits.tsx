@@ -73,9 +73,15 @@ export const TextLink = ({ to, children }: { to: string; children: ReactNode }) 
 
 const STICKS = 'stick:sticky stick:bottom-[var(--bar,0px)] stick:z-2 stick:mt-3.5 stick:max-w-[1100px] stick:border-t stick:border-line stick:bg-bg stick:py-3';
 
-/** `stick`: on a desktop the buttons stay in sight at the foot of a long page. `close`: right under a field. */
+/** A question at the foot of a long page: it stays in sight, as [Actions] with `stick` do. */
+export const Stuck = ({ children }: { children: ReactNode }) => <div className={STICKS}>{children}</div>;
+
+/**
+ * The buttons of a page stand in one place on every page: at its foot, at the right, the main one first. `stick`: on a desktop
+ * they stay in sight at the foot of a long page. `close`: right under a field, where they belong to the field.
+ */
 export const Actions = ({ stick, close, children }: { stick?: boolean; close?: boolean; children: ReactNode }) => (
-  <div className={`flex flex-wrap gap-3 ${close ? '' : 'mt-6.5'} ${stick ? STICKS : ''}`}>{children}</div>
+  <div className={`flex flex-wrap gap-3 ${close ? '' : 'mt-6.5 justify-end'} ${stick ? STICKS : ''}`}>{children}</div>
 );
 
 const NOTE: Record<'warn' | 'stop' | 'ok', [AlertColor, MarkName]> = { warn: ['warning', 'warn'], stop: ['error', 'stop'], ok: ['success', 'tick'] };

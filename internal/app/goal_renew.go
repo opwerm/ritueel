@@ -9,6 +9,7 @@ import (
 
 	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/ceremony/files"
+	"ritueel.id/ritueel/internal/guide"
 	"ritueel.id/ritueel/internal/next"
 	"ritueel.id/ritueel/internal/window"
 )
@@ -31,6 +32,9 @@ const renewFromMonths = 4
 
 // ID implements [Goal].
 func (renewGoal) ID() string { return renewID }
+
+// Listed says which goal of the list this is.
+func (renewGoal) Listed() guide.GoalID { return guide.GoalRenew }
 
 // Read implements [Goal].
 func (renewGoal) Read(wish window.Message) (Job, error) {

@@ -222,7 +222,7 @@ async function plan() {
   await press('Open Publish');
   await see('Your public key is published.');
   await has('Your old GPG key may be on servers', 'a person with an old key sees that a search for older copies comes later');
-  await press('Back');
+  await press('Back to your keys');
   await see('One thing is left.');
   await press('Choose the day');
   await see('On which day should your old GPG key end?');
@@ -341,13 +341,13 @@ async function ways() {
   await has('Others find your public key on these key servers and on GitHub.', '"Files and settings" leads to the Publish page');
   await open('add');
   await has('One list for this computer, for every owner.', 'the server list belongs to the computer');
-  await press('Back');
+  await press('Back to files and settings');
   await see('Files and settings.');
   await evalJs(`location.hash = '#/key/me/main'`);
   await see('Your main key.');
   await press('Publish');
   await sleep(100);
-  await press('Back');
+  await press('Back to the key');
   await see('Your main key.');
   await evalJs(`location.hash = '#/publish/lab/root-main'`);
   await see('A certificate root is not published.');

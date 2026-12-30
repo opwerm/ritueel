@@ -1,0 +1,159 @@
+package app
+
+import (
+	"fmt"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"ritueel.id/ritueel/internal/handoff"
+	"ritueel.id/ritueel/internal/next"
+)
+
+// What "End this plan" leaves behind, goal by goal. The page shows the steps by itself; these are the sentences that the titles of
+// the steps cannot say: what is true of the keys and the cards afterwards, and how the rest is done later.
+
+// ending is what one goal leaves when its plan is ended now.
+type ending struct {
+	// stays are sentences about what is there afterwards. later replaces the usual words about a new plan, when it is set.
+	stays []string
+	later string
+	// left are the lines that "Left to do" gets.
+	left []Left
+}
+
+// ender is a [Job] that has words of its own. Every job of this package is one.
+type ender interface{ ending(f *Facts) ending }
+
+// abandoner is a [Job] that takes back a file of its own, so that nothing acts on it after its plan is gone.
+type abandoner interface{ abandon(f *Facts) error }
+
+const (
+	publishLater = "With real keys you would now publish your public key again yourself."
+	applyMakes   = "The command ritueel apply, with the folder of your keys as --dir, "
+	noMore       = "This window does not make the rest of this plan later."
+	waitsFor     = "Until then this window does not add a card or renew. " + applyMakes
+)
+
+func (j *gpgJob) ending(f *Facts) ending {
+	if _, made := groupOf(f); !made {
+		return ending{}
+	}
+	roots, _ := j.names(f)
+	e := ending{
+		stays: []string{"Your main keys are made, and they stay."},
+		later: fmt.Sprintf("This window does not offer this goal again. Put %s in two different places, and look that the files that can end a key are in both of your places.", strings.Join(roots, " and ")),
+	}
+	if due, err := dueNow(f); err == nil && due != next.Nothing {
+		e.stays = append(e.stays, "The files of your keys still wait for a step. "+waitsFor+"does it.")
+	} else if len(f.dayCards()) == 0 {
+		e.later += " “Add a day-to-day card” makes your day-to-day card."
+	}
+	return e
+}
+
+func (j *rootJob) ending(f *Facts) ending {
+	if f.Root == nil || !f.Root.Made {
+		return ending{stays: []string{"No root key is made. A root card that was set up keeps its PIN."}, later: "To make the root, start “Make my own certificate root” again, with new cards. A card that was set up in this plan is not used again."}
+	}
+	cards := j.names(f)
+	return ending{
+		stays: []string{fmt.Sprintf("Your certificate root is made: %s and %s hold its two keys, and it can sign intermediates.", cards[0], cards[1])},
+		later: fmt.Sprintf("This window does not offer this goal again. Your root certificate is in the folder of your keys. Put %s and %s in two different places, and look that the files that can end a key are in both of your places.", cards[0], cards[1]),
+	}
+}
+
+func (j *signJob) ending(f *Facts) ending {
+	if j.answered() {
+		return ending{
+			stays: []string{fmt.Sprintf("Your root has signed the certificate of %s, and it stays valid. It is in the folder of your keys, in requests/%s.", j.req.stem, j.req.stem)},
+			later: "Nothing has to be signed again.",
+			left:  []Left{{Kind: leftCardPlace}},
+		}
+	}
+	e := ending{later: "To sign it, start “Sign an intermediate” again."}
+	if j.written() {
+		e.stays = []string{"Nothing is signed. The copy of the request in the folder of your keys is taken out, so that nothing signs it later. Your own file stays."}
+	}
+	return e
+}
+
+func (j *signJob) written() bool {
+	return j.req != nil && j.dir != "" && exists(filepath.Join(j.dir, requestFile(j.req.stem, handoff.FileCSR)))
+}
+
+func (j *signJob) abandon(*Facts) error {
+	if j.answered() || !j.written() {
+		return nil
+	}
+	return j.unwrite()
+}
+
+// newCardEnding says what a new day-to-day card is left as.
+func newCardEnding(f *Facts, name string) []string {
+	c := f.Cards[name]
+	switch {
+	case c.Keys && !c.Loaded && f.Encrypted:
+		return []string{
+			name + " has its keys, and your main key signed for them: they are part of your key now. " + publishLater,
+			fmt.Sprintf("The key for your mail is not on %s, so it cannot open your mail. %sputs it there. Until then this window does not add a card or renew.", name, applyMakes),
+		}
+	case c.Keys:
+		return []string{name + " has its keys, and your main key signed for them: they are part of your key now. " + publishLater}
+	}
+	if due, err := dueNow(f); err == nil && due != next.Nothing {
+		return []string{fmt.Sprintf("%s has no key yet. The files of your keys ask for keys on it. %smakes them.", name, waitsFor)}
+	}
+	return nil
+}
+
+func (j *addCardJob) ending(f *Facts) ending {
+	e := ending{stays: newCardEnding(f, j.name)}
+	if len(e.stays) > 0 {
+		e.later = noMore
+	}
+	if f.Cards[j.name].Keys {
+		e.left = []Left{{Kind: leftCardPlace, Card: f.Published, ApartFrom: f.Standby}}
+	}
+	return e
+}
+
+func (j *lostCardJob) ending(f *Facts) ending {
+	if !f.Cards[j.card].Lost {
+		return ending{
+			stays: []string{"No key is ended. " + j.card + " still holds valid keys."},
+			later: "If the card is lost, start “A card is lost or stolen” again.",
+		}
+	}
+	e := ending{
+		stays: []string{"The keys of " + j.card + " are ended. That cannot be taken back. " + publishLater},
+		left:  []Left{{Kind: leftCardPlace, Card: f.Published, ApartFrom: f.Standby}},
+	}
+	if j.name != "" {
+		e.stays = append(e.stays, newCardEnding(f, j.name)...)
+	}
+	e.later = noMore
+	if len(e.stays) == 1 {
+		e.later = "A new day-to-day card you make with “Add a day-to-day card”."
+	}
+	if i := slices.IndexFunc(f.Book.Owners, func(o BookOwner) bool { return slices.Contains(o.Bundles, f.Dir) }); i >= 0 && len(f.dayCards()) == 0 {
+		e.left = append(e.left, Left{Kind: leftNoDayCard, Key: gpgKeyID(f.Book.Owners[i].ID)})
+	}
+	return e
+}
+
+func (j *renewJob) ending(f *Facts) ending {
+	if !j.done(f) {
+		return ending{stays: []string{"Nothing is renewed: every last day is as it was."}, later: "To renew, start “Renew for a year” again."}
+	}
+	said := "Your keys have their new last days, and that cannot be taken back. " + publishLater
+	if j.root {
+		said = "Your certificate root has its new last day, and that cannot be taken back. With a real root you would now publish its new files yourself."
+	}
+	cards := j.rootCards(f)
+	back := Left{Kind: leftCardPlace, Card: cards[0]}
+	if len(cards) == 2 {
+		back.ApartFrom = cards[1]
+	}
+	return ending{stays: []string{said}, later: "Nothing else is left to renew.", left: []Left{back}}
+}
