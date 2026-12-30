@@ -159,14 +159,10 @@ func (c *Ceremony) runIn(in Inputs) ceremony.RunIn {
 		run.Passphrases, run.PassphrasesAgain = ask, true
 		run.MainKeys = ceremony.MainKeysIn{Prompts: ask, Birth: in.Cards.MainKeyBirth, Sign: in.Cards.MainKeySign,
 			Management: in.Cards.Management, Ports: in.Cards.Ports, RevocationDir: in.EndNotices}
-	case CompanyBirth:
+	}
+	if k := c.kind.company(); k != nil {
 		run.BundleDir = c.b.dir
-		run.Company = ceremony.CompanyRunIn{Prompts: in.Ask.Company(c.plan.CompanyBirth), Management: in.Cards.Management,
-			Open: in.Cards.Root, Sign: in.Cards.MainKeySign, Birth: in.Cards.CompanyBirth, SignKey: in.Cards.CompanySign,
-			RevocationDir: in.EndNotices, SoftwareFile: in.RecoveryFile, SoftwareName: in.RecoveryName}
-	case CompanyRenewal:
-		run.BundleDir = c.b.dir
-		run.CompanyRenewal = ceremony.CompanyRenewalRunIn{Prompts: in.Ask.RootSigner(), Open: in.Cards.CompanyRenew}
+		k.inputs(&run, c.plan, in)
 	}
 	return run
 }

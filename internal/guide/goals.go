@@ -97,77 +97,57 @@ func askNames() Question {
 	return Question{ID: AskNames, Type: TypeNames, Text: "What are the names of your cards?"}
 }
 
-// notBuilt is the sentence of a kind of key with which a goal does not work yet.
-const notBuilt = "This is not built yet."
-
-// unbuilt is a kind of key with which a goal does not work yet, with the places where it is possible.
-func unbuilt(key KeyType, places, below []Place) Way {
-	return Way{Key: key, Places: places, Below: below, Limit: notBuilt}
+// keyWay is a kind of key that a goal is about, with the places where it is possible. What works today is in [builtToday].
+func keyWay(key KeyType, places, below []Place) Way {
+	return Way{Key: key, Places: places, Below: below}
 }
 
 // Goals returns the goals in the order in which they are shown. The caller may change what it gets.
 func Goals() []Goal {
 	all := func() []Place { return []Place{PlaceCards, PlaceCloud, PlaceFile} }
 	cards := func() []Place { return []Place{PlaceCards} }
-	cardsAndFile := func() []Place { return []Place{PlaceCards, PlaceFile} }
-	return []Goal{
+	return withMarks([]Goal{
 		{
 			ID: GoalMakeGPG, Title: "Make my GPG key", Command: "ritueel keys make gpg", Guide: guideMakeGPG,
 			Summary: "Set up your own GPG key with day-to-day cards, for signing, logging in and mail.",
-			Keys: []Way{{
-				Key: KeyGPG, Places: all(), Below: cards(), Built: cardsAndFile(), Today: []string{"ritueel new --template personal", "ritueel apply"},
-				Limit: "Only with a GPG key that you already have, and not in a cloud key service.",
-			}},
-			Asks: []Question{askPlace(KeyGPG), askOldKey(), askCardsFirst(), askTest(), askNames()},
+			Keys:    []Way{keyWay(KeyGPG, all(), cards())},
+			Asks:    []Question{askPlace(KeyGPG), askOldKey(), askCardsFirst(), askTest(), askNames()},
 		},
 		{
 			ID: GoalMakeRoot, Title: "Make my own certificate root", Command: "ritueel keys make root", Guide: guideMakeRoot,
 			Summary: "Make the root keys that your certificates go back to.",
-			Keys: []Way{{
-				Key: KeyRoot, Places: all(), Built: cards(), Today: []string{"ritueel new", "ritueel apply"},
-				Limit: "Only on two cards that your own GPG key uses already, and proven with test keys only.",
-			}},
-			Asks: []Question{askPlace(KeyRoot), askTest(), askNames()},
-			Next: []GoalID{GoalSignIntermediate},
+			Keys:    []Way{keyWay(KeyRoot, all(), nil)},
+			Asks:    []Question{askPlace(KeyRoot), askTest(), askNames()},
+			Next:    []GoalID{GoalSignIntermediate},
 		},
 		{
 			ID: GoalMakeSoftware, Title: "Make a GPG key for my software", Command: "ritueel keys make software", Guide: guideMakeSoftware,
 			Summary: "Make a key that others check your releases with.",
-			Keys:    []Way{unbuilt(KeySoftware, all(), all())},
+			Keys:    []Way{keyWay(KeySoftware, all(), all())},
 			Asks:    []Question{askPlace(KeySoftware), askBelowSoftware(), askTest(), askNames()},
 		},
 		{
 			ID: GoalAddCard, Title: "Add a day-to-day card", Command: "ritueel keys add", Guide: guideAddCard,
 			Summary: "Give one more card its own day-to-day keys.",
-			Keys: []Way{{
-				Key: KeyGPG, Places: all(), Below: cards(), Built: cardsAndFile(), Today: []string{"ritueel apply"},
-				Limit: "Not with the main key in a cloud key service.",
-			}},
-			Asks: []Question{askPlace(KeyGPG), askCardsNow(), askTest(), askNames()},
+			Keys:    []Way{keyWay(KeyGPG, all(), cards())},
+			Asks:    []Question{askPlace(KeyGPG), askCardsNow(), askTest(), askNames()},
 		},
 		{
 			ID: GoalSignIntermediate, Title: "Sign an intermediate", Command: "ritueel keys sign intermediate", Guide: guideSignIntermediate,
 			Summary: "Sign it so that a service can make its own certificates.",
-			Keys:    []Way{unbuilt(KeyRoot, all(), nil)},
+			Keys:    []Way{keyWay(KeyRoot, all(), nil)},
 			Asks:    []Question{askPlace(KeyRoot), askRequest(), askTest()},
 		},
 		{
 			ID: GoalRenew, Title: "Renew for a year", Command: "ritueel keys renew", Guide: guideRenew,
 			Summary: "Sign again what ends soon, with the same keys.",
-			Keys: []Way{
-				{Key: KeyGPG, Places: all(), Built: cards(), Today: []string{"ritueel apply"}, Limit: "Only with the main keys on two cards."},
-				{
-					Key: KeyRoot, Places: all(), Built: cards(), Today: []string{"ritueel apply"},
-					Limit: "Only with the root keys on two cards, and proven with test keys only.",
-				},
-				unbuilt(KeySoftware, all(), nil),
-			},
-			Asks: []Question{askKey(KeyGPG, KeyRoot, KeySoftware), askPlace(KeyGPG), askPlace(KeyRoot), askPlace(KeySoftware), askTest(), askNames()},
+			Keys:    []Way{keyWay(KeyGPG, all(), nil), keyWay(KeyRoot, all(), nil), keyWay(KeySoftware, all(), nil)},
+			Asks:    []Question{askKey(KeyGPG, KeyRoot, KeySoftware), askPlace(KeyGPG), askPlace(KeyRoot), askPlace(KeySoftware), askTest(), askNames()},
 		},
 		{
 			ID: GoalReplace, Title: "Replace a key", Command: "ritueel keys replace", Guide: guideReplace,
 			Summary: "Make a new key in the place of one that you have, or in another place.",
-			Keys:    []Way{unbuilt(KeyGPG, all(), cards()), unbuilt(KeyRoot, all(), nil), unbuilt(KeySoftware, all(), all())},
+			Keys:    []Way{keyWay(KeyGPG, all(), cards()), keyWay(KeyRoot, all(), nil), keyWay(KeySoftware, all(), all())},
 			Asks: []Question{
 				askKey(KeyGPG, KeyRoot, KeySoftware), askPlace(KeyGPG), askPlace(KeyRoot), askPlace(KeySoftware),
 				askNewPlace(KeyGPG), askNewPlace(KeyRoot), askNewPlace(KeySoftware), askTest(),
@@ -176,27 +156,20 @@ func Goals() []Goal {
 		{
 			ID: GoalEnd, Title: "End a key", Command: "ritueel keys end", Guide: guideEnd,
 			Summary: "Say for good that a key counts no more.",
-			Keys:    []Way{unbuilt(KeyGPG, all(), nil), unbuilt(KeyRoot, all(), nil), unbuilt(KeySoftware, all(), nil)},
+			Keys:    []Way{keyWay(KeyGPG, all(), nil), keyWay(KeyRoot, all(), nil), keyWay(KeySoftware, all(), nil)},
 			Asks:    []Question{askKey(KeyGPG, KeyRoot, KeySoftware), askPlace(KeyGPG), askPlace(KeyRoot), askPlace(KeySoftware), askTest()},
 		},
 		{
 			ID: GoalPublish, Title: "Publish my public key", Command: "ritueel keys publish", Guide: guidePublish,
 			Summary: "Put your public key where others look for it.",
-			Keys:    []Way{unbuilt(KeyGPG, all(), nil), unbuilt(KeySoftware, all(), nil)},
+			Keys:    []Way{keyWay(KeyGPG, all(), nil), keyWay(KeySoftware, all(), nil)},
 			Asks:    []Question{askKey(KeyGPG, KeySoftware)},
 		},
 		{
 			// A card can serve several keys: a list is made for one key, so the caller makes one for each key of the card.
 			ID: GoalLostCard, Title: "A card is lost or stolen", Command: "ritueel cards lost", Guide: guideLostCard,
 			Summary: "End the keys of a lost, broken or stolen card, and put a new card in its place.",
-			Keys: []Way{
-				{
-					Key: KeyGPG, Places: all(), Below: cards(), Built: cards(), Today: []string{"ritueel revoke", "ritueel apply"},
-					Limit: "Only with the main keys on two cards.",
-				},
-				unbuilt(KeyRoot, all(), nil),
-				unbuilt(KeySoftware, all(), all()),
-			},
+			Keys:    []Way{keyWay(KeyGPG, all(), cards()), keyWay(KeyRoot, all(), nil), keyWay(KeySoftware, all(), all())},
 			Asks: []Question{
 				askKey(KeyGPG, KeyRoot, KeySoftware), askPlace(KeyGPG), askPlace(KeyRoot), askPlace(KeySoftware), askBelowSoftware(), askCardsNow(),
 				askLost(), askTest(), askNames(),
@@ -206,20 +179,10 @@ func Goals() []Goal {
 			// Its answers always count as a test.
 			ID: GoalPractise, Title: "Practise with test cards", Command: "ritueel practise", Guide: guidePractise,
 			Summary: "Do every step with test keys and spare cards, before a real key is made.",
-			Keys: []Way{
-				{
-					Key: KeyGPG, Places: all(), Below: cards(), Built: cardsAndFile(),
-					Today: []string{"ritueel new --template personal --test-root", "ritueel apply"},
-					Limit: "With a test key in place of your old key, and not in a cloud key service.",
-				},
-				{
-					Key: KeyRoot, Places: all(), Built: cardsAndFile(), Today: []string{"ritueel new --test-root", "ritueel apply"},
-					Limit: "With test keys only, on cards or in files.",
-				},
-			},
-			Asks: []Question{askKey(KeyGPG, KeyRoot), askPlace(KeyGPG), askPlace(KeyRoot), askOldKey(), askCardsFirst(), askNames()},
+			Keys:    []Way{keyWay(KeyGPG, all(), cards()), keyWay(KeyRoot, all(), nil)},
+			Asks:    []Question{askKey(KeyGPG, KeyRoot), askPlace(KeyGPG), askPlace(KeyRoot), askOldKey(), askCardsFirst(), askNames()},
 		},
-	}
+	})
 }
 
 // GoalOf returns the goal with the ID, and false when there is none.
