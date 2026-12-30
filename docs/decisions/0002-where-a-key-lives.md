@@ -1,6 +1,6 @@
 # 0002 — A key is born in its key store and never leaves it; a key file opens with a passkey on a card named for it
 
-**Status:** Accepted
+**Status:** Accepted; amended by 0018, 0019, 0024
 **Date:** 2026-11-13
 
 ## Decision

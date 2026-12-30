@@ -1,6 +1,6 @@
 # 0003 — Root keys live on two independent root cards laid out as six rows of four slots
 
-**Status:** Accepted
+**Status:** Accepted; amended by 0018, 0019
 **Date:** 2026-11-13
 
 ## Decision

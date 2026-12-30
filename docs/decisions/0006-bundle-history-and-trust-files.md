@@ -1,6 +1,6 @@
 # 0006 — A bundle is for one organisation or one person; a person writes only wanted files, its history is write-once and its trust files are numbered sets
 
-**Status:** Accepted
+**Status:** Accepted; amended by 0018, 0020, 0024
 **Date:** 2026-11-13
 
 ## Decision

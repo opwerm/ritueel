@@ -1,6 +1,6 @@
 # 0014 — ritueel knows two keyservers, and a person confirms every send
 
-**Status:** Accepted
+**Status:** Accepted; amended by 0021
 **Date:** 2026-12-24
 
 ## Decision

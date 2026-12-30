@@ -1,6 +1,6 @@
 # 0005 — A ceremony applies what is wanted and not applied yet, in one act; a key that cannot be copied may be used on the workstation
 
-**Status:** Accepted
+**Status:** Accepted; amended by 0018, 0019, 0024
 **Date:** 2026-11-13
 
 ## Decision
