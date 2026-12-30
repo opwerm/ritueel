@@ -469,6 +469,12 @@ type Renewal struct {
 	// Request is the request of an intermediate for the DNS names Names that the key signs too, or nil.
 	Request *requesttest.Request
 	Names   []string
+	// NoVouch makes the renewal without the vouches that an overlap asks for, as no ritueel does.
+	NoVouch bool
+	// VouchFor makes it vouch for a key that no overlap asks for, as no ritueel does.
+	VouchFor string
+	// Forgets makes the CRL of the key without the entries that the history asks for, as no ritueel does.
+	Forgets bool
 }
 
 // newest is the folder of the newest trust set of a completed ceremony, the lists of every such set, and the numbers of
@@ -637,17 +643,29 @@ func (b *Bundle) Renew(label string, how Renewal) *Ceremony {
 	c := &Ceremony{Folder: at.Format("20060102T150405Z") + "-apply", Sequence: b.next()}
 	root := b.Root(label)
 
+	vouchFor := b.overlap(list)
+	if vouchFor == label || how.NoVouch {
+		vouchFor = ""
+	}
+	if how.VouchFor != "" {
+		vouchFor = how.VouchFor
+	}
+
 	var signatures []byte
 	var planned, made []any
 	in := ceremony.CompanyRenewIn{
 		Name: "Example Co", Address: b.address(), Test: true, CertificateOnly: b.CertificateOnly, Time: at, Sequence: c.Sequence, LastRecordSHA256: last,
 		PreviousList: b.Files[set+"/root-list.json"], PreviousCABundle: b.Files[set+"/ca-bundle.pem"], PreviousKeyring: b.Files[set+"/keyring.gpg"],
+		PreviousCRLs: b.CRLs(set), PreviousVouches: b.Vouches(set), VouchFor: vouchFor,
 		Earlier: earlier, DeadNumbers: dead, Label: label, Serial: new(big.Int).Lsh(big.NewInt(int64(len(b.Ceremonies))+9), 100),
 		Signer: func(_ context.Context, key ceremony.CompanyKey) (crypto.Signer, error) { return b.signers[key], nil },
 		Before: func(s ceremony.CompanySignature) error {
 			subject := s.Label
-			if s.Kind == "intermediate-certificate" {
+			switch s.Kind {
+			case "intermediate-certificate":
 				subject = how.Request.Stem
+			case files.KindOpenPGPVouch, files.KindCrossCertificate:
+				subject = vouchFor
 			}
 			planned = append(planned, map[string]any{"n": int64(s.N), "kind": s.Kind, "subject": subject})
 			return nil
@@ -665,12 +683,17 @@ func (b *Bundle) Renew(label string, how Renewal) *Ceremony {
 			return nil
 		},
 	}
-	in.PreviousCRLs, in.Entries = b.CRLs(set), b.entries(label, nil)
+	if !how.Forgets {
+		in.Entries = b.entries(label, nil)
+	}
 	if how.Request != nil {
 		in.Intermediate = &ceremony.CompanyIntermediateIn{Stem: how.Request.Stem, Request: how.Request.CSR, Serial: new(big.Int).Add(in.Serial, big.NewInt(1))}
 		if how.Request.Plain() {
 			in.Intermediate.Plain = &ceremony.PlainIntermediateIn{Limits: pki.PlainLimits{DNS: how.Names, Servers: true, Clients: true}, FirstSigned: at}
 		}
+	}
+	if vouchFor != "" {
+		in.CrossSerial = new(big.Int).Lsh(big.NewInt(int64(len(b.Ceremonies))+121), 100)
 	}
 	out, err := ceremony.RenewCompany(context.Background(), in)
 	b.check(err)
@@ -712,7 +735,7 @@ func (b *Bundle) Renew(label string, how Renewal) *Ceremony {
 	plan := &files.Plan{Version: 1, Ceremony: c.Folder, Command: files.CommandApply, TrustSequence: &c.Sequence, MadeAt: stamp, CeremonyTime: stamp,
 		LastRecordSHA256: last, Root: rootPlan, RootReason: how.Reason, Signatures: planned, Applies: rec.Applied,
 		Renewal: &files.RenewalPlan{PreviousSet: set, Writes: []string{fmt.Sprintf("trust/%d-*/root-list.json", c.Sequence)},
-			CertificateSerial: in.Serial.Text(16), Card: map[string]string{"1234567": "root-1", "7654321": "root-2"}[root.StoreRef.Serial],
+			CertificateSerial: in.Serial.Text(16), Card: cardOf(root),
 			CardSerial: root.StoreRef.Serial, Row: root.StoreRef.Row, Items: []files.RenewalItem{
 				item("roots/"+label, root.X509SPKISHA256, certEnd(set), certEnd(out.SetDir)),
 				// The primary of a company's root ends when its certificate does.
@@ -725,6 +748,14 @@ func (b *Bundle) Renew(label string, how Renewal) *Ceremony {
 	}
 	if how.Request != nil {
 		b.signed(how, out, rec, plan, in.Intermediate.Serial)
+	}
+	if vouchFor != "" {
+		plan.Renewal.VouchesFor, plan.Renewal.CrossSerial = vouchFor, in.CrossSerial.Text(16)
+	}
+	for _, f := range out.Files {
+		if name := strings.TrimPrefix(f.Path, out.SetDir+"/"); files.IsVouchName(name) || files.IsCRLName(name) {
+			plan.Renewal.Writes = append(plan.Renewal.Writes, fmt.Sprintf("trust/%d-*/%s", c.Sequence, name))
+		}
 	}
 	rec.Version, plan.Version = rec.LowestVersion(), plan.LowestVersion()
 	planData := b.canonical(plan)

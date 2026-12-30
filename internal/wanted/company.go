@@ -20,7 +20,11 @@ const (
 )
 
 // companyKeys is the number of keys that are born at the first birth of a company root, each on a card of its own.
-const companyKeys = 2
+// maxCompanyKeys is the number while a key that was added and the key that it replaces both stand (record 0007, rule 3).
+const (
+	companyKeys    = 2
+	maxCompanyKeys = 3
+)
 
 var (
 	// companySettingsMembers is the table of the members of ritueel.yaml.
@@ -33,9 +37,11 @@ var (
 	companyKeyMembers = []member{
 		{name: "label", required: true},
 		{name: keyCard, required: true},
+		{name: keyReplaces},
+		{name: keyOverlapUntil},
 	}
 	// personKeyMembers are the members of a person's key that a key of a company does not have.
-	personKeyMembers = []string{"fingerprint", "valid_until", "role", keyReplaces, keyOverlapUntil, keyRetireOn, keyRetireReason, keyUserIDs}
+	personKeyMembers = []string{"fingerprint", "valid_until", "role", keyRetireOn, keyRetireReason, keyUserIDs}
 )
 
 // CompanyKey is one entry of root_keys in ritueel.yaml: a label and the card that the keys of this label are born
@@ -45,6 +51,10 @@ type CompanyKey struct {
 	Label string
 	// Card is the name of the card file of the card.
 	Card string
+	// Replaces is the label of the entry that this key is to replace, and OverlapUntil the day, in UTC, on which the
+	// holder wants that done (record 0007, rules 3 and 5). They stand together. A key that replaces none has neither.
+	Replaces     string
+	OverlapUntil Date
 
 	line int
 }
@@ -153,7 +163,7 @@ func (m *mapping) companyKeys() ([]CompanyKey, error) {
 		if e.Kind == yaml.MappingNode {
 			for j := 0; j+1 < len(e.Content); j += 2 {
 				if name := e.Content[j].Value; slices.Contains(personKeyMembers, name) {
-					return nil, m.d.fail(e.Content[j], at+": the member "+name+" is a member of a person's key, and a key of a company has a label and a card only; remove it")
+					return nil, m.d.fail(e.Content[j], at+": the member "+name+" is a member of a person's key, and a key of a company has a label and a card, and replaces and overlap_until when it replaces another key; remove it")
 				}
 			}
 		}
@@ -177,9 +187,57 @@ func (m *mapping) companyKeys() ([]CompanyKey, error) {
 		if slices.ContainsFunc(out, func(p CompanyKey) bool { return p.Label == k.Label }) {
 			return nil, m.d.fail(e, at+".label is used twice: give each key its own label")
 		}
+		if err := km.companyOverlap(&k, at); err != nil {
+			return nil, err
+		}
 		out = append(out, k)
 	}
-	return out, nil
+	return out, m.checkCompanyOverlap(out)
+}
+
+// companyOverlap reads replaces and overlap_until of an entry of root_keys, which stand together.
+func (km *mapping) companyOverlap(k *CompanyKey, at string) (err error) {
+	switch {
+	case !km.has(keyReplaces) && !km.has(keyOverlapUntil):
+		return nil
+	case !km.has(keyReplaces):
+		return km.fail(keyOverlapUntil, at+".overlap_until stands only with replaces: name the key that this one replaces")
+	case !km.has(keyOverlapUntil):
+		return km.fail(keyReplaces, at+".replaces needs overlap_until: write the day the overlap ends, as YYYY-MM-DD; ritueel does not fill it in")
+	}
+	if k.Replaces, err = km.str(keyReplaces); err != nil {
+		return err
+	}
+	day, err := km.str(keyOverlapUntil)
+	if err != nil {
+		return err
+	}
+	var why string
+	if k.OverlapUntil, why = parseDate(day); why != "" {
+		return km.fail(keyOverlapUntil, at+".overlap_until "+why)
+	}
+	return nil
+}
+
+// checkCompanyOverlap judges replaces of the entries against each other: one key at a time replaces another, which has an
+// entry of its own while it signs.
+func (m *mapping) checkCompanyOverlap(keys []CompanyKey) error {
+	first := -1
+	for i, k := range keys {
+		if k.Replaces == "" {
+			continue
+		}
+		at := fmt.Sprintf("%s[%d].replaces", settingsRootKeys, i+1)
+		fail := func(msg string) error { return errorf(m.d.file.Path, k.line, at+msg) }
+		switch {
+		case k.Replaces == k.Label || !slices.ContainsFunc(keys, func(o CompanyKey) bool { return o.Label == k.Replaces }):
+			return fail(" must be the label of another entry; when that key signs no more, remove replaces and overlap_until here")
+		case first >= 0:
+			return fail(fmt.Sprintf(": entry %d replaces a key too, and one key is replaced at a time", first+1))
+		}
+		first = i
+	}
+	return nil
 }
 
 // CheckCompanyBirth judges the wanted files of a company bundle that asks for the first birth of its root on root
@@ -193,6 +251,16 @@ func (m *mapping) companyKeys() ([]CompanyKey, error) {
 // piv, declares less than every row in other_rows, and has a serial that no other card file has. It reads no card
 // and no history: that this birth is the first one is the caller's check.
 func CheckCompanyBirth(s *Settings, roots []*Root, cards []*Card) error {
+	return checkCompanyKeys(s, roots, cards, false)
+}
+
+// CheckCompanyKeys is [CheckCompanyBirth] for a company whose root is made: root_keys holds two keys, or three while a
+// key that is added stands beside the first ones, and one of them may replace another.
+func CheckCompanyKeys(s *Settings, roots []*Root, cards []*Card) error {
+	return checkCompanyKeys(s, roots, cards, true)
+}
+
+func checkCompanyKeys(s *Settings, roots []*Root, cards []*Card, made bool) error {
 	if !s.Valid() || s.Personal {
 		return errorf(SettingsPath, 0, "the settings of a company bundle are needed to judge its root keys, and these were not made by the reader for one")
 	}
@@ -211,11 +279,19 @@ func CheckCompanyBirth(s *Settings, roots []*Root, cards []*Card) error {
 	if err != nil {
 		return err
 	}
-	if n := len(s.rootKeys); n != companyKeys {
+	switch n := len(s.rootKeys); {
+	case n < companyKeys, !made && n != companyKeys:
 		return errorf(SettingsPath, s.rootKeys[0].line, fmt.Sprintf("%s holds %d entries, and a company root is born as two keys, each on a root card of its own: write two entries", settingsRootKeys, n))
+	case n > maxCompanyKeys:
+		return errorf(SettingsPath, s.rootKeys[0].line, fmt.Sprintf("%s holds %d entries, and a company root has two keys, and three while one replaces another: remove an entry", settingsRootKeys, n))
 	}
-	if a, b := s.rootKeys[0], s.rootKeys[1]; a.Card == b.Card {
-		return errorf(SettingsPath, b.line, "the two keys of "+settingsRootKeys+" are on one card, "+b.Card+": each needs a root card of its own, so name a second card")
+	for i, b := range s.rootKeys {
+		if !made && b.Replaces != "" {
+			return errorf(SettingsPath, b.line, fmt.Sprintf("%s[%d] replaces another key, and a key of the birth replaces none: remove replaces and overlap_until", settingsRootKeys, i+1))
+		}
+		if slices.ContainsFunc(s.rootKeys[:i], func(a CompanyKey) bool { return a.Card == b.Card }) {
+			return errorf(SettingsPath, b.line, "the two keys of "+settingsRootKeys+" are on one card, "+b.Card+": each needs a root card of its own, so name a second card")
+		}
 	}
 	for i, k := range s.rootKeys {
 		why, todo := bornCardProblem(test, k.Card, "a root key of a company", cards)

@@ -65,8 +65,11 @@ func writeCompany(b *strings.Builder, company *status.Company) {
 	}
 	fmt.Fprintf(b, "root list: sequence %d, trust set %s, ends %s\n", c.Sequence, jsonset.EscapeExact(c.SetDir), c.ListEnd.UTC().Format(time.RFC3339))
 	other := "the other card may sign with ritueel apply --with CARD --reason TEXT"
-	if len(c.Keys) < 2 {
+	switch n := len(c.Keys); {
+	case n < 2:
 		other = "it is the only root card that can sign"
+	case n > 2:
+		other = "another root card may sign with ritueel apply --with CARD --reason TEXT"
 	}
 	fmt.Fprintf(b, "card of the year: %s (key %s); %s\n", jsonset.EscapeExact(c.YearCard), jsonset.EscapeExact(c.Year), other)
 	if !c.Due {
@@ -96,7 +99,18 @@ func companyFindingWords(f status.Finding, company *status.Company) string {
 		return "the clock of this machine is before the root list was signed, so no date can be judged; set the clock"
 	case status.NameRootSet:
 		return "the root key " + f.Key + " is revoked and no key is in its place, so this company has one root key: losing the card " +
-			jsonset.EscapeExact(c.YearCard) + " ends this root; a second root key cannot be added yet"
+			jsonset.EscapeExact(c.YearCard) + " ends this root; write a key with a new label in its place in root_keys of ritueel.yaml, and ritueel apply adds it"
+	case status.NameRootOverlap:
+		o := company.Overlap
+		if o == nil {
+			return ""
+		}
+		both := "the root key " + f.Key + " still signs beside " + jsonset.EscapeExact(o.New) + ", which replaces it"
+		if f.Level == status.Notice {
+			return both + ", until " + on
+		}
+		return both + ", and their overlap ended on " + on + ": this version cannot end a root key of a company in good order yet; " +
+			"write a later day at overlap_until in ritueel.yaml if both are to sign longer"
 	case status.NameRootListEnds:
 		return "the root list ends on " + on + ", and a host refuses it from then on; " + next
 	case status.NameRootListEnded:

@@ -58,7 +58,14 @@ func (b *Bundle) Add(label, by string, how Addition) *Ceremony {
 		Name: "Example Co", Address: "release@example.com", Test: true, Time: at, Sequence: c.Sequence, LastRecordSHA256: last,
 		Previous: previous, Earlier: earlier, DeadNumbers: dead, Label: label, Voucher: by,
 		Serial: new(big.Int).Lsh(big.NewInt(number+41), 100), CrossSerial: new(big.Int).Lsh(big.NewInt(number+81), 100),
-		Attested: map[ceremony.CompanyKey][]byte{},
+		Attested: map[ceremony.CompanyKey][]byte{}, Entries: map[string][]pki.CRLEntry{},
+	}
+	crls := slices.Collect(maps.Keys(b.CRLs(set)))
+	for _, r := range list.Roots {
+		if entries := b.entries(r.Label, nil); len(entries) > 0 {
+			in.Entries[r.Label] = entries
+			crls = append(crls, r.Label)
+		}
 	}
 	signers := maps.Clone(b.signers)
 	var births []byte
@@ -97,7 +104,7 @@ func (b *Bundle) Add(label, by string, how Addition) *Ceremony {
 		old = append(old, r.Label)
 		keys[r.Label] = b.Root(r.Label)
 	}
-	for _, s := range ceremony.PlanCompanyAddSignatures(old, label, by, c.Sequence) {
+	for _, s := range ceremony.PlanCompanyAddSignatures(old, label, by, c.Sequence, crls...) {
 		entry := map[string]any{"n": int64(s.N), "kind": s.Kind, "subject": s.Label, "key": s.Label}
 		if s.Kind == files.KindOpenPGPVouch || s.Kind == files.KindCrossCertificate {
 			entry["subject"] = label
@@ -168,6 +175,11 @@ func (b *Bundle) Add(label, by string, how Addition) *Ceremony {
 		CeremonyTime: stamp, LastRecordSHA256: last, RootReason: how.Reason, Signatures: planned, Applies: rec.Applied,
 		CompanyAdd: b.addPlan(in, card, serial, keys, old, how)}
 	plan.CompanyAdd.PreviousSet = set
+	for _, f := range out.Files {
+		if name := strings.TrimPrefix(f.Path, out.SetDir+"/"); files.IsVouchName(name) || files.IsCRLName(name) {
+			plan.CompanyAdd.Writes = append(plan.CompanyAdd.Writes, fmt.Sprintf("trust/%d-*/%s", c.Sequence, name))
+		}
+	}
 	planData := b.canonical(plan)
 	b.Files[c.Path(files.PlanFile)] = planData
 	b.Files[c.Path(files.AttemptFile)] = b.canonical(&files.Attempt{Version: 1, Ceremony: c.Folder, PlanSHA256: files.Digest(planData)})
@@ -178,6 +190,20 @@ func (b *Bundle) Add(label, by string, how Addition) *Ceremony {
 	b.Ceremonies = append(b.Ceremonies, c)
 	b.Write()
 	return c
+}
+
+// overlap is the label of the key that was added to replace a key of the list and is on the list too, or "".
+func (b *Bundle) overlap(list *rootlist.List) string {
+	on := func(label string) bool {
+		return slices.ContainsFunc(list.Roots, func(r rootlist.Root) bool { return r.Label == label })
+	}
+	for _, c := range b.Ceremonies {
+		p, err := files.ReadPlan(b.Files[c.Path(files.PlanFile)])
+		if err == nil && c.Record != nil && p.CompanyAdd != nil && p.CompanyAdd.Replaces != "" && on(p.CompanyAdd.Replaces) && on(p.CompanyAdd.Key.Label) {
+			return p.CompanyAdd.Key.Label
+		}
+	}
+	return ""
 }
 
 // Stop turns the completed ceremony, the newest one, into one that stopped before its record: the files that keep does
@@ -226,15 +252,18 @@ func (b *Bundle) addPlan(in ceremony.CompanyAddIn, card, serial string, keys map
 		VouchedBy: in.Voucher, CrossSerial: in.CrossSerial.Text(16), VouchEnds: months(pki.CrossValidityMonths), CRLEnds: months(pki.CRLValidityMonths),
 		Replaces: how.Replaces, OverlapUntil: how.Until, Reasons: []string{files.ReasonCompromised, files.ReasonSuperseded},
 		Writes: []string{"roots/" + in.Label + "/root.json"}, OutsideFiles: []string{"*.removal.jws"}}
-	cards := map[string]string{"1234567": "root-1", "7654321": "root-2"}
 	for _, l := range slices.Sorted(slices.Values(old)) {
 		r := keys[l]
-		on := cards[r.StoreRef.Serial]
-		if on == "" {
-			on = "added-" + strings.ToLower(l)
-		}
 		a.Signers = append(a.Signers, files.CompanyAddSigner{Label: l, X509: r.X509SPKISHA256, OpenPGP: r.OpenPGPFingerprint, Store: r.Store,
-			Card: on, CardSerial: r.StoreRef.Serial, Row: r.StoreRef.Row})
+			Card: cardOf(r), CardSerial: r.StoreRef.Serial, Row: r.StoreRef.Row})
 	}
 	return a
+}
+
+// cardOf is the name of the card that holds the root key.
+func cardOf(r *files.RootJSON) string {
+	if card := map[string]string{"1234567": "root-1", "7654321": "root-2"}[r.StoreRef.Serial]; card != "" {
+		return card
+	}
+	return "added-" + strings.ToLower(r.Label)
 }

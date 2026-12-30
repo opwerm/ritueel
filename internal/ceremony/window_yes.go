@@ -160,6 +160,12 @@ func windowCards(p *PlanOut) []WindowCard {
 			add(k.Card, k.Serial)
 		}
 	}
+	if a := d.CompanyAdd; a != nil {
+		for _, k := range a.Signers {
+			add(k.Card, k.CardSerial)
+		}
+		add(a.Key.Card, a.Key.Serial)
+	}
 	if s := d.CardSetup; s != nil {
 		add(s.Card, s.Serial)
 	}

@@ -274,6 +274,8 @@ func TestTheRecordOfAnAddedRootKey(t *testing.T) {
 		"no recovery key":           dropFile("recovery.pub.pem", "recovery-pair.json"),
 		"no end of an overlap":      without("overlap_until"),
 		"a reason for another card": set("root_reason", "the card of the year is at the bank"),
+		"a CRL carried on":          addFile(addSet + "crl-B.pem"),
+		"a vouch carried on":        both(addFile(addSet+"vouches/openpgp-B-by-A.pgp"), addFile(addSet+"vouches/x509-B-by-A.pem")),
 	} {
 		if _, err := files.ReadRecord(encode(t, addRecordDoc(), edit)); err != nil {
 			t.Errorf("%s: %v", name, err)
@@ -300,7 +302,10 @@ func TestTheRecordOfAnAddedRootKey(t *testing.T) {
 		"no root list":                {dropFile("root-list.jws"), "artifacts"},
 		"a vouch by itself":           {both(dropFile("openpgp-C-by-A.pgp"), addFile(addSet+"vouches/openpgp-C-by-C.pgp")), "artifacts"},
 		"the vouches of two keys":     {both(dropFile("openpgp-C-by-A.pgp"), addFile(addSet+"vouches/openpgp-C-by-B.pgp")), "artifacts"},
-		"a file more in the set":      {addFile(addSet + "crl-B.pem"), "artifacts"},
+		"a CRL of the new key":        {addFile(addSet + "crl-C.pem"), "artifacts"},
+		"a vouch by the new key":      {both(addFile(addSet+"vouches/openpgp-B-by-C.pgp"), addFile(addSet+"vouches/x509-B-by-C.pem")), "artifacts"},
+		"vouches for it by two keys":  {both(addFile(addSet+"vouches/openpgp-C-by-B.pgp"), addFile(addSet+"vouches/x509-C-by-B.pem"), addFile(addSet+"crl-B.pem")), "artifacts"},
+		"a file more in the set":      {addFile(addSet + "notes.txt"), "artifacts"},
 		"a file of another set":       {addFile("trust/1-bbbbbbbb/root-list.json"), "artifacts"},
 		"a set of another number":     {set("trust_sequence", 3), "artifacts"},
 		"number 1":                    {set("trust_sequence", 1), "trust_sequence"},

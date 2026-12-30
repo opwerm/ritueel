@@ -158,8 +158,8 @@ type CompanyMakeIn struct {
 	// Recovery are the public files of the backup recovery keys, by label, as their proof at birth gave them. Empty
 	// when the bundle has no such key; else one for each label, and Attested holds its key.
 	Recovery map[string][]byte
-	// Signer gives the signer of a key. It is asked once for each key, when the plan first needs it, so the caller
-	// may end the use of the key before.
+	// Signer gives the signer of a key. It is asked when the plan needs a key that is not the one it gave last, so the
+	// caller may end the use of the key before. At a birth that is once for each key.
 	Signer func(ctx context.Context, key CompanyKey) (crypto.Signer, error)
 	// Before is called before each signature, and After with the digest of each that was made, as the journal of
 	// signatures holds it. An error of either stops. Both may be nil. A signature that was made but failed its
@@ -294,12 +294,14 @@ func (m *companyMaker) checkKeys(labels, purposes []string, seen map[string]bool
 	return nil
 }
 
-// signer is the gated signer of a key, asked for the first time the plan needs it. A signer of another key than the
+// signer is the gated signer of a key, asked for when the plan needs it. It is kept until another key is needed: the
+// caller may end the use of a key then, so a key that comes back is asked for again. A signer of another key than the
 // attested one is refused before it signs.
 func (m *companyMaker) signer(ctx context.Context, key CompanyKey) (*gateSigner, error) {
 	if g := m.signers[key]; g != nil {
 		return g, nil
 	}
+	clear(m.signers)
 	s, err := m.in.Signer(ctx, key)
 	if err != nil {
 		return nil, ownErr(err, "the %s key of the label %s was not opened", key.Purpose, key.Label)

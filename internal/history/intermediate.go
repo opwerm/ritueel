@@ -20,39 +20,19 @@ import (
 	"ritueel.id/ritueel/internal/wanted"
 )
 
-// This file judges what the key of a renewal of a company's root signs beside it (companyrenewal.go): the certificate of
-// an intermediate, with the files of its answer, and the CRL of the key (docs/reference/crl.md). The CRL of a key stands
-// in every trust set after its first one, and only the key that signs a ceremony makes a new one.
+// This file judges the certificate of an intermediate that the key of a renewal of a company's root signs beside it
+// (companyrenewal.go), with the files of its answer. The CRL of the key is judged in companyrenewal_vouch.go.
 
 const (
 	kindIntermediate = "intermediate-certificate"
 	kindCRL          = "crl"
-	crlPrefix        = "crl-"
-	crlSuffix        = ".pem"
 )
-
-// crlLabel is the label of the root key whose CRL the file of a trust set is.
-func crlLabel(name string) (string, bool) {
-	l, ok := strings.CutPrefix(name, crlPrefix)
-	l, pem := strings.CutSuffix(l, crlSuffix)
-	return l, ok && pem && len(l) == 1 && l[0] >= 'A' && l[0] <= 'Z'
-}
-
-// writesCRL reports whether the plan of the closed ceremony writes the file at the path, a CRL in its trust set.
-func (cp closedPlan) writesCRL(path string) bool {
-	set, ok := trustSetOf(path)
-	name := strings.TrimPrefix(path, "trust/"+set+"/")
-	if _, crl := crlLabel(name); !ok || !crl || cp.renewal == nil {
-		return false
-	}
-	return slices.ContainsFunc(cp.renewal.Writes, func(w string) bool { return strings.HasPrefix(w, "trust/") && strings.HasSuffix(w, "-*/"+name) })
-}
 
 // companyCRLs reads the CRLs of a trust set, by label. ok is false when one stands and is not a file that reads.
 func (ck *checker) companyCRLs(set string, roots []rootlist.Root) (crls map[string][]byte, ok bool, err error) {
 	crls = map[string][]byte{}
 	for _, r := range roots {
-		b, st, err := ck.rd.read("trust/" + set + "/" + crlPrefix + r.Label + crlSuffix)
+		b, st, err := ck.rd.read("trust/" + set + "/" + files.CRLFile(r.Label))
 		switch {
 		case err != nil:
 			return nil, false, err
@@ -64,36 +44,6 @@ func (ck *checker) companyCRLs(set string, roots []rootlist.Root) (crls map[stri
 		}
 	}
 	return crls, true, nil
-}
-
-// crlsDiffer says what is wrong with the CRLs of the trust set of n beside those of the set before it, or "". root is the
-// new certificate of the key that signs, entries what its CRL must revoke, and made takes the digest of the signature of its
-// CRL.
-func (n *companyRenewal) crlsDiffer(before, after map[string][]byte, root *x509.Certificate, signedAt time.Time, entries []pki.CRLEntry, made map[string][sha256.Size]byte) string {
-	for l, file := range before {
-		if l != n.label && !bytes.Equal(file, after[l]) {
-			return "its trust set changes or loses the CRL of another key than its root"
-		}
-	}
-	for l := range after {
-		if l != n.label && before[l] == nil {
-			return "its trust set has a CRL of another key than its root that the set before it has not"
-		}
-	}
-	file, was := after[n.label], before[n.label]
-	switch {
-	case file == nil && was != nil:
-		return "its trust set loses the CRL of its root"
-	case file == nil && n.sign != nil:
-		return "it signs an intermediate, and its trust set has no CRL of its root"
-	case file == nil:
-		return ""
-	case was == nil && n.sign == nil:
-		return "its trust set has a CRL of its root, the set before it has none, and it signs no intermediate"
-	}
-	signature, why := signedCRL(file, root, "its root", n.trustSequence, signedAt, entries)
-	made[kindCRL] = signature
-	return why
 }
 
 // signedRequest is the intermediate of a completed ceremony, as its record and its plan say it.

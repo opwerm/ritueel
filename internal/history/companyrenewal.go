@@ -34,11 +34,13 @@ type companyRenewal struct {
 	label, pin, print, reason string
 	plan                      *files.RenewalPlan
 	ceremonyTime              string
-	// sign is the intermediate that the key signs too, or nil, and kinds are the kinds of signature, each made once.
-	sign  *signedRequest
-	kinds []string
-	// signatures are the digest of each signature of the record, by its kind.
+	// sign is the intermediate that the key signs too, or nil.
+	sign *signedRequest
+	// signatures are the digest of each signature of the record, by its kind, and kinds the kinds, each made once.
 	signatures map[string]string
+	kinds      []string
+	// extras are the CRLs and the vouches that the record lists beside the files of every set (companyrenewal_vouch.go).
+	extras []string
 }
 
 // companyUse is one completed ceremony that signed with keys of a company: the record before it and the labels.
@@ -54,9 +56,6 @@ func companyRenewalKinds(certificateOnly bool) []string {
 	}
 	return []string{"primary-self-signature", "root-certificate", "root-list"}
 }
-
-// countWords are the numbers of signatures that a renewal can have.
-var countWords = map[int]string{2: "two", 3: "three", 4: "four", 5: "five"}
 
 // noteCompanyUse keeps which keys of a company a completed ceremony signed with, for the card of the year.
 func (ck *checker) noteCompanyUse(rec *files.Record, changes []files.AppliedChange) {
@@ -128,14 +127,14 @@ func (ck *checker) companyRenewalRecord(folder string, rec *files.Record, p *fil
 	}
 	label := rec.Root.Label
 	n := &companyRenewal{folder: folder, prev: rec.PrevRecordSHA256, trustSequence: rec.TrustSequence, label: label, pin: rec.Root.X509, print: rec.Root.OpenPGP,
-		reason: rec.RootReason, plan: p.Renewal, ceremonyTime: p.CeremonyTime, signatures: map[string]string{}, kinds: companyRenewalKinds(p.Renewal.CertificateOnly)}
+		reason: rec.RootReason, plan: p.Renewal, ceremonyTime: p.CeremonyTime, signatures: map[string]string{}}
 	want := []files.AppliedChange{{Change: files.ChangeRenew, Object: "roots/" + label}, {Change: files.ChangeRenew, Object: files.RenewRootList}}
 	if signsIntermediate(rec) {
 		sign, why := signedRequestOf(rec, p)
 		if why != "" {
 			return nil, why, nil
 		}
-		n.sign, n.kinds = sign, append(n.kinds, kindIntermediate)
+		n.sign = sign
 		want = append(want, files.AppliedChange{Change: files.ChangeSignIntermediate, Object: "delegations/" + sign.plan.Stem})
 	}
 	changes, err := rec.Changes()
@@ -143,7 +142,7 @@ func (ck *checker) companyRenewalRecord(folder string, rec *files.Record, p *fil
 		return nil, "a renewal of a company's root renews the certificate and the primary of its root, and the root list, and nothing else", nil
 	}
 
-	fourFiles := "a renewal of a company's root lists the four files of one trust set, and no other file but a CRL of a root: no root.json, no sealed file and no new key"
+	fourFiles := "a renewal of a company's root lists the four files of one trust set, and no other file but the CRLs and the vouches of its keys: no root.json, no sealed file and no new key"
 	if p.Renewal.CertificateOnly {
 		fourFiles = "a renewal of a certificate root lists the three files of one trust set, and no other file but a CRL of a root: no keyring, no root.json, no sealed file and no new key"
 	}
@@ -158,10 +157,8 @@ func (ck *checker) companyRenewalRecord(folder string, rec *files.Record, p *fil
 		}
 		n.set = set
 		name := strings.TrimPrefix(a.Path, "trust/"+set+"/")
-		if l, crl := crlLabel(name); crl {
-			if l == label {
-				n.kinds = append(n.kinds, kindCRL)
-			}
+		if files.IsCRLName(name) || files.IsVouchName(name) {
+			n.extras = append(n.extras, name)
 			continue
 		}
 		names = append(names, name)
@@ -171,7 +168,8 @@ func (ck *checker) companyRenewalRecord(folder string, rec *files.Record, p *fil
 		return nil, fourFiles, nil
 	}
 
-	journal := "its journal of signatures and its signatures do not hold the " + countWords[len(n.kinds)] + " signatures of its plan, each once"
+	n.kinds = n.signatureKinds()
+	journal := "its journal of signatures and its signatures do not hold the " + renewalCounts[len(n.kinds)] + " signatures of its plan, each once"
 	if len(rec.Signatures) != len(n.kinds) || len(p.Signatures) != len(n.kinds) || rec.SignaturesSHA256 == "" {
 		return nil, journal, nil
 	}
@@ -190,8 +188,11 @@ func (ck *checker) companyRenewalRecord(folder string, rec *files.Record, p *fil
 		kind, _ := m["kind"].(string)
 		digest, _ := m["signature_sha256"].(string)
 		key := n.pin
-		if kind == "primary-self-signature" {
+		if slices.Contains(companyOpenPGPKinds, kind) {
 			key = n.print
+		}
+		if vouch := kind == files.KindOpenPGPVouch || kind == files.KindCrossCertificate; vouch && m["subject"] != n.plan.VouchesFor {
+			return nil, "a vouch of its signatures is not about the key that its plan vouches for", nil
 		}
 		l, lerr := files.ReadSignatureLine([]byte(lines[i]))
 		if lerr != nil || !reflect.DeepEqual(any(entry), p.Signatures[i]) || !files.IsDigest(digest) || !slices.Contains(n.kinds, kind) ||
@@ -352,10 +353,6 @@ func (ck *checker) companyRenewalDiffers(n *companyRenewal) (string, error) {
 	if base == "" || n.plan.PreviousSet != "trust/"+base {
 		return "previous_set is not the trust set before its own in the chain of records", nil
 	}
-	if ck.vouchedSet(base) {
-		// The next set without the vouches would leave a host that knows only the old key with no way to the new one.
-		return "the trust set before its own has the vouches of an added key, and this version of ritueel does not carry them on", nil
-	}
 	before, ok1, err := ck.companySetBytes(base, certificateOnly)
 	if err != nil {
 		return "", err
@@ -445,23 +442,8 @@ func (ck *checker) companyRenewalDiffers(n *companyRenewal) (string, error) {
 		return "its root list is not signed by its root alone, with the certificate that the key had before", nil
 	}
 	made["root-list"] = sha256.Sum256(g.Signatures[0].Sig)
-	crlsBefore, ok1, err := ck.companyCRLs(base, held.List.Roots)
-	if err != nil {
-		return "", err
-	}
-	crlsAfter, ok2, err := ck.companyCRLs(n.set, list.Roots)
-	if err != nil {
-		return "", err
-	}
-	if !ok1 || !ok2 {
-		return "a CRL of its trust set, or of the one before it, is not a file", nil
-	}
-	entries, why, err := ck.crlEntries(n.label, place)
-	if err != nil || why != "" {
+	if why, err := ck.companyRenewalExtras(n, base, place, list, certsAfter, after["keyring.gpg"], made); err != nil || why != "" {
 		return why, err
-	}
-	if why := n.crlsDiffer(crlsBefore, crlsAfter, now, list.SignedAt, entries, made); why != "" {
-		return why, nil
 	}
 	if why, err := ck.intermediateDiffers(n, now, list.SignedAt, made); err != nil || why != "" {
 		return why, err

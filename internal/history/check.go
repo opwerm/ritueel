@@ -256,6 +256,8 @@ type checker struct {
 	companyUses     []companyUse
 	// companyAdditions are the completed ceremonies that added a root key.
 	companyAdditions []*companyAddition
+	// closedCrosses are the cross-certificates that closing records list.
+	closedCrosses []closedCross
 
 	// signerRecords are the completed applies whose keys are judged after the walk of the chain, and makers the digests
 	// of the records that made or adopted each key, by label; both only when sets with several keys are judged.

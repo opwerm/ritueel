@@ -137,6 +137,7 @@ func TestCloseAStoppedAddingOfARootKey(t *testing.T) {
 	all := func(string) bool { return true }
 	const noKey, mayExist = "so no key was made unless that file was taken away since", "may exist in slot"
 	const hostWords = "to a host: a host that takes it holds the key C as a root key"
+	const crlWords = "/vouches/x509-C-by-A.pem is a signed certificate for the key C, which never became a root key: the next CRL of the key A lists it as revoked, until the certificate ends"
 	none := []string{"no revocation file and no removal authorisation of this run is there to be kept"}
 	for name, c := range map[string]struct {
 		keep func(string) bool
@@ -154,11 +155,15 @@ func TestCloseAStoppedAddingOfARootKey(t *testing.T) {
 		"in the signatures":    {keep: under("sealed/"), births: -1, signs: 6, says: []string{"proven to agree", "lists 6 of the", "after the last line may have been made too"}, not: []string{hostWords}},
 		"every signature":      {keep: under("sealed/"), births: -1, signs: -1, says: []string{".removal.jws", ".compromised.asc", ".superseded.asc", "keep them while this key is on its card"}, not: none},
 		"the attestations":     {keep: under("sealed/", "roots/C/attestation/"), births: -1, signs: -1, says: []string{"roots/C/attestation/card.pem"}},
-		"everything of roots/": {keep: under("sealed/", "roots/"), births: -1, signs: -1, says: []string{"roots/C/root.json"}, not: []string{hostWords}},
+		"everything of roots/": {keep: under("sealed/", "roots/"), births: -1, signs: -1, says: []string{"roots/C/root.json"}, not: []string{hostWords, crlWords}},
 		"the vouches alone": {keep: func(p string) bool { return strings.HasPrefix(p, "sealed/") || strings.Contains(p, "/vouches/") }, births: -1, signs: -1,
-			says: []string{"/vouches/openpgp-C-by-A.pgp", hostWords}},
+			says: []string{"/vouches/openpgp-C-by-A.pgp", hostWords, crlWords}},
+		"the OpenPGP vouch alone": {keep: func(p string) bool {
+			return strings.HasPrefix(p, "sealed/") || strings.Contains(p, "/vouches/openpgp-")
+		}, births: -1, signs: -1,
+			says: []string{"/vouches/openpgp-C-by-A.pgp", hostWords}, not: []string{crlWords}},
 		"the set without its list":  {keep: func(p string) bool { return !strings.Contains(p, "root-list") }, births: -1, signs: -1, says: []string{"keyring.gpg"}},
-		"everything but the record": {keep: all, births: -1, signs: -1, says: []string{"root-list.jws", hostWords, "publish trust/1-"}},
+		"everything but the record": {keep: all, births: -1, signs: -1, says: []string{"root-list.jws", hostWords, crlWords, "publish trust/1-"}},
 		"the sealed file is gone":   {keep: under("roots/", "trust/"), births: -1, signs: -1, says: []string{"no sealed file of this run for this card stands", "exists in slot"}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -324,6 +329,10 @@ func TestAfterAClosedAddingTheRootOfBeforeIsRenewed(t *testing.T) {
 	// the number of the dead set stays used, and the card of the year is the one that it was
 	if p := plan.Plan; p.TrustSequence == nil || *p.TrustSequence != 3 || !strings.HasPrefix(p.Renewal.PreviousSet, "trust/1-") || p.Root.Label != "A" || p.Renewal.Card != "root-1" {
 		t.Errorf("the plan of the renewal: %+v %+v", p, p.Renewal)
+	}
+	// A signs a CRL too: the first one, which revokes the certificate for C
+	if n := len(plan.Plan.Signatures); n != 4 {
+		t.Errorf("the plan of the renewal has %d signatures", n)
 	}
 
 	renewal := b.Renew("A", companytest.Renewal{})

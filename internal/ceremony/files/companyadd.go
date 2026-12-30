@@ -48,6 +48,8 @@ type CompanyAddPlan struct {
 	// wants that to be done. Nothing is ended by this ceremony. A key that is added and replaces none has neither.
 	Replaces     string `json:"replaces,omitempty"`
 	OverlapUntil string `json:"overlap_until,omitempty"`
+	// LeftBehind are the keys that closed ceremonies may have left on cards that this one does not use, as at the birth.
+	LeftBehind []LeftBehindKey `json:"left_behind,omitempty"`
 	// Reasons are the reasons of the revocations that are made for the new key.
 	Reasons []string `json:"reasons"`
 	// Writes are the files that the run writes into the bundle; a "*" stands for what the ceremony gives.
@@ -81,14 +83,20 @@ func CompanyAddLabel(changes []any) (label string, ok bool) {
 // CompanyVouchFiles are the names, below the folder of a trust set, of what the key by makes for the new key label: the
 // certification of its primary, its cross-certificate, and the CRL of the key by.
 func CompanyVouchFiles(label, by string) (vouch, cross, crl string) {
-	return "vouches/openpgp-" + label + "-by-" + by + ".pgp", "vouches/x509-" + label + "-by-" + by + ".pem", "crl-" + by + ".pem"
+	return "vouches/openpgp-" + label + "-by-" + by + ".pgp", "vouches/x509-" + label + "-by-" + by + ".pem", CRLFile(by)
 }
 
 // SetFiles are the names of the files that the run writes in its trust set. It has the keyring: a root key is not added to
-// a certificate root.
+// a certificate root. The CRLs and the vouches that are carried on from the set before are among the writes of the plan.
 func (a *CompanyAddPlan) SetFiles() []string {
 	vouch, cross, crl := CompanyVouchFiles(a.Key.Label, a.VouchedBy)
-	return append(CompanySetFiles(false), vouch, cross, crl)
+	names := append(CompanySetFiles(false), vouch, cross, crl)
+	for _, name := range setExtras(a.Writes) {
+		if !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	return names
 }
 
 // RootFile reports whether the run writes a file at the path under roots/: those of the new key, as at a birth, but no
@@ -233,16 +241,30 @@ func (c checker) day(member, s string) error {
 }
 
 // AddedKeyVoucher is the label of the key that vouches for the added key label in the record, as the names of the listed
-// files say it, and false when the record does not list the seven files of the trust set of such a ceremony.
+// files say it, and false when the record does not list the files of the trust set of such a ceremony: the four of every
+// set, the two vouches for the new key by one other key and the CRL of that key, and beside them only CRLs and vouches
+// of the keys that were there, which are carried on from the set before. The new key has vouched for none and has no CRL.
 func AddedKeyVoucher(r *Record, label string) (by string, ok bool) {
-	for l := 'A'; l <= 'Z'; l++ {
-		by := string(l)
-		vouch, cross, crl := CompanyVouchFiles(label, by)
-		if by != label && companySetListed(r, vouch, cross, crl) {
-			return by, true
+	extras := r.SetExtras()
+	for _, name := range extras {
+		of, from, vouch := VouchLabels(name)
+		switch {
+		case name == CRLFile(label) || vouch && from == label || vouch && of == label && by != "" && by != from:
+			return "", false
+		case vouch && of == label:
+			by = from
 		}
 	}
-	return "", false
+	vouch, cross, crl := CompanyVouchFiles(label, by)
+	for _, name := range []string{vouch, cross, crl} {
+		if !slices.Contains(extras, name) {
+			return "", false
+		}
+	}
+	if !companySetListed(r, extras...) {
+		return "", false
+	}
+	return by, true
 }
 
 // companyAddRecord holds a record with the change of an added root key to its form.
@@ -276,7 +298,7 @@ func (c checker) companyAddRecord(data []byte, r *Record) error {
 	case r.SignaturesSHA256 == "":
 		return c.missing("signatures_sha256")
 	case !set:
-		return bad("artifacts", "lists the seven files of one trust set with the vouches for the new key, of the number that trust_sequence says, and no other file under trust/")
+		return bad("artifacts", "lists the files of one trust set with the vouches for the new key and the CRL of the key that made them, of the number that trust_sequence says, and no other file under trust/")
 	case !companyRevoked(r, []string{label}):
 		return bad("revocations", "are not the two revocations and the removal authorisation of the new key")
 	}

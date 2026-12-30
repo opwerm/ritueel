@@ -69,6 +69,9 @@ type CompanyRenewIn struct {
 	// PreviousList, PreviousCABundle and PreviousKeyring are root-list.json, ca-bundle.pem and keyring.gpg of the
 	// newest trust set.
 	PreviousList, PreviousCABundle, PreviousKeyring []byte
+	// PreviousCRLs are the CRL files of that set by the label of their key, and PreviousVouches its vouches by their name
+	// in the set.
+	PreviousCRLs, PreviousVouches map[string][]byte
 	// Earlier and DeadNumbers are the history of the root lists, as trustset.Input takes them.
 	Earlier     []history.RootList
 	DeadNumbers []int64
@@ -76,12 +79,14 @@ type CompanyRenewIn struct {
 	Label string
 	// Serial is the serial of the new certificate, from the plan.
 	Serial *big.Int
-	// PreviousCRLs are the CRL files of the newest trust set by the label of their key, and Intermediate is the
-	// intermediate that the key signs beside its renewal, or nil (intermediate_make.go).
-	PreviousCRLs map[string][]byte
+	// Intermediate is the intermediate that the key signs beside its renewal, or nil (intermediate_make.go).
 	Intermediate *CompanyIntermediateIn
 	// Entries are the entries that the CRL of Label must have, when it signs one: those of [NextCRLEntries].
 	Entries []pki.CRLEntry
+	// VouchFor is the added key that the key that renews vouches for again, and CrossSerial the serial of its new
+	// cross-certificate, from the plan. Both are empty in a renewal outside an overlap.
+	VouchFor    string
+	CrossSerial *big.Int
 	// Signer, Before and After are as in [CompanyMakeIn]. Signer is asked for the keys of Label only.
 	Signer func(ctx context.Context, key CompanyKey) (crypto.Signer, error)
 	Before func(CompanySignature) error
@@ -237,9 +242,10 @@ type companyRenewer struct {
 	renew CompanyRenewIn
 	old   *companyOld
 	end   time.Time
-	// intermediate is the DER certificate of the intermediate, and crls are the CRL files of the next set by label.
+	// intermediate is the DER certificate of the intermediate.
 	intermediate []byte
-	crls         map[string][]byte
+	// extras are the CRLs and the vouches of the next trust set (company_renew_vouch.go).
+	extras companyExtras
 }
 
 // RenewCompany makes the signatures of [PlanCompanyRenewalSignatures], and those of an intermediate and a CRL when the
@@ -371,6 +377,9 @@ func (m *companyRenewer) sign(ctx context.Context) (*trustset.Set, error) {
 		if self, err = m.signSelf(ctx); err != nil {
 			return nil, err
 		}
+		if err := m.signCertificationAgain(ctx); err != nil {
+			return nil, err
+		}
 	}
 
 	s, g, err := m.next(ctx, kindRootCertificate, in.Label)
@@ -440,8 +449,8 @@ func (m *companyRenewer) result(set *trustset.Set) (*CompanyMade, error) {
 	for _, f := range set.Files() {
 		made.Files = append(made.Files, CompanyFile{Path: made.SetDir + "/" + f.Name, Data: f.Data})
 	}
-	for l, data := range m.crls {
-		made.Files = append(made.Files, CompanyFile{Path: made.SetDir + "/" + crlFileName(l), Data: data})
+	for name, data := range m.extras.files() {
+		made.Files = append(made.Files, CompanyFile{Path: made.SetDir + "/" + name, Data: data})
 	}
 	if m.renew.Intermediate != nil {
 		var err error

@@ -398,6 +398,9 @@ func (r *recordReader) build(in RecordIn) (*files.Record, error) {
 		// a later birth, of one standby, is not what the key of the bundle starts with, so its record does not say it
 		rec.OverlapUntil, rec.NoEarlierKey = b.OverlapUntil, b.NoEarlierKey && b.Certifier == nil
 	}
+	if a := p.CompanyAdd; a != nil {
+		rec.OverlapUntil = a.OverlapUntil
+	}
 	rec.Version = rec.LowestVersion()
 	if a := p.CardSecretsAnswer; a != nil {
 		if err := r.cardAnswer(a, rec); err != nil {
@@ -574,8 +577,13 @@ func (r *recordReader) births(p *files.Plan, lines [][]byte) error {
 			births = append(births, map[string]any{"label": k.Label, "purpose": mainKeyPurpose, "store": files.StorePIV, "place": k.Serial + "/" + k.Slot})
 		}
 	}
-	// the plan of a company's birth names its births in births, and its journal holds lines of its own beside them
-	if b := p.CompanyBirth; b != nil {
+	// the plan of a company's birth names its births in births, and its journal holds lines of its own beside them; so does
+	// that of an added root key
+	b := p.CompanyBirth
+	if a := p.CompanyAdd; a != nil {
+		b = birthOfAdded(a)
+	}
+	if b != nil {
 		var err error
 		if lines, err = r.companyLines(b, lines); err != nil {
 			return err
@@ -713,7 +721,7 @@ func (r *recordReader) signatures(p *files.Plan, lines [][]byte) ([]any, error) 
 		m := maps.Clone(planned)
 		if label, byLabel := files.SignerLabel(planned); byLabel {
 			// The record keeps the label, as the plan has it: the fingerprint is in the journal and in root.json.
-			if p.CompanyBirth != nil && len(l.Key) != companyKeyDigits(l.Kind) {
+			if (p.CompanyBirth != nil || p.CompanyAdd != nil) && len(l.Key) != companyKeyDigits(l.Kind) {
 				return nil, r.mismatch("signature %d: the key of the journal is not the pin of the X.509 key or the fingerprint of the OpenPGP key that its kind asks", i+1)
 			}
 			if err := r.labelKey(i+1, label, l.Kind, l.Key); err != nil {
@@ -761,7 +769,11 @@ func (r *recordReader) labelKey(n int, label, kind, key string) error {
 
 // isX509Kind reports whether a signature of the kind is made by an X.509 key.
 func isX509Kind(kind string) bool {
-	return kind == kindRootCertificate || kind == kindRootRemoval || kind == kindRootList
+	switch kind {
+	case kindRootCertificate, kindRootRemoval, kindRootList, kindCrossCertificate, kindCRL:
+		return true
+	}
+	return false
 }
 
 // companyKeyDigits is the length of the key of a company's signature of the kind in the journal: a pin or a fingerprint.

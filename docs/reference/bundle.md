@@ -344,7 +344,7 @@ keyring:
 | `kind` | Optional. `personal` for a person's own OpenPGP key; absent for a company bundle. A personal bundle has `person` instead of `name` and `release_address`, refuses `aws_kms` and `keyring`, and has the stores `piv` (the primaries born on root cards), `openpgp-card` and `software` only. Its starter holds an example person, which is refused until the person replaces it ([personal OpenPGP](/reference/personal-openpgp/)). |
 | `person` | Only with `kind: personal`: `name` and `address` (one bare address). The name has 1 to 64 characters: letters, digits, spaces, periods, apostrophes and hyphens. It starts with a letter or a digit, has no space at the end and no two spaces in a row. The letters are Latin, Greek or Cyrillic, such as é or ж, and one name uses one script. Refused are a Greek or Cyrillic name made only of letters that look Latin, an accent that is a character of its own, and every other script and sign. |
 | `aws_kms` | Optional, from M4; required when a root key's key store is `aws-kms`. The root account, the two Regions and the roles ([the block](/reference/kms-root/#ritueelyaml)). |
-| `root_keys` | Optional, company bundle only. The two keys of a company's root that are born on root cards: a list of `{ label, card }` ([the guide](../guides/company-root-on-two-cards.md)). |
+| `root_keys` | Optional, company bundle only. The keys of a company's root that are born on root cards: a list of `{ label, card }` ([the guide](../guides/company-root-on-two-cards.md)), two at the birth. A third entry, or a new label in the place of a revoked key, asks for one more key ([adding a root key](/reference/transitions/#adding-a-root-key)). An entry that replaces another also has `replaces`, the label of that other entry, and `overlap_until`, the quoted day, in UTC, on which the holder wants that done. |
 | `certificate_only` | Optional, with `root_keys`: `true` asks for a certificate root, which has no GPG release key ([record 0019](../decisions/0019-a-gpg-key-and-a-certificate-root-are-two-ways.md), rules 1 to 3). `release_address` and `want/roots/openpgp.yaml` are then refused. Without this member a bundle with no `want/roots/openpgp.yaml` is refused: nothing that is missing makes a certificate root. The birth fixes the choice, and a later change of it is refused. |
 | `backup_recovery` | Optional, with `root_keys`: `true` gives each card a backup recovery key, and makes the recovery pair in software. |
 | `software_recovery_pair` | Optional, with `backup_recovery: true`: the [label](/reference/recovery-software/#the-label) of a recovery pair in software that was made before. The birth takes that pair over and makes none ([the guide](../guides/company-root-on-two-cards.md)). |
@@ -430,7 +430,9 @@ The members of a company bundle that the schema does not list:
       "required": ["label", "card"],
       "properties": {
         "label": { "type": "string", "pattern": "^[A-Z]$" },
-        "card": { "type": "string" }
+        "card": { "type": "string" },
+        "replaces": { "type": "string", "pattern": "^[A-Z]$" },
+        "overlap_until": { "type": "string", "format": "date" }
       }
     }
   },
@@ -440,7 +442,7 @@ The members of a company bundle that the schema does not list:
 }
 ```
 
-`software_recovery_pair` needs `backup_recovery: true`, and its last character is `a` or `q`, because the 52 characters hold 260 bits and a digest has 256. `backup_recovery` and `certificate_only: true` need `root_keys`, no label stands twice, and the birth of a company's root takes two entries. Four rules the schema does not state: the two Regions of `aws_kms` differ, its roles are in `account`, `break_glass_role` and `deletion_role` stand together or not at all, and a `name` has no space at its start or its end and no two spaces in a row. ritueel checks all four when it reads the file.
+`software_recovery_pair` needs `backup_recovery: true`, and its last character is `a` or `q`, because the 52 characters hold 260 bits and a digest has 256. `backup_recovery` and `certificate_only: true` need `root_keys`, no label stands twice, the birth of a company's root takes two entries, and a root that is made takes two or three. `replaces` and `overlap_until` stand together, in one entry at most, and not at the birth. Four rules the schema does not state: the two Regions of `aws_kms` differ, its roles are in `account`, `break_glass_role` and `deletion_role` stand together or not at all, and a `name` has no space at its start or its end and no two spaces in a row. ritueel checks all four when it reads the file.
 
 ### A delegation file
 

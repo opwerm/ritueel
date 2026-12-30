@@ -229,6 +229,12 @@ func (f *closeFacts) companyRootStands(a *files.CompanyAddPlan) []string {
 		lines = append(lines, fmt.Sprintf("never give the root list of %s to a host: a host that takes it holds the key %s as a root key, and refuses every later list that this key does not sign",
 			esc(trustDir+"/"+f.company.left.set), esc(a.Key.Label)))
 	}
+	// the certificate is signed whatever becomes of the run, and a client that trusts the key that vouched trusts it
+	_, cross, _ := files.CompanyVouchFiles(a.Key.Label, a.VouchedBy)
+	if i := slices.IndexFunc(f.company.left.files, func(r files.FileRef) bool { return strings.HasSuffix(r.Path, "/"+cross) }); i >= 0 {
+		lines = append(lines, fmt.Sprintf("%s is a signed certificate for the key %s, which never became a root key: the next CRL of the key %s lists it as revoked, until the certificate ends; "+
+			"a system that checks no CRL accepts it until then, so never give it to anyone", esc(f.company.left.files[i].Path), esc(a.Key.Label), esc(a.VouchedBy)))
+	}
 	return lines
 }
 
@@ -238,7 +244,7 @@ func (f *closeFacts) companyLines() []string {
 	made, esc := companyMadeBy(f.plan), jsonset.EscapeExact
 	run, sheets := "birth", sheetsWords
 	if made.adds != nil {
-		run, sheets = "run", "destroy the sheets of this run: they open nothing"
+		run, sheets = "run", sheetsDeadWords
 	}
 	lines := []string{companyOpening(made)}
 	born, gone, proven := map[string]string{}, map[string]string{}, map[string]bool{}
@@ -409,7 +415,7 @@ func (f *closeFacts) companyAddWayOn(a *files.CompanyAddPlan) []string {
 		"the root that the company had before this run works again: renew it and sign with it as if this run had not been, and publish " + esc(a.PreviousSet) + " and no set of this run",
 		fmt.Sprintf("a root key that is added later needs another label than %s: nothing under roots/ is ever replaced", esc(a.Key.Label))}
 	if f.keysPossible() {
-		lines = append(lines, fmt.Sprintf("the card %s may hold keys of this run: keep the card and its answer with the card secrets, and use the card for no root key: this version has no command that deletes those keys",
+		lines = append(lines, fmt.Sprintf("the card %s may hold keys of this run: keep the card and its answer with the card secrets; a later adding of a root key on this card deletes those keys first, after you confirm it, and no other command deletes them",
 			esc(a.Key.Card)))
 	}
 	return append(lines, "do not delete anything by hand, on a card, in the bundle or in a folder")

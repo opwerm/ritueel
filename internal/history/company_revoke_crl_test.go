@@ -264,18 +264,23 @@ func TestACRLThatDoesNotSayWhatTheHistorySaysIsFound(t *testing.T) {
 		c := b.Revoke("C", files.ReasonCompromised)
 		cqNoCRL(b, c, "B")
 		b.Write()
-		crFinding(t, b, c, "the key B has a CRL, or certified the revoked key, and did not sign its next CRL")
+		crFinding(t, b, c, "the key B has a CRL, or must revoke a certificate, and did not sign its next CRL")
 	})
 }
 
-// This version makes no renewal of a set with vouches, and one that loses them is a finding, after a revocation too.
+// A renewal carries the vouches on after a revocation too, and one that loses them is a finding.
 func TestARenewalAfterARevocationDoesNotLoseTheVouches(t *testing.T) {
 	b, _ := crBorn(t)
 	b.Add("C", "A", companytest.Addition{})
 	b.Revoke("B", files.ReasonSuperseded)
-	c := b.Renew("A", companytest.Renewal{})
+	c := b.Renew("A", companytest.Renewal{After: 100 * cqDay})
+	coClean(t, b)
+	if got := b.Vouches(b.SetDir(c)); len(got) != 2 {
+		t.Errorf("%d vouches after the renewal", len(got))
+	}
+	coDrop(b, c, "/vouches/x509-C-by-A.pem")
 	b.Write()
-	crFinding(t, b, c, "has the vouches of an added key, and this version of ritueel does not carry them on")
+	crFinding(t, b, c, "is carried on until it ends or is made again")
 }
 
 // OpenSSL takes the certificate of C through the cross-certificate of A with the CRL before the revocation, and refuses it

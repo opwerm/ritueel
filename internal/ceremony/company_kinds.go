@@ -69,7 +69,7 @@ func companyCeremonies() []companyCeremony {
 				if past.made != nil {
 					return false
 				}
-				past.made, past.madeIn = c.plan.CompanyBirth, c.folder
+				past.made, past.madeIn, past.handled = c.plan.CompanyBirth, c.folder, c.folder
 				for _, k := range past.made.Keys {
 					past.used[k.Label] = c.at
 				}
@@ -81,12 +81,10 @@ func companyCeremonies() []companyCeremony {
 			run: (*run).runCompanyBirth,
 		},
 		{
-			kind:    kindCompanyAdd,
-			planned: func(p *PlanOut) bool { return p != nil && p.Plan != nil && p.Plan.CompanyAdd != nil },
-			is:      func(p *files.Plan) bool { return p.CompanyAdd != nil },
-			// A renewal that this version makes would leave the vouches for the added key behind, so a bundle that has one is
-			// refused ([readCompanyPast]). A stopped and closed one changed nothing of the root.
-			completed: func(*companyPast, companyCompleted) bool { return false },
+			kind:      kindCompanyAdd,
+			planned:   func(p *PlanOut) bool { return p != nil && p.Plan != nil && p.Plan.CompanyAdd != nil },
+			is:        func(p *files.Plan) bool { return p.CompanyAdd != nil },
+			completed: addedToCompany,
 			closed: func(fsys fsx.FS, past *companyPast, rec *files.Record, p *files.Plan) error {
 				if past.made == nil {
 					return fmt.Errorf("%w: the bundle has a closed adding of a root key before any root was made; nothing was written", ErrNotFirst)
@@ -120,10 +118,8 @@ func companyCeremonies() []companyCeremony {
 			},
 			completed: signedByCompanyRoot,
 			signs:     true,
-			due: func(w companyWanted) (*Found, error) {
-				return findCompanyRenewal(w.in, w.s, w.rf, w.cards, w.st, w.past)
-			},
-			run: (*run).runCompanyRenewal,
+			due:       findCompanyRenewal,
+			run:       (*run).runCompanyRenewal,
 		},
 	}
 }
@@ -152,6 +148,26 @@ func signedByCompanyRoot(past *companyPast, c companyCompleted) bool {
 		return false
 	}
 	past.used[c.rec.Root.Label] = c.at
+	return true
+}
+
+// addedToCompany is the member completed of the ceremony that adds a root key. Every key that was active signed the root
+// list in it, and the new key did, so it counts for all of them (record 0007, rule 16).
+func addedToCompany(past *companyPast, c companyCompleted) bool {
+	a := c.plan.CompanyAdd
+	if past.made == nil || slices.ContainsFunc(past.keys(), func(k files.CompanyKeyPlan) bool { return k.Label == a.Key.Label }) ||
+		len(a.Signers) != len(past.active()) {
+		return false
+	}
+	for _, s := range a.Signers {
+		if !past.isActive(s.Label) {
+			return false
+		}
+	}
+	past.added, past.handled = append(past.added, a), c.folder
+	for _, k := range past.active() {
+		past.used[k.Label] = c.at
+	}
 	return true
 }
 

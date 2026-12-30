@@ -27,7 +27,8 @@ import (
 // judgeCompanyRenewal judges the files of made against in: the files of the next trust set, in which the key of
 // in.Label has a new root certificate and a new self-signature with later ends and the same subject, everything of
 // the other keys is as it was byte for byte, and the root list holds the same keys under the next number. The set of a
-// certificate root has no keyring. The CRLs and the answer to a request are judged too (intermediate_make.go).
+// certificate root has no keyring. The CRLs and the vouches are judged too (company_vouch.go), and so is the answer to
+// a request (intermediate_make.go).
 func judgeCompanyRenewal(in CompanyRenewIn, made *CompanyMade) error {
 	bad := func(member, format string, args ...any) error {
 		return artifactErr("company root", member, format, args...)
@@ -36,10 +37,13 @@ func judgeCompanyRenewal(in CompanyRenewIn, made *CompanyMade) error {
 	for _, f := range made.Files {
 		files[f.Path], set[strings.TrimPrefix(f.Path, made.SetDir+"/")] = f.Data, f.Data
 	}
-	names := in.setFiles()
+	// the CRLs and the vouches are held by judgeRenewedExtras
+	names := companySetNames(in.CertificateOnly)
+	extras, others := extrasOf(set)
+	count := len(names) + len(extras.names())
 	missing := slices.ContainsFunc(names, func(name string) bool { _, ok := set[name]; return !ok })
-	if len(made.Files) != len(names) || len(files) != len(names) || missing || len(made.Outside) != 0 {
-		return bad("files", "are not the files of one trust set: %s", strings.Join(names, ", "))
+	if others != len(names) || len(made.Files) != count || len(files) != count || missing || len(made.Outside) != 0 {
+		return bad("files", "are not the files of one trust set: %s, and its CRLs and vouches", strings.Join(names, ", "))
 	}
 	listJSON := files[made.SetDir+"/"+trustset.RootListFile]
 	listJWS := files[made.SetDir+"/"+trustset.RootListJWSFile]
@@ -53,15 +57,15 @@ func judgeCompanyRenewal(in CompanyRenewIn, made *CompanyMade) error {
 	if err != nil {
 		return err
 	}
+	if err := judgeRenewedExtras(in, old, set); err != nil {
+		return err
+	}
 	list, err := judgeRenewedList(in, old, listJSON, listJWS)
 	if err != nil {
 		return err
 	}
 	certs, err := judgeRenewedBundle(in, old, caBundle, list)
 	if err != nil {
-		return err
-	}
-	if err := judgeCompanyCRLs(in, old, set, certs); err != nil {
 		return err
 	}
 	if err := judgeIntermediate(in, made, listJSON, caBundle, certs[old.at]); err != nil {

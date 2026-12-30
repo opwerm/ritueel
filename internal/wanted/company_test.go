@@ -44,6 +44,11 @@ func testCompany() companyBundle {
 
 func (b companyBundle) check(t *testing.T) error {
 	t.Helper()
+	return b.checkWith(t, wanted.CheckCompanyBirth)
+}
+
+func (b companyBundle) checkWith(t *testing.T, check func(*wanted.Settings, []*wanted.Root, []*wanted.Card) error) error {
+	t.Helper()
 	s, err := wanted.ParseSettings(wanted.SettingsPath, []byte(b.settings))
 	if err != nil {
 		return err
@@ -60,7 +65,35 @@ func (b companyBundle) check(t *testing.T) error {
 	for _, n := range sortedNames(b.cards) {
 		cards = append(cards, mustCard(t, n, b.cards[n]))
 	}
-	return wanted.CheckCompanyBirth(s, roots, cards)
+	return check(s, roots, cards)
+}
+
+// Once the root is made a third key may stand beside the first two, and replace one of them.
+func TestTheKeysOfAMadeRootMayBeThree(t *testing.T) {
+	const third = `  - {label: C, card: root-c, replaces: B, overlap_until: "2027-05-26"}` + "\n"
+	three := goodCompany()
+	three.settings = swap(t, three.settings, companyKeyLines, companyKeyLines+third)
+	three.cards["root-c"] = swap0(bornCardB, "00000002", "3")
+	if err := three.checkWith(t, wanted.CheckCompanyKeys); err != nil {
+		t.Fatal(err)
+	}
+	if k := mustSettings(t, three.settings).RootKeys()[2]; k.Label != "C" || k.Replaces != "B" || k.OverlapUntil.String() != "2027-05-26" {
+		t.Errorf("%+v", k)
+	}
+	_ = wantFault(t, three.check(t), "ritueel.yaml", -1, "root_keys holds 3 entries, and a company root is born as two keys")
+	if err := goodCompany().checkWith(t, wanted.CheckCompanyKeys); err != nil {
+		t.Error(err)
+	}
+
+	four := three
+	four.settings = swap(t, three.settings, third, third+"  - {label: D, card: root-d}\n")
+	_ = wantFault(t, four.checkWith(t, wanted.CheckCompanyKeys), "ritueel.yaml", -1, "root_keys holds 4 entries, and a company root has two keys, and three while one replaces another: remove an entry")
+	one := goodCompany()
+	one.settings = swap(t, one.settings, "  - {label: B, card: root-b}\n", "")
+	_ = wantFault(t, one.checkWith(t, wanted.CheckCompanyKeys), "ritueel.yaml", -1, "root_keys holds 1 entries")
+	same := three
+	same.settings = swap(t, three.settings, "card: root-c", "card: root-a")
+	_ = wantFault(t, same.checkWith(t, wanted.CheckCompanyKeys), "ritueel.yaml", -1, "are on one card, root-a")
 }
 
 func sortedNames(m map[string]string) []string {
@@ -158,9 +191,22 @@ func TestTheKeysOfACompanyRootAreRefused(t *testing.T) {
 			b.cards["daily"] = swap0(bornCardA, "kind: root", "kind: day-to-day")
 		}, settings, "has the serial of the card daily"},
 	}
-	for _, m := range []string{"role: standby", "user_ids: [a@example.org]", "replaces: A", `overlap_until: "2027-05-26"`, `retire_on: "2027-05-26"`, "retire_reason: old", "fingerprint: " + adoptedFP, `valid_until: "2029-11-26"`} {
+	with := func(members string) func(*testing.T, *companyBundle) {
+		return set("card: root-b", "card: root-b, "+members)
+	}
+	cases = append(cases,
+		refusal{"a birth that replaces", false, with(`replaces: A, overlap_until: "2027-05-26"`), settings, "root_keys[2] replaces another key, and a key of the birth replaces none: remove replaces and overlap_until"},
+		refusal{"replaces alone", false, with("replaces: A"), settings, "root_keys[2].replaces needs overlap_until: write the day the overlap ends"},
+		refusal{"overlap_until alone", false, with(`overlap_until: "2027-05-26"`), settings, "root_keys[2].overlap_until stands only with replaces"},
+		refusal{"a day of another form", false, with(`replaces: A, overlap_until: "May 2027"`), settings, "root_keys[2].overlap_until is a date written"},
+		refusal{"itself", false, with(`replaces: B, overlap_until: "2027-05-26"`), settings, "root_keys[2].replaces must be the label of another entry"},
+		refusal{"a key with no entry", false, with(`replaces: C, overlap_until: "2027-05-26"`), settings, "root_keys[2].replaces must be the label of another entry; when that key signs no more, remove replaces and overlap_until here"},
+		refusal{"two that replace", false, set(companyKeyLines, `  - {label: A, card: root-a, replaces: B, overlap_until: "2027-05-26"}`+"\n"+
+			`  - {label: B, card: root-b, replaces: A, overlap_until: "2027-05-26"}`+"\n"), settings, "root_keys[2].replaces: entry 1 replaces a key too, and one key is replaced at a time"},
+	)
+	for _, m := range []string{"role: standby", "user_ids: [a@example.org]", `retire_on: "2027-05-26"`, "retire_reason: old", "fingerprint: " + adoptedFP, `valid_until: "2029-11-26"`} {
 		name, _, _ := strings.Cut(m, ":")
-		cases = append(cases, refusal{"the member " + name, false, set("card: root-b", "card: root-b, "+m), settings, "root_keys[2]: the member " + name + " is a member of a person's key, and a key of a company has a label and a card only; remove it"})
+		cases = append(cases, refusal{"the member " + name, false, set("card: root-b", "card: root-b, "+m), settings, "root_keys[2]: the member " + name + " is a member of a person's key, and a key of a company has a label and a card, and replaces and overlap_until when it replaces another key; remove it"})
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

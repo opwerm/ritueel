@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"math/big"
 	"slices"
 	"strings"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"ritueel.id/ritueel/internal/history"
 	"ritueel.id/ritueel/internal/jsonset"
 	"ritueel.id/ritueel/internal/pki"
+	"ritueel.id/ritueel/internal/rootlist"
 	"ritueel.id/ritueel/internal/trustset"
 	"ritueel.id/ritueel/internal/wanted"
 )
@@ -47,12 +49,17 @@ type dueCompanyRenewal struct {
 	list, caBundle, keyring []byte
 	earlier                 []history.RootList
 	dead                    []int64
-	// crls are the CRLs of the set, by the label of the key: from the first intermediate on, a key has one.
-	crls map[string][]byte
-	// entries are the entries that the next CRL of such a key must have, by the label of the key ([NextCRLEntries]).
+	// extras are the CRLs and the vouches of the set.
+	extras companyExtras
+	// entries are the entries that the next CRL of a key must have, by the label of the key ([NextCRLEntries]). A key without
+	// any has no entry here.
 	entries map[string][]pki.CRLEntry
 	// asked is the request for an intermediate that this ceremony signs too, or nil.
 	asked *askedIntermediate
+	// vouch is the label of the added key whose overlap is running, and vouchNow what the newest set holds of it. It is
+	// empty without one, and when that key itself renews: a key does not vouch for itself.
+	vouch    string
+	vouchNow companyKeyNow
 	// the ends before the renewal: of the certificate and the primary of the key that renews, and of the root list
 	certEnd, primaryEnd, listEnd time.Time
 	// first is the first end of what is due, firstWhat what it is of, and at the clock of Find.
@@ -64,13 +71,6 @@ type dueCompanyRenewal struct {
 // RenewsCompany reports whether this apply is the renewal of the company's root and signs no intermediate beside it.
 func (f *Found) RenewsCompany() bool {
 	return f != nil && f.company != nil && f.company.renewal != nil && !f.SignsIntermediate()
-}
-
-// input is what the trust set of the renewal is made from, without the ceremony time and the serials.
-func (r *dueCompanyRenewal) input() CompanyRenewIn {
-	in := r.oldInput(r.label)
-	in.PreviousCRLs, in.Entries = r.crls, r.entries[r.label]
-	return in
 }
 
 // cardOfTheYear is the label whose key signed longest ago; a tie goes to the lower label (record 0007, rule 16).
@@ -116,30 +116,80 @@ func newestCompanySet(fsys fsx.FS, made *files.CompanyBirthPlan, st *history.Sta
 			return nil, fmt.Errorf("%s/%s cannot be read, and nothing was written: %w", jsonset.EscapeExact(r.setDir), f.name, err)
 		}
 	}
-	for _, k := range made.Keys {
-		name := crlFileName(k.Label)
+	return r, r.readExtras(fsys, st)
+}
+
+// readExtras reads the CRLs and the vouches of the newest set: the files that their names give for the keys of its root
+// list. The history refused a set with any other file. With them it reads what the next CRL of each key must revoke.
+func (r *dueCompanyRenewal) readExtras(fsys fsx.FS, st *history.State) error {
+	list, err := rootlist.ParseList(r.list)
+	if err != nil {
+		return fmt.Errorf("%s/%s cannot be read, and nothing was written: %w", jsonset.EscapeExact(r.setDir), trustset.RootListFile, err)
+	}
+	r.extras, r.entries = companyExtras{crls: map[string][]byte{}, vouches: map[string][]byte{}}, map[string][]pki.CRLEntry{}
+	read := func(name string, to map[string][]byte, as string) error {
 		data, err := fsx.ReadFile(fsys, r.setDir+"/"+name)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
-			continue
+			return nil
 		case err != nil:
-			return nil, fmt.Errorf("%s/%s cannot be read, and nothing was written: %w", jsonset.EscapeExact(r.setDir), name, err)
+			return fmt.Errorf("%s/%s cannot be read, and nothing was written: %w", jsonset.EscapeExact(r.setDir), name, err)
 		}
-		if r.crls == nil {
-			r.crls, r.entries = map[string][]byte{}, map[string][]pki.CRLEntry{}
+		to[as] = data
+		return nil
+	}
+	for _, by := range list.Roots {
+		if err := read(crlFileName(by.Label), r.extras.crls, by.Label); err != nil {
+			return err
 		}
-		r.crls[k.Label] = data
-		if r.entries[k.Label], err = NextCRLEntries(fsys, st, k.Label, nil); err != nil {
-			return nil, err
+		entries, err := NextCRLEntries(fsys, st, by.Label, nil)
+		if err != nil {
+			return err
+		}
+		if len(entries) > 0 {
+			r.entries[by.Label] = entries
+		}
+		for _, of := range list.Roots {
+			if of.Label == by.Label {
+				continue
+			}
+			vouch, cross, _ := companyVouchNames(of.Label, by.Label)
+			for _, name := range []string{vouch, cross} {
+				if err := read(name, r.extras.vouches, name); err != nil {
+					return err
+				}
+			}
 		}
 	}
-	return r, nil
+	return nil
 }
 
 // oldInput is the input of [readCompanyOld] for the key of the label.
 func (r *dueCompanyRenewal) oldInput(label string) CompanyRenewIn {
 	return CompanyRenewIn{Name: r.name, Address: r.address, Test: r.test, CertificateOnly: r.certificateOnly, Label: label,
-		PreviousList: r.list, PreviousCABundle: r.caBundle, PreviousKeyring: r.keyring}
+		PreviousList: r.list, PreviousCABundle: r.caBundle, PreviousKeyring: r.keyring, PreviousCRLs: r.extras.crls, PreviousVouches: r.extras.vouches,
+		Entries: r.entries[label]}
+}
+
+// renewIn is the input of the renewal at the time t: with the serial of the new certificate, with that of the
+// cross-certificate when the renewal vouches again, and with the intermediate that the key signs too, or nil.
+func (r *dueCompanyRenewal) renewIn(t time.Time, sequence int64, end string, serial, cross *big.Int, sign *plannedIntermediate) CompanyRenewIn {
+	in := r.oldInput(r.label)
+	in.Time, in.Sequence, in.LastRecordSHA256, in.Serial = t, sequence, end, serial
+	in.Earlier, in.DeadNumbers, in.Intermediate = r.earlier, r.dead, sign.input()
+	if in.VouchFor = r.vouchesFor(t); in.VouchFor != "" {
+		in.CrossSerial = cross
+	}
+	return in
+}
+
+// vouchesFor is the label of the added key that a renewal at the time t vouches for again, or "": a key that has ended
+// needs its own renewal first (record 0007, rule 7).
+func (r *dueCompanyRenewal) vouchesFor(t time.Time) string {
+	if r.vouch == "" || !r.vouchNow.cert.After(t) { // the primary ends when the certificate does
+		return ""
+	}
+	return r.vouch
 }
 
 // readCompanyKey is what the newest set holds of the key of the label. A certificate root has no fingerprint, and its
@@ -200,11 +250,12 @@ func companyTurnOf(w companyWanted) (*companyTurn, error) {
 	}
 	r.minFirmware, r.at = w.s.Policy.MinFirmware, at
 	r.year = cardOfTheYear(w.past.used)
-	i := slices.IndexFunc(made.Keys, func(k files.CompanyKeyPlan) bool { return k.Label == r.year })
+	keys := w.past.keys()
+	i := slices.IndexFunc(keys, func(k files.CompanyKeyPlan) bool { return k.Label == r.year })
 	if i < 0 {
 		return nil, ownf("the birth of the history has no key of the card of the year; nothing was written")
 	}
-	year := made.Keys[i]
+	year := keys[i]
 	r.yearCard = year.Card
 	ends, err := readCompanyKey(r, r.year)
 	if err != nil {
@@ -219,15 +270,17 @@ func (c *companyTurn) due() bool { return companyRenewalDue(c.r.first, c.r.at) }
 
 // findCompanyRenewal is Find for a company whose root is made: it plans the renewal when it is due. The wanted files
 // must still ask for what the birth made, since a renewal changes no subject and no card.
-func findCompanyRenewal(in FindInput, s *wanted.Settings, rf rootFiles, cardFiles []*wanted.Card, st *history.State, past companyPast) (*Found, error) {
-	turn, err := companyTurnOf(companyWanted{in: in, s: s, rf: rf, cards: cardFiles, st: st, past: past})
+func findCompanyRenewal(w companyWanted) (*Found, error) {
+	turn, err := companyTurnOf(w)
 	if err != nil {
 		return nil, err
 	}
-	fsys, made, r, year, due := in.FS, past.made, turn.r, turn.year, turn.due()
-	if !sameCompany(fsys, made, s, rf.roots[0].Test, cardFiles) {
+	in, s, st, past := w.in, w.s, w.st, w.past
+	made, r, year, due := past.made, turn.r, turn.year, turn.due()
+	added, same := sameCompany(in.FS, past, s, w.rf.roots[0].Test, w.cards)
+	if !same {
 		msg := "the root of this company is made, in the ceremony history/" + jsonset.EscapeExact(past.madeIn) +
-			", and the wanted files ask for another: a renewal changes no name, address, test mark, label or card, and no other ceremony of a company's root is built"
+			", and the wanted files ask for another: a renewal changes no name, address, test mark, label or card, and no other change of a company's root than a new key beside the others is built"
 		if due {
 			msg += "; a renewal is due: put ritueel.yaml, the root files and the card files back to what the birth was made from, and run apply again"
 		}
@@ -253,52 +306,41 @@ func findCompanyRenewal(in FindInput, s *wanted.Settings, rf rootFiles, cardFile
 	if !r.listEnd.After(r.at) {
 		found.Notes = append(found.Notes, fmt.Sprintf("renewal: the root list ended on %s: a host refuses it until the new list is published", timeText(r.listEnd)))
 	}
+	for _, k := range added {
+		// A change of the root keys runs alone (record 0007, rule 9).
+		found.Notes = append(found.Notes, fmt.Sprintf("root key %s of ritueel.yaml is not made by this apply: the renewal comes first, and a new root key is made alone; run apply again after it", k.Label))
+	}
 	return found, nil
 }
 
 // sign says which card signs, the card of the year or the one of --with, and what its renewal applies.
 func (c *companyTurn) sign() (*Found, error) {
-	in, past, made, r, year := c.in, c.past, c.past.made, c.r, c.year
+	past, r := c.past, c.r
 	found := &Found{Settings: c.s, State: c.st, company: &dueCompany{made: true, renewal: r}}
-	var err error
-	signer := year
-	if in.With != "" {
-		active := past.active()
-		i := slices.IndexFunc(active, func(k files.CompanyKeyPlan) bool { return k.Card == in.With })
-		switch {
-		case i < 0 && len(past.revoked) > 0:
-			return nil, &UsageError{Msg: fmt.Sprintf("--with names the card file of a root card whose key still signs for this company, and one is left: %s",
-				jsonset.EscapeExact(year.Card))}
-		case i < 0:
-			return nil, &UsageError{Msg: fmt.Sprintf("--with names the card file of one of the two root cards of this company: %s or %s",
-				jsonset.EscapeExact(made.Keys[0].Card), jsonset.EscapeExact(made.Keys[1].Card))}
-		}
-		signer = active[i]
+	signer, reason, err := pickCompanyCard(c.in, past, c.year)
+	if err != nil {
+		return nil, err
 	}
-	switch other := signer.Label != r.year; {
-	case other && strings.TrimSpace(in.Reason) == "":
-		return nil, &UsageError{Msg: fmt.Sprintf("%s is not the card of the year, %s: say why with --reason, and the reason is recorded",
-			jsonset.EscapeExact(signer.Card), jsonset.EscapeExact(year.Card))}
-	case other:
-		if r.reason, err = CheckCloseReason(in.Reason); err != nil {
-			return nil, err
-		}
-	case in.Reason != "":
-		return nil, &UsageError{Msg: fmt.Sprintf("%s is the card of the year, so it signs without a reason: leave --reason out", jsonset.EscapeExact(year.Card))}
-	}
+	r.reason = reason
 	r.label, r.card, r.serial, r.row = signer.Label, signer.Card, signer.Serial, signer.Row
 	own, err := readCompanyKey(r, r.label)
 	if err != nil {
 		return nil, err
 	}
 	r.pin, r.fingerprint, r.certEnd, r.primaryEnd, r.listEnd = own.pin, own.fingerprint, own.cert, own.primary, own.list
-	if found.company.sequence, err = nextCompanySequence(in.FS, past); err != nil {
+	if a := past.overlap(); a != nil && a.Key.Label != r.label {
+		r.vouch = a.Key.Label
+		if r.vouchNow, err = readCompanyKey(r, r.vouch); err != nil {
+			return nil, err
+		}
+	}
+	if found.company.sequence, err = nextCompanySequence(c.in.FS, past); err != nil {
 		return nil, err
 	}
 
 	found.Wanted = []wanted.File{c.s.File}
 	for _, card := range c.cards {
-		if slices.ContainsFunc(made.Keys, func(k files.CompanyKeyPlan) bool { return k.Card == card.Name }) {
+		if slices.ContainsFunc(past.keys(), func(k files.CompanyKeyPlan) bool { return k.Card == card.Name }) {
 			found.Wanted = append(found.Wanted, card.File)
 		}
 	}
@@ -308,4 +350,38 @@ func (c *companyTurn) sign() (*Found, error) {
 	slices.SortFunc(found.Wanted, func(a, b wanted.File) int { return strings.Compare(a.Path, b.Path) })
 	found.Applies = []Change{{Change: files.ChangeRenew, Object: "roots/" + r.label}, {Change: files.ChangeRenew, Object: files.RenewRootList}}
 	return found, nil
+}
+
+// pickCompanyCard is the key whose card does the work of the card of the year: the key year, or the one that --with names,
+// with the reason that --reason gives (record 0007, rule 16).
+func pickCompanyCard(in FindInput, past companyPast, year files.CompanyKeyPlan) (signer files.CompanyKeyPlan, reason string, err error) {
+	signer = year
+	if in.With != "" {
+		active := past.active()
+		i := slices.IndexFunc(active, func(k files.CompanyKeyPlan) bool { return k.Card == in.With })
+		var names []string
+		for _, k := range active {
+			names = append(names, jsonset.EscapeExact(k.Card))
+		}
+		switch {
+		case i < 0 && len(active) == 1:
+			return signer, "", &UsageError{Msg: "--with names the card file of a root card whose key still signs for this company, and one is left: " + names[0]}
+		case i < 0:
+			count := map[int]string{2: "two", 3: "three"}[len(names)]
+			last := len(names) - 1
+			return signer, "", &UsageError{Msg: fmt.Sprintf("--with names the card file of one of the %s root cards of this company: %s or %s", count, strings.Join(names[:last], ", "), names[last])}
+		}
+		signer = active[i]
+	}
+	switch other := signer.Label != year.Label; {
+	case other && strings.TrimSpace(in.Reason) == "":
+		return signer, "", &UsageError{Msg: fmt.Sprintf("%s is not the card of the year, %s: say why with --reason, and the reason is recorded",
+			jsonset.EscapeExact(signer.Card), jsonset.EscapeExact(year.Card))}
+	case other:
+		reason, err = CheckCloseReason(in.Reason)
+		return signer, reason, err
+	case in.Reason != "":
+		return signer, "", &UsageError{Msg: fmt.Sprintf("%s is the card of the year, so it signs without a reason: leave --reason out", jsonset.EscapeExact(year.Card))}
+	}
+	return signer, "", nil
 }

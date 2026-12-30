@@ -81,7 +81,7 @@ func (f *Found) SignsIntermediate() bool {
 // there is none, when the wanted files ask for another company, and when the key that would sign, or the root list, has ended:
 // the renewal, which is next in the table, says what to do then.
 func findCompanyIntermediate(w companyWanted) (*Found, error) {
-	fsys, made := w.in.FS, w.past.made
+	fsys := w.in.FS
 	if fsys == nil || w.s == nil {
 		return nil, nil // the renewal says what is missing
 	}
@@ -121,7 +121,7 @@ func findCompanyIntermediate(w companyWanted) (*Found, error) {
 			left = append(left, LeftOut{Object: "requests/" + name, Reason: intermediateLeftNoDelegation})
 		}
 	}
-	if !sameCompany(fsys, made, w.s, w.rf.roots[0].Test, w.cards) {
+	if _, same := sameCompany(fsys, w.past, w.s, w.rf.roots[0].Test, w.cards); !same {
 		return nil, nil
 	}
 	turn, err := companyTurnOf(w)
@@ -134,7 +134,7 @@ func findCompanyIntermediate(w companyWanted) (*Found, error) {
 	}
 	r := found.company.renewal
 	if first, what := firstEnd(r.certEnd, r.primaryEnd, r.listEnd, r.card); !first.After(r.at) {
-		found, err := findCompanyRenewal(w.in, w.s, w.rf, w.cards, w.st, w.past)
+		found, err := findCompanyRenewal(w)
 		if found != nil {
 			found.Notes = append(found.Notes, fmt.Sprintf("the request %s waits: %s has ended, and a root that has ended signs no intermediate; run apply again after this renewal",
 				jsonset.EscapeExact(next.Name), what))

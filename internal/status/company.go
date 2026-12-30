@@ -20,10 +20,11 @@ import (
 // which reads them as apply does: status has no second rule.
 
 // KindRootList is the kind of a finding of the root list of a company, and KindRootSet that of a finding of the number
-// of its active root keys.
+// of its active root keys. KindRootOverlap is that of a finding of two active root keys of which one replaces the other.
 const (
-	KindRootList = "root-list"
-	KindRootSet  = "root-set"
+	KindRootList    = "root-list"
+	KindRootSet     = "root-set"
+	KindRootOverlap = "root-overlap"
 )
 
 // The names of the findings of a company's root. Those of a certificate and of a primary have the kind root, the label
@@ -38,6 +39,9 @@ const (
 	// NameRootSet is a set of root keys with fewer active keys than the birth made: a key was revoked, and none is in its
 	// place. Its key is the label of the revoked key.
 	NameRootSet = "root-set"
+	// NameRootOverlap is an overlap that runs, or that is over and whose old key still signs. Its key is the label of the
+	// old key, and its date the day that ritueel.yaml gives.
+	NameRootOverlap = "root-overlap"
 	// NameClockBeforeCeremony is a clock that stands before the root list of the bundle was signed.
 	NameClockBeforeCeremony = "clock-before-ceremony"
 )
@@ -59,7 +63,20 @@ type Company struct {
 	State *ceremony.CompanyState
 	// Open is true while an attempt is open, so that apply plans nothing.
 	Open bool
+	// Overlap is the overlap of two active root keys, or nil.
+	Overlap *CompanyOverlap
 }
+
+// CompanyOverlap is the time in which the root key New and the root key Old that it replaces both sign, until the moment
+// Until.
+type CompanyOverlap struct {
+	Old, New string
+	Until    time.Time
+}
+
+// companyKeyTarget is how many root keys a company has when none is short: the reader of ritueel.yaml takes two, and a third
+// only while it replaces one of them.
+const companyKeyTarget = 2
 
 // judgeCompany judges a company's bundle whose root is on two root cards, made or asked for. It returns nil and no
 // error for every other bundle, and for one whose history does not hold: that is told first, for every bundle.
@@ -102,6 +119,7 @@ func judgeCompany(ctx context.Context, fsys fsx.FS, now time.Time) (*Result, err
 	}
 	if made {
 		res.judgeCompanySet(state)
+		res.judgeCompanyOverlap(settings, now)
 		err = res.judgeCompanyEnds(state, now)
 	} else {
 		err = res.judgeUnborn(ctx, fsys, state, now)
@@ -120,10 +138,42 @@ func judgeCompany(ctx context.Context, fsys fsx.FS, now time.Time) (*Result, err
 // the revoked key had certified is critical by the same rule; no ceremony certifies an intermediate with a root on cards
 // yet, so there is nothing to find. The finding of those belongs here, once one does.
 func (r *Result) judgeCompanySet(c *ceremony.CompanyState) {
+	if len(c.Keys) >= companyKeyTarget {
+		return // a key that was added since is in the place of the revoked one
+	}
 	for _, k := range c.Revoked {
 		r.add(Alert, KindRootSet, NameRootSet, nil, time.Time{})
-		f := &r.Findings[len(r.Findings)-1]
-		f.Key, f.Object = jsonset.EscapeExact(k.Label), "roots/"+jsonset.EscapeExact(k.Label)
+		r.nameRoot(k.Label)
+	}
+}
+
+// nameRoot makes the last finding one of the root key of the label.
+func (r *Result) nameRoot(label string) {
+	f := &r.Findings[len(r.Findings)-1]
+	f.Key, f.Object = jsonset.EscapeExact(label), "roots/"+jsonset.EscapeExact(label)
+}
+
+// judgeCompanyOverlap adds the finding of a root key that signs beside the key that replaces it (record 0007, rule 6). The
+// day is that of ritueel.yaml, which the holder may change (rule 5), and not that of the ceremony that added the key.
+func (r *Result) judgeCompanyOverlap(settings *wanted.Settings, now time.Time) {
+	if now.Before(r.Company.State.SignedAt.Add(-ClockSkewTolerance)) {
+		return // no date is judged with a clock that is behind, which has a finding of its own
+	}
+	signs := func(label string) bool {
+		return slices.ContainsFunc(r.Company.State.Keys, func(k ceremony.CompanyStateKey) bool { return k.Label == label })
+	}
+	for _, k := range settings.RootKeys() {
+		if k.Replaces == "" || !signs(k.Replaces) || !signs(k.Label) {
+			continue
+		}
+		until := k.OverlapUntil.Time()
+		r.Company.Overlap = &CompanyOverlap{Old: k.Replaces, New: k.Label, Until: until}
+		level := Notice
+		if !now.Before(until) {
+			level = Alert
+		}
+		r.add(level, KindRootOverlap, NameRootOverlap, daysUntil(now, until), until)
+		r.nameRoot(k.Replaces)
 	}
 }
 

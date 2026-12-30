@@ -63,6 +63,9 @@ type CompanyRunIn struct {
 	Birth      func(ctx context.Context, serial uint32, row int, purpose string) (CompanyBirthCard, error)
 	// SignKey opens a card for the signatures of the key of one purpose; nil is package rootcard on the USB devices of the machine.
 	SignKey func(ctx context.Context, serial uint32, row int, purpose string) (MainKeySignCard, error)
+	// Old opens the card of a root key that the company has, for the key of one purpose, in a run that adds a root key; nil
+	// is package rootcard on the USB devices of the machine.
+	Old func(ctx context.Context, serial uint32, row int, purpose string) (RootSignCard, error)
 	// RevocationDir is the folder for the files that never go into the bundle. It is required, exists, and lies outside the bundle and its work tree.
 	RevocationDir string
 	// SoftwareFile is the closed file of the pair in software that the birth takes over, and SoftwareName its name: both
@@ -81,6 +84,14 @@ type companyRun struct {
 	birth   *files.CompanyBirthPlan
 	prep    *companyPrep
 	outside outsideFolder
+
+	// add is the plan of the root key that the run adds to a root that is there, due what the bundle asks for now, set the
+	// newest trust set and old the cards of the keys in it. All are nil at the birth of a root. birth is then the new key
+	// alone (company_add_run.go).
+	add *files.CompanyAddPlan
+	due *dueCompanyAdd
+	set *dueCompanyRenewal
+	old []*oldRootCard
 
 	// seeds are the typed seeds of the papers by label, until the proof of each recovery key, and shown is true once a
 	// paper was shown.
@@ -113,13 +124,24 @@ type companyRun struct {
 }
 
 // runCompany is apply of the plan of a company's birth. Every fault from the attempt on is a [*StoppedError].
-func (r *run) runCompany() (*Done, error) {
+func (r *run) runCompany() (*Done, error) { return r.runCompanyKeys(kindCompany) }
+
+// runCompanyKeys is apply of a plan that bears root keys of a company: its birth, or the adding of one key.
+func (r *run) runCompanyKeys(kind planKind) (*Done, error) {
 	s := &companyRun{run: r, signing: -1}
 	defer s.release()
-	if err := s.prepare(); err != nil {
+	if err := s.prepare(kind); err != nil {
 		return nil, s.withSheets(err)
 	}
 	return s.attemptAndBear()
+}
+
+// sheetsWords says what to do with the sheets of a paper that was shown.
+func (s *companyRun) sheetsWords() string {
+	if s.add != nil {
+		return sheetsDeadWords
+	}
+	return sheetsWords
 }
 
 // withSheets adds to an error before the attempt what to do with the sheets of a paper that was shown.
@@ -127,7 +149,7 @@ func (s *companyRun) withSheets(err error) error {
 	if !s.shown {
 		return err
 	}
-	msg := err.Error() + "; " + sheetsWords
+	msg := err.Error() + "; " + s.sheetsWords()
 	var refusal *RefusedError
 	var backend *BackendError
 	switch {
@@ -145,6 +167,9 @@ func (s *companyRun) release() {
 	if s.prep != nil {
 		s.prep.release()
 	}
+	for _, o := range s.old {
+		clear(o.secret)
+	}
 	for _, seed := range s.seeds {
 		recoverypair.Wipe(seed)
 	}
@@ -152,18 +177,18 @@ func (s *companyRun) release() {
 }
 
 // prepare is the run up to the attempt.
-func (s *companyRun) prepare() error {
-	if err := s.beginKind(kindCompany); err != nil {
+func (s *companyRun) prepare(kind planKind) error {
+	if err := s.beginKind(kind); err != nil {
 		return err
 	}
-	s.birth, s.input = s.plan.CompanyBirth, s.in.Company
-	if isNilValue(s.input.Prompts) || s.input.Management == nil || len(s.birth.Keys) != 2 {
+	s.birth, s.add, s.input = s.plan.CompanyBorn(), s.plan.companyAdd(), s.in.Company
+	if isNilValue(s.input.Prompts) || s.input.Management == nil || s.birth == nil {
 		return ownf("the input of the run of a company's birth is not whole; nothing was written")
 	}
 	if err := s.checkPaperScreen(); err != nil {
 		return err
 	}
-	if takes := s.birth.TakesSoftwarePair(); takes != (len(s.input.SoftwareFile) > 0) {
+	if takes := s.plan.TakesSoftwarePair(); takes != (len(s.input.SoftwareFile) > 0) {
 		if takes {
 			return &UsageError{Msg: "this birth takes over a recovery pair in software: give its closed file; nothing was written"}
 		}
@@ -172,7 +197,7 @@ func (s *companyRun) prepare() error {
 	if err := s.judge(); err != nil {
 		return err
 	}
-	if s.birth.TakesSoftwarePair() {
+	if s.plan.TakesSoftwarePair() {
 		// the label that the plan is confirmed with, from the ritueel.yaml that the plan binds by its digest
 		label, err := plannedPairLabel(s.in.Writer.FS, s.plan)
 		if err != nil {
@@ -204,13 +229,13 @@ func (s *companyRun) prepare() error {
 	// each key has two revocation files and one removal authorisation, and a key of a certificate root the last alone
 	s.outside = outsideFolder{name: companyOutsideName, files: (len(s.birth.RevocationReasons()) + 1) * len(s.birth.Keys)}
 	switch {
-	case s.birth.TakesSoftwarePair():
+	case s.plan.TakesSoftwarePair():
 		// The folder holds the files of this birth and is copied to a second place, so the holder's file stays apart.
 		s.outside.kept = files.SoftwarePairFile
 		s.outside.keptWords = "the revocation folder holds " + files.SoftwarePairFile + ", and this birth writes no such file: " +
 			"that folder is for the files of this birth only, and it is copied to a second place; " +
 			"keep your file of the pair apart from it and give an empty folder"
-	case companyRecovery(s.birth):
+	case companyRecovery(s.birth) && s.add == nil:
 		s.outside.files++
 		s.outside.kept = files.SoftwarePairFile
 	}
@@ -270,7 +295,12 @@ func (s *companyRun) judge() error {
 	if err := refuseWhileOpenBundle(fsys, insp.State); err != nil {
 		return err
 	}
-	if err := checkCompanyStale(s.ctx, fsys, s.in.Env, s.plan); err != nil {
+	if s.add == nil {
+		err = checkCompanyStale(s.ctx, fsys, s.in.Env, s.plan)
+	} else if s.due, err = checkCompanyAddStale(s.ctx, fsys, s.in.Env, s.plan); err == nil {
+		err = s.takeOld()
+	}
+	if err != nil {
 		return err
 	}
 	if s.in.Saved {
@@ -286,7 +316,7 @@ func (s *companyRun) judge() error {
 func (s *companyRun) proveCards() error {
 	in := s.input
 	var taken *TakenPair
-	if s.birth.TakesSoftwarePair() {
+	if s.plan.TakesSoftwarePair() {
 		taken = &TakenPair{File: in.SoftwareFile, Name: in.SoftwareName, Label: s.plan.pairLabel}
 	}
 	prep, err := newCompanyPrep(s.run, CompanyPrepIn{Prompts: in.Prompts, Management: in.Management, Open: in.Open, Sign: in.Sign, Birth: in.Birth,
@@ -295,6 +325,9 @@ func (s *companyRun) proveCards() error {
 		return err
 	}
 	s.prep = prep
+	if err := s.proveOld(); err != nil {
+		return err
+	}
 	if err := prep.openAnswers(); err != nil {
 		return err
 	}
@@ -431,10 +464,10 @@ func (s *companyRun) makeAndSign(trace Trace) (string, error) {
 	s.signed = map[[3]string]string{}
 	// [MakeCompany] says only which key was not opened, so the reason is kept here for the words of the stop
 	var unopened error
-	made, err := MakeCompany(s.ctx, CompanyMakeIn{
+	in := CompanyMakeIn{
 		Name: s.birth.Name, Address: s.birth.ReleaseAddress, Test: s.birth.Test, CertificateOnly: s.birth.CertificateOnly, Time: s.plan.Time,
 		Sequence: *s.plan.Plan.TrustSequence, LastRecordSHA256: s.plan.Plan.LastRecordSHA256,
-		Labels: companyLabels(s.birth), Serials: serials, Attested: keys.Attested(), Recovery: keys.Recovery(),
+		Serials: serials, Attested: keys.Attested(), Recovery: keys.Recovery(),
 		Signer: func(ctx context.Context, key CompanyKey) (crypto.Signer, error) {
 			signer, err := s.signer(ctx, key)
 			unopened = err
@@ -448,7 +481,14 @@ func (s *companyRun) makeAndSign(trace Trace) (string, error) {
 			return nil
 		},
 		After: func(x CompanySignature, sha string) error { return s.signatureLine(trace, x, sha) },
-	})
+	}
+	var made *CompanyMade
+	if s.add == nil {
+		in.Labels = companyLabels(s.birth)
+		made, err = MakeCompany(s.ctx, in)
+	} else {
+		made, err = s.addKey(in)
+	}
 	s.endSigning()
 	if unopened != nil {
 		err = unopened
@@ -456,9 +496,11 @@ func (s *companyRun) makeAndSign(trace Trace) (string, error) {
 	if err != nil {
 		return StepCompanySign, err
 	}
-	// the card that signed last
-	if err := s.checkSigned(s.ctx, s.signing); err != nil {
-		return StepCompanySign, err
+	// the card that signed last, when it is one that got keys
+	if s.signing >= 0 {
+		if err := s.checkSigned(s.ctx, s.signing); err != nil {
+			return StepCompanySign, err
+		}
 	}
 	// only from here on are the files written
 	s.made = made
@@ -539,6 +581,9 @@ func (s *companyRun) checkSigned(ctx context.Context, i int) error {
 
 // signer is [CompanyMakeIn.Signer]: the card of the label is brought, opened for the key and given its PIN once.
 func (s *companyRun) signer(ctx context.Context, key CompanyKey) (crypto.Signer, error) {
+	if o := s.oldCard(key.Label); o != nil {
+		return s.oldSigner(ctx, o, key.Purpose)
+	}
 	i := slices.IndexFunc(s.birth.Keys, func(k files.CompanyKeyPlan) bool { return k.Label == key.Label })
 	made := s.key(key.Label, key.Purpose)
 	if i < 0 || made == nil {
@@ -624,12 +669,18 @@ func (s *companyRun) signatureLine(trace Trace, x CompanySignature, sha string) 
 	if err != nil {
 		return err
 	}
-	if made == nil {
+	var pin, fingerprint string
+	switch o := s.oldCard(x.Label); {
+	case o != nil:
+		pin, fingerprint = o.pin, o.fingerprint
+	case made != nil:
+		pin, fingerprint = made.Pin, made.Fingerprint
+	default:
 		return ownf("signature %d is of no made key", x.N)
 	}
-	key := made.Pin
+	key := pin
 	if x.Purpose == port.PurposeOpenPGPPrimary {
-		key = made.Fingerprint
+		key = fingerprint
 	}
 	raw, err := (&files.SignatureLine{At: timeText(at), N: int64(x.N), Kind: x.Kind, Key: key, SignatureSHA256: sha}).Canonical()
 	if err == nil {
@@ -701,6 +752,12 @@ func (s *companyRun) bundleFiles() ([]CompanyFile, companyArtifacts, error) {
 		root := &files.RootJSON{Label: k.Label, Store: files.StorePIV, Test: s.birth.Test, CreatedAt: timeText(s.plan.Time),
 			X509SPKISHA256: x.Pin, RemovalSHA256: digestHex(removal), CertificateOnly: s.birth.CertificateOnly,
 			StoreRef: &files.StoreRef{Serial: strconv.FormatUint(uint64(serial), 10), Row: k.Row}}
+		if s.add != nil {
+			root.VouchedBy = s.add.VouchedBy
+			if root.Vouches, err = s.vouchesMade(); err != nil {
+				return nil, out, err
+			}
+		}
 		root.Version = root.LowestVersion()
 		keys := []*CompanyKeyMade{x}
 		if p != nil {
@@ -890,8 +947,15 @@ func (s *companyRun) checkDigests(bundle []CompanyFile) error {
 		}
 	}
 	list, err := jws.ParseGeneral(file(trustset.RootListJWSFile), rootlist.ListTyp)
-	if err != nil || len(list.Signatures) != 1 || digestHex(list.Signatures[0].Sig) != s.signed[[3]string{s.birth.Keys[1].Label, kindRootList, ""}] {
+	labels := s.listLabels()
+	if err != nil || len(list.Signatures) != len(labels) {
 		return ownf("the root list is not signed as the journal says")
+	}
+	for _, l := range labels {
+		sha := s.signed[[3]string{l, kindRootList, ""}]
+		if !slices.ContainsFunc(list.Signatures, func(x jws.Signature) bool { return digestHex(x.Sig) == sha }) {
+			return ownf("the root list is not signed as the journal says")
+		}
 	}
 	return nil
 }
@@ -901,7 +965,11 @@ func (s *companyRun) writeBundle(bundle []CompanyFile) error {
 	if err := s.prep.stands(); err != nil {
 		return err
 	}
-	s.console.Err("writes: the root.json and the attestation files of both keys, the recovery files, and the trust set %s", s.made.SetDir)
+	keys := "both keys"
+	if s.add != nil {
+		keys = "the new key"
+	}
+	s.console.Err("writes: the root.json and the attestation files of %s, the recovery files, and the trust set %s", keys, s.made.SetDir)
 	for _, f := range bundle {
 		if err := s.prep.stands(); err != nil {
 			return err
@@ -1008,6 +1076,9 @@ func (s *companyRun) checkCompanyBirth(rb []byte) (*Done, error) {
 	if s.birth.CertificateOnly {
 		done.NextSteps[1].Text = "make a second copy of the removal authorisations and compare the SHA-256 of both copies with the lines above (sha256sum)"
 	}
+	if s.add != nil {
+		done.NextSteps = append(done.NextSteps, NextStep{Code: "publish", Text: s.publishAddedWords()})
+	}
 	s.summary(done, rep)
 	return done, nil
 }
@@ -1031,10 +1102,12 @@ func (s *companyRun) summary(done *Done, rep *history.Report) {
 	s.console.Err("make a second copy of the folder outside the bundle now, and keep the two copies apart, and apart from the cards")
 	if companyRecovery(s.birth) {
 		s.console.Err("take one copy of each paper to each of the two places where the cards are kept")
-		if s.birth.TakesSoftwarePair() {
+		switch {
+		case s.add != nil: // a company has its pair in software from its birth, and this run neither made nor read one
+		case s.birth.TakesSoftwarePair():
 			s.console.Err("the backup recovery pair in software with the label %s was taken over: this run wrote no file of it; "+
 				"keep your file and its passphrase as before", s.plan.pairLabel)
-		} else {
+		default:
 			s.console.Err("%s is the backup recovery pair in software: keep it as the guide says, and its passphrase on paper, "+
 				"never in the password manager that holds the file", files.SoftwarePairFile)
 		}
@@ -1046,10 +1119,17 @@ func (s *companyRun) summary(done *Done, rep *history.Report) {
 	}
 	s.console.Err("whoever has these files cannot sign with them, but can end a key or remove it from the list")
 	keep := "keep the folder of --revocation-dir: it holds the first copy of these files"
-	if s.birth.Keys[0].Sealed == nil {
+	switch {
+	case s.birth.Keys[0].Sealed != nil:
+	case s.add != nil:
+		keep += "; delete the answer file with card secrets by hand"
+	default:
 		keep += "; delete the two answer files with card secrets by hand"
 	}
 	s.console.Err("%s", keep)
+	if s.add != nil {
+		s.console.Err("%s", s.publishAddedWords())
+	}
 	s.console.Err("next: %s", keepBundleWords)
 	s.console.Out("%s", done.EndLine)
 }

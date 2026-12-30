@@ -74,10 +74,41 @@ type companyPast struct {
 	// used is, for each label, the place in the chain of records of the last completed ceremony that signed with its
 	// key: the birth counts for both (record 0007, rule 16). A revoked key has none.
 	used map[string]int
-	// revoked are the keys of the birth that a later record revoked, in the order of the chain.
+	// added are the plans of the completed ceremonies that added a root key, in the order of the chain. handled is the
+	// last ceremony that made root keys: what a closed one before it left on a card, its plan dealt with.
+	added   []*files.CompanyAddPlan
+	handled string
+	// revoked are the keys that a later record revoked, in the order of the chain.
 	revoked []CompanyRevokedKey
 	// signed are the requests whose intermediate a completed ceremony signed, in the order of the chain.
 	signed []files.RecordRequest
+}
+
+// keys are the keys of the birth and those that were added later, with the revoked ones.
+func (p companyPast) keys() []files.CompanyKeyPlan {
+	if p.made == nil {
+		return nil
+	}
+	out := slices.Clone(p.made.Keys)
+	for _, a := range p.added {
+		out = append(out, a.Key)
+	}
+	return out
+}
+
+// isActive reports whether the label is that of a key that signs for the company.
+func (p companyPast) isActive(label string) bool {
+	return slices.ContainsFunc(p.active(), func(k files.CompanyKeyPlan) bool { return k.Label == label })
+}
+
+// overlap is the plan of the added key whose overlap is running: it and the key that it is to replace are both active
+// (record 0007, rule 3). It is nil without one.
+func (p companyPast) overlap() *files.CompanyAddPlan {
+	i := slices.IndexFunc(p.added, func(a *files.CompanyAddPlan) bool { return p.isActive(a.Replaces) && p.isActive(a.Key.Label) })
+	if i < 0 {
+		return nil
+	}
+	return p.added[i]
 }
 
 // BearsCompanyBirth reports whether the plan that this Found makes is the birth of a company's root.
@@ -88,34 +119,40 @@ func (f *Found) BearsCompanyBirth() bool {
 // CompanyRootMade reports that the history holds the completed birth of the company's root that the wanted files ask for.
 func (f *Found) CompanyRootMade() bool { return f != nil && f.company != nil && f.company.made }
 
-// sameCompany reports whether the wanted files still ask for the birth that the plan made: the same name, release address, test mark, keys,
+// sameCompany reports whether the wanted files still ask for the root that the history made: the same name, release address, test mark, keys,
 // cards, recovery keys and, for a pair in software that was taken over, its label. A certificate root stays one, and a root with a GPG release
-// key keeps it.
-func sameCompany(fsys fsx.FS, made *files.CompanyBirthPlan, s *wanted.Settings, test bool, cardFiles []*wanted.Card) bool {
+// key keeps it. The entry of a revoked key may be gone. added are the entries of root_keys whose keys the history never made.
+func sameCompany(fsys fsx.FS, past companyPast, s *wanted.Settings, test bool, cardFiles []*wanted.Card) (added []wanted.CompanyKey, same bool) {
+	made := past.made
 	if made.CertificateOnly != s.CertificateOnly() || made.TakesSoftwarePair() != (s.SoftwarePair() != "") {
-		return false
+		return nil, false
 	}
 	if label := s.SoftwarePair(); label != "" {
 		data, err := fsx.ReadFile(fsys, made.SoftwarePairPath())
 		if err != nil {
-			return false
+			return nil, false
 		}
 		if pair, err := recoverypair.ParsePair(data); err != nil || pair.Label() != label {
-			return false
+			return nil, false
 		}
 	}
-	keys := s.RootKeys()
-	if made.Name != s.Name || made.ReleaseAddress != s.ReleaseAddress || made.Test != test || len(made.Keys) != len(keys) {
-		return false
+	if made.Name != s.Name || made.ReleaseAddress != s.ReleaseAddress || made.Test != test {
+		return nil, false
 	}
-	for _, k := range made.Keys {
-		if (k.Slots.BackupRecovery != "") != s.BackupRecovery() ||
-			!slices.ContainsFunc(keys, func(w wanted.CompanyKey) bool { return w.Label == k.Label && w.Card == k.Card }) ||
+	added = s.RootKeys()
+	for _, k := range past.keys() {
+		i := slices.IndexFunc(added, func(w wanted.CompanyKey) bool { return w.Label == k.Label && w.Card == k.Card })
+		if i >= 0 {
+			added = slices.Delete(added, i, i+1)
+		} else if !past.isActive(k.Label) {
+			continue
+		}
+		if i < 0 || (k.Slots.BackupRecovery != "") != s.BackupRecovery() ||
 			!slices.ContainsFunc(cardFiles, func(c *wanted.Card) bool { return c.Name == k.Card && c.SerialKey() == k.Serial }) {
-			return false
+			return nil, false
 		}
 	}
-	return true
+	return added, true
 }
 
 // CardSecretsAsks are the requests for card secrets that the birth of a company's root waits for. There is no plan while there is one.
@@ -131,15 +168,19 @@ func (f *Found) CardSecretsAsks() []CardSecretsAsk {
 // what is next.
 func findCompanyBirth(in FindInput, s *wanted.Settings, rf rootFiles, cardFiles []*wanted.Card, st *history.State) (*Found, error) {
 	fsys := in.FS
-	if err := wanted.CheckCompanyBirth(s, rf.roots, cardFiles); err != nil {
+	past, pastErr := readCompanyPast(fsys, st)
+	check := wanted.CheckCompanyBirth
+	if past.made != nil {
+		check = wanted.CheckCompanyKeys
+	}
+	if err := check(s, rf.roots, cardFiles); err != nil {
 		return nil, companyFileRefused(err)
 	}
 	if !slices.Contains(s.Policy.Stores, files.StorePIV) {
 		return nil, companyFileRefused(&wanted.Error{Path: wanted.SettingsPath, Msg: "root_keys makes keys on PIV cards, and policy.stores does not hold piv: add piv"})
 	}
-	past, err := readCompanyPast(fsys, st)
-	if err != nil {
-		return nil, err
+	if pastErr != nil {
+		return nil, pastErr
 	}
 	if past.made != nil {
 		return findCompanyNext(companyWanted{in: in, s: s, rf: rf, cards: cardFiles, st: st, past: past})
@@ -152,6 +193,7 @@ func findCompanyBirth(in FindInput, s *wanted.Settings, rf rootFiles, cardFiles 
 	cards := make([]*wanted.Card, len(keys))
 	rows := make([]int, len(keys))
 	labels := make([]string, len(keys))
+	var err error
 	for i, k := range keys {
 		j := slices.IndexFunc(cardFiles, func(c *wanted.Card) bool { return c.Name == k.Card })
 		if j < 0 {
@@ -349,10 +391,6 @@ func readCompanyPast(fsys fsx.FS, st *history.State) (companyPast, error) {
 			if k := companyCeremonyOfPlan(plan); k != nil && k.completed(&past, companyCompleted{folder: c.Folder, at: i, rec: rec, plan: plan}) {
 				past.sets = append(past.sets, recordSets(rec)...)
 				continue
-			}
-			if plan != nil && plan.CompanyAdd != nil {
-				// A renewal that this version makes would leave the vouches for the added key behind.
-				return past, notFirst("a root key that was added beside the first ones")
 			}
 		}
 		if c.Command != files.CommandClose && c.Command != files.CommandRevoke {

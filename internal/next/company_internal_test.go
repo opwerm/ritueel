@@ -1,6 +1,7 @@
 package next
 
 import (
+	"slices"
 	"testing"
 
 	"ritueel.id/ritueel/internal/ceremony"
@@ -21,6 +22,34 @@ func TestCompanyKindsAreWhole(t *testing.T) {
 	}
 	if !seen[CompanyBirth] || !seen[CompanyRenewal] || TestRoot.company() != nil {
 		t.Errorf("the kinds of a company are %v", seen)
+	}
+}
+
+// The adding of a root key needs the card of every key that signs, and then the new one. It asks nothing about the pair in
+// software of the company, also when the new key has a backup recovery key.
+func TestTheNeedsOfAnAddedRootKey(t *testing.T) {
+	a := &files.CompanyAddPlan{Signers: []files.CompanyAddSigner{{Label: "A", Card: "root-a", CardSerial: "101"}, {Label: "B", Card: "root-b", CardSerial: "202"}},
+		Key: files.CompanyKeyPlan{Label: "C", Card: "root-c", Serial: "303", Answer: &files.FileRef{Path: "sealed/cards/root-c.age"}, Slots: files.CompanySlots{BackupRecovery: "89"}}}
+	n := &Needs{}
+	n.companyAdd(a)
+	if want := []Card{{"root-a", "101", true}, {"root-b", "202", true}, {"root-c", "303", true}}; !slices.Equal(n.Cards, want) {
+		t.Errorf("the cards %+v", n.Cards)
+	}
+	pins := 0
+	for _, s := range n.Secrets {
+		switch s.Kind {
+		case RootCardPIN:
+			pins++
+		case HandOverPassphrase, SealedPassphrase:
+			if s.Card != "root-c" {
+				t.Errorf("%+v is of an old card", s)
+			}
+		default:
+			t.Errorf("asked for %+v", s)
+		}
+	}
+	if pins != 3 || len(n.Secrets) != 5 || !n.EndNotices || n.RecoveryFile {
+		t.Errorf("the needs %+v", n)
 	}
 }
 

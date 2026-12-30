@@ -87,7 +87,7 @@ func TestAChangedRevocationBesideACRLIsFound(t *testing.T) {
 		"the CRL of the revoked key": {"A", "has a CRL of the key that it revokes", func(b *companytest.Bundle, signed, c *companytest.Ceremony) {
 			b.Files[b.SetDir(c)+"/crl-A.pem"] = b.Files[b.SetDir(signed)+"/crl-A.pem"]
 		}},
-		"a CRL that the set before has not": {"A", "has a CRL of B, which had none and certified no revoked key", func(b *companytest.Bundle, signed, c *companytest.Ceremony) {
+		"a CRL that the set before has not": {"A", "has a CRL of B, which had none and has no certificate to revoke", func(b *companytest.Bundle, signed, c *companytest.Ceremony) {
 			list := c.Record.RootListSignatures()[0]
 			list.CRL = files.Digest(other)
 			c.Record.Signatures = files.CompanyRevokeSignatures(list)

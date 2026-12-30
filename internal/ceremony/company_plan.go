@@ -68,8 +68,7 @@ func companyLabels(b *files.CompanyBirthPlan) [2]string {
 // both cards were proven.
 func companyBirths(b *files.CompanyBirthPlan) []PlanBirth {
 	var out []PlanBirth
-	for _, i := range []int{1, 0} {
-		k := b.Keys[i]
+	for _, k := range slices.Backward(b.Keys) {
 		for _, s := range []struct{ purpose, slot string }{
 			{purposeX509Root, k.Slots.X509Root},
 			{port.PurposeOpenPGPPrimary, k.Slots.OpenPGPPrimary},
@@ -118,20 +117,10 @@ func companyTouches(b *files.CompanyBirthPlan, sigs []CompanyPlanSignature) int6
 
 // companyWrites are the files that the birth writes into the bundle, and those that go to a folder apart.
 func companyWrites(b *files.CompanyBirthPlan, sequence int64, taken bool) (writes, outside []string) {
-	for _, k := range b.Keys {
-		dir := "roots/" + k.Label + "/"
-		writes = append(writes, dir+files.RootJSONFile)
-		for _, slot := range []string{k.Slots.X509Root, k.Slots.OpenPGPPrimary, k.Slots.BackupRecovery} {
-			if slot != "" {
-				writes = append(writes, dir+"attestation/slot-"+slot+".pem")
-			}
-		}
-		writes = append(writes, dir+"attestation/card.pem", dir+"attestation/result.json")
-		if k.Slots.BackupRecovery != "" {
-			writes = append(writes, recoveryPath(k.Label), files.RecoveryPairPath(k.Label))
-			if k.Label == b.Keys[0].Label {
-				writes = append(writes, b.SoftwarePairPath())
-			}
+	for i, k := range b.Keys {
+		writes = append(writes, companyKeyWrites(k)...)
+		if k.Slots.BackupRecovery != "" && i == 0 {
+			writes = append(writes, b.SoftwarePairPath())
 		}
 	}
 	for _, k := range b.Keys {
@@ -150,6 +139,22 @@ func companyWrites(b *files.CompanyBirthPlan, sequence int64, taken bool) (write
 		outside = append(outside, files.SoftwarePairFile)
 	}
 	return writes, outside
+}
+
+// companyKeyWrites are the files under roots/ of a key that is born, but for the pair in software.
+func companyKeyWrites(k files.CompanyKeyPlan) []string {
+	dir := "roots/" + k.Label + "/"
+	writes := []string{dir + files.RootJSONFile}
+	for _, slot := range []string{k.Slots.X509Root, k.Slots.OpenPGPPrimary, k.Slots.BackupRecovery} {
+		if slot != "" {
+			writes = append(writes, dir+"attestation/slot-"+slot+".pem")
+		}
+	}
+	writes = append(writes, dir+"attestation/card.pem", dir+"attestation/result.json")
+	if k.Slots.BackupRecovery != "" {
+		writes = append(writes, recoveryPath(k.Label), files.RecoveryPairPath(k.Label))
+	}
+	return writes
 }
 
 // MakeCompanyPlan builds the plan of the birth of a company's root from a Found that [Find] made with that change. It reads the clock once, draws the
@@ -295,7 +300,7 @@ func (d *companyPlanDoc) check() (*PlanOut, error) {
 	if err := d.checkWanted(); err != nil {
 		return nil, err
 	}
-	if err := checkCompanySigned(b, t); err != nil {
+	if err := checkCompanySigned("company_birth", b, t); err != nil {
 		return nil, err
 	}
 	sigs := companySignatures(b, d.TrustSequence, t)
@@ -313,10 +318,10 @@ func (d *companyPlanDoc) check() (*PlanOut, error) {
 	case !slices.Equal(b.OutsideFiles, outside):
 		return nil, errors.New("company_birth.outside_files")
 	}
-	if err := checkCompanyLeftBehind(b); err != nil {
+	if err := checkCompanyLeftBehind("company_birth", b); err != nil {
 		return nil, err
 	}
-	if err := d.checkLeavesOut(); err != nil {
+	if err := checkCompanyLeavesOut(d.LeavesOut); err != nil {
 		return nil, err
 	}
 	return &PlanOut{
@@ -334,19 +339,19 @@ func (d *companyPlanDoc) check() (*PlanOut, error) {
 }
 
 // checkCompanySigned judges what is shown of the signed texts and the end: each is what the signing makes of the name, the release address, the
-// label, the test mark and the ceremony time.
-func checkCompanySigned(b *files.CompanyBirthPlan, t time.Time) error {
+// label, the test mark and the ceremony time. member is the member of the plan that b is, or was made from.
+func checkCompanySigned(member string, b *files.CompanyBirthPlan, t time.Time) error {
 	end, err := companyKeyEnd(t)
 	if err != nil || b.Ends != timeText(end) {
-		return errors.New("company_birth.ends is not the end of a key born at the time of the ceremony")
+		return fmt.Errorf("%s.ends is not the end of a key born at the time of the ceremony", member)
 	}
 	for _, k := range b.Keys {
 		certificateName, userID, err := companyTexts(b.CertificateOnly, b.Name, b.ReleaseAddress, k.Label, b.Test)
 		if err != nil {
-			return fmt.Errorf("company_birth: %w", err)
+			return fmt.Errorf("%s: %w", member, err)
 		}
 		if k.CertificateName != certificateName || k.UserID != userID {
-			return errors.New("company_birth.keys: certificate_name and user_id are not those of the name, the address, the label and the test mark")
+			return fmt.Errorf("%s.keys: certificate_name and user_id are not those of the name, the address, the label and the test mark", member)
 		}
 	}
 	return nil
@@ -386,8 +391,8 @@ func (d *companyPlanDoc) checkWanted() error {
 }
 
 // checkCompanyLeftBehind judges left_behind: keys of closed births on cards that the plan does not use, or in slots
-// of another row than the plan takes on a card, each once.
-func checkCompanyLeftBehind(b *files.CompanyBirthPlan) error {
+// of another row than the plan takes on a card, each once. member is as in [checkCompanySigned].
+func checkCompanyLeftBehind(member string, b *files.CompanyBirthPlan) error {
 	label := func(s string) bool { return len(s) == 1 && s[0] >= 'A' && s[0] <= 'Z' }
 	for i, l := range b.LeftBehind {
 		same := func(o files.LeftBehindKey) bool { return o.Serial == l.Serial && o.Slot == l.Slot }
@@ -397,19 +402,19 @@ func checkCompanyLeftBehind(b *files.CompanyBirthPlan) error {
 			slices.ContainsFunc(b.Keys, func(k files.CompanyKeyPlan) bool {
 				return k.Serial == l.Serial && slices.Contains(files.RootCardSlots(k.Row), l.Slot)
 			}) {
-			return fmt.Errorf("company_birth.left_behind[%d]", i+1)
+			return fmt.Errorf("%s.left_behind[%d]", member, i+1)
 		}
 	}
 	return nil
 }
 
-// checkLeavesOut judges leaves_out: one entry for each delegation request, in the order of the names.
-func (d *companyPlanDoc) checkLeavesOut() error {
-	if len(d.LeavesOut) > maxRequestNames {
+// checkCompanyLeavesOut judges leaves_out: one entry for each delegation request, in the order of the names.
+func checkCompanyLeavesOut(leaves []LeftOut) error {
+	if len(leaves) > maxRequestNames {
 		return errors.New("leaves_out is longer than a plan leaves out")
 	}
 	prev := ""
-	for i, l := range d.LeavesOut {
+	for i, l := range leaves {
 		name, ok := strings.CutPrefix(l.Object, "requests/")
 		if !ok || fsx.CheckName(name) != nil || l.Reason != leftOutReason {
 			return fmt.Errorf("leaves_out[%d] is not a request with the reason of a birth", i+1)

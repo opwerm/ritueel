@@ -19,6 +19,7 @@ import (
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/jsonset"
+	"ritueel.id/ritueel/internal/keystore/port"
 	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/pki"
 	"ritueel.id/ritueel/internal/rootlist"
@@ -86,18 +87,18 @@ type companyRenewalPlanned struct {
 	due *dueCompanyRenewal
 }
 
-// makeCompanyRenewal is the plan of the renewal that f found, at the ceremony time t and with this certificate serial. sign is
-// the intermediate that the key signs in the same ceremony, or nil.
-func makeCompanyRenewal(f *Found, t time.Time, program buildinfo.Program, serial *big.Int, sign *plannedIntermediate) (*companyRenewalPlanned, error) {
+// makeCompanyRenewal is the plan of the renewal that f found, at the ceremony time t and with this certificate serial. cross is the
+// serial of the cross-certificate, which only a renewal that vouches again uses, and sign the intermediate that the key signs in
+// the same ceremony, or nil.
+func makeCompanyRenewal(f *Found, t time.Time, program buildinfo.Program, serial, cross *big.Int, sign *plannedIntermediate) (*companyRenewalPlanned, error) {
 	r := f.company.renewal
 	sequence := f.company.sequence
 	end, err := companyKeyEnd(t)
 	if err != nil {
 		return nil, err
 	}
-	in := r.input()
-	in.Time, in.Sequence, in.Serial, in.Intermediate = t, sequence, serial, sign.input()
-	old, err := readCompanyOld(in)
+	renew := r.renewIn(t, sequence, f.State.End, serial, cross, sign)
+	old, err := readCompanyOld(renew)
 	if err != nil {
 		return nil, fmt.Errorf("the newest trust set cannot be read for a renewal, and nothing was written: %w", err)
 	}
@@ -149,13 +150,34 @@ func makeCompanyRenewal(f *Found, t time.Time, program buildinfo.Program, serial
 		return nil, ownErr(err, "the next root list cannot be read")
 	}
 
+	signed, err := renew.signedBytes(old)
+	if err != nil {
+		return nil, refused(ReasonRenewalRefused, "what the renewal signs beside the certificate and the root list cannot be planned: %s", errText(err))
+	}
+	extras, err := renew.carriedExtras(old)
+	if err != nil {
+		return nil, refused(ReasonRenewalRefused, "the vouches and the CRLs of the newest trust set cannot be carried on: %s", errText(err))
+	}
+	ends, err := companyRenewalEnds(t, list.ExpiresAt)
+	if err != nil {
+		return nil, err
+	}
+
 	items := []files.RenewalItem{{Object: "roots/" + r.label, Key: r.pin, EndsBefore: timeText(r.certEnd), Ends: timeText(end)}}
 	if !r.certificateOnly {
 		items = append(items, files.RenewalItem{Object: "roots/" + r.label, Key: r.fingerprint, EndsBefore: timeText(r.primaryEnd), Ends: timeText(end)})
 	}
 	items = append(items, files.RenewalItem{Object: files.RenewRootList, Key: r.pin, EndsBefore: timeText(r.listEnd), Ends: timeText(list.ExpiresAt)})
 	renewal := &files.RenewalPlan{CertificateOnly: r.certificateOnly, PreviousSet: r.setDir, CertificateSerial: serial.Text(16),
-		Card: r.card, CardSerial: r.serial, Row: r.row, Items: items}
+		Card: r.card, CardSerial: r.serial, Row: r.row, Items: items, VouchesFor: renew.VouchFor}
+	if renew.VouchFor != "" {
+		renewal.CrossSerial = cross.Text(16)
+	}
+	names := append(extras.names(), renew.signedExtras()...)
+	slices.Sort(names)
+	for _, name := range append(companySetNames(r.certificateOnly), slices.Compact(names)...) {
+		renewal.Writes = append(renewal.Writes, fmt.Sprintf("%s/%d-*/%s", trustDir, sequence, name))
+	}
 	doc := &companyRenewalDoc{
 		Ceremony:         ceremonyName(t),
 		Command:          files.CommandApply,
@@ -171,36 +193,51 @@ func makeCompanyRenewal(f *Found, t time.Time, program buildinfo.Program, serial
 		Renewal:       renewal,
 		TrustSequence: sequence,
 	}
-	for _, name := range in.setFiles() {
-		doc.Renewal.Writes = append(doc.Renewal.Writes, fmt.Sprintf("%s/%d-*/%s", trustDir, sequence, name))
-	}
 	out := &companyRenewalPlanned{doc: doc, digests: map[string][]byte{}, sign: sign}
-	signed := map[string][]byte{kindPrimarySelf: self, kindRootCertificate: tbs, kindRootList: input}
-	ends := map[string]string{kindPrimarySelf: timeText(end), kindRootCertificate: timeText(end), kindRootList: timeText(list.ExpiresAt)}
-	if err := in.planExtras(old, doc, sign, f, signed, ends); err != nil {
+	signed[kindPrimarySelf], signed[kindRootCertificate], signed[kindRootList] = self, tbs, input
+	if err := renew.planIntermediate(old, doc, sign, f, signed, ends); err != nil {
 		return nil, err
 	}
 	doc.Version = (&files.Plan{Renewal: doc.Renewal, Intermediate: doc.Intermediate}).LowestVersion()
-	for _, s := range in.signatures() {
+	for _, s := range renew.signatures() {
 		key := r.pin
-		if s.Kind == kindPrimarySelf {
+		if s.Purpose == port.PurposeOpenPGPPrimary {
 			key = r.fingerprint
 		}
-		subject := s.Label
-		switch s.Kind {
-		case kindRootList:
-			subject = companyListSubject
-		case kindIntermediate:
-			subject = in.Intermediate.Stem
-		}
 		sum := sha256.Sum256(signed[s.Kind])
-		doc.Signatures = append(doc.Signatures, CompanyRenewalSignature{N: int64(s.N), Kind: s.Kind, Subject: subject, Key: key,
+		doc.Signatures = append(doc.Signatures, CompanyRenewalSignature{N: int64(s.N), Kind: s.Kind, Subject: companyRenewalSubject(s, renew.VouchFor, renew.stem()), Key: key,
 			NotBefore: timeText(t), NotAfter: ends[s.Kind], TBSSHA256: hex.EncodeToString(sum[:])})
 		long := sha512.Sum384(signed[s.Kind])
 		out.digests[s.Kind] = long[:]
 	}
 	doc.Touches = int64(len(doc.Signatures))
 	return out, nil
+}
+
+// companyRenewalSubject is what a signature of a renewal is about: the added key of a vouch, the request of an intermediate, the
+// root list, and else the key that renews.
+func companyRenewalSubject(s CompanySignature, vouchFor, stem string) string {
+	switch s.Kind {
+	case kindOpenPGPVouch, kindCrossCertificate:
+		return vouchFor
+	case kindIntermediate:
+		return stem
+	case kindRootList:
+		return companyListSubject
+	}
+	return s.Label
+}
+
+// companyRenewalEnds are the ends that the signatures of a renewal at the time t give, by their kind, with that of the root list.
+func companyRenewalEnds(t, list time.Time) (map[string]string, error) {
+	end, err1 := companyKeyEnd(t)
+	vouch, err2 := pki.AddMonths(t, pki.CrossValidityMonths)
+	crl, err3 := pki.AddMonths(t, pki.CRLValidityMonths)
+	if err := errors.Join(err1, err2, err3); err != nil {
+		return nil, ownErr(err, "an end of the renewal is outside the years 1 to 9999")
+	}
+	return map[string]string{kindPrimarySelf: timeText(end), kindOpenPGPVouch: timeText(vouch), kindRootCertificate: timeText(end),
+		kindCrossCertificate: timeText(vouch), kindCRL: timeText(crl), kindRootList: timeText(list)}, nil
 }
 
 // MakeCompanyRenewalPlan builds the plan of the renewal of a company's root from a Found that [Find] made with one due.
@@ -238,7 +275,13 @@ func planCompanyRenewal(f *Found, env Env, judge func(t time.Time) (*signableInt
 			return nil, fmt.Errorf("a serial number for the certificate of the intermediate cannot be drawn: %w", err)
 		}
 	}
-	p, err := makeCompanyRenewal(f, t, program, serial, sign)
+	var cross *big.Int
+	if f.company.renewal.vouchesFor(t) != "" {
+		if cross, err = pki.NewSerial(env.Rand); err != nil {
+			return nil, fmt.Errorf("a serial number for the cross-certificate cannot be drawn: %w", err)
+		}
+	}
+	p, err := makeCompanyRenewal(f, t, program, serial, cross, sign)
 	if err != nil {
 		return nil, err
 	}
@@ -255,7 +298,7 @@ func planCompanyRenewal(f *Found, env Env, judge func(t time.Time) (*signableInt
 	if err != nil {
 		return nil, ownErr(err, "the newest root list cannot be read")
 	}
-	out.onlyRoot, out.inCRL = len(list.Roots) == 1, len(currentEntries(r.entries[r.label], t))
+	out.roots, out.inCRL = len(list.Roots), len(currentEntries(r.entries[r.label], t))
 	return out, nil
 }
 
@@ -288,16 +331,18 @@ func checkCompanyRenewalStale(ctx context.Context, fsys fsx.FS, env Env, plan *P
 		return nil, err
 	}
 	serial, ok := new(big.Int).SetString(p.Plan.Renewal.CertificateSerial, 16)
-	if found.RenewsCompany() != p.RenewsCompany() || found.SignsIntermediate() != p.SignsIntermediate() || found.State == nil || !ok {
+	if found.RenewsCompany() != p.RenewsCompany() || found.SignsIntermediate() != p.SignsIntermediate() || found.State == nil || !ok ||
+		found.company.renewal.vouchesFor(p.Time) != p.Plan.Renewal.VouchesFor {
 		return nil, stale
 	}
+	cross, _ := new(big.Int).SetString(p.Plan.Renewal.CrossSerial, 16) // the reader holds it to a serial where the plan vouches
 	var sign *plannedIntermediate
 	if p.SignsIntermediate() {
 		if sign, err = planIntermediateAgain(ctx, found, p, change); err != nil {
 			return nil, err
 		}
 	}
-	again, err := makeCompanyRenewal(found, p.Time, p.Program, serial, sign)
+	again, err := makeCompanyRenewal(found, p.Time, p.Program, serial, cross, sign)
 	if err != nil {
 		return nil, err
 	}
@@ -368,9 +413,9 @@ func (d *companyRenewalDoc) check() (*PlanOut, error) {
 		return nil, errors.New("the new end is outside the years 1 to 9999")
 	}
 	set := fmt.Sprintf("%s/%d-*/", trustDir, d.TrustSequence)
-	crls := crlLabelsOf(r.Writes, set)
-	crl := slices.Contains(crls, d.Root.Label)
-	want := companyRenewalSignatures(d.Root.Label, d.TrustSequence, r.CertificateOnly, stem, crl)
+	// the reader of the member holds the vouches to stand together with the CRL of the key
+	crl := slices.Contains(r.Writes, set+crlFileName(d.Root.Label))
+	want := companyRenewalSignatures(d.Root.Label, d.TrustSequence, r.CertificateOnly, stem, r.VouchesFor, crl)
 	type item struct{ object, key, ends string }
 	items, count := []item{{"roots/" + d.Root.Label, d.Root.X509, timeText(end)}}, "a renewal of a certificate root has two"
 	if !r.CertificateOnly {
@@ -378,13 +423,9 @@ func (d *companyRenewalDoc) check() (*PlanOut, error) {
 	}
 	switch {
 	case len(r.Items) != len(items)+1 || len(d.Signatures) != len(want) || d.Touches != int64(len(want)):
-		return nil, errors.New(count + " items, a signature for each and for its CRL and its intermediate, and one touch for each signature")
+		return nil, errors.New(count + " items, a signature for each and for its CRL, its vouches and its intermediate, and one touch for each signature")
 	case stem != "" && !crl:
 		return nil, errors.New("a root that signs an intermediate signs its CRL too")
-	}
-	extraEnds, err := d.checkIntermediate(t)
-	if err != nil {
-		return nil, err
 	}
 	listEnds := r.Items[len(items)].Ends
 	for i, x := range append(items, item{files.RenewRootList, d.Root.X509, listEnds}) {
@@ -392,34 +433,35 @@ func (d *companyRenewalDoc) check() (*PlanOut, error) {
 			return nil, fmt.Errorf("renewal.items[%d] is not the item of a renewal of this root", i+1)
 		}
 	}
+	ends, err := companyRenewalEnds(t, end)
+	if err != nil {
+		return nil, errors.New("an end is outside the years 1 to 9999")
+	}
+	ends[kindRootList] = listEnds
+	if err := d.checkIntermediate(t, ends); err != nil {
+		return nil, err
+	}
 	for i, s := range d.Signatures {
-		key, subject, ends := d.Root.X509, d.Root.Label, timeText(end)
-		switch want[i].Kind {
-		case kindPrimarySelf:
+		key := d.Root.X509
+		if want[i].Purpose == port.PurposeOpenPGPPrimary {
 			key = d.Root.OpenPGP
-		case kindRootList:
-			subject, ends = companyListSubject, listEnds
-		case kindIntermediate:
-			subject, ends = stem, extraEnds[kindIntermediate]
-		case kindCRL:
-			ends = extraEnds[kindCRL]
 		}
-		if s.N != int64(i)+1 || s.Kind != want[i].Kind || s.Key != key || s.Subject != subject || s.NotBefore != timeText(t) || s.NotAfter != ends || !files.IsDigest(s.TBSSHA256) {
+		if s.N != int64(i)+1 || s.Kind != want[i].Kind || s.Key != key || s.Subject != companyRenewalSubject(want[i], r.VouchesFor, stem) ||
+			s.NotBefore != timeText(t) || s.NotAfter != ends[s.Kind] || !files.IsDigest(s.TBSSHA256) {
 			return nil, fmt.Errorf("signatures[%d] is not the signature of a renewal at its place", i+1)
 		}
 	}
+	extras := r.SetFiles()[len(companySetNames(r.CertificateOnly)):]
+	slices.Sort(extras)
 	var writes []string
-	for _, name := range companySetNames(r.CertificateOnly) {
+	for _, name := range append(companySetNames(r.CertificateOnly), extras...) {
 		writes = append(writes, set+name)
-	}
-	for _, l := range crls {
-		writes = append(writes, set+crlFileName(l))
 	}
 	if !slices.Equal(r.Writes, writes) {
 		if r.CertificateOnly {
 			return nil, errors.New("renewal.writes is not the three files of the next trust set of a certificate root, and the CRLs of its keys after them")
 		}
-		return nil, errors.New("renewal.writes is not the four files of the next trust set, and the CRLs of its keys after them")
+		return nil, errors.New("renewal.writes is not the four files of the next trust set, and the CRLs and the vouches of its keys after them, in the order of their names")
 	}
 	rootName := ""
 	for i, w := range d.Wanted {
@@ -461,8 +503,12 @@ func (p *PlanOut) companyRenewalWords() []string {
 		fmt.Sprintf("ceremony %s, made at %s, by ritueel %s (%s)", esc(p.Name), timeText(p.Time), esc(p.Program.Version), esc(p.Program.OSArch)),
 		fmt.Sprintf("%s with the key %s%s, on the root card %s, serial %s, row %d", does, esc(root.Label), test, esc(r.Card), esc(r.CardSerial), r.Row),
 	}
-	if !p.onlyRoot {
-		lines = append(lines, "the other root card is not needed: leave it where it is kept")
+	leave, copied := "the other root card is not needed: leave it where it is kept", "the other root is copied byte for byte from "
+	if p.roots > 2 || r.VouchesFor != "" {
+		leave, copied = "no other root card is needed: leave each where it is kept", "every other root is copied byte for byte from "
+	}
+	if p.roots != 1 {
+		lines = append(lines, leave)
 	}
 	if p.Plan.RootReason != "" {
 		lines = append(lines, "this card is not the card of the year; the reason, which is recorded: "+jsonset.Escape(p.Plan.RootReason))
@@ -476,6 +522,12 @@ func (p *PlanOut) companyRenewalWords() []string {
 	for i, item := range r.Items {
 		lines = append(lines, fmt.Sprintf("new end of %s: %s, now %s", what[i%len(what)], esc(item.Ends), esc(item.EndsBefore)))
 	}
+	for _, s := range p.CompanyRenewal {
+		if s.Kind == kindOpenPGPVouch {
+			lines = append(lines, fmt.Sprintf("vouches again for the added key %s, until %s: compare the fingerprints that apply shows with your paper before you say yes",
+				esc(r.VouchesFor), esc(s.NotAfter)))
+		}
+	}
 	lines = append(lines, p.crlWords()...)
 	also := ""
 	if in := p.Plan.Intermediate; in != nil {
@@ -484,8 +536,8 @@ func (p *PlanOut) companyRenewalWords() []string {
 		}
 	}
 	lines = append(lines, fmt.Sprintf("writes the trust set %s/%d-*/%s and no other file beside the ceremony folder; no key is made and nothing on a card changes", trustDir, *p.Plan.TrustSequence, also))
-	if !p.onlyRoot {
-		lines = append(lines, "the other root is copied byte for byte from "+esc(r.PreviousSet))
+	if p.roots != 1 {
+		lines = append(lines, copied+esc(r.PreviousSet))
 	}
 	lines = append(lines, fmt.Sprintf("signatures: %d, each with one touch, and the PIN of the card is asked once", len(p.CompanyRenewal)))
 	for _, s := range p.CompanyRenewal {

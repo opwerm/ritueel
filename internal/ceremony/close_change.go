@@ -131,9 +131,8 @@ func (f *closeFacts) renewsCompany() bool {
 	return f.plan.Renewal != nil && f.plan.Renewal.CertificateSerial != ""
 }
 
-// standingCompanySet is [standingSet] for the renewal of a company's root: the one folder is listed when it holds the four files of a trust set of a
-// company, or the three of a certificate root, the CRLs that the plan names and nothing else, and the journal shows every signature of the plan, which is
-// written before the set.
+// standingCompanySet is [standingSet] for the renewal of a company's root: the one folder is listed when it holds the files of the trust set that the
+// plan writes and nothing else, and the journal shows every signature of the plan, which is written before the set.
 func standingCompanySet(fsys fsx.FS, name string, f *closeFacts) (*closedSet, error) {
 	shown := jsonset.EscapeExact(name)
 	odd := func(what string) error {
@@ -147,16 +146,29 @@ func standingCompanySet(fsys fsx.FS, name string, f *closeFacts) (*closedSet, er
 	if err != nil {
 		return nil, fmt.Errorf("the folder %s cannot be listed, and nothing was written: %w", jsonset.EscapeExact(dir), err)
 	}
-	want, what := companySetNames(f.plan.Renewal.CertificateOnly), "the four files of a trust set of a company"
-	if f.plan.Renewal.CertificateOnly {
+	want, what := f.plan.Renewal.SetFiles(), "the four files of a trust set of a company"
+	switch {
+	case len(want) > len(companySetNames(f.plan.Renewal.CertificateOnly)):
+		what = "the files that the plan names"
+	case f.plan.Renewal.CertificateOnly:
 		what = "the three files of a trust set of a company"
-	}
-	for _, l := range crlLabelsOf(f.plan.Renewal.Writes, fmt.Sprintf("%s/%d-*/", trustDir, *f.plan.TrustSequence)) {
-		want, what = append(want, crlFileName(l)), "the files that the plan names"
 	}
 	slices.Sort(want)
 	var have []string
 	for _, e := range ents {
+		// the vouches are the only files of a set below a folder of it
+		if e.IsDir() {
+			sub, err := fsx.ReadDir(fsys, dir+"/"+e.Name())
+			if err != nil {
+				return nil, fmt.Errorf("the folder %s cannot be listed, and nothing was written: %w", jsonset.EscapeExact(dir+"/"+e.Name()), err)
+			}
+			for _, s := range sub {
+				have = append(have, e.Name()+"/"+s.Name())
+			}
+			if len(sub) > 0 {
+				continue
+			}
+		}
 		have = append(have, e.Name())
 	}
 	slices.Sort(have)

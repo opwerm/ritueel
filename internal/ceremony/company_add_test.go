@@ -13,6 +13,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"math/big"
 	"os"
@@ -24,6 +25,7 @@ import (
 	"testing"
 	"time"
 
+	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/history"
 	"ritueel.id/ritueel/internal/keystore/port"
 	"ritueel.id/ritueel/internal/rootlist"
@@ -398,7 +400,13 @@ func TestCompanyAddRefusals(t *testing.T) {
 		{"an old primary again", "given twice", func(_ *testing.T, k *caKit) {
 			k.in.Attested[CompanyKey{"C", port.PurposeOpenPGPPrimary}] = k.birth.in.Attested[CompanyKey{"B", port.PurposeOpenPGPPrimary}]
 		}},
-		{"a set before with a CRL", "four files", func(_ *testing.T, k *caKit) { k.in.Previous["crl-A.pem"] = []byte("x") }},
+		{"the X.509 key of an earlier list under another label", ReasonRootReturns + ": the new key", func(t *testing.T, k *caKit) {
+			*k = *caAfterRenewal(t)
+			first := &k.in.Earlier[0]
+			first.Keys = append(slices.Clone(first.Keys), history.RootKey{Label: "Z", Pin: digestHex(k.in.Attested[CompanyKey{"C", port.PurposeX509Root}]),
+				Fingerprint: strings.Repeat("a", 40)})
+		}},
+		{"a set before with a CRL that is none", "the CRL of A in the previous trust set cannot be read", func(_ *testing.T, k *caKit) { k.in.Previous["crl-A.pem"] = []byte("x") }},
 		{"a set before with a file too few", "four files", func(_ *testing.T, k *caKit) { delete(k.in.Previous, "ca-bundle.pem") }},
 		{"the set of a certificate root", "adds no root key to one", func(_ *testing.T, k *caKit) { delete(k.in.Previous, "keyring.gpg") }},
 		{"a lost history", "from this history", func(_ *testing.T, k *caKit) { k.in.Earlier = nil }},
@@ -413,6 +421,71 @@ func TestCompanyAddRefusals(t *testing.T) {
 			made, err := AddCompanyKey(context.Background(), k.in)
 			if err == nil || made != nil || !strings.Contains(err.Error(), c.want) || len(k.done) != 0 {
 				t.Fatalf("made %v, %d signatures, error %v, want %q", made != nil, len(k.done), err, c.want)
+			}
+		})
+	}
+}
+
+// The window names the cards of the keys that sign, and then the new one.
+func TestTheWindowNamesTheCardsOfAnAddedRootKey(t *testing.T) {
+	got := windowCards(&PlanOut{Plan: &files.Plan{CompanyAdd: &files.CompanyAddPlan{
+		Signers: []files.CompanyAddSigner{{Card: "root-a", CardSerial: "101"}, {Card: "root-b", CardSerial: "202"}},
+		Key:     files.CompanyKeyPlan{Card: "root-c", Serial: "303"}}}})
+	if want := []WindowCard{{"root-a", "101"}, {"root-b", "202"}, {"root-c", "303"}}; !slices.Equal(got, want) {
+		t.Errorf("the cards %+v", got)
+	}
+}
+
+// caOnce is a signer that ends when another key is asked for, as a card does that is taken out for the next one.
+type caOnce struct {
+	crypto.Signer
+	key CompanyKey
+	now *CompanyKey
+}
+
+func (s caOnce) Sign(r io.Reader, digest []byte, opts crypto.SignerOpts) ([]byte, error) {
+	if *s.now != s.key {
+		return nil, errors.New("test: this card is no longer in")
+	}
+	return s.Signer.Sign(r, digest, opts)
+}
+
+// Only one card is in at a time. A key that signs again after another one is asked for again.
+func TestCompanyAddWithOneCardAtATime(t *testing.T) {
+	for _, voucher := range []string{"A", "B"} {
+		k := caNew(t, voucher, true, true)
+		var now CompanyKey
+		k.in.Signer = func(_ context.Context, key CompanyKey) (crypto.Signer, error) {
+			now = key
+			return caOnce{Signer: k.keys[key], key: key, now: &now}, nil
+		}
+		if _, err := AddCompanyKey(context.Background(), k.in); err != nil {
+			t.Errorf("by %s: %v", voucher, err)
+		}
+	}
+}
+
+// CheckCompanyAdd is asked before a plan is made: it takes what stands before a key of the new label is made, and refuses
+// what no such key can change.
+func TestCheckCompanyAddJudgesTheOldKeysAlone(t *testing.T) {
+	for _, c := range []struct {
+		name, want string
+		change     func(k *caKit)
+	}{
+		{"what stands", "", func(*caKit) {}},
+		{"a label that a key has", "has already had", func(k *caKit) { k.in.Label = "B" }},
+		{"no key that vouches", "no key of the label", func(k *caKit) { k.in.Voucher = "D" }},
+		{"another name", "changes no subject", func(k *caKit) { k.in.Name = "Other Co" }},
+		{"a list that has ended", "has ended", func(k *caKit) { k.in.Time = k.in.Time.AddDate(1, 1, 0) }},
+		{"a number that is not above", "not above", func(k *caKit) { k.in.Sequence = 1 }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			k := caNew(t, "A", true, false)
+			k.in.Attested, k.in.Signer = nil, nil
+			c.change(k)
+			err := CheckCompanyAdd(k.in)
+			if (c.want == "") != (err == nil) || err != nil && !strings.Contains(err.Error(), c.want) {
+				t.Errorf("%v, want %q", err, c.want)
 			}
 		})
 	}
@@ -447,6 +520,16 @@ func TestCompanyAddAFaultAtEachSignatureGivesNothingOut(t *testing.T) {
 
 // After a renewal the primary of the key that vouches has two self-signatures, and its certificate is a new one.
 func TestCompanyAddAfterARenewalOfTheKeyThatVouches(t *testing.T) {
+	k := caAfterRenewal(t)
+	made := k.make(t)
+	if v := caHost(t, k, cmFile(t, made.Files, "root-list.json"), cmFile(t, made.Files, "root-list.jws")); !v.Accepted {
+		t.Fatal(v)
+	}
+}
+
+// caAfterRenewal is the kit of an adding on the second list, which a renewal of A made.
+func caAfterRenewal(t *testing.T) *caKit {
+	t.Helper()
 	r := crNew(t, "A", true)
 	renewed := r.make(t)
 	k := caNew(t, "A", true, false)
@@ -457,8 +540,5 @@ func TestCompanyAddAfterARenewalOfTheKeyThatVouches(t *testing.T) {
 	k.in.Previous = caSet(t, renewed)
 	k.in.Earlier = append(slices.Clone(r.in.Earlier), crHistory(t, renewed.SetDir[len("trust/"):], list))
 	k.in.Sequence, k.in.Time = 3, r.in.Time.AddDate(0, 2, 0)
-	made := k.make(t)
-	if v := caHost(t, k, cmFile(t, made.Files, "root-list.json"), cmFile(t, made.Files, "root-list.jws")); !v.Accepted {
-		t.Fatal(v)
-	}
+	return k
 }

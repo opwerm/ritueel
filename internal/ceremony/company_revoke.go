@@ -316,7 +316,7 @@ func judgeCompanyRevoke(ctx context.Context, in CompanyRevokeIn, at time.Time) (
 		}
 		d, err := DraftCompanyRevocation(CompanyRevocationIn{
 			Name: newest.name, Address: newest.address, Test: newest.test, CertificateOnly: newest.certificateOnly, Time: at, Sequence: p.sequence, LastRecordSHA256: p.last,
-			PreviousList: newest.list, PreviousCABundle: newest.caBundle, PreviousKeyring: newest.keyring, PreviousCRLs: newest.crls,
+			PreviousList: newest.list, PreviousCABundle: newest.caBundle, PreviousKeyring: newest.keyring, PreviousCRLs: newest.extras.crls,
 			Entries: map[string][]pki.CRLEntry{p.signer.Label: entries},
 			Earlier: newest.earlier, DeadNumbers: newest.dead, Label: p.key.Label, Signer: p.signer.Label, Removal: in.Removal})
 		if err != nil {

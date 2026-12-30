@@ -246,24 +246,36 @@ func (n *Needs) mainKeys(b *files.MainKeyBirthPlan) {
 }
 
 func (n *Needs) company(b *files.CompanyBirthPlan) {
-	n.EndNotices = true
 	recovery := false
 	for _, k := range b.Keys {
-		n.signer(k.Card, k.Serial)
-		var secrets Secret
-		if k.Sealed != nil {
-			secrets = Secret{Kind: SealedPassphrase, Card: k.Card, Serial: k.Serial, Path: k.Sealed.Path}
-		} else {
-			secrets = Secret{Kind: HandOverPassphrase, Card: k.Card, Serial: k.Serial}
-			if k.Answer != nil {
-				secrets.Path = k.Answer.Path
-			}
-		}
-		n.ask(secrets, Secret{Kind: SealedPassphrase, Card: k.Card, Serial: k.Serial, New: true})
+		n.companyKey(k)
 		recovery = recovery || k.Slots.BackupRecovery != ""
 	}
 	if recovery {
 		n.RecoveryFile = b.TakesSoftwarePair()
 		n.ask(Secret{Kind: RecoveryPassphrase, New: !n.RecoveryFile})
 	}
+}
+
+// companyKey adds the card on which a root key of a company is born, and what opens and closes the secrets of that card.
+func (n *Needs) companyKey(k files.CompanyKeyPlan) {
+	n.EndNotices = true
+	n.signer(k.Card, k.Serial)
+	secrets := Secret{Kind: HandOverPassphrase, Card: k.Card, Serial: k.Serial}
+	switch {
+	case k.Sealed != nil:
+		secrets = Secret{Kind: SealedPassphrase, Card: k.Card, Serial: k.Serial, Path: k.Sealed.Path}
+	case k.Answer != nil:
+		secrets.Path = k.Answer.Path
+	}
+	n.ask(secrets, Secret{Kind: SealedPassphrase, Card: k.Card, Serial: k.Serial, New: true})
+}
+
+// companyAdd are the needs of the adding of a root key to a company's root: the cards of the keys that sign the new root
+// list, in the order of their labels, and then the new card. The pair in software of the company is neither made nor read.
+func (n *Needs) companyAdd(a *files.CompanyAddPlan) {
+	for _, s := range a.Signers {
+		n.signer(s.Card, s.CardSerial)
+	}
+	n.companyKey(a.Key)
 }
