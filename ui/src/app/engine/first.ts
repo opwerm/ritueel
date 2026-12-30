@@ -38,6 +38,8 @@ export type FirstStep = StepBase &
     | { kind: 'end-places'; isNew?: boolean }
     /** `second`: the first copy is written already (end-places), and this step saves the second one. */
     | { kind: 'files'; isNew?: boolean; second?: boolean }
+    /** The last part of making a GPG key: how this computer uses the day-to-day card. The person can leave it for later. */
+    | { kind: 'use-card'; card: string }
   );
 
 export type FirstAct =
@@ -50,10 +52,18 @@ export type FirstAct =
   | { do: 'places-chosen' }
   | { do: 'save-files' }
   | { do: 'card-placed'; card: string }
-  | { do: 'save-calendar' };
+  | { do: 'save-calendar' }
+  /** ritueel saves the public key and the commands for GnuPG as files. It changes nothing on the computer. */
+  | { do: 'use-save'; card: string }
+  /** The person says that this computer uses the card. In the step it goes on, and nothing is left to do about it. */
+  | { do: 'card-used'; card: string }
+  /** The step goes on, and it stays in "Left to do". */
+  | { do: 'card-use-later'; card: string };
 
 export type FirstLeft =
   /** A root card that is not in its place. `apartFrom` is the other card of the pair. A signature names neither. */
   | { kind: 'card-place'; card?: string; apartFrom?: string }
   /** The calendar file is not saved. `failed` after the program could not save it. */
-  | { kind: 'calendar'; day: string; failed?: boolean };
+  | { kind: 'calendar'; day: string; failed?: boolean }
+  /** The person did not say yet that this computer uses the day-to-day card. */
+  | { kind: 'use-card'; card: string };

@@ -87,7 +87,11 @@
         "Your keys to sign, to log in and to open mail"
       ],
       "state": "Up to date.",
-      "good": true
+      "good": true,
+      "use": {
+        "address": "quokka@example.org",
+        "file": "quokka-tester-public-key.asc"
+      }
     }
   ],
   "left": [],
@@ -247,6 +251,13 @@
           "day-a"
         ],
         "oldSigns": true
+      },
+      {
+        "kind": "use-card",
+        "part": 3,
+        "title": "Use day-a on this computer",
+        "needs": "your computer",
+        "card": "day-a"
       },
       {
         "kind": "root-away",

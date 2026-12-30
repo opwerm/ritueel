@@ -83,8 +83,10 @@ function preview(world: World, want: Want): Preview {
   const ready = plan.ready.filter((line) => !spare || !roots.some((name) => line === `an empty card for ${name}`));
   if (spare) ready.unshift(`${roots.join(' and ')}, with their PINs`);
   if (twoClouds && own) ready.push('the sign-in to the cloud account of your releases');
+  const fresh = (soft || spare ? 0 : 2) + (key.place === 'cards' ? 1 : 0);
   return {
     have: haveOf(plan, made),
+    cards: { now: fresh, advised: fresh ? fresh + 2 : undefined },
     also: 'Your main key always needs you. If a signing key is stolen, your main key ends it and signs for a new one.',
     risk:
       want.place === 'file' ? FILE_RISK : twoClouds && !own ? 'ritueel recommends two accounts: who administers one account can change the permissions of both keys.' : undefined,

@@ -77,7 +77,13 @@ const pick = async (name, value) => {
   await click(`input[name=${name}][value=${value}]`);
   await sleep(80);
 };
+/** The question about an old key has no answer set. A page that asks it gets one. */
+async function sayOld() {
+  await evalJs(`document.querySelector('input[name=old][value=yes]')?.click()`);
+  await sleep(100);
+}
 async function plan(name) {
+  await sayOld();
   await press('This is what I want');
   await see('This is what we will do.');
   await sleep(80);
@@ -119,6 +125,9 @@ async function toEnd(use, away) {
     await see(use);
     await press('Continue');
   }
+  // A GPG key with a day-to-day card: "Use it on this computer" comes before the cards are put away.
+  await sleep(300);
+  if ((await heading()) === 'Use day-a on this computer.') await press('Done');
   await see(away);
   await press('Finish');
   await sleep(300);

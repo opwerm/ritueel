@@ -190,11 +190,13 @@ try {
   await click('main input[type=checkbox]');
   await shot('14-away');
   await press('Finish');
-  await see('Two things are left.');
+  await see('Three things are left.');
   await has('It must be another place than root-a.', 'the card that is not put away is left to do');
+  await has('Install the root certificate on your machines', 'the machines are left to do');
   await shot('15-left');
   await press('It is there now');
   await press('Save a calendar file');
+  await press('It is done');
   await see('Your root is made.');
   await has('Saved: ritueel-dates.ics', 'the first page says which file was saved');
   await has('Next: sign an intermediate.', 'the first page offers the next step');
@@ -266,7 +268,7 @@ try {
   await press('Save the file');
   await see('Put the root cards away.');
   await press('Finish');
-  await see('Three things are left.');
+  await see('Four things are left.');
   await has('The same cards as for your certificate root.', 'the GPG key says that it shares its cards');
   await has('The same cards as for your GPG key.', 'the root says that it shares its cards');
   await jump('root-both');
@@ -307,8 +309,9 @@ try {
   await click('main input[type=checkbox]');
   await shot('38-away-cloud');
   await press('Finish');
-  await see('One thing is left.');
+  await see('Two things are left.');
   await press('Save a calendar file');
+  await press('It is done');
   await see('Your root is made.');
   await shot('39-home-cloud');
   await click('main a[href^="#/key/"]');
@@ -337,8 +340,9 @@ try {
   await press('Save the file');
   await see('Put the USB sticks away.');
   await press('Finish');
-  await see('One thing is left.');
+  await see('Two things are left.');
   await press('Save a calendar file');
+  await press('It is done');
   await see('Your root is made.');
   await shot('54-home-file');
 
@@ -379,6 +383,9 @@ try {
   await shot('64-lost-away');
   for (const nth of [1, 2]) await click(`main li:nth-child(${nth}) input[type=checkbox]`);
   await press('Finish');
+  await see('One thing is left.');
+  await has('Install the root certificate on your machines', 'the machines need the new file');
+  await press('It is done');
   await see('Your root is in order.');
   await has('root-c', 'the new card stands beside the one that stayed');
   await shot('65-lost-home');

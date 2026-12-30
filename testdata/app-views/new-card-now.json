@@ -81,6 +81,10 @@
       "apartFrom": "root-a"
     },
     {
+      "kind": "use-card",
+      "card": "day-a"
+    },
+    {
       "kind": "calendar",
       "day": "30 Sep 2027"
     }

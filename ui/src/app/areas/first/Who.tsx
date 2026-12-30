@@ -22,7 +22,7 @@ export function Who() {
   return (
     <>
       <H1>Whose keys are these?</H1>
-      <Lead>The name and the address are written into the keys. People see them.</Lead>
+      <Lead>The name and the address are written into the keys. People see them. Use the address that GitHub knows.</Lead>
       <form
         noValidate
         onSubmit={(e) => {

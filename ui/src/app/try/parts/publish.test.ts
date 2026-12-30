@@ -43,9 +43,8 @@ describe('the step of the first plan', () => {
     expect(facts(me).ask).toEqual({ kind: 'send', id: MAIN, which: 'first', names: ['root-a', 'root-b', 'day-a'], servers: ['keys.openpgp.org', 'keyserver.ubuntu.com'] });
   });
 
-  it('sends nothing without the yes, and does not go on while a server has a tick', () => {
+  it('sends nothing without the yes', () => {
     expect(send(me, {})).toEqual([{ field: 'yes', why: 'empty' }]);
-    void me.engine.act({ do: 'publish-next' });
     expect(me.title()).toBe('Publish your new keys');
     expect(states(me)).toEqual({ 'keys.openpgp.org': 'none', 'keyserver.ubuntu.com': 'none' });
     expect(facts(me).sent).toBeUndefined();
@@ -60,7 +59,7 @@ describe('the step of the first plan', () => {
     expect(states(me)).toEqual({ 'keys.openpgp.org': 'mail', 'keyserver.ubuntu.com': 'none' });
     expect(facts(me).sent).toEqual({ to: ['keys.openpgp.org'], refused: [] });
     void me.engine.act({ do: 'publish-next' });
-    expect(me.title()).toBe('Put the root cards away');
+    expect(me.title()).toBe('Use day-a on this computer');
   });
 
   it('does not take a yes that was given to another list of servers', () => {
@@ -76,6 +75,7 @@ describe('the step of the first plan', () => {
     for (const { name } of facts(me).servers) void me.engine.act({ do: 'publish-tick', id: MAIN, server: name, on: false });
     expect(facts(me).ask).toBeUndefined();
     void me.engine.act({ do: 'publish-next' });
+    void me.engine.act({ do: 'card-used', card: 'day-a' });
     void me.engine.act({ do: 'root-away', there: ['root-a', 'root-b'] });
     expect(me.engine.view().goal).toBeUndefined();
     expect(publishLines(me)).toMatchObject([{ key: MAIN, why: 'nowhere' }]);
@@ -86,6 +86,15 @@ describe('the step of the first plan', () => {
     expect(facts(me).ask?.which).toBe('all');
     expect(send(me)).toEqual([]);
     expect(me.engine.view().owners[0]?.groups[0]?.state).not.toContain('Not published yet.');
+  });
+
+  it('goes on without sending also while a server has a tick: nothing is sent, and "Left to do" says so', () => {
+    expect(facts(me).ask).toBeDefined();
+    void me.engine.act({ do: 'publish-next' });
+    expect(me.title()).toBe('Use day-a on this computer');
+    void me.engine.act({ do: 'card-used', card: 'day-a' });
+    void me.engine.act({ do: 'root-away', there: ['root-a', 'root-b'] });
+    expect(publishLines(me)).toMatchObject([{ key: MAIN, why: 'nowhere' }]);
   });
 
   it('is asked again after a stop, and the yes that was given is not remembered', () => {
@@ -138,7 +147,7 @@ describe('the server list', () => {
     expect(facts(me).servers).toEqual([]);
     expect(facts(me).ask).toBeUndefined();
     void me.engine.act({ do: 'publish-next' });
-    expect(me.title()).toBe('Put the root cards away');
+    expect(me.title()).toBe('Use day-a on this computer');
   });
 
   it('reads a name from what a person pastes', () => {

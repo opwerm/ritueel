@@ -78,5 +78,9 @@
       "place": "cards"
     },
     "canStart": true
+  },
+  "cards": {
+    "now": 4,
+    "advised": 6
   }
 }

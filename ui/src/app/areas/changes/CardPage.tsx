@@ -55,6 +55,7 @@ export function CardSheet({ card, facts, waiting }: { card: Card; facts: CardFac
   const many = owners.length > 1;
 
   const doings: Doing[] = [];
+  if (card.use) doings.push({ to: to.area('use', name), title: 'Use it on this computer', text: 'Give GnuPG your public key, and set up git and SSH with the guides.' });
   if (facts?.lost) {
     const { keys: n, cards } = facts.lost;
     doings.push({

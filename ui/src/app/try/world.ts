@@ -109,6 +109,10 @@ export interface World {
   gpg?: { main: string[]; days: string[]; place?: Place; sign?: SignKey[] };
   /** The dates of the renewals are in the calendar. */
   calendar: boolean;
+  /** The day-to-day card that the person left for later: how this computer uses it. */
+  toUse?: string;
+  /** The day-to-day card whose public key and commands were saved as files. */
+  useSaved?: string;
   /** What was done last, until the next goal starts. */
   just?: View['just'];
   goal?: MadeGoal;

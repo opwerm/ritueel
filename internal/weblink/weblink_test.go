@@ -32,6 +32,7 @@ func TestALinkHasItsAddress(t *testing.T) {
 	for want, l := range map[string]Link{
 		"https://ritueel.id/guides/openpgp-sign-releases/": {Page: "guide", Slug: "openpgp-sign-releases"},
 		"https://ritueel.id/guides/openpgp-sign-git/":      {Page: "guide", Slug: "openpgp-sign-git", Place: "cards"},
+		"https://ritueel.id/learn/chain-private-pki/":      {Page: "learn", Slug: "chain-private-pki"},
 		"https://ritueel.id/help#touch-late":               {Page: "help", Code: "touch-late"},
 		"https://github.com/settings/keys":                 {Page: "github", Kind: "keys"},
 		"https://github.com/settings/gpg/new":              {Page: "github", Kind: "gpg"},
@@ -51,6 +52,7 @@ func TestANameThatIsOnNoListHasNoAddress(t *testing.T) {
 		{Page: "guide", Slug: "openpgp-sign-git", Place: "1234"},
 		{Page: "guide", Slug: "openpgp-sign-git", Code: "touch-late"},
 		{Page: "guide", Slug: "main-keys-on-cards"}, // A file of the repository, without a page.
+		{Page: "learn"}, {Page: "learn", Slug: "openpgp-sign-git"}, {Page: "learn", Slug: "chain-private-pki", Code: "x"},
 		{Page: "help", Code: "1234"}, {Page: "help", Code: "touch-late", Slug: "x"},
 		{Page: "github", Kind: "settings/keys"}, {Page: "github", Kind: "keys", Place: "cards"},
 	} {

@@ -26,7 +26,8 @@ function walk(): (string | undefined)[] {
   }
   return titles;
 }
-const rootOf = (view: View) => view.owners.flatMap((o) => o.groups).find((g) => g.way === 'root');
+const INSTALL = { kind: 'install-root', root: ROOT_NAME } as const;
+const rootOf = (view: View) =>view.owners.flatMap((o) => o.groups).find((g) => g.way === 'root');
 /** What the sheet of the root shows. */
 const factsOf = (view: View) => view.changes?.keys.find((k) => k.id === 'me/root-main');
 /** A person who has a GPG key on root-a and root-b, with ritueel open. */
@@ -56,7 +57,7 @@ describe('a certificate root', () => {
     // The root is the only thing the person has, so it gives the owner its name.
     expect(view.owners.map((o) => o.name)).toEqual([ROOT_NAME]);
     expect(view.just).toEqual({ made: 'root' });
-    expect(view.left).toEqual([{ kind: 'calendar', day: '29 Nov 2027' }]);
+    expect(view.left).toEqual([{ kind: 'calendar', day: '29 Nov 2027' }, INSTALL]);
     expect(view.cards.filter((c) => c.name).map((c) => [c.name, c.plugged, c.holds])).toEqual([
       ['root-a', false, ['A root key of your certificate root.']],
       ['root-b', false, ['A root key of your certificate root.']],
@@ -78,7 +79,7 @@ describe('a certificate root', () => {
     expect(root?.tiles[0]?.text).toContain('The same cards as for your GPG key.');
     expect(view.cards.find((c) => c.name === 'root-a')?.holds).toEqual(['Your published main key.', 'A root key of your certificate root.']);
     // The renewal of the root is a new day for the calendar, and it is asked once.
-    expect(view.left).toEqual([{ kind: 'calendar', day: '29 Nov 2027' }]);
+    expect(view.left).toEqual([{ kind: 'calendar', day: '29 Nov 2027' }, INSTALL]);
   });
 
   it('can take two new cards beside the cards of the GPG key', () => {
@@ -101,10 +102,10 @@ describe('a certificate root', () => {
     expect(rootOf(view)).toMatchObject({ tiles: [{ title: 'Root key', things: [{ name: `${place}-a`, kind: place }] }] });
     expect(factsOf(view)).toMatchObject({ place, names: [`${place}-a`] });
     expect(view.cards.filter((c) => c.name)).toEqual([]);
-    expect(view.left.map((l) => l.kind)).toEqual(['calendar']);
+    expect(view.left.map((l) => l.kind)).toEqual(['calendar', 'install-root']);
     // The first area takes the click of the calendar line, also when there is no GPG key.
     void me.engine.act({ do: 'save-calendar' });
-    expect(me.engine.view().left).toEqual([]);
+    expect(me.engine.view().left).toEqual([INSTALL]);
     expect(me.engine.view().just).toEqual({ made: 'root', calendar: true });
   });
 
@@ -213,7 +214,9 @@ describe('the steps of a root', () => {
   it('the certificate is saved where the person says, and once', () => {
     start({ place: 'file' });
     goToRoot(me, 'Take your root certificate', wait);
-    expect(me.goal().now.root?.certificate).toEqual({ root: ROOT_NAME, until: '29 Dec 2029', savedIn: 'Folder Documents/keys' });
+    expect(me.goal().now.root?.certificate).toMatchObject({ root: ROOT_NAME, until: '29 Dec 2029', savedIn: 'Folder Documents/keys' });
+    // One key in a file: one fingerprint, and no name before it.
+    expect(me.goal().now.root?.certificate?.prints.map((p) => p.name)).toEqual(['']);
     void me.engine.act({ do: 'root-certificate-place' });
     void me.engine.act({ do: 'choose-use', place: '/media/person/SAFE-1', names: [] });
     expect(me.goal().now.root?.certificate?.savedIn).toBe('USB stick SAFE-1');
@@ -232,10 +235,10 @@ describe('the steps of a root', () => {
     goToRoot(me, 'Put the root cards away', wait);
     void me.engine.act({ do: 'root-away', there: ['root-a', 'day-a'] });
     const { left } = me.engine.view();
-    expect(left).toEqual([{ kind: 'card-place', card: 'root-b', apartFrom: 'root-a' }, { kind: 'calendar', day: '29 Nov 2027' }]);
+    expect(left).toEqual([{ kind: 'card-place', card: 'root-b', apartFrom: 'root-a' }, { kind: 'calendar', day: '29 Nov 2027' }, INSTALL]);
     expect(factsOf(me.engine.view())?.out).toEqual(['root-b']);
     void me.engine.act({ do: 'card-placed', card: 'root-b' });
-    expect(me.engine.view().left.map((l) => l.kind)).toEqual(['calendar']);
+    expect(me.engine.view().left.map((l) => l.kind)).toEqual(['calendar', 'install-root']);
   });
 
   it('an act of another step changes nothing', () => {

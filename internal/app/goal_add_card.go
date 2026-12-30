@@ -49,6 +49,8 @@ func (addCardGoal) Resume(p Plan) (Job, error) {
 // addCardJob is the goal with its answers. name is the name of the new card, chosen when the goal starts.
 type addCardJob struct {
 	key, name string
+	// use is the answer of the step "Use it on this computer", "" while there is none.
+	use string
 }
 
 func (j *addCardJob) find(s sight) (*Facts, error) {
@@ -123,7 +125,21 @@ func (j *addCardJob) Outline(f *Facts) Outline {
 		out.Parts, back = []string{"New card", "Publish", "Put away"}, 2
 		out.Steps = append(out.Steps, publishWork(PublishStep{Base: publishBase(1, "Publish the keys of "+name), Which: "new-day", Main: signer, Names: []string{name}}))
 	}
-	out.Steps = append(out.Steps, cardBack(signer, f.Standby, back))
+	last := cardBack(signer, f.Standby, back)
+	if f.Window {
+		out.Steps = append(out.Steps, useCard(name, back-1, &j.use))
+		do := last.Do
+		last.Do = func(ctx context.Context, l *Leader) error {
+			if err := do(ctx, l); err != nil {
+				return err
+			}
+			if j.use == actCardUseLater {
+				l.left = append(l.left, Left{Kind: leftUseCard, Card: name})
+			}
+			return nil
+		}
+	}
+	out.Steps = append(out.Steps, last)
 	return out
 }
 

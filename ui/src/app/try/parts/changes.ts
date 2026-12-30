@@ -152,6 +152,11 @@ export const changes: TryPart = {
       m.world.areas.changes.told[name] = told ? now(m.world) : '';
       m.changed();
     },
+    'login-off': (m, { card }) => {
+      const state = m.world.areas.changes;
+      state.oldLogins = state.oldLogins.filter((name) => name !== card);
+      m.changed();
+    },
     // No folder is opened: the person chooses a made-up one.
     'open-folder': (m) => {
       m.choose({

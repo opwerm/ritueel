@@ -82,6 +82,8 @@ type Facts struct {
 	Book Book
 	// Publishes is true when this program has a Publish page: it has the network and a window.
 	Publishes bool
+	// Window is true when a window shows the goals, and false for a terminal.
+	Window bool
 	// Started is true when the bundle folder is there. Without it everything below is empty.
 	Started bool
 	// Open is the folder of a ceremony that was stopped and not closed yet, "" when there is none.
@@ -114,6 +116,8 @@ type Facts struct {
 	// Dir is the bundle folder, and Prints are the fingerprints of the main keys by the names of their cards.
 	Dir    string
 	Prints map[string]string
+	// certificate is the public certificate of the published key.
+	certificate []byte
 
 	// what a plan of a goal is judged with
 	now           func() time.Time
@@ -332,7 +336,7 @@ func (f *Facts) keys(st *personalstate.State) {
 		f.Prints[name] = k.Fingerprint
 		switch k.Role {
 		case personalstate.RolePublished:
-			f.Published = name
+			f.Published, f.certificate = name, k.Certificate
 			for _, s := range k.Subkeys {
 				if !s.Revoked && s.HasEnd && (f.DayEnd.IsZero() || s.End.Before(f.DayEnd)) {
 					f.DayEnd = s.End

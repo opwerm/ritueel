@@ -408,6 +408,18 @@ func (w *walker) end(v app.View) Done {
 			w.c.say("Left to do: you have no day-to-day card. ritueel keys add makes one.")
 			continue
 		}
+		if l.Kind == "install-root" {
+			which := "the root certificate"
+			if l.Renewed {
+				which = "the new root certificate"
+			}
+			w.c.say("Left to do: install %s on your machines: “%s”.", which, l.Root)
+			continue
+		}
+		if l.Kind == "calendar" {
+			w.c.say("Left to do: save your dates. ritueel files calendar writes them.")
+			continue
+		}
 		if l.Card == "" {
 			w.c.say("Left to do: put the root card back in its place.")
 			continue

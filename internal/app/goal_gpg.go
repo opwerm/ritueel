@@ -56,6 +56,8 @@ type gpgJob struct {
 	old         bool
 	count       int
 	roots, days []string
+	// use is the answer of the step "Use it on this computer", "" while there is none.
+	use string
 }
 
 func (j *gpgJob) names(f *Facts) (roots, days []string) {
@@ -77,6 +79,8 @@ func (j *gpgJob) Preview(f *Facts) (any, error) {
 		Also: "Your old GPG key signs for the new keys, and stays valid until you end it. Every year you renew the new keys, in about 10 minutes.",
 		Plan: PlanView{Minutes: 25 + 5*j.count, Ready: readyText(plan.Ready), Who: plan.Who, CanStart: true,
 			Guide: &Link{Page: "guide", Slug: gpgGuide, Place: placeCards}},
+		// two root cards and the day-to-day cards, and two spares for a rehearsal and for a lost card
+		Cards: &CardCount{Now: 2 + j.count, Advised: 4 + j.count},
 	}
 	if !f.Publishes {
 		p.NotBuilt = []string{"ritueel does not publish your keys in this window yet. You do that yourself at the end."}
@@ -216,13 +220,16 @@ func (j *gpgJob) Outline(f *Facts) Outline {
 			return l.Ceremony(ctx, Ceremony{Kind: next.EncryptionLoad, Card: name, Phase: PhaseWork, Step: load})
 		}})
 	}
-	away := 3
+	away, use := 3, 2
 	if f.Publishes {
-		away = 4
+		away, use = 4, 3
 		out.Parts = slices.Insert(out.Parts, len(out.Parts)-1, "Publish")
 		publish := PublishStep{Base: Base{Kind: "publish", Part: 3, Title: "Publish your new keys", Needs: "your yes. This cannot be taken back"},
 			Which: "first", Main: j.roots[0], Names: append(slices.Clone(j.roots), j.days...), OldSigns: j.old}
 		add(Work{View: &publish, Do: func(ctx context.Context, l *Leader) error { return l.Publish(ctx, publish) }})
+	}
+	if f.Window {
+		add(useCard(j.days[0], use, &j.use))
 	}
 	add(Work{View: &AwayStep{Base: Base{Kind: "root-away", Part: away, Title: "Put the root cards away", Needs: "two different places"}, Cards: j.roots}, Do: j.putAway})
 	return out
@@ -309,6 +316,9 @@ func (j *gpgJob) putAway(ctx context.Context, l *Leader) error {
 		if !slices.Contains(a.there, name) {
 			l.left = append(l.left, Left{Kind: leftCardPlace, Card: name, ApartFrom: j.roots[1-i]})
 		}
+	}
+	if j.use == actCardUseLater {
+		l.left = append(l.left, Left{Kind: leftUseCard, Card: j.days[0]})
 	}
 	return nil
 }

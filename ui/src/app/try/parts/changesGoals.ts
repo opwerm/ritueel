@@ -190,6 +190,8 @@ function endCard(world: World, name: string, why: 'lost' | 'main-key'): void {
   world.areas.changes.gone[name] = { why, day: now(world) };
   const card = world.cards.find((c) => c.name === name);
   if (card && why === 'lost') Object.assign(card, { lost: true, plugged: false });
+  const { oldLogins } = world.areas.changes;
+  if (card?.role === 'day' && why === 'lost' && !oldLogins.includes(name)) oldLogins.push(name);
 }
 
 function lostDayCard(world: World, key: MadeKey, name: string): Draft {

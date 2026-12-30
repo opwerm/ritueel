@@ -29,16 +29,16 @@ export function Choices({ want, change }: { want: Want; change: (want: Want) => 
         ]}
         onPick={(days) => change({ ...want, days: Number(days) })}
       />
-      <Radios
+      <Radios<'yes' | 'no' | ''>
         inline
         name="old"
-        legend="Old GPG key"
-        value={want.old ? 'yes' : 'no'}
+        legend="Do you have a GPG key already?"
+        value={!want.oldSaid ? '' : want.old ? 'yes' : 'no'}
         options={[
           { value: 'yes', label: 'I have one' },
           { value: 'no', label: 'I have none' },
         ]}
-        onPick={(old) => change({ ...want, old: old === 'yes' })}
+        onPick={(old) => change({ ...want, old: old === 'yes', oldSaid: true })}
       />
       <Check checked={want.cloudSign} onChange={(cloudSign) => change({ ...want, cloudSign })} more="It signs only. Login and mail stay on your card.">
         Also a signing key in the cloud

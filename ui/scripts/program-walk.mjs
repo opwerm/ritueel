@@ -113,12 +113,14 @@ try {
   await click('input[name=days][value="2"]');
   await says('day-b');
   await click('input[name=days][value="1"]');
+  await click('input[name=old][value=yes]');
+  await sleep(150);
   await press('This is what I want');
   await see('This is what we will do.');
   await says('Have ready:');
   await send('Page.reload');
   await see('This is what we will do.');
-  expect((await evalJs('location.hash')) === '#/make/gpg/plan?place=cards&days=1&old=true&cloudSign=false', 'the choices stay in the address');
+  expect((await evalJs('location.hash')) === '#/make/gpg/plan?place=cards&days=1&old=true&oldSaid=true&cloudSign=false', 'the choices stay in the address');
   await shot('03-plan');
 
   // Two presses of one button are one wish.
@@ -214,6 +216,9 @@ try {
   await question('send',{ yes: 'on' });
   await see('Your keys are published.');
   await press('Go on');
+  await see('Use day-a on this computer.');
+  await shot('13b-use');
+  await press('Done');
   await see('Put the root cards away.');
   await press('Finish');
   await see('Five things are left.');

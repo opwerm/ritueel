@@ -122,7 +122,7 @@ describe('every link leads to a page', () => {
   });
 
   it('meets every kind of page, and says of those that come later that they come later', () => {
-    expect([...met].sort()).toEqual(['add', 'card', 'cards', 'end-plan', 'files', 'goal', 'key', 'keys', 'make', 'open', 'practise', 'publish', 'sign', 'signing-key', 'wrong-card']);
+    expect([...met].sort()).toEqual(['add', 'card', 'cards', 'end-plan', 'files', 'goal', 'key', 'keys', 'make', 'open', 'practise', 'publish', 'sign', 'signing-key', 'use', 'wrong-card']);
     expect([...later].sort()).toEqual(['add software', 'signing-key']);
   });
 

@@ -76,6 +76,9 @@ export function doStep(me: Person, wait: (milliseconds: number) => void): boolea
       void engine.act({ do: 'publish-next' });
       return true;
     }
+    case 'use-card':
+      void engine.act({ do: 'card-used', card: step.card });
+      return true;
     case 'root-away':
       void engine.act({ do: 'root-away', there: step.cards });
       return true;

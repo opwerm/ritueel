@@ -249,9 +249,9 @@ export const publish: TryPart = {
       change(m, id, (world) => {
         world.areas.publish.github[ownerId(id)] = { name: '', unused: !used };
       }),
+    // Also without a send: "Left to do" then says what nobody finds.
     'publish-next': (m) => {
-      const step = stepOf(m.world);
-      if (step && (m.world.goal?.now.phase === 'done' || !askOf(m.world, step.id, serversOf(m.world, step.id)))) m.next();
+      if (stepOf(m.world)) m.next();
     },
   },
   answers: {

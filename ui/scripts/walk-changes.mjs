@@ -33,6 +33,11 @@ async function click(selector) {
   await sleep(40);
 }
 /** A button or a link by its words. A row or a tile is found by its title. */
+/** The question about an old key has no answer set. A page that asks it gets one. */
+async function sayOld() {
+  await evalJs(`document.querySelector('input[name=old][value=yes]')?.click()`);
+  await sleep(100);
+}
 async function press(words) {
   const found = await evalJs(
     `(() => { const same = (e) => e.textContent.trim() === ${JSON.stringify(words)}; const e = [...document.querySelectorAll('main button, main a, header button, header a, .bar button')].find((x) => same(x) || [...x.querySelectorAll('b, .text-big')].some(same)); if (!e) return false; e.click(); return true; })()`,
@@ -172,9 +177,12 @@ async function lostDay() {
   await see('Put root-a back in its place.');
   await shot('16-lost-day-back');
   await press('It is back in its place');
-  await see('One thing is left.');
+  await see('Two things are left.');
   await has('You have no day-to-day card.', 'without a day-to-day card the first page says so');
+  await has('Take the old login key of day-a off GitHub and off each server.', 'the login key of the lost card is left to take off');
   await shot('17-lost-day-after');
+  await press('It is done');
+  await see('One thing is left.');
   await press('Add a day-to-day card');
   await see('This is what we will do.');
 }
@@ -279,6 +287,7 @@ async function newKey() {
   await see('This is what you will have.');
   await sleep(120);
   await shot('50-new-cards-result');
+  await sayOld();
   await press('This is what I want');
   await see('This is what we will do.');
   await sleep(120);
@@ -310,6 +319,7 @@ async function newKey() {
   await sleep(120);
   await has('A file can be copied without a trace', 'a locked file says its risk once, where it is chosen');
   await shot('55-new-file-result');
+  await sayOld();
   await press('This is what I want');
   await start('Say yes to this plan.');
   await yes();
@@ -323,6 +333,7 @@ async function newKey() {
   await press('In a cloud key service');
   await see('This is what you will have.');
   await sleep(120);
+  await sayOld();
   await press('This is what I want');
   await see('This is what we will do.');
   await sleep(120);
