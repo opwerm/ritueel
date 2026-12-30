@@ -24,8 +24,21 @@ func (*Window) Secret(context.Context, question.Secret) ([]byte, error) {
 	return nil, question.ErrClosed
 }
 
+// Choose returns [question.ErrClosed].
+func (*Window) Choose(context.Context, question.Choice) ([]byte, error) {
+	return nil, question.ErrClosed
+}
+
+// PINs returns [question.ErrClosed].
+func (*Window) PINs(context.Context, question.PINs) ([][]byte, error) {
+	return nil, question.ErrClosed
+}
+
 // Confirm returns [question.ErrClosed].
 func (*Window) Confirm(context.Context, question.Plan) error { return question.ErrClosed }
+
+// Begin returns [question.ErrClosed].
+func (*Window) Begin(context.Context, question.Step) error { return question.ErrClosed }
 
 // Hold returns [question.ErrClosed].
 func (*Window) Hold(context.Context) (release func(), err error) { return nil, question.ErrClosed }

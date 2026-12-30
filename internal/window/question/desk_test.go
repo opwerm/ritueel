@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"regexp"
 	"strings"
 	"sync"
@@ -71,7 +72,12 @@ func (d *Desk) say(number string, words ...string) bool {
 	return d.Message(Origin, []byte(number+" "+strings.Join(words, " ")))
 }
 
-func add(text string) string { return "add " + hex.EncodeToString([]byte(text)) }
+// add and addTo are the message for characters that were typed into the first field, and into any field.
+func add(text string) string { return addTo(0, text) }
+
+func addTo(at int, text string) string {
+	return fmt.Sprintf("add %d %s", at, hex.EncodeToString([]byte(text)))
+}
 
 type ended struct {
 	text string
@@ -110,8 +116,20 @@ const digest = "1f2e3d4c5b6a79880123456789abcdef0123456789abcdef0123456789abcdef
 
 func plan() Plan {
 	return Plan{
-		Root: "example-root", Words: []string{"One line."}, Signatures: 2, Cards: []Card{{"root card A", "10000001"}}, Digest: digest,
+		Name: "example-root", Words: []string{"One line."}, Signatures: 2, Cards: []Card{{"root card A", "10000001"}}, Digest: digest,
 		Again: func(context.Context) (string, error) { return digest, nil },
+	}
+}
+
+// isEmpty checks that nothing of what was typed is left in the locked memory.
+func (d *Desk) isEmpty(t *testing.T) {
+	t.Helper()
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for i, e := range d.entries {
+		if strings.Trim(string(e.typed.Bytes()), "\x00") != "" || e.size != 0 || e.over {
+			t.Errorf("what was typed into field %d is still in the memory", i)
+		}
 	}
 }
 
@@ -123,9 +141,9 @@ func TestASecretIsWhatWasTyped(t *testing.T) {
 		err   error
 	}{
 		"key by key":              {[]string{add("a"), add("b"), "done 2"}, "ab", nil},
-		"the last one taken back": {[]string{add("a"), add("é"), "back", add("c"), "done 2"}, "ac", nil},
-		"nothing to take back":    {[]string{"back", add("a"), "done 1"}, "a", nil},
-		"started again":           {[]string{add("wrong"), "clear", add("right"), "done 5"}, "right", nil},
+		"the last one taken back": {[]string{add("a"), add("é"), "back 0", add("c"), "done 2"}, "ac", nil},
+		"nothing to take back":    {[]string{"back 0", add("a"), "done 1"}, "a", nil},
+		"started again":           {[]string{add("wrong"), "clear 0", add("right"), "done 5"}, "right", nil},
 		"in one piece":            {[]string{add("a whole né"), "done 10"}, "a whole né", nil},
 		"a lost key":              {[]string{add("a"), "done 2"}, "", ErrLost},
 		"a tab":                   {[]string{add("a\tb")}, "", ErrCharacter},
@@ -147,11 +165,9 @@ func TestASecretIsWhatWasTyped(t *testing.T) {
 			if d.say(number, "no") {
 				t.Error("a word after the end counts")
 			}
-			if strings.Trim(string(d.typed.Bytes()), "\x00") != "" {
-				t.Error("what was typed is still in the memory")
-			}
-			if _, ok := d.Get("/"); ok {
-				t.Error("the page is still there")
+			d.isEmpty(t)
+			if f, ok := d.Get("/"); !ok || strings.Contains(string(f.Body), "<input") || strings.Contains(string(f.Body), "<button") {
+				t.Error("the question is followed by something else than the quiet page")
 			}
 		})
 	}
@@ -252,7 +268,7 @@ func TestTheYesToAPlan(t *testing.T) {
 	if err := answer(confirmOf(t.Context(), d, plan()), "Example-Root", " example-root "); err != nil {
 		t.Errorf("the right name in the second try gave %v", err)
 	}
-	if !strings.Contains(s.last(), "is not the name of the root") {
+	if !strings.Contains(s.last(), "This is not what the page asks for.") {
 		t.Error("the page does not say why it asks again")
 	}
 	if err := answer(confirmOf(t.Context(), d, plan()), "a", "b", ""); !errors.Is(err, ErrWrongName) || !errors.Is(err, ErrNo) {
@@ -310,7 +326,7 @@ func TestTheStopPageComesInOneStepWithTheEndOfTheSecret(t *testing.T) {
 					}
 					open := d.open
 					d.mu.Unlock()
-					if open != aSecret {
+					if open != aForm {
 						after <- open
 						return
 					}
@@ -351,11 +367,13 @@ func TestQuestionsThatAreNotComplete(t *testing.T) {
 		t.Errorf("a secret without a label gave %v", err)
 	}
 	for name, change := range map[string]func(*Plan){
-		"no root":         func(p *Plan) { p.Root = "" },
-		"a hidden space":  func(p *Plan) { p.Root = "example-root " },
-		"two spaces":      func(p *Plan) { p.Root = "example  root" },
-		"a backslash":     func(p *Plan) { p.Root = `example\root` },
-		"a strange root":  func(p *Plan) { p.Root = "ex\u0430mple" },
+		"no name":         func(p *Plan) { p.Name, p.Email = "", "alex@example.org" },
+		"a hidden space":  func(p *Plan) { p.Name = "example-root " },
+		"two spaces":      func(p *Plan) { p.Name = "example  root" },
+		"a backslash":     func(p *Plan) { p.Name = `example\root` },
+		"a strange name":  func(p *Plan) { p.Name = "ex\u0430mple" },
+		"a strange email": func(p *Plan) { p.Name, p.Email = "ex\u0430mple", "ex\u0430mple@example.org" },
+		"a long name":     func(p *Plan) { p.Name = strings.Repeat("a", maxName+1) },
 		"no words":        func(p *Plan) { p.Words = nil },
 		"no digest":       func(p *Plan) { p.Digest = digest[:8] },
 		"another digest":  func(p *Plan) { p.Digest = strings.ToUpper(digest) },

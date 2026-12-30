@@ -14,9 +14,9 @@
 // PIN and a passphrase. ritueel sends the window there and back. An answer counts only when the browser reports that it
 // came from the question page.
 //
-// A caller that asks more than one question holds the window for the whole piece of work ([Window.Hold]). Between two
-// questions the window then shows a quiet page of the same origin, which takes no answer. Otherwise the app page comes
-// between them, and it could hear a person who types on.
+// After a question the window shows a quiet page of the same origin, which takes no answer. The app page comes back when no
+// key was pressed there for a moment, so it does not hear a person who types on. A caller that asks more than one question
+// holds the window for the whole piece of work ([Window.Hold]). Then the quiet page stays between the questions.
 //
 // Every request of the window is answered by ritueel itself, or refused. There is no server, and nothing goes to the
 // network. ritueel opens no port.

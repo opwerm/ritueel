@@ -1,0 +1,37 @@
+{
+  "light": {
+    "background.default": "#f3eee2",
+    "background.paper": "#faf7ef",
+    "sunk": "#ebe4d3",
+    "text.primary": "#1f1c17",
+    "text.secondary": "#5a523f",
+    "divider": "#cfc4a8",
+    "rule": "#3a352b",
+    "primary.main": "#23476a",
+    "primary.contrastText": "#fbf8ef",
+    "error.main": "#9a2b22"
+  },
+  "dark": {
+    "background.default": "#151410",
+    "background.paper": "#1d1b16",
+    "sunk": "#0f0e0b",
+    "text.primary": "#eae4d4",
+    "text.secondary": "#b0a78f",
+    "divider": "#4a4537",
+    "rule": "#c9c0a8",
+    "primary.main": "#8db3d8",
+    "primary.contrastText": "#10151a",
+    "error.main": "#ec8a7a"
+  },
+  "type": {
+    "face.serif": "'IBM Plex Serif', 'Source Serif 4', Charter, 'Iowan Old Style', 'Palatino Linotype', Georgia, serif",
+    "face.mono": "'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace",
+    "textSize.small": "0.9375rem",
+    "textSize.body": "1.0625rem",
+    "textSize.lead": "1.1875rem",
+    "typography.h1.fontSize": "clamp(2rem, 1.3rem + 2.5vw, 3.2rem)",
+    "ring.width": "3px",
+    "ring.offset": "3px",
+    "ring.radius": "4px"
+  }
+}
