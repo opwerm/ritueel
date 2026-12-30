@@ -12,8 +12,6 @@ import (
 type Options struct {
 	// Serial is the serial number. Zero means 1.
 	Serial uint32
-	// NoSerial makes a card that gives no serial number (A6).
-	NoSerial bool
 	// Firmware is the version. The zero value means 5.7.4.
 	Firmware [3]byte
 	// USB and NFC are the enabled applications. Nil means all that are supported.
@@ -136,13 +134,9 @@ func (c *Card) page(n int) []byte {
 	if o.Locked {
 		lock = 1
 	}
-	serial := []byte{0x02, 4, byte(o.Serial >> 24), byte(o.Serial >> 16), byte(o.Serial >> 8), byte(o.Serial)}
-	if o.NoSerial {
-		serial = nil
-	}
 	first := slices.Concat(
 		word(0x01, Supported),
-		serial,
+		[]byte{0x02, 4, byte(o.Serial >> 24), byte(o.Serial >> 16), byte(o.Serial >> 8), byte(o.Serial)},
 		word(0x03, c.usb),
 		[]byte{0x04, 1, 0x01},
 		[]byte{0x05, 3, o.Firmware[0], o.Firmware[1], o.Firmware[2]},

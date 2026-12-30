@@ -50,12 +50,10 @@ var (
 )
 
 // WrongPINError is a refusal of the card that spent a try. errors.Is finds [ErrOldPINWrong], [ErrNeitherPIN] or
-// [ErrAdminPINRefused] for the Admin PIN, [ErrNotNew] or [ErrNeitherUserPIN] for the GPG PIN, and
-// [openpgpapp.ErrWrongPIN].
+// [ErrAdminPINRefused], and [openpgpapp.ErrWrongPIN].
 type WrongPINError struct {
-	// Left is the number of tries that are left of the PIN that was refused, or -1 when the card could not be asked.
+	// Left is the number of tries of the Admin PIN that are left, or -1 when the card could not be asked.
 	Left   int
-	pin    string // the name of the PIN; empty is the Admin PIN
 	reason error
 	cause  error
 }
@@ -65,11 +63,7 @@ func (e *WrongPINError) Error() string {
 	if e.Left < 0 {
 		return e.reason.Error()
 	}
-	name := e.pin
-	if name == "" {
-		name = "Admin PIN"
-	}
-	return fmt.Sprintf("%v; tries of the %s left: %d", e.reason, name, e.Left)
+	return fmt.Sprintf("%v; tries of the Admin PIN left: %d", e.reason, e.Left)
 }
 
 // Unwrap gives the reason and the error of the card.
@@ -86,7 +80,7 @@ type CurrentPIN struct {
 func KnownPIN(pin apdu.Secret) CurrentPIN { return CurrentPIN{secret: pin} }
 
 // EmptyAnswer is the answer of a person who was asked for the current Admin PIN and typed nothing: the card has the
-// factory PIN. It is the only way to have this package send the factory Admin PIN.
+// factory PIN. It is the only way to have this package send that PIN.
 func EmptyAnswer() CurrentPIN { return CurrentPIN{factory: true} }
 
 // take returns the PIN to send. The caller wipes it.
@@ -100,8 +94,7 @@ func (p CurrentPIN) take() (apdu.Secret, error) {
 	return p.secret, nil
 }
 
-// Found says which of two PINs a card had when [Setup.Finish] or [PINSetup.Finish] found out: the new one, or the one of
-// before, which for the GPG PIN is the factory one.
+// Found says which of the two Admin PINs a card had when [Setup.Finish] found out.
 type Found int
 
 // The answers.
@@ -110,12 +103,12 @@ const (
 	FoundNeither Found = iota
 	// FoundCandidate: the card had the new PIN, and nothing was changed.
 	FoundCandidate
-	// FoundOld: the card had the old PIN, and a change to the new one was sent. The error of the call says whether the
-	// change was confirmed and checked.
+	// FoundOld: the card had the old PIN, and a change to the new one was sent. The error of [Setup.Finish] says
+	// whether the change was confirmed and checked.
 	FoundOld
 )
 
-// SetupState is what a card says about itself before one of its PINs is set.
+// SetupState is what a card says about itself before its Admin PIN is set.
 type SetupState struct {
 	Serial   openpgpapp.Serial
 	Firmware openpgpapp.Firmware
@@ -349,25 +342,20 @@ func (c *Setup) changeAndVerify(old, replacement apdu.Secret, before int, wrong 
 // that a refusal of the old PIN gets.
 func (c *Setup) change(old, replacement apdu.Secret, before int, wrong error) error {
 	err := c.s.ChangeAdminPIN(old, replacement, openpgpapp.PINOptions{})
+	var lost *openpgpapp.LostError
+	var refused *openpgpapp.StatusError
 	switch {
 	case err == nil:
 		return nil
-	case unconfirmed(err, opChangeAdminPIN):
+	// Whatever went wrong with the command that changes: the card is not known to have kept the old PIN. A lost
+	// fetch of the rest of an answer counts too: its error does not say which command the answer was of.
+	case errors.As(err, &lost) && (lost.Op == opChangeAdminPIN || lost.Op == opGetResponse),
+		errors.As(err, &refused) && refused.Op == opChangeAdminPIN:
 		return fmt.Errorf("%w: %w", ErrChangeUnknown, err)
 	case errors.Is(err, openpgpapp.ErrWrongPIN):
 		return c.wrongPIN(before, wrong, err)
 	}
 	return err
-}
-
-// unconfirmed reports whether an error leaves open which PIN the card has: whatever went wrong with the command op that
-// changes it, the card is not known to have kept the old one. A lost fetch of the rest of an answer counts too: its
-// error does not say which command the answer was of.
-func unconfirmed(err error, op string) bool {
-	var lost *openpgpapp.LostError
-	var refused *openpgpapp.StatusError
-	return errors.As(err, &lost) && (lost.Op == op || lost.Op == opGetResponse) ||
-		errors.As(err, &refused) && refused.Op == op
 }
 
 // wrongPIN is the error of a PIN that the card refused. before is the number of tries before it was sent.

@@ -363,19 +363,19 @@ func TestReadRecordIntegersAtTheEdgeOfTheSafeRange(t *testing.T) {
 }
 
 func TestReadRecordReadsTheVersionFirstAndAlone(t *testing.T) {
-	// Beside a version it does not know, a document holds what version 1 would refuse: an unknown
+	// Beside a version it does not know, a document holds what a known version would refuse: an unknown
 	// member, a repeated member, null, a wrong type, a member in the wrong form.
-	v2 := func(rest string) []byte { return []byte(`{"version":2` + rest + `}`) }
+	v3 := func(rest string) []byte { return []byte(`{"version":3` + rest + `}`) }
 	for name, in := range map[string][]byte{
-		"only the version":      v2(""),
-		"an unknown member":     v2(`,"x":{}`),
-		"a repeated member":     v2(`,"x":1,"x":2`),
-		"null":                  v2(`,"ceremony":null`),
-		"a wrong type":          v2(`,"ceremony":5,"artifacts":"x"`),
-		"a fraction":            v2(`,"slot_map_version":1.5`),
-		"a bad digest":          v2(`,"plan_sha256":"abc"`),
-		"a member of version 1": v2(`,"ceremony":"a b","command":"run"`),
-		"white space around":    []byte(" \n" + `{"version":2}` + "\n"),
+		"only the version":      v3(""),
+		"an unknown member":     v3(`,"x":{}`),
+		"a repeated member":     v3(`,"x":1,"x":2`),
+		"null":                  v3(`,"ceremony":null`),
+		"a wrong type":          v3(`,"ceremony":5,"artifacts":"x"`),
+		"a fraction":            v3(`,"slot_map_version":1.5`),
+		"a bad digest":          v3(`,"plan_sha256":"abc"`),
+		"a member of version 1": v3(`,"ceremony":"a b","command":"run"`),
+		"white space around":    []byte(" \n" + `{"version":3}` + "\n"),
 	} {
 		t.Run(name, func(t *testing.T) {
 			r, err := files.ReadRecord(in)
@@ -386,22 +386,22 @@ func TestReadRecordReadsTheVersionFirstAndAlone(t *testing.T) {
 			if r != nil {
 				t.Errorf("a record is returned: %+v", r)
 			}
-			if ve.Version != 2 || ve.What != "ceremony record" {
-				t.Errorf("VersionError{%q, %d}, want a ceremony record of version 2", ve.What, ve.Version)
+			if ve.Version != 3 || ve.What != "ceremony record" {
+				t.Errorf("VersionError{%q, %d}, want a ceremony record of version 3", ve.What, ve.Version)
 			}
-			if !strings.Contains(err.Error(), "2") {
+			if !strings.Contains(err.Error(), "version 3 is not known") {
 				t.Errorf("the text %q does not name the version", err)
 			}
 		})
 	}
 }
 
-func TestReadRecordNamesEveryVersionThatIsNotOne(t *testing.T) {
+func TestReadRecordNamesEveryVersionThatIsNotKnown(t *testing.T) {
 	cases := []struct {
 		text string
 		want int64
 	}{
-		{"2", 2}, {"0", 0}, {"-1", -1}, {"1000", 1000}, {"-0", 0},
+		{"3", 3}, {"0", 0}, {"-1", -1}, {"1000", 1000}, {"-0", 0},
 		{"9007199254740991", 9007199254740991}, {"-9007199254740991", -9007199254740991},
 	}
 	for _, c := range cases {

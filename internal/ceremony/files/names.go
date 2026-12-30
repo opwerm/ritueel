@@ -12,9 +12,37 @@ import (
 	"ritueel.id/ritueel/internal/jsonset"
 )
 
-// FormatVersion is the version of the plan, the attempt and the ceremony record that this
-// package reads: the only one there is.
+// FormatVersion is the version of the plan and the attempt that this package reads, the only one there is, and of the
+// record of a ceremony that was confirmed on the command line.
 const FormatVersion = 1
+
+// WindowRecordVersion is the version of the record of a ceremony that was confirmed in the window (record 0018, rule 8).
+// Version 1 knows only the two confirmations of the command line. Only the ceremony record has this version.
+const WindowRecordVersion = 2
+
+// The words of the member by of the confirmation of a record. The first two are of version 1 and the others of version 2, so
+// that each confirmation is written in one way only.
+const (
+	// ConfirmedTyped is a plan that a person confirmed by typing the first eight characters of its digest.
+	ConfirmedTyped = "typed"
+	// ConfirmedFlag is a plan that a script confirmed with --confirm and the whole digest.
+	ConfirmedFlag = "flag"
+	// ConfirmedName is a plan that a person confirmed by typing the name of the root, the person or the project in the window.
+	ConfirmedName = "name"
+	// ConfirmedEmail is the same with the e-mail address of the key, because the page cannot show the name (record 0029).
+	ConfirmedEmail = "email"
+	// ConfirmedButton is a step that signs nothing and that a person started with a button in the window.
+	ConfirmedButton = "button"
+)
+
+// RecordVersion is the version of a record whose confirmation has the word by.
+func RecordVersion(by string) int64 {
+	switch by {
+	case ConfirmedName, ConfirmedEmail, ConfirmedButton:
+		return WindowRecordVersion
+	}
+	return FormatVersion
+}
 
 // The names of the files of a ceremony folder, history/<ceremony>/ (record 0006, rule 37), and
 // of its folder of copies.

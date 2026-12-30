@@ -35,8 +35,8 @@ type Command = yubikeytest.Command
 // The commands of the calls of package rootcard. A certificate is sent as more than one PutData.
 const (
 	AnyCommand       = yubikeytest.AnyCommand
-	Verify           = yubikeytest.Verify           // Unlock, and the check of a new PIN
-	ChangeReference  = yubikeytest.ChangeReference  // ChangePUK, ProvePUK and SetPIN
+	Verify           = yubikeytest.Verify           // Unlock
+	ChangeReference  = yubikeytest.ChangeReference  // ChangePUK and ProvePUK
 	GenerateKey      = yubikeytest.GenerateKey      // MakeKey
 	Authenticate     = yubikeytest.Authenticate     // the management key, and a signature
 	PutData          = yubikeytest.PutData          // WritePlaceholder

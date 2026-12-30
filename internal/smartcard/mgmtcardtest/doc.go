@@ -16,5 +16,4 @@
 //	A3  A card with a configuration lock refuses a write without the code, with 6982.
 //	A4  A write with the restart object is answered with 9000, and the card leaves the bus after the answer.
 //	A5  A write without the restart object takes effect at once.
-//	A6  A card without a serial number leaves the object 02 out.
 package mgmtcardtest

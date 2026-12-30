@@ -107,10 +107,10 @@ var codeCases = []codeCase{
 		reasons: []Code{RecordNotCanonical}, records: 1,
 	},
 	{
-		name: "record-version-unknown: version 2",
+		name: "record-version-unknown: version 3",
 		build: func(t *testing.T) (*bundle, []wf) {
 			b := newBundle(t)
-			r := b.apply(noSet, recordAs(func([]byte) []byte { return []byte(`{"version":2,"x":{}}`) }))
+			r := b.apply(noSet, recordAs(func([]byte) []byte { return []byte(`{"version":3,"x":{}}`) }))
 			return b, []wf{{RecordVersionUnknown, recordPath(r)}}
 		},
 		ignore: []Code{RecordOffChain}, reasons: []Code{RecordVersionUnknown}, records: 1,
