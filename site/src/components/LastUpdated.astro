@@ -1,7 +1,12 @@
 ---
-// Who maintains the project, on every page. It takes the place of Starlight's "last updated" date,
-// which this site does not show (`lastUpdated: false`), because that place is inside the footer and in
-// the row of "Edit page": the line adds no height on a wide window, and check-fit.mjs measures it.
+// The foot of every page: the release, the one system it runs on, the pages that are not in the menu,
+// and who maintains the project. It takes the place of Starlight's "last updated" date, which this
+// site does not show (`lastUpdated: false`), because that place is inside the footer and in the row of
+// "Edit page": the line adds no height on a wide window, and check-fit.mjs measures it.
+import { VERSION } from '../../lib/menu.mjs';
 ---
 
-<p class="maintained-by">Maintained by Oleg Tsarev · <a href="https://tsarev.id">tsarev.id</a></p>
+<p class="maintained-by">
+  Version {VERSION}, unsigned pre-release · Linux only · <a href="/about/">About</a> · <a href="/design/">The design</a> ·{' '}
+  <a href="https://github.com/opwerm/ritueel">GitHub</a> · Maintained by Oleg Tsarev · <a href="https://tsarev.id">tsarev.id</a>
+</p>

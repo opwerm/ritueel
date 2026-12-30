@@ -12,6 +12,9 @@ import { defineRouteMiddleware } from '@astrojs/starlight/route-data';
 import sansRegular from './assets/fonts/IBMPlexSans-Regular-Latin1.woff2?url';
 import sansSemiBold from './assets/fonts/IBMPlexSans-SemiBold-Latin1.woff2?url';
 import monoSemiBold from './assets/fonts/IBMPlexMono-SemiBold-Latin1.woff2?url';
+// The side list belongs to the section of the page: the sidebar of astro.config.mjs holds the groups of
+// every section, and each page keeps the groups of its own (site/lib/menu.mjs).
+import { SECTIONS, TRY_IT, sectionOf } from '../lib/menu.mjs';
 const PRELOAD = [sansRegular, sansSemiBold, monoSemiBold];
 
 type TocItem = { children?: TocItem[] };
@@ -27,4 +30,14 @@ export const onRequest = defineRouteMiddleware((context) => {
   if (route.toc && countHeadings(route.toc.items.slice(1)) < 2) {
     route.toc = undefined;
   }
+  const section = sectionOf(context.url.pathname.replace(/\/?$/, '/'));
+  if (!section) return;
+  const labels = new Set<string>(SECTIONS[section as keyof typeof SECTIONS].map((group) => group.label));
+  route.sidebar = route.sidebar.filter((entry) => labels.has(entry.label));
+  // "Previous" and "next" stay in the section. "Try it" is an app, not a page to read on to.
+  const links = route.sidebar.flatMap((entry) => (entry.type === 'group' ? entry.entries : [entry])).filter((entry) => entry.type === 'link' && entry.href !== TRY_IT);
+  const at = links.findIndex((entry) => entry.type === 'link' && entry.isCurrent);
+  const { prev, next } = route.entry.data;
+  const link = (i: number) => (at === -1 ? undefined : (links[i] as typeof route.pagination.prev));
+  route.pagination = { prev: prev === false ? undefined : link(at - 1), next: next === false ? undefined : link(at + 1) };
 });

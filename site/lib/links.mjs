@@ -18,7 +18,8 @@
 // a page of the site.
 import { realpathSync, statSync } from 'node:fs';
 import { join, posix, relative, resolve, sep } from 'node:path';
-import { BRANCH, REPOSITORY, addressOf, fileOfPath, githubUrl, isPublished, repoRoot } from './published.mjs';
+import { TRY_IT } from './menu.mjs';
+import { BRANCH, REPOSITORY, addressOf, fileOfPath, isPublished, repoRoot, unpublishedUrl } from './published.mjs';
 
 /** The context of the real repository: its root, its docs/ and the list of site/published.txt. */
 export function defaults() {
@@ -60,10 +61,13 @@ export function resolveLink(href, sourceFile, ctx = defaults()) {
   const path = hash === -1 ? href : href.slice(0, hash);
   const fragment = hash === -1 ? '' : href.slice(hash);
 
+  // "Try it" has one address, and it is TRY_IT of site/lib/menu.mjs.
+  if (path === '/demo/') return { href: TRY_IT + fragment };
+
   if (path.startsWith('/')) {
     const file = fileOfPath(path, ctx.docsRoot);
     if (!file || ctx.isPublished(file)) return { href };
-    return { href: githubUrl(file) + fragment };
+    return { href: unpublishedUrl(file) + fragment };
   }
 
   // Relative to the folder of the source file; not clamped at docs/.
@@ -88,7 +92,7 @@ export function resolveLink(href, sourceFile, ctx = defaults()) {
   const suffix = repoPath === '' || repoPath === '.' ? '' : `/${repoPath}`;
   if (st.isDirectory()) return { href: `${REPOSITORY}/tree/${BRANCH}${suffix}` };
   if (docsPath !== undefined && /\.mdx?$/.test(docsPath)) {
-    return { href: (ctx.isPublished(docsPath) ? addressOf(docsPath) : githubUrl(docsPath)) + fragment };
+    return { href: (ctx.isPublished(docsPath) ? addressOf(docsPath) : unpublishedUrl(docsPath)) + fragment };
   }
   return { href: `${REPOSITORY}/blob/${BRANCH}${suffix}${fragment}` };
 }

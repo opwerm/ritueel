@@ -4,6 +4,7 @@
 // authored; a true answer skips the link.
 import { dirname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { TRY_IT } from './menu.mjs';
 
 /**
  * The folder of the decision records, docs/decisions/ of the repository, as an absolute path. It is
@@ -37,5 +38,5 @@ export function excludeFromLinkCheck({ file, link } = {}, recordsDir = RECORDS_D
   if (typeof link !== 'string') return false;
   const query = link.indexOf('?');
   const path = query === -1 ? link : link.slice(0, query);
-  return path === '/' || path === '/status/' || path.startsWith('/status/#') || path === '/demo/' || path.startsWith('/demo/');
+  return path === '/' || path === '/status/' || path.startsWith('/status/#') || path === TRY_IT || path.startsWith('/demo/');
 }

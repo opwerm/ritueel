@@ -9,24 +9,32 @@ The site is slim: it leads a reader from a case to a step, and gives the reasons
 
 ## What is published
 
-What ritueel.id publishes is the list in `site/published.txt`, and nothing else ([record 0001](../decisions/0001-what-ritueel-is.md), rules 20 to 24). It is twenty-three written pages, about 14,000 words in all, and the hand-off contract:
+What ritueel.id publishes is the list in `site/published.txt`, and nothing else ([record 0001](../decisions/0001-what-ritueel-is.md), rules 20 to 24). It is twenty-seven written pages and the hand-off contract:
 
 | Pages | How many |
 |---|---|
 | The start page | 1 |
+| Install, and the overviews of Guides and Understand | 3 |
 | Cases: `pki`, `sign-releases`, `commits`, `ssh`, `logins` | 5 |
 | Do it today: the guides `openpgp-sign-git`, `openpgp-sign-releases`, `openpgp-ssh-authentication`, `make-a-recovery-pair` | 4 |
 | Understand: `what-is-a-root`, `life-of-a-root`, `choosing-where-a-root-lives`, `chain-private-pki`, `chain-openpgp`, `chain-ssh`, `revoke` | 7 |
 | How it works | 1 |
 | Roadmap, glossary, the design in brief | 3 |
 | What was tested on real cards | 1 |
+| The short page of the commands | 1 |
 | About: what ritueel is and who maintains it | 1 |
 
 Two pages are not written by hand: the demo (`/demo/`, a build product of `ui/`) and the status page (`/status/`). The hand-off contract is published because another project reads it at its address.
 
+`/reference/commands/` is a short page, `docs/reference/commands.md`: the commands that are built, one line each. The full reference, `docs/reference/cli.md`, is read on GitHub. A test holds that the short page has every command that the reference calls built, and no other.
+
+A guide that a page names and that the site does not publish is read on GitHub at the tag of the newest release. The list and the tag are in `site/lib/published.mjs` (`GUIDES_AT_TAG`, `TAG`), and the words "on GitHub" stand beside each such link. Change `TAG` with each release. Take a guide off the list when it is published.
+
 Everything else is written under `docs/` at its usual path and read on GitHub: the long explanations of Learn and How it works, the other guides, and the tool, reference, principles, research and contributor pages. A new page starts there. It is added to the list only when a reader who came with a case cannot go on without it. A guide is added only when every step uses a tool that exists today. Do not add a page to the list to make a link work; link it as usual, and the build turns a link to an unpublished page into a link to the file on GitHub.
 
-The menu has eight entries, written in `site/astro.config.mjs`: Cases, Do it today, Understand, How it works, Demo, Status and roadmap, Glossary and The design. A page is added to the menu there, and its slug must also be a line of `site/published.txt`. The start page, About and the hand-off contract are not in the menu; the link "About" stands in the header of every page, and the design page links the contract.
+The menu has five entries, the same on top of every page: Guides, Understand, Try it, Status and About. On a phone the menu button shows them first. Each section has its own side list. Both are written in `site/lib/menu.mjs`. A page is added to a side list there, and its slug must also be a line of `site/published.txt`. The foot of every page links About and The design. The start page, the case pages and the hand-off contract are in no side list; the design page links the contract.
+
+"Try it" leads to the demo. Its address is the constant `TRY_IT` in `site/lib/menu.mjs`.
 
 ## Where a page lives
 
@@ -35,12 +43,12 @@ Docs live in `docs/`, next to the thing they describe. When the thing changes, i
 | Kind | Where | For | Published? |
 |---|---|---|---|
 | Cases | `docs/pki.md`, `docs/sign-releases.md`, `docs/commits.md`, `docs/ssh.md`, `docs/logins.md` | The five case pages. Each page stands alone: it starts with the reader's own words, says what to do, what not to do and what ritueel does for you, and ends with links to read next. | Yes: the five pages |
-| Learn | `docs/learn/` | The teaching: the basics, down the chain, where a key lives, and the keys of one root side by side. Written before any tool exists, and kept true after. | Seven pages, under "Understand" in the menu; the long explanations are read on GitHub |
+| Learn | `docs/learn/` | The teaching: the basics, down the chain, where a key lives, and the keys of one root side by side. Written before any tool exists, and kept true after. | The overview and seven pages, under "Understand" in the menu; the long explanations are read on GitHub |
 | How it works | `docs/how-it-works/` | ritueel in pictures: the ceremony, the two major use cases and the cards. Few words, each picture with its caption. Only [part of ritueel is built](/reference/cli/#built-so-far), so each page says once that the pictures show the design. | One page; the kinds of card, and the bundle and the USB stick, are read on GitHub |
-| Guides | `docs/guides/` | One guide per ritual, ceremony or transition, step by step, with its drill on test keys. A guide says how; the matching Learn page says why and when. | The three guides that work today, under "Do it today" |
+| Guides | `docs/guides/` | One guide per ritual, ceremony or transition, step by step, with its drill on test keys. A guide says how; the matching Learn page says why and when. | The overview and four guides, under "Guides" in the menu |
 | Tools | `docs/tools/` | What the command line and the wizard do, and whether each is built. | No |
 | Principles | `docs/principles.md` | The rules the design follows, each linked to the record that decides it. | No |
-| Reference | `docs/reference/` | Commands, file formats and the hand-off contract. Exact, versioned, no reasoning. | Only the hand-off contract |
+| Reference | `docs/reference/` | Commands, file formats and the hand-off contract. Exact, versioned, no reasoning. | The hand-off contract and the short page of the commands |
 | Research | `docs/research/` | Dated results of spikes and research, verdict first ([Spikes and research](/contributing/research/)). The name ends in the date. | No |
 | Decisions | `docs/decisions/` | The decision records. They cite research and reference pages and do not repeat them. | No: the design page states them; they are read in the repository |
 
@@ -104,7 +112,7 @@ Three addresses stay site paths, because no Markdown file is behind them: `/` (t
 
 ## Start page and case pages
 
-The start page is six pieces. Its title is the name mark, which stands there once. Pieces 1 to 5 are the five cases: each holds who the reader is and two pain lines, and links to its page. Piece 6 explains the primary key in one sentence and holds the links into the site, because the page has no sidebar. A few lines under the title say what ritueel is, which state it has and what it cannot do yet. The question "Which case is yours?" stands directly above the pieces. One line under the pieces says what works without ritueel, and "Lost or exposed a key? Revoke." At the foot, in small type, stand the neighbour projects and what passes between ritueel and other systems. The page fits one screen with no scroll at 1920x970 and at 1440x900, and need not fit other sizes. On a phone the pieces stack in one column and the page scrolls. It carries no figure; the pictures are on How it works.
+The start page is six pieces. Its title is the name mark, which stands there once. Pieces 1 to 5 are the five cases: each holds who the reader is and two pain lines, and links to its page. Piece 6 explains the primary key in one sentence and holds the links into the site, because the page has no sidebar. A few lines under the title say what ritueel is, which state it has and what it cannot do yet. "What do you want to do?" holds three cards with an honest mark each, and the buttons "Try it in your browser" and "Install ritueel". Below it, the question "Which case is yours?" stands directly above the pieces. One line under the pieces says what works without ritueel, and "Lost or exposed a key? Revoke." At the foot, in small type, stand the neighbour projects and what passes between ritueel and other systems. The page fits one screen with no scroll at 1920x970 and at 1440x900, and need not fit other sizes. On a phone the pieces stack in one column and the page scrolls. It carries no figure; the pictures are on How it works.
 
 A case page stands alone, because a reader may arrive by a shared link. It has at most 250 words, counted with its title, headings, box, table and button. It fits one screen at the same two sizes. It has no side menu. Its blocks are:
 

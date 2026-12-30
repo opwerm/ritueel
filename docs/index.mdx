@@ -2,6 +2,7 @@
 
 {/* Starlight's shipped parts. docs/ has no node_modules, so the package is reached by its path. */}
 import { Card, CardGrid, LinkButton, LinkCard } from '../site/node_modules/@astrojs/starlight/dist/components.ts';
+import WhatToDo from '../site/src/components/WhatToDo.astro';
 
 export const pieces = [
   {
@@ -41,6 +42,10 @@ export const pieces = [
 ritueel is a command-line program that plans, carries out and records each use of a root key: the root of a private certificate authority, or an OpenPGP primary key. **In test: version 0.2.0 is an unsigned pre-release.** It works for test roots, your own OpenPGP key and, with [test keys](tested.md), root cards. Not yet: cloud roots, intermediates.
 
 </div>
+
+## What do you want to do?
+
+<WhatToDo />
 
 ## Which case is yours?
 

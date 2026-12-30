@@ -9,10 +9,11 @@ dist=${1:-site/dist}
 fail=0
 bad() { echo "check-built: $*" >&2; fail=1; }
 
-# The pages of site/published.txt (the five case pages, the four guides, the seven pages of Understand,
-# How it works, the glossary, the roadmap, what was tested on real cards, the design, the hand-off contract), the pages made in src/pages,
-# and the demo.
+# The pages of site/published.txt (the five case pages, Install, the two overviews, the four guides, the seven
+# pages of Understand, How it works, the glossary, the roadmap, what was tested on real cards, the design, the
+# hand-off contract), the short page of the commands, the pages made in src/pages, and the demo.
 for f in index.html 404.html sitemap-index.xml robots.txt \
+         install/index.html guides/index.html learn/index.html reference/commands/index.html \
          pki/index.html sign-releases/index.html commits/index.html ssh/index.html logins/index.html \
          guides/openpgp-sign-git/index.html guides/openpgp-sign-releases/index.html \
          guides/openpgp-ssh-authentication/index.html guides/make-a-recovery-pair/index.html \
@@ -27,6 +28,18 @@ done
 
 # Every page leads to About and to tsarev.id.
 node site/scripts/check-about.mjs "$dist" || bad "a page does not lead to About or to tsarev.id"
+
+# The five entries of the menu (site/lib/menu.mjs) stand in the header of every page of the site. The
+# demo is an app of its own, and ritueel/index.html is the page the Go tool reads.
+menu_pages=0
+while IFS= read -r page; do
+  menu_pages=$((menu_pages + 1))
+  header=$(tr '\n' ' ' < "$page" | sed -e 's/.*<header\b//' -e 's/<\/header>.*//')
+  for href in /guides/ /learn/ /demo/ /status/ /about/; do
+    grep -qF "href=\"$href\"" <<<"$header" || bad "${page#"$dist"/} has no menu entry $href in its header"
+  done
+done < <(find "$dist" -name '*.html' -not -path "$dist/demo/*" -not -path "$dist/ritueel/*" -not -path "$dist/pagefind/*")
+[ "$menu_pages" -ge 20 ] || bad "only $menu_pages pages were checked for the menu"
 
 # Nothing else of docs/ is built: a page of an address that list-unpublished.mjs names (a file of
 # docs/ that site/published.txt does not list) has no HTML page and no sitemap entry.
