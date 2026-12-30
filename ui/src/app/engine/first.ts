@@ -1,5 +1,5 @@
 // The first keys on cards: the steps up to the finished day-to-day card, and the steps that every goal shares.
-import type { Colour, StepBase } from './types';
+import type { Colour, StepBase, Thing } from './types';
 
 export type FirstRun = 'main-keys' | 'day-keys';
 
@@ -12,8 +12,11 @@ export type FirstStep = StepBase &
     | { kind: 'new-card'; card: string; role: 'root' | 'day' | 'sign'; colour: Colour; nth: number }
     /** The typed yes to a plan that signs. `covers` are the titles of the steps that it covers. */
     | { kind: 'yes'; covers: string[] }
-    /** `card` is the card that the step is about, `cards` are all that it needs. `only`: no other card may be plugged in. */
-    | { kind: 'touch'; run: import('./types').Run; card?: string; cards: string[]; only: boolean; touches: number }
+    /**
+     * `card` is the card that the step is about, `cards` are all that it needs. `only`: no other card may be plugged in.
+     * `beside` is a key that lives in no card: it signs in this step, or the main key signs for it.
+     */
+    | { kind: 'touch'; run: import('./types').Run; card?: string; cards: string[]; only: boolean; touches: number; beside?: { thing: Thing; signs: boolean } }
     | { kind: 'files' }
   );
 

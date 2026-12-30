@@ -23,7 +23,7 @@ function Svg({ look, wide, children }: { look: string; wide?: boolean; children:
 function Label({ x, y, name, room = 98 }: { x: number; y: number; name: string; room?: number }) {
   const text = plainText(name, 60).slice(0, 20);
   const long = text.length > 6;
-  const size = long ? Math.max(8, Math.floor(room / (text.length * 0.6))) : 24;
+  const size = long ? Math.min(24, Math.max(8, Math.floor(room / (text.length * 0.6)))) : 24;
   return (
     <text className="sticker-t" x={x} y={long ? y - 8 + Math.round(size * 0.34) : y} textAnchor="middle" fontSize={size}>
       {text}

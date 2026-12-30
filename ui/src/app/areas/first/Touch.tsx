@@ -1,11 +1,19 @@
 // A step with touches on known cards: the cards must be there, then the person begins, then one card after the other blinks.
 // The words of each such step come from the areas (RunWords).
 import type { ReactNode } from 'react';
-import { TouchDesk } from '../../draw/Desk';
+import { KeyLane, TouchDesk } from '../../draw/Desk';
 import { useEngine, useOutfit } from '../../engine/context';
 import { list } from '../../lib/words';
 import { Actions, Button, Dashed, DoneLine, H1, HelpLine, Lead, Note } from '../../ui/bits';
-import type { StepProps } from '../area';
+import type { StepProps, TouchStep } from '../area';
+
+/** A key that lives in no card: it signs in this step, or it is the one that the main key signs for. */
+function besideSays({ thing, signs }: NonNullable<TouchStep['beside']>, done: boolean): string {
+  const cloud = thing.kind === 'cloud';
+  if (signs) return cloud ? 'signs in the cloud, no touch needed' : 'signs here, no touch needed';
+  if (done) return 'your main key has signed for it';
+  return cloud ? 'made in the cloud, waits for your main key' : 'made, waits for your main key';
+}
 
 export function Touch({ step, now, words }: StepProps<'touch'>) {
   const engine = useEngine();
@@ -92,7 +100,9 @@ export function Touch({ step, now, words }: StepProps<'touch'>) {
   return (
     <>
       <div>{top}</div>
-      <TouchDesk needs={step.cards} only={step.only} now={now} />
+      <TouchDesk needs={step.cards} only={step.only} now={now}>
+        {step.beside && <KeyLane thing={step.beside.thing} size="small" say={besideSays(step.beside, now.phase === 'done')} done={now.phase === 'done' && !step.beside.signs} />}
+      </TouchDesk>
     </>
   );
 }

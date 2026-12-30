@@ -14,7 +14,7 @@ export const RUNS: Record<FirstRun, RunWords> = {
   },
   'day-keys': {
     title: (s) => `Make the keys of ${s.card}.`,
-    lead: (s) => `About ${s.touches} touches, 3 minutes. ${EACH}`,
+    lead: (s) => `About ${s.touches} touches, ${s.beside ? 2 : 3} minutes. ${EACH}`,
     next: () => 'Then ritueel makes the keys for signing, logging in and mail.',
     go: () => 'Begin',
     done: (s) => `${s.card} can now sign, log in and open mail.`,

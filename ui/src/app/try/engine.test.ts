@@ -72,9 +72,7 @@ describe('the first own GPG key on two root cards and one day-to-day card', () =
     expect(me.asks('begin').oldKey).toBe(false);
   });
 
-  it('starts nothing that can only be read, and nothing beside a goal', () => {
-    start({ ...WANT, place: 'cloud' });
-    expect(me.engine.view().goal).toBeUndefined();
+  it('starts nothing beside a goal', () => {
     start();
     goTo(me, 'Choose one passphrase', wait);
     start({ ...WANT, days: 2 });

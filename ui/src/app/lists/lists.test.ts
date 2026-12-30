@@ -24,9 +24,9 @@ describe('the lists', () => {
       for (const dailyCards of [1, 2, 3]) {
         const plan = planOf({ goal: 'make-gpg', key: 'gpg', place, oldKey, dailyCards }, {});
         expect(plan, `${place} ${oldKey} ${dailyCards}`).toBeDefined();
-        const lost = (plan?.steps ?? []).filter((s) => !stepsOf(s, () => 1).length && !NOT_IN_THE_APP.has(s.kind) && !JOINED.has(s.kind)).map((s) => s.kind);
-        // Keys in the cloud and in a file can only be read in this app until their area is built.
-        if (place === 'cards') expect(lost).toEqual([]);
+        const soft = place === 'cards' ? undefined : { place, name: `${place}-a` };
+        const lost = (plan?.steps ?? []).filter((s) => !stepsOf(s, () => 1, soft).length && !NOT_IN_THE_APP.has(s.kind) && !JOINED.has(s.kind)).map((s) => s.kind);
+        expect(lost).toEqual([]);
       }
     }
   });
@@ -41,8 +41,9 @@ describe('what you will have, and what we will do', () => {
     expect(names.filter((n) => n.startsWith('root-'))).toHaveLength(want.place === 'cards' ? 2 : 0);
     // No slot of the lists is left without a name.
     expect(JSON.stringify(preview)).not.toMatch(/\{(root|daily|new)[a-z-]*\d*\}/);
-    expect(preview.plan.canStart).toBe(want.place === 'cards' && !want.cloudSign);
-    if (!preview.plan.canStart) expect(preview.plan.why).toBeTruthy();
+    expect(preview.plan.canStart).toBe(true);
+    // What the program cannot do yet is said on the page.
+    if (want.place === 'cloud' || want.cloudSign) expect(preview.notBuilt?.join(' ')).toContain('not built yet');
     // The risk of a locked file is said once, on this page, and nowhere else.
     expect(!!preview.risk).toBe(want.place === 'file');
     expect(preview.plan.ready.split('; ').length).toBeGreaterThan(want.days + 1);

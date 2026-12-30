@@ -26,8 +26,13 @@ const COLOURS: Record<string, Colour> = {
   'day-c': 'slate',
   'day-d': 'blue',
   'cloud-a': 'olive',
+  'cloud-b': 'teal',
   'file-a': 'plum',
+  'file-b': 'slate',
   'sign-a': 'slate',
+  'sign-b': 'teal',
+  'sign-c': 'rose',
+  'sign-d': 'slate',
 };
 export const colourOf = (name: string): Colour => COLOURS[name] ?? 'slate';
 
@@ -62,19 +67,32 @@ export interface MadeGoal {
   open: boolean;
   stopped?: string;
   now: Now;
+  /** The name that the yes of this goal asks for, when it is not the name of the person. */
+  yesName?: string;
   /** What the world is like after the last step. */
   finish: (world: World) => void;
 }
 
+/** A signing key. On a card it has the name of the card. */
+export interface SignKey {
+  name: string;
+  place: Place;
+}
+
 export interface World {
   cards: MadeCard[];
+  /** The names of the keys that live in no card, such as cloud-a, file-a and sign-a. A name is never used twice. */
+  soft: string[];
   /** The person who made the keys. */
   person?: { name: string; address: string };
   /** Whether there is a passphrase that opens what ritueel keeps. */
   locked: boolean;
   places: [string, string];
-  /** A person's GPG key: the published card first, then the standby. `until` are the end dates of the two kinds of key. */
-  gpg?: { main: string[]; days: string[]; until: { main: string; days: string } };
+  /**
+   * A person's GPG key: the published card first, then the standby. `until` are the end dates of the two kinds of key.
+   * `place` is where the main key lives: without it on two cards, else `main` is the one name of a cloud key or a file.
+   */
+  gpg?: { main: string[]; days: string[]; until: { main: string; days: string }; place?: Place; sign?: SignKey[] };
   /** The dates of the renewals are in the calendar. */
   calendar: boolean;
   goal?: MadeGoal;
@@ -99,7 +117,7 @@ export function learn(world: World, name: string, role: Thing['role'], more: Par
 }
 
 /** The next free names, such as day-b when there is a day-a. */
-export function freeNames(world: World, kind: 'root' | 'day' | 'sign', n: number): string[] {
-  const free = [...'abcdefgh'].map((letter) => `${kind}-${letter}`).filter((name) => !world.cards.some((c) => c.name === name));
+export function freeNames(world: World, kind: 'root' | 'day' | 'sign' | 'cloud' | 'file', n: number): string[] {
+  const free = [...'abcdefgh'].map((letter) => `${kind}-${letter}`).filter((name) => !world.soft.includes(name) && !world.cards.some((c) => c.name === name));
   return free.slice(0, n);
 }

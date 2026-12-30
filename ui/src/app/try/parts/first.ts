@@ -2,11 +2,11 @@
 //
 // Which cards there are, which step comes when, which cards a step needs, what to have ready and what is not built come from
 // the lists of the program. The touches and the minutes are not in the lists: they are made up here.
-import type { Place, Preview, Thing, Want } from '../../engine/types';
+import type { Place, Preview, Want } from '../../engine/types';
 import { goalOf, planOf, type ListPlan, type ListStep, type Names } from '../../lists/catalogue';
-import { list } from '../../lib/words';
 import type { Machine, TryPart } from '../part';
 import { colourOf, freeNames, learn, LONG, OLD_KEY, RENEW_BY, SHORT, type MadeGoal, type MadeStep, type World } from '../world';
+import { mainTile, signStep, signTile, softMainSteps, thingAt, type SoftMain } from './soft';
 
 export const PASSPHRASE_SHORTEST = 12;
 const UNTIL = { main: LONG, days: SHORT };
@@ -17,13 +17,25 @@ const NUMBER = ['no', 'one', 'two', 'three'];
 
 /** The card that blinks for each touch. */
 const mainTouches = (a: string, b: string) => [a, a, a, a, b, b, b, b, a, a, a, b, b, b, a, a, a, b, b, b];
-const dayTouches = (day: string, root: string) => [day, day, day, root, root, day, root, root];
+/** A main key that lives in no card signs without a touch. */
+const dayTouches = (day: string, root: string) => (root ? [day, day, day, root, root, day, root, root] : [day, day, day, day]);
 
-function namesOf(world: World, want: Want): { roots: string[]; days: string[]; names: Names } {
+interface Made {
+  roots: string[];
+  /** The main key in the cloud or in a file. */
+  soft?: SoftMain;
+  days: string[];
+  /** The signing key in the cloud. */
+  sign: string;
+  names: Names;
+}
+
+function namesOf(world: World, want: Want): Made {
   const roots = want.place === 'cards' ? freeNames(world, 'root', 2) : [];
+  const soft = want.place === 'cards' ? undefined : { place: want.place, name: freeNames(world, want.place, 1)[0] ?? '', old: want.old };
   const days = freeNames(world, 'day', want.days);
   const names = Object.fromEntries([...roots.map((n, i) => [`{root-${i + 1}}`, n]), ...days.map((n, i) => [`{daily-${i + 1}}`, n])]);
-  return { roots, days, names };
+  return { roots, soft, days, sign: freeNames(world, 'sign', 1)[0] ?? '', names };
 }
 
 function listOf(want: Want, names: Names): ListPlan {
@@ -32,72 +44,76 @@ function listOf(want: Want, names: Names): ListPlan {
   return plan;
 }
 
-/** Only keys on cards can be played. The rest is a result and a plan to read. */
-const playable = (want: Want) => want.place === 'cards' && !want.cloudSign;
-
 /* ---- what you will have, and what we will do ---- */
 
+export const FILE_RISK =
+  'A file can be copied without a trace. Whoever has a copy and its passphrase can use your main key. ritueel opens the file on this computer: whoever controls this computer in that moment can copy the key.';
+
 function preview(world: World, want: Want): Preview {
-  const { roots, days, names } = namesOf(world, want);
+  const made = namesOf(world, want);
+  const { soft, days, sign, names } = made;
   const plan = listOf(want, names);
-  const card = (name: string, role: Thing['role']): Thing => ({ name, kind: 'card', role, colour: colourOf(name) });
   const have = plan.result.flatMap(({ kind, card: name, title, text }) => {
-    if (kind === 'published-card' || kind === 'standby-card') return [{ thing: card(name, 'root'), text: `${title}. ${text}` }];
-    if (kind === 'daily-card') return [{ thing: card(name, 'day'), text: `${title}. ${text}` }];
-    if (kind === 'cloud-key' || kind === 'key-file') {
-      const name = kind === 'cloud-key' ? 'cloud-a' : 'file-a';
-      return [{ thing: { name, kind: kind === 'cloud-key' ? 'cloud' : 'file', role: 'root', colour: colourOf(name) } satisfies Thing, text: `${title}. ${text}` }];
-    }
+    if (kind === 'published-card' || kind === 'standby-card') return [{ thing: thingAt(name, 'cards', 'root'), text: `${title}. ${text}` }];
+    if (kind === 'daily-card') return [{ thing: thingAt(name, 'cards', 'day'), text: `${title}. ${text}` }];
+    if (soft && (kind === 'cloud-key' || kind === 'key-file')) return [{ thing: thingAt(soft.name, soft.place, 'root'), text: `${title}. ${text}` }];
     return [];
   });
-  if (want.cloudSign) {
-    have.push({ thing: { name: 'sign-a', kind: 'cloud', role: 'sign', colour: colourOf('sign-a') }, text: 'A signing key in a cloud key service. It signs only: login and mail stay on your card.' });
-  }
+  if (want.cloudSign) have.push({ thing: thingAt(sign, 'cloud', 'sign'), text: 'A signing key in a cloud key service. It signs only: login and mail stay on your card.' });
   const notBuilt = [plan.built ? '' : plan.why, want.cloudSign ? 'A signing key in the cloud is not built yet.' : ''].filter(Boolean);
-  if (notBuilt.length) notBuilt.push(playable(want) ? 'Here you can click through it.' : 'Here you can read the plan.');
+  if (notBuilt.length) notBuilt.push('Here you can click through it.');
+  // The lists do not know the signing key of a person, and name no place for the file of an old key that becomes the main key.
+  const ready = [...plan.ready];
+  if (want.cloudSign) ready.push('the cloud account of your workflow, with the role that signs');
+  if (!ready.some((line) => line.startsWith('two places for files')) && soft) ready.push('two places for files, for example two USB sticks');
   return {
     have,
     also:
       want.old && want.place !== 'file'
         ? 'Your old GPG key signs for the new keys, and stays valid until you end it. Every year you renew the new keys, in about 10 minutes.'
         : 'Your main key is valid for three years, your day-to-day keys for 13 months. Every year you renew them, in about 10 minutes.',
-    risk:
-      want.place === 'file'
-        ? 'A file can be copied without a trace. Whoever has a copy and its passphrase can use your main key. ritueel opens the file on this computer: whoever controls this computer in that moment can copy the key.'
-        : undefined,
+    risk: want.place === 'file' ? FILE_RISK : undefined,
     notBuilt: notBuilt.length ? notBuilt : undefined,
     plan: {
       minutes: (want.place === 'cards' ? 25 : 10) + 5 * days.length + (want.cloudSign ? 5 : 0),
-      rows: rows(world, want, roots, days),
+      rows: rows(world, want, made),
       // Some of these lines have a comma and an "and" of their own.
-      ready: `${plan.ready.join('; ')}.`,
+      ready: `${ready.join('; ')}.`,
       who: plan.who,
       guide: { page: 'guide', slug: (goalOf('make-gpg')?.guide ?? '').replace(/^guides\//, ''), place: want.place },
-      canStart: playable(want),
-      why: playable(want) ? undefined : 'This goal is described here, but it cannot be played yet.',
+      canStart: true,
     },
     ask: world.locked ? { kind: 'open', then: { do: 'start', want } } : undefined,
   };
 }
 
-function rows(world: World, want: Want, roots: string[], days: string[]): Preview['plan']['rows'] {
-  const soft = want.place !== 'cards';
-  const n = days.length;
-  const passphrase = world.locked ? '' : ' Choose one passphrase for ritueel.';
-  const main: Record<Place, Preview['plan']['rows'][number]> = {
+type Row = Preview['plan']['rows'][number];
+/** The part of the plan that makes the main key. `adopt`: the old key becomes the main key. */
+export const mainRow = (place: Place, adopt: boolean): Row =>
+  ({
     cards: { title: 'Root cards', does: 'Make two root cards and the two main keys.', needs: 'You need two new cards. About 22 touches, 10 minutes.' },
     cloud: { title: 'Main key', does: 'Check the cloud account. The cloud service makes the main key itself.', needs: 'You need to be signed in to the account. No touches, 5 minutes.' },
     file: {
       title: 'Main key',
-      does: want.old ? 'ritueel locks your old key in a file, as your main key.' : 'ritueel makes the main key in a locked file.',
+      does: adopt ? 'ritueel locks your old key in a file, as your main key.' : 'ritueel makes the main key in a locked file.',
       needs: 'No card and no touches. 1 minute.',
     },
-  };
+  })[place];
+export const awayRow = (place: Place): Row => ({
+  title: 'Put away',
+  does: place === 'cards' ? 'The two root cards go to two different places.' : 'The two USB sticks go to two different places.',
+  needs: 'You can also do this later.',
+});
+
+function rows(world: World, want: Want, { roots, days, sign }: Made): Row[] {
+  const soft = want.place !== 'cards';
+  const n = days.length;
+  const passphrase = world.locked ? '' : ' Choose one passphrase for ritueel.';
   return [
     want.old
       ? { title: 'Prepare', does: `Open your old key.${passphrase}`, needs: 'You need the passphrase of your old key. No card yet.' }
       : { title: 'Prepare', does: `Type your name and address.${passphrase}`, needs: 'No card yet.' },
-    main[want.place],
+    mainRow(want.place, want.old),
     {
       title: n > 1 ? 'Day-to-day cards' : 'Day-to-day card',
       does: n > 1 ? 'Make the cards that you use every day.' : 'Make the card that you use every day.',
@@ -107,24 +123,32 @@ function rows(world: World, want: Want, roots: string[], days: string[]): Previe
       ? [
           {
             title: 'Signing key',
-            does: 'The cloud service makes sign-a itself. Your main key signs for it.',
+            does: `The cloud service makes ${sign} itself. Your main key signs for it.`,
             needs: `You check the account and the workflow that may sign. ${soft ? 'No touches' : `2 touches on ${roots[0]}`}, 5 minutes.`,
           },
         ]
       : []),
-    { title: 'Publish', does: 'Publish your keys: only this cannot be taken back. Then take your public key.', needs: 'You need your yes. 5 minutes.' },
-    { title: 'Put away', does: soft ? 'The two USB sticks go to two different places.' : 'The two root cards go to two different places.', needs: 'You can also do this later.' },
+    {
+      title: 'Publish',
+      does: `Publish your keys: only this cannot be taken back. Then take your public key.${want.cloudSign ? ' ritueel also shows what your workflow needs.' : ''}`,
+      needs: 'You need your yes. 5 minutes.',
+    },
+    awayRow(want.place),
   ];
 }
 
 /* ---- the steps ---- */
 
-/** Steps of the lists that a person does only on the command line. The app does them itself, or needs no such step. */
+/**
+ * Steps of the lists that a person does only on the command line. The app does them itself, or needs no such step. An old key
+ * that becomes the main key in a locked file is the exception: stepsOf gives its two steps a page.
+ */
 export const NOT_IN_THE_APP: ReadonlySet<string> = new Set(['rehearse', 'export-old-key', 'start-bundle', 'adopt-old-key', 'keep-key-folder', 'prepare-cards', 'write-wanted', 'check-result']);
 /** Steps of the lists that are one step in the app with the step before them. */
 export const JOINED: ReadonlySet<string> = new Set(['make-encryption-key', 'load-encryption-key']);
 
-export function stepsOf(from: ListStep, nth: () => number): MadeStep[] {
+/** `soft` is the main key of the goal when it lives in no card. */
+export function stepsOf(from: ListStep, nth: () => number, soft?: SoftMain): MadeStep[] {
   const needed = from.cards.filter((c) => c.presence === 'in').map((c) => c.name);
   const [a = '', b = ''] = needed;
   switch (from.kind) {
@@ -162,12 +186,13 @@ export function stepsOf(from: ListStep, nth: () => number): MadeStep[] {
             kind: 'touch',
             part: 2,
             title: `Make the keys of ${a}`,
-            needs: `${a} and ${b}, about ${touches.length} touches, 3 minutes`,
+            needs: `${needed.join(' and ')}, about ${touches.length} touches, ${soft ? 2 : 3} minutes`,
             run: 'day-keys',
             card: a,
             cards: needed,
             only: from.noOthers,
             touches: touches.length,
+            beside: soft && { thing: thingAt(soft.name, soft.place, 'root'), signs: true },
           },
           touches,
         },
@@ -181,37 +206,62 @@ export function stepsOf(from: ListStep, nth: () => number): MadeStep[] {
     case 'store-cards':
       return [{ step: { kind: 'put-away', part: 4, title: 'Put the root cards away', needs: 'two different places' } }];
     default:
-      return [];
+      return soft ? softMainSteps(from, soft) : [];
   }
 }
 
+/** Without a root card the two USB sticks are what goes to two places. The lists have no step for that. */
+export const PUT_STICKS_AWAY: MadeStep = { step: { kind: 'put-away', part: 4, title: 'Put the USB sticks away', needs: 'two different places' } };
+
+const SIGNS: ReadonlySet<string> = new Set(['touch', 'make-key', 'publish']);
+/** One typed yes for a plan that signs, right before the first step that makes a key or signs. */
+export function withYes(steps: MadeStep[]): MadeStep[] {
+  const at = steps.findIndex((s) => SIGNS.has(s.step.kind));
+  const covers = steps.slice(at).filter(({ step }) => SIGNS.has(step.kind)).map((s) => s.step.title);
+  return steps.toSpliced(at, 0, { step: { kind: 'yes', part: steps[at]?.step.part ?? 1, title: 'Say yes to this plan', needs: 'the name, typed', covers } });
+}
+
+/** The signing key of a person is not in the lists: its steps come before Publish, and its own part of the plan with them. */
+function withCloudSign(steps: MadeStep[], main: string | SoftMain, name: string): MadeStep[] {
+  const signing = { key: { name, place: 'cloud' }, own: true, way: 'gpg', main, part: 3 } as const;
+  const none = () => 0;
+  const later = steps.map(({ step, ...more }) => ({ ...more, step: step.part < 3 ? step : { ...step, part: step.part + 1 } }));
+  const publish = later.findIndex((s) => s.step.kind === 'publish');
+  const away = later.findIndex((s) => s.step.kind === 'put-away');
+  return [
+    ...later.slice(0, publish),
+    ...['check-cloud-account', 'make-signing-key', 'bind-signing-key'].flatMap((kind) => signStep(kind, signing, none)),
+    ...later.slice(publish, away),
+    ...signStep('use-signing-key', signing, none),
+    ...later.slice(away),
+  ];
+}
+
 export function goal(world: World, want: Want): MadeGoal {
-  const { roots, days, names } = namesOf(world, want);
+  const { roots, soft, days, sign, names } = namesOf(world, want);
   let n = 0;
   const steps: MadeStep[] = [
     want.old
       ? { step: { kind: 'old-key', part: 0, title: 'Open your old key', needs: 'the passphrase of your old key' } }
       : { step: { kind: 'who', part: 0, title: 'Say whose keys these are', needs: 'your name and address' } },
     ...(world.locked ? [] : [{ step: { kind: 'passphrase', part: 0, title: 'Choose one passphrase', needs: 'paper and a pen' } } satisfies MadeStep]),
-    ...listOf(want, names).steps.flatMap((s) => stepsOf(s, () => (n += 1))),
+    ...listOf(want, names).steps.flatMap((s) => stepsOf(s, () => (n += 1), soft)),
+    ...(soft ? [PUT_STICKS_AWAY] : []),
   ];
   for (const made of steps) if (made.step.kind === 'touch' && made.step.run === 'main-keys') made.oldKey = want.old;
-  // One typed yes for a plan that signs, right before its first step that signs.
-  const at = steps.findIndex((s) => s.step.kind === 'touch');
-  const signs = steps.slice(at).filter(({ step }) => step.kind === 'touch' || step.kind === 'publish');
-  steps.splice(at, 0, { step: { kind: 'yes', part: steps[at]?.step.part ?? 1, title: 'Say yes to this plan', needs: 'the name, typed', covers: signs.map((s) => s.step.title) } });
   return {
     id: 'first-gpg',
     title: 'Make my GPG key',
     way: 'gpg',
     place: want.place,
-    parts: ['Prepare', 'Root cards', days.length > 1 ? 'Day-to-day cards' : 'Day-to-day card', 'Publish', 'Put away'],
-    steps,
+    parts: ['Prepare', soft ? 'Main key' : 'Root cards', days.length > 1 ? 'Day-to-day cards' : 'Day-to-day card', ...(want.cloudSign ? ['Signing key'] : []), 'Publish', 'Put away'],
+    steps: withYes(want.cloudSign ? withCloudSign(steps, soft ?? roots[0] ?? '', sign) : steps),
     at: 0,
     open: true,
     now: { phase: 'form' },
     finish: (w) => {
-      w.gpg = { main: roots, days, until: UNTIL };
+      w.gpg = { main: soft ? [soft.name] : roots, days, until: UNTIL, place: want.place, sign: want.cloudSign ? [{ name: sign, place: 'cloud' }] : [] };
+      w.soft.push(...(soft ? [soft.name] : []), ...(want.cloudSign ? [sign] : []));
     },
   };
 }
@@ -249,7 +299,7 @@ export const first: TryPart = {
   enter: {
     'old-key': () => oldKeyForm('gpg'),
     passphrase: () => ({ phase: 'form', ask: { kind: 'new-passphrase', shortest: PASSPHRASE_SHORTEST } }),
-    yes: ({ world }) => ({ phase: 'form', ask: { kind: 'yes', name: world.person?.name ?? OLD_KEY.name } }),
+    yes: ({ world }) => ({ phase: 'form', ask: { kind: 'yes', name: world.goal?.yesName ?? world.person?.name ?? OLD_KEY.name } }),
     files: ({ world }) => ({ phase: 'form', places: [...world.places] }),
   },
   acts: {
@@ -289,11 +339,9 @@ export const first: TryPart = {
       m.changed();
     },
   },
-  groups: ({ gpg, cards }) => {
+  groups: (world) => {
+    const { gpg } = world;
     if (!gpg) return [];
-    const [published = '', standby = ''] = gpg.main;
-    const out = cards.filter((c) => gpg.main.includes(c.name) && !c.placed).map((c) => c.name);
-    const card = (name: string, role: Thing['role']): Thing => ({ name, kind: 'card', role, colour: colourOf(name) });
     return [
       {
         way: 'gpg',
@@ -301,20 +349,15 @@ export const first: TryPart = {
         state: 'Published.',
         about: `Your main key is valid until ${gpg.until.main}, your day-to-day keys until ${gpg.until.days}. Renew them every year, in about 10 minutes.`,
         tiles: [
-          {
-            id: 'main',
-            title: 'Main key',
-            named: false,
-            text: `On two root cards: ${published} is published, ${standby} is the standby. Valid until ${gpg.until.main}.${out.length ? ` ${list(out)} ${out.length > 1 ? 'are not yet in their places.' : 'is not yet in its place.'}` : ''}`,
-            things: gpg.main.map((name) => card(name, 'root')),
-          },
+          mainTile(world, gpg.main, gpg.place ?? 'cards', gpg.until.main),
           ...gpg.days.map((name) => ({
             id: name,
             title: name,
             named: true,
             text: `Day-to-day card. It signs, logs in and opens mail. Valid until ${gpg.until.days}.`,
-            things: [card(name, 'day')],
+            things: [thingAt(name, 'cards', 'day')],
           })),
+          ...(gpg.sign ?? []).map((key) => signTile(key, 'gpg', gpg.until.days)),
         ],
       },
     ];

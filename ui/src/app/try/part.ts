@@ -42,6 +42,8 @@ export interface TryPart {
   makes?: { [W in Way]?: { preview: (world: World, want: Want) => Preview; goal: (world: World, want: Want) => MadeGoal } };
   /** The keys of this area on "Your keys". */
   groups?: (world: World) => KeyGroup[];
+  /** What a card holds for this area, one line for each key. */
+  holds?: (world: World, card: string) => string[];
   left?: (world: World) => Left[];
   /** Places to jump to, in the controls of the strip. */
   jumps?: { id: string; title: string; set: (machine: Machine) => void }[];

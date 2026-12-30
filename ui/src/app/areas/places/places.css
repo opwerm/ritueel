@@ -1,0 +1,7 @@
+/* The page that says what a workflow needs: a list with long values. */
+.places.use { max-width: 680px; }
+.use b { flex: 0 0 150px; }
+@media (max-width: 640px) {
+  .places.use li { flex-wrap: wrap; gap: 4px 12px; }
+  .use b { flex-basis: 100%; }
+}

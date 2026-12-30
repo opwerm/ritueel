@@ -10,7 +10,7 @@
 // Each area of the app has its own file for its steps, acts and lines of "left to do", and this file joins them.
 import type { ChangesAct, ChangesAsk, ChangesLeft, ChangesRun, ChangesStep } from './changes';
 import type { FirstAct, FirstLeft, FirstRun, FirstStep } from './first';
-import type { PlacesAct, PlacesAsk, PlacesLeft, PlacesRun, PlacesStep } from './places';
+import type { CloudAccount, KeyUse, PlacesAct, PlacesAsk, PlacesLeft, PlacesRun, PlacesStep } from './places';
 import type { PublishAct, PublishAsk, PublishLeft, PublishRun, PublishStep } from './publish';
 import type { RootAct, RootAsk, RootLeft, RootRun, RootStep } from './root';
 
@@ -96,6 +96,12 @@ export interface Want {
   old: boolean;
   /** Whether a person also wants a signing key in the cloud. */
   cloudSign: boolean;
+  /** For software: where the signing key lives. */
+  signPlace?: Place;
+  /** For software with both keys in the cloud: the signing key is in the account of the main key. */
+  sharedAccount?: boolean;
+  /** For software on cards: two new root cards, also when there are root cards already. */
+  newCards?: boolean;
 }
 
 /** What comes out of a Want: the result and the plan, in the words of the lists of the program. */
@@ -177,6 +183,10 @@ export interface Now {
   oldKey?: { from: 'gpg' | 'file'; inGpg: OldKey; file?: string; noFile?: boolean; opened?: OldKey };
   /** The two places where ritueel saves files. */
   places?: string[];
+  /** The cloud account that the person looks at. */
+  account?: CloudAccount;
+  /** What a workflow needs to use a signing key. */
+  use?: KeyUse;
 }
 
 export interface OldKey {
