@@ -324,7 +324,7 @@ go-test-compile:
 # (letters, digits and . _ + -), because they go into one quoted -ldflags string. Then: the file is a
 # static Linux executable for the machine it was built on (tools/elfcheck --arch "$(go env GOARCH)":
 # a file for the other machine fails), `version` prints exactly what was stamped (so a renamed
-# symbol or a broken -X fails here), and no arguments exit 2 (a usage error).
+# symbol or a broken -X fails here), and a word that is no command exits 2 (a usage error).
 go-build:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -343,8 +343,8 @@ go-build:
     want="ritueel ${version} (commit ${commit})"
     echo "$got"
     [ "$got" = "$want" ] || { echo "go-build: 'ritueel version' printed '$got', wanted '$want'" >&2; exit 1; }
-    rc=0; bin/ritueel > /dev/null 2>&1 || rc=$?
-    [ "$rc" -eq 2 ] || { echo "go-build: no arguments should exit 2, got $rc" >&2; exit 1; }
+    rc=0; bin/ritueel no-such-command > /dev/null 2>&1 || rc=$?
+    [ "$rc" -eq 2 ] || { echo "go-build: a word that is no command should exit 2, got $rc" >&2; exit 1; }
     # The same program for macOS, with cgo off: a driver of atom that needs cgo or a system library would fail here.
     GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -o /dev/null ./cmd/ritueel
 
@@ -386,7 +386,7 @@ go-release-check:
 # tools/elfcheck --arch reads the machine out of the ELF header, and the build settings in the file must
 # say GOARCH of that word. So a binary built for the other machine than its entry names fails. A
 # binary for this machine's architecture is also run: `version` must print exactly what was stamped and
-# no arguments must exit 2, as in go-build. A binary for the other architecture cannot run here (the
+# a word that is no command must exit 2, as in go-build. A binary for the other architecture cannot run here (the
 # arm64 one on an amd64 runner), so it gets the file checks only, and the output says so. The binary
 # in each archive must be the one that was checked, the archives must hold the licence, the README
 # and the third-party licences (the file that was made for this build), and SHA256SUMS must name exactly
@@ -417,8 +417,8 @@ _go-release-verify $tag $commit:
         want="ritueel ${tag} (commit ${commit})"
         echo "${got}"
         [ "${got}" = "${want}" ] || fail "'ritueel version' printed '${got}', wanted '${want}'"
-        rc=0; "${path}" > /dev/null 2>&1 || rc=$?
-        [ "${rc}" -eq 2 ] || fail "no arguments should exit 2, got ${rc}"
+        rc=0; "${path}" no-such-command > /dev/null 2>&1 || rc=$?
+        [ "${rc}" -eq 2 ] || fail "a word that is no command should exit 2, got ${rc}"
         ran=$((ran + 1))
       else
         echo "not run: built for ${arch}, this machine is ${host}; checked by elfcheck, its build settings and the stamped strings"

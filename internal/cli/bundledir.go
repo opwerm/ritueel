@@ -2,6 +2,8 @@ package cli
 
 import (
 	"fmt"
+	"io/fs"
+	"slices"
 
 	"ritueel.id/ritueel/internal/fsx"
 )
@@ -26,9 +28,21 @@ func bundleDir(c *Call) (string, error) {
 	if c.Global.Dir != "" {
 		return c.Global.Dir, nil
 	}
+	here, err := bundleHere()
+	if err != nil {
+		return "", err
+	}
+	if here {
+		return ".", nil
+	}
+	return "", UsageError{Msg: "no --dir was given and the current folder has no " + manifestName + ": give the bundle folder with --dir DIR"}
+}
+
+// bundleHere reports whether the current folder is a bundle, as [bundleDir] says it.
+func bundleHere() (bool, error) {
 	here, err := fsx.OpenFS(".")
 	if err != nil {
-		return "", fmt.Errorf("cannot look at the current folder: %w", err)
+		return false, fmt.Errorf("cannot look at the current folder: %w", err)
 	}
 	defer func() {
 		// The folder was opened to read it only; nothing was written, so a failed close loses nothing.
@@ -36,12 +50,7 @@ func bundleDir(c *Call) (string, error) {
 	}()
 	ents, err := fsx.ReadDir(here, ".")
 	if err != nil {
-		return "", fmt.Errorf("cannot look at the current folder: %w", err)
+		return false, fmt.Errorf("cannot look at the current folder: %w", err)
 	}
-	for _, e := range ents {
-		if e.Name() == manifestName && e.Type().IsRegular() {
-			return ".", nil
-		}
-	}
-	return "", UsageError{Msg: "no --dir was given and the current folder has no " + manifestName + ": give the bundle folder with --dir DIR"}
+	return slices.ContainsFunc(ents, func(e fs.DirEntry) bool { return e.Name() == manifestName && e.Type().IsRegular() }), nil
 }

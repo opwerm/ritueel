@@ -101,6 +101,11 @@ type Result struct {
 	// Findings are the findings of status, highest level first (the member "findings"); it is there for status, as [] when there is
 	// none, and absent otherwise.
 	Findings *[]FindingRef `json:"findings,omitempty"`
+	// Owners, Cards and Files are of ritueel alone, keys, cards and files (the members "owners", "cards" and "files"): the
+	// owners with their folders, all cards, and where ritueel keeps its files. Each is absent when it was not asked for.
+	Owners *[]OwnerRef `json:"owners,omitempty"`
+	Cards  *[]CardRef  `json:"cards,omitempty"`
+	Files  *FilesRef   `json:"files,omitempty"`
 	// Closes is the ceremony that close settled and the digest of its attempt (the member "closes"); absent otherwise.
 	Closes *ClosesRef `json:"closes,omitempty"`
 	// Report is the path in the bundle of the report that check restore wrote, drills/<time>-restore.json (the member "report");
