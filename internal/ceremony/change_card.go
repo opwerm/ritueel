@@ -390,6 +390,7 @@ func (r *run) makeCardKeys(prep *changePrep, trace Trace, m *changeMaker) ([]Mad
 	keys := make([]keyOnCard, 0, len(births))
 	for i, birth := range births {
 		_, slot, slotName := slotIndex(birth.Place)
+		r.tell.begin(LineMakeSubkey, r.plan.Bindings.Subkeys[subkeys[i]].Card)
 		if err := r.ctx.Err(); err != nil {
 			return fail(StepCardBirth, err)
 		}
@@ -428,6 +429,7 @@ func (r *run) makeCardKeys(prep *changePrep, trace Trace, m *changeMaker) ([]Mad
 		w.slots[i] = "a new key, which the journal of births lists"
 		journal = append(journal, line)
 		keys = append(keys, keyOnCard{key: key, digest: digest})
+		r.tell.done()
 	}
 	for i := len(births); i < len(w.slots); i++ {
 		w.slots[i] = daycard.LeftUnchanged.String()
@@ -462,6 +464,7 @@ func (r *run) makeCardKeys(prep *changePrep, trace Trace, m *changeMaker) ([]Mad
 			Request: sub.Request, Label: birth.Label, Purpose: birth.Purpose, Store: birth.Store, Place: birth.Place,
 			Fingerprint: planned.Fingerprint, PublicKeySHA256: keys[i].digest,
 		})
+		r.tell.done()
 	}
 	// the card is not needed any more, and the adopted key has not signed yet
 	_ = prep.card.card.Done()
@@ -502,6 +505,7 @@ func (r *run) writeBirth(trace Trace, birth CardBirth, public *ecdsa.PublicKey) 
 // its line stands, the words of a stop say that a signature may be in no line.
 func (r *run) proveAndSign(prep *changePrep, m *changeMaker, b bindWanted, sub PlanSubkey, key daycard.Key, primary *openpgp.PrimaryKey, touch, slotName string) (*handoff.Request, string, string, error) {
 	fail := func(step string, err error) (*handoff.Request, string, string, error) { return nil, "", step, err }
+	r.tell.sign()
 	if err := r.ctx.Err(); err != nil {
 		return fail(StepCardProof, err)
 	}
@@ -536,6 +540,7 @@ func (r *run) proveAndSign(prep *changePrep, m *changeMaker, b bindWanted, sub P
 			card = "day card " + jsonset.EscapeExact(sub.Card)
 		}
 		r.console.Err("touch the %s now: the new key for the delegation %s signs", card, jsonset.EscapeExact(sub.Delegation))
+		r.tell.waits()
 	}
 	var req *handoff.Request
 	r.wrote.unlisted = slotName
@@ -558,6 +563,7 @@ func (r *run) proveAndSign(prep *changePrep, m *changeMaker, b bindWanted, sub P
 		}
 		return fail(StepCardSign, ownErr(err, "%s", words))
 	}
+	r.tell.touched()
 	_, backs, err := openpgp.SplitSubkeyFile(req.Files[handoff.FileSubkey], 1)
 	if err != nil || len(backs) != 1 {
 		return fail(StepCardSign, ownErr(err, "the back signature cannot be read again"))

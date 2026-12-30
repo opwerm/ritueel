@@ -235,9 +235,12 @@ func (x *extensionPlan) sign(ctx context.Context, m *changeMaker) (*openpgp.Exte
 	i := 0
 	// with a root card each signature is announced before it is asked for; a renewal says its own words
 	announce := func() error {
-		switch {
-		case i >= len(x.sigs):
+		if i >= len(x.sigs) {
 			return nil
+		}
+		// the plan entry of a self-signature is taken only after it was made
+		m.tell.sign()
+		switch {
 		case x.announce != nil:
 			return x.announce()
 		case m.touch != nil:

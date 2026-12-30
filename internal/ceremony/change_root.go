@@ -68,7 +68,7 @@ func (r *run) proveRoot(p *changePrep) error {
 	s, err := NewRootSigner(RootSignerIn{
 		Card: card.Card, Serial: card.Serial, Row: int(card.Row), Certificate: cert, DayCardSerial: day,
 		MinFirmware: firmware, Touches: touches, Key: r.rootKeyWords(),
-		Prompts: r.in.RootSign.Prompts, Say: r.console.Err, Open: r.in.RootSign.Open,
+		Prompts: r.in.RootSign.Prompts, Say: r.console.Err, Open: r.in.RootSign.Open, tell: r.tell,
 	})
 	if err != nil {
 		return err
