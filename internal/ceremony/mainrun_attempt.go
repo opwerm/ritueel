@@ -143,6 +143,7 @@ func (s *mainRun) makeIn(trace Trace) MainKeyMakeIn {
 		},
 		Show:  s.showFingerprints,
 		Touch: s.sayTouch,
+		tell:  s.tell,
 	}
 }
 
@@ -206,6 +207,7 @@ func (s *mainRun) sayTouch(t MainKeyTouch) {
 	}
 	s.console.Err("touch %d of %d: touch the card %s, serial %s, when it blinks, %s", s.touches, s.plan.Touches-int64(s.skipped),
 		jsonset.EscapeExact(t.Card), jsonset.EscapeExact(t.Serial), what)
+	s.tell.waits()
 }
 
 // closeMainJournals closes the two journals and holds what reads back to the lines that were written.

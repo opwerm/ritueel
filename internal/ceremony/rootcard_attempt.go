@@ -154,6 +154,7 @@ func (s *rootCardRun) secretsContent() *software.CardSecrets {
 // sealRootCard seals the new secrets, writes the file under its name, reads it back from the disk, opens it with the passphrase and compares what
 // it holds with what was sealed. It returns the step that failed.
 func (s *rootCardRun) sealRootCard() (step string, err error) {
+	s.tell.begin(LineSealCardSecrets, s.a.Card)
 	if err := s.ctx.Err(); err != nil {
 		return StepSeal, err
 	}
@@ -169,6 +170,7 @@ func (s *rootCardRun) sealRootCard() (step string, err error) {
 	}
 	clear(s.passphrase)
 	s.console.Err("the new PUK and management key are sealed in %s; the file was read back and opened", jsonset.EscapeExact(w.path))
+	s.tell.done()
 	return "", nil
 }
 
@@ -269,26 +271,36 @@ func (s *rootCardRun) cardStep(state *secretState, before string, do func() (roo
 
 // proveKey checks the new management key on the card, with a touch.
 func (s *rootCardRun) proveKey() error {
+	s.tell.begin(LineCheckManagementKey, s.a.Card)
 	s.console.Err("next: touch the card now, when it blinks, to check the new management key")
 	if err := s.checkConsole(); err != nil {
 		return err
 	}
+	s.tell.waits()
 	if err := guardCard(func() error { return s.card.ProveManagementKey(s.ctx, s.key) }); err != nil {
 		return err
 	}
+	s.tell.touched()
 	s.console.Err("done: the card proved the new management key")
+	s.tell.done()
 	return nil
 }
 
 // changeKey changes the management key from current to the new one and checks it.
 func (s *rootCardRun) changeKey(current []byte) (string, error) {
 	w := &s.wroteAdoption
+	s.tell.begin(LineSetManagementKey, s.a.Card)
 	err := s.cardStep(&w.key, "next: the card gets the new management key, which needs a touch for each later use; if it blinks now, touch it",
-		func() (rootcard.Outcome, error) { return s.card.ChangeManagementKey(s.ctx, current, s.key) })
+		func() (rootcard.Outcome, error) {
+			s.tell.mayWait()
+			return s.card.ChangeManagementKey(s.ctx, current, s.key)
+		})
 	if err != nil {
 		return StepSetManagementKey, err
 	}
+	s.tell.touched()
 	s.console.Err("done: the card took the new management key")
+	s.tell.done()
 	if err := s.proveKey(); err != nil {
 		return StepProveManagementKey, err
 	}
@@ -297,6 +309,7 @@ func (s *rootCardRun) changeKey(current []byte) (string, error) {
 
 // setRootCard is the change of the card in a first adoption: the PUK, then the management key.
 func (s *rootCardRun) setRootCard() (string, error) {
+	s.tell.begin(LineSetPUK, s.a.Card)
 	if err := s.beforeTheCard(); err != nil {
 		return StepSetPUK, err
 	}
@@ -308,11 +321,13 @@ func (s *rootCardRun) setRootCard() (string, error) {
 		return StepSetPUK, err
 	}
 	s.console.Err("done: the card has the new PUK")
+	s.tell.done()
 	return s.changeKey(s.oldKey)
 }
 
 // finishRootCard ends the stopped adoption on the card: the new PUK before the old one, then the new management key before the old one, once each.
 func (s *rootCardRun) finishRootCard() (string, error) {
+	s.tell.begin(LineSetPUK, s.a.Card)
 	// The card is opened anew: an open card sends no value twice.
 	s.closeCard()
 	if err := s.openCard(); err != nil {
@@ -375,20 +390,28 @@ func (s *rootCardRun) finishRootCard() (string, error) {
 	default:
 		return StepSetPUK, ownf("the card did not say which PUK it has")
 	}
+	s.tell.done()
+	s.tell.begin(LineSetManagementKey, s.a.Card)
 	s.console.Err("next: the card is asked which management key it has; touch it when it blinks")
 	if err := s.checkConsole(); err != nil {
 		return StepSetManagementKey, err
 	}
+	s.tell.mayWait()
 	if err := guardCard(func() (e error) { found, e = s.card.FindManagementKey(s.ctx, s.key, s.oldKey); return e }); err != nil {
 		if errors.Is(err, rootcard.ErrNeither) {
 			w.key = secretNeither
 		}
 		return StepSetManagementKey, err
 	}
+	s.tell.touched()
 	switch found {
 	case rootcard.FoundNew:
 		w.key = secretNew
 		s.console.Err("done: the card had the new management key already, and proved it")
+		s.tell.done()
+		// the search proved the new key, so its check asks for no touch of its own
+		s.tell.begin(LineCheckManagementKey, s.a.Card)
+		s.tell.done()
 		return "", nil
 	case rootcard.FoundFactory:
 		return s.changeKey(factoryManagementKey)
@@ -407,6 +430,7 @@ func (s *rootCardRun) finishRootCard() (string, error) {
 // switchOTPOff switches the one-time password application off and reads the card again. A card that has it off already is left as it is.
 func (s *rootCardRun) switchOTPOff() error {
 	w := &s.wroteAdoption
+	s.tell.begin(LineOTPOff, s.a.Card)
 	if err := s.ctx.Err(); err != nil {
 		return err
 	}
@@ -445,6 +469,7 @@ func (s *rootCardRun) switchOTPOff() error {
 	case !switched:
 		w.otp = otpOff
 		s.console.Err("done: OTP is off already")
+		s.tell.done()
 		return nil
 	}
 	after, err := s.readRestarted()
@@ -456,6 +481,7 @@ func (s *rootCardRun) switchOTPOff() error {
 	}
 	w.otp = otpOff
 	s.console.Err("done: OTP is off, and every other application is as before")
+	s.tell.done()
 	return nil
 }
 
