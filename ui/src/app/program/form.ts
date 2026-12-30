@@ -476,7 +476,7 @@ const goal: Check<App.Goal> = (value) => {
 
 const left = kinds<App.Left, 'kind'>('kind', {
   'card-place': { card: text, apartFrom: maybe(text) },
-  calendar: { day: text },
+  calendar: { day: text, failed: maybe(flag) },
   publish: {
     key: text,
     why: word<Publish.PublishLeft['why']>({ new: 1, changed: 1, servers: 1, silent: 1, nowhere: 1, github: 1, mail: 1 }),

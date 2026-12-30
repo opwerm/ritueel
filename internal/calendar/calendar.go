@@ -1,8 +1,9 @@
 // Package calendar writes the one calendar file of the dates to act on, in the format of RFC 5545
-// (record 0020, rule 16). No command calls it yet.
+// (record 0020, rule 16). [Read] takes the dates from the folders of the owners, [File] writes them and
+// [Save] puts the file in its place.
 //
 // The file is written from days and nothing else, so it cannot name an owner, a card, an address or
-// a key. Every entry says the same sentence, takes a whole day and has its reminders.
+// a key. Every entry has the same title, takes a whole day and has its reminders.
 //
 // A second import changes the entries and does not double them: the identifier of an entry is its
 // kind and its place among the days of that kind, not its day and not its key. A later file with as
@@ -35,6 +36,9 @@ const (
 type Date struct {
 	Kind Kind
 	At   time.Time
+	// Files is only of the renewal of a company's root: the day by which its machines need the new files. It is zero
+	// for every other date.
+	Files time.Time
 }
 
 // MaxDates is the largest number of dates of one file.
@@ -99,6 +103,10 @@ func File(made time.Time, dates []Date) ([]byte, error) {
 		writeLine(&b, "DTSTART;VALUE=DATE:"+d.At.Format("20060102"))
 		writeLine(&b, "DTEND;VALUE=DATE:"+d.At.AddDate(0, 0, 1).Format("20060102"))
 		writeText(&b, "SUMMARY", summary)
+		if !d.Files.IsZero() {
+			writeText(&b, "DESCRIPTION", "After the renewal of a company's root, your machines need the new files by "+
+				d.Files.UTC().Format("2 January 2006")+".")
+		}
 		// The day is a note and does not make the person busy.
 		writeLine(&b, "TRANSP:TRANSPARENT")
 		for _, trigger := range kind.triggers {
@@ -133,13 +141,16 @@ func days(dates []Date) ([]Date, error) {
 		if d.At.IsZero() || y < 1970 || y > 9998 {
 			return nil, ErrDay
 		}
-		out = append(out, Date{d.Kind, time.Date(y, m, day, 0, 0, 0, 0, time.UTC)})
+		out = append(out, Date{Kind: d.Kind, At: time.Date(y, m, day, 0, 0, 0, 0, time.UTC), Files: d.Files})
 	}
 	slices.SortFunc(out, func(a, b Date) int {
 		if c := a.At.Compare(b.At); c != 0 {
 			return c
 		}
-		return int(a.Kind) - int(b.Kind)
+		if c := int(a.Kind) - int(b.Kind); c != 0 {
+			return c
+		}
+		return a.Files.Compare(b.Files)
 	})
 	return out, nil
 }
