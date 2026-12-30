@@ -50,7 +50,7 @@ Every record has these parts, in this order:
 | [0007](0007-changing-and-losing-a-root.md) | A root changes by add, overlap, retire and revoke; revocation material and a drill prove the way back | Accepted; amended by 0019 |
 | [0008](0008-a-persons-own-key.md) | A person uses OpenPGP as their own key, an adopted primary first and card-born primaries later | Accepted; amended by 0018, 0019, 0022 |
 | [0009](0009-release-keys-and-the-keyring.md) | Release keys are the root primaries; the keyring is a file that ritueel makes and a pipeline packages | Accepted; amended by 0019 |
-| [0010](0010-the-engine-the-process-and-the-page.md) | One engine with three faces, one process on one fixed port, and a page that cannot confirm anything | Accepted; amended by 0018, 0022 |
+| [0010](0010-the-engine-the-process-and-the-page.md) | One engine with three faces, one process on one fixed port, and a page that cannot confirm anything | Accepted; amended by 0018, 0022, 0025 |
 | [0011](0011-publishing-and-what-to-do-after-a-ceremony.md) | ritueel changes only your bundle, sends out only a public OpenPGP key, and prints what to do after a ceremony | Accepted; amended by 0014, 0021, 0024 |
 | [0012](0012-key-stores-come-from-atoom.md) | Key stores come from the shared library atoom, linked into the one executable; a person's keys in a key file are the one exception | Accepted |
 | [0013](0013-an-agent-may-merge-for-the-maintainer.md) | An agent that works for the maintainer may merge a pull request when its checks pass; the maintainer keeps scope, records, governance and releases | Accepted |
@@ -65,3 +65,4 @@ Every record has these parts, in this order:
 | [0022](0022-the-commands-follow-the-goals.md) | The commands follow the goals, and the present commands stay below them for scripts | Accepted |
 | [0023](0023-the-site-has-one-menu-and-leads-to-the-goals.md) | The site has one menu and leads to the goals | Accepted |
 | [0024](0024-ritueel-also-signs-a-plain-request.md) | ritueel also signs a plain request for an intermediate, within limits that the person sets | Accepted |
+| [0025](0025-the-screens-use-libraries-the-question-page-uses-none.md) | The screens of the app use MUI and Tailwind CSS, and the page that asks for a PIN uses no outside library | Accepted |
