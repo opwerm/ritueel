@@ -88,6 +88,8 @@ export interface KeyGroup {
   /** Until when the keys are valid, and what the person does with them every year. */
   about: string;
   tiles: KeyTile[];
+  /** True for a certificate root that cannot sign for a service yet. */
+  noSign?: boolean;
 }
 
 /** A person or an organisation. */
@@ -124,6 +126,8 @@ export interface Preview {
   risk?: string;
   /** What of this does not work yet, in whole sentences. */
   notBuilt?: string[];
+  /** The two root cards of another key of the person, which a certificate root can be put on. */
+  pair?: string[];
   plan: Plan;
   /** Set when a question comes before the start: the passphrase that opens what ritueel keeps. */
   ask?: Ask;

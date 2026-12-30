@@ -114,7 +114,7 @@ func Goals() []Goal {
 			Asks:    []Question{askPlace(KeyGPG), askOldKey(), askCardsFirst(), askTest(), askNames()},
 		},
 		{
-			ID: GoalMakeRoot, Title: "Make my own certificate root", Command: "ritueel keys make root", Guide: guideMakeRoot,
+			ID: GoalMakeRoot, Title: "Make my own certificate root", Command: "ritueel keys make root", CommandBuilt: true, Guide: guideMakeRoot,
 			Summary: "Make the root keys that your certificates go back to.",
 			Keys:    []Way{keyWay(KeyRoot, all(), nil)},
 			Asks:    []Question{askPlace(KeyRoot), askTest(), askNames()},

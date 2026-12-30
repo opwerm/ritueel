@@ -16,6 +16,8 @@ type ProgramCode =
   | 'seal-backup'
   | 'sign-own-names'
   | 'sign-end-notices'
+  | 'sign-own-certificate'
+  | 'sign-root-list'
   | 'certify-key'
   | 'renew-certification'
   | 'confirm-subkey'
@@ -26,8 +28,8 @@ type ProgramCode =
   | 'renew-encryption-key'
   | 'revoke-subkey';
 
-/** Codes that the program does not have yet: a new day-to-day card, certificates, and the end of a main or a root key. */
-type AppCode = 'set-up-card' | 'sign-own-certificate' | 'sign-certificate' | 'end-key';
+/** Codes that the program does not have yet: a new day-to-day card, the certificate of a service, and the end of a main or a root key. */
+type AppCode = 'set-up-card' | 'sign-certificate' | 'end-key';
 
 export type LineCode = ProgramCode | AppCode;
 

@@ -18,6 +18,9 @@ type NewCard struct {
 	Name, Role, Colour string
 	// Want writes the wanted files that name the card. It may be called again with another card, as long as the ceremony did not run.
 	Want func(serial openpgpapp.Serial) error
+	// Later is a card whose first ceremony is a step of its own: it gets its name, its PIN and its wanted files now. Both
+	// cards of a certificate root must have their files before either is adopted.
+	Later bool
 }
 
 // The lengths of the PINs, as the question page has them.
@@ -64,6 +67,10 @@ func (l *Leader) NewCard(ctx context.Context, c NewCard) error {
 		if err := l.s.look(ctx); err != nil {
 			held()
 			return err
+		}
+		if c.Later {
+			held()
+			return nil
 		}
 		return l.Ceremony(ctx, Ceremony{Kind: kind, Card: c.Name, Phase: phase, Now: true, held: held})
 	}

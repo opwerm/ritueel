@@ -44,8 +44,9 @@ type thing struct {
 const (
 	nextStatus = "status"
 	nextPlan   = "apply --plan-only"
-	// nextMakeGPG goes on with the goal of one's own GPG key.
-	nextMakeGPG = "keys make gpg"
+	// nextMakeGPG and nextMakeRoot go on with the goals of one's own GPG key and certificate root.
+	nextMakeGPG  = "keys make gpg"
+	nextMakeRoot = "keys make root"
 )
 
 // whatIsLeft are the things of one bundle, the most urgent first.
@@ -251,19 +252,31 @@ func (b *bundleLook) dueCards() []thing {
 	return out
 }
 
-// bornStart is the bundle of the owner's unfinished GPG goal while its person, who had no key before, has none yet; nil when there
-// is none. apply cannot go on from there by itself, as the goal writes the wanted files step by step. So the goal is what leads on.
-func (o *ownerLook) bornStart() *bundleLook {
-	if o.plan == nil || o.plan.Answers.Goal != guide.GoalMakeGPG {
-		return nil
+// goalStart is the bundle of an unfinished goal in which the keys are not born yet, with the command that goes on; nil when
+// there is none. apply cannot go on from there by itself, as the goal writes the wanted files step by step. So the goal is what
+// leads on. That is a GPG key of a person who had none before, and a certificate root.
+func (o *ownerLook) goalStart() (*bundleLook, string) {
+	if o.plan == nil {
+		return nil, ""
 	}
 	for i := range o.bundles {
 		b := &o.bundles[i]
-		if folderName(b.path) == o.plan.Bundle && b.state == folderRead && b.res != nil && b.res.NoEarlierKey && len(b.res.MainKeys) == 0 {
-			return b
+		if folderName(b.path) != o.plan.Bundle || b.state != folderRead || b.res == nil {
+			continue
+		}
+		switch {
+		case o.plan.Answers.Goal == guide.GoalMakeGPG && b.res.NoEarlierKey && len(b.res.MainKeys) == 0:
+			return b, nextMakeGPG
+		case o.plan.Answers.Goal == guide.GoalMakeRoot && b.res.Company != nil && !b.res.Company.State.Made:
+			return b, nextMakeRoot
 		}
 	}
-	return nil
+	return nil, ""
+}
+
+// saidByPlan reports whether a thing only says that a goal has not come to its keys yet, which the plan says.
+func saidByPlan(t thing) bool {
+	return slices.Contains([]string{status.InfoNoAdoption, status.InfoCompanyRootNotMade, status.InfoCompanyCardSecrets, status.InfoCompanyNotJudged}, t.code)
 }
 
 // planThing says where a plan stopped. What is done comes from the bundle (record 0028, rule 3), so it is said only for the
@@ -276,8 +289,8 @@ func (o *ownerLook) planThing() (t thing, done []string, b *bundleLook) {
 	}
 	goal, _ := guide.GoalOf(o.plan.Answers.Goal)
 	t.words = "Your plan is not finished: " + goal.Title + "."
-	if b != nil && b == o.bornStart() {
-		t.next = nextMakeGPG
+	if start, command := o.goalStart(); b != nil && b == start {
+		t.next = command
 	}
 	names := o.plan.Cards()
 	if !slices.Contains([]guide.GoalID{guide.GoalMakeGPG, guide.GoalMakeRoot, guide.GoalAddCard, guide.GoalPractise}, goal.ID) || len(names) == 0 || b == nil || b.state != folderRead {
@@ -359,7 +372,7 @@ func day(t time.Time) string { return t.UTC().Format("2 Jan 2006") }
 
 // commandAt is a whole command for a folder, as a person can paste it into a shell.
 func commandAt(path, rest string) string {
-	if path == "." || rest == nextMakeGPG { // a goal finds its folder in the list, and takes no --dir
+	if path == "." || rest == nextMakeGPG || rest == nextMakeRoot { // a goal finds its folder in the list, and takes no --dir
 		return programName + " " + rest
 	}
 	return programName + " --dir " + shellWord(path) + " " + rest

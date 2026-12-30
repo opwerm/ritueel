@@ -79,6 +79,10 @@ const (
 
 // The lines of signatures.
 const (
+	// LineSignOwnCertificate is a new root key that signs its own certificate.
+	LineSignOwnCertificate LineCode = "sign-own-certificate"
+	// LineSignRootList is a root key that signs the list of the roots.
+	LineSignRootList LineCode = "sign-root-list"
 	// LineSignOwnNames is a new main key that signs its user IDs.
 	LineSignOwnNames LineCode = "sign-own-names"
 	// LineSignEndNotices is a new main key that signs its revocations, which are kept for later.
@@ -131,8 +135,52 @@ func (p *PlanOut) Lines() []Line {
 		return p.rootCardLines()
 	case p.ChangesKey():
 		return p.changeLines()
+	case p.BearsCompanyBirth():
+		return p.companyLines()
 	}
 	return nil
+}
+
+// companyLines are the lines of the birth of a certificate root. A birth with backup recovery keys or with a GPG half has no
+// list yet. The management keys of both cards are checked first, then each card gets its key, and the keys sign.
+func (p *PlanOut) companyLines() []Line {
+	b := p.CompanyBirth
+	if !b.CertificateOnly || slices.ContainsFunc(b.Keys, func(k files.CompanyKeyPlan) bool { return k.Slots.BackupRecovery != "" }) {
+		return nil
+	}
+	var out []Line
+	steps := func(k files.CompanyKeyPlan, codes ...LineCode) {
+		for _, step := range k.CardSteps {
+			if slices.Contains(codes, LineCode(step)) {
+				out = append(out, Line{Code: LineCode(step), Card: k.Card, Key: k.Label, Touches: 1})
+			}
+		}
+	}
+	for _, k := range b.Keys {
+		steps(k, LineCheckManagementKey)
+	}
+	cards := map[string]string{}
+	for _, k := range b.Keys {
+		cards[k.Label] = k.Card
+	}
+	// the keys are born in the order of the births of the plan
+	for n, birth := range p.Births {
+		if i := slices.IndexFunc(b.Keys, func(k files.CompanyKeyPlan) bool { return k.Label == birth.Label }); i >= 0 &&
+			(n == 0 || p.Births[n-1].Label != birth.Label) {
+			steps(b.Keys[i], LineDeleteHalfBorn, LineWritePlaceholder, LineMakeKey)
+		}
+	}
+	for _, s := range p.CompanySignatures {
+		l := Line{Code: LineSignOwnCertificate, Card: cards[s.Key], Key: s.Key, First: s.N}
+		switch s.Kind {
+		case kindRootRemoval:
+			l.Code = LineSignEndNotices
+		case kindRootList:
+			l.Code = LineSignRootList
+		}
+		out = addSignature(out, l, true)
+	}
+	return out
 }
 
 // mainKeyLines are the lines of a birth of main keys. Every management key is checked, and every key of a stopped birth

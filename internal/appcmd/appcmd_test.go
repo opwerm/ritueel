@@ -100,6 +100,29 @@ func TestTheKeeperKeepsOwnersCardsAndThePlan(t *testing.T) {
 	}
 }
 
+func TestTheKeeperKeepsThePlanOfACertificateRoot(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	k := newKeeper(t, home)
+	dir, err := k.NewBundle("Quokka Lab Root")
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := app.Plan{Goal: "first-root", Owner: "Quokka Lab Root", Dir: dir, AgreedAt: time.Date(2026, 12, 30, 9, 0, 0, 0, time.UTC),
+		Roots: []string{"root-c", "root-d"}}
+	if err := k.KeepPlan(plan); err != nil {
+		t.Fatal(err)
+	}
+	next := newKeeper(t, home)
+	b := read(t, next)
+	if b.Plan == nil || b.Plan.Goal != "first-root" || b.Plan.Dir != dir || !slices.Equal(b.Plan.Roots, plan.Roots) || len(b.Plan.Days) != 0 {
+		t.Fatalf("plan %+v", b.Plan)
+	}
+	if err := next.DropPlan(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestADamagedListIsKeptAndBuiltAgain(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()

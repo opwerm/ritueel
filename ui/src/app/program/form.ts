@@ -81,6 +81,7 @@ const owner = members<App.Owner>({
       state: text,
       about: text,
       tiles: list(members<App.KeyTile>({ id: text, title: text, named: flag, text, things })),
+      noSign: maybe(flag),
     }),
   ),
 });
@@ -247,6 +248,7 @@ export const preview: Check<App.Preview> = members<App.Preview>({
   also: text,
   risk: maybe(text),
   notBuilt: maybe(texts),
+  pair: maybe(texts),
   plan: members<App.Plan>({
     minutes: count,
     rows: list(members<App.Plan['rows'][number]>({ title: text, does: text, needs: text })),
@@ -364,6 +366,7 @@ const line = members<TouchLine>({
     'revoke-subkey': 1,
     'set-up-card': 1,
     'sign-own-certificate': 1,
+    'sign-root-list': 1,
     'sign-certificate': 1,
     'end-key': 1,
   }),

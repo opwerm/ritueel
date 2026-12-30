@@ -1,0 +1,77 @@
+{
+  "owners": [
+    {
+      "id": "owner-1",
+      "name": "Quokka Lab Root",
+      "groups": [
+        {
+          "way": "root",
+          "name": "",
+          "state": "Made.",
+          "about": "Valid until 30 Dec 2029. Give the root certificate file to every machine that must trust your root, and keep the two root cards in two different places.",
+          "tiles": [
+            {
+              "id": "root",
+              "title": "Quokka Lab Root",
+              "named": true,
+              "text": "Two root keys on two root cards. Either one signs.",
+              "things": [
+                {
+                  "name": "root-a",
+                  "kind": "card",
+                  "role": "root",
+                  "colour": "blue"
+                },
+                {
+                  "name": "root-b",
+                  "kind": "card",
+                  "role": "root",
+                  "colour": "gold"
+                }
+              ]
+            }
+          ],
+          "noSign": true
+        }
+      ]
+    }
+  ],
+  "cards": [
+    {
+      "name": "root-a",
+      "kind": "card",
+      "role": "root",
+      "colour": "blue",
+      "id": "card-1",
+      "plugged": true,
+      "holds": [
+        "A root key of Quokka Lab Root"
+      ],
+      "state": "Up to date.",
+      "good": true
+    },
+    {
+      "name": "root-b",
+      "kind": "card",
+      "role": "root",
+      "colour": "gold",
+      "id": "card-2",
+      "plugged": true,
+      "holds": [
+        "A root key of Quokka Lab Root"
+      ],
+      "state": "Up to date.",
+      "good": true
+    }
+  ],
+  "left": [
+    {
+      "kind": "card-place",
+      "card": "root-b",
+      "apartFrom": "root-a"
+    }
+  ],
+  "just": {
+    "made": "root"
+  }
+}

@@ -239,7 +239,11 @@ func (s *Sitting) Preview(_ context.Context, want window.Message) (any, error) {
 		return nil, err
 	}
 	if first, ok := p.(Preview); ok && !s.cfg.RealRootCards {
-		first.NotBuilt = append(first.NotBuilt, testOnly)
+		words := testOnly
+		if own, ok := job.(interface{ testWords() string }); ok {
+			words = own.testWords()
+		}
+		first.NotBuilt = append(first.NotBuilt, words)
 		return first, nil
 	}
 	return p, nil

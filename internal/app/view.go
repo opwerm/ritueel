@@ -44,6 +44,8 @@ type KeyGroup struct {
 	State string        `json:"state"`
 	About string        `json:"about"`
 	Tiles List[KeyTile] `json:"tiles"`
+	// NoSign is a root that this program cannot sign with yet, so the page offers no button for it.
+	NoSign bool `json:"noSign,omitempty"`
 }
 
 // KeyTile is one key with a picture and a line.
@@ -134,7 +136,27 @@ const (
 	StepOldKey     = "old-key"
 	StepPassphrase = "passphrase"
 	StepEndPlaces  = "end-places"
+	StepRootName   = "root-name"
 )
+
+// CertificateStep is the step that saves the root certificate to give out. Both is true for two root keys in one file.
+type CertificateStep struct {
+	Base
+	Colour string `json:"colour,omitempty"`
+	Both   bool   `json:"both"`
+}
+
+// RootNow is the state of the root certificate step.
+type RootNow struct {
+	Certificate *RootCertificate `json:"certificate,omitempty"`
+}
+
+// RootCertificate is the file of the root certificate: the name of the root, when it ends and the folder for the file.
+type RootCertificate struct {
+	Root    string `json:"root"`
+	Until   string `json:"until"`
+	SavedIn string `json:"savedIn"`
+}
 
 // PlainStep is a step with one of the kinds above.
 type PlainStep struct{ Base }
@@ -159,6 +181,7 @@ type YesStep struct {
 const (
 	RunMainKeys = "main-keys"
 	RunDayKeys  = "day-keys"
+	RunRootKeys = "root-keys"
 )
 
 // TouchStep is a step in which known cards are touched.
@@ -220,6 +243,7 @@ type Now struct {
 	Stop      *StopView   `json:"stop,omitempty"`
 	OldKey    *OldKeyView `json:"oldKey,omitempty"`
 	Places    []string    `json:"places,omitempty"`
+	Root      *RootNow    `json:"root,omitempty"`
 }
 
 // Waits is the card that blinks. Until is in milliseconds since 1970.
@@ -341,6 +365,8 @@ type Preview struct {
 	NotBuilt []string   `json:"notBuilt,omitempty"`
 	Plan     PlanView   `json:"plan"`
 	Ask      *Ask       `json:"ask,omitempty"`
+	// Pair are the two root cards that the person has already, which a certificate root can be put on.
+	Pair []string `json:"pair,omitempty"`
 }
 
 // Have is one thing that the person will have.

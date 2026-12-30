@@ -34,7 +34,7 @@ func builtToday() []working {
 		},
 		{
 			goal: GoalMakeRoot, key: KeyRoot, built: cardsAndCloud(), today: []string{"ritueel new", "ritueel apply"},
-			limit: "On two cards, proven with test keys only: the list takes the two cards that your own GPG key uses already. Or in AWS KMS, never run against the real service.",
+			limit: "On two cards, proven with test keys only: the window and the goal take two new cards, not those of your GPG key. Or in AWS KMS, never run against the real service.",
 			steps: (*list).firstRootKeys,
 		},
 		{

@@ -163,6 +163,12 @@ func (w *walker) react(ctx context.Context, g *app.GoalView) error {
 		w.once(strings.Join(parts, " "))
 	case now.Phase == app.PhaseTouch && now.Waits != nil:
 		w.once("Touch " + now.Waits.Name + " when it blinks.")
+	case now.Phase == app.PhaseDone && base(step).Kind == stepCertificate && now.Root != nil:
+		saved := now.Root.Certificate
+		if _, err := w.enter(ctx, "The file is saved in "+saved.SavedIn+". Give it to every machine that must trust your root. Press Enter to go on, or type stop."); err != nil {
+			return err
+		}
+		return w.act(ctx, `{"do":"next"}`)
 	case now.Phase == app.PhaseForm:
 		return w.form(ctx, step, now)
 	}
@@ -193,6 +199,10 @@ func (w *walker) form(ctx context.Context, step app.Step, now app.Now) error {
 		return w.openKey(ctx, now)
 	case app.StepWho:
 		return w.who(ctx)
+	case app.StepRootName:
+		return w.rootName(ctx)
+	case stepCertificate:
+		return w.certificate(ctx, now)
 	case app.StepEndPlaces:
 		return w.twoPlaces(ctx, now, `{"do":"places-chosen"}`, 0)
 	case "files":
@@ -232,6 +242,41 @@ func (w *walker) who(ctx context.Context) error {
 		return err
 	}
 	return w.act(ctx, string(text))
+}
+
+// stepCertificate is the kind of the step "take your root certificate".
+const stepCertificate = "root-certificate"
+
+// rootName is the step "name your root".
+func (w *walker) rootName(ctx context.Context) error {
+	w.c.say("The name of your root is written into its certificates. People see it.")
+	w.c.say("Type a name and press Enter, or type stop.")
+	line, err := w.c.line()
+	if err != nil || line == "stop" {
+		return w.stop(ctx)
+	}
+	text, err := json.Marshal(map[string]string{"do": "root-name", "name": line})
+	if err != nil {
+		return err
+	}
+	return w.act(ctx, string(text))
+}
+
+// certificate is the step "take your root certificate", before the file is saved.
+func (w *walker) certificate(ctx context.Context, now app.Now) error {
+	if now.Root == nil || now.Root.Certificate == nil {
+		return nil
+	}
+	c := now.Root.Certificate
+	w.c.say("Your root certificate: %s, valid until %s.", c.Root, c.Until)
+	line, err := w.enter(ctx, "Press Enter to save it in "+c.SavedIn+", or type other to choose a folder, or stop.", "other")
+	if err != nil {
+		return err
+	}
+	if line == "other" {
+		return w.act(ctx, `{"do":"root-certificate-place"}`)
+	}
+	return w.act(ctx, `{"do":"root-certificate-save"}`)
 }
 
 // openKey is the step "open your old key". The computer names the file that it found, and "other" opens the choice of
@@ -297,7 +342,11 @@ func (w *walker) twoPlaces(ctx context.Context, now app.Now, press string, fixed
 
 // end is what is left and what does the same.
 func (w *walker) end(v app.View) Done {
-	w.c.say("\nYour GPG key is made. These are TEST keys: never rely on them and never publish them.")
+	if w.way == wayRoot {
+		w.c.say("\nYour certificate root is made. These are TEST keys: never rely on them.")
+	} else {
+		w.c.say("\nYour GPG key is made. These are TEST keys: never rely on them and never publish them.")
+	}
 	for _, l := range v.Left {
 		w.c.say("Left to do: put %s in its place, apart from %s.", l.Card, l.ApartFrom)
 	}

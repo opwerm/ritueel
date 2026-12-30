@@ -13,8 +13,8 @@ import (
 	"ritueel.id/ritueel/internal/guide"
 )
 
-// The goal command `ritueel keys make gpg` (record 0022). What it needs of the computer is [Env.Goals]. The other goals
-// of `keys make` are not built, and say so.
+// The goal commands `ritueel keys make gpg` and `ritueel keys make root` (record 0022). What they need of the computer
+// is [Env.Goals]. The other goals of `keys make` are not built, and say so.
 
 const flagPlace = "place"
 
@@ -29,11 +29,22 @@ var makeGPGSpec = spec{
 	secrets: opensSecrets,
 }
 
+var makeRootSpec = spec{
+	name:      "root",
+	usage:     "make your own certificate root on two new cards, one question at a time (test keys on test cards only)",
+	argsUsage: "[--place cards]",
+	flags: func() []ucli.Flag {
+		return []ucli.Flag{&ucli.StringFlag{Name: flagPlace, Usage: "where the root keys live: cards, cloud or file; asked when left out; only `PLACE` cards is built"}}
+	},
+	run:     runMakeRoot,
+	secrets: opensSecrets,
+}
+
 var makeSpec = spec{
 	name:    "make",
 	usage:   "make new keys",
 	secrets: opensNothing,
-	subs:    []spec{makeGPGSpec},
+	subs:    []spec{makeGPGSpec, makeRootSpec},
 	run: func(_ context.Context, c *Call) (*Result, error) {
 		if err := noArguments("keys make", c.Args); err != nil {
 			return nil, err
@@ -42,11 +53,18 @@ var makeSpec = spec{
 	},
 }
 
-// runMakeGPG is `ritueel keys make gpg`. It is for a person at a terminal: it has no --confirm and no JSON (record 0022,
-// rule 10).
 func runMakeGPG(ctx context.Context, c *Call) (*Result, error) {
+	return runMake(ctx, c, "keys make gpg", goalterm.MakeGPG)
+}
+
+func runMakeRoot(ctx context.Context, c *Call) (*Result, error) {
+	return runMake(ctx, c, "keys make root", goalterm.MakeRoot)
+}
+
+// runMake is a goal command. It is for a person at a terminal: it has no --confirm and no JSON (record 0022, rule 10).
+func runMake(ctx context.Context, c *Call, name string, lead func(context.Context, goalterm.Setup) (goalterm.Done, error)) (*Result, error) {
 	if len(c.Args) > 0 {
-		return nil, UsageError{Msg: "keys make gpg takes no argument"}
+		return nil, UsageError{Msg: name + " takes no argument"}
 	}
 	// protected first: what follows may be refused, and none of it may be said by a process that cannot open a key
 	ctx, err := c.protect(ctx)
@@ -57,9 +75,9 @@ func runMakeGPG(ctx context.Context, c *Call) (*Result, error) {
 	case c.FlagCount(flagPlace) > 1:
 		return nil, UsageError{Msg: "--" + flagPlace + " is given once"}
 	case c.Global.Output == OutputJSON:
-		return nil, UsageError{Msg: "keys make gpg is for a person and has no JSON output: a script uses apply"}
+		return nil, UsageError{Msg: name + " is for a person and has no JSON output: a script uses apply"}
 	case c.Global.Dir != "":
-		return nil, UsageError{Msg: "keys make gpg takes no --dir: it keeps your keys in the folder that your list of owners names"}
+		return nil, UsageError{Msg: name + " takes no --dir: it keeps your keys in the folder that your list of owners names"}
 	}
 	place := guide.Place(c.FlagString(flagPlace))
 	if c.FlagSet(flagPlace) && !slices.Contains([]guide.Place{guide.PlaceCards, guide.PlaceCloud, guide.PlaceFile}, place) {
@@ -70,9 +88,9 @@ func runMakeGPG(ctx context.Context, c *Call) (*Result, error) {
 	}
 	terminal := terminalOf(c)
 	if !terminal.IsTerminal() || !c.Env.StdinIsTerminal {
-		return nil, UsageError{Msg: "keys make gpg asks you one thing at a time, and standard input is not a terminal: a script uses apply"}
+		return nil, UsageError{Msg: name + " asks you one thing at a time, and standard input is not a terminal: a script uses apply"}
 	}
-	done, err := goalterm.MakeGPG(ctx, goalterm.Setup{
+	done, err := lead(ctx, goalterm.Setup{
 		Computer: c.Env.Goals, Home: c.Env.Home, Settings: c.Env.ConfigDir, Now: c.Env.Now, Env: ceremony.Env{Now: c.Env.Now, Self: c.Env.Self}, Change: changeInputs(c),
 		Terminal: terminal, In: c.Env.Stdin, Person: c.Env.Stderr, Out: c.Env.Stdout, Place: place,
 	})

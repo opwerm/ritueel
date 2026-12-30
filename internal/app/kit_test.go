@@ -51,6 +51,7 @@ const (
 
 	testName    = "Quokka Tester (TEST ONLY)"
 	testAddress = "quokka@example.org"
+	testRoot    = "Quokka Lab Root"
 )
 
 // The serial numbers of the cards by the names that the goal gives them, and of a card that nobody named.
@@ -344,6 +345,24 @@ func opens[C any](r *rig, job rootcard.Job, as func(*rootcard.Card) C) func(cont
 	}
 }
 
+// purposed is [opens] for a card that is opened for the key of one purpose.
+func purposed[C any](r *rig, job rootcard.Job, as func(*rootcard.Card) C) func(context.Context, uint32, int, string) (C, error) {
+	return func(ctx context.Context, serial uint32, row int, purpose string) (C, error) {
+		var none C
+		if err := r.found(serial); err != nil {
+			return none, err
+		}
+		o := r.roots[serial].Options(job)
+		o.Serial, o.Row, o.Purpose = serial, row, purpose
+		card, err := rootcard.Open(ctx, o)
+		if err != nil {
+			return none, err
+		}
+		r.t.Cleanup(func() { _ = card.Close() })
+		return as(card), nil
+	}
+}
+
 func (r *rig) readers() Readers {
 	return Readers{
 		Watch: func(ctx context.Context, tell func(usbreader.Change)) error {
@@ -422,6 +441,8 @@ func (r *rig) readers() Readers {
 			Sign:         opens(r, rootcard.JobSign, func(c *rootcard.Card) ceremony.RootSignCard { return c }),
 			MainKeyBirth: opens(r, rootcard.JobBirth, func(c *rootcard.Card) ceremony.MainKeyBirthCard { return c }),
 			MainKeySign:  opens(r, rootcard.JobSign, func(c *rootcard.Card) ceremony.MainKeySignCard { return c }),
+			CompanyBirth: purposed(r, rootcard.JobBirth, func(c *rootcard.Card) ceremony.CompanyBirthCard { return c }),
+			CompanySign:  purposed(r, rootcard.JobSign, func(c *rootcard.Card) ceremony.MainKeySignCard { return c }),
 		},
 	}
 }
@@ -666,8 +687,14 @@ func (r *rig) react(v View) {
 		for _, name := range now.Missing {
 			r.plug(name)
 		}
+	case now.Phase == PhaseDone && step.base().Kind == "root-certificate":
+		act(`{"do":"next"}`)
 	case now.Phase == PhaseForm:
 		switch step.base().Kind {
+		case StepRootName:
+			act(`{"do":"root-name","name":"` + testRoot + `"}`)
+		case "root-certificate":
+			act(`{"do":"root-certificate-save"}`)
 		case StepOldKey:
 			if now.OldKey != nil && now.OldKey.Opened != nil {
 				act(`{"do":"next"}`)

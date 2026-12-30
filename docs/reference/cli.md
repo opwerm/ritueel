@@ -356,7 +356,7 @@ One second word of `cards` is not a word that only shows: **`ritueel cards check
 
 **The exit code** is 0, also when something is due: the codes 10 to 12 are for `status`, which a script reads. A folder of `--dir` that is not there, cannot be read or is no bundle is a failure (exit code 1), and so is a home folder that is not there. A folder of the list with such a fault is shown with that fault, and the others are shown too. The same holds for the default place, or a folder in it, that cannot be looked at when the list is missing or damaged: it is named as not shown, with its fault. When the program does not know the home folder, it asks for `--dir` (exit code 2).
 
-**What is not built.** Of the goals behind these words, only [`ritueel keys make gpg`](#ritueel-keys-make-gpg) is built. The others, such as `ritueel keys make root` and `ritueel cards lost`, say that they are not built and name what works today (exit code 2). No help names them.
+**What is not built.** Of the goals behind these words, only [`ritueel keys make gpg`](#ritueel-keys-make-gpg) and [`ritueel keys make root`](#ritueel-keys-make-root) are built. The others, such as `ritueel keys sign intermediate` and `ritueel cards lost`, say that they are not built and name what works today (exit code 2). No help names them.
 
 ### `ritueel keys make gpg`
 
@@ -374,11 +374,21 @@ One second word of `cards` is not a word that only shows: **`ritueel cards check
 - **What it takes.** A terminal. No argument, no `--dir` and no JSON output (exit code 2). It protects its memory first (70 when swap appears).
 - **Exit codes.** 0 when the key is made, 5 when you stopped or did not start, 1 for a failure, 2 for a usage error and 70 as above.
 
+### `ritueel keys make root`
+
+`ritueel keys make root [--place cards]` leads a person to a certificate root: two new root keys, one on each of two new root cards, and the root certificate to give to the machines that must trust it. It is the second goal of [`ritueel app`](#ritueel-app), at a terminal. It asks and shows things as [`keys make gpg`](#ritueel-keys-make-gpg) does, and the same holds for the typed yes, the two places for files, stop and go on, "Same as", one at a time, what it takes and the exit codes.
+
+- **Test keys only, not yet with real root cards.** It takes new cards, which a card file of this goal marks as test cards. No flag changes that. Each new card must still have the PIN it came with. You choose your own during the goal.
+- **Which cards.** Two new ones. When you have the two root cards of a GPG key, the command asks which cards to use. A root on those two cards is not built here: it says so and names `ritueel new --certificate-only` (exit code 2), and [the guide](/guides/company-root-on-two-cards/#a-certificate-root-without-a-gpg-release-key) says how.
+- **No backup recovery keys.** They are for closing backups, and they are made only together with the root. The command says so before the keys are made. Today only the command line makes them.
+- **The end.** It saves the root certificate as one file in a folder that you choose, and asks where the two cards are.
+- **Tested with model cards only.** It has not run on a real card.
+
 ### `ritueel app`
 
-`ritueel app` opens ritueel in a window of its own and ends when the window closes ([record 0018](../decisions/0018-ritueel-is-used-wholly-in-its-app-or-on-the-command-line.md), rule 3). The window is the installed Chrome or Chromium, on Linux only. It leads one goal today: your own GPG key on cards, from an old GPG key that you exported into a file, or without one.
+`ritueel app` opens ritueel in a window of its own and ends when the window closes ([record 0018](../decisions/0018-ritueel-is-used-wholly-in-its-app-or-on-the-command-line.md), rule 3). The window is the installed Chrome or Chromium, on Linux only. It leads two goals today: your own GPG key on cards, from an old GPG key that you exported into a file or without one, and a certificate root on two new cards.
 
-- **Test keys only, not yet with real root cards.** It takes root cards that a card file marks as test cards, and a key whose name ends with `(TEST ONLY)`. No flag changes that. The first line on the terminal says so.
+- **Test keys only, not yet with real root cards.** It takes root cards that a card file marks as test cards, and for a GPG key one whose name ends with `(TEST ONLY)`. No flag changes that. The first line on the terminal says so.
 - **Tested with model cards and a made-up window only.** It has not run on a real card.
 - **What it keeps.** [The list of your owners](/reference/owners/), and the small file of a plan that is not finished ([record 0028](../decisions/0028-an-unfinished-plan-is-kept-in-the-owners-folder.md)). Each new bundle lies in the folder of its owner.
 - **Your old key and your two places.** It looks for the exported key in the top folder of each stick, disk and usual folder, and takes the first one. It takes the first two places for files, sticks first. You can choose another file and another place.
@@ -390,7 +400,8 @@ One second word of `cards` is not a word that only shows: **`ritueel cards check
 ### Built so far
 
 - `app`: the app in a window of its own, for test keys ([above](#ritueel-app)) (exit codes 0, 1, 2 and 70).
-- `keys make gpg`: the same goal at a terminal, for test keys ([above](#ritueel-keys-make-gpg)) (exit codes 0, 1, 2, 5 and 70).
+- `keys make gpg`: the GPG goal at a terminal, for test keys ([above](#ritueel-keys-make-gpg)) (exit codes 0, 1, 2, 5 and 70).
+- `keys make root`: the certificate root goal at a terminal, for test keys ([above](#ritueel-keys-make-root)) (exit codes 0, 1, 2, 5 and 70).
 - `ritueel` alone, `keys`, `cards` and `files`: the words that only show ([above](#the-words-that-only-show)), for a personal bundle and a company's bundle with a root on two root cards (exit codes 0, 1 and 2). For another bundle they say that ritueel does not judge its keys yet.
 - `cards check-pin`: checks the PIN of a root card after a wrong one, so that a right PIN gives the card its tries again (exit codes 0, 1, 2, 3, 4 and 70; [a mistyped PIN](/reference/cards/#a-mistyped-pin-of-a-root-card)). It writes nothing.
 - `version`: prints the version and the commit it was built from (exit code 0).

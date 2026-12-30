@@ -505,7 +505,7 @@ func (m *companyMaking) delete(i int, purpose string, t slotTarget) error {
 		return err
 	}
 	defer func() { _ = guardCard(card.Close) }()
-	d := slotDeleter{env: m.in.Env, trace: m.in.Trace, made: m.lines,
+	d := slotDeleter{env: m.in.Env, trace: m.in.Trace, made: m.lines, tell: m.tell,
 		about: func(MainKeyAct) error { return m.stands() },
 		touch: func(x MainKeyTouch) {
 			m.say(x.Card, x.Serial, "to delete the key that the stopped birth left in slot "+jsonset.EscapeExact(t.Slot))
@@ -544,6 +544,7 @@ func (m *companyMaking) bear(i int, purpose, slot string) error {
 	}
 	var made *CompanyKeyMade
 	at := slices.IndexFunc(proof.state.Slots, func(x rootcard.SlotState) bool { return x.Slot == slot })
+	m.tell.begin(LineWritePlaceholder, k.Card)
 	if at >= 0 && proof.state.Slots[at].Certificate == rootcard.Placeholder {
 		made = entry(CompanyPlaceholder)
 	} else {
@@ -551,6 +552,7 @@ func (m *companyMaking) bear(i int, purpose, slot string) error {
 			return err
 		}
 		m.say(k.Card, k.Serial, "to write the certificate that marks slot "+jsonset.EscapeExact(slot))
+		m.tell.waits()
 		m.lines.Unknown = "the placeholder of the " + where
 		var out rootcard.Outcome
 		err := guardCard(func() (e error) { out, e = card.WritePlaceholder(m.ctx, proof.managementKey); return e })
@@ -565,7 +567,10 @@ func (m *companyMaking) bear(i int, purpose, slot string) error {
 			return failed("the certificate that marks the slot may have been written", err)
 		}
 		made = entry(CompanyPlaceholder)
+		m.tell.touched()
 	}
+	m.tell.done()
+	m.tell.begin(LineMakeKey, k.Card)
 	if err := m.in.About(MainKeyAct{Label: k.Label, Purpose: purpose}); err != nil {
 		return err
 	}
@@ -573,6 +578,7 @@ func (m *companyMaking) bear(i int, purpose, slot string) error {
 		return err
 	}
 	m.say(k.Card, k.Serial, "to make the "+companyKind(purpose)+" of the label "+jsonset.EscapeExact(k.Label))
+	m.tell.waits()
 	m.lines.Unknown = "the birth of the " + companyKind(purpose) + " in the " + where
 	made.Stands = CompanyKeyMayExist
 	var born rootcard.Born
@@ -589,6 +595,8 @@ func (m *companyMaking) bear(i int, purpose, slot string) error {
 		return failed("the key may have been made", err)
 	}
 	m.lines.Unknown = ""
+	m.tell.touched()
+	m.tell.done()
 	made.Stands, made.SPKI, made.Pin = CompanyKeyExists, slices.Clone(born.SPKI), digestHex(born.SPKI)
 	made.Attestation, made.Signer = slices.Clone(born.Attestation), slices.Clone(born.Signer)
 	// the line is written before anything about the key is judged

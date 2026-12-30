@@ -285,8 +285,78 @@ func (a *asker) MainKeys(*files.MainKeyBirthPlan) next.MainKeyAsker { return a }
 // CardAnswer implements [next.Asker]. No goal has it yet: the plans of such a ceremony are refused before.
 func (a *asker) CardAnswer() ceremony.CardAnswerPrompts { return nil }
 
-// Company implements [next.Asker], as CardAnswer does.
-func (a *asker) Company(*files.CompanyBirthPlan) ceremony.CompanyPrompts { return nil }
+// Company implements [next.Asker]. The goal of a certificate root makes no recovery keys and takes no pair over, so the questions about a paper
+// and about the pair in software are refused.
+func (a *asker) Company(birth *files.CompanyBirthPlan) ceremony.CompanyPrompts {
+	return &companyAsker{asker: a, birth: birth}
+}
+
+// companyAsker answers the questions of the birth of a certificate root that adopted its own cards.
+type companyAsker struct {
+	*asker
+	birth *files.CompanyBirthPlan
+}
+
+// errNoPaper is a question about a paper or a pair in software, which no plan of this program has.
+var errNoPaper = errors.New("app: this goal makes no recovery keys")
+
+// HandOverPassphrase implements [ceremony.CompanyPrompts]. The file with the secrets of a card is the one that this bundle sealed when it adopted
+// the card, with the passphrase of the owner.
+func (a *companyAsker) HandOverPassphrase(ctx context.Context, path string, again bool) ([]byte, error) {
+	if err := a.gather(ctx); err != nil {
+		return nil, err
+	}
+	if !slices.ContainsFunc(a.birth.Keys, func(k files.CompanyKeyPlan) bool { return k.Sealed != nil && k.Sealed.Path == path }) {
+		return nil, errors.New("app: a run asked for an answer of another bundle")
+	}
+	return a.owners(ctx, again)
+}
+
+// NewPassphrase implements [ceremony.CompanyPrompts].
+func (a *companyAsker) NewPassphrase(context.Context, string) ([]byte, error) {
+	return a.l.passphrase()
+}
+
+// SoftwarePassphrase and TakenPassphrase implement [ceremony.CompanyPrompts].
+func (a *companyAsker) SoftwarePassphrase(context.Context) ([]byte, error) { return nil, errNoPaper }
+
+// TakenPassphrase is [companyAsker.SoftwarePassphrase] for a pair that is taken over.
+func (a *companyAsker) TakenPassphrase(context.Context) ([]byte, error) { return nil, errNoPaper }
+
+// PIN implements [ceremony.CompanyPrompts].
+func (a *companyAsker) PIN(ctx context.Context, card, serial string) ([]byte, error) {
+	return a.asker.PIN(ctx, card, serial)
+}
+
+// SwapCard implements [ceremony.CompanyPrompts]. Both cards were there before the yes, so one that is missing was pulled out.
+func (a *companyAsker) SwapCard(context.Context, ceremony.CompanySwap) error {
+	return errors.New("app: a root card was pulled out before the start")
+}
+
+// CheckPaperScreen and PaperScreen implement [ceremony.CompanyPrompts].
+func (a *companyAsker) CheckPaperScreen() error { return errNoPaper }
+
+// PaperScreen is [companyAsker.CheckPaperScreen] for the screen itself.
+func (a *companyAsker) PaperScreen(context.Context) (ceremony.PaperScreen, error) {
+	return nil, errNoPaper
+}
+
+// Deletes implements [ceremony.CompanyPrompts].
+func (a *companyAsker) Deletes(ctx context.Context, keys []ceremony.MainKeyHalfBorn) ([]byte, error) {
+	return a.asker.Deletes(ctx, keys)
+}
+
+// Fingerprints implements [ceremony.CompanyPrompts]: it asks whether the new keys are recorded. They are made, and nothing was signed with them.
+func (a *companyAsker) Fingerprints(ctx context.Context, shown []ceremony.CompanyKeyMade) ([]byte, error) {
+	words := []string{"These two keys were made now. Nothing was signed with them yet."}
+	for _, k := range shown {
+		words = append(words, fmt.Sprintf("%s: %s", k.Card, spaced(k.Pin)))
+	}
+	if err := a.sure(ctx, "Use these two new root keys", words, len(shown)); err != nil {
+		return nil, err
+	}
+	return []byte("yes"), nil
+}
 
 // PIN is the PIN of a root card.
 func (a *asker) PIN(ctx context.Context, card, _ string) ([]byte, error) {

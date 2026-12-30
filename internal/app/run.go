@@ -195,6 +195,12 @@ func (l *Leader) plan(ctx context.Context, want Ceremony) (_ *planned, err error
 			names[k.Label] = k.Card
 		}
 	}
+	if born := c.Plan().CompanyBirth; born != nil {
+		names = map[string]string{}
+		for _, k := range born.Keys {
+			names[k.Label] = k.Card
+		}
+	}
 	p.track = newTrack(c.Plan().Lines(), names)
 	return p, nil
 }

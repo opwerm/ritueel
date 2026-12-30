@@ -9,8 +9,9 @@ import { PlaceChoice } from '../first/Choices';
 export const pairIn = ({ changes }: View): string[] | undefined =>
   changes?.keys.find((k) => k.kind === 'top' && k.way !== 'root' && k.place === 'cards' && k.names.length === 2 && k.id.startsWith('me/'))?.names;
 
-export function Choices({ want, change }: { want: Want; change: (want: Want) => void }) {
-  const pair = pairIn(useView());
+export function Choices({ want, change, pair: known }: { want: Want; change: (want: Want) => void; pair?: string[] }) {
+  const inChanges = pairIn(useView());
+  const pair = known ?? inChanges;
   return (
     <>
       <PlaceChoice want={want} change={change} />

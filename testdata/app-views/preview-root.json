@@ -1,0 +1,59 @@
+{
+  "have": [
+    {
+      "thing": {
+        "name": "root-a",
+        "kind": "card",
+        "role": "root",
+        "colour": "blue"
+      },
+      "text": "A root card. It holds one of the two root keys, which never leaves it."
+    },
+    {
+      "thing": {
+        "name": "root-b",
+        "kind": "card",
+        "role": "root",
+        "colour": "gold"
+      },
+      "text": "A root card. It holds one of the two root keys, which never leaves it."
+    }
+  ],
+  "also": "Your root certificate is a file that you give to the machines that must trust it. Every year you renew the root, in about 10 minutes.",
+  "notBuilt": [
+    "This version makes test keys on test cards only."
+  ],
+  "plan": {
+    "minutes": 25,
+    "rows": [
+      {
+        "title": "Prepare",
+        "does": "Name your root. Choose one passphrase for ritueel.",
+        "needs": "No card yet."
+      },
+      {
+        "title": "Root cards",
+        "does": "Make two root cards and the two root keys.",
+        "needs": "You need two new cards. About 13 touches, 10 minutes."
+      },
+      {
+        "title": "Root certificate",
+        "does": "Take the file that a machine needs to trust your root.",
+        "needs": "You give it out yourself. 2 minutes."
+      },
+      {
+        "title": "Put away",
+        "does": "The two root cards go to two different places.",
+        "needs": "You can also do this later."
+      }
+    ],
+    "ready": "root-a and the PIN of root-a, 6 to 8 characters; root-b and the PIN of root-b, 6 to 8 characters; Do not type the PIN that you use for websites.; your passphrase, and paper and a pen; two places for files, for example two USB sticks.",
+    "who": "Every machine that must trust your root needs the root certificate.",
+    "guide": {
+      "page": "guide",
+      "slug": "company-root-on-two-cards",
+      "place": "cards"
+    },
+    "canStart": true
+  }
+}

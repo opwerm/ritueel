@@ -25,6 +25,9 @@ const (
 	actSaveFiles    = "save-files"
 	actCardPlaced   = "card-placed"
 	actRootAway     = "root-away"
+	actRootName     = "root-name"
+	actCertPlace    = "root-certificate-place"
+	actCertSave     = "root-certificate-save"
 
 	// Choosing a folder or a file: the two words that begin it, and the four of its page.
 	actChangePlace  = "change-place"
@@ -53,7 +56,6 @@ var notHere = []string{
 	"save-calendar", "change",
 	"publish-open", "publish-look", "publish-tick", "publish-add", "publish-off", "publish-take", "publish-github", "publish-github-use", "publish-next",
 	"card-now", "card-is-back", "cards-marked", "end-day", "card-told", "open-keys",
-	"root-name", "root-certificate-place", "root-certificate-save",
 	"sign-program", "sign-other-program", "sign-save-steps", "sign-have-files", "sign-choose", "sign-drop", "sign-request-yes", "sign-limits",
 	"sign-compared", "sign-end", "sign-cloud-yes", "sign-unlocked", "sign-answer-place", "sign-answer-save", "sign-installed",
 	"project", "account-yes", "account-other", "use-read",
@@ -82,7 +84,7 @@ func readAct(m window.Message) (act, error) {
 	}
 	a := act{word: word}
 	switch word {
-	case actStop, actContinue, actAgain, actNext, actOldKeyOther, actOldKeyNone, actPlacesChosen, actSaveFiles, actOldKeyFile, actChoosePlaces, actChooseBack:
+	case actStop, actContinue, actAgain, actNext, actOldKeyOther, actOldKeyNone, actPlacesChosen, actSaveFiles, actOldKeyFile, actChoosePlaces, actChooseBack, actCertPlace, actCertSave:
 		return a, m.Read(&struct {
 			Do string `json:"do"`
 		}{})
@@ -94,6 +96,14 @@ func readAct(m window.Message) (act, error) {
 		}
 		err := m.Read(&in)
 		a.name, a.address = in.Name, in.Address
+		return a, err
+	case actRootName:
+		var in struct {
+			Do   string `json:"do"`
+			Name string `json:"name"`
+		}
+		err := m.Read(&in)
+		a.name = in.Name
 		return a, err
 	case actChangePlace:
 		var in struct {
