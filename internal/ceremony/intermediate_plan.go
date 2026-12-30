@@ -237,6 +237,10 @@ func (p *PlanOut) intermediateWords() []string {
 // crlWords is the line of the plan about the CRL of the key that signs.
 func (p *PlanOut) crlWords() []string {
 	for _, s := range p.CompanyRenewal {
+		if s.Kind == kindCRL && p.inCRL > 0 {
+			return []string{fmt.Sprintf("the CRL of the key %s: it still revokes the cross-certificates of revoked root keys that have not ended, %d in all, the next one is due before %s",
+				jsonset.EscapeExact(s.Subject), p.inCRL, jsonset.EscapeExact(s.NotAfter))}
+		}
 		if s.Kind == kindCRL {
 			return []string{fmt.Sprintf("the CRL of the key %s: no certificate is revoked in it, the next one is due before %s", jsonset.EscapeExact(s.Subject), jsonset.EscapeExact(s.NotAfter))}
 		}

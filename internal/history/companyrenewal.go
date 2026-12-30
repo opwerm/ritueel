@@ -352,7 +352,7 @@ func (ck *checker) companyRenewalDiffers(n *companyRenewal) (string, error) {
 	if base == "" || n.plan.PreviousSet != "trust/"+base {
 		return "previous_set is not the trust set before its own in the chain of records", nil
 	}
-	if ck.addedKeySet(base) {
+	if ck.vouchedSet(base) {
 		// The next set without the vouches would leave a host that knows only the old key with no way to the new one.
 		return "the trust set before its own has the vouches of an added key, and this version of ritueel does not carry them on", nil
 	}
@@ -456,7 +456,11 @@ func (ck *checker) companyRenewalDiffers(n *companyRenewal) (string, error) {
 	if !ok1 || !ok2 {
 		return "a CRL of its trust set, or of the one before it, is not a file", nil
 	}
-	if why := n.crlsDiffer(crlsBefore, crlsAfter, now, list.SignedAt, made); why != "" {
+	entries, why, err := ck.crlEntries(n.label, place)
+	if err != nil || why != "" {
+		return why, err
+	}
+	if why := n.crlsDiffer(crlsBefore, crlsAfter, now, list.SignedAt, entries, made); why != "" {
 		return why, nil
 	}
 	if why, err := ck.intermediateDiffers(n, now, list.SignedAt, made); err != nil || why != "" {

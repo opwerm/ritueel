@@ -94,28 +94,24 @@ func (in CompanyRenewIn) setFiles() []string {
 	return names
 }
 
-// checkCRLs reads the CRLs of the previous trust set. One that revokes a certificate is refused: nothing here makes one, and
-// the end of the certificate, which the next CRL needs, is not in it.
+// checkCRLs reads the CRLs of the previous trust set.
 func (in CompanyRenewIn) checkCRLs(old *companyOld) error {
 	for _, l := range slices.Sorted(maps.Keys(in.PreviousCRLs)) {
 		i := slices.IndexFunc(old.list.Roots, func(r rootlist.Root) bool { return r.Label == l })
 		if i < 0 {
 			return ownf("the previous trust set has a CRL of the label %s, and its root list has no such key", jsonset.EscapeExact(l))
 		}
-		list, err := pki.ReadCRL(in.PreviousCRLs[l], old.certs[i])
-		if err != nil {
+		if _, err := pki.ReadCRL(in.PreviousCRLs[l], old.certs[i]); err != nil {
 			return ownErr(err, "the CRL of %s in the previous trust set cannot be read", l)
-		}
-		if len(list.Entries) != 0 {
-			return fmt.Errorf("%w: the CRL of %s revokes a certificate, and a ceremony after a revocation is built by a later version of ritueel", ErrNotBuilt, l)
 		}
 	}
 	return nil
 }
 
-// crlParams are the parameters of the next CRL of the key that signs. It has no entry.
+// crlParams are the parameters of the next CRL of the key that signs. An entry of the CRL before that in.Entries lacks is
+// refused when the CRL is planned.
 func (in CompanyRenewIn) crlParams(old *companyOld) (pki.CRLParams, error) {
-	p := pki.CRLParams{Root: old.certs[old.at], RootIssuedAgain: true, Sequence: in.Sequence, CeremonyTime: in.Time}
+	p := pki.CRLParams{Root: old.certs[old.at], RootIssuedAgain: true, Sequence: in.Sequence, CeremonyTime: in.Time, Entries: in.Entries}
 	if file := in.PreviousCRLs[in.Label]; file != nil {
 		list, err := pki.ReadCRL(file, p.Root)
 		if err != nil {
@@ -296,7 +292,8 @@ func (m *companyRenewer) answerFiles() ([]CompanyFile, error) {
 }
 
 // judgeCompanyCRLs judges the CRLs of the next trust set with the standard library: that of a key that signs none is as it was,
-// byte for byte, and the new one is signed by the root, is current from the ceremony on, has the next number and no entry.
+// byte for byte, and the new one is signed by the root, is current from the ceremony on, and has the next number and the
+// entries that the history asks for.
 func judgeCompanyCRLs(in CompanyRenewIn, old *companyOld, set map[string][]byte, certs [][]byte) error {
 	signs := slices.ContainsFunc(in.signatures(), func(s CompanySignature) bool { return s.Kind == kindCRL })
 	for _, l := range in.crlLabels() {
@@ -312,20 +309,8 @@ func judgeCompanyCRLs(in CompanyRenewIn, old *companyOld, set map[string][]byte,
 			}
 			continue
 		}
-		block, rest := pem.Decode(file)
-		if block == nil || block.Type != "X509 CRL" || len(rest) != 0 {
-			return bad("is not one X509 CRL block")
-		}
-		list, err := x509.ParseRevocationList(block.Bytes)
-		if err != nil {
-			return bad("is not read by the standard library")
-		}
-		root, err := x509.ParseCertificate(certs[old.at])
-		if err != nil || list.CheckSignatureFrom(root) != nil || !bytes.Equal(list.RawIssuer, root.RawSubject) || !bytes.Equal(list.AuthorityKeyId, root.SubjectKeyId) {
-			return bad("is not signed by the root key %s", l)
-		}
-		if !list.ThisUpdate.Equal(in.Time) || !list.NextUpdate.Equal(addMonthsClamped(in.Time, 25)) || list.Number == nil || list.Number.Cmp(big.NewInt(in.Sequence)) != 0 || len(list.RevokedCertificateEntries) != 0 {
-			return bad("is not the CRL of this ceremony: its number, its dates or its entries are others")
+		if _, err := judgeSignedCRL(file, certs[old.at], l, in.Sequence, in.Time, in.Entries); err != nil {
+			return err
 		}
 	}
 	return nil

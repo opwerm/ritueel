@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"net"
-	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -68,8 +67,9 @@ func (ck *checker) companyCRLs(set string, roots []rootlist.Root) (crls map[stri
 }
 
 // crlsDiffer says what is wrong with the CRLs of the trust set of n beside those of the set before it, or "". root is the
-// new certificate of the key that signs, and made takes the digest of the signature of its CRL.
-func (n *companyRenewal) crlsDiffer(before, after map[string][]byte, root *x509.Certificate, signedAt time.Time, made map[string][sha256.Size]byte) string {
+// new certificate of the key that signs, entries what its CRL must revoke, and made takes the digest of the signature of its
+// CRL.
+func (n *companyRenewal) crlsDiffer(before, after map[string][]byte, root *x509.Certificate, signedAt time.Time, entries []pki.CRLEntry, made map[string][sha256.Size]byte) string {
 	for l, file := range before {
 		if l != n.label && !bytes.Equal(file, after[l]) {
 			return "its trust set changes or loses the CRL of another key than its root"
@@ -91,33 +91,9 @@ func (n *companyRenewal) crlsDiffer(before, after map[string][]byte, root *x509.
 	case was == nil && n.sign == nil:
 		return "its trust set has a CRL of its root, the set before it has none, and it signs no intermediate"
 	}
-	crl, err := pki.ReadCRL(file, root.Raw)
-	if err != nil {
-		return "the CRL of its root is not one that its root signed: " + err.Error()
-	}
-	var entries []pki.CRLEntry
-	if was != nil {
-		old, err := pki.ReadCRL(was, root.Raw)
-		if err != nil {
-			return "the CRL of its root in the set before it cannot be read"
-		}
-		entries = old.Entries
-	}
-	end, err := pki.AddMonths(signedAt, pki.CRLValidityMonths)
-	switch {
-	case crl.Number != n.trustSequence:
-		return "the number of the CRL of its root is not its trust_sequence"
-	case err != nil || !crl.ThisUpdate.Equal(signedAt) || !crl.NextUpdate.Equal(end):
-		return "the CRL of its root does not start at the ceremony time and end 25 months later"
-	case len(crl.Entries) != len(entries) || len(entries) > 0 && !reflect.DeepEqual(crl.Entries, entries):
-		return "the CRL of its root revokes other certificates than the one before it, and the record names no such change"
-	}
-	list, err := x509.ParseRevocationList(crl.DER)
-	if err != nil {
-		return "the CRL of its root cannot be read"
-	}
-	made[kindCRL] = sha256.Sum256(list.Signature)
-	return ""
+	signature, why := signedCRL(file, root, "its root", n.trustSequence, signedAt, entries)
+	made[kindCRL] = signature
+	return why
 }
 
 // signedRequest is the intermediate of a completed ceremony, as its record and its plan say it.

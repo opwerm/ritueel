@@ -215,7 +215,7 @@ func (ck *checker) companyAdditionDiffers(n *companyAddition) (string, error) {
 	switch {
 	case base == "" || n.plan.PreviousSet != "trust/"+base:
 		return "previous_set is not the trust set before its own in the chain of records", nil
-	case ck.addedKeySet(base):
+	case ck.vouchedSet(base):
 		return "the trust set before its own has the vouches of another added key, and this version of ritueel does not carry them on", nil
 	}
 	// Both sets have a keyring: a root key is not added to a certificate root.

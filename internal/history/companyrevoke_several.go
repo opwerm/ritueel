@@ -14,19 +14,8 @@ import (
 
 // This file judges the revocation of a company's root key while two or more keys stay, as during the overlap after a key
 // was added. Each key that stays signed the next root list (record 0007, rule 12). A key that stays keeps its
-// certificate, its primary and its CRL as they were; the vouches are not kept, because the overlap has ended.
-
-// noteCompanyRevokeBySeveral keeps the record as [checker.noteCompanyRevoke] does. Every key that signed counts for the
-// card of the year.
-func (ck *checker) noteCompanyRevokeBySeveral(folder string, rec *files.Record, signed []files.ListSignature) {
-	ck.companyRevokes = append(ck.companyRevokes, &companyRevoke{folder: folder, prev: rec.PrevRecordSHA256, trustSequence: rec.TrustSequence,
-		key: *rec.Revokes, several: signed})
-	var labels []string
-	for _, s := range signed {
-		labels = append(labels, s.Label)
-	}
-	ck.companyUses = append(ck.companyUses, companyUse{prev: rec.PrevRecordSHA256, labels: labels})
-}
+// certificate and its primary as they were, and signs its next CRL when it has one. The vouches of the keys that stay for
+// one another are carried on until they end (companycrl.go).
 
 // companyRevokeBySeveralDiffers says what is wrong with such a record and its trust set, or "".
 func (ck *checker) companyRevokeBySeveralDiffers(n *companyRevoke) (string, error) {
@@ -73,22 +62,14 @@ func (ck *checker) companyRevokeBySeveralDiffers(n *companyRevoke) (string, erro
 	if why := companyRevokeBySeveralSet(n, set, before, after); why != "" {
 		return why, nil
 	}
-	// The form of the record lists no CRL of the revoked key, and no vouch.
-	for _, s := range n.several {
-		_, _, name := files.CompanyVouchFiles("", s.Label)
-		was, had, err := ck.rd.read("trust/" + base + "/" + name)
-		if err != nil {
-			return "", err
-		}
-		is, has, err := ck.rd.read("trust/" + set + "/" + name)
-		if err != nil {
-			return "", err
-		}
-		if (had.kind == standOK) != (has.kind == standOK) || !bytes.Equal(was, is) {
-			return "its trust set changes, adds or loses the CRL of " + s.Label + ", and a revocation signs none", nil
-		}
+	if why, err := ck.companyRevokeCRLs(n, place, base, set, before, after); err != nil || why != "" {
+		return why, err
 	}
-	return "", nil
+	list, err := rootlist.ParseList(after["root-list.json"])
+	if err != nil {
+		return "its root list cannot be read", nil
+	}
+	return ck.carriedVouches(base, set, list)
 }
 
 // companyRevokeBySeveralSet holds the files of the set to the files of the one before it.
@@ -114,7 +95,7 @@ func companyRevokeBySeveralSet(n *companyRevoke, set string, before, after map[s
 		return "the key that it revokes is not a key of the list before it"
 	case !slices.Equal(list.Roots, slices.Delete(slices.Clone(held.List.Roots), gone, gone+1)):
 		return "its root list is not the list before it without the one key that it revokes"
-	case !slices.EqualFunc(n.several, list.Roots, func(s files.ListSignature, r rootlist.Root) bool { return s.Label == r.Label }):
+	case !slices.EqualFunc(n.signed, list.Roots, func(s files.ListSignature, r rootlist.Root) bool { return s.Label == r.Label }):
 		return "its signatures are not one of each key that stays"
 	case len(list.Removals) != 1 || list.Removals[0].X509SPKISHA256 != k.X509SPKISHA256 || files.Digest([]byte(list.Removals[0].Authorisation)) != k.RemovalSHA256:
 		return "its root list does not hold the one removal of the key, with the authorisation that revokes names"
@@ -146,7 +127,7 @@ func companyRevokeBySeveralSet(n *companyRevoke, set string, before, after map[s
 		if s.Header.Kid != o.X509SPKISHA256 || s.Cert == nil || !bytes.Equal(s.Cert.Raw, certsAfter[i].Raw) {
 			return "its root list is not signed by each key that stays, in their order and with the certificates that they have"
 		}
-		if d := sha256.Sum256(s.Sig); hex.EncodeToString(d[:]) != n.several[i].SHA256 {
+		if d := sha256.Sum256(s.Sig); hex.EncodeToString(d[:]) != n.signed[i].SHA256 {
 			return "the root-list signature of " + o.Label + " in its trust set is not the one that its record names"
 		}
 	}

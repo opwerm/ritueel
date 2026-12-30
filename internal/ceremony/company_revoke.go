@@ -17,6 +17,7 @@ import (
 	"ritueel.id/ritueel/internal/jsonset"
 	"ritueel.id/ritueel/internal/keystore/port"
 	"ritueel.id/ritueel/internal/openpgp"
+	"ritueel.id/ritueel/internal/pki"
 	"ritueel.id/ritueel/internal/rootcard"
 	"ritueel.id/ritueel/internal/rootlist"
 	"ritueel.id/ritueel/internal/trustset"
@@ -25,9 +26,10 @@ import (
 // revoke of a company's root key ends one of the two keys of the company, after its root card is lost, stolen or broken
 // (record 0007, rules 11 to 13). It waits for nothing but the material that the birth of the key left with the holder:
 // the revocation file of the OpenPGP half and the removal authorisation of the X.509 half. Both are held to the digests
-// in the root.json of the key. The other root card signs the next root list, with one touch, and makes no other
-// signature. The lost card is not needed. A certificate root has no OpenPGP half, so its birth left the removal
-// authorisation only, and a revocation file is refused.
+// in the root.json of the key. The other root card signs the next root list, with one touch. When its key has a CRL, or
+// made a cross-certificate for the lost key, it signs its next CRL first, with a touch of its own (company_crl.go). The
+// lost card is not needed. A certificate root has no OpenPGP half, so its birth left the removal authorisation only, and
+// a revocation file is refused.
 //
 // Like the revoke of a person's key it makes no plan and opens no attempt, and it judges by no wanted file: the files
 // may already ask for the replacement. Up to the write of the trust set nothing is written, so a stop leaves nothing.
@@ -83,10 +85,10 @@ type companyRevocation struct {
 	signerRoot       rootlist.Root
 	revocationSHA256 string
 	draft            *CompanyRevocation
-	// stands are the files of the set when it stands on the disk already, as a run that stopped before its record left it, and signature the digest
-	// of the signature that they hold.
+	// stands are the files of the set when it stands on the disk already, as a run that stopped before its record left it, and signature the digests
+	// of the signatures that they hold.
 	stands    []CompanyFile
-	signature string
+	signature files.ListSignature
 }
 
 // IsCompanyRoot reports whether the bundle holds the root.json of a company's key on a root card, whatever its history says: revoke then asks for the
@@ -174,7 +176,7 @@ func RevokeCompany(ctx context.Context, in CompanyRevokeIn) (*RevokeDone, error)
 }
 
 // write writes the trust set, reads it back, and writes the record last.
-func (p *companyRevocation) write(ctx context.Context, in CompanyRevokeIn, now, confirmed time.Time, set []CompanyFile, signature string) (*RevokeDone, error) {
+func (p *companyRevocation) write(ctx context.Context, in CompanyRevokeIn, now, confirmed time.Time, set []CompanyFile, signature files.ListSignature) (*RevokeDone, error) {
 	out, dir := in.Env.Out, p.draft.SetDir()
 	out.Err("writes: the trust set %s, and then the record", dir)
 	transcript, err := out.Transcript()
@@ -232,8 +234,8 @@ func (p *companyRevocation) write(ctx context.Context, in CompanyRevokeIn, now, 
 }
 
 // record is the record of the command, held to the reader of records before anything is written. times are when the command started, was confirmed and
-// had its signature.
-func (p *companyRevocation) record(name string, reason openpgp.Reason, transcript []byte, times [3]string, set []CompanyFile, signature string) (*files.Record, []byte, error) {
+// had its signatures.
+func (p *companyRevocation) record(name string, reason openpgp.Reason, transcript []byte, times [3]string, set []CompanyFile, signature files.ListSignature) (*files.Record, []byte, error) {
 	rec := &files.Record{
 		Version: files.ExtendedVersion, Ceremony: name, Command: files.CommandRevoke, Outcome: files.OutcomeCompleted,
 		PrevRecordSHA256: p.last, StartedAt: times[0], FinishedAt: times[2], RanOn: RanOnWorkstation,
@@ -241,7 +243,7 @@ func (p *companyRevocation) record(name string, reason openpgp.Reason, transcrip
 		TranscriptSHA256: files.Digest(transcript),
 		TrustSequence:    p.sequence,
 		Applied:          []any{map[string]any{"change": files.ChangeRevokeCompanyKey, "object": rootsDir + "/" + p.key.Label}},
-		Signatures:       []any{files.CompanyRevokeSignature(signature)},
+		Signatures:       files.CompanyRevokeSignatures(signature),
 		Root: &files.PlanRoot{Label: p.signer.Label, Store: files.StorePIV, X509: p.signerRoot.X509SPKISHA256,
 			OpenPGP: p.signerRoot.OpenPGPFingerprint, Test: p.test},
 		Revokes: &files.RevokedKey{Label: p.key.Label, Fingerprint: p.keyRoot.OpenPGPFingerprint, X509SPKISHA256: p.keyRoot.X509SPKISHA256,
@@ -308,9 +310,14 @@ func judgeCompanyRevoke(ctx context.Context, in CompanyRevokeIn, at time.Time) (
 		return nil, err
 	}
 	draft := func(at time.Time) (*CompanyRevocation, error) {
+		entries, err := NextCRLEntries(view, insp.State, p.signer.Label, &KeyRevocation{Label: p.key.Label, At: at, Reason: in.Reason.Text})
+		if err != nil {
+			return nil, err
+		}
 		d, err := DraftCompanyRevocation(CompanyRevocationIn{
 			Name: newest.name, Address: newest.address, Test: newest.test, CertificateOnly: newest.certificateOnly, Time: at, Sequence: p.sequence, LastRecordSHA256: p.last,
 			PreviousList: newest.list, PreviousCABundle: newest.caBundle, PreviousKeyring: newest.keyring, PreviousCRLs: newest.crls,
+			Entries: map[string][]pki.CRLEntry{p.signer.Label: entries},
 			Earlier: newest.earlier, DeadNumbers: newest.dead, Label: p.key.Label, Signer: p.signer.Label, Removal: in.Removal})
 		if err != nil {
 			return nil, fmt.Errorf("the new trust set cannot be made, and nothing was written: %w", err)
@@ -444,8 +451,8 @@ func (r *dueCompanyRenewal) keyringOf(label string) ([]byte, error) {
 	return bytes.Join(old.keys[old.at], nil), nil
 }
 
-// takeStanding holds the folder dir, which no record lists, to this revocation: the set that it makes at the time that the standing list says, with a
-// signature of the other card that a host accepts. Any other folder is refused, and is never asked to be removed: it may be the only copy of a newer
+// takeStanding holds the folder dir, which no record lists, to this revocation: the set that it makes at the time that the standing list says, with the
+// signatures of the other card, and a list that a host accepts. Any other folder is refused, and is never asked to be removed: it may be the only copy of a newer
 // state.
 func (p *companyRevocation) takeStanding(fsys fsx.FS, dir string, at time.Time, draft func(time.Time) (*CompanyRevocation, error)) error {
 	name := jsonset.EscapeExact(dir)
@@ -487,7 +494,7 @@ func (p *companyRevocation) takeStanding(fsys fsx.FS, dir string, at time.Time, 
 	return nil
 }
 
-// revokeSigner is the root card that stays: it is looked at, given its PIN and asked for one signature.
+// revokeSigner is the root card that stays: it is looked at, given its PIN and asked for the signatures of [CompanyRevocation.Touches].
 type revokeSigner struct {
 	in   CompanyRevokeIn
 	p    *companyRevocation
@@ -619,18 +626,22 @@ func (s *revokeSigner) unlock(ctx context.Context, then func() error) error {
 	return nil
 }
 
-// sign has the card sign the drafted list, with one touch.
-func (s *revokeSigner) sign(ctx context.Context, d *CompanyRevocation) ([]CompanyFile, string, error) {
+// sign has the card sign what the draft needs, with one touch for each signature.
+func (s *revokeSigner) sign(ctx context.Context, d *CompanyRevocation) ([]CompanyFile, files.ListSignature, error) {
 	k := s.p.signer
 	name := jsonset.EscapeExact(k.Card)
 	defer s.release()
 	var made []CompanyFile
-	var signature string
+	var signature files.ListSignature
 	var stopped error
+	touches, n := d.Touches(), 0
 	err := s.unlock(ctx, func() error {
 		return guardCard(func() error {
 			signer, err := s.card.Signer(ctx, d.SignerSPKI(), func() {
-				s.in.Env.Out.Err("touch 1 of 1: touch the root card %s, serial %s, when it blinks, for the root list without key %s", name, jsonset.EscapeExact(k.Serial), s.p.key.Label)
+				if n < len(touches) { // the draft asks for no signature more
+					s.in.Env.Out.Err("touch %d of %d: touch the root card %s, serial %s, when it blinks, for %s", n+1, len(touches), name, jsonset.EscapeExact(k.Serial), touches[n])
+				}
+				n++
 			})
 			if err != nil {
 				return err
@@ -640,10 +651,10 @@ func (s *revokeSigner) sign(ctx context.Context, d *CompanyRevocation) ([]Compan
 		})
 	})
 	if err != nil {
-		return nil, "", err
+		return nil, files.ListSignature{}, err
 	}
 	if stopped != nil {
-		return nil, "", ownErr(stopped, "the root card %s did not sign the new root list: %s; %s: run revoke again", name, causeText(stopped), companyRevokeNothing)
+		return nil, files.ListSignature{}, ownErr(stopped, "the root card %s did not sign the new root list: %s; %s: run revoke again", name, causeText(stopped), companyRevokeNothing)
 	}
 	return made, signature, nil
 }

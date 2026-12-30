@@ -134,7 +134,7 @@ func TestCyAChangedRevocationIsFound(t *testing.T) {
 			c.Record.Revokes.BaseSet = "trust/1-aaaaaaaa"
 		}},
 		{"another signature", "is not the signature that its record names", func(b *companytest.Bundle, _, c *companytest.Ceremony) {
-			c.Record.Signatures = []any{files.CompanyRevokeSignature(digest)}
+			c.Record.Signatures = files.CompanyRevokeSignatures(files.ListSignature{Label: "B", SHA256: digest})
 		}},
 		{"a list of the thief in the place of ours", "does not take its root list", func(b *companytest.Bundle, _, c *companytest.Ceremony) {
 			set, list := b.SetDir(c), b.ThiefList("B", 2, true)

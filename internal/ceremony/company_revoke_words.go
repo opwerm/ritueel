@@ -21,7 +21,7 @@ type CompanyRevokedKey struct {
 	// Label and Card are the key and the card file that its birth named, and Pin and Fingerprint its two halves. A key of
 	// a certificate root has no fingerprint.
 	Label, Card, Pin, Fingerprint string
-	// CertificateOnly is a key of a certificate root, and CRLs are the labels of the keys that signed and have a CRL in SetDir.
+	// CertificateOnly is a key of a certificate root, and CRLs are the labels of the keys that signed a CRL, which is in SetDir.
 	CertificateOnly bool
 	CRLs            []string
 	// Reason is compromised or superseded.
@@ -51,22 +51,18 @@ func (p *companyPast) takeRevoke(folder string, at int, rec *files.Record) bool 
 	}
 	k := rec.Revokes
 	i := slices.IndexFunc(p.active(), func(a files.CompanyKeyPlan) bool { return a.Label == k.Label })
-	var signers []string // with two or more keys that stay, each of them
+	var signers, crls []string // the key that stays, or each of them, and those that signed a CRL
 	for _, s := range rec.RootListSignatures() {
 		signers = append(signers, s.Label)
-	}
-	if signers == nil {
-		signers = []string{rec.Root.Label}
+		if s.CRL != "" {
+			crls = append(crls, s.Label)
+		}
 	}
 	for _, l := range signers {
 		if _, stays := p.used[l]; i < 0 || !stays {
 			return false
 		}
 	}
-	crls := slices.DeleteFunc(slices.Clone(signers), func(l string) bool {
-		crl := k.TrustSet + "/" + crlFileName(l)
-		return !slices.ContainsFunc(rec.Artifacts, func(a files.FileRef) bool { return a.Path == crl })
-	})
 	p.revoked = append(p.revoked, CompanyRevokedKey{Label: k.Label, Card: p.active()[i].Card, Pin: k.X509SPKISHA256, Fingerprint: k.Fingerprint,
 		CertificateOnly: rec.CertificateOnly, CRLs: crls,
 		Reason: k.Reason, Ceremony: folder, SetDir: k.TrustSet, Signer: strings.Join(signers, " and ")})
@@ -92,7 +88,14 @@ func (p *companyRevocation) describe(out *Console, reason openpgp.Reason) {
 	if p.stands != nil {
 		out.Err("a run of this command stopped before its record: the trust set %s stands, signed with key %s, and only its record is written now; no card is needed", p.draft.SetDir(), s.Label)
 	} else {
-		out.Err("the root card %s, serial %s, signs the new root list with key %s: its PIN once and one touch; the card %s is not needed", esc(s.Card), esc(s.Serial), s.Label, esc(k.Card))
+		what, touches := "the new root list", "one touch"
+		if p.draft.crl != nil {
+			what, touches = "its next CRL and the new root list", "two touches"
+		}
+		out.Err("the root card %s, serial %s, signs %s with key %s: its PIN once and %s; the card %s is not needed", esc(s.Card), esc(s.Serial), what, s.Label, touches, esc(k.Card))
+	}
+	if n := p.draft.revoked(); n > 0 {
+		out.Err("key %s vouched for key %s with a cross-certificate: the new CRL of key %s revokes each one that has not ended, %d in all", s.Label, k.Label, s.Label, n)
 	}
 	out.Err("what stops being trusted, once a host or a user has the new files:")
 	out.Err("  the certificate of key %s, and everything that chains to key %s only", k.Label, k.Label)
@@ -149,7 +152,7 @@ func companyRevokedSteps(out *Console, k CompanyRevokedKey, active []files.Compa
 		out.Err("  %s/%s (the CA bundle) and %s/%s (the OpenPGP keys), without key %s", d, trustset.CABundleFile, d, trustset.KeyringFile, k.Label)
 	}
 	for _, l := range k.CRLs {
-		out.Err("  %s/%s (the CRL of key %s, as it was); the CRL of key %s is no longer in the trust set", d, crlFileName(l), l, k.Label)
+		out.Err("  %s/%s (the next CRL of key %s); no CRL of key %s is in the trust set any more", d, crlFileName(l), l, k.Label)
 	}
 	out.Err("  a later trust set takes the place of this one, but a host that holds an older list needs this list first")
 	if !k.CertificateOnly {

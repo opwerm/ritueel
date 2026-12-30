@@ -1,0 +1,269 @@
+package ceremony
+
+import (
+	"bytes"
+	"crypto"
+	"crypto/sha512"
+	"crypto/x509"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"math/big"
+	"slices"
+	"strings"
+	"time"
+
+	"ritueel.id/ritueel/internal/ceremony/files"
+	"ritueel.id/ritueel/internal/fsx"
+	"ritueel.id/ritueel/internal/history"
+	"ritueel.id/ritueel/internal/jsonset"
+	"ritueel.id/ritueel/internal/pki"
+	"ritueel.id/ritueel/internal/rootlist"
+	"ritueel.id/ritueel/internal/trustset"
+)
+
+// This file is about the CRL that a root key of a company signs at every ceremony in which it signs (record 0006, rule
+// 24, and docs/reference/crl.md): what the next one must revoke, how it is planned and signed, and how it is judged. A
+// key that has no CRL and certified nothing signs none (record 0006, rule 55).
+//
+// What a CRL revokes is a cross-certificate: when a root key is revoked, a client that trusts only the key that vouched
+// for it would go on to trust it through that certificate, for up to 13 months. An entry is in every later CRL of the
+// key until the certificate has ended. The CRL itself does not say that end, so it is read from the certificates.
+
+// KeyRevocation is a root key that the present ceremony revokes, at the time of its root list. Reason is that of the
+// record: compromised or superseded.
+type KeyRevocation struct {
+	Label  string
+	At     time.Time
+	Reason string
+}
+
+// NextCRLEntries are the entries that the next CRL of the root key signer must have, also those of a certificate that has
+// ended, which [pki.CRLTBS] leaves out. st is the state of a history that holds, and now a key that the present ceremony
+// revokes, or nil.
+//
+// They are read from the cross-certificates of every trust set that a completed ceremony listed before the revocation:
+// signer signed each of them, and the record lists its digest, so no other file has to say a serial or an end a second
+// time. An older set counts too, because each yearly renewal during the overlap makes a new cross-certificate while the
+// one before it has not ended.
+func NextCRLEntries(fsys fsx.FS, st *history.State, signer string, now *KeyRevocation) ([]pki.CRLEntry, error) {
+	if st == nil {
+		return nil, errors.New("the history gave no state, and nothing was written")
+	}
+	if now == nil && !slices.ContainsFunc(st.Chain, func(c history.CeremonyInfo) bool { return c.Command == files.CommandRevoke }) {
+		return nil, nil
+	}
+	var sets []listedSet
+	var out []pki.CRLEntry
+	add := func(gone KeyRevocation) error {
+		reason, ok := crlReasons[gone.Reason]
+		if !ok {
+			return ownf("the reason of the revocation of %s has no reason code of a CRL", jsonset.EscapeExact(gone.Label))
+		}
+		for _, set := range sets {
+			cross, err := set.cross(gone.Label, signer)
+			if err != nil {
+				return err
+			}
+			if cross != nil && !slices.ContainsFunc(out, func(e pki.CRLEntry) bool { return e.Serial.Cmp(cross.Serial) == 0 }) {
+				out = append(out, pki.CRLEntry{Serial: cross.Serial, RevokedAt: gone.At, Reason: reason, NotAfter: cross.NotAfter})
+			}
+		}
+		return nil
+	}
+	for _, c := range st.Chain {
+		if c.Outcome != files.OutcomeCompleted {
+			continue // the set of a stopped ceremony is not trust
+		}
+		data, err := readListed(fsys, historyDir+"/"+c.Folder+"/"+files.RecordFile, c.SHA256)
+		if err != nil {
+			return nil, err
+		}
+		rec, err := files.ReadRecord(data)
+		if err != nil {
+			return nil, fmt.Errorf("a record of the history cannot be read, and nothing was written: %w", err)
+		}
+		set := listedSet{fsys: fsys, files: rec.Artifacts}
+		if rec.RevokesCompanyKey() {
+			list, err := set.list(rec.Revokes.TrustSet)
+			if err != nil {
+				return nil, err
+			}
+			if err := add(KeyRevocation{Label: rec.Revokes.Label, At: list.SignedAt, Reason: rec.Revokes.Reason}); err != nil {
+				return nil, err
+			}
+		}
+		sets = append(sets, set)
+	}
+	if now != nil {
+		if err := add(*now); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// crlReasons are the reason codes of a CRL for the reasons of revoke (docs/reference/crl.md, the profile).
+var crlReasons = map[string]pki.CRLReason{files.ReasonCompromised: pki.CRLKeyCompromise, files.ReasonSuperseded: pki.CRLSuperseded}
+
+// readListed reads a file that the history names with its digest.
+func readListed(fsys fsx.FS, name, digest string) ([]byte, error) {
+	data, err := fsx.ReadFile(fsys, name)
+	if err == nil && files.Digest(data) != digest {
+		err = errors.New("the file is not the one that the history names")
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%s cannot be read, and nothing was written: %w", jsonset.EscapeExact(name), err)
+	}
+	return data, nil
+}
+
+// listedSet are the files that a completed ceremony listed, with those of its one trust set among them.
+type listedSet struct {
+	fsys  fsx.FS
+	files []files.FileRef
+}
+
+// read reads the listed file of the path, or is nil when the ceremony lists none.
+func (s listedSet) read(path string) ([]byte, error) {
+	i := slices.IndexFunc(s.files, func(f files.FileRef) bool { return f.Path == path })
+	if i < 0 {
+		return nil, nil
+	}
+	return readListed(s.fsys, path, s.files[i].SHA256)
+}
+
+func (s listedSet) list(dir string) (*rootlist.List, error) {
+	data, err := s.read(dir + "/" + trustset.RootListFile)
+	if err != nil {
+		return nil, err
+	}
+	list, err := rootlist.ParseList(data)
+	if err != nil {
+		return nil, ownErr(err, "a root list of the history cannot be read")
+	}
+	return list, nil
+}
+
+// cross is the cross-certificate of the key label by the key by in the set, or nil when it holds none.
+func (s listedSet) cross(label, by string) (*pki.CrossCertificate, error) {
+	_, name, _ := files.CompanyVouchFiles(label, by)
+	i := slices.IndexFunc(s.files, func(f files.FileRef) bool { return strings.HasSuffix(f.Path, "/"+name) })
+	if i < 0 {
+		return nil, nil
+	}
+	path := s.files[i].Path
+	dir := strings.TrimSuffix(path, "/"+name)
+	file, err := s.read(path)
+	if err != nil {
+		return nil, err
+	}
+	list, err := s.list(dir)
+	if err != nil {
+		return nil, err
+	}
+	rest, err := s.read(dir + "/" + trustset.CABundleFile)
+	if err != nil {
+		return nil, err
+	}
+	certs := map[string][]byte{} // the history holds the bundle to the list: one certificate for each root, in its order
+	for _, r := range list.Roots {
+		var block *pem.Block
+		if block, rest = pem.Decode(rest); block == nil {
+			return nil, ownf("a CA bundle of the history has fewer certificates than its root list has keys")
+		}
+		certs[r.Label] = block.Bytes
+	}
+	made, err := pki.ReadCross(file, certs[by], certs[label])
+	if err != nil {
+		return nil, ownErr(err, "the cross-certificate %s cannot be read", jsonset.EscapeExact(path))
+	}
+	return made, nil
+}
+
+// currentEntries are the entries of a CRL of the time at: those of certificates that have not ended by then, in the order
+// of the serials.
+func currentEntries(entries []pki.CRLEntry, at time.Time) []pki.CRLEntry {
+	out := slices.DeleteFunc(slices.Clone(entries), func(e pki.CRLEntry) bool { return e.NotAfter.Before(at) })
+	slices.SortFunc(out, func(a, b pki.CRLEntry) int { return a.Serial.Cmp(b.Serial) })
+	return out
+}
+
+// revocationCRL is the next CRL of a root key that stays when another one is revoked, planned and not signed.
+type revocationCRL struct {
+	label  string
+	params pki.CRLParams
+	tbs    []byte
+}
+
+// planRevocationCRL plans the CRL of the key of the label, whose certificate is root, or is nil when the key signs none: it
+// has no CRL yet, and certified no key that was revoked.
+func (in CompanyRevocationIn) planRevocationCRL(label string, root []byte) (*revocationCRL, error) {
+	previous, entries := in.PreviousCRLs[label], in.Entries[label]
+	if previous == nil && len(entries) == 0 {
+		return nil, nil
+	}
+	// The end of the certificate is not compared with the time: nothing but the stored files stops a revocation.
+	c := &revocationCRL{label: label, params: pki.CRLParams{Root: root, RootIssuedAgain: true, Sequence: in.Sequence, CeremonyTime: in.Time, Entries: entries}}
+	if previous != nil {
+		was, err := pki.ReadCRL(previous, root)
+		if err != nil {
+			return nil, ownErr(err, "the CRL of %s in the newest trust set cannot be read", label)
+		}
+		c.params.Previous = was.DER
+	}
+	var err error
+	if c.tbs, err = pki.CRLTBS(c.params); err != nil {
+		return nil, ownErr(err, "the next CRL of %s cannot be made", label)
+	}
+	return c, nil
+}
+
+// sign asks the key for the one signature of the CRL, and returns its file.
+func (c *revocationCRL) sign(key crypto.Signer) ([]byte, error) {
+	digest := sha512.Sum384(c.tbs)
+	sig, err := pki.SignCRL(nil, &revocationSigner{Signer: key, want: digest[:], what: "the CRL of the key " + c.label}, c.params, c.tbs)
+	if err != nil {
+		return nil, ownErr(err, "the CRL of %s was not signed: %s", c.label, causeText(err))
+	}
+	der, err := pki.AssembleCRL(c.tbs, sig, c.params.Root)
+	if err != nil {
+		return nil, ownErr(err, "the CRL of %s was not made", c.label)
+	}
+	return pki.EncodeCRL(der), nil
+}
+
+// judge holds the file to the plan, and returns the digest of its signature.
+func (c *revocationCRL) judge(file []byte) (signature string, err error) {
+	return judgeSignedCRL(file, c.params.Root, c.label, c.params.Sequence, c.params.CeremonyTime, c.params.Entries)
+}
+
+// judgeSignedCRL judges, with the standard library, a CRL that the key of the label signed in the ceremony of the time at:
+// it has the number of the trust set, is current from the ceremony on for 25 months, and revokes the entries whose
+// certificates have not ended, and no other. It returns the digest of the signature.
+func judgeSignedCRL(file, rootDER []byte, label string, sequence int64, at time.Time, entries []pki.CRLEntry) (signature string, err error) {
+	bad := func(format string, args ...any) (string, error) {
+		return "", artifactErr("company root", crlFileName(label), format, args...)
+	}
+	block, rest := pem.Decode(file)
+	if block == nil || block.Type != "X509 CRL" || len(rest) != 0 {
+		return bad("is not one X509 CRL block")
+	}
+	list, err := x509.ParseRevocationList(block.Bytes)
+	if err != nil {
+		return bad("is not read by the standard library")
+	}
+	root, err := x509.ParseCertificate(rootDER)
+	if err != nil || list.CheckSignatureFrom(root) != nil || !bytes.Equal(list.RawIssuer, root.RawSubject) || !bytes.Equal(list.AuthorityKeyId, root.SubjectKeyId) {
+		return bad("is not signed by the root key %s", label)
+	}
+	if !list.ThisUpdate.Equal(at) || !list.NextUpdate.Equal(addMonthsClamped(at, 25)) || list.Number == nil || list.Number.Cmp(big.NewInt(sequence)) != 0 {
+		return bad("is not the CRL of this ceremony: its number or its dates are others")
+	}
+	if !slices.EqualFunc(list.RevokedCertificateEntries, currentEntries(entries, at), func(e x509.RevocationListEntry, want pki.CRLEntry) bool {
+		return e.SerialNumber.Cmp(want.Serial) == 0 && e.RevocationTime.Equal(want.RevokedAt) && e.ReasonCode == int(want.Reason)
+	}) {
+		return bad("does not revoke the certificates that the history says, and no other")
+	}
+	return digestHex(list.Signature), nil
+}

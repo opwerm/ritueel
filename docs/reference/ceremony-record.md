@@ -459,7 +459,7 @@ For a [certificate root](#a-certificate-root) the same holds without the primary
 
 A closed renewal of a company's root is judged as a closed birth is: a trust set that it wrote is not trust, holds no other file names than those above and the CRLs that its plan names, and its number is not used again.
 
-**With a CRL.** A trust set that follows one with a [CRL](/reference/crl/) has the CRL of the same root keys. The key that renews signs its own CRL again, with the same entries, the `trust_sequence` as its number and an end 25 months later. That is one signature more, of the kind `crl`, between the root certificate and the root list. The CRL of the other key is byte for byte the one before. `writes` names each CRL after the files of every set. A root that signed no intermediate has no CRL, and its renewal is the one above.
+**With a CRL.** A trust set that follows one with a [CRL](/reference/crl/) has the CRL of the same root keys. The key that renews signs its own CRL again, with the entries whose certificates have not ended, the `trust_sequence` as its number and an end 25 months later. That is one signature more, of the kind `crl`, between the root certificate and the root list. The CRL of the other key is byte for byte the one before. `writes` names each CRL after the files of every set. A root that signed no intermediate has no CRL, and its renewal is the one above.
 
 ### The revocation of a company's root key
 
@@ -469,8 +469,8 @@ A closed renewal of a company's root is judged as a closed birth is: a trust set
 |---|---|
 | `applied` | One change, `revoke-company-key`, with the object `roots/<label>`. |
 | `root` | The other key of the company, which signed the new root list. |
-| `signatures` | One entry, of the kind `root-list`, with its `signature_sha256`. |
-| `artifacts` | The four files of the new trust set, the CRL of the other key when it has one, and no other file. |
+| `signatures` | One entry of the kind `crl` when the other key signs its CRL, then one of the kind `root-list`, each with its `signature_sha256`. |
+| `artifacts` | The four files of the new trust set, `crl-<label>.pem` of the other key when it signs one, and no other file. |
 | `revokes` | `label`, `fingerprint`, `x509_spki_sha256`, `reason`, `revocation_sha256`, `removal_sha256`, `base_set` and `trust_set`. |
 
 The record of a key of a [certificate root](#a-certificate-root) has `certificate_only`. Its `root` has no `openpgp`, its `revokes` has no `fingerprint` and no `revocation_sha256`, and its trust set has no `keyring.gpg`.
@@ -483,7 +483,9 @@ The record of a key of a [certificate root](#a-certificate-root) has `certificat
 - The number of the set and the `sequence` of its root list are the `trust_sequence`.
 - The new root list is the one before it without the one key. It carries the removal authorisation of that key, with the digest from the birth. The other key alone signed it, and a host that holds the list before it takes it.
 - The certificate and the primary of the other key are byte for byte as they were. The CA bundle and the keyring hold nothing of the revoked key.
-- The [CRL](/reference/crl/) of the other key is byte for byte as it was, or absent when it was absent. The new set has no CRL of the revoked key.
+- The other key signed its next [CRL](/reference/crl/#when-a-root-key-signs-its-crl) when it had one, or when it had vouched for a revoked key. Its number is the `trust_sequence`, it starts at the `ceremony_time` and ends 25 months later, and the record names its signature. A key without the two has no CRL.
+- That CRL revokes each cross-certificate of a revoked key, by the key that signs, that has not ended, with the time and the reason of the revocation of that key. It revokes nothing else. The serial numbers and the ends are read from the cross-certificates in the earlier trust sets. The CRLs of later ceremonies are held to the same rule.
+- The new set has no CRL of the revoked key.
 
 The other key counts as the one that signed last. From then on only its card can renew, and a renewal adds no key, so the revoked key does not come back.
 
@@ -492,10 +494,10 @@ The other key counts as the one that signed last. From then on only its card can
 | Member | Content when two or more keys stay |
 |---|---|
 | `root` | Absent: there is no one key that signed. |
-| `signatures` | One entry for each key that stays, in label order, with its label in `key`. |
-| `artifacts` | The four files of the new trust set, and `crl-<label>.pem` of each key that stays and had one. |
+| `signatures` | For each key that stays, in label order: its `crl` when it signs one, then its `root-list`. Each entry has the label in `key`. |
+| `artifacts` | The four files of the new trust set, `crl-<label>.pem` of each key that signs one, and the vouches that are carried on. |
 
-The CRL is the file of the set before, byte for byte. The new set has no `vouches/`: the overlap has ended. A record with one signature always has `root`, so each revocation has one written form.
+**The vouches.** A vouch by or for the revoked key is not in the new set. A vouch between two keys that stay is there byte for byte, both files of the pair, when its cross-certificate has not ended at the `ceremony_time`. One that has ended is left out. `check history` demands exactly these files. A renewal or an added root key on top of a set with vouches is a finding in this version. A record with one signature always has `root`, so each revocation has one written form.
 
 ### An intermediate
 
@@ -539,7 +541,7 @@ Each entry of `asked` has the object identifier of an extension in `id`, `critic
 
 **The record** is `version` `2`, also when the yes was typed or came from `--confirm`. It is the record of the renewal, and its `applied` is that of the plan. Its `artifacts` also list the CRLs and the files of the answer, and its [`requests`](#the-requests) have one entry of the type `x509-intermediate`.
 
-**What `check history` holds** beside the rules of the renewal: the certificate is signed by the new root certificate, for the key, subject, serial, dates and limits that the plan names; the result file says the same; the request is the files of the plan; the CRL is signed by the root and revokes nothing new; and no key was signed twice. For a plain request there is no result file. The certificate is then held to the plan in full: its purposes, its key usage, `subject_key_id`, and no extension beside the six that ritueel writes. The limits in the record are those of the plan.
+**What `check history` holds** beside the rules of the renewal: the certificate is signed by the new root certificate, for the key, subject, serial, dates and limits that the plan names; the result file says the same; the request is the files of the plan; the CRL is signed by the root and revokes the cross-certificates of revoked root keys that have not ended, and nothing else; and no key was signed twice. For a plain request there is no result file. The certificate is then held to the plan in full: its purposes, its key usage, `subject_key_id`, and no extension beside the six that ritueel writes. The limits in the record are those of the plan.
 
 ## The attempt
 

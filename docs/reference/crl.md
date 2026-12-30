@@ -5,7 +5,7 @@ sidebar:
   order: 8
 ---
 
-*Partly built. A root on two root cards signs its CRL when it signs [an intermediate](/reference/ceremony-record/#an-intermediate), and again in each later renewal that it signs; it has no entry, because `revoke` of an intermediate is not built. `verify crl` and the finding of `status` are not built. This is the page that [record 0006](../decisions/0006-bundle-history-and-trust-files.md) leaves for the format, cadence and rules; the rest of the code is [issue #30](https://github.com/truvity/ritueel/issues/30), in M4, and its [test vectors](/reference/crl/#test-vectors) follow this page; the README of the set lists the rules that have no vector yet.*
+*Partly built. A root on two root cards signs its CRL when it signs [an intermediate](/reference/ceremony-record/#an-intermediate), and again in each later renewal and each `revoke` of another root key that it signs. The entries for a revoked root key are built and tested in the library. No command makes such an entry yet, because no command adds a root key. `revoke` of an intermediate is not built. `verify crl` and the finding of `status` are not built. This is the page that [record 0006](../decisions/0006-bundle-history-and-trust-files.md) leaves for the format, cadence and rules; the rest of the code is [issue #30](https://github.com/truvity/ritueel/issues/30), in M4, and its [test vectors](/reference/crl/#test-vectors) follow this page; the README of the set lists the rules that have no vector yet.*
 
 An intermediate certificate is revoked by a certificate revocation list (CRL), the standard way an X.509 client learns that a certificate it can still build a chain to must not be used (RFC 5280, section 5). Each root key signs a CRL of its own, because a CRL is per issuer, and a client that builds a path through either root key may ask for either list ([Several keys, one root](/learn/two-roots/#what-to-expect-from-clients)). A root key that has revoked nothing signs an empty one, so that the client always has a current list to check. The exception is a root key on a card that has certified nothing yet: it may be born without a CRL ([record 0006](../decisions/0006-bundle-history-and-trust-files.md), rule 55).
 
@@ -21,14 +21,19 @@ ritueel writes the CRL of every active root key that has signed one into the tru
 
 ## When a root key signs its CRL
 
-- **At every ceremony in which the root key signs,** whether or not anything changed; `revoke` of a root key is the exception, below. It is one more planned signature in the ceremony, counted in the plan's touches, with the kind `crl` ([the plan](/reference/ceremony-record/#the-plan)). It drops entries for certificates that have expired by then.
+- **At every ceremony in which the root key signs,** whether or not anything changed, also at the `revoke` of another root key. It is one more planned signature in the ceremony, counted in the plan's touches, with the kind `crl` ([the plan](/reference/ceremony-record/#the-plan)). It drops entries for certificates that have expired by then.
 - **When a root key is born** (by `apply`), with no entry, so that every active root key has a CRL from its first day. A root key on a card may leave this to the ceremony of its first certification (record 0006, rule 55).
 - **When an intermediate is revoked** (`revoke`): the CRL of **each root key that issued a certificate of that intermediate which has not yet expired** gets an entry, so `revoke` needs the card of each of those root keys. Normally one certificate of an intermediate is alive, and two for about a month while two yearly ceremonies overlap, so one card is the usual case and two the exception. A cloud root has one key.
 - **When the card that issued a live certificate is lost,** its CRL cannot be signed again, and the answer is the one for a lost root key: the root key leaves the root list and the CA bundle, and with it everything it issued ([a lost root card](/guides/lost-root-card/)).
 
 A revoked root key has no CRL in the new trust set. A relying party that still trusts that root key has not taken the new root list.
 
-**`revoke` of a root key signs no CRL.** It is the emergency exit, with one signature: that of the root list. It copies the CRL of the key that stays, byte for byte. That key signs its next CRL at the next `apply` in which it signs. The copy stays current until its own `nextUpdate`.
+**At the `revoke` of a root key,** each key that stays signs the new root list, and before it its own next CRL. That is one touch more for each. Two rules decide what is in it:
+
+- **The cross-certificates of the revoked key are revoked.** When the key that signs had vouched for the revoked key with a [cross-certificate](/reference/transitions/#the-x509-cross-certificate), its CRL gets an entry for each one that has not ended. The reason is that of the `revoke`. Without the entry, a client that trusts the key that signs would trust the revoked key through that certificate, for up to 13 months.
+- **A key that has certified nothing signs no CRL** (record 0006, rule 55). It had no CRL before and vouched for no revoked key, so its one signature is that of the root list.
+
+**An entry stays in every later CRL of that key** until the certificate that it names has ended. A renewal and an intermediate repeat it, with the same revocation date. ritueel reads the serial number and the end from the cross-certificate itself, in the earlier trust sets of the bundle, and `check history` reads them there too. A CRL that lost such an entry is a finding.
 
 ## The profile
 
@@ -42,7 +47,7 @@ Version 2 (RFC 5280, section 5.1). A CRL is valid for 25 months and an entry las
 | `nextUpdate` | 25 calendar months after `thisUpdate`: the same day and time of the month, or the last day of the month if it has none. |
 | Authority key identifier | Not critical. The `keyIdentifier` of the root key, computed as in its certificate ([RFC 7093](https://datatracker.ietf.org/doc/html/rfc7093), method 1). |
 | CRL number | Not critical. The trust sequence of the ceremony that signed it. It grows with every signing of this CRL and is not consecutive: a root key that did not sign at a sequence keeps the number of its last CRL. |
-| Revoked entries | One for each unexpired certificate of a revoked intermediate: its serial number, the ceremony time as the revocation date, and a reason code (non-critical). |
+| Revoked entries | One for each unexpired certificate of a revoked intermediate, and for each unexpired cross-certificate of a revoked root key: its serial number, the time of the ceremony that revoked it as the revocation date, and a reason code (non-critical). |
 | Reason codes | `keyCompromise`, `superseded` or `cessationOfOperation`, from `revoke --reason compromised`, `superseded` or `cessation` ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rule 13). A reason of `unspecified` is not written, as RFC 5280 asks. |
 | Anything else | Absent: no issuing distribution point, no delta CRL, no freshest CRL. A critical extension a reader does not know makes the CRL unusable (RFC 5280, section 5.2), so ritueel writes none. |
 

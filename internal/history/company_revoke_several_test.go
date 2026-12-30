@@ -4,7 +4,7 @@ package history_test
 
 import (
 	"bytes"
-	"strings"
+	"maps"
 	"testing"
 
 	"ritueel.id/ritueel/internal/ceremony/companytest"
@@ -12,7 +12,8 @@ import (
 	"ritueel.id/ritueel/internal/rootlist"
 )
 
-// During the overlap three keys are active. Each of them can be revoked: the two others sign, and keep what they have.
+// During the overlap three keys are active. Each of them can be revoked: the two others sign, and keep what they have. A
+// vouched for C, so A signs its CRL too, and the vouch stays as long as both keys do.
 func TestARootKeyIsRevokedDuringAnOverlap(t *testing.T) {
 	for label, stay := range map[string]string{"A": "BC", "B": "AC", "C": "AB"} {
 		t.Run(label, func(t *testing.T) {
@@ -30,17 +31,23 @@ func TestARootKeyIsRevokedDuringAnOverlap(t *testing.T) {
 				t.Fatal(err)
 			}
 			v := rootlist.Verify(rootlist.Signed{JSON: b.Files[set+"/root-list.json"], JWS: b.Files[set+"/root-list.jws"]}, rootlist.HeldTrust(held), list.SignedAt)
-			if !v.Accepted || len(list.Roots) != 2 || list.Roots[0].Label+list.Roots[1].Label != stay || c.Record.Root != nil || len(c.Record.Signatures) != 2 {
+			signatures := 3
+			if label == "A" {
+				signatures = 2
+			}
+			if !v.Accepted || len(list.Roots) != 2 || list.Roots[0].Label+list.Roots[1].Label != stay || c.Record.Root != nil || len(c.Record.Signatures) != signatures {
 				t.Errorf("the roots %+v, a host says %+v, signatures %v", list.Roots, v, c.Record.Signatures)
 			}
-			// A vouched, so it has a CRL. The vouches end with the overlap.
-			if _, crl := b.Files[set+"/crl-A.pem"]; crl != (label != "A") {
-				t.Errorf("the set has the CRL of A: %v", crl)
+			crl, was := b.Files[set+"/crl-A.pem"], b.Files[b.SetDir(added)+"/crl-A.pem"]
+			if (crl != nil) != (label != "A") || bytes.Equal(crl, was) {
+				t.Errorf("the set has a CRL of A: %v, the one before: %v", crl != nil, bytes.Equal(crl, was))
 			}
-			for path := range b.Files {
-				if strings.HasPrefix(path, set+"/vouches/") {
-					t.Errorf("%s: a vouch after the overlap", path)
-				}
+			want := map[string][]byte{}
+			if label == "B" {
+				want = b.Vouches(b.SetDir(added))
+			}
+			if got := b.Vouches(set); !maps.EqualFunc(got, want, bytes.Equal) || label == "B" && len(got) != 2 {
+				t.Errorf("the set has %d vouches, want %d", len(got), len(want))
 			}
 		})
 	}
@@ -65,19 +72,38 @@ func TestARevocationDuringAnOverlapIsHeldToTheSetBefore(t *testing.T) {
 			c.Record.Revokes.BaseSet = b.SetDir(birth)
 		}},
 		{"another signature", "the root-list signature of A in its trust set is not the one", func(b *companytest.Bundle, _, _, c *companytest.Ceremony) {
+			c.Record.Signatures[1].(map[string]any)["signature_sha256"] = zeros
+		}},
+		{"another signature of the CRL", "the CRL of A in its trust set is not the signature that its record names", func(b *companytest.Bundle, _, _, c *companytest.Ceremony) {
 			c.Record.Signatures[0].(map[string]any)["signature_sha256"] = zeros
 		}},
 		{"signed by a label that is not there", "its signatures are not one of each key that stays", func(b *companytest.Bundle, _, _, c *companytest.Ceremony) {
-			c.Record.Signatures[1].(map[string]any)["key"] = "D"
+			c.Record.Signatures[2].(map[string]any)["key"] = "D"
+			coDrop(b, c, "/vouches/openpgp-C-by-A.pgp") // no vouch is of a key that the record does not name
+			coDrop(b, c, "/vouches/x509-C-by-A.pem")
 		}},
-		{"a changed CRL", "changes, adds or loses the CRL of A", func(b *companytest.Bundle, _, _, c *companytest.Ceremony) {
+		{"a changed CRL", "the CRL of A is not one that A signed", func(b *companytest.Bundle, _, _, c *companytest.Ceremony) {
 			path := b.SetDir(c) + "/crl-A.pem"
 			data := bytes.Clone(b.Files[path])
 			data[200] ^= 1
 			b.Files[path] = data
 		}},
-		{"a lost CRL", "changes, adds or loses the CRL of A", func(b *companytest.Bundle, _, _, c *companytest.Ceremony) {
+		{"a CRL that was not signed", "the key A has a CRL, or certified the revoked key, and did not sign its next CRL", func(b *companytest.Bundle, _, _, c *companytest.Ceremony) {
+			cqNoCRL(b, c, "A")
+		}},
+		{"a CRL that the record does not list", "are the four files of the new trust set, the CRL of each key", func(b *companytest.Bundle, _, _, c *companytest.Ceremony) {
 			coDrop(b, c, "/crl-A.pem")
+		}},
+		{"the CRL of the set before", "the number of the CRL of A is not its trust_sequence", func(b *companytest.Bundle, _, added, c *companytest.Ceremony) {
+			b.Files[b.SetDir(c)+"/crl-A.pem"] = b.Files[b.SetDir(added)+"/crl-A.pem"]
+		}},
+		{"lost vouches", "loses vouches/openpgp-C-by-A.pgp, a vouch between two keys that stay", func(b *companytest.Bundle, _, _, c *companytest.Ceremony) {
+			coDrop(b, c, "/vouches/openpgp-C-by-A.pgp")
+			coDrop(b, c, "/vouches/x509-C-by-A.pem")
+		}},
+		{"a changed vouch", "changes or loses vouches/openpgp-C-by-A.pgp", func(b *companytest.Bundle, _, _, c *companytest.Ceremony) {
+			path := b.SetDir(c) + "/vouches/openpgp-C-by-A.pgp"
+			b.Files[path] = append(bytes.Clone(b.Files[path]), '\n')
 		}},
 		{"a byte of a primary that stays", "changes the primary of C", func(b *companytest.Bundle, _, _, c *companytest.Ceremony) {
 			path := b.SetDir(c) + "/keyring.gpg"

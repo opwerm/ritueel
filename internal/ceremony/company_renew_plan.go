@@ -246,7 +246,17 @@ func planCompanyRenewal(f *Found, env Env, judge func(t time.Time) (*signableInt
 	if err != nil {
 		return nil, fmt.Errorf("the plan cannot be written: %w", err)
 	}
-	return ReadPlanOut(b)
+	out, err := ReadPlanOut(b)
+	if err != nil {
+		return nil, err
+	}
+	r := f.company.renewal
+	list, err := rootlist.ParseList(r.list)
+	if err != nil {
+		return nil, ownErr(err, "the newest root list cannot be read")
+	}
+	out.onlyRoot, out.inCRL = len(list.Roots) == 1, len(currentEntries(r.entries[r.label], t))
+	return out, nil
 }
 
 // checkCompanyRenewalStale refuses a plan of a renewal that is not what the bundle asks for now: the plan is made again
@@ -450,7 +460,9 @@ func (p *PlanOut) companyRenewalWords() []string {
 	lines := []string{
 		fmt.Sprintf("ceremony %s, made at %s, by ritueel %s (%s)", esc(p.Name), timeText(p.Time), esc(p.Program.Version), esc(p.Program.OSArch)),
 		fmt.Sprintf("%s with the key %s%s, on the root card %s, serial %s, row %d", does, esc(root.Label), test, esc(r.Card), esc(r.CardSerial), r.Row),
-		"the other root card is not needed: leave it where it is kept",
+	}
+	if !p.onlyRoot {
+		lines = append(lines, "the other root card is not needed: leave it where it is kept")
 	}
 	if p.Plan.RootReason != "" {
 		lines = append(lines, "this card is not the card of the year; the reason, which is recorded: "+jsonset.Escape(p.Plan.RootReason))
@@ -471,9 +483,11 @@ func (p *PlanOut) companyRenewalWords() []string {
 			also += ", " + esc(path)
 		}
 	}
-	lines = append(lines, fmt.Sprintf("writes the trust set %s/%d-*/%s and no other file beside the ceremony folder; no key is made and nothing on a card changes", trustDir, *p.Plan.TrustSequence, also),
-		"the other root is copied byte for byte from "+esc(r.PreviousSet),
-		fmt.Sprintf("signatures: %d, each with one touch, and the PIN of the card is asked once", len(p.CompanyRenewal)))
+	lines = append(lines, fmt.Sprintf("writes the trust set %s/%d-*/%s and no other file beside the ceremony folder; no key is made and nothing on a card changes", trustDir, *p.Plan.TrustSequence, also))
+	if !p.onlyRoot {
+		lines = append(lines, "the other root is copied byte for byte from "+esc(r.PreviousSet))
+	}
+	lines = append(lines, fmt.Sprintf("signatures: %d, each with one touch, and the PIN of the card is asked once", len(p.CompanyRenewal)))
 	for _, s := range p.CompanyRenewal {
 		lines = append(lines, fmt.Sprintf("signature %d: %s of %s, signs the bytes with the digest %s", s.N, esc(s.Kind), esc(s.Subject), esc(s.TBSSHA256)))
 	}

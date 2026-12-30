@@ -14,6 +14,7 @@ import (
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/history"
 	"ritueel.id/ritueel/internal/jsonset"
+	"ritueel.id/ritueel/internal/pki"
 	"ritueel.id/ritueel/internal/trustset"
 	"ritueel.id/ritueel/internal/wanted"
 )
@@ -48,6 +49,8 @@ type dueCompanyRenewal struct {
 	dead                    []int64
 	// crls are the CRLs of the set, by the label of the key: from the first intermediate on, a key has one.
 	crls map[string][]byte
+	// entries are the entries that the next CRL of such a key must have, by the label of the key ([NextCRLEntries]).
+	entries map[string][]pki.CRLEntry
 	// asked is the request for an intermediate that this ceremony signs too, or nil.
 	asked *askedIntermediate
 	// the ends before the renewal: of the certificate and the primary of the key that renews, and of the root list
@@ -66,7 +69,7 @@ func (f *Found) RenewsCompany() bool {
 // input is what the trust set of the renewal is made from, without the ceremony time and the serials.
 func (r *dueCompanyRenewal) input() CompanyRenewIn {
 	in := r.oldInput(r.label)
-	in.PreviousCRLs = r.crls
+	in.PreviousCRLs, in.Entries = r.crls, r.entries[r.label]
 	return in
 }
 
@@ -123,9 +126,12 @@ func newestCompanySet(fsys fsx.FS, made *files.CompanyBirthPlan, st *history.Sta
 			return nil, fmt.Errorf("%s/%s cannot be read, and nothing was written: %w", jsonset.EscapeExact(r.setDir), name, err)
 		}
 		if r.crls == nil {
-			r.crls = map[string][]byte{}
+			r.crls, r.entries = map[string][]byte{}, map[string][]pki.CRLEntry{}
 		}
 		r.crls[k.Label] = data
+		if r.entries[k.Label], err = NextCRLEntries(fsys, st, k.Label, nil); err != nil {
+			return nil, err
+		}
 	}
 	return r, nil
 }

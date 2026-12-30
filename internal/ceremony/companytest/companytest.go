@@ -83,6 +83,8 @@ type Bundle struct {
 	// HalfBorn are the keys that the next birth deletes first, by label. A key with no digest has no line in the
 	// journal of births; its delete writes the lines that stand before those of the new keys.
 	HalfBorn map[string]*files.CompanyHalfBorn
+	// RevokeAfter is the time from the newest root list to the next revocation. It is 30 days when it is zero.
+	RevokeAfter time.Duration
 	// signers are the keys of every birth.
 	signers map[ceremony.CompanyKey]crypto.Signer
 }
@@ -510,10 +512,15 @@ func (b *Bundle) address() string {
 	return "release@example.com"
 }
 
-// revokeAfter is the time from the newest root list to the revocation that [Bundle.Revoke] makes.
-const revokeAfter = 30 * 24 * time.Hour
+// revokeAt is the time of the next revocation.
+func (b *Bundle) revokeAt(list *rootlist.List) time.Time {
+	if b.RevokeAfter == 0 {
+		return list.SignedAt.Add(30 * 24 * time.Hour)
+	}
+	return list.SignedAt.Add(b.RevokeAfter)
+}
 
-// Revoke adds the completed revoke of the root key of the label, for the reason, 30 days after the newest root list. The
+// Revoke adds the completed revoke of the root key of the label, for the reason, RevokeAfter after the newest root list. The
 // other key signs, or each key that stays (revoke.go). The artifacts are those of [ceremony.DraftCompanyRevocation]; the
 // revocation file and the removal authorisation are those that the birth left outside. A certificate root has no
 // revocation file.
@@ -533,21 +540,22 @@ func (b *Bundle) Revoke(label, reason string) *Ceremony {
 		}
 	}
 	gone, stays := b.Root(label), b.Root(signer)
-	at := list.SignedAt.Add(revokeAfter)
+	at := b.revokeAt(list)
 	stamp := at.Format(time.RFC3339)
 	c := &Ceremony{Folder: at.Format("20060102T150405Z") + "-revoke", Sequence: b.next()}
 	removal := b.Outside(gone.X509SPKISHA256 + ".removal.jws")
 	draft, err := ceremony.DraftCompanyRevocation(ceremony.CompanyRevocationIn{
 		Name: "Example Co", Address: b.address(), Test: true, CertificateOnly: b.CertificateOnly, Time: at, Sequence: c.Sequence, LastRecordSHA256: last,
 		PreviousList: b.Files[set+"/root-list.json"], PreviousCABundle: b.Files[set+"/ca-bundle.pem"], PreviousKeyring: b.Files[set+"/keyring.gpg"],
-		Earlier: earlier, DeadNumbers: dead, PreviousCRLs: b.CRLs(set), Label: label, Signer: signer, Removal: removal})
+		Earlier: earlier, DeadNumbers: dead, PreviousCRLs: b.CRLs(set), Label: label, Signer: signer, Removal: removal,
+		Entries: map[string][]pki.CRLEntry{signer: b.entries(signer, &ceremony.KeyRevocation{Label: label, At: at, Reason: reason})}})
 	b.check(err)
 	made, signature, err := draft.Sign(context.Background(), b.Signer(signer, port.PurposeX509Root))
 	b.check(err)
 	c.Record = &files.Record{Version: files.WindowRecordVersion, Ceremony: c.Folder, Command: files.CommandRevoke, Outcome: files.OutcomeCompleted,
 		StartedAt: stamp, FinishedAt: stamp, Confirmation: &files.Confirmation{By: ceremony.ConfirmedTyped, At: stamp}, TrustSequence: c.Sequence,
 		Applied:    []any{map[string]any{"change": files.ChangeRevokeCompanyKey, "object": "roots/" + label}},
-		Signatures: []any{files.CompanyRevokeSignature(signature)},
+		Signatures: files.CompanyRevokeSignatures(signature),
 		Root:       &files.PlanRoot{Label: signer, Store: files.StorePIV, X509: stays.X509SPKISHA256, OpenPGP: stays.OpenPGPFingerprint, Test: true},
 		Revokes: &files.RevokedKey{Label: label, Fingerprint: gone.OpenPGPFingerprint, X509SPKISHA256: gone.X509SPKISHA256, Reason: reason,
 			RevocationSHA256: gone.Revocations[reason], RemovalSHA256: files.Digest(removal), BaseSet: set, TrustSet: draft.SetDir()},
@@ -657,7 +665,7 @@ func (b *Bundle) Renew(label string, how Renewal) *Ceremony {
 			return nil
 		},
 	}
-	in.PreviousCRLs = b.CRLs(set)
+	in.PreviousCRLs, in.Entries = b.CRLs(set), b.entries(label, nil)
 	if how.Request != nil {
 		in.Intermediate = &ceremony.CompanyIntermediateIn{Stem: how.Request.Stem, Request: how.Request.CSR, Serial: new(big.Int).Add(in.Serial, big.NewInt(1))}
 		if how.Request.Plain() {
