@@ -44,6 +44,28 @@ root may run on your workstation (wording only, no flag).
 The page reads when a screen opens and when its window gets the focus. It has no timer.
 Every screen shows the time of its read, and the state is as of that read, not live.
 
+## "Try it": the app with made-up cards
+
+`src/app/` is a second page in this directory: the app that leads a person through making keys, with made-up cards. It is
+not on the site and not in the program. It plays one goal so far, the first own GPG key on two root cards and one
+day-to-day card, up to the page before Publish. Pages that are not built say so. The rest of this README is about the
+page and the demo, which do not change.
+
+- `src/app/engine/types.ts` is the border. The screens draw a View and send an Act, and know nothing behind it.
+  `src/app/try/` is the engine with made-up cards, in memory. Only this folder knows that they are made up.
+- What ritueel asks (a PIN, a passphrase, a typed yes) is drawn by `src/app/question/`, which the entry hands to the app.
+  No screen can see what is typed, and no View holds it.
+- `src/guide/lists.json` holds the lists of the program (goals, steps, cards). Only an engine reads it.
+- `src/app/areas/` has one folder for each part of the app: its steps, its pages, its words.
+- It uses React and plain CSS (`src/app/css/`), without Material UI and Tailwind, so its policy allows no inline style and
+  no connection at all.
+- It stores the choice of light or dark, and nothing else. A reload starts again.
+
+`just ui-try` builds it into `dist-try/`, checks the build, and walks through it in Chrome. By hand: `npm run build:try`,
+then `node scripts/serve.mjs 8765 --try` and open `http://127.0.0.1:8765/try/`. Its tests run with `npm test`:
+`src/app/rules.test.ts` (the borders between the folders, secrets, storage), `hostile.test.tsx` (every string of every
+View is data), `try/engine.test.ts` and `lists/lists.test.ts`.
+
 ## Screens
 
 Four entries, in this order. To do is the home.

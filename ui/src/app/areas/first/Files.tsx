@@ -1,0 +1,54 @@
+// Saving the files that can end a key, in two places.
+import { useEngine } from '../../engine/context';
+import type { Goal } from '../../engine/types';
+import { WAY_WORDS } from '../../lib/words';
+import { Actions, Button, DoneLine, H1, Lead } from '../../ui/bits';
+import { Mono, T } from '../../ui/T';
+import type { StepProps } from '../area';
+
+function why({ way, place }: Goal): string {
+  if (place === 'file') {
+    return 'Now it is only on this computer. ritueel saves the locked file in two places, with the file that can end the key if somebody else gets it.';
+  }
+  const { key } = WAY_WORDS[way];
+  const gpg = way === 'root' ? '' : ' GPG calls it a revocation certificate.';
+  const away = place === 'cloud' && way === 'root' ? 'this computer' : 'the cards';
+  return `Such a file ends a ${key} when it is lost or stolen.${gpg} ritueel saves one file for each ${key}, and a backup of what it keeps on this computer, in two places. Keep these places away from ${away}.`;
+}
+
+export function Files({ step, goal, now }: StepProps<'files'>) {
+  const engine = useEngine();
+  if (now.phase === 'done') {
+    return (
+      <>
+        <H1>Saved in both places.</H1>
+        <DoneLine>ritueel read both copies back. They are right.</DoneLine>
+      </>
+    );
+  }
+  return (
+    <>
+      <H1>{`${step.title}.`}</H1>
+      <Lead>{why(goal)}</Lead>
+      <ul className="places">
+        {(now.places ?? []).map((place, i) => (
+          <li key={i}>
+            <b>Place {i + 1}</b>
+            <span className="small">
+              <Mono>{place}</Mono>
+            </span>
+            <button type="button" className="btn sm" aria-label={`Change place ${i + 1}`} onClick={() => void engine.act({ do: 'change-place', at: i })}>
+              <T>Change</T>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <p className="hint">ritueel sees two USB sticks and proposes them.</p>
+      <Actions>
+        <Button tone="main" onClick={() => void engine.act({ do: 'save-files' })}>
+          Save in both places
+        </Button>
+      </Actions>
+    </>
+  );
+}

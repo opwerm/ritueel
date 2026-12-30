@@ -1,0 +1,59 @@
+// The address of a page inside the app: a hash, read and written here only. While the steps of a goal are open, they are on
+// the screen whatever the address says.
+import { useSyncExternalStore } from 'react';
+import type { Way } from '../engine/types';
+import { WAYS } from './words';
+
+export type Route =
+  | { page: 'keys' }
+  | { page: 'cards' }
+  /** What you will have, and what we will do, before anything starts. */
+  | { page: 'result' | 'plan'; way: Way }
+  /** A page of one of the areas: its name, and what stands behind it in the address. */
+  | { page: 'area'; name: string; rest: string[] };
+
+export const to = {
+  keys: '#/keys',
+  cards: '#/cards',
+  result: (way: Way) => `#/make/${way}`,
+  plan: (way: Way) => `#/make/${way}/plan`,
+  area: (name: string, ...rest: string[]) => `#/${[name, ...rest].map(encodeURIComponent).join('/')}`,
+};
+
+function decoded(part: string): string {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return part;
+  }
+}
+
+export function parse(hash: string): Route {
+  const [name = '', ...rest] = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decoded);
+  if (name === '' || name === 'keys') return { page: 'keys' };
+  if (name === 'cards') return { page: 'cards' };
+  if (name === 'make') {
+    const way = WAYS.find((w) => w === rest[0]);
+    if (way && rest.length === 1) return { page: 'result', way };
+    if (way && rest.length === 2 && rest[1] === 'plan') return { page: 'plan', way };
+  }
+  return { page: 'area', name, rest };
+}
+
+const subscribe = (changed: () => void) => {
+  window.addEventListener('hashchange', changed);
+  return () => window.removeEventListener('hashchange', changed);
+};
+
+/** The hash of now. A test without a window gets the first page. */
+export const useHash = (): string =>
+  useSyncExternalStore(
+    subscribe,
+    () => window.location.hash,
+    () => '',
+  );
+
+/** Goes to a page without leaving the last one in the history. */
+export function swapTo(address: string): void {
+  if (window.location.hash !== address) window.location.replace(address);
+}

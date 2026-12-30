@@ -4,6 +4,7 @@
 //   --headers   a Cloudflare-style _headers file (site/public/_headers): the headers of its
 //               /* rule are sent with every response, so the page is tried under the
 //               site's own Content-Security-Policy
+//   --try       serve dist-try/ under /try/ instead: the app with made-up cards
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -13,6 +14,8 @@ import { fileURLToPath } from 'node:url';
 const args = process.argv.slice(2);
 const hi = args.indexOf('--headers');
 const headersFile = hi >= 0 ? args.splice(hi, 2)[1] : undefined;
+const ti = args.indexOf('--try');
+const tryIt = ti >= 0 && args.splice(ti, 1).length > 0;
 
 // The /* rule of a _headers file: unindented path line, then indented "Name: value" lines.
 function siteHeaders(file) {
@@ -31,8 +34,8 @@ function siteHeaders(file) {
 }
 const extra = headersFile ? siteHeaders(headersFile) : {};
 
-const root = fileURLToPath(new URL('../dist/', import.meta.url));
-const prefix = '/demo/';
+const root = fileURLToPath(new URL(tryIt ? '../dist-try/' : '../dist/', import.meta.url));
+const prefix = tryIt ? '/try/' : '/demo/';
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json', '.woff2': 'font/woff2' };
 
 const server = createServer(async (req, res) => {

@@ -1,0 +1,266 @@
+// The border between the screens and ritueel. The screens know this file and nothing behind it: "Try it" puts an engine
+// with made-up cards here (src/app/try/), the program puts its own here later.
+//
+//  - The engine gives one View: facts, and the words that the program keeps in its lists (the titles of steps, the plan).
+//    The screens write the sentences around the facts. A View never changes; a change makes a new one.
+//  - The screens send an Act: what the person chose. An Act never carries a PIN, a passphrase or a yes.
+//  - What ritueel asks (an Ask) is drawn by the Question that the entry of the page gives to the app. In the program that is
+//    a page of its own, outside this code. So no screen can see a secret.
+//
+// Each area of the app has its own file for its steps, acts and lines of "left to do", and this file joins them.
+import type { ChangesAct, ChangesAsk, ChangesLeft, ChangesRun, ChangesStep } from './changes';
+import type { FirstAct, FirstLeft, FirstRun, FirstStep } from './first';
+import type { PlacesAct, PlacesAsk, PlacesLeft, PlacesRun, PlacesStep } from './places';
+import type { PublishAct, PublishAsk, PublishLeft, PublishRun, PublishStep } from './publish';
+import type { RootAct, RootAsk, RootLeft, RootRun, RootStep } from './root';
+
+/** What a key is for: a person's own GPG key, a certificate root, a GPG key for software. */
+export type Way = 'gpg' | 'root' | 'software';
+/** Where a key lives. */
+export type Place = 'cards' | 'cloud' | 'file';
+export type Colour = 'blue' | 'gold' | 'rose' | 'teal' | 'slate' | 'olive' | 'plum';
+
+/**
+ * A PIN that a question wants. The engine says which PIN of which card, and what that card takes: a screen holds no such
+ * number. A root card has one PIN for all root keys on it. A day-to-day card has a GPG PIN, which is not its PIN for websites.
+ */
+export interface PinWanted {
+  card: string;
+  which: 'root-card' | 'gpg';
+  /** The shortest and the longest PIN that the card takes, in characters. */
+  shortest: number;
+  longest: number;
+  /** How many wrong tries the card still allows. */
+  triesLeft: number;
+}
+
+/** Something that holds a key and can be drawn: a card, a key in the cloud, a locked file, an old key that was brought along. */
+export interface Thing {
+  name: string;
+  kind: 'card' | 'cloud' | 'file' | 'old';
+  role: 'root' | 'day' | 'sign' | 'old' | 'new';
+  colour?: Colour;
+}
+
+/**
+ * A card. One that ritueel does not know yet has no name and the role "new". While a step asks for a new card, the engine
+ * lists one that is not plugged in, so that there is something to draw.
+ */
+export interface Card extends Thing {
+  kind: 'card';
+  id: string;
+  plugged: boolean;
+  /** One line for each key that the card holds, for example "Your published main key". */
+  holds: string[];
+  /** The state of the card in one line, for example "Up to date.", and whether that is good. */
+  state: string;
+  good: boolean;
+}
+
+/** One key, as "Your keys" shows it: a picture with its name and one line. */
+export interface KeyTile {
+  id: string;
+  title: string;
+  /** True when the title is the name of a card, a file or a cloud key. */
+  named: boolean;
+  text: string;
+  things: Thing[];
+}
+
+/** The keys of one kind that one owner has. */
+export interface KeyGroup {
+  way: Way;
+  /** The name of the root or of the project. Empty for a person's GPG key. */
+  name: string;
+  /** One or two words, for example "Published." */
+  state: string;
+  /** Until when the keys are valid, and what the person does with them every year. */
+  about: string;
+  tiles: KeyTile[];
+}
+
+/** A person or an organisation. */
+export interface Owner {
+  id: string;
+  name: string;
+  groups: KeyGroup[];
+}
+
+/** What the person wants to have. The answers on "This is what you will have", and nothing else. */
+export interface Want {
+  way: Way;
+  place: Place;
+  /** How many day-to-day cards. */
+  days: number;
+  /** Whether an old GPG key signs for the new one. */
+  old: boolean;
+  /** Whether a person also wants a signing key in the cloud. */
+  cloudSign: boolean;
+}
+
+/** What comes out of a Want: the result and the plan, in the words of the lists of the program. */
+export interface Preview {
+  have: { thing: Thing; text: string }[];
+  /** One or two sentences under the result. */
+  also: string;
+  /** The risk of the chosen place, said once, here. */
+  risk?: string;
+  /** What of this does not work yet, in whole sentences. */
+  notBuilt?: string[];
+  plan: Plan;
+  /** Set when a question comes before the start: the passphrase that opens what ritueel keeps. */
+  ask?: Ask;
+}
+
+export interface Plan {
+  minutes: number;
+  rows: { title: string; does: string; needs: string }[];
+  /** "Have ready". */
+  ready: string;
+  /** "Who must do something". */
+  who?: string;
+  guide?: LinkName;
+  /** False when the goal can be read and not be started. `why` says it in one sentence. */
+  canStart: boolean;
+  why?: string;
+}
+
+/** A page outside the app, by its name. The program holds the addresses. */
+export type LinkName = { page: 'guide'; slug: string; place?: Place } | { page: 'help'; code: string };
+
+/** What every step has: the part of the plan that it belongs to, its title and what the person needs for it. */
+export interface StepBase {
+  part: number;
+  title: string;
+  needs: string;
+}
+
+export type Step = FirstStep | PublishStep | ChangesStep | RootStep | PlacesStep;
+export type StepKind = Step['kind'];
+/** The steps with touches: what is made or signed in them. */
+export type Run = FirstRun | PublishRun | ChangesRun | RootRun | PlacesRun;
+
+/**
+ * How far the step of now is.
+ *  - form: the person fills in or reads something.
+ *  - plug, pin, touch: a new card is awaited, gets its PIN, waits for its touch.
+ *  - cards, ready, run: known cards are awaited, are there, are being touched.
+ *  - work: ritueel does something by itself.
+ *  - missed: the step stopped and can be started again. - done: the step is finished; the engine goes on by itself.
+ */
+export type Phase = 'form' | 'plug' | 'pin' | 'touch' | 'cards' | 'ready' | 'run' | 'work' | 'missed' | 'done';
+
+/** The state of the step of now. */
+export interface Now {
+  phase: Phase;
+  /** What ritueel asks before it goes on. */
+  ask?: Ask;
+  /** Names of cards that the step needs and does not see. */
+  missing?: string[];
+  /** Names of cards that must be unplugged first. A new card has an empty name. */
+  extra?: string[];
+  /** Names of known cards that are plugged in and not needed. */
+  wrong?: string[];
+  /** The new card of this step: its id. */
+  fresh?: string;
+  /** How many new cards are plugged in at once. */
+  freshSeen?: number;
+  /** The card that blinks, and until when it waits (milliseconds since 1970). */
+  waits?: { id: string; name: string; until: number };
+  /** How many touches are done. */
+  touched?: number;
+  /** The name of a card that was touched while another one blinks. */
+  touchedOther?: string;
+  /** Why the step stopped, or why a card is asked for again. */
+  stop?: { why: 'late' } | { why: 'unplugged'; card: string };
+  /** The old key: where it is taken from, what GPG has, the file, and the key that was opened. */
+  oldKey?: { from: 'gpg' | 'file'; inGpg: OldKey; file?: string; noFile?: boolean; opened?: OldKey };
+  /** The two places where ritueel saves files. */
+  places?: string[];
+}
+
+export interface OldKey {
+  name: string;
+  address: string;
+  fingerprint: string;
+  made: string;
+}
+
+/** A goal that is started and not finished. There is one at most. */
+export interface Goal {
+  id: string;
+  title: string;
+  way: Way;
+  place: Place;
+  parts: string[];
+  steps: Step[];
+  /** The step of now, counted from 0. */
+  at: number;
+  /** True while the steps are on the screen. */
+  open: boolean;
+  /** The day on which the person stopped. */
+  stopped?: string;
+  now: Now;
+}
+
+/** One line of "Left to do". */
+export type Left = FirstLeft | PublishLeft | ChangesLeft | RootLeft | PlacesLeft;
+export type LeftKind = Left['kind'];
+
+/** Everything that the screens draw. */
+export interface View {
+  owners: Owner[];
+  cards: Card[];
+  left: Left[];
+  goal?: Goal;
+}
+
+/** What ritueel asks of the person: a secret, or a yes. */
+export type Ask =
+  /** The passphrase that opens what ritueel keeps. After it ritueel does `then`. */
+  | { kind: 'open'; then: Act }
+  | { kind: 'new-passphrase'; shortest: number }
+  | { kind: 'old-key' }
+  /** The PIN that a new card gets. */
+  | { kind: 'new-pin'; pin: PinWanted }
+  /** Before a step with touches. Without a PIN and a passphrase it is only the button that begins. */
+  | { kind: 'begin'; pins: PinWanted[]; oldKey: boolean }
+  /** The yes to a plan that signs: the person types `name`. */
+  | { kind: 'yes'; name: string }
+  | PublishAsk
+  | ChangesAsk
+  | RootAsk
+  | PlacesAsk;
+
+/** What is wrong with one field of an answer. An answer that is refused for its form spends no try. */
+export interface Problem {
+  field: string;
+  why: 'empty' | 'short' | 'long' | 'signs' | 'not-same' | 'wrong' | 'locked' | 'other-name';
+  /** Tries that are left after a wrong PIN. */
+  left?: number;
+}
+
+/** What the person chose. */
+export type Act =
+  | { do: 'start'; want: Want }
+  | { do: 'stop' }
+  | { do: 'continue' }
+  /** Start the step of now again, after it stopped. */
+  | { do: 'again' }
+  /** Go on from a step that only shows something. */
+  | { do: 'next' }
+  | FirstAct
+  | PublishAct
+  | ChangesAct
+  | RootAct
+  | PlacesAct;
+
+export interface Engine {
+  /** The newest View. The same object until something changes. */
+  view(): View;
+  /** Calls `changed` after every change. Returns the function that ends it. */
+  subscribe(changed: () => void): () => void;
+  /** The result and the plan of a Want. It changes nothing. */
+  preview(want: Want): Promise<Preview>;
+  act(act: Act): Promise<void>;
+}

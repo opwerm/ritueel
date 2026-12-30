@@ -1,0 +1,105 @@
+// The made-up world of "Try it": some cards, the keys on them, and one goal at a time. It lives in memory. A reload starts it
+// again, and nothing of it is stored. Every name and every date here is made up.
+import type { Colour, Now, OldKey, Place, Step, Thing, Way } from '../engine/types';
+import type { AreaWorlds } from './parts';
+
+export const TODAY = '29 Dec 2026';
+/** A main key is valid for three years, the keys below it for 13 months, and the yearly renewal comes before that. */
+export const LONG = '29 Dec 2029';
+export const SHORT = '29 Jan 2028';
+export const RENEW_BY = '29 Nov 2027';
+
+export const OLD_KEY: OldKey = {
+  name: 'Person Example',
+  address: 'person@example.org',
+  fingerprint: '4F2A 77C0 18D5 A06E 92B1 5C38 E7D4 20FA 3B6E 91C3',
+  made: '12 March 2019',
+};
+
+const COLOURS: Record<string, Colour> = {
+  'root-a': 'blue',
+  'root-b': 'gold',
+  'root-c': 'olive',
+  'root-d': 'plum',
+  'day-a': 'rose',
+  'day-b': 'teal',
+  'day-c': 'slate',
+  'day-d': 'blue',
+  'cloud-a': 'olive',
+  'file-a': 'plum',
+  'sign-a': 'slate',
+};
+export const colourOf = (name: string): Colour => COLOURS[name] ?? 'slate';
+
+export interface MadeCard {
+  id: string;
+  /** Empty while ritueel does not know the card. */
+  name: string;
+  role: Thing['role'];
+  plugged: boolean;
+  /** A root card is in its place, away from the other one. */
+  placed: boolean;
+  /** Wrong tries that are left for its PIN. */
+  tries: number;
+}
+
+export interface MadeStep {
+  step: Step;
+  /** A step with touches: the card that blinks for each touch, by name. */
+  touches?: string[];
+  /** The step also needs the old GPG key. */
+  oldKey?: boolean;
+}
+
+export interface MadeGoal {
+  id: string;
+  title: string;
+  way: Way;
+  place: Place;
+  parts: string[];
+  steps: MadeStep[];
+  at: number;
+  open: boolean;
+  stopped?: string;
+  now: Now;
+  /** What the world is like after the last step. */
+  finish: (world: World) => void;
+}
+
+export interface World {
+  cards: MadeCard[];
+  /** The person who made the keys. */
+  person?: { name: string; address: string };
+  /** Whether there is a passphrase that opens what ritueel keeps. */
+  locked: boolean;
+  places: [string, string];
+  /** A person's GPG key: the published card first, then the standby. `until` are the end dates of the two kinds of key. */
+  gpg?: { main: string[]; days: string[]; until: { main: string; days: string } };
+  /** The dates of the renewals are in the calendar. */
+  calendar: boolean;
+  goal?: MadeGoal;
+  /** What each area keeps for itself. */
+  areas: AreaWorlds;
+}
+
+let count = 0;
+export function newCard(): MadeCard {
+  count += 1;
+  return { id: `card-${count}`, name: '', role: 'new', plugged: false, placed: false, tries: 3 };
+}
+
+/** Gives a new card its name: ritueel knows it now. */
+export function learn(world: World, name: string, role: Thing['role'], more: Partial<MadeCard> = {}): MadeCard {
+  let card = world.cards.find((c) => !c.name);
+  if (!card) {
+    card = newCard();
+    world.cards.push(card);
+  }
+  return Object.assign(card, { name, role, tries: 3 }, more);
+}
+
+/** The next free names, such as day-b when there is a day-a. */
+export function freeNames(world: World, kind: 'root' | 'day' | 'sign', n: number): string[] {
+  const free = [...'abcdefgh'].map((letter) => `${kind}-${letter}`).filter((name) => !world.cards.some((c) => c.name === name));
+  return free.slice(0, n);
+}

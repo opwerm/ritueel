@@ -216,6 +216,25 @@ ui-e2e: ui-build
     [ -n "$url" ] || { echo "ui-e2e: the server printed no address" >&2; exit 1; }
     npm run e2e -- "$url"
 
+# "Try it", the app with made-up cards (ui/src/app, not on the site yet): its build into ui/dist-try, what the
+# build must and must not hold, and one walk through the first own GPG key in headless Chrome, on a desktop and on a phone,
+# under the site's own Content-Security-Policy.
+ui-try: ui-install
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd ui
+    npm run build:try
+    npm run check:try
+    log=$(mktemp)
+    node scripts/serve.mjs 0 --try --headers ../site/public/_headers > "$log" &
+    server=$!
+    trap 'kill "$server" 2>/dev/null || true; rm -f "$log"' EXIT
+    for _ in $(seq 1 50); do [ -s "$log" ] && break; sleep 0.1; done
+    url=$(head -1 "$log")
+    [ -n "$url" ] || { echo "ui-try: the server printed no address" >&2; exit 1; }
+    npm run walk:try -- "$url" 1280 800 light
+    npm run walk:try -- "$url" 390 844 dark
+
 # Lint proto/ (buf STANDARD). Needs nothing else.
 proto-lint:
     buf lint

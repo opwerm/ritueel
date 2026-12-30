@@ -32,6 +32,7 @@ go.work.sum
 # The local page (ui/): its builds and screenshots
 /ui/dist/
 /ui/dist-real/
+/ui/dist-try/
 /ui/shots/
 
 # Node tooling

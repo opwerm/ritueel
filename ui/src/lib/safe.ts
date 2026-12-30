@@ -20,7 +20,8 @@ function isPlain(codePoint: number): boolean {
   return codePoint >= 0x20 && codePoint <= 0x7e;
 }
 
-export function safeParts(input: string | undefined | null, cap: number = DEFAULT_CAP): SafePart[] {
+/** `allowed` says which characters may be written as they are. The app passes a wider rule, for the names of people (app/ui/T.tsx). */
+export function safeParts(input: string | undefined | null, cap: number = DEFAULT_CAP, allowed: (codePoint: number) => boolean = isPlain): SafePart[] {
   const value = input ?? '';
   const parts: SafePart[] = [];
   let plain = '';
@@ -33,7 +34,7 @@ export function safeParts(input: string | undefined | null, cap: number = DEFAUL
     }
     count += 1;
     const cp = ch.codePointAt(0) ?? 0;
-    if (isPlain(cp)) {
+    if (allowed(cp)) {
       plain += ch;
     } else {
       if (plain) parts.push({ text: plain, escaped: false });

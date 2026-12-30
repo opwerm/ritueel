@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="color-scheme" content="light dark" />
+    <title>ritueel: try it with made-up cards</title>
+    <link rel="icon" type="image/svg+xml" href="%BASE_URL%favicon.svg" />
+    <!-- Sets light or dark before the first paint. A file, not inline: the policy allows no inline script. -->
+    <script src="%BASE_URL%scheme.js"></script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="../src/app/try/main.tsx"></script>
+  </body>
+</html>

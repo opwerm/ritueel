@@ -1,0 +1,35 @@
+// Words that several pages share.
+import type { Way } from '../engine/types';
+
+/** "root-a", "root-a and root-b", "root-a, root-b and day-a". */
+export const list = (names: readonly string[]): string => (names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+
+/** The three things that ritueel makes, in the agreed order. */
+export const WAYS: readonly Way[] = ['gpg', 'root', 'software'];
+
+export const WAY_WORDS: Record<Way, { key: string; keys: string; title: string; choice: string; what: string; make: string }> = {
+  gpg: {
+    key: 'main key',
+    keys: 'main keys',
+    title: 'Your GPG key',
+    choice: 'My GPG key',
+    what: 'To sign my work, log in and open my mail.',
+    make: 'Make my GPG key',
+  },
+  root: {
+    key: 'root key',
+    keys: 'root keys',
+    title: 'Your certificate root',
+    choice: 'My own certificate root',
+    what: 'To give certificates to my servers and services.',
+    make: 'Make my own certificate root',
+  },
+  software: {
+    key: 'main key',
+    keys: 'main keys',
+    title: 'Your software key',
+    choice: 'A GPG key for my software',
+    what: 'So that others can check what I release.',
+    make: 'A GPG key for my software',
+  },
+};
