@@ -1,0 +1,395 @@
+{
+  "about": "Plain requests as the real programs made them (tools/plainrequests/record.sh). Public material; every private key stayed in a program that was thrown away.",
+  "cases": [
+    {
+      "id": "openbao-guide",
+      "request": "openbao-guide.csr.pem",
+      "program": "OpenBao",
+      "version": "OpenBao v2.7.3",
+      "day": "2026-12-30",
+      "made_by": "bao write -field=csr pki/intermediate/generate/internal common_name=\"Example Secrets Intermediate\" key_type=ec key_bits=384 >request.csr.pem",
+      "limits": {
+        "dns": [
+          "example.org"
+        ],
+        "uri": [],
+        "ip": [],
+        "servers": true,
+        "clients": false
+      },
+      "expect": "signed",
+      "members": {
+        "final_line_end": false,
+        "version": 0,
+        "subject": [
+          {
+            "type": "2.5.4.3",
+            "string": "PrintableString",
+            "value": "Example Secrets Intermediate"
+          }
+        ],
+        "key": "ECDSA P-384",
+        "signature": "ECDSA-SHA384",
+        "attributes": [],
+        "extensions": []
+      }
+    },
+    {
+      "id": "openbao-basic-constraints",
+      "request": "openbao-basic-constraints.csr.pem",
+      "program": "OpenBao",
+      "version": "OpenBao v2.7.3",
+      "day": "2026-12-30",
+      "made_by": "bao write -field=csr pki/intermediate/generate/internal common_name=\"Example Secrets Intermediate\" key_type=ec key_bits=384 add_basic_constraints=true >request.csr.pem",
+      "limits": {
+        "dns": [
+          "example.org"
+        ],
+        "uri": [],
+        "ip": [],
+        "servers": true,
+        "clients": false
+      },
+      "expect": "signed",
+      "members": {
+        "final_line_end": false,
+        "version": 0,
+        "subject": [
+          {
+            "type": "2.5.4.3",
+            "string": "PrintableString",
+            "value": "Example Secrets Intermediate"
+          }
+        ],
+        "key": "ECDSA P-384",
+        "signature": "ECDSA-SHA384",
+        "attributes": [
+          "1.2.840.113549.1.9.14"
+        ],
+        "extensions": [
+          {
+            "id": "2.5.29.19",
+            "name": "basic constraints",
+            "critical": true,
+            "value": "30030101ff"
+          }
+        ]
+      }
+    },
+    {
+      "id": "openbao-names",
+      "request": "openbao-names.csr.pem",
+      "program": "OpenBao",
+      "version": "OpenBao v2.7.3",
+      "day": "2026-12-30",
+      "made_by": "bao write -field=csr pki/intermediate/generate/internal common_name=\"Example Secrets Intermediate\" key_type=ec key_bits=384 organization=Example alt_names=secrets.example.org ip_sans=192.0.2.10 uri_sans=https://secrets.example.org/ca >request.csr.pem",
+      "limits": {
+        "dns": [
+          "example.org"
+        ],
+        "uri": [],
+        "ip": [],
+        "servers": true,
+        "clients": false
+      },
+      "expect": "signed",
+      "members": {
+        "final_line_end": false,
+        "version": 0,
+        "subject": [
+          {
+            "type": "2.5.4.10",
+            "string": "PrintableString",
+            "value": "Example"
+          },
+          {
+            "type": "2.5.4.3",
+            "string": "PrintableString",
+            "value": "Example Secrets Intermediate"
+          }
+        ],
+        "key": "ECDSA P-384",
+        "signature": "ECDSA-SHA384",
+        "attributes": [
+          "1.2.840.113549.1.9.14"
+        ],
+        "extensions": [
+          {
+            "id": "2.5.29.17",
+            "name": "subject alternative name",
+            "critical": false,
+            "value": "303b8213736563726574732e6578616d706c652e6f72678704c000020a861e68747470733a2f2f736563726574732e6578616d706c652e6f72672f6361"
+          }
+        ]
+      }
+    },
+    {
+      "id": "openbao-default-type",
+      "request": "openbao-default-type.csr.pem",
+      "program": "OpenBao",
+      "version": "OpenBao v2.7.3",
+      "day": "2026-12-30",
+      "made_by": "bao write -field=csr pki/intermediate/generate/internal common_name=\"Example Secrets Intermediate\" >request.csr.pem",
+      "limits": {
+        "dns": [
+          "example.org"
+        ],
+        "uri": [],
+        "ip": [],
+        "servers": true,
+        "clients": false
+      },
+      "expect": "refused",
+      "reason": "key-type",
+      "members": {
+        "final_line_end": false,
+        "version": 0,
+        "subject": [
+          {
+            "type": "2.5.4.3",
+            "string": "PrintableString",
+            "value": "Example Secrets Intermediate"
+          }
+        ],
+        "key": "RSA 2048",
+        "signature": "SHA256-RSA",
+        "attributes": [],
+        "extensions": []
+      }
+    },
+    {
+      "id": "cert-manager-p384",
+      "request": "cert-manager-p384.csr.pem",
+      "program": "cert-manager",
+      "version": "cert-manager v1.22.0 (commit 33474b711d73750e9b912e0a4f5daf22cb9aff4d), Kubernetes v1.37.4",
+      "day": "2026-12-30",
+      "made_by": "CertificateRequest.spec.request of this Certificate, with the feature gate NameConstraints on:\nspec:\n  isCA: true\n  commonName: Example Cluster Intermediate\n  secretName: cert-manager-p384\n  issuerRef: {name: outside, kind: Issuer, group: ritueel.example.org}\n  privateKey: {algorithm: ECDSA, size: 384}",
+      "limits": {
+        "dns": [
+          "example.org"
+        ],
+        "uri": [],
+        "ip": [],
+        "servers": true,
+        "clients": false
+      },
+      "expect": "signed",
+      "members": {
+        "final_line_end": true,
+        "version": 0,
+        "subject": [
+          {
+            "type": "2.5.4.3",
+            "string": "PrintableString",
+            "value": "Example Cluster Intermediate"
+          }
+        ],
+        "key": "ECDSA P-384",
+        "signature": "ECDSA-SHA384",
+        "attributes": [
+          "1.2.840.113549.1.9.14"
+        ],
+        "extensions": [
+          {
+            "id": "2.5.29.15",
+            "name": "key usage",
+            "critical": true,
+            "value": "03020284"
+          }
+        ]
+      }
+    },
+    {
+      "id": "cert-manager-usages",
+      "request": "cert-manager-usages.csr.pem",
+      "program": "cert-manager",
+      "version": "cert-manager v1.22.0 (commit 33474b711d73750e9b912e0a4f5daf22cb9aff4d), Kubernetes v1.37.4",
+      "day": "2026-12-30",
+      "made_by": "CertificateRequest.spec.request of this Certificate, with the feature gate NameConstraints on:\nspec:\n  isCA: true\n  commonName: Example Cluster Intermediate\n  secretName: cert-manager-usages\n  issuerRef: {name: outside, kind: Issuer, group: ritueel.example.org}\n  privateKey: {algorithm: ECDSA, size: 384}\n  usages: [\"cert sign\", \"crl sign\", \"server auth\", \"client auth\"]",
+      "limits": {
+        "dns": [
+          "example.org"
+        ],
+        "uri": [],
+        "ip": [],
+        "servers": true,
+        "clients": true
+      },
+      "expect": "signed",
+      "members": {
+        "final_line_end": true,
+        "version": 0,
+        "subject": [
+          {
+            "type": "2.5.4.3",
+            "string": "PrintableString",
+            "value": "Example Cluster Intermediate"
+          }
+        ],
+        "key": "ECDSA P-384",
+        "signature": "ECDSA-SHA384",
+        "attributes": [
+          "1.2.840.113549.1.9.14"
+        ],
+        "extensions": [
+          {
+            "id": "2.5.29.15",
+            "name": "key usage",
+            "critical": true,
+            "value": "03020106"
+          },
+          {
+            "id": "2.5.29.37",
+            "name": "extended key usage",
+            "critical": false,
+            "value": "301406082b0601050507030106082b06010505070302"
+          }
+        ]
+      }
+    },
+    {
+      "id": "cert-manager-names",
+      "request": "cert-manager-names.csr.pem",
+      "program": "cert-manager",
+      "version": "cert-manager v1.22.0 (commit 33474b711d73750e9b912e0a4f5daf22cb9aff4d), Kubernetes v1.37.4",
+      "day": "2026-12-30",
+      "made_by": "CertificateRequest.spec.request of this Certificate, with the feature gate NameConstraints on:\nspec:\n  isCA: true\n  commonName: Example Cluster Intermediate\n  secretName: cert-manager-names\n  issuerRef: {name: outside, kind: Issuer, group: ritueel.example.org}\n  privateKey: {algorithm: ECDSA, size: 384}\n  subject: {organizations: [Example]}\n  dnsNames: [cluster.example.org]",
+      "limits": {
+        "dns": [
+          "example.org"
+        ],
+        "uri": [],
+        "ip": [],
+        "servers": true,
+        "clients": false
+      },
+      "expect": "signed",
+      "members": {
+        "final_line_end": true,
+        "version": 0,
+        "subject": [
+          {
+            "type": "2.5.4.10",
+            "string": "PrintableString",
+            "value": "Example"
+          },
+          {
+            "type": "2.5.4.3",
+            "string": "PrintableString",
+            "value": "Example Cluster Intermediate"
+          }
+        ],
+        "key": "ECDSA P-384",
+        "signature": "ECDSA-SHA384",
+        "attributes": [
+          "1.2.840.113549.1.9.14"
+        ],
+        "extensions": [
+          {
+            "id": "2.5.29.17",
+            "name": "subject alternative name",
+            "critical": false,
+            "value": "30158213636c75737465722e6578616d706c652e6f7267"
+          },
+          {
+            "id": "2.5.29.15",
+            "name": "key usage",
+            "critical": true,
+            "value": "03020284"
+          }
+        ]
+      }
+    },
+    {
+      "id": "cert-manager-name-constraints",
+      "request": "cert-manager-name-constraints.csr.pem",
+      "program": "cert-manager",
+      "version": "cert-manager v1.22.0 (commit 33474b711d73750e9b912e0a4f5daf22cb9aff4d), Kubernetes v1.37.4",
+      "day": "2026-12-30",
+      "made_by": "CertificateRequest.spec.request of this Certificate, with the feature gate NameConstraints on:\nspec:\n  isCA: true\n  commonName: Example Cluster Intermediate\n  secretName: cert-manager-name-constraints\n  issuerRef: {name: outside, kind: Issuer, group: ritueel.example.org}\n  privateKey: {algorithm: ECDSA, size: 384}\n  nameConstraints: {critical: true, permitted: {dnsDomains: [example.org]}}",
+      "limits": {
+        "dns": [
+          "example.org"
+        ],
+        "uri": [],
+        "ip": [],
+        "servers": true,
+        "clients": false
+      },
+      "expect": "signed",
+      "members": {
+        "final_line_end": true,
+        "version": 0,
+        "subject": [
+          {
+            "type": "2.5.4.3",
+            "string": "PrintableString",
+            "value": "Example Cluster Intermediate"
+          }
+        ],
+        "key": "ECDSA P-384",
+        "signature": "ECDSA-SHA384",
+        "attributes": [
+          "1.2.840.113549.1.9.14"
+        ],
+        "extensions": [
+          {
+            "id": "2.5.29.15",
+            "name": "key usage",
+            "critical": true,
+            "value": "03020284"
+          },
+          {
+            "id": "2.5.29.30",
+            "name": "name constraints",
+            "critical": true,
+            "value": "3011a00f300d820b6578616d706c652e6f7267"
+          }
+        ]
+      }
+    },
+    {
+      "id": "cert-manager-default-key",
+      "request": "cert-manager-default-key.csr.pem",
+      "program": "cert-manager",
+      "version": "cert-manager v1.22.0 (commit 33474b711d73750e9b912e0a4f5daf22cb9aff4d), Kubernetes v1.37.4",
+      "day": "2026-12-30",
+      "made_by": "CertificateRequest.spec.request of this Certificate, with the feature gate NameConstraints on:\nspec:\n  isCA: true\n  commonName: Example Cluster Intermediate\n  secretName: cert-manager-default-key\n  issuerRef: {name: outside, kind: Issuer, group: ritueel.example.org}",
+      "limits": {
+        "dns": [
+          "example.org"
+        ],
+        "uri": [],
+        "ip": [],
+        "servers": true,
+        "clients": false
+      },
+      "expect": "refused",
+      "reason": "key-type",
+      "members": {
+        "final_line_end": true,
+        "version": 0,
+        "subject": [
+          {
+            "type": "2.5.4.3",
+            "string": "PrintableString",
+            "value": "Example Cluster Intermediate"
+          }
+        ],
+        "key": "RSA 2048",
+        "signature": "SHA256-RSA",
+        "attributes": [
+          "1.2.840.113549.1.9.14"
+        ],
+        "extensions": [
+          {
+            "id": "2.5.29.15",
+            "name": "key usage",
+            "critical": true,
+            "value": "030202a4"
+          }
+        ]
+      }
+    }
+  ]
+}
