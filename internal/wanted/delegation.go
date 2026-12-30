@@ -76,7 +76,7 @@ type Delegation struct {
 	// hand-off contract. None twice.
 	PermittedDNSNames []string
 	// PermittedIPRanges are the IP ranges a request may hold (x509-intermediate), in the form of the
-	// hand-off contract. None twice.
+	// hand-off contract. None twice. With PlainRequest they are in the one form of [pki.CheckIPRanges].
 	PermittedIPRanges []netip.Prefix
 	// PlainRequest says that a request without a proof file is taken (x509-intermediate; record 0024, rule 2). The
 	// limits of its certificate are then the three lists above, with at least one DNS name, and CertificatesFor.
@@ -288,6 +288,13 @@ func (out *Delegation) takePlain(top *mapping) error {
 	}
 	if len(out.PermittedDNSNames) == 0 {
 		return top.fail("plain_request", "a delegation with plain_request: true needs an entry in permitted_dns_names: without one the certificate could sign for every DNS name")
+	}
+	// Here the ranges are the person's limits and go into the certificate as they stand, so they have one written form.
+	if i, err := pki.CheckIPRanges(out.PermittedIPRanges); err != nil {
+		if i < 0 {
+			return top.fail("permitted_ip_ranges", "permitted_ip_ranges "+err.Error())
+		}
+		return top.d.fail(top.val["permitted_ip_ranges"].Content[i], "permitted_ip_ranges entry "+strconv.Itoa(i+1)+" "+err.Error())
 	}
 	return nil
 }

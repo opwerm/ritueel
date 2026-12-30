@@ -484,7 +484,7 @@ The other key counts as the one that signed last. From then on only its card can
 | `key` | The SHA-256 of the public key. |
 | `subject_key_id` | Only for a plain request: the same key as other programs show it, below. |
 | `subject` | The subject that the request asks for, as text. |
-| `permitted_uri_hosts`, `permitted_dns_names`, `permitted_ip_ranges` | The limits of the certificate, each when it has some. |
+| `permitted_uri_hosts`, `permitted_dns_names`, `permitted_ip_ranges` | The limits of the certificate, each when it has some. A range is written as `192.0.2.0/24`; those of a plain request are [in one order](/reference/hand-off-contract/#ranges-of-ip-addresses), and the plan in words adds the first and the last address of each. |
 | `excludes_every_ip` | `true` when the certificate excludes every IP address, else absent. |
 | `certificates_for` | Only for a plain request: `servers`, `clients` or `both`, from the wanted file. |
 | `asked` | Only for a plain request: the extensions that it asks for, below. Absent when there are none. |

@@ -37,7 +37,7 @@ export function doSignStep(me: Person, program: ProgramId, wait: (milliseconds: 
       void act({ do: 'sign-request-yes' });
       return true;
     case 'sign-limits':
-      void act({ do: 'sign-limits', names: ['lab.example.org', 'mail.example.org'], use: signOf(me).request?.asks?.which ?? 'servers' });
+      void act({ do: 'sign-limits', names: ['lab.example.org', 'mail.example.org'], ranges: [], use: signOf(me).request?.asks?.which ?? 'servers' });
       return true;
     case 'sign-compare':
       void act({ do: 'sign-compared', same: true });

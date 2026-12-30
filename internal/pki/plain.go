@@ -58,8 +58,9 @@ type PlainLimits struct {
 	DNS []string
 	// URI are the URI hosts, each a [ValidURIHost]. It may be empty.
 	URI []string
-	// IP are the address ranges, each in the one form of [ParseIPRange]. When it is empty, the certificate excludes
-	// every IPv4 and IPv6 address.
+	// IP are the address ranges, in the one form of [CheckIPRanges]. When it is empty, the certificate excludes every
+	// IPv4 and IPv6 address. With a range, an address that is in no range is not permitted, of either family: the
+	// verifiers read one permitted range as a limit on every address, so nothing is excluded beside it.
 	IP []netip.Prefix
 	// Servers and Clients say what the certificates below may be used for. At least one is true.
 	Servers, Clients bool
@@ -89,13 +90,8 @@ func (l PlainLimits) check() error {
 			return fail(ErrParams, "a URI host stands twice in the limits")
 		}
 	}
-	for i, p := range l.IP {
-		if _, ok := ParseIPRange(p.String()); !ok {
-			return fail(ErrParams, "an address range of the limits is not an IPv4 or IPv6 range with no bit set beyond its length")
-		}
-		if slices.Contains(l.IP[:i], p) {
-			return fail(ErrParams, "an address range stands twice in the limits")
-		}
+	if _, err := CheckIPRanges(l.IP); err != nil {
+		return fail(ErrParams, "an address range of the limits %s", err.Error())
 	}
 	return nil
 }

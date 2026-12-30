@@ -297,8 +297,15 @@ try {
   await limits('cluster.example.org', 'servers');
   await has('The request itself asks for servers and clients. You chose servers.', 'limits that differ from the request are refused');
   await shot('41-limits-differ');
+  await type('#sign-ranges', '192.0.2.7/24');
+  await press('Continue');
+  await has('Type 192.0.2.0/24, the first address of that range.', 'a range that starts in its middle gets one sentence');
+  expect(await focused('#sign-ranges'), 'the focus is on the range');
+  await shot('41-limits-range');
+  await type('#sign-ranges', '192.0.2.0/24');
   await limits('cluster.example.org', 'both');
   await see('Compare the fingerprint.');
+  await has('for cluster.example.org and the addresses 192.0.2.0/24, for servers and clients.', 'the range is said once more');
   await press('It is the same');
   await yes();
   await see('Open the locked file of your root.');

@@ -5,7 +5,7 @@
 // and the software key that were made here are with their areas, and the others are in world.areas.changes.more.
 import type { Account, CardFacts, ChangesLeft, ChangesView, Day, Gone, KeyFacts } from '../../engine/changes';
 import type { FirstLeft } from '../../engine/first';
-import type { ProgramId, Use } from '../../engine/sign';
+import type { Limits, ProgramId } from '../../engine/sign';
 import type { KeyGroup, KeyTile, Owner, PinWanted, Place, Thing, View, Way } from '../../engine/types';
 import { catalogue } from '../../lists/catalogue';
 import { list, WAY_WORDS } from '../../lib/words';
@@ -29,7 +29,7 @@ export interface MadeService {
   /** Without one it is sluis. */
   program?: ProgramId;
   /** The limits that the person set for a plain request. */
-  limits?: { names: string[]; which: Use };
+  limits?: Limits;
   /** The key is in the cloud account of the root. */
   shared?: boolean;
   until?: Day;

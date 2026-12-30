@@ -54,16 +54,22 @@ type Request struct {
 
 // The questions of the limits of a plain request. Their answers are typed while the step runs, so no list depends on them.
 const (
-	AskAllowedNames QuestionID = "allowed_names"
-	AskUse          QuestionID = "use"
+	AskAllowedNames  QuestionID = "allowed_names"
+	AskAllowedRanges QuestionID = "allowed_ranges"
+	AskUse           QuestionID = "use"
 )
 
-// TypeNameList is a list of names that a certificate may be for.
-const TypeNameList QuestionType = "name-list"
+// TypeNameList is a list of names that a certificate may be for, and TypeRangeList a list of ranges of IP addresses in CIDR
+// form, which may be empty.
+const (
+	TypeNameList  QuestionType = "name-list"
+	TypeRangeList QuestionType = "range-list"
+)
 
 func limitQuestions() []Question {
 	return []Question{
 		{ID: AskAllowedNames, Type: TypeNameList, Text: "Which names may it sign for?"},
+		{ID: AskAllowedRanges, Type: TypeRangeList, Text: "IP addresses it may sign for (a range)"},
 		{ID: AskUse, Type: TypeChoice, Text: "Is it for servers, clients or both?", Choices: []Choice{
 			{"servers", "Servers", "The certificates that it makes identify servers."},
 			{"clients", "Clients", "The certificates that it makes identify clients."},

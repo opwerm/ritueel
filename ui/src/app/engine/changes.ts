@@ -1,7 +1,7 @@
 // Area "changes": what can happen to keys and cards that exist. The sheet of a key and of a card, lost or stolen, one more
 // day-to-day card, renew, a new key in the same or in another place, the day and the end of an old key, keys that were made
 // before, practise, files and settings.
-import type { Use } from './sign';
+import type { Limits } from './sign';
 import type { Ask, LinkName, PinWanted, Place, StepBase, Thing, Way } from './types';
 
 /* ---- the goals ---- */
@@ -188,7 +188,7 @@ export interface ServiceFacts {
   /** The program that holds it. */
   program: string;
   /** Set after a plain request: ritueel cannot check where the key lives, so `place` says nothing. The person set these limits. */
-  plain?: { names: string[]; which: Use };
+  plain?: Limits;
   /** The key is in the cloud account of the root. */
   shared: boolean;
   /** The certificate ends in the next weeks. */

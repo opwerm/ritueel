@@ -427,6 +427,20 @@ ritueel refuses a plain request that:
 - has an extension twice, or one of the five known extensions in a form that cannot be read;
 - asks for more than 32 extensions, 100 alternative names or 16 KiB of extension values, because nobody can read such a list.
 
+### Ranges of IP addresses
+
+A person may list ranges of IP addresses in `permitted_ip_ranges` of the wanted file. With none, the intermediate signs for no IP address. The list of a plain request has one written form, and ritueel refuses every other:
+
+- Each range is the first address and the length, such as `192.0.2.0/24` or `2001:db8::/32`, with no bit set beyond the length. One address is `/32` or `/128`. IPv6 is in lower case and in its shortest form (RFC 5952), and an IPv4 address is not written as IPv6.
+- IPv4 ranges come before IPv6 ranges, and the lowest address comes first.
+- No range stands twice or lies inside another.
+- `0.0.0.0/0` and `::/0` are refused.
+- There are 16 ranges at most.
+
+Below an intermediate with only IPv4 ranges no IPv6 address is accepted, and the other way round. The tests check this with OpenSSL and with Go.
+
+A request with a proof states its own ranges, and the rules above are not asked of it. The [contract](#what-the-certifier-checks) holds each of its permitted ranges to an equal entry of the delegation, and the certificate has them in the order of the request.
+
 ### What the person compares
 
 Nothing in a plain request says who made it. So before the yes, the person compares the key in the plan with the key that the service shows. The plan has it in two forms, and one of them is enough:
@@ -444,7 +458,7 @@ The profile and the order of the extensions are those of [What is issued](/refer
 |---|---|
 | Basic constraints | Critical. `cA` true, path length 0, whatever the request asks for. |
 | Key usage | Critical. `keyCertSign` and `cRLSign`. |
-| Name constraints | Critical. The names that the person set: DNS names, URI hosts, then IP ranges, each in the person's order. With no IP range, `0.0.0.0/0` and `::/0` are excluded. |
+| Name constraints | Critical. The names that the person set: DNS names and URI hosts, each in the person's order, then the [ranges of IP addresses](#ranges-of-ip-addresses). With no IP range, `0.0.0.0/0` and `::/0` are excluded. With one, nothing is excluded: an address in no range is not permitted, of either family. |
 | Extended key usage | Not critical. `serverAuth`, `clientAuth` or both, in this order. |
 
 The certificate is valid for 13 calendar months. ritueel signs for the same key until three years after the first certificate for it. After that the service makes a new key. *Today a key is signed once: the renewal of an intermediate is not built.*
@@ -459,7 +473,7 @@ The vectors are in [`testdata/hand-off/plain/`](https://github.com/opwerm/rituee
 
 | Outcome | Cases |
 |---|---|
-| Signed | No attributes, with and without IP ranges, and on the last day of the three years. The CA mark alone, with names of the service, and with a key usage. A path length of 3. An extension that ritueel does not know. The same limits as the person's, in another order. |
+| Signed | No attributes, without IP ranges, with ranges of both families, of IPv4 only and of IPv6 only, and on the last day of the three years. The CA mark alone, with names of the service, and with a key usage. A path length of 3. An extension that ritueel does not know. The same limits as the person's, in another order. |
 | Refused | Other names or purposes than the person's. Any purpose. A key whose first certificate is older than three years. Not for a CA, in two ways. An extension twice. A challenge password. A P-256 key, a SHA-256 signature, a wrong signature. An empty subject. The name of a root. A broken proof beside the request. |
 
 The folder [`real/`](https://github.com/opwerm/ritueel/tree/main/testdata/hand-off/plain/real) holds requests that OpenBao and cert-manager made. The script [`tools/plainrequests/record.sh`](https://github.com/opwerm/ritueel/blob/main/tools/plainrequests/record.sh) makes them again, with new keys, and `TestTheRealPlainRequests` in `internal/handoff` reads them. `TestCp1TheVectorsGoThroughTheCeremony` in `internal/ceremony` takes the requests of both folders through the whole ceremony, with a simulated card.
