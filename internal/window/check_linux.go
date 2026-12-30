@@ -116,8 +116,8 @@ func (p *probe) hear(origin string, text []byte) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	part := bytes.Split(text, []byte(" "))
-	if counted && len(part) == 3 && string(part[1]) == "add" {
-		if one, err := hex.DecodeString(string(part[2])); err == nil && utf8.RuneCount(one) == 1 {
+	if counted && len(part) == 4 && string(part[1]) == "add" {
+		if one, err := hex.DecodeString(string(part[3])); err == nil && utf8.RuneCount(one) == 1 {
 			p.typed = append(p.typed, one...)
 			return
 		}

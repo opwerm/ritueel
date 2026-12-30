@@ -23,7 +23,7 @@ const (
 // opens names what reaches the USB devices of the machine: the calls and constants of the two packages.
 var opens = map[string]map[string]bool{
 	usbPath:    {"DiscoverHost": true, "Open": true, "DefaultSysfsDir": true, "DefaultDevDir": true},
-	readerPath: {"Open": true, "OpenManagement": true, "List": true},
+	readerPath: {"Open": true, "OpenManagement": true, "List": true, "Watch": true, "Identify": true},
 }
 
 // findings returns what one source file does that this package forbids: an import of the USB transport outside of
@@ -151,6 +151,11 @@ func TestTheScanFinds(t *testing.T) {
 		"Open in another":       {"internal/x/x_test.go", "package x\n" + reader + "\nvar _ = usbreader.Open", 1},
 		"List in this package":  {readerDir + "/x_test.go", "package usbreader\nfunc f() { List() }", 1},
 		"List in another":       {"internal/x/x_test.go", "package x\n" + reader + "\nvar _ = usbreader.List", 1},
+		"Watch in this package": {readerDir + "/x_test.go", "package usbreader\nfunc f() { Watch(ctx, tell) }", 1},
+		"Watch in another":      {"internal/x/x_test.go", "package x\n" + reader + "\nvar _ = usbreader.Watch", 1},
+		"Identify here":         {readerDir + "/x_test.go", "package usbreader\nfunc f() { Identify(p) }", 1},
+		"Identify in another":   {"internal/x/x_test.go", "package x\n" + reader + "\nvar _ = usbreader.Identify", 1},
+		"a Plug in another":     {"internal/x/x_test.go", "package x\n" + reader + "\nvar _ = usbreader.Plug{}", 0},
 		"Open in a command":     {"internal/x/x.go", "package x\n" + reader + "\nvar _ = usbreader.Open", 0},
 		"with the tag":          {"internal/x/x_test.go", "//go:build realcard\n\npackage x\n" + reader + "\nvar _ = usbreader.Open", 0},
 		"with the tag and more": {"internal/x/x_test.go", "//go:build linux && realcard\n\npackage x\n" + reader + "\nvar _ = usbreader.Open", 0},

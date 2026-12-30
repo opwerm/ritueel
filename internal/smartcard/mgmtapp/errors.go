@@ -28,6 +28,8 @@ var (
 	ErrMalformedResponse = errors.New("mgmtapp: the answer has no status word")
 	// ErrUnexpectedData marks device information that is not of the expected form.
 	ErrUnexpectedData = errors.New("mgmtapp: the card gave device information of an unexpected form")
+	// ErrNoSerial marks a card that was asked which one it is and gave no serial number.
+	ErrNoSerial = errors.New("mgmtapp: the card gives no serial number")
 	// ErrOldFirmware marks a card with firmware below [MinFirmware]. Nothing was written.
 	ErrOldFirmware = errors.New("mgmtapp: the firmware is older than 5.7.4")
 	// ErrLocked marks a card with a configuration lock. Nothing was written.

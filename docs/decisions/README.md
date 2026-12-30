@@ -42,13 +42,13 @@ Every record has these parts, in this order:
 | ADR | Decision | Status |
 |-----|----------|--------|
 | [0001](0001-what-ritueel-is.md) | ritueel keeps roots and teaches how; systems that issue every day keep intermediates | Accepted; amended by 0019, 0022, 0023 |
-| [0002](0002-where-a-key-lives.md) | A key is born in its key store and never leaves it; a key file opens with a passkey on a card named for it | Accepted; amended by 0018, 0019, 0024 |
-| [0003](0003-root-cards.md) | Root keys live on two independent root cards laid out as six rows of four slots | Accepted; amended by 0018, 0019 |
+| [0002](0002-where-a-key-lives.md) | A key is born in its key store and never leaves it; a key file opens with a passkey on a card named for it | Accepted; amended by 0018, 0019, 0024, 0026 |
+| [0003](0003-root-cards.md) | Root keys live on two independent root cards laid out as six rows of four slots | Accepted; amended by 0018, 0019, 0026 |
 | [0004](0004-the-cloud-root.md) | Cloud keys are replicated keys in an account the holder chooses, one for each kind of root, created or adopted | Accepted; amended by 0019 |
 | [0005](0005-a-ceremony-and-where-it-runs.md) | A ceremony applies what is wanted and not applied yet, in one act; a key that cannot be copied may be used on the workstation | Accepted; amended by 0018, 0019, 0022, 0024 |
 | [0006](0006-bundle-history-and-trust-files.md) | A bundle is for one organisation or one person; a person writes only wanted files, its history is write-once and its trust files are numbered sets | Accepted; amended by 0018, 0020, 0024 |
 | [0007](0007-changing-and-losing-a-root.md) | A root changes by add, overlap, retire and revoke; revocation material and a drill prove the way back | Accepted; amended by 0019 |
-| [0008](0008-a-persons-own-key.md) | A person uses OpenPGP as their own key, an adopted primary first and card-born primaries later | Accepted; amended by 0018, 0019, 0022 |
+| [0008](0008-a-persons-own-key.md) | A person uses OpenPGP as their own key, an adopted primary first and card-born primaries later | Accepted; amended by 0018, 0019, 0022, 0026, 0027 |
 | [0009](0009-release-keys-and-the-keyring.md) | Release keys are the root primaries; the keyring is a file that ritueel makes and a pipeline packages | Accepted; amended by 0019 |
 | [0010](0010-the-engine-the-process-and-the-page.md) | One engine with three faces, one process on one fixed port, and a page that cannot confirm anything | Accepted; amended by 0018, 0022, 0025 |
 | [0011](0011-publishing-and-what-to-do-after-a-ceremony.md) | ritueel changes only your bundle, sends out only a public OpenPGP key, and prints what to do after a ceremony | Accepted; amended by 0014, 0021, 0024 |
@@ -58,11 +58,15 @@ Every record has these parts, in this order:
 | [0015](0015-a-backup-recovery-key-is-a-pair.md) | A backup recovery key is a pair: P-384 on a card and ML-KEM-1024 on paper; three pairs, each opens a backup alone | Accepted |
 | [0016](0016-a-closed-backup-of-a-bundle.md) | A backup of a bundle is one closed file that its storage cannot open, with one copy outside every service and outside the house | Accepted |
 | [0017](0017-a-command-that-opens-a-secret-protects-its-memory.md) | A command that opens a secret protects its memory first, or does not run | Accepted; amended by 0018 |
-| [0018](0018-ritueel-is-used-wholly-in-its-app-or-on-the-command-line.md) | ritueel is used wholly in its app or wholly on the command line | Accepted |
+| [0018](0018-ritueel-is-used-wholly-in-its-app-or-on-the-command-line.md) | ritueel is used wholly in its app or wholly on the command line | Accepted; amended by 0029 |
 | [0019](0019-a-gpg-key-and-a-certificate-root-are-two-ways.md) | A GPG key and a certificate root are two ways, and a main key lives in one place that can change | Accepted |
-| [0020](0020-a-list-of-owners-and-cards-in-the-persons-own-folder.md) | ritueel keeps a list of owners and cards in the person's own folder, and the bundles stay the truth | Accepted |
+| [0020](0020-a-list-of-owners-and-cards-in-the-persons-own-folder.md) | ritueel keeps a list of owners and cards in the person's own folder, and the bundles stay the truth | Accepted; amended by 0028 |
 | [0021](0021-ritueel-shows-where-a-public-key-is.md) | ritueel shows where a public key is, sends it after one yes that names every server, and looks for copies only when asked | Accepted |
 | [0022](0022-the-commands-follow-the-goals.md) | The commands follow the goals, and the present commands stay below them for scripts | Accepted |
 | [0023](0023-the-site-has-one-menu-and-leads-to-the-goals.md) | The site has one menu and leads to the goals | Accepted |
 | [0024](0024-ritueel-also-signs-a-plain-request.md) | ritueel also signs a plain request for an intermediate, within limits that the person sets | Accepted |
 | [0025](0025-the-screens-use-libraries-the-question-page-uses-none.md) | The screens of the app use MUI and Tailwind CSS, and the page that asks for a PIN uses no outside library | Accepted |
+| [0026](0026-one-passphrase-for-the-sealed-files-of-an-owner.md) | One passphrase locks the sealed files of one owner, and the app holds it only while a plan runs | Accepted |
+| [0027](0027-a-first-gpg-key-starts-on-cards.md) | A person without an old GPG key starts with two main keys on cards | Accepted |
+| [0028](0028-an-unfinished-plan-is-kept-in-the-owners-folder.md) | An unfinished plan is kept in a small file in the owner's folder, and nothing rests on it | Accepted |
+| [0029](0029-the-e-mail-address-as-the-yes.md) | When the question page cannot show a name, the person types the e-mail address | Accepted |
