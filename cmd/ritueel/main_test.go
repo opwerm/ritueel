@@ -72,10 +72,15 @@ func TestProgram(t *testing.T) {
 		t.Fatalf("go build: %v\n%s", err, output)
 	}
 
-	runExe := func(t *testing.T, args ...string) (code int, stdout, stderr string) {
+	// the program never sees the home folder of the person who runs the test
+	runIn := func(t *testing.T, home string, args ...string) (code int, stdout, stderr string) {
 		t.Helper()
 		cmd := exec.CommandContext(t.Context(), exe, args...)
 		cmd.Dir = t.TempDir()
+		cmd.Env = []string{"HOME=" + home, "USERPROFILE=" + home}
+		if root := os.Getenv("SYSTEMROOT"); root != "" {
+			cmd.Env = append(cmd.Env, "SYSTEMROOT="+root)
+		}
 		var out, errOut bytes.Buffer
 		cmd.Stdin = strings.NewReader("")
 		cmd.Stdout = &out
@@ -90,6 +95,10 @@ func TestProgram(t *testing.T) {
 			t.Fatalf("running the program: %v", err)
 		}
 		return code, out.String(), errOut.String()
+	}
+	runExe := func(t *testing.T, args ...string) (code int, stdout, stderr string) {
+		t.Helper()
+		return runIn(t, t.TempDir(), args...)
 	}
 
 	t.Run("version", func(t *testing.T) {
@@ -106,15 +115,26 @@ func TestProgram(t *testing.T) {
 	})
 
 	t.Run("no arguments", func(t *testing.T) {
-		code, stdout, stderr := runExe(t)
-		if code != 2 {
-			t.Errorf("exit code = %d, want 2", code)
+		if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+			t.Skip("the list of owners is read on Linux and macOS only")
 		}
-		if stdout != "" {
-			t.Errorf("stdout = %q, want empty", stdout)
+		home := t.TempDir()
+		code, stdout, stderr := runIn(t, home)
+		if code != 0 || stderr != "" {
+			t.Errorf("(%d, %q), want exit code 0 and nothing on standard error", code, stderr)
 		}
-		if strings.TrimSpace(stderr) == "" {
-			t.Error("stderr is empty, want a message")
+		if !strings.HasPrefix(stdout, "ritueel knows no keys of yours yet.\n") {
+			t.Errorf("stdout = %q", stdout)
+		}
+		if made, err := os.ReadDir(home); err != nil || len(made) != 0 {
+			t.Errorf("the home folder holds %v (%v), and nothing may be written", made, err)
+		}
+	})
+
+	t.Run("no arguments and no home folder", func(t *testing.T) {
+		code, stdout, stderr := runIn(t, "")
+		if code != 2 || stdout != "" || !strings.Contains(stderr, "--dir DIR") {
+			t.Errorf("(%d, %q, %q), want exit code 2 and a message that names --dir", code, stdout, stderr)
 		}
 	})
 

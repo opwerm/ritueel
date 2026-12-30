@@ -343,8 +343,8 @@ jobs:
           "$dir/ritueel" version > "$RUNNER_TEMP/got"
           cat "$RUNNER_TEMP/got"
           cmp "$RUNNER_TEMP/got" "$RUNNER_TEMP/want" || fail "'ritueel version' did not print exactly what was stamped"
-          rc=0; "$dir/ritueel" > /dev/null 2>&1 || rc=$?
-          [ "$rc" -eq 2 ] || fail "no arguments should exit 2, got $rc"
+          rc=0; "$dir/ritueel" no-such-command > /dev/null 2>&1 || rc=$?
+          [ "$rc" -eq 2 ] || fail "a word that is no command should exit 2, got $rc"
           echo "$archive: ran on $(uname -m), printed the stamped version and commit"
 
   # The only job that writes (`contents: write`). It checks out nothing, installs no tool and runs no

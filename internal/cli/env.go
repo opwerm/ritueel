@@ -58,6 +58,10 @@ type Env struct {
 	CompanyRenewOpener CompanyRenewOpener
 	// Term is the value of TERM. A company's birth shows its papers on the alternate screen, and an empty value has none.
 	Term string
+	// Home is the home folder of the person, as a whole path. The list of owners is found below it. Only the program itself
+	// sets it, and a test sets a made-up one. Empty means that this program does not know it: the words that look at the
+	// list then ask for --dir.
+	Home string
 	// RootSignOpener opens the root card of the published key for the signatures of a later ceremony. A test sets its own; nil is the driver on
 	// the USB devices of the machine, which refuses a test binary.
 	RootSignOpener RootSignOpener

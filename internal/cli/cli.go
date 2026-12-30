@@ -107,11 +107,15 @@ var specs = []spec{
 	closeSpec,
 	newSpec,
 	applySpec,
+	keysSpec,
+	cardsSpec,
+	filesSpec,
 }
 
 // invocation is the state of one run, so that two runs share nothing.
 type invocation struct {
 	env     Env
+	args    []string // the arguments as they were given, without the program name
 	dir     string
 	output  string // the raw value of --output
 	command string // the first word of the command being run, "" when none was named
@@ -152,7 +156,7 @@ type invocation struct {
 // command refused: a refusal with no reason code, and reason codes with any other outcome, are
 // mistakes of the programmer and end the run with a panic.
 func Run(ctx context.Context, args []string, env Env) ExitCode {
-	inv := &invocation{env: env.withDefaults(), said: make(chan struct{}), ended: make(chan struct{})}
+	inv := &invocation{env: env.withDefaults(), args: args, said: make(chan struct{}), ended: make(chan struct{})}
 	defer close(inv.ended)
 	return inv.finish(inv.afterSwapLoss(inv.execute(ctx, args)))
 }
@@ -179,7 +183,7 @@ func (inv *invocation) newRoot() *ucli.Command {
 	return &ucli.Command{
 		Name:            programName,
 		Usage:           "make, check and use the roots of trust of a bundle",
-		UsageText:       programName + " [--dir DIR] [--output text|json] COMMAND [ARGUMENTS]",
+		UsageText:       programName + " [--dir DIR] [--output text|json] [COMMAND [ARGUMENTS]]\n\nWithout a command it shows what is left to do.",
 		Reader:          inv.env.Stdin,
 		Writer:          inv.env.Stdout,
 		ErrWriter:       inv.env.Stderr,
@@ -190,9 +194,12 @@ func (inv *invocation) newRoot() *ucli.Command {
 		ExitErrHandler: func(context.Context, *ucli.Command, error) {},
 		OnUsageError:   inv.onUsageError,
 		// The root's own action runs when no command word matched.
-		Action: func(_ context.Context, cmd *ucli.Command) error {
+		Action: func(ctx context.Context, cmd *ucli.Command) error {
 			if cmd.NArg() == 0 {
-				return UsageError{Msg: "no command given"}
+				return inv.runWord(ctx, cmd, overviewSpec, programName, nil)
+			}
+			if err := notBuiltGoal(cmd.Args().Slice()); err != nil {
+				return err
 			}
 			return UsageError{Msg: fmt.Sprintf("unknown command %+q", cmd.Args().First())}
 		},
@@ -225,7 +232,7 @@ func (inv *invocation) newCommand(s spec, parents, inherited []string) *ucli.Com
 		HideHelpCommand:           true, // --help is a flag; "help" is not a command word
 		OnUsageError: func(_ context.Context, _ *ucli.Command, err error, _ bool) error {
 			inv.command = first
-			return UsageError{Msg: err.Error()}
+			return inv.usageError(err)
 		},
 	}
 	askable := slices.Clone(inherited)
@@ -258,39 +265,44 @@ func (inv *invocation) newCommand(s spec, parents, inherited []string) *ucli.Com
 	}
 	cmd.Action = func(ctx context.Context, c *ucli.Command) error {
 		inv.command = first
-		res, err := s.run(ctx, &Call{
-			Env:    inv.env,
-			Global: Global{Dir: inv.dir, Output: OutputMode(inv.output)},
-			Args:   c.Args().Slice(),
-			cmd:    c,
-			word:   strings.Join(path, " "),
-			flags:  append(slices.Clone(askable), "dir", "output"),
-			inv:    inv,
-		})
-		if err != nil {
-			// The panic of a code and an outcome that disagree must happen here, inside the run
-			// that turns a panic into exit code 1, and not in finish.
-			checkOneCode(strings.Join(path, " "), err)
-			code, outcome := ExitFor(err)
-			checkReasons(strings.Join(path, " "), code, outcome, reasonsOf(err))
-			return err
-		}
-		if res == nil {
-			// Help is shown by the library before the action runs, so no command returns nothing
-			// on purpose; a command that does has forgotten its result.
-			panic(fmt.Sprintf("cli: the command %q returned neither a result nor an error", strings.Join(path, " ")))
-		}
-		if res.Error != "" {
-			// Only a failed or a misused command has an "error" member, and Run writes it from the
-			// error the command returns.
-			panic(fmt.Sprintf("cli: the command %q put a text in Result.Error; a command that failed returns an error, and the text of a refusal is the Msg of its error", strings.Join(path, " ")))
-		}
-		res.Outcome = agreed(res.ExitCode, res.Outcome)
-		checkReasons(strings.Join(path, " "), res.ExitCode, res.Outcome, res.Reasons)
-		inv.result = res
-		return nil
+		return inv.runWord(ctx, c, s, strings.Join(path, " "), askable)
 	}
 	return cmd
+}
+
+// runWord runs the body of a word and keeps its result. word is the words that ran, and askable are the names of their flags.
+func (inv *invocation) runWord(ctx context.Context, c *ucli.Command, s spec, word string, askable []string) error {
+	res, err := s.run(ctx, &Call{
+		Env:    inv.env,
+		Global: Global{Dir: inv.dir, Output: OutputMode(inv.output)},
+		Args:   c.Args().Slice(),
+		cmd:    c,
+		word:   word,
+		flags:  append(slices.Clone(askable), "dir", "output"),
+		inv:    inv,
+	})
+	if err != nil {
+		// The panic of a code and an outcome that disagree must happen here, inside the run
+		// that turns a panic into exit code 1, and not in finish.
+		checkOneCode(word, err)
+		code, outcome := ExitFor(err)
+		checkReasons(word, code, outcome, reasonsOf(err))
+		return err
+	}
+	if res == nil {
+		// Help is shown by the library before the action runs, so no command returns nothing
+		// on purpose; a command that does has forgotten its result.
+		panic(fmt.Sprintf("cli: the command %q returned neither a result nor an error", word))
+	}
+	if res.Error != "" {
+		// Only a failed or a misused command has an "error" member, and Run writes it from the
+		// error the command returns.
+		panic(fmt.Sprintf("cli: the command %q put a text in Result.Error; a command that failed returns an error, and the text of a refusal is the Msg of its error", word))
+	}
+	res.Outcome = agreed(res.ExitCode, res.Outcome)
+	checkReasons(word, res.ExitCode, res.Outcome, res.Reasons)
+	inv.result = res
+	return nil
 }
 
 // checkReasons makes the member "reasons" what the page says: "When refused: the codes". A
@@ -312,7 +324,35 @@ func checkReasons(word string, code ExitCode, outcome Outcome, reasons []string)
 // a usage error. The library prints nothing for it; finish does. The commands have their own,
 // which also names the command.
 func (inv *invocation) onUsageError(_ context.Context, _ *ucli.Command, err error, _ bool) error {
+	return inv.usageError(err)
+}
+
+// usageError is the error of flags that could not be read. A goal that is not built is typed with the flags that it will
+// have, which no word declares yet, and the answer is that it is not built (record 0022, rule 13).
+func (inv *invocation) usageError(err error) error {
+	if notBuilt := notBuiltGoal(typedWords(inv.args)); notBuilt != nil {
+		return notBuilt
+	}
 	return UsageError{Msg: err.Error()}
+}
+
+// typedWords are the words of the arguments up to the first flag that is not a global one.
+func typedWords(args []string) []string {
+	var words []string
+	for i := 0; i < len(args); i++ {
+		name, _, inline := strings.Cut(args[i], "=")
+		switch {
+		case name == "--dir" || name == "--output":
+			if !inline {
+				i++ // its value
+			}
+		case strings.HasPrefix(args[i], "-"):
+			return words
+		default:
+			words = append(words, args[i])
+		}
+	}
+	return words
 }
 
 // escaped returns the reason or warning codes with every character outside printable ASCII

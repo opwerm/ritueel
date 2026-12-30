@@ -37,6 +37,10 @@ func main() {
 		ManagementOpener: usbreader.OpenManagement,
 		Term:             os.Getenv("TERM"),
 	}
+	// without a home folder every command that is given --dir still works
+	if home, err := os.UserHomeDir(); err == nil {
+		env.Home = home
+	}
 	os.Exit(int(cli.Run(context.Background(), os.Args[1:], env)))
 }
 
