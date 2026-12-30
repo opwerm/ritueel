@@ -59,6 +59,9 @@ type dueCompany struct {
 	made bool
 	// renewal is the renewal of the root that is due, or nil.
 	renewal *dueCompanyRenewal
+	// cloud is the root in the cloud key service that the wanted files ask for, in place of plan; made then says that its
+	// birth is in the history. It is nil for a root on cards.
+	cloud *files.CloudBirthPlan
 }
 
 // companyPast is what the closed births of a company left in its bundle.
@@ -69,6 +72,10 @@ type companyPast struct {
 	// made is the plan of the completed birth, or nil. madeIn is its ceremony.
 	made   *files.CompanyBirthPlan
 	madeIn string
+	// cloud is the plan of the completed birth of a root in the cloud key service, or nil. A bundle has one of the two.
+	cloud *files.CloudBirthPlan
+	// cloudKeys are the keys of that root as the last completed ceremony recorded them.
+	cloudKeys []files.CloudRootKey
 	// closed are the ceremonies that a closing record settled, in the order of the chain.
 	closed []CompanyClosed
 	// used is, for each label, the place in the chain of records of the last completed ceremony that signed with its
@@ -82,7 +89,7 @@ type companyPast struct {
 
 // BearsCompanyBirth reports whether the plan that this Found makes is the birth of a company's root.
 func (f *Found) BearsCompanyBirth() bool {
-	return f != nil && f.company != nil && !f.company.made && len(f.Applies) > 0
+	return f != nil && f.company != nil && f.company.cloud == nil && !f.company.made && len(f.Applies) > 0
 }
 
 // CompanyRootMade reports that the history holds the completed birth of the company's root that the wanted files ask for.
@@ -130,6 +137,9 @@ func (f *Found) CardSecretsAsks() []CardSecretsAsk {
 // closed births, and every file that it needs is judged before a request is given out. After the completed birth the kinds of [companyCeremonies] say
 // what is next.
 func findCompanyBirth(in FindInput, s *wanted.Settings, rf rootFiles, cardFiles []*wanted.Card, st *history.State) (*Found, error) {
+	if label, ok := s.CloudRoot(); ok {
+		return findCloudRoot(in, s, rf, cardFiles, st, label)
+	}
 	fsys := in.FS
 	if err := wanted.CheckCompanyBirth(s, rf.roots, cardFiles); err != nil {
 		return nil, companyFileRefused(err)
@@ -139,6 +149,9 @@ func findCompanyBirth(in FindInput, s *wanted.Settings, rf rootFiles, cardFiles 
 	}
 	past, err := readCompanyPast(fsys, st)
 	if err != nil {
+		return nil, err
+	}
+	if err := refuseOtherStore(past, false); err != nil {
 		return nil, err
 	}
 	if past.made != nil {
@@ -384,7 +397,7 @@ func readCompanyPast(fsys fsx.FS, st *history.State) (companyPast, error) {
 			return past, fmt.Errorf("an attempt of the history cannot be read, and nothing was written: %w", err)
 		}
 		other := notFirst("a closed attempt that was not a company's birth")
-		if attempt.Root != "" && past.made == nil {
+		if attempt.Root != "" && past.made == nil && past.cloud == nil {
 			return past, other
 		}
 		if b, err = read(dir+files.PlanFile, attempt.PlanSHA256); err != nil {
@@ -495,8 +508,12 @@ func checkCompanyFolders(fsys fsx.FS, past companyPast, labels []string) error {
 		closed := slices.Contains(past.labels, name)
 		switch {
 		case slices.Contains(labels, name) && closed:
+			other := "give both keys new labels"
+			if len(labels) == 1 {
+				other = "give the key a new label"
+			}
 			return refused(ReasonBirthStopped, "roots/ holds files of a stopped birth under the label %s, and nothing there is ever replaced: "+
-				"give both keys new labels in root_keys of ritueel.yaml, then run apply again", name)
+				"%s in root_keys of ritueel.yaml, then run apply again", name, other)
 		case slices.Contains(labels, name):
 			return refused(ReasonSetStands, "roots/ holds files under the label %s, and a birth replaces nothing: look at them with ritueel check history", name)
 		case !closed:

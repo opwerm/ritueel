@@ -304,6 +304,38 @@ The app is not built yet, and the commands of ritueel 0.2.0 show no help code. S
 - **What to do:** Read the message. If a key or a card is lost or stolen, this stop does not protect you: end that key another way, with your own tools and the revocation files that you keep.
 - **Reason names:** `adopted-key`, `ceremony-kind`, `no-born-key`, `not-personal`, `record-not-judged`, `renewal-refused`
 
+## cloud-session
+
+**The sign-in to AWS is missing, has ended, or is of another role than ritueel needs.**
+
+- **What is unchanged:** This stop made no key and no signature. What was published before stays as it is.
+- **What to do:** Take a new session of the role that the message names, and check the name of the AWS profile. Then start the step again. If ritueel says that a plan is open, end that plan first, as the message says.
+- **Reason names:** `kms-session`
+
+## cloud-address
+
+**A setting on this computer sends the calls for AWS to another address.**
+
+- **What is unchanged:** ritueel asked that address nothing.
+- **What to do:** Take the setting away that the message names, and find out who made it. Whoever answers at another address could show you a false key. Then start the step again.
+- **Reason names:** `kms-address`
+
+## cloud-policy
+
+**The rules of a key in AWS KMS let somebody do more than they may, or do not let the ceremony role sign.**
+
+- **What is unchanged:** ritueel does not sign with a key that did not pass. It does not change its rules.
+- **What to do:** Read the message: it says which rule. Look in the audit trail who changed the rules and what the key signed, before you change anything. Put the rules right with the admin role. Then start the step again. If ritueel says that a plan is open, end that plan first, as the message says.
+- **Reason names:** `extra-sign-principal`, `kms-grants`, `kms-policy-admin`, `kms-policy-replica`, `kms-policy-sign`
+
+## cloud-key
+
+**A key in AWS KMS, or its replica, is not the one that ritueel expects, or cannot be used now.**
+
+- **What is unchanged:** ritueel does not sign with a key that did not pass. It does not change or delete the key.
+- **What to do:** Read the message: it says what is different. Check the account and the two Regions in ritueel.yaml. If somebody disabled the key or scheduled its deletion, stop that with the admin role and find out why. If the key is another one, do not use it.
+- **Reason names:** `kms-account`, `kms-key-mismatch`, `kms-key-spec`, `kms-replica`, `kms-state`, `kms-tags`
+
 ## limit-reached
 
 **Your bundle or your key is larger than ritueel can take.**

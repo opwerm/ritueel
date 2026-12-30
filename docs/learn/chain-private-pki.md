@@ -62,9 +62,10 @@ Another system holds the intermediate and issues the leaves. It meets ritueel th
 
 ## Not built yet
 
-- Root keys in the cloud. Root keys on two root cards are built, proven with test keys only.
-- Signing an intermediate, and revoking one.
+- Revoking an intermediate, and signing the same key of one again.
 - Moving from one root to another.
+
+Root keys on two root cards, and an intermediate that they sign, are built and proven with test keys only. A root key in AWS KMS is built too, and was never run against the real service.
 
 ## Sources
 

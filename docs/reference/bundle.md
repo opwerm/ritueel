@@ -5,7 +5,7 @@ sidebar:
   order: 6
 ---
 
-*Partly built. `ritueel new` writes the starter wanted files; `apply` writes the plan and ceremony folders, `roots/` and the trust sets; `close` writes the closing records and `check restore` the restore reports; `check history` and `status` read the bundle. For keys on root cards `apply` also writes the `attestation/` files and the request and answer for card secrets. Not built: `join`, `want`, the answers to requests for subkeys, and the writers of the card maps and the `aws_kms` block. Of the sealed files, `apply` writes [the sealed Admin PIN of a card](/reference/cards/#setting-up-the-admin-pin) and [the backup of an encryption key](#the-backup-of-an-encryption-key). This is the layout the M2 code writes ([issue #8](https://github.com/truvity/ritueel/issues/8), [issue #9](https://github.com/truvity/ritueel/issues/9)); the rules it follows are in [record 0006](../decisions/0006-bundle-history-and-trust-files.md) and [record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md). From the first version, 0.1.0, on, the formats that it writes are [fixed](https://github.com/opwerm/ritueel/blob/main/GOVERNANCE.md#formats-fixed-by-the-first-version).*
+*Partly built. `ritueel new` writes the starter wanted files; `apply` writes the plan and ceremony folders, `roots/` and the trust sets; `close` writes the closing records and `check restore` the restore reports; `check history` and `status` read the bundle. For keys on root cards and in AWS KMS `apply` also writes the `attestation/` files, and for cards the request and answer for card secrets. A root in AWS KMS was tried with a made-up service only. Not built: `join`, `want`, the answers to requests for subkeys, and the writers of the card maps and the `aws_kms` block. Of the sealed files, `apply` writes [the sealed Admin PIN of a card](/reference/cards/#setting-up-the-admin-pin) and [the backup of an encryption key](#the-backup-of-an-encryption-key). This is the layout the M2 code writes ([issue #8](https://github.com/truvity/ritueel/issues/8), [issue #9](https://github.com/truvity/ritueel/issues/9)); the rules it follows are in [record 0006](../decisions/0006-bundle-history-and-trust-files.md) and [record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md). From the first version, 0.1.0, on, the formats that it writes are [fixed](https://github.com/opwerm/ritueel/blob/main/GOVERNANCE.md#formats-fixed-by-the-first-version).*
 
 ritueel keeps everything it knows about one organisation or one person in one **bundle**, a directory of plain files with a fixed structure ([record 0006](../decisions/0006-bundle-history-and-trust-files.md), rule 1). A person writes only the **wanted files**. ritueel writes the rest, and it only adds files: it never rewrites a file of the history (record 0006, rule 31). [Learn](/learn/the-history/) advises on where to keep the bundle and how to back it up and restore it. ritueel needs no git (record 0006, rule 7), and the holder is still advised to keep the bundle in version control (record 0006, rule 11).
 
@@ -427,10 +427,11 @@ The members of a company bundle that the schema does not list:
     "items": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["label", "card"],
+      "required": ["label"],
       "properties": {
         "label": { "type": "string", "pattern": "^[A-Z]$" },
-        "card": { "type": "string" }
+        "card": { "type": "string" },
+        "store": { "enum": ["aws-kms"] }
       }
     }
   },
@@ -440,7 +441,11 @@ The members of a company bundle that the schema does not list:
 }
 ```
 
-`software_recovery_pair` needs `backup_recovery: true`, and its last character is `a` or `q`, because the 52 characters hold 260 bits and a digest has 256. `backup_recovery` and `certificate_only: true` need `root_keys`, no label stands twice, and the birth of a company's root takes two entries. Four rules the schema does not state: the two Regions of `aws_kms` differ, its roles are in `account`, `break_glass_role` and `deletion_role` stand together or not at all, and a `name` has no space at its start or its end and no two spaces in a row. ritueel checks all four when it reads the file.
+`software_recovery_pair` needs `backup_recovery: true`, and its last character is `a` or `q`, because the 52 characters hold 260 bits and a digest has 256. `backup_recovery` and `certificate_only: true` need `root_keys`, no label stands twice, and the birth of a company's root takes two entries.
+
+An entry of `root_keys` has `card` or `store`, and never both. `store: aws-kms` asks for the keys of [the cloud root](/reference/kms-root/). It is then the only entry. It needs the `aws_kms` block with its four roles and `aws-kms` in `policy.stores`, and it does not go with `backup_recovery`. Versions 0.1.0 and 0.2.0 refuse the member.
+
+Four rules the schema does not state: the two Regions of `aws_kms` differ, its roles are in `account`, `break_glass_role` and `deletion_role` stand together or not at all, and a `name` has no space at its start or its end and no two spaces in a row. ritueel checks all four when it reads the file.
 
 ### A delegation file
 
@@ -540,7 +545,7 @@ The first `apply` of an X.509 test root writes `version`, `label`, `store`, `tes
 
 | Member | Meaning |
 |---|---|
-| `version` | `1`, and `2` for a file with `certificate_only` or `no_earlier_key`. Versions 0.1.0 and 0.2.0 refuse version 2. |
+| `version` | `1`, and `2` for a file with `certificate_only` or `no_earlier_key`, and for a company's root in AWS KMS. Versions 0.1.0 and 0.2.0 refuse version 2. |
 | `label` | The label of the root key: one upper-case letter, `A` for the first key and `B` for the second key when the first `apply` makes two keys, then the next free letter for each key added, whatever its key store. It never names the key store, is unique inside its bundle and is never reused. What a label names across roots is open ([issue #137](https://github.com/truvity/ritueel/issues/137)). |
 | `store` | `software`, `piv` or `aws-kms`. |
 | `test` | True for a test root key, or a test key of a person. Set at birth and never changed; a real root never becomes a test root ([record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md), rule 26). |
@@ -551,12 +556,14 @@ The first `apply` of an X.509 test root writes `version`, `label`, `store`, `tes
 | `revocations` | An object from reason to the SHA-256 of the binary packet of that revocation signature, which is stored elsewhere ([revocation material](/reference/revocation-material/)); for an adopted key the signature is in the key directory, in an encrypted file. It is present exactly when `openpgp_fingerprint` is, and a file with one and not the other is refused. It holds `compromised` and `superseded`, and `retired` and `no-reason` when the holder asked for them; no other reason, and no value that is not a digest. An empty object is refused. |
 | `removal_sha256` | The SHA-256 of the key's removal authorisation, which is stored elsewhere with the revocation signatures ([revocation material](/reference/revocation-material/#the-removal-authorisation)). Absent in a personal bundle. |
 | `adopted` | True for an OpenPGP primary adopted as it was ([record 0008](../decisions/0008-a-persons-own-key.md)): a software key with an OpenPGP fingerprint, its creation time and its revocations, and neither `x509_spki_sha256` nor `removal_sha256`. It has `test` when it is a test key. The reader refuses `adopted` with any other store, so a cloud key that ritueel adopts instead of creating ([record 0004](../decisions/0004-the-cloud-root.md)) is not written yet. Absent otherwise. |
-| `certificate_only` | True for a company's key on a root card whose root is a certificate root: it has no `openpgp_fingerprint`, `openpgp_created` and `revocations`. Absent otherwise. |
-| `store_ref` | For a key in `piv` (from M6) or `aws-kms` (from M4); absent for `software`. For `piv`: `{ "serial", "row" }`, the card's serial and the key's row in the [slot map](../decisions/0003-root-cards.md); the slots follow from the built-in map. For `aws-kms`: `{ "x509_arn", "openpgp_arn", "ssh_arn" }`, the ARNs of the primary keys, one for each kind of root the bundle uses ([the cloud root](/reference/kms-root/#what-ritueel-creates)). |
+| `certificate_only` | True for a company's key on a root card or in AWS KMS whose root is a certificate root: it has no `openpgp_fingerprint`, `openpgp_created` and `revocations`. Absent otherwise. |
+| `store_ref` | For a key in `piv` or `aws-kms`; absent for `software`. For `piv`: `{ "serial", "row" }`, the card's serial and the key's row in the [slot map](../decisions/0003-root-cards.md); the slots follow from the built-in map. For `aws-kms`: `{ "x509_arn", "openpgp_arn", "ssh_arn" }`, the ARNs of the primary keys, one for each kind of root the bundle uses ([the cloud root](/reference/kms-root/#what-ritueel-creates)). |
 | `vouched_by`, `vouches` | For a key added by a transition, from M4: the digests of the two vouch files as first made ([the transitions page](/reference/transitions/#in-rootjson)). |
 | `no_earlier_key` | True for the published key of a person who had no key before, in place of `vouched_by` and `vouches`: no key certified it. Absent otherwise ([with no earlier key](/reference/personal-openpgp/#with-no-earlier-key)). |
 
 A company's key on a root card has `store` `piv` and `store_ref`, with a row from 3 to 6 (2 to 6 in a certificate root, whose bundle may have prepared its own cards), and neither `vouched_by` nor `vouches`. It has `x509_spki_sha256`, `openpgp_fingerprint` and `removal_sha256`. Its `attestation/` folder holds `slot-XX.pem` for the slots of its X.509 and OpenPGP keys, `card.pem` and `result.json`. It holds the slot of the recovery key exactly when `recovery.pub.pem` is there. `recovery-pair.json` is there exactly when `recovery.pub.pem` is, and holds the same P-384 key and the ML-KEM-1024 key of the [paper](/reference/recovery-paper/). The ML-KEM half is not attested, and `result.json` says so. The birth of a company's root writes it.
+
+A company's root in AWS KMS has `store` `aws-kms`, one label, and in `store_ref` the ARN of each of its keys. It has no `ssh_arn` and neither `vouched_by` nor `vouches`. Its `attestation/` folder holds [the evidence files](/reference/kms-root/#evidence-files) of each key and `result.json`.
 
 A key of a certificate root has `certificate_only`, no fingerprint and no file of an OpenPGP slot in `attestation/`. A company's key on a card with neither the fingerprint nor `certificate_only` is refused, and so is one with both.
 

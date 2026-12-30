@@ -1,0 +1,17 @@
+get-request-file (you)
+set-limits (you)
+  after: get-request-file
+compare-fingerprint (you)
+  after: set-limits
+check-cloud-account (you)
+  after: compare-fingerprint
+sign-intermediate (cloud, sign-intermediate)
+  after: check-cloud-account
+  run: ritueel apply --ceremony-profile CEREMONY
+check-result (you)
+  after: sign-intermediate
+  run: ritueel check history
+publish (you)
+  after: check-result
+install-answer (you)
+  after: publish

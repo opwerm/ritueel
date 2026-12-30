@@ -122,7 +122,7 @@ func judge(goal Goal, a Answers) (Answers, error) {
 	// test keys of a certificate root can be made in files, which is how one practises without cards
 	testFiles := a.Goal == GoalMakeRoot && a.Test && a.Place == PlaceFile
 	switch {
-	case a.Place == PlaceCloud:
+	case a.Place == PlaceCloud && !slices.Contains(way.Built, a.Place):
 		return not("Keys in a cloud key service are not built yet.")
 	case !slices.Contains(way.Built, a.Place) && !testFiles && a.Goal == GoalMakeRoot:
 		return not("A certificate root in a locked file is not built yet. Only test keys can be made in files.")
@@ -497,9 +497,18 @@ func (l *list) adoptRootCard(card string, after ...string) string {
 }
 
 // firstRootKeys is the list of a new certificate root, on two cards or as test keys in files. Its cards are those of the person's own GPG key, whose
-// folder gives the folder of the root their secrets.
+// folder gives the folder of the root their secrets. In a cloud key service there is one root key, and no card.
 func (l *list) firstRootKeys() {
 	a := l.a
+	if a.Place == PlaceCloud {
+		ready := l.you(KindWriteWanted, "", l.you(KindStartBundle, l.newCommand(), l.you(KindCheckCloud, "")))
+		made := l.add(Step{
+			Kind: KindMakeCloudKey, At: AtCloud, Change: files.ChangeMakeCloudKey, After: []string{ready},
+			Command: "ritueel apply --revocation-dir REV --admin-profile ADMIN --ceremony-profile CEREMONY",
+		})
+		l.finish(false, l.you(KindKeepRevocationFiles, "", made))
+		return
+	}
 	if !a.cards() {
 		ready := l.you(KindStartBundle, l.newCommand())
 		made := l.add(Step{Kind: KindMakeTestRoot, At: AtFile, Change: changeCreate, After: []string{ready}, Command: "ritueel apply --key-dir KEYS"})
@@ -532,9 +541,16 @@ func (l *list) cardSecrets(cards []string, after ...string) []string {
 	return answers
 }
 
-// renewal is the yearly renewal, with the keys on cards. The keys stay, so no day-to-day card is needed.
+// renewal is the yearly renewal, with the keys on cards or in a cloud key service. The keys stay, so no day-to-day card is needed.
 func (l *list) renewal() {
 	a := l.a
+	if a.Place == PlaceCloud {
+		l.finish(false, l.add(Step{
+			Kind: KindRenewElsewhere, At: AtCloud, Change: files.ChangeRenew, After: []string{l.you(KindCheckCloud, "")},
+			Command: "ritueel apply --ceremony-profile CEREMONY",
+		}))
+		return
+	}
 	st := Step{Kind: KindRenew, At: AtCard, Change: files.ChangeRenew, Command: "ritueel apply"}
 	if a.Key == KeyRoot {
 		// the two cards take turns, and the plan says which one signs
@@ -552,10 +568,14 @@ func (l *list) intermediate() {
 	if l.a.Request != RequestSluis {
 		want = KindSetLimits
 	}
-	ready := l.you(want, "", l.you(KindGetRequest, ""))
-	signed := l.add(Step{Kind: KindSignIntermediate, At: AtCard, Change: files.ChangeSignIntermediate, Command: "ritueel apply",
-		After: []string{l.you(KindCompareRequest, "", ready)}, Cards: with(PresenceOneOf, l.a.Names.Root...)})
-	l.finish(false, signed)
+	compared := l.you(KindCompareRequest, "", l.you(want, "", l.you(KindGetRequest, "")))
+	st := Step{Kind: KindSignIntermediate, At: AtCard, Change: files.ChangeSignIntermediate, Command: "ritueel apply"}
+	if l.a.Place == PlaceCloud {
+		st.At, st.Command, st.After = AtCloud, "ritueel apply --ceremony-profile CEREMONY", []string{l.you(KindCheckCloud, "", compared)}
+	} else {
+		st.Cards, st.After = with(PresenceOneOf, l.a.Names.Root...), []string{compared}
+	}
+	l.finish(false, l.add(st))
 	l.you(KindInstallAnswer, "", l.steps[len(l.steps)-1].ID)
 }
 

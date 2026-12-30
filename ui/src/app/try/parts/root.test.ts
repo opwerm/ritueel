@@ -269,8 +269,10 @@ describe('the lists and a root', () => {
     expect(preview.plan.canStart).toBe(true);
     expect(!!preview.risk).toBe(place === 'file');
     expect(JSON.stringify(preview).split('can be copied without a trace').length - 1).toBe(place === 'file' ? 1 : 0);
-    // Without a GPG key on two cards the program can make no root yet, in none of the places.
-    expect(preview.notBuilt?.join(' ')).toMatch(/not built yet.*Here you can click through it\.$/);
+    // Without a GPG key on two cards the program can make a root in the cloud only.
+    expect(preview.notBuilt?.join(' ')).toMatch(
+      place === 'cloud' ? /^This is built, and was never run against the real cloud service\. Here you can click through it\.$/ : /not built yet.*Here you can click through it\.$/,
+    );
     expect(preview.plan.rows).toHaveLength(4);
     expect(me.engine.view().goal).toBeUndefined();
   });

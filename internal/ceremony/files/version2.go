@@ -15,7 +15,7 @@ import (
 
 // LowestVersion is the lowest version that can hold the plan, and the only one that it is written in.
 func (p *Plan) LowestVersion() int64 {
-	if p.CloudBirth != nil || p.CompanyBirth != nil && p.CompanyBirth.CertificateOnly || p.Renewal != nil && p.Renewal.CertificateOnly ||
+	if p.CloudBirth != nil || p.CompanyBirth != nil && p.CompanyBirth.CertificateOnly || p.Renewal != nil && (p.Renewal.CertificateOnly || p.Renewal.Cloud != nil) ||
 		p.Intermediate != nil || holdsChange(p.Applies, ChangeSignIntermediate) || p.MainKeyBirth != nil && p.MainKeyBirth.NoEarlierKey {
 		return ExtendedVersion
 	}
@@ -24,7 +24,7 @@ func (p *Plan) LowestVersion() int64 {
 
 // holdsExtended reports whether the record holds a member, or a change, that version 1 does not know.
 func (r *Record) holdsExtended() bool {
-	return r.CertificateOnly || r.NoEarlierKey || r.RevokesCompanyKey() || holdsChange(r.Applied, ChangeSignIntermediate) ||
+	return r.CertificateOnly || r.NoEarlierKey || r.CloudRoot != nil || r.RevokesCompanyKey() || holdsChange(r.Applied, ChangeSignIntermediate) ||
 		slices.ContainsFunc(r.Requests, func(q RecordRequest) bool {
 			return q.Plain || q.NotRun != nil || q.Policy != nil && (q.Policy.Delegation.PlainRequest || q.Policy.Delegation.CertificatesFor != "")
 		})
@@ -88,7 +88,7 @@ func (r *Record) LowestVersion() int64 {
 
 // LowestVersion is the lowest version that can hold the root.json, and the only one that it is written in.
 func (r *RootJSON) LowestVersion() int64 {
-	if r.CertificateOnly || r.NoEarlierKey {
+	if r.CertificateOnly || r.NoEarlierKey || r.CompanyInCloud() {
 		return ExtendedVersion
 	}
 	return FormatVersion

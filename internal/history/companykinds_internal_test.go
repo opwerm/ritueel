@@ -17,8 +17,8 @@ func TestCompanyCeremoniesAreWhole(t *testing.T) {
 		if k.record == nil || k.plan == nil || k.judge == nil {
 			t.Errorf("%s: record, plan and judge are not all there", k.name)
 		}
-		if k.makesKeys != (k.newKeys != nil) {
-			t.Errorf("%s: a kind that makes keys names them, and no other does", k.name)
+		if k.newKeys != nil && k.makes == nil {
+			t.Errorf("%s: a kind that names keys on cards makes them", k.name)
 		}
 	}
 }
@@ -36,6 +36,8 @@ func TestCompanyCeremonyOfARecordAndAPlan(t *testing.T) {
 	}{
 		"a birth": {&files.Record{Applied: []any{change(files.ChangeMakeCompanyKey, "A"), change(files.ChangeMakeCompanyKey, "B")}},
 			&files.Plan{CompanyBirth: &files.CompanyBirthPlan{}}, "a company's birth"},
+		"a birth in the cloud": {&files.Record{Applied: []any{change(files.ChangeMakeCloudKey, "A")}},
+			&files.Plan{CloudBirth: &files.CloudBirthPlan{Label: "A"}}, "the birth of a root in the cloud key service"},
 		"a renewal": {&files.Record{Applied: []any{change(files.ChangeRenew, "roots/A"), change(files.ChangeRenew, files.RenewRootList)}},
 			renewal(files.RenewRootList), "a renewal of a company's root"},
 		"an intermediate": {&files.Record{Applied: []any{change(files.ChangeSignIntermediate, "delegations/mesh"), change(files.ChangeRenew, "roots/A"), change(files.ChangeRenew, files.RenewRootList)}},

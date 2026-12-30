@@ -125,7 +125,7 @@ func engineTexts() []StepText {
 		},
 		{
 			Kind: KindWriteWanted, Title: "Write what you want",
-			Does:    "You write the wanted files: one for each new card with its serial number, one for each new day-to-day key, and the entries of the keys in the root file. For a certificate root without a GPG key for releases, you also say so in ritueel.yaml.",
+			Does:    "You write the wanted files: one for each new card with its serial number, one for each new day-to-day key, and the entries of the keys in the root file. For a certificate root without a GPG key for releases, you also say so in ritueel.yaml. For a root key in AWS KMS, no card file is needed: ritueel.yaml names the account, the two Regions and the four roles.",
 			After:   "The wanted files say which keys you want and on which cards. No key has changed.",
 			Stopped: "Run ritueel apply with --plan-only. It names the file that it cannot read, and changes nothing.",
 			Learn:   "reference/bundle",

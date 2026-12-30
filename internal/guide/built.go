@@ -22,6 +22,7 @@ const notBuilt = "This is not built yet."
 func builtToday() []working {
 	cards := func() []Place { return []Place{PlaceCards} }
 	cardsAndFile := func() []Place { return []Place{PlaceCards, PlaceFile} }
+	cardsAndCloud := func() []Place { return []Place{PlaceCards, PlaceCloud} }
 	return []working{
 		{
 			goal: GoalMakeGPG, key: KeyGPG, built: cardsAndFile(), today: []string{"ritueel new --template personal", "ritueel apply"},
@@ -29,8 +30,8 @@ func builtToday() []working {
 			steps: (*list).firstKeys,
 		},
 		{
-			goal: GoalMakeRoot, key: KeyRoot, built: cards(), today: []string{"ritueel new", "ritueel apply"},
-			limit: "Only on two cards, proven with test keys only. The list takes the two cards that your own GPG key uses already.",
+			goal: GoalMakeRoot, key: KeyRoot, built: cardsAndCloud(), today: []string{"ritueel new", "ritueel apply"},
+			limit: "On two cards, proven with test keys only: the list takes the two cards that your own GPG key uses already. Or in AWS KMS, never run against the real service.",
 			steps: (*list).firstRootKeys,
 		},
 		{
@@ -44,13 +45,13 @@ func builtToday() []working {
 			steps: (*list).renewal,
 		},
 		{
-			goal: GoalRenew, key: KeyRoot, built: cards(), today: []string{"ritueel apply"},
-			limit: "Only with the root keys on two cards, and proven with test keys only.",
+			goal: GoalRenew, key: KeyRoot, built: cardsAndCloud(), today: []string{"ritueel apply"},
+			limit: "With the root keys on two cards, proven with test keys only. Or in AWS KMS, never run against the real service.",
 			steps: (*list).renewal,
 		},
 		{
-			goal: GoalSignIntermediate, key: KeyRoot, built: cards(), today: []string{"ritueel apply"},
-			limit: "Only with the root keys on two cards, once for each key of a service, and proven with test keys only.",
+			goal: GoalSignIntermediate, key: KeyRoot, built: cardsAndCloud(), today: []string{"ritueel apply"},
+			limit: "Once for each key of a service. With the root keys on two cards, proven with test keys only. Or in AWS KMS, never run against the real service.",
 			steps: (*list).intermediate,
 		},
 		{

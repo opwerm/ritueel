@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/cloudkms"
 	"ritueel.id/ritueel/internal/keystore/port"
@@ -21,12 +20,16 @@ const (
 	checkPause = 3 * time.Second
 )
 
+// Journal takes the lines of the journal of births. A line is on the disk when Append returns nil. Package ceremony has
+// one for an open attempt, and imports this package.
+type Journal interface{ Append(line []byte) error }
+
 // MakeIn is what [Make] needs. Every member but Say and Pause is required.
 type MakeIn struct {
 	// Plan is the plan that the person confirmed, with the member cloud_birth.
 	Plan *files.Plan
-	// Trace is that of the open attempt of the plan.
-	Trace ceremony.Trace
+	// Births is the journal of births of the open attempt of the plan.
+	Births Journal
 	// Now is the clock of the lines of the journal.
 	Now func() time.Time
 	// Admin makes the keys, and Ceremony checks them. Their settings are those of the plan.
@@ -122,7 +125,7 @@ func (m *maker) stop(step string, err error) error {
 
 // begin holds the sessions to the plan. It makes no key: a wrong or an expired session must cost none.
 func (m *maker) begin(ctx context.Context) (string, error) {
-	if ctx == nil || m.Plan == nil || m.Plan.CloudBirth == nil || m.Trace == nil || m.Now == nil || m.Ceremony == nil {
+	if ctx == nil || m.Plan == nil || m.Plan.CloudBirth == nil || m.Births == nil || m.Now == nil || m.Ceremony == nil {
 		return StepSession, errors.New("the input is not whole")
 	}
 	m.plan = m.Plan.CloudBirth
@@ -133,7 +136,7 @@ func (m *maker) begin(ctx context.Context) (string, error) {
 	if m.created, err = time.Parse(time.RFC3339, m.Plan.CeremonyTime); err != nil {
 		return StepSession, errors.New("the plan has no ceremony time, which is the creation time of an OpenPGP key")
 	}
-	want := settingsOf(m.plan)
+	want := Settings(m.plan)
 	if m.Admin.Settings != want || m.Ceremony.Settings != want {
 		return StepSession, errors.New("the two sessions are not for the account, the Regions and the roles of the plan")
 	}
@@ -201,7 +204,7 @@ func (m *maker) line(purpose, step, place, digest string) error {
 	raw, err := (&files.BirthLine{At: m.Now().UTC().Format(time.RFC3339), Label: m.plan.Label, Purpose: purpose, Store: files.StoreAWSKMS,
 		Place: place, PublicKeySHA256: digest, Step: step}).Canonical()
 	if err == nil {
-		err = m.Trace.Births().Append(raw)
+		err = m.Births.Append(raw)
 	}
 	if err != nil {
 		m.journal = err

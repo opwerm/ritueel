@@ -1,0 +1,16 @@
+check-cloud-account (you)
+start-bundle (you)
+  after: check-cloud-account
+  run: ritueel new DIR
+write-wanted (you)
+  after: start-bundle
+make-cloud-key (cloud, make-cloud-key)
+  after: write-wanted
+  run: ritueel apply --revocation-dir REV --admin-profile ADMIN --ceremony-profile CEREMONY
+keep-revocation-files (you)
+  after: make-cloud-key
+check-result (you)
+  after: keep-revocation-files
+  run: ritueel check history
+publish (you)
+  after: check-result

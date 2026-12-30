@@ -6,9 +6,9 @@ AWS KMS (Key Management Service) keeps keys that can sign but cannot be taken ou
 
 So this page spends most of its words on the rules about who may ask.
 
-ritueel is early: its versions are unsigned pre-releases. The cloud root is not built yet, and where this page says what ritueel does, it is the design: see [Not built yet](#not-built-yet). Prices and limits change. Check these facts again before you rely on one: see [Sources](#sources).
+ritueel is early: its versions are unsigned pre-releases. The cloud root is built for a company's root, and was never run against the real AWS KMS. What is missing is under [Not built yet](#not-built-yet). Prices and limits change. Check these facts again before you rely on one: see [Sources](#sources).
 
-This page assumes the [basics](what-is-a-root.mdx#keys-from-zero) and [the custody chain](custody-chain.md). A cloud root is link 1 of that chain, the way a root card is. The rare, manual use of it is [a ceremony](../glossary.md). The steps to set one up are [Prepare the cloud root](../guides/prepare-the-cloud-root.md), written for a store that is not built yet. A deleted key or a locked account is a case for [Recover](recover.md). This page is the cloud counterpart of [how a YubiKey holds keys](how-a-yubikey-holds-keys.md). It also explains the "read from the service" kind of evidence in [what a key store can prove](what-a-store-can-prove.md).
+This page assumes the [basics](what-is-a-root.mdx#keys-from-zero) and [the custody chain](custody-chain.md). A cloud root is link 1 of that chain, the way a root card is. The rare, manual use of it is [a ceremony](../glossary.md). The steps to set one up are [Prepare the cloud root](../guides/prepare-the-cloud-root.md). A deleted key or a locked account is a case for [Recover](recover.md). This page is the cloud counterpart of [how a YubiKey holds keys](how-a-yubikey-holds-keys.md). It also explains the "read from the service" kind of evidence in [what a key store can prove](what-a-store-can-prove.md).
 
 ## What it is made of
 
@@ -78,7 +78,7 @@ AWS does not copy any of the right-hand column. A replica made without a policy 
 
 ## How you could use it
 
-What this section says about ritueel is not built yet, except a library that no command uses: see [Not built yet](#not-built-yet).
+The first part is built, and was tried with a made-up service only. The second is not built yet, except a library that no command uses: see [Not built yet](#not-built-yet).
 
 **A root with a replica.**
 
@@ -100,7 +100,7 @@ What this section says about ritueel is not built yet, except a library that no 
 
 ## What a policy should say
 
-Each rule is followed by its reason and by whose rule it is. A rule marked as ritueel's design is not built yet: see [Not built yet](#not-built-yet).
+Each rule is followed by its reason and by whose rule it is. ritueel follows a rule marked as its design when it makes a company's root, and this was never tried with the real service.
 
 - **Name the key by its ARN, not by an alias.** An alias is a pointer that anyone with the right permission can move. *ritueel's design.*
 - **Let as few roles sign as the job needs.** Whoever can sign can sign. In the design, a root lets the ceremony role sign. In the design, a delegated key lets exactly one principal sign, a role or a user (hand-off contract). Never the admin role or the account root.
@@ -135,8 +135,8 @@ Next: [a key in a file](a-key-in-a-file.md).
 
 ## Not built yet
 
-- A cloud root key in AWS KMS, made or adopted by ritueel ([the cloud root](../reference/kms-root.md)).
-- The key policy of a cloud root and the checks that read it.
+- A run against the real AWS KMS of a company's root. ritueel makes the root there, with its key policy and the checks that read it, renews it each year and signs an intermediate with it. All of this was tried with a made-up service only ([the cloud root](../reference/kms-root.md)).
+- The adoption of a key that already exists.
 - A run of `check request` against the real service. The command reads a delegated key from AWS KMS and lists every principal that its default policy allows to sign ([commands](../reference/cli.md)); it was tested with made-up answers only.
 
 ## Sources

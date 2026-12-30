@@ -6,7 +6,7 @@
 // names only.
 import type { ChangesPreview, ChangesWant } from '../../engine/changes';
 import { limitsProblem, type HowStep, type Program, type ProgramId, type Refused, type SignNow, type SignRequest, type Use } from '../../engine/sign';
-import type { Now, StepKind } from '../../engine/types';
+import type { Now, Place, StepKind } from '../../engine/types';
 import { catalogue, planOf } from '../../lists/catalogue';
 import { list, USE_WORDS } from '../../lib/words';
 import { certificateLine } from '../lines';
@@ -295,8 +295,9 @@ function find(world: World, want: SignWant): { key: MadeKey; old?: MadeService }
   return key && (want.service === undefined || old) ? { key, old } : undefined;
 }
 
-// What ritueel can do today, for a request with a proof and for a plain one.
-const BUILT = 'This is built, and proven with test keys only.';
+/** How far what is built was tried, for a root that lives in this place. */
+export const triedWith = (place: Place): string =>
+  place === 'cloud' ? 'This is built, and was never run against the real cloud service.' : 'This is built, and proven with test keys only.';
 
 export function preview(world: World, want: SignWant): ChangesPreview {
   const found = find(world, want);
@@ -320,7 +321,7 @@ export function preview(world: World, want: SignWant): ChangesPreview {
     lead: old
       ? `After this ${old.name} has a new certificate, valid for 13 months from today. Your root signs a new request of the service. The certificate of now stays valid until its own end.`
       : 'After this a service of yours can make its own certificates. Your root signs a request of the service. ritueel never makes the key of a service.',
-    notBuilt: `${plan.built ? BUILT : plan.why} Here you can click through it.`,
+    notBuilt: `${plan.built ? triedWith(place) : plan.why} Here you can click through it.`,
     rows: [
       { title: 'Request', does: old ? `Get a new request from ${title}. ritueel shows how.` : 'Say which program holds the intermediate: sluis, OpenBao or cert-manager. ritueel shows how to get the request file from it.' },
       {

@@ -1,6 +1,7 @@
 // Package cloudkms is the cloud key service of a root: the store aws-kms of record 0004 and
-// docs/reference/kms-root.md. No command uses a cloud root yet. The command `sign release` uses the package's way of a
-// signing key, which is apart from that of a root key.
+// docs/reference/kms-root.md. Three ceremonies of a company's root call it: the birth, the renewal, and the one that signs
+// an intermediate. The command `sign release` uses the package's way of a signing key, which is apart from that of a root
+// key. All of it was tried with a made-up service only, never with the real one.
 //
 // It makes the calls to AWS KMS that ritueel makes itself, and it signs through atom's driver
 // (atoom.id/key/awskms), which is linked in process and may not make a key. Each role of the holder has a
@@ -18,13 +19,14 @@
 //     never a root key, and its client has two reads and Sign.
 //
 // The package also reads a requester's key for check 7 of the hand-off contract ([EvidenceConnector]), with
-// three reads and, when a read role is named, AssumeRole. `check request` and `apply` use it. It was never run
-// against the real service.
+// three reads and, when a read role is named, AssumeRole. `check request` and `apply` use it.
 //
 // A caller gives the rest of the package its clients. One file, load.go, takes the caller's own credentials from
-// the standard places of AWS and makes a client with them ([ConnectSigning] is the way for a signing key). It keeps, prints and stores none. No other file names
-// a function of the AWS library that loads a configuration or a credential, a test holds the package to that,
-// and in a test binary load.go connects to nothing.
+// the standard places of AWS and makes clients with them: [ConnectAdmin] and [ConnectCeremony] for a root,
+// [ConnectSigning] for a signing key, and [EvidenceConnector] for a requester's key. It keeps, prints and stores
+// none. For each of them it refuses a configuration that sends the calls to another address than the service's
+// own ([AddressError]). No other file names a function of the AWS library that loads a configuration or a
+// credential, a test holds the package to that, and in a test binary load.go connects to nothing.
 //
 // # The birth of a key
 //

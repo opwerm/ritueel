@@ -15,8 +15,12 @@ import (
 // companyRoots is the member roots of a company's root that is made: its two keys.
 func companyRoots(c *status.Company) []RootRef {
 	var out []RootRef
+	store := files.StorePIV
+	if c.State.Cloud {
+		store = files.StoreAWSKMS
+	}
 	for _, k := range c.State.Keys {
-		out = append(out, RootRef{Label: k.Label, Store: files.StorePIV, Test: c.State.Test, X509SPKISHA256: k.Pin,
+		out = append(out, RootRef{Label: k.Label, Store: store, Test: c.State.Test, X509SPKISHA256: k.Pin,
 			OpenPGPFingerprint: k.Fingerprint, NotAfter: k.CertificateEnd.UTC().Format(time.RFC3339)})
 	}
 	return out
@@ -48,12 +52,16 @@ func writeCompany(b *strings.Builder, company *status.Company) {
 		b.WriteString("a certificate root only: it has no GPG release key\n")
 	}
 	for _, k := range c.Keys {
+		where := "on the card " + jsonset.EscapeExact(k.Card)
+		if c.Cloud {
+			where = "in AWS KMS"
+		}
 		if c.CertificateOnly {
-			fmt.Fprintf(b, "root key %s, on the card %s: X.509 pin %s\n", jsonset.EscapeExact(k.Label), jsonset.EscapeExact(k.Card), k.Pin)
+			fmt.Fprintf(b, "root key %s, %s: X.509 pin %s\n", jsonset.EscapeExact(k.Label), where, k.Pin)
 			fmt.Fprintf(b, "  certificate ends %s\n", k.CertificateEnd.UTC().Format(time.RFC3339))
 		} else {
-			fmt.Fprintf(b, "root key %s, on the card %s: X.509 pin %s, OpenPGP fingerprint %s\n",
-				jsonset.EscapeExact(k.Label), jsonset.EscapeExact(k.Card), k.Pin, k.Fingerprint)
+			fmt.Fprintf(b, "root key %s, %s: X.509 pin %s, OpenPGP fingerprint %s\n",
+				jsonset.EscapeExact(k.Label), where, k.Pin, k.Fingerprint)
 			fmt.Fprintf(b, "  certificate ends %s, OpenPGP primary ends %s\n", k.CertificateEnd.UTC().Format(time.RFC3339), k.PrimaryEnd.UTC().Format(time.RFC3339))
 		}
 		fmt.Fprintf(b, "  it signed last %s\n", signedIn(k.SignedIn))
@@ -64,11 +72,15 @@ func writeCompany(b *strings.Builder, company *status.Company) {
 		fmt.Fprintf(b, "  revoked as %s %s\n", k.Reason, signedIn(k.Ceremony))
 	}
 	fmt.Fprintf(b, "root list: sequence %d, trust set %s, ends %s\n", c.Sequence, jsonset.EscapeExact(c.SetDir), c.ListEnd.UTC().Format(time.RFC3339))
-	other := "the other card may sign with ritueel apply --with CARD --reason TEXT"
-	if len(c.Keys) < 2 {
-		other = "it is the only root card that can sign"
+	if c.Cloud {
+		b.WriteString("the bundle says where the keys are; status asks AWS KMS nothing\n")
+	} else {
+		other := "the other card may sign with ritueel apply --with CARD --reason TEXT"
+		if len(c.Keys) < 2 {
+			other = "it is the only root card that can sign"
+		}
+		fmt.Fprintf(b, "card of the year: %s (key %s); %s\n", jsonset.EscapeExact(c.YearCard), jsonset.EscapeExact(c.Year), other)
 	}
-	fmt.Fprintf(b, "card of the year: %s (key %s); %s\n", jsonset.EscapeExact(c.YearCard), jsonset.EscapeExact(c.Year), other)
 	if !c.Due {
 		fmt.Fprintf(b, "the next renewal is due from %s\n", c.RenewalFrom.UTC().Format(time.RFC3339))
 	}
@@ -137,7 +149,11 @@ func companyFindingWords(f status.Finding, company *status.Company) string {
 	if ended {
 		verb = " ended on "
 	}
-	return what + " of the root key " + f.Key + " (card " + jsonset.EscapeExact(card) + ")" + verb + on + effect + "; " + next
+	place := " (card " + jsonset.EscapeExact(card) + ")"
+	if c.Cloud {
+		place = " (in AWS KMS)"
+	}
+	return what + " of the root key " + f.Key + place + verb + on + effect + "; " + next
 }
 
 // companyInfoWords says an information line of a company's bundle; "" for every other line.
@@ -145,6 +161,8 @@ func companyInfoWords(i status.Info) string {
 	switch i.Code {
 	case status.InfoCompanyRootNotMade:
 		return "no root of this company is made yet; ritueel apply --plan-only shows the birth on the two root cards, and refuses while an attempt is open"
+	case status.InfoCompanyCloudNotMade:
+		return "no root of this company is made yet; ritueel apply --plan-only shows the birth in AWS KMS, and refuses while an attempt is open"
 	case status.InfoCompanyCardSecrets:
 		return "no root of this company is made yet: the birth waits for the secrets of the root cards; ritueel apply writes the requests and says what to do"
 	case status.InfoCompanyNotJudged:

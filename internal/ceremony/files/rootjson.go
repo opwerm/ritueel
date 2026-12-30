@@ -28,7 +28,8 @@ const (
 // test, created_at, x509_spki_sha256, openpgp_fingerprint, openpgp_created, revocations,
 // removal_sha256 and adopted. The members store_ref, vouched_by and vouches are those of a key that
 // is born on a root card, and store_ref alone that of a company's key on a card: they are of the
-// form in rootjson_born.go.
+// form in rootjson_born.go. store_ref with the ARNs is that of a company's root in the cloud key service
+// (cloudrecord.go).
 //
 // [ReadRootJSON] requires version, label, store and created_at, and at least one key: an X.509 pin,
 // or an OpenPGP fingerprint with its creation time. A root key with a primary has revocations, and
@@ -36,7 +37,7 @@ const (
 // software key with an OpenPGP fingerprint, its creation time and its revocations, and has no X.509 pin
 // and no removal authorisation. It has the test member when it is a test key.
 type RootJSON struct {
-	// Version is 1, and 2 for a file with certificate_only or no_earlier_key: [RootJSON.LowestVersion].
+	// Version is 1, and 2 for a file with a member of version 2: [RootJSON.LowestVersion].
 	Version int64 `json:"version"`
 	// Label is the label of the root key: one upper-case letter.
 	Label string `json:"label"`
@@ -67,14 +68,14 @@ type RootJSON struct {
 	// taken in by it; the member is left out for a key that is not, and a file that says false is
 	// not in the canonical form that ritueel writes.
 	Adopted bool `json:"adopted,omitempty"`
-	// StoreRef says where the key of a born key is: the card and its row.
+	// StoreRef says where the key of a born key is: the card and its row, or the ARN of each key in the cloud key service.
 	StoreRef *StoreRef `json:"store_ref,omitempty"`
 	// VouchedBy is the label of the root key that certified a born key.
 	VouchedBy string `json:"vouched_by,omitempty"`
 	// Vouches are the digests of the vouch files of a born key as first made.
 	Vouches *Vouches `json:"vouches,omitempty"`
-	// CertificateOnly is true for a company's key on a card that has no OpenPGP primary, because its root is a certificate
-	// root. It is a member of version 2.
+	// CertificateOnly is true for a company's key on a card or in the cloud key service that has no OpenPGP primary, because
+	// its root is a certificate root. It is a member of version 2.
 	CertificateOnly bool `json:"certificate_only,omitempty"`
 	// NoEarlierKey is true for the published key of a person who had no key before: no key certified it, and it stands
 	// in place of VouchedBy and Vouches. It is a member of version 2.

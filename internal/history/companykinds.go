@@ -12,9 +12,9 @@ type companyCeremony struct {
 	name string
 	// record reports whether the record is that of a completed apply of this kind. At most one kind says yes.
 	record func(rec *files.Record) bool
-	// makesKeys is true when its record lists the root.json of a company's key on a card. In every other record such a
-	// file is a finding.
-	makesKeys bool
+	// makes reports whether the root.json is of a key that this kind makes, which its record lists. In the record of every
+	// other kind such a file is a finding. It is nil for a kind that makes no key.
+	makes func(r *files.RootJSON) bool
 	// judge holds the completed record to its plan, its journals and its files. What the chain of records decides waits
 	// for held.
 	judge func(ck *checker, folder string, rec *files.Record) error
@@ -36,11 +36,11 @@ type companyCeremony struct {
 func companyCeremonies() []companyCeremony {
 	return []companyCeremony{
 		{
-			name:      "a company's birth",
-			record:    companyBirthRecord,
-			makesKeys: true,
-			judge:     (*checker).judgeCompanyBirth,
-			plan:      func(p *files.Plan) bool { return p.CompanyBirth != nil },
+			name:   "a company's birth",
+			record: companyBirthRecord,
+			makes:  (*files.RootJSON).CompanyOnCard,
+			judge:  (*checker).judgeCompanyBirth,
+			plan:   func(p *files.Plan) bool { return p.CompanyBirth != nil },
 			attempt: func(a *files.Attempt, p *files.Plan) string {
 				if files.CheckBirthAttempt(a, p) != nil {
 					return "its attempt names a root, and a birth of a company's root uses none"
@@ -48,6 +48,19 @@ func companyCeremonies() []companyCeremony {
 				return ""
 			},
 			newKeys: func(p *files.Plan) []files.CompanyKeyPlan { return p.CompanyBirth.Keys },
+		},
+		{
+			name:   "the birth of a root in the cloud key service",
+			record: cloudBirthRecord,
+			makes:  (*files.RootJSON).CompanyInCloud,
+			judge:  (*checker).judgeCloudBirth,
+			plan:   func(p *files.Plan) bool { return p.CloudBirth != nil },
+			attempt: func(a *files.Attempt, p *files.Plan) string {
+				if files.CheckBirthAttempt(a, p) != nil {
+					return "its attempt names a root, and the birth of a root in the cloud key service uses none"
+				}
+				return ""
+			},
 		},
 		{
 			// the renewal of the key that signs, with an intermediate: both are judged in companyrenewal.go, and held judges

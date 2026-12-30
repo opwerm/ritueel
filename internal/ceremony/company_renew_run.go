@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto"
-	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
@@ -16,6 +15,7 @@ import (
 	"time"
 
 	"ritueel.id/ritueel/internal/ceremony/files"
+	"ritueel.id/ritueel/internal/cloudkms"
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/history"
 	"ritueel.id/ritueel/internal/jsonset"
@@ -27,11 +27,12 @@ import (
 
 // This file is the run of the yearly renewal of a company's root on one root card. Up to the attempt it reads, asks and proves; from the attempt on it
 // makes the signatures of its plan, each with one touch, and writes the next trust set and the record. It makes no key and changes nothing on a card. The other root
-// card is not used: a card is opened by its serial number, so a second card that is plugged in is left alone.
+// card is not used: a card is opened by its serial number, so a second card that is plugged in is left alone. A root in the cloud key service has no
+// card, no PIN and no touch: cloud_renew.go has what is its own.
 
 // CompanyRenewalRunIn is what the run of a renewal of a company's root takes from outside the bundle.
 type CompanyRenewalRunIn struct {
-	// Prompts is required: the PIN of the card is asked for once.
+	// Prompts is required for a root on cards: the PIN of the card is asked for once.
 	Prompts RootSignerPrompts
 	// Open opens the card for the key of one purpose; nil is package rootcard on the USB devices of the machine.
 	Open func(ctx context.Context, serial uint32, row int, purpose string) (RootSignCard, error)
@@ -63,6 +64,12 @@ type companyRenewRun struct {
 	// spki are the public keys of the card by purpose, and digests what each signature of the plan hashes, by kind.
 	spki    map[string][]byte
 	digests map[string][]byte
+
+	// cloud are the reports of the checks of the keys in the cloud key service by purpose, ceremony the session that made them, and openKey the key that
+	// is open for a signature, or nil. All are nil for a root on cards.
+	cloud    map[string]*cloudkms.Report
+	ceremony *cloudkms.Ceremony
+	openKey  *cloudkms.Key
 
 	pin  []byte
 	card RootSignCard // the open card, or nil
@@ -107,14 +114,21 @@ func (s *companyRenewRun) closeCard() {
 		_ = guardCard(s.card.Close)
 		s.card = nil
 	}
+	if s.openKey != nil {
+		_ = s.openKey.Close()
+		s.openKey = nil
+	}
 }
+
+// inCloud reports whether the root is in the cloud key service: no card, no PIN and no touch.
+func (s *companyRenewRun) inCloud() bool { return s.plan.Plan.Renewal.Cloud != nil }
 
 func (s *companyRenewRun) prepare() error {
 	if err := s.beginKind(s.kind); err != nil {
 		return err
 	}
 	s.input = s.in.CompanyRenewal
-	if isNilValue(s.input.Prompts) {
+	if isNilValue(s.input.Prompts) && !s.inCloud() {
 		return ownf("the input of the run of a company's renewal is not whole; nothing was written")
 	}
 	if s.input.Open == nil {
@@ -203,34 +217,17 @@ func (s *companyRenewRun) judge() error {
 	}
 	s.due, s.digests, s.sign = planned.due, planned.digests, planned.sign
 	s.recordsBefore = insp.State.Records
+	if s.inCloud() {
+		return nil // the keys are read from the service: see proveCloud
+	}
 	n, err := strconv.ParseUint(s.due.serial, 10, 32)
 	if err != nil || n == 0 {
 		return ownErr(err, "the serial number of the root card %s is not one of a card; nothing was written", jsonset.EscapeExact(s.due.card))
 	}
 	s.serial = uint32(n)
-	return s.keysOfCard()
-}
-
-// keysOfCard reads the public keys that the two slots of the row must hold from the newest trust set.
-func (s *companyRenewRun) keysOfCard() error {
-	old, err := readCompanyOld(s.due.input())
-	if err != nil {
-		return fmt.Errorf("the newest trust set cannot be read for a renewal, and nothing was written: %w", err)
-	}
-	cert, err := x509.ParseCertificate(old.certs[old.at])
-	if err != nil {
-		return ownErr(err, "the certificate of %s does not parse", jsonset.EscapeExact(s.due.label))
-	}
-	s.spki[port.PurposeX509Root] = cert.RawSubjectPublicKeyInfo
-	if s.due.certificateOnly {
-		return nil
-	}
-	primary, err := x509.MarshalPKIXPublicKey(old.primaries[old.at].PublicKey())
-	if err != nil {
-		return ownErr(err, "the public key of the primary of %s does not read", jsonset.EscapeExact(s.due.label))
-	}
-	s.spki[port.PurposeOpenPGPPrimary] = primary
-	return nil
+	// the public keys that the two slots of the row must hold
+	s.spki, _, err = s.due.rootKeysOf()
+	return err
 }
 
 // openChecked opens the card for the key of a purpose and holds it to the serial number, the firmware of the policy, the tries of the PIN and the key
@@ -270,6 +267,9 @@ func (s *companyRenewRun) openChecked(ctx context.Context, purpose string) error
 // prove reads the card for each key that signs, asks for the PIN once, gives it to the card and asks for the signer of each key without signing. Nothing is
 // written. A wrong PIN is never asked for again.
 func (s *companyRenewRun) prove() error {
+	if s.inCloud() {
+		return s.proveCloud()
+	}
 	name := jsonset.EscapeExact(s.due.card)
 	purposes := []string{port.PurposeOpenPGPPrimary, port.PurposeX509Root}
 	if s.due.certificateOnly {
@@ -313,6 +313,9 @@ type plannedSigner struct {
 func (p plannedSigner) Sign(rnd io.Reader, digest []byte, opts crypto.SignerOpts) ([]byte, error) {
 	x := p.run.current
 	if x == nil || !bytes.Equal(digest, p.run.digests[x.Kind]) {
+		if p.run.inCloud() {
+			return nil, ownf("the bytes to sign are not the bytes that the plan names, so the service was not asked")
+		}
 		return nil, ownf("the bytes to sign are not the bytes that the plan names, so the card was not asked")
 	}
 	return p.Signer.Sign(rnd, digest, opts)
@@ -320,6 +323,13 @@ func (p plannedSigner) Sign(rnd io.Reader, digest []byte, opts crypto.SignerOpts
 
 // signer is [CompanyRenewIn.Signer]: the card is opened for the key and given the PIN once.
 func (s *companyRenewRun) signer(ctx context.Context, key CompanyKey) (crypto.Signer, error) {
+	if s.inCloud() {
+		signer, err := s.cloudSigner(ctx, key.Purpose)
+		if err != nil {
+			return nil, err
+		}
+		return plannedSigner{Signer: signer, run: s}, nil
+	}
 	name := jsonset.EscapeExact(s.due.card)
 	if err := s.openChecked(ctx, key.Purpose); err != nil {
 		return nil, err
@@ -362,6 +372,9 @@ func (s *companyRenewRun) signatureLine(trace Trace, x CompanySignature, sha str
 	}
 	s.lines = append(s.lines, raw)
 	s.current = nil
+	if s.inCloud() {
+		s.console.Err("signed: %d of %d, %s", x.N, len(s.plan.CompanyRenewal), jsonset.EscapeExact(x.Kind))
+	}
 	return nil
 }
 
@@ -488,6 +501,10 @@ func (s *companyRenewRun) writeRecord() ([]byte, error) {
 		paths = append(paths, f.Path)
 	}
 	root := *s.plan.Plan.Root
+	cloud, err := s.cloudRecord()
+	if err != nil {
+		return nil, err
+	}
 	s.record = writeTried
 	rb, err := s.folder.Record(RecordIn{
 		Requests:         s.recordedRequests(),
@@ -501,6 +518,7 @@ func (s *companyRenewRun) writeRecord() ([]byte, error) {
 		RanOn:            RanOnWorkstation,
 		LimitShown:       s.limitShown,
 		Artifacts:        paths,
+		CloudRoot:        cloud,
 	})
 	if err != nil {
 		return nil, err
@@ -601,9 +619,17 @@ func (s *companyRenewRun) stop(step string, err error) error {
 	name := jsonset.EscapeExact(s.plan.Name)
 	closing := fmt.Sprintf("close the attempt with ritueel close %s --reason TEXT, then run apply again, which asks for all %d touches again", name, s.plan.Touches)
 	const check = "run ritueel check history and read what it says"
+	kept := "the " + s.what + " makes no key, and nothing on a card changed"
+	if s.inCloud() {
+		closing = fmt.Sprintf("close the attempt with ritueel close %s --reason TEXT, then run apply again, which signs again", name)
+		kept = "the " + s.what + " makes no key, and nothing in the account changed"
+	}
 	parts := []string{fmt.Sprintf("the ceremony history/%s stopped at %s: %s", name, step, causeText(err)),
-		"the " + s.what + " makes no key, and nothing on a card changed",
-		fmt.Sprintf("%d of %d signatures have a line in the journal", len(s.lines), s.plan.Touches)}
+		kept,
+		fmt.Sprintf("%d of %d signatures have a line in the journal", len(s.lines), len(s.plan.CompanyRenewal))}
+	if x := s.current; x != nil && s.inCloud() {
+		parts = append(parts, fmt.Sprintf("signature %d may have been made", x.N))
+	}
 	set := fmt.Sprintf("the trust set %d", *s.plan.Plan.TrustSequence)
 	switch {
 	case s.record == written:

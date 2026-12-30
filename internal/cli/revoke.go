@@ -101,6 +101,9 @@ func runRevoke(ctx context.Context, c *Call) (*Result, error) {
 		return nil, applyError(err)
 	}
 	defer func() { _ = w.Close() }()
+	if err := ceremony.RefuseCloudRevoke(ctx, w, ceremony.NewConsole(c.Env.Stderr, io.Discard), c.Args[0]); err != nil {
+		return nil, applyError(err)
+	}
 	switch company, certificateOnly, err := ceremony.IsCompanyRoot(w.FS); {
 	case err != nil:
 		return nil, err

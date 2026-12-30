@@ -89,26 +89,44 @@ type companyRevocation struct {
 	signature string
 }
 
-// IsCompanyRoot reports whether the bundle holds the root.json of a company's key on a root card, whatever its history says: revoke then asks for the
-// material of such a key. certificateOnly is true for a certificate root, whose keys have no revocation file.
+// IsCompanyRoot reports whether the bundle holds the root.json of a company's key, on a root card or in the cloud key service, whatever its history
+// says: revoke then asks for the material of such a key. certificateOnly is true for a certificate root, whose keys have no revocation file.
 func IsCompanyRoot(fsys fsx.FS) (company, certificateOnly bool, err error) {
+	r, err := companyRootJSON(fsys)
+	return r != nil, r != nil && r.CertificateOnly, err
+}
+
+// RefuseCloudRevoke refuses to revoke the key of a root in the cloud key service: that root has no other key that could sign a list without it. It says
+// what is left to do by hand, and needs no terminal, no session and no stored file. For every other bundle it returns nil.
+func RefuseCloudRevoke(ctx context.Context, w *fsx.Writer, out *Console, label string) error {
+	if r, err := companyRootJSON(w.FS); err != nil || !r.CompanyInCloud() {
+		return err
+	}
+	if _, err := judgeCompanyRevoke(ctx, CompanyRevokeIn{Writer: w, Env: Env{Out: out}, Label: label}, time.Time{}); err != nil {
+		return err
+	}
+	return ownf("the root of this company is in the cloud key service, and revoke is not built for a second key there; nothing was written")
+}
+
+// companyRootJSON is the root.json of a company's key, or nil.
+func companyRootJSON(fsys fsx.FS) (*files.RootJSON, error) {
 	ents, err := fsx.ReadDir(fsys, rootsDir)
 	if errors.Is(err, fs.ErrNotExist) {
-		return false, false, nil
+		return nil, nil
 	}
 	if err != nil {
-		return false, false, fmt.Errorf("the folder %s cannot be listed, and nothing was written: %w", rootsDir, err)
+		return nil, fmt.Errorf("the folder %s cannot be listed, and nothing was written: %w", rootsDir, err)
 	}
 	for _, e := range ents {
 		data, err := fsx.ReadFile(fsys, rootsDir+"/"+e.Name()+"/"+files.RootJSONFile)
 		if err != nil {
 			continue // the check of the history says what is wrong with it
 		}
-		if r, err := files.ReadRootJSON(data); err == nil && r.CompanyOnCard() {
-			return true, r.CertificateOnly, nil
+		if r, err := files.ReadRootJSON(data); err == nil && (r.CompanyOnCard() || r.CompanyInCloud()) {
+			return r, nil
 		}
 	}
-	return false, false, nil
+	return nil, nil
 }
 
 // RevokeCompany runs the command. A refusal is a *[RefusedError] or a *[BackendError] and writes nothing, and nothing is written when the person does
@@ -272,11 +290,12 @@ func judgeCompanyRevoke(ctx context.Context, in CompanyRevokeIn, at time.Time) (
 	if err != nil {
 		return nil, err
 	}
-	if past.made == nil {
+	made := past.root()
+	if made == nil {
 		return nil, refused(ReasonNoBornKey, "the root of this company is not made: the bundle holds no root key to revoke")
 	}
-	p := &companyRevocation{past: past, last: insp.State.End, test: past.made.Test}
-	newest, err := newestCompanySet(view, past.made, insp.State)
+	p := &companyRevocation{past: past, last: insp.State.End, test: made.Test}
+	newest, err := newestCompanySet(view, made, insp.State)
 	if err != nil {
 		return nil, err
 	}
@@ -367,8 +386,8 @@ func (p *companyRevocation) pickKeys(in CompanyRevokeIn, view fsx.FS) error {
 	p.key = active[i]
 	others := slices.Delete(slices.Clone(active), i, i+1)
 	switch len(others) {
-	case 0:
-		noRootLeft(in.Env.Out, p.past.made.CertificateOnly)
+	case 0: // always so for a root in the cloud key service: it has one key
+		noRootLeft(in.Env.Out, p.past.root().CertificateOnly, p.past.cloud != nil)
 		return refused(ReasonLastRoot, "key %s is the last active root key of this company, so no key can sign a root list without it, and revoke does nothing; "+
 			"what is left to do by hand is said above", p.key.Label)
 	case 1:
@@ -561,7 +580,7 @@ func (s *revokeSigner) cardRefusal(err error) error {
 	name, serial := jsonset.EscapeExact(k.Card), jsonset.EscapeExact(k.Serial)
 	if errors.Is(err, rootcard.ErrNoCard) || errors.Is(err, rootcard.ErrWrongCard) {
 		s.in.Env.Out.Err("if the root card %s, serial %s, is lost too:", name, serial)
-		noRootLeft(s.in.Env.Out, s.p.past.made.CertificateOnly)
+		noRootLeft(s.in.Env.Out, s.p.past.made.CertificateOnly, false)
 		return refused(ReasonRootAbsent, "the root card %s, serial %s, which must sign the new root list, was not found: plug it in and run revoke again; "+
 			"if it is lost too, no key can sign, and what is left to do by hand is said above", name, serial)
 	}

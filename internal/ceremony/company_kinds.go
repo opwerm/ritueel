@@ -65,7 +65,7 @@ func companyCeremonies() []companyCeremony {
 			planned: (*PlanOut).BearsCompanyBirth,
 			is:      func(p *files.Plan) bool { return p.CompanyBirth != nil },
 			completed: func(past *companyPast, c companyCompleted) bool {
-				if past.made != nil {
+				if past.made != nil || past.cloud != nil {
 					return false
 				}
 				past.made, past.madeIn = c.plan.CompanyBirth, c.folder
@@ -76,6 +76,21 @@ func companyCeremonies() []companyCeremony {
 			},
 			closed: closedCompanyBirth,
 			run:    (*run).runCompanyBirth,
+		},
+		{
+			kind:    kindCloudRoot,
+			planned: (*PlanOut).BearsCloudRoot,
+			is:      func(p *files.Plan) bool { return p.CloudBirth != nil },
+			completed: func(past *companyPast, c companyCompleted) bool {
+				if past.made != nil || past.cloud != nil || c.rec.CloudRoot == nil {
+					return false
+				}
+				past.cloud, past.madeIn, past.cloudKeys = c.plan.CloudBirth, c.folder, c.rec.CloudRoot.Keys
+				past.used[past.cloud.Label] = c.at
+				return true
+			},
+			closed: closedCloudBirth,
+			run:    (*run).runCloudRoot,
 		},
 		{
 			kind:    kindCompanyIntermediate,
@@ -125,11 +140,17 @@ func companyCeremonyOfPlan(p *files.Plan) *companyCeremony {
 // signedByCompanyRoot is the member completed of a kind that signs with a key that the birth made: the record names that
 // key as its root, and the card of the year is told by it (record 0007, rule 16).
 func signedByCompanyRoot(past *companyPast, c companyCompleted) bool {
-	if past.made == nil || c.rec.Root == nil {
+	if past.made == nil && past.cloud == nil || c.rec.Root == nil {
 		return false
 	}
 	if _, known := past.used[c.rec.Root.Label]; !known {
 		return false
+	}
+	if (past.cloud != nil) != (c.rec.CloudRoot != nil) {
+		return false
+	}
+	if c.rec.CloudRoot != nil {
+		past.cloudKeys = c.rec.CloudRoot.Keys
 	}
 	past.used[c.rec.Root.Label] = c.at
 	return true

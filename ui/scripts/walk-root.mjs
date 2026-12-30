@@ -276,6 +276,7 @@ try {
   await jump('start');
   await see('What do you want to make?');
   await result('cloud');
+  await has('This is built, and was never run against the real cloud service.', 'a root in the cloud says how far it was tried');
   await shot('30-result-cloud');
   await press('This is what I want');
   await sleep(100);

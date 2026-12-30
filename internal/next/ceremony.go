@@ -31,6 +31,12 @@ func (c *Ceremony) Found() *ceremony.Found { return c.found }
 // Plan is the plan: that of a saved ceremony at once, any other after [Ceremony.MakePlan], and nil before it.
 func (c *Ceremony) Plan() *ceremony.PlanOut { return c.plan }
 
+// InCloud reports whether the keys of the ceremony are in the cloud key service: it takes a session there, and no card, no
+// PIN and no passphrase.
+func (c *Ceremony) InCloud() bool {
+	return c.kind == CloudRoot || c.found.SignsInCloud() || c.plan.SignsInCloud()
+}
+
 // CardMakesKeys reports whether a day-to-day card makes keys in the ceremony.
 func (c *Ceremony) CardMakesKeys() bool { return c.cardMakes }
 
@@ -170,10 +176,7 @@ func (c *Ceremony) makePlan(ctx context.Context, in PlanInputs) (*ceremony.PlanO
 		return ceremony.MakeMainKeyPlan(c.found, in.Env)
 	}
 	if k := c.kind.company(); k != nil {
-		if k.planWith != nil {
-			return k.planWith(ctx, c.found, in)
-		}
-		return k.plan(c.found, in.Env)
+		return k.plan(ctx, c.found, in)
 	}
 	return nil, errors.New("there is no ceremony to make a plan for; nothing was written")
 }

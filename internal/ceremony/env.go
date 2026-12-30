@@ -31,6 +31,8 @@ type Env struct {
 	// Out is everything a person reads. A nil Console is an error where a line must be printed,
 	// and never io.Discard. MakePlan does not use it.
 	Out *Console
+	// Cloud gives the sessions in the cloud key service. It is empty where no ceremony needs one.
+	Cloud CloudSessions
 }
 
 // errClockRead and errClockRange are the faults of a clock that cannot be read and of one that gives a time outside the years 1 to 9999; a stop of

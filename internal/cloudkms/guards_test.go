@@ -35,9 +35,11 @@ var libraryParts = []string{
 var loaders = []string{"Entry", "LoadDefaultConfig", "NewFromConfig", "NewDefaultConfig", "Getenv", "LookupEnv"}
 
 // loadFile is the one file that takes the caller's credentials. It may import one more part of the library, and use
-// two of the names. A test cannot connect through it: see TestTheLoaderDoesNotConnectInATest.
+// two of the names. A test cannot connect through it: see TestTheLoaderDoesNotConnectInATest. Its test imports the part
+// too, to give it a configuration of the test, and uses none of the names.
 const (
 	loadFile = ownDir + "/load.go"
+	loadTest = ownDir + "/load_test.go"
 	loadPart = "github.com/aws/aws-sdk-go-v2/config"
 )
 
@@ -63,7 +65,7 @@ func broken(t testing.TB, rel string, src []byte) []string {
 			out = append(out, "a program file imports the made-up service")
 		case cloud && !own:
 			out = append(out, "a library of the cloud outside "+ownDir)
-		case cloud && p != driver && !slices.Contains(libraryParts, p) && (rel != loadFile || p != loadPart):
+		case cloud && p != driver && !slices.Contains(libraryParts, p) && (rel != loadFile && rel != loadTest || p != loadPart):
 			out = append(out, "a part of the library that is not listed: "+p)
 		case own && (p == "net" || strings.HasPrefix(p, "net/") || p == "os" || strings.HasPrefix(p, "os/") || p == "syscall" || p == "unsafe"):
 			out = append(out, "a way outside: "+p)
@@ -94,6 +96,63 @@ func TestTheLoaderDoesNotConnectInATest(t *testing.T) {
 	if api, err := connectEvidence(t.Context(), testRegion, ""); api != nil || err != errTestService { //nolint:errorlint // this very error
 		t.Errorf("connectEvidence gives %v, %v", api, err)
 	}
+	if _, err := read(t.Context(), testRegion); err != errTestService { //nolint:errorlint // this very error
+		t.Errorf("read gives %v without files of its own", err)
+	}
+	if a, err := ConnectAdmin(t.Context(), testSettings(), "admin"); a.Key != nil || err != errTestService { //nolint:errorlint // this very error
+		t.Errorf("ConnectAdmin gives %v, %v", a, err)
+	}
+	if c, err := ConnectCeremony(t.Context(), testSettings(), ""); c != nil || err != errTestService { //nolint:errorlint // this very error
+		t.Errorf("ConnectCeremony gives %v, %v", c, err)
+	}
+}
+
+// The configuration is loaded in one place, which refuses another address, and every function that makes a client that can connect takes it from there.
+func TestEveryClientComesFromTheOneLoader(t *testing.T) {
+	file, err := parser.ParseFile(token.NewFileSet(), loadFile, testrepo.Read(t, ownDir, "load.go"), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// ownAddress makes clients to ask them for their address, and gives none away
+	want := map[string]string{"load": "read", "connect": "load", "ConnectSigning": "load", "connectEvidence": "load"}
+	loads := 0
+	for _, d := range file.Decls {
+		f, ok := d.(*ast.FuncDecl)
+		if !ok {
+			continue
+		}
+		var names []string
+		ast.Inspect(f.Body, func(n ast.Node) bool {
+			if call, ok := n.(*ast.CallExpr); ok {
+				switch fun := call.Fun.(type) {
+				case *ast.Ident:
+					names = append(names, fun.Name)
+				case *ast.SelectorExpr:
+					names = append(names, fun.Sel.Name)
+				}
+			}
+			return true
+		})
+		name := f.Name.Name
+		if slices.Contains(names, "LoadDefaultConfig") {
+			loads++
+			if name != "read" || !slices.Contains(names, "ownAddress") {
+				t.Errorf("%s loads a configuration, and only read does, which looks at the address", name)
+			}
+		}
+		if slices.Contains(names, "NewFromConfig") && name != "ownAddress" && want[name] == "" {
+			t.Errorf("%s makes a client: say here from which loader", name)
+		}
+		if from := want[name]; from != "" {
+			if !slices.Contains(names, from) {
+				t.Errorf("%s does not take the configuration from %s", name, from)
+			}
+			delete(want, name)
+		}
+	}
+	if loads != 1 || len(want) != 0 {
+		t.Errorf("%d places load a configuration, and these were not found: %v", loads, want)
+	}
 }
 
 // Only this package has the libraries of the cloud. Only its file load.go loads a configuration and a credential, and
@@ -120,6 +179,8 @@ func TestOnlyThisPackageHasTheCloudAndOneFileLoads(t *testing.T) {
 		{loadFile, `import "` + loadPart + `/x"`, 1},
 		{loadFile, `import "os"; var x = os.Getenv`, 2},
 		{loadFile, "var x = awskms.Entry()", 1},
+		{loadTest, `import "` + loadPart + `"`, 0},
+		{loadTest, `import "` + loadPart + `"; var x = config.LoadDefaultConfig`, 1},
 		{ownDir + "/kmstest/load.go", `import "` + loadPart + `"`, 1},
 		{"internal/cli/load.go", `import "` + loadPart + `"`, 1},
 		{ownDir + "/x.go", "var x = kms.CreateKeyInput{BypassPolicyLockoutSafetyCheck: true}", 1},

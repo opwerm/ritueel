@@ -43,8 +43,10 @@ var (
 type CompanyKey struct {
 	// Label is one letter, A to Z, that no other entry uses.
 	Label string
-	// Card is the name of the card file of the card.
+	// Card is the name of the card file of the card. It is empty for a key in AWS KMS.
 	Card string
+	// Store is [StoreAWSKMS] for a key in AWS KMS, and empty for a key on a card.
+	Store string
 
 	line int
 }
@@ -157,7 +159,11 @@ func (m *mapping) companyKeys() ([]CompanyKey, error) {
 				}
 			}
 		}
-		km, err := m.d.mappingOf(e, at, companyKeyMembers)
+		members, cloud := companyKeyMembers, isCloudKey(e)
+		if cloud {
+			members = cloudKeyMembers
+		}
+		km, err := m.d.mappingOf(e, at, members)
 		if err != nil {
 			return nil, err
 		}
@@ -168,11 +174,17 @@ func (m *mapping) companyKeys() ([]CompanyKey, error) {
 		if !isKeyLabel(k.Label) {
 			return nil, km.fail("label", at+".label is one letter from A to Z")
 		}
-		if k.Card, err = km.str(keyCard); err != nil {
-			return nil, err
-		}
-		if err := ValidName(k.Card); err != nil {
-			return nil, km.fail(keyCard, at+".card is the name of a card file: "+err.Error())
+		if cloud {
+			if k.Store, err = km.cloudStore(at); err != nil {
+				return nil, err
+			}
+		} else {
+			if k.Card, err = km.str(keyCard); err != nil {
+				return nil, err
+			}
+			if err := ValidName(k.Card); err != nil {
+				return nil, km.fail(keyCard, at+".card is the name of a card file: "+err.Error())
+			}
 		}
 		if slices.ContainsFunc(out, func(p CompanyKey) bool { return p.Label == k.Label }) {
 			return nil, m.d.fail(e, at+".label is used twice: give each key its own label")
@@ -191,7 +203,8 @@ func (m *mapping) companyKeys() ([]CompanyKey, error) {
 // certificate_only: true it has the X.509 root alone. root_keys
 // holds two keys on two cards. Each card has a card file, is of the kind root (rehearsal for a test root), lists
 // piv, declares less than every row in other_rows, and has a serial that no other card file has. It reads no card
-// and no history: that this birth is the first one is the caller's check.
+// and no history: that this birth is the first one is the caller's check. A root in AWS KMS ([Settings.CloudRoot])
+// has no card, and only its root files are judged.
 func CheckCompanyBirth(s *Settings, roots []*Root, cards []*Card) error {
 	if !s.Valid() || s.Personal {
 		return errorf(SettingsPath, 0, "the settings of a company bundle are needed to judge its root keys, and these were not made by the reader for one")
@@ -207,8 +220,9 @@ func CheckCompanyBirth(s *Settings, roots []*Root, cards []*Card) error {
 			return errorf(CardsDir, 0, "a card file was not made by the reader")
 		}
 	}
-	test, err := companyRoots(roots, s.certificateOnly)
-	if err != nil {
+	_, cloud := s.CloudRoot()
+	test, err := companyRoots(roots, s.certificateOnly, cloud)
+	if err != nil || cloud {
 		return err
 	}
 	if n := len(s.rootKeys); n != companyKeys {
@@ -226,9 +240,13 @@ func CheckCompanyBirth(s *Settings, roots []*Root, cards []*Card) error {
 	return nil
 }
 
-// companyRoots judges the root files of a company that is born on root cards and reports whether they are test roots.
-// certificateOnly is certificate_only of ritueel.yaml.
-func companyRoots(roots []*Root, certificateOnly bool) (test bool, err error) {
+// companyRoots judges the root files of a company that is born on root cards, or in AWS KMS when cloud is true, and
+// reports whether they are test roots. certificateOnly is certificate_only of ritueel.yaml.
+func companyRoots(roots []*Root, certificateOnly, cloud bool) (test bool, err error) {
+	notBorn, together := "is not born on a root card yet", "a company root on root cards is born as X.509 and OpenPGP together"
+	if cloud {
+		notBorn, together = "is not made in AWS KMS", "a company root in AWS KMS is made as X.509 and OpenPGP together"
+	}
 	var x509, openpgp *Root
 	for _, r := range roots {
 		var same **Root
@@ -238,7 +256,7 @@ func companyRoots(roots []*Root, certificateOnly bool) (test bool, err error) {
 		case RootOpenPGP:
 			same = &openpgp
 		default:
-			return false, errorf(r.File.Path, 0, "a root of the kind "+string(r.Kind)+" is not born on a root card yet, and "+SettingsPath+" asks for "+settingsRootKeys+": delete this file")
+			return false, errorf(r.File.Path, 0, "a root of the kind "+string(r.Kind)+" "+notBorn+", and "+SettingsPath+" asks for "+settingsRootKeys+": delete this file")
 		}
 		if *same != nil {
 			return false, errorf(r.File.Path, 0, "this is the second root file of the kind "+string(r.Kind)+", and a company has one root of each kind: delete one")
@@ -259,7 +277,7 @@ func companyRoots(roots []*Root, certificateOnly bool) (test bool, err error) {
 		kind RootKind
 	}{{x509, RootX509}, {openpgp, RootOpenPGP}} {
 		if need.root == nil {
-			return false, errorf(RootsDir, 0, "there is no root file of the kind "+string(need.kind)+", and a company root on root cards is born as X.509 and OpenPGP together: add the file")
+			return false, errorf(RootsDir, 0, "there is no root file of the kind "+string(need.kind)+", and "+together+": add the file")
 		}
 	}
 	if x509.Test != openpgp.Test {

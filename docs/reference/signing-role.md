@@ -69,5 +69,6 @@ These are codes of the service and its key. The codes of the public key file and
 | `kms-signature` | 3 | The answer is not a signature of the signing key. |
 | `kms-state` | 4 | The key is not enabled. |
 | `kms-access-denied` | 4 | The role may not make the call. |
+| `kms-address` | 4 | A setting sends the calls to another address than the one of AWS. Nothing was asked there. |
 
 Any other fault of the service, and no answer, is exit code 1. In every one of these cases no signature file is written.

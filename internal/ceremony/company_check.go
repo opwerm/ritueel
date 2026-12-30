@@ -48,6 +48,13 @@ func judgeCompany(in CompanyMakeIn, made *CompanyMade) error {
 	if in.CertificateOnly {
 		wantFiles, wantOutside, apart = 3+len(in.Recovery), 2, "two"
 	}
+	if in.OneLabel {
+		if wantOutside /= 2; in.CertificateOnly {
+			apart = "one"
+		} else {
+			apart = "three"
+		}
+	}
 	if len(files) != len(made.Files) || len(files) != wantFiles || len(outside) != len(made.Outside) || len(outside) != wantOutside {
 		return bad("files", "are not those of a birth: the trust set, the recovery files and %s files apart", apart)
 	}
@@ -63,7 +70,7 @@ func judgeCompany(in CompanyMakeIn, made *CompanyMade) error {
 	}
 
 	var keys []*judgedKey
-	for _, l := range in.Labels {
+	for _, l := range in.labels() {
 		end := addMonthsClamped(in.Time, 36)
 		k := &judgedKey{label: l, pin: digestHex(in.Attested[CompanyKey{l, port.PurposeX509Root}])}
 		if !in.CertificateOnly {
@@ -164,7 +171,7 @@ func judgeCompanyKeyring(in CompanyMakeIn, keyring []byte, keys []*judgedKey) er
 		return artifactErr("company root", trustset.KeyringFile, format, args...)
 	}
 	tags, ok := shortPackets(keyring)
-	if !ok || !bytes.Equal(tags, []byte{6, 13, 2, 6, 13, 2}) {
+	if !ok || !bytes.Equal(tags, bytes.Repeat([]byte{6, 13, 2}, len(keys))) {
 		return bad("is not a key, a user ID and a self-signature for each label, in the one form")
 	}
 	var entries []openpgp.KeyringEntry
@@ -221,7 +228,8 @@ func judgeCompanyList(in CompanyMakeIn, listJSON, listJWS, caBundle []byte, keys
 	bad := func(member, format string, args ...any) error {
 		return artifactErr("company root", member, format, args...)
 	}
-	want := RootListWant{Labels: in.Labels[:], SignedAt: in.Time, Signer: in.Labels[1]}
+	labels := in.labels()
+	want := RootListWant{Labels: labels, SignedAt: in.Time, Signer: labels[len(labels)-1]}
 	for _, k := range keys {
 		want.Pins, want.Certificates = append(want.Pins, k.pin), append(want.Certificates, k.cert)
 	}
@@ -247,7 +255,7 @@ func judgeCompanyList(in CompanyMakeIn, listJSON, listJWS, caBundle []byte, keys
 	if ok, err := canonjson.IsCanonical(listJWS); err != nil || !ok {
 		return bad(trustset.RootListJWSFile, "is not in the canonical form of RFC 8785")
 	}
-	// The one signature is by the second label, with its certificate.
+	// The one signature is by the last label, with its certificate.
 	if err := checkListSignature(listJWS, want); err != nil {
 		return err
 	}
