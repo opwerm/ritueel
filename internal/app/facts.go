@@ -80,6 +80,8 @@ func (b *Book) free(prefix string, n int) []string {
 // Facts are what stands on the disk: the book, and the bundle of the goal. A goal reads from them what is done.
 type Facts struct {
 	Book Book
+	// dir is the bundle that was read.
+	dir string
 	// Started is true when the bundle folder is there. Without it everything below is empty.
 	Started bool
 	// Open is the folder of a ceremony that was stopped and not closed yet, "" when there is none.
@@ -108,6 +110,8 @@ type Facts struct {
 
 // RootFacts are what the bundle of a certificate root says beside its cards.
 type RootFacts struct {
+	// Cloud is true when the settings keep the keys of the root in a cloud key service.
+	Cloud bool
 	// Made is true once the two root keys were made.
 	Made bool
 	// Cards are the names of the two root cards, as ritueel.yaml has them.
@@ -140,7 +144,7 @@ func (f *Facts) MainKeys() bool { return f.Published != "" }
 // readFacts reads the bundle folder dir. A folder that is not there is a bundle that was not started, and a bundle that cannot be
 // read or whose history is not clean is an error.
 func readFacts(ctx context.Context, book Book, dir string) (*Facts, error) {
-	f := &Facts{Book: book, Cards: map[string]CardFacts{}, Labels: map[string]string{}}
+	f := &Facts{Book: book, dir: dir, Cards: map[string]CardFacts{}, Labels: map[string]string{}}
 	if dir == "" {
 		return f, nil
 	}
@@ -170,7 +174,7 @@ func readFacts(ctx context.Context, book Book, dir string) (*Facts, error) {
 		f.NoEarlier = hasNoEarlierKey(fsys)
 	}
 	if settings.CertificateOnly() {
-		f.Root = &RootFacts{}
+		f.Root = &RootFacts{Cloud: settings.KMS != nil}
 		if settings.Name != starterName {
 			f.Name = settings.Name
 		}

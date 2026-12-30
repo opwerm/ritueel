@@ -152,6 +152,8 @@ type rig struct {
 	person   *person0
 	real     bool // the app takes root cards that are no test cards
 	want     string
+	// sign is set for a walk through "sign an intermediate".
+	sign *signer
 
 	mu    sync.Mutex
 	now   time.Time
@@ -443,6 +445,7 @@ func (r *rig) readers() Readers {
 			MainKeySign:  opens(r, rootcard.JobSign, func(c *rootcard.Card) ceremony.MainKeySignCard { return c }),
 			CompanyBirth: purposed(r, rootcard.JobBirth, func(c *rootcard.Card) ceremony.CompanyBirthCard { return c }),
 			CompanySign:  purposed(r, rootcard.JobSign, func(c *rootcard.Card) ceremony.MainKeySignCard { return c }),
+			CompanyRenew: purposed(r, rootcard.JobSign, func(c *rootcard.Card) ceremony.RootSignCard { return c }),
 		},
 	}
 }
@@ -659,8 +662,11 @@ func (r *rig) react(v View) {
 		}
 	}
 	g := v.Goal
-	if g == nil {
+	if g == nil && r.sign == nil {
 		act(`{"do":"start","want":` + r.want + `}`)
+		return
+	}
+	if r.signStep(v, act) || g == nil {
 		return
 	}
 	if !g.Open {

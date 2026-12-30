@@ -5,8 +5,8 @@
 // page drives too: this package reads the same states, sends the same acts and answers the same questions, in plain text.
 // The yes to each plan is that of the command line, the first eight characters of its digest.
 //
-// Built are the goals "your own GPG key on cards" and "a certificate root on two new cards", as in package app. They take
-// test cards only, and there is no way to change that here.
+// Built are the goals "your own GPG key on cards", "a certificate root on two new cards" and "sign an intermediate"
+// (`ritueel keys sign intermediate`), as in package app. They take test cards only, and there is no way to change that here.
 package goalterm
 
 import (
@@ -78,10 +78,11 @@ type NotBuilt struct{ Msg string }
 
 func (e *NotBuilt) Error() string { return e.Msg }
 
-// The two goals, by the way of their keys, which is also the last word of their command.
+// The goals: making keys, by the way of the keys, which is also the last word of the command, and signing with the root.
 const (
 	wayGPG  = "gpg"
 	wayRoot = "root"
+	waySign = "sign"
 )
 
 const (
@@ -96,7 +97,7 @@ func MakeGPG(ctx context.Context, s Setup) (Done, error) { return lead(ctx, s, w
 // MakeRoot leads a person to their own certificate root.
 func MakeRoot(ctx context.Context, s Setup) (Done, error) { return lead(ctx, s, wayRoot) }
 
-// lead runs the goal of the way. A goal that was stopped before is gone on with first, whichever of the two it is: the
+// lead runs the goal of the way. A goal that was stopped before is gone on with first, whichever it is: the
 // computer keeps one at a time.
 func lead(ctx context.Context, s Setup, way string) (Done, error) {
 	src, err := prompt.NewSource(s.Terminal)
@@ -146,23 +147,33 @@ func lead(ctx context.Context, s Setup, way string) (Done, error) {
 	}
 	v := first.(app.View)
 	if v.Goal != nil {
-		w.way = v.Goal.Way
+		w.way = wayOf(v.Goal)
 	}
-	if w.way == wayGPG {
+	switch w.way {
+	case waySign:
+		c.say("%s", testOnlySign)
+	case wayGPG:
 		c.say("%s", testOnlyGPG)
-	} else {
+		c.say("%s", freshPIN)
+	default:
 		c.say("%s", testOnlyKeys)
+		c.say("%s", freshPIN)
 	}
-	c.say("%s", freshPIN)
-	if v.Goal != nil {
+	switch {
+	case v.Goal != nil:
 		c.say("\nYou have a goal that is not finished: %s.", v.Goal.Title)
 		w.resumed = true
-	} else if err := w.start(ctx, s.Place); err != nil {
+	case w.way == waySign:
+		err = w.startSign(ctx, v.Owners)
+	default:
+		err = w.start(ctx, s.Place)
+	}
+	if err != nil {
 		return Done{}, err
 	}
 	done, err := w.walk(ctx)
 	if errors.Is(err, ErrStopped) {
-		err = fmt.Errorf("%w, and ritueel keys make %s goes on from there", ErrStopped, w.way)
+		err = fmt.Errorf("%w, and %s goes on from there", ErrStopped, command(w.way))
 	}
 	return done, err
 }
@@ -240,13 +251,18 @@ func (w *walker) start(ctx context.Context, place guide.Place) error {
 	return w.act(ctx, `{"do":"start","want":`+want+`}`)
 }
 
-// preview is what a wish would make.
-func (w *walker) preview(ctx context.Context, want string) (app.Preview, error) {
+// previewOf is what a wish would make, as the goal of the wish shows it.
+func (w *walker) previewOf(ctx context.Context, want string) (any, error) {
 	wish, err := window.NewMessage(want)
 	if err != nil {
-		return app.Preview{}, err
+		return nil, err
 	}
-	out, err := w.s.Preview(ctx, wish)
+	return w.s.Preview(ctx, wish)
+}
+
+// preview is what a wish to make keys would make.
+func (w *walker) preview(ctx context.Context, want string) (app.Preview, error) {
+	out, err := w.previewOf(ctx, want)
 	if err != nil {
 		return app.Preview{}, err
 	}
@@ -353,9 +369,11 @@ func (w *walker) runs() []app.Ran {
 type walker struct {
 	s *app.Sitting
 	c *console
-	// way is that of the goal: wayGPG or wayRoot.
+	// way is that of the goal: wayGPG, wayRoot or waySign.
 	way     string
 	resumed bool
+	// service is the name of the service whose request is signed.
+	service string
 	// acted is the number of the state at the last act that was taken.
 	acted int64
 

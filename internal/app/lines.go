@@ -37,6 +37,8 @@ func newTrack(lines []ceremony.Line, names map[string]string) *track {
 		switch l.Code {
 		case ceremony.LineCertifyKey, ceremony.LineRenewCertification:
 			out.Subject = nameOfKey(names, l.Subject)
+		case ceremony.LineSignCertificate:
+			out.Subject = l.Subject // the name of the service
 		default:
 			what, _, _ := strings.Cut(l.Subject, "-")
 			out.Subject = subjects[what]

@@ -13,6 +13,7 @@ import (
 
 	"ritueel.id/ritueel/internal/app"
 	"ritueel.id/ritueel/internal/ceremony"
+	"ritueel.id/ritueel/internal/guide"
 	"ritueel.id/ritueel/internal/owners"
 	"ritueel.id/ritueel/internal/places"
 	"ritueel.id/ritueel/internal/smartcard/openpgpapp"
@@ -120,6 +121,27 @@ func TestTheKeeperKeepsThePlanOfACertificateRoot(t *testing.T) {
 	}
 	if err := next.DropPlan(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The plan of "sign an intermediate" keeps the program and the name of the service, to go on with.
+func TestTheKeeperKeepsThePlanOfASignature(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	k := newKeeper(t, home)
+	dir, err := k.NewBundle("Quokka Lab Root")
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := app.Plan{Goal: "sign-intermediate", Owner: "Quokka Lab Root", Dir: dir, AgreedAt: time.Date(2026, 12, 30, 9, 0, 0, 0, time.UTC),
+		Roots: []string{"root-c", "root-d"}, Request: guide.RequestSluis, Service: "mesh"}
+	if err := k.KeepPlan(plan); err != nil {
+		t.Fatal(err)
+	}
+	next := newKeeper(t, home)
+	b := read(t, next)
+	if b.Plan == nil || b.Plan.Goal != plan.Goal || b.Plan.Request != plan.Request || b.Plan.Service != "mesh" || !slices.Equal(b.Plan.Roots, plan.Roots) {
+		t.Fatalf("plan %+v", b.Plan)
 	}
 }
 

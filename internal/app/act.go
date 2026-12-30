@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strconv"
 
+	"ritueel.id/ritueel/internal/guide"
+	"ritueel.id/ritueel/internal/strictjson"
 	"ritueel.id/ritueel/internal/window"
 )
 
@@ -37,6 +39,23 @@ const (
 	actChooseUse    = "choose-use"
 	actChooseBack   = "choose-back"
 
+	// The start of a goal from the page of a key, and the acts of "sign an intermediate".
+	actChange           = "change"
+	actCardIsBack       = "card-is-back"
+	actSignProgram      = "sign-program"
+	actSignOtherProgram = "sign-other-program"
+	actSignSaveSteps    = "sign-save-steps"
+	actSignHaveFiles    = "sign-have-files"
+	actSignChoose       = "sign-choose"
+	actSignDrop         = "sign-drop"
+	actSignRequestYes   = "sign-request-yes"
+	actSignLimits       = "sign-limits"
+	actSignCompared     = "sign-compared"
+	actSignEnd          = "sign-end"
+	actSignAnswerPlace  = "sign-answer-place"
+	actSignAnswerSave   = "sign-answer-save"
+	actSignInstalled    = "sign-installed"
+
 	// actAsk is the press of the button of a question. A goal waits for asks(kind), so that a late press opens no other question.
 	actAsk = "ask"
 	// actLink is the wish for a page outside the app: see [Sitting.link].
@@ -53,11 +72,10 @@ func changeOf(at int) string { return actChangePlace + ":" + strconv.Itoa(at) }
 // folder or a file uses [Leader.choose].
 var notHere = []string{
 	"open-folder",
-	"save-calendar", "change",
+	"save-calendar",
 	"publish-open", "publish-look", "publish-tick", "publish-add", "publish-off", "publish-take", "publish-github", "publish-github-use", "publish-next",
-	"card-now", "card-is-back", "cards-marked", "end-day", "card-told", "open-keys",
-	"sign-program", "sign-other-program", "sign-save-steps", "sign-have-files", "sign-choose", "sign-drop", "sign-request-yes", "sign-limits",
-	"sign-compared", "sign-end", "sign-cloud-yes", "sign-unlocked", "sign-answer-place", "sign-answer-save", "sign-installed",
+	"card-now", "cards-marked", "end-day", "card-told", "open-keys",
+	"sign-cloud-yes", "sign-unlocked",
 	"project", "account-yes", "account-other", "use-read",
 }
 
@@ -72,6 +90,11 @@ type act struct {
 	at    int
 	place string
 	way   []string
+	// id is a program, names and use are limits, same says that two keys are one, and placed that a card is in its place.
+	id           guide.RequestID
+	names        []string
+	use          string
+	same, placed bool
 	// name and address are what the person typed for their keys.
 	name, address string
 }
@@ -84,10 +107,69 @@ func readAct(m window.Message) (act, error) {
 	}
 	a := act{word: word}
 	switch word {
-	case actStop, actContinue, actAgain, actNext, actOldKeyOther, actOldKeyNone, actPlacesChosen, actSaveFiles, actOldKeyFile, actChoosePlaces, actChooseBack, actCertPlace, actCertSave:
+	case actStop, actContinue, actAgain, actNext, actOldKeyOther, actOldKeyNone, actPlacesChosen, actSaveFiles, actOldKeyFile, actChoosePlaces, actChooseBack, actCertPlace, actCertSave,
+		actSignOtherProgram, actSignSaveSteps, actSignHaveFiles, actSignChoose, actSignRequestYes, actSignEnd, actSignAnswerPlace, actSignAnswerSave, actSignInstalled:
 		return a, m.Read(&struct {
 			Do string `json:"do"`
 		}{})
+	case actSignProgram:
+		var in struct {
+			Do string          `json:"do"`
+			ID guide.RequestID `json:"id"`
+		}
+		err := m.Read(&in)
+		a.id = in.ID
+		return a, err
+	case actSignDrop:
+		return a, m.Read(&struct {
+			Do    string   `json:"do"`
+			Files []string `json:"files"`
+		}{}) // names alone, and the person chooses the file
+	case actSignLimits:
+		var in struct {
+			Do    string   `json:"do"`
+			Names []string `json:"names"`
+			Use   string   `json:"use"`
+		}
+		err := m.Read(&in)
+		a.names, a.use = in.Names, in.Use
+		return a, err
+	case actSignCompared:
+		var in struct {
+			Do   string `json:"do"`
+			Same *bool  `json:"same"`
+		}
+		if err := m.Read(&in); err != nil {
+			return a, err
+		}
+		if in.Same == nil {
+			return a, fmt.Errorf("%w: the act does not say whether they are the same", window.ErrMessage)
+		}
+		a.same = *in.Same
+		return a, nil
+	case actCardIsBack:
+		var in struct {
+			Do     string `json:"do"`
+			Placed *bool  `json:"placed"`
+		}
+		if err := m.Read(&in); err != nil {
+			return a, err
+		}
+		if in.Placed == nil {
+			return a, fmt.Errorf("%w: the act does not say where the card is", window.ErrMessage)
+		}
+		a.placed = *in.Placed
+		return a, nil
+	case actChange:
+		var in struct {
+			Do   string         `json:"do"`
+			Want strictjson.Raw `json:"want"`
+		}
+		if err := m.Read(&in); err != nil {
+			return a, err
+		}
+		a.want, err = window.NewMessage(string(in.Want))
+		return a, err
 	case actWho:
 		var in struct {
 			Do      string `json:"do"`

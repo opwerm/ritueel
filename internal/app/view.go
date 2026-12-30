@@ -149,6 +149,8 @@ type CertificateStep struct {
 // RootNow is the state of the root certificate step.
 type RootNow struct {
 	Certificate *RootCertificate `json:"certificate,omitempty"`
+	// Sign is the state of a step of "sign an intermediate".
+	Sign *SignNow `json:"sign,omitempty"`
 }
 
 // RootCertificate is the file of the root certificate: the name of the root, when it ends and the folder for the file.

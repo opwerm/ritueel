@@ -84,6 +84,7 @@ func (a allowed) only(c next.Cards) next.Cards {
 	out.MainKeySign = guard(a, c.MainKeySign)
 	out.CompanyBirth = guardPurpose(a, c.CompanyBirth)
 	out.CompanySign = guardPurpose(a, c.CompanySign)
+	out.CompanyRenew = guardPurpose(a, c.CompanyRenew)
 	return out
 }
 

@@ -133,7 +133,7 @@ func (p *Plan) check() error {
 	}
 	a, n := p.Answers, p.Answers.Names
 	// an answer that the goal does not ask for is read by nobody, so it is held to the form here
-	words := []string{string(a.Goal), string(a.Key), string(a.Place), string(a.Below), string(a.NewPlace), string(a.Request), a.Lost, n.NewRoot}
+	words := []string{string(a.Goal), string(a.Key), string(a.Place), string(a.Below), string(a.NewPlace), string(a.Request), a.Service, a.Lost, n.NewRoot}
 	for _, l := range [][]string{n.Root, n.Daily, n.NewDaily, n.NewPair, n.Signing} {
 		words = append(words, l...)
 	}

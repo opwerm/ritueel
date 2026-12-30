@@ -353,11 +353,14 @@ func (s *companyRenewRun) sayTouch() {
 	if x == nil {
 		return
 	}
+	s.tell.sign()
 	s.console.Err("touch %d of %d: touch the root card %s, serial %s, when it blinks, for the %s by the key %s",
 		x.N, s.plan.Touches, jsonset.EscapeExact(s.due.card), jsonset.EscapeExact(s.due.serial), jsonset.EscapeExact(x.Kind), jsonset.EscapeExact(s.due.label))
+	s.tell.waits()
 }
 
 func (s *companyRenewRun) signatureLine(trace Trace, x CompanySignature, sha string) error {
+	s.tell.touched()
 	at, err := s.in.Env.now()
 	if err != nil {
 		return err
@@ -378,6 +381,8 @@ func (s *companyRenewRun) signatureLine(trace Trace, x CompanySignature, sha str
 	if s.inCloud() {
 		s.console.Err("signed: %d of %d, %s", x.N, len(s.plan.CompanyRenewal), jsonset.EscapeExact(x.Kind))
 	}
+	s.tell.counted()
+	s.tell.full()
 	return nil
 }
 

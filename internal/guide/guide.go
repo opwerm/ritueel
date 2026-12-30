@@ -170,6 +170,9 @@ type Answers struct {
 	Lost string `json:"lost,omitempty"`
 	// Request is the program that made the request for an intermediate.
 	Request RequestID `json:"request,omitempty"`
+	// Service is the name of the service whose request the goal signs, once it is taken. No plan is made from it: it says which
+	// request a goal that was stopped goes on with.
+	Service string `json:"service,omitempty"`
 	// Names are the names of the cards.
 	Names Names `json:"names"`
 }

@@ -1,0 +1,196 @@
+{
+  "owners": [
+    {
+      "id": "owner-1",
+      "name": "Quokka Lab Root",
+      "groups": [
+        {
+          "way": "root",
+          "name": "",
+          "state": "Made.",
+          "about": "Valid until 30 Dec 2029. Give the root certificate file to every machine that must trust your root, and keep the two root cards in two different places.",
+          "tiles": [
+            {
+              "id": "root",
+              "title": "Quokka Lab Root",
+              "named": true,
+              "text": "Two root keys on two root cards. Either one signs.",
+              "things": [
+                {
+                  "name": "root-a",
+                  "kind": "card",
+                  "role": "root",
+                  "colour": "blue"
+                },
+                {
+                  "name": "root-b",
+                  "kind": "card",
+                  "role": "root",
+                  "colour": "gold"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "cards": [
+    {
+      "name": "root-a",
+      "kind": "card",
+      "role": "root",
+      "colour": "blue",
+      "id": "card-1",
+      "plugged": true,
+      "holds": [
+        "A root key of Quokka Lab Root"
+      ],
+      "state": "Up to date.",
+      "good": true
+    },
+    {
+      "name": "root-b",
+      "kind": "card",
+      "role": "root",
+      "colour": "gold",
+      "id": "card-2",
+      "plugged": true,
+      "holds": [
+        "A root key of Quokka Lab Root"
+      ],
+      "state": "Up to date.",
+      "good": true
+    }
+  ],
+  "left": [
+    {
+      "kind": "card-place",
+      "card": "root-b",
+      "apartFrom": "root-a"
+    }
+  ],
+  "goal": {
+    "id": "sign-intermediate",
+    "title": "Sign an intermediate",
+    "way": "root",
+    "place": "cards",
+    "parts": [
+      "Request",
+      "Check",
+      "Sign",
+      "Answer",
+      "Put the card back"
+    ],
+    "steps": [
+      {
+        "kind": "sign-program",
+        "part": 0,
+        "title": "Say which program holds the intermediate",
+        "needs": "nothing"
+      },
+      {
+        "kind": "sign-get",
+        "part": 0,
+        "title": "Get the request file from OpenBao",
+        "needs": "the machine of the service"
+      },
+      {
+        "kind": "sign-open",
+        "part": 1,
+        "title": "Open the request",
+        "needs": "the request file from OpenBao"
+      },
+      {
+        "kind": "sign-limits",
+        "part": 1,
+        "title": "Set the limits",
+        "needs": "the names that the service may sign for"
+      },
+      {
+        "kind": "sign-compare",
+        "part": 1,
+        "title": "Compare the fingerprint",
+        "needs": "the fingerprint that the service shows"
+      },
+      {
+        "kind": "touch",
+        "part": 2,
+        "title": "Sign the certificate of mesh",
+        "needs": "one root card and its PIN, 4 touches",
+        "run": "sign-request",
+        "cards": [
+          "root-a",
+          "root-b"
+        ],
+        "only": false,
+        "touches": 4,
+        "about": [
+          "mesh"
+        ],
+        "sure": [
+          "No further intermediate below it. Valid for 13 months. No IP addresses.",
+          "ritueel cannot check where this key lives. A plain request carries no proof.",
+          "Your root renews itself in the same step."
+        ]
+      },
+      {
+        "kind": "sign-answer",
+        "part": 3,
+        "title": "Save the answer",
+        "needs": "a place for the answer"
+      },
+      {
+        "kind": "sign-install",
+        "part": 3,
+        "title": "Install the answer in OpenBao",
+        "needs": "the machine of the service"
+      },
+      {
+        "kind": "card-back",
+        "part": 4,
+        "title": "Put the root card back in its place",
+        "needs": "its place",
+        "card": "root-a",
+        "apartFrom": "root-b"
+      }
+    ],
+    "at": 4,
+    "open": true,
+    "now": {
+      "phase": "form",
+      "root": {
+        "sign": {
+          "program": {
+            "id": "openbao",
+            "title": "OpenBao",
+            "summary": "One plain request file.",
+            "plain": true,
+            "note": "ritueel cannot check where this key lives.",
+            "notTried": true,
+            "have": "I have the file"
+          },
+          "service": "mesh",
+          "request": {
+            "service": "mesh",
+            "files": [
+              "mesh.csr.pem"
+            ],
+            "subject": "CN=Example mesh CA",
+            "keyType": "P-384"
+          },
+          "limits": {
+            "names": [
+              "mesh.example.org"
+            ],
+            "which": "servers"
+          },
+          "opened": 1,
+          "until": "30 Jan 2028",
+          "fingerprint": "b291 dd9f d4ff 30d0 5a5e 7a3c 4b58 3890 343e d3ca 56d1 63af 314b 895e 053f 228e",
+          "keyId": "bb:4a:40:cf:20:86:5f:a4:e7:bb:9b:fc:98:a6:b0:42:66:c4:99:8a"
+        }
+      }
+    }
+  }
+}

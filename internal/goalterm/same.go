@@ -32,6 +32,16 @@ func (w *walker) same() Done {
 		}
 		d.Same = append(d.Same, strings.Join(line, " "))
 	}
+	if w.way == waySign {
+		d.Notes = []string{
+			"apply signs a request that lies in requests/ of that folder, with its limits in want/delegations/, and has no certificate yet. This goal wrote both. The request is signed now, so apply has nothing more to sign for it.",
+			"Plug in one of the two root cards, or name the port with --card-port.",
+		}
+		if w.resumed {
+			d.Notes = append(d.Notes, "Only the steps of this run are listed. The goal was started before.")
+		}
+		return d
+	}
 	d.Notes = []string{
 		"The commands sign what ritueel.yaml and want/ of that folder say, which this goal wrote. Run them in this order, with the same files, in a bundle in which nothing was done yet.",
 	}

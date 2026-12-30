@@ -55,7 +55,7 @@ func (l *Leader) lead(ctx context.Context) error {
 		l.s.update(func() {
 			l.s.goal.At, l.s.goal.Now = i, Now{Phase: PhaseWork} // until the step says what it wants
 		})
-		if err := out.Steps[i].Do(ctx, l); errors.Is(err, errNoEarlierKey) {
+		if err := out.Steps[i].Do(ctx, l); errors.Is(err, errNoEarlierKey) || errors.Is(err, errNewSteps) {
 			return l.lead(ctx) // the job has other steps now
 		} else if err != nil {
 			return err

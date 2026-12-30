@@ -6,11 +6,12 @@ import (
 	"fmt"
 	"time"
 
+	"ritueel.id/ritueel/internal/guide"
 	"ritueel.id/ritueel/internal/window"
 )
 
 // goals are the goals that the app can lead. A new goal is one more line here and a file of its own.
-var goals = []Goal{gpgGoal{}, rootGoal{}}
+var goals = []Goal{signGoal{}, gpgGoal{}, rootGoal{}} // signGoal is first: the wishes of the others name no goal
 
 // Goal is something that a person can want: see the package comment for how to add one.
 type Goal interface {
@@ -77,6 +78,9 @@ type Plan struct {
 	AgreedAt   time.Time
 	// Roots and Days are the names of the cards.
 	Roots, Days []string
+	// Request is the program that holds the intermediate, and Service the name of its request, for "sign an intermediate".
+	Request guide.RequestID
+	Service string
 }
 
 // readWish finds the goal of a wish.

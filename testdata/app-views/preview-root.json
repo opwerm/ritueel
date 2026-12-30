@@ -47,7 +47,7 @@
         "needs": "You can also do this later."
       }
     ],
-    "ready": "root-a and the PIN of root-a, 6 to 8 characters; root-b and the PIN of root-b, 6 to 8 characters; Do not type the PIN that you use for websites.; your passphrase, and paper and a pen; two places for files, for example two USB sticks.",
+    "ready": "root-a and the PIN of root-a, 6 to 8 characters; root-b and the PIN of root-b, 6 to 8 characters; your passphrase, and paper and a pen; two places for files, for example two USB sticks. Do not type the PIN that you use for websites.",
     "who": "Every machine that must trust your root needs the root certificate.",
     "guide": {
       "page": "guide",

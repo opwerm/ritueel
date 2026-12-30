@@ -356,7 +356,7 @@ One second word of `cards` is not a word that only shows: **`ritueel cards check
 
 **The exit code** is 0, also when something is due: the codes 10 to 12 are for `status`, which a script reads. A folder of `--dir` that is not there, cannot be read or is no bundle is a failure (exit code 1), and so is a home folder that is not there. A folder of the list with such a fault is shown with that fault, and the others are shown too. The same holds for the default place, or a folder in it, that cannot be looked at when the list is missing or damaged: it is named as not shown, with its fault. When the program does not know the home folder, it asks for `--dir` (exit code 2).
 
-**What is not built.** Of the goals behind these words, only [`ritueel keys make gpg`](#ritueel-keys-make-gpg) and [`ritueel keys make root`](#ritueel-keys-make-root) are built. The others, such as `ritueel keys sign intermediate` and `ritueel cards lost`, say that they are not built and name what works today (exit code 2). No help names them.
+**What is not built.** Of the goals behind these words, only [`ritueel keys make gpg`](#ritueel-keys-make-gpg), [`ritueel keys make root`](#ritueel-keys-make-root) and [`ritueel keys sign intermediate`](#ritueel-keys-sign-intermediate) are built. The others, such as `ritueel keys renew` and `ritueel cards lost`, say that they are not built and name what works today (exit code 2). No help names them.
 
 ### `ritueel keys make gpg`
 
@@ -384,9 +384,20 @@ One second word of `cards` is not a word that only shows: **`ritueel cards check
 - **The end.** It saves the root certificate as one file in a folder that you choose, and asks where the two cards are.
 - **Tested with model cards only.** It has not run on a real card.
 
+### `ritueel keys sign intermediate`
+
+`ritueel keys sign intermediate` lets your certificate root sign the request of a service, so that the service can make its own certificates. The service is sluis, OpenBao or cert-manager. It is the third goal of [`ritueel app`](#ritueel-app), at a terminal. It asks one thing at a time, as [`keys make gpg`](#ritueel-keys-make-gpg) does, and the same holds for the typed yes, stop and go on, one at a time, what it takes and the exit codes.
+
+- **Test keys only, not yet with real root cards.** No flag changes that. Tested with model cards only.
+- **The root.** A certificate root on two root cards that your list of owners knows. One of the two cards and its PIN is enough. A root whose keys are in a cloud key service is not signed with here.
+- **The request.** It shows how to get the request file from the program, and you give its path. For a plain request, which carries no proof, you say what the certificate allows. You compare the fingerprint with the one that the service shows. A no signs nothing, and the same request can be tried again.
+- **The name of the service** is the name of the request file, in lower-case letters, digits and hyphens. A name with six digits or more in a row is not taken.
+- **Once for each key of a service.** A service that has a certificate already is not signed again here: that is not built yet.
+- **The end.** It saves the answer in a folder that you choose, and shows how to install it.
+
 ### `ritueel app`
 
-`ritueel app` opens ritueel in a window of its own and ends when the window closes ([record 0018](../decisions/0018-ritueel-is-used-wholly-in-its-app-or-on-the-command-line.md), rule 3). The window is the installed Chrome or Chromium, on Linux only. It leads two goals today: your own GPG key on cards, from an old GPG key that you exported into a file or without one, and a certificate root on two new cards.
+`ritueel app` opens ritueel in a window of its own and ends when the window closes ([record 0018](../decisions/0018-ritueel-is-used-wholly-in-its-app-or-on-the-command-line.md), rule 3). The window is the installed Chrome or Chromium, on Linux only. It leads three goals today: your own GPG key on cards, from an old GPG key that you exported into a file or without one, a certificate root on two new cards, and the signature of a service's intermediate with such a root ([`keys sign intermediate`](#ritueel-keys-sign-intermediate)).
 
 - **Test keys only, not yet with real root cards.** It takes root cards that a card file marks as test cards, and for a GPG key one whose name ends with `(TEST ONLY)`. No flag changes that. The first line on the terminal says so.
 - **Tested with model cards and a made-up window only.** It has not run on a real card.
@@ -402,6 +413,7 @@ One second word of `cards` is not a word that only shows: **`ritueel cards check
 - `app`: the app in a window of its own, for test keys ([above](#ritueel-app)) (exit codes 0, 1, 2 and 70).
 - `keys make gpg`: the GPG goal at a terminal, for test keys ([above](#ritueel-keys-make-gpg)) (exit codes 0, 1, 2, 5 and 70).
 - `keys make root`: the certificate root goal at a terminal, for test keys ([above](#ritueel-keys-make-root)) (exit codes 0, 1, 2, 5 and 70).
+- `keys sign intermediate`: the signature of an intermediate at a terminal, for test keys ([above](#ritueel-keys-sign-intermediate)) (exit codes 0, 1, 2, 5 and 70).
 - `ritueel` alone, `keys`, `cards` and `files`: the words that only show ([above](#the-words-that-only-show)), for a personal bundle and a company's bundle with a root on two root cards (exit codes 0, 1 and 2). For another bundle they say that ritueel does not judge its keys yet.
 - `cards check-pin`: checks the PIN of a root card after a wrong one, so that a right PIN gives the card its tries again (exit codes 0, 1, 2, 3, 4 and 70; [a mistyped PIN](/reference/cards/#a-mistyped-pin-of-a-root-card)). It writes nothing.
 - `version`: prints the version and the commit it was built from (exit code 0).

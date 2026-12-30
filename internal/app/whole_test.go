@@ -44,6 +44,11 @@ func holdViewAs(t *testing.T, name string, v any, swap ...string) {
 	text = regexp.MustCompile(`"until": \d+`).ReplaceAllString(text, `"until": 1798621215000`)
 	text = regexp.MustCompile(`"fingerprint": "[0-9A-F]{4}( [0-9A-F]{4}){9}"`).ReplaceAllString(text,
 		`"fingerprint": "28E1 BF74 F9C9 C480 E8BB 4D06 94C6 D305 52E0 A390"`)
+	// the key of a request is another one in each run too
+	text = regexp.MustCompile(`"fingerprint": "([0-9a-f]{4} ){15}[0-9a-f]{4}"`).ReplaceAllString(text,
+		`"fingerprint": "b291 dd9f d4ff 30d0 5a5e 7a3c 4b58 3890 343e d3ca 56d1 63af 314b 895e 053f 228e"`)
+	text = regexp.MustCompile(`"keyId": "([0-9a-f]{2}:){19}[0-9a-f]{2}"`).ReplaceAllString(text,
+		`"keyId": "bb:4a:40:cf:20:86:5f:a4:e7:bb:9b:fc:98:a6:b0:42:66:c4:99:8a"`)
 	path := filepath.Join(views, name+".json")
 	if writes {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {

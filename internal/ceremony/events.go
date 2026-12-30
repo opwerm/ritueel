@@ -13,9 +13,9 @@ import (
 // is known before a card is asked. An event holds codes and names of the bundle, and never a sentence, a serial number,
 // a fingerprint, a user ID, a path or a secret.
 //
-// The birth of main keys, the adoption of a root card and every change of a key tell events. The first apply, the
-// adoption of an old key, the set-up of a card, the load of an encryption key, the answer to a request for card secrets
-// and the ceremonies of a company tell none.
+// The birth of main keys, the adoption of a root card, every change of a key, the birth of a certificate root and the
+// signature of an intermediate tell events. The first apply, the adoption of an old key, the set-up of a card, the load of
+// an encryption key, the answer to a request for card secrets and the other ceremonies of a company tell none.
 
 // EventKind says what an [Event] tells.
 type EventKind string
@@ -83,6 +83,9 @@ const (
 	LineSignOwnCertificate LineCode = "sign-own-certificate"
 	// LineSignRootList is a root key that signs the list of the roots.
 	LineSignRootList LineCode = "sign-root-list"
+	// LineSignCertificate is a root key that signs the certificate of the service Subject, with everything that the same
+	// ceremony renews of the root.
+	LineSignCertificate LineCode = "sign-certificate"
 	// LineSignOwnNames is a new main key that signs its user IDs.
 	LineSignOwnNames LineCode = "sign-own-names"
 	// LineSignEndNotices is a new main key that signs its revocations, which are kept for later.
@@ -137,6 +140,10 @@ func (p *PlanOut) Lines() []Line {
 		return p.changeLines()
 	case p.BearsCompanyBirth():
 		return p.companyLines()
+	case p.SignsIntermediate():
+		// every signature of the plan is made by the one card
+		return []Line{{Code: LineSignCertificate, Card: p.Plan.Renewal.Card, Subject: p.Plan.Intermediate.Stem,
+			First: 1, Last: p.Plan.Touches, Touches: p.Plan.Touches}}
 	}
 	return nil
 }

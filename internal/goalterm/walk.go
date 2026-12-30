@@ -28,6 +28,8 @@ func (w *walker) walk(ctx context.Context) (Done, error) {
 			switch {
 			case v.Just != nil:
 				return w.end(v), nil
+			case (seen || halted) && !open && w.way == waySign:
+				return Done{}, ErrNotSigned
 			case (seen || halted) && !open:
 				return Done{}, ErrNoStart // nothing of the goal was kept
 			}
@@ -194,6 +196,9 @@ func plug(step app.Step, now app.Now) string {
 
 // form is a step that no card changes.
 func (w *walker) form(ctx context.Context, step app.Step, now app.Now) error {
+	if w.way == waySign {
+		return w.signForm(ctx, base(step).Kind, now)
+	}
 	switch base(step).Kind {
 	case app.StepOldKey:
 		return w.openKey(ctx, now)
@@ -342,9 +347,12 @@ func (w *walker) twoPlaces(ctx context.Context, now app.Now, press string, fixed
 
 // end is what is left and what does the same.
 func (w *walker) end(v app.View) Done {
-	if w.way == wayRoot {
+	switch w.way {
+	case waySign:
+		w.c.say("\nYour root signed the certificate of %s. These are TEST keys: never rely on them.", w.service)
+	case wayRoot:
 		w.c.say("\nYour certificate root is made. These are TEST keys: never rely on them.")
-	} else {
+	default:
 		w.c.say("\nYour GPG key is made. These are TEST keys: never rely on them and never publish them.")
 	}
 	for _, l := range v.Left {
