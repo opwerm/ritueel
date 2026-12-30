@@ -119,7 +119,7 @@ try {
   await see('Your root keys.');
   await press('Sign an intermediate', true);
   await see('This is what we will do.');
-  await has('This is built for a request of sluis, and proven with test keys only. Here you can click through it.', 'the plan says what is built');
+  await has('This is built, and proven with test keys only. Here you can click through it.', 'the plan says what is built');
   await has('You need root-a and its PIN. 2 touches.', 'the plan says what the root needs');
   await shot('01-plan');
   await type('#passphrase', PHRASE);
