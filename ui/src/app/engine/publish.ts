@@ -59,6 +59,38 @@ export interface GitHubEntry {
 export type NotAdded = 'form' | 'there' | 'silent' | 'other';
 export type Took = 'file' | 'key' | 'fingerprint' | 'login-key';
 
+/** Where a day-to-day key that was found belongs. */
+export type FoundIn = 'on-a-card' | 'place-unknown' | 'only-on-github' | 'ended';
+
+/** One day-to-day key in the older copies, and what the person said about it. */
+export interface FoundKey {
+  /** Its fingerprint. */
+  key: string;
+  /** For example "the keys of day-a" or "a key to sign". */
+  name: string;
+  which: FoundIn;
+  /** The servers, and GitHub, that show it. */
+  places: string[];
+  ends?: string;
+  /** Your own copy has it. */
+  own: boolean;
+  /** For a key that your copy does not have: whether you made it. Undefined while you did not say. */
+  made?: boolean;
+  /** "unused": you do not use it any more. "lost": it is lost or stolen. Undefined while you did not say. */
+  why?: 'unused' | 'lost';
+}
+
+/** "Look for older copies": who is asked, and after the person asked, what was found. */
+export interface Older {
+  /** The servers that are asked. They are named before they are asked. */
+  asks: string[];
+  found?: {
+    /** Servers that gave no answer: what they have is not known. */
+    silent: string[];
+    keys: FoundKey[];
+  };
+}
+
 /** Everything that the page of one public key shows. */
 export interface PublishFacts {
   id: string;
@@ -75,8 +107,8 @@ export interface PublishFacts {
   servers: PublishServer[];
   /** `login` is there when a day-to-day card has a login key. */
   github: { name: string; unused: boolean; gpg: GitHubEntry; login?: GitHubEntry };
-  /** The person had this key, or one that signed for it, before ritueel: copies can be on servers that ritueel never used. */
-  older: boolean;
+  /** There for a key that the person had before ritueel, or that such a key signed for: copies can be on servers that ritueel never used. */
+  older?: Older;
   /** The two places where ritueel saved files. */
   backups: string[];
   notAdded?: { name: string; why: NotAdded };
@@ -97,6 +129,12 @@ export type PublishAct =
   | { do: 'publish-add'; id: string; address: string }
   | { do: 'publish-off'; id: string; server: string }
   | { do: 'publish-take'; id: string; kind: Took }
+  /** ritueel asks for older copies, at the servers of `older.asks` and, when the person gave a name, on GitHub. */
+  | { do: 'publish-older'; id: string }
+  /** Whether the person made a key that their own copy lacks. */
+  | { do: 'publish-made'; id: string; key: string; made: boolean }
+  /** What the person says about one key that is still valid. An empty `why` takes it back. */
+  | { do: 'publish-say'; id: string; key: string; why: '' | 'unused' | 'lost' }
   /** The name of the person on GitHub. An empty name forgets it. */
   | { do: 'publish-github'; id: string; name: string }
   | { do: 'publish-github-use'; id: string; used: boolean }

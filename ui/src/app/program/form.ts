@@ -191,6 +191,9 @@ export const act: Check<App.Act> = kinds<App.Act, 'do'>('do', {
   'publish-add': { id: text, address: text },
   'publish-off': { id: text, server: text },
   'publish-take': { id: text, kind: took },
+  'publish-older': { id: text },
+  'publish-made': { id: text, key: text, made: flag },
+  'publish-say': { id: text, key: text, why: word<Extract<Publish.PublishAct, { do: 'publish-say' }>['why']>({ '': 1, unused: 1, lost: 1 }) },
   'publish-github': { id: text, name: text },
   'publish-github-use': { id: text, used: flag },
   'publish-next': {},
@@ -588,7 +591,28 @@ const facts = members<Publish.PublishFacts>({
     members<Publish.PublishServer>({ name: text, which: has, lines: texts, ticked: maybe(flag), mails: maybe(flag), read: maybe(flag), says: maybe(text) }),
   ),
   github: members<Publish.PublishFacts['github']>({ name: text, unused: flag, gpg: entry, login: maybe(entry) }),
-  older: flag,
+  older: maybe(
+    members<Publish.Older>({
+      asks: texts,
+      found: maybe(
+        members<NonNullable<Publish.Older['found']>>({
+          silent: texts,
+          keys: list(
+            members<Publish.FoundKey>({
+              key: text,
+              name: text,
+              which: word<Publish.FoundIn>({ 'on-a-card': 1, 'place-unknown': 1, 'only-on-github': 1, ended: 1 }),
+              places: texts,
+              ends: maybe(text),
+              own: flag,
+              made: maybe(flag),
+              why: maybe(word<NonNullable<Publish.FoundKey['why']>>({ unused: 1, lost: 1 })),
+            }),
+          ),
+        }),
+      ),
+    }),
+  ),
   backups: texts,
   notAdded: maybe(members<NonNullable<Publish.PublishFacts['notAdded']>>({ name: text, why: word<Publish.NotAdded>({ form: 1, there: 1, silent: 1, other: 1 }) })),
   took: maybe(members<{ kind: Publish.Took }>({ kind: took })),
