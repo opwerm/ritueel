@@ -44,6 +44,8 @@ type thing struct {
 const (
 	nextStatus = "status"
 	nextPlan   = "apply --plan-only"
+	// nextMakeGPG goes on with the goal of one's own GPG key.
+	nextMakeGPG = "keys make gpg"
 )
 
 // whatIsLeft are the things of one bundle, the most urgent first.
@@ -168,6 +170,9 @@ func (b *bundleLook) information(ends bool) []thing {
 		switch i.Code {
 		case status.InfoNoAdoption:
 			t.words, t.next = "This folder holds no key yet.", nextPlan+" --import FILE"
+			if b.res.NoEarlierKey { // there is nothing to import: the keys are born on the root cards
+				t.next = nextPlan
+			}
 		case status.InfoCompanyRootNotMade:
 			t.words = "Your certificate root is not made yet."
 		case status.InfoCompanyCardSecrets:
@@ -246,6 +251,21 @@ func (b *bundleLook) dueCards() []thing {
 	return out
 }
 
+// bornStart is the bundle of the owner's unfinished GPG goal while its person, who had no key before, has none yet; nil when there
+// is none. apply cannot go on from there by itself, as the goal writes the wanted files step by step. So the goal is what leads on.
+func (o *ownerLook) bornStart() *bundleLook {
+	if o.plan == nil || o.plan.Answers.Goal != guide.GoalMakeGPG {
+		return nil
+	}
+	for i := range o.bundles {
+		b := &o.bundles[i]
+		if folderName(b.path) == o.plan.Bundle && b.state == folderRead && b.res != nil && b.res.NoEarlierKey && len(b.res.MainKeys) == 0 {
+			return b
+		}
+	}
+	return nil
+}
+
 // planThing says where a plan stopped. What is done comes from the bundle (record 0028, rule 3), so it is said only for the
 // goals that give new keys to cards.
 func (o *ownerLook) planThing() (t thing, done []string, b *bundleLook) {
@@ -256,6 +276,9 @@ func (o *ownerLook) planThing() (t thing, done []string, b *bundleLook) {
 	}
 	goal, _ := guide.GoalOf(o.plan.Answers.Goal)
 	t.words = "Your plan is not finished: " + goal.Title + "."
+	if b != nil && b == o.bornStart() {
+		t.next = nextMakeGPG
+	}
 	names := o.plan.Cards()
 	if !slices.Contains([]guide.GoalID{guide.GoalMakeGPG, guide.GoalMakeRoot, guide.GoalAddCard, guide.GoalPractise}, goal.ID) || len(names) == 0 || b == nil || b.state != folderRead {
 		return t, nil, b
@@ -336,7 +359,7 @@ func day(t time.Time) string { return t.UTC().Format("2 Jan 2006") }
 
 // commandAt is a whole command for a folder, as a person can paste it into a shell.
 func commandAt(path, rest string) string {
-	if path == "." {
+	if path == "." || rest == nextMakeGPG { // a goal finds its folder in the list, and takes no --dir
 		return programName + " " + rest
 	}
 	return programName + " --dir " + shellWord(path) + " " + rest

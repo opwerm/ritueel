@@ -297,7 +297,9 @@ func statusText(r *status.Result) string {
 	}
 	writeDue(&b, r)
 	renews := slices.ContainsFunc(r.Info, func(i status.Info) bool { return i.Code == status.InfoRenewalDue })
-	if len(r.Findings) == 0 && dueNothing(r.Due) && !renews && !slices.ContainsFunc(r.Cards, func(c status.CardKey) bool { return c.Waits }) &&
+	// a bundle that waits for its first keys has nothing to compare: its information line says what comes
+	bornToCome := r.NoEarlierKey && slices.ContainsFunc(r.Info, func(i status.Info) bool { return i.Code == status.InfoNoAdoption })
+	if !bornToCome && len(r.Findings) == 0 && dueNothing(r.Due) && !renews && !slices.ContainsFunc(r.Cards, func(c status.CardKey) bool { return c.Waits }) &&
 		!slices.ContainsFunc(r.Lost, func(l status.Lost) bool { return l.HoldsKey || len(l.Delegations) > 0 }) && (r.Company == nil || r.Company.State.Made) {
 		b.WriteString(nothingDueLine + "\n")
 	}
@@ -335,7 +337,7 @@ func statusText(r *status.Result) string {
 func noEarlierKeyWords(name string) string {
 	switch name {
 	case status.InfoNoAdoption:
-		return "this personal bundle holds no main key yet: its first two are made on the two root cards"
+		return "this personal bundle holds no main key yet: its first two are made on the two root cards, and ritueel without a command says how to go on"
 	case status.NameKeyUnverified:
 		return "the files of the main keys could not be read, or do not agree with the record that lists them, so nothing of the keys is shown"
 	case status.NameClockBefore:
