@@ -130,6 +130,7 @@ func (b *Base) base() *Base { return b }
 
 // The kinds of steps that have no members of their own.
 const (
+	StepWho        = "who"
 	StepOldKey     = "old-key"
 	StepPassphrase = "passphrase"
 	StepEndPlaces  = "end-places"
@@ -248,6 +249,8 @@ type OldKeyView struct {
 	File   string   `json:"file,omitempty"`
 	NoFile bool     `json:"noFile,omitempty"`
 	Opened *KeyName `json:"opened,omitempty"`
+	// None is true when the person can say that they have no key yet.
+	None bool `json:"none,omitempty"`
 }
 
 // KeyName is what a person knows a GPG key by.

@@ -197,8 +197,8 @@ export interface Now {
    * program was closed there.
    */
   stop?: { why: 'late' | 'stopped' } | { why: 'unplugged'; card: string };
-  /** The old key: where it is taken from, what GPG has, the file, and the key that was opened. */
-  oldKey?: { from: 'gpg' | 'file'; inGpg: OldKey; file?: string; noFile?: boolean; opened?: OldKey };
+  /** The old key: where it is taken from, what GPG has, the file, and the key that was opened. `none`: the person can say that they have no key yet. */
+  oldKey?: { from: 'gpg' | 'file'; inGpg: OldKey; file?: string; noFile?: boolean; opened?: OldKey; none?: boolean };
   /** The two places where ritueel saves files. */
   places?: string[];
   /** What the pages of a certificate root show. */

@@ -248,6 +248,9 @@ func (s *Sitting) Preview(_ context.Context, want window.Message) (any, error) {
 // testOnly says what this version takes.
 const testOnly = "This version makes test keys on test cards only. The name of your old key must end with (TEST ONLY)."
 
+// testOnlyName is testOnly for a person who has no old key.
+const testOnlyName = "This version makes test keys on test cards only. Your name must end with (TEST ONLY)."
+
 // Act implements [window.Program].
 func (s *Sitting) Act(_ context.Context, m window.Message) error {
 	a, err := readAct(m)

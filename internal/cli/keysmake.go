@@ -73,7 +73,7 @@ func runMakeGPG(ctx context.Context, c *Call) (*Result, error) {
 		return nil, UsageError{Msg: "keys make gpg asks you one thing at a time, and standard input is not a terminal: a script uses apply"}
 	}
 	done, err := goalterm.MakeGPG(ctx, goalterm.Setup{
-		Computer: c.Env.Goals, Home: c.Env.Home, Now: c.Env.Now, Env: ceremony.Env{Now: c.Env.Now, Self: c.Env.Self}, Change: changeInputs(c),
+		Computer: c.Env.Goals, Home: c.Env.Home, Settings: c.Env.ConfigDir, Now: c.Env.Now, Env: ceremony.Env{Now: c.Env.Now, Self: c.Env.Self}, Change: changeInputs(c),
 		Terminal: terminal, In: c.Env.Stdin, Person: c.Env.Stderr, Out: c.Env.Stdout, Place: place,
 	})
 	var notBuilt *goalterm.NotBuilt

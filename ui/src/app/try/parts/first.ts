@@ -277,6 +277,7 @@ export function goal(world: World, want: Want): MadeGoal {
     place: want.place,
     parts: ['Prepare', soft ? 'Main key' : 'Root cards', days.length > 1 ? 'Day-to-day cards' : 'Day-to-day card', ...(want.cloudSign ? ['Signing key'] : []), 'Publish', 'Put away'],
     steps: askPlaces(withYes(want.cloudSign ? withCloudSign(named, soft ?? roots[0] ?? '', sign) : named)),
+    ...(want.old && want.place === 'cards' ? { without: () => goal(world, { ...want, old: false }) } : {}),
     at: 0,
     open: true,
     now: { phase: 'form' },
@@ -297,7 +298,8 @@ export function goal(world: World, want: Want): MadeGoal {
 const FIRST_WANT: Want = { way: 'gpg', place: 'cards', days: 1, old: true, cloudSign: false };
 const TWO_CARDS: Want = { ...FIRST_WANT, days: 2 };
 
-const oldKeyForm = (from: 'gpg' | 'file', file?: string) => ({ phase: 'form', oldKey: { from, inGpg: OLD_KEY, file }, ask: { kind: 'old-key' } }) as const;
+const oldKeyForm = (world: World, from: 'gpg' | 'file', file?: string) =>
+  ({ phase: 'form', oldKey: { from, inGpg: OLD_KEY, file, none: !!world.goal?.without }, ask: { kind: 'old-key' } }) as const;
 
 const placesForm = ({ world }: Machine): Now => ({ phase: 'form', places: [...world.places] });
 /** A made-up folder for the first or the second copy. The two are never the same. */
@@ -345,7 +347,7 @@ export function haveKeys(world: World, placed: boolean): void {
 export const first: TryPart = {
   makes: { gpg: { preview, goal } },
   enter: {
-    'old-key': () => oldKeyForm('gpg'),
+    'old-key': ({ world }) => oldKeyForm(world, 'gpg'),
     passphrase: () => ({ phase: 'form', ask: { kind: 'new-passphrase', shortest: PASSPHRASE_SHORTEST } }),
     yes: ({ world }) => ({ phase: 'form', ask: { kind: 'yes', name: world.goal?.yesName?.(world) ?? world.person?.name ?? OLD_KEY.name } }),
     'end-places': placesForm,
@@ -353,14 +355,18 @@ export const first: TryPart = {
   },
   acts: {
     'old-key-from': (m, { from }) => {
-      if (m.current()?.step.kind === 'old-key') m.show(oldKeyForm(from, m.world.goal?.now.oldKey?.file));
+      if (m.current()?.step.kind === 'old-key') m.show(oldKeyForm(m.world, from, m.world.goal?.now.oldKey?.file));
+    },
+    'old-key-none': (m) => {
+      const without = m.current()?.step.kind === 'old-key' ? m.world.goal?.without : undefined;
+      if (without) m.start(without());
     },
     // No file is opened: the person chooses a made-up name.
     'old-key-file': (m) => {
-      if (m.world.goal?.now.oldKey?.from === 'file') m.choose({ kind: 'old-key', then: (now, { name }) => now.show(oldKeyForm('file', name)) });
+      if (m.world.goal?.now.oldKey?.from === 'file') m.choose({ kind: 'old-key', then: (now, { name }) => now.show(oldKeyForm(now.world, 'file', name)) });
     },
     'old-key-other': (m) => {
-      if (m.world.goal?.now.oldKey?.opened) m.show(oldKeyForm('file'));
+      if (m.world.goal?.now.oldKey?.opened) m.show(oldKeyForm(m.world, 'file'));
     },
     who: (m, { name, address }) => {
       if (m.current()?.step.kind !== 'who') return;

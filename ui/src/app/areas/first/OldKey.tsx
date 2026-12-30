@@ -99,6 +99,11 @@ export function OldKey({ goal, now }: StepProps<'old-key'>) {
         )}
       </Radios>
       {now.ask && <Question ask={now.ask} go="Open the old key" />}
+      {old.none && (
+        <Actions>
+          <Button onClick={() => void engine.act({ do: 'old-key-none' })}>I have no GPG key yet</Button>
+        </Actions>
+      )}
     </>
   );
 }

@@ -93,7 +93,6 @@ func TestMakeGPGNotStarted(t *testing.T) {
 		code     ExitCode
 		want     string
 	}{
-		"no old key":      {at: "Type yes or no.", line: "no", code: ExitUsage, want: "not built for a first key without an old one"},
 		"no answer":       {at: "Type yes or no.", line: "perhaps", code: ExitNotConfirmed, want: "nothing was started"},
 		"no count":        {at: "Type a number from 1 to 9", line: "many", code: ExitNotConfirmed, want: "nothing was started"},
 		"stop at start":   {at: "Press Enter to start", line: "stop", code: ExitNotConfirmed, want: "nothing was started"},

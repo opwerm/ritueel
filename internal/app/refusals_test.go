@@ -37,6 +37,7 @@ func TestAnActThatDoesNotBelongHereIsRefused(t *testing.T) {
 		`{"do":"publish-open"}`:        window.ErrNotNow,
 		`{"do":"change-place","at":0}`: window.ErrNotNow,
 		`{"do":"old-key-file"}`:        window.ErrNotNow,
+		`{"do":"old-key-none"}`:        window.ErrNotNow,
 		`{"do":"open-folder"}`:         window.ErrNotNow,
 		`{"do":"sign-choose"}`:         window.ErrNotNow,
 		`{"do":"link","to":{"page":"guide","slug":"main-keys-on-cards"}}`:                                   window.ErrNotNow,
@@ -44,7 +45,7 @@ func TestAnActThatDoesNotBelongHereIsRefused(t *testing.T) {
 		`{"do":"card-placed","card":"root-a"}`:                                                              window.ErrNotNow,
 		`{"do":"start","want":{"way":"gpg","place":"cards","days":0,"old":true,"cloudSign":false}}`:         window.ErrMessage,
 		`{"do":"start","want":{"way":"gpg","place":"cards","days":4,"old":true,"cloudSign":false}}`:         window.ErrMessage,
-		`{"do":"start","want":{"way":"gpg","place":"cards","days":1,"old":false,"cloudSign":false}}`:        window.ErrNotNow, // it is not built yet
+		`{"do":"who","name":"Quokka Tester (TEST ONLY)","address":"quokka@example.org"}`:                    window.ErrNotNow,
 		`{"do":"start","want":{"way":"certificate","place":"cards","days":1,"old":true,"cloudSign":false}}`: window.ErrNotNow,
 	} {
 		if err := r.do(text); !errors.Is(err, want) {
@@ -56,7 +57,7 @@ func TestAnActThatDoesNotBelongHereIsRefused(t *testing.T) {
 	}
 }
 
-func TestAKeyWithoutAnOldOneHasAPreviewAndNoStart(t *testing.T) {
+func TestAKeyWithoutAnOldOneHasItsOwnPreview(t *testing.T) {
 	r := newRig(t)
 	s := r.start()
 	m, err := window.NewMessage(`{"way":"gpg","place":"cards","days":2,"old":false,"cloudSign":false}`)
@@ -67,7 +68,7 @@ func TestAKeyWithoutAnOldOneHasAPreviewAndNoStart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plan := p.(Preview).Plan; plan.CanStart || plan.Why == "" || len(plan.Rows) != 4 {
+	if plan := p.(Preview).Plan; !plan.CanStart || plan.Why != "" || len(plan.Rows) != 4 {
 		t.Errorf("the plan: %+v", plan)
 	}
 	holdView(t, "preview-gpg-cards-first", p)

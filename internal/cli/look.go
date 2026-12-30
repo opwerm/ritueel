@@ -155,11 +155,10 @@ func folderName(dir string) string {
 // lookAtList reads the list and each folder in it. When there is no list that can be used, it looks at the folders in the
 // default place, and says so. It writes no new list: these words change nothing.
 func (l *looked) lookAtList(ctx context.Context, home, settings string) error {
-	store, err := owners.New(home)
+	store, err := owners.Open(home, settings)
 	if err != nil {
 		return err
 	}
-	store.In(settings)
 	at := &listLook{path: store.ListPath(), place: store.DataPath(), state: listRead}
 	l.list = at
 	at.list, err = store.Read()

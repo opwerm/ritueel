@@ -65,8 +65,9 @@ type Computer struct {
 // Setup is what the command line hands over.
 type Setup struct {
 	Computer *Computer
-	// Home is the home folder of the person.
-	Home string
+	// Home is the home folder of the person, and Settings the folder of the list of owners, as [owners.SettingsDir]
+	// gives it.
+	Home, Settings string
 	// Env is the program for the records of the ceremonies, and Change judges the keys that day-to-day cards make.
 	Env    ceremony.Env
 	Change ceremony.ChangeInputs
@@ -94,7 +95,7 @@ func Run(ctx context.Context, s Setup) error {
 	if s.Home == "" {
 		return errNoHome
 	}
-	store, err := owners.New(s.Home)
+	store, err := owners.Open(s.Home, s.Settings)
 	if err != nil {
 		return errNoHome
 	}

@@ -77,6 +77,8 @@ export interface MadeGoal {
   now: Now;
   /** The name that the yes to this plan asks for. Without it, the name of the person. */
   yesName?: (world: World) => string;
+  /** The same goal for a person who has no old key, where the step that opens it offers that. */
+  without?: () => MadeGoal;
   /** What the world is like after the last step. */
   finish: (world: World) => void;
 }

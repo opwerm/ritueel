@@ -113,18 +113,35 @@ func starterOf(p person, now time.Time) bundle.StarterOptions {
 
 // startBundle makes the bundle of a person whose old key has the fingerprint, or writes its files again while nothing was done in it.
 func startBundle(dir string, p person, fingerprint string, now time.Time) error {
-	starter, err := bundle.Starter(starterOf(p, now))
+	root := "version: 1\nkind: openpgp\n" + testLine(p) + "encryption: false\nkeys:\n" +
+		"  - {label: A, role: adopted, fingerprint: " + quoted(fingerprint) + ", valid_until: " + quoted(now.AddDate(keyYears, 0, 0).Format(time.DateOnly)) + "}\n"
+	return writeStart(dir, starterOf(p, now), root, settingsOf(p, "[openpgp-card, software, piv]"))
+}
+
+func testLine(p person) string {
+	if p.test {
+		return "test: true\n"
+	}
+	return ""
+}
+
+// settingsOf is the text of ritueel.yaml of a person, with the stores that the keys are in.
+func settingsOf(p person, stores string) string {
+	return "version: 1\nkind: personal\nperson:\n  name: " + quoted(p.name) + "\n  address: " + quoted(p.address) + "\n" +
+		"policy:\n  stores: " + stores + "\n  min_firmware: 5.7.4\n  pin_policy: [once, always]\n" +
+		"  require_name_constraints: true\n  validity_months: 13\n"
+}
+
+// writeStart makes the bundle from its starter and writes the root file and the settings over those of the starter.
+func writeStart(dir string, opt bundle.StarterOptions, root, settings string) error {
+	starter, err := bundle.Starter(opt)
 	if err != nil {
 		return err
 	}
 	if !exists(dir) {
-		if _, err := bundle.Create(dir, starterOf(p, now)); err != nil {
+		if _, err := bundle.Create(dir, opt); err != nil {
 			return err
 		}
-	}
-	test := ""
-	if p.test {
-		test = "test: true\n"
 	}
 	return change(dir, func(w *fsx.Writer) error {
 		for _, f := range starter { // what a program that ended in the middle of Create did not write; ritueel.yaml comes last, below
@@ -135,13 +152,10 @@ func startBundle(dir string, p person, fingerprint string, now time.Time) error 
 				return err
 			}
 		}
-		if err := put(w, dir, openpgpRootPath, "version: 1\nkind: openpgp\n"+test+"encryption: false\nkeys:\n"+
-			"  - {label: A, role: adopted, fingerprint: "+quoted(fingerprint)+", valid_until: "+quoted(now.AddDate(keyYears, 0, 0).Format(time.DateOnly))+"}\n"); err != nil {
+		if err := put(w, dir, openpgpRootPath, root); err != nil {
 			return err
 		}
-		return put(w, dir, wanted.SettingsPath, "version: 1\nkind: personal\nperson:\n  name: "+quoted(p.name)+"\n  address: "+quoted(p.address)+"\n"+
-			"policy:\n  stores: [openpgp-card, software, piv]\n  min_firmware: 5.7.4\n  pin_policy: [once, always]\n"+
-			"  require_name_constraints: true\n  validity_months: 13\n")
+		return put(w, dir, wanted.SettingsPath, settings)
 	})
 }
 
@@ -166,6 +180,10 @@ func wantRootCard(dir, name string, serial openpgpapp.Serial, n int, p person, n
 		return editRoot(w, dir, func(text string) (string, error) {
 			if strings.Contains(text, "{label: "+rootLabels[n]+",") {
 				return text, nil
+			}
+			entry := entry
+			if n == 0 && !listsAdopted(text) { // a first key replaces none, and has no days beside an old one
+				entry = "  - {label: " + rootLabels[n] + ", role: published, card: " + name + ", replaces: none, user_ids: [" + quoted(p.address) + "]}\n"
 			}
 			return strings.TrimRight(text, "\n") + "\n" + entry, nil
 		})

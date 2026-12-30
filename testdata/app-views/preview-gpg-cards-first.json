@@ -73,7 +73,6 @@
       "slug": "main-keys-on-cards",
       "place": "cards"
     },
-    "canStart": false,
-    "why": "ritueel cannot make a first GPG key without an old one in this window yet."
+    "canStart": true
   }
 }

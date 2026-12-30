@@ -83,6 +83,8 @@ type Facts struct {
 	Open string
 	// Adopted is true when the old key is in the bundle. Test is true for a bundle of test keys.
 	Adopted, Test bool
+	// NoEarlier is true for the bundle of a person who had no key before: its root file lists no old one.
+	NoEarlier bool
 	// Name and Address are the person, as ritueel.yaml has them.
 	Name, Address string
 	// Until is the end of the published key, or of the adopted one while there is no other.
@@ -147,6 +149,7 @@ func readFacts(ctx context.Context, book Book, dir string) (*Facts, error) {
 	if p := settings.Person; p != nil {
 		f.Name, f.Address = p.Name, p.Address
 		f.Test = openpgp.HasTestMark(p.Name + " <" + p.Address + ">")
+		f.NoEarlier = hasNoEarlierKey(fsys)
 	}
 	if err := f.cards(fsys); err != nil {
 		return nil, err
@@ -165,16 +168,16 @@ func readFacts(ctx context.Context, book Book, dir string) (*Facts, error) {
 	if err != nil {
 		return nil, err
 	}
-	if done.Adoptions == 0 {
+	f.sealed(done) // a root card can be ready before there is a key
+	if done.Adoptions == 0 && done.FirstBirths == 0 {
 		return f, nil
 	}
-	f.Adopted = true
+	f.Adopted = done.Adoptions > 0
 	st, err := personalstate.ReadFromFacts(fsys, insp, done)
 	if err != nil {
 		return nil, err
 	}
 	f.keys(st)
-	f.sealed(st.Facts)
 	return f, nil
 }
 

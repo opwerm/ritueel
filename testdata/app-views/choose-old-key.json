@@ -166,7 +166,8 @@
           "fingerprint": "",
           "made": ""
         },
-        "noFile": true
+        "noFile": true,
+        "none": true
       }
     }
   },

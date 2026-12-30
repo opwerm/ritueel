@@ -561,8 +561,25 @@ func TestMakeGPGFromStartToEnd(t *testing.T) {
 	}
 	mgNoSecret(t, r, term)
 
-	// The commands of "Same as", on a second computer with new cards that have the same PINs, in a bundle in which nothing
-	// was done yet (record 0022, rule 8).
+	// The first command takes the old key in, and then the file of the main keys lists that key alone, as the line about
+	// the commands says.
+	mgSameAs(t, m, r, func(full string) string {
+		var first []string
+		for line := range strings.SplitSeq(full, "\n") {
+			if !strings.Contains(line, "role: published") && !strings.Contains(line, "role: standby") {
+				first = append(first, strings.Replace(line, "encryption_generation: 1", "", 1))
+			}
+		}
+		return strings.Replace(strings.Join(first, "\n"), "encryption: true", "encryption: false", 1)
+	})
+}
+
+// mgSameAs runs the commands of "Same as" on a second computer with new cards that have the same PINs, in a bundle in
+// which nothing was done yet (record 0022, rule 8), and compares the plans and the records with those of the goal. r is
+// the run of the goal on m. first makes, from the file of the main keys as the goal left it, the one for the first
+// command.
+func mgSameAs(t *testing.T, m *mgComputer, r result, first func(full string) string) {
+	t.Helper()
 	same := mgSameLines(r.stdout)
 	bundle := m.bundle()
 	before := mgHistory(t, bundle)
@@ -580,25 +597,17 @@ func TestMakeGPGFromStartToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	m2 := mgNewWithPINs(t, oldKey)
+	p := &mgPerson{t: t, m: m2}
 	bundle2 := strings.Replace(bundle, m.dir, m2.dir, 1)
 	for _, rel := range []string{"ritueel.yaml", "want"} {
 		mgCopy(t, filepath.Join(bundle, rel), filepath.Join(bundle2, rel))
 	}
-	p := &mgPerson{t: t, m: m2}
-	// The first command takes the old key in, and then the file of the main keys lists that key alone, as the line about
-	// the commands says.
 	rootFile := filepath.Join(bundle2, "want", "roots", "openpgp.yaml")
 	full, err := os.ReadFile(rootFile)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var first []string
-	for line := range strings.SplitSeq(string(full), "\n") {
-		if !strings.Contains(line, "role: published") && !strings.Contains(line, "role: standby") {
-			first = append(first, strings.Replace(line, "encryption_generation: 1", "", 1))
-		}
-	}
-	if err := os.WriteFile(rootFile, []byte(strings.Replace(strings.Join(first, "\n"), "encryption: true", "encryption: false", 1)), 0o600); err != nil {
+	if err := os.WriteFile(rootFile, []byte(first(string(full))), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	for i, line := range same {

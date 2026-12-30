@@ -173,6 +173,7 @@ export const act: Check<App.Act> = kinds<App.Act, 'do'>('do', {
   'old-key-from': { from: word<'gpg' | 'file'>({ gpg: 1, file: 1 }) },
   'old-key-file': {},
   'old-key-other': {},
+  'old-key-none': {},
   who: { name: text, address: text },
   'change-place': { at: count },
   'places-chosen': {},
@@ -429,7 +430,7 @@ const now = members<App.Now>({
     ),
   ),
   oldKey: maybe(
-    members<NonNullable<App.Now['oldKey']>>({ from: word<'gpg' | 'file'>({ gpg: 1, file: 1 }), inGpg: oldKey, file: maybe(text), noFile: maybe(flag), opened: maybe(oldKey) }),
+    members<NonNullable<App.Now['oldKey']>>({ from: word<'gpg' | 'file'>({ gpg: 1, file: 1 }), inGpg: oldKey, file: maybe(text), noFile: maybe(flag), opened: maybe(oldKey), none: maybe(flag) }),
   ),
   places: maybe(texts),
   root: maybe(

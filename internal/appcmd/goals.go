@@ -19,11 +19,11 @@ func (c *Computer) Goals() *goalterm.Computer {
 		Readers: c.Readers,
 		Places:  finder{Disks: c.Disks},
 		Fault:   faultLine,
-		Keeper: func(home string, now func() time.Time, fault func(error)) (app.Keeper, func(), error) {
+		Keeper: func(home, settings string, now func() time.Time, fault func(error)) (app.Keeper, func(), error) {
 			if home == "" {
 				return nil, nil, errors.New("the home folder is not known, so ritueel cannot keep your list of keys")
 			}
-			store, err := owners.New(home)
+			store, err := owners.Open(home, settings)
 			if err != nil {
 				return nil, nil, errors.New("the home folder is not known, so ritueel cannot keep your list of keys")
 			}

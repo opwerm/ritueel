@@ -34,7 +34,7 @@ type Computer struct {
 	Places app.Places
 	// Keeper gives the list of owners, the names of the cards and the unfinished plan of the home folder, and holds them
 	// for this run until release is called. fault hears what could not be read and does not stop the goal.
-	Keeper func(home string, now func() time.Time, fault func(error)) (keeper app.Keeper, release func(), err error)
+	Keeper func(home, settings string, now func() time.Time, fault func(error)) (keeper app.Keeper, release func(), err error)
 	// Fault says in one line that something went wrong, without a path or a serial number. nil says nothing.
 	Fault func(error) string
 }
@@ -42,7 +42,8 @@ type Computer struct {
 // Setup is what the command line hands over.
 type Setup struct {
 	Computer *Computer
-	Home     string
+	// Home is the home folder of the person, and Settings the folder of the list of owners.
+	Home, Settings string
 	// Env is the program for the records of the ceremonies, and Change judges the keys that day-to-day cards make.
 	Env    ceremony.Env
 	Change ceremony.ChangeInputs
@@ -75,7 +76,7 @@ type NotBuilt struct{ Msg string }
 
 func (e *NotBuilt) Error() string { return e.Msg }
 
-const testOnly = "This version makes test keys on test cards only. The name of your old key must end with (TEST ONLY)."
+const testOnly = "This version makes test keys on test cards only. The name on your key must end with (TEST ONLY)."
 
 // MakeGPG leads a person to their own GPG key.
 func MakeGPG(ctx context.Context, s Setup) (Done, error) {
@@ -90,7 +91,7 @@ func MakeGPG(ctx context.Context, s Setup) (Done, error) {
 			c.say("ritueel: %s", s.Computer.Fault(err))
 		}
 	}
-	keeper, release, err := s.Computer.Keeper(s.Home, s.Now, fault)
+	keeper, release, err := s.Computer.Keeper(s.Home, s.Settings, s.Now, fault)
 	if err != nil {
 		return Done{}, err
 	}
@@ -179,18 +180,17 @@ func (w *walker) start(ctx context.Context, place guide.Place) error {
 		return &NotBuilt{Msg: "ritueel keys make gpg is built with the main key on two cards only: --place cards"}
 	}
 	w.c.say("\n%s Type yes or no.", ask[guide.AskOldKey].Text)
-	switch line, err := w.c.line(); {
-	case err != nil || (line != "yes" && line != "no"):
+	old, err := w.c.line()
+	if err != nil || (old != "yes" && old != "no") {
 		return ErrNoStart
-	case line == "no":
-		return &NotBuilt{Msg: "ritueel keys make gpg is not built for a first key without an old one; nothing was written"}
 	}
 	w.c.say("\n%s", ask[guide.AskDailyCards].Text)
 	days, err := w.number(ask[guide.AskDailyCards].Max)
 	if err != nil {
 		return err
 	}
-	wish, err := window.NewMessage(`{"way":"gpg","place":"cards","days":` + strconv.Itoa(days) + `,"old":true,"cloudSign":false}`)
+	want := `{"way":"gpg","place":"cards","days":` + strconv.Itoa(days) + `,"old":` + strconv.FormatBool(old == "yes") + `,"cloudSign":false}`
+	wish, err := window.NewMessage(want)
 	if err != nil {
 		return err
 	}
@@ -207,7 +207,7 @@ func (w *walker) start(ctx context.Context, place guide.Place) error {
 	if line, err := w.c.line(); err != nil || line != "" {
 		return ErrNoStart
 	}
-	return w.act(ctx, `{"do":"start","want":{"way":"gpg","place":"cards","days":`+strconv.Itoa(days)+`,"old":true,"cloudSign":false}}`)
+	return w.act(ctx, `{"do":"start","want":`+want+`}`)
 }
 
 // plan shows the result and the plan.
@@ -271,7 +271,7 @@ type walker struct {
 	mu   sync.Mutex
 	done []app.Ran
 
-	// shown is the last line about cards, and step the last step that was named.
-	shown string
-	step  int
+	// shown is the last line about cards, and step and title the last step that was named.
+	shown, title string
+	step         int
 }
