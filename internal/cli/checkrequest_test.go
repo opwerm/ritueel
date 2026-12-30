@@ -400,9 +400,9 @@ func TestWhatStopsTheCommandIsExitOneWithTheTextOfTheFault(t *testing.T) {
 	}
 }
 
-// A store whose verifier no command registers, a cloud key: the request is not accepted and not refused, and
-// the text says which store is not judged.
-func TestARequestOfAStoreWithNoVerifierIsExitOneAndNamesTheStore(t *testing.T) {
+// A cloud key that cannot be read, here because the run has no credentials: the request is not accepted and not
+// refused, and the text says what to do.
+func TestACloudKeyThatCannotBeReadIsExitOneAndSaysWhatToDo(t *testing.T) {
 	m := crqManifestOf(t)
 	now := m.clock(t)
 	for _, id := range []string{"x509-kms-valid"} {
@@ -414,7 +414,7 @@ func TestARequestOfAStoreWithNoVerifierIsExitOneAndNamesTheStore(t *testing.T) {
 				if r.code != ExitFailure {
 					t.Fatalf("%v: exit code %d\n%s%s", d, int(r.code), r.stdout, r.stderr)
 				}
-				for _, w := range []string{"request " + c.stem(t) + " is not accepted and not refused", "no evidence verifier", "the store aws-kms", "check 7"} {
+				for _, w := range []string{"request " + c.stem(t) + " is not accepted and not refused", "the evidence is undecided", "sign in to AWS", "check 7"} {
 					if !strings.Contains(r.stderr, w) {
 						t.Errorf("%v: standard error %q does not hold %q", d, r.stderr, w)
 					}

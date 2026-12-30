@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"time"
 
 	"ritueel.id/ritueel/internal/fsx"
@@ -150,6 +151,20 @@ func (b *Bundle) Checker(name string, now func() time.Time, evidence map[handoff
 		return nil, nil, err
 	}
 	return c, d, nil
+}
+
+// KMSReadRoles returns the read roles of the delegation name, for the verifier of a cloud key, which the caller
+// makes before [Bundle.Checker]. A name of "" and a delegation that does not load give nil: Checker reads the
+// same file and says why it does not load.
+func (b *Bundle) KMSReadRoles(name string) map[string]string {
+	if name == "" || b.usable() != nil {
+		return nil
+	}
+	d, err := wanted.LoadDelegation(b.fsys, name, b.settings)
+	if err != nil {
+		return nil
+	}
+	return maps.Clone(d.KMSReadRoles)
 }
 
 // cardSerialOf returns the serial number of the card that the delegation names, from the file of that card, in

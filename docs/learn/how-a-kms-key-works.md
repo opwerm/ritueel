@@ -137,7 +137,7 @@ Next: [a key in a file](a-key-in-a-file.md).
 
 - A cloud root key in AWS KMS, made or adopted by ritueel ([the cloud root](../reference/kms-root.md)).
 - The key policy of a cloud root and the checks that read it.
-- The read of a delegated key from AWS KMS by `check request`: the command registers no verifier of a cloud key. A library that reads one key and lists every principal that its policy allows to sign is written, with no AWS client.
+- A run of `check request` against the real service. The command reads a delegated key from AWS KMS and lists every principal that its default policy allows to sign ([commands](../reference/cli.md)); it was tested with made-up answers only.
 
 ## Sources
 

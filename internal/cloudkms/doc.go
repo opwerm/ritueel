@@ -17,10 +17,14 @@
 //   - [SigningKey] is a key that signs files below a main key ([OpenSigningKey]). It is a single key and
 //     never a root key, and its client has two reads and Sign.
 //
-// A caller gives the package its clients. One file, load.go, takes the caller's own credentials from the
-// standard places of AWS and makes a client with them ([ConnectSigning]). It keeps, prints and stores none.
-// No other file names a function of the AWS library that loads a configuration or a credential, a test holds
-// the package to that, and in a test binary load.go connects to nothing.
+// The package also reads a requester's key for check 7 of the hand-off contract ([EvidenceConnector]), with
+// three reads and, when a read role is named, AssumeRole. `check request` and `apply` use it. It was never run
+// against the real service.
+//
+// A caller gives the rest of the package its clients. One file, load.go, takes the caller's own credentials from
+// the standard places of AWS and makes a client with them ([ConnectSigning] is the way for a signing key). It keeps, prints and stores none. No other file names
+// a function of the AWS library that loads a configuration or a credential, a test holds the package to that,
+// and in a test binary load.go connects to nothing.
 //
 // # The birth of a key
 //
