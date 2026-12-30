@@ -546,6 +546,7 @@ Each row is a run of its own:
 | `keys publish --save FILE` | Writes the public key as text into a new file outside the bundle. | None |
 | `keys publish --github NAME` | Reads the public list of keys of that GitHub name, compares, and says what to do by hand. | Reads |
 | `keys publish --older SERVER...` | Looks for older copies at the servers you name, and sorts the day-to-day keys in them. | Reads |
+| `keys publish --find-older` | The same, at the servers of your list and at those that ritueel only reads. | Reads |
 | `keys publish --servers` | Shows the list of key servers of this computer. | None |
 | `keys publish --add-server SERVER` | Asks the server for your key, and puts it on your list when it answers. | Reads |
 | `keys publish --take-off SERVER` | Takes the server off your list. What was sent there stays there. | None |
@@ -555,9 +556,12 @@ These flags go with them:
 | Flag | With | Meaning |
 |---|---|---|
 | `--key LABEL` | Every form that reads the bundle, but `--add-server` | Only this main key. Without it: every main key for a send, a look, GitHub and older copies, and the active one for `--save`. |
-| `--leave-out SERVER` | A send, `--look` | Neither ask this server nor send to it in this run. Can be given again. |
+| `--leave-out SERVER` | A send, `--look`, `--find-older` | Neither ask this server nor send to it in this run. Can be given again. |
 | `--new-mail` | A send | Send again to a server that waits for a click in its mail. |
-| `--github NAME` | `--look`, `--older` | Read the public list in the same run. |
+| `--github NAME` | `--look`, `--older`, `--find-older` | Read the public list in the same run. |
+| `--older SERVER` | `--find-older` | Ask this server too. Can be given again. |
+| `--unused FINGERPRINT`, `--lost FINGERPRINT` | `--older`, `--find-older` | You do not use this day-to-day key any more, or it is lost or stolen. Can be given again. |
+| `--mine FINGERPRINT`, `--not-mine FINGERPRINT` | `--older`, `--find-older` | You made, or did not make, a key that your own copy lacks. Can be given again. |
 
 **The list.** keys.openpgp.org and keyserver.ubuntu.com are built in ([record 0014](../decisions/0014-ritueel-knows-two-keyservers.md)). Your first change makes your own list, which starts as a copy and then replaces the built-in one as a whole. It is the file `keyservers.json` in the folder of ritueel: `$XDG_CONFIG_HOME/ritueel` when that variable holds a whole path, and else `~/.config/ritueel`, beside [the list of owners](/reference/owners/). An empty list means that nothing is sent. A list that cannot be read stops the run; the built-in list never takes its place. A `keyservers` block in `ritueel.yaml` is not built: a bundle with one is refused with `bundle-settings`.
 
@@ -581,14 +585,16 @@ These flags go with them:
 
 **GitHub.** ritueel never signs in there. It cannot see whose account a name is. A key that changed is deleted there and added again by you.
 
-**Older copies.** The day-to-day keys of the copies are sorted: on a card you have, valid with an unknown place, only on GitHub, and already ended. ritueel ends none and adds none.
+**Older copies.** ritueel looks only when you ask, and names the servers first. The record proposes a second list of servers that are only read; it names none yet, so this list is empty, and `--find-older` asks your own list. A server that gave no answer is named: keys that only it has are not in the list of found keys. The day-to-day keys of the copies are sorted: on a card you have, valid with an unknown place, only on GitHub, and already ended. A key counts only when the signature of your main key on it is good. ritueel ends none and adds none.
+
+**The plan.** With `--unused`, `--lost`, `--mine` or `--not-mine` the answers become one plan, which the run shows. An answer about a key that your copy lacks needs `--mine` first. With `--not-mine`, somebody else can use your main key, and the plan is that of a stolen main key. **The plan is not built yet:** nothing is signed, and the run ends with exit code 1.
 
 **Exit codes:**
 
 | Code | Meaning |
 |---|---|
 | 0 | A send: every server that was asked has the newest key. A look: at least one server answered. The other forms: done. |
-| 1 | A send after which some server is not known to have the newest key, or a look with no answer at all. The object still has `servers`. |
+| 1 | A send after which some server is not known to have the newest key, a look with no answer at all, or answers about found keys, whose plan is not built yet. The object still has `servers`. |
 | 2 | Usage error, and a send with no terminal. |
 | 3 | Refused, before any key is sent. |
 | 5 | Anything else than `yes` was typed. Nothing was sent. |
@@ -654,7 +660,8 @@ And these where they apply:
 | `findings` | `status` | A list of `{ "level", "kind", "name", "expires_at", "days_left", "key", "object" }`, highest level first, and `[]` when there is none. `key` is the label of the former key of a `former-key-revoked` finding, or of a company's root key that ends or is revoked, and absent for every other finding. `object` is what ends under the published key (`delegations/<name>`, `<root>/encryption` or `vouches/<file>`) or of a company's root (`root-list`, `roots/<label>`), and absent for every other finding. Built: the kinds `history`, `attempt`, `root`, `root-list`, `root-set` and `drill`, and `expires_at` and `days_left` for a date; for a `drill` finding `expires_at` is the day the check was due, and `days_left` is negative for a date that has passed. `level` is `notice`, `alert` or `critical`, `kind` is `history`, `intermediate` (the certificate of a delegation), `root`, `root-list`, `ssh-ca-keys`, `crl`, `attempt`, `root-set`, `root-overlap`, `drill`, `fork` or `wanted` (a wanted file that fails its check, not a deleted line; the name `wanted` is proposed). A deleted wanted line is a finding too (0005 rule 5); its kind is fixed with the code. |
 | `servers` | `keys publish`, when servers were asked | A list of `{ "server", "keys" }`. A key is `{ "label", "fingerprint", "state", "lacks", "only_there", "sent", "mailed" }`. `state` is as in [Publish](#publish). `lacks` is what the copy of the server lacks and `only_there` what only it has: lists of `{ "object", "change", "fingerprint", "until" }`, absent when empty. `object` is `main-key`, `subkey` or `user-id`, and `change` is `new`, `ended`, `longer`, `shorter`, `newer` or `unread`. `sent` is `taken`, `refused` or `not-known` for a key that was sent. `mailed` is `true` when the server said that it mails the addresses. No user ID is in it. |
 | `github` | `keys publish --github` | `{ "list", "keys", "other_keys" }`: `list` is `read`, `not-there`, `no-answer` or `not-read`, `keys` are as in `servers`, and `other_keys` is the number of keys that are not of this bundle. |
-| `found_keys` | `keys publish --older` | A list of `{ "fingerprint", "label", "group", "own_copy", "places", "valid_at", "ends_at" }`, one for each day-to-day key. `group` is `on-a-card`, `place-unknown`, `only-on-github` or `ended`. |
+| `end_plan` | `keys publish` with an answer about a found key | `{ "end", "add", "stolen", "undecided" }`. `end` is a list of `{ "fingerprint", "label", "reason" }` with `superseded` or `compromised`; `add` and `undecided` are fingerprints, `stolen` labels of main keys. Nothing of it is done. |
+| `found_keys` | `keys publish --older`, `--find-older` | A list of `{ "fingerprint", "label", "group", "own_copy", "places", "valid_at", "ends_at" }`, one for each day-to-day key. `group` is `on-a-card`, `place-unknown`, `only-on-github` or `ended`. |
 | `keyservers` | `keys publish` with `--servers`, `--add-server` or `--take-off` | `{ "own", "servers" }`: `own` is `true` for your own list. |
 | `saved` | `keys publish --save` | `{ "name", "sha256" }` of the file that was written. |
 | `records` | `status ceremonies` | A list of `{ "ceremony", "command", "outcome", "sha256" }`, in chain order. |

@@ -1,13 +1,13 @@
 // The made-up engine of the area "publish": the Publish page of every public key, in a plan and on its own. Nothing is sent and
 // nothing is copied: the servers and GitHub are made up too (publishState.ts).
-import { isGitHubName, isServerName, serverName, type NotAdded, type PublishAsk, type PublishFacts, type PublishLeft, type PublishServer, type PublishStep } from '../../engine/publish';
+import { isGitHubName, isServerName, serverName, type FoundIn, type FoundKey, type NotAdded, type Older, type PublishAsk, type PublishFacts, type PublishLeft, type PublishServer, type PublishStep } from '../../engine/publish';
 import type { Way } from '../../engine/types';
 import { list } from '../../lib/words';
 import type { Machine, TryPart } from '../part';
 import { mayStart, type World } from '../world';
 import { fingerprint, keysOf, note, now, several } from './changesKeys';
 import { haveKeys, upTo } from './first';
-import { atServer, lacks, madeServer, prepare, sentOf, setSent, type At, type MadeServer } from './publishState';
+import { atServer, lacks, madeServer, prepare, sentOf, setSent, type At, type MadeServer, type SentKey } from './publishState';
 import { slug } from './soft';
 
 export { freshPublish } from './publishState';
@@ -59,6 +59,40 @@ function serversOf(world: World, id: string): PublishServer[] {
   });
 }
 
+/** The older copies of a key that the person had before: who is asked, and after they asked, made-up keys of every kind. */
+function olderOf(world: World, id: string): Older {
+  const all = world.areas.publish.servers;
+  const asks = all.map((s) => s.name);
+  const { older } = sentOf(world, id);
+  if (!older) return { asks };
+  const silent = all.filter((s) => s.quiet).map((s) => s.name);
+  const answered = asks.filter((name) => !silent.includes(name));
+  const day = keyOf(world, id)?.days[0];
+  const last = answered.slice(-1);
+  const made = (name: string, which: FoundIn, places: string[], own: boolean, ends?: string): FoundKey => {
+    const key = fingerprint(`older ${name} ${which} ${own}`);
+    return { key, name, which, places, own, ends, made: older.made[key], why: older.why[key] };
+  };
+  const keys = [
+    ...(day ? [made(`the keys of ${day}`, 'on-a-card', answered, true)] : []),
+    made('a key to sign', 'place-unknown', last, true, '2 March 2028'),
+    made('a key to sign in', 'place-unknown', last, false),
+    ...(world.areas.publish.github[ownerId(id)]?.name ? [made('a key to sign', 'only-on-github', ['GitHub'], false)] : []),
+    made('a key to encrypt', 'ended', answered, true),
+  ].filter((one) => one.places.length);
+  return { asks, found: { silent, keys } };
+}
+
+/** What the person says about one key that was found. */
+function sayAbout(world: World, id: string, key: string, what: (older: NonNullable<SentKey['older']>, one: FoundKey) => void): void {
+  const one = olderOf(world, id).found?.keys.find((k) => k.key === key);
+  const was = sentOf(world, id).older;
+  if (!one || !was) return;
+  const next = { made: { ...was.made }, why: { ...was.why } };
+  what(next, one);
+  setSent(world, id, { older: next });
+}
+
 function factsOf(world: World, id: string, step?: PublishStep): PublishFacts {
   const key = keyOf(world, id);
   const sent = sentOf(world, id);
@@ -78,7 +112,7 @@ function factsOf(world: World, id: string, step?: PublishStep): PublishFacts {
     again: sent.again,
     servers,
     github: { name, unused, gpg: entry(sent.gpg, sent.remove), login: way === 'gpg' && days ? entry(sent.login, sent.removeLogin) : undefined },
-    older: !!key?.brought || !!sent.adopted,
+    older: key?.brought || sent.adopted ? olderOf(world, id) : undefined,
     backups: [...world.places],
     notAdded: sent.notAdded,
     took: sent.took,
@@ -169,8 +203,25 @@ export const publish: TryPart = {
   },
   acts: {
     'publish-open': (m, { id }) => {
-      if (!stepOf(m.world)) change(m, id, (world) => setSent(world, id, { flag: undefined, off: [], again: undefined, notAdded: undefined, took: undefined, sent: undefined }));
+      if (!stepOf(m.world)) change(m, id, (world) => setSent(world, id, { flag: undefined, off: [], again: undefined, notAdded: undefined, took: undefined, sent: undefined, older: undefined }));
     },
+    'publish-older': (m, { id }) => change(m, id, (world) => setSent(world, id, { older: sentOf(world, id).older ?? { made: {}, why: {} } })),
+    'publish-made': (m, { id, key, made }) =>
+      change(m, id, (world) =>
+        sayAbout(world, id, key, (older, one) => {
+          if (one.own) return;
+          older.made[key] = made;
+          if (!made) delete older.why[key];
+        }),
+      ),
+    'publish-say': (m, { id, key, why }) =>
+      change(m, id, (world) =>
+        sayAbout(world, id, key, (older, one) => {
+          if (one.which === 'ended' || (!one.own && !one.made)) return;
+          if (why) older.why[key] = why;
+          else delete older.why[key];
+        }),
+      ),
     'publish-look': (m, { id, at }) => change(m, id, (world) => lookAt(world, id, at)),
     'publish-tick': (m, { id, server, on }) =>
       change(m, id, (world) => {

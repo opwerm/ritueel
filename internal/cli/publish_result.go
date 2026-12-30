@@ -57,6 +57,23 @@ type FoundKeyRef struct {
 	EndsAt  string   `json:"ends_at,omitempty"`
 }
 
+// EndPlanRef is the member "end_plan": what the answers about the found keys ask for. Labels are of main keys.
+type EndPlanRef struct {
+	End []EndingRef `json:"end"`
+	// Add are the keys that the person made and their own copy lacks, Stolen the main keys that somebody else can use, and
+	// Undecided the keys that are still valid and have no answer.
+	Add       []string `json:"add"`
+	Stolen    []string `json:"stolen"`
+	Undecided []string `json:"undecided"`
+}
+
+// EndingRef is one day-to-day key to end, with superseded or compromised.
+type EndingRef struct {
+	Fingerprint string `json:"fingerprint"`
+	Label       string `json:"label"`
+	Reason      string `json:"reason"`
+}
+
 // KeyserversRef is the list of key servers of this computer.
 type KeyserversRef struct {
 	// Own is true for the person's own list, which replaces the built-in one.

@@ -32,7 +32,18 @@ const (
 	flagServers   = "servers"
 	flagAddServer = "add-server"
 	flagTakeOff   = "take-off"
+	flagFindOlder = "find-older"
+	flagUnused    = "unused"
+	flagLost      = "lost"
+	flagMine      = "mine"
+	flagNotMine   = "not-mine"
 )
+
+// answerFlags are what a person says about a key that was found, each with its flag.
+var answerFlags = []struct {
+	flag string
+	say  publish.Say
+}{{flagUnused, publish.SayUnused}, {flagLost, publish.SayLost}, {flagMine, publish.SayMine}, {flagNotMine, publish.SayNotMine}}
 
 // The reasons of a refusal of publish.
 const (
@@ -69,6 +80,7 @@ var publishSpec = spec{
 	name:  "publish",
 	usage: "show what the key servers have of your public OpenPGP key, send it to them after one yes, and read it back",
 	argsUsage: "[--key LABEL] [--leave-out SERVER...] [--new-mail] | --look [--github NAME] | --github NAME | --older SERVER... [--github NAME] | " +
+		"--find-older [--older SERVER...] [--github NAME] [--unused|--lost|--mine|--not-mine FINGERPRINT...] | " +
 		"--save FILE | --servers | --add-server SERVER | --take-off SERVER",
 	flags:   publishFlags,
 	run:     runPublish,
@@ -84,6 +96,11 @@ func publishFlags() []ucli.Flag {
 		&ucli.StringFlag{Name: flagSave, Usage: "write the public key into the new `FILE` as text, and ask no server"},
 		&ucli.StringFlag{Name: flagGitHub, Usage: "read the public list of keys of the GitHub user `NAME`, and say what to do there by hand; ritueel never signs in"},
 		&ucli.StringSliceFlag{Name: flagOlder, Usage: "look for older copies of your key at `SERVER`, on your list or not; can be given again; it sends no key, and the server sees which key is looked for"},
+		&ucli.BoolFlag{Name: flagFindOlder, Usage: "look for older copies of your key at the servers of your list and at those that ritueel only reads; it names them first and sends no key"},
+		&ucli.StringSliceFlag{Name: flagUnused, Usage: "with --older or --find-older: you do not use the day-to-day key with this `FINGERPRINT` any more; can be given again"},
+		&ucli.StringSliceFlag{Name: flagLost, Usage: "the day-to-day key with this `FINGERPRINT` is lost or stolen; can be given again"},
+		&ucli.StringSliceFlag{Name: flagMine, Usage: "you made the key with this `FINGERPRINT`, which your own copy lacks; can be given again"},
+		&ucli.StringSliceFlag{Name: flagNotMine, Usage: "you did not make the key with this `FINGERPRINT`; can be given again"},
 		&ucli.BoolFlag{Name: flagServers, Usage: "show the list of key servers of this computer"},
 		&ucli.StringFlag{Name: flagAddServer, Usage: "ask `SERVER` for your key, and put it on your own list when it answers as a key server"},
 		&ucli.StringFlag{Name: flagTakeOff, Usage: "take `SERVER` off your own list; what was sent there stays there"},
@@ -94,7 +111,7 @@ func publishFlags() []ucli.Flag {
 type publishMode string
 
 // publishModes are the flags that each make a run of their own. A run with none of them sends.
-var publishModes = []string{flagLook, flagSave, flagOlder, flagServers, flagAddServer, flagTakeOff}
+var publishModes = []string{flagLook, flagSave, flagFindOlder, flagOlder, flagServers, flagAddServer, flagTakeOff}
 
 const modeSend publishMode = "send"
 
@@ -104,7 +121,8 @@ var publishAlso = map[publishMode][]string{
 	flagLook:      {flagLeaveOut, flagKey, flagGitHub},
 	flagSave:      {flagKey},
 	flagGitHub:    {flagKey},
-	flagOlder:     {flagKey, flagGitHub},
+	flagOlder:     {flagKey, flagGitHub, flagUnused, flagLost, flagMine, flagNotMine},
+	flagFindOlder: {flagKey, flagGitHub, flagLeaveOut, flagOlder, flagUnused, flagLost, flagMine, flagNotMine},
 	flagServers:   nil,
 	flagAddServer: nil,
 	flagTakeOff:   nil,
@@ -117,8 +135,8 @@ func modeOf(c *Call) (publishMode, error) {
 	}
 	mode := modeSend
 	for _, name := range publishModes {
-		if !c.FlagSet(name) {
-			continue
+		if !c.FlagSet(name) || mode == flagFindOlder && name == flagOlder {
+			continue // --older names more servers for --find-older
 		}
 		if mode != modeSend {
 			return "", UsageError{Msg: fmt.Sprintf("--%s and --%s are two runs: give one of them", mode, name)}
@@ -128,7 +146,7 @@ func modeOf(c *Call) (publishMode, error) {
 	if mode == modeSend && c.FlagSet(flagGitHub) {
 		mode = flagGitHub
 	}
-	for _, name := range append(slices.Clone(publishModes), flagLeaveOut, flagKey, flagNewMail, flagGitHub) {
+	for _, name := range append(slices.Clone(publishModes), flagLeaveOut, flagKey, flagNewMail, flagGitHub, flagUnused, flagLost, flagMine, flagNotMine) {
 		if c.FlagSet(name) && name != string(mode) && !slices.Contains(publishAlso[mode], name) {
 			if mode == modeSend {
 				return "", UsageError{Msg: fmt.Sprintf("--%s is not for a run that sends", name)}
@@ -178,7 +196,16 @@ func runPublish(ctx context.Context, c *Call) (*Result, error) {
 	case flagGitHub:
 		return p.lookAtGitHub(ctx)
 	case flagOlder:
-		return p.lookForOlder(ctx)
+		return p.lookForOlder(ctx, p.older)
+	case flagFindOlder:
+		servers, err := p.findServers()
+		if err != nil {
+			return nil, err
+		}
+		if len(servers) == 0 && p.github == "" {
+			return &Result{ExitCode: ExitOK, Text: p.words().noServer(len(p.leaveOut) > 0)}, nil
+		}
+		return p.lookForOlder(ctx, servers)
 	}
 	if err := p.readServers(); err != nil {
 		return nil, err
@@ -196,6 +223,8 @@ type publishing struct {
 	// github, add, older and leaveOut are the names of the flags, checked.
 	github, add     string
 	older, leaveOut []string
+	// said is what the person said about keys that were found.
+	said []publish.Choice
 
 	dir   string
 	state *personalstate.State
@@ -225,6 +254,18 @@ func (p *publishing) readFlags() error {
 	}
 	if p.leaveOut, err = serverNames(p.Call, flagLeaveOut); err != nil {
 		return err
+	}
+	for _, a := range answerFlags {
+		if !p.FlagSet(a.flag) {
+			continue
+		}
+		for _, typed := range p.FlagStrings(a.flag) {
+			fp := strings.ToLower(strings.ReplaceAll(typed, " ", ""))
+			if len(fp) != 40 || strings.Trim(fp, "0123456789abcdef") != "" {
+				return UsageError{Msg: "--" + a.flag + " needs the fingerprint of a key, 40 hexadecimal digits, as the look shows it"}
+			}
+			p.said = append(p.said, publish.Choice{Fingerprint: fp, Say: a.say})
+		}
 	}
 	if p.mode == modeSend && !p.Env.StdinIsTerminal {
 		return UsageError{Msg: "keys publish asks a person for a yes at a terminal, and standard input is not one: a script can only look, with keys publish --look"}
@@ -300,7 +341,7 @@ func (p *publishing) refuseBundle(fsys fsx.FS) error {
 			return err
 		}
 	}
-	if p.mode != modeSend && p.mode != flagLook {
+	if p.mode != modeSend && p.mode != flagLook && p.mode != flagFindOlder {
 		return nil
 	}
 	// A bundle may name its servers in ritueel.yaml, and then they win over every other list (record 0021, rule 7). The
@@ -366,6 +407,22 @@ func (p *publishing) readServers() error {
 	}
 	p.servers = slices.DeleteFunc(slices.Clone(l.Servers), func(s string) bool { return slices.Contains(p.leaveOut, s) })
 	return nil
+}
+
+// findServers are the servers that --find-older asks: the list that applies, the servers that are only read, and those of
+// --older, without the servers of --leave-out.
+func (p *publishing) findServers() ([]string, error) {
+	l, err := serverList(p.Call)
+	if err != nil {
+		return nil, err
+	}
+	all := publish.LookingAt(publish.List{Servers: publish.LookingAt(l, publish.ReadOnly())}, p.older)
+	for _, s := range p.leaveOut {
+		if !slices.Contains(all, s) {
+			return nil, UsageError{Msg: "--leave-out: " + s + " is not a server that would be asked; keys publish --servers shows your list"}
+		}
+	}
+	return slices.DeleteFunc(all, func(s string) bool { return slices.Contains(p.leaveOut, s) }), nil
 }
 
 func serverList(c *Call) (publish.List, error) {
@@ -487,11 +544,12 @@ func (p *publishing) lookAtGitHub(ctx context.Context) (*Result, error) {
 	return res, nil
 }
 
-// lookForOlder is publish --older: the copies at the servers that the person named, and the day-to-day keys in them.
-func (p *publishing) lookForOlder(ctx context.Context) (*Result, error) {
+// lookForOlder is publish --older and --find-older: the copies at the servers, the day-to-day keys in them, and with answers
+// the one plan.
+func (p *publishing) lookForOlder(ctx context.Context, servers []string) (*Result, error) {
 	w := p.words()
-	_, _ = io.WriteString(p.Env.Stderr, w.beforeOlder(p.older, p.github != ""))
-	seen := publish.Look(ctx, p.Env.Network, p.older, p.keys)
+	_, _ = io.WriteString(p.Env.Stderr, w.beforeOlder(servers, p.github != ""))
+	seen := publish.Look(ctx, p.Env.Network, servers, p.keys)
 	res := &Result{ExitCode: ExitOK, Servers: serverRefs(seen, nil), Warnings: seenWarnings(seen), Text: w.looked(seen)}
 	answered := slices.ContainsFunc(seen, publish.ServerSeen.Known)
 	var g *publish.GitHubSeen
@@ -510,8 +568,44 @@ func (p *publishing) lookForOlder(ctx context.Context) (*Result, error) {
 	}
 	found := publish.Sort(seen, g, func(fp string) bool { return p.cards[fp] != "" || fp == p.encryption }, p.Env.Now())
 	res.FoundKeys = foundRefs(found)
-	res.Text += w.found(found)
-	return res, nil
+	res.Text += w.found(found, silentServers(seen))
+	if len(p.said) == 0 {
+		return res, nil
+	}
+	plan, err := publish.Decide(found, p.said)
+	if err != nil {
+		_, _ = io.WriteString(p.Env.Stderr, res.Text)
+		return nil, UsageError{Msg: "these answers make no plan: " + err.Error()}
+	}
+	res.EndPlan = endPlanRef(plan)
+	res.Text += w.plan(plan, p.stolenWays(plan.Stolen))
+	return nil, failed(res, "nothing was ended or added: this plan is not built yet")
+}
+
+func silentServers(seen []publish.ServerSeen) []string {
+	var out []string
+	for _, s := range seen {
+		if !s.Known() {
+			out = append(out, s.Server)
+		}
+	}
+	return out
+}
+
+// stolenWays says for each main key that somebody else can use what ritueel can do about it today: the revocation that was
+// made at the birth of a key that was born on a root card (record 0007, rule 11).
+func (p *publishing) stolenWays(stolen []*publish.Key) []string {
+	out := make([]string, 0, len(stolen))
+	for _, k := range stolen {
+		way := "Ending this main key is not built yet."
+		for _, m := range p.state.MainKeys {
+			if m.Label == k.Label && m.CardSerial != "" && !p.state.ForSoftware {
+				way = "ritueel revoke " + m.Label + " --reason compromised --material FILE ends it, with the revocation file made at its birth."
+			}
+		}
+		out = append(out, way)
+	}
+	return out
 }
 
 // publishFailed is a run of publish that ended with exit code 1 and still says what each server has.
