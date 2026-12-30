@@ -3,6 +3,7 @@
 import type { Ask, Colour, Now, OldKey, PinWanted, Place, Step, Thing, View, Way } from '../engine/types';
 import type { MadeLine } from './lines';
 import type { AreaWorlds } from './parts';
+import type { Choosing } from './parts/choose';
 
 export const TODAY = '29 Dec 2026';
 /** A main key is valid for three years, the keys below it for 13 months, and the yearly renewal comes before that. */
@@ -105,6 +106,10 @@ export interface World {
   /** What was done last, until the next goal starts. */
   just?: View['just'];
   goal?: MadeGoal;
+  /** A folder or a file is being chosen. */
+  choosing?: Choosing;
+  /** The made-up USB stick SAFE-1 is pulled out. */
+  stickOut?: boolean;
   /** What each area keeps for itself. */
   areas: AreaWorlds;
 }

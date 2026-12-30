@@ -4,6 +4,7 @@
 //
 // A View is JSON without null: a member that is not set is left out, and an empty list is a list.
 import type * as Changes from '../engine/changes';
+import type * as Choice from '../engine/choose';
 import type { TouchLine } from '../engine/lines';
 import type * as Places from '../engine/places';
 import type * as Publish from '../engine/publish';
@@ -115,7 +116,50 @@ const linkName = kinds<App.LinkName, 'page'>('page', {
   github: { kind: word<'keys' | 'gpg' | 'ssh'>({ keys: 1, gpg: 1, ssh: 1 }) },
 });
 
+/* ---- choosing a folder or a file ---- */
+
+/** A name of a file or a folder, as ritueel lists it: never hidden, never more than one step. */
+const entryName: Check<string> = (value) =>
+  typeof value === 'string' && value !== '' && !value.startsWith('.') && !value.includes('/') ? undefined : ' is no name of a file';
+/** The folders from a place, no more than places.MaxDepth. */
+const namesDown: Check<string[]> = (value) => {
+  const wrong = list(entryName)(value);
+  return wrong ?? ((value as string[]).length > 33 ? ' goes too deep' : undefined);
+};
+const path: Check<string> = (value) => (typeof value === 'string' && value.startsWith('/') ? undefined : ' is no path of a place');
+
+const chooseForm = members<Choice.ChooseView>({
+  kind: word<Choice.ChooseKind>({ 'old-key': 1, 'backup-place': 1, 'keys-folder': 1, 'certificate-place': 1, request: 1, 'answer-place': 1 }),
+  nth: maybe(count),
+  places: list(
+    members<Choice.ChoosePlace>({ kind: word<Choice.PlaceKind>({ stick: 1, disk: 1, desktop: 1, documents: 1, downloads: 1, home: 1 }), name: text, path }),
+  ),
+  folder: maybe(
+    members<Choice.ChooseFolder>({
+      place: path,
+      names: namesDown,
+      entries: list(members<Choice.ChooseEntry>({ name: entryName, folder: flag })),
+      notShown: count,
+      more: flag,
+    }),
+  ),
+  why: maybe(word<NonNullable<Choice.ChooseView['why']>>({ gone: 1, closed: 1, same: 1 })),
+  dropped: maybe(texts),
+  hint: maybe(text),
+});
+/** A folder that is shown is in one of the places. */
+const chooseView: Check<Choice.ChooseView> = (value) => {
+  const wrong = chooseForm(value);
+  if (wrong) return wrong;
+  const { places, folder } = value as Choice.ChooseView;
+  return folder && !places.some((p) => p.path === folder.place) ? '.folder is in no place' : undefined;
+};
+
 export const act: Check<App.Act> = kinds<App.Act, 'do'>('do', {
+  'choose-places': {},
+  'choose-open': { place: path, names: namesDown },
+  'choose-use': { place: path, names: namesDown },
+  'choose-back': {},
   start: { want },
   stop: {},
   continue: {},
@@ -523,4 +567,5 @@ export const view: Check<App.View> = members<App.View>({
   just: maybe(members<NonNullable<App.View['just']>>({ made: maybe(way), calendar: maybe(flag) })),
   changes: maybe(changes),
   publish: maybe(list(facts)),
+  choose: maybe(chooseView),
 });

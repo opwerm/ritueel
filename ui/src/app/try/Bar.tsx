@@ -62,6 +62,7 @@ export const makeBar = (controls: Controls) =>
             <Do onClick={then(controls.timeRunsOut)}>Let the touch time run out</Do>
             <Do onClick={then(controls.oneMoreCard)}>Plug in one more new card</Do>
             <Do onClick={then(controls.otherCard)}>Plug in a card that is not needed</Do>
+            <Do onClick={then(controls.pullStick)}>Pull out the USB stick, or plug it in</Do>
             <Do onClick={then(swapLight)}>Light or dark</Do>
             <label className="grid gap-1">
               Jump to

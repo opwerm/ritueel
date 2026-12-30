@@ -15,7 +15,7 @@ import { colourOf, freeNames, learn, LONG, OLD_KEY, TODAY, type MadeGoal, type M
 import { keysOf, pairOf, type MadeService } from './changesKeys';
 import { askPlaces, closed } from './first';
 import * as sign from './sign';
-import { nextPlace, SAVE_IN, type SignWorld } from './sign';
+import { SAVE_IN, type SignWorld } from './sign';
 import { softMainSteps } from './soft';
 
 export interface RootWorld {
@@ -32,7 +32,7 @@ export interface RootWorld {
   /** The request that is signed now. */
   sign?: SignWorld;
 }
-export const freshRoot = (): RootWorld => ({ name: '', savedIn: SAVE_IN[0] ?? '', services: [], fileKeys: [] });
+export const freshRoot = (): RootWorld => ({ name: '', savedIn: SAVE_IN, services: [], fileKeys: [] });
 
 const TEST_NAME = 'Example Lab Root';
 
@@ -290,9 +290,13 @@ export const root: TryPart = {
     },
     'root-certificate-place': (m) => {
       if (!isStep(m, 'root-certificate')) return;
-      const { root } = m.world.areas;
-      root.savedIn = nextPlace(root.savedIn);
-      m.show({ phase: 'form', root: certificateOf(m) });
+      m.choose({
+        kind: 'certificate-place',
+        then: (now, { label }) => {
+          now.world.areas.root.savedIn = label;
+          now.show({ phase: 'form', root: certificateOf(now) });
+        },
+      });
     },
     'root-certificate-save': (m) => {
       if (isStep(m, 'root-certificate')) m.finishStep(2200, { root: certificateOf(m) });

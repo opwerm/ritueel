@@ -2,8 +2,8 @@
 // requests with everything that ritueel refuses, and the service on "Your keys" afterwards.
 //
 // The programs, their steps and their commands come from the lists of the program. No other program is called, no file is
-// opened and no key is made: each click on "Choose the request file" gives the next made-up request, and dropped files count by
-// their names only.
+// opened and no key is made: "Choose the request file" shows made-up files (choose.ts), and dropped files count by their
+// names only.
 import type { ChangesPreview, ChangesWant } from '../../engine/changes';
 import { limitsProblem, type HowStep, type Program, type ProgramId, type Refused, type SignNow, type SignRequest, type Use } from '../../engine/sign';
 import type { Now, StepKind } from '../../engine/types';
@@ -15,8 +15,8 @@ import type { MadeGoal, MadeStep, World } from '../world';
 import { dayText, keysOf, later, nameOf, note, partnerOf, programName, sameKey, setKey, thingOf, type MadeKey, type MadeService } from './changesKeys';
 import { mainAccount } from './soft';
 
-export const SAVE_IN = ['Folder Documents/keys', 'USB stick SAFE-1', 'USB stick SAFE-2', 'Network folder vault'];
-export const nextPlace = (place: string): string => SAVE_IN[(SAVE_IN.indexOf(place) + 1) % SAVE_IN.length] ?? place;
+/** Where "Try it" proposes to save a file. */
+export const SAVE_IN = 'Folder Documents/keys';
 
 type SignWant = Extract<ChangesWant, { goal: 'sign' }>;
 
@@ -36,7 +36,7 @@ export interface SignWorld {
   stepsSaved?: StepKind;
   savedIn: string;
 }
-const freshSign = (owner: string): SignWorld => ({ owner, opened: 0, savedIn: SAVE_IN[0] ?? '' });
+const freshSign = (owner: string): SignWorld => ({ owner, opened: 0, savedIn: SAVE_IN });
 
 /* ---- the programs, from the lists ---- */
 
@@ -147,7 +147,22 @@ function refusalOf({ program, again }: SignWorld, request: MadeRequest): Refused
   return again && request.service !== again ? 'other-service' : undefined;
 }
 
-const HINT = '“Try it” opens no file of yours. Each click gives the next made-up request, also those that ritueel refuses. A file that you drop is not read.';
+const HINT = '“Try it” opens no file of yours. The made-up folder Downloads holds requests, also some that ritueel refuses. A file that you drop is not read.';
+
+/** The list of made-up files to choose a request from. What the person chose counts, not the order. */
+function chooseRequest(m: Machine, state: SignWorld, dropped?: string[]): void {
+  const all = toChoose(m.world, state);
+  m.choose({
+    kind: 'request',
+    dropped,
+    files: all.flatMap((r) => r.files),
+    then: (now, { name }) => {
+      if (!at(now, 'sign-open')) return;
+      const request = [...all, ...REQUESTS].find((r) => r.files[0] === name);
+      opened(now, state, request, request ? undefined : 'damaged');
+    },
+  });
+}
 
 function signNow(world: World, kind: StepKind): SignNow {
   const state = signOf(world);
@@ -417,13 +432,15 @@ export const acts: TryPart['acts'] = {
   },
   'sign-choose': (m) => {
     const state = at(m, 'sign-open');
-    if (!state) return;
-    const all = toChoose(m.world, state);
-    opened(m, state, all[state.opened % all.length]);
+    if (state) chooseRequest(m, state);
   },
   'sign-drop': (m, { files }) => {
     const state = at(m, 'sign-open');
     if (!state || !files.length) return;
+    // Names that no made-up file has, such as a file of the visitor: the person chooses.
+    const known = [...toChoose(m.world, state), ...REQUESTS].flatMap((r) => r.files).concat('holiday.jpg');
+    if (!files.some((file) => known.includes(file))) return chooseRequest(m, state, files);
+    m.world.choosing = undefined;
     const { request, refused } = dropped(m.world, state, files);
     opened(m, state, request, refused);
   },
@@ -466,8 +483,13 @@ export const acts: TryPart['acts'] = {
   'sign-answer-place': (m) => {
     const state = at(m, 'sign-answer');
     if (!state) return;
-    state.savedIn = nextPlace(state.savedIn);
-    again(m);
+    m.choose({
+      kind: 'answer-place',
+      then: (now, { label }) => {
+        state.savedIn = label;
+        again(now);
+      },
+    });
   },
   'sign-answer-save': (m) => {
     if (at(m, 'sign-answer')) m.finishStep(2200, { root: { sign: signNow(m.world, 'sign-answer') } });

@@ -3,8 +3,51 @@ import type { LinkName } from '../engine/types';
 
 const GITHUB = { keys: 'settings/keys', gpg: 'settings/gpg/new', ssh: 'settings/ssh/new' };
 
-/** Every code that a page of the app shows. Each one is a heading of docs/help.md (site.test.tsx holds the two together). */
-export const HELP_CODES = ['touch-late', 'card-unplugged', 'fingerprint-differs'] as const;
+/**
+ * Every help code of ritueel (internal/stophelp). Each one is a heading of docs/help.md (site.test.tsx holds the two together).
+ * A page of the app can name only one of these.
+ */
+export const HELP_CODES = [
+  'touch-late',
+  'card-unplugged',
+  'fingerprint-differs',
+  'card-refused',
+  'pin-wrong',
+  'pin-few-tries',
+  'pin-factory',
+  'card-missing',
+  'card-busy',
+  'card-not-usable',
+  'card-not-empty',
+  'card-not-for-this',
+  'card-file',
+  'passphrase-wrong',
+  'passphrase-not-accepted',
+  'old-backup',
+  'key-folder',
+  'output-folder',
+  'recovery-pair',
+  'revocation-file',
+  'revoke-finds-nothing',
+  'export-file',
+  'old-key-needs-change',
+  'written-file',
+  'key-ended',
+  'half-made-key',
+  'plan-out-of-date',
+  'other-version',
+  'clock-wrong',
+  'bundle-busy',
+  'plan-open',
+  'plan-stopped',
+  'bundle-damaged',
+  'not-your-bundle',
+  'check-incomplete',
+  'nothing-to-do',
+  'not-built',
+  'limit-reached',
+  'file-refused',
+] as const;
 export type HelpCode = (typeof HELP_CODES)[number];
 
 /**

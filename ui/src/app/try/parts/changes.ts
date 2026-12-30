@@ -6,7 +6,7 @@ import type { Problem } from '../../engine/types';
 import type { Machine, TryPart } from '../part';
 import { learn, type World } from '../world';
 import { goal, newDaySteps, preview } from './changesGoals';
-import { FOLDER, freeSoft, keysOf, left, look, note, now, number, setKey, type MadeKey } from './changesKeys';
+import { freeSoft,keysOf, left, look, note, now, number, setKey, type MadeKey } from './changesKeys';
 import { haveKeys } from './first';
 
 export { freshChanges } from './changesKeys';
@@ -138,10 +138,16 @@ export const changes: TryPart = {
       m.world.areas.changes.told[name] = told ? now(m.world) : '';
       m.changed();
     },
-    // No folder is opened: the button gives a made-up one.
+    // No folder is opened: the person chooses a made-up one.
     'open-folder': (m) => {
-      m.world.areas.changes.folder = FOLDER;
-      m.changed();
+      m.choose({
+        kind: 'keys-folder',
+        hint: '“Try it” reads no folder. Each one that you choose holds the same made-up keys.',
+        then: (now, { label }) => {
+          now.world.areas.changes.folder = label;
+          now.changed();
+        },
+      });
     },
     'open-keys': (m) => {
       openKeys(m.world);

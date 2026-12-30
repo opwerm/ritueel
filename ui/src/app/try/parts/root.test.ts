@@ -215,6 +215,7 @@ describe('the steps of a root', () => {
     goToRoot(me, 'Take your root certificate', wait);
     expect(me.goal().now.root?.certificate).toEqual({ root: ROOT_NAME, until: '29 Dec 2029', savedIn: 'Folder Documents/keys' });
     void me.engine.act({ do: 'root-certificate-place' });
+    void me.engine.act({ do: 'choose-use', place: '/media/person/SAFE-1', names: [] });
     expect(me.goal().now.root?.certificate?.savedIn).toBe('USB stick SAFE-1');
     void me.engine.act({ do: 'root-certificate-save' });
     expect(me.goal().now.phase).toBe('done');

@@ -13,8 +13,6 @@ import { signStep, softMainSteps, thingAt, type SoftMain } from './soft';
 
 export const PASSPHRASE_SHORTEST = 15;
 
-const PLACES = ['USB stick SAFE-1', 'USB stick SAFE-2', 'Folder Documents/keys', 'Network folder vault'];
-const OLD_FILES = ['old-key.asc', 'person-2019.asc'];
 const NUMBER = ['no', 'one', 'two', 'three'];
 
 interface Made {
@@ -302,12 +300,18 @@ const TWO_CARDS: Want = { ...FIRST_WANT, days: 2 };
 const oldKeyForm = (from: 'gpg' | 'file', file?: string) => ({ phase: 'form', oldKey: { from, inGpg: OLD_KEY, file }, ask: { kind: 'old-key' } }) as const;
 
 const placesForm = ({ world }: Machine): Now => ({ phase: 'form', places: [...world.places] });
-/** The next made-up folder for the first or the second copy. The two are never the same. */
-function nextFolder(m: Machine, at: 0 | 1): void {
-  const { places } = m.world;
-  const free = PLACES.filter((p) => p !== places[1 - at]);
-  places[at] = free[(free.indexOf(places[at]) + 1) % free.length] ?? places[at];
-  m.show(placesForm(m));
+/** A made-up folder for the first or the second copy. The two are never the same. */
+function chooseFolder(m: Machine, at: 0 | 1): void {
+  m.choose({
+    kind: 'backup-place',
+    nth: at + 1,
+    then: (now, { label }) => {
+      const { places } = now.world;
+      if (places[1 - at] === label) return 'same';
+      places[at] = label;
+      now.show(placesForm(now));
+    },
+  });
 }
 
 /** The first goal, up to the first step that `is` finds, with the cards that were made before it. */
@@ -351,10 +355,9 @@ export const first: TryPart = {
     'old-key-from': (m, { from }) => {
       if (m.current()?.step.kind === 'old-key') m.show(oldKeyForm(from, m.world.goal?.now.oldKey?.file));
     },
-    // No file is opened: the button goes through two made-up names.
+    // No file is opened: the person chooses a made-up name.
     'old-key-file': (m) => {
-      const old = m.world.goal?.now.oldKey;
-      if (old?.from === 'file') m.show(oldKeyForm('file', old.file === OLD_FILES[0] ? OLD_FILES[1] : OLD_FILES[0]));
+      if (m.world.goal?.now.oldKey?.from === 'file') m.choose({ kind: 'old-key', then: (now, { name }) => now.show(oldKeyForm('file', name)) });
     },
     'old-key-other': (m) => {
       if (m.world.goal?.now.oldKey?.opened) m.show(oldKeyForm('file'));
@@ -368,7 +371,7 @@ export const first: TryPart = {
       const step = m.current()?.step;
       // The first copy is written already when the second one is saved.
       const free = step?.kind === 'end-places' ? [0, 1] : step?.kind === 'files' ? (step.second ? [1] : [0, 1]) : [];
-      if (m.world.goal?.now.phase === 'form' && (at === 0 || at === 1) && free.includes(at)) nextFolder(m, at);
+      if (m.world.goal?.now.phase === 'form' && (at === 0 || at === 1) && free.includes(at)) chooseFolder(m, at);
     },
     'places-chosen': (m) => {
       if (m.current()?.step.kind === 'end-places') m.next();

@@ -172,6 +172,9 @@ try {
   await see('Take your root certificate.');
   await shot('11-certificate');
   await press('Change');
+  await see('Choose where to save your root certificate.');
+  await press('SAFE-1USB stick');
+  await press('Use this folder');
   await has('USB stick SAFE-1', 'the place of the certificate can be changed');
   await press('Save the file');
   await see('Your root certificate is saved.');

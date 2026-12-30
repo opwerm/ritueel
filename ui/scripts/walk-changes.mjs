@@ -393,6 +393,10 @@ async function small() {
   await see('Open keys that I made before.');
   await shot('81-open');
   await press('Choose a folder');
+  await see('Choose the folder of your keys.');
+  // The page that chooses: a place, then one folder at a time. A row's words are its name and what it is.
+  for (const row of ['personHome folder', 'backupfolder', 'ritueelfolder', 'example-clubfolder']) await press(row);
+  await press('Use this folder');
   await has('ritueel found one owner in this folder.', 'the folder shows what is in it');
   await shot('82-open-found');
   await press('Open these keys');

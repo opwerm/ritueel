@@ -263,7 +263,18 @@ describe('the two places for the files that can end a key', () => {
     start();
     goTo(me, 'Choose two places for files', wait);
   });
-  const change = (at: number) => void me.engine.act({ do: 'change-place', at });
+  const DOCUMENTS = '/home/person/Documents';
+  const folders = [
+    ['/media/person/SAFE-1', 'keys'],
+    ['/media/person/SAFE-2', 'keys'],
+    [DOCUMENTS, 'keys'],
+  ];
+  /** The button, and then the folder `which` on the page that chooses. */
+  const change = (at: number, which = 2) => {
+    void me.engine.act({ do: 'change-place', at });
+    const [place = '', ...names] = folders[which] ?? [];
+    void me.engine.act({ do: 'choose-use', place, names });
+  };
 
   it('are asked before the yes and the main keys, and are never the same', () => {
     const [first, second] = me.goal().now.places ?? [];
@@ -271,8 +282,9 @@ describe('the two places for the files that can end a key', () => {
     expect(me.goal().now.places?.[0]).not.toBe(first);
     expect(me.goal().now.places?.[1]).toBe(second);
     for (let i = 0; i < 8; i++) {
-      change(i % 2);
+      change(i % 2, i % 3);
       expect(new Set(me.goal().now.places).size).toBe(2);
+      void me.engine.act({ do: 'choose-back' });
     }
     void me.engine.act({ do: 'places-chosen' });
     expect(me.title()).toBe('Say yes to this plan');
@@ -351,6 +363,8 @@ describe('the answers', () => {
     start();
     void me.engine.act({ do: 'old-key-from', from: 'file' });
     void me.engine.act({ do: 'old-key-file' });
+    void me.engine.act({ do: 'choose-use', place: '/media/person/SAFE-1', names: ['old-key.asc'] });
+    expect(me.goal().now.oldKey?.file).toBe('old-key.asc');
     me.answer(me.asks('old-key'), { 'old-passphrase': TYPED.old });
     expect(me.goal().now.oldKey?.opened?.name).toBe('Person Example');
     expect(me.title()).toBe('Open your old key');

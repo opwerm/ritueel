@@ -3,7 +3,7 @@ import type { ChangesPreview, ChangesWant } from '../../engine/changes';
 import type { ProgramId } from '../../engine/sign';
 import type { View } from '../../engine/types';
 import { drawn, safePages, wordsOf, type Walked } from '../../testkit';
-import { goSign, kindOf, signOf, startSign } from '../../try/parts/sign.testkit';
+import { chooseRequest, goSign, kindOf, signOf, startSign } from '../../try/parts/sign.testkit';
 import { person, TYPED, type Person } from '../../try/testkit';
 import { GoalPlan } from '../changes/Goal';
 import { KeyPage } from '../changes/KeyPage';
@@ -24,10 +24,10 @@ async function walk(jump: string, program: ProgramId, name: string): Promise<voi
   void me.engine.act({ do: 'sign-save-steps' });
   goSign(me, program, wait, 'sign-open');
   // Every made-up request, the good and the refused ones, and what can go wrong only with dropped files.
-  for (let i = 0; i < 6; i++) void me.engine.act({ do: 'sign-choose' });
-  for (const files of [['a.csr', 'b.csr'], ['example-lamp.csr.pem'], ['example-secrets.csr.pem'], ['example-mail-x509-intermediate.csr.pem']]) void me.engine.act({ do: 'sign-drop', files });
-  while (signOf(me).refused) void me.engine.act({ do: 'sign-choose' });
-  for (let i = 0; i < 12 && signOf(me).request?.service !== name; i++) void me.engine.act({ do: 'sign-choose' });
+  for (let i = 0; i < 6; i++) chooseRequest(me);
+  for (const files of [['example-mail-x509-intermediate.csr.pem', 'example-web-x509-intermediate.csr.pem'],['example-lamp.csr.pem'], ['example-secrets.csr.pem'], ['example-mail-x509-intermediate.csr.pem']]) void me.engine.act({ do: 'sign-drop', files });
+  while (signOf(me).refused) chooseRequest(me);
+  for (let i = 0; i < 12 && signOf(me).request?.service !== name; i++) chooseRequest(me);
   goSign(me, program, wait, 'sign-answer');
   void me.engine.act({ do: 'stop' });
   me.answer(me.asks('open'), { passphrase: TYPED.passphrase });
@@ -56,8 +56,8 @@ beforeAll(async () => {
     const me = person();
     await startSign(me, 'sign-services', { service });
     goSign(me, 'sluis', wait, 'sign-open');
-    void me.engine.act({ do: 'sign-choose' });
-    void me.engine.act({ do: 'sign-choose' });
+    chooseRequest(me);
+    chooseRequest(me);
     goSign(me, 'sluis', wait, 'sign-compare');
     void me.engine.act({ do: 'sign-compared', same: false });
     views.push(...me.seen);
@@ -93,7 +93,7 @@ describe('the words of an intermediate', () => {
 
   it('says before the yes that ritueel cannot check where a plain key lives, on three pages', async () => {
     const me = await at('root-cards', 'openbao', 'sign-open');
-    void me.engine.act({ do: 'sign-choose' });
+    chooseRequest(me);
     expect(text(me)).toContain('ritueel cannot check where this key lives.');
     goSign(me, 'openbao', wait, 'yes');
     expect(text(me)).toContain('ritueel cannot check where this key lives.');
@@ -123,7 +123,7 @@ describe('the words of an intermediate', () => {
 
   it('a refused request has no button that goes on', async () => {
     const me = await at('root-cards', 'openbao', 'sign-open');
-    for (let i = 0; i < 5 && signOf(me).refused?.why !== 'key-type'; i++) void me.engine.act({ do: 'sign-choose' });
+    for (let i = 0; i < 5 && signOf(me).refused?.why !== 'key-type'; i++) chooseRequest(me);
     expect(kindOf(me)).toBe('sign-open');
     const says = text(me);
     for (const words of ['ritueel cannot sign this request.', 'RSA, 2048 bits', 'only over a key of the type P-384', 'Nothing is signed.', 'End this plan']) expect(says).toContain(words);

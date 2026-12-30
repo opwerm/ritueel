@@ -220,9 +220,9 @@ ui-e2e: ui-build
     npm run e2e -- "$url"
 
 # "Try it", the app with made-up cards (ui/src/app; `ui-try-site` builds it for the site): its build into ui/dist-try, what the
-# build must and must not hold, and the seven walks in headless Chrome, on a desktop and on a phone, under the site's own
+# build must and must not hold, and the eight walks in headless Chrome, on a desktop and on a phone, under the site's own
 # Content-Security-Policy: the first own GPG key, a certificate root, an intermediate, a key for software, changes of keys that
-# exist, publishing, and stops in the middle of the touches.
+# exist, publishing, stops in the middle of the touches, and the page that chooses a folder or a file.
 ui-try: ui-install
     #!/usr/bin/env bash
     set -euo pipefail
@@ -236,7 +236,7 @@ ui-try: ui-install
     for _ in $(seq 1 50); do [ -s "$log" ] && break; sleep 0.1; done
     url=$(head -1 "$log")
     [ -n "$url" ] || { echo "ui-try: the server printed no address" >&2; exit 1; }
-    for walk in try-walk walk-root walk-sign walk-places walk-changes walk-publish walk-stop; do
+    for walk in try-walk walk-root walk-sign walk-places walk-changes walk-publish walk-stop walk-choose; do
         node "scripts/$walk.mjs" "$url" 1280 800 light
         node "scripts/$walk.mjs" "$url" 390 844 dark
     done

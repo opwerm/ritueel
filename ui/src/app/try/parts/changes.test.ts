@@ -256,7 +256,10 @@ describe('small things', () => {
     void me.engine.act({ do: 'open-keys' });
     expect(me.engine.view().owners).toHaveLength(1);
     void me.engine.act({ do: 'open-folder' });
-    expect(me.engine.view().changes?.found?.owner).toBe('Example Club');
+    expect(me.engine.view().choose?.kind).toBe('keys-folder');
+    void me.engine.act({ do: 'choose-use', place: '/home/person', names: ['backup', 'ritueel', 'example-club'] });
+    expect(me.engine.view().choose).toBeUndefined();
+    expect(me.engine.view().changes?.found).toMatchObject({ owner: 'Example Club', folder: '~/backup/ritueel/example-club' });
     void me.engine.act({ do: 'open-keys' });
     expect(me.engine.view().owners.map((o) => o.name)).toEqual(['Person Example', 'Example Club']);
     expect(me.engine.view().changes?.found).toBeUndefined();

@@ -10,6 +10,7 @@ import { useFocusRules } from './lib/focus';
 import { keepAddress, parse, swapTo, to, useHash, wantIn, withWant, type Route } from './lib/route';
 import { WAY_WORDS } from './lib/words';
 import { Cards } from './screens/Cards';
+import { Choose } from './screens/Choose';
 import { Keys } from './screens/Keys';
 import { Plan, Result, usePreview } from './screens/Make';
 import { NotYet } from './screens/NotYet';
@@ -46,14 +47,17 @@ function Shell() {
   const onStep = !!goal?.open;
   const route = parse(hash);
   // A goal that is not finished comes first: until it is, the first page is the one that goes on with it.
-  const pageKey = onStep ? stepKey(goal) : goal ? `stopped ${goal.id}` : JSON.stringify(route);
+  const { choose } = view;
+  // Each folder of a choice is a page of its own, so the focus goes to the heading.
+  const chooseKey = choose && JSON.stringify(['choose', choose.kind, choose.nth, choose.folder?.place, choose.folder?.names, choose.why]);
+  const pageKey = chooseKey ?? (onStep ? stepKey(goal) : goal ? `stopped ${goal.id}` : JSON.stringify(route));
   useFocusRules(main, live, pageKey, goal?.now.phase ?? '');
   // When the goal is finished, the first page follows, and not the plan that started it.
   const goalId = goal?.id;
   useEffect(() => {
     if (goalId) swapTo(to.keys);
   }, [goalId]);
-  const tabs = !goal && view.owners.length > 0;
+  const tabs = !goal && !choose && view.owners.length > 0;
   const onCards = route.page === 'cards' || (route.page === 'area' && route.name === 'card');
 
   return (
@@ -98,7 +102,7 @@ function Shell() {
         )}
       </header>
       <main id="main" ref={main} className="mx-auto w-full max-w-[1180px] flex-1 px-[clamp(16px,4vw,40px)] pt-[clamp(22px,4vw,44px)] pb-16">
-        {onStep ? <StepFrame goal={goal} /> : goal ? <Keys /> : <Page route={route} hash={hash} />}
+        {choose ? <Choose key={chooseKey} choose={choose} /> : onStep ? <StepFrame goal={goal} /> : goal ? <Keys /> : <Page route={route} hash={hash} />}
       </main>
       <div ref={live} className="sr-only" aria-live="polite" />
       {Bar && <Bar />}

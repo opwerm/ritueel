@@ -1,6 +1,7 @@
 // What one area brings to the made-up engine. Each area has one file in parts/, and parts/index.ts joins them.
 import type { ChangesPreview, ChangesWant } from '../engine/changes';
 import type { Act, Ask, Left,Now, PinWanted, Preview, Problem, StepKind, View, Want, Way } from '../engine/types';
+import type { Choosing } from './parts/choose';
 import type { MadeGoal, MadeStep, World } from './world';
 
 /** What a part can do with the engine. */
@@ -12,6 +13,8 @@ export interface Machine {
   show(now: Now): void;
   /** Tells the screens that the world changed. */
   changed(): void;
+  /** Lets the person choose a folder or a file. It starts at the places. */
+  choose(what: Choosing): void;
   /**
    * Whether what ritueel keeps is open. An act that starts a goal, or shows what is kept, does nothing while it is false. Its
    * page asks for the passphrase first: a Question with { kind: 'open', then: the act }.

@@ -10,6 +10,7 @@
 //
 // Each area of the app has its own file for its steps, acts and lines of "left to do", and this file joins them.
 import type { ChangesAct, ChangesAsk, ChangesLeft, ChangesPreview, ChangesRun, ChangesStep, ChangesView, ChangesWant } from './changes';
+import type { ChooseAct, ChooseView } from './choose';
 import type { FirstAct, FirstLeft, FirstRun, FirstStep } from './first';
 import type { TouchLine } from './lines';
 import type { CloudAccount, KeyUse, PlacesAct, PlacesAsk, PlacesLeft, PlacesRun, PlacesStep } from './places';
@@ -248,6 +249,8 @@ export interface View {
   changes?: ChangesView;
   /** The facts of the Publish page: of the step of now, or of every GPG key while no goal is started. */
   publish?: PublishFacts[];
+  /** A folder or a file is being chosen. That page stands in front of everything else. */
+  choose?: ChooseView;
 }
 
 /** What ritueel asks of the person: a secret, or a yes. */
@@ -297,7 +300,8 @@ export type Act =
   | PublishAct
   | ChangesAct
   | RootAct
-  | PlacesAct;
+  | PlacesAct
+  | ChooseAct;
 
 export interface Engine {
   /** The newest View. The same object until something changes. */

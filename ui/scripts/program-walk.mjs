@@ -168,6 +168,15 @@ try {
   touch();
   await see('Choose two places for files.');
   await shot('09-places');
+  // The page that chooses a folder: what the program lists goes through the check of its form, and back come only its names.
+  await press('Change');
+  await see('Choose a folder for a copy.');
+  await press('DocumentsFolder');
+  await press('keysfolder');
+  await shot('09-choose');
+  await press('Use this folder');
+  await see('Choose two places for files.');
+  await says('Folder Documents/keys');
   await press('Use these two places');
   await see('Say yes to this plan.');
   await shot('10-yes');

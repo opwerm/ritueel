@@ -90,6 +90,7 @@ const STATES: [name: string, set: (me: Person) => void][] = [
     (me) => {
       me.controls.jump('made');
       void me.engine.act({ do: 'open-folder' });
+      void me.engine.act({ do: 'choose-use', place: '/home/person', names: ['backup'] });
       void me.engine.act({ do: 'open-keys' });
     },
   ],

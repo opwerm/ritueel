@@ -138,6 +138,37 @@ describe('what is not right', () => {
     expect(form.act(JSON.parse('{"do":"stop","__proto__":{}}'))).toBeDefined();
   });
 
+  it('a choice with names that no list can hold, or a folder in no place', () => {
+    const me = person();
+    me.controls.jump('made');
+    void me.engine.act({ do: 'open-folder' });
+    void me.engine.act({ do: 'choose-open', place: '/media/person/SAFE-1', names: [] });
+    const view = sent(me.engine.view());
+    expect(form.view(view)).toBeUndefined();
+    const { choose } = view;
+    const folder = choose?.folder;
+    if (!choose || !folder) throw new Error('there is no folder');
+    const wrong = (change: object) => form.view({ ...view, choose: { ...choose, ...change } });
+    for (const name of ['', '.ssh', '..', 'a/b', '/etc']) {
+      expect(wrong({ folder: { ...folder, names: [name] } }), name).toBeDefined();
+      expect(wrong({ folder: { ...folder, entries: [{ name, folder: true }] } }), name).toBeDefined();
+      expect(form.act({ do: 'choose-open', place: folder.place, names: [name] }), name).toBeDefined();
+      expect(form.act({ do: 'choose-use', place: folder.place, names: [name] }), name).toBeDefined();
+    }
+    expect(wrong({ folder: { ...folder, place: '/etc' } })).toBe('.choose.folder is in no place');
+    expect(wrong({ folder: { ...folder, place: 'relative' } })).toBeDefined();
+    expect(wrong({ kind: 'anything' })).toBeDefined();
+    expect(wrong({ why: 'broken' })).toBeDefined();
+    expect(wrong({ places: [{ kind: 'stick', name: 'x', path: '' }] })).toBeDefined();
+    const deep = Array.from({ length: 34 }, () => 'a');
+    expect(form.act({ do: 'choose-open', place: folder.place, names: deep })).toBeDefined();
+    expect(form.act({ do: 'choose-open', place: folder.place })).toBeDefined();
+    expect(form.act({ do: 'choose-places', place: folder.place })).toBeDefined();
+    for (const act of [{ do: 'choose-places' }, { do: 'choose-back' }, { do: 'choose-open', place: folder.place, names: ['keys'] }, { do: 'choose-use', place: folder.place, names: [] }]) {
+      expect(form.act(act), act.do).toBeUndefined();
+    }
+  });
+
   it('a wish with a member too many, or one that is no wish', () => {
     const right: Act[] = [{ do: 'stop' }, { do: 'ask', kind: 'send', id: 'me/main' }, { do: 'link', to: { page: 'github', kind: 'keys' } }, { do: 'start', want: WANT }];
     for (const act of right) expect(form.act(act)).toBeUndefined();

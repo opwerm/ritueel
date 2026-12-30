@@ -27,6 +27,8 @@ beforeAll(async () => {
         void me.engine.act({ do: 'old-key-from', from: 'file' });
         me.answer(me.asks('old-key'), {});
         void me.engine.act({ do: 'old-key-file' });
+        void me.engine.act({ do: 'choose-open', place: '/media/person/SAFE-1', names: [] });
+        void me.engine.act({ do: 'choose-use', place: '/media/person/SAFE-1', names: ['old-key.asc'] });
         me.answer(me.asks('old-key'), { 'old-passphrase': 'x' });
         void me.engine.act({ do: 'old-key-other' });
         void me.engine.act({ do: 'old-key-from', from: 'gpg' });

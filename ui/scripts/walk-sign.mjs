@@ -42,6 +42,13 @@ async function press(words, starts = false) {
   if (!found) throw new Error(`no "${words}" on "${await heading()}"`);
   await sleep(40);
 }
+/** On the page that chooses: a request file in the made-up folder Downloads. */
+async function take(file) {
+  await see('Choose the request file.');
+  await press('Downloads', true);
+  await press(file, true);
+  await press('Use this file');
+}
 async function type(selector, words) {
   await evalJs(`(() => { const e = ${q(selector)}; e.focus(); e.value = ''; })()`);
   await send('Input.insertText', { text: words });
@@ -134,6 +141,7 @@ try {
   await see('Open the request of the service.');
   await shot('04-open');
   await press('Choose the request file');
+  await take('example-mail-x509-intermediate.csr.pem');
   await see('Is this the right service?');
   await has('in a cloud key service', 'the page says where the key of the service lives');
   await shot('05-request');
@@ -182,6 +190,9 @@ try {
   await press('Continue');
   await see('Save the answer.');
   await press('Change');
+  await see('Choose where to save the answer.');
+  await press('SAFE-1USB stick');
+  await press('Use this folder');
   await has('USB stick SAFE-1', 'the place of the answer can be changed');
   await press('Save the files');
   await see('The answer files are saved.');
@@ -212,16 +223,20 @@ try {
   await go();
   await see('Open the request of the service.');
   await press('Choose the request file');
+  await take('example-secrets.csr.pem');
   await see('Is this the right request?');
   await has('ritueel cannot check where this key lives.', 'a plain request says what ritueel cannot check');
   await shot('21-plain');
   await press('Open another file');
+  await take('example-legacy.csr.pem');
   await see('ritueel cannot sign this request.');
   await has('RSA, 2048 bits', 'another key type is refused, and named');
   await shot('22-key-type');
   await press('Open another file');
+  await take('example-notes.csr.pem');
   await see('ritueel cannot read this file.');
   await press('Open another file');
+  await take('example-secrets.csr.pem');
   await see('Is this the right request?');
   await press('Yes, set its limits');
   await see('Set the limits of example-secrets.');
@@ -271,6 +286,7 @@ try {
   await shot('40-get-cert-manager');
   await go();
   await press('Choose the request file');
+  await take('example-cluster.csr.pem');
   await see('Is this the right request?');
   await press('Yes, set its limits');
   await see('Set the limits of example-cluster.');
@@ -323,10 +339,12 @@ try {
   await go();
   await see('Open the new request of example-mail.');
   await press('Choose the request file');
+  await take('example-mail-x509-intermediate.csr.pem');
   await see('Is this the right service?');
   await has('the same key as before', 'a renewal keeps the key of the service');
   await shot('64-request-renew');
   await press('Open another file');
+  await take('example-build-x509-intermediate.csr.pem');
   await see('This is another service.');
   await shot('65-other-service');
   await drop('example-mail-x509-intermediate.csr.pem', 'example-mail-x509-intermediate.proof.json');

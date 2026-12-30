@@ -20,10 +20,21 @@ describe('the links of the app into the site', () => {
     expect(placesOf('help.md').sort()).toEqual([...HELP_CODES].sort());
   });
 
-  it('every help code is shown by a page of the app, and only HelpLine makes such a link', () => {
+  /** The codes that a page writes out. A page need not name every code: ritueel says which stop it was. */
+  const named = (text: string) => [...text.matchAll(/<HelpLine code=\{?["']([^"']+)["']|page: 'help', code: ["']([^"']+)["']/g)].map((m) => m[1] ?? m[2] ?? '');
+  const unknown = (text: string) => named(text).filter((code) => !(HELP_CODES as readonly string[]).includes(code));
+
+  it('no page names a help code that is not there, and only HelpLine makes such a link', () => {
     const pages = source.filter(({ f }) => f !== 'lib/links.ts');
-    expect(HELP_CODES.filter((code) => !pages.some(({ text }) => text.includes(`'${code}'`) || text.includes(`"${code}"`)))).toEqual([]);
+    expect(pages.flatMap(({ f, text }) => unknown(text).map((code) => `${f}: ${code}`))).toEqual([]);
+    expect(pages.flatMap(({ text }) => named(text)).length).toBeGreaterThan(1);
     expect(pages.filter(({ text }) => /page: 'help'/.test(text)).map(({ f }) => f).sort()).toEqual(['engine/types.ts', 'ui/bits.tsx']);
+  });
+
+  it('would find a page that names an unknown code', () => {
+    expect(unknown('<HelpLine code="touch-late" />')).toEqual([]);
+    expect(unknown('<HelpLine code="no-such-code" />')).toEqual(['no-such-code']);
+    expect(unknown("open({ page: 'help', code: 'no-such-code' })")).toEqual(['no-such-code']);
   });
 
   it('the guides that the app links are pages of the site', () => {

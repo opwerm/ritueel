@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { limitsProblem, namesOf, type ProgramId } from '../../engine/sign';
 import { catalogue } from '../../lists/catalogue';
 import { person, SECRETS, TYPED, type Person } from '../testkit';
-import { goSign, kindOf, signOf, startSign } from './sign.testkit';
+import { chooseRequest, goSign, kindOf, signOf, startSign } from './sign.testkit';
 
 // Signing an intermediate with the made-up engine: three programs, three places of a root, every refusal, and what stands on
 // "Your keys" afterwards. "Nothing is signed" means everywhere: no service on the keys, and no line that says so.
@@ -19,7 +19,7 @@ const services = () => (me.engine.view().changes?.keys ?? []).filter((k) => k.ki
 const service = (name: string) => services().find((k) => k.names[0] === name);
 const tile = (name: string) => me.engine.view().owners.flatMap((o) => o.groups.flatMap((g) => g.tiles)).find((t) => t.title === `Intermediate of ${name}`);
 const done = () => (me.engine.view().changes?.done ?? []).map((d) => d.text);
-const choose = () => void me.engine.act({ do: 'sign-choose' });
+const choose = () => chooseRequest(me);
 const drop = (...files: string[]) => void me.engine.act({ do: 'sign-drop', files });
 const why = () => signOf(me).refused?.why;
 async function openPage(program: ProgramId, jump = 'root-cards'): Promise<void> {
@@ -93,6 +93,7 @@ describe('signing an intermediate', () => {
     goSign(me, 'openbao', wait, 'sign-answer');
     expect(signOf(me).answer).toEqual({ files: ['example-secrets.cert.pem'], savedIn: 'Folder Documents/keys' });
     void me.engine.act({ do: 'sign-answer-place' });
+    void me.engine.act({ do: 'choose-use', place: '/media/person/SAFE-1', names: [] });
     expect(signOf(me).answer?.savedIn).toBe('USB stick SAFE-1');
     goSign(me, 'openbao', wait, 'sign-install');
     expect(signOf(me).steps?.list.map((s) => s.command).filter(Boolean)).toEqual(['bao write pki/intermediate/set-signed certificate=@example-secrets.cert.pem']);

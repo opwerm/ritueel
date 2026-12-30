@@ -22,6 +22,8 @@ export interface Controls {
   oneMoreCard(): void;
   otherCard(): void;
   jump(id: string): void;
+  /** Pulls the made-up USB stick out, or plugs it in again. */
+  pullStick(): void;
 }
 
 export interface TryEngine {
@@ -118,6 +120,7 @@ export function createTryEngine(): TryEngine {
   function enter(): void {
     stopWait();
     stopBeat();
+    world.choosing = undefined;
     const made = current();
     if (!made || !world.goal) return;
     const { step } = made;
@@ -248,6 +251,10 @@ export function createTryEngine(): TryEngine {
     current,
     show,
     changed,
+    choose: (what) => {
+      world.choosing = what;
+      changed();
+    },
     isOpen: () => !world.locked || open.ritueel,
     oldKeyIsOpen: () => open.oldKey,
     pinOf: (name) => {
@@ -290,6 +297,7 @@ export function createTryEngine(): TryEngine {
     // Before there is a passphrase nothing can be kept, so the goal starts again from its first step.
     if (!world.locked) goal.at = 0;
     closeAll();
+    world.choosing = undefined;
     goal.open = false;
     goal.stopped = TODAY;
     show(resting(middle ? { touched, stop: was ?? { why: 'stopped' } } : {}));
@@ -449,6 +457,10 @@ export function createTryEngine(): TryEngine {
   /* ---- the strip "Try it" ---- */
 
   const controls: Controls = {
+    pullStick: () => {
+      world.stickOut = !world.stickOut;
+      changed();
+    },
     plug,
     touch,
     allTouches: () => {

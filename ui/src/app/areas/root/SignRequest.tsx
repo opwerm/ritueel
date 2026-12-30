@@ -93,7 +93,9 @@ export function Open({ now }: StepProps<'sign-open'>) {
   );
 }
 
-const DROP = { one: 'Or drop the file on this page.', two: 'Or drop both files on this page.' };
+// A browser gives a page only the name of a dropped file. ritueel may not be sure which file that is.
+const BY_NAME = 'A dropped file gives ritueel only its name: if that is not enough, you choose it in a list.';
+const DROP = { one: `Or drop the file on this page. ${BY_NAME}`, two: `Or drop both files on this page. ${BY_NAME}` };
 
 function Choose({ sign: { again, service = '' }, program }: { sign: SignNow; program: Program }) {
   const engine = useEngine();
