@@ -26,10 +26,13 @@ export type RootAct =
   | { do: 'root-name'; name: string }
   | { do: 'root-certificate-place' }
   | { do: 'root-certificate-save' }
+  /** The person says that their machines have the certificate of this root. */
+  | { do: 'root-installed'; root: string }
   /** `there` are the cards that are in their places now. The others stay in "Left to do". */
   | { do: 'root-away'; there: string[] };
 
-export type RootLeft = never;
+/** A root certificate that was saved, and that the person did not say is on their machines. `root` is the name of the root. */
+export type RootLeft = { kind: 'install-root'; root: string; renewed?: boolean };
 export type RootAsk = never;
 
 /** What the pages of a root show beside the shared state of a step. */
@@ -40,6 +43,8 @@ export interface RootNow {
     until: string;
     /** Where the file will be saved, or is saved. */
     savedIn: string;
+    /** The SHA-256 fingerprint of each certificate in the file. `name`: the card or the key, "" when there is one only. */
+    prints: { name: string; text: string }[];
   };
   sign?: SignNow;
 }

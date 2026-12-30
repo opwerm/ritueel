@@ -25,6 +25,8 @@ export interface RootWorld {
   savedIn: string;
   /** The root that is made, and the names of the cards, the cloud key or the file that hold its keys. */
   made?: { place: Place; names: string[] };
+  /** The name of the root whose certificate was saved and is not installed yet, as far as the person said. */
+  toInstall?: string;
   /** The intermediates that this root signed. */
   services: MadeService[];
   /** The owners whose root may sign for a key in a locked file. */
@@ -93,8 +95,10 @@ function preview(world: World, want: Want): Preview {
   // A line that ends with a full stop is a sentence. It comes after the things.
   const things = plan.ready.filter((line) => !line.endsWith('.')).map((line) => (cards && !pair ? line.replace(/^(root-[a-h]) and .*$/, 'an empty card for $1') : line));
   const sentences = cards && !pair ? [] : plan.ready.filter((line) => line.endsWith('.'));
+  const fresh = cards && !pair ? 2 : 0;
   return {
     have,
+    cards: { now: fresh, advised: fresh ? fresh + 2 : undefined },
     also: 'Your root is valid for three years, and signs certificates for your services, wherever their keys live. Every year you renew those certificates; that extends your root too.',
     risk:
       want.place === 'file'
@@ -231,11 +235,29 @@ export function goal(world: World, want: Want): MadeGoal {
 
 const ROOT_WANT: Want = { way: 'root', place: 'cards', days: 1, old: false, cloudSign: false };
 
+/** A made-up SHA-256 fingerprint: the same for the same words. */
+const madeUpPrint = (words: string): string =>
+  Array.from({ length: 32 }, (_, i) =>
+    ([...words].reduce((sum, c) => (sum * 31 + (c.codePointAt(0) ?? 0) + i * 7) % 65_521, i + 1) % 256).toString(16).padStart(2, '0'),
+  )
+    .join(':')
+    .toUpperCase();
+
+/** The cards or the key whose certificates the file holds: those of the goal that runs, else of the root that is made. */
+function keysOfFile(world: World): string[] {
+  const steps = world.goal?.steps ?? [];
+  const away = steps.map((s) => s.step).find((s) => s.kind === 'root-away');
+  if (away?.kind === 'root-away' && away.cards.length) return away.cards;
+  return world.areas.root.made?.names ?? [''];
+}
+
 /** The file of the root that is made now, or the new file of a root that exists already. */
 function certificateOf(m: Machine) {
   const { name, savedIn } = m.world.areas.root;
   const step = m.current()?.step;
-  return { certificate: { root: (step?.kind === 'root-certificate' && step.newOf) || name, until: LONG, savedIn } };
+  const root = (step?.kind === 'root-certificate' && step.newOf) || name;
+  const keys = step?.kind === 'root-certificate' && step.both ? keysOfFile(m.world) : [''];
+  return { certificate: { root, until: LONG, savedIn, prints: keys.map((key) => ({ name: key, text: madeUpPrint(`${root} ${key}`) })) } };
 }
 const isStep = (m: Machine, kind: string) => m.current()?.step.kind === kind && m.world.goal?.now.phase === 'form';
 
@@ -281,6 +303,7 @@ export const root: TryPart = {
     'root-certificate': (m) => ({ phase: 'form', root: certificateOf(m) }),
     'root-away': ({ world }, { step }) => ({ phase: 'form', places: step.kind === 'root-away' && !step.cards.length ? [...world.places] : undefined }),
   },
+  left: ({ areas }) => (areas.root.toInstall ? [{ kind: 'install-root', root: areas.root.toInstall }] : []),
   acts: {
     ...sign.acts,
     'root-name': (m, { name }) => {
@@ -299,7 +322,14 @@ export const root: TryPart = {
       });
     },
     'root-certificate-save': (m) => {
-      if (isStep(m, 'root-certificate')) m.finishStep(2200, { root: certificateOf(m) });
+      if (!isStep(m, 'root-certificate')) return;
+      const shown = certificateOf(m);
+      m.world.areas.root.toInstall = shown.certificate.root;
+      m.finishStep(2200, { root: shown });
+    },
+    'root-installed': (m, { root: name }) => {
+      if (m.world.areas.root.toInstall === name) m.world.areas.root.toInstall = undefined;
+      m.changed();
     },
     'root-away': (m, { there }) => {
       const step = m.current()?.step;

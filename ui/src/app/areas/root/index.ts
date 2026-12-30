@@ -6,6 +6,7 @@ import { area } from '../area';
 import { Away } from './Away';
 import { Certificate } from './Certificate';
 import { Choices } from './Choices';
+import { InstallLine } from './left';
 import { MakeKey } from './MakeKey';
 import { Name } from './Name';
 import { RUNS } from './runs';
@@ -30,5 +31,6 @@ export const root = area({
     'sign-install': Install,
   },
   runs: RUNS,
+  left: { 'install-root': InstallLine },
   choices: { root: Choices },
 });

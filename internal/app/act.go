@@ -37,6 +37,11 @@ const (
 	actCardNow  = "card-now"
 	actCardBack = "card-is-back"
 
+	// How this computer uses a day-to-day card: see use.go.
+	actUseSave      = "use-save"
+	actCardUsed     = "card-used"
+	actCardUseLater = "card-use-later"
+
 	// Choosing a folder or a file: the two words that begin it, and the four of its page.
 	actChangePlace  = "change-place"
 	actOldKeyFile   = "old-key-file"
@@ -86,6 +91,7 @@ type act struct {
 	word  string
 	want  window.Message
 	card  string
+	root  string
 	there []string
 	to    Link
 	// at is the number of a place for files, from 0. place and way are a folder or a file, as the page got them.
@@ -252,13 +258,21 @@ func readAct(m window.Message) (act, error) {
 		err := m.Read(&in)
 		a.to = in.To
 		return a, err
-	case actCardPlaced, actUnlock:
+	case actCardPlaced, actUnlock, actUseSave, actCardUsed, actCardUseLater:
 		var in struct {
 			Do   string `json:"do"`
 			Card string `json:"card"`
 		}
 		err := m.Read(&in)
 		a.card = in.Card
+		return a, err
+	case actRootInstalled:
+		var in struct {
+			Do   string `json:"do"`
+			Root string `json:"root"`
+		}
+		err := m.Read(&in)
+		a.root = in.Root
 		return a, err
 	case actRootAway:
 		var in struct {

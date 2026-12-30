@@ -145,7 +145,7 @@ export type PublishAct =
   /** The name of the person on GitHub. An empty name forgets it. */
   | { do: 'publish-github'; id: string; name: string }
   | { do: 'publish-github-use'; id: string; used: boolean }
-  /** Go on in a plan: after a send, or when no server has a tick. */
+  /** Go on in a plan, after a send or without one. */
   | { do: 'publish-next' };
 
 /** The one yes before a send. It names every server. `which` and `names` say what is sent. */

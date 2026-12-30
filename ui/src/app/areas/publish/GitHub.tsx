@@ -81,13 +81,14 @@ function Manual({ facts, kind, entry }: { facts: PublishFacts; kind: 'gpg' | 'ss
   );
 }
 
-function NameForm({ facts: { id } }: { facts: PublishFacts }) {
+/** `kind` is part of the id of the field: both rows are in the page at once. */
+function NameForm({ facts: { id }, kind }: { facts: PublishFacts; kind: 'gpg' | 'ssh' }) {
   const engine = useEngine();
   const [wrong, setWrong] = useState(false);
   return (
     <>
       <OneField
-        id="github-name"
+        id={`github-name-${kind}`}
         label="Your name on GitHub"
         button="Save the name"
         error={wrong ? 'Type your name on GitHub, like example-person.' : undefined}
@@ -154,7 +155,7 @@ function Body({ facts, kind, entry }: { facts: PublishFacts; kind: 'gpg' | 'ssh'
       )}
       <Manual facts={facts} kind={kind} entry={entry} />
       {entry.which === 'ask' ? (
-        <NameForm facts={facts} />
+        <NameForm facts={facts} kind={kind} />
       ) : (
         <div className="flex flex-wrap gap-3">
           <Button small tone="main" onClick={() => void engine.act({ do: 'publish-look', id, at })}>
@@ -194,6 +195,17 @@ function Unused({ facts: { id } }: { facts: PublishFacts }) {
 export function gitHubRows(facts: PublishFacts): (OpenRow & { done?: boolean })[] {
   const { unused, gpg, login } = facts.github;
   if (unused) return [{ id: 'github', title: 'GitHub', state: 'you do not use it', body: <Unused facts={facts} /> }];
-  const row = (kind: 'gpg' | 'ssh', entry: GitHubEntry) => ({ id: WORDS[kind].at, title: WORDS[kind].row, ...stateOf(entry), done: entry.which === 'ok', body: <Body facts={facts} kind={kind} entry={entry} /> });
+  const purpose = {
+    gpg: facts.way === 'software' ? 'so that GitHub shows what you sign as “Verified”' : 'so that your commits show “Verified”',
+    ssh: 'so that you can push and log in with your day-to-day card',
+  };
+  const row = (kind: 'gpg' | 'ssh', entry: GitHubEntry) => ({
+    id: WORDS[kind].at,
+    title: WORDS[kind].row,
+    purpose: purpose[kind],
+    ...stateOf(entry),
+    done: entry.which === 'ok',
+    body: <Body facts={facts} kind={kind} entry={entry} />,
+  });
   return [row('gpg', gpg), ...(login ? [row('ssh', login)] : [])];
 }

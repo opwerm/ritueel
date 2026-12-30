@@ -69,6 +69,8 @@ export interface ChangesWorld {
   /** By the name of a card. */
   gone: Record<string, Gone>;
   told: Record<string, string>;
+  /** The names of lost day-to-day cards whose login key the person did not say is off GitHub and the servers. */
+  oldLogins: string[];
   lacks: Record<string, string>;
   done: { day: string; text: string }[];
   folder?: string;
@@ -85,6 +87,7 @@ export const freshChanges = (): ChangesWorld => ({
   more: [],
   gone: {},
   told: {},
+  oldLogins: [],
   lacks: {},
   done: [],
 });
@@ -455,6 +458,8 @@ export function look(world: World, view: View): View {
   }
   const ORDER: Way[] = ['gpg', 'root', 'software'];
   for (const owner of owners) owner.groups.sort((a, b) => ORDER.indexOf(a.way) - ORDER.indexOf(b.way));
+  // With several owners "Main key" stands there twice, so each title says whose it is. A card has a name of its own.
+  if (owners.length > 1) for (const owner of owners) for (const group of owner.groups) group.tiles = group.tiles.map((t) => (t.named ? t : { ...t, title: `${t.title}, ${owner.name}` }));
   const { today, done, folder } = world.areas.changes;
   const changes: ChangesView = {
     today,
@@ -484,7 +489,7 @@ export function left(world: World): (ChangesLeft | FirstLeft)[] {
   const keys = keysOf(world);
   const many = several(world);
   const state = world.areas.changes;
-  const lines: (ChangesLeft | FirstLeft)[] = [];
+  const lines: (ChangesLeft | FirstLeft)[] = state.oldLogins.map((card) => ({ kind: 'old-login', card }));
   for (const key of keys) {
     const owner = many ? key.who : undefined;
     const olds = [

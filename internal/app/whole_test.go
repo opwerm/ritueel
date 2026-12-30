@@ -136,6 +136,7 @@ func TestTheWholeGoalWithAnOldKey(t *testing.T) {
 		"day-keys-cards": at("touch", PhaseReady, func(n Now) bool { return len(n.Lines) > 0 && n.Lines[0].Card == "day-a" }),
 		"root-away":      at("root-away", PhaseForm),
 		"publish-step":   func(v View) bool { return at("publish", PhaseForm)(v) && answered(v) },
+		"use-card":       at("use-card", PhaseForm),
 	})
 	r.touchesAsPlanned()
 	if n := r.person.count("Type your passphrase for ritueel"); n != 0 {

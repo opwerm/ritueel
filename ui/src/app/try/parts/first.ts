@@ -9,7 +9,7 @@ import { dayLines, pairLines, touchesOf } from '../lines';
 import type { Machine, TryPart } from '../part';
 import { colourOf, freeNames, learn, OLD_KEY, RENEW_BY, TODAY, type MadeGoal, type MadeStep, type World } from '../world';
 import { publishStep } from './publishState';
-import { signStep, softMainSteps, thingAt, type SoftMain } from './soft';
+import { signStep, slug, softMainSteps, thingAt, type SoftMain } from './soft';
 
 export const PASSPHRASE_SHORTEST = 15;
 
@@ -61,8 +61,10 @@ function preview(world: World, want: Want): Preview {
   const ready = [...plan.ready];
   if (want.cloudSign) ready.push('the cloud account of your workflow, with the role that signs');
   if (!ready.some((line) => line.startsWith('two places for files')) && soft) ready.push('two places for files, for example two USB sticks');
+  const fresh = (want.place === 'cards' ? 2 : 0) + days.length;
   return {
     have,
+    cards: { now: fresh, advised: want.place === 'cards' ? fresh + 2 : undefined },
     also:
       want.old && want.place !== 'file'
         ? 'Your old GPG key signs for the new keys, and stays valid until you end it. Every year you renew the new keys, in about 10 minutes.'
@@ -254,6 +256,20 @@ function withCloudSign(steps: MadeStep[], main: string | SoftMain, name: string)
   ];
 }
 
+/** The last part of the first key: how this computer uses its day-to-day card. It stands before the cards are put away. */
+function withUse(steps: MadeStep[], card: string): MadeStep[] {
+  const part = steps.find((s) => s.step.kind === 'publish')?.step.part ?? 3;
+  const away = steps.findIndex((s) => s.step.kind === 'root-away');
+  return steps.toSpliced(away, 0, { step: { kind: 'use-card', part, title: `Use ${card} on this computer`, needs: 'your computer', card } });
+}
+
+/** The commands for GnuPG and the public key, as the two files that the app saves. */
+const useOf = (world: World) => {
+  const address = world.person?.address ?? OLD_KEY.address;
+  const file = `${slug(world.person?.name ?? OLD_KEY.name)}-public-key.asc`;
+  return { address, file, saved: { folder: 'Documents', files: ['use-day-a.txt', file] } };
+};
+
 export function goal(world: World, want: Want): MadeGoal {
   const { roots, soft, days, sign, names } = namesOf(world, want);
   let n = 0;
@@ -276,7 +292,7 @@ export function goal(world: World, want: Want): MadeGoal {
     way: 'gpg',
     place: want.place,
     parts: ['Prepare', soft ? 'Main key' : 'Root cards', days.length > 1 ? 'Day-to-day cards' : 'Day-to-day card', ...(want.cloudSign ? ['Signing key'] : []), 'Publish', 'Put away'],
-    steps: askPlaces(withYes(want.cloudSign ? withCloudSign(named, soft ?? roots[0] ?? '', sign) : named)),
+    steps: withUse(askPlaces(withYes(want.cloudSign ? withCloudSign(named, soft ?? roots[0] ?? '', sign) : named)), days[0] ?? ''),
     ...(want.old && want.place === 'cards' ? { without: () => goal(world, { ...want, old: false }) } : {}),
     at: 0,
     open: true,
@@ -390,16 +406,43 @@ export const first: TryPart = {
       if (at) Object.assign(at, { placed: true, plugged: false });
       m.changed();
     },
+    // No file is written: the page says where the files would be.
+    'use-save': (m, { card }) => {
+      m.world.useSaved = card;
+      m.changed();
+    },
+    'card-used': (m, { card }) => {
+      if (m.world.toUse === card) m.world.toUse = undefined;
+      const step = m.current()?.step;
+      if (step?.kind === 'use-card' && step.card === card) m.next();
+      else m.changed();
+    },
+    'card-use-later': (m, { card }) => {
+      const step = m.current()?.step;
+      if (step?.kind !== 'use-card' || step.card !== card) return;
+      m.world.toUse = card;
+      m.next();
+    },
     'save-calendar': (m) => {
       m.world.calendar = true;
       m.world.just = { ...m.world.just, calendar: true };
       m.changed();
     },
   },
-  left: ({ gpg, cards, calendar }) => {
+  look: (world, view) => {
+    const step = world.goal?.steps[world.goal.at]?.step;
+    const days = [...(world.gpg?.days ?? []), ...(step?.kind === 'use-card' ? [step.card] : [])];
+    const { address, file, saved } = useOf(world);
+    return {
+      ...view,
+      cards: view.cards.map((c) => (days.includes(c.name) ? { ...c, use: { address, file, saved: world.useSaved === c.name ? saved : undefined } } : c)),
+    };
+  },
+  left: ({ gpg, cards, calendar, toUse }) => {
     if (!gpg) return [];
     const [one] = gpg.main;
     return [
+      ...(toUse && gpg.days.includes(toUse) ? [{ kind: 'use-card', card: toUse } as const] : []),
       ...cards.filter((c) => gpg.main.includes(c.name) && !c.placed).map((c) => ({ kind: 'card-place', card: c.name, apartFrom: c.name === one ? undefined : one }) as const),
       ...(calendar ? [] : [{ kind: 'calendar', day: RENEW_BY } as const]),
     ];
@@ -436,6 +479,13 @@ export const first: TryPart = {
       set: (m) => closed(m, upTo(m, isRun('day-keys', 'day-b'), TWO_CARDS), TODAY, 5),
     },
     { id: 'made', title: 'Your keys: GPG key on two cards', set: (m) => haveKeys(m.world, true) },
-    { id: 'left', title: 'Your keys: some things are left to do', set: (m) => haveKeys(m.world, false) },
+    {
+      id: 'left',
+      title: 'Your keys: some things are left to do',
+      set: (m) => {
+        haveKeys(m.world, false);
+        m.world.toUse = 'day-a';
+      },
+    },
   ],
 };

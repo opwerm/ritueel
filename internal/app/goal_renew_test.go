@@ -88,8 +88,12 @@ func TestARenewalOfACertificateRoot(t *testing.T) {
 	}
 	from := len(r.states)
 	r.wish(wish)
-	r.walk(r.over())
+	last := r.walk(r.over())
 	r.clean()
+	// the machines need the new certificate, and the line stands once
+	if lines := slices.DeleteFunc(slices.Clone(last.Left), func(l Left) bool { return l.Kind != leftInstallRoot }); len(lines) != 1 || !lines[0].Renewed {
+		t.Errorf("left to do: %+v", last.Left)
+	}
 	if root, keys := r.doneRuns(from, RunRenewRoot), r.doneRuns(from, RunRenew); root != 1 || keys != 0 {
 		t.Errorf("the root was renewed %d times, and keys %d times", root, keys)
 	}

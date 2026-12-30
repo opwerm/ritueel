@@ -61,7 +61,20 @@ export type HelpCode = (typeof HELP_CODES)[number];
  * The guides of a goal that the site has a page for. A goal names its guide also when that guide is only a file in the
  * repository; the app then says nothing, because its link would lead to no page.
  */
-export const GUIDES_ONLINE: readonly string[] = ['openpgp-sign-releases'];
+export const GUIDES_ONLINE: readonly string[] = ['openpgp-sign-git', 'openpgp-sign-releases', 'openpgp-ssh-authentication'];
+
+/** The titles of the guides of a plan that are only files of ritueel today, in docs/guides. A test holds them to the files. */
+export const GUIDE_FILES: Record<string, string> = {
+  'after-a-ceremony': 'After a ceremony',
+  'company-root-on-two-cards': 'A company’s root on two cards',
+  'lost-root-card': 'A lost root card',
+  'main-keys-on-cards': 'Main keys on root cards',
+  'personal-openpgp': 'Your own OpenPGP key',
+  'prepare-a-root-card': 'Prepare a root card',
+  're-sign-yearly': 'Re-sign every year',
+  'revoke-a-key': 'Revoke a key',
+  'rotate-a-key': 'Rotate a key',
+};
 
 /** Is there a page behind this name? */
 export const isOnline = (to: LinkName): boolean => to.page !== 'guide' || GUIDES_ONLINE.includes(to.slug);
@@ -70,7 +83,7 @@ export const isOnline = (to: LinkName): boolean => to.page !== 'guide' || GUIDES
 export function pathOf(to: LinkName): string {
   if (to.page === 'github') return GITHUB[to.kind];
   if (to.page === 'help') return `help#${encodeURIComponent(to.code)}`;
-  return `guides/${encodeURIComponent(to.slug)}/`;
+  return `${to.page === 'learn' ? 'learn' : 'guides'}/${encodeURIComponent(to.slug)}/`;
 }
 
 export const addressOf = (to: LinkName): string => `${to.page === 'github' ? 'github.com' : 'ritueel.id'}/${pathOf(to)}`;

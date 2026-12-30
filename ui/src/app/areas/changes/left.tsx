@@ -1,7 +1,8 @@
 // The lines of "Left to do" about keys and cards that exist. Each one leads to a page. With several owners it names its owner.
 import type { ReactNode } from 'react';
 import type { ChangesLeft } from '../../engine/changes';
-import { GoTo } from '../../ui/bits';
+import { useEngine } from '../../engine/context';
+import { Button, GoTo, OutLink } from '../../ui/bits';
 import { Mono, T } from '../../ui/T';
 import { TaskBox } from '../first/left';
 import { link } from './links';
@@ -72,7 +73,27 @@ export const NoDayCardLine = ({ left }: LeftOf<'no-day-card'>) => (
   </Line>
 );
 
-export const SoonLine = ({ left }: LeftOf<'service-soon'>) => (
+export function LoginLine({ left }: LeftOf<'old-login'>) {
+  const engine = useEngine();
+  return (
+    <TaskBox
+      button={
+        <Button tone="main" small onClick={() => void engine.act({ do: 'login-off', card: left.card })}>
+          It is done
+        </Button>
+      }
+    >
+      {'Take the old login key of '}
+      <Name>{left.card}</Name>
+      {' off GitHub and off each server.'}
+      <span className="block text-small text-dim">
+        <OutLink to={{ page: 'github', kind: 'keys' }} />
+      </span>
+    </TaskBox>
+  );
+}
+
+export const SoonLine =({ left }: LeftOf<'service-soon'>) => (
   <Line owner={left.owner} to={link.sign(left.key, left.name)} button="Renew its certificate">
     {'The certificate of '}
     <Name>{left.name}</Name>

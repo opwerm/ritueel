@@ -92,10 +92,13 @@ type Card struct {
 	Holds   List[string] `json:"holds"`
 	State   string       `json:"state"`
 	Good    bool         `json:"good"`
+	// Use is there for a day-to-day card with keys.
+	Use *CardUse `json:"use,omitempty"`
 }
 
-// Left is one line of "Left to do": a root card that is not in its place, a key that has no day-to-day card, the calendar file
-// that is not saved, or a public key whose page needs a look.
+// Left is one line of "Left to do": a root card that is not in its place, a key that has no day-to-day card, a day-to-day card
+// that this computer does not use yet, a root certificate that is not on the machines, the calendar file that is not saved, or a
+// public key whose page needs a look.
 type Left struct {
 	Kind      string `json:"kind"`
 	Card      string `json:"card,omitempty"`
@@ -107,6 +110,9 @@ type Left struct {
 	Why    string `json:"why,omitempty"`
 	Owner  string `json:"owner,omitempty"`
 	Server string `json:"server,omitempty"`
+	// Root is the name of a certificate root, and Renewed is true when the line is for the certificate of a renewal.
+	Root    string `json:"root,omitempty"`
+	Renewed bool   `json:"renewed,omitempty"`
 }
 
 // Just is what was done last.
@@ -192,9 +198,11 @@ type RootNow struct {
 
 // RootCertificate is the file of the root certificate: the name of the root, when it ends and the folder for the file.
 type RootCertificate struct {
-	Root    string `json:"root"`
-	Until   string `json:"until"`
-	SavedIn string `json:"savedIn"`
+	// Prints are the SHA-256 fingerprints of the certificates in the file.
+	Prints  List[CertificatePrint] `json:"prints"`
+	Root    string                 `json:"root"`
+	Until   string                 `json:"until"`
+	SavedIn string                 `json:"savedIn"`
 }
 
 // PlainStep is a step with one of the kinds above.
@@ -432,6 +440,7 @@ type Preview struct {
 	Risk     string     `json:"risk,omitempty"`
 	NotBuilt []string   `json:"notBuilt,omitempty"`
 	Plan     PlanView   `json:"plan"`
+	Cards    *CardCount `json:"cards,omitempty"`
 	Ask      *Ask       `json:"ask,omitempty"`
 	// Pair are the two root cards that the person has already, which a certificate root can be put on.
 	Pair []string `json:"pair,omitempty"`
@@ -439,6 +448,12 @@ type Preview struct {
 
 // canStart reports whether the goal of the plan can be started.
 func (p Preview) canStart() bool { return p.Plan.CanStart }
+
+// CardCount is how many new cards a goal takes now, and how many we advise to have, with spares.
+type CardCount struct {
+	Now     int `json:"now"`
+	Advised int `json:"advised,omitempty"`
+}
 
 // Have is one thing that the person will have.
 type Have struct {
@@ -476,10 +491,12 @@ type Link struct {
 
 // Want is the wish of the page for a first key.
 type Want struct {
-	Way           string `json:"way"`
-	Place         string `json:"place"`
-	Days          int    `json:"days"`
-	Old           bool   `json:"old"`
+	Way   string `json:"way"`
+	Place string `json:"place"`
+	Days  int    `json:"days"`
+	Old   bool   `json:"old"`
+	// OldSaid is for the page alone: the person answered the question about an old key there.
+	OldSaid       bool   `json:"oldSaid,omitempty"`
 	CloudSign     bool   `json:"cloudSign"`
 	SignPlace     string `json:"signPlace,omitempty"`
 	SharedAccount bool   `json:"sharedAccount,omitempty"`

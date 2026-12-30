@@ -785,6 +785,8 @@ func (r *rig) react(v View) {
 			act(`{"do":"places-chosen"}`)
 		case "files":
 			act(`{"do":"save-files"}`)
+		case "use-card":
+			act(`{"do":"card-use-later","card":"` + g.Steps[g.At].(*UseCardStep).Card + `"}`)
 		case "root-away":
 			act(`{"do":"root-away","there":["root-a"]}`)
 		case "new-card-now":

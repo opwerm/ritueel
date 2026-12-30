@@ -48,15 +48,16 @@ describe('the own GPG key', () => {
       'The main key signs for sign-a',
       'Publish your new keys',
       'Use sign-a in your workflow',
+      'Use day-a on this computer',
       'Put the USB sticks away',
     ]);
-    expect(kinds().slice(-3)).toEqual(['publish', 'use-key', 'root-away']);
+    expect(kinds().slice(-4)).toEqual(['publish', 'use-key', 'use-card', 'root-away']);
     expect(goal().parts).toEqual(['Prepare', 'Main key', 'Day-to-day card', 'Signing key', 'Publish', 'Put away']);
     expect(needsCards()).toEqual(['day-a']);
   });
 
   it('in a locked file: an old key is locked, and without one a new key is made', () => {
-    const rest = ['Save your main key in two places', 'Make day-a ready', 'Make the keys of day-a', 'Publish your new keys', 'Put the USB sticks away'];
+    const rest = ['Save your main key in two places', 'Make day-a ready', 'Make the keys of day-a', 'Publish your new keys', 'Use day-a on this computer', 'Put the USB sticks away'];
     expect(titles({ ...WANT, place: 'file' })).toEqual(['Open your old key', 'Choose one passphrase', 'Say yes to this plan', 'Lock your main key', ...rest]);
     me = person();
     expect(titles({ ...WANT, place: 'file', old: false })).toEqual(['Say whose keys these are', 'Choose one passphrase', 'Say yes to this plan', 'Make the main key', ...rest]);

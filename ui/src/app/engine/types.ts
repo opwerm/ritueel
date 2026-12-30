@@ -66,6 +66,11 @@ export interface Card extends Thing {
   /** The state of the card in one line, for example "Up to date.", and whether that is good. */
   state: string;
   good: boolean;
+  /**
+   * For a day-to-day card with keys: what the page "Use it on this computer" needs. `address` is the mail address in the
+   * key, `file` the name of the public key file, and `saved` the files that ritueel wrote for it, in a folder by the name that the person knows.
+   */
+  use?: { address: string; file: string; saved?: { folder: string; files: string[] } };
 }
 
 /** One key, as "Your keys" shows it: a picture with its name and one line. */
@@ -107,6 +112,8 @@ export interface Want {
   days: number;
   /** Whether an old GPG key signs for the new one. */
   old: boolean;
+  /** The person said whether they have an old key. Without it the question stands with no answer set. */
+  oldSaid?: boolean;
   /** Whether a person also wants a signing key in the cloud. */
   cloudSign: boolean;
   /** For software: where the signing key lives. */
@@ -129,6 +136,8 @@ export interface Preview {
   /** The two root cards of another key of the person, which a certificate root can be put on. */
   pair?: string[];
   plan: Plan;
+  /** For a goal that makes keys: how many new cards it takes now, and how many we advise to have, with spares. */
+  cards?: { now: number; advised?: number };
   /** Set when a question comes before the start: the passphrase that opens what ritueel keeps. */
   ask?: Ask;
 }
@@ -149,6 +158,8 @@ export interface Plan {
 /** A page outside the app, by its name. The program holds the addresses. */
 export type LinkName =
   | { page: 'guide'; slug: string; place?: Place }
+  /** A page of "Understand". */
+  | { page: 'learn'; slug: string }
   | { page: 'help'; code: string }
   /** The settings of GitHub: the list of keys, a new GPG key, a new login key. */
   | { page: 'github'; kind: 'keys' | 'gpg' | 'ssh' };

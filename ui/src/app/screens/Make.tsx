@@ -7,9 +7,10 @@ import { useEngine, useOutfit, useView } from '../engine/context';
 import type { Preview, Want } from '../engine/types';
 import { to } from '../lib/route';
 import { BackTo } from './BackTo';
-import { Actions, Button, GoTo, GuideLine, H1, Lead, Note, Quiet, Stuck } from '../ui/bits';
+import { Actions, Button, ErrorLine, GoTo, H1, Lead, Note, PlanGuide, Quiet, Stuck } from '../ui/bits';
 import { BESIDE_HAVE, H2, HAVE, Have, NumberRow, PLAN, READY } from '../ui/layout';
 import { T } from '../ui/T';
+import { Before } from './Before';
 
 /** The Preview of the answers. While a new one is on its way, the last one stays, so that the page does not jump. */
 export function usePreview(want: Want): Preview | undefined {
@@ -33,11 +34,19 @@ export function usePreview(want: Want): Preview | undefined {
 
 export function Result({ want, change, preview }: { want: Want; change: (want: Want) => void; preview: Preview | undefined }) {
   const Choices = choicesOf(want.way);
+  /** A person with a GPG key and one without get other plans, so the page does not guess: they say which. */
+  const unsaid = want.way === 'gpg' && !want.oldSaid;
+  const [asked, setAsked] = useState(false);
+  const ask = () => {
+    setAsked(true);
+    document.querySelector<HTMLInputElement>('input[name="old"]')?.focus();
+  };
   return (
     <section>
       <H1>This is what you will have.</H1>
       <div className={HAVE}>
         <div>
+          {preview && <Before want={want} preview={preview} />}
           <ul className="mt-2">
             {preview?.have.map(({ thing, text }) => (
               <Have key={thing.name} art={<Art thing={thing} />} name={thing.name}>
@@ -56,12 +65,19 @@ export function Result({ want, change, preview }: { want: Want; change: (want: W
         <div className={`${BESIDE_HAVE} [--check-gap:0px]`}>
           <Quiet>Change this if it does not fit.</Quiet>
           {Choices && <Choices want={want} change={change} pair={preview?.pair} />}
+          {unsaid && asked && <ErrorLine id="old-error">Say first whether you have a GPG key already.</ErrorLine>}
         </div>
       </div>
       <Actions stick>
-        <GoTo tone="main" to={to.plan(want.way)}>
-          This is what I want
-        </GoTo>
+        {unsaid ? (
+          <Button tone="main" onClick={ask}>
+            This is what I want
+          </Button>
+        ) : (
+          <GoTo tone="main" to={to.plan(want.way)}>
+            This is what I want
+          </GoTo>
+        )}
         <BackTo to={to.keys} />
       </Actions>
     </section>
@@ -108,7 +124,7 @@ export function Plan({ want, preview }: { want: Want; preview: Preview | undefin
                 </p>
               )}
               {!plan.canStart && <Note apart>{plan.why ?? 'ritueel cannot do this yet.'}</Note>}
-              {plan.guide && <GuideLine to={plan.guide} />}
+              {plan.guide && <PlanGuide to={plan.guide} />}
             </div>
           </div>
           {plan.canStart && preview.ask ? (

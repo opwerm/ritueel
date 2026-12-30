@@ -82,26 +82,23 @@ const has = async (some, what) => expect((await words()).includes(some), what);
 const hasNot = async (some, what) => expect(!(await words()).includes(some), what);
 const focused = (selector) => evalJs(`document.activeElement === ${q(selector)}`);
 
-/** The bar is the only thing on the page that stays at the bottom of the window. */
-const barTop = () => evalJs(`(() => { const e = [...document.querySelectorAll('main div')].find((d) => getComputedStyle(d).position === 'sticky'); return e ? [Math.round(e.getBoundingClientRect().top), Math.round(e.getBoundingClientRect().bottom)] : null; })()`);
-const strip = () => evalJs(`Math.round(document.querySelector('.bar')?.getBoundingClientRect().top ?? innerHeight)`);
-async function barInSight(when) {
-  const bar = await barTop();
-  const foot = await strip();
-  expect(!!bar && bar[0] > 0 && bar[1] <= foot + 1, `the bar with the yes is in the window: ${when}`);
+/** The yes stands at the end of the list: nothing of the page sticks to the window. */
+async function noBar(when) {
+  const stuck = await evalJs(`[...document.querySelectorAll('main div')].some((d) => getComputedStyle(d).position === 'sticky')`);
+  expect(!stuck, `nothing of the page sticks to the window: ${when}`);
 }
+const strip = () => evalJs(`Math.round(document.querySelector('.bar')?.getBoundingClientRect().top ?? innerHeight)`);
 /** Opens a row, and waits until it is open to its full height. */
 async function open(row) {
   if (!(await evalJs(`!!document.getElementById(${JSON.stringify(`row-${row}`)})`))) throw new Error(`no row ${row}`);
   if ((await evalJs(`document.getElementById(${JSON.stringify(`row-${row}`)}).getAttribute('aria-expanded')`)) !== 'true') await click(`#row-${row}`);
   await sleep(450);
 }
-/** All of the open row is above the bar, or it is taller than the room and begins at the top. */
+/** All of the open row is above the strip, or it is taller than the room and begins at the top. */
 async function rowSeen(row) {
   const [top, bottom] = await evalJs(`(() => { const r = document.getElementById(${JSON.stringify(`row-${row}`)}).closest('.grid').getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom)]; })()`);
-  const bar = await barTop();
-  const foot = bar ? bar[0] : await strip();
-  expect(top >= 0 && (bottom <= foot + 1 || top <= 24), `the open row "${row}" is not under the bar (row ${top} to ${bottom}, bar at ${foot})`);
+  const foot = await strip();
+  expect(top >= 0 && (bottom <= foot + 1 || top <= 24), `the open row "${row}" is in the window (row ${top} to ${bottom}, strip at ${foot})`);
 }
 const tick = (server) => click(`main input[aria-label="Send to ${server}"]`);
 const yes = () => click('main input[name=yes]');
@@ -113,13 +110,13 @@ async function plan() {
   await has('This is the only step that you cannot take back.', 'the page says that a send cannot be taken back');
   await has('nothing is sent, saved or copied', 'the page itself says that nothing is sent in "Try it"');
   await has('Yes: send my new keys to keys.openpgp.org and keyserver.ubuntu.com.', 'the yes names every server');
-  await barInSight('at the start');
+  await noBar('at the start');
   await shot('01-step');
   await shot('01-step-whole', true);
   await press('Publish');
   await has('Tick the box to say yes.', 'without the tick nothing is sent');
   expect(await focused('main input[name=yes]'), 'the focus is on the box of the yes');
-  await barInSight('with an error');
+  await noBar('with an error');
   await shot('02-no-yes');
 
   await open('key');
@@ -134,11 +131,11 @@ async function plan() {
   await tick('keyserver.ubuntu.com');
   await has('Yes: send my new keys to keys.openpgp.org.', 'the yes names the servers with a tick only');
   expect(!(await evalJs(`${q('main input[name=yes]')}.checked`)), 'another list of servers is another question: the box is empty again');
-  await has('Left out: keyserver.ubuntu.com.', 'the bar says which server is left out');
+  await has('Left out: keyserver.ubuntu.com.', 'the page says which server is left out');
   await tick('keys.openpgp.org');
   await has('No key server has a tick. Nothing is sent.', 'without a tick nothing is sent');
   await hasNot('Yes: send', 'without a tick there is no yes');
-  await barInSight('without a tick');
+  await noBar('without a tick');
   await shot('04-no-tick');
   await tick('keys.openpgp.org');
   await tick('keyserver.ubuntu.com');
@@ -186,14 +183,15 @@ async function plan() {
   await yes();
   await shot('08-yes');
   await press('Publish');
-  await see('Your keys are published.');
+  // one server refused, so the heading does not say "published"
+  await see('2 of 3 servers have it.');
   expect(await focused('main h1'), 'after the send the focus is on the heading');
   await has('ritueel sent it to keys.openpgp.org and keyserver.ubuntu.com, and read it back from each.', 'the page names the servers that took it');
   await has('pgp.example.org did not take it.', 'the page names the server that refused');
   await sleep(450);
   expect((await evalJs(`document.getElementById('row-key').getAttribute('aria-expanded')`)) === 'true', 'the public key is open, to save or copy it');
   expect((await evalJs('scrollY')) < 2, 'the page stays at its heading');
-  await barInSight('after the send');
+  await noBar('after the send');
   await shot('09-sent');
   await shot('09-sent-whole', true);
   await open('server-2');
@@ -209,6 +207,8 @@ async function plan() {
   await has('ritueel read your key back from keys.openpgp.org', 'after the click the server is up to date');
   await gitHub();
   await press('Go on');
+  await see('Use day-a on this computer.');
+  await press('Done');
   await see('Put the root cards away.');
   await shot('20-away');
   await evalJs(`document.querySelectorAll('main input[type=checkbox]').forEach((e) => e.click())`);
@@ -244,11 +244,11 @@ async function gitHub() {
   await shot('12-github');
   await press('Copy the public key');
   await has('Copied.', 'the copy is said in the step');
-  await type('#github-name', 'not a name');
+  await type('#github-name-gpg', 'not a name');
   await press('Save the name');
   await has('Type your name on GitHub, like example-person.', 'a wrong name is refused');
-  expect(await focused('#github-name'), 'the focus is on the name');
-  await type('#github-name', 'example-person');
+  expect(await focused('#github-name-gpg'), 'the focus is on the name');
+  await type('#github-name-gpg', 'example-person');
   await press('Save the name');
   await has('Your public key is not in the public list of example-person.', 'with the name ritueel looks at the public list');
   await press('I did it. Look again');
@@ -267,6 +267,8 @@ async function without() {
   await tick('keys.openpgp.org');
   await tick('keyserver.ubuntu.com');
   await press('Go on without sending');
+  await see('Use day-a on this computer.');
+  await press('Done');
   await see('Put the root cards away.');
   await evalJs(`document.querySelectorAll('main input[type=checkbox]').forEach((e) => e.click())`);
   await sleep(60);
@@ -323,7 +325,7 @@ async function trouble() {
   await press('Publish');
   await has('pgp.example.org did not take it.', 'the page says who refused');
   await hasNot('read it back', 'nothing was read back, and the page does not say so');
-  await barInSight('after a refusal');
+  await noBar('after a refusal');
   await open('server-3');
   await shot('51-refused');
   await tick('pgp.example.org');
