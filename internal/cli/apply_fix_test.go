@@ -3,7 +3,9 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -112,6 +114,49 @@ func TestEachFlagOfApplyGivenOnceWorksInAnyOrderAndSpelling(t *testing.T) {
 	})
 }
 
+// afOtherRun makes the whole ceremony of a saved plan in a copy of the bundle, and returns a function that puts its files
+// into the bundle. So does a ritueel that knows no lock on a bundle, such as version 0.2.0, or a program that keeps two
+// folders the same. A run of this ritueel is refused before it begins, see bundle_lock_test.go.
+func afOtherRun(t *testing.T, dir, plan, digest, keys string) (b result, arrives func()) {
+	t.Helper()
+	twin := filepath.Join(t.TempDir(), "ca")
+	sharedCopy(t, dir, twin)
+	b = arRun(t, newTicker(apClock).now, nil, false, "--dir", twin, "--output", "json", "apply", plan, "--key-dir", keys, "--confirm", digest)
+	return b, func() { afPut(t, twin, dir) }
+}
+
+// afPut writes the files of one folder into another one.
+func afPut(t *testing.T, from, to string) {
+	t.Helper()
+	err := filepath.WalkDir(from, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		inside, err := filepath.Rel(from, path)
+		if err != nil {
+			return err
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			return os.MkdirAll(filepath.Join(to, inside), info.Mode().Perm())
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if there, err := os.ReadFile(filepath.Join(to, inside)); err == nil && bytes.Equal(there, data) {
+			return nil
+		}
+		return os.WriteFile(filepath.Join(to, inside), data, info.Mode().Perm())
+	})
+	if err != nil {
+		t.Error(err)
+	}
+}
+
 func TestTheLoserOfTwoRunsOfOneSavedPlanIsExitCode3WithPlanUsedAndMakesNoKey(t *testing.T) {
 	dir, keys := arBundle(t)
 	keysB := filepath.Join(filepath.Dir(keys), "keys-b")
@@ -119,17 +164,17 @@ func TestTheLoserOfTwoRunsOfOneSavedPlanIsExitCode3WithPlanUsedAndMakesNoKey(t *
 		t.Fatal(err)
 	}
 	path, digest := arPlan(t, apClock, dir, "--key-dir", keys)
+	b, arrives := afOtherRun(t, dir, path, digest, keysB)
 	var bRan atomic.Bool
-	var b result
 	// The clock of the first run is read for the preflight, for the time of the confirmation and then
-	// for the time of the attempt. At the third reading the other run makes its whole ceremony, so that
+	// for the time of the attempt. At the third reading the ceremony of the other run is there, so that
 	// the attempt of the first run finds the name taken.
 	var calls atomic.Int32
 	tick := newTicker(apClock)
 	clock := func() time.Time {
 		if calls.Add(1) == 3 {
 			bRan.Store(true)
-			b = arRun(t, newTicker(apClock).now, nil, false, "--dir", dir, "--output", "json", "apply", path, "--key-dir", keysB, "--confirm", digest)
+			arrives()
 		}
 		return tick.now()
 	}
@@ -172,11 +217,15 @@ func TestTheRefusalWithPlanUsedIsTheLastLineOfTheTextForm(t *testing.T) {
 		t.Fatal(err)
 	}
 	path, digest := arPlan(t, apClock, dir, "--key-dir", keys)
+	b, arrives := afOtherRun(t, dir, path, digest, keysB)
+	if b.code != ExitOK {
+		t.Fatalf("the other run: exit %d, %s", b.code, b.stderr)
+	}
 	var calls atomic.Int32
 	tick := newTicker(apClock)
 	clock := func() time.Time {
 		if calls.Add(1) == 3 {
-			arRun(t, newTicker(apClock).now, nil, false, "--dir", dir, "apply", path, "--key-dir", keysB, "--confirm", digest)
+			arrives()
 		}
 		return tick.now()
 	}
