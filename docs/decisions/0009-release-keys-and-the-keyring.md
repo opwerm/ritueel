@@ -1,6 +1,6 @@
 # 0009 — Release keys are the root primaries; the keyring is a file that ritueel makes and a pipeline packages
 
-**Status:** Accepted
+**Status:** Accepted; amended by 0019
 **Date:** 2026-11-13
 
 ## Decision

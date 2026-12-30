@@ -1,6 +1,6 @@
 # 0011 — ritueel changes only your bundle, sends out only a public OpenPGP key, and prints what to do after a ceremony
 
-**Status:** Accepted; amended by 0014
+**Status:** Accepted; amended by 0014, 0021, 0024
 **Date:** 2026-11-13
 
 ## Decision

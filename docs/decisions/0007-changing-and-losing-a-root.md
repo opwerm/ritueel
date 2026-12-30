@@ -1,6 +1,6 @@
 # 0007 — A root changes by add, overlap, retire and revoke; revocation material and a drill prove the way back
 
-**Status:** Accepted
+**Status:** Accepted; amended by 0019
 **Date:** 2026-11-13
 
 ## Decision
