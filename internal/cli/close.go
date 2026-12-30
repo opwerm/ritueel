@@ -8,8 +8,8 @@ import (
 	ucli "github.com/urfave/cli/v3"
 
 	"ritueel.id/ritueel/internal/ceremony"
-	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/jsonset"
+	"ritueel.id/ritueel/internal/next"
 )
 
 // flagReason is the name of the flag of close that gives the reason.
@@ -20,7 +20,8 @@ const flagReason = "reason"
 // attempt at a terminal, or --confirm with the whole digest) and writes one closing record with its transcript. It reads no key directory,
 // opens no key and asks for no passphrase. A cut at any moment leaves the bundle as it was or closed, and the same close can be run again.
 //
-// KNOWN AND NOT SOLVED: there is no lock, so a close during a live run of the same ceremony cannot be detected.
+// It holds the bundle alone while it runs, so a close during a live run of the same ceremony is refused. The lock is of one computer: a run on
+// another one, over a shared drive, is not seen.
 var closeSpec = spec{
 	name:      "close",
 	usage:     "settle the attempt of a ceremony that stopped: print its journals and write a closing record that names the attempt and the reason",
@@ -97,9 +98,9 @@ func runClose(ctx context.Context, c *Call) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	w, err := fsx.Open(dir)
+	w, err := next.OpenToWrite(dir)
 	if err != nil {
-		return nil, err
+		return nil, applyError(err)
 	}
 	released := false
 	defer func() {

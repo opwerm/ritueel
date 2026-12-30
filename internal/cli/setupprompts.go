@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"ritueel.id/ritueel/internal/ceremony"
-	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/jsonset"
 	"ritueel.id/ritueel/internal/prompt"
 	"ritueel.id/ritueel/internal/smartcard/apdu"
@@ -18,9 +17,10 @@ const (
 	setupNoTerminal   = "this apply sets up a card, which asks for a passphrase and the Admin PIN at a terminal only, and standard input is not a terminal: run it at a terminal"
 )
 
-// setupRunIn gives the RunIn of the set-up of a card the way to open the card and to ask the person. It judges, before anything is written or asked, the
+// setupRunIn gives the run of the set-up of a card the way to open the card and to ask the person. It judges, before anything is written or asked, the
 // command line, that this program can reach a card and that there is a terminal. No key file is opened, so --key-dir is not read.
-func setupRunIn(c *Call, in *ceremony.RunIn, console *ceremony.Console) error {
+func setupRunIn(r *applyRun) error {
+	c := r.c
 	if c.FlagSet(flagPassphraseFD) {
 		return UsageError{Msg: setupNoDescriptor}
 	}
@@ -31,22 +31,8 @@ func setupRunIn(c *Call, in *ceremony.RunIn, console *ceremony.Console) error {
 	if !terminal.IsTerminal() {
 		return UsageError{Msg: setupNoTerminal}
 	}
-	src, err := prompt.NewSource(terminal)
-	if err != nil {
-		return err
-	}
-	in.OpenCard = cardOpening(c.FlagString(flagCardPort), c.Env.CardPorts, c.Env.CardOpener, plannedCard(in))
-	in.Setup = ceremony.SetupIn{Prompts: setupPrompts{src: src, console: console}}
-	return nil
-}
-
-// setupPromptsFor is prompts, told which card the set-up is of, and whether it is one of the published key.
-func setupPromptsFor(prompts ceremony.SetupPrompts, setup *files.CardSetup) ceremony.SetupPrompts {
-	if p, ok := prompts.(setupPrompts); ok {
-		p.underPublished, p.card, p.serial = setup.Published != "", setup.Card, setup.Serial
-		return p
-	}
-	return prompts
+	r.in.Cards.Day = dayCard(r)
+	return r.askAt(terminal)
 }
 
 // setupPrompts is [ceremony.SetupPrompts] at a terminal.

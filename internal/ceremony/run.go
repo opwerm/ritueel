@@ -270,8 +270,8 @@ const (
 //     the person did confirm.
 //  4. The ceremony folder with plan.json and the copies (a direct apply); then the state of the bundle is
 //     judged a second time, immediately before the attempt (this narrows the window of two runs at once
-//     and does not close it: no lock exists yet); then the key store is started ([RootStore.Start]: the
-//     folder test-only-keys is made and the driver is linked in the process, so that nothing of the
+//     and does not close it: the lock is the caller's, see [run.recheck]); then the key store is
+//     started ([RootStore.Start]: the folder test-only-keys is made and the driver is linked in the process, so that nothing of the
 //     store exists before the person confirmed); then the attempt and the two journals, before the first
 //     key is born.
 //  5. [MakeRoots]: the births, the fingerprints, the signatures, and the seven checks of the artifacts.
@@ -580,9 +580,10 @@ func (r *run) judgeState() error {
 // recheck is the second judgement of the state, immediately before the attempt is written. A bundle
 // that changed since the preflight (another run wrote an attempt, a record or a trust set while this
 // person was reading the plan) stops this run with the refusal that the preflight would give, before the
-// attempt and before any key. It narrows the window of two runs at once and does not close it: no lock
-// exists yet, so a run that starts between this judgement and the write of its attempt is not seen, and
-// the attempt that is created second is the one refused (reason plan-used, see [run.ceremony]).
+// attempt and before any key. It narrows the window of two runs at once and does not close it. The lock
+// on the bundle does, and the caller takes it (package next); it does not see a run on another computer
+// over a shared drive. Such a run that starts between this judgement and the write of its attempt is not
+// seen, and the attempt that is created second is the one refused (reason plan-used, see [run.ceremony]).
 //
 // For a saved plan nothing was written by this run, so the refusal is the one that the preflight gives.
 // For a direct apply the plan folder was written: a refusal then says so and keeps its reasons and its
