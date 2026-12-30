@@ -295,8 +295,8 @@ function find(world: World, want: SignWant): { key: MadeKey; old?: MadeService }
   return key && (want.service === undefined || old) ? { key, old } : undefined;
 }
 
-// What ritueel can do today: the lists know a request with a proof, which is the one of sluis.
-const BUILT = 'This is built for a request of sluis, and proven with test keys only.';
+// What ritueel can do today, for a request with a proof and for a plain one.
+const BUILT = 'This is built, and proven with test keys only.';
 
 export function preview(world: World, want: SignWant): ChangesPreview {
   const found = find(world, want);
