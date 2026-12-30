@@ -136,8 +136,8 @@ func TestEveryWordSaysWhetherItOpensSecrets(t *testing.T) {
 	walk = func(words []spec, above string) {
 		for _, s := range words {
 			word := strings.TrimSpace(above + " " + s.name)
-			if len(s.subs) > 0 {
-				walk(s.subs, word)
+			walk(s.subs, word)
+			if s.run == nil {
 				continue
 			}
 			switch s.secrets {

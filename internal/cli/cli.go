@@ -92,8 +92,8 @@ type spec struct {
 	// keeps what it was given ("was set", its count) in the flag value itself, so every run
 	// needs flag values of its own, not the ones a run before it has used.
 	flags func() []ucli.Flag
-	subs  []spec      // second words ("verify root-list"); a word with subs has no run
-	run   commandFunc // a word without subs has one
+	subs  []spec      // second words ("verify root-list")
+	run   commandFunc // a word without subs has one, and a word with subs may have one for itself alone ("keys")
 	// secrets says whether a run of the word opens a key or reads a PIN or a passphrase; a word with a run has it.
 	secrets secretUse
 }
@@ -255,14 +255,16 @@ func (inv *invocation) newCommand(s spec, parents, inherited []string) *ucli.Com
 		for _, sub := range s.subs {
 			cmd.Commands = append(cmd.Commands, inv.newCommand(sub, path, askable))
 		}
-		cmd.Action = func(_ context.Context, c *ucli.Command) error {
-			inv.command = first
-			if c.NArg() == 0 {
-				return UsageError{Msg: fmt.Sprintf("%s needs a second word", strings.Join(path, " "))}
+		if s.run == nil {
+			cmd.Action = func(_ context.Context, c *ucli.Command) error {
+				inv.command = first
+				if c.NArg() == 0 {
+					return UsageError{Msg: fmt.Sprintf("%s needs a second word", strings.Join(path, " "))}
+				}
+				return UsageError{Msg: fmt.Sprintf("%s: unknown command %+q", strings.Join(path, " "), c.Args().First())}
 			}
-			return UsageError{Msg: fmt.Sprintf("%s: unknown command %+q", strings.Join(path, " "), c.Args().First())}
+			return cmd
 		}
-		return cmd
 	}
 	cmd.Action = func(ctx context.Context, c *ucli.Command) error {
 		inv.command = first
@@ -481,6 +483,7 @@ func (inv *invocation) finish(err error) ExitCode {
 			v := carrier.carried()
 			res.Steps, res.Verdict, res.Fingerprint, res.LastRecord = v.Steps, v.Verdict, v.Fingerprint, v.LastRecord
 			res.Ceremony, res.Record, res.Closes = v.Ceremony, v.Record, v.Closes
+			res.Servers, res.GitHub, res.FoundKeys = v.Servers, v.GitHub, v.FoundKeys
 		}
 		var advised interface{ AdviceText() string }
 		if errors.As(err, &advised) {

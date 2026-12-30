@@ -423,4 +423,15 @@ var table = []Entry{
 			"signature-invalid", "store-not-allowed", "unknown-primary", "unknown-signer", "validity",
 		},
 	},
+	{
+		Code: "not-published",
+		What: "`ritueel keys publish` stopped before it did what you asked.",
+		Kept: "This stop sent no public key to a key server. Your keys are as they were.",
+		Do: "Read the message. It says what stands in the way. Set that right and run `ritueel keys publish` " +
+			"again.",
+		Reasons: []string{
+			"bundle-settings", "bundle-state", "file-exists", "in-bundle", "no-key-server", "no-public-key",
+			"server-list", "server-silent", "test-key",
+		},
+	},
 }

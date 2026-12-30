@@ -8,6 +8,7 @@ import (
 	"ritueel.id/ritueel/internal/buildinfo"
 	"ritueel.id/ritueel/internal/handoff/evidence/kms"
 	"ritueel.id/ritueel/internal/prompt"
+	"ritueel.id/ritueel/internal/publish"
 )
 
 // Env is everything a run needs from the outside: the three streams, the build information
@@ -72,6 +73,14 @@ type Env struct {
 	// KeyReader reads a requester's key of the store aws-kms for check 7. A test sets its own; nil is the cloud key service with the
 	// caller's own credentials, which loads nothing until such a key is read and refuses a test binary.
 	KeyReader kms.Connector
+	// Network is how publish asks a server. Only the program itself sets it, in a file that the offline build leaves out;
+	// a test sets one of its own, so that no test reaches a real server. Nil means that this program cannot reach the
+	// network: publish is then an error, before anything is asked.
+	Network publish.Network
+	// ConfigDir is ritueel's folder of settings, as [owners.SettingsDir] gives it, with the list of owners and the person's
+	// own list of key servers. Empty means the list of owners in ~/.config/ritueel below Home, and no list of key servers:
+	// publish then stops, because it does not guess which one applies.
+	ConfigDir string
 }
 
 // withDefaults returns the Env with every nil stream replaced, so that the command line

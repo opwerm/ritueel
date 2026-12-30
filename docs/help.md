@@ -318,3 +318,11 @@ The app is not built yet, and the commands of ritueel 0.2.0 show no help code. S
 - **What is unchanged:** Nothing is signed from it, and a computer that checks a list keeps the list that it has.
 - **What to do:** Do not use it. The message says which check failed. Get a new one from whoever made it. If it fails again, find out who can change it on its way to you.
 - **Reason names:** `algorithm-unsupported`, `ca-bundle-mismatch`, `expired`, `insufficient-signers`, `issuer`, `key-mismatch`, `malformed`, `policy`, `possession-invalid`, `profile`, `proof-invalid`, `removal-invalid`, `request-mismatch`, `request-refused`, `rollback`, `sequence-conflict`, `signature-invalid`, `store-not-allowed`, `unknown-primary`, `unknown-signer`, `validity`
+
+## not-published
+
+**`ritueel keys publish` stopped before it did what you asked.**
+
+- **What is unchanged:** This stop sent no public key to a key server. Your keys are as they were.
+- **What to do:** Read the message. It says what stands in the way. Set that right and run `ritueel keys publish` again.
+- **Reason names:** `bundle-settings`, `bundle-state`, `file-exists`, `in-bundle`, `no-key-server`, `no-public-key`, `server-list`, `server-silent`, `test-key`

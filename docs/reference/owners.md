@@ -25,7 +25,7 @@ Neither file holds a key, a PIN or a passphrase. The list holds the serial numbe
 - **No link.** A symbolic link in the place of one of these files, or of a folder between your home folder and the file, is refused and not followed. A person whose `~/.config` is a link cannot use the list yet, and gives the folder with `--dir`. The same holds for a plan when `~/.local` or `~/.local/share` is a link.
 - **Whole or not at all.** A write goes to a new file, which then takes the name of the old one.
 - **Two programs at once.** A program that writes holds the lock `ritueel.lock`. When the file changed after it was read, the write is refused and the change of the other program stays.
-- **Linux and macOS.** On another system the list is not read, and `--dir` works. The variables `XDG_CONFIG_HOME` and `XDG_DATA_HOME` are not read.
+- **Linux and macOS.** On another system the list is not read, and `--dir` works. When `XDG_CONFIG_HOME` holds a whole path, the list is `ritueel/list.json` below it, and `~/.config/ritueel` in this page means that folder. A list that stands in `~/.config/ritueel` already is still found while the other folder has none. `XDG_DATA_HOME` is not read.
 
 ## The list
 

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -56,7 +57,45 @@ func (d *Damaged) Error() string { return "the file cannot be used: " + d.Why }
 func (d *Damaged) Unwrap() error { return d.Err }
 
 // Store reads and writes the files of one person.
-type Store struct{ home string }
+type Store struct {
+	home string
+	// settings is the folder of the list when it is not ~/.config/ritueel, and "" when it is.
+	settings string
+}
+
+// In sets the folder of the list, as [SettingsDir] gives it, and returns the store. "" keeps ~/.config/ritueel.
+func (s *Store) In(settings string) *Store {
+	if settings != "" && filepath.Clean(settings) != s.below(settingsPath) {
+		s.settings = filepath.Clean(settings)
+	}
+	return s
+}
+
+// settingsDir is the folder of the list.
+func (s *Store) settingsDir() string {
+	if s.settings != "" {
+		return s.settings
+	}
+	return s.below(settingsPath)
+}
+
+// open opens the folder of a place. A folder of the list elsewhere is reached from the folder above it, which is opened
+// as the system gives it, as the home folder is; with create it is made when it is not there.
+func (s *Store) open(place []string, create bool) (*folder, error) {
+	if s.settings == "" || place[0] != settingsPath[0] {
+		return openFolder(s.home, place, create)
+	}
+	above := filepath.Dir(s.settings)
+	if _, err := os.Stat(above); errors.Is(err, fs.ErrNotExist) {
+		if !create {
+			return nil, ErrMissing
+		}
+		if err := os.MkdirAll(above, 0o700); err != nil {
+			return nil, fmt.Errorf("make the folder %s: %w", jsonset.EscapeExact(above), err)
+		}
+	}
+	return openFolder(above, []string{filepath.Base(s.settings)}, create)
+}
 
 // New returns the store of the person with this home folder. It reads nothing.
 func New(home string) (*Store, error) {
@@ -77,7 +116,7 @@ func (s *Store) below(elems []string) string {
 }
 
 // ListPath is the path of the list.
-func (s *Store) ListPath() string { return filepath.Join(s.below(settingsPath), listName) }
+func (s *Store) ListPath() string { return filepath.Join(s.settingsDir(), listName) }
 
 // DataPath is the default place: it holds a folder for each owner.
 func (s *Store) DataPath() string { return s.below(dataPath) }
@@ -114,7 +153,7 @@ func (s *Store) Save(l *List) error {
 
 // checkPlaces refuses a bundle in the folder of the list, which holds the list and nothing else.
 func (s *Store) checkPlaces(l *List) error {
-	settings := s.below(settingsPath)
+	settings := s.settingsDir()
 	for _, o := range l.Owners {
 		for _, p := range o.Bundles {
 			if p == settings || strings.HasPrefix(p, settings+string(filepath.Separator)) {
@@ -225,7 +264,7 @@ func unchanged(dir *folder, name, seen string) error {
 }
 
 func (s *Store) readFile(place []string, name string) ([]byte, error) {
-	dir, err := openFolder(s.home, place, false)
+	dir, err := s.open(place, false)
 	if err != nil {
 		return nil, err
 	}
@@ -233,7 +272,7 @@ func (s *Store) readFile(place []string, name string) ([]byte, error) {
 	// a file that is not there is just not there, whatever the mode of its folder
 	there, err := dir.holds(name)
 	if err != nil {
-		return nil, openFault("the file "+jsonset.EscapeExact(filepath.Join(s.below(place), name)), err)
+		return nil, openFault("the file "+jsonset.EscapeExact(filepath.Join(dir.path, name)), err)
 	}
 	if !there {
 		return nil, ErrMissing
@@ -246,7 +285,7 @@ func (s *Store) readFile(place []string, name string) ([]byte, error) {
 
 // openToWrite opens a folder, which it makes when it is not there, and takes its lock. done lets both go.
 func (s *Store) openToWrite(place []string) (dir *folder, done func(), err error) {
-	dir, err = openFolder(s.home, place, true)
+	dir, err = s.open(place, true)
 	if err != nil {
 		return nil, nil, err
 	}

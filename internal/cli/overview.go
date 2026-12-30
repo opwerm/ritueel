@@ -23,6 +23,7 @@ var keysSpec = spec{
 	usage:   "show your keys by owner, where each one is and until when it is valid",
 	run:     runKeys,
 	secrets: opensNothing,
+	subs:    keysNetworkSubs, // publish, which the offline build leaves out
 }
 
 var cardsSpec = spec{
@@ -41,9 +42,12 @@ var filesSpec = spec{
 
 // notBuiltGoal is the usage error of a goal that has a name and is not built (record 0022, rule 13); nil for other words.
 func notBuiltGoal(words []string) error {
+	if err := absentWord(words); err != nil {
+		return err
+	}
 	typed := programName + " " + strings.Join(words, " ")
 	for _, g := range guide.Goals() {
-		if typed != g.Command && !strings.HasPrefix(typed, g.Command+" ") {
+		if g.CommandBuilt || typed != g.Command && !strings.HasPrefix(typed, g.Command+" ") {
 			continue
 		}
 		msg := g.Command + " is not built"

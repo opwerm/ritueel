@@ -28,7 +28,7 @@ These names and flags are proposed, awaiting the maintainer: the template names 
 | `ritueel revoke KEY... \| --card CARD --reason REASON [--material FILE] [--removal FILE] [--key-dir DIR]` | The act. It revokes now and alone, with the stored revocation material or the cards that issued. It reads no wanted file and no plan, and it is no part of `apply`. | Yes | 0007 rules 11, 12 and 14 |
 | `ritueel check cards\|request STEM\|history\|restore\|material FILE` | Reads and compares; it signs nothing. `cards`: the card against the built-in layout. `request`: the hand-off checks of a request. `history`: the hash chain, every file a ceremony record lists against its digest, and the names and the files in the history and trust folders. `restore`: the restore check of a copy of the key directory of a person's own key, built; it writes its report into the bundle ([the check](/reference/drill/#the-restore-check)). `material`: a stored revocation, a verdict only. | No | 0003 rule 6; 0006 rules 8 and 31; 0007 rule 24 |
 | `ritueel check tls HOST:PORT` | Proposed (record 0011). Reads the chain a live service presents and says which delegation and root it shows. It is not proof that a key is not revoked. | No | [record 0011](../decisions/0011-publishing-and-what-to-do-after-a-ceremony.md) |
-| `ritueel publish [--revocation FILE]` | A separate process, never inside a ceremony. Sends the public OpenPGP key to the built-in keyservers, or to those in `ritueel.yaml` instead, after a typed confirmation, then reads it back. With `--revocation FILE` it sends the revocation signature the holder keeps apart. The block `keyservers`, the read-back and the flag `--revocation` are proposed. Details are in [After a ceremony](/reference/cli/#after-a-ceremony). | Yes | [record 0011](../decisions/0011-publishing-and-what-to-do-after-a-ceremony.md) |
+| `ritueel keys publish [--look] [--github NAME] [--older SERVER...] [--save FILE]` | A separate process, never inside a ceremony. Shows what the key servers have of a person's public OpenPGP key, sends it after one typed `yes`, and reads it back. Built, but no real server was asked yet. The block `keyservers` of `ritueel.yaml` and the flag `--revocation FILE` are proposed. Details are in [Publish](/reference/cli/#publish). | To send | [record 0011](../decisions/0011-publishing-and-what-to-do-after-a-ceremony.md), [record 0021](../decisions/0021-ritueel-shows-where-a-public-key-is.md) |
 | `ritueel close CEREMONY --reason TEXT [--confirm DIGEST]` | Closes an unresolved attempt: prints the birth journal and the journal of signatures, and writes a closing record. On the stick it reads the trace area first, makes the missing files from it and shows an act that has no result. Built so far for a stopped adoption that left no root file and no trust set standing, and for a stopped ceremony that adds subkeys to an adopted key, from the bundle alone; the trace area is not built ([Built so far](/reference/cli/#built-so-far)). | Yes | 0005 rules 10, 14, 38 and 39 |
 | `ritueel verify root-list\|crl\|ssh-ca-keys\|keyring FILE...` | The host's and the relying party's side of each trust file. It runs the checks on a file, signs and writes nothing, and needs no bundle. | No | 0006 rules 21, 24 and 26; [record 0009](../decisions/0009-release-keys-and-the-keyring.md) |
 | `ritueel wizard [--web]` | The guided mode, which asks line by line in the terminal; with `--web`, also a read-only page served on localhost. The page has four entries, shows the plan and its digest in History, and cannot confirm anything; its one write, built later, is an inert proposal ([the page](/reference/wizard/)). The page calls the same API as the commands, served by the same ritueel process on one fixed loopback port; `--web` prints its address, and the name of the flag is proposed ([the process](/reference/wizard/#the-ritueel-process)). | Yes | [record 0010](../decisions/0010-the-engine-the-process-and-the-page.md) rules 2, 3, 6, 11 and 12 |
@@ -360,6 +360,7 @@ Beside the fourteen command words stand three words for a person, and `ritueel` 
 - `close`: settles an open attempt of a stopped ceremony, for a stopped adoption whose run left no root file and no trust set standing, and for a stopped ceremony that adds subkeys (exit codes 0, 1, 2, 3 and 5). It reads the bundle alone, writes one closing folder and asks for the first eight characters of the plan digest, or `--confirm`. The members of the object are the common ones, `ceremony`, `record` and `closes`. Not built: closing a stopped adoption whose root file or trust set stands, and the trace area.
 - `status`: for a personal bundle and a company's bundle with a root on two root cards, with no argument (exit codes 0, 1, 2, 3, 10, 11 and 12). It reads the bundle alone and writes nothing. For a company it shows the root keys, the root list and the card of the year, and warns of their ends. For a person it shows the adopted key with its subkeys and ceremonies, the history, the findings (the end of the key, of its subkeys and of the certification of the standby under a published key, open attempts, a history that does not hold, the restore check) and information lines; it does not compare the wanted files with the key yet, but for what a renewal would sign. The arguments, a company's root in software or in a cloud key, intermediates and CRLs, the trace area and a fork beyond what the history check finds are not built.
 - `check restore`: checks a copy of the key directory of a person's own OpenPGP key against the bundle, in seven steps (exit codes 0, 1, 2, 3 and 4). It never writes into the copy, signs nothing, writes one report into the bundle when it reached a verdict, and asks for one passphrase. Step 3 is not built ([the check](/reference/drill/#the-restore-check)).
+- `publish`: shows what the key servers and a GitHub name have of a person's public OpenPGP key, sends it after one `yes`, reads it back, and looks for older copies ([Publish](#publish)) (exit codes 0, 1, 2, 3 and 5). No real server was asked yet. Not built: `--revocation`, the block `keyservers`, a built-in list of servers for older copies, and ending or adding a key that was found.
 - `new`: makes a bundle folder with its starter wanted files (with `--template personal`, those of a person's own OpenPGP key), and refuses a name that exists, a missing parent, a parent whose links cannot be followed and a folder inside a bundle (exit codes 0, 1 and 2). It makes no key and touches no card.
 - `check request`: runs checks 1 to 9 of the hand-off contract on one request of a bundle (exit codes 0, 1, 2 and 3). It exits 0 only for an accepted request. Every run that prints the nine results warns that the trust set was not checked. A run in which a check did not run, such as one with no `--delegation`, is exit code 1 and not a verdict. A request with a cloud key is read from AWS KMS with your own credentials or the delegation's read role; this was never run against the real service. An `openpgp-subkey` request is judged with the primaries of the newest trust set. It signs and writes nothing.
 - `revoke`: for [a person's key](#revoke-for-a-persons-key), for the subkeys of a lost day card, and for [a company's root key on a root card](#revoke-for-a-companys-root-key).
@@ -419,18 +420,97 @@ A script that confirms may also have to pass `--only`. That is proposed and not 
 ## After a ceremony
 
 :::note[Proposed]
-Every flag, form and list name in this section is proposed, awaiting the maintainer; the command words are decided. The rules are [record 0011](../decisions/0011-publishing-and-what-to-do-after-a-ceremony.md). ritueel changes only your bundle, sends out only a public OpenPGP key, and never runs a command with administrator rights.
+Every flag, form and list name in this section is proposed, those of `keys publish` too, awaiting the maintainer; the command words are decided. The rules are [record 0011](../decisions/0011-publishing-and-what-to-do-after-a-ceremony.md). ritueel changes only your bundle, sends out only a public OpenPGP key, and never runs a command with administrator rights.
 :::
 
 | Command | Does | Needs a person |
 |---|---|---|
-| `ritueel publish [--revocation FILE]` | A separate process, never inside a ceremony and absent from the offline build. Rebuilds the public key from the verified ceremony record, shows a preview (every user ID, subkeys, fingerprint, each server, "what is published cannot be withdrawn"), waits for the typed confirmation (the first 8 characters of the fingerprint and the server name; 16 characters for a revocation), sends to the built-in keyservers or to those in `ritueel.yaml`, reads back and compares. Refuses a test root and a run while a ceremony runs; reads no token. With `--revocation FILE` it sends the revocation signature the holder keeps apart. | Yes |
+| `ritueel keys publish` | Built. See [Publish](#publish). | To send |
+| `ritueel keys publish --revocation FILE` | Not built. Sends the revocation signature the holder keeps apart, after a stricter confirmation. | Yes |
 | `ritueel check tls HOST:PORT` | Reads the chain a live service presents and says which delegation and root it shows, with the time, the source and the facts; it is not proof that a key is not revoked. Whether Go exposes the full presented chain is not researched. | No |
 | `ritueel verify root-list FILE (--held FILE \| --pin SHA256... [--min-sequence N])` | Run on the two fetched files, the list and its `.jws` (the host checks itself). The command is built ([the command](/reference/cli/#the-first-versions-commands)). A form that reads standard input is not decided. | No |
 
 After an adoption of a person's own key that completed, `apply` prints the block `next steps:` with seven steps, and the object has the member `next_steps` ([the steps](/guides/after-a-ceremony/#what-ritueel-prints)). Nothing is printed after a stop, a refusal, `--plan-only`, `close` or the first `apply` of an x509 test root; a list of next steps for the other ceremonies (its name, NEXT STEPS, is proposed) is proposed: what changed, who needs it, how. Later: `check --local`, which matches installed roots to the bundle by key pin.
 
-Exit codes of these commands are fixed with the code.
+The exit codes of `keys publish` are below; those of the other commands are fixed with the code.
+
+### Publish
+
+`ritueel keys publish` is for a person's own OpenPGP key. In a program built with the tag `offline` the word is not there. The object of `--output json` names it `keys`, its first word. It is a run of its own. It opens no card and no key file, and asks for no PIN and no passphrase. It takes the public key from the verified history of the bundle.
+
+:::caution[Not tried on a real server]
+The command is proven only against a server made for its tests. How keys.openpgp.org, keyserver.ubuntu.com and GitHub answer is taken from notes and is not tried yet.
+:::
+
+Each row is a run of its own:
+
+| Form | What it does | Network |
+|---|---|---|
+| `keys publish` | Looks at each server on the list, shows the difference, asks for one `yes`, sends, reads back. | Reads and sends |
+| `keys publish --look` | Shows what each server has. | Reads |
+| `keys publish --save FILE` | Writes the public key as text into a new file outside the bundle. | None |
+| `keys publish --github NAME` | Reads the public list of keys of that GitHub name, compares, and says what to do by hand. | Reads |
+| `keys publish --older SERVER...` | Looks for older copies at the servers you name, and sorts the day-to-day keys in them. | Reads |
+| `keys publish --servers` | Shows the list of key servers of this computer. | None |
+| `keys publish --add-server SERVER` | Asks the server for your key, and puts it on your list when it answers. | Reads |
+| `keys publish --take-off SERVER` | Takes the server off your list. What was sent there stays there. | None |
+
+These flags go with them:
+
+| Flag | With | Meaning |
+|---|---|---|
+| `--key LABEL` | Every form that reads the bundle, but `--add-server` | Only this main key. Without it: every main key for a send, a look, GitHub and older copies, and the active one for `--save`. |
+| `--leave-out SERVER` | A send, `--look` | Neither ask this server nor send to it in this run. Can be given again. |
+| `--new-mail` | A send | Send again to a server that waits for a click in its mail. |
+| `--github NAME` | `--look`, `--older` | Read the public list in the same run. |
+
+**The list.** keys.openpgp.org and keyserver.ubuntu.com are built in ([record 0014](../decisions/0014-ritueel-knows-two-keyservers.md)). Your first change makes your own list, which starts as a copy and then replaces the built-in one as a whole. It is the file `keyservers.json` in the folder of ritueel: `$XDG_CONFIG_HOME/ritueel` when that variable holds a whole path, and else `~/.config/ritueel`, beside [the list of owners](/reference/owners/). An empty list means that nothing is sent. A list that cannot be read stops the run; the built-in list never takes its place. A `keyservers` block in `ritueel.yaml` is not built: a bundle with one is refused with `bundle-settings`.
+
+**The yes.** One `yes` covers the send. The question names every server, each key with its fingerprint, and every name and address that everybody can then read. It also says when the key carries photographs, or the signatures of your other main keys. Only the word `yes` in small letters counts, and there is one try. A script cannot send: without a terminal the run is a usage error, and no server is asked.
+
+**What a server has** is one of these, in the text and as `state`:
+
+| `state` | Meaning |
+|---|---|
+| `same` | The newest copy of the key. |
+| `older` | A copy that lacks something. The run says what is new, ended or valid for longer here. |
+| `has-more` | A copy with something that your copy does not have. |
+| `waits-for-mail` | The newest copy, but an address waits for your click in the mail of the server. |
+| `not-there` | The server said that it has no copy. |
+| `no-answer` | No answer. It is not known what the server has, and nothing is sent to it. |
+| `not-read` | An answer that is not your key or cannot be read. Nothing is sent to it. |
+
+**What a server learns.** Each server that is asked sees the fingerprint of the key and the network address of your computer. GitHub sees the user name in place of the fingerprint. A look for older copies names the servers before it asks them.
+
+**Answers are foreign data.** Only https is used, and a redirection is not followed. An answer has a limit of size and of time. A signature counts only when it is good. No text of a server reaches the terminal unescaped. A proxy from the usual environment variables is used.
+
+**GitHub.** ritueel never signs in there. It cannot see whose account a name is. A key that changed is deleted there and added again by you.
+
+**Older copies.** The day-to-day keys of the copies are sorted: on a card you have, valid with an unknown place, only on GitHub, and already ended. ritueel ends none and adds none.
+
+**Exit codes:**
+
+| Code | Meaning |
+|---|---|
+| 0 | A send: every server that was asked has the newest key. A look: at least one server answered. The other forms: done. |
+| 1 | A send after which some server is not known to have the newest key, or a look with no answer at all. The object still has `servers`. |
+| 2 | Usage error, and a send with no terminal. |
+| 3 | Refused, before any key is sent. |
+| 5 | Anything else than `yes` was typed. Nothing was sent. |
+
+The reasons of code 3:
+
+| Reason | Meaning |
+|---|---|
+| `not-personal`, `no-public-key` | The bundle is a company's, or has no public key yet. |
+| `bundle-state` | The history or the files of the bundle do not hold. |
+| `bundle-settings` | `ritueel.yaml` is not there or does not read. |
+| `unfinished-ceremony`, `test-key` | Only for a send: a ceremony is not settled, or the key is a test key. |
+| `server-list` | Your own list cannot be used. |
+| `server-silent`, `no-key-server` | The server to add gave no answer, or not that of a key server. |
+| `file-exists`, `in-bundle` | The file of `--save` is there already, or would lie in the bundle. |
+
+A build with the Go build tag `offline` has no word `keys publish` and no network client. No release has such a build yet.
 
 ## Machine-readable output
 
@@ -444,9 +524,9 @@ Every object has `output`, `command`, `exit_code`, `outcome` and `warnings`. `re
 | `command` | The first word of the command, one of the fourteen command words (`apply`, `new`, `join`) or of the [words that only show](#the-words-that-only-show). For `ritueel` alone it is the empty string, with the exit code 0. For `verify root-list` it is `verify`, and for `check history` it is `check`. When no command word was read (none given, an unknown word, or a flag the program does not know before the word) it is the empty string. |
 | `exit_code` | The exit code the command returns. |
 | `outcome` | The word of the exit code: `done` for 0, `failed` for 1 and 70, `usage` for 2, `refused` for 3 and 4, `not-confirmed` for 5. The codes 10, 11 and 12 of `status` have the words `notice`, `alert` and `critical`: the level of the highest finding. |
-| `reasons` | When refused: the codes: `bundle-in-use` of every command that writes to a bundle while another one works in it, those in the [hand-off contract](/reference/hand-off-contract/#the-answer) or the [root list](/reference/root-list/#how-a-host-reads-it) where they apply, the codes of [a card](/reference/cards/#what-is-checked-on-a-card) and of [a KMS root](/reference/kms-root/#the-checks), `plan-stale` for a plan that no longer matches the bundle, `plan-version`, `plan-used` and `clock-behind` ([proposed](/reference/ceremony-record/#the-plan-digest-and-the-confirmation)), `root-returns` for a plan that would add a root key that left the root list ([record 0006](../decisions/0006-bundle-history-and-trust-files.md), rule 54), the codes of the refusals of an adoption ([the plan of an adoption](/reference/personal-openpgp/#the-plan-of-an-adoption) and [running a plan](/reference/personal-openpgp/#running-a-plan)), those of a later ceremony ([adding a subkey](/reference/personal-openpgp/#adding-a-subkey-made-elsewhere)), the codes of `apply` for a personal bundle (`unfinished-ceremony`, `files-stand`, `ceremony-kind`, `key-state`), the codes of `close` (`no-attempt`, `already-resolved`, `clock-behind`, `closing-name-taken`, `set-stands`, `history`, `attempt-damaged`), the codes of `check restore` (`not-personal`, `no-adoption`, `record-not-judged`, `history`, `last-digest`, `attempt-open`, `key-ending`, `key-file`, `revocation-file`, `trust-set`, `not-run`, `wrong-passphrase`, `key-dir`), the codes of [`sign release`](#sign-a-release), and the names of the [findings of `check history`](/reference/ceremony-record/#the-hash-chain). |
+| `reasons` | When refused: the codes: `bundle-in-use` of every command that writes to a bundle while another one works in it, those in the [hand-off contract](/reference/hand-off-contract/#the-answer) or the [root list](/reference/root-list/#how-a-host-reads-it) where they apply, the codes of [a card](/reference/cards/#what-is-checked-on-a-card) and of [a KMS root](/reference/kms-root/#the-checks), `plan-stale` for a plan that no longer matches the bundle, `plan-version`, `plan-used` and `clock-behind` ([proposed](/reference/ceremony-record/#the-plan-digest-and-the-confirmation)), `root-returns` for a plan that would add a root key that left the root list ([record 0006](../decisions/0006-bundle-history-and-trust-files.md), rule 54), the codes of the refusals of an adoption ([the plan of an adoption](/reference/personal-openpgp/#the-plan-of-an-adoption) and [running a plan](/reference/personal-openpgp/#running-a-plan)), those of a later ceremony ([adding a subkey](/reference/personal-openpgp/#adding-a-subkey-made-elsewhere)), the codes of `apply` for a personal bundle (`unfinished-ceremony`, `files-stand`, `ceremony-kind`, `key-state`), the codes of `close` (`no-attempt`, `already-resolved`, `clock-behind`, `closing-name-taken`, `set-stands`, `history`, `attempt-damaged`), the codes of `check restore` (`not-personal`, `no-adoption`, `record-not-judged`, `history`, `last-digest`, `attempt-open`, `key-ending`, `key-file`, `revocation-file`, `trust-set`, `not-run`, `wrong-passphrase`, `key-dir`), the codes of [`keys publish`](#publish), the codes of [`sign release`](#sign-a-release), and the names of the [findings of `check history`](/reference/ceremony-record/#the-hash-chain). |
 | `error` | When failed or a usage error: a message for a person. Its wording is not part of the format. |
-| `warnings` | A list of strings, one for each warning, in the order the command gave them; a warning given twice is listed twice, and the list is `[]` when there is none. A warning does not change the exit code. The warning of a held list that has expired is `held-expired`. The warning of a `check request` run that prints the nine results, accepted or not, is `trust-set-unchecked`; an accepted OpenPGP subkey on a card, under a delegation that names no card, has `card-not-compared` before it. In both output modes each warning is also a line on standard error, `ritueel: warning: ` and the text, which is shown with escapes like every text on the terminal. The wording of the line is for a person. |
+| `warnings` | A list of strings, one for each warning, in the order the command gave them; a warning given twice is listed twice, and the list is `[]` when there is none. A warning does not change the exit code. The warning of a held list that has expired is `held-expired`. The warning of a `check request` run that prints the nine results, accepted or not, is `trust-set-unchecked`; an accepted OpenPGP subkey on a card, under a delegation that names no card, has `card-not-compared` before it. `keys publish` has `no-answer` when it is not known what some server has, and `key-only-there` when a copy has a day-to-day key that the bundle's public key lacks. In both output modes each warning is also a line on standard error, `ritueel: warning: ` and the text, which is shown with escapes like every text on the terminal. The wording of the line is for a person. |
 
 And these where they apply:
 
@@ -477,6 +557,11 @@ And these where they apply:
 | `advice` | `check restore`, for the exit codes 1, 3 and 4 | The advice to keep the original key in the person's own OpenPGP program until a copy has passed; for the exit code 1 it is also in the text of `error`. Absent for the exit codes 0 and 2, and for a copy that passed whose report could not be written. |
 | `fingerprint`, `last_record_sha256` | `check restore`, when the files of the bundle that hold them were checked | The fingerprint of the adopted key, and the digest of the newest ceremony record. Absent when they were not checked. |
 | `findings` | `status` | A list of `{ "level", "kind", "name", "expires_at", "days_left", "key", "object" }`, highest level first, and `[]` when there is none. `key` is the label of the former key of a `former-key-revoked` finding, or of a company's root key that ends or is revoked, and absent for every other finding. `object` is what ends under the published key (`delegations/<name>`, `<root>/encryption` or `vouches/<file>`) or of a company's root (`root-list`, `roots/<label>`), and absent for every other finding. Built: the kinds `history`, `attempt`, `root`, `root-list`, `root-set` and `drill`, and `expires_at` and `days_left` for a date; for a `drill` finding `expires_at` is the day the check was due, and `days_left` is negative for a date that has passed. `level` is `notice`, `alert` or `critical`, `kind` is `history`, `intermediate` (the certificate of a delegation), `root`, `root-list`, `ssh-ca-keys`, `crl`, `attempt`, `root-set`, `root-overlap`, `drill`, `fork` or `wanted` (a wanted file that fails its check, not a deleted line; the name `wanted` is proposed). A deleted wanted line is a finding too (0005 rule 5); its kind is fixed with the code. |
+| `servers` | `keys publish`, when servers were asked | A list of `{ "server", "keys" }`. A key is `{ "label", "fingerprint", "state", "lacks", "only_there", "sent", "mailed" }`. `state` is as in [Publish](#publish). `lacks` is what the copy of the server lacks and `only_there` what only it has: lists of `{ "object", "change", "fingerprint", "until" }`, absent when empty. `object` is `main-key`, `subkey` or `user-id`, and `change` is `new`, `ended`, `longer`, `shorter`, `newer` or `unread`. `sent` is `taken`, `refused` or `not-known` for a key that was sent. `mailed` is `true` when the server said that it mails the addresses. No user ID is in it. |
+| `github` | `keys publish --github` | `{ "list", "keys", "other_keys" }`: `list` is `read`, `not-there`, `no-answer` or `not-read`, `keys` are as in `servers`, and `other_keys` is the number of keys that are not of this bundle. |
+| `found_keys` | `keys publish --older` | A list of `{ "fingerprint", "label", "group", "own_copy", "places", "valid_at", "ends_at" }`, one for each day-to-day key. `group` is `on-a-card`, `place-unknown`, `only-on-github` or `ended`. |
+| `keyservers` | `keys publish` with `--servers`, `--add-server` or `--take-off` | `{ "own", "servers" }`: `own` is `true` for your own list. |
+| `saved` | `keys publish --save` | `{ "name", "sha256" }` of the file that was written. |
 | `records` | `status ceremonies` | A list of `{ "ceremony", "command", "outcome", "sha256" }`, in chain order. |
 | `owners` | `ritueel` alone, `keys`, `files` | A list of `{ "name", "github", "bundles", "unfinished_plan" }`, `[]` when there is none. [Below](#the-members-of-the-words-that-only-show). |
 | `cards` | `cards` | A list of `{ "serial", "name", "colour", "kind", "holds" }`, `[]` when there is none. [Below](#the-members-of-the-words-that-only-show). |

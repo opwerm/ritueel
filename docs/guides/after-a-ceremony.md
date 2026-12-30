@@ -5,7 +5,7 @@ sidebar:
   order: 8
 ---
 
-*Design phase. ritueel prints the list of next steps after an adoption of a person's own key and after a later ceremony that adds subkeys to that key, when it completed, and after nothing else; everything else on this page is not built. The command words are decided, and the flag, form and list names marked proposed are not ([record 0011](../decisions/0011-publishing-and-what-to-do-after-a-ceremony.md)). The commands of other tools below are for you to run by hand; ritueel runs none of them and holds no token. Use example names; the snippets are not tested.*
+*Design phase. ritueel prints the list of next steps after an adoption of a person's own key and after a later ceremony that adds subkeys to that key, when it completed, and after nothing else. `ritueel keys publish` is built, and no real server was asked with it yet. Everything else on this page is not built. The command words are decided, and the flag, form and list names marked proposed are not ([record 0011](../decisions/0011-publishing-and-what-to-do-after-a-ceremony.md)). The commands of other tools below are for you to run by hand; ritueel runs none of them and holds no token. Use example names; the snippets are not tested.*
 
 The rule is short: ritueel changes only your bundle. The one thing it may send out is your public OpenPGP key, to two known keyservers or to your own list. For everything else it prints what to do. This page is that "what to do", one section for each place a ceremony's result goes.
 
@@ -19,43 +19,46 @@ After an adoption of a person's own key that completed, `apply` prints a block `
 4. **Keep the original key** in your own OpenPGP program until a copy has passed the restore check.
 5. **Copy the bundle** to another disk or stick now; commit it when you are at a computer with git, in your own repository.
 6. **Run `ritueel status`.** It shows when the key ends and when a copy was last checked.
-7. **Publishing is optional** and not built into the tool yet: you can upload the certificate file by hand.
-
+7. **Publishing is optional.** `ritueel keys publish` does it ([below](#your-public-openpgp-key-to-the-keyservers)), or you upload the certificate file by hand.
 After a later ceremony that adds subkeys to that key ([adding a subkey](/reference/personal-openpgp/#adding-a-subkey-made-elsewhere)) the block is shorter, because the key directory did not change and its copies need no new check. The codes are `import-certificate`, `keep-digest`, `commit-bundle`, `run-status` and `publish-optional`:
 
 1. **Import the new public certificate** into your own OpenPGP program, on each machine that signs.
 2. **Keep the new digest:** write down the digest of the newest ceremony record apart from the bundle, in place of the one before it.
 3. **Copy the bundle** to another disk or stick now; commit it when you are at a computer with git, in your own repository.
 4. **Run `ritueel status`.** It shows the key, its subkeys and when they end.
-5. **Publishing is optional** and not built into the tool yet. A program that verifies what the new subkey signs needs the new certificate.
+5. **Publishing is optional,** with `ritueel keys publish` or by hand. A program that verifies what the new subkey signs needs the new certificate.
 
 After any other ceremony nothing is printed yet; the list is proposed: each line says what changed, who needs it and how, and its name, NEXT STEPS, is proposed.
 
 ## Your public OpenPGP key to the keyservers
 
-This is the one step ritueel does itself, and it is a separate command run after a ceremony, never inside one: the offline system has no network. The command word is `ritueel publish`; its flags, and the details of the steps below (the preview, the read-back, the refusals and the stricter confirmation for a revocation), are proposed. It runs as a separate process that never opens a card and never reads a token, and it is left out of the offline build.
+This is the one step ritueel does itself, and it is a separate command run after a ceremony, never inside one: the offline system has no network. The command is `ritueel keys publish` ([all forms, states and exit codes](/reference/cli/#publish)). It runs as a separate process that never opens a card and never reads a token, and it is left out of a build with the tag `offline`.
 
-1. **Decide whether the built-in keyservers suit you:** keys.openpgp.org and keyserver.ubuntu.com ([record 0014](../decisions/0014-ritueel-knows-two-keyservers.md)). A `keyservers` block in `ritueel.yaml`, one of the wanted files you write, replaces them, and an empty one means that nothing is sent. The name of the block is proposed.
-2. **Read the preview.** It shows every user ID (a user ID without an address is marked: keys.openpgp.org drops it, the older kind of server keeps it), the subkeys, the fingerprint, the bundle and each server address. It says that what is published cannot be withdrawn.
-3. **Type the confirmation:** the first eight characters of the primary's fingerprint and the name of the server (proposed). Result: the key is sent, read back from the server and compared with what was sent. If the server already holds the same key, ritueel says there is nothing to send.
+1. **Look first:** `ritueel keys publish --look`. It says for each server what it has: the newest copy, an older copy with what is missing, no copy, or no answer. Nothing is sent.
+2. **Decide which servers suit you.** keys.openpgp.org and keyserver.ubuntu.com are built in ([record 0014](../decisions/0014-ritueel-knows-two-keyservers.md)). `--add-server` and `--take-off` change your own list for this computer, and `--leave-out SERVER` skips a server in one run.
+3. **Send:** `ritueel keys publish`. It looks again, and shows every server, each key with its fingerprint, and every name and address in it. What is sent can never be taken back. Type `yes` to send to all of them.
+4. **Read the result.** ritueel reads the key back from each server and says what it has now. When every server has the newest copy already, it says that there is nothing to send.
+5. **Click the link in the mail** of keys.openpgp.org. Until then others find your key there by its fingerprint only. `ritueel keys publish --new-mail` asks for a new mail.
 
 What ritueel cannot do:
 
-- **keys.openpgp.org** shows an address only after the owner of the address clicks a link in a mail. ritueel cannot click it. The state of each server and address is one of not sent, sent and unconfirmed, confirmed, or failed (proposed).
+- **keys.openpgp.org** shows an address only after the owner of the address clicks a link in a mail. ritueel cannot click it.
 - **A key cannot be withdrawn** from the older kind of server (HKP). A user ID you published stays.
-- **Two primaries with one release address** collide on keys.openpgp.org, which keeps one key for each address. ritueel warns, sends the newer primary there and both to the other servers (proposed).
-- **A revocation** goes to a second kind of server too, because a revoked primary has no user IDs on keys.openpgp.org and plain `gpg` ignores that kind of revocation: `ritueel publish --revocation FILE` (proposed), after a stricter confirmation (sixteen characters), and never from a scheduler. See [Revoke a key](/guides/revoke-a-key/).
-- **Refused:** a test root, and any run while a ceremony is running.
+- **Two primaries with one release address** collide on keys.openpgp.org, which keeps one key for each address. ritueel sends every primary there, and asks for mails for the active one only.
+- **A revocation** goes to a second kind of server too, because a revoked primary has no user IDs on keys.openpgp.org and plain `gpg` ignores that kind of revocation: `ritueel keys publish --revocation FILE` (proposed), after a stricter confirmation (sixteen characters), and never from a scheduler. See [Revoke a key](/guides/revoke-a-key/).
+- **Refused:** sending a test key, and sending while a ceremony of the bundle is not settled.
 
-Not tested: whether keys.openpgp.org accepts a certify-only primary with its subkeys, and whether a later update needs no new click in the mail. The first real upload is one throwaway key, by hand ([issue #18](https://github.com/truvity/ritueel/issues/18)).
+**Older copies.** An old key was often sent to servers that nobody remembers. `ritueel keys publish --older SERVER` looks at a server you name, on your list or not, and shows the day-to-day keys in the copies it finds. Each server sees which key you look for. ritueel ends no key that it finds.
+
+Not tested: any of this on a real server; whether keys.openpgp.org accepts a certify-only primary with its subkeys, and whether a later update needs no new click in the mail. The first real upload is one throwaway key, by hand ([issue #18](https://github.com/truvity/ritueel/issues/18)).
 
 ## A code host
 
 For GitHub and GitLab (Codeberg is not checked, see below) ritueel is meant to print text and do nothing else: the path of the public key file, the link where the key is added, and the command of the host's own tool. It is meant to hold no token and not to call the tool. The next steps that `apply` prints today do not name a link or a command of a host.
 
-For GitHub:
+For GitHub, `ritueel keys publish --github NAME` reads the public list of keys of that name, compares it with your key and says what to do by hand. It never signs in. It cannot see whose account the name is.
 
-- the file: the path of the armoured public key that ritueel prints;
+- the file: `ritueel keys publish --save FILE` writes the armoured public key;
 - the link: [github.com/settings/gpg/new](https://github.com/settings/gpg/new);
 - the command: `gh gpg-key add FILE`;
 - undo: `gh gpg-key delete KEY-ID`. Deleting needs the wide `admin:gpg_key` scope, which the default token of `gh` lacks. Not run; the scope hint of this command was not checked.
@@ -152,7 +155,7 @@ Read these warnings first:
 
 The question means reading a public copy and comparing it with the bundle. There are three reads (proposed):
 
-1. **The keyserver read-back** after `ritueel publish`.
+1. **What the keyservers have:** `ritueel keys publish --look`, and the read-back after a send. This one is built; it prints the source and the facts, and not yet the time.
 2. **The chain a live service presents:** `ritueel check tls HOST:PORT` says which intermediate and root the service shows. Whether Go exposes the whole presented chain is not researched.
 3. **A root list fetched from a web address,** saved to a file and checked with `ritueel verify root-list` (it reads files; a form on standard input is not decided). Hosts check themselves this way, with the signed, numbered root list; ritueel asks no server about its bundle.
 

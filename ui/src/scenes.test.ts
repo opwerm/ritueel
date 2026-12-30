@@ -156,7 +156,7 @@ describe('the new ceremony, in the scenes 3 to 5', () => {
     expect(started.recordSha256).toBe('');
     const recorded = find(5)!;
     expect(recorded.state).toBe(CeremonyState.RECORDED);
-    expect(recorded.publishCommand).toBe('ritueel publish');
+    expect(recorded.publishCommand).toBe('ritueel keys publish');
     expect(recorded.recordSha256).toMatch(/^[0-9a-f]{64}$/);
     expect(recorded.trustSetName).toBe('14-7d41e9b3');
   });

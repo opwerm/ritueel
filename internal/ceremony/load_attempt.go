@@ -210,7 +210,7 @@ func loadNextSteps(key *personalstate.State, underPublished bool) []NextStep {
 	steps := []NextStep{
 		{NextImportCertificate, compare + fmt.Sprintf("Import the public certificate into your own OpenPGP program on each machine that decrypts or signs: %s/%s.asc in the bundle.", key.SetDir, key.Fingerprint)},
 		{NextCommitBundle, commitBundleStep},
-		{NextPublishOptional, "Publishing is optional and not built into the tool yet: a sender needs this certificate to encrypt to you, and you can upload the file by hand."},
+		{NextPublishOptional, "Publishing is optional, and ritueel keys publish does it: a sender needs this certificate to encrypt to you, and you can also upload the file by hand."},
 	}
 	if key.Test {
 		return testSteps(steps)

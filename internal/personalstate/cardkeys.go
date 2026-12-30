@@ -109,6 +109,27 @@ func (st *State) CardSerialsOfName(fsys fsx.FS, name string) ([]string, error) {
 	return out, nil
 }
 
+// SubkeyCards gives, for each subkey that a completed ceremony bound for a card, the name of the card file, by the
+// fingerprint of the subkey. It is the name that the record of the ceremony holds, and a card may have another one today.
+// An encryption subkey is not in it, because every card may hold it, and neither is a subkey from before the adoption.
+func (st *State) SubkeyCards() map[string]string {
+	out := map[string]string{}
+	if st.Facts == nil {
+		return out
+	}
+	for _, c := range st.Facts.ran {
+		if c.rec.Closes != nil {
+			continue // it bound nothing
+		}
+		for _, r := range c.rec.Requests {
+			if r.Policy != nil && r.Policy.Delegation.Card != "" {
+				out[r.Key] = r.Policy.Delegation.Card
+			}
+		}
+	}
+	return out
+}
+
 // plan reads the plan of a ceremony that ran: its own, or that of the attempt that its closing record settled.
 func (c ranCeremony) plan(fsys fsx.FS, words string) (*files.Plan, error) {
 	if c.rec.Closes != nil {
