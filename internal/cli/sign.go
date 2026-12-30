@@ -219,13 +219,16 @@ func signWithService(ctx context.Context, c *Call, req *signRequest, key *openpg
 	return openpgp.SignFile(file, remote, key)
 }
 
-// signFault gives an error its exit code: 3 for a check, 4 for a refusal of the service, 2 for a name that is no key,
-// and 1 for everything else.
+// signFault gives an error its exit code: 3 for a check, 4 for a refusal of the service or for another address in its
+// place, 2 for a name that is no key, and 1 for everything else.
 func signFault(err error) error {
 	var key *openpgp.SigningKeyRefusal
 	var check *cloudkms.Refusal
 	var call *cloudkms.CallError
+	var address *cloudkms.AddressError
 	switch {
+	case errors.As(err, &address):
+		return BackendRefusal{Reasons: []string{string(cloudkms.CodeAddress)}, Msg: address.Error()}
 	case errors.Is(err, cloudkms.ErrKeyName):
 		return UsageError{Msg: "--" + flagKMSKey + " needs the ARN of one key, and no alias and no id"}
 	case errors.As(err, &key):

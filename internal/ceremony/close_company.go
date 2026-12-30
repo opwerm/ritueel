@@ -78,7 +78,7 @@ func refuseOutsideFiles(fsys fsx.FS, left []files.FileRef) error {
 			return fmt.Errorf("the file %s cannot be read, and nothing was written: %w", jsonset.EscapeExact(a.Path), err)
 		}
 		r, err := files.ReadRootJSON(data)
-		if err != nil || !r.CompanyOnCard() {
+		if err != nil || !r.CompanyOnCard() && !r.CompanyInCloud() {
 			continue // it is listed as it is, and nothing names a file by it
 		}
 		names := []string{r.X509SPKISHA256 + ".removal.jws"}

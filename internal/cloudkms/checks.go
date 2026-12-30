@@ -86,6 +86,12 @@ type Want struct {
 	PolicySHA256, ReplicaPolicySHA256 string
 }
 
+// KeyFacts are the words of the service for what a key is. The checks 1 and 2 judge them.
+type KeyFacts struct {
+	Spec, Usage, Origin, State string
+	MultiRegion                bool
+}
+
 // Report is what the checks found.
 type Report struct {
 	Results []Result
@@ -99,6 +105,8 @@ type Report struct {
 	Tags map[string]string
 	// Session is the ARN of the session of check 9, or empty when that check was not asked for.
 	Session string
+	// Key is what the service said of the key itself. It is empty when the key could not be read.
+	Key KeyFacts
 
 	want      Want
 	ceremony  *Ceremony // set by Ceremony.Check alone
@@ -214,6 +222,10 @@ func (r Reader) Check(ctx context.Context, want Want) (*Report, error) {
 	key := lookAt(ctx, r.Key, want.KeyARN)
 	key.report(rep, r.Settings, types.MultiRegionKeyTypePrimary, der)
 	rep.Policy, rep.PolicySHA256 = key.policy, digest(key.policy)
+	if m := key.meta; m != nil {
+		rep.Key = KeyFacts{Spec: string(m.KeySpec), Usage: string(m.KeyUsage), Origin: string(m.Origin), State: string(m.KeyState),
+			MultiRegion: m.MultiRegion != nil && *m.MultiRegion}
+	}
 
 	// Check 6. The replica has the id of its primary and lives in the one declared Region.
 	name.Region = r.Settings.ReplicaRegion

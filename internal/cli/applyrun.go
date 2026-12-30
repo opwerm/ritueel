@@ -114,8 +114,11 @@ func runIn(ctx context.Context, c *Call, dir string) (*Result, error) {
 // judgeRunFlags holds the flags that only some ceremonies take against the one that is next.
 func judgeRunFlags(c *Call, k *next.Ceremony) error {
 	company := k.Kind() == next.CompanyBirth
-	// a birth judges its flags itself: [birthRunIn], [companyRunIn]
-	birth := company || k.Kind() == next.MainKeys
+	// a birth judges its flags itself: [birthRunIn], [companyRunIn], [cloudRunIn]
+	birth := company || k.Kind() == next.MainKeys || k.Kind() == next.CloudRoot
+	if err := judgeCloudFlags(c, k, false); err != nil {
+		return err
+	}
 	dayCard := k.CardMakesKeys()
 	switch k.Kind() {
 	case next.CardSetup, next.EncryptionLoad, next.RootCardAdoption:
@@ -216,6 +219,12 @@ func (r *applyRun) planThenFlags(ctx context.Context, judge func(*applyRun) erro
 // prepare makes the plan and fills the inputs of the run. Nothing is asked and no card is opened.
 func (r *applyRun) prepare(ctx context.Context) error {
 	imports := r.c.FlagSet(flagImport)
+	if r.k.InCloud() {
+		if r.k.Kind() == next.CompanyIntermediate {
+			r.in.Change = changeInputs(r.c)
+		}
+		return r.flagsThenPlan(ctx, cloudRunIn)
+	}
 	switch r.k.Kind() {
 	case next.CompanyRenewal:
 		return r.flagsThenPlan(ctx, companyRenewRunIn)
@@ -393,6 +402,9 @@ func planOnlyIn(ctx context.Context, c *Call, dir string) (*Result, error) {
 	if k.HoldsKey() || k.Kind() == next.CompanyIntermediate {
 		in.Change = changeInputs(c)
 	}
+	if k.InCloud() {
+		in.Env.Cloud = cloudSessions(c)
+	}
 	if k.Kind() == next.KeyAdoption {
 		if in.Export, err = readExport(c, dir); err != nil {
 			return nil, applyError(err)
@@ -416,7 +428,14 @@ func planOnlyIn(ctx context.Context, c *Call, dir string) (*Result, error) {
 // judgePlanFlags holds the flags of apply --plan-only against the ceremony that is next.
 func judgePlanFlags(c *Call, k *next.Ceremony) error {
 	keyDir, imports := c.FlagSet(flagKeyDir), c.FlagSet(flagImport)
+	if err := judgeCloudFlags(c, k, true); err != nil {
+		return err
+	}
 	switch kind := k.Kind(); {
+	case k.InCloud() && keyDir:
+		return UsageError{Msg: cloudKeyDir}
+	case k.InCloud() && imports:
+		return UsageError{Msg: cloudImport}
 	case (kind == next.CompanyRenewal || kind == next.CompanyIntermediate) && keyDir:
 		return UsageError{Msg: renewKeyDir}
 	case (kind == next.CompanyRenewal || kind == next.CompanyIntermediate) && imports:

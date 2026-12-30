@@ -1,5 +1,5 @@
-// Package cloudroot makes the keys of a cloud root in a ceremony (record 0004): it joins the plan and the journal of
-// package ceremony with the calls of package cloudkms. No command calls it yet, and the program does not link it.
+// Package cloudroot makes the keys of a cloud root in a ceremony (record 0004): it joins the plan and the journal of a
+// ceremony with the calls of package cloudkms. Package ceremony calls it for the birth of a company's root in AWS KMS.
 //
 // # The order
 //

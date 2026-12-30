@@ -55,11 +55,12 @@ const nothingToApply = "nothing to apply\n"
 // user PIN at a terminal. The make of an encryption key opens the key file, asks for the passphrase of the backup at a terminal and opens no card.
 // The load of an encryption key opens a card and the backup, with no key directory, and asks for the passphrases at a terminal.
 // The birth of a company's root is run at a terminal with --revocation-dir and no
-// other flag of those above but --confirm: see [companyRunIn].
+// other flag of those above but --confirm: see [companyRunIn]. That of a root in AWS KMS takes --revocation-dir too, and the
+// profiles of its two sessions: see [cloudRunIn].
 var applySpec = spec{
 	name:      "apply",
-	usage:     "make the plan of the first apply of a test root, of the adoption of a person's own key, of the subkeys that a later ceremony binds under it, of the set-up of a card, of the making of an encryption key or its load onto a card, of the adoption of a root card, or of the making of main keys or a company's root on root cards, and stop, or run it (PLAN is a saved plan); a run that uses a card or a backup asks for its secrets at a terminal",
-	argsUsage: "--plan-only [--import FILE] [--key-dir DIR] | [--key-dir DIR] [--import FILE] [--confirm DIGEST] [--passphrase-fd N] [--card-port PORT] [--revocation-dir DIR] [PLAN]",
+	usage:     "make the plan of the first apply of a test root, of the adoption of a person's own key, of the subkeys that a later ceremony binds under it, of the set-up of a card, of the making of an encryption key or its load onto a card, of the adoption of a root card, of the making of main keys or a company's root on root cards, or of a company's root in AWS KMS, and stop, or run it (PLAN is a saved plan); a run that uses a card or a backup asks for its secrets at a terminal",
+	argsUsage: "--plan-only [--import FILE] [--key-dir DIR] | [--key-dir DIR] [--import FILE] [--confirm DIGEST] [--passphrase-fd N] [--card-port PORT] [--revocation-dir DIR] [--admin-profile NAME] [--ceremony-profile NAME] [PLAN]",
 	flags:     applyFlags,
 	run:       runApply,
 	secrets:   opensSecrets,
@@ -78,6 +79,8 @@ func applyFlags() []ucli.Flag {
 		&ucli.StringFlag{Name: flagRecoverySoftware, Usage: "the closed `FILE` of a recovery pair in software that the birth of a company's root takes over, when software_recovery_pair of ritueel.yaml names it; its passphrase is asked at the terminal, and the file is only read"},
 		&ucli.StringFlag{Name: flagWith, Usage: "the `CARD`, by the name of its card file: for a person's bundle the card of the standby key, whose one visit extends that key; for the yearly renewal of a company's root the card that signs in place of the card of the year, with --reason"},
 		&ucli.StringFlag{Name: flagReason, Usage: "for --with a card that is not the card of the year: why, as a few words (at most 200 bytes), which the ceremony record stores; put no secret and no private detail in it"},
+		&ucli.StringFlag{Name: flagAdminProfile, Usage: "for the birth of a company's root in AWS KMS: the profile `NAME` of your AWS configuration whose session is one of the admin role, which makes the keys"},
+		&ucli.StringFlag{Name: flagCeremonyProfile, Usage: "for the birth and the renewal of a company's root in AWS KMS: the profile `NAME` of your AWS configuration whose session is one of the ceremony role, which checks the keys and signs; without it the standard places of AWS give the session"},
 	}
 }
 
@@ -93,7 +96,8 @@ func applyFlags() []ucli.Flag {
 func runApply(ctx context.Context, c *Call) (*Result, error) {
 	// A flag that is given twice is a usage error and nothing is read: the library keeps the last value,
 	// so the first would be dropped without a word (check request does the same for --delegation).
-	names := []string{flagConfirm, flagImport, flagKeyDir, flagPlanOnly, flagPassphraseFD, flagCardPort, flagRevocationDir, flagRecoverySoftware, flagWith, flagReason}
+	names := []string{flagConfirm, flagImport, flagKeyDir, flagPlanOnly, flagPassphraseFD, flagCardPort, flagRevocationDir, flagRecoverySoftware, flagWith, flagReason,
+		flagAdminProfile, flagCeremonyProfile}
 	for _, name := range names {
 		if c.FlagCount(name) > 1 {
 			return nil, UsageError{Msg: "--" + name + " is given once"}

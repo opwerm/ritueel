@@ -22,12 +22,25 @@ const (
 )
 
 // bornNoEmpty are the members of a born key that are left out rather than written as an empty text.
-var bornNoEmpty = []string{"vouched_by", "store_ref.serial", "vouches.openpgp_sha256"}
+var bornNoEmpty = []string{"vouched_by", "store_ref.serial", "store_ref.x509_arn", "store_ref.openpgp_arn", "vouches.openpgp_sha256"}
 
-// StoreRef is the member store_ref of a key on a PIV card: the card's serial and the key's row in the slot map.
+// StoreRef is the member store_ref. Of a key on a PIV card it is the card's serial and the key's row in the slot map. Of a
+// root in the cloud key service it is the ARN of each key: see [RootJSON.CompanyInCloud].
 type StoreRef struct {
-	Serial string `json:"serial"`
-	Row    int64  `json:"row"`
+	Serial     string `json:"serial,omitempty"`
+	Row        int64  `json:"row,omitempty"`
+	X509ARN    string `json:"x509_arn,omitempty"`
+	OpenPGPARN string `json:"openpgp_arn,omitempty"`
+}
+
+// noARN refuses the name of a cloud key in the file of a key on a card.
+func (s *StoreRef) noARN(c checker) error {
+	for _, m := range []struct{ name, arn string }{{"x509_arn", s.X509ARN}, {"openpgp_arn", s.OpenPGPARN}} {
+		if m.arn != "" {
+			return formatError(c.what, "store_ref."+m.name, "is absent for a key that lives on a root card")
+		}
+	}
+	return nil
 }
 
 // Vouches is the member vouches of a born key: the digest of its OpenPGP vouch file as first made.
@@ -43,7 +56,7 @@ func (r *RootJSON) Born() bool {
 // CompanyOnCard reports whether the root.json is of a company's key that lives on a root card: it says the card, and no
 // key vouched for it.
 func (r *RootJSON) CompanyOnCard() bool {
-	return r != nil && r.StoreRef != nil && !r.Born()
+	return r != nil && r.StoreRef != nil && r.Store != StoreAWSKMS && !r.Born()
 }
 
 // validateCompanyOnCard holds a company's key on a card to its one shape: an X.509 key with its removal
@@ -67,7 +80,7 @@ func (r *RootJSON) validateCompanyOnCard(c checker) error {
 	case r.StoreRef.Row < companyFirstRowOf(r.CertificateOnly) || r.StoreRef.Row > lastKeyRow:
 		return formatError(c.what, "store_ref.row", "is not a row from %d to %d: row 2 is that of an adoption", companyFirstRow, lastKeyRow)
 	}
-	return nil
+	return r.StoreRef.noARN(c)
 }
 
 // CompanyAttestationPaths are the paths of the attestation files of a company's key on a card: the certificates of the
@@ -120,6 +133,9 @@ func (r *RootJSON) validateBorn(c checker) error {
 	if r.CompanyOnCard() {
 		return r.validateCompanyOnCard(c)
 	}
+	if r.CompanyInCloud() {
+		return r.validateCompanyInCloud(c)
+	}
 	if r.CertificateOnly {
 		return formatError(c.what, certificateOnlyMember, "is only in the file of a company's key on a card")
 	}
@@ -153,6 +169,9 @@ func (r *RootJSON) validateBorn(c checker) error {
 		return c.missing("vouched_by")
 	case r.Vouches == nil:
 		return c.missing("vouches")
+	}
+	if err := r.StoreRef.noARN(c); err != nil {
+		return err
 	}
 	if err := c.label("vouched_by", r.VouchedBy); err != nil {
 		return err

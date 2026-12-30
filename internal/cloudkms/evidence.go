@@ -166,6 +166,7 @@ func assumeReadRole(ctx context.Context, api assumeAPI, role string) (aws.Creden
 // service or the library said.
 const (
 	adviceSignIn   = "this computer has no AWS credentials that can be used: sign in to AWS or choose the profile with AWS_PROFILE, then run again"
+	adviceAddress  = "a setting of this computer sends the calls to an address that is not the one of AWS, so nothing was asked: take AWS_ENDPOINT_URL and endpoint_url away, or set AWS_IGNORE_CONFIGURED_ENDPOINT_URLS=true for this run"
 	adviceSession  = "your AWS session is not valid or has ended: sign in again"
 	adviceRole     = "your credentials may not take the read role that the delegation names: sign in as the certifier, or ask the owner of the role to trust you"
 	adviceRolePerm = "the read role may not read this key: ask its owner to allow DescribeKey, GetPublicKey and GetKeyPolicy"
@@ -188,6 +189,10 @@ func evidenceError(err error, role string) error {
 		return context.DeadlineExceeded
 	case errors.Is(err, ErrNoCredentials), errors.Is(err, errTestService):
 		return &evidence.APIError{Advice: adviceSignIn}
+	}
+	var address *AddressError
+	if errors.As(err, &address) {
+		return &evidence.APIError{Advice: adviceAddress}
 	}
 	var api smithy.APIError
 	if !errors.As(err, &api) {

@@ -107,8 +107,8 @@ type Person struct {
 	Address string
 }
 
-// KMS is the aws_kms block of ritueel.yaml: the account, the two Regions and the roles of the KMS root key store. No
-// command reads it in this version; it is checked so that a later reader reads a checked value.
+// KMS is the aws_kms block of ritueel.yaml: the account, the two Regions and the roles of the KMS root key store. The
+// birth and the renewal of a company's root in AWS KMS read it.
 type KMS struct {
 	// Account is the 12-digit account id of the root account.
 	Account string
@@ -230,6 +230,9 @@ func (d *document) settings() (*Settings, error) {
 		if s.KMS, err = top.kms(); err != nil {
 			return nil, err
 		}
+	}
+	if err := s.checkCloudRoot(top); err != nil {
+		return nil, err
 	}
 	s.made = true
 	return s, nil

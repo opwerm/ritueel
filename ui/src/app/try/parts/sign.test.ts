@@ -367,7 +367,7 @@ describe('renewing an intermediate before its end', () => {
 describe('the plan', () => {
   it.each([
     ['root-cards', 'Your root signs. You need root-a and its PIN. 2 touches.', 5, 'This is built, and proven with test keys only.'],
-    ['root-cloud', 'Your root signs, in your cloud account. You need the sign-in to it. No touches.', 4, 'Keys in a cloud key service are not built yet.'],
+    ['root-cloud', 'Your root signs, in your cloud account. You need the sign-in to it. No touches.', 4, 'This is built, and was never run against the real cloud service.'],
     ['root-file', 'Your root signs. You need your passphrase. No touches.', 4, 'This is not built yet with the key in a locked file. It works with the keys on two cards.'],
   ])('%s', async (jump, signs, parts, today) => {
     me.controls.jump(jump);

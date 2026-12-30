@@ -387,7 +387,7 @@ The ceremony record ([its format](/reference/ceremony-record/#the-record), [issu
 
 ## Plain requests
 
-*`ritueel apply` signs a plain request with a company's root on two root cards ([an intermediate](/reference/ceremony-record/#an-intermediate)). That is proven with simulated cards and test keys only. The requests in the tests were made by OpenBao and cert-manager, but no answer was installed in one of them yet.*
+*`ritueel apply` signs a plain request with a company's root on two root cards ([an intermediate](/reference/ceremony-record/#an-intermediate)). That is proven with simulated cards and test keys only. A root in AWS KMS signs one too, tried with a made-up service only. The requests in the tests were made by OpenBao and cert-manager, but no answer was installed in one of them yet.*
 
 A **plain request** is a PKCS#10 request for an X.509 intermediate with no proof file beside it. It is not a message of version 1. That version, its codes and its vectors stay as they are. This part has rules of its own ([record 0024](../decisions/0024-ritueel-also-signs-a-plain-request.md)). Two statements of this page do not hold here: that the certifier issues exactly what was asked, and that a request without a proof file is `malformed`.
 

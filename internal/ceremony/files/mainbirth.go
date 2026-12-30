@@ -243,6 +243,8 @@ func CheckBirthAttempt(a *Attempt, p *Plan) error {
 		return formatError("attempt", "root", "is absent in the attempt of a birth of main keys")
 	case p.CompanyBirth != nil:
 		return formatError("attempt", "root", "is absent in the attempt of a company's birth")
+	case p.CloudBirth != nil:
+		return formatError("attempt", "root", "is absent in the attempt of the birth of a cloud root")
 	}
 	return nil
 }

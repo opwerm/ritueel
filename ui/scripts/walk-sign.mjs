@@ -214,6 +214,9 @@ try {
   // 2. OpenBao, with a root in the cloud.
   await jump('root-cloud');
   await see('Your root is in order.');
+  await evalJs(`location.hash = '#/sign/me/root'`);
+  await see('This is what we will do.');
+  await has('This is built, and was never run against the real cloud service. Here you can click through it.', 'the plan says how far a root in the cloud was tried');
   await start();
   await press('OpenBao', true);
   await see('Get the request file from OpenBao.');

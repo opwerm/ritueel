@@ -60,7 +60,10 @@ type stage struct {
 	pauses  int
 }
 
-func newStage(t *testing.T, purposes ...string) *stage {
+func newStage(t *testing.T) *stage { return newStageOf(t, false) }
+
+// newStageOf is newStage for a root with or without a GPG release key.
+func newStageOf(t *testing.T, certificateOnly bool) *stage {
 	t.Helper()
 	s := &stage{t: t, dir: t.TempDir(), world: kmstest.New(account)}
 	yaml := []byte(settingsYAML())
@@ -71,12 +74,16 @@ func newStage(t *testing.T, purposes ...string) *stage {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(purposes) == 0 {
-		purposes = []string{port.PurposeX509Root, port.PurposeOpenPGPPrimary}
-	}
-	birth, err := cloudroot.Plan(settings, "A", false, purposes...)
+	birth, err := cloudroot.Plan(settings, "A", false)
 	if err != nil {
 		t.Fatal(err)
+	}
+	// what package ceremony adds: this package reads none of it
+	birth.CertificateOnly, birth.Purposes = certificateOnly, files.CloudPurposes(certificateOnly)
+	birth.Name, birth.Ends, birth.CertificateSerial, birth.CertificateName = "Example", "2029-12-30T10:00:00Z", "1a", "Example Root A"
+	birth.Writes, birth.OutsideFiles, birth.Reasons = []string{"roots/A/root.json"}, []string{"<pin of A>.removal.jws"}, birth.RevocationReasons()
+	if !certificateOnly {
+		birth.ReleaseAddress, birth.UserID = "release@example.org", "Example Release Root A <release@example.org>"
 	}
 	sequence := int64(1)
 	plan := &files.Plan{Version: files.ExtendedVersion, Ceremony: name, Command: files.CommandApply, MadeAt: "2026-12-30T10:00:00Z",
@@ -109,7 +116,7 @@ func newStage(t *testing.T, purposes ...string) *stage {
 	for _, r := range []string{"ceremony", "glass", "deletion"} {
 		s.world.Principal(role(r))
 	}
-	s.in = cloudroot.MakeIn{Plan: plan, Trace: trace, Now: func() time.Time { return now.Add(2 * time.Second) },
+	s.in = cloudroot.MakeIn{Plan: plan, Births: trace.Births(), Now: func() time.Time { return now.Add(2 * time.Second) },
 		Admin: s.admin("admin"), Ceremony: s.session("ceremony"),
 		Pause: func(ctx context.Context, _ time.Duration) error { s.pauses++; return ctx.Err() }}
 	return s
@@ -256,7 +263,7 @@ func TestTheKeysOfARootAreMadeRecordedAndChecked(t *testing.T) {
 func TestTheNameOfAKeyIsOnTheDiskBeforeTheNextCall(t *testing.T) {
 	s := newStage(t)
 	var before []string
-	s.in.Trace = watched{s.in.Trace, func(line files.BirthLine) {
+	s.in.Births = watched{s.in.Births, func(line files.BirthLine) {
 		calls := s.world.Calls()
 		last := "none"
 		for _, c := range calls {
@@ -277,13 +284,11 @@ func TestTheNameOfAKeyIsOnTheDiskBeforeTheNextCall(t *testing.T) {
 	}
 }
 
-// watched is a trace that looks at each line of the journal of births before and after it is written.
+// watched is a journal of births that looks at each line before and after it is written.
 type watched struct {
-	ceremony.Trace
+	cloudroot.Journal
 	before, after func(files.BirthLine)
 }
-
-func (w watched) Births() ceremony.Journal { return w }
 
 func (w watched) Append(line []byte) error {
 	l, err := files.ReadBirthLine(line)
@@ -293,7 +298,7 @@ func (w watched) Append(line []byte) error {
 	if w.before != nil {
 		w.before(*l)
 	}
-	if err := w.Trace.Births().Append(line); err != nil {
+	if err := w.Journal.Append(line); err != nil {
 		return err
 	}
 	if w.after != nil {
@@ -316,11 +321,11 @@ func TestAProgramThatDiesAtAnyLineLeavesNoUnknownKey(t *testing.T) {
 						panic("the program dies")
 					}
 				}
-				w := watched{Trace: s.in.Trace, before: die}
+				w := watched{Journal: s.in.Births, before: die}
 				if when == "after" {
-					w = watched{Trace: s.in.Trace, after: die}
+					w = watched{Journal: s.in.Births, after: die}
 				}
-				s.in.Trace = w
+				s.in.Births = w
 				func() {
 					defer func() {
 						if recover() == nil {
@@ -388,7 +393,7 @@ func TestAServiceThatFailsAtAnyCallLeavesNoUnknownKey(t *testing.T) {
 func TestAJournalThatFailsStopsTheRunAndTheErrorNamesTheKey(t *testing.T) {
 	for n, creates := range []int{0, 1, 1, 1} {
 		s := newStage(t)
-		s.in.Trace = failing{s.in.Trace, &n}
+		s.in.Births = failing{s.in.Births, &n}
 		keys, err := cloudroot.Make(t.Context(), s.in)
 		var stop *cloudroot.StopError
 		if keys != nil || !errors.As(err, &stop) || stop.Step != cloudroot.StepJournal || !errors.Is(err, errFull) {
@@ -408,19 +413,17 @@ func TestAJournalThatFailsStopsTheRunAndTheErrorNamesTheKey(t *testing.T) {
 
 var errFull = errors.New("the disk is full")
 
-// failing is a trace whose journal takes left lines.
+// failing is a journal that takes left lines.
 type failing struct {
-	ceremony.Trace
+	cloudroot.Journal
 	left *int
 }
-
-func (f failing) Births() ceremony.Journal { return f }
 
 func (f failing) Append(line []byte) error {
 	if *f.left--; *f.left < 0 {
 		return errFull
 	}
-	return f.Trace.Births().Append(line)
+	return f.Journal.Append(line)
 }
 
 // A key that one of the nine checks refuses, or that a check could not look at, gives no key to sign with.
@@ -445,8 +448,8 @@ func TestNoKeyIsReturnedWhenACheckRefusesOrDoesNotRun(t *testing.T) {
 		"no answer about the caller": {func(s *stage, _ string) { s.world.Fail(kmstest.Fault{Action: "GetCallerIdentity"}) }, true},
 	} {
 		t.Run(what, func(t *testing.T) {
-			s := newStage(t, port.PurposeX509Root)
-			s.in.Trace = watched{Trace: s.in.Trace, after: func(l files.BirthLine) {
+			s := newStageOf(t, true)
+			s.in.Births = watched{Journal: s.in.Births, after: func(l files.BirthLine) {
 				if l.Step == "" {
 					c.change(s, l.Place)
 				}
@@ -481,7 +484,7 @@ func anotherSigns(policy string) string {
 // A policy that one role sees later than the other is no reason to lose a key that costs money.
 func TestACheckThatDidNotRunIsTriedAgain(t *testing.T) {
 	s := newStage(t)
-	s.in.Trace = watched{Trace: s.in.Trace, after: func(l files.BirthLine) {
+	s.in.Births = watched{Journal: s.in.Births, after: func(l files.BirthLine) {
 		if l.Step == "" && l.Purpose == port.PurposeOpenPGPPrimary {
 			s.world.Fail(kmstest.Fault{Action: "DescribeKey", Code: "AccessDeniedException", Times: 3})
 		}
@@ -496,7 +499,7 @@ func TestWhatDoesNotFitThePlanCostsNoKey(t *testing.T) {
 	for what, change := range map[string]func(*stage){
 		"no plan":                             func(s *stage) { s.in.Plan = nil },
 		"another plan":                        func(s *stage) { s.in.Plan = &files.Plan{} },
-		"no trace":                            func(s *stage) { s.in.Trace = nil },
+		"no journal":                          func(s *stage) { s.in.Births = nil },
 		"no clock":                            func(s *stage) { s.in.Now = nil },
 		"no session of the ceremony role":     func(s *stage) { s.in.Ceremony = nil },
 		"no ceremony time":                    func(s *stage) { s.in.Plan.CeremonyTime = "" },
@@ -528,14 +531,15 @@ func TestWhatDoesNotFitThePlanCostsNoKey(t *testing.T) {
 	}
 }
 
-// A saved plan of a cloud root is refused before anything is written.
-func TestApplyRunsNoPlanOfACloudRoot(t *testing.T) {
+// The plan of this test holds what this package reads and not what a person is shown. A plan that does not show everything is refused before the
+// service is asked. Package ceremony tests the run of a whole plan.
+func TestApplyRefusesAPlanThatDoesNotShowEverything(t *testing.T) {
 	s := newStage(t)
 	data, err := s.in.Plan.Canonical()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p, err := ceremony.ReadPlanOut(data); p != nil || err == nil || !strings.Contains(err.Error(), "does not run") {
+	if p, err := ceremony.ReadPlanOut(data); p != nil || err == nil {
 		t.Errorf("ReadPlanOut() = %v, %v", p, err)
 	}
 	writer, err := fsx.Open(s.dir)

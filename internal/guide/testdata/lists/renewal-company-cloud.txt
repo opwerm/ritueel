@@ -1,0 +1,9 @@
+check-cloud-account (you)
+renew-without-card (cloud, renew)
+  after: check-cloud-account
+  run: ritueel apply --ceremony-profile CEREMONY
+check-result (you)
+  after: renew-without-card
+  run: ritueel check history
+publish (you)
+  after: check-result

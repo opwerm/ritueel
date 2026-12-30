@@ -13,9 +13,10 @@ import (
 // ErrSettings marks a ritueel.yaml from which no cloud root can be made. The text says what is missing.
 var ErrSettings = errors.New("ritueel.yaml does not say enough for a root key in the cloud key service")
 
-// Plan returns the member cloud_birth of the plan of a root with this label and these keys. It asks the service
-// nothing.
-func Plan(s *wanted.Settings, label string, test bool, purposes ...string) (*files.CloudBirthPlan, error) {
+// Plan returns what the member cloud_birth of the plan of a root with this label says of the place of its keys: the
+// account, the Regions, the roles, the digest of the key policy and the purposes. The caller adds the names, the end and
+// the files. It asks the service nothing.
+func Plan(s *wanted.Settings, label string, test bool) (*files.CloudBirthPlan, error) {
 	missing := func(words string) error { return fmt.Errorf("%w: %s", ErrSettings, words) }
 	switch {
 	case !s.Valid():
@@ -30,9 +31,9 @@ func Plan(s *wanted.Settings, label string, test bool, purposes ...string) (*fil
 	b := &files.CloudBirthPlan{
 		Label: label, Test: test, Account: s.KMS.Account, Region: s.KMS.Region, ReplicaRegion: s.KMS.ReplicaRegion,
 		AdminRole: s.KMS.AdminRole, CeremonyRole: s.KMS.CeremonyRole, BreakGlassRole: s.KMS.BreakGlassRole, DeletionRole: s.KMS.DeletionRole,
-		Purposes: slices.Clone(purposes),
+		CertificateOnly: s.CertificateOnly(), Purposes: files.CloudPurposes(s.CertificateOnly()),
 	}
-	policy, err := settingsOf(b).Policy()
+	policy, err := Settings(b).Policy()
 	if err != nil {
 		return nil, err
 	}
@@ -40,8 +41,8 @@ func Plan(s *wanted.Settings, label string, test bool, purposes ...string) (*fil
 	return b, nil
 }
 
-// settingsOf are the settings of the sessions that the plan needs.
-func settingsOf(b *files.CloudBirthPlan) cloudkms.Settings {
+// Settings are the settings of the sessions that the plan needs.
+func Settings(b *files.CloudBirthPlan) cloudkms.Settings {
 	return cloudkms.Settings{
 		Account: b.Account, Region: b.Region, ReplicaRegion: b.ReplicaRegion,
 		AdminRole: b.AdminRole, CeremonyRole: b.CeremonyRole, BreakGlassRole: b.BreakGlassRole, DeletionRole: b.DeletionRole,

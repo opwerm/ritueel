@@ -4,6 +4,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/x509"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -31,9 +32,16 @@ func TestThePlanComesFromTheSettings(t *testing.T) {
 		}
 		return s
 	}
-	b, err := cloudroot.Plan(parse(settingsYAML()), "A", true, port.PurposeX509Root)
+	b, err := cloudroot.Plan(parse(settingsYAML()), "A", true)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if b.CertificateOnly || !slices.Equal(b.Purposes, []string{port.PurposeX509Root, port.PurposeOpenPGPPrimary}) {
+		t.Errorf("the keys are %v", b.Purposes)
+	}
+	certificate := strings.Replace(settingsYAML(), "release_address: release@example.org\n", "certificate_only: true\nroot_keys: [{label: A, store: aws-kms}]\n", 1)
+	if c, err := cloudroot.Plan(parse(certificate), "A", true); err != nil || !c.CertificateOnly || !slices.Equal(c.Purposes, []string{port.PurposeX509Root}) {
+		t.Errorf("a certificate root: %+v, %v", c, err)
 	}
 	if b.Account != account || b.Region != region || b.ReplicaRegion != replica || b.AdminRole != role("admin") || b.CeremonyRole != role("ceremony") ||
 		b.BreakGlassRole != role("glass") || b.DeletionRole != role("deletion") || !b.Test || b.Label != "A" || !files.IsDigest(b.PolicySHA256) {
@@ -57,7 +65,7 @@ func TestThePlanComesFromTheSettings(t *testing.T) {
 		"no block":  {block, "no block aws_kms"},
 		"two roles": {twoRoles, "break_glass_role and deletion_role"},
 	} {
-		if _, err := cloudroot.Plan(parse(c.text), "A", false, port.PurposeX509Root); !errors.Is(err, cloudroot.ErrSettings) || !strings.Contains(err.Error(), c.word) {
+		if _, err := cloudroot.Plan(parse(c.text), "A", false); !errors.Is(err, cloudroot.ErrSettings) || !strings.Contains(err.Error(), c.word) {
 			t.Errorf("%s: %v", what, err)
 		}
 	}
@@ -65,10 +73,10 @@ func TestThePlanComesFromTheSettings(t *testing.T) {
 		t.Error("three roles are read")
 	}
 	same := strings.Replace(settingsYAML(), role("glass"), role("ceremony"), 1)
-	if _, err := cloudroot.Plan(parse(same), "A", false, port.PurposeX509Root); !errors.Is(err, cloudkms.ErrSettings) {
+	if _, err := cloudroot.Plan(parse(same), "A", false); !errors.Is(err, cloudkms.ErrSettings) {
 		t.Errorf("one role for two: %v", err)
 	}
-	if _, err := cloudroot.Plan(nil, "A", false, port.PurposeX509Root); err == nil {
+	if _, err := cloudroot.Plan(nil, "A", false); err == nil {
 		t.Error("no settings give a plan")
 	}
 }

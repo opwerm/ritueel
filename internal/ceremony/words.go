@@ -43,6 +43,9 @@ func (p *PlanOut) Words() []string {
 	if p.CardSetup != nil {
 		return p.setupWords()
 	}
+	if p.CloudBirth != nil {
+		return p.cloudWords()
+	}
 	if p.CompanyBirth != nil {
 		return p.companyWords()
 	}

@@ -1,6 +1,8 @@
 package files
 
 import (
+	"slices"
+
 	"ritueel.id/ritueel/internal/canonjson"
 	"ritueel.id/ritueel/internal/strictjson"
 )
@@ -87,7 +89,7 @@ type Plan struct {
 	MainKeyBirth *MainKeyBirthPlan `json:"main_key_birth,omitempty"`
 	// CompanyBirth is only in the plan of the birth of a company's root on two root cards.
 	CompanyBirth *CompanyBirthPlan `json:"company_birth,omitempty"`
-	// CloudBirth is only in the plan of the birth of a cloud root, which no command makes yet.
+	// CloudBirth is only in the plan of the birth of a company's root in the cloud key service.
 	CloudBirth *CloudBirthPlan `json:"cloud_birth,omitempty"`
 	// CardRevocation is only in the plan of the revocation of the subkeys of a lost card.
 	CardRevocation *CardRevocationPlan `json:"card_revocation,omitempty"`
@@ -160,6 +162,9 @@ func ReadPlan(data []byte) (*Plan, error) {
 	} else if p.TrustSequence == nil {
 		return nil, c.missing("trust_sequence")
 	}
+	if err := c.oneKind(&p); err != nil {
+		return nil, err
+	}
 	if err := c.signers(p.Root, p.Signatures); err != nil {
 		return nil, err
 	}
@@ -167,6 +172,31 @@ func ReadPlan(data []byte) (*Plan, error) {
 		return nil, err
 	}
 	return &p, nil
+}
+
+// oneKind refuses a plan with the members of two kinds. The rules of most kinds name what is wrong before; this holds every
+// kind to it, a new one too: its member goes into the list here. An intermediate stands beside the renewal of the key that
+// signs it, and no other two stand together.
+func (c checker) oneKind(p *Plan) error {
+	var has []string
+	for _, m := range []struct {
+		name  string
+		there bool
+	}{
+		{"adoption", len(p.Adoption) != 0}, {"bindings", len(p.Bindings) != 0}, {"card_setup", p.CardSetup != nil},
+		{"encryption_key", p.EncryptionKey != nil}, {"card_load", p.CardLoad != nil}, {"card_adoption", p.CardAdoption != nil},
+		{"card_secrets_answer", p.CardSecretsAnswer != nil}, {"main_key_birth", p.MainKeyBirth != nil}, {"company_birth", p.CompanyBirth != nil},
+		{"cloud_birth", p.CloudBirth != nil}, {"card_revocation", p.CardRevocation != nil}, {"renewal", p.Renewal != nil},
+		{memberIntermediate, p.Intermediate != nil},
+	} {
+		if m.there {
+			has = append(has, m.name)
+		}
+	}
+	if len(has) < 2 || slices.Equal(has, []string{"renewal", memberIntermediate}) {
+		return nil
+	}
+	return formatError(c.what, has[1], "stands beside %s, and a plan is of one kind", has[0])
 }
 
 // Canonical returns the plan in the canonical form of RFC 8785, with no trailing newline. A plan

@@ -26,11 +26,14 @@ type CompanyState struct {
 	Test bool
 	// CertificateOnly is true for a certificate root, which has no OpenPGP primary, as the plan of the birth says.
 	CertificateOnly bool
+	// Cloud is true for a root in the cloud key service: it has one key label and no card.
+	Cloud bool
 	// SetDir is the newest completed trust set, Sequence its number, and SignedAt and ListEnd the dates of its root list.
 	SetDir            string
 	Sequence          int64
 	SignedAt, ListEnd time.Time
-	// Keys are the active root keys, by label: two after the birth, and one after a revocation.
+	// Keys are the active root keys, by label: two on cards after the birth, one after a revocation, or the one in the
+	// cloud key service, whose Card is empty.
 	Keys []CompanyStateKey
 	// Revoked are the root keys that a later record revoked, the oldest first.
 	Revoked []CompanyRevokedKey
@@ -59,8 +62,8 @@ type CompanyStateKey struct {
 }
 
 // ReadCompanyState reads what the bundle holds of a company's root at the time at. st is the state of a clean history.
-// A history that is not that of a company's root made by ritueel on two root cards, and not on the way to one, is an
-// error that wraps [ErrNotFirst].
+// A history that is not that of a company's root made by ritueel, on two root cards or in the cloud key service, and not
+// on the way to one, is an error that wraps [ErrNotFirst].
 func ReadCompanyState(fsys fsx.FS, st *history.State, at time.Time) (*CompanyState, error) {
 	if st == nil {
 		return nil, errors.New("the history gave no state, and nothing was written")
@@ -75,10 +78,11 @@ func ReadCompanyState(fsys fsx.FS, st *history.State, at time.Time) (*CompanySta
 		return nil, err
 	}
 	out := &CompanyState{HalfBorn: len(past.halfBorn), Closed: past.closed}
-	made := past.made
+	made := past.root()
 	if made == nil {
 		return out, nil
 	}
+	out.Cloud = past.cloud != nil
 	r, err := newestCompanySet(fsys, made, st)
 	if err != nil {
 		return nil, err
@@ -107,7 +111,7 @@ func ReadCompanyState(fsys fsx.FS, st *history.State, at time.Time) (*CompanySta
 	}
 	year := out.Keys[i]
 	out.YearCard = year.Card
-	out.First, out.FirstWhat = firstEnd(year.CertificateEnd, year.PrimaryEnd, out.ListEnd, year.Card)
+	out.First, out.FirstWhat = firstEnd(year.CertificateEnd, year.PrimaryEnd, out.ListEnd, past.whose(year.Label, year.Card))
 	out.RenewalFrom, out.Due = mustMonths(out.First, -renewalDueMonths), companyRenewalDue(out.First, at)
 	return out, nil
 }

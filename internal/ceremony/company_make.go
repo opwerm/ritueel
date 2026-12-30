@@ -55,12 +55,12 @@ var companyReasons = []string{"compromised", "superseded"}
 // certificates of both cards: so no card is used again. Each signature takes one touch. The sequence is the number
 // of the trust set; it changes the folder alone.
 func PlanCompanySignatures(labels [2]string, sequence int64) []CompanySignature {
-	return planCompanySignatures(labels, sequence, false)
+	return planCompanySignatures(labels[:], sequence, false)
 }
 
 // planCompanySignatures are the signatures of [PlanCompanySignatures]. A certificate root has no OpenPGP primary, so nothing
-// of one is signed.
-func planCompanySignatures(labels [2]string, sequence int64, certificateOnly bool) []CompanySignature {
+// of one is signed. A root in the cloud key service has one label, whose key signs the list.
+func planCompanySignatures(labels []string, sequence int64, certificateOnly bool) []CompanySignature {
 	var out []CompanySignature
 	add := func(label, purpose, kind, reason, file string) {
 		out = append(out, CompanySignature{N: len(out) + 1, Label: label, Purpose: purpose, Kind: kind, Reason: reason, File: file})
@@ -75,7 +75,7 @@ func planCompanySignatures(labels [2]string, sequence int64, certificateOnly boo
 		}
 		add(l, port.PurposeX509Root, kindRootCertificate, "", set+trustset.CABundleFile)
 		add(l, port.PurposeX509Root, kindRootRemoval, "", "<pin of "+l+">.removal.jws")
-		if i == 1 {
+		if i == len(labels)-1 {
 			add(l, port.PurposeX509Root, kindRootList, "", set+trustset.RootListJWSFile)
 		}
 	}
@@ -151,6 +151,9 @@ type CompanyMakeIn struct {
 	LastRecordSHA256 string
 	// Labels are the labels of the two root cards, in order.
 	Labels [2]string
+	// OneLabel is true for a root in the cloud key service, which has one label: the second of Labels is then empty. An
+	// empty label without it is refused.
+	OneLabel bool
 	// Serials are the certificate serials of the plan, by label.
 	Serials map[string]*big.Int
 	// Attested are the public keys that the attestations of the cards name, as DER SubjectPublicKeyInfo.
@@ -166,6 +169,14 @@ type CompanyMakeIn struct {
 	// read-back gets Before and no After: the caller treats a Before without an After as possibly signed.
 	Before func(CompanySignature) error
 	After  func(s CompanySignature, signatureSHA256 string) error
+}
+
+// labels are the labels of the birth, in order.
+func (in *CompanyMakeIn) labels() []string {
+	if in.OneLabel {
+		return in.Labels[:1]
+	}
+	return in.Labels[:]
 }
 
 // CompanyFile is a file of the birth. Path is in the bundle, or a name only for a file that goes outside it.
@@ -206,7 +217,7 @@ type companyMaker struct {
 // judge accepts it. Any error gives no result, and nothing is tried again.
 func MakeCompany(ctx context.Context, in CompanyMakeIn) (made *CompanyMade, err error) {
 	m := &companyMaker{
-		in: in, plan: planCompanySignatures(in.Labels, in.Sequence, in.CertificateOnly),
+		in: in, plan: planCompanySignatures(in.labels(), in.Sequence, in.CertificateOnly),
 		signers: map[CompanyKey]*gateSigner{}, public: map[CompanyKey]*ecdsa.PublicKey{},
 		certs: map[string][]byte{}, primaries: map[string][]byte{}, prints: map[string]string{},
 	}
@@ -230,9 +241,12 @@ func MakeCompany(ctx context.Context, in CompanyMakeIn) (made *CompanyMade, err 
 // check refuses everything that can be seen before a key is asked.
 func (m *companyMaker) check() error {
 	in := m.in
-	a, b := in.Labels[0], in.Labels[1]
-	if in.Signer == nil || a >= b {
+	a, b, labels := in.Labels[0], in.Labels[1], in.labels()
+	if in.Signer == nil || a >= b && !in.OneLabel {
 		return ownf("the input is not whole, or the two labels are not in order")
+	}
+	if in.OneLabel && (a == "" || b != "" || len(in.Recovery) != 0) {
+		return ownf("a root of one label has a second label or a recovery file")
 	}
 	if in.Time.IsZero() || in.Time.Nanosecond() != 0 {
 		return ownf("the ceremony time is not in whole seconds")
@@ -244,11 +258,11 @@ func (m *companyMaker) check() error {
 		return ownf("the digest of the last record is not one, or is missing after sequence 1")
 	}
 	purposes := companyPurposes(in.CertificateOnly, len(in.Recovery) != 0)
-	if len(in.Attested) != 2*len(purposes) || (len(in.Recovery) != 0 && len(in.Recovery) != 2) || len(in.Serials) != 2 {
+	if len(in.Attested) != len(labels)*len(purposes) || (len(in.Recovery) != 0 && len(in.Recovery) != 2) || len(in.Serials) != len(labels) {
 		return ownf("the keys, the serials or the recovery files are not those of the two labels")
 	}
 	seen := map[string]bool{}
-	for _, l := range in.Labels {
+	for _, l := range labels {
 		if _, _, err := companyTexts(in.CertificateOnly, in.Name, in.Address, l, in.Test); err != nil {
 			return ownErr(err, "the name, the label or the release address is refused")
 		}
@@ -279,7 +293,7 @@ func (m *companyMaker) check() error {
 			}
 		}
 	}
-	if in.Serials[a].Cmp(in.Serials[b]) == 0 {
+	if !in.OneLabel && in.Serials[a].Cmp(in.Serials[b]) == 0 {
 		return ownf("the two certificates have one serial")
 	}
 	return nil
@@ -339,7 +353,8 @@ func (m *companyMaker) count(s CompanySignature, sha string) error {
 
 // sign makes the signatures of the plan and the trust set.
 func (m *companyMaker) sign(ctx context.Context) (*trustset.Set, error) {
-	for i, l := range m.in.Labels {
+	labels := m.in.labels()
+	for i, l := range labels {
 		if !m.in.CertificateOnly {
 			if err := m.signPrimary(ctx, l); err != nil {
 				return nil, err
@@ -351,7 +366,7 @@ func (m *companyMaker) sign(ctx context.Context) (*trustset.Set, error) {
 		if err := m.signRemoval(ctx, l); err != nil {
 			return nil, err
 		}
-		if i == 1 {
+		if i == len(labels)-1 {
 			return m.signList(ctx, l)
 		}
 	}
@@ -487,8 +502,9 @@ func (m *companyMaker) signRemoval(ctx context.Context, l string) error {
 }
 
 func (m *companyMaker) signList(ctx context.Context, l string) (*trustset.Set, error) {
-	roots := make([]trustset.Root, 0, len(m.in.Labels))
-	for _, label := range m.in.Labels {
+	labels := m.in.labels()
+	roots := make([]trustset.Root, 0, len(labels))
+	for _, label := range labels {
 		roots = append(roots, trustset.Root{Label: label, X509SPKISHA256: digestHex(m.in.Attested[CompanyKey{label, port.PurposeX509Root}]),
 			OpenPGPFingerprint: m.prints[label]})
 	}

@@ -15,11 +15,11 @@ func TestCompanyKindsAreWhole(t *testing.T) {
 			t.Errorf("the kind %d is there twice", k.kind)
 		}
 		seen[k.kind] = true
-		if k.found == nil || k.planned == nil || (k.plan == nil) == (k.planWith == nil) || k.needs == nil || k.inputs == nil {
+		if k.found == nil || k.planned == nil || k.plan == nil || k.needs == nil || k.inputs == nil {
 			t.Errorf("the kind %d is not whole", k.kind)
 		}
 	}
-	if !seen[CompanyBirth] || !seen[CompanyRenewal] || TestRoot.company() != nil {
+	if !seen[CompanyBirth] || !seen[CloudRoot] || !seen[CompanyIntermediate] || !seen[CompanyRenewal] || TestRoot.company() != nil {
 		t.Errorf("the kinds of a company are %v", seen)
 	}
 }
@@ -50,5 +50,27 @@ func TestASavedPlanOfACompanyIsOfOneKind(t *testing.T) {
 	}
 	if got := kindOfPlan(&ceremony.PlanOut{}); got != TestRoot {
 		t.Errorf("a plan of no company is of the kind %d", got)
+	}
+}
+
+// A root in the cloud key service needs sessions and no card. Only its birth makes keys, so only that takes a session of the admin role.
+func TestACeremonyInTheCloudNeedsSessionsAndNoCard(t *testing.T) {
+	birth := &ceremony.PlanOut{CloudBirth: &files.CloudBirthPlan{Label: "A"}}
+	renewal := &ceremony.PlanOut{Plan: &files.Plan{Renewal: &files.RenewalPlan{CertificateSerial: "1f", Cloud: &files.CloudRenewal{}}}}
+	signs := &ceremony.PlanOut{Plan: &files.Plan{Renewal: renewal.Plan.Renewal, Intermediate: &files.IntermediatePlan{Stem: "mesh"}}}
+	for _, c := range []struct {
+		plan  *ceremony.PlanOut
+		want  Kind
+		admin bool
+	}{{birth, CloudRoot, true}, {renewal, CompanyRenewal, false}, {signs, CompanyIntermediate, false}} {
+		k := &Ceremony{kind: c.want, plan: c.plan}
+		n, err := k.Needs()
+		if err != nil || kindOfPlan(c.plan) != c.want || !k.InCloud() || len(n.Cards) != 0 || !n.CeremonySession || n.AdminSession != c.admin || n.EndNotices != c.admin {
+			t.Errorf("the kind %d needs %+v, %v", c.want, n, err)
+		}
+	}
+	card := &ceremony.PlanOut{Plan: &files.Plan{Renewal: &files.RenewalPlan{CertificateSerial: "1f", Card: "root-a", CardSerial: "101"}}}
+	if n, err := (&Ceremony{kind: CompanyRenewal, plan: card}).Needs(); err != nil || n.CeremonySession || n.AdminSession {
+		t.Errorf("the renewal of a card needs %+v, %v", n, err)
 	}
 }
