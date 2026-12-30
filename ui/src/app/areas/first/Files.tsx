@@ -2,8 +2,9 @@
 import { useEngine } from '../../engine/context';
 import type { Goal } from '../../engine/types';
 import { WAY_WORDS } from '../../lib/words';
-import { Actions, Button, DoneLine, H1, Lead } from '../../ui/bits';
-import { Mono, T } from '../../ui/T';
+import { Actions, Button, DoneLine, H1, Hint, Lead } from '../../ui/bits';
+import { PlaceList, PlaceRow } from '../../ui/layout';
+import { Mono } from '../../ui/T';
 import type { StepProps } from '../area';
 
 function why({ way, place }: Goal): string {
@@ -30,20 +31,22 @@ export function Files({ step, goal, now }: StepProps<'files'>) {
     <>
       <H1>{`${step.title}.`}</H1>
       <Lead>{why(goal)}</Lead>
-      <ul className="places">
+      <PlaceList>
         {(now.places ?? []).map((place, i) => (
-          <li key={i}>
-            <b>Place {i + 1}</b>
-            <span className="small">
-              <Mono>{place}</Mono>
-            </span>
-            <button type="button" className="btn sm" aria-label={`Change place ${i + 1}`} onClick={() => void engine.act({ do: 'change-place', at: i })}>
-              <T>Change</T>
-            </button>
-          </li>
+          <PlaceRow
+            key={i}
+            name={`Place ${i + 1}`}
+            button={
+              <Button small aria-label={`Change place ${i + 1}`} onClick={() => void engine.act({ do: 'change-place', at: i })}>
+                Change
+              </Button>
+            }
+          >
+            <Mono>{place}</Mono>
+          </PlaceRow>
         ))}
-      </ul>
-      <p className="hint">ritueel sees two USB sticks and proposes them.</p>
+      </PlaceList>
+      <Hint>ritueel sees two USB sticks and proposes them.</Hint>
       <Actions>
         <Button tone="main" onClick={() => void engine.act({ do: 'save-files' })}>
           Save in both places

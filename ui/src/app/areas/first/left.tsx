@@ -8,8 +8,8 @@ import { Mono, said, T } from '../../ui/T';
 export function Task({ act, button, children }: { act: Act; button: string; children: ReactNode }) {
   const engine = useEngine();
   return (
-    <div className="task">
-      <p>{said(children)}</p>
+    <div className="mb-3 flex max-w-[620px] flex-wrap items-center gap-x-5 gap-y-2.5 border-2 border-rule bg-paper px-4.5 py-3.5">
+      <p className="flex-[1_1_240px]">{said(children)}</p>
       <Button tone="main" small onClick={() => void engine.act(act)}>
         {button}
       </Button>

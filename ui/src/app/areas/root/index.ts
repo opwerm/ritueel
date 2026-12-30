@@ -11,7 +11,6 @@ import { Name } from './Name';
 import { RUNS } from './runs';
 import { Sheet } from './Sheet';
 import { Sign } from './Sign';
-import './root.css';
 
 export const root = area({
   steps: { 'root-name': Name, 'root-account': Account, 'root-make': MakeKey, 'root-certificate': Certificate, 'root-away': Away },

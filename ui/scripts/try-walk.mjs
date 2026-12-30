@@ -63,7 +63,7 @@ try {
   await see('What do you want to make?');
   await shot('01-first');
 
-  await click('a.choice');
+  await click('main a[href^="#/make/"]');
   await see('This is what you will have.');
   await has('root-a', 'the result names the cards');
   expect(await focused('h1'), 'the focus is on the heading of the new page');

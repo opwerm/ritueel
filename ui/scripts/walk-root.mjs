@@ -48,7 +48,7 @@ const shot = async (name) => {
   const wide = await evalJs('document.documentElement.scrollWidth - document.documentElement.clientWidth');
   if (wide > 0) expect(false, `${name}: ${wide} px wider than the window`);
   if (+width >= 981) {
-    const below = await evalJs(`(() => { const b = document.querySelector('main .btn.pri'); const bar = document.querySelector('.bar'); return b ? Math.round(b.getBoundingClientRect().bottom - (bar ? bar.getBoundingClientRect().top : innerHeight)) : 0; })()`);
+    const below = await evalJs(`(() => { const b = document.querySelector('main .MuiButton-contained.MuiButton-colorPrimary'); const bar = document.querySelector('.bar'); return b ? Math.round(b.getBoundingClientRect().bottom - (bar ? bar.getBoundingClientRect().top : innerHeight)) : 0; })()`);
     if (below > 0) expect(false, `${name}: the main button is ${below} px below the window`);
   }
   if (!folder) return;
@@ -101,7 +101,7 @@ try {
   await see('What do you want to make?');
 
   // 1. On two new cards.
-  await evalJs(`[...document.querySelectorAll('a.choice')].find((a) => a.textContent.includes('My own certificate root')).click()`);
+  await evalJs(`[...document.querySelectorAll('main a[href^="#/make/"]')].find((a) => a.textContent.includes('My own certificate root')).click()`);
   await see('This is what you will have.');
   await sleep(120);
   await has('You give it to every machine that must trust your root.', 'the result has the root certificate');
@@ -174,7 +174,7 @@ try {
   await type('#passphrase', PHRASE);
   await press('Continue');
   await see('Put the root cards away.');
-  await click('.awaylist input');
+  await click('main input[type=checkbox]');
   await shot('14-away');
   await press('Finish');
   await see('Two things are left.');
@@ -184,7 +184,7 @@ try {
   await press('Save a calendar file');
   await see('Your root is in order.');
   await shot('16-home-cards');
-  await click('a.tile');
+  await click('main a[href^="#/root/"]');
   await see('Your root keys.');
   await has('saved in USB stick SAFE-1', 'the page of the root says where the certificate is');
   await shot('17-sheet-cards');
@@ -284,14 +284,14 @@ try {
   await shot('37-certificate-cloud');
   await press('Save the file');
   await see('Put the USB sticks away.');
-  await click('.check input');
+  await click('main input[type=checkbox]');
   await shot('38-away-cloud');
   await press('Finish');
   await see('One thing is left.');
   await press('Save a calendar file');
   await see('Your root is in order.');
   await shot('39-home-cloud');
-  await click('a.tile');
+  await click('main a[href^="#/root/"]');
   await see('Your root key.');
   await shot('40-sheet-cloud');
 

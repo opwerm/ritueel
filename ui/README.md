@@ -57,8 +57,12 @@ page and the demo, which do not change.
   No screen can see what is typed, and no View holds it.
 - `src/guide/lists.json` holds the lists of the program (goals, steps, cards). Only an engine reads it.
 - `src/app/areas/` has one folder for each part of the app: its steps, its pages, its words.
-- It uses React and plain CSS (`src/app/css/`), without Material UI and Tailwind, so its policy allows no inline style and
-  no connection at all.
+- It uses React, Material UI and Tailwind, as the page above does, with a look of its own: `src/app/theme.ts` has the
+  colours, the type and the spacing, `src/app/look.css` hands them to Tailwind, and `src/app/Look.tsx` puts both around the
+  app. The parts of every page are in `src/app/ui/`. Hand-written CSS is left for drawings only (`src/app/draw/draw.css`)
+  and for the strip of "Try it" (`src/app/try/bar.css`).
+- Its policy allows no connection at all, and scripts from its own folder only. Styles need `'unsafe-inline'`, for the
+  reason that stands under "How the demo mode works".
 - It stores the choice of light or dark, and nothing else. A reload starts again.
 
 `just ui-try` builds it into `dist-try/`, checks the build, and walks through it in Chrome. By hand: `npm run build:try`,

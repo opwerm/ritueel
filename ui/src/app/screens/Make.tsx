@@ -6,7 +6,8 @@ import { Art } from '../draw/Art';
 import { useEngine, useOutfit, useView } from '../engine/context';
 import type { Preview, Want } from '../engine/types';
 import { to } from '../lib/route';
-import { Actions, Button, GoTo, GuideLine, H1, Lead, Note } from '../ui/bits';
+import { Actions, Button, GoTo, GuideLine, H1, Lead, Note, Quiet } from '../ui/bits';
+import { H2, LINES, NumberRow } from '../ui/layout';
 import { T } from '../ui/T';
 
 /** The Preview of the answers. While a new one is on its way, the last one stays, so that the page does not jump. */
@@ -30,16 +31,16 @@ export function Result({ want, change, preview }: { want: Want; change: (want: W
   return (
     <section>
       <H1>This is what you will have.</H1>
-      <div className="result">
+      <div className="grid max-w-[980px] items-start gap-x-12 gap-y-3.5 md:grid-cols-[minmax(0,1fr)_290px]">
         <div>
-          <ul className="have">
+          <ul className="mt-2">
             {preview?.have.map(({ thing, text }) => (
-              <li key={thing.name}>
-                <Art thing={thing} />
+              <li key={thing.name} className={`${LINES} grid items-center gap-1.5 py-[13px] sm:grid-cols-[210px_1fr] sm:gap-5.5`}>
+                <div className="max-sm:max-w-[200px]">
+                  <Art thing={thing} />
+                </div>
                 <div>
-                  <h2>
-                    <T>{thing.name}</T>
-                  </h2>
+                  <H2 className="mb-[.2em] font-mono text-big">{thing.name}</H2>
                   <p>
                     <T>{text}</T>
                   </p>
@@ -48,15 +49,15 @@ export function Result({ want, change, preview }: { want: Want; change: (want: W
             ))}
           </ul>
           {preview && (
-            <p className="also">
+            <p className="mt-4 max-w-[62ch]">
               <T>{preview.also}</T>
             </p>
           )}
-          {preview?.risk && <Note>{preview.risk}</Note>}
-          {preview?.notBuilt && <Note>{preview.notBuilt.join(' ')}</Note>}
+          {preview?.risk && <Note under>{preview.risk}</Note>}
+          {preview?.notBuilt && <Note under>{preview.notBuilt.join(' ')}</Note>}
         </div>
-        <div className="choices">
-          <p>Change this if it does not fit.</p>
+        <div className="mt-2 border-line [--check-gap:0px] max-md:border-t max-md:pt-4 md:border-l md:pl-6.5">
+          <Quiet>Change this if it does not fit.</Quiet>
           {Choices && <Choices want={want} change={change} />}
         </div>
       </div>
@@ -70,11 +71,16 @@ export function Result({ want, change, preview }: { want: Want; change: (want: W
   );
 }
 
+/** What a row of the plan needs: under its words, or beside them while the plan has the whole width of a tablet. */
+const NEEDS = 'col-start-2 text-small text-dim sm:max-lg:col-start-3 sm:max-lg:row-span-2 sm:max-lg:row-start-1 sm:max-lg:self-center';
+const READY = 'mb-1.5 max-w-[900px] border-l-5 border-line py-0.5 pl-4';
+
 export function Plan({ want, preview }: { want: Want; preview: Preview | undefined }) {
   const engine = useEngine();
   const { Question } = useOutfit();
   const { owners } = useView();
   const plan = preview?.plan;
+  const tight = !!plan && plan.rows.length > 4;
   const back = <GoTo to={to.result(want.way)}>Back</GoTo>;
   return (
     <section>
@@ -82,31 +88,26 @@ export function Plan({ want, preview }: { want: Want; preview: Preview | undefin
       {plan && (
         <>
           <Lead>{`About ${plan.minutes} minutes. You can stop after any step.`}</Lead>
-          <div className="go2">
-            <ol className={plan.rows.length > 4 ? 'plan tight' : 'plan'}>
+          <div className="max-w-[1100px] items-start gap-x-12 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,440px)] lg:[--sit:190px]">
+            <ol className={`max-w-[900px] lg:mt-0 ${tight ? 'my-3.5' : 'my-5'}`}>
               {plan.rows.map((row, i) => (
-                <li key={i}>
-                  <span className="num" aria-hidden="true">
-                    {i + 1}
-                  </span>
-                  <h2>
-                    <T>{row.title}</T>
-                  </h2>
+                <NumberRow key={i} num={i + 1} tight={tight} className="sm:max-lg:grid-cols-[42px_minmax(0,1fr)_minmax(0,270px)]">
+                  <H2 className="">{row.title}</H2>
                   <p>
                     <T>{row.does}</T>
                   </p>
-                  <p className="needs">
+                  <p className={NEEDS}>
                     <T>{row.needs}</T>
                   </p>
-                </li>
+                </NumberRow>
               ))}
             </ol>
             <div>
-              <p className="ready">
+              <p className={READY}>
                 <b>Have ready:</b> <T>{plan.ready}</T>
               </p>
               {plan.who && (
-                <p className="ready who">
+                <p className={READY}>
                   <b>Who must do something:</b> <T>{plan.who}</T>
                 </p>
               )}

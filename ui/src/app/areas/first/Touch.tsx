@@ -5,6 +5,7 @@ import { KeyLane, TouchDesk } from '../../draw/Desk';
 import { useEngine, useOutfit } from '../../engine/context';
 import { list } from '../../lib/words';
 import { Actions, Button, Dashed, DoneLine, H1, HelpLine, Lead, Note } from '../../ui/bits';
+import { Pips } from '../../ui/layout';
 import type { StepProps, TouchStep } from '../area';
 
 /** A key that lives in no card: it signs in this step, or it is the one that the main key signs for. */
@@ -62,15 +63,11 @@ export function Touch({ step, now, words }: StepProps<'touch'>) {
     top = (
       <>
         <H1>{`Touch ${now.waits?.name ?? ''}.`}</H1>
-        <p className="touchline" data-say="">
+        <p className="mb-[.4em] flex flex-wrap items-center gap-3 text-lead" data-say="">
           <span>
             Touch {at + 1} of {step.touches}
           </span>
-          <span className="tpips" aria-hidden="true">
-            {Array.from({ length: step.touches }, (_, i) => (
-              <i key={i} className={i < at ? 'd' : i === at ? 'n' : ''} />
-            ))}
-          </span>
+          <Pips round count={step.touches} at={at} />
         </p>
         {now.touchedOther !== undefined && <Note>{`That was ${now.touchedOther || 'a new card'}. ${now.waits?.name} is the card that blinks.`}</Note>}
       </>

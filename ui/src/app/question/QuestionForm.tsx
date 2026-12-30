@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Ask, Problem } from '../engine/types';
 import { pinField } from '../engine/pin';
-import { Actions, Button, ErrorLine, Field, Input, type FieldProps } from '../ui/bits';
+import { Actions, Button, Check, ErrorLine, Field, FieldLabel, Input, type FieldProps } from '../ui/bits';
 import { T } from '../ui/T';
 import { partOf } from './parts';
 import { newPinHint, NOT_WEBSITES, pinHint, pinLabel, problemText } from './words';
@@ -24,6 +24,9 @@ interface Props {
 
 /** An answer that is wrong as a whole is typed again. One that has a wrong form can be corrected. */
 const TYPE_AGAIN: ReadonlySet<Problem['why']> = new Set<Problem['why']>(['wrong', 'locked', 'not-same']);
+
+/** A field and the buttons beside it. The place around the form can give the field less room with --sit. */
+const IN_ONE_LINE = 'flex flex-wrap items-center gap-x-3 gap-y-2.5';
 
 export function QuestionForm({ ask, go, children, answer }: Props) {
   const form = useRef<HTMLFormElement>(null);
@@ -53,10 +56,9 @@ export function QuestionForm({ ask, go, children, answer }: Props) {
   };
   const secret = (id: string, label: ReactNode, more: Partial<FieldProps> = {}) => <Field id={id} label={label} type={show ? 'text' : 'password'} error={errorOf(id)} {...more} />;
   const showBox = (
-    <label className="check light">
-      <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} />
-      <span>Show what I type</span>
-    </label>
+    <Check checked={show} onChange={setShow}>
+      Show what I type
+    </Check>
   );
   const answerButton = (tone: 'main' | 'danger' = 'main') => (
     <Button type="submit" tone={tone}>
@@ -77,12 +79,14 @@ export function QuestionForm({ ask, go, children, answer }: Props) {
       // With other buttons beside it, all stand in one line, so that the main button is seen without scrolling.
       body = children ? (
         <>
-          <div className="field sit">
-            <label htmlFor="passphrase">
-              Your passphrase <span className="lab-h">the one that you chose for ritueel</span>
-            </label>
-            <div className="sitrow">
-              <Input id="passphrase" type={show ? 'text' : 'password'} error={errorOf('passphrase')} />
+          <div className="mb-2.5">
+            <FieldLabel htmlFor="passphrase">
+              Your passphrase <span className="ml-1.5 text-small font-normal text-dim">the one that you chose for ritueel</span>
+            </FieldLabel>
+            <div className={IN_ONE_LINE}>
+              <div className="max-w-[440px] flex-[1_1_var(--sit,240px)]">
+                <Input id="passphrase" type={show ? 'text' : 'password'} error={errorOf('passphrase')} />
+              </div>
               {button}
               {children}
             </div>
@@ -131,12 +135,12 @@ export function QuestionForm({ ask, go, children, answer }: Props) {
         <>
           {ask.pins.length > 0 && (
             <>
-              <div className="pins">
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(150px,210px))] gap-x-4 [--field-gap:8px]">
                 {ask.pins.map((pin) => (
                   <Field key={pin.card} id={pinField(pin.card)} label={pinLabel(pin)} type={show ? 'text' : 'password'} mono hint={pinHint(pin)} error={errorOf(pinField(pin.card))} />
                 ))}
               </div>
-              <p className="hint not-web">{ask.pins.length > 1 ? 'These are not the PINs you use for websites.' : NOT_WEBSITES}</p>
+              <p className="mb-3.5 text-small text-dim">{ask.pins.length > 1 ? 'These are not the PINs you use for websites.' : NOT_WEBSITES}</p>
             </>
           )}
           {ask.oldKey && secret('old-passphrase', 'Passphrase of the old key')}
@@ -148,16 +152,18 @@ export function QuestionForm({ ask, go, children, answer }: Props) {
     case 'yes': {
       const error = errorOf('yes-name');
       body = (
-        <div className="field yesf">
-          <label htmlFor="yes-name">
+        <div className="mt-3">
+          <FieldLabel light htmlFor="yes-name">
             Type{' '}
             <b>
               <T>{ask.name}</T>
             </b>{' '}
             to say yes.
-          </label>
-          <div className="yesrow">
-            <Input id="yes-name" error={error} autoCapitalize="off" />
+          </FieldLabel>
+          <div className={IN_ONE_LINE}>
+            <div className="max-w-[320px] flex-[1_1_220px]">
+              <Input id="yes-name" error={error} autoCapitalize="off" />
+            </div>
             {button}
             {children}
           </div>

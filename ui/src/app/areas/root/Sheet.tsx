@@ -8,7 +8,8 @@ import { to } from '../../lib/route';
 import { list } from '../../lib/words';
 import { NotYet } from '../../screens/NotYet';
 import { Actions, GoTo, H1 } from '../../ui/bits';
-import { Mono, said, T } from '../../ui/T';
+import { Arts, Doing, Doings, Fact, Facts, H2, Kicker } from '../../ui/layout';
+import { Mono, T } from '../../ui/T';
 
 const lives = ({ place, keys }: RootFacts) =>
   ({ cards: `on the root cards ${list(keys.map((k) => k.name))}. Both keys are valid`, cloud: 'in a cloud key service', file: 'in a locked file on this computer' })[place];
@@ -18,19 +19,6 @@ const RENEW: Record<RootFacts['place'], string> = {
   cloud: 'The same key, with a later last day. You need the sign-in to your cloud account. About 5 minutes.',
   file: 'The same key, with a later last day. You need your passphrase. About 5 minutes.',
 };
-
-const Row = ({ href, title, text }: { href: string; title: string; text: string }) => (
-  <li>
-    <a className="row" href={href}>
-      <span className="row-t">
-        <T>{title}</T>
-      </span>
-      <span className="row-d">
-        <T>{text}</T>
-      </span>
-    </a>
-  </li>
-);
 
 export function Sheet({ rest: [ownerId] }: { rest: string[] }) {
   const { owners } = useView();
@@ -52,7 +40,7 @@ export function Sheet({ rest: [ownerId] }: { rest: string[] }) {
         <Fragment key={i}>
           {i > 0 && <br />}
           {both && <T>{`${key.name} `}</T>}
-          <span className="small">
+          <span className="text-small">
             <Mono>{key.fingerprint}</Mono>
           </span>
         </Fragment>
@@ -62,43 +50,42 @@ export function Sheet({ rest: [ownerId] }: { rest: string[] }) {
   ];
   return (
     <section>
-      <p className="kicker">Your certificate root</p>
+      <Kicker>Your certificate root</Kicker>
       <H1>{both ? 'Your root keys.' : 'Your root key.'}</H1>
-      <div className="sheetpage">
+      <div className="grid max-w-[1100px] items-start gap-x-14 gap-y-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
         <div>
-          <div className="arts">
+          <Arts className="mt-1 mb-4.5 [--art-max:230px]">
             {group.tiles.flatMap((tile) => tile.things).map((thing, i) => (
               <Art key={i} thing={thing} />
             ))}
-          </div>
-          <dl className="facts">
+          </Arts>
+          <Facts>
             {facts.map(([name, what]) => (
-              <Fragment key={name}>
-                <dt>{name}</dt>
-                <dd>{said(what)}</dd>
-              </Fragment>
+              <Fact key={name} name={name}>
+                {what}
+              </Fact>
             ))}
-          </dl>
+          </Facts>
         </div>
         <div>
-          <h2>What do you want to do?</h2>
-          <ul className="doings">
-            <Row href={to.area('renew', owner.id, 'root')} title="Renew for a year" text={RENEW[root.place]} />
+          <H2 className="mb-[.3em]">What do you want to do?</H2>
+          <Doings className="mb-3.5">
+            <Doing href={to.area('renew', owner.id, 'root')} title="Renew for a year" text={RENEW[root.place]} />
             {onCards &&
               root.keys.map(({ name }) => (
-                <Row
+                <Doing
                   key={name}
                   href={to.area('lost', owner.id, name)}
                   title={`${name} is lost or stolen`}
                   text={`One card is gone. ritueel ends its root key, and a new card gets a second root key beside ${list(root.keys.filter((k) => k.name !== name).map((k) => k.name))}.`}
                 />
               ))}
-            <Row
+            <Doing
               href={to.area('replace', owner.id, 'root')}
               title="Make a new root key"
               text={`In the same kind of place or in another one. ${both ? 'The old keys stay where they are until you end them' : 'The old key stays where it is until you end it'}, on a day that you choose.`}
             />
-          </ul>
+          </Doings>
         </div>
       </div>
       <Actions>

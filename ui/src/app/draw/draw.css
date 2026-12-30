@@ -1,0 +1,73 @@
+/*
+ * The drawings, and nothing else: cards, clouds, files, keys, and the side of the computer with its lanes. Text and layout
+ * are Tailwind classes in the components. The colours are in theme.ts (palette.art).
+ */
+@layer components {
+  /* ---- the side of the computer ---- */
+  .desk { --behind: var(--mui-palette-sunk); max-width: 760px; margin-top: var(--desk-top, 26px); padding: 12px 20px 14px 0; border-left: 14px solid var(--mui-palette-art-machine); border-radius: 0 8px 8px 0; background: var(--mui-palette-sunk); }
+  .lane { display: flex; align-items: center; gap: 18px; margin: 8px 0; }
+  .lane.small { --lane: 168px; }
+  .lane.big { --lane: min(460px, 100%); flex-direction: column; align-items: flex-start; gap: 0; margin: 6px 0 12px; }
+  .lane-art { position: relative; flex: none; width: var(--lane); }
+  @media (max-width: 640px) {
+    .desk { padding-right: 12px; }
+    .lane.small { --lane: 150px; gap: 10px; }
+  }
+
+  /* ---- the parts of a drawing ---- */
+  .art { display: block; width: 100%; height: auto; overflow: visible; }
+  .art .plug { fill: var(--mui-palette-art-metal); stroke: var(--mui-palette-art-metalEdge); stroke-width: 1.5; }
+  .art .plug-h { fill: var(--mui-palette-art-metalEdge); }
+  .art .body { fill: var(--card); stroke: rgba(0, 0, 0, .3); stroke-width: 1.5; }
+  .art .stripe { fill: var(--stripe); }
+  .art .disc { fill: var(--mui-palette-art-brass); stroke: var(--mui-palette-art-brassEdge); stroke-width: 2; }
+  .art .disc-in { fill: none; stroke: var(--mui-palette-art-brassEdge); stroke-width: 1.5; }
+  .art .sticker { fill: var(--mui-palette-art-sticker); stroke: rgba(0, 0, 0, .28); }
+  /* The size is an attribute of the drawing, because a long name is smaller. */
+  .art .sticker-t { font-family: var(--mui-face-mono); font-weight: 700; fill: var(--mui-palette-art-stickerInk); }
+  .art .hole { fill: var(--behind, var(--mui-palette-background-default)); stroke: rgba(0, 0, 0, .32); stroke-width: 1.5; }
+  .art .port { fill: var(--mui-palette-art-machine); }
+  .art .port-slot { fill: #000; opacity: .45; }
+  .art .tick circle { fill: var(--mui-palette-success-main); stroke: var(--mui-palette-background-default); stroke-width: 2; }
+  .art .tick path { fill: none; stroke: var(--mui-palette-background-default); stroke-width: 3; }
+  .art .fold { fill: rgba(255, 255, 255, .3); }
+  .art .lock { fill: none; stroke: var(--mui-palette-art-brass); stroke-width: 6; }
+  .art .lockb { fill: var(--mui-palette-art-brass); stroke: var(--mui-palette-art-brassEdge); stroke-width: 1.5; }
+  .art .sheet { fill: var(--mui-palette-background-paper); stroke: var(--mui-palette-text-secondary); stroke-width: 1.5; }
+  .art .sheet-f { fill: var(--mui-palette-sunk); stroke: var(--mui-palette-text-secondary); stroke-width: 1.5; }
+  .art .rule { fill: none; stroke: var(--mui-palette-divider); stroke-width: 6; }
+  .art .seal, .art .seal-r { fill: var(--card); stroke: rgba(0, 0, 0, .3); stroke-width: 1.5; }
+  .art.no-seal .seal { fill: none; stroke: var(--mui-palette-text-secondary); stroke-dasharray: 5 5; }
+  .art.no-seal .seal-r { display: none; }
+
+  /* ---- the colour of a card ---- */
+  .art { --stripe: rgba(255, 255, 255, .55); }
+  .c-blue { --card: var(--mui-palette-art-blue); }
+  .art.c-gold { --card: var(--mui-palette-art-gold); --stripe: rgba(40, 28, 0, .5); }
+  .c-rose { --card: var(--mui-palette-art-rose); }
+  .c-teal { --card: var(--mui-palette-art-teal); }
+  .c-slate { --card: var(--mui-palette-art-slate); }
+  .c-olive { --card: var(--mui-palette-art-olive); }
+  .c-plum { --card: var(--mui-palette-art-plum); }
+  .c-blank .body { fill: var(--mui-palette-background-paper); stroke: var(--mui-palette-text-secondary); stroke-dasharray: 7 6; }
+  .c-blank .sticker { fill: none; stroke: var(--mui-palette-text-secondary); stroke-dasharray: 4 4; }
+  .c-blank .disc { fill: none; stroke: var(--mui-palette-text-secondary); stroke-width: 1.5; }
+  .c-blank .disc-in, .c-blank .hole { stroke: var(--mui-palette-text-secondary); }
+  .is-lost { opacity: .45; }
+
+  /* ---- what moves: a card that goes in or out, one that waits for a touch, a key that ritueel works with ---- */
+  .key { transition: transform .3s cubic-bezier(.2, .7, .2, 1); }
+  .key.out { transform: translateX(62px); }
+  .art.is-work .body { animation: work 1.1s ease-in-out infinite alternate; }
+  .is-wait .disc-in { fill: #fff8d6; animation: blink 1.2s steps(1, end) infinite; }
+  .art .halo { fill: none; stroke: var(--mui-palette-text-primary); stroke-width: 3; transform-box: fill-box; transform-origin: center; animation: halo 1.2s ease-out infinite; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .art.is-work .body, .is-wait .disc-in { animation: none; }
+    .art .halo { animation: none; stroke-dasharray: 6 5; }
+    .key { transition: none; }
+  }
+}
+@keyframes work { to { opacity: .55; } }
+@keyframes halo { from { transform: scale(.82); opacity: 1; } to { transform: scale(1.32); opacity: 0; } }
+@keyframes blink { 0% { fill: #fff8d6; } 50% { fill: transparent; } }

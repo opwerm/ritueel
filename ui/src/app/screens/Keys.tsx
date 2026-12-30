@@ -6,7 +6,8 @@ import { useEngine, useOutfit, useView } from '../engine/context';
 import type { Goal, KeyGroup, KeyTile, Left, Owner, View } from '../engine/types';
 import { to } from '../lib/route';
 import { WAYS, WAY_WORDS } from '../lib/words';
-import { Button, GoTo, H1, Lead, Quiet } from '../ui/bits';
+import { Button, GoTo, H1, Lead, Quiet, TextLink } from '../ui/bits';
+import { Doing, Doings, H2, Kicker, NumberRow, Shelf, Tile, TileLine } from '../ui/layout';
 import { Mono, T } from '../ui/T';
 
 export function Keys() {
@@ -17,29 +18,26 @@ export function Keys() {
 
 function FirstDay() {
   return (
-    <section className="first">
+    <section className="grid items-center gap-10 sm:grid-cols-[minmax(0,1fr)_300px]">
       <div>
         <H1>What do you want to make?</H1>
         <Lead>
           ritueel leads you through it one step at a time: on cards such as YubiKeys, in a cloud key service, or in a locked file. Everything happens in this window. You can stop after any step.
         </Lead>
         {WAYS.map((way) => (
-          <a key={way} className="choice" href={to.result(way)}>
-            <b>
+          <a key={way} className="mb-3 block w-full max-w-[520px] rounded-md border-[1.5px] border-rule px-5 py-[15px] hover:bg-sunk" href={to.result(way)}>
+            <b className="block text-[1.25rem] font-semibold">
               {WAY_WORDS[way].choice}
-              {way === 'root' && <small>PKI</small>}
+              {way === 'root' && <small className="ml-2.5 align-[.12em] font-mono text-tiny leading-none font-semibold tracking-[.08em] opacity-70">PKI</small>}
             </b>
-            <span>{WAY_WORDS[way].what}</span>
+            <span className="block text-small opacity-86">{WAY_WORDS[way].what}</span>
           </a>
         ))}
-        <p className="quiet">
-          You can make the others later.{' '}
-          <a className="linkbtn" href={to.area('open')}>
-            Open keys that I made before
-          </a>
-        </p>
+        <Quiet>
+          You can make the others later. <TextLink to={to.area('open')}>Open keys that I made before</TextLink>
+        </Quiet>
       </div>
-      <div className="home-art">
+      <div className="-rotate-7 max-sm:hidden">
         <Art thing={{ name: '', kind: 'card', role: 'new' }} />
       </div>
     </section>
@@ -50,6 +48,27 @@ function FirstDay() {
 
 const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
+/** The steps of the part where the person is. */
+const StepsOfPart = ({ goal, part }: { goal: Goal; part: number }) => (
+  <ul className="mt-2">
+    {goal.steps.map((s, i) => {
+      if (s.part !== part) return null;
+      const done = i < goal.at;
+      const next = i === goal.at;
+      return (
+        <li key={i} className={`flex items-baseline gap-[9px] py-0.5 ${next ? 'font-semibold text-ink' : 'text-dim'} ${done ? '*:first:text-ok' : ''}`}>
+          <Mark big name={done ? 'tick' : next ? 'open' : 'ring'} />
+          <span>
+            <T>{s.title}</T>
+            {done && <span className="sr-only"> (done)</span>}
+            {next && <span className="sr-only"> (next)</span>}
+          </span>
+        </li>
+      );
+    })}
+  </ul>
+);
+
 function Stopped({ goal }: { goal: Goal }) {
   const engine = useEngine();
   const { Question } = useOutfit();
@@ -57,15 +76,11 @@ function Stopped({ goal }: { goal: Goal }) {
   if (!step) return null;
   return (
     <section>
-      <p className="kicker">
-        <T>{`${goal.title}. You stopped on ${goal.stopped ?? 'an earlier day'}.`}</T>
-      </p>
+      <Kicker>{`${goal.title}. You stopped on ${goal.stopped ?? 'an earlier day'}.`}</Kicker>
       <H1>{`You are in part ${step.part + 1} of ${goal.parts.length}: ${goal.parts[step.part]}.`}</H1>
-      <div className="next">
-        <h2>
-          <T>{`Next: ${lower(step.title)}.`}</T>
-        </h2>
-        <p>
+      <div className="mt-1.5 mb-7 max-w-[620px] border-2 border-rule bg-paper px-5 py-4.5 [--field-gap:12px]">
+        <H2 className="mb-[.15em] text-[1.375rem] font-medium">{`Next: ${lower(step.title)}.`}</H2>
+        <p className="mb-3.5">
           <T>{`You need ${step.needs}.`}</T>
         </p>
         {goal.now.ask ? (
@@ -76,34 +91,20 @@ function Stopped({ goal }: { goal: Goal }) {
           </Button>
         )}
       </div>
-      <ol className="plan narrow">
-        {goal.parts.map((name, i) => (
-          <li key={i} className={i < step.part ? 'done' : i === step.part ? 'now' : undefined}>
-            <span className="num" aria-hidden="true">
-              {i < step.part ? <Mark name="tick" /> : i + 1}
-            </span>
-            <h2>
-              <T>{name}</T>
-              {i < step.part && <span className="vh"> (done)</span>}
-            </h2>
-            {i === step.part && (
-              <ul className="sub">
-                {goal.steps.map((s, j) =>
-                  s.part === i ? (
-                    <li key={j} className={j < goal.at ? 'd' : j === goal.at ? 'n' : undefined}>
-                      <Mark name={j < goal.at ? 'tick' : j === goal.at ? 'open' : 'ring'} />
-                      <span>
-                        <T>{s.title}</T>
-                        {j < goal.at && <span className="vh"> (done)</span>}
-                        {j === goal.at && <span className="vh"> (next)</span>}
-                      </span>
-                    </li>
-                  ) : null,
-                )}
-              </ul>
-            )}
-          </li>
-        ))}
+      <ol className="my-5 max-w-[640px]">
+        {goal.parts.map((name, i) => {
+          const done = i < step.part;
+          const here = i === step.part;
+          return (
+            <NumberRow key={i} num={done ? <Mark big name="tick" /> : i + 1} numClass={done ? 'text-ok' : here ? 'text-ink' : undefined}>
+              <H2 className={done ? 'font-medium text-dim' : ''}>
+                <T>{name}</T>
+                {done && <span className="sr-only"> (done)</span>}
+              </H2>
+              {here && <StepsOfPart goal={goal} part={i} />}
+            </NumberRow>
+          );
+        })}
       </ol>
       <Quiet>Everything that you finished is kept.</Quiet>
     </section>
@@ -121,55 +122,49 @@ function LeftLines({ left }: { left: Left[] }) {
   });
 }
 
-function Tile({ owner, group, tile }: { owner: Owner; group: KeyGroup; tile: KeyTile }) {
-  return (
-    <li className={tile.things.length > 1 ? 'two' : undefined}>
-      <a className="tile" href={to.area(group.way === 'root' ? 'root' : 'key', owner.id, tile.id)}>
-        <span className="arts">
-          {tile.things.map((thing, i) => (
-            <Art key={i} thing={thing} />
-          ))}
-        </span>
-        <b>{tile.named ? <Mono>{tile.title}</Mono> : <T>{tile.title}</T>}</b>
-        <span className="tile-d">
-          <T>{tile.text}</T>
-        </span>
-      </a>
-    </li>
-  );
+interface OfGroup {
+  owner: Owner;
+  group: KeyGroup;
 }
 
-const Tiles = ({ owner, group }: { owner: Owner; group: KeyGroup }) => (
-  <ul className="shelf">
-    {group.tiles.map((tile) => (
-      <Tile key={tile.id} owner={owner} group={group} tile={tile} />
+const KeyPicture = ({ owner, group, tile }: OfGroup & { tile: KeyTile }) => (
+  <Tile
+    href={to.area(group.way === 'root' ? 'root' : 'key', owner.id, tile.id)}
+    two={tile.things.length > 1}
+    arts={tile.things.map((thing, i) => (
+      <Art key={i} thing={thing} />
     ))}
-  </ul>
+    name={tile.named ? <Mono>{tile.title}</Mono> : tile.title}
+  >
+    <TileLine>{tile.text}</TileLine>
+  </Tile>
 );
 
-const Row = ({ href, title, text }: { href: string; title: string; text: string }) => (
-  <li>
-    <a className="row" href={href}>
-      <span className="row-t">{title}</span>
-      <span className="row-d">{text}</span>
-    </a>
-  </li>
+const KeyPictures = ({ owner, group, half, className }: OfGroup & { half?: boolean; className?: string }) => (
+  <Shelf half={half} className={className}>
+    {group.tiles.map((tile) => (
+      <KeyPicture key={tile.id} owner={owner} group={group} tile={tile} />
+    ))}
+  </Shelf>
 );
 
 const CHOOSE = 'Choose a key to renew it, to make a new one, or to say that it is lost.';
 
 const groupState = (group: KeyGroup) => (group.name ? `“${group.name}”. ${group.state}` : group.state);
 
-function AddKey({ owner, group }: { owner: Owner; group: KeyGroup }) {
+function AddKey({ owner, group }: OfGroup) {
   const root = group.way === 'root';
   return (
-    <p className="addkey">
+    <p className="mb-1.5">
       <GoTo small to={to.area(root ? 'sign' : 'add', owner.id, group.way)}>
         {root ? 'Sign an intermediate' : 'Add a key'}
       </GoTo>
     </p>
   );
 }
+
+/** On a wide window the kinds of keys stand beside each other, two in a row. */
+const PAIRS = 'lg:mt-2 lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-14';
 
 function Made({ view }: { view: View }) {
   const { owners, left } = view;
@@ -184,49 +179,55 @@ function Made({ view }: { view: View }) {
       <LeftLines left={left} />
       {one ? (
         <>
-          <Tiles {...one} />
+          <KeyPictures {...one} />
           <Quiet>{CHOOSE}</Quiet>
           <AddKey {...one} />
         </>
       ) : (
-        <div className={owners.length > 1 ? undefined : 'ways'}>
+        <div className={owners.length > 1 ? undefined : PAIRS}>
           {owners.map((owner) => (
             <OwnerKeys key={owner.id} owner={owner} named={owners.length > 1} />
           ))}
         </div>
       )}
-      <ul className="doings">
-        {owners.length === 1 && missing.map((way) => <Row key={way} href={to.result(way)} title={WAY_WORDS[way].make} text={WAY_WORDS[way].what} />)}
-        <Row href={to.area('practise')} title="Practise with test cards" text={onlyRoot ? 'Spare cards and a test root. Nothing that others rely on is made.' : 'Spare cards and test keys. Nothing is published.'} />
-      </ul>
+      <Doings>
+        {owners.length === 1 && missing.map((way) => <Doing key={way} href={to.result(way)} title={WAY_WORDS[way].make} text={WAY_WORDS[way].what} />)}
+        <Doing
+          href={to.area('practise')}
+          title="Practise with test cards"
+          text={onlyRoot ? 'Spare cards and a test root. Nothing that others rely on is made.' : 'Spare cards and test keys. Nothing is published.'}
+        />
+      </Doings>
       <Foot />
     </section>
   );
 }
 
+/** With more than one owner the strong line stands above the owner, and a thin one above each kind of key. */
+const wayLine = (named: boolean, pairs: boolean) => (named ? `mt-4 border-t border-line pt-3.5 ${pairs ? 'lg:mt-4.5' : ''}` : 'mt-8.5 border-t-2 border-rule pt-4.5 lg:mt-4.5');
+
 function OwnerKeys({ owner, named }: { owner: Owner; named: boolean }) {
+  const pairs = !named || owner.groups.length > 1;
   const ways = owner.groups.map((group, i) => (
-    <section className="way" key={i}>
-      <h2>{WAY_WORDS[group.way].title}</h2>
+    <section className={wayLine(named, pairs)} key={i}>
+      <H2 className="mb-[.1em] text-[1.625rem] font-medium">{WAY_WORDS[group.way].title}</H2>
       <Quiet>{groupState(group)}</Quiet>
-      <Tiles owner={owner} group={group} />
+      <KeyPictures owner={owner} group={group} half={pairs} className="mt-5.5 mb-6" />
       <AddKey owner={owner} group={group} />
     </section>
   ));
   if (!named) return ways;
   return (
-    <section className="owner">
-      <h2>
-        <T>{owner.name}</T>
-      </h2>
-      <div className={ways.length > 1 ? 'ways' : undefined}>{ways}</div>
+    <section className="mt-9.5 border-t-2 border-rule pt-4.5">
+      <H2 className="mb-[.1em] text-[1.75rem] font-medium">{owner.name}</H2>
+      <div className={pairs ? PAIRS : undefined}>{ways}</div>
     </section>
   );
 }
 
 /** One quiet link at the foot of both tabs. */
 export const Foot = () => (
-  <p className="foot">
-    <a href={to.area('files')}>Files and settings</a>
+  <p className="mt-10 border-t border-line pt-3.5 text-small text-dim">
+    <TextLink to={to.area('files')}>Files and settings</TextLink>
   </p>
 );

@@ -5,7 +5,6 @@ import { area } from '../area';
 import { CloudAccount, SignAccount } from './Accounts';
 import { SoftwareChoices } from './Choices';
 import { MakeKey } from './MakeKey';
-import './places.css';
 import { Project } from './Project';
 import { RUNS } from './runs';
 import { UseKey } from './UseKey';

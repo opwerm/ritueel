@@ -4,7 +4,7 @@ import { useOutfit, useView } from '../engine/context';
 import type { Card, Now, Step, Thing } from '../engine/types';
 import { T } from '../ui/T';
 import { Art } from './Art';
-import { Mark } from './marks';
+import { Mark, type MarkName } from './marks';
 
 /** The seconds that a card still waits. */
 function Countdown({ until }: { until: number }) {
@@ -18,9 +18,26 @@ function Countdown({ until }: { until: number }) {
   return <>{seconds}</>;
 }
 
+type Size = 'big' | 'small';
+
+const TONE = { off: 'text-dim', on: 'text-ink', go: 'font-bold text-ink', must: 'font-bold text-alert' };
+
+/** The words of a lane: the name, and a state with its mark. A large lane has them in one line under the drawing. */
+const Cap = ({ size, name, tone, mark, children }: { size: Size; name: string; tone: keyof typeof TONE; mark: MarkName; children: ReactNode }) => (
+  <p className={`leading-[1.3] ${size === 'big' ? 'ml-4 flex flex-wrap items-baseline gap-x-2.5 gap-y-1' : 'text-small'}`}>
+    <b className={`font-mono font-bold ${size === 'big' ? 'text-big' : 'block'}`}>
+      <T cap={60}>{name}</T>
+    </b>
+    <span className={`inline-flex items-baseline gap-1.5 ${TONE[tone]}`}>
+      <Mark name={mark} />
+      <span>{children}</span>
+    </span>
+  </p>
+);
+
 interface LaneProps {
   card: Card;
-  size: 'big' | 'small';
+  size: Size;
   /** Draw the new card as the one that it becomes. */
   as?: Thing;
   waitsUntil?: number;
@@ -38,57 +55,35 @@ export function Lane({ card, size, as, waitsUntil, done, must, extra }: LaneProp
   return (
     <div className={`lane ${size}`}>
       <div className="lane-art">{Grip ? <Grip card={card} name={name}>{art}</Grip> : art}</div>
-      <p className="cap">
-        <b>
-          <T cap={60}>{name}</T>
-        </b>
-        {waitsUntil !== undefined ? (
-          <span className="st go">
-            <Mark name="aim" />
-            <span>
-              touch now, <Countdown until={waitsUntil} /> seconds
-            </span>
-          </span>
-        ) : must ? (
-          <span className="st must">
-            <Mark name="warn" />
-            <span>
-              <T>{must}</T>
-            </span>
-          </span>
-        ) : (
-          <span className={card.plugged ? 'st on' : 'st'}>
-            <Mark name={card.plugged ? 'dot' : 'ring'} />
-            <span>
-              {card.plugged ? 'plugged in' : 'not plugged in'}
-              {extra ? ', ' : ''}
-              <T>{extra}</T>
-            </span>
-          </span>
-        )}
-      </p>
+      {waitsUntil !== undefined ? (
+        <Cap size={size} name={name} tone="go" mark="aim">
+          touch now, <Countdown until={waitsUntil} /> seconds
+        </Cap>
+      ) : must ? (
+        <Cap size={size} name={name} tone="must" mark="warn">
+          <T>{must}</T>
+        </Cap>
+      ) : (
+        <Cap size={size} name={name} tone={card.plugged ? 'on' : 'off'} mark={card.plugged ? 'dot' : 'ring'}>
+          {card.plugged ? 'plugged in' : 'not plugged in'}
+          {extra ? ', ' : ''}
+          <T>{extra}</T>
+        </Cap>
+      )}
     </div>
   );
 }
 
 /** A key that is no card, on the desk of a step that uses it. */
-export function KeyLane({ thing, size, say, done, works }: { thing: Thing; size: 'big' | 'small'; say: string; done?: boolean; works?: boolean }) {
+export function KeyLane({ thing, size, say, done, works }: { thing: Thing; size: Size; say: string; done?: boolean; works?: boolean }) {
   return (
     <div className={`lane ${size}`}>
       <div className="lane-art">
         <Art thing={thing} done={done} works={works} />
       </div>
-      <p className="cap">
-        <b>
-          <T cap={60}>{thing.name}</T>
-        </b>
-        <span className="st on">
-          <Mark name="dot" />
-          <span>
-            <T>{say}</T>
-          </span>
-        </span>
-      </p>
+      <Cap size={size} name={thing.name} tone="on" mark="dot">
+        <T>{say}</T>
+      </Cap>
     </div>
   );
 }
@@ -97,7 +92,7 @@ export function KeyLane({ thing, size, say, done, works }: { thing: Thing; size:
 export function Desk({ where = 'Your computer', children }: { where?: string; children: ReactNode }) {
   return (
     <div className="desk">
-      <p className="desk-l">{where}</p>
+      <p className="mb-1 ml-3.5 text-label text-dim">{where}</p>
       {children}
     </div>
   );

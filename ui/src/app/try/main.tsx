@@ -1,8 +1,7 @@
 // The entry of "Try it": the app with an engine of made-up cards. ui/try/index.html loads it.
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import '../css/theme.css';
-import '../css/app.css';
+import { Look } from '../Look';
 import './bar.css';
 import { App } from '../App';
 import { createTryEngine } from './engine';
@@ -13,6 +12,8 @@ const root = document.getElementById('root');
 if (!root) throw new Error('no root element');
 createRoot(root).render(
   <StrictMode>
-    <App engine={made.engine} outfit={tryOutfit(made)} />
+    <Look>
+      <App engine={made.engine} outfit={tryOutfit(made)} />
+    </Look>
   </StrictMode>,
 );

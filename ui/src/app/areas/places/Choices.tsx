@@ -3,7 +3,7 @@ import { useView } from '../../engine/context';
 import { signPlaceOf, twoAccounts } from '../../engine/places';
 import type { Place, Want } from '../../engine/types';
 import { list } from '../../lib/words';
-import { Check, Radios } from '../../ui/bits';
+import { Check, Hint, Radios } from '../../ui/bits';
 
 const LIVES: Record<Exclude<Place, 'cards'>, string> = { cloud: 'in a cloud key service', file: 'in a locked file' };
 
@@ -37,9 +37,9 @@ export function SoftwareChoices({ want, change }: { want: Want; change: (want: W
           ]}
           onPick={(which) => change({ ...want, newCards: which === 'new' })}
         >
-          <p className="hint">
+          <Hint>
             For your own things the same two cards are enough. A root card has one PIN for all root and main keys on it. Take new cards when other people also use these cards.
-          </p>
+          </Hint>
         </Radios>
       )}
       <Radios

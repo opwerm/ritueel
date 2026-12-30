@@ -1,7 +1,8 @@
 // The cloud account of a root key in the cloud. ritueel makes no account and no role: it shows what it found.
 import { useEngine } from '../../engine/context';
 import { Actions, Button, H1, Lead, Note } from '../../ui/bits';
-import { Mono, T } from '../../ui/T';
+import { Fact, Facts } from '../../ui/layout';
+import { Mono } from '../../ui/T';
 import type { StepProps } from '../area';
 
 export function Account({ now }: StepProps<'root-account'>) {
@@ -11,25 +12,19 @@ export function Account({ now }: StepProps<'root-account'>) {
   return (
     <>
       <H1>Is this the right cloud account?</H1>
-      <dl className="facts">
-        <dt>Account</dt>
-        <dd>
-          <T>{`${account.name}, `}</T>
+      <Facts>
+        <Fact name="Account">
+          {`${account.name}, `}
           <Mono>{account.number}</Mono>
-        </dd>
-        <dt>Key service</dt>
-        <dd>
-          <T>{account.service}</T>
-        </dd>
-        <dt>May make a key</dt>
-        <dd>
+        </Fact>
+        <Fact name="Key service">{account.service}</Fact>
+        <Fact name="May make a key">
           <Mono>{account.maker}</Mono>
-        </dd>
-        <dt>May sign</dt>
-        <dd>
+        </Fact>
+        <Fact name="May sign">
           <Mono>{account.signer}</Mono>
-        </dd>
-      </dl>
+        </Fact>
+      </Facts>
       {account.proposed ? (
         <Lead>You are signed in to it on this computer. Nothing else should run in it.</Lead>
       ) : (
