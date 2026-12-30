@@ -378,7 +378,7 @@ await useScene(5);
 await go('#/history/20261124T100400Z-apply-7d41e9b3');
 {
   const t = await flat();
-  check('E: scene 5 shows the ceremony as recorded, with the section After the record and the command ritueel publish', /After the record/.test(t) && (await textOf('main code')).includes('ritueel publish') && (await evalJs(`${sel('[data-row-id][data-state="recorded"]')} !== null`)));
+  check('E: scene 5 shows the ceremony as recorded, with the section After the record and the command ritueel keys publish', /After the record/.test(t) && (await textOf('main code')).includes('ritueel keys publish') && (await evalJs(`${sel('[data-row-id][data-state="recorded"]')} !== null`)));
   check('E: scene 5 names the new trust set 14-7d41e9b3', /14-7d41e9b3/.test(t));
 }
 await useScene(1);

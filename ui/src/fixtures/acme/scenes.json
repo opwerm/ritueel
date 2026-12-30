@@ -1337,7 +1337,7 @@
                   "finishedAt": "2026-11-24T11:08:00Z",
                   "recordSha256": "e8f90a1be8f90a1be8f90a1be8f90a1be8f90a1be8f90a1be8f90a1be8f90a1b",
                   "prevRecordSha256": "d7e8f90ad7e8f90ad7e8f90ad7e8f90ad7e8f90ad7e8f90ad7e8f90ad7e8f90a",
-                  "publishCommand": "ritueel publish"
+                  "publishCommand": "ritueel keys publish"
                 }
               ]
             }

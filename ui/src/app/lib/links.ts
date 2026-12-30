@@ -4,7 +4,7 @@ import type { LinkName } from '../engine/types';
 const GITHUB = { keys: 'settings/keys', gpg: 'settings/gpg/new', ssh: 'settings/ssh/new' };
 
 /**
- * Every help code of ritueel (internal/stophelp). Each one is a heading of docs/help.md (site.test.tsx holds the two together).
+ * Every help code of ritueel (internal/stophelp). Each one is a heading of docs/help.md.
  * A page of the app can name only one of these.
  */
 export const HELP_CODES = [
@@ -28,6 +28,7 @@ export const HELP_CODES = [
   'output-folder',
   'recovery-pair',
   'revocation-file',
+  'other-root-card',
   'revoke-finds-nothing',
   'export-file',
   'old-key-needs-change',
@@ -47,13 +48,13 @@ export const HELP_CODES = [
   'not-built',
   'limit-reached',
   'file-refused',
+  'not-published',
 ] as const;
 export type HelpCode = (typeof HELP_CODES)[number];
 
 /**
  * The guides of a goal that the site has a page for. A goal names its guide also when that guide is only a file in the
- * repository; the app then says nothing, because its link would lead to no page. site.test.tsx compares this list with
- * site/published.txt.
+ * repository; the app then says nothing, because its link would lead to no page.
  */
 export const GUIDES_ONLINE: readonly string[] = ['openpgp-sign-releases'];
 

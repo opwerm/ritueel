@@ -48,8 +48,8 @@ Every screen shows the time of its read, and the state is as of that read, not l
 ## "Try it": the app with made-up cards
 
 `src/app/` is a second page in this directory: the app that leads a person through making keys, with made-up cards. It is
-on the site at `/try/`. The same screens stand in [the page of the program](#the-page-of-the-program), which no command opens
-yet. Pages that are not built say so. The rest of this README is about the page and the demo, which do not change.
+on the site at `/try/`. The same screens stand in [the page of the program](#the-page-of-the-program), which the command `ritueel app`
+opens. Pages that are not built say so. The rest of this README is about the page and the demo, which do not change.
 
 These goals can be clicked through. That says nothing about the program: each plan says what is not built yet.
 
@@ -84,15 +84,12 @@ Adding a signing key has a page that says that it is not there yet.
   reason that stands under "How the demo mode works".
 - It stores the choice of light or dark, and nothing else. A reload starts again.
 - It links into the site: `help#<code>` for each help code, and the guides that the site has. `src/app/lib/links.ts` names
-  both, and `src/app/site.test.tsx` fails when a page or a place in it is missing. A guide without a page is not linked.
+  both. A guide without a page is not linked. The site does not serve "Try it" yet.
 
-`just ui-try-site` builds it for the site into `../site/public/try/`; `just site-build` runs that first. There its links are
-paths of the site that serves it (`SITE_URL=/`).
-
-`just ui-try` builds it into `dist-try/`, checks the build, and runs the six walks through it in Chrome. By hand: `npm run build:try`,
+`just ui-try` builds it into `dist-try/`, checks the build, and runs the eight walks through it in Chrome. By hand: `npm run build:try`,
 then `node scripts/serve.mjs 8765 --try` and open `http://127.0.0.1:8765/try/`. Its tests run with `npm test`:
 `src/app/rules.test.ts` (the borders between the folders, secrets, storage), `hostile.test.tsx` (every string of every
-View is data), `links.test.tsx` (every link of every page leads to a page), `site.test.tsx` (the links into the site), `try/engine.test.ts`, `lists/lists.test.ts`, and
+View is data), `links.test.tsx` (every link of every page leads to a page), `try/engine.test.ts`, `lists/lists.test.ts`, and
 the tests of each area. `scripts/walk-root.mjs`, `walk-sign.mjs`, `walk-places.mjs`, `walk-changes.mjs` and
 `walk-publish.mjs` walk through the other goals in Chrome, and `walk-stop.mjs` stops in the middle of the touches and goes on. They take the same words as `npm run walk:try`.
 
