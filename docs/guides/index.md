@@ -2,6 +2,14 @@
 
 One guide takes one task from start to end. They stand in the order of a key's life. ritueel 0.2.0 is an unsigned pre-release for Linux. A card marked **Not built** does not work yet.
 
+| Where a key can live | Cards | Cloud | Locked file |
+| --- | --- | --- | --- |
+| Main key | Built in part | **Not built** | An old key only |
+| Root key | Built in part | **Not built** | Tests only |
+| Keys below a main key | Built in part | **Not built** | **Not built** |
+
+What is built was tried with test keys. An old key is a GPG key that you already have. Keys below a root key are not built.
+
 ## Start
 
 - [Install ritueel](../install.md): download it, check it and start it.

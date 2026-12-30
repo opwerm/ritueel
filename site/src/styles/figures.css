@@ -122,6 +122,25 @@
 .fig .cell-empty { fill: none; stroke: var(--sl-color-gray-3); stroke-width: 1.5; stroke-dasharray: 4 3; }
 .fig .cell-free { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-dasharray: 1 5; stroke-linecap: round; }
 
+/* The three drawings on the start page's goal cards (site/figures/goal-*.mjs): the key card, the
+   certificate and the cloud of the app, in their own colours (theme.css, one set for each theme). The
+   name on a label is drawn 24 units high in a drawing of 320, so it is 13px when the drawing is 11rem
+   wide. */
+.fig .art-rose { fill: var(--ritueel-art-rose); stroke: var(--ritueel-art-edge); stroke-width: 1.5; }
+.fig .art-blue { fill: var(--ritueel-art-blue); stroke: var(--ritueel-art-edge); stroke-width: 1.5; }
+.fig .art-olive { fill: var(--ritueel-art-olive); stroke: var(--ritueel-art-edge); stroke-width: 1.5; }
+.fig .art-metal { fill: var(--ritueel-art-metal); stroke: var(--ritueel-art-metal-edge); stroke-width: 1.5; }
+.fig .art-metal-d { fill: var(--ritueel-art-metal-edge); }
+.fig .art-brass { fill: var(--ritueel-art-brass); stroke: var(--ritueel-art-brass-edge); stroke-width: 2; }
+.fig .art-brass-ring { fill: none; stroke: var(--ritueel-art-brass-edge); stroke-width: 1.5; }
+.fig .art-shackle { fill: none; stroke: var(--ritueel-art-brass); stroke-width: 6; }
+.fig .art-sticker { fill: var(--ritueel-art-sticker); stroke: var(--ritueel-art-edge); stroke-width: 1; }
+.fig .art-name { font-family: var(--sl-font-system-mono, ui-monospace, monospace); font-size: 24px; font-weight: 700; fill: var(--ritueel-art-ink); }
+.fig .art-hole { fill: var(--sl-color-bg); stroke: var(--ritueel-art-edge); stroke-width: 1.5; }
+.fig .art-sheet { fill: var(--sl-color-bg-nav); stroke: var(--sl-color-gray-3); stroke-width: 2; }
+.fig .art-sheet-f { fill: var(--sl-color-gray-5); stroke: var(--sl-color-gray-3); stroke-width: 2; }
+.fig .art-rule { fill: none; stroke: var(--sl-color-gray-4); stroke-width: 6; }
+
 /* Type: 13px, with 12px as the floor. The panel is never drawn smaller than 1:1. */
 .fig text {
   font-family: var(--sl-font-system, system-ui, sans-serif);

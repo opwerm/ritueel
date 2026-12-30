@@ -766,38 +766,53 @@
   color: var(--sl-color-text-accent);
 }
 
-/* WHAT DO YOU WANT TO DO? (src/components/WhatToDo.astro), on the start page: three large cards and two
-   buttons, one under the other on a phone. From 56rem the buttons stand beside the cards, so that they
-   add no row to a page that must fit one screen (site/scripts/check-fit.mjs). */
+/* WHAT DO YOU WANT TO DO? (src/components/WhatToDo.astro), on the start page: one frame with the
+   question, three cards with a drawing on top, and two buttons under them. On a phone the cards stand
+   one under the other. A drawing is at most 11rem wide, so that the name on its label stays 13px. The
+   heading and both buttons must be seen at 1440x900 without scrolling, with the next heading
+   (site/scripts/check-fit.mjs). */
+.want-frame {
+  margin-top: 1rem;
+  padding: 0.75rem 1rem 1rem;
+  border: 1px solid var(--sl-color-accent);
+  border-radius: 0.75rem;
+}
+.want-frame > .sl-heading-wrapper:first-child {
+  margin-top: 0;
+}
 .want,
 .want ul {
   display: grid;
   gap: 0.75rem;
+}
+.want {
+  margin-top: 0.75rem;
 }
 .want ul {
   margin: 0;
   padding: 0;
   list-style: none;
 }
-@media (min-width: 56rem) {
-  .want {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .want ul {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .want > p {
-    flex-direction: column;
-    justify-content: center;
-  }
-}
 .want li {
   position: relative;
+  display: grid;
+  align-content: start;
+  gap: 0.5rem;
   margin: 0;
-  padding: 0.5rem 0.75rem;
+  padding: 0.75rem;
   border: 1px solid var(--sl-color-gray-4);
   border-radius: 0.5rem;
   line-height: 1.4;
+}
+.want .fig {
+  display: block;
+  margin: 0;
+  max-width: 11rem;
+}
+@media (min-width: 56rem) {
+  .want ul {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 .want li:hover {
   background: var(--sl-color-gray-6);
@@ -815,7 +830,7 @@
   position: absolute;
   inset: 0;
 }
-.want li span {
+.want li div > span {
   display: block;
   font-size: var(--sl-text-sm);
 }
@@ -845,67 +860,6 @@
   background: var(--sl-color-accent);
   color: var(--sl-color-black);
 }
-.want + .sl-heading-wrapper {
-  --sl-text-h2: 1.5rem;
-  margin-top: 1rem;
-}
-/* The start page on a wide window has two questions, eight cards and the foot on one screen: its type and
-   its spaces are a step smaller than on other pages. */
-@media (min-width: 56rem) {
-  :root:has(.want) .card-grid {
-    --sl-text-body: 0.9375rem;
-    line-height: 1.4;
-    gap: 0.5rem 1rem;
-  }
-  :root:has(.want) .card {
-    padding: 0.625rem 0.875rem;
-    gap: 0.25rem;
-  }
-  :root:has(.want) .sl-link-card {
-    padding: 0.3125rem 0.875rem;
-  }
-  :root:has(.want) .sl-link-card .stack {
-    gap: 0.25rem;
-  }
-  :root:has(.want) .sl-link-card .description {
-    font-size: 0.9375rem;
-    line-height: 1.4;
-  }
-  :root:has(.want) .card-grid :is(.card, .sl-link-card) .title {
-    font-size: var(--sl-text-base);
-  }
-  /* The header shows the name already, so the big one is small here: the room goes to the two questions. */
-  :root:has(.want) .hero .mark {
-    font-size: 0.6em;
-  }
-  :root:has(.want) .content-panel:first-of-type {
-    padding-block: 0.5rem;
-  }
-  :root:has(.want) .hero .title {
-    line-height: 1.1;
-  }
-  :root:has(.want) .card-grid + p {
-    margin-top: 0.25rem;
-  }
-  /* Starlight pads the panel of the title and the panel of the text by 1.5rem. */
-  :root:has(.want) .content-panel {
-    padding-block: 1rem;
-  }
-  :root:has(.want) .state-today + .sl-heading-wrapper,
-  :root:has(.want) .want + .sl-heading-wrapper {
-    --sl-text-h2: 1.25rem;
-    margin-top: 1rem;
-  }
-  :root:has(.want) .where-this-fits {
-    margin-top: 0.25rem;
-    padding-top: 0.25rem;
-    line-height: 1.4;
-  }
-  :root:has(.want) .state-today {
-    line-height: 1.4;
-  }
-}
-
 /* THE DIGESTS of the Install page are 64 characters with no break: on a phone they wrap, so that the whole
    digest is seen and can be compared. */
 :root:has(.sidebar-content a[aria-current='page'][href='/install/']) .sl-markdown-content td code {
@@ -915,6 +869,16 @@
 /* THE COMMANDS: a command split over two lines of a narrow table reads as two commands. */
 :root:has(.sidebar-content a[aria-current='page'][href='/reference/commands/']) .sl-markdown-content td code {
   white-space: nowrap;
+}
+
+/* WHERE A KEY CAN LIVE, the table on top of /guides/: four short columns that fit a phone. */
+@media (max-width: 40rem) {
+  :root:has(.sidebar-content a[aria-current='page'][href='/guides/']) .sl-markdown-content table {
+    font-size: var(--sl-text-xs);
+  }
+  :root:has(.sidebar-content a[aria-current='page'][href='/guides/']) .sl-markdown-content :is(th, td) {
+    padding-inline: 0.25rem;
+  }
 }
 
 /* THE TWO OVERVIEWS (/guides/, /learn/): their lists are Markdown, so that they read on GitHub, and

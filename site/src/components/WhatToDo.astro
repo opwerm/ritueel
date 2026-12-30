@@ -1,24 +1,31 @@
 ---
-// The start page's "What do you want to do?": three goals, each with what is built of it, and the two
-// buttons. Each card leads to the same goal under "Make" on /guides/, and not straight to GitHub: the
-// reader first sees what is built and what the link opens, and the goal with no guide behaves alike.
+// The start page's "What do you want to do?": three goals, each with its drawing and what is built of
+// it, and the two buttons under them. Each card leads to the same goal under "Make" on /guides/, and
+// not straight to GitHub: the reader first sees what is built and what the link opens, and the goal
+// with no guide behaves alike. `figure` names a drawing of site/figures, drawn inline with no caption;
+// site/test/figures.test.mjs counts it as placed here.
+import '../styles/figures.css';
+import { figures } from '../../figures/index.mjs';
 import { TRY_IT } from '../../lib/menu.mjs';
 const goals = [
-  { title: 'Make my GPG key', mark: 'Built in part', text: 'From a key that you already have. A first key: not built.' },
-  { title: 'Make my own certificate root', mark: 'Built in part', text: 'On two cards, tried with test keys. It certifies nothing yet.' },
-  { title: 'A GPG key for my software', mark: 'Not built', text: 'So that others can check my releases.' },
+  { figure: 'goal-gpg', title: 'Make my GPG key', mark: 'Built in part', text: 'From a key that you already have. A first key: not built.' },
+  { figure: 'goal-root', title: 'Make my own certificate root', mark: 'Built in part', text: 'On two cards, tried with test keys. It certifies nothing yet.' },
+  { figure: 'goal-software', title: 'A GPG key for my software', mark: 'Not built', text: 'So that others can check my releases.' },
 ];
 ---
 
-<div class="want">
+<div class="want not-content">
   <ul>
     {
       goals.map((g) => (
         <li>
-          <a href="/guides/#make">{g.title}</a>
-          <span>
-            <b class:list={['mark-built', { 'mark-not': g.mark === 'Not built' }]}>{g.mark}.</b> {g.text}
-          </span>
+          <span class="fig" data-figure={g.figure} set:html={figures[g.figure].svg} />
+          <div>
+            <a href="/guides/#make">{g.title}</a>
+            <span>
+              <b class:list={['mark-built', { 'mark-not': g.mark === 'Not built' }]}>{g.mark}.</b> {g.text}
+            </span>
+          </div>
         </li>
       ))
     }
