@@ -51,7 +51,7 @@ func changeOf(at int) string { return actChangePlace + ":" + strconv.Itoa(at) }
 var notHere = []string{
 	"open-folder",
 	"save-calendar", "change",
-	"publish-open", "publish-look", "publish-tick", "publish-add", "publish-off", "publish-take", "publish-github", "publish-github-use", "publish-next",
+	"publish-open", "publish-look", "publish-tick", "publish-add", "publish-off", "publish-take", "publish-older", "publish-made", "publish-say", "publish-github", "publish-github-use", "publish-next",
 	"card-now", "card-is-back", "cards-marked", "end-day", "card-told", "open-keys",
 	"root-name", "root-certificate-place", "root-certificate-save",
 	"sign-program", "sign-other-program", "sign-save-steps", "sign-have-files", "sign-choose", "sign-drop", "sign-request-yes", "sign-limits",

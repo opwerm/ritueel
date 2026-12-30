@@ -1,17 +1,18 @@
 // The one Publish page. As a step of a plan it says what is sent and asks for the yes; on its own ("publish/<owner>/<tile>")
 // it says where the public key is. The rows between are the same: the public key, the key servers, GitHub.
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
-import { serverName, type PublishFacts, type Took } from '../../engine/publish';
+import { serverName, type Older, type PublishFacts, type Took } from '../../engine/publish';
 import { useEngine, useOutfit, useView } from '../../engine/context';
 import type { View } from '../../engine/types';
 import { Mark } from '../../draw/marks';
 import { to } from '../../lib/route';
 import { list, WAY_WORDS } from '../../lib/words';
-import { Actions, Button, DoneLine, GoTo, GuideLine, H1, Later, Lead, Note, OpenRows, Quiet, type OpenRow } from '../../ui/bits';
+import { Actions, Button, DoneLine, GoTo, GuideLine, H1, Lead, Note, OpenRows, Quiet, type OpenRow } from '../../ui/bits';
 import { Kicker } from '../../ui/layout';
 import { Mono, T } from '../../ui/T';
 import type { StepProps } from '../area';
 import { gitHubRows } from './GitHub';
+import { OlderCopies } from './Older';
 import { P, Take } from './parts';
 import { AddServer, serverRow, serverRows } from './Servers';
 import { headOf, isDue, kickerOf, titleOf, whatIsSent } from './words';
@@ -52,16 +53,12 @@ function PublicKey({ facts }: { facts: PublishFacts }) {
   );
 }
 
-const older: OpenRow = {
+const olderRow = (facts: PublishFacts, older: Older): OpenRow => ({
   id: 'older',
-  title: (
-    <>
-      Look for older copies <Later />
-    </>
-  ),
-  state: 'Your old GPG key may be on servers that ritueel never sent it to.',
-  body: <P>ritueel will ask more key servers which copy of your old key they have, and show what each one misses. This is not part of the first version.</P>,
-};
+  title: 'Look for older copies',
+  state: older.found ? `Keys we found: ${older.found.keys.length}` : 'Your old GPG key may be on servers that ritueel never sent it to.',
+  body: <OlderCopies facts={facts} older={older} />,
+});
 
 /* ---- the bar with the yes ---- */
 
@@ -205,7 +202,7 @@ function Places({ facts, plan = false, done = false, back }: { facts: PublishFac
     ...serverRows({ facts, done, leaving, leave: setLeaving, onGone: () => show('add') }),
     { id: 'add', title: 'Add a server', state: 'a key server of your own', body: <AddServer key={servers.length} facts={facts} onSend={(typed) => setWanted(servers.some((s) => s.name === serverName(typed)) ? undefined : serverName(typed))} /> },
     ...gitHubRows(facts).map(({ done: there, ...one }) => ({ ...one, tick: there && <Mark name="tick" /> })),
-    ...(facts.older && !plan ? [older] : []),
+    ...(facts.older && !plan ? [olderRow(facts, facts.older)] : []),
   ];
   return (
     <div ref={box}>
