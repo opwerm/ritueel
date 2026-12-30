@@ -1,6 +1,6 @@
 # 0012 — Key stores come from the shared library atoom, linked into the one executable; a person's keys in a key file are the one exception
 
-**Status:** Accepted
+**Status:** Accepted; amended by 0030
 **Date:** 2026-11-26
 
 ## Decision

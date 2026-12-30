@@ -1,6 +1,6 @@
 # 0004 — Cloud keys are replicated keys in an account the holder chooses, one for each kind of root, created or adopted
 
-**Status:** Accepted; amended by 0019
+**Status:** Accepted; amended by 0019, 0032
 **Date:** 2026-11-13
 
 ## Decision
