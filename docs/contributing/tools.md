@@ -23,7 +23,7 @@ The `Justfile` holds the recipes, and CI runs the same recipes. Run the recipe, 
 
 | Recipe | What it checks |
 |---|---|
-| `just check` | Everything a pull request must pass: `check-rules`, `site-check`, `site-workers`, `site-render`, `site-fit`, `proto-check`, `ui-lint`, `ui-test`, `ui-e2e` and `go-check` |
+| `just check` | Everything a pull request must pass: `check-rules`, `site-check`, `site-workers`, `site-render`, `site-fit`, `proto-check`, `guide-check`, `ui-lint`, `ui-test`, `ui-e2e` and `go-check` |
 | `just check-rules` | The repository rules, below, after a self-test of the checks |
 | `just check-decisions` | The decision records: file names, the template's sections, the numbered decision, the size, the status, the index rows |
 | `just check-record-refs` | Every `rule N` that cites a decision record names a record and a rule that exist; a bare number resolves only inside its own record or by a page's declared default |
@@ -52,6 +52,8 @@ The `Justfile` holds the recipes, and CI runs the same recipes. Run the recipe, 
 | `just proto-lint` | `buf lint` of `proto/`, the page's API |
 | `just proto-gen` | Lints, then regenerates the TypeScript in `ui/src/gen/` |
 | `just proto-check` | `proto-gen` must leave no difference: the committed `ui/src/gen/` is what the generator makes |
+| `just guide-gen` | Writes `ui/src/guide/lists.json`, the goals and steps that the app's screens show, from `internal/guide` |
+| `just guide-check` | `guide-gen` must leave no difference: the committed `lists.json` is what the generator makes |
 | `just go-check` | Everything a pull request must pass for the Go code: `go-fmt`, `go-tidy`, `go-verify`, `go-vet`, `go-lint`, `go-test`, `go-build` and `go-release-check`, the cheap checks first. It does not run `go-vuln` |
 | `just go-check-no-tests` | `go-check` without `go-test`: what the job `go` of CI runs, beside the jobs that run the tests |
 | `just go-fmt` | `gofmt -s` finds nothing to change in the Go files of `cmd/`, `internal/` and `tools/`. It fails when it finds no Go file |

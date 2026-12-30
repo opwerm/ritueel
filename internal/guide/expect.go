@@ -19,6 +19,8 @@ const maxRootCardName = 50
 type Refusal struct {
 	// Question is the question whose answer is refused.
 	Question QuestionID
+	// Card is the card whose name is refused, or whose name is missing. It is the zero value when the refusal is not about the name of one card.
+	Card CardPlace
 	// Msg is one or two plain sentences. It never repeats what was typed.
 	Msg string
 }
@@ -27,6 +29,45 @@ type Refusal struct {
 func (r *Refusal) Error() string { return r.Msg }
 
 func refuse(q QuestionID, msg string) error { return &Refusal{Question: q, Msg: msg} }
+
+func refuseName(card CardPlace, msg string) error {
+	return &Refusal{Question: AskNames, Card: card, Msg: msg}
+}
+
+// NameList is one of the lists of [Names].
+type NameList string
+
+// The lists of names.
+const (
+	ListRoot     NameList = "root"
+	ListDaily    NameList = "daily"
+	ListNewRoot  NameList = "new_root"
+	ListNewDaily NameList = "new_daily"
+	ListNewPair  NameList = "new_pair"
+	ListSigning  NameList = "signing"
+)
+
+// CardPlace is the place of one card in [Names]: the list, and the place in it, counted from 0. The zero value is no card.
+type CardPlace struct {
+	List NameList `json:"list,omitempty"`
+	At   int      `json:"at,omitempty"`
+}
+
+// NameCards returns the names of all cards that the answers bring: each as it was given, or the usual one. The names are there also for what is not
+// built. A name that cannot be gives a [*Refusal] with the place of the card. When the lost card is missing or unknown, the refusal comes with the
+// names of the cards that are there already.
+func NameCards(a Answers) (Names, error) {
+	goal, ok := GoalOf(a.Goal)
+	if !ok {
+		return Names{}, &Refusal{Msg: "There is no such goal."}
+	}
+	a, _, err := read(goal, a)
+	if err != nil {
+		return Names{}, err
+	}
+	err = a.name()
+	return a.Names, err
+}
 
 // NotBuilt says that this version cannot do what the answers ask for. No list of steps is made then, because nobody could follow it. The answers are
 // not wrong: the goal and its questions stand in [Goals].
@@ -74,43 +115,22 @@ func Expect(a Answers) ([]Step, error) {
 			l.firstKeys()
 		}
 	}
+	setGroups(l.steps)
 	return l.steps, nil
 }
 
 // judge returns the answers without those that the goal does not ask for and with a name for every card, or a refusal, or what is not built.
 func judge(goal Goal, a Answers) (Answers, error) {
+	not := func(msg string) (Answers, error) { return a, &NotBuilt{Goal: a.Goal, Key: a.Key, Msg: msg} }
 	if len(goal.Keys) == 1 {
 		a.Key = goal.Keys[0].Key
 	}
-	way, ok := goal.Way(a.Key)
-	if !ok {
-		return a, refuse(AskKey, "Say which key it is.")
-	}
-	not := func(msg string) (Answers, error) { return a, &NotBuilt{Goal: a.Goal, Key: a.Key, Msg: msg} }
-	if len(way.Built) == 0 {
+	if way, ok := goal.Way(a.Key); ok && len(way.Built) == 0 {
 		return not(notBuilt)
 	}
-
-	a.Below, a.NewPlace = "", ""
-	if !goal.asks(AskOldKey, a.Key) {
-		a.OldKey = false
-	}
-	if !goal.asks(AskDailyCards, a.Key) {
-		a.DailyCards = 0
-	}
-	if !goal.asks(AskLost, a.Key) {
-		a.Lost = ""
-	}
-	if !goal.asks(AskTest, a.Key) {
-		a.Test = true
-	}
-	switch {
-	case !slices.Contains(way.Places, a.Place):
-		return a, refuse(AskPlace, "Say where the key lives: on two cards, in a cloud key service or in a locked file.")
-	case a.DailyCards < 0 || a.DailyCards > MaxDailyCards:
-		return a, refuse(AskDailyCards, fmt.Sprintf("The number of day-to-day cards is 0 to %d.", MaxDailyCards))
-	case a.Goal == GoalAddCard && a.DailyCards == MaxDailyCards:
-		return a, refuse(AskDailyCards, fmt.Sprintf("You have %d day-to-day cards already, and a list is made for no more.", MaxDailyCards))
+	a, way, err := read(goal, a)
+	if err != nil {
+		return a, err
 	}
 
 	// test keys of a certificate root can be made in files, which is how one practises without cards
@@ -131,6 +151,54 @@ func judge(goal Goal, a Answers) (Answers, error) {
 	return a, nil
 }
 
+// read returns the answers without those that the goal does not ask for, and how the goal stands with the kind of key. It refuses what cannot be.
+func read(goal Goal, a Answers) (Answers, Way, error) {
+	if len(goal.Keys) == 1 {
+		a.Key = goal.Keys[0].Key
+	}
+	way, ok := goal.Way(a.Key)
+	if !ok {
+		return a, way, refuse(AskKey, "Say which key it is.")
+	}
+
+	if !goal.asks(AskBelow, a.Key) {
+		a.Below = ""
+	}
+	if !goal.asks(AskNewPlace, a.Key) {
+		a.NewPlace = ""
+	}
+	if !goal.asks(AskRequest, a.Key) {
+		a.Request = ""
+	}
+	if !goal.asks(AskOldKey, a.Key) {
+		a.OldKey = false
+	}
+	if !goal.asks(AskDailyCards, a.Key) {
+		a.DailyCards = 0
+	}
+	if !goal.asks(AskLost, a.Key) {
+		a.Lost = ""
+	}
+	if !goal.asks(AskTest, a.Key) {
+		a.Test = true
+	}
+	switch {
+	case goal.asks(AskPlace, a.Key) && !slices.Contains(way.Places, a.Place):
+		return a, way, refuse(AskPlace, "Say where the key lives: on two cards, in a cloud key service or in a locked file.")
+	case goal.asks(AskNewPlace, a.Key) && !slices.Contains(way.Places, a.NewPlace):
+		return a, way, refuse(AskNewPlace, "Say where the new key shall live.")
+	case goal.asks(AskBelow, a.Key) && !slices.Contains(way.Below, a.Below):
+		return a, way, refuse(AskBelow, "Say where the signing key lives.")
+	case goal.asks(AskRequest, a.Key) && !slices.ContainsFunc(Requests(), func(r Request) bool { return r.ID == a.Request }):
+		return a, way, refuse(AskRequest, "Say which program made the request.")
+	case a.DailyCards < 0 || a.DailyCards > MaxDailyCards:
+		return a, way, refuse(AskDailyCards, fmt.Sprintf("The number of day-to-day cards is 0 to %d.", MaxDailyCards))
+	case a.Goal == GoalAddCard && a.DailyCards == MaxDailyCards:
+		return a, way, refuse(AskDailyCards, fmt.Sprintf("You have %d day-to-day cards already, and a list is made for no more.", MaxDailyCards))
+	}
+	return a, way, nil
+}
+
 // cards says whether the main key, or the root keys, live on cards.
 func (a *Answers) cards() bool { return a.Place == PlaceCards }
 
@@ -148,20 +216,30 @@ func (a *Answers) name() error {
 	}
 	fresh := slices.Clone(given.NewDaily)
 
-	taken := slices.Concat(root, daily, newRoot, fresh)
-	for i, n := range taken {
-		switch {
-		case wanted.ValidName(n) != nil:
-			return refuse(AskNames, "The name of a card has 1 to 63 lower-case letters, digits and hyphens, and starts with a letter or a digit.")
-		case a.Key == KeyRoot && len(n) > maxRootCardName:
-			return refuse(AskNames, fmt.Sprintf("The name of a card of a certificate root has at most %d characters.", maxRootCardName))
-		case slices.Contains(taken[:i], n):
-			return refuse(AskNames, "Two cards have the same name. Give each card a name of its own.")
+	pair, signing := slices.Clone(given.NewPair), slices.Clone(given.Signing)
+
+	var taken []string
+	for _, l := range []struct {
+		list  NameList
+		names []string
+	}{{ListRoot, root}, {ListDaily, daily}, {ListNewRoot, newRoot}, {ListNewDaily, fresh}, {ListNewPair, pair}, {ListSigning, signing}} {
+		for i, n := range l.names {
+			card := CardPlace{l.list, i}
+			switch {
+			case wanted.ValidName(n) != nil:
+				return refuseName(card, "The name of a card has 1 to 63 lower-case letters, digits and hyphens, and starts with a letter or a digit.")
+			case a.Key == KeyRoot && len(n) > maxRootCardName:
+				return refuseName(card, fmt.Sprintf("The name of a card of a certificate root has at most %d characters.", maxRootCardName))
+			case slices.Contains(taken, n):
+				return refuseName(card, "Two cards have the same name. Give each card a name of its own.")
+			}
+			taken = append(taken, n)
 		}
 	}
-	fill := func(names []string, need int, prefix, what string) ([]string, error) {
+	fill := func(list NameList, names []string, need int, prefix, what string) ([]string, error) {
 		if len(names) != 0 && len(names) != need {
-			return nil, refuse(AskNames, fmt.Sprintf("This list has %d %s, and %d of them have a name. Name them all, or none to take the usual names.", need, what, len(names)))
+			// the first card without a name, or the first name without a card
+			return nil, refuseName(CardPlace{list, min(len(names), need)}, fmt.Sprintf("This list has %d %s, and %d of them have a name. Name them all, or none to take the usual names.", need, what, len(names)))
 		}
 		for c := 'a'; len(names) < need && c <= 'z'; c++ {
 			if n := prefix + string(c); !slices.Contains(taken, n) {
@@ -171,15 +249,33 @@ func (a *Answers) name() error {
 		return names, nil
 	}
 	var err error
-	if root, err = fill(root, roots, "root-", "root cards"); err != nil {
+	if root, err = fill(ListRoot, root, roots, "root-", "root cards"); err != nil {
 		return err
 	}
-	if daily, err = fill(daily, a.DailyCards, "day-", "day-to-day cards"); err != nil {
+	if daily, err = fill(ListDaily, daily, a.DailyCards, "day-", "day-to-day cards"); err != nil {
+		return err
+	}
+	signers, pairs := 0, 0
+	if a.Key == KeySoftware && a.Below == PlaceCards {
+		signers = 1
+		// the signing card that is lost gets a new one beside it
+		if a.Goal == GoalLostCard && a.Lost != "" && !slices.Contains(root, a.Lost) {
+			signers = 2
+		}
+	}
+	if signing, err = fill(ListSigning, signing, signers, "sign-", "signing cards"); err != nil {
 		return err
 	}
 	switch a.Goal {
 	case GoalAddCard:
 		newDaily = 1
+	case GoalReplace:
+		if a.Key == KeyGPG {
+			newDaily = 1
+		}
+		if a.NewPlace == PlaceCards {
+			pairs = 2
+		}
 	case GoalLostCard:
 		switch {
 		case slices.Contains(daily, a.Lost):
@@ -190,17 +286,22 @@ func (a *Answers) name() error {
 				// a day-to-day card with keys of the lost main key is never written again
 				newDaily = a.DailyCards
 			}
+		case len(signing) == 2 && a.Lost == signing[0]:
 		default:
+			a.Names = Names{Root: root, Daily: daily}
 			return refuse(AskLost, "Name the lost card. It is one of your root cards or one of your day-to-day cards.")
 		}
 	}
-	if newRoot, err = fill(newRoot, newRoots, "root-", "new root cards"); err != nil {
+	if newRoot, err = fill(ListNewRoot, newRoot, newRoots, "root-", "new root cards"); err != nil {
 		return err
 	}
-	if fresh, err = fill(fresh, newDaily, "day-", "new day-to-day cards"); err != nil {
+	if fresh, err = fill(ListNewDaily, fresh, newDaily, "day-", "new day-to-day cards"); err != nil {
 		return err
 	}
-	a.Names = Names{Root: root, Daily: daily, NewDaily: fresh}
+	if pair, err = fill(ListNewPair, pair, pairs, "root-", "new root cards"); err != nil {
+		return err
+	}
+	a.Names = Names{Root: root, Daily: daily, NewDaily: fresh, NewPair: pair, Signing: signing}
 	if len(newRoot) == 1 {
 		a.Names.NewRoot = newRoot[0]
 	}
@@ -236,7 +337,7 @@ func (l *list) add(s Step) string {
 func (l *list) only(in ...string) []CardNeed {
 	out := with(PresenceIn, in...)
 	n := l.a.Names
-	for _, c := range slices.Concat(n.Root, []string{n.NewRoot}, n.Daily, n.NewDaily) {
+	for _, c := range slices.Concat(n.Root, []string{n.NewRoot}, n.Daily, n.NewDaily, n.NewPair, n.Signing) {
 		if c != "" && c != l.a.Lost && !slices.Contains(in, c) {
 			out = append(out, CardNeed{Name: c, Presence: PresenceOut})
 		}

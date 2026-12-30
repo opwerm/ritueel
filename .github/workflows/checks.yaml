@@ -57,6 +57,7 @@ jobs:
           persist-credentials: false
       - uses: truvity/ci-actions/setup-devbox@20ac3b00eb467df81a8288192feda853d8e7085d # v3.12.0
       - run: devbox run -- just proto-check
+      - run: devbox run -- just guide-check
       - run: devbox run -- just ui-lint
       - run: devbox run -- just ui-test
       - run: devbox run -- just ui-e2e

@@ -202,7 +202,7 @@ func TestTheGoalsAndTheirCommands(t *testing.T) {
 		"Make my own certificate root | ritueel keys make root",
 		"Make a GPG key for my software | ritueel keys make software",
 		"Add a day-to-day card | ritueel keys add",
-		"Add a service | ritueel keys add service",
+		"Sign an intermediate | ritueel keys sign intermediate",
 		"Renew for a year | ritueel keys renew",
 		"Replace a key | ritueel keys replace",
 		"End a key | ritueel keys end",

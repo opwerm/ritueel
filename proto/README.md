@@ -14,6 +14,7 @@ The process is one ritueel process, the same program as the command line. The fi
 |---|---|
 | `ritueel/local/v1alpha1/common.proto` | Shared words: `Severity`, `Store`, `CloudProvider`, `RunPlace`, `ObjectKind`, `ObjectRef`, `CeremonyCommand`, `CeremonyRef`, `ChainState`, `HistoryStatus`. |
 | `ritueel/local/v1alpha1/inspect_service.proto` | `InspectService`: five read calls. |
+| `ritueel/local/v1alpha1/guide_service.proto` | Messages only, no service and no call: the goals and steps in `ui/src/guide/lists.json`, which `just guide-gen` writes from `internal/guide`. |
 | `../buf.yaml`, `../buf.gen.yaml` | The buf module (lint `STANDARD`) and the TypeScript generator, at the repository root. |
 | `../ui/src/gen/` | The generated TypeScript, committed so the page builds without buf. |
 

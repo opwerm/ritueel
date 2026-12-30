@@ -1,0 +1,179 @@
+// The lists that the screens of the app are built from: goals, the words of the
+// steps, and for each set of answers what to have ready, the grouped steps, the
+// touches and the result. They come from the one list of the program
+// (internal/guide), and the screens keep no sentence and no step of their own.
+//
+// tools/guidegen writes them as one Catalogue, in the JSON of Protobuf, to
+// ui/src/guide/lists.json. These messages give the screens its types.
+//
+// There is NO SERVICE here: no call, and so no call that starts, confirms or
+// answers a step. There is no field for a PIN, a passphrase or a "yes".
+//
+// The words that name a goal, a kind of key, a place and the like are those of
+// internal/guide, as strings. In the place of the name of a card stands a slot
+// in braces, for example {root-1}, because the screens put in the names that
+// the person chose.
+//
+// Everything in this file is [proposed]: no decision record names these
+// messages yet.
+
+syntax = "proto3";
+
+package ritueel.local.v1alpha1;
+
+message Choice {
+  string id = 1;
+  string title = 2;
+  string summary = 3;
+}
+
+message Question {
+  string id = 1;
+  string text = 2;
+  string type = 3;
+  repeated string for = 4;
+  repeated Choice choices = 5;
+  int32 min = 6;
+  int32 max = 7;
+}
+
+message Way {
+  string key = 1;
+  repeated string places = 2;
+  repeated string below = 3;
+  repeated string built = 4;
+  string limit = 5;
+  repeated string today = 6;
+}
+
+message Goal {
+  string id = 1;
+  string title = 2;
+  string summary = 3;
+  string command = 4;
+  bool command_built = 5;
+  // The page of the goal, as its path under docs without the ending.
+  string guide = 6;
+  repeated Way keys = 7;
+  repeated Question asks = 8;
+  // The goals to offer as the next step.
+  repeated string next = 9;
+}
+
+message StepText {
+  string kind = 1;
+  string group = 2;
+  // What is not lost and not changed when the step stopped before its end.
+  string safe = 3;
+  string title = 4;
+  string does = 5;
+  string after = 6;
+  string stopped = 7;
+  string learn = 8;
+}
+
+message StepGroup {
+  string id = 1;
+  string title = 2;
+}
+
+// What a person does in another program. The app never copies a command: it is
+// typed, saved as a file, or copied from the guide in the normal browser.
+message Instruction {
+  string text = 1;
+  repeated string type = 2;
+}
+
+// How the request for an intermediate comes to ritueel and how the answer goes
+// back.
+message RequestWay {
+  string id = 1;
+  string title = 2;
+  string summary = 3;
+  repeated string files = 4;
+  repeated string answer = 5;
+  Instruction get = 6;
+  Instruction install = 7;
+  string have = 8;
+  bool limits = 9;
+  repeated Question asks = 10;
+  string note = 11;
+  // Says that nobody tried this with the real program.
+  string mark = 12;
+}
+
+message CardNeed {
+  string name = 1;
+  string presence = 2;
+}
+
+message Step {
+  string id = 1;
+  string kind = 2;
+  string at = 3;
+  string group = 4;
+  // The cards that wait for a touch.
+  repeated string touch = 5;
+  string change = 6;
+  string card = 7;
+  string bundle = 8;
+  repeated string after = 9;
+  repeated CardNeed cards = 10;
+  bool no_others = 11;
+  string command = 12;
+  string state = 13;
+}
+
+message ResultLine {
+  string kind = 1;
+  string card = 2;
+  bool fresh = 3;
+  string title = 4;
+  string text = 5;
+}
+
+message CardNames {
+  repeated string root = 1;
+  repeated string daily = 2;
+  string new_root = 3;
+  repeated string new_daily = 4;
+  repeated string new_pair = 5;
+  repeated string signing = 6;
+}
+
+message ListPlan {
+  CardNames names = 1;
+  repeated string ready = 2;
+  // Places in Catalogue.steps.
+  repeated int32 steps = 3;
+  // Places in Catalogue.lines.
+  repeated int32 result = 4;
+  string who = 5;
+  bool built = 6;
+  // Why this version cannot do the whole list.
+  string why = 7;
+}
+
+message Refusal {
+  string question = 1;
+  string message = 2;
+}
+
+message Catalogue {
+  string about = 1;
+  repeated Goal goals = 2;
+  repeated StepText texts = 3;
+  repeated StepGroup groups = 4;
+  repeated RequestWay requests = 5;
+  repeated Step steps = 6;
+  repeated ResultLine lines = 7;
+  repeated ListPlan plans = 8;
+  // The place in plans for each set of answers:
+  // goal|key|place|new_place|below|request|old_key|daily_cards|test|lost
+  // The key is always given. An answer that the goal does not ask for is empty,
+  // 0 or "n"; old_key and test are "y" or "n"; lost is a slot such as {root-1}.
+  map<string, int32> sets = 9;
+  repeated Refusal refusals = 10;
+  // The place in refusals for each set of answers that gives no plan.
+  map<string, int32> refused = 11;
+}

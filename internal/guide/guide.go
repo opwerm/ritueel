@@ -3,13 +3,14 @@
 //
 // [Goals] is the catalogue of goals: for each one its name, its command, its guide, the kinds of key and the places where it is possible, whether it
 // works today, and the questions that it asks. [Expect] turns the answers into the steps, in the order in which the engine of package ceremony plans
-// them, or says that the goal is not built. [Mark] says which steps are done, which one is next and which ones wait. [TextOf] gives the words of a
-// kind of step.
+// them, or says that the goal is not built. [PlanOf] gives the whole of what a screen shows, for what is built and for what is not: what to have
+// ready, the grouped steps, the touches and the result. [NameCards] gives a card without a name its usual one. [Mark] says which steps are done,
+// which one is next and which ones wait. [TextOf] gives the words of a kind of step.
 //
 // A person or an organisation can have more than one key, and one card can serve several keys. A list of steps is for one key.
 //
 // The package is pure. It reads no file, opens no card and writes nothing, and it does not know what exists already: a list says what the answers ask
-// for, not what was done. It states no number of touches, because only the plan of a ceremony knows it.
+// for, not what was done. It names the cards that wait for a touch and states no number of touches, because only the plan of a ceremony knows it.
 package guide
 
 // GoalID is the name of a goal.
@@ -21,12 +22,13 @@ const (
 	GoalMakeRoot     GoalID = "make-root"
 	GoalMakeSoftware GoalID = "make-software"
 	GoalAddCard      GoalID = "add-card"
-	GoalAddService   GoalID = "add-service"
-	GoalRenew        GoalID = "renew"
-	GoalReplace      GoalID = "replace"
-	GoalEnd          GoalID = "end"
-	GoalPublish      GoalID = "publish"
-	GoalLostCard     GoalID = "lost-card"
+	// GoalSignIntermediate signs the request of a service. ritueel never makes the key of a service.
+	GoalSignIntermediate GoalID = "sign-intermediate"
+	GoalRenew            GoalID = "renew"
+	GoalReplace          GoalID = "replace"
+	GoalEnd              GoalID = "end"
+	GoalPublish          GoalID = "publish"
+	GoalLostCard         GoalID = "lost-card"
 	// GoalPractise is the goal of the first keys with test keys: its answers always count as a test.
 	GoalPractise GoalID = "practise"
 )
@@ -47,6 +49,8 @@ type Goal struct {
 	// Asks are the questions of the goal, in their order, those of every kind of key together: see [Goal.Questions]. An answer that the goal does not
 	// ask for is not read.
 	Asks []Question `json:"asks"`
+	// Next are the goals to offer as the next step when this one is done.
+	Next []GoalID `json:"next,omitempty"`
 }
 
 // Way is how a goal stands with one kind of key.
@@ -102,6 +106,7 @@ const (
 	AskTest       QuestionID = "test"
 	AskLost       QuestionID = "lost"
 	AskNames      QuestionID = "names"
+	AskRequest    QuestionID = "request"
 )
 
 // QuestionType says what an answer looks like.
@@ -163,6 +168,8 @@ type Answers struct {
 	Test bool `json:"test"`
 	// Lost is the name of the lost card.
 	Lost string `json:"lost,omitempty"`
+	// Request is the program that made the request for an intermediate.
+	Request RequestID `json:"request,omitempty"`
 	// Names are the names of the cards.
 	Names Names `json:"names"`
 }
@@ -177,6 +184,10 @@ type Names struct {
 	NewRoot string `json:"new_root,omitempty"`
 	// NewDaily are the day-to-day cards that this goal adds.
 	NewDaily []string `json:"new_daily,omitempty"`
+	// NewPair are the two root cards of a new key that replaces one.
+	NewPair []string `json:"new_pair,omitempty"`
+	// Signing are the cards with a signing key.
+	Signing []string `json:"signing,omitempty"`
 }
 
 // At is who does a step, and with what.
@@ -190,6 +201,8 @@ const (
 	AtFile At = "file"
 	// AtYou is a step that the person does. The engine neither does it nor sees it.
 	AtYou At = "you"
+	// AtCloud is a step in a cloud key service. The engine has no such step yet.
+	AtCloud At = "cloud"
 )
 
 // Bundle says in which folder of keys a step runs.
@@ -233,6 +246,11 @@ type Step struct {
 	ID   string `json:"id"`
 	Kind Kind   `json:"kind"`
 	At   At     `json:"at"`
+	// Group is the group of the step in this list. It is that of its kind. A kind without one takes the group of the next step that has one, because it
+	// prepares that step, and the publishing takes the group of the step before it.
+	Group GroupID `json:"group,omitempty"`
+	// Touch are the cards that wait for a touch in the step. Only [PlanOf] sets it. How often they wait, only the plan of a ceremony knows.
+	Touch []string `json:"touch,omitempty"`
 	// Change is the word of the engine for what the step does, or "" where the engine has none.
 	Change string `json:"change,omitempty"`
 	// Card is the name of the card that the step is about, or "".

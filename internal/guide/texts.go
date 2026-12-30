@@ -39,6 +39,12 @@ const (
 // StepText is the words of a kind of step. They are plain text: they are shown on a page, in a terminal and on the site.
 type StepText struct {
 	Kind Kind `json:"kind"`
+	// Group is the group of every step of the kind. It is "" for a kind that prepares or ends the work of another step, and then belongs to its group: see
+	// [Step].
+	Group GroupID `json:"group,omitempty"`
+	// Safe says in one or two sentences what is not lost and not changed when the step stopped before its end, wherever it stopped. It is "" for a step
+	// of the person, which no program can stop.
+	Safe string `json:"safe,omitempty"`
 	// Title is at most six words, on one line.
 	Title string `json:"title"`
 	// Does says what happens in the step.
@@ -57,8 +63,8 @@ const (
 	setUpRefused  = " If the run said that the card refused its Admin PIN, first write the next number as admin_pin_generation in the card file."
 )
 
-// Texts returns the words of every kind of step. The caller may change what it gets.
-func Texts() []StepText {
+// engineTexts are the words of the kinds of step that the engine plans, and of those of the person around them.
+func engineTexts() []StepText {
 	return []StepText{
 		{
 			Kind: KindRehearse, Title: "Practise with test cards first",
