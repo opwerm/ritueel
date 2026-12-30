@@ -16,8 +16,8 @@ const OLD_FILES = ['old-key.asc', 'person-2019.asc'];
 const NUMBER = ['no', 'one', 'two', 'three'];
 
 /** The card that blinks for each touch. */
-const mainTouches = (a: string, b: string) => [a, a, a, a, b, b, b, b, a, a, a, b, b, b, a, a, a, b, b, b];
-const dayTouches = (day: string, root: string) => [day, day, day, root, root, day, root, root];
+export const mainTouches = (a: string, b: string) => [a, a, a, a, b, b, b, b, a, a, a, b, b, b, a, a, a, b, b, b];
+export const dayTouches = (day: string, root: string) => [day, day, day, root, root, day, root, root];
 
 function namesOf(world: World, want: Want): { roots: string[]; days: string[]; names: Names } {
   const roots = want.place === 'cards' ? freeNames(world, 'root', 2) : [];
@@ -212,6 +212,8 @@ export function goal(world: World, want: Want): MadeGoal {
     now: { phase: 'form' },
     finish: (w) => {
       w.gpg = { main: roots, days, until: UNTIL };
+      // The old key signed for the new ones and is still valid: the person chooses a day for its end.
+      if (want.old && want.place !== 'file') w.areas.changes.mine.brought = {};
     },
   };
 }
@@ -234,7 +236,8 @@ function upTo(machine: Machine, is: (made: MadeStep) => boolean): MadeGoal {
 }
 const isRun = (run: string) => (made: MadeStep) => made.step.kind === 'touch' && made.step.run === run;
 
-function haveKeys(world: World, placed: boolean): void {
+/** A person with a GPG key on two root cards and one day-to-day card. */
+export function haveKeys(world: World, placed: boolean): void {
   world.locked = true;
   world.person = OLD_KEY;
   world.calendar = placed;

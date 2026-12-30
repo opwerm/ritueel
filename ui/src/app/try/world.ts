@@ -1,6 +1,6 @@
 // The made-up world of "Try it": some cards, the keys on them, and one goal at a time. It lives in memory. A reload starts it
 // again, and nothing of it is stored. Every name and every date here is made up.
-import type { Colour, Now, OldKey, Place, Step, Thing, Way } from '../engine/types';
+import type { Ask, Colour, Now, OldKey, PinWanted, Place, Step, Thing, Way } from '../engine/types';
 import type { AreaWorlds } from './parts';
 
 export const TODAY = '29 Dec 2026';
@@ -28,6 +28,11 @@ const COLOURS: Record<string, Colour> = {
   'cloud-a': 'olive',
   'file-a': 'plum',
   'sign-a': 'slate',
+  'cloud-b': 'teal',
+  'file-b': 'slate',
+  'sign-b': 'teal',
+  'sign-c': 'rose',
+  'sign-d': 'slate',
 };
 export const colourOf = (name: string): Colour => COLOURS[name] ?? 'slate';
 
@@ -41,6 +46,8 @@ export interface MadeCard {
   placed: boolean;
   /** Wrong tries that are left for its PIN. */
   tries: number;
+  /** The card is not in the hands of the person any more. It cannot be plugged in, and its name is not given again. */
+  lost?: boolean;
 }
 
 export interface MadeStep {
@@ -49,6 +56,10 @@ export interface MadeStep {
   touches?: string[];
   /** The step also needs the old GPG key. */
   oldKey?: boolean;
+  /** A step with touches that asks more than PINs, for example the yes that ends a key. */
+  asks?: (pins: PinWanted[]) => Ask;
+  /** What the step changes at once, because it cannot be taken back. */
+  done?: (world: World) => void;
 }
 
 export interface MadeGoal {
@@ -87,6 +98,10 @@ export function newCard(): MadeCard {
   count += 1;
   return { id: `card-${count}`, name: '', role: 'new', plugged: false, placed: false, tries: 3 };
 }
+
+/** A root card has one PIN for all root keys on it. A day-to-day card has a GPG PIN, which can be longer. */
+export const pinOf = (name: string, role: MadeCard['role'], tries: number): PinWanted =>
+  role === 'root' ? { card: name, which: 'root-card', shortest: 6, longest: 8, triesLeft: tries } : { card: name, which: 'gpg', shortest: 6, longest: 127, triesLeft: tries };
 
 /** Gives a new card its name: ritueel knows it now. */
 export function learn(world: World, name: string, role: Thing['role'], more: Partial<MadeCard> = {}): MadeCard {

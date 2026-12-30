@@ -6,7 +6,12 @@ import { Actions, Button, DoneLine, H1, Lead } from '../../ui/bits';
 import { Mono, T } from '../../ui/T';
 import type { StepProps } from '../area';
 
-function why({ way, place }: Goal): string {
+function why({ way, place }: Goal, isNew?: boolean): string {
+  if (isNew) {
+    return place === 'file'
+      ? `Now your new ${WAY_WORDS[way].key} is only on this computer. ritueel saves the locked file in your two places, with the file that can end it if somebody else gets it.`
+      : 'A new key needs a new file that can end it when it is lost or stolen. ritueel saves one for each new key in your two places, beside the files of the old key.';
+  }
   if (place === 'file') {
     return 'Now it is only on this computer. ritueel saves the locked file in two places, with the file that can end the key if somebody else gets it.';
   }
@@ -29,7 +34,7 @@ export function Files({ step, goal, now }: StepProps<'files'>) {
   return (
     <>
       <H1>{`${step.title}.`}</H1>
-      <Lead>{why(goal)}</Lead>
+      <Lead>{why(goal, step.isNew)}</Lead>
       <ul className="places">
         {(now.places ?? []).map((place, i) => (
           <li key={i}>

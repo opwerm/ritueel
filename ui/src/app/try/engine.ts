@@ -5,7 +5,7 @@ import { pinField, pinProblem } from '../engine/pin';
 import type { Act, Ask, Engine, Now, PinWanted, Problem, View } from '../engine/types';
 import type { Machine } from './part';
 import { freshAreas, PARTS } from './parts';
-import { colourOf, newCard, OLD_KEY, TODAY, type MadeCard, type MadeStep, type World } from './world';
+import { colourOf, newCard, OLD_KEY, pinOf, TODAY, type MadeCard, type MadeStep, type World } from './world';
 
 /** How long a card waits for a touch. */
 export const WAIT = 15_000;
@@ -31,10 +31,6 @@ export interface TryEngine {
 }
 
 const freshWorld = (): World => ({ cards: [newCard()], locked: false, places: ['USB stick SAFE-1', 'USB stick SAFE-2'], calendar: false, areas: freshAreas() });
-
-/** A root card has one PIN for all root keys on it. A day-to-day card has a GPG PIN, which can be longer. */
-const pinOf = (name: string, role: MadeCard['role'], tries: number): PinWanted =>
-  role === 'root' ? { card: name, which: 'root-card', shortest: 6, longest: 8, triesLeft: tries } : { card: name, which: 'gpg', shortest: 6, longest: 127, triesLeft: tries };
 
 /** The root cards first, then the others by name, and a card without a name last. */
 const ROLES: MadeCard['role'][] = ['root', 'day', 'sign', 'old', 'new'];
@@ -70,7 +66,7 @@ export function createTryEngine(): TryEngine {
   function look(): View {
     const { goal } = world;
     const groups = parts.flatMap((p) => p.groups?.(world) ?? []);
-    return {
+    const view: View = {
       owners: groups.length ? [{ id: 'me', name: world.person?.name ?? OLD_KEY.name, groups }] : [],
       cards: [...world.cards].sort(inOrder).map(({ id, name, role, plugged, placed }) => ({
         id,
@@ -97,6 +93,7 @@ export function createTryEngine(): TryEngine {
         now: goal.now,
       },
     };
+    return parts.reduce((seen, p) => p.look?.(world, seen) ?? seen, view);
   }
 
   function holds(name: string, role: MadeCard['role']): string[] {
@@ -158,6 +155,7 @@ export function createTryEngine(): TryEngine {
     stopWait();
     stopBeat();
     beat = setTimeout(next, milliseconds);
+    current()?.done?.(world);
     show({ phase: 'done', ...now });
   }
 
@@ -195,7 +193,7 @@ export function createTryEngine(): TryEngine {
     const extra = only ? others : [];
     if (missing.length || extra.length) return show({ phase: 'cards', missing, extra, wrong: others.filter(Boolean) });
     const wanted = needed.filter((name) => !open.pins.has(name)).flatMap(machine.pinOf);
-    show({ phase: 'ready', ask: { kind: 'begin', pins: wanted, oldKey: !!made.oldKey && !open.oldKey } });
+    show({ phase: 'ready', ask: made.asks?.(wanted) ?? { kind: 'begin', pins: wanted, oldKey: !!made.oldKey && !open.oldKey } });
   }
 
   /* ---- touches ---- */
@@ -235,7 +233,7 @@ export function createTryEngine(): TryEngine {
 
   function plug(id: string): void {
     const card = world.cards.find((c) => c.id === id);
-    if (!card) return;
+    if (!card || card.lost) return;
     card.plugged = !card.plugged;
     if (card.plugged) card.placed = false;
     const kind = current()?.step.kind;
@@ -266,6 +264,10 @@ export function createTryEngine(): TryEngine {
       world.goal = { ...goal, open: true, stopped: undefined };
       enter();
     },
+    forgetPins: () => {
+      open = { ...open, oldKey: false, pins: new Set() };
+    },
+    begin: () => run(0),
     next,
     finishStep,
     later: (milliseconds, then) => {
@@ -299,7 +301,7 @@ export function createTryEngine(): TryEngine {
       case 'start': {
         const makes = parts.map((p) => p.makes?.[what.want.way]).find(Boolean);
         if (goal || !makes || !machine.isOpen() || !makes.preview(world, what.want).plan.canStart) return;
-        open = { ...open, oldKey: false, pins: new Set() };
+        machine.forgetPins();
         return machine.start(makes.goal(world, what.want));
       }
       case 'stop':
@@ -317,9 +319,9 @@ export function createTryEngine(): TryEngine {
         }
         goal.now = { phase: 'cards' };
         seeCards();
-        // The PINs are known already, so the step begins at once when every card is there.
+        // The PINs are known already, and a yes was given for this step, so it begins at once when every card is there.
         const { ask } = goal.now as Now;
-        if (ask?.kind === 'begin' && !ask.pins.length && !ask.oldKey) run(0);
+        if (((ask?.kind === 'begin' && !ask.oldKey) || ask?.kind === 'end') && !ask.pins.length) run(0);
         return;
       }
       case 'next':
@@ -465,7 +467,7 @@ export function createTryEngine(): TryEngine {
     otherCard: () => {
       const step = current()?.step;
       const needed = step?.kind === 'touch' ? step.cards : [];
-      const card = world.cards.find((c) => c.name && !c.plugged && !needed.includes(c.name));
+      const card = world.cards.find((c) => c.name && !c.plugged && !c.lost && !needed.includes(c.name));
       if (card) plug(card.id);
     },
     jump: (id) => {
@@ -495,6 +497,11 @@ export function createTryEngine(): TryEngine {
         const makes = parts.map((p) => p.makes?.[want.way]).find(Boolean);
         if (!makes) throw new Error(`no plan for ${want.way} yet`);
         return makes.preview(world, want);
+      },
+      change: async (want) => {
+        const plan = parts.map((p) => p.change).find(Boolean);
+        if (!plan) throw new Error(`no plan for ${want.goal} yet`);
+        return plan(world, want);
       },
       act: async (what) => act(what),
     },

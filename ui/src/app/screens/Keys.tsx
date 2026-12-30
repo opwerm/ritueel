@@ -203,22 +203,53 @@ function Made({ view }: { view: View }) {
   );
 }
 
+/** With several owners the heading is the name of the owner, so a group says in one line what it is: "Certificate root “X”." */
+function groupLine({ way, name, state }: KeyGroup) {
+  const { whole } = WAY_WORDS[way];
+  const what = `${whole.charAt(0).toUpperCase()}${whole.slice(1)}${name ? ` “${name}”` : ''}`;
+  return state ? `${what}, ${state.charAt(0).toLowerCase()}${state.slice(1)}` : `${what}.`;
+}
+
 function OwnerKeys({ owner, named }: { owner: Owner; named: boolean }) {
-  const ways = owner.groups.map((group, i) => (
-    <section className="way" key={i}>
-      <h2>{WAY_WORDS[group.way].title}</h2>
-      <Quiet>{groupState(group)}</Quiet>
+  const { groups } = owner;
+  const [only] = groups;
+  const keys = (group: KeyGroup) => (
+    <>
       <Tiles owner={owner} group={group} />
       <AddKey owner={owner} group={group} />
-    </section>
-  ));
-  if (!named) return ways;
+    </>
+  );
+  if (!named) {
+    return groups.map((group, i) => (
+      <section className="way" key={i}>
+        <h2>{WAY_WORDS[group.way].title}</h2>
+        <Quiet>{groupState(group)}</Quiet>
+        {keys(group)}
+      </section>
+    ));
+  }
   return (
     <section className="owner">
       <h2>
         <T>{owner.name}</T>
       </h2>
-      <div className={ways.length > 1 ? 'ways' : undefined}>{ways}</div>
+      {only && groups.length === 1 ? (
+        <>
+          <Quiet>{groupLine(only)}</Quiet>
+          {keys(only)}
+        </>
+      ) : (
+        <div className="ways">
+          {groups.map((group, i) => (
+            <section className="way" key={i}>
+              <h3>
+                <T>{groupLine(group)}</T>
+              </h3>
+              {keys(group)}
+            </section>
+          ))}
+        </div>
+      )}
     </section>
   );
 }

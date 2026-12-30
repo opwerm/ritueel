@@ -1,5 +1,6 @@
 // What one area brings to the made-up engine. Each area has one file in parts/, and parts/index.ts joins them.
-import type { Act, Ask, KeyGroup, Left, Now, PinWanted, Preview, Problem, StepKind, Want, Way } from '../engine/types';
+import type { ChangesPreview, ChangesWant } from '../engine/changes';
+import type { Act, Ask, KeyGroup, Left, Now, PinWanted, Preview, Problem, StepKind, View, Want, Way } from '../engine/types';
 import type { MadeGoal, MadeStep, World } from './world';
 
 /** What a part can do with the engine. */
@@ -21,6 +22,10 @@ export interface Machine {
   /** Tries typed PINs on their cards. A wrong form spends no try, and an empty list means that all are right. */
   tryPins(pins: PinWanted[], fields: Record<string, string>): Problem[];
   start(goal: MadeGoal): void;
+  /** Forgets which PINs were typed: every goal asks for them again. */
+  forgetPins(): void;
+  /** Begins the touches of the step of now, after an area took the answer to its own question. */
+  begin(): void;
   /** The next step, or the end of the goal. */
   next(): void;
   /** The step is finished: shows that for a moment, and goes on by itself. */
@@ -43,6 +48,10 @@ export interface TryPart {
   /** The keys of this area on "Your keys". */
   groups?: (world: World) => KeyGroup[];
   left?: (world: World) => Left[];
+  /** The last word on a View: owners, tiles and cards that differ from what the other parts said, and facts of its own. */
+  look?: (world: World, view: View) => View;
+  /** The plan of a change to keys that exist. */
+  change?: (world: World, want: ChangesWant) => ChangesPreview;
   /** Places to jump to, in the controls of the strip. */
   jumps?: { id: string; title: string; set: (machine: Machine) => void }[];
 }

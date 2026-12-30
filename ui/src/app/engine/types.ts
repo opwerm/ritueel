@@ -8,7 +8,7 @@
 //    a page of its own, outside this code. So no screen can see a secret.
 //
 // Each area of the app has its own file for its steps, acts and lines of "left to do", and this file joins them.
-import type { ChangesAct, ChangesAsk, ChangesLeft, ChangesRun, ChangesStep } from './changes';
+import type { ChangesAct, ChangesAsk, ChangesLeft, ChangesPreview, ChangesRun, ChangesStep, ChangesView, ChangesWant } from './changes';
 import type { FirstAct, FirstLeft, FirstRun, FirstStep } from './first';
 import type { PlacesAct, PlacesAsk, PlacesLeft, PlacesRun, PlacesStep } from './places';
 import type { PublishAct, PublishAsk, PublishLeft, PublishRun, PublishStep } from './publish';
@@ -34,12 +34,17 @@ export interface PinWanted {
   triesLeft: number;
 }
 
-/** Something that holds a key and can be drawn: a card, a key in the cloud, a locked file, an old key that was brought along. */
+/**
+ * Something that holds a key and can be drawn: a card, a key in the cloud, a locked file, an old key that was brought along,
+ * the certificate of a key that ritueel does not hold.
+ */
 export interface Thing {
   name: string;
-  kind: 'card' | 'cloud' | 'file' | 'old';
+  kind: 'card' | 'cloud' | 'file' | 'old' | 'certificate';
   role: 'root' | 'day' | 'sign' | 'old' | 'new';
   colour?: Colour;
+  /** A card that was lost or stolen. It is drawn as one. */
+  lost?: boolean;
 }
 
 /**
@@ -213,6 +218,8 @@ export interface View {
   cards: Card[];
   left: Left[];
   goal?: Goal;
+  /** The facts for the sheets of keys and cards, and for "Files and settings". */
+  changes?: ChangesView;
 }
 
 /** What ritueel asks of the person: a secret, or a yes. */
@@ -262,5 +269,7 @@ export interface Engine {
   subscribe(changed: () => void): () => void;
   /** The result and the plan of a Want. It changes nothing. */
   preview(want: Want): Promise<Preview>;
+  /** The plan of a change to keys and cards that exist. It changes nothing. */
+  change(want: ChangesWant): Promise<ChangesPreview>;
   act(act: Act): Promise<void>;
 }

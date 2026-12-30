@@ -7,7 +7,7 @@ import { useEngine } from '../engine/context';
 import { T } from '../ui/T';
 
 /** The steps with the drawn computer beside the words. */
-const TWO_COLUMNS: ReadonlySet<StepKind> = new Set<StepKind>(['new-card', 'touch']);
+const TWO_COLUMNS: ReadonlySet<StepKind> = new Set<StepKind>(['new-card', 'touch', 'by-itself']);
 
 export function Path({ goal }: { goal: Goal }) {
   const part = goal.steps[goal.at]?.part ?? 0;

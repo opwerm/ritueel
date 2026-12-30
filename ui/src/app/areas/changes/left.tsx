@@ -1,0 +1,76 @@
+// The lines of "Left to do" about keys and cards that exist. Each one leads to a page. With several owners it names its owner.
+import type { ReactNode } from 'react';
+import type { ChangesLeft } from '../../engine/changes';
+import { GoTo } from '../../ui/bits';
+import { Mono, said, T } from '../../ui/T';
+import { link } from './links';
+import { oldWords } from './words';
+
+type LeftOf<K extends ChangesLeft['kind']> = { left: Extract<ChangesLeft, { kind: K }> };
+
+const Line = ({ owner, to, button, children }: { owner?: string; to: string; button: string; children: ReactNode }) => (
+  <>
+    {owner && (
+      <p className="taskwho">
+        <T>{owner}</T>
+      </p>
+    )}
+    <div className="task">
+      <p>{said(children)}</p>
+      <GoTo tone="main" small to={to}>
+        {button}
+      </GoTo>
+    </div>
+  </>
+);
+
+const Name = ({ children }: { children: string }) => (
+  <b>
+    <Mono>{children}</Mono>
+  </b>
+);
+
+/** "old main key root-a", "old root keys root-a and root-b", "old GPG key". */
+function OldName({ left: { way, names, brought } }: LeftOf<'old-key-day' | 'old-key-due'>) {
+  const { word } = oldWords(way, names.length, brought);
+  return (
+    <>
+      old {word}
+      {!brought &&
+        names.map((name, i) => (
+          <span key={name}>
+            {i > 0 ? ' and ' : ' '}
+            <Name>{name}</Name>
+          </span>
+        ))}
+    </>
+  );
+}
+
+export const DayLine = ({ left }: LeftOf<'old-key-day'>) => (
+  <Line owner={left.owner} to={link.key(left.key, 'day')} button="Choose the day">
+    Choose the day to end your <OldName left={left} />
+    {`. Until that day ${oldWords(left.way, left.names.length, left.brought).until}.`}
+  </Line>
+);
+
+export const DueLine = ({ left }: LeftOf<'old-key-due'>) => (
+  <Line owner={left.owner} to={link.key(left.key, 'end')} button="End the old key">
+    {left.past ? 'The day to end your ' : 'Today is the day to end your '}
+    <OldName left={left} />
+    {left.past ? ` was ${left.day}.` : '.'}
+  </Line>
+);
+
+export const NoDayCardLine = ({ left }: LeftOf<'no-day-card'>) => (
+  <Line to={link.add(left.key.split('/')[0] ?? '', 'gpg', 'plan')} button="Add a day-to-day card">
+    You have no day-to-day card. Without one you cannot sign, log in or open mail.
+  </Line>
+);
+
+export const BehindLine = ({ left }: LeftOf<'card-behind'>) => (
+  <Line owner={left.owner} to={link.card(left.card, 'up')} button="Bring it up to date">
+    <Name>{left.name}</Name>
+    {` has no ${left.lacks}. It was not there at the last renewal.`}
+  </Line>
+);

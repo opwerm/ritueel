@@ -1,7 +1,7 @@
 // A step with touches on known cards: the cards must be there, then the person begins, then one card after the other blinks.
 // The words of each such step come from the areas (RunWords).
 import type { ReactNode } from 'react';
-import { TouchDesk } from '../../draw/Desk';
+import { KeyLane, TouchDesk } from '../../draw/Desk';
 import { useEngine, useOutfit } from '../../engine/context';
 import { list } from '../../lib/words';
 import { Actions, Button, Dashed, DoneLine, H1, HelpLine, Lead, Note } from '../../ui/bits';
@@ -19,6 +19,9 @@ export function Touch({ step, now, words }: StepProps<'touch'>) {
     );
   }
 
+  if (now.phase === 'ready' && words.Ready) return <words.Ready step={step} now={now} words={words} />;
+
+  const after = typeof words.after === 'function' ? words.after(step) : words.after;
   const only = `For this step only ${list(step.cards)} may be plugged in.`;
   const missing = now.missing ?? [];
   const extra = now.extra ?? [];
@@ -85,14 +88,16 @@ export function Touch({ step, now, words }: StepProps<'touch'>) {
     top = (
       <>
         <H1>{words.done(step)}</H1>
-        {words.after && <DoneLine>{words.after}</DoneLine>}
+        {after && <DoneLine>{after}</DoneLine>}
       </>
     );
   }
   return (
     <>
       <div>{top}</div>
-      <TouchDesk needs={step.cards} only={step.only} now={now} />
+      <TouchDesk needs={step.cards} only={step.only} now={now}>
+        {step.key && <KeyLane thing={step.key} size="small" say="signs by itself" done={now.phase === 'done'} works={now.phase === 'run'} />}
+      </TouchDesk>
     </>
   );
 }
