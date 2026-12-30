@@ -123,7 +123,7 @@ export function FilesPage() {
             {`ritueel publishes a GPG key to key servers. One list for this computer${many ? ', for every owner' : ''}. You see and change it on the Publish page of a key.`}
           </Quiet>
           <p className="mb-[1em]">
-            <GoTo small to={link.publish(published.id)}>
+            <GoTo small to={link.publish(published.id, 'files')}>
               Open Publish
             </GoTo>
           </p>

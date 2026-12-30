@@ -16,6 +16,8 @@ export interface Outfit {
   Question: ComponentType<QuestionProps>;
   /** A link to a page outside the app, by its name. */
   Link: ComponentType<{ to: LinkName; children: ReactNode }>;
+  /** One sentence for a page that says "sent", "saved" or "copied", when none of it is real. */
+  given?: string;
   /** Wraps a drawn card on the desk. Without it the drawing is only a drawing. */
   Grip?: ComponentType<{ card: Card; name: string; children: ReactNode }>;
   /** A strip at the foot of the window. */

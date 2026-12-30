@@ -21,7 +21,7 @@ import type { LinkName } from '../engine/types';
 import { Mark, type MarkName } from '../draw/marks';
 import { addressOf } from '../lib/links';
 import { BoxOff, BoxOn, RoundOff, RoundOn } from './choose';
-import { Mono, said, T } from './T';
+import { Mono, plainText, said, T } from './T';
 
 /** The heading of a page. There is one on each page, and the focus goes to it when the page changes. */
 export const H1 = ({ children }: { children: ReactNode }) => (
@@ -227,23 +227,55 @@ export function Radios<V extends string>({ name, legend, value, options, onPick,
 
 /**
  * The space under a tick is 16 px. A place with less room sets --check-gap. `big`: the tick is the answer of the page. It has
- * a larger box, and no space of its own around it.
+ * a larger box, and no space of its own around it. `name`: the tick is a field of a form, and can have an error.
  */
-export function Check({ checked, onChange, more, big, children }: { checked: boolean; onChange: (on: boolean) => void; more?: ReactNode; big?: boolean; children: ReactNode }) {
+interface CheckProps {
+  checked: boolean;
+  onChange: (on: boolean) => void;
+  more?: ReactNode;
+  big?: boolean;
+  name?: string;
+  error?: string;
+  children: ReactNode;
+}
+export function Check({ checked, onChange, more, big, name, error, children }: CheckProps) {
+  const told = error && name ? { 'aria-invalid': true, 'aria-describedby': `e-${name}` } : undefined;
   return (
-    <FormControlLabel
-      disableTypography
-      className={`flex max-w-[56ch] items-start gap-3 ${big ? '' : 'mb-[var(--check-gap,16px)]'}`}
-      control={<Checkbox icon={<BoxOff />} checkedIcon={<BoxOn />} checked={checked} onChange={(_, on) => onChange(on)} className={big ? 'mt-0.5 size-6' : 'mt-[3px]'} />}
-      label={
-        <span>
-          {said(children)}
-          {more && <More>{more}</More>}
-        </span>
-      }
-    />
+    <>
+      <FormControlLabel
+        disableTypography
+        className={`flex max-w-[56ch] items-start gap-3 ${big ? '' : 'mb-[var(--check-gap,16px)]'}`}
+        control={
+          <Checkbox
+            name={name}
+            icon={<BoxOff />}
+            checkedIcon={<BoxOn />}
+            checked={checked}
+            onChange={(_, on) => onChange(on)}
+            className={big ? 'mt-0.5 size-6' : 'mt-[3px]'}
+            slotProps={{ input: told }}
+          />
+        }
+        label={
+          <span>
+            {said(children)}
+            {more && <More>{more}</More>}
+          </span>
+        }
+      />
+      {error && name && (
+        <ErrorLine id={`e-${name}`} under>
+          {error}
+        </ErrorLine>
+      )}
+    </>
   );
 }
+
+/** A tick without words beside it, for the first column of a row. `label` says what it is for. */
+export const Tick = ({ checked, onChange, label }: { checked: boolean; onChange: (on: boolean) => void; label: string }) => (
+  <Checkbox icon={<BoxOff />} checkedIcon={<BoxOn />} checked={checked} onChange={(_, on) => onChange(on)} className="size-6" slotProps={{ input: { 'aria-label': plainText(label) } }} />
+);
 
 /* ---- rows that open: one is open at a time ---- */
 
@@ -253,23 +285,52 @@ export interface OpenRow {
   /** The short state at the right, such as "sent". */
   state?: ReactNode;
   tone?: 'ok' | 'due';
+  /** What stands before the row, outside of what opens it: a Tick, or a mark. */
+  tick?: ReactNode;
   body: ReactNode;
 }
 const STATE = { ok: 'font-semibold text-ok', due: 'font-semibold', plain: 'text-dim' };
 
-export function OpenRows({ rows, first }: { rows: OpenRow[]; first?: string }) {
-  const [open, setOpen] = useState(first);
+interface OpenRowsProps {
+  rows: OpenRow[];
+  /** The page knows which row is open, and changes it. Without `onOpen` the rows know it themselves. */
+  open?: string;
+  onOpen?: (id: string | undefined) => void;
+  /** A row is open to its full height, and the one that was open before is closed. */
+  onOpened?: (id: string) => void;
+  /** With a column for the ticks. */
+  ticks?: boolean;
+}
+
+export function OpenRows({ rows, open: given, onOpen, onOpened, ticks }: OpenRowsProps) {
+  const [mine, setMine] = useState(given);
+  const [open, change] = onOpen ? [given, onOpen] : [mine, setMine];
   return (
     <div className="mt-4.5 max-w-[720px] border-t border-line">
-      {rows.map(({ id, title, state, tone, body }) => (
-        <Accordion key={id} expanded={open === id} onChange={(_, opens) => setOpen(opens ? id : undefined)}>
-          <AccordionSummary id={`row-${id}`} aria-controls={`body-${id}`}>
-            <b className="flex-[1_1_220px] text-big underline decoration-1 underline-offset-4">{said(title)}</b>
-            {state && <span className={`text-small ${STATE[tone ?? 'plain']}`}>{said(state)}</span>}
-          </AccordionSummary>
-          <AccordionDetails>{body}</AccordionDetails>
-        </Accordion>
-      ))}
+      {rows.map(({ id, title, state, tone, tick, body }) => {
+        const row = (
+          <Accordion
+            key={id}
+            expanded={open === id}
+            onChange={(_, opens) => change(opens ? id : undefined)}
+            className={ticks ? 'border-b-0' : undefined}
+            slotProps={{ transition: { onEntered: () => onOpened?.(id), onExited: () => open !== undefined && open !== id && onOpened?.(open) } }}
+          >
+            <AccordionSummary id={`row-${id}`} aria-controls={`body-${id}`}>
+              <b className="flex-[1_1_220px] text-big underline decoration-1 underline-offset-4 wrap-anywhere">{said(title)}</b>
+              {state && <span className={`text-small ${STATE[tone ?? 'plain']}`}>{said(state)}</span>}
+            </AccordionSummary>
+            <AccordionDetails className={ticks ? 'pt-1' : undefined}>{body}</AccordionDetails>
+          </Accordion>
+        );
+        if (!ticks) return row;
+        return (
+          <div key={id} className="grid grid-cols-[40px_minmax(0,1fr)] items-start border-b border-line">
+            <span className="grid min-h-13 place-items-center text-ok">{tick}</span>
+            {row}
+          </div>
+        );
+      })}
     </div>
   );
 }

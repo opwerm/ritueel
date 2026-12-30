@@ -19,7 +19,7 @@ export interface Person extends TryEngine {
   /** Every View since the start. */
   seen: View[];
   goal: () => Goal;
-  /** The title of the step of now. */
+  /** The title of the step of now. Without a goal there is none. */
   title: () => string | undefined;
   /** The question of now. It fails when nothing is asked, or something else. */
   asks: <K extends Ask['kind']>(kind: K) => Extract<Ask, { kind: K }>;
@@ -45,7 +45,10 @@ export function person(made: TryEngine = createTryEngine()): Person {
     ...made,
     seen,
     goal,
-    title: () => goal().steps[goal().at]?.title,
+    title: () => {
+      const { goal: open } = engine.view();
+      return open?.steps[open.at]?.title;
+    },
     asks: <K extends Ask['kind']>(kind: K) => {
       const { ask } = goal().now;
       if (ask?.kind !== kind) throw new Error(`"${kind}" is not asked, but ${ask?.kind ?? 'nothing'}`);
@@ -61,11 +64,21 @@ export const beginFields = (ask: Extract<Ask, { kind: 'begin' }>): Record<string
   ...(ask.oldKey ? { 'old-passphrase': TYPED.old } : {}),
 });
 
-/** Does the step of now. `wait` lets time pass. False when the step has no page yet. */
+/** Does the step of now. `wait` lets time pass. False when the goal is finished, or the step has no page yet. */
 export function doStep(me: Person, wait: (milliseconds: number) => void): boolean {
   const { goal, asks, answer, engine, controls } = me;
+  if (!engine.view().goal) return false;
   const step = goal().steps[goal().at];
   switch (step?.kind) {
+    case 'publish': {
+      const ask = engine.view().publish?.find((p) => p.id === step.id)?.ask;
+      if (ask) answer(ask, { yes: 'on' });
+      void engine.act({ do: 'publish-next' });
+      return true;
+    }
+    case 'root-away':
+      void engine.act({ do: 'root-away', there: step.cards });
+      return true;
     case 'old-key':
       answer(asks('old-key'), { 'old-passphrase': TYPED.old });
       return true;

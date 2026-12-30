@@ -1,5 +1,5 @@
 // The strip at the foot of "Try it", and the invisible buttons on the drawn cards. The program has neither.
-import { useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import type { Card } from '../engine/types';
 import { to } from '../lib/route';
 import { plainText } from '../ui/T';
@@ -38,6 +38,15 @@ const Do = ({ onClick, children }: { onClick: () => void; children: string }) =>
 export const makeBar = (controls: Controls) =>
   function Bar() {
     const box = useRef<HTMLDetailsElement>(null);
+    const strip = useRef<HTMLElement>(null);
+    // On a narrow window its words take more lines. What stands above it at the bottom of the window keeps clear of it.
+    useEffect(() => {
+      const { current } = strip;
+      if (!current) return;
+      const watch = new ResizeObserver(() => document.documentElement.style.setProperty('--bar', `${current.offsetHeight}px`));
+      watch.observe(current);
+      return () => watch.disconnect();
+    }, []);
     const then = (does: () => void) => () => {
       if (box.current) box.current.open = false;
       does();
@@ -47,7 +56,7 @@ export const makeBar = (controls: Controls) =>
       window.location.hash = to.keys;
     };
     return (
-      <aside className={STRIP} aria-label="Controls of Try it, not part of the app">
+      <aside ref={strip} className={STRIP} aria-label="Controls of Try it, not part of the app">
         <span className="bg-(--strip-gold) px-[7px] py-0.5 font-bold text-(color:--strip-dark)">Try it</span>
         <span className="min-w-0 flex-1">
           <span className="max-sm:hidden">Made-up cards: click a drawn card to plug it in or out. Click its round contact to touch it. Type no real PIN or passphrase.</span>

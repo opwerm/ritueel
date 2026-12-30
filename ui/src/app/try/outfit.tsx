@@ -10,10 +10,11 @@ import type { TryEngine } from './engine';
 export const tryOutfit = ({ answer, controls }: TryEngine): Outfit => ({
   Question: (props: QuestionProps) => <QuestionForm {...props} answer={answer} />,
   Link: ({ to, children }) => (
-    <Link href={__SITE_URL__ + pathOf(to)} target="_blank" rel="noopener noreferrer">
+    <Link href={(to.page === 'github' ? __GITHUB_URL__ : __SITE_URL__) + pathOf(to)} target="_blank" rel="noopener noreferrer">
       {children}
     </Link>
   ),
+  given: 'This is “Try it”: nothing is sent, saved or copied.',
   Grip: makeGrip(controls),
   Bar: makeBar(controls),
 });

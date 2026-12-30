@@ -61,11 +61,13 @@ These goals can be clicked through. That says nothing about the program: each pl
 - A card is lost or stolen: a day-to-day card, or a root card with every key on it.
 - One more day-to-day card.
 - A new main GPG key on two new cards or in a locked file, and the end of the old one.
+- The Publish page of a GPG key: the public key, the key servers and GitHub, as a step of a goal and on its own. The servers
+  are made up too, and nothing is sent, saved or copied.
 
-A goal that publishes stops at the page before Publish. These are plans to read, and do not start: renewing, a new main GPG
+These are plans to read, and do not start: renewing, a new main GPG
 key in the cloud, a new root or a new software key in place of an old one, a stolen signing key or service key, bringing a
 card up to date, and practising with test cards.
-Publish and adding a signing key have a page that says that it is not there yet.
+Adding a signing key has a page that says that it is not there yet.
 
 - `src/app/engine/types.ts` is the border. The screens draw a View and send an Act, and know nothing behind it.
   `src/app/try/` is the engine with made-up cards, in memory. Only this folder knows that they are made up.
@@ -85,8 +87,8 @@ Publish and adding a signing key have a page that says that it is not there yet.
 then `node scripts/serve.mjs 8765 --try` and open `http://127.0.0.1:8765/try/`. Its tests run with `npm test`:
 `src/app/rules.test.ts` (the borders between the folders, secrets, storage), `hostile.test.tsx` (every string of every
 View is data), `links.test.tsx` (every link of every page leads to a page), `try/engine.test.ts`, `lists/lists.test.ts`, and
-the tests of each area. `scripts/walk-root.mjs`, `walk-sign.mjs`, `walk-places.mjs` and `walk-changes.mjs` walk through the
-other goals in Chrome. They take the same words as `npm run walk:try`.
+the tests of each area. `scripts/walk-root.mjs`, `walk-sign.mjs`, `walk-places.mjs`, `walk-changes.mjs` and
+`walk-publish.mjs` walk through the other goals in Chrome. They take the same words as `npm run walk:try`.
 
 ## Screens
 

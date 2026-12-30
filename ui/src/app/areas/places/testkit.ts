@@ -13,9 +13,10 @@ export const SOFTWARE_WANTS: Want[] = PLACES.flatMap((place) =>
 );
 export const nameOf = (want: Want): string => `main key: ${want.place}, signing key: ${want.signPlace}${want.sharedAccount ? ', in one account' : ''}`;
 
-/** Does the step of now, also a step of this area. False when the step has no page yet. */
+/** Does the step of now, also a step of this area. False when the goal is finished. */
 export function doPlaceStep(me: Person, wait: (milliseconds: number) => void): boolean {
   const { goal, engine } = me;
+  if (!engine.view().goal) return false;
   switch (goal().steps[goal().at]?.kind) {
     case 'project':
       void engine.act({ do: 'project', ...PROJECT });

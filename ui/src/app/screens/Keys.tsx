@@ -193,7 +193,7 @@ const SignNext = ({ owner }: { owner: Owner }) => (
 
 function headOf({ left, just }: View, onlyRoot: boolean): string {
   if (left.length) return `${LEFT[left.length] ?? `${left.length} things are`} left.`;
-  if (just?.made === 'root') return 'Your root is made.';
+  if (just?.made) return `Your ${{ root: 'root is', software: 'software key is', gpg: 'keys are' }[just.made]} made.`;
   return `Your ${onlyRoot ? 'root is' : 'keys are'} in order.`;
 }
 

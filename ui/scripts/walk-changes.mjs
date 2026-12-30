@@ -191,8 +191,15 @@ async function addCard() {
   await shot('22-add-keys');
   await beginTouches('root-a');
   await see('day-b can now sign, log in and open mail.');
-  await see('Publish the keys of day-b.');
-  await has('This page is not part of the app yet.', 'the goal stops before Publish and says so');
+  await see('Publish the keys of day-b?');
+  await click('main input[name=yes]');
+  await press('Publish');
+  await see('The keys of day-b are published.');
+  await press('Go on');
+  await see('Put root-a back in its place.');
+  await press('It is back in its place');
+  await see('One thing is left.');
+  await has('Your public key changed. See where others find it.', 'the goal goes through to its end');
 }
 
 async function shared() {

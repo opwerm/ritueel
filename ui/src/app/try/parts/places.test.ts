@@ -17,16 +17,19 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 const start = (want: Want) => void me.engine.act({ do: 'start', want });
-/** The titles of all steps that can be done, and the one that is not built yet. */
+/** Goes through the whole goal, and gives the titles of its steps. */
 function titles(want: Want): (string | undefined)[] {
   start(want);
   const seen: (string | undefined)[] = [];
   do seen.push(me.title());
-  while (doPlaceStep(me, wait));
+  while (doPlaceStep(me, wait) && me.engine.view().goal);
+  expect(me.engine.view().goal).toBeUndefined();
   return seen;
 }
-const kinds = () => me.goal().steps.map((s) => s.kind);
-const needsCards = () => me.goal().steps.flatMap((s) => (s.kind === 'new-card' ? [s.card] : []));
+/** The goal of now, or the one that was finished last. */
+const goal = () => me.seen.findLast((v) => v.goal)?.goal ?? me.goal();
+const kinds = () => goal().steps.map((s) => s.kind);
+const needsCards = () => goal().steps.flatMap((s) => (s.kind === 'new-card' ? [s.card] : []));
 
 describe('the own GPG key', () => {
   it('in the cloud, with a signing key in the cloud', () => {
@@ -43,14 +46,16 @@ describe('the own GPG key', () => {
       'Make sign-a',
       'The main key signs for sign-a',
       'Publish your new keys',
+      'Use sign-a in your workflow',
+      'Put the USB sticks away',
     ]);
-    expect(kinds().slice(-4)).toEqual(['publish', 'public-key', 'use-key', 'put-away']);
-    expect(me.goal().parts).toEqual(['Prepare', 'Main key', 'Day-to-day card', 'Signing key', 'Publish', 'Put away']);
+    expect(kinds().slice(-3)).toEqual(['publish', 'use-key', 'root-away']);
+    expect(goal().parts).toEqual(['Prepare', 'Main key', 'Day-to-day card', 'Signing key', 'Publish', 'Put away']);
     expect(needsCards()).toEqual(['day-a']);
   });
 
   it('in a locked file: an old key is locked, and without one a new key is made', () => {
-    const rest = ['Save your main key in two places', 'Make day-a ready', 'Make the keys of day-a', 'Publish your new keys'];
+    const rest = ['Save your main key in two places', 'Make day-a ready', 'Make the keys of day-a', 'Publish your new keys', 'Put the USB sticks away'];
     expect(titles({ ...WANT, place: 'file' })).toEqual(['Open your old key', 'Choose one passphrase', 'Say yes to this plan', 'Lock your main key', ...rest]);
     me = person();
     expect(titles({ ...WANT, place: 'file', old: false })).toEqual(['Say whose keys these are', 'Choose one passphrase', 'Say yes to this plan', 'Make the main key', ...rest]);
@@ -85,16 +90,16 @@ describe('the GPG key for software', () => {
 
     const seen = titles(want);
     expect(seen.slice(0, 2)).toEqual(['Name your project', 'Choose one passphrase']);
-    expect(seen.at(-1)).toBe('Publish your new keys');
-    expect(kinds().slice(-4)).toEqual(['publish', 'public-key', 'use-key', 'put-away']);
+    expect(seen.slice(-3)).toEqual(['Publish your new keys', 'Use sign-a in your release', want.place === 'cards' ? 'Put the root cards away' : 'Put the USB sticks away']);
+    expect(kinds().slice(-3)).toEqual(['publish', 'use-key', 'root-away']);
     expect(needsCards()).toEqual([...(want.place === 'cards' ? ['root-a', 'root-b'] : []), ...(want.signPlace === 'cards' ? ['sign-a'] : [])]);
     // One yes, before the first step that makes a key.
     const order = kinds();
     expect(order.filter((k) => k === 'yes')).toHaveLength(1);
     expect(order.indexOf('yes')).toBe(order.findIndex((k) => k === 'touch' || k === 'make-key') - 1);
     // The plan names as many parts as the goal has, and the new cards are counted from one.
-    expect(preview.plan.rows).toHaveLength(me.goal().parts.length);
-    expect(me.goal().steps.flatMap((s) => (s.kind === 'new-card' ? [s.nth] : []))).toEqual(needsCards().map((_, i) => i + 1));
+    expect(preview.plan.rows).toHaveLength(goal().parts.length);
+    expect(goal().steps.flatMap((s) => (s.kind === 'new-card' ? [s.nth] : []))).toEqual(needsCards().map((_, i) => i + 1));
   });
 
   it.each(PLACES.flatMap((place) => PLACES.map((below) => [place, below] as const)))('main key: %s, signing key: %s: no step of the lists is lost', (place, below) => {

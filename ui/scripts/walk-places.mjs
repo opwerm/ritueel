@@ -1,6 +1,6 @@
 // Walks through the keys that live in no card, and through the GPG key for software, in "Try it" and headless Chrome: an own
 // GPG key in the cloud with a signing key in the cloud, an own GPG key in a locked file, and a software key with its main key
-// and its signing key in different places. Each goal ends at the page before Publish. It fails on a wrong heading, a missing
+// and its signing key in different places. Each goal goes through to its end. It fails on a wrong heading, a missing
 // sentence, a console error, a policy violation, a page that is wider than the window, a main button that a desktop does not
 // show, a request to another host, or a stored value.
 // usage: node scripts/walk-places.mjs http://127.0.0.1:PORT/try/ [width height light|dark [folder for pictures]]
@@ -103,9 +103,21 @@ async function newCard(nth, name, pin) {
   await see(`Touch ${name}.`);
   await touch();
 }
-async function atPublish() {
-  await see('Publish your new keys.');
-  await has('This page is not part of the app yet.', 'the goal ends at Publish, and says so');
+/** From Publish to the end of the goal. walk-publish.mjs looks at the Publish page itself. */
+async function toEnd(use, away) {
+  await see('Publish your new keys?');
+  await click('main input[name=yes]');
+  await press('Publish');
+  await see('Your keys are published.');
+  await press('Go on');
+  if (use) {
+    await see(use);
+    await press('Continue');
+  }
+  await see(away);
+  await press('Finish');
+  await sleep(300);
+  await has('Your public key is published. See where others find it.', 'the goal goes through to its end');
 }
 
 try {
@@ -172,7 +184,7 @@ try {
   await see('sign-a is made.');
   await see('Your main key signs for sign-a.');
   await see('Your main key has signed for sign-a.');
-  await atPublish();
+  await toEnd('Use sign-a in your workflow.', 'Put the USB sticks away.');
   await jump('cloud-made');
   await see('One thing is left.');
   await has('Old GPG key', 'the key from before ritueel is valid until the person ends it');
@@ -220,7 +232,7 @@ try {
   await see('Touch day-a.');
   await shot('k-file-09-day-touch');
   await press('Do the touches of this step');
-  await atPublish();
+  await toEnd('', 'Put the USB sticks away.');
   await jump('file-made');
   await see('Your keys are in order.');
   await shot('k-file-14-home');
@@ -268,7 +280,7 @@ try {
   await touch();
   await see('Your main key has signed for sign-a.');
   await shot('sw-cards-cloud-08b-main-has-signed');
-  await atPublish();
+  await toEnd('Use sign-a in your release.', 'Put the root cards away.');
   await jump('software-use');
   await see('Use sign-a in your release.');
   await shot('sw-cards-cloud-11-use');
@@ -314,7 +326,7 @@ try {
   await shot('sw-cloud-cloud-11-main-signs');
   await see('Your main key has signed for sign-a.');
   await shot('sw-cloud-cloud-11b-main-has-signed');
-  await atPublish();
+  await toEnd('Use sign-a in your release.', 'Put the USB sticks away.');
 
   /* ---- software: main key in a locked file, signing key on a card ---- */
   await first(3);
@@ -344,7 +356,7 @@ try {
   await touch();
   await touch();
   await see('sign-a can now sign. It cannot log in or open mail.');
-  await atPublish();
+  await toEnd('Use sign-a in your release.', 'Put the USB sticks away.');
 
   /* ---- software: both keys in a locked file, and a signing card beside root cards ---- */
   await first(3);
