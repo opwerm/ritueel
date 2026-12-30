@@ -39,11 +39,12 @@ import (
 // For a set-up of a card the closing record lists the sealed file of the stopped run, when one stands (close_setup.go). For a birth of main keys it
 // lists the files that the run left (close_birth.go). For a birth of a company's root it lists both (close_company.go).
 //
-// THERE IS NO LOCK, AND THERE IS A LOOK. close judges the bundle, waits for the person at the confirmation, and then, right before it writes the closing folder, reads the
+// THE LOCK IS THE CALLER'S, AND THERE IS A LOOK. The caller holds the bundle alone (package next), which keeps out every other command on the same
+// computer that asks for the lock. The look is for the rest. close judges the bundle, waits for the person at the confirmation, and then, right before it writes the closing folder, reads the
 // bundle again and holds that the attempt is still open and that the end of the history is still the one that it judged; if not it refuses with [ReasonBundleChanged] and
 // writes nothing. What this does not hold is what [run.lookAgain] says (two copies of a bundle, a file system whose listings are not consistent, and the short moment between
-// the look and the write): a close at the same moment as any other command that writes a ceremony record can still leave two records after the same one. The check of the
-// history says so, and nothing repairs it. One command at a time in a bundle.
+// the look and the write): a close at the same moment as a command on another computer that writes a ceremony record can still leave two records after the same one. The
+// check of the history says so, and nothing repairs it. One computer at a time in a bundle.
 
 // The reason codes of a refusal of close.
 const (

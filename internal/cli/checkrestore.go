@@ -18,6 +18,7 @@ import (
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/jsonset"
 	"ritueel.id/ritueel/internal/keystore/software"
+	"ritueel.id/ritueel/internal/next"
 	"ritueel.id/ritueel/internal/passfd"
 	"ritueel.id/ritueel/internal/prompt"
 )
@@ -54,8 +55,8 @@ func checkRestoreFlags() []ucli.Flag {
 
 // runCheckRestore is check restore. The usage errors come first, in the order of the page, and before any file or the terminal is
 // touched: a flag given twice, an argument, a missing --key-dir, a digest or a step number that is not in its form, and a
-// passphrase that has no source (no --passphrase-fd, and standard input is not a terminal). The bundle folder is opened for
-// reading only, and so is the copy; the passphrase is asked once.
+// passphrase that has no source (no --passphrase-fd, and standard input is not a terminal). The copy is opened for reading
+// only, and the bundle is held for the one report; the passphrase is asked once.
 func runCheckRestore(ctx context.Context, c *Call) (*Result, error) {
 	for _, name := range []string{flagKeyDir, flagPassphraseFD, flagExpectLast} {
 		if c.FlagCount(name) > 1 {
@@ -91,23 +92,24 @@ func runCheckRestore(ctx context.Context, c *Call) (*Result, error) {
 	if err != nil {
 		return nil, attempted(err)
 	}
-	fsys, err := fsx.OpenFS(dir)
+	// The report is written into the bundle at the end, so the bundle is held from here, before the passphrase is asked for.
+	w, err := next.OpenToWrite(dir)
 	if err != nil {
-		return nil, attempted(err)
+		return restoreFailure(err)
 	}
 	defer func() {
-		// The folder was opened to read it only; nothing was written, so a failed close loses nothing.
-		_ = fsys.Close()
+		// The report was flushed when it was written, so a failed close loses nothing.
+		_ = w.Close()
 	}()
 	rep, err := ceremony.CheckRestore(ctx, ceremony.RestoreIn{
-		FS: fsys, KeyDir: c.FlagString(flagKeyDir), BundleDir: dir, Passphrases: source,
+		FS: w.FS, KeyDir: c.FlagString(flagKeyDir), BundleDir: dir, Passphrases: source,
 		Now: c.Env.Now(), Clock: c.Env.Now, ExpectLast: expect, Accept: accept,
 	})
 	if err != nil {
 		return restoreFailure(err)
 	}
 	res := restoreResult(rep)
-	path, err := writeReport(rep, fsys, c.Env.Self)
+	path, err := writeReport(rep, w.FS, c.Env.Self)
 	if err != nil {
 		return nil, reportNotWritten(res, err)
 	}

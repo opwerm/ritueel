@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 
-	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/jsonset"
 	"ritueel.id/ritueel/internal/prompt"
 )
@@ -17,9 +16,10 @@ const (
 	loadNoTerminal   = "this apply loads an encryption key, and the passphrase of its backup is typed at a terminal only, and standard input is not a terminal: run it at a terminal"
 )
 
-// loadRunIn gives the RunIn of the load of an encryption key the way to open the card and to ask the person. It judges, before anything is written or
+// loadRunIn gives the run of the load of an encryption key the way to open the card and to ask the person. It judges, before anything is written or
 // asked, the command line, that this program can reach a card and that there is a terminal. No key file is opened, so --key-dir is not read.
-func loadRunIn(c *Call, in *ceremony.RunIn) error {
+func loadRunIn(r *applyRun) error {
+	c := r.c
 	if c.FlagSet(flagPassphraseFD) {
 		return UsageError{Msg: loadNoDescriptor}
 	}
@@ -30,14 +30,8 @@ func loadRunIn(c *Call, in *ceremony.RunIn) error {
 	if !terminal.IsTerminal() {
 		return UsageError{Msg: loadNoTerminal}
 	}
-	src, err := prompt.NewSource(terminal)
-	if err != nil {
-		return err
-	}
-	in.OpenCard = cardOpening(c.FlagString(flagCardPort), c.Env.CardPorts, c.Env.CardOpener, plannedCard(in))
-	in.Load = ceremony.LoadIn{Prompts: backupPrompts{src: src}}
-	in.PassphrasesAgain = true
-	return nil
+	r.in.Cards.Day = dayCard(r)
+	return r.askAt(terminal)
 }
 
 // backupPrompts is [ceremony.EncryptionPrompts] and [ceremony.LoadPrompts] at a terminal.

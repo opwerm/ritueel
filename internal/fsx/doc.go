@@ -88,6 +88,10 @@
 // exclusive create and a rename that refuses an existing name. Nothing in the next paragraphs
 // holds against the move of a folder that the writer has open.
 //
+// [OpenLocked] opens a root that one writer holds at a time. It is a lock of the operating system on
+// the open folder, and no file. It keeps out those who ask for it on the same computer, and nobody
+// else: not a program that does not ask, and not another computer on a shared drive.
+//
 // A name holds only the ASCII letters, the digits, the dot, the hyphen and the underscore
 // (A-Z a-z 0-9 . - _): every element of a path, and every name of a set, is refused (with
 // [ErrInvalid]) when it holds any other byte, is empty, is longer than 255 bytes, ends with a dot,

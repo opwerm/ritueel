@@ -13,6 +13,7 @@ import (
 	"ritueel.id/ritueel/internal/jsonset"
 	"ritueel.id/ritueel/internal/keydir"
 	"ritueel.id/ritueel/internal/keystore/port"
+	"ritueel.id/ritueel/internal/next"
 	"ritueel.id/ritueel/internal/prompt"
 )
 
@@ -40,9 +41,10 @@ type CompanyKeyOpener func(ctx context.Context, serial uint32, row int, purpose 
 // CompanyRenewOpener is the form of [ceremony.CompanyRenewalRunIn.Open].
 type CompanyRenewOpener func(ctx context.Context, serial uint32, row int, purpose string) (ceremony.RootSignCard, error)
 
-// companyRenewRunIn gives the RunIn of a renewal of a company's root the way to reach its root card and to ask for its PIN. It judges, before
+// companyRenewRunIn gives the run of a renewal of a company's root the way to reach its root card and to ask for its PIN. It judges, before
 // anything is opened, asked or written, the command line and that there is a terminal.
-func companyRenewRunIn(c *Call, in *ceremony.RunIn) error {
+func companyRenewRunIn(r *applyRun) error {
+	c := r.c
 	switch {
 	case c.FlagSet(flagKeyDir):
 		return UsageError{Msg: renewKeyDir}
@@ -55,19 +57,16 @@ func companyRenewRunIn(c *Call, in *ceremony.RunIn) error {
 	if !terminal.IsTerminal() {
 		return UsageError{Msg: renewNoTerminal}
 	}
-	src, err := prompt.NewSource(terminal)
-	if err != nil {
-		return err
-	}
-	in.CompanyRenewal = ceremony.CompanyRenewalRunIn{Prompts: rootSignPrompts{src: src}, Open: c.Env.CompanyRenewOpener}
-	return nil
+	r.in.Cards.CompanyRenew = c.Env.CompanyRenewOpener
+	return r.askAt(terminal)
 }
 
-// companyRunIn gives the RunIn of a company's birth the way to reach both root cards and to ask the person. It judges, before anything is opened,
+// companyRunIn gives the run of a company's birth the way to reach both root cards and to ask the person. It judges, before anything is opened,
 // asked or written, the command line, that this program can reach a card, that there is a terminal and how many cards are connected. The ports are
 // only listed. The library judges the terminal of the papers and the folder of --revocation-dir before its first question.
-func companyRunIn(c *Call, in *ceremony.RunIn, plan *files.CompanyBirthPlan) error {
-	takes := plan.TakesSoftwarePair()
+func companyRunIn(r *applyRun) error {
+	c := r.c
+	takes := r.k.Plan().CompanyBirth.TakesSoftwarePair()
 	switch {
 	case takes && c.FlagString(flagRecoverySoftware) == "":
 		return UsageError{Msg: companyNoRecoveryFile}
@@ -93,31 +92,22 @@ func companyRunIn(c *Call, in *ceremony.RunIn, plan *files.CompanyBirthPlan) err
 	if err := oneOrTwoCards(c.Env.CardPorts); err != nil {
 		return err
 	}
-	var file []byte
-	var fileName string
 	if takes {
 		var err error
-		if file, err = readRecoveryFile(c.FlagString(flagRecoverySoftware), c.FlagString(flagRevocationDir), in.BundleDir); err != nil {
+		if r.in.RecoveryFile, err = readRecoveryFile(c.FlagString(flagRecoverySoftware), c.FlagString(flagRevocationDir), r.dir); err != nil {
 			return err
 		}
-		fileName = filepath.Base(c.FlagString(flagRecoverySoftware))
+		r.in.RecoveryName = filepath.Base(c.FlagString(flagRecoverySoftware))
 	}
-	src, err := prompt.NewSource(terminal)
-	if err != nil {
-		return err
+	r.in.Cards = next.Cards{
+		Management:   managementBySerial(c.Env.CardPorts, c.Env.ManagementOpener),
+		Root:         c.Env.RootCardOpener,
+		MainKeySign:  c.Env.MainKeySignOpener,
+		CompanyBirth: c.Env.CompanyBirthOpener,
+		CompanySign:  c.Env.CompanyKeyOpener,
 	}
-	in.Company = ceremony.CompanyRunIn{
-		SoftwareFile:  file,
-		SoftwareName:  fileName,
-		Prompts:       companyPrompts{src: src, plan: plan, in: c.Env.Stdin, out: c.Env.Stderr, term: c.Env.Term},
-		Management:    managementBySerial(c.Env.CardPorts, c.Env.ManagementOpener),
-		Open:          c.Env.RootCardOpener,
-		Sign:          c.Env.MainKeySignOpener,
-		Birth:         c.Env.CompanyBirthOpener,
-		SignKey:       c.Env.CompanyKeyOpener,
-		RevocationDir: c.FlagString(flagRevocationDir),
-	}
-	return nil
+	r.in.EndNotices = c.FlagString(flagRevocationDir)
+	return r.askAt(terminal)
 }
 
 // readRecoveryFile reads the closed file of the pair in software that a birth takes over. It refuses one that lies in

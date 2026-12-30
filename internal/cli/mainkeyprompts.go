@@ -10,6 +10,7 @@ import (
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/jsonset"
 	"ritueel.id/ritueel/internal/keystore/software"
+	"ritueel.id/ritueel/internal/next"
 	"ritueel.id/ritueel/internal/prompt"
 	"ritueel.id/ritueel/internal/smartcard/mgmtapp"
 	"ritueel.id/ritueel/internal/smartcard/openpgpapp"
@@ -31,10 +32,11 @@ type MainKeyBirthOpener func(ctx context.Context, serial uint32, row int) (cerem
 // MainKeySignOpener is the form of [ceremony.MainKeysIn.Sign].
 type MainKeySignOpener func(ctx context.Context, serial uint32, row int) (ceremony.MainKeySignCard, error)
 
-// birthRunIn gives the RunIn of a birth the way to reach both root cards and to ask the person. It judges, before anything is opened, asked or
+// birthRunIn gives the run of a birth the way to reach both root cards and to ask the person. It judges, before anything is opened, asked or
 // written, the command line, that this program can reach a card, that there is a terminal and that the key directory holds the key file. The run
 // itself waits for the two root cards.
-func birthRunIn(c *Call, in *ceremony.RunIn, plan *files.MainKeyBirthPlan, bundleDir string) error {
+func birthRunIn(r *applyRun) error {
+	c := r.c
 	switch {
 	case c.FlagSet(flagCardPort):
 		return UsageError{Msg: birthCardPort}
@@ -52,29 +54,22 @@ func birthRunIn(c *Call, in *ceremony.RunIn, plan *files.MainKeyBirthPlan, bundl
 		return UsageError{Msg: birthNoTerminal}
 	}
 	// the birth of a standby after the adopted key is revoked reads no key file
-	if plan.Adopted != nil {
-		if in.KeyDir == "" {
+	if r.k.Plan().MainKeyBirth.Adopted != nil {
+		if r.in.KeyDir == "" {
 			return UsageError{Msg: needsKeyDir}
 		}
-		if err := ceremony.CheckChangeKeyDir(in.KeyDir, bundleDir, plan.Adopted.Label); err != nil {
+		if err := r.k.CheckKeyDir(r.in.KeyDir); err != nil {
 			return applyError(err)
 		}
 	}
-	src, err := prompt.NewSource(terminal)
-	if err != nil {
-		return err
+	r.in.Cards = next.Cards{
+		MainKeyBirth: c.Env.MainKeyBirthOpener,
+		MainKeySign:  c.Env.MainKeySignOpener,
+		Management:   managementBySerial(c.Env.CardPorts, c.Env.ManagementOpener),
+		Ports:        c.Env.CardPorts,
 	}
-	p := mainKeyPrompts{src: src, plan: plan}
-	in.Passphrases, in.PassphrasesAgain = p, true
-	in.MainKeys = ceremony.MainKeysIn{
-		Prompts:       p,
-		Birth:         c.Env.MainKeyBirthOpener,
-		Sign:          c.Env.MainKeySignOpener,
-		Management:    managementBySerial(c.Env.CardPorts, c.Env.ManagementOpener),
-		Ports:         c.Env.CardPorts,
-		RevocationDir: c.FlagString(flagRevocationDir),
-	}
-	return nil
+	r.in.EndNotices = c.FlagString(flagRevocationDir)
+	return r.askAt(terminal)
 }
 
 // managementBySerial returns the way to open the management application of the root card with a serial number, when several cards are connected.

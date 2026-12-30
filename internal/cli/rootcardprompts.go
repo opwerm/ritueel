@@ -26,9 +26,10 @@ type ManagementOpener func(usbreader.Choice, mgmtapp.Options) (*mgmtapp.Session,
 // RootCardOpener is the form of [ceremony.RootCardIn.Open].
 type RootCardOpener func(ctx context.Context, serial uint32, row int) (ceremony.RootCard, error)
 
-// rootCardRunIn gives the RunIn of the adoption of a root card the way to reach the card and to ask the person. It judges, before anything is
+// rootCardRunIn gives the run of the adoption of a root card the way to reach the card and to ask the person. It judges, before anything is
 // written or asked, the command line, that this program can reach a card and that there is a terminal. No key file is opened.
-func rootCardRunIn(c *Call, in *ceremony.RunIn) error {
+func rootCardRunIn(r *applyRun) error {
+	c := r.c
 	if c.FlagSet(flagPassphraseFD) {
 		return UsageError{Msg: rootCardNoDescriptor}
 	}
@@ -39,16 +40,9 @@ func rootCardRunIn(c *Call, in *ceremony.RunIn) error {
 	if !terminal.IsTerminal() {
 		return UsageError{Msg: rootCardNoTerminal}
 	}
-	src, err := prompt.NewSource(terminal)
-	if err != nil {
-		return err
-	}
-	in.RootCard = ceremony.RootCardIn{
-		Prompts:    rootCardPrompts{src: src},
-		Open:       c.Env.RootCardOpener,
-		Management: managementOpening(c.FlagString(flagCardPort), c.Env.CardPorts, c.Env.ManagementOpener),
-	}
-	return nil
+	r.in.Cards.Root = c.Env.RootCardOpener
+	r.in.Cards.Management = managementOpening(c.FlagString(flagCardPort), c.Env.CardPorts, c.Env.ManagementOpener)
+	return r.askAt(terminal)
 }
 
 // managementOpening returns the way to open the management application of the root card: at the named port, or at the only one there is, as

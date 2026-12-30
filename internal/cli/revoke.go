@@ -10,8 +10,8 @@ import (
 	ucli "github.com/urfave/cli/v3"
 
 	"ritueel.id/ritueel/internal/ceremony"
-	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/jsonset"
+	"ritueel.id/ritueel/internal/next"
 	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/prompt"
 )
@@ -88,9 +88,9 @@ func runRevoke(ctx context.Context, c *Call) (*Result, error) {
 	if err != nil {
 		return nil, Refusal{Reasons: []string{ceremony.ReasonRevocationFile}, Msg: err.Error() + "; nothing was written"}
 	}
-	w, err := fsx.Open(dir)
+	w, err := next.OpenToWrite(dir)
 	if err != nil {
-		return nil, err
+		return nil, applyError(err)
 	}
 	defer func() { _ = w.Close() }()
 	stdout := c.Env.Stdout
@@ -151,9 +151,9 @@ func runRevokeCard(ctx context.Context, c *Call) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	w, err := fsx.Open(dir)
+	w, err := next.OpenToWrite(dir)
 	if err != nil {
-		return nil, err
+		return nil, applyError(err)
 	}
 	released := false
 	defer func() {
