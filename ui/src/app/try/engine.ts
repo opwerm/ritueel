@@ -30,7 +30,7 @@ export interface TryEngine {
   controls: Controls;
 }
 
-const freshWorld = (): World => ({ cards: [newCard()], locked: false, places: ['USB stick SAFE-1', 'USB stick SAFE-2'], calendar: false, areas: freshAreas() });
+const freshWorld = (): World => ({ cards: [newCard()], soft: [], locked: false, places: ['USB stick SAFE-1', 'USB stick SAFE-2'], calendar: false, areas: freshAreas() });
 
 /** A root card has one PIN for all root keys on it. A day-to-day card has a GPG PIN, which can be longer. */
 const pinOf = (name: string, role: MadeCard['role'], tries: number): PinWanted =>
@@ -71,7 +71,7 @@ export function createTryEngine(): TryEngine {
     const { goal } = world;
     const groups = parts.flatMap((p) => p.groups?.(world) ?? []);
     return {
-      owners: groups.length ? [{ id: 'me', name: world.person?.name ?? OLD_KEY.name, groups }] : [],
+      owners: groups.length ? [{ id: 'me', name: world.person?.name ?? (groups[0]?.name || OLD_KEY.name), groups }] : [],
       cards: [...world.cards].sort(inOrder).map(({ id, name, role, plugged, placed }) => ({
         id,
         name,
@@ -79,7 +79,7 @@ export function createTryEngine(): TryEngine {
         role,
         colour: name ? colourOf(name) : undefined,
         plugged,
-        holds: [...holds(name, role), ...parts.flatMap((p) => p.holds?.(world, name) ?? [])],
+        holds: holds(name, role),
         state: role === 'root' && !placed && !plugged ? 'Not in its place yet.' : 'Up to date.',
         good: !(role === 'root' && !placed && !plugged),
       })),
@@ -100,7 +100,12 @@ export function createTryEngine(): TryEngine {
   }
 
   function holds(name: string, role: MadeCard['role']): string[] {
-    if (!name || !world.gpg) return [];
+    if (!name) return [];
+    return [...holdsOfPerson(name, role), ...parts.flatMap((p) => p.holds?.(world, name) ?? [])];
+  }
+
+  function holdsOfPerson(name: string, role: MadeCard['role']): string[] {
+    if (!world.gpg) return [];
     if (role === 'day') return ['Keys to sign, to log in and to open mail.'];
     const at = world.gpg.main.indexOf(name);
     return at < 0 ? [] : [at === 0 ? 'Your published main key.' : 'Your standby main key.'];

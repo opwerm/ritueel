@@ -10,7 +10,7 @@
 // Each area of the app has its own file for its steps, acts and lines of "left to do", and this file joins them.
 import type { ChangesAct, ChangesAsk, ChangesLeft, ChangesRun, ChangesStep } from './changes';
 import type { FirstAct, FirstLeft, FirstRun, FirstStep } from './first';
-import type { PlacesAct, PlacesAsk, PlacesLeft, PlacesRun, PlacesStep } from './places';
+import type { CloudAccount, KeyUse, PlacesAct, PlacesAsk, PlacesLeft, PlacesRun, PlacesStep } from './places';
 import type { PublishAct, PublishAsk, PublishLeft, PublishRun, PublishStep } from './publish';
 import type { RootAct, RootAsk, RootFacts, RootLeft, RootNow, RootRun, RootStep } from './root';
 
@@ -101,7 +101,11 @@ export interface Want {
   old: boolean;
   /** Whether a person also wants a signing key in the cloud. */
   cloudSign: boolean;
-  /** Use two new root cards, although there are two that could take the new key too. */
+  /** For software: where the signing key lives. */
+  signPlace?: Place;
+  /** For software with both keys in the cloud: the signing key is in the account of the main key. */
+  sharedAccount?: boolean;
+  /** Two new root cards, although there are two that could take the new key too. */
   newCards?: boolean;
 }
 
@@ -186,6 +190,10 @@ export interface Now {
   places?: string[];
   /** What the pages of a certificate root show. */
   root?: RootNow;
+  /** The cloud account that the person looks at. */
+  account?: CloudAccount;
+  /** What a workflow needs to use a signing key. */
+  use?: KeyUse;
 }
 
 export interface OldKey {
