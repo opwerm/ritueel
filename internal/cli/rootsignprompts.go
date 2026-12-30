@@ -27,10 +27,11 @@ func (p rootSignPrompts) PIN(ctx context.Context, card, serial string) ([]byte, 
 	return p.src.RootSignPIN(ctx, card, serial)
 }
 
-// rootChangeRunIn gives the RunIn of a binding under the published key the way to reach the root card, and, when a day
+// rootChangeRunIn gives the run of a change under the published key the way to reach the root card, and, when a day
 // card makes keys, that card. --card-port names the day card only: the root card is found by its serial. No key file is
 // opened.
-func rootChangeRunIn(c *Call, in *ceremony.RunIn, console *ceremony.Console, makes bool) error {
+func rootChangeRunIn(r *applyRun) error {
+	c := r.c
 	if c.FlagSet(flagPassphraseFD) {
 		return UsageError{Msg: rootSignNoDescriptor}
 	}
@@ -38,22 +39,16 @@ func rootChangeRunIn(c *Call, in *ceremony.RunIn, console *ceremony.Console, mak
 	if !terminal.IsTerminal() {
 		return UsageError{Msg: rootSignNoTerminal}
 	}
-	var src *prompt.Source
-	var err error
-	if makes {
-		if c.Env.CardPorts == nil || c.Env.CardOpener == nil {
-			return errors.New("this program cannot reach a smart card, and this apply makes a key on a card; nothing was written")
-		}
-		src, err = cardInputs(c, in, console)
-	} else {
-		src, err = prompt.NewSource(terminal)
+	r.in.Cards.Sign = c.Env.RootSignOpener
+	if !r.k.CardMakesKeys() {
+		return r.askAt(terminal)
 	}
-	if err != nil {
+	if err := cardInputs(r); err != nil {
 		return err
 	}
-	if open := in.OpenCard; open != nil {
+	if open := r.in.Cards.Day; open != nil {
 		// the root card may be plugged in too, so the words of a choice of the port name the day card
-		in.OpenCard = func(ctx context.Context, serial openpgpapp.Serial) (daycard.Session, error) {
+		r.in.Cards.Day = func(ctx context.Context, serial openpgpapp.Serial) (daycard.Session, error) {
 			s, err := open(ctx, serial)
 			var usage UsageError
 			if errors.As(err, &usage) {
@@ -62,11 +57,5 @@ func rootChangeRunIn(c *Call, in *ceremony.RunIn, console *ceremony.Console, mak
 			return s, err
 		}
 	}
-	// the passphrase of the backup of an encryption key is typed at the same terminal, twice for a new one
-	if in.Plan.MakesEncryptionKey() {
-		in.Encryption = ceremony.EncryptionIn{Prompts: backupPrompts{src: src, underPublished: true}}
-		in.PassphrasesAgain = true
-	}
-	in.RootSign = ceremony.RootSignIn{Prompts: rootSignPrompts{src: src}, Open: c.Env.RootSignOpener}
 	return nil
 }

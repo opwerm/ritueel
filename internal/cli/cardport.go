@@ -10,6 +10,7 @@ import (
 	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/daycard"
 	"ritueel.id/ritueel/internal/jsonset"
+	"ritueel.id/ritueel/internal/next"
 	"ritueel.id/ritueel/internal/prompt"
 	"ritueel.id/ritueel/internal/smartcard/apdu"
 	"ritueel.id/ritueel/internal/smartcard/openpgpapp"
@@ -94,11 +95,16 @@ func choosePort(named string, ports []string) (string, error) {
 	return ports[0], nil
 }
 
-// plannedCard is the name of the card file of the one day-to-day card that the plan of in opens: the card of a set-up, of
+// dayCard is the way to the day-to-day card of a run, at the port of --card-port.
+func dayCard(r *applyRun) func(context.Context, openpgpapp.Serial) (daycard.Session, error) {
+	return cardOpening(r.c.FlagString(flagCardPort), r.c.Env.CardPorts, r.c.Env.CardOpener, plannedCard(r.k))
+}
+
+// plannedCard is the name of the card file of the one day-to-day card that the plan of k opens: the card of a set-up, of
 // a load, or the one that makes keys. It is read when the card is opened, since a direct apply makes its plan late.
-func plannedCard(in *ceremony.RunIn) func() string {
+func plannedCard(k *next.Ceremony) func() string {
 	return func() string {
-		switch p := in.Plan; {
+		switch p := k.Plan(); {
 		case p == nil:
 		case p.CardSetup != nil:
 			return p.CardSetup.Card
