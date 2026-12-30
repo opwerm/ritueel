@@ -718,3 +718,19 @@ func TestAGoalThatIsNotBuiltSaysSo(t *testing.T) {
 	}
 	mkWant(t, r.shows("--help"), "keys ", "cards ", "files ", "Without a command it shows what is left to do.")
 }
+
+// The list of goals says which command is built, and the app and the guides show that. The command line must say the same.
+// A flag that no word has stops a command that is built before it does anything.
+func TestAGoalSaysWhetherItsCommandIsBuilt(t *testing.T) {
+	r := ovNew(t)
+	for _, g := range guide.Goals() {
+		words := strings.Fields(g.Command)[1:]
+		code, _, stderr := r.run(append(words, "--no-such-flag")...)
+		if code != cli.ExitUsage {
+			t.Errorf("%s: exit %d, %q", g.Command, int(code), stderr)
+		}
+		if built := !strings.Contains(stderr, g.Command+" is not built"); built != g.CommandBuilt {
+			t.Errorf("%s: command_built is %v, and the command line says %q", g.ID, g.CommandBuilt, stderr)
+		}
+	}
+}

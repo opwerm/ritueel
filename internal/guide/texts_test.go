@@ -7,7 +7,6 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -212,31 +211,6 @@ func TestTheGoalsAndTheirCommands(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("the goals are %q, want %q", got, want)
-	}
-}
-
-// A command is built when the command line has its first word. Whoever builds one sets the field.
-func TestCommandsOfTheGoals(t *testing.T) {
-	paths, err := filepath.Glob(filepath.Join("..", "cli", "*.go"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var source strings.Builder
-	for _, p := range paths {
-		b, err := os.ReadFile(p)
-		if err != nil {
-			t.Fatal(err)
-		}
-		source.Write(b)
-	}
-	word := func(w string) bool { return regexp.MustCompile(`\bname:\s+"` + w + `"`).MatchString(source.String()) }
-	if !word("apply") {
-		t.Fatal("the words of the command line were not found in its source")
-	}
-	for _, g := range guide.Goals() {
-		if f := strings.Fields(g.Command); g.CommandBuilt != word(f[1]) {
-			t.Errorf("%s: command_built is %v, and the command line says otherwise about %q", g.ID, g.CommandBuilt, g.Command)
-		}
 	}
 }
 
