@@ -130,6 +130,9 @@ func CheckCompanyArtifacts(r *RootJSON, artifacts []FileRef) error {
 }
 
 func (r *RootJSON) validateBorn(c checker) error {
+	if r.ForSoftware && !r.NoEarlierKey && r.VouchedBy == "" {
+		return formatError(c.what, forSoftwareMember, "is only in the file of a main key that says no_earlier_key or the key that certified it")
+	}
 	if r.CompanyOnCard() {
 		return r.validateCompanyOnCard(c)
 	}

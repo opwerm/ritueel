@@ -173,7 +173,8 @@ func read(goal Goal, a Answers) (Answers, Way, error) {
 		return a, way, refuse(AskPlace, "Say where the key lives: on two cards, in a cloud key service or in a locked file.")
 	case goal.asks(AskNewPlace, a.Key) && !slices.Contains(way.Places, a.NewPlace):
 		return a, way, refuse(AskNewPlace, "Say where the new key shall live.")
-	case goal.asks(AskBelow, a.Key) && !slices.Contains(way.Below, a.Below):
+	// no list reads where the signing key lives, because the signing key is not built, so it need not be said
+	case goal.asks(AskBelow, a.Key) && a.Below != "" && !slices.Contains(way.Below, a.Below):
 		return a, way, refuse(AskBelow, "Say where the signing key lives.")
 	case goal.asks(AskRequest, a.Key) && !slices.ContainsFunc(Requests(), func(r Request) bool { return r.ID == a.Request }):
 		return a, way, refuse(AskRequest, "Say which program made the request.")
@@ -431,6 +432,9 @@ func (l *list) newCommand() string {
 	if l.a.Key == KeyRoot && l.a.cards() {
 		c += " --certificate-only"
 	}
+	if l.a.Key == KeySoftware {
+		c += " --template software"
+	}
 	if l.a.Test {
 		c += " --test-root"
 	}
@@ -471,6 +475,31 @@ func (l *list) firstKeys() {
 		last = []string{l.you(KindKeepRevocationFiles, "", made)}
 	}
 	l.finish(a.cards(), l.allDaily(a.Names.Daily, s, last...)...)
+}
+
+// softwareKeys is the list of a key for software: the folder, the two root cards and the two main keys. The signing key below them is not built,
+// and neither is publishing the keyring file.
+func (l *list) softwareKeys() {
+	// the signing card of the answers has no step here, so no step speaks of it
+	l.a.Names.Signing = nil
+	a := l.a
+	var rehearsed string
+	if !a.Test {
+		rehearsed = l.you(KindRehearse, "")
+	}
+	ready := l.you(KindWriteWanted, "", l.you(KindPrepareCards, "", l.you(KindStartBundle, l.newCommand(), rehearsed)))
+	var cards []string
+	for _, c := range a.Names.Root {
+		cards = append(cards, l.adoptRootCard(c, ready))
+	}
+	made := l.add(Step{
+		Kind: KindMakeMainKeys, At: AtCard, Change: files.ChangeMakeMainKey, After: cards,
+		Cards: l.only(a.Names.Root...), NoOthers: true, Command: "ritueel apply --revocation-dir REV",
+	})
+	check := l.you(KindCheckResult, "ritueel check history", l.you(KindKeepRevocationFiles, "", made))
+	if !a.Test {
+		l.you(KindStoreCards, "", check)
+	}
 }
 
 // adoptOldKey adds the steps that bring the key that exists into a new folder, and returns the ID of the last one.

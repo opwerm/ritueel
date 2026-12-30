@@ -33,7 +33,7 @@ var proposedTemplates = []string{"two-cards", "cloud", "file"}
 var newSpec = spec{
 	name:      "new",
 	usage:     "make a bundle folder with starter wanted files, with no key and no card; or make a recovery pair in software",
-	argsUsage: "[--template personal [--no-earlier-key] | --certificate-only] [--test-root] DIR | recovery-pair --out DIR",
+	argsUsage: "[--template personal [--no-earlier-key] | --template software | --certificate-only] [--test-root] DIR | recovery-pair --out DIR",
 	flags:     newFlags,
 	run:       runNew,
 	secrets:   opensSecrets, // for a recovery pair only; a bundle is made with no secret
@@ -41,7 +41,7 @@ var newSpec = spec{
 
 func newFlags() []ucli.Flag {
 	return []ucli.Flag{
-		&ucli.StringFlag{Name: flagTemplate, Usage: "make the starter files of a `NAME`: personal is a bundle of a person, who adopts their own OpenPGP key; without it the starter is a company bundle"},
+		&ucli.StringFlag{Name: flagTemplate, Usage: "make the starter files of a `NAME`: personal is a bundle of a person, who adopts their own OpenPGP key; software is the bundle of a GPG key that signs the releases of a project or a company; without it the starter is a company bundle"},
 		&ucli.BoolFlag{Name: flagTestRoot, Usage: "mark the roots of the new bundle as test roots (TEST ONLY) and let the policy allow the software store; with --template personal it makes a bundle for a test key, set at birth"},
 		&ucli.BoolFlag{Name: flagNoEarlierKey, Usage: "with --template personal, for a person who has no OpenPGP key yet: the starter asks for two new main keys on two root cards"},
 		&ucli.BoolFlag{Name: flagCertificateOnly, Usage: "for a company whose root is a certificate root, with no GPG release key: the starter has no release address and no OpenPGP root"},
@@ -86,10 +86,12 @@ func runNew(ctx context.Context, c *Call) (*Result, error) {
 		switch name := c.FlagString(flagTemplate); {
 		case name == bundle.TemplatePersonal:
 			opt.Template, opt.Now = name, c.Env.Now()
+		case name == bundle.TemplateSoftware:
+			opt.Template = name
 		case slices.Contains(proposedTemplates, name):
-			return nil, UsageError{Msg: "the template " + name + " is proposed and not built; the template built is " + bundle.TemplatePersonal}
+			return nil, UsageError{Msg: "the template " + name + " is proposed and not built; the templates built are " + bundle.TemplatePersonal + " and " + bundle.TemplateSoftware}
 		default:
-			return nil, UsageError{Msg: "the template is " + bundle.TemplatePersonal + "; no other template is built"}
+			return nil, UsageError{Msg: "the template is " + bundle.TemplatePersonal + " or " + bundle.TemplateSoftware + "; no other template is built"}
 		}
 	}
 	dir := c.Args[0]
@@ -107,6 +109,8 @@ func runNew(ctx context.Context, c *Call) (*Result, error) {
 		fmt.Fprintf(&b, "%s  %s\n", f.SHA256, jsonset.EscapeExact(f.Path))
 	}
 	switch {
+	case opt.Template == bundle.TemplateSoftware:
+		b.WriteString("no key was made and no card was touched; before apply, edit name and release_address in ritueel.yaml, write that address in want/roots/openpgp.yaml, and write a card file for each of your two root cards, as the comments there say\n")
 	case opt.NoEarlierKey:
 		b.WriteString("no key was made and no card was touched; before apply, edit person in ritueel.yaml, write your address in want/roots/openpgp.yaml, and write a card file for each of your two root cards, as the comments there say\n")
 	case opt.Template == bundle.TemplatePersonal:
@@ -117,6 +121,8 @@ func runNew(ctx context.Context, c *Call) (*Result, error) {
 		b.WriteString("no key was made and no card was touched; edit name and release_address in ritueel.yaml before the first apply\n")
 	}
 	switch {
+	case opt.TestRoot && opt.Template == bundle.TemplateSoftware:
+		b.WriteString("this is a test bundle: its keys are marked TEST ONLY, and they go on rehearsal cards only\n")
 	case opt.TestRoot && opt.NoEarlierKey:
 		b.WriteString("this is a test bundle: its keys are marked TEST ONLY, and they and their subkeys go on rehearsal cards only\n")
 	case opt.TestRoot && opt.Template == bundle.TemplatePersonal:

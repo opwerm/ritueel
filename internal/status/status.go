@@ -24,6 +24,7 @@ import (
 	"slices"
 	"time"
 
+	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/drills"
 	"ritueel.id/ritueel/internal/fsx"
@@ -216,6 +217,8 @@ type Restore struct {
 type Result struct {
 	// NoEarlierKey is true for the bundle of a person who had no key before (record 0027). It changes words only.
 	NoEarlierKey bool
+	// Software is true for the bundle of a key for software ([wanted.SoftwareRoot]), which has no key of a person. It changes words only.
+	Software bool
 	// Company is what the bundle says of a company's root, and nil for every other bundle. Key and what is of a
 	// personal key are then empty.
 	Company *Company
@@ -311,6 +314,10 @@ func Run(ctx context.Context, fsys fsx.FS, now time.Time) (*Result, error) {
 	res, err := Judge(in, now)
 	if err != nil {
 		return nil, err
+	}
+	res.Software = wanted.IsSoftware(fsys) || ceremony.SoftwareKey(in.State)
+	if res.Software {
+		res.Due = nil // nothing is bound under a key for software: the signing key below it is not built
 	}
 	res.nameLost(fsys)
 	if err := res.judgeRenewal(ctx, fsys, in.State, now.UTC()); err != nil {

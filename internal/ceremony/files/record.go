@@ -158,6 +158,9 @@ type Record struct {
 	// NoEarlierKey is true only in the record of the birth of the first two main keys of a person who had no key before (record 0027).
 	// It is a member of version 2.
 	NoEarlierKey bool `json:"no_earlier_key,omitempty"`
+	// ForSoftware is true only in the record of the birth of the two main keys of a key for software, beside NoEarlierKey.
+	// It is a member of version 2.
+	ForSoftware bool `json:"for_software,omitempty"`
 	// Revokes is only in the record of the command revoke.
 	Revokes *RevokedKey `json:"revokes,omitempty"`
 	// CertificateOnly is only in the record of the birth of a certificate root, which has no GPG release key, and of a

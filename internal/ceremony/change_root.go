@@ -193,7 +193,7 @@ func mainKeysOnDisk(fsys fsx.FS, labels []string) ([]personalset.MainKey, error)
 		if err != nil {
 			return nil, fmt.Errorf("the root file of the key %s is refused by its reader: %w", jsonset.EscapeExact(label), err)
 		}
-		k := personalset.MainKey{Label: r.Label, Fingerprint: r.OpenPGPFingerprint, Adopted: r.Adopted, First: r.NoEarlierKey, VouchedBy: r.VouchedBy}
+		k := personalset.MainKey{Label: r.Label, Fingerprint: r.OpenPGPFingerprint, Adopted: r.Adopted, First: r.NoEarlierKey, ForSoftware: r.ForSoftware, VouchedBy: r.VouchedBy}
 		if r.Vouches != nil {
 			k.VouchSHA256 = r.Vouches.OpenPGPSHA256
 		}

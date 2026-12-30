@@ -262,6 +262,9 @@ func Find(ctx context.Context, in FindInput) (*Found, error) {
 			return nil, err
 		}
 	} else {
+		if wanted.SoftwareRoot(settings, rf.roots) != nil {
+			return findSoftware(in, settings, rf, pf, insp)
+		}
 		if len(settings.RootKeys()) > 0 {
 			if err := refuseWhileOpenBundle(in.FS, st); err != nil {
 				return nil, err
@@ -367,7 +370,7 @@ func readWantedClock(ctx context.Context, fsys fsx.FS, clock func(rootFiles) fun
 		dayErr = refused(dayErr)
 	}
 	pf := personalFiles{delegations: delegations, userIDs: userIDs, dayErr: dayErr}
-	if settings.Personal || planCardSetups || len(settings.RootKeys()) > 0 {
+	if settings.Personal || planCardSetups || len(settings.RootKeys()) > 0 || wanted.SoftwareRoot(settings, rf.roots) != nil {
 		pf.cards = cardFiles
 	}
 	return settings, rf, pf, nil
@@ -380,6 +383,9 @@ func readWantedClock(ctx context.Context, fsys fsx.FS, clock func(rootFiles) fun
 // A fault that is the day of the key alone is dayErr and no error: whether it counts depends on the history, which is read later.
 func checkAcross(fsys fsx.FS, s *wanted.Settings, rf rootFiles, delegations []*wanted.Delegation, cardFiles []*wanted.Card, now func() time.Time) (ids *wanted.UserIDs, dayErr, err error) {
 	if !s.Personal {
+		if wanted.SoftwareRoot(s, rf.roots) != nil {
+			return nil, nil, wanted.CheckSoftware(s, rf.roots, cardFiles)
+		}
 		return nil, nil, wanted.CheckCompanyRoots(rf.roots)
 	}
 	if rf.unread() {

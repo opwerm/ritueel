@@ -317,6 +317,22 @@ keys:
 
 The names are examples. ritueel writes nothing to the old card.
 
+## A key for software
+
+A project or a company that signs releases has a GPG key whose two main keys live on two root cards: the published key and its standby. `ritueel new --template software DIR` writes its starter files, and `apply` makes the keys. It starts with no earlier key.
+
+The files that ritueel writes say that the key is for software, with `for_software: true`: `main_key_birth` of the plan, the ceremony record and the `root.json` of both keys. Only `true` exists, and it stands only with no earlier key. ritueel reads it from there and from nothing else: a person whose name looks like that of a release key stays a person. `check history` refuses a bundle whose record and `root.json` disagree. With it, each key has exactly the one user ID below.
+
+The wanted files have no member of their own for it:
+
+- `ritueel.yaml` is not of the kind `personal`. It has `name` and `release_address`, no `root_keys` and not `certificate_only`.
+- There is one root file, `want/roots/openpgp.yaml`, of the kind `openpgp`, with one key of the role `published` and `replaces: none`, and one of the role `standby`. Each names a root card. The `user_ids` of each are exactly the release address.
+- The user ID of each key is `NAME Release Root LABEL <ADDRESS>`, with ` (TEST ONLY)` before the address for a test key. It names no person.
+
+The trust set holds the public certificate of each key, binary and armoured, and [`keyring.gpg`](/reference/keyring-package/#the-keyring-file-of-a-key-for-software) with both. The plan and the ceremony record are version 2.
+
+Not built yet: the signing key below the published key, so this key signs no release; extending, replacing and revoking a main key; a new standby; publishing. A delegation or a request in such a bundle is refused.
+
 ## `ritueel.yaml`
 
 A person writes it; `new` makes the starter file. An unknown key is an error, as in the contract. It holds settings only. Each delegation has its own file ([above](/reference/bundle/#the-wanted-files)).
@@ -545,7 +561,7 @@ The first `apply` of an X.509 test root writes `version`, `label`, `store`, `tes
 
 | Member | Meaning |
 |---|---|
-| `version` | `1`, and `2` for a file with `certificate_only` or `no_earlier_key`, and for a company's root in AWS KMS. Versions 0.1.0 and 0.2.0 refuse version 2. |
+| `version` | `1`, and `2` for a file with `certificate_only`, `no_earlier_key` or `for_software`, and for a company's root in AWS KMS. Versions 0.1.0 and 0.2.0 refuse version 2. |
 | `label` | The label of the root key: one upper-case letter, `A` for the first key and `B` for the second key when the first `apply` makes two keys, then the next free letter for each key added, whatever its key store. It never names the key store, is unique inside its bundle and is never reused. What a label names across roots is open ([issue #137](https://github.com/truvity/ritueel/issues/137)). |
 | `store` | `software`, `piv` or `aws-kms`. |
 | `test` | True for a test root key, or a test key of a person. Set at birth and never changed; a real root never becomes a test root ([record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md), rule 26). |
@@ -560,6 +576,7 @@ The first `apply` of an X.509 test root writes `version`, `label`, `store`, `tes
 | `store_ref` | For a key in `piv` or `aws-kms`; absent for `software`. For `piv`: `{ "serial", "row" }`, the card's serial and the key's row in the [slot map](../decisions/0003-root-cards.md); the slots follow from the built-in map. For `aws-kms`: `{ "x509_arn", "openpgp_arn", "ssh_arn" }`, the ARNs of the primary keys, one for each kind of root the bundle uses ([the cloud root](/reference/kms-root/#what-ritueel-creates)). |
 | `vouched_by`, `vouches` | For a key added by a transition, from M4: the digests of the two vouch files as first made ([the transitions page](/reference/transitions/#in-rootjson)). |
 | `no_earlier_key` | True for the published key of a person who had no key before, in place of `vouched_by` and `vouches`: no key certified it. Absent otherwise ([with no earlier key](/reference/personal-openpgp/#with-no-earlier-key)). |
+| `for_software` | True for each main key of [a key for software](#a-key-for-software): the published key, beside `no_earlier_key`, and its standby, beside `vouched_by` and `vouches`. Absent otherwise. |
 
 A company's key on a root card has `store` `piv` and `store_ref`, with a row from 3 to 6 (2 to 6 in a certificate root, whose bundle may have prepared its own cards), and neither `vouched_by` nor `vouches`. It has `x509_spki_sha256`, `openpgp_fingerprint` and `removal_sha256`. Its `attestation/` folder holds `slot-XX.pem` for the slots of its X.509 and OpenPGP keys, `card.pem` and `result.json`. It holds the slot of the recovery key exactly when `recovery.pub.pem` is there. `recovery-pair.json` is there exactly when `recovery.pub.pem` is, and holds the same P-384 key and the ML-KEM-1024 key of the [paper](/reference/recovery-paper/). The ML-KEM half is not attested, and `result.json` says so. The birth of a company's root writes it.
 

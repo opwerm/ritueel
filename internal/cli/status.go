@@ -292,6 +292,9 @@ func statusText(r *status.Result) string {
 		fmt.Fprintf(&b, "card %s, serial %s, %s\n", jsonset.Escape(c.Card), jsonset.Escape(c.Serial), says)
 	}
 	writeLost(&b, r.Lost)
+	if r.Software {
+		b.WriteString(softwareNotBuilt + "\n")
+	}
 	if rc := r.Restore; rc != nil {
 		fmt.Fprintf(&b, "restore check: the newest report file that counts finished %s; a report file is a note in the bundle, and it does not show that a copy is good\n", rc.FinishedAt.UTC().Format(time.RFC3339))
 	}
@@ -308,6 +311,9 @@ func statusText(r *status.Result) string {
 		if r.Company != nil {
 			words = companyFindingWords(f, r.Company)
 		}
+		if words == "" && r.Software {
+			words = softwareKeyWords(f)
+		}
 		if words == "" && r.NoEarlierKey {
 			words = noEarlierKeyWords(f.Name)
 		}
@@ -320,7 +326,9 @@ func statusText(r *status.Result) string {
 		b.WriteString("information:\n")
 		for _, i := range r.Info {
 			words := ""
-			if r.NoEarlierKey {
+			if r.Software && i.Code == status.InfoNoAdoption {
+				words = softwareNoKeyWords
+			} else if r.NoEarlierKey {
 				words = noEarlierKeyWords(i.Code)
 			}
 			if words == "" {
@@ -330,6 +338,23 @@ func statusText(r *status.Result) string {
 		}
 	}
 	return b.String()
+}
+
+// softwareNoKeyWords are the words for a key for software before its birth.
+const softwareNoKeyWords = "this bundle of a key for software holds no main key yet: its two are made on the two root cards"
+
+// softwareNotBuilt says what a key for software does not have yet, on a line of its own after its keys.
+const softwareNotBuilt = "the signing key below the published key is not built yet, so this key signs no release; extending, replacing and revoking its main keys is not built either"
+
+// softwareKeyWords are the words of a finding of a key for software whose words would name a command that is not built for it, and "" for every other.
+func softwareKeyWords(f status.Finding) string {
+	switch f.Name {
+	case status.NameStandbyKeyEnded:
+		return "a standby key ended on " + f.ExpiresAt + daysWords(f)
+	case status.NameStandbyKeyEnds:
+		return "a standby key ends on " + f.ExpiresAt + daysWords(f)
+	}
+	return ""
 }
 
 // noEarlierKeyWords are the words of a finding or of an information line for a person who had no key before (record 0027), and "" for one whose words

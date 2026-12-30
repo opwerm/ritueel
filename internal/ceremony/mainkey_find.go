@@ -131,11 +131,16 @@ func otherRowsRefusal(c *wanted.Card, row int64) error {
 
 // addBornKey adds to the birth the key k on the card c, whose adoption is s, and the change and the card file that go with it.
 func addBornKey(found *Found, due *dueMainKeys, userIDs *wanted.UserIDs, k *wanted.Key, c *wanted.Card, s *personalstate.SealedRootCard) error {
-	if err := otherRowsRefusal(c, s.Row); err != nil {
-		return err
-	}
 	ids, err := mainKeyUserIDs(*found.Settings.Person, userIDs, k)
 	if err != nil {
+		return err
+	}
+	return appendBornKey(found, due, k, c, s, ids)
+}
+
+// appendBornKey is [addBornKey] with the texts of the user IDs that are already known.
+func appendBornKey(found *Found, due *dueMainKeys, k *wanted.Key, c *wanted.Card, s *personalstate.SealedRootCard, ids []string) error {
+	if err := otherRowsRefusal(c, s.Row); err != nil {
 		return err
 	}
 	due.plan.Keys = append(due.plan.Keys, files.MainKeyPlan{

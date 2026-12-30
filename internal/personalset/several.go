@@ -18,6 +18,10 @@ import (
 // root, and a folder of the vouch files: vouches/openpgp-<new>-by-<signer>.pgp, with the labels of the two keys
 // (docs/reference/transitions.md, "The OpenPGP certification"; record 0008, rules 19 to 22).
 
+// KeyringFile is the keyring file of a set whose keys are release primaries: the certificates of the keys as their primaries signed them, in the order
+// of the labels, in the one form that [openpgp.ReadKeyring] reads (docs/reference/keyring-package.md, "The first form of the keyring file").
+const KeyringFile = "keyring.gpg"
+
 // VouchesDir is the folder of the vouch files of a set with several keys.
 const VouchesDir = "vouches"
 
@@ -44,6 +48,9 @@ type MainKey struct {
 	// First is true for a born key whose root.json says that the person had no key before (record 0027): it is the first
 	// published key, no key certified it, and no key of the bundle is adopted.
 	First bool
+	// ForSoftware is true for a key whose root.json says for_software: its certificate has the one user ID of a release key, and the set has the
+	// keyring file.
+	ForSoftware bool
 	// VouchedBy is the label of the key that certified a born key, and VouchSHA256 the digest of that vouch file.
 	VouchedBy, VouchSHA256 string
 }
@@ -135,7 +142,11 @@ func JudgeSeveral(dir string, ents, vouches []fs.DirEntry, read func(name string
 	if err != nil {
 		return nil, err
 	}
+	hasKeyring := slices.ContainsFunc(ents, func(e fs.DirEntry) bool { return e.Name() == KeyringFile })
 	present := map[string]bool{}
+	if hasKeyring {
+		present[KeyringFile] = true
+	}
 	for _, fp := range names {
 		present[fp+CertificateExt], present[fp+ArmouredExt] = true, true
 	}
@@ -229,6 +240,9 @@ func JudgeSeveral(dir string, ents, vouches []fs.DirEntry, read func(name string
 	if err != nil {
 		return nil, err
 	}
+	if err := judgeKeyring(all, first, hasKeyring, file); err != nil {
+		return nil, err
+	}
 	if path.Base(dir) != SetName(sequence, listed[published.Fingerprint+CertificateExt]) {
 		return nil, refuse("", nil, "the name of the folder is not the trust number and the first eight characters of the digest of the certificate of the published key")
 	}
@@ -254,6 +268,44 @@ func JudgeSeveral(dir string, ents, vouches []fs.DirEntry, read func(name string
 		out.Certificates[k.Fingerprint] = k.cert
 	}
 	return out, nil
+}
+
+// judgeKeyring holds the keyring file to the certificates of the set. The set of a key for software, which its root.json files say with
+// for_software, has the file, and each of its certificates is that of a release key. No other set has one.
+func judgeKeyring(all []*setKey, first *setKey, has bool, file func(string, int) ([]byte, error)) error {
+	sorted := slices.Clone(all)
+	slices.SortFunc(sorted, func(a, b *setKey) int { return strings.Compare(a.Label, b.Label) })
+	var want []byte
+	var entries []openpgp.KeyringEntry
+	for _, k := range sorted {
+		want = append(want, k.own...)
+		entries = append(entries, openpgp.KeyringEntry{Label: k.Label, Fingerprint: k.Fingerprint})
+	}
+	release := first != nil && first.ForSoftware
+	if slices.ContainsFunc(all, func(k *setKey) bool { return k.ForSoftware != release }) {
+		return refuse("", nil, "the root files of the keys of the set say different things about whether the key is for software")
+	}
+	if release {
+		if _, err := openpgp.ReadKeyring(want, entries); err != nil {
+			return refuse("", err, "a certificate of a key for software is not that of a release key, with its one user ID")
+		}
+	}
+	switch {
+	case !release && has:
+		return refuse(KeyringFile, nil, "is in a set that has no keyring file")
+	case !release:
+		return nil
+	case !has:
+		return refuse(KeyringFile, nil, "is not in the set, and a set of release keys has it")
+	}
+	got, err := file(KeyringFile, openpgp.MaxKeyringBytes)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(got, want) {
+		return refuse(KeyringFile, nil, "does not hold the certificates of the keys of the set as their primaries signed them")
+	}
+	return nil
 }
 
 // PublishedOf is the fingerprint of the published key of a set with the certificates certs, by fingerprint, by the
@@ -501,7 +553,7 @@ func (k *setKey) embedded(byLabel map[string]*setKey, vouches map[string]Vouch) 
 
 // severalNames reads the names of a set with several keys: the fingerprints, in order, and the vouch files.
 func severalNames(ents, vouches []fs.DirEntry) (fingerprints, vouchNames []string, err error) {
-	if len(ents) > 2*maxMainKeys+1 || len(vouches) > maxVouchFiles {
+	if len(ents) > 2*maxMainKeys+2 || len(vouches) > maxVouchFiles {
 		return nil, nil, refuse("", nil, "the folder holds more files than a set does")
 	}
 	files := map[string]int{}
@@ -511,6 +563,7 @@ func severalNames(ents, vouches []fs.DirEntry) (fingerprints, vouchNames []strin
 		switch {
 		case n == VouchesDir && e.IsDir():
 			folder = true
+		case n == KeyringFile && e.Type().IsRegular():
 		case !PersonalNames([]fs.DirEntry{e}):
 			return nil, nil, refuse(n, nil, "is not a file of a set with several keys")
 		case !e.Type().IsRegular():

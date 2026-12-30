@@ -5,7 +5,7 @@ sidebar:
   order: 3
 ---
 
-*Not built yet. The keyring file and the package are decided in [record 0009](../decisions/0009-release-keys-and-the-keyring.md); the code is [issue #15](https://github.com/truvity/ritueel/issues/15), in M5. The first form of the keyring file, with the primaries only, is written into the trust set from M2; the package and the full file are M5. This page is the specification of the package and of the file it is built from: what is in them, how the package is built and checked, and which installers it is tested on. What it says was measured carries a date.*
+*Not built yet, but for [the keyring file of a key for software](#the-keyring-file-of-a-key-for-software). The keyring file and the package are decided in [record 0009](../decisions/0009-release-keys-and-the-keyring.md); the code is [issue #15](https://github.com/truvity/ritueel/issues/15), in M5. The first form of the keyring file, with the primaries only, is written into the trust set from M2; the package and the full file are M5. This page is the specification of the package and of the file it is built from: what is in them, how the package is built and checked, and which installers it is tested on. What it says was measured carries a date.*
 
 The keyring package carries the public certificates of every active primary to apt, rpm and `gpg` users, so that a signature by any subkey a primary bound verifies. ritueel makes the keyring file, which holds those certificates. The release pipeline builds the package from the file (`.deb`, `.rpm` and plain files) and publishes it. ritueel does not build, sign or publish the package: the user's repository signs it with its current subkey ([record 0009](../decisions/0009-release-keys-and-the-keyring.md), rules 21 to 23).
 
@@ -34,6 +34,10 @@ The package puts these files on the system. The same files are written beside th
 ritueel writes the keyring file into the trust set, as `keyring.gpg` (binary). The keyring holds the public certificates of the root keys and, from M5, their subkeys ([record 0006](../decisions/0006-bundle-history-and-trust-files.md), rule 12). The pipeline's builder makes from it the two packages, `<name>-keyring_<version>_all.deb` and `<name>-keyring-<version>-1.noarch.rpm`, and the plain files beside them. A `.deb` holds only the first two files, and a `.rpm` the first three. The key files of a package do not replace a user's own keyring: apt reads `Signed-By`, and rpm imports only when told to.
 
 Beside the packages, not in them: the revocation signature of every primary or subkey that was revoked hard and dropped from this version, armoured, one file for each, named by the fingerprint it revokes. The signature stays with the holder, outside the bundle ([record 0006](../decisions/0006-bundle-history-and-trust-files.md), rule 1). The holder gives a primary's stored revocation signature to `revoke`, which checks its digest against the entry of `revocations` for that reason in the `root.json` of that root key ([the bundle](/reference/bundle/#rootjson)) before it uses it; a subkey's revocation is made at the ceremony.
+
+## The keyring file of a key for software
+
+This is built. A [key for software](/reference/bundle/#a-key-for-software) has no root list. Its `root.json` files say `for_software`, and its trust set holds `keyring.gpg`, binary, with the certificates of the published key and of the standby in the order of their labels. Each certificate is one public key packet, one user ID packet and the self-signature. It holds no subkey, because the signing key is not built yet. No package is built from it. `gpg`, `gpgv` and `sqv` read such a file; it was not tried with `apt` or `rpm`, so the two checks of [record 0009](../decisions/0009-release-keys-and-the-keyring.md), rule 29, are still open.
 
 ## The first form of the keyring file
 
