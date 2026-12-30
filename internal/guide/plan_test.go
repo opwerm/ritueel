@@ -183,8 +183,16 @@ func TestSignAnIntermediate(t *testing.T) {
 		if r.Note != "" {
 			sentence(t, "note", r.Note)
 		}
+		var asked []guide.QuestionID
 		for _, q := range r.Asks {
 			words(t, "question", q.Text)
+			asked = append(asked, q.ID)
+			if q.ID == guide.AskAllowedRanges && (q.Type != guide.TypeRangeList || q.Text != "IP addresses it may sign for (a range)") {
+				t.Errorf("%s: the question of the ranges is %+v", r.ID, q)
+			}
+		}
+		if limits := []guide.QuestionID{guide.AskAllowedNames, guide.AskAllowedRanges, guide.AskUse}; r.Limits && !slices.Equal(asked, limits) {
+			t.Errorf("%s asks %q, want %q", r.ID, asked, limits)
 		}
 	}
 	root, _ := guide.GoalOf(guide.GoalMakeRoot)

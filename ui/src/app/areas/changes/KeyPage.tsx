@@ -2,6 +2,7 @@
 import type { ReactNode } from 'react';
 import { useView } from '../../engine/context';
 import type { ChangesView, KeyFacts } from '../../engine/changes';
+import { signsFor } from '../../engine/sign';
 import type { Place, View, Way } from '../../engine/types';
 import { to } from '../../lib/route';
 import { waits } from '../../lib/waits';
@@ -326,7 +327,7 @@ function service(key: KeyFacts): Said {
     facts: [
       ['What it is', 'The key of a service, with a certificate from your root. The service made it and keeps it. Your root signed for it'],
       ['Lives', plain ? `in ${program}. ritueel cannot check where this key lives: its request was a plain one, without a proof` : `${lives}${shared ? ', in the account of your root' : ''}. ${program} holds it`],
-      ...(plain ? [['May sign for', `${list(plain.names)}, for ${USE_WORDS[plain.which]}. You set these limits`] satisfies [string, string]] : []),
+      ...(plain ? [['May sign for', `${list(signsFor(plain))}, for ${USE_WORDS[plain.which]}. You set these limits`] satisfies [string, string]] : []),
       ['Certificate valid until', key.until],
       ['Next', soon ? 'Renew its certificate now' : 'Nothing. Its certificate is renewed every year, together with your root'],
     ],

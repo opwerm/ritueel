@@ -16,6 +16,18 @@
       "expect": "signed"
     },
     {
+      "id": "no-attributes-ipv4-range",
+      "request": "no-attributes.csr.pem",
+      "limits": { "dns": ["example.org"], "uri": [], "ip": ["192.0.2.0/24"], "servers": true, "clients": false },
+      "expect": "signed"
+    },
+    {
+      "id": "no-attributes-ipv6-range",
+      "request": "no-attributes.csr.pem",
+      "limits": { "dns": ["example.org"], "uri": [], "ip": ["2001:db8::/32"], "servers": true, "clients": false },
+      "expect": "signed"
+    },
+    {
       "id": "no-attributes-last-day",
       "request": "no-attributes.csr.pem",
       "first_signed": "2023-11-15T12:00:00Z",

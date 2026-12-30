@@ -2,9 +2,11 @@ package files
 
 import (
 	"fmt"
+	"net/netip"
 	"slices"
 	"strings"
 
+	"ritueel.id/ritueel/internal/pki"
 	"ritueel.id/ritueel/internal/wanted"
 )
 
@@ -147,6 +149,9 @@ func (c checker) intermediatePlan(data []byte, p *Plan) error {
 	if err := c.plainPlan(at, in); err != nil {
 		return err
 	}
+	if err := c.ipRanges(at("permitted_ip_ranges"), in.PermittedIPRanges, in.Plain); err != nil {
+		return err
+	}
 	switch {
 	case !IsDigest(in.Key):
 		return bad(at("key"), "is not 64 lower-case hexadecimal digits")
@@ -196,6 +201,25 @@ func (c checker) plainPlan(at func(string) string, in *IntermediatePlan) error {
 		}
 	}
 	return c.oneOf(at("certificates_for"), in.CertificatesFor, wanted.ForServers, wanted.ForClients, wanted.ForBoth)
+}
+
+// ipRanges holds ranges of addresses to their one written form. Those of a plain request are the person's, and are held to
+// the whole rule of [pki.CheckIPRanges]. Those of a request with a proof are the request's own, in its order.
+func (c checker) ipRanges(member string, texts []string, persons bool) error {
+	list := make([]netip.Prefix, len(texts))
+	for i, s := range texts {
+		p, ok := pki.ParseIPRange(s)
+		if !ok {
+			return formatError(c.what, member, "holds a text that is not an IPv4 or IPv6 range in its one written form")
+		}
+		list[i] = p
+	}
+	if persons {
+		if _, err := pki.CheckIPRanges(list); err != nil {
+			return formatError(c.what, member, "%s", err.Error())
+		}
+	}
+	return nil
 }
 
 const (
@@ -285,5 +309,5 @@ func (c checker) limitsFit(at string, r RecordRequest) error {
 	if d.PlainRequest != (d.CertificatesFor != "") {
 		return formatError(c.what, at+".policy.delegation", "holds plain_request or certificates_for alone: the two stand together")
 	}
-	return nil
+	return c.ipRanges(at+".policy.delegation.permitted_ip_ranges", d.PermittedIPRanges, d.PlainRequest)
 }

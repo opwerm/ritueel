@@ -5,7 +5,8 @@
 // opened and no key is made: "Choose the request file" shows made-up files (choose.ts), and dropped files count by their
 // names only.
 import type { ChangesPreview, ChangesWant } from '../../engine/changes';
-import { limitsProblem, type HowStep, type Program, type ProgramId, type Refused, type SignNow, type SignRequest, type Use } from '../../engine/sign';
+import { rangesOf } from '../../engine/ranges';
+import { limitsProblem, signsFor, type HowStep, type Limits, type Program, type ProgramId, type Refused, type SignNow, type SignRequest } from '../../engine/sign';
 import type { Now, Place, StepKind } from '../../engine/types';
 import { catalogue, planOf } from '../../lists/catalogue';
 import { list, USE_WORDS } from '../../lib/words';
@@ -30,7 +31,7 @@ export interface SignWorld {
   request?: MadeRequest;
   refused?: Refused;
   opened: number;
-  limits?: { names: string[]; which: Use };
+  limits?: Limits;
   differs?: boolean;
   /** The step whose instructions the person saved as a file. */
   stepsSaved?: StepKind;
@@ -203,8 +204,8 @@ function covers({ request, limits }: SignWorld): string[] {
   const { service = 'the service', names, lives } = request ?? {};
   if (lives) return [`The certificate allows ${service} to sign for names that end in ${names ?? ''}.`, 'No further intermediate below it. Valid for 13 months. No IP addresses.'];
   return [
-    `The certificate allows ${service} to sign for ${list(limits?.names ?? [])}, for ${USE_WORDS[limits?.which ?? 'both']}.`,
-    'No further intermediate below it. Valid for 13 months. No IP addresses.',
+    `The certificate allows ${service} to sign for ${list(limits ? signsFor(limits) : [])}, for ${USE_WORDS[limits?.which ?? 'both']}.`,
+    `No further intermediate below it. Valid for 13 months. ${limits?.ranges?.length ? 'No other IP address.' : 'No IP addresses.'}`,
     'ritueel cannot check where this key lives. A plain request carries no proof.',
   ];
 }
@@ -459,10 +460,11 @@ export const acts: TryPart['acts'] = {
     rebuild(m, state);
     m.next();
   },
-  'sign-limits': (m, { names, use }) => {
+  'sign-limits': (m, { names, ranges, use }) => {
     const state = at(m, 'sign-limits');
-    if (!state?.request || limitsProblem(names, use, state.request.asks?.which)) return;
-    state.limits = { names, which: use };
+    const read = rangesOf(ranges.join(' '));
+    if (!state?.request || 'problem' in read || limitsProblem(names, use, state.request.asks?.which)) return;
+    state.limits = { names, ...(read.ranges.length && { ranges: read.ranges }), which: use };
     rebuild(m, state);
     m.next();
   },

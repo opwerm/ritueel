@@ -37,7 +37,8 @@ export type SignAct =
   | { do: 'sign-drop'; files: string[] }
   /** It is the right request. For a key in a locked file it also says that ritueel may sign for such keys. */
   | { do: 'sign-request-yes' }
-  | { do: 'sign-limits'; names: string[]; use: Use }
+  /** `ranges` are in the one form of engine/ranges, and empty for no IP address. */
+  | { do: 'sign-limits'; names: string[]; ranges: string[]; use: Use }
   | { do: 'sign-compared'; same: boolean }
   /** The end of a plan whose request is refused, or whose fingerprints differ. Nothing is signed. */
   | { do: 'sign-end' }
@@ -89,6 +90,17 @@ export interface SignRequest {
 /** Why ritueel signs nothing for a file. `several`: more than one request at once. */
 export type Refused = 'key-type' | 'damaged' | 'no-proof' | 'several' | 'other-service' | 'other-program';
 
+/** The limits that the person set for a plain request. */
+export interface Limits {
+  names: string[];
+  /** The ranges of IP addresses, when the person listed some: without one it signs for no IP address. */
+  ranges?: string[];
+  which: Use;
+}
+
+/** What the limits say beside the use: the names, and the ranges of addresses when there are some. */
+export const signsFor = ({ names, ranges = [] }: Limits): string[] => [...names, ...ranges.map((range) => `the addresses ${range}`)];
+
 /** What the pages of this goal show, beside the shared state of a step. */
 export interface SignNow {
   programs?: Program[];
@@ -100,7 +112,7 @@ export interface SignNow {
   /** The steps in the other program, and the name of the file that holds them, when the person saved one. */
   steps?: { list: HowStep[]; saved?: string };
   request?: SignRequest;
-  limits?: { names: string[]; which: Use };
+  limits?: Limits;
   /** How many files were opened here: a new one is a new page. */
   opened?: number;
   refused?: { why: Refused };
