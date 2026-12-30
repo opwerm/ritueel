@@ -5,20 +5,19 @@
 import type { Place, Preview, Want } from '../../engine/types';
 import { goalOf, planOf, type ListPlan, type ListStep, type Names } from '../../lists/catalogue';
 import type { Machine, TryPart } from '../part';
-import { colourOf, freeNames, learn, LONG, OLD_KEY, RENEW_BY, SHORT, type MadeGoal, type MadeStep, type World } from '../world';
-import { mainTile, signStep, signTile, softMainSteps, thingAt, type SoftMain } from './soft';
+import { colourOf, freeNames, learn, OLD_KEY, RENEW_BY, type MadeGoal, type MadeStep, type World } from '../world';
+import { signStep, softMainSteps, thingAt, type SoftMain } from './soft';
 
 export const PASSPHRASE_SHORTEST = 12;
-const UNTIL = { main: LONG, days: SHORT };
 
 const PLACES = ['USB stick SAFE-1', 'USB stick SAFE-2', 'Folder Documents/keys', 'Network folder vault'];
 const OLD_FILES = ['old-key.asc', 'person-2019.asc'];
 const NUMBER = ['no', 'one', 'two', 'three'];
 
 /** The card that blinks for each touch. */
-const mainTouches = (a: string, b: string) => [a, a, a, a, b, b, b, b, a, a, a, b, b, b, a, a, a, b, b, b];
+export const mainTouches = (a: string, b: string) => [a, a, a, a, b, b, b, b, a, a, a, b, b, b, a, a, a, b, b, b];
 /** A main key that lives in no card signs without a touch. */
-const dayTouches = (day: string, root: string) => (root ? [day, day, day, root, root, day, root, root] : [day, day, day, day]);
+export const dayTouches = (day: string, root: string) => (root ? [day, day, day, root, root, day, root, root] : [day, day, day, day]);
 
 interface Made {
   roots: string[];
@@ -260,8 +259,10 @@ export function goal(world: World, want: Want): MadeGoal {
     open: true,
     now: { phase: 'form' },
     finish: (w) => {
-      w.gpg = { main: soft ? [soft.name] : roots, days, until: UNTIL, place: want.place, sign: want.cloudSign ? [{ name: sign, place: 'cloud' }] : [] };
+      w.gpg = { main: soft ? [soft.name] : roots, days, place: want.place, sign: want.cloudSign ? [{ name: sign, place: 'cloud' }] : [] };
       w.soft.push(...(soft ? [soft.name] : []), ...(want.cloudSign ? [sign] : []));
+      // The old key signed for the new ones and is still valid: the person chooses a day for its end.
+      if (want.old && want.place !== 'file') w.areas.changes.mine.brought = {};
     },
   };
 }
@@ -284,14 +285,15 @@ function upTo(machine: Machine, is: (made: MadeStep) => boolean): MadeGoal {
 }
 const isRun = (run: string) => (made: MadeStep) => made.step.kind === 'touch' && made.step.run === run;
 
-function haveKeys(world: World, placed: boolean): void {
+/** A person with a GPG key on two root cards and one day-to-day card. */
+export function haveKeys(world: World, placed: boolean): void {
   world.locked = true;
   world.person = OLD_KEY;
   world.calendar = placed;
   learn(world, 'root-a', 'root', { placed });
   learn(world, 'root-b', 'root', { placed });
   learn(world, 'day-a', 'day');
-  world.gpg = { main: ['root-a', 'root-b'], days: ['day-a'], until: UNTIL };
+  world.gpg = { main: ['root-a', 'root-b'], days: ['day-a'] };
 }
 
 export const first: TryPart = {
@@ -336,31 +338,9 @@ export const first: TryPart = {
     },
     'save-calendar': (m) => {
       m.world.calendar = true;
+      m.world.just = { ...m.world.just, calendar: true };
       m.changed();
     },
-  },
-  groups: (world) => {
-    const { gpg } = world;
-    if (!gpg) return [];
-    return [
-      {
-        way: 'gpg',
-        name: '',
-        state: 'Published.',
-        about: `Your main key is valid until ${gpg.until.main}, your day-to-day keys until ${gpg.until.days}. Renew them every year, in about 10 minutes.`,
-        tiles: [
-          mainTile(world, gpg.main, gpg.place ?? 'cards', gpg.until.main),
-          ...gpg.days.map((name) => ({
-            id: name,
-            title: name,
-            named: true,
-            text: `Day-to-day card. It signs, logs in and opens mail. Valid until ${gpg.until.days}.`,
-            things: [thingAt(name, 'cards', 'day')],
-          })),
-          ...(gpg.sign ?? []).map((key) => signTile(key, 'gpg', gpg.until.days)),
-        ],
-      },
-    ];
   },
   left: ({ gpg, cards, calendar }) => {
     if (!gpg) return [];

@@ -221,6 +221,25 @@ describe('a step that ritueel does by itself', () => {
     expect(me.title()).toBe('Save the files that can end a key');
   });
 
+  it('that locks the old key asks for its passphrase again after a stop, and not before', () => {
+    me = person();
+    start({ ...WANT, place: 'file' });
+    goToPlace(me, 'Lock your main key', wait);
+    expect(me.goal().now.phase).toBe('work');
+    void me.engine.act({ do: 'stop' });
+    me.answer(me.asks('open'), { passphrase: TYPED.passphrase });
+    expect(me.title()).toBe('Lock your main key');
+    // Nothing is made while the old key is closed.
+    wait(60_000);
+    const ask = me.asks('begin');
+    expect(ask).toMatchObject({ pins: [], oldKey: true });
+    expect(me.answer(ask, { 'old-passphrase': '' })).toEqual([{ field: 'old-passphrase', why: 'empty' }]);
+    expect(me.answer(ask, { 'old-passphrase': TYPED.old })).toEqual([]);
+    expect(me.goal().now.phase).toBe('work');
+    wait(3900);
+    expect(me.title()).toBe('Save your main key in two places');
+  });
+
   it('is passed by no act', () => {
     for (const what of ['next', 'account-yes', 'use-read', 'account-other', 'again'] as const) void me.engine.act({ do: what });
     void me.engine.act({ do: 'project', ...PROJECT });
@@ -244,19 +263,21 @@ describe('your keys', () => {
     me.controls.jump('cloud-made');
     expect(tiles()).toEqual([
       ['gpg', 'Main key', 'cloud-a'],
+      // The key from before ritueel is valid until the person ends it.
+      ['gpg', 'Old GPG key', 'old key'],
       ['gpg', 'day-a', 'day-a'],
       ['gpg', 'sign-a', 'sign-a'],
     ]);
     expect(me.engine.view().cards.filter((c) => c.name).map((c) => c.name)).toEqual(['day-a']);
-    expect(me.engine.view().left).toEqual([]);
+    expect(me.engine.view().left.map((l) => l.kind)).toEqual(['old-key-day']);
   });
 
   it('a software key alone belongs to the project', () => {
     me.controls.jump('software-made');
     expect(me.engine.view().owners.map((o) => o.name)).toEqual([PROJECT.name]);
     expect(me.engine.view().cards.filter((c) => c.role === 'root').map((c) => c.holds)).toEqual([
-      ['The published main key of “Example Tool”.'],
-      ['The standby main key of “Example Tool”.'],
+      ['Your published main key of “Example Tool”.'],
+      ['Your standby main key of “Example Tool”.'],
     ]);
   });
 
@@ -264,7 +285,7 @@ describe('your keys', () => {
     me.controls.jump('both-made');
     const view = me.engine.view();
     expect(view.owners.map((o) => o.name)).toEqual(['Person Example']);
-    expect(view.cards.find((c) => c.name === 'root-a')?.holds).toEqual(['Your published main key.', 'The published main key of “Example Tool”.']);
+    expect(view.cards.find((c) => c.name === 'root-a')?.holds).toEqual(['Your published main key.', 'Your published main key of “Example Tool”.']);
     expect(view.cards.find((c) => c.name === 'sign-a')?.holds).toEqual(['A signing key for the releases of “Example Tool”.']);
     const next = await me.engine.preview({ ...WANT, cloudSign: true });
     expect(next.have.map((h) => h.thing.name)).toEqual(['root-c', 'root-d', 'day-b', 'sign-b']);

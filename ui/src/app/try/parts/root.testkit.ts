@@ -12,8 +12,8 @@ export function doRootStep(me: Person, wait: (milliseconds: number) => void): bo
     case 'root-name':
       void me.engine.act({ do: 'root-name', name: ROOT_NAME });
       return true;
-    case 'root-account':
-      void me.engine.act({ do: 'root-account', answer: 'yes' });
+    case 'cloud-account':
+      void me.engine.act({ do: 'account-yes' });
       return true;
     case 'root-make':
       wait(2000);

@@ -1,5 +1,6 @@
 // What one area brings to the made-up engine. Each area has one file in parts/, and parts/index.ts joins them.
-import type { Act, Ask, KeyGroup, Left, Now, PinWanted, Preview, Problem, StepKind, Want, Way } from '../engine/types';
+import type { ChangesPreview, ChangesWant } from '../engine/changes';
+import type { Act, Ask, Left,Now, PinWanted, Preview, Problem, StepKind, View, Want, Way } from '../engine/types';
 import type { MadeGoal, MadeStep, World } from './world';
 
 /** What a part can do with the engine. */
@@ -16,11 +17,17 @@ export interface Machine {
    * page asks for the passphrase first: a Question with { kind: 'open', then: the act }.
    */
   isOpen(): boolean;
+  /** Whether the old GPG key was opened since the start of the goal, or since it goes on again after a stop. */
+  oldKeyIsOpen(): boolean;
   /** The PIN question of a known card. */
   pinOf(card: string): PinWanted[];
   /** Tries typed PINs on their cards. A wrong form spends no try, and an empty list means that all are right. */
   tryPins(pins: PinWanted[], fields: Record<string, string>): Problem[];
   start(goal: MadeGoal): void;
+  /** Forgets which PINs were typed: every goal asks for them again. */
+  forgetPins(): void;
+  /** Begins the touches of the step of now, after an area took the answer to its own question. */
+  begin(): void;
   /** The next step, or the end of the goal. */
   next(): void;
   /** The step is finished: shows that for a moment, and goes on by itself. */
@@ -40,11 +47,11 @@ export interface TryPart {
   answers?: { [K in Ask['kind']]?: (machine: Machine, ask: AskOf<K>, fields: Record<string, string>) => Problem[] };
   /** The first goal of a way: its result, its plan, and its steps. */
   makes?: { [W in Way]?: { preview: (world: World, want: Want) => Preview; goal: (world: World, want: Want) => MadeGoal } };
-  /** The keys of this area on "Your keys". */
-  groups?: (world: World) => KeyGroup[];
-  /** What a card holds of this area, one line for each key, on "Your cards". */
-  holds?: (world: World, card: string) => string[];
   left?: (world: World) => Left[];
+  /** The last word on a View. The part "changes" draws every key and what each card holds, from its keysOf. */
+  look?: (world: World, view: View) => View;
+  /** The plan of a change to keys that exist. */
+  change?: (world: World, want: ChangesWant) => ChangesPreview;
   /** Places to jump to, in the controls of the strip. */
   jumps?: { id: string; title: string; set: (machine: Machine) => void }[];
 }

@@ -5,9 +5,10 @@ import { signPlaceOf, twoAccounts } from '../../engine/places';
 import type { Place, Preview, Want } from '../../engine/types';
 import { goalOf, planOf, type ListPlan, type Names } from '../../lists/catalogue';
 import type { Machine, TryPart } from '../part';
-import { freeNames, learn, LONG, OLD_KEY, RENEW_BY, SHORT, type MadeGoal, type MadeStep, type SignKey, type World } from '../world';
+import { freeNames, learn, OLD_KEY, type MadeGoal, type MadeStep, type SignKey, type World } from '../world';
+import { pairOf } from './changesKeys';
 import { awayRow, FILE_RISK, goal as gpgGoal, mainRow, PUT_STICKS_AWAY, stepsOf, withYes } from './first';
-import { mainAccount, mainTile, signAccount, signStep, signTile, thingAt, useOf, type SoftMain } from './soft';
+import { mainAccount, signAccount, signStep, thingAt, useOf, type SoftMain } from './soft';
 
 interface Project {
   name: string;
@@ -19,7 +20,7 @@ interface PlacesWorld {
   /** The person chose the second account for the main key. */
   otherAccount: boolean;
   /** The GPG key for software. `main` is the published card and the standby, or the one name of a cloud key or a file. */
-  software?: Project & { place: Place; main: string[]; sign: SignKey[]; until: { main: string; sign: string } };
+  software?: Project & { place: Place; main: string[]; sign: SignKey[] };
 }
 export const freshPlaces = (): PlacesWorld => ({ otherAccount: false });
 
@@ -38,9 +39,9 @@ interface Made {
 }
 
 function namesOf(world: World, want: Want): Made {
-  const there = world.cards.filter((c) => c.role === 'root').map((c) => c.name).sort().slice(0, 2);
-  const spare = want.place === 'cards' && !want.newCards && there.length === 2;
-  const roots = want.place !== 'cards' ? [] : spare ? there : freeNames(world, 'root', 2);
+  const there = want.place === 'cards' && !want.newCards ? pairOf(world) : undefined;
+  const spare = !!there;
+  const roots = want.place !== 'cards' ? [] : (there ?? freeNames(world, 'root', 2));
   const soft = want.place === 'cards' ? undefined : { place: want.place, name: freeNames(world, want.place, 1)[0] ?? '' };
   const key = { name: freeNames(world, 'sign', 1)[0] ?? '', place: signPlaceOf(want) };
   const own = want.place !== 'cloud' || twoAccounts(want);
@@ -148,7 +149,7 @@ function goal(world: World, want: Want): MadeGoal {
     now: { phase: 'form' },
     finish: (w) => {
       const main = soft ? [soft.name] : roots;
-      w.areas.places.software = { ...(w.areas.places.project ?? EXAMPLE), place: want.place, main, sign: [key], until: { main: LONG, sign: SHORT } };
+      w.areas.places.software = { ...(w.areas.places.project ?? EXAMPLE), place: want.place, main, sign: [key] };
       w.soft.push(...(soft ? main : []), ...(key.place === 'cards' ? [] : [key.name]));
       // New keys have new dates.
       w.calendar = false;
@@ -207,8 +208,10 @@ export const places: TryPart = {
       const { way = 'software', place = 'cards' } = world.goal ?? {};
       return { phase: 'form', account: signAccount(way, step.kind !== 'sign-account' || step.own, place === 'cloud', world.areas.places.otherAccount) };
     },
-    // Nobody has to do anything: the key is made or signs, and the goal goes on.
-    'make-key': (m) => {
+    // Nobody has to do anything: the key is made or signs, and the goal goes on. Only an old key that is locked in the file
+    // has to be opened again after a stop.
+    'make-key': (m, made) => {
+      if (made.oldKey && !m.oldKeyIsOpen()) return { phase: 'form', ask: { kind: 'begin', pins: [], oldKey: true } };
       m.later(2000, () => m.finishStep(1900));
       return { phase: 'work' };
     },
@@ -240,37 +243,6 @@ export const places: TryPart = {
     'use-read': (m) => {
       if (m.current()?.step.kind === 'use-key') m.next();
     },
-  },
-  groups: (world) => {
-    const { software } = world.areas.places;
-    if (!software) return [];
-    const { name, main, place, sign, until } = software;
-    return [
-      {
-        way: 'software',
-        name,
-        state: 'Published.',
-        about: `“${name}” is published. Its main key is valid until ${until.main}, its signing keys until ${until.sign}. Renew them every year, in about 10 minutes.`,
-        tiles: [mainTile(world, main, place, until.main), ...sign.map((key) => signTile(key, 'software', until.sign))],
-      },
-    ];
-  },
-  holds: ({ areas }, card) => {
-    const { software } = areas.places;
-    if (!software) return [];
-    const at = software.main.indexOf(card);
-    if (at >= 0) return [`The ${at ? 'standby' : 'published'} main key of “${software.name}”.`];
-    return software.sign.some((key) => key.place === 'cards' && key.name === card) ? [`A signing key for the releases of “${software.name}”.`] : [];
-  },
-  left: ({ areas, gpg, cards, calendar }) => {
-    const { software } = areas.places;
-    if (!software) return [];
-    // Cards that also hold the GPG key of the person, and one calendar for all dates, are in the lines of the first area.
-    const [one] = software.main;
-    return [
-      ...cards.filter((c) => software.main.includes(c.name) && !gpg?.main.includes(c.name) && !c.placed).map((c) => ({ kind: 'card-place', card: c.name, apartFrom: c.name === one ? undefined : one }) as const),
-      ...(calendar || gpg ? [] : [{ kind: 'calendar', day: RENEW_BY } as const]),
-    ];
   },
   jumps: [
     { id: 'cloud-account', title: 'GPG, main key in the cloud: check the account', set: upTo(GPG, isKind('cloud-account')) },

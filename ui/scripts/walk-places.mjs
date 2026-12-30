@@ -174,8 +174,14 @@ try {
   await see('Your main key has signed for sign-a.');
   await atPublish();
   await jump('cloud-made');
-  await see('Your keys are in order.');
+  await see('One thing is left.');
+  await has('Old GPG key', 'the key from before ritueel is valid until the person ends it');
   await shot('k-cloud-17-home');
+  await evalJs(`location.hash = '#/make/root'`);
+  await see('This is what you will have.');
+  await pick('place', 'cloud');
+  await has('cloud-b', 'a root beside a GPG key in the cloud has a name of its own');
+  await evalJs(`location.hash = '#/keys'`);
 
   /* ---- an own GPG key in a locked file ---- */
   await first(1);
@@ -191,6 +197,17 @@ try {
   await yes('Person Example');
   await see('ritueel locks your main key.');
   await shot('k-file-05-making');
+  await press('Stop for now');
+  await see('You are in part 2 of 5: Main key.');
+  await type('#passphrase', PHRASE);
+  await press('Continue');
+  await see('ritueel locks your main key.');
+  await has('ritueel does not keep the passphrase of your old key.', 'after a stop the old key is asked for again');
+  await shot('k-file-05b-old-key-again');
+  await press('Begin');
+  await has('Type the passphrase.', 'an empty old passphrase is refused');
+  await type('#old-passphrase', PHRASE);
+  await press('Begin');
   await see('Your main key is locked.');
   await shot('k-file-06-made');
   await see('Save your main key in two places.');
@@ -262,7 +279,7 @@ try {
   await shot('sw-cards-cloud-13-home');
   await press('Cards');
   await see('Your cards.');
-  await has('The published main key of “Example Tool”.', 'a card says which key it holds');
+  await has('Your published main key of “Example Tool”.', 'a card says which key it holds');
   await shot('sw-cards-cloud-13b-cards');
   await press('Keys');
 
@@ -342,7 +359,7 @@ try {
 
   /* ---- a software key on the cards of the GPG key ---- */
   await jump('both-made');
-  await see('Your keys are in order.');
+  await see('One thing is left.');
   await shot('sw-personal-01-home-both');
   await jump('made');
   await see('Your keys are in order.');

@@ -5,11 +5,9 @@ import { list } from '../../lib/words';
 import { Radios } from '../../ui/bits';
 import { PlaceChoice } from '../first/Choices';
 
-/** The two root cards of another key of the same owner. They can take the root keys too. */
-export function pairIn({ owners }: View): string[] | undefined {
-  const tiles = owners.flatMap((o) => o.groups.filter((g) => g.way !== 'root').flatMap((g) => g.tiles));
-  return tiles.map((tile) => tile.things.filter((t) => t.kind === 'card' && t.role === 'root').map((t) => t.name)).find((names) => names.length === 2);
-}
+/** The two root cards of another key of the person. They can take the root keys too. */
+export const pairIn = ({ changes }: View): string[] | undefined =>
+  changes?.keys.find((k) => k.kind === 'top' && k.way !== 'root' && k.place === 'cards' && k.names.length === 2 && k.id.startsWith('me/'))?.names;
 
 export function Choices({ want, change }: { want: Want; change: (want: Want) => void }) {
   const pair = pairIn(useView());

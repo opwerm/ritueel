@@ -10,17 +10,18 @@ export function Certificate({ step, now }: StepProps<'root-certificate'>) {
   const file = now.root?.certificate;
   if (!file) return null;
   const saved = now.phase === 'done';
+  const isNew = step.newOf === undefined ? '' : 'new ';
   return (
     <>
       <div>
         {saved ? (
           <>
-            <H1>Your root certificate is saved.</H1>
+            <H1>{`Your ${isNew}root certificate is saved.`}</H1>
             <DoneLine>ritueel cannot see which machines have it. That part is yours.</DoneLine>
           </>
         ) : (
           <>
-            <H1>Take your root certificate.</H1>
+            <H1>{`Take your ${isNew}root certificate.`}</H1>
             <Lead>
               {`It is a file${step.both ? ', with the certificates of both root keys' : ''}. A machine that has it trusts everything that your root signs. ritueel gives it to nobody: you install it yourself, on every machine that must trust your root.`}
             </Lead>

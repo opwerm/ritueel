@@ -27,6 +27,8 @@ function walk(): (string | undefined)[] {
   return titles;
 }
 const rootOf = (view: View) => view.owners.flatMap((o) => o.groups).find((g) => g.way === 'root');
+/** What the sheet of the root shows. */
+const factsOf = (view: View) => view.changes?.keys.find((k) => k.id === 'me/root-main');
 /** A person who has a GPG key on root-a and root-b, with ritueel open. */
 function withGpg(want: Partial<Want> = {}): void {
   me.controls.jump('made');
@@ -48,7 +50,11 @@ describe('a certificate root', () => {
       'Put the root cards away',
     ]);
     const view = me.engine.view();
-    expect(rootOf(view)).toMatchObject({ name: ROOT_NAME, tiles: [{ id: 'root', title: 'Root keys', things: [{ name: 'root-a' }, { name: 'root-b' }] }], root: { place: 'cards', out: [], savedIn: 'Folder Documents/keys' } });
+    expect(rootOf(view)).toMatchObject({ name: ROOT_NAME, tiles: [{ id: 'root-main', title: 'Root keys', things: [{ name: 'root-a' }, { name: 'root-b' }] }] });
+    expect(factsOf(view)).toMatchObject({ place: 'cards', names: ['root-a', 'root-b'], out: [], savedIn: 'Folder Documents/keys' });
+    // The root is the only thing the person has, so it gives the owner its name.
+    expect(view.owners.map((o) => o.name)).toEqual([ROOT_NAME]);
+    expect(view.just).toEqual({ made: 'root' });
     expect(view.left).toEqual([{ kind: 'calendar', day: '29 Nov 2027' }]);
     expect(view.cards.filter((c) => c.name).map((c) => [c.name, c.plugged, c.holds])).toEqual([
       ['root-a', false, ['A root key of your certificate root.']],
@@ -91,12 +97,26 @@ describe('a certificate root', () => {
     start({ place });
     expect(walk()).toEqual(titles);
     const view = me.engine.view();
-    expect(rootOf(view)).toMatchObject({ tiles: [{ title: 'Root key', things: [{ name: `${place}-a`, kind: place }] }], root: { place, keys: [{ name: `${place}-a` }] } });
+    expect(rootOf(view)).toMatchObject({ tiles: [{ title: 'Root key', things: [{ name: `${place}-a`, kind: place }] }] });
+    expect(factsOf(view)).toMatchObject({ place, names: [`${place}-a`] });
     expect(view.cards.filter((c) => c.name)).toEqual([]);
     expect(view.left.map((l) => l.kind)).toEqual(['calendar']);
     // The first area takes the click of the calendar line, also when there is no GPG key.
     void me.engine.act({ do: 'save-calendar' });
     expect(me.engine.view().left).toEqual([]);
+    expect(me.engine.view().just).toEqual({ made: 'root', calendar: true });
+  });
+
+  it('in the cloud beside a GPG key in the cloud has a name of its own', async () => {
+    me.controls.jump('cloud-made');
+    expect((await me.engine.preview({ ...ROOT_WANT, place: 'cloud' })).have[0]?.thing.name).toBe('cloud-b');
+    me.answer({ kind: 'open', then: { do: 'start', want: { ...ROOT_WANT, place: 'cloud' } } }, { passphrase: TYPED.passphrase });
+    walk();
+    const tops = me.engine.view().changes?.keys.filter((k) => k.kind === 'top');
+    expect(tops?.map((k) => [k.way, k.names])).toEqual([
+      ['gpg', ['cloud-a']],
+      ['root', ['cloud-b']],
+    ]);
   });
 
   it('a second one is not started', async () => {
@@ -164,12 +184,12 @@ describe('the steps of a root', () => {
   it('the account can be another one, and says that ritueel does not propose it', () => {
     start({ place: 'cloud' });
     goToRoot(me, 'Check your cloud account', wait);
-    expect(me.goal().now.root?.account).toMatchObject({ name: 'example-keys', proposed: true });
-    void me.engine.act({ do: 'root-account', answer: 'show-another' });
-    expect(me.goal().now.root?.account).toMatchObject({ name: 'example-services', proposed: false });
-    void me.engine.act({ do: 'root-account', answer: 'show-another' });
-    expect(me.goal().now.root?.account).toMatchObject({ proposed: true });
-    void me.engine.act({ do: 'root-account', answer: 'yes' });
+    expect(me.goal().now.account).toMatchObject({ name: 'example-keys', proposed: true });
+    void me.engine.act({ do: 'account-other' });
+    expect(me.goal().now.account).toMatchObject({ name: 'example-services', proposed: false });
+    void me.engine.act({ do: 'account-other' });
+    expect(me.goal().now.account).toMatchObject({ proposed: true });
+    void me.engine.act({ do: 'account-yes' });
     expect(me.title()).toBe('Say yes to this plan');
   });
 
@@ -202,7 +222,7 @@ describe('the steps of a root', () => {
     expect(me.goal().now.root?.certificate?.savedIn).toBe('USB stick SAFE-1');
     wait(2200);
     walk();
-    expect(rootOf(me.engine.view())?.root?.savedIn).toBe('USB stick SAFE-1');
+    expect(factsOf(me.engine.view())?.savedIn).toBe('USB stick SAFE-1');
   });
 
   it('a root card that is not put away stays in "Left to do"', () => {
@@ -211,14 +231,14 @@ describe('the steps of a root', () => {
     void me.engine.act({ do: 'root-away', there: ['root-a', 'day-a'] });
     const { left } = me.engine.view();
     expect(left).toEqual([{ kind: 'card-place', card: 'root-b', apartFrom: 'root-a' }, { kind: 'calendar', day: '29 Nov 2027' }]);
-    expect(rootOf(me.engine.view())?.root?.out).toEqual(['root-b']);
+    expect(factsOf(me.engine.view())?.out).toEqual(['root-b']);
     void me.engine.act({ do: 'card-placed', card: 'root-b' });
     expect(me.engine.view().left.map((l) => l.kind)).toEqual(['calendar']);
   });
 
   it('an act of another step changes nothing', () => {
     start();
-    const others: Act[] = [{ do: 'root-account', answer: 'yes' }, { do: 'root-certificate-save' }, { do: 'root-certificate-place' }, { do: 'root-away', there: ['root-a'] }, { do: 'next' }];
+    const others: Act[] = [{ do: 'account-yes' },{ do: 'root-certificate-save' }, { do: 'root-certificate-place' }, { do: 'root-away', there: ['root-a'] }, { do: 'next' }];
     for (const act of others) void me.engine.act(act);
     expect(me.title()).toBe('Name your root');
   });
@@ -256,14 +276,14 @@ describe('the lists and a root', () => {
   it('two cards that exist are what the program can do, and the words say that they exist', async () => {
     me.controls.jump('made');
     const same = await me.engine.preview(ROOT_WANT);
-    expect(same.notBuilt).toBeUndefined();
+    expect(same.notBuilt).toEqual(['This is built, and proven with test keys only.', 'Here you can click through it.']);
     expect(same.have[0]?.text).toContain('It already holds your published main key.');
     expect(same.plan.ready).toContain('root-a and the PIN of root-a, 6 to 8 characters');
     expect(same.plan.ready).toMatch(/\. Do not type the PIN that you use for websites\.$/);
     expect(same.ask).toMatchObject({ kind: 'open' });
     const fresh = await me.engine.preview({ ...ROOT_WANT, newCards: true });
     expect(fresh.have.map((h) => h.thing.name)).toEqual(['root-c', 'root-d', 'root certificate']);
-    expect(fresh.notBuilt).toBeDefined();
+    expect(fresh.notBuilt?.[0]).toBe('A certificate root on two new cards is not built yet.');
     expect(fresh.plan.ready).toContain('an empty card for root-c');
     expect(fresh.plan.minutes).toBeGreaterThan(same.plan.minutes);
   });

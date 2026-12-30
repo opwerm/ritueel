@@ -32,13 +32,12 @@ function Label({ x, y, name, room = 98 }: { x: number; y: number; name: string; 
 }
 
 export interface ArtProps {
-  thing: Pick<Thing, 'name' | 'kind' | 'role' | 'colour'>;
+  thing: Pick<Thing, 'name' | 'kind' | 'role' | 'colour' | 'lost'>;
   /** Drawn at the side of the computer: plugged in, or a little away from it. */
   port?: { plugged: boolean };
   /** The card blinks and waits for a touch. */
   waits?: boolean;
   done?: boolean;
-  lost?: boolean;
   /** ritueel works with this key now. */
   works?: boolean;
 }
@@ -46,16 +45,17 @@ export interface ArtProps {
 const cx = (...parts: (string | false | undefined)[]) => parts.filter(Boolean).join(' ');
 
 export function Art({ thing, ...how }: ArtProps) {
+  if (thing.kind === 'certificate') return <DocumentArt colour={thing.colour} done={how.done} />;
   if (thing.kind === 'old') return <OldArt thing={thing} done={how.done} />;
   if (thing.kind === 'cloud' || thing.kind === 'file') return <SoftArt thing={thing} done={how.done} works={how.works} />;
   if (thing.kind === 'document') return <DocumentArt colour={thing.colour} done={how.done} />;
   return <CardArt thing={thing} {...how} />;
 }
 
-function CardArt({ thing, port, waits, done, lost }: ArtProps) {
+function CardArt({ thing, port, waits, done }: ArtProps) {
   const known = thing.name !== '';
   return (
-    <Svg wide={!!port} look={cx(known ? `c-${thing.colour ?? 'slate'}` : 'c-blank', waits && 'is-wait', lost && 'is-lost')}>
+    <Svg wide={!!port} look={cx(known ? `c-${thing.colour ?? 'slate'}` : 'c-blank', waits && 'is-wait', thing.lost && 'is-lost')}>
       <g className={cx('key', port && !port.plugged && 'out')}>
         <rect className="plug" x="2" y="36" width="62" height="48" rx="3" />
         <rect className="plug-h" x="18" y="46" width="12" height="9" />

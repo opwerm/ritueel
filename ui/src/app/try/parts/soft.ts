@@ -1,10 +1,9 @@
 // Keys that live in no card, for every goal of the made-up engine: the steps that make a main key in the cloud or in a locked
-// file, the steps that make a signing key in each of the three places, and how such keys look on "Your keys". Everything here
-// is made up, also the accounts.
+// file, and the steps that make a signing key in each of the three places. Everything here is made up, also the accounts.
 import type { CloudAccount, KeyUse } from '../../engine/places';
-import type { KeyTile, Place, Thing, Way } from '../../engine/types';
+import type { Place, Thing, Way } from '../../engine/types';
 import type { ListStep } from '../../lists/catalogue';
-import { colourOf, type MadeStep, type SignKey, type World } from '../world';
+import { colourOf, type MadeStep, type SignKey } from '../world';
 
 /** A main key in the cloud or in a locked file. */
 export interface SoftMain {
@@ -36,7 +35,7 @@ export function softMainSteps(from: ListStep, main: SoftMain): MadeStep[] {
       return [files];
     // An old key that becomes the main key: the lists have two steps for it that only the command line shows.
     case 'adopt-old-key':
-      return main.place === 'file' ? [{ step: { kind: 'make-key', part: 1, title: 'Lock your main key', needs: 'nothing. ritueel does it', which: 'old', thing } }] : [];
+      return main.place === 'file' ? [{ step: { kind: 'make-key', part: 1, title: 'Lock your main key', needs: 'the passphrase of your old key', which: 'old', thing }, oldKey: true }] : [];
     case 'keep-key-folder':
       return main.place === 'file' ? [files] : [];
     default:
@@ -155,26 +154,3 @@ export function useOf(key: Thing, account: CloudAccount, owner: string): KeyUse 
   if (key.kind === 'cloud') return { at: `arn:aws:kms:eu-west-1:${account.number.replaceAll(' ', '')}:key/example-${key.name}`, publicKey };
   return key.kind === 'file' ? { at: `~/ritueel/${key.name}.key`, publicKey } : { publicKey };
 }
-
-/* ---- on "Your keys" ---- */
-
-/** Where a main key lives, and until when it is valid. `out` are root cards that are not in their places, in words. */
-export function mainTile(world: World, main: readonly string[], place: Place, until: string): KeyTile {
-  const tile = { id: 'main', title: 'Main key', named: false, things: main.map((name) => thingAt(name, place, 'root')) };
-  if (place !== 'cards') return { ...tile, text: `${place === 'cloud' ? 'In a cloud key service' : 'In a locked file on this computer'}. Valid until ${until}.` };
-  const [published = '', standby = ''] = main;
-  const out = world.cards.filter((c) => main.includes(c.name) && !c.placed).map((c) => c.name);
-  const away = out.length ? ` ${out.join(' and ')} ${out.length > 1 ? 'are not yet in their places.' : 'is not yet in its place.'}` : '';
-  const shared = world.areas.root.made?.names.includes(published) ? ' The same cards as for your certificate root.' : '';
-  return { ...tile, text: `On two root cards: ${published} is published, ${standby} is the standby. Valid until ${until}.${shared}${away}` };
-}
-
-const LIVES: Record<Place, string> = { cards: 'on a card', cloud: 'in a cloud key service', file: 'in a locked file' };
-
-export const signTile = ({ name, place }: SignKey, way: Way, until: string): KeyTile => ({
-  id: name,
-  title: name,
-  named: true,
-  text: `Signing key, ${LIVES[place]}. ${way === 'gpg' ? 'It signs only.' : place === 'cloud' ? 'It signs releases without a person.' : 'It signs releases.'} Valid until ${until}.`,
-  things: [thingAt(name, place, 'sign')],
-});

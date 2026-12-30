@@ -4,44 +4,32 @@
 // Which step comes when, which cards a step needs, what to have ready and what is not built come from the lists of the
 // program. The lists know a root only on two cards that exist already. That two new cards are made ready first, that the
 // person names the root, and what is put away at the end is added here. So are the touches and the minutes.
-import { rootNameProblem, type RootAccount } from '../../engine/root';
-import type { Now, Place, Preview, Thing, Want } from '../../engine/types';
+import { rootNameProblem } from '../../engine/root';
+import type { Place, Preview, Thing, Want } from '../../engine/types';
 import { goalOf, planOf, type ListPlan, type ListStep, type Names } from '../../lists/catalogue';
 import { list } from '../../lib/words';
 import type { Machine, TryPart } from '../part';
-import { colourOf, freeNames, learn, LONG, OLD_KEY, RENEW_BY, SHORT, type MadeGoal, type MadeStep, type World } from '../world';
+import { colourOf, freeNames, learn, LONG, OLD_KEY, type MadeGoal, type MadeStep, type World } from '../world';
+import { keysOf, pairOf } from './changesKeys';
+import { softMainSteps } from './soft';
 
 export interface RootWorld {
   /** The name that the person gave, also while the root is not made yet. */
   name: string;
   /** Where the root certificate file goes. */
   savedIn: string;
-  /** The person looked at another cloud account than the proposed one. */
-  otherAccount: boolean;
   /** The root that is made, and the names of the cards, the cloud key or the file that hold its keys. */
   made?: { place: Place; names: string[] };
 }
 const SAVE_IN = ['Folder Documents/keys', 'USB stick SAFE-1', 'USB stick SAFE-2', 'Network folder vault'];
-export const freshRoot = (): RootWorld => ({ name: '', savedIn: SAVE_IN[0] ?? '', otherAccount: false });
+export const freshRoot = (): RootWorld => ({ name: '', savedIn: SAVE_IN[0] ?? '' });
 
-const SERVICE = { service: 'AWS KMS, Ireland, with a copy in Frankfurt', maker: 'ritueel-admin', signer: 'ritueel-ceremony' };
-const ACCOUNTS: [RootAccount, RootAccount] = [
-  { name: 'example-keys', number: '1111 0000 1111', ...SERVICE, proposed: true },
-  { name: 'example-services', number: '2222 0000 2222', ...SERVICE, proposed: false },
-];
-const FINGERPRINTS = ['7D10 5B2E C94A 08F3 61D7 2EA9 B05C 4F18 93E6 A2D4', 'C3A8 61F0 2D9B 75E4 0A1C D836 5F72 19BE 48C0 E75A'];
 const TEST_NAME = 'Example Lab Root';
 
 /** The card that blinks for each touch. */
 const rootTouches = (a: string, b: string) => [a, a, a, a, b, b, b, b, a, a, a, b, b, b, a, a, a, b, b, b];
 
 /* ---- where the keys go ---- */
-
-/** The two root cards of the GPG key, when it lives on cards. They can take the root keys too. */
-function pairOf({ gpg, cards }: World): string[] | undefined {
-  const names = gpg?.main ?? [];
-  return names.length === 2 && names.every((name) => cards.some((c) => c.name === name && c.role === 'root')) ? names : undefined;
-}
 
 interface Home {
   names: string[];
@@ -50,10 +38,7 @@ interface Home {
 }
 
 function homeOf(world: World, want: Want): Home {
-  if (want.place !== 'cards') {
-    const name = [...'abcdefgh'].map((letter) => `${want.place}-${letter}`).find((one) => !world.gpg?.main.includes(one)) ?? `${want.place}-a`;
-    return { names: [name], pair: false };
-  }
+  if (want.place !== 'cards') return { names: freeNames(world, want.place, 1), pair: false };
   const pair = want.newCards ? undefined : pairOf(world);
   return { names: pair ?? freeNames(world, 'root', 2), pair: !!pair };
 }
@@ -91,12 +76,13 @@ function preview(world: World, want: Want): Preview {
     thing: { name: 'root certificate', kind: 'document', role: 'root', colour: colourOf(a) },
     text: `A file. ${cards ? 'It holds the certificates of both root keys. ' : ''}You give it to every machine that must trust your root.`,
   });
+  // On two cards that exist already ritueel can do it today. The words about test keys are those of the documentation.
   const missing = !plan.built
     ? plan.why
     : pair
-      ? ''
+      ? 'This is built, and proven with test keys only.'
       : `A certificate root ${world.gpg ? 'on two new cards' : 'without a GPG key made first'} is not built yet.`;
-  const second = !!world.areas.root.made;
+  const second = keysOf(world).some((key) => key.owner === 'me' && key.way === 'root');
   // A line that ends with a full stop is a sentence. It comes after the things.
   const things = plan.ready.filter((line) => !line.endsWith('.')).map((line) => (cards && !pair ? line.replace(/^(root-[a-h]) and .*$/, 'an empty card for $1') : line));
   const sentences = cards && !pair ? [] : plan.ready.filter((line) => line.endsWith('.'));
@@ -107,7 +93,7 @@ function preview(world: World, want: Want): Preview {
       want.place === 'file'
         ? 'A file can be copied without a trace. Whoever has a copy and its passphrase can act as your root. ritueel opens the file on this computer: whoever controls this computer in that moment can copy the key.'
         : undefined,
-    notBuilt: missing ? [missing, 'Here you can click through it.'] : undefined,
+    notBuilt: [missing, 'Here you can click through it.'],
     plan: {
       minutes: !cards ? 10 : pair ? 15 : 20,
       rows: rows(world, want, { names, pair }),
@@ -148,8 +134,9 @@ export function stepsOf(from: ListStep, names: string[], place: Place): MadeStep
   const cards = place === 'cards';
   const twoPlaces = 'two places for files, for example two USB sticks';
   switch (from.kind) {
+    // The same step and the same page as for a GPG key: the area "places".
     case 'check-cloud-account':
-      return [{ step: { kind: 'root-account', part: 1, title: 'Check your cloud account', needs: 'to be signed in to the account' } }];
+      return softMainSteps(from, { place: 'cloud', name: a });
     case 'make-cloud-key':
     case 'make-file-key':
       return [
@@ -224,6 +211,8 @@ export function goal(world: World, want: Want): MadeGoal {
     yesName: (w) => w.areas.root.name,
     finish: (w) => {
       w.areas.root.made = { place: want.place, names };
+      if (!cards) w.soft.push(...names);
+      w.just = { made: 'root' };
       // A new root brings a new day to the calendar.
       w.calendar = false;
     },
@@ -234,12 +223,13 @@ export function goal(world: World, want: Want): MadeGoal {
 
 const ROOT_WANT: Want = { way: 'root', place: 'cards', days: 1, old: false, cloudSign: false };
 
-const accountNow = ({ world }: Machine): Now => ({ phase: 'form', root: { account: ACCOUNTS[world.areas.root.otherAccount ? 1 : 0] } });
-const certificateOf = ({ areas: { root } }: World) => ({ certificate: { root: root.name, until: LONG, savedIn: root.savedIn } });
+/** The file of the root that is made now, or the new file of a root that exists already. */
+function certificateOf(m: Machine) {
+  const { name, savedIn } = m.world.areas.root;
+  const step = m.current()?.step;
+  return { certificate: { root: (step?.kind === 'root-certificate' && step.newOf) || name, until: LONG, savedIn } };
+}
 const isStep = (m: Machine, kind: string) => m.current()?.step.kind === kind && m.world.goal?.now.phase === 'form';
-
-/** Cards of the root that are not in their places. */
-const outOf = ({ cards, areas: { root } }: World) => cards.filter((c) => root.made?.names.includes(c.name) && !c.placed).map((c) => c.name);
 
 function haveRoot(world: World, place: Place, { placed = true, gpg = false } = {}): void {
   world.locked = true;
@@ -247,11 +237,12 @@ function haveRoot(world: World, place: Place, { placed = true, gpg = false } = {
   world.areas.root.name = TEST_NAME;
   const names = place === 'cards' ? ['root-a', 'root-b'] : [`${place}-a`];
   if (place === 'cards') for (const name of names) learn(world, name, 'root', { placed });
+  else world.soft.push(...names);
   world.areas.root.made = { place, names };
   if (!gpg) return;
   world.person = OLD_KEY;
   learn(world, 'day-a', 'day');
-  world.gpg = { main: names, days: ['day-a'], until: { main: LONG, days: SHORT } };
+  world.gpg = { main: names, days: ['day-a'] };
 }
 
 /** The goal up to the first step of this kind, with the cards that were made before it. */
@@ -267,12 +258,11 @@ function upTo({ world }: Machine, kind: string, want: Want = ROOT_WANT): MadeGoa
 export const root: TryPart = {
   makes: { root: { preview, goal } },
   enter: {
-    'root-account': accountNow,
     'root-make': (m) => {
       m.later(2000, () => m.finishStep(1900));
       return { phase: 'work' };
     },
-    'root-certificate': ({ world }) => ({ phase: 'form', root: certificateOf(world) }),
+    'root-certificate': (m) => ({ phase: 'form', root: certificateOf(m) }),
     'root-away': ({ world }, { step }) => ({ phase: 'form', places: step.kind === 'root-away' && !step.cards.length ? [...world.places] : undefined }),
   },
   acts: {
@@ -281,20 +271,14 @@ export const root: TryPart = {
       m.world.areas.root.name = name;
       m.next();
     },
-    'root-account': (m, { answer }) => {
-      if (!isStep(m, 'root-account')) return;
-      if (answer === 'yes') return m.next();
-      m.world.areas.root.otherAccount = !m.world.areas.root.otherAccount;
-      m.show(accountNow(m));
-    },
     'root-certificate-place': (m) => {
       if (!isStep(m, 'root-certificate')) return;
       const { root } = m.world.areas;
       root.savedIn = SAVE_IN[(SAVE_IN.indexOf(root.savedIn) + 1) % SAVE_IN.length] ?? root.savedIn;
-      m.show({ phase: 'form', root: certificateOf(m.world) });
+      m.show({ phase: 'form', root: certificateOf(m) });
     },
     'root-certificate-save': (m) => {
-      if (isStep(m, 'root-certificate')) m.finishStep(2200, { root: certificateOf(m.world) });
+      if (isStep(m, 'root-certificate')) m.finishStep(2200, { root: certificateOf(m) });
     },
     'root-away': (m, { there }) => {
       const step = m.current()?.step;
@@ -303,44 +287,9 @@ export const root: TryPart = {
       m.next();
     },
   },
-  groups: (world) => {
-    const { made, name, savedIn } = world.areas.root;
-    if (!made) return [];
-    const out = outOf(world);
-    const both = made.names.length > 1;
-    const shared = made.names.some((n) => world.gpg?.main.includes(n)) ? ' The same cards as for your GPG key.' : '';
-    const text: Record<Place, string> = {
-      cards: `On two root cards, both valid until ${LONG}.${shared}${out.length ? ` ${list(out)} ${out.length > 1 ? 'are not yet in their places.' : 'is not yet in its place.'}` : ''}`,
-      cloud: `In a cloud key service. Valid until ${LONG}.`,
-      file: `In a locked file on this computer. Valid until ${LONG}.`,
-    };
-    return [
-      {
-        way: 'root',
-        name,
-        state: '',
-        about: `“${name}” is valid until ${LONG}. Renew the certificates of your services every year: it takes about 10 minutes, and extends your root.`,
-        tiles: [{ id: 'root', title: both ? 'Root keys' : 'Root key', named: false, text: text[made.place], things: made.names.map((n) => thingOf(n, made.place)) }],
-        root: { place: made.place, until: LONG, renewBy: RENEW_BY, savedIn, keys: made.names.map((n, i) => ({ name: n, fingerprint: FINGERPRINTS[i] ?? '' })), out },
-      },
-    ];
-  },
-  holds: ({ areas: { root } }, card) => (root.made?.place === 'cards' && root.made.names.includes(card) ? ['A root key of your certificate root.'] : []),
-  // The cards of a GPG key and its calendar are lines of the first area. Only what is left without one comes from here.
-  left: (world) => {
-    const { made } = world.areas.root;
-    if (!made) return [];
-    const [one] = made.names;
-    return [
-      ...outOf(world)
-        .filter((name) => !world.gpg?.main.includes(name))
-        .map((card) => ({ kind: 'card-place', card, apartFrom: card === one ? undefined : one }) as const),
-      ...(world.calendar || world.gpg ? [] : [{ kind: 'calendar', day: RENEW_BY } as const]),
-    ];
-  },
   jumps: [
     { id: 'root-keys', title: 'Root, two cards: make the root keys', set: (m) => m.start(upTo(m, 'touch')) },
-    { id: 'root-account', title: 'Root, in the cloud: check the account', set: (m) => m.start(upTo(m, 'root-account', { ...ROOT_WANT, place: 'cloud' })) },
+    { id: 'root-account', title: 'Root, in the cloud: check the account', set: (m) => m.start(upTo(m, 'cloud-account', {...ROOT_WANT, place: 'cloud' })) },
     { id: 'root-certificate', title: 'Root: take the root certificate', set: (m) => m.start(upTo(m, 'root-certificate')) },
     { id: 'root-away', title: 'Root: put the root cards away', set: (m) => m.start(upTo(m, 'root-away')) },
     { id: 'root-cards', title: 'Your keys: root on two cards', set: (m) => haveRoot(m.world, 'cards') },

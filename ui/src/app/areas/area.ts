@@ -23,7 +23,9 @@ export interface RunWords {
   go: (step: TouchStep) => string;
   done: (step: TouchStep) => string;
   /** One more line when it is done. */
-  after?: string;
+  after?: string | ((step: TouchStep) => string);
+  /** A page of its own for the moment when every card is there, for a step that asks more than a PIN. */
+  Ready?: ComponentType<{ step: TouchStep; now: Now; words: RunWords }>;
 }
 
 export interface Area {

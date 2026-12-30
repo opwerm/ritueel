@@ -121,10 +121,17 @@ function LeftLines({ left }: { left: Left[] }) {
   });
 }
 
-function Tile({ owner, group, tile }: { owner: Owner; group: KeyGroup; tile: KeyTile }) {
+/** After the calendar file is saved, on the first page. */
+const CalendarSaid = () => (
+  <p className="quiet" data-say="">
+    Saved: <Mono>ritueel-dates.ics</Mono>. Each entry says only “Renew keys with ritueel”: no card and no address. After a renewal ritueel offers a new file.
+  </p>
+);
+
+function Tile({ owner, tile }: { owner: Owner; tile: KeyTile }) {
   return (
     <li className={tile.things.length > 1 ? 'two' : undefined}>
-      <a className="tile" href={to.area(group.way === 'root' ? 'root' : 'key', owner.id, tile.id)}>
+      <a className="tile" href={to.area('key', owner.id, tile.id)}>
         <span className="arts">
           {tile.things.map((thing, i) => (
             <Art key={i} thing={thing} />
@@ -142,7 +149,7 @@ function Tile({ owner, group, tile }: { owner: Owner; group: KeyGroup; tile: Key
 const Tiles = ({ owner, group }: { owner: Owner; group: KeyGroup }) => (
   <ul className="shelf">
     {group.tiles.map((tile) => (
-      <Tile key={tile.id} owner={owner} group={group} tile={tile} />
+      <Tile key={tile.id} owner={owner} tile={tile} />
     ))}
   </ul>
 );
@@ -171,6 +178,24 @@ function AddKey({ owner, group }: { owner: Owner; group: KeyGroup }) {
   );
 }
 
+/** A root that has signed for no service yet: what comes next. */
+const wantsService = ({ way, tiles }: KeyGroup) => way === 'root' && tiles.length === 1;
+const SignNext = ({ owner }: { owner: Owner }) => (
+  <div className="next">
+    <h2>Next: sign an intermediate.</h2>
+    <p>So that a service can make its own certificates. Your root signs a request of the service. ritueel never makes the key of a service.</p>
+    <GoTo tone="main" to={to.area('sign', owner.id, 'root')}>
+      Sign an intermediate
+    </GoTo>
+  </div>
+);
+
+function headOf({ left, just }: View, onlyRoot: boolean): string {
+  if (left.length) return `${LEFT[left.length] ?? `${left.length} things are`} left.`;
+  if (just?.made === 'root') return 'Your root is made.';
+  return `Your ${onlyRoot ? 'root is' : 'keys are'} in order.`;
+}
+
 function Made({ view }: { view: View }) {
   const { owners, left } = view;
   const groups = owners.flatMap((owner) => owner.groups.map((group) => ({ owner, group })));
@@ -179,14 +204,16 @@ function Made({ view }: { view: View }) {
   const onlyRoot = one?.group.way === 'root';
   return (
     <section>
-      <H1>{left.length ? `${LEFT[left.length] ?? `${left.length} things are`} left.` : `Your ${onlyRoot ? 'root is' : 'keys are'} in order.`}</H1>
+      <H1>{headOf(view, onlyRoot)}</H1>
       {!left.length && <Lead>{one ? one.group.about : CHOOSE}</Lead>}
+      {view.just?.calendar && <CalendarSaid />}
       <LeftLines left={left} />
       {one ? (
         <>
           <Tiles {...one} />
+          {wantsService(one.group) && <SignNext owner={one.owner} />}
           <Quiet>{CHOOSE}</Quiet>
-          <AddKey {...one} />
+          {!wantsService(one.group) && <AddKey {...one} />}
         </>
       ) : (
         <div className={owners.length > 1 ? undefined : 'ways'}>
@@ -204,22 +231,60 @@ function Made({ view }: { view: View }) {
   );
 }
 
+/** With several owners the heading is the name of the owner, so a group says in one line what it is: "Certificate root “X”." */
+function groupLine({ way, name, state }: KeyGroup) {
+  const { whole } = WAY_WORDS[way];
+  const what = `${whole.charAt(0).toUpperCase()}${whole.slice(1)}${name ? ` “${name}”` : ''}`;
+  return state ? `${what}, ${state.charAt(0).toLowerCase()}${state.slice(1)}` : `${what}.`;
+}
+
 function OwnerKeys({ owner, named }: { owner: Owner; named: boolean }) {
-  const ways = owner.groups.map((group, i) => (
-    <section className="way" key={i}>
-      <h2>{WAY_WORDS[group.way].title}</h2>
-      <Quiet>{groupState(group)}</Quiet>
+  const { groups } = owner;
+  const [only] = groups;
+  const keys = (group: KeyGroup) => (
+    <>
       <Tiles owner={owner} group={group} />
       <AddKey owner={owner} group={group} />
-    </section>
-  ));
-  if (!named) return ways;
+    </>
+  );
+  if (!named) {
+    return groups.map((group, i) => (
+      <section className="way" key={i}>
+        <h2>{WAY_WORDS[group.way].title}</h2>
+        <Quiet>{groupState(group)}</Quiet>
+        {wantsService(group) ? (
+          <>
+            <SignNext owner={owner} />
+            <Tiles owner={owner} group={group} />
+          </>
+        ) : (
+          keys(group)
+        )}
+      </section>
+    ));
+  }
   return (
     <section className="owner">
       <h2>
         <T>{owner.name}</T>
       </h2>
-      <div className={ways.length > 1 ? 'ways' : undefined}>{ways}</div>
+      {only && groups.length === 1 ? (
+        <>
+          <Quiet>{groupLine(only)}</Quiet>
+          {keys(only)}
+        </>
+      ) : (
+        <div className="ways">
+          {groups.map((group, i) => (
+            <section className="way" key={i}>
+              <h3>
+                <T>{groupLine(group)}</T>
+              </h3>
+              {keys(group)}
+            </section>
+          ))}
+        </div>
+      )}
     </section>
   );
 }

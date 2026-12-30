@@ -47,9 +47,23 @@ Every screen shows the time of its read, and the state is as of that read, not l
 ## "Try it": the app with made-up cards
 
 `src/app/` is a second page in this directory: the app that leads a person through making keys, with made-up cards. It is
-not on the site and not in the program. It plays one goal so far, the first own GPG key on two root cards and one
-day-to-day card, up to the page before Publish. Pages that are not built say so. The rest of this README is about the
-page and the demo, which do not change.
+not on the site and not in the program. Pages that are not built say so. The rest of this README is about the page and the
+demo, which do not change.
+
+These goals can be clicked through. That says nothing about the program: each plan says what is not built yet.
+
+- The first own GPG key, on two root cards, in a cloud key service or in a locked file, with day-to-day cards and, if you
+  want, a signing key in the cloud.
+- A GPG key for software, in the same three places, with one signing key.
+- An own certificate root, in the same three places, on new cards or on the two root cards that you have.
+- A card is lost or stolen: a day-to-day card, or a root card with every key on it.
+- One more day-to-day card.
+- A new main GPG key on two new cards or in a locked file, and the end of the old one.
+
+A goal that publishes stops at the page before Publish. These are plans to read, and do not start: renewing, a new main GPG
+key in the cloud, a new root or a new software key in place of an old one, a stolen signing key or service key, bringing a
+card up to date, and practising with test cards.
+Signing an intermediate, Publish and adding a signing key have a page that says that it is not there yet.
 
 - `src/app/engine/types.ts` is the border. The screens draw a View and send an Act, and know nothing behind it.
   `src/app/try/` is the engine with made-up cards, in memory. Only this folder knows that they are made up.
@@ -64,7 +78,9 @@ page and the demo, which do not change.
 `just ui-try` builds it into `dist-try/`, checks the build, and walks through it in Chrome. By hand: `npm run build:try`,
 then `node scripts/serve.mjs 8765 --try` and open `http://127.0.0.1:8765/try/`. Its tests run with `npm test`:
 `src/app/rules.test.ts` (the borders between the folders, secrets, storage), `hostile.test.tsx` (every string of every
-View is data), `try/engine.test.ts` and `lists/lists.test.ts`.
+View is data), `links.test.tsx` (every link of every page leads to a page), `try/engine.test.ts`, `lists/lists.test.ts`, and
+the tests of each area. `scripts/walk-root.mjs`, `walk-places.mjs` and `walk-changes.mjs` walk through the other goals in
+Chrome. They take the same words as `npm run walk:try`.
 
 ## Screens
 

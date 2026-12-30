@@ -7,8 +7,9 @@ export const list = (names: readonly string[]): string => (names.length < 2 ? (n
 /** The three things that ritueel makes, in the agreed order. */
 export const WAYS: readonly Way[] = ['gpg', 'root', 'software'];
 
-export const WAY_WORDS: Record<Way, { key: string; keys: string; title: string; choice: string; what: string; make: string }> = {
+export const WAY_WORDS: Record<Way, { whole: string; key: string; keys: string; title: string; choice: string; what: string; make: string }> = {
   gpg: {
+    whole: 'GPG key',
     key: 'main key',
     keys: 'main keys',
     title: 'Your GPG key',
@@ -17,6 +18,7 @@ export const WAY_WORDS: Record<Way, { key: string; keys: string; title: string; 
     make: 'Make my GPG key',
   },
   root: {
+    whole: 'certificate root',
     key: 'root key',
     keys: 'root keys',
     title: 'Your certificate root',
@@ -25,6 +27,7 @@ export const WAY_WORDS: Record<Way, { key: string; keys: string; title: string; 
     make: 'Make my own certificate root',
   },
   software: {
+    whole: 'software key',
     key: 'main key',
     keys: 'main keys',
     title: 'Your software key',

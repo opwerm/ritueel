@@ -1,7 +1,7 @@
 // Test help of the area "places": what a person can want here, and the person of try/testkit.ts, who also knows the steps of
 // this area.
 import type { Place, Want } from '../../engine/types';
-import { doStep, type Person } from '../../try/testkit';
+import { beginFields, doStep, type Person } from '../../try/testkit';
 
 export const PLACES: Place[] = ['cards', 'cloud', 'file'];
 export const PROJECT = { name: 'Example Tool', address: 'releases@example.org' };
@@ -25,6 +25,8 @@ export function doPlaceStep(me: Person, wait: (milliseconds: number) => void): b
       void engine.act({ do: 'account-yes' });
       return true;
     case 'make-key':
+      // After a stop an old key is asked for again.
+      if (goal().now.ask) me.answer(me.asks('begin'), beginFields(me.asks('begin')));
       wait(2000);
       wait(1900);
       return true;

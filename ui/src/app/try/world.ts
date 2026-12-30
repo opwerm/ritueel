@@ -1,6 +1,6 @@
 // The made-up world of "Try it": some cards, the keys on them, and one goal at a time. It lives in memory. A reload starts it
 // again, and nothing of it is stored. Every name and every date here is made up.
-import type { Colour, Now, OldKey, Place, Step, Thing, Way } from '../engine/types';
+import type { Ask, Colour, Now, OldKey, PinWanted, Place, Step, Thing, View, Way } from '../engine/types';
 import type { AreaWorlds } from './parts';
 
 export const TODAY = '29 Dec 2026';
@@ -46,14 +46,20 @@ export interface MadeCard {
   placed: boolean;
   /** Wrong tries that are left for its PIN. */
   tries: number;
+  /** The card is not in the hands of the person any more. It cannot be plugged in, and its name is not given again. */
+  lost?: boolean;
 }
 
 export interface MadeStep {
   step: Step;
   /** A step with touches: the card that blinks for each touch, by name. */
   touches?: string[];
-  /** The step also needs the old GPG key. */
+  /** The step also needs the old GPG key. After a stop its passphrase is asked again. */
   oldKey?: boolean;
+  /** A step with touches that asks more than PINs, for example the yes that ends a key. */
+  asks?: (pins: PinWanted[]) => Ask;
+  /** What the step changes at once, because it cannot be taken back. */
+  done?: (world: World) => void;
 }
 
 export interface MadeGoal {
@@ -89,12 +95,14 @@ export interface World {
   locked: boolean;
   places: [string, string];
   /**
-   * A person's GPG key: the published card first, then the standby. `until` are the end dates of the two kinds of key.
-   * `place` is where the main key lives: without it on two cards, else `main` is the one name of a cloud key or a file.
+   * A person's GPG key: the published card first, then the standby. `place` is where the main key lives: without it on two
+   * cards, else `main` is the one name of a cloud key or a file.
    */
-  gpg?: { main: string[]; days: string[]; until: { main: string; days: string }; place?: Place; sign?: SignKey[] };
+  gpg?: { main: string[]; days: string[]; place?: Place; sign?: SignKey[] };
   /** The dates of the renewals are in the calendar. */
   calendar: boolean;
+  /** What was done last, until the next goal starts. */
+  just?: View['just'];
   goal?: MadeGoal;
   /** What each area keeps for itself. */
   areas: AreaWorlds;
@@ -105,6 +113,10 @@ export function newCard(): MadeCard {
   count += 1;
   return { id: `card-${count}`, name: '', role: 'new', plugged: false, placed: false, tries: 3 };
 }
+
+/** A root card has one PIN for all root keys on it. A day-to-day card has a GPG PIN, which can be longer. */
+export const pinOf = (name: string, role: MadeCard['role'], tries: number): PinWanted =>
+  role === 'root' ? { card: name, which: 'root-card', shortest: 6, longest: 8, triesLeft: tries } : { card: name, which: 'gpg', shortest: 6, longest: 127, triesLeft: tries };
 
 /** Gives a new card its name: ritueel knows it now. */
 export function learn(world: World, name: string, role: Thing['role'], more: Partial<MadeCard> = {}): MadeCard {

@@ -1,6 +1,7 @@
 // A step that ritueel or the cloud service does by itself: a key is made in the cloud or in a locked file, or the main key
 // signs for a signing key without a card. The person only looks, and the goal goes on.
 import { Desk, KeyLane } from '../../draw/Desk';
+import { useOutfit } from '../../engine/context';
 import { DoneLine, H1, Lead } from '../../ui/bits';
 import type { StepProps } from '../area';
 
@@ -45,18 +46,22 @@ function wordsOf({ which, thing, binds = '', signer }: Step): Words {
 }
 
 export function MakeKey({ step, now }: StepProps<'make-key'>) {
+  const { Question } = useOutfit();
   const { title, lead, done, after } = wordsOf(step);
   const ready = now.phase === 'done';
   const bind = step.which === 'bind';
-  const say = ready ? (bind ? 'has signed' : 'ready') : bind ? 'signing' : 'working';
+  // Only after a stop: ritueel forgot the passphrase of the old key, and cannot lock the key without it.
+  const waits = !!now.ask;
+  const say = waits ? 'not locked yet' : ready ? (bind ? 'has signed' : 'ready') : bind ? 'signing' : 'working';
   return (
     <>
       <div>
         <H1>{ready ? done : title}</H1>
-        {ready ? <DoneLine>{after}</DoneLine> : <Lead>{lead}</Lead>}
+        {ready ? <DoneLine>{after}</DoneLine> : <Lead>{waits ? 'ritueel does not keep the passphrase of your old key. Type it again.' : lead}</Lead>}
+        {now.ask && <Question ask={now.ask} go="Begin" />}
       </div>
       <Desk where={step.thing.kind === 'cloud' ? 'Your cloud account' : 'Your computer'}>
-        <KeyLane thing={step.thing} size="big" say={say} done={ready} works={!ready} />
+        <KeyLane thing={step.thing} size="big" say={say} done={ready} works={!ready && !waits} />
       </Desk>
     </>
   );

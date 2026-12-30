@@ -8,9 +8,9 @@ import { Check, Radios } from '../../ui/bits';
 const LIVES: Record<Exclude<Place, 'cards'>, string> = { cloud: 'in a cloud key service', file: 'in a locked file' };
 
 export function SoftwareChoices({ want, change }: { want: Want; change: (want: Want) => void }) {
-  const { cards } = useView();
-  /** Root cards that exist can take the new keys too. */
-  const there = cards.filter((c) => c.name && c.role === 'root').map((c) => c.name).slice(0, 2);
+  const { changes } = useView();
+  /** The two root cards of another key of the person can take the new keys too. */
+  const there = changes?.keys.find((k) => k.kind === 'top' && k.place === 'cards' && k.names.length === 2 && k.id.startsWith('me/'))?.names ?? [];
   const pair = there.length === 2;
   const sign = signPlaceOf(want);
   return (

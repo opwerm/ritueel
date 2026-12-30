@@ -1,13 +1,14 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Preview, View, Want } from '../../engine/types';
+import { Keys } from '../../screens/Keys';
 import { Result } from '../../screens/Make';
 import { drawn, safePages, wordsOf, type Walked } from '../../testkit';
 import { createTryEngine } from '../../try/engine';
 import { doRootStep, ROOT_WANT } from '../../try/parts/root.testkit';
 import { person } from '../../try/testkit';
+import { KeyPage } from '../changes/KeyPage';
 import { pairIn } from './Choices';
-import { Sheet } from './Sheet';
-import { Sign } from './Sign';
+import { root } from './index';
 
 // Every page of a certificate root, from the walks through all its places, with the mistakes that change a page.
 
@@ -21,7 +22,8 @@ const homeAfter = (jump: string): View => {
   me.controls.jump(jump);
   return me.engine.view();
 };
-const sheetOf = (view: View) => <Sheet rest={[view.owners[0]?.id ?? '', 'root']} />;
+/** The sheet of the root is the one of the area "changes". */
+const sheet = <KeyPage rest={['me', 'root-main']} />;
 
 beforeAll(async () => {
   vi.useFakeTimers();
@@ -31,7 +33,7 @@ beforeAll(async () => {
     void me.engine.act({ do: 'start', want });
     while (me.engine.view().goal) {
       const { kind } = me.goal().steps[me.goal().at] ?? {};
-      if (kind === 'root-account') void me.engine.act({ do: 'root-account', answer: 'show-another' });
+      if (kind === 'cloud-account') void me.engine.act({ do: 'account-other' });
       if (kind === 'root-certificate') void me.engine.act({ do: 'root-certificate-place' });
       if (kind === 'touch') {
         me.answer(me.asks('begin'), {});
@@ -45,8 +47,7 @@ beforeAll(async () => {
       if (kind === 'root-away' && want.place === 'cards') {
         // One card is not put away yet: "Left to do" says it.
         void me.engine.act({ do: 'root-away', there: ['root-a'] });
-        const view = me.engine.view();
-        pages.push({ name: 'the sheet, one card is not in its place', view, page: sheetOf(view) });
+        pages.push({ name: 'the sheet, one card is not in its place', view: me.engine.view(), page: sheet });
       } else if (!doRootStep(me, wait)) break;
     }
     views.push(...me.seen);
@@ -55,7 +56,9 @@ beforeAll(async () => {
   for (const jump of HOMES) {
     const view = homeAfter(jump);
     views.push(view);
-    pages.push({ name: `the sheet after ${jump}`, view, page: sheetOf(view) });
+    pages.push({ name: `the sheet after ${jump}`, view, page: sheet });
+    // Home right after the goal, with the file for the calendar saved or not.
+    for (const calendar of [undefined, true]) pages.push({ name: `Home, the root of ${jump} was made now`, view: { ...view, left: [], just: { made: 'root', calendar } }, page: <Keys /> });
   }
   const later = createTryEngine();
   later.controls.jump('made');
@@ -69,7 +72,7 @@ afterAll(() => vi.useRealTimers());
 describe('the walk through a certificate root', () => {
   it('meets every kind of step of the area, in every state', () => {
     const met = new Set(views.flatMap((v) => (v.goal?.open ? [`${v.goal.steps[v.goal.at]?.kind} ${v.goal.now.phase}`] : [])));
-    for (const state of ['root-name form', 'root-account form', 'root-make work', 'root-make done', 'root-certificate form', 'root-certificate done', 'root-away form', 'touch missed', 'files done']) {
+    for (const state of ['root-name form', 'cloud-account form','root-make work', 'root-make done', 'root-certificate form', 'root-certificate done', 'root-away form', 'touch missed', 'files done']) {
       expect(met, state).toContain(state);
     }
   });
@@ -88,19 +91,27 @@ describe('the words of a certificate root', () => {
     const first = drawn(view);
     expect(wordsOf(first)).toContain(home);
     expect(wordsOf(first)).toContain('Sign an intermediate');
-    expect(first).toContain('href="#/root/me/root"');
-    const sheet = wordsOf(drawn(view, sheetOf(view)));
-    for (const words of [title, lives, '“Example Lab Root”', 'saved in Folder Documents/keys', 'Renew for a year', 'Make a new root key']) expect(sheet).toContain(words);
-    expect(sheet.includes('root-a is lost or stolen')).toBe(lives.startsWith('on'));
+    expect(first).toContain('href="#/key/me/root-main"');
+    const says = wordsOf(drawn(view, sheet));
+    for (const words of [title, lives, '“Example Lab Root”', 'saved in Folder Documents/keys', 'Sign an intermediate', 'Renew for a year']) expect(says).toContain(words);
+    expect(says.includes('root-a is lost or stolen')).toBe(lives.startsWith('on'));
   });
 
-  it('a sheet without a root says that the page is not there', () => {
-    expect(wordsOf(drawn(homeAfter('made'), <Sheet rest={['me', 'root']} />))).toContain('This page is not here yet.');
-    expect(wordsOf(drawn(homeAfter('root-cards'), <Sheet rest={[]} />))).toContain('This page is not here yet.');
+  it('Home right after the goal says what was made, what was saved, and what comes next', () => {
+    const view = homeAfter('root-cards');
+    const after = (just: View['just']) => wordsOf(drawn({ ...view, just }));
+    expect(after({ made: 'root', calendar: true })).toMatch(/Your root is made\..*Saved: ritueel-dates\.ics.*Next: sign an intermediate\./);
+    expect(after({ made: 'root' })).not.toContain('Saved:');
+    expect(after(undefined)).toContain('Your root is in order.');
+  });
+
+  it('a sheet without a root says that the key is not there', () => {
+    expect(wordsOf(drawn(homeAfter('made'), sheet))).toContain('This key is not here any more.');
   });
 
   it('signing an intermediate says that it is not part of the app yet', () => {
-    expect(wordsOf(drawn(homeAfter('root-cards'), <Sign />))).toContain('This page is not part of the app yet.');
+    const { sign: Sign } = root.pages ?? {};
+    expect(Sign && wordsOf(drawn(homeAfter('root-cards'), <Sign rest={['me', 'root']} />))).toContain('This page is not part of the app yet.');
   });
 
   it('two cards that exist are offered only when there are two', async () => {

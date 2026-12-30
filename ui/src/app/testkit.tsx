@@ -24,13 +24,14 @@ function mark<X>(value: X, change: (s: string) => string): X {
   if (typeof value !== 'object' || value === null) return value;
   return Object.fromEntries(
     Object.entries(value).map(([key, one]) => {
-      if (CHOOSES.has(key)) return [key, one];
+      // "account" is a choice for a new key ("same", "other"), and a cloud account with names on a step.
+      if (CHOOSES.has(key) || (key === 'account' && typeof one === 'string')) return [key, one];
       return [key, typeof one === 'string' ? (one ? change(one) : one) : mark(one, change)];
     }),
   ) as X;
 }
 
-const still = (view: View): Engine => ({ view: () => view, subscribe: () => () => undefined, preview: () => new Promise(() => undefined), act: async () => undefined });
+const still = (view: View): Engine => ({ view: () => view, subscribe: () => () => undefined, preview: () => new Promise(() => undefined), change: () => new Promise(() => undefined), act: async () => undefined });
 const outfit = tryOutfit(createTryEngine());
 
 /** The markup of one page: the page that the View itself opens, or the one that is given. */
@@ -49,8 +50,11 @@ export const wordsOf = (html: string): string => html.replace(/<[^>]*>/g, '');
 export interface Walked {
   views: View[];
   previews?: { want: Want; preview: Preview }[];
-  /** Pages with an address of their own, which no View opens by itself. */
-  pages?: { name: string; view: View; page: ReactElement }[];
+  /**
+   * Pages with an address of their own, which no View opens by itself. A page that draws more of the engine than its View, for
+   * example a plan, is given as a function: it marks the strings of that data with `marked`.
+   */
+  pages?: { name: string; view: View; page: ReactElement | ((marked: <X>(value: X) => X) => ReactElement) }[];
 }
 
 function* drawAll({ views, previews = [], pages = [] }: Walked, change: (s: string) => string): Generator<[name: string, html: string]> {
@@ -67,7 +71,7 @@ function* drawAll({ views, previews = [], pages = [] }: Walked, change: (s: stri
     yield [`result ${want.way} ${want.place}`, drawn(any as View, <Result want={want} change={() => undefined} preview={marked} />)];
     yield [`plan ${want.way} ${want.place}`, drawn(any as View, <Plan want={want} preview={marked} />)];
   }
-  for (const { name, view, page } of pages) yield [name, drawn(mark(view, change), page)];
+  for (const { name, view, page } of pages) yield [name, drawn(mark(view, change), typeof page === 'function' ? page((value) => mark(value, change)) : page)];
 }
 
 /** The rules of the texts, as far as a machine can read them. */

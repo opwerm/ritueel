@@ -1,7 +1,7 @@
 // Walks through the certificate root of "Try it" in headless Chrome: on two new cards, on the two root cards of a GPG key, in
-// the cloud and in a locked file, with the mistakes that a person makes on the way, and Home and the page of the root after
-// each. It fails on a wrong heading, a console error, a policy violation, a page that is wider than the window, a main button
-// that is not in sight on a desktop, or a request to another host.
+// the cloud and in a locked file, with the mistakes that a person makes on the way, Home and the page of the root after each,
+// and a root card that is lost. It fails on a wrong heading, a console error, a policy violation, a page that is wider than
+// the window, a main button that is not in sight on a desktop, or a request to another host.
 // usage: node scripts/walk-root.mjs http://127.0.0.1:PORT/try/ [width height light|dark [folder for pictures]]
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -182,14 +182,16 @@ try {
   await shot('15-left');
   await press('It is there now');
   await press('Save a calendar file');
-  await see('Your root is in order.');
+  await see('Your root is made.');
+  await has('Saved: ritueel-dates.ics', 'the first page says which file was saved');
+  await has('Next: sign an intermediate.', 'the first page offers the next step');
   await shot('16-home-cards');
   await click('a.tile');
   await see('Your root keys.');
   await has('saved in USB stick SAFE-1', 'the page of the root says where the certificate is');
   await shot('17-sheet-cards');
   await press('Back');
-  await see('Your root is in order.');
+  await see('Your root is made.');
   await press('Sign an intermediate');
   await see('Sign an intermediate.');
   await has('This page is not part of the app yet.', 'signing an intermediate says that it is not there yet');
@@ -208,6 +210,7 @@ try {
   await see('Your keys are in order.');
   await result('cards');
   await has('It already holds your published main key.', 'the cards that exist are offered first');
+  await has('This is built, and proven with test keys only.', 'a root on cards that exist says how far it is');
   await has('One PIN for all root keys on this card', 'the shared cards say that they have one PIN');
   await shot('20-result-pair');
   await click('input[name=cards][value=new]');
@@ -289,7 +292,7 @@ try {
   await press('Finish');
   await see('One thing is left.');
   await press('Save a calendar file');
-  await see('Your root is in order.');
+  await see('Your root is made.');
   await shot('39-home-cloud');
   await click('a.tile');
   await see('Your root key.');
@@ -319,9 +322,48 @@ try {
   await press('Finish');
   await see('One thing is left.');
   await press('Save a calendar file');
-  await see('Your root is in order.');
+  await see('Your root is made.');
   await shot('54-home-file');
 
+  // 5. A root card is lost: a new card, a new certificate file, and both cards away.
+  await jump('root-cards');
+  await see('Your root is in order.');
+  await click('a.tile');
+  await see('Your root keys.');
+  await click('main a.row[href$="/lost"]');
+  await see('This is what we will do.');
+  await sleep(120);
+  await shot('60-lost-plan');
+  await type('#passphrase', PHRASE);
+  await press('Start');
+  await see('Plug in root-b.');
+  await plug('root-b', 'not plugged in');
+  await see('End your root key on root-a?');
+  await shot('61-lost-end');
+  await type('#pin-root-b', '654321');
+  await type('#end-name', NAME);
+  await press('End this key');
+  await see('Touch root-b.');
+  await press('Do the touches of this step');
+  await see('Plug in a new card.');
+  await newCard('root-c', '123456');
+  await see('Make the keys of root-c.');
+  await shot('62-lost-new-key');
+  await press('Begin');
+  await sleep(80);
+  await press('Do the touches of this step');
+  await see('Save the new files that can end a key.');
+  await press('Save in both places');
+  await see('Take your new root certificate.');
+  await shot('63-lost-certificate');
+  await press('Save the file');
+  await see('Put the root cards away.');
+  await shot('64-lost-away');
+  for (const nth of [1, 2]) await click(`.awaylist li:nth-child(${nth}) input`);
+  await press('Finish');
+  await see('Your root is in order.');
+  await has('root-c', 'the new card stands beside the one that stayed');
+  await shot('65-lost-home');
   const seen = JSON.parse(await evalJs('JSON.stringify(performance.getEntriesByType("resource").map((r) => r.name))'));
   expect(seen.length > 0 && seen.every((url) => url.startsWith(base)), `all ${seen.length} requests go to the server of the page`);
 } catch (e) {

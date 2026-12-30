@@ -8,11 +8,11 @@
 //    a page of its own, outside this code. So no screen can see a secret.
 //
 // Each area of the app has its own file for its steps, acts and lines of "left to do", and this file joins them.
-import type { ChangesAct, ChangesAsk, ChangesLeft, ChangesRun, ChangesStep } from './changes';
+import type { ChangesAct, ChangesAsk, ChangesLeft, ChangesPreview, ChangesRun, ChangesStep, ChangesView, ChangesWant } from './changes';
 import type { FirstAct, FirstLeft, FirstRun, FirstStep } from './first';
 import type { CloudAccount, KeyUse, PlacesAct, PlacesAsk, PlacesLeft, PlacesRun, PlacesStep } from './places';
 import type { PublishAct, PublishAsk, PublishLeft, PublishRun, PublishStep } from './publish';
-import type { RootAct, RootAsk, RootFacts, RootLeft, RootNow, RootRun, RootStep } from './root';
+import type { RootAct, RootAsk, RootLeft,RootNow, RootRun, RootStep } from './root';
 
 /** What a key is for: a person's own GPG key, a certificate root, a GPG key for software. */
 export type Way = 'gpg' | 'root' | 'software';
@@ -35,14 +35,17 @@ export interface PinWanted {
 }
 
 /**
- * Something that holds a key and can be drawn: a card, a key in the cloud, a locked file, an old key that was brought along.
- * A "document" holds no key: it is a file that the person gives out, such as a root certificate.
+ * Something that holds a key and can be drawn: a card, a key in the cloud, a locked file, an old key that was brought along,
+ * the certificate of a key that ritueel does not hold. A "document" holds no key: it is a file that the person gives out,
+ * such as a root certificate.
  */
 export interface Thing {
   name: string;
-  kind: 'card' | 'cloud' | 'file' | 'old' | 'document';
+  kind: 'card' | 'cloud' | 'file' | 'old' | 'certificate' | 'document';
   role: 'root' | 'day' | 'sign' | 'old' | 'new';
   colour?: Colour;
+  /** A card that was lost or stolen. It is drawn as one. */
+  lost?: boolean;
 }
 
 /**
@@ -80,8 +83,6 @@ export interface KeyGroup {
   /** Until when the keys are valid, and what the person does with them every year. */
   about: string;
   tiles: KeyTile[];
-  /** For a certificate root: what its page says beside this. */
-  root?: RootFacts;
 }
 
 /** A person or an organisation. */
@@ -230,6 +231,10 @@ export interface View {
   cards: Card[];
   left: Left[];
   goal?: Goal;
+  /** What was done last, until the next goal starts: a first key of this kind was made, the calendar file was saved. */
+  just?: { made?: Way; calendar?: boolean };
+  /** The facts for the sheets of keys and cards, and for "Files and settings". */
+  changes?: ChangesView;
 }
 
 /** What ritueel asks of the person: a secret, or a yes. */
@@ -279,5 +284,7 @@ export interface Engine {
   subscribe(changed: () => void): () => void;
   /** The result and the plan of a Want. It changes nothing. */
   preview(want: Want): Promise<Preview>;
+  /** The plan of a change to keys and cards that exist. It changes nothing. */
+  change(want: ChangesWant): Promise<ChangesPreview>;
   act(act: Act): Promise<void>;
 }

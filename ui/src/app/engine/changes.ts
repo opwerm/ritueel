@@ -1,8 +1,198 @@
-// Area "changes": the sheet of a key and of a card, lost or stolen, add, renew, replace, end, several owners, files and
-// settings. Nothing is built yet (see areas/changes).
-export type ChangesRun = never;
-export type ChangesStep = never;
-export type ChangesAct = never;
-export type ChangesLeft = never;
-/** What this area asks beside the shared questions, for example the yes that ends a key. */
-export type ChangesAsk = never;
+// Area "changes": what can happen to keys and cards that exist. The sheet of a key and of a card, lost or stolen, one more
+// day-to-day card, renew, a new key in the same or in another place, the day and the end of an old key, keys that were made
+// before, practise, files and settings.
+import type { Ask, LinkName, PinWanted, Place, StepBase, Thing, Way } from './types';
+
+/* ---- the goals ---- */
+
+/** In the cloud: the same account as the old key, or another one. */
+export type Account = 'same' | 'other';
+
+/** What the person wants to change. `key` is the id of a key (KeyFacts), `card` is the id of a card. */
+export type ChangesWant =
+  | { goal: 'lost-card'; card: string }
+  | { goal: 'card-up'; card: string }
+  | { goal: 'add-card'; key: string }
+  | { goal: 'renew'; key: string }
+  | { goal: 'replace'; key: string; place: Place; account?: Account }
+  | { goal: 'end'; key: string }
+  | { goal: 'stolen'; key: string }
+  | { goal: 'practise'; way: Way };
+
+/** The plan of a ChangesWant. The program writes these words, because they name keys, cards and owners. */
+export interface ChangesPreview {
+  /** What is true afterwards. */
+  lead: string;
+  /** What the person must know before the start. */
+  warn?: string;
+  /** What of this the program cannot do yet. */
+  notBuilt?: string;
+  /** For a new key: what the person will have, and what stays for now. */
+  result?: {
+    have: { thing: Thing; text: string }[];
+    stays: { thing: Thing; text: string }[];
+    /** How many new cards it takes. */
+    cards?: string;
+    also: string[];
+    /** The risk of the chosen place, said once, here. */
+    risk?: string;
+  };
+  rows: { title: string; does: string }[];
+  /** "Have ready". */
+  ready: string;
+  /** "Who must do something". The owner is named when there are several. */
+  who: { owner?: string; text: string }[];
+  guide?: LinkName;
+  /** False when the goal can be read and not be started. `why` says it in one sentence. */
+  canStart: boolean;
+  why?: string;
+  /** Set when a question comes before the start: the passphrase that opens what ritueel keeps. */
+  ask?: Ask;
+}
+
+/* ---- the steps ---- */
+
+/**
+ * The steps with touches. The first three end keys: they ask for a typed name, and `sure` of the step says what ends. What
+ * `about` of the step holds, stands beside each.
+ */
+export type ChangesRun =
+  /** All keys of a day-to-day card. */
+  | 'end-day-keys'
+  /** One key on a lost root card. about: the key, for example "your published main key". */
+  | 'end-card-key'
+  /** An old key. about: the word for it, for example "main key". */
+  | 'end-old-key'
+  | 'new-main-keys'
+  | 'old-key-signs'
+  /** The keys of a day-to-day card. about: a sentence that says who signs, when that is not plain. */
+  | 'day-keys-below'
+  /** The keys of a new root card. about: what it gets. */
+  | 'root-card-keys'
+  /** A main key signs for signing keys. about: their names. */
+  | 'sign-below';
+
+export type ChangesStep = StepBase &
+  (
+    | /** After the keys of a lost day-to-day card ended: a new card now, or not now. `here`: the root card that is plugged in. */
+    { kind: 'new-card-now'; card: string; here?: string }
+    /** One root card goes back. `apartFrom` is the other card of the pair. */
+    | { kind: 'card-back'; card: string; apartFrom?: string }
+    /** Cards that hold no valid key any more. */
+    | { kind: 'old-cards'; cards: string[] }
+    /** ritueel does this by itself with a key that is no card. `working` and `ready` stand beside the drawing. */
+    | { kind: 'by-itself'; thing: Thing; lead: string; done: string; after: string; working: string; ready: string }
+  );
+
+export type ChangesAct =
+  | { do: 'change'; want: ChangesWant }
+  /** The answer to "new-card-now". */
+  | { do: 'card-now'; now: boolean }
+  | { do: 'card-is-back'; placed: boolean }
+  | { do: 'cards-marked' }
+  /** The day on which an old key ends. */
+  | { do: 'end-day'; key: string; day: Day }
+  /** The person says that the login key of this card is on the servers. ritueel cannot see it. */
+  | { do: 'card-told'; card: string; told: boolean }
+  | { do: 'open-folder' }
+  | { do: 'open-keys' };
+
+/** `owner` is set when there are several. */
+export type ChangesLeft =
+  /** An old key has no day yet. */
+  | { kind: 'old-key-day'; key: string; way: Way; names: string[]; brought: boolean; owner?: string }
+  /** The day to end an old key is here. `past`: it was an earlier day. */
+  | { kind: 'old-key-due'; key: string; way: Way; names: string[]; brought: boolean; day: string; past: boolean; owner?: string }
+  | { kind: 'no-day-card'; key: string }
+  | { kind: 'card-behind'; card: string; name: string; lacks: string; owner?: string };
+
+/** The yes that ends a key: the PINs of the cards that sign, and a typed name. Nothing is signed before both are right. */
+export type ChangesAsk = { kind: 'end'; pins: PinWanted[]; name: string };
+
+/* ---- what the sheets show ---- */
+
+/** A day in the calendar. The month counts from 1. */
+export interface Day {
+  year: number;
+  month: number;
+  day: number;
+}
+
+/** Why a card holds no valid key: it was lost, or the main key that signed for its keys ended. */
+export interface Gone {
+  why: 'lost' | 'main-key';
+  day: string;
+}
+
+/** The facts of one key. A screen writes the sentences around them. */
+export interface KeyFacts {
+  /** The owner and the tile of "Your keys", as they stand in the address: "me/main". */
+  id: string;
+  /** A main or root key, the one before it, the GPG key from before ritueel, a day-to-day card, a signing key, a service. */
+  kind: 'top' | 'old' | 'brought' | 'day' | 'sign' | 'service';
+  way: Way;
+  place: Place;
+  /** The name of the owner, when ritueel keeps keys of several owners. */
+  owner?: string;
+  /** The name of the root or of the project. Empty for a person's GPG key. */
+  title: string;
+  /** The address that signs, for a project. */
+  address?: string;
+  /** The names of the cards or of the key, the published one first. */
+  names: string[];
+  things: Thing[];
+  until: string;
+  renewBy: string;
+  fingerprints: { name: string; text: string }[];
+  /** Root cards that are not in their places. */
+  out: string[];
+  /** Each root card of this key: its id, and which other keys it holds. */
+  cards: { id: string; name: string; others: string[] }[];
+  /** A certificate root: where the person saved the root certificate file, when ritueel knows it. */
+  savedIn?: string;
+  /** A main key: the old key that is still valid. */
+  old?: { names: string[] };
+  /** An old key: the day on which it ends, when the person chose one. */
+  end?: { day: Day; text: string; due: boolean };
+  /** A day-to-day card whose keys ended. */
+  gone?: Gone;
+  /** A day-to-day card whose keys belong to the old main key. */
+  under?: boolean;
+  /** A main key without an old one: where a new one can be made. The first ones are the same kind of place as today. */
+  places: { place: Place; account?: Account; thing: Thing }[];
+}
+
+/** The facts of one card. */
+export interface CardFacts {
+  id: string;
+  /** Each key on the card, with the id of its sheet. */
+  keys: { id: string; text: string }[];
+  /** The owners of these keys, when there are several. */
+  owners: string[];
+  gone?: Gone;
+  under?: boolean;
+  /** What the PIN of the card is, while the card holds a key. */
+  pin?: Pick<PinWanted, 'which' | 'shortest' | 'longest'>;
+  /** Which key the card lacks since the last renewal. */
+  lacks?: string;
+  /** What a loss would take: how many keys end, and the new cards in one sentence. Not set when the card cannot be reported as lost. */
+  lost?: { keys: number; cards: string };
+  /** A day-to-day card that is in use: the day on which the person said that its login key is on the servers, or empty. */
+  told?: string;
+}
+
+export interface ChangesView {
+  today: Day;
+  todayText: string;
+  keys: KeyFacts[];
+  cards: CardFacts[];
+  /** The name of the next day-to-day card, for its drawing. */
+  nextDay: Thing;
+  folders: { owner: string; path: string }[];
+  /** Where the list of owners, the names of the cards and the settings are. */
+  settings: string;
+  backups: string[];
+  done: { day: string; text: string }[];
+  /** "Open keys that I made before": the chosen folder, and what ritueel found in it. */
+  found?: { folder: string; owner: string; keys: string; place: Place; until: string };
+}

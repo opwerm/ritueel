@@ -27,6 +27,9 @@ export function Touch({ step, now, words }: StepProps<'touch'>) {
     );
   }
 
+  if (now.phase === 'ready' && words.Ready) return <words.Ready step={step} now={now} words={words} />;
+
+  const after = typeof words.after === 'function' ? words.after(step) : words.after;
   const only = `For this step only ${list(step.cards)} may be plugged in.`;
   const missing = now.missing ?? [];
   const extra = now.extra ?? [];
@@ -93,7 +96,7 @@ export function Touch({ step, now, words }: StepProps<'touch'>) {
     top = (
       <>
         <H1>{words.done(step)}</H1>
-        {words.after && <DoneLine>{words.after}</DoneLine>}
+        {after && <DoneLine>{after}</DoneLine>}
       </>
     );
   }
@@ -101,7 +104,15 @@ export function Touch({ step, now, words }: StepProps<'touch'>) {
     <>
       <div>{top}</div>
       <TouchDesk needs={step.cards} only={step.only} now={now}>
-        {step.beside && <KeyLane thing={step.beside.thing} size="small" say={besideSays(step.beside, now.phase === 'done')} done={now.phase === 'done' && !step.beside.signs} />}
+        {step.beside && (
+          <KeyLane
+            thing={step.beside.thing}
+            size="small"
+            say={besideSays(step.beside, now.phase === 'done')}
+            done={now.phase === 'done' && !step.beside.signs}
+            works={now.phase === 'run' && step.beside.signs}
+          />
+        )}
       </TouchDesk>
     </>
   );
