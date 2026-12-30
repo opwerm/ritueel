@@ -95,6 +95,11 @@ func (c checker) refs(member string, list []FileRef) error {
 // read as no predecessor: a file that ritueel never writes and that a reader must not take for
 // the first one.
 func readVersioned(data []byte, what string, v any, noEmpty ...string) error {
+	return readUpTo(FormatVersion, data, what, v, noEmpty...)
+}
+
+// readUpTo is readVersioned for a file that is known in each version from [FormatVersion] to newest.
+func readUpTo(newest int64, data []byte, what string, v any, noEmpty ...string) error {
 	n, ok, err := strictjson.PeekInt(data, "version", strictjson.DefaultMaxBytes)
 	if err != nil {
 		return err
@@ -102,8 +107,8 @@ func readVersioned(data []byte, what string, v any, noEmpty ...string) error {
 	if !ok {
 		return formatError(what, "version", "is required and missing")
 	}
-	if n != FormatVersion {
-		return &VersionError{What: what, Version: n}
+	if n < FormatVersion || n > newest {
+		return &VersionError{What: what, Version: n, Newest: newest}
 	}
 	if err := strictjson.Unmarshal(data, v, strictjson.Options{MaxBytes: strictjson.DefaultMaxBytes}); err != nil {
 		return err

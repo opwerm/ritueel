@@ -112,6 +112,10 @@ type RunIn struct {
 	// of the card, makes its plan and confirms it, and signs. Passphrases and KeyDir are for the adopted key, RootSign
 	// for the published one.
 	RevokeCard RevokeCardIn
+	// Events hears what the run does, line by line, beside the text for a person; nil is nobody. The first event comes
+	// right after the confirmation, so a run that is refused before it tells none. It is called in the work of the run,
+	// which waits for it, so it returns soon. What it does changes nothing in the run.
+	Events func(Event)
 }
 
 // RootInfo is one root key of the ceremony, as the result of a run lists it (docs/reference/cli.md,
@@ -216,8 +220,10 @@ type run struct {
 	storeStarted bool // the key store was started, so the folder test-only-keys stands in the key directory
 	limitShown   bool
 	confirmed    string // the time of the confirmation
-	// confirmedText is what confirmed the plan: the whole digest (--confirm) or the characters that were typed.
+	// confirmedText is what confirmed the plan: the whole digest (--confirm, or the window) or the characters that were typed.
 	confirmedText string
+	// shownFrom is the first line of the console that belongs to the plan (see [run.show]).
+	shownFrom int
 	// adopt is what the run of an adoption holds before its attempt (see [run.prepareAdoption]).
 	adopt *adoptionPrep
 	// ad is what the run of an adoption knows it wrote after its attempt, for the words of a stop.
@@ -234,6 +240,8 @@ type run struct {
 	// recordsBefore is the number of ceremony records that the last judgement of the state found: the history that the run ends is that many
 	// records and the new one.
 	recordsBefore int
+	// tell tells the events of the run, from the confirmation on; nil when nobody listens.
+	tell *lineTeller
 }
 
 // phase is what a stop leaves on disk, in the order of the writes.
@@ -284,8 +292,14 @@ const (
 // Every fault after the first write is a [*StoppedError] (exit code 1). A fault before it is the error
 // of the step: [*RefusedError], [*BackendError], [ErrNotConfirmed], [*UsageError], or an ordinary error.
 // Nothing is retried and ritueel deletes nothing. The key store is closed before Run returns.
-func Run(ctx context.Context, in RunIn) (*Done, error) {
+func Run(ctx context.Context, in RunIn) (done *Done, err error) {
 	r := &run{ctx: ctx, in: in}
+	defer func() {
+		// a panic leaves done nil, so it is told as a stop too
+		if done == nil || err != nil {
+			r.tell.stopped()
+		}
+	}()
 	defer func() {
 		if r.store != nil {
 			// The store is closed whatever happened; the keys it made were closed by the maker.
@@ -707,6 +721,7 @@ func (r *run) openStore() error {
 // show is the first half of the third step: the plan in words and its digest are printed, and the accepted limit with
 // them. The record says the limit was shown only when the lines were printed.
 func (r *run) show() error {
+	r.shownFrom = r.console.count()
 	for _, line := range r.plan.Words() {
 		r.console.Err("%s", line)
 	}

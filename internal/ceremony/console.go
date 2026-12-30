@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"sync"
 
 	"ritueel.id/ritueel/internal/jsonset"
@@ -125,6 +126,23 @@ func (c *Console) Transcript() ([]byte, error) {
 		}
 	}
 	return out, nil
+}
+
+// count is the number of lines that are kept, and linesFrom are those from the line n on: what the window shows of a plan is
+// what a person at a terminal reads.
+func (c *Console) count() int {
+	if c == nil {
+		return 0
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.lines)
+}
+
+func (c *Console) linesFrom(n int) []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.Clone(c.lines[n:])
 }
 
 // lineText makes the text of a line: formatted, escaped to printable ASCII, cut. A panic of a

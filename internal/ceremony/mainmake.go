@@ -126,6 +126,8 @@ type MainKeyMakeIn struct {
 	Show func([]MainKeyShown) error
 	// Touch is called before each thing that waits for a touch.
 	Touch func(MainKeyTouch)
+	// tell tells the events of the run, but for the begin of a wait, which Touch tells. nil tells none.
+	tell *lineTeller
 }
 
 // Format prints no member: the cards hold the PINs and the management keys.
@@ -242,6 +244,7 @@ type signedPacket struct {
 type gateSigner struct {
 	crypto.Signer
 	armed bool
+	tell  *lineTeller
 }
 
 // Sign signs when the signer is armed.
@@ -250,7 +253,11 @@ func (g *gateSigner) Sign(random io.Reader, digest []byte, opts crypto.SignerOpt
 		return nil, errors.New("a signature was asked for that the plan does not list")
 	}
 	g.armed = false
-	return g.Signer.Sign(random, digest, opts)
+	sig, err := g.Signer.Sign(random, digest, opts)
+	if err == nil {
+		g.tell.touched()
+	}
+	return sig, err
 }
 
 // MakeMainKeys makes the main keys of a plan of a birth on their root cards, and every signature of the plan. A
@@ -546,6 +553,7 @@ func (m *mainMaker) bear(ctx context.Context, i int) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	m.in.tell.begin(LineWritePlaceholder, p.Card)
 	if !k.placeholder {
 		m.touch(k, files.StepWritePlaceholder)
 		m.made.Unknown = "the placeholder of the slot " + p.Slot + " of the card " + p.Card
@@ -556,7 +564,10 @@ func (m *mainMaker) bear(ctx context.Context, i int) error {
 		if err != nil {
 			return err
 		}
+		m.in.tell.touched()
 	}
+	m.in.tell.done()
+	m.in.tell.begin(LineMakeKey, p.Card)
 	if err := m.in.About(MainKeyAct{Label: p.Label}); err != nil {
 		return err
 	}
@@ -574,6 +585,8 @@ func (m *mainMaker) bear(ctx context.Context, i int) error {
 		}
 		return err
 	}
+	// the key exists, so the touch was given, also when the card failed after it
+	m.in.tell.touched()
 	// born adds the key again, with its public key
 	m.made.Keys, m.made.Unknown = m.made.Keys[:before], ""
 	line, lineErr := m.born(k, born)
@@ -584,7 +597,11 @@ func (m *mainMaker) bear(ctx context.Context, i int) error {
 		return errors.Join(err, lineErr)
 	}
 	k.born = born
-	return m.accept(ctx, i)
+	if err := m.accept(ctx, i); err != nil {
+		return err
+	}
+	m.in.tell.done()
+	return nil
 }
 
 // born notes a key that exists and writes its line into the birth journal.
@@ -682,7 +699,7 @@ func (m *mainMaker) unlock(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		k.signer = &gateSigner{Signer: signer}
+		k.signer = &gateSigner{Signer: signer, tell: m.in.tell}
 	}
 	return nil
 }
@@ -699,6 +716,7 @@ func (m *mainMaker) next(ctx context.Context, want MainKeySignature) error {
 	if i >= len(planned) || planned[i] != want {
 		return ownf("the signature %d is not the one that the plan lists at that place", i+1)
 	}
+	m.in.tell.sign()
 	if err := m.in.About(MainKeyAct{Label: want.Key, N: want.N, Kind: want.Kind, Subject: want.Subject}); err != nil {
 		return err
 	}
@@ -725,6 +743,8 @@ func (m *mainMaker) count(s signedPacket, fingerprint string) error {
 		return ownErr(err, "the line of the signature %d was not written: %v", s.at.N, err)
 	}
 	m.made.SignatureLines.Lines = append(m.made.SignatureLines.Lines, raw)
+	m.in.tell.counted()
+	m.in.tell.full()
 	return nil
 }
 

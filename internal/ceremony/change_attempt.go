@@ -143,7 +143,7 @@ func (r *run) beforeChangeAttempt(err error) error {
 // makeChangeCounted is the make step with the journal of the attempt.
 func (r *run) makeChangeCounted(prep *changePrep, trace Trace) (*ChangeMade, error) {
 	old, held0 := r.signedCertificate()
-	m := &changeMaker{env: r.in.Env, plan: r.plan, old: old, journal: trace.Signatures()}
+	m := &changeMaker{env: r.in.Env, plan: r.plan, old: old, journal: trace.Signatures(), tell: r.tell}
 	listed := r.plan.changeKey().certSHA256
 	if r.plan.Renews() {
 		// the plan of a renewal names no certificate: the one that the newest record lists is held, as judged under the lock

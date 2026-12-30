@@ -311,9 +311,9 @@ func TestAYesNeedsTheNameOfTheRoot(t *testing.T) {
 	t.Parallel()
 	k := newKit(t)
 	end := k.confirm(testPlan())
-	k.settled("Start this plan?")
+	k.settled("Say yes to this plan")
 	text := k.eval(`document.body.innerText`)
-	for _, want := range []string{"The root signs the certificate of the intermediate example-ci.", "root card A", "Serial number of this card", "10000001", testDigest, "Start: 5 signatures", "example-root", "This plan has 1 part."} {
+	for _, want := range []string{"The root signs the certificate of the intermediate example-ci.", "root card A", "Serial number of this card", "10000001", testDigest, "Signatures\n5", "Yes, start", "Type example-root to say yes.", "What happens when you say yes", "This plan has 1 part."} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the page does not say %q", want)
 		}
@@ -322,7 +322,7 @@ func TestAYesNeedsTheNameOfTheRoot(t *testing.T) {
 	still(t, end)
 	k.write("example-boot")
 	k.click("yes", 1)
-	k.page("the note about the name", `document.getElementById('note')?.textContent.includes('not the name') && performance.now() > 900`)
+	k.page("the note about the name", `document.getElementById('field-problem')?.innerText.includes('This is not what the page asks for.') && performance.now() > 900`)
 	k.write("example-root")
 	k.click("yes", 1)
 	if err := take(t, end); err != nil {
@@ -334,7 +334,7 @@ func TestADoubleClickAnswersOneQuestion(t *testing.T) {
 	t.Parallel()
 	k := newKit(t)
 	first := k.confirm(testPlan())
-	k.settled("Start this plan?")
+	k.settled("Say yes to this plan")
 	k.write("example-root")
 	k.click("yes", 2)
 	if err := take(t, first); err != nil {
@@ -345,7 +345,7 @@ func TestADoubleClickAnswersOneQuestion(t *testing.T) {
 	k.eval(`document.getElementById('field').value = 'example-root'; 1`)
 	k.eval(`document.getElementById('yes').dispatchEvent(new MouseEvent('click', {detail: 2, bubbles: true})); 1`)
 	still(t, second)
-	k.settled("Start this plan?")
+	k.settled("Say yes to this plan")
 	k.click("no", 1)
 	if err := take(t, second); !errors.Is(err, question.ErrNo) || errors.Is(err, question.ErrClosed) {
 		t.Errorf("the no gave %v", err)
@@ -365,7 +365,7 @@ func TestAPlanThatChangedAfterItWasShownDoesNotStart(t *testing.T) {
 		return string(text), err
 	}
 	end := k.confirm(p)
-	k.settled("Start this plan?")
+	k.settled("Say yes to this plan")
 	if err := os.WriteFile(file, []byte(strings.Repeat("0", 64)), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -395,24 +395,7 @@ func TestAnAnswerCountsOnlyFromTheQuestionPageAndForTheOpenQuestion(t *testing.T
 	refused := k.desk.Refused()
 	k.eval(`ritueel('` + old + ` no'); 1`)
 	k.until("the refusal of the old number", func() bool { return k.desk.Refused() == refused+1 })
-
-	// The app page knows the number of the open question, and says no with it at once.
-	// It speaks before its first line of HTML, because the window does not stay there. On a busy computer the window can be
-	// away before the page spoke at all, so the page gets more than one chance, each time with the number of the moment.
-	for left := 10; k.desk.Refused() == refused+1; left-- {
-		if left == 0 {
-			t.Fatal("the app page never spoke")
-		}
-		k.settled("The PIN")
-		number = k.eval(`document.body.dataset.number`)
-		var added struct{ Identifier string }
-		k.call(k.session, "Page.addScriptToEvaluateOnNewDocument", map[string]any{
-			"source": `if (location.origin === '` + AppOrigin + `') ritueel('` + number + ` no');`,
-		}, &added)
-		k.call(k.session, "Page.navigate", map[string]any{"url": AppOrigin + "/"}, nil)
-		k.settled("The PIN")
-		k.call(k.session, "Page.removeScriptToEvaluateOnNewDocument", map[string]any{"identifier": added.Identifier}, nil)
-	}
+	number = k.falsePage("The PIN", "no")
 	still(t, end)
 
 	// The window came back to the question by itself, with a new number.
@@ -449,7 +432,7 @@ func TestAHeldWindowShowsNoAppPage(t *testing.T) {
 	k.until("the refusal of two answers to nothing", func() bool { return k.desk.Refused() == refused+2 })
 
 	yes := k.confirm(testPlan())
-	k.settled("Start this plan?")
+	k.settled("Say yes to this plan")
 	k.write("example-root")
 	k.press("Enter")
 	if err := take(t, yes); err != nil {
@@ -506,7 +489,7 @@ func TestALongPlanIsReadToItsEnd(t *testing.T) {
 		p.Words = append(p.Words, fmt.Sprintf("Nothing changes for the intermediate number %d.", i))
 	}
 	end := k.confirm(p)
-	k.settled("Start this plan?")
+	k.settled("Say yes to this plan")
 	k.write("example-root")
 	k.press("Enter")
 	still(t, end)

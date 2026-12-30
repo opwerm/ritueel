@@ -5,16 +5,18 @@ import (
 	"errors"
 	"io"
 	"strings"
+
+	"ritueel.id/ritueel/internal/ceremony/files"
 )
 
-// The words of the member by of a confirmation in the record (docs/reference/ceremony-record.md, "The
-// record").
+// The words of the member by of a confirmation on the command line in the record (docs/reference/ceremony-record.md, "The
+// record"). The words of the window are in package files.
 const (
 	// ConfirmedTyped is a plan that a person confirmed by typing the first eight characters of its
 	// digest.
-	ConfirmedTyped = "typed"
+	ConfirmedTyped = files.ConfirmedTyped
 	// ConfirmedFlag is a plan that a script confirmed with --confirm and the whole digest.
-	ConfirmedFlag = "flag"
+	ConfirmedFlag = files.ConfirmedFlag
 )
 
 // maxTypedLine is the most bytes that the typed line may hold, not counting its line ending: the eight characters
@@ -37,11 +39,22 @@ type Confirm struct {
 	// it is exactly the plan digest in 64 lower-case hexadecimal digits: a value that is missing,
 	// empty, malformed or wrong is not a confirmation (exit code 5).
 	Digest string
+	// Window is set when a person says yes in the window of the app. Nothing is read from a terminal then. It does not go
+	// together with Flag.
+	Window Window
+	// said is the word of the record for the yes that the window gave.
+	said string
 }
+
+// errTwoConfirmations is a caller that gives the flag and the window for one plan.
+var errTwoConfirmations = errors.New("ceremony: a plan is confirmed with --confirm or in the window, not with both, and nothing was written")
 
 // by is the word of the record for this confirmation.
 func (c Confirm) by() string {
-	if c.Flag {
+	switch {
+	case c.Window != nil:
+		return c.said
+	case c.Flag:
 		return ConfirmedFlag
 	}
 	return ConfirmedTyped
@@ -56,6 +69,15 @@ func (c Confirm) by() string {
 func (r *run) confirm() error {
 	c := r.in.Confirm
 	out := r.in.Env.Out
+	if c.Window != nil {
+		if c.Flag {
+			return errTwoConfirmations
+		}
+		if err := r.askWindow(); err != nil {
+			return err
+		}
+		return r.accepted()
+	}
 	if c.Flag {
 		if c.Digest != r.plan.SHA256 {
 			out.Err("not confirmed: --confirm is not the digest of this plan, which is the 64 digits above")
@@ -63,7 +85,7 @@ func (r *run) confirm() error {
 		}
 		out.Err("confirmed with --confirm, the whole plan digest")
 		r.confirmedText = c.Digest
-		return r.stampConfirmed()
+		return r.accepted()
 	}
 	if !r.in.Env.InIsTerminal || r.in.Env.In == nil {
 		out.Err("not confirmed: standard input is not a terminal: a script passes --confirm DIGEST")
@@ -81,7 +103,7 @@ func (r *run) confirm() error {
 	}
 	out.Err("confirmed by typing the first %d characters of the plan digest", typedLength)
 	r.confirmedText = line
-	return r.stampConfirmed()
+	return r.accepted()
 }
 
 // readTypedLine reads one line of at most [maxTypedLine] bytes, not counting its line ending, from in and

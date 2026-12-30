@@ -96,7 +96,7 @@ func TestPrettyPrintedRecordIsNotCanonical(t *testing.T) {
 }
 
 func TestUnknownVersionOfARecordIsNamed(t *testing.T) {
-	for _, v := range []string{"2", "0", "-1", "9007199254740991"} {
+	for _, v := range []string{"3", "0", "-1", "9007199254740991"} {
 		t.Run("version "+v, func(t *testing.T) {
 			b := newBundle(t)
 			r := b.apply(noSet, recordAs(func([]byte) []byte { return []byte(`{"version":` + v + `,"x":{}}`) }))
@@ -124,19 +124,19 @@ func TestUnknownVersionOfARecordIsNamed(t *testing.T) {
 		}
 	})
 	t.Run("nothing else of the record is read", func(t *testing.T) {
-		// A member that version 1 would refuse beside a version it does not know.
+		// A member that a known version would refuse beside a version that is not known.
 		b := newBundle(t)
 		r := b.apply(noSet, recordAs(func([]byte) []byte {
-			return []byte(`{"ceremony":5,"extra":null,"extra":1.5,"version":2}`)
+			return []byte(`{"ceremony":5,"extra":null,"extra":1.5,"version":3}`)
 		}))
 		rep := b.run()
 		has(t, rep, RecordVersionUnknown, recordPath(r))
 		lacks(t, rep, RecordInvalid)
 	})
-	t.Run("a record of version 2 lists no file", func(t *testing.T) {
+	t.Run("a record of version 3 lists no file", func(t *testing.T) {
 		// Its trust set shows as unlisted: the check does not read what it lists.
 		b := newBundle(t)
-		r := b.apply(recordAs(func([]byte) []byte { return []byte(`{"version":2}`) }))
+		r := b.apply(recordAs(func([]byte) []byte { return []byte(`{"version":3}`) }))
 		rep := b.run()
 		has(t, rep, RecordVersionUnknown, recordPath(r))
 		has(t, rep, TrustSetUnlisted, setPath(r))
@@ -433,7 +433,7 @@ func TestRecordThatCannotBeReadPutsItAndEveryRecordAfterItOffTheChain(t *testing
 		"invalid": recordAs(func(c []byte) []byte {
 			return bytes.Replace(c, []byte(`"outcome":"completed"`), []byte(`"outcome":"done"`), 1)
 		}),
-		"version 2":     recordAs(func([]byte) []byte { return []byte(`{"version":2}`) }),
+		"version 3":     recordAs(func([]byte) []byte { return []byte(`{"version":3}`) }),
 		"not an object": recordAs(func([]byte) []byte { return []byte(`[]`) }),
 	}
 	for name, damage := range cases {

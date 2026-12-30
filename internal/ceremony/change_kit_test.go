@@ -65,6 +65,8 @@ type cgW struct {
 	ride func(*ceremony.RunIn)
 	// asNew leaves the cards of the delegations as they come: not set up. The tests of the set-up want that.
 	asNew bool
+	// events hears what a run tells of its work.
+	events func(ceremony.Event)
 }
 
 func cgNew(t testing.TB) *cgW {
@@ -301,7 +303,7 @@ func (w *cgW) run(p *ceremony.PlanOut, found *ceremony.Found) (*ceremony.Done, e
 	defer func() { _ = wr.Close() }()
 	in := ceremony.RunIn{
 		Writer: wr, Env: w.env(p.Prefix), Plan: p, Saved: found == nil, KeyDir: w.keyDir(), BundleDir: w.dir(),
-		Passphrases: w, PassphrasesAgain: w.again,
+		Passphrases: w, PassphrasesAgain: w.again, Events: w.events,
 		OpenChangeStore: func(keyDir, bundleDir string, src software.PassphraseSource) (ceremony.ChangeStore, error) {
 			w.opens++
 			st, err := software.Open(software.Config{KeyDir: keyDir, BundleDir: bundleDir, Mode: software.ModePassphrase, Passphrases: src})

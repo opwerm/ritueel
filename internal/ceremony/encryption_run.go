@@ -251,6 +251,7 @@ func (r *run) openCandidate(e *encryptionRun) error {
 // binding, each signature counted in the journal before the next one is made.
 func (e *encryptionRun) make(ctx context.Context, m *changeMaker) ([]byte, error) {
 	if e.doc.Finishes == nil {
+		m.tell.begin(LineMakeEncryptionKey, "")
 		created, err := planTime(e.doc.Created)
 		if err != nil {
 			return nil, ownErr(err, "the creation time of the plan cannot be read")
@@ -261,6 +262,7 @@ func (e *encryptionRun) make(ctx context.Context, m *changeMaker) ([]byte, error
 		if e.sub, err = openpgp.NewEncryptionSubkey(e.scalar, created); err != nil {
 			return nil, ownErr(err, "the new subkey was not made")
 		}
+		m.tell.done()
 	}
 	var ext *openpgp.Extension
 	if e.extend != nil {
@@ -311,6 +313,8 @@ func (r *run) beforeBackupOrSet(e *encryptionRun) error {
 // was sealed. A make that is finished writes none. It returns the step that failed.
 func (r *run) sealBackup(e *encryptionRun, made *ChangeMade) (step string, err error) {
 	defer e.wipe()
+	// a run that finishes a stopped make has no such line, so nothing is told
+	r.tell.begin(LineSealBackup, "")
 	if err := r.beforeBackupOrSet(e); err != nil {
 		return StepSeal, err
 	}
@@ -381,6 +385,7 @@ func (r *run) sealBackup(e *encryptionRun, made *ChangeMade) (step string, err e
 	e.unopened = false
 	made.Checked = append(made.Checked, checkedBackupSealed)
 	r.console.Err("the backup of the new key is %s; the file was read back and opened", jsonset.EscapeExact(path))
+	r.tell.done()
 	return "", nil
 }
 

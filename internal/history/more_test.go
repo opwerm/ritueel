@@ -142,7 +142,7 @@ func TestShortNamesThatStartLikeTheTemporaryPrefixAreNotTemporary(t *testing.T) 
 // are not canonical (the check does not know the canonical form of a version it cannot read).
 func TestRecordOfAnUnknownVersionIsNotAlsoCalledNotCanonical(t *testing.T) {
 	b := newBundle(t)
-	r := b.apply(noSet, recordAs(func([]byte) []byte { return []byte("{ \"version\": 2,\n  \"b\": 1, \"a\": 2 }\n") }))
+	r := b.apply(noSet, recordAs(func([]byte) []byte { return []byte("{ \"version\": 3,\n  \"b\": 1, \"a\": 2 }\n") }))
 	rep := b.run()
 	wantFindings(t, rep, []wf{{RecordVersionUnknown, recordPath(r)}}, RecordOffChain)
 }

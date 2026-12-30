@@ -10,13 +10,19 @@ import (
 // AppOrigin is the origin of the app page. The name does not exist anywhere (RFC 2606).
 const AppOrigin = "https://ritueel.invalid"
 
-// Asker asks a person. It is what a prompt of the engine needs of a window: one method for each secret, whatever its
-// name, and one for the yes to a plan.
+// Asker asks a person. It is what a prompt of the engine needs of a window: one method for each form of a question. The
+// caller clears every secret that it returns.
 type Asker interface {
-	// Secret asks for a PIN or a passphrase, once. The caller clears what it returns.
+	// Secret asks for a PIN or a passphrase whose rules only the caller knows, once.
 	Secret(ctx context.Context, q question.Secret) ([]byte, error)
-	// Confirm returns nil only for a yes to the plan that was shown.
+	// Choose asks for a new PIN or a new passphrase, typed twice.
+	Choose(ctx context.Context, c question.Choice) ([]byte, error)
+	// PINs asks for the PINs of one or two cards.
+	PINs(ctx context.Context, p question.PINs) ([][]byte, error)
+	// Confirm returns nil only for a typed yes to the plan that was shown.
 	Confirm(ctx context.Context, p question.Plan) error
+	// Begin returns nil only when the person pressed the button of a step that signs nothing.
+	Begin(ctx context.Context, s question.Step) error
 	// Hold keeps the app page away until release is called. An engine holds the window for a whole piece of work, from
 	// before its first question until after its last: otherwise the app page comes between two questions, and it could
 	// hear a person who types on.

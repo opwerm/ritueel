@@ -34,6 +34,8 @@ type Inputs struct {
 	// Cards are the ways to the cards, and Ask is the person.
 	Cards Cards
 	Ask   Asker
+	// Events hears what the run does, line by line: see the member of [ceremony.RunIn] with this name.
+	Events func(ceremony.Event)
 }
 
 // Cards are the ways to the cards. Day, Management and Ports are required for a plan that uses them. The others open a
@@ -132,7 +134,7 @@ func (c *Ceremony) missing(in Inputs) error {
 // runIn is the plan and the inputs as package ceremony takes them. It gives a run only what its kind uses: a run that
 // opens no key file is told of no key directory.
 func (c *Ceremony) runIn(in Inputs) ceremony.RunIn {
-	run := ceremony.RunIn{Writer: c.b.w, Env: in.Env, Confirm: in.Confirm, Plan: c.plan, Saved: c.saved, Wanted: c.used}
+	run := ceremony.RunIn{Writer: c.b.w, Env: in.Env, Confirm: in.Confirm, Plan: c.plan, Saved: c.saved, Wanted: c.used, Events: in.Events}
 	switch c.kind {
 	case TestRoot:
 		run.KeyDir, run.BundleDir = in.KeyDir, c.b.dir

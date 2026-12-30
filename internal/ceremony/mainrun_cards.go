@@ -177,6 +177,7 @@ func (s *mainRun) openSeen(i int) (MainKeyBirthCard, error) {
 // proveManagementKey proves the management key of the card of the key i, with one touch, and closes the card. It changes nothing on the card. A
 // touch that is missed ends the run, and is not asked for again.
 func (s *mainRun) proveManagementKey(i int) error {
+	s.tell.begin(LineCheckManagementKey, s.birth.Keys[i].Card)
 	if err := s.bringCards(); err != nil {
 		return err
 	}
@@ -200,7 +201,12 @@ func (s *mainRun) proveManagementKey(i int) error {
 		return managementKeyRefusal(jsonset.EscapeExact(k.Card), "its sealed file", "the key of the card was changed after the adoption that the history names",
 			mainRunUnopened, err)
 	}
-	return s.ctx.Err()
+	s.tell.touched()
+	if err := s.ctx.Err(); err != nil {
+		return err
+	}
+	s.tell.done()
+	return nil
 }
 
 // openCards is the last look at the cards before the attempt. The cards that get a key stay open for [MakeMainKeys]. A birth of one standby keeps one

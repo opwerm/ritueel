@@ -231,7 +231,7 @@ func (s *mainRun) deletedSummary() {
 // deleteHalfBorn deletes, on both cards, the keys that the run confirmed, after both management keys were proven and
 // before the first new key.
 func (m *mainMaker) deleteHalfBorn(ctx context.Context) error {
-	d := slotDeleter{env: m.in.Env, trace: m.in.Trace, about: m.in.About, touch: m.in.Touch, made: m.made}
+	d := slotDeleter{env: m.in.Env, trace: m.in.Trace, about: m.in.About, touch: m.in.Touch, made: m.made, tell: m.in.tell}
 	for i, k := range m.keys {
 		c := m.in.Cards[i]
 		if err := d.deleteSlot(ctx, targetOf(k.plan), c.Birth, c.Doomed, c.Named, c.ManagementKey); err != nil {
@@ -248,6 +248,7 @@ type slotDeleter struct {
 	about func(MainKeyAct) error
 	touch func(MainKeyTouch)
 	made  *MainKeyMade
+	tell  *lineTeller
 }
 
 // deleteSlot deletes the confirmed public key doomed in the slot of the target. A slot that was found empty, of a key
@@ -256,10 +257,14 @@ func (d slotDeleter) deleteSlot(ctx context.Context, p slotTarget, card MainKeyB
 	if p.HalfBorn == nil {
 		return nil
 	}
+	d.tell.begin(LineDeleteHalfBorn, p.Card)
 	if doomed == nil {
 		if digest := p.HalfBorn.PublicKeySHA256; digest != "" {
-			return d.deletedLine(p, digest)
+			if err := d.deletedLine(p, digest); err != nil {
+				return err
+			}
 		}
+		d.tell.done()
 		return nil
 	}
 	if err := ctx.Err(); err != nil {
@@ -279,6 +284,7 @@ func (d slotDeleter) deleteSlot(ctx context.Context, p slotTarget, card MainKeyB
 	if err != nil && out != rootcard.Changed {
 		return err
 	}
+	d.tell.touched()
 	d.made.Deleted = append(d.made.Deleted, MainKeyBorn{Label: p.HalfBorn.Label, Card: p.Card, Serial: p.Serial, Slot: p.Slot, SPKI: doomed})
 	if lineErr := d.deletedLine(p, digestHex(doomed)); lineErr != nil {
 		return lineErr
@@ -293,6 +299,7 @@ func (d slotDeleter) deleteSlot(ctx context.Context, p slotTarget, card MainKeyB
 	if at := slices.IndexFunc(state.Slots, func(t rootcard.SlotState) bool { return t.Slot == p.Slot }); at < 0 || state.Slots[at].Key != rootcard.No {
 		return ownf("the slot %s of the root card %s does not say that it is empty after the delete", p.Slot, p.Card)
 	}
+	d.tell.done()
 	return nil
 }
 

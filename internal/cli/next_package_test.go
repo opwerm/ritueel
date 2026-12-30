@@ -309,6 +309,8 @@ func (w nxWorld) run(kind next.Kind) next.Needs {
 	}
 	person, opened := &nxPerson{say: w.say}, map[string]bool{}
 	run := next.Inputs{Env: env, Confirm: ceremony.Confirm{Flag: true, Digest: needs.Digest}, Change: change, Cards: w.cards(k, opened), Ask: person}
+	var told []ceremony.Event
+	run.Events = func(e ceremony.Event) { told = append(told, e) }
 	// no more than the needs name
 	if needs.KeyDir != next.NoKeyDir {
 		run.KeyDir = w.keys
@@ -323,6 +325,9 @@ func (w nxWorld) run(kind next.Kind) next.Needs {
 		t.Fatalf("the run of kind %d: %v\n%s", kind, err, &shown)
 	}
 	nxHold(t, needs, person.asked, opened)
+	if lines := k.Plan().Lines(); len(lines) == 0 && len(told) != 0 || len(lines) > 0 && (len(told) == 0 || !slices.Equal(told[0].Lines, lines)) {
+		t.Errorf("the run of kind %d told %d events, which do not begin with the %d lines of its plan", kind, len(told), len(lines))
+	}
 	for _, s := range person.asked {
 		if secret := w.say(s); secret != "" && strings.Contains(shown.String(), secret) {
 			t.Errorf("a secret of kind %d was shown", s.Kind)

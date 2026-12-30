@@ -281,8 +281,9 @@ func Close(ctx context.Context, in CloseIn) (*CloseDone, error) {
 		}
 	}
 	// what the closing record will list, the look at it and the warning are shown BEFORE the confirmation is asked or checked: the person confirms having read them
+	shownFrom := out.count()
 	facts.describe(out, name, attemptDigest, reason)
-	by, err := confirmClose(in, planDigest)
+	by, err := confirmClose(ctx, in, planDigest, shownFrom)
 	if err != nil {
 		return nil, err
 	}
@@ -294,7 +295,7 @@ func Close(ctx context.Context, in CloseIn) (*CloseDone, error) {
 		return nil, fmt.Errorf("the transcript of the close cannot be written, and nothing was written: %w", err)
 	}
 	rec := &files.Record{
-		Version: files.FormatVersion, Ceremony: closing, Command: files.CommandClose, Outcome: files.OutcomeClosed,
+		Version: files.RecordVersion(by), Ceremony: closing, Command: files.CommandClose, Outcome: files.OutcomeClosed,
 		PrevRecordSHA256: st.End, FinishedAt: timeText(now), RanOn: RanOnWorkstation,
 		Confirmation:     &files.Confirmation{By: by, At: timeText(now)},
 		Artifacts:        facts.refs(),
@@ -692,10 +693,18 @@ func planLabels(p *files.Plan) []string {
 }
 
 // confirmClose asks for the confirmation of the close, as apply asks for the one of a plan (record 0005, rules 9 and 14): the first eight
-// characters of the digest of the plan of the attempt typed at a terminal, or the whole digest with --confirm. It returns how it was confirmed.
-func confirmClose(in CloseIn, digest string) (string, error) {
+// characters of the digest of the plan of the attempt typed at a terminal, or the whole digest with --confirm. A close signs nothing, so in the
+// window it is a button, under what close printed from the line shownFrom on. It returns how it was confirmed.
+func confirmClose(ctx context.Context, in CloseIn, digest string, shownFrom int) (string, error) {
 	out, c := in.Env.Out, in.Confirm
 	out.Err("%s", ReasonStoredWords)
+	if c.Window != nil {
+		if c.Flag {
+			return "", errTwoConfirmations
+		}
+		q := WindowQuestion{Title: "Close the ceremony that stopped", Button: "Close it", Words: out.linesFrom(shownFrom), Digest: digest}
+		return askInWindow(ctx, in.Writer.FS, out, c.Window, q, nil)
+	}
 	if c.Flag {
 		if c.Digest != digest {
 			out.Err("not confirmed: --confirm is not the digest of the plan of this attempt")
