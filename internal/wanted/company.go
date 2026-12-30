@@ -16,6 +16,7 @@ const (
 	settingsRootKeys       = "root_keys"
 	settingsBackupRecovery = "backup_recovery"
 	settingsSoftwarePair   = "software_recovery_pair"
+	settingsCertificate    = "certificate_only"
 )
 
 // companyKeys is the number of keys that are born at the first birth of a company root, each on a card of its own.
@@ -27,6 +28,7 @@ var (
 		member{name: settingsRootKeys},
 		member{name: settingsBackupRecovery},
 		member{name: settingsSoftwarePair},
+		member{name: settingsCertificate},
 	)
 	companyKeyMembers = []member{
 		{name: "label", required: true},
@@ -58,6 +60,29 @@ func (s *Settings) RootKeys() []CompanyKey {
 
 // BackupRecovery reports whether backup_recovery is true: each card of root_keys then gets a backup-recovery key too.
 func (s *Settings) BackupRecovery() bool { return s != nil && s.backupRecovery }
+
+// CertificateOnly reports whether certificate_only is true: the root is a certificate root, and no GPG release key is
+// born with it (record 0019, rules 1 to 3). Only this member says so. A bundle that lost its OpenPGP root file is
+// refused.
+func (s *Settings) CertificateOnly() bool { return s != nil && s.certificateOnly }
+
+// takeCertificateOnly reads certificate_only of a company bundle, before release_address: the address stands in the
+// user ID of a GPG key only.
+func (s *Settings) takeCertificateOnly(top *mapping) (err error) {
+	if !top.has(settingsCertificate) {
+		return nil
+	}
+	if s.certificateOnly, err = top.boolean(settingsCertificate); err != nil || !s.certificateOnly {
+		return err
+	}
+	if !top.has(settingsRootKeys) {
+		return top.fail(settingsCertificate, settingsCertificate+" needs "+settingsRootKeys+": it says which keys are born on the root cards; write "+settingsRootKeys+" or remove this member")
+	}
+	if top.has("release_address") {
+		return top.fail("release_address", "release_address is the address of a GPG release key, and "+settingsCertificate+": true asks for a root without one: remove one of the two")
+	}
+	return nil
+}
 
 // SoftwarePair is software_recovery_pair: the label of a recovery pair in software that was made before the root, which
 // the birth takes over. It is empty when the member is not there, and the birth then makes the pair.
@@ -162,7 +187,8 @@ func (m *mapping) companyKeys() ([]CompanyKey, error) {
 // is asked of a card, and otherwise the first fault as an [*Error] that names the file. It refuses what
 // [CheckCompanyRoots] refuses too.
 //
-// The bundle has one X.509 root and one OpenPGP root, both test roots or both not, and no other root. root_keys
+// The bundle has one X.509 root and one OpenPGP root, both test roots or both not, and no other root. With
+// certificate_only: true it has the X.509 root alone. root_keys
 // holds two keys on two cards. Each card has a card file, is of the kind root (rehearsal for a test root), lists
 // piv, declares less than every row in other_rows, and has a serial that no other card file has. It reads no card
 // and no history: that this birth is the first one is the caller's check.
@@ -181,7 +207,7 @@ func CheckCompanyBirth(s *Settings, roots []*Root, cards []*Card) error {
 			return errorf(CardsDir, 0, "a card file was not made by the reader")
 		}
 	}
-	test, err := companyRoots(roots)
+	test, err := companyRoots(roots, s.certificateOnly)
 	if err != nil {
 		return err
 	}
@@ -201,7 +227,8 @@ func CheckCompanyBirth(s *Settings, roots []*Root, cards []*Card) error {
 }
 
 // companyRoots judges the root files of a company that is born on root cards and reports whether they are test roots.
-func companyRoots(roots []*Root) (test bool, err error) {
+// certificateOnly is certificate_only of ritueel.yaml.
+func companyRoots(roots []*Root, certificateOnly bool) (test bool, err error) {
 	var x509, openpgp *Root
 	for _, r := range roots {
 		var same **Root
@@ -217,6 +244,15 @@ func companyRoots(roots []*Root) (test bool, err error) {
 			return false, errorf(r.File.Path, 0, "this is the second root file of the kind "+string(r.Kind)+", and a company has one root of each kind: delete one")
 		}
 		*same = r
+	}
+	if certificateOnly {
+		switch {
+		case openpgp != nil:
+			return false, errorf(openpgp.File.Path, 0, "this file asks for a GPG release key, and "+SettingsPath+" has "+settingsCertificate+": true: delete this file or remove that member")
+		case x509 == nil:
+			return false, errorf(RootsDir, 0, "there is no root file of the kind "+string(RootX509)+", and "+SettingsPath+" asks for a certificate root: add the file")
+		}
+		return x509.Test, nil
 	}
 	for _, need := range []struct {
 		root *Root

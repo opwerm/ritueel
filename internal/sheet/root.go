@@ -47,8 +47,8 @@ func (r *reader) company(st *history.State) bool {
 		{"root-main", guide.KeyRoot, title + ", root key", certEnds, pins},
 		{"software-main", guide.KeySoftware, title + ", software key", primaryEnds, prints},
 	}
-	if len(prints) == 0 {
-		kinds = kinds[:1]
+	if c.CertificateOnly || len(prints) == 0 {
+		kinds = kinds[:1] // a certificate root has no key for software
 	}
 	for _, kind := range kinds {
 		k := Key{

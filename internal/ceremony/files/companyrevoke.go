@@ -22,10 +22,6 @@ func (r *Record) RevokesCompanyKey() bool {
 	return r.Command == CommandRevoke && holdsChange(r.Applied, ChangeRevokeCompanyKey)
 }
 
-// needsVersion2 reports whether the record holds something that version 1 has no member for, so that its version does not
-// follow from the word of its confirmation.
-func (r *Record) needsVersion2() bool { return r.RevokesCompanyKey() }
-
 // CompanyRevokeSignature is the entry of the root list in the member signatures of the record.
 func CompanyRevokeSignature(digest string) map[string]any {
 	return map[string]any{"n": int64(1), "kind": KindRootList, "subject": CompanyListSubject, "signature_sha256": digest}
@@ -47,7 +43,7 @@ func (r *Record) RootListSignature() string {
 func (c checker) companyRevokeRecord(r *Record) error {
 	k, root := r.Revokes, r.Root
 	switch {
-	case r.Version != WindowRecordVersion:
+	case r.Version != ExtendedVersion:
 		return formatError(c.what, "version", "is 2 in a record that revokes a key of a company's root")
 	case root == nil || root.Label == "" || root.X509 == "" || root.OpenPGP == "":
 		return c.missing("root")

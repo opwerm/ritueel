@@ -24,6 +24,8 @@ type CompanyState struct {
 	// Name is the name of the company and Test its test mark, as the birth has them.
 	Name string
 	Test bool
+	// CertificateOnly is true for a certificate root, which has no OpenPGP primary, as the plan of the birth says.
+	CertificateOnly bool
 	// SetDir is the newest completed trust set, Sequence its number, and SignedAt and ListEnd the dates of its root list.
 	SetDir            string
 	Sequence          int64
@@ -48,9 +50,9 @@ type CompanyClosed struct{ Ceremony, Reason, Set string }
 // CompanyStateKey is one root key of a company.
 type CompanyStateKey struct {
 	Label, Card string
-	// Pin and Fingerprint name the X.509 root key and the OpenPGP primary.
+	// Pin and Fingerprint name the X.509 root key and the OpenPGP primary. A certificate root has no Fingerprint.
 	Pin, Fingerprint string
-	// CertificateEnd and PrimaryEnd are their ends in the newest trust set.
+	// CertificateEnd and PrimaryEnd are their ends in the newest trust set. PrimaryEnd is zero for a certificate root.
 	CertificateEnd, PrimaryEnd time.Time
 	// SignedIn is the last completed ceremony that signed with the key.
 	SignedIn string
@@ -81,7 +83,7 @@ func ReadCompanyState(fsys fsx.FS, st *history.State, at time.Time) (*CompanySta
 	if err != nil {
 		return nil, err
 	}
-	out.Made, out.Name, out.Test = true, made.Name, made.Test
+	out.Made, out.Name, out.Test, out.CertificateOnly = true, made.Name, made.Test, made.CertificateOnly
 	out.SetDir, out.Sequence = r.setDir, st.NewestListed.Number
 	out.Revoked = past.revoked
 	for _, k := range past.active() {

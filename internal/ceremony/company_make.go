@@ -8,6 +8,7 @@ import (
 	"crypto/elliptic"
 	"crypto/x509"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"math/big"
 	"slices"
@@ -54,15 +55,23 @@ var companyReasons = []string{"compromised", "superseded"}
 // certificates of both cards: so no card is used again. Each signature takes one touch. The sequence is the number
 // of the trust set; it changes the folder alone.
 func PlanCompanySignatures(labels [2]string, sequence int64) []CompanySignature {
+	return planCompanySignatures(labels, sequence, false)
+}
+
+// planCompanySignatures are the signatures of [PlanCompanySignatures]. A certificate root has no OpenPGP primary, so nothing
+// of one is signed.
+func planCompanySignatures(labels [2]string, sequence int64, certificateOnly bool) []CompanySignature {
 	var out []CompanySignature
 	add := func(label, purpose, kind, reason, file string) {
 		out = append(out, CompanySignature{N: len(out) + 1, Label: label, Purpose: purpose, Kind: kind, Reason: reason, File: file})
 	}
 	set := fmt.Sprintf("%s/%d-*/", trustDir, sequence)
 	for i, l := range labels {
-		add(l, port.PurposeOpenPGPPrimary, kindPrimarySelf, "", set+trustset.KeyringFile)
-		for _, r := range companyReasons {
-			add(l, port.PurposeOpenPGPPrimary, kindPrimaryRevocation, r, "<fingerprint of "+l+">."+r+".asc")
+		if !certificateOnly {
+			add(l, port.PurposeOpenPGPPrimary, kindPrimarySelf, "", set+trustset.KeyringFile)
+			for _, r := range companyReasons {
+				add(l, port.PurposeOpenPGPPrimary, kindPrimaryRevocation, r, "<fingerprint of "+l+">."+r+".asc")
+			}
 		}
 		add(l, port.PurposeX509Root, kindRootCertificate, "", set+trustset.CABundleFile)
 		add(l, port.PurposeX509Root, kindRootRemoval, "", "<pin of "+l+">.removal.jws")
@@ -85,6 +94,41 @@ func companyKeyNames(name, address, label string, test bool) (certificateName, u
 	return certificateName, userID, nil
 }
 
+// companyTexts are the texts of [companyKeyNames] for a root of either kind: a certificate root has no release address, so
+// it has no user ID.
+func companyTexts(certificateOnly bool, name, address, label string, test bool) (certificateName, userID string, err error) {
+	if !certificateOnly {
+		return companyKeyNames(name, address, label, test)
+	}
+	if address != "" {
+		return "", "", errors.New("a certificate root has a release address, and no key of it could hold one")
+	}
+	if certificateName, err = pki.RootCommonName(name, label, test); err != nil {
+		return "", "", fmt.Errorf("the name of the root certificate: %w", err)
+	}
+	return certificateName, "", nil
+}
+
+// companyPurposes are the purposes of the keys of one label, in the order of their slots.
+func companyPurposes(certificateOnly, recovery bool) []string {
+	purposes := []string{port.PurposeX509Root}
+	if !certificateOnly {
+		purposes = append(purposes, port.PurposeOpenPGPPrimary)
+	}
+	if recovery {
+		purposes = append(purposes, port.PurposeBackupRecovery)
+	}
+	return purposes
+}
+
+// companySetNames are the names of the files of a trust set of a company's root. That of a certificate root has no keyring.
+func companySetNames(certificateOnly bool) []string {
+	if certificateOnly {
+		return trustset.FileNames()
+	}
+	return append(trustset.FileNames(), trustset.KeyringFile)
+}
+
 // companyKeyEnd is the end of the certificate and of the primary of a key born at t.
 func companyKeyEnd(t time.Time) (time.Time, error) {
 	return pki.AddMonths(t, pki.RootValidityMonths)
@@ -95,6 +139,8 @@ type CompanyMakeIn struct {
 	// Name and Address are the name and the release address of ritueel.yaml. Test marks test roots.
 	Name, Address string
 	Test          bool
+	// CertificateOnly is that of the plan: the root has no GPG release key, and then Address is empty.
+	CertificateOnly bool
 	// Time is the ceremony time, in whole seconds: the creation time of the primaries too.
 	Time time.Time
 	// Sequence is the trust sequence of the first trust set: the number after those that stand under trust/, 1 or
@@ -158,7 +204,7 @@ type companyMaker struct {
 // judge accepts it. Any error gives no result, and nothing is tried again.
 func MakeCompany(ctx context.Context, in CompanyMakeIn) (made *CompanyMade, err error) {
 	m := &companyMaker{
-		in: in, plan: PlanCompanySignatures(in.Labels, in.Sequence),
+		in: in, plan: planCompanySignatures(in.Labels, in.Sequence, in.CertificateOnly),
 		signers: map[CompanyKey]*gateSigner{}, public: map[CompanyKey]*ecdsa.PublicKey{},
 		certs: map[string][]byte{}, primaries: map[string][]byte{}, prints: map[string]string{},
 	}
@@ -195,16 +241,13 @@ func (m *companyMaker) check() error {
 	if (in.Sequence > 1 || in.LastRecordSHA256 != "") && !files.IsDigest(in.LastRecordSHA256) {
 		return ownf("the digest of the last record is not one, or is missing after sequence 1")
 	}
-	purposes := []string{port.PurposeX509Root, port.PurposeOpenPGPPrimary}
-	if len(in.Recovery) != 0 {
-		purposes = append(purposes, port.PurposeBackupRecovery)
-	}
+	purposes := companyPurposes(in.CertificateOnly, len(in.Recovery) != 0)
 	if len(in.Attested) != 2*len(purposes) || (len(in.Recovery) != 0 && len(in.Recovery) != 2) || len(in.Serials) != 2 {
 		return ownf("the keys, the serials or the recovery files are not those of the two labels")
 	}
 	seen := map[string]bool{}
 	for _, l := range in.Labels {
-		if _, _, err := companyKeyNames(in.Name, in.Address, l, in.Test); err != nil {
+		if _, _, err := companyTexts(in.CertificateOnly, in.Name, in.Address, l, in.Test); err != nil {
 			return ownErr(err, "the name, the label or the release address is refused")
 		}
 		if err := pki.CheckSerial(in.Serials[l]); err != nil {
@@ -295,8 +338,10 @@ func (m *companyMaker) count(s CompanySignature, sha string) error {
 // sign makes the signatures of the plan and the trust set.
 func (m *companyMaker) sign(ctx context.Context) (*trustset.Set, error) {
 	for i, l := range m.in.Labels {
-		if err := m.signPrimary(ctx, l); err != nil {
-			return nil, err
+		if !m.in.CertificateOnly {
+			if err := m.signPrimary(ctx, l); err != nil {
+				return nil, err
+			}
 		}
 		if err := m.signCertificate(ctx, l); err != nil {
 			return nil, err
@@ -445,8 +490,12 @@ func (m *companyMaker) signList(ctx context.Context, l string) (*trustset.Set, e
 		roots = append(roots, trustset.Root{Label: label, X509SPKISHA256: digestHex(m.in.Attested[CompanyKey{label, port.PurposeX509Root}]),
 			OpenPGPFingerprint: m.prints[label]})
 	}
-	d, err := trustset.NewDraft(trustset.Input{Sequence: m.in.Sequence, First: true, LastRecordSHA256: m.in.LastRecordSHA256,
-		SignedAt: m.in.Time, Roots: roots, Certificates: m.certs, OpenPGPCertificates: m.primaries})
+	in := trustset.Input{Sequence: m.in.Sequence, First: true, LastRecordSHA256: m.in.LastRecordSHA256,
+		SignedAt: m.in.Time, Roots: roots, Certificates: m.certs, OpenPGPCertificates: m.primaries}
+	if m.in.CertificateOnly {
+		in.OpenPGPCertificates = nil
+	}
+	d, err := trustset.NewDraft(in)
 	if err != nil {
 		return nil, ownErr(err, "the first root list was not made")
 	}

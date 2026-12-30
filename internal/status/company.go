@@ -145,6 +145,9 @@ func (r *Result) judgeCompanyEnds(c *ceremony.CompanyState, now time.Time) error
 			{endNames{ended: NameRootCertificateEnded, ends: NameRootCertificateEnds}, k.CertificateEnd},
 			{endNames{ended: NameRootPrimaryEnded, ends: NameRootPrimaryEnds}, k.PrimaryEnd},
 		} {
+			if c.CertificateOnly && e.names.ends == NameRootPrimaryEnds {
+				continue // a certificate root has no OpenPGP primary
+			}
 			n := len(r.Findings)
 			if err := r.judgeEnd(e.names, e.end, true, now, true); err != nil {
 				return err

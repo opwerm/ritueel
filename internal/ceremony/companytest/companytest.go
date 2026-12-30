@@ -72,6 +72,8 @@ type Bundle struct {
 	Ceremonies []*Ceremony
 	// NoRecovery leaves the backup recovery keys out of the next birth.
 	NoRecovery bool
+	// CertificateOnly makes the next birth, and each renewal after it, those of a certificate root: no OpenPGP primary.
+	CertificateOnly bool
 	// Takes makes the plan of the next birth one that takes over a pair in software: it writes no file of the pair.
 	Takes bool
 	// Settings, when it is set, makes the ritueel.yaml of the next birth from the label of its pair in software.
@@ -253,6 +255,9 @@ func (b *Bundle) Birth(first, second string) *Ceremony {
 		Name: "Example Co", Address: "release@example.com", Test: true, Time: at, Sequence: c.Sequence, LastRecordSHA256: last,
 		Labels: labels, Serials: map[string]*big.Int{}, Attested: map[ceremony.CompanyKey][]byte{}, Recovery: map[string][]byte{},
 	}
+	if b.CertificateOnly {
+		in.CertificateOnly, in.Address = true, ""
+	}
 	signers := map[ceremony.CompanyKey]crypto.Signer{}
 	var births []byte
 	pins, prints := map[string]string{}, map[string]string{}
@@ -272,7 +277,10 @@ func (b *Bundle) Birth(first, second string) *Ceremony {
 	}
 	for i, l := range labels {
 		in.Serials[l] = new(big.Int).Lsh(big.NewInt(int64(i)+5), 100) // a serial has 64 bits or more
-		purposes := []string{port.PurposeX509Root, port.PurposeOpenPGPPrimary}
+		purposes := []string{port.PurposeX509Root}
+		if !b.CertificateOnly {
+			purposes = append(purposes, port.PurposeOpenPGPPrimary)
+		}
 		if !b.NoRecovery {
 			purposes = append(purposes, port.PurposeBackupRecovery)
 		}
@@ -300,12 +308,13 @@ func (b *Bundle) Birth(first, second string) *Ceremony {
 	var signatures []byte
 	var planned, made []any
 	revocations := map[string]map[string]string{first: {}, second: {}}
-	for _, s := range ceremony.PlanCompanySignatures(labels, c.Sequence) {
+	in.Before = func(s ceremony.CompanySignature) error {
 		entry := map[string]any{"n": int64(s.N), "kind": s.Kind, "subject": s.Label, "key": s.Label}
 		if s.Reason != "" {
 			entry["reason"] = s.Reason
 		}
 		planned = append(planned, entry)
+		return nil
 	}
 	in.Signer = func(_ context.Context, key ceremony.CompanyKey) (crypto.Signer, error) { return signers[key], nil }
 	in.After = func(s ceremony.CompanySignature, digest string) error {
@@ -334,7 +343,11 @@ func (b *Bundle) Birth(first, second string) *Ceremony {
 	}
 
 	rec := &files.Record{Version: 1, Ceremony: c.Folder, Command: files.CommandApply, Outcome: files.OutcomeCompleted,
-		TrustSequence: c.Sequence, Signatures: made, Wanted: []files.FileRef{{Path: "ritueel.yaml"}}}
+		TrustSequence: c.Sequence, Signatures: made, Wanted: []files.FileRef{{Path: "ritueel.yaml"}}, CertificateOnly: b.CertificateOnly}
+	if b.CertificateOnly { // a record of version 2 has it always
+		rec.Confirmation = &files.Confirmation{By: files.ConfirmedTyped, At: stamp}
+	}
+	rec.Version = rec.LowestVersion()
 	c.Record = rec
 	add := func(path string, data []byte) {
 		b.Files[path] = data
@@ -347,10 +360,10 @@ func (b *Bundle) Birth(first, second string) *Ceremony {
 	b.check(err)
 	plan := &files.Plan{Version: 1, Ceremony: c.Folder, Command: files.CommandApply, TrustSequence: &c.Sequence,
 		LastRecordSHA256: last, Signatures: planned, CompanyBirth: &files.CompanyBirthPlan{
-			Name: in.Name, ReleaseAddress: in.Address, Test: in.Test, Ends: ends.Format(time.RFC3339),
-			Reasons: []string{files.ReasonCompromised, files.ReasonSuperseded},
-			Writes:  []string{"roots/*/root.json"}, OutsideFiles: []string{"*.removal.jws"},
+			CertificateOnly: b.CertificateOnly, Name: in.Name, ReleaseAddress: in.Address, Test: in.Test, Ends: ends.Format(time.RFC3339),
+			Writes: []string{"roots/*/root.json"}, OutsideFiles: []string{"*.removal.jws"},
 		}}
+	plan.Version, plan.CompanyBirth.Reasons = plan.LowestVersion(), plan.CompanyBirth.RevocationReasons()
 	if !b.NoRecovery && !b.Takes {
 		// the birth makes its pair in software, so its file is written
 		plan.CompanyBirth.OutsideFiles = append(plan.CompanyBirth.OutsideFiles, files.SoftwarePairFile)
@@ -362,6 +375,10 @@ func (b *Bundle) Birth(first, second string) *Ceremony {
 			OpenPGPFingerprint: prints[l], OpenPGPCreated: stamp, Revocations: revocations[l],
 			RemovalSHA256: files.Digest(c.Outside[pins[l]+".removal.jws"]),
 			StoreRef:      &files.StoreRef{Serial: serials[l], Row: Row},
+		}
+		if b.CertificateOnly {
+			root.CertificateOnly, root.OpenPGPCreated, root.Revocations = true, "", nil
+			root.Version = root.LowestVersion()
 		}
 		data, err := root.Canonical()
 		b.check(err)
@@ -377,24 +394,23 @@ func (b *Bundle) Birth(first, second string) *Ceremony {
 		}
 		sealed := []byte("sealed " + cards[l] + " " + c.Folder)
 		add(files.SealedCardPath(cards[l], files.Digest(sealed)), sealed)
-		for _, reason := range []string{files.ReasonCompromised, files.ReasonSuperseded} {
+		for _, reason := range plan.CompanyBirth.RevocationReasons() {
 			rec.Revocations = append(rec.Revocations, files.RevocationEntry{Label: l, Reason: reason, SHA256: revocations[l][reason]})
 		}
 		rec.Revocations = append(rec.Revocations, files.RevocationEntry{Label: l, Reason: files.ReasonRootRemoval, SHA256: root.RemovalSHA256})
 
-		slots := files.RootCardSlots(Row)
+		slots := files.SlotsOfCompanyKey(Row, b.CertificateOnly, !b.NoRecovery)
 		certificateName, err := pki.RootCommonName(in.Name, l, in.Test)
 		b.check(err)
-		userID, err := openpgp.UserID(in.Name, l, in.Address, in.Test)
-		b.check(err)
-		k := files.CompanyKeyPlan{Label: l, Card: cards[l], Serial: serials[l], Row: Row,
-			Slots:             files.CompanySlots{X509Root: slots[0], OpenPGPPrimary: slots[1]},
-			CertificateSerial: in.Serials[l].Text(16), Needs: files.NeedsOfCompanyKey(files.RootCardFirmware),
-			CertificateName: certificateName, UserID: userID, Rules: files.RulesOfCompanyKey(Row, !b.NoRecovery),
-			CardSteps: files.StepsOfCompanyKey(0, !b.NoRecovery)}
-		if !b.NoRecovery {
-			k.Slots.BackupRecovery = slots[3]
+		userID := ""
+		if !b.CertificateOnly {
+			userID, err = openpgp.UserID(in.Name, l, in.Address, in.Test)
+			b.check(err)
 		}
+		k := files.CompanyKeyPlan{Label: l, Card: cards[l], Serial: serials[l], Row: Row, Slots: slots,
+			CertificateSerial: in.Serials[l].Text(16), Needs: files.NeedsOfCompanyKey(files.RootCardFirmware),
+			CertificateName: certificateName, UserID: userID, Rules: files.RulesOfCompanySlots(Row, slots),
+			CardSteps: files.StepsOfCompanySlots(0, slots)}
 		if h := b.HalfBorn[l]; h != nil {
 			k.HalfBorn = h
 			n := 0
@@ -403,7 +419,7 @@ func (b *Bundle) Birth(first, second string) *Ceremony {
 					n++
 				}
 			}
-			k.CardSteps = files.StepsOfCompanyKey(n, !b.NoRecovery)
+			k.CardSteps = files.StepsOfCompanySlots(n, slots)
 		}
 		request, answer, err := files.CardSecretsRequestPaths("card-secrets-" + cards[l])
 		b.check(err)
@@ -591,14 +607,19 @@ func (b *Bundle) Renew(label string, how Renewal) *Ceremony {
 
 	var signatures []byte
 	var planned, made []any
-	for _, s := range ceremony.PlanCompanyRenewalSignatures(label, c.Sequence) {
-		planned = append(planned, map[string]any{"n": int64(s.N), "kind": s.Kind, "subject": s.Label})
+	address := "release@example.com"
+	if b.CertificateOnly {
+		address = ""
 	}
 	in := ceremony.CompanyRenewIn{
-		Name: "Example Co", Address: "release@example.com", Test: true, Time: at, Sequence: c.Sequence, LastRecordSHA256: last,
+		Name: "Example Co", Address: address, Test: true, CertificateOnly: b.CertificateOnly, Time: at, Sequence: c.Sequence, LastRecordSHA256: last,
 		PreviousList: b.Files[set+"/root-list.json"], PreviousCABundle: b.Files[set+"/ca-bundle.pem"], PreviousKeyring: b.Files[set+"/keyring.gpg"],
 		Earlier: earlier, DeadNumbers: dead, Label: label, Serial: new(big.Int).Lsh(big.NewInt(int64(len(b.Ceremonies))+9), 100),
 		Signer: func(_ context.Context, key ceremony.CompanyKey) (crypto.Signer, error) { return b.signers[key], nil },
+		Before: func(s ceremony.CompanySignature) error {
+			planned = append(planned, map[string]any{"n": int64(s.N), "kind": s.Kind, "subject": s.Label})
+			return nil
+		},
 		After: func(s ceremony.CompanySignature, digest string) error {
 			key := root.X509SPKISHA256
 			if s.Purpose == port.PurposeOpenPGPPrimary {
@@ -659,6 +680,11 @@ func (b *Bundle) Renew(label string, how Renewal) *Ceremony {
 				item("roots/"+label, root.OpenPGPFingerprint, certEnd(set), certEnd(out.SetDir)),
 				item(files.RenewRootList, root.X509SPKISHA256, listEnd(list), listEnd(now)),
 			}}}
+	if b.CertificateOnly {
+		plan.Renewal.CertificateOnly = true
+		plan.Renewal.Items = slices.Delete(plan.Renewal.Items, 1, 2)
+		plan.Version = plan.LowestVersion()
+	}
 	planData := b.canonical(plan)
 	b.Files[c.Path(files.PlanFile)] = planData
 	b.Files[c.Path(files.AttemptFile)] = b.canonical(&files.Attempt{Version: 1, Ceremony: c.Folder, Root: label, PlanSHA256: files.Digest(planData)})

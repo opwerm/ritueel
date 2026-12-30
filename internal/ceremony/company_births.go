@@ -684,7 +684,11 @@ func (m *companyMaking) showKeys() error {
 		}
 		seen[k.Pin] = true
 	}
-	m.console.Err("every key exists on its card; these are their fingerprints and the SHA-256 of their public keys:")
+	exists := "every key exists on its card; these are their fingerprints and the SHA-256 of their public keys:"
+	if m.birth.CertificateOnly {
+		exists = "every key exists on its card; these are the SHA-256 of their public keys:"
+	}
+	m.console.Err("%s", exists)
 	for _, k := range m.made.Keys {
 		id := "public key SHA-256 " + k.Pin
 		if k.Fingerprint != "" {

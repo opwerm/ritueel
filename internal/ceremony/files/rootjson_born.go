@@ -46,14 +46,16 @@ func (r *RootJSON) CompanyOnCard() bool {
 }
 
 // validateCompanyOnCard holds a company's key on a card to its one shape: an X.509 key with its removal
-// authorisation and an OpenPGP primary, in a row of the company.
+// authorisation and an OpenPGP primary, in a row of the company. A key of a certificate root has no primary, and says so.
 func (r *RootJSON) validateCompanyOnCard(c checker) error {
 	switch {
+	case r.CertificateOnly && r.OpenPGPFingerprint != "":
+		return formatError(c.what, certificateOnlyMember, "is absent for a key that has an OpenPGP primary")
 	case r.Store != StorePIV:
 		return formatError(c.what, "store", "is piv for a key that lives on a root card")
 	case r.X509SPKISHA256 == "":
 		return c.missing("x509_spki_sha256")
-	case r.OpenPGPFingerprint == "":
+	case r.OpenPGPFingerprint == "" && !r.CertificateOnly:
 		return c.missing("openpgp_fingerprint")
 	case r.RemovalSHA256 == "":
 		return c.missing("removal_sha256")
@@ -68,8 +70,8 @@ func (r *RootJSON) validateCompanyOnCard(c checker) error {
 }
 
 // CompanyAttestationPaths are the paths of the attestation files of a company's key on a card: the certificates of the
-// slots of its X.509 key and of its OpenPGP primary, that of its recovery key when recovery is true, the certificate of
-// the card and what ritueel read. It is nil for another root.json.
+// slots of its X.509 key and of its OpenPGP primary (a key of a certificate root has none), that of its recovery key when
+// recovery is true, the certificate of the card and what ritueel read. It is nil for another root.json.
 func CompanyAttestationPaths(r *RootJSON, recovery bool) []string {
 	if !r.CompanyOnCard() {
 		return nil
@@ -79,7 +81,10 @@ func CompanyAttestationPaths(r *RootJSON, recovery bool) []string {
 		return nil
 	}
 	dir := "roots/" + r.Label + "/attestation/"
-	out := []string{dir + "slot-" + row[0] + ".pem", dir + "slot-" + row[1] + ".pem"}
+	out := []string{dir + "slot-" + row[0] + ".pem"}
+	if !r.CertificateOnly {
+		out = append(out, dir+"slot-"+row[1]+".pem")
+	}
 	if recovery {
 		out = append(out, dir+"slot-"+row[3]+".pem")
 	}
@@ -104,12 +109,18 @@ func CheckCompanyArtifacts(r *RootJSON, artifacts []FileRef) error {
 	if row := RootCardSlots(r.StoreRef.Row); !recovery && row != nil && lists(artifacts, "roots/"+r.Label+"/attestation/slot-"+row[3]+".pem") {
 		return formatError("ceremony record", "artifacts", "lists the attestation of a recovery key of %s and no recovery file", r.Label)
 	}
+	if row := RootCardSlots(r.StoreRef.Row); r.CertificateOnly && row != nil && lists(artifacts, "roots/"+r.Label+"/attestation/slot-"+row[1]+".pem") {
+		return formatError("ceremony record", "artifacts", "lists the attestation of an OpenPGP primary of %s, and its root is a certificate root", r.Label)
+	}
 	return nil
 }
 
 func (r *RootJSON) validateBorn(c checker) error {
 	if r.CompanyOnCard() {
 		return r.validateCompanyOnCard(c)
+	}
+	if r.CertificateOnly {
+		return formatError(c.what, certificateOnlyMember, "is only in the file of a company's key on a card")
 	}
 	if !r.Born() {
 		return nil

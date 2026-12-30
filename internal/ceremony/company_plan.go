@@ -16,7 +16,6 @@ import (
 	"ritueel.id/ritueel/internal/keystore/port"
 	"ritueel.id/ritueel/internal/pki"
 	"ritueel.id/ritueel/internal/strictjson"
-	"ritueel.id/ritueel/internal/trustset"
 	"ritueel.id/ritueel/internal/wanted"
 )
 
@@ -87,7 +86,7 @@ func companyBirths(b *files.CompanyBirthPlan) []PlanBirth {
 // companySignatures are the signatures of [PlanCompanySignatures] as a plan lists them, at the ceremony time t.
 func companySignatures(b *files.CompanyBirthPlan, sequence int64, t time.Time) []CompanyPlanSignature {
 	var out []CompanyPlanSignature
-	for _, s := range PlanCompanySignatures(companyLabels(b), sequence) {
+	for _, s := range planCompanySignatures(companyLabels(b), sequence, b.CertificateOnly) {
 		subject := s.Label
 		if s.Kind == kindRootList {
 			subject = companyListSubject
@@ -138,10 +137,10 @@ func companyWrites(b *files.CompanyBirthPlan, sequence int64, taken bool) (write
 	for _, k := range b.Keys {
 		writes = append(writes, files.NewSealedCardPaths(k.Card))
 	}
-	for _, name := range append(trustset.FileNames(), trustset.KeyringFile) {
+	for _, name := range companySetNames(b.CertificateOnly) {
 		writes = append(writes, fmt.Sprintf("%s/%d-*/%s", trustDir, sequence, name))
 	}
-	for _, s := range PlanCompanySignatures(companyLabels(b), sequence) {
+	for _, s := range planCompanySignatures(companyLabels(b), sequence, b.CertificateOnly) {
 		if s.Kind == kindRootRemoval || s.Kind == kindPrimaryRevocation {
 			outside = append(outside, s.File)
 		}
@@ -231,7 +230,7 @@ func companyDoc(f *Found, t time.Time, program buildinfo.Program, serials [2]str
 	birth.Writes, birth.OutsideFiles = companyWrites(&birth, due.sequence, f.Settings.SoftwarePair() != "")
 	sigs := companySignatures(&birth, due.sequence, t)
 	return &companyPlanDoc{
-		Version:          files.FormatVersion,
+		Version:          (&files.Plan{CompanyBirth: &birth}).LowestVersion(),
 		Ceremony:         ceremonyName(t),
 		Command:          files.CommandApply,
 		MadeAt:           timeText(t),
@@ -270,7 +269,7 @@ func readCompanyDoc(own []byte) (*PlanOut, []byte, error) {
 func (d *companyPlanDoc) check() (*PlanOut, error) {
 	b := d.CompanyBirth
 	switch {
-	case d.Version != files.FormatVersion || d.Command != files.CommandApply:
+	case d.Version != (&files.Plan{CompanyBirth: b}).LowestVersion() || d.Command != files.CommandApply:
 		return nil, errors.New("version or command")
 	case d.Ritueel == nil || b == nil || len(b.Keys) != 2:
 		return nil, errors.New("a member is missing")
@@ -342,7 +341,7 @@ func checkCompanySigned(b *files.CompanyBirthPlan, t time.Time) error {
 		return errors.New("company_birth.ends is not the end of a key born at the time of the ceremony")
 	}
 	for _, k := range b.Keys {
-		certificateName, userID, err := companyKeyNames(b.Name, b.ReleaseAddress, k.Label, b.Test)
+		certificateName, userID, err := companyTexts(b.CertificateOnly, b.Name, b.ReleaseAddress, k.Label, b.Test)
 		if err != nil {
 			return fmt.Errorf("company_birth: %w", err)
 		}
@@ -353,7 +352,8 @@ func checkCompanySigned(b *files.CompanyBirthPlan, t time.Time) error {
 	return nil
 }
 
-// checkWanted judges the list of wanted files: ritueel.yaml, the two card files and two root files, in path order.
+// checkWanted judges the list of wanted files: ritueel.yaml, the two card files and two root files, in path order. A
+// certificate root has one root file.
 func (d *companyPlanDoc) checkWanted() error {
 	var paths, roots []string
 	for _, w := range d.Wanted {
@@ -373,6 +373,12 @@ func (d *companyPlanDoc) checkWanted() error {
 	}
 	need = append(need, roots...)
 	slices.Sort(need)
+	if d.CompanyBirth.CertificateOnly {
+		if len(roots) != 1 || !slices.Equal(paths, need) {
+			return errors.New("wanted is not ritueel.yaml, the two card files and the one root file, in path order")
+		}
+		return nil
+	}
 	if len(roots) != 2 || !slices.Equal(paths, need) {
 		return errors.New("wanted is not ritueel.yaml, the two card files and the two root files, in path order")
 	}

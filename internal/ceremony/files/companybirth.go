@@ -46,17 +46,20 @@ var companyReasons = []string{ReasonCompromised, ReasonSuperseded}
 
 // CompanyBirthPlan is the member company_birth of a plan. It holds no secret.
 type CompanyBirthPlan struct {
+	// CertificateOnly is true for a certificate root, which has no GPG release key: [CompanyBirthPlan.CertificateOnly] says
+	// what the run leaves out, and never a member that is missing. It is a member of version 2 of the plan.
+	CertificateOnly bool `json:"certificate_only,omitempty"`
 	// Name and ReleaseAddress are the company's name and release address, which are signed into the certificates and
-	// the keys. Test is true for a test root.
+	// the keys. A certificate root has no release address. Test is true for a test root.
 	Name           string `json:"name"`
-	ReleaseAddress string `json:"release_address"`
+	ReleaseAddress string `json:"release_address,omitempty"`
 	Test           bool   `json:"test"`
 	// Ends is the end of each root certificate and of each OpenPGP primary.
 	Ends string `json:"ends"`
 	// Keys are the two labels of the birth, in order.
 	Keys []CompanyKeyPlan `json:"keys"`
-	// Reasons are the reasons of the revocations that are made for each label.
-	Reasons []string `json:"reasons"`
+	// Reasons are the reasons of the revocations that are made for each label. A certificate root has none.
+	Reasons []string `json:"reasons,omitempty"`
 	// Writes are the files that the run writes into the bundle; a "*" stands for what the birth gives.
 	Writes []string `json:"writes"`
 	// OutsideFiles are the names of the files that go to a folder apart. A plan names no folder.
@@ -75,9 +78,10 @@ type CompanyKeyPlan struct {
 	Slots  CompanySlots `json:"slots"`
 	// CertificateSerial is the serial of the root certificate, in hexadecimal.
 	CertificateSerial string `json:"certificate_serial"`
-	// CertificateName is the common name of the root certificate, and UserID the user ID of the OpenPGP primary.
+	// CertificateName is the common name of the root certificate, and UserID the user ID of the OpenPGP primary, which a
+	// certificate root has not.
 	CertificateName string `json:"certificate_name"`
-	UserID          string `json:"user_id"`
+	UserID          string `json:"user_id,omitempty"`
 	// Rules are the PIN rule and the touch rule of each slot.
 	Rules CompanySlotRules `json:"rules"`
 	Needs CompanyKeyNeeds  `json:"needs"`
@@ -91,11 +95,30 @@ type CompanyKeyPlan struct {
 }
 
 // CompanySlots are the slots of the keys of one label, by purpose (a member name holds no hyphen, so the purposes are
-// written with an underscore). A bundle without backup recovery keys leaves the third out.
+// written with an underscore). A certificate root leaves the second out, and a bundle without backup recovery keys the
+// third.
 type CompanySlots struct {
 	X509Root       string `json:"x509_root"`
-	OpenPGPPrimary string `json:"openpgp_primary"`
+	OpenPGPPrimary string `json:"openpgp_primary,omitempty"`
 	BackupRecovery string `json:"backup_recovery,omitempty"`
+}
+
+// SlotsOfCompanyKey are the slots of the keys of one label in a row: without the slot of the OpenPGP primary for a
+// certificate root, and with that of the recovery key when recovery is true. They are empty for a row that is not one of a
+// bundle.
+func SlotsOfCompanyKey(row int64, certificateOnly, recovery bool) (s CompanySlots) {
+	slots := RootCardSlots(row)
+	if slots == nil {
+		return s
+	}
+	s.X509Root = slots[0]
+	if !certificateOnly {
+		s.OpenPGPPrimary = slots[1]
+	}
+	if recovery {
+		s.BackupRecovery = slots[3]
+	}
+	return s
 }
 
 // CompanySlotRule is the PIN rule and the touch rule of the key of one slot.
@@ -107,13 +130,29 @@ type CompanySlotRule struct {
 // CompanySlotRules are the rules of the slots of one label, by purpose.
 type CompanySlotRules struct {
 	X509Root       CompanySlotRule  `json:"x509_root"`
-	OpenPGPPrimary CompanySlotRule  `json:"openpgp_primary"`
+	OpenPGPPrimary *CompanySlotRule `json:"openpgp_primary,omitempty"`
 	BackupRecovery *CompanySlotRule `json:"backup_recovery,omitempty"`
 }
 
-// RulesOfCompanyKey are the rules of the keys of a row, as the declaration that opens a card to make each key has
-// them. A row that is not one of a bundle gives empty rules.
+// RulesOfCompanyKey are the rules of the keys of a row of a root with both halves, as the declaration that opens a card to
+// make each key has them. A row that is not one of a bundle gives empty rules.
 func RulesOfCompanyKey(row int64, recovery bool) CompanySlotRules {
+	return RulesOfCompanySlots(row, slotsThere(true, recovery))
+}
+
+// slotsThere says which slots a root has, for a caller that needs no more than that.
+func slotsThere(openpgp, recovery bool) (s CompanySlots) {
+	if openpgp {
+		s.OpenPGPPrimary = "there"
+	}
+	if recovery {
+		s.BackupRecovery = "there"
+	}
+	return s
+}
+
+// RulesOfCompanySlots are the rules of the keys of a row for the slots that are there.
+func RulesOfCompanySlots(row int64, slots CompanySlots) CompanySlotRules {
 	of := func(purpose string) CompanySlotRule {
 		d, err := port.CardPurposeNamed(int(row), purpose)
 		if err != nil {
@@ -121,8 +160,12 @@ func RulesOfCompanyKey(row int64, recovery bool) CompanySlotRules {
 		}
 		return CompanySlotRule{PINPolicy: string(d.PINPolicy), TouchPolicy: string(d.TouchPolicy)}
 	}
-	rules := CompanySlotRules{X509Root: of(port.PurposeX509Root), OpenPGPPrimary: of(port.PurposeOpenPGPPrimary)}
-	if recovery {
+	rules := CompanySlotRules{X509Root: of(port.PurposeX509Root)}
+	if slots.OpenPGPPrimary != "" {
+		r := of(port.PurposeOpenPGPPrimary)
+		rules.OpenPGPPrimary = &r
+	}
+	if slots.BackupRecovery != "" {
 		r := of(port.PurposeBackupRecovery)
 		rules.BackupRecovery = &r
 	}
@@ -131,10 +174,8 @@ func RulesOfCompanyKey(row int64, recovery bool) CompanySlotRules {
 
 // same reports whether the two name the same rules for the same slots.
 func (r CompanySlotRules) same(o CompanySlotRules) bool {
-	if r.X509Root != o.X509Root || r.OpenPGPPrimary != o.OpenPGPPrimary || (r.BackupRecovery == nil) != (o.BackupRecovery == nil) {
-		return false
-	}
-	return r.BackupRecovery == nil || *r.BackupRecovery == *o.BackupRecovery
+	equal := func(a, b *CompanySlotRule) bool { return a == b || a != nil && b != nil && *a == *b }
+	return r.X509Root == o.X509Root && equal(r.OpenPGPPrimary, o.OpenPGPPrimary) && equal(r.BackupRecovery, o.BackupRecovery)
 }
 
 // RootFile reports whether the run of the birth writes a file at the path under roots/.
@@ -149,13 +190,23 @@ func (b *CompanyBirthPlan) RootFile(path string) bool {
 			return true
 		}
 		return name == RootJSONFile || name == "attestation/card.pem" || name == "attestation/result.json" ||
-			name == "attestation/slot-"+k.Slots.X509Root+".pem" || name == "attestation/slot-"+k.Slots.OpenPGPPrimary+".pem"
+			name == "attestation/slot-"+k.Slots.X509Root+".pem" ||
+			k.Slots.OpenPGPPrimary != "" && name == "attestation/slot-"+k.Slots.OpenPGPPrimary+".pem"
 	})
 }
 
-// SetFile reports whether the run of the birth writes a file of the name in its trust set.
+// SetFile reports whether the run of the birth writes a file of the name in its trust set. That of a certificate root has
+// no keyring.
 func (b *CompanyBirthPlan) SetFile(name string) bool {
-	return name == "root-list.json" || name == "root-list.jws" || name == "ca-bundle.pem" || name == "keyring.gpg"
+	return slices.Contains(CompanySetFiles(b.CertificateOnly), name)
+}
+
+// CompanySetFiles are the names of the files of a trust set of a company's root, in the order of their names.
+func CompanySetFiles(certificateOnly bool) []string {
+	if certificateOnly {
+		return []string{"ca-bundle.pem", "root-list.json", "root-list.jws"}
+	}
+	return []string{"ca-bundle.pem", "keyring.gpg", "root-list.json", "root-list.jws"}
 }
 
 // CompanyHalfBorn are the half-born keys of one row, by the purpose of the slot.
@@ -214,15 +265,24 @@ func higherVersion(a, b string) bool {
 }
 
 // StepsOfCompanyKey are the steps on one card of a company's birth, in order: the proof of the management key, a delete
-// for each half-born key, the placeholder and the key of each slot, and the proof of the recovery key.
+// for each half-born key, the placeholder and the key of each slot, and the proof of the recovery key. The root has both
+// halves.
 func StepsOfCompanyKey(deletes int, recovery bool) []string {
+	return StepsOfCompanySlots(deletes, slotsThere(true, recovery))
+}
+
+// StepsOfCompanySlots are the steps of [StepsOfCompanyKey] for the slots that are there.
+func StepsOfCompanySlots(deletes int, slots CompanySlots) []string {
 	steps := []string{StepCheckManagementKey}
 	for range deletes {
 		steps = append(steps, StepDeleteHalfBorn)
 	}
-	keys := 2
+	keys, recovery := 1, slots.BackupRecovery != ""
+	if slots.OpenPGPPrimary != "" {
+		keys++
+	}
 	if recovery {
-		keys = 3
+		keys++
 	}
 	for range keys {
 		steps = append(steps, StepWritePlaceholder, StepMakeKey)
@@ -268,20 +328,25 @@ func (c checker) companyPlan(data []byte, p *Plan) error {
 		"card_setup", "encryption_key", "card_load", "card_adoption", "card_secrets_answer", "main_key_birth"); err != nil {
 		return err
 	}
+	if b.CertificateOnly {
+		if err := c.certificateBirth(b); err != nil {
+			return err
+		}
+	}
 	switch {
 	case b.Name == "":
 		return c.missing("company_birth.name")
-	case b.ReleaseAddress == "":
+	case b.ReleaseAddress == "" && !b.CertificateOnly:
 		return c.missing("company_birth.release_address")
 	}
 	if err := c.time("company_birth.ends", b.Ends, true); err != nil {
 		return err
 	}
-	if !slices.Equal(b.Reasons, companyReasons) {
+	if !slices.Equal(b.Reasons, b.RevocationReasons()) {
 		return formatError(c.what, "company_birth.reasons", "is not compromised and superseded")
 	}
 	for _, k := range b.Keys {
-		if err := c.companyKey(k); err != nil {
+		if err := c.companyKey(k, b.CertificateOnly); err != nil {
 			return err
 		}
 	}
@@ -305,8 +370,8 @@ func (c checker) companyPlan(data []byte, p *Plan) error {
 // zero, other than 0.
 func companySerial(s string) bool { return s != "" && s != "0" && wanted.SerialKey(s) == s }
 
-// companyKey checks what a plan says of one label.
-func (c checker) companyKey(k CompanyKeyPlan) error {
+// companyKey checks what a plan says of one label. certificateOnly is that of the plan.
+func (c checker) companyKey(k CompanyKeyPlan, certificateOnly bool) error {
 	const at = "company_birth.keys."
 	switch {
 	case wanted.ValidName(k.Card) != nil:
@@ -316,21 +381,20 @@ func (c checker) companyKey(k CompanyKeyPlan) error {
 	case k.Row < companyFirstRow || k.Row > lastKeyRow:
 		return formatError(c.what, at+"row", "is not a row from %d to %d: row 2 is that of an adoption", companyFirstRow, lastKeyRow)
 	}
-	row := RootCardSlots(k.Row)
 	switch {
-	case k.Slots.X509Root != row[0] || k.Slots.OpenPGPPrimary != row[1] || k.Slots.BackupRecovery != "" && k.Slots.BackupRecovery != row[3]:
+	case k.Slots != SlotsOfCompanyKey(k.Row, certificateOnly, k.Slots.BackupRecovery != ""):
 		return formatError(c.what, at+"slots", "are not the slots of the row for these purposes")
 	case k.CertificateSerial == "" || len(k.CertificateSerial) > 40 || k.CertificateSerial[0] == '0' || strings.Trim(k.CertificateSerial, "0123456789abcdef") != "":
 		return formatError(c.what, at+"certificate_serial", "is not a serial of 1 to 40 lower-case hexadecimal digits without leading zeros")
 	case k.CertificateName == "":
 		return c.missing(at + "certificate_name")
-	case k.UserID == "":
+	case k.UserID == "" && !certificateOnly:
 		return c.missing(at + "user_id")
-	case !k.Rules.same(RulesOfCompanyKey(k.Row, k.Slots.BackupRecovery != "")):
+	case !k.Rules.same(RulesOfCompanySlots(k.Row, k.Slots)):
 		return formatError(c.what, at+"rules", "are not the PIN and touch rules of the keys of these slots")
 	case k.Needs != NeedsOfCompanyKey(k.Needs.Firmware):
 		return formatError(c.what, at+"needs", "is not what a card of a company's birth needs")
-	case !slices.Equal(k.CardSteps, StepsOfCompanyKey(len(k.HalfBorn.keys()), k.Slots.BackupRecovery != "")):
+	case !slices.Equal(k.CardSteps, StepsOfCompanySlots(len(k.HalfBorn.keys()), k.Slots)):
 		return formatError(c.what, at+"card_steps", "are not the steps of these keys")
 	}
 	for _, h := range k.HalfBorn.keys() {
@@ -392,7 +456,15 @@ func lists(artifacts []FileRef, path string) bool {
 
 // companyRecord holds a record with the change of a company's birth to its form.
 func (c checker) companyRecord(data []byte, r *Record) error {
+	if !r.CertificateOnly {
+		if err := c.refuseMembers(data, whyCertificateOnly, certificateOnlyMember); err != nil {
+			return err
+		}
+	}
 	if !holdsChange(r.Applied, ChangeMakeCompanyKey) {
+		if r.CertificateOnly {
+			return formatError(c.what, certificateOnlyMember, "is only in the record of a company's birth")
+		}
 		return nil
 	}
 	labels, ok := CompanyKeyLabels(r.Applied)
@@ -406,6 +478,10 @@ func (c checker) companyRecord(data []byte, r *Record) error {
 		}
 	}
 	slices.Sort(roots)
+	count, material := "four", "the two revocations and the removal authorisation"
+	if r.CertificateOnly {
+		count, material = "three", "the removal authorisation"
+	}
 	switch {
 	case !slices.Equal(roots, labels):
 		return formatError(c.what, "artifacts", "a company's birth lists the root.json of each of its labels and no other root.json")
@@ -420,9 +496,9 @@ func (c checker) companyRecord(data []byte, r *Record) error {
 	case r.SignaturesSHA256 == "":
 		return c.missing("signatures_sha256")
 	case !companySetListed(r):
-		return formatError(c.what, "artifacts", "lists the four files of one trust set, of the number that trust_sequence says, and no other file under trust/")
-	case !companyRevoked(r.Revocations, labels):
-		return formatError(c.what, "revocations", "are not the two revocations and the removal authorisation of each of the two labels")
+		return formatError(c.what, "artifacts", "lists the %s files of one trust set, of the number that trust_sequence says, and no other file under trust/", count)
+	case !companyRevoked(r):
+		return formatError(c.what, "revocations", "are not %s of each of the two labels", material)
 	case lists(r.Artifacts, SoftwarePairPath(labels[0])) != lists(r.Artifacts, companyRecovery(labels[0])) ||
 		lists(r.Artifacts, SoftwarePairPath(labels[1])):
 		return formatError(c.what, "artifacts", "lists the public halves of the pair in software under the first label exactly when it lists the recovery keys, "+
@@ -447,14 +523,18 @@ func companySetListed(r *Record) bool {
 	slices.Sort(listed)
 	dir := path.Dir(listed[0])
 	n, ok := setNumber(dir)
-	return ok && n == r.TrustSequence &&
-		slices.Equal(listed, []string{dir + "/ca-bundle.pem", dir + "/keyring.gpg", dir + "/root-list.json", dir + "/root-list.jws"})
+	return ok && n == r.TrustSequence && slices.EqualFunc(listed, CompanySetFiles(r.CertificateOnly), func(at, name string) bool { return at == dir+"/"+name })
 }
 
-// companyRevoked reports whether the list holds, for each label, both revocations and the removal authorisation, and
-// nothing else. The reader of the list refused a label and a reason that stand twice.
-func companyRevoked(list []RevocationEntry, labels []string) bool {
-	reasons := append([]string{KindRootRemoval}, companyReasons...)
+// companyRevoked reports whether the record holds, for each label, both revocations and the removal authorisation, and
+// nothing else: for a certificate root the removal authorisation alone. The reader of the list refused a label and a reason
+// that stand twice.
+func companyRevoked(r *Record) bool {
+	list, reasons := r.Revocations, []string{KindRootRemoval}
+	if !r.CertificateOnly {
+		reasons = append(reasons, companyReasons...)
+	}
+	labels, _ := CompanyKeyLabels(r.Applied)
 	for _, label := range labels {
 		for _, reason := range reasons {
 			if !slices.ContainsFunc(list, func(e RevocationEntry) bool { return e.Label == label && e.Reason == reason }) {
@@ -467,7 +547,8 @@ func companyRevoked(list []RevocationEntry, labels []string) bool {
 
 // CheckCompanyProven holds the record of a company's birth to its plan and its journal of births. A label for which the
 // plan has a recovery key has its file in the record, and in the journal the line of the key and, after it, the line
-// that says that this key was proven. A label without one has neither. A record of another kind is not judged.
+// that says that this key was proven. A label without one has neither. The two agree on whether the root is a certificate
+// root, and then the journal has no OpenPGP primary. A record of another kind is not judged.
 func CheckCompanyProven(p *Plan, r *Record, births []*BirthLine) error {
 	labels, ok := CompanyKeyLabels(r.Applied)
 	if !ok {
@@ -475,6 +556,9 @@ func CheckCompanyProven(p *Plan, r *Record, births []*BirthLine) error {
 	}
 	if p == nil || p.CompanyBirth == nil {
 		return formatError("ceremony record", "plan_sha256", "names a plan that is not of a company's birth")
+	}
+	if p.CompanyBirth.CertificateOnly != r.CertificateOnly {
+		return formatError("ceremony record", certificateOnlyMember, "does not agree with the plan: one of the two is of a certificate root and the other is not")
 	}
 	for _, label := range labels {
 		i := slices.IndexFunc(p.CompanyBirth.Keys, func(k CompanyKeyPlan) bool { return k.Label == label })
@@ -487,6 +571,8 @@ func CheckCompanyProven(p *Plan, r *Record, births []*BirthLine) error {
 		for _, l := range births {
 			switch {
 			case l.Label != label:
+			case l.Purpose == port.PurposeOpenPGPPrimary && r.CertificateOnly:
+				return formatError("ceremony record", "births_sha256", "the journal says that an OpenPGP primary of %s was made, and the root is a certificate root", label)
 			case l.Purpose == port.PurposeBackupRecovery:
 				key = l
 			case l.Purpose == PurposeRecoveryProven:

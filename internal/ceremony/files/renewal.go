@@ -40,6 +40,9 @@ type RenewalPlan struct {
 	Card              string `json:"card,omitempty"`
 	CardSerial        string `json:"card_serial,omitempty"`
 	Row               int64  `json:"row,omitempty"`
+	// CertificateOnly is true in the plan of a renewal of a certificate root, which has no GPG release key, and stands with
+	// the four. It is a member of version 2 of the plan.
+	CertificateOnly bool `json:"certificate_only,omitempty"`
 }
 
 // RenewalItem is one signed thing: what it belongs to, the key that it is about, and its end before and after.
@@ -132,7 +135,7 @@ func (c checker) renewalPlan(data []byte, p *Plan) error {
 		return bad("applies", "is not one change %s for each object of renewal.items, in their order", ChangeRenew)
 	}
 	// a person's renewal may renew a root list too, and has none of the four
-	if r.CertificateSerial != "" || r.Card != "" || r.CardSerial != "" || r.Row != 0 {
+	if r.CertificateSerial != "" || r.Card != "" || r.CardSerial != "" || r.Row != 0 || r.CertificateOnly {
 		switch {
 		case !slices.Contains(objects, RenewRootList):
 			return bad("renewal", "has a member of the renewal of a company's root, and no item root-list")
@@ -144,6 +147,8 @@ func (c checker) renewalPlan(data []byte, p *Plan) error {
 			return bad("renewal.card_serial", "is not the serial number of a card")
 		case r.Row < 2 || r.Row > 6:
 			return bad("renewal.row", "is not a row of 2 to 6")
+		case r.CertificateOnly && (p.Root.OpenPGP != "" || slices.ContainsFunc(r.Items, func(i RenewalItem) bool { return !IsDigest(i.Key) })):
+			return bad("renewal."+certificateOnlyMember, "is true, and the plan names an OpenPGP primary")
 		}
 	}
 	if len(r.Writes) == 0 {

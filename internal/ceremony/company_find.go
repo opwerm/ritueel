@@ -87,9 +87,10 @@ func (f *Found) BearsCompanyBirth() bool {
 func (f *Found) CompanyRootMade() bool { return f != nil && f.company != nil && f.company.made }
 
 // sameCompany reports whether the wanted files still ask for the birth that the plan made: the same name, release address, test mark, keys,
-// cards, recovery keys and, for a pair in software that was taken over, its label.
+// cards, recovery keys and, for a pair in software that was taken over, its label. A certificate root stays one, and a root with a GPG release
+// key keeps it.
 func sameCompany(fsys fsx.FS, made *files.CompanyBirthPlan, s *wanted.Settings, test bool, cardFiles []*wanted.Card) bool {
-	if made.TakesSoftwarePair() != (s.SoftwarePair() != "") {
+	if made.CertificateOnly != s.CertificateOnly() || made.TakesSoftwarePair() != (s.SoftwarePair() != "") {
 		return false
 	}
 	if label := s.SoftwarePair(); label != "" {
@@ -175,11 +176,12 @@ func findCompanyBirth(in FindInput, s *wanted.Settings, rf rootFiles, cardFiles 
 		return nil, refused(ReasonSetStands, "%s/ holds a folder with a number and the history holds no record: move that empty folder out of the bundle", trustDir)
 	}
 
-	due := &dueCompany{sequence: sequence, plan: files.CompanyBirthPlan{Name: s.Name, ReleaseAddress: s.ReleaseAddress, Test: rf.roots[0].Test,
-		Reasons: []string{files.ReasonCompromised, files.ReasonSuperseded}}}
+	due := &dueCompany{sequence: sequence, plan: files.CompanyBirthPlan{CertificateOnly: s.CertificateOnly(), Name: s.Name,
+		ReleaseAddress: s.ReleaseAddress, Test: rf.roots[0].Test}}
+	due.plan.Reasons = slices.Clone(due.plan.RevocationReasons())
 	names := make([][2]string, len(labels))
 	for i, l := range labels {
-		if names[i][0], names[i][1], err = companyKeyNames(s.Name, s.ReleaseAddress, l, due.plan.Test); err != nil {
+		if names[i][0], names[i][1], err = companyTexts(due.plan.CertificateOnly, s.Name, s.ReleaseAddress, l, due.plan.Test); err != nil {
 			return nil, companyFileRefused(&wanted.Error{Path: wanted.SettingsPath, Msg: err.Error()})
 		}
 	}
@@ -193,16 +195,13 @@ func findCompanyBirth(in FindInput, s *wanted.Settings, rf rootFiles, cardFiles 
 			due.asks = append(due.asks, ask)
 			continue
 		}
-		slots := files.RootCardSlots(int64(rows[i]))
+		slots := files.SlotsOfCompanyKey(int64(rows[i]), due.plan.CertificateOnly, s.BackupRecovery())
 		k := files.CompanyKeyPlan{Label: labels[i], Card: c.Name, Serial: c.SerialKey(), Row: int64(rows[i]),
-			Slots: files.CompanySlots{X509Root: slots[0], OpenPGPPrimary: slots[1]}, Needs: files.NeedsOfCompanyKey(s.Policy.MinFirmware),
-			CertificateName: names[i][0], UserID: names[i][1], Rules: files.RulesOfCompanyKey(int64(rows[i]), s.BackupRecovery()),
-			Request: files.FileRef{Path: ask.Path, SHA256: files.Digest(ask.Data)},
-			Answer:  files.FileRef{Path: ask.AnswerPath, SHA256: files.Digest(answer)}}
-		if s.BackupRecovery() {
-			k.Slots.BackupRecovery = slots[3]
-		}
-		k.CardSteps = files.StepsOfCompanyKey(0, s.BackupRecovery())
+			Slots: slots, Needs: files.NeedsOfCompanyKey(s.Policy.MinFirmware),
+			CertificateName: names[i][0], UserID: names[i][1], Rules: files.RulesOfCompanySlots(int64(rows[i]), slots),
+			CardSteps: files.StepsOfCompanySlots(0, slots),
+			Request:   files.FileRef{Path: ask.Path, SHA256: files.Digest(ask.Data)},
+			Answer:    files.FileRef{Path: ask.AnswerPath, SHA256: files.Digest(answer)}}
 		due.plan.Keys = append(due.plan.Keys, k)
 	}
 	if len(due.asks) > 0 {
@@ -559,7 +558,7 @@ func planCompanyHalfBorn(b *files.CompanyBirthPlan, left []personalstate.HalfBor
 				"Do not take back a row that another bundle uses now: that bundle's key is in it",
 				jsonset.EscapeExact(h.Ceremony), jsonset.EscapeExact(h.Card), jsonset.EscapeExact(h.Serial), jsonset.EscapeExact(h.Slot))
 		}
-		k.CardSteps = files.StepsOfCompanyKey(companyDeletes(k.HalfBorn), k.Slots.BackupRecovery != "")
+		k.CardSteps = files.StepsOfCompanySlots(companyDeletes(k.HalfBorn), k.Slots)
 	}
 	return nil
 }

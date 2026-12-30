@@ -201,8 +201,8 @@ func (s *companyRun) prepare() error {
 	} else {
 		s.copies = slices.Clone(s.in.Wanted)
 	}
-	// each key has two revocation files and one removal authorisation
-	s.outside = outsideFolder{name: companyOutsideName, files: 3 * len(s.birth.Keys)}
+	// each key has two revocation files and one removal authorisation, and a key of a certificate root the last alone
+	s.outside = outsideFolder{name: companyOutsideName, files: (len(s.birth.RevocationReasons()) + 1) * len(s.birth.Keys)}
 	switch {
 	case s.birth.TakesSoftwarePair():
 		// The folder holds the files of this birth and is copied to a second place, so the holder's file stays apart.
@@ -360,7 +360,7 @@ func (s *companyRun) attemptAndBear() (*Done, error) {
 	if err := s.outside.write(s.outsideFiles()); err != nil {
 		return nil, s.stopCompany(StepRevocationFiles, err)
 	}
-	s.console.Err("wrote: the revocation files and the removal authorisations, into the folder outside the bundle")
+	s.console.Err("wrote: %s, into the folder outside the bundle", companyOutsideWords(s.birth))
 	if err := s.writeSoftwarePair(); err != nil {
 		return nil, s.stopCompany(StepSoftwarePair, err)
 	}
@@ -432,7 +432,7 @@ func (s *companyRun) makeAndSign(trace Trace) (string, error) {
 	// [MakeCompany] says only which key was not opened, so the reason is kept here for the words of the stop
 	var unopened error
 	made, err := MakeCompany(s.ctx, CompanyMakeIn{
-		Name: s.birth.Name, Address: s.birth.ReleaseAddress, Test: s.birth.Test, Time: s.plan.Time,
+		Name: s.birth.Name, Address: s.birth.ReleaseAddress, Test: s.birth.Test, CertificateOnly: s.birth.CertificateOnly, Time: s.plan.Time,
 		Sequence: *s.plan.Plan.TrustSequence, LastRecordSHA256: s.plan.Plan.LastRecordSHA256,
 		Labels: companyLabels(s.birth), Serials: serials, Attested: keys.Attested(), Recovery: keys.Recovery(),
 		Signer: func(ctx context.Context, key CompanyKey) (crypto.Signer, error) {
@@ -463,6 +463,14 @@ func (s *companyRun) makeAndSign(trace Trace) (string, error) {
 	// only from here on are the files written
 	s.made = made
 	return "", nil
+}
+
+// companyOutsideWords names what the signatures of a birth give for the folder outside the bundle.
+func companyOutsideWords(b *files.CompanyBirthPlan) string {
+	if b.CertificateOnly {
+		return "the removal authorisations"
+	}
+	return "the revocation files and the removal authorisations"
 }
 
 // outsideFiles are the files that stay outside the bundle, or none before the signatures are all made.
@@ -678,7 +686,8 @@ func (s *companyRun) bundleFiles() ([]CompanyFile, companyArtifacts, error) {
 	var roots []*files.RootJSON
 	for _, k := range s.birth.Keys {
 		x, p, r := s.key(k.Label, port.PurposeX509Root), s.key(k.Label, port.PurposeOpenPGPPrimary), s.key(k.Label, port.PurposeBackupRecovery)
-		if x == nil || p == nil {
+		// the plan says which keys there are, and a run that made another one is wrong
+		if x == nil || (p == nil) != s.birth.CertificateOnly {
 			return nil, out, ownf("the keys of the label %s are not whole", jsonset.EscapeExact(k.Label))
 		}
 		removal := s.outsideData(x.Pin + ".removal.jws")
@@ -689,25 +698,29 @@ func (s *companyRun) bundleFiles() ([]CompanyFile, companyArtifacts, error) {
 		if err != nil {
 			return nil, out, err
 		}
-		revoke := map[string]string{}
-		for _, reason := range companyReasons {
-			sha := s.signed[[3]string{k.Label, kindPrimaryRevocation, reason}]
-			revoke[reason] = sha
-			out.revocations = append(out.revocations, files.RevocationEntry{Label: k.Label, Reason: reason, SHA256: sha})
+		root := &files.RootJSON{Label: k.Label, Store: files.StorePIV, Test: s.birth.Test, CreatedAt: timeText(s.plan.Time),
+			X509SPKISHA256: x.Pin, RemovalSHA256: digestHex(removal), CertificateOnly: s.birth.CertificateOnly,
+			StoreRef: &files.StoreRef{Serial: strconv.FormatUint(uint64(serial), 10), Row: k.Row}}
+		root.Version = root.LowestVersion()
+		keys := []*CompanyKeyMade{x}
+		if p != nil {
+			root.OpenPGPFingerprint, root.OpenPGPCreated, root.Revocations = p.Fingerprint, timeText(s.plan.Time), map[string]string{}
+			for _, reason := range companyReasons {
+				sha := s.signed[[3]string{k.Label, kindPrimaryRevocation, reason}]
+				root.Revocations[reason] = sha
+				out.revocations = append(out.revocations, files.RevocationEntry{Label: k.Label, Reason: reason, SHA256: sha})
+			}
+			keys = append(keys, p)
 		}
 		out.revocations = append(out.revocations, files.RevocationEntry{Label: k.Label, Reason: files.ReasonRootRemoval, SHA256: digestHex(removal)})
-		root := &files.RootJSON{Version: files.FormatVersion, Label: k.Label, Store: files.StorePIV, Test: s.birth.Test, CreatedAt: timeText(s.plan.Time),
-			X509SPKISHA256: x.Pin, OpenPGPFingerprint: p.Fingerprint, OpenPGPCreated: timeText(s.plan.Time), Revocations: revoke,
-			RemovalSHA256: digestHex(removal), StoreRef: &files.StoreRef{Serial: strconv.FormatUint(uint64(serial), 10), Row: k.Row}}
 		data, err := root.Canonical()
 		if err != nil {
 			return nil, out, ownErr(err, "the root.json of %s was not made", jsonset.EscapeExact(k.Label))
 		}
 		roots = append(roots, root)
 		out.roots = append(out.roots, RootInfo{Label: k.Label, Store: files.StorePIV, Test: s.birth.Test, X509SPKISHA256: x.Pin,
-			NotAfter: s.birth.Ends, OpenPGPFingerprint: p.Fingerprint})
+			NotAfter: s.birth.Ends, OpenPGPFingerprint: root.OpenPGPFingerprint})
 		bundle = append(bundle, CompanyFile{Path: rootsDir + "/" + k.Label + "/" + files.RootJSONFile, Data: data})
-		keys := []*CompanyKeyMade{x, p}
 		if r != nil {
 			keys = append(keys, r)
 			if err := checkPairFile(s.made.Files, k.Label, r); err != nil {
@@ -787,7 +800,8 @@ func (s *companyRun) outsideData(name string) []byte {
 
 // attestationFiles are the certificates of the slots of the keys of one label, that of the card, and result.json.
 func (s *companyRun) attestationFiles(root *files.RootJSON, keys []*CompanyKeyMade) ([]CompanyFile, error) {
-	paths := files.CompanyAttestationPaths(root, len(keys) == 3)
+	recovery := keys[len(keys)-1].Purpose == port.PurposeBackupRecovery
+	paths := files.CompanyAttestationPaths(root, recovery)
 	if len(paths) != len(keys)+2 {
 		return nil, ownf("the attestation files of the key %s have no paths", jsonset.EscapeExact(root.Label))
 	}
@@ -800,7 +814,7 @@ func (s *companyRun) attestationFiles(root *files.RootJSON, keys []*CompanyKeyMa
 	result.AttestationBundle.Version = first.Details[attest.DetailBundleVersion]
 	result.AttestationBundle.SHA256 = first.Details[attest.DetailBundleSHA256]
 	certificate := func(der []byte) []byte { return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}) }
-	if len(keys) == 3 {
+	if recovery {
 		result.RecoveryMLKEM1024 = mlkemNote
 	}
 	var out []CompanyFile
@@ -862,7 +876,7 @@ func (s *companyRun) checkDigests(bundle []CompanyFile) error {
 	}
 	packets := packetDigests(file(trustset.KeyringFile))
 	for _, k := range s.birth.Keys {
-		if !slices.Contains(packets, s.signed[[3]string{k.Label, kindPrimarySelf, ""}]) {
+		if !s.birth.CertificateOnly && !slices.Contains(packets, s.signed[[3]string{k.Label, kindPrimarySelf, ""}]) {
 			return ownf("the self-signature of the primary of %s is not the one that the journal names", jsonset.EscapeExact(k.Label))
 		}
 		x := s.key(k.Label, port.PurposeX509Root)
@@ -991,6 +1005,9 @@ func (s *companyRun) checkCompanyBirth(rb []byte) (*Done, error) {
 			{Code: "copy-revocations", Text: "make a second copy of the revocation files and removal authorisations and compare the SHA-256 of both copies with the lines above (sha256sum)"},
 		},
 	}
+	if s.birth.CertificateOnly {
+		done.NextSteps[1].Text = "make a second copy of the removal authorisations and compare the SHA-256 of both copies with the lines above (sha256sum)"
+	}
 	s.summary(done, rep)
 	return done, nil
 }
@@ -1003,7 +1020,11 @@ func (s *companyRun) summary(done *Done, rep *history.Report) {
 	}
 	s.console.Err("ceremony %s is recorded: %s, digest %s", done.Ceremony, done.RecordPath, done.RecordSHA256)
 	for _, r := range done.Roots {
-		s.console.Err("root key %s: fingerprint %s, pin %s; its certificate ends %s", esc(r.Label), r.OpenPGPFingerprint, r.X509SPKISHA256, r.NotAfter)
+		fingerprint := "fingerprint " + r.OpenPGPFingerprint + ", "
+		if s.birth.CertificateOnly {
+			fingerprint = ""
+		}
+		s.console.Err("root key %s: %spin %s; its certificate ends %s", esc(r.Label), fingerprint, r.X509SPKISHA256, r.NotAfter)
 	}
 	s.console.Err("the trust set is %s; its root list expires %s; nothing was published", done.TrustSet, timeText(addMonthsClamped(s.plan.Time, listExpiryMonths)))
 	s.printOutsideDigests()
@@ -1020,7 +1041,9 @@ func (s *companyRun) summary(done *Done, rep *history.Report) {
 		s.console.Err("%s: %s", "a backup recovery key is its card and its paper", mlkemNote)
 	}
 	s.console.Err("check both copies with sha256sum against these lines, which transcript.txt of this ceremony holds too")
-	s.console.Err("do not read them with gpg --import: that marks a key as revoked in your own keyring")
+	if !s.birth.CertificateOnly {
+		s.console.Err("do not read them with gpg --import: that marks a key as revoked in your own keyring")
+	}
 	s.console.Err("whoever has these files cannot sign with them, but can end a key or remove it from the list")
 	s.console.Err("keep the folder of --revocation-dir: it holds the first copy of these files; delete the two answer files with card secrets by hand")
 	s.console.Err("next: %s", keepBundleWords)

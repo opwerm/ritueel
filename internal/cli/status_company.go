@@ -44,10 +44,18 @@ func writeCompany(b *strings.Builder, company *status.Company) {
 		test = ", a TEST root (TEST ONLY): never rely on it and never publish it"
 	}
 	fmt.Fprintf(b, "company %s%s\n", jsonset.Escape(c.Name), test)
+	if c.CertificateOnly {
+		b.WriteString("a certificate root only: it has no GPG release key\n")
+	}
 	for _, k := range c.Keys {
-		fmt.Fprintf(b, "root key %s, on the card %s: X.509 pin %s, OpenPGP fingerprint %s\n",
-			jsonset.EscapeExact(k.Label), jsonset.EscapeExact(k.Card), k.Pin, k.Fingerprint)
-		fmt.Fprintf(b, "  certificate ends %s, OpenPGP primary ends %s\n", k.CertificateEnd.UTC().Format(time.RFC3339), k.PrimaryEnd.UTC().Format(time.RFC3339))
+		if c.CertificateOnly {
+			fmt.Fprintf(b, "root key %s, on the card %s: X.509 pin %s\n", jsonset.EscapeExact(k.Label), jsonset.EscapeExact(k.Card), k.Pin)
+			fmt.Fprintf(b, "  certificate ends %s\n", k.CertificateEnd.UTC().Format(time.RFC3339))
+		} else {
+			fmt.Fprintf(b, "root key %s, on the card %s: X.509 pin %s, OpenPGP fingerprint %s\n",
+				jsonset.EscapeExact(k.Label), jsonset.EscapeExact(k.Card), k.Pin, k.Fingerprint)
+			fmt.Fprintf(b, "  certificate ends %s, OpenPGP primary ends %s\n", k.CertificateEnd.UTC().Format(time.RFC3339), k.PrimaryEnd.UTC().Format(time.RFC3339))
+		}
 		fmt.Fprintf(b, "  it signed last %s\n", signedIn(k.SignedIn))
 	}
 	for _, k := range c.Revoked {

@@ -297,7 +297,7 @@ func TestReadPlanRefusesWhatTheJSONRulesRefuse(t *testing.T) {
 }
 
 func TestReadPlanReadsTheVersionFirstAndAlone(t *testing.T) {
-	for _, in := range []string{`{"version":2}`, `{"version":2,"trust_sequence":"x","trust_sequence":null}`, `{"version":3,"command":"revoke"}`} {
+	for _, in := range []string{`{"version":3}`, `{"version":3,"trust_sequence":"x","trust_sequence":null}`, `{"version":4,"command":"revoke"}`} {
 		_, err := files.ReadPlan([]byte(in))
 		var ve *files.VersionError
 		if !errors.As(err, &ve) || ve.What != "plan" {

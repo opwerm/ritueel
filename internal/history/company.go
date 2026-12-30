@@ -24,7 +24,8 @@ import (
 // births, to the sealed files of the two cards and to its trust set. The trust set that a stopped birth left is not
 // trust.
 
-// companyKey is one key pair of a company's label, as its root.json names it.
+// companyKey is one key pair of a company's label, as its root.json names it. print is empty for a certificate root,
+// whose root.json says that it is one.
 type companyKey struct{ pin, print string }
 
 // The kinds of signature of a company's keys on cards, by the key that makes them.
@@ -33,8 +34,15 @@ var (
 	companyOpenPGPKinds = []string{"primary-self-signature", "primary-revocation"}
 )
 
-// companySetFiles are the files of the trust set of a company.
-var companySetFiles = []string{"root-list.json", "root-list.jws", "ca-bundle.pem", "keyring.gpg"}
+// companySetFiles are the files of the trust set of a company. A certificate root, which a plan names and nothing that is
+// missing shows, has no keyring.
+func companySetFiles(certificateOnly bool) []string {
+	names := []string{"root-list.json", "root-list.jws", "ca-bundle.pem"}
+	if !certificateOnly {
+		names = append(names, "keyring.gpg")
+	}
+	return names
+}
 
 // signerKey is what the journal of signatures must name for a signature of this kind by the label: the fingerprint of
 // a person's main key, or for a company's label the pin or the fingerprint as the kind says.
@@ -46,7 +54,7 @@ func (ck *checker) signerKey(label, kind string) (string, bool) {
 	switch {
 	case ok && slices.Contains(companyX509Kinds, kind):
 		return k.pin, true
-	case ok && slices.Contains(companyOpenPGPKinds, kind):
+	case ok && k.print != "" && slices.Contains(companyOpenPGPKinds, kind):
 		return k.print, true
 	}
 	return "", false
@@ -137,6 +145,9 @@ func (ck *checker) judgeCompanyBirth(folder string, rec *files.Record) error {
 		case r.Label != label || !r.CompanyOnCard():
 			bad("the root.json of %s is not that of a company's key of this label on a card", label)
 			return nil
+		case r.CertificateOnly != p.CompanyBirth.CertificateOnly:
+			bad("the root.json of %s and the plan do not agree whether this is a certificate root, which has no OpenPGP primary", label)
+			return nil
 		case r.StoreRef.Serial != plan[i].Serial || r.StoreRef.Row != plan[i].Row:
 			bad("the root.json of %s names another card or row than the plan", label)
 		}
@@ -151,7 +162,7 @@ func (ck *checker) judgeCompanyBirth(folder string, rec *files.Record) error {
 	if a.StoreRef.Serial == b.StoreRef.Serial {
 		bad("the two root.json files name one card")
 	}
-	if a.X509SPKISHA256 == b.X509SPKISHA256 || a.OpenPGPFingerprint == b.OpenPGPFingerprint {
+	if a.X509SPKISHA256 == b.X509SPKISHA256 || !p.CompanyBirth.CertificateOnly && a.OpenPGPFingerprint == b.OpenPGPFingerprint {
 		bad("one key is named by two labels")
 	}
 
@@ -180,7 +191,7 @@ func (ck *checker) listedBytes(a files.FileRef) ([]byte, error) {
 func (ck *checker) noteCompanyKey(label string, k companyKey, bad func(string, ...any)) {
 	// A label has one root.json, so two records cannot give one label two keys that both are read.
 	for _, other := range slices.Sorted(maps.Keys(ck.companyKeys)) {
-		if o := ck.companyKeys[other]; other != label && (o.pin == k.pin || o.print == k.print) {
+		if o := ck.companyKeys[other]; other != label && (o.pin == k.pin || k.print != "" && o.print == k.print) {
 			bad("one key is named by two labels: %s and %s", other, label)
 			return
 		}
@@ -206,6 +217,9 @@ func (ck *checker) companyRevocations(rec *files.Record, roots []*files.RootJSON
 			{Label: r.Label, Reason: files.ReasonSuperseded, SHA256: r.Revocations[files.ReasonSuperseded]},
 			{Label: r.Label, Reason: files.ReasonRootRemoval, SHA256: r.RemovalSHA256},
 		} {
+			if r.CertificateOnly && want.Reason != files.ReasonRootRemoval {
+				continue // it has no OpenPGP primary that could be revoked
+			}
 			if !slices.Contains(rec.Revocations, want) {
 				bad("its revocations have not the %s of %s, a revocation or removal authorisation, as its root.json names it", want.Reason, r.Label)
 			}
@@ -218,9 +232,13 @@ func (ck *checker) companyRevocations(rec *files.Record, roots []*files.RootJSON
 func (ck *checker) companySignatures(rec *files.Record, roots []*files.RootJSON, bad func(string, ...any)) {
 	want := map[string]int{"root-list": 1}
 	for _, r := range roots {
-		for _, k := range []string{"primary-self-signature", "root-certificate", "root-removal"} {
+		for _, k := range []string{"root-certificate", "root-removal"} {
 			want[r.Label+" "+k]++
 		}
+		if r.CertificateOnly {
+			continue
+		}
+		want[r.Label+" primary-self-signature"]++
 		for _, reason := range []string{files.ReasonCompromised, files.ReasonSuperseded} {
 			want[r.Label+" primary-revocation "+reason]++
 		}
@@ -306,10 +324,13 @@ func (ck *checker) companyBirths(folder string, p *files.Plan, rec *files.Record
 		if digests[r.Label+" "+port.PurposeX509Root] != r.X509SPKISHA256 {
 			bad("the journal of births has not the X.509 key that the root.json of %s pins", r.Label)
 		}
-		if digests[r.Label+" "+port.PurposeOpenPGPPrimary] == "" {
-			bad("the journal of births has no OpenPGP primary of %s", r.Label)
+		born++
+		if !r.CertificateOnly {
+			born++
+			if digests[r.Label+" "+port.PurposeOpenPGPPrimary] == "" {
+				bad("the journal of births has no OpenPGP primary of %s", r.Label)
+			}
 		}
-		born += 2
 		if plan[i].Slots.BackupRecovery == "" {
 			continue
 		}
@@ -526,6 +547,14 @@ func (ck *checker) companySet(rec *files.Record, roots []*files.RootJSON, bad fu
 		bad("the sequence of its root list is not its trust_sequence")
 	}
 	for _, r := range roots {
+		if r.CertificateOnly {
+			if !slices.ContainsFunc(list.keys, func(k rootKey) bool {
+				return k.label == r.Label && k.hasPin && !k.hasFP && hex.EncodeToString(k.pin[:]) == r.X509SPKISHA256
+			}) {
+				bad("its root list does not hold the pin alone of the root.json of %s, which is a certificate root", r.Label)
+			}
+			continue
+		}
 		if !slices.ContainsFunc(list.keys, func(k rootKey) bool {
 			return k.label == r.Label && k.hasPin && k.hasFP && hex.EncodeToString(k.pin[:]) == r.X509SPKISHA256 && hex.EncodeToString(k.fp[:]) == r.OpenPGPFingerprint
 		}) {
@@ -574,7 +603,11 @@ func (ck *checker) companyOutside() error {
 	}
 	for _, label := range slices.Sorted(maps.Keys(keys)) {
 		k := keys[label]
-		for _, name := range []string{k.pin + ".removal.jws", k.print + ".compromised.asc", k.print + ".superseded.asc"} {
+		names := []string{k.pin + ".removal.jws"}
+		if k.print != "" {
+			names = append(names, k.print+".compromised.asc", k.print+".superseded.asc")
+		}
+		for _, name := range names {
 			for _, dir := range folders {
 				_, st, err := ck.rd.read(dir + name)
 				if err != nil {
@@ -606,7 +639,7 @@ func (ck *checker) closedCompanySets() error {
 			ck.col.add(RecordInvalid, set, "a closing record lists it, and its trust number is not the one that the plan of the closed ceremony names")
 		}
 		for _, p := range ck.closedPaths[name] {
-			if !slices.Contains(companySetFiles, strings.TrimPrefix(p, set+"/")) {
+			if !slices.Contains(companySetFiles(cp.certificateOnly), strings.TrimPrefix(p, set+"/")) {
 				ck.col.add(RecordInvalid, p, "a closing record lists it, and the closed ceremony writes no file of this name")
 			}
 		}

@@ -155,9 +155,17 @@ func (s *companyRun) outsideWords() string {
 		if len(s.lines) == 0 && s.current == nil {
 			return ""
 		}
+		if s.birth.CertificateOnly {
+			return "no removal authorisation was written: those that were signed are lost with this run"
+		}
 		return "no revocation file and no removal authorisation was written: those that were signed are lost with this run"
 	}
-	return s.outside.words(s.outsideFiles(), s.record == written)
+	words := s.outside.words(s.outsideFiles(), s.record == written)
+	if s.birth.CertificateOnly {
+		// the folder of a certificate root takes removal authorisations alone
+		words = strings.ReplaceAll(words, "revocation file", "removal authorisation")
+	}
+	return words
 }
 
 // nextWords says what to do next.

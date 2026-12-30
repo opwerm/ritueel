@@ -44,14 +44,20 @@ func judgeCompany(in CompanyMakeIn, made *CompanyMade) error {
 	for _, f := range made.Outside {
 		outside[f.Path] = f.Data
 	}
-	wantFiles := 4 + len(in.Recovery)
-	if len(files) != len(made.Files) || len(files) != wantFiles || len(outside) != len(made.Outside) || len(outside) != 6 {
-		return bad("files", "are not those of a birth: the trust set, the recovery files and six files apart")
+	wantFiles, wantOutside, apart := 4+len(in.Recovery), 6, "six"
+	if in.CertificateOnly {
+		wantFiles, wantOutside, apart = 3+len(in.Recovery), 2, "two"
+	}
+	if len(files) != len(made.Files) || len(files) != wantFiles || len(outside) != len(made.Outside) || len(outside) != wantOutside {
+		return bad("files", "are not those of a birth: the trust set, the recovery files and %s files apart", apart)
 	}
 	listJSON := files[made.SetDir+"/"+trustset.RootListFile]
 	listJWS := files[made.SetDir+"/"+trustset.RootListJWSFile]
 	caBundle := files[made.SetDir+"/"+trustset.CABundleFile]
-	keyring := files[made.SetDir+"/"+trustset.KeyringFile]
+	keyring, hasKeyring := files[made.SetDir+"/"+trustset.KeyringFile]
+	if hasKeyring && in.CertificateOnly {
+		return bad(trustset.KeyringFile, "is there, and a certificate root has no GPG release key")
+	}
 	if made.SetDir != fmt.Sprintf("%s/%d-%s", trustDir, in.Sequence, digestHex(listJSON)[:8]) {
 		return bad("set", "is not named by its number and the digest of root-list.json")
 	}
@@ -59,15 +65,17 @@ func judgeCompany(in CompanyMakeIn, made *CompanyMade) error {
 	var keys []*judgedKey
 	for _, l := range in.Labels {
 		end := addMonthsClamped(in.Time, 36)
-		k := &judgedKey{label: l, pin: digestHex(in.Attested[CompanyKey{l, port.PurposeX509Root}]),
-			userID: in.Name + " Release Root " + l + mark(in.Test) + " <" + in.Address + ">"}
-		parsed, err := x509.ParsePKIXPublicKey(in.Attested[CompanyKey{l, port.PurposeOpenPGPPrimary}])
-		pub, ok := parsed.(*ecdsa.PublicKey)
-		if err != nil || !ok {
-			return bad("attested", "the OpenPGP key of %s does not parse", l)
-		}
-		if k.print, err = openpgp.Fingerprint(pub, in.Time); err != nil {
-			return bad("attested", "the OpenPGP key of %s has no fingerprint", l)
+		k := &judgedKey{label: l, pin: digestHex(in.Attested[CompanyKey{l, port.PurposeX509Root}])}
+		if !in.CertificateOnly {
+			k.userID = in.Name + " Release Root " + l + mark(in.Test) + " <" + in.Address + ">"
+			parsed, err := x509.ParsePKIXPublicKey(in.Attested[CompanyKey{l, port.PurposeOpenPGPPrimary}])
+			pub, ok := parsed.(*ecdsa.PublicKey)
+			if err != nil || !ok {
+				return bad("attested", "the OpenPGP key of %s does not parse", l)
+			}
+			if k.print, err = openpgp.Fingerprint(pub, in.Time); err != nil {
+				return bad("attested", "the OpenPGP key of %s has no fingerprint", l)
+			}
 		}
 		// The block of the CA bundle for this label, by its place.
 		block, rest := pem.Decode(caBundle)
@@ -85,8 +93,10 @@ func judgeCompany(in CompanyMakeIn, made *CompanyMade) error {
 		keys = append(keys, k)
 	}
 
-	if err := judgeCompanyKeyring(in, keyring, keys); err != nil {
-		return err
+	if !in.CertificateOnly {
+		if err := judgeCompanyKeyring(in, keyring, keys); err != nil {
+			return err
+		}
 	}
 	if err := judgeCompanyList(in, listJSON, listJWS, caBundle, keys); err != nil {
 		return err
@@ -98,6 +108,9 @@ func judgeCompany(in CompanyMakeIn, made *CompanyMade) error {
 			return err
 		}
 		for _, word := range companyReasons {
+			if in.CertificateOnly {
+				break
+			}
 			if err := judgeCompanyRevocation(in, k, word, outside[k.print+"."+word+".asc"]); err != nil {
 				return err
 			}

@@ -234,7 +234,7 @@ func (p *companyRevocation) write(ctx context.Context, in CompanyRevokeIn, now, 
 // had its signature.
 func (p *companyRevocation) record(name string, reason openpgp.Reason, transcript []byte, times [3]string, set []CompanyFile, signature string) (*files.Record, []byte, error) {
 	rec := &files.Record{
-		Version: files.WindowRecordVersion, Ceremony: name, Command: files.CommandRevoke, Outcome: files.OutcomeCompleted,
+		Version: files.ExtendedVersion, Ceremony: name, Command: files.CommandRevoke, Outcome: files.OutcomeCompleted,
 		PrevRecordSHA256: p.last, StartedAt: times[0], FinishedAt: times[2], RanOn: RanOnWorkstation,
 		Confirmation:     &files.Confirmation{By: ConfirmedTyped, At: times[1]},
 		TranscriptSHA256: files.Digest(transcript),

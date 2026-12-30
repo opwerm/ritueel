@@ -23,6 +23,9 @@ func (p *PlanOut) companyWords() []string {
 		fmt.Sprintf("ceremony %s, made at %s, by ritueel %s (%s)", esc(p.Name), timeText(p.Time), esc(p.Program.Version), esc(p.Program.OSArch)),
 		fmt.Sprintf("makes the company's root on two root cards: the keys %s and %s, in row %d of each card", esc(first.Label), esc(second.Label), first.Row),
 	}
+	if b.CertificateOnly {
+		lines = append(lines, "a certificate root only (certificate_only in ritueel.yaml): no GPG release key is made, now or later")
+	}
 	if b.Test {
 		lines = append(lines, companyTestNote)
 	} else {
@@ -40,8 +43,12 @@ func (p *PlanOut) companyWords() []string {
 			"takes over the backup recovery pair in software with the label "+label+", which was made before: this birth makes no new one, "+
 				"and it writes, copies and changes no file of it")
 	}
-	lines = append(lines,
-		fmt.Sprintf("signed into the certificates and keys: the company's name %s and the release address %s", jsonset.Escape(b.Name), jsonset.Escape(b.ReleaseAddress)),
+	signed := fmt.Sprintf("signed into the certificates and keys: the company's name %s and the release address %s", jsonset.Escape(b.Name), jsonset.Escape(b.ReleaseAddress))
+	compare := "you compare the fingerprints, "
+	if b.CertificateOnly {
+		signed, compare = "signed into the certificates: the company's name "+jsonset.Escape(b.Name), "you compare the SHA-256 of the public keys, "
+	}
+	lines = append(lines, signed,
 		"apply runs it at a terminal, with "+flags,
 		"have ready:")
 	for _, k := range b.Keys {
@@ -78,7 +85,7 @@ func (p *PlanOut) companyWords() []string {
 		"the order of the cards, with one card reader:",
 		fmt.Sprintf("  1. put in %s: it is proven, and nothing is changed", a),
 		fmt.Sprintf("  2. swap to %s: it is proven; %sboth sealed files are written; then its keys are born", z, papers),
-		fmt.Sprintf("  3. swap to %s: its keys are born, you compare the fingerprints, and it signs", a),
+		fmt.Sprintf("  3. swap to %s: its keys are born, %sand it signs", a, compare),
 		fmt.Sprintf("  4. swap to %s: it signs, the root list last", z),
 		"  with both cards plugged in there is no swap",
 		fmt.Sprintf("signatures: %d; none can be fixed before the keys are born, so each is derived from a key made in this ceremony", len(p.CompanySignatures)))
@@ -136,9 +143,13 @@ func (p *PlanOut) companyWords() []string {
 		lines = append(lines, "  "+files.SoftwarePairFile+" is the backup recovery pair in software: keep it as the guide says, apart from its passphrase; "+
 			"the two lines below are of the other files")
 	}
+	lost := "  if they are lost and a card or its PIN is lost too, you cannot revoke that key, nor take it out of the root list without its own signature"
+	if b.CertificateOnly {
+		lost = "  if they are lost and a card or its PIN is lost too, you cannot take that key out of the root list without its own signature"
+	}
 	lines = append(lines,
 		"  keep two copies, apart from the cards; they cannot sign, and whoever has one can end a key",
-		"  if they are lost and a card or its PIN is lost too, you cannot revoke that key, nor take it out of the root list without its own signature")
+		lost)
 	return append(lines, p.leftAndWanted()...)
 }
 
@@ -152,12 +163,21 @@ func companyCardWords(k files.CompanyKeyPlan, made, ends string) []string {
 	lines := []string{
 		fmt.Sprintf("key %s: card %s, serial %s, row %d", esc(k.Label), esc(k.Card), esc(k.Serial), k.Row),
 		"  certificate name: " + jsonset.Escape(k.CertificateName),
-		"  user ID: " + jsonset.Escape(k.UserID),
-		fmt.Sprintf("  made at %s, which fixes the fingerprint; the certificate and the primary end %s", esc(made), esc(ends)),
-		fmt.Sprintf("  slot %s: the X.509 root, ECDSA P-384, %s; it signs its certificate, its removal authorisation and root lists",
-			esc(k.Slots.X509Root), rules(k.Rules.X509Root)),
-		fmt.Sprintf("  slot %s: the OpenPGP release primary, ECDSA P-384, %s; it signs itself and its revocations",
-			esc(k.Slots.OpenPGPPrimary), rules(k.Rules.OpenPGPPrimary)),
+	}
+	// a key of a certificate root has no OpenPGP primary
+	pgp := k.Slots.OpenPGPPrimary != "" && k.Rules.OpenPGPPrimary != nil
+	if pgp {
+		lines = append(lines,
+			"  user ID: "+jsonset.Escape(k.UserID),
+			fmt.Sprintf("  made at %s, which fixes the fingerprint; the certificate and the primary end %s", esc(made), esc(ends)))
+	} else {
+		lines = append(lines, fmt.Sprintf("  made at %s; the certificate ends %s", esc(made), esc(ends)))
+	}
+	lines = append(lines, fmt.Sprintf("  slot %s: the X.509 root, ECDSA P-384, %s; it signs its certificate, its removal authorisation and root lists",
+		esc(k.Slots.X509Root), rules(k.Rules.X509Root)))
+	if pgp {
+		lines = append(lines, fmt.Sprintf("  slot %s: the OpenPGP release primary, ECDSA P-384, %s; it signs itself and its revocations",
+			esc(k.Slots.OpenPGPPrimary), rules(*k.Rules.OpenPGPPrimary)))
 	}
 	if k.Slots.BackupRecovery != "" && k.Rules.BackupRecovery != nil {
 		lines = append(lines, fmt.Sprintf("  slot %s: the backup recovery key, ECDH P-384, %s; it signs nothing and is for an emergency only",
@@ -177,10 +197,11 @@ func companyHalfBornWords(k files.CompanyKeyPlan) []string {
 		return nil
 	}
 	var lines []string
+	row := files.RootCardSlots(k.Row)
 	for _, s := range []struct {
 		slot string
 		key  *files.HalfBornKey
-	}{{k.Slots.X509Root, h.X509Root}, {k.Slots.OpenPGPPrimary, h.OpenPGPPrimary}, {path.Base(files.RootCardSlots(k.Row)[3]), h.BackupRecovery}} {
+	}{{k.Slots.X509Root, h.X509Root}, {path.Base(row[1]), h.OpenPGPPrimary}, {path.Base(row[3]), h.BackupRecovery}} {
 		if s.key == nil {
 			continue
 		}

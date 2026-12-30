@@ -22,7 +22,7 @@ const (
 	StoreAWSKMS = "aws-kms"
 )
 
-// RootJSON is roots/<label>/root.json, version 1: the facts of one root key, written once by the
+// RootJSON is roots/<label>/root.json, version 1 or 2: the facts of one root key, written once by the
 // ceremony that makes the key and never changed (record 0006, rule 31). It holds the members of the
 // table of "`root.json`" in docs/reference/bundle.md that this version writes: version, label, store,
 // test, created_at, x509_spki_sha256, openpgp_fingerprint, openpgp_created, revocations,
@@ -36,7 +36,7 @@ const (
 // software key with an OpenPGP fingerprint, its creation time and its revocations, and has no X.509 pin
 // and no removal authorisation. It has the test member when it is a test key.
 type RootJSON struct {
-	// Version is 1.
+	// Version is 1, and 2 for a file with certificate_only: [RootJSON.LowestVersion].
 	Version int64 `json:"version"`
 	// Label is the label of the root key: one upper-case letter.
 	Label string `json:"label"`
@@ -73,6 +73,9 @@ type RootJSON struct {
 	VouchedBy string `json:"vouched_by,omitempty"`
 	// Vouches are the digests of the vouch files of a born key as first made.
 	Vouches *Vouches `json:"vouches,omitempty"`
+	// CertificateOnly is true for a company's key on a card that has no OpenPGP primary, because its root is a certificate
+	// root. It is a member of version 2.
+	CertificateOnly bool `json:"certificate_only,omitempty"`
 }
 
 // rootJSONNoEmpty are the optional members of a root.json that are left out rather than written as an
@@ -80,7 +83,7 @@ type RootJSON struct {
 var rootJSONNoEmpty = []string{"x509_spki_sha256", "openpgp_fingerprint", "openpgp_created", "removal_sha256"}
 
 // ReadRootJSON reads the bytes of one root.json. It reads the version first and alone: a version
-// other than 1 is a *[VersionError] and nothing else of the file is read. Any other fault wraps
+// other than 1 and 2 is a *[VersionError] and nothing else of the file is read. Any other fault wraps
 // strictjson.ErrMalformed (a member twice, a member that is null, an unknown member, a number that is
 // not an integer, more than strictjson.DefaultMaxBytes bytes) or is a *[FormatError] (a member that
 // is missing, an empty text, a digest, a time, a label or a word that is not in its form). It requires
@@ -89,7 +92,7 @@ var rootJSONNoEmpty = []string{"x509_spki_sha256", "openpgp_fingerprint", "openp
 // space, a line feed at the end) is refused, and what is read is exactly what the writer writes.
 func ReadRootJSON(b []byte) (*RootJSON, error) {
 	var r RootJSON
-	if err := readVersioned(b, "root.json", &r, append(slices.Clone(rootJSONNoEmpty), bornNoEmpty...)...); err != nil {
+	if err := readUpTo(ExtendedVersion, b, "root.json", &r, append(slices.Clone(rootJSONNoEmpty), bornNoEmpty...)...); err != nil {
 		return nil, err
 	}
 	if err := r.validate(); err != nil {
@@ -120,8 +123,11 @@ func (r *RootJSON) Canonical() ([]byte, error) {
 
 func (r *RootJSON) validate() error {
 	c := checker{what: "root.json"}
-	if r.Version != FormatVersion {
-		return &VersionError{What: c.what, Version: r.Version}
+	if r.Version < FormatVersion || r.Version > ExtendedVersion {
+		return &VersionError{What: c.what, Version: r.Version, Newest: ExtendedVersion}
+	}
+	if err := c.version(r.Version, r.LowestVersion()); err != nil {
+		return err
 	}
 	for _, err := range []error{
 		c.label("label", r.Label),

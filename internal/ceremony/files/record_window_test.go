@@ -91,11 +91,12 @@ func TestTheRefusalOfAVersionNamesTheVersionsThatAreRead(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "version 3 is not known; this release reads versions 1 and 2") {
 		t.Errorf("a record: %v", err)
 	}
-	_, err = files.ReadPlan([]byte(`{"version":2}`))
-	if err == nil || !strings.HasSuffix(err.Error(), "version 2 is not known; this release reads version 1") {
+	_, err = files.ReadPlan([]byte(`{"version":3}`))
+	if err == nil || !strings.HasSuffix(err.Error(), "version 3 is not known; this release reads versions 1 and 2") {
 		t.Errorf("a plan: %v", err)
 	}
-	if _, err = files.ReadAttempt([]byte(`{"version":2}`)); err == nil {
-		t.Error("an attempt of version 2 is read")
+	_, err = files.ReadAttempt([]byte(`{"version":2}`))
+	if err == nil || !strings.HasSuffix(err.Error(), "version 2 is not known; this release reads version 1") {
+		t.Errorf("an attempt: %v", err)
 	}
 }

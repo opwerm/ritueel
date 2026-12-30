@@ -128,6 +128,29 @@ func TestACompanyRootIsShown(t *testing.T) {
 	}
 }
 
+// A certificate root has no OpenPGP primary, so nothing is said of the end of one: not after the birth, and not when its certificate has ended.
+func TestACertificateRootHasNoEndOfAPrimary(t *testing.T) {
+	b := companytest.New(t)
+	b.CertificateOnly = true
+	b.Birth("A", "B")
+	r := coRun(t, b.Dir, companytest.Born.AddDate(0, 1, 0))
+	if r.Company == nil || !r.Company.State.Made || !r.Company.State.CertificateOnly || len(r.Findings) != 0 || len(r.Info) != 0 {
+		t.Fatalf("%+v %v %v", r.Company, r.Findings, r.Info)
+	}
+	for _, k := range r.Company.State.Keys {
+		if k.Fingerprint != "" || !k.PrimaryEnd.IsZero() || !k.CertificateEnd.Equal(coMonths(t, companytest.Born, 36)) {
+			t.Errorf("%+v", k)
+		}
+	}
+	r = coRun(t, b.Dir, companytest.Born.AddDate(4, 0, 0))
+	if got := coFound(r, status.NameRootPrimaryEnds, status.NameRootPrimaryEnded); len(got) != 0 {
+		t.Errorf("%v", got)
+	}
+	if got := coFound(r, status.NameRootCertificateEnded); len(got) != 2 {
+		t.Errorf("%v", coFound(r))
+	}
+}
+
 func TestTheRootListOfACompanyIsWarnedOfAt60And30And14Days(t *testing.T) {
 	b := companytest.New(t)
 	b.Birth("A", "B")

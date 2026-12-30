@@ -81,7 +81,11 @@ func refuseOutsideFiles(fsys fsx.FS, left []files.FileRef) error {
 		if err != nil || !r.CompanyOnCard() {
 			continue // it is listed as it is, and nothing names a file by it
 		}
-		for _, name := range []string{r.X509SPKISHA256 + ".removal.jws", r.OpenPGPFingerprint + ".compromised.asc", r.OpenPGPFingerprint + ".superseded.asc"} {
+		names := []string{r.X509SPKISHA256 + ".removal.jws"}
+		if !r.CertificateOnly {
+			names = append(names, r.OpenPGPFingerprint+".compromised.asc", r.OpenPGPFingerprint+".superseded.asc")
+		}
+		for _, name := range names {
 			if _, err := fsx.ReadFile(fsys, name); !errors.Is(err, fs.ErrNotExist) {
 				return refused(ReasonHistory, "the bundle holds %s, which is revocation material and is never kept in a bundle, so the check of the history would refuse it after the close: "+
 					"move it out of the bundle, keep it and close again", jsonset.EscapeExact(name))
@@ -257,16 +261,20 @@ func (f *closeFacts) companyLines() []string {
 func (f *closeFacts) companyOutsideLines(all bool, born map[string]string) []string {
 	// a pair that was taken over is the holder's file: close never says to delete it
 	var taken []string
+	none, never := "no revocation file and no removal authorisation", "never publish them and never import them with gpg"
+	if f.plan.CompanyBirth.CertificateOnly {
+		none, never = "no removal authorisation", "never publish them"
+	}
 	if f.plan.CompanyBirth.TakesSoftwarePair() {
 		taken = []string{"this birth took over your recovery pair in software: " + takenNextWords}
 	}
 	if !all {
 		return append([]string{"the run writes into the folder of --revocation-dir only after every signature, and the journal does not list every one: " +
-			"no revocation file and no removal authorisation of this run is there to be kept"}, taken...)
+			none + " of this run is there to be kept"}, taken...)
 	}
 	esc := jsonset.EscapeExact
 	lines := []string{
-		"the folder that the run was given with --revocation-dir may hold the revocation files and the removal authorisations of these keys, " +
+		"the folder that the run was given with --revocation-dir may hold " + companyOutsideWords(f.plan.CompanyBirth) + " of these keys, " +
 			"and temporary files whose names start with " + fsx.TempPrefix + "; it is outside the bundle, and this command did not look there",
 		"they can have these names:",
 	}
@@ -277,7 +285,7 @@ func (f *closeFacts) companyOutsideLines(all bool, born map[string]string) []str
 			lines = append(lines, "  "+esc(prints[k.Label])+"."+esc(r)+".asc")
 		}
 	}
-	lines = append(lines, "never publish them and never import them with gpg",
+	lines = append(lines, never,
 		"keep them while these keys are on their cards; after the keys are deleted the files are worthless and may be thrown away")
 	if companyRecovery(f.plan.CompanyBirth) && taken == nil {
 		lines = append(lines, "the folder may also hold the backup recovery pair in software of this run: "+softwareMaybeWords)
