@@ -44,6 +44,7 @@ func NotMet() map[string]string {
 	const (
 		leftOut = "a line of a plan that says what it leaves out; the plan goes on"
 		revokes = "why a key is revoked, which is chosen or written; it is not a stop"
+		cloud   = "a check of a root key in the cloud, which no command makes yet"
 	)
 	return map[string]string{
 		"declined":              "the person said no at the confirmation, so they know why nothing happened",
@@ -61,6 +62,18 @@ func NotMet() map[string]string {
 		"retired":               revokes,
 		"no-reason":             revokes,
 		"root-removal":          "the kind of a file that takes a root key off a list; it is not a stop",
+		"kms-account":           cloud,
+		"kms-state":             cloud,
+		"kms-key-spec":          cloud,
+		"kms-key-mismatch":      cloud,
+		"kms-policy-sign":       cloud,
+		"extra-sign-principal":  cloud,
+		"kms-policy-replica":    cloud,
+		"kms-policy-admin":      cloud,
+		"kms-grants":            cloud,
+		"kms-replica":           cloud,
+		"kms-tags":              cloud,
+		"kms-session":           cloud,
 	}
 }
 
