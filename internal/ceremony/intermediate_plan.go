@@ -106,7 +106,7 @@ func (in CompanyRenewIn) planExtras(old *companyOld, doc *companyRenewalDoc, sig
 		return err
 	}
 	if signed[kindIntermediate], err = pki.IntermediateTBS(p); err != nil {
-		return refused(ReasonRequestRefused, "the certificate of the request requests/%s cannot be planned: %s; nothing was written", jsonset.EscapeExact(sign.stem), errText(err))
+		return refused(ReasonRequestRefused, "the certificate of the request requests/%s cannot be planned: %s", jsonset.EscapeExact(sign.stem), errText(err))
 	}
 	end, err := pki.AddMonths(in.Time, pki.IntermediateValidityMonths)
 	if err != nil {
