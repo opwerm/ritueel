@@ -20,7 +20,7 @@
 
 ## What ritueel does for you
 
-ritueel plans each [ceremony](glossary.md), the rare use of the root; a person confirms it. It makes a root on two cards, so far with test keys only. It cannot yet certify or renew a release key, and it does not publish releases.
+ritueel plans each [ceremony](glossary.md), the rare use of the root; a person confirms it. It makes the two main keys of a release key on two root cards, tried on simulated cards only<span data-until="next-release">; not in 0.2.0</span>. It cannot yet make the signing key below them or renew them, and it does not publish releases.
 
 ---
 

@@ -3,6 +3,7 @@
 {/* Starlight's shipped parts. docs/ has no node_modules, so the package is reached by its path. */}
 import { Card, CardGrid, LinkButton, LinkCard } from '../site/node_modules/@astrojs/starlight/dist/components.ts';
 import WhatToDo from '../site/src/components/WhatToDo.astro';
+import Version from '../site/src/components/Version.astro';
 
 export const pieces = [
   {
@@ -19,7 +20,7 @@ export const pieces = [
   },
   {
     who: 'I sign my commits and my own releases.',
-    pains: ['My OpenPGP primary key is a file on my laptop.', 'A copy of that file would leave no trace.'],
+    pains: ['I have no GPG key yet, or my main GPG key is a file on my laptop.', 'A copy of that file would leave no trace.'],
     link: 'See what to do',
     href: '/commits/',
   },
@@ -39,7 +40,7 @@ export const pieces = [
 
 <div class="state-today">
 
-ritueel is a command-line program that plans, carries out and records each use of a root key: the root of a private certificate authority, or an OpenPGP primary key. **In test: version 0.2.0 is an unsigned pre-release.** It works for test roots, your own OpenPGP key and, with [test keys](tested.md), root cards. Not yet: cloud roots, intermediates.
+Your GPG key or your own certificate root, on YubiKeys. ritueel helps one person or a small team plan, carry out and record each use of a root key and of a main GPG key. **It is in test, version <Version />, and nobody outside has reviewed it.**
 
 </div>
 
@@ -58,12 +59,12 @@ ritueel is a command-line program that plans, carries out and records each use o
     <LinkCard title={p.who} href={p.href} description={`${p.pains.join('<br>')}<br><strong>${p.link}</strong>`} />
   ))}
   <Card title="About ritueel and this site">
-    An OpenPGP primary key is the key that vouches for your other keys. For your own logins ritueel is not needed.
+    A main GPG key vouches for your other keys. For your own logins ritueel is not needed.
 
     <LinkButton href="/learn/what-is-a-root/" variant="minimal">What is a root?</LinkButton>
     <LinkButton href="/how-it-works/" variant="minimal">How it works</LinkButton>
     <LinkButton href="/status/" variant="minimal">Status</LinkButton>
-    <LinkButton href="/glossary/" variant="minimal">Glossary</LinkButton>
+    <LinkButton href="/glossary/" variant="minimal">Words</LinkButton>
     <LinkButton href="/try/" variant="minimal">Try it (made-up cards)</LinkButton>
   </Card>
 </CardGrid>

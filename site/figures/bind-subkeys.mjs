@@ -63,7 +63,7 @@ function p3() {
       {
         h: 42,
         icon: (cy) => key(26, cy) + arrow(44, cy, 76, cy, 'binds', { lx: 60, ly: cy - 8 }) + pair(98, cy),
-        lines: ['your primary binds', 'each subkey'],
+        lines: ['your main key binds', 'each subkey'],
       },
       {
         h: 42,
@@ -73,17 +73,17 @@ function p3() {
     ],
     { textX: 138, chevX: 34 },
   );
-  return pnl(3, 'Offline system', b, 'Four moments one under another, with a small chevron between them. A day-to-day card that makes two key glyphs, a signing and an authentication subkey, with the words PIN, then your card makes both subkeys. A root card with an arrow opens to a key file with a padlock, with a note decided, not yet proven. A key glyph for the primary, with an arrow binds to the two subkeys. A sheet called record, with the words ceremony record written last.');
+  return pnl(3, 'Offline system', b, 'Four moments one under another, with a small chevron between them. A day-to-day card that makes two key glyphs, a signing and an authentication subkey, with the words PIN, then your card makes both subkeys. A root card with an arrow opens to a key file with a padlock, with a note decided, not yet proven. A key glyph for the main key, with an arrow binds to the two subkeys. A sheet called record, with the words ceremony record written last.');
 }
 
 export default {
   id: 'bind-subkeys',
   kind: 'strip',
-  label: 'Three panels: binding the subkeys of a day-to-day card to your own OpenPGP primary, from the wanted files to apply',
-  caption: 'Binding the subkeys of a day-to-day card to your own OpenPGP primary, in the offline system.',
+  label: 'Three panels: binding the subkeys of a day-to-day card to your own main GPG key, from the wanted files to apply',
+  caption: 'Binding the subkeys of a day-to-day card to your own main GPG key, in the offline system.',
   panels: [
     { n: 1, title: 'Wanted', caption: 'You write the wanted files: your day-to-day card and a delegation called daily. Nothing is born yet.', svg: p1() },
     { n: 2, title: 'Plan', caption: 'The plan names the card, slot, time and touches. It is made on any machine and saved.', svg: p2() },
-    { n: 3, title: 'Apply', caption: 'Both subkeys are made after your PIN. A root card opens the key file; your primary binds each.', svg: p3() },
+    { n: 3, title: 'Apply', caption: 'Both subkeys are made after your PIN. A root card opens the file; your main key binds.', svg: p3() },
   ],
 };

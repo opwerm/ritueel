@@ -1,6 +1,16 @@
 # Install ritueel
 
-**ritueel runs on Linux only**, on amd64 (Intel and AMD) and on arm64. The newest version, 0.2.0, is an **unsigned pre-release** that nobody outside the project has reviewed. It is a command-line program. The app is not built.
+**ritueel runs on Linux only**, on amd64 (Intel and AMD) and on arm64. The newest version, 0.2.0, is an **unsigned pre-release** that nobody outside the project has reviewed. It is a command-line program. <span data-until="next-release">Version 0.2.0 has no app.</span>
+
+## Before you start
+
+You need nothing to install ritueel and try it with no card. For your keys you need this:
+
+- **Cards now: three.** Two root cards and one day-to-day card for your GPG key. A certificate root alone needs the two root cards.
+- **Advised: five, two of them spare,** because a lost root card takes two new cards at once.
+- **Which:** YubiKey 5 series with firmware 5.7.4 or newer. Real cards were [tested](tested.md) with firmware 5.8.0 only. Other makers are not proven. More is in [which keys to buy](learn/which-keys-to-buy.md), in the repository, with old prices.
+- **How long:** not measured with a person. Set an evening aside.
+- **An old GPG key:** Your old key is not copied onto a card. You get a new key with a new fingerprint. Your old key tells everybody that the new one is yours.
 
 ## Download
 
@@ -55,26 +65,18 @@ Compare the digest with the one below too, and write it down. A later download o
 4. Try it with no card. This makes a folder with starter files. It makes no key and touches no card.
 
    ```sh
-   ritueel new --template personal ./my-bundle
-   ritueel status --dir ./my-bundle
+   ritueel new --template personal ./my-keys
+   ritueel status --dir ./my-keys
    ```
 
 ## Which computer to use
 
-- **Your own Linux computer** is where the work with root cards is built. It is proven with test keys only.
+- **Your own Linux computer** is where the work with root cards is built. It is tried with test keys only.
 - **A key in a file can be copied.** Use it on a computer that is offline and started from a system made for this. ritueel does not check where it runs. A ready-made system on a stick is not built.
 - **Swap.** A command that opens a key keeps its memory out of swap, or it refuses to run. Switch swap off, or let the program lock its memory without limit.
-- **Some small systems.** 0.2.0 does not write to a card on a Linux kernel built without `madvise`, such as AirgapOS. This is fixed in the code and is not released.
+- **Some small systems.** <span data-until="next-release">0.2.0 does not write to a card on a Linux kernel built without `madvise`, such as AirgapOS. This is fixed in the code and is not released.</span>
 - **Cards.** ritueel talks to a card over USB itself. Your user needs the right to open the device, which a udev rule of your system gives. If ritueel says that the card is held, run `gpgconf --kill scdaemon` and try again.
-
-## What to buy before you start
-
-You need nothing to try the steps above.
-
-- **Cards:** YubiKey 5 series with firmware 5.7.4 or newer. Real cards were [tested](tested.md) with firmware 5.8.0 only. Other makers are not proven.
-- **How many:** two root cards for a certificate root or for two main GPG keys, and one day-to-day card for daily signing. A root card holds only the keys of roots.
-- **Which cards to buy:** [the longer page](learn/which-keys-to-buy.md), in the repository. Its prices are old, so check them.
-- **To prepare a root card** you also need the maker's tool `ykman` ([the guide](guides/prepare-a-root-card.md) on GitHub).
+- **The PIN of a new root card.** With `ritueel apply`, you prepare a root card with the maker's tool `ykman` first ([the guide](guides/prepare-a-root-card.md) on GitHub). The app and `ritueel keys make gpg` set the PIN themselves<span data-until="next-release">; 0.2.0 has neither</span>.
 
 ## Then
 

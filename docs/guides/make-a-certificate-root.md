@@ -17,7 +17,7 @@
 | One command <b data-until="goal-commands">Not built</b> | `ritueel keys make root` |
 | Try it | [With made-up cards](/try/) |
 
-ritueel is early: an unsigned pre-release for Linux, reviewed by nobody outside. Today the root cards must hold your own GPG key first: [Make your GPG key](make-a-gpg-key.md). Practise on spare cards first.
+ritueel is early: an unsigned pre-release for Linux, reviewed by nobody outside. The steps below use root cards that hold your own GPG key already: [Make your GPG key](make-a-gpg-key.md). A root for certificates only can also prepare its own cards, tried on simulated cards only<span data-until="next-release">, and not in 0.2.0</span>: [a certificate root without a GPG release key](company-root-on-two-cards.md). Practise on spare cards first.
 
 <div data-switches></div>
 

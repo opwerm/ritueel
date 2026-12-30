@@ -1,30 +1,33 @@
 ---
-// The start page's "What do you want to do?": three goals, each with its drawing and what is built of
-// it, and the two buttons under them, with one line that says what "Try it" is. Each card leads to the same goal under "Make" on /guides/, and
-// not straight to GitHub: the reader first sees what is built and what the link opens, and the goal
-// with no guide behaves alike. `figure` names a drawing of site/figures, drawn inline with no caption;
-// site/test/figures.test.mjs counts it as placed here.
+// The start page's "What do you want to do?": the three goals that make a key, each with its drawing, what
+// is built of it, and its links. The first link opens "Try it" at that goal; "Read the guide" stands where
+// the newest release holds the guide. The goals, what is built of them and the drawings' names come from
+// lib/front-door.mjs, which reads the program's list of goals. A drawing is inline with no caption.
 import '../styles/figures.css';
+import lists from '../../../ui/src/guide/lists.json';
 import { figures } from '../../figures/index.mjs';
+import { frontDoors } from '../../lib/front-door.mjs';
 import { TRY_IT } from '../../lib/menu.mjs';
-const goals = [
-  { figure: 'goal-gpg', title: 'Make my GPG key', mark: 'Built in part', text: 'From a key that you already have. A first key: not built.' },
-  { figure: 'goal-root', title: 'Make my own certificate root', mark: 'Built in part', text: 'On two cards, tried with test keys. It certifies nothing yet.' },
-  { figure: 'goal-software', title: 'A GPG key for my software', mark: 'Not built', text: 'So that others can check my releases.' },
-];
+import { RELEASE } from '../../lib/release.mjs';
+const doors = frontDoors(lists);
 ---
 
 <div class="want not-content">
   <ul>
     {
-      goals.map((g) => (
+      doors.map((door) => (
         <li>
-          <span class="fig" data-figure={g.figure} set:html={figures[g.figure].svg} />
+          <span class="fig" data-figure={door.figure} set:html={figures[door.figure].svg} />
           <div>
-            <a href="/guides/#make">{g.title}</a>
+            <a href={door.href}>{door.title}</a>
             <span>
-              <b class:list={['mark-built', { 'mark-not': g.mark === 'Not built' }]}>{g.mark}.</b> {g.text}
+              <b class:list={['mark-built', { 'mark-not': door.mark === 'Not built' }]}>{door.mark}.</b> {door.text}
             </span>
+            {door.guide && (
+              <a class="want-guide" href={door.guide}>
+                Read the guide (on GitHub)
+              </a>
+            )}
           </div>
         </li>
       ))
@@ -33,6 +36,10 @@ const goals = [
   <p>
     <a class="want-try" href={TRY_IT}>Try it in your browser</a>
     <a href="/install/">Install ritueel</a>
-    <span>Try it has made-up cards, and nothing is sent. Type no real PIN there.</span>
   </p>
+  <div class="want-note">
+    Try it has made-up cards: type no real PIN. You need three YubiKeys, five are advised
+    (<a href="/install/#before-you-start">before you start</a>).{' '}
+    <span data-until="next-release">Built means tried with test keys, in places on simulated cards only; {RELEASE.version} has less.</span>
+  </div>
 </div>

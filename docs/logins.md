@@ -17,7 +17,7 @@ Why a passkey: it is a key pair made for one site. The site keeps only the publi
 
 - One YubiKey alone: one loss locks you out.
 - SMS or mail codes: weak. A password alone: unsafe.
-- Do not keep a root key or an OpenPGP primary key in 1Password.
+- Do not keep a root key or a main GPG key in 1Password.
 
 ## What ritueel does for you
 

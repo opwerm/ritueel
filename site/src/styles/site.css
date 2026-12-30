@@ -283,10 +283,10 @@
   margin-top: 0.5rem;
 }
 
-/* GLOSSARY ON A PHONE. Its four columns leave "Meaning" 120px, so a row is 150 to 300px high. Below 40rem each
-   row is a block: the word, its meaning, and the two other cells with the names of their columns. The
-   header row stays for screen readers. Only the table of the glossary page: it is the page whose own menu
-   entry is current. Names `.sl-markdown-content` and `.sidebar-content`. */
+/* THE WORDS PAGE ON A PHONE. Three columns leave each too narrow. Below 40rem each row is a block: the word,
+   what it is, and the third cell with the name of its column (the first table: the word of the standards;
+   the second: the app's word). The header row stays for screen readers. Only the tables of this page: it is
+   the page whose own menu entry is current. Names `.sl-markdown-content` and `.sidebar-content`. */
 @media (max-width: 40rem) {
   :root:has(.sidebar-content a[aria-current='page'][href='/glossary/']) .sl-markdown-content > table {
     &,
@@ -311,16 +311,14 @@
     & td:first-child {
       font-size: var(--sl-text-lg);
     }
-    & td:nth-child(n + 3)::before {
+    & td:nth-child(3):not(:empty)::before {
+      content: 'In the app: ';
       color: var(--sl-color-gray-3);
       font-size: var(--sl-text-sm);
     }
-    & td:nth-child(3)::before {
-      content: 'The page word: ';
-    }
-    & td:nth-child(4)::before {
-      content: 'Decided in: ';
-    }
+  }
+  :root:has(.sidebar-content a[aria-current='page'][href='/glossary/']) .sl-markdown-content > table:first-of-type td:nth-child(3):not(:empty)::before {
+    content: 'Standards: ';
   }
 }
 
@@ -868,6 +866,19 @@
   display: block;
   font-size: var(--sl-text-sm);
 }
+/* The second link of a card stands above the first one's target, so that it can be clicked. */
+.want li a.want-guide {
+  position: relative;
+  z-index: 1;
+  display: inline-block;
+  color: var(--sl-color-text-accent);
+  font-size: var(--sl-text-sm);
+  font-weight: 400;
+  text-decoration: underline;
+}
+.want li a.want-guide::after {
+  content: none;
+}
 .mark-built {
   color: var(--sl-color-text-accent);
 }
@@ -894,9 +905,12 @@
   background: var(--sl-color-accent);
   color: var(--sl-color-black);
 }
-.want p > span {
-  align-self: center;
+.want-note {
+  margin: 0;
   font-size: var(--sl-text-sm);
+}
+.want-note a {
+  color: var(--sl-color-text-accent);
 }
 /* THE DIGESTS of the Install page are 64 characters with no break: on a phone they wrap, so that the whole
    digest is seen and can be compared. */

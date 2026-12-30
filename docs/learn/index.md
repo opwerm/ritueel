@@ -5,7 +5,7 @@ Three questions help you keep a root key safe, whatever tool you use. A root key
 ## What is it?
 
 - [What is a root?](what-is-a-root.mdx): the key everything else hangs from. Start here.
-- [OpenPGP](chain-openpgp.md): the primary key, its subkeys, and how others learn your fingerprint.
+- [OpenPGP](chain-openpgp.md): the main GPG key, its subkeys, and how others learn your fingerprint.
 - [A private PKI](chain-private-pki.md): your own root, and how it reaches every client.
 - [SSH](chain-ssh.md): how SSH decides which key may log in.
 
@@ -21,7 +21,7 @@ Three questions help you keep a root key safe, whatever tool you use. A root key
 ## And beside these
 
 - [How it works](../how-it-works/index.mdx): ritueel in pictures.
-- [Glossary](../glossary.md): the words the pages use.
+- [Words](../glossary.md): the words of the app, with the words of the standards.
 
 The longer explanations are read [in the repository](.).
 

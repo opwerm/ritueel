@@ -8,6 +8,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { RELEASE } from './release.mjs';
 
 // Where the repository is and which branch the site's links to it name. The links to a file
 // (GITHUB_DOCS), the "Edit page" links (EDIT_BASE, astro.config.mjs and sync-content.mjs) and
@@ -61,8 +62,8 @@ export function isRecord(file) {
 // The guides that a page names and that the site does not publish yet. A link to one of them leads to
 // its file at the tag of the newest release, so that the guide fits the program that the reader has.
 // The words "on GitHub" stand beside such a link (site/test/menu.test.mjs). When a guide is published,
-// take it off this list: the link then leads to its page. Change TAG with each release.
-export const TAG = 'v0.2.0';
+// take it off this list: the link then leads to its page. TAG follows the version in release.mjs.
+export const TAG = `v${RELEASE.version}`;
 export const GUIDES_AT_TAG = [
   'guides/main-keys-on-cards.md',
   'guides/company-root-on-two-cards.md',

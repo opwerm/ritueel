@@ -2,12 +2,14 @@
 // facts of the footer. Plain data, no dependency: astro.config.mjs, the route middleware, the
 // components and the link rule all read it.
 
+import { RELEASE } from './release.mjs';
+
 // Where "Try it" leads: the app with made-up cards, built from ui/ by `just ui-try-site`. The address of
 // the old demo, /demo/, is forwarded to it (site/public/_redirects).
 export const TRY_IT = '/try/';
 
 /** The newest release, as the footer says it. */
-export const VERSION = '0.2.0';
+export const VERSION = RELEASE.version;
 
 // The five entries, in this order, on every page.
 export const MENU = [
@@ -25,6 +27,8 @@ const slug = (s, label) => ({ slug: s, ...(label ? { label } : {}) });
 export const SECTIONS = {
   guides: [
     { label: 'Start', items: [slug('guides', 'All guides'), slug('install', 'Install ritueel'), { label: 'Try it in your browser', link: TRY_IT }] },
+    // The groups stand in the order of the overview (docs/guides/index.md).
+    { label: 'Afterwards', items: [slug('guides/make-a-recovery-pair', 'A recovery pair for backups')] },
     {
       label: 'Use your keys',
       items: [
@@ -33,11 +37,10 @@ export const SECTIONS = {
         slug('guides/openpgp-sign-releases', 'Sign releases'),
       ],
     },
-    { label: 'Afterwards', items: [slug('guides/make-a-recovery-pair', 'A recovery pair for backups')] },
     { label: 'Reference', items: [slug('help', 'Help codes'), slug('reference/commands', 'Commands')] },
   ],
   understand: [
-    { label: 'Overview', items: [slug('learn', 'All questions'), slug('how-it-works', 'How it works'), slug('glossary', 'Glossary')] },
+    { label: 'Overview', items: [slug('learn', 'All questions'), slug('how-it-works', 'How it works'), slug('glossary', 'Words')] },
     {
       label: 'What is it?',
       items: [

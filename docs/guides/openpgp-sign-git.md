@@ -1,6 +1,6 @@
 # Sign git commits and tags
 
-At the end, git signs each commit and tag with a key on your card, and GitHub or GitLab shows them as verified. This guide is for a person who already has an OpenPGP signing subkey on a card, such as a YubiKey. A *subkey* is a daily key that your primary key vouches for ([OpenPGP](../learn/chain-openpgp.md)). Every step works today, without ritueel.
+At the end, git signs each commit and tag with a key on your card, and GitHub or GitLab shows them as verified. This guide is for a person who already has an OpenPGP signing subkey on a card, such as a YubiKey. A *subkey* is a daily key that your main GPG key vouches for ([OpenPGP](../learn/chain-openpgp.md)). Every step works today, without ritueel.
 
 ## Before you start
 
@@ -11,7 +11,7 @@ You need:
 - an email address that is in your key, in your git settings and verified on your GitHub or GitLab account;
 - a scratch repository for the first try.
 
-**No subkey on a card yet?** Yubico explains [how to put OpenPGP keys on a YubiKey](https://support.yubico.com/s/article/Using-Your-YubiKey-with-OpenPGP). Put only subkeys on the card you carry, and keep the primary key offline. First make an offline backup, because the move takes the key off your computer. If GnuPG asks to move the primary key, answer no, even if a guide says yes. Making the subkey with ritueel is not built yet.
+**No subkey on a card yet?** Yubico explains [how to put OpenPGP keys on a YubiKey](https://support.yubico.com/s/article/Using-Your-YubiKey-with-OpenPGP). Put only subkeys on the card you carry, and keep the main key offline. GnuPG calls it the primary key. First make an offline backup, because the move takes the key off your computer. If GnuPG asks to move the primary key, answer no, even if a guide says yes. ritueel can make the subkeys on a day-to-day card too, tried with test keys only: [main keys on cards](main-keys-on-cards.md) (on GitHub).
 
 ## Steps
 
@@ -53,10 +53,10 @@ You need:
    git tag -s test-1 -m "Test my signature"
    ```
 
-7. Write your public key to a file. Name the primary key here, so that the file holds the subkeys too.
+7. Write your public key to a file. Name the main key here, so that the file holds the subkeys too.
 
    ```
-   gpg --armor --output public-key.asc --export <primary key fingerprint>
+   gpg --armor --output public-key.asc --export <main key fingerprint>
    ```
 
 8. Add the content of this file to your account.

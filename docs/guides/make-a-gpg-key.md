@@ -32,7 +32,9 @@ ritueel is early: an unsigned pre-release for Linux, reviewed by nobody outside.
 | You have | What happens | State |
 |---|---|---|
 | An old GPG key | It signs for the new keys, so others can follow. | Built in part |
-| No GPG key | Two new main keys are born on your cards. | **Not built** |
+| No GPG key | Two new main keys are born on your cards. | Built in part: simulated cards only |
+
+With no GPG key, run `ritueel new --template personal --no-earlier-key mykey` and skip everything about an old key: [main keys on cards, with no key before](main-keys-on-cards.md) has the steps<span data-until="next-release">. It is not in 0.2.0</span>. Choose it only when no key of yours is known to others: an old key cannot be taken in later.
 
 The rest of this page is for a person with an old key. The old key must be RSA 4096, Ed25519 or P-384, and its secret must be in your own GPG, not on a card.
 

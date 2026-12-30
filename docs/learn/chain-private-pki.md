@@ -6,7 +6,7 @@ A private PKI is a certificate chain that you run from end to end. No browser in
 
 | Key | Held by | Lives in | Authority came from |
 |---|---|---|---|
-| Root | You, the holder | Two cards in two places, or a cloud key with a replica | Signed by itself; extended at each yearly ceremony |
+| Root | You, the owner | Two cards in two places, or a cloud key with a replica | Signed by itself; extended at each yearly ceremony |
 | Intermediate, one per environment | The system that issues for that environment | A cloud key service or a card, close to the system | A certificate signed by the root at a ceremony |
 | Leaf, the certificate of a workload or a host | The workload or the host | Its memory or its disk | Issued automatically by the intermediate |
 
@@ -62,9 +62,10 @@ Another system holds the intermediate and issues the leaves. It meets ritueel th
 
 ## Not built yet
 
-- Root keys in the cloud. Root keys on two root cards are built, proven with test keys only.
-- Signing an intermediate, and revoking one.
-- Moving from one root to another.
+- Revoking an intermediate.
+- Changing from one root to another.
+
+Built, with limits: root keys on two root cards, tried with test keys only. Signing an intermediate, tried on simulated cards only<span data-until="next-release">, not in 0.2.0</span>. A root key in AWS KMS, never run against the real service<span data-until="next-release">, not in 0.2.0</span>.
 
 ## Sources
 

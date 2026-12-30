@@ -1,0 +1,6 @@
+---
+// "0.2.0 of 28 December 2026": the newest release, from the one place that names it (site/lib/release.mjs).
+// A page of docs/ can import a component and not a module, so a page shows the version through this one.
+import { RELEASE } from '../../lib/release.mjs';
+---
+{RELEASE.version} of {RELEASE.date}

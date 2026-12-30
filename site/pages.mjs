@@ -18,7 +18,7 @@ const landing = { template: 'splash', tableOfContents: false, prev: false, next:
 export const pages = {
   'index.mdx': {
     description: 
-      'ritueel is a command-line program for the root of a private certificate authority or an OpenPGP primary key. An early, unsigned pre-release. Pick your case.',
+      'ritueel helps with your GPG key or your own certificate root on YubiKeys. In test, unsigned, reviewed by nobody outside.',
     template: 'splash',
     hero: {
       title: '<span class="mark" translate="no">ritu<b>eel</b></span>',
@@ -38,7 +38,7 @@ export const pages = {
 
   'pki.md': {
     description:
-      'Where the root of your private certificate authority should live: in a cloud key or on two root cards. ritueel is in test and cannot certify under it yet.',
+      'Where the root of your private certificate authority should live: in a cloud key or on two root cards. ritueel is in test and was tried with test keys.',
     ...landing,
   },
   'sign-releases.md': {
@@ -48,7 +48,7 @@ export const pages = {
   },
   'commits.md': {
     description:
-      'Sign git commits with a key on your card today, and keep your OpenPGP primary key safe. ritueel is an early, unsigned pre-release.',
+      'Sign git commits with a key on your card today, and keep your main GPG key safe. ritueel is an early, unsigned pre-release.',
     ...landing,
   },
   'ssh.md': {
@@ -106,7 +106,7 @@ export const pages = {
   },
   'learn/life-of-a-root.md': {
     description:
-      'A root from birth to recovery in order. Create, sign intermediates or subkeys, record, back up, re-sign, rotate, revoke and recover, and when each step happens.',
+      'A root from birth to recovery in order. Create, sign intermediates or subkeys, record, back up, renew, replace, revoke and recover, and when each step happens.',
   },
   'learn/choosing-where-a-root-lives.mdx': {
     description:
@@ -118,7 +118,7 @@ export const pages = {
   },
   'learn/chain-openpgp.md': {
     description:
-      'The custody chain of OpenPGP. A primary key that only certifies, subkeys on a card for signing, encryption and login, and how verifiers learn your fingerprint.',
+      'The custody chain of OpenPGP. A main GPG key that only certifies, subkeys on a card for signing, encryption and login, and how verifiers learn your fingerprint.',
   },
   'learn/chain-ssh.md': {
     description:
@@ -131,11 +131,11 @@ export const pages = {
 
   'how-it-works/index.mdx': {
     description:
-      'ritueel in pictures: the ceremony, signing an intermediate certificate, binding the subkeys of your card, and the cards. The pictures show the design.',
+      'How ritueel leads you: the result, the plan, the steps. Then in pictures, the ceremony, signing an intermediate and the cards.',
   },
 
   'glossary.md': {
-    description: "The words that ritueel's pages and records use in one fixed sense each, and the record that decides each one.",
+    description: 'The words of the app, each with the word of the standards beside it, and the words of the decision records.',
   },
   'tested.md': {
     description:

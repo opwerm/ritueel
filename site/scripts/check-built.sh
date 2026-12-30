@@ -223,7 +223,8 @@ if [ -s "$dist/status/index.html" ]; then
 fi
 
 # The landing page says that ritueel is in test and that its newest version is an unsigned pre-release.
-grep -q 'In test: version 0.2.0 is an unsigned pre-release' "$dist/index.html" || bad "the landing page lacks the status paragraph"
+released=$(node -e 'import("./site/lib/release.mjs").then((m) => console.log(`${m.RELEASE.version} of ${m.RELEASE.date}`))')
+grep -qF "It is in test, version $released, and nobody outside has reviewed it." "$dist/index.html" || bad "the landing page lacks the status paragraph"
 
 [ "$fail" -eq 0 ] || exit 1
 echo "check-built: ok ($(find "$dist" -name '*.html' | wc -l) HTML files)"

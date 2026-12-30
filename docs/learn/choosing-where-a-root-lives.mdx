@@ -4,7 +4,7 @@ import Figure from '../../site/src/components/Figure.astro';
 
 A root key lives in one of three key stores: two root cards, a cloud key service, or a locked file. Two questions pick one. Choose with care, because a key is never copied to another place. A new home means a new key, which everyone who trusts the old one must learn.
 
-Built today: a test root, and the adoption of a person's own OpenPGP key into an encrypted file. New keys on root cards are built too, for a person and for a company. The keys on root cards are proven with test keys only. The rest here is the design: see [Not built yet](#not-built-yet). The page assumes the [basics](what-is-a-root.mdx#keys-from-zero).
+Built today: a test root, and taking over a person's old GPG key into an encrypted file. New keys on root cards are built too, for a person and for a company, tried with test keys only. A company's root in AWS KMS is built<span data-until="next-release">, not in 0.2.0,</span> and was never run against the real service. The rest here is the design: see [Not built yet](#not-built-yet). The page assumes the [basics](what-is-a-root.mdx#keys-from-zero).
 
 ## Two questions
 
@@ -14,7 +14,7 @@ Built today: a test root, and the adoption of a person's own OpenPGP key into an
 
 A locked file is possible for a root that others rely on too, also for a company. It costs nothing and needs no card and no cloud account. The price is a risk that you accept: [a copy leaves no trace](#a-key-in-a-file). This is decided and not built yet.
 
-A person's own OpenPGP primary key can live in the same three stores. An existing key can be brought into a locked file, and that way is built. ritueel can also make two new primary keys, one born on each of two root cards.
+A person's main GPG key, which OpenPGP calls the primary key, can live in the same three stores. An old key can be brought into a locked file, and that way is built. ritueel can also make two new main GPG keys, one born on each of two root cards.
 
 <Figure name="three-stores">
   The first answer that fits is the usual key store. A locked file stays possible for a root that others rely on, with its risk. Each store is marked partly built, or planned with its milestone on the [roadmap](../roadmap.md).
@@ -28,11 +28,11 @@ So the design sets limits for a real root in a file. ritueel opens it in a cerem
 
 Lose the passphrase, and you lose the key.
 
-For a holder with root cards, the design is a passkey on each card. A *passkey* is a credential of the card that needs its PIN and a touch. Any one of the cards opens the file, and a recovery key, kept apart, is the second way in. This is decided and not yet proven. More is in [a key in a file](a-key-in-a-file.md).
+For an owner with root cards, the design is a passkey on each card. A *passkey* is a credential of the card that needs its PIN and a touch. Any one of the cards opens the file, and a recovery key, kept apart, is the second way in. This is decided and not yet proven. More is in [a key in a file](a-key-in-a-file.md).
 
 ## Two root cards
 
-**Two keys, never a copy.** A root on cards has two keys, A and B. Each card makes its own key, and the key cannot leave the card. So the card can also prove that the key was born there. One holder keeps the two cards in two places.
+**Two keys, never a copy.** A root on cards has two keys, A and B. Each card makes its own key, and the key cannot leave the card. So the card can also prove that the key was born there. One owner keeps the two cards in two places.
 
 The cards take turns: A signs one year, and B signs the next. A certificate that they sign lasts about 13 months, so the years overlap. If a card is lost, the other key already exists. You revoke the lost key and carry on.
 
@@ -73,10 +73,10 @@ The public rules for certificate authorities ask for more. They ask for two peop
 ## Not built yet
 
 - The check of a root card (`check cards`).
-- The cloud key, created or adopted.
+- Adopting a cloud key that you made in the service. A key that ritueel creates there is built, and was never run against AWS.
 - A root in a locked file that others rely on. Built are a test root in a file, and a person's own key that they bring along.
 - Opening a key file with a passkey.
-- Revoking a company's root key, and moving to a new one.
+- A new root key after one is revoked. Revoking a company's root key was tried on simulated cards only<span data-until="next-release">, and 0.2.0 cannot do it</span>.
 - The restore drill for a company's roots.
 
 ## Sources

@@ -1,16 +1,16 @@
 # What happens to a root over its life?
 
-A root lives for years, and most of that time it waits. This page follows the few rituals that interrupt the waiting. They are the same for an X.509 root and an OpenPGP primary key. The page assumes the [basics](what-is-a-root.mdx#keys-from-zero).
+A root lives for years, and most of that time it waits. This page follows the few rituals that interrupt the waiting. They are the same for the root of your certificates and for your main GPG key. The page assumes the [basics](what-is-a-root.mdx#keys-from-zero).
 
-ritueel can do a part today. It makes an X.509 test root, adopts a person's own OpenPGP key, and checks the history and the backup of that key. It makes new root keys on root cards, proven with test keys only.
+ritueel can do a part today. It makes and renews your GPG key and a company's certificate root, tried with test keys. It signs intermediates under a certificate root, tried on simulated cards only<span data-until="next-release">, and 0.2.0 signs none</span>.
 
 | Ritual | When | What changes |
 |---|---|---|
 | [Create](#create) | Once | A new key exists in its key store. |
 | [Sign](#sign-intermediates-or-subkeys) | When a key below the root is needed | That key gets authority. |
 | [Record and back up](#record-and-back-up) | After every ceremony | The history says what was done, and a loss can be survived. |
-| [Re-sign](#re-sign) | Every year | The same key gets a new end date. |
-| [Rotate](#rotate) | On an event, or when the time limit ends | A new key replaces the old one. |
+| [Renew](#re-sign) | Every year | The same key gets a new end date. |
+| [Replace](#replace) | On an event, or when the time limit ends | A new key takes the place of the old one. |
 | [Revoke](#revoke) | After a theft or a loss | A key is declared untrustworthy. |
 | [Recover](#recover) | After a loss | The chain is whole again. |
 
@@ -28,7 +28,7 @@ Practise on test keys first. The first ceremony is the one you have practised le
 
 ## Sign intermediates or subkeys
 
-The root gives authority to the keys that do the daily work. It certifies an *intermediate*, or it binds an OpenPGP *subkey*. Before it signs, you check the request and the proof of where the new key lives.
+The root gives authority to the keys that do the daily work. It certifies an *intermediate*, or your main GPG key binds a *subkey*. Before it signs, you check the request and the proof of where the new key lives.
 
 ## Record and back up
 
@@ -38,23 +38,23 @@ Then copy the records to another place. Check that the second card and the revoc
 
 ## Re-sign
 
-Re-signing is the yearly ritual. The **same key** gets a **new end date**: an intermediate gets a new certificate, or a subkey gets a new binding. Each use also extends the root key by about three years.
+Renewing is the yearly ritual, and the standards call it *re-signing*. The **same key** gets a **new end date**: an intermediate gets a new certificate, or a subkey gets a new binding. Each use also extends a main GPG key by about three years.
 
-It is cheap, and it changes nothing for anyone who already trusts the key. A lost or forgotten key ages out, and the holder stays in practice.
+It is cheap, and it changes nothing for anyone who already trusts the key. A lost or forgotten key ages out, and the owner stays in practice.
 
-## Rotate
+## Replace
 
-Rotating is a larger event. A **new key** replaces the old one, and everything that trusted the old key must learn the new one. So you do it only for a reason:
+Replacing is a larger event. A **new key** takes the place of the old one, and everything that trusted the old key must learn the new one. So you do it only for a reason:
 
 - a security advisory for the card or the service;
 - an algorithm that is no longer advised;
 - a lost card, or a card at the end of its life;
 - a suspected theft;
-- a move to another key store.
+- a new key store.
 
-A time limit applies too. A key in a file is replaced after three years at the latest, because a copy leaves no trace. A root key on a card or in the cloud is replaced after 15 years at the latest.
+A time limit applies too. A key in a file is replaced after three years at the latest, because a copy leaves no trace. A root key on a card or in the cloud is replaced after 15 years at the latest. The standards call this *rotating*.
 
-The rule: **re-sign every year, and rotate on an event or at the time limit.**
+The rule: **renew every year, and replace on an event or at the time limit.**
 
 ## Revoke
 
@@ -62,13 +62,14 @@ Revoking declares a key untrustworthy now. It is the emergency exit, and you pre
 
 ## Recover
 
-You recover after a card is broken, stolen or left in a taxi. You revoke the lost key, make a replacement, and sign again what depended only on the lost key. See [recover](recover.md) and [moving from one root to another](transitions.md).
+You recover after a card is broken, stolen or left in a taxi. You revoke the lost key, make a replacement, and sign again what depended only on the lost key. See [recover](recover.md) and [from one root to another](transitions.md).
 
 ## Not built yet
 
-- Root keys in the cloud, and their evidence.
-- Certifying an intermediate.
-- Rotating and recovering a company's roots, revoking a company's root key, and the restore check of a company's roots.
+- Replacing and recovering a company's roots, and the restore check of a company's roots.
+- A second root key after a company's root key is revoked.
+- Cloud root keys are built for AWS KMS and were never run against the real service.
+- Signing intermediates and revoking a company's root key were tried on simulated cards only.
 
 ## Sources
 
@@ -76,4 +77,4 @@ You recover after a card is broken, stolen or left in a taxi. You revoke the los
 - Time limits and events: records [0002](../decisions/0002-where-a-key-lives.md) and [0007](../decisions/0007-changing-and-losing-a-root.md).
 - The reasons at length: [re-sign](re-sign.md) and [rotate](rotate.md).
 
-Checked against the repository: 2026-12-25.
+Checked against the repository: 2026-12-30.

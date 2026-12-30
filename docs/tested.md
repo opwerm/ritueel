@@ -11,7 +11,7 @@ On 2026-12-27 and 2026-12-28 we ran four rehearsals on real cards, with test key
 
 ## A person's keys
 
-Two [primary keys](glossary.md) were born on two [root cards](how-it-works/index.mdx#root-card): one published, one standing by. Then we played what goes wrong in a life with keys.
+Two [main GPG keys](glossary.md), which OpenPGP calls primary keys, were born on two [root cards](how-it-works/index.mdx#root-card): one published, one standing by. Then we played what goes wrong in a life with keys.
 
 | What we did | Result |
 |---|---|
@@ -43,7 +43,7 @@ Keys end after about a year, so somebody has to renew them. We moved the clock o
 | What we did | Result |
 |---|---|
 | Renew a person's daily keys after 340 days, and miss a touch | The run stopped. We closed it, and a new run renewed them. |
-| A year later: make a new encryption key | The primary key was extended first, then the new key was made. |
+| A year later: make a new encryption key | The main key was extended first, then the new key was made. |
 | Bring the standby's card home after two years | It extended its own key. |
 | Make a company's root with a recovery key that was made before | The root took it over. |
 | Renew the company's root twice, a year apart | One card renewed it the first time, the other card the second time. |
@@ -59,7 +59,8 @@ It took 73 touches and about 13 minutes. GnuPG and OpenSSL accepted the renewed 
 - The stop when swap appears during a run.
 - The words on the screen, because a script answered them and not a person.
 - Renewing a company's root with the card whose turn it is not. It is built, and tried with simulated cards only.
-- What is not built: a company's certificates under its root, retiring an old primary key, and replacing a company's lost root card.
+- Signing certificates under a company's root: built, tried with simulated cards only<span data-until="next-release">, not in 0.2.0</span>.
+- What is not built: retiring an old main key, and replacing a company's lost root card.
 
 One finding from before is still open: a cut during a write can break the files on a USB stick ([issue #40](https://github.com/opwerm/ritueel/issues/40)). Keep a copy.
 

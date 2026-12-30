@@ -7,11 +7,11 @@
 
 ## What to do
 
-- Keep the root in a [cloud key](learn/choosing-where-a-root-lives.mdx) with a copy in a second region (not built yet).
+- Keep the root in a [cloud key](learn/choosing-where-a-root-lives.mdx) with a copy in a second region (built for AWS KMS, never run against the real service<span data-until="next-release">; not in 0.2.0</span>).
 - Or keep it on two [root cards](how-it-works/index.mdx#root-card) (works today, in part).
 - Or in a locked file, with a risk: a copy leaves no trace (not built yet).
 
-ritueel can make a company's root on two root cards, proven with test keys only. It can also renew that root each year, proven the same way. It cannot yet certify anything under it.
+ritueel can make a company's root on two root cards and renew it each year, tried with test keys only. It signs intermediates under it, tried on simulated cards only<span data-until="next-release">; 0.2.0 signs none</span>.
 
 ## What not to do
 
@@ -20,7 +20,7 @@ ritueel can make a company's root on two root cards, proven with test keys only.
 
 ## What ritueel does for you
 
-ritueel plans each [ceremony](glossary.md), the rare use of the root, and a person confirms it. So far it makes the root, not intermediates. HSMs and AWS Private CA roots are not covered.
+ritueel plans each [ceremony](glossary.md), the rare use of the root, and a person confirms it. It makes the root, renews it and signs intermediates. HSMs and AWS Private CA roots are not covered.
 
 ---
 

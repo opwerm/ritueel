@@ -1,8 +1,8 @@
 # Help codes
 
-When a step cannot go on, the app of ritueel is designed to say first what is unchanged, then what to do, and then a short code. This page has one part for each code.
+When a step cannot go on, the app of ritueel says first what is unchanged, then what to do, and then a short code. This page has one part for each code. A *folder* here is what the commands and the reference pages call a bundle.
 
-The app is not built yet, and the commands of ritueel 0.2.0 show no help code. Some messages of the command line name a longer reason, and `--output json` lists it. Search this page for that name. Some steps that this page speaks of are not built yet.
+The app was tried on simulated cards only<span data-until="next-release">. Version 0.2.0 has no app, and its commands show no help code</span>. Some messages of the command line name a longer reason, and `--output json` lists it. Search this page for that name.
 
 ## touch-late
 
@@ -45,7 +45,7 @@ The app is not built yet, and the commands of ritueel 0.2.0 show no help code. S
 **A PIN or a PUK of this card has too few tries left, so ritueel did not send it.**
 
 - **What is unchanged:** This stop used no try. The keys on the card are still there.
-- **What to do:** Use the PIN or the PUK once, correctly, with the tool of the card maker: that gives the tries back. If you are not sure of it, do not try. Do not reset the card: a reset erases its keys.
+- **What to do:** Use the PIN or the PUK once, correctly, with the tool of the card maker: that gives the tries back. For the PIN of a root card with two tries left, `ritueel cards check-pin` does the same<span data-until="next-release">; 0.2.0 has no such command</span>. If you are not sure of it, do not try. Do not reset the card: a reset erases its keys.
 - **Reason names:** `pin-tries-low`
 
 ## pin-factory
@@ -98,7 +98,7 @@ The app is not built yet, and the commands of ritueel 0.2.0 show no help code. S
 
 ## card-file
 
-**A card file in your bundle, or the card name that you gave, does not fit.**
+**A card file in your folder, or the card name that you gave, does not fit.**
 
 - **What is unchanged:** Your cards are not touched.
 - **What to do:** Read the message. It names the file, or the serial numbers. Correct the card file or give the serial number.
@@ -125,7 +125,7 @@ The app is not built yet, and the commands of ritueel 0.2.0 show no help code. S
 **The backup of an older encryption key did not open.**
 
 - **What is unchanged:** Nothing was sent to the card. It keeps the old key, which still reads your old mail.
-- **What to do:** Keep this card as it is. Check the passphrase. Take the backup from an earlier commit or another copy of the bundle, or load another card.
+- **What to do:** Keep this card as it is. Check the passphrase. Take the backup from an earlier commit or another copy of the folder, or load another card.
 - **Reason names:** `old-backup-unopened`
 
 ## key-folder
@@ -141,7 +141,7 @@ The app is not built yet, and the commands of ritueel 0.2.0 show no help code. S
 **ritueel cannot write to the folder that you gave for new files.**
 
 - **What is unchanged:** Nothing in that folder is written over.
-- **What to do:** Give an empty folder that you can write to, outside the bundle. The message says what is wrong.
+- **What to do:** Give an empty folder that you can write to, outside your folder. The message says what is wrong.
 - **Reason names:** `out-dir`, `pair-exists`, `revocation-dir`, `revocation-exists`
 
 ## recovery-pair
@@ -160,6 +160,14 @@ The app is not built yet, and the commands of ritueel 0.2.0 show no help code. S
 - **What to do:** Take the file that was made at the birth of this key, for the reason that you chose. If you were checking a copy, keep the original and make the copy again.
 - **Reason names:** `revocation-file`, `revocation-other-key`, `revocation-reason`, `revocation-not-of-birth`
 
+## other-root-card
+
+**The other root card of the company must sign, and ritueel cannot use it.**
+
+- **What is unchanged:** This stop revoked no key.
+- **What to do:** If you have the other root card, plug it in and run `ritueel revoke` again. If you have no root card left, no command can take the root away from its users. The message says what you do by hand.
+- **Reason names:** `last-root`, `root-absent`
+
 ## revoke-finds-nothing
 
 **ritueel found nothing on that card that it can revoke.**
@@ -173,7 +181,7 @@ The app is not built yet, and the commands of ritueel 0.2.0 show no help code. S
 **The exported key file cannot be used.**
 
 - **What is unchanged:** Your own OpenPGP program and your key are as they were. Keep the key there.
-- **What to do:** Export the secret key of the one right key again. Save it outside the bundle and outside its repository.
+- **What to do:** Export the secret key of the one right key again. Save it outside your folder and outside its repository.
 - **Reason names:** `import-refused`, `import-key-differs`, `import-in-bundle`, `primary-no-secret`
 
 ## old-key-needs-change
@@ -186,7 +194,7 @@ The app is not built yet, and the commands of ritueel 0.2.0 show no help code. S
 
 ## written-file
 
-**Something that is written in your bundle does not fit.**
+**Something that is written in your folder does not fit.**
 
 - **What is unchanged:** Nothing is signed for it.
 - **What to do:** The message names the file and the line or the value. Correct it and make the plan again.
@@ -234,7 +242,7 @@ The app is not built yet, and the commands of ritueel 0.2.0 show no help code. S
 
 ## bundle-busy
 
-**Another ritueel works in this bundle at this moment.**
+**Another ritueel works in this folder at this moment.**
 
 - **What is unchanged:** Nothing is changed. The other one goes on.
 - **What to do:** Wait until the other ritueel has ended, or end it, and start the step again. If you have two windows open, close one of them.
@@ -244,8 +252,8 @@ The app is not built yet, and the commands of ritueel 0.2.0 show no help code. S
 
 **An earlier plan stopped and is still open.**
 
-- **What is unchanged:** The plans that are done stay done. What the open plan made may still be in the bundle and the key folder.
-- **What to do:** End the open plan first: `ritueel close`, with the name that the message gives. Then make a new plan. If it cannot be ended, keep everything as it is and ask the project for help, with no secret in your question.
+- **What is unchanged:** The plans that are done stay done. What the open plan made may still be in your folder and the key folder.
+- **What to do:** End the open plan first. In the app, use the button that the message offers, such as “End this plan”. On the command line it is `ritueel close`, with the name that the message gives. Then make a new plan. If it cannot be ended, keep everything as it is and ask the project for help, with no secret in your question.
 - **Reason names:** `attempt-open`, `unfinished-ceremony`
 
 ## plan-stopped
@@ -257,18 +265,18 @@ The app is not built yet, and the commands of ritueel 0.2.0 show no help code. S
 
 ## bundle-damaged
 
-**A file of your bundle is missing, changed, or does not fit the others.**
+**A file of your folder is missing, changed, or does not fit the others.**
 
 - **What is unchanged:** This stop does not touch the keys on your cards. Whether a file is lost shows when you compare with another copy.
-- **What to do:** Do not edit or delete anything in the bundle. Run `ritueel check history`, and compare with an earlier commit or another copy.
+- **What to do:** Do not edit or delete anything in the folder. Run `ritueel check history`, and compare with an earlier commit or another copy.
 - **Reason names:** `anchor-unknown`, `attempt-damaged`, `backup-missing`, `backup-wrong`, `chain-broken`, `closing-name-taken`, `file-digest`, `file-missing`, `file-unlisted`, `files-stand`, `fork`, `history`, `key-state`, `personal-set-continuity`, `personal-set-invalid`, `record-invalid`, `record-not-canonical`, `record-off-chain`, `root-returns`, `sealed-secret-missing`, `sealed-secret-wrong`, `sealed-unlisted`, `set-stands`, `transcript-digest`, `trust-sequence`, `trust-set`, `trust-set-unlisted`, `unexpected-name`
 
 ## not-your-bundle
 
-**The bundle does not end with the record that you noted.**
+**The folder does not end with the record that you noted.**
 
 - **What is unchanged:** Nothing is changed.
-- **What to do:** Check what you typed, and take the newest copy of the bundle. If both are right, do not trust this bundle until you know why.
+- **What to do:** Check what you typed, and take the newest copy of the folder. If both are right, do not trust this folder until you know why.
 - **Reason names:** `last-digest`
 
 ## check-incomplete
@@ -284,12 +292,12 @@ The app is not built yet, and the commands of ritueel 0.2.0 show no help code. S
 **There is nothing here for this step to do.**
 
 - **What is unchanged:** Nothing is changed.
-- **What to do:** Check the name and the bundle that you gave. The message says what ritueel found.
+- **What to do:** Check the name and the folder that you gave. The message says what ritueel found.
 - **Reason names:** `already-resolved`, `no-adoption`, `no-attempt`
 
 ## not-built
 
-**ritueel cannot do this for this bundle or this key.**
+**ritueel cannot do this for this folder or this key.**
 
 - **What is unchanged:** Nothing is changed.
 - **What to do:** Read the message. If a key or a card is lost or stolen, this stop does not protect you: end that key another way, with your own tools and the revocation files that you keep.
@@ -297,10 +305,10 @@ The app is not built yet, and the commands of ritueel 0.2.0 show no help code. S
 
 ## limit-reached
 
-**Your bundle or your key is larger than ritueel can take.**
+**Your folder or your key is larger than ritueel can take.**
 
-- **What is unchanged:** Your keys and your bundle are as they were.
-- **What to do:** Do not delete or shorten anything in the bundle. Tell the project which message you got.
+- **What is unchanged:** Your keys and your folder are as they were.
+- **What to do:** Do not delete or shorten anything in the folder. Tell the project which message you got.
 - **Reason names:** `backup-too-large`, `card-loads-full`, `encryption-keys-full`, `history-too-long`, `renewal-too-large`
 
 ## file-refused
@@ -310,3 +318,11 @@ The app is not built yet, and the commands of ritueel 0.2.0 show no help code. S
 - **What is unchanged:** Nothing is signed from it, and a computer that checks a list keeps the list that it has.
 - **What to do:** Do not use it. The message says which check failed. Get a new one from whoever made it. If it fails again, find out who can change it on its way to you.
 - **Reason names:** `algorithm-unsupported`, `ca-bundle-mismatch`, `expired`, `insufficient-signers`, `issuer`, `key-mismatch`, `malformed`, `policy`, `possession-invalid`, `profile`, `proof-invalid`, `removal-invalid`, `request-mismatch`, `request-refused`, `rollback`, `sequence-conflict`, `signature-invalid`, `store-not-allowed`, `unknown-primary`, `unknown-signer`, `validity`
+
+## not-published
+
+**`ritueel keys publish` stopped before it did what you asked.**
+
+- **What is unchanged:** This stop sent no public key to a key server. Your keys are as they were.
+- **What to do:** Read the message. It says what stands in the way. Set that right and run `ritueel keys publish` again.
+- **Reason names:** `bundle-settings`, `bundle-state`, `file-exists`, `in-bundle`, `no-key-server`, `no-public-key`, `server-list`, `server-silent`, `test-key`

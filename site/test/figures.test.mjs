@@ -224,9 +224,9 @@ test('every <Figure name> of docs/**/*.mdx is registered, and every registered f
   // the drawings of the start page's goal cards, which a component draws with no caption
   const start = readFileSync(join(root, 'docs', 'index.mdx'), 'utf8');
   assert.match(start, /<WhatToDo \/>/, 'the start page places the goal cards');
-  const cards = readFileSync(join(here, '..', 'src', 'components', 'WhatToDo.astro'), 'utf8');
+  const cards = readFileSync(join(here, '..', 'lib', 'front-door.mjs'), 'utf8');
   for (const m of cards.matchAll(/figure: '([\w-]+)'/g)) {
-    assert.ok(figures[m[1]], `WhatToDo.astro: no figure named "${m[1]}"`);
+    assert.ok(figures[m[1]], `front-door.mjs: no figure named "${m[1]}"`);
     placed.add(m[1]);
   }
   for (const name of Object.keys(figures)) assert.ok(placed.has(name), `the figure "${name}" is on no page of docs/`);
