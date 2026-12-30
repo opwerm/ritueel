@@ -208,7 +208,7 @@ export const act: Check<App.Act> = kinds<App.Act, 'do'>('do', {
   'sign-choose': {},
   'sign-drop': { files: texts },
   'sign-request-yes': {},
-  'sign-limits': { names: texts, use },
+  'sign-limits': { names: texts, ranges: texts, use },
   'sign-compared': { same: flag },
   'sign-end': {},
   'sign-cloud-yes': {},
@@ -399,7 +399,7 @@ const signNow = members<Sign.SignNow>({
       sameKey: maybe(flag),
     }),
   ),
-  limits: maybe(members<NonNullable<Sign.SignNow['limits']>>({ names: texts, which: use })),
+  limits: maybe(members<NonNullable<Sign.SignNow['limits']>>({ names: texts, ranges: maybe(texts), which: use })),
   opened: maybe(count),
   refused: maybe(
     members<{ why: Sign.Refused }>({ why: word<Sign.Refused>({ 'key-type': 1, damaged: 1, 'no-proof': 1, several: 1, 'other-service': 1, 'other-program': 1 }) }),
@@ -508,7 +508,7 @@ const key = members<Changes.KeyFacts>({
   under: maybe(flag),
   places: list(members<Changes.KeyFacts['places'][number]>({ place, account: maybe(account), thing })),
   service: maybe(
-    members<Changes.ServiceFacts>({ program: text, plain: maybe(members<NonNullable<Changes.ServiceFacts['plain']>>({ names: texts, which: use })), shared: flag, soon: flag }),
+    members<Changes.ServiceFacts>({ program: text, plain: maybe(members<NonNullable<Changes.ServiceFacts['plain']>>({ names: texts, ranges: maybe(texts), which: use })), shared: flag, soon: flag }),
   ),
 });
 

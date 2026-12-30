@@ -504,7 +504,11 @@ func TestPlainParametersThatAreNotComplete(t *testing.T) {
 		{"the zero range", ranges(netip.Prefix{}), "an address range of the limits"},
 		{"a range with host bits", ranges(netip.MustParsePrefix("192.0.2.1/24")), "an address range of the limits"},
 		{"an IPv4 range as IPv6", ranges(netip.MustParsePrefix("::ffff:192.0.2.0/120")), "an address range of the limits"},
-		{"a range twice", ranges(netip.MustParsePrefix("192.0.2.0/24"), netip.MustParsePrefix("192.0.2.0/24")), "an address range stands twice"},
+		{"a range twice", ranges(netip.MustParsePrefix("192.0.2.0/24"), netip.MustParsePrefix("192.0.2.0/24")), "lies inside another"},
+		{"every IPv4 address", ranges(netip.MustParsePrefix("0.0.0.0/0")), "every address of its family"},
+		{"every IPv6 address", ranges(netip.MustParsePrefix("::/0")), "every address of its family"},
+		{"a range inside another", ranges(netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("10.1.0.0/16")), "lies inside another"},
+		{"ranges out of order", ranges(netip.MustParsePrefix("2001:db8::/32"), netip.MustParsePrefix("192.0.2.0/24")), "out of order"},
 		{"no first time", func(p *pki.PlainParams) { p.FirstSigned = time.Time{} }, "first certificate for this key is the zero time"},
 		{"a first time with a fraction", func(p *pki.PlainParams) { p.FirstSigned = ceremony.Add(-time.Millisecond) }, "fraction of a second"},
 		{"a first time after the ceremony", func(p *pki.PlainParams) { p.FirstSigned = ceremony.Add(time.Second) }, "after the ceremony time"},
@@ -754,6 +758,12 @@ func TestLeavesBelowAPlainCertificate(t *testing.T) {
 	plain := serversOf("example.org", "acme.example.com")
 	ranged := serversOf("example.org")
 	ranged.IP = []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")}
+	sixOnly, families := serversOf("example.org"), serversOf("example.org")
+	sixOnly.IP = []netip.Prefix{netip.MustParsePrefix("2001:db8::/32")}
+	families.IP = []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24"), netip.MustParsePrefix("2001:db8::/32")}
+	both := func(name, address string) *x509.Certificate {
+		return &x509.Certificate{DNSNames: []string{name}, IPAddresses: []net.IP{net.ParseIP(address)}}
+	}
 	hosts := serversOf("example.org")
 	hosts.URI = []string{"host.example.org"}
 	const outside, excluded = reasonSubtree, "excluded subtree violation"
@@ -789,6 +799,31 @@ func TestLeavesBelowAPlainCertificate(t *testing.T) {
 			{"an address inside", addr("192.0.2.7"), ""},
 			{"an address outside", addr("198.51.100.7"), outside},
 			{"an IPv6 address", addr("2001:db8::7"), outside},
+			{"a name inside and an address inside", both("www.example.org", "192.0.2.7"), ""},
+			{"a name inside and an address outside", both("www.example.org", "198.51.100.7"), outside},
+			{"a name outside and an address inside", both("www.example.net", "192.0.2.7"), outside},
+		}},
+		{"an IPv6 range", sixOnly, []struct {
+			name   string
+			leaf   *x509.Certificate
+			reason string
+		}{
+			{"a name alone", names("www.example.org"), ""},
+			{"an address inside", addr("2001:db8::7"), ""},
+			{"an address outside", addr("2001:db9::7"), outside},
+			{"an IPv4 address", addr("192.0.2.7"), outside},
+			{"a name inside and an address outside", both("www.example.org", "2001:db9::7"), outside},
+		}},
+		{"a range of each family", families, []struct {
+			name   string
+			leaf   *x509.Certificate
+			reason string
+		}{
+			{"an IPv4 address inside", addr("192.0.2.7"), ""},
+			{"an IPv6 address inside", addr("2001:db8::7"), ""},
+			{"an IPv4 address outside", addr("198.51.100.7"), outside},
+			{"an IPv6 address outside", addr("2001:db9::7"), outside},
+			{"a name inside and one address of two outside", &x509.Certificate{DNSNames: []string{"www.example.org"}, IPAddresses: []net.IP{net.ParseIP("192.0.2.7"), net.ParseIP("2001:db9::7")}}, outside},
 		}},
 		{"a URI host", hosts, []struct {
 			name   string

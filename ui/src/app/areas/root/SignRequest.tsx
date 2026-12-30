@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Desk, KeyLane } from '../../draw/Desk';
 import { useEngine } from '../../engine/context';
-import { limitsProblem, namesOf, type LimitsProblem, type Program, type Refused, type SignNow, type SignRequest, type Use } from '../../engine/sign';
+import { rangesOf } from '../../engine/ranges';
+import { limitsProblem, namesOf, signsFor, type LimitsProblem, type Program, type Refused, type SignNow, type SignRequest, type Use } from '../../engine/sign';
 import { list, USE_WORDS } from '../../lib/words';
 import { Actions, Button, ErrorLine, Field, H1, HelpLine, Hint, Lead, Note, Quiet, Radios } from '../../ui/bits';
 import { Fact, Facts, Kicker } from '../../ui/layout';
@@ -239,6 +240,7 @@ export function Limits({ now }: StepProps<'sign-limits'>) {
   const form = useRef<HTMLFormElement>(null);
   const [use, setUse] = useState<Use>();
   const [wrong, setWrong] = useState<LimitsProblem>();
+  const [wrongRanges, setWrongRanges] = useState<string>();
   const { request, service = '' } = now.root?.sign ?? {};
   if (!request) return null;
   const example = exampleOf(service);
@@ -253,10 +255,14 @@ export function Limits({ now }: StepProps<'sign-limits'>) {
     const field = form.current?.querySelector<HTMLInputElement>('#sign-names');
     const names = namesOf(field?.value ?? '');
     const problem = limitsProblem(names, use, asks);
+    const rangeField = form.current?.querySelector<HTMLInputElement>('#sign-ranges');
+    const read = rangesOf(rangeField?.value ?? '');
     setWrong(problem);
+    setWrongRanges('problem' in read ? read.problem : undefined);
     if (problem?.names) field?.focus();
+    else if ('problem' in read) rangeField?.focus();
     else if (problem) form.current?.querySelector<HTMLInputElement>('input[type=radio]:checked, input[type=radio]')?.focus();
-    else if (use) void engine.act({ do: 'sign-limits', names, use });
+    else if (use) void engine.act({ do: 'sign-limits', names, ranges: read.ranges, use });
   }
 
   return (
@@ -280,6 +286,14 @@ export function Limits({ now }: StepProps<'sign-limits'>) {
           error={wrong?.names && NAMES[wrong.names]}
           hint="One name or more, with commas between them. A name covers every name that ends in it."
         />
+        <Field
+          id="sign-ranges"
+          label="IP addresses it may sign for (a range)"
+          placeholder="192.0.2.0/24"
+          autoCapitalize="off"
+          error={wrongRanges}
+          hint="Empty is normal: then it signs for no IP address. 192.0.2.0/24 means 192.0.2.0 to 192.0.2.255."
+        />
         <Radios
           name="sign-use"
           legend="It signs certificates for"
@@ -302,7 +316,7 @@ export function Limits({ now }: StepProps<'sign-limits'>) {
         <div className="mt-6.5">
           <Facts>
             <Fact name="The request asks">{asked(request)}</Fact>
-            <Fact name="ritueel also writes">no further intermediate below it; valid for 13 months; no IP addresses</Fact>
+            <Fact name="ritueel also writes">no further intermediate below it; valid for 13 months; no IP address outside your ranges</Fact>
           </Facts>
         </div>
         <Quiet>The intermediate can then sign only inside these limits. A request that itself asks for other limits is refused.</Quiet>
@@ -353,7 +367,7 @@ export function Compare({ now }: StepProps<'sign-compare'>) {
       <p className="mb-[1em] max-w-[60ch]">{where}</p>
       <Quiet>
         It is the SHA-256 fingerprint of the public key. Compare every group, on the machine of the service itself.
-        {limits && ` Its certificate will be for ${list(limits.names)}, for ${USE_WORDS[limits.which]}.`}
+        {limits && ` Its certificate will be for ${list(signsFor(limits))}, for ${USE_WORDS[limits.which]}.`}
       </Quiet>
       <Actions>
         <Button tone="main" onClick={() => answer(true)}>

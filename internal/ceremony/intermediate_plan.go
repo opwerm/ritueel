@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"net/netip"
 	"slices"
 	"strings"
 	"time"
@@ -220,10 +221,13 @@ func (p *PlanOut) intermediateWords() []string {
 	if in.ExcludesEveryIP {
 		addresses = "none"
 	}
+	if len(in.PermittedIPRanges) > 0 {
+		addresses = strings.Join(spelled(in.PermittedIPRanges), ", ")
+	}
 	lines = append(lines,
 		"DNS names that it may sign for: "+list(in.PermittedDNSNames, every),
 		"hosts of URIs that it may sign for: "+list(in.PermittedURIHosts, every),
-		"IP ranges that it may sign for: "+list(in.PermittedIPRanges, addresses),
+		"IP ranges that it may sign for: "+addresses,
 		"it ends "+esc(in.ValidUntil),
 	)
 	if in.Plain {
@@ -233,6 +237,29 @@ func (p *PlanOut) intermediateWords() []string {
 		lines = append(lines, "THE KEY OF THIS SERVICE IS IN A FILE: whoever copies the file can sign for these names")
 	}
 	return lines
+}
+
+// spelled gives each range of the plan with its first and its last address, so that a person sees how wide it is. A text
+// that is no range is only escaped.
+func spelled(ranges []string) []string {
+	out := make([]string, len(ranges))
+	for i, s := range ranges {
+		out[i] = jsonset.EscapeExact(s)
+		p, ok := pki.ParseIPRange(s)
+		if !ok {
+			continue
+		}
+		last := p.Addr().AsSlice()
+		for bit := p.Bits(); bit < 8*len(last); bit++ {
+			last[bit/8] |= 0x80 >> (bit % 8)
+		}
+		if a, ok := netip.AddrFromSlice(last); ok && a != p.Addr() {
+			out[i] = s + " (" + p.Addr().String() + " to " + a.String() + ")"
+		} else {
+			out[i] = s + " (one address)"
+		}
+	}
+	return out
 }
 
 // crlWords is the line of the plan about the CRL of the key that signs.

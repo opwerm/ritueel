@@ -282,11 +282,21 @@ describe('the limits of a plain request', () => {
   it('that are wrong are not taken, also when a page sends them', async () => {
     await startSign(me, 'root-cards');
     goSign(me, 'cert-manager', wait, 'sign-limits');
-    void me.engine.act({ do: 'sign-limits', names: ['lab.example.org'], use: 'servers' });
-    void me.engine.act({ do: 'sign-limits', names: ['10.0.0.1'], use: 'both' });
+    void me.engine.act({ do: 'sign-limits', names: ['lab.example.org'], ranges: [], use: 'servers' });
+    void me.engine.act({ do: 'sign-limits', names: ['10.0.0.1'], ranges: [], use: 'both' });
+    void me.engine.act({ do: 'sign-limits', names: ['lab.example.org'], ranges: ['0.0.0.0/0'], use: 'both' });
     expect(kindOf(me)).toBe('sign-limits');
-    void me.engine.act({ do: 'sign-limits', names: ['lab.example.org'], use: 'both' });
+    void me.engine.act({ do: 'sign-limits', names: ['lab.example.org'], ranges: [], use: 'both' });
     expect(kindOf(me)).toBe('sign-compare');
+  });
+  it('may hold ranges of IP addresses, and what the yes covers says them', async () => {
+    await startSign(me, 'root-cards');
+    goSign(me, 'cert-manager', wait, 'sign-limits');
+    void me.engine.act({ do: 'sign-limits', names: ['lab.example.org'], ranges: ['192.0.2.0/24'], use: 'both' });
+    expect(signOf(me).limits).toEqual({ names: ['lab.example.org'], ranges: ['192.0.2.0/24'], which: 'both' });
+    void me.engine.act({ do: 'sign-compared', same: true });
+    expect(JSON.stringify(me.goal().steps[me.goal().at])).toContain('for lab.example.org and the addresses 192.0.2.0/24');
+    expect(JSON.stringify(me.goal().steps[me.goal().at])).toContain('No other IP address.');
   });
   it('stand on the sheet of the service, with what ritueel cannot check', async () => {
     await startSign(me, 'root-cards');
