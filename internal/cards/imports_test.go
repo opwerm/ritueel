@@ -28,6 +28,7 @@ var allowedImports = []string{
 	// The packages of this module that read a bundle.
 	"ritueel.id/ritueel/internal/fsx", "ritueel.id/ritueel/internal/jsonset", "ritueel.id/ritueel/internal/pki",
 	"ritueel.id/ritueel/internal/wanted",
+	"ritueel.id/ritueel/internal/personname", // the letters of a name; held to this list below
 }
 
 // importsOf returns the import paths of every non-test Go file of a package folder and the number of
@@ -72,7 +73,7 @@ func outside(imports []string) []string {
 }
 
 func TestNoPackageThatReadsACardFileImportsAnythingThatCouldReachACard(t *testing.T) {
-	for _, pkg := range []string{"cards", "wanted"} {
+	for _, pkg := range []string{"cards", "wanted", "personname"} {
 		imports, files := importsOf(t, testrepo.Path(t, "internal", pkg))
 		if files == 0 {
 			t.Fatalf("internal/%s: the guard found no Go file", pkg)
