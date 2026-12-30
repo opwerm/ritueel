@@ -64,6 +64,8 @@ func TestLists(t *testing.T) {
 		"renewal-person":  {Goal: guide.GoalRenew, Key: gpg, Place: cards},
 		"renewal-company": {Goal: guide.GoalRenew, Key: root, Place: cards},
 		"intermediate":    {Goal: guide.GoalSignIntermediate, Place: cards, Request: guide.RequestSluis},
+		// docs/reference/hand-off-contract.md, "Plain requests"
+		"intermediate-plain": {Goal: guide.GoalSignIntermediate, Place: cards, Request: guide.RequestOpenBao},
 		// docs/guides/main-keys-on-cards.md, "A day card is lost"
 		"lost-daily-card": {Goal: guide.GoalLostCard, Key: gpg, Place: cards, DailyCards: 2, Lost: "day-a"},
 		// docs/guides/lost-root-card.md, and "Make a new standby" of the guide of the main keys
@@ -164,7 +166,6 @@ func TestNotBuilt(t *testing.T) {
 		"a root in the cloud":                  {Goal: guide.GoalMakeRoot, Place: cloud},
 		"a real root in a locked file":         {Goal: guide.GoalMakeRoot, Place: file},
 		"a key for software":                   {Goal: guide.GoalMakeSoftware, Place: cards},
-		"an intermediate with no proof":        {Goal: guide.GoalSignIntermediate, Place: cards, Request: guide.RequestOpenBao},
 		"an intermediate, root in the cloud":   {Goal: guide.GoalSignIntermediate, Place: cloud, Request: guide.RequestSluis},
 		"a day-to-day card, cloud":             {Goal: guide.GoalAddCard, Place: cloud},
 		"a renewal with a key in a file":       {Goal: guide.GoalRenew, Key: gpg, Place: file},

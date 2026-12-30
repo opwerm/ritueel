@@ -80,7 +80,10 @@ func TestIhAChangedIntermediateIsFound(t *testing.T) {
 		}, "is for another key than its request"},
 		"another request in the record": {func(_ *companytest.Bundle, c *companytest.Ceremony) {
 			c.Record.Requests[0].RequestSHA256 = strings.Repeat("0", 64)
-		}, "its request is not the two files that its plan names"},
+		}, "its request is not the files that its plan names"},
+		"an IP address in the plan": {func(b *companytest.Bundle, c *companytest.Ceremony) {
+			crPlan(b, c, `"excludes_every_ip":true,`, ``)
+		}, "has other limits than its plan names"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			b, c, _ := ihSigned(t)

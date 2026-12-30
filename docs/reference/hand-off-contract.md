@@ -387,7 +387,7 @@ The ceremony record ([its format](/reference/ceremony-record/#the-record), [issu
 
 ## Plain requests
 
-*The reading of a plain request and the building of its certificate are a library with tests. No command signs a plain request yet.*
+*`ritueel apply` signs a plain request with a company's root on two root cards ([an intermediate](/reference/ceremony-record/#an-intermediate)). That is proven with simulated cards and test keys only. The requests in the tests were made by OpenBao and cert-manager, but no answer was installed in one of them yet.*
 
 A **plain request** is a PKCS#10 request for an X.509 intermediate with no proof file beside it. It is not a message of version 1. That version, its codes and its vectors stay as they are. This part has rules of its own ([record 0024](../decisions/0024-ritueel-also-signs-a-plain-request.md)). Two statements of this page do not hold here: that the certifier issues exactly what was asked, and that a request without a proof file is `malformed`.
 
@@ -395,7 +395,7 @@ The program that wrote the request often cannot state the limits of its certific
 
 ### When a request is plain
 
-- The certifier takes a plain request only when its own list of wanted keys allows one for that service. For every other service, a missing proof file is a refusal.
+- The certifier takes a plain request only when its own list of wanted keys allows one for that service: `plain_request: true` in [the wanted file of the delegation](/reference/bundle/#a-delegation-file). For every other service, a missing proof file is a refusal.
 - A proof file that is there is always judged. When it is broken, empty or cannot be read, the request is refused. It is never read as a plain one. ritueel also refuses when another name in the folder starts with `<stem>.proof`, or when the folder has another file of a version 1 request with that stem.
 - An OpenPGP subkey and an SSH CA key always need their proof.
 
@@ -427,6 +427,15 @@ ritueel refuses a plain request that:
 - has an extension twice, or one of the five known extensions in a form that cannot be read;
 - asks for more than 32 extensions, 100 alternative names or 16 KiB of extension values, because nobody can read such a list.
 
+### What the person compares
+
+Nothing in a plain request says who made it. So before the yes, the person compares the key in the plan with the key that the service shows. The plan has it in two forms, and one of them is enough:
+
+- **The SHA-256 fingerprint** of the public key. A service that has a copy of its request can print it with the `openssl` command that the plan names.
+- **The key identifier**, 20 pairs of hexadecimal digits with colons between them. OpenBao shows only this one, as `subject_key_id`.
+
+Get the value from the service itself, not from the folder or the message that brought the request. When one character differs, do not say yes.
+
 ### What ritueel writes
 
 The profile and the order of the extensions are those of [What is issued](/reference/hand-off-contract/#what-is-issued). These rows differ:
@@ -438,7 +447,7 @@ The profile and the order of the extensions are those of [What is issued](/refer
 | Name constraints | Critical. The names that the person set: DNS names, URI hosts, then IP ranges, each in the person's order. With no IP range, `0.0.0.0/0` and `::/0` are excluded. |
 | Extended key usage | Not critical. `serverAuth`, `clientAuth` or both, in this order. |
 
-The certificate is valid for 13 calendar months. ritueel signs for the same key until three years after the first certificate for it. After that the service makes a new key.
+The certificate is valid for 13 calendar months. ritueel signs for the same key until three years after the first certificate for it. After that the service makes a new key. *Today a key is signed once: the renewal of an intermediate is not built.*
 
 Before the key is used, and again when the certificate is finished, ritueel reads it back and compares each member with the limits. A certificate that differs is not given out.
 
@@ -453,7 +462,7 @@ The vectors are in [`testdata/hand-off/plain/`](https://github.com/opwerm/rituee
 | Signed | No attributes, with and without IP ranges, and on the last day of the three years. The CA mark alone, with names of the service, and with a key usage. A path length of 3. An extension that ritueel does not know. The same limits as the person's, in another order. |
 | Refused | Other names or purposes than the person's. Any purpose. A key whose first certificate is older than three years. Not for a CA, in two ways. An extension twice. A challenge password. A P-256 key, a SHA-256 signature, a wrong signature. An empty subject. The name of a root. A broken proof beside the request. |
 
-The folder [`real/`](https://github.com/opwerm/ritueel/tree/main/testdata/hand-off/plain/real) holds requests that OpenBao and cert-manager made. The script [`tools/plainrequests/record.sh`](https://github.com/opwerm/ritueel/blob/main/tools/plainrequests/record.sh) makes them again, with new keys, and `TestTheRealPlainRequests` in `internal/handoff` reads them.
+The folder [`real/`](https://github.com/opwerm/ritueel/tree/main/testdata/hand-off/plain/real) holds requests that OpenBao and cert-manager made. The script [`tools/plainrequests/record.sh`](https://github.com/opwerm/ritueel/blob/main/tools/plainrequests/record.sh) makes them again, with new keys, and `TestTheRealPlainRequests` in `internal/handoff` reads them. `TestCp1TheVectorsGoThroughTheCeremony` in `internal/ceremony` takes the requests of both folders through the whole ceremony, with a simulated card.
 
 ## Test vectors
 

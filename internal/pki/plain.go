@@ -26,7 +26,7 @@ import (
 // read, held to a form that can be shown, and shown ([PlainRequest.Asks]); it is never copied.
 //
 // Nothing here knows whether a proof file is beside the request: that is handoff.LoadPlainRequest, which refuses to hand
-// over the bytes when one is. This file is not called by a command yet.
+// over the bytes when one is. `apply` calls this file for a delegation that allows a plain request (internal/ceremony).
 
 // PlainSpanMonths is how long ritueel signs for one key that came in a plain request: 36 calendar months from the first
 // certificate for that key (record 0024, rule 11, and record 0002, rule 15). The key is treated as one that can be

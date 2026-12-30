@@ -18,6 +18,7 @@ import (
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/pki"
 	"ritueel.id/ritueel/internal/rootlist"
+	"ritueel.id/ritueel/internal/wanted"
 )
 
 // This file judges what the key of a renewal of a company's root signs beside it (companyrenewal.go): the certificate of
@@ -131,12 +132,16 @@ func signedRequestOf(rec *files.Record, p *files.Plan) (*signedRequest, string) 
 		return nil, "it signs an intermediate, and its plan is not the plan of one"
 	}
 	q := rec.Requests[0]
-	request, proof := q.Files()
-	switch {
-	case !slices.Equal(p.Inputs, []files.FileRef{request, proof}):
-		return nil, "its request is not the two files that its plan names"
-	case q.Stem != p.Intermediate.Stem || q.Store != p.Intermediate.Store || q.Key != p.Intermediate.Key:
+	switch in := p.Intermediate; {
+	case !slices.Equal(p.Inputs, q.Inputs()):
+		return nil, "its request is not the files that its plan names"
+	case q.Stem != in.Stem || q.Plain != in.Plain || q.Store != in.Store || q.Key != in.Key:
 		return nil, "the key of its request is not the one that its plan names"
+	}
+	// The limits of a plain request are those of the wanted file, so the record and the plan say the same.
+	if in, d := p.Intermediate, q.Policy.Delegation; in.Plain && (in.CertificatesFor != d.CertificatesFor || !slices.Equal(in.PermittedDNSNames, d.PermittedDNSNames) ||
+		!slices.Equal(in.PermittedURIHosts, d.PermittedURIHosts) || !slices.Equal(in.PermittedIPRanges, d.PermittedIPRanges)) {
+		return nil, "the limits of its plan are not those of the delegation in the record"
 	}
 	return &signedRequest{plan: p.Intermediate, request: q}, ""
 }
@@ -155,24 +160,49 @@ type answerResult struct {
 	TrustSequence int64  `json:"trust_sequence"`
 }
 
-// intermediateDiffers says what is wrong with the two files of the answer that n lists, or "". A file that is not the
+// plainDiffers says what the certificate of a plain request has that the person did not set, or "". For such a request nothing
+// but the plan says what the certificate may be, so every extension is held to it.
+func plainDiffers(plan *files.IntermediatePlan, cert *x509.Certificate) string {
+	var purposes []x509.ExtKeyUsage
+	if plan.CertificatesFor != wanted.ForClients {
+		purposes = append(purposes, x509.ExtKeyUsageServerAuth)
+	}
+	if plan.CertificatesFor != wanted.ForServers {
+		purposes = append(purposes, x509.ExtKeyUsageClientAuth)
+	}
+	shown, err := pki.ShownKeyIdentifier(cert.PublicKey)
+	switch {
+	case !slices.Equal(cert.ExtKeyUsage, purposes) || len(cert.UnknownExtKeyUsage) != 0:
+		return "the certificate of its intermediate is for other purposes than its plan names"
+	case cert.KeyUsage != x509.KeyUsageCertSign|x509.KeyUsageCRLSign || len(cert.Extensions) != 6 || len(cert.UnhandledCriticalExtensions) != 0 ||
+		len(cert.ExcludedDNSDomains)+len(cert.ExcludedURIDomains)+len(cert.PermittedEmailAddresses)+len(cert.ExcludedEmailAddresses) != 0:
+		return "the certificate of its intermediate says more than ritueel writes for a plain request"
+	case err != nil || shown != plan.SubjectKeyID:
+		return "the key identifier that its plan shows is not that of its key"
+	}
+	return ""
+}
+
+// intermediateDiffers says what is wrong with the files of the answer that n lists, or "". A file that is not the
 // listed one has its own finding.
 func (ck *checker) intermediateDiffers(n *companyRenewal, root *x509.Certificate, signedAt time.Time, made map[string][sha256.Size]byte) (string, error) {
 	if n.sign == nil {
 		return "", nil
 	}
 	plan, answer := n.sign.plan, n.sign.request.Artifacts
-	file, err := ck.listedBytes(answer[0])
-	if err != nil {
-		return "", err
+	// files.ReadRecord held the list to the kind of the request: the certificate, and the result when it had a proof.
+	var data [2][]byte
+	for i, a := range answer {
+		b, err := ck.listedBytes(a)
+		if err != nil {
+			return "", err
+		}
+		if b == nil {
+			return "the files of its answer are not there as the record lists them", nil
+		}
+		data[i] = b
 	}
-	result, err := ck.listedBytes(answer[1])
-	if err != nil {
-		return "", err
-	}
-	if file == nil || result == nil {
-		return "the files of its answer are not there as the record lists them", nil
-	}
+	file, result := data[0], data[1]
 	block, rest := pem.Decode(file)
 	if block == nil || block.Type != "CERTIFICATE" || len(rest) != 0 {
 		return "the certificate of its intermediate is not one certificate", nil
@@ -185,6 +215,10 @@ func (ck *checker) intermediateDiffers(n *companyRenewal, root *x509.Certificate
 	end, err := pki.AddMonths(signedAt, pki.IntermediateValidityMonths)
 	var subject pkix.RDNSequence
 	_, serr := asn1.Unmarshal(cert.RawSubject, &subject)
+	var excluded []string
+	if plan.ExcludesEveryIP {
+		excluded = []string{"0.0.0.0/0", "::/0"}
+	}
 	switch {
 	case cert.CheckSignatureFrom(root) != nil || !bytes.Equal(cert.RawIssuer, root.RawSubject):
 		return "the certificate of its intermediate is not signed by its root", nil
@@ -199,8 +233,13 @@ func (ck *checker) intermediateDiffers(n *companyRenewal, root *x509.Certificate
 	case !cert.IsCA || !cert.MaxPathLenZero:
 		return "the certificate of its intermediate is not that of an authority that signs leaves only", nil
 	case !slices.Equal(cert.PermittedDNSDomains, plan.PermittedDNSNames) || !slices.Equal(cert.PermittedURIDomains, plan.PermittedURIHosts) ||
-		!slices.EqualFunc(cert.PermittedIPRanges, plan.PermittedIPRanges, func(have *net.IPNet, want string) bool { return have.String() == want }):
+		!sameRanges(cert.PermittedIPRanges, plan.PermittedIPRanges) || !sameRanges(cert.ExcludedIPRanges, excluded):
 		return "the certificate of its intermediate has other limits than its plan names", nil
+	}
+	if plan.Plain {
+		// a plain request gets no result file
+		made[kindIntermediate] = sha256.Sum256(cert.Signature)
+		return plainDiffers(plan, cert), nil
 	}
 	var r answerResult
 	name := answer[0].Path[strings.LastIndex(answer[0].Path, "/")+1:]
@@ -211,6 +250,10 @@ func (ck *checker) intermediateDiffers(n *companyRenewal, root *x509.Certificate
 	}
 	made[kindIntermediate] = sha256.Sum256(cert.Signature)
 	return "", nil
+}
+
+func sameRanges(have []*net.IPNet, want []string) bool {
+	return slices.EqualFunc(have, want, func(n *net.IPNet, w string) bool { return n.String() == w })
 }
 
 // signedTwice finds a key that two completed ceremonies signed: a key is signed once.

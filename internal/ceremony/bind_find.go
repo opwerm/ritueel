@@ -417,13 +417,18 @@ func (f *Found) Binds() bool {
 // file that cannot be read is a failure of the run.
 func loadBindRequest(fsys fsx.FS, name string) (*handoff.Request, error) {
 	req, err := handoff.LoadRequest(fsys, "requests/"+name, name)
-	switch {
-	case errors.Is(err, handoff.ErrNoProof):
-		return nil, refused(ReasonRequestRefused, "the request requests/%s is not whole: it holds no file %s.%s", jsonset.EscapeExact(name), jsonset.EscapeExact(name), handoff.FileProof)
-	case err != nil:
-		return nil, fmt.Errorf("the request requests/%s could not be read, and nothing was written: %w", jsonset.EscapeExact(name), err)
+	if err != nil {
+		return nil, bindRequestError(name, err)
 	}
 	return req, nil
+}
+
+// bindRequestError is the refusal, or the failure, for a request of the name that did not load.
+func bindRequestError(name string, err error) error {
+	if errors.Is(err, handoff.ErrNoProof) {
+		return refused(ReasonRequestRefused, "the request requests/%s is not whole: it holds no file %s.%s", jsonset.EscapeExact(name), jsonset.EscapeExact(name), handoff.FileProof)
+	}
+	return fmt.Errorf("the request requests/%s could not be read, and nothing was written: %w", jsonset.EscapeExact(name), err)
 }
 
 // keyLeftReason is the reason with which a change of the key itself is left out: differs is what [wantedKeyDiffers] says, wantedEnd the valid_until of the

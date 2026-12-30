@@ -12,7 +12,7 @@ import (
 )
 
 // This file is what a run that signs an intermediate does beside the renewal of the key that signs (company_renew_run.go): it
-// writes the two files of the answer beside the request, after the trust set and before the record.
+// writes the files of the answer beside the request, after the trust set and before the record.
 //
 // A run that stops between them leaves a certificate that a real root signed and that no record lists. Its trust set is dead,
 // so it is no answer; close names the file, and the next apply refuses until a person took it out ([noAnswerStands]).
@@ -32,8 +32,12 @@ func (s *companyRenewRun) writeAnswer() error {
 	return nil
 }
 
-// requestStands reads the two files of the request again: the record names them, so a record of other files would spoil the history.
+// requestStands reads the files of the request again: the record names them, so a record of other files would spoil the history. A
+// plain request that got a proof while the card signed is found too.
 func (s *companyRenewRun) requestStands() error {
+	if err := s.plainStands(); err != nil {
+		return err
+	}
 	for _, f := range s.plan.Plan.Inputs {
 		data, err := fsx.ReadFile(s.in.Writer.FS, f.Path)
 		if err != nil || files.Digest(data) != f.SHA256 {
@@ -58,8 +62,13 @@ func (s *companyRenewRun) recordedRequests() []files.RecordRequest {
 
 // answerWords says what to give to the service, or "".
 func (s *companyRenewRun) answerWords() string {
-	if len(s.made.Answer) != 2 {
+	switch len(s.made.Answer) {
+	case 0:
 		return ""
+	case 1:
+		return fmt.Sprintf("give the service %s its certificate %s, after the trust set is published. It is the whole answer: a plain request gets no result file. "+
+			"Where the service needs the certificate of the root too, take it from %s/ca-bundle.pem",
+			jsonset.EscapeExact(s.sign.stem), jsonset.EscapeExact(s.made.Answer[0].Path), s.made.SetDir)
 	}
 	return fmt.Sprintf("give the service %s its answer, %s and %s, after the trust set is published: the service checks the answer against the new root list",
 		jsonset.EscapeExact(s.sign.stem), jsonset.EscapeExact(s.made.Answer[0].Path), jsonset.EscapeExact(s.made.Answer[1].Path))
@@ -91,7 +100,7 @@ func leftAnswer(fsys fsx.FS, p *files.Plan) []files.FileRef {
 	if err != nil {
 		return nil
 	}
-	for _, path := range files.AnswerPaths(p.Intermediate.Stem) {
+	for _, path := range p.Intermediate.Writes {
 		if !slices.ContainsFunc(ents, func(e fs.DirEntry) bool { return dir+"/"+e.Name() == path }) {
 			continue
 		}

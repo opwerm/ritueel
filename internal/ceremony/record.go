@@ -439,7 +439,7 @@ func (r *recordReader) build(in RecordIn) (*files.Record, error) {
 	return rec, nil
 }
 
-// requests holds the requests that the caller gives to the changes of the plan, and reads the two files of each one from the disk: a file that does not
+// requests holds the requests that the caller gives to the changes of the plan, and reads the files of each one from the disk: a file that does not
 // have the digest of the bytes that were bound is not recorded.
 func (r *recordReader) requests(in []files.RecordRequest, rec *files.Record) error {
 	changes, err := rec.Changes()
@@ -454,8 +454,7 @@ func (r *recordReader) requests(in []files.RecordRequest, rec *files.Record) err
 		return nil
 	}
 	for _, q := range in {
-		request, proof := q.Files()
-		for _, f := range []files.FileRef{request, proof} {
+		for _, f := range q.Inputs() {
 			b, err := r.read(f.Path, "a file of a request")
 			if err != nil {
 				// its own words, so that the words of a stop name the file

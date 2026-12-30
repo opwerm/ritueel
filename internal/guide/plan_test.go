@@ -147,8 +147,7 @@ func TestEveryPlaceHasAPlan(t *testing.T) {
 	}
 }
 
-// The steps of signing an intermediate: the list that works for a request with a proof, and the four steps and the limits for a
-// plain request, which is not built.
+// The steps of signing an intermediate: for a plain request the person sets the limits in the place of the other wanted files.
 func TestSignAnIntermediate(t *testing.T) {
 	for _, r := range guide.Requests() {
 		p, err := guide.PlanOf(guide.Answers{Goal: guide.GoalSignIntermediate, Place: guide.PlaceCards, Request: r.ID})
@@ -159,14 +158,11 @@ func TestSignAnIntermediate(t *testing.T) {
 		for _, s := range p.Steps {
 			got = append(got, s.Kind)
 		}
-		want := []guide.Kind{guide.KindGetRequest, guide.KindCompareRequest, guide.KindSignIntermediate, guide.KindInstallAnswer}
-		built := r.ID == guide.RequestSluis
-		if built {
-			want = []guide.Kind{guide.KindGetRequest, guide.KindWriteWanted, guide.KindCompareRequest, guide.KindSignIntermediate, guide.KindCheckResult, guide.KindPublish, guide.KindInstallAnswer}
-		} else {
-			want = slices.Insert(want, 1, guide.KindSetLimits)
+		want := []guide.Kind{guide.KindGetRequest, guide.KindWriteWanted, guide.KindCompareRequest, guide.KindSignIntermediate, guide.KindCheckResult, guide.KindPublish, guide.KindInstallAnswer}
+		if r.ID != guide.RequestSluis {
+			want[1] = guide.KindSetLimits
 		}
-		if !slices.Equal(got, want) || p.Built != built {
+		if !slices.Equal(got, want) || !p.Built {
 			t.Errorf("%s: the steps are %q, built %v", r.ID, got, p.Built)
 		}
 		if r.Limits != (r.ID != guide.RequestSluis) || r.Mark != guide.NotTried {

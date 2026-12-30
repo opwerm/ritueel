@@ -32,6 +32,7 @@ var (
 	capabilityEnum    = []string{"sign", "authenticate"}
 	useEnum           = []string{"user", "host"}
 	touchEnum         = []string{TouchOn, TouchOff, TouchCached}
+	purposesEnum      = []string{ForServers, ForClients, ForBoth}
 	rootKindEnum      = []string{string(RootX509), string(RootOpenPGP), string(RootSSH)}
 	// The fixed sets of a card file (docs/reference/cards.md, "The card file").
 	cardKindEnum    = []string{string(CardRoot), string(CardDayToDay), string(CardServer), string(CardRehearsal)}

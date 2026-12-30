@@ -2,6 +2,8 @@ package files
 
 import (
 	"bytes"
+	"fmt"
+	"slices"
 
 	"ritueel.id/ritueel/internal/strictjson"
 )
@@ -22,7 +24,55 @@ func (p *Plan) LowestVersion() int64 {
 
 // holdsExtended reports whether the record holds a member, or a change, that version 1 does not know.
 func (r *Record) holdsExtended() bool {
-	return r.CertificateOnly || r.NoEarlierKey || r.RevokesCompanyKey() || holdsChange(r.Applied, ChangeSignIntermediate)
+	return r.CertificateOnly || r.NoEarlierKey || r.RevokesCompanyKey() || holdsChange(r.Applied, ChangeSignIntermediate) ||
+		slices.ContainsFunc(r.Requests, func(q RecordRequest) bool {
+			return q.Plain || q.NotRun != nil || q.Policy != nil && (q.Policy.Delegation.PlainRequest || q.Policy.Delegation.CertificatesFor != "")
+		})
+}
+
+// requestForms holds the entries of "requests" to the one form that ritueel writes: a member of version 2 says something or is
+// absent, and the entry of a plain request has no member that a proof would give, not even an empty one (record 0033, rule 3).
+// It reads the file and not the record, in which an empty member and an absent one are the same.
+func (c checker) requestForms(data []byte) error {
+	root, err := strictjson.Parse(data, strictjson.DefaultMaxBytes)
+	if err != nil {
+		return err
+	}
+	for i, entry := range memberOf(root, "requests").Elems {
+		bad := func(member, why string) error {
+			return formatError(c.what, fmt.Sprintf("requests[%d].%s", i, member), "%s", why)
+		}
+		plain := memberOf(&entry, "plain")
+		if plain.Kind == strictjson.Bool && !plain.Bool {
+			return bad("plain", "is true or absent")
+		}
+		if plain.Kind == 0 && memberOf(&entry, "not_run").Kind != 0 {
+			return bad("not_run", whyPlainOnly)
+		}
+		for _, name := range []string{"proof_sha256", "store", "evidence"} {
+			if plain.Kind != 0 && memberOf(&entry, name).Kind != 0 {
+				return bad(name, whyNoProof)
+			}
+		}
+		delegation := memberOf(memberOf(&entry, "policy"), "delegation")
+		if v := memberOf(delegation, "plain_request"); v.Kind == strictjson.Bool && !v.Bool {
+			return bad("policy.delegation.plain_request", "is true or absent")
+		}
+		if v := memberOf(delegation, "certificates_for"); v.Kind == strictjson.String && v.Str == "" {
+			return bad("policy.delegation.certificates_for", "is an empty text: leave the member out, or give it a value")
+		}
+	}
+	return nil
+}
+
+// memberOf is the member of the name in an object, or a value of no kind.
+func memberOf(v *strictjson.Value, name string) *strictjson.Value {
+	for i := range v.Members {
+		if v.Members[i].Name == name {
+			return &v.Members[i].Value
+		}
+	}
+	return &strictjson.Value{}
 }
 
 // LowestVersion is the lowest version that can hold the record, and the only one that it is written in.

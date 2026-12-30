@@ -50,7 +50,7 @@ func builtToday() []working {
 		},
 		{
 			goal: GoalSignIntermediate, key: KeyRoot, built: cards(), today: []string{"ritueel apply"},
-			limit: "Only with a request that has a proof, with the root keys on two cards, and proven with test keys only.",
+			limit: "Only with the root keys on two cards, once for each key of a service, and proven with test keys only.",
 			steps: (*list).intermediate,
 		},
 		{

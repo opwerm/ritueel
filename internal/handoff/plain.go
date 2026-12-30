@@ -18,7 +18,7 @@ var ErrHasProof = errors.New("handoff: the request has a proof file, so it is no
 // LoadPlainRequest reads `<stem>.csr.pem` of a plain request from the folder dir below root: a PKCS #10 request with no
 // proof file beside it (record 0024, rule 2). It returns the content of the file, PEM or DER, for
 // pki.ParsePlainRequestFile, and it judges nothing. It does not know whether the wanted file allows a plain request for
-// this service: the caller asks that first. No command calls it yet.
+// this service: the caller asks that first.
 //
 // It hands over the bytes only when the folder can be listed and holds nothing that is or was a proof for this stem. Refused
 // with [ErrHasProof] is a name of the stem that goes on with ".proof", in capitals or not and with anything after it, and the

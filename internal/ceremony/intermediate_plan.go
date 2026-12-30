@@ -30,7 +30,11 @@ func (p *plannedIntermediate) input() *CompanyIntermediateIn {
 	if p == nil {
 		return nil
 	}
-	return &CompanyIntermediateIn{Stem: p.stem, Request: p.request, Serial: p.serial}
+	in := &CompanyIntermediateIn{Stem: p.stem, Request: p.request, Serial: p.serial}
+	if p.plain != nil {
+		in.Plain = &p.plain.PlainIntermediateIn
+	}
+	return in
 }
 
 // SignsIntermediate reports whether the plan signs an intermediate.
@@ -62,7 +66,7 @@ func (r *dueCompanyRenewal) judgeAsked(ctx context.Context, f *Found, in ChangeI
 		return nil, err
 	}
 	signable, err := r.asked.judge(ctx, f.Settings, roots, in, t)
-	return signable, r.renewalWaits(r.asked.request.Stem, err)
+	return signable, r.renewalWaits(r.asked.delegation.Name, err)
 }
 
 // planIntermediateAgain is the intermediate of the plan p, judged again as the bundle holds its request now.
@@ -101,11 +105,11 @@ func (in CompanyRenewIn) planExtras(old *companyOld, doc *companyRenewalDoc, sig
 	if sign == nil {
 		return nil
 	}
-	p, err := in.intermediateParams(old)
+	making, err := in.issuing(old)
 	if err != nil {
 		return err
 	}
-	if signed[kindIntermediate], err = pki.IntermediateTBS(p); err != nil {
+	if signed[kindIntermediate], err = making.tbs(); err != nil {
 		return refused(ReasonRequestRefused, "the certificate of the request requests/%s cannot be planned: %s", jsonset.EscapeExact(sign.stem), errText(err))
 	}
 	end, err := pki.AddMonths(in.Time, pki.IntermediateValidityMonths)
@@ -116,8 +120,12 @@ func (in CompanyRenewIn) planExtras(old *companyOld, doc *companyRenewalDoc, sig
 	doc.LeavesOut, doc.Inputs = slices.Clone(f.LeavesOut), slices.Clone(sign.inputs)
 	doc.Intermediate = &files.IntermediatePlan{
 		Stem: sign.stem, Store: sign.store, Key: sign.key, Subject: sign.subject,
-		PermittedURIHosts: sign.uriHosts, PermittedDNSNames: sign.dnsNames, PermittedIPRanges: sign.ipRanges,
-		CertificateSerial: sign.serial.Text(16), ValidUntil: timeText(end), Writes: files.AnswerPaths(sign.stem),
+		PermittedURIHosts: sign.uriHosts, PermittedDNSNames: sign.dnsNames, PermittedIPRanges: sign.ipRanges, ExcludesEveryIP: sign.excludesEveryIP,
+		CertificateSerial: sign.serial.Text(16), ValidUntil: timeText(end), Writes: in.Intermediate.answerPaths(),
+	}
+	if plain := sign.plain; plain != nil {
+		x := doc.Intermediate
+		x.Plain, x.SubjectKeyID, x.CertificatesFor, x.Asked = true, plain.keyID, plain.purposes, plain.asked
 	}
 	return nil
 }
@@ -184,9 +192,11 @@ func (p *PlanOut) intermediateWords() []string {
 		return nil
 	}
 	esc := jsonset.EscapeExact
-	list := func(names []string) string {
+	// A limit holds only for its own kind of name (RFC 5280, section 4.2.1.10): with no limit of a kind, every name of it is
+	// allowed. Only for IP addresses a certificate can say that none is.
+	list := func(names []string, empty string) string {
 		if len(names) == 0 {
-			return "none"
+			return empty
 		}
 		shown := make([]string, len(names))
 		for i, n := range names {
@@ -197,12 +207,26 @@ func (p *PlanOut) intermediateWords() []string {
 	lines := []string{
 		fmt.Sprintf("the intermediate is for the service %s, from the request requests/%s; the key that signs renews itself in the same ceremony", esc(in.Stem), esc(in.Stem)),
 		"the subject of the intermediate: " + jsonset.Escape(in.Subject),
-		"its key: SHA-256 " + esc(in.Key) + ", in the store " + esc(in.Store),
-		"compare that fingerprint with the one that the service shows",
-		"DNS names that it may sign for: " + list(in.PermittedDNSNames),
-		"hosts of URIs that it may sign for: " + list(in.PermittedURIHosts),
-		"IP ranges that it may sign for: " + list(in.PermittedIPRanges),
-		"it ends " + esc(in.ValidUntil),
+	}
+	if in.Plain {
+		lines = append(lines, plainKeyWords(in)...)
+	} else {
+		lines = append(lines, "its key: SHA-256 "+esc(in.Key)+", in the store "+esc(in.Store),
+			"compare that fingerprint with the one that the service shows")
+	}
+	const every = "every one, because no limit is set for them"
+	addresses := every
+	if in.ExcludesEveryIP {
+		addresses = "none"
+	}
+	lines = append(lines,
+		"DNS names that it may sign for: "+list(in.PermittedDNSNames, every),
+		"hosts of URIs that it may sign for: "+list(in.PermittedURIHosts, every),
+		"IP ranges that it may sign for: "+list(in.PermittedIPRanges, addresses),
+		"it ends "+esc(in.ValidUntil),
+	)
+	if in.Plain {
+		return append(lines, plainLimitWords(in)...)
 	}
 	if in.Store == files.StoreSoftware {
 		lines = append(lines, "THE KEY OF THIS SERVICE IS IN A FILE: whoever copies the file can sign for these names")

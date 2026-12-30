@@ -4,12 +4,14 @@ import (
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/sha1" //nolint:gosec // the identifier that other programs show is SHA-1 by definition
 	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/asn1"
 	"encoding/hex"
 	"math/big"
+	"strings"
 )
 
 // keyIDLen is the length of a key identifier: 160 bits (RFC 7093, section 2, method 1).
@@ -117,6 +119,24 @@ func KeyIdentifier(pub crypto.PublicKey) ([]byte, error) {
 		return nil, err
 	}
 	return keyIdentifier(point), nil
+}
+
+// ShownKeyIdentifier is the key identifier that other programs show for a key, in the way that they write it: the SHA-1 of
+// the same bits that [KeyIdentifier] hashes (RFC 5280, section 4.2.1.2, method 1), as lower-case hexadecimal pairs with a
+// colon between two. OpenBao shows it as subject_key_id. It is only for a person who compares two screens: ritueel writes
+// it into no certificate and decides nothing by it. The key is ECDSA on P-384; anything else is an error that wraps
+// [ErrParams].
+func ShownKeyIdentifier(pub crypto.PublicKey) (string, error) {
+	_, point, err := spki(pub)
+	if err != nil {
+		return "", err
+	}
+	sum := sha1.Sum(point) //nolint:gosec // see the import
+	pairs := make([]string, len(sum))
+	for i, b := range sum {
+		pairs[i] = hex.EncodeToString([]byte{b})
+	}
+	return strings.Join(pairs, ":"), nil
 }
 
 // keyIdentifier is the identifier of the bits of a subjectPublicKey.

@@ -467,6 +467,17 @@ root: acme-ssh
 use: user
 ```
 
+A service whose program writes a request without a proof ([a plain request](/reference/hand-off-contract/#plain-requests)):
+
+```yaml
+version: 1
+type: x509-intermediate
+root: acme-tls
+permitted_dns_names: [internal.example.com]
+plain_request: true
+certificates_for: servers
+```
+
 | Key | Meaning |
 |---|---|
 | `version` | `1`. |
@@ -475,6 +486,8 @@ use: user
 | `permitted_uri_hosts` | For `x509-intermediate`: the URI constraints a request's name constraints may hold, each a host or a period and a domain, in the form of [the contract](/reference/hand-off-contract/#the-request). A permitted URI constraint is inside the policy only when it equals an entry. |
 | `permitted_dns_names` | For `x509-intermediate`: the DNS names a request's name constraints may hold, each in the form of the contract. A permitted DNS name is inside the policy only when it equals an entry. **Not decided:** excluded DNS subtrees and excluded IP ranges, except every IP address, which the [hand-off contract](/reference/hand-off-contract/#what-the-certifier-checks) accepts in a request ([issue #9](https://github.com/truvity/ritueel/issues/9)). |
 | `permitted_ip_ranges` | For `x509-intermediate`: the IP ranges a request's name constraints may permit, each an IPv4 or IPv6 prefix such as `192.0.2.0/24` or `2001:db8::/32`. No bit is set beyond the prefix length, so one address is `/32` or `/128`. IPv6 is written in lower case and in its shortest form (RFC 5952). An IPv4 address is not written as IPv6. A permitted range is inside the policy only when it equals an entry: a range inside an entry is refused. Ranges do not count as names: the delegation still needs a URI host or a DNS name. |
+| `plain_request` | For `x509-intermediate`, optional: `true` takes a request without a proof file ([a plain request](/reference/hand-off-contract/#plain-requests)). `false` is the same as no member: a missing proof is refused. With `true`, the three lists above are not what the request may hold. They are the limits that ritueel writes into the certificate, and at least one DNS name is needed. |
+| `certificates_for` | Needed with `plain_request: true`, and refused without it: `servers`, `clients` or `both`. It says what the certificates of this service may be used for. A request with a proof whose purposes are wider is refused too. |
 | `capability` | For `openpgp-subkey`: `sign` or `authenticate`, required. A request for another capability is refused with `policy`; the subkey is bound with this one's key flag ([the contract](/reference/hand-off-contract/#openpgp-subkey)). |
 | `use` | For `ssh-ca-key`: `user` or `host`, required. A request for another `use` is refused with `policy`; the key is listed with this use ([the contract](/reference/hand-off-contract/#ssh-ca-key)). |
 | `kms_read_roles` | For a requester's KMS key in another account: the read-only role to assume, by account ([the contract](/reference/hand-off-contract/#aws-kms)). The role is never taken from a request. Refused in a personal bundle. |
@@ -500,6 +513,8 @@ The rules are split between `policy` and the delegation file: the contract says 
     "permitted_uri_hosts": { "type": "array", "uniqueItems": true, "items": { "type": "string" } },
     "permitted_dns_names": { "type": "array", "uniqueItems": true, "items": { "type": "string" } },
     "permitted_ip_ranges": { "type": "array", "uniqueItems": true, "items": { "type": "string" } },
+    "plain_request": { "type": "boolean" },
+    "certificates_for": { "enum": ["servers", "clients", "both"] },
     "kms_read_roles": { "type": "object", "propertyNames": { "pattern": "^[0-9]{12}$" },
                         "additionalProperties": { "type": "string", "pattern": "^arn:aws[a-z-]*:iam::[0-9]{12}:role/" } },
     "card": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$" },
@@ -510,7 +525,7 @@ The rules are split between `policy` and the delegation file: the contract says 
 
 ritueel reads the plain words `on` and `off` as text. Some other YAML tools read them as true and false; `"on"` in quotes is the same to all of them.
 
-Six rules the schema cannot state: a delegation name is unique, which its file name guarantees; a name that begins with `break-glass-` is refused, because the SSH CA key list uses those for the break-glass keys; an `x509-intermediate` has an entry in `permitted_uri_hosts` or in `permitted_dns_names` (at least one of the two) when `require_name_constraints` is true; an `openpgp-subkey` has `capability`, and `card` in a personal bundle; `touch` stands only in an `openpgp-subkey` of a personal bundle whose policy lists the store `openpgp-card`; an `ssh-ca-key` has `use` and no other key of the type. A delegation under no root is an error. ritueel checks all of them when it reads the file.
+Seven rules the schema cannot state: a delegation name is unique, which its file name guarantees; a name that begins with `break-glass-` is refused, because the SSH CA key list uses those for the break-glass keys; an `x509-intermediate` has an entry in `permitted_uri_hosts` or in `permitted_dns_names` (at least one of the two) when `require_name_constraints` is true; `plain_request` and `certificates_for` stand only in an `x509-intermediate`, and `plain_request: true` stands together with `certificates_for` and a DNS name; an `openpgp-subkey` has `capability`, and `card` in a personal bundle; `touch` stands only in an `openpgp-subkey` of a personal bundle whose policy lists the store `openpgp-card`; an `ssh-ca-key` has `use` and no other key of the type. A delegation under no root is an error. ritueel checks all of them when it reads the file.
 
 ## `root.json`
 

@@ -7,8 +7,8 @@ import (
 	"ritueel.id/ritueel/internal/ceremony/files"
 )
 
-// The requests of a record must fit what the record says was bound. Their two files stand under
-// requests/ and are held to the newest record that names the stem. Today no ceremony replaces a
+// The requests of a record must fit what the record says was bound. Their files stand under
+// requests/, two of a request with a proof and one of a plain one, and are held to the newest record that names the stem. Today no ceremony replaces a
 // request, so one record names a stem; the rule for the newest is for a version that replaces one.
 
 // The roles of the two files of a request.
@@ -19,9 +19,10 @@ const (
 
 // requestWant is what one record says of the files of one request.
 type requestWant struct {
-	rec            int // the place of the record in checker.recs
-	stem           string
-	request, proof files.FileRef
+	rec  int // the place of the record in checker.recs
+	stem string
+	// inputs are the request and its proof, or a plain request alone.
+	inputs []files.FileRef
 }
 
 // noteRequests keeps what the record that was read last says of its requests, and finds
@@ -44,8 +45,7 @@ func (ck *checker) noteRequests(rec *files.Record) error {
 		ck.col.add(RecordInvalid, "history/"+ck.recs[at].folder+"/"+files.RecordFile, err.Error())
 	}
 	for _, r := range rec.Requests {
-		request, proof := r.Files()
-		ck.requests = append(ck.requests, requestWant{rec: at, stem: r.Stem, request: request, proof: proof})
+		ck.requests = append(ck.requests, requestWant{rec: at, stem: r.Stem, inputs: r.Inputs()})
 	}
 	return nil
 }
@@ -76,16 +76,15 @@ func (ck *checker) newestRequests() []requestWant {
 	return out
 }
 
-// requestFiles holds the two files of each request to the newest record that names it.
+// requestFiles holds the files of each request to the newest record that names it.
 func (ck *checker) requestFiles() error {
 	seen := map[[sha256.Size]byte]struct{}{}
 	for _, w := range ck.newestRequests() {
 		folder := ck.recs[w.rec].folder
-		if err := ck.expect(seen, folder, roleRequest, w.request.Path, w.request.SHA256); err != nil {
-			return err
-		}
-		if err := ck.expect(seen, folder, roleProof, w.proof.Path, w.proof.SHA256); err != nil {
-			return err
+		for i, f := range w.inputs {
+			if err := ck.expect(seen, folder, []string{roleRequest, roleProof}[i], f.Path, f.SHA256); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
