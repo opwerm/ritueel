@@ -11,7 +11,8 @@ import (
 )
 
 // goals are the goals that the app can lead. A new goal is one more line here and a file of its own.
-var goals = []Goal{signGoal{}, gpgGoal{}, rootGoal{}} // signGoal is first: the wishes of the others name no goal
+// signGoal is first: the wishes to make keys name no goal.
+var goals = []Goal{signGoal{}, gpgGoal{}, rootGoal{}, addCardGoal{}, lostCardGoal{}, renewGoal{}}
 
 // Goal is something that a person can want: see the package comment for how to add one.
 type Goal interface {
@@ -37,6 +38,8 @@ type Outline struct {
 	Title, Way, Place string
 	Parts             []string
 	Steps             []Work
+	// Later is true for a goal that may end without the passphrase of the owner: a step that needs it asks for it.
+	Later bool
 }
 
 // Work is one step: what the page shows of it, and what the Leader does.
@@ -81,6 +84,10 @@ type Plan struct {
 	// Request is the program that holds the intermediate, and Service the name of its request, for "sign an intermediate".
 	Request guide.RequestID
 	Service string
+	// NoOldKey is true for the goal of a person who has no GPG key yet.
+	NoOldKey bool
+	// Root is true for a goal about a certificate root, when its ID does not say which sort of key it is about.
+	Root bool
 }
 
 // readWish finds the goal of a wish.

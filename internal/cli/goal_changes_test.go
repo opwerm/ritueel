@@ -1,0 +1,165 @@
+//go:build linux
+
+package cli
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"ritueel.id/ritueel/internal/smartcard/openpgpcardtest"
+)
+
+// `ritueel cards lost` and `ritueel keys add` from start to end, on keys that `ritueel keys make gpg` made, and then the
+// commands of "Same as" on a copy of the folder as it was before. The helpers start with mg, as those of the first goal.
+
+// mgMade is a computer with keys on two root cards and the card day-a, and a new card day-b.
+func mgMade(t *testing.T) *mgComputer {
+	t.Helper()
+	m := mgNew(t, "Quokka Tester", "TEST ONLY", nil)
+	if r, _, _ := mgMake(t, m, nil); r.code != ExitOK {
+		t.Fatalf("keys make gpg: (%d)\n%s\n%s", int(r.code), r.stdout, r.stderr)
+	}
+	m.second = mgDayB(t, m, "123456")
+	return m
+}
+
+func mgDayB(t *testing.T, m *mgComputer, userPIN string) *crCard {
+	t.Helper()
+	serial := mgSerials["day-b"]
+	m.mg[serial] = mgNewWithPINs(t, []byte("not read")).mg[mgSerials["day-a"]]
+	card := crNewCard(t, m.now, openpgpcardtest.Options{Serial: fmt.Sprint(serial), UserPIN: userPIN, AdminPIN: stFactory})
+	card.number = int64(serial)
+	return card
+}
+
+// mgGoal runs a goal command with the person.
+func mgGoal(t *testing.T, m *mgComputer, say func(string) (string, bool), args ...string) (result, *mgTerm) {
+	t.Helper()
+	p := &mgPerson{t: t, m: m, say: say}
+	term := &mgTerm{p: p}
+	r := adRun(t, func(e *Env) {
+		e.Goals, e.Home, e.Terminal, e.Stdin, e.StdinIsTerminal, e.Now = m.computer(), m.home, term, p, true, m.clock
+		e.Stderr = io.MultiWriter(e.Stderr, p)
+	}, args...)
+	return r, term
+}
+
+// mgChange runs a goal command that changes the keys, and then its commands of "Same as" on a copy of the folder as it was
+// before, and compares the plans and the records.
+func mgChange(t *testing.T, m *mgComputer, args ...string) {
+	t.Helper()
+	bundle := m.bundle()
+	copied := filepath.Join(t.TempDir(), "copy")
+	mgCopy(t, bundle, copied)
+	old := len(mgHistory(t, bundle))
+
+	r, term := mgGoal(t, m, nil, args...)
+	t.Logf("standard error:\n%s\nstandard output:\n%s", r.stderr, r.stdout)
+	if r.code != ExitOK {
+		t.Fatalf("%q: (%d)", args, int(r.code))
+	}
+	mgNoSecret(t, r, term)
+	same := mgSameLines(r.stdout)
+	before := mgHistory(t, bundle)[old:]
+	if len(same) == 0 || len(same) != len(before) {
+		t.Fatalf("%d commands and %d ceremonies", len(same), len(before))
+	}
+
+	// the wanted files as the goal left them
+	if err := os.RemoveAll(filepath.Join(copied, "want")); err != nil {
+		t.Fatal(err)
+	}
+	mgCopy(t, filepath.Join(bundle, "want"), filepath.Join(copied, "want"))
+	// the new card again, with the PIN that no command sets
+	m.second = mgDayB(t, m, mgDayPIN)
+	p := &mgPerson{t: t, m: m}
+	for i, line := range same {
+		args := strings.Fields(strings.ReplaceAll(line, bundle, copied))[1:]
+		var day uint32
+		cards := 0
+		// the plan of a renewal names its card by the card file alone
+		bySerial := false
+		for _, serial := range mgSerials {
+			bySerial = bySerial || strings.Contains(before[i].plan, fmt.Sprint(serial))
+		}
+		for name, serial := range mgSerials {
+			// the revocation names the lost card, and does not need it
+			in := strings.Contains(before[i].plan, fmt.Sprint(serial)) && (args[2] != "revoke" || name != args[4])
+			if !bySerial {
+				in = strings.Contains(before[i].plan, "want/cards/"+name+".yaml")
+			}
+			m.plug(serial, in)
+			if in {
+				cards++
+				if strings.HasPrefix(name, "day-") {
+					day = serial
+				}
+			}
+		}
+		if cards > 1 && day != 0 {
+			args = append(args, "--card-port", mgPort(day))
+		}
+		term := &mgTerm{p: p}
+		p.lines = 0
+		r := mgApply(t, m, p, term, args)
+		if r.code != ExitOK {
+			t.Fatalf("%q: (%d)\n%s\n%s", line, int(r.code), r.stdout, r.stderr)
+		}
+		mgNoSecret(t, r, term)
+	}
+	after := mgHistory(t, copied)[old:]
+	if len(after) != len(before) {
+		t.Fatalf("%d ceremonies by the commands, %d by the goal", len(after), len(before))
+	}
+	for i := range before {
+		if a, b := mgPlan(t, before[i].plan), mgPlan(t, after[i].plan); a != b {
+			t.Errorf("plan %d differs:\n%s\n%s", i+1, a, b)
+		}
+		if a, b := mgRecord(t, before[i].record), mgRecord(t, after[i].record); a != b {
+			t.Errorf("record %d differs:\n%s\n%s", i+1, a, b)
+		}
+	}
+}
+
+func TestCardsLostFromStartToEnd(t *testing.T) {
+	m := mgMade(t)
+	m.plug(mgSerials["day-a"], false) // it is lost
+	mgChange(t, m, "cards", "lost", "day-a")
+}
+
+func TestKeysAddFromStartToEnd(t *testing.T) {
+	m := mgMade(t)
+	mgChange(t, m, "keys", "add")
+}
+
+func TestTheGoalCommandsOfACardRefuse(t *testing.T) {
+	m := mgMade(t)
+	for _, c := range []struct {
+		args []string
+		code ExitCode
+		want string
+	}{
+		{[]string{"cards", "lost", "root-a"}, ExitUsage, "root card is not built"},
+		{[]string{"cards", "lost", "nobody"}, ExitUsage, "No card of yours"},
+		{[]string{"cards", "lost", "a", "b"}, ExitUsage, "one card at most"},
+		{[]string{"keys", "add", "x"}, ExitUsage, "takes no argument"},
+		{[]string{"--dir", m.bundle(), "keys", "add"}, ExitUsage, "takes no --dir"},
+		{[]string{"--output", "json", "cards", "lost", "day-a"}, ExitUsage, "no JSON output"},
+	} {
+		r, term := mgGoal(t, m, nil, c.args...)
+		mgNoSecret(t, r, term)
+		if r.code != c.code || !strings.Contains(r.stdout+r.stderr, c.want) {
+			t.Errorf("%q: (%d)\n%s\n%s", c.args, int(r.code), r.stdout, r.stderr)
+		}
+	}
+	// a person who does not press Enter starts nothing
+	old := len(mgHistory(t, m.bundle()))
+	r, _ := mgGoal(t, m, func(news string) (string, bool) { return "no", strings.Contains(news, "Press Enter to start") }, "cards", "lost", "day-a")
+	if r.code != ExitNotConfirmed || len(mgHistory(t, m.bundle())) != old {
+		t.Errorf("(%d)\n%s", int(r.code), r.stderr)
+	}
+}

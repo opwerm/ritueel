@@ -154,6 +154,11 @@ type rig struct {
 	want     string
 	// sign is set for a walk through "sign an intermediate".
 	sign *signer
+	// change is the wish for keys that are there, and sent is true once the program took it. later answers "not now" to a new card.
+	change      string
+	sent, later bool
+	// born is set for a person who has no GPG key yet.
+	born bool
 
 	mu    sync.Mutex
 	now   time.Time
@@ -663,7 +668,16 @@ func (r *rig) react(v View) {
 	}
 	g := v.Goal
 	if g == nil && r.sign == nil {
-		act(`{"do":"start","want":` + r.want + `}`)
+		switch {
+		case r.change == "":
+			act(`{"do":"start","want":` + r.want + `}`)
+		case !r.sent:
+			err := r.do(`{"do":"change","want":` + r.change + `}`)
+			if err != nil && !errors.Is(err, window.ErrNotNow) {
+				r.t.Fatalf("%s: %v", r.change, err)
+			}
+			r.sent = err == nil
+		}
 		return
 	}
 	if r.signStep(v, act) || g == nil {
@@ -677,6 +691,8 @@ func (r *rig) react(v View) {
 	switch now := g.Now; {
 	case now.Phase == PhaseMissed:
 		act(`{"do":"again"}`)
+	case r.born && step.base().Kind == StepOldKey && now.Phase == PhaseForm: // before the question of the passphrase
+		act(`{"do":"old-key-none"}`)
 	case now.Ask != nil:
 		act(`{"do":"ask","kind":"` + now.Ask.Kind + `"}`)
 	case now.Phase == PhasePlug:
@@ -705,12 +721,18 @@ func (r *rig) react(v View) {
 			if now.OldKey != nil && now.OldKey.Opened != nil {
 				act(`{"do":"next"}`)
 			}
+		case StepWho:
+			act(`{"do":"who","name":"Quokka Tester (TEST ONLY)","address":"quokka@example.org"}`)
 		case StepEndPlaces:
 			act(`{"do":"places-chosen"}`)
 		case "files":
 			act(`{"do":"save-files"}`)
 		case "root-away":
 			act(`{"do":"root-away","there":["root-a"]}`)
+		case "new-card-now":
+			act(fmt.Sprintf(`{"do":"card-now","now":%t}`, !r.later))
+		case "card-back":
+			act(`{"do":"card-is-back","placed":true}`)
 		}
 	}
 }

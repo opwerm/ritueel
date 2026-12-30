@@ -197,6 +197,16 @@ func makeCardPlan(ctx context.Context, fsys fsx.FS, in RevokeCardIn, env Env) (*
 	return &cardPlan{out: out, judged: c, copies: []wanted.File{{Path: wanted.SettingsPath, Data: data}}, minFirmware: settings.Policy.MinFirmware}, nil
 }
 
+// PlanCardRevocation judges the revocation and returns the plan of it at the time of env, for a front that shows what it takes
+// before the run. It writes nothing. The run of [RunIn.RevokeCard] makes its own plan, and that one is confirmed.
+func PlanCardRevocation(ctx context.Context, fsys fsx.FS, in RevokeCardIn, env Env) (*PlanOut, error) {
+	c, err := makeCardPlan(ctx, fsys, in, env)
+	if err != nil {
+		return nil, err
+	}
+	return c.out, nil
+}
+
 // certificate is the certificate of the key that revokes, as the newest trust set holds it.
 func (c *CardRevocation) certificate() []byte {
 	return c.present.Files[c.By.Fingerprint+personalset.CertificateExt]

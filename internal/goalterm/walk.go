@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 
 	"ritueel.id/ritueel/internal/app"
@@ -35,7 +36,7 @@ func (w *walker) walk(ctx context.Context) (Done, error) {
 			}
 			continue
 		}
-		seen = true
+		seen, w.root, w.goal = true, v.Goal.Way == wayRoot, v.Goal.ID
 		if open {
 			continue
 		}
@@ -196,10 +197,16 @@ func plug(step app.Step, now app.Now) string {
 
 // form is a step that no card changes.
 func (w *walker) form(ctx context.Context, step app.Step, now app.Now) error {
+	// every goal that uses a root card ends with this step
+	if base(step).Kind == app.StepCardBack {
+		return w.cardBack(ctx, step.(*app.CardBackStep))
+	}
 	if w.way == waySign {
 		return w.signForm(ctx, base(step).Kind, now)
 	}
 	switch base(step).Kind {
+	case "new-card-now":
+		return w.cardNow(ctx)
 	case app.StepOldKey:
 		return w.openKey(ctx, now)
 	case app.StepWho:
@@ -228,6 +235,41 @@ func (w *walker) form(ctx context.Context, step app.Step, now app.Now) error {
 		return w.act(ctx, `{"do":"root-away","there":`+string(there)+`}`)
 	}
 	return nil
+}
+
+// cardNow asks whether the new card is made now.
+func (w *walker) cardNow(ctx context.Context) error {
+	for range tries {
+		w.c.say("Do you want to make a new day-to-day card now? Type yes, later or stop.")
+		switch line, err := w.c.line(); {
+		case err != nil || line == "stop":
+			return w.stop(ctx)
+		case line == "yes":
+			return w.act(ctx, `{"do":"card-now","now":true}`)
+		case line == "later":
+			return w.act(ctx, `{"do":"card-now","now":false}`)
+		}
+	}
+	return w.stop(ctx)
+}
+
+// cardBack is the step that puts a root card back.
+func (w *walker) cardBack(ctx context.Context, step *app.CardBackStep) error {
+	// a signature does not name the card: either of the two root cards can have signed
+	ask := "Press Enter when the card is back in its place, or type later, or stop."
+	if step.Card != "" {
+		away := ""
+		if step.ApartFrom != "" {
+			away = ", away from " + step.ApartFrom
+		}
+		w.c.say("Put %s back in its place%s.", step.Card, away)
+		ask = "Press Enter when it is there, or type later, or stop."
+	}
+	line, err := w.enter(ctx, ask, "later")
+	if err != nil {
+		return err
+	}
+	return w.act(ctx, `{"do":"card-is-back","placed":`+strconv.FormatBool(line == "")+`}`)
 }
 
 // who is the step "say whose keys these are", of a person who has no old key.
@@ -347,16 +389,33 @@ func (w *walker) twoPlaces(ctx context.Context, now app.Now, press string, fixed
 
 // end is what is left and what does the same.
 func (w *walker) end(v app.View) Done {
-	switch w.way {
-	case waySign:
-		w.c.say("\nYour root signed the certificate of %s. These are TEST keys: never rely on them.", w.service)
-	case wayRoot:
-		w.c.say("\nYour certificate root is made. These are TEST keys: never rely on them.")
+	done, never := "Your GPG key is made.", " and never publish them"
+	switch {
+	case w.way == waySign:
+		done, never = "Your root signed the certificate of "+w.service+".", ""
+	case v.Just.Made == wayRoot:
+		done, never = "Your certificate root is made.", ""
+	case v.Just.Made != "":
+	case w.root:
+		done = "Done. Publish the new files of your root yourself."
 	default:
-		w.c.say("\nYour GPG key is made. These are TEST keys: never rely on them and never publish them.")
+		done = "Done. Publish your public key again yourself."
 	}
+	w.c.say("\n%s These are TEST keys: never rely on them%s.", done, never)
 	for _, l := range v.Left {
-		w.c.say("Left to do: put %s in its place, apart from %s.", l.Card, l.ApartFrom)
+		if l.Kind == "no-day-card" {
+			w.c.say("Left to do: you have no day-to-day card. ritueel keys add makes one.")
+			continue
+		}
+		if l.Card == "" {
+			w.c.say("Left to do: put the root card back in its place.")
+			continue
+		}
+		apart := ""
+		if l.ApartFrom != "" {
+			apart = ", apart from " + l.ApartFrom
+		}
+		w.c.say("Left to do: put %s in its place%s.", l.Card, apart)
 	}
-	return w.same()
+	return w.same(v.Just.Made == "")
 }

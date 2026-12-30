@@ -84,19 +84,26 @@ func coCopy(t *testing.T, from, to, pattern string) {
 
 // coNew makes the company bundle from the template and brings it to where its plan can be made: the requests are written, the personal bundle
 // answered each, and the answers are back.
-func coNew(t *testing.T) *coRig {
+func coNew(t *testing.T) *coRig { return coNewOf(t, "root") }
+
+// coNewOf is coNew with root cards of the kind in their card files.
+func coNewOf(t *testing.T, kind string) *coRig {
 	t.Helper()
 	m := mkbNew(t)
 	if r := m.run(m.straight(), nil, m.flags()...); r.code != ExitOK {
 		t.Fatalf("the birth of the person's keys: (%d, %q)", int(r.code), r.stderr)
 	}
 	k := &coRig{m: m, dir: filepath.Join(t.TempDir(), "company"), revDir: t.TempDir()}
-	if r := adRun(t, nil, "new", k.dir); r.code != ExitOK {
+	starter := []string{"new", k.dir}
+	if kind == "rehearsal" { // a test root is born on such cards only
+		starter = []string{"new", "--test-root", k.dir}
+	}
+	if r := adRun(t, nil, starter...); r.code != ExitOK {
 		t.Fatalf("new: (%d, %q)", int(r.code), r.stderr)
 	}
 	coEdit(t, k.dir, "ritueel.yaml", "", "root_keys:\n  - {label: A, card: root-a}\n  - {label: B, card: root-b}\nbackup_recovery: true\n")
 	for name, serial := range map[string]string{"root-a": "101", "root-b": "202"} {
-		coEdit(t, k.dir, "want/cards/"+name+".yaml", "", "version: 1\nserial: \""+serial+"\"\nkind: root\napplications: [piv]\nother_rows: [2]\n")
+		coEdit(t, k.dir, "want/cards/"+name+".yaml", "", "version: 1\nserial: \""+serial+"\"\nkind: "+kind+"\napplications: [piv]\nother_rows: [2]\n")
 	}
 	m.k.c.now = m.k.c.now.Add(time.Second)
 	if r := k.do(nil, "apply"); r.code != ExitOK {

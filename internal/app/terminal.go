@@ -16,6 +16,8 @@ import (
 type Ran struct {
 	Kind                                   next.Kind
 	Bundle, KeyDir, EndNotices, ExportFile string
+	// Revoked is the name of the card whose keys the run ended, and Reason why, as the command line says it.
+	Revoked, Reason string
 }
 
 // confirm says how a run is confirmed, and gives its environment. In the window the person types a name. At a terminal the

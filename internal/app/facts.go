@@ -80,8 +80,6 @@ func (b *Book) free(prefix string, n int) []string {
 // Facts are what stands on the disk: the book, and the bundle of the goal. A goal reads from them what is done.
 type Facts struct {
 	Book Book
-	// dir is the bundle that was read.
-	dir string
 	// Started is true when the bundle folder is there. Without it everything below is empty.
 	Started bool
 	// Open is the folder of a ceremony that was stopped and not closed yet, "" when there is none.
@@ -94,10 +92,15 @@ type Facts struct {
 	Name, Address string
 	// Until is the end of the published key, or of the adopted one while there is no other.
 	Until string
+	// DayEnd is the first end of a subkey under the published key, the zero time while there is none.
+	DayEnd time.Time
 	// Cards are the card files by their names.
 	Cards map[string]CardFacts
 	// Published and Standby are the names of the cards with the main keys, "" while there are none.
 	Published, Standby string
+	// Company is a made certificate root on two cards, of a bundle of a root or of a company, as the renewal judges it. It is nil
+	// for a person's bundle, while no root is made, and for a root in a cloud key service.
+	Company *ceremony.CompanyState
 	// Labels are the names of the cards that hold the main keys, by the labels of the keys.
 	Labels map[string]string
 	// Sealed are the files that the passphrase of the owner opens, oldest first.
@@ -106,6 +109,14 @@ type Facts struct {
 	Encrypted bool
 	// Root is set for the bundle of a certificate root. Name is then the name of the root, "" while it has none.
 	Root *RootFacts
+	// Dir is the bundle folder, and Prints are the fingerprints of the main keys by the names of their cards.
+	Dir    string
+	Prints map[string]string
+
+	// what a plan of a goal is judged with
+	now           func() time.Time
+	env           ceremony.Env
+	realRootCards bool
 }
 
 // RootFacts are what the bundle of a certificate root says beside its cards.
@@ -130,6 +141,8 @@ type CardFacts struct {
 	// Ready is true when the card was adopted or set up, Keys when it has its day-to-day keys, and Loaded when it has the
 	// newest encryption key.
 	Ready, Keys, Loaded bool
+	// Lost is true when the keys of the card were ended.
+	Lost bool
 }
 
 // SealedFile is a file that a passphrase opens. PIV is true for the secrets of a root card.
@@ -144,7 +157,7 @@ func (f *Facts) MainKeys() bool { return f.Published != "" }
 // readFacts reads the bundle folder dir. A folder that is not there is a bundle that was not started, and a bundle that cannot be
 // read or whose history is not clean is an error.
 func readFacts(ctx context.Context, book Book, dir string) (*Facts, error) {
-	f := &Facts{Book: book, dir: dir, Cards: map[string]CardFacts{}, Labels: map[string]string{}}
+	f := &Facts{Book: book, Cards: map[string]CardFacts{}, Labels: map[string]string{}, Dir: dir, Prints: map[string]string{}}
 	if dir == "" {
 		return f, nil
 	}
@@ -209,6 +222,13 @@ func readFacts(ctx context.Context, book Book, dir string) (*Facts, error) {
 		return nil, err
 	}
 	f.sealed(done) // a root card can be ready before there is a key
+	if !settings.Personal {
+		// the day of the judgement is that of the plan, so it is not asked here
+		if root, err := ceremony.ReadCompanyState(fsys, insp.State, time.Time{}); err == nil && root.Made {
+			f.Company = root
+		}
+		return f, nil
+	}
 	if done.Adoptions == 0 && done.FirstBirths == 0 {
 		return f, nil
 	}
@@ -243,6 +263,9 @@ func (f *Facts) root(fsys fsx.FS, st *history.State) error {
 		return err
 	}
 	f.Root.Made, f.Root.Certificates = true, company.SetDir+"/"+trustset.CABundleFile
+	if !f.Root.Cloud {
+		f.Company = company
+	}
 	var end time.Time
 	for _, k := range company.Keys {
 		if end.IsZero() || k.CertificateEnd.Before(end) {
@@ -304,11 +327,20 @@ func (f *Facts) keys(st *personalstate.State) {
 		}
 		name := f.nameOf(serial)
 		f.Labels[k.Label] = name
+		f.Prints[name] = k.Fingerprint
 		switch k.Role {
 		case personalstate.RolePublished:
 			f.Published = name
+			for _, s := range k.Subkeys {
+				if !s.Revoked && s.HasEnd && (f.DayEnd.IsZero() || s.End.Before(f.DayEnd)) {
+					f.DayEnd = s.End
+				}
+			}
 			for card, c := range f.Cards {
 				c.Keys = slices.Contains(k.Delegations, "delegations/"+delegationOf(signing, card))
+				if c.Lost = st.LostCard(c.Serial.String()); c.Lost {
+					c.Keys, c.Loaded = false, false
+				}
 				f.Cards[card] = c
 			}
 			if e := st.Facts.Encryption.Current; e != nil {

@@ -15,12 +15,15 @@ func word(s string) string {
 
 // same are the present commands that do what ran (record 0022, rule 8). Every ceremony of a goal is one apply. No line
 // holds a secret or the digest of a plan: each apply asks for both again.
-func (w *walker) same() Done {
+func (w *walker) same(changed bool) Done {
 	var d Done
 	imported := false // an old key is taken in by one of the commands
 	for _, r := range w.runs() {
 		imported = imported || r.ExportFile != ""
 		line := []string{"ritueel", "--dir", word(r.Bundle), "apply"}
+		if r.Revoked != "" {
+			line = []string{"ritueel", "--dir", word(r.Bundle), "revoke", "--card", word(r.Revoked), "--reason", word(r.Reason)}
+		}
 		if r.ExportFile != "" {
 			line = append(line, "--import", word(r.ExportFile))
 		}
@@ -38,7 +41,20 @@ func (w *walker) same() Done {
 			"Plug in one of the two root cards, or name the port with --card-port.",
 		}
 		if w.resumed {
-			d.Notes = append(d.Notes, "Only the steps of this run are listed. The goal was started before.")
+			d.Notes = append(d.Notes, startedBefore)
+		}
+		return d
+	}
+	if changed {
+		d.Notes = []string{
+			"The commands sign what ritueel.yaml and want/ of that folder say, which this goal wrote. Run them in this order in a copy of the folder as it was before the goal, with ritueel.yaml and want/ as they are now.",
+		}
+		if w.goal != goalRenew { // a renewal signs with a card that is in use already
+			d.Notes = append(d.Notes, "A new card needs a PIN of its own first. No command of ritueel sets one: the goal did it, so set it with the tool of the maker of the card.")
+		}
+		d.Notes = append(d.Notes, "Plug in the cards of one step at a time, or name the port with --card-port.")
+		if w.resumed {
+			d.Notes = append(d.Notes, startedBefore)
 		}
 		return d
 	}
@@ -56,7 +72,9 @@ func (w *walker) same() Done {
 		"The second copy of the files that can end a key is a plain copy of the folder of --revocation-dir.",
 	)
 	if w.resumed {
-		d.Notes = append(d.Notes, "Only the steps of this run are listed. The goal was started before.")
+		d.Notes = append(d.Notes, startedBefore)
 	}
 	return d
 }
+
+const startedBefore = "Only the steps of this run are listed. The goal was started before."

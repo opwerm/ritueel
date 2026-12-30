@@ -1,0 +1,30 @@
+{
+  "lead": "After this you have one more day-to-day card. Your other cards stay as they are.",
+  "notBuilt": "ritueel does not publish your keys in this window yet. You do that yourself at the end.",
+  "rows": [
+    {
+      "title": "New card",
+      "does": "Make day-b ready and make its keys. You need a new card and root-a. About 4 touches."
+    },
+    {
+      "title": "Publish",
+      "does": "You publish your public key again yourself."
+    },
+    {
+      "title": "Put root-a back",
+      "does": "In its place."
+    }
+  ],
+  "ready": "a new card, root-a and its PIN.",
+  "who": [
+    {
+      "text": "Others fetch your public key again. The new login key goes onto each server."
+    }
+  ],
+  "guide": {
+    "page": "guide",
+    "slug": "main-keys-on-cards",
+    "place": "cards"
+  },
+  "canStart": true
+}

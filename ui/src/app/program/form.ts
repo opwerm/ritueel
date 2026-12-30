@@ -42,6 +42,8 @@ const run = word<App.Run>({
   'day-keys-below': 1,
   'root-card-keys': 1,
   'sign-below': 1,
+  'renew-dates': 1,
+  'renew-root': 1,
 });
 
 /* ---- cards and keys ---- */
@@ -304,6 +306,7 @@ const firstSteps = {
     beside: maybe(members<{ thing: App.Thing; signs: boolean }>({ thing, signs: flag })),
     about: maybe(texts),
     sure: maybe(texts),
+    local: maybe(flag),
   },
   'end-places': { ...base, isNew: maybe(flag) },
   files: { ...base, isNew: maybe(flag), second: maybe(flag) },

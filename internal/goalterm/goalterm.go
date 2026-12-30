@@ -78,11 +78,13 @@ type NotBuilt struct{ Msg string }
 
 func (e *NotBuilt) Error() string { return e.Msg }
 
-// The goals: making keys, by the way of the keys, which is also the last word of the command, and signing with the root.
+// The goals: making keys, by the way of the keys, which is also the last word of the command, signing with the root, and the
+// goals that change keys that are there.
 const (
-	wayGPG  = "gpg"
-	wayRoot = "root"
-	waySign = "sign"
+	wayGPG    = "gpg"
+	wayRoot   = "root"
+	waySign   = "sign"
+	wayChange = "change"
 )
 
 const (
@@ -92,14 +94,18 @@ const (
 )
 
 // MakeGPG leads a person to their own GPG key.
-func MakeGPG(ctx context.Context, s Setup) (Done, error) { return lead(ctx, s, wayGPG) }
+func MakeGPG(ctx context.Context, s Setup) (Done, error) {
+	return lead(ctx, s, wayGPG, func(ctx context.Context, w *walker, _ app.View) error { return w.start(ctx, s.Place) })
+}
 
 // MakeRoot leads a person to their own certificate root.
-func MakeRoot(ctx context.Context, s Setup) (Done, error) { return lead(ctx, s, wayRoot) }
+func MakeRoot(ctx context.Context, s Setup) (Done, error) {
+	return lead(ctx, s, wayRoot, func(ctx context.Context, w *walker, _ app.View) error { return w.start(ctx, s.Place) })
+}
 
-// lead runs the goal of the way. A goal that was stopped before is gone on with first, whichever it is: the
-// computer keeps one at a time.
-func lead(ctx context.Context, s Setup, way string) (Done, error) {
+// lead opens what a goal needs, starts one of the way with start, and walks it to its end. A goal that was stopped before is
+// gone on with first, whichever it is: the computer keeps one at a time.
+func lead(ctx context.Context, s Setup, way string, start func(context.Context, *walker, app.View) error) (Done, error) {
 	src, err := prompt.NewSource(s.Terminal)
 	if err != nil {
 		return Done{}, err
@@ -141,17 +147,19 @@ func lead(ctx context.Context, s Setup, way string) (Done, error) {
 		<-watched
 	}()
 
-	_, first, err := sitting.View(ctx, 0)
+	_, state, err := sitting.View(ctx, 0)
 	if err != nil {
 		return Done{}, err
 	}
-	v := first.(app.View)
+	v := state.(app.View)
 	if v.Goal != nil {
 		w.way = wayOf(v.Goal)
 	}
 	switch w.way {
 	case waySign:
 		c.say("%s", testOnlySign)
+	case wayChange:
+		c.say("%s", testCardsOnly)
 	case wayGPG:
 		c.say("%s", testOnlyGPG)
 		c.say("%s", freshPIN)
@@ -159,21 +167,20 @@ func lead(ctx context.Context, s Setup, way string) (Done, error) {
 		c.say("%s", testOnlyKeys)
 		c.say("%s", freshPIN)
 	}
-	switch {
-	case v.Goal != nil:
+	if v.Goal != nil {
 		c.say("\nYou have a goal that is not finished: %s.", v.Goal.Title)
 		w.resumed = true
-	case w.way == waySign:
-		err = w.startSign(ctx, v.Owners)
-	default:
-		err = w.start(ctx, s.Place)
-	}
-	if err != nil {
+	} else if err := start(ctx, w, v); err != nil {
 		return Done{}, err
 	}
 	done, err := w.walk(ctx)
 	if errors.Is(err, ErrStopped) {
-		err = fmt.Errorf("%w, and %s goes on from there", ErrStopped, command(w.way))
+		// a change has no command of its own here: the one that was typed goes on with it, and says so itself
+		again := w.way
+		if again == wayChange {
+			again = way
+		}
+		err = fmt.Errorf("%w, and %s goes on from there", ErrStopped, command(again))
 	}
 	return done, err
 }
@@ -369,11 +376,14 @@ func (w *walker) runs() []app.Ran {
 type walker struct {
 	s *app.Sitting
 	c *console
-	// way is that of the goal: wayGPG, wayRoot or waySign.
+	// way is that of the goal: wayGPG, wayRoot, waySign or wayChange.
 	way     string
 	resumed bool
 	// service is the name of the service whose request is signed.
 	service string
+	// root is true while the goal is about a certificate root, which is published in another way than a GPG key. goal is its ID.
+	root bool
+	goal string
 	// acted is the number of the state at the last act that was taken.
 	acted int64
 

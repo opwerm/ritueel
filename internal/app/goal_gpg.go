@@ -44,7 +44,8 @@ func (gpgGoal) Resume(p Plan) (Job, error) {
 	if len(p.Roots) != 2 || len(p.Days) < 1 || len(p.Days) > mostDays {
 		return nil, fmt.Errorf("app: the plan file does not name the cards of its goal")
 	}
-	return &gpgJob{old: true, count: len(p.Days), roots: p.Roots, days: p.Days}, nil
+	// a plan of an earlier version says an old key for everybody; the bundle then says what is true
+	return &gpgJob{old: !p.NoOldKey, count: len(p.Days), roots: p.Roots, days: p.Days}, nil
 }
 
 // gpgJob is the goal with its answers. The names of the cards are chosen when the goal starts.
@@ -246,7 +247,7 @@ func (j *gpgJob) dayCard(i int, name string) Work {
 // who asks whose keys these are, and makes the bundle of a person who has no key yet.
 func (j *gpgJob) who(ctx context.Context, l *Leader) error {
 	return l.sayWho(ctx, j.roots[0], func(owner, dir string) error {
-		return l.s.cfg.Keeper.KeepPlan(Plan{Goal: gpgGoal{}.ID(), Owner: owner, Dir: dir, AgreedAt: l.s.cfg.Now(), Roots: j.roots, Days: j.days})
+		return l.s.cfg.Keeper.KeepPlan(Plan{Goal: gpgGoal{}.ID(), Owner: owner, Dir: dir, AgreedAt: l.s.cfg.Now(), Roots: j.roots, Days: j.days, NoOldKey: true})
 	})
 }
 

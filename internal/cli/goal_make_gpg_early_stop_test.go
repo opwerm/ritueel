@@ -5,12 +5,34 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"ritueel.id/ritueel/internal/appcmd"
 	"ritueel.id/ritueel/internal/window"
 )
+
+// mgPlanFile is the file of the goal that is not finished, below the home folder.
+func mgPlanFile(t *testing.T, home string) (text string) {
+	t.Helper()
+	err := filepath.WalkDir(home, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.Name() != "plan.json" {
+			return err
+		}
+		data, err := os.ReadFile(path)
+		if strings.Contains(string(data), `"answers"`) { // a ceremony has a plan.json too
+			text = string(data)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return text
+}
 
 // A person with no old key stops after they said who they are and before the main keys are born: before the first root card is
 // ready, and between the two root cards. Neither status nor ritueel alone speaks of an old key or of a fault, ritueel leads on to
@@ -47,6 +69,10 @@ func TestStoppedBeforeTheFirstKeyIsBornIsLedOn(t *testing.T) {
 						t.Errorf("%q says %q", args, not)
 					}
 				}
+			}
+			// the file of the plan says that there is no old key
+			if answers := mgPlanFile(t, m.home); !strings.Contains(answers, `"old_key":false`) {
+				t.Errorf("the plan file says %s", answers)
 			}
 			// Home of the app shows the goal that waits, and no card or fault of an old key
 			opened, home := 0, ""

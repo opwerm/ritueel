@@ -6,7 +6,6 @@ import (
 	"strconv"
 
 	"ritueel.id/ritueel/internal/guide"
-	"ritueel.id/ritueel/internal/strictjson"
 	"ritueel.id/ritueel/internal/window"
 )
 
@@ -31,6 +30,11 @@ const (
 	actCertPlace    = "root-certificate-place"
 	actCertSave     = "root-certificate-save"
 
+	// The goals for keys that are there, started from the page of a key or of a card: see [ChangesWant].
+	actChange   = "change"
+	actCardNow  = "card-now"
+	actCardBack = "card-is-back"
+
 	// Choosing a folder or a file: the two words that begin it, and the four of its page.
 	actChangePlace  = "change-place"
 	actOldKeyFile   = "old-key-file"
@@ -39,9 +43,7 @@ const (
 	actChooseUse    = "choose-use"
 	actChooseBack   = "choose-back"
 
-	// The start of a goal from the page of a key, and the acts of "sign an intermediate".
-	actChange           = "change"
-	actCardIsBack       = "card-is-back"
+	// The acts of "sign an intermediate".
 	actSignProgram      = "sign-program"
 	actSignOtherProgram = "sign-other-program"
 	actSignSaveSteps    = "sign-save-steps"
@@ -74,7 +76,7 @@ var notHere = []string{
 	"open-folder",
 	"save-calendar",
 	"publish-open", "publish-look", "publish-tick", "publish-add", "publish-off", "publish-take", "publish-github", "publish-github-use", "publish-next",
-	"card-now", "cards-marked", "end-day", "card-told", "open-keys",
+	"cards-marked", "end-day", "card-told", "open-keys",
 	"sign-cloud-yes", "sign-unlocked",
 	"project", "account-yes", "account-other", "use-read",
 }
@@ -90,13 +92,15 @@ type act struct {
 	at    int
 	place string
 	way   []string
-	// id is a program, names and use are limits, same says that two keys are one, and placed that a card is in its place.
-	id           guide.RequestID
-	names        []string
-	use          string
-	same, placed bool
+	// id is a program, names and use are limits, and same says that two keys are one.
+	id    guide.RequestID
+	names []string
+	use   string
+	same  bool
 	// name and address are what the person typed for their keys.
 	name, address string
+	// yes is the answer of a "card-now" or a "card-is-back".
+	yes bool
 }
 
 // readAct reads an act. An unknown word and a member that does not belong to the word are a window.ErrMessage.
@@ -147,29 +151,6 @@ func readAct(m window.Message) (act, error) {
 		}
 		a.same = *in.Same
 		return a, nil
-	case actCardIsBack:
-		var in struct {
-			Do     string `json:"do"`
-			Placed *bool  `json:"placed"`
-		}
-		if err := m.Read(&in); err != nil {
-			return a, err
-		}
-		if in.Placed == nil {
-			return a, fmt.Errorf("%w: the act does not say where the card is", window.ErrMessage)
-		}
-		a.placed = *in.Placed
-		return a, nil
-	case actChange:
-		var in struct {
-			Do   string         `json:"do"`
-			Want strictjson.Raw `json:"want"`
-		}
-		if err := m.Read(&in); err != nil {
-			return a, err
-		}
-		a.want, err = window.NewMessage(string(in.Want))
-		return a, err
 	case actWho:
 		var in struct {
 			Do      string `json:"do"`
@@ -224,6 +205,34 @@ func readAct(m window.Message) (act, error) {
 		}
 		a.want, err = messageOf(in.Want)
 		return a, err
+	case actChange:
+		var in struct {
+			Do   string      `json:"do"`
+			Want ChangesWant `json:"want"`
+		}
+		if err := m.Read(&in); err != nil {
+			return a, err
+		}
+		a.want, err = messageOf(in.Want)
+		return a, err
+	case actCardNow, actCardBack:
+		var in struct {
+			Do     string `json:"do"`
+			Now    *bool  `json:"now"`
+			Placed *bool  `json:"placed"`
+		}
+		if err := m.Read(&in); err != nil {
+			return a, err
+		}
+		yes, other := in.Now, in.Placed
+		if word == actCardBack {
+			yes, other = in.Placed, in.Now
+		}
+		if yes == nil || other != nil {
+			return a, fmt.Errorf("%w: the act has no answer", window.ErrMessage)
+		}
+		a.yes = *yes
+		return a, nil
 	case actOldKeyFrom:
 		var in struct {
 			Do   string `json:"do"`

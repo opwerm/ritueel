@@ -143,6 +143,9 @@ func (c *Ceremony) runIn(in Inputs) ceremony.RunIn {
 		run.Passphrases, run.PassphrasesAgain = in.Ask.KeyFile(c.plan)
 	case Subkeys, EncryptionKey, Renewal, CardRevocation:
 		c.changeIn(&run, in)
+		if c.revoke != nil { // the run judges and plans it anew, and takes no plan
+			run.Plan, run.Wanted, run.RevokeCard = nil, nil, *c.revoke
+		}
 	case CardSetup:
 		run.OpenCard = in.Cards.Day
 		run.Setup = ceremony.SetupIn{Prompts: in.Ask.CardSetup(c.plan.CardSetup)}
@@ -171,7 +174,7 @@ func (c *Ceremony) runIn(in Inputs) ceremony.RunIn {
 func (c *Ceremony) changeIn(run *ceremony.RunIn, in Inputs) {
 	run.Change = in.Change
 	switch {
-	case c.kind == CardRevocation: // refused by the run before anything is asked
+	case c.kind == CardRevocation && c.revoke == nil: // a saved plan is refused by the run before anything is asked
 		return
 	case c.onRootCard:
 		// no key file and no passphrase of one: the root card signs

@@ -111,8 +111,12 @@ func (c *Ceremony) Needs() (Needs, error) {
 		n.ask(Secret{Kind: KeyFilePassphrase, New: true})
 	case Subkeys, EncryptionKey, Renewal:
 		c.changeNeeds(&n)
-	case CardRevocation: // the run refuses it
-		n.Signs = false
+	case CardRevocation:
+		if c.revoke == nil { // a saved plan: the run refuses it
+			n.Signs = false
+			break
+		}
+		c.changeNeeds(&n)
 	case CardSetup:
 		n.setup(c.plan.CardSetup)
 	case EncryptionLoad:
@@ -179,6 +183,8 @@ func (c *Ceremony) rootSigner() (card, serial string, ok bool) {
 			serial = k.SerialKey()
 		}
 		return card, serial, true
+	case p.RevokesCard():
+		s = p.CardRevocation.RootCard
 	case p.Binds():
 		s = p.Bindings.RootCard
 	case p.MakesEncryptionKey():

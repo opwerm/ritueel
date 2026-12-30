@@ -1,0 +1,307 @@
+package app
+
+import (
+	"slices"
+	"strings"
+	"time"
+
+	"ritueel.id/ritueel/internal/window"
+)
+
+// This file is what the goals for keys that are there have in common: the wish and its plan as ui/src/app/engine/changes.ts has
+// them, and the facts that the sheets of the keys and of the cards are drawn from. A goal of it is a [keyJob] in a file of its own.
+
+// ChangesWant is a wish about keys or cards that are there.
+type ChangesWant struct {
+	Goal    string `json:"goal"`
+	Card    string `json:"card,omitempty"`
+	Key     string `json:"key,omitempty"`
+	Place   string `json:"place,omitempty"`
+	Account string `json:"account,omitempty"`
+	Service string `json:"service,omitempty"`
+	Way     string `json:"way,omitempty"`
+}
+
+// The goals of a [ChangesWant] that this package names.
+const (
+	wantLostCard = "lost-card"
+	wantAddCard  = "add-card"
+	wantRenew    = "renew"
+)
+
+// readChange reads a [ChangesWant]. ok is false for another wish.
+func readChange(m window.Message) (w ChangesWant, ok bool) {
+	err := m.Read(&w)
+	return w, err == nil && w.Goal != ""
+}
+
+// ChangesPreview is the plan of a change, before anything starts.
+type ChangesPreview struct {
+	Lead     string          `json:"lead"`
+	Warn     string          `json:"warn,omitempty"`
+	NotBuilt string          `json:"notBuilt,omitempty"`
+	Rows     List[ChangeRow] `json:"rows"`
+	Ready    string          `json:"ready"`
+	Who      List[Who]       `json:"who"`
+	Guide    *Link           `json:"guide,omitempty"`
+	CanStart bool            `json:"canStart"`
+	Why      string          `json:"why,omitempty"`
+}
+
+// canStart reports whether the plan can be started.
+func (p ChangesPreview) canStart() bool { return p.CanStart }
+
+// ChangeRow is one part of the plan of a change.
+type ChangeRow struct {
+	Title string `json:"title"`
+	Does  string `json:"does"`
+}
+
+// Who is what somebody must do.
+type Who struct {
+	Owner string `json:"owner,omitempty"`
+	Text  string `json:"text"`
+}
+
+const notPublished = "ritueel does not publish your keys in this window yet. You do that yourself at the end."
+
+// cannot is a plan that can be read and not be started. why says it in one sentence.
+func (p ChangesPreview) cannot(why string) ChangesPreview {
+	p.CanStart, p.Why = false, why
+	return p
+}
+
+// unbuilt is the plan of a wish of the pages for which this version has no goal. ok is false for a wish that is none of them.
+func unbuilt(wish window.Message) (ChangesPreview, bool) {
+	w, ok := readChange(wish)
+	what := map[string]string{
+		"card-up": "Bringing a card up to date", "replace": "A new key", "end": "Ending an old key",
+		"stolen": "A stolen key", "sign": "Signing for a service", "practise": "Practising",
+	}[w.Goal]
+	if !ok || what == "" {
+		return ChangesPreview{}, false
+	}
+	why := what + " is not built in this window yet."
+	return ChangesPreview{Lead: why, NotBuilt: why}.cannot(why), true
+}
+
+// keyJob is a job for keys that are there. Before its plan or its steps are asked for, it finds the bundle that its wish is about.
+type keyJob interface {
+	Job
+	// find takes the facts of every bundle and returns those of the bundle of the wish. A wish about a key or a card that is not
+	// there is a window.ErrNotNow.
+	find(s sight) (*Facts, error)
+}
+
+// sight is what a wish about keys that are there is read from.
+type sight struct {
+	bundles []*Facts
+	// cardID is the ID that the page has for a card, and owner the ID of the owner of a bundle folder.
+	cardID func(c CardFacts) string
+	owner  func(dir string) string
+	s      *Sitting
+}
+
+// sight is what stands there now. The caller holds the lock.
+func (s *Sitting) sight() sight {
+	var book Book
+	if s.facts != nil {
+		book = s.facts.Book
+	}
+	return sight{s: s, bundles: s.bundles, cardID: func(c CardFacts) string { return s.cards.idOf(c.Serial) }, owner: func(dir string) string {
+		i := slices.IndexFunc(book.Owners, func(o BookOwner) bool { return slices.Contains(o.Bundles, dir) })
+		if i < 0 {
+			return ""
+		}
+		return book.Owners[i].ID
+	}}
+}
+
+// gpgKeyID is the ID of the main key of an owner, as the sheet of the key has it in its address.
+func gpgKeyID(owner string) string { return owner + "/main" }
+
+// mainCards are the root cards with the main keys, the published one first.
+func (f *Facts) mainCards() []string {
+	return slices.DeleteFunc([]string{f.Published, f.Standby}, func(n string) bool { return n == "" })
+}
+
+// dayCards are the day-to-day cards that hold keys that are valid, in the order of their names.
+func (f *Facts) dayCards() (out []string) {
+	for name, c := range f.Cards {
+		if c.Keys && name != f.Published && name != f.Standby {
+			out = append(out, name)
+		}
+	}
+	slices.SortFunc(out, strings.Compare)
+	return out
+}
+
+/* ---- the sheets ---- */
+
+// ChangesView are the facts that the sheets of the keys and of the cards are written from.
+type ChangesView struct {
+	Today     CalendarDay     `json:"today"`
+	TodayText string          `json:"todayText"`
+	Keys      List[KeyFacts]  `json:"keys"`
+	Cards     List[CardSheet] `json:"cards"`
+	NextDay   Thing           `json:"nextDay"`
+	Folders   List[Who]       `json:"folders"`
+	Settings  string          `json:"settings"`
+	Backups   List[string]    `json:"backups"`
+	Done      List[Who]       `json:"done"`
+}
+
+// CalendarDay is a day in the calendar. The month counts from 1.
+type CalendarDay struct {
+	Year  int `json:"year"`
+	Month int `json:"month"`
+	Day   int `json:"day"`
+}
+
+// KeyFacts are the facts of one key.
+type KeyFacts struct {
+	ID           string             `json:"id"`
+	Kind         string             `json:"kind"`
+	Way          string             `json:"way"`
+	Place        string             `json:"place"`
+	Title        string             `json:"title"`
+	Names        List[string]       `json:"names"`
+	Things       List[Thing]        `json:"things"`
+	Until        string             `json:"until"`
+	RenewBy      string             `json:"renewBy"`
+	Fingerprints List[NamedText]    `json:"fingerprints"`
+	Out          List[string]       `json:"out"`
+	Cards        List[KeyCard]      `json:"cards"`
+	Places       List[ChangedPlace] `json:"places"`
+}
+
+// NamedText is a text under a name.
+type NamedText struct {
+	Name string `json:"name"`
+	Text string `json:"text"`
+}
+
+// KeyCard is a root card of a key.
+type KeyCard struct {
+	ID     string       `json:"id"`
+	Name   string       `json:"name"`
+	Others List[string] `json:"others"`
+}
+
+// ChangedPlace is a place where a new key can be made. This version has none.
+type ChangedPlace struct{}
+
+// CardSheet are the facts of one card.
+type CardSheet struct {
+	ID     string        `json:"id"`
+	Keys   List[KeyLink] `json:"keys"`
+	Owners List[string]  `json:"owners"`
+	Gone   *Gone         `json:"gone,omitempty"`
+	Lost   *WouldEnd     `json:"lost,omitempty"`
+}
+
+// KeyLink is a key on a card, with the ID of its sheet.
+type KeyLink struct {
+	ID   string `json:"id"`
+	Text string `json:"text"`
+}
+
+// Gone is why a card holds no valid key.
+type Gone struct {
+	Why string `json:"why"`
+	Day string `json:"day"`
+}
+
+// WouldEnd is what the loss of a card would take.
+type WouldEnd struct {
+	Keys  int    `json:"keys"`
+	Cards string `json:"cards"`
+}
+
+// changesView draws the sheets from the bundles. It is nil while no bundle has main keys on cards. The caller holds the lock.
+func (s *Sitting) changesView() *ChangesView {
+	if s.facts == nil {
+		return nil
+	}
+	now := s.cfg.Now()
+	at := s.sight()
+	v := &ChangesView{Today: CalendarDay{Year: now.Year(), Month: int(now.Month()), Day: now.Day()}, TodayText: dayText(now)}
+	sheets := map[string]*CardSheet{}
+	for _, f := range s.bundles {
+		owner := at.owner(f.Dir)
+		if owner != "" && f.Company != nil {
+			key, roots := rootSheet(f, owner, at)
+			v.Keys = append(v.Keys, key)
+			for name, sheet := range roots {
+				sheets[name] = sheet
+			}
+		}
+		if owner == "" || f.Published == "" {
+			continue
+		}
+		main := KeyFacts{ID: gpgKeyID(owner), Kind: "top", Way: wayGPG, Place: placeCards, Names: f.mainCards(), Until: f.Until, RenewBy: renewBy(f.dayUntil())}
+		for _, name := range f.mainCards() {
+			c := f.Cards[name]
+			main.Things = append(main.Things, f.thing(name))
+			main.Cards = append(main.Cards, KeyCard{ID: at.cardID(c), Name: name})
+			if p := f.Prints[name]; p != "" {
+				main.Fingerprints = append(main.Fingerprints, NamedText{Name: name, Text: spaced(p)})
+			}
+			sheets[name] = &CardSheet{ID: at.cardID(c), Keys: List[KeyLink]{{ID: main.ID, Text: "Your GPG key"}},
+				Lost: &WouldEnd{Keys: 1, Cards: "This is not built in this window yet."}}
+		}
+		v.Keys = append(v.Keys, main)
+		for name, c := range f.Cards {
+			if c.Lost {
+				sheets[name] = &CardSheet{ID: at.cardID(c), Gone: &Gone{Why: "lost", Day: ""}}
+			}
+		}
+		for _, name := range f.dayCards() {
+			id := owner + "/" + name
+			v.Keys = append(v.Keys, KeyFacts{ID: id, Kind: "day", Way: wayGPG, Place: placeCards, Names: List[string]{name}, Things: List[Thing]{f.thing(name)},
+				Until: f.dayUntil(), RenewBy: renewBy(f.dayUntil())})
+			sheets[name] = &CardSheet{ID: at.cardID(f.Cards[name]), Keys: List[KeyLink]{{ID: id, Text: "Your keys on " + name}}, Lost: &WouldEnd{Keys: 1}}
+		}
+	}
+	if len(v.Keys) == 0 {
+		return nil
+	}
+	// in the order of the list of cards, so that the state is the same each time
+	for _, k := range s.facts.Book.Cards {
+		if c := sheets[k.Name]; c != nil && c.ID == s.cards.idOf(k.Serial) {
+			v.Cards = append(v.Cards, *c)
+		}
+	}
+	name := s.facts.Book.free("day", 1)
+	if len(name) == 1 {
+		v.NextDay = Thing{Name: name[0], Kind: KindCard, Role: RoleDay, Colour: colourOf(RoleDay, s.facts.Book.days())}
+	}
+	return v
+}
+
+// days is how many day-to-day cards have a name.
+func (b *Book) days() (n int) {
+	for _, c := range b.Cards {
+		if c.Role == RoleDay {
+			n++
+		}
+	}
+	return n
+}
+
+// dayUntil is the last day of the keys under the published key, "" while there are none.
+func (f *Facts) dayUntil() string {
+	if f.DayEnd.IsZero() {
+		return ""
+	}
+	return dayText(f.DayEnd)
+}
+
+// renewBy is one month before the end of a key, "" for no end.
+func renewBy(until string) string {
+	t, err := time.Parse("2 Jan 2006", until)
+	if err != nil {
+		return ""
+	}
+	return dayText(t.AddDate(0, -1, 0))
+}

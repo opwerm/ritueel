@@ -28,6 +28,8 @@ type View struct {
 	Goal   *GoalView   `json:"goal,omitempty"`
 	Just   *Just       `json:"just,omitempty"`
 	Choose *ChooseView `json:"choose,omitempty"`
+	// Changes are the sheets of the keys and of the cards. It is nil while there is no key on cards.
+	Changes *ChangesView `json:"changes,omitempty"`
 }
 
 // Owner is a person or an organisation with its keys.
@@ -88,11 +90,13 @@ type Card struct {
 	Good    bool         `json:"good"`
 }
 
-// Left is one line of "Left to do". The goals of this package leave only root cards that are not in their places.
+// Left is one line of "Left to do". The goals of this package leave root cards that are not in their places, and a key that has
+// no day-to-day card.
 type Left struct {
 	Kind      string `json:"kind"`
 	Card      string `json:"card,omitempty"`
 	ApartFrom string `json:"apartFrom,omitempty"`
+	Key       string `json:"key,omitempty"`
 }
 
 // Just is what was done last.
@@ -184,7 +188,27 @@ const (
 	RunMainKeys = "main-keys"
 	RunDayKeys  = "day-keys"
 	RunRootKeys = "root-keys"
+	// RunEndDayKeys ends the keys of a day-to-day card.
+	RunEndDayKeys = "end-day-keys"
+	// RunRenew gives keys a new end, and RunRenewRoot a certificate root.
+	RunRenew     = "renew-dates"
+	RunRenewRoot = "renew-root"
 )
+
+// NewCardNowStep asks, after the keys of a lost card ended, whether a new card is made now. Here is the root card that signed.
+type NewCardNowStep struct {
+	Base
+	Card string `json:"card"`
+	Here string `json:"here,omitempty"`
+}
+
+// CardBackStep puts one root card back in its place. ApartFrom is the other card of the pair. A signature names neither: either
+// card can have signed.
+type CardBackStep struct {
+	Base
+	Card      string `json:"card"`
+	ApartFrom string `json:"apartFrom,omitempty"`
+}
 
 // TouchStep is a step in which known cards are touched.
 type TouchStep struct {
@@ -198,6 +222,8 @@ type TouchStep struct {
 	About   []string `json:"about,omitempty"`
 	// Sure says what happens after a typed yes, one sentence each.
 	Sure []string `json:"sure,omitempty"`
+	// Local is true when ritueel publishes nothing after the step, so that the page must not say it did.
+	Local bool `json:"local,omitempty"`
 }
 
 // FilesStep saves files. Second is true when the first copy is written already.
@@ -308,6 +334,8 @@ const (
 	AskNewPIN        = "new-pin"
 	AskBegin         = "begin"
 	AskYes           = "yes"
+	// AskEnd is the yes that ends a key.
+	AskEnd = "end"
 )
 
 // Ask is what ritueel asks next. The page draws a button for it, and the question itself is on a page of its own.
@@ -340,6 +368,8 @@ func (a Ask) MarshalJSON() ([]byte, error) {
 		out["pins"], out["oldKey"] = List[PINWanted](a.PINs), a.OldKey
 	case AskYes:
 		out["name"] = a.Name
+	case AskEnd:
+		out["pins"], out["name"] = List[PINWanted](a.PINs), a.Name
 	}
 	return json.Marshal(out)
 }
@@ -370,6 +400,9 @@ type Preview struct {
 	// Pair are the two root cards that the person has already, which a certificate root can be put on.
 	Pair []string `json:"pair,omitempty"`
 }
+
+// canStart reports whether the goal of the plan can be started.
+func (p Preview) canStart() bool { return p.Plan.CanStart }
 
 // Have is one thing that the person will have.
 type Have struct {

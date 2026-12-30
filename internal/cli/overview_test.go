@@ -676,30 +676,29 @@ func TestStrangeNamesOfOwnersAndFolders(t *testing.T) {
 func TestAGoalThatIsNotBuiltSaysSo(t *testing.T) {
 	r := ovNew(t)
 	for typed, want := range map[string]string{
-		"keys make":                 "keys make needs a second word",
-		"keys sign":                 "keys sign needs a second word",
-		"keys renew":                "ritueel keys renew is not built",
-		"cards lost":                "ritueel cards lost is not built",
-		"cards name day-a":          "cards name is not built",
-		"files calendar":            "files calendar is not built",
-		"practise":                  "ritueel practise is not built",
-		"practice":                  "practice is not built",
-		"keys colour":               `keys: unknown command "colour"`,
-		"cards \x1b[31m":            `cards: unknown command "\x1b[31m"`,
-		"files anything else":       `files: unknown command "anything"`,
-		"keyz":                      `unknown command "keyz"`,
-		"practised":                 `unknown command "practised"`,
-		"--dir /nowhere keys renew": "ritueel keys renew is not built",
+		"keys make":               "keys make needs a second word",
+		"keys sign":               "keys sign needs a second word",
+		"keys replace":            "ritueel keys replace is not built",
+		"cards name day-a":        "cards name is not built",
+		"files calendar":          "files calendar is not built",
+		"practise":                "ritueel practise is not built",
+		"practice":                "practice is not built",
+		"keys colour":             `keys: unknown command "colour"`,
+		"cards \x1b[31m":          `cards: unknown command "\x1b[31m"`,
+		"files anything else":     `files: unknown command "anything"`,
+		"keyz":                    `unknown command "keyz"`,
+		"practised":               `unknown command "practised"`,
+		"--dir /nowhere keys end": "ritueel keys end is not built",
 		// with the flags of the goal, which no word declares
-		"keys make --place=cards":       "-place",
-		"keys --dir /nowhere renew --x": "ritueel keys renew is not built",
-		"cards lost --reason x":         "ritueel cards lost is not built",
-		"practise --cards 2":            "ritueel practise is not built",
+		"keys make --place=cards":     "-place",
+		"keys --dir /nowhere end --x": "ritueel keys end is not built",
+		"cards lost --reason x":       "-reason",
+		"practise --cards 2":          "ritueel practise is not built",
 		// a wrong flag of a word that is built is still said as that
 		"keys --place cards":  "-place",
 		"cards --colour":      "-colour",
 		"apply --nope":        "-nope",
-		"--nope keys renew":   "-nope",
+		"--nope keys end":     "-nope",
 		"status --place file": "-place",
 	} {
 		code, stdout, stderr := r.run(strings.Split(typed, " ")...)
@@ -709,7 +708,7 @@ func TestAGoalThatIsNotBuiltSaysSo(t *testing.T) {
 	}
 	// what is not built stands in no help
 	for _, args := range [][]string{{"--help"}, {"keys", "--help"}, {"cards", "--help"}} {
-		ovLacks(t, r.shows(args...), "practise", "make gpg", "cards lost", "calendar")
+		ovLacks(t, r.shows(args...), "practise", "make gpg", "calendar")
 	}
 	mkWant(t, r.shows("--help"), "keys ", "cards ", "files ", "Without a command it shows what is left to do.")
 }
