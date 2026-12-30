@@ -260,5 +260,144 @@
         }
       ]
     }
+  },
+  "changes": {
+    "today": {
+      "year": 2026,
+      "month": 12,
+      "day": 30
+    },
+    "todayText": "30 Dec 2026",
+    "keys": [
+      {
+        "id": "owner-1/main",
+        "kind": "top",
+        "way": "gpg",
+        "place": "cards",
+        "title": "",
+        "names": [
+          "root-a",
+          "root-b"
+        ],
+        "things": [
+          {
+            "name": "root-a",
+            "kind": "card",
+            "role": "root",
+            "colour": "blue"
+          },
+          {
+            "name": "root-b",
+            "kind": "card",
+            "role": "root",
+            "colour": "gold"
+          }
+        ],
+        "until": "30 Dec 2029",
+        "renewBy": "30 Dec 2027",
+        "fingerprints": [
+          {
+            "name": "root-a",
+            "text": "28E1 BF74 F9C9 C480 E8BB 4D06 94C6 D305 52E0 A390"
+          },
+          {
+            "name": "root-b",
+            "text": "28E1 BF74 F9C9 C480 E8BB 4D06 94C6 D305 52E0 A390"
+          }
+        ],
+        "out": [],
+        "cards": [
+          {
+            "id": "card-2",
+            "name": "root-a",
+            "others": []
+          },
+          {
+            "id": "card-3",
+            "name": "root-b",
+            "others": []
+          }
+        ],
+        "places": []
+      },
+      {
+        "id": "owner-1/day-a",
+        "kind": "day",
+        "way": "gpg",
+        "place": "cards",
+        "title": "",
+        "names": [
+          "day-a"
+        ],
+        "things": [
+          {
+            "name": "day-a",
+            "kind": "card",
+            "role": "day",
+            "colour": "rose"
+          }
+        ],
+        "until": "30 Jan 2028",
+        "renewBy": "30 Dec 2027",
+        "fingerprints": [],
+        "out": [],
+        "cards": [],
+        "places": []
+      }
+    ],
+    "cards": [
+      {
+        "id": "card-2",
+        "keys": [
+          {
+            "id": "owner-1/main",
+            "text": "Your GPG key"
+          }
+        ],
+        "owners": [],
+        "lost": {
+          "keys": 1,
+          "cards": "This is not built in this window yet."
+        }
+      },
+      {
+        "id": "card-3",
+        "keys": [
+          {
+            "id": "owner-1/main",
+            "text": "Your GPG key"
+          }
+        ],
+        "owners": [],
+        "lost": {
+          "keys": 1,
+          "cards": "This is not built in this window yet."
+        }
+      },
+      {
+        "id": "card-4",
+        "keys": [
+          {
+            "id": "owner-1/day-a",
+            "text": "Your keys on day-a"
+          }
+        ],
+        "owners": [],
+        "lost": {
+          "keys": 1,
+          "cards": ""
+        }
+      }
+    ],
+    "nextDay": {
+      "name": "day-b",
+      "kind": "card",
+      "role": "day",
+      "colour": "teal"
+    },
+    "folders": [],
+    "settings": "",
+    "backups": [],
+    "done": []
   }
 }

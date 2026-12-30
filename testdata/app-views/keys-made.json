@@ -353,5 +353,46 @@
       ],
       "built": false
     }
+  ],
+  "publish": [
+    {
+      "id": "owner-1/main",
+      "way": "gpg",
+      "fingerprint": "28E1 BF74 F9C9 C480 E8BB 4D06 94C6 D305 52E0 A390",
+      "file": "quokka-tester-public-key.asc",
+      "looked": "30 Dec 2026",
+      "servers": [
+        {
+          "name": "keys.openpgp.org",
+          "which": "none",
+          "lines": []
+        },
+        {
+          "name": "keyserver.ubuntu.com",
+          "which": "none",
+          "lines": []
+        }
+      ],
+      "github": {
+        "name": "",
+        "unused": false,
+        "gpg": {
+          "which": "ask",
+          "lines": []
+        }
+      },
+      "older": {
+        "asks": [
+          "keys.openpgp.org",
+          "keyserver.ubuntu.com"
+        ]
+      },
+      "backups": [
+        "Blue stick",
+        "Red stick"
+      ],
+      "noYes": "This is a test key (TEST ONLY). A test key is never sent: nobody could take it back.",
+      "noCopy": true
+    }
   ]
 }

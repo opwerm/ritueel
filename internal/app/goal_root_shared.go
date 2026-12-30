@@ -34,7 +34,7 @@ type theKey struct {
 }
 
 // keyBundle finds the bundle of a key with main keys on the two cards of the names, or on any two cards for nil. A bundle that cannot be read
-// is none.
+// is none. A known limit: for nil it takes the first key that fits, so a person with two GPG keys gets the root on the cards of the first one.
 func keyBundle(ctx context.Context, book Book, names []string) *theKey {
 	want := slices.Sorted(slices.Values(names))
 	for _, o := range book.Owners {

@@ -13,14 +13,15 @@ export function headOf({ which, names, lost }: Sends, done: boolean): { title: s
     'new-main': ['Publish your new main key?', 'Your new main key is published.'],
     'new-day': [`Publish the keys of ${day}?`, `The keys of ${day} are published.`],
     'lost-card': [`Publish what changed${of}?`, `The changes${of} are published.`],
+    changed: ['Publish what changed?', 'The changes are published.'],
   }[which][done ? 1 : 0];
   if (!done) return { title: title ?? '', lead: which === 'first' ? 'This is the only step that you cannot take back.' : 'You cannot take this back.' };
-  const found = which === 'lost-card' ? 'Whoever fetches the public key again sees them.' : `Everybody can find ${which === 'new-main' ? 'it' : 'them'} now.`;
+  const found = which === 'lost-card' || which === 'changed' ? 'Whoever fetches the public key again sees them.' : `Everybody can find ${which === 'new-main' ? 'it' : 'them'} now.`;
   return { title: title ?? '', lead: `${found} Your public key is ready: save or copy it here.` };
 }
 
 /** "The public keys of root-a, root-b and day-a." What a person says yes to, in full. */
-export function whatIsSent({ which, main, names, oldSigns, lost }: Sends): string {
+export function whatIsSent({ which, main, names, oldSigns, lost, gone }: Sends): string {
   const lines: string[] = [];
   if (lost) {
     lines.push(
@@ -29,7 +30,9 @@ export function whatIsSent({ which, main, names, oldSigns, lost }: Sends): strin
         : `the end of the standby main key on ${lost.card}, and the new standby key on ${lost.standby}. Your published main key stays on ${main}.`,
     );
     if (lost.days.length) lines.push(`The keys of ${list(lost.days)} go there too. The keys of ${list(lost.ended)} are ended with the main key that signed for them.`);
-  } else lines.push(`the public keys of ${list(names)}.`);
+  } else if (which === 'changed' && gone) lines.push(`your public key, which now says that the keys of ${gone} are ended${names.length ? `, and has the new keys of ${list(names)}` : ''}.`);
+  else if (which === 'changed') lines.push('your public key, with the new last days of your keys.');
+  else lines.push(`the public keys of ${list(names)}.`);
   if (oldSigns) {
     lines.push(
       which === 'new-main'

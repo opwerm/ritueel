@@ -86,6 +86,7 @@ const TITLES: Record<Published, (names: string[]) => string> = {
   'new-main': () => 'Publish your new main key',
   'new-day': ([name = '']) => `Publish the keys of ${name}`,
   'lost-card': () => 'Publish what changed',
+  changed: () => 'Publish what changed',
 };
 export const publishStep = (sends: Sends, part = 0): MadeStep => ({
   step: { kind: 'publish', part, title: TITLES[sends.which](sends.names), needs: 'your yes. This cannot be taken back', ...sends },

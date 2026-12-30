@@ -121,9 +121,11 @@ func TestOneMoreDayCard(t *testing.T) {
 		t.Fatalf("the plan is %+v", p)
 	}
 	holdViewAs(t, "change-add-card", p)
+	from := len(r.states)
 	r.wish(wish)
 	last := r.walk(r.over())
 	r.clean()
+	r.publishesBeforeTheCardGoesBack(from)
 	if len(r.person.said) > 0 || len(r.faults) > 0 {
 		t.Errorf("a straight run said %q, with the faults %v", r.person.said, r.faults)
 	}
@@ -160,6 +162,7 @@ func TestALostDayCard(t *testing.T) {
 	if n := r.doneRuns(from, RunEndDayKeys); n != 1 {
 		t.Errorf("the keys were ended %d times", n)
 	}
+	r.publishesBeforeTheCardGoesBack(from)
 	if !r.holdsKeys("day-b") {
 		t.Error("the new card holds no keys")
 	}
@@ -183,8 +186,10 @@ func TestALostDayCardWithTheNewOneLater(t *testing.T) {
 	t.Parallel()
 	r := made(t)
 	r.later = true
+	from := len(r.states)
 	r.wish(r.lostCard("day-a"))
 	last := r.walk(r.over())
+	r.publishesBeforeTheCardGoesBack(from)
 	if !slices.ContainsFunc(last.Left, func(l Left) bool { return l.Kind == leftNoDayCard }) {
 		t.Errorf("left to do: %+v", last.Left)
 	}

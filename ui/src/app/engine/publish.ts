@@ -4,7 +4,7 @@
 import type { StepBase, Way } from './types';
 
 /** What the plan changed: the first keys, a new main key beside the old one, one more day-to-day card, a lost root card. */
-export type Published = 'first' | 'new-main' | 'new-day' | 'lost-card';
+export type Published = 'first' | 'new-main' | 'new-day' | 'lost-card' | 'changed';
 
 /** What a step sends. The screens write the sentences around it. */
 export interface Sends {
@@ -17,6 +17,8 @@ export interface Sends {
   names: string[];
   /** The key from before this one says in public that the new keys are yours. */
   oldSigns?: boolean;
+  /** The day-to-day card whose keys the plan ended. */
+  gone?: string;
   /** The old GPG key became this main key. */
   adopted?: boolean;
   /** `standby`: the new card. `took`: the other card holds the published main key now, and signed for the new `days`. */
@@ -31,8 +33,9 @@ export type PublishRun = never;
  *  - ok: the newest key. - none: no copy. - old: an older copy, and its lines say what differs.
  *  - mail: it was sent, and the person has to click the link in a mail. - refused: it did not take what was sent.
  *  - silent: no answer, which is never "not there". - ask: GitHub, while ritueel does not know the name of the person.
+ *  - looking: ritueel is asking now. - unread: an answer that could not be read. - more: its copy has something yours lacks.
  */
-export type Has = 'ok' | 'none' | 'old' | 'mail' | 'silent' | 'refused' | 'ask';
+export type Has = 'ok' | 'none' | 'old' | 'mail' | 'silent' | 'refused' | 'ask' | 'looking' | 'unread' | 'more';
 
 export interface PublishServer {
   name: string;
@@ -115,9 +118,13 @@ export interface PublishFacts {
   /** What was saved or copied last. */
   took?: { kind: Took };
   /** The last send, on this visit. */
-  sent?: { to: string[]; refused: string[] };
+  sent?: { to: string[]; refused: string[]; notShown?: string[]; unsure?: string[] };
   /** The yes to a send. Undefined when no server has a tick. */
   ask?: PublishAsk;
+  /** Why there is no yes now, in the words of the program. */
+  noYes?: string;
+  /** Nothing can be copied here: the window of the program has no right to the clipboard. */
+  noCopy?: boolean;
 }
 
 export type PublishAct =

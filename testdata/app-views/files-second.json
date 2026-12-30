@@ -73,6 +73,7 @@
       "Prepare",
       "Root cards",
       "Day-to-day card",
+      "Publish",
       "Put away"
     ],
     "steps": [
@@ -206,8 +207,23 @@
         "touches": 0
       },
       {
-        "kind": "root-away",
+        "kind": "publish",
         "part": 3,
+        "title": "Publish your new keys",
+        "needs": "your yes. This cannot be taken back",
+        "id": "",
+        "which": "first",
+        "main": "root-a",
+        "names": [
+          "root-a",
+          "root-b",
+          "day-a"
+        ],
+        "oldSigns": true
+      },
+      {
+        "kind": "root-away",
+        "part": 4,
         "title": "Put the root cards away",
         "needs": "two different places",
         "cards": [

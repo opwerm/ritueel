@@ -109,6 +109,7 @@
     "parts": [
       "End",
       "New card",
+      "Publish",
       "Put away"
     ],
     "steps": [
@@ -126,12 +127,12 @@
         "touches": 2,
         "sure": [
           "The keys of day-a are ended, with the date of today. This cannot be taken back.",
-          "ritueel does not publish this. Publish your public key again yourself.",
+          "Others see it when you publish your public key, later in this plan.",
           "Your main keys and your other cards stay as they are.",
           "The key that opens your mail is not ended.",
           "To make a new one, see the guide “Main keys on root cards”, under “A day card is lost”."
         ],
-        "local": true
+        "publishNext": true
       },
       {
         "kind": "new-card-now",
@@ -142,8 +143,19 @@
         "here": "root-a"
       },
       {
-        "kind": "card-back",
+        "kind": "publish",
         "part": 2,
+        "title": "Publish what changed",
+        "needs": "your yes. This cannot be taken back",
+        "id": "",
+        "which": "changed",
+        "main": "root-a",
+        "names": [],
+        "gone": "day-a"
+      },
+      {
+        "kind": "card-back",
+        "part": 3,
         "title": "Put root-a back in its place",
         "needs": "its place",
         "card": "root-a",

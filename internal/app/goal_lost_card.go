@@ -98,9 +98,11 @@ func (j *lostCardJob) Preview(f *Facts) (any, error) {
 		Lead: fmt.Sprintf("After this everybody can see that the keys of %s are ended. Your main keys and your other cards stay as they are.", j.card),
 		Warn: "This cannot be taken back. The key that opens your mail is not ended: whoever has " + j.card +
 			" and its PIN can still read the mail sent to you so far. " + newMailKey,
-		NotBuilt: notPublished,
-		Who:      List[Who]{{Text: "Others fetch your public key again. Take the old login key off each server."}},
-		Guide:    &Link{Page: "guide", Slug: gpgGuide, Place: placeCards},
+		Who:   List[Who]{{Text: "Others fetch your public key again. Take the old login key off each server."}},
+		Guide: &Link{Page: "guide", Slug: gpgGuide, Place: placeCards},
+	}
+	if !f.Publishes {
+		p.NotBuilt = notPublished
 	}
 	if j.card == f.Published || j.card == f.Standby {
 		p.Lead = j.card + " holds a main key."
@@ -133,6 +135,9 @@ func (j *lostCardJob) Preview(f *Facts) (any, error) {
 		{Title: "New card", Does: "Make a new day-to-day card, now or later."},
 		{Title: "Put " + signer + " back", Does: "In its place."},
 	}
+	if f.Publishes {
+		p.Rows = slices.Insert(p.Rows, len(p.Rows)-1, ChangeRow{Title: "Publish", Does: publishRow})
+	}
 	p.Ready, p.CanStart = signer+" and its PIN.", true
 	return p, nil
 }
@@ -152,7 +157,7 @@ func (j *lostCardJob) Outline(f *Facts) Outline {
 
 	// the number of touches is that of the plan, and it is set at the step
 	end := &TouchStep{Base: Base{Kind: "touch", Part: 0, Title: "End the keys of " + j.card, Needs: signer + " and its PIN"},
-		Run: RunEndDayKeys, Card: j.card, Cards: []string{signer}, Touches: len(capabilities), Local: true,
+		Run: RunEndDayKeys, Card: j.card, Cards: []string{signer}, Touches: len(capabilities), Local: !f.Publishes, PublishNext: f.Publishes,
 		Sure: []string{
 			"The keys of " + j.card + " are ended, with the date of today. This cannot be taken back.",
 			"ritueel does not publish this. Publish your public key again yourself.",
@@ -160,6 +165,9 @@ func (j *lostCardJob) Outline(f *Facts) Outline {
 			"The key that opens your mail is not ended.",
 			newMailKey,
 		}}
+	if f.Publishes {
+		end.Sure[1] = "Others see it when you publish your public key, later in this plan."
+	}
 	out.Steps = append(out.Steps, Work{View: end, Done: func(f *Facts) bool { return f.Cards[j.card].Lost }, Do: func(ctx context.Context, l *Leader) error {
 		if err := j.keep(l); err != nil {
 			return err
@@ -173,7 +181,16 @@ func (j *lostCardJob) Outline(f *Facts) Outline {
 	if j.name != "" {
 		out.Steps = append(out.Steps, newDayCard(j.name, signer, f, 1, func(_ context.Context, l *Leader) error { return j.keep(l) })...)
 	}
-	out.Steps = append(out.Steps, cardBack(signer, f.Standby, 2))
+	back := 2
+	if f.Publishes {
+		out.Parts, back = []string{"End", "New card", "Publish", "Put away"}, 3
+		var names []string
+		if j.name != "" {
+			names = []string{j.name}
+		}
+		out.Steps = append(out.Steps, publishWork(PublishStep{Base: publishBase(2, "Publish what changed"), Which: "changed", Main: signer, Names: names, Gone: j.card}))
+	}
+	out.Steps = append(out.Steps, cardBack(signer, f.Standby, back))
 	return out
 }
 

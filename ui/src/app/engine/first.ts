@@ -28,6 +28,8 @@ export type FirstStep = StepBase &
         sure?: string[];
         /** ritueel publishes nothing after the step, so no word says that it did. */
         local?: boolean;
+        /** A later step of the plan publishes what this one did. */
+        publishNext?: boolean;
       }
     /**
      * The places for the files that can end a key (Now.places). It comes before the keys are made, because ritueel writes the

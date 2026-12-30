@@ -80,6 +80,8 @@ func (b *Book) free(prefix string, n int) []string {
 // Facts are what stands on the disk: the book, and the bundle of the goal. A goal reads from them what is done.
 type Facts struct {
 	Book Book
+	// Publishes is true when this program has a Publish page: it has the network and a window.
+	Publishes bool
 	// Started is true when the bundle folder is there. Without it everything below is empty.
 	Started bool
 	// Open is the folder of a ceremony that was stopped and not closed yet, "" when there is none.

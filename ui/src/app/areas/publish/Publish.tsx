@@ -28,7 +28,7 @@ const TOOK: Record<Took, string> = {
 };
 
 function PublicKey({ facts }: { facts: PublishFacts }) {
-  const { file, fingerprint, took, sent, way } = facts;
+  const { file, fingerprint, took, sent, way, noCopy } = facts;
   return (
     <>
       <p className="mb-3 text-small wrap-anywhere">
@@ -38,13 +38,18 @@ function PublicKey({ facts }: { facts: PublishFacts }) {
         <Take facts={facts} kind="file">
           Save the public key file
         </Take>
-        <Take facts={facts} kind="key">
-          Copy the public key
-        </Take>
-        <Take facts={facts} kind="fingerprint">
-          Copy the fingerprint
-        </Take>
+        {!noCopy && (
+          <>
+            <Take facts={facts} kind="key">
+              Copy the public key
+            </Take>
+            <Take facts={facts} kind="fingerprint">
+              Copy the fingerprint
+            </Take>
+          </>
+        )}
       </div>
+      {noCopy && <Quiet>Copying does not work in this window yet. Save the file.</Quiet>}
       {took && <DoneLine>{took.kind === 'file' ? `Saved: ${file}, in your folder Documents.` : TOOK[took.kind]}</DoneLine>}
       <Quiet>
         Give it to whoever must check what you sign. All three are public: no secret place is needed. The fingerprint is the short name of your key: write it on the paper with your PINs too.
@@ -71,17 +76,21 @@ function Outcome({ facts, done }: { facts: PublishFacts; done: boolean }) {
   if (!sent) return null;
   // A server that the person took off the list has no row to open.
   const refused = servers.filter((s) => s.which === 'refused' && sent.refused.includes(s.name)).map((s) => s.name);
-  const left = servers.filter((s) => isDue(s) && !refused.includes(s.name)).map((s) => s.name);
+  const { notShown = [], unsure = [] } = sent;
+  const left = servers.filter((s) => isDue(s) && !refused.includes(s.name) && !unsure.includes(s.name)).map((s) => s.name);
   return (
     <>
       {sent.to.length > 0 && <DoneLine>{`ritueel sent it to ${list(sent.to)}, and read it back from ${sent.to.length > 1 ? 'each' : 'it'}.`}</DoneLine>}
       {refused.length > 0 && <Note>{`${list(refused)} did not take it. Open ${refused.length > 1 ? 'their rows' : 'its row'} to see why.`}</Note>}
-      {done && left.length > 0 && <Quiet say>{`${list(left)} ${left.length > 1 ? 'were' : 'was'} left out. The first page reminds you.`}</Quiet>}
+      {notShown.length > 0 && <Note>{`${list(notShown)} said that the key was taken, and did not show it. Look again later.`}</Note>}
+      {unsure.length > 0 && <Note>{`ritueel does not know whether ${list(unsure)} got your key. Look again. Sending once more does no harm.`}</Note>}
+      {done && left.length > 0 &&<Quiet say>{`${list(left)} ${left.length > 1 ? 'were' : 'was'} left out. The first page reminds you.`}</Quiet>}
     </>
   );
 }
 
-function why({ servers, sent }: PublishFacts): string {
+function why({ servers, sent, noYes }: PublishFacts): string {
+  if (noYes) return noYes;
   if (!servers.length) return 'No key server is on your list. Nothing is sent.';
   if (servers.some(isDue)) return 'No key server has a tick. Nothing is sent.';
   if (sent) return '';
@@ -230,7 +239,7 @@ export function PublishStepPage({ step, now }: StepProps<'publish'>) {
       <Lead>{lead}</Lead>
       {!done && (
         <>
-          {step.which !== 'lost-card' && <DoneLine>{`Backup saved in ${list(facts.backups)}.`}</DoneLine>}
+          {step.which !== 'lost-card' && facts.backups.length > 0 && <DoneLine>{`Backup saved in ${list(facts.backups)}.`}</DoneLine>}
           <p className="mb-[1em] max-w-[62ch]">
             <b>What is sent:</b> <T>{whatIsSent(step)}</T>
           </p>
