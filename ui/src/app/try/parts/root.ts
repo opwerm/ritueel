@@ -10,8 +10,10 @@ import type { Place, Preview, StepKind, Thing, Want } from '../../engine/types';
 import { goalOf, planOf, type ListPlan, type ListStep, type Names } from '../../lists/catalogue';
 import { list } from '../../lib/words';
 import type { Machine, TryPart } from '../part';
-import { colourOf, freeNames, learn, LONG, OLD_KEY, type MadeGoal, type MadeStep, type World } from '../world';
+import { pairLines, touchesOf } from '../lines';
+import { colourOf, freeNames, learn, LONG, OLD_KEY, TODAY, type MadeGoal, type MadeStep, type World } from '../world';
 import { keysOf, pairOf, type MadeService } from './changesKeys';
+import { askPlaces, closed } from './first';
 import * as sign from './sign';
 import { nextPlace, SAVE_IN, type SignWorld } from './sign';
 import { softMainSteps } from './soft';
@@ -33,9 +35,6 @@ export interface RootWorld {
 export const freshRoot = (): RootWorld => ({ name: '', savedIn: SAVE_IN[0] ?? '', services: [], fileKeys: [] });
 
 const TEST_NAME = 'Example Lab Root';
-
-/** The card that blinks for each touch. */
-const rootTouches = (a: string, b: string) => [a, a, a, a, b, b, b, b, a, a, a, b, b, b, a, a, a, b, b, b];
 
 /* ---- where the keys go ---- */
 
@@ -151,7 +150,8 @@ export function stepsOf(from: ListStep, names: string[], place: Place): MadeStep
         { step: { kind: 'root-make', part: 1, title: 'Make the root key', needs: place === 'cloud' ? 'nothing. The cloud service does it' : 'nothing. ritueel does it', thing: thingOf(a, place) } },
       ];
     case 'make-company-keys': {
-      const touches = rootTouches(a, b);
+      const lines = pairLines([a, b], 'root');
+      const touches = touchesOf(lines);
       const needed = from.cards.filter((c) => c.presence === 'in').map((c) => c.name);
       return [
         {
@@ -165,12 +165,12 @@ export function stepsOf(from: ListStep, names: string[], place: Place): MadeStep
             only: from.noOthers,
             touches: touches.length,
           },
-          touches,
+          lines,
         },
       ];
     }
     case 'keep-revocation-files':
-      return [{ step: { kind: 'files', part: 1, title: 'Save the files that can end a key', needs: twoPlaces } }];
+      return [{ step: { kind: 'files', part: 1, title: 'Save the files that can end a key', needs: 'the second of your two places', second: true } }];
     case 'save-key-file':
       return [{ step: { kind: 'files', part: 1, title: 'Save your root key in two places', needs: twoPlaces } }];
     // On cards the lists call it "publish": the public files of the root are given out.
@@ -212,7 +212,7 @@ export function goal(world: World, want: Want): MadeGoal {
     way: 'root',
     place: want.place,
     parts: ['Prepare', cards ? 'Root cards' : 'Root key', 'Root certificate', 'Put away'],
-    steps,
+    steps: askPlaces(steps),
     at: 0,
     open: true,
     now: { phase: 'form' },
@@ -306,6 +306,7 @@ export const root: TryPart = {
   },
   jumps: [
     { id: 'root-keys', title: 'Root, two cards: make the root keys', set: (m) => m.start(upTo(m, 'touch')) },
+    { id: 'closed-root', title: 'Root, started again: ritueel was closed while it made the root keys', set: (m) => closed(m, upTo(m, 'touch'), TODAY, 14) },
     { id: 'root-account', title: 'Root, in the cloud: check the account', set: (m) => m.start(upTo(m, 'cloud-account', {...ROOT_WANT, place: 'cloud' })) },
     { id: 'root-certificate', title: 'Root: take the root certificate', set: (m) => m.start(upTo(m, 'root-certificate')) },
     { id: 'root-away', title: 'Root: put the root cards away', set: (m) => m.start(upTo(m, 'root-away')) },

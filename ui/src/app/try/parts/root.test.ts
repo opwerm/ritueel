@@ -43,6 +43,7 @@ describe('a certificate root', () => {
       'Choose one passphrase',
       'Make root-a ready',
       'Make root-b ready',
+      'Choose two places for files',
       'Say yes to this plan',
       'Make the two root keys',
       'Save the files that can end a key',
@@ -65,7 +66,7 @@ describe('a certificate root', () => {
   it('on the two root cards of the GPG key makes no card ready, and asks for their PINs', () => {
     withGpg();
     goToRoot(me, 'Make the two root keys', wait);
-    expect(me.goal().steps.map((s) => s.kind)).toEqual(['root-name', 'yes', 'touch', 'files', 'root-certificate', 'root-away']);
+    expect(me.goal().steps.map((s) => s.kind)).toEqual(['root-name', 'end-places', 'yes', 'touch', 'files', 'root-certificate', 'root-away']);
     expect(me.goal().now).toMatchObject({ phase: 'cards', missing: ['root-a', 'root-b'] });
     me.plugCard('root-a');
     me.plugCard('root-b');
@@ -91,7 +92,7 @@ describe('a certificate root', () => {
   });
 
   it.each([
-    ['cloud', ['Name your root', 'Choose one passphrase', 'Check your cloud account', 'Say yes to this plan', 'Make the root key', 'Save the files that can end a key', 'Take your root certificate', 'Put the USB sticks away']],
+    ['cloud', ['Name your root', 'Choose one passphrase', 'Check your cloud account', 'Choose two places for files', 'Say yes to this plan', 'Make the root key', 'Save the files that can end a key', 'Take your root certificate', 'Put the USB sticks away']],
     ['file', ['Name your root', 'Choose one passphrase', 'Say yes to this plan', 'Make the root key', 'Save your root key in two places', 'Take your root certificate', 'Put the USB sticks away']],
   ] as const)('in the %s needs no card', (place, titles) => {
     start({ place });
@@ -190,7 +191,7 @@ describe('the steps of a root', () => {
     void me.engine.act({ do: 'account-other' });
     expect(me.goal().now.account).toMatchObject({ proposed: true });
     void me.engine.act({ do: 'account-yes' });
-    expect(me.title()).toBe('Say yes to this plan');
+    expect(me.title()).toBe('Choose two places for files');
   });
 
   it('a stop while the key is made makes no key, and the step begins again', () => {

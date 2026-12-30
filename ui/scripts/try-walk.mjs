@@ -106,11 +106,11 @@ try {
   await plug('new card', 'plugged in');
   await see('This card becomes root-a.');
   expect(await focused('#pin-root-a'), 'the focus is on the PIN when the card is there');
-  await has('6 to 8 characters. This is not the PIN you use for websites.', 'the PIN of a root card says its size and which PIN it is');
+  await has('6 to 8 characters: the card accepts no other length. This is not the PIN you use for websites.', 'the PIN of a root card says its size and which PIN it is');
   await shot('10-pin');
   await type('#pin-root-a', '1234');
   await press('Make root-a ready');
-  await has('This is too short: the PIN of root-a has 6 to 8 characters.', 'a short PIN says why');
+  await has('Too short. 6 to 8 characters: the card accepts no other length.', 'a short PIN says why');
   await shot('10b-pin-short');
   await type('#pin-root-a', '123456');
   await press('Make root-a ready');
@@ -119,7 +119,7 @@ try {
   await press('Let the touch time run out');
   await see('The touch came too late.');
   await shot('12-missed');
-  await press('Try again');
+  await press('Continue with root-a');
   await see('Touch root-a.');
   await touch();
   await see('root-a is ready.');
@@ -127,13 +127,13 @@ try {
 
   await see('Plug in a second new card.');
   await press('Stop for now');
-  await see('You are in part 2 of 5: Root cards.');
+  await see('Your plan stopped at root-b.');
   await shot('14-stopped');
   await type('#passphrase', 'something else');
-  await press('Continue');
+  await press('Continue with root-b');
   await has('This is not your passphrase.', 'a wrong passphrase does not open ritueel');
   await type('#passphrase', PHRASE);
-  await press('Continue');
+  await press('Continue with root-b');
   await see('Plug in a second new card.');
   await newCard();
   await see('This card becomes root-b.');
@@ -141,6 +141,9 @@ try {
   await press('Make root-b ready');
   await see('Touch root-b.');
   await touch();
+  await see('Choose two places for files.');
+  await shot('16-places');
+  await press('Use these two places');
   await see('Say yes to this plan.');
   await shot('17-yes');
   await type('#yes-name', 'yes');
@@ -172,8 +175,11 @@ try {
   await plug('root-b', 'plugged in');
   await see('root-b was unplugged.');
   await shot('21-unplugged');
+  await press('Continue with root-a and root-b');
+  await see('Plug in root-b.');
   await plug('root-b', 'not plugged in');
-  await press('Start this step again');
+  await see('Make the two main keys.');
+  await press('Begin');
   await see('Touch root-a.');
   for (let i = 0; i < 20; i++) await touch();
   await see('The two main keys are made.');
@@ -181,12 +187,12 @@ try {
 
   await see('Save the files that can end a key.');
   await shot('24-files');
-  await press('Save in both places');
+  await press('Save the second copy');
   await see('Saved in both places.');
   await see('Plug in a third new card.');
   await newCard();
   await see('This card becomes day-a.');
-  await has('6 to 127 characters, letters allowed', 'the GPG PIN says its size');
+  await has('At least 6 characters: gpg accepts no shorter one. Letters too.', 'the GPG PIN says its size and who wants it');
   await shot('26-day-pin');
   await type('#pin-day-a', 'letters are fine here');
   await press('Make day-a ready');

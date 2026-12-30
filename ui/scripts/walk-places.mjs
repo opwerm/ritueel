@@ -89,6 +89,10 @@ async function passphrase() {
   await type('#passphrase-again', PHRASE);
   await press('Continue');
 }
+async function chooseTwoPlaces() {
+  await see('Choose two places for files.');
+  await press('Use these two places');
+}
 async function yes(name) {
   await see('Say yes to this plan.');
   await type('#yes-name', name);
@@ -149,6 +153,7 @@ try {
   await press('Show another account');
   await has('example-keys', 'the first account comes back');
   await press('Yes, go on');
+  await chooseTwoPlaces();
   await yes('Person Example');
   await see('The cloud service makes your main key.');
   await shot('k-cloud-07-making');
@@ -162,7 +167,7 @@ try {
   await shot('k-cloud-08-made');
   await see('Save the files that can end a key.');
   await shot('k-cloud-09-files');
-  await press('Save in both places');
+  await press('Save the second copy');
   await newCard('a', 'day-a', 'letters are fine here');
   await see('Make the keys of day-a.');
   await has('signs in the cloud, no touch needed', 'the main key stands beside the card');
@@ -172,7 +177,7 @@ try {
   await shot('k-cloud-11-day-touch');
   await press('Let the touch time run out');
   await see('The touch came too late.');
-  await press('Start this step again');
+  await press('Continue with day-a');
   await see('Touch day-a.');
   for (let i = 0; i < 4; i++) await touch();
   await see('day-a can now sign, log in and open mail.');
@@ -259,13 +264,14 @@ try {
   await passphrase();
   await newCard('a', 'root-a', '123456');
   await newCard('a second', 'root-b', '654321');
+  await chooseTwoPlaces();
   await yes('Example Tool');
   await see('Make the two main keys.');
   await press('Begin');
   await see('Touch root-a.');
   await press('Do the touches of this step');
   await see('Save the files that can end a key.');
-  await press('Save in both places');
+  await press('Save the second copy');
   await see('Is this the right account for sign-a?');
   await shot('sw-cards-cloud-06-account-sign-a');
   await press('Yes, go on');
@@ -311,11 +317,12 @@ try {
   await passphrase();
   await see('Is this the right cloud account?');
   await press('Yes, go on');
+  await chooseTwoPlaces();
   await yes('Example Tool');
   await see('The cloud service makes your main key.');
   await shot('sw-cloud-cloud-08-main-making');
   await see('Save the files that can end a key.');
-  await press('Save in both places');
+  await press('Save the second copy');
   await see('Is this the right account for sign-a?');
   await has('the account of your main key', 'the shared account is named');
   await shot('sw-cloud-cloud-09-account-sign-a');

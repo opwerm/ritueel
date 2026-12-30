@@ -10,6 +10,7 @@
 // Each area of the app has its own file for its steps, acts and lines of "left to do", and this file joins them.
 import type { ChangesAct, ChangesAsk, ChangesLeft, ChangesPreview, ChangesRun, ChangesStep, ChangesView, ChangesWant } from './changes';
 import type { FirstAct, FirstLeft, FirstRun, FirstStep } from './first';
+import type { TouchLine } from './lines';
 import type { CloudAccount, KeyUse, PlacesAct, PlacesAsk, PlacesLeft, PlacesRun, PlacesStep } from './places';
 import type { PublishAct, PublishAsk, PublishFacts, PublishLeft, PublishRun, PublishStep } from './publish';
 import type { RootAct, RootAsk, RootLeft,RootNow, RootRun, RootStep } from './root';
@@ -185,12 +186,15 @@ export interface Now {
   freshSeen?: number;
   /** The card that blinks, and until when it waits (milliseconds since 1970). */
   waits?: { id: string; name: string; until: number };
-  /** How many touches are done. */
+  /** How many touches are done, or were done before the step stopped. */
   touched?: number;
-  /** The name of a card that was touched while another one blinks. */
-  touchedOther?: string;
-  /** Why the step stopped, or why a card is asked for again. */
-  stop?: { why: 'late' } | { why: 'unplugged'; card: string };
+  /** A step with touches: what each touch confirms, in the order of the touches. */
+  lines?: TouchLine[];
+  /**
+   * Why the step stopped, or why a card is asked for again. "stopped": the person stopped in the middle of the touches, or the
+   * program was closed there.
+   */
+  stop?: { why: 'late' | 'stopped' } | { why: 'unplugged'; card: string };
   /** The old key: where it is taken from, what GPG has, the file, and the key that was opened. */
   oldKey?: { from: 'gpg' | 'file'; inGpg: OldKey; file?: string; noFile?: boolean; opened?: OldKey };
   /** The two places where ritueel saves files. */

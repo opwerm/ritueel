@@ -89,12 +89,12 @@ Adding a signing key has a page that says that it is not there yet.
 `just ui-try-site` builds it for the site into `../site/public/try/`; `just site-build` runs that first. There its links are
 paths of the site that serves it (`SITE_URL=/`).
 
-`just ui-try` builds it into `dist-try/`, checks the build, and runs the five walks through it in Chrome. By hand: `npm run build:try`,
+`just ui-try` builds it into `dist-try/`, checks the build, and runs the six walks through it in Chrome. By hand: `npm run build:try`,
 then `node scripts/serve.mjs 8765 --try` and open `http://127.0.0.1:8765/try/`. Its tests run with `npm test`:
 `src/app/rules.test.ts` (the borders between the folders, secrets, storage), `hostile.test.tsx` (every string of every
 View is data), `links.test.tsx` (every link of every page leads to a page), `site.test.tsx` (the links into the site), `try/engine.test.ts`, `lists/lists.test.ts`, and
 the tests of each area. `scripts/walk-root.mjs`, `walk-sign.mjs`, `walk-places.mjs`, `walk-changes.mjs` and
-`walk-publish.mjs` walk through the other goals in Chrome. They take the same words as `npm run walk:try`.
+`walk-publish.mjs` walk through the other goals in Chrome, and `walk-stop.mjs` stops in the middle of the touches and goes on. They take the same words as `npm run walk:try`.
 
 ## Screens
 

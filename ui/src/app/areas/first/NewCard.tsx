@@ -2,6 +2,7 @@
 import type { ReactNode } from 'react';
 import { NewCardDesk } from '../../draw/Desk';
 import { useEngine, useOutfit, useView } from '../../engine/context';
+import { Lines } from '../../lines/Lines';
 import { Actions, Button, DoneLine, H1, HelpLine, Lead, Note } from '../../ui/bits';
 import { Mono } from '../../ui/T';
 import type { StepProps } from '../area';
@@ -45,7 +46,7 @@ export function NewCard({ step, now }: StepProps<'new-card'>) {
       <>
         <H1>{`Touch ${name}.`}</H1>
         <Lead>The card blinks. Touch its round contact.</Lead>
-        {now.touchedOther !== undefined && <Note>{`That was ${now.touchedOther || 'another new card'}. ${name} is the card that blinks.`}</Note>}
+        <Lines step={step} now={now} head="" />
       </>
     );
   } else if (now.phase === 'missed') {
@@ -55,7 +56,7 @@ export function NewCard({ step, now }: StepProps<'new-card'>) {
         <Lead>Nothing is lost. A card waits about 15 seconds for a touch.</Lead>
         <Actions close>
           <Button tone="main" onClick={() => void engine.act({ do: 'again' })}>
-            Try again
+            {`Continue with ${name}`}
           </Button>
         </Actions>
         <HelpLine code="touch-late" />
@@ -66,6 +67,7 @@ export function NewCard({ step, now }: StepProps<'new-card'>) {
       <>
         <H1>{`${name} is ready.`}</H1>
         <DoneLine>ritueel knows this card now.</DoneLine>
+        <Lines step={step} now={now} head="" />
       </>
     );
   }

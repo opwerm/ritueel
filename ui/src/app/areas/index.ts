@@ -1,7 +1,7 @@
 // The areas, joined. A new page or step is registered in the index of its own area, so this file does not change.
 import type { ComponentType } from 'react';
 import type { Left, LeftKind, Run, StepKind } from '../engine/types';
-import type { Area, RunWords, StepProps } from './area';
+import type { Area, RunWords, StepProps, TouchStep } from './area';
 import { changes } from './changes';
 import { first } from './first';
 import { places } from './places';
@@ -17,6 +17,7 @@ export function stepPage(kind: StepKind): ComponentType<StepProps> | undefined {
 }
 
 export const runWords = (run: Run): RunWords | undefined => all.map((a) => a.runs[run]).find(Boolean);
+export const doneOf = (step: TouchStep): string => runWords(step.run)?.done(step) ?? '';
 
 export function areaPage(name: string): Area['pages'][string] | undefined {
   return all.find((a) => Object.hasOwn(a.pages, name))?.pages[name];

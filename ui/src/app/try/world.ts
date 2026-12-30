@@ -1,6 +1,7 @@
 // The made-up world of "Try it": some cards, the keys on them, and one goal at a time. It lives in memory. A reload starts it
 // again, and nothing of it is stored. Every name and every date here is made up.
 import type { Ask, Colour, Now, OldKey, PinWanted, Place, Step, Thing, View, Way } from '../engine/types';
+import type { MadeLine } from './lines';
 import type { AreaWorlds } from './parts';
 
 export const TODAY = '29 Dec 2026';
@@ -52,8 +53,8 @@ export interface MadeCard {
 
 export interface MadeStep {
   step: Step;
-  /** A step with touches: the card that blinks for each touch, by name. */
-  touches?: string[];
+  /** A step with touches: its list. The card that blinks for each touch follows from it (lines.ts). */
+  lines?: MadeLine[];
   /** The step also needs the old GPG key. After a stop its passphrase is asked again. */
   oldKey?: boolean;
   /** A step with touches that asks more than PINs, for example the yes that ends a key. */

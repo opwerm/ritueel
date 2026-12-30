@@ -7,7 +7,7 @@ import { goalOf, planOf, type ListPlan, type Names } from '../../lists/catalogue
 import type { Machine, TryPart } from '../part';
 import { freeNames, learn, OLD_KEY, type MadeGoal, type MadeStep, type SignKey, type World } from '../world';
 import { pairOf } from './changesKeys';
-import { awayRow, FILE_RISK, goal as gpgGoal, mainRow, PUT_STICKS_AWAY, stepsOf, withNames, withYes } from './first';
+import { askPlaces, awayRow, FILE_RISK, goal as gpgGoal, mainRow, PUT_STICKS_AWAY, stepsOf, withNames, withYes } from './first';
 import { mainAccount, signAccount, signStep, thingAt, useOf, type SoftMain } from './soft';
 
 interface Project {
@@ -144,7 +144,7 @@ function goal(world: World, want: Want): MadeGoal {
     way: 'software',
     place: want.place,
     parts: ['Prepare', soft ? 'Main key' : 'Root cards', 'Signing key', 'Publish and use', 'Put away'],
-    steps: withYes(withNames(soft ? [...steps, PUT_STICKS_AWAY] : steps, roots, { id: 'me/software-main', names: [...main, key.name] })),
+    steps: askPlaces(withYes(withNames(soft ? [...steps, PUT_STICKS_AWAY] : steps, roots, { id: 'me/software-main', names: [...main, key.name] }))),
     at: 0,
     open: true,
     now: { phase: 'form' },

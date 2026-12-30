@@ -3,23 +3,19 @@
 // Which cards there are, which step comes when, which cards a step needs, what to have ready and what is not built come from
 // the lists of the program. The touches and the minutes are not in the lists: they are made up here.
 import type { Sends } from '../../engine/publish';
-import type { Place, Preview, Want } from '../../engine/types';
+import type { Now, Place, Preview, Want } from '../../engine/types';
 import { goalOf, planOf, type ListPlan, type ListStep, type Names } from '../../lists/catalogue';
+import { dayLines, pairLines, touchesOf } from '../lines';
 import type { Machine, TryPart } from '../part';
-import { colourOf, freeNames, learn, OLD_KEY, RENEW_BY, type MadeGoal, type MadeStep, type World } from '../world';
+import { colourOf, freeNames, learn, OLD_KEY, RENEW_BY, TODAY, type MadeGoal, type MadeStep, type World } from '../world';
 import { publishStep } from './publishState';
 import { signStep, softMainSteps, thingAt, type SoftMain } from './soft';
 
-export const PASSPHRASE_SHORTEST = 12;
+export const PASSPHRASE_SHORTEST = 15;
 
 const PLACES = ['USB stick SAFE-1', 'USB stick SAFE-2', 'Folder Documents/keys', 'Network folder vault'];
 const OLD_FILES = ['old-key.asc', 'person-2019.asc'];
 const NUMBER = ['no', 'one', 'two', 'three'];
-
-/** The card that blinks for each touch. */
-export const mainTouches = (a: string, b: string) => [a, a, a, a, b, b, b, b, a, a, a, b, b, b, a, a, a, b, b, b];
-/** A main key that lives in no card signs without a touch. */
-export const dayTouches = (day: string, root: string) => (root ? [day, day, day, root, root, day, root, root] : [day, day, day, day]);
 
 interface Made {
   roots: string[];
@@ -160,7 +156,8 @@ export function stepsOf(from: ListStep, nth: () => number, soft?: SoftMain): Mad
       return [{ step: { kind: 'new-card', part: role === 'root' ? 1 : 2, title: `Make ${name} ready`, needs: 'a new card and 1 touch', card: name, role, colour: colourOf(name), nth: nth() } }];
     }
     case 'make-main-keys': {
-      const touches = mainTouches(a, b);
+      const lines = pairLines([a, b], 'gpg');
+      const touches = touchesOf(lines);
       return [
         {
           step: {
@@ -173,14 +170,15 @@ export function stepsOf(from: ListStep, nth: () => number, soft?: SoftMain): Mad
             only: from.noOthers,
             touches: touches.length,
           },
-          touches,
+          lines,
         },
       ];
     }
     case 'keep-revocation-files':
-      return [{ step: { kind: 'files', part: 1, title: 'Save the files that can end a key', needs: 'two places for files, for example two USB sticks' } }];
+      return [{ step: { kind: 'files', part: 1, title: 'Save the files that can end a key', needs: 'the second of your two places', second: true } }];
     case 'make-daily-keys': {
-      const touches = dayTouches(a, b);
+      const lines = dayLines(a, soft ?? { name: b, place: 'cards' });
+      const touches = touchesOf(lines);
       return [
         {
           step: {
@@ -195,7 +193,7 @@ export function stepsOf(from: ListStep, nth: () => number, soft?: SoftMain): Mad
             touches: touches.length,
             beside: soft && { thing: thingAt(soft.name, soft.place, 'root'), signs: true },
           },
-          touches,
+          lines,
         },
       ];
     }
@@ -225,6 +223,21 @@ export function withYes(steps: MadeStep[]): MadeStep[] {
   const at = steps.findIndex((s) => SIGNS.has(s.step.kind));
   const covers = steps.slice(at).filter(({ step }) => SIGNS.has(step.kind)).map((s) => s.step.title);
   return steps.toSpliced(at, 0, { step: { kind: 'yes', part: steps[at]?.step.part ?? 1, title: 'Say yes to this plan', needs: 'the name, typed', covers } });
+}
+
+const MAKES_PAIR: ReadonlySet<string> = new Set(['main-keys', 'root-keys', 'new-main-keys', 'root-card-keys']);
+/**
+ * ritueel writes the first copy of the files that can end a key while it makes the key, so it asks for the two places before
+ * that: before the yes, or before the keys of a goal that has no yes of its own. The lists have no step for this question.
+ */
+export function askPlaces(steps: MadeStep[]): MadeStep[] {
+  const files = steps.map((s) => s.step).find((step) => step.kind === 'files' && step.second);
+  const makes = steps.findIndex(({ step }) => (step.kind === 'touch' ? MAKES_PAIR.has(step.run) : step.kind === 'make-key' || step.kind === 'root-make'));
+  if (files?.kind !== 'files' || makes < 0) return steps;
+  const yes = steps.findIndex((s) => s.step.kind === 'yes');
+  const at = yes >= 0 && yes < makes ? yes : makes;
+  const part = steps[at]?.step.part ?? files.part;
+  return steps.toSpliced(at, 0, { step: { kind: 'end-places', part, title: 'Choose two places for files', needs: 'two places for files, for example two USB sticks', isNew: files.isNew } });
 }
 
 /** The signing key of a person is not in the lists: its steps come before Publish, and its own part of the plan with them. */
@@ -265,7 +278,7 @@ export function goal(world: World, want: Want): MadeGoal {
     way: 'gpg',
     place: want.place,
     parts: ['Prepare', soft ? 'Main key' : 'Root cards', days.length > 1 ? 'Day-to-day cards' : 'Day-to-day card', ...(want.cloudSign ? ['Signing key'] : []), 'Publish', 'Put away'],
-    steps: withYes(want.cloudSign ? withCloudSign(named, soft ?? roots[0] ?? '', sign) : named),
+    steps: askPlaces(withYes(want.cloudSign ? withCloudSign(named, soft ?? roots[0] ?? '', sign) : named)),
     at: 0,
     open: true,
     now: { phase: 'form' },
@@ -284,20 +297,35 @@ export function goal(world: World, want: Want): MadeGoal {
 /* ---- the part ---- */
 
 const FIRST_WANT: Want = { way: 'gpg', place: 'cards', days: 1, old: true, cloudSign: false };
+const TWO_CARDS: Want = { ...FIRST_WANT, days: 2 };
 
 const oldKeyForm = (from: 'gpg' | 'file', file?: string) => ({ phase: 'form', oldKey: { from, inGpg: OLD_KEY, file }, ask: { kind: 'old-key' } }) as const;
 
+const placesForm = ({ world }: Machine): Now => ({ phase: 'form', places: [...world.places] });
+/** The next made-up folder for the first or the second copy. The two are never the same. */
+function nextFolder(m: Machine, at: 0 | 1): void {
+  const { places } = m.world;
+  const free = PLACES.filter((p) => p !== places[1 - at]);
+  places[at] = free[(free.indexOf(places[at]) + 1) % free.length] ?? places[at];
+  m.show(placesForm(m));
+}
+
 /** The first goal, up to the first step that `is` finds, with the cards that were made before it. */
-export function upTo(machine: Machine, is: (made: MadeStep) => boolean): MadeGoal {
+export function upTo(machine: Machine, is: (made: MadeStep) => boolean, want = FIRST_WANT): MadeGoal {
   const { world } = machine;
-  const made = goal(world, FIRST_WANT);
+  const made = goal(world, want);
   made.at = made.steps.findIndex(is);
   world.locked = true;
   world.person = OLD_KEY;
   for (const { step } of made.steps.slice(0, made.at)) if (step.kind === 'new-card') learn(world, step.card, step.role, { plugged: true });
   return made;
 }
-const isRun = (run: string) => (made: MadeStep) => made.step.kind === 'touch' && made.step.run === run;
+const isRun = (run: string, card?: string) => (made: MadeStep) => made.step.kind === 'touch' && made.step.run === run && (!card || made.step.card === card);
+/** A goal that was closed in the middle of its touches, as it is found when ritueel starts again. No card is plugged in. */
+export function closed(m: Machine, made: MadeGoal, stopped: string, touched?: number): void {
+  for (const card of m.world.cards) card.plugged = false;
+  m.world.goal = { ...made, open: false, stopped, now: { phase: 'form', touched, stop: touched === undefined ? undefined : { why: 'stopped' } } };
+}
 
 /** A person with a GPG key on two root cards and one day-to-day card. */
 export function haveKeys(world: World, placed: boolean): void {
@@ -316,7 +344,8 @@ export const first: TryPart = {
     'old-key': () => oldKeyForm('gpg'),
     passphrase: () => ({ phase: 'form', ask: { kind: 'new-passphrase', shortest: PASSPHRASE_SHORTEST } }),
     yes: ({ world }) => ({ phase: 'form', ask: { kind: 'yes', name: world.goal?.yesName?.(world) ?? world.person?.name ?? OLD_KEY.name } }),
-    files: ({ world }) => ({ phase: 'form', places: [...world.places] }),
+    'end-places': placesForm,
+    files: placesForm,
   },
   acts: {
     'old-key-from': (m, { from }) => {
@@ -336,11 +365,13 @@ export const first: TryPart = {
       m.next();
     },
     'change-place': (m, { at }) => {
-      if (m.current()?.step.kind !== 'files' || (at !== 0 && at !== 1)) return;
-      const { places } = m.world;
-      const free = PLACES.filter((p) => p !== places[1 - at]);
-      places[at] = free[(free.indexOf(places[at]) + 1) % free.length] ?? places[at];
-      m.show({ phase: 'form', places: [...places] });
+      const step = m.current()?.step;
+      // The first copy is written already when the second one is saved.
+      const free = step?.kind === 'end-places' ? [0, 1] : step?.kind === 'files' ? (step.second ? [1] : [0, 1]) : [];
+      if (m.world.goal?.now.phase === 'form' && (at === 0 || at === 1) && free.includes(at)) nextFolder(m, at);
+    },
+    'places-chosen': (m) => {
+      if (m.current()?.step.kind === 'end-places') m.next();
     },
     'save-files': (m) => {
       if (m.current()?.step.kind === 'files' && m.world.goal?.now.phase === 'form') m.finishStep(1700);
@@ -370,11 +401,19 @@ export const first: TryPart = {
     {
       id: 'stopped',
       title: 'GPG, coming back after three weeks',
-      set: (m) => {
-        const made = upTo(m, isRun('main-keys'));
-        for (const card of m.world.cards) card.plugged = false;
-        m.world.goal = { ...made, open: false, stopped: '8 Dec 2026' };
-      },
+      set: (m) => closed(m, upTo(m, isRun('main-keys')), '8 Dec 2026'),
+    },
+    { id: 'day-two', title: 'GPG, second day-to-day card: make its keys', set: (m) => m.start(upTo(m, isRun('day-keys', 'day-b'), TWO_CARDS)) },
+    { id: 'day-two-cloud', title: 'GPG, main key in the cloud: the second day-to-day card', set: (m) => m.start(upTo(m, isRun('day-keys', 'day-b'), { ...TWO_CARDS, place: 'cloud' })) },
+    {
+      id: 'closed-main',
+      title: 'GPG, started again: ritueel was closed while it made the main keys',
+      set: (m) => closed(m, upTo(m, isRun('main-keys')), TODAY, 9),
+    },
+    {
+      id: 'closed-day',
+      title: 'GPG, started again: ritueel was closed while it made the keys of day-b',
+      set: (m) => closed(m, upTo(m, isRun('day-keys', 'day-b'), TWO_CARDS), TODAY, 5),
     },
     { id: 'made', title: 'Your keys: GPG key on two cards', set: (m) => haveKeys(m.world, true) },
     { id: 'left', title: 'Your keys: some things are left to do', set: (m) => haveKeys(m.world, false) },

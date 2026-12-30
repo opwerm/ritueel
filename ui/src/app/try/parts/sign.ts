@@ -9,6 +9,7 @@ import { limitsProblem, type HowStep, type Program, type ProgramId, type Refused
 import type { Now, StepKind } from '../../engine/types';
 import { catalogue, planOf } from '../../lists/catalogue';
 import { list, USE_WORDS } from '../../lib/words';
+import { certificateLine } from '../lines';
 import type { Machine, TryPart } from '../part';
 import type { MadeGoal, MadeStep, World } from '../world';
 import { dayText, keysOf, later, nameOf, note, partnerOf, programName, sameKey, setKey, thingOf, type MadeKey, type MadeService } from './changesKeys';
@@ -42,10 +43,10 @@ const freshSign = (owner: string): SignWorld => ({ owner, opened: 0, savedIn: SA
 const requestOf = (id: ProgramId) => catalogue().requests.find((r) => r.id === id);
 const PROGRAMS: ProgramId[] = ['sluis', 'openbao', 'cert-manager'];
 
-/** The app marks the two programs of a plain request. The lists also mark sluis, for the guides. */
+/** The mark "Not tried yet" is the one of the lists: signing is not built, so nobody tried any of the three. */
 function programOf(id: ProgramId): Program {
-  const { title = id, summary = '', limits = false, note: about, have = '' } = requestOf(id) ?? {};
-  return { id, title, summary, plain: limits, note: about || undefined, notTried: limits, have };
+  const { title = id, summary = '', limits = false, note: about, have = '', mark = '' } = requestOf(id) ?? {};
+  return { id, title, summary, plain: limits, note: about || undefined, notTried: mark !== '', have };
 }
 
 /** One step for each sentence. A sentence with "this command" takes the next line that the lists have to type. */
@@ -209,7 +210,7 @@ function stepsOf(world: World, state: SignWorld, key: MadeKey): MadeStep[] {
       ? [
           {
             step: { kind: 'touch', part: 2, title, needs: `${signer} and its PIN, 2 touches`, run: 'sign-request', cards: [signer], only: false, touches: 2, about: [service ?? 'the service'] },
-            touches: [signer, signer],
+            lines: certificateLine(signer, service ?? 'the service'),
             done: signed,
           },
         ]

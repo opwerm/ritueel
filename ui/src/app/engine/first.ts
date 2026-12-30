@@ -27,8 +27,13 @@ export type FirstStep = StepBase &
         /** For a step that asks for a typed yes: what happens after it, one sentence each. */
         sure?: string[];
       }
-    /** `isNew`: these files stand beside the ones of an older key. */
-    | { kind: 'files'; isNew?: boolean }
+    /**
+     * The places for the files that can end a key (Now.places). It comes before the keys are made, because ritueel writes the
+     * first copy while it makes them. `isNew`: these files stand beside the ones of an older key.
+     */
+    | { kind: 'end-places'; isNew?: boolean }
+    /** `second`: the first copy is written already (end-places), and this step saves the second one. */
+    | { kind: 'files'; isNew?: boolean; second?: boolean }
   );
 
 export type FirstAct =
@@ -37,6 +42,7 @@ export type FirstAct =
   | { do: 'old-key-other' }
   | { do: 'who'; name: string; address: string }
   | { do: 'change-place'; at: number }
+  | { do: 'places-chosen' }
   | { do: 'save-files' }
   | { do: 'card-placed'; card: string }
   | { do: 'save-calendar' };

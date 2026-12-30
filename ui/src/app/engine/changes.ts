@@ -107,7 +107,9 @@ export type ChangesLeft =
   /** The day to end an old key is here. `past`: it was an earlier day. */
   | { kind: 'old-key-due'; key: string; way: Way; names: string[]; brought: boolean; day: string; past: boolean; owner?: string }
   | { kind: 'no-day-card'; key: string }
-  | { kind: 'card-behind'; card: string; name: string; lacks: string; owner?: string };
+  | { kind: 'card-behind'; card: string; name: string; lacks: string; owner?: string }
+  /** The certificate of a service ends in the next weeks. */
+  | { kind: 'service-soon'; key: string; name: string; until: string; owner?: string };
 
 /** The yes that ends a key: the PINs of the cards that sign, and a typed name. Nothing is signed before both are right. */
 export type ChangesAsk = { kind: 'end'; pins: PinWanted[]; name: string };

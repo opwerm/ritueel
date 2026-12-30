@@ -3,6 +3,7 @@
 import type { CloudAccount, KeyUse } from '../../engine/places';
 import type { Place, Thing, Way } from '../../engine/types';
 import type { ListStep } from '../../lists/catalogue';
+import { bindLines, signLines, touchesOf } from '../lines';
 import { colourOf, type MadeStep, type SignKey } from '../world';
 
 /** A main key in the cloud or in a locked file. */
@@ -63,7 +64,6 @@ export function signStep(kind: string, { key, own, way, main, part }: Signing, n
   const thing = thingAt(name, place, 'sign');
   const soft = typeof main === 'string' ? undefined : main;
   const root = typeof main === 'string' ? main : '';
-  const rootTouches = soft ? [] : [root, root];
   switch (kind) {
     case 'check-cloud-account':
       return [{ step: { kind: 'sign-account', part, title: `Check the account of ${name}`, needs: 'to be signed in to the account', key: name, own } }];
@@ -73,7 +73,8 @@ export function signStep(kind: string, { key, own, way, main, part }: Signing, n
         return [{ step: { kind: 'make-key', part, title: `Make ${name}`, needs, which: 'sign', thing, signer: place === 'cloud' ? SIGNER[way] : undefined } }];
       }
       // On a card this is one step: the card makes its key, and the main key signs for it.
-      const touches = [name, name, ...rootTouches];
+      const lines = signLines(name, soft ?? { name: root, place: 'cards' });
+      const touches = touchesOf(lines);
       const cards = soft ? [name] : [name, root];
       return [
         { step: { kind: 'new-card', part, title: `Make ${name} ready`, needs: 'a new card and 1 touch', card: name, role: 'sign', colour: colourOf(name), nth: nth() } },
@@ -90,7 +91,7 @@ export function signStep(kind: string, { key, own, way, main, part }: Signing, n
             touches: touches.length,
             beside: soft && { thing: thingAt(soft.name, soft.place, 'root'), signs: true },
           },
-          touches,
+          lines,
         },
       ];
     }
@@ -98,12 +99,9 @@ export function signStep(kind: string, { key, own, way, main, part }: Signing, n
       if (place === 'cards') return [];
       const title = `The main key signs for ${name}`;
       if (soft) return [{ step: { kind: 'make-key', part, title, needs: 'nothing. ritueel does it', which: 'bind', thing: thingAt(soft.name, soft.place, 'root'), binds: name } }];
-      return [
-        {
-          step: { kind: 'touch', part, title, needs: `${root} and its PIN, ${rootTouches.length} touches`, run: 'bind-key', card: name, cards: [root], only: false, touches: rootTouches.length, beside: { thing, signs: false } },
-          touches: rootTouches,
-        },
-      ];
+      const lines = bindLines(root, [name], 2);
+      const { length } = touchesOf(lines);
+      return [{ step: { kind: 'touch', part, title, needs: `${root} and its PIN, ${length} touches`, run: 'bind-key', card: name, cards: [root], only: false, touches: length, beside: { thing, signs: false } }, lines }];
     }
     case 'use-signing-key':
       return [{ step: { kind: 'use-key', part: part + 1, title: `Use ${name} in your ${way === 'gpg' ? 'workflow' : 'release'}`, needs: 'nothing', key: thing, own } }];

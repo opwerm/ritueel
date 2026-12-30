@@ -8,15 +8,16 @@ const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 export const pinName = (pin: PinWanted) => `the ${pin.which === 'gpg' ? 'GPG PIN' : 'PIN'} of ${pin.card}`;
 export const pinLabel = (pin: PinWanted) => capital(pinName(pin));
 
-/** "6 to 8 characters". */
-export const pinSize = (pin: PinWanted) => `${pin.shortest} to ${pin.longest} characters`;
+/** What the card takes. A root card has a longest PIN that a person can reach. A GPG PIN is only seldom too long. */
+const pinSize = ({ which, shortest, longest }: PinWanted) =>
+  which === 'gpg' ? `At least ${shortest} characters: gpg accepts no shorter one. Letters too.` : `${shortest} to ${longest} characters: the card accepts no other length.`;
 
 export const NOT_WEBSITES = 'This is not the PIN you use for websites.';
 
 const tries = (n: number) => (n === 1 ? '1 try' : `${n} tries`);
 
 export function newPinHint(pin: PinWanted): string {
-  return `${pinSize(pin)}${pin.which === 'gpg' ? ', letters allowed' : ''}. ${NOT_WEBSITES} Write it on paper, not on the card. After ${pin.triesLeft} wrong tries the card locks.`;
+  return `${pinSize(pin)} ${NOT_WEBSITES} Write it on paper, not on the card. After ${pin.triesLeft} wrong tries the card locks.`;
 }
 
 export const pinHint = (pin: PinWanted) => `${tries(pin.triesLeft)} left`;
@@ -27,9 +28,11 @@ export function pinProblemText(pin: PinWanted, { why, left = 0 }: Problem, isNew
     case 'empty':
       return `Type ${pinName(pin)}.`;
     case 'short':
-      return `This is too short: ${pinName(pin)} has ${pinSize(pin)}.${spent}`;
+      return pin.which === 'gpg'
+        ? `Too short: gpg itself accepts no PIN under ${pin.shortest} characters. Four is enough only for the PIN that you use for websites.${spent}`
+        : `Too short. ${pinSize(pin)}${spent}`;
     case 'long':
-      return `This is too long: ${pinName(pin)} has ${pinSize(pin)}.${spent}`;
+      return pin.which === 'gpg' ? `Too long: the card accepts no GPG PIN over ${pin.longest} characters.${spent}` : `Too long. ${pinSize(pin)}${spent}`;
     case 'signs':
       return `Use only letters without accents, digits and the signs of a plain keyboard.${spent}`;
     case 'locked':

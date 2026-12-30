@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { Preview, Problem, View, Want } from './engine/types';
+import type { PinWanted, Preview, Problem, View, Want } from './engine/types';
 import { pinField } from './engine/pin';
-import { problemText } from './question/words';
+import { newPinHint, pinLabel, problemText } from './question/words';
 import { NotYet } from './screens/NotYet';
 import { drawn, safePages, wordsOf } from './testkit';
 import { createTryEngine, JUMPS } from './try/engine';
@@ -20,7 +20,7 @@ beforeAll(async () => {
   for (const want of [WANT, { ...WANT, old: false, days: 2 }]) {
     const me = person();
     void me.engine.act({ do: 'start', want });
-    // Too many cards, a late touch, the wrong card, an unplugged card, a stop.
+    // Too many cards, a late touch, the wrong card, an unplugged card, a stop in the middle.
     for (let i = 0; i < 40 && me.engine.view().goal; i++) {
       const { kind } = me.goal().steps[me.goal().at] ?? {};
       if (kind === 'old-key') {
@@ -82,7 +82,7 @@ describe('the walk', () => {
   it('meets every kind of step that has a page, and every phase', () => {
     const goals = views.flatMap((v) => (v.goal?.open ? [v.goal] : []));
     const kinds = new Set(goals.map((g) => g.steps[g.at]?.kind));
-    for (const kind of ['old-key', 'who', 'passphrase', 'new-card', 'yes', 'touch', 'files', 'publish', 'root-away'] as const) expect(kinds, kind).toContain(kind);
+    for (const kind of ['old-key', 'who', 'passphrase', 'new-card', 'end-places', 'yes', 'touch', 'files', 'publish', 'root-away'] as const) expect(kinds, kind).toContain(kind);
     const phases = new Set(goals.map((g) => g.now.phase));
     for (const phase of ['form', 'plug', 'pin', 'touch', 'cards', 'ready', 'run', 'missed', 'done'] as const) expect(phases, phase).toContain(phase);
     expect(views.length).toBeGreaterThan(150);
@@ -96,12 +96,27 @@ describe('the words around the pages', () => {
     expect(wordsOf(drawn(views[0] as View, <NotYet />))).toContain('This page is not part of the app yet.');
   });
 
-  it('a question about a PIN names the PIN and the card, and gives the size that the engine said', () => {
+  it('a question about a PIN names the PIN and the card, and gives the size that the engine said and who wants it', () => {
     const pin = { card: 'day-a', which: 'gpg', shortest: 11, longest: 99, triesLeft: 3 } as const;
-    const short: Problem = { field: pinField('day-a'), why: 'short' };
-    expect(problemText({ kind: 'new-pin', pin }, short)).toContain('the GPG PIN of day-a has 11 to 99 characters');
-    expect(problemText({ kind: 'begin', pins: [pin], oldKey: false }, short)).toContain('No try is spent.');
     const root = { ...pin, card: 'root-a', which: 'root-card' } as const;
-    expect(problemText({ kind: 'begin', pins: [root], oldKey: false }, { field: pinField('root-a'), why: 'long' })).toContain('the PIN of root-a');
+    const is = (why: Problem['why'], of: PinWanted, kind: 'new-pin' | 'begin') =>
+      problemText(kind === 'new-pin' ? { kind, pin: of } : { kind, pins: [of], oldKey: false }, { field: pinField(of.card), why });
+    expect(pinLabel(pin)).toBe('The GPG PIN of day-a');
+    expect(pinLabel(root)).toBe('The PIN of root-a');
+    expect(newPinHint(pin)).toContain('At least 11 characters: gpg accepts no shorter one. Letters too. This is not the PIN you use for websites.');
+    expect(newPinHint(root)).toContain('11 to 99 characters: the card accepts no other length.');
+    expect(is('empty', pin, 'begin')).toBe('Type the GPG PIN of day-a.');
+    expect(is('short', pin, 'begin')).toBe('Too short: gpg itself accepts no PIN under 11 characters. Four is enough only for the PIN that you use for websites. No try is spent.');
+    expect(is('long', pin, 'begin')).toBe('Too long: the card accepts no GPG PIN over 99 characters. No try is spent.');
+    expect(is('short', root, 'begin')).toBe('Too short. 11 to 99 characters: the card accepts no other length. No try is spent.');
+    // A new PIN has no tries yet.
+    for (const of of [pin, root]) for (const why of ['short', 'long'] as const) expect(is(why, of, 'new-pin')).not.toContain('No try');
+  });
+
+  it('keeps password managers away from every field for a PIN or a passphrase', () => {
+    const pages = views.map((view) => drawn(view)).filter((html) => html.includes('type="password"'));
+    const fields = pages.flatMap((html) => html.match(/<input[^>]*type="password"[^>]*>/g) ?? []);
+    expect(fields.length).toBeGreaterThan(20);
+    for (const field of fields) for (const word of ['autoComplete="off"', 'data-1p-ignore=', 'data-lpignore="true"', 'data-bwignore=']) expect(field.toLowerCase()).toContain(word.toLowerCase());
   });
 });

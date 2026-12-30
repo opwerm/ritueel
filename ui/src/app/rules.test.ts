@@ -119,7 +119,7 @@ describe('the styles', () => {
 
 describe('the areas', () => {
   it('the shared steps have their pages, and the first steps with touches have their words', () => {
-    const kinds: StepKind[] = ['old-key', 'who', 'passphrase', 'new-card', 'yes', 'touch', 'files'];
+    const kinds: StepKind[] = ['old-key', 'who', 'passphrase', 'new-card', 'end-places', 'yes', 'touch', 'files'];
     for (const kind of kinds) expect(stepPage(kind), kind).toBeDefined();
     const runs: Run[] = ['main-keys', 'day-keys'];
     for (const run of runs) expect(runWords(run), run).toBeDefined();

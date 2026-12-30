@@ -17,7 +17,7 @@ const RAW = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u
 const MARKUP = '<img src=x onerror=alert(1)><script>alert(1)</script>';
 
 /** Fields that choose what is drawn. They are words of the interface and not text. */
-const CHOOSES = new Set(['id', 'kind', 'phase', 'way', 'place', 'role', 'colour', 'which', 'why', 'run', 'do', 'from', 'fresh', 'page', 'slug', 'then']);
+const CHOOSES = new Set(['id', 'kind', 'phase', 'way', 'place', 'role', 'colour', 'which', 'why', 'run', 'do', 'from', 'fresh', 'page', 'slug', 'then', 'code']);
 
 function mark<X>(value: X, change: (s: string) => string): X {
   if (Array.isArray(value)) return value.map((one) => (typeof one === 'string' ? change(one) : mark(one, change))) as X;

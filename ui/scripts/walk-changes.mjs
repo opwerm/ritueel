@@ -97,6 +97,11 @@ async function beginTouches(...cards) {
   await sleep(80);
   await press('Do the touches of this step');
 }
+const chooseTwoPlaces = async (name) => {
+  await see('Choose two places for files.');
+  if (name) await shot(name);
+  await press('Use these two places');
+};
 const yes = async (name = 'Person Example') => {
   await see('Say yes to this plan.');
   await type('#yes-name', name);
@@ -226,12 +231,13 @@ async function shared() {
   await sayEnd('End the root key of Example Lab on root-a?', 'Example Lab Root', 'root-b', 'End this key');
   await see('Plug in a new card.');
   await makeCard('root-e');
+  await chooseTwoPlaces('34b-shared-places');
   await see('Make the keys of root-e.');
   await shot('35-shared-new-card');
   await beginTouches('root-e');
   await see('root-e has its keys.');
   await see('Save the new files that can end a key.');
-  await press('Save in both places');
+  await press('Save the second copy');
   await makeCard('day-c', ' second');
   await see('Make the keys of day-c.');
   await shot('36-shared-day');
@@ -279,6 +285,7 @@ async function newKey() {
   await start('Plug in a new card.');
   await makeCard('root-c');
   await makeCard('root-d', ' second');
+  await chooseTwoPlaces();
   await yes();
   await see('Make the two new main keys.');
   await shot('52-new-main-keys');
@@ -286,7 +293,7 @@ async function newKey() {
   await see('The two new main keys are made.');
   await see('Save the new files that can end a key.');
   await shot('53-new-files');
-  await press('Save in both places');
+  await press('Save the second copy');
   await see('Plug in root-a.');
   await plug('root-a');
   await see('The old main key signs for the new one.');

@@ -23,6 +23,12 @@ interface Props {
   answer: AnswerTo;
 }
 
+/**
+ * A password manager must not offer to save a PIN or a passphrase of ritueel, or to fill one in. Three of them have a word of
+ * their own for that. The fourth word, autocomplete="off", stands on every field (ui/bits.tsx).
+ */
+const KEEP_OUT = { 'data-1p-ignore': '', 'data-lpignore': 'true', 'data-bwignore': '' };
+
 /** An answer that is wrong as a whole is typed again. One that has a wrong form can be corrected. */
 const TYPE_AGAIN: ReadonlySet<Problem['why']> = new Set<Problem['why']>(['wrong', 'locked', 'not-same']);
 
@@ -52,7 +58,7 @@ export function QuestionForm({ ask, go, children, answer }: Props) {
     const problem = problems.find((p) => p.field === field);
     return problem && (part ? part.problem(ask, problem) : problemText(ask, problem));
   };
-  const secret = (id: string, label: ReactNode, more: Partial<FieldProps> = {}) => <Field id={id} label={label} type={show ? 'text' : 'password'} error={errorOf(id)} {...more} />;
+  const secret = (id: string, label: ReactNode, more: Partial<FieldProps> = {}) => <Field id={id} label={label} type={show ? 'text' : 'password'} error={errorOf(id)} {...KEEP_OUT} {...more} />;
   const showBox = (
     <Check checked={show} onChange={setShow}>
       Show what I type
@@ -83,7 +89,7 @@ export function QuestionForm({ ask, go, children, answer }: Props) {
             </FieldLabel>
             <div className={IN_ONE_LINE}>
               <div className="max-w-[440px] flex-[1_1_var(--sit,240px)]">
-                <Input id="passphrase" type={show ? 'text' : 'password'} error={errorOf('passphrase')} />
+                <Input id="passphrase" type={show ? 'text' : 'password'} error={errorOf('passphrase')} {...KEEP_OUT} />
               </div>
               {button}
               {children}

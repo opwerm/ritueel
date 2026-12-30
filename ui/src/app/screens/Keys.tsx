@@ -1,14 +1,15 @@
 // The first tab, "Keys": the first day, a goal that was stopped, or the keys that the person has.
 import type { ReactNode } from 'react';
 import { Art } from '../draw/Art';
-import { Mark } from '../draw/marks';
-import { leftLine } from '../areas';
+import { doneOf, leftLine } from '../areas';
 import { useEngine, useOutfit, useView } from '../engine/context';
 import type { Goal, KeyGroup, KeyTile, Left, Owner, View } from '../engine/types';
 import { to } from '../lib/route';
-import { WAYS, WAY_WORDS } from '../lib/words';
+import { list, WAYS, WAY_WORDS } from '../lib/words';
+import { Kept } from '../lines/Kept';
+import { madeIn, placeOf } from '../lines/words';
 import { Button, GoTo, H1, Lead, Quiet, TextLink } from '../ui/bits';
-import { Doing, Doings, H2, Kicker, NumberRow, Shelf, Tile, TileLine } from '../ui/layout';
+import { Doing, Doings, H2, Kicker, Shelf, Tile, TileLine } from '../ui/layout';
 import { Mono, T } from '../ui/T';
 
 export function Keys() {
@@ -60,61 +61,34 @@ const Next = ({ title, text, children }: { title: string; text: string; children
 
 const lower = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
-/** The steps of the part where the person is. */
-const StepsOfPart = ({ goal, part }: { goal: Goal; part: number }) => (
-  <ul className="mt-2">
-    {goal.steps.map((s, i) => {
-      if (s.part !== part) return null;
-      const done = i < goal.at;
-      const next = i === goal.at;
-      return (
-        <li key={i} className={`flex items-baseline gap-[9px] py-0.5 ${next ? 'font-semibold text-ink' : 'text-dim'} ${done ? '*:first:text-ok' : ''}`}>
-          <Mark big name={done ? 'tick' : next ? 'open' : 'ring'} />
-          <span>
-            <T>{s.title}</T>
-            {done && <span className="sr-only"> (done)</span>}
-            {next && <span className="sr-only"> (next)</span>}
-          </span>
-        </li>
-      );
-    })}
-  </ul>
-);
-
+/** At the left where the goal stopped and the one button that goes on, at the right what is kept and what is still to do. */
 function Stopped({ goal }: { goal: Goal }) {
   const engine = useEngine();
   const { Question } = useOutfit();
   const step = goal.steps[goal.at];
   if (!step) return null;
+  const at = placeOf(step);
+  const go = at ? `Continue with ${at}` : 'Continue';
+  const done = madeIn(goal.steps.slice(0, goal.at));
   return (
-    <section>
-      <Kicker>{`${goal.title}. You stopped on ${goal.stopped ?? 'an earlier day'}.`}</Kicker>
-      <H1>{`You are in part ${step.part + 1} of ${goal.parts.length}: ${goal.parts[step.part]}.`}</H1>
-      <Next title={`Next: ${lower(step.title)}.`} text={`You need ${step.needs}.`}>
-        {goal.now.ask ? (
-          <Question ask={goal.now.ask} go="Continue" />
-        ) : (
-          <Button tone="main" onClick={() => void engine.act({ do: 'continue' })}>
-            Continue
-          </Button>
-        )}
-      </Next>
-      <ol className="my-5 max-w-[640px]">
-        {goal.parts.map((name, i) => {
-          const done = i < step.part;
-          const here = i === step.part;
-          return (
-            <NumberRow key={i} num={done ? <Mark big name="tick" /> : i + 1} numClass={done ? 'text-ok' : here ? 'text-ink' : undefined}>
-              <H2 className={done ? 'font-medium text-dim' : ''}>
-                <T>{name}</T>
-                {done && <span className="sr-only"> (done)</span>}
-              </H2>
-              {here && <StepsOfPart goal={goal} part={i} />}
-            </NumberRow>
-          );
-        })}
-      </ol>
-      <Quiet>Everything that you finished is kept.</Quiet>
+    <section className="lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:items-start lg:gap-x-13">
+      <div>
+        <Kicker>{`${goal.title}. You stopped on ${goal.stopped ?? 'an earlier day'}.`}</Kicker>
+        <H1>{at ? `Your plan stopped at ${at}.` : `You are in part ${step.part + 1} of ${goal.parts.length}: ${goal.parts[step.part]}.`}</H1>
+        {done.length > 0 && <Lead>{`${list(done)} ${done.length > 1 ? 'are' : 'is'} done.`}</Lead>}
+        <Next title={`Next: ${lower(step.title)}.`} text={`You need ${step.needs}.`}>
+          {goal.now.ask ? (
+            <Question ask={goal.now.ask} go={go} />
+          ) : (
+            <Button tone="main" onClick={() => void engine.act({ do: 'continue' })}>
+              {go}
+            </Button>
+          )}
+        </Next>
+      </div>
+      <div className="lg:mt-6">
+        <Kept goal={goal} doneOf={doneOf} rest={goal.parts.slice(step.part + 1)} />
+      </div>
     </section>
   );
 }

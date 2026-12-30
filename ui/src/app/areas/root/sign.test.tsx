@@ -99,12 +99,22 @@ describe('the words of an intermediate', () => {
     expect(text(me)).toContain('ritueel cannot check where this key lives.');
   });
 
-  it('says of the two plain programs that they are not tried, wherever it shows their steps', async () => {
-    for (const program of ['openbao', 'cert-manager'] as const) {
+  it('says of all three programs that they are not tried, wherever it shows their steps', async () => {
+    for (const program of ['sluis', 'openbao', 'cert-manager'] as const) {
       for (const kind of ['sign-program', 'sign-get', 'sign-install']) expect(text(await at('root-cards', program, kind)), `${program} ${kind}`).toContain('Not tried yet');
       expect(text(await at('root-cards', program, 'sign-get'))).toContain('ritueel was not tested with');
     }
-    expect(text(await at('root-cards', 'sluis', 'sign-get'))).not.toContain('Not tried yet');
+    // The recommendation stays beside the mark.
+    expect(text(await at('root-cards', 'sluis', 'sign-program'))).toMatch(/sluisNot tried yet[^.]*\. Recommended\./);
+  });
+
+  it('says on the first page that a certificate ends soon, and leads to its renewal', () => {
+    const me = person();
+    me.controls.jump('sign-services');
+    const html = drawn(me.engine.view());
+    expect(wordsOf(html)).toContain('One thing is left.');
+    expect(wordsOf(html)).toContain('The certificate of example-mail ends soon, on 23 Jan 2027.');
+    expect(html).toContain('href="#/sign/me/root/example-mail"');
   });
 
   it('has no button that copies a command', async () => {

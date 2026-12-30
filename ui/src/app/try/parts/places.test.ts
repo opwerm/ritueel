@@ -37,6 +37,7 @@ describe('the own GPG key', () => {
       'Open your old key',
       'Choose one passphrase',
       'Check your cloud account',
+      'Choose two places for files',
       'Say yes to this plan',
       'Make the main key',
       'Save the files that can end a key',

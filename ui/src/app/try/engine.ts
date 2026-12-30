@@ -3,6 +3,7 @@
 // in a View.
 import { pinField, pinProblem } from '../engine/pin';
 import type { Act, Ask, Engine, Now, PinWanted, Problem, View } from '../engine/types';
+import { linesOf, touchesOf } from './lines';
 import type { Machine } from './part';
 import { freshAreas, PARTS } from './parts';
 import { colourOf, newCard, pinOf, TODAY,type MadeCard, type MadeStep, type World } from './world';
@@ -65,6 +66,7 @@ export function createTryEngine(): TryEngine {
 
   function look(): View {
     const { goal } = world;
+    const made = goal?.steps[goal.at];
     // The part "changes" fills in the owners with their keys, and what each card holds.
     const view: View = {
       owners: [],
@@ -91,7 +93,7 @@ export function createTryEngine(): TryEngine {
         at: goal.at,
         open: goal.open,
         stopped: goal.stopped,
-        now: goal.now,
+        now: made ? { ...goal.now, lines: linesOf(made, goal.now) } : goal.now,
       },
     };
     return parts.reduce((seen, p) => p.look?.(world, seen) ?? seen, view);
@@ -181,7 +183,7 @@ export function createTryEngine(): TryEngine {
       const [card] = missing;
       if (card === undefined) return changed();
       stopWait();
-      return show({ phase: 'missed', stop: { why: 'unplugged', card } });
+      return show({ phase: 'missed', touched: now.touched, stop: { why: 'unplugged', card } });
     }
     const others = world.cards.filter((c) => c.plugged && !needed.includes(c.name)).map((c) => c.name);
     const extra = only ? others : [];
@@ -200,12 +202,13 @@ export function createTryEngine(): TryEngine {
 
   function late(): void {
     stopWait();
-    show({ phase: 'missed', stop: { why: 'late' }, fresh: world.goal?.now.fresh });
+    const { fresh, touched } = world.goal?.now ?? {};
+    show({ phase: 'missed', stop: { why: 'late' }, fresh, touched });
   }
 
   function run(at: number): void {
     const made = current();
-    const name = made?.touches?.[at];
+    const name = touchesOf(made?.lines ?? [])[at];
     const card = name === undefined ? undefined : byName(name);
     if (!card || name === undefined) return finishStep(1800);
     waitFor(card, name, { phase: 'run', touched: at });
@@ -216,8 +219,8 @@ export function createTryEngine(): TryEngine {
     const now = world.goal?.now;
     if (!made || !now?.waits) return;
     const card = world.cards.find((c) => c.id === id);
-    if (!card?.plugged) return;
-    if (id !== now.waits.id) return show({ ...now, touchedOther: card.name });
+    // ritueel cannot see a touch on a card that does not blink, so nothing happens.
+    if (!card?.plugged || id !== now.waits.id) return;
     if (made.step.kind === 'new-card') {
       Object.assign(card, { name: made.step.card, role: made.step.role, tries: 3 });
       return finishStep(1500, { fresh: card.id });
@@ -275,7 +278,8 @@ export function createTryEngine(): TryEngine {
   function stop(): void {
     const { goal } = world;
     if (!goal?.open) return;
-    const { phase } = goal.now;
+    const { phase, touched, stop: was } = goal.now;
+    const middle = current()?.step.kind === 'touch' && (phase === 'run' || phase === 'missed');
     stopWait();
     stopBeat();
     if (phase === 'done') goal.at += 1;
@@ -288,8 +292,11 @@ export function createTryEngine(): TryEngine {
     closeAll();
     goal.open = false;
     goal.stopped = TODAY;
-    show({ phase: 'form', ask: world.locked ? { kind: 'open', then: { do: 'continue' } } : undefined });
+    show(resting(middle ? { touched, stop: was ?? { why: 'stopped' } } : {}));
   }
+
+  /** The state of a goal that is not open. `middle`: it stopped in the middle of the touches, which start again. */
+  const resting = (middle: Pick<Now, 'touched' | 'stop'>): Now => ({ ...middle, phase: 'form', ask: world.locked ? { kind: 'open', then: { do: 'continue' } } : undefined });
 
   function act(what: Act): void {
     const { goal } = world;
@@ -478,7 +485,7 @@ export function createTryEngine(): TryEngine {
       parts.flatMap((p) => p.jumps ?? []).find((j) => j.id === id)?.set(machine);
       if (!world.goal?.open) {
         closeAll();
-        if (world.goal) world.goal.now = { phase: 'form', ask: { kind: 'open', then: { do: 'continue' } } };
+        if (world.goal) world.goal.now = resting({ touched: world.goal.now.touched, stop: world.goal.now.stop });
       }
       changed();
     },
