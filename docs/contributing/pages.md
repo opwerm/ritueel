@@ -200,6 +200,9 @@ What the new guides take over. The old files stay until the new ones are online.
 | `make-a-certificate-root` | `company-root-on-two-cards`, `root-adoption`, `prepare-the-cloud-root` |
 | `renew` | `re-sign-yearly` |
 | `prepare-your-cards` (shared) | `prepare-a-root-card` |
+| `sign-an-intermediate` | `leaf-keys`, `root-adoption` |
+| `replace-a-key` | `rotate-a-key` |
+| `end-a-key` | `revoke-a-key` |
 
 ## Teaching pages
 

@@ -11,7 +11,8 @@ sidebar:
 
 - The bundle in its repository, with two remotes. Its history is the write-once part.
 - The revocation signatures in their two places.
-- The PINs you type in the password manager, and the passphrase of each card's sealed file.
+- The PINs you type in the password manager.
+- The passphrases of the sealed files, written down apart from the key folder. On the command line each sealed file has its own. In the app, one passphrase serves all sealed files of one owner ([record 0026](../decisions/0026-one-passphrase-for-the-sealed-files-of-an-owner.md)) <b data-until="app">Not built</b>. A key in a locked file has a passphrase of its own.
 - The recovery key, apart from the cards and apart from its passphrase ([record 0002](../decisions/0002-where-a-key-lives.md)). The sealed secrets of the cards are in the bundle; the PUK and the management key are not kept by hand ([record 0003](../decisions/0003-root-cards.md)).
 - A clean machine, or a freshly made user account.
 
@@ -21,7 +22,7 @@ sidebar:
 2. **Note the end of the history** that ritueel printed, apart from the repository.
 3. **Check the revocation signatures:** both places hold them, and each digest equals the one in the bundle.
 4. **Check the second card** is where you think it is.
-5. **Check the PINs** are in the password manager, one entry per card, and that the recovery key and its passphrase are in two different places.
+5. **Check the PINs** are in the password manager, one entry per card. Check that you have each passphrase of a sealed file, and that the recovery key and its passphrase are in two different places.
 
 ## Restore, as a drill
 
