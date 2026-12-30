@@ -13,6 +13,7 @@ This file is written by hand, for the person who uses a release. It is not a lis
 
 ## Unreleased
 
+- A wrong PIN of a root card no longer needs a tool of another maker while two tries are left. `ritueel cards check-pin CARD` asks for the PIN at a terminal and has the card check it once; a right one gives the card all its tries again. The app asks for it by itself before a ceremony. With one try or none, ritueel sends no PIN.
 - **Breaking:** `ritueel` without a command now ends with exit code 0. Before, it was a usage error with exit code 2. If a script counts on that code, give it a command first.
 - `ritueel` without a command shows what is left to do for your keys, what ends first and the command that goes on. `ritueel keys`, `ritueel cards` and `ritueel files` show your keys by owner, your cards and your folders. All four open no key, need no card and change nothing. They read [a list of owners](docs/reference/owners.md) in your home folder. No command writes that list yet, so today they show the folder of `--dir`, the bundle in which you are, or what is in `~/.local/share/ritueel`.
 - New command `ritueel sign release`. It signs one file with a signing key in AWS KMS and writes a detached OpenPGP signature, in a workflow with no person there. It reads your public key file first and refuses a key that may not sign. It was tested only against a made-up service, and never run against AWS.

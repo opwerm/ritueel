@@ -31,6 +31,7 @@ var cardsSpec = spec{
 	usage:   "show your cards and which keys each one holds, as the folders of your keys say it; no card is needed",
 	run:     runCards,
 	secrets: opensNothing,
+	subs:    []spec{checkPINSpec},
 }
 
 var filesSpec = spec{

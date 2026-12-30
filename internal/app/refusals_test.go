@@ -234,11 +234,12 @@ func TestARefusalCostsNothingAndTheGoalGoesOn(t *testing.T) {
 		case first("missed", now.Phase == PhaseMissed):
 			holdView(t, "run-missed", v)
 		}
-		// A wrong PIN of a root card leaves two tries, and with two the engine sends none. Another tool gives them back.
-		return r.person.read("fewer than three tries")
+		// A wrong PIN of a root card leaves two tries, and with two no ceremony sends one. The page asks for it once more.
+		return r.person.count("Check the PIN of root-b") > 0
 	})
+	r.stop() // the goal goes on from here, and holds the window while it does
 	// the card of somebody else stays plugged in, so the step of root-b says it once more
-	want := []string{"has a PIN already", "every new card has", "has a PIN already", "Another ritueel works", "refused the PIN", "fewer than three tries"}
+	want := []string{"has a PIN already", "every new card has", "has a PIN already", "Another ritueel works", "refused the PIN"}
 	if len(r.person.said) != len(want) {
 		t.Fatalf("the person read %q", r.person.said)
 	}

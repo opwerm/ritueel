@@ -265,6 +265,9 @@ func (l *Leader) try(ctx context.Context, want Ceremony) (done bool, stop *StopV
 		stop, err := l.refused(ctx, err)
 		return false, stop, err
 	}
+	if goOn, stop, err := l.checkRootPINs(ctx, a); !goOn {
+		return false, stop, err
+	}
 	show := func() {
 		now := Now{Phase: want.Phase, Lines: p.track.shown(), Touched: p.track.touched}
 		if name := p.track.waits; name != "" {
@@ -430,7 +433,7 @@ func sentence(err error) string {
 		return "The first place for your files is not there, or it does not have the files that ritueel put there. Put the stick in, and then try again."
 	}
 	if errors.Is(err, errTries) {
-		return "One of the cards has no try left for its PIN, so ritueel does not use it."
+		return "One of the cards has no try left for its PIN, so ritueel does not use it. Its keys are still on it. Do not reset the card: a reset erases its keys."
 	}
 	var reasons []string
 	var refused *ceremony.RefusedError

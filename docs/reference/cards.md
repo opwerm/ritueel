@@ -433,6 +433,19 @@ The only way back is to reset the card's OpenPGP application. It destroys every 
 
 A card that holds real root keys is never reset (record 0003, rule 17).
 
+## A mistyped PIN of a root card
+
+*Built, and tried with made-up cards only.* A ceremony sends the PIN of a root card only to a card with three tries left ([record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md), rule 19). One wrong PIN leaves two. To get back, you type the PIN once more: `ritueel cards check-pin CARD` at a terminal. The app asks for it by itself before a ceremony with such a card.
+
+- The card is opened by its serial number. It is asked how many tries it has left before the PIN is asked for.
+- The PIN is sent only with two tries or more, once. It is never sent to a card with one try or none, or to a card that does not say how many it has.
+- A right PIN gives the card all its tries again. A wrong one leaves one try less, and ritueel does not send it again.
+- It is no ceremony. It writes nothing into the bundle, and you type the PIN yourself each time ([record 0002](../decisions/0002-where-a-key-lives.md), rule 3).
+
+With one try left, ritueel sends no PIN to the card any more. If you are sure of the PIN, use it once with the tool of the maker of the card, which gives the tries back. With no try left the PIN is blocked and the keys stay on the card. The PUK in the [sealed file of the card](#the-sealed-file-of-a-root-card) can unblock it. ritueel does not do that yet.
+
+The exit codes are those of the other card commands: 0 the card took the PIN; 2 no such root card, or no terminal; 3 the card was not found; 4 a wrong PIN, too few tries or a factory PIN; 1 another fault.
+
 ## The sealed file of a root card
 
 Decided in [record 0003](../decisions/0003-root-cards.md), rules 15 and 23, and built. The file holds the PUK and the management key, in the form [above](#the-sealed-file) with `version` 2.

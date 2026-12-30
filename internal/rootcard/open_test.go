@@ -84,7 +84,7 @@ func TestOpenRefusesAnotherCardAndBadOptions(t *testing.T) {
 		"row 1":     func(o *Options) { o.Row = 1 },
 		"row 7":     func(o *Options) { o.Row = 7 },
 		"no job":    func(o *Options) { o.Job = 0 },
-		"a new job": func(o *Options) { o.Job = JobSetPIN + 1 },
+		"a new job": func(o *Options) { o.Job = JobCheckPIN + 1 },
 	} {
 		o := b.options(JobAdopt)
 		o.start = func(yubikey.Options) (*yubikey.Service, error) {

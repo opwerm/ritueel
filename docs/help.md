@@ -45,7 +45,7 @@ The app is not built yet, and the commands of ritueel 0.2.0 show no help code. S
 **A PIN or a PUK of this card has too few tries left, so ritueel did not send it.**
 
 - **What is unchanged:** This stop used no try. The keys on the card are still there.
-- **What to do:** Use the PIN or the PUK once, correctly, with the tool of the card maker: that gives the tries back. If you are not sure of it, do not try. Do not reset the card: a reset erases its keys.
+- **What to do:** Use the PIN or the PUK once, correctly, with the tool of the card maker: that gives the tries back. For the PIN of a root card with two tries left, ritueel cards check-pin does the same. If you are not sure of it, do not try. Do not reset the card: a reset erases its keys.
 - **Reason names:** `pin-tries-low`
 
 ## pin-factory

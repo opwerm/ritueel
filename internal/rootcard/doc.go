@@ -18,6 +18,12 @@
 //
 // The later ceremonies test against a simulated card with package rootcardtest.
 //
+// # A mistyped PIN
+//
+// Every job above that sends a PIN needs three tries. [Card.CheckPIN] of [JobCheckPIN] is the way back: the PIN that
+// the person typed goes to a card with two tries or more, once, and a right one gives all tries again. It is not a
+// retry by the program (record 0002, rule 3).
+//
 // # Outcomes
 //
 // Every call that can change the card returns an [Outcome]: changed, unchanged or unknown. Its error is an

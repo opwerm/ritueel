@@ -343,6 +343,8 @@ Beside the fourteen command words stand three words for a person, and `ritueel` 
 - **`ritueel cards`** shows the cards and which keys each one holds. A card that holds keys of several owners is shown once. What a card holds is what the bundles say: no card is read.
 - **`ritueel files`** shows the folder of each owner, the list and the default place.
 
+One second word of `cards` is not a word that only shows: **`ritueel cards check-pin CARD`** asks for the PIN of the root card at a terminal and has the card check it, once, after a wrong one ([a mistyped PIN](/reference/cards/#a-mistyped-pin-of-a-root-card)).
+
 **Which folder they read.** With `--dir`, that folder. Without it, the bundle in which you are. Outside a bundle, every folder in [the list of your owners](/reference/owners/). When the list is missing or damaged they show what is in the default place, say so, and write no new list.
 
 **The exit code** is 0, also when something is due: the codes 10 to 12 are for `status`, which a script reads. A folder of `--dir` that is not there, cannot be read or is no bundle is a failure (exit code 1), and so is a home folder that is not there. A folder of the list with such a fault is shown with that fault, and the others are shown too. The same holds for the default place, or a folder in it, that cannot be looked at when the list is missing or damaged: it is named as not shown, with its fault. When the program does not know the home folder, it asks for `--dir` (exit code 2).
@@ -352,6 +354,7 @@ Beside the fourteen command words stand three words for a person, and `ritueel` 
 ### Built so far
 
 - `ritueel` alone, `keys`, `cards` and `files`: the words that only show ([above](#the-words-that-only-show)), for a personal bundle and a company's bundle with a root on two root cards (exit codes 0, 1 and 2). For another bundle they say that ritueel does not judge its keys yet.
+- `cards check-pin`: checks the PIN of a root card after a wrong one, so that a right PIN gives the card its tries again (exit codes 0, 1, 2, 3, 4 and 70; [a mistyped PIN](/reference/cards/#a-mistyped-pin-of-a-root-card)). It writes nothing.
 - `version`: prints the version and the commit it was built from (exit code 0).
 - `new recovery-pair` and `check recovery-pair`: make a backup recovery pair in software with no bundle, and check its file ([above](#a-recovery-pair-in-software)) (exit codes 0, 1, 2, 3 and 70).
 - `verify root-list`: the host's side of the signed root list, with the check of a CA bundle (exit codes 0, 1, 2 and 3). It signs and writes nothing.
