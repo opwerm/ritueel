@@ -16,7 +16,41 @@
   max-width: 38rem;
 }
 
-/* REDUCED MOTION. A reader who asks the system for less motion gets none, from Starlight's parts too. */
+/* THE TWO SWITCHES of a guide of a goal (scripts/guide-switches.ts). A part that is not chosen is hidden
+   on a screen only, so that paper has every part. The parts are wrappers, so the line of running text
+   is set for what is inside them too. */
+@media screen {
+  .sl-markdown-content .switch-off {
+    display: none;
+  }
+}
+@media print {
+  .sl-markdown-content [data-switches] {
+    display: none;
+  }
+}
+.sl-markdown-content :is([data-place], [data-way]) > :is(p, ul, ol, blockquote) {
+  max-width: 38rem;
+}
+.sl-markdown-content [data-switches] fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  margin: 0.75rem 0 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--sl-color-gray-4);
+  border-radius: 0.5rem;
+}
+.sl-markdown-content [data-switches] legend {
+  padding: 0 0.25rem;
+  font-weight: 600;
+}
+.sl-markdown-content [data-switches] label {
+  margin: 0;
+  cursor: pointer;
+}
+
+/* REDUCED MOTION.A reader who asks the system for less motion gets none, from Starlight's parts too. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

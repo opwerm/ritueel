@@ -174,9 +174,32 @@ Each kind of reader page has one shape, so a reader knows where to look.
 
 A guide has no `###` heading. A guide never describes a command that does not exist as if it did ([What is built](#what-is-built)).
 
+**A guide of a goal** (make, renew and so on) is built differently; see [Guides of a goal](#guides-of-a-goal).
+
 **The start page and the case pages** keep their own shape ([Start page and case pages](#start-page-and-case-pages)). A case page fits one screen, the start page shows its first question on one screen. Both have their own blocks and have no "Sources" section. The sentence rules apply to them. A page that only links other pages, such as the Learn index, needs no "Sources" section.
 
 **The design in brief** says what the decision records decide. So it keeps the link to each record in the line, as a reference page does. The other rules of a reader page apply to it, and it ends with "Sources".
+
+## Guides of a goal
+
+One goal, one guide ([record 0023](../decisions/0023-the-site-has-one-menu-and-leads-to-the-goals.md), rules 7 to 9). [Make your GPG key](../guides/make-a-gpg-key.md) is the example.
+
+1. The order is: the title (the name of the goal), "In short", "Where is this?", the empty line `<div data-switches></div>`, the steps, "If it stops" (help codes), "Sources" with what was tested, on which card, and the day.
+2. A switch is made by parts: `<div data-place="cards">` (`cards`, `cloud`, `file`, or two with a space) and `<div data-way="app">` or `"cli"`, each with a blank line inside both ends and `</div>`. Without script, on paper and on GitHub every part shows, so each part names itself in a heading or a bold line. A kind of key is never a switch.
+3. The app part says what to prepare, what happens, what comes after and when it stops, with two or three pictures of "Try it". The command line part gives each step, its command and what you see.
+4. `<b data-until="app">Not built</b>` and `<b data-until="goal-commands">Not built</b>` are removed when the app or the goal commands are released; search `docs/` for `data-until`. What stays unbuilt is a plain `**Not built**`.
+5. A text that two guides show is its own file in `docs/guides/`, included between `<!-- include: file.md -->` and `<!-- /include -->` with a link to it inside (`site/lib/include.mjs`).
+
+A picture is not in a guide yet: a comment `<!-- picture: <walk> <name> | <caption> -->` says which one belongs there, because the site cannot show a picture file beside a page.
+
+What the new guides take over. The old files stay until the new ones are online.
+
+| New guide | Takes over |
+|---|---|
+| `make-a-gpg-key` | `main-keys-on-cards`, `personal-openpgp` |
+| `make-a-certificate-root` | `company-root-on-two-cards`, `root-adoption`, `prepare-the-cloud-root` |
+| `renew` | `re-sign-yearly` |
+| `prepare-your-cards` (shared) | `prepare-a-root-card` |
 
 ## Teaching pages
 

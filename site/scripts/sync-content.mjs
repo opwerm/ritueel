@@ -20,6 +20,8 @@
 //     addresses of other hosts are left alone. A link to nothing, a reference-style definition, a
 //     target in angle brackets, a picture of this site and a relative address in HTML cannot be
 //     resolved: each fails the sync as `docs/<file>: <what was found>`;
+//   - a block between `<!-- include: file.md -->` and `<!-- /include -->` becomes the text of that
+//     file (site/lib/include.mjs);
 //   - an .mdx page also has its `import` lines changed. A page of docs/ names a site component by
 //     a path from docs/ (../../site/src/components/Figure.astro) and Starlight's components by a
 //     path into site/node_modules; from the copy those paths lead nowhere, so the first becomes
@@ -45,6 +47,7 @@
 import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { expandIncludes } from '../lib/include.mjs';
 import { rewriteLinks, stepFence } from '../lib/links.mjs';
 import { EDIT_BASE, pagesProblems, publishedDocs } from '../lib/published.mjs';
 import { pages as PAGES } from '../pages.mjs';
@@ -256,7 +259,8 @@ export function preparePages({ root = defaultRoot(), pages = PAGES } = {}) {
       // the H1, is kept, so `bodyAt` holds for the page with its links resolved.
       // `bodyAt` is an offset in the source, so the body starts on the line after the newlines before it.
       const bodyLine = text.slice(0, bodyAt).split('\n').length;
-      const linked = rewriteLinks(text.slice(bodyAt), file, context, { firstLine: bodyLine });
+      const body = expandIncludes(text.slice(bodyAt), file, docs);
+      const linked = rewriteLinks(body, file, context, { firstLine: bodyLine });
       if (linked.problems.length) {
         problems.push(...linked.problems.map((p) => `docs/${file}: ${p}`));
         continue;
