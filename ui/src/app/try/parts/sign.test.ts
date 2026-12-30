@@ -96,7 +96,7 @@ describe('signing an intermediate', () => {
     void me.engine.act({ do: 'choose-use', place: '/media/person/SAFE-1', names: [] });
     expect(signOf(me).answer?.savedIn).toBe('USB stick SAFE-1');
     goSign(me, 'openbao', wait, 'sign-install');
-    expect(signOf(me).steps?.list.map((s) => s.command).filter(Boolean)).toEqual(['bao write pki/intermediate/set-signed certificate=@example-secrets.cert.pem']);
+    expect(signOf(me).steps?.list.map((s) => s.command).filter(Boolean)).toEqual(['bao write pki/intermediate/set-signed certificate=@example-secrets.cert.pem', 'bao write pki/config/issuers default=ISSUER']);
   });
 
   it('keeps the certificate when the person stops right after the signature', async () => {
@@ -154,12 +154,12 @@ describe('the steps in the other program', () => {
     expect(signOf(me).steps?.saved).toBe('install-an-intermediate-openbao.txt');
   });
 
-  it('marks all three programs as not tried, as the lists do, and another program can be chosen', async () => {
+  it('marks the program that nobody tried, as the lists do, and another program can be chosen', async () => {
     await startSign(me, 'root-cards');
     expect(signOf(me).programs?.map((p) => [p.title, p.plain, p.notTried])).toEqual([
       ['sluis', false, true],
-      ['OpenBao', true, true],
-      ['cert-manager', true, true],
+      ['OpenBao', true, false],
+      ['cert-manager', true, false],
     ]);
     void me.engine.act({ do: 'sign-program', id: 'openbao' });
     void me.engine.act({ do: 'sign-other-program' });

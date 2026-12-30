@@ -44,10 +44,10 @@ const freshSign = (owner: string): SignWorld => ({ owner, opened: 0, savedIn: SA
 const requestOf = (id: ProgramId) => catalogue().requests.find((r) => r.id === id);
 const PROGRAMS: ProgramId[] = ['sluis', 'openbao', 'cert-manager'];
 
-/** The mark "Not tried yet" is the one of the lists: signing is not built, so nobody tried any of the three. */
+/** The mark "Not tried yet" and the words about a run with the real program are those of the lists. */
 function programOf(id: ProgramId): Program {
-  const { title = id, summary = '', limits = false, note: about, have = '', mark = '' } = requestOf(id) ?? {};
-  return { id, title, summary, plain: limits, note: about || undefined, notTried: mark !== '', have };
+  const { title = id, summary = '', limits = false, note: about, have = '', mark = '', tried } = requestOf(id) ?? {};
+  return { id, title, summary, plain: limits, note: about || undefined, notTried: mark !== '', tried: tried || undefined, have };
 }
 
 /** One step for each sentence. A sentence with "this command" takes the next line that the lists have to type. */

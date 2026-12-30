@@ -61,6 +61,8 @@ export interface Program {
   note?: string;
   /** Nobody tried it with the real program. */
   notTried: boolean;
+  /** The version and the day of a run of the steps with the real program. */
+  tried?: string;
   /** The button that says that the files are there. */
   have: string;
 }

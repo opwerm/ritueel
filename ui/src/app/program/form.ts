@@ -381,7 +381,7 @@ const line = members<TouchLine>({
 
 const oldKey = members<App.OldKey>({ name: text, address: text, fingerprint: text, made: text });
 
-const oneProgram = members<Sign.Program>({ id: program, title: text, summary: text, plain: flag, note: maybe(text), notTried: flag, have: text });
+const oneProgram = members<Sign.Program>({ id: program, title: text, summary: text, plain: flag, note: maybe(text), notTried: flag, tried: maybe(text), have: text });
 const signNow = members<Sign.SignNow>({
   programs: maybe(list(oneProgram)),
   program: maybe(oneProgram),

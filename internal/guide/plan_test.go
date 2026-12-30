@@ -167,10 +167,19 @@ func TestSignAnIntermediate(t *testing.T) {
 		if !slices.Equal(got, want) || !p.Built {
 			t.Errorf("%s: the steps are %q, built %v", r.ID, got, p.Built)
 		}
-		if r.Limits != (r.ID != guide.RequestSluis) || r.Mark != guide.NotTried {
-			t.Errorf("%s: limits %v, mark %q", r.ID, r.Limits, r.Mark)
+		if r.Limits != (r.ID != guide.RequestSluis) {
+			t.Errorf("%s: limits %v", r.ID, r.Limits)
+		}
+		// A program is either marked as not tried, or the words name the version and the day of the run with it (record 0024, rule 15).
+		tried := r.ID != guide.RequestSluis
+		named := strings.Contains(r.Tried, r.Title+" ") && strings.Contains(r.Tried, " December 2026")
+		if (r.Mark == guide.NotTried) == tried || (r.Tried != "") != tried || named != tried {
+			t.Errorf("%s: mark %q, tried %q", r.ID, r.Mark, r.Tried)
 		}
 		words(t, "title", r.Title)
+		if r.Tried != "" {
+			sentence(t, "tried", r.Tried)
+		}
 		for _, x := range []string{r.Summary, r.Get.Text, r.Install.Text} {
 			sentence(t, string(r.ID), x)
 		}

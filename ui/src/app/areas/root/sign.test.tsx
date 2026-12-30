@@ -99,10 +99,16 @@ describe('the words of an intermediate', () => {
     expect(text(me)).toContain('ritueel cannot check where this key lives.');
   });
 
-  it('says of all three programs that they are not tried, wherever it shows their steps', async () => {
-    for (const program of ['sluis', 'openbao', 'cert-manager'] as const) {
-      for (const kind of ['sign-program', 'sign-get', 'sign-install']) expect(text(await at('root-cards', program, kind)), `${program} ${kind}`).toContain('Not tried yet');
-      expect(text(await at('root-cards', program, 'sign-get'))).toContain('ritueel was not tested with');
+  it('says of sluis that it is not tried, and of the others which version was tried and when, wherever it shows their steps', async () => {
+    for (const kind of ['sign-program', 'sign-get', 'sign-install']) expect(text(await at('root-cards', 'sluis', kind)), kind).toContain('Not tried yet');
+    expect(text(await at('root-cards', 'sluis', 'sign-get'))).toContain('ritueel was not tested with');
+    for (const [program, version] of [['openbao', 'OpenBao 2.7.3'], ['cert-manager', 'cert-manager 1.22.0']] as const) {
+      for (const kind of ['sign-get', 'sign-install']) {
+        const says = text(await at('root-cards', program, kind));
+        expect(says, `${program} ${kind}`).toContain(`Tried with ${version}`);
+        expect(says).toContain('30 December 2026');
+        expect(says).not.toContain('was not tested');
+      }
     }
     // The recommendation stays beside the mark.
     expect(text(await at('root-cards', 'sluis', 'sign-program'))).toMatch(/sluisNot tried yet[^.]*\. Recommended\./);
