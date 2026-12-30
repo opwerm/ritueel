@@ -128,7 +128,7 @@ type Settings struct {
 	// digits, single spaces and hyphens, with no space at the start or the end. Empty for a personal bundle.
 	Name string
 	// ReleaseAddress is the release address of a company bundle: one bare address in printable ASCII. Empty
-	// for a personal bundle.
+	// for a personal bundle, and for a company whose root is a certificate root only ([Settings.CertificateOnly]).
 	ReleaseAddress string
 	// Person is the person of a personal bundle, and nil for a company bundle.
 	Person *Person
@@ -139,9 +139,10 @@ type Settings struct {
 	// KMS is the aws_kms block, or nil when it is not there.
 	KMS *KMS
 
-	rootKeys       []CompanyKey
-	backupRecovery bool
-	softwarePair   string
+	rootKeys        []CompanyKey
+	backupRecovery  bool
+	softwarePair    string
+	certificateOnly bool
 
 	made bool
 }
@@ -252,7 +253,7 @@ func (s *Settings) takeWho(top *mapping) error {
 				return top.fail(name, name+" is not allowed in a personal bundle: it is a setting of a company bundle, and a person's key is a software key that the person adopts")
 			}
 		}
-		for _, name := range []string{settingsRootKeys, settingsBackupRecovery, settingsSoftwarePair} {
+		for _, name := range []string{settingsRootKeys, settingsBackupRecovery, settingsSoftwarePair, settingsCertificate} {
 			if top.has(name) {
 				return top.fail(name, name+" is not allowed in a personal bundle: it is a setting of a company bundle, and the keys of a person are in the root file of the kind openpgp; remove it")
 			}
@@ -265,17 +266,23 @@ func (s *Settings) takeWho(top *mapping) error {
 	if top.has("person") {
 		return top.fail("person", "person is only allowed with kind: personal")
 	}
+	err := s.takeCertificateOnly(top)
+	if err != nil {
+		return err
+	}
 	for _, name := range []string{"name", "release_address"} {
-		if !top.has(name) {
+		if !top.has(name) && (name == "name" || !s.certificateOnly) {
 			return top.d.fail(top.node, "the member "+name+" is required in a company bundle")
 		}
 	}
-	var err error
 	if s.Name, err = top.str("name"); err != nil {
 		return err
 	}
 	if why := nameProblem(s.Name); why != "" {
 		return top.fail("name", "name "+why)
+	}
+	if s.certificateOnly {
+		return nil
 	}
 	if s.ReleaseAddress, err = top.str("release_address"); err != nil {
 		return err

@@ -40,7 +40,7 @@ func ReadAttempt(data []byte) (*Attempt, error) {
 // Canonical returns the attempt in the canonical form of RFC 8785, with no trailing newline.
 func (a *Attempt) Canonical() ([]byte, error) { return canonjson.Marshal(a) }
 
-// Plan is plan.json, version 1: the members of the table "The plan" of
+// Plan is plan.json, version 1 or 2 ([Plan.LowestVersion]): the members of the table "The plan" of
 // docs/reference/ceremony-record.md. [ReadPlan] requires version, ceremony, command (apply) and
 // trust_sequence, the members that a check of the history reads, and checks the digests, times and paths it
 // finds. The plan of a set-up of a card has card_setup instead of trust_sequence: see [CardSetup]. The plan of a
@@ -99,10 +99,13 @@ type Plan struct {
 // ReadPlan reads the bytes of one plan.json, as [ReadRecord] reads a record.
 func ReadPlan(data []byte) (*Plan, error) {
 	var p Plan
-	if err := readVersioned(data, "plan", &p, "made_at", "ceremony_time", "last_record_sha256", "root_reason"); err != nil {
+	if err := readUpTo(ExtendedVersion, data, "plan", &p, "made_at", "ceremony_time", "last_record_sha256", "root_reason"); err != nil {
 		return nil, err
 	}
 	c := checker{what: "plan"}
+	if err := c.planVersion(data, &p); err != nil {
+		return nil, err
+	}
 	for _, err := range []error{
 		c.name("ceremony", p.Ceremony, true),
 		c.oneOf("command", p.Command, CommandApply),

@@ -154,6 +154,13 @@ func TestCompanyRenewalRefusals(t *testing.T) {
 				return k.birth.keys[CompanyKey{"B", port.PurposeOpenPGPPrimary}], nil
 			}
 		}, 0},
+		{"a keyring that is gone", "does not fit the previous root list", func(_ *testing.T, k *crKit) { k.in.PreviousKeyring = nil }, 0},
+		{"a certificate root of a set with a keyring", "a certificate root has no release address, no keyring", func(_ *testing.T, k *crKit) {
+			k.in.CertificateOnly, k.in.Address = true, ""
+		}, 0},
+		{"a certificate root of a set that lost its keyring", "no OpenPGP fingerprint", func(_ *testing.T, k *crKit) {
+			k.in.CertificateOnly, k.in.Address, k.in.PreviousKeyring = true, "", nil
+		}, 0},
 		{"a lost history", "from this history", func(_ *testing.T, k *crKit) { k.in.Earlier = nil }, 0},
 		{"a stop at the second touch", "stop here", func(_ *testing.T, k *crKit) {
 			k.in.Before = func(s CompanySignature) error {
@@ -172,6 +179,31 @@ func TestCompanyRenewalRefusals(t *testing.T) {
 				t.Fatalf("made %v, %d signatures, error %v, want %q", made != nil, len(k.done), err, c.want)
 			}
 		})
+	}
+}
+
+// The judges take the kind of the root from the input alone: the files of a root with both halves are not those of a certificate root, with the
+// keyring and without it, and a set without its keyring is not one of a root with both halves.
+func TestCompanyJudgesHoldTheFilesToTheKindOfTheRoot(t *testing.T) {
+	k := crNew(t, "A", true)
+	made := k.make(t)
+	less := func(made *CompanyMade) *CompanyMade {
+		out := *made
+		out.Files = slices.DeleteFunc(slices.Clone(made.Files), func(f CompanyFile) bool { return strings.HasSuffix(f.Path, "/keyring.gpg") })
+		return &out
+	}
+	birth, renewal := k.birth.in, k.in
+	birth.CertificateOnly, renewal.CertificateOnly = true, true
+	for name, err := range map[string]error{
+		"a birth with a keyring as a certificate root":      judgeCompany(birth, k.first),
+		"a birth without its keyring as a certificate root": judgeCompany(birth, less(k.first)),
+		"a birth without its keyring":                       judgeCompany(k.birth.in, less(k.first)),
+		"a renewal with a keyring as a certificate root":    judgeCompanyRenewal(renewal, made),
+		"a renewal without its keyring":                     judgeCompanyRenewal(k.in, less(made)),
+	} {
+		if err == nil || !strings.Contains(err.Error(), "files: are not") {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }
 

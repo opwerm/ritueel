@@ -284,6 +284,21 @@ func severalKeys(t *testing.T) (*severaltest.Bundle, string) {
 	return b, fp
 }
 
+// A certificate root has a sheet for its root key, and none for a key for software.
+func TestACertificateRootHasNoKeyForSoftware(t *testing.T) {
+	b := companytest.New(t)
+	b.CertificateOnly = true
+	b.Birth("A", "B")
+	f := read(t, b.Dir, companytest.Born.AddDate(0, 1, 0))
+	root := keyOf(t, f, "me/root-main")
+	if root.Title != "Example Co" || root.Until != "14 November 2029" || root.RenewBy != "14 December 2027" || !doing(t, root.Doings, "renew").Built {
+		t.Errorf("%+v", root)
+	}
+	if len(f.Keys) != 1 || len(root.Cards) != 2 || len(root.Cards[0].Others) != 0 || len(cardOf(t, f, "root-1").Keys) != 1 {
+		t.Errorf("%+v", f.Keys)
+	}
+}
+
 func TestAPersonsKeysAndCards(t *testing.T) {
 	b, fp := severalKeys(t)
 	writeFile(t, b.Dir, "want/cards/day-a.yaml", "version: 1\nserial: \"7000001\"\nkind: day-to-day\napplications: [openpgp]\n")

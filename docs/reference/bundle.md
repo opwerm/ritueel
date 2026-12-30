@@ -339,18 +339,19 @@ keyring:
 |---|---|
 | `version` | `1`. |
 | `name` | 1 to 45 characters: the ASCII letters `A` to `Z` and `a` to `z`, the digits, single spaces and hyphens, with no space at the start or the end. It names the root keys and their primaries ([below](/reference/bundle/#the-root-certificate)). The limit of 45 keeps the common name of a root key within the 64 characters that RFC 5280 allows: the name, ` Root ` and the label add 7 characters, and a test root key adds ` (TEST ONLY)`, 12 more, so one number holds for both and a name that is too long fails early, when `ritueel.yaml` is read, and not at the ceremony. The characters are limited so that no letter of another script and no invisible character can make two names look alike. |
-| `release_address` | Required in a company bundle, with or without an OpenPGP root. The address in every primary's user ID: the project's release identity, never a person's ([record 0009](../decisions/0009-release-keys-and-the-keyring.md)). |
+| `release_address` | Required in a company bundle, with or without an OpenPGP root. Only a bundle with `certificate_only: true` has none, and there it is refused. The address in every primary's user ID: the project's release identity, never a person's ([record 0009](../decisions/0009-release-keys-and-the-keyring.md)). |
 | `policy` | The rules every request is checked against: `stores`, `min_firmware`, `pin_policy`, `require_name_constraints` and `validity_months`, with the meanings of the [reference policy](/reference/hand-off-contract/#what-the-certifier-checks). All five are required. `require_name_constraints` must be `true`: a policy cannot switch the name-constraints rule off. |
 | `kind` | Optional. `personal` for a person's own OpenPGP key; absent for a company bundle. A personal bundle has `person` instead of `name` and `release_address`, refuses `aws_kms` and `keyring`, and has the stores `piv` (the primaries born on root cards), `openpgp-card` and `software` only. Its starter holds an example person, which is refused until the person replaces it ([personal OpenPGP](/reference/personal-openpgp/)). |
 | `person` | Only with `kind: personal`: `name` (1 to 64 characters, with no space at the end and no two spaces in a row) and `address` (one bare address). |
 | `aws_kms` | Optional, from M4; required when a root key's key store is `aws-kms`. The root account, the two Regions and the two roles ([the block](/reference/kms-root/#ritueelyaml)). |
 | `root_keys` | Optional, company bundle only. The two keys of a company's root that are born on root cards: a list of `{ label, card }` ([the guide](../guides/company-root-on-two-cards.md)). |
+| `certificate_only` | Optional, with `root_keys`: `true` asks for a certificate root, which has no GPG release key ([record 0019](../decisions/0019-a-gpg-key-and-a-certificate-root-are-two-ways.md), rules 1 to 3). `release_address` and `want/roots/openpgp.yaml` are then refused. Without this member a bundle with no `want/roots/openpgp.yaml` is refused: nothing that is missing makes a certificate root. The birth fixes the choice, and a later change of it is refused. |
 | `backup_recovery` | Optional, with `root_keys`: `true` gives each card a backup recovery key, and makes the recovery pair in software. |
 | `software_recovery_pair` | Optional, with `backup_recovery: true`: the [label](/reference/recovery-software/#the-label) of a recovery pair in software that was made before. The birth takes that pair over and makes none ([the guide](../guides/company-root-on-two-cards.md)). |
 | `keyring` | Not fixed; no record has this member. The program checks `license` and nothing reads it. `license` would be the SPDX identifier written into the `.rpm`, which the release pipeline builds ([record 0009](../decisions/0009-release-keys-and-the-keyring.md), rule 22): the holder's choice, which ritueel does not default ([the keyring package](/reference/keyring-package/)). |
 | `keyservers` | Decided in [record 0014](../decisions/0014-ritueel-knows-two-keyservers.md); the name of the block and of its members is proposed. The keyservers `ritueel publish` may send the public OpenPGP key to, one entry for each server (an address and the kind, the keys.openpgp.org interface or HKP). Without the block ritueel knows keys.openpgp.org and keyserver.ubuntu.com; a block replaces them as a whole, and an empty one means that nothing is sent. Every send needs a typed confirmation. It is not in the schema below until its names are decided. |
 
-The schema, in JSON Schema (draft 2020-12). The code does not ship it or run it: it checks the file with its own tables of members, and a test compares the member names, the required members, the enum values and `additionalProperties: false` of those tables with this schema. The schema does not list `root_keys`, `backup_recovery` and `software_recovery_pair`. The program accepts them in a company bundle, with the shape of the block after the schema:
+The schema, in JSON Schema (draft 2020-12). The code does not ship it or run it: it checks the file with its own tables of members, and a test compares the member names, the required members, the enum values and `additionalProperties: false` of those tables with this schema. The schema does not list `root_keys`, `certificate_only`, `backup_recovery` and `software_recovery_pair`. The program accepts them in a company bundle, with the shape of the block after the schema. Nor does it say that `release_address` is absent with `certificate_only: true`:
 
 ```json
 {
@@ -412,7 +413,7 @@ The schema, in JSON Schema (draft 2020-12). The code does not ship it or run it:
 }
 ```
 
-The two members of a company bundle that the schema does not list:
+The members of a company bundle that the schema does not list:
 
 ```json
 {
@@ -428,12 +429,13 @@ The two members of a company bundle that the schema does not list:
       }
     }
   },
+  "certificate_only": { "type": "boolean" },
   "backup_recovery": { "type": "boolean" },
   "software_recovery_pair": { "type": "string", "pattern": "^[a-z2-7]{52}$" }
 }
 ```
 
-`software_recovery_pair` needs `backup_recovery: true`, and its last character is `a` or `q`, because the 52 characters hold 260 bits and a digest has 256. `backup_recovery` needs `root_keys`, no label stands twice, and the birth of a company's root takes two entries. Three rules the schema does not state: the two Regions of `aws_kms` differ, both its roles are in `account`, and a `name` has no space at its start or its end and no two spaces in a row. ritueel checks all three when it reads the file.
+`software_recovery_pair` needs `backup_recovery: true`, and its last character is `a` or `q`, because the 52 characters hold 260 bits and a digest has 256. `backup_recovery` and `certificate_only: true` need `root_keys`, no label stands twice, and the birth of a company's root takes two entries. Three rules the schema does not state: the two Regions of `aws_kms` differ, both its roles are in `account`, and a `name` has no space at its start or its end and no two spaces in a row. ritueel checks all three when it reads the file.
 
 ### A delegation file
 
@@ -518,7 +520,7 @@ The first `apply` of an X.509 test root writes `version`, `label`, `store`, `tes
 
 | Member | Meaning |
 |---|---|
-| `version` | `1`. |
+| `version` | `1`, and `2` for a file with `certificate_only`. Versions 0.1.0 and 0.2.0 refuse version 2. |
 | `label` | The label of the root key: one upper-case letter, `A` for the first key and `B` for the second key when the first `apply` makes two keys, then the next free letter for each key added, whatever its key store. It never names the key store, is unique inside its bundle and is never reused. What a label names across roots is open ([issue #137](https://github.com/truvity/ritueel/issues/137)). |
 | `store` | `software`, `piv` or `aws-kms`. |
 | `test` | True for a test root key, or a test key of a person. Set at birth and never changed; a real root never becomes a test root ([record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md), rule 26). |
@@ -529,10 +531,13 @@ The first `apply` of an X.509 test root writes `version`, `label`, `store`, `tes
 | `revocations` | An object from reason to the SHA-256 of the binary packet of that revocation signature, which is stored elsewhere ([revocation material](/reference/revocation-material/)); for an adopted key the signature is in the key directory, in an encrypted file. It is present exactly when `openpgp_fingerprint` is, and a file with one and not the other is refused. It holds `compromised` and `superseded`, and `retired` and `no-reason` when the holder asked for them; no other reason, and no value that is not a digest. An empty object is refused. |
 | `removal_sha256` | The SHA-256 of the key's removal authorisation, which is stored elsewhere with the revocation signatures ([revocation material](/reference/revocation-material/#the-removal-authorisation)). Absent in a personal bundle. |
 | `adopted` | True for an OpenPGP primary adopted as it was ([record 0008](../decisions/0008-a-persons-own-key.md)): a software key with an OpenPGP fingerprint, its creation time and its revocations, and neither `x509_spki_sha256` nor `removal_sha256`. It has `test` when it is a test key. The reader refuses `adopted` with any other store, so a cloud key that ritueel adopts instead of creating ([record 0004](../decisions/0004-the-cloud-root.md)) is not written yet. Absent otherwise. |
+| `certificate_only` | True for a company's key on a root card whose root is a certificate root: it has no `openpgp_fingerprint`, `openpgp_created` and `revocations`. Absent otherwise. |
 | `store_ref` | For a key in `piv` (from M6) or `aws-kms` (from M4); absent for `software`. For `piv`: `{ "serial", "row" }`, the card's serial and the key's row in the [slot map](../decisions/0003-root-cards.md); the slots follow from the built-in map. For `aws-kms`: `{ "x509_arn", "openpgp_arn", "ssh_arn" }`, the ARNs of the primary keys, one for each kind of root the bundle uses ([the cloud root](/reference/kms-root/#what-ritueel-creates)). |
 | `vouched_by`, `vouches` | For a key added by a transition, from M4: the digests of the two vouch files as first made ([the transitions page](/reference/transitions/#in-rootjson)). |
 
 A company's key on a root card has `store` `piv` and `store_ref`, with a row from 3 to 6, and neither `vouched_by` nor `vouches`. It has `x509_spki_sha256`, `openpgp_fingerprint` and `removal_sha256`. Its `attestation/` folder holds `slot-XX.pem` for the slots of its X.509 and OpenPGP keys, `card.pem` and `result.json`. It holds the slot of the recovery key exactly when `recovery.pub.pem` is there. `recovery-pair.json` is there exactly when `recovery.pub.pem` is, and holds the same P-384 key and the ML-KEM-1024 key of the [paper](/reference/recovery-paper/). The ML-KEM half is not attested, and `result.json` says so. The birth of a company's root writes it.
+
+A key of a certificate root has `certificate_only`, no fingerprint and no file of an OpenPGP slot in `attestation/`. A company's key on a card with neither the fingerprint nor `certificate_only` is refused, and so is one with both.
 
 :::note[Proposed]
 Revocation material that is made again later (record 0007, rule 23) cannot change this file. Where its digest is kept besides the ceremony record of the ceremony that made it is open ([issue #8](https://github.com/truvity/ritueel/issues/8)).

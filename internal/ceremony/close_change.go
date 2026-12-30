@@ -13,7 +13,6 @@ import (
 	"ritueel.id/ritueel/internal/history"
 	"ritueel.id/ritueel/internal/jsonset"
 	"ritueel.id/ritueel/internal/personalset"
-	"ritueel.id/ritueel/internal/trustset"
 )
 
 // What close does with the trust set that the stopped run of a change of the adopted key left. The set was written whole, or it stands under a temporary
@@ -147,7 +146,10 @@ func standingCompanySet(fsys fsx.FS, name string, f *closeFacts) (*closedSet, er
 	if err != nil {
 		return nil, fmt.Errorf("the folder %s cannot be listed, and nothing was written: %w", jsonset.EscapeExact(dir), err)
 	}
-	want := append(trustset.FileNames(), trustset.KeyringFile)
+	want, count := companySetNames(f.plan.Renewal.CertificateOnly), "four"
+	if f.plan.Renewal.CertificateOnly {
+		count = "three"
+	}
 	slices.Sort(want)
 	var have []string
 	for _, e := range ents {
@@ -155,7 +157,7 @@ func standingCompanySet(fsys fsx.FS, name string, f *closeFacts) (*closedSet, er
 	}
 	slices.Sort(have)
 	if !slices.Equal(have, want) {
-		return nil, odd("trust/" + shown + " is not the four files of a trust set of a company")
+		return nil, odd("trust/" + shown + " is not the " + count + " files of a trust set of a company")
 	}
 	set := &closedSet{name: name}
 	for _, file := range want {

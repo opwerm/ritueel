@@ -32,7 +32,19 @@ import (
 // PlanCompanyRenewalSignatures lists the signatures of a renewal by the card of the label, in the order that they are
 // made. As at the birth, the OpenPGP primary signs before the X.509 root. Each signature takes one touch.
 func PlanCompanyRenewalSignatures(label string, sequence int64) []CompanySignature {
+	return planCompanyRenewalSignatures(label, sequence, false)
+}
+
+// planCompanyRenewalSignatures is [PlanCompanyRenewalSignatures]; with certificateOnly the root has no OpenPGP primary,
+// so there is no self-signature.
+func planCompanyRenewalSignatures(label string, sequence int64, certificateOnly bool) []CompanySignature {
 	set := fmt.Sprintf("%s/%d-*/", trustDir, sequence)
+	if certificateOnly {
+		return []CompanySignature{
+			{N: 1, Label: label, Purpose: port.PurposeX509Root, Kind: kindRootCertificate, File: set + trustset.CABundleFile},
+			{N: 2, Label: label, Purpose: port.PurposeX509Root, Kind: kindRootList, File: set + trustset.RootListJWSFile},
+		}
+	}
 	return []CompanySignature{
 		{N: 1, Label: label, Purpose: port.PurposeOpenPGPPrimary, Kind: kindPrimarySelf, File: set + trustset.KeyringFile},
 		{N: 2, Label: label, Purpose: port.PurposeX509Root, Kind: kindRootCertificate, File: set + trustset.CABundleFile},
@@ -46,6 +58,9 @@ type CompanyRenewIn struct {
 	// ones that the certificates and the user IDs of the previous set carry: a renewal changes no subject.
 	Name, Address string
 	Test          bool
+	// CertificateOnly is the marker of the plan of the birth: a root without an OpenPGP primary. Address and
+	// PreviousKeyring are then empty. It is never taken from a keyring that is not there.
+	CertificateOnly bool
 	// Time is the ceremony time, in whole seconds.
 	Time time.Time
 	// Sequence is the trust sequence of the new set, and LastRecordSHA256 the end of the history.
@@ -117,34 +132,22 @@ func readCompanyOld(in CompanyRenewIn) (*companyOld, error) {
 	if v := rootlist.VerifyCABundle(in.PreviousCABundle, old.list); !v.Accepted {
 		return nil, ownf("the previous CA bundle does not fit the previous root list: %s", v.Detail)
 	}
-	var entries []openpgp.KeyringEntry
-	for _, r := range old.list.Roots {
-		entries = append(entries, openpgp.KeyringEntry{Label: r.Label, Fingerprint: r.OpenPGPFingerprint})
-	}
-	if old.primaries, err = openpgp.ReadKeyring(in.PreviousKeyring, entries); err != nil {
-		return nil, ownErr(err, "the previous keyring does not fit the previous root list")
-	}
-	packets, ok := keyringPackets(in.PreviousKeyring)
-	if !ok {
-		return nil, ownf("the previous keyring is not in the one form that ritueel writes")
-	}
-	for _, p := range packets {
-		if p[0]&0x3F == 6 {
-			old.keys = append(old.keys, nil)
+	if in.CertificateOnly {
+		if in.Address != "" || len(in.PreviousKeyring) != 0 ||
+			slices.ContainsFunc(old.list.Roots, func(r rootlist.Root) bool { return r.OpenPGPFingerprint != "" }) {
+			return nil, ownf("a certificate root has no release address, no keyring and no OpenPGP fingerprint, and the previous set has one")
 		}
-		if len(old.keys) == 0 {
-			return nil, ownf("the previous keyring does not start with a key")
-		}
-		old.keys[len(old.keys)-1] = append(old.keys[len(old.keys)-1], p)
+	} else if err := old.readKeyring(in.PreviousKeyring); err != nil {
+		return nil, err
 	}
 	rest := in.PreviousCABundle
 	for i, r := range old.list.Roots {
 		var block *pem.Block
-		if block, rest = pem.Decode(rest); block == nil || i >= len(old.keys) || len(old.keys[i]) < 3 {
+		if block, rest = pem.Decode(rest); block == nil || !in.CertificateOnly && (i >= len(old.keys) || len(old.keys[i]) < 3) {
 			return nil, ownf("the previous trust set has not a certificate of each kind for the key %s", r.Label)
 		}
 		old.certs = append(old.certs, block.Bytes)
-		cn, uid, err := companyKeyNames(in.Name, in.Address, r.Label, in.Test)
+		cn, uid, err := companyTexts(in.CertificateOnly, in.Name, in.Address, r.Label, in.Test)
 		if err != nil {
 			return nil, ownErr(err, "the name, the label or the release address is refused")
 		}
@@ -152,11 +155,56 @@ func readCompanyOld(in CompanyRenewIn) (*companyOld, error) {
 		if err != nil || cert.Subject.CommonName != cn {
 			return nil, ownf("the certificate of %s does not name the root of ritueel.yaml: a renewal changes no subject", r.Label)
 		}
+		if in.CertificateOnly {
+			continue
+		}
 		if got := old.keys[i][1]; got[0]&0x3F != 13 || !bytes.HasSuffix(got, []byte(uid)) || len(got) != len(uid)+headerLength(got) {
 			return nil, ownf("the user ID of %s does not name the root and the release address of ritueel.yaml: a renewal changes neither", r.Label)
 		}
 	}
 	return old, nil
+}
+
+// readKeyring reads the previous keyring against the list, and cuts it into the certificates of the keys.
+func (old *companyOld) readKeyring(keyring []byte) (err error) {
+	var entries []openpgp.KeyringEntry
+	for _, r := range old.list.Roots {
+		entries = append(entries, openpgp.KeyringEntry{Label: r.Label, Fingerprint: r.OpenPGPFingerprint})
+	}
+	if old.primaries, err = openpgp.ReadKeyring(keyring, entries); err != nil {
+		return ownErr(err, "the previous keyring does not fit the previous root list")
+	}
+	packets, ok := keyringPackets(keyring)
+	if !ok {
+		return ownf("the previous keyring is not in the one form that ritueel writes")
+	}
+	for _, p := range packets {
+		if p[0]&0x3F == 6 {
+			old.keys = append(old.keys, nil)
+		}
+		if len(old.keys) == 0 {
+			return ownf("the previous keyring does not start with a key")
+		}
+		old.keys[len(old.keys)-1] = append(old.keys[len(old.keys)-1], p)
+	}
+	return nil
+}
+
+// draftInput are the roots and the certificates of the next list as they stand in the previous set. A certificate root
+// has no OpenPGP certificates, so that map is nil.
+func (old *companyOld) draftInput() (roots []trustset.Root, certs, primaries map[string][]byte) {
+	certs = map[string][]byte{}
+	if len(old.keys) > 0 {
+		primaries = map[string][]byte{}
+	}
+	for j, r := range old.list.Roots {
+		roots = append(roots, trustset.Root{Label: r.Label, X509SPKISHA256: r.X509SPKISHA256, OpenPGPFingerprint: r.OpenPGPFingerprint})
+		certs[r.Label] = old.certs[j]
+		if primaries != nil {
+			primaries[r.Label] = bytes.Join(old.keys[j], nil)
+		}
+	}
+	return roots, certs, primaries
 }
 
 // headerLength is the length of the header of a packet that [keyringPackets] cut.
@@ -191,7 +239,7 @@ type companyRenewer struct {
 func RenewCompany(ctx context.Context, in CompanyRenewIn) (made *CompanyMade, err error) {
 	m := &companyRenewer{renew: in, companyMaker: companyMaker{
 		in:      CompanyMakeIn{Signer: in.Signer, Before: in.Before, After: in.After},
-		plan:    PlanCompanyRenewalSignatures(in.Label, in.Sequence),
+		plan:    planCompanyRenewalSignatures(in.Label, in.Sequence, in.CertificateOnly),
 		signers: map[CompanyKey]*gateSigner{}, public: map[CompanyKey]*ecdsa.PublicKey{},
 	}}
 	err = guardMake("card or key", func() error {
@@ -240,6 +288,17 @@ func (m *companyRenewer) check() (err error) {
 		if i != m.old.at {
 			continue
 		}
+		pub, ok := cert.PublicKey.(*ecdsa.PublicKey)
+		if !ok {
+			return ownf("the certificate of %s does not hold an ECDSA key", in.Label)
+		}
+		m.public[CompanyKey{in.Label, port.PurposeX509Root}] = pub
+		if in.CertificateOnly {
+			if !m.end.After(cert.NotAfter) {
+				return ownf("the renewal would not give the certificate of %s a later end", in.Label)
+			}
+			continue
+		}
 		end, err := primaryEnd(m.old.keys[i], m.old.primaries[i].Created())
 		if err != nil {
 			return err
@@ -247,11 +306,6 @@ func (m *companyRenewer) check() (err error) {
 		if !m.end.After(cert.NotAfter) || !m.end.After(end) {
 			return ownf("the renewal would not give the certificate and the primary of %s a later end", in.Label)
 		}
-		pub, ok := cert.PublicKey.(*ecdsa.PublicKey)
-		if !ok {
-			return ownf("the certificate of %s does not hold an ECDSA key", in.Label)
-		}
-		m.public[CompanyKey{in.Label, port.PurposeX509Root}] = pub
 		m.public[CompanyKey{in.Label, port.PurposeOpenPGPPrimary}] = m.old.primaries[i].PublicKey()
 	}
 	// The next list with the certificates as they are: what is wrong with the history is found before a touch.
@@ -263,15 +317,12 @@ func (m *companyRenewer) check() (err error) {
 // of the certificate of the key that renews and after its self-signatures.
 func (m *companyRenewer) draft(cert, self []byte) (*trustset.Draft, error) {
 	in := m.renew
-	roots := make([]trustset.Root, 0, len(m.old.list.Roots))
-	certs, primaries := map[string][]byte{}, map[string][]byte{}
-	for j, r := range m.old.list.Roots {
-		roots = append(roots, trustset.Root{Label: r.Label, X509SPKISHA256: r.X509SPKISHA256, OpenPGPFingerprint: r.OpenPGPFingerprint})
-		certs[r.Label], primaries[r.Label] = m.old.certs[j], bytes.Join(m.old.keys[j], nil)
-	}
+	roots, certs, primaries := m.old.draftInput()
 	if cert != nil {
 		certs[in.Label] = cert
-		primaries[in.Label] = append(primaries[in.Label], self...)
+		if !in.CertificateOnly {
+			primaries[in.Label] = append(primaries[in.Label], self...)
+		}
 	}
 	d, err := trustset.NewDraft(trustset.Input{Sequence: in.Sequence, LastRecordSHA256: in.LastRecordSHA256, SignedAt: in.Time,
 		Roots: roots, Certificates: certs, OpenPGPCertificates: primaries, Previous: in.PreviousList, Earlier: in.Earlier, DeadNumbers: in.DeadNumbers})
@@ -281,15 +332,13 @@ func (m *companyRenewer) draft(cert, self []byte) (*trustset.Draft, error) {
 	return d, nil
 }
 
-// sign makes the three signatures and the next trust set.
-func (m *companyRenewer) sign(ctx context.Context) (*trustset.Set, error) {
-	in, i := m.renew, m.old.at
-	key := m.old.primaries[i]
+// signSelf makes the self-signature of the OpenPGP primary with the later end.
+func (m *companyRenewer) signSelf(ctx context.Context) ([]byte, error) {
+	in, key := m.renew, m.old.primaries[m.old.at]
 	_, uid, err := companyKeyNames(in.Name, in.Address, in.Label, in.Test)
 	if err != nil {
 		return nil, err
 	}
-
 	s, g, err := m.next(ctx, kindPrimarySelf, in.Label)
 	if err != nil {
 		return nil, err
@@ -298,11 +347,21 @@ func (m *companyRenewer) sign(ctx context.Context) (*trustset.Set, error) {
 	if err != nil {
 		return nil, ownErr(err, "the self-signature of %s was not made", in.Label)
 	}
-	if err := m.count(s, digestHex(self)); err != nil {
-		return nil, err
+	return self, m.count(s, digestHex(self))
+}
+
+// sign makes the signatures of the plan and the next trust set.
+func (m *companyRenewer) sign(ctx context.Context) (*trustset.Set, error) {
+	in, i := m.renew, m.old.at
+	var self []byte
+	if !in.CertificateOnly {
+		var err error
+		if self, err = m.signSelf(ctx); err != nil {
+			return nil, err
+		}
 	}
 
-	s, g, err = m.next(ctx, kindRootCertificate, in.Label)
+	s, g, err := m.next(ctx, kindRootCertificate, in.Label)
 	if err != nil {
 		return nil, err
 	}

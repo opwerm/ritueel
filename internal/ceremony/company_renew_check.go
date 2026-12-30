@@ -25,7 +25,8 @@ import (
 
 // judgeCompanyRenewal judges the files of made against in: the four files of the next trust set, in which the key of
 // in.Label has a new root certificate and a new self-signature with later ends and the same subject, everything of
-// the other keys is as it was byte for byte, and the root list holds the same keys under the next number.
+// the other keys is as it was byte for byte, and the root list holds the same keys under the next number. The set of a
+// certificate root has three files and no OpenPGP key.
 func judgeCompanyRenewal(in CompanyRenewIn, made *CompanyMade) error {
 	bad := func(member, format string, args ...any) error {
 		return artifactErr("company root", member, format, args...)
@@ -34,7 +35,11 @@ func judgeCompanyRenewal(in CompanyRenewIn, made *CompanyMade) error {
 	for _, f := range made.Files {
 		files[f.Path] = f.Data
 	}
-	if len(made.Files) != 4 || len(files) != 4 || len(made.Outside) != 0 {
+	_, hasKeyring := files[made.SetDir+"/"+trustset.KeyringFile]
+	switch {
+	case in.CertificateOnly && (len(made.Files) != 3 || len(files) != 3 || hasKeyring || len(made.Outside) != 0):
+		return bad("files", "are not the three files of one trust set of a certificate root")
+	case !in.CertificateOnly && (len(made.Files) != 4 || len(files) != 4 || len(made.Outside) != 0):
 		return bad("files", "are not the four files of one trust set")
 	}
 	listJSON := files[made.SetDir+"/"+trustset.RootListFile]
@@ -56,6 +61,9 @@ func judgeCompanyRenewal(in CompanyRenewIn, made *CompanyMade) error {
 	certs, err := judgeRenewedBundle(in, old, caBundle, list)
 	if err != nil {
 		return err
+	}
+	if in.CertificateOnly {
+		return nil
 	}
 	return judgeRenewedKeyring(in, old, keyring, certs[old.at])
 }

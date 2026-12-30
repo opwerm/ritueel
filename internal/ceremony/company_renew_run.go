@@ -197,8 +197,7 @@ func (s *companyRenewRun) judge() error {
 
 // keysOfCard reads the public keys that the two slots of the row must hold from the newest trust set.
 func (s *companyRenewRun) keysOfCard() error {
-	old, err := readCompanyOld(CompanyRenewIn{Name: s.due.name, Address: s.due.address, Test: s.due.test, Label: s.due.label,
-		PreviousList: s.due.list, PreviousCABundle: s.due.caBundle, PreviousKeyring: s.due.keyring})
+	old, err := readCompanyOld(s.due.oldInput(s.due.label))
 	if err != nil {
 		return fmt.Errorf("the newest trust set cannot be read for a renewal, and nothing was written: %w", err)
 	}
@@ -206,11 +205,15 @@ func (s *companyRenewRun) keysOfCard() error {
 	if err != nil {
 		return ownErr(err, "the certificate of %s does not parse", jsonset.EscapeExact(s.due.label))
 	}
+	s.spki[port.PurposeX509Root] = cert.RawSubjectPublicKeyInfo
+	if s.due.certificateOnly {
+		return nil
+	}
 	primary, err := x509.MarshalPKIXPublicKey(old.primaries[old.at].PublicKey())
 	if err != nil {
 		return ownErr(err, "the public key of the primary of %s does not read", jsonset.EscapeExact(s.due.label))
 	}
-	s.spki[port.PurposeX509Root], s.spki[port.PurposeOpenPGPPrimary] = cert.RawSubjectPublicKeyInfo, primary
+	s.spki[port.PurposeOpenPGPPrimary] = primary
 	return nil
 }
 
@@ -248,11 +251,14 @@ func (s *companyRenewRun) openChecked(ctx context.Context, purpose string) error
 	return nil
 }
 
-// prove reads the card for both keys, asks for the PIN once, gives it to the card and asks for the signer of each key without signing. Nothing is
+// prove reads the card for each key that signs, asks for the PIN once, gives it to the card and asks for the signer of each key without signing. Nothing is
 // written. A wrong PIN is never asked for again.
 func (s *companyRenewRun) prove() error {
 	name := jsonset.EscapeExact(s.due.card)
 	purposes := []string{port.PurposeOpenPGPPrimary, port.PurposeX509Root}
+	if s.due.certificateOnly {
+		purposes = []string{port.PurposeX509Root}
+	}
 	// a card that would refuse does so before the person is asked
 	for _, p := range purposes {
 		if err := s.openChecked(s.ctx, p); err != nil {
@@ -369,7 +375,7 @@ func (s *companyRenewRun) attemptAndSign() (*Done, error) {
 		return nil, s.stop(StepLookAgain, err)
 	}
 	made, err := RenewCompany(s.ctx, CompanyRenewIn{
-		Name: s.due.name, Address: s.due.address, Test: s.due.test, Time: s.plan.Time,
+		Name: s.due.name, Address: s.due.address, Test: s.due.test, CertificateOnly: s.due.certificateOnly, Time: s.plan.Time,
 		Sequence: *s.plan.Plan.TrustSequence, LastRecordSHA256: s.plan.Plan.LastRecordSHA256,
 		PreviousList: s.due.list, PreviousCABundle: s.due.caBundle, PreviousKeyring: s.due.keyring,
 		Earlier: s.due.earlier, DeadNumbers: s.due.dead, Label: s.due.label, Serial: s.certificateSerial(),
@@ -427,7 +433,7 @@ func (s *companyRenewRun) closeJournal() error {
 	return nil
 }
 
-// writeSet writes the four files of the next trust set into a folder that does not exist yet, and reads each back.
+// writeSet writes the files of the next trust set into a folder that does not exist yet, and reads each back.
 func (s *companyRenewRun) writeSet() error {
 	var set []fsx.NewFile
 	for _, f := range s.made.Files {
@@ -542,6 +548,11 @@ func (s *companyRenewRun) publishWords() string {
 			return fmt.Sprintf(before, timeText(end))
 		}
 		return fmt.Sprintf(after, timeText(end))
+	}
+	if s.due.certificateOnly {
+		return fmt.Sprintf("publish %s/%s (the CA bundle with the new certificate), and %s/%s and %s/%s (the root list) to every host and user that trusts the company root; %s",
+			d, trustset.CABundleFile, d, trustset.RootListFile, d, trustset.RootListJWSFile,
+			by(s.due.listEnd, "a host must have the new list before the old one ends, on %s", "the old list ended on %s, so a host refuses it until it has the new one"))
 	}
 	return fmt.Sprintf("publish %s/%s (the CA bundle with the new certificate), %s/%s and %s/%s (the root list), and %s/%s (the OpenPGP keys) to every host and user "+
 		"that trusts the company root; %s, and %s",

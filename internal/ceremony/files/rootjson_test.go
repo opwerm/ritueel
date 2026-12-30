@@ -201,7 +201,7 @@ func TestEveryRootJSONThatBreaksARuleIsRefusedWithTheMemberNamed(t *testing.T) {
 }
 
 func TestARootJSONOfAnotherVersionIsAVersionErrorAndTheRestOfTheFileIsNotRead(t *testing.T) {
-	for _, v := range []any{0, 2, 3, -1, 1000, 9007199254740991} {
+	for _, v := range []any{0, 3, 4, -1, 1000, 9007199254740991} {
 		_, err := rjRead(t, func(m map[string]any) {
 			m["version"] = v
 			// The rest of the file is wrong on purpose.

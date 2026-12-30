@@ -20,7 +20,8 @@ import (
 // This file finds that the yearly renewal of a company's root is due (record 0007, rules 15, 16 and 18). It is due
 // from renewalDueMonths before the first of three ends: the root list, and the certificate and the OpenPGP primary of
 // the card of the year. The root list ends 13 months after it was signed, so it is the yearly clock. The card of the
-// year is the one whose key signed longest ago; a birth counts for both keys, and a tie goes to the lower label.
+// year is the one whose key signed longest ago; a birth counts for both keys, and a tie goes to the lower label. A
+// certificate root has no primary, so its renewal is of two ends.
 
 // noCompanyRenewalWith is the usage error of --with where no renewal of a company's root is planned.
 const noCompanyRenewalWith = "--with and --reason name the card that signs a renewal of a company's root in place of the card of the year, " +
@@ -35,9 +36,11 @@ type dueCompanyRenewal struct {
 	pin, fingerprint                            string
 	name, address                               string
 	test                                        bool
-	minFirmware                                 string
+	// certificateOnly is the marker of the plan of the birth: a root without an OpenPGP primary.
+	certificateOnly bool
+	minFirmware     string
 	// setDir is the newest completed trust set, and list, caBundle and keyring are its files. earlier and dead are the
-	// history of the root lists.
+	// history of the root lists. A certificate root has no keyring.
 	setDir                  string
 	list, caBundle, keyring []byte
 	earlier                 []history.RootList
@@ -82,12 +85,15 @@ func newestCompanySet(fsys fsx.FS, made *files.CompanyBirthPlan, st *history.Sta
 	if st.NewestListed == nil {
 		return nil, fmt.Errorf("the root of this company is made, and no ceremony record lists a trust set: run ritueel check history; nothing was written")
 	}
-	r := &dueCompanyRenewal{name: made.Name, address: made.ReleaseAddress, test: made.Test,
+	r := &dueCompanyRenewal{name: made.Name, address: made.ReleaseAddress, test: made.Test, certificateOnly: made.CertificateOnly,
 		setDir: trustDir + "/" + st.NewestListed.Name, earlier: st.Lists, dead: st.DeadNumbers}
 	for _, f := range []struct {
 		name string
 		to   *[]byte
 	}{{trustset.RootListFile, &r.list}, {trustset.CABundleFile, &r.caBundle}, {trustset.KeyringFile, &r.keyring}} {
+		if made.CertificateOnly && f.name == trustset.KeyringFile {
+			continue // the plan of the birth says so, and the history refused a set that holds one
+		}
 		var err error
 		if *f.to, err = fsx.ReadFile(fsys, r.setDir+"/"+f.name); err != nil {
 			return nil, fmt.Errorf("%s/%s cannot be read, and nothing was written: %w", jsonset.EscapeExact(r.setDir), f.name, err)
@@ -96,10 +102,17 @@ func newestCompanySet(fsys fsx.FS, made *files.CompanyBirthPlan, st *history.Sta
 	return r, nil
 }
 
+// oldInput is the input of [readCompanyOld] for the key of the label.
+func (r *dueCompanyRenewal) oldInput(label string) CompanyRenewIn {
+	return CompanyRenewIn{Name: r.name, Address: r.address, Test: r.test, CertificateOnly: r.certificateOnly, Label: label,
+		PreviousList: r.list, PreviousCABundle: r.caBundle, PreviousKeyring: r.keyring}
+}
+
+// readCompanyKey is what the newest set holds of the key of the label. A certificate root has no fingerprint, and its
+// end of the primary is the zero time.
 func readCompanyKey(r *dueCompanyRenewal, label string) (companyKeyNow, error) {
 	var k companyKeyNow
-	old, err := readCompanyOld(CompanyRenewIn{Name: r.name, Address: r.address, Test: r.test, Label: label,
-		PreviousList: r.list, PreviousCABundle: r.caBundle, PreviousKeyring: r.keyring})
+	old, err := readCompanyOld(r.oldInput(label))
 	if err != nil {
 		return k, fmt.Errorf("the newest trust set cannot be read for a renewal, and nothing was written: %w", err)
 	}
@@ -107,21 +120,24 @@ func readCompanyKey(r *dueCompanyRenewal, label string) (companyKeyNow, error) {
 	if err != nil {
 		return k, ownErr(err, "the certificate of %s does not parse", label)
 	}
-	if k.primary, err = primaryEnd(old.keys[old.at], old.primaries[old.at].Created()); err != nil {
-		return k, err
+	if !r.certificateOnly {
+		if k.primary, err = primaryEnd(old.keys[old.at], old.primaries[old.at].Created()); err != nil {
+			return k, err
+		}
 	}
 	k.pin, k.fingerprint = old.list.Roots[old.at].X509SPKISHA256, old.list.Roots[old.at].OpenPGPFingerprint
 	k.cert, k.list, k.signed = c.NotAfter, old.list.ExpiresAt, old.list.SignedAt
 	return k, nil
 }
 
-// firstEnd is the first of the ends, and what it is the end of.
+// firstEnd is the first of the ends, and what it is the end of. A certificate root has no primary: its end is the zero
+// time, which is no end.
 func firstEnd(cert, primary, list time.Time, card string) (time.Time, string) {
 	first, what := list, "the root list"
 	if cert.Before(first) {
 		first, what = cert, "the certificate of the card "+card
 	}
-	if primary.Before(first) {
+	if !primary.IsZero() && primary.Before(first) {
 		first, what = primary, "the OpenPGP primary of the card "+card
 	}
 	return first, what

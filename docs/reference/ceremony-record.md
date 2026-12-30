@@ -5,7 +5,7 @@ sidebar:
   order: 5
 ---
 
-*Partly built. These are the files that a ceremony of [record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md) writes into a ceremony folder: version 1 of the plan and the attempt, and [versions 1 and 2](/reference/ceremony-record/#versions-and-compatibility) of the ceremony record, under the rules of [record 0006](../decisions/0006-bundle-history-and-trust-files.md). The command `ritueel apply` writes them for the ceremonies that are [built](/reference/cli/#built-so-far), such as a test root, the adoption of a person's own key, the keys on root cards and a company's root, run directly or from a saved plan, and `ritueel check history` reads them. The command `close` writes a closing record for a stopped ceremony ([the closing record](/reference/ceremony-record/#the-record)). The trace area of the stick is not built. From the first version, 0.1.0, on, these formats are [fixed](https://github.com/opwerm/ritueel/blob/main/GOVERNANCE.md#formats-fixed-by-the-first-version). The code is [issue #9](https://github.com/truvity/ritueel/issues/9), in M2; it follows this page.*
+*Partly built. These are the files that a ceremony of [record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md) writes into a ceremony folder: version 1 of the attempt, and [versions 1 and 2](/reference/ceremony-record/#versions-and-compatibility) of the plan and the ceremony record, under the rules of [record 0006](../decisions/0006-bundle-history-and-trust-files.md). The command `ritueel apply` writes them for the ceremonies that are [built](/reference/cli/#built-so-far), such as a test root, the adoption of a person's own key, the keys on root cards and a company's root, run directly or from a saved plan, and `ritueel check history` reads them. The command `close` writes a closing record for a stopped ceremony ([the closing record](/reference/ceremony-record/#the-record)). The trace area of the stick is not built. From the first version, 0.1.0, on, these formats are [fixed](https://github.com/opwerm/ritueel/blob/main/GOVERNANCE.md#formats-fixed-by-the-first-version). The code is [issue #9](https://github.com/truvity/ritueel/issues/9), in M2; it follows this page.*
 
 A cite such as (0005 rule 12) names the rule that decides the statement. A statement marked Proposed is not decided and names its open issue. What is later is listed at the end.
 
@@ -87,7 +87,7 @@ The plan fixes every byte to be signed in advance: the root keys, each key's fin
 
 | Member | Meaning |
 |---|---|
-| `version` | `1`. |
+| `version` | `1`, and `2` for a [certificate root](#a-certificate-root): the lowest version that can hold the plan. |
 | `ceremony` | The ceremony's name. |
 | `command` | `apply`. |
 | `arguments` | An object with every argument that changes what is signed: the cards named with `--with` and, when a person names a card other than the card of the year, the reason given (0007 rule 16), and the names allowed by `--allow-missing` (0007 rule 19). What is wanted is in the wanted files, not in the arguments. Flags that change only how ritueel runs (`--plan-only`, `--confirm`, `--output`, `--passphrase-fd`) are not in it. The flag names are on [the commands page](/reference/cli/#commands). |
@@ -253,6 +253,18 @@ Two keys of a company's root are born on two root cards, one label on each ([rec
 - A birth that takes over a pair made before (`software_recovery_pair` in `ritueel.yaml`, the [label](/reference/recovery-software/#the-label) of the pair) writes no closed file: `outside_files` does not name `recovery-software.age`, and `writes` is the same. No member of the plan says more, and the digest of `ritueel.yaml` in `wanted` binds the label. `apply` needs `--recovery-software FILE`; it opens the file, tests the pair and compares the label before any card is touched and anything is written, and it writes the public record from the opened file. `check history` holds the birth to the copy of `ritueel.yaml` of its ceremony: the member is there exactly when the plan writes no closed file, and the recorded public halves have that label. A version of ritueel that does not know the member refuses the `ritueel.yaml` and the plan.
 - With recovery keys in the plan, the record lists both recovery files and, for each label, `roots/<label>/recovery-pair.json`. The journal of births has for each label the line `backup-recovery` and, after it, a line with the purpose `recovery-proven`. Its `place` and digest are those of the key.
 
+### A certificate root
+
+A company's root can be a certificate root only, without a GPG release key ([record 0019](../decisions/0019-a-gpg-key-and-a-certificate-root-are-two-ways.md), rules 1 to 3). `certificate_only: true` in [`ritueel.yaml`](/reference/bundle/#ritueelyaml) asks for it. **Built,** and tried with simulated cards only.
+
+- `company_birth` has `certificate_only`: `true`, and the plan is version `2`. It has no `release_address` and no `reasons`.
+- An entry of `keys` has no `user_id`, and `slots` and `rules` have no `openpgp_primary`. `half_born` may name one: the birth then deletes it and makes none.
+- There are five signatures: the root certificate and the removal authorisation of each label, and the root list. Before them the person compares the SHA-256 of each public key and types `yes`; there is no fingerprint.
+- The record has `certificate_only`: `true` and is version `2`. It lists `ca-bundle.pem`, `root-list.json` and `root-list.jws`, and no `keyring.gpg`. Its `revocations` hold `root-removal` for each label, and nothing else.
+- Each [`root.json`](/reference/bundle/#rootjson) has `certificate_only` too.
+- The plan of a renewal has `certificate_only`: `true` in `renewal` and is version `2`. It has two `items` and two `signatures`, the root certificate and the root list, `touches` 2, and three files in `writes`. Its `root` has no `openpgp`. The record of the renewal has no member of its own.
+- The member is `true` or absent. A bundle that has no GPG half and does not say so is refused, whatever is missing. `check history` holds the plan, the record and both `root.json` to one answer, and a renewal to that of the birth.
+
 ### The papers of a company's birth
 
 With recovery keys, and unless the birth takes a pair over, the run also asks for the passphrase of the [pair in software](/reference/recovery-software/) with the other new passphrases. (A birth that takes a pair over asks for the passphrase of that file once, after the hand-over passphrases and before any new one, and none of the new passphrases may be the same.) It is typed twice and is none of the other passphrases of the run. The run makes that pair, tests it and closes its file before the first paper. After the revocation files it writes `recovery-software.age`, reads it back, opens it and tests the pair again.
@@ -352,6 +364,8 @@ A closed renewal made no key. A trust set that it wrote is not trust, and its nu
 
 A run that stops is not resumed. `ritueel close` closes its attempt, and `apply` then makes a new plan that asks for all three touches again. A set that the stopped run wrote is listed by the closing record: it is not trust, and its number is not used again.
 
+The renewal of a [certificate root](#a-certificate-root) has two touches and not three, signs no primary, and writes and publishes no `keyring.gpg`.
+
 ### What `check history` holds of a company's renewal
 
 A renewal of a company's root is signed by one of its two root cards. It renews two objects, `roots/<label>` of that card and `root-list`, with three signatures: the self-signature of the OpenPGP primary, the root certificate and the root list. A completed one is held to its plan, to its journal of signatures and to the trust set before it in the chain of records:
@@ -364,7 +378,9 @@ A renewal of a company's root is signed by one of its two root cards. It renews 
 - The signatures of the files are those that the record names, and `items` of the plan give the ends before and after: of the certificate, of the primary and of the root list.
 - The card is the card of the year, the one that signed longest ago: a birth counts for both cards, and a tie goes to the lower label ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rule 16). A renewal by the other card has a `root_reason`.
 
-A closed renewal of a company's root is judged as a closed birth is: a trust set that it wrote is not trust, holds no other file names than the four above, and its number is not used again.
+For a [certificate root](#a-certificate-root) the same holds without the primary and the keyring: two signatures, and three files.
+
+A closed renewal of a company's root is judged as a closed birth is: a trust set that it wrote is not trust, holds no other file names than those above, and its number is not used again.
 
 ### The revocation of a company's root key
 
@@ -425,7 +441,7 @@ The ceremony record is the file `record.json`, written last in its ceremony fold
 
 | Member | Meaning | Required by `check history` |
 |---|---|---|
-| `version` | `1` when the yes was given on the command line, `2` when it was given in the window. The record of [a company's revoked root key](#the-revocation-of-a-companys-root-key) is always `2`. Nothing else differs between the two. | Yes |
+| `version` | The lowest version that can hold the record ([versions](#versions-and-compatibility)): `2` when the yes was given in the window, or when the record says something that version 1 does not know; else `1`. | Yes |
 | `ceremony`, `command`, `arguments` | As in the plan. `command` is `apply`, or `close` for a closing record. | `ceremony` and `command`: yes. `arguments`: no. |
 | `outcome` | `completed`; `declined` when the person declined the request ([Declining](/reference/ceremony-record/#declining)); or `closed` for a closing record. | Yes |
 | `plan_sha256` | The plan digest. Absent in a closing record, which has no plan of its own. | Yes for `apply`. |
@@ -434,13 +450,14 @@ The ceremony record is the file `record.json`, written last in its ceremony fold
 | `root`, `root_reason` | As in the plan. Absent in a closing record. | No |
 | `overlap_until` | Only for a birth of main keys: the day the overlap of the two keys ends, as in the plan. | No |
 | `slot_map_version` | For a root key on a card: the version of the slot map ([record 0003](../decisions/0003-root-cards.md), rule 4). Absent for a key file or a cloud key. | No |
-| `confirmation` | `{ "by", "at" }`: how the yes was given, and when (0005 rule 9, 0018 rule 8). In version 1 `by` is `typed` or `flag`. In version 2 it is `name` (the name was typed), `email` (the e-mail address was typed) or `button`. A record with `button` lists no signature. The version 2 record of [a company's revoked root key](#the-revocation-of-a-companys-root-key) may have a word of either version. In any other record a word of the other version is `record-invalid`. In every record a word of neither version is. | In version 2: yes. In version 1: no. `at` is not required; when it is there it is checked. |
+| `confirmation` | `{ "by", "at" }`: how the yes was given, and when (0005 rule 9, 0018 rule 8). In version 1 `by` is `typed` or `flag`. In version 2 it is `name` (the name was typed), `email` (the e-mail address was typed) or `button`. A record with `button` lists no signature. A record that is version 2 for what it says, and not for its yes, may also have `typed` or `flag`. In any other record a word of the other version is `record-invalid`. In every record a word of neither version is. | In version 2: yes. In version 1: no. `at` is not required; when it is there it is checked. |
 | `ran_on` | Where the ceremony ran. Every ceremony record says it (0005 rule 3). `apply` writes `workstation`. The value `offline-system` is not built, nothing writes it, and it is not fixed. Whether a second-device check was declared, and what was compared, is open ([#30](https://github.com/truvity/ritueel/issues/30)). | No |
 | `limit_shown` | The first `apply` and an adoption: true, because each prints the [accepted limit](../decisions/0005-a-ceremony-and-where-it-runs.md) (0005 rule 20). | No |
 | `requests` | One for each subkey that the ceremony bound, in the order of `applied`, [below](/reference/ceremony-record/#the-requests). Only in a completed `apply` that binds subkeys, or that renews with an outside requester ([a renewal](/reference/ceremony-record/#a-renewal), not built). A record that was written before this member was built has none. | No. When the member is there, `check history` checks its shape, and the two files of each request ([the hash chain](/reference/ceremony-record/#the-hash-chain)). |
 | `wanted` | The plan's list of wanted files, by digest (0006 rule 8). | Yes for `apply`, and the list is not empty. |
 | `applied` | The changes the ceremony applied, as `applies` in the plan. | No |
 | `card_secrets_answer` | Only for an [answer to a request for card secrets](/reference/ceremony-record/#the-plan-of-an-answer-to-a-request-for-card-secrets). | Only with that change. |
+| `certificate_only` | `true` in the record of the birth of a [certificate root](#a-certificate-root), and absent in every other one. | Yes for that birth. |
 | `left_out` | The changes the ceremony left out, each with the reason, as `leaves_out` in the plan. | No |
 | `signatures` | The plan's list, each with `signature_sha256`: the SHA-256 of the signature made. For an OpenPGP signature it is the SHA-256 of the whole signature packet in binary; for a revocation signature it is also the digest that `revocations` and `root.json` hold. | No |
 | `artifacts` | A list of `{ "path", "sha256" }`: every file the ceremony wrote other than the plan, the copies of the wanted files, the attempt, the two journals, the transcript and the ceremony record itself, in path order. The trust set is among them. The attempt and the two journals are not artifacts: each has a member of its own, below. A closing record lists what its stopped ceremony left and no other file ([the hash chain](/reference/ceremony-record/#the-hash-chain)). Such files are a trust set, root files, and the sealed file of a [card set-up](/reference/ceremony-record/#the-plan-of-a-card-set-up) or of a [company's birth](#closing-a-stopped-birth-of-a-companys-root). | Yes |
@@ -598,8 +615,15 @@ A record that decides a field of the ceremony record is named here. A list of fi
 
 ## Versions and compatibility
 
-- The plan, the attempt and the ceremony record each carry `version`. This page is version `1` of the plan and the attempt, and versions `1` and `2` of the ceremony record. The journals and the copies of the wanted files carry none.
-- **Version 2 of the ceremony record** is for a yes in the window (0018 rule 8), and for [the revocation of a company's root key](#the-revocation-of-a-companys-root-key), which has members that version 1 does not know. Any other ceremony that is confirmed on the command line still writes version `1`, so its record stays readable for 0.1.0 and 0.2.0. One history can hold both. Versions 0.1.0 and 0.2.0 refuse a history that holds a version 2 record, with `record-version-unknown`, and change nothing. No release writes version 2 yet.
+- The plan, the attempt and the ceremony record each carry `version`. This page is version `1` of the attempt, and versions `1` and `2` of the plan and the ceremony record. The journals and the copies of the wanted files carry none.
+- ritueel writes the lowest version that can hold a file, and refuses a higher one ([record 0033](../decisions/0033-a-signed-intermediate-in-version-2-of-the-plan-and-the-record.md), rule 5).
+- **Version 2 of the ceremony record** is for:
+  - a yes in the window (0018 rule 8);
+  - the revocation of [a company's root key](#the-revocation-of-a-companys-root-key);
+  - the birth of a [certificate root](#a-certificate-root).
+- **Version 2 of the plan** is for:
+  - the birth and the renewal of a [certificate root](#a-certificate-root).
+- Any other ceremony that is confirmed on the command line still writes version `1`, so its files stay readable for 0.1.0 and 0.2.0. One history can hold both. Versions 0.1.0 and 0.2.0 refuse a plan of version 2, and a history that holds a version 2 record with `record-version-unknown`, and change nothing. No release writes version 2 yet.
 - From the first version, 0.1.0, on, these formats are [fixed](https://github.com/opwerm/ritueel/blob/main/GOVERNANCE.md#formats-fixed-by-the-first-version): what a released version wrote stays readable.
 - A change to a member or a rule of any of the three is a new version of that file. Adding a member is a change too, because a reader refuses an unknown member.
 - **Ceremony records are never rewritten**, because a rewritten ceremony record breaks the chain. So a release of ritueel reads every ceremony record version that any earlier release wrote, and a reader that meets a version it does not know refuses it and names it, rather than skipping it.

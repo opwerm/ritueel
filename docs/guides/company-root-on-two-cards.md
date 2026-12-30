@@ -61,10 +61,35 @@ Read the whole page before you start. A run that stops is not resumed.
    ```
 
    `serial` is the card's own. `other_rows` names the rows of the card that the personal bundle holds. Commit the bundle. Result: the wanted files say which keys, on which cards.
+   For a root without a GPG key for releases, read [A certificate root without a GPG release key](#a-certificate-root-without-a-gpg-release-key) now.
 2. **Ask for the card secrets.** Run `ritueel --dir DIR apply`. It needs no card. Result: a folder `requests/card-secrets-CARD/` for each card.
 3. **Answer each request.** Copy one request folder by hand into `PERSON/requests/`. Run `ritueel --dir PERSON apply`. Type the digest characters, the passphrase of that card's sealed file, and a new hand-over passphrase twice. Copy the answer file back into the same folder of `DIR`. Do the same for the other card: one run answers one request. Result: each folder of `DIR` holds a request and an answer.
 4. **Read the plan.** Run `ritueel --dir DIR apply --plan-only`. Read every line, above all the name and the address. Result: it lists what to have ready, the order of the cards, the signatures, the touches and the files.
 5. **Run the birth.** Plug in both root cards, or one. Run `ritueel --dir DIR apply --revocation-dir REV`, and with a pair that you made before also `--recovery-software FILE`, its closed file. Follow the order below. Result: the keys are on the cards, and the last words say what to do next.
+
+## A certificate root without a GPG release key
+
+*Built, and tried with simulated cards only. It is in no release yet.*
+
+A root can be for certificates only. Then no OpenPGP key is made on the cards. Choose before the birth: the choice cannot be changed later, and a GPG key cannot be added to this root.
+
+In step 1, do two more things:
+
+- In `DIR/ritueel.yaml`, take out the line `release_address` and write `certificate_only: true`.
+- Delete `DIR/want/roots/openpgp.yaml`, which `ritueel new` wrote.
+
+The other steps are the same. This is different:
+
+| | With a GPG release key | Certificate root only |
+|---|---|---|
+| Touches with recovery keys | 27 | 17: 8 on `root-a`, 9 on `root-b` |
+| Touches without recovery keys | 21 | 11 |
+| What you compare before `yes` | fingerprints and SHA-256 of the public keys | SHA-256 only |
+| Files in `REV` for each key | two revocation files and one removal authorisation | one removal authorisation |
+| Touches of a renewal | 3 | 2 |
+| Files to publish | four | three, without `keyring.gpg` |
+
+Your own GPG key is still needed: the two cards are prepared in your personal bundle. A bundle with this root cannot be read by version 0.1.0 or 0.2.0.
 
 ## What the screen asks, in order
 

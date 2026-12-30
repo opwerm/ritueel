@@ -44,8 +44,13 @@ type companyUse struct {
 	labels []string
 }
 
-// companyRenewalKinds are the kinds of signature of a renewal, each made once.
-var companyRenewalKinds = []string{"primary-self-signature", "root-certificate", "root-list"}
+// companyRenewalKinds are the kinds of signature of a renewal, each made once. A certificate root has no primary.
+func companyRenewalKinds(certificateOnly bool) []string {
+	if certificateOnly {
+		return []string{"root-certificate", "root-list"}
+	}
+	return []string{"primary-self-signature", "root-certificate", "root-list"}
+}
 
 // noteCompanyUse keeps which keys of a company a completed ceremony signed with, for the card of the year.
 func (ck *checker) noteCompanyUse(rec *files.Record, changes []files.AppliedChange) {
@@ -94,8 +99,10 @@ func (ck *checker) companyRenewalRecord(folder string, rec *files.Record, p *fil
 		return nil, "it is the record of a renewal, and its plan is not the plan of a renewal", nil
 	case !reflect.DeepEqual(rec.Applied, p.Applies):
 		return nil, "what it applied is not what its plan applies", nil
-	case rec.Root == nil || p.Root == nil || *rec.Root != *p.Root || rec.Root.X509 == "" || rec.Root.OpenPGP == "":
+	case rec.Root == nil || p.Root == nil || *rec.Root != *p.Root || rec.Root.X509 == "" || !p.Renewal.CertificateOnly && rec.Root.OpenPGP == "":
 		return nil, "its root is not the two keys that its plan names", nil
+	case p.Renewal.CertificateOnly && rec.Root.OpenPGP != "":
+		return nil, "its plan renews a certificate root, and its root has an OpenPGP primary", nil
 	case rec.RootReason != p.RootReason:
 		return nil, "its root_reason is not that of its plan", nil
 	case p.LastRecordSHA256 != rec.PrevRecordSHA256:
@@ -118,7 +125,13 @@ func (ck *checker) companyRenewalRecord(folder string, rec *files.Record, p *fil
 	n := &companyRenewal{folder: folder, prev: rec.PrevRecordSHA256, trustSequence: rec.TrustSequence, label: label, pin: rec.Root.X509, print: rec.Root.OpenPGP,
 		reason: rec.RootReason, plan: p.Renewal, ceremonyTime: p.CeremonyTime, signatures: map[string]string{}}
 
-	const fourFiles = "a renewal of a company's root lists the four files of one trust set, and no other file: no root.json, no sealed file and no new key"
+	fourFiles := "a renewal of a company's root lists the four files of one trust set, and no other file: no root.json, no sealed file and no new key"
+	journal := "its journal of signatures and its signatures do not hold the three signatures of its plan, each once"
+	kinds := companyRenewalKinds(p.Renewal.CertificateOnly)
+	if p.Renewal.CertificateOnly {
+		fourFiles = "a renewal of a certificate root lists the three files of one trust set, and no other file: no keyring, no root.json, no sealed file and no new key"
+		journal = "its journal of signatures and its signatures do not hold the two signatures of its plan, each once"
+	}
 	var names []string
 	for _, a := range rec.Artifacts {
 		set, ok := trustSetOf(a.Path)
@@ -129,12 +142,11 @@ func (ck *checker) companyRenewalRecord(folder string, rec *files.Record, p *fil
 		names = append(names, strings.TrimPrefix(a.Path, "trust/"+set+"/"))
 	}
 	slices.Sort(names)
-	if !slices.Equal(names, slices.Sorted(slices.Values(companySetFiles))) {
+	if !slices.Equal(names, slices.Sorted(slices.Values(companySetFiles(p.Renewal.CertificateOnly)))) {
 		return nil, fourFiles, nil
 	}
 
-	const journal = "its journal of signatures and its signatures do not hold the three signatures of its plan, each once"
-	if len(rec.Signatures) != len(companyRenewalKinds) || len(p.Signatures) != len(companyRenewalKinds) || rec.SignaturesSHA256 == "" {
+	if len(rec.Signatures) != len(kinds) || len(p.Signatures) != len(kinds) || rec.SignaturesSHA256 == "" {
 		return nil, journal, nil
 	}
 	data, st, err := ck.rd.read("history/" + folder + "/" + files.SignaturesFile)
@@ -156,7 +168,7 @@ func (ck *checker) companyRenewalRecord(folder string, rec *files.Record, p *fil
 			key = n.print
 		}
 		l, lerr := files.ReadSignatureLine([]byte(lines[i]))
-		if lerr != nil || !reflect.DeepEqual(any(entry), p.Signatures[i]) || !files.IsDigest(digest) || !slices.Contains(companyRenewalKinds, kind) ||
+		if lerr != nil || !reflect.DeepEqual(any(entry), p.Signatures[i]) || !files.IsDigest(digest) || !slices.Contains(kinds, kind) ||
 			n.signatures[kind] != "" || l.N != int64(i)+1 || l.Kind != kind || l.SignatureSHA256 != digest || l.Key != key {
 			return nil, journal, nil
 		}
@@ -228,10 +240,10 @@ func (ck *checker) cardOfTheYear(labels []string, place int) string {
 	return year
 }
 
-// companySet reads the files of a trust set of a company. ok is false when one is not there as a file.
-func (ck *checker) companySetBytes(set string) (data map[string][]byte, ok bool, err error) {
+// companySetBytes reads the files of a trust set of a company. ok is false when one is not there as a file.
+func (ck *checker) companySetBytes(set string, certificateOnly bool) (data map[string][]byte, ok bool, err error) {
 	data = map[string][]byte{}
-	for _, name := range companySetFiles {
+	for _, name := range companySetFiles(certificateOnly) {
 		b, st, err := ck.rd.read("trust/" + set + "/" + name)
 		if err != nil {
 			return nil, false, err
@@ -295,7 +307,11 @@ func bundleCerts(data []byte, list *rootlist.List) ([]*x509.Certificate, bool) {
 // companyRenewalDiffers says what is wrong with a renewal and the trust set that it lists, or "".
 func (ck *checker) companyRenewalDiffers(n *companyRenewal) (string, error) {
 	k, known := ck.companyKeys[n.label]
+	certificateOnly := n.plan.CertificateOnly
 	if !known || k.pin != n.pin || k.print != n.print {
+		if certificateOnly {
+			return "its root is not the key of a company's label that was born as a certificate root on a card", nil
+		}
 		return "its root is not the two keys of a company's label on a card", nil
 	}
 	place, ok := ck.afterRecord(n.prev)
@@ -309,15 +325,18 @@ func (ck *checker) companyRenewalDiffers(n *companyRenewal) (string, error) {
 	if base == "" || n.plan.PreviousSet != "trust/"+base {
 		return "previous_set is not the trust set before its own in the chain of records", nil
 	}
-	before, ok1, err := ck.companySetBytes(base)
+	before, ok1, err := ck.companySetBytes(base, certificateOnly)
 	if err != nil {
 		return "", err
 	}
-	after, ok2, err := ck.companySetBytes(n.set)
+	after, ok2, err := ck.companySetBytes(n.set, certificateOnly)
 	if err != nil {
 		return "", err
 	}
 	if !ok1 || !ok2 {
+		if certificateOnly {
+			return "its trust set, or the one before it, does not have the three files of a certificate root's set", nil
+		}
 		return "its trust set, or the one before it, does not have the four files of a company's set", nil
 	}
 
@@ -376,60 +395,81 @@ func (ck *checker) companyRenewalDiffers(n *companyRenewal) (string, error) {
 		return "the new certificate does not start at the ceremony time and end 36 months later, after the one before", nil
 	}
 
-	const keyring = "its keyring is not the one before it with one self-signature added to the primary of its root"
-	ringBefore, ok1 := cutKeyring(before["keyring.gpg"])
-	ringAfter, ok2 := cutKeyring(after["keyring.gpg"])
-	if !ok1 || !ok2 || len(ringBefore) != len(held.List.Roots) || len(ringAfter) != len(ringBefore) {
-		return keyring, nil
+	ends := map[[2]string][2]time.Time{
+		{"roots/" + n.label, n.pin}:  {old.NotAfter, now.NotAfter},
+		{files.RenewRootList, n.pin}: {held.List.ExpiresAt, list.ExpiresAt},
 	}
-	var entries []openpgp.KeyringEntry
-	for i, r := range list.Roots {
-		entries = append(entries, openpgp.KeyringEntry{Label: r.Label, Fingerprint: r.OpenPGPFingerprint})
-		if i != at && !bytes.Equal(ringAfter[i], ringBefore[i]) {
-			return "its trust set changes the primary of another key than its root", nil
+	made := map[string][sha256.Size]byte{"root-certificate": sha256.Sum256(now.Signature)}
+	if !certificateOnly {
+		ring, why := n.keyringRenewed(before["keyring.gpg"], after["keyring.gpg"], held.List, list, at, end)
+		if why != "" {
+			return why, nil
 		}
-	}
-	if _, err := openpgp.ReadKeyring(after["keyring.gpg"], entries); err != nil {
-		return "its keyring is refused by the reader of the keyring file", nil
-	}
-	added, err := openpgp.AddedSignatures(ringBefore[at], ringAfter[at])
-	if err != nil || len(added) != 1 || !bytes.HasPrefix(ringAfter[at], ringBefore[at]) || added[0].Subkey != "" || added[0].Issuer != n.print || !added[0].Created.Equal(list.SignedAt) {
-		return keyring, nil
-	}
-	was, err1 := ownKey(ringBefore[at])
-	is, err2 := ownKey(ringAfter[at])
-	if err1 != nil || err2 != nil {
-		return "the primary of its root cannot be read", nil
-	}
-	wasEnd, isEnd := was.SigningBasis().ExpiryEarliest, is.SigningBasis().ExpiryEarliest
-	if !isEnd.Equal(end) || !isEnd.After(wasEnd) {
-		return "the new self-signature does not end the primary 36 months after the ceremony, later than before", nil
+		ends[[2]string{"roots/" + n.label, n.print}] = ring.ends
+		made["primary-self-signature"] = ring.signature
 	}
 
 	g, err := jws.ParseGeneral(after["root-list.jws"], rootlist.ListTyp)
 	if err != nil || len(g.Signatures) != 1 || g.Signatures[0].Header.Kid != n.pin || g.Signatures[0].Cert == nil || !bytes.Equal(g.Signatures[0].Cert.Raw, old.Raw) {
 		return "its root list is not signed by its root alone, with the certificate that the key had before", nil
 	}
-	made := map[string][sha256.Size]byte{
-		"primary-self-signature": added[0].SHA256,
-		"root-certificate":       sha256.Sum256(now.Signature),
-		"root-list":              sha256.Sum256(g.Signatures[0].Sig),
-	}
-	for _, kind := range companyRenewalKinds {
+	made["root-list"] = sha256.Sum256(g.Signatures[0].Sig)
+	for _, kind := range companyRenewalKinds(certificateOnly) {
 		if d := made[kind]; hex.EncodeToString(d[:]) != n.signatures[kind] {
 			return "the " + kind + " of its trust set is not the signature that its record names", nil
 		}
 	}
-	return companyRenewalItems(n, map[[2]string][2]time.Time{
-		{"roots/" + n.label, n.pin}:   {old.NotAfter, now.NotAfter},
-		{"roots/" + n.label, n.print}: {wasEnd, isEnd},
-		{files.RenewRootList, n.pin}:  {held.List.ExpiresAt, list.ExpiresAt},
-	}), nil
+	return companyRenewalItems(n, ends), nil
+}
+
+// renewedRing is what a renewal did to the keyring: the ends of the primary before and after, and the digest of the new
+// self-signature.
+type renewedRing struct {
+	ends      [2]time.Time
+	signature [sha256.Size]byte
+}
+
+// keyringRenewed holds the keyring of a renewal to the one before it, or says what is wrong. held and list are the root
+// lists of the two sets, at the place of the root of the renewal in both, and end the end that its primary must have.
+func (n *companyRenewal) keyringRenewed(before, after []byte, held, list *rootlist.List, at int, end time.Time) (renewedRing, string) {
+	const keyring = "its keyring is not the one before it with one self-signature added to the primary of its root"
+	ringBefore, ok1 := cutKeyring(before)
+	ringAfter, ok2 := cutKeyring(after)
+	if !ok1 || !ok2 || len(ringBefore) != len(held.Roots) || len(ringAfter) != len(ringBefore) {
+		return renewedRing{}, keyring
+	}
+	var entries []openpgp.KeyringEntry
+	for i, r := range list.Roots {
+		entries = append(entries, openpgp.KeyringEntry{Label: r.Label, Fingerprint: r.OpenPGPFingerprint})
+		if i != at && !bytes.Equal(ringAfter[i], ringBefore[i]) {
+			return renewedRing{}, "its trust set changes the primary of another key than its root"
+		}
+	}
+	if _, err := openpgp.ReadKeyring(after, entries); err != nil {
+		return renewedRing{}, "its keyring is refused by the reader of the keyring file"
+	}
+	added, err := openpgp.AddedSignatures(ringBefore[at], ringAfter[at])
+	if err != nil || len(added) != 1 || !bytes.HasPrefix(ringAfter[at], ringBefore[at]) || added[0].Subkey != "" || added[0].Issuer != n.print || !added[0].Created.Equal(list.SignedAt) {
+		return renewedRing{}, keyring
+	}
+	was, err1 := ownKey(ringBefore[at])
+	is, err2 := ownKey(ringAfter[at])
+	if err1 != nil || err2 != nil {
+		return renewedRing{}, "the primary of its root cannot be read"
+	}
+	wasEnd, isEnd := was.SigningBasis().ExpiryEarliest, is.SigningBasis().ExpiryEarliest
+	if !isEnd.Equal(end) || !isEnd.After(wasEnd) {
+		return renewedRing{}, "the new self-signature does not end the primary 36 months after the ceremony, later than before"
+	}
+	return renewedRing{ends: [2]time.Time{wasEnd, isEnd}, signature: added[0].SHA256}, ""
 }
 
 // companyRenewalItems holds the items of the plan to the ends before and after, by object and key.
 func companyRenewalItems(n *companyRenewal, ends map[[2]string][2]time.Time) string {
-	const wrong = "the items of its plan are not the certificate and the primary of its root and the root list, with the ends before and after"
+	wrong := "the items of its plan are not the certificate and the primary of its root and the root list, with the ends before and after"
+	if n.plan.CertificateOnly {
+		wrong = "the items of its plan are not the certificate of its root and the root list, with the ends before and after"
+	}
 	if len(n.plan.Items) != len(ends) {
 		return wrong
 	}

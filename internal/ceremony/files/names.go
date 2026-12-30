@@ -20,8 +20,13 @@ const FormatVersion = 1
 // Version 1 knows only the two confirmations of the command line. Only the ceremony record has this version.
 const WindowRecordVersion = 2
 
-// The words of the member by of the confirmation of a record. The first two are of version 1 and the others of version 2, so
-// that each confirmation is written in one way only.
+// ExtendedVersion is the version of a plan, a ceremony record and a root.json that holds a member that version 1 does not
+// know: [Plan.LowestVersion], [Record.LowestVersion] and [RootJSON.LowestVersion]. Each is written in the lowest version that
+// can hold what it says, so a file that version 1 can hold is of version 1.
+const ExtendedVersion = 2
+
+// The words of the member by of the confirmation of a record. The first two are of version 1 and the others of version 2.
+// Version 2 takes the first two only in a record that holds a member of version 2.
 const (
 	// ConfirmedTyped is a plan that a person confirmed by typing the first eight characters of its digest.
 	ConfirmedTyped = "typed"
@@ -35,7 +40,8 @@ const (
 	ConfirmedButton = "button"
 )
 
-// RecordVersion is the version of a record whose confirmation has the word by.
+// RecordVersion is the version of a record whose confirmation has the word by and that holds no member of version 2.
+// [Record.LowestVersion] is the version of a whole record.
 func RecordVersion(by string) int64 {
 	switch by {
 	case ConfirmedName, ConfirmedEmail, ConfirmedButton:

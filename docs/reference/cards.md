@@ -37,7 +37,7 @@ Version 2 gives column 4 its purpose and moves nothing. What was adopted, born o
 
 A bundle's first keys on a card take the lowest empty row not declared for another bundle (record 0003, rule 29). A slot that a bundle leaves out stays free. The break-glass SSH CA key of a root on cards may come later ([record 0006](../decisions/0006-bundle-history-and-trust-files.md), rule 29).
 
-A company's root on root cards is born in one ceremony. Each card gets the X.509 root key, the OpenPGP release primary and, when the bundle has one, the `backup-recovery` key (record 0003, rule 31).
+A company's root on root cards is born in one ceremony. Each card gets the X.509 root key, the OpenPGP release primary and, when the bundle has one, the `backup-recovery` key (record 0003, rule 31). The cards of a [certificate root](/reference/ceremony-record/#a-certificate-root) get no OpenPGP primary, and its slot of the row stays empty.
 
 ### The `backup-recovery` key
 
