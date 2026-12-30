@@ -17,6 +17,7 @@ import (
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/personalstate"
 	"ritueel.id/ritueel/internal/publish"
+	"ritueel.id/ritueel/internal/publish/statekeys"
 	"ritueel.id/ritueel/internal/wanted"
 )
 
@@ -37,6 +38,8 @@ const (
 	flagLost      = "lost"
 	flagMine      = "mine"
 	flagNotMine   = "not-mine"
+	// flagForApp makes the run the publish process of `ritueel app`. It is hidden: a person has no use for it.
+	flagForApp = "for-app"
 )
 
 // answerFlags are what a person says about a key that was found, each with its flag.
@@ -104,7 +107,25 @@ func publishFlags() []ucli.Flag {
 		&ucli.BoolFlag{Name: flagServers, Usage: "show the list of key servers of this computer"},
 		&ucli.StringFlag{Name: flagAddServer, Usage: "ask `SERVER` for your key, and put it on your own list when it answers as a key server"},
 		&ucli.StringFlag{Name: flagTakeOff, Usage: "take `SERVER` off your own list; what was sent there stays there"},
+		&ucli.BoolFlag{Name: flagForApp, Hidden: true},
 	}
+}
+
+// serveApp is one task of `ritueel app`, read from standard input. It reads no bundle and no file of the person: the task
+// has the public keys and the names of the servers. The app has the yes of the person before it gives a task that sends.
+func serveApp(ctx context.Context, c *Call) (*Result, error) {
+	others := []string{flagLook, flagSave, flagGitHub, flagOlder, flagServers, flagAddServer, flagTakeOff, flagFindOlder, flagLeaveOut, flagKey, flagNewMail,
+		flagUnused, flagLost, flagMine, flagNotMine}
+	if len(c.Args) > 0 || c.Global.Dir != "" || slices.ContainsFunc(others, c.FlagSet) {
+		return nil, UsageError{Msg: "--" + flagForApp + " is for ritueel app alone and goes with no other word"}
+	}
+	if c.Env.Network == nil {
+		return nil, errors.New("this program cannot reach the network")
+	}
+	if err := publish.Serve(ctx, c.Env.Network, c.Env.Stdin, c.Env.Stdout); err != nil {
+		return nil, err
+	}
+	return &Result{ExitCode: ExitOK}, nil
 }
 
 // publishMode is what one run of publish does.
@@ -167,6 +188,9 @@ func modeOf(c *Call) (publishMode, error) {
 
 // runPublish is publish. The usage errors come first and read nothing.
 func runPublish(ctx context.Context, c *Call) (*Result, error) {
+	if c.FlagSet(flagForApp) {
+		return serveApp(ctx, c)
+	}
 	mode, err := modeOf(c)
 	if err != nil {
 		return nil, err
@@ -368,31 +392,18 @@ func refuseToSend(st *personalstate.State) error {
 // takeKeys takes the public keys of the run: every main key, a former and a standby one too, or the one of --key. A main key that
 // ended is sent as well, because others must see its end.
 func (p *publishing) takeKeys() error {
-	label := p.FlagString(flagKey)
-	for i := range p.state.MainKeys {
-		m := &p.state.MainKeys[i]
-		if label != "" && m.Label != label {
-			continue
-		}
-		k, err := publish.NewKey(m.Label, m.Active, m.Certificate, m.OwnCertificate)
-		if err != nil {
-			return fmt.Errorf("the public key %s: %w", m.Label, err)
-		}
-		p.keys = append(p.keys, k)
+	keys, err := statekeys.KeysOf(p.state.MainKeys, p.FlagString(flagKey))
+	if err != nil {
+		return err
 	}
-	if len(p.keys) == 0 {
+	if p.keys = keys; len(p.keys) == 0 {
 		return UsageError{Msg: "no main key of this bundle has the label of --key; ritueel status shows the labels"}
 	}
 	return nil
 }
 
 // activeKey is the key in use, or the one of --key.
-func (p *publishing) activeKey() *publish.Key {
-	if i := slices.IndexFunc(p.keys, func(k *publish.Key) bool { return k.Active }); i >= 0 {
-		return p.keys[i]
-	}
-	return p.keys[0]
-}
+func (p *publishing) activeKey() *publish.Key { return publish.ActiveOf(p.keys) }
 
 // readServers takes the list that applies, without the servers of --leave-out.
 func (p *publishing) readServers() error {

@@ -42,16 +42,29 @@ function Manual({ facts, kind, entry }: { facts: PublishFacts; kind: 'gpg' | 'ss
             <Out to={{ page: 'github', kind: 'keys' }}>Open GitHub: your keys</Out>
           </Step>
         )}
-        <Step say={`Copy your ${key}.`}>
-          <Take facts={facts} kind={took}>
-            {copy}
-          </Take>
-          {facts.took?.kind === took && (
-            <div className="mt-2 -mb-[1em]">
-              <DoneLine>Copied.</DoneLine>
-            </div>
-          )}
-        </Step>
+        {facts.noCopy && !ssh ? (
+          <Step say="Save the public key file, open it, and copy all its text.">
+            <Take facts={facts} kind="file">
+              Save the public key file
+            </Take>
+            {facts.took?.kind === 'file' && (
+              <div className="mt-2 -mb-[1em]">
+                <DoneLine>{`Saved: ${facts.file}, in your folder Documents.`}</DoneLine>
+              </div>
+            )}
+          </Step>
+        ) : (
+          <Step say={`Copy your ${key}.`}>
+            <Take facts={facts} kind={took}>
+              {copy}
+            </Take>
+            {facts.took?.kind === took && (
+              <div className="mt-2 -mb-[1em]">
+                <DoneLine>Copied.</DoneLine>
+              </div>
+            )}
+          </Step>
+        )}
         <Step say={`Open the page of GitHub for a new ${page} key. There: paste, press “Add ${page} key”, and confirm that it is you.`}>
           <Out to={{ page: 'github', kind }}>{`Open GitHub: new ${page} key`}</Out>
         </Step>
@@ -109,9 +122,30 @@ function Body({ facts, kind, entry }: { facts: PublishFacts; kind: 'gpg' | 'ssh'
       </>
     );
   }
+  if (entry.which === 'looking') return <P>ritueel is asking GitHub.</P>;
+  if (entry.which === 'silent' || entry.which === 'unread') {
+    return (
+      <>
+        <P>{entry.which === 'silent' ? 'GitHub gave no answer. ritueel does not know whether your key is there.' : 'GitHub gave an answer that ritueel cannot read.'}</P>
+        <Button small tone="main" onClick={() => void engine.act({ do: 'publish-look', id, at })}>
+          Ask again
+        </Button>
+        {change}
+      </>
+    );
+  }
+  if (entry.which === 'more') {
+    return (
+      <>
+        <P>{`The copy in the public list of ${github.name} has something that yours does not have:`}</P>
+        <Lines lines={entry.lines} />
+        {change}
+      </>
+    );
+  }
   return (
     <>
-      {entry.which === 'none' && <P>{`Your ${key} is not in the public list of ${github.name}.`}</P>}
+      {entry.which === 'none' &&<P>{`Your ${key} is not in the public list of ${github.name}.`}</P>}
       {entry.which === 'old' && (
         <>
           <P>{`The copy in the public list of ${github.name} is older than your key:`}</P>
@@ -138,6 +172,10 @@ function Body({ facts, kind, entry }: { facts: PublishFacts; kind: 'gpg' | 'ssh'
 function stateOf({ which, lines }: GitHubEntry): Pick<OpenRow, 'state' | 'tone'> {
   if (which === 'ok') return { state: 'Up to date', tone: 'ok' };
   if (which === 'ask') return { state: 'By hand, with a link' };
+  if (which === 'looking') return { state: 'Asking' };
+  if (which === 'silent') return { state: 'No answer', tone: 'due' };
+  if (which === 'unread') return { state: 'Answer not understood', tone: 'due' };
+  if (which === 'more') return { state: 'It has more than your copy', tone: 'due' };
   return { state: which === 'old' ? count(lines.length) : 'Your key is not there', tone: 'due' };
 }
 

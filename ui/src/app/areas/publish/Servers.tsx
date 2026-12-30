@@ -22,6 +22,12 @@ function stateOf({ which, lines, ticked }: PublishServer): Pick<OpenRow, 'state'
       return { state: `It refused${left}`, tone: 'due' };
     case 'old':
       return { state: `${count(lines.length)}${left}`, tone: 'due' };
+    case 'looking':
+      return { state: 'Asking' };
+    case 'unread':
+      return { state: 'Answer not understood', tone: 'due' };
+    case 'more':
+      return { state: `It has more than your copy${left}`, tone: 'due' };
     default:
       return { state: `Your key is not there${left}`, tone: 'due' };
   }
@@ -41,7 +47,18 @@ function Says({ server }: { server: PublishServer }): ReactNode {
     case 'silent':
       return <P>{`${name} gave no answer. ritueel does not know whether your key is there, and sends nothing to it. Try again later.`}</P>;
     case 'refused':
-      return <P>{`${name} did not take your key. It said: “${says ?? ''}”. Nothing changed there. Tick the box to send once more.`}</P>;
+      return <P>{`${name} did not take your key. ${says ? `It said: “${says}”.` : 'It did not say why.'} Nothing changed there. Tick the box to send once more.`}</P>;
+    case 'looking':
+      return <P>{`ritueel is asking ${name}.`}</P>;
+    case 'unread':
+      return <P>{`${name} gave an answer that ritueel cannot read. It does not know whether your key is there, and sends nothing to it.`}</P>;
+    case 'more':
+      return (
+        <>
+          <P>{`The copy on ${name} has something that yours does not have:`}</P>
+          <Lines lines={lines} />
+        </>
+      );
     case 'old':
       return (
         <>

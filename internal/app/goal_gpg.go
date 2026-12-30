@@ -77,7 +77,9 @@ func (j *gpgJob) Preview(f *Facts) (any, error) {
 		Also: "Your old GPG key signs for the new keys, and stays valid until you end it. Every year you renew the new keys, in about 10 minutes.",
 		Plan: PlanView{Minutes: 25 + 5*j.count, Ready: readyText(plan.Ready), Who: plan.Who, CanStart: true,
 			Guide: &Link{Page: "guide", Slug: gpgGuide, Place: placeCards}},
-		NotBuilt: []string{"ritueel does not publish your keys in this window yet. You do that yourself at the end."},
+	}
+	if !f.Publishes {
+		p.NotBuilt = []string{"ritueel does not publish your keys in this window yet. You do that yourself at the end."}
 	}
 	for _, r := range plan.Result {
 		role, colours := RoleRoot, roots
@@ -98,6 +100,11 @@ func (j *gpgJob) Preview(f *Facts) (any, error) {
 		{Title: "Root cards", Does: "Make two root cards and the two main keys.", Needs: fmt.Sprintf("You need two new cards. About %d touches, 10 minutes.", 2+mainKeyTouches)},
 		j.dayRow(roots),
 		{Title: "Put away", Does: "The two root cards go to two different places.", Needs: "You can also do this later."}}
+	if f.Publishes {
+		p.Plan.Minutes += 5
+		p.Plan.Rows = slices.Insert(p.Plan.Rows, len(p.Plan.Rows)-1, PlanRow{Title: "Publish",
+			Does: "Publish your keys: only this cannot be taken back. Then take your public key.", Needs: "You need your yes. 5 minutes."})
+	}
 	return p, nil
 }
 
@@ -209,7 +216,15 @@ func (j *gpgJob) Outline(f *Facts) Outline {
 			return l.Ceremony(ctx, Ceremony{Kind: next.EncryptionLoad, Card: name, Phase: PhaseWork, Step: load})
 		}})
 	}
-	add(Work{View: &AwayStep{Base: Base{Kind: "root-away", Part: 3, Title: "Put the root cards away", Needs: "two different places"}, Cards: j.roots}, Do: j.putAway})
+	away := 3
+	if f.Publishes {
+		away = 4
+		out.Parts = slices.Insert(out.Parts, len(out.Parts)-1, "Publish")
+		publish := PublishStep{Base: Base{Kind: "publish", Part: 3, Title: "Publish your new keys", Needs: "your yes. This cannot be taken back"},
+			Which: "first", Main: j.roots[0], Names: append(slices.Clone(j.roots), j.days...), OldSigns: j.old}
+		add(Work{View: &publish, Do: func(ctx context.Context, l *Leader) error { return l.Publish(ctx, publish) }})
+	}
+	add(Work{View: &AwayStep{Base: Base{Kind: "root-away", Part: away, Title: "Put the root cards away", Needs: "two different places"}, Cards: j.roots}, Do: j.putAway})
 	return out
 }
 

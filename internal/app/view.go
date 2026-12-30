@@ -32,6 +32,8 @@ type View struct {
 	Changes *ChangesView `json:"changes,omitempty"`
 	// Goals is the list of the first page, while no goal waits.
 	Goals List[MenuGoal] `json:"goals,omitempty"`
+	// Publish are the Publish pages: of the step of now, or of every GPG key while no goal is started.
+	Publish []PublishFacts `json:"publish,omitempty"`
 }
 
 // Owner is a person or an organisation with its keys.
@@ -92,8 +94,8 @@ type Card struct {
 	Good    bool         `json:"good"`
 }
 
-// Left is one line of "Left to do": a root card that is not in its place, a key that has no day-to-day card, or the calendar
-// file that is not saved.
+// Left is one line of "Left to do": a root card that is not in its place, a key that has no day-to-day card, the calendar file
+// that is not saved, or a public key whose page needs a look.
 type Left struct {
 	Kind      string `json:"kind"`
 	Card      string `json:"card,omitempty"`
@@ -102,6 +104,9 @@ type Left struct {
 	// Day is the day of the next renewal, of the line of the calendar, and Failed is true when its file could not be saved.
 	Day    string `json:"day,omitempty"`
 	Failed bool   `json:"failed,omitempty"`
+	Why    string `json:"why,omitempty"`
+	Owner  string `json:"owner,omitempty"`
+	Server string `json:"server,omitempty"`
 }
 
 // Just is what was done last.
@@ -252,6 +257,8 @@ type TouchStep struct {
 	Sure []string `json:"sure,omitempty"`
 	// Local is true when ritueel publishes nothing after the step, so that the page must not say it did.
 	Local bool `json:"local,omitempty"`
+	// PublishNext is true when a later step of the goal publishes what this one did.
+	PublishNext bool `json:"publishNext,omitempty"`
 }
 
 // FilesStep saves files. Second is true when the first copy is written already.

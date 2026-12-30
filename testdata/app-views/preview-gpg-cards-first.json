@@ -39,11 +39,10 @@
   ],
   "also": "Your main key is valid for three years, your day-to-day keys for 13 months. Every year you renew them, in about 10 minutes.",
   "notBuilt": [
-    "ritueel does not publish your keys in this window yet. You do that yourself at the end.",
     "This version makes test keys on test cards only. The name of your old key must end with (TEST ONLY)."
   ],
   "plan": {
-    "minutes": 35,
+    "minutes": 40,
     "rows": [
       {
         "title": "Prepare",
@@ -59,6 +58,11 @@
         "title": "Day-to-day cards",
         "does": "Make the cards that you use every day.",
         "needs": "You need two new cards, and root-a. About 9 touches, 10 minutes."
+      },
+      {
+        "title": "Publish",
+        "does": "Publish your keys: only this cannot be taken back. Then take your public key.",
+        "needs": "You need your yes. 5 minutes."
       },
       {
         "title": "Put away",

@@ -159,9 +159,9 @@ func TestTheGoalGoesOnAfterAStopAtEachStep(t *testing.T) {
 				}
 				if !g.Open {
 					// Before the old key is in the bundle everything begins again. After that only what lives in one try is asked again, and the
-					// files are copied once more when nothing came after them.
+					// files are copied once more when nothing came after them. The page "Publish" is shown again: it asks the servers what they have.
 					step := g.Steps[g.At].base()
-					if last != "" && step.Title != last && !slices.Contains([]string{StepOldKey, StepPassphrase, StepEndPlaces, "files"}, step.Kind) {
+					if last != "" && step.Title != last && !slices.Contains([]string{StepOldKey, StepPassphrase, StepEndPlaces, "files", "publish"}, step.Kind) {
 						t.Errorf("it was stopped at %q and goes on at %q", last, step.Title)
 					}
 					if step.Kind == StepOldKey && r.s.facts.Adopted {
@@ -195,7 +195,7 @@ func TestTheGoalGoesOnAfterAStopAtEachStep(t *testing.T) {
 					t.Errorf("the goal was never stopped at %q", title)
 				}
 			}
-			if len(steps) != 16 || len(stopped) < len(steps) {
+			if len(steps) != 17 || len(stopped) < len(steps) {
 				t.Errorf("%d stops at %d steps", len(stopped), len(steps))
 			}
 			r.finishedWell("day-a", "day-b")

@@ -24,6 +24,7 @@ import (
 	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/owners"
 	"ritueel.id/ritueel/internal/places"
+	"ritueel.id/ritueel/internal/publish"
 	"ritueel.id/ritueel/internal/weblink"
 	"ritueel.id/ritueel/internal/window"
 	"ritueel.id/ritueel/internal/window/question"
@@ -60,6 +61,8 @@ type Computer struct {
 	Getenv func(string) string
 	// Change judges the keys of day-to-day cards. nil is that of the command line.
 	Change *ceremony.ChangeInputs
+	// Publish runs the publish process, the one part that reaches the network. nil is none, and the app then publishes nothing.
+	Publish publish.Run
 }
 
 // Setup is what the command line hands over.
@@ -74,6 +77,8 @@ type Setup struct {
 	Now    func() time.Time
 	// Terminal gets what a person at the terminal should read. No path, serial number or secret is written to it.
 	Terminal io.Writer
+	// Online is true in a program that was built with the network.
+	Online bool
 }
 
 var (
@@ -128,7 +133,12 @@ func Run(ctx context.Context, s Setup) error {
 		change = *c.Change
 	}
 	ask := &later{ready: make(chan struct{})}
+	var send publish.Run
+	if s.Online {
+		send = c.Publish
+	}
 	sitting, err := app.New(ctx, app.Config{
+		Publish: send, Lists: s.Settings,
 		Window: ask, Keeper: &keeper{store: store, now: s.Now, fault: fault}, Places: finder{Disks: c.Disks}, Readers: c.Readers,
 		Change: change, Now: s.Now, Env: s.Env, Fault: fault,
 		Link: func(l app.Link) error {

@@ -105,6 +105,10 @@ func TestTheWholeGoalWithAnOldKey(t *testing.T) {
 	last = r.walk(func(v View) bool {
 		return finished(v) && len(v.Owners) == 1 && len(v.Owners[0].Groups) == 1 && !anyPlan(r)
 	})
+	// the page of the new key comes with the last look; nothing is pressed until it is there
+	for n := int64(0); len(last.Publish) == 0; {
+		n, last = r.view(n)
+	}
 	for i := range last.Cards {
 		if !last.Cards[i].Good {
 			t.Errorf("the card %s is not finished: %+v", last.Cards[i].Name, last.Cards[i])
@@ -131,6 +135,7 @@ func TestTheWholeGoalWithAnOldKey(t *testing.T) {
 		"files-second":   at("files", PhaseForm, func(n Now) bool { return n.Places != nil }),
 		"day-keys-cards": at("touch", PhaseReady, func(n Now) bool { return len(n.Lines) > 0 && n.Lines[0].Card == "day-a" }),
 		"root-away":      at("root-away", PhaseForm),
+		"publish-step":   func(v View) bool { return at("publish", PhaseForm)(v) && answered(v) },
 	})
 	r.touchesAsPlanned()
 	if n := r.person.count("Type your passphrase for ritueel"); n != 0 {

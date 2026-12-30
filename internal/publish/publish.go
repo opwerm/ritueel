@@ -69,6 +69,8 @@ type Key struct {
 	Own *openpgp.ServedKey
 	// Vouched is true when what is sent also has signatures of other keys, which the view does not show.
 	Vouched bool
+	// certificate and own are what [NewKey] got, for the publish process.
+	certificate, own []byte
 }
 
 // NewKey makes a Key from the packets of a public key. certificate is what is sent; own is the same key without the
@@ -82,7 +84,8 @@ func NewKey(label string, active bool, certificate, own []byte) (*Key, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Key{Label: label, Active: active, Fingerprint: view.Fingerprint, Armour: armour, Own: view, Vouched: !bytes.Equal(certificate, own)}, nil
+	return &Key{Label: label, Active: active, Fingerprint: view.Fingerprint, Armour: armour, Own: view, Vouched: !bytes.Equal(certificate, own),
+		certificate: certificate, own: own}, nil
 }
 
 // wantsMail reports whether the addresses of the key are to be shown by a server that mails them. Such a server keeps one key

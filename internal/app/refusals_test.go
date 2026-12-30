@@ -34,7 +34,8 @@ func TestAnActThatDoesNotBelongHereIsRefused(t *testing.T) {
 		`{"do":"continue"}`:            window.ErrNotNow,
 		`{"do":"next"}`:                window.ErrNotNow,
 		`{"do":"ask","kind":"yes"}`:    window.ErrNotNow,
-		`{"do":"publish-open"}`:        window.ErrNotNow,
+		`{"do":"publish-open"}`:        window.ErrMessage,
+		`{"do":"publish-next"}`:        window.ErrNotNow,
 		`{"do":"change-place","at":0}`: window.ErrNotNow,
 		`{"do":"old-key-file"}`:        window.ErrNotNow,
 		`{"do":"old-key-none"}`:        window.ErrNotNow,
@@ -68,7 +69,7 @@ func TestAKeyWithoutAnOldOneHasItsOwnPreview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plan := p.(Preview).Plan; !plan.CanStart || plan.Why != "" || len(plan.Rows) != 4 {
+	if plan := p.(Preview).Plan; !plan.CanStart || plan.Why != "" || len(plan.Rows) != 5 {
 		t.Errorf("the plan: %+v", plan)
 	}
 	holdView(t, "preview-gpg-cards-first", p)

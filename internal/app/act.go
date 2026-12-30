@@ -76,7 +76,6 @@ func changeOf(at int) string { return actChangePlace + ":" + strconv.Itoa(at) }
 // folder or a file uses [Leader.choose].
 var notHere = []string{
 	"open-folder",
-	"publish-open", "publish-look", "publish-tick", "publish-add", "publish-off", "publish-take", "publish-older", "publish-made", "publish-say", "publish-github", "publish-github-use", "publish-next",
 	"cards-marked", "end-day", "card-told", "open-keys",
 	"sign-cloud-yes", "sign-unlocked",
 	"project", "account-yes", "account-other", "use-read",
@@ -102,6 +101,8 @@ type act struct {
 	name, address string
 	// yes is the answer of a "card-now" or a "card-is-back".
 	yes bool
+	// pub is an act of the Publish page.
+	pub *publishWish
 }
 
 // readAct reads an act. An unknown word and a member that does not belong to the word are a window.ErrMessage.
@@ -196,6 +197,9 @@ func readAct(m window.Message) (act, error) {
 		}
 		a.place, a.way = *in.Place, *in.Names
 		return a, nil
+	case actPublishOpen, actPublishLook, actPublishTick, actPublishAdd, actPublishOff, actPublishTake, actPublishOlder, actPublishMade,
+		actPublishSay, actPublishGitHub, actPublishGitHubUse, actPublishNext:
+		return readPublish(a, m)
 	case actStart:
 		var in struct {
 			Do   string `json:"do"`
