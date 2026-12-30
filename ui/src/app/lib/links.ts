@@ -14,6 +14,7 @@ export const HELP_CODES = [
   'card-refused',
   'pin-wrong',
   'pin-few-tries',
+  'pin-locked',
   'pin-factory',
   'card-missing',
   'card-busy',

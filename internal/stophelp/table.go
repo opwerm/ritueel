@@ -126,10 +126,20 @@ var table = []Entry{
 		Code: "pin-few-tries",
 		What: "A PIN or a PUK of this card has too few tries left, so ritueel did not send it.",
 		Kept: "This stop used no try. The keys on the card are still there.",
-		Do: "Use the PIN or the PUK once, correctly, with the tool of the card maker: that gives the tries " +
+		Do: "One try left? Stop and look up the PIN before you type again. " +
+			"Use the PIN or the PUK once, correctly, with the tool of the card maker: that gives the tries " +
 			"back. For the PIN of a root card with two tries left, ritueel cards check-pin does the same. If you are not sure of it, do " +
 			"not try. Do not reset the card: a reset erases its keys.",
 		Reasons: []string{"pin-tries-low"},
+	},
+	{
+		Code: "pin-locked",
+		What: "A root card is locked. Its PIN was wrong too often, and the card takes no PIN now.",
+		Kept: "Your keys are still on the card. The lock signed nothing and changed no key.",
+		Do: "Unlock the card with `ritueel cards unlock CARD`: you type the passphrase of its locked file and choose a new PIN, and the keys stay. " +
+			"If the message says that the card cannot be unlocked, or the locked file or its passphrase is gone, the card counts as lost: " +
+			"use your other root card and follow the guide for a lost root card. Do not reset the card: a reset erases its keys.",
+		Reasons: []string{"pin-locked", "puk-locked"},
 	},
 	{
 		Code: "pin-factory",
@@ -174,8 +184,9 @@ var table = []Entry{
 		What: "ritueel does not use this card, or this name, for this step.",
 		Kept: "Nothing is written to the card.",
 		Do: "The message says why: the card was lost before, it belongs to an older key, it is a root card, " +
+			"it was set up with other keys, it holds other keys than your records name, " +
 			"or the name was used before. Take the card or write the new name that it asks for.",
-		Reasons: []string{"lost-card", "old-card", "root-card", "root-card-as-day-card", "name-bound-under-an-earlier-key"},
+		Reasons: []string{"card-keys-differ", "card-of-other-keys", "lost-card", "old-card", "root-card", "root-card-as-day-card", "name-bound-under-an-earlier-key"},
 	},
 	{
 		Code: "card-file",
@@ -390,7 +401,7 @@ var table = []Entry{
 		What:    "There is nothing here for this step to do.",
 		Kept:    "Nothing is changed.",
 		Do:      "Check the name and the bundle that you gave. The message says what ritueel found.",
-		Reasons: []string{"already-resolved", "no-adoption", "no-attempt"},
+		Reasons: []string{"already-resolved", "no-adoption", "no-attempt", "pin-not-locked"},
 	},
 	{
 		Code: "not-built",

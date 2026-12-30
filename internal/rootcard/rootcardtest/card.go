@@ -42,6 +42,8 @@ const (
 	PutData          = yubikeytest.PutData          // WritePlaceholder
 	DeleteKey        = yubikeytest.DeleteKey        // DeleteHalfBorn
 	SetManagementKey = yubikeytest.SetManagementKey // ChangeManagementKey
+
+	ResetRetryCounter = yubikeytest.ResetRetryCounter // UnblockPIN
 )
 
 // Serial is the serial number of a card when the options give none.
@@ -144,6 +146,40 @@ func (c *Card) Open(job rootcard.Job) *rootcard.Card {
 	}
 	c.t.Cleanup(func() { _ = card.Close() })
 	return card
+}
+
+// SpendPIN has somebody send wrong PINs with another program, until the PIN has the number of tries left. With 0 the card
+// is locked.
+func (c *Card) SpendPIN(left int) {
+	c.t.Helper()
+	setup := c.otherProgram()
+	for c.State().PIN.TriesLeft > left {
+		if err := setup.ChangePin(context.Background(), []byte("no-pin-1"), []byte("no-pin-2"), true); err == nil {
+			c.t.Fatal("rootcardtest: the card took a wrong PIN")
+		}
+	}
+}
+
+// SpendPUK is SpendPIN for the PUK.
+func (c *Card) SpendPUK(left int) {
+	c.t.Helper()
+	setup := c.otherProgram()
+	for c.State().PUK.TriesLeft > left {
+		if err := setup.CheckPuk(context.Background(), []byte("no-puk-1"), true); err == nil {
+			c.t.Fatal("rootcardtest: the card took a wrong PUK")
+		}
+	}
+}
+
+// otherProgram is the driver without the rules of package rootcard.
+func (c *Card) otherProgram() yubikey.CardSetup {
+	c.t.Helper()
+	c.allow = func(context.Context, yubikey.CardCall) error { return nil }
+	setup, err := c.Restart().CardSetup()
+	if err != nil {
+		c.t.Fatalf("rootcardtest: %v", err)
+	}
+	return setup
 }
 
 // NoTouch has nobody touch the card from now on. The clock of package rootcard shows the wait, as a real card's.

@@ -45,8 +45,16 @@ The app is not built yet, and the commands of ritueel 0.2.0 show no help code. S
 **A PIN or a PUK of this card has too few tries left, so ritueel did not send it.**
 
 - **What is unchanged:** This stop used no try. The keys on the card are still there.
-- **What to do:** Use the PIN or the PUK once, correctly, with the tool of the card maker: that gives the tries back. For the PIN of a root card with two tries left, ritueel cards check-pin does the same. If you are not sure of it, do not try. Do not reset the card: a reset erases its keys.
+- **What to do:** One try left? Stop and look up the PIN before you type again. Use the PIN or the PUK once, correctly, with the tool of the card maker: that gives the tries back. For the PIN of a root card with two tries left, ritueel cards check-pin does the same. If you are not sure of it, do not try. Do not reset the card: a reset erases its keys.
 - **Reason names:** `pin-tries-low`
+
+## pin-locked
+
+**A root card is locked. Its PIN was wrong too often, and the card takes no PIN now.**
+
+- **What is unchanged:** Your keys are still on the card. The lock signed nothing and changed no key.
+- **What to do:** Unlock the card with `ritueel cards unlock CARD`: you type the passphrase of its locked file and choose a new PIN, and the keys stay. If the message says that the card cannot be unlocked, or the locked file or its passphrase is gone, the card counts as lost: use your other root card and follow the guide for a lost root card. Do not reset the card: a reset erases its keys.
+- **Reason names:** `pin-locked`, `puk-locked`
 
 ## pin-factory
 
@@ -93,8 +101,8 @@ The app is not built yet, and the commands of ritueel 0.2.0 show no help code. S
 **ritueel does not use this card, or this name, for this step.**
 
 - **What is unchanged:** Nothing is written to the card.
-- **What to do:** The message says why: the card was lost before, it belongs to an older key, it is a root card, or the name was used before. Take the card or write the new name that it asks for.
-- **Reason names:** `lost-card`, `old-card`, `root-card`, `root-card-as-day-card`, `name-bound-under-an-earlier-key`
+- **What to do:** The message says why: the card was lost before, it belongs to an older key, it is a root card, it was set up with other keys, it holds other keys than your records name, or the name was used before. Take the card or write the new name that it asks for.
+- **Reason names:** `card-keys-differ`, `card-of-other-keys`, `lost-card`, `old-card`, `root-card`, `root-card-as-day-card`, `name-bound-under-an-earlier-key`
 
 ## card-file
 
@@ -294,7 +302,7 @@ The app is not built yet, and the commands of ritueel 0.2.0 show no help code. S
 
 - **What is unchanged:** Nothing is changed.
 - **What to do:** Check the name and the bundle that you gave. The message says what ritueel found.
-- **Reason names:** `already-resolved`, `no-adoption`, `no-attempt`
+- **Reason names:** `already-resolved`, `no-adoption`, `no-attempt`, `pin-not-locked`
 
 ## not-built
 

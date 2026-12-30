@@ -452,6 +452,8 @@ func (s *mainRun) checkRootCard(i int) error {
 		return refused(ReasonSlotOccupied, "slot %s of the root card %s is not empty, or the card does not say that it is", jsonset.EscapeExact(k.Slot), name)
 	case st.PIN.Factory != rootcard.No:
 		return &BackendError{Reasons: []string{ReasonPINDefault}, Msg: "the root card " + name + " has the factory PIN, or does not say: set your own PIN with ykman first; " + mainRunNothing}
+	case st.PIN.TriesLeft == 0:
+		return pinLocked(name, mainRunNothing)
 	case st.PIN.TriesLeft < files.MainKeyPINTries:
 		return &BackendError{Reasons: []string{ReasonPINTriesLow}, Msg: fmt.Sprintf("the root card %s does not have %d tries of its PIN left, and ritueel sends a PIN only then: "+
 			"use the PIN once with the maker's tool (ykman), which gives the tries back; %s", name, files.MainKeyPINTries, mainRunNothing)}

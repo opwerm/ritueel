@@ -26,7 +26,9 @@ type ProgramCode =
   | 'bind-encryption-key'
   | 'renew-subkey'
   | 'renew-encryption-key'
-  | 'revoke-subkey';
+  | 'revoke-subkey'
+  | 'unlock-pin'
+  | 'read-keys';
 
 /** Codes that the program does not have yet: a new day-to-day card, the certificate of a service, and the end of a main or a root key. */
 type AppCode = 'set-up-card' | 'sign-certificate' | 'end-key';
