@@ -41,16 +41,21 @@ func (r *RootJSON) LowestVersion() int64 {
 	return FormatVersion
 }
 
-// planVersion holds a plan to the version that it is written in. A plan of version 2 is read in the one form that ritueel
-// writes, so a member that is empty or false is refused there and not taken for one that is absent.
+// planVersion holds a plan to the version that it is written in.
 func (c checker) planVersion(data []byte, p *Plan) error {
 	for _, at := range []string{"company_birth", "renewal"} {
 		if p.LowestVersion() == FormatVersion && holdsMember(data, at, certificateOnlyMember) {
 			return formatError(c.what, at+"."+certificateOnlyMember, whyCertificateOnly)
 		}
 	}
-	if err := c.version(p.Version, p.LowestVersion()); err != nil || p.Version == FormatVersion {
-		return err
+	return c.version(p.Version, p.LowestVersion())
+}
+
+// planForm holds a plan of version 2 to the one form that ritueel writes, so a member that is empty or false is refused
+// there and not taken for one that is absent. It comes after the checks of the members, which name what is wrong.
+func (c checker) planForm(data []byte, p *Plan) error {
+	if p.Version == FormatVersion {
+		return nil
 	}
 	again, err := p.Canonical()
 	if err != nil {

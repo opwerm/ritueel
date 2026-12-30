@@ -153,6 +153,9 @@ func ReadPlan(data []byte) (*Plan, error) {
 	if err := c.signers(p.Root, p.Signatures); err != nil {
 		return nil, err
 	}
+	if err := c.planForm(data, &p); err != nil {
+		return nil, err
+	}
 	return &p, nil
 }
 
