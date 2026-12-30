@@ -34,6 +34,8 @@ type View struct {
 	Goals List[MenuGoal] `json:"goals,omitempty"`
 	// Publish are the Publish pages: of the step of now, or of every GPG key while no goal is started.
 	Publish []PublishFacts `json:"publish,omitempty"`
+	// Practice is what "Practise with test cards" left. It is nil when nothing of it is there, and while the person practises.
+	Practice *PracticeView `json:"practice,omitempty"`
 }
 
 // Owner is a person or an organisation with its keys.

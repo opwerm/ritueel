@@ -29,6 +29,8 @@ func (w *walker) walk(ctx context.Context) (Done, error) {
 			switch {
 			case v.Just != nil:
 				return w.end(v), nil
+			case w.practising && seen && v.Practice != nil && !open:
+				return w.practised(v.Practice), nil
 			case (seen || halted) && !open && w.way == waySign:
 				return Done{}, ErrNotSigned
 			case (seen || halted) && !open:
@@ -49,6 +51,17 @@ func (w *walker) walk(ctx context.Context) (Done, error) {
 			return Done{}, err
 		}
 	}
+}
+
+// practised says at the end of a practice what to do with its cards and its files.
+func (w *walker) practised(p *app.PracticeView) Done {
+	w.c.say("\nYour practice is done. These are TEST keys: they are not your keys, and nothing was sent to a server.")
+	w.c.say("The cards you practised with: %s. %s", strings.Join(p.Cards, ", "), app.EmptyACard)
+	w.c.say("The files of the practice are apart from your real keys. Delete their folder when you do not need them:")
+	for _, dir := range p.Folders {
+		w.c.say("  %s", dir)
+	}
+	return Done{}
 }
 
 // base is what every step has.

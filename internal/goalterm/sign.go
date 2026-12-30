@@ -43,6 +43,8 @@ func command(way string) string {
 		return "ritueel keys sign intermediate"
 	case wayChange:
 		return "the same command"
+	case wayPractise:
+		return "ritueel practise"
 	}
 	return "ritueel keys make " + way
 }

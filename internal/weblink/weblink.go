@@ -14,7 +14,7 @@ import (
 
 // Link is the name of a page on the web.
 type Link struct {
-	// Page is "guide", "learn", "help" or "github".
+	// Page is "guide", "learn", "help", "github" or "try".
 	Page string `json:"page"`
 	// Slug is the name of a guide, or of a page of "Understand".
 	Slug string `json:"slug,omitempty"`
@@ -60,6 +60,8 @@ func Address(l Link) (string, error) {
 		if slices.ContainsFunc(stophelp.Entries(), func(e stophelp.Entry) bool { return e.Code == l.Code }) {
 			return site + "help#" + l.Code, nil // Without a slash, for a person who types it. The site leads to the page.
 		}
+	case Link{Page: "try"}:
+		return site + "try/", nil // the made-up computer, for a person without cards
 	case Link{Page: "github", Kind: l.Kind}:
 		if path, ok := settings[l.Kind]; ok {
 			return gitHub + path, nil

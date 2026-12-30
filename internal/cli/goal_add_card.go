@@ -61,7 +61,9 @@ func runGoal(ctx context.Context, c *Call, word string, lead func(context.Contex
 		return nil, err
 	}
 	var text strings.Builder
-	text.WriteString("\nSame as:\n")
+	if len(done.Same) > 0 {
+		text.WriteString("\nSame as:\n")
+	}
 	for _, line := range done.Same {
 		text.WriteString("  " + line + "\n")
 	}

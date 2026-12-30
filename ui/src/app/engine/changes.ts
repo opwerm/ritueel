@@ -219,6 +219,8 @@ export interface ChangesView {
   settings: string;
   backups: string[];
   done: { day: string; text: string }[];
-  /** "Open keys that I made before": the chosen folder, and what ritueel found in it. */
+  /** "Use my keys on another computer": the chosen folder, and what ritueel found in it. */
   found?: { folder: string; owner: string; keys: string; place: Place; until: string };
+  /** Why the folder that was chosen last is not taken. */
+  refused?: string;
 }

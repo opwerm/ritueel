@@ -39,7 +39,7 @@ func TestAnActThatDoesNotBelongHereIsRefused(t *testing.T) {
 		`{"do":"change-place","at":0}`: window.ErrNotNow,
 		`{"do":"old-key-file"}`:        window.ErrNotNow,
 		`{"do":"old-key-none"}`:        window.ErrNotNow,
-		`{"do":"open-folder"}`:         window.ErrNotNow,
+		`{"do":"open-keys"}`:           window.ErrNotNow,
 		`{"do":"sign-choose"}`:         window.ErrNotNow,
 		`{"do":"link","to":{"page":"guide","slug":"main-keys-on-cards"}}`:                                   window.ErrNotNow,
 		`{"do":"link","to":"https://example.org"}`:                                                          window.ErrMessage,

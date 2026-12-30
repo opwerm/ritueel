@@ -120,6 +120,7 @@ const linkName = kinds<App.LinkName, 'page'>('page', {
   learn: { slug: text },
   help: { code: text },
   github: { kind: word<'keys' | 'gpg' | 'ssh'>({ keys: 1, gpg: 1, ssh: 1 }) },
+  try: {},
 });
 
 /* ---- choosing a folder or a file ---- */
@@ -591,6 +592,7 @@ const changes = members<Changes.ChangesView>({
   backups: texts,
   done: list(members<Changes.ChangesView['done'][number]>({ day: text, text })),
   found: maybe(members<NonNullable<Changes.ChangesView['found']>>({ folder: text, owner: text, keys: text, place, until: text })),
+  refused: maybe(text),
 });
 
 /* ---- the Publish page ---- */
@@ -651,4 +653,5 @@ export const view: Check<App.View> = members<App.View>({
   changes: maybe(changes),
   publish: maybe(list(facts)),
   choose: maybe(chooseView),
+  practice: maybe(members<App.PracticeView>({ folders: texts, cards: texts })),
 });

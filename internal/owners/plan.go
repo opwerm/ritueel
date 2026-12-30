@@ -36,7 +36,7 @@ type planFile struct {
 
 // ReadPlan reads the plan of the owner that is not finished. The errors are those of [Store.Read].
 func (s *Store) ReadPlan(o Owner) (*Plan, error) {
-	place, err := ownerPlace(o)
+	place, err := s.ownerPlace(o)
 	if err != nil {
 		return nil, err
 	}
@@ -69,7 +69,7 @@ func parsePlan(data []byte) (*Plan, error) {
 // SavePlan writes the plan in the folder of the owner. A plan that was not read from the file does not take the place of
 // one that is there: that is [ErrChanged].
 func (s *Store) SavePlan(o Owner, p *Plan) error {
-	place, err := ownerPlace(o)
+	place, err := s.ownerPlace(o)
 	if err != nil {
 		return err
 	}
@@ -94,7 +94,7 @@ func (s *Store) DropPlan(o Owner, p *Plan) error {
 	if p.seen == "" {
 		return errors.New("this plan was never written")
 	}
-	place, err := ownerPlace(o)
+	place, err := s.ownerPlace(o)
 	if err != nil {
 		return err
 	}

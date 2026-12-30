@@ -260,6 +260,36 @@ func (k *keeper) NewBundle(owner string) (dir string, err error) {
 	return dir, os.MkdirAll(above, 0o700)
 }
 
+// AddBundle adds a folder with keys that lies elsewhere to the owner with the name, who is added when the list has none. The
+// folder stays where it is. A card that the list knows stays as the list has it.
+func (k *keeper) AddBundle(owner, dir string, cards []owners.Card) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if r := []rune(owner); len(r) > maxOwnerName {
+		owner = strings.TrimSpace(string(r[:maxOwnerName]))
+	}
+	return k.edit(func(l *owners.List) error {
+		if l.Owner(owner) == nil {
+			if _, err := l.AddOwner(owner); err != nil {
+				return err
+			}
+		}
+		if err := l.AddBundle(owner, dir); err != nil {
+			return err
+		}
+		for _, c := range cards {
+			taken := slices.ContainsFunc(l.Cards, func(o owners.Card) bool { return o.Name == c.Name })
+			if _, known := l.Card(c.Serial); known || taken {
+				continue
+			}
+			if err := l.SetCard(c.Serial, c.Name, ""); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 // KeepCard implements [app.Keeper]. A name belongs to one card: the card that had it before loses it.
 func (k *keeper) KeepCard(c app.KnownCard) error {
 	k.mu.Lock()
@@ -274,6 +304,16 @@ func (k *keeper) KeepCard(c app.KnownCard) error {
 			}
 		}
 		return l.SetCard(serial, c.Name, c.Colour)
+	})
+}
+
+// ForgetCards drops the names of the cards, as a new practice does: the cards of an earlier one were emptied since.
+func (k *keeper) ForgetCards() error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.edit(func(l *owners.List) error {
+		l.Cards = nil
+		return nil
 	})
 }
 

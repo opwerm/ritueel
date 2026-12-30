@@ -102,7 +102,7 @@ func (s *Store) folders(below []string) ([]string, error) {
 		return nil, err
 	}
 	defer func() { _ = fsys.Close() }() // it was opened to read only
-	entries, err := fsx.ReadDir(fsys, filepath.ToSlash(filepath.Join(append(append([]string{}, dataPath...), below...)...)))
+	entries, err := fsx.ReadDir(fsys, filepath.ToSlash(filepath.Join(append(s.data(), below...)...)))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}

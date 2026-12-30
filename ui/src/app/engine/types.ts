@@ -162,7 +162,15 @@ export type LinkName =
   | { page: 'learn'; slug: string }
   | { page: 'help'; code: string }
   /** The settings of GitHub: the list of keys, a new GPG key, a new login key. */
-  | { page: 'github'; kind: 'keys' | 'gpg' | 'ssh' };
+  | { page: 'github'; kind: 'keys' | 'gpg' | 'ssh' }
+  /** "Try it" on the website, for a person without cards. */
+  | { page: 'try' };
+
+/** What practising left on this computer and on its cards. */
+export interface PracticeView {
+  folders: string[];
+  cards: string[];
+}
 
 /** What every step has: the part of the plan that it belongs to, its title and what the person needs for it. */
 export interface StepBase {
@@ -317,6 +325,8 @@ export interface View {
   publish?: PublishFacts[];
   /** A folder or a file is being chosen. That page stands in front of everything else. */
   choose?: ChooseView;
+  /** What "Practise with test cards" left. */
+  practice?: PracticeView;
 }
 
 /** What ritueel asks of the person: a secret, or a yes. */

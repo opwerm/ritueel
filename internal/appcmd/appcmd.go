@@ -137,9 +137,13 @@ func Run(ctx context.Context, s Setup) error {
 	if s.Online {
 		send = c.Publish
 	}
+	practice, err := practiceKeeper(s.Home, s.Settings, s.Now, fault)
+	if err != nil {
+		return err
+	}
 	sitting, err := app.New(ctx, app.Config{
 		Publish: send, Lists: s.Settings,
-		Window: ask, Keeper: &keeper{store: store, now: s.Now, fault: fault}, Places: finder{Disks: c.Disks}, Readers: c.Readers,
+		Window: ask, Keeper: &keeper{store: store, now: s.Now, fault: fault}, Practice: practice, Places: finder{Disks: c.Disks}, Readers: c.Readers,
 		Change: change, Now: s.Now, Env: s.Env, Fault: fault,
 		Link: func(l app.Link) error {
 			if c.Links == nil {
