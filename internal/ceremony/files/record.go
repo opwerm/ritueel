@@ -247,6 +247,9 @@ func ReadRecord(data []byte) (*Record, error) {
 	if err := c.companyRecord(data, &r); err != nil {
 		return nil, err
 	}
+	if err := c.companyRetireRecord(data, &r); err != nil {
+		return nil, err
+	}
 	for _, kind := range []struct {
 		word  string
 		check func([]byte, *Record) error
@@ -336,6 +339,10 @@ func (r *Record) validateConfirmation(c checker) error {
 			return c.missing("confirmation")
 		}
 		words = []string{ConfirmedName, ConfirmedEmail, ConfirmedButton}
+		// A change that version 1 does not know is of version 2 on the command line too (record 0033, rule 5).
+		if holdsChange(r.Applied, ChangeRetireCompanyKey) {
+			words = append(words, ConfirmedTyped, ConfirmedFlag)
+		}
 	}
 	if cf == nil {
 		return nil

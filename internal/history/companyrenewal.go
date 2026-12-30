@@ -53,7 +53,13 @@ func (ck *checker) noteCompanyUse(rec *files.Record, changes []files.AppliedChan
 		return
 	}
 	labels, ok := files.CompanyKeyLabels(rec.Applied)
-	if !ok {
+	if companyRetireRecord(rec) { // every root key signs, the one that ends too
+		for _, e := range rec.Signatures {
+			if l, named := files.SignerLabel(e); named {
+				labels = append(labels, l)
+			}
+		}
+	} else if !ok {
 		if rec.Root == nil || rec.Root.X509 == "" || len(changes) == 0 {
 			return
 		}

@@ -29,7 +29,7 @@ type companyKey struct{ pin, print string }
 
 // The kinds of signature of a company's keys on cards, by the key that makes them.
 var (
-	companyX509Kinds    = []string{"root-certificate", "root-removal", "root-list"}
+	companyX509Kinds    = []string{"root-certificate", "root-removal", "root-list", files.KindCRL}
 	companyOpenPGPKinds = []string{"primary-self-signature", "primary-revocation"}
 )
 

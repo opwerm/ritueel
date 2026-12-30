@@ -58,6 +58,19 @@ func companyCeremonies() []companyCeremony {
 				return p.Renewal != nil && slices.ContainsFunc(p.Renewal.Items, func(i files.RenewalItem) bool { return i.Object == files.RenewRootList })
 			},
 		},
+		{
+			name:   "the end of a root key",
+			record: companyRetireRecord,
+			judge:  (*checker).judgeCompanyRetire,
+			held:   (*checker).companyRetirementsHeld,
+			plan:   func(p *files.Plan) bool { return p.CompanyRetire != nil },
+			attempt: func(a *files.Attempt, _ *files.Plan) string {
+				if a.Root != "" {
+					return "its attempt names a root, and every root key signs the end of one"
+				}
+				return ""
+			},
+		},
 	}
 }
 

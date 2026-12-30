@@ -366,6 +366,48 @@ A renewal of a company's root is signed by one of its two root cards. It renews 
 
 A closed renewal of a company's root is judged as a closed birth is: a trust set that it wrote is not trust, holds no other file names than the four above, and its number is not used again.
 
+## The end of a root key
+
+*Partly built, and no command does it. The program can judge what still depends on a root key, make and judge the files of this ceremony with test keys, and `check history` judges its plan and its record. `apply` does not offer it, and no wanted file can name the day yet.*
+
+This ceremony ends one root key of a company in good order, when its day is over and nothing depends on it any more ([Retiring a root key](/reference/transitions/#retiring-a-root-key)). It is a change of the root keys, so it runs alone ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rule 9). It makes no key, no certificate and no removal authorisation: a key that ends in good order is not a revoked key (record 0007, rule 12).
+
+**The plan** is of version 2. It has one entry in `applies`, the change `retire-company-key` with the label as its object, and no `root`, because several keys sign. The member `company_retire` holds the rest:
+
+| Member | Meaning |
+|---|---|
+| `name`, `release_address`, `test` | As the certificates and the primaries that the company has. |
+| `previous_set` | The trust set that the ceremony starts from. |
+| `label` | The root key that ends. |
+| `signers` | The root keys that the company has, the one that ends included, in label order: `label`, `x509`, `openpgp`, `store`, `card`, `card_serial` and `row`. There are at least two. |
+| `list_ends` | The end of the next root list. |
+| `crls`, `crl_ends` | The labels of the keys that sign their CRL again, and its `nextUpdate`. Both or neither. |
+| `replaced_by`, `overlap_until` | The signer that took the place of the key, and the day that the holder named for it. Neither when the set gets smaller. |
+| `retire_on`, `retire_reason` | The day that the holder set instead, and why. Always there when the set gets smaller. |
+| `carried` | For each delegation: `object`, `type`, the label `by` which it goes on, and `until`, which is 30 days or more after the ceremony. |
+| `not_seen` | What no program can check. ritueel cannot see which machines still trust only the certificate of the old key, and the plan says so. |
+| `writes` | The files that the run writes into the bundle. |
+
+The day that counts is `retire_on` when it is there, and `overlap_until` otherwise. It is over at the `ceremony_time`, counted in UTC. The day alone ends nothing: the key is active until this ceremony is completed.
+
+**The signatures** are made in label order. Each key that stays and has a CRL signs that CRL again, and then the root list. The key that ends signs the root list only. No host takes the list before the last signature.
+
+**The trust set** has the four files of every set of a company, without the key that ended, the CRL of each key that stays and had one, and the vouch files that still count. A vouch file is not copied when it names the key that ended, or when it is for the key that took its place.
+
+**The record** is of version 2. It lists the files of that trust set and no other. It has no `root`, no `requests` and no `revocations`.
+
+### What `check history` holds of the end of a root key
+
+- The record applies what its plan applies, has the `trust_sequence` of the plan, and follows the record that the plan names. Its signatures are those of the plan, in that order, and those of its journal.
+- `previous_set` is the set before its own in the chain of records. `signers` are the keys of its root list, each with its pin, its fingerprint, its card and its row.
+- A host that holds only the list before takes the new list. The new list holds the keys of that list without the one that ended, at least one, and it names no removal. Every key of the list before signed it, with the certificate that it had.
+- The certificate and the primary of each key that stays are byte for byte as before.
+- Each CRL is signed again by its key, with the number of the trust set, from the `ceremony_time` to `crl_ends`, and holds every entry of the one before. Each vouch file that stays is byte for byte as before.
+- The ceremony counts as a signature of every root key for the card of the year, as a birth does.
+- `check history` does not judge again that nothing depended on the key. It holds the form of `carried` and of the day.
+
+A closed one is judged as a closed birth is: its trust set is not trust, holds no other file names than the four of every set, and its number is not used again. The key is then as active as before.
+
 ## The attempt
 
 | Member | Meaning |
@@ -402,7 +444,7 @@ The ceremony record is the file `record.json`, written last in its ceremony fold
 
 | Member | Meaning | Required by `check history` |
 |---|---|---|
-| `version` | `1` when the yes was given on the command line, `2` when it was given in the window. Nothing else differs between the two. | Yes |
+| `version` | `1` when the yes was given on the command line, `2` when it was given in the window. Nothing else differs between the two, but for [the end of a root key](/reference/ceremony-record/#the-end-of-a-root-key): its record is always `2`. | Yes |
 | `ceremony`, `command`, `arguments` | As in the plan. `command` is `apply`, or `close` for a closing record. | `ceremony` and `command`: yes. `arguments`: no. |
 | `outcome` | `completed`; `declined` when the person declined the request ([Declining](/reference/ceremony-record/#declining)); or `closed` for a closing record. | Yes |
 | `plan_sha256` | The plan digest. Absent in a closing record, which has no plan of its own. | Yes for `apply`. |
@@ -411,7 +453,7 @@ The ceremony record is the file `record.json`, written last in its ceremony fold
 | `root`, `root_reason` | As in the plan. Absent in a closing record. | No |
 | `overlap_until` | Only for a birth of main keys: the day the overlap of the two keys ends, as in the plan. | No |
 | `slot_map_version` | For a root key on a card: the version of the slot map ([record 0003](../decisions/0003-root-cards.md), rule 4). Absent for a key file or a cloud key. | No |
-| `confirmation` | `{ "by", "at" }`: how the yes was given, and when (0005 rule 9, 0018 rule 8). In version 1 `by` is `typed` or `flag`. In version 2 it is `name` (the name was typed), `email` (the e-mail address was typed) or `button`. A record with `button` lists no signature. A word of the other version, or any other word, is `record-invalid`. | In version 2: yes. In version 1: no. `at` is not required; when it is there it is checked. |
+| `confirmation` | `{ "by", "at" }`: how the yes was given, and when (0005 rule 9, 0018 rule 8). In version 1 `by` is `typed` or `flag`. In version 2 it is `name` (the name was typed), `email` (the e-mail address was typed) or `button`. A record with `button` lists no signature. The record of [the end of a root key](/reference/ceremony-record/#the-end-of-a-root-key) may have any of the other four words. A word of the other version, or any other word, is `record-invalid`. | In version 2: yes. In version 1: no. `at` is not required; when it is there it is checked. |
 | `ran_on` | Where the ceremony ran. Every ceremony record says it (0005 rule 3). `apply` writes `workstation`. The value `offline-system` is not built, nothing writes it, and it is not fixed. Whether a second-device check was declared, and what was compared, is open ([#30](https://github.com/truvity/ritueel/issues/30)). | No |
 | `limit_shown` | The first `apply` and an adoption: true, because each prints the [accepted limit](../decisions/0005-a-ceremony-and-where-it-runs.md) (0005 rule 20). | No |
 | `requests` | One for each subkey that the ceremony bound, in the order of `applied`, [below](/reference/ceremony-record/#the-requests). Only in a completed `apply` that binds subkeys, or that renews with an outside requester ([a renewal](/reference/ceremony-record/#a-renewal), not built). A record that was written before this member was built has none. | No. When the member is there, `check history` checks its shape, and the two files of each request ([the hash chain](/reference/ceremony-record/#the-hash-chain)). |
@@ -575,7 +617,8 @@ A record that decides a field of the ceremony record is named here. A list of fi
 
 ## Versions and compatibility
 
-- The plan, the attempt and the ceremony record each carry `version`. This page is version `1` of the plan and the attempt, and versions `1` and `2` of the ceremony record. The journals and the copies of the wanted files carry none.
+- The plan, the attempt and the ceremony record each carry `version`. This page is version `1` of the attempt, and versions `1` and `2` of the plan and of the ceremony record. The journals and the copies of the wanted files carry none.
+- [The end of a root key](/reference/ceremony-record/#the-end-of-a-root-key) has a member and a change that version `1` does not know, so its plan and its record are of version `2`, however the yes was given. No command writes such a plan or record yet.
 - **Version 2 of the ceremony record** is for a yes in the window (0018 rule 8). A ceremony that is confirmed on the command line still writes version `1`, so its record stays readable for 0.1.0 and 0.2.0. One history can hold both. Versions 0.1.0 and 0.2.0 refuse a history that holds a version 2 record, with `record-version-unknown`, and change nothing. No release writes version 2 yet.
 - From the first version, 0.1.0, on, these formats are [fixed](https://github.com/opwerm/ritueel/blob/main/GOVERNANCE.md#formats-fixed-by-the-first-version): what a released version wrote stays readable.
 - A change to a member or a rule of any of the three is a new version of that file. Adding a member is a change too, because a reader refuses an unknown member.

@@ -40,7 +40,7 @@ func ReadAttempt(data []byte) (*Attempt, error) {
 // Canonical returns the attempt in the canonical form of RFC 8785, with no trailing newline.
 func (a *Attempt) Canonical() ([]byte, error) { return canonjson.Marshal(a) }
 
-// Plan is plan.json, version 1: the members of the table "The plan" of
+// Plan is plan.json, version 1, or version 2 for a root key that ends: the members of the table "The plan" of
 // docs/reference/ceremony-record.md. [ReadPlan] requires version, ceremony, command (apply) and
 // trust_sequence, the members that a check of the history reads, and checks the digests, times and paths it
 // finds. The plan of a set-up of a card has card_setup instead of trust_sequence: see [CardSetup]. The plan of a
@@ -91,6 +91,9 @@ type Plan struct {
 	CardRevocation *CardRevocationPlan `json:"card_revocation,omitempty"`
 	// Renewal is only in the plan of a renewal, which no command makes yet: see [RenewalPlan].
 	Renewal *RenewalPlan `json:"renewal,omitempty"`
+	// CompanyRetire is only in the plan of a root key that ends, which is of version 2 and which no command makes yet: see
+	// [CompanyRetirePlan].
+	CompanyRetire *CompanyRetirePlan `json:"company_retire,omitempty"`
 	// TrustSequence is a pointer so that a missing member is told from a zero. It is nil only in the
 	// plan of a set-up, in the plan of a load, in the plan of the adoption of a root card and in the plan of an answer.
 	TrustSequence *int64 `json:"trust_sequence,omitempty"`
@@ -99,7 +102,7 @@ type Plan struct {
 // ReadPlan reads the bytes of one plan.json, as [ReadRecord] reads a record.
 func ReadPlan(data []byte) (*Plan, error) {
 	var p Plan
-	if err := readVersioned(data, "plan", &p, "made_at", "ceremony_time", "last_record_sha256", "root_reason"); err != nil {
+	if err := readUpTo(newestWith(data, memberCompanyRetire), data, "plan", &p, "made_at", "ceremony_time", "last_record_sha256", "root_reason"); err != nil {
 		return nil, err
 	}
 	c := checker{what: "plan"}
@@ -118,7 +121,10 @@ func ReadPlan(data []byte) (*Plan, error) {
 	}
 	var shape func([]byte, *Plan) error
 	switch {
-	// A renewal comes before all, so that no other kind reads a plan that holds one: its rules refuse the member of every other kind.
+	// The end of a root key is the only plan of version 2, and refuses the member of every other kind.
+	case p.CompanyRetire != nil || holdsChange(p.Applies, ChangeRetireCompanyKey):
+		shape = c.companyRetirePlan
+	// A renewal comes before the others, so that no other kind reads a plan that holds one: its rules refuse the member of every other kind.
 	case p.Renewal != nil || holdsChange(p.Applies, ChangeRenew):
 		shape = c.renewalPlan
 	// The revocation of a card comes next, and refuses the member of every other kind too.

@@ -430,6 +430,39 @@ func (b *Bundle) Birth(first, second string) *Ceremony {
 	return c
 }
 
+// newest is the folder of the newest trust set of a completed ceremony, the lists of every such set, and the numbers of
+// the sets of stopped ceremonies.
+func (b *Bundle) newest() (set string, earlier []history.RootList, dead []int64) {
+	b.t.Helper()
+	for _, c := range b.Ceremonies {
+		if c.Record == nil || c.Record.Command != files.CommandApply {
+			continue
+		}
+		set = b.SetDir(c)
+		list, err := rootlist.ParseList(b.Files[set+"/root-list.json"])
+		b.check(err)
+		named := history.RootList{Name: strings.TrimPrefix(set, "trust/")}
+		for _, r := range list.Roots {
+			named.Keys = append(named.Keys, history.RootKey{Label: r.Label, Pin: r.X509SPKISHA256, Fingerprint: r.OpenPGPFingerprint})
+		}
+		earlier = append(earlier, named)
+	}
+	// The numbers of the sets that no completed ceremony lists are those of stopped ones.
+	listed := map[int64]bool{}
+	for _, l := range earlier {
+		number, _, _ := strings.Cut(l.Name, "-")
+		n, err := strconv.ParseInt(number, 10, 64)
+		b.check(err)
+		listed[n] = true
+	}
+	for n := int64(1); n < b.next(); n++ {
+		if !listed[n] {
+			dead = append(dead, n)
+		}
+	}
+	return set, earlier, dead
+}
+
 // Renewal is how [Bundle.Renew] makes a renewal.
 type Renewal struct {
 	// Reason is the root_reason of the plan and the record: why the card is not the card of the year.
@@ -443,36 +476,7 @@ type Renewal struct {
 func (b *Bundle) Renew(label string, how Renewal) *Ceremony {
 	b.t.Helper()
 	last := b.Write()
-	var previous *Ceremony
-	var earlier []history.RootList
-	for _, c := range b.Ceremonies {
-		if c.Record == nil || c.Record.Command != files.CommandApply {
-			continue
-		}
-		set := b.SetDir(c)
-		list, err := rootlist.ParseList(b.Files[set+"/root-list.json"])
-		b.check(err)
-		named := history.RootList{Name: strings.TrimPrefix(set, "trust/")}
-		for _, r := range list.Roots {
-			named.Keys = append(named.Keys, history.RootKey{Label: r.Label, Pin: r.X509SPKISHA256, Fingerprint: r.OpenPGPFingerprint})
-		}
-		previous, earlier = c, append(earlier, named)
-	}
-	// The numbers of the sets that no completed ceremony lists are those of stopped ones.
-	listed := map[int64]bool{}
-	for _, l := range earlier {
-		number, _, _ := strings.Cut(l.Name, "-")
-		n, err := strconv.ParseInt(number, 10, 64)
-		b.check(err)
-		listed[n] = true
-	}
-	var dead []int64
-	for n := int64(1); n < b.next(); n++ {
-		if !listed[n] {
-			dead = append(dead, n)
-		}
-	}
-	set := b.SetDir(previous)
+	set, earlier, dead := b.newest()
 	list, err := rootlist.ParseList(b.Files[set+"/root-list.json"])
 	b.check(err)
 	after := how.After

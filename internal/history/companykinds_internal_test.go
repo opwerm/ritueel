@@ -38,6 +38,8 @@ func TestCompanyCeremonyOfARecordAndAPlan(t *testing.T) {
 			&files.Plan{CompanyBirth: &files.CompanyBirthPlan{}}, "a company's birth"},
 		"a renewal": {&files.Record{Applied: []any{change(files.ChangeRenew, "roots/A"), change(files.ChangeRenew, files.RenewRootList)}},
 			renewal(files.RenewRootList), "a renewal of a company's root"},
+		"the end of a key": {&files.Record{Applied: []any{change(files.ChangeRetireCompanyKey, "A")}},
+			&files.Plan{CompanyRetire: &files.CompanyRetirePlan{}}, "the end of a root key"},
 		"a person's renewal": {&files.Record{Applied: []any{change(files.ChangeRenew, "roots/A")}}, renewal("vouches/x.asc"), ""},
 		"nothing":            {&files.Record{}, &files.Plan{}, ""},
 	} {
