@@ -1,0 +1,392 @@
+package app
+
+import (
+	"encoding/json"
+
+	"ritueel.id/ritueel/internal/window"
+)
+
+// This file is the JSON of ui/src/app/engine/types.ts and its area files, as far as the goals of this package use it. A member that is not
+// set is left out, a list that must be there is never null, and every number is a whole one: the page refuses anything else.
+
+// List is a list that the page always wants: an empty one is [] and never null.
+type List[T any] []T
+
+// MarshalJSON writes the list.
+func (l List[T]) MarshalJSON() ([]byte, error) {
+	if l == nil {
+		return []byte("[]"), nil
+	}
+	return json.Marshal([]T(l))
+}
+
+// View is everything that the screens draw. It does not change after it was given out.
+type View struct {
+	Owners List[Owner] `json:"owners"`
+	Cards  List[Card]  `json:"cards"`
+	Left   List[Left]  `json:"left"`
+	Goal   *GoalView   `json:"goal,omitempty"`
+	Just   *Just       `json:"just,omitempty"`
+}
+
+// Owner is a person or an organisation with its keys.
+type Owner struct {
+	ID     string         `json:"id"`
+	Name   string         `json:"name"`
+	Groups List[KeyGroup] `json:"groups"`
+}
+
+// KeyGroup are the keys of one kind that an owner has.
+type KeyGroup struct {
+	Way   string        `json:"way"`
+	Name  string        `json:"name"`
+	State string        `json:"state"`
+	About string        `json:"about"`
+	Tiles List[KeyTile] `json:"tiles"`
+}
+
+// KeyTile is one key with a picture and a line.
+type KeyTile struct {
+	ID     string      `json:"id"`
+	Title  string      `json:"title"`
+	Named  bool        `json:"named"`
+	Text   string      `json:"text"`
+	Things List[Thing] `json:"things"`
+}
+
+// The kinds and roles of a [Thing].
+const (
+	KindCard = "card"
+	KindOld  = "old"
+
+	RoleRoot = "root"
+	RoleDay  = "day"
+	RoleOld  = "old"
+	RoleNew  = "new"
+)
+
+// Thing is something that holds a key and can be drawn.
+type Thing struct {
+	Name     string `json:"name"`
+	Kind     string `json:"kind"`
+	Role     string `json:"role"`
+	Colour   string `json:"colour,omitempty"`
+	Lost     bool   `json:"lost,omitempty"`
+	Unsigned bool   `json:"unsigned,omitempty"`
+}
+
+// Card is a card as the page draws it. Its ID is made for the page and is never the serial number.
+type Card struct {
+	Thing
+	ID      string       `json:"id"`
+	Plugged bool         `json:"plugged"`
+	Holds   List[string] `json:"holds"`
+	State   string       `json:"state"`
+	Good    bool         `json:"good"`
+}
+
+// Left is one line of "Left to do". The goals of this package leave only root cards that are not in their places.
+type Left struct {
+	Kind      string `json:"kind"`
+	Card      string `json:"card,omitempty"`
+	ApartFrom string `json:"apartFrom,omitempty"`
+}
+
+// Just is what was done last.
+type Just struct {
+	Made string `json:"made,omitempty"`
+}
+
+// GoalView is the goal that is started and not finished.
+type GoalView struct {
+	ID    string       `json:"id"`
+	Title string       `json:"title"`
+	Way   string       `json:"way"`
+	Place string       `json:"place"`
+	Parts List[string] `json:"parts"`
+	Steps List[Step]   `json:"steps"`
+	// At is the step of now, from 0.
+	At int `json:"at"`
+	// Open is true while the steps are on the screen.
+	Open bool `json:"open"`
+	// Stopped is the day on which the person stopped.
+	Stopped string `json:"stopped,omitempty"`
+	Now     Now    `json:"now"`
+}
+
+// Step is one step of a goal: one of the types below, which hold a [Base].
+type Step interface{ base() *Base }
+
+// Base is what every step has. Kind says which type it is.
+type Base struct {
+	Kind  string `json:"kind"`
+	Part  int    `json:"part"`
+	Title string `json:"title"`
+	Needs string `json:"needs"`
+}
+
+func (b *Base) base() *Base { return b }
+
+// The kinds of steps that have no members of their own.
+const (
+	StepOldKey     = "old-key"
+	StepPassphrase = "passphrase"
+	StepEndPlaces  = "end-places"
+)
+
+// PlainStep is a step with one of the kinds above.
+type PlainStep struct{ Base }
+
+// NewCardStep prepares a new card.
+type NewCardStep struct {
+	Base
+	Card   string `json:"card"`
+	Role   string `json:"role"`
+	Colour string `json:"colour"`
+	// Nth counts the new cards of the goal, from 1.
+	Nth int `json:"nth"`
+}
+
+// YesStep is a step that is only the typed yes to a plan that signs.
+type YesStep struct {
+	Base
+	Covers List[string] `json:"covers"`
+}
+
+// The runs of a [TouchStep].
+const (
+	RunMainKeys = "main-keys"
+	RunDayKeys  = "day-keys"
+)
+
+// TouchStep is a step in which known cards are touched.
+type TouchStep struct {
+	Base
+	Run   string       `json:"run"`
+	Card  string       `json:"card,omitempty"`
+	Cards List[string] `json:"cards"`
+	// Only is true when no other card may be plugged in.
+	Only    bool     `json:"only"`
+	Touches int      `json:"touches"`
+	About   []string `json:"about,omitempty"`
+	// Sure says what happens after a typed yes, one sentence each.
+	Sure []string `json:"sure,omitempty"`
+}
+
+// FilesStep saves files. Second is true when the first copy is written already.
+type FilesStep struct {
+	Base
+	Second bool `json:"second,omitempty"`
+}
+
+// AwayStep puts the root cards away.
+type AwayStep struct {
+	Base
+	Cards List[string] `json:"cards"`
+}
+
+// Phase is how far the step of now is.
+type Phase string
+
+// The phases.
+const (
+	PhaseForm   Phase = "form"
+	PhasePlug   Phase = "plug"
+	PhasePIN    Phase = "pin"
+	PhaseTouch  Phase = "touch"
+	PhaseCards  Phase = "cards"
+	PhaseReady  Phase = "ready"
+	PhaseRun    Phase = "run"
+	PhaseWork   Phase = "work"
+	PhaseMissed Phase = "missed"
+	PhaseDone   Phase = "done"
+)
+
+// Now is the state of the step of now.
+type Now struct {
+	Phase Phase `json:"phase"`
+	Ask   *Ask  `json:"ask,omitempty"`
+	// Missing, Extra and Wrong are names of cards that must come, that must leave, and that do no harm.
+	Missing   []string    `json:"missing,omitempty"`
+	Extra     []string    `json:"extra,omitempty"`
+	Wrong     []string    `json:"wrong,omitempty"`
+	Fresh     string      `json:"fresh,omitempty"`
+	FreshSeen int         `json:"freshSeen,omitempty"`
+	Waits     *Waits      `json:"waits,omitempty"`
+	Touched   int         `json:"touched,omitempty"`
+	Lines     []TouchLine `json:"lines,omitempty"`
+	Stop      *StopView   `json:"stop,omitempty"`
+	OldKey    *OldKeyView `json:"oldKey,omitempty"`
+	Places    []string    `json:"places,omitempty"`
+}
+
+// Waits is the card that blinks. Until is in milliseconds since 1970.
+type Waits struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Until int64  `json:"until"`
+}
+
+// The reasons of a stop.
+const (
+	StopLate      = "late"
+	StopStopped   = "stopped"
+	StopUnplugged = "unplugged"
+)
+
+// StopView says why a step stopped.
+type StopView struct {
+	Why  string `json:"why"`
+	Card string `json:"card,omitempty"`
+}
+
+// OldKeyView is what the page shows of the old key.
+type OldKeyView struct {
+	From   string   `json:"from"`
+	InGPG  KeyName  `json:"inGpg"`
+	File   string   `json:"file,omitempty"`
+	NoFile bool     `json:"noFile,omitempty"`
+	Opened *KeyName `json:"opened,omitempty"`
+}
+
+// KeyName is what a person knows a GPG key by.
+type KeyName struct {
+	Name        string `json:"name"`
+	Address     string `json:"address"`
+	Fingerprint string `json:"fingerprint"`
+	Made        string `json:"made"`
+}
+
+// TouchLine is one line of the list of a step with touches.
+type TouchLine struct {
+	Code     string `json:"code"`
+	Card     string `json:"card"`
+	Key      string `json:"key"`
+	Subject  string `json:"subject,omitempty"`
+	Touches  int    `json:"touches"`
+	Done     int    `json:"done"`
+	Finished bool   `json:"finished"`
+	// Again is true for a line that was finished before the step stopped, and is done once more.
+	Again bool `json:"again,omitempty"`
+}
+
+// The kinds of an [Ask].
+const (
+	AskOpen          = "open"
+	AskNewPassphrase = "new-passphrase"
+	AskOldKey        = "old-key"
+	AskNewPIN        = "new-pin"
+	AskBegin         = "begin"
+	AskYes           = "yes"
+)
+
+// Ask is what ritueel asks next. The page draws a button for it, and the question itself is on a page of its own.
+type Ask struct {
+	Kind string
+	// Then is what is done after an AskOpen.
+	Then string
+	// Shortest is the shortest new passphrase.
+	Shortest int
+	// PIN is the PIN that a new card gets, and PINs are those of an AskBegin.
+	PIN  *PINWanted
+	PINs []PINWanted
+	// OldKey is true when an AskBegin wants the passphrase of the old key too.
+	OldKey bool
+	// Name is what the person types for an AskYes.
+	Name string
+}
+
+// MarshalJSON writes the members that the kind has, and no other.
+func (a Ask) MarshalJSON() ([]byte, error) {
+	out := map[string]any{"kind": a.Kind}
+	switch a.Kind {
+	case AskOpen:
+		out["then"] = map[string]string{"do": a.Then}
+	case AskNewPassphrase:
+		out["shortest"] = a.Shortest
+	case AskNewPIN:
+		out["pin"] = a.PIN
+	case AskBegin:
+		out["pins"], out["oldKey"] = List[PINWanted](a.PINs), a.OldKey
+	case AskYes:
+		out["name"] = a.Name
+	}
+	return json.Marshal(out)
+}
+
+// The PINs of a [PINWanted].
+const (
+	PINRootCard = "root-card"
+	PINGPG      = "gpg"
+)
+
+// PINWanted is a PIN that a question wants.
+type PINWanted struct {
+	Card      string `json:"card"`
+	Which     string `json:"which"`
+	Shortest  int    `json:"shortest"`
+	Longest   int    `json:"longest"`
+	TriesLeft int    `json:"triesLeft"`
+}
+
+// Preview is what comes out of a wish, before anything starts.
+type Preview struct {
+	Have     List[Have] `json:"have"`
+	Also     string     `json:"also"`
+	Risk     string     `json:"risk,omitempty"`
+	NotBuilt []string   `json:"notBuilt,omitempty"`
+	Plan     PlanView   `json:"plan"`
+	Ask      *Ask       `json:"ask,omitempty"`
+}
+
+// Have is one thing that the person will have.
+type Have struct {
+	Thing Thing  `json:"thing"`
+	Text  string `json:"text"`
+}
+
+// PlanView is the plan of a [Preview].
+type PlanView struct {
+	Minutes  int           `json:"minutes"`
+	Rows     List[PlanRow] `json:"rows"`
+	Ready    string        `json:"ready"`
+	Who      string        `json:"who,omitempty"`
+	Guide    *Link         `json:"guide,omitempty"`
+	CanStart bool          `json:"canStart"`
+	Why      string        `json:"why,omitempty"`
+}
+
+// PlanRow is one part of a plan.
+type PlanRow struct {
+	Title string `json:"title"`
+	Does  string `json:"does"`
+	Needs string `json:"needs"`
+}
+
+// Link is a page outside the app, by its name and never by its address. Slug and Place are those of a page "guide", Code that of a page
+// "help", and Kind that of a page "github".
+type Link struct {
+	Page  string `json:"page"`
+	Slug  string `json:"slug,omitempty"`
+	Place string `json:"place,omitempty"`
+	Code  string `json:"code,omitempty"`
+	Kind  string `json:"kind,omitempty"`
+}
+
+// Want is the wish of the page for a first key.
+type Want struct {
+	Way           string `json:"way"`
+	Place         string `json:"place"`
+	Days          int    `json:"days"`
+	Old           bool   `json:"old"`
+	CloudSign     bool   `json:"cloudSign"`
+	SignPlace     string `json:"signPlace,omitempty"`
+	SharedAccount bool   `json:"sharedAccount,omitempty"`
+	NewCards      bool   `json:"newCards,omitempty"`
+}
+
+// readWant reads a [Want]. ok is false for another wish.
+func readWant(m window.Message) (w Want, ok bool) {
+	err := m.Read(&w)
+	return w, err == nil && w.Way != ""
+}

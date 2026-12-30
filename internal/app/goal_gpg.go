@@ -1,0 +1,266 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+
+	"ritueel.id/ritueel/internal/guide"
+	"ritueel.id/ritueel/internal/next"
+	"ritueel.id/ritueel/internal/smartcard/openpgpapp"
+	"ritueel.id/ritueel/internal/window"
+)
+
+// This file is the goal "your own GPG key on cards": two main keys on two root cards, and day-to-day cards below the first. It begins with an
+// old GPG key, which signs for the new ones. The birth without an old key is the branch !j.old in Outline: it takes the place of the
+// steps that open and adopt the old key. It is not built, so such a wish has a preview and no start.
+
+type gpgGoal struct{}
+
+const (
+	wayGPG     = "gpg"
+	placeCards = "cards"
+	mostDays   = 3
+)
+
+// ID implements [Goal].
+func (gpgGoal) ID() string { return "first-gpg" }
+
+// Read implements [Goal].
+func (gpgGoal) Read(wish window.Message) (Job, error) {
+	w, ok := readWant(wish)
+	if !ok || w.Way != wayGPG || w.Place != placeCards || w.CloudSign {
+		return nil, nil
+	}
+	if w.Days < 1 || w.Days > mostDays {
+		return nil, fmt.Errorf("%w: a key has one to %d day-to-day cards", window.ErrMessage, mostDays)
+	}
+	return &gpgJob{old: w.Old, count: w.Days}, nil
+}
+
+// Resume implements [Goal].
+func (gpgGoal) Resume(p Plan) (Job, error) {
+	if len(p.Roots) != 2 || len(p.Days) < 1 || len(p.Days) > mostDays {
+		return nil, fmt.Errorf("app: the plan file does not name the cards of its goal")
+	}
+	return &gpgJob{old: true, count: len(p.Days), roots: p.Roots, days: p.Days}, nil
+}
+
+// gpgJob is the goal with its answers. The names of the cards are chosen when the goal starts.
+type gpgJob struct {
+	old         bool
+	count       int
+	roots, days []string
+}
+
+func (j *gpgJob) names(f *Facts) (roots, days []string) {
+	if j.roots != nil {
+		return j.roots, j.days
+	}
+	return f.Book.free("root", 2), f.Book.free("day", j.count)
+}
+
+// Preview implements [Job].
+func (j *gpgJob) Preview(f *Facts) (any, error) {
+	roots, days := j.names(f)
+	plan, err := guide.PlanOf(guide.Answers{Goal: guide.GoalMakeGPG, Key: guide.KeyGPG, Place: guide.PlaceCards, OldKey: j.old, DailyCards: j.count,
+		Names: guide.Names{Root: roots, Daily: days}})
+	if err != nil {
+		return nil, err
+	}
+	p := Preview{
+		Also: "Your old GPG key signs for the new keys, and stays valid until you end it. Every year you renew the new keys, in about 10 minutes.",
+		Plan: PlanView{Minutes: 25 + 5*j.count, Ready: strings.Join(plan.Ready, "; ") + ".", Who: plan.Who, CanStart: j.old,
+			Guide: &Link{Page: "guide", Slug: gpgGuide, Place: placeCards}},
+		NotBuilt: []string{"ritueel does not publish your keys in this window yet. You do that yourself at the end."},
+	}
+	for _, r := range plan.Result {
+		role, colours := RoleRoot, roots
+		if r.Kind == guide.ResultDailyCard {
+			role, colours = RoleDay, days
+		} else if r.Kind != guide.ResultPublishedCard && r.Kind != guide.ResultStandbyCard {
+			continue
+		}
+		p.Have = append(p.Have, Have{Thing: Thing{Name: r.Card, Kind: KindCard, Role: role, Colour: colourOf(role, max(0, slices.Index(colours, r.Card)))},
+			Text: r.Title + ". " + r.Text})
+	}
+	first := PlanRow{Title: "Prepare", Does: "Open your old key. Choose one passphrase for ritueel.", Needs: "You need the passphrase of your old key. No card yet."}
+	if !j.old {
+		p.Also = "Your main key is valid for three years, your day-to-day keys for 13 months. Every year you renew them, in about 10 minutes."
+		p.Plan.Why = "ritueel cannot make a first GPG key without an old one in this window yet."
+		first.Does, first.Needs = "Type your name and address. Choose one passphrase for ritueel.", "No card yet."
+	}
+	p.Plan.Rows = List[PlanRow]{first,
+		{Title: "Root cards", Does: "Make two root cards and the two main keys.", Needs: fmt.Sprintf("You need two new cards. About %d touches, 10 minutes.", 2+mainKeyTouches)},
+		j.dayRow(roots),
+		{Title: "Put away", Does: "The two root cards go to two different places.", Needs: "You can also do this later."}}
+	return p, nil
+}
+
+const gpgGuide = "main-keys-on-cards"
+
+func (j *gpgJob) dayRow(roots []string) PlanRow {
+	touches, minutes := dayTouches*j.count+encryptionTouches, 5*j.count
+	if j.count == 1 {
+		return PlanRow{Title: "Day-to-day card", Does: "Make the card that you use every day.",
+			Needs: fmt.Sprintf("You need one new card, and %s. About %d touches, %d minutes.", roots[0], touches, minutes)}
+	}
+	return PlanRow{Title: "Day-to-day cards", Does: "Make the cards that you use every day.",
+		Needs: fmt.Sprintf("You need %s new cards, and %s. About %d touches, %d minutes.", []string{"two", "three"}[j.count-2], roots[0], touches, minutes)}
+}
+
+// The touches of the ceremonies, as their plans count them for a key with one address. A test holds them to the plans. The page shows them for a
+// step that is still to come, and the number of the plan itself at the step.
+const (
+	mainKeyTouches    = 13
+	dayTouches        = 4
+	encryptionTouches = 1
+)
+
+// Outline implements [Job].
+func (j *gpgJob) Outline(f *Facts) Outline {
+	j.roots, j.days = j.names(f)
+	out := Outline{Title: "Make my GPG key", Way: wayGPG, Place: placeCards, Parts: []string{"Prepare", "Root cards", "Day-to-day card", "Put away"}}
+	if j.count > 1 {
+		out.Parts[2] = "Day-to-day cards"
+	}
+	add := func(w Work) { out.Steps = append(out.Steps, w) }
+	passphrase := Work{View: plain(StepPassphrase, 0, "Choose one passphrase", "paper and a pen"), Do: func(ctx context.Context, l *Leader) error { return l.ChoosePassphrase(ctx) }}
+	places := Work{View: plain(StepEndPlaces, 0, "Choose two places for files", "two places for files, for example two USB sticks"),
+		Do: func(ctx context.Context, l *Leader) error { return l.ChoosePlaces(ctx) }}
+
+	// j.old is always true here: without an old key the steps "who" and the passphrase come, and no adoption
+	add(Work{View: plain(StepOldKey, 0, "Open your old key", "the passphrase of your old key"), Do: func(ctx context.Context, l *Leader) error { return l.OpenOldKey(ctx) }})
+	add(passphrase)
+	add(places)
+	add(Work{View: &YesStep{Base: Base{Kind: "yes", Title: "Take your old key into ritueel", Needs: "the name, typed"}, Covers: []string{"Take your old key into ritueel"}},
+		Done: func(f *Facts) bool { return f.Adopted }, Do: j.adopt})
+
+	// what lives only in one try is asked again when the goal goes on
+	if f.Adopted && len(f.Sealed) == 0 {
+		add(passphrase)
+	}
+	for i, name := range j.roots {
+		add(j.rootCard(i, name))
+	}
+	if f.Adopted && !f.MainKeys() {
+		add(places)
+	}
+	main := &TouchStep{Base: Base{Kind: "touch", Part: 1, Title: "Make the two main keys",
+		Needs: fmt.Sprintf("%s and %s, about %d touches, 5 minutes", j.roots[0], j.roots[1], mainKeyTouches)},
+		Run: RunMainKeys, Cards: j.roots, Only: true, Touches: mainKeyTouches,
+		Sure: []string{"Two new main keys are made, one on each card.", "Your old key signs for both, so that others can trust them."}}
+	add(Work{View: main, Done: func(f *Facts) bool { return f.MainKeys() }, Do: func(ctx context.Context, l *Leader) error {
+		return l.Ceremony(ctx, Ceremony{Kind: next.MainKeys, Phase: PhaseRun, Name: l.Facts().Name, Only: true, Step: main, KeyDir: l.oldKeyFolder, EndNotices: l.noticeFolder})
+	}})
+	add(Work{View: &FilesStep{Base: Base{Kind: "files", Part: 1, Title: "Save the files that can end a key", Needs: "the second of your two places"}, Second: true},
+		// the bundle does not say that the files were copied, but the step after this one begins with a card file
+		Done: func(f *Facts) bool { _, next := f.Cards[j.days[0]]; return next },
+		Do:   func(ctx context.Context, l *Leader) error { return l.SaveNotices(ctx) }})
+	for i, name := range j.days {
+		add(j.dayCard(i, name))
+		keys := &TouchStep{Base: Base{Kind: "touch", Part: 2, Title: "Make the keys of " + name, Needs: fmt.Sprintf("%s and %s, about %d touches, 3 minutes", name, j.roots[0], dayTouches)},
+			Run: RunDayKeys, Card: name, Cards: []string{name, j.roots[0]}, Touches: dayTouches,
+			Sure: []string{name + " makes two keys, to sign and to log in.", "Your main key on " + j.roots[0] + " signs for them."}}
+		add(Work{View: keys, Done: func(f *Facts) bool { return f.Cards[name].Keys }, Do: func(ctx context.Context, l *Leader) error {
+			return l.Ceremony(ctx, Ceremony{Kind: next.Subkeys, Card: name, Phase: PhaseRun, Name: l.Facts().Name, Step: keys})
+		}})
+	}
+	mail := &TouchStep{Base: Base{Kind: "touch", Part: 2, Title: "Make the key for your mail", Needs: fmt.Sprintf("%s, %d touch", j.roots[0], encryptionTouches)},
+		Run: RunDayKeys, Card: j.days[0], Cards: []string{j.roots[0]}, Touches: encryptionTouches,
+		Sure: []string{"ritueel makes one key that opens mail, and locks a copy of it with your passphrase.", "Your main key on " + j.roots[0] + " signs for it."}}
+	add(Work{View: mail, Done: func(f *Facts) bool { return f.Encrypted }, Do: func(ctx context.Context, l *Leader) error {
+		if err := wantEncryption(l.s.dir); err != nil {
+			return err
+		}
+		return l.Ceremony(ctx, Ceremony{Kind: next.EncryptionKey, Card: j.roots[0], Phase: PhaseRun, Name: l.Facts().Name, Step: mail})
+	}})
+	for _, name := range j.days {
+		load := &TouchStep{Base: Base{Kind: "touch", Part: 2, Title: "Put the key for your mail on " + name, Needs: name + ", no touches"},
+			Run: RunDayKeys, Card: name, Cards: []string{name}}
+		add(Work{View: load, Done: func(f *Facts) bool { return f.Cards[name].Loaded }, Do: func(ctx context.Context, l *Leader) error {
+			return l.Ceremony(ctx, Ceremony{Kind: next.EncryptionLoad, Card: name, Phase: PhaseWork, Step: load})
+		}})
+	}
+	add(Work{View: &AwayStep{Base: Base{Kind: "root-away", Part: 3, Title: "Put the root cards away", Needs: "two different places"}, Cards: j.roots}, Do: j.putAway})
+	return out
+}
+
+func plain(kind string, part int, title, needs string) Step {
+	return &PlainStep{Base{Kind: kind, Part: part, Title: title, Needs: needs}}
+}
+
+func newCardStep(part, nth int, name, role, colour, needs string) Step {
+	return &NewCardStep{Base: Base{Kind: "new-card", Part: part, Title: "Make " + name + " ready", Needs: needs}, Card: name, Role: role, Colour: colour, Nth: nth}
+}
+
+func (j *gpgJob) rootCard(i int, name string) Work {
+	colour := colourOf(RoleRoot, i)
+	return Work{
+		View: newCardStep(1, i+1, name, RoleRoot, colour, "a new card and 1 touch"),
+		Done: func(f *Facts) bool { return f.Cards[name].Ready },
+		Do: func(ctx context.Context, l *Leader) error {
+			return l.NewCard(ctx, NewCard{Name: name, Role: RoleRoot, Colour: colour, Want: func(serial openpgpapp.Serial) error {
+				return wantRootCard(l.s.dir, name, serial, i, l.person(), l.s.cfg.Now())
+			}})
+		},
+	}
+}
+
+func (j *gpgJob) dayCard(i int, name string) Work {
+	colour := colourOf(RoleDay, i)
+	return Work{
+		View: newCardStep(2, len(j.roots)+i+1, name, RoleDay, colour, "a new card"),
+		Done: func(f *Facts) bool { return f.Cards[name].Ready },
+		Do: func(ctx context.Context, l *Leader) error {
+			return l.NewCard(ctx, NewCard{Name: name, Role: RoleDay, Colour: colour, Want: func(serial openpgpapp.Serial) error {
+				return wantDayCard(l.s.dir, name, serial, l.person())
+			}})
+		},
+	}
+}
+
+// adopt makes the bundle and takes the old key into it.
+func (j *gpgJob) adopt(ctx context.Context, l *Leader) error {
+	if l.s.dir == "" {
+		dir, err := l.s.cfg.Keeper.NewBundle(l.old.person.name)
+		if err != nil {
+			return err
+		}
+		if err := l.s.cfg.Keeper.KeepPlan(Plan{Goal: gpgGoal{}.ID(), Owner: l.old.person.name, Dir: dir, AgreedAt: l.s.cfg.Now(), Roots: j.roots, Days: j.days}); err != nil {
+			return err
+		}
+		l.s.setDir(dir)
+	}
+	if err := l.settle(ctx); err != nil {
+		return err
+	}
+	if err := startBundle(l.s.dir, l.old.person, l.old.fingerprint, l.s.cfg.Now()); err != nil {
+		return err
+	}
+	if err := l.s.look(ctx); err != nil {
+		return err
+	}
+	export, err := l.old.read(l.s.dir)
+	if err != nil {
+		return err
+	}
+	defer clear(export)
+	defer l.forgetOldKey()
+	return l.Ceremony(ctx, Ceremony{Kind: next.KeyAdoption, Phase: PhaseWork, Name: l.old.person.name, Export: export, KeyDir: l.newKeyFolder})
+}
+
+// putAway ends the goal. A root card that is not in its place yet is one line of "Left to do".
+func (j *gpgJob) putAway(ctx context.Context, l *Leader) error {
+	a, err := l.Form(ctx, Now{Phase: PhaseForm}, actRootAway)
+	if err != nil {
+		return err
+	}
+	for i, name := range j.roots {
+		if !slices.Contains(a.there, name) {
+			l.left = append(l.left, Left{Kind: leftCardPlace, Card: name, ApartFrom: j.roots[1-i]})
+		}
+	}
+	return nil
+}

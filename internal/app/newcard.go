@@ -1,0 +1,303 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"slices"
+
+	"ritueel.id/ritueel/internal/daycard"
+	"ritueel.id/ritueel/internal/next"
+	"ritueel.id/ritueel/internal/rootcard"
+	"ritueel.id/ritueel/internal/smartcard/apdu"
+	"ritueel.id/ritueel/internal/smartcard/openpgpapp"
+	"ritueel.id/ritueel/internal/window/question"
+)
+
+// NewCard is a card that is new and gets a name, its PIN and its first ceremony.
+type NewCard struct {
+	Name, Role, Colour string
+	// Want writes the wanted files that name the card. It may be called again with another card, as long as the ceremony did not run.
+	Want func(serial openpgpapp.Serial) error
+}
+
+// The lengths of the PINs, as the question page has them.
+const (
+	shortestPIN    = 6
+	longestRootPIN = 8
+	longestGPGPIN  = 127
+)
+
+// NewCard prepares a new card. The person says that it is new, with the button of the question for its PIN: nothing else makes a card
+// new, and no card is written before that word.
+func (l *Leader) NewCard(ctx context.Context, c NewCard) error {
+	kind, phase := next.RootCardAdoption, PhaseTouch
+	if c.Role == RoleDay {
+		kind, phase = next.CardSetup, PhaseWork
+	}
+	if c.Role == RoleRoot && !l.Facts().Test && !l.s.cfg.RealRootCards { // before its PIN is set: the plan of the ceremony comes after that
+		_, err := l.refused(ctx, errRealCard)
+		return err
+	}
+	refused := allowed{} // cards that are not new, or cannot be used
+	if err := l.settle(ctx); err != nil {
+		return err
+	}
+	for {
+		serial, assigned, err := l.takeCard(ctx, c, refused)
+		if err != nil {
+			return err
+		}
+		held := func() {}
+		if !l.known[c.Name] {
+			var done bool
+			if held, done, err = l.newPIN(ctx, c, serial, assigned, refused); err != nil {
+				return err
+			}
+			if !done {
+				continue
+			}
+		}
+		if err := l.s.cfg.Keeper.KeepCard(KnownCard{Serial: serial, Name: c.Name, Colour: c.Colour, Role: c.Role}); err != nil {
+			held()
+			return err
+		}
+		if err := l.s.look(ctx); err != nil {
+			held()
+			return err
+		}
+		return l.Ceremony(ctx, Ceremony{Kind: kind, Card: c.Name, Phase: phase, Now: true, held: held})
+	}
+}
+
+// takeCard waits for the one new card, or for the card that has the name already because the step stopped before. It returns when the
+// person pressed the button for the PIN, or at once when the PIN is known.
+func (l *Leader) takeCard(ctx context.Context, c NewCard, refused allowed) (serial openpgpapp.Serial, assigned bool, err error) {
+	defer l.s.update(func() { l.s.awaits = false })
+	tries := map[openpgpapp.Serial]int{}
+	for {
+		f := l.Facts()
+		file, named := f.Cards[c.Name]
+		assigned = named && !refused[uint32(file.Serial)]
+		l.s.update(func() { l.s.awaits = !assigned })
+		var fresh []seat
+		var unread bool
+		a, err := l.Until(ctx, func() (Now, []string, bool) {
+			fresh, unread = nil, false
+			now := Now{Phase: PhasePlug}
+			for _, p := range l.s.cards.plugged() {
+				known, inBook := f.Book.card(p.serial)
+				switch {
+				case assigned && p.serial == file.Serial:
+					fresh = append(fresh, p)
+				case p.serial == 0 || refused[uint32(p.serial)]:
+				case inBook:
+					now.Wrong = append(now.Wrong, known.Name)
+				case !assigned:
+					fresh = append(fresh, p)
+				}
+			}
+			if len(fresh) != 1 {
+				if assigned {
+					now.Missing = []string{c.Name}
+				}
+				now.FreshSeen = len(fresh)
+				return now, nil, false
+			}
+			serial = fresh[0].serial
+			if assigned && l.known[c.Name] {
+				return now, nil, true
+			}
+			left, seen := tries[serial]
+			if !seen {
+				unread = true
+				return now, nil, true
+			}
+			now = Now{Phase: PhasePIN, Fresh: fresh[0].id, FreshSeen: 1, Ask: &Ask{Kind: AskNewPIN, PIN: c.pin(left)}}
+			return now, []string{asks(AskNewPIN)}, false
+		})
+		switch {
+		case err != nil:
+			return 0, false, err
+		case unread:
+			left, err := l.lookAtNew(ctx, c, serial, assigned)
+			if err == nil {
+				tries[serial] = left
+				continue
+			}
+			if ctx.Err() != nil {
+				return 0, false, ctx.Err()
+			}
+			if l.s.cards.here(serial) { // else it was pulled out while it was read
+				refused[uint32(serial)] = true
+				if err := l.Say(ctx, "ritueel does not use this card", newCardSentence(err)); err != nil {
+					return 0, false, err
+				}
+			}
+		case a != nil, l.known[c.Name]:
+			return serial, assigned, nil
+		}
+	}
+}
+
+func (c NewCard) pin(tries int) *PINWanted {
+	if c.Role == RoleDay {
+		return &PINWanted{Card: c.Name, Which: PINGPG, Shortest: shortestPIN, Longest: longestGPGPIN, TriesLeft: tries}
+	}
+	return &PINWanted{Card: c.Name, Which: PINRootCard, Shortest: shortestPIN, Longest: longestRootPIN, TriesLeft: tries}
+}
+
+// errHasPIN is a card that was called nothing yet and has a PIN of somebody.
+var errHasPIN = errors.New("app: the card has a PIN already")
+
+// minTries is how many tries a card must have before its first PIN is set.
+const minTries = 3
+
+// lookAtNew reads a card that may be new. It sends no PIN and writes nothing.
+func (l *Leader) lookAtNew(ctx context.Context, c NewCard, serial openpgpapp.Serial, assigned bool) (tries int, err error) {
+	l.s.cards.use.Lock()
+	defer l.s.cards.use.Unlock()
+	if c.Role == RoleDay {
+		tries, err = l.dayTries(ctx, serial)
+	} else {
+		var state rootcard.State
+		if state, err = l.rootState(ctx, uint32(serial)); err == nil && !assigned && state.PIN.Factory != rootcard.Yes {
+			return 0, errHasPIN
+		}
+		tries = state.PIN.TriesLeft
+	}
+	if err == nil && tries < minTries {
+		return 0, rootcard.ErrTriesLow
+	}
+	return tries, err
+}
+
+func (l *Leader) rootState(ctx context.Context, serial uint32) (rootcard.State, error) {
+	card, err := l.s.cfg.Readers.RootPIN(ctx, serial)
+	if err != nil {
+		return rootcard.State{}, err
+	}
+	defer func() { _ = card.Close() }()
+	return card.Look(ctx)
+}
+
+func (l *Leader) rootTries(ctx context.Context, serial uint32) (int, error) {
+	state, err := l.rootState(ctx, serial)
+	return state.PIN.TriesLeft, err
+}
+
+func (l *Leader) dayTries(ctx context.Context, serial openpgpapp.Serial) (int, error) {
+	card, err := l.s.cfg.Readers.DayPIN(ctx, serial)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = card.Close() }()
+	tries, err := card.PINTries()
+	return tries.User, err
+}
+
+// newPIN asks for the PIN, writes the wanted files and sets the PIN. The files come first: when the program ends in the middle, they say which
+// card it was. held gives the window back; it is held for the questions of the ceremony that follows. done is false when the step begins
+// again.
+func (l *Leader) newPIN(ctx context.Context, c NewCard, serial openpgpapp.Serial, assigned bool, refused allowed) (held func(), done bool, err error) {
+	release, err := l.s.cfg.Window.Hold(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	defer func() {
+		if !done {
+			release()
+		}
+	}()
+	q := question.Choice{What: question.RootCardPIN, Card: c.Name, Title: "Choose the PIN of " + c.Name, Button: "This card is new: set the PIN",
+		Lines: []string{"The card asks for this PIN before it signs. ritueel does not keep it, so write it down."}}
+	if c.Role == RoleDay {
+		q.What = question.GPGPIN
+	}
+	if assigned {
+		q.Lines = append(q.Lines, "If you chose a PIN for "+c.Name+" before the step stopped, type that one.")
+	}
+	pin, err := l.s.cfg.Window.Choose(ctx, q)
+	if yes, err := said(ctx, err); err != nil || !yes {
+		return nil, false, err
+	}
+	defer clear(pin)
+	if !assigned {
+		if err := c.Want(serial); err != nil {
+			return nil, false, l.Say(ctx, haltTitle, sentence(err))
+		}
+		if err := l.s.look(ctx); err != nil {
+			return nil, false, err
+		}
+	}
+	l.Show(Now{Phase: PhaseWork})
+	if err := l.setPIN(ctx, c, serial, assigned, pin); err != nil {
+		if ctx.Err() != nil {
+			return nil, false, ctx.Err()
+		}
+		if isAny(err, errHasPIN, rootcard.ErrNotNew, rootcard.ErrNeither, rootcard.ErrTriesLow, daycard.ErrNotNew, daycard.ErrNeitherUserPIN, daycard.ErrTriesLow) {
+			refused[uint32(serial)] = true
+		}
+		return nil, false, l.Say(ctx, "The PIN of "+c.Name+" is not set", newCardSentence(err))
+	}
+	if l.known == nil {
+		l.known = map[string]bool{}
+	}
+	l.known[c.Name] = true
+	return release, true, nil
+}
+
+// setPIN gives the card its PIN. resume is true for a card whose step stopped before: it can have the new PIN already.
+func (l *Leader) setPIN(ctx context.Context, c NewCard, serial openpgpapp.Serial, resume bool, pin []byte) error {
+	l.s.cards.use.Lock()
+	defer l.s.cards.use.Unlock()
+	if c.Role == RoleDay {
+		session, err := l.s.cfg.Readers.DayPIN(ctx, serial)
+		if err != nil {
+			return err
+		}
+		work := daycard.NewPINSetup(session)
+		defer func() { _ = work.Done() }()
+		if _, err := work.Check(serial); err != nil {
+			return err
+		}
+		secret := apdu.NewSecret(slices.Clone(pin))
+		if resume {
+			_, err = work.Finish(daycard.PersonCalledNew(serial), secret)
+		} else {
+			err = work.Set(daycard.PersonCalledNew(serial), secret)
+		}
+		return err
+	}
+	card, err := l.s.cfg.Readers.RootPIN(ctx, uint32(serial))
+	if err != nil {
+		return err
+	}
+	defer func() { _ = card.Close() }()
+	if resume {
+		_, _, err = card.ResumePIN(ctx, rootcard.PersonCalledNew(uint32(serial)), pin)
+	} else {
+		_, err = card.SetPIN(ctx, rootcard.PersonCalledNew(uint32(serial)), pin)
+	}
+	return err
+}
+
+func isAny(err error, targets ...error) bool {
+	return slices.ContainsFunc(targets, func(t error) bool { return errors.Is(err, t) })
+}
+
+// newCardSentence says why a card is not taken. The app cannot reset a card, so it says that it cannot.
+func newCardSentence(err error) string {
+	switch {
+	case isAny(err, rootcard.ErrTriesLow, daycard.ErrTriesLow):
+		return "This card has too few tries left for its PIN. ritueel cannot make a card new again, so take another new card."
+	case isAny(err, errHasPIN, rootcard.ErrNotNew, daycard.ErrNotNew):
+		return "This card has a PIN already, so it is not new. ritueel does not change it. Take another new card."
+	case isAny(err, rootcard.ErrNeither, daycard.ErrNeitherUserPIN):
+		return "This card has another PIN than the one that you typed, so ritueel does not use it. Take another new card."
+	case isAny(err, rootcard.ErrFactoryPIN, daycard.ErrFactoryPIN):
+		return "This is the PIN that every new card has. Choose another one."
+	case isAny(err, rootcard.ErrFirmware, daycard.ErrFirmwareOld):
+		return sentences["firmware-old"]
+	}
+	return "ritueel could not finish the work with this card. Try again, or take another new card."
+}

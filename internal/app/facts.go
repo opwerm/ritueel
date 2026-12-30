@@ -1,0 +1,272 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"ritueel.id/ritueel/internal/fsx"
+	"ritueel.id/ritueel/internal/history"
+	"ritueel.id/ritueel/internal/openpgp"
+	"ritueel.id/ritueel/internal/personalstate"
+	"ritueel.id/ritueel/internal/smartcard/openpgpapp"
+	"ritueel.id/ritueel/internal/wanted"
+)
+
+// Keeper is what the app keeps between two programs: the list of owners with their bundles, the names of the cards, and the plan
+// of the goal that is not finished. Nothing in it is trusted: what is done is read from the bundles. No error of it is shown.
+type Keeper interface {
+	Read() (Book, error)
+	// NewBundle enters the owner and a new bundle of theirs into the list, and returns the folder for it. The folder does not
+	// exist yet, and the one above it does.
+	NewBundle(owner string) (dir string, err error)
+	// KeepCard enters a card or changes its name.
+	KeepCard(c KnownCard) error
+	// KeepPlan keeps the plan of the goal in place of the one before it, and DropPlan forgets it.
+	KeepPlan(p Plan) error
+	DropPlan() error
+}
+
+// Book is what a [Keeper] holds.
+type Book struct {
+	Owners []BookOwner
+	Cards  []KnownCard
+	// Plan is nil when no goal waits.
+	Plan *Plan
+}
+
+// BookOwner is a person or an organisation with the folders of their bundles.
+type BookOwner struct {
+	ID, Name string
+	Bundles  []string
+}
+
+// KnownCard is a card that has a name.
+type KnownCard struct {
+	Serial       openpgpapp.Serial
+	Name, Colour string
+	// Role is RoleRoot or RoleDay.
+	Role string
+}
+
+// card returns the card with the serial number.
+func (b *Book) card(serial openpgpapp.Serial) (KnownCard, bool) {
+	i := slices.IndexFunc(b.Cards, func(c KnownCard) bool { return c.Serial == serial })
+	if i < 0 {
+		return KnownCard{}, false
+	}
+	return b.Cards[i], true
+}
+
+// free are n names that no card has yet: root-a, root-b and so on.
+func (b *Book) free(prefix string, n int) []string {
+	var out []string
+	for letter := 'a'; letter <= 'z' && len(out) < n; letter++ {
+		name := prefix + "-" + string(letter)
+		if !slices.ContainsFunc(b.Cards, func(c KnownCard) bool { return c.Name == name }) {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// Facts are what stands on the disk: the book, and the bundle of the goal. A goal reads from them what is done.
+type Facts struct {
+	Book Book
+	// Started is true when the bundle folder is there. Without it everything below is empty.
+	Started bool
+	// Open is the folder of a ceremony that was stopped and not closed yet, "" when there is none.
+	Open string
+	// Adopted is true when the old key is in the bundle. Test is true for a bundle of test keys.
+	Adopted, Test bool
+	// Name and Address are the person, as ritueel.yaml has them.
+	Name, Address string
+	// Until is the end of the published key, or of the adopted one while there is no other.
+	Until string
+	// Cards are the card files by their names.
+	Cards map[string]CardFacts
+	// Published and Standby are the names of the cards with the main keys, "" while there are none.
+	Published, Standby string
+	// Labels are the names of the cards that hold the main keys, by the labels of the keys.
+	Labels map[string]string
+	// Sealed are the files that the passphrase of the owner opens, oldest first.
+	Sealed []SealedFile
+	// Encrypted is true when the published key has its encryption key.
+	Encrypted bool
+}
+
+// CardFacts is a card file with what the history says of the card.
+type CardFacts struct {
+	Serial openpgpapp.Serial
+	Kind   wanted.CardKind
+	// Ready is true when the card was adopted or set up, Keys when it has its day-to-day keys, and Loaded when it has the
+	// newest encryption key.
+	Ready, Keys, Loaded bool
+}
+
+// SealedFile is a file that a passphrase opens. PIV is true for the secrets of a root card.
+type SealedFile struct {
+	Path string
+	PIV  bool
+}
+
+// MainKeys reports whether the main keys on cards are made.
+func (f *Facts) MainKeys() bool { return f.Published != "" }
+
+// readFacts reads the bundle folder dir. A folder that is not there is a bundle that was not started, and a bundle that cannot be
+// read or whose history is not clean is an error.
+func readFacts(ctx context.Context, book Book, dir string) (*Facts, error) {
+	f := &Facts{Book: book, Cards: map[string]CardFacts{}, Labels: map[string]string{}}
+	if dir == "" {
+		return f, nil
+	}
+	fsys, err := fsx.OpenFS(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return f, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("app: the folder of the keys cannot be opened: %w", err)
+	}
+	defer func() { _ = fsys.Close() }()
+	f.Started = true
+	data, err := fsx.ReadFile(fsys, wanted.SettingsPath)
+	var settings *wanted.Settings
+	if err == nil {
+		settings, err = wanted.ParseSettings(wanted.SettingsPath, data)
+	}
+	if err != nil {
+		if _, none := fsx.ReadDir(fsys, "history"); errors.Is(none, fs.ErrNotExist) {
+			return f, nil // the program ended while it made the bundle: the files are written again
+		}
+		return nil, err
+	}
+	if p := settings.Person; p != nil {
+		f.Name, f.Address = p.Name, p.Address
+		f.Test = openpgp.HasTestMark(p.Name + " <" + p.Address + ">")
+	}
+	if err := f.cards(fsys); err != nil {
+		return nil, err
+	}
+	insp, err := history.Inspect(ctx, fsys)
+	if err != nil {
+		return nil, err
+	}
+	if len(insp.Unfinished) > 0 {
+		f.Open = insp.Unfinished[0]
+	}
+	if insp.State == nil {
+		return nil, errors.New("app: the history of the bundle is not clean")
+	}
+	done, err := personalstate.ReadFacts(fsys, insp.State)
+	if err != nil {
+		return nil, err
+	}
+	if done.Adoptions == 0 {
+		return f, nil
+	}
+	f.Adopted = true
+	st, err := personalstate.ReadFromFacts(fsys, insp, done)
+	if err != nil {
+		return nil, err
+	}
+	f.keys(st)
+	f.sealed(st.Facts)
+	return f, nil
+}
+
+const cardDir = "want/cards"
+
+// cards reads the card files.
+func (f *Facts) cards(fsys fsx.FS) error {
+	ents, err := fsx.ReadDir(fsys, cardDir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, e := range ents {
+		name, ok := strings.CutSuffix(e.Name(), ".yaml")
+		if !ok || fsx.HasTempPrefix(e.Name()) {
+			continue
+		}
+		c, err := wanted.LoadCard(fsys, name)
+		if err != nil {
+			return err
+		}
+		serial, err := serialOf(c.Serial)
+		if err != nil {
+			return err
+		}
+		f.Cards[name] = CardFacts{Serial: serial, Kind: c.Kind}
+	}
+	return nil
+}
+
+// nameOf is the name of the card file with the serial number.
+func (f *Facts) nameOf(serial openpgpapp.Serial) string {
+	for name, c := range f.Cards {
+		if c.Serial == serial {
+			return name
+		}
+	}
+	return ""
+}
+
+// keys takes over the main keys and their subkeys.
+func (f *Facts) keys(st *personalstate.State) {
+	for _, k := range st.MainKeys {
+		if k.Active && k.HasEnd {
+			f.Until = k.End.UTC().Format("2 Jan 2006")
+		}
+		serial, err := openpgpapp.ParseSerial(k.CardSerial)
+		if err != nil {
+			continue // the adopted key has no card
+		}
+		name := f.nameOf(serial)
+		f.Labels[k.Label] = name
+		switch k.Role {
+		case personalstate.RolePublished:
+			f.Published = name
+			for card, c := range f.Cards {
+				c.Keys = slices.Contains(k.Delegations, "delegations/"+delegationOf(signing, card))
+				f.Cards[card] = c
+			}
+			if e := st.Facts.Encryption.Current; e != nil {
+				f.Encrypted = e.Under == k.Fingerprint
+			}
+		case personalstate.RoleStandby:
+			f.Standby = name
+		}
+	}
+}
+
+// sealed takes over which cards are ready, and the files that a passphrase locks.
+func (f *Facts) sealed(done *personalstate.Facts) {
+	for name, c := range f.Cards {
+		serial := c.Serial.String()
+		if r := done.RootCards[wanted.SerialKey(serial)].Current; r != nil {
+			c.Ready = true
+			f.Sealed = append(f.Sealed, SealedFile{Path: r.File.Path, PIV: true})
+		}
+		if s := done.SealedOf(name, serial).Current; s != nil {
+			c.Ready = true
+			f.Sealed = append(f.Sealed, SealedFile{Path: s.Path})
+			if l, ok := done.LoadedOf(name, serial); ok && done.Encryption.Current != nil {
+				c.Loaded = l.Key.Fingerprint == done.Encryption.Current.Fingerprint
+			}
+		}
+		f.Cards[name] = c
+	}
+	slices.SortFunc(f.Sealed, func(a, b SealedFile) int { return strings.Compare(a.Path, b.Path) })
+}
+
+// exists reports whether something has the path.
+func exists(path string) bool {
+	_, err := lstat(filepath.Clean(path))
+	return err == nil
+}

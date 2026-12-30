@@ -1,0 +1,124 @@
+package app
+
+import (
+	"fmt"
+	"slices"
+
+	"ritueel.id/ritueel/internal/window"
+)
+
+// The words of the acts that this package takes. The page has more: the others belong to goals that do not exist here yet, and get
+// window.ErrNotNow.
+const (
+	actStart    = "start"
+	actStop     = "stop"
+	actContinue = "continue"
+	actAgain    = "again"
+	actNext     = "next"
+
+	actOldKeyFrom   = "old-key-from"
+	actOldKeyOther  = "old-key-other"
+	actPlacesChosen = "places-chosen"
+	actSaveFiles    = "save-files"
+	actCardPlaced   = "card-placed"
+	actRootAway     = "root-away"
+
+	// actAsk is the press of the button of a question. A goal waits for asks(kind), so that a late press opens no other question.
+	actAsk = "ask"
+	// actLink is the wish for a page outside the app: see [Sitting.link].
+	actLink = "link"
+)
+
+// asks is the word that a goal waits for when it shows an [Ask] of the kind.
+func asks(kind string) string { return actAsk + ":" + kind }
+
+// notHere are the acts of the page that no goal of this package waits for. The first line is the choice of a folder or a file.
+var notHere = []string{
+	"change-place", "old-key-file", "open-folder",
+	"who", "save-calendar", "change",
+	"publish-open", "publish-look", "publish-tick", "publish-add", "publish-off", "publish-take", "publish-github", "publish-github-use", "publish-next",
+	"card-now", "card-is-back", "cards-marked", "end-day", "card-told", "open-keys",
+	"root-name", "root-certificate-place", "root-certificate-save",
+	"sign-program", "sign-other-program", "sign-save-steps", "sign-have-files", "sign-choose", "sign-drop", "sign-request-yes", "sign-limits",
+	"sign-compared", "sign-end", "sign-cloud-yes", "sign-unlocked", "sign-answer-place", "sign-answer-save", "sign-installed",
+	"project", "account-yes", "account-other", "use-read",
+}
+
+// act is one wish of the person, read and checked. Only the members of its word are set.
+type act struct {
+	word  string
+	want  window.Message
+	card  string
+	there []string
+	to    Link
+}
+
+// readAct reads an act. An unknown word and a member that does not belong to the word are a window.ErrMessage.
+func readAct(m window.Message) (act, error) {
+	word, err := m.Word("do")
+	if err != nil {
+		return act{}, err
+	}
+	a := act{word: word}
+	switch word {
+	case actStop, actContinue, actAgain, actNext, actOldKeyOther, actPlacesChosen, actSaveFiles:
+		return a, m.Read(&struct {
+			Do string `json:"do"`
+		}{})
+	case actStart:
+		var in struct {
+			Do   string `json:"do"`
+			Want Want   `json:"want"`
+		}
+		if err := m.Read(&in); err != nil {
+			return a, err
+		}
+		a.want, err = messageOf(in.Want)
+		return a, err
+	case actOldKeyFrom:
+		var in struct {
+			Do   string `json:"do"`
+			From string `json:"from"`
+		}
+		return a, m.Read(&in) // the old key is always a file, so the word says nothing
+	case actLink:
+		var in struct {
+			Do string `json:"do"`
+			To Link   `json:"to"`
+		}
+		err := m.Read(&in)
+		a.to = in.To
+		return a, err
+	case actCardPlaced:
+		var in struct {
+			Do   string `json:"do"`
+			Card string `json:"card"`
+		}
+		err := m.Read(&in)
+		a.card = in.Card
+		return a, err
+	case actRootAway:
+		var in struct {
+			Do    string   `json:"do"`
+			There []string `json:"there"`
+		}
+		err := m.Read(&in)
+		a.there = in.There
+		return a, err
+	case actAsk:
+		var in struct {
+			Do   string `json:"do"`
+			Kind string `json:"kind"`
+			ID   string `json:"id"`
+		}
+		err := m.Read(&in)
+		if a.word = asks(in.Kind); in.ID != "" { // the key of a "send", which no goal of this package asks
+			a.word += ":" + in.ID
+		}
+		return a, err
+	}
+	if slices.Contains(notHere, word) {
+		return a, window.ErrNotNow
+	}
+	return a, fmt.Errorf("%w: the act is not known", window.ErrMessage)
+}

@@ -1,0 +1,69 @@
+{
+  "have": [
+    {
+      "thing": {
+        "name": "root-a",
+        "kind": "card",
+        "role": "root",
+        "colour": "blue"
+      },
+      "text": "New root card. Holds your published main key, the one that others trust. Keep it apart from the other root card."
+    },
+    {
+      "thing": {
+        "name": "root-b",
+        "kind": "card",
+        "role": "root",
+        "colour": "gold"
+      },
+      "text": "New root card. Holds a standby main key of its own, for the day when the other root card is lost. Keep it in another place."
+    },
+    {
+      "thing": {
+        "name": "day-a",
+        "kind": "card",
+        "role": "day",
+        "colour": "rose"
+      },
+      "text": "New day-to-day card. Signs, logs in and opens encrypted mail for you. It holds no main key. It asks for its GPG PIN."
+    }
+  ],
+  "also": "Your old GPG key signs for the new keys, and stays valid until you end it. Every year you renew the new keys, in about 10 minutes.",
+  "notBuilt": [
+    "ritueel does not publish your keys in this window yet. You do that yourself at the end.",
+    "This version makes test keys on test cards only. The name of your old key must end with (TEST ONLY)."
+  ],
+  "plan": {
+    "minutes": 30,
+    "rows": [
+      {
+        "title": "Prepare",
+        "does": "Open your old key. Choose one passphrase for ritueel.",
+        "needs": "You need the passphrase of your old key. No card yet."
+      },
+      {
+        "title": "Root cards",
+        "does": "Make two root cards and the two main keys.",
+        "needs": "You need two new cards. About 15 touches, 10 minutes."
+      },
+      {
+        "title": "Day-to-day card",
+        "does": "Make the card that you use every day.",
+        "needs": "You need one new card, and root-a. About 5 touches, 5 minutes."
+      },
+      {
+        "title": "Put away",
+        "does": "The two root cards go to two different places.",
+        "needs": "You can also do this later."
+      }
+    ],
+    "ready": "an empty card for root-a; an empty card for root-b; an empty card for day-a; your old key and its passphrase; your passphrase, and paper and a pen; two places for files, for example two USB sticks.",
+    "who": "Others get and trust your public key. Your login key goes onto each server.",
+    "guide": {
+      "page": "guide",
+      "slug": "main-keys-on-cards",
+      "place": "cards"
+    },
+    "canStart": true
+  }
+}
