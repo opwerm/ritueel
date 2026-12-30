@@ -114,8 +114,8 @@ func TestMakeRootStoppedAndGoneOn(t *testing.T) {
 	mgCertificate(t, m)
 }
 
-// With the root cards of another key the person is asked which cards. Those of the other key are not built yet.
-func TestMakeRootOnTheCardsOfAnotherKeyIsNotBuilt(t *testing.T) {
+// Two root cards that are known and hold no main key do not take a root: the person who chooses them reads so.
+func TestMakeRootOnCardsWithoutAKeyIsRefused(t *testing.T) {
 	m := mgNew(t, "Quokka Tester", "TEST ONLY", nil)
 	keeper, release, err := m.computer().Keeper(m.home, "", m.clock, func(err error) { t.Error(err) })
 	if err != nil {
@@ -136,7 +136,7 @@ func TestMakeRootOnTheCardsOfAnotherKeyIsNotBuilt(t *testing.T) {
 		asked = strings.Contains(news, "1. Use root-a and root-b")
 		return "1", true
 	})
-	if r.code != ExitUsage || !asked || !strings.Contains(r.stderr, "not built in this window yet") || !strings.Contains(r.stderr, "ritueel new --certificate-only") {
+	if r.code != ExitUsage || !asked || !strings.Contains(r.stderr, "no main key of yours on those two cards") {
 		t.Errorf("(%d, %v)\n%s", int(r.code), asked, r.stderr)
 	}
 	if term.written.Len() > 0 {
@@ -154,5 +154,37 @@ func TestMakeRootIsBuiltOnCardsOnly(t *testing.T) {
 	}
 	if r := Run(context.Background(), []string{"keys", "make", "root", "--output", "json"}, Env{Harden: hardenOK, Goals: m.computer(), Home: m.home}); r != ExitUsage {
 		t.Errorf("json: %d", int(r))
+	}
+}
+
+// The root on the two root cards of the GPG key that was made before: the person says which cards, and types the passphrase that they have. Each
+// card answers for itself, so "Same as" says which folder to copy where.
+func TestMakeRootOnTheCardsOfTheGPGKey(t *testing.T) {
+	m := mgNew(t, "Quokka Tester", "TEST ONLY", nil)
+	if r, p, _ := mgMake(t, m, nil); r.code != ExitOK {
+		t.Fatalf("the GPG key: (%d)\n%s", int(r.code), p.all.String())
+	}
+	asked := false
+	r, p, term := mgMakeRoot(t, m, func(news string) (string, bool) {
+		if strings.HasPrefix(mgLast(news), "Type a number from 1 to 2") {
+			asked = strings.Contains(news, "1. Use root-a and root-b")
+			return "1", true
+		}
+		return "", false
+	})
+	if r.code != ExitOK || !asked {
+		t.Fatalf("(%d, %v)\n%s\n%s", int(r.code), asked, p.all.String(), term.written.String())
+	}
+	t.Logf("standard error:\n%s\nstandard output:\n%s", r.stderr, r.stdout)
+	mgNoSecret(t, r, term)
+	mgCertificate(t, m)
+	lines := mgSameLines(r.stdout)
+	if len(lines) != 4 || !strings.HasPrefix(lines[3], lines[0]+" --revocation-dir ") || lines[1] != lines[2] || lines[0] == lines[1] {
+		t.Errorf("same as %q", lines)
+	}
+	for _, words := range []string{"copy one request folder", "hand-over"} {
+		if !strings.Contains(r.stdout, words) {
+			t.Errorf("%q is not said", words)
+		}
 	}
 }

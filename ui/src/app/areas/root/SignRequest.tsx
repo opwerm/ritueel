@@ -351,7 +351,7 @@ export function Compare({ now }: StepProps<'sign-compare'>) {
         <T>{fingerprint}</T>
       </p>
       {keyId && (
-        <p className="mb-3.5 max-w-[60ch]">
+        <p className="mb-3.5 max-w-[60ch] wrap-anywhere">
           Some programs show the key identifier instead, as subject_key_id: <Mono>{keyId}</Mono>. One of the two is enough, and every character of it must be the same.
         </p>
       )}

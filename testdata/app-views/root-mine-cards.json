@@ -1,0 +1,171 @@
+{
+  "owners": [
+    {
+      "id": "owner-1",
+      "name": "Quokka Tester (TEST ONLY)",
+      "groups": [
+        {
+          "way": "gpg",
+          "name": "",
+          "state": "Made.",
+          "about": "Valid until 30 Dec 2029. You renew your keys every year.",
+          "tiles": [
+            {
+              "id": "main",
+              "title": "Main key",
+              "named": false,
+              "text": "Two main keys on two root cards. The first is the published one, and the second is its standby.",
+              "things": [
+                {
+                  "name": "root-a",
+                  "kind": "card",
+                  "role": "root",
+                  "colour": "blue"
+                },
+                {
+                  "name": "root-b",
+                  "kind": "card",
+                  "role": "root",
+                  "colour": "gold"
+                }
+              ]
+            },
+            {
+              "id": "day-a",
+              "title": "day-a",
+              "named": true,
+              "text": "Signs, logs in and opens encrypted mail for you.",
+              "things": [
+                {
+                  "name": "day-a",
+                  "kind": "card",
+                  "role": "day",
+                  "colour": "rose"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "cards": [
+    {
+      "name": "root-a",
+      "kind": "card",
+      "role": "root",
+      "colour": "blue",
+      "id": "card-2",
+      "plugged": true,
+      "holds": [
+        "Your published main key"
+      ],
+      "state": "Up to date.",
+      "good": true
+    },
+    {
+      "name": "root-b",
+      "kind": "card",
+      "role": "root",
+      "colour": "gold",
+      "id": "card-3",
+      "plugged": true,
+      "holds": [
+        "Your standby main key"
+      ],
+      "state": "Up to date.",
+      "good": true
+    },
+    {
+      "name": "day-a",
+      "kind": "card",
+      "role": "day",
+      "colour": "rose",
+      "id": "card-4",
+      "plugged": true,
+      "holds": [
+        "Your keys to sign, to log in and to open mail"
+      ],
+      "state": "Up to date.",
+      "good": true
+    }
+  ],
+  "left": [],
+  "goal": {
+    "id": "first-root",
+    "title": "Make my own certificate root",
+    "way": "root",
+    "place": "cards",
+    "parts": [
+      "Prepare",
+      "Root cards",
+      "Root certificate",
+      "Put away"
+    ],
+    "steps": [
+      {
+        "kind": "root-name",
+        "part": 0,
+        "title": "Name your root",
+        "needs": "a name for it"
+      },
+      {
+        "kind": "end-places",
+        "part": 0,
+        "title": "Choose two places for files",
+        "needs": "two places for files, for example two USB sticks"
+      },
+      {
+        "kind": "touch",
+        "part": 1,
+        "title": "Make the two root keys",
+        "needs": "root-a and root-b, your passphrase, about 11 touches, 5 minutes",
+        "run": "root-keys",
+        "cards": [
+          "root-a",
+          "root-b"
+        ],
+        "only": true,
+        "touches": 11,
+        "sure": [
+          "Two new root keys are made, one on each card, beside your main keys. Your main keys and your PINs stay as they are.",
+          "The files of your GPG key hand the secrets of the two cards to the files of the root.",
+          "It makes no backup recovery keys. Those are for closing backups. The pair on the two root cards is made only together with the root, and today only the command line does that: see the guide."
+        ]
+      },
+      {
+        "kind": "files",
+        "part": 1,
+        "title": "Save the files that can end a key",
+        "needs": "the second of your two places",
+        "second": true
+      },
+      {
+        "kind": "root-certificate",
+        "part": 2,
+        "title": "Take your root certificate",
+        "needs": "a place for a file",
+        "colour": "blue",
+        "both": true
+      },
+      {
+        "kind": "root-away",
+        "part": 3,
+        "title": "Put the root cards away",
+        "needs": "two different places",
+        "cards": [
+          "root-a",
+          "root-b"
+        ]
+      }
+    ],
+    "at": 2,
+    "open": true,
+    "now": {
+      "phase": "cards",
+      "extra": [
+        "day-a"
+      ]
+    }
+  }
+}

@@ -173,13 +173,13 @@ func (l *Leader) ChoosePassphrase(ctx context.Context) error {
 	}
 }
 
-// open asks for the passphrase of the owner when a file is locked with it already, and tries it on that file.
+// open asks for the passphrase of the owner when a file of the bundle of the facts is locked with it already, and tries it on that file.
 func (l *Leader) open(ctx context.Context, f *Facts) error {
 	if l.pass != nil || len(f.Sealed) == 0 {
 		return nil
 	}
 	sealed := f.Sealed[0]
-	data, err := os.ReadFile(filepath.Join(l.s.dir, filepath.FromSlash(sealed.Path)))
+	data, err := os.ReadFile(filepath.Join(f.Dir, filepath.FromSlash(sealed.Path)))
 	if err != nil {
 		return errors.New("app: a locked file of the bundle cannot be read")
 	}

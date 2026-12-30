@@ -288,8 +288,38 @@ func (a *asker) RootCard() ceremony.RootCardPrompts { return a }
 // MainKeys implements [next.Asker].
 func (a *asker) MainKeys(*files.MainKeyBirthPlan) next.MainKeyAsker { return a }
 
-// CardAnswer implements [next.Asker]. No goal has it yet: the plans of such a ceremony are refused before.
-func (a *asker) CardAnswer() ceremony.CardAnswerPrompts { return nil }
+// CardAnswer implements [next.Asker]: the bundle of the key answers the request of a new root on its own root cards.
+func (a *asker) CardAnswer() ceremony.CardAnswerPrompts { return a }
+
+// SourcePassphrase implements [ceremony.CardAnswerPrompts].
+func (a *asker) SourcePassphrase(ctx context.Context, _ string, again bool) ([]byte, error) {
+	if err := a.gather(ctx); err != nil {
+		return nil, err
+	}
+	return a.owners(ctx, again)
+}
+
+// NewHandOverPassphrase implements [ceremony.CardAnswerPrompts]. The person types none: see [asker.handOver].
+func (a *asker) NewHandOverPassphrase(ctx context.Context) ([]byte, error) {
+	if err := a.gather(ctx); err != nil {
+		return nil, err
+	}
+	return a.handOver()
+}
+
+// handOverMark makes the passphrase of an answer another one than that of the sealed files, which a birth holds it to.
+const handOverMark = " hand-over"
+
+// handOver is the passphrase of the answers that one bundle of the person writes for another one. It is made from the passphrase of the owner,
+// so it is the same after a stop, and the person has nothing more to keep. It locks the same secrets as their passphrase does already.
+func (a *asker) handOver() ([]byte, error) {
+	pass, err := a.l.passphrase()
+	if err != nil {
+		return nil, err
+	}
+	defer clear(pass)
+	return slices.Concat(pass, []byte(handOverMark)), nil
+}
 
 // Company implements [next.Asker]. The goal of a certificate root makes no recovery keys and takes no pair over, so the questions about a paper
 // and about the pair in software are refused.
@@ -307,15 +337,29 @@ type companyAsker struct {
 var errNoPaper = errors.New("app: this goal makes no recovery keys")
 
 // HandOverPassphrase implements [ceremony.CompanyPrompts]. The file with the secrets of a card is the one that this bundle sealed when it adopted
-// the card, with the passphrase of the owner.
+// the card, with the passphrase of the owner, or the answer of the bundle of their key.
 func (a *companyAsker) HandOverPassphrase(ctx context.Context, path string, again bool) ([]byte, error) {
 	if err := a.gather(ctx); err != nil {
 		return nil, err
 	}
-	if !slices.ContainsFunc(a.birth.Keys, func(k files.CompanyKeyPlan) bool { return k.Sealed != nil && k.Sealed.Path == path }) {
-		return nil, errors.New("app: a run asked for an answer of another bundle")
+	for _, k := range a.birth.Keys {
+		switch {
+		case k.Sealed != nil && k.Sealed.Path == path:
+			return a.owners(ctx, again)
+		case k.Answer != nil && k.Answer.Path == path && !again:
+			return a.handOver()
+		case k.Answer != nil && k.Answer.Path == path:
+			// somebody answered at a terminal, with a passphrase of their own
+			var pass []byte
+			err := a.late(ctx, func() (err error) {
+				pass, err = a.l.s.cfg.Window.Secret(ctx, question.Secret{Title: "Type the hand-over passphrase", Label: "Hand-over passphrase",
+					Lines: []string{"This answer was locked with a passphrase of its own, when it was made at a terminal."}})
+				return err
+			})
+			return pass, err
+		}
 	}
-	return a.owners(ctx, again)
+	return nil, errors.New("app: a run asked for an answer of another bundle")
 }
 
 // NewPassphrase implements [ceremony.CompanyPrompts].

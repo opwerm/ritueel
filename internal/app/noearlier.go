@@ -50,7 +50,7 @@ func (l *Leader) sayWho(ctx context.Context, card string, keep func(owner, dir s
 			}
 			l.s.setDir(dir)
 		}
-		if err := l.settle(ctx); err != nil {
+		if err := l.settle(ctx, ""); err != nil {
 			return err
 		}
 		return startBornBundle(l.s.dir, p, card, l.s.cfg.Now())
