@@ -6,6 +6,9 @@
 // Three commands exist: the selection of the application, the read of a page of the device information
 // and the write of the device configuration. No caller gives the bytes of a command.
 //
+// [Open] is for a card that the caller names by its serial number. [Identify] is for one that was just plugged in
+// and that nobody has named: it reads which card it is, once, and gives it free.
+//
 // # Switching OTP off
 //
 // [Session.SwitchOTPOff] writes the enabled applications as it has just read them, without the OTP bit.

@@ -74,22 +74,13 @@ func Open(t Transport, want openpgpapp.Serial, o Options) (*Session, error) {
 }
 
 func (s *Session) begin(o Options) error {
-	switch {
-	case o.Budget < 0 || o.Budget > openpgpapp.MaxBudget:
-		return ErrBadOptions
-	case s.serial == 0:
+	if err := s.settle(o); err != nil {
+		return err
+	}
+	if s.serial == 0 {
 		return fmt.Errorf("%w: no card was named", openpgpapp.ErrBadSerial)
 	}
-	if s.budget == 0 {
-		s.budget = openpgpapp.DefaultBudget
-	}
-	if _, err := s.t.PowerOn(s.budget); err != nil {
-		s.ended = ErrSessionDead
-		return &LostError{Op: "power-on", Err: err}
-	}
-	s.powered = true
-	// The answer is a text with a version. The version is read from the device information instead.
-	if _, err := s.send(opSelect, apdu.Command{INS: insSelect, P1: 0x04, Data: applicationID, Le: apdu.MaxShortLe}); err != nil {
+	if err := s.start(); err != nil {
 		return err
 	}
 	info, err := s.read()
@@ -101,6 +92,29 @@ func (s *Session) begin(o Options) error {
 	}
 	s.opened = info
 	return nil
+}
+
+// settle checks the options and sets the budget. Nothing is sent.
+func (s *Session) settle(o Options) error {
+	if o.Budget < 0 || o.Budget > openpgpapp.MaxBudget {
+		return ErrBadOptions
+	}
+	if s.budget == 0 {
+		s.budget = openpgpapp.DefaultBudget
+	}
+	return nil
+}
+
+// start powers the card on and selects the management application.
+func (s *Session) start() error {
+	if _, err := s.t.PowerOn(s.budget); err != nil {
+		s.ended = ErrSessionDead
+		return &LostError{Op: "power-on", Err: err}
+	}
+	s.powered = true
+	// The answer is a text with a version. The version is read from the device information instead.
+	_, err := s.send(opSelect, apdu.Command{INS: insSelect, P1: 0x04, Data: applicationID, Le: apdu.MaxShortLe})
+	return err
 }
 
 // Opened is the device information that [Open] read.
@@ -120,11 +134,7 @@ func (s *Session) Read() (Info, error) {
 func (s *Session) read() (Info, error) {
 	var c collector
 	for page := range maxPages {
-		data, err := s.send(opRead, apdu.Command{INS: insReadConfig, P1: byte(page), Le: apdu.MaxShortLe})
-		if err != nil {
-			return Info{}, err
-		}
-		more, err := c.page(data)
+		more, err := s.page(page, &c)
 		if err != nil {
 			return Info{}, err
 		}
@@ -133,6 +143,15 @@ func (s *Session) read() (Info, error) {
 		}
 	}
 	return Info{}, bad("there are more than %d pages", maxPages)
+}
+
+// page reads one page of the device information into c, and reports whether the card says that another follows.
+func (s *Session) page(n int, c *collector) (more bool, err error) {
+	data, err := s.send(opRead, apdu.Command{INS: insReadConfig, P1: byte(n), Le: apdu.MaxShortLe})
+	if err != nil {
+		return false, err
+	}
+	return c.page(data)
 }
 
 // Close powers the card off, when the session still knows it, and releases the transport. A second call does
