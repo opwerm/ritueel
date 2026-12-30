@@ -8,7 +8,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
-import { launch, sleep } from './cdp.mjs';
+import { astray, launch, sleep } from './cdp.mjs';
 
 const [width = '1280', height = '800', light = 'light', folder] = process.argv.slice(2);
 if (folder) mkdirSync(folder, { recursive: true });
@@ -50,6 +50,7 @@ const shot = async (name) => {
   await sleep(300);
   const wide = await evalJs('document.documentElement.scrollWidth - document.documentElement.clientWidth');
   if (wide > 0) expect(false, `${name}: ${wide} px wider than the window`);
+  for (const button of await astray(evalJs)) expect(false, `${name}: ${button}`);
   if (!folder) return;
   const { data } = await send('Page.captureScreenshot', { format: 'png' });
   writeFileSync(join(folder, `${name}.png`), Buffer.from(data, 'base64'));

@@ -79,6 +79,22 @@ export async function launch() {
 }
 
 /** Finds a button or link by its visible text (exact) and clicks it. Returns false when none is found. */
+/**
+ * The buttons of the rows of a page that do not start at the left edge of its heading: of each line of a row, the first one.
+ * A walk looks at this on every page that it shows.
+ */
+export const astray = (evalJs) =>
+  evalJs(`(() => {
+    const heading = document.querySelector('main h1');
+    if (!heading) return [];
+    const left = heading.getBoundingClientRect().left;
+    return [...document.querySelectorAll('main [data-row]')].flatMap((row) => {
+      const all = [...row.children].map((e) => ({ words: e.textContent.trim(), box: e.getBoundingClientRect() })).filter((e) => e.box.width);
+      const first = (e) => !all.some((o) => o.box.left < e.box.left && Math.abs(o.box.top - e.box.top) < 8);
+      return all.filter((e) => first(e) && Math.abs(e.box.left - left) > 1).map((e) => e.words + ' at ' + Math.round(e.box.left) + ', the heading at ' + Math.round(left));
+    });
+  })()`);
+
 export const clickText = (evalJs, text) => {
   // The text goes into the script as character codes: numbers only, nothing to escape.
   const codes = [...String(text)].map((c) => c.codePointAt(0)).join(',');

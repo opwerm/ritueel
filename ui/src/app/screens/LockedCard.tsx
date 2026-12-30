@@ -1,13 +1,14 @@
 // The page of a locked root card, and the pages of its unlock: what is unchanged, what to do, and how it ended. The words are
 // those of the command line (ritueel cards unlock), without its commands. The passphrase, the new PIN and the name of the
 // card are asked on the question page; the click on "Unlock" is never the yes.
+import type { ReactNode } from 'react';
 import { TouchDesk } from '../draw/Desk';
 import { useEngine, useOutfit, useView } from '../engine/context';
 import type { UnlockEnd } from '../engine/types';
 import { to } from '../lib/route';
 import { unlockLine } from '../lines/words';
 import { KeptRow } from '../lines/Lines';
-import { Button, H1, Lead, Quiet, TextLink } from '../ui/bits';
+import { Actions, Button, H1, Lead, Quiet, TextLink } from '../ui/bits';
 import { Mono, T } from '../ui/T';
 
 /** The heading of each end, and what is said under it. `again`: another try can end well. */
@@ -75,32 +76,41 @@ const ENDS: Record<Exclude<UnlockEnd, 'asks' | 'working'>, { title: (card: strin
 };
 
 /** A day-to-day card that is locked: ritueel unlocks root cards only. */
-const DayCard = ({ name }: { name: string }) => (
+const DayCard = ({ name, back }: { name: string; back: ReactNode }) => (
   <>
     <H1>{`${name} is locked.`}</H1>
     <Lead>Its keys are still on it. ritueel unlocks root cards only. Do not reset the card: a reset erases its keys.</Lead>
+    <Actions>{back}</Actions>
   </>
 );
 
-export function LockedCard({ name }: { name: string }) {
+/** `back`: the way back, in one row with the button of the page. */
+export function LockedCard({ name, back }: { name: string; back?: ReactNode }) {
   const view = useView();
   const engine = useEngine();
   const { Question } = useOutfit();
   const card = view.cards.find((c) => c.name === name);
-  if (!card) return <H1>This card is not here any more.</H1>;
-  if (card.role !== 'root') return <DayCard name={name} />;
+  if (!card)
+    return (
+      <>
+        <H1>This card is not here any more.</H1>
+        <Actions>{back}</Actions>
+      </>
+    );
+  if (card.role !== 'root') return <DayCard name={name} back={back} />;
   const unlock = view.just?.unlock?.card === name ? view.just.unlock : undefined;
   const lost = <TextLink to={to.area('wrong-card', name, 'lost')}>{`${name} cannot be unlocked`}</TextLink>;
+  const plugIn = !card.plugged && (
+    <>
+      <p className="mb-2 font-semibold">{`Plug in ${name}.`}</p>
+      <TouchDesk needs={[name]} only={false} now={{ phase: 'cards' }} />
+    </>
+  );
   const start = (words: string) =>
-    card.plugged ? (
+    card.plugged && (
       <Button tone="main" onClick={() => void engine.act({ do: 'unlock', card: name })}>
         {words}
       </Button>
-    ) : (
-      <>
-        <p className="mb-2 font-semibold">{`Plug in ${name}.`}</p>
-        <TouchDesk needs={[name]} only={false} now={{ phase: 'cards' }} />
-      </>
     );
   const lines = !!unlock?.lines.length && (
     <ul className="mb-4 max-w-[540px]">
@@ -122,6 +132,7 @@ export function LockedCard({ name }: { name: string }) {
         <H1>{`Unlock ${name}.`}</H1>
         <Lead>You type the passphrase of its locked file and choose a new PIN. The keys stay.</Lead>
         <Question ask={unlock.ask} go={`Unlock ${name}`} />
+        <Actions>{back}</Actions>
       </>
     );
   }
@@ -131,6 +142,7 @@ export function LockedCard({ name }: { name: string }) {
         <H1>{`Unlocking ${name}.`}</H1>
         <Lead>Leave the card plugged in.</Lead>
         {lines}
+        <Actions>{back}</Actions>
       </>
     );
   }
@@ -141,8 +153,16 @@ export function LockedCard({ name }: { name: string }) {
         <H1>{end.title(name)}</H1>
         <Lead>{[unlock.why, end.text(name)].filter(Boolean).join(' ')}</Lead>
         {lines}
-        {end.again && <div className="mb-3">{start('Try again')}</div>}
-        {unlock.end !== 'done' && unlock.end !== 'not-locked' && <Quiet>{lost}</Quiet>}
+        {end.again && plugIn}
+        <Actions>
+          {end.again && start('Try again')}
+          {back}
+        </Actions>
+        {unlock.end !== 'done' && unlock.end !== 'not-locked' && (
+          <div className="mt-4">
+            <Quiet>{lost}</Quiet>
+          </div>
+        )}
       </>
     );
   }
@@ -153,8 +173,14 @@ export function LockedCard({ name }: { name: string }) {
       <p className="mb-4 max-w-[620px]">
         <T>ritueel keeps the secret that unlocks this card in a locked file. You type the passphrase of that file and choose a new PIN. The keys stay.</T>
       </p>
-      <div className="mb-3">{start(`Unlock ${name}`)}</div>
-      <Quiet>{lost}</Quiet>
+      {plugIn}
+      <Actions>
+        {start(`Unlock ${name}`)}
+        {back}
+      </Actions>
+      <div className="mt-4">
+        <Quiet>{lost}</Quiet>
+      </div>
       {/* No link: the site has no help page yet. */}
       <Quiet>
         Help code <Mono>pin-locked</Mono>

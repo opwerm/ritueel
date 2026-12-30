@@ -27,8 +27,7 @@ export function WrongCard({ rest }: { rest: string[] }) {
   if (what === 'locked') {
     return (
       <section className="max-w-[720px]">
-        <LockedCard name={name} />
-        <Actions>{back}</Actions>
+        <LockedCard name={name} back={back} />
       </section>
     );
   }
