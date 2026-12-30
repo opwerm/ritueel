@@ -11,6 +11,9 @@
 // rule 20), and [Assemble] puts the signature to it. The steps are separate so that a plan can name
 // the exact bytes before any key signs them ([TBSSHA256]).
 //
+// [CRLTBS], [SignCRL], [AssembleCRL] and [ReadCRL] do the same for the certificate revocation list
+// of a root (docs/reference/crl.md); no ceremony calls them yet.
+//
 // A key signs only the body of the parameters it is given. [SignRoot] and [SignIntermediate] take
 // the parameters of the builders (for an intermediate, the request as DER with them) and the body,
 // build the body again, and sign only when it is the same bytes; they also refuse a signer whose key
