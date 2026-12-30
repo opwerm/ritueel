@@ -48,6 +48,7 @@ export const HELP_CODES = [
   'not-built',
   'limit-reached',
   'file-refused',
+  'not-published',
 ] as const;
 export type HelpCode = (typeof HELP_CODES)[number];
 
