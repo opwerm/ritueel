@@ -18,8 +18,9 @@ import (
 	"ritueel.id/ritueel/internal/window"
 )
 
-// This file is the goal "a certificate root": two root keys, one on each of two new root cards, and the root certificate to give out. The
-// bundle is that of a root with no GPG key (record 0019, rule 1), and it adopts its two cards itself. It makes no backup recovery keys.
+// This file is the goal "a certificate root": two root keys, one on each of two root cards, and the root certificate to give out. The bundle is
+// that of a root with no GPG key (record 0019, rule 1). It adopts two new cards itself, or takes the secrets of the two root cards of the
+// person's GPG key from the bundle of that key (goal_root_shared.go). It makes no backup recovery keys.
 
 type rootGoal struct{}
 
@@ -45,7 +46,7 @@ func (rootGoal) Resume(p Plan) (Job, error) {
 	if len(p.Roots) != 2 {
 		return nil, fmt.Errorf("app: the plan file does not name the cards of its goal")
 	}
-	return &rootJob{newCards: true, cards: p.Roots}, nil
+	return &rootJob{cards: p.Roots}, nil
 }
 
 // rootJob is the goal with its answers.
@@ -54,6 +55,8 @@ type rootJob struct {
 	newCards bool
 	// cards are the names of the two root cards, chosen when the goal starts.
 	cards []string
+	// owner is who the root is of, when the cards say it, "" else.
+	owner string
 }
 
 func (j *rootJob) names(f *Facts) []string {
@@ -95,9 +98,13 @@ func pairOf(f *Facts) []string {
 
 // Preview implements [Job].
 func (j *rootJob) Preview(f *Facts) (any, error) {
+	key := keyBundle(context.Background(), f.Book, nil)
 	pair := pairOf(f)
-	names := j.names(f)
+	if key != nil {
+		pair = key.cards
+	}
 	same := pair != nil && !j.newCards
+	names := j.names(f)
 	if same {
 		names = pair
 	}
@@ -121,17 +128,27 @@ func (j *rootJob) Preview(f *Facts) (any, error) {
 		{Title: "Root certificate", Does: "Take the file that a machine needs to trust your root.", Needs: "You give it out yourself. 2 minutes."},
 		{Title: "Put away", Does: "The two root cards go to two different places.", Needs: "You can also do this later."},
 	}
-	if same {
+	switch {
+	case same && key == nil:
 		p.Plan.CanStart = false
-		p.Plan.Why = "A root on the two cards of your GPG key is not built in this window yet. Take two new cards, or use the command line: " +
-			"ritueel new --certificate-only, and the guide says how."
+		p.Plan.Why = "ritueel finds no main key of yours on those two cards. Take two new cards."
+	case same:
+		sharedPreview(&p)
 	}
 	return p, nil
 }
 
 // Outline implements [Job].
 func (j *rootJob) Outline(f *Facts) Outline {
+	key := keyBundle(context.Background(), f.Book, nil)
+	if j.cards == nil && !j.newCards && key != nil {
+		j.cards = key.cards
+	}
 	j.cards = j.names(f)
+	// the cards of a new root are new names, so only a root on the cards of a key finds a bundle
+	if key = keyBundle(context.Background(), f.Book, j.cards); key != nil {
+		return j.sharedOutline(key)
+	}
 	out := Outline{Title: "Make my own certificate root", Way: wayRoot, Place: placeCards, Parts: []string{"Prepare", "Root cards", "Root certificate", "Put away"}}
 	add := func(w Work) { out.Steps = append(out.Steps, w) }
 	passphrase := Work{View: plain(StepPassphrase, 0, "Choose one passphrase", "paper and a pen"), Do: func(ctx context.Context, l *Leader) error { return l.ChoosePassphrase(ctx) }}
@@ -162,13 +179,19 @@ func (j *rootJob) Outline(f *Facts) Outline {
 	add(Work{View: keys, Done: func(f *Facts) bool { return f.Root != nil && f.Root.Made }, Do: func(ctx context.Context, l *Leader) error {
 		return l.Ceremony(ctx, Ceremony{Kind: next.CompanyBirth, Phase: PhaseRun, Name: l.Facts().Name, Only: true, Step: keys, EndNotices: l.noticeFolder})
 	}})
+	j.rootEnd(&out)
+	return out
+}
+
+// rootEnd are the steps after the two root keys were made.
+func (j *rootJob) rootEnd(out *Outline) {
+	add := func(w Work) { out.Steps = append(out.Steps, w) }
 	add(Work{View: &FilesStep{Base: Base{Kind: "files", Part: 1, Title: "Save the files that can end a key", Needs: "the second of your two places"}, Second: true},
 		Do: func(ctx context.Context, l *Leader) error { return l.SaveNotices(ctx) }})
 	certificate := &CertificateStep{Base: Base{Kind: "root-certificate", Part: 2, Title: "Take your root certificate", Needs: "a place for a file"},
 		Colour: colourOf(RoleRoot, 0), Both: true}
 	add(Work{View: certificate, Do: j.saveCertificate})
 	add(Work{View: &AwayStep{Base: Base{Kind: "root-away", Part: 3, Title: "Put the root cards away", Needs: "two different places"}, Cards: j.cards}, Do: j.putAway})
-	return out
 }
 
 // hasCard reports whether the card of the name has its card file and its name in the book: its PIN is then set.
@@ -227,7 +250,9 @@ func (j *rootJob) name(ctx context.Context, l *Leader) error {
 		if l.s.dir == "" {
 			// with one owner the root is theirs, and else it gets an owner of its own name
 			owner := a.name
-			if owners := l.Facts().Book.Owners; len(owners) == 1 {
+			if j.owner != "" {
+				owner = j.owner
+			} else if owners := l.Facts().Book.Owners; len(owners) == 1 {
 				owner = owners[0].Name
 			}
 			dir, err := l.s.cfg.Keeper.NewBundle(owner)

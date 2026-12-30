@@ -35,8 +35,22 @@ type Ceremony struct {
 	Export             []byte
 	KeyDir, EndNotices func() (string, error)
 
+	// Dir is the bundle that the ceremony runs in, "" for that of the goal. Request is, for an answer to a request for card secrets, the path of
+	// the request in that bundle: an answer to another request is not run.
+	Dir, Request string
+	// Lay, when it is set, writes before each try what the ceremony needs, and gives what takes it out again after a try that recorded nothing.
+	Lay func() (lift func() error, err error)
+
 	// held gives back the window that the caller held for the questions of the first try.
 	held func()
+}
+
+// in is the bundle of a ceremony.
+func (l *Leader) bundleOf(c Ceremony) string {
+	if c.Dir != "" {
+		return c.Dir
+	}
+	return l.s.dir
 }
 
 // folders are the two folders of a try.
@@ -77,11 +91,21 @@ func (l *Leader) env() ceremony.Env { return l.s.env() }
 // when the person wants that after a stop. It returns nil when the ceremony is recorded.
 func (l *Leader) Ceremony(ctx context.Context, c Ceremony) error {
 	for {
-		if err := l.settle(ctx); err != nil {
+		if err := l.settle(ctx, c.Dir); err != nil {
 			return err
+		}
+		lift := func() error { return nil }
+		if c.Lay != nil {
+			var err error
+			if lift, err = c.Lay(); err != nil {
+				return err
+			}
 		}
 		done, stop, err := l.try(ctx, c)
 		c.held = nil
+		if !done {
+			err = errors.Join(err, lift())
+		}
 		switch {
 		case err != nil:
 			return err
@@ -96,7 +120,7 @@ func (l *Leader) Ceremony(ctx context.Context, c Ceremony) error {
 			return err
 		}
 		l.rest = Now{}
-		if c.Now { // no button follows, so the card must be there first
+		if c.Now && c.Card != "" { // no button follows, so the card must be there first
 			if err := l.back(ctx, c.Card); err != nil {
 				return err
 			}
@@ -132,14 +156,22 @@ func (l *Leader) back(ctx context.Context, name string) error {
 	return err
 }
 
-// settle closes a ceremony that stopped. The person says yes to it, because the bundle keeps that it stopped.
-func (l *Leader) settle(ctx context.Context) error {
+// settle closes a ceremony that stopped, in the bundle of the goal or in the bundle dir when that is not "". The person says yes to it, because
+// the bundle keeps that it stopped.
+func (l *Leader) settle(ctx context.Context, dir string) error {
 	for {
-		open := l.Facts().Open
+		open, at := l.Facts().Open, l.s.dir
+		if dir != "" {
+			f, err := readFacts(ctx, l.Facts().Book, dir)
+			if err != nil {
+				return err
+			}
+			open, at = f.Open, dir
+		}
 		if open == "" {
 			return nil
 		}
-		err := l.close(ctx, open)
+		err := l.close(ctx, at, open)
 		if look := l.s.look(ctx); look != nil {
 			return look
 		}
@@ -161,9 +193,9 @@ func (l *Leader) settle(ctx context.Context) error {
 	}
 }
 
-// close ends the open ceremony of the bundle without its work: the bundle keeps that it stopped.
-func (l *Leader) close(ctx context.Context, open string) error {
-	return change(l.s.dir, func(w *fsxWriter) error {
+// close ends the open ceremony of the bundle dir without its work: the bundle keeps that it stopped.
+func (l *Leader) close(ctx context.Context, dir, open string) error {
+	return change(dir, func(w *fsxWriter) error {
 		env, confirm := l.confirm(yesIn(l.s.cfg.Window))
 		_, err := ceremony.Close(ctx, ceremony.CloseIn{Writer: w, Env: env, Ceremony: open, Reason: "the run stopped",
 			Confirm: confirm})
@@ -173,7 +205,7 @@ func (l *Leader) close(ctx context.Context, open string) error {
 
 // plan opens the bundle and plans the ceremony. The caller closes the bundle.
 func (l *Leader) plan(ctx context.Context, want Ceremony) (_ *planned, err error) {
-	b, err := next.Open(l.s.dir)
+	b, err := next.Open(l.bundleOf(want))
 	if err != nil {
 		return nil, err
 	}
@@ -196,6 +228,9 @@ func (l *Leader) plan(ctx context.Context, want Ceremony) (_ *planned, err error
 	}
 	if err := c.MakePlan(ctx, next.PlanInputs{Env: l.env(), Export: want.Export, Change: l.s.cfg.Change}); err != nil {
 		return nil, err
+	}
+	if answer := c.Plan().CardSecretsAnswer; want.Request != "" && (answer == nil || answer.Request.Path != want.Request) {
+		return nil, fmt.Errorf("%w: it answers another request", errOtherCeremony)
 	}
 	p := &planned{bundle: b, c: c, opens: allowed{}}
 	if p.needs, err = c.Needs(); err != nil {
@@ -318,7 +353,7 @@ func (l *Leader) try(ctx context.Context, want Ceremony) (done bool, stop *StopV
 		}})
 	if err == nil {
 		if l.s.cfg.Ran != nil {
-			ran := Ran{Kind: want.Kind, Bundle: l.s.dir, KeyDir: keyDir, EndNotices: endNotices}
+			ran := Ran{Kind: want.Kind, Bundle: l.bundleOf(want), KeyDir: keyDir, EndNotices: endNotices}
 			if want.Revoke != nil {
 				ran.Revoked, ran.Reason = want.Revoke.Card, want.Revoke.Reason.Text
 			}

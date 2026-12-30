@@ -392,10 +392,11 @@ Three second words of `cards` are not words that only show. `ritueel cards lost`
 
 ### `ritueel keys make root`
 
-`ritueel keys make root [--place cards]` leads a person to a certificate root: two new root keys, one on each of two new root cards, and the root certificate to give to the machines that must trust it. It is the second goal of [`ritueel app`](#ritueel-app), at a terminal. It asks and shows things as [`keys make gpg`](#ritueel-keys-make-gpg) does, and the same holds for the typed yes, the two places for files, stop and go on, "Same as", one at a time, what it takes and the exit codes.
+`ritueel keys make root [--place cards]` leads a person to a certificate root: two new root keys, one on each of two root cards, and the root certificate to give to the machines that must trust it. It is the second goal of [`ritueel app`](#ritueel-app), at a terminal. It asks and shows things as [`keys make gpg`](#ritueel-keys-make-gpg) does, and the same holds for the typed yes, the two places for files, stop and go on, "Same as", one at a time, what it takes and the exit codes.
 
-- **Test keys only, not yet with real root cards.** It takes new cards, which a card file of this goal marks as test cards. No flag changes that. Each new card must still have the PIN it came with. You choose your own during the goal.
-- **Which cards.** Two new ones. When you have the two root cards of a GPG key, the command asks which cards to use. A root on those two cards is not built here: it says so and names `ritueel new --certificate-only` (exit code 2), and [the guide](/guides/company-root-on-two-cards/#a-certificate-root-without-a-gpg-release-key) says how.
+- **Test keys only, not yet with real root cards.** It takes cards that are marked as test cards, and no flag changes that. A new card must still have the PIN it came with. You choose your own during the goal.
+- **Which cards.** Two new ones. When you have the main keys of a GPG key on two root cards, the command asks which cards to use.
+- **On the cards of your GPG key.** The root keys go beside your main keys, and your PINs stay as they are. It looks first whether both cards have room, and refuses when not. The files of your GPG key then hand the secrets of the two cards to the files of the root: they get one request and one answer for each card, and you type the passphrase that you have. Nothing else in them changes. "Same as" lists the commands and says which folder to copy where.
 - **No backup recovery keys.** They are for closing backups, and they are made only together with the root. The command says so before the keys are made. Today only the command line makes them.
 - **The end.** It saves the root certificate as one file in a folder that you choose, and asks where the two cards are.
 - **Tested with model cards only.** It has not run on a real card.

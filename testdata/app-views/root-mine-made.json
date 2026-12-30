@@ -1,0 +1,133 @@
+{
+  "owners": [
+    {
+      "id": "owner-1",
+      "name": "Quokka Tester (TEST ONLY)",
+      "groups": [
+        {
+          "way": "gpg",
+          "name": "",
+          "state": "Made.",
+          "about": "Valid until 30 Dec 2029. You renew your keys every year.",
+          "tiles": [
+            {
+              "id": "main",
+              "title": "Main key",
+              "named": false,
+              "text": "Two main keys on two root cards. The first is the published one, and the second is its standby.",
+              "things": [
+                {
+                  "name": "root-a",
+                  "kind": "card",
+                  "role": "root",
+                  "colour": "blue"
+                },
+                {
+                  "name": "root-b",
+                  "kind": "card",
+                  "role": "root",
+                  "colour": "gold"
+                }
+              ]
+            },
+            {
+              "id": "day-a",
+              "title": "day-a",
+              "named": true,
+              "text": "Signs, logs in and opens encrypted mail for you.",
+              "things": [
+                {
+                  "name": "day-a",
+                  "kind": "card",
+                  "role": "day",
+                  "colour": "rose"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "way": "root",
+          "name": "",
+          "state": "Made.",
+          "about": "Valid until 30 Dec 2029. Give the root certificate file to every machine that must trust your root, and keep the two root cards in two different places.",
+          "tiles": [
+            {
+              "id": "root",
+              "title": "Quokka Lab Root",
+              "named": true,
+              "text": "Two root keys on two root cards. Either one signs.",
+              "things": [
+                {
+                  "name": "root-a",
+                  "kind": "card",
+                  "role": "root",
+                  "colour": "blue"
+                },
+                {
+                  "name": "root-b",
+                  "kind": "card",
+                  "role": "root",
+                  "colour": "gold"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "cards": [
+    {
+      "name": "root-a",
+      "kind": "card",
+      "role": "root",
+      "colour": "blue",
+      "id": "card-2",
+      "plugged": true,
+      "holds": [
+        "A root key of Quokka Lab Root",
+        "Your published main key"
+      ],
+      "state": "Up to date.",
+      "good": true
+    },
+    {
+      "name": "root-b",
+      "kind": "card",
+      "role": "root",
+      "colour": "gold",
+      "id": "card-3",
+      "plugged": true,
+      "holds": [
+        "A root key of Quokka Lab Root",
+        "Your standby main key"
+      ],
+      "state": "Up to date.",
+      "good": true
+    },
+    {
+      "name": "day-a",
+      "kind": "card",
+      "role": "day",
+      "colour": "rose",
+      "id": "card-4",
+      "plugged": false,
+      "holds": [
+        "Your keys to sign, to log in and to open mail"
+      ],
+      "state": "Up to date.",
+      "good": true
+    }
+  ],
+  "left": [
+    {
+      "kind": "card-place",
+      "card": "root-b",
+      "apartFrom": "root-a"
+    }
+  ],
+  "just": {
+    "made": "root"
+  }
+}
