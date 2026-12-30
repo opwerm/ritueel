@@ -37,7 +37,7 @@ Beside the packages, not in them: the revocation signature of every primary or s
 
 ## The keyring file of a key for software
 
-This is built. A [key for software](/reference/bundle/#a-key-for-software) has no root list. Its `root.json` files say `for_software`, and its trust set holds `keyring.gpg`, binary, with the certificates of the published key and of the standby in the order of their labels. Each certificate is one public key packet, one user ID packet and the self-signature. It holds no subkey, because the signing key is not built yet. No package is built from it. `gpg`, `gpgv` and `sqv` read such a file; it was not tried with `apt` or `rpm`, so the two checks of [record 0009](../decisions/0009-release-keys-and-the-keyring.md), rule 29, are still open.
+This is built. A [key for software](/reference/bundle/#a-key-for-software) has no root list. Its `root.json` files say `for_software`, and its trust set holds `keyring.gpg`, binary, with the certificates of the published key and of the standby in the order of their labels. Each certificate is the public key packet, the user ID packet and its self-signatures, and then each signing subkey of that primary with its binding and, when it is ended, its revocation: the certificate as its primary signed it, with no certification of another key. ritueel reads it with the strict reader below after it left out the subkeys, which the checks of the trust set judge. No package is built from it. `gpg`, `gpgv` and `sqv` read such a file; it was not tried with `apt` or `rpm`, so the two checks of [record 0009](../decisions/0009-release-keys-and-the-keyring.md), rule 29, are still open.
 
 ## The first form of the keyring file
 

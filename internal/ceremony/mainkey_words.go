@@ -81,7 +81,7 @@ func (p *PlanOut) mainKeyWords() []string {
 	lines = append(lines, leftBehindWords(b)...)
 	switch {
 	case software:
-		lines = append(lines, "the signing key below the published key is not built yet, so these keys sign no release")
+		lines = append(lines, "these keys sign no release by themselves: a signing key on a day-to-day card is bound below the published key in a ceremony of its own, after this one")
 	case adopted != "":
 		lines = append(lines, p.overlapWords()...)
 		lines = append(lines, "a new encryption key and new daily keys under the new published key come later, each in a ceremony of its own")

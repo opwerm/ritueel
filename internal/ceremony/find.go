@@ -347,7 +347,7 @@ func readWantedClock(ctx context.Context, fsys fsx.FS, clock func(rootFiles) fun
 		}
 	}
 	var delegations []*wanted.Delegation
-	if settings.Personal {
+	if settings.Personal || wanted.SoftwareRoot(settings, rf.roots) != nil {
 		delegations, err = wanted.ListDelegations(fsys, settings)
 	} else {
 		err = wanted.CheckDelegations(fsys, settings)
@@ -383,8 +383,11 @@ func readWantedClock(ctx context.Context, fsys fsx.FS, clock func(rootFiles) fun
 // A fault that is the day of the key alone is dayErr and no error: whether it counts depends on the history, which is read later.
 func checkAcross(fsys fsx.FS, s *wanted.Settings, rf rootFiles, delegations []*wanted.Delegation, cardFiles []*wanted.Card, now func() time.Time) (ids *wanted.UserIDs, dayErr, err error) {
 	if !s.Personal {
-		if wanted.SoftwareRoot(s, rf.roots) != nil {
-			return nil, nil, wanted.CheckSoftware(s, rf.roots, cardFiles)
+		if root := wanted.SoftwareRoot(s, rf.roots); root != nil {
+			if err := wanted.CheckSoftware(s, rf.roots, cardFiles); err != nil {
+				return nil, nil, err
+			}
+			return nil, nil, wanted.CheckSoftwareSubkeys(root, delegations, cardFiles)
 		}
 		return nil, nil, wanted.CheckCompanyRoots(rf.roots)
 	}

@@ -382,7 +382,7 @@ func (s *mainRun) summary(done *Done, rep *history.Report) {
 			next = "next: " + keepBundleWords + "; new daily keys and a new encryption key under " + esc(published.Label) + " come in ceremonies of their own"
 		} else if softwareBirth(s.birth) {
 			s.console.Err("%s certifies %s; the trust set is %s, with the keyring file of both public keys; nothing was published", esc(published.Label), esc(standby.Label), done.TrustSet)
-			next = "next: " + keepBundleWords + "; the signing key below " + esc(published.Label) + " is not built yet, so these keys sign no release"
+			next = "next: " + keepBundleWords + "; to sign releases, write a delegation in want/delegations/ for a day-to-day card, and run ritueel apply: it binds a signing key below " + esc(published.Label)
 		} else {
 			s.console.Err("%s certifies %s; the trust set is %s; nothing was published", esc(published.Label), esc(standby.Label), done.TrustSet)
 			next = "next: " + keepBundleWords + "; your daily keys and your encryption key under " + esc(published.Label) + " come in ceremonies of their own"

@@ -301,6 +301,9 @@ func planOneBinding(ctx context.Context, f *Found, b bindWanted, in ChangeInputs
 	if err != nil {
 		return fail(ownErr(err, "the proof of a request that was accepted cannot be read again; nothing was written"))
 	}
+	if SoftwareKey(f.Key) && proof.Store != handoff.StoreOpenPGPCard {
+		return fail(refused(ReasonRequestRefused, "the request %s is for a key in the store %s, and the signing key of a software key is on a card", name, jsonset.EscapeExact(string(proof.Store))))
+	}
 	pkt, backs, err := openpgp.SplitSubkeyFile(b.request.Files[handoff.FileSubkey], 1)
 	if err != nil || len(backs) != 1 {
 		return fail(ownErr(err, "the subkey of a request that was accepted cannot be read again; nothing was written"))

@@ -286,7 +286,12 @@ func judgeKeyring(all []*setKey, first *setKey, has bool, file func(string, int)
 		return refuse("", nil, "the root files of the keys of the set say different things about whether the key is for software")
 	}
 	if release {
-		if _, err := openpgp.ReadKeyring(want, entries); err != nil {
+		// the subkeys of the certificates are judged as those of every set: here each primary is held to the form of a release key
+		primaries, err := openpgp.WithoutSubkeys(want)
+		if err == nil {
+			_, err = openpgp.ReadKeyring(primaries, entries)
+		}
+		if err != nil {
 			return refuse("", err, "a certificate of a key for software is not that of a release key, with its one user ID")
 		}
 	}

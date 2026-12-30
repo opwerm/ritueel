@@ -331,7 +331,16 @@ The wanted files have no member of their own for it:
 
 The trust set holds the public certificate of each key, binary and armoured, and [`keyring.gpg`](/reference/keyring-package/#the-keyring-file-of-a-key-for-software) with both. The plan and the ceremony record are version 2.
 
-Not built yet: the signing key below the published key, so this key signs no release; extending, replacing and revoking a main key; a new standby; publishing. A delegation or a request in such a bundle is refused.
+### The signing key
+
+A release is signed by a signing subkey below the published key, never by a main key. After the birth, write a delegation in `want/delegations/` with `type: openpgp-subkey`, `capability: sign`, `card` (a card file of the kind `day-to-day`, or `rehearsal` for a test key) and `touch`, as [a person does](/reference/personal-openpgp/), and add `openpgp-card` to `policy.stores`. `apply` sets up the card, the card makes the key and signs its cross-signature, and the root card of the published key binds it. The keyring file then holds the subkey.
+
+- A card holds one signing subkey of the bundle. A new one is a new delegation with a new name, on another card. It can be bound while the old one still works.
+- `ritueel revoke --card NAME` ends the subkey of a card. The keyring file keeps it, with its revocation.
+- The yearly renewal of `apply` renews the binding of the subkey and the certification of the standby, as long as the main keys last longer than the new binding.
+- A signing key is a signing subkey only: no encryption and no authentication subkey.
+
+Not built yet: a signing key that is not on a card, such as one in a cloud key service; extending, replacing and revoking a main key; a new standby; publishing. A ceremony that would have to extend a main key, about two years after the birth, is refused.
 
 ## `ritueel.yaml`
 

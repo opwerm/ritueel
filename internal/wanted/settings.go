@@ -150,6 +150,8 @@ type Settings struct {
 	backupRecovery  bool
 	softwarePair    string
 	certificateOnly bool
+	// software is set on the copy of the settings with which the delegations of a key for software are read (see [withSoftware]).
+	software bool
 
 	made bool
 }
