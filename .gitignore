@@ -32,6 +32,7 @@ go.work.sum
 # The local page (ui/): its builds and screenshots
 /ui/dist/
 /ui/dist-real/
+/ui/dist-try/
 /ui/shots/
 
 # Node tooling
@@ -78,3 +79,5 @@ Thumbs.db
 # Scratch
 /tmp/
 *.log
+# The page of the window of `ritueel app`: a build product of `just ui-page`, embedded by the next `go build`
+/internal/window/apppage/files/app/

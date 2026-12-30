@@ -44,10 +44,13 @@ The `Justfile` holds the recipes, and CI runs the same recipes. Run the recipe, 
 | `just site-diff <base> [head] [report]` | Two built sites compared file by file (`site/scripts/diff-dist.mjs`): the report says which files were added, removed or changed, and writes to `report` when you name one. The exit code is 0 when they are identical, 1 when they differ and 2 when it could not judge. `head` is `site/dist` unless you name it |
 | `just site-pictures <out> [dist]` | Pictures of a few pages of the built site (`site/scripts/take-pictures.mjs`) in headless Chrome, as PNG files in `out`: light and dark, at 1440 px (wide) and 390 px (a phone). `dist` is `site/dist` unless you name it. Needs `just site-build` and Chrome |
 | `just ui-install` | Installs the local page's dependencies from `ui/package-lock.json` |
-| `just ui-lint` | The page's TypeScript (strict) and its safety scan: no `innerHTML`, `eval`, `fetch` or remote URL, no text under 12 px |
-| `just ui-test` | The page's tests (vitest): the safety scan, the text rule, every screen with hostile text, the demo transport, the contract, the scenes, the routes, and that every site link in the demo is a page of the site, with its anchor a heading of that page (`ui/src/links.test.ts`) |
+| `just ui-lint` | The page's TypeScript (strict) and its safety scan: no `innerHTML`, `eval` or remote URL, one `fetch` (the entry of the program's page), no text under 12 px |
+| `just ui-test` | The page's tests (vitest): the safety scan, the text rule, every screen with hostile text, the demo transport, the contract, the scenes, the routes, and that every site link in the demo is a page of the site, with its anchor a heading of that page (`ui/src/links.test.ts`). |
 | `just ui-build` | Both builds of the page, the demo (base `/demo/`) and the real one, and what each JavaScript bundle must and must not hold |
 | `just ui-demo` | The demo for the site: the page in demo mode, base path `/demo/`, built into `site/public/demo/` (a build product, not committed). `site-build` runs it first |
+| `just ui-try` | "Try it", the app with made-up cards: its build into `ui/dist-try`, the check of that build, and the walks through its goals in headless Chrome |
+| `just ui-page` | The page of the window of `ritueel app`: its build into `internal/window/apppage/files/app/` (not committed; the next `go build` embeds it) and the check of that build. `go-build`, `go-release-check` and `go-release-build` run it first |
+| `just ui-program` | `ui-page`, and a walk through the built page in headless Chrome against a small server that plays the program |
 | `just ui-e2e` | The page in headless Chrome, served under the site's own Content-Security-Policy; fails on a console error or a policy violation. Needs Chrome or Chromium |
 | `just proto-lint` | `buf lint` of `proto/`, the page's API |
 | `just proto-gen` | Lints, then regenerates the TypeScript in `ui/src/gen/` |

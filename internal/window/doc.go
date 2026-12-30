@@ -1,5 +1,5 @@
 // Package window shows ritueel in a window of its own: the installed Chrome or Chromium, started by ritueel with an empty
-// profile and reached over a private channel. No command opens it yet.
+// profile and reached over a private channel. The command `ritueel app` opens it.
 //
 // # The parts
 //

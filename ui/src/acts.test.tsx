@@ -105,7 +105,8 @@ describe('N5: no control is named like an act, and no field takes text', () => {
     empties = await Promise.all(BUNDLES.map((b) => emptyWorld(b)));
   });
 
-  it('in every world and every page state, no button, link, tab or menu item is named apply, sign, run, confirm, revoke or publish', async () => {
+  // It draws every page of the demo, which takes more than the usual 5 seconds on a busy computer.
+  it('in every world and every page state, no button, link, tab or menu item is named apply, sign, run, confirm, revoke or publish', { timeout: 20_000 }, async () => {
     let met = 0;
     const bad: string[] = [];
     for (const w of [...WORLDS(), ...empties])

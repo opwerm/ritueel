@@ -1,0 +1,143 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { ChangesWant } from '../../engine/changes';
+import type { PublishAct } from '../../engine/publish';
+import type { View } from '../../engine/types';
+import { drawn, safePages, wordsOf, type Walked } from '../../testkit';
+import type { Person } from '../../try/testkit';
+import { at, begin, cardId, doChange } from '../changes/testkit';
+import { PublishPage } from './Publish';
+
+// The Publish page in each state that the made-up servers and GitHub can have. Its rows are closed: a closed row is in the
+// markup too, so the tests read all of it.
+
+const MAIN = 'me/main';
+const Main = <PublishPage rest={['me', 'main']} />;
+const act = (me: Person, one: PublishAct) => void me.engine.act(one);
+const send = (me: Person) => {
+  const ask = me.engine.view().publish?.find((p) => p.ask)?.ask;
+  if (ask) me.answer(ask, { yes: 'on' });
+};
+
+/** What a person can do on the page, one after the other, with a View after each. */
+function everything(me: Person): View[] {
+  me.seen.length = 0;
+  for (const address of ['', 'down.example.org', 'www.example.org', 'keys.openpgp.org', 'keys.example.org', 'pgp.example.org']) act(me, { do: 'publish-add', id: MAIN, address });
+  act(me, { do: 'publish-tick', id: MAIN, server: 'keys.example.org', on: false });
+  for (const kind of ['file', 'key', 'fingerprint', 'login-key'] as const) act(me, { do: 'publish-take', id: MAIN, kind });
+  act(me, { do: 'publish-github', id: MAIN, name: 'example-person' });
+  send(me);
+  act(me, { do: 'publish-look', id: MAIN, at: 'github' });
+  act(me, { do: 'publish-look', id: MAIN, at: 'github-login' });
+  act(me, { do: 'publish-look', id: MAIN, at: 'keys.openpgp.org' });
+  act(me, { do: 'publish-look', id: MAIN });
+  act(me, { do: 'publish-github-use', id: MAIN, used: false });
+  act(me, { do: 'publish-off', id: MAIN, server: 'pgp.example.org' });
+  return [...me.seen];
+}
+
+const PLANS: [jump: string, want: (me: Person) => ChangesWant][] = [
+  ['made', () => ({ goal: 'add-card', key: MAIN })],
+  ['made', () => ({ goal: 'replace', key: MAIN, place: 'cards' })],
+  ['made', (me) => ({ goal: 'lost-card', card: cardId(me, 'root-a') })],
+  ['made', (me) => ({ goal: 'lost-card', card: cardId(me, 'root-b') })],
+  ['owners', (me) => ({ goal: 'lost-card', card: cardId(me, 'root-a') })],
+];
+
+/** The step "Publish" of each change, with everything that a person can do there. */
+async function steps(): Promise<View[]> {
+  vi.useFakeTimers();
+  const wait = (milliseconds: number) => vi.advanceTimersByTime(milliseconds);
+  const views: View[] = [];
+  for (const [jump, want] of PLANS) {
+    const me = at(jump);
+    await begin(me, want(me));
+    for (let i = 0; i < 60 && me.engine.view().goal; i++) {
+      if (me.engine.view().publish) views.push(me.engine.view(), ...everything(me));
+      if (!doChange(me, wait)) break;
+    }
+  }
+  vi.useRealTimers();
+  return views;
+}
+
+safePages('Publish', async (): Promise<Walked> => {
+  const pages: NonNullable<Walked['pages']> = [];
+  for (const jump of ['made', 'publish-behind', 'publish-trouble', 'brought']) {
+    const me = at(jump);
+    act(me, { do: 'publish-open', id: MAIN });
+    for (const [i, view] of [me.engine.view(), ...everything(me)].entries()) pages.push({ name: `${jump} ${i}`, view, page: Main });
+  }
+  for (const jump of ['owners', 'software-made', 'root-cards']) {
+    const { engine } = at(jump);
+    const view = engine.view();
+    for (const { id } of view.publish ?? []) pages.push({ name: `${jump} ${id}`, view, page: <PublishPage rest={id.split('/')} /> });
+    for (const owner of view.owners.filter((o) => o.groups.some((g) => g.way === 'root'))) pages.push({ name: `${jump} root of ${owner.id}`, view, page: <PublishPage rest={[owner.id, 'root-main', 'home']} /> });
+  }
+  const first = at('publish');
+  return { views: [first.engine.view(), ...everything(first), ...(await steps()), ...['publish-behind', 'publish-trouble'].map((jump) => at(jump).engine.view())], pages };
+});
+
+describe('the page', () => {
+  const words = (me: Person, page?: React.ReactElement) => wordsOf(drawn(me.engine.view(), page)).replace(/\s+/g, ' ');
+
+  it('says what is sent, that it cannot be taken back, and names every server in the yes', () => {
+    const text = words(at('publish'));
+    expect(text).toContain('Publish your new keys?');
+    expect(text).toContain('This is the only step that you cannot take back.');
+    expect(text).toContain('What is sent: the public keys of root-a, root-b and day-a.');
+    expect(text).toContain('Yes: send my new keys to keys.openpgp.org and keyserver.ubuntu.com. What is sent can never be taken back.');
+  });
+
+  it('has no yes and one way on when no server has a tick', () => {
+    const me = at('publish');
+    for (const server of ['keys.openpgp.org', 'keyserver.ubuntu.com']) act(me, { do: 'publish-tick', id: MAIN, server, on: false });
+    const text = words(me);
+    expect(text).toContain('No key server has a tick. Nothing is sent.');
+    expect(text).toContain('Go on without sending');
+    expect(text).not.toContain('Yes: send');
+  });
+
+  it('claims only what was read back, and says who refused', () => {
+    const me = at('publish-trouble');
+    send(me);
+    const text = words(me, Main);
+    expect(text).toContain('pgp.example.org did not take it.');
+    expect(text).toContain('It said: “too many requests, try later”.');
+    expect(text).toContain('ritueel does not know whether your key is there, and sends nothing to it.');
+    expect(text).not.toContain('read it back');
+  });
+
+  it('says in "Try it" that nothing is sent, on the page itself', () => {
+    expect(words(at('publish'))).toContain('nothing is sent, saved or copied.');
+  });
+
+  it('gives a reason for each address that is not added', () => {
+    const me = at('made');
+    const add = (address: string) => {
+      act(me, { do: 'publish-add', id: MAIN, address });
+      return words(me, Main);
+    };
+    expect(add('x')).toContain('Type the address of a key server, like keys.example.org.');
+    expect(add('keys.openpgp.org')).toContain('This server is on your list already.');
+    expect(add('down.example.org')).toContain('ritueel got no answer from down.example.org. It is not added.');
+    expect(add('www.example.org')).toContain('www.example.org answered, but it is not a key server. It is not added.');
+  });
+
+  it('of a certificate root says who needs the file, and sends nothing', () => {
+    const me = at('owners');
+    const html = drawn(me.engine.view(), <PublishPage rest={['lab', 'root-main']} />);
+    expect(wordsOf(html)).toContain('A certificate root is not published.');
+    expect(wordsOf(html)).toContain('Who needs it: every machine that must trust your root');
+    expect(html).toContain('href="#/key/lab/root-main"');
+    expect(html).not.toContain('type="checkbox"');
+  });
+
+  it('of a key that is gone says so', () => {
+    expect(words(at('made'), <PublishPage rest={['nobody', 'main']} />)).toContain('This key is not here any more.');
+  });
+
+  it('"Look for older copies" says that it comes later, and is there only for a person with an old key', () => {
+    expect(words(at('brought'), Main)).toContain('Look for older copies');
+    expect(words(at('software-made'), <PublishPage rest={['me', 'software-main']} />)).not.toContain('Look for older copies');
+  });
+});
