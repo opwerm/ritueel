@@ -20,7 +20,10 @@ const (
 // calendarDates are the dates of all bundles of all owners. A folder that cannot be read is a fault of the program, and
 // does not stop the others.
 func (s *Sitting) calendarDates(ctx context.Context) ([]calendar.Date, error) {
-	book, err := s.cfg.Keeper.Read()
+	s.mu.Lock()
+	keeper := s.ownKeeper() // practice keys have no dates that matter
+	s.mu.Unlock()
+	book, err := keeper.Read()
 	if err != nil {
 		return nil, err
 	}

@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { Art } from '../draw/Art';
 import { doneOf, leftLine } from '../areas';
 import { useEngine, useOutfit, useView } from '../engine/context';
-import type { Goal, KeyGroup, KeyTile, Left, Owner, View } from '../engine/types';
+import type { Goal, KeyGroup, KeyTile, Left, Owner, PracticeView, View } from '../engine/types';
 import { to } from '../lib/route';
 import { freeOwners, waits } from '../lib/waits';
 import { list, WAYS, WAY_WORDS } from '../lib/words';
@@ -19,7 +19,32 @@ import { Mono, T } from '../ui/T';
 export function Keys({ look }: { look?: boolean }) {
   const view = useView();
   if (view.goal && !(look && view.owners.length)) return <Stopped goal={view.goal} />;
-  return view.owners.some((owner) => owner.groups.length) ? <Made view={view} /> : <FirstDay />;
+  return (
+    <>
+      {view.practice && <Practice {...view.practice} />}
+      {view.owners.some((owner) => owner.groups.length) ? <Made view={view} /> : <FirstDay />}
+    </>
+  );
+}
+
+/** What practising left: it is no key of the person, and they can take it away. */
+function Practice({ folders, cards }: PracticeView) {
+  return (
+    <div className="mb-7 max-w-[620px] border-2 border-dashed border-rule px-5 py-4.5">
+      <H2 className="mb-[.15em] text-[1.375rem] font-medium">Practice.</H2>
+      <p className="mb-2">These are test keys of a practice run. They are not your keys.</p>
+      <p className="mb-2">
+        Cards you practised with: <Mono>{cards.join(', ')}</Mono>. A YubiKey is emptied with its program ykman, by “ykman openpgp reset” and “ykman piv reset”: each erases every key in that
+        part for ever. Do it with a spare card only, and look twice which card is plugged in.
+      </p>
+      <p>
+        When you do not need the files, delete their {folders.length > 1 ? 'folders' : 'folder'}:{' '}
+        {folders.map((folder) => (
+          <Mono key={folder}>{folder}</Mono>
+        ))}
+      </p>
+    </div>
+  );
 }
 
 function FirstDay() {
@@ -43,6 +68,9 @@ function FirstDay() {
         ))}
         <Quiet>
           You can make the others later. <TextLink to={to.area('open')}>Use my keys on another computer</TextLink>
+        </Quiet>
+        <Quiet>
+          <TextLink to={to.area('practise')}>Practise with test cards</TextLink>
         </Quiet>
       </div>
       <div className="-rotate-7 max-sm:hidden">

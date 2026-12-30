@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -61,6 +62,34 @@ type Store struct {
 	home string
 	// settings is the folder of the list when it is not ~/.config/ritueel, and "" when it is.
 	settings string
+	// suffix is after the name "ritueel" of both folders: "" for the person's keys, "-practise" for practice.
+	suffix string
+}
+
+const practiceSuffix = "-practise"
+
+// OpenPractice returns the store of the practice keys (test keys on spare cards). Its list and its folders lie beside those
+// of [Open], never inside them, so nothing that reads the person's list or builds it again sees them.
+func OpenPractice(home, settings string) (*Store, error) {
+	s, err := New(home)
+	if err != nil {
+		return nil, err
+	}
+	s.suffix = practiceSuffix
+	if settings != "" && filepath.Clean(settings) != s.below(settingsPath) {
+		s.settings = filepath.Clean(settings) + practiceSuffix
+	}
+	return s, nil
+}
+
+// lists is the place of the folder of the list below the home folder, and data that of the default place.
+func (s *Store) lists() []string { return suffixed(settingsPath, s.suffix) }
+func (s *Store) data() []string  { return suffixed(dataPath, s.suffix) }
+
+func suffixed(place []string, suffix string) []string {
+	out := slices.Clone(place)
+	out[len(out)-1] += suffix
+	return out
 }
 
 // In sets the folder of the list, as [SettingsDir] gives it, and returns the store. "" keeps ~/.config/ritueel.
@@ -76,7 +105,7 @@ func (s *Store) settingsDir() string {
 	if s.settings != "" {
 		return s.settings
 	}
-	return s.below(settingsPath)
+	return s.below(s.lists())
 }
 
 // open opens the folder of a place. A folder of the list elsewhere is reached from the folder above it, which is opened
@@ -130,7 +159,7 @@ func (s *Store) below(elems []string) string {
 func (s *Store) ListPath() string { return filepath.Join(s.settingsDir(), listName) }
 
 // DataPath is the default place: it holds a folder for each owner.
-func (s *Store) DataPath() string { return s.below(dataPath) }
+func (s *Store) DataPath() string { return s.below(s.data()) }
 
 // OwnerPath is the folder of the owner in the default place.
 func (s *Store) OwnerPath(o Owner) string { return filepath.Join(s.DataPath(), o.Folder) }
@@ -138,7 +167,7 @@ func (s *Store) OwnerPath(o Owner) string { return filepath.Join(s.DataPath(), o
 // Read reads the list. The error is [ErrMissing] when there is none, [ErrNewer] for the list of a later version, a
 // [*Damaged] for one that cannot be used, and [ErrNoHome] without a home folder.
 func (s *Store) Read() (*List, error) {
-	data, err := s.readFile(settingsPath, listName)
+	data, err := s.readFile(s.lists(), listName)
 	if err != nil {
 		return nil, err
 	}
@@ -155,7 +184,7 @@ func (s *Store) Save(l *List) error {
 	if err := s.checkPlaces(l); err != nil {
 		return err
 	}
-	if err := s.replace(settingsPath, listName, data, l.seen); err != nil {
+	if err := s.replace(s.lists(), listName, data, l.seen); err != nil {
 		return err
 	}
 	l.seen = digest(data)
@@ -186,7 +215,7 @@ func (s *Store) Restore(l *List, now time.Time) (kept string, err error) {
 	if err := s.checkPlaces(l); err != nil {
 		return "", err
 	}
-	dir, done, err := s.openToWrite(settingsPath)
+	dir, done, err := s.openToWrite(s.lists())
 	if err != nil {
 		return "", err
 	}
@@ -318,11 +347,11 @@ func digest(data []byte) string {
 }
 
 // ownerPlace is the place of the owner's folder. Its name is held to the form that ritueel gives, so it is one element.
-func ownerPlace(o Owner) ([]string, error) {
+func (s *Store) ownerPlace(o Owner) ([]string, error) {
 	if wanted.ValidName(o.Folder) != nil {
 		return nil, fmt.Errorf("the folder name %+q of an owner is not one that ritueel gives", o.Folder)
 	}
-	return append(append([]string{}, dataPath...), o.Folder), nil
+	return append(s.data(), o.Folder), nil
 }
 
 // openFault turns a failed open into one of the errors of this package.

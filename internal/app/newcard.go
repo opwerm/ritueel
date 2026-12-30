@@ -136,7 +136,11 @@ func (l *Leader) takeCard(ctx context.Context, c NewCard, refused allowed) (seri
 			}
 			if l.s.cards.here(serial) { // else it was pulled out while it was read
 				refused[uint32(serial)] = true
-				if err := l.Say(ctx, "ritueel does not use this card", newCardSentence(err)); err != nil {
+				sentence := newCardSentence(err)
+				if l.s.practising && isAny(err, errHasPIN, rootcard.ErrNotNew, daycard.ErrNotNew) {
+					sentence = "This card has a PIN already, so it is not empty. " + EmptyACard
+				}
+				if err := l.Say(ctx, "ritueel does not use this card", sentence); err != nil {
 					return 0, false, err
 				}
 			}
@@ -163,6 +167,11 @@ const minTries = 3
 func (l *Leader) lookAtNew(ctx context.Context, c NewCard, serial openpgpapp.Serial, assigned bool) (tries int, err error) {
 	l.s.cards.use.Lock()
 	defer l.s.cards.use.Unlock()
+	if l.s.practising && !assigned {
+		if err := l.spare(ctx, serial); err != nil {
+			return 0, err
+		}
+	}
 	if c.Role == RoleDay {
 		tries, err = l.dayTries(ctx, serial)
 	} else {
@@ -176,6 +185,46 @@ func (l *Leader) lookAtNew(ctx context.Context, c NewCard, serial openpgpapp.Ser
 		return 0, rootcard.ErrTriesLow
 	}
 	return tries, err
+}
+
+// The cards that practising refuses.
+var (
+	errCardInUse = errors.New("app: the list of the real keys knows this card")
+	errHoldsKey  = errors.New("app: the card holds a key")
+)
+
+// spare judges a card for practising: it is not one of the real keys, and it holds no key in either of its two parts. A card
+// that cannot be read for that is not taken. It reads and writes nothing.
+func (l *Leader) spare(ctx context.Context, serial openpgpapp.Serial) error {
+	book, err := l.s.ownKeeper().Read()
+	if err != nil {
+		return err
+	}
+	if l.s.inUse(book, uint32(serial)) {
+		return errCardInUse // before it is opened
+	}
+	state, err := l.rootState(ctx, uint32(serial))
+	if err != nil {
+		return err
+	}
+	if slices.ContainsFunc(state.Slots, func(s rootcard.SlotState) bool { return s.Key == rootcard.Yes }) {
+		return errHoldsKey
+	}
+	card, err := l.s.cfg.Readers.Cards.Day(ctx, serial)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = card.Close() }()
+	slots, err := card.KeySlots()
+	if err != nil {
+		return err
+	}
+	if slices.ContainsFunc(slots[:], func(k openpgpapp.KeySlot) bool {
+		return k.Origin == openpgpapp.KeyGenerated || k.Origin == openpgpapp.KeyImported
+	}) {
+		return errHoldsKey
+	}
+	return nil
 }
 
 func (l *Leader) rootState(ctx context.Context, serial uint32) (rootcard.State, error) {
@@ -292,9 +341,17 @@ func isAny(err error, targets ...error) bool {
 	return slices.ContainsFunc(targets, func(t error) bool { return errors.Is(err, t) })
 }
 
+// EmptyACard says how a person empties a spare card. ritueel does not do it.
+const EmptyACard = "A YubiKey is emptied with its program ykman, by “ykman openpgp reset” and “ykman piv reset”: each erases every key in " +
+	"that part for ever. Do it with a spare card only, and look twice which card is plugged in."
+
 // newCardSentence says why a card is not taken. The app cannot reset a card, so it says that it cannot.
 func newCardSentence(err error) string {
 	switch {
+	case errors.Is(err, errCardInUse):
+		return "Your list knows this card as a card in use, so ritueel does not practise with it. Take a spare card."
+	case errors.Is(err, errHoldsKey):
+		return "This card holds a key, so ritueel does not practise with it. " + EmptyACard
 	case isAny(err, rootcard.ErrTriesLow, daycard.ErrTriesLow):
 		return "This card has too few tries left for its PIN. ritueel cannot make a card new again, so take another new card."
 	case isAny(err, errHasPIN, rootcard.ErrNotNew, daycard.ErrNotNew):

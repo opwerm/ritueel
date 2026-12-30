@@ -62,6 +62,8 @@ type mgComputer struct {
 	day    *crCard
 	// second is the card day-b, nil while the computer has none.
 	second *crCard
+	// spare are the OpenPGP parts of the root cards, for a test that looks at both parts of a card.
+	spare map[uint32]*crCard
 	// cardPIN answers "the PIN of your card" where it is not a day-to-day card, as at the renewal of a company's root.
 	cardPIN string
 
@@ -268,6 +270,9 @@ func mgOpener[C any](m *mgComputer, job rootcard.Job, as func(*rootcard.Card) C)
 
 func (m *mgComputer) dayCard(serial openpgpapp.Serial, o openpgpapp.Options) (*openpgpapp.Session, error) {
 	card := map[uint32]*crCard{mgSerials["day-a"]: m.day, mgSerials["day-b"]: m.second}[uint32(serial)]
+	if card == nil {
+		card = m.spare[uint32(serial)]
+	}
 	if m.at(mgPort(uint32(serial))) == 0 || card == nil {
 		return nil, usbreader.ErrUnplugged
 	}

@@ -822,9 +822,7 @@ function practise(way: Way): Draft {
   const lists = fromLists({ goal: 'practise', key: way, place: 'cards', dailyCards: way === 'gpg' ? 1 : 0, oldKey: way === 'gpg' }, root1);
   const cards = isRoot ? 'Two' : 'Three';
   return toRead('practise', way, 'cards', {
-    lead: isRoot
-      ? 'The same steps as for a real root, with spare cards. Your real cards are not used. What you make is a test root: it says so in its name, and can never become a real one.'
-      : 'The same steps as for real keys, with spare cards. What you make are test keys: nothing is published, and your real cards are not used.',
+    lead: 'Only for spare cards. Every key is marked TEST ONLY, nothing is sent to a server, and the files are kept apart from your real keys. A card in use, or a card that holds any key, is refused. Without cards, use “Try it” on the website.',
     parts: [
       { title: 'Test cards', does: `${cards} spare cards that you keep for this. ritueel refuses your real cards.` },
       isRoot

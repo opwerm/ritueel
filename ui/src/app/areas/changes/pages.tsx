@@ -5,7 +5,7 @@ import type { ChangesView } from '../../engine/changes';
 import type { Place } from '../../engine/types';
 import { swapTo, to } from '../../lib/route';
 import { WAYS, WAY_WORDS } from '../../lib/words';
-import { Actions, Button, Dashed, GoTo, H1, Lead, Quiet, TextLink } from '../../ui/bits';
+import { Actions, Button, Dashed, GoTo, H1, Lead, OutLink, Quiet, TextLink } from '../../ui/bits';
 import { H2, Kicker, LINES, PlaceList, PlaceRow } from '../../ui/layout';
 import { Mono, said } from '../../ui/T';
 import { BackTo } from '../../screens/BackTo';
@@ -64,6 +64,9 @@ export function PractisePage({ rest }: { rest: string[] }) {
     <>
       <GoalPage want={{ goal: 'practise', way }} back={to.keys} />
       <div className="mt-6.5">
+        <Quiet>
+          No cards? Then use “Try it” on the website, which needs none: <OutLink to={{ page: 'try' }} />
+        </Quiet>
         <Quiet>
           Practise something else:{' '}
           {WAYS.filter((w) => w !== way).map((w, i) => (
@@ -150,10 +153,12 @@ const LIVES: Record<Place, string> = { cards: 'on root cards', cloud: 'in a clou
 
 export function OpenPage() {
   const { changes } = useView();
-  return changes ? <OpenKeys changes={changes} /> : null;
+  // a computer with no keys has no facts of keys yet, and this page is for it too
+  return <OpenKeys changes={changes} />;
 }
 
-function OpenKeys({ changes: { found, settings } }: { changes: ChangesView }) {
+function OpenKeys({ changes }: { changes?: ChangesView }) {
+  const { found, refused, settings } = changes ?? {};
   const engine = useEngine();
   return (
     <section>
@@ -173,6 +178,7 @@ function OpenKeys({ changes: { found, settings } }: { changes: ChangesView }) {
           <Mono>{found?.folder ?? 'none chosen'}</Mono>
         </PlaceRow>
       </PlaceList>
+      {refused && <Quiet say>{refused}</Quiet>}
       {found && (
         <>
           <div data-say="">
@@ -187,8 +193,13 @@ function OpenKeys({ changes: { found, settings } }: { changes: ChangesView }) {
             ]}
           />
           <Quiet>
-            The folder stays where it is. ritueel only adds it to its list in <Path>{settings}</Path>.
+            The folder stays where it is. ritueel only adds it to its list{settings ? <> in <Path>{settings}</Path></> : null}.
           </Quiet>
+          {found.place === 'cards' && (
+            <Quiet>
+              Your day-to-day card works on this computer after you have run “gpg --import” with your public key file, and then “gpg --card-status”.
+            </Quiet>
+          )}
         </>
       )}
       <Actions>

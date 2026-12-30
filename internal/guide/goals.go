@@ -177,7 +177,7 @@ func Goals() []Goal {
 		},
 		{
 			// Its answers always count as a test.
-			ID: GoalPractise, Title: "Practise with test cards", Command: "ritueel practise", Guide: guidePractise,
+			ID: GoalPractise, Title: "Practise with test cards", Command: "ritueel practise", CommandBuilt: true, Guide: guidePractise,
 			Summary: "Do every step with test keys and spare cards, before a real key is made.",
 			Keys:    []Way{keyWay(KeyGPG, all(), cards()), keyWay(KeyRoot, all(), nil)},
 			Asks:    []Question{askKey(KeyGPG, KeyRoot), askPlace(KeyGPG), askPlace(KeyRoot), askOldKey(), askCardsFirst(), askNames()},

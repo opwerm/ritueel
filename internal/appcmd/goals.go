@@ -36,5 +36,18 @@ func (c *Computer) Goals() *goalterm.Computer {
 			}
 			return &keeper{store: store, now: now, fault: fault}, unlock, nil
 		},
+		Practice: func(home, settings string, now func() time.Time, fault func(error)) (app.Keeper, error) {
+			return practiceKeeper(home, settings, now, fault)
+		},
 	}
+}
+
+// practiceKeeper is the keeper of practising. Its list and its folders are apart from those of the real keys, and it is used
+// only while the lock of the real ones is held.
+func practiceKeeper(home, settings string, now func() time.Time, fault func(error)) (*keeper, error) {
+	store, err := owners.OpenPractice(home, settings)
+	if err != nil {
+		return nil, errors.New("the home folder is not known, so ritueel cannot practise")
+	}
+	return &keeper{store: store, now: now, fault: fault}, nil
 }
