@@ -1,6 +1,6 @@
 # 0017 — A command that opens a secret protects its memory first, or does not run
 
-**Status:** Accepted
+**Status:** Accepted; amended by 0018
 **Date:** 2026-12-27
 
 ## Decision

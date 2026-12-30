@@ -5,7 +5,7 @@ sidebar:
   order: 6
 ---
 
-The site is slim: it leads a reader from a case to a step, and gives the reasons that the step needs. The long teaching is in this repository. Everything in this repository is written for an engineer who has not followed the discussion: pages, decision records, research, pull requests and commit messages.
+The site is slim: it leads a reader from a goal or a case to a step, and gives the reasons that the step needs. The long teaching is in this repository. Everything in this repository is written for an engineer who has not followed the discussion: pages, decision records, research, pull requests and commit messages.
 
 ## What is published
 
@@ -24,7 +24,7 @@ What ritueel.id publishes is the list in `site/published.txt`, and nothing else 
 
 Two pages are not written by hand: the demo (`/demo/`, a build product of `ui/`) and the status page (`/status/`). The hand-off contract is published because another project reads it at its address.
 
-Everything else is written under `docs/` at its usual path and read on GitHub: the long explanations of Learn and How it works, the other guides, and the tool, reference, principles, research and contributor pages. A new page starts there. It is added to the list only when a reader who came with a case cannot go on without it. A guide is added only when every step uses a tool that exists today. Do not add a page to the list to make a link work; link it as usual, and the build turns a link to an unpublished page into a link to the file on GitHub.
+Everything else is written under `docs/` at its usual path and read on GitHub: the long explanations of Learn and How it works, the other guides, and the tool, reference, principles, research and contributor pages. A new page starts there. It is added to the list only when a reader with a goal or a case needs it for a step, or for the reason behind a step ([record 0023](../decisions/0023-the-site-has-one-menu-and-leads-to-the-goals.md), rule 12). A guide for a goal is added when that goal works in a release, and any other guide when each step uses a tool that exists. Do not add a page to the list to make a link work; link it as usual, and the build turns a link to an unpublished page into a link to the file on GitHub.
 
 The menu has eight entries, written in `site/astro.config.mjs`: Cases, Do it today, Understand, How it works, Demo, Status and roadmap, Glossary and The design. A page is added to the menu there, and its slug must also be a line of `site/published.txt`. The start page, About and the hand-off contract are not in the menu; the link "About" stands in the header of every page, and the design page links the contract.
 
@@ -74,7 +74,7 @@ In an `.mdx` page write `<Proposed>…</Proposed>` instead of the directive. It 
 
 A figure is a drawing on the page. Draw when a picture says it better than a table or a short numbered list: what moves between whom and in which order, where things sit on a card or a stick. A table is still the way to compare options, versions or numbers. One figure makes one claim. A page that is only a picture of text it already has does not get a figure.
 
-**Where they live.** A figure is a Node module in `site/figures/<name>.mjs`, registered in `site/figures/index.mjs`, and a published page places it with `<Figure name="…">caption</Figure>` after `import Figure from '../../site/src/components/Figure.astro'`. The drawing is inline SVG, built from the helpers of `site/figures/draw.mjs`; the slots of the cards come from the one table in `site/figures/slots.mjs`, so the wide and the tall drawing of a card cannot differ. On a published page use no raw `<svg>` in `.md` (GitHub strips it), no image file (it cannot follow the light and the dark theme) and no Mermaid (it needs a script, and the policy lists scripts by hash). The styles are `site/src/styles/figures.css`, which ships only on a page that places a figure.
+**Where they live.** A figure is a Node module in `site/figures/<name>.mjs`, registered in `site/figures/index.mjs`, and a published page places it with `<Figure name="…">caption</Figure>` after `import Figure from '../../site/src/components/Figure.astro'`. The drawing is inline SVG, built from the helpers of `site/figures/draw.mjs`; the slots of the cards come from the one table in `site/figures/slots.mjs`, so the wide and the tall drawing of a card cannot differ. On a published page use no raw `<svg>` in `.md` (GitHub strips it), no image file for a drawing (it cannot follow the light and the dark theme) and no Mermaid (it needs a script, and the policy lists scripts by hash). The styles are `site/src/styles/figures.css`, which ships only on a page that places a figure.
 
 **On a page that is read on GitHub.** GitHub shows no component, so such a page places the same figure as a picture file: `![What is drawn](../figures/root-card.svg)`. `just site-figures` writes these files to `docs/figures/` from the figure modules; do not edit one by hand. Run it after a change to a figure. `site/test/write-figures.test.mjs` fails when a file is not what the script writes.
 
@@ -177,7 +177,7 @@ A Learn or Guides page is written for a reader who is new to PKI and OpenPGP but
 - **Mark a tool that is planned as planned,** in the first paragraph ([What is built](#what-is-built)). Say "not built yet" where the page names the thing.
 - Show a transition as numbered steps with the result of each step: what exists now, what an outsider sees.
 - A drill states what the learner starts with, what they do, and how they know it worked.
-- A moved or renamed page gets no redirect: every link to it is updated, and its old address answers with the not-found page ([Changing the site](#changing-the-site)). A Learn or Guides page reaches the site only if it is in `site/published.txt`.
+- When a page is moved or renamed, every link to it is updated ([Changing the site](#changing-the-site) says what happens to its old address). A Learn or Guides page reaches the site only if it is in `site/published.txt`.
 
 ## Dated and checkable
 
@@ -215,7 +215,7 @@ The `site-change` skill is the checklist for a change to `site/`, `site/public/`
 - **The Worker runs first for `/api/*` only.** Every other request is a static asset and never invokes the Worker, which keeps the site off the Free plan's daily Worker request limit. Never widen `assets.run_worker_first` in `site/wrangler.jsonc`, and never turn on Workers Cache. The page script of the live status stays a file of this site (`vite.build.assetsInlineLimit` is 0), so the Content-Security-Policy needs no new entry.
 - **No remote assets:** no font, script, image, style or embed from another host. Use inline SVG, or a CC0 icon (for example from simple-icons) inlined and used only to name the product it stands for, or an asset in the repository.
 - **Edit links point at the real file.** `site/scripts/sync-content.mjs` writes the "Edit page" URL of each page as `editUrl`, the file `docs/<id>.md` (or `.mdx`), and `site/scripts/check-edit-links.mjs` (run by `check-built.sh`) fails when a link in the built site is not a file in the checkout or not the source of its page. Do not point `editLink.baseUrl` back at `docs/`.
-- **A moved or renamed page** gets no redirect line: every link to it is updated in the same pull request, and the old address answers with the not-found page. A page that is not published has no page and no redirect; a link to it from a published page is a relative link to its file, and the build turns it into a link to the file on GitHub.
+- **A moved or renamed page:** every link to it is updated in the same pull request. An address that was online and leaves gets a forward to the page that took its place ([record 0023](../decisions/0023-the-site-has-one-menu-and-leads-to-the-goals.md), rule 14). Forwards are not built yet, so today the old address answers with the not-found page. A page that is not published has no page and no redirect; a link to it from a published page is a relative link to its file, and the build turns it into a link to the file on GitHub.
 - **Link checking is bounded.** `lychee` runs with a timeout, bounded retries, a limit on redirects and a wall-clock `timeout` around the whole run, and with `-v` so a stall names its URL. A host that loops on redirects, such as `www.rfc-editor.org`, is excluded in `lychee.toml`. A job that runs past its usual time is a finding: cancel one run, read its log, fix the bound, then rerun.
 - **A strict build fails on one warning.** A slow external fetch is such a warning. Retry that one failure; keep strict mode for everything else.
 - **Rerunning an old run uses its old merge commit** and so its old configuration. After a fix lands on `main`, a stuck pull request needs a fresh push or a rebuilt branch ([Branches and pull requests](/contributing/workflow/#rebuild-instead-of-rewriting)).

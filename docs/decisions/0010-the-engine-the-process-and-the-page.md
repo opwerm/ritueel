@@ -1,6 +1,6 @@
 # 0010 — One engine with three faces, one process on one fixed port, and a page that cannot confirm anything
 
-**Status:** Accepted
+**Status:** Accepted; amended by 0018, 0022, 0025
 **Date:** 2026-11-13
 
 ## Decision
