@@ -29,7 +29,7 @@ type companyCeremony struct {
 	// leaves nothing else.
 	closed func(fsys fsx.FS, past *companyPast, rec *files.Record, p *files.Plan) error
 	// due is Find for a company whose root is made: what this kind has to do now, or nil when that is nothing. It is nil
-	// for the birth, which makes the root.
+	// for a birth, on cards or in the cloud, which makes the root.
 	due func(w companyWanted) (*Found, error)
 	// run is apply of its plan.
 	run func(r *run) (*Done, error)

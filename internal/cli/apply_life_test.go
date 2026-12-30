@@ -126,11 +126,12 @@ func (l *leRig) run(port bool, lines ...string) {
 func (l *leRig) born() {
 	l.c.t.Helper()
 	// status reads the history, so it does not know yet that the root file asks for two new keys
-	plan := "makes two new main keys"
+	due, plan := "nothing", "makes two new main keys"
 	if l.c.keys == "" {
-		plan = "makes your first two main keys"
+		// status does not say "nothing" to a person who still waits for the first keys: its information line says what comes
+		due, plan = "", "makes your first two main keys"
 	}
-	l.after("the adoption of the two root cards", "nothing", plan)
+	l.after("the adoption of the two root cards", due, plan)
 	l.c.now = l.c.now.Add(time.Second)
 	l.m.path, l.m.digest = l.m.k.plan()
 	if r := l.m.run(l.m.straight(), nil, l.m.flags()...); r.code != ExitOK {
