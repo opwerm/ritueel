@@ -4,22 +4,31 @@ import { MethodOptions_IdempotencyLevel } from '@bufbuild/protobuf/wkt';
 import { ScalarType, type DescMessage } from '@bufbuild/protobuf';
 import { file_ritueel_local_v1alpha1_common } from './gen/ritueel/local/v1alpha1/common_pb';
 import { file_ritueel_local_v1alpha1_inspect_service, InspectService } from './gen/ritueel/local/v1alpha1/inspect_service_pb';
+import { CatalogueSchema, file_ritueel_local_v1alpha1_guide_service } from './gen/ritueel/local/v1alpha1/guide_service_pb';
+import { fromJson, type JsonValue } from '@bufbuild/protobuf';
+import lists from './guide/lists.json';
 
 // The contract in proto/ is what the page may ask of the process. In the first build it is
 // five reads and nothing that writes, and no field takes text typed by a person. This test
 // reads the generated descriptor, so a new call or a new field fails here before it reaches
 // a screen. Security profile row 7 of docs/reference/wizard.md.
 
-const FILES = [file_ritueel_local_v1alpha1_common, file_ritueel_local_v1alpha1_inspect_service];
+const FILES = [file_ritueel_local_v1alpha1_common, file_ritueel_local_v1alpha1_guide_service, file_ritueel_local_v1alpha1_inspect_service];
 const MESSAGES: DescMessage[] = FILES.flatMap((f) => f.messages);
 
-describe('the contract is two files and nothing else', () => {
-  // A third proto file with a write service would generate a third _pb.ts that FILES never
-  // imports, so the two folders are compared with the two expected names.
-  it('proto/ritueel/local/v1alpha1 holds common.proto and inspect_service.proto, and the generated folder their two files', () => {
+describe('the contract is three files and nothing else', () => {
+  // A further proto file with a write service would generate a further _pb.ts that FILES never
+  // imports, so the two folders are compared with the expected names.
+  it('proto/ritueel/local/v1alpha1 holds common, guide_service and inspect_service, and the generated folder their three files', () => {
     const list = (rel: string) => readdirSync(new URL(rel, import.meta.url)).sort();
-    expect(list('../../proto/ritueel/local/v1alpha1/')).toEqual(['common.proto', 'inspect_service.proto']);
-    expect(list('./gen/ritueel/local/v1alpha1/')).toEqual(['common_pb.ts', 'inspect_service_pb.ts']);
+    expect(list('../../proto/ritueel/local/v1alpha1/')).toEqual(['common.proto', 'guide_service.proto', 'inspect_service.proto']);
+    expect(list('./gen/ritueel/local/v1alpha1/')).toEqual(['common_pb.ts', 'guide_service_pb.ts', 'inspect_service_pb.ts']);
+  });
+  it('the lists of the guide have no call, and lists.json is one Catalogue', () => {
+    expect(file_ritueel_local_v1alpha1_guide_service.services).toEqual([]);
+    const c = fromJson(CatalogueSchema, lists as unknown as JsonValue);
+    expect(c.goals.length).toBeGreaterThan(0);
+    expect(c.plans.length).toBeGreaterThan(0);
   });
 });
 
@@ -81,7 +90,7 @@ describe('no field carries a secret or typed text', () => {
     expect(hits).toEqual([]);
   });
   it('the contract files hold no word of the write side', () => {
-    const proto = ['common.proto', 'inspect_service.proto'].map((n) => readFileSync(new URL(`../../proto/ritueel/local/v1alpha1/${n}`, import.meta.url), 'utf8')).join('\n');
+    const proto = ['common.proto', 'guide_service.proto', 'inspect_service.proto'].map((n) => readFileSync(new URL(`../../proto/ritueel/local/v1alpha1/${n}`, import.meta.url), 'utf8')).join('\n');
     expect(proto).not.toMatch(/^\s*rpc\s+(Save|Start|Set|Create|Delete|Update|Confirm|Sign|Run|Apply|Revoke|Publish)/m);
   });
 });

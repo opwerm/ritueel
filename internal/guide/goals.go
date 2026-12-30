@@ -64,12 +64,13 @@ func askBelowSoftware() Question {
 	}}
 }
 
-func askBelowService() Question {
-	return Question{ID: AskBelow, Type: TypeChoice, For: []KeyType{KeyRoot}, Text: "Where does the key of the service live?", Choices: []Choice{
-		{string(PlaceCards), "On a card", "The key never leaves the card, and somebody must be there to sign."},
-		{string(PlaceCloud), "In a cloud key service", "The key never leaves the service, and your rules say who may use it."},
-		{string(PlaceFile), "In a locked file", "The service keeps the key in a file, which can be copied."},
-	}}
+// askRequest asks which program made the request for an intermediate. ritueel only signs it: the service makes and keeps the key.
+func askRequest() Question {
+	q := Question{ID: AskRequest, Type: TypeChoice, For: []KeyType{KeyRoot}, Text: "Which program made the request?"}
+	for _, r := range Requests() {
+		q.Choices = append(q.Choices, Choice{string(r.ID), r.Title, r.Summary})
+	}
+	return q
 }
 
 // The questions that are only of a GPG key.
@@ -127,6 +128,7 @@ func Goals() []Goal {
 				Limit: "Only on two cards that your own GPG key uses already, and proven with test keys only.",
 			}},
 			Asks: []Question{askPlace(KeyRoot), askTest(), askNames()},
+			Next: []GoalID{GoalSignIntermediate},
 		},
 		{
 			ID: GoalMakeSoftware, Title: "Make a GPG key for my software", Command: "ritueel keys make software", Guide: guideMakeSoftware,
@@ -144,10 +146,10 @@ func Goals() []Goal {
 			Asks: []Question{askPlace(KeyGPG), askCardsNow(), askTest(), askNames()},
 		},
 		{
-			ID: GoalAddService, Title: "Add a service", Command: "ritueel keys add service", Guide: guideAddService,
-			Summary: "Let a service of yours make certificates under your root.",
-			Keys:    []Way{unbuilt(KeyRoot, all(), all())},
-			Asks:    []Question{askPlace(KeyRoot), askBelowService(), askTest()},
+			ID: GoalSignIntermediate, Title: "Sign an intermediate", Command: "ritueel keys sign intermediate", Guide: guideSignIntermediate,
+			Summary: "Sign it so that a service can make its own certificates.",
+			Keys:    []Way{unbuilt(KeyRoot, all(), nil)},
+			Asks:    []Question{askPlace(KeyRoot), askRequest(), askTest()},
 		},
 		{
 			ID: GoalRenew, Title: "Renew for a year", Command: "ritueel keys renew", Guide: guideRenew,
@@ -196,8 +198,8 @@ func Goals() []Goal {
 				unbuilt(KeySoftware, all(), all()),
 			},
 			Asks: []Question{
-				askKey(KeyGPG, KeyRoot, KeySoftware), askPlace(KeyGPG), askPlace(KeyRoot), askPlace(KeySoftware), askCardsNow(), askLost(),
-				askTest(), askNames(),
+				askKey(KeyGPG, KeyRoot, KeySoftware), askPlace(KeyGPG), askPlace(KeyRoot), askPlace(KeySoftware), askBelowSoftware(), askCardsNow(),
+				askLost(), askTest(), askNames(),
 			},
 		},
 		{

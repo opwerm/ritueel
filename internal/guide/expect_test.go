@@ -162,7 +162,7 @@ func TestNotBuilt(t *testing.T) {
 		"a root in the cloud":                  {Goal: guide.GoalMakeRoot, Place: cloud},
 		"a real root in a locked file":         {Goal: guide.GoalMakeRoot, Place: file},
 		"a key for software":                   {Goal: guide.GoalMakeSoftware, Place: cards},
-		"a service":                            {Goal: guide.GoalAddService, Place: cards},
+		"an intermediate to sign":              {Goal: guide.GoalSignIntermediate, Place: cards},
 		"a day-to-day card, cloud":             {Goal: guide.GoalAddCard, Place: cloud},
 		"a renewal with a key in a file":       {Goal: guide.GoalRenew, Key: gpg, Place: file},
 		"a renewal of test root files":         {Goal: guide.GoalRenew, Key: root, Place: file, Test: true},
@@ -278,8 +278,10 @@ func TestEveryAnswer(t *testing.T) {
 	if lists == 0 {
 		t.Fatal("no answers give a list")
 	}
+	// the kinds of the screens stand only in plans of what is not built: see TestEveryPlaceHasAPlan
+	screens := guide.ScreenTexts()
 	for name, kind := range constants(t, ".", "Kind") {
-		if !kinds[guide.Kind(kind)] {
+		if !kinds[guide.Kind(kind)] && !slices.ContainsFunc(screens, func(x guide.StepText) bool { return x.Kind == guide.Kind(kind) }) {
 			t.Errorf("no list has a step of the kind %s", name)
 		}
 	}

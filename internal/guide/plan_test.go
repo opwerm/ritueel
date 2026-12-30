@@ -1,0 +1,203 @@
+package guide_test
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+
+	"ritueel.id/ritueel/internal/guide"
+)
+
+// everyPlan calls do with every goal, kind of key and place, with the other choices that change a plan.
+func everyPlan(do func(guide.Answers)) {
+	places := []guide.Place{guide.PlaceCards, guide.PlaceCloud, guide.PlaceFile}
+	for _, g := range guide.Goals() {
+		for _, w := range g.Keys {
+			for _, place := range w.Places {
+				for _, other := range places {
+					for _, r := range guide.Requests() {
+						for _, lost := range []string{"root-a", "root-b", "day-a", "sign-a"} {
+							for _, yes := range [][2]bool{{false, false}, {false, true}, {true, false}, {true, true}} {
+								do(guide.Answers{
+									Goal: g.ID, Key: w.Key, Place: place, NewPlace: other, Below: other, Request: r.ID, Lost: lost,
+									DailyCards: 1, OldKey: yes[0], Test: yes[1],
+								})
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+// Every goal, kind of key and place has a plan with steps, and every word of it can be shown.
+func TestEveryPlaceHasAPlan(t *testing.T) {
+	seen := map[string]bool{}
+	kinds := map[guide.Kind]bool{}
+	results := map[guide.ResultKind]bool{}
+	groups := map[guide.GroupID]bool{}
+	everyPlan(func(a guide.Answers) {
+		p, err := guide.PlanOf(a)
+		var refusal *guide.Refusal
+		if errors.As(err, &refusal) {
+			if refusal.Question != guide.AskLost {
+				t.Errorf("%+v: %v", a, err)
+			}
+			return
+		}
+		if err != nil {
+			t.Errorf("%+v: %v", a, err)
+			return
+		}
+		seen[string(a.Goal)+" "+string(a.Key)+" "+string(a.Place)] = true
+		_, expectErr := guide.Expect(a)
+		if p.Built != (expectErr == nil) || p.Built != (p.Why == "") {
+			t.Errorf("%+v: built is %v, the reason %q and the list says %v", a, p.Built, p.Why, expectErr)
+		}
+		if p.Why != "" {
+			sentence(t, "why", p.Why)
+		}
+		sentence(t, "who acts", p.Who)
+		if len(p.Ready) == 0 || len(p.Steps) == 0 || len(p.Result) == 0 {
+			t.Errorf("%+v: the plan has %d things to have ready, %d steps and %d lines", a, len(p.Ready), len(p.Steps), len(p.Result))
+		}
+		for _, r := range p.Ready {
+			words(t, "a thing to have ready", r)
+		}
+		var before []string
+		var order []guide.GroupID
+		for _, s := range p.Steps {
+			kinds[s.Kind] = true
+			groups[s.Group] = true
+			text, ok := guide.TextOf(s.Kind)
+			if !ok || text.Title == "" {
+				t.Errorf("%+v: %s has no words", a, s.ID)
+			}
+			if s.At != guide.AtYou && text.Safe == "" {
+				t.Errorf("%s does not say what is safe after a stop", s.Kind)
+			}
+			if len(order) == 0 || order[len(order)-1] != s.Group {
+				if s.Group == "" || slices.Contains(order, s.Group) {
+					t.Errorf("%+v: %s is in the group %q after %q", a, s.ID, s.Group, order)
+				}
+				order = append(order, s.Group)
+			}
+			if slices.Contains(before, s.ID) {
+				t.Errorf("%+v: the ID %s stands twice", a, s.ID)
+			}
+			for _, id := range s.After {
+				if !slices.Contains(before, id) {
+					t.Errorf("%+v: %s waits for %q", a, s.ID, id)
+				}
+			}
+			before = append(before, s.ID)
+			for _, c := range s.Cards {
+				if c.Name == "" {
+					t.Errorf("%+v: %s needs a card with no name", a, s.ID)
+				}
+			}
+		}
+		if len(order) > 5 {
+			t.Errorf("%+v: the list has the groups %q", a, order)
+		}
+		for _, l := range p.Result {
+			results[l.Kind] = true
+			title(t, "the title of a line of the result", l.Title)
+			sentence(t, "a line of the result", l.Text)
+			if n := strings.Count(l.Text, ". ") + 1; n > 4 {
+				t.Errorf("a line of the result has %d sentences: %q", n, l.Text)
+			}
+		}
+	})
+	for _, g := range guide.Goals() {
+		for _, w := range g.Keys {
+			for _, p := range w.Places {
+				// a certificate root in a cloud key service or in a file has no card that could be lost
+				if g.ID == guide.GoalLostCard && w.Key == guide.KeyRoot && p != guide.PlaceCards {
+					continue
+				}
+				if !seen[string(g.ID)+" "+string(w.Key)+" "+string(p)] {
+					t.Errorf("%s, %s, %s has no plan", g.ID, w.Key, p)
+				}
+			}
+		}
+	}
+	for name, kind := range constants(t, ".", "Kind") {
+		if !kinds[guide.Kind(kind)] {
+			t.Errorf("no plan has a step of the kind %s", name)
+		}
+	}
+	for name, kind := range constants(t, ".", "Result") {
+		if !results[guide.ResultKind(kind)] {
+			t.Errorf("no plan has a line of the kind %s", name)
+		}
+	}
+	for _, g := range guide.Groups() {
+		title(t, "a group", g.Title)
+		if !groups[g.ID] {
+			t.Errorf("no plan has the group %s", g.ID)
+		}
+	}
+	for _, x := range guide.Texts() {
+		if x.Safe != "" {
+			sentence(t, string(x.Kind)+": what is safe", x.Safe)
+		}
+	}
+}
+
+// The four steps of signing an intermediate, and one more for a plain request, which carries no proof and no limits.
+func TestSignAnIntermediate(t *testing.T) {
+	for _, r := range guide.Requests() {
+		p, err := guide.PlanOf(guide.Answers{Goal: guide.GoalSignIntermediate, Place: guide.PlaceCards, Request: r.ID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []guide.Kind
+		for _, s := range p.Steps {
+			got = append(got, s.Kind)
+		}
+		want := []guide.Kind{guide.KindGetRequest, guide.KindCompareRequest, guide.KindSignIntermediate, guide.KindInstallAnswer}
+		if r.ID != guide.RequestSluis {
+			want = slices.Insert(want, 1, guide.KindSetLimits)
+		}
+		if !slices.Equal(got, want) || p.Built {
+			t.Errorf("%s: the steps are %q, built %v", r.ID, got, p.Built)
+		}
+		if r.Limits != (r.ID != guide.RequestSluis) || r.Mark != guide.NotTried {
+			t.Errorf("%s: limits %v, mark %q", r.ID, r.Limits, r.Mark)
+		}
+		words(t, "title", r.Title)
+		for _, x := range []string{r.Summary, r.Get.Text, r.Install.Text} {
+			sentence(t, string(r.ID), x)
+		}
+		if r.Note != "" {
+			sentence(t, "note", r.Note)
+		}
+		for _, q := range r.Asks {
+			words(t, "question", q.Text)
+		}
+	}
+	root, _ := guide.GoalOf(guide.GoalMakeRoot)
+	if !slices.Equal(root.Next, []guide.GoalID{guide.GoalSignIntermediate}) {
+		t.Errorf("after the root comes %q", root.Next)
+	}
+}
+
+func TestNameCards(t *testing.T) {
+	lost := guide.Answers{Goal: guide.GoalLostCard, Key: guide.KeyGPG, Place: guide.PlaceCards, DailyCards: 2, Lost: "root-a"}
+	got, err := guide.NameCards(lost)
+	if err != nil || got.NewRoot != "root-c" || !slices.Equal(got.NewDaily, []string{"day-c", "day-d"}) {
+		t.Errorf("the names are %+v and the error %v", got, err)
+	}
+	lost.Lost = ""
+	var r *guide.Refusal
+	if got, err := guide.NameCards(lost); !errors.As(err, &r) || r.Question != guide.AskLost || len(got.Root) != 2 || len(got.Daily) != 2 {
+		t.Errorf("without a lost card the names are %+v and the error %v", got, err)
+	}
+	bad := guide.Answers{Goal: guide.GoalMakeGPG, Place: guide.PlaceCards, Names: guide.Names{Root: []string{"anchor", "Spare"}}}
+	if _, err := guide.NameCards(bad); !errors.As(err, &r) || r.Card != (guide.CardPlace{List: guide.ListRoot, At: 1}) {
+		t.Errorf("a name in capitals gives %v", err)
+	}
+}
