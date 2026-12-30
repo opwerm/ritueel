@@ -17,6 +17,9 @@ import (
 	"ritueel.id/ritueel/internal/window/apppage"
 )
 
+// reasonCardHeld is the code of a card that another program uses, as the command line has it.
+const reasonCardHeld = "card-held"
+
 // ThisComputer is the computer that the program runs on: its window, its USB readers, its disks and its normal browser.
 // Only the program calls it, and no test.
 func ThisComputer(getenv func(string) string) *Computer {
@@ -97,7 +100,7 @@ func bySerial[S any](ctx context.Context, serial openpgpapp.Serial, list func() 
 	}
 	switch {
 	case held:
-		return none, &ceremony.BackendError{Reasons: []string{"card-held"}, Msg: "another program holds a card"}
+		return none, &ceremony.BackendError{Reasons: []string{reasonCardHeld}, Msg: "another program holds a card"}
 	case other != nil:
 		return none, other
 	}
