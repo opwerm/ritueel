@@ -428,13 +428,13 @@ func TestTheRefusalsOfTheChecksOfAnAdoptionKeepTheirCauseOutOfTheirWords(t *test
 	var fe *files.FormatError
 	var ve *files.VersionError
 	// root.json that the reader refuses: a form, a version, a text that is no JSON
-	version2 := bytes.Replace(arts.RootJSON, []byte(`"version":1`), []byte(`"version":2`), 1)
+	version3 := bytes.Replace(arts.RootJSON, []byte(`"version":1`), []byte(`"version":3`), 1)
 	for name, c := range map[string]struct {
 		b     []byte
 		check func(err error) bool
 	}{
 		"a member that is missing":     {bytes.Replace(arts.RootJSON, []byte(`"label":"A",`), nil, 1), func(err error) bool { return errors.As(err, &fe) }},
-		"another version":              {version2, func(err error) bool { return errors.As(err, &ve) }},
+		"another version":              {version3, func(err error) bool { return errors.As(err, &ve) }},
 		"no JSON":                      {[]byte("not json"), func(err error) bool { return errors.Is(err, strictjson.ErrMalformed) }},
 		"a form that is not canonical": {append(slices.Clone(arts.RootJSON), '\n'), func(err error) bool { return errors.As(err, &fe) }},
 	} {
