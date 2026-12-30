@@ -47,14 +47,14 @@ func (s *companyRenewRun) requestStands() error {
 	return nil
 }
 
-// recordedRequests is the request of the intermediate as the record holds it, with the files of its answer.
-func (s *companyRenewRun) recordedRequests() []files.RecordRequest {
+// recordedRequests is the request of the intermediate as the record holds it, with the files of the answer in made.
+func (s *companyRenewRun) recordedRequests(made *CompanyMade) []files.RecordRequest {
 	if s.sign == nil {
 		return nil
 	}
 	q := s.sign.recorded
 	q.Artifacts = []files.FileRef{}
-	for _, f := range s.made.Answer {
+	for _, f := range made.Answer {
 		q.Artifacts = append(q.Artifacts, files.FileRef{Path: f.Path, SHA256: files.Digest(f.Data)})
 	}
 	return []files.RecordRequest{q}

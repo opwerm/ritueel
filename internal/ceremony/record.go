@@ -312,12 +312,12 @@ type recordReader struct {
 }
 
 // preview returns the bytes of the record that [Folder.Record] would write if the folder fsys were the bundle, and writes
-// nothing: a caller that has files to write yet judges the bundle as it would stand.
-func (f *Folder) preview(in RecordIn, fsys fsx.FS) ([]byte, error) {
+// nothing: a caller that has files to write yet judges the bundle as it would stand. state is what the folder must be now.
+func (f *Folder) preview(in RecordIn, fsys fsx.FS, state folderState) ([]byte, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	const op = "record"
-	if err := f.begin(op, stateTranscribed); err != nil {
+	if err := f.begin(op, state); err != nil {
 		return nil, err
 	}
 	in = copyRecordIn(in)

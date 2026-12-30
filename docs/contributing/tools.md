@@ -90,7 +90,7 @@ The Go code is the program `ritueel`. The commands `version`, `verify root-list`
 |---|---|
 | `cmd/ritueel/` | The program. `main.go` builds the environment from the real streams, calls `cli.Run` and exits. It does nothing else |
 | `internal/` | The packages. Each says what it is in its package comment (`go doc ritueel.id/ritueel/internal/cli`). The shared ones are described [below](/contributing/tools/#the-shared-packages) |
-| `tools/` | Small programs that run beside the build. `tools/elfcheck --arch amd64\|arm64` checks that a file is a static Linux executable for that machine, 64-bit and little-endian, and that it loads something. They are not part of the release |
+| `tools/` | Small programs that run beside the build. `tools/elfcheck --arch amd64\|arm64` checks that a file is a static Linux executable for that machine, 64-bit and little-endian, and that it loads something. `tools/kmsrun` is the run with test keys on the real AWS KMS, which no recipe starts ([its page](kms-run.md)). They are not part of the release |
 
 ### The shared packages
 

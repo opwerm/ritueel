@@ -45,6 +45,12 @@ const (
 
 var loadNames = []string{"LoadDefaultConfig", "NewFromConfig"}
 
+// realRunDir is the script of a run with test keys on the real service. Nothing else outside this package may use what
+// realrun.go gives: it signs to be refused, and it ends keys.
+const realRunDir = "tools/kmsrun"
+
+var realRunNames = []string{"RealRun", "RealRunRole", "RealRunAPI", "ConnectRealRun"}
+
 // broken lists the rules that a source file breaks. rel is its path in the module.
 func broken(t testing.TB, rel string, src []byte) []string {
 	t.Helper()
@@ -79,6 +85,8 @@ func broken(t testing.TB, rel string, src []byte) []string {
 			out = append(out, "it names "+id.Name)
 		case id.Name == "BypassPolicyLockoutSafetyCheck" && !test && !inTest:
 			out = append(out, "it can turn the lockout check off")
+		case slices.Contains(realRunNames, id.Name) && !own && !strings.HasPrefix(rel, realRunDir+"/"):
+			out = append(out, "a run with test keys on the real service, outside "+realRunDir)
 		}
 		return true
 	})
@@ -101,6 +109,9 @@ func TestTheLoaderDoesNotConnectInATest(t *testing.T) {
 	}
 	if a, err := ConnectAdmin(t.Context(), testSettings(), "admin"); a.Key != nil || err != errTestService { //nolint:errorlint // this very error
 		t.Errorf("ConnectAdmin gives %v, %v", a, err)
+	}
+	if r, err := ConnectRealRun(t.Context(), testSettings(), "admin"); r.Key != nil || err != errTestService { //nolint:errorlint // this very error
+		t.Errorf("ConnectRealRun gives %v, %v", r, err)
 	}
 	if c, err := ConnectCeremony(t.Context(), testSettings(), ""); c != nil || err != errTestService { //nolint:errorlint // this very error
 		t.Errorf("ConnectCeremony gives %v, %v", c, err)
@@ -189,6 +200,11 @@ func TestOnlyThisPackageHasTheCloudAndOneFileLoads(t *testing.T) {
 		{"internal/cli/x_test.go", `import "` + driver + `"`, 1},
 		{"internal/cli/x.go", `import "` + testPkg + `"`, 1},
 		{"internal/cli/x.go", `import "os"`, 0},
+		{"internal/cli/x.go", "var x = cloudkms.ConnectRealRun", 1},
+		{"cmd/ritueel/x_test.go", "var x cloudkms.RealRun", 1},
+		{realRunDir + "/x.go", "var x = cloudkms.ConnectRealRun", 0},
+		{realRunDir + "/x.go", `import "github.com/aws/aws-sdk-go-v2/service/kms"`, 1},
+		{realRunDir + "/x.go", `import "` + testPkg + `"`, 1},
 	} {
 		if got := broken(t, c.rel, []byte("package x\n"+c.src+"\n")); len(got) != c.want {
 			t.Fatalf("%s with %s breaks %q, want %d rules", c.rel, c.src, got, c.want)

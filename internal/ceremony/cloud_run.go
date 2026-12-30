@@ -204,6 +204,9 @@ func (s *cloudRun) prepare() error {
 	if err := s.writeFolder(); err != nil {
 		return err
 	}
+	if err := s.takesBundle(); err != nil {
+		return s.planned(err)
+	}
 	// the state once more, immediately before the attempt
 	if err := s.judge(); err != nil {
 		return s.planned(err)
@@ -284,6 +287,9 @@ func (s *cloudRun) attemptAndBear() (*Done, error) {
 	}
 	if err := s.makeKeys(trace); err != nil {
 		return nil, s.stopCloud(StepCloudKeys, err)
+	}
+	if err := s.trial(); err != nil {
+		return nil, s.stopCloud(StepCloudSign, err)
 	}
 	if err := s.sign(trace); err != nil {
 		return nil, s.stopCloud(StepCloudSign, err)
@@ -518,15 +524,30 @@ type cloudArtifacts struct {
 // bundleFiles puts together the files of the bundle, in path order, so that roots/ comes before trust/: what the signing made, the root.json and the
 // evidence files. The signatures in the files are held to the journal.
 func (s *cloudRun) bundleFiles() (cloudArtifacts, error) {
+	out, bundle, err := s.describe(s.made, s.signed)
+	if err != nil {
+		return out, err
+	}
+	b := s.birth
+	pins := map[string]string{b.Label: s.key(port.PurposeX509Root).pin}
+	if err := checkMadeDigests(s.made, bundle, []string{b.Label}, b.CertificateOnly, pins, s.signed); err != nil {
+		return out, err
+	}
+	s.bundle = bundle
+	return out, nil
+}
+
+// describe puts together the files of the bundle and what the record says of the birth, from the files of made and the digests of the signatures.
+func (s *cloudRun) describe(made *CompanyMade, signed map[[3]string]string) (cloudArtifacts, []CompanyFile, error) {
 	var out cloudArtifacts
 	b, label := s.birth, s.birth.Label
 	x, p := s.key(port.PurposeX509Root), s.key(port.PurposeOpenPGPPrimary)
 	if x == nil || (p == nil) != b.CertificateOnly {
-		return out, ownf("the keys of the root are not whole")
+		return out, nil, ownf("the keys of the root are not whole")
 	}
-	removal := s.made.outsideData(x.pin + ".removal.jws")
+	removal := made.outsideData(x.pin + ".removal.jws")
 	if removal == nil {
-		return out, ownf("there is no removal authorisation of the key %s", jsonset.EscapeExact(label))
+		return out, nil, ownf("there is no removal authorisation of the key %s", jsonset.EscapeExact(label))
 	}
 	root := &files.RootJSON{Label: label, Store: files.StoreAWSKMS, Test: b.Test, CreatedAt: timeText(s.plan.Time), X509SPKISHA256: x.pin,
 		RemovalSHA256: digestHex(removal), CertificateOnly: b.CertificateOnly, StoreRef: &files.StoreRef{X509ARN: x.Born.KeyARN}}
@@ -534,7 +555,7 @@ func (s *cloudRun) bundleFiles() (cloudArtifacts, error) {
 		root.StoreRef.OpenPGPARN = p.Born.KeyARN
 		root.OpenPGPFingerprint, root.OpenPGPCreated, root.Revocations = p.name, timeText(s.plan.Time), map[string]string{}
 		for _, reason := range companyReasons {
-			sha := s.signed[[3]string{label, kindPrimaryRevocation, reason}]
+			sha := signed[[3]string{label, kindPrimaryRevocation, reason}]
 			root.Revocations[reason] = sha
 			out.revocations = append(out.revocations, files.RevocationEntry{Label: label, Reason: reason, SHA256: sha})
 		}
@@ -543,21 +564,17 @@ func (s *cloudRun) bundleFiles() (cloudArtifacts, error) {
 	root.Version = root.LowestVersion()
 	data, err := root.Canonical()
 	if err != nil {
-		return out, ownErr(err, "the root.json of %s was not made", jsonset.EscapeExact(label))
+		return out, nil, ownErr(err, "the root.json of %s was not made", jsonset.EscapeExact(label))
 	}
 	out.root = RootInfo{Label: label, Store: files.StoreAWSKMS, Test: b.Test, X509SPKISHA256: x.pin, NotAfter: b.Ends, OpenPGPFingerprint: root.OpenPGPFingerprint}
-	bundle := append(slices.Clone(s.made.Files), CompanyFile{Path: rootsDir + "/" + label + "/" + files.RootJSONFile, Data: data})
+	bundle := append(slices.Clone(made.Files), CompanyFile{Path: rootsDir + "/" + label + "/" + files.RootJSONFile, Data: data})
 	var evidence []CompanyFile
 	if evidence, out.cloud, err = cloudEvidence(label, s.keys, s.checkedAt); err != nil {
-		return out, err
+		return out, nil, err
 	}
 	bundle = append(bundle, evidence...)
 	slices.SortFunc(bundle, func(a, b CompanyFile) int { return strings.Compare(a.Path, b.Path) })
-	if err := checkMadeDigests(s.made, bundle, []string{label}, b.CertificateOnly, map[string]string{label: x.pin}, s.signed); err != nil {
-		return out, err
-	}
-	s.bundle = bundle
-	return out, nil
+	return out, bundle, nil
 }
 
 // cloudEvidence are the evidence files of the keys, and what the record says of them. All of it comes from the reports of the checks, which the
@@ -634,29 +651,34 @@ func (s *cloudRun) writeRecord(a cloudArtifacts) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	var paths []string
-	for _, f := range s.bundle {
-		paths = append(paths, f.Path)
-	}
 	s.record = writeTried
-	rb, err := s.folder.Record(RecordIn{
-		Command:          files.CommandApply,
-		Outcome:          files.OutcomeCompleted,
-		PrevRecordSHA256: s.plan.Plan.LastRecordSHA256,
-		StartedAt:        s.started,
-		FinishedAt:       timeText(now),
-		Confirmation:     &files.Confirmation{By: s.in.Confirm.by(), At: s.confirmed},
-		RanOn:            RanOnWorkstation,
-		Artifacts:        paths,
-		Revocations:      a.revocations,
-		CloudRoot:        a.cloud,
-	})
+	rb, err := s.folder.Record(s.recordIn(a, s.bundle, timeText(now)))
 	if err != nil {
 		return nil, err
 	}
 	s.record = written
 	s.roots = []RootInfo{a.root}
 	return rb, nil
+}
+
+// recordIn is what the record says of a birth that wrote the files of bundle.
+func (s *cloudRun) recordIn(a cloudArtifacts, bundle []CompanyFile, finished string) RecordIn {
+	var paths []string
+	for _, f := range bundle {
+		paths = append(paths, f.Path)
+	}
+	return RecordIn{
+		Command:          files.CommandApply,
+		Outcome:          files.OutcomeCompleted,
+		PrevRecordSHA256: s.plan.Plan.LastRecordSHA256,
+		StartedAt:        s.started,
+		FinishedAt:       finished,
+		Confirmation:     &files.Confirmation{By: s.in.Confirm.by(), At: s.confirmed},
+		RanOn:            RanOnWorkstation,
+		Artifacts:        paths,
+		Revocations:      a.revocations,
+		CloudRoot:        a.cloud,
+	}
 }
 
 // checkBirth reads the record again and runs the check of the history, which must be clean, one record longer and end at the new record. Then it

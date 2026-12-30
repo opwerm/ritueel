@@ -316,7 +316,7 @@ The plan has `version` `2`, so versions 0.1.0 and 0.2.0 refuse it. It applies on
 
 There are no cards, no PIN and no touch. The plan has `births`, `signatures` and `trust_sequence`, and no `touches`. A label whose closed birth wrote files under `roots/<label>/` is refused with `birth-stopped`: give the new root another label.
 
-**The run** needs two sessions: one of the admin role, which makes and reads the keys, and one of the ceremony role, which signs. It looks at both before it asks for a key, and runs [the checks](/reference/kms-root/#the-checks) of every key before the first signature. The confirmation of the plan is the one question. A stop leaves an open attempt, which `close` settles; the keys that were made stay in the account, and `close` names them.
+**The run** needs two sessions: one of the admin role, which makes and reads the keys, and one of the ceremony role, which signs. It looks at both before it asks for a key, and runs [the checks](/reference/kms-root/#the-checks) of every key before the first signature. Before it asks for a key, it looks whether the folders of the bundle take a file. Before the first signature it makes the record once as a trial. When the record could not be written at the end, the run stops and nothing is signed. The confirmation of the plan is the one question. A stop leaves an open attempt, which `close` settles; the keys that were made stay in the account, and `close` names them.
 
 **The record** has `version` `2` and the member `cloud_root`:
 
@@ -408,6 +408,7 @@ A root in AWS KMS signs every year with its one label. **Built,** and tried with
 - There is no card of the year, no `--with`, no PIN and no touch.
 - The `root` of the plan has the store `aws-kms`. In place of `card`, `card_serial` and `row`, `renewal` has the member `cloud`: `account`, `region`, `replica_region`, the four roles, and `keys` as in the record of [the birth](#the-plan-of-the-birth-of-a-cloud-root). The plan has `version` `2`.
 - The run reads each key and its replica again and runs [the checks](/reference/kms-root/#the-checks) before it signs. A policy that is not the one of the plan makes the plan stale.
+- Before the attempt, the run makes the record once as a trial and looks whether the folders of the bundle take a file. When the record could not be written at the end, the run stops: nothing is signed, and there is no attempt to close. The trial cannot see a disk that gets full later, or a file that changes during the run.
 - When the policy of a key or of a replica is not the one that the last ceremony recorded, the plan says so and shows both digests. The person confirms the change with the plan. The entry of the key then also has `policy_before_sha256` or `replica_policy_before_sha256`.
 - The record has `version` `2` and the member `cloud_root`, with the session and the keys.
 
