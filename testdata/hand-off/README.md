@@ -12,6 +12,8 @@ The same run writes the [root list vectors](../root-list/README.md), the [SSH CA
 
 `plain/` is not a part of version 1. It holds requests with no proof file, and `plain/manifest.json` gives each case the limits that the person set and the outcome ([Plain requests](../../docs/reference/hand-off-contract.md#plain-requests)). `generate.py` does not make these files. `TestPrintThePlainVectors` in `internal/pki/plain_test.go` prints them when `RITUEEL_PRINT_PLAIN_VECTORS` is set, with new throw-away keys each time. `just check-vectors` does not read the folder: `TestThePlainVectors` in `internal/handoff` checks that the manifest names every file, that every file is there, and that each case has its outcome.
 
+`plain/real/` holds requests that OpenBao and cert-manager made. `bash tools/plainrequests/record.sh WORK-FOLDER` makes them again, with new keys (it needs nix and the network), and `TestTheRealPlainRequests` in `internal/handoff` reads them.
+
 ## Extended key usage
 
 A request for an intermediate must state its extended key usage, not critical, and the certificate carries it exactly as requested: the same purposes in the same order, with the same flag. Every X.509 request in the set states `serverAuth` (the default of `make_csr` in `generate.py`), except the cases named `x509-eku-*`:

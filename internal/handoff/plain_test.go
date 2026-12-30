@@ -2,6 +2,7 @@ package handoff_test
 
 import (
 	"bytes"
+	"crypto/rand"
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
@@ -15,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/handoff"
 	"ritueel.id/ritueel/internal/pki"
 	"ritueel.id/ritueel/internal/testrepo"
@@ -142,6 +144,35 @@ var plainReasons = map[string]string{
 	"proof-is-there":      "has a proof file",
 }
 
+// plainLimits are the limits of a case, as both manifests write them.
+type plainLimits struct {
+	DNS     []string       `json:"dns"`
+	URI     []string       `json:"uri"`
+	IP      []netip.Prefix `json:"ip"`
+	Servers bool           `json:"servers"`
+	Clients bool           `json:"clients"`
+}
+
+// plainParams loads and reads the request of the stem in the folder of root, and gives the parameters of its certificate.
+func plainParams(root fsx.FS, stem string, issuer pki.RootRef, at, first time.Time, serial *big.Int, l plainLimits) (pki.PlainParams, error) {
+	file, err := handoff.LoadPlainRequest(root, ".", stem)
+	if err != nil {
+		return pki.PlainParams{}, err
+	}
+	req, err := pki.ParsePlainRequestFile(file)
+	if err != nil {
+		return pki.PlainParams{}, err
+	}
+	return pki.PlainParams{
+		IntermediateParams: pki.IntermediateParams{
+			CSR: req.DER(), IssuerSubject: issuer.Subject, IssuerKey: issuer.Key, CeremonyTime: at, Serial: serial,
+			Roots: []pki.RootRef{issuer},
+		},
+		Limits:      pki.PlainLimits{DNS: l.DNS, URI: l.URI, IP: l.IP, Servers: l.Servers, Clients: l.Clients},
+		FirstSigned: first,
+	}, nil
+}
+
 // TestThePlainVectors runs every case of testdata/hand-off/plain from the file to the body that a root would sign, and checks
 // that the manifest names every file of the folder and no other. (A folder inside it is another set.)
 func TestThePlainVectors(t *testing.T) {
@@ -150,19 +181,13 @@ func TestThePlainVectors(t *testing.T) {
 		CeremonyTime time.Time `json:"ceremony_time"`
 		Root         string    `json:"root"`
 		Cases        []struct {
-			ID          string    `json:"id"`
-			Request     string    `json:"request"`
-			Proof       string    `json:"proof"`
-			FirstSigned time.Time `json:"first_signed"`
-			Limits      struct {
-				DNS     []string       `json:"dns"`
-				URI     []string       `json:"uri"`
-				IP      []netip.Prefix `json:"ip"`
-				Servers bool           `json:"servers"`
-				Clients bool           `json:"clients"`
-			} `json:"limits"`
-			Expect string `json:"expect"`
-			Reason string `json:"reason"`
+			ID          string      `json:"id"`
+			Request     string      `json:"request"`
+			Proof       string      `json:"proof"`
+			FirstSigned time.Time   `json:"first_signed"`
+			Limits      plainLimits `json:"limits"`
+			Expect      string      `json:"expect"`
+			Reason      string      `json:"reason"`
 		} `json:"cases"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(testrepo.Read(t, "testdata", "hand-off", "plain", "manifest.json")))
@@ -209,22 +234,11 @@ func TestThePlainVectors(t *testing.T) {
 				first = manifest.CeremonyTime
 			}
 			body, err := func() ([]byte, error) {
-				file, err := handoff.LoadPlainRequest(root, ".", stem)
+				p, err := plainParams(root, stem, pki.RootRef{Subject: issuer.RawSubject, Key: issuer.PublicKey}, manifest.CeremonyTime, first, serial, c.Limits)
 				if err != nil {
 					return nil, err
 				}
-				req, err := pki.ParsePlainRequestFile(file)
-				if err != nil {
-					return nil, err
-				}
-				return pki.PlainTBS(pki.PlainParams{
-					IntermediateParams: pki.IntermediateParams{
-						CSR: req.DER(), IssuerSubject: issuer.RawSubject, IssuerKey: issuer.PublicKey, CeremonyTime: manifest.CeremonyTime, Serial: serial,
-						Roots: []pki.RootRef{{Subject: issuer.RawSubject, Key: issuer.PublicKey}},
-					},
-					Limits:      pki.PlainLimits{DNS: c.Limits.DNS, URI: c.Limits.URI, IP: c.Limits.IP, Servers: c.Limits.Servers, Clients: c.Limits.Clients},
-					FirstSigned: first,
-				})
+				return pki.PlainTBS(p)
 			}()
 			if c.Expect == "signed" {
 				if err != nil || len(body) == 0 {
@@ -258,6 +272,91 @@ func TestThePlainVectors(t *testing.T) {
 	}
 	for n := range named {
 		if !slices.Contains(there, n) {
+			t.Errorf("the file %s is not there", n)
+		}
+	}
+}
+
+// TestTheRealPlainRequests runs every request of testdata/hand-off/plain/real, made by OpenBao and cert-manager
+// (tools/plainrequests), from the file to a finished certificate of a test root, or to the refusal that its manifest
+// expects. The manifest names every file of the folder and no other.
+func TestTheRealPlainRequests(t *testing.T) {
+	// The members that say how a request was made are held to the files by the tests of tools/plainrequests.
+	var manifest struct {
+		Cases []struct {
+			ID      string      `json:"id"`
+			Request string      `json:"request"`
+			Limits  plainLimits `json:"limits"`
+			Expect  string      `json:"expect"`
+			Reason  string      `json:"reason"`
+		} `json:"cases"`
+	}
+	if err := json.Unmarshal(testrepo.Read(t, "testdata", "hand-off", "plain", "real", "manifest.json"), &manifest); err != nil {
+		t.Fatal(err)
+	}
+	if len(manifest.Cases) == 0 {
+		t.Fatal("the manifest has no case")
+	}
+	folder := testrepo.Path(t, "testdata", "hand-off", "plain", "real")
+	root := openRoot(t, folder)
+	issuer := newRoot(t, "Example Test Root")
+	serial := new(big.Int).Lsh(big.NewInt(5), 90)
+	named := map[string]bool{"manifest.json": true}
+	for _, c := range manifest.Cases {
+		if named[c.Request] {
+			t.Errorf("the request %s stands twice", c.Request)
+		}
+		named[c.Request] = true
+		t.Run(c.ID, func(t *testing.T) {
+			words, known := plainReasons[c.Reason]
+			if (c.Expect != "signed" && c.Expect != "refused") || known != (c.Expect == "refused") || (c.Expect == "signed" && c.Reason != "") {
+				t.Fatalf("the case expects %q with the reason %q", c.Expect, c.Reason)
+			}
+			stem, ok := strings.CutSuffix(c.Request, "."+handoff.FileCSR)
+			if !ok {
+				t.Fatalf("the request %q", c.Request)
+			}
+			// Every case is the first certificate for its key.
+			p, err := plainParams(root, stem, issuer.ref(), testNow, testNow, serial, c.Limits)
+			var body []byte
+			if err == nil {
+				body, err = pki.PlainTBS(p)
+			}
+			if c.Expect == "refused" {
+				if err == nil || body != nil || !strings.Contains(err.Error(), words) {
+					t.Errorf("the refusal is %v, want %q", err, words)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("refused: %v", err)
+			}
+			signature, err := pki.SignPlain(rand.Reader, issuer.key, p, body)
+			if err != nil {
+				t.Fatalf("SignPlain: %v", err)
+			}
+			cert, err := pki.AssemblePlain(p, body, signature)
+			if err != nil {
+				t.Fatalf("AssemblePlain: %v", err)
+			}
+			if err := pki.CheckPlainCertificate(cert, p); err != nil {
+				t.Errorf("CheckPlainCertificate: %v", err)
+			}
+		})
+	}
+	entries, err := os.ReadDir(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	there := map[string]bool{}
+	for _, e := range entries {
+		there[e.Name()] = true
+		if !named[e.Name()] {
+			t.Errorf("no case names the file %s", e.Name())
+		}
+	}
+	for n := range named {
+		if !there[n] {
 			t.Errorf("the file %s is not there", n)
 		}
 	}

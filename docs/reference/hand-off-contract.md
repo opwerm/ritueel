@@ -453,6 +453,8 @@ The vectors are in [`testdata/hand-off/plain/`](https://github.com/opwerm/rituee
 | Signed | No attributes, with and without IP ranges, and on the last day of the three years. The CA mark alone, with names of the service, and with a key usage. A path length of 3. An extension that ritueel does not know. The same limits as the person's, in another order. |
 | Refused | Other names or purposes than the person's. Any purpose. A key whose first certificate is older than three years. Not for a CA, in two ways. An extension twice. A challenge password. A P-256 key, a SHA-256 signature, a wrong signature. An empty subject. The name of a root. A broken proof beside the request. |
 
+The folder [`real/`](https://github.com/opwerm/ritueel/tree/main/testdata/hand-off/plain/real) holds requests that OpenBao and cert-manager made. The script [`tools/plainrequests/record.sh`](https://github.com/opwerm/ritueel/blob/main/tools/plainrequests/record.sh) makes them again, with new keys, and `TestTheRealPlainRequests` in `internal/handoff` reads them.
+
 ## Test vectors
 
 The vectors are in [`testdata/hand-off/v1/`](https://github.com/opwerm/ritueel/tree/main/testdata/hand-off/v1). They are public material only: CSRs, certificates, public subkeys, signatures and JSON files. Every key was made in software by [`generate.py`](https://github.com/opwerm/ritueel/blob/main/testdata/hand-off/generate.py), and its private half was never written down. The attestation hierarchy is a made-up "Example Test" hierarchy, not the maker's, and the certifier's roots are test roots.
