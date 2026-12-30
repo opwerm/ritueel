@@ -31,7 +31,7 @@ type Window struct {
 	client  *devtools.Client
 	desk    *question.Desk
 	server  server
-	steps   chan string
+	talk    *talk
 	protect func(context.Context) error // browser.Protect, which a test replaces
 	page    string                      // the target of the window, which is also the number of its frame
 	session string
@@ -82,9 +82,11 @@ func open(ctx context.Context, o Options, binary string, t trial) (*Window, erro
 	if o.App == nil {
 		return nil, errors.New("window: there is no app page")
 	}
+	if o.Program == nil {
+		return nil, errors.New("window: there is no program behind the app page")
+	}
 	run, stop := context.WithCancel(ctx)
 	w := &Window{
-		steps:   make(chan string, 1),
 		origins: map[int64]string{},
 		place:   AppOrigin + "/",
 		done:    make(chan struct{}),
@@ -96,7 +98,8 @@ func open(ctx context.Context, o Options, binary string, t trial) (*Window, erro
 		return nil, err
 	}
 	w.desk = desk
-	w.server = server{app: o.App, desk: desk, step: w.step, place: w.appPlace}
+	w.talk = newTalk(run, o.Program, w.asking)
+	w.server = server{app: o.App, desk: desk, talk: w.talk, place: w.appPlace}
 
 	// The events start before Start returns. They wait here until the window knows its browser.
 	known := make(chan struct{})
@@ -305,19 +308,6 @@ func (w *Window) Close() error {
 // Done is closed when the window has ended and nothing of it is left.
 func (w *Window) Done() <-chan struct{} { return w.done }
 
-// Steps gives the names of the steps that the app page asks for: one at a time, and none while a question is open. It is
-// only a wish. The program decides what the step is and asks for the yes itself.
-func (w *Window) Steps() <-chan string { return w.steps }
-
-func (w *Window) step(name string) bool {
-	select {
-	case w.steps <- name:
-		return true
-	default:
-		return false
-	}
-}
-
 // Secret asks for a PIN or a passphrase on the question page ([question.Desk.Secret]).
 func (w *Window) Secret(ctx context.Context, q question.Secret) ([]byte, error) {
 	return w.desk.Secret(ctx, q)
@@ -339,8 +329,8 @@ func (w *Window) Confirm(ctx context.Context, p question.Plan) error { return w.
 // Begin asks on the question page whether a step that signs nothing may start ([question.Desk.Begin]).
 func (w *Window) Begin(ctx context.Context, s question.Step) error { return w.desk.Begin(ctx, s) }
 
-// Hold keeps the app page away for a whole piece of work ([question.Desk.Hold]). While the window is held the app page can
-// ask for no step.
+// Hold keeps the app page away for a whole piece of work ([question.Desk.Hold]). While the window is held no message of the
+// app page is taken or answered.
 func (w *Window) Hold(ctx context.Context) (release func(), err error) { return w.desk.Hold(ctx) }
 
 // shower is the window as the desk uses it.
@@ -355,8 +345,10 @@ func (s *shower) Safe(ctx context.Context) error {
 	return err
 }
 
-// Show sends the window to the question page.
+// Show sends the window to the question page. The desk is open or held already, so after leave no message of the app page
+// is answered.
 func (s *shower) Show(ctx context.Context) error {
+	s.talk.leave()
 	return (*Window)(s).navigate(ctx, question.Origin+"/")
 }
 
@@ -504,7 +496,7 @@ func (w *Window) browserEvent(e devtools.Event, page string) {
 	}
 }
 
-// call sends a command from the goroutine of the events. A command that fails leaves the window as it is.
+// call sends a command for which nobody waits. A command that fails leaves the window as it is.
 func (w *Window) call(method, session string, params any) {
 	ctx, cancel := context.WithTimeout(context.Background(), callWait)
 	defer cancel()
@@ -587,31 +579,76 @@ func (w *Window) said(e devtools.Event) {
 }
 
 // requested answers a request of the window. For an address that is not ritueel's the request fails in the browser and goes
-// nowhere.
+// nowhere. A message of the app page may wait for the program, so another goroutine answers it.
 func (w *Window) requested(e devtools.Event, page string) {
+	id, r, ok := readRequest(e.Params, page)
+	if !ok {
+		return
+	}
+	if p := w.probing(); p != nil {
+		a, known := p.serve(r)
+		w.fulfil(id, a, known)
+		return
+	}
+	if r.page { // The page that waited is about to go.
+		w.talk.leave()
+	}
+	answer := func() {
+		a, known := w.server.serve(r)
+		w.fulfil(id, a, known)
+	}
+	switch {
+	case !isMessage(r.address):
+		answer()
+	case !w.talk.begin(answer):
+		// This runs on the goroutine of the events. A page that never stops asking fills their queue and ends the window.
+		w.fulfil(id, notNow(), true)
+	}
+}
+
+// readRequest reads the event of a request.
+func readRequest(params json.RawMessage, page string) (id string, r request, ok bool) {
 	var p struct {
 		ID      string `json:"requestId"`
 		Frame   string `json:"frameId"`
 		Kind    string `json:"resourceType"`
 		Request struct {
-			URL    string `json:"url"`
-			Method string `json:"method"`
-			Body   string `json:"postData"`
+			URL     string            `json:"url"`
+			Method  string            `json:"method"`
+			Headers map[string]string `json:"headers"`
+			Body    []struct {
+				Bytes []byte `json:"bytes"`
+			} `json:"postDataEntries"`
 		} `json:"request"`
 	}
-	if json.Unmarshal(e.Params, &p) != nil {
-		return
+	if json.Unmarshal(params, &p) != nil {
+		return "", request{}, false
 	}
-	serve := w.server.serve
-	if p := w.probing(); p != nil {
-		serve = p.serve
+	r = request{address: p.Request.URL, method: p.Request.Method}
+	if p.Frame == page {
+		r.page = p.Kind == "Document"
+		r.script = p.Kind == "XHR" || p.Kind == "Fetch"
 	}
-	a, known := serve(request{
-		address: p.Request.URL, method: p.Request.Method, body: p.Request.Body,
-		page: p.Kind == "Document" && p.Frame == page,
-	})
+	for name, value := range p.Request.Headers {
+		switch strings.ToLower(name) {
+		case "origin":
+			r.origin = value
+		case "content-type":
+			r.kind = value
+		}
+	}
+	var body []byte
+	for _, part := range p.Request.Body {
+		body = append(body, part.Bytes...)
+	}
+	r.body = string(body)
+	return p.ID, r, true
+}
+
+// fulfil gives the browser the answer to a request. A page that is gone by now takes none.
+func (w *Window) fulfil(id string, a answer, known bool) {
 	if !known {
-		w.call("Fetch.failRequest", w.session, map[string]any{"requestId": p.ID, "errorReason": "BlockedByClient"})
+		w.call("Fetch.failRequest", w.session, map[string]any{"requestId": id, "errorReason": "BlockedByClient"})
 		return
 	}
 	headers := make([]map[string]string, len(a.headers))
@@ -619,6 +656,6 @@ func (w *Window) requested(e devtools.Event, page string) {
 		headers[i] = map[string]string{"name": h[0], "value": h[1]}
 	}
 	w.call("Fetch.fulfillRequest", w.session, map[string]any{
-		"requestId": p.ID, "responseCode": a.code, "responseHeaders": headers, "body": base64.StdEncoding.EncodeToString(a.body),
+		"requestId": id, "responseCode": a.code, "responseHeaders": headers, "body": base64.StdEncoding.EncodeToString(a.body),
 	})
 }

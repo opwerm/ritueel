@@ -1,11 +1,9 @@
 package window
 
 import (
-	"encoding/json"
 	"io/fs"
 	"net/url"
 	"path"
-	"regexp"
 	"strings"
 
 	"ritueel.id/ritueel/internal/window/question"
@@ -22,15 +20,6 @@ const appPolicy = "default-src 'none'; script-src 'self'; style-src 'self' 'unsa
 // picture-in-picture window of a document, which package browser switches off.
 const powers = "clipboard-read=(), clipboard-write=(), fullscreen=(), picture-in-picture=(), display-capture=(), camera=(), " +
 	"microphone=(), usb=(), hid=(), serial=(), bluetooth=()"
-
-// stepPath is where the app page asks for a step: POST with the JSON object {"step":"name"}.
-const stepPath = "/step"
-
-// maxStep is the most bytes of such a request.
-const maxStep = 256
-
-// stepName is the form of the name of a step.
-var stepName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,63}$`)
 
 // types are the kinds of files that an app page has. A file of another kind is not given out.
 var types = map[string]string{
@@ -51,6 +40,11 @@ type request struct {
 	body            string
 	// page is true when the window itself goes there, and false for a part of a page and for a frame.
 	page bool
+	// script is true for what a script of the page itself asks for, and false for a frame, a picture and the like.
+	script bool
+	// origin and kind are the headers Origin and Content-Type. The browser writes the first one, and leaves it out when a
+	// page only reads from its own origin.
+	origin, kind string
 }
 
 // answer is what the window gets.
@@ -80,13 +74,14 @@ func plain(code int, policy, text string) answer {
 type server struct {
 	app  fs.FS
 	desk *question.Desk
-	// step gives a step to the program. It returns false when the program cannot take one now.
-	step func(name string) bool
+	// talk answers the messages of the app page. It is nil while the checks of the start run.
+	talk *talk
 	// place is the address of the app page where the window was last.
 	place func() string
 }
 
-// serve answers one request. ok is false for an address that is not ritueel's: it is refused.
+// serve answers one request. For a message ([isMessage]) it can take as long as the page stays. ok is false for an address
+// that is not ritueel's: it is refused.
 func (s server) serve(r request) (a answer, ok bool) {
 	u, err := url.Parse(r.address)
 	if err != nil || u.User != nil {
@@ -96,8 +91,8 @@ func (s server) serve(r request) (a answer, ok bool) {
 	case question.Origin:
 		return s.question(r, u.Path), true
 	case AppOrigin:
-		if u.Path == stepPath {
-			return s.takeStep(r), true
+		if isMessagePath(u.Path) {
+			return s.talk.answer(r, u), true
 		}
 		return s.file(r, u.Path), true
 	}
@@ -139,17 +134,4 @@ func (s server) file(r request, name string) answer {
 		return plain(404, appPolicy, "no such file")
 	}
 	return reply(200, kind, appPolicy, body)
-}
-
-func (s server) takeStep(r request) answer {
-	var asked struct {
-		Step string `json:"step"`
-	}
-	if r.method != "POST" || r.page || len(r.body) > maxStep || json.Unmarshal([]byte(r.body), &asked) != nil || !stepName.MatchString(asked.Step) {
-		return plain(400, appPolicy, "this is not a step")
-	}
-	if s.desk.Open() || s.desk.Held() || !s.step(asked.Step) {
-		return plain(409, appPolicy, "another step is open")
-	}
-	return plain(202, appPolicy, "taken")
 }

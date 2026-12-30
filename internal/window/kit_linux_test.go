@@ -45,10 +45,16 @@ func installed(t *testing.T) string {
 type kit struct {
 	t *testing.T
 	*Window
+	board *board
 }
 
 // played opens a window without a screen. Where the kernel of this computer sends core dumps does not matter.
 func played(ctx context.Context, t *testing.T, binary string, changed ...trial) (*Window, error) {
+	t.Helper()
+	return playedWith(ctx, t, binary, newBoard("home"), changed...)
+}
+
+func playedWith(ctx context.Context, t *testing.T, binary string, p Program, changed ...trial) (*Window, error) {
 	t.Helper()
 	pattern := filepath.Join(t.TempDir(), "core_pattern")
 	if err := os.WriteFile(pattern, []byte("core\n"), 0o600); err != nil {
@@ -59,12 +65,13 @@ func played(ctx context.Context, t *testing.T, binary string, changed ...trial) 
 		how = changed[0]
 	}
 	how.pattern = pattern
-	return open(ctx, Options{App: testApp, Getenv: os.Getenv, Headless: true}, binary, how)
+	return open(ctx, Options{App: testApp, Program: p, Getenv: os.Getenv, Headless: true}, binary, how)
 }
 
 func newKit(t *testing.T) *kit {
 	t.Helper()
-	w, err := played(t.Context(), t, installed(t))
+	b := newBoard("home")
+	w, err := playedWith(t.Context(), t, installed(t), b)
 	if err != nil && strings.Contains(err.Error(), "ritueel needs version") {
 		cannot(t, err)
 	}
@@ -76,7 +83,7 @@ func newKit(t *testing.T) *kit {
 			t.Error(err)
 		}
 	})
-	return &kit{t: t, Window: w}
+	return &kit{t: t, Window: w, board: b}
 }
 
 func (k *kit) call(session, method string, params, result any) {

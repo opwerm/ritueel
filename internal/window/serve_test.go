@@ -30,9 +30,9 @@ func TestTheServerAnswersOnlyItsTwoOrigins(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer desk.Close()
-	var steps []string
+	b := newBoard("home")
 	place := func() string { return AppOrigin + "/#/roots" }
-	s := server{desk: desk, place: place, step: func(name string) bool { steps = append(steps, name); return name != "busy" }, app: fstest.MapFS{
+	s := server{desk: desk, place: place, talk: newTalk(t.Context(), b, desk.Open), app: fstest.MapFS{
 		"index.html":    {Data: []byte("app")},
 		"assets/a.js":   {Data: []byte("script")},
 		"assets/a.wasm": {Data: []byte("other")},
@@ -50,12 +50,15 @@ func TestTheServerAnswersOnlyItsTwoOrigins(t *testing.T) {
 		{request{address: app + "/../go.mod", method: "GET"}, 404},
 		{request{address: app + "/%2e%2e/%2e%2e/a.js", method: "GET"}, 404},
 		{request{address: app + "/index.html", method: "POST"}, 405},
-		{request{address: app + "/step", method: "POST", body: `{"step":"make-root"}`}, 202},
-		{request{address: app + "/step", method: "POST", body: `{"step":"busy"}`}, 409},
-		{request{address: app + "/step", method: "POST", body: `{"step":"../x"}`}, 400},
-		{request{address: app + "/step", method: "POST", body: `{"step":"` + strings.Repeat("a", 300) + `"}`}, 400},
-		{request{address: app + "/step", method: "POST", body: `{"step":"make-root"}`, page: true}, 400},
-		{request{address: app + "/step", method: "GET"}, 400},
+		{message("/view?after=0", ""), 200},
+		{message("/act", `{"do":"start"}`), 202},
+		{message("/preview", `{"do":"start"}`), 200},
+		{message("/act", `{"do":"start","yes":true}`), 400},
+		{message("/act/", `{"do":"start"}`), 405},
+		{message("/step", `{"step":"make-root"}`), 405},
+		{request{address: app + "/act", method: "POST", body: `{"do":"start"}`, page: true, origin: app, kind: jsonKind}, 403},
+		{request{address: app + "/view?after=0", method: "GET", page: true}, 403},
+		{request{address: ask + "/act", method: "POST", body: `{"do":"start"}`, script: true, origin: app, kind: jsonKind}, 403},
 		{request{address: ask + "/", method: "GET", page: true}, 303}, // No question is open.
 		{request{address: ask + "/other.js", method: "GET"}, 404},
 		{request{address: ask + "/", method: "GET"}, 403},
@@ -91,8 +94,13 @@ func TestTheServerAnswersOnlyItsTwoOrigins(t *testing.T) {
 			t.Errorf("%+v leads to %q", c.r, to)
 		}
 	}
-	if strings.Join(steps, " ") != "make-root busy" {
-		t.Errorf("the steps are %q", steps)
+	if got := b.taken(); got != "start" {
+		t.Errorf("the program took %q", got)
+	}
+	// While the checks of the start run there is no program.
+	s.talk = nil
+	if a, ok := s.serve(message("/view?after=0", "")); !ok || a.code != 409 {
+		t.Errorf("a message during the checks gave %d, %v", a.code, ok)
 	}
 }
 

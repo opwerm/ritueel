@@ -43,9 +43,6 @@ func (*Window) Begin(context.Context, question.Step) error { return question.Err
 // Hold returns [question.ErrClosed].
 func (*Window) Hold(context.Context) (release func(), err error) { return nil, question.ErrClosed }
 
-// Steps returns nil: no step ever comes.
-func (*Window) Steps() <-chan string { return nil }
-
 // Done returns a closed channel.
 func (*Window) Done() <-chan struct{} {
 	done := make(chan struct{})
