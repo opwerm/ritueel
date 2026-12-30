@@ -162,7 +162,7 @@ func (c *Card) prove(ctx context.Context, op string, pin []byte, touch func(), u
 	}) {
 		return nil, refused(op, ErrOtherKey)
 	}
-	e := c.givePIN(ctx, op, pin, yubikey.PINHoldOperation)
+	e := c.givePIN(ctx, op, pin, yubikey.PINHoldOperation, minTries, ErrTriesLow)
 	c.tried = c.wasSent(kindPIN, pin)
 	if e != nil {
 		return nil, e

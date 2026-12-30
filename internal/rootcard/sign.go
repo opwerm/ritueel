@@ -30,7 +30,7 @@ func (c *Card) Unlock(ctx context.Context, pin []byte) error {
 	if c.o.Job != JobSign {
 		return refused(op, ErrJob)
 	}
-	if e := c.givePIN(ctx, op, pin, yubikey.PINHoldSession); e != nil {
+	if e := c.givePIN(ctx, op, pin, yubikey.PINHoldSession, minTries, ErrTriesLow); e != nil {
 		return e
 	}
 	c.unlocked = true
@@ -38,8 +38,8 @@ func (c *Card) Unlock(ctx context.Context, pin []byte) error {
 }
 
 // givePIN gives the PIN to the driver once, to hold as hold says, under the rules of [Card.Unlock]. Its callers say
-// which job may.
-func (c *Card) givePIN(ctx context.Context, op string, pin []byte, hold yubikey.PINHold) *Error {
+// which job may, how many tries the card must have left, and what the refusal of a card with fewer is.
+func (c *Card) givePIN(ctx context.Context, op string, pin []byte, hold yubikey.PINHold, least int, low error) *Error {
 	if string(pin) == factoryPIN {
 		return refused(op, ErrFactoryPIN)
 	}
@@ -47,8 +47,8 @@ func (c *Card) givePIN(ctx context.Context, op string, pin []byte, hold yubikey.
 	if err != nil {
 		return refused(op, err)
 	}
-	if d.PIN.TriesLeft < minTries {
-		e := refused(op, ErrTriesLow)
+	if d.PIN.TriesLeft < least {
+		e := refused(op, low)
 		e.TriesLeft = d.PIN.TriesLeft
 		return e
 	}

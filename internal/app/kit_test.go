@@ -373,6 +373,13 @@ func (r *rig) readers() Readers {
 			}
 			return c, nil
 		},
+		RootCheck: func(ctx context.Context, serial uint32, row int) (ceremony.PINCheckCard, error) {
+			c, err := r.root(ctx, serial, row, rootcard.JobCheckPIN)
+			if err != nil {
+				return nil, err
+			}
+			return c, nil
+		},
 		DayPIN: func(_ context.Context, serial openpgpapp.Serial) (daycard.PINSession, error) {
 			s, err := r.day(serial)
 			if err != nil {

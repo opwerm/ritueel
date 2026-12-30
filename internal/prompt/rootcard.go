@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"ritueel.id/ritueel/internal/keystore/software"
 )
@@ -56,6 +57,12 @@ func (s *Source) RootCardManagementKey(ctx context.Context, before bool) ([]byte
 		return s.rootCardLine(ctx, keyBeforeQuestion)
 	}
 	return s.rootCardLine(ctx, keyNowQuestion)
+}
+
+// CheckRootCardPIN says the words and then asks for the PIN of the root card, once, with the echo off. The line is not
+// judged here. The caller clears it. An input that is not a terminal is an [ErrPINNotTerminal].
+func (s *Source) CheckRootCardPIN(ctx context.Context, words []string) ([]byte, error) {
+	return s.rootCardLine(ctx, strings.Join(words, "\n")+"\nThe PIN of the root card (it is not shown): ")
 }
 
 func (s *Source) rootCardLine(ctx context.Context, question string) ([]byte, error) {

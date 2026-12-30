@@ -160,5 +160,5 @@ func (c *Card) changeFactoryPIN(ctx context.Context, op string, pin []byte) (Out
 // checkPIN has the card check a PIN once. The driver holds the PIN after that, and is told to wipe it.
 func (c *Card) checkPIN(ctx context.Context, op string, pin []byte) *Error {
 	defer func() { _ = c.svc.Unlocker().Lock(context.WithoutCancel(ctx)) }()
-	return c.givePIN(ctx, op, pin, yubikey.PINHoldOperation)
+	return c.givePIN(ctx, op, pin, yubikey.PINHoldOperation, minTries, ErrTriesLow)
 }
