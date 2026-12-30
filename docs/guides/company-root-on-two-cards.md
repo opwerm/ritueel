@@ -73,10 +73,12 @@ Read the whole page before you start. A run that stops is not resumed.
 
 A root can be for certificates only. Then no OpenPGP key is made on the cards. Choose before the birth: the choice cannot be changed later, and a GPG key cannot be added to this root.
 
-In step 1, do two more things:
+In step 1, run `ritueel new --certificate-only DIR`. It writes `certificate_only: true` and the two entries of `root_keys`, and no `release_address` and no `want/roots/openpgp.yaml`. Set the `name`, add `backup_recovery: true` for recovery keys, and write the two card files.
 
-- In `DIR/ritueel.yaml`, take out the line `release_address` and write `certificate_only: true`.
-- Delete `DIR/want/roots/openpgp.yaml`, which `ritueel new` wrote.
+You choose where the cards come from:
+
+- **The cards of your personal bundle.** Write `other_rows: [2]` in both card files and follow steps 2 and 3 as above.
+- **Cards that this bundle prepares.** Leave `other_rows` out of both card files. You need no personal GPG key and no personal bundle. Skip steps 2 and 3, and run `ritueel --dir DIR apply` once for each card: it adopts the card (a new random PUK and management key, sealed in a file of the bundle under a passphrase that you choose, and OTP off). The birth then asks the passphrase of each of those files. Each card needs a PIN that you set ([Prepare a root card](prepare-a-root-card.md)). This bundle does not yet give its card secrets to another bundle.
 
 The other steps are the same. This is different:
 
@@ -90,7 +92,7 @@ The other steps are the same. This is different:
 | Touches to sign an intermediate | 5 | 4 |
 | Files to publish | four | three, without `keyring.gpg` |
 
-Your own GPG key is still needed: the two cards are prepared in your personal bundle. A bundle with this root cannot be read by version 0.1.0 or 0.2.0.
+A bundle with this root cannot be read by version 0.1.0 or 0.2.0.
 
 ## What the screen asks, in order
 

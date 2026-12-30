@@ -64,7 +64,7 @@ func (r *RootJSON) validateCompanyOnCard(c checker) error {
 		return formatError(c.what, "adopted", "is absent for a key that lives on a card")
 	case !companySerial(r.StoreRef.Serial):
 		return formatError(c.what, "store_ref.serial", "is not a serial of 1 to %d digits without leading zeros, other than 0", wanted.MaxSerialDigits)
-	case r.StoreRef.Row < companyFirstRow || r.StoreRef.Row > lastKeyRow:
+	case r.StoreRef.Row < companyFirstRowOf(r.CertificateOnly) || r.StoreRef.Row > lastKeyRow:
 		return formatError(c.what, "store_ref.row", "is not a row from %d to %d: row 2 is that of an adoption", companyFirstRow, lastKeyRow)
 	}
 	return nil
@@ -183,4 +183,13 @@ func CheckBornArtifacts(r *RootJSON, artifacts []FileRef) error {
 		}
 	}
 	return nil
+}
+
+// companyFirstRowOf is the lowest row of a company's key: 2 for a certificate root, which may hold it on a card that it
+// adopted itself.
+func companyFirstRowOf(certificateOnly bool) int64 {
+	if certificateOnly {
+		return wanted.FirstBundleRow
+	}
+	return companyFirstRow
 }

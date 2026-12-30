@@ -171,7 +171,10 @@ type companyPrompts struct {
 
 func (p companyPrompts) HandOverPassphrase(ctx context.Context, path string, again bool) ([]byte, error) {
 	for _, k := range p.plan.Keys {
-		if k.Answer.Path == path {
+		if k.Sealed != nil && k.Sealed.Path == path {
+			return p.src.SealedPassphrase(ctx, jsonset.EscapeExact(path))
+		}
+		if k.Answer != nil && k.Answer.Path == path {
 			return p.src.CompanyHandOverPassphrase(ctx, jsonset.EscapeExact(k.Card), jsonset.EscapeExact(k.Serial), jsonset.EscapeExact(path), again)
 		}
 	}

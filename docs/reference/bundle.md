@@ -351,7 +351,7 @@ keyring:
 | `keyring` | Not fixed; no record has this member. The program checks `license` and nothing reads it. `license` would be the SPDX identifier written into the `.rpm`, which the release pipeline builds ([record 0009](../decisions/0009-release-keys-and-the-keyring.md), rule 22): the holder's choice, which ritueel does not default ([the keyring package](/reference/keyring-package/)). |
 | `keyservers` | Decided in [record 0014](../decisions/0014-ritueel-knows-two-keyservers.md); the name of the block and of its members is proposed. The keyservers `ritueel keys publish` may send the public OpenPGP key to, one entry for each server (an address and the kind, the keys.openpgp.org interface or HKP). Without the block ritueel knows keys.openpgp.org and keyserver.ubuntu.com; a block replaces them as a whole, and an empty one means that nothing is sent. Every send needs a typed confirmation. It is not in the schema below until its names are decided. |
 
-The schema, in JSON Schema (draft 2020-12). The code does not ship it or run it: it checks the file with its own tables of members, and a test compares the member names, the required members, the enum values and `additionalProperties: false` of those tables with this schema. The schema does not list `root_keys`, `certificate_only`, `backup_recovery` and `software_recovery_pair`. The program accepts them in a company bundle, with the shape of the block after the schema. Nor does it say that `release_address` is absent with `certificate_only: true`:
+The schema, in JSON Schema (draft 2020-12). The code does not ship it or run it: it checks the file with its own tables of members, and a test compares the member names, the required members, the enum values and `additionalProperties: false` of those tables with this schema. The schema does not list `root_keys`, `certificate_only`, `backup_recovery` and `software_recovery_pair`. The program accepts them in a company bundle, with the shape of the block after the schema, and `release_address` is absent with `certificate_only: true`:
 
 ```json
 {
@@ -362,7 +362,10 @@ The schema, in JSON Schema (draft 2020-12). The code does not ship it or run it:
   "allOf": [
     { "if": { "required": ["kind"] },
       "then": { "required": ["person"], "not": { "anyOf": [{ "required": ["name"] }, { "required": ["release_address"] }] } },
-      "else": { "required": ["name", "release_address"] } }
+      "else": { "required": ["name"] } },
+    { "if": { "required": ["certificate_only"], "properties": { "certificate_only": { "const": true } } },
+      "then": { "not": { "required": ["release_address"] } },
+      "else": { "if": { "not": { "required": ["kind"] } }, "then": { "required": ["release_address"] } } }
   ],
   "properties": {
     "version": { "const": 1 },
@@ -553,7 +556,7 @@ The first `apply` of an X.509 test root writes `version`, `label`, `store`, `tes
 | `vouched_by`, `vouches` | For a key added by a transition, from M4: the digests of the two vouch files as first made ([the transitions page](/reference/transitions/#in-rootjson)). |
 | `no_earlier_key` | True for the published key of a person who had no key before, in place of `vouched_by` and `vouches`: no key certified it. Absent otherwise ([with no earlier key](/reference/personal-openpgp/#with-no-earlier-key)). |
 
-A company's key on a root card has `store` `piv` and `store_ref`, with a row from 3 to 6, and neither `vouched_by` nor `vouches`. It has `x509_spki_sha256`, `openpgp_fingerprint` and `removal_sha256`. Its `attestation/` folder holds `slot-XX.pem` for the slots of its X.509 and OpenPGP keys, `card.pem` and `result.json`. It holds the slot of the recovery key exactly when `recovery.pub.pem` is there. `recovery-pair.json` is there exactly when `recovery.pub.pem` is, and holds the same P-384 key and the ML-KEM-1024 key of the [paper](/reference/recovery-paper/). The ML-KEM half is not attested, and `result.json` says so. The birth of a company's root writes it.
+A company's key on a root card has `store` `piv` and `store_ref`, with a row from 3 to 6 (2 to 6 in a certificate root, whose bundle may have prepared its own cards), and neither `vouched_by` nor `vouches`. It has `x509_spki_sha256`, `openpgp_fingerprint` and `removal_sha256`. Its `attestation/` folder holds `slot-XX.pem` for the slots of its X.509 and OpenPGP keys, `card.pem` and `result.json`. It holds the slot of the recovery key exactly when `recovery.pub.pem` is there. `recovery-pair.json` is there exactly when `recovery.pub.pem` is, and holds the same P-384 key and the ML-KEM-1024 key of the [paper](/reference/recovery-paper/). The ML-KEM half is not attested, and `result.json` says so. The birth of a company's root writes it.
 
 A key of a certificate root has `certificate_only`, no fingerprint and no file of an OpenPGP slot in `attestation/`. A company's key on a card with neither the fingerprint nor `certificate_only` is refused, and so is one with both.
 

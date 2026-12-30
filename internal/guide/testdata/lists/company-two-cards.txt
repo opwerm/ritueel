@@ -3,7 +3,7 @@ finish-own-keys (you)
   after: rehearse
 start-bundle (you)
   after: finish-own-keys
-  run: ritueel new DIR
+  run: ritueel new --certificate-only DIR
 write-wanted (you)
   after: start-bundle
 ask-card-secrets (file)

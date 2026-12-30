@@ -21,6 +21,8 @@ const (
 	flagTemplate = "template"
 	// flagNoEarlierKey is for a person who has no OpenPGP key yet.
 	flagNoEarlierKey = "no-earlier-key"
+	// flagCertificateOnly is for a company whose root is a certificate root only.
+	flagCertificateOnly = "certificate-only"
 )
 
 // proposedTemplates are the names of templates that the page proposes and that are not built.
@@ -31,7 +33,7 @@ var proposedTemplates = []string{"two-cards", "cloud", "file"}
 var newSpec = spec{
 	name:      "new",
 	usage:     "make a bundle folder with starter wanted files, with no key and no card; or make a recovery pair in software",
-	argsUsage: "[--template personal [--no-earlier-key]] [--test-root] DIR | recovery-pair --out DIR",
+	argsUsage: "[--template personal [--no-earlier-key] | --certificate-only] [--test-root] DIR | recovery-pair --out DIR",
 	flags:     newFlags,
 	run:       runNew,
 	secrets:   opensSecrets, // for a recovery pair only; a bundle is made with no secret
@@ -42,6 +44,7 @@ func newFlags() []ucli.Flag {
 		&ucli.StringFlag{Name: flagTemplate, Usage: "make the starter files of a `NAME`: personal is a bundle of a person, who adopts their own OpenPGP key; without it the starter is a company bundle"},
 		&ucli.BoolFlag{Name: flagTestRoot, Usage: "mark the roots of the new bundle as test roots (TEST ONLY) and let the policy allow the software store; with --template personal it makes a bundle for a test key, set at birth"},
 		&ucli.BoolFlag{Name: flagNoEarlierKey, Usage: "with --template personal, for a person who has no OpenPGP key yet: the starter asks for two new main keys on two root cards"},
+		&ucli.BoolFlag{Name: flagCertificateOnly, Usage: "for a company whose root is a certificate root, with no GPG release key: the starter has no release address and no OpenPGP root"},
 		&ucli.StringFlag{Name: flagOut, Usage: "with the argument " + recoveryPairWord + ": make a backup recovery pair in software and write its two files into the folder `DIR`, which must exist outside a bundle"},
 	}
 }
@@ -61,7 +64,7 @@ func runNew(ctx context.Context, c *Call) (*Result, error) {
 	}
 	// A flag that is given twice is a usage error and nothing is read: the library keeps the last value, so the
 	// first would be dropped without a word (apply does the same).
-	for _, name := range []string{flagTemplate, flagTestRoot, flagNoEarlierKey} {
+	for _, name := range []string{flagTemplate, flagTestRoot, flagNoEarlierKey, flagCertificateOnly} {
 		if c.FlagCount(name) > 1 {
 			return nil, UsageError{Msg: "--" + name + " is given once"}
 		}
@@ -72,7 +75,10 @@ func runNew(ctx context.Context, c *Call) (*Result, error) {
 	if c.FlagSet("dir") {
 		return nil, UsageError{Msg: "the folder is the argument of new; do not also give --dir"}
 	}
-	opt := bundle.StarterOptions{TestRoot: c.FlagBool(flagTestRoot), NoEarlierKey: c.FlagBool(flagNoEarlierKey)}
+	opt := bundle.StarterOptions{TestRoot: c.FlagBool(flagTestRoot), NoEarlierKey: c.FlagBool(flagNoEarlierKey), CertificateOnly: c.FlagBool(flagCertificateOnly)}
+	if opt.CertificateOnly && c.FlagSet(flagTemplate) {
+		return nil, UsageError{Msg: "--" + flagCertificateOnly + " is for the bundle of a company: leave --" + flagTemplate + " out"}
+	}
 	if opt.NoEarlierKey && c.FlagString(flagTemplate) != bundle.TemplatePersonal {
 		return nil, UsageError{Msg: "--" + flagNoEarlierKey + " is for the bundle of a person: give --" + flagTemplate + " " + bundle.TemplatePersonal + " with it"}
 	}
@@ -105,6 +111,8 @@ func runNew(ctx context.Context, c *Call) (*Result, error) {
 		b.WriteString("no key was made and no card was touched; before apply, edit person in ritueel.yaml, write your address in want/roots/openpgp.yaml, and write a card file for each of your two root cards, as the comments there say\n")
 	case opt.Template == bundle.TemplatePersonal:
 		b.WriteString("no key was made and no card was touched; edit person in ritueel.yaml, and write the fingerprint of your key and the day it expires in want/roots/openpgp.yaml, before apply: apply refuses the placeholder fingerprint\n")
+	case opt.CertificateOnly:
+		b.WriteString("no key was made and no card was touched; edit name in ritueel.yaml, and write the card files want/cards/root-a.yaml and want/cards/root-b.yaml, as the comment there says\n")
 	default:
 		b.WriteString("no key was made and no card was touched; edit name and release_address in ritueel.yaml before the first apply\n")
 	}

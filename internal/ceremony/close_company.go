@@ -215,7 +215,14 @@ func (f *closeFacts) companyLines() []string {
 		}
 	}
 	for i, k := range b.Keys {
-		holds := fmt.Sprintf("the card %s: its PIN was not changed, and it has the PUK and the management key of its answer %s", esc(k.Card), esc(k.Answer.Path))
+		from := "its answer "
+		var path string
+		if k.Sealed != nil {
+			from, path = "the sealed file of its adoption ", k.Sealed.Path
+		} else {
+			path = k.Answer.Path
+		}
+		holds := fmt.Sprintf("the card %s: its PIN was not changed, and it has the PUK and the management key of %s%s", esc(k.Card), from, esc(path))
 		sealed := f.company.sealed[i].file
 		switch {
 		case sealed == nil:

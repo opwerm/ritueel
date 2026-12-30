@@ -30,7 +30,7 @@ func builtToday() []working {
 		},
 		{
 			goal: GoalMakeRoot, key: KeyRoot, built: cards(), today: []string{"ritueel new", "ritueel apply"},
-			limit: "Only on two cards that your own GPG key uses already, and proven with test keys only.",
+			limit: "Only on two cards, proven with test keys only. The list takes the two cards that your own GPG key uses already.",
 			steps: (*list).firstRootKeys,
 		},
 		{
@@ -57,6 +57,11 @@ func builtToday() []working {
 			goal: GoalLostCard, key: KeyGPG, built: cards(), today: []string{"ritueel revoke", "ritueel apply"},
 			limit: "Only with the main keys on two cards.",
 			steps: (*list).lostGPGCard,
+		},
+		{
+			goal: GoalLostCard, key: KeyRoot, built: cards(), today: []string{"ritueel revoke"},
+			limit: "Takes the lost key off the root list. A new root card in its place is not built. Proven with test keys only.",
+			steps: (*list).lostCompanyRootCard,
 		},
 		{
 			goal: GoalPractise, key: KeyGPG, built: cardsAndFile(), today: []string{"ritueel new --template personal --test-root", "ritueel apply"},

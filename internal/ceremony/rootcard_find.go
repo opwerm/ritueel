@@ -52,13 +52,7 @@ type refusedRootCard struct {
 // and those of them that cannot be adopted. A stopped adoption is finished with its generation and its row when admin_pin_generation is the one of
 // its file, and given up, with every other stopped file of the card, when it is higher. Not built are new secrets for an adopted card and the
 // adoption of a card that another bundle adopted: they are refused with [ErrNotBuilt].
-func dueRootCards(root *wanted.Root, cardFiles []*wanted.Card, sealed map[string]personalstate.RootCardSealed) (due []dueRootCard, refused []refusedRootCard) {
-	var named []string
-	for _, k := range root.Keys() {
-		if k.Role == wanted.RolePublished || k.Role == wanted.RoleStandby {
-			named = append(named, k.Card)
-		}
-	}
+func dueRootCards(named []string, cardFiles []*wanted.Card, sealed map[string]personalstate.RootCardSealed) (due []dueRootCard, refused []refusedRootCard) {
 	for _, c := range cardsByName(cardFiles) {
 		if !slices.Contains(named, c.Name) {
 			continue
@@ -147,7 +141,18 @@ func dueRootCardOf(c *wanted.Card, s personalstate.RootCardSealed) (*dueRootCard
 // adopted key does not wait for the root cards. The adoption is the one change of its plan. A card that cannot be adopted is left out with its reason,
 // and refuses the whole apply only when no card can be planned. While other work is due, a note names the root cards that wait.
 func planRootCard(found *Found, cardFiles []*wanted.Card, sealed map[string]personalstate.RootCardSealed) error {
-	due, refused := dueRootCards(found.Root, cardFiles, sealed)
+	var named []string
+	for _, k := range found.Root.Keys() {
+		if k.Role == wanted.RolePublished || k.Role == wanted.RoleStandby {
+			named = append(named, k.Card)
+		}
+	}
+	return planRootCardOf(found, cardFiles, named, sealed)
+}
+
+// planRootCardOf is [planRootCard] for the cards of the names.
+func planRootCardOf(found *Found, cardFiles []*wanted.Card, named []string, sealed map[string]personalstate.RootCardSealed) error {
+	due, refused := dueRootCards(named, cardFiles, sealed)
 	if len(found.Applies) > 0 {
 		for _, d := range due {
 			found.Notes = append(found.Notes, "the root card "+jsonset.EscapeExact(d.card.Name)+" waits for its adoption: run apply again after this ceremony")

@@ -213,25 +213,14 @@ func (l *list) lostCard() {
 		// a lost root card
 		left := slices.DeleteFunc(slices.Clone(n.Root), func(c string) bool { return c == a.Lost })
 		l.person(KindFetchRevocationFile)
-		if a.Key == KeyRoot {
-			l.then(KindEndRootKey, AtCard, a.Lost, with(PresenceIn, left...))
-		} else {
-			l.then(KindRevokeMainKey, AtFile, a.Lost, nil)
-		}
+		l.then(KindRevokeMainKey, AtFile, a.Lost, nil)
 		if !a.Test {
 			l.person(KindPublish)
 		}
 		l.dailyCards(n.NewDaily, PlaceCards, left)
 		l.then(KindAdoptRootCard, AtCard, n.NewRoot, with(PresenceIn, n.NewRoot))
-		kind := KindMakeStandby
-		if a.Key == KeyRoot {
-			kind = KindMakeRootKey
-		}
-		l.then(kind, AtCard, n.NewRoot, with(PresenceIn, append([]string{n.NewRoot}, left...)...))
+		l.then(KindMakeStandby, AtCard, n.NewRoot, with(PresenceIn, append([]string{n.NewRoot}, left...)...))
 		l.person(KindKeepRevocationFiles)
-		if a.Key == KeyRoot {
-			l.person(KindTakeRoot)
-		}
 		l.ending(true, true)
 	}
 }

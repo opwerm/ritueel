@@ -17,7 +17,6 @@ const (
 	KindSendPublicKey    Kind = "send-public-key"
 	KindEndRootKey       Kind = "end-root-key"
 	KindEndSigningKey    Kind = "end-signing-key"
-	KindMakeRootKey      Kind = "make-root-key"
 	KindGetRequest       Kind = "get-request-file"
 	KindCompareRequest   Kind = "compare-fingerprint"
 	KindSetLimits        Kind = "set-limits"
@@ -134,13 +133,6 @@ func screenTexts() []StepText {
 			After:   "The signing key counts no more. Sign again each release that people still use, and tell them to fetch it.",
 			Stopped: startAgain,
 			Learn:   "guides/revoke-a-key",
-		},
-		{
-			Kind: KindMakeRootKey, Title: "Make a new root key",
-			Does:    "The new root card makes a root key of its own, and the other root key signs for it.",
-			After:   "Two root keys stand again.",
-			Stopped: startAgain,
-			Learn:   "guides/lost-root-card",
 		},
 		{
 			Kind: KindGetRequest, Title: "Get the request file",

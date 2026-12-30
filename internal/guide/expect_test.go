@@ -71,6 +71,7 @@ func TestLists(t *testing.T) {
 		// docs/guides/lost-root-card.md, and "Make a new standby" of the guide of the main keys
 		"lost-root-card-published": {Goal: guide.GoalLostCard, Key: gpg, Place: cards, DailyCards: 1, Lost: "root-a"},
 		"lost-root-card-standby":   {Goal: guide.GoalLostCard, Key: gpg, Place: cards, DailyCards: 1, Lost: "root-b"},
+		"lost-root-card-company":   {Goal: guide.GoalLostCard, Key: guide.KeyRoot, Place: cards, Lost: "root-a"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			steps, err := guide.Expect(a)
@@ -175,7 +176,6 @@ func TestNotBuilt(t *testing.T) {
 		"a key that is ended":                  {Goal: guide.GoalEnd, Key: root, Place: cards},
 		"a public key that is published":       {Goal: guide.GoalPublish, Key: gpg},
 		"a lost card, the key in a file":       {Goal: guide.GoalLostCard, Key: gpg, Place: file, DailyCards: 1, Lost: "day-a"},
-		"a lost card of a certificate root":    {Goal: guide.GoalLostCard, Key: root, Place: cards, Lost: "root-a"},
 		"a lost card of a key for my software": {Goal: guide.GoalLostCard, Key: soft, Place: cards, Lost: "root-a"},
 	} {
 		t.Run(name, func(t *testing.T) {
