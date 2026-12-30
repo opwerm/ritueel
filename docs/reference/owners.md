@@ -71,6 +71,6 @@ The file holds what you answered, so that you can go on another day. It is no ap
 | `version` | `1`. |
 | `agreed_at` | When you agreed on the result, as a time in UTC. |
 | `bundle` | The name of the folder of keys, without its path. |
-| `answers` | The goal, the places of the keys in words, and the names of the cards. |
+| `answers` | The goal, the places of the keys in words, and the names of the cards. For a signature also the program and the name of the service. |
 
 What is done is not in it, because the folder of keys says that. It holds no secret, no serial number and no path. A name with six digits or more in a row is refused, because it could be a serial number. There is one plan for each owner.

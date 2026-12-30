@@ -13,8 +13,8 @@ import (
 	"ritueel.id/ritueel/internal/guide"
 )
 
-// The goal commands `ritueel keys make gpg` and `ritueel keys make root` (record 0022). What they need of the computer
-// is [Env.Goals]. The other goals of `keys make` are not built, and say so.
+// The goal commands `ritueel keys make gpg`, `ritueel keys make root` and `ritueel keys sign intermediate` (record 0022).
+// What they need of the computer is [Env.Goals]. The other goals of `keys make` are not built, and say so.
 
 const flagPlace = "place"
 
@@ -40,6 +40,30 @@ var makeRootSpec = spec{
 	secrets: opensSecrets,
 }
 
+var signIntermediateSpec = spec{
+	name:    "intermediate",
+	usage:   "let your certificate root sign the request of a service, one question at a time (test keys on test cards only)",
+	run:     runSignIntermediate,
+	secrets: opensSecrets,
+}
+
+var keysSignSpec = spec{
+	name:    "sign",
+	usage:   "sign with your keys",
+	secrets: opensNothing,
+	subs:    []spec{signIntermediateSpec},
+	run: func(_ context.Context, c *Call) (*Result, error) {
+		if err := noArguments("keys sign", c.Args); err != nil {
+			return nil, err
+		}
+		return nil, UsageError{Msg: "keys sign needs a second word"}
+	},
+}
+
+func runSignIntermediate(ctx context.Context, c *Call) (*Result, error) {
+	return runMake(ctx, c, "keys sign intermediate", goalterm.SignIntermediate)
+}
+
 var makeSpec = spec{
 	name:    "make",
 	usage:   "make new keys",
@@ -62,6 +86,7 @@ func runMakeRoot(ctx context.Context, c *Call) (*Result, error) {
 }
 
 // runMake is a goal command. It is for a person at a terminal: it has no --confirm and no JSON (record 0022, rule 10).
+// Only the commands that make keys have the flag --place.
 func runMake(ctx context.Context, c *Call, name string, lead func(context.Context, goalterm.Setup) (goalterm.Done, error)) (*Result, error) {
 	if len(c.Args) > 0 {
 		return nil, UsageError{Msg: name + " takes no argument"}
@@ -71,17 +96,21 @@ func runMake(ctx context.Context, c *Call, name string, lead func(context.Contex
 	if err != nil {
 		return nil, err
 	}
+	placed := slices.Contains(c.flags, flagPlace)
 	switch {
-	case c.FlagCount(flagPlace) > 1:
+	case placed && c.FlagCount(flagPlace) > 1:
 		return nil, UsageError{Msg: "--" + flagPlace + " is given once"}
 	case c.Global.Output == OutputJSON:
 		return nil, UsageError{Msg: name + " is for a person and has no JSON output: a script uses apply"}
 	case c.Global.Dir != "":
 		return nil, UsageError{Msg: name + " takes no --dir: it keeps your keys in the folder that your list of owners names"}
 	}
-	place := guide.Place(c.FlagString(flagPlace))
-	if c.FlagSet(flagPlace) && !slices.Contains([]guide.Place{guide.PlaceCards, guide.PlaceCloud, guide.PlaceFile}, place) {
-		return nil, UsageError{Msg: "--place is cards, cloud or file"}
+	var place guide.Place
+	if placed {
+		place = guide.Place(c.FlagString(flagPlace))
+		if c.FlagSet(flagPlace) && !slices.Contains([]guide.Place{guide.PlaceCards, guide.PlaceCloud, guide.PlaceFile}, place) {
+			return nil, UsageError{Msg: "--place is cards, cloud or file"}
+		}
 	}
 	if c.Env.Goals == nil {
 		return nil, errors.New("this program cannot reach the cards and folders of the computer")
@@ -98,7 +127,7 @@ func runMake(ctx context.Context, c *Call, name string, lead func(context.Contex
 	switch {
 	case errors.As(err, &notBuilt):
 		return nil, UsageError{Msg: notBuilt.Msg}
-	case errors.Is(err, goalterm.ErrStopped), errors.Is(err, goalterm.ErrNoStart):
+	case errors.Is(err, goalterm.ErrStopped), errors.Is(err, goalterm.ErrNoStart), errors.Is(err, goalterm.ErrNotSigned):
 		return nil, goalStopped{err}
 	case err != nil:
 		return nil, err

@@ -410,6 +410,7 @@ const signNow = members<Sign.SignNow>({
   allowFile: maybe(flag),
   until: maybe(text),
   fingerprint: maybe(text),
+  keyId: maybe(text),
   differs: maybe(flag),
   answer: maybe(members<NonNullable<Sign.SignNow['answer']>>({ files: texts, savedIn: text })),
   hint: maybe(text),

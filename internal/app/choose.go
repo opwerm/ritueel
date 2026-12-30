@@ -30,6 +30,9 @@ const (
 	chooseBackupPlace = "backup-place"
 	// chooseCertificatePlace is the folder for the root certificate.
 	chooseCertificatePlace = "certificate-place"
+	// chooseRequest is the request file of a service, and chooseAnswerPlace the folder for the answer.
+	chooseRequest     = "request"
+	chooseAnswerPlace = "answer-place"
 )
 
 // Why the last press did not work.
@@ -88,7 +91,7 @@ func (l *Leader) choose(ctx context.Context, kind string, nth int, back Now, oth
 		defer l.s.mu.Unlock()
 		l.s.choose = nil
 	}()
-	file := kind == chooseOldKey
+	file := kind == chooseOldKey || kind == chooseRequest
 	view := ChooseView{Kind: kind, Nth: nth, Places: l.starts()}
 	for {
 		shown := view // a view that was given out does not change

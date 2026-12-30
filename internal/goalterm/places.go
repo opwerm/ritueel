@@ -14,8 +14,11 @@ import (
 // The page of the app that chooses a folder or a file, at a terminal. The person types a path. As in the app it must be
 // in one of the places of the computer, and is no hidden name and no link: the goal asks the computer for it again.
 
-// The kind of choice that is a file: the page has the same word.
-const chooseOldKey = "old-key"
+// The kinds of choice that are a file: the page has the same words.
+const (
+	chooseOldKey  = "old-key"
+	chooseRequest = "request"
+)
 
 // whole is a path as the person typed it, made whole, "" for none. "~/" is not read by the program but by a shell, so it
 // is read here.
@@ -49,7 +52,7 @@ func locate(all []places.Place, path string) (place string, way []string, ok boo
 
 // choose answers the page that chooses: a path, or back.
 func (w *walker) choose(ctx context.Context, v *app.ChooseView) error {
-	file := v.Kind == chooseOldKey
+	file := v.Kind == chooseOldKey || v.Kind == chooseRequest
 	switch {
 	case v.Why == "same":
 		w.c.say("That is the folder of the other place. Choose another one.")
@@ -57,9 +60,12 @@ func (w *walker) choose(ctx context.Context, v *app.ChooseView) error {
 		w.c.say("ritueel cannot use that. A hidden name, a link and what is gone cannot be chosen.")
 	}
 	what, kind := "the folder, for example on a USB stick,", "folder"
-	if file {
+	switch v.Kind {
+	case chooseOldKey:
 		what, kind = "the file of your old key", "file"
 		w.c.say("Export your old GPG key to a file: gpg --export-secret-keys --armor YOUR-ADDRESS > old-key.asc")
+	case chooseRequest:
+		what, kind = "the request file", "file"
 	}
 	w.c.say("It must be in one of these:")
 	for _, p := range v.Places {

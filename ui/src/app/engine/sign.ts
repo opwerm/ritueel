@@ -110,6 +110,8 @@ export interface SignNow {
   until?: string;
   /** The SHA-256 fingerprint of the key in the request, in groups of four. */
   fingerprint?: string;
+  /** The same key as some programs show it (`subject_key_id`), for a plain request. */
+  keyId?: string;
   differs?: boolean;
   answer?: { files: string[]; savedIn: string };
   /** What the person should know about the files here. The program says nothing. */

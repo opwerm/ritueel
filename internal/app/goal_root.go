@@ -105,7 +105,7 @@ func (j *rootJob) Preview(f *Facts) (any, error) {
 	p := Preview{
 		Also: "Your root certificate is a file that you give to the machines that must trust it. Every year you renew the root, in about 10 minutes.",
 		Pair: pair,
-		Plan: PlanView{Minutes: 25, Ready: strings.Join(plan.Ready, "; ") + ".", Who: plan.Who, CanStart: true,
+		Plan: PlanView{Minutes: 25, Ready: readyText(plan.Ready), Who: plan.Who, CanStart: true,
 			Guide: &Link{Page: "guide", Slug: rootGuide, Place: placeCards}},
 	}
 	for i, name := range names {

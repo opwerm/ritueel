@@ -238,6 +238,10 @@ func (s *Sitting) Preview(_ context.Context, want window.Message) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if plan, ok := p.(SignPlan); ok && !s.cfg.RealRootCards {
+		plan.NotBuilt = signTestOnly
+		return plan, nil
+	}
 	if first, ok := p.(Preview); ok && !s.cfg.RealRootCards {
 		words := testOnly
 		if own, ok := job.(interface{ testWords() string }); ok {
@@ -275,17 +279,21 @@ func (s *Sitting) Act(_ context.Context, m window.Message) error {
 	case a.word == actStop && s.lead != nil:
 		s.lead(errStopped)
 		return nil
-	case a.word == actStart && s.job == nil:
+	case (a.word == actStart || a.word == actChange) && s.job == nil:
 		kind, job, err := readWish(a.want)
 		if err != nil {
 			return err
 		}
 		if p, err := job.Preview(s.facts); err != nil {
 			return err
-		} else if first, ok := p.(Preview); ok && !first.Plan.CanStart {
+		} else if first, ok := p.(interface{ canStart() bool }); ok && !first.canStart() {
 			return window.ErrNotNow
 		}
 		s.kind, s.job, s.just = kind, job, nil
+		// a goal of a bundle that is there works in it from the start
+		if in, ok := job.(interface{ bundleDir() string }); ok {
+			s.dir = in.bundleDir()
+		}
 		s.begin()
 		return nil
 	case a.word == actContinue && s.job != nil && s.lead == nil:
@@ -319,7 +327,7 @@ func (s *Sitting) begin() {
 	l := &Leader{s: s}
 	go func() {
 		err := l.lead(ctx)
-		if err != nil && ctx.Err() == nil && !errors.Is(err, errHalt) {
+		if err != nil && ctx.Err() == nil && !errors.Is(err, errHalt) && !errors.Is(err, errEnded) {
 			_ = l.Say(ctx, haltTitle, sentence(err)) // the goal ends at the next line, also when the window does
 		}
 		why := context.Cause(ctx)
@@ -331,10 +339,15 @@ func (s *Sitting) begin() {
 
 // end takes the state after a goal was led: it is finished, or it can be continued.
 func (s *Sitting) end(l *Leader, err, why error) {
-	if err == nil {
+	// a goal that ends with nothing made is gone too, and says nothing that it made
+	ended := errors.Is(err, errEnded)
+	if err == nil || ended {
 		if err = s.cfg.Keeper.DropPlan(); err == nil {
 			s.update(func() {
 				s.just, s.left = &Just{Made: s.goal.Way}, append(slices.Clone(s.left), l.left...)
+				if ended {
+					s.just = nil
+				}
 				s.goal, s.job, s.kind, s.lead, s.wait, s.dir = nil, nil, nil, nil, nil, ""
 			})
 			if err := s.look(context.WithoutCancel(s.life)); err != nil {

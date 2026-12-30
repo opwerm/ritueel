@@ -60,7 +60,7 @@ func builtToday() []working {
 		},
 		{
 			goal: GoalSignIntermediate, key: KeyRoot, built: cardsAndCloud(), today: []string{"ritueel apply"},
-			limit: "Once for each key of a service. With the root keys on two cards, proven with test keys only. Or in AWS KMS, never run against the real service.",
+			limit: "Once for each key of a service. With the root keys on two cards, proven with test keys only: the window and the goal sign with test cards only. Or in AWS KMS, never run against the real service.",
 			steps: (*list).intermediate,
 		},
 		{

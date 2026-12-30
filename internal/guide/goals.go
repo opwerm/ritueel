@@ -133,7 +133,7 @@ func Goals() []Goal {
 			Asks:    []Question{askPlace(KeyGPG), askCardsNow(), askTest(), askNames()},
 		},
 		{
-			ID: GoalSignIntermediate, Title: "Sign an intermediate", Command: "ritueel keys sign intermediate", Guide: guideSignIntermediate,
+			ID: GoalSignIntermediate, Title: "Sign an intermediate", Command: "ritueel keys sign intermediate", CommandBuilt: true, Guide: guideSignIntermediate,
 			Summary: "Sign it so that a service can make its own certificates.",
 			Keys:    []Way{keyWay(KeyRoot, all(), nil)},
 			Asks:    []Question{askPlace(KeyRoot), askRequest(), askTest()},

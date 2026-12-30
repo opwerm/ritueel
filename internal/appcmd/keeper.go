@@ -38,6 +38,7 @@ var _ app.Keeper = (*keeper)(nil)
 const (
 	goalGPG  = "first-gpg"
 	goalRoot = "first-root"
+	goalSign = "sign-intermediate"
 )
 
 // planOf is the plan of the app from the answers of a plan file, and nil for answers that the app cannot go on with.
@@ -48,6 +49,8 @@ func planOf(a guide.Answers) *app.Plan {
 		return &app.Plan{Goal: goalGPG, Roots: a.Names.Root, Days: a.Names.Daily}
 	case a.Goal == guide.GoalMakeRoot:
 		return &app.Plan{Goal: goalRoot, Roots: a.Names.Root}
+	case a.Goal == guide.GoalSignIntermediate && a.Request != "":
+		return &app.Plan{Goal: goalSign, Roots: a.Names.Root, Request: a.Request, Service: a.Service}
 	}
 	return nil
 }
@@ -265,8 +268,12 @@ func (k *keeper) KeepPlan(p app.Plan) error {
 	file.AgreedAt, file.Bundle = p.AgreedAt, filepath.Base(p.Dir)
 	file.Answers = guide.Answers{Goal: guide.GoalMakeGPG, Key: guide.KeyGPG, Place: guide.PlaceCards, OldKey: true, DailyCards: len(p.Days),
 		Names: guide.Names{Root: p.Roots, Daily: p.Days}}
-	if p.Goal == goalRoot {
+	switch p.Goal {
+	case goalRoot:
 		file.Answers = guide.Answers{Goal: guide.GoalMakeRoot, Key: guide.KeyRoot, Place: guide.PlaceCards, Names: guide.Names{Root: p.Roots}}
+	case goalSign:
+		file.Answers = guide.Answers{Goal: guide.GoalSignIntermediate, Key: guide.KeyRoot, Place: guide.PlaceCards, Request: p.Request,
+			Service: p.Service, Names: guide.Names{Root: p.Roots}}
 	}
 	if err := k.store.SavePlan(o, file); err != nil {
 		return err

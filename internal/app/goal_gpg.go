@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 
 	"ritueel.id/ritueel/internal/guide"
 	"ritueel.id/ritueel/internal/next"
@@ -72,7 +71,7 @@ func (j *gpgJob) Preview(f *Facts) (any, error) {
 	}
 	p := Preview{
 		Also: "Your old GPG key signs for the new keys, and stays valid until you end it. Every year you renew the new keys, in about 10 minutes.",
-		Plan: PlanView{Minutes: 25 + 5*j.count, Ready: strings.Join(plan.Ready, "; ") + ".", Who: plan.Who, CanStart: true,
+		Plan: PlanView{Minutes: 25 + 5*j.count, Ready: readyText(plan.Ready), Who: plan.Who, CanStart: true,
 			Guide: &Link{Page: "guide", Slug: gpgGuide, Place: placeCards}},
 		NotBuilt: []string{"ritueel does not publish your keys in this window yet. You do that yourself at the end."},
 	}

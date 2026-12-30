@@ -341,6 +341,7 @@ func (m *mgComputer) computer() *goalterm.Computer {
 				MainKeySign:  mgOpener(m, rootcard.JobSign, func(c *rootcard.Card) ceremony.MainKeySignCard { return c }),
 				CompanyBirth: mgPurposed(m, rootcard.JobBirth, func(c *rootcard.Card) ceremony.CompanyBirthCard { return c }),
 				CompanySign:  mgPurposed(m, rootcard.JobSign, func(c *rootcard.Card) ceremony.MainKeySignCard { return c }),
+				CompanyRenew: mgPurposed(m, rootcard.JobSign, func(c *rootcard.Card) ceremony.RootSignCard { return c }),
 			},
 		},
 	}

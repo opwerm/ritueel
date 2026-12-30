@@ -67,7 +67,7 @@ func TestTheWholeGoalOfACertificateRoot(t *testing.T) {
 	if len(touches) == 0 || touches[0] != rootTouches || len(lines) != 11 {
 		t.Errorf("touches %v, lines %q", touches, lines)
 	}
-	if len(v.Owners) != 1 || len(v.Owners[0].Groups) != 1 || v.Owners[0].Groups[0].Way != wayRoot || !v.Owners[0].Groups[0].NoSign {
+	if len(v.Owners) != 1 || len(v.Owners[0].Groups) != 1 || v.Owners[0].Groups[0].Way != wayRoot || v.Owners[0].Groups[0].NoSign {
 		t.Errorf("the owners %s", asJSON(t, v.Owners))
 	}
 	file := filepath.Join(r.keeper.dir, "places", "Blue stick", "quokka-lab-root.pem")

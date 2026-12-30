@@ -315,7 +315,7 @@ export function Limits({ now }: StepProps<'sign-limits'>) {
 
 export function Compare({ now }: StepProps<'sign-compare'>) {
   const engine = useEngine();
-  const { service = '', program, fingerprint = '', differs, limits } = now.root?.sign ?? {};
+  const { service = '', program, fingerprint = '', keyId, differs, limits } = now.root?.sign ?? {};
   if (!program) return null;
   if (differs) {
     return (
@@ -350,6 +350,11 @@ export function Compare({ now }: StepProps<'sign-compare'>) {
       <p className="mb-3.5 max-w-[23ch] font-mono text-[1.1875rem] leading-[1.6] tracking-[.04em] wrap-anywhere" id="sign-fingerprint">
         <T>{fingerprint}</T>
       </p>
+      {keyId && (
+        <p className="mb-3.5 max-w-[60ch]">
+          Some programs show the key identifier instead, as subject_key_id: <Mono>{keyId}</Mono>. One of the two is enough, and every character of it must be the same.
+        </p>
+      )}
       <p className="mb-[1em] max-w-[60ch]">{where}</p>
       <Quiet>
         It is the SHA-256 fingerprint of the public key. Compare every group, on the machine of the service itself.

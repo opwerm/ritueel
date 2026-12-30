@@ -43,7 +43,7 @@ func rootGroup(f *Facts) KeyGroup {
 	for _, name := range f.Root.Cards {
 		tile.Things = append(tile.Things, f.thing(name))
 	}
-	return KeyGroup{Way: wayRoot, State: "Made.", NoSign: true, Tiles: List[KeyTile]{tile},
+	return KeyGroup{Way: wayRoot, State: "Made.", Tiles: List[KeyTile]{tile},
 		About: "Valid until " + f.Root.Until + ". Give the root certificate file to every machine that must trust your root, " +
 			"and keep the two root cards in two different places."}
 }

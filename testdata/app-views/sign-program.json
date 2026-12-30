@@ -1,0 +1,186 @@
+{
+  "owners": [
+    {
+      "id": "owner-1",
+      "name": "Quokka Lab Root",
+      "groups": [
+        {
+          "way": "root",
+          "name": "",
+          "state": "Made.",
+          "about": "Valid until 30 Dec 2029. Give the root certificate file to every machine that must trust your root, and keep the two root cards in two different places.",
+          "tiles": [
+            {
+              "id": "root",
+              "title": "Quokka Lab Root",
+              "named": true,
+              "text": "Two root keys on two root cards. Either one signs.",
+              "things": [
+                {
+                  "name": "root-a",
+                  "kind": "card",
+                  "role": "root",
+                  "colour": "blue"
+                },
+                {
+                  "name": "root-b",
+                  "kind": "card",
+                  "role": "root",
+                  "colour": "gold"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "cards": [
+    {
+      "name": "root-a",
+      "kind": "card",
+      "role": "root",
+      "colour": "blue",
+      "id": "card-1",
+      "plugged": true,
+      "holds": [
+        "A root key of Quokka Lab Root"
+      ],
+      "state": "Up to date.",
+      "good": true
+    },
+    {
+      "name": "root-b",
+      "kind": "card",
+      "role": "root",
+      "colour": "gold",
+      "id": "card-2",
+      "plugged": true,
+      "holds": [
+        "A root key of Quokka Lab Root"
+      ],
+      "state": "Up to date.",
+      "good": true
+    }
+  ],
+  "left": [
+    {
+      "kind": "card-place",
+      "card": "root-b",
+      "apartFrom": "root-a"
+    }
+  ],
+  "goal": {
+    "id": "sign-intermediate",
+    "title": "Sign an intermediate",
+    "way": "root",
+    "place": "cards",
+    "parts": [
+      "Request",
+      "Check",
+      "Sign",
+      "Answer",
+      "Put the card back"
+    ],
+    "steps": [
+      {
+        "kind": "sign-program",
+        "part": 0,
+        "title": "Say which program holds the intermediate",
+        "needs": "nothing"
+      },
+      {
+        "kind": "sign-get",
+        "part": 0,
+        "title": "Get the request file",
+        "needs": "the machine of the service"
+      },
+      {
+        "kind": "sign-open",
+        "part": 1,
+        "title": "Open the request",
+        "needs": "the request file"
+      },
+      {
+        "kind": "sign-compare",
+        "part": 1,
+        "title": "Compare the fingerprint",
+        "needs": "the fingerprint that the service shows"
+      },
+      {
+        "kind": "touch",
+        "part": 2,
+        "title": "Sign the certificate of the service",
+        "needs": "one root card and its PIN, 4 touches",
+        "run": "sign-request",
+        "cards": [
+          "root-a",
+          "root-b"
+        ],
+        "only": false,
+        "touches": 4,
+        "about": [
+          "the service"
+        ]
+      },
+      {
+        "kind": "sign-answer",
+        "part": 3,
+        "title": "Save the answer",
+        "needs": "a place for the answer"
+      },
+      {
+        "kind": "sign-install",
+        "part": 3,
+        "title": "Install the answer",
+        "needs": "the machine of the service"
+      },
+      {
+        "kind": "card-back",
+        "part": 4,
+        "title": "Put the root card back in its place",
+        "needs": "its place",
+        "card": "root-a",
+        "apartFrom": "root-b"
+      }
+    ],
+    "at": 0,
+    "open": true,
+    "now": {
+      "phase": "form",
+      "root": {
+        "sign": {
+          "programs": [
+            {
+              "id": "sluis",
+              "title": "sluis",
+              "summary": "Two files, the request and its proof.",
+              "plain": false,
+              "notTried": true,
+              "have": "I have the two files"
+            },
+            {
+              "id": "openbao",
+              "title": "OpenBao",
+              "summary": "One plain request file.",
+              "plain": true,
+              "note": "ritueel cannot check where this key lives.",
+              "notTried": true,
+              "have": "I have the file"
+            },
+            {
+              "id": "cert-manager",
+              "title": "cert-manager",
+              "summary": "One plain request file.",
+              "plain": true,
+              "note": "ritueel cannot check where this key lives.",
+              "notTried": true,
+              "have": "I have the file"
+            }
+          ],
+          "until": "30 Jan 2028"
+        }
+      }
+    }
+  }
+}
