@@ -996,7 +996,7 @@ func (j *signJob) sign(ctx context.Context, l *Leader, step *TouchStep) error {
 	if j.req == nil {
 		return errors.New("app: there is no request")
 	}
-	if err := l.settle(ctx); err != nil {
+	if err := l.settle(ctx, ""); err != nil {
 		return err
 	}
 	if !j.answered() {

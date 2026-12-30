@@ -428,7 +428,7 @@ func (l *Leader) drop(ctx context.Context) error {
 		return err
 	}
 	if open := l.Facts().Open; open != "" {
-		if err := l.close(ctx, open); err != nil {
+		if err := l.close(ctx, s.dir, open); err != nil {
 			if !errors.Is(err, ceremony.ErrNotConfirmed) && !errors.Is(err, question.ErrNo) {
 				_ = l.Say(ctx, haltTitle, sentence(err))
 			}

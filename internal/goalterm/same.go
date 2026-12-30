@@ -1,6 +1,12 @@
 package goalterm
 
-import "strings"
+import (
+	"slices"
+	"strings"
+
+	"ritueel.id/ritueel/internal/app"
+	"ritueel.id/ritueel/internal/next"
+)
 
 // plain are the characters that a shell takes as they are.
 const plain = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_./+:@%,=-"
@@ -34,6 +40,13 @@ func (w *walker) same(changed bool) Done {
 			line = append(line, "--revocation-dir", word(r.EndNotices))
 		}
 		d.Same = append(d.Same, strings.Join(line, " "))
+	}
+	if i := slices.IndexFunc(w.runs(), func(r app.Ran) bool { return r.Kind == next.CardAnswer }); i >= 0 {
+		sharedSame(&d, w.runs())
+		if w.resumed {
+			d.Notes = append(d.Notes, startedBefore)
+		}
+		return d
 	}
 	if w.way == waySign {
 		d.Notes = []string{
@@ -81,3 +94,16 @@ func (w *walker) same(changed bool) Done {
 }
 
 const startedBefore = "Only the steps of this run are listed. The goal was started before."
+
+// sharedSame is what "Same as" says of a root on the two cards of a GPG key: the bundle of the key answered for its cards, and before that the
+// bundle of the root wrote its requests, which is no ceremony and so is not among the runs.
+func sharedSame(d *Done, runs []app.Ran) {
+	if birth := slices.IndexFunc(runs, func(r app.Ran) bool { return r.Kind == next.CompanyBirth }); birth >= 0 {
+		d.Same = append([]string{strings.Join([]string{"ritueel", "--dir", word(runs[birth].Bundle), "apply"}, " ")}, d.Same...)
+	}
+	d.Notes = []string{
+		"The first command writes a request for each card into requests/ of the folder of the root. Before each command in the folder of your GPG key, copy one request folder into its requests/. After it, copy the folder back.",
+		"A command that answers a request asks for a passphrase for the answer, and the command after it asks for it again. This goal used your passphrase followed by \" hand-over\".",
+		"Plug in both root cards for the last command, or name the ports with --card-port. The folder of --revocation-dir must be empty.",
+	}
+}

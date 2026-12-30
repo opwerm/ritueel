@@ -85,6 +85,14 @@ func (m *memory) Read() (Book, error) {
 func (m *memory) NewBundle(owner string) (string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	// an owner of the same name gets the bundle, as the list of the program has it
+	for i, o := range m.book.Owners {
+		if o.Name == owner {
+			dir := filepath.Join(m.dir, fmt.Sprintf("keys-%d-%d", i+1, len(o.Bundles)+1))
+			m.book.Owners[i].Bundles = append(slices.Clone(o.Bundles), dir)
+			return dir, nil
+		}
+	}
 	n := len(m.book.Owners) + 1
 	dir := filepath.Join(m.dir, fmt.Sprintf("keys-%d", n))
 	m.book.Owners = append(m.book.Owners, BookOwner{ID: fmt.Sprintf("owner-%d", n), Name: owner, Bundles: []string{dir}})

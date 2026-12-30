@@ -93,7 +93,7 @@ func TestTheWholeGoalOfACertificateRoot(t *testing.T) {
 }
 
 // The plan of a root on the cards of a GPG key says that it is not built yet, and starts nothing.
-func TestARootOnTheCardsOfAnotherKeyIsNotBuilt(t *testing.T) {
+func TestTwoRootCardsWithoutAKeyDoNotTakeARoot(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	for i, name := range []string{"root-a", "root-b"} {
@@ -103,7 +103,7 @@ func TestARootOnTheCardsOfAnotherKeyIsNotBuilt(t *testing.T) {
 	}
 	s := r.start()
 	same := preview(t, s, strings.Replace(rootWish, `,"newCards":true`, "", 1))
-	if same.Plan.CanStart || !strings.Contains(same.Plan.Why, "not built in this window yet") || !strings.Contains(same.Plan.Why, "ritueel new --certificate-only") ||
+	if same.Plan.CanStart || !strings.Contains(same.Plan.Why, "no main key of yours on those two cards") ||
 		!slices.Equal(same.Pair, []string{"root-a", "root-b"}) {
 		t.Errorf("the preview %s", asJSON(t, same))
 	}

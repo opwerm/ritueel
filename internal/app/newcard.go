@@ -42,7 +42,7 @@ func (l *Leader) NewCard(ctx context.Context, c NewCard) error {
 		return err
 	}
 	refused := allowed{} // cards that are not new, or cannot be used
-	if err := l.settle(ctx); err != nil {
+	if err := l.settle(ctx, ""); err != nil {
 		return err
 	}
 	for {

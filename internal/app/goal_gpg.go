@@ -266,7 +266,7 @@ func (j *gpgJob) adopt(ctx context.Context, l *Leader) error {
 		}
 		l.s.setDir(dir)
 	}
-	if err := l.settle(ctx); err != nil {
+	if err := l.settle(ctx, ""); err != nil {
 		return err
 	}
 	if err := startBundle(l.s.dir, l.old.person, l.old.fingerprint, l.s.cfg.Now()); err != nil {
