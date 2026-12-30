@@ -39,14 +39,22 @@ export function Program({ now }: StepProps<'sign-program'>) {
           </span>
         </button>
       ))}
-      <Quiet>“Not tried yet”: ritueel was not tested with this program. The steps come from its own documentation.</Quiet>
+      {programs.some((p) => p.notTried) && <Quiet>“Not tried yet”: ritueel was not tested with this program. The steps come from its own documentation.</Quiet>}
     </>
   );
 }
 
-/** Said on each page with steps for a program that nobody tried with ritueel. */
-const TriedNote = ({ program: { title, notTried } }: { program: ProgramFacts }) =>
-  notTried && (
+/** Said on each page with steps: that nobody tried the program with ritueel, or with which version and on which day. */
+const TriedNote = ({ program: { title, notTried, tried } }: { program: ProgramFacts }) => {
+  if (!notTried)
+    return (
+      tried && (
+        <p className="mb-2 max-w-[60ch] text-small text-dim" data-say="">
+          <T>{tried}</T>
+        </p>
+      )
+    );
+  return (
     <p className="mb-2 max-w-[60ch] text-small text-dim" data-say="">
       <span className="mr-2 *:ml-0">
         <NotTried />
@@ -54,6 +62,7 @@ const TriedNote = ({ program: { title, notTried } }: { program: ProgramFacts }) 
       <T>{`ritueel was not tested with ${title}. These steps are from the documentation of ${title}.`}</T>
     </p>
   );
+};
 
 const Commands = ({ steps }: { steps: HowStep[] }) => (
   <ol className="mt-1.5 max-w-[620px]">

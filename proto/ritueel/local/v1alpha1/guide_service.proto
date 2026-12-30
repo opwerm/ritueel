@@ -100,6 +100,8 @@ message RequestWay {
   string note = 11;
   // Says that nobody tried this with the real program.
   string mark = 12;
+  // The version and the day of a run of the steps with the real program.
+  string tried = 13;
 }
 
 message CardNeed {
