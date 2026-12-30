@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
 
 // "Try it": the app of ritueel with made-up cards (src/app/try/). It stands beside the demo of vite.config.ts, with an entry,
 // an output folder and a policy of its own. No network: the policy of the page allows no connection at all.
@@ -17,7 +18,7 @@ export default defineConfig({
   root: here('./try'),
   base: process.env.BASE ?? '/try/',
   publicDir: here('./public'),
-  plugins: [react(), relaxed],
+  plugins: [react(), tailwindcss(), relaxed],
   define: {
     // Where the links to the guides and the help go. A person follows them; the page fetches nothing.
     __SITE_URL__: JSON.stringify(process.env.SITE_URL ?? 'https://ritueel.id/'),

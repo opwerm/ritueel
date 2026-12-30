@@ -34,8 +34,12 @@ function mark<X>(value: X, change: (s: string) => string): X {
 const still = (view: View): Engine => ({ view: () => view, subscribe: () => () => undefined, preview: () => new Promise(() => undefined), change: () => new Promise(() => undefined), act: async () => undefined });
 const outfit = tryOutfit(createTryEngine());
 
+/** MUI writes its styles into the markup when a page is drawn without a browser. They are not text of the page. */
+const noStyle = (html: string) => html.replace(/<style[^>]*>[^<]*<\/style>/g, '');
+
 /** The markup of one page: the page that the View itself opens, or the one that is given. */
-export const drawn = (view: View, page?: ReactElement): string =>
+export const drawn = (view: View, page?: ReactElement): string => noStyle(markup(view, page));
+const markup = (view: View, page?: ReactElement): string =>
   renderToStaticMarkup(
     page ? (
       <AppProvider engine={still(view)} outfit={outfit}>

@@ -25,13 +25,13 @@ export function T({ children, cap = SENTENCE_CAP }: { children: string | undefin
     <>
       {safeParts(children, cap, allowed).map((part, i) =>
         part.escaped ? (
-          <span key={i} className="esc">
+          <span key={i} className="mx-px rounded-[2px] border border-crit px-[3px] font-mono text-crit">
             {part.text}
           </span>
         ) : (
           part.text.split(NAMES).map((piece, j) =>
             j % 2 ? (
-              <span key={`${i}.${j}`} className="nw">
+              <span key={`${i}.${j}`} className="whitespace-nowrap">
                 {piece}
               </span>
             ) : (
@@ -59,7 +59,7 @@ export function said(children: ReactNode): ReactNode {
 /** The name of a card, a key or a file, in the face of data. */
 export function Mono({ children }: { children: string | undefined }) {
   return (
-    <span className="mono">
+    <span className="font-mono">
       <T cap={240}>{children}</T>
     </span>
   );

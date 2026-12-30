@@ -4,8 +4,8 @@ import { useEffect, useState } from 'react';
 import { Art } from '../../draw/Art';
 import { useEngine, useOutfit } from '../../engine/context';
 import type { ChangesPreview, ChangesWant } from '../../engine/changes';
-import type { Thing } from '../../engine/types';
-import { Actions, Button, GoTo, GuideLine, H1, Lead, Note } from '../../ui/bits';
+import { Actions, Button, GoTo, GuideLine, H1, Lead, Note, Quiet } from '../../ui/bits';
+import { BESIDE_HAVE, H2, HAVE, Have, NumberRow, PLAN, READY } from '../../ui/layout';
 import { T } from '../../ui/T';
 
 /** The plan of a change. `want` can be a new object each time: what is in it decides. */
@@ -57,32 +57,27 @@ export function GoalPlan({ want, back, day, preview: plan }: GoalProps & { previ
       {plan && (
         <>
           <Lead>{plan.lead}</Lead>
-          <div className="go2">
+          <div className={PLAN}>
             <div>
-              {plan.warn && <Note>{plan.warn}</Note>}
-              <ol className="plan narrow">
+              {plan.warn && <Note apart>{plan.warn}</Note>}
+              <ol className="my-5 max-w-[640px] lg:mt-0">
                 {plan.rows.map((row, i) => (
-                  <li key={i}>
-                    <span className="num" aria-hidden="true">
-                      {i + 1}
-                    </span>
-                    <h2>
-                      <T>{row.title}</T>
-                    </h2>
+                  <NumberRow key={i} num={i + 1}>
+                    <H2 className="">{row.title}</H2>
                     <p>
                       <T>{row.does}</T>
                     </p>
-                  </li>
+                  </NumberRow>
                 ))}
               </ol>
             </div>
             <div>
-              <p className="ready">
+              <p className={READY}>
                 <b>Have ready:</b> <T>{plan.ready}</T>
               </p>
               <Who who={plan.who} />
-              {plan.notBuilt && <Note>{plan.notBuilt}</Note>}
-              {!plan.canStart && (plan.why || !plan.notBuilt) && <Note>{plan.why ?? 'ritueel cannot do this yet.'}</Note>}
+              {plan.notBuilt && <Note apart>{plan.notBuilt}</Note>}
+              {!plan.canStart && (plan.why || !plan.notBuilt) && <Note apart>{plan.why ?? 'ritueel cannot do this yet.'}</Note>}
               {plan.canStart && plan.ask ? (
                 <Question ask={plan.ask} go="Start">
                   {others}
@@ -112,17 +107,17 @@ function Who({ who }: { who: ChangesPreview['who'] }) {
   if (!one) return null;
   if (who.length === 1 && !one.owner) {
     return (
-      <p className="ready who">
+      <p className={READY}>
         <b>Who must do something:</b> <T>{one.text}</T>
       </p>
     );
   }
   return (
-    <div className="ready who">
+    <div className={READY}>
       <b>Who must do something:</b>
-      <ul className="wholist">
+      <ul>
         {who.map(({ owner, text }, i) => (
-          <li key={i}>
+          <li key={i} className="mt-1">
             <b>
               <T>{owner}</T>:
             </b>{' '}
@@ -140,56 +135,45 @@ export function ResultPage({ want, next, back }: { want: ChangesWant; next: stri
   return <KeyResult next={next} back={back} preview={useChange(want)} />;
 }
 
-const Text = ({ thing, text }: { thing: Thing; text: string }) => (
-  <>
-    <h2>
-      <T>{thing.name}</T>
-    </h2>
-    <p>
-      <T>{text}</T>
-    </p>
-  </>
-);
-
 export function KeyResult({ next, back, preview }: { next: string; back: string; preview: ChangesPreview | undefined }) {
   const result = preview?.result;
   return (
     <section>
       <H1>This is what you will have.</H1>
       {result && (
-        <div className="result">
+        <div className={HAVE}>
           <div>
-            <ul className="have">
-              {result.have.map((one, i) => (
-                <li key={i}>
-                  <Art thing={one.thing} />
-                  <div>
-                    <Text {...one} />
-                  </div>
-                </li>
+            <ul className="mt-2">
+              {result.have.map(({ thing, text }, i) => (
+                <Have key={i} art={<Art thing={thing} />} name={thing.name}>
+                  {text}
+                </Have>
               ))}
             </ul>
             {result.cards && (
-              <p className="also">
-                <b>
-                  <T>{result.cards}</T>
-                </b>
+              <p className="mt-4 max-w-[62ch] font-bold">
+                <T>{result.cards}</T>
               </p>
             )}
             {result.also.map((line, i) => (
-              <p className="also" key={i}>
+              <p className="mt-4 max-w-[62ch]" key={i}>
                 <T>{line}</T>
               </p>
             ))}
-            {result.risk && <Note>{result.risk}</Note>}
-            {preview.notBuilt && <Note>{preview.notBuilt}</Note>}
+            {result.risk && <Note under>{result.risk}</Note>}
+            {preview.notBuilt && <Note under>{preview.notBuilt}</Note>}
           </div>
-          <div className="choices">
-            <p>What stays for now</p>
-            {result.stays.map((one, i) => (
-              <div className="oldkey" key={i}>
-                <Art thing={one.thing} />
-                <Text {...one} />
+          <div className={BESIDE_HAVE}>
+            <Quiet>What stays for now</Quiet>
+            {result.stays.map(({ thing, text }, i) => (
+              <div className="mb-4" key={i}>
+                <div className="mb-1.5 max-w-[210px]">
+                  <Art thing={thing} />
+                </div>
+                <H2 className="mb-[.2em] font-mono text-body">{thing.name}</H2>
+                <p className="text-small">
+                  <T>{text}</T>
+                </p>
               </div>
             ))}
           </div>

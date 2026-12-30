@@ -1,14 +1,16 @@
 // The small pages of this area: which key to add, practise, files and settings, and opening keys that were made before.
+import type { ReactNode } from 'react';
 import { useEngine, useView } from '../../engine/context';
 import type { ChangesView } from '../../engine/changes';
 import type { Place } from '../../engine/types';
 import { swapTo, to } from '../../lib/route';
 import { WAYS, WAY_WORDS } from '../../lib/words';
-import { Actions, Button, Dashed, GoTo, H1, Lead } from '../../ui/bits';
-import { Mono, T } from '../../ui/T';
+import { Actions, Button, Dashed, GoTo, H1, Lead, Quiet, TextLink } from '../../ui/bits';
+import { H2, Kicker, LINES, PlaceList, PlaceRow } from '../../ui/layout';
+import { Mono, said } from '../../ui/T';
 import { GoalPage } from './Goal';
 import { link } from './links';
-import { Facts, Pick } from './Sheet';
+import { Facts, Pick, Picks } from './Sheet';
 import { kickerOf } from './words';
 
 /** "add/<owner>/<way>": a new key below a main key. */
@@ -27,12 +29,10 @@ export function AddPage({ rest }: { rest: string[] }) {
     if (page === 'plan') return <GoalPage want={{ goal: 'add-card', key: main.id }} back={link.add(id, 'gpg')} />;
     return (
       <section>
-        <p className="kicker">
-          <T>{kickerOf('gpg', owners.length > 1 ? owner.name : undefined)}</T>
-        </p>
+        <Kicker>{kickerOf('gpg', owners.length > 1 ? owner.name : undefined)}</Kicker>
         <H1>Which key do you want to add?</H1>
         <Lead>Your main key signs for it. Your other keys stay as they are.</Lead>
-        <ul className="pick">
+        <Picks>
           <Pick to={link.add(id, 'gpg', 'plan')} thing={changes.nextDay} title="A day-to-day card" text="It signs, logs in and opens mail. You need a new card." />
           <Pick
             to={link.signingKey(id, 'gpg')}
@@ -40,7 +40,7 @@ export function AddPage({ rest }: { rest: string[] }) {
             title="A signing key in a cloud key service"
             text="It signs only, without a person, for the workflow that you allow. Login and mail stay on your card."
           />
-        </ul>
+        </Picks>
         {back}
       </section>
     );
@@ -62,18 +62,18 @@ export function PractisePage({ rest }: { rest: string[] }) {
   return (
     <>
       <GoalPage want={{ goal: 'practise', way }} back={to.keys} />
-      <p className="quiet practise">
-        Practise something else:{' '}
-        {WAYS.filter((w) => w !== way).map((w, i) => (
-          <span key={w}>
-            {i > 0 && ', '}
-            <a className="linkbtn" href={link.practise(w)}>
-              {WAY_WORDS[w].choice}
-            </a>
-          </span>
-        ))}
-        .
-      </p>
+      <div className="mt-6.5">
+        <Quiet>
+          Practise something else:{' '}
+          {WAYS.filter((w) => w !== way).map((w, i) => (
+            <span key={w}>
+              {i > 0 && ', '}
+              <TextLink to={link.practise(w)}>{WAY_WORDS[w].choice}</TextLink>
+            </span>
+          ))}
+          .
+        </Quiet>
+      </div>
     </>
   );
 }
@@ -81,6 +81,12 @@ export function PractisePage({ rest }: { rest: string[] }) {
 /* ---- files and settings ---- */
 
 const Path = ({ children }: { children: string }) => <Mono>{children}</Mono>;
+
+/** The heading of a part of the page. The first one stands nearer to the lead above it. */
+const Part = ({ first, children }: { first?: boolean; children: string }) => <H2 className={`${first ? 'mt-4.5' : 'mt-7.5'} mb-1.5 text-[1.25rem]`}>{children}</H2>;
+/** Sentences, one below the other, with a line between them. */
+const Lines = ({ children }: { children: ReactNode }) => <ul className="mb-[1.4em] max-w-[760px]">{children}</ul>;
+const Line = ({ children }: { children: ReactNode }) => <li className={`${LINES} py-[7px] wrap-anywhere`}>{said(children)}</li>;
 
 export function FilesPage() {
   const { changes } = useView();
@@ -92,53 +98,44 @@ export function FilesPage() {
     <section>
       <H1>Files and settings.</H1>
       <Lead>Where ritueel keeps its files, where the key servers are, and what was done. No key can be changed here.</Lead>
-      <h2 className="dh">Where the files are</h2>
-      <ul className="plainlist">
+      <Part first>Where the files are</Part>
+      <Lines>
         {folders.map(({ owner, path }, i) => (
-          <li key={i}>
-            {many ? <T>{`${owner}: folder `}</T> : 'Your keys: folder '}
+          <Line key={i}>
+            {many ? `${owner}: folder ` : 'Your keys: folder '}
             <Path>{path}</Path>
             {many ? '.' : ', locked with your passphrase.'}
-          </li>
+          </Line>
         ))}
-        {many && <li>Each folder is locked with your passphrase. Nothing of one owner is in the folder of another.</li>}
-        <li>
+        {many && <Line>Each folder is locked with your passphrase. Nothing of one owner is in the folder of another.</Line>}
+        <Line>
           The list of your owners, the names of your cards and these settings: <Path>{settings}</Path>. No key is in it.
-        </li>
-        {folders.length > 0 && (
-          <li>
-            <T>{`Backup in ${backups.join(' and ')}.`}</T>
-          </li>
-        )}
-      </ul>
-      <p className="quiet">
-        Do you have keys that ritueel made before, on another computer or in a backup?{' '}
-        <a className="linkbtn" href={link.open}>
-          Open keys that I made before
-        </a>
-      </p>
+        </Line>
+        {folders.length > 0 && <Line>{`Backup in ${backups.join(' and ')}.`}</Line>}
+      </Lines>
+      <Quiet>
+        Do you have keys that ritueel made before, on another computer or in a backup? <TextLink to={link.open}>Open keys that I made before</TextLink>
+      </Quiet>
       {published && (
         <>
-          <h2 className="dh">Key servers</h2>
-          <p className="quiet">
+          <Part>Key servers</Part>
+          <Quiet>
             {`ritueel publishes a GPG key to key servers. One list for this computer${many ? ', for every owner' : ''}. You see and change it on the Publish page of a key.`}
-          </p>
-          <p>
+          </Quiet>
+          <p className="mb-[1em]">
             <GoTo small to={link.publish(published.id)}>
               Open Publish
             </GoTo>
           </p>
         </>
       )}
-      <h2 className="dh">What was done</h2>
-      <ul className="plainlist">
+      <Part>What was done</Part>
+      <Lines>
         {done.map(({ day, text }, i) => (
-          <li key={i}>
-            <T>{`${day}. ${text}`}</T>
-          </li>
+          <Line key={i}>{`${day}. ${text}`}</Line>
         ))}
-        {!done.length && <li>Nothing yet.</li>}
-      </ul>
+        {!done.length && <Line>Nothing yet.</Line>}
+      </Lines>
       <Actions>
         <GoTo to={to.keys}>Back</GoTo>
       </Actions>
@@ -163,22 +160,23 @@ function OpenKeys({ changes: { found, settings } }: { changes: ChangesView }) {
       <Lead>
         For keys that ritueel made before: on another computer, or in a backup. Choose their folder. ritueel reads it and adds its owner to your list. It changes nothing in the folder.
       </Lead>
-      <ul className="places">
-        <li>
-          <b>Folder</b>
-          <span className="small">
-            <Mono>{found?.folder ?? 'none chosen'}</Mono>
-          </span>
-          <Button small onClick={() => void engine.act({ do: 'open-folder' })}>
-            {found ? 'Change' : 'Choose a folder'}
-          </Button>
-        </li>
-      </ul>
+      <PlaceList>
+        <PlaceRow
+          name="Folder"
+          button={
+            <Button small onClick={() => void engine.act({ do: 'open-folder' })}>
+              {found ? 'Change' : 'Choose a folder'}
+            </Button>
+          }
+        >
+          <Mono>{found?.folder ?? 'none chosen'}</Mono>
+        </PlaceRow>
+      </PlaceList>
       {found && (
         <>
-          <h2 className="dh" data-say="">
-            ritueel found one owner in this folder.
-          </h2>
+          <div data-say="">
+            <Part>ritueel found one owner in this folder.</Part>
+          </div>
           <Facts
             rows={[
               ['Owner', found.owner],
@@ -187,9 +185,9 @@ function OpenKeys({ changes: { found, settings } }: { changes: ChangesView }) {
               ['Valid until', found.until],
             ]}
           />
-          <p className="quiet">
+          <Quiet>
             The folder stays where it is. ritueel only adds it to its list in <Path>{settings}</Path>.
-          </p>
+          </Quiet>
         </>
       )}
       <Actions>

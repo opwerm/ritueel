@@ -5,12 +5,13 @@ import type { ChangesView, KeyFacts } from '../../engine/changes';
 import type { Place, View, Way } from '../../engine/types';
 import { to } from '../../lib/route';
 import { list, WAY_WORDS } from '../../lib/words';
-import { Actions, Dashed, GoTo, H1, Later } from '../../ui/bits';
+import { Actions, Dashed, GoTo, H1, Later, Quiet } from '../../ui/bits';
+import { H2 } from '../../ui/layout';
 import { Mono, T } from '../../ui/T';
 import { DayForm } from './DayForm';
 import { GoalPage, ResultPage } from './Goal';
 import { link } from './links';
-import { Pick, Sheet, type Doing } from './Sheet';
+import { Pick, Picks, Sheet, type Doing } from './Sheet';
 import { home, kickerOf, oldOf, oldWords } from './words';
 
 export function KeyPage({ rest }: { rest: string[] }) {
@@ -85,6 +86,13 @@ const cardOf = (changes: ChangesView, name: string) => changes.cards.find((c) =>
 
 const SAY: Record<KeyFacts['kind'], (facts: KeyFacts, changes: ChangesView) => Said> = { top, old, brought: old, day, sign, service };
 
+/** A fingerprint: long, so it is a little smaller. */
+const Print = ({ children }: { children: string }) => (
+  <span className="text-small">
+    <Mono>{children}</Mono>
+  </span>
+);
+
 const RENEWED: Record<Way, string> = { gpg: '. ritueel extends it when a renewal needs that', root: '. Each yearly renewal extends it', software: '. Each yearly renewal extends it' };
 const NEED: Record<Exclude<Place, 'cards'>, string> = { cloud: 'You need the sign-in to your cloud account.', file: 'You need your passphrase.' };
 
@@ -95,11 +103,6 @@ function top(key: KeyFacts): Said {
   const two = names.length > 1;
   const cards = place === 'cards';
   const word = WAY_WORDS[way].key;
-  const print = (text: string) => (
-    <span className="small">
-      <Mono>{text}</Mono>
-    </span>
-  );
   const facts: Said['facts'] = [
     [
       'What it is',
@@ -116,9 +119,9 @@ function top(key: KeyFacts): Said {
     [
       two && isRoot ? 'Fingerprints' : 'Fingerprint',
       key.fingerprints.map(({ name, text }) => (
-        <span className="print" key={name}>
+        <span className="block" key={name}>
           {two && isRoot && <T>{`${name} `}</T>}
-          {print(text)}
+          <Print>{text}</Print>
         </span>
       )),
     ],
@@ -156,9 +159,7 @@ function top(key: KeyFacts): Said {
       facts,
       doings,
       more: (
-        <p className="quiet">
-          <T>{`Your old ${ow} ${it === 'them' ? 'are' : 'is'} still valid. End ${it} before you make another new ${word}.`}</T>
-        </p>
+        <Quiet>{`Your old ${ow} ${it === 'them' ? 'are' : 'is'} still valid. End ${it} before you make another new ${word}.`}</Quiet>
       ),
     };
   }
@@ -185,8 +186,8 @@ function NewKey({ facts }: { facts: KeyFacts }) {
     file: ['In a locked file', 'You depend on no one; it can be copied. One key, in a file locked with your passphrase, with backups in two places. It is replaced within three years.'],
   };
   return (
-    <div className="sheet-more">
-      <h2>{`Make a new ${word}`}</h2>
+    <div className="mt-5.5 max-w-[1100px]">
+      <H2>{`Make a new ${word}`}</H2>
       <p>
         <T>
           {`ritueel makes a new key in the place that you choose; ${two ? 'the old keys stay where they are until you end them' : 'the old key stays where it is until you end it'}, on a day that you choose. ${
@@ -194,13 +195,13 @@ function NewKey({ facts }: { facts: KeyFacts }) {
           } signs for the new one.`}
         </T>
       </p>
-      <ul className="pick">
+      <Picks boxes>
         {facts.places.map((one) => {
           const same = one.place === here;
           const [title, text] = same ? SAME[one.place === 'cloud' ? (one.account ?? 'same') : one.place] : OTHER[one.place];
           return <Pick key={`${one.place} ${one.account ?? ''}`} to={link.place(facts.id, one)} thing={one.thing} kick={same ? 'The same kind of place' : 'Another place'} title={title} text={text} />;
         })}
-      </ul>
+      </Picks>
     </div>
   );
 }
@@ -217,14 +218,7 @@ function old(key: KeyFacts): Said {
       ['Valid until', `you end ${it}${end ? `: ${end.text}` : '. You have not chosen a day yet'}`],
       ['Next', !end ? 'Choose the day' : end.due ? `End ${it} now` : `End ${it} on ${end.text}`],
       ...(key.fingerprints[0]
-        ? [
-            [
-              'Fingerprint',
-              <span className="small" key="print">
-                <Mono>{key.fingerprints[0].text}</Mono>
-              </span>,
-            ] satisfies [string, ReactNode],
-          ]
+        ? [['Fingerprint', <Print key="print">{key.fingerprints[0].text}</Print>] satisfies [string, ReactNode]]
         : []),
     ],
     doings: [
@@ -232,10 +226,10 @@ function old(key: KeyFacts): Said {
       { to: link.key(id, 'end'), title: `End ${it}`, text: `After this only your new ${key.way === 'root' ? 'root' : 'main key'} counts. This cannot be taken back.` },
     ],
     more: brought && (
-      <p className="quiet">
+      <Quiet>
         Before you end this key, look where copies of it are: the notice must reach every place that has one. ritueel cannot look yet.
         <Later />
-      </p>
+      </Quiet>
     ),
   };
 }
@@ -306,10 +300,10 @@ function sign(key: KeyFacts): Said {
     ],
     doings: [{ to: link.key(key.id, 'stolen'), title: 'It was stolen', text: 'ritueel ends it and makes a new one in the same kind of place. Your main key stays.' }],
     more: (
-      <p className="quiet">
+      <Quiet>
         A new signing key instead of this one, when nothing was stolen: not here yet.
         <Later />
-      </p>
+      </Quiet>
     ),
   };
 }
@@ -325,6 +319,6 @@ function service(key: KeyFacts): Said {
       ['Next', 'Nothing. Its certificate is renewed every year, together with your root'],
     ],
     doings: [{ to: link.key(key.id, 'stolen'), title: 'It was stolen', text: 'Your root ends its certificate. Then the service makes a new key and sends a new request.' }],
-    more: <p className="quiet">ritueel does not hold this key. To sign for it again, the service sends you a new request.</p>,
+    more: <Quiet>ritueel does not hold this key. To sign for it again, the service sends you a new request.</Quiet>,
   };
 }

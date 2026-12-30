@@ -49,7 +49,7 @@ const shot = async (name, still = 450) => {
   if (wide > 0) expect(false, `${name}: ${wide} px wider than the window`);
   if (+width >= 1000) {
     // On a desktop the button that goes on is in sight without scrolling.
-    const below = await evalJs(`(() => { const e = document.querySelector('main .btn.pri'); return e ? Math.round(e.getBoundingClientRect().bottom - innerHeight) : 0; })()`);
+    const below = await evalJs(`(() => { const e = document.querySelector('main .MuiButton-contained.MuiButton-colorPrimary'); return e ? Math.round(e.getBoundingClientRect().bottom - innerHeight) : 0; })()`);
     if (below > 0) expect(false, `${name}: the main button is ${below} px below the window`);
   }
   if (!folder) return;
@@ -69,7 +69,7 @@ const PHRASE = 'made up words only here';
 async function first(nth) {
   await jump('start');
   await see('What do you want to make?');
-  await click(`a.choice:nth-of-type(${nth})`);
+  await click(`main a[href^="#/make/"]:nth-of-type(${nth})`);
   await see('This is what you will have.');
 }
 const pick = async (name, value) => {
@@ -119,7 +119,7 @@ try {
   await pick('place', 'cloud');
   await has('Keys in a cloud key service are not built yet.', 'the page says what is not built');
   await shot('k-cloud-01-result');
-  await click('.choices input[type=checkbox]');
+  await click('main input[type=checkbox]');
   await sleep(80);
   await has('A signing key in a cloud key service. It signs only: login and mail stay on your card.', 'the signing key is in the result');
   await shot('k-cloud-01b-result-signing');
@@ -287,7 +287,7 @@ try {
   await first(3);
   await pick('place', 'cloud');
   await shot('sw-cloud-cloud-03-result-two-accounts');
-  await click('.choices input[type=checkbox]');
+  await click('main input[type=checkbox]');
   await sleep(80);
   await has('ritueel recommends two accounts', 'one account for both keys has a note');
   await shot('sw-cloud-cloud-04-result');

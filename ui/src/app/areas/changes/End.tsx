@@ -4,7 +4,7 @@ import { KeyLane, TouchDesk } from '../../draw/Desk';
 import { useOutfit } from '../../engine/context';
 import type { Now } from '../../engine/types';
 import { H1 } from '../../ui/bits';
-import { T } from '../../ui/T';
+import { Kicker, Sure } from '../../ui/layout';
 import type { RunWords, TouchStep } from '../area';
 
 export function End({ step, now, words }: { step: TouchStep; now: Now; words: RunWords }) {
@@ -12,21 +12,11 @@ export function End({ step, now, words }: { step: TouchStep; now: Now; words: Ru
   return (
     <>
       <div>
-        <p className="kicker">ritueel asks</p>
+        <Kicker>ritueel asks</Kicker>
         <H1>{words.title(step)}</H1>
-        <div className="sure">
-          <h2>What happens when you say yes</h2>
-          <ol>
-            {step.sure?.map((line, i) => (
-              <li key={i}>
-                <T>{line}</T>
-              </li>
-            ))}
-          </ol>
-          <p className="after">This cannot be taken back.</p>
-        </div>
+        <Sure end lines={step.sure ?? []} />
       </div>
-      <div className="askside">
+      <div className="mt-4.5 [--desk-top:28px] lg:mt-2">
         {now.ask && <Question ask={now.ask} go={words.go(step)} />}
         <TouchDesk needs={step.cards} only={step.only} now={now}>
           {step.beside && <KeyLane thing={step.beside.thing} size="small" say="signs by itself" />}

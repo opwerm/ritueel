@@ -4,7 +4,8 @@ import { Mark } from '../draw/marks';
 import { useView } from '../engine/context';
 import type { Card, Thing } from '../engine/types';
 import { to } from '../lib/route';
-import { H1, Later, Lead } from '../ui/bits';
+import { Badge, H1, Later, Lead, Quiet } from '../ui/bits';
+import { H2, Shelf, Tile, TileLine } from '../ui/layout';
 import { Mono, T } from '../ui/T';
 import { Foot } from './Keys';
 
@@ -14,30 +15,28 @@ const GROUPS: { role: Thing['role']; title: string; kind: string }[] = [
   { role: 'sign', title: 'Signing cards', kind: 'Signing card' },
 ];
 
-const CardTile = ({ card, kind }: { card: Card; kind: string }) => (
-  <li>
-    <a className="tile" href={to.area('card', card.id)}>
-      <span className="arts">
-        <Art thing={card} />
-      </span>
-      <b>
+const CardPicture = ({ card, kind }: { card: Card; kind: string }) => (
+  <Tile
+    href={to.area('card', card.id)}
+    arts={<Art thing={card} />}
+    name={
+      <>
         <Mono>{card.name}</Mono>
-        {card.plugged && <span className="badge">Plugged in</span>}
-      </b>
-      <span className="tile-k">{kind}</span>
-      {card.holds.map((line, i) => (
-        <span className="tile-d" key={i}>
-          <T>{line}</T>
-        </span>
-      ))}
-      <span className={card.good ? 'tile-s ok' : 'tile-s'}>
-        {card.good && <Mark name="tick" />}
-        <span>
-          <T>{card.state}</T>
-        </span>
+        {card.plugged && <Badge>Plugged in</Badge>}
+      </>
+    }
+  >
+    <span className="block text-small font-semibold">{kind}</span>
+    {card.holds.map((line, i) => (
+      <TileLine key={i}>{line}</TileLine>
+    ))}
+    <span className={`mt-1 flex items-baseline gap-1.5 text-small ${card.good ? 'text-ok' : ''}`}>
+      {card.good && <Mark name="tick" />}
+      <span>
+        <T>{card.state}</T>
       </span>
-    </a>
-  </li>
+    </span>
+  </Tile>
 );
 
 export function Cards() {
@@ -53,19 +52,19 @@ export function Cards() {
         if (!group.length) return null;
         return (
           <section key={role}>
-            <h2 className="cardgroup">{title}</h2>
-            <ul className="shelf">
+            <H2 className="mt-7.5 max-w-[860px] border-t border-line pt-3.5 text-body">{title}</H2>
+            <Shelf className="mt-4.5 mb-8.5">
               {group.map((card) => (
-                <CardTile key={card.id} card={card} kind={kind} />
+                <CardPicture key={card.id} card={card} kind={kind} />
               ))}
-            </ul>
+            </Shelf>
           </section>
         );
       })}
-      <p className="quiet">
+      <Quiet>
         Plug in a card that is not here, and ritueel shows it. A card that ritueel did not set up is only read.
         <Later />
-      </p>
+      </Quiet>
       <Foot />
     </section>
   );

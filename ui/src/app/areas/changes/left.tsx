@@ -2,7 +2,8 @@
 import type { ReactNode } from 'react';
 import type { ChangesLeft } from '../../engine/changes';
 import { GoTo } from '../../ui/bits';
-import { Mono, said, T } from '../../ui/T';
+import { Mono, T } from '../../ui/T';
+import { TaskBox } from '../first/left';
 import { link } from './links';
 import { oldWords } from './words';
 
@@ -11,16 +12,19 @@ type LeftOf<K extends ChangesLeft['kind']> = { left: Extract<ChangesLeft, { kind
 const Line = ({ owner, to, button, children }: { owner?: string; to: string; button: string; children: ReactNode }) => (
   <>
     {owner && (
-      <p className="taskwho">
+      <p className="mt-3.5 mb-1 text-label font-semibold tracking-[.02em] text-dim">
         <T>{owner}</T>
       </p>
     )}
-    <div className="task">
-      <p>{said(children)}</p>
-      <GoTo tone="main" small to={to}>
-        {button}
-      </GoTo>
-    </div>
+    <TaskBox
+      button={
+        <GoTo tone="main" small to={to}>
+          {button}
+        </GoTo>
+      }
+    >
+      {children}
+    </TaskBox>
   </>
 );
 

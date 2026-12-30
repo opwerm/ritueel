@@ -3,6 +3,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { AREAS, runWords, stepPage } from './areas';
 import type { Run, StepKind } from './engine/types';
+import { theme, WIDTHS } from './theme';
 
 // The borders inside the app, read from its imports. src/safety.test.ts holds the rules for the whole of src/.
 
@@ -42,9 +43,9 @@ describe('the borders of the app', () => {
   it('takes one file from the old page, and that one stays', () => {
     expect(bad(({ to }) => within(to, 'screens', 'ui', 'api', 'fixtures', 'theme', 'lib') && to !== 'lib/safe')).toEqual([]);
   });
-  it('needs three packages only', () => {
+  it('needs three packages, and the parts of Material UI', () => {
     const packages = new Set(all.map(({ to }) => to).filter((to) => !/^(app|lib|guide|gen)(\/|$)/.test(to)));
-    expect([...packages].sort()).toEqual(['@bufbuild/protobuf', 'react', 'react-dom/client']);
+    expect([...packages].filter((to) => !to.startsWith('@mui/material/')).sort()).toEqual(['@bufbuild/protobuf', 'react', 'react-dom/client']);
   });
   it('no area imports another area, except the shared steps of the first one', () => {
     expect(
@@ -72,17 +73,19 @@ describe('secrets and storage', () => {
   it('nothing is written to the console', () => {
     expect(code.filter(({ text }) => /\bconsole\s*\./.test(text)).map((c) => c.file)).toEqual([]);
   });
-  it('nothing sets an inline style: the policy of the page forbids it', () => {
+  it('nothing sets an inline style: the look is in the theme and in Tailwind classes', () => {
     expect(code.filter(({ text }) => /\bstyle=/.test(text)).map((c) => c.file)).toEqual([]);
   });
 });
 
 describe('the page of "Try it"', () => {
   const html = readFileSync(new URL('../../try/index.html', import.meta.url), 'utf8');
-  it('allows no connection, no inline script, no inline style and no form that is sent', () => {
+  it('allows no connection, no inline script and no form that is sent. Only a style may stand in the page, for Material UI', () => {
     const policy = html.match(/content="(default-src[^"]*)"/)?.[1] ?? '';
-    for (const rule of ["default-src 'none'", "script-src 'self'", "style-src 'self'", "connect-src 'none'", "form-action 'none'", "base-uri 'none'"]) expect(policy.split('; ')).toContain(rule);
-    expect(policy).not.toContain('unsafe');
+    for (const rule of ["default-src 'none'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "connect-src 'none'", "form-action 'none'", "base-uri 'none'"]) {
+      expect(policy.split('; ')).toContain(rule);
+    }
+    expect(policy.match(/unsafe/g)).toHaveLength(1);
     expect(html).not.toMatch(/<script(?![^>]*\bsrc=)[^>]*>/);
     expect(html).not.toMatch(/(src|href)="(https?:)?\/\//);
   });
@@ -96,8 +99,21 @@ describe('the styles', () => {
     );
     expect(small).toEqual([]);
   });
-  it('load nothing', () => {
-    for (const [file, text] of css) expect(text, file).not.toMatch(/@import|url\((?!['"]?data:)/);
+  it('have no text size of the theme below 12 px', () => {
+    const sizes = Object.values(theme.textSize).map((size) => Number.parseFloat(size) * 16);
+    expect(sizes.length).toBeGreaterThan(3);
+    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(12);
+  });
+  it('load nothing but Tailwind, which the build puts into the file', () => {
+    for (const [file, text] of css) expect(text.replace("@import 'tailwindcss' source(none);", ''), file).not.toMatch(/@import|url\((?!['"]?data:)/);
+  });
+  it('are three files: Tailwind, the drawings, and the strip of "Try it"', () => {
+    expect(css.map(([file]) => file).sort()).toEqual(['draw/draw.css', 'look.css', 'try/bar.css']);
+  });
+  it('change at the same widths in the theme and in Tailwind', () => {
+    const [, look = ''] = css.find(([file]) => file === 'look.css') ?? [];
+    const steps = Object.fromEntries([...look.matchAll(/--breakpoint-(\w+): (\d+)px/g)].map(([, name, px]) => [name, Number(px)]));
+    expect(steps).toEqual(WIDTHS);
   });
 });
 

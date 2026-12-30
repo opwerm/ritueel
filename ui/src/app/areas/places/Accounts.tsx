@@ -3,20 +3,18 @@
 import { useEngine } from '../../engine/context';
 import type { CloudAccount as Account } from '../../engine/places';
 import { Actions, Button, H1, Lead, Note } from '../../ui/bits';
+import { Fact, Facts } from '../../ui/layout';
 import { Mono, T } from '../../ui/T';
 import type { StepProps } from '../area';
 
 const Named = ({ account }: { account: Account }) => (
-  <>
-    <dt>Account</dt>
-    <dd>
-      <T>{`${account.name}, `}</T>
-      <span className="nw">
-        <Mono>{account.number}</Mono>
-      </span>
-      {account.withMain && ', the account of your main key'}
-    </dd>
-  </>
+  <Fact name="Account">
+    {`${account.name}, `}
+    <span className="whitespace-nowrap">
+      <Mono>{account.number}</Mono>
+    </span>
+    {account.withMain && ', the account of your main key'}
+  </Fact>
 );
 
 export function CloudAccount({ now }: StepProps<'cloud-account'>) {
@@ -26,21 +24,16 @@ export function CloudAccount({ now }: StepProps<'cloud-account'>) {
   return (
     <>
       <H1>Is this the right cloud account?</H1>
-      <dl className="facts">
+      <Facts>
         <Named account={account} />
-        <dt>Key service</dt>
-        <dd>
-          <T>{account.service}</T>
-        </dd>
-        <dt>May make a key</dt>
-        <dd>
+        <Fact name="Key service">{account.service}</Fact>
+        <Fact name="May make a key">
           <Mono>{account.makes}</Mono>
-        </dd>
-        <dt>May sign</dt>
-        <dd>
+        </Fact>
+        <Fact name="May sign">
           <Mono>{account.signs}</Mono>
-        </dd>
-      </dl>
+        </Fact>
+      </Facts>
       {account.proposed ? (
         <Lead>You are signed in to it on this computer. Nothing else should run in it.</Lead>
       ) : (
@@ -64,21 +57,18 @@ export function SignAccount({ step, now }: StepProps<'sign-account'>) {
   return (
     <>
       <H1>{`Is this the right account for ${step.key}?`}</H1>
-      <dl className="facts">
+      <Facts>
         <Named account={account} />
-        <dt>May make the key</dt>
-        <dd>
+        <Fact name="May make the key">
           <Mono>{account.makes}</Mono>
-        </dd>
-        <dt>May sign</dt>
-        <dd>{role}</dd>
-        <dt>You check</dt>
-        <dd>
+        </Fact>
+        <Fact name="May sign">{role}</Fact>
+        <Fact name="You check">
           ritueel does not read the rules of a role. Check in the cloud account that only <T>{account.only}</T> can take {role}, and no person
           {account.withMain === true && <>; and that {role} cannot use your main key, which is in this account too</>}
           {account.withMain === false && '; and that no role of this account can use your main key, which is in another account'}
-        </dd>
-      </dl>
+        </Fact>
+      </Facts>
       <Lead>{`${step.key} will sign without a person. Your main key always needs you.`}</Lead>
       <Actions>
         <Button tone="main" onClick={() => void engine.act({ do: 'account-yes' })}>

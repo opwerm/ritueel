@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Art } from '../../draw/Art';
 import { useEngine, useView } from '../../engine/context';
 import { Actions, Button, Check, H1, Lead, Quiet } from '../../ui/bits';
+import { LINES } from '../../ui/layout';
 import { Mono } from '../../ui/T';
 import type { StepProps } from '../area';
 
@@ -24,28 +25,32 @@ export function Away({ step, now }: StepProps<'root-away'>) {
       <H1>{onCards ? 'Put the root cards away.' : 'Put the USB sticks away.'}</H1>
       <Lead>{WHY}</Lead>
       {onCards ? (
-        <ul className="awaylist">
+        <ul className="mt-2 mb-3.5 max-w-[700px]">
           {step.cards.map((name, i) => {
             const card = cards.find((c) => c.name === name);
             return (
-              <li key={i}>
-                {card && <Art thing={card} />}
+              <li key={i} className={`${LINES} grid items-start gap-2 py-4 sm:grid-cols-[170px_1fr] sm:gap-5.5`}>
+                {card && (
+                  <div className="max-sm:max-w-[170px]">
+                    <Art thing={card} />
+                  </div>
+                )}
                 <div>
-                  <p className="small">
+                  <p className="mb-[1em] text-small">
                     <b>
                       <Mono>{name}</Mono>
                     </b>
                   </p>
-                  <Check checked={ticked.has(i)} onChange={tick(i)}>{`${name} is in its place now`}</Check>
+                  <Check big checked={ticked.has(i)} onChange={tick(i)}>{`${name} is in its place now`}</Check>
                 </div>
               </li>
             );
           })}
         </ul>
       ) : (
-        <div className="sticks">
+        <div className="mt-4.5 mb-3.5 grid gap-4.5 font-semibold">
           {(now.places ?? []).map((place, i) => (
-            <Check key={i} checked={ticked.has(i)} onChange={tick(i)}>{`${place} is in its place now`}</Check>
+            <Check big key={i} checked={ticked.has(i)} onChange={tick(i)}>{`${place} is in its place now`}</Check>
           ))}
         </div>
       )}

@@ -10,7 +10,6 @@ import { Choices } from './Choices';
 import { MakeKey } from './MakeKey';
 import { Name } from './Name';
 import { RUNS } from './runs';
-import './root.css';
 
 const Sign = () => createElement(NotYet, { title: 'Sign an intermediate.' });
 

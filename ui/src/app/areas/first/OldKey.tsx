@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useEngine, useOutfit } from '../../engine/context';
 import { Actions, Button, ErrorLine, H1, Lead, Radios } from '../../ui/bits';
+import { Fact, Facts } from '../../ui/layout';
 import { Mono, T } from '../../ui/T';
 import type { StepProps } from '../area';
 
@@ -31,24 +32,14 @@ export function OldKey({ goal, now }: StepProps<'old-key'>) {
     return (
       <>
         <H1>Is this your old key?</H1>
-        <dl className="facts">
-          <dt>Name</dt>
-          <dd>
-            <T>{key.name}</T>
-          </dd>
-          <dt>Address</dt>
-          <dd>
-            <T>{key.address}</T>
-          </dd>
-          <dt>Fingerprint</dt>
-          <dd>
+        <Facts>
+          <Fact name="Name">{key.name}</Fact>
+          <Fact name="Address">{key.address}</Fact>
+          <Fact name="Fingerprint">
             <Mono>{middle(key.fingerprint)}</Mono>
-          </dd>
-          <dt>Made on</dt>
-          <dd>
-            <T>{key.made}</T>
-          </dd>
-        </dl>
+          </Fact>
+          <Fact name="Made on">{key.made}</Fact>
+        </Facts>
         <Lead>Your new keys get the same name and address.</Lead>
         <Actions>
           <Button tone="main" onClick={() => void engine.act({ do: 'next' })}>
@@ -91,11 +82,11 @@ export function OldKey({ goal, now }: StepProps<'old-key'>) {
       >
         {old.from === 'file' && (
           <>
-            <div className="inrow under">
-              <button ref={pick} type="button" className="btn sm" aria-describedby={noFile ? 'e-file' : undefined} onClick={() => void engine.act({ do: 'old-key-file' })}>
+            <div className="mt-0.5 ml-7.5 flex gap-2">
+              <Button small ref={pick} aria-describedby={noFile ? 'e-file' : undefined} onClick={() => void engine.act({ do: 'old-key-file' })}>
                 {old.file ? 'Change' : 'Choose a file'}
-              </button>
-              <span className="filename mono">
+              </Button>
+              <span className="self-center font-mono text-small wrap-anywhere">
                 <T>{old.file ?? 'no file chosen'}</T>
               </span>
             </div>

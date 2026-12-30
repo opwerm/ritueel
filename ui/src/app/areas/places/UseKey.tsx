@@ -1,8 +1,9 @@
 // After a signing key is made: what the person's own workflow needs. ritueel does not write the workflow and does not run it.
 // The page is text only: nothing is copied outside the page of the finished public key.
 import { useEngine } from '../../engine/context';
-import { Actions, Button, H1, Lead } from '../../ui/bits';
-import { Mono, T } from '../../ui/T';
+import { Actions, Button, H1, Hint, Lead } from '../../ui/bits';
+import { PlaceList, PlaceRow } from '../../ui/layout';
+import { Mono } from '../../ui/T';
 import type { StepProps } from '../area';
 
 export function UseKey({ step, goal, now }: StepProps<'use-key'>) {
@@ -18,25 +19,16 @@ export function UseKey({ step, goal, now }: StepProps<'use-key'>) {
       <Lead>
         {`ritueel made the key, and your main key signed for it. The ${own ? 'workflow' : 'release workflow'} itself is yours: ritueel does not write it and does not run it. This is what it needs.`}
       </Lead>
-      <ul className="places use">
-        <li>
-          <b>{kind === 'cloud' ? 'Address of the key' : kind === 'card' ? 'The key' : 'The locked file'}</b>
-          <span className="small">{kind === 'card' ? <T>{`the card ${name}, plugged in where ${own ? 'you sign' : 'the release is made'}`}</T> : <Mono>{use.at}</Mono>}</span>
-        </li>
-        <li>
-          <b>Signing program</b>
-          <span className="small">comes with the build of this step</span>
-        </li>
-        <li>
-          <b>Public key file</b>
-          <span className="small">
-            <Mono>{use.publicKey}</Mono>, on the page of your public key
-          </span>
-        </li>
-      </ul>
-      <p className="hint">
-        <T>{`${signs}${kind === 'cloud' ? ' It signs without a person, only for the workflow that you allowed.' : ''}`}</T>
-      </p>
+      <PlaceList wide>
+        <PlaceRow name={kind === 'cloud' ? 'Address of the key' : kind === 'card' ? 'The key' : 'The locked file'}>
+          {kind === 'card' ? `the card ${name}, plugged in where ${own ? 'you sign' : 'the release is made'}` : <Mono>{use.at}</Mono>}
+        </PlaceRow>
+        <PlaceRow name="Signing program">comes with the build of this step</PlaceRow>
+        <PlaceRow name="Public key file">
+          <Mono>{use.publicKey}</Mono>, on the page of your public key
+        </PlaceRow>
+      </PlaceList>
+      <Hint>{`${signs}${kind === 'cloud' ? ' It signs without a person, only for the workflow that you allowed.' : ''}`}</Hint>
       <Actions>
         <Button tone="main" onClick={() => void engine.act({ do: 'use-read' })}>
           Continue

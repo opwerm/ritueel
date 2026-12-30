@@ -2,7 +2,7 @@
 import { useView } from '../../engine/context';
 import type { View, Want } from '../../engine/types';
 import { list } from '../../lib/words';
-import { Radios } from '../../ui/bits';
+import { Hint, Radios } from '../../ui/bits';
 import { PlaceChoice } from '../first/Choices';
 
 /** The two root cards of another key of the person. They can take the root keys too. */
@@ -26,10 +26,10 @@ export function Choices({ want, change }: { want: Want; change: (want: Want) => 
             ]}
             onPick={(cards) => change({ ...want, newCards: cards === 'new' })}
           />
-          <p className="hint">
+          <Hint>
             For your own things the same two cards are enough. Take new cards when other people also use the cards of this owner. One PIN for all root keys on this card: three wrong tries lock it for
             every owner.
-          </p>
+          </Hint>
         </>
       )}
     </>

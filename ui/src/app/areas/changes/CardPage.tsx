@@ -6,8 +6,7 @@ import type { CardFacts } from '../../engine/changes';
 import type { Card, Thing } from '../../engine/types';
 import { to } from '../../lib/route';
 import { list } from '../../lib/words';
-import { Actions, Check, GoTo, H1, Later } from '../../ui/bits';
-import { T } from '../../ui/T';
+import { Actions, Check, GoTo, H1, Later, Quiet, TextLink } from '../../ui/bits';
 import { GoalPage } from './Goal';
 import { link } from './links';
 import { Sheet, type Doing } from './Sheet';
@@ -64,12 +63,10 @@ export function CardSheet({ card, facts }: { card: Card; facts: CardFacts | unde
   if (facts?.lacks) doings.push({ to: link.card(id, 'up'), title: 'Bring it up to date', text: `The card gets ${facts.lacks}. Its other keys stay as they are.` });
 
   const holds: ReactNode = keys.length ? (
-    <ul className="holdlist">
+    <ul>
       {keys.map((key, i) => (
-        <li key={i}>
-          <a className="linkbtn" href={link.key(key.id)}>
-            <T>{key.text}</T>
-          </a>
+        <li key={i} className="mb-1">
+          <TextLink to={link.key(key.id)}>{key.text}</TextLink>
         </li>
       ))}
     </ul>
@@ -104,10 +101,10 @@ export function CardSheet({ card, facts }: { card: Card; facts: CardFacts | unde
             >
               Its login key is on my servers and on GitHub
             </Check>
-            <p className="quiet">
+            <Quiet>
               The websites that this card logs in to: not shown yet.
               <Later />
-            </p>
+            </Quiet>
           </>
         )
       }

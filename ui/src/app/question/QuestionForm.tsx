@@ -7,10 +7,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Ask, Problem } from '../engine/types';
 import { pinField } from '../engine/pin';
-import { Actions, Button, ErrorLine, Field, Input, type FieldProps } from '../ui/bits';
-import { T } from '../ui/T';
+import { Actions, Button, Check, ErrorLine, Field, FieldLabel, Input, type FieldProps } from '../ui/bits';
 import { partOf } from './parts';
-import { newPinHint, NOT_WEBSITES, pinHint, pinLabel, problemText } from './words';
+import { Pins } from './Pins';
+import { newPinHint, NOT_WEBSITES, pinLabel, problemText } from './words';
+import { IN_ONE_LINE, YesName } from './YesName';
 
 /** Gives an answer to ritueel. An empty list means that it is taken. */
 export type AnswerTo = (ask: Ask, fields: Record<string, string>) => Problem[] | Promise<Problem[]>;
@@ -53,10 +54,9 @@ export function QuestionForm({ ask, go, children, answer }: Props) {
   };
   const secret = (id: string, label: ReactNode, more: Partial<FieldProps> = {}) => <Field id={id} label={label} type={show ? 'text' : 'password'} error={errorOf(id)} {...more} />;
   const showBox = (
-    <label className="check light">
-      <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} />
-      <span>Show what I type</span>
-    </label>
+    <Check checked={show} onChange={setShow}>
+      Show what I type
+    </Check>
   );
   const answerButton = (tone: 'main' | 'danger' = 'main') => (
     <Button type="submit" tone={tone}>
@@ -77,12 +77,14 @@ export function QuestionForm({ ask, go, children, answer }: Props) {
       // With other buttons beside it, all stand in one line, so that the main button is seen without scrolling.
       body = children ? (
         <>
-          <div className="field sit">
-            <label htmlFor="passphrase">
-              Your passphrase <span className="lab-h">the one that you chose for ritueel</span>
-            </label>
-            <div className="sitrow">
-              <Input id="passphrase" type={show ? 'text' : 'password'} error={errorOf('passphrase')} />
+          <div className="mb-2.5">
+            <FieldLabel htmlFor="passphrase">
+              Your passphrase <span className="ml-1.5 text-small font-normal text-dim">the one that you chose for ritueel</span>
+            </FieldLabel>
+            <div className={IN_ONE_LINE}>
+              <div className="max-w-[440px] flex-[1_1_var(--sit,240px)]">
+                <Input id="passphrase" type={show ? 'text' : 'password'} error={errorOf('passphrase')} />
+              </div>
               {button}
               {children}
             </div>
@@ -130,14 +132,9 @@ export function QuestionForm({ ask, go, children, answer }: Props) {
       body = (
         <>
           {ask.pins.length > 0 && (
-            <>
-              <div className="pins">
-                {ask.pins.map((pin) => (
-                  <Field key={pin.card} id={pinField(pin.card)} label={pinLabel(pin)} type={show ? 'text' : 'password'} mono hint={pinHint(pin)} error={errorOf(pinField(pin.card))} />
-                ))}
-              </div>
-              <p className="hint not-web">{ask.pins.length > 1 ? 'These are not the PINs you use for websites.' : NOT_WEBSITES}</p>
-            </>
+            <Pins pins={ask.pins} secret={secret}>
+              {ask.pins.length > 1 ? 'These are not the PINs you use for websites.' : NOT_WEBSITES}
+            </Pins>
           )}
           {ask.oldKey && secret('old-passphrase', 'Passphrase of the old key')}
           {(ask.pins.length > 0 || ask.oldKey) && showBox}
@@ -145,27 +142,14 @@ export function QuestionForm({ ask, go, children, answer }: Props) {
         </>
       );
       break;
-    case 'yes': {
-      const error = errorOf('yes-name');
+    case 'yes':
       body = (
-        <div className="field yesf">
-          <label htmlFor="yes-name">
-            Type{' '}
-            <b>
-              <T>{ask.name}</T>
-            </b>{' '}
-            to say yes.
-          </label>
-          <div className="yesrow">
-            <Input id="yes-name" error={error} autoCapitalize="off" />
-            {button}
-            {children}
-          </div>
-          {error && <ErrorLine id="e-yes-name">{error}</ErrorLine>}
-        </div>
+        <YesName id="yes-name" name={ask.name} error={errorOf('yes-name')}>
+          {button}
+          {children}
+        </YesName>
       );
       break;
-    }
     default:
       body = part?.form(ask, { secret, errorOf, showBox, button: answerButton, others: children });
   }

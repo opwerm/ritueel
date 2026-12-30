@@ -4,7 +4,6 @@
 // page of the area "root".
 import { area } from '../area';
 import { CardPage } from './CardPage';
-import './changes.css';
 import { KeyPage } from './KeyPage';
 import { BehindLine, DayLine, DueLine, NoDayCardLine } from './left';
 import { AddPage, FilesPage, OpenPage, PractisePage } from './pages';

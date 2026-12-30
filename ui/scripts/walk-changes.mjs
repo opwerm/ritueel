@@ -35,7 +35,7 @@ async function click(selector) {
 /** A button or a link by its words. A row or a tile is found by its title. */
 async function press(words) {
   const found = await evalJs(
-    `(() => { const same = (e) => e.textContent.trim() === ${JSON.stringify(words)}; const e = [...document.querySelectorAll('main button, main a, header button, header a, .bar button')].find((x) => same(x) || [...x.querySelectorAll('.row-t, b')].some(same)); if (!e) return false; e.click(); return true; })()`,
+    `(() => { const same = (e) => e.textContent.trim() === ${JSON.stringify(words)}; const e = [...document.querySelectorAll('main button, main a, header button, header a, .bar button')].find((x) => same(x) || [...x.querySelectorAll('b, .text-big')].some(same)); if (!e) return false; e.click(); return true; })()`,
   );
   if (!found) throw new Error(`no "${words}" on "${await heading()}"`);
   await sleep(60);
@@ -130,7 +130,7 @@ async function sheets() {
   await press('Cards');
   await press('day-a');
   await see('The day-to-day card day-a.');
-  await click('.sheetpage input[type=checkbox]');
+  await click('main input[type=checkbox]');
   await has('You ticked this on', 'the tick of the login key has its day');
   await shot('03-card-day');
 }
@@ -149,7 +149,7 @@ async function lostDay() {
   await shot('11-lost-day-plug');
   await plug('root-a');
   await see('End the keys of day-a?');
-  if (+width > 980) expect(await inSight('.btn.danger'), 'the button that ends the keys is seen without scrolling');
+  if (+width > 980) expect(await inSight('.MuiButton-contained.MuiButton-colorError'), 'the button that ends the keys is seen without scrolling');
   await shot('12-lost-day-end', true);
   await type('#pin-root-a', '123');
   await type('#end-name', 'yes');

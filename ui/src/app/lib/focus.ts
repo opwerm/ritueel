@@ -21,7 +21,7 @@ export function useFocusRules(main: RefObject<HTMLElement | null>, live: RefObje
       window.scrollTo(0, 0);
       heading?.focus({ preventScroll: true });
     } else if (was.phase !== phase) {
-      const field = at.querySelector<HTMLElement>('.step input:not([type=checkbox]):not([type=radio])');
+      const field = at.querySelector<HTMLElement>('[data-step] input:not([type=checkbox]):not([type=radio])');
       if (field) field.focus({ preventScroll: true });
       else if (!at.contains(document.activeElement)) heading?.focus({ preventScroll: true });
     }

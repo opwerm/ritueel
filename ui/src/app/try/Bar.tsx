@@ -24,6 +24,17 @@ export const makeGrip = (controls: Controls) =>
     );
   };
 
+const STRIP =
+  'bar sticky bottom-0 z-5 flex min-h-10 items-center gap-3 border-t-2 border-dashed border-(color:--strip-gold) px-[clamp(10px,3vw,24px)] py-[5px] font-mono text-label leading-[1.3] font-medium text-(color:--strip-ink) print:hidden';
+const EDGE = 'rounded-[3px] border border-(color:--strip-ink)';
+const CONTROL = `${EDGE} min-h-[38px] w-full cursor-pointer px-2.5 text-left`;
+
+const Do = ({ onClick, children }: { onClick: () => void; children: string }) => (
+  <button type="button" className={CONTROL} onClick={onClick}>
+    {children}
+  </button>
+);
+
 export const makeBar = (controls: Controls) =>
   function Bar() {
     const box = useRef<HTMLDetailsElement>(null);
@@ -36,33 +47,24 @@ export const makeBar = (controls: Controls) =>
       window.location.hash = to.keys;
     };
     return (
-      <aside className="bar" aria-label="Controls of Try it, not part of the app">
-        <span className="bar-tag">Try it</span>
-        <span className="bar-hint">
-          <span className="long">Made-up cards: click a drawn card to plug it in or out. Click its round contact to touch it. Type no real PIN or passphrase.</span>
-          <span className="short">Made-up cards. Click a card: plug. Its contact: touch. Type no real PIN.</span>
+      <aside className={STRIP} aria-label="Controls of Try it, not part of the app">
+        <span className="bg-(--strip-gold) px-[7px] py-0.5 font-bold text-(color:--strip-dark)">Try it</span>
+        <span className="min-w-0 flex-1">
+          <span className="max-sm:hidden">Made-up cards: click a drawn card to plug it in or out. Click its round contact to touch it. Type no real PIN or passphrase.</span>
+          <span className="sm:hidden">Made-up cards. Click a card: plug. Its contact: touch. Type no real PIN.</span>
         </span>
-        <details ref={box}>
-          <summary>Controls</summary>
-          <div className="bar-panel">
-            <button type="button" onClick={then(controls.allTouches)}>
-              Do the touches of this step
-            </button>
-            <button type="button" onClick={then(controls.timeRunsOut)}>
-              Let the touch time run out
-            </button>
-            <button type="button" onClick={then(controls.oneMoreCard)}>
-              Plug in one more new card
-            </button>
-            <button type="button" onClick={then(controls.otherCard)}>
-              Plug in a card that is not needed
-            </button>
-            <button type="button" onClick={then(swapLight)}>
-              Light or dark
-            </button>
-            <label>
+        <details ref={box} className="relative">
+          <summary className={`${EDGE} cursor-pointer list-none px-2.5 py-[7px] whitespace-nowrap [&::-webkit-details-marker]:hidden`}>Controls</summary>
+          <div className="absolute right-0 bottom-[calc(100%+9px)] grid w-[min(300px,86vw)] gap-1.5 border-2 border-dashed border-(color:--strip-gold) bg-(--strip) p-2.5">
+            <Do onClick={then(controls.allTouches)}>Do the touches of this step</Do>
+            <Do onClick={then(controls.timeRunsOut)}>Let the touch time run out</Do>
+            <Do onClick={then(controls.oneMoreCard)}>Plug in one more new card</Do>
+            <Do onClick={then(controls.otherCard)}>Plug in a card that is not needed</Do>
+            <Do onClick={then(swapLight)}>Light or dark</Do>
+            <label className="grid gap-1">
               Jump to
               <select
+                className={CONTROL}
                 value=""
                 onChange={(e) => {
                   const { value } = e.target;
@@ -79,9 +81,7 @@ export const makeBar = (controls: Controls) =>
                 ))}
               </select>
             </label>
-            <button type="button" onClick={then(() => jump('start'))}>
-              Start over
-            </button>
+            <Do onClick={then(() => jump('start'))}>Start over</Do>
           </div>
         </details>
       </aside>

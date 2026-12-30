@@ -1,6 +1,7 @@
 // The app: the head with its two tabs, one page, and the line that a screen reader hears. It talks to the engine of
 // engine/types.ts and to nothing else.
 import { useEffect, useRef, useState } from 'react';
+import Link from '@mui/material/Link';
 import { areaPage, choicesOf } from './areas';
 import { Eel } from './draw/marks';
 import { AppProvider, useEngine, useOutfit, useView, type Outfit } from './engine/context';
@@ -55,9 +56,9 @@ function Shell() {
   const onCards = route.page === 'cards' || (route.page === 'area' && route.name === 'card');
 
   return (
-    <>
+    <div className="flex min-h-screen flex-col">
       <a
-        className="skip"
+        className="absolute -top-15 left-2 z-9 bg-ink px-3.5 py-2.5 text-bg underline focus:top-2"
         href="#main"
         onClick={(e) => {
           // The hash is the address of the page, so the link only sets the focus.
@@ -67,42 +68,51 @@ function Shell() {
       >
         Go to the content
       </a>
-      <header className="top">
-        <span className="brand">
+      <header className="flex min-h-15 items-center gap-3.5 border-b border-line px-[clamp(16px,4vw,40px)] py-2">
+        <span className="flex items-center gap-2.5 text-big font-semibold">
           <Eel />
           <span>ritueel</span>
         </span>
         {onStep && (
-          <span className="top-goal">
+          <span className="border-l border-line pl-3.5 text-small text-dim max-sm:hidden">
             <T>{goal.title}</T>
           </span>
         )}
         {tabs && (
-          <nav className="nav" aria-label="Your keys and your cards">
-            <a href={to.keys} aria-current={onCards ? undefined : 'page'}>
+          <nav className="ml-auto flex gap-0.5" aria-label="Your keys and your cards">
+            <Tab href={to.keys} here={!onCards}>
               Keys
-            </a>
-            <a href={to.cards} aria-current={onCards ? 'page' : undefined}>
+            </Tab>
+            <Tab href={to.cards} here={onCards}>
               Cards
-            </a>
+            </Tab>
           </nav>
         )}
         {onStep && (
-          <div className="stop">
+          <div className="ml-auto">
             <Button small onClick={() => void engine.act({ do: 'stop' })}>
               Stop for now
             </Button>
           </div>
         )}
       </header>
-      <main id="main" ref={main}>
+      <main id="main" ref={main} className="mx-auto w-full max-w-[1180px] flex-1 px-[clamp(16px,4vw,40px)] pt-[clamp(22px,4vw,44px)] pb-16">
         {onStep ? <StepFrame goal={goal} /> : goal ? <Keys /> : <Page route={route} />}
       </main>
-      <div ref={live} className="vh" aria-live="polite" />
+      <div ref={live} className="sr-only" aria-live="polite" />
       {Bar && <Bar />}
-    </>
+    </div>
   );
 }
+
+const TAB = 'inline-flex min-h-11 items-center border-b-3 px-3.5 font-semibold';
+
+/** The two entries on top are links to pages, so they are links for a screen reader too, and not tabs. */
+const Tab = ({ href, here, children }: { href: string; here: boolean; children: string }) => (
+  <Link href={href} underline="none" aria-current={here ? 'page' : undefined} className={`${TAB} ${here ? 'border-ink text-ink' : 'border-transparent text-dim'}`}>
+    {children}
+  </Link>
+);
 
 function Page({ route }: { route: Route }) {
   const [wants, setWants] = useState<Partial<Record<Way, Want>>>({});

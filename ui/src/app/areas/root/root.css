@@ -1,5 +1,0 @@
-/* The ticks of "Put the root cards away" and "Put the USB sticks away" are the answers of the page, so they are large. */
-.awaylist .check.light { margin: 0; }
-.awaylist .check.light input, .sticks .check.light input { width: 24px; height: 24px; margin-top: 2px; }
-.sticks .check.light { margin: 18px 0 0; font-weight: 600; }
-.awaylist + .quiet, .sticks + .quiet { margin-top: 14px; }
