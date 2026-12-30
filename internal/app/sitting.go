@@ -37,6 +37,9 @@ type Config struct {
 	Env ceremony.Env
 	// RealRootCards lets the app use root cards that are no test cards. Until it is true, the app makes test keys only.
 	RealRootCards bool
+	// Link opens a page outside the app in the normal browser. The page asks for it by name, and whoever opens it holds the
+	// addresses. nil opens none.
+	Link func(Link) error
 	// Fault hears a fault of the program, which has no place in the state for the page. It may hold a path, and holds no secret. nil
 	// is nobody.
 	Fault func(error)
@@ -286,9 +289,13 @@ func (s *Sitting) Act(_ context.Context, m window.Message) error {
 	return window.ErrNotNow
 }
 
-// link opens a page outside the app in the normal browser. It opens none yet: the addresses come from a package of their own, and this package makes
-// no address itself.
-func (s *Sitting) link(Link) error { return window.ErrNotNow }
+// link opens a page outside the app in the normal browser. This package makes no address itself. A link that did not open is "not now".
+func (s *Sitting) link(to Link) error {
+	if s.cfg.Link == nil || s.cfg.Link(to) != nil {
+		return window.ErrNotNow
+	}
+	return nil
+}
 
 const leftCardPlace = "card-place"
 

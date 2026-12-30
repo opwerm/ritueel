@@ -180,7 +180,7 @@ The **plan digest** is the SHA-256 of the bytes of the plan file, shown as 64 lo
 - **A script** passes `--confirm DIGEST` with all 64 digits, which it can only have by reading the plan ritueel wrote (`--plan-only --output json` prints it, see [Commands](/reference/cli/#machine-readable-output)).
 - **A wrong or missing confirmation is refused before the attempt is written** (exit code 5). Nothing is signed and no attempt is written.
 
-**The yes in the window.** The engine can also ask in a window of ritueel ([record 0018](../decisions/0018-ritueel-is-used-wholly-in-its-app-or-on-the-command-line.md), rule 7). No command opens that window yet.
+**The yes in the window.** The engine can also ask in a window of ritueel ([record 0018](../decisions/0018-ritueel-is-used-wholly-in-its-app-or-on-the-command-line.md), rule 7). The command `ritueel app` opens that window.
 
 - **A plan that signs** needs a typed name: the name of the root, the person or the project. When the page cannot show that name, the person types the e-mail address of the key ([record 0029](../decisions/0029-the-e-mail-address-as-the-yes.md)). It is the address in `ritueel.yaml`.
 - **A step that signs nothing** needs one press of a button. These are the set-up of a card, the load of a card, the adoption of a root card, the answer to a request for card secrets, and `close`.

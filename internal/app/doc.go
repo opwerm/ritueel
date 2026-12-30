@@ -1,5 +1,5 @@
 // Package app is the program behind the app page: it leads one sitting, in which a person with cards in the hand reaches one
-// goal. [Sitting] is the window.Program of the app. Nothing calls it yet: the command that opens the window with it comes later.
+// goal. [Sitting] is the window.Program of the app, which the command `ritueel app` opens the window with (package appcmd).
 //
 // # What it does itself, and what it asks others
 //

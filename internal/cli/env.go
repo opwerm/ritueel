@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"ritueel.id/ritueel/internal/appcmd"
 	"ritueel.id/ritueel/internal/buildinfo"
 	"ritueel.id/ritueel/internal/handoff/evidence/kms"
 	"ritueel.id/ritueel/internal/prompt"
@@ -67,6 +68,9 @@ type Env struct {
 	// sets it, and a test sets a made-up one. Empty means that this program does not know it: the words that look at the
 	// list then ask for --dir.
 	Home string
+	// App is what the word app needs of the computer: the window, the readers, the disks and the normal browser. Only the
+	// program itself sets it, and a test sets a made-up one. Nil means that this program cannot open a window.
+	App *appcmd.Computer
 	// RootSignOpener opens the root card of the published key for the signatures of a later ceremony. A test sets its own; nil is the driver on
 	// the USB devices of the machine, which refuses a test binary.
 	RootSignOpener RootSignOpener

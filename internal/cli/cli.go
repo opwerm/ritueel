@@ -111,6 +111,7 @@ var specs = []spec{
 	cardsSpec,
 	filesSpec,
 	signSpec,
+	appSpec,
 }
 
 // invocation is the state of one run, so that two runs share nothing.

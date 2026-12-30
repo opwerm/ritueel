@@ -685,7 +685,6 @@ func TestAGoalThatIsNotBuiltSaysSo(t *testing.T) {
 		"files calendar":            "files calendar is not built",
 		"practise":                  "ritueel practise is not built",
 		"practice":                  "practice is not built",
-		"app":                       "app is not built",
 		"keys colour":               `keys: unknown command "colour"`,
 		"cards \x1b[31m":            `cards: unknown command "\x1b[31m"`,
 		"files anything else":       `files: unknown command "anything"`,
@@ -698,7 +697,6 @@ func TestAGoalThatIsNotBuiltSaysSo(t *testing.T) {
 		"keys --dir /nowhere renew --x": "ritueel keys renew is not built",
 		"cards lost --reason x":         "ritueel cards lost is not built",
 		"practise --cards 2":            "ritueel practise is not built",
-		"--output text app --port 1":    "app is not built",
 		// a wrong flag of a word that is built is still said as that
 		"keys --place cards":  "-place",
 		"cards --colour":      "-colour",
