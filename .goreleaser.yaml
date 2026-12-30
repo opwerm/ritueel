@@ -18,12 +18,13 @@ version: 2
 
 project_name: ritueel
 
-# The licence and NOTICE texts of the Go toolchain and of every module linked into the binary, made
-# before every build from the module cache (tools/licenses). The file is not kept in git (.gitignore).
+# The licence and NOTICE texts of the Go toolchain, of every module linked into the binary and of every
+# npm package in the page it holds, made before every build from the module cache, ui/node_modules and
+# the list that `just ui-page` wrote (tools/licenses). The file is not kept in git (.gitignore).
 # It is written beside LICENSE and not into dist/, which `--clean` removes.
 before:
   hooks:
-    - go run ./tools/licenses --out THIRD_PARTY_LICENSES
+    - go run ./tools/licenses --page ui/program-modules.json --out THIRD_PARTY_LICENSES
 
 # The same build as the `go-build` recipe of the Justfile: static (CGO_ENABLED=0), paths trimmed, the
 # version and the commit stamped in. The version is the tag with its `v`, as `git describe` gives in

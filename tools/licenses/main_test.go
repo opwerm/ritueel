@@ -38,6 +38,17 @@ func world(t *testing.T) (list func(string) ([]pkg, error), env func() (string, 
 		"mod/a/unused/LICENSE":     "not linked\n",
 		"mod/b/LICENCE.txt":        "licence of b\n",
 		"mod/main/cmd/ritueel.txt": "",
+
+		"ui/node_modules/z/package.json":                   `{"name":"z","version":"2.0.0","license":"MIT"}`,
+		"ui/node_modules/z/license":                        "licence of z\n",
+		"ui/node_modules/z/license.js":                     "code\n",
+		"ui/node_modules/@s/y/package.json":                `{"name":"@s/y","version":"1.0.0","license":"ISC"}`,
+		"ui/node_modules/@s/y/LICENSE.md":                  "licence of y\n",
+		"ui/node_modules/@s/y/cjs/y.js":                    "code\n",
+		"ui/node_modules/@s/y/cjs/package.json":            `{"type":"commonjs"}`,
+		"ui/node_modules/@s/y/node_modules/z/package.json": `{"name":"z","version":"1.0.0","license":"MIT"}`,
+		"ui/node_modules/@s/y/node_modules/z/LICENSE":      "licence of the old z\n",
+		"ui/modules.json":                                  `["node_modules/z/index.js","node_modules/@s/y/cjs/y.js","node_modules/@s/y/node_modules/z/i.js"]`,
 	})
 	at := func(name string) string { return filepath.Join(root, filepath.FromSlash(name)) }
 	own := pkg{ImportPath: "m/cmd/ritueel", Dir: at("mod/main/cmd"), Module: &module{Path: "m", Main: true}}
@@ -55,10 +66,20 @@ func world(t *testing.T) (list func(string) ([]pkg, error), env func() (string, 
 	return list, env
 }
 
+// written runs the program with the list of the page that stands beside the fake toolchain.
 func written(t *testing.T, list func(string) ([]pkg, error), env func() (string, string, error)) (string, error) {
 	t.Helper()
+	goroot, _, err := env()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return writtenWith(t, list, env, filepath.Join(goroot, "..", "ui", "modules.json"))
+}
+
+func writtenWith(t *testing.T, list func(string) ([]pkg, error), env func() (string, string, error), page string) (string, error) {
+	t.Helper()
 	out := filepath.Join(t.TempDir(), "out")
-	if err := run([]string{"--out", out}, list, env); err != nil {
+	if err := run([]string{"--page", page, "--out", out}, list, env); err != nil {
 		return "", err
 	}
 	text, err := os.ReadFile(out)
@@ -87,6 +108,9 @@ func TestBothArchitecturesInOrder(t *testing.T) {
 		"a v1.0.0: NOTICE",
 		"a v1.0.0: inner/COPYING.md",
 		"b v1.0.0: LICENCE.txt",
+		"@s/y 1.0.0: LICENSE.md",
+		"z 1.0.0: LICENSE",
+		"z 2.0.0: license",
 	}
 	if !slices.Equal(headings, want) {
 		t.Errorf("headings:\n%q\nwant:\n%q", headings, want)
@@ -132,6 +156,50 @@ func TestModuleWithoutLicenceFails(t *testing.T) {
 				t.Errorf("got %v, want a failure that names the module", err)
 			}
 		})
+	}
+}
+
+func TestPackageOfThePageFails(t *testing.T) {
+	good := `{"name":"bad","version":"0.1.0","license":"MIT"}`
+	for name, c := range map[string]struct {
+		files map[string]string
+		want  string
+	}{
+		"no licence file":          {map[string]string{"node_modules/bad/package.json": good}, "bad 0.1.0"},
+		"an empty licence":         {map[string]string{"node_modules/bad/package.json": good, "node_modules/bad/LICENSE": " "}, "is empty"},
+		"only code":                {map[string]string{"node_modules/bad/package.json": good, "node_modules/bad/license.js": "x"}, "no licence file"},
+		"a licence not allowed":    {map[string]string{"node_modules/bad/package.json": `{"name":"bad","version":"0.1.0","license":"GPL-3.0-only"}`, "node_modules/bad/LICENSE": "x"}, "GPL-3.0-only"},
+		"no licence named":         {map[string]string{"node_modules/bad/package.json": `{"name":"bad","version":"0.1.0"}`, "node_modules/bad/LICENSE": "x"}, "not one of"},
+		"the package is not there": {map[string]string{}, "node_modules/bad"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			list, env := world(t)
+			c.files["modules.json"] = `["node_modules/bad/index.js"]`
+			_, err := writtenWith(t, list, env, filepath.Join(tree(t, c.files), "modules.json"))
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Errorf("got %v, want a failure with %q", err, c.want)
+			}
+		})
+	}
+}
+
+func TestAListOfThePageThatSaysNothingFails(t *testing.T) {
+	for name, content := range map[string]string{
+		"empty":             `[]`,
+		"not JSON":          `x`,
+		"not in a package":  `["src/a.ts"]`,
+		"out of the folder": `["../node_modules/z/index.js"]`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			list, env := world(t)
+			if _, err := writtenWith(t, list, env, filepath.Join(tree(t, map[string]string{"modules.json": content}), "modules.json")); err == nil {
+				t.Error("it passed")
+			}
+		})
+	}
+	list, env := world(t)
+	if _, err := writtenWith(t, list, env, filepath.Join(t.TempDir(), "none")); err == nil || !strings.Contains(err.Error(), "just ui-page") {
+		t.Errorf("got %v, want a failure that says how to make the list", err)
 	}
 }
 

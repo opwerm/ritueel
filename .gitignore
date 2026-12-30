@@ -33,6 +33,8 @@ go.work.sum
 /ui/dist/
 /ui/dist-real/
 /ui/dist-try/
+# The packages in the page of the program's window, for tools/licenses
+/ui/program-modules.json
 /ui/shots/
 
 # Node tooling

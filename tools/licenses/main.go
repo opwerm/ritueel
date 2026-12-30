@@ -1,6 +1,7 @@
 // Command licenses writes the file THIRD_PARTY_LICENSES: the licence and NOTICE texts of the Go
-// toolchain (its standard library and runtime are part of every binary) and of every module that is
-// really linked into ./cmd/ritueel, for linux/amd64 and linux/arm64 together. GoReleaser runs it
+// toolchain (its standard library and runtime are part of every binary), of every module that is
+// really linked into ./cmd/ritueel, for linux/amd64 and linux/arm64 together, and of every npm package
+// whose code is in the page that the binary holds. GoReleaser runs it
 // before a release build and before a snapshot (.goreleaser.yaml), and the file goes into each
 // archive. It is not kept in git. It uses only the standard library.
 //
@@ -8,9 +9,14 @@
 // root folder and every folder between the root and a linked package, so that code with its own
 // licence inside a module brings it too. It fails when a linked module has no licence file.
 //
-// The same modules, texts and Go version give the same bytes: no path, time or host name is written.
+// The npm packages are the ones of the list that the build of the page writes (ui/vite.program.config.ts),
+// so `just ui-page` runs first. Their files are read from node_modules in the folder of that list, by
+// the same rule as for Go modules. Each package must also name, in its package.json, one of the licences
+// in `allowed`.
 //
-// Usage, in the module's folder: licenses --out FILE
+// The same modules, packages, texts and Go version give the same bytes: no path, time or host name is written.
+//
+// Usage, in the module's folder: licenses --page LIST --out FILE
 package main
 
 import (
@@ -28,7 +34,10 @@ import (
 	"strings"
 )
 
-const usage = "usage: licenses --out FILE"
+const usage = "usage: licenses --page LIST --out FILE"
+
+// allowed are the licences that an npm package in the page may have, as its package.json names it.
+var allowed = []string{"0BSD", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "MIT"}
 
 // target is the package whose linked modules are listed: the one program of a release.
 const target = "./cmd/ritueel"
@@ -77,7 +86,8 @@ func run(args []string, list func(goarch string) ([]pkg, error), env func() (gor
 	fs := flag.NewFlagSet("licenses", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	out := fs.String("out", "", "the file to write")
-	if err := fs.Parse(args); err != nil || *out == "" || fs.NArg() != 0 {
+	page := fs.String("page", "", "the list of the files of npm packages in the page")
+	if err := fs.Parse(args); err != nil || *out == "" || *page == "" || fs.NArg() != 0 {
 		return errors.New(usage)
 	}
 	goroot, goversion, err := env()
@@ -92,6 +102,15 @@ func run(args []string, list func(goarch string) ([]pkg, error), env func() (gor
 	if err != nil {
 		return err
 	}
+	packages, err := bundled(*page)
+	if err != nil {
+		return err
+	}
+	pageText, err := renderPage(packages)
+	if err != nil {
+		return err
+	}
+	text = append(text, pageText...)
 	return os.WriteFile(*out, text, 0o644)
 }
 
@@ -175,7 +194,7 @@ func files(c component) ([]string, error) {
 		for _, e := range entries {
 			name := e.Name()
 			licence := licenceName.MatchString(name)
-			if e.IsDir() || strings.HasSuffix(name, ".go") || !licence && !noticeName.MatchString(name) {
+			if e.IsDir() || isCode(name) || !licence && !noticeName.MatchString(name) {
 				continue
 			}
 			if licence && folder == "." {
@@ -191,37 +210,139 @@ func files(c component) ([]string, error) {
 	return found, nil
 }
 
+// isCode says that a file with the name of a licence is a source file, such as license.go.
+func isCode(name string) bool {
+	return slices.Contains([]string{".go", ".js", ".cjs", ".mjs", ".ts"}, filepath.Ext(name))
+}
+
+// bundled gives the npm packages of the files that the list names, sorted by name and version.
+func bundled(list string) ([]component, error) {
+	raw, err := os.ReadFile(list)
+	if err != nil {
+		return nil, fmt.Errorf("the list of the page (just ui-page writes it): %w", err)
+	}
+	var paths []string
+	if err := json.Unmarshal(raw, &paths); err != nil {
+		return nil, fmt.Errorf("%s: %w", list, err)
+	}
+	if len(paths) == 0 {
+		return nil, fmt.Errorf("%s names no package: nothing was looked at", list)
+	}
+	packages := map[string]component{}
+	for _, path := range paths {
+		root, err := packageRoot(path)
+		if err != nil {
+			return nil, err
+		}
+		dir := filepath.Join(filepath.Dir(list), filepath.FromSlash(root))
+		raw, err := os.ReadFile(filepath.Join(dir, "package.json"))
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", root, err)
+		}
+		var meta struct {
+			Name, Version string
+			License       any
+		}
+		if err := json.Unmarshal(raw, &meta); err != nil {
+			return nil, fmt.Errorf("%s/package.json: %w", root, err)
+		}
+		if meta.Name == "" || meta.Version == "" {
+			return nil, fmt.Errorf("%s/package.json gives no name and version", root)
+		}
+		if id, ok := meta.License.(string); !ok || !slices.Contains(allowed, id) {
+			return nil, fmt.Errorf("%s %s has the licence %v, which is not one of %s", meta.Name, meta.Version, meta.License, strings.Join(allowed, ", "))
+		}
+		key := meta.Name + " " + meta.Version
+		c, ok := packages[key]
+		if !ok {
+			c = component{name: meta.Name, version: meta.Version, root: dir, dirs: map[string]bool{}}
+			packages[key] = c
+		}
+		c.dirs[filepath.Join(filepath.Dir(list), filepath.FromSlash(filepath.Dir(path)))] = true
+	}
+	keys := make([]string, 0, len(packages))
+	for key := range packages {
+		keys = append(keys, key)
+	}
+	slices.Sort(keys)
+	components := make([]component, 0, len(keys))
+	for _, key := range keys {
+		components = append(components, packages[key])
+	}
+	return components, nil
+}
+
+// packageRoot gives the folder of the package that holds the file at path: the last node_modules and
+// the name after it.
+func packageRoot(path string) (string, error) {
+	parts := strings.Split(path, "/")
+	for i := len(parts) - 1; i >= 0; i-- {
+		if parts[i] != "node_modules" {
+			continue
+		}
+		end := i + 2
+		if end <= len(parts) && strings.HasPrefix(parts[i+1], "@") {
+			end++
+		}
+		if end < len(parts) && !slices.Contains(parts, "..") {
+			return strings.Join(parts[:end], "/"), nil
+		}
+		break
+	}
+	return "", fmt.Errorf("%q is not a file of a package in node_modules", path)
+}
+
 func render(components []component) ([]byte, error) {
 	var b bytes.Buffer
 	b.WriteString("Third-party software in the ritueel program\n\n")
 	b.WriteString("The program is statically linked. It contains code of the Go toolchain and of the modules below,\n")
 	b.WriteString("each under its own licence. Their licence and NOTICE files follow, as their authors ship them.\n")
 	b.WriteString("The licence of ritueel itself is in the file LICENSE.\n\n")
+	if err := renderPart(&b, components); err != nil {
+		return nil, err
+	}
+	return b.Bytes(), nil
+}
+
+// renderPage gives the part for the npm packages, in the form of the part for Go.
+func renderPage(packages []component) ([]byte, error) {
+	var b bytes.Buffer
+	b.WriteString("\n\nThird-party software in the page of `ritueel app`\n\n")
+	b.WriteString("The program holds the page that it shows in its window. That page contains code of the npm packages\n")
+	b.WriteString("below, each under its own licence. Their licence and NOTICE files follow, as their authors ship them.\n\n")
+	if err := renderPart(&b, packages); err != nil {
+		return nil, err
+	}
+	return b.Bytes(), nil
+}
+
+// renderPart writes the list of the components, then their files.
+func renderPart(b *bytes.Buffer, components []component) error {
 	for _, c := range components {
-		fmt.Fprintf(&b, "  %s %s\n", c.name, c.version)
+		fmt.Fprintf(b, "  %s %s\n", c.name, c.version)
 	}
 	rule := strings.Repeat("=", 80)
 	for _, c := range components {
 		names, err := files(c)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		for _, name := range names {
 			text, err := os.ReadFile(filepath.Join(c.root, filepath.FromSlash(name)))
 			if err != nil {
-				return nil, fmt.Errorf("%s %s: %w", c.name, c.version, err)
+				return fmt.Errorf("%s %s: %w", c.name, c.version, err)
 			}
 			if len(bytes.TrimSpace(text)) == 0 {
-				return nil, fmt.Errorf("%s %s: the file %s is empty", c.name, c.version, name)
+				return fmt.Errorf("%s %s: the file %s is empty", c.name, c.version, name)
 			}
-			fmt.Fprintf(&b, "\n%s\n%s %s: %s\n%s\n\n", rule, c.name, c.version, name, rule)
+			fmt.Fprintf(b, "\n%s\n%s %s: %s\n%s\n\n", rule, c.name, c.version, name, rule)
 			b.Write(text)
 			if text[len(text)-1] != '\n' {
 				b.WriteByte('\n')
 			}
 		}
 	}
-	return b.Bytes(), nil
+	return nil
 }
 
 // goList lists the packages of the program as the release builds it for linux on goarch.
