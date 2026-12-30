@@ -1,17 +1,18 @@
-// Package goalterm is the front of a goal at a terminal (records 0018 and 0022): `ritueel keys make gpg`. It shows the
-// result, the plan and the steps, and asks one thing at a time.
+// Package goalterm is the front of a goal at a terminal (records 0018 and 0022): `ritueel keys make gpg` and `ritueel
+// keys make root`. It shows the result, the plan and the steps, and asks one thing at a time.
 //
-// It has no rule about keys and builds no request, plan or signature. The goal is that of package app, which the app page
-// drives too: this package reads the same states, sends the same acts and answers the same questions, in plain text. The
-// yes to each plan is that of the command line, the first eight characters of its digest.
+// It has no rule about keys and builds no request, plan or signature. The goals are those of package app, which the app
+// page drives too: this package reads the same states, sends the same acts and answers the same questions, in plain text.
+// The yes to each plan is that of the command line, the first eight characters of its digest.
 //
-// Only the goal "your own GPG key on cards, with an old key" is built, as in package app. It takes test cards only, and
-// there is no way to change that here.
+// Built are the goals "your own GPG key on cards" and "a certificate root on two new cards", as in package app. They take
+// test cards only, and there is no way to change that here.
 package goalterm
 
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"slices"
 	"strconv"
@@ -63,8 +64,9 @@ type Done struct {
 	Same, Notes []string
 }
 
-// ErrStopped is a goal that the person stopped. What was done stays, and the same command goes on.
-var ErrStopped = errors.New("you stopped before the end; what was done stays, and ritueel keys make gpg goes on from there")
+// ErrStopped is a goal that the person stopped. What was done stays, and the same command goes on: the error that is
+// returned names it.
+var ErrStopped = errors.New("you stopped before the end; what was done stays")
 
 // ErrNoStart is a goal that the person did not start, or that ended before anything was kept.
 var ErrNoStart = errors.New("nothing was started")
@@ -76,16 +78,33 @@ type NotBuilt struct{ Msg string }
 
 func (e *NotBuilt) Error() string { return e.Msg }
 
-const testOnly = "This version makes test keys on test cards only. The name on your key must end with (TEST ONLY)."
+// The two goals, by the way of their keys, which is also the last word of their command.
+const (
+	wayGPG  = "gpg"
+	wayRoot = "root"
+)
+
+const (
+	testOnlyKeys = "This version makes test keys on test cards only."
+	testOnlyGPG  = testOnlyKeys + " The name on your key must end with (TEST ONLY)."
+	freshPIN     = "Each new card must still have the PIN it came with. You choose your own during the goal."
+)
 
 // MakeGPG leads a person to their own GPG key.
-func MakeGPG(ctx context.Context, s Setup) (Done, error) {
+func MakeGPG(ctx context.Context, s Setup) (Done, error) { return lead(ctx, s, wayGPG) }
+
+// MakeRoot leads a person to their own certificate root.
+func MakeRoot(ctx context.Context, s Setup) (Done, error) { return lead(ctx, s, wayRoot) }
+
+// lead runs the goal of the way. A goal that was stopped before is gone on with first, whichever of the two it is: the
+// computer keeps one at a time.
+func lead(ctx context.Context, s Setup, way string) (Done, error) {
 	src, err := prompt.NewSource(s.Terminal)
 	if err != nil {
 		return Done{}, err
 	}
 	c := &console{src: src, in: s.In, out: s.Person}
-	w := &walker{c: c}
+	w := &walker{c: c, way: way}
 	fault := func(err error) {
 		if s.Computer.Fault != nil && ctx.Err() == nil {
 			c.say("ritueel: %s", s.Computer.Fault(err))
@@ -121,18 +140,31 @@ func MakeGPG(ctx context.Context, s Setup) (Done, error) {
 		<-watched
 	}()
 
-	c.say("%s", testOnly)
 	_, first, err := sitting.View(ctx, 0)
 	if err != nil {
 		return Done{}, err
 	}
-	if v := first.(app.View); v.Goal != nil {
+	v := first.(app.View)
+	if v.Goal != nil {
+		w.way = v.Goal.Way
+	}
+	if w.way == wayGPG {
+		c.say("%s", testOnlyGPG)
+	} else {
+		c.say("%s", testOnlyKeys)
+	}
+	c.say("%s", freshPIN)
+	if v.Goal != nil {
 		c.say("\nYou have a goal that is not finished: %s.", v.Goal.Title)
 		w.resumed = true
 	} else if err := w.start(ctx, s.Place); err != nil {
 		return Done{}, err
 	}
-	return w.walk(ctx)
+	done, err := w.walk(ctx)
+	if errors.Is(err, ErrStopped) {
+		err = fmt.Errorf("%w, and ritueel keys make %s goes on from there", ErrStopped, w.way)
+	}
+	return done, err
 }
 
 // number asks for one of the numbers from 1 to n.
@@ -150,11 +182,11 @@ func (w *walker) number(n int) (int, error) {
 	return 0, ErrNoStart
 }
 
-// questions are the words of the questions of the goal, from the one list.
-func questions() map[guide.QuestionID]guide.Question {
+// questions are the words of the questions of a goal, from the one list.
+func questions(id guide.GoalID, key guide.KeyType) map[guide.QuestionID]guide.Question {
 	out := map[guide.QuestionID]guide.Question{}
-	goal, _ := guide.GoalOf(guide.GoalMakeGPG)
-	for _, q := range goal.Questions(guide.KeyGPG) {
+	goal, _ := guide.GoalOf(id)
+	for _, q := range goal.Questions(key) {
 		out[q.ID] = q
 	}
 	return out
@@ -163,7 +195,11 @@ func questions() map[guide.QuestionID]guide.Question {
 // start asks what the command line did not say, shows the result and the plan, and starts the goal on the word of the
 // person.
 func (w *walker) start(ctx context.Context, place guide.Place) error {
-	ask := questions()
+	id, key, what := guide.GoalMakeGPG, guide.KeyGPG, "the main key"
+	if w.way == wayRoot {
+		id, key, what = guide.GoalMakeRoot, guide.KeyRoot, "the root keys"
+	}
+	ask := questions(id, key)
 	if place == "" {
 		q := ask[guide.AskPlace]
 		w.c.say("\n%s", q.Text)
@@ -177,29 +213,23 @@ func (w *walker) start(ctx context.Context, place guide.Place) error {
 		place = guide.Place(q.Choices[i-1].ID)
 	}
 	if place != guide.PlaceCards {
-		return &NotBuilt{Msg: "ritueel keys make gpg is built with the main key on two cards only: --place cards"}
+		return &NotBuilt{Msg: "ritueel keys make " + w.way + " is built with " + what + " on two cards only: --place cards"}
 	}
-	w.c.say("\n%s Type yes or no.", ask[guide.AskOldKey].Text)
-	old, err := w.c.line()
-	if err != nil || (old != "yes" && old != "no") {
-		return ErrNoStart
+	var want string
+	var p app.Preview
+	var err error
+	if w.way == wayRoot {
+		want, p, err = w.wishRoot(ctx)
+	} else {
+		want, p, err = w.wishGPG(ctx, ask)
 	}
-	w.c.say("\n%s", ask[guide.AskDailyCards].Text)
-	days, err := w.number(ask[guide.AskDailyCards].Max)
 	if err != nil {
 		return err
 	}
-	want := `{"way":"gpg","place":"cards","days":` + strconv.Itoa(days) + `,"old":` + strconv.FormatBool(old == "yes") + `,"cloudSign":false}`
-	wish, err := window.NewMessage(want)
-	if err != nil {
-		return err
-	}
-	out, err := w.s.Preview(ctx, wish)
-	if err != nil {
-		return err
-	}
-	p, ok := out.(app.Preview)
-	if !ok || !p.Plan.CanStart {
+	if !p.Plan.CanStart {
+		if p.Plan.Why != "" {
+			return &NotBuilt{Msg: p.Plan.Why}
+		}
 		return ErrNoStart
 	}
 	w.plan(p)
@@ -208,6 +238,61 @@ func (w *walker) start(ctx context.Context, place guide.Place) error {
 		return ErrNoStart
 	}
 	return w.act(ctx, `{"do":"start","want":`+want+`}`)
+}
+
+// preview is what a wish would make.
+func (w *walker) preview(ctx context.Context, want string) (app.Preview, error) {
+	wish, err := window.NewMessage(want)
+	if err != nil {
+		return app.Preview{}, err
+	}
+	out, err := w.s.Preview(ctx, wish)
+	if err != nil {
+		return app.Preview{}, err
+	}
+	p, ok := out.(app.Preview)
+	if !ok {
+		return app.Preview{}, ErrNoStart
+	}
+	return p, nil
+}
+
+// wishGPG asks what a GPG key needs to be known before its plan.
+func (w *walker) wishGPG(ctx context.Context, ask map[guide.QuestionID]guide.Question) (string, app.Preview, error) {
+	w.c.say("\n%s Type yes or no.", ask[guide.AskOldKey].Text)
+	old, err := w.c.line()
+	if err != nil || (old != "yes" && old != "no") {
+		return "", app.Preview{}, ErrNoStart
+	}
+	w.c.say("\n%s", ask[guide.AskDailyCards].Text)
+	days, err := w.number(ask[guide.AskDailyCards].Max)
+	if err != nil {
+		return "", app.Preview{}, err
+	}
+	want := `{"way":"gpg","place":"cards","days":` + strconv.Itoa(days) + `,"old":` + strconv.FormatBool(old == "yes") + `,"cloudSign":false}`
+	p, err := w.preview(ctx, want)
+	return want, p, err
+}
+
+// wishRoot asks which cards a certificate root takes, when the person has two root cards already.
+func (w *walker) wishRoot(ctx context.Context) (string, app.Preview, error) {
+	const same, fresh = `{"way":"root","place":"cards","days":1,"old":false,"cloudSign":false}`,
+		`{"way":"root","place":"cards","days":1,"old":false,"cloudSign":false,"newCards":true}`
+	p, err := w.preview(ctx, same)
+	if err != nil {
+		return "", app.Preview{}, err
+	}
+	if len(p.Pair) == 2 {
+		w.c.say("\nWhich cards?\n  1. Use %s and %s\n  2. Use new cards", p.Pair[0], p.Pair[1])
+		w.c.say("For your own things the same two cards are enough. Take new cards when other people also use the cards of this owner.")
+		w.c.say("One PIN is for all root keys on a card: three wrong tries lock it for every owner.")
+		i, err := w.number(2)
+		if err != nil || i == 1 {
+			return same, p, err
+		}
+	}
+	p, err = w.preview(ctx, fresh)
+	return fresh, p, err
 }
 
 // plan shows the result and the plan.
@@ -224,6 +309,10 @@ func (w *walker) plan(p app.Preview) {
 	w.c.say("\nHave ready: %s", p.Plan.Ready)
 	w.c.say("%s", p.Plan.Who)
 	w.c.say("Each plan that signs is shown before it runs, and you type the first eight characters of its digest.")
+	if w.way == wayRoot {
+		w.c.say("ritueel does not give your root certificate to your machines. You do that yourself at the end.")
+		return
+	}
 	w.c.say("ritueel does not publish your keys here. You do that yourself at the end: ritueel keys publish")
 }
 
@@ -262,8 +351,10 @@ func (w *walker) runs() []app.Ran {
 
 // walker follows the states of the goal and does with the person what each one asks for.
 type walker struct {
-	s       *app.Sitting
-	c       *console
+	s *app.Sitting
+	c *console
+	// way is that of the goal: wayGPG or wayRoot.
+	way     string
 	resumed bool
 	// acted is the number of the state at the last act that was taken.
 	acted int64

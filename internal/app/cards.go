@@ -82,7 +82,23 @@ func (a allowed) only(c next.Cards) next.Cards {
 	out.Sign = guard(a, c.Sign)
 	out.MainKeyBirth = guard(a, c.MainKeyBirth)
 	out.MainKeySign = guard(a, c.MainKeySign)
+	out.CompanyBirth = guardPurpose(a, c.CompanyBirth)
+	out.CompanySign = guardPurpose(a, c.CompanySign)
 	return out
+}
+
+// guardPurpose is [guard] for a card that is opened for the key of one purpose.
+func guardPurpose[C any](a allowed, open func(context.Context, uint32, int, string) (C, error)) func(context.Context, uint32, int, string) (C, error) {
+	if open == nil {
+		return nil
+	}
+	return func(ctx context.Context, serial uint32, row int, purpose string) (C, error) {
+		if err := a.check(serial); err != nil {
+			var none C
+			return none, err
+		}
+		return open(ctx, serial, row, purpose)
+	}
 }
 
 func guard[C any](a allowed, open func(context.Context, uint32, int) (C, error)) func(context.Context, uint32, int) (C, error) {

@@ -19,6 +19,11 @@ export function Certificate({ step, now }: StepProps<'root-certificate'>) {
           <>
             <H1>{`Your ${isNew}root certificate is saved.`}</H1>
             <DoneLine>ritueel cannot see which machines have it. That part is yours.</DoneLine>
+            <Actions>
+              <Button tone="main" onClick={() => void engine.act({ do: 'next' })}>
+                Continue
+              </Button>
+            </Actions>
           </>
         ) : (
           <>

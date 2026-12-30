@@ -34,8 +34,23 @@ type keeper struct {
 
 var _ app.Keeper = (*keeper)(nil)
 
-// goalGPG is the ID of the one goal that has a plan file here.
-const goalGPG = "first-gpg"
+// The IDs of the goals that have a plan file here.
+const (
+	goalGPG  = "first-gpg"
+	goalRoot = "first-root"
+)
+
+// planOf is the plan of the app from the answers of a plan file, and nil for answers that the app cannot go on with.
+func planOf(a guide.Answers) *app.Plan {
+	switch {
+	case a.Place != guide.PlaceCards || len(a.Names.Root) != 2:
+	case a.Goal == guide.GoalMakeGPG && a.OldKey && len(a.Names.Daily) >= 1:
+		return &app.Plan{Goal: goalGPG, Roots: a.Names.Root, Days: a.Names.Daily}
+	case a.Goal == guide.GoalMakeRoot:
+		return &app.Plan{Goal: goalRoot, Roots: a.Names.Root}
+	}
+	return nil
+}
 
 // list is the list, built again from the bundles when there is none or it is damaged.
 func (k *keeper) list() (l *owners.List, damaged bool, err error) {
@@ -144,13 +159,13 @@ func (k *keeper) plan(l *owners.List) *app.Plan {
 			}
 			continue
 		}
-		a := p.Answers
+		found := planOf(p.Answers)
 		i := slices.IndexFunc(o.Bundles, func(dir string) bool { return filepath.Base(dir) == p.Bundle })
-		if i < 0 || a.Goal != guide.GoalMakeGPG || a.Place != guide.PlaceCards || !a.OldKey || len(a.Names.Root) != 2 || len(a.Names.Daily) < 1 ||
-			(newest != nil && !p.AgreedAt.After(newest.AgreedAt)) {
+		if i < 0 || found == nil || (newest != nil && !p.AgreedAt.After(newest.AgreedAt)) {
 			continue
 		}
-		newest = &app.Plan{Goal: goalGPG, Owner: o.Name, Dir: o.Bundles[i], AgreedAt: p.AgreedAt, Roots: a.Names.Root, Days: a.Names.Daily}
+		found.Owner, found.Dir, found.AgreedAt = o.Name, o.Bundles[i], p.AgreedAt
+		newest = found
 		k.planOwner = o.Folder
 	}
 	return newest
@@ -250,6 +265,9 @@ func (k *keeper) KeepPlan(p app.Plan) error {
 	file.AgreedAt, file.Bundle = p.AgreedAt, filepath.Base(p.Dir)
 	file.Answers = guide.Answers{Goal: guide.GoalMakeGPG, Key: guide.KeyGPG, Place: guide.PlaceCards, OldKey: true, DailyCards: len(p.Days),
 		Names: guide.Names{Root: p.Roots, Daily: p.Days}}
+	if p.Goal == goalRoot {
+		file.Answers = guide.Answers{Goal: guide.GoalMakeRoot, Key: guide.KeyRoot, Place: guide.PlaceCards, Names: guide.Names{Root: p.Roots}}
+	}
 	if err := k.store.SavePlan(o, file); err != nil {
 		return err
 	}

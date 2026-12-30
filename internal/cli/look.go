@@ -198,8 +198,8 @@ func (l *looked) lookAtList(ctx context.Context, home, settings string) error {
 			owner.planFault = err.Error()
 		}
 		owner.plan = plan
-		if b := owner.bornStart(); b != nil { // the plan says what is left: that the folder holds no key yet is no thing of its own
-			b.left = slices.DeleteFunc(b.left, func(t thing) bool { return t.code == status.InfoNoAdoption })
+		if b, _ := owner.goalStart(); b != nil { // the plan says what is left: that the folder holds no key yet is no thing of its own
+			b.left = slices.DeleteFunc(b.left, saidByPlan)
 		}
 		l.owners = append(l.owners, owner)
 	}

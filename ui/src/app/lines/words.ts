@@ -74,6 +74,8 @@ function textOf(line: TouchLine, facts: Facts): string {
       return `The ${isRootCard(facts) ? 'new main ' : ''}key on ${who} signs its own names`;
     case 'sign-own-certificate':
       return `The ${isRootCard(facts) ? 'new root ' : ''}key on ${who} signs its own certificate`;
+    case 'sign-root-list':
+      return `${who} signs the list of your root keys`;
     case 'certify-key':
       if (run === 'old-key-signs') return `${who} signs for ${step.kind === 'touch' && step.touches > line.touches ? `the new ${first} on ` : ''}${subject}${rest}`;
       return `${who} vouches for the ${isRootCard(facts) ? `new ${many ? 'keys' : 'key'}` : 'key'} on ${subject}${rest}`;

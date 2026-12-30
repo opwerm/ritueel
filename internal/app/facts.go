@@ -8,12 +8,15 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
+	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/history"
 	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/personalstate"
 	"ritueel.id/ritueel/internal/smartcard/openpgpapp"
+	"ritueel.id/ritueel/internal/trustset"
 	"ritueel.id/ritueel/internal/wanted"
 )
 
@@ -99,7 +102,22 @@ type Facts struct {
 	Sealed []SealedFile
 	// Encrypted is true when the published key has its encryption key.
 	Encrypted bool
+	// Root is set for the bundle of a certificate root. Name is then the name of the root, "" while it has none.
+	Root *RootFacts
 }
+
+// RootFacts are what the bundle of a certificate root says beside its cards.
+type RootFacts struct {
+	// Made is true once the two root keys were made.
+	Made bool
+	// Cards are the names of the two root cards, as ritueel.yaml has them.
+	Cards []string
+	// Until is the end of the certificates, and Certificates the file with both, in the bundle.
+	Until, Certificates string
+}
+
+// starterName is the name in the starter ritueel.yaml: a root with it has no name yet.
+const starterName = "Example"
 
 // CardFacts is a card file with what the history says of the card.
 type CardFacts struct {
@@ -151,6 +169,18 @@ func readFacts(ctx context.Context, book Book, dir string) (*Facts, error) {
 		f.Test = openpgp.HasTestMark(p.Name + " <" + p.Address + ">")
 		f.NoEarlier = hasNoEarlierKey(fsys)
 	}
+	if settings.CertificateOnly() {
+		f.Root = &RootFacts{}
+		if settings.Name != starterName {
+			f.Name = settings.Name
+		}
+		for _, k := range settings.RootKeys() {
+			f.Root.Cards = append(f.Root.Cards, k.Card)
+		}
+		if root, err := wanted.LoadRoot(fsys, "x509"); err == nil {
+			f.Test = root.Test
+		}
+	}
 	if err := f.cards(fsys); err != nil {
 		return nil, err
 	}
@@ -163,6 +193,12 @@ func readFacts(ctx context.Context, book Book, dir string) (*Facts, error) {
 	}
 	if insp.State == nil {
 		return nil, errors.New("app: the history of the bundle is not clean")
+	}
+	if f.Root != nil {
+		if err := f.root(fsys, insp.State); err != nil {
+			return nil, err
+		}
+		return f, nil
 	}
 	done, err := personalstate.ReadFacts(fsys, insp.State)
 	if err != nil {
@@ -179,6 +215,38 @@ func readFacts(ctx context.Context, book Book, dir string) (*Facts, error) {
 	}
 	f.keys(st)
 	return f, nil
+}
+
+// root reads which root cards are adopted, and whether the root keys are made.
+func (f *Facts) root(fsys fsx.FS, st *history.State) error {
+	adopted, err := personalstate.ReadRootCards(fsys, st)
+	if err != nil {
+		return err
+	}
+	for name, c := range f.Cards {
+		if r := adopted[wanted.SerialKey(c.Serial.String())].Current; r != nil {
+			c.Ready = true
+			f.Cards[name] = c
+			f.Sealed = append(f.Sealed, SealedFile{Path: r.File.Path, PIV: true})
+		}
+	}
+	slices.SortFunc(f.Sealed, func(a, b SealedFile) int { return strings.Compare(a.Path, b.Path) })
+	company, err := ceremony.ReadCompanyState(fsys, st, time.Now())
+	if errors.Is(err, ceremony.ErrNotFirst) {
+		return nil
+	}
+	if err != nil || !company.Made {
+		return err
+	}
+	f.Root.Made, f.Root.Certificates = true, company.SetDir+"/"+trustset.CABundleFile
+	var end time.Time
+	for _, k := range company.Keys {
+		if end.IsZero() || k.CertificateEnd.Before(end) {
+			end = k.CertificateEnd
+		}
+	}
+	f.Root.Until = end.UTC().Format("2 Jan 2006")
+	return nil
 }
 
 const cardDir = "want/cards"

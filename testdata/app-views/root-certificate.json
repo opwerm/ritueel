@@ -1,0 +1,194 @@
+{
+  "owners": [
+    {
+      "id": "owner-1",
+      "name": "Quokka Lab Root",
+      "groups": [
+        {
+          "way": "root",
+          "name": "",
+          "state": "Made.",
+          "about": "Valid until 30 Dec 2029. Give the root certificate file to every machine that must trust your root, and keep the two root cards in two different places.",
+          "tiles": [
+            {
+              "id": "root",
+              "title": "Quokka Lab Root",
+              "named": true,
+              "text": "Two root keys on two root cards. Either one signs.",
+              "things": [
+                {
+                  "name": "root-a",
+                  "kind": "card",
+                  "role": "root",
+                  "colour": "blue"
+                },
+                {
+                  "name": "root-b",
+                  "kind": "card",
+                  "role": "root",
+                  "colour": "gold"
+                }
+              ]
+            }
+          ],
+          "noSign": true
+        }
+      ]
+    }
+  ],
+  "cards": [
+    {
+      "name": "root-a",
+      "kind": "card",
+      "role": "root",
+      "colour": "blue",
+      "id": "card-1",
+      "plugged": true,
+      "holds": [
+        "A root key of Quokka Lab Root"
+      ],
+      "state": "Up to date.",
+      "good": true
+    },
+    {
+      "name": "root-b",
+      "kind": "card",
+      "role": "root",
+      "colour": "gold",
+      "id": "card-2",
+      "plugged": true,
+      "holds": [
+        "A root key of Quokka Lab Root"
+      ],
+      "state": "Up to date.",
+      "good": true
+    }
+  ],
+  "left": [],
+  "goal": {
+    "id": "first-root",
+    "title": "Make my own certificate root",
+    "way": "root",
+    "place": "cards",
+    "parts": [
+      "Prepare",
+      "Root cards",
+      "Root certificate",
+      "Put away"
+    ],
+    "steps": [
+      {
+        "kind": "root-name",
+        "part": 0,
+        "title": "Name your root",
+        "needs": "a name for it"
+      },
+      {
+        "kind": "passphrase",
+        "part": 0,
+        "title": "Choose one passphrase",
+        "needs": "paper and a pen"
+      },
+      {
+        "kind": "end-places",
+        "part": 0,
+        "title": "Choose two places for files",
+        "needs": "two places for files, for example two USB sticks"
+      },
+      {
+        "kind": "new-card",
+        "part": 1,
+        "title": "Make root-a ready",
+        "needs": "a new card",
+        "card": "root-a",
+        "role": "root",
+        "colour": "blue",
+        "nth": 1
+      },
+      {
+        "kind": "new-card",
+        "part": 1,
+        "title": "Make root-b ready",
+        "needs": "a new card",
+        "card": "root-b",
+        "role": "root",
+        "colour": "gold",
+        "nth": 2
+      },
+      {
+        "kind": "new-card",
+        "part": 1,
+        "title": "Set up root-a",
+        "needs": "root-a, 1 touch",
+        "card": "root-a",
+        "role": "root",
+        "colour": "blue",
+        "nth": 1
+      },
+      {
+        "kind": "new-card",
+        "part": 1,
+        "title": "Set up root-b",
+        "needs": "root-b, 1 touch",
+        "card": "root-b",
+        "role": "root",
+        "colour": "gold",
+        "nth": 2
+      },
+      {
+        "kind": "touch",
+        "part": 1,
+        "title": "Make the two root keys",
+        "needs": "root-a and root-b, about 11 touches, 5 minutes",
+        "run": "root-keys",
+        "cards": [
+          "root-a",
+          "root-b"
+        ],
+        "only": true,
+        "touches": 11,
+        "sure": [
+          "Two new root keys are made, one on each card.",
+          "It makes no backup recovery keys. Those are for closing backups. The pair on the two root cards is made only together with the root, and today only the command line does that: see the guide."
+        ]
+      },
+      {
+        "kind": "files",
+        "part": 1,
+        "title": "Save the files that can end a key",
+        "needs": "the second of your two places",
+        "second": true
+      },
+      {
+        "kind": "root-certificate",
+        "part": 2,
+        "title": "Take your root certificate",
+        "needs": "a place for a file",
+        "colour": "blue",
+        "both": true
+      },
+      {
+        "kind": "root-away",
+        "part": 3,
+        "title": "Put the root cards away",
+        "needs": "two different places",
+        "cards": [
+          "root-a",
+          "root-b"
+        ]
+      }
+    ],
+    "at": 9,
+    "open": true,
+    "now": {
+      "phase": "form",
+      "root": {
+        "certificate": {
+          "root": "Quokka Lab Root",
+          "until": "30 Dec 2029",
+          "savedIn": "Blue stick"
+        }
+      }
+    }
+  }
+}

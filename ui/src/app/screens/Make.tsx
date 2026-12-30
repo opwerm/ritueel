@@ -54,7 +54,7 @@ export function Result({ want, change, preview }: { want: Want; change: (want: W
         </div>
         <div className={`${BESIDE_HAVE} [--check-gap:0px]`}>
           <Quiet>Change this if it does not fit.</Quiet>
-          {Choices && <Choices want={want} change={change} />}
+          {Choices && <Choices want={want} change={change} pair={preview?.pair} />}
         </div>
       </div>
       <Actions stick>

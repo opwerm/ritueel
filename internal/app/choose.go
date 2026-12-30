@@ -28,6 +28,8 @@ type Chooser interface {
 const (
 	chooseOldKey      = "old-key"
 	chooseBackupPlace = "backup-place"
+	// chooseCertificatePlace is the folder for the root certificate.
+	chooseCertificatePlace = "certificate-place"
 )
 
 // Why the last press did not work.

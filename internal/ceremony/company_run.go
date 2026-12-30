@@ -614,11 +614,14 @@ func (s *companyRun) sayTouch(k files.CompanyKeyPlan) {
 		}
 		what = fmt.Sprintf("for signature %d: %s by the key %s", x.N, kind, jsonset.EscapeExact(x.Label))
 	}
+	s.tell.sign()
 	s.prep.say(k.Card, k.Serial, what)
+	s.tell.waits()
 }
 
 // signatureLine writes the line of a signature that was made.
 func (s *companyRun) signatureLine(trace Trace, x CompanySignature, sha string) error {
+	s.tell.touched()
 	made := s.key(x.Label, x.Purpose)
 	at, err := s.in.Env.now()
 	if err != nil {
@@ -641,6 +644,8 @@ func (s *companyRun) signatureLine(trace Trace, x CompanySignature, sha string) 
 	s.lines = append(s.lines, raw)
 	s.signed[[3]string{x.Label, x.Kind, x.Reason}] = sha
 	s.current = nil
+	s.tell.counted()
+	s.tell.full()
 	return nil
 }
 

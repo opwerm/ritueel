@@ -461,6 +461,7 @@ func (s *companyPrep) proveSecrets(i int, k files.CompanyKeyPlan, serial uint32)
 		most = "at most "
 	}
 	s.touches++
+	s.tell.begin(LineCheckManagementKey, k.Card)
 	s.console.Err("touch %d of %s%d: touch the root card %s, serial %s, when it blinks, to check its management key",
 		s.touches, most, s.touchesInAll, name, jsonset.EscapeExact(k.Serial))
 	if err := s.checkConsole(); err != nil {
@@ -469,10 +470,13 @@ func (s *companyPrep) proveSecrets(i int, k files.CompanyKeyPlan, serial uint32)
 	if err := s.ctx.Err(); err != nil {
 		return nil, err
 	}
+	s.tell.waits()
 	if err := guardCard(func() error { return card.ProveManagementKey(s.ctx, key) }); err != nil {
 		from, way := companySecretsSource(k)
 		return nil, managementKeyRefusal(name, from, way, companyPrepNothing, err)
 	}
+	s.tell.touched()
+	s.tell.done()
 	if err := s.ctx.Err(); err != nil {
 		return nil, err
 	}

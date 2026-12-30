@@ -6,6 +6,9 @@ import "slices"
 
 // groupOf are the keys of one bundle. ok is false while it has no main keys on cards.
 func groupOf(f *Facts) (g KeyGroup, ok bool) {
+	if f.Root != nil && f.Root.Made {
+		return rootGroup(f), true
+	}
 	if !f.MainKeys() {
 		return g, false
 	}
@@ -34,6 +37,17 @@ func groupOf(f *Facts) (g KeyGroup, ok bool) {
 	return g, true
 }
 
+// rootGroup are the keys of a certificate root that is made.
+func rootGroup(f *Facts) KeyGroup {
+	tile := KeyTile{ID: "root", Title: f.Name, Named: true, Text: "Two root keys on two root cards. Either one signs."}
+	for _, name := range f.Root.Cards {
+		tile.Things = append(tile.Things, f.thing(name))
+	}
+	return KeyGroup{Way: wayRoot, State: "Made.", NoSign: true, Tiles: List[KeyTile]{tile},
+		About: "Valid until " + f.Root.Until + ". Give the root certificate file to every machine that must trust your root, " +
+			"and keep the two root cards in two different places."}
+}
+
 // thing is a card of the bundle, as it is drawn.
 func (f *Facts) thing(name string) Thing {
 	t := Thing{Name: name, Kind: KindCard, Role: RoleDay}
@@ -52,6 +66,8 @@ func holds(bundles []*Facts, k KnownCard) (lines List[string], state string, goo
 			continue
 		}
 		switch c := f.Cards[name]; {
+		case f.Root != nil && f.Root.Made && slices.Contains(f.Root.Cards, name):
+			lines, state, good = append(lines, "A root key of "+f.Name), upToDate, true
 		case name == f.Published:
 			lines, state, good = append(lines, "Your published main key"), upToDate, true
 		case name == f.Standby:

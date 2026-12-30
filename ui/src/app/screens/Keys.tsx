@@ -143,6 +143,7 @@ const groupState = (group: KeyGroup) => (group.name ? `“${group.name}”. ${gr
 
 function AddKey({ owner, group }: OfGroup) {
   const root = group.way === 'root';
+  if (group.noSign) return null;
   return (
     <p className="mb-1.5">
       <GoTo small to={to.area(root ? 'sign' : 'add', owner.id, group.way)}>
@@ -153,7 +154,7 @@ function AddKey({ owner, group }: OfGroup) {
 }
 
 /** A root that has signed for no service yet: what comes next. */
-const wantsService = ({ way, tiles }: KeyGroup) => way === 'root' && tiles.length === 1;
+const wantsService = ({ way, tiles, noSign }: KeyGroup) => way === 'root' && tiles.length === 1 && !noSign;
 const SignNext = ({ owner }: { owner: Owner }) => (
   <Next
     title="Next: sign an intermediate."

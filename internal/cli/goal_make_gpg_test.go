@@ -230,6 +230,27 @@ func (m *mgComputer) root(ctx context.Context, serial uint32, row int, job rootc
 	return card, err
 }
 
+// mgPurposed is [mgOpener] for a card that is opened for the key of one purpose.
+func mgPurposed[C any](m *mgComputer, job rootcard.Job, as func(*rootcard.Card) C) func(context.Context, uint32, int, string) (C, error) {
+	return func(ctx context.Context, serial uint32, row int, purpose string) (C, error) {
+		var none C
+		if m.at(mgPort(serial)) == 0 {
+			return none, usbreader.ErrUnplugged
+		}
+		o := m.roots[serial].Options(job)
+		o.Serial, o.Purpose = serial, purpose
+		if row != 0 {
+			o.Row = row
+		}
+		card, err := rootcard.Open(ctx, o)
+		if err != nil {
+			return none, err
+		}
+		m.t.Cleanup(func() { _ = card.Close() })
+		return as(card), nil
+	}
+}
+
 func mgOpener[C any](m *mgComputer, job rootcard.Job, as func(*rootcard.Card) C) func(context.Context, uint32, int) (C, error) {
 	return func(ctx context.Context, serial uint32, row int) (C, error) {
 		card, err := m.root(ctx, serial, row, job)
@@ -318,6 +339,8 @@ func (m *mgComputer) computer() *goalterm.Computer {
 				Sign:         mgOpener(m, rootcard.JobSign, func(c *rootcard.Card) ceremony.RootSignCard { return c }),
 				MainKeyBirth: mgOpener(m, rootcard.JobBirth, func(c *rootcard.Card) ceremony.MainKeyBirthCard { return c }),
 				MainKeySign:  mgOpener(m, rootcard.JobSign, func(c *rootcard.Card) ceremony.MainKeySignCard { return c }),
+				CompanyBirth: mgPurposed(m, rootcard.JobBirth, func(c *rootcard.Card) ceremony.CompanyBirthCard { return c }),
+				CompanySign:  mgPurposed(m, rootcard.JobSign, func(c *rootcard.Card) ceremony.MainKeySignCard { return c }),
 			},
 		},
 	}
@@ -535,12 +558,17 @@ func mgMake(t *testing.T, m *mgComputer, say func(string) (string, bool), args .
 	if args == nil {
 		args = []string{"--place", "cards"}
 	}
-	r := adRun(t, func(e *Env) {
+	return mgRun(t, m, p, term, append([]string{"keys", "make", "gpg"}, args...)), p, term
+}
+
+// mgRun runs a goal command on the computer with the person at its terminal.
+func mgRun(t *testing.T, m *mgComputer, p *mgPerson, term *mgTerm, args []string) result {
+	t.Helper()
+	return adRun(t, func(e *Env) {
 		e.Goals, e.Home, e.Terminal, e.Stdin, e.StdinIsTerminal, e.Now = m.computer(), m.home, term, p, true, m.clock
 		stderr := e.Stderr
 		e.Stderr = io.MultiWriter(stderr, p)
-	}, append([]string{"keys", "make", "gpg"}, args...)...)
-	return r, p, term
+	}, args...)
 }
 
 func mgNoSecret(t *testing.T, r result, term *mgTerm) {
@@ -577,7 +605,7 @@ func TestMakeGPGFromStartToEnd(t *testing.T) {
 // mgSameAs runs the commands of "Same as" on a second computer with new cards that have the same PINs, in a bundle in
 // which nothing was done yet (record 0022, rule 8), and compares the plans and the records with those of the goal. r is
 // the run of the goal on m. first makes, from the file of the main keys as the goal left it, the one for the first
-// command.
+// command; it is nil for a goal whose commands take the wanted files as they are.
 func mgSameAs(t *testing.T, m *mgComputer, r result, first func(full string) string) {
 	t.Helper()
 	same := mgSameLines(r.stdout)
@@ -603,15 +631,17 @@ func mgSameAs(t *testing.T, m *mgComputer, r result, first func(full string) str
 		mgCopy(t, filepath.Join(bundle, rel), filepath.Join(bundle2, rel))
 	}
 	rootFile := filepath.Join(bundle2, "want", "roots", "openpgp.yaml")
-	full, err := os.ReadFile(rootFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(rootFile, []byte(first(string(full))), 0o600); err != nil {
-		t.Fatal(err)
+	var full []byte
+	if first != nil {
+		if full, err = os.ReadFile(rootFile); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(rootFile, []byte(first(string(full))), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	for i, line := range same {
-		if i == 1 {
+		if i == 1 && first != nil {
 			if err := os.WriteFile(rootFile, full, 0o600); err != nil {
 				t.Fatal(err)
 			}
@@ -698,6 +728,8 @@ var mgVaries = []struct {
 }{
 	{regexp.MustCompile(`trust/(\d+)-[0-9a-f]{8}`), "trust/$1"},
 	{regexp.MustCompile(`(sealed/[A-Za-z0-9/-]+?)-[0-9a-f]{8}\.age`), "$1.age"},
+	// a serial number of a certificate is random, and can be shorter than a digest
+	{regexp.MustCompile(`"certificate_serial":"[0-9a-f]+"`), `"certificate_serial":"HEX"`},
 	{regexp.MustCompile(`[0-9a-fA-F]{40,64}`), "HEX"},
 	{regexp.MustCompile(`\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ`), "TIME"},
 	{regexp.MustCompile(`\d{8}T\d{6}Z`), "TIME"},
@@ -813,5 +845,7 @@ func mgApply(t *testing.T, m *mgComputer, p *mgPerson, term *mgTerm, args []stri
 		e.RootSignOpener = mgOpener(m, rootcard.JobSign, func(c *rootcard.Card) ceremony.RootSignCard { return c })
 		e.MainKeyBirthOpener = mgOpener(m, rootcard.JobBirth, func(c *rootcard.Card) ceremony.MainKeyBirthCard { return c })
 		e.MainKeySignOpener = mgOpener(m, rootcard.JobSign, func(c *rootcard.Card) ceremony.MainKeySignCard { return c })
+		e.CompanyBirthOpener = mgPurposed(m, rootcard.JobBirth, func(c *rootcard.Card) ceremony.CompanyBirthCard { return c })
+		e.CompanyKeyOpener = mgPurposed(m, rootcard.JobSign, func(c *rootcard.Card) ceremony.MainKeySignCard { return c })
 	}, args...)
 }

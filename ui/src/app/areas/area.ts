@@ -36,7 +36,8 @@ export interface Area {
   /** The pages of the area, by the first word of their address. `rest` is what stands behind it. */
   pages: Record<string, ComponentType<{ rest: string[] }>>;
   left: { [K in LeftKind]?: ComponentType<{ left: Extract<Left, { kind: K }> }> };
-  choices: { [W in Way]?: ComponentType<{ want: Want; change: (want: Want) => void }> };
+  /** `pair` are the two root cards that the program knows, which a certificate root can be put on. */
+  choices: { [W in Way]?: ComponentType<{ want: Want; change: (want: Want) => void; pair?: string[] }> };
 }
 
 export const area = (parts: Partial<Area>): Area => ({ steps: {}, runs: {}, pages: {}, left: {}, choices: {}, ...parts });

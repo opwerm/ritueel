@@ -91,6 +91,8 @@ type crunW struct {
 	stdout bytes.Buffer
 	// file is the closed file of a pair in software that the run is given to take over, or nil.
 	file []byte
+	// events hears the run, or is nil.
+	events func(ceremony.Event)
 }
 
 func (c crunSignCard) Signer(ctx context.Context, spki []byte, touch func()) (crypto.Signer, error) {
@@ -183,7 +185,7 @@ func (w *crunW) apply(env ceremony.Env, plan *ceremony.PlanOut, used []wanted.Fi
 	writer := &fsx.Writer{FS: dir}
 	w.t.Cleanup(func() { _ = writer.Close() })
 	return ceremony.Run(w.ctx, ceremony.RunIn{Writer: writer, Env: env, Plan: plan, Wanted: used, Saved: saved, BundleDir: w.dir,
-		Confirm: ceremony.Confirm{Flag: true, Digest: plan.SHA256},
+		Confirm: ceremony.Confirm{Flag: true, Digest: plan.SHA256}, Events: w.events,
 		Company: ceremony.CompanyRunIn{Prompts: w, Management: in.Management, Open: in.Open, Sign: in.Sign, Birth: w.openBirth,
 			SignKey: w.signKey, RevocationDir: w.out, SoftwareFile: w.file, SoftwareName: files.SoftwarePairFile}})
 }

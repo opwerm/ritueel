@@ -10,7 +10,7 @@ import (
 )
 
 // goals are the goals that the app can lead. A new goal is one more line here and a file of its own.
-var goals = []Goal{gpgGoal{}}
+var goals = []Goal{gpgGoal{}, rootGoal{}}
 
 // Goal is something that a person can want: see the package comment for how to add one.
 type Goal interface {

@@ -186,6 +186,49 @@ func wantRootCard(dir, name string, serial openpgpapp.Serial, n int, p person, n
 	})
 }
 
+// startRootBundle makes the bundle of a certificate root with the name, on the two cards of these names, or writes its
+// files again while nothing was done in it. The settings are written last: until then the root has no name.
+func startRootBundle(dir, name string, cards []string, test bool, now time.Time) error {
+	opt := bundle.StarterOptions{CertificateOnly: true, TestRoot: test, Now: now}
+	starter, err := bundle.Starter(opt)
+	if err != nil {
+		return err
+	}
+	if !exists(dir) {
+		if _, err := bundle.Create(dir, opt); err != nil {
+			return err
+		}
+	}
+	stores := "piv, openpgp-card, aws-kms"
+	if test {
+		stores += ", software"
+	}
+	settings := "version: 1\nname: " + quoted(name) + "\ncertificate_only: true\nroot_keys:\n" +
+		"  - {label: A, card: " + cards[0] + "}\n  - {label: B, card: " + cards[1] + "}\n" +
+		"policy:\n  stores: [" + stores + "]\n  min_firmware: 5.7.4\n  pin_policy: [once, always]\n" +
+		"  require_name_constraints: true\n  validity_months: 13\n"
+	return change(dir, func(w *fsx.Writer) error {
+		for _, f := range starter { // what a program that ended in the middle of Create did not write
+			if f.Path == wanted.SettingsPath || exists(filepath.Join(dir, f.Path)) {
+				continue
+			}
+			if err := put(w, dir, f.Path, string(f.Data)); err != nil {
+				return err
+			}
+		}
+		return put(w, dir, wanted.SettingsPath, settings)
+	})
+}
+
+// wantOwnRootCard enters a card that the bundle of a certificate root adopts itself.
+func wantOwnRootCard(dir, name string, serial openpgpapp.Serial, test bool) error {
+	kind := wanted.CardRoot
+	if test {
+		kind = wanted.CardRehearsal
+	}
+	return change(dir, func(w *fsx.Writer) error { return put(w, dir, cardPath(name), cardText(serial, kind, "piv")) })
+}
+
 // wantDayCard enters a day-to-day card with a key to sign and one to log in.
 func wantDayCard(dir, name string, serial openpgpapp.Serial, p person) error {
 	kind := wanted.CardDayToDay

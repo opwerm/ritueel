@@ -74,7 +74,7 @@ func mgNothing(t *testing.T, m *mgComputer, term *mgTerm) {
 
 func TestMakeGPGOtherGoalsStayNotBuilt(t *testing.T) {
 	m := mgNew(t, "Quokka Tester", "TEST ONLY", nil)
-	for _, args := range [][]string{{"keys", "make", "root"}, {"keys", "make", "software"}, {"keys", "make", "root", "--place", "cards"}} {
+	for _, args := range [][]string{{"keys", "make", "software"}, {"keys", "make", "software", "--place", "cards"}} {
 		r := adRun(t, func(e *Env) { e.Goals, e.Home = m.computer(), m.home }, args...)
 		if r.code != ExitUsage || !strings.Contains(r.stderr, "not built") {
 			t.Errorf("%q: (%d, %q)", args, int(r.code), r.stderr)
