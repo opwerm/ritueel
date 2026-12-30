@@ -33,6 +33,8 @@ type Asker interface {
 type Options struct {
 	// App holds the files of the app page. The page itself is index.html.
 	App fs.FS
+	// Program answers the messages of the app page.
+	Program Program
 	// Getenv reads the environment of the person.
 	Getenv func(string) string
 	// Headless opens no window that a person can see. It is for tests.

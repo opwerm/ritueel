@@ -62,7 +62,6 @@ func newProbe(change func(request, answer) answer) (*probe, error) {
 	}
 	p.server = server{
 		app: files, desk: p.desk,
-		step:  func(string) bool { return false },
 		place: func() string { return AppOrigin + "/" },
 	}
 	return p, nil
