@@ -1,0 +1,90 @@
+package guide
+
+import "slices"
+
+// working is one goal that works today with one kind of key.
+type working struct {
+	goal GoalID
+	key  KeyType
+	// built, today and limit are the members Built, Today and Limit of its [Way].
+	built []Place
+	today []string
+	limit string
+	// steps makes the list of [Expect] for this goal and kind of key. The answers are judged already.
+	steps func(l *list)
+}
+
+// notBuilt is the sentence of a kind of key with which a goal does not work yet.
+const notBuilt = "This is not built yet."
+
+// builtToday is the one table of what works today. A goal and a kind of key that have no row are not built, and [Goals]
+// says so. The caller may change what it gets.
+func builtToday() []working {
+	cards := func() []Place { return []Place{PlaceCards} }
+	cardsAndFile := func() []Place { return []Place{PlaceCards, PlaceFile} }
+	return []working{
+		{
+			goal: GoalMakeGPG, key: KeyGPG, built: cardsAndFile(), today: []string{"ritueel new --template personal", "ritueel apply"},
+			limit: "Only with a GPG key that you already have, and not in a cloud key service.",
+			steps: (*list).firstKeys,
+		},
+		{
+			goal: GoalMakeRoot, key: KeyRoot, built: cards(), today: []string{"ritueel new", "ritueel apply"},
+			limit: "Only on two cards that your own GPG key uses already, and proven with test keys only.",
+			steps: (*list).firstRootKeys,
+		},
+		{
+			goal: GoalAddCard, key: KeyGPG, built: cardsAndFile(), today: []string{"ritueel apply"},
+			limit: "Not with the main key in a cloud key service.",
+			steps: (*list).dailyCard,
+		},
+		{
+			goal: GoalRenew, key: KeyGPG, built: cards(), today: []string{"ritueel apply"},
+			limit: "Only with the main keys on two cards.",
+			steps: (*list).renewal,
+		},
+		{
+			goal: GoalRenew, key: KeyRoot, built: cards(), today: []string{"ritueel apply"},
+			limit: "Only with the root keys on two cards, and proven with test keys only.",
+			steps: (*list).renewal,
+		},
+		{
+			goal: GoalLostCard, key: KeyGPG, built: cards(), today: []string{"ritueel revoke", "ritueel apply"},
+			limit: "Only with the main keys on two cards.",
+			steps: (*list).lostGPGCard,
+		},
+		{
+			goal: GoalPractise, key: KeyGPG, built: cardsAndFile(), today: []string{"ritueel new --template personal --test-root", "ritueel apply"},
+			limit: "With a test key in place of your old key, and not in a cloud key service.",
+			steps: (*list).firstKeys,
+		},
+		{
+			goal: GoalPractise, key: KeyRoot, built: cardsAndFile(), today: []string{"ritueel new --test-root", "ritueel apply"},
+			limit: "With test keys only, on cards or in files.",
+			steps: (*list).firstRootKeys,
+		},
+	}
+}
+
+// workingOf is the row of the goal and the kind of key, and false when they are not built.
+func workingOf(goal GoalID, key KeyType) (working, bool) {
+	rows := builtToday()
+	if i := slices.IndexFunc(rows, func(w working) bool { return w.goal == goal && w.key == key }); i >= 0 {
+		return rows[i], true
+	}
+	return working{}, false
+}
+
+// withMarks says of each goal and each of its kinds of key what works today.
+func withMarks(goals []Goal) []Goal {
+	for _, g := range goals {
+		for i := range g.Keys {
+			way := &g.Keys[i]
+			way.Limit = notBuilt
+			if w, ok := workingOf(g.ID, way.Key); ok {
+				way.Built, way.Today, way.Limit = w.built, w.today, w.limit
+			}
+		}
+	}
+	return goals
+}

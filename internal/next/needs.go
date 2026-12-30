@@ -122,11 +122,9 @@ func (c *Ceremony) Needs() (Needs, error) {
 		n.ask(Secret{Kind: SealedPassphrase, Card: a.Card, Serial: a.Serial, Path: a.Source.Path}, Secret{Kind: HandOverPassphrase, New: true})
 	case MainKeys:
 		n.mainKeys(c.plan.MainKeyBirth)
-	case CompanyBirth:
-		n.company(c.plan.CompanyBirth)
-	case CompanyRenewal:
-		r := c.plan.Plan.Renewal
-		n.signer(r.Card, r.CardSerial)
+	}
+	if k := c.kind.company(); k != nil {
+		k.needs(&n, c.plan)
 	}
 	return n, nil
 }

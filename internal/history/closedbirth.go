@@ -21,8 +21,8 @@ func (ck *checker) closedBirthSet(name string) (bool, error) {
 		return false, nil
 	}
 	cp, err := ck.planOfClosed(l.closes, l.attempt)
-	if err == nil && cp.why == "" && (cp.company != nil || cp.companyRenewal) {
-		return true, nil // the set of a closed company's birth or renewal is judged in company.go
+	if err == nil && cp.why == "" && cp.company != nil {
+		return true, nil // the set of a closed ceremony of a company's root is judged in company.go
 	}
 	if err != nil || cp.why != "" || cp.birth == nil {
 		return false, err
@@ -55,7 +55,7 @@ func (ck *checker) leftByClosedBirth(name string, number int64) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		if cp.why == "" && (cp.birth != nil || cp.company != nil || cp.companyRenewal) && cp.sequence == number {
+		if cp.why == "" && (cp.birth != nil || cp.company != nil) && cp.sequence == number {
 			return ck.noFinishedFile("trust/"+name, 2)
 		}
 	}

@@ -75,8 +75,8 @@ func (ck *checker) noteRenewal(folder string, rec *files.Record) error {
 	case rec.Outcome != files.OutcomeCompleted:
 		ck.renewalFinding(folder, "it is the record of a renewal that was not completed, which this version does not judge")
 		return nil
-	case slices.ContainsFunc(changes, func(c files.AppliedChange) bool { return c.Object == files.RenewRootList }):
-		return ck.noteCompanyRenewal(folder, rec)
+	case companyCeremonyOfRecord(rec) != nil:
+		return nil // its kind judges it in [checker.judgeCompany]
 	case slices.ContainsFunc(rec.Artifacts, func(a files.FileRef) bool { return isRootList(a.Path) }):
 		ck.renewalFinding(folder, "it lists a root list and does not renew it: a renewal of a company's root renews the root list too")
 		return nil

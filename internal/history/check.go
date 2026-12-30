@@ -165,15 +165,15 @@ type closedPlan struct {
 	load *files.CardLoad
 	// birth is the member main_key_birth of the plan, nil when it is not the plan of a birth of main keys.
 	birth *files.MainKeyBirthPlan
-	// company is the member company_birth, also beside why when the attempt of a company's birth names a root.
-	company *files.CompanyBirthPlan
+	// company is the kind of ceremony of a company's root, nil for every other plan, and companyKeys the keys that its plan
+	// makes on cards. The set that such a run left is not trust. company is also set beside why when its kind says what is
+	// wrong with the attempt.
+	company     *companyCeremony
+	companyKeys []files.CompanyKeyPlan
 	// renewal is the member renewal, nil when it is not the plan of a renewal, and renewer the label of its root.
-	// companyRenewal is true when it renews a company's root: the set that such a run left is judged as the set of a
-	// closed company's birth is.
-	renewal        *files.RenewalPlan
-	renewer        string
-	companyRenewal bool
-	why            string
+	renewal *files.RenewalPlan
+	renewer string
+	why     string
 }
 
 // wrongEntry is a known name of a ceremony folder that is not the kind of entry it should be. It is
@@ -406,7 +406,7 @@ func (ck *checker) run() error {
 		return err
 	}
 	ck.trustSequence()
-	if err := ck.companyRenewalsHeld(); err != nil {
+	if err := ck.companyCeremoniesHeld(); err != nil {
 		return err
 	}
 	if err := ck.companyOutside(); err != nil {
@@ -1077,9 +1077,9 @@ func (ck *checker) openAttempts() (map[int64][]string, string, error) {
 		if p.CardLoad != nil || p.CardSecretsAnswer != nil {
 			continue // a load and an answer to a request for card secrets write no file that a record lists and no trust set
 		}
-		if b := p.CompanyBirth; b != nil && files.CheckBirthAttempt(a, p) == nil {
-			// a company's birth writes a sealed file for each of its two cards, and a trust set
-			for _, k := range b.Keys {
+		if kind := companyCeremonyOfPlan(p); kind != nil && kind.attemptDiffers(a, p) == "" {
+			// it writes a sealed file for the card of each key that it makes, and a trust set
+			for _, k := range kind.companyKeysOf(p) {
 				setups[k.Card] = append(setups[k.Card], folder)
 			}
 		}
@@ -1416,15 +1416,19 @@ func (ck *checker) readPlanOfClosed(c, attemptDigest string) (closedPlan, error)
 		return closedPlan{why: "its plan cannot be read"}, nil
 	}
 	cp := closedPlan{last: p.LastRecordSHA256, setup: p.CardSetup, adopts: p.CardAdoption, made: p.EncryptionKey, load: p.CardLoad,
-		birth: p.MainKeyBirth, company: p.CompanyBirth}
+		birth: p.MainKeyBirth, company: companyCeremonyOfPlan(p)}
 	if p.TrustSequence != nil {
 		cp.sequence = *p.TrustSequence
+	}
+	if cp.company != nil {
+		if why := cp.company.attemptDiffers(a, p); why != "" {
+			return closedPlan{company: cp.company, why: why}, nil
+		}
+		cp.companyKeys = cp.company.companyKeysOf(p)
 	}
 	switch {
 	case p.Renewal != nil && (p.Root == nil || a.Root != p.Root.Label):
 		return closedPlan{why: "its attempt does not name the root of its plan"}, nil
-	case p.CompanyBirth != nil && files.CheckBirthAttempt(a, p) != nil:
-		return closedPlan{company: p.CompanyBirth, why: "its attempt names a root, and a birth of a company's root uses none"}, nil
 	case p.CardSecretsAnswer != nil && files.CheckSetupAttempt(a) != nil:
 		return closedPlan{why: "its attempt names a root, and an answer to a request for card secrets uses none"}, nil
 	case p.MainKeyBirth != nil && files.CheckBirthAttempt(a, p) != nil:
@@ -1444,7 +1448,6 @@ func (ck *checker) readPlanOfClosed(c, attemptDigest string) (closedPlan, error)
 	}
 	if p.Renewal != nil {
 		cp.renewal, cp.renewer = p.Renewal, p.Root.Label
-		cp.companyRenewal = slices.ContainsFunc(p.Renewal.Items, func(i files.RenewalItem) bool { return i.Object == files.RenewRootList })
 	}
 	if p.CardRevocation != nil {
 		cp.fingerprint = p.CardRevocation.Published // the set of a revocation is listed under the published key

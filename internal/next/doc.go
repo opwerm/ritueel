@@ -21,4 +21,7 @@
 //
 // [OpenToWrite] is the lock alone, for a program that writes to a bundle and runs no ceremony of this package, such as
 // close and revoke.
+//
+// The ceremonies of a company's root are one table (company.go). The comment of package ceremony says how a new one is
+// added.
 package next

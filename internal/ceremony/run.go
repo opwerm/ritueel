@@ -319,16 +319,6 @@ func Run(ctx context.Context, in RunIn) (done *Done, err error) {
 			return r.runMainKeys()
 		}
 		return nil, RefuseMainKeys(ctx, in.Writer.FS, in.Env, in.Plan)
-	case kindCompany:
-		if in.Writer == nil || in.Writer.FS == nil {
-			return nil, errors.New("ceremony: there is no bundle to read")
-		}
-		if !isNilValue(in.Company.Prompts) {
-			return r.runCompany()
-		}
-		return nil, RefuseCompanyBirth(ctx, in.Writer.FS, in.Env, in.Plan)
-	case kindCompanyRenewal:
-		return r.runCompanyRenewal()
 	case kindAdoption:
 		return r.runAdoption()
 	case kindChange:
@@ -341,6 +331,9 @@ func Run(ctx context.Context, in RunIn) (done *Done, err error) {
 		return r.runRootCard()
 	case kindCardAnswer:
 		return r.runCardAnswer()
+	}
+	if k := kind.company(); k != nil {
+		return k.run(r)
 	}
 	if err := r.begin(); err != nil {
 		return nil, err
@@ -397,12 +390,16 @@ func (p *PlanOut) kind() planKind {
 		return kindCardAnswer
 	case p.BearsMainKeys():
 		return kindMainKeys
-	case p.BearsCompanyBirth():
-		return kindCompany
-	case p.RenewsCompany():
-		return kindCompanyRenewal
+	}
+	if k := companyCeremonyOf(func(k companyCeremony) bool { return k.planned(p) }); k != nil {
+		return k.kind
 	}
 	return kindFirstApply
+}
+
+// company is the ceremony of a company's root that the kind is, or nil.
+func (kind planKind) company() *companyCeremony {
+	return companyCeremonyOf(func(k companyCeremony) bool { return k.kind == kind })
 }
 
 // begin judges the input that needs no file.
@@ -461,8 +458,8 @@ func (r *run) beginKind(kind planKind) error {
 	onCard := kind == kindChange && in.Plan.SignsOnRootCard()
 	// nor has a birth that the adopted key does not certify, because it is revoked
 	noAdopted := kind == kindMainKeys && in.Plan.MainKeyBirth.Adopted == nil
-	// the birth of a company's root writes no key file; its folder outside the bundle is judged against BundleDir
-	if in.KeyDir == "" && !onCard && !noAdopted && kind != kindCompany && kind != kindCompanyRenewal {
+	// a ceremony of a company's root writes no key file; the folder outside the bundle of a birth is judged against BundleDir
+	if in.KeyDir == "" && !onCard && !noAdopted && kind.company() == nil {
 		return &UsageError{Msg: "apply needs --key-dir DIR, the folder for the key files, which must exist outside the bundle"}
 	}
 	if in.BundleDir == "" && !onCard {

@@ -95,26 +95,12 @@ func Expect(a Answers) ([]Step, error) {
 	if err != nil {
 		return nil, err
 	}
-	l := &list{a: a}
-	switch a.Goal {
-	case GoalRenew:
-		l.renewal()
-	case GoalAddCard:
-		l.dailyCard()
-	case GoalLostCard:
-		if slices.Contains(a.Names.Daily, a.Lost) {
-			l.lostDailyCard()
-		} else {
-			l.lostRootCard()
-		}
-	default:
-		// the goals that make a key, and the practice of it
-		if a.Key == KeyRoot {
-			l.firstRootKeys()
-		} else {
-			l.firstKeys()
-		}
+	w, ok := workingOf(a.Goal, a.Key)
+	if !ok {
+		return nil, &NotBuilt{Goal: a.Goal, Key: a.Key, Msg: notBuilt}
 	}
+	l := &list{a: a}
+	w.steps(l)
 	setGroups(l.steps)
 	return l.steps, nil
 }
@@ -561,6 +547,15 @@ func (l *list) dailyCard() {
 		keys = l.mailKey(s, keys)
 	}
 	l.finish(false, l.loadMailKey(card, keys))
+}
+
+// lostGPGCard is a lost card of a GPG key, a day-to-day card or a root card.
+func (l *list) lostGPGCard() {
+	if slices.Contains(l.a.Names.Daily, l.a.Lost) {
+		l.lostDailyCard()
+	} else {
+		l.lostRootCard()
+	}
 }
 
 // lostDailyCard is a lost day-to-day card: its keys are ended and published first, then a new card takes its place.

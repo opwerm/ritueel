@@ -31,6 +31,7 @@ func (ck *checker) setupRecord(folder string, rec *files.Record) error {
 	var why string
 	var err error
 	card, isSetup := rec.SetupCard()
+	company := companyCeremonyOfRecord(rec)
 	switch {
 	case rec.Command == files.CommandClose:
 		if len(sealed) > 0 {
@@ -50,7 +51,7 @@ func (ck *checker) setupRecord(folder string, rec *files.Record) error {
 		why, err = ck.completedSetup(folder, card, rec)
 	case rec.CardAdoption != nil:
 		why, err = ck.completedCardAdoption(folder, rec)
-	case companyBirthRecord(rec): // its two sealed files are judged in company.go
+	case company != nil && company.newKeys != nil: // its kind judges its sealed files: see companySealed
 	case rec.CardSecretsAnswer != nil:
 		why, err = ck.completedCardAnswer(folder, rec)
 	case len(sealed) > 0:
@@ -102,9 +103,9 @@ func (ck *checker) closedSetup(rec *files.Record, sealed []files.FileRef) (strin
 		return "", err
 	case cp.why != "":
 		return "it lists a sealed file of a card, and the plan of the ceremony it closed cannot be read (" + cp.why + ")", nil
-	case cp.company != nil:
+	case len(cp.companyKeys) > 0:
 		var why string
-		ck.companySealed(cp.company.Keys, sealed, false, func(format string, args ...any) { why = fmt.Sprintf(format, args...) })
+		ck.companySealed(cp.companyKeys, sealed, false, func(format string, args ...any) { why = fmt.Sprintf(format, args...) })
 		return why, nil
 	case !seals:
 		return "it lists a sealed file of a card, and the ceremony it closed is not " + sealers, nil
