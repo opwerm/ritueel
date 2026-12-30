@@ -705,6 +705,7 @@ func TestApplyErrorMapsEachTypeOfTheEngineToOneCodedError(t *testing.T) {
 		{&ceremony.UsageError{Msg: "bad"}, ExitUsage},
 		{&ceremony.RefusedError{Reasons: []string{"a"}, Msg: "m"}, ExitRefused},
 		{&ceremony.BackendError{Reasons: []string{"key-dir"}, Msg: "m"}, ExitBackend},
+		{&ceremony.BackendError{Msg: "the card was not touched in time"}, ExitFailure},
 		{ceremony.ErrNotConfirmed, ExitNotConfirmed},
 		{ceremony.ErrNotBuilt, ExitFailure},
 		{ceremony.ErrNotFirst, ExitFailure},
