@@ -8,6 +8,8 @@ package weblink
 import (
 	"errors"
 	"slices"
+
+	"ritueel.id/ritueel/internal/stophelp"
 )
 
 // Link is the name of a page on the web.
@@ -19,7 +21,7 @@ type Link struct {
 	// Place is where the key of the goal lives: "cards", "cloud" or "file". The guides have one address for all of them, so
 	// it changes nothing today.
 	Place string `json:"place,omitempty"`
-	// Code is a help code, which is a heading of the help page.
+	// Code is a help code of [stophelp.Entries], which is a heading of the help page.
 	Code string `json:"code,omitempty"`
 	// Kind is a page of the settings of GitHub: "keys", "gpg" for a new GPG key, "ssh" for a new login key.
 	Kind string `json:"kind,omitempty"`
@@ -34,7 +36,6 @@ var (
 	// guides are those that the site has a page for. Other guides are files of the repository, and no page links to them.
 	guides = []string{"make-a-recovery-pair", "openpgp-sign-git", "openpgp-sign-releases", "openpgp-ssh-authentication"}
 	places = []string{"", "cards", "cloud", "file"}
-	codes  = []string{"touch-late", "card-unplugged", "fingerprint-differs"}
 	// settings are the pages of GitHub.
 	settings = map[string]string{"keys": "settings/keys", "gpg": "settings/gpg/new", "ssh": "settings/ssh/new"}
 )
@@ -50,7 +51,7 @@ func Address(l Link) (string, error) {
 			return site + "guides/" + l.Slug + "/", nil
 		}
 	case Link{Page: "help", Code: l.Code}:
-		if slices.Contains(codes, l.Code) {
+		if slices.ContainsFunc(stophelp.Entries(), func(e stophelp.Entry) bool { return e.Code == l.Code }) {
 			return site + "help#" + l.Code, nil // Without a slash, for a person who types it. The site leads to the page.
 		}
 	case Link{Page: "github", Kind: l.Kind}:

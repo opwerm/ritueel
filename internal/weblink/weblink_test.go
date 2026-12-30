@@ -4,13 +4,29 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
 	"ritueel.id/ritueel/internal/guide"
+	"ritueel.id/ritueel/internal/stophelp"
 )
+
+// helpCodes are the codes of the table of stops, sorted.
+func helpCodes(t *testing.T) []string {
+	t.Helper()
+	var codes []string
+	for _, e := range stophelp.Entries() {
+		codes = append(codes, e.Code)
+	}
+	if len(codes) == 0 {
+		t.Fatal("the table of stops has no code")
+	}
+	slices.Sort(codes)
+	return codes
+}
 
 func TestALinkHasItsAddress(t *testing.T) {
 	for want, l := range map[string]Link{
@@ -86,17 +102,56 @@ func TestEachGuideIsAPageOfTheSite(t *testing.T) {
 }
 
 func TestEachHelpCodeIsAHeadingOfTheHelpPage(t *testing.T) {
+	for _, code := range helpCodes(t) {
+		if got, err := Address(Link{Page: "help", Code: code}); got != site+"help#"+code || err != nil {
+			t.Errorf("the code %s gave %q, %v", code, got, err)
+		}
+	}
 	text, ok := repository(t, "docs/help.md")
 	if !ok {
-		t.Skip("the help page is not in this tree")
+		t.Fatal("the help page is not there")
 	}
 	var headings []string
 	for _, m := range regexp.MustCompile(`(?m)^## (\S+)$`).FindAllStringSubmatch(text, -1) {
 		headings = append(headings, m[1])
 	}
 	slices.Sort(headings)
-	if want := slices.Sorted(slices.Values(codes)); !slices.Equal(headings, want) {
+	if want := helpCodes(t); !slices.Equal(headings, want) {
 		t.Errorf("the help page has %q, and the program knows %q", headings, want)
+	}
+}
+
+// noScreensOfTheApp fails when the screens have something that [TestTheScreensKnowTheSameLinks] has to compare, in another
+// place than the one that it reads.
+func noScreensOfTheApp(t *testing.T) {
+	t.Helper()
+	own := regexp.MustCompile(`HELP_CODES|page:\s*'help'`)
+	looked := 0
+	err := filepath.WalkDir("../../ui/src", func(path string, d fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return err
+		case d.IsDir() && d.Name() == "app" && filepath.Dir(path) == filepath.Clean("../../ui/src"):
+			t.Error("ui/src/app is there, and ui/src/app/lib/links.ts is not: point this test at the list of the screens")
+			return fs.SkipDir
+		case d.IsDir():
+			return nil
+		}
+		text, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		looked++
+		if own.Match(text) {
+			t.Errorf("%s has help codes, and this test does not compare them", path)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if looked == 0 {
+		t.Error("ui/src has no file, so this test looks at nothing")
 	}
 }
 
@@ -104,7 +159,9 @@ func TestEachHelpCodeIsAHeadingOfTheHelpPage(t *testing.T) {
 func TestTheScreensKnowTheSameLinks(t *testing.T) {
 	text, ok := repository(t, "ui/src/app/lib/links.ts")
 	if !ok {
-		t.Skip("the screens of the app are not in this tree")
+		// Not a skip: screens without that file must have no screens of the app and no list or help link of their own.
+		noScreensOfTheApp(t)
+		return
 	}
 	list := func(name string) []string {
 		t.Helper()
@@ -118,8 +175,8 @@ func TestTheScreensKnowTheSameLinks(t *testing.T) {
 		}
 		return out
 	}
-	if got := list("HELP_CODES"); !slices.Equal(slices.Sorted(slices.Values(got)), slices.Sorted(slices.Values(codes))) {
-		t.Errorf("the screens know the codes %q", got)
+	if got, want := slices.Sorted(slices.Values(list("HELP_CODES"))), helpCodes(t); !slices.Equal(got, want) {
+		t.Errorf("the screens know the codes %q, and the program knows %q", got, want)
 	}
 	for _, slug := range list("GUIDES_ONLINE") {
 		if !slices.Contains(guides, slug) {
