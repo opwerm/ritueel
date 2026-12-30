@@ -181,10 +181,6 @@ func wantRootCard(dir, name string, serial openpgpapp.Serial, n int, p person, n
 			if strings.Contains(text, "{label: "+rootLabels[n]+",") {
 				return text, nil
 			}
-			entry := entry
-			if n == 0 && !listsAdopted(text) { // a first key replaces none, and has no days beside an old one
-				entry = "  - {label: " + rootLabels[n] + ", role: published, card: " + name + ", replaces: none, user_ids: [" + quoted(p.address) + "]}\n"
-			}
 			return strings.TrimRight(text, "\n") + "\n" + entry, nil
 		})
 	})

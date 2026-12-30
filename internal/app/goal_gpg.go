@@ -246,7 +246,7 @@ func (j *gpgJob) dayCard(i int, name string) Work {
 
 // who asks whose keys these are, and makes the bundle of a person who has no key yet.
 func (j *gpgJob) who(ctx context.Context, l *Leader) error {
-	return l.sayWho(ctx, func(owner, dir string) error {
+	return l.sayWho(ctx, j.roots[0], func(owner, dir string) error {
 		return l.s.cfg.Keeper.KeepPlan(Plan{Goal: gpgGoal{}.ID(), Owner: owner, Dir: dir, AgreedAt: l.s.cfg.Now(), Roots: j.roots, Days: j.days})
 	})
 }

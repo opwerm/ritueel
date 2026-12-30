@@ -381,7 +381,7 @@ One second word of `cards` is not a word that only shows: **`ritueel cards check
 - **Test keys only, not yet with real root cards.** It takes root cards that a card file marks as test cards, and a key whose name ends with `(TEST ONLY)`. No flag changes that. The first line on the terminal says so.
 - **Tested with model cards and a made-up window only.** It has not run on a real card.
 - **What it keeps.** [The list of your owners](/reference/owners/), and the small file of a plan that is not finished ([record 0028](../decisions/0028-an-unfinished-plan-is-kept-in-the-owners-folder.md)). Each new bundle lies in the folder of its owner.
-- **Your old key and your two places.** It looks for the exported key in the top folder of each stick, disk and usual folder, and takes the first one. It takes the first two places for files, sticks first. Choosing others is not built yet.
+- **Your old key and your two places.** It looks for the exported key in the top folder of each stick, disk and usual folder, and takes the first one. It takes the first two places for files, sticks first. You can choose another file and another place.
 - **One at a time.** A second `ritueel app` of the same person says that one is open (exit code 1).
 - **The end.** When the window closes, a ceremony that runs stops at its next safe step, and the command waits for it.
 - **What it takes.** No argument, and no `--dir` yet (exit code 2). It protects its memory first, as the commands that open a key do (70 when swap appears).

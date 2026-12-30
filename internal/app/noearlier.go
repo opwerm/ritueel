@@ -20,7 +20,8 @@ var errNoEarlierKey = errors.New("app: the person has no earlier key")
 const whoTitle = "ritueel cannot use this name and address"
 
 // sayWho is the step "say whose keys these are". It starts the bundle, so that the goal can go on later: keep writes the plan file.
-func (l *Leader) sayWho(ctx context.Context, keep func(owner, dir string) error) error {
+// card is the name of the first root card.
+func (l *Leader) sayWho(ctx context.Context, card string, keep func(owner, dir string) error) error {
 	for {
 		a, err := l.Form(ctx, Now{Phase: PhaseForm}, actWho)
 		if err != nil {
@@ -52,20 +53,22 @@ func (l *Leader) sayWho(ctx context.Context, keep func(owner, dir string) error)
 		if err := l.settle(ctx); err != nil {
 			return err
 		}
-		return startBornBundle(l.s.dir, p, l.s.cfg.Now())
+		return startBornBundle(l.s.dir, p, card, l.s.cfg.Now())
 	}
 }
 
-// startBornBundle makes the bundle of a person who has no key yet. Its root file lists no key: [wantRootCard] enters each one with
-// its card. The settings come last, so a bundle that has them has the root file too.
-func startBornBundle(dir string, p person, now time.Time) error {
+// startBornBundle makes the bundle of a person who has no key yet. Its root file lists the first main key, with replaces: none, so
+// that every command knows from the start that nothing is taken over; [wantRootCard] enters the standby with its card. The settings
+// come last, so a bundle that has them has the root file too.
+func startBornBundle(dir string, p person, card string, now time.Time) error {
 	opt := starterOf(p, now)
 	opt.NoEarlierKey = true
-	return writeStart(dir, opt, bornRoot(p), bornSettings(p))
+	return writeStart(dir, opt, bornRoot(p, card), bornSettings(p))
 }
 
-func bornRoot(p person) string {
-	return "version: 1\nkind: openpgp\n" + testLine(p) + "encryption: false\nkeys:\n"
+func bornRoot(p person, card string) string {
+	return "version: 1\nkind: openpgp\n" + testLine(p) + "encryption: false\nkeys:\n" +
+		"  - {label: " + rootLabels[0] + ", role: published, card: " + card + ", replaces: none, user_ids: [" + quoted(p.address) + "]}\n"
 }
 
 func bornSettings(p person) string { return settingsOf(p, "[openpgp-card, piv]") }
