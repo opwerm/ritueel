@@ -117,10 +117,18 @@
         "Your keys to sign, to log in and to open mail"
       ],
       "state": "Up to date.",
-      "good": true
+      "good": true,
+      "use": {
+        "address": "quokka@example.org",
+        "file": "quokka-tester-public-key.asc"
+      }
     }
   ],
   "left": [
+    {
+      "kind": "install-root",
+      "root": "Quokka Lab Root"
+    },
     {
       "kind": "card-place",
       "card": "root-b",

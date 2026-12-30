@@ -65,6 +65,10 @@
   ],
   "left": [
     {
+      "kind": "install-root",
+      "root": "Quokka Lab Root"
+    },
+    {
       "kind": "card-place",
       "card": "root-b",
       "apartFrom": "root-a"

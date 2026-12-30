@@ -154,6 +154,8 @@ for (const [name, open] of Object.entries(SIDES)) {
           if (ask) await side.answer(ask, { yes: 'on' });
           return act({ do: 'publish-next' });
         }
+        case 'use-card':
+          return act({ do: 'card-used', card: now.card });
         case 'root-away':
           return act({ do: 'root-away', there: now.cards });
         default:
@@ -184,6 +186,7 @@ for (const [name, open] of Object.entries(SIDES)) {
         'Make day-a ready',
         'Make the keys of day-a',
         'Publish your new keys',
+        'Use day-a on this computer',
         'Put the root cards away',
       ]);
       expect(titles.indexOf('Choose two places for files')).toBeLessThan(titles.indexOf('Say yes to this plan'));

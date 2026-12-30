@@ -70,12 +70,13 @@ export function wantIn(hash: string): Want | undefined {
   const flag = (name: string) => FLAGS.get(query.get(name) ?? '');
   const [home, days, old, cloudSign] = [place('place'), query.get('days') ?? '', flag('old'), flag('cloudSign')];
   if (!home || !/^\d{1,2}$/.test(days) || old === undefined || cloudSign === undefined) return undefined;
-  const [signPlace, sharedAccount, newCards] = [place('signPlace'), flag('sharedAccount'), flag('newCards')];
+  const [signPlace, sharedAccount, newCards, oldSaid] = [place('signPlace'), flag('sharedAccount'), flag('newCards'), flag('oldSaid')];
   return {
     way: route.way,
     place: home,
     days: Number(days),
     old,
+    ...(oldSaid !== undefined && { oldSaid }),
     cloudSign,
     ...(signPlace && { signPlace }),
     ...(sharedAccount !== undefined && { sharedAccount }),

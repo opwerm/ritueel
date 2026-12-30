@@ -74,6 +74,9 @@ try {
   await has('A file can be copied without a trace', 'a locked file says its risk');
   await shot('03-result-file');
   await click('input[name=place][value=cards]');
+  await has('Before you start', 'the page says what to have ready');
+  await click('input[name=old][value=yes]');
+  await sleep(100);
   await press('This is what I want');
   await see('This is what we will do.');
   await sleep(100);
@@ -225,6 +228,9 @@ try {
   await see('Your keys are published.');
   await shot('32-published');
   await press('Go on');
+  await see('Use day-a on this computer.');
+  await shot('32b-use');
+  await press('Done');
   await see('Put the root cards away.');
   await press('Finish');
   await see('Five things are left.');
@@ -242,10 +248,11 @@ try {
   await see('Your cards.');
   await shot('41-cards');
   await jump('left');
-  await see('Three things are left.');
+  await see('Four things are left.');
+  await has('Use day-a on this computer', 'setting up the computer is left to do');
   await shot('42-left');
   await press('It is there now');
-  await see('Two things are left.');
+  await see('Three things are left.');
 
   const seen = JSON.parse(await evalJs('JSON.stringify(performance.getEntriesByType("resource").map((r) => r.name))'));
   expect(seen.length > 0 && seen.every((url) => url.startsWith(base)), `all ${seen.length} requests go to the server of the page`);

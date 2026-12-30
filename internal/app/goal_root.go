@@ -282,8 +282,12 @@ func (j *rootJob) saveCertificate(ctx context.Context, l *Leader) error {
 	}
 	f := l.Facts()
 	file := strings.ToLower(strings.ReplaceAll(f.Name, " ", "-")) + ".pem"
+	prints, err := certificatePrints(l.s.dir, f.Root.Certificates, f.Company)
+	if err != nil {
+		return err
+	}
 	for {
-		now := Now{Phase: PhaseForm, Root: &RootNow{Certificate: &RootCertificate{Root: f.Name, Until: f.Root.Until, SavedIn: at.Name}}}
+		now := Now{Phase: PhaseForm, Root: &RootNow{Certificate: &RootCertificate{Root: f.Name, Until: f.Root.Until, SavedIn: at.Name, Prints: prints}}}
 		a, err := l.Form(ctx, now, actCertPlace, actCertSave)
 		if err != nil {
 			return err
@@ -304,6 +308,7 @@ func (j *rootJob) saveCertificate(ctx context.Context, l *Leader) error {
 			}
 			continue
 		}
+		l.left = append(l.left, installLeft(f.Name))
 		now.Phase = PhaseDone
 		_, err = l.Form(ctx, now, actNext)
 		return err

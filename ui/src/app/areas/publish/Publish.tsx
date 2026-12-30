@@ -16,7 +16,7 @@ import { gitHubRows } from './GitHub';
 import { OlderCopies } from './Older';
 import { P, Take } from './parts';
 import { AddServer, serverRow, serverRows } from './Servers';
-import { headOf, isDue, kickerOf, titleOf, whatIsSent } from './words';
+import { countOf, headOf, isDue, kickerOf, readyWords, titleOf, whatIsSent } from './words';
 
 /* ---- the row with the public key ---- */
 
@@ -66,10 +66,10 @@ const olderRow = (facts: PublishFacts, older: Older): OpenRow => ({
   body: <OlderCopies facts={facts} older={older} />,
 });
 
-/* ---- the bar with the yes ---- */
+/* ---- the end of the page, with the yes ---- */
 
-/** The yes stays at the bottom of the window, so that it is seen beside every row. A low window has no room for that. */
-const BAR = 'mt-5.5 max-w-[720px] border-t-2 border-rule bg-bg pt-3 pb-2.5 [@media(min-height:620px)]:sticky [@media(min-height:620px)]:bottom-[var(--bar,0px)] [@media(min-height:620px)]:z-2';
+/** The yes stands at the end of the list and sticks to nothing: the person passes every row before it. */
+const END = 'mt-5.5 max-w-[720px] border-t-2 border-rule pt-3 pb-2.5';
 
 function Outcome({ facts, done }: { facts: PublishFacts; done: boolean }) {
   const { sent, servers } = facts;
@@ -106,7 +106,8 @@ function YesBar({ facts, plan, done, back }: { facts: PublishFacts; plan: boolea
       {words}
     </Button>
   );
-  const others = plan ? (done ? next('Go on', false) : undefined) : back;
+  // In a plan there is always a way on: nobody has to take the ticks away first.
+  const others = plan ? next(done ? 'Go on' : 'Go on without sending', false) : back;
   if (ask) {
     const out = servers.filter((s) => s.ticked === false).map((s) => s.name);
     return (
@@ -134,15 +135,29 @@ function YesBar({ facts, plan, done, back }: { facts: PublishFacts; plan: boolea
   );
 }
 
-/* ---- the rows and the bar ---- */
+/* ---- the rows and the yes ---- */
 
 /** The strip of "Try it" and the edge of the window. */
 const FOOT = 60;
 
+/** A named part of the page. */
+const Part = ({ title, note, children }: { title: string; note?: string; children: ReactNode }) => (
+  <div className="mt-5.5 [&>div]:mt-1.5">
+    <h2 className="text-body font-semibold">
+      <T>{title}</T>
+    </h2>
+    {note && (
+      <p className="text-small text-dim">
+        <T>{note}</T>
+      </p>
+    )}
+    {children}
+  </div>
+);
+
 function Places({ facts, plan = false, done = false, back }: { facts: PublishFacts; plan?: boolean; done?: boolean; back?: ReactNode }) {
   const { given } = useOutfit();
   const box = useRef<HTMLDivElement>(null);
-  const bar = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(done ? 'key' : undefined);
   const [leaving, setLeaving] = useState<string>();
   const [wanted, setWanted] = useState<string>();
@@ -198,27 +213,36 @@ function Places({ facts, plan = false, done = false, back }: { facts: PublishFac
     if (open !== undefined && row(open)?.closest('.grid')?.contains(document.activeElement)) seen(open, false);
   });
 
-  /** The bar can lie over a row that opens, and a row above it that closes draws it up. The page scrolls so far that it is seen. */
+  /** A row can open below the window, and a row above it that closes draws it up. The page scrolls so far that it is seen. */
   const seen = (id: string, opened: boolean) => {
     const at = row(id)?.closest('.grid')?.getBoundingClientRect();
     if (!at) return;
-    const foot = Math.min(bar.current?.getBoundingClientRect().top ?? window.innerHeight, window.innerHeight - FOOT);
+    const foot = window.innerHeight - FOOT;
     const hidden = Math.min(at.bottom + 12 - foot, at.top - 16);
     if (hidden > 0 || (opened && at.top < 0)) window.scrollBy({ top: hidden });
   };
 
-  const rows: OpenRow[] = [
-    { id: 'key', title: 'Your public key', state: 'ready: save or copy it', body: <PublicKey facts={facts} /> },
+  // The part has the name already, so the row says what to do with it.
+  const publicKey: OpenRow[] = [{ id: 'key', title: facts.noCopy ? 'Save it' : 'Save or copy it', state: 'ready', body: <PublicKey facts={facts} /> }];
+  const gitHub: OpenRow[] = gitHubRows(facts).map(({ done: there, ...one }) => ({ ...one, tick: there && <Mark name="tick" /> }));
+  const keyServers: OpenRow[] = [
     ...serverRows({ facts, done, leaving, leave: setLeaving, onGone: () => show('add') }),
     { id: 'add', title: 'Add a server', state: 'a key server of your own', body: <AddServer key={servers.length} facts={facts} onSend={(typed) => setWanted(servers.some((s) => s.name === serverName(typed)) ? undefined : serverName(typed))} /> },
-    ...gitHubRows(facts).map(({ done: there, ...one }) => ({ ...one, tick: there && <Mark name="tick" /> })),
     ...(facts.older && !plan ? [olderRow(facts, facts.older)] : []),
   ];
+  const part = (rows: OpenRow[]) => <OpenRows ticks rows={rows} open={open} onOpen={show} onOpened={(id) => byItself.current || seen(id, true)} />;
   return (
     <div ref={box}>
       {given && <Quiet>{given}</Quiet>}
-      <OpenRows ticks rows={rows} open={open} onOpen={show} onOpened={(id) => byItself.current || seen(id, true)} />
-      <div ref={bar} className={BAR}>
+      <Quiet>{`On this page: your public key, GitHub by hand, and the key servers${facts.ask && !done ? ', with one yes' : ''}.`}</Quiet>
+      <Part title="Your public key">{part(publicKey)}</Part>
+      <Part title="GitHub, by hand" note="ritueel never signs in there">
+        {part(gitHub)}
+      </Part>
+      <Part title="Key servers" note="what is sent can never be taken back">
+        {part(keyServers)}
+      </Part>
+      <div className={END}>
         <YesBar facts={facts} plan={plan} done={done} back={back} />
       </div>
     </div>
@@ -232,7 +256,11 @@ export function PublishStepPage({ step, now }: StepProps<'publish'>) {
   const facts = useView().publish?.find((f) => f.id === step.id);
   if (!facts) return null;
   const done = now.phase === 'done';
-  const { title, lead } = headOf(step, done);
+  const head = headOf(step, done, facts.noCopy);
+  // Not every server has it: the heading says how many do.
+  const count = done ? countOf(facts.servers) : undefined;
+  const title = count ?? head.title;
+  const lead = count ? readyWords(facts.noCopy) : head.lead;
   return (
     <>
       <H1>{title}</H1>

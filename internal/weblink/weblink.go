@@ -14,9 +14,9 @@ import (
 
 // Link is the name of a page on the web.
 type Link struct {
-	// Page is "guide", "help" or "github".
+	// Page is "guide", "learn", "help" or "github".
 	Page string `json:"page"`
-	// Slug is the name of a guide.
+	// Slug is the name of a guide, or of a page of "Understand".
 	Slug string `json:"slug,omitempty"`
 	// Place is where the key of the goal lives: "cards", "cloud" or "file". The guides have one address for all of them, so
 	// it changes nothing today.
@@ -35,6 +35,8 @@ const (
 var (
 	// guides are those that the site has a page for. Other guides are files of the repository, and no page links to them.
 	guides = []string{"make-a-recovery-pair", "openpgp-sign-git", "openpgp-sign-releases", "openpgp-ssh-authentication"}
+	// learn are the pages of "Understand" that the app names.
+	learn  = []string{"chain-private-pki"}
 	places = []string{"", "cards", "cloud", "file"}
 	// settings are the pages of GitHub.
 	settings = map[string]string{"keys": "settings/keys", "gpg": "settings/gpg/new", "ssh": "settings/ssh/new"}
@@ -49,6 +51,10 @@ func Address(l Link) (string, error) {
 	case Link{Page: "guide", Slug: l.Slug, Place: l.Place}:
 		if slices.Contains(guides, l.Slug) && slices.Contains(places, l.Place) {
 			return site + "guides/" + l.Slug + "/", nil
+		}
+	case Link{Page: "learn", Slug: l.Slug}:
+		if slices.Contains(learn, l.Slug) {
+			return site + "learn/" + l.Slug + "/", nil
 		}
 	case Link{Page: "help", Code: l.Code}:
 		if slices.ContainsFunc(stophelp.Entries(), func(e stophelp.Entry) bool { return e.Code == l.Code }) {

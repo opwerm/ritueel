@@ -7,8 +7,9 @@ import { first } from './first';
 import { places } from './places';
 import { publish } from './publish';
 import { root } from './root';
+import { use } from './use';
 
-export const AREAS: Record<string, Area> = { first, publish, changes, root, places };
+export const AREAS: Record<string, Area> = { first, publish, changes, root, places, use };
 const all = Object.values(AREAS);
 
 /** The page of a step, or nothing when it is not built yet. */

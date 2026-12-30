@@ -32,6 +32,7 @@ describe('the first own GPG key on two root cards and one day-to-day card', () =
       'Make day-a ready',
       'Make the keys of day-a',
       'Publish your new keys',
+      'Use day-a on this computer',
       'Put the root cards away',
     ]);
     const { just, left, owners } = me.engine.view();
@@ -419,7 +420,8 @@ describe('the places to jump to', () => {
 
   it('show the keys, with and without something left to do', () => {
     me.controls.jump('left');
-    expect(me.engine.view().left.map((l) => l.kind)).toEqual(['card-place', 'card-place', 'calendar']);
+    expect(me.engine.view().left.map((l) => l.kind)).toEqual(['use-card', 'card-place', 'card-place', 'calendar']);
+    void me.engine.act({ do: 'card-used', card: 'day-a' });
     void me.engine.act({ do: 'card-placed', card: 'root-a' });
     void me.engine.act({ do: 'card-placed', card: 'root-b' });
     void me.engine.act({ do: 'save-calendar' });

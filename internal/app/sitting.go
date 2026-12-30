@@ -21,7 +21,7 @@ type Places interface {
 	Folders() ([]Spot, error)
 	// OldKeys are the files that can be an exported GPG key.
 	OldKeys() ([]Spot, error)
-	// Documents is the folder for the files that a person reads later, such as the calendar file.
+	// Documents is the folder for the files that a person reads later, such as the calendar file and the commands for GnuPG.
 	Documents() (Spot, error)
 	// Chooser is for the page that chooses another folder or file than these.
 	Chooser
@@ -86,8 +86,9 @@ type Sitting struct {
 	dir    string
 	lead   context.CancelCauseFunc
 	wait   *waiter
-	moved  chan struct{} // closed and replaced when a card came or left
-	awaits bool          // a step waits for a new card
+	moved  chan struct{}        // closed and replaced when a card came or left
+	awaits bool                 // a step waits for a new card
+	saved  map[string]*UseSaved // the files of each card that were written in this run
 	life   context.Context
 	// seen hears each state, for a test: a page can miss one that is short. The lock is held.
 	seen func(View)
@@ -164,7 +165,6 @@ func (s *Sitting) look(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	f.Publishes = s.cfg.Publish != nil && s.cfg.Typed == nil
 	owners := List[Owner]{}
 	bundles := []*Facts{f}
 	s.mu.Lock()
@@ -194,6 +194,7 @@ func (s *Sitting) look(ctx context.Context) error {
 			return err
 		}
 	}
+	nameOwners(owners)
 	s.update(func() {
 		s.facts, s.owners, s.bundles = f, owners, bundles
 		if idle {
@@ -210,6 +211,8 @@ func (s *Sitting) read(ctx context.Context, book Book, dir string) (*Facts, erro
 		return nil, err
 	}
 	f.now, f.env, f.realRootCards = s.cfg.Now, s.env(), s.cfg.RealRootCards
+	f.Window = s.cfg.Typed == nil
+	f.Publishes = s.cfg.Publish != nil && f.Window
 	return f, nil
 }
 
@@ -218,6 +221,23 @@ func (s *Sitting) env() ceremony.Env {
 	e := s.cfg.Env
 	e.Now, e.In, e.InIsTerminal, e.Out = s.cfg.Now, nil, false, ceremony.NewConsole(io.Discard, io.Discard)
 	return e
+}
+
+// nameOwners puts the owner into the title of a tile when there are several: "Main key" would stand there twice. A key with
+// a name of its own keeps it.
+func nameOwners(owners List[Owner]) {
+	if len(owners) < 2 {
+		return
+	}
+	for _, o := range owners {
+		for _, g := range o.Groups {
+			for i := range g.Tiles {
+				if !g.Tiles[i].Named {
+					g.Tiles[i].Title += ", " + o.Name
+				}
+			}
+		}
+	}
 }
 
 // update changes the state for the page and wakes who waits for it.
@@ -389,13 +409,28 @@ func (s *Sitting) Act(ctx context.Context, m window.Message) error {
 		}
 		s.beginUnlock(a.card)
 		return nil
-	case a.word == actCardPlaced:
+	case a.word == actCardPlaced, a.word == actCardUsed, a.word == actRootInstalled:
+		// the line that the tick is for
+		done := Left{Kind: leftCardPlace, Card: a.card}
+		switch a.word {
+		case actCardUsed:
+			done.Kind = leftUseCard
+		case actRootInstalled:
+			done = installLeft(a.root)
+		}
 		n := len(s.left)
-		s.left = slices.DeleteFunc(slices.Clone(s.left), func(l Left) bool { return l.Kind == leftCardPlace && l.Card == a.card })
+		s.left = slices.DeleteFunc(slices.Clone(s.left), func(l Left) bool { return l.Kind == done.Kind && l.Card == done.Card && l.Root == done.Root })
 		if len(s.left) != n {
 			s.told()
 			return nil
 		}
+	case a.word == actUseSave:
+		if err := s.saveUse(a.card); err != nil {
+			s.cfg.Fault(err)
+			return window.ErrNotNow
+		}
+		s.told()
+		return nil
 	}
 	return window.ErrNotNow
 }
@@ -518,7 +553,9 @@ func (s *Sitting) end(l *Leader, err, why error) {
 	if err == nil || ended {
 		if err = s.cfg.Keeper.DropPlan(); err == nil {
 			s.mu.Lock()
-			left := append(slices.Clone(s.left), l.left...)
+			left := append(slices.DeleteFunc(slices.Clone(s.left), func(old Left) bool {
+				return old.Kind == leftInstallRoot && slices.ContainsFunc(l.left, func(now Left) bool { return now.Kind == old.Kind && now.Root == old.Root })
+			}), l.left...)
 			dated := !ended && s.goal.ID != signID // a signature of an intermediate makes and renews no key of the person
 			s.mu.Unlock()
 			if dated {
@@ -592,6 +629,9 @@ func (s *Sitting) cardList() List[Card] {
 		c := Card{Thing: Thing{Name: k.Name, Kind: KindCard, Role: k.Role, Colour: k.Colour}, ID: s.cards.idOf(k.Serial)}
 		c.Plugged = slices.ContainsFunc(seats, func(p seat) bool { return p.serial == k.Serial })
 		c.Holds, c.State, c.Good = holds(s.bundles, k)
+		if of := useOf(s.bundles, k); of != nil {
+			c.Use = &CardUse{Address: of.Address, File: s.keyFile(of.Dir), Saved: s.saved[k.Name]}
+		}
 		out = append(out, c)
 	}
 	strange := 0

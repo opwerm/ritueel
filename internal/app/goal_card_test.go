@@ -132,7 +132,14 @@ func TestOneMoreDayCard(t *testing.T) {
 	if !r.holdsKeys("day-b") || !r.holdsKeys("day-a") {
 		t.Error("both day-to-day cards must hold their keys")
 	}
-	if last.Just == nil || last.Just.Made != "" || len(last.Left) != 2 || calendarLine(last) == nil { // the line of the first goal stays
+	// the line of the first goal stays, beside those of the calendar and of the two cards that this computer does not use yet
+	rest := others(last.Left, leftCalendar, leftUseCard)
+	for _, name := range []string{"day-a", "day-b"} {
+		if !slices.Contains(last.Left, Left{Kind: leftUseCard, Card: name}) {
+			t.Errorf("no line to use %s: %+v", name, last.Left)
+		}
+	}
+	if last.Just == nil || last.Just.Made != "" || len(rest) != 1 || calendarLine(last) == nil {
 		t.Errorf("after the goal: just %+v, left %+v", last.Just, last.Left)
 	}
 	for _, name := range []string{"day-a", "day-b"} {

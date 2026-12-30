@@ -19,7 +19,7 @@ import Typography from '@mui/material/Typography';
 import { useOutfit } from '../engine/context';
 import type { LinkName } from '../engine/types';
 import { Mark, type MarkName } from '../draw/marks';
-import { addressOf, isOnline, type HelpCode } from '../lib/links';
+import { addressOf, GUIDE_FILES, isOnline, type HelpCode } from '../lib/links';
 import { BoxOff, BoxOn, RoundOff, RoundOn } from './choose';
 import { Mono, plainText, said, T } from './T';
 
@@ -291,6 +291,8 @@ export const Tick = ({ checked, onChange, label }: { checked: boolean; onChange:
 export interface OpenRow {
   id: string;
   title: ReactNode;
+  /** A small line below the title: what the row is for. */
+  purpose?: string;
   /** The short state at the right, such as "sent". */
   state?: ReactNode;
   tone?: 'ok' | 'due';
@@ -316,7 +318,8 @@ export function OpenRows({ rows, open: given, onOpen, onOpened, ticks }: OpenRow
   const [open, change] = onOpen ? [given, onOpen] : [mine, setMine];
   return (
     <div className="mt-4.5 max-w-[720px] border-t border-line">
-      {rows.map(({ id, title, state, tone, tick, body }) => {
+      {rows.map(({ id, title, purpose, state, tone, tick, body }) => {
+        const name = <b className="text-big underline decoration-1 underline-offset-4 wrap-anywhere">{said(title)}</b>;
         const row = (
           <Accordion
             key={id}
@@ -326,7 +329,10 @@ export function OpenRows({ rows, open: given, onOpen, onOpened, ticks }: OpenRow
             slotProps={{ transition: { onEntered: () => onOpened?.(id), onExited: () => open !== undefined && open !== id && onOpened?.(open) } }}
           >
             <AccordionSummary id={`row-${id}`} aria-controls={`body-${id}`}>
-              <b className="flex-[1_1_220px] text-big underline decoration-1 underline-offset-4 wrap-anywhere">{said(title)}</b>
+              <span className="flex-[1_1_220px]">
+                {name}
+                {purpose && <span className="block text-small text-dim">{said(purpose)}</span>}
+              </span>
               {state && <span className={`text-small ${STATE[tone ?? 'plain']}`}>{said(state)}</span>}
             </AccordionSummary>
             <AccordionDetails className={ticks ? 'pt-1' : undefined}>{body}</AccordionDetails>
@@ -370,7 +376,18 @@ export const GuideLine = ({ to }: { to: LinkName }) =>
     </FootLine>
   );
 
-export const HelpLine = ({ code }: { code: HelpCode }) => (
+/** A plan names its guide also when the site has no page for it: then by the file, without a link. */
+export const PlanGuide = ({ to }: { to: LinkName }) => {
+  const title = to.page === 'guide' && !isOnline(to) ? GUIDE_FILES[to.slug] : undefined;
+  if (!title || to.page !== 'guide') return <GuideLine to={to} />;
+  return (
+    <FootLine>
+      <T>{`The guide for this: “${title}” in the files of ritueel, docs/guides/${to.slug}.md.`}</T>
+    </FootLine>
+  );
+};
+
+export const HelpLine =({ code }: { code: HelpCode }) => (
   <FootLine>
     Help code{' '}
     <b>

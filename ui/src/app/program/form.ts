@@ -71,6 +71,7 @@ const card = members<App.Card>({
   holds: texts,
   state: text,
   good: flag,
+  use: maybe(members<NonNullable<App.Card['use']>>({ address: text, file: text, saved: maybe(members<{ folder: string; files: string[] }>({ folder: text, files: texts })) })),
 });
 
 const owner = members<App.Owner>({
@@ -95,6 +96,7 @@ const want = members<App.Want>({
   place,
   days: count,
   old: flag,
+  oldSaid: maybe(flag),
   cloudSign: flag,
   signPlace: maybe(place),
   sharedAccount: maybe(flag),
@@ -115,6 +117,7 @@ const changesWant = kinds<Changes.ChangesWant, 'goal'>('goal', {
 const day = members<Changes.Day>({ year: count, month: count, day: count });
 const linkName = kinds<App.LinkName, 'page'>('page', {
   guide: { slug: text, place: maybe(place) },
+  learn: { slug: text },
   help: { code: text },
   github: { kind: word<'keys' | 'gpg' | 'ssh'>({ keys: 1, gpg: 1, ssh: 1 }) },
 });
@@ -185,6 +188,9 @@ export const act: Check<App.Act> = kinds<App.Act, 'do'>('do', {
   'card-placed': { card: text },
   unlock: { card: text },
   'save-calendar': {},
+  'use-save': { card: text },
+  'card-used': { card: text },
+  'card-use-later': { card: text },
   'publish-open': { id: text },
   'publish-look': { id: text, at: maybe(text) },
   'publish-tick': { id: text, server: text, on: flag },
@@ -203,11 +209,13 @@ export const act: Check<App.Act> = kinds<App.Act, 'do'>('do', {
   'cards-marked': {},
   'end-day': { key: text, day },
   'card-told': { card: text, told: flag },
+  'login-off': { card: text },
   'open-folder': {},
   'open-keys': {},
   'root-name': { name: text },
   'root-certificate-place': {},
   'root-certificate-save': {},
+  'root-installed': { root: text },
   'root-away': { there: texts },
   'sign-program': { id: program },
   'sign-other-program': {},
@@ -257,6 +265,7 @@ export const preview: Check<App.Preview> = members<App.Preview>({
   risk: maybe(text),
   notBuilt: maybe(texts),
   pair: maybe(texts),
+  cards: maybe(members<NonNullable<App.Preview['cards']>>({ now: count, advised: maybe(count) })),
   plan: members<App.Plan>({
     minutes: count,
     rows: list(members<App.Plan['rows'][number]>({ title: text, does: text, needs: text })),
@@ -318,6 +327,7 @@ const firstSteps = {
   },
   'end-places': { ...base, isNew: maybe(flag) },
   files: { ...base, isNew: maybe(flag), second: maybe(flag) },
+  'use-card': { ...base, card: text },
 };
 const rootSteps = {
   'root-name': base,
@@ -475,7 +485,9 @@ const now = members<App.Now>({
   places: maybe(texts),
   root: maybe(
     members<RootNow>({
-      certificate: maybe(members<NonNullable<RootNow['certificate']>>({ root: text, until: text, savedIn: text })),
+      certificate: maybe(
+        members<NonNullable<RootNow['certificate']>>({ root: text, until: text, savedIn: text, prints: list(members<{ name: string; text: string }>({ name: text, text })) }),
+      ),
       sign: maybe(signNow),
     }),
   ),
@@ -511,6 +523,8 @@ const goal: Check<App.Goal> = (value) => {
 const left = kinds<App.Left, 'kind'>('kind', {
   'card-place': { card: maybe(text), apartFrom: maybe(text) },
   calendar: { day: text, failed: maybe(flag) },
+  'use-card': { card: text },
+  'install-root': { root: text, renewed: maybe(flag) },
   publish: {
     key: text,
     why: word<Publish.PublishLeft['why']>({ new: 1, changed: 1, servers: 1, silent: 1, nowhere: 1, github: 1, mail: 1 }),
@@ -520,6 +534,7 @@ const left = kinds<App.Left, 'kind'>('kind', {
   'old-key-day': { key: text, way, names: texts, brought: flag, owner: maybe(text) },
   'old-key-due': { key: text, way, names: texts, brought: flag, day: text, past: flag, owner: maybe(text) },
   'no-day-card': { key: text },
+  'old-login': { card: text },
   'card-behind': { card: text, name: text, lacks: text, owner: maybe(text) },
   'service-soon': { key: text, name: text, until: text, owner: maybe(text) },
 });

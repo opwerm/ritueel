@@ -431,6 +431,9 @@ func (r *rig) publishesBeforeTheCardGoesBack(from int) {
 	r.t.Helper()
 	kinds := r.kindsSince(from)
 	at := slices.Index(kinds, "publish")
+	if use := slices.Index(kinds, stepUseCard); use >= 0 && use == at+1 {
+		at = use // the step of this computer stands between them
+	}
 	if at < 0 || slices.Index(kinds, "card-back") != at+1 {
 		r.t.Errorf("the steps %q", kinds)
 	}
@@ -455,4 +458,9 @@ func TestAPageKnowsThatItsKeyIsPublished(t *testing.T) {
 	if p.published() {
 		t.Error("published while the server is still asked")
 	}
+}
+
+// others are the lines of "Left to do" of no kind of these.
+func others(left []Left, kinds ...string) []Left {
+	return slices.DeleteFunc(slices.Clone(left), func(l Left) bool { return slices.Contains(kinds, l.Kind) })
 }

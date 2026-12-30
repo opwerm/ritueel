@@ -222,6 +222,13 @@
         "oldSigns": true
       },
       {
+        "kind": "use-card",
+        "part": 3,
+        "title": "Use day-a on this computer",
+        "needs": "your computer",
+        "card": "day-a"
+      },
+      {
         "kind": "root-away",
         "part": 4,
         "title": "Put the root cards away",

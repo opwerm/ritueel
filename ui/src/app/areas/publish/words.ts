@@ -5,7 +5,18 @@ import { list, WAY_WORDS } from '../../lib/words';
 /** A server that lacks something, and can get it. */
 export const isDue = ({ ticked }: PublishServer) => ticked !== undefined;
 
-export function headOf({ which, names, lost }: Sends, done: boolean): { title: string; lead: string } {
+export const readyWords = (noCopy?: boolean) => `Your public key is ready: ${noCopy ? 'save it' : 'save or copy it'} here.`;
+
+const HOLDS = ['ok', 'mail', 'more'];
+
+/** "1 of 2 servers has it.", when one server shows the key and another lacks it. */
+export function countOf(servers: PublishServer[]): string | undefined {
+  const has = servers.filter((s) => HOLDS.includes(s.which)).length;
+  if (!has || has === servers.length || servers.some((s) => s.which === 'looking')) return undefined;
+  return `${has} of ${servers.length} servers ${has === 1 ? 'has' : 'have'} it.`;
+}
+
+export function headOf({ which, names, lost }: Sends, done: boolean, noCopy?: boolean): { title: string; lead: string } {
   const of = lost?.owner ? ` of ${lost.owner}` : '';
   const day = list(names);
   const title = {
@@ -17,7 +28,7 @@ export function headOf({ which, names, lost }: Sends, done: boolean): { title: s
   }[which][done ? 1 : 0];
   if (!done) return { title: title ?? '', lead: which === 'first' ? 'This is the only step that you cannot take back.' : 'You cannot take this back.' };
   const found = which === 'lost-card' || which === 'changed' ? 'Whoever fetches the public key again sees them.' : `Everybody can find ${which === 'new-main' ? 'it' : 'them'} now.`;
-  return { title: title ?? '', lead: `${found} Your public key is ready: save or copy it here.` };
+  return { title: title ?? '', lead: `${found} ${readyWords(noCopy)}` };
 }
 
 /** "The public keys of root-a, root-b and day-a." What a person says yes to, in full. */
@@ -50,5 +61,6 @@ export const kickerOf = ({ way, owner }: PublishFacts) => (owner ? `${owner}: ${
 export function titleOf({ servers }: PublishFacts): string {
   const due = servers.filter(isDue);
   if (due.length) return due.every((s) => !s.lines.length) ? 'Publish your public key?' : 'Publish what changed?';
-  return servers.some((s) => s.which === 'ok' || s.which === 'mail') ? 'Your public key is published.' : 'Your public key.';
+  // "published" is said of every server, or not at all.
+  return countOf(servers) ?? (servers.some((s) => s.which === 'ok' || s.which === 'mail') ? 'Your public key is published.' : 'Your public key.');
 }

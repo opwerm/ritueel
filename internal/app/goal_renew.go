@@ -293,7 +293,20 @@ func (j *renewJob) Outline(f *Facts) Outline {
 		out.Parts, back = []string{"Renew", "Publish", "Put away"}, 2
 		out.Steps = append(out.Steps, publishWork(PublishStep{Base: publishBase(1, "Publish what changed"), Which: "changed", Main: f.Published}))
 	}
-	out.Steps = append(out.Steps, cardBack(j.signer, apart, back))
+	last := cardBack(j.signer, apart, back)
+	if j.root {
+		do := last.Do
+		last.Do = func(ctx context.Context, l *Leader) error {
+			if err := do(ctx, l); err != nil {
+				return err
+			}
+			line := installLeft(l.Facts().Company.Name)
+			line.Renewed = true
+			l.left = append(l.left, line)
+			return nil
+		}
+	}
+	out.Steps = append(out.Steps, last)
 	return out
 }
 

@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ChangesWant } from '../../engine/changes';
-import type { PublishAct } from '../../engine/publish';
+import type { PublishAct, PublishServer } from '../../engine/publish';
 import type { View } from '../../engine/types';
 import { drawn, safePages, wordsOf, type Walked } from '../../testkit';
 import type { Person } from '../../try/testkit';
 import { at, begin, cardId, doChange } from '../changes/testkit';
 import { PublishPage } from './Publish';
+import { countOf } from './words';
 
 // The Publish page in each state that the made-up servers and GitHub can have. Its rows are closed: a closed row is in the
 // markup too, so the tests read all of it.
@@ -125,6 +126,37 @@ describe('the page', () => {
     expect(text).not.toContain('Yes: send');
   });
 
+  it('has the yes at the end of the list, stuck to nothing, after one line of what the page holds and three named parts', () => {
+    const me = at('publish');
+    const html = drawn(me.engine.view());
+    const text = wordsOf(html).replace(/\s+/g, ' ');
+    const order = [
+      'On this page: your public key, GitHub by hand, and the key servers, with one yes.',
+      'Your public key',
+      'GitHub, by hand',
+      'ritueel never signs in there',
+      'so that your commits show “Verified”',
+      'so that you can push and log in with your day-to-day card',
+      'Key servers',
+      'what is sent can never be taken back',
+      'keys.openpgp.org',
+      'Add a server',
+      'Yes: send my new keys',
+      'Go on without sending',
+    ];
+    let from = 0;
+    for (const words of order) {
+      const at = text.indexOf(words, from);
+      expect(at, words).toBeGreaterThanOrEqual(0);
+      from = at + words.length;
+    }
+    // "Try it" has its strip and nothing of the page sticks.
+    expect(html.slice(html.indexOf('<main'), html.indexOf('</main>'))).not.toContain('sticky');
+    const ids = [...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
+    expect(ids.filter((id, i) => ids.indexOf(id) !== i)).toEqual([]);
+    expect(ids).toEqual(expect.arrayContaining(['github-name-gpg', 'github-name-ssh']));
+  });
+
   it('claims only what was read back, and says who refused', () => {
     const me = at('publish-trouble');
     send(me);
@@ -199,5 +231,16 @@ describe('the page', () => {
     expect(text).toContain('No answer yet about');
     act(me, { do: 'publish-made', id: MAIN, key: other.key, made: false });
     expect(words(me, Main)).toContain('Somebody else can use your main key. All its keys end with it.');
+  });
+});
+
+describe('the heading when not every server has the key', () => {
+  const rows = (...which: string[]) => which.map((w, i) => ({ name: `keys${i}.example.org`, which: w, lines: [] }) as unknown as PublishServer);
+  it('names the count, and says "published" only of all', () => {
+    expect(countOf(rows('ok', 'none'))).toBe('1 of 2 servers has it.');
+    expect(countOf(rows('ok', 'mail', 'silent'))).toBe('2 of 3 servers have it.');
+    expect(countOf(rows('ok', 'mail'))).toBeUndefined();
+    expect(countOf(rows('none', 'none'))).toBeUndefined();
+    expect(countOf(rows('ok', 'looking'))).toBeUndefined();
   });
 });

@@ -1,6 +1,5 @@
 {
   "lead": "After this your day-to-day keys are valid until 30 Nov 2028.",
-  "notBuilt": "ritueel does not publish your keys in this window yet. You do that yourself at the end.",
   "rows": [
     {
       "title": "New dates",
@@ -8,7 +7,7 @@
     },
     {
       "title": "Publish",
-      "does": "Publish the new dates yourself. This cannot be taken back."
+      "does": "Publish your public key again. This cannot be taken back."
     },
     {
       "title": "Put root-a back",

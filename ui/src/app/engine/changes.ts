@@ -100,6 +100,8 @@ export type ChangesAct =
   | { do: 'end-day'; key: string; day: Day }
   /** The person says that the login key of this card is on the servers. ritueel cannot see it. */
   | { do: 'card-told'; card: string; told: boolean }
+  /** The person says that the login key of a lost card is off GitHub and off their servers. `card` is its name. */
+  | { do: 'login-off'; card: string }
   | { do: 'open-folder' }
   | { do: 'open-keys' };
 
@@ -110,6 +112,8 @@ export type ChangesLeft =
   /** The day to end an old key is here. `past`: it was an earlier day. */
   | { kind: 'old-key-due'; key: string; way: Way; names: string[]; brought: boolean; day: string; past: boolean; owner?: string }
   | { kind: 'no-day-card'; key: string }
+  /** A day-to-day card is lost. Its login key stays on GitHub and on servers until a person takes it off. */
+  | { kind: 'old-login'; card: string }
   | { kind: 'card-behind'; card: string; name: string; lacks: string; owner?: string }
   /** The certificate of a service ends in the next weeks. */
   | { kind: 'service-soon'; key: string; name: string; until: string; owner?: string };
