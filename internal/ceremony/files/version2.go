@@ -13,7 +13,7 @@ import (
 
 // LowestVersion is the lowest version that can hold the plan, and the only one that it is written in.
 func (p *Plan) LowestVersion() int64 {
-	if p.CompanyBirth != nil && p.CompanyBirth.CertificateOnly || p.Renewal != nil && p.Renewal.CertificateOnly {
+	if p.CloudBirth != nil || p.CompanyBirth != nil && p.CompanyBirth.CertificateOnly || p.Renewal != nil && p.Renewal.CertificateOnly {
 		return ExtendedVersion
 	}
 	return FormatVersion

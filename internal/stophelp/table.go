@@ -44,7 +44,8 @@ func NotMet() map[string]string {
 	const (
 		leftOut = "a line of a plan that says what it leaves out; the plan goes on"
 		revokes = "why a key is revoked, which is chosen or written; it is not a stop"
-		cloud   = "a check of a root key in the cloud, which no command makes yet"
+		cloud   = "a check of a key in the cloud: no command makes it for a root key yet, and sign release makes it in a workflow"
+		signs   = "a stop of sign release, which runs in a release workflow with no person there"
 	)
 	return map[string]string{
 		"declined":              "the person said no at the confirmation, so they know why nothing happened",
@@ -74,6 +75,19 @@ func NotMet() map[string]string {
 		"kms-replica":           cloud,
 		"kms-tags":              cloud,
 		"kms-session":           cloud,
+		"signing-key-missing":   signs,
+		"signing-key-unbound":   signs,
+		"signing-key-revoked":   signs,
+		"signing-key-ended":     signs,
+		"main-key":              signs,
+		"main-key-revoked":      signs,
+		"main-key-ended":        signs,
+		"public-key-file":       signs,
+		"release-file":          signs,
+		"output-file":           signs,
+		"kms-access-denied":     signs,
+		"kms-multi-region":      signs,
+		"kms-signature":         signs,
 	}
 }
 

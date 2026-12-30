@@ -21,6 +21,8 @@ const (
 	supportPath = cardPath + "/rootcardtest"
 	supportDir  = cardDir + "/rootcardtest"
 	driverPath  = "atoom.id/key/yubikey"
+	// appDir is the app, which opens a root card for its PIN and for no work with a key.
+	appDir = "internal/app"
 )
 
 // simulated are the packages that hold a card or a maker that is not one.
@@ -29,7 +31,7 @@ var simulated = []string{
 }
 
 // findings returns what one source file does that this package forbids: an import of this package by a program
-// that is not a ceremony, an import of the driver outside of this package and its test support, a simulated card or
+// that is neither a ceremony nor the app, a job of the app with a root card that is not its PIN, an import of the driver outside of this package and its test support, a simulated card or
 // maker in a program, a call of ForTest in a program, and a start of the driver on the devices of the machine in a
 // test or in the test support.
 func findings(t *testing.T, path, src string) []string {
@@ -50,7 +52,7 @@ func findings(t *testing.T, path, src string) []string {
 			t.Fatal(err)
 		}
 		switch {
-		case p == cardPath && program && dir != "internal/ceremony":
+		case p == cardPath && program && dir != "internal/ceremony" && dir != appDir:
 			out = append(out, "import "+p)
 		case (p == driverPath || strings.HasPrefix(p, driverPath+"/")) && dir != cardDir && !support:
 			out = append(out, "import "+p)
@@ -76,6 +78,8 @@ func findings(t *testing.T, path, src string) []string {
 				out = append(out, x.Name+".New")
 			case program && x.Name == names[cardPath] && s.Sel.Name == "ForTest":
 				out = append(out, x.Name+".ForTest")
+			case program && dir == appDir && x.Name == names[cardPath] && strings.HasPrefix(s.Sel.Name, "Job") && s.Sel.Name != "JobSetPIN":
+				out = append(out, x.Name+"."+s.Sel.Name)
 			}
 		}
 		if c, ok := n.(*ast.CallExpr); ok {
@@ -201,6 +205,8 @@ func TestTheScanFinds(t *testing.T) {
 	}{
 		"a command":              {"internal/cli/x.go", "package cli\n" + card, 1},
 		"a ceremony":             {"internal/ceremony/x.go", "package ceremony\n" + card, 0},
+		"the app sets a PIN":     {appDir + "/x.go", "package app\n" + card + "\nvar _ = rootcard.JobSetPIN", 0},
+		"another job of the app": {appDir + "/x.go", "package app\n" + card + "\nvar _ = rootcard.JobAdopt", 1},
 		"a test":                 {"internal/cli/x_test.go", "package cli\n" + card, 0},
 		"the driver elsewhere":   {"internal/ceremony/x.go", "package ceremony\n" + driver, 1},
 		"the driver here":        {cardDir + "/x.go", "package rootcard\n" + driver + "\nvar _ = yubikey.New", 0},
