@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"io"
 	"slices"
 	"sync"
 	"time"
@@ -40,6 +41,11 @@ type Config struct {
 	// Link opens a page outside the app in the normal browser. The page asks for it by name, and whoever opens it holds the
 	// addresses. nil opens none.
 	Link func(Link) error
+	// Typed is set by a front at a terminal. It gives the input and a new console for one run, and the yes is then typed as
+	// on the command line. nil is the window.
+	Typed func() (io.Reader, *ceremony.Console)
+	// Ran hears each ceremony that was recorded. nil is nobody.
+	Ran func(Ran)
 	// Fault hears a fault of the program, which has no place in the state for the page. It may hold a path, and holds no secret. nil
 	// is nobody.
 	Fault func(error)

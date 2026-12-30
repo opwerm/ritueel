@@ -123,8 +123,9 @@ func (l *Leader) settle(ctx context.Context) error {
 			return nil
 		}
 		err := change(l.s.dir, func(w *fsxWriter) error {
-			_, err := ceremony.Close(ctx, ceremony.CloseIn{Writer: w, Env: l.env(), Ceremony: open, Reason: "the run stopped",
-				Confirm: ceremony.Confirm{Window: yesIn(l.s.cfg.Window)}})
+			env, confirm := l.confirm(yesIn(l.s.cfg.Window))
+			_, err := ceremony.Close(ctx, ceremony.CloseIn{Writer: w, Env: env, Ceremony: open, Reason: "the run stopped",
+				Confirm: confirm})
 			return err
 		})
 		if look := l.s.look(ctx); look != nil {
@@ -276,12 +277,16 @@ func (l *Leader) try(ctx context.Context, want Ceremony) (done bool, stop *StopV
 		l.Show(now)
 	}
 	show()
-	_, err = p.c.Run(ctx, next.Inputs{Env: l.env(), Confirm: ceremony.Confirm{Window: a}, KeyDir: keyDir, EndNotices: endNotices,
+	env, confirm := l.confirm(a)
+	_, err = p.c.Run(ctx, next.Inputs{Env: env, Confirm: confirm, KeyDir: keyDir, EndNotices: endNotices,
 		Export: want.Export, Change: l.s.cfg.Change, Cards: p.opens.only(l.s.cfg.Readers.Cards), Ask: a, Events: func(e ceremony.Event) {
 			p.track.told(e, l.s.cfg.Now())
 			show()
 		}})
 	if err == nil {
+		if l.s.cfg.Ran != nil {
+			l.s.cfg.Ran(Ran{Kind: want.Kind, Bundle: l.s.dir, KeyDir: keyDir, EndNotices: endNotices, Export: want.Export != nil})
+		}
 		l.Show(Now{Phase: PhaseDone, Lines: p.track.shown(), Touched: p.track.touched})
 		return true, nil, nil
 	}
