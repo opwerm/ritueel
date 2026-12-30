@@ -24,6 +24,10 @@ type Leader struct {
 	old  *oldKey
 	// places are the two folders for files, once the person said yes to them.
 	places []Spot
+	// chosen are the places that the person chose themselves, by their number, in place of those of the computer.
+	chosen [2]*choice
+	// choosing is the page that chooses, while it stands in front of the step.
+	choosing *ChooseView
 	// known are the cards whose PIN the person set or typed in this try.
 	known map[string]bool
 }
@@ -92,7 +96,7 @@ func (l *Leader) Until(ctx context.Context, look func() (now Now, takes []string
 			return nil, ctx.Err()
 		}
 		w := &waiter{takes: takes, got: make(chan act, 1)}
-		s.update(func() { s.goal.Now, s.wait = now, w })
+		s.update(func() { s.goal.Now, s.wait, s.choose = now, w, l.choosing })
 		var err error
 		select {
 		case <-moved:

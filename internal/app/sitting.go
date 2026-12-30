@@ -17,6 +17,8 @@ type Places interface {
 	Folders() ([]Spot, error)
 	// OldKeys are the files that can be an exported GPG key.
 	OldKeys() ([]Spot, error)
+	// Chooser is for the page that chooses another folder or file than these.
+	Chooser
 }
 
 // Spot is a folder or a file.
@@ -58,6 +60,7 @@ type Sitting struct {
 	goal    *GoalView
 	left    List[Left]
 	just    *Just
+	choose  *ChooseView
 	// job is the goal that is started, and lead ends it while it is led.
 	kind   Goal
 	job    Job
@@ -205,7 +208,7 @@ func (s *Sitting) View(ctx context.Context, after int64) (int64, any, error) {
 
 // view is the state of now. The caller holds the lock.
 func (s *Sitting) view() View {
-	v := View{Owners: s.owners, Cards: s.cardList(), Left: slices.Clone(s.left), Just: s.just}
+	v := View{Owners: s.owners, Cards: s.cardList(), Left: slices.Clone(s.left), Just: s.just, Choose: s.choose}
 	if s.goal != nil {
 		g := *s.goal
 		v.Goal = &g

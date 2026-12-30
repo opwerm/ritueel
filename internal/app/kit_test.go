@@ -114,6 +114,7 @@ func (m *memory) DropPlan() error {
 
 // spots are the places of the computer.
 type spots struct {
+	*computer
 	mu            sync.Mutex
 	folders, keys []Spot
 }
@@ -139,16 +140,17 @@ func (s *spots) set(key Spot) {
 
 // rig is the computer with its cards. It outlives a Sitting, as a computer does a program.
 type rig struct {
-	t      *testing.T
-	keeper *memory
-	places *spots
-	maker  *attesttest.Maker
-	roots  map[uint32]*rootcardtest.Card
-	mg     map[uint32]*mgmtcardtest.Card
-	days   map[uint32]*dayModel
-	person *person0
-	real   bool // the app takes root cards that are no test cards
-	want   string
+	t        *testing.T
+	keeper   *memory
+	places   *spots
+	computer *computer
+	maker    *attesttest.Maker
+	roots    map[uint32]*rootcardtest.Card
+	mg       map[uint32]*mgmtcardtest.Card
+	days     map[uint32]*dayModel
+	person   *person0
+	real     bool // the app takes root cards that are no test cards
+	want     string
 
 	mu    sync.Mutex
 	now   time.Time
@@ -195,8 +197,9 @@ func newRig(t *testing.T) *rig {
 	t.Helper()
 	start := time.Date(2026, 12, 30, 9, 0, 0, 0, time.UTC)
 	dir := t.TempDir()
+	c := newComputer(t)
 	r := &rig{
-		t: t, now: start, keeper: &memory{dir: dir}, places: &spots{}, want: oneDay,
+		t: t, now: start, keeper: &memory{dir: dir}, places: &spots{computer: c}, computer: c, want: oneDay,
 		maker: attesttest.NewMaker(t, attesttest.MakerOptions{TokenECDSA: true, Now: start}),
 		roots: map[uint32]*rootcardtest.Card{}, mg: map[uint32]*mgmtcardtest.Card{}, days: map[uint32]*dayModel{}, ports: map[string]uint32{},
 	}
@@ -856,6 +859,20 @@ func (r *rig) clean() {
 	}
 	seen := map[string]bool{}
 	for _, v := range states {
+		// the page that chooses is the one place of a state with full paths: of the places, and of the place that is looked at
+		if c := v.Choose; c != nil {
+			other := *c
+			other.Places, other.Folder = nil, nil
+			if c.Folder != nil {
+				f := *c.Folder
+				f.Place = ""
+				other.Folder = &f
+			}
+			v.Choose = &other
+		}
+		if strings.Contains(asJSON(r.t, v), r.computer.home) {
+			r.t.Fatalf("a path of the person stands in a state: %s", asJSON(r.t, v))
+		}
 		text := asJSON(r.t, v)
 		if seen[text] {
 			continue

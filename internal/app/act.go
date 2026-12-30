@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"slices"
+	"strconv"
 
 	"ritueel.id/ritueel/internal/window"
 )
@@ -23,6 +24,14 @@ const (
 	actCardPlaced   = "card-placed"
 	actRootAway     = "root-away"
 
+	// Choosing a folder or a file: the two words that begin it, and the four of its page.
+	actChangePlace  = "change-place"
+	actOldKeyFile   = "old-key-file"
+	actChoosePlaces = "choose-places"
+	actChooseOpen   = "choose-open"
+	actChooseUse    = "choose-use"
+	actChooseBack   = "choose-back"
+
 	// actAsk is the press of the button of a question. A goal waits for asks(kind), so that a late press opens no other question.
 	actAsk = "ask"
 	// actLink is the wish for a page outside the app: see [Sitting.link].
@@ -32,9 +41,13 @@ const (
 // asks is the word that a goal waits for when it shows an [Ask] of the kind.
 func asks(kind string) string { return actAsk + ":" + kind }
 
-// notHere are the acts of the page that no goal of this package waits for. The first line is the choice of a folder or a file.
+// changeOf is the word that a step waits for when the place for files with the number at can be changed.
+func changeOf(at int) string { return actChangePlace + ":" + strconv.Itoa(at) }
+
+// notHere are the acts of the page that no goal of this package waits for. A goal that comes to wait for one that chooses a
+// folder or a file uses [Leader.choose].
 var notHere = []string{
-	"change-place", "old-key-file", "open-folder",
+	"open-folder",
 	"who", "save-calendar", "change",
 	"publish-open", "publish-look", "publish-tick", "publish-add", "publish-off", "publish-take", "publish-github", "publish-github-use", "publish-next",
 	"card-now", "card-is-back", "cards-marked", "end-day", "card-told", "open-keys",
@@ -51,6 +64,10 @@ type act struct {
 	card  string
 	there []string
 	to    Link
+	// at is the number of a place for files, from 0. place and way are a folder or a file, as the page got them.
+	at    int
+	place string
+	way   []string
 }
 
 // readAct reads an act. An unknown word and a member that does not belong to the word are a window.ErrMessage.
@@ -61,10 +78,37 @@ func readAct(m window.Message) (act, error) {
 	}
 	a := act{word: word}
 	switch word {
-	case actStop, actContinue, actAgain, actNext, actOldKeyOther, actPlacesChosen, actSaveFiles:
+	case actStop, actContinue, actAgain, actNext, actOldKeyOther, actPlacesChosen, actSaveFiles, actOldKeyFile, actChoosePlaces, actChooseBack:
 		return a, m.Read(&struct {
 			Do string `json:"do"`
 		}{})
+	case actChangePlace:
+		var in struct {
+			Do string `json:"do"`
+			At *int   `json:"at"`
+		}
+		if err := m.Read(&in); err != nil {
+			return a, err
+		}
+		if in.At == nil {
+			return a, fmt.Errorf("%w: the act names no place", window.ErrMessage)
+		}
+		a.at, a.word = *in.At, changeOf(*in.At) // a step waits for the places that it can change
+		return a, nil
+	case actChooseOpen, actChooseUse:
+		var in struct {
+			Do    string    `json:"do"`
+			Place *string   `json:"place"`
+			Names *[]string `json:"names"`
+		}
+		if err := m.Read(&in); err != nil {
+			return a, err
+		}
+		if in.Place == nil || in.Names == nil {
+			return a, fmt.Errorf("%w: the act names no folder", window.ErrMessage)
+		}
+		a.place, a.way = *in.Place, *in.Names
+		return a, nil
 	case actStart:
 		var in struct {
 			Do   string `json:"do"`
