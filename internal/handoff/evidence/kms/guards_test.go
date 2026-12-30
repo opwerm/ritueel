@@ -128,7 +128,8 @@ func TestNoProgramFileImportsTheReplay(t *testing.T) {
 	}
 }
 
-// The non-test files of the two packages need no network, no program, no file and no AWS client.
+// The non-test files of the two packages need no network, no program, no file and no AWS client. The one package that
+// has the libraries of AWS is internal/cloudkms, and a test there holds the module to that.
 func TestTheTwoPackagesImportNothingThatReachesOutside(t *testing.T) {
 	forbidden := func(p string) bool {
 		switch p {
@@ -176,21 +177,6 @@ func TestTheVerifierDoesNotImportTheReplay(t *testing.T) {
 		}
 		if importsReplay(t, rel, string(src)) {
 			t.Errorf("%s imports the replay", rel)
-		}
-	}
-}
-
-// The module does not take an AWS client with this part.
-func TestTheModuleHasNoAWSClient(t *testing.T) {
-	for _, name := range []string{"go.mod", "go.sum"} {
-		data := testrepo.Read(t, name)
-		if len(data) == 0 {
-			t.Fatalf("%s is empty", name)
-		}
-		for _, line := range strings.Split(string(data), "\n") {
-			if strings.Contains(line, "aws-sdk") || strings.Contains(line, "github.com/aws/") {
-				t.Errorf("%s: %s", name, line)
-			}
 		}
 	}
 }
