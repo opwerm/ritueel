@@ -1,0 +1,282 @@
+package appcmd
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"ritueel.id/ritueel/internal/app"
+	"ritueel.id/ritueel/internal/fsx"
+	"ritueel.id/ritueel/internal/guide"
+	"ritueel.id/ritueel/internal/owners"
+	"ritueel.id/ritueel/internal/smartcard/openpgpapp"
+	"ritueel.id/ritueel/internal/wanted"
+)
+
+// keeper is the [app.Keeper] on the list of owners and the files of unfinished plans (records 0020 and 0028).
+type keeper struct {
+	store *owners.Store
+	now   func() time.Time
+	// fault hears what could not be read and does not stop the app.
+	fault func(error)
+
+	mu sync.Mutex
+	// planOwner is the folder name of the owner whose plan was read or written last, "" when there is none.
+	planOwner string
+}
+
+var _ app.Keeper = (*keeper)(nil)
+
+// goalGPG is the ID of the one goal that has a plan file here.
+const goalGPG = "first-gpg"
+
+// list is the list, built again from the bundles when there is none or it is damaged.
+func (k *keeper) list() (l *owners.List, damaged bool, err error) {
+	l, err = k.store.Read()
+	var broken *owners.Damaged
+	if errors.As(err, &broken) || errors.Is(err, owners.ErrMissing) {
+		l, _, err = k.store.Rebuild()
+		return l, broken != nil, err
+	}
+	return l, false, err
+}
+
+// edit changes the list, and reads it again when another program changed it meanwhile.
+func (k *keeper) edit(change func(*owners.List) error) (err error) {
+	for range 3 {
+		l, damaged, err2 := k.list()
+		if err2 != nil {
+			return err2
+		}
+		if err = change(l); err != nil {
+			return err
+		}
+		if damaged {
+			_, err = k.store.Restore(l, k.now())
+		} else {
+			err = k.store.Save(l)
+		}
+		if !errors.Is(err, owners.ErrChanged) && !errors.Is(err, owners.ErrBusy) {
+			return err
+		}
+	}
+	return err
+}
+
+// Read implements [app.Keeper].
+func (k *keeper) Read() (app.Book, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	l, _, err := k.list()
+	if err != nil {
+		return app.Book{}, err
+	}
+	var book app.Book
+	kinds := map[string]wanted.CardKind{}
+	for _, o := range l.Owners {
+		book.Owners = append(book.Owners, app.BookOwner{ID: o.Folder, Name: o.Name, Bundles: slices.Clone(o.Bundles)})
+		for _, dir := range o.Bundles {
+			cardKinds(dir, kinds)
+		}
+	}
+	for _, c := range l.Cards {
+		serial, err := openpgpapp.ParseSerial(c.Serial)
+		if err != nil || c.Name == "" {
+			continue // a card with no name is shown as one that ritueel does not know
+		}
+		known := app.KnownCard{Serial: serial, Name: c.Name, Colour: c.Colour, Role: roleOf(c.Name, kinds[c.Serial])}
+		if known.Colour == "" {
+			known.Colour = map[string]string{app.RoleRoot: "blue", app.RoleDay: "rose"}[known.Role]
+		}
+		book.Cards = append(book.Cards, known)
+	}
+	book.Plan = k.plan(l)
+	return book, nil
+}
+
+// cardKinds takes the kinds of the cards of a bundle, by serial number. A folder that cannot be read says nothing.
+func cardKinds(dir string, into map[string]wanted.CardKind) {
+	fsys, err := fsx.OpenFS(dir)
+	if err != nil {
+		return
+	}
+	defer func() { _ = fsys.Close() }() // it was opened to read only
+	names, err := wanted.ListCardNames(fsys)
+	if err != nil {
+		return
+	}
+	for _, name := range names {
+		if c, err := wanted.LoadCard(fsys, name); err == nil {
+			into[c.SerialKey()] = c.Kind
+		}
+	}
+}
+
+// roleOf is the role of a card. The kind of a test card does not say it, so there the name does.
+func roleOf(name string, kind wanted.CardKind) string {
+	switch {
+	case kind == wanted.CardDayToDay:
+		return app.RoleDay
+	case kind == wanted.CardRoot:
+		return app.RoleRoot
+	case strings.HasPrefix(name, app.RoleDay):
+		return app.RoleDay
+	}
+	return app.RoleRoot
+}
+
+// plan is the newest unfinished plan that the app can go on with, and nil when there is none.
+func (k *keeper) plan(l *owners.List) *app.Plan {
+	var newest *app.Plan
+	k.planOwner = ""
+	for _, o := range l.Owners {
+		p, err := k.store.ReadPlan(o)
+		if err != nil {
+			if !errors.Is(err, owners.ErrMissing) {
+				k.fault(err)
+			}
+			continue
+		}
+		a := p.Answers
+		i := slices.IndexFunc(o.Bundles, func(dir string) bool { return filepath.Base(dir) == p.Bundle })
+		if i < 0 || a.Goal != guide.GoalMakeGPG || a.Place != guide.PlaceCards || !a.OldKey || len(a.Names.Root) != 2 || len(a.Names.Daily) < 1 ||
+			(newest != nil && !p.AgreedAt.After(newest.AgreedAt)) {
+			continue
+		}
+		newest = &app.Plan{Goal: goalGPG, Owner: o.Name, Dir: o.Bundles[i], AgreedAt: p.AgreedAt, Roots: a.Names.Root, Days: a.Names.Daily}
+		k.planOwner = o.Folder
+	}
+	return newest
+}
+
+// maxOwnerName is the most characters of the name of an owner in the list.
+const maxOwnerName = 64
+
+// serialLike is what a plan refuses in the name of a folder: it could be the serial number of a card.
+var serialLike = regexp.MustCompile(`[0-9]{6}`)
+
+// NewBundle implements [app.Keeper].
+func (k *keeper) NewBundle(owner string) (dir string, err error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if r := []rune(owner); len(r) > maxOwnerName {
+		owner = strings.TrimSpace(string(r[:maxOwnerName]))
+	}
+	var above string
+	err = k.edit(func(l *owners.List) error {
+		o := l.Owner(owner)
+		if o == nil {
+			if o, err = l.AddOwner(owner); err != nil {
+				return err
+			}
+		}
+		base, name := o.Folder, o.Name
+		if serialLike.MatchString(base) {
+			base = "keys"
+		}
+		above = k.store.OwnerPath(*o)
+		for n := 1; n <= 100; n++ {
+			folder := base
+			if n > 1 {
+				folder += "-" + strconv.Itoa(n)
+			}
+			dir = filepath.Join(above, folder)
+			if _, err := os.Lstat(dir); !errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			if err = l.AddBundle(name, dir); err == nil {
+				return nil
+			}
+		}
+		return errors.New("no name is free for the folder of the keys")
+	})
+	if err != nil {
+		return "", err
+	}
+	return dir, os.MkdirAll(above, 0o700)
+}
+
+// KeepCard implements [app.Keeper]. A name belongs to one card: the card that had it before loses it.
+func (k *keeper) KeepCard(c app.KnownCard) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	serial := wanted.SerialKey(c.Serial.String())
+	return k.edit(func(l *owners.List) error {
+		for _, other := range slices.Clone(l.Cards) {
+			if other.Name == c.Name && other.Serial != serial {
+				if err := l.SetCard(other.Serial, "", other.Colour); err != nil {
+					return err
+				}
+			}
+		}
+		return l.SetCard(serial, c.Name, c.Colour)
+	})
+}
+
+// owner is the owner with the folder name.
+func (k *keeper) owner(match func(owners.Owner) bool) (owners.Owner, error) {
+	l, _, err := k.list()
+	if err != nil {
+		return owners.Owner{}, err
+	}
+	if i := slices.IndexFunc(l.Owners, match); i >= 0 {
+		return l.Owners[i], nil
+	}
+	return owners.Owner{}, errors.New("the owner of the plan is not in the list")
+}
+
+// KeepPlan implements [app.Keeper].
+func (k *keeper) KeepPlan(p app.Plan) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	o, err := k.owner(func(o owners.Owner) bool { return slices.Contains(o.Bundles, p.Dir) })
+	if err != nil {
+		return err
+	}
+	file, err := k.store.ReadPlan(o)
+	if errors.Is(err, owners.ErrMissing) {
+		file, err = &owners.Plan{}, nil
+	}
+	if err != nil {
+		return err
+	}
+	file.AgreedAt, file.Bundle = p.AgreedAt, filepath.Base(p.Dir)
+	file.Answers = guide.Answers{Goal: guide.GoalMakeGPG, Key: guide.KeyGPG, Place: guide.PlaceCards, OldKey: true, DailyCards: len(p.Days),
+		Names: guide.Names{Root: p.Roots, Daily: p.Days}}
+	if err := k.store.SavePlan(o, file); err != nil {
+		return err
+	}
+	k.planOwner = o.Folder
+	return nil
+}
+
+// DropPlan implements [app.Keeper].
+func (k *keeper) DropPlan() error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.planOwner == "" {
+		return nil
+	}
+	o, err := k.owner(func(o owners.Owner) bool { return o.Folder == k.planOwner })
+	if err != nil {
+		return err
+	}
+	file, err := k.store.ReadPlan(o)
+	if err == nil {
+		err = k.store.DropPlan(o, file)
+	}
+	if errors.Is(err, owners.ErrMissing) {
+		err = nil
+	}
+	if err == nil {
+		k.planOwner = ""
+	}
+	return err
+}

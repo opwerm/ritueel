@@ -66,7 +66,7 @@ func notBuiltGoal(words []string) error {
 		return UsageError{Msg: msg}
 	}
 	// these have a name in record 0022 and are no goal of the list, and practice is the other spelling
-	for _, c := range []string{"app", "practice", "cards name", "keys make", "keys sign", "files calendar"} {
+	for _, c := range []string{"practice", "cards name", "keys make", "keys sign", "files calendar"} {
 		if c := programName + " " + c; typed == c || strings.HasPrefix(typed, c+" ") {
 			return UsageError{Msg: c + " is not built"}
 		}

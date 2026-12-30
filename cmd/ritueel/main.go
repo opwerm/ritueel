@@ -11,6 +11,7 @@ import (
 	"atoom.id/common/harden"
 	"atoom.id/common/nodump"
 
+	"ritueel.id/ritueel/internal/appcmd"
 	"ritueel.id/ritueel/internal/buildinfo"
 	"ritueel.id/ritueel/internal/cli"
 	"ritueel.id/ritueel/internal/owners"
@@ -37,6 +38,7 @@ func main() {
 		CardOpener:       usbreader.Open,
 		ManagementOpener: usbreader.OpenManagement,
 		Term:             os.Getenv("TERM"),
+		App:              appcmd.ThisComputer(os.Getenv),
 	}
 	// without a home folder every command that is given --dir still works
 	if home, err := os.UserHomeDir(); err == nil {

@@ -351,8 +351,22 @@ One second word of `cards` is not a word that only shows: **`ritueel cards check
 
 **What is not built.** The goals behind these words, such as `ritueel keys make gpg` and `ritueel cards lost`, are not built. Typed, they say so and name what works today (exit code 2). No help names them.
 
+### `ritueel app`
+
+`ritueel app` opens ritueel in a window of its own and ends when the window closes ([record 0018](../decisions/0018-ritueel-is-used-wholly-in-its-app-or-on-the-command-line.md), rule 3). The window is the installed Chrome or Chromium, on Linux only. It leads one goal today: your own GPG key on cards, from an old GPG key that you exported into a file.
+
+- **Test keys only, not yet with real root cards.** It takes root cards that a card file marks as test cards, and an old key whose name ends with `(TEST ONLY)`. No flag changes that. The first line on the terminal says so.
+- **Tested with model cards and a made-up window only.** It has not run on a real card.
+- **What it keeps.** [The list of your owners](/reference/owners/), and the small file of a plan that is not finished ([record 0028](../decisions/0028-an-unfinished-plan-is-kept-in-the-owners-folder.md)). Each new bundle lies in the folder of its owner.
+- **Your old key and your two places.** It looks for the exported key in the top folder of each stick, disk and usual folder, and takes the first one. It takes the first two places for files, sticks first. Choosing others is not built yet.
+- **One at a time.** A second `ritueel app` of the same person says that one is open (exit code 1).
+- **The end.** When the window closes, a ceremony that runs stops at its next safe step, and the command waits for it.
+- **What it takes.** No argument, and no `--dir` yet (exit code 2). It protects its memory first, as the commands that open a key do (70 when swap appears).
+- **Refusals** (exit code 1): the program was built without its window page, no browser can show the window safely, or the home folder is not known.
+
 ### Built so far
 
+- `app`: the app in a window of its own, for test keys ([above](#ritueel-app)) (exit codes 0, 1, 2 and 70).
 - `ritueel` alone, `keys`, `cards` and `files`: the words that only show ([above](#the-words-that-only-show)), for a personal bundle and a company's bundle with a root on two root cards (exit codes 0, 1 and 2). For another bundle they say that ritueel does not judge its keys yet.
 - `cards check-pin`: checks the PIN of a root card after a wrong one, so that a right PIN gives the card its tries again (exit codes 0, 1, 2, 3, 4 and 70; [a mistyped PIN](/reference/cards/#a-mistyped-pin-of-a-root-card)). It writes nothing.
 - `version`: prints the version and the commit it was built from (exit code 0).
