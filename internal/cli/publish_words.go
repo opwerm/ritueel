@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"ritueel.id/ritueel/internal/jsonset"
-	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/publish"
 )
 
@@ -390,37 +389,6 @@ func (w publishWords) found(all []publish.Found, silent []string) string {
 	if valid {
 		b.WriteString("For each key that is still valid you can say: --unused FINGERPRINT when you do not use it any more, " +
 			"--lost FINGERPRINT when it is lost or stolen. ritueel ends none by itself.\n")
-	}
-	return b.String()
-}
-
-// plan is the one plan from the answers (record 0021, rules 11 to 13). stolenWays says for each stolen main key what
-// ritueel can do today, in the order of Plan.Stolen.
-func (w publishWords) plan(p publish.Plan, stolenWays []string) string {
-	var b strings.Builder
-	line := func(format string, args ...any) { fmt.Fprintf(&b, "  "+format+"\n", args...) }
-	b.WriteString("The plan. This is not built yet: ritueel signs nothing, and no key is ended or added.\n")
-	lostCard := false
-	for _, e := range p.End {
-		why := "you do not use it any more (superseded)"
-		if e.Reason == openpgp.Compromised {
-			why = "it is lost or stolen (compromised)"
-			lostCard = lostCard || w.cards[e.Fingerprint] != ""
-		}
-		line("End %s: %s.", w.withFingerprint(e.Fingerprint), why)
-	}
-	for _, f := range p.Add {
-		line("Add to your public key: %s. You say that you made it.", w.withFingerprint(f.Fingerprint))
-	}
-	for i, k := range p.Stolen {
-		line("Somebody else can use your main key %s. All its keys end with it.", k.Label)
-		line("  %s", stolenWays[i])
-	}
-	for _, f := range p.Open {
-		line("No answer yet about %s. It stays as it is.", w.withFingerprint(f.Fingerprint))
-	}
-	if lostCard {
-		line("For one lost card there is a step today: ritueel revoke --card CARD --reason compromised ends its keys to sign and to sign in.")
 	}
 	return b.String()
 }

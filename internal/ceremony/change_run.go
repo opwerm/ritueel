@@ -165,6 +165,9 @@ func (r *run) prepareChange() (prep *changePrep, err error) {
 	if r.plan.RevokesCard() && r.in.Saved {
 		return nil, &adoptFault{msg: "the plan of the revocation of a card is made and confirmed in one command, ritueel revoke --card, and is not run from a folder; nothing was written"}
 	}
+	if r.plan.EndsKeys() && r.in.Saved {
+		return nil, &adoptFault{msg: "the plan that ends day-to-day keys is made and confirmed in one command, " + endCommand + ", and is not run from a folder; nothing was written"}
+	}
 	makes := r.plan.MakesKeys()
 	if makes && (isNilValue(r.in.OpenCard) || isNilValue(r.in.CardUserPIN)) {
 		return nil, ownf("there is no way to open the card or to ask for its user PIN, and the plan has a card make a key; nothing was written")
@@ -308,8 +311,8 @@ func (p *PlanOut) changeKey() changeKeyFacts {
 	if p.Binds() {
 		return changeKeyFacts{label: p.Bindings.Label, fingerprint: p.Bindings.Fingerprint, certSHA256: p.Bindings.CertificateSHA256, end: p.Bindings.endAfter()}
 	}
-	if p.RevokesCard() {
-		k := p.CardRevocation
+	if p.RevokesSubkeys() {
+		k := p.revocations()
 		return changeKeyFacts{label: k.Label, fingerprint: k.Fingerprint, certSHA256: k.CertificateSHA256}
 	}
 	if p.Renews() {
@@ -346,7 +349,7 @@ func (p *PlanOut) changeSignatures() []changeSignature {
 
 // planAgain is step 3: the wanted files and the requests of the bundle are read now, held to the plan, and the plan is made again from them.
 func (r *run) planAgain() (*changeOp, error) {
-	if r.plan.RevokesCard() {
+	if r.plan.RevokesSubkeys() {
 		return r.revocationAgain()
 	}
 	if r.plan.Renews() {
@@ -542,7 +545,7 @@ func changeKeyError(what, label string, err error) error {
 func (r *run) judgeChangeState(st *personalstate.State, phase personalstate.Phase, facts *personalstate.Facts) error {
 	k := r.plan.changeKey()
 	// the adopted key revokes an old card while the published key is the active one
-	if r.plan.RevokesCard() && r.plan.CardRevocation.RootCard == nil && st != nil {
+	if r.plan.RevokesSubkeys() && r.plan.revocations().RootCard == nil && st != nil {
 		st = st.AdoptedState()
 	}
 	visit := r.plan.renewsStandby()

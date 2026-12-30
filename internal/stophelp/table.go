@@ -258,6 +258,14 @@ var table = []Entry{
 		Reasons: []string{"nothing-to-revoke"},
 	},
 	{
+		Code: "key-not-to-end",
+		What: "A day-to-day key that you named cannot be ended in this run.",
+		Kept: "Nothing is ended.",
+		Do: "Compare the fingerprint with what `ritueel keys publish --find-older` shows. The message says whether " +
+			"the key has ended already, belongs to another main key, or is not in your own copy.",
+		Reasons: []string{"already-ended", "no-such-key", "two-main-keys"},
+	},
+	{
 		Code: "export-file",
 		What: "The exported key file cannot be used.",
 		Kept: "Your own OpenPGP program and your key are as they were. Keep the key there.",

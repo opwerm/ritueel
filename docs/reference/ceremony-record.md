@@ -87,7 +87,7 @@ The plan fixes every byte to be signed in advance: the root keys, each key's fin
 
 | Member | Meaning |
 |---|---|
-| `version` | The lowest version that can hold the plan: `2` for a [certificate root](#a-certificate-root), for a ceremony that signs [an intermediate](#an-intermediate), for a birth of main keys [with no earlier key](/reference/personal-openpgp/#with-no-earlier-key) and for [the birth of a cloud root](#the-plan-of-the-birth-of-a-cloud-root), and `1` otherwise. |
+| `version` | The lowest version that can hold the plan: `2` for a [certificate root](#a-certificate-root), for a ceremony that signs [an intermediate](#an-intermediate), for a birth of main keys [with no earlier key](/reference/personal-openpgp/#with-no-earlier-key), for [the end of day-to-day keys](#the-end-of-day-to-day-keys) and for [the birth of a cloud root](#the-plan-of-the-birth-of-a-cloud-root), and `1` otherwise. |
 | `ceremony` | The ceremony's name. |
 | `command` | `apply`. |
 | `arguments` | An object with every argument that changes what is signed: the cards named with `--with` and, when a person names a card other than the card of the year, the reason given (0007 rule 16), and the names allowed by `--allow-missing` (0007 rule 19). What is wanted is in the wanted files, not in the arguments. Flags that change only how ritueel runs (`--plan-only`, `--confirm`, `--output`, `--passphrase-fd`) are not in it. The flag names are on [the commands page](/reference/cli/#commands). |
@@ -135,7 +135,7 @@ Each member of `signatures`:
 | Member | Meaning |
 |---|---|
 | `n` | Its place in the order, from 1. |
-| `kind` | `intermediate-certificate`, `subkey-binding`, `subkey-revocation` (the revocation of a subkey of a lost card), `subkey-back-signature` (by a key that the ceremony makes, one for each primary that accepts it), `root-certificate`, `primary-self-signature` (also each self-signature of a user ID and the direct-key signature of an adopted key), `primary-revocation` (at the birth of an OpenPGP primary, and again by `apply` for the reasons in the wanted root file; one for each reason, with a `reason` member: 0007 rules 21 and 23), `user-id-revocation` (the revocation of a user ID that an adoption retires, with a `reason` member: record 0008, rule 16), `root-removal` (the removal authorisation, at the birth of a root key: 0007 rule 22), `cross-certificate` and `openpgp-vouch` (when a key is added: 0007 rule 7), `root-list`, and from M4 `crl` and `ssh-ca-key-list`. |
+| `kind` | `intermediate-certificate`, `subkey-binding`, `subkey-revocation` (the revocation of a subkey: of a lost card, or one that the person named), `subkey-back-signature` (by a key that the ceremony makes, one for each primary that accepts it), `root-certificate`, `primary-self-signature` (also each self-signature of a user ID and the direct-key signature of an adopted key), `primary-revocation` (at the birth of an OpenPGP primary, and again by `apply` for the reasons in the wanted root file; one for each reason, with a `reason` member: 0007 rules 21 and 23), `user-id-revocation` (the revocation of a user ID that an adoption retires, with a `reason` member: record 0008, rule 16), `root-removal` (the removal authorisation, at the birth of a root key: 0007 rule 22), `cross-certificate` and `openpgp-vouch` (when a key is added: 0007 rule 7), `root-list`, and from M4 `crl` and `ssh-ca-key-list`. |
 | `key` | The fingerprint of the signing key: the root key's X.509 key or its OpenPGP primary. |
 | `subject` | What is signed for: the request's stem, or the root key's label for its own certificate, self-signature, revocation, CRL, root list and SSH CA key list. |
 | `reason` | For `primary-revocation`: `compromised`, `superseded`, `retired` or `no-reason` (0007 rules 21 and 23). For `user-id-revocation`: `no-longer-valid`. |
@@ -170,7 +170,22 @@ Its plan has `root`, `base_sequence`, `trust_sequence`, `touches`, `signatures` 
 - `touches` is the number of signatures when a root card signs, and is left out otherwise.
 - `wanted` lists `ritueel.yaml` alone. The plan has no `births`, `requests`, `inputs` or `leaves_out`.
 
-A completed record lists the files of the next trust set, and its root is the key that revoked. `ritueel check history` holds the set against the one before it. Only the certificate of that key changes, by exactly one revocation of each named subkey with that reason. The digest of each signature packet is the one in `signatures.jsonl` and in the record. The card's serial and the delegations are what the plan says; the certificates do not hold them. A record with `revoke-subkey` whose plan has no `card_revocation` is read as before.
+A completed record lists the files of the next trust set, and its root is the key that revoked. `ritueel check history` holds the set against the one before it. Only the certificate of that key changes, by exactly one revocation of each named subkey with that reason. The digest of each signature packet is the one in `signatures.jsonl` and in the record. The card's serial and the delegations are what the plan says; the certificates do not hold them. A record with `revoke-subkey` whose plan has neither `card_revocation` nor `ended_keys` is read as before.
+
+### The end of day-to-day keys
+
+[`revoke --lost` and `--unused`](/reference/cli/#end-day-to-day-keys-that-you-name) run this ceremony. It is the ceremony above for subkeys that the person names one by one, each with its own reason ([record 0021](../decisions/0021-ritueel-shows-where-a-public-key-is.md), rules 11 and 12). One plan ends 1 to 64 subkeys of one main key.
+
+Its plan has `version` 2, and `ended_keys` in place of `card_revocation`: `{ "label", "fingerprint", "certificate_sha256", "published", "root_card", "subkeys", "leaves_without", "writes" }`.
+
+- `label`, `fingerprint`, `certificate_sha256`, `published`, `root_card` and `writes` are as in `card_revocation`.
+- `subkeys` is a list of `{ "fingerprint", "reason", "capabilities", "delegation", "card" }`, in the order of the certificate.
+- `reason` is `compromised` or `superseded`.
+- `capabilities` are some of `certify`, `sign`, `encrypt` and `authenticate`, in this order. It is left out when the key names none.
+- `delegation` and `card` are the names of the wanted files that the key was made for. They are left out when no ceremony of the bundle made the key.
+- `leaves_without` are those of `sign`, `encrypt` and `authenticate` for which the main key has no valid subkey after the ceremony. It is left out when there are none.
+
+The plan holds no serial of a day-to-day card. The rest is as above: the changes, the signatures, the touches, the record and what `ritueel check history` holds. The record keeps `version` 1, because it has no new member.
 
 ### The plan digest and the confirmation
 

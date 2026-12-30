@@ -115,6 +115,8 @@ type RunIn struct {
 	// of the card, makes its plan and confirms it, and signs. Passphrases and KeyDir are for the adopted key, RootSign
 	// for the published one.
 	RevokeCard RevokeCardIn
+	// EndKeys names day-to-day keys of one main key to end. The run then goes as with RevokeCard, and takes only one of the two.
+	EndKeys []EndKey
 	// Events hears what the run does, line by line, beside the text for a person; nil is nobody. The first event comes
 	// right after the confirmation, so a run that is refused before it tells none. It is called in the work of the run,
 	// which waits for it, so it returns soon. What it does changes nothing in the run.
@@ -309,7 +311,7 @@ func Run(ctx context.Context, in RunIn) (done *Done, err error) {
 			_ = r.store.Close()
 		}
 	}()
-	if in.RevokeCard.Card != "" {
+	if in.RevokeCard.Card != "" || len(in.EndKeys) > 0 {
 		return r.runCardRevocation()
 	}
 	kind := kindOfPlan(in.Plan)

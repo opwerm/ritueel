@@ -12,15 +12,16 @@ import (
 	"ritueel.id/ritueel/internal/personalset"
 )
 
-// This file holds a completed revocation of a card to the certificates: what its trust set adds to the set before is
-// exactly the revocations that its plan names, and their digests are those of the journal and of the record. A record
-// with revoke-subkey whose plan has no card_revocation is read as before: it is not held here.
+// This file holds a completed revocation of a card, and the end of day-to-day keys that the person named, to the
+// certificates: what the trust set adds to the set before is exactly the revocations that its plan names, and their digests
+// are those of the journal and of the record. A record with revoke-subkey whose plan has neither card_revocation nor
+// ended_keys is read as before: it is not held here.
 
-// cardRevokeNote is one completed revocation of a card.
+// cardRevokeNote is one completed revocation of subkeys.
 type cardRevokeNote struct {
 	folder string
 	set    string // the name of the trust set that the record lists
-	plan   *files.CardRevocationPlan
+	plan   *files.SubkeyRevocations
 	// recorded and journaled are the digests of the signatures, in the order of the plan.
 	recorded, journaled []string
 	held                bool
@@ -46,10 +47,10 @@ func (ck *checker) noteCardRevocation(folder string, rec *files.Record) error {
 	case why != "":
 		ck.cardRevokeFinding(folder, "it revokes subkeys, and "+why)
 		return nil
-	case p == nil || p.CardRevocation == nil:
+	case p == nil || p.RevokesSubkeys() == nil:
 		return nil
 	}
-	n := &cardRevokeNote{folder: folder, plan: p.CardRevocation}
+	n := &cardRevokeNote{folder: folder, plan: p.RevokesSubkeys()}
 	want := make([]files.AppliedChange, len(n.plan.Subkeys))
 	for i := range want {
 		want[i] = files.AppliedChange{Change: files.ChangeRevokeSubkey, Object: files.MainKeyObjectPrefix + n.plan.Label}
@@ -131,11 +132,11 @@ func cardRevocationDiffers(n *cardRevokeNote, before, certs map[string][]byte, b
 	if len(added) != len(p.Subkeys) {
 		return "its trust set does not revoke exactly the subkeys that its plan names"
 	}
-	reason := openpgp.Compromised
-	if p.Reason == files.CardReasonSuperseded {
-		reason = openpgp.Superseded
-	}
 	for i, s := range p.Subkeys {
+		reason := openpgp.Compromised
+		if s.Reason == files.CardReasonSuperseded {
+			reason = openpgp.Superseded
+		}
 		j := slices.IndexFunc(added, func(a openpgp.AddedSubkeyRevocation) bool { return strings.EqualFold(a.Subkey, s.Fingerprint) })
 		switch {
 		case j < 0:

@@ -176,6 +176,14 @@ The app is not built yet, and the commands of ritueel 0.2.0 show no help code. S
 - **What to do:** If the card is lost or stolen, do not stop here. Check the name or serial number of the card, read the message, and see what `ritueel status` says.
 - **Reason names:** `nothing-to-revoke`
 
+## key-not-to-end
+
+**A day-to-day key that you named cannot be ended in this run.**
+
+- **What is unchanged:** Nothing is ended.
+- **What to do:** Compare the fingerprint with what `ritueel keys publish --find-older` shows. The message says whether the key has ended already, belongs to another main key, or is not in your own copy.
+- **Reason names:** `already-ended`, `no-such-key`, `two-main-keys`
+
 ## export-file
 
 **The exported key file cannot be used.**

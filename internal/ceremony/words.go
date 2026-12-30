@@ -40,6 +40,9 @@ func (p *PlanOut) Words() []string {
 	if p.CardRevocation != nil {
 		return p.revocationWords()
 	}
+	if p.EndedKeys != nil {
+		return p.endedWords()
+	}
 	if p.CardSetup != nil {
 		return p.setupWords()
 	}

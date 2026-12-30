@@ -1468,8 +1468,8 @@ func (ck *checker) readPlanOfClosed(c, attemptDigest string) (closedPlan, error)
 	if p.Renewal != nil {
 		cp.renewal, cp.renewer = p.Renewal, p.Root.Label
 	}
-	if p.CardRevocation != nil {
-		cp.fingerprint = p.CardRevocation.Published // the set of a revocation is listed under the published key
+	if r := p.RevokesSubkeys(); r != nil {
+		cp.fingerprint = r.Published // the set of a revocation is listed under the published key
 	}
 	return cp, nil
 }

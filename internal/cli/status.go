@@ -186,7 +186,11 @@ func writeLost(b *strings.Builder, cards []status.Lost) {
 			fmt.Fprintf(b, "and %d more revoked cards\n", len(cards)-maxClosedLines)
 			break
 		}
-		fmt.Fprintf(b, "card with serial %s: its subkeys are revoked, and ritueel writes nothing more to it; a new card needs a new card file and new delegation names\n", jsonset.Escape(l.Serial))
+		revoked := "its subkeys are revoked"
+		if l.Live {
+			revoked = "a subkey of it is revoked, another one is still valid"
+		}
+		fmt.Fprintf(b, "card with serial %s: %s, and ritueel writes nothing more to it; a new card needs a new card file and new delegation names\n", jsonset.Escape(l.Serial), revoked)
 		if l.HoldsKey {
 			b.WriteString("  it was loaded with the current encryption key, which is not revoked: raise encryption_generation in the root file to make a new one\n")
 		}

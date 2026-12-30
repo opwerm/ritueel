@@ -66,7 +66,7 @@ func standingSet(fsys fsx.FS, st *history.State, f *closeFacts) (*closedSet, err
 			return nil, odd("the journal of signatures does not list every signature of the plan, and a run writes its trust set after them")
 		}
 		published := f.plan.Root.OpenPGP
-		if k := f.plan.CardRevocation; k != nil {
+		if k := f.plan.RevokesSubkeys(); k != nil {
 			published = k.Published // the adopted key may have signed, beside the published one
 		}
 		var refs []files.FileRef
@@ -175,8 +175,8 @@ func standingCompanySet(fsys fsx.FS, name string, f *closeFacts) (*closedSet, er
 }
 
 // severalKeys reports whether the trust set of the stopped run is the set of a bundle with several keys: a key on a root
-// card signed, or a card is revoked, which only such a bundle does.
-func (f *closeFacts) severalKeys() bool { return f.underRoot() || f.plan.CardRevocation != nil }
+// card signed, or subkeys are revoked, which only such a bundle does.
+func (f *closeFacts) severalKeys() bool { return f.underRoot() || f.plan.RevokesSubkeys() != nil }
 
 // underRoot reports whether a key on a root card signed what the stopped run of a change planned.
 func (f *closeFacts) underRoot() bool {

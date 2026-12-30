@@ -320,6 +320,7 @@ func Run(ctx context.Context, fsys fsx.FS, now time.Time) (*Result, error) {
 		res.Due = nil // nothing is bound under a key for software: the signing key below it is not built
 	}
 	res.nameLost(fsys)
+	res.liveOnLost(fsys, in.State, now)
 	if err := res.judgeRenewal(ctx, fsys, in.State, now.UTC()); err != nil {
 		return nil, err
 	}

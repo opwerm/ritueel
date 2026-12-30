@@ -33,8 +33,6 @@ const (
 	flagAddServer = "add-server"
 	flagTakeOff   = "take-off"
 	flagFindOlder = "find-older"
-	flagUnused    = "unused"
-	flagLost      = "lost"
 	flagMine      = "mine"
 	flagNotMine   = "not-mine"
 )
@@ -260,9 +258,9 @@ func (p *publishing) readFlags() error {
 			continue
 		}
 		for _, typed := range p.FlagStrings(a.flag) {
-			fp := strings.ToLower(strings.ReplaceAll(typed, " ", ""))
-			if len(fp) != 40 || strings.Trim(fp, "0123456789abcdef") != "" {
-				return UsageError{Msg: "--" + a.flag + " needs the fingerprint of a key, 40 hexadecimal digits, as the look shows it"}
+			fp, err := readFingerprint(typed)
+			if err != nil {
+				return UsageError{Msg: "--" + a.flag + " " + err.Error() + ", as the look shows it"}
 			}
 			p.said = append(p.said, publish.Choice{Fingerprint: fp, Say: a.say})
 		}
@@ -578,8 +576,12 @@ func (p *publishing) lookForOlder(ctx context.Context, servers []string) (*Resul
 		return nil, UsageError{Msg: "these answers make no plan: " + err.Error()}
 	}
 	res.EndPlan = endPlanRef(plan)
-	res.Text += w.plan(plan, p.stolenWays(plan.Stolen))
-	return nil, failed(res, "nothing was ended or added: this plan is not built yet")
+	ways := p.waysOf(plan)
+	res.Text += w.plan(plan, ways)
+	if !ways.built(plan) {
+		return nil, failed(res, "nothing was ended or added: a part of this plan is not built yet")
+	}
+	return res, nil
 }
 
 func silentServers(seen []publish.ServerSeen) []string {
@@ -588,22 +590,6 @@ func silentServers(seen []publish.ServerSeen) []string {
 		if !s.Known() {
 			out = append(out, s.Server)
 		}
-	}
-	return out
-}
-
-// stolenWays says for each main key that somebody else can use what ritueel can do about it today: the revocation that was
-// made at the birth of a key that was born on a root card (record 0007, rule 11).
-func (p *publishing) stolenWays(stolen []*publish.Key) []string {
-	out := make([]string, 0, len(stolen))
-	for _, k := range stolen {
-		way := "Ending this main key is not built yet."
-		for _, m := range p.state.MainKeys {
-			if m.Label == k.Label && m.CardSerial != "" && !p.state.ForSoftware {
-				way = "ritueel revoke " + m.Label + " --reason compromised --material FILE ends it, with the revocation file made at its birth."
-			}
-		}
-		out = append(out, way)
 	}
 	return out
 }

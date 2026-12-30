@@ -10,6 +10,7 @@ import (
 	ucli "github.com/urfave/cli/v3"
 
 	"ritueel.id/ritueel/internal/ceremony"
+	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/jsonset"
 	"ritueel.id/ritueel/internal/next"
 	"ritueel.id/ritueel/internal/openpgp"
@@ -28,15 +29,17 @@ const flagCard = "card"
 // revoke KEY reads the bundle and the one file of --material, opens no card and no key file, asks for no passphrase,
 // and asks the person at a terminal. For a company's root key it reads the file of --removal too, and the other root card
 // signs with its PIN (revoke_company.go). revoke --card signs: it opens a root card with its PIN, or the key file of the
-// adopted key with its passphrase.
+// adopted key with its passphrase. revoke --lost and --unused do the same for keys that the person names (revoke_keys.go).
 var revokeSpec = spec{
 	name: "revoke",
 	usage: "revoke a main key that was born on a root card, with the revocation file made at its birth (the standby takes over from the published key); " +
-		"or a root key of a company, with its stored files and the other root card; or, with --card, revoke the signing and authentication subkeys of a lost day card",
-	argsUsage: "KEY --reason compromised|superseded [--material FILE] [--removal FILE] | --card CARD --reason compromised|superseded [--key-dir DIR]",
-	flags:     revokeFlags,
-	run:       runRevoke,
-	secrets:   opensSecrets,
+		"or a root key of a company, with its stored files and the other root card; or, with --card, revoke the signing and authentication subkeys of a lost day card; " +
+		"or, with --lost and --unused, end day-to-day keys that you name",
+	argsUsage: "KEY --reason compromised|superseded [--material FILE] [--removal FILE] | --card CARD --reason compromised|superseded [--key-dir DIR] | " +
+		"[--lost FINGERPRINT...] [--unused FINGERPRINT...] [--key-dir DIR]",
+	flags:   revokeFlags,
+	run:     runRevoke,
+	secrets: opensSecrets,
 }
 
 func revokeFlags() []ucli.Flag {
@@ -45,7 +48,9 @@ func revokeFlags() []ucli.Flag {
 		&ucli.StringFlag{Name: flagMaterial, Usage: "for revoke KEY: the revocation `FILE` of the key for that reason, as its birth wrote it; needed, but a certificate root of a company has none; its name and place are neither recorded nor printed"},
 		&ucli.StringFlag{Name: flagRemoval, Usage: "for revoke KEY of a company's root, needed there: the removal authorisation `FILE` of the key (its name ends in .removal.jws), as its birth wrote it"},
 		&ucli.StringFlag{Name: flagCard, Usage: "the lost day card: the name of its `CARD` file (want/cards/CARD.yaml) or its serial; its signing and authentication subkeys are revoked"},
-		&ucli.StringFlag{Name: flagKeyDir, Usage: "for a card of the adopted key only: the folder `DIR` of the key files of the adoption, which is only read"},
+		&ucli.StringSliceFlag{Name: flagLost, Usage: "end the day-to-day key with this `FINGERPRINT` as lost or stolen (compromised); can be given again"},
+		&ucli.StringSliceFlag{Name: flagUnused, Usage: "end the day-to-day key with this `FINGERPRINT`, which you do not use any more (superseded); can be given again"},
+		&ucli.StringFlag{Name: flagKeyDir, Usage: "for a card or for day-to-day keys of the adopted key only: the folder `DIR` of the key files of the adoption, which is only read"},
 	}
 }
 
@@ -67,6 +72,9 @@ func runRevoke(ctx context.Context, c *Call) (*Result, error) {
 		if c.FlagCount(name) > 1 {
 			return nil, UsageError{Msg: "--" + name + " is given once"}
 		}
+	}
+	if c.FlagSet(flagLost) || c.FlagSet(flagUnused) {
+		return runRevokeKeys(ctx, c)
 	}
 	if c.FlagSet(flagCard) {
 		return runRevokeCard(ctx, c)
@@ -191,13 +199,44 @@ func runRevokeCard(ctx context.Context, c *Call) (*Result, error) {
 	if err != nil {
 		return nil, applyError(err)
 	}
+	released = true
+	return runSubkeyRevocation(ctx, c, subkeyRevocation{
+		writer: w, dir: dir, terminal: terminal, judged: judged,
+		in:        ceremony.RunIn{RevokeCard: ceremony.RevokeCardIn{Card: c.FlagString(flagCard), Reason: reason}},
+		needsKeys: revokeNeedsKeyDir, noKeys: revokeNoKeyDir,
+	})
+}
+
+// subkeyRevocation is a judged revocation of day-to-day keys, of a lost card or named one by one, that is ready to run.
+type subkeyRevocation struct {
+	writer   *fsx.Writer
+	dir      string
+	terminal prompt.Terminal
+	judged   *ceremony.CardRevocation
+	// in says what is revoked; the rest of it is filled in here.
+	in ceremony.RunIn
+	// needsKeys and noKeys are the usage errors of a missing and of a needless --key-dir.
+	needsKeys, noKeys string
+}
+
+// runSubkeyRevocation protects the process and runs the ceremony, which shows its plan and asks for the confirmation. It
+// releases the bundle folder.
+func runSubkeyRevocation(ctx context.Context, c *Call, s subkeyRevocation) (*Result, error) {
+	w, judged, terminal, dir := s.writer, s.judged, s.terminal, s.dir
+	released := false
+	defer func() {
+		if !released {
+			_ = w.Close()
+		}
+	}()
 	keyDir := c.FlagString(flagKeyDir)
 	switch {
 	case judged.UnderAdopted() && keyDir == "":
-		return nil, UsageError{Msg: revokeNeedsKeyDir}
+		return nil, UsageError{Msg: s.needsKeys}
 	case !judged.UnderAdopted() && c.FlagSet(flagKeyDir):
-		return nil, UsageError{Msg: revokeNoKeyDir}
+		return nil, UsageError{Msg: s.noKeys}
 	}
+	var err error
 	if ctx, err = c.protect(ctx); err != nil {
 		return nil, err
 	}
@@ -210,11 +249,9 @@ func runRevokeCard(ctx context.Context, c *Call) (*Result, error) {
 		stdout = io.Discard
 	}
 	console := ceremony.NewConsole(c.Env.Stderr, stdout)
-	in := ceremony.RunIn{
-		Writer:     w,
-		Env:        ceremony.Env{Now: c.Env.Now, In: c.Env.Stdin, InIsTerminal: c.Env.StdinIsTerminal, Out: console},
-		RevokeCard: ceremony.RevokeCardIn{Card: c.FlagString(flagCard), Reason: reason},
-	}
+	in := s.in
+	in.Writer = w
+	in.Env = ceremony.Env{Now: c.Env.Now, In: c.Env.Stdin, InIsTerminal: c.Env.StdinIsTerminal, Out: console}
 	if judged.UnderAdopted() {
 		in.KeyDir, in.BundleDir = keyDir, dir
 		in.Passphrases, in.PassphrasesAgain = src, true

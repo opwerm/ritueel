@@ -66,7 +66,7 @@ func (r *Result) judgeCards(st *personalstate.State) {
 		r.add(Alert, KindRoot, NameEncryptionKeyNotInCertificate, nil, time.Time{})
 		return
 	}
-	if !cards {
+	if !cards || st.SubkeyRevoked(current.Fingerprint) { // no card waits for a key that was ended
 		return
 	}
 	for id, sealed := range f.Cards {

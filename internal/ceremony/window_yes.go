@@ -141,7 +141,7 @@ func windowCards(p *PlanOut) []WindowCard {
 		signer(b.RootCard)
 		add("the card that makes the keys", b.CardSerial)
 	}
-	if k := d.CardRevocation; k != nil {
+	if k := d.RevokesSubkeys(); k != nil {
 		signer(k.RootCard)
 	}
 	if k := d.EncryptionKey; k != nil {

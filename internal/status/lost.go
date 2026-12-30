@@ -2,6 +2,7 @@ package status
 
 import (
 	"slices"
+	"time"
 
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/personalstate"
@@ -18,6 +19,16 @@ type Lost struct {
 	// that card file.
 	Card        string
 	Delegations []string
+	// Live is true when only a part of the keys of the card was ended, one by one, and another key on it is still valid.
+	Live bool
+}
+
+// liveOnLost says which of the cards still has a valid key. A card file of the history that cannot be read says nothing here.
+func (r *Result) liveOnLost(fsys fsx.FS, st *personalstate.State, now time.Time) {
+	for i := range r.Lost {
+		live, err := st.CardSubkeys(fsys, r.Lost[i].Serial, now)
+		r.Lost[i].Live = err == nil && len(live) > 0
+	}
 }
 
 // judgeLost adds the cards whose subkeys were revoked, as the history says.
@@ -36,7 +47,7 @@ func (r *Result) judgeLost(st *personalstate.State) {
 				if wanted.SerialKey(id.Serial) != serial {
 					continue
 				}
-				if loaded, ok := f.LoadedOf(id.Name, id.Serial); ok && loaded.Key.Fingerprint == current {
+				if loaded, ok := f.LoadedOf(id.Name, id.Serial); ok && loaded.Key.Fingerprint == current && !st.SubkeyRevoked(current) {
 					l.HoldsKey = true
 				}
 			}
