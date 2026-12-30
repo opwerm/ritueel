@@ -17,6 +17,25 @@ const (
 // BuiltIn is the built-in list.
 func BuiltIn() []string { return []string{OpenPGPOrg, Ubuntu} }
 
+// readOnly is the second built-in list: servers that are only read, to look for older copies, and never get a key
+// (record 0021, rule 9). This is its one place. It is empty, because the record proposes such servers and names none.
+var readOnly = []string{}
+
+// ReadOnly is the second built-in list.
+func ReadOnly() []string { return slices.Clone(readOnly) }
+
+// LookingAt are the servers that a look for older copies asks: those of the list that applies, and then those of the
+// second list that are not on it.
+func LookingAt(l List, only []string) []string {
+	out := slices.Clone(l.Servers)
+	for _, s := range only {
+		if !slices.Contains(out, s) {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
 // MailsAddresses reports whether the server mails each address of a key and shows no address before a click in that mail.
 // Only the built-in one is known to. Every other server is spoken to in the way of the older kind.
 func MailsAddresses(server string) bool { return server == OpenPGPOrg }

@@ -108,6 +108,7 @@ type pubObject struct {
 	Servers    []cli.ServerRef
 	GitHub     *cli.GitHubRef     `json:"github"`
 	FoundKeys  []cli.FoundKeyRef  `json:"found_keys"`
+	EndPlan    *cli.EndPlanRef    `json:"end_plan"`
 	Keyservers *cli.KeyserversRef `json:"keyservers"`
 	Saved      *cli.CheckedFile
 }

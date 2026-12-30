@@ -25,6 +25,12 @@ function everything(me: Person): View[] {
   act(me, { do: 'publish-tick', id: MAIN, server: 'keys.example.org', on: false });
   for (const kind of ['file', 'key', 'fingerprint', 'login-key'] as const) act(me, { do: 'publish-take', id: MAIN, kind });
   act(me, { do: 'publish-github', id: MAIN, name: 'example-person' });
+  act(me, { do: 'publish-older', id: MAIN });
+  for (const { key, own } of me.engine.view().publish?.find((p) => p.id === MAIN)?.older?.found?.keys ?? []) {
+    if (!own) act(me, { do: 'publish-made', id: MAIN, key, made: true });
+    act(me, { do: 'publish-say', id: MAIN, key, why: 'lost' });
+    if (!own) act(me, { do: 'publish-made', id: MAIN, key, made: false });
+  }
   send(me);
   act(me, { do: 'publish-look', id: MAIN, at: 'github' });
   act(me, { do: 'publish-look', id: MAIN, at: 'github-login' });
@@ -136,8 +142,40 @@ describe('the page', () => {
     expect(words(at('made'), <PublishPage rest={['nobody', 'main']} />)).toContain('This key is not here any more.');
   });
 
-  it('"Look for older copies" says that it comes later, and is there only for a person with an old key', () => {
-    expect(words(at('brought'), Main)).toContain('Look for older copies');
+  it('"Look for older copies" names the servers first and asks nothing by itself, and is there only for a person with an old key', () => {
+    const me = at('brought');
+    act(me, { do: 'publish-open', id: MAIN });
+    const text = words(me, Main);
+    expect(text).toContain('Look for older copies');
+    expect(text).toContain('ritueel asks keys.openpgp.org and keyserver.ubuntu.com. Each of them sees which key is looked for');
+    expect(text).toContain('No key is sent.');
+    expect(text).toContain('Look now');
+    expect(text).not.toContain('Already ended');
     expect(words(at('software-made'), <PublishPage rest={['me', 'software-main']} />)).not.toContain('Look for older copies');
+  });
+
+  it('"Keys we found" sorts the keys and makes one plan from the answers, which is not built', () => {
+    const me = at('brought');
+    act(me, { do: 'publish-open', id: MAIN });
+    act(me, { do: 'publish-older', id: MAIN });
+    const found = () => me.engine.view().publish?.find((p) => p.id === MAIN)?.older?.found?.keys ?? [];
+    let text = words(me, Main);
+    for (const head of ['Keys on a card you have', 'does not know where the key is', 'Already ended', 'Did you make this key?']) expect(text).toContain(head);
+    expect(text).not.toContain('The plan');
+    const own = found().find((k) => k.own && k.which === 'place-unknown');
+    const other = found().find((k) => !k.own);
+    const ended = found().find((k) => k.which === 'ended');
+    if (!own || !other || !ended) throw new Error('a kind of key is missing');
+    act(me, { do: 'publish-say', id: MAIN, key: ended.key, why: 'lost' });
+    act(me, { do: 'publish-say', id: MAIN, key: other.key, why: 'lost' });
+    expect(found().filter((k) => k.why)).toEqual([]);
+    act(me, { do: 'publish-say', id: MAIN, key: own.key, why: 'unused' });
+    text = words(me, Main);
+    expect(text).toContain('The plan');
+    expect(text).toContain('Not built yet: ritueel signs nothing here, and no key is ended or added.');
+    expect(text).toContain(`End a key to sign, ${own.key}: you do not use it any more.`);
+    expect(text).toContain('No answer yet about');
+    act(me, { do: 'publish-made', id: MAIN, key: other.key, made: false });
+    expect(words(me, Main)).toContain('Somebody else can use your main key. All its keys end with it.');
   });
 });

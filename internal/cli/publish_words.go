@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"ritueel.id/ritueel/internal/jsonset"
+	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/publish"
 )
 
@@ -347,10 +348,15 @@ func (w publishWords) beforeOlder(servers []string, github bool) string {
 	return b.String()
 }
 
-// found lists the day-to-day keys of the copies in their groups (record 0021, rule 10).
-func (w publishWords) found(all []publish.Found) string {
+// found lists the day-to-day keys of the copies in their groups (record 0021, rule 10). silent are the servers that gave no
+// answer: what they have is not known.
+func (w publishWords) found(all []publish.Found, silent []string) string {
+	var b strings.Builder
+	for _, s := range silent {
+		fmt.Fprintf(&b, "%s gave no answer. A key that only it has is not in this list.\n", s)
+	}
 	if len(all) == 0 {
-		return "No day-to-day key was found in these copies.\n"
+		return b.String() + "No day-to-day key was found in the copies that were read.\n"
 	}
 	heads := map[publish.Group]string{
 		publish.OnCard:       "Keys on a card you have:",
@@ -358,9 +364,9 @@ func (w publishWords) found(all []publish.Found) string {
 		publish.OnlyOnGitHub: "Still valid, and only in the list on GitHub:",
 		publish.AlreadyEnded: "Already ended:",
 	}
-	var b strings.Builder
-	last := publish.Group("")
+	last, valid := publish.Group(""), false
 	for _, f := range all {
+		valid = valid || f.Group != publish.AlreadyEnded
 		if f.Group != last {
 			b.WriteString(heads[f.Group] + "\n")
 			last = f.Group
@@ -375,12 +381,75 @@ func (w publishWords) found(all []publish.Found) string {
 		fmt.Fprintf(&b, "  %s\n    found at %s\n", what, strings.Join(f.Places, ", "))
 		if !f.Own {
 			b.WriteString("    Your copy does not have it. Did you make this key? If you did not, somebody else can use your main key.\n")
+			fmt.Fprintf(&b, "    Answer with --mine %s or --not-mine %s\n", f.Fingerprint, f.Fingerprint)
 		}
 		if f.Group == publish.AlreadyEnded && len(f.ValidAt) > 0 && (f.Ends.IsZero() || f.Ends.After(w.now)) {
 			fmt.Fprintf(&b, "    still shown as valid at %s\n", strings.Join(f.ValidAt, ", "))
 		}
 	}
+	if valid {
+		b.WriteString("For each key that is still valid you can say: --unused FINGERPRINT when you do not use it any more, " +
+			"--lost FINGERPRINT when it is lost or stolen. ritueel ends none by itself.\n")
+	}
 	return b.String()
+}
+
+// plan is the one plan from the answers (record 0021, rules 11 to 13). stolenWays says for each stolen main key what
+// ritueel can do today, in the order of Plan.Stolen.
+func (w publishWords) plan(p publish.Plan, stolenWays []string) string {
+	var b strings.Builder
+	line := func(format string, args ...any) { fmt.Fprintf(&b, "  "+format+"\n", args...) }
+	b.WriteString("The plan. This is not built yet: ritueel signs nothing, and no key is ended or added.\n")
+	lostCard := false
+	for _, e := range p.End {
+		why := "you do not use it any more (superseded)"
+		if e.Reason == openpgp.Compromised {
+			why = "it is lost or stolen (compromised)"
+			lostCard = lostCard || w.cards[e.Fingerprint] != ""
+		}
+		line("End %s: %s.", w.withFingerprint(e.Fingerprint), why)
+	}
+	for _, f := range p.Add {
+		line("Add to your public key: %s. You say that you made it.", w.withFingerprint(f.Fingerprint))
+	}
+	for i, k := range p.Stolen {
+		line("Somebody else can use your main key %s. All its keys end with it.", k.Label)
+		line("  %s", stolenWays[i])
+	}
+	for _, f := range p.Open {
+		line("No answer yet about %s. It stays as it is.", w.withFingerprint(f.Fingerprint))
+	}
+	if lostCard {
+		line("For one lost card there is a step today: ritueel revoke --card CARD --reason compromised ends its keys to sign and to sign in.")
+	}
+	return b.String()
+}
+
+// withFingerprint names a day-to-day key, always with its fingerprint. What it can do is not repeated for a key of a card.
+func (w publishWords) withFingerprint(fingerprint string) string {
+	what := w.dayKey(fingerprint, 0)
+	if !strings.HasSuffix(what, fingerprint) {
+		what += ", " + fingerprint
+	}
+	return what
+}
+
+// endPlanRef is the member "end_plan".
+func endPlanRef(p publish.Plan) *EndPlanRef {
+	ref := &EndPlanRef{End: []EndingRef{}, Add: []string{}, Stolen: []string{}, Undecided: []string{}}
+	for _, e := range p.End {
+		ref.End = append(ref.End, EndingRef{Fingerprint: e.Fingerprint, Label: e.Main.Label, Reason: e.Reason.Text})
+	}
+	for _, f := range p.Add {
+		ref.Add = append(ref.Add, f.Fingerprint)
+	}
+	for _, k := range p.Stolen {
+		ref.Stolen = append(ref.Stolen, k.Label)
+	}
+	for _, f := range p.Open {
+		ref.Undecided = append(ref.Undecided, f.Fingerprint)
+	}
+	return ref
 }
 
 // The members of the JSON object.
