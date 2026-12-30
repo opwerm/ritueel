@@ -17,7 +17,7 @@ import (
 func show(steps []guide.Step) string {
 	var b strings.Builder
 	for _, s := range steps {
-		fmt.Fprintf(&b, "%s (%s", s.ID, s.Place)
+		fmt.Fprintf(&b, "%s (%s", s.ID, s.At)
 		if s.Change != "" {
 			fmt.Fprintf(&b, ", %s", s.Change)
 		}
@@ -45,32 +45,27 @@ func show(steps []guide.Step) string {
 		if s.Command != "" {
 			fmt.Fprintf(&b, "  run: %s\n", s.Command)
 		}
-		if !s.Built {
-			fmt.Fprintf(&b, "  not built: %s\n", s.Why)
-		}
 	}
 	return b.String()
 }
 
 func TestLists(t *testing.T) {
-	const person, company = guide.WhoPerson, guide.WhoCompany
+	const gpg, root, cards = guide.KeyGPG, guide.KeyRoot, guide.PlaceCards
 	for name, a := range map[string]guide.Answers{
 		// docs/guides/main-keys-on-cards.md
-		"person-old-key-two-root-cards-three-daily": {Goal: guide.GoalFirstKeys, Who: person, Root: guide.RootCards, OldKey: true, DailyCards: 3},
+		"person-old-key-two-root-cards-three-daily": {Goal: guide.GoalMakeGPG, Place: cards, OldKey: true, DailyCards: 3},
 		// docs/guides/personal-openpgp.md
-		"person-key-in-a-file": {Goal: guide.GoalFirstKeys, Who: person, Root: guide.RootFile, OldKey: true, DailyCards: 1},
+		"person-key-in-a-file": {Goal: guide.GoalMakeGPG, Place: guide.PlaceFile, OldKey: true, DailyCards: 1},
 		// docs/guides/company-root-on-two-cards.md
-		"company-two-cards": {Goal: guide.GoalFirstKeys, Who: company, Root: guide.RootCards},
-		// docs/guides/prepare-the-cloud-root.md
-		"company-cloud-key": {Goal: guide.GoalFirstKeys, Who: company, Root: guide.RootCloud},
+		"company-two-cards": {Goal: guide.GoalMakeRoot, Place: cards},
 		// the part of both guides about a year later
-		"renewal-person":  {Goal: guide.GoalRenewal, Who: person, Root: guide.RootCards},
-		"renewal-company": {Goal: guide.GoalRenewal, Who: company, Root: guide.RootCards},
+		"renewal-person":  {Goal: guide.GoalRenew, Key: gpg, Place: cards},
+		"renewal-company": {Goal: guide.GoalRenew, Key: root, Place: cards},
 		// docs/guides/main-keys-on-cards.md, "A day card is lost"
-		"lost-daily-card": {Goal: guide.GoalLostCard, Who: person, Root: guide.RootCards, DailyCards: 2, Lost: "day-a"},
+		"lost-daily-card": {Goal: guide.GoalLostCard, Key: gpg, Place: cards, DailyCards: 2, Lost: "day-a"},
 		// docs/guides/lost-root-card.md, and "Make a new standby" of the guide of the main keys
-		"lost-root-card-published": {Goal: guide.GoalLostCard, Who: person, Root: guide.RootCards, DailyCards: 1, Lost: "root-a"},
-		"lost-root-card-standby":   {Goal: guide.GoalLostCard, Who: person, Root: guide.RootCards, DailyCards: 1, Lost: "root-b"},
+		"lost-root-card-published": {Goal: guide.GoalLostCard, Key: gpg, Place: cards, DailyCards: 1, Lost: "root-a"},
+		"lost-root-card-standby":   {Goal: guide.GoalLostCard, Key: gpg, Place: cards, DailyCards: 1, Lost: "root-b"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			steps, err := guide.Expect(a)
@@ -102,7 +97,7 @@ func changes(steps []guide.Step) []string {
 // The ceremonies of a whole move with one daily card, in the order in which the engine did them on real cards with a test key, up to its words
 // "nothing to apply".
 func TestOrderOfARunOnRealCards(t *testing.T) {
-	steps, err := guide.Expect(guide.Answers{Goal: guide.GoalRehearsal, Who: guide.WhoPerson, Root: guide.RootCards, OldKey: true, DailyCards: 1})
+	steps, err := guide.Expect(guide.Answers{Goal: guide.GoalPractise, Key: guide.KeyGPG, Place: guide.PlaceCards, OldKey: true, DailyCards: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,32 +108,31 @@ func TestOrderOfARunOnRealCards(t *testing.T) {
 }
 
 func TestRefusals(t *testing.T) {
-	first := guide.Answers{Goal: guide.GoalFirstKeys, Who: guide.WhoPerson, Root: guide.RootCards}
-	lost := guide.Answers{Goal: guide.GoalLostCard, Who: guide.WhoPerson, Root: guide.RootCards, DailyCards: 1}
+	first := guide.Answers{Goal: guide.GoalMakeGPG, Place: guide.PlaceCards, OldKey: true}
+	root := guide.Answers{Goal: guide.GoalMakeRoot, Place: guide.PlaceCards}
+	lost := guide.Answers{Goal: guide.GoalLostCard, Key: guide.KeyGPG, Place: guide.PlaceCards, DailyCards: 1}
 	for name, c := range map[string]struct {
 		from   guide.Answers
 		change func(*guide.Answers)
 		want   guide.QuestionID
 	}{
-		"no goal":                              {first, func(a *guide.Answers) { a.Goal = "" }, ""},
-		"no owner":                             {first, func(a *guide.Answers) { a.Who = "" }, guide.AskWho},
-		"no place":                             {first, func(a *guide.Answers) { a.Root = "stone" }, guide.AskRoot},
-		"a company in a file":                  {first, func(a *guide.Answers) { a.Who, a.Root = guide.WhoCompany, guide.RootFile }, guide.AskRoot},
-		"an old key on the cards of a company": {first, func(a *guide.Answers) { a.Who, a.OldKey = guide.WhoCompany, true }, guide.AskOldKey},
-		"fewer than no daily card":             {first, func(a *guide.Answers) { a.DailyCards = -1 }, guide.AskDailyCards},
-		"ten daily cards":                      {first, func(a *guide.Answers) { a.DailyCards = 10 }, guide.AskDailyCards},
-		"one more than nine":                   {first, func(a *guide.Answers) { a.Goal, a.DailyCards = guide.GoalDailyCard, 9 }, guide.AskDailyCards},
-		"a name in capitals":                   {first, func(a *guide.Answers) { a.Names.Root = []string{"Root", "root-b"} }, guide.AskNames},
-		"one name for two cards":               {first, func(a *guide.Answers) { a.Names.Root = []string{"one", "one"} }, guide.AskNames},
-		"a name for one of two root cards":     {first, func(a *guide.Answers) { a.Names.Root = []string{"one"} }, guide.AskNames},
-		"a name for a card that nobody needs":  {first, func(a *guide.Answers) { a.Names.NewRoot = "one" }, guide.AskNames},
-		"a name of 51 characters for a company": {first, func(a *guide.Answers) {
-			a.Who, a.Names.Root = guide.WhoCompany, []string{strings.Repeat("a", 51), "b"}
+		"no goal":                             {first, func(a *guide.Answers) { a.Goal = "" }, ""},
+		"no kind of key":                      {lost, func(a *guide.Answers) { a.Key = "" }, guide.AskKey},
+		"a key that the goal is not about":    {first, func(a *guide.Answers) { a.Goal, a.Key = guide.GoalPractise, guide.KeySoftware }, guide.AskKey},
+		"no place":                            {first, func(a *guide.Answers) { a.Place = "stone" }, guide.AskPlace},
+		"fewer than no day-to-day card":       {first, func(a *guide.Answers) { a.DailyCards = -1 }, guide.AskDailyCards},
+		"ten day-to-day cards":                {first, func(a *guide.Answers) { a.DailyCards = 10 }, guide.AskDailyCards},
+		"one more than nine":                  {first, func(a *guide.Answers) { a.Goal, a.DailyCards = guide.GoalAddCard, 9 }, guide.AskDailyCards},
+		"a name in capitals":                  {first, func(a *guide.Answers) { a.Names.Root = []string{"Root", "root-b"} }, guide.AskNames},
+		"one name for two cards":              {first, func(a *guide.Answers) { a.Names.Root = []string{"one", "one"} }, guide.AskNames},
+		"a name for one of two root cards":    {first, func(a *guide.Answers) { a.Names.Root = []string{"one"} }, guide.AskNames},
+		"a name for a card that nobody needs": {first, func(a *guide.Answers) { a.Names.NewRoot = "one" }, guide.AskNames},
+		"a name of 51 characters for a root": {root, func(a *guide.Answers) {
+			a.Names.Root = []string{strings.Repeat("a", 51), "b"}
 		}, guide.AskNames},
-		"no lost card":                    {lost, func(*guide.Answers) {}, guide.AskLost},
-		"a lost card that nobody has":     {lost, func(a *guide.Answers) { a.Lost = "day-b" }, guide.AskLost},
-		"a lost root card of a key file":  {lost, func(a *guide.Answers) { a.Root, a.Lost = guide.RootFile, "root-a" }, guide.AskLost},
-		"a lost daily card, and none was": {lost, func(a *guide.Answers) { a.DailyCards, a.Lost = 0, "day-a" }, guide.AskLost},
+		"no lost card":                     {lost, func(*guide.Answers) {}, guide.AskLost},
+		"a lost card that nobody has":      {lost, func(a *guide.Answers) { a.Lost = "day-b" }, guide.AskLost},
+		"a lost day-to-day card, none was": {lost, func(a *guide.Answers) { a.DailyCards, a.Lost = 0, "day-a" }, guide.AskLost},
 	} {
 		t.Run(name, func(t *testing.T) {
 			a := c.from
@@ -156,9 +150,61 @@ func TestRefusals(t *testing.T) {
 	}
 }
 
+// What is not built gives no list, and says so.
+func TestNotBuilt(t *testing.T) {
+	const gpg, root, soft = guide.KeyGPG, guide.KeyRoot, guide.KeySoftware
+	const cards, cloud, file = guide.PlaceCards, guide.PlaceCloud, guide.PlaceFile
+	for name, a := range map[string]guide.Answers{
+		"a first key, with no old one":         {Goal: guide.GoalMakeGPG, Place: cards},
+		"a first key in a file, no old one":    {Goal: guide.GoalMakeGPG, Place: file},
+		"a practice with no old key":           {Goal: guide.GoalPractise, Key: gpg, Place: cards},
+		"a GPG key in the cloud":               {Goal: guide.GoalMakeGPG, Place: cloud, OldKey: true},
+		"a root in the cloud":                  {Goal: guide.GoalMakeRoot, Place: cloud},
+		"a real root in a locked file":         {Goal: guide.GoalMakeRoot, Place: file},
+		"a key for software":                   {Goal: guide.GoalMakeSoftware, Place: cards},
+		"a service":                            {Goal: guide.GoalAddService, Place: cards},
+		"a day-to-day card, cloud":             {Goal: guide.GoalAddCard, Place: cloud},
+		"a renewal with a key in a file":       {Goal: guide.GoalRenew, Key: gpg, Place: file},
+		"a renewal of test root files":         {Goal: guide.GoalRenew, Key: root, Place: file, Test: true},
+		"a renewal of a key for software":      {Goal: guide.GoalRenew, Key: soft, Place: cards},
+		"a key that is replaced":               {Goal: guide.GoalReplace, Key: gpg, Place: cards},
+		"a key that is ended":                  {Goal: guide.GoalEnd, Key: root, Place: cards},
+		"a public key that is published":       {Goal: guide.GoalPublish, Key: gpg},
+		"a lost card, the key in a file":       {Goal: guide.GoalLostCard, Key: gpg, Place: file, DailyCards: 1, Lost: "day-a"},
+		"a lost card of a certificate root":    {Goal: guide.GoalLostCard, Key: root, Place: cards, Lost: "root-a"},
+		"a lost card of a key for my software": {Goal: guide.GoalLostCard, Key: soft, Place: cards, Lost: "root-a"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			steps, err := guide.Expect(a)
+			var n *guide.NotBuilt
+			if !errors.As(err, &n) || steps != nil {
+				t.Fatalf("the answers give %d steps and the error %v, want not built", len(steps), err)
+			}
+			sentence(t, "the words", n.Error())
+			if !strings.Contains(n.Error(), "not built") || n.Goal != a.Goal {
+				t.Errorf("the error is %q for the goal %q", n.Error(), n.Goal)
+			}
+			if g, ok := guide.GoalOf(a.Goal); !ok || len(g.Asks) == 0 {
+				t.Error("the goal has no questions")
+			}
+		})
+	}
+}
+
+// Test keys of a certificate root can be made in files.
+func TestTestRootInFiles(t *testing.T) {
+	steps, err := guide.Expect(guide.Answers{Goal: guide.GoalMakeRoot, Place: guide.PlaceFile, Test: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := changes(steps); !slices.Equal(got, []string{"create"}) {
+		t.Errorf("the changes are %q", got)
+	}
+}
+
 func TestNames(t *testing.T) {
 	steps, err := guide.Expect(guide.Answers{
-		Goal: guide.GoalLostCard, Who: guide.WhoPerson, Root: guide.RootCards, DailyCards: 2, Lost: "safe", Test: true,
+		Goal: guide.GoalLostCard, Key: guide.KeyGPG, Place: guide.PlaceCards, DailyCards: 2, Lost: "safe", Test: true,
 		Names: guide.Names{Root: []string{"safe", "root-a"}, NewDaily: []string{"day-a", "pocket"}},
 	})
 	if err != nil {
@@ -193,13 +239,13 @@ func TestNames(t *testing.T) {
 func everyAnswer(do func(guide.Answers)) {
 	yesNo := []bool{false, true}
 	for _, g := range guide.Goals() {
-		for _, who := range []guide.Who{guide.WhoPerson, guide.WhoCompany} {
-			for _, root := range []guide.Root{guide.RootCards, guide.RootCloud, guide.RootFile, guide.RootCardsAndCloud} {
+		for _, key := range []guide.KeyType{"", guide.KeyGPG, guide.KeyRoot, guide.KeySoftware} {
+			for _, place := range []guide.Place{guide.PlaceCards, guide.PlaceCloud, guide.PlaceFile} {
 				for _, old := range yesNo {
 					for _, test := range yesNo {
 						for daily := 0; daily <= guide.MaxDailyCards; daily++ {
 							for _, lost := range []string{"", "root-a", "root-b", "day-a", "day-i"} {
-								do(guide.Answers{Goal: g.ID, Who: who, Root: root, OldKey: old, Test: test, DailyCards: daily, Lost: lost})
+								do(guide.Answers{Goal: g.ID, Key: key, Place: place, OldKey: old, Test: test, DailyCards: daily, Lost: lost})
 							}
 						}
 					}
@@ -215,8 +261,9 @@ func TestEveryAnswer(t *testing.T) {
 		steps, err := guide.Expect(a)
 		if err != nil {
 			var r *guide.Refusal
-			if !errors.As(err, &r) {
-				t.Errorf("%+v: the error is no refusal: %v", a, err)
+			var n *guide.NotBuilt
+			if (!errors.As(err, &r) && !errors.As(err, &n)) || steps != nil {
+				t.Errorf("%+v: the error is no refusal and no not built, or has steps: %v", a, err)
 			}
 			return
 		}
@@ -254,25 +301,23 @@ func sound(a guide.Answers, steps []guide.Step) error {
 				return fmt.Errorf("%s waits for %q, which is not one step before it", s.ID, id)
 			}
 		}
-		if len(before) > 0 && len(s.After) == 0 && s.Place != guide.PlaceYou {
+		if len(before) > 0 && len(s.After) == 0 && s.At != guide.AtYou {
 			return fmt.Errorf("%s waits for nothing", s.ID)
 		}
 		before = append(before, s.ID)
-		you := s.Place == guide.PlaceYou
+		you := s.At == guide.AtYou
 		text, known := guide.TextOf(s.Kind)
 		switch {
 		case !known || text.Title == "":
 			return fmt.Errorf("%s has no words", s.ID)
 		case s.State != "":
 			return fmt.Errorf("%s has the state %s", s.ID, s.State)
-		case s.Built != (s.Why == ""):
-			return fmt.Errorf("%s: built is %v and the reason is %q", s.ID, s.Built, s.Why)
-		case you && (!s.Built || s.Change != "" || len(s.Cards) > 0):
+		case you && (s.Change != "" || len(s.Cards) > 0):
 			return fmt.Errorf("%s is a step of the person and says something of the engine", s.ID)
-		case !you && s.Built != (s.Command != ""):
-			return fmt.Errorf("%s: built is %v and the command is %q", s.ID, s.Built, s.Command)
-		case !you && a.Root != guide.RootCards && a.Root != guide.RootFile && s.Built:
-			return fmt.Errorf("%s says that a step with a cloud key is built", s.ID)
+		case !you && s.Command == "":
+			return fmt.Errorf("%s is a step of the engine with no command", s.ID)
+		case a.Place == guide.PlaceCloud:
+			return fmt.Errorf("%s stands in a list with a key in the cloud, which is not built", s.ID)
 		}
 		for i, c := range s.Cards {
 			if slices.ContainsFunc(s.Cards[:i], func(o guide.CardNeed) bool { return o.Name == c.Name }) {
@@ -309,10 +354,18 @@ func sound(a guide.Answers, steps []guide.Step) error {
 func TestAnswersThatAreNotAsked(t *testing.T) {
 	everyAnswer(func(a guide.Answers) {
 		goal, _ := guide.GoalOf(a.Goal)
+		key := a.Key
+		if len(goal.Keys) == 1 {
+			key = goal.Keys[0].Key
+		}
 		asked := func(id guide.QuestionID) bool {
-			return slices.ContainsFunc(goal.Asks, func(q guide.Question) bool { return q.ID == id })
+			return slices.ContainsFunc(goal.Questions(key), func(q guide.Question) bool { return q.ID == id })
 		}
 		plain := a
+		plain.Below, plain.NewPlace = guide.PlaceCloud, guide.PlaceFile // no list reads them yet
+		if !asked(guide.AskKey) {
+			plain.Key = ""
+		}
 		if !asked(guide.AskOldKey) {
 			plain.OldKey = false
 		}
@@ -335,12 +388,12 @@ func TestAnswersThatAreNotAsked(t *testing.T) {
 
 // Practice does the same ceremonies as the real thing, and publishes nothing.
 func TestRehearsal(t *testing.T) {
-	a := guide.Answers{Goal: guide.GoalRehearsal, Who: guide.WhoPerson, Root: guide.RootCards, OldKey: true, DailyCards: 2}
+	a := guide.Answers{Goal: guide.GoalPractise, Key: guide.KeyGPG, Place: guide.PlaceCards, OldKey: true, DailyCards: 2}
 	practice, err := guide.Expect(a)
 	if err != nil {
 		t.Fatal(err)
 	}
-	a.Goal = guide.GoalFirstKeys
+	a.Goal = guide.GoalMakeGPG
 	first, err := guide.Expect(a)
 	if err != nil {
 		t.Fatal(err)

@@ -3,14 +3,12 @@ package guide
 // Kind is the name of a kind of step. Every step of a kind has the same words.
 type Kind string
 
-// The kinds of step that the engine does.
+// The kinds of step.
 const (
 	KindAdoptOldKey         Kind = "adopt-old-key"
 	KindAdoptRootCard       Kind = "adopt-root-card"
 	KindMakeMainKeys        Kind = "make-main-keys"
 	KindMakeStandby         Kind = "make-standby"
-	KindMakeCloudKeys       Kind = "make-cloud-keys"
-	KindMakeFirstKey        Kind = "make-first-key"
 	KindMakeTestRoot        Kind = "make-test-root"
 	KindSetUpDailyCard      Kind = "set-up-daily-card"
 	KindMakeDailyKeys       Kind = "make-daily-keys"
@@ -22,15 +20,12 @@ const (
 	KindRenew               Kind = "renew"
 	KindRevokeDailyCard     Kind = "revoke-daily-card"
 	KindRevokeMainKey       Kind = "revoke-main-key"
-	KindRevokeCompanyKey    Kind = "revoke-company-key"
-	KindReplaceCompanyKey   Kind = "replace-company-key"
 	KindRehearse            Kind = "rehearse"
 	KindMakeTestKey         Kind = "make-test-key"
 	KindExportOldKey        Kind = "export-old-key"
 	KindStartBundle         Kind = "start-bundle"
 	KindKeepKeyFolder       Kind = "keep-key-folder"
 	KindPrepareCards        Kind = "prepare-cards"
-	KindPrepareCloud        Kind = "prepare-cloud"
 	KindFinishOwnKeys       Kind = "finish-own-keys"
 	KindWriteWanted         Kind = "write-wanted"
 	KindKeepRevocationFiles Kind = "keep-revocation-files"
@@ -66,10 +61,10 @@ const (
 func Texts() []StepText {
 	return []StepText{
 		{
-			Kind: KindRehearse, Title: "Practice with test cards first",
+			Kind: KindRehearse, Title: "Practise with test cards first",
 			Does:    "You do every step once with test keys and two spare cards. No real root card is used before that has worked.",
 			After:   "You have seen every question and every touch once, and nothing real was at risk.",
-			Stopped: "Start the practice again with a new test bundle. Nothing real was changed.",
+			Stopped: "Start the practice again with a new folder of test keys. Nothing real was changed.",
 			Learn:   "guides/run-a-drill",
 		},
 		{
@@ -81,31 +76,24 @@ func Texts() []StepText {
 		},
 		{
 			Kind: KindExportOldKey, Title: "Export your old key",
-			Does:    "You export the key that you have now, with its private part, to a file outside the bundle.",
+			Does:    "You export the key that you have now, with its private part, to a file outside the folders of ritueel.",
 			After:   "A file holds a copy of your old key. The key itself stays where it is.",
 			Stopped: "Delete the file and export again. The old key did not change.",
 			Learn:   "guides/personal-openpgp",
 		},
 		{
-			Kind: KindStartBundle, Title: "Start the bundle",
+			Kind: KindStartBundle, Title: "Start the folder of the key",
 			Does:    "You make a new folder with ritueel new, and write the name and the address into ritueel.yaml. Both are signed into the keys.",
-			After:   "The bundle stands. It holds no key yet.",
+			After:   "The folder stands. It holds no key yet.",
 			Stopped: "Delete the new folder and make it again. Nothing depends on it yet.",
 			Learn:   "guides/personal-openpgp",
 		},
 		{
 			Kind: KindAdoptOldKey, Title: "Bring in the old key",
-			Does:    "ritueel reads the file of the old key and writes an encrypted copy of it, and the files that can end it, to a folder outside the bundle. The key stays the same key. It signs its names and its end date again.",
-			After:   "The bundle knows the old key, and the old key can sign for the new ones.",
+			Does:    "ritueel reads the file of the old key and writes an encrypted copy of it, and the files that can end it, to a key folder of its own. The key stays the same key. It signs its names and its end date again.",
+			After:   "ritueel knows the old key, and the old key can sign for the new ones.",
 			Stopped: "Run ritueel close with the name of the stopped run. Then run the step again with a new, empty key folder.",
 			Learn:   "guides/personal-openpgp",
-		},
-		{
-			Kind: KindMakeFirstKey, Title: "Make a first main key",
-			Does:    "ritueel makes a new main key, seals it with a passphrase, and makes the files that can end it later.",
-			After:   "The bundle has a main key, and no older key was needed.",
-			Stopped: closeAndApply,
-			Learn:   "reference/personal-openpgp",
 		},
 		{
 			Kind: KindKeepKeyFolder, Title: "Keep the key folder safe",
@@ -122,30 +110,24 @@ func Texts() []StepText {
 			Learn:   "guides/prepare-a-root-card",
 		},
 		{
-			Kind: KindPrepareCloud, Title: "Prepare the cloud account",
-			Does:    "You make an account that runs nothing else, and the roles that may make a key and that may sign with it.",
-			After:   "One role can make the keys, another one can sign, and nobody else can do either.",
-			Stopped: "Go on where you stopped. No key exists yet.",
-			Learn:   "guides/prepare-the-cloud-root",
-		},
-		{
-			Kind: KindFinishOwnKeys, Title: "Finish your own keys first",
-			Does:    "You bring both cards into your personal bundle and make your own two main keys on them. The company uses another part of the same cards. In a rehearsal your personal bundle is a test bundle too.",
-			After:   "Your personal bundle knows both cards, and nothing in it is waiting.",
-			Stopped: "Go back to the list of your personal bundle and finish it.",
+			Kind: KindFinishOwnKeys, Title: "Finish your own GPG key first",
+			Does: "A certificate root uses the cards of your own GPG key. Bring both cards into the folder of your GPG key and make your two main keys on them " +
+				"first. The root uses another part of the same cards. When you practise, that folder holds test keys too.",
+			After:   "The folder of your GPG key knows both cards, and nothing in it is waiting.",
+			Stopped: "Go back to the steps of your GPG key and finish them.",
 			Learn:   "guides/company-root-on-two-cards",
 		},
 		{
 			Kind: KindWriteWanted, Title: "Write what you want",
-			Does:    "You write the wanted files: one for each new card with its serial number, one for each new daily key, and the entries of the keys in the root file.",
+			Does:    "You write the wanted files: one for each new card with its serial number, one for each new day-to-day key, and the entries of the keys in the root file.",
 			After:   "The wanted files say which keys you want and on which cards. No key has changed.",
 			Stopped: "Run ritueel apply with --plan-only. It names the file that it cannot read, and changes nothing.",
 			Learn:   "reference/bundle",
 		},
 		{
 			Kind: KindAdoptRootCard, Title: "Prepare a root card",
-			Does:    "ritueel gives the card a random PUK and a random management key, and seals both in the bundle with a passphrase that you choose.",
-			After:   "Only this bundle, with that passphrase, can put a key on the card. The card has no main key yet.",
+			Does:    "ritueel gives the card a random PUK and a random management key, and seals both in the folder of the key with a passphrase that you choose.",
+			After:   "Only this folder, with that passphrase, can put a key on the card. The card has no main key yet.",
 			Stopped: closeAndApply + " It goes on with the same sealed file, so keep its passphrase.",
 			Learn:   "reference/cards",
 		},
@@ -164,85 +146,79 @@ func Texts() []StepText {
 			Learn:   "guides/main-keys-on-cards",
 		},
 		{
-			Kind: KindMakeCloudKeys, Title: "Make the cloud keys",
-			Does:    "The cloud key service makes the main keys, or takes over the ones that you name. ritueel checks who may use them.",
-			After:   "The main keys exist in the service, and they never leave it.",
-			Stopped: closeAndApply,
-			Learn:   "reference/kms-root",
-		},
-		{
 			Kind: KindMakeTestRoot, Title: "Make the test root",
 			Does:    "ritueel makes two root keys in files and marks them TEST ONLY. No card is needed.",
-			After:   "The bundle has a root for practice. It can never become a real one.",
+			After:   "You have a certificate root for practice. It can never become a real one.",
 			Stopped: "Run ritueel close with the name of the stopped run. Then run the step again with a new, empty key folder.",
 			Learn:   "learn/a-key-in-a-file",
 		},
 		{
 			Kind: KindKeepRevocationFiles, Title: "Keep the revocation files",
-			Does:    "You keep the files that can end a key in two places, apart from the cards and the bundle, and check both copies. Do not import these files into GnuPG.",
+			Does:    "You keep the files that can end a key in two places, apart from the cards and the folder of the key, and check both copies. Do not import these files into GnuPG.",
 			After:   "You can end a key also when its card is gone. Whoever finds one of these files can end the key, but cannot sign with it.",
 			Stopped: "Copy the files again. Keep the first ones until both copies are checked.",
 			Learn:   "reference/revocation-material",
 		},
 		{
-			Kind: KindSetUpDailyCard, Title: "Set up a daily card",
-			Does:    "ritueel gives the card a random Admin PIN, and seals it in the bundle with a passphrase that you choose. Your own PIN stays as it is.",
-			After:   "Only this bundle, with that passphrase, can change the keys of the card. The card has no key yet.",
+			Kind: KindSetUpDailyCard, Title: "Set up a day-to-day card",
+			Does:    "ritueel gives the card a random Admin PIN, and seals it in the folder of the key with a passphrase that you choose. Your own PIN stays as it is.",
+			After:   "Only this folder, with that passphrase, can change the keys of the card. The card has no key yet.",
 			Stopped: closeAndApply + setUpRefused,
 			Learn:   "reference/cards",
 		},
 		{
-			Kind: KindMakeDailyKeys, Title: "Make the daily keys",
-			Does:    "The daily card makes a key to sign and a key to log in. The main key signs for both. A real main key in a file is used on an offline computer only.",
+			Kind: KindMakeDailyKeys, Title: "Make the day-to-day keys",
+			Does:    "The card makes a key to sign and a key to log in. The main key signs for both. A real main key in a file is used on an offline computer only.",
 			After:   "The card can sign and log in for you. Its keys never leave it.",
 			Stopped: closeAndApply + " A half-made key on the card is replaced." + setUpRefused,
 			Learn:   "guides/main-keys-on-cards",
 		},
 		{
 			Kind: KindMakeEncryptionKey, Title: "Make the mail key",
-			Does:    "ritueel makes one key for encrypted mail and seals a backup of it in the bundle with a passphrase that you choose. The main key signs for it. A real main key in a file is used on an offline computer only.",
+			Does:    "ritueel makes one key for encrypted mail and seals a backup of it in the folder of the key with a passphrase that you choose. The main key signs for it. A real main key in a file is used on an offline computer only.",
 			After:   "The mail key stands in its backup. No card can read mail with it yet.",
 			Stopped: closeAndApply + " It may go on with the same backup, so keep its passphrase.",
 			Learn:   "reference/personal-openpgp",
 		},
 		{
 			Kind: KindLoadEncryptionKey, Title: "Load the mail key",
-			Does:    "ritueel opens the backup of the mail key and copies the key to the daily card. No main key is needed.",
+			Does:    "ritueel opens the backup of the mail key and copies the key to the day-to-day card. No main key is needed.",
 			After:   "This card can read your encrypted mail.",
 			Stopped: closeAndApply + setUpRefused,
 			Learn:   "reference/personal-openpgp",
 		},
 		{
 			Kind: KindAskCardSecrets, Title: "Ask for the card secrets",
-			Does:    "ritueel writes one request for each card into the bundle of the company. No card is needed.",
-			After:   "Each card has a request that your personal bundle can answer.",
+			Does:    "ritueel writes one request for each card into the folder of the certificate root. No card is needed.",
+			After:   "Each card has a request that the folder of your GPG key can answer.",
 			Stopped: "Run ritueel apply again. A request that stands is not written a second time.",
 			Learn:   "guides/company-root-on-two-cards",
 		},
 		{
 			Kind: KindAnswerCardSecrets, Title: "Answer for one card",
-			Does:    "You copy the request folder of the card into your personal bundle and run ritueel apply there. ritueel seals the secrets of the card again with a hand-over passphrase that you choose. You copy the answer back. No card is needed.",
-			After:   "The bundle of the company can open the secrets of this card once.",
-			Stopped: "Run ritueel close in your personal bundle with the name of the stopped run. If it left an answer file, delete that file. Then run the step again.",
+			Does:    "You copy the request folder of the card into the folder of your GPG key and run ritueel apply there. ritueel seals the secrets of the card again with a hand-over passphrase that you choose. You copy the answer back. No card is needed.",
+			After:   "The folder of the certificate root can open the secrets of this card once.",
+			Stopped: "Run ritueel close in the folder of your GPG key with the name of the stopped run. If it left an answer file, delete that file. Then run the step again.",
 			Learn:   "guides/company-root-on-two-cards",
 		},
 		{
-			Kind: KindMakeCompanyKeys, Title: "Make the company keys",
-			Does:    "Each of the two cards makes the root keys of the company. If you asked for recovery keys, you write each one on paper, twice. Both keys sign the root list.",
-			After:   "The company has two root keys that never leave their cards, a root list, and a folder with the files that can end the keys.",
+			Kind: KindMakeCompanyKeys, Title: "Make the root keys",
+			Does:    "Each of the two cards makes a root key of the certificate root. If you asked for recovery keys, you write each one on paper, twice. Both keys sign the root list.",
+			After:   "You have two root keys that never leave their cards, a root list, and a folder with the files that can end the keys.",
 			Stopped: "Publish nothing from the stopped run, and destroy the papers that you wrote in it. Unplug the cards, run ritueel status and then ritueel close. Then run the step again with an empty folder. The answers for the cards still serve.",
 			Learn:   "guides/company-root-on-two-cards",
 		},
 		{
 			Kind: KindDeleteAnswers, Title: "Delete the answer files",
-			Does:    "You delete the answer files with the ending age in the request folders of the company bundle.",
-			After:   "The card secrets stand only in the sealed files of the two bundles.",
+			Does:    "You delete the answer files with the ending age in the request folders of the certificate root.",
+			After:   "The card secrets stand only in the sealed files of the two folders.",
 			Stopped: "Look into the request folder of each card, and delete the answer that is still there.",
 			Learn:   "guides/company-root-on-two-cards",
 		},
 		{
 			Kind: KindRenew, Title: "Sign for another year",
-			Does:    "The main key signs again what ends soon. No key is made and none is replaced. ritueel status says from which day this is possible, and which card signs.",
+			Does: "The key on a root card signs again what ends soon. No key is made and none is replaced. ritueel status says from which day this is " +
+				"possible, and which card signs.",
 			After:   "Everything that was due stands for another year. A standby key has a visit of its own, about 24 months after it was made.",
 			Stopped: closeAndApply + " It makes a new plan and asks for every touch again. Publish nothing from the stopped run.",
 			Learn:   "guides/re-sign-yearly",
@@ -255,37 +231,23 @@ func Texts() []StepText {
 			Learn:   "guides/lost-root-card",
 		},
 		{
-			Kind: KindRevokeDailyCard, Title: "Revoke the lost daily card",
+			Kind: KindRevokeDailyCard, Title: "End keys of the lost card",
 			Does:    "The main key ends the keys to sign and to log in of the lost card. The mail key is not ended: whoever has the card and its PIN can read the mail sent so far.",
-			After:   "The keys of the lost card are ended in your certificate. Others see it when you publish.",
+			After:   "The keys of the lost card are ended in your public key. Others see it when you publish.",
 			Stopped: closeAndApply,
 			Learn:   "guides/main-keys-on-cards",
 		},
 		{
-			Kind: KindRevokeMainKey, Title: "Revoke the lost main key",
-			Does:    "ritueel puts the revocation file into the certificate of the lost key. No card is needed, and nothing is signed.",
-			After:   "The lost key is ended. If it was the published one, its standby is the published key now, and it has no daily keys yet.",
+			Kind: KindRevokeMainKey, Title: "End the lost main key",
+			Does:    "ritueel puts the revocation file into the public part of the lost key. No card is needed, and nothing is signed.",
+			After:   "The lost key is ended. If it was the published one, its standby is the published key now, and it has no day-to-day keys yet.",
 			Stopped: "Run ritueel status. If it does not show the key as revoked, run the step again.",
 			Learn:   "guides/lost-root-card",
 		},
 		{
-			Kind: KindRevokeCompanyKey, Title: "Revoke the lost company key",
-			Does:    "The card that is left signs a new root list without the lost root key. The stored files of the lost key prove that it may leave the list.",
-			After:   "Whoever reads the new root list no longer trusts the lost key.",
-			Stopped: closeAndApply,
-			Learn:   "guides/lost-root-card",
-		},
-		{
-			Kind: KindReplaceCompanyKey, Title: "Make a new company key",
-			Does:    "The new card makes a root key of its own, and the key that is left signs for it. Both sign the new root list.",
-			After:   "The company has two root keys again.",
-			Stopped: closeAndApply + " Publish nothing from the stopped run.",
-			Learn:   "guides/lost-root-card",
-		},
-		{
 			Kind: KindCheckResult, Title: "Check the result",
-			Does:    "You run ritueel check history and ritueel status, and compare the fingerprints with the plan on a second device. Then you copy the bundle to another disk.",
-			After:   "The history has no finding, nothing is waiting, and a copy of the bundle exists.",
+			Does:    "You run ritueel check history and ritueel status, and compare the fingerprints with the plan on a second device. Then you copy the folder of the key to another disk.",
+			After:   "The history has no finding, nothing is waiting, and a copy of the folder exists.",
 			Stopped: "Read what the check names, and go back to that step. Publish nothing before the check passes.",
 			Learn:   "guides/after-a-ceremony",
 		},
@@ -300,7 +262,7 @@ func Texts() []StepText {
 			Kind: KindStoreCards, Title: "Store the root cards apart",
 			Does:    "You take the two root cards to two different places, with a paper copy of each recovery key if you have them. The revocation files stay away from both.",
 			After:   "One loss cannot take both root cards.",
-			Stopped: "Move the second card. As long as both lie in one place, one loss takes both.",
+			Stopped: "Take the second card to another place. As long as both lie in one place, one loss takes both.",
 			Learn:   "guides/main-keys-on-cards",
 		},
 	}

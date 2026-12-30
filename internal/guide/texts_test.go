@@ -1,11 +1,13 @@
 package guide_test
 
 import (
+	"errors"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -72,6 +74,19 @@ func words(t *testing.T, what, text string) {
 	for _, w := range strings.FieldsFunc(strings.ToLower(text), func(r rune) bool { return r < 'a' || r > 'z' }) {
 		if slices.Contains([]string{"red", "green", "blue", "yellow", "orange", "grey", "gray", "colour", "color"}, w) {
 			t.Errorf("%s names a colour: %q", what, text)
+		}
+		// the words of the records, and words that the guides and the app do not use
+		if slices.Contains([]string{"bundle", "bundles", "primary", "delegation", "delegations", "move", "moves", "moved", "moving", "home", "homes", "daily"}, w) {
+			t.Errorf("%s holds the word %q, which a person does not read: %q", what, w, text)
+		}
+	}
+	// one word for one card
+	if strings.Contains(text, "for every day") {
+		t.Errorf("%s says %q, and the word is day-to-day card: %q", what, "for every day", text)
+	}
+	for _, c := range []string{"ritueel keys", "ritueel cards", "ritueel practise"} {
+		if strings.Contains(text, c) {
+			t.Errorf("%s offers the command %q, which is not built: %q", what, c, text)
 		}
 	}
 }
@@ -144,12 +159,16 @@ func TestGoalsAreWhole(t *testing.T) {
 		}
 	}
 	for _, g := range guide.Goals() {
-		title(t, string(g.ID)+": the title", g.Title)
+		// the name of a goal may have seven words
+		words(t, string(g.ID)+": the title", g.Title)
+		if n := len(strings.Fields(g.Title)); n > 7 {
+			t.Errorf("%s: the title has %d words", g.ID, n)
+		}
 		sentence(t, string(g.ID)+": the summary", g.Summary)
 		if strings.Count(g.Summary, ".") != 1 {
 			t.Errorf("%s: the summary is not one sentence: %q", g.ID, g.Summary)
 		}
-		page(t, string(g.ID), g.Learn)
+		page(t, string(g.ID), g.Guide)
 		for _, q := range g.Asks {
 			what := string(g.ID) + ": the question " + string(q.ID)
 			words(t, what, q.Text)
@@ -162,6 +181,135 @@ func TestGoalsAreWhole(t *testing.T) {
 			for _, c := range q.Choices {
 				title(t, what+", the choice "+c.ID, c.Title)
 				sentence(t, what+", the choice "+c.ID, c.Summary)
+			}
+			for _, k := range q.For {
+				if _, ok := g.Way(k); !ok {
+					t.Errorf("%s is for the key %q, which the goal is not about", what, k)
+				}
+			}
+		}
+	}
+}
+
+// The names and the commands are the agreed ones, in the order in which they are shown.
+func TestTheGoalsAndTheirCommands(t *testing.T) {
+	var got []string
+	for _, g := range guide.Goals() {
+		got = append(got, g.Title+" | "+g.Command)
+	}
+	want := []string{
+		"Make my GPG key | ritueel keys make gpg",
+		"Make my own certificate root | ritueel keys make root",
+		"Make a GPG key for my software | ritueel keys make software",
+		"Add a day-to-day card | ritueel keys add",
+		"Add a service | ritueel keys add service",
+		"Renew for a year | ritueel keys renew",
+		"Replace a key | ritueel keys replace",
+		"End a key | ritueel keys end",
+		"Publish my public key | ritueel keys publish",
+		"A card is lost or stolen | ritueel cards lost",
+		"Practise with test cards | ritueel practise",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("the goals are %q, want %q", got, want)
+	}
+}
+
+// A command is built when the command line has its first word. Whoever builds one sets the field.
+func TestCommandsOfTheGoals(t *testing.T) {
+	paths, err := filepath.Glob(filepath.Join("..", "cli", "*.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var source strings.Builder
+	for _, p := range paths {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		source.Write(b)
+	}
+	word := func(w string) bool { return regexp.MustCompile(`\bname:\s+"` + w + `"`).MatchString(source.String()) }
+	if !word("apply") {
+		t.Fatal("the words of the command line were not found in its source")
+	}
+	for _, g := range guide.Goals() {
+		if f := strings.Fields(g.Command); g.CommandBuilt != word(f[1]) {
+			t.Errorf("%s: command_built is %v, and the command line says otherwise about %q", g.ID, g.CommandBuilt, g.Command)
+		}
+	}
+}
+
+func TestWaysAreWhole(t *testing.T) {
+	for _, g := range guide.Goals() {
+		if len(g.Keys) == 0 {
+			t.Errorf("%s is about no kind of key", g.ID)
+		}
+		var kinds []string
+		for _, w := range g.Keys {
+			what := string(g.ID) + ", " + string(w.Key)
+			kinds = append(kinds, string(w.Key))
+			if len(w.Places) == 0 {
+				t.Errorf("%s has no place", what)
+			}
+			for _, p := range w.Built {
+				if !slices.Contains(w.Places, p) || p == guide.PlaceCloud {
+					t.Errorf("%s says that the place %q is built", what, p)
+				}
+			}
+			sentence(t, what+": the limit", w.Limit)
+			if (len(w.Built) == 0) != (w.Limit == "This is not built yet.") || (len(w.Built) == 0 && len(w.Today) > 0) {
+				t.Errorf("%s: what is built, the limit and the present commands do not fit", what)
+			}
+			var asked []guide.QuestionID
+			for _, q := range g.Questions(w.Key) {
+				if slices.Contains(asked, q.ID) {
+					t.Errorf("%s asks %s twice", what, q.ID)
+				}
+				asked = append(asked, q.ID)
+			}
+			// what fits a GPG key only is never asked of a certificate root
+			if w.Key == guide.KeyRoot && (slices.Contains(asked, guide.AskOldKey) || slices.Contains(asked, guide.AskDailyCards)) {
+				t.Errorf("%s asks a question of a GPG key: %q", what, asked)
+			}
+		}
+		var choices []string
+		for _, q := range g.Questions("") {
+			if q.ID == guide.AskKey {
+				for _, c := range q.Choices {
+					choices = append(choices, c.ID)
+				}
+			}
+		}
+		if len(g.Keys) == 1 {
+			kinds = nil
+		}
+		if !slices.Equal(choices, kinds) {
+			t.Errorf("%s: the choices of the key are %q, want %q", g.ID, choices, kinds)
+		}
+	}
+}
+
+// The catalogue says that a goal works in a place exactly when there is a list for it, with real keys.
+func TestTheCatalogueAndTheListsAgree(t *testing.T) {
+	for _, g := range guide.Goals() {
+		for _, w := range g.Keys {
+			for _, p := range w.Places {
+				lost := []string{""}
+				if g.ID == guide.GoalLostCard {
+					lost = []string{"root-a", "day-a"}
+				}
+				for _, name := range lost {
+					steps, err := guide.Expect(guide.Answers{Goal: g.ID, Key: w.Key, Place: p, OldKey: true, DailyCards: 1, Lost: name})
+					var n *guide.NotBuilt
+					if slices.Contains(w.Built, p) {
+						if err != nil || len(steps) == 0 {
+							t.Errorf("%s, %s, %s: the catalogue says built, and there is no list: %v", g.ID, w.Key, p, err)
+						}
+					} else if !errors.As(err, &n) || steps != nil {
+						t.Errorf("%s, %s, %s: the catalogue says not built, and Expect gives %d steps and %v", g.ID, w.Key, p, len(steps), err)
+					}
+				}
 			}
 		}
 	}
@@ -186,7 +334,7 @@ func TestEveryChangeOfTheEngineHasAStep(t *testing.T) {
 			return
 		}
 		for _, s := range steps {
-			if s.Built && s.Change != "" {
+			if s.Change != "" {
 				built[s.Change] = true
 			}
 		}
@@ -226,6 +374,13 @@ func TestCommandsAreKnown(t *testing.T) {
 	})
 	if len(everyCommand) == 0 {
 		t.Fatal("no step has a command")
+	}
+	for _, g := range guide.Goals() {
+		for _, w := range g.Keys {
+			for _, c := range w.Today {
+				everyCommand[c] = true
+			}
+		}
 	}
 	for c := range everyCommand {
 		fields := strings.Fields(strings.TrimPrefix(c, "ritueel --dir PERSON "))

@@ -5,8 +5,6 @@ import "slices"
 // Mark returns a copy of the steps with the state of each. A step whose ID is in done is done. The first other step that waits for nothing is next, and
 // every other one waits. An ID in done that no step has is not read.
 //
-// A step that is not built is marked like any other: it is next when its turn comes, and Built says that this version cannot do it.
-//
 // The page has the same function in TypeScript. Both are held to testdata/mark.json.
 func Mark(steps []Step, done []string) []Step {
 	out := slices.Clone(steps)
