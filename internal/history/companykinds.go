@@ -29,6 +29,9 @@ type companyCeremony struct {
 	// newKeys are the keys that the plan makes on cards, whose sealed files the record lists. It is nil for a kind that
 	// makes no key on a card and writes no sealed file.
 	newKeys func(p *files.Plan) []files.CompanyKeyPlan
+	// setFiles are the names of the files that the run of the plan writes in its trust set. It is nil for a kind that
+	// writes the files of every set of a company, without the keyring for a certificate root, and no other.
+	setFiles func(p *files.Plan) []string
 }
 
 // companyCeremonies is the table of the ceremonies of a company's root. The package comment of internal/ceremony says
@@ -48,6 +51,22 @@ func companyCeremonies() []companyCeremony {
 				return ""
 			},
 			newKeys: func(p *files.Plan) []files.CompanyKeyPlan { return p.CompanyBirth.Keys },
+		},
+		{
+			name:      "the adding of a root key",
+			record:    companyAddRecord,
+			makesKeys: true,
+			judge:     (*checker).judgeCompanyAdd,
+			held:      (*checker).companyAdditionsHeld,
+			plan:      func(p *files.Plan) bool { return p.CompanyAdd != nil },
+			attempt: func(a *files.Attempt, p *files.Plan) string {
+				if files.CheckBirthAttempt(a, p) != nil {
+					return "its attempt names a root, and several keys sign when a root key is added"
+				}
+				return ""
+			},
+			newKeys:  func(p *files.Plan) []files.CompanyKeyPlan { return []files.CompanyKeyPlan{p.CompanyAdd.Key} },
+			setFiles: func(p *files.Plan) []string { return p.CompanyAdd.SetFiles() },
 		},
 		{
 			// the renewal of the key that signs, with an intermediate: both are judged in companyrenewal.go, and held judges
@@ -101,6 +120,14 @@ func (k *companyCeremony) companyKeysOf(p *files.Plan) []files.CompanyKeyPlan {
 		return nil
 	}
 	return k.newKeys(p)
+}
+
+// setFilesOf are the names of the files that the run of the plan writes in its trust set.
+func (k *companyCeremony) setFilesOf(p *files.Plan) []string {
+	if k.setFiles == nil {
+		return companySetFiles(p.CompanyBirth != nil && p.CompanyBirth.CertificateOnly || p.Renewal != nil && p.Renewal.CertificateOnly)
+	}
+	return k.setFiles(p)
 }
 
 // renewsRootList reports whether rec is the record of a renewal of a company's root: it renews the root list.

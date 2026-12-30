@@ -17,7 +17,8 @@ import (
 type CompanyState struct {
 	// Made is true once a birth completed. Every member below but HalfBorn is of a root that is made.
 	Made bool
-	// HalfBorn is how many slots of root cards the closed births may have left a key in.
+	// HalfBorn is how many slots of root cards the closed births, and the closed addings of a root key, may have left a
+	// key in.
 	HalfBorn int
 	// Closed are the stopped ceremonies that a closing record settled, the oldest first.
 	Closed []CompanyClosed

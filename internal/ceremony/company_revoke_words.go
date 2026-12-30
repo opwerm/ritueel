@@ -21,11 +21,13 @@ type CompanyRevokedKey struct {
 	// Label and Card are the key and the card file that its birth named, and Pin and Fingerprint its two halves. A key of
 	// a certificate root has no fingerprint.
 	Label, Card, Pin, Fingerprint string
-	// CertificateOnly is a key of a certificate root, and SignerCRL says that SetDir holds the CRL of the key that signed.
-	CertificateOnly, SignerCRL bool
+	// CertificateOnly is a key of a certificate root, and CRLs are the labels of the keys that signed and have a CRL in SetDir.
+	CertificateOnly bool
+	CRLs            []string
 	// Reason is compromised or superseded.
 	Reason string
-	// Ceremony is the folder of the revoke, SetDir the trust set that it wrote, and Signer the label of the key that signed it.
+	// Ceremony is the folder of the revoke, SetDir the trust set that it wrote, and Signer the label of the key that signed it, or
+	// the labels of the keys, with " and " between them.
 	Ceremony, SetDir, Signer string
 }
 
@@ -49,15 +51,29 @@ func (p *companyPast) takeRevoke(folder string, at int, rec *files.Record) bool 
 	}
 	k := rec.Revokes
 	i := slices.IndexFunc(p.active(), func(a files.CompanyKeyPlan) bool { return a.Label == k.Label })
-	if _, stays := p.used[rec.Root.Label]; i < 0 || !stays {
-		return false
+	var signers []string // with two or more keys that stay, each of them
+	for _, s := range rec.RootListSignatures() {
+		signers = append(signers, s.Label)
 	}
-	crl := k.TrustSet + "/" + crlFileName(rec.Root.Label)
+	if signers == nil {
+		signers = []string{rec.Root.Label}
+	}
+	for _, l := range signers {
+		if _, stays := p.used[l]; i < 0 || !stays {
+			return false
+		}
+	}
+	crls := slices.DeleteFunc(slices.Clone(signers), func(l string) bool {
+		crl := k.TrustSet + "/" + crlFileName(l)
+		return !slices.ContainsFunc(rec.Artifacts, func(a files.FileRef) bool { return a.Path == crl })
+	})
 	p.revoked = append(p.revoked, CompanyRevokedKey{Label: k.Label, Card: p.active()[i].Card, Pin: k.X509SPKISHA256, Fingerprint: k.Fingerprint,
-		CertificateOnly: rec.CertificateOnly, SignerCRL: slices.ContainsFunc(rec.Artifacts, func(a files.FileRef) bool { return a.Path == crl }),
-		Reason: k.Reason, Ceremony: folder, SetDir: k.TrustSet, Signer: rec.Root.Label})
+		CertificateOnly: rec.CertificateOnly, CRLs: crls,
+		Reason: k.Reason, Ceremony: folder, SetDir: k.TrustSet, Signer: strings.Join(signers, " and ")})
 	delete(p.used, k.Label)
-	p.used[rec.Root.Label] = at
+	for _, l := range signers {
+		p.used[l] = at
+	}
 	return true
 }
 
@@ -132,8 +148,8 @@ func companyRevokedSteps(out *Console, k CompanyRevokedKey, active []files.Compa
 	} else {
 		out.Err("  %s/%s (the CA bundle) and %s/%s (the OpenPGP keys), without key %s", d, trustset.CABundleFile, d, trustset.KeyringFile, k.Label)
 	}
-	if k.SignerCRL {
-		out.Err("  %s/%s (the CRL of key %s, as it was); the CRL of key %s is no longer in the trust set", d, crlFileName(k.Signer), k.Signer, k.Label)
+	for _, l := range k.CRLs {
+		out.Err("  %s/%s (the CRL of key %s, as it was); the CRL of key %s is no longer in the trust set", d, crlFileName(l), l, k.Label)
 	}
 	out.Err("  a later trust set takes the place of this one, but a host that holds an older list needs this list first")
 	if !k.CertificateOnly {

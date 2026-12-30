@@ -40,6 +40,8 @@ func TestCompanyCeremonyOfARecordAndAPlan(t *testing.T) {
 			renewal(files.RenewRootList), "a renewal of a company's root"},
 		"an intermediate": {&files.Record{Applied: []any{change(files.ChangeSignIntermediate, "delegations/mesh"), change(files.ChangeRenew, "roots/A"), change(files.ChangeRenew, files.RenewRootList)}},
 			&files.Plan{Renewal: renewal(files.RenewRootList).Renewal, Intermediate: &files.IntermediatePlan{}}, "a ceremony that signs an intermediate"},
+		"an added key": {&files.Record{Applied: []any{change(files.ChangeAddCompanyKey, "C")}},
+			&files.Plan{CompanyAdd: &files.CompanyAddPlan{}}, "the adding of a root key"},
 		"a person's renewal": {&files.Record{Applied: []any{change(files.ChangeRenew, "roots/A")}}, renewal("vouches/x.asc"), ""},
 		"nothing":            {&files.Record{}, &files.Plan{}, ""},
 	} {
@@ -76,6 +78,20 @@ func TestCompanyCeremonyHoldsItsAttempt(t *testing.T) {
 	}
 	if keys := k.companyKeysOf(birth); len(keys) != 2 {
 		t.Errorf("%+v", keys)
+	}
+	if set := k.setFilesOf(birth); len(set) != 4 {
+		t.Errorf("%q", set)
+	}
+	added := &files.Plan{CompanyAdd: &files.CompanyAddPlan{Key: files.CompanyKeyPlan{Label: "C"}, VouchedBy: "A"}}
+	k = companyCeremonyOfPlan(added)
+	if why := k.attemptDiffers(&files.Attempt{Root: "A"}, added); why != "its attempt names a root, and several keys sign when a root key is added" {
+		t.Errorf("%q", why)
+	}
+	if why := k.attemptDiffers(&files.Attempt{}, added); why != "" {
+		t.Errorf("%q", why)
+	}
+	if keys, set := k.companyKeysOf(added), k.setFilesOf(added); len(keys) != 1 || keys[0].Label != "C" || len(set) != 7 {
+		t.Errorf("%+v %q", keys, set)
 	}
 	renewal := &files.Plan{Renewal: &files.RenewalPlan{Items: []files.RenewalItem{{Object: files.RenewRootList}}}}
 	k = companyCeremonyOfPlan(renewal)

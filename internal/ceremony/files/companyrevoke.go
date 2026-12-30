@@ -48,6 +48,9 @@ func (r *Record) RootListSignature() string {
 // companyRevokeRecord holds the record to what it says, and to nothing else. The members that no record of revoke has
 // were refused before.
 func (c checker) companyRevokeRecord(r *Record) error {
+	if r.severalStay() {
+		return c.companyRevokeBySeveral(r)
+	}
 	k, root := r.Revokes, r.Root
 	switch {
 	case r.Version != ExtendedVersion:

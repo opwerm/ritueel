@@ -26,11 +26,9 @@ import (
 // root (docs/reference/crl.md) and the files of the answer. [RenewCompany] calls it. A key that signs extends itself in the
 // same ceremony (record 0007, rule 15), so a ceremony that signs an intermediate is a renewal with two signatures more.
 
-const (
-	// kindIntermediate and kindCRL are the kinds of the two signatures (docs/reference/ceremony-record.md, "The plan").
-	kindIntermediate = "intermediate-certificate"
-	kindCRL          = "crl"
-)
+// kindIntermediate and kindCRL (company_add.go) are the kinds of the two signatures (docs/reference/ceremony-record.md, "The
+// plan").
+const kindIntermediate = "intermediate-certificate"
 
 // crlFileName is the name of the CRL of a root key in a trust set.
 func crlFileName(label string) string { return files.CRLFile(label) }

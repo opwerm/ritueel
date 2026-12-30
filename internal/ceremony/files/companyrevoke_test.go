@@ -195,6 +195,51 @@ func TestTheRecordOfARevokedCompanyKeyListsTheCRLOfTheOther(t *testing.T) {
 	}
 }
 
+// With an added key two keys stay: each signs the root list, and the record names each by its label in place of a root.
+func TestTheRecordOfARevokedCompanyKeyThatTwoKeysSign(t *testing.T) {
+	two := func(m map[string]any) {
+		delete(m, "root")
+		m["signatures"] = files.CompanyRevokeSignatures([]files.ListSignature{{Label: "B", SHA256: dg('8')}, {Label: "C", SHA256: dg('9')}})
+	}
+	in := encode(t, companyRevokeDoc(), two)
+	if !bytes.Contains(in, []byte(`"key":"C"`)) || !bytes.Contains(in, []byte(`"n":2`)) {
+		t.Errorf("the signatures do not name their keys: %s", in)
+	}
+	r, err := files.ReadRecord(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := r.RootListSignatures(); len(got) != 2 || got[0] != (files.ListSignature{Label: "B", SHA256: dg('8')}) || got[1].Label != "C" {
+		t.Errorf("the signatures are %v", got)
+	}
+	sign := func(i int, name string, v any) func(map[string]any) {
+		return func(m map[string]any) { m["signatures"].([]any)[i].(map[string]any)[name] = v }
+	}
+	for name, change := range map[string]func(map[string]any){
+		"the revoked key signs": sign(0, "key", "A"),
+		"one key twice":         sign(0, "key", "C"),
+		"not in label order":    both(sign(0, "key", "C"), sign(1, "key", "B")),
+		"no key at one":         func(m map[string]any) { delete(m["signatures"].([]any)[1].(map[string]any), "key") },
+		"a pin for a label":     sign(1, "key", dg('c')),
+		"another number":        sign(1, "n", 3),
+		"another kind":          sign(1, "kind", "crl"),
+		"no digest":             sign(1, "signature_sha256", ""),
+		"beside a root":         func(m map[string]any) { m["root"] = companyRevokeDoc()["root"] },
+	} {
+		_, err := files.ReadRecord(encode(t, companyRevokeDoc(), both(two, change)))
+		if err == nil {
+			t.Errorf("%s: read", name)
+			continue
+		}
+		t.Run(name, func(t *testing.T) { fault(t, err, "signatures") })
+	}
+	_, err = files.ReadRecord(encode(t, certificateRevokeDoc(), two))
+	fault(t, err, "certificate_only")
+	// One key that stays has one form: with root, and no key in its signature.
+	_, err = files.ReadRecord(encode(t, companyRevokeDoc(), both(two, func(m map[string]any) { m["signatures"] = m["signatures"].([]any)[:1] })))
+	fault(t, err, "root")
+}
+
 // What version 1 can hold stays in version 1, and a person's record takes no member of a company's.
 func TestTheRecordOfAPersonsRevokedKeyTakesNothingOfACompanys(t *testing.T) {
 	_, err := files.ReadRecord(encode(t, revokeDoc(), setIn("revokes", "x509_spki_sha256", dg('a'))))

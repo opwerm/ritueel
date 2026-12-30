@@ -1,6 +1,6 @@
 // Package companytest writes company bundles for tests: the birth of a company's root on two root cards, completed or
-// stopped and closed, its renewals, and the revocation of a key. The artifacts are those of [ceremony.MakeCompany],
-// [ceremony.RenewCompany] and [ceremony.DraftCompanyRevocation] from software keys; the plan, the journals
+// stopped and closed, its renewals, an added root key and the revocation of a key. The artifacts are those of
+// [ceremony.MakeCompany], [ceremony.RenewCompany], [ceremony.AddCompanyKey] and [ceremony.DraftCompanyRevocation] from software keys; the plan, the journals
 // and the record are made by hand, and the attestation and sealed files hold no real content. It is for tests only.
 package companytest
 
@@ -469,8 +469,8 @@ type Renewal struct {
 	Names   []string
 }
 
-// newest is the folder of the newest trust set of a completed ceremony, and the history of the root lists. The numbers of
-// the sets that no completed ceremony lists are those of stopped ones, dead.
+// newest is the folder of the newest trust set of a completed ceremony, the lists of every such set, and the numbers of
+// the sets of stopped ceremonies.
 func (b *Bundle) newest() (set string, earlier []history.RootList, dead []int64) {
 	b.t.Helper()
 	for _, c := range b.Ceremonies {
@@ -486,6 +486,7 @@ func (b *Bundle) newest() (set string, earlier []history.RootList, dead []int64)
 		}
 		earlier = append(earlier, named)
 	}
+	// The numbers of the sets that no completed ceremony lists are those of stopped ones.
 	listed := map[int64]bool{}
 	for _, l := range earlier {
 		number, _, _ := strings.Cut(l.Name, "-")
@@ -509,29 +510,22 @@ func (b *Bundle) address() string {
 	return "release@example.com"
 }
 
-// crls are the CRLs of the trust set of the list, by label.
-func (b *Bundle) crls(set string, list *rootlist.List) map[string][]byte {
-	crls := map[string][]byte{}
-	for _, r := range list.Roots {
-		if data, ok := b.Files[set+"/crl-"+r.Label+".pem"]; ok {
-			crls[r.Label] = data
-		}
-	}
-	return crls
-}
-
 // revokeAfter is the time from the newest root list to the revocation that [Bundle.Revoke] makes.
 const revokeAfter = 30 * 24 * time.Hour
 
 // Revoke adds the completed revoke of the root key of the label, for the reason, 30 days after the newest root list. The
-// other key signs. The artifacts are those of [ceremony.DraftCompanyRevocation]; the revocation file and the removal
-// authorisation are those that the birth left outside. A certificate root has no revocation file.
+// other key signs, or each key that stays (revoke.go). The artifacts are those of [ceremony.DraftCompanyRevocation]; the
+// revocation file and the removal authorisation are those that the birth left outside. A certificate root has no
+// revocation file.
 func (b *Bundle) Revoke(label, reason string) *Ceremony {
 	b.t.Helper()
 	last := b.Write()
 	set, earlier, dead := b.newest()
 	list, err := rootlist.ParseList(b.Files[set+"/root-list.json"])
 	b.check(err)
+	if len(list.Roots) > 2 {
+		return b.revokeBySeveral(label, reason)
+	}
 	signer := ""
 	for _, r := range list.Roots {
 		if r.Label != label {
@@ -546,7 +540,7 @@ func (b *Bundle) Revoke(label, reason string) *Ceremony {
 	draft, err := ceremony.DraftCompanyRevocation(ceremony.CompanyRevocationIn{
 		Name: "Example Co", Address: b.address(), Test: true, CertificateOnly: b.CertificateOnly, Time: at, Sequence: c.Sequence, LastRecordSHA256: last,
 		PreviousList: b.Files[set+"/root-list.json"], PreviousCABundle: b.Files[set+"/ca-bundle.pem"], PreviousKeyring: b.Files[set+"/keyring.gpg"],
-		Earlier: earlier, DeadNumbers: dead, PreviousCRLs: b.crls(set, list), Label: label, Signer: signer, Removal: removal})
+		Earlier: earlier, DeadNumbers: dead, PreviousCRLs: b.CRLs(set), Label: label, Signer: signer, Removal: removal})
 	b.check(err)
 	made, signature, err := draft.Sign(context.Background(), b.Signer(signer, port.PurposeX509Root))
 	b.check(err)
@@ -663,7 +657,7 @@ func (b *Bundle) Renew(label string, how Renewal) *Ceremony {
 			return nil
 		},
 	}
-	in.PreviousCRLs = b.crls(set, list)
+	in.PreviousCRLs = b.CRLs(set)
 	if how.Request != nil {
 		in.Intermediate = &ceremony.CompanyIntermediateIn{Stem: how.Request.Stem, Request: how.Request.CSR, Serial: new(big.Int).Add(in.Serial, big.NewInt(1))}
 		if how.Request.Plain() {
@@ -778,8 +772,8 @@ func (b *Bundle) signed(how Renewal, out *ceremony.CompanyMade, rec *files.Recor
 	b.check(err)
 }
 
-// Close turns the birth into one that stopped: it has no record, the files that keep does not take are not there, and
-// a closing record lists those that stand.
+// Close turns the birth, or the adding of a root key, into one that stopped: it has no record, the files that keep does
+// not take are not there, and a closing record lists those that stand.
 func (b *Bundle) Close(birth *Ceremony, keep func(path string) bool) *Ceremony {
 	b.t.Helper()
 	c := &Ceremony{Folder: b.folder("close")}

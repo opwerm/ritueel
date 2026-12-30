@@ -166,12 +166,11 @@ type closedPlan struct {
 	// birth is the member main_key_birth of the plan, nil when it is not the plan of a birth of main keys.
 	birth *files.MainKeyBirthPlan
 	// company is the kind of ceremony of a company's root, nil for every other plan, and companyKeys the keys that its plan
-	// makes on cards. The set that such a run left is not trust. company is also set beside why when its kind says what is
-	// wrong with the attempt.
+	// makes on cards. companySet are the names of the files that its run writes in its trust set. The set that such a run
+	// left is not trust. company is also set beside why when its kind says what is wrong with the attempt.
 	company     *companyCeremony
 	companyKeys []files.CompanyKeyPlan
-	// certificateOnly is the marker of the plan of a ceremony of a certificate root, whose trust set has no keyring.
-	certificateOnly bool
+	companySet  []string
 	// renewal is the member renewal, nil when it is not the plan of a renewal, and renewer the label of its root.
 	renewal *files.RenewalPlan
 	renewer string
@@ -255,6 +254,8 @@ type checker struct {
 	companyRenewals []*companyRenewal
 	companyRevokes  []*companyRevoke
 	companyUses     []companyUse
+	// companyAdditions are the completed ceremonies that added a root key.
+	companyAdditions []*companyAddition
 
 	// signerRecords are the completed applies whose keys are judged after the walk of the chain, and makers the digests
 	// of the records that made or adopted each key, by label; both only when sets with several keys are judged.
@@ -1438,8 +1439,7 @@ func (ck *checker) readPlanOfClosed(c, attemptDigest string) (closedPlan, error)
 		if why := cp.company.attemptDiffers(a, p); why != "" {
 			return closedPlan{company: cp.company, why: why}, nil
 		}
-		cp.companyKeys = cp.company.companyKeysOf(p)
-		cp.certificateOnly = p.CompanyBirth != nil && p.CompanyBirth.CertificateOnly || p.Renewal != nil && p.Renewal.CertificateOnly
+		cp.companyKeys, cp.companySet = cp.company.companyKeysOf(p), cp.company.setFilesOf(p)
 	}
 	switch {
 	case p.Renewal != nil && (p.Root == nil || a.Root != p.Root.Label):

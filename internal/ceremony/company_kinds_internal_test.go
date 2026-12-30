@@ -8,7 +8,8 @@ import (
 	"ritueel.id/ritueel/internal/ceremony/files"
 )
 
-// Every kind of the table is whole, and only the birth has nothing to say once the root is made.
+// Every kind of the table is whole. The birth has nothing to say once the root is made, and no wanted file asks for an
+// added root key yet.
 func TestCompanyKindsAreWhole(t *testing.T) {
 	seen := map[planKind]bool{}
 	for _, k := range companyCeremonies() {
@@ -19,8 +20,8 @@ func TestCompanyKindsAreWhole(t *testing.T) {
 		if k.planned == nil || k.is == nil || k.completed == nil || k.run == nil {
 			t.Errorf("the kind %d is not whole", k.kind)
 		}
-		if (k.due == nil) != (k.kind == kindCompany) {
-			t.Errorf("the kind %d: only the birth says nothing once the root is made", k.kind)
+		if (k.due == nil) != (k.kind == kindCompany || k.kind == kindCompanyAdd) {
+			t.Errorf("the kind %d: what it says once the root is made", k.kind)
 		}
 		if k.kind.company() == nil {
 			t.Errorf("the kind %d is not found in its table", k.kind)
@@ -47,6 +48,7 @@ func TestCompanyKindTakesItsOwnPlan(t *testing.T) {
 		"a birth":            {&PlanOut{CompanyBirth: birth}, &files.Plan{CompanyBirth: birth}, kindCompany},
 		"a renewal":          {&PlanOut{Plan: renewal("1f", files.RenewRootList)}, renewal("1f", files.RenewRootList), kindCompanyRenewal},
 		"an intermediate":    {&PlanOut{Plan: signs}, signs, kindCompanyIntermediate},
+		"an added root key":  {&PlanOut{Plan: &files.Plan{CompanyAdd: &files.CompanyAddPlan{}}}, &files.Plan{CompanyAdd: &files.CompanyAddPlan{}}, kindCompanyAdd},
 		"a person's renewal": {&PlanOut{Plan: renewal("", "vouches/x.asc")}, renewal("", "vouches/x.asc"), kindChange},
 		"no plan":            {nil, nil, kindFirstApply},
 	} {
@@ -97,6 +99,13 @@ func TestCompanyKindsTakeCompletedCeremoniesInTheirPlace(t *testing.T) {
 	}
 	if signedByCompanyRoot(&past, signed("C")) || signedByCompanyRoot(&past, companyCompleted{rec: &files.Record{}}) {
 		t.Error("a root that the birth did not make signed")
+	}
+}
+
+// The adding of a root key is judged and closed, and not run.
+func TestTheAddingOfARootKeyIsNotRun(t *testing.T) {
+	if done, err := kindCompanyAdd.company().run(&run{ctx: t.Context()}); done != nil || !errors.Is(err, ErrNotBuilt) {
+		t.Errorf("%v %v", done, err)
 	}
 }
 

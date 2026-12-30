@@ -152,8 +152,8 @@ type Record struct {
 	CardAdoption *CardAdoption `json:"card_adoption,omitempty"`
 	// CardSecretsAnswer is only in the record of a completed answer to a request for card secrets.
 	CardSecretsAnswer *CardSecretsAnswer `json:"card_secrets_answer,omitempty"`
-	// OverlapUntil is only in the record of a birth of main keys: the day the overlap of the two keys ends, as the plan
-	// holds it.
+	// OverlapUntil is only in the record of a birth of main keys, or of an added root key: the day the overlap of the two
+	// keys ends, as the plan holds it.
 	OverlapUntil string `json:"overlap_until,omitempty"`
 	// NoEarlierKey is true only in the record of the birth of the first two main keys of a person who had no key before (record 0027).
 	// It is a member of version 2.
@@ -267,6 +267,9 @@ func ReadRecord(data []byte) (*Record, error) {
 		return nil, err
 	}
 	if err := c.companyRecord(data, &r); err != nil {
+		return nil, err
+	}
+	if err := c.companyAddRecord(data, &r); err != nil {
 		return nil, err
 	}
 	for _, kind := range []struct {

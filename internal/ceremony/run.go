@@ -430,6 +430,8 @@ const (
 	kindCompanyRenewal
 	// kindCompanyIntermediate is the signature of an intermediate by a company's root.
 	kindCompanyIntermediate
+	// kindCompanyAdd is the adding of a root key beside those of a company's root, which is not run yet.
+	kindCompanyAdd
 )
 
 // beginAs is begin for the plan of an adoption (adopt is true) or for any other plan: the plan of the other

@@ -350,6 +350,10 @@ func readCompanyPast(fsys fsx.FS, st *history.State) (companyPast, error) {
 				past.sets = append(past.sets, recordSets(rec)...)
 				continue
 			}
+			if plan != nil && plan.CompanyAdd != nil {
+				// A renewal that this version makes would leave the vouches for the added key behind.
+				return past, notFirst("a root key that was added beside the first ones")
+			}
 		}
 		if c.Command != files.CommandClose && c.Command != files.CommandRevoke {
 			return past, notFirst("a ceremony record that does not close a stopped birth")
@@ -450,9 +454,10 @@ func completedCompanyApply(read func(name, digest string) ([]byte, error), c his
 	return rec, plan
 }
 
-// companyLeftBy adds to the list the keys that one closed birth may have left on the cards: rec is its closing record and birth its plan.
-func companyLeftBy(fsys fsx.FS, rec *files.Record, birth *files.CompanyBirthPlan, list []personalstate.HalfBornSlot) ([]personalstate.HalfBornSlot, error) {
-	left, err := personalstate.CompanyHalfBorn(fsys, rec, birth, list)
+// companyLeftBy adds to the list the keys that one closed ceremony may have left on the cards: rec is its closing record and keys are those that its
+// plan makes.
+func companyLeftBy(fsys fsx.FS, rec *files.Record, keys []files.CompanyKeyPlan, list []personalstate.HalfBornSlot) ([]personalstate.HalfBornSlot, error) {
+	left, err := personalstate.CompanyHalfBorn(fsys, rec, keys, list)
 	if err != nil {
 		return nil, factsError(err)
 	}

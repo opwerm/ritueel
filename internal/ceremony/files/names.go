@@ -12,7 +12,8 @@ import (
 	"ritueel.id/ritueel/internal/jsonset"
 )
 
-// FormatVersion is the version of the attempt, the only one there is, and of each plan and record that version 1 can hold.
+// FormatVersion is the version of the attempt that this package reads, the only one there is, and of a plan, a record and a
+// root.json that hold no member of [ExtendedVersion]. A record that was confirmed in the window is of [WindowRecordVersion].
 const FormatVersion = 1
 
 // WindowRecordVersion is the version of the record of a ceremony that was confirmed in the window (record 0018, rule 8).

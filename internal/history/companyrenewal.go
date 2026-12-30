@@ -64,7 +64,13 @@ func (ck *checker) noteCompanyUse(rec *files.Record, changes []files.AppliedChan
 		return
 	}
 	labels, ok := files.CompanyKeyLabels(rec.Applied)
-	if !ok {
+	if companyAddRecord(rec) { // every root key signs, the new one too
+		for _, e := range rec.Signatures {
+			if l, named := files.SignerLabel(e); named {
+				labels = append(labels, l)
+			}
+		}
+	} else if !ok {
 		if rec.Root == nil || rec.Root.X509 == "" || len(changes) == 0 {
 			return
 		}
@@ -345,6 +351,10 @@ func (ck *checker) companyRenewalDiffers(n *companyRenewal) (string, error) {
 	base := ck.setBefore(place)
 	if base == "" || n.plan.PreviousSet != "trust/"+base {
 		return "previous_set is not the trust set before its own in the chain of records", nil
+	}
+	if ck.addedKeySet(base) {
+		// The next set without the vouches would leave a host that knows only the old key with no way to the new one.
+		return "the trust set before its own has the vouches of an added key, and this version of ritueel does not carry them on", nil
 	}
 	before, ok1, err := ck.companySetBytes(base, certificateOnly)
 	if err != nil {

@@ -3,7 +3,6 @@ package files
 import (
 	"slices"
 	"strings"
-	"time"
 
 	"ritueel.id/ritueel/internal/wanted"
 )
@@ -243,22 +242,22 @@ func CheckBirthAttempt(a *Attempt, p *Plan) error {
 		return formatError("attempt", "root", "is absent in the attempt of a birth of main keys")
 	case p.CompanyBirth != nil:
 		return formatError("attempt", "root", "is absent in the attempt of a company's birth")
+	case p.CompanyAdd != nil:
+		return formatError("attempt", "root", "is absent in the attempt of an added root key")
 	}
 	return nil
 }
 
-// overlapRecord holds the member overlap_until of a record: it is a day, only in the record of a birth.
+// overlapRecord holds the member overlap_until of a record: it is a day, only in the record of a birth or of an added
+// root key.
 func (c checker) overlapRecord(r *Record) error {
 	if r.OverlapUntil == "" {
 		return nil
 	}
-	if !holdsChange(r.Applied, ChangeMakeMainKey) {
+	if !holdsChange(r.Applied, ChangeMakeMainKey) && !holdsChange(r.Applied, ChangeAddCompanyKey) {
 		return formatError(c.what, "overlap_until", "is only in the record of a birth of main keys")
 	}
-	if _, err := time.Parse(time.DateOnly, r.OverlapUntil); err != nil {
-		return formatError(c.what, "overlap_until", "is not a day of the form YYYY-MM-DD")
-	}
-	return nil
+	return c.day("overlap_until", r.OverlapUntil)
 }
 
 // noEarlierKeyMember is the member that says that a person had no key before the birth of the first two: of a record, of
@@ -316,7 +315,8 @@ func birthFiles(artifacts []FileRef) bool {
 // mainKeyRecord holds a record to the change of a birth and the files of one: each stands only with the other.
 func (c checker) mainKeyRecord(data []byte, r *Record) error {
 	if !holdsChange(r.Applied, ChangeMakeMainKey) {
-		if r.Command == CommandApply && r.Outcome == OutcomeCompleted && birthFiles(r.Artifacts) {
+		// An added root key lists both too, and [checker.companyAddRecord] holds them.
+		if r.Command == CommandApply && r.Outcome == OutcomeCompleted && birthFiles(r.Artifacts) && !holdsChange(r.Applied, ChangeAddCompanyKey) {
 			return formatError(c.what, "applied", "the record lists a root.json and a vouch file, which only a birth of main keys does, and applied does not say %s", ChangeMakeMainKey)
 		}
 		return nil

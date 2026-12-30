@@ -12,8 +12,9 @@ import (
 // key that certified it and the digest of the vouch file. Its attestation files stand beside it. The first published
 // key of a person who had no key before (record 0027) says no_earlier_key in place of the last two: no key certified it.
 //
-// A company's key on a card (record 0003, rule 3) says the card and the row too, and has no vouching member: it has
-// the X.509 key, the OpenPGP primary and the removal authorisation.
+// A company's key on a card (record 0003, rule 3) says the card and the row too: it has the X.509 key, the OpenPGP
+// primary and the removal authorisation. It has no vouching member when it was made at the birth of the company's root.
+// A key that was added later has the label of the key that vouched for it and the digests of both vouch files.
 
 // The rows of a root card that hold the keys of a bundle: row 1 is the card's own (record 0003, rule 3).
 const (
@@ -22,7 +23,7 @@ const (
 )
 
 // bornNoEmpty are the members of a born key that are left out rather than written as an empty text.
-var bornNoEmpty = []string{"vouched_by", "store_ref.serial", "vouches.openpgp_sha256"}
+var bornNoEmpty = []string{"vouched_by", "store_ref.serial", "vouches.openpgp_sha256", "vouches.x509_sha256"}
 
 // StoreRef is the member store_ref of a key on a PIV card: the card's serial and the key's row in the slot map.
 type StoreRef struct {
@@ -30,18 +31,26 @@ type StoreRef struct {
 	Row    int64  `json:"row"`
 }
 
-// Vouches is the member vouches of a born key: the digest of its OpenPGP vouch file as first made.
+// Vouches is the member vouches of a key that was vouched for: the digests of its vouch files as first made. A person's
+// key has no X.509 half, so it has only the OpenPGP one.
 type Vouches struct {
 	OpenPGPSHA256 string `json:"openpgp_sha256"`
+	X509SHA256    string `json:"x509_sha256,omitempty"`
 }
 
 // Born reports whether the root.json is of a person's main key that is born on a root card.
 func (r *RootJSON) Born() bool {
-	return r != nil && (r.VouchedBy != "" || r.Vouches != nil || r.NoEarlierKey)
+	return r != nil && (r.VouchedBy != "" || r.Vouches != nil || r.NoEarlierKey) && !r.Added()
+}
+
+// Added reports whether the root.json is of a company's key that was added beside the keys that the company had: it
+// has the digest of a cross-certificate.
+func (r *RootJSON) Added() bool {
+	return r != nil && r.Vouches != nil && r.Vouches.X509SHA256 != ""
 }
 
 // CompanyOnCard reports whether the root.json is of a company's key that lives on a root card: it says the card, and no
-// key vouched for it.
+// key vouched for it, or it was added later.
 func (r *RootJSON) CompanyOnCard() bool {
 	return r != nil && r.StoreRef != nil && !r.Born()
 }
@@ -67,7 +76,33 @@ func (r *RootJSON) validateCompanyOnCard(c checker) error {
 	case r.StoreRef.Row < companyFirstRowOf(r.CertificateOnly) || r.StoreRef.Row > lastKeyRow:
 		return formatError(c.what, "store_ref.row", "is not a row from %d to %d: row 2 is that of an adoption", companyFirstRow, lastKeyRow)
 	}
-	return nil
+	if !r.Added() {
+		return nil
+	}
+	if r.CertificateOnly {
+		return formatError(c.what, certificateOnlyMember, "is absent for an added root key: this version adds none to a certificate root")
+	}
+	if r.NoEarlierKey {
+		return formatError(c.what, noEarlierKeyMember, "is only in the file of a person's main key")
+	}
+	if r.VouchedBy == "" {
+		return c.missing("vouched_by")
+	}
+	return r.validateVouched(c)
+}
+
+// validateVouched holds the label of the key that vouched, and the digests of what it made.
+func (r *RootJSON) validateVouched(c checker) error {
+	if err := c.label("vouched_by", r.VouchedBy); err != nil {
+		return err
+	}
+	if r.VouchedBy == r.Label {
+		return formatError(c.what, "vouched_by", "is the label of another key: a key does not vouch for itself")
+	}
+	if err := c.digest("vouches.openpgp_sha256", r.Vouches.OpenPGPSHA256, true); err != nil {
+		return err
+	}
+	return c.digest("vouches.x509_sha256", r.Vouches.X509SHA256, false)
 }
 
 // CompanyAttestationPaths are the paths of the attestation files of a company's key on a card: the certificates of the
@@ -123,6 +158,9 @@ func (r *RootJSON) validateBorn(c checker) error {
 	if r.CertificateOnly {
 		return formatError(c.what, certificateOnlyMember, "is only in the file of a company's key on a card")
 	}
+	if r.Added() {
+		return c.missing("store_ref")
+	}
 	if !r.Born() {
 		return nil
 	}
@@ -154,13 +192,7 @@ func (r *RootJSON) validateBorn(c checker) error {
 	case r.Vouches == nil:
 		return c.missing("vouches")
 	}
-	if err := c.label("vouched_by", r.VouchedBy); err != nil {
-		return err
-	}
-	if r.VouchedBy == r.Label {
-		return formatError(c.what, "vouched_by", "is the label of another key: a key does not vouch for itself")
-	}
-	return c.digest("vouches.openpgp_sha256", r.Vouches.OpenPGPSHA256, true)
+	return r.validateVouched(c)
 }
 
 // BornAttestationPaths are the paths of the attestation files of a born key (docs/reference/cards.md, "Files"):

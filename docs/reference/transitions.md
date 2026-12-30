@@ -5,7 +5,7 @@ sidebar:
   order: 11
 ---
 
-*Mostly not built yet. Two parts are built: the program can build and read the X.509 cross-certificate, though no command or ceremony makes one, and [`revoke` for a company's root key on a root card](#revoking-a-root-key) works, tested on simulated cards only. This is the page that [record 0007](../decisions/0007-changing-and-losing-a-root.md) leaves for the rules and profiles; the code is [issue #13](https://github.com/truvity/ritueel/issues/13), in M4. The ideas are taught in [Moving from one root to another](/learn/transitions/).*
+*Mostly not built yet. [`revoke` for a company's root key on a root card](#revoking-a-root-key) works, tested on simulated cards only. No command adds or retires a company's root key. For [adding one](#adding-a-root-key) on a card, the program can make and check the files with test keys, and `check history` judges [the plan and the record](/reference/ceremony-record/#an-added-root-key). This is the page that [record 0007](../decisions/0007-changing-and-losing-a-root.md) leaves for the rules and profiles; the code is [issue #13](https://github.com/truvity/ritueel/issues/13), in M4. The ideas are taught in [Moving from one root to another](/learn/transitions/).*
 
 A transition moves trust from one root key to another without breaking a client that has not learned of the change. It never moves a key: the new root key is born in its key store, and an active root key vouches for it ([principle 1](/principles/)).
 

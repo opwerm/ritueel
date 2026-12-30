@@ -17,8 +17,31 @@ import (
 // What close does with a stopped birth of a company's root. The closing record lists the sealed file of each card that stands and each file that the
 // run left under roots/ and in its trust set, so that the check of the history takes the bundle. A file that no run of the plan could have written
 // is a refusal with nothing written. The rest is as for a birth of main keys (close_birth.go).
+//
+// The stopped adding of a root key is closed in the same way, with one card and one label. Its words differ: the root
+// that the company has is as it was.
 
-// companyLeft is what a stopped birth of a company's root left in the bundle.
+// companyMade is the part of a plan that makes keys of a company's root.
+type companyMade struct {
+	// keys are the keys, one on each card, and writes says which files the run writes.
+	keys   []files.CompanyKeyPlan
+	writes birthFiles
+	// adds is the plan of the adding of a root key, nil for a birth.
+	adds *files.CompanyAddPlan
+}
+
+// companyMadeBy is that part, or nil for a plan of another kind.
+func companyMadeBy(p *files.Plan) *companyMade {
+	switch {
+	case p.CompanyBirth != nil:
+		return &companyMade{keys: p.CompanyBirth.Keys, writes: p.CompanyBirth}
+	case p.CompanyAdd != nil:
+		return &companyMade{keys: []files.CompanyKeyPlan{p.CompanyAdd.Key}, writes: p.CompanyAdd, adds: p.CompanyAdd}
+	}
+	return nil
+}
+
+// companyLeft is what a stopped birth of a company's root, or a stopped adding of a root key, left in the bundle.
 type companyLeft struct {
 	// sealed is what stands of the sealed file of each card, in the order of the keys of the plan.
 	sealed []*sealedState
@@ -40,22 +63,25 @@ func (c *companyLeft) refs() []files.FileRef {
 	return out
 }
 
-// standingCompany looks for what the stopped run of the birth of a company's root left. rep is the report of the history.
+// standingCompany looks for what the stopped run of a plan that [companyMadeBy] takes left. rep is the report of the history.
 func standingCompany(fsys fsx.FS, st *history.State, rep *history.Report, plan *files.Plan) (*companyLeft, error) {
-	b := plan.CompanyBirth
-	labels := companyLabels(b)
-	left, err := standingFiles(fsys, st, b, labels[:], plan.TrustSequence)
+	made := companyMadeBy(plan)
+	var labels []string
+	for _, k := range made.keys {
+		labels = append(labels, k.Label)
+	}
+	left, err := standingFiles(fsys, st, made.writes, labels, plan.TrustSequence)
 	if err != nil {
 		return nil, err
 	}
 	if err := refuseOutsideFiles(fsys, left.files); err != nil {
 		return nil, err
 	}
-	if err := refuseOtherPair(fsys, b, left.files); err != nil {
+	if err := refuseOtherPair(fsys, made.keys, left.files); err != nil {
 		return nil, err
 	}
 	out := &companyLeft{left: left}
-	for _, k := range b.Keys {
+	for _, k := range made.keys {
 		sealed, err := standingSealedCard(fsys, rep, k.Card, nil)
 		if err != nil {
 			return nil, err
@@ -95,18 +121,22 @@ func refuseOutsideFiles(fsys fsx.FS, left []files.FileRef) error {
 	return nil
 }
 
-// companyRefusal is the refusal of close that says more than the generic one, for a history that does not hold while the attempt of a company's birth
-// is open: a sealed file whose name does not fit its bytes, or more than one of a card. It is nil when there is nothing more to say.
+// companyRefusal is the refusal of close that says more than the generic one, for a history that does not hold while the attempt of a company's birth,
+// or of the adding of a root key, is open: a sealed file whose name does not fit its bytes, or more than one of a card. It is nil when there is nothing more to say.
 func companyRefusal(fsys fsx.FS, insp *history.Inspection, name string) error {
 	if !slices.Contains(insp.Unfinished, name) {
 		return nil
 	}
 	f, err := readCloseFacts(fsys, name)
-	if err != nil || f.plan.CompanyBirth == nil {
+	if err != nil {
+		return nil
+	}
+	made := companyMadeBy(f.plan)
+	if made == nil {
 		return nil
 	}
 	var unfit []string
-	for _, k := range f.plan.CompanyBirth.Keys {
+	for _, k := range made.keys {
 		sealed, err := standingSealedCard(fsys, insp.Report, k.Card, nil)
 		if err != nil {
 			return err
@@ -123,8 +153,8 @@ func companyRefusal(fsys fsx.FS, insp *history.Inspection, name string) error {
 		strings.Join(unfit, ", "))
 }
 
-// refuseWhileOpenCompany is [refuseWhileOpen] for a company that makes its root on cards: close settles the attempt of such a birth whatever its run
-// left, so the words make no exception.
+// refuseWhileOpenCompany is [refuseWhileOpen] for a company that makes its root on cards: close settles the attempt of such a birth, and of the adding
+// of a root key, whatever its run left, so the words make no exception.
 func refuseWhileOpenCompany(st *history.State) error {
 	if st == nil || len(st.Unfinished) == 0 {
 		return nil
@@ -145,20 +175,72 @@ func (f *closeFacts) sealedStanding() int {
 	return n
 }
 
-// keysPossible says that the disk shows that the stopped run may have made or deleted a key: the sealed files of both
-// cards stand, which the run writes before it changes a key, or its journal of births holds a line. It chooses the
+// keysPossible says that the disk shows that the stopped run may have made or deleted a key: the sealed file of each
+// card stands, which the run writes before it changes a key, or its journal of births holds a line. It chooses the
 // words only: the next plan looks at every planned slot.
 func (f *closeFacts) keysPossible() bool {
 	return f.sealedStanding() == len(f.company.sealed) || len(f.births) > 0 || f.birthsCut
 }
 
-// companyLines are the lines of close for a stopped birth of a company's root: what stands on each card, what each card holds, the signatures, the
-// files that were left and the files of the folder outside the bundle.
+// companyOpening is the first line of close: which ceremony stopped.
+func companyOpening(made *companyMade) string {
+	esc := jsonset.EscapeExact
+	if a := made.adds; a != nil {
+		return fmt.Sprintf("the attempt is of the adding of a root key: the key %s, in row %d of the card %s, beside %s; the key %s was to vouch for it",
+			esc(a.Key.Label), a.Key.Row, esc(a.Key.Card), rootKeysOf(a), esc(a.VouchedBy))
+	}
+	first, second := made.keys[0], made.keys[1]
+	return fmt.Sprintf("the attempt is of the birth of a company's root: the keys %s and %s, in row %d of the cards %s and %s",
+		esc(first.Label), esc(second.Label), first.Row, esc(first.Card), esc(second.Card))
+}
+
+// rootKeysOf names the root keys that the company had before the adding: "the root keys A and B".
+func rootKeysOf(a *files.CompanyAddPlan) string {
+	var labels []string
+	for _, s := range a.Signers {
+		labels = append(labels, jsonset.EscapeExact(s.Label))
+	}
+	if len(labels) == 1 {
+		return "the root key " + labels[0]
+	}
+	return "the root keys " + strings.Join(labels[:len(labels)-1], ", ") + " and " + labels[len(labels)-1]
+}
+
+// companyNoKey says why the run made no key, as the sealed files that stand show it.
+func (f *closeFacts) companyNoKey(made *companyMade) string {
+	if made.adds != nil {
+		return "a key is made only after the sealed file of its card is written, and none stands, so no key was made unless that file was taken away since"
+	}
+	stands := "none"
+	if f.sealedStanding() > 0 {
+		stands = "one"
+	}
+	return "a key is made only after the sealed files of both cards are written, and " + stands + " of them stands, " +
+		"so no key was made unless such a file was taken away since; the next plan looks at the slots"
+}
+
+// companyRootStands says that the root of the company is as it was before a stopped adding, and what must not happen
+// with the list that its run may have signed.
+func (f *closeFacts) companyRootStands(a *files.CompanyAddPlan) []string {
+	esc := jsonset.EscapeExact
+	lines := []string{rootKeysOf(a) + " lost nothing: no key and no certificate of theirs was changed, and what they signed in this run ends nothing",
+		"after this close the root of the company is read from " + esc(a.PreviousSet) + " again, as before this run"}
+	if f.company.left.set != "" {
+		lines = append(lines, fmt.Sprintf("never give the root list of %s to a host: a host that takes it holds the key %s as a root key, and refuses every later list that this key does not sign",
+			esc(trustDir+"/"+f.company.left.set), esc(a.Key.Label)))
+	}
+	return lines
+}
+
+// companyLines are the lines of close for a stopped birth of a company's root, or a stopped adding of a root key: what stands on each card, what each
+// card holds, the signatures, the files that were left and the files of the folder outside the bundle.
 func (f *closeFacts) companyLines() []string {
-	b, esc := f.plan.CompanyBirth, jsonset.EscapeExact
-	first, second := b.Keys[0], b.Keys[1]
-	lines := []string{fmt.Sprintf("the attempt is of the birth of a company's root: the keys %s and %s, in row %d of the cards %s and %s",
-		esc(first.Label), esc(second.Label), first.Row, esc(first.Card), esc(second.Card))}
+	made, esc := companyMadeBy(f.plan), jsonset.EscapeExact
+	run, sheets := "birth", sheetsWords
+	if made.adds != nil {
+		run, sheets = "run", "destroy the sheets of this run: they open nothing"
+	}
+	lines := []string{companyOpening(made)}
 	born, gone, proven := map[string]string{}, map[string]string{}, map[string]bool{}
 	for _, raw := range f.births {
 		switch line, err := files.ReadBirthLine(raw); {
@@ -173,23 +255,18 @@ func (f *closeFacts) companyLines() []string {
 	}
 	possible := f.keysPossible()
 	if !possible {
-		stands := "none"
-		if f.sealedStanding() > 0 {
-			stands = "one"
-		}
-		lines = append(lines, "a key is made only after the sealed files of both cards are written, and "+stands+" of them stands, "+
-			"so no key was made unless such a file was taken away since; the next plan looks at the slots")
+		lines = append(lines, f.companyNoKey(made))
 	}
 	// what the plan of the attempt was to delete stands whatever the attempt did
-	for _, k := range b.Keys {
+	for _, k := range made.keys {
 		on := fmt.Sprintf("of the card %s, serial %s", esc(k.Card), esc(k.Serial))
 		for _, h := range companyHalfBorn(k) {
 			if digest, ok := gone[k.Serial+"/"+h.target.Slot]; ok {
-				lines = append(lines, fmt.Sprintf("the key %s of an earlier stopped birth was deleted from slot %s %s %s",
-					esc(h.target.HalfBorn.Label), esc(h.target.Slot), on, digest))
+				lines = append(lines, fmt.Sprintf("the key %s of an earlier stopped %s was deleted from slot %s %s %s",
+					esc(h.target.HalfBorn.Label), run, esc(h.target.Slot), on, digest))
 			} else {
-				lines = append(lines, fmt.Sprintf("the key %s of an earlier stopped birth may still be in slot %s %s: the journal has no line for its delete",
-					esc(h.target.HalfBorn.Label), esc(h.target.Slot), on))
+				lines = append(lines, fmt.Sprintf("the key %s of an earlier stopped %s may still be in slot %s %s: the journal has no line for its delete",
+					esc(h.target.HalfBorn.Label), run, esc(h.target.Slot), on))
 			}
 		}
 		if possible {
@@ -214,7 +291,7 @@ func (f *closeFacts) companyLines() []string {
 			}
 		}
 	}
-	for i, k := range b.Keys {
+	for i, k := range made.keys {
 		from := "its answer "
 		var path string
 		if k.Sealed != nil {
@@ -226,7 +303,7 @@ func (f *closeFacts) companyLines() []string {
 		sealed := f.company.sealed[i].file
 		switch {
 		case sealed == nil:
-			holds += "; no sealed file of this birth for this card stands in sealed/cards/, so the closing record lists none for it"
+			holds += "; no sealed file of this " + run + " for this card stands in sealed/cards/, so the closing record lists none for it"
 		case sealed.damaged:
 			holds += "; the closing record lists " + esc(sealed.ref.Path) + ", which does not have the form of a sealed file: ritueel cannot open it"
 		default:
@@ -247,8 +324,8 @@ func (f *closeFacts) companyLines() []string {
 	}
 	lines = append(lines, "which act was under way when the run stopped is not on disk: nothing here says that a key or a signature does not exist")
 	// the papers are typed back before the attempt is opened, so an attempt says that sheets were written
-	if companyRecovery(b) {
-		lines = append(lines, sheetsWords)
+	if slices.ContainsFunc(made.keys, func(k files.CompanyKeyPlan) bool { return k.Slots.BackupRecovery != "" }) {
+		lines = append(lines, sheets)
 	}
 	if refs := f.company.left.files; len(refs) == 0 {
 		lines = append(lines, "no finished file of the stopped run stands under roots/ or trust/")
@@ -259,8 +336,33 @@ func (f *closeFacts) companyLines() []string {
 			lines = append(lines, fmt.Sprintf("  %s, digest %s", esc(a.Path), a.SHA256))
 		}
 	}
-	lines = append(lines, "nothing of this attempt is published", "this birth cannot be finished: what it did not write is lost")
+	lines = append(lines, "nothing of this attempt is published", "this "+run+" cannot be finished: what it did not write is lost")
+	if made.adds != nil {
+		lines = append(lines, f.companyRootStands(made.adds)...)
+		return append(lines, f.companyAddOutsideLines(made.adds, all, born)...)
+	}
 	return append(lines, f.companyOutsideLines(all, born)...)
+}
+
+// companyAddOutsideLines are the lines of a stopped adding of a root key for the folder outside the bundle: the revocations and the removal
+// authorisation of the new key. The run has no pair in software. all is as for [closeFacts.companyOutsideLines].
+func (f *closeFacts) companyAddOutsideLines(a *files.CompanyAddPlan, all bool, born map[string]string) []string {
+	if !all {
+		return []string{"the run writes outside the bundle only after every signature, and the journal does not list every one: " +
+			"no revocation file and no removal authorisation of this run is there to be kept"}
+	}
+	esc := jsonset.EscapeExact
+	lines := []string{
+		"the folder outside the bundle that the run was given may hold the revocation files and the removal authorisation of the key " + esc(a.Key.Label) +
+			", and temporary files whose names start with " + fsx.TempPrefix + "; this command did not look there",
+		"they can have these names:",
+		"  " + esc(born[a.Key.Label+" "+purposeX509Root]) + ".removal.jws",
+	}
+	for _, r := range a.Reasons {
+		lines = append(lines, "  "+esc(f.signerNames()[a.Key.Label])+"."+esc(r)+".asc")
+	}
+	return append(lines, "never publish them and never import them with gpg",
+		"keep them while this key is on its card; after the key is deleted the files are worthless and may be thrown away")
 }
 
 // companyOutsideLines say what may stand in the folder outside the bundle. all is true when the journal lists every signature, which is when the run
@@ -300,8 +402,24 @@ func (f *closeFacts) companyOutsideLines(all bool, born map[string]string) []str
 	return append(lines, taken...)
 }
 
-// companyWayOn says what the next apply does after the close of a company's birth.
+// companyAddWayOn says how to go on after the close of a stopped adding of a root key.
+func (f *closeFacts) companyAddWayOn(a *files.CompanyAddPlan) []string {
+	esc := jsonset.EscapeExact
+	lines := []string{"the plan of this ceremony is never run again, and ritueel apply refuses it",
+		"the root that the company had before this run works again: renew it and sign with it as if this run had not been, and publish " + esc(a.PreviousSet) + " and no set of this run",
+		fmt.Sprintf("a root key that is added later needs another label than %s: nothing under roots/ is ever replaced", esc(a.Key.Label))}
+	if f.keysPossible() {
+		lines = append(lines, fmt.Sprintf("the card %s may hold keys of this run: keep the card and its answer with the card secrets, and use the card for no root key: this version has no command that deletes those keys",
+			esc(a.Key.Card)))
+	}
+	return append(lines, "do not delete anything by hand, on a card, in the bundle or in a folder")
+}
+
+// companyWayOn says what the next apply does after the close of a company's birth, or of the adding of a root key.
 func (f *closeFacts) companyWayOn() []string {
+	if a := f.plan.CompanyAdd; a != nil {
+		return f.companyAddWayOn(a)
+	}
 	lines := []string{"the plan of this ceremony is never run again, and ritueel apply refuses it"}
 	lines = append(lines, "the next ritueel apply plans a new birth, which first deletes the keys of stopped births that may still be on the cards, after you confirm it")
 	if slices.ContainsFunc(f.company.left.files, func(a files.FileRef) bool { return strings.HasPrefix(a.Path, rootsDir+"/") }) {

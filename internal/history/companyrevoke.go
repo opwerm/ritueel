@@ -28,11 +28,17 @@ type companyRevoke struct {
 	certificateOnly bool
 	// signature is the digest of the signature of the root list that the record names.
 	signature string
+	// several are the signatures when two or more keys stay; root and signature are then empty.
+	several []files.ListSignature
 }
 
 // noteCompanyRevoke keeps the record until the chain of records and every trust set are known. The key that signed
 // counts for the card of the year.
 func (ck *checker) noteCompanyRevoke(folder string, rec *files.Record) {
+	if signed := rec.RootListSignatures(); signed != nil {
+		ck.noteCompanyRevokeBySeveral(folder, rec, signed)
+		return
+	}
 	ck.companyRevokes = append(ck.companyRevokes, &companyRevoke{folder: folder, prev: rec.PrevRecordSHA256, trustSequence: rec.TrustSequence,
 		key: *rec.Revokes, root: *rec.Root, certificateOnly: rec.CertificateOnly, signature: rec.RootListSignature()})
 	ck.companyUses = append(ck.companyUses, companyUse{prev: rec.PrevRecordSHA256, labels: []string{rec.Root.Label}})
@@ -54,6 +60,9 @@ func (ck *checker) companyRevokesHeld() error {
 
 // companyRevokeDiffers says what is wrong with a record of revoke of a company's root key and its trust set, or "".
 func (ck *checker) companyRevokeDiffers(n *companyRevoke) (string, error) {
+	if n.several != nil {
+		return ck.companyRevokeBySeveralDiffers(n)
+	}
 	k, r := n.key, n.root
 	if own, ok := ck.companyKeys[k.Label]; !ok || own.pin != k.X509SPKISHA256 || own.print != k.Fingerprint {
 		return "revokes does not name the two keys of a company's label on a card", nil

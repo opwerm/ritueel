@@ -82,8 +82,12 @@ func standingBirth(fsys fsx.FS, st *history.State, plan *files.Plan) (*birthLeft
 // the labels, and the files of the one unlisted trust set of the number of the plan, sequence. An unlisted folder that
 // holds no finished file is not a set: no record can list it.
 func standingFiles(fsys fsx.FS, st *history.State, b birthFiles, labels []string, sequence *int64) (*birthLeft, error) {
+	what, whose := "birth", "a birth"
+	if _, adds := b.(*files.CompanyAddPlan); adds {
+		what, whose = "adding of a root key", "that adding"
+	}
 	odd := func(format string, args ...any) error {
-		return refused(ReasonSetStands, "the stopped birth left a state that close will not list: "+format+"; nothing was written; ritueel check history says what stands", args...)
+		return refused(ReasonSetStands, "the stopped "+what+" left a state that close will not list: "+format+"; nothing was written; ritueel check history says what stands", args...)
 	}
 	out := &birthLeft{}
 	var paths []string
@@ -130,7 +134,7 @@ func standingFiles(fsys fsx.FS, st *history.State, b birthFiles, labels []string
 		}
 		for _, p := range found {
 			if !b.SetFile(strings.TrimPrefix(p, dir+"/")) {
-				return nil, odd("%s is not a file of a trust set of a birth", jsonset.EscapeExact(p))
+				return nil, odd("%s is not a file of a trust set of "+whose, jsonset.EscapeExact(p))
 			}
 		}
 		out.set = u.Name

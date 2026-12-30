@@ -456,7 +456,7 @@ func refuseWhileOpen(st *history.State) error {
 }
 
 // refuseWhileOpenBundle is [refuseWhileOpen] for a bundle that is not personal, which holds its words to the kind of each open attempt, read
-// from its plan. The birth of a company's root is closed whatever its run left ([refuseWhileOpenCompany]). The first apply that leaves a root
+// from its plan. The birth of a company's root and the adding of a root key are closed whatever their run left ([refuseWhileOpenCompany]). The first apply that leaves a root
 // file or a trust set is not ([setStands]), so it keeps the exception. Where a plan cannot be read, the kinds differ or are another one, or there
 // are more than [maxOpenLooked] attempts, the words promise neither.
 func refuseWhileOpenBundle(fsys fsx.FS, st *history.State) error {
@@ -468,7 +468,7 @@ func refuseWhileOpenBundle(fsys fsx.FS, st *history.State) error {
 		f, err := readCloseFacts(fsys, name)
 		switch {
 		case err != nil:
-		case f.plan.CompanyBirth != nil:
+		case f.plan.CompanyBirth != nil || f.plan.CompanyAdd != nil:
 			company++
 		case f.plan.MainKeyBirth == nil && !f.change && f.plan.TrustSequence != nil:
 			first++

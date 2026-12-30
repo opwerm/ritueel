@@ -125,20 +125,20 @@ func TestCompanyPastRefusesAClosedAttemptOfAnotherKind(t *testing.T) {
 // A journal of births that the closing record names and that is gone is not read as empty.
 func TestCompanyJournalThatIsGoneIsRefused(t *testing.T) {
 	rec := &files.Record{Closes: &files.Closes{Ceremony: "x", BirthsSHA256: files.Digest(nil)}}
-	birth := &files.CompanyBirthPlan{}
-	if _, err := companyLeftBy(cpFS(t, nil), rec, birth, nil); err == nil {
+	if _, err := companyLeftBy(cpFS(t, nil), rec, nil, nil); err == nil {
 		t.Error("a journal that is gone")
 	}
 	rec.Closes.BirthsSHA256 = files.JournalAbsent
-	if list, err := companyLeftBy(cpFS(t, nil), rec, birth, nil); err != nil || len(list) != 0 {
+	if list, err := companyLeftBy(cpFS(t, nil), rec, nil, nil); err != nil || len(list) != 0 {
 		t.Errorf("a journal that never was: %v %v", list, err)
 	}
 }
 
-// Two sealed files in the closing record are a sign that a key may be there, and a later closed birth with no sign does
-// not take it away.
+// A sealed file of every card in the closing record is a sign that a key may be there, and a later closed ceremony with
+// no sign does not take it away. A birth has two cards, and the adding of a root key has one.
 func TestCompanyClosedBirthSignOfAKey(t *testing.T) {
-	birth := &files.CompanyBirthPlan{Keys: []files.CompanyKeyPlan{{Label: "A", Card: "root-a", Serial: "101", Row: 3, Slots: files.CompanySlots{X509Root: "86", OpenPGPPrimary: "87"}}}}
+	slots := files.CompanySlots{X509Root: "86", OpenPGPPrimary: "87"}
+	birth := []files.CompanyKeyPlan{{Label: "A", Card: "root-a", Serial: "101", Row: 3, Slots: slots}, {Label: "B", Card: "root-b", Serial: "202", Row: 3, Slots: slots}}
 	record := func(sealed int) *files.Record {
 		rec := &files.Record{Closes: &files.Closes{Ceremony: "20260101T000000Z-apply", BirthsSHA256: files.JournalAbsent}}
 		for range sealed {
@@ -147,19 +147,47 @@ func TestCompanyClosedBirthSignOfAKey(t *testing.T) {
 		return rec
 	}
 	for name, c := range map[string]struct {
+		keys   []files.CompanyKeyPlan
 		sealed []int
 		none   bool
-	}{"one": {[]int{1}, true}, "two": {[]int{2}, false}, "two, then none": {[]int{2, 0}, false}, "none, then two": {[]int{0, 2}, false}} {
+	}{
+		"one":                      {birth, []int{1}, true},
+		"two":                      {birth, []int{2}, false},
+		"two, then none":           {birth, []int{2, 0}, false},
+		"none, then two":           {birth, []int{0, 2}, false},
+		"an adding, none":          {birth[:1], []int{0}, true},
+		"an adding, one":           {birth[:1], []int{1}, false},
+		"an adding, one then none": {birth[:1], []int{1, 0}, false},
+	} {
 		var list []personalstate.HalfBornSlot
 		for _, n := range c.sealed {
 			var err error
-			if list, err = companyLeftBy(cpFS(t, nil), record(n), birth, list); err != nil {
+			if list, err = companyLeftBy(cpFS(t, nil), record(n), c.keys, list); err != nil {
 				t.Fatal(err)
 			}
 		}
-		if len(list) != 2 || list[0].NoEvidence != c.none || list[1].NoEvidence != c.none {
+		if len(list) != 2*len(c.keys) || slices.ContainsFunc(list, func(h personalstate.HalfBornSlot) bool { return h.NoEvidence != c.none }) {
 			t.Errorf("%s: %+v", name, list)
 		}
+	}
+}
+
+// A root key is added beside others, so a closed adding before any root was made fits no history of a company.
+func TestAClosedAddingBeforeTheRootIsRefused(t *testing.T) {
+	add := &files.Plan{CompanyAdd: &files.CompanyAddPlan{Key: files.CompanyKeyPlan{Label: "C", Card: "root-c", Serial: "303", Row: 3, Slots: files.CompanySlots{X509Root: "86"}}}}
+	rec := &files.Record{Closes: &files.Closes{Ceremony: "x", BirthsSHA256: files.JournalAbsent}}
+	closed := companyCeremonyOfPlan(add).closed
+	past := companyPast{}
+	if err := closed(cpFS(t, nil), &past, rec, add); !errors.Is(err, ErrNotFirst) || past.labels != nil {
+		t.Errorf("%v %+v", err, past)
+	}
+	past.made = &files.CompanyBirthPlan{}
+	if err := closed(cpFS(t, nil), &past, rec, add); err != nil || !slices.Equal(past.labels, []string{"C"}) || len(past.halfBorn) != 1 || past.halfBorn[0].Card != "root-c" {
+		t.Errorf("%v %+v", err, past)
+	}
+	rec.Closes.BirthsSHA256 = files.Digest(nil)
+	if err := closed(cpFS(t, nil), &past, rec, add); err == nil {
+		t.Error("a journal that is gone")
 	}
 }
 
