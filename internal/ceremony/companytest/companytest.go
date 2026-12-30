@@ -27,6 +27,7 @@ import (
 	"ritueel.id/ritueel/internal/canonjson"
 	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/ceremony/files"
+	"ritueel.id/ritueel/internal/ceremony/requesttest"
 	"ritueel.id/ritueel/internal/history"
 	"ritueel.id/ritueel/internal/jws"
 	"ritueel.id/ritueel/internal/keystore/port"
@@ -125,6 +126,11 @@ func (b *Bundle) Write() (last string) {
 		r.PrevRecordSHA256 = last
 		for i, a := range r.Artifacts {
 			r.Artifacts[i].SHA256 = of(a.Path, a.SHA256)
+		}
+		for _, q := range r.Requests {
+			for i, a := range q.Artifacts {
+				q.Artifacts[i].SHA256 = of(a.Path, a.SHA256)
+			}
 		}
 		for i, w := range r.Wanted {
 			r.Wanted[i].SHA256 = of(c.Path("wanted/"+w.Path), w.SHA256)
@@ -457,6 +463,9 @@ type Renewal struct {
 	Reason string
 	// After is the time since the ceremony of the set that is renewed. It is eleven months when it is zero.
 	After time.Duration
+	// Request is the request of an intermediate for the DNS names Names that the key signs too, or nil.
+	Request *requesttest.Request
+	Names   []string
 }
 
 // newest is the folder of the newest trust set of a completed ceremony, and the history of the root lists. The numbers of
@@ -491,12 +500,31 @@ func (b *Bundle) newest() (set string, earlier []history.RootList, dead []int64)
 	return set, earlier, dead
 }
 
+// address is the release address of the company, which a certificate root has not.
+func (b *Bundle) address() string {
+	if b.CertificateOnly {
+		return ""
+	}
+	return "release@example.com"
+}
+
+// crls are the CRLs of the trust set of the list, by label.
+func (b *Bundle) crls(set string, list *rootlist.List) map[string][]byte {
+	crls := map[string][]byte{}
+	for _, r := range list.Roots {
+		if data, ok := b.Files[set+"/crl-"+r.Label+".pem"]; ok {
+			crls[r.Label] = data
+		}
+	}
+	return crls
+}
+
 // revokeAfter is the time from the newest root list to the revocation that [Bundle.Revoke] makes.
 const revokeAfter = 30 * 24 * time.Hour
 
 // Revoke adds the completed revoke of the root key of the label, for the reason, 30 days after the newest root list. The
 // other key signs. The artifacts are those of [ceremony.DraftCompanyRevocation]; the revocation file and the removal
-// authorisation are those that the birth left outside.
+// authorisation are those that the birth left outside. A certificate root has no revocation file.
 func (b *Bundle) Revoke(label, reason string) *Ceremony {
 	b.t.Helper()
 	last := b.Write()
@@ -515,9 +543,9 @@ func (b *Bundle) Revoke(label, reason string) *Ceremony {
 	c := &Ceremony{Folder: at.Format("20060102T150405Z") + "-revoke", Sequence: b.next()}
 	removal := b.Outside(gone.X509SPKISHA256 + ".removal.jws")
 	draft, err := ceremony.DraftCompanyRevocation(ceremony.CompanyRevocationIn{
-		Name: "Example Co", Address: "release@example.com", Test: true, Time: at, Sequence: c.Sequence, LastRecordSHA256: last,
+		Name: "Example Co", Address: b.address(), Test: true, CertificateOnly: b.CertificateOnly, Time: at, Sequence: c.Sequence, LastRecordSHA256: last,
 		PreviousList: b.Files[set+"/root-list.json"], PreviousCABundle: b.Files[set+"/ca-bundle.pem"], PreviousKeyring: b.Files[set+"/keyring.gpg"],
-		Earlier: earlier, DeadNumbers: dead, Label: label, Signer: signer, Removal: removal})
+		Earlier: earlier, DeadNumbers: dead, PreviousCRLs: b.crls(set, list), Label: label, Signer: signer, Removal: removal})
 	b.check(err)
 	made, signature, err := draft.Sign(context.Background(), b.Signer(signer, port.PurposeX509Root))
 	b.check(err)
@@ -527,7 +555,8 @@ func (b *Bundle) Revoke(label, reason string) *Ceremony {
 		Signatures: []any{files.CompanyRevokeSignature(signature)},
 		Root:       &files.PlanRoot{Label: signer, Store: files.StorePIV, X509: stays.X509SPKISHA256, OpenPGP: stays.OpenPGPFingerprint, Test: true},
 		Revokes: &files.RevokedKey{Label: label, Fingerprint: gone.OpenPGPFingerprint, X509SPKISHA256: gone.X509SPKISHA256, Reason: reason,
-			RevocationSHA256: gone.Revocations[reason], RemovalSHA256: files.Digest(removal), BaseSet: set, TrustSet: draft.SetDir()}}
+			RevocationSHA256: gone.Revocations[reason], RemovalSHA256: files.Digest(removal), BaseSet: set, TrustSet: draft.SetDir()},
+		CertificateOnly: b.CertificateOnly}
 	for _, f := range made {
 		b.Files[f.Path] = f.Data
 		c.Record.Artifacts = append(c.Record.Artifacts, files.FileRef{Path: f.Path})
@@ -607,17 +636,17 @@ func (b *Bundle) Renew(label string, how Renewal) *Ceremony {
 
 	var signatures []byte
 	var planned, made []any
-	address := "release@example.com"
-	if b.CertificateOnly {
-		address = ""
-	}
 	in := ceremony.CompanyRenewIn{
-		Name: "Example Co", Address: address, Test: true, CertificateOnly: b.CertificateOnly, Time: at, Sequence: c.Sequence, LastRecordSHA256: last,
+		Name: "Example Co", Address: b.address(), Test: true, CertificateOnly: b.CertificateOnly, Time: at, Sequence: c.Sequence, LastRecordSHA256: last,
 		PreviousList: b.Files[set+"/root-list.json"], PreviousCABundle: b.Files[set+"/ca-bundle.pem"], PreviousKeyring: b.Files[set+"/keyring.gpg"],
 		Earlier: earlier, DeadNumbers: dead, Label: label, Serial: new(big.Int).Lsh(big.NewInt(int64(len(b.Ceremonies))+9), 100),
 		Signer: func(_ context.Context, key ceremony.CompanyKey) (crypto.Signer, error) { return b.signers[key], nil },
 		Before: func(s ceremony.CompanySignature) error {
-			planned = append(planned, map[string]any{"n": int64(s.N), "kind": s.Kind, "subject": s.Label})
+			subject := s.Label
+			if s.Kind == "intermediate-certificate" {
+				subject = how.Request.Stem
+			}
+			planned = append(planned, map[string]any{"n": int64(s.N), "kind": s.Kind, "subject": subject})
 			return nil
 		},
 		After: func(s ceremony.CompanySignature, digest string) error {
@@ -632,6 +661,10 @@ func (b *Bundle) Renew(label string, how Renewal) *Ceremony {
 			made = append(made, entry)
 			return nil
 		},
+	}
+	in.PreviousCRLs = b.crls(set, list)
+	if how.Request != nil {
+		in.Intermediate = &ceremony.CompanyIntermediateIn{Stem: how.Request.Stem, Request: how.Request.CSR, Serial: new(big.Int).Add(in.Serial, big.NewInt(1))}
 	}
 	out, err := ceremony.RenewCompany(context.Background(), in)
 	b.check(err)
@@ -683,8 +716,11 @@ func (b *Bundle) Renew(label string, how Renewal) *Ceremony {
 	if b.CertificateOnly {
 		plan.Renewal.CertificateOnly = true
 		plan.Renewal.Items = slices.Delete(plan.Renewal.Items, 1, 2)
-		plan.Version = plan.LowestVersion()
 	}
+	if how.Request != nil {
+		b.signed(how, out, rec, plan, in.Intermediate.Serial)
+	}
+	rec.Version, plan.Version = rec.LowestVersion(), plan.LowestVersion()
 	planData := b.canonical(plan)
 	b.Files[c.Path(files.PlanFile)] = planData
 	b.Files[c.Path(files.AttemptFile)] = b.canonical(&files.Attempt{Version: 1, Ceremony: c.Folder, Root: label, PlanSHA256: files.Digest(planData)})
@@ -695,6 +731,36 @@ func (b *Bundle) Renew(label string, how Renewal) *Ceremony {
 	b.Ceremonies = append(b.Ceremonies, c)
 	b.Write()
 	return c
+}
+
+// signed adds to the record and the plan of a renewal what an intermediate adds, and its files to the bundle.
+func (b *Bundle) signed(how Renewal, out *ceremony.CompanyMade, rec *files.Record, plan *files.Plan, serial *big.Int) {
+	b.t.Helper()
+	q := how.Request
+	maps.Copy(b.Files, q.Files())
+	paths := files.RequestPaths(q.Stem)
+	var answer []files.FileRef
+	for _, f := range out.Answer {
+		b.Files[f.Path] = f.Data
+		answer = append(answer, files.FileRef{Path: f.Path, SHA256: files.Digest(f.Data)})
+	}
+	block, _ := pem.Decode(out.Answer[0].Data)
+	cert, err := x509.ParseCertificate(block.Bytes)
+	b.check(err)
+	key, err := pki.SPKISHA256(&q.Key.PublicKey)
+	b.check(err)
+	rec.Confirmation = &files.Confirmation{By: files.ConfirmedTyped, At: plan.MadeAt}
+	rec.Applied = append([]any{map[string]any{"change": files.ChangeSignIntermediate, "object": "delegations/" + q.Stem}}, rec.Applied...)
+	plan.Applies = rec.Applied
+	rec.Artifacts = append(slices.Clone(answer), rec.Artifacts...)
+	rec.Requests = []files.RecordRequest{{Stem: q.Stem, Type: files.RequestTypeX509Intermediate, RequestSHA256: files.Digest(q.CSR), ProofSHA256: files.Digest(q.Proof),
+		Store: files.StoreSoftware, Key: key, Evidence: map[string]any{files.EvidenceUnprotected: true}, Outcome: files.RequestIssued, Artifacts: answer,
+		Policy: &files.RequestPolicy{
+			Policy:     files.PolicyCopy{Stores: []string{files.StoreSoftware}, MinFirmware: "5.7.0", PINPolicy: []string{"once"}, RequireNameConstraints: true, ValidityMonths: 13},
+			Delegation: files.DelegationCopy{Type: files.RequestTypeX509Intermediate, Root: "x509", PermittedDNSNames: how.Names}}}}
+	plan.Inputs = []files.FileRef{{Path: paths[0], SHA256: files.Digest(q.CSR)}, {Path: paths[1], SHA256: files.Digest(q.Proof)}}
+	plan.Intermediate = &files.IntermediatePlan{Stem: q.Stem, Store: files.StoreSoftware, Key: key, Subject: cert.Subject.ToRDNSequence().String(),
+		PermittedDNSNames: how.Names, CertificateSerial: serial.Text(16), ValidUntil: cert.NotAfter.UTC().Format(time.RFC3339), Writes: files.AnswerPaths(q.Stem)}
 }
 
 // Close turns the birth into one that stopped: it has no record, the files that keep does not take are not there, and

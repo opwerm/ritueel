@@ -164,6 +164,9 @@ func (c *Ceremony) makePlan(ctx context.Context, in PlanInputs) (*ceremony.PlanO
 		return ceremony.MakeMainKeyPlan(c.found, in.Env)
 	}
 	if k := c.kind.company(); k != nil {
+		if k.planWith != nil {
+			return k.planWith(ctx, c.found, in)
+		}
 		return k.plan(c.found, in.Env)
 	}
 	return nil, errors.New("there is no ceremony to make a plan for; nothing was written")

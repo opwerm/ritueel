@@ -26,7 +26,8 @@ import (
 // (record 0007, rules 11 to 13). It waits for nothing but the material that the birth of the key left with the holder:
 // the revocation file of the OpenPGP half and the removal authorisation of the X.509 half. Both are held to the digests
 // in the root.json of the key. The other root card signs the next root list, with one touch, and makes no other
-// signature. The lost card is not needed.
+// signature. The lost card is not needed. A certificate root has no OpenPGP half, so its birth left the removal
+// authorisation only, and a revocation file is refused.
 //
 // Like the revoke of a person's key it makes no plan and opens no attempt, and it judges by no wanted file: the files
 // may already ask for the replacement. Up to the write of the trust set nothing is written, so a stop leaves nothing.
@@ -61,7 +62,7 @@ type CompanyRevokeIn struct {
 	Label  string
 	Reason openpgp.Reason
 	// Revocation is the content of the revocation file for the reason, and Removal that of the removal authorisation, as the birth of the key wrote
-	// them.
+	// them. Revocation is empty for a certificate root.
 	Revocation, Removal []byte
 	// Prompts asks for the PIN of the other root card, once.
 	Prompts RootSignerPrompts
@@ -89,14 +90,14 @@ type companyRevocation struct {
 }
 
 // IsCompanyRoot reports whether the bundle holds the root.json of a company's key on a root card, whatever its history says: revoke then asks for the
-// material of such a key.
-func IsCompanyRoot(fsys fsx.FS) (bool, error) {
+// material of such a key. certificateOnly is true for a certificate root, whose keys have no revocation file.
+func IsCompanyRoot(fsys fsx.FS) (company, certificateOnly bool, err error) {
 	ents, err := fsx.ReadDir(fsys, rootsDir)
 	if errors.Is(err, fs.ErrNotExist) {
-		return false, nil
+		return false, false, nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("the folder %s cannot be listed, and nothing was written: %w", rootsDir, err)
+		return false, false, fmt.Errorf("the folder %s cannot be listed, and nothing was written: %w", rootsDir, err)
 	}
 	for _, e := range ents {
 		data, err := fsx.ReadFile(fsys, rootsDir+"/"+e.Name()+"/"+files.RootJSONFile)
@@ -104,10 +105,10 @@ func IsCompanyRoot(fsys fsx.FS) (bool, error) {
 			continue // the check of the history says what is wrong with it
 		}
 		if r, err := files.ReadRootJSON(data); err == nil && r.CompanyOnCard() {
-			return true, nil
+			return true, r.CertificateOnly, nil
 		}
 	}
-	return false, nil
+	return false, false, nil
 }
 
 // RevokeCompany runs the command. A refusal is a *[RefusedError] or a *[BackendError] and writes nothing, and nothing is written when the person does
@@ -246,6 +247,7 @@ func (p *companyRevocation) record(name string, reason openpgp.Reason, transcrip
 		Revokes: &files.RevokedKey{Label: p.key.Label, Fingerprint: p.keyRoot.OpenPGPFingerprint, X509SPKISHA256: p.keyRoot.X509SPKISHA256,
 			Reason: reason.Text, RevocationSHA256: p.revocationSHA256, RemovalSHA256: files.Digest(p.draft.in.Removal),
 			BaseSet: p.baseSet, TrustSet: p.draft.SetDir()},
+		CertificateOnly: p.past.made.CertificateOnly,
 	}
 	for _, f := range set {
 		rec.Artifacts = append(rec.Artifacts, files.FileRef{Path: f.Path, SHA256: files.Digest(f.Data)})
@@ -272,9 +274,6 @@ func judgeCompanyRevoke(ctx context.Context, in CompanyRevokeIn, at time.Time) (
 	}
 	if past.made == nil {
 		return nil, refused(ReasonNoBornKey, "the root of this company is not made: the bundle holds no root key to revoke")
-	}
-	if past.made.CertificateOnly {
-		return nil, refused(ReasonCeremonyKind, "this is a certificate root without a GPG release key, and revoke of a key of such a root is not built yet")
 	}
 	p := &companyRevocation{past: past, last: insp.State.End, test: past.made.Test}
 	newest, err := newestCompanySet(view, past.made, insp.State)
@@ -310,8 +309,8 @@ func judgeCompanyRevoke(ctx context.Context, in CompanyRevokeIn, at time.Time) (
 	}
 	draft := func(at time.Time) (*CompanyRevocation, error) {
 		d, err := DraftCompanyRevocation(CompanyRevocationIn{
-			Name: newest.name, Address: newest.address, Test: newest.test, Time: at, Sequence: p.sequence, LastRecordSHA256: p.last,
-			PreviousList: newest.list, PreviousCABundle: newest.caBundle, PreviousKeyring: newest.keyring,
+			Name: newest.name, Address: newest.address, Test: newest.test, CertificateOnly: newest.certificateOnly, Time: at, Sequence: p.sequence, LastRecordSHA256: p.last,
+			PreviousList: newest.list, PreviousCABundle: newest.caBundle, PreviousKeyring: newest.keyring, PreviousCRLs: newest.crls,
 			Earlier: newest.earlier, DeadNumbers: newest.dead, Label: p.key.Label, Signer: p.signer.Label, Removal: in.Removal})
 		if err != nil {
 			return nil, fmt.Errorf("the new trust set cannot be made, and nothing was written: %w", err)
@@ -369,7 +368,7 @@ func (p *companyRevocation) pickKeys(in CompanyRevokeIn, view fsx.FS) error {
 	others := slices.Delete(slices.Clone(active), i, i+1)
 	switch len(others) {
 	case 0:
-		noRootLeft(in.Env.Out)
+		noRootLeft(in.Env.Out, p.past.made.CertificateOnly)
 		return refused(ReasonLastRoot, "key %s is the last active root key of this company, so no key can sign a root list without it, and revoke does nothing; "+
 			"what is left to do by hand is said above", p.key.Label)
 	case 1:
@@ -379,7 +378,8 @@ func (p *companyRevocation) pickKeys(in CompanyRevokeIn, view fsx.FS) error {
 	return ownf("the bundle holds %d active root keys, and a revocation is made for two; nothing was written", len(active))
 }
 
-// judgeMaterial holds the two stored files to the key and to the digests that its birth wrote into its root.json. The words name no file and no path.
+// judgeMaterial holds the stored files to the key and to the digests that its birth wrote into its root.json: the revocation file and the removal
+// authorisation, or the second alone for a certificate root. The words name no file and no path.
 func (p *companyRevocation) judgeMaterial(in CompanyRevokeIn, view fsx.FS, newest *dueCompanyRenewal) error {
 	data, err := fsx.ReadFile(view, rootsDir+"/"+p.key.Label+"/"+files.RootJSONFile)
 	if err != nil {
@@ -389,7 +389,29 @@ func (p *companyRevocation) judgeMaterial(in CompanyRevokeIn, view fsx.FS, newes
 	if err != nil || root.X509SPKISHA256 != p.keyRoot.X509SPKISHA256 || root.OpenPGPFingerprint != p.keyRoot.OpenPGPFingerprint {
 		return ownErr(err, "the root.json of key %s is not that of the key on the newest root list; nothing was written", p.key.Label)
 	}
+	if !newest.certificateOnly {
+		if err := p.judgeRevocation(in, root, newest); err != nil {
+			return err
+		}
+	} else if len(in.Revocation) != 0 {
+		return refused(ReasonRevocationInvalid, "key %s is of a certificate root, which has no OpenPGP key and no revocation file: leave --material out", p.key.Label)
+	}
 
+	entry := rootlist.Removal{Label: p.key.Label, X509SPKISHA256: p.keyRoot.X509SPKISHA256, Authorisation: string(in.Removal)}
+	other := rootlist.Removal{Label: p.signer.Label, X509SPKISHA256: p.signerRoot.X509SPKISHA256, Authorisation: string(in.Removal)}
+	switch pins := []string{entry.X509SPKISHA256, other.X509SPKISHA256}; {
+	case rootlist.CheckRemoval(other, nil, pins) == nil:
+		return refused(ReasonRevocationMismatch, "the file of --removal is the removal authorisation of key %s, which stays, and not of key %s", p.signer.Label, p.key.Label)
+	case rootlist.CheckRemoval(entry, nil, pins) != nil:
+		return refused(ReasonRevocationInvalid, "the file of --removal is not a removal authorisation that verifies with key %s", p.key.Label)
+	case files.Digest(in.Removal) != root.RemovalSHA256:
+		return refused(ReasonRevocationMismatch, "the file of --removal is not the removal authorisation that was made at the birth of key %s: its digest is not the one in the root.json of the key", p.key.Label)
+	}
+	return nil
+}
+
+// judgeRevocation holds the revocation file of the OpenPGP half to the key, to the reason and to its digest in root, the root.json of the key.
+func (p *companyRevocation) judgeRevocation(in CompanyRevokeIn, root *files.RootJSON, newest *dueCompanyRenewal) error {
 	r, err := openpgp.ReadKeyRevocation(in.Revocation)
 	switch {
 	case err != nil:
@@ -410,24 +432,12 @@ func (p *companyRevocation) judgeMaterial(in CompanyRevokeIn, view fsx.FS, newes
 	if r.SHA256() != p.revocationSHA256 {
 		return refused(ReasonRevocationMismatch, "the file of --material is not the %s revocation that was made at the birth of key %s: its digest is not the one in the root.json of the key", in.Reason.Text, p.key.Label)
 	}
-
-	entry := rootlist.Removal{Label: p.key.Label, X509SPKISHA256: p.keyRoot.X509SPKISHA256, Authorisation: string(in.Removal)}
-	other := rootlist.Removal{Label: p.signer.Label, X509SPKISHA256: p.signerRoot.X509SPKISHA256, Authorisation: string(in.Removal)}
-	switch pins := []string{entry.X509SPKISHA256, other.X509SPKISHA256}; {
-	case rootlist.CheckRemoval(other, nil, pins) == nil:
-		return refused(ReasonRevocationMismatch, "the file of --removal is the removal authorisation of key %s, which stays, and not of key %s", p.signer.Label, p.key.Label)
-	case rootlist.CheckRemoval(entry, nil, pins) != nil:
-		return refused(ReasonRevocationInvalid, "the file of --removal is not a removal authorisation that verifies with key %s", p.key.Label)
-	case files.Digest(in.Removal) != root.RemovalSHA256:
-		return refused(ReasonRevocationMismatch, "the file of --removal is not the removal authorisation that was made at the birth of key %s: its digest is not the one in the root.json of the key", p.key.Label)
-	}
 	return nil
 }
 
 // keyringOf is the certificate of the OpenPGP primary of the label in the newest keyring.
 func (r *dueCompanyRenewal) keyringOf(label string) ([]byte, error) {
-	old, err := readCompanyOld(CompanyRenewIn{Name: r.name, Address: r.address, Test: r.test, Label: label,
-		PreviousList: r.list, PreviousCABundle: r.caBundle, PreviousKeyring: r.keyring})
+	old, err := readCompanyOld(r.oldInput(label))
 	if err != nil {
 		return nil, fmt.Errorf("the newest trust set cannot be read, and nothing was written: %w", err)
 	}
@@ -551,7 +561,7 @@ func (s *revokeSigner) cardRefusal(err error) error {
 	name, serial := jsonset.EscapeExact(k.Card), jsonset.EscapeExact(k.Serial)
 	if errors.Is(err, rootcard.ErrNoCard) || errors.Is(err, rootcard.ErrWrongCard) {
 		s.in.Env.Out.Err("if the root card %s, serial %s, is lost too:", name, serial)
-		noRootLeft(s.in.Env.Out)
+		noRootLeft(s.in.Env.Out, s.p.past.made.CertificateOnly)
 		return refused(ReasonRootAbsent, "the root card %s, serial %s, which must sign the new root list, was not found: plug it in and run revoke again; "+
 			"if it is lost too, no key can sign, and what is left to do by hand is said above", name, serial)
 	}

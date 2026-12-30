@@ -75,8 +75,9 @@
 // # A new ceremony of a company's root
 //
 // Each kind of ceremony of a company's root is one entry in the table of each package that has to
-// know it, and files of its own. The birth and the yearly renewal are the two examples. A new kind,
-// such as an intermediate that the root signs, is added in this order:
+// know it, and files of its own. The birth and the yearly renewal are the two examples, and the
+// intermediate that the root signs (intermediate_*.go) is one that does all of the renewal and more. A
+// new kind is added in this order:
 //
 //  1. Its formats, in internal/ceremony/files: the member of the plan and its shape ([files.ReadPlan]),
 //     the change that applied names, and the shape of the record ([files.ReadRecord]). The page
@@ -98,7 +99,8 @@
 //     it. A kind that writes a trust set and nothing else does as the renewal does
 //     (standingCompanySet).
 //  7. The choice, in internal/next: a [Kind] in next.go and one entry in company.go. A question or a
-//     way to a card that no other kind has is a member of Asker or of Cards.
+//     way to a card that no other kind has is a member of Asker or of Cards. A plan that needs more
+//     than what was found, such as the verifiers of a request, has planWith and no plan.
 //  8. The goal, in internal/guide/built.go: one row with the places where it works and its list of
 //     steps. Without a row the goal says that it is not built.
 //  9. The command line, in internal/cli/applyrun.go: one line in prepare, with the function that

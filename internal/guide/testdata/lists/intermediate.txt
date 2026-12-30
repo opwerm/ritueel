@@ -1,0 +1,16 @@
+get-request-file (you)
+write-wanted (you)
+  after: get-request-file
+compare-fingerprint (you)
+  after: write-wanted
+sign-intermediate (card, sign-intermediate)
+  after: compare-fingerprint
+  one-of: root-a, root-b
+  run: ritueel apply
+check-result (you)
+  after: sign-intermediate
+  run: ritueel check history
+publish (you)
+  after: check-result
+install-answer (you)
+  after: publish

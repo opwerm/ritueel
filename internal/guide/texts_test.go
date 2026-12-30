@@ -273,8 +273,12 @@ func TestTheCatalogueAndTheListsAgree(t *testing.T) {
 				if g.ID == guide.GoalLostCard {
 					lost = []string{"root-a", "day-a"}
 				}
+				request := guide.RequestID("")
+				if g.ID == guide.GoalSignIntermediate {
+					request = guide.RequestSluis
+				}
 				for _, name := range lost {
-					steps, err := guide.Expect(guide.Answers{Goal: g.ID, Key: w.Key, Place: p, OldKey: true, DailyCards: 1, Lost: name})
+					steps, err := guide.Expect(guide.Answers{Goal: g.ID, Key: w.Key, Place: p, OldKey: true, DailyCards: 1, Lost: name, Request: request})
 					var n *guide.NotBuilt
 					if slices.Contains(w.Built, p) {
 						if err != nil || len(steps) == 0 {

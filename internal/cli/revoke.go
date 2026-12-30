@@ -32,8 +32,8 @@ const flagCard = "card"
 var revokeSpec = spec{
 	name: "revoke",
 	usage: "revoke a main key that was born on a root card, with the revocation file made at its birth (the standby takes over from the published key); " +
-		"or a root key of a company, with its two stored files and the other root card; or, with --card, revoke the signing and authentication subkeys of a lost day card",
-	argsUsage: "KEY --reason compromised|superseded --material FILE [--removal FILE] | --card CARD --reason compromised|superseded [--key-dir DIR]",
+		"or a root key of a company, with its stored files and the other root card; or, with --card, revoke the signing and authentication subkeys of a lost day card",
+	argsUsage: "KEY --reason compromised|superseded [--material FILE] [--removal FILE] | --card CARD --reason compromised|superseded [--key-dir DIR]",
 	flags:     revokeFlags,
 	run:       runRevoke,
 	secrets:   opensSecrets,
@@ -42,7 +42,7 @@ var revokeSpec = spec{
 func revokeFlags() []ucli.Flag {
 	return []ucli.Flag{
 		&ucli.StringFlag{Name: flagReason, Usage: "compromised or superseded; for revoke KEY it is the reason that the revocation file holds; for a card or a key that is lost, broken or stolen use compromised; needed"},
-		&ucli.StringFlag{Name: flagMaterial, Usage: "for revoke KEY: the revocation `FILE` of the key for that reason, as its birth wrote it; its name and place are neither recorded nor printed"},
+		&ucli.StringFlag{Name: flagMaterial, Usage: "for revoke KEY: the revocation `FILE` of the key for that reason, as its birth wrote it; needed, but a certificate root of a company has none; its name and place are neither recorded nor printed"},
 		&ucli.StringFlag{Name: flagRemoval, Usage: "for revoke KEY of a company's root, needed there: the removal authorisation `FILE` of the key (its name ends in .removal.jws), as its birth wrote it"},
 		&ucli.StringFlag{Name: flagCard, Usage: "the lost day card: the name of its `CARD` file (want/cards/CARD.yaml) or its serial; its signing and authentication subkeys are revoked"},
 		&ucli.StringFlag{Name: flagKeyDir, Usage: "for a card of the adopted key only: the folder `DIR` of the key files of the adoption, which is only read"},
@@ -81,25 +81,33 @@ func runRevoke(ctx context.Context, c *Call) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	if c.FlagString(flagMaterial) == "" {
-		return nil, UsageError{Msg: "revoke needs --material FILE, the revocation file of the key"}
+	// The key of a certificate root has no revocation file. Only the bundle says that a key is one, so with --removal alone it is asked below.
+	noMaterial := c.FlagString(flagMaterial) == ""
+	if noMaterial && c.FlagString(flagRemoval) == "" {
+		return nil, UsageError{Msg: revokeNoMaterial}
 	}
 	dir, err := bundleDir(c)
 	if err != nil {
 		return nil, err
 	}
-	file, err := readMaterial(c.FlagString(flagMaterial))
-	if err != nil {
-		return nil, Refusal{Reasons: []string{ceremony.ReasonRevocationFile}, Msg: err.Error() + "; nothing was written"}
+	var file []byte
+	if !noMaterial {
+		if file, err = readMaterial(c.FlagString(flagMaterial)); err != nil {
+			return nil, Refusal{Reasons: []string{ceremony.ReasonRevocationFile}, Msg: err.Error() + "; nothing was written"}
+		}
 	}
 	w, err := next.OpenToWrite(dir)
 	if err != nil {
 		return nil, applyError(err)
 	}
 	defer func() { _ = w.Close() }()
-	switch company, err := ceremony.IsCompanyRoot(w.FS); {
+	switch company, certificateOnly, err := ceremony.IsCompanyRoot(w.FS); {
 	case err != nil:
 		return nil, err
+	case certificateOnly && c.FlagSet(flagMaterial):
+		return nil, UsageError{Msg: revokeCertificateMaterial}
+	case noMaterial && !certificateOnly:
+		return nil, UsageError{Msg: revokeNoMaterial}
 	case company:
 		return revokeCompanyKey(ctx, c, w, reason, file)
 	case c.FlagSet(flagRemoval):

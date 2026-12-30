@@ -28,7 +28,7 @@ func (p *PlanOut) Words() []string {
 	if p.Renews() {
 		return p.renewalWords()
 	}
-	if p.RenewsCompany() {
+	if p.renewsCompanyKey() {
 		return p.companyRenewalWords()
 	}
 	if p.Adoption != nil {

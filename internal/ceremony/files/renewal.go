@@ -70,8 +70,9 @@ func renewObject(s string) bool {
 	return s == RenewRootList
 }
 
-// renewalPlan holds a plan with renewal, or with a change renew.
-func (c checker) renewalPlan(data []byte, p *Plan) error {
+// renewalPlan holds a plan with renewal, or with a change renew. applies are the changes of the plan that renew: all of
+// them, or those after the one that signs an intermediate.
+func (c checker) renewalPlan(data []byte, p *Plan, applies []any) error {
 	r := p.Renewal
 	if r == nil {
 		return c.missing("renewal")
@@ -128,7 +129,7 @@ func (c checker) renewalPlan(data []byte, p *Plan) error {
 			objects = append(objects, item.Object)
 		}
 	}
-	if !slices.EqualFunc(p.Applies, objects, func(e any, object string) bool {
+	if !slices.EqualFunc(applies, objects, func(e any, object string) bool {
 		m, ok := e.(map[string]any)
 		return ok && len(m) == 2 && m["change"] == ChangeRenew && m["object"] == object
 	}) {
@@ -139,7 +140,7 @@ func (c checker) renewalPlan(data []byte, p *Plan) error {
 		switch {
 		case !slices.Contains(objects, RenewRootList):
 			return bad("renewal", "has a member of the renewal of a company's root, and no item root-list")
-		case r.CertificateSerial == "" || len(r.CertificateSerial) > 40 || r.CertificateSerial[0] == '0' || strings.Trim(r.CertificateSerial, "0123456789abcdef") != "":
+		case !certificateSerial(r.CertificateSerial):
 			return bad("renewal.certificate_serial", "is not the serial of a certificate in lower-case hexadecimal digits")
 		case wanted.ValidName(r.Card) != nil:
 			return bad("renewal.card", "is not the name of a card file")
@@ -163,10 +164,10 @@ func (c checker) renewalPlan(data []byte, p *Plan) error {
 }
 
 // renewalRecord holds a record with a change renew: all its changes are renew, each object once, and it has no member of
-// another kind of ceremony.
-func (c checker) renewalRecord(data []byte, r *Record) error {
+// another kind of ceremony. applied are the changes that renew, as in [checker.renewalPlan].
+func (c checker) renewalRecord(data []byte, r *Record, applied []any) error {
 	bad := func(member, format string, args ...any) error { return formatError(c.what, member, format, args...) }
-	changes, err := r.Changes()
+	changes, err := (&Record{Applied: applied}).Changes()
 	if err != nil {
 		return err
 	}

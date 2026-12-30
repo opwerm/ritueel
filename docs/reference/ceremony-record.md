@@ -87,7 +87,7 @@ The plan fixes every byte to be signed in advance: the root keys, each key's fin
 
 | Member | Meaning |
 |---|---|
-| `version` | `1`, and `2` for a [certificate root](#a-certificate-root) and for [the birth of a cloud root](#the-plan-of-the-birth-of-a-cloud-root): the lowest version that can hold the plan. |
+| `version` | The lowest version that can hold the plan: `2` for a [certificate root](#a-certificate-root), for a ceremony that signs [an intermediate](#an-intermediate) and for [the birth of a cloud root](#the-plan-of-the-birth-of-a-cloud-root), and `1` otherwise. |
 | `ceremony` | The ceremony's name. |
 | `command` | `apply`. |
 | `arguments` | An object with every argument that changes what is signed: the cards named with `--with` and, when a person names a card other than the card of the year, the reason given (0007 rule 16), and the names allowed by `--allow-missing` (0007 rule 19). What is wanted is in the wanted files, not in the arguments. Flags that change only how ritueel runs (`--plan-only`, `--confirm`, `--output`, `--passphrase-fd`) are not in it. The flag names are on [the commands page](/reference/cli/#commands). |
@@ -394,7 +394,9 @@ A renewal of a company's root is signed by one of its two root cards. It renews 
 
 For a [certificate root](#a-certificate-root) the same holds without the primary and the keyring: two signatures, and three files.
 
-A closed renewal of a company's root is judged as a closed birth is: a trust set that it wrote is not trust, holds no other file names than those above, and its number is not used again.
+A closed renewal of a company's root is judged as a closed birth is: a trust set that it wrote is not trust, holds no other file names than those above and the CRLs that its plan names, and its number is not used again.
+
+**With a CRL.** A trust set that follows one with a [CRL](/reference/crl/) has the CRL of the same root keys. The key that renews signs its own CRL again, with the same entries, the `trust_sequence` as its number and an end 25 months later. That is one signature more, of the kind `crl`, between the root certificate and the root list. The CRL of the other key is byte for byte the one before. `writes` names each CRL after the files of every set. A root that signed no intermediate has no CRL, and its renewal is the one above.
 
 ### The revocation of a company's root key
 
@@ -405,8 +407,10 @@ A closed renewal of a company's root is judged as a closed birth is: a trust set
 | `applied` | One change, `revoke-company-key`, with the object `roots/<label>`. |
 | `root` | The other key of the company, which signed the new root list. |
 | `signatures` | One entry, of the kind `root-list`, with its `signature_sha256`. |
-| `artifacts` | The four files of the new trust set, and no other file. |
+| `artifacts` | The four files of the new trust set, the CRL of the other key when it has one, and no other file. |
 | `revokes` | `label`, `fingerprint`, `x509_spki_sha256`, `reason`, `revocation_sha256`, `removal_sha256`, `base_set` and `trust_set`. |
+
+The record of a key of a [certificate root](#a-certificate-root) has `certificate_only`. Its `root` has no `openpgp`, its `revokes` has no `fingerprint` and no `revocation_sha256`, and its trust set has no `keyring.gpg`.
 
 `confirmation.by` is `typed`: the person types at a terminal. The two digests are those of the stored files that were used, as the `root.json` of the key holds them. The record holds neither file.
 
@@ -416,8 +420,40 @@ A closed renewal of a company's root is judged as a closed birth is: a trust set
 - The number of the set and the `sequence` of its root list are the `trust_sequence`.
 - The new root list is the one before it without the one key. It carries the removal authorisation of that key, with the digest from the birth. The other key alone signed it, and a host that holds the list before it takes it.
 - The certificate and the primary of the other key are byte for byte as they were. The CA bundle and the keyring hold nothing of the revoked key.
+- The [CRL](/reference/crl/) of the other key is byte for byte as it was, or absent when it was absent. The new set has no CRL of the revoked key.
 
 The other key counts as the one that signed last. From then on only its card can renew, and a renewal adds no key, so the revoked key does not come back.
+
+### An intermediate
+
+*Built for a company's root on two root cards, for a request with a proof, and proven with test keys only. No real ceremony has signed one. The stores are `piv` and `software`. A request without a proof, a renewal of an intermediate and its revocation are not built.*
+
+**What is signed.** `apply` signs for a delegation of the type `x509-intermediate` whose request stands in `requests/<name>/`, with the name of the delegation. One ceremony signs one intermediate, the first by name. The request passes the nine checks of the [hand-off contract](/reference/hand-off-contract/#what-the-certifier-checks), and its key was signed by no earlier ceremony. A root whose certificate, OpenPGP primary or root list has ended signs nothing: its renewal comes first, and `apply` says that the request waits. A renewal that is only due is done by this ceremony, and `apply` says so. When the request is refused then, nothing is renewed: the refusal gives the date by which the renewal is due, and says to take the folder of the request out of the bundle and to run `apply` again.
+
+**The plan** is `version` `2`. It is the plan of the renewal of the key that signs, because that key extends itself in every ceremony ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rule 15), with these differences:
+
+- `applies` begins with the change `sign-intermediate`, whose object is `delegations/<name>`. The two changes `renew` follow.
+- `signatures` are five, each with one touch: `primary-self-signature`, `root-certificate`, `intermediate-certificate`, `crl` and `root-list`. The `subject` of `intermediate-certificate` is the name of the request. A [certificate root](#a-certificate-root) has four: it has no primary, so the first is absent.
+- `inputs` are the two files of the request. `leaves_out` names each other delegation and each request without a delegation, with the reason. It is absent when nothing is left out.
+- `renewal.writes` names `crl-<label>.pem` of the key that signs, and of each other key that has one.
+- `intermediate` has the members below.
+
+| Member of `intermediate` | Meaning |
+|---|---|
+| `stem` | The name of the request, which is the name of the delegation. |
+| `store`, `key` | The key store that the proof says, and the SHA-256 of the public key. |
+| `subject` | The subject that the request asks for, as text. |
+| `permitted_uri_hosts`, `permitted_dns_names`, `permitted_ip_ranges` | The limits of the certificate, each when it has some. |
+| `certificate_serial`, `valid_until` | The serial of the new certificate, and its end, 13 months after the ceremony time. |
+| `writes` | The two files of the answer: `<name>.cert.pem` and `<name>.result.json`, in `requests/<name>/`. |
+
+**The run** judges the request again. A request, a wanted file, a trust set or a history that changed since the plan starts nothing. It writes the trust set first, then the certificate, the result, the transcript and the record.
+
+**A stop.** `ritueel close` closes the attempt and lists a trust set that stands, as for a renewal. It names each file of the answer that stands, with its digest. Such a file is no answer, although the root signed it. A person takes it out of the bundle: no ceremony replaces a file, and the next `apply` refuses with `answer-stands` until it is gone.
+
+**The record** is `version` `2`, also when the yes was typed or came from `--confirm`. It is the record of the renewal, and its `applied` is that of the plan. Its `artifacts` also list the CRLs and the two files of the answer, and its [`requests`](#the-requests) have one entry of the type `x509-intermediate`.
+
+**What `check history` holds** beside the rules of the renewal: the certificate is signed by the new root certificate, for the key, subject, serial, dates and limits that the plan names; the result file says the same; the request is the two files of the plan; the CRL is signed by the root and revokes nothing new; and no key was signed twice.
 
 ## The attempt
 
@@ -480,11 +516,11 @@ The ceremony record is the file `record.json`, written last in its ceremony fold
 | `confirmation` | `{ "by", "at" }`: how the yes was given, and when (0005 rule 9, 0018 rule 8). In version 1 `by` is `typed` or `flag`. In version 2 it is `name` (the name was typed), `email` (the e-mail address was typed) or `button`. A record with `button` lists no signature. A record that is version 2 for what it says, and not for its yes, may also have `typed` or `flag`. In any other record a word of the other version is `record-invalid`. In every record a word of neither version is. | In version 2: yes. In version 1: no. `at` is not required; when it is there it is checked. |
 | `ran_on` | Where the ceremony ran. Every ceremony record says it (0005 rule 3). `apply` writes `workstation`. The value `offline-system` is not built, nothing writes it, and it is not fixed. Whether a second-device check was declared, and what was compared, is open ([#30](https://github.com/truvity/ritueel/issues/30)). | No |
 | `limit_shown` | The first `apply` and an adoption: true, because each prints the [accepted limit](../decisions/0005-a-ceremony-and-where-it-runs.md) (0005 rule 20). | No |
-| `requests` | One for each subkey that the ceremony bound, in the order of `applied`, [below](/reference/ceremony-record/#the-requests). Only in a completed `apply` that binds subkeys, or that renews with an outside requester ([a renewal](/reference/ceremony-record/#a-renewal), not built). A record that was written before this member was built has none. | No. When the member is there, `check history` checks its shape, and the two files of each request ([the hash chain](/reference/ceremony-record/#the-hash-chain)). |
+| `requests` | One for each subkey that the ceremony bound, in the order of `applied`, or the one of the intermediate that it signed, [below](/reference/ceremony-record/#the-requests). Only in a completed `apply` that binds subkeys, that signs an intermediate, or that renews with an outside requester ([a renewal](/reference/ceremony-record/#a-renewal), not built). A record that was written before this member was built has none. | No. When the member is there, `check history` checks its shape, and the two files of each request ([the hash chain](/reference/ceremony-record/#the-hash-chain)). |
 | `wanted` | The plan's list of wanted files, by digest (0006 rule 8). | Yes for `apply`, and the list is not empty. |
 | `applied` | The changes the ceremony applied, as `applies` in the plan. | No |
 | `card_secrets_answer` | Only for an [answer to a request for card secrets](/reference/ceremony-record/#the-plan-of-an-answer-to-a-request-for-card-secrets). | Only with that change. |
-| `certificate_only` | `true` in the record of the birth of a [certificate root](#a-certificate-root), and absent in every other one. | Yes for that birth. |
+| `certificate_only` | `true` in the record of the birth of a [certificate root](#a-certificate-root) and of the revocation of one of its keys, and absent in every other one. | Yes for these two. |
 | `left_out` | The changes the ceremony left out, each with the reason, as `leaves_out` in the plan. | No |
 | `signatures` | The plan's list, each with `signature_sha256`: the SHA-256 of the signature made. For an OpenPGP signature it is the SHA-256 of the whole signature packet in binary; for a revocation signature it is also the digest that `revocations` and `root.json` hold. | No |
 | `artifacts` | A list of `{ "path", "sha256" }`: every file the ceremony wrote other than the plan, the copies of the wanted files, the attempt, the two journals, the transcript and the ceremony record itself, in path order. The trust set is among them. The attempt and the two journals are not artifacts: each has a member of its own, below. A closing record lists what its stopped ceremony left and no other file ([the hash chain](/reference/ceremony-record/#the-hash-chain)). Such files are a trust set, root files, and the sealed file of a [card set-up](/reference/ceremony-record/#the-plan-of-a-card-set-up) or of a [company's birth](#closing-a-stopped-birth-of-a-companys-root). | Yes |
@@ -518,19 +554,19 @@ The record of a later ceremony that adds subkeys is the same with these differen
 
 ### The requests
 
-Each member of `requests` holds what the [hand-off contract records](/reference/hand-off-contract/#what-the-certifier-records): `stem`, `type`, `request_sha256`, `proof_sha256`, `store`, `key`, `evidence`, `policy`, `outcome` and `artifacts`. All of these are required. It is written for a subkey made elsewhere and for one that a card makes.
+Each member of `requests` holds what the [hand-off contract records](/reference/hand-off-contract/#what-the-certifier-records): `stem`, `type`, `request_sha256`, `proof_sha256`, `store`, `key`, `evidence`, `policy`, `outcome` and `artifacts`. All of these are required. It is written for a subkey made elsewhere, for one that a card makes, and for an intermediate.
 
 - `stem` is the name of the request, which is the name of the delegation. No two entries have one stem.
 - `delegation` is the one optional member: the name of the delegation when it is not the stem. Without it the delegation is the stem, and a member that repeats the stem is `record-invalid`. Only the record of [a renewal](/reference/ceremony-record/#a-renewal) has it.
-- `type` is `openpgp-subkey`, the one type that a ceremony answers today.
-- `request_sha256` is the digest of `requests/<stem>/<stem>.subkey.pgp`, and `proof_sha256` that of `<stem>.proof.json`. They are of the bytes that were checked and bound. Before the record is written, the files are read again, and a file with another digest stops the run.
-- `store` is the key store that the proof says, and `key` the OpenPGP fingerprint of the subkey.
+- `type` is `openpgp-subkey` or `x509-intermediate`, the two types that a ceremony answers today.
+- `request_sha256` is the digest of `requests/<stem>/<stem>.subkey.pgp`, or of `<stem>.csr.pem` for an intermediate, and `proof_sha256` that of `<stem>.proof.json`. They are of the bytes that were checked and bound. Before the record is written, the files are read again, and a file with another digest stops the run.
+- `store` is the key store that the proof says, and `key` the OpenPGP fingerprint of the subkey, or the SHA-256 of the public key of the intermediate.
 - `evidence` holds what was read from the proof and checked, in the table below. For a key file it is `{ "unprotected": true }`: the key proves nothing about where it lives.
-- `policy` is a copy of the policy applied to the request: `{ "policy", "delegation" }`. `policy` is the `policy` block of `ritueel.yaml` ([the bundle](/reference/bundle/#ritueelyaml)). `delegation` holds `type`, `root`, `capability`, `card`, `touch` and `kms_read_roles` of the wanted file of the delegation, each when the file has it.
+- `policy` is a copy of the policy applied to the request: `{ "policy", "delegation" }`. `policy` is the `policy` block of `ritueel.yaml` ([the bundle](/reference/bundle/#ritueelyaml)). `delegation` holds `type`, `root`, `capability`, `card`, `touch` and `kms_read_roles` of the wanted file of the delegation, each when the file has it. For an intermediate, and only there, it also holds `permitted_uri_hosts`, `permitted_dns_names` and `permitted_ip_ranges`.
 - `outcome` is `issued`.
-- `artifacts` are the files of the answer with their digests, as in `result.json`. No answer file is written today, so the list is empty.
+- `artifacts` are the files of the answer with their digests, as in `result.json`. For an intermediate they are the certificate and the result file, which are also in the `artifacts` of the record. For a subkey no answer file is written today, so the list is empty.
 
-The entries fit `applied`: one for each change `bind-subkey`, in the same order, each with the name of its delegation. [A renewal](/reference/ceremony-record/#a-renewal) has a rule of its own. Another list is `record-invalid`.
+The entries fit `applied`: one for each change `bind-subkey`, in the same order, each with the name of its delegation, or the one entry of the change `sign-intermediate`. [A renewal](/reference/ceremony-record/#a-renewal) has a rule of its own. Another list is `record-invalid`.
 
 A lost or changed file of a listed request fails `check history`, so every later `apply` and `close` stops, and `status` reports the history as critical and shows no state. The only way on is to put the same bytes back from a copy of the bundle, for example from its git repository. For a key that a card made, the files cannot be made again.
 
@@ -647,9 +683,11 @@ A record that decides a field of the ceremony record is named here. A list of fi
 - **Version 2 of the ceremony record** is for:
   - a yes in the window (0018 rule 8);
   - the revocation of [a company's root key](#the-revocation-of-a-companys-root-key);
-  - the birth of a [certificate root](#a-certificate-root).
+  - the birth of a [certificate root](#a-certificate-root);
+  - a ceremony that signs [an intermediate](#an-intermediate).
 - **Version 2 of the plan** is for:
   - the birth and the renewal of a [certificate root](#a-certificate-root);
+  - a ceremony that signs [an intermediate](#an-intermediate);
   - a plan that holds `cloud_birth`.
 - Any other ceremony that is confirmed on the command line still writes version `1`, so its files stay readable for 0.1.0 and 0.2.0. One history can hold both. Versions 0.1.0 and 0.2.0 refuse a plan of version 2, and a history that holds a version 2 record with `record-version-unknown`, and change nothing. No release writes version 2 yet.
 - From the first version, 0.1.0, on, these formats are [fixed](https://github.com/opwerm/ritueel/blob/main/GOVERNANCE.md#formats-fixed-by-the-first-version): what a released version wrote stays readable.

@@ -78,10 +78,25 @@ func companyCeremonies() []companyCeremony {
 			run:    (*run).runCompanyBirth,
 		},
 		{
+			kind:    kindCompanyIntermediate,
+			planned: (*PlanOut).SignsIntermediate,
+			is:      func(p *files.Plan) bool { return p.Intermediate != nil },
+			completed: func(past *companyPast, c companyCompleted) bool {
+				if !signedByCompanyRoot(past, c) {
+					return false
+				}
+				past.signed = append(past.signed, c.rec.Requests...)
+				return true
+			},
+			signs: true,
+			due:   findCompanyIntermediate,
+			run:   (*run).runCompanyIntermediate,
+		},
+		{
 			kind:    kindCompanyRenewal,
 			planned: (*PlanOut).RenewsCompany,
 			is: func(p *files.Plan) bool {
-				return p.Renewal != nil && slices.ContainsFunc(p.Renewal.Items, func(i files.RenewalItem) bool { return i.Object == files.RenewRootList })
+				return p.Renewal != nil && p.Intermediate == nil && slices.ContainsFunc(p.Renewal.Items, func(i files.RenewalItem) bool { return i.Object == files.RenewRootList })
 			},
 			completed: signedByCompanyRoot,
 			signs:     true,

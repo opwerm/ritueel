@@ -12,8 +12,8 @@ import (
 // (docs/reference/ceremony-record.md, "The record").
 
 const (
-	// RequestTypeOpenPGPSubkey is the type of a request that brings an OpenPGP subkey: the one type
-	// that a ceremony answers today.
+	// RequestTypeOpenPGPSubkey is the type of a request that brings an OpenPGP subkey.
+	// [RequestTypeX509Intermediate] is the other type that a ceremony answers.
 	RequestTypeOpenPGPSubkey = "openpgp-subkey"
 	// RequestIssued is the outcome of a request that the ceremony bound.
 	RequestIssued = "issued"
@@ -58,11 +58,11 @@ type RecordRequest struct {
 	Delegation *string `json:"delegation,omitempty"`
 	// Type is the type of the request.
 	Type string `json:"type"`
-	// RequestSHA256 is the digest of the file of the request, <stem>.subkey.pgp, and ProofSHA256
+	// RequestSHA256 is the digest of the file of the request, <stem>.subkey.pgp or <stem>.csr.pem, and ProofSHA256
 	// that of <stem>.proof.json.
 	RequestSHA256 string `json:"request_sha256"`
 	ProofSHA256   string `json:"proof_sha256"`
-	// Store is the key store, and Key the fingerprint of the requester's key.
+	// Store is the key store, and Key the fingerprint of the requester's key: of an intermediate, the SHA-256 of its public key.
 	Store string `json:"store"`
 	Key   string `json:"key"`
 	// Evidence is what was read from the proof and checked.
@@ -100,6 +100,10 @@ type DelegationCopy struct {
 	Card         string            `json:"card,omitempty"`
 	Touch        string            `json:"touch,omitempty"`
 	KMSReadRoles map[string]string `json:"kms_read_roles,omitempty"`
+	// The limits of an intermediate, only for the type x509-intermediate.
+	PermittedURIHosts []string `json:"permitted_uri_hosts,omitempty"`
+	PermittedDNSNames []string `json:"permitted_dns_names,omitempty"`
+	PermittedIPRanges []string `json:"permitted_ip_ranges,omitempty"`
 }
 
 // The suffixes of the two files of a request of an OpenPGP subkey.
@@ -111,8 +115,11 @@ const (
 // Files are the two files of the request with their digests, with their paths in the bundle: the
 // request itself and its proof.
 func (r RecordRequest) Files() (request, proof FileRef) {
-	base := "requests/" + r.Stem + "/" + r.Stem
-	return FileRef{Path: base + requestSubkeySuffix, SHA256: r.RequestSHA256}, FileRef{Path: base + requestProofSuffix, SHA256: r.ProofSHA256}
+	base, suffix := "requests/"+r.Stem+"/"+r.Stem, requestSubkeySuffix
+	if r.Type == RequestTypeX509Intermediate {
+		suffix = requestCSRSuffix
+	}
+	return FileRef{Path: base + suffix, SHA256: r.RequestSHA256}, FileRef{Path: base + requestProofSuffix, SHA256: r.ProofSHA256}
 }
 
 // bindObjectPrefix is what stands before the name of the delegation in the object of a change
@@ -131,6 +138,13 @@ func (r RecordRequest) DelegationName() string {
 // bind-subkey, in the order of the changes, with the name of the delegation as its stem. A renewal has at most one
 // request for each delegation that it renews, in the order of the changes: a key that ritueel made needs none.
 func CheckRequestsFit(changes []AppliedChange, requests []RecordRequest) error {
+	if slices.ContainsFunc(changes, func(c AppliedChange) bool { return c.Change == ChangeSignIntermediate }) {
+		// [ReadRecord] holds the one request to its delegation
+		if len(requests) != 1 || changes[0] != (AppliedChange{ChangeSignIntermediate, bindObjectPrefix + requests[0].Stem}) {
+			return formatError("ceremony record", "requests", "is not the one request of the intermediate, with the name of its delegation")
+		}
+		return nil
+	}
 	if slices.ContainsFunc(changes, func(c AppliedChange) bool { return c.Change == ChangeRenew }) {
 		return checkRenewalRequestsFit(changes, requests)
 	}
@@ -220,7 +234,7 @@ func (c checker) requests(list []RecordRequest) error {
 
 func (c checker) request(at string, r RecordRequest) error {
 	for _, err := range []error{
-		c.oneOf(at+".type", r.Type, RequestTypeOpenPGPSubkey),
+		c.oneOf(at+".type", r.Type, RequestTypeOpenPGPSubkey, RequestTypeX509Intermediate),
 		c.digest(at+".request_sha256", r.RequestSHA256, true),
 		c.digest(at+".proof_sha256", r.ProofSHA256, true),
 		c.oneOf(at+".store", r.Store, StorePIV, storeOpenPGPCard, StoreAWSKMS, StoreSoftware),
@@ -230,13 +244,20 @@ func (c checker) request(at string, r RecordRequest) error {
 			return err
 		}
 	}
-	if !isHex(r.Key, 40) {
-		return formatError(c.what, at+".key", "is not 40 lower-case hexadecimal digits")
+	digits := 40
+	if r.Type == RequestTypeX509Intermediate {
+		digits = 64
+	}
+	if !isHex(r.Key, digits) {
+		return formatError(c.what, at+".key", "is not %d lower-case hexadecimal digits", digits)
 	}
 	if err := c.evidence(at+".evidence", r); err != nil {
 		return err
 	}
 	if err := c.requestPolicy(at+".policy", r.Policy); err != nil {
+		return err
+	}
+	if err := c.limitsFit(at, r); err != nil {
 		return err
 	}
 	if r.Artifacts == nil {

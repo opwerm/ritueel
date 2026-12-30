@@ -462,8 +462,15 @@ func (c checker) companyRecord(data []byte, r *Record) error {
 		}
 	}
 	if !holdsChange(r.Applied, ChangeMakeCompanyKey) {
-		if r.CertificateOnly {
-			return formatError(c.what, certificateOnlyMember, "is only in the record of a company's birth")
+		if r.CertificateOnly && !r.RevokesCompanyKey() {
+			return formatError(c.what, certificateOnlyMember, "is only in the record of a company's birth and of a revoked key of its root")
+		}
+		if r.CertificateOnly { // companyRevokeRecord refused a value, and an empty one is not taken for a member that is absent
+			for _, m := range [][2]string{{"root", "openpgp"}, {"revokes", "fingerprint"}, {"revokes", "revocation_sha256"}} {
+				if holdsMember(data, m[0], m[1]) {
+					return formatError(c.what, m[0]+"."+m[1], whyNoGPGHalf)
+				}
+			}
 		}
 		return nil
 	}

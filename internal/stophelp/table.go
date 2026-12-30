@@ -365,6 +365,7 @@ var table = []Entry{
 			"stays where it is.",
 		Do: "Read the message. It says what is there now and how to end the plan. Do not delete files " +
 			"unless it says that you may.",
+		Reasons: []string{"answer-stands"},
 	},
 	{
 		Code: "bundle-damaged",

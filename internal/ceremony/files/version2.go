@@ -13,14 +13,17 @@ import (
 
 // LowestVersion is the lowest version that can hold the plan, and the only one that it is written in.
 func (p *Plan) LowestVersion() int64 {
-	if p.CloudBirth != nil || p.CompanyBirth != nil && p.CompanyBirth.CertificateOnly || p.Renewal != nil && p.Renewal.CertificateOnly {
+	if p.CloudBirth != nil || p.CompanyBirth != nil && p.CompanyBirth.CertificateOnly || p.Renewal != nil && p.Renewal.CertificateOnly ||
+		p.Intermediate != nil || holdsChange(p.Applies, ChangeSignIntermediate) {
 		return ExtendedVersion
 	}
 	return FormatVersion
 }
 
-// holdsExtended reports whether the record holds a member that version 1 does not know.
-func (r *Record) holdsExtended() bool { return r.CertificateOnly || r.RevokesCompanyKey() }
+// holdsExtended reports whether the record holds a member, or a change, that version 1 does not know.
+func (r *Record) holdsExtended() bool {
+	return r.CertificateOnly || r.RevokesCompanyKey() || holdsChange(r.Applied, ChangeSignIntermediate)
+}
 
 // LowestVersion is the lowest version that can hold the record, and the only one that it is written in.
 func (r *Record) LowestVersion() int64 {

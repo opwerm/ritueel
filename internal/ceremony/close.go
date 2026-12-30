@@ -177,6 +177,9 @@ type closeFacts struct {
 	left *birthLeft
 	// company is what the stopped run of the birth of a company's root left ([standingCompany]), nil for any other plan.
 	company *companyLeft
+	// answer is what the stopped signature of an intermediate left beside the request ([leftAnswer]), nil for any other plan. No
+	// closing record lists it.
+	answer []files.FileRef
 	// temp is what the look at the names under a temporary name found, with the digests of the files.
 	temp tempLook
 }
@@ -407,7 +410,7 @@ func sameShown(fsys fsx.FS, again *history.Inspection, name string, was *closeFa
 			return false
 		}
 		set, err := standingSet(fsys, again.State, now)
-		if err != nil || !slices.Equal(set.refs(), was.set.refs()) {
+		if err != nil || !slices.Equal(set.refs(), was.set.refs()) || !slices.Equal(leftAnswer(fsys, now.plan), was.answer) {
 			return false
 		}
 	}
@@ -496,6 +499,9 @@ func (f *closeFacts) looksAt(born []closeBirth) []string {
 	}
 	if f.company != nil {
 		return append(slices.Clone(f.company.left.dirs), files.SealedCardsDir)
+	}
+	if in := f.plan.Intermediate; in != nil {
+		return []string{"requests/" + in.Stem}
 	}
 	return closeLooksAt(born)
 }
@@ -622,6 +628,7 @@ func setStands(fsys fsx.FS, st *history.State, f *closeFacts) error {
 	}
 	if f.change {
 		var err error
+		f.answer = leftAnswer(fsys, f.plan)
 		f.set, err = standingSet(fsys, st, f)
 		return err
 	}

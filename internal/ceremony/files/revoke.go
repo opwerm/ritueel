@@ -18,9 +18,10 @@ const (
 
 // RevokedKey is "revokes" of a record of the command revoke.
 type RevokedKey struct {
-	// Label and Fingerprint are of the key that is revoked.
+	// Label and Fingerprint are of the key that is revoked. A key of a certificate root has no Fingerprint, and then the
+	// record says certificate_only.
 	Label       string `json:"label"`
-	Fingerprint string `json:"fingerprint"`
+	Fingerprint string `json:"fingerprint,omitempty"`
 	// X509SPKISHA256 is the pin of the key's X.509 half, and RemovalSHA256 the digest of the removal authorisation that
 	// the new root list carries, as removal_sha256 of its root.json holds it. Both are only in the record of a key of a
 	// company's root.
@@ -29,8 +30,8 @@ type RevokedKey struct {
 	// Reason is compromised or superseded.
 	Reason string `json:"reason"`
 	// RevocationSHA256 is the digest of the revocation packet that was used, as revocations of the key's root.json
-	// holds it for the reason.
-	RevocationSHA256 string `json:"revocation_sha256"`
+	// holds it for the reason. It is absent where Fingerprint is.
+	RevocationSHA256 string `json:"revocation_sha256,omitempty"`
 	// BaseSet is the trust set before, and TrustSet the one that the record lists, each as trust/<n>-<8>.
 	BaseSet  string `json:"base_set"`
 	TrustSet string `json:"trust_set"`
@@ -78,13 +79,14 @@ func (c checker) revokeRecord(r *Record) error {
 	if err := c.label("revokes.label", k.Label); err != nil {
 		return err
 	}
-	if !isHex(k.Fingerprint, 40) {
+	gpg := !company || !r.CertificateOnly // companyRevokeRecord refuses the two members of the GPG half of a certificate root
+	if gpg && !isHex(k.Fingerprint, 40) {
 		return formatError(c.what, "revokes.fingerprint", "is not an OpenPGP fingerprint of 40 lower-case hexadecimal characters")
 	}
 	if err := c.oneOf("revokes.reason", k.Reason, ReasonCompromised, ReasonSuperseded); err != nil {
 		return err
 	}
-	if err := c.digest("revokes.revocation_sha256", k.RevocationSHA256, true); err != nil {
+	if err := c.digest("revokes.revocation_sha256", k.RevocationSHA256, gpg); err != nil {
 		return err
 	}
 	base, ok1 := setNumber(k.BaseSet)

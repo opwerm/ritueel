@@ -183,6 +183,8 @@ type CompanyMade struct {
 	// Outside are the revocation signatures and the removal authorisations, in path order. They go to a folder apart
 	// and never into the bundle (record 0007, rule 23).
 	Outside []CompanyFile
+	// Answer are the two files of the answer of an intermediate, in path order. Only [RenewCompany] gives them.
+	Answer []CompanyFile
 }
 
 // companyMaker is one run of [MakeCompany].

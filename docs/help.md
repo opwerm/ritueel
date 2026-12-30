@@ -262,6 +262,7 @@ The app is not built yet, and the commands of ritueel 0.2.0 show no help code. S
 
 - **What is unchanged:** The plans that are done stay done, and nothing is published. What this plan made so far stays where it is.
 - **What to do:** Read the message. It says what is there now and how to end the plan. Do not delete files unless it says that you may.
+- **Reason names:** `answer-stands`
 
 ## bundle-damaged
 

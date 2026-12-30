@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"ritueel.id/ritueel/internal/ceremony/companytest"
+	"ritueel.id/ritueel/internal/ceremony/requesttest"
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/personalstate/severaltest"
 	"ritueel.id/ritueel/internal/sheet"
@@ -147,7 +148,7 @@ func TestTheRecordedBundle(t *testing.T) {
     {
      "do": "sign",
      "built": false,
-     "why": "This is not built yet."
+     "why": "Only with a request that has a proof, with the root keys on two cards, and proven with test keys only."
     },
     {
      "do": "renew",
@@ -261,7 +262,7 @@ func TestACompanyRootOnTwoCards(t *testing.T) {
 	if len(root.Cards) != 2 || root.Cards[0].ID != "root-1" || !slices.Equal(root.Cards[0].Others, []string{"Example Co, software key"}) {
 		t.Errorf("%+v", root.Cards)
 	}
-	if !doing(t, root.Doings, "renew").Built || doing(t, root.Doings, "sign").Built || doing(t, root.Doings, "lost-card").Built {
+	if !doing(t, root.Doings, "renew").Built || !doing(t, root.Doings, "sign").Built || doing(t, root.Doings, "lost-card").Built {
 		t.Errorf("%+v", root.Doings)
 	}
 	soft := keyOf(t, f, "me/software-main")
@@ -272,6 +273,16 @@ func TestACompanyRootOnTwoCards(t *testing.T) {
 	if len(card.Keys) != 2 || card.Pin == nil || card.Pin.Which != "root-card" || card.Pin.Shortest != 6 || card.Pin.Longest != 8 ||
 		card.Lost != nil || doing(t, card.Doings, "lost-card").Built {
 		t.Errorf("%+v", card)
+	}
+}
+
+// A root that signed an intermediate reads as before, with the ends of its renewal. The sheet does not show the intermediate yet.
+func TestACompanyRootThatSignedAnIntermediate(t *testing.T) {
+	b := companytest.New(t)
+	b.Birth("A", "B")
+	b.Renew("A", companytest.Renewal{Request: requesttest.New(t, "mesh", "mesh.example.org"), Names: []string{"mesh.example.org"}})
+	if root := keyOf(t, read(t, b.Dir, companytest.Born.AddDate(1, 0, 0)), "me/root-main"); root.Place != "cards" || len(root.Fingerprints) == 0 {
+		t.Errorf("%+v", root)
 	}
 }
 

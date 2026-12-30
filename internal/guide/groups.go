@@ -92,7 +92,7 @@ var groupOf = map[Kind]GroupID{
 	KindCompareRequest:      GroupIntermediate,
 	KindSetLimits:           GroupIntermediate,
 	KindSignIntermediate:    GroupIntermediate,
-	KindInstallAnswer:       GroupIntermediate,
+	KindInstallAnswer:       GroupEnd,
 	KindCheckResult:         GroupEnd,
 	KindStoreCards:          GroupEnd,
 	KindTakeRoot:            GroupEnd,

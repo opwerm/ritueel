@@ -12,6 +12,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -142,6 +143,49 @@ func TestCzTheCommandRevokesTheRootKeyOfACompany(t *testing.T) {
 	// again: refused, and the next steps are said again
 	if r := w.run(crTerm(czPIN), args...); r.code != ExitRefused || !strings.Contains(r.stderr, "next steps, in this order") {
 		t.Errorf("again: (%d, %q)", int(r.code), r.stderr)
+	}
+}
+
+// A key of a certificate root has no revocation file: --removal alone is needed, and --material is refused.
+func TestCzTheCommandRevokesTheKeyOfACertificateRoot(t *testing.T) {
+	b := companytest.New(t)
+	b.CertificateOnly = true
+	b.Birth("A", "B")
+	name := b.Root("A").X509SPKISHA256 + ".removal.jws"
+	w := &czW{t: t, b: b, removal: filepath.Join(t.TempDir(), name)}
+	if err := os.WriteFile(w.removal, b.Outside(name), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"revoke", "A", "--reason", "compromised"}
+	before := rvSnapshot(t, b.Dir)
+	for _, x := range []struct {
+		more []string
+		want string
+	}{
+		{nil, "only a key of a certificate root of a company has none"},
+		{[]string{"--material", w.removal}, "leave --material out"},
+		{[]string{"--material", w.removal, "--removal", w.removal}, "leave --material out"},
+		{[]string{"--material", "", "--removal", w.removal}, "leave --material out"},
+	} {
+		if r := w.run(crTerm(czPIN), append(slices.Clone(args), x.more...)...); r.code != ExitUsage || !strings.Contains(r.stderr, x.want) {
+			t.Errorf("%q: (%d, %q)", x.more, int(r.code), r.stderr)
+		}
+	}
+	if w.opened != 0 || !maps.Equal(before, rvSnapshot(t, b.Dir)) {
+		t.Error("a card was opened, or the bundle changed")
+	}
+	r := w.run(crTerm(czPIN), append([]string{"--output", "json"}, append(args, "--removal", w.removal)...)...)
+	if r.code != ExitOK || strings.Contains(r.stderr, "OpenPGP") || strings.Contains(r.stderr, "keyring") {
+		t.Fatalf("(%d, %q, %q)", int(r.code), r.stdout, r.stderr)
+	}
+	if arts, _ := apObject(t, r.stdout)["artifacts"].([]any); len(arts) != 3 {
+		t.Errorf("%d files", len(arts))
+	}
+	if h := w.run(nil, "check", "history"); h.code != ExitOK {
+		t.Errorf("check history: (%d, %q, %q)", int(h.code), h.stdout, h.stderr)
+	}
+	if s := w.run(nil, "status"); s.code != ExitAlert || !strings.Contains(s.stdout, "revoked root key A, on the card root-1") {
+		t.Errorf("status: (%d, %q, %q)", int(s.code), s.stdout, s.stderr)
 	}
 }
 

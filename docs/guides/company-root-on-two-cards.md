@@ -13,7 +13,7 @@ Read the whole page before you start. A run that stops is not resumed.
 
 **Know this too.**
 
-- The root certifies nothing yet: issuing intermediates is not built.
+- After its birth the root has certified nothing. `ritueel apply` signs [an intermediate](../reference/ceremony-record.md#an-intermediate) from a request with a proof. That is proven with simulated cards and test keys only, and no release has it yet.
 - The root list expires after 13 months, and a host that checks it then refuses it. [Renew it each year](#renew-each-year), from 4 months before it ends. There is no command that adds a root key later. `ritueel status` warns before the list ends, but only when you run it: write the date down too.
 - If a write is cut, for example when a USB stick is pulled or the power fails, the bundle can be left broken. This is not yet proven on a real stick ([the bundle](../reference/bundle.md)). Keep a copy of the bundle.
 
@@ -87,6 +87,7 @@ The other steps are the same. This is different:
 | What you compare before `yes` | fingerprints and SHA-256 of the public keys | SHA-256 only |
 | Files in `REV` for each key | two revocation files and one removal authorisation | one removal authorisation |
 | Touches of a renewal | 3 | 2 |
+| Touches to sign an intermediate | 5 | 4 |
 | Files to publish | four | three, without `keyring.gpg` |
 
 Your own GPG key is still needed: the two cards are prepared in your personal bundle. A bundle with this root cannot be read by version 0.1.0 or 0.2.0.
@@ -175,7 +176,7 @@ A wrong PIN, a wrong PUK or a wrong management key spends a try of the card. Che
 
 - **Its recovery key is gone with it.** The other key's recovery key stays.
 - **Its key is ended with its files.** Fetch the revocation file and the removal authorisation of that label from one of your two copies. If the files and the card or its PIN are both lost, that key cannot be revoked. Nor can it leave the root list without its own signature.
-- **Revoke the key at once.** Follow [the steps for a company's root](lost-root-card.md#steps-for-a-companys-root). They need those two files, the other root card and its PIN.
+- **Revoke the key at once.** Follow [the steps for a company's root](lost-root-card.md#steps-for-a-companys-root). They need those two files, the other root card and its PIN. A certificate root has the removal authorisation only: leave `--material` out.
 - **One root key is left then.** The [yearly renewal](#renew-each-year) goes on with its card. `ritueel` has **no command** that adds a second root key yet, so keep that card safe: losing it too ends this root.
 
 ## Sources

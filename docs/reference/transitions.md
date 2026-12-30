@@ -72,7 +72,7 @@ The plan leaves the retirement out, with the reason, unless all of these hold:
 
 It never waits for anything but the stored revocation material, because it is the emergency exit.
 
-It is built for a company's root on two root cards ([the command](/reference/cli/#revoke-for-a-companys-root-key)). The built form takes one key and always needs both stored files. Not built: a revocation without the removal authorisation, several keys at once, a key in a cloud, the CRLs and the SSH CA key list. No command certifies an intermediate yet, so `status` has none to report.
+It is built for a company's root on two root cards ([the command](/reference/cli/#revoke-for-a-companys-root-key)). The built form takes one key and always needs the stored files of its birth: both of them, or the removal authorisation alone for a key of a certificate root. The [CRL](/reference/crl/#when-a-root-key-signs-its-crl) of the revoked key leaves the trust set, and that of the other key is copied as it was. Not built: a revocation without the removal authorisation, several keys at once, a key in a cloud and the SSH CA key list. Also not built: certifying an intermediate a second time over the same key, and the report of `status` about an intermediate that the revoked key had certified.
 
 | Check | Code |
 |---|---|

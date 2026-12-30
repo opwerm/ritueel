@@ -38,6 +38,8 @@ func TestCompanyCeremonyOfARecordAndAPlan(t *testing.T) {
 			&files.Plan{CompanyBirth: &files.CompanyBirthPlan{}}, "a company's birth"},
 		"a renewal": {&files.Record{Applied: []any{change(files.ChangeRenew, "roots/A"), change(files.ChangeRenew, files.RenewRootList)}},
 			renewal(files.RenewRootList), "a renewal of a company's root"},
+		"an intermediate": {&files.Record{Applied: []any{change(files.ChangeSignIntermediate, "delegations/mesh"), change(files.ChangeRenew, "roots/A"), change(files.ChangeRenew, files.RenewRootList)}},
+			&files.Plan{Renewal: renewal(files.RenewRootList).Renewal, Intermediate: &files.IntermediatePlan{}}, "a ceremony that signs an intermediate"},
 		"a person's renewal": {&files.Record{Applied: []any{change(files.ChangeRenew, "roots/A")}}, renewal("vouches/x.asc"), ""},
 		"nothing":            {&files.Record{}, &files.Plan{}, ""},
 	} {
