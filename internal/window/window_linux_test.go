@@ -476,7 +476,8 @@ func TestAHeldWindowShowsNoAppPage(t *testing.T) {
 	release()
 	release() // The second call does nothing.
 	k.onApp()
-	if got := k.eval(`localStorage.loads`); got != "2" { // On the way back in the history, and now.
+	// It is loaded now. On the way back in the history it may start to load before the window turns it away, or not even that.
+	if got := k.eval(`localStorage.loads`); got != "1" && got != "2" {
 		t.Errorf("the app page was loaded %s times", got)
 	}
 }
