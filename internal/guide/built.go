@@ -10,6 +10,9 @@ type working struct {
 	built []Place
 	today []string
 	limit string
+	// part is true when the list of [Expect] does a part of the goal only. [PlanOf] then shows the whole goal as not
+	// built, with limit as the reason.
+	part bool
 	// steps makes the list of [Expect] for this goal and kind of key. The answers are judged already.
 	steps func(l *list)
 }
@@ -33,6 +36,12 @@ func builtToday() []working {
 			goal: GoalMakeRoot, key: KeyRoot, built: cardsAndCloud(), today: []string{"ritueel new", "ritueel apply"},
 			limit: "On two cards, proven with test keys only: the list takes the two cards that your own GPG key uses already. Or in AWS KMS, never run against the real service.",
 			steps: (*list).firstRootKeys,
+		},
+		{
+			goal: GoalMakeSoftware, key: KeySoftware, built: cards(), today: []string{"ritueel new --template software", "ritueel apply"},
+			limit: "The two main keys only, on two cards. The signing key below them is not built yet, so they sign no release.",
+			part:  true,
+			steps: (*list).softwareKeys,
 		},
 		{
 			goal: GoalAddCard, key: KeyGPG, built: cardsAndFile(), today: []string{"ritueel apply"},

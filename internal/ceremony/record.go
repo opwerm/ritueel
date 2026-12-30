@@ -414,6 +414,7 @@ func (r *recordReader) build(in RecordIn) (*files.Record, error) {
 	if b := p.MainKeyBirth; b != nil {
 		// a later birth, of one standby, is not what the key of the bundle starts with, so its record does not say it
 		rec.OverlapUntil, rec.NoEarlierKey = b.OverlapUntil, b.NoEarlierKey && b.Certifier == nil
+		rec.ForSoftware = b.ForSoftware && rec.NoEarlierKey
 	}
 	rec.Version = rec.LowestVersion()
 	if a := p.CardSecretsAnswer; a != nil {

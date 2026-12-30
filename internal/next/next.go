@@ -85,7 +85,8 @@ func (b *Bundle) AlwaysNeedsKeyDir() (bool, error) {
 	case err != nil:
 		return false, fmt.Errorf("a wanted file is refused, and nothing was written: %w", err)
 	}
-	return !settings.Personal && len(settings.RootKeys()) == 0, nil // root_keys: the keys are born on cards
+	// root_keys, and the root file of a key for software: the keys are born on cards
+	return !settings.Personal && len(settings.RootKeys()) == 0 && !wanted.IsSoftware(b.w.FS), nil
 }
 
 // Options are what a person chooses beside the wanted files.

@@ -60,6 +60,16 @@ func UserID(name, label, address string, test bool) (string, error) {
 	return b.String(), nil
 }
 
+// IsReleaseUserID reports whether id has the shape that [UserID] writes, with the label. It is how a primary of a release, which names no
+// person, is told from a key of a person.
+func IsReleaseUserID(id, label string) bool {
+	if checkUserID(id) != nil {
+		return false
+	}
+	named, _ := userIDLabel(id)
+	return named == label
+}
+
 // checkName applies the rule of the key `name` (docs/reference/bundle.md). A '<' or a '>' is outside
 // its characters, so the name cannot open or close the address.
 func checkName(name string) error {

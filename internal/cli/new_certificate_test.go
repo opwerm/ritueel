@@ -37,6 +37,7 @@ func TestNewMakesTheStarterOfACertificateRoot(t *testing.T) {
 func TestNewRefusesACertificateRootOfAPersonAndAFlagGivenTwice(t *testing.T) {
 	for name, args := range map[string][]string{
 		"with a template":      {"new", "--certificate-only", "--template", "personal"},
+		"with a software key":  {"new", "--certificate-only", "--template", "software"},
 		"the flag given twice": {"new", "--certificate-only", "--certificate-only"},
 		"with a recovery pair": {"new", "--certificate-only", "--out", t.TempDir(), "recovery-pair"},
 	} {

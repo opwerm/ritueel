@@ -52,6 +52,10 @@ type MainKeyBirthPlan struct {
 	// birth of one standby it says why no adopted key certifies; only the record of the first two keys says it too.
 	// It is a member of version 2.
 	NoEarlierKey bool `json:"no_earlier_key,omitempty"`
+	// ForSoftware is true when the keys are those of a key for software: each has one user ID, that of a release key,
+	// which names no person. Without it the keys are a person's, whatever their user IDs look like. It stands only beside
+	// NoEarlierKey. It is a member of version 2.
+	ForSoftware bool `json:"for_software,omitempty"`
 	// Certifier is the published key, which certifies the new standby in a birth of one key. A birth of two keys has none.
 	Certifier *MainKeyCertifier `json:"certifier,omitempty"`
 	// Keys are the published key and then the standby, or the standby alone.
@@ -220,6 +224,10 @@ func (b *MainKeyBirthPlan) SetFile(name string) bool {
 	if len(pairs) == 0 {
 		return false
 	}
+	// a birth that writes the keyring file of the set lists it
+	if name == "keyring.gpg" {
+		return slices.ContainsFunc(b.Writes, func(w string) bool { return strings.HasSuffix(w, "/"+name) })
+	}
 	if b.copiedVouch(name) {
 		return true
 	}
@@ -267,9 +275,20 @@ func (c checker) overlapRecord(r *Record) error {
 // main_key_birth in a plan and of the root.json of the key to publish.
 const noEarlierKeyMember = "no_earlier_key"
 
-// firstKeyRecord holds the member no_earlier_key of a record: it is true, and only in the record of a birth of two main keys that starts no
-// overlap.
+// forSoftwareMember is the member that says that a main key is a key for software: of a record, of main_key_birth in a
+// plan and of the root.json of each of its keys.
+const forSoftwareMember = "for_software"
+
+// firstKeyRecord holds the members no_earlier_key and for_software of a record: each is true, the first only in the
+// record of a birth of two main keys that starts no overlap, the second only beside the first.
 func (c checker) firstKeyRecord(data []byte, r *Record) error {
+	if !r.ForSoftware {
+		if err := c.refuseMembers(data, "is true or absent", forSoftwareMember); err != nil {
+			return err
+		}
+	} else if !r.NoEarlierKey {
+		return formatError(c.what, forSoftwareMember, "is only beside no_earlier_key: a key for software starts with no earlier key")
+	}
 	if !r.NoEarlierKey {
 		return c.refuseMembers(data, "is true or absent", noEarlierKeyMember)
 	}
@@ -357,6 +376,8 @@ func (c checker) mainKeyPlan(data []byte, p *Plan) error {
 		return formatError(c.what, "applies", "a plan with main_key_birth applies the change %s of each of its keys, and no other", ChangeMakeMainKey)
 	}
 	switch {
+	case b.ForSoftware && !b.NoEarlierKey:
+		return formatError(c.what, "main_key_birth."+forSoftwareMember, "is only beside no_earlier_key: a key for software starts with no earlier key")
 	case b.NoEarlierKey && (b.Adopted != nil || b.OverlapUntil != ""):
 		return formatError(c.what, "main_key_birth", "a birth that says no_earlier_key has no adopted key and no overlap")
 	case b.NoEarlierKey && len(labels) == 2 && b.Certifier != nil:

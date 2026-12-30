@@ -438,15 +438,20 @@ func (m *mainMaker) tryCertifications() error {
 		if err != nil {
 			return ownErr(err, "no random key")
 		}
-		params, err := m.personParams(m.ids[i], k.plan)
-		if err != nil {
-			return err
+		var cert []byte
+		if softwareBirth(m.birth) {
+			cert, _, err = m.softwarePrimary(key, k.plan)
+		} else {
+			params, perr := m.personParams(m.ids[i], k.plan)
+			if perr != nil {
+				return perr
+			}
+			plan, perr := openpgp.PlanPersonPrimary(&key.PublicKey, params)
+			if perr != nil {
+				return ownErr(perr, "a user ID of the key %s is refused: %v", label, perr)
+			}
+			cert, err = openpgp.NewPersonPrimary(nil, key, plan)
 		}
-		plan, err := openpgp.PlanPersonPrimary(&key.PublicKey, params)
-		if err != nil {
-			return ownErr(err, "a user ID of the key %s is refused: %v", label, err)
-		}
-		cert, err := openpgp.NewPersonPrimary(nil, key, plan)
 		if err == nil {
 			probes[i], err = readCertificate(cert)
 		}
@@ -813,6 +818,9 @@ func (m *mainMaker) signAll(ctx context.Context) error {
 // selfSign makes the certificate of one key: a self-signature on each user ID, in the order of the plan.
 func (m *mainMaker) selfSign(ctx context.Context, i int) error {
 	k := m.keys[i]
+	if softwareBirth(m.birth) {
+		return m.selfSignSoftware(ctx, k)
+	}
 	params, err := m.personParams(m.ids[i], k.plan)
 	if err != nil {
 		return err
@@ -839,6 +847,31 @@ func (m *mainMaker) selfSign(ctx context.Context, i int) error {
 	}, func(pkt []byte) error { return m.count(signedPacket{pkt: pkt}, k.fingerprint) })
 	if err != nil {
 		return m.failed(err)
+	}
+	k.cert = cert
+	if k.foreign, err = readCertificate(cert); err != nil {
+		return ownErr(err, "the certificate of the key %s does not read back", k.plan.Label)
+	}
+	return nil
+}
+
+// selfSignSoftware makes the certificate of a main key of a key for software: the one self-signature of a release primary.
+func (m *mainMaker) selfSignSoftware(ctx context.Context, k *mainKey) error {
+	end, err := planTime(k.plan.Expires)
+	if err != nil {
+		return ownErr(err, "the end of the key %s does not read", k.plan.Label)
+	}
+	if err := m.next(ctx, MainKeySignature{Kind: kindPrimarySelf, Subject: userIDWord(k.plan.Label, 1), Key: k.plan.Label,
+		SigType: sigTypeSelf, NotBefore: timeText(m.in.Plan.Time), NotAfter: timeText(end)}); err != nil {
+		return err
+	}
+	k.signer.armed = true
+	cert, packet, err := m.softwarePrimary(k.signer, k.plan)
+	if err != nil {
+		return m.failed(err)
+	}
+	if err := m.count(signedPacket{pkt: packet}, k.fingerprint); err != nil {
+		return err
 	}
 	k.cert = cert
 	if k.foreign, err = readCertificate(cert); err != nil {
