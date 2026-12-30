@@ -6,6 +6,7 @@
 //     ones 0000-template.md has, in its order;
 //   - the allowed statuses are the backticked values of the README's "Status." bullet, and the
 //     template's comment must list the same set; NNNN in a status is a record number that must exist;
+//     "amended by NNNN" may name several records, in rising order: "amended by 0014, 0021";
 //   - the parts the README's "Format" list names must be the template's fields and sections.
 //
 // Then, for every record:
@@ -112,7 +113,10 @@ if (JSON.stringify([...tplStatuses].sort()) !== JSON.stringify([...STATUSES].sor
   E(`the statuses of README.md (${STATUSES.join(' | ')}) and of ${TEMPLATE}'s comment (${tplStatuses.join(' | ')}) differ`);
 }
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const STATUS_RX = STATUSES.map((s) => new RegExp(`^${esc(s).replace(/NNNN/g, '(\\d{4})')}$`));
+// One record can be amended by several later ones; it is superseded by one.
+const STATUS_RX = STATUSES.map((s) => new RegExp(`^${esc(s)
+  .replace(/amended by NNNN/g, 'amended by (\\d{4}(?:, \\d{4})*)')
+  .replace(/NNNN/g, '(\\d{4})')}$`));
 
 // The README's "Format" list must name the template's fields and sections, in order.
 const format = /^## Format\s*$([\s\S]*?)^## /m.exec(readme)?.[1] ?? '';
@@ -164,9 +168,13 @@ for (const rec of records.values()) {
   if (rec.Status !== undefined) {
     const ok = STATUS_RX.map((rx) => rx.exec(rec.Status)).find(Boolean);
     if (!ok) E(`${where}: status "${rec.Status}" is not one of ${STATUSES.join(', ')}`);
-    for (const n of ok?.slice(1) ?? []) {
-      if (!records.has(n)) E(`${where}: status "${rec.Status}" names record ${n}, which does not exist`);
-      if (n === rec.num) E(`${where}: status "${rec.Status}" names the record itself`);
+    for (const list of ok?.slice(1) ?? []) {
+      const nums = list.split(', ');
+      for (const n of new Set(nums)) {
+        if (!records.has(n)) E(`${where}: status "${rec.Status}" names record ${n}, which does not exist`);
+        if (n === rec.num) E(`${where}: status "${rec.Status}" names the record itself`);
+      }
+      if (nums.some((n, i) => i > 0 && n <= nums[i - 1])) E(`${where}: status "${rec.Status}" names its records in rising order, each once`);
     }
   }
   if (rec.Date !== undefined && !isDay(rec.Date)) E(`${where}: date "${rec.Date}" is not a YYYY-MM-DD day`);
