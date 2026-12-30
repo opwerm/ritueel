@@ -148,7 +148,7 @@ func TestTheRecordedBundle(t *testing.T) {
     {
      "do": "sign",
      "built": false,
-     "why": "Only with a request that has a proof, with the root keys on two cards, and proven with test keys only."
+     "why": "Only with the root keys on two cards, once for each key of a service, and proven with test keys only."
     },
     {
      "do": "renew",
