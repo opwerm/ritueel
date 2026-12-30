@@ -247,7 +247,7 @@ func (r *run) judgePlanned(set *changeSet, planned map[string][]byte, requests [
 	if err != nil {
 		return err
 	}
-	record, err := r.folder.preview(in, view)
+	record, err := r.folder.preview(in, view, stateTranscribed)
 	if err != nil {
 		return err
 	}

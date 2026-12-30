@@ -191,6 +191,9 @@ func (s *companyRenewRun) prepare() error {
 	if err := s.writeFolder(); err != nil {
 		return err
 	}
+	if err := s.trial(); err != nil {
+		return s.planned(err)
+	}
 	// the state once more, immediately before the attempt
 	return s.planned(s.judge())
 }
@@ -496,35 +499,44 @@ func (s *companyRenewRun) writeRecord() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	in, err := s.recordIn(s.made, s.started, timeText(now))
+	if err != nil {
+		return nil, err
+	}
+	s.record = writeTried
+	rb, err := s.folder.Record(in)
+	if err != nil {
+		return nil, err
+	}
+	s.record = written
+	return rb, nil
+}
+
+// recordIn is what the record says of a run that wrote the files of made.
+func (s *companyRenewRun) recordIn(made *CompanyMade, started, finished string) (RecordIn, error) {
 	var paths []string
-	for _, f := range slices.Concat(s.made.Files, s.made.Answer) {
+	for _, f := range slices.Concat(made.Files, made.Answer) {
 		paths = append(paths, f.Path)
 	}
 	root := *s.plan.Plan.Root
 	cloud, err := s.cloudRecord()
 	if err != nil {
-		return nil, err
+		return RecordIn{}, err
 	}
-	s.record = writeTried
-	rb, err := s.folder.Record(RecordIn{
-		Requests:         s.recordedRequests(),
+	return RecordIn{
+		Requests:         s.recordedRequests(made),
 		Command:          files.CommandApply,
 		Outcome:          files.OutcomeCompleted,
 		PrevRecordSHA256: s.plan.Plan.LastRecordSHA256,
-		StartedAt:        s.started,
-		FinishedAt:       timeText(now),
+		StartedAt:        started,
+		FinishedAt:       finished,
 		Root:             &root,
 		Confirmation:     &files.Confirmation{By: s.in.Confirm.by(), At: s.confirmed},
 		RanOn:            RanOnWorkstation,
 		LimitShown:       s.limitShown,
 		Artifacts:        paths,
 		CloudRoot:        cloud,
-	})
-	if err != nil {
-		return nil, err
-	}
-	s.record = written
-	return rb, nil
+	}, nil
 }
 
 // checkRecord reads the record again and runs the check of the history, which must be clean, one record longer and end at the new record. Then it

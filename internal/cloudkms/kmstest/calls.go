@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"strconv"
@@ -93,6 +94,13 @@ func (c *Client) defaultPolicy() *string {
 	return ptr(`{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":"` + rootOf(c.w.account)[1] + `"},"Action":"kms:*","Resource":"*"}]}`)
 }
 
+// singleID is the id of a key of one Region: a UUID.
+func singleID() string {
+	b := make([]byte, 16)
+	_, _ = rand.Read(b) // it never fails (crypto/rand)
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:])
+}
+
 // CreateKey makes a key. An identity policy allows it, and the tags need kms:TagResource there too.
 func (c *Client) CreateKey(ctx context.Context, in *kms.CreateKeyInput, opts ...func(*kms.Options)) (*kms.CreateKeyOutput, error) {
 	if err := ctx.Err(); err != nil {
@@ -124,6 +132,9 @@ func (c *Client) CreateKey(ctx context.Context, in *kms.CreateKeyInput, opts ...
 			policy = c.defaultPolicy()
 		}
 		k.ID, k.Policy = "", *policy
+		if k.Kind == "" {
+			k.ID = singleID()
+		}
 		c.w.add(k)
 		out = &kms.CreateKeyOutput{KeyMetadata: c.metadata(k)}
 		return nil
@@ -426,6 +437,40 @@ func (c *Client) ScheduleKeyDeletion(ctx context.Context, in *kms.ScheduleKeyDel
 			k.State = types.KeyStatePendingReplicaDeletion
 		}
 		out = &kms.ScheduleKeyDeletionOutput{KeyId: ptr(c.w.arn(k)), KeyState: k.State, PendingWindowInDays: ptr(days)}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// ListKeys lists the keys of the Region, whatever their policies say. An identity policy allows it.
+func (c *Client) ListKeys(ctx context.Context, in *kms.ListKeysInput, _ ...func(*kms.Options)) (*kms.ListKeysOutput, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	c.w.mu.Lock()
+	defer c.w.mu.Unlock()
+	c.w.calls = append(c.w.calls, Call{Region: c.region, Principal: c.principal, Action: "ListKeys"})
+	entry := len(c.w.calls) - 1
+	var out *kms.ListKeysOutput
+	err := c.wrap("ListKeys", c.principal, func() error {
+		if !c.w.identityAllows(c.principal, "kms:ListKeys") {
+			c.w.calls[entry].Denied = true
+			return refuse("AccessDeniedException", c.principal)
+		}
+		var arns []string
+		for _, arn := range slices.Sorted(maps.Keys(c.w.keys)) {
+			if c.w.keys[arn].Region == c.region {
+				arns = append(arns, arn)
+			}
+		}
+		from, to, next := c.w.page(len(arns), in.Marker)
+		out = &kms.ListKeysOutput{NextMarker: next, Truncated: next != nil}
+		for _, arn := range arns[from:to] {
+			out.Keys = append(out.Keys, types.KeyListEntry{KeyArn: ptr(arn), KeyId: ptr(c.w.keys[arn].ID)})
+		}
 		return nil
 	})
 	if err != nil {
