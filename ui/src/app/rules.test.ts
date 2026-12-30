@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
+import { windowPolicy } from '../../scripts/play-program';
 import { AREAS, runWords, stepPage } from './areas';
 import type { Run, StepKind } from './engine/types';
 import { theme, WIDTHS } from './theme';
@@ -36,6 +37,10 @@ describe('the borders of the app', () => {
   });
   it('only an entry gives the questions to the app: no screen imports them', () => {
     expect(bad(({ file, to }) => within(to, 'app/question') && !within(file, 'question', 'try'))).toEqual([]);
+  });
+  it('no screen knows the engine of the program: only its own folder imports it', () => {
+    expect(bad(({ file, to }) => within(to, 'app/program') && !within(file, 'program'))).toEqual([]);
+    expect(all.some(({ file, to }) => within(file, 'program') && within(to, 'app/App'))).toBe(true);
   });
   it('only an engine reads the lists of the program', () => {
     expect(bad(({ file, to }) => within(to, 'app/lists', 'guide', 'gen') && !within(file, 'lists', 'try'))).toEqual([]);
@@ -78,16 +83,40 @@ describe('secrets and storage', () => {
   });
 });
 
-describe('the page of "Try it"', () => {
-  const html = readFileSync(new URL('../../try/index.html', import.meta.url), 'utf8');
-  it('allows no connection, no inline script and no form that is sent. Only a style may stand in the page, for Material UI', () => {
-    const policy = html.match(/content="(default-src[^"]*)"/)?.[1] ?? '';
-    for (const rule of ["default-src 'none'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "connect-src 'none'", "form-action 'none'", "base-uri 'none'"]) {
-      expect(policy.split('; ')).toContain(rule);
+/** The two entry pages, and what each may connect to: "Try it" to nothing, the page of the program to ritueel. */
+const ENTRIES = [
+  ['try', "connect-src 'none'"],
+  ['program', "connect-src 'self'"],
+] as const;
+for (const [entry, connects] of ENTRIES) {
+  describe(`the entry page of ${entry}`, () => {
+    const html = readFileSync(new URL(`../../${entry}/index.html`, import.meta.url), 'utf8');
+    it(`has ${connects}, no inline script and no form that is sent. Only a style may stand in the page, for Material UI`, () => {
+      const policy = html.match(/content="(default-src[^"]*)"/)?.[1] ?? '';
+      for (const rule of ["default-src 'none'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", connects, "form-action 'none'", "base-uri 'none'"]) {
+        expect(policy.split('; ')).toContain(rule);
+      }
+      expect(policy.match(/unsafe/g)).toHaveLength(1);
+      expect(html).not.toMatch(/<script(?![^>]*\bsrc=)[^>]*>/);
+      expect(html).not.toMatch(/(src|href)="(https?:)?\/\//);
+    });
+  });
+}
+
+describe('the page of the program', () => {
+  const html = readFileSync(new URL('../../program/index.html', import.meta.url), 'utf8');
+  it('says nothing of "Try it"', () => {
+    expect(html).not.toMatch(/try|made-up/i);
+  });
+  it('allows nothing that the window forbids (internal/window/serve.go)', () => {
+    const rules = (policy: string) => new Map(policy.split('; ').map((rule) => [rule.split(' ')[0] ?? '', rule.split(' ').slice(1)]));
+    const own = rules(html.match(/content="(default-src[^"]*)"/)?.[1] ?? '');
+    const sent = rules(windowPolicy());
+    for (const [name, allowed] of own) {
+      if (allowed.join() === "'none'") continue;
+      expect(sent.get(name), name).toEqual(allowed);
     }
-    expect(policy.match(/unsafe/g)).toHaveLength(1);
-    expect(html).not.toMatch(/<script(?![^>]*\bsrc=)[^>]*>/);
-    expect(html).not.toMatch(/(src|href)="(https?:)?\/\//);
+    expect(sent.get('sandbox')).toContain('allow-scripts');
   });
 });
 

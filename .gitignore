@@ -34,6 +34,8 @@ go.work.sum
 /ui/dist-real/
 /ui/dist-try/
 /ui/shots/
+# The page of the program's window: a build product of `just ui-program`, embedded by the Go package beside it
+/internal/window/apppage/files/app/
 
 # Node tooling
 node_modules/

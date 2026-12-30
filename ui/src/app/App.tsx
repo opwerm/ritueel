@@ -7,7 +7,7 @@ import { Eel } from './draw/marks';
 import { AppProvider, useEngine, useOutfit, useView, type Outfit } from './engine/context';
 import type { Engine, Goal, Phase, Want, Way } from './engine/types';
 import { useFocusRules } from './lib/focus';
-import { parse, swapTo, to, useHash, type Route } from './lib/route';
+import { keepAddress, parse, swapTo, to, useHash, wantIn, withWant, type Route } from './lib/route';
 import { WAY_WORDS } from './lib/words';
 import { Cards } from './screens/Cards';
 import { Keys } from './screens/Keys';
@@ -98,7 +98,7 @@ function Shell() {
         )}
       </header>
       <main id="main" ref={main} className="mx-auto w-full max-w-[1180px] flex-1 px-[clamp(16px,4vw,40px)] pt-[clamp(22px,4vw,44px)] pb-16">
-        {onStep ? <StepFrame goal={goal} /> : goal ? <Keys /> : <Page route={route} />}
+        {onStep ? <StepFrame goal={goal} /> : goal ? <Keys /> : <Page route={route} hash={hash} />}
       </main>
       <div ref={live} className="sr-only" aria-live="polite" />
       {Bar && <Bar />}
@@ -115,8 +115,16 @@ const Tab = ({ href, here, children }: { href: string; here: boolean; children: 
   </Link>
 );
 
-function Page({ route }: { route: Route }) {
-  const [wants, setWants] = useState<Partial<Record<Way, Want>>>({});
+type Wants = Partial<Record<Way, Want>>;
+
+/** What the address holds of an earlier loading of the page. */
+function wantsOf(hash: string): Wants {
+  const want = wantIn(hash);
+  return want ? { [want.way]: want } : {};
+}
+
+function Page({ route, hash }: { route: Route; hash: string }) {
+  const [wants, setWants] = useState(() => wantsOf(hash));
   switch (route.page) {
     case 'keys':
       return <Keys />;
@@ -137,10 +145,11 @@ function Page({ route }: { route: Route }) {
 }
 
 /** The same object each time, so that the Preview is asked for once. */
-const FIRST: Partial<Record<Way, Want>> = {};
+const FIRST: Wants = {};
 const wantOf = (way: Way): Want => (FIRST[way] ??= { way, ...FIRST_WANT });
 
 function Make({ page, want, change }: { page: 'result' | 'plan'; want: Want; change: (want: Want) => void }) {
   const preview = usePreview(want);
+  useEffect(() => keepAddress(withWant(to[page](want.way), want)), [page, want]);
   return page === 'result' ? <Result want={want} change={change} preview={preview} /> : <Plan want={want} preview={preview} />;
 }

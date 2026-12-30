@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -56,6 +57,11 @@ func played(ctx context.Context, t *testing.T, binary string, changed ...trial) 
 
 func playedWith(ctx context.Context, t *testing.T, binary string, p Program, changed ...trial) (*Window, error) {
 	t.Helper()
+	return playedApp(ctx, t, binary, testApp, p, changed...)
+}
+
+func playedApp(ctx context.Context, t *testing.T, binary string, app fs.FS, p Program, changed ...trial) (*Window, error) {
+	t.Helper()
 	pattern := filepath.Join(t.TempDir(), "core_pattern")
 	if err := os.WriteFile(pattern, []byte("core\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -65,13 +71,21 @@ func playedWith(ctx context.Context, t *testing.T, binary string, p Program, cha
 		how = changed[0]
 	}
 	how.pattern = pattern
-	return open(ctx, Options{App: testApp, Program: p, Getenv: os.Getenv, Headless: true}, binary, how)
+	return open(ctx, Options{App: app, Program: p, Getenv: os.Getenv, Headless: true}, binary, how)
 }
 
 func newKit(t *testing.T) *kit {
 	t.Helper()
 	b := newBoard("home")
-	w, err := playedWith(t.Context(), t, installed(t), b)
+	k := newKitOf(t, testApp, b)
+	k.board = b
+	return k
+}
+
+// newKitOf is a window with another app page and another program. It has no board.
+func newKitOf(t *testing.T, app fs.FS, p Program) *kit {
+	t.Helper()
+	w, err := playedApp(t.Context(), t, installed(t), app, p)
 	if err != nil && strings.Contains(err.Error(), "ritueel needs version") {
 		cannot(t, err)
 	}
@@ -83,7 +97,7 @@ func newKit(t *testing.T) *kit {
 			t.Error(err)
 		}
 	})
-	return &kit{t: t, Window: w, board: b}
+	return &kit{t: t, Window: w}
 }
 
 func (k *kit) call(session, method string, params, result any) {

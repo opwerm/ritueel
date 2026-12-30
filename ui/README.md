@@ -48,8 +48,8 @@ Every screen shows the time of its read, and the state is as of that read, not l
 ## "Try it": the app with made-up cards
 
 `src/app/` is a second page in this directory: the app that leads a person through making keys, with made-up cards. It is
-on the site at `/try/`, and not in the program. Pages that are not built say so. The rest of this README is about the page and the
-demo, which do not change.
+on the site at `/try/`. The same screens stand in [the page of the program](#the-page-of-the-program), which no command opens
+yet. Pages that are not built say so. The rest of this README is about the page and the demo, which do not change.
 
 These goals can be clicked through. That says nothing about the program: each plan says what is not built yet.
 
@@ -95,6 +95,26 @@ then `node scripts/serve.mjs 8765 --try` and open `http://127.0.0.1:8765/try/`. 
 View is data), `links.test.tsx` (every link of every page leads to a page), `site.test.tsx` (the links into the site), `try/engine.test.ts`, `lists/lists.test.ts`, and
 the tests of each area. `scripts/walk-root.mjs`, `walk-sign.mjs`, `walk-places.mjs`, `walk-changes.mjs` and
 `walk-publish.mjs` walk through the other goals in Chrome, and `walk-stop.mjs` stops in the middle of the touches and goes on. They take the same words as `npm run walk:try`.
+
+## The page of the program
+
+`src/app/program/` is the other entry of the same screens, for the window that ritueel opens itself (`internal/window`). No
+command opens that window yet.
+
+- `engine.ts` asks the program: `GET /view?after=N`, `POST /act`, `POST /preview`. Their form is in `internal/window/doc.go`.
+  The page keeps nothing. The window loads it anew after each question, and it draws the view that it then gets. What a person
+  chose before a goal starts stands in the address (`src/app/lib/route.ts`).
+- `form.ts` says member by member what a view and a plan hold. The compiler holds it to the types of `src/app/engine/`. An answer
+  in another form is not drawn: the page says what to do.
+- No question is asked here. The page says what comes, and its button sends which question it was. ritueel asks on a page of
+  its own (`internal/window/question`).
+- A link to the site or to GitHub is a button: the program holds the address and opens the normal browser.
+- `Program.tsx` has the plain pages for a program that is slow, that is gone, or that says something this page cannot read.
+
+`just ui-program` builds it into `../internal/window/apppage/files/app/`, checks the build and walks through it in Chrome. git
+ignores the build, and the next `go build` embeds it. `scripts/play-program.ts` plays the program for the tests and for the walk,
+with the cards of "Try it" behind it. `src/app/program/both.test.tsx` runs the same person through both engines, and
+`recorded.test.tsx` checks and draws the recorded states of the program in `../testdata/app-views/` when they are there.
 
 ## Screens
 

@@ -16,9 +16,13 @@ export function usePreview(want: Want): Preview | undefined {
   const [preview, setPreview] = useState<Preview>();
   useEffect(() => {
     let late = false;
-    void engine.preview(want).then((next) => {
-      if (!late) setPreview(next);
-    });
+    engine.preview(want).then(
+      (next) => {
+        if (!late) setPreview(next);
+      },
+      // The program could not answer, and says so at the foot of the window. The page keeps what it had.
+      () => undefined,
+    );
     return () => {
       late = true;
     };

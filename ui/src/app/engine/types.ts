@@ -1,5 +1,6 @@
 // The border between the screens and ritueel. The screens know this file and nothing behind it: "Try it" puts an engine
-// with made-up cards here (src/app/try/), the program puts its own here later.
+// with made-up cards here (src/app/try/), and the page of the program one that asks the program (src/app/program/). There the
+// same types are the JSON of the messages, and program/form.ts looks at each member of a View and of a plan.
 //
 //  - The engine gives one View: facts, and the words that the program keeps in its lists (the titles of steps, the plan).
 //    The screens write the sentences around the facts. A View never changes; a change makes a new one.
@@ -283,6 +284,15 @@ export type Act =
   | { do: 'again' }
   /** Go on from a step that only shows something. */
   | { do: 'next' }
+  /**
+   * The person pressed the button of the question that is on the screen. Only the page of the program sends it, because ritueel asks
+   * on a page of its own there: it holds no answer and is no yes. `kind` is the question that the person saw, so that a late
+   * press opens no other one, and `id` is the key of a "send". For an "open" the page sends its `then`, and ritueel asks for the
+   * passphrase before it does that.
+   */
+  | { do: 'ask'; kind: Exclude<Ask['kind'], 'open'>; id?: string }
+  /** The person wants a page outside the app. Only the page of the program sends it: ritueel opens it in the normal browser. */
+  | { do: 'link'; to: LinkName }
   | FirstAct
   | PublishAct
   | ChangesAct

@@ -61,6 +61,8 @@ jobs:
       - run: devbox run -- just ui-lint
       - run: devbox run -- just ui-test
       - run: devbox run -- just ui-e2e
+      # The page of the program's own window: its build, what the build holds, and a walk against a played program.
+      - run: devbox run -- just ui-program
 
   workflows:
     name: workflows (actionlint)

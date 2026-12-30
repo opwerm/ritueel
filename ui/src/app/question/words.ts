@@ -1,11 +1,10 @@
 // The words of the questions. A question about a PIN names the PIN and the card, because a card also has a PIN for websites.
 import { pinField } from '../engine/pin';
 import type { Ask, PinWanted, Problem } from '../engine/types';
+import { pinName } from '../lib/words';
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
-/** "the PIN of root-a", "the GPG PIN of day-a". */
-export const pinName = (pin: PinWanted) => `the ${pin.which === 'gpg' ? 'GPG PIN' : 'PIN'} of ${pin.card}`;
 export const pinLabel = (pin: PinWanted) => capital(pinName(pin));
 
 /** What the card takes. A root card has a longest PIN that a person can reach. A GPG PIN is only seldom too long. */

@@ -177,8 +177,8 @@ check-vectors:
 ui-install:
     cd ui && npm ci
 
-# TypeScript (strict) and the safety scan: no innerHTML, eval, fetch or remote URL in the source,
-# no text under 12px (ui/src/safety.test.ts, the page's lint).
+# TypeScript (strict) and the safety scan: no innerHTML, eval or remote URL in the source, one fetch (the
+# entry of the program's page), no text under 12px (ui/src/safety.test.ts, the page's lint).
 ui-lint: ui-install
     cd ui && npm run lint
 
@@ -240,6 +240,14 @@ ui-try: ui-install
         node "scripts/$walk.mjs" "$url" 1280 800 light
         node "scripts/$walk.mjs" "$url" 390 844 dark
     done
+
+# The page of the program's own window (ui/src/app/program): its build into internal/window/apppage/files/app, where the next
+# `go build` takes it from (git ignores it), what the build must and must not hold, and a walk in headless Chrome, on a desktop
+# and on a phone, under the policy of the window (internal/window/serve.go). A small server in the script plays the program.
+ui-program: ui-install
+    cd ui && npm run build:program && npm run check:program
+    cd ui && npm run walk:program -- 1280 800 light
+    cd ui && npm run walk:program -- 390 844 dark
 
 # Lint proto/ (buf STANDARD). Needs nothing else.
 proto-lint:
@@ -524,4 +532,4 @@ go-release-build:
     (cd dist/upload && sha256sum -c SHA256SUMS && ls -l)
 
 # Everything a pull request must pass.
-check: check-rules site-check site-workers site-render site-fit proto-check guide-check ui-lint ui-test ui-e2e go-check
+check: check-rules site-check site-workers site-render site-fit proto-check guide-check ui-lint ui-test ui-e2e ui-program go-check

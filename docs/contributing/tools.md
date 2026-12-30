@@ -23,7 +23,7 @@ The `Justfile` holds the recipes, and CI runs the same recipes. Run the recipe, 
 
 | Recipe | What it checks |
 |---|---|
-| `just check` | Everything a pull request must pass: `check-rules`, `site-check`, `site-workers`, `site-render`, `site-fit`, `proto-check`, `guide-check`, `ui-lint`, `ui-test`, `ui-e2e` and `go-check` |
+| `just check` | Everything a pull request must pass: `check-rules`, `site-check`, `site-workers`, `site-render`, `site-fit`, `proto-check`, `guide-check`, `ui-lint`, `ui-test`, `ui-e2e`, `ui-program` and `go-check` |
 | `just check-rules` | The repository rules, below, after a self-test of the checks |
 | `just check-decisions` | The decision records: file names, the template's sections, the numbered decision, the size, the status, the index rows |
 | `just check-record-refs` | Every `rule N` that cites a decision record names a record and a rule that exist; a bare number resolves only inside its own record or by a page's declared default |
@@ -44,11 +44,12 @@ The `Justfile` holds the recipes, and CI runs the same recipes. Run the recipe, 
 | `just site-diff <base> [head] [report]` | Two built sites compared file by file (`site/scripts/diff-dist.mjs`): the report says which files were added, removed or changed, and writes to `report` when you name one. The exit code is 0 when they are identical, 1 when they differ and 2 when it could not judge. `head` is `site/dist` unless you name it |
 | `just site-pictures <out> [dist]` | Pictures of a few pages of the built site (`site/scripts/take-pictures.mjs`) in headless Chrome, as PNG files in `out`: light and dark, at 1440 px (wide) and 390 px (a phone). `dist` is `site/dist` unless you name it. Needs `just site-build` and Chrome |
 | `just ui-install` | Installs the local page's dependencies from `ui/package-lock.json` |
-| `just ui-lint` | The page's TypeScript (strict) and its safety scan: no `innerHTML`, `eval`, `fetch` or remote URL, no text under 12 px |
+| `just ui-lint` | The page's TypeScript (strict) and its safety scan: no `innerHTML`, `eval` or remote URL, one `fetch` (the entry of the program's page), no text under 12 px |
 | `just ui-test` | The page's tests (vitest): the safety scan, the text rule, every screen with hostile text, the demo transport, the contract, the scenes, the routes, and that every site link in the demo is a page of the site, with its anchor a heading of that page (`ui/src/links.test.ts`). The tests of the app hold the same for its links (`ui/src/app/site.test.tsx`) |
 | `just ui-build` | Both builds of the old page, the demo (base `/demo/`) and the real one, and what each JavaScript bundle must and must not hold. The site does not use them |
 | `just ui-try` | "Try it", the app with made-up cards: its build into `ui/dist-try`, the check of that build, and the walks through its goals in headless Chrome |
 | `just ui-try-site` | "Try it" for the site: base path `/try/`, built into `site/public/try/` (a build product, not committed), and the check of that build. `site-build` runs it first |
+| `just ui-program` | The page of the program's own window, which no command opens yet: its build into `internal/window/apppage/files/app/` (not committed; the next `go build` embeds it), the check of that build, and a walk in headless Chrome against a small server that plays the program |
 | `just ui-e2e` | The old page in headless Chrome, served under the site's own Content-Security-Policy; fails on a console error or a policy violation. Needs Chrome or Chromium |
 | `just proto-lint` | `buf lint` of `proto/`, the page's API |
 | `just proto-gen` | Lints, then regenerates the TypeScript in `ui/src/gen/` |

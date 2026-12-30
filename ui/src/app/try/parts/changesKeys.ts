@@ -6,7 +6,7 @@
 import type { Account, CardFacts, ChangesLeft, ChangesView, Day, Gone, KeyFacts } from '../../engine/changes';
 import type { FirstLeft } from '../../engine/first';
 import type { ProgramId, Use } from '../../engine/sign';
-import type { KeyGroup, KeyTile, Owner, Place, Thing, View, Way } from '../../engine/types';
+import type { KeyGroup, KeyTile, Owner, PinWanted, Place, Thing, View, Way } from '../../engine/types';
 import { catalogue } from '../../lists/catalogue';
 import { list, WAY_WORDS } from '../../lib/words';
 import { colourOf, freeNames, LONG, OLD_KEY, pinOf, RENEW_BY, SHORT, TODAY, type MadeCard, type SignKey, type World } from '../world';
@@ -395,6 +395,8 @@ export function lossOf(world: World, name: string): { ends: Held[]; stays: Held[
   return { ends, stays, days: under.map((d, i) => ({ ...d, fresh: fresh[i] ?? 'day-z' })) };
 }
 
+const pinFacts = ({ which, shortest, longest }: PinWanted): CardFacts['pin'] => ({ which, shortest, longest });
+
 function cardFacts(world: World, card: MadeCard): CardFacts & { lines: string[]; state: string; good: boolean } {
   const { name, id, role } = card;
   const state = world.areas.changes;
@@ -408,7 +410,7 @@ function cardFacts(world: World, card: MadeCard): CardFacts & { lines: string[];
     keys,
     owners: many ? (own ? [own.who] : ownersOf(held)) : [],
     gone,
-    pin: keys.length ? pinOf(name, role, card.tries) : undefined,
+    pin: keys.length ? pinFacts(pinOf(name, role, card.tries)) : undefined,
     lines: keys.map((k) => `${k.text}.`),
     state: text,
     good,
