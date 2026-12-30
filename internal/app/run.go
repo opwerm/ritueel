@@ -1,0 +1,456 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"slices"
+	"time"
+
+	"ritueel.id/ritueel/internal/ceremony"
+	"ritueel.id/ritueel/internal/next"
+	"ritueel.id/ritueel/internal/window/question"
+)
+
+// Ceremony is one ceremony of a step.
+type Ceremony struct {
+	// Kind is the ceremony that the wanted files must make, and Card the name of the card that it must be about, "" for one that is
+	// about no single card. Another ceremony is not run.
+	Kind next.Kind
+	Card string
+	// Phase is what the step is in while it runs: PhaseRun for a step with touches, PhaseTouch for a new card, and PhaseWork for a run that
+	// tells no lines.
+	Phase Phase
+	// Name is what the person types for a plan that signs, "" for one that signs nothing.
+	Name string
+	// Only is true when no other card may be plugged in.
+	Only bool
+	// Step is the step for the page, when its number of touches comes from the plan.
+	Step *TouchStep
+	// Now is true when the person pressed the button already, and the questions follow at once.
+	Now bool
+	// Export is that of [next.Inputs]. KeyDir and EndNotices give its folders, for each try anew; nil is a run without one.
+	Export             []byte
+	KeyDir, EndNotices func() (string, error)
+
+	// held gives back the window that the caller held for the questions of the first try.
+	held func()
+}
+
+// folders are the two folders of a try.
+func (c Ceremony) folders() (keys, notices string, err error) {
+	if c.KeyDir != nil {
+		if keys, err = c.KeyDir(); err != nil {
+			return "", "", err
+		}
+	}
+	if c.EndNotices != nil {
+		notices, err = c.EndNotices()
+	}
+	return keys, notices, err
+}
+
+// errHalt ends a goal that cannot go on. The person has read why.
+var errHalt = errors.New("app: the goal cannot go on")
+
+// The words for a goal that ends here.
+const (
+	haltTitle   = "ritueel cannot do this step"
+	realRefused = "This version works with test cards only, and the root card of this step is not marked as one. Nothing was changed on it."
+)
+
+// planned is a ceremony with its plan, in an open bundle.
+type planned struct {
+	bundle *next.Bundle
+	c      *next.Ceremony
+	needs  next.Needs
+	track  *track
+	// opens are the cards that the run may open.
+	opens allowed
+}
+
+func (l *Leader) env() ceremony.Env {
+	e := l.s.cfg.Env
+	e.Now, e.In, e.InIsTerminal, e.Out = l.s.cfg.Now, nil, false, ceremony.NewConsole(io.Discard, io.Discard)
+	return e
+}
+
+// Ceremony runs the next ceremony of the bundle when it is the one that c says. It waits for the cards, asks everything, runs, and starts again
+// when the person wants that after a stop. It returns nil when the ceremony is recorded.
+func (l *Leader) Ceremony(ctx context.Context, c Ceremony) error {
+	for {
+		if err := l.settle(ctx); err != nil {
+			return err
+		}
+		done, stop, err := l.try(ctx, c)
+		c.held = nil
+		switch {
+		case err != nil:
+			return err
+		case done:
+			return nil
+		case stop == nil && !c.Now: // the person said no: the step is where it was
+			continue
+		case stop == nil:
+			l.rest = Now{Phase: PhaseMissed, Stop: &StopView{Why: StopStopped}}
+		}
+		if _, err := l.Form(ctx, l.rest, actAgain); err != nil {
+			return err
+		}
+		l.rest = Now{}
+		if c.Now { // no button follows, so the card must be there first
+			if err := l.back(ctx, c.Card); err != nil {
+				return err
+			}
+		}
+	}
+}
+
+// back waits until a card is plugged in again.
+func (l *Leader) back(ctx context.Context, name string) error {
+	_, err := l.Until(ctx, func() (Now, []string, bool) {
+		return Now{Phase: PhasePlug, Missing: []string{name}}, nil, l.s.cards.here(l.Facts().Cards[name].Serial)
+	})
+	return err
+}
+
+// settle closes a ceremony that stopped. The person says yes to it, because the bundle keeps that it stopped.
+func (l *Leader) settle(ctx context.Context) error {
+	for {
+		open := l.Facts().Open
+		if open == "" {
+			return nil
+		}
+		err := change(l.s.dir, func(w *fsxWriter) error {
+			_, err := ceremony.Close(ctx, ceremony.CloseIn{Writer: w, Env: l.env(), Ceremony: open, Reason: "the run stopped",
+				Confirm: ceremony.Confirm{Window: yesIn(l.s.cfg.Window)}})
+			return err
+		})
+		if look := l.s.look(ctx); look != nil {
+			return look
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if err == nil {
+			continue
+		}
+		if !errors.Is(err, ceremony.ErrNotConfirmed) && !errors.Is(err, question.ErrNo) {
+			if err := l.Say(ctx, haltTitle, sentence(err)); err != nil {
+				return err
+			}
+		}
+		l.rest = Now{Phase: PhaseMissed, Stop: &StopView{Why: StopStopped}}
+		if _, err := l.Form(ctx, l.rest, actAgain); err != nil {
+			return err
+		}
+	}
+}
+
+// plan opens the bundle and plans the ceremony. The caller closes the bundle.
+func (l *Leader) plan(ctx context.Context, want Ceremony) (_ *planned, err error) {
+	b, err := next.Open(l.s.dir)
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if err != nil {
+			_ = b.Close()
+		}
+	}()
+	c, err := b.Next(ctx, l.s.cfg.Now, next.Options{})
+	if err != nil {
+		return nil, err
+	}
+	if c.Kind() != want.Kind {
+		return nil, fmt.Errorf("%w: kind %v, and the step is %v", errOtherCeremony, c.Kind(), want.Kind)
+	}
+	if err := c.MakePlan(ctx, next.PlanInputs{Env: l.env(), Export: want.Export, Change: l.s.cfg.Change}); err != nil {
+		return nil, err
+	}
+	p := &planned{bundle: b, c: c, opens: allowed{}}
+	if p.needs, err = c.Needs(); err != nil {
+		return nil, err
+	}
+	if want.Card != "" && !p.about(want.Card) {
+		return nil, fmt.Errorf("%w: it is not about %s", errOtherCeremony, want.Card)
+	}
+	f := l.Facts()
+	for _, k := range p.needs.Cards {
+		file, ok := f.Cards[k.Name]
+		if !ok || file.Serial.String() != k.Serial {
+			return nil, errOtherCeremony
+		}
+		if k.Root && !l.s.cfg.RealRootCards && file.Kind != testCard {
+			return nil, errRealCard
+		}
+		p.opens[uint32(file.Serial)] = true
+	}
+	names := f.Labels
+	if born := c.Plan().MainKeyBirth; born != nil {
+		names = map[string]string{}
+		for _, k := range born.Keys {
+			names[k.Label] = k.Card
+		}
+	}
+	p.track = newTrack(c.Plan().Lines(), names)
+	return p, nil
+}
+
+// about reports whether the plan uses the card, or binds a key of it. A card that made its keys before a stop is not used again.
+func (p *planned) about(card string) bool {
+	return slices.ContainsFunc(p.needs.Cards, func(k next.Card) bool { return k.Name == card }) ||
+		slices.ContainsFunc(p.c.Plan().Lines(), func(l ceremony.Line) bool {
+			return l.Subject == delegationOf(signing, card) || l.Subject == delegationOf(login, card)
+		})
+}
+
+// errOtherCeremony is a bundle whose wanted files ask for something else than the step, and errRealCard a root card that is no test card.
+var (
+	errOtherCeremony = errors.New("app: the wanted files ask for another ceremony")
+	errRealCard      = errors.New("app: a root card is not marked as a test card")
+)
+
+// try is one try of a ceremony. stop is set when it did not end well, and l.rest is then what the page shows. No stop and not done is a
+// person who said no.
+func (l *Leader) try(ctx context.Context, want Ceremony) (done bool, stop *StopView, err error) {
+	if want.held == nil {
+		want.held = func() {}
+	}
+	defer want.held()
+	p, err := l.plan(ctx, want)
+	if err != nil {
+		stop, err := l.refused(ctx, err)
+		return false, stop, err
+	}
+	if !want.Now { // nobody holds the bundle while a person looks for a card
+		_ = p.bundle.Close()
+		if want.Step != nil {
+			step := *want.Step
+			step.Touches, step.Cards = p.track.touches(), nil
+			for _, k := range p.needs.Cards {
+				step.Cards = append(step.Cards, k.Name)
+			}
+			l.Change(&step)
+		}
+		if err := l.ready(ctx, p, want); err != nil {
+			return false, nil, err
+		}
+		if p, err = l.plan(ctx, want); err != nil {
+			stop, err := l.refused(ctx, err)
+			return false, stop, err
+		}
+	}
+	defer func() { _ = p.bundle.Close() }()
+	release, err := l.s.cfg.Window.Hold(ctx)
+	if err != nil {
+		return false, nil, err
+	}
+	defer release()
+	// from here until the end no card is asked which one it is
+	l.s.cards.use.Lock()
+	defer l.s.cards.use.Unlock()
+	a := &asker{l: l, plan: p, release: func() {
+		release()
+		want.held()
+	}}
+	defer a.wipe()
+	keyDir, endNotices, err := want.folders()
+	if err != nil {
+		stop, err := l.refused(ctx, err)
+		return false, stop, err
+	}
+	if err := a.look(ctx); err != nil {
+		stop, err := l.refused(ctx, err)
+		return false, stop, err
+	}
+	show := func() {
+		now := Now{Phase: want.Phase, Lines: p.track.shown(), Touched: p.track.touched}
+		if name := p.track.waits; name != "" {
+			now.Waits = &Waits{ID: l.s.cards.idOf(l.Facts().Cards[name].Serial), Name: name, Until: p.track.until.UnixMilli()}
+		}
+		l.Show(now)
+	}
+	show()
+	_, err = p.c.Run(ctx, next.Inputs{Env: l.env(), Confirm: ceremony.Confirm{Window: a}, KeyDir: keyDir, EndNotices: endNotices,
+		Export: want.Export, Change: l.s.cfg.Change, Cards: p.opens.only(l.s.cfg.Readers.Cards), Ask: a, Events: func(e ceremony.Event) {
+			p.track.told(e, l.s.cfg.Now())
+			show()
+		}})
+	if err == nil {
+		l.Show(Now{Phase: PhaseDone, Lines: p.track.shown(), Touched: p.track.touched})
+		return true, nil, nil
+	}
+	return l.missed(ctx, p, err)
+}
+
+// ready waits until the cards of the plan are plugged in and the person presses the button.
+func (l *Leader) ready(ctx context.Context, p *planned, want Ceremony) error {
+	ask := Ask{Kind: AskYes, Name: want.Name}
+	if want.Name == "" {
+		ask = Ask{Kind: AskBegin}
+	}
+	for {
+		a, err := l.Until(ctx, func() (Now, []string, bool) {
+			now := l.cardsFor(p.needs.Cards, want.Only)
+			if len(now.Missing)+len(now.Extra) > 0 {
+				now.Phase = PhaseCards
+				return now, nil, false
+			}
+			now.Phase, now.Ask = PhaseReady, &ask
+			if len(p.needs.Cards) == 0 { // the step is only the yes
+				now.Phase = PhaseForm
+			}
+			now.Lines = p.track.shown()
+			return now, []string{asks(ask.Kind)}, false
+		})
+		if err != nil {
+			return err
+		}
+		if a != nil {
+			return nil
+		}
+	}
+}
+
+// cardsFor says which cards of a plan are missing and which others are there.
+func (l *Leader) cardsFor(need []next.Card, only bool) (now Now) {
+	f := l.Facts()
+	wanted := allowed{}
+	for _, k := range need {
+		serial := f.Cards[k.Name].Serial
+		wanted[uint32(serial)] = true
+		if !l.s.cards.here(serial) {
+			now.Missing = append(now.Missing, k.Name)
+		}
+	}
+	for _, p := range l.s.cards.plugged() {
+		if wanted[uint32(p.serial)] {
+			continue
+		}
+		k, _ := f.Book.card(p.serial) // a card that nobody knows has no name
+		if only {
+			now.Extra = append(now.Extra, k.Name)
+		} else if k.Name != "" {
+			now.Wrong = append(now.Wrong, k.Name)
+		}
+	}
+	return now
+}
+
+// leaveTime is how long the ports may take to tell that a card was pulled out, after a run failed.
+const leaveTime = 1200 * time.Millisecond
+
+// missed says why a run ended without a record.
+func (l *Leader) missed(ctx context.Context, p *planned, err error) (bool, *StopView, error) {
+	var stopped *ceremony.StoppedError
+	began := errors.As(err, &stopped) && stopped.Attempt
+	switch {
+	case ctx.Err() != nil:
+		if began {
+			l.rest = Now{Touched: p.track.touched, Stop: &StopView{Why: StopStopped}}
+		}
+		return false, nil, ctx.Err()
+	case !began && (errors.Is(err, question.ErrNo) || errors.Is(err, ceremony.ErrNotConfirmed)):
+		return false, nil, nil
+	}
+	stop := &StopView{Why: StopStopped}
+	if name := l.pulled(ctx, p); name != "" {
+		stop = &StopView{Why: StopUnplugged, Card: name}
+	} else if p.track.broken {
+		stop = &StopView{Why: StopLate}
+	} else if err := l.Say(ctx, haltTitle, sentence(err)); err != nil {
+		return false, nil, err
+	}
+	l.rest = Now{Phase: PhaseMissed, Stop: stop, Touched: p.track.touched, Lines: p.track.again()}
+	return false, stop, l.s.look(ctx)
+}
+
+// pulled is the name of a card of the plan that is not there any more.
+func (l *Leader) pulled(ctx context.Context, p *planned) string {
+	late := time.After(leaveTime)
+	for {
+		l.s.mu.Lock()
+		moved := l.s.moved
+		l.s.mu.Unlock()
+		if now := l.cardsFor(p.needs.Cards, false); len(now.Missing) > 0 {
+			return now.Missing[0]
+		}
+		select {
+		case <-moved:
+		case <-late:
+			return ""
+		case <-ctx.Done():
+			return ""
+		}
+	}
+}
+
+// refused tells the person why a ceremony did not begin. A step that can be tried again is a stop, and any other ends the goal.
+func (l *Leader) refused(ctx context.Context, err error) (*StopView, error) {
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if err := l.Say(ctx, haltTitle, sentence(err)); err != nil {
+		return nil, err
+	}
+	if errors.Is(err, errRealCard) || errors.Is(err, errOtherCeremony) {
+		return nil, fmt.Errorf("%w: %w", errHalt, err)
+	}
+	stop := &StopView{Why: StopStopped}
+	l.rest = Now{Phase: PhaseMissed, Stop: stop}
+	return stop, nil
+}
+
+// sentences are the words for a refusal, by its reason code. The text of the engine is for a terminal: it names commands, paths and serial
+// numbers.
+var sentences = map[string]string{
+	next.ReasonBundleInUse:         "Another ritueel works with these keys now. Close it, and then try again.",
+	ceremony.ReasonPassphraseWrong: "The passphrase does not open the file. Nothing was made.",
+	ceremony.ReasonWrongPassphrase: "The passphrase does not open the file. Nothing was made.",
+	ceremony.ReasonPINTriesLow:     "A card has fewer than three tries left for its PIN, and ritueel sends no PIN then. Use the right PIN once with the tool of the maker of the card, which gives the tries back. Then try again.",
+	ceremony.ReasonFirmwareOld:     "The firmware of this card is too old. ritueel needs a card with firmware 5.7.4 or newer.",
+	ceremony.ReasonSlotOccupied:    "This card holds a key already, so it is not new. ritueel does not write over it.",
+	ceremony.ReasonKeyDir:          "The folder for the locked file of your old key cannot be used. Look whether the stick is there and has free space.",
+	ceremony.ReasonKeyFile:         "The locked file of your old key is not in its place. Look whether the stick is there.",
+	ceremony.ReasonRevocationDir:   "The folder for the files that can end a key cannot be used. Look whether the stick is there and has free space.",
+	ceremony.ReasonKeyRevoked:      "This key was ended already, so it cannot sign for new keys.",
+	ceremony.ReasonImportRefused:   "ritueel cannot take this key over.",
+	"wrong-pin":                    "The card refused the PIN. One try is used up. ritueel did not send it again.",
+	"card-held":                    "Another program uses the card. Close it, or take the card out and put it in again.",
+}
+
+// sentence is what a person reads about an error.
+func sentence(err error) string {
+	if errors.Is(err, errRealCard) {
+		return realRefused
+	}
+	if errors.Is(err, errPlace) {
+		return "The first place for your files is not there, or it does not have the files that ritueel put there. Put the stick in, and then try again."
+	}
+	if errors.Is(err, errTries) {
+		return "One of the cards has no try left for its PIN, so ritueel does not use it."
+	}
+	var reasons []string
+	var refused *ceremony.RefusedError
+	var backend *ceremony.BackendError
+	switch {
+	case errors.As(err, &refused):
+		reasons = refused.Reasons
+	case errors.As(err, &backend):
+		reasons = backend.Reasons
+	}
+	for _, r := range reasons {
+		if s := sentences[r]; s != "" {
+			return s
+		}
+	}
+	if len(reasons) > 0 {
+		return "ritueel refused this step. The reason has the name " + reasons[0] + "."
+	}
+	if errors.Is(err, errOtherCeremony) {
+		return "The files of your keys ask for something else than this step. Somebody changed them outside this window."
+	}
+	return "Something went wrong, and ritueel did not finish this step."
+}

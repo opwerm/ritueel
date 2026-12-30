@@ -1,0 +1,103 @@
+{
+  "owners": [
+    {
+      "id": "owner-1",
+      "name": "Quokka Tester (TEST ONLY)",
+      "groups": [
+        {
+          "way": "gpg",
+          "name": "",
+          "state": "Made.",
+          "about": "Valid until 30 Dec 2029. You renew your keys every year.",
+          "tiles": [
+            {
+              "id": "main",
+              "title": "Main key",
+              "named": false,
+              "text": "Two main keys on two root cards. The first is the published one, and the second is its standby.",
+              "things": [
+                {
+                  "name": "root-a",
+                  "kind": "card",
+                  "role": "root",
+                  "colour": "blue"
+                },
+                {
+                  "name": "root-b",
+                  "kind": "card",
+                  "role": "root",
+                  "colour": "gold"
+                }
+              ]
+            },
+            {
+              "id": "day-a",
+              "title": "day-a",
+              "named": true,
+              "text": "Signs, logs in and opens encrypted mail for you.",
+              "things": [
+                {
+                  "name": "day-a",
+                  "kind": "card",
+                  "role": "day",
+                  "colour": "rose"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "cards": [
+    {
+      "name": "root-a",
+      "kind": "card",
+      "role": "root",
+      "colour": "blue",
+      "id": "card-1",
+      "plugged": true,
+      "holds": [
+        "Your published main key"
+      ],
+      "state": "Up to date.",
+      "good": true
+    },
+    {
+      "name": "root-b",
+      "kind": "card",
+      "role": "root",
+      "colour": "gold",
+      "id": "card-2",
+      "plugged": true,
+      "holds": [
+        "Your standby main key"
+      ],
+      "state": "Up to date.",
+      "good": true
+    },
+    {
+      "name": "day-a",
+      "kind": "card",
+      "role": "day",
+      "colour": "rose",
+      "id": "card-3",
+      "plugged": true,
+      "holds": [
+        "Your keys to sign, to log in and to open mail"
+      ],
+      "state": "Up to date.",
+      "good": true
+    }
+  ],
+  "left": [
+    {
+      "kind": "card-place",
+      "card": "root-b",
+      "apartFrom": "root-a"
+    }
+  ],
+  "just": {
+    "made": "gpg"
+  }
+}

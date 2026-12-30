@@ -1,0 +1,224 @@
+package app
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"ritueel.id/ritueel/internal/bundle"
+	"ritueel.id/ritueel/internal/fsx"
+	"ritueel.id/ritueel/internal/next"
+	"ritueel.id/ritueel/internal/personalstate"
+	"ritueel.id/ritueel/internal/smartcard/openpgpapp"
+	"ritueel.id/ritueel/internal/wanted"
+)
+
+var lstat = os.Lstat
+
+// The files that a goal writes for a person's key, and what its delegations are for.
+const (
+	openpgpRootPath = "want/roots/openpgp.yaml"
+
+	signing = "sign"
+	login   = "login"
+)
+
+// The capability of each delegation.
+var capabilities = map[string]string{signing: "sign", login: "authenticate"}
+
+func delegationOf(what, card string) string { return what + "-" + card }
+
+// quoted is a text as YAML. A JSON string is one.
+func quoted(s string) string {
+	b, err := json.Marshal(s)
+	if err != nil { // a string is always written
+		return `""`
+	}
+	return string(b)
+}
+
+// change writes wanted files into the bundle under its lock. A file that is there is replaced as a whole: a program that ends in the middle
+// leaves the old file or the new one, and at most one file with a temporary name, which every reader passes over.
+func change(dir string, edit func(w *fsx.Writer) error) (err error) {
+	w, err := next.OpenToWrite(dir)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, w.Close()) }()
+	return edit(w)
+}
+
+// put writes one file.
+func put(w *fsx.Writer, dir, rel, text string) error {
+	at := filepath.Dir(rel)
+	for i, c := range at + "/" {
+		if c != '/' || at == "." || exists(filepath.Join(dir, at[:i])) {
+			continue
+		}
+		if err := w.Mkdir(at[:i], 0o755); err != nil {
+			return err
+		}
+	}
+	temp, err := w.TempName()
+	if err != nil {
+		return err
+	}
+	// WriteFile of the bundle never replaces a file, so the steps are here: a whole file with a temporary name, and then its own name
+	early := filepath.Join(dir, at, temp)
+	f, err := os.OpenFile(early, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return errNotWritten
+	}
+	_, err = f.WriteString(text)
+	if err := errors.Join(err, f.Sync(), f.Close()); err != nil {
+		return errNotWritten
+	}
+	if err := os.Rename(early, filepath.Join(dir, rel)); err != nil {
+		return errNotWritten
+	}
+	return syncDir(filepath.Join(dir, at))
+}
+
+var errNotWritten = errors.New("app: a wanted file could not be written")
+
+// syncDir makes the new name of a file last.
+func syncDir(dir string) error {
+	d, err := os.Open(dir)
+	if err != nil {
+		return errors.New("app: a folder of the bundle could not be opened")
+	}
+	defer func() { _ = d.Close() }()
+	if err := d.Sync(); err != nil {
+		return errors.New("app: a folder of the bundle could not be written")
+	}
+	return nil
+}
+
+// person is whose keys a bundle holds.
+type person struct {
+	name, address string
+	test          bool
+}
+
+// keyYears is how long an old key stays valid after it was taken over. The starter of a bundle has the same.
+const keyYears = 2
+
+func starterOf(p person, now time.Time) bundle.StarterOptions {
+	return bundle.StarterOptions{Template: bundle.TemplatePersonal, Now: now, TestRoot: p.test}
+}
+
+// startBundle makes the bundle of a person whose old key has the fingerprint, or writes its files again while nothing was done in it.
+func startBundle(dir string, p person, fingerprint string, now time.Time) error {
+	starter, err := bundle.Starter(starterOf(p, now))
+	if err != nil {
+		return err
+	}
+	if !exists(dir) {
+		if _, err := bundle.Create(dir, starterOf(p, now)); err != nil {
+			return err
+		}
+	}
+	test := ""
+	if p.test {
+		test = "test: true\n"
+	}
+	return change(dir, func(w *fsx.Writer) error {
+		for _, f := range starter { // what a program that ended in the middle of Create did not write; ritueel.yaml comes last, below
+			if f.Path == wanted.SettingsPath || exists(filepath.Join(dir, f.Path)) {
+				continue
+			}
+			if err := put(w, dir, f.Path, string(f.Data)); err != nil {
+				return err
+			}
+		}
+		if err := put(w, dir, openpgpRootPath, "version: 1\nkind: openpgp\n"+test+"encryption: false\nkeys:\n"+
+			"  - {label: A, role: adopted, fingerprint: "+quoted(fingerprint)+", valid_until: "+quoted(now.AddDate(keyYears, 0, 0).Format(time.DateOnly))+"}\n"); err != nil {
+			return err
+		}
+		return put(w, dir, wanted.SettingsPath, "version: 1\nkind: personal\nperson:\n  name: "+quoted(p.name)+"\n  address: "+quoted(p.address)+"\n"+
+			"policy:\n  stores: [openpgp-card, software, piv]\n  min_firmware: 5.7.4\n  pin_policy: [once, always]\n"+
+			"  require_name_constraints: true\n  validity_months: 13\n")
+	})
+}
+
+// The labels of the main keys on cards, for the first and the second root card.
+var rootLabels = []string{"B", "C"}
+
+// wantRootCard enters the n-th root card, from 0, with its key.
+func wantRootCard(dir, name string, serial openpgpapp.Serial, n int, p person, now time.Time) error {
+	entry := "  - {label: " + rootLabels[n] + ", role: standby, card: " + name + ", user_ids: [" + quoted(p.address) + "]}\n"
+	if n == 0 {
+		entry = "  - {label: " + rootLabels[n] + ", role: published, card: " + name + ", replaces: A, overlap_until: " +
+			quoted(now.AddDate(0, personalstate.OverlapMonths, 0).Format(time.DateOnly)) + ", user_ids: [" + quoted(p.address) + "]}\n"
+	}
+	kind := wanted.CardRoot
+	if p.test {
+		kind = wanted.CardRehearsal
+	}
+	return change(dir, func(w *fsx.Writer) error {
+		if err := put(w, dir, cardPath(name), cardText(serial, kind, "piv")); err != nil {
+			return err
+		}
+		return editRoot(w, dir, func(text string) (string, error) {
+			if strings.Contains(text, "{label: "+rootLabels[n]+",") {
+				return text, nil
+			}
+			return strings.TrimRight(text, "\n") + "\n" + entry, nil
+		})
+	})
+}
+
+// wantDayCard enters a day-to-day card with a key to sign and one to log in.
+func wantDayCard(dir, name string, serial openpgpapp.Serial, p person) error {
+	kind := wanted.CardDayToDay
+	if p.test {
+		kind = wanted.CardRehearsal
+	}
+	return change(dir, func(w *fsx.Writer) error {
+		for what, capability := range capabilities {
+			text := "version: 1\ntype: openpgp-subkey\nroot: openpgp\ncapability: " + capability + "\ncard: " + name + "\ntouch: on\n"
+			if err := put(w, dir, "want/delegations/"+delegationOf(what, name)+".yaml", text); err != nil {
+				return err
+			}
+		}
+		return put(w, dir, cardPath(name), cardText(serial, kind, "openpgp"))
+	})
+}
+
+// wantEncryption asks for the first encryption key.
+func wantEncryption(dir string) error {
+	return change(dir, func(w *fsx.Writer) error {
+		return editRoot(w, dir, func(text string) (string, error) {
+			if strings.Contains(text, "\nencryption: true\n") {
+				return text, nil
+			}
+			if strings.Count(text, "\nencryption: false\n") != 1 {
+				return "", errors.New("app: the file of the main keys was changed by hand, so ritueel does not change it")
+			}
+			return strings.Replace(text, "\nencryption: false\n", "\nencryption: true\nencryption_generation: 1\n", 1), nil
+		})
+	})
+}
+
+func cardPath(name string) string { return cardDir + "/" + name + ".yaml" }
+
+func cardText(serial openpgpapp.Serial, kind wanted.CardKind, application string) string {
+	return fmt.Sprintf("version: 1\nserial: %q\nkind: %s\napplications: [%s]\n", serial.String(), kind, application)
+}
+
+// editRoot changes the file of the main keys.
+func editRoot(w *fsx.Writer, dir string, edit func(string) (string, error)) error {
+	old, err := fsx.ReadFile(w.FS, openpgpRootPath)
+	if err != nil {
+		return err
+	}
+	text, err := edit(string(old))
+	if err != nil || text == string(old) {
+		return err
+	}
+	return put(w, dir, openpgpRootPath, text)
+}

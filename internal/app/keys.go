@@ -1,0 +1,68 @@
+package app
+
+import "slices"
+
+// This file is what "Your keys" and "Cards" say of a bundle.
+
+// groupOf are the keys of one bundle. ok is false while it has no main keys on cards.
+func groupOf(f *Facts) (g KeyGroup, ok bool) {
+	if !f.MainKeys() {
+		return g, false
+	}
+	g = KeyGroup{Way: wayGPG, State: "Made.", About: "Valid until " + f.Until + ". You renew your keys every year."}
+	main := KeyTile{ID: "main", Title: "Main key", Text: "Two main keys on two root cards. The first is the published one, and the second is its standby."}
+	for _, name := range []string{f.Published, f.Standby} {
+		if name != "" {
+			main.Things = append(main.Things, f.thing(name))
+		}
+	}
+	g.Tiles = append(g.Tiles, main)
+	var days []string
+	for name, c := range f.Cards {
+		if c.Keys {
+			days = append(days, name)
+		}
+	}
+	slices.Sort(days)
+	for _, name := range days {
+		text := "Signs and logs in for you."
+		if f.Cards[name].Loaded {
+			text = "Signs, logs in and opens encrypted mail for you."
+		}
+		g.Tiles = append(g.Tiles, KeyTile{ID: name, Title: name, Named: true, Text: text, Things: List[Thing]{f.thing(name)}})
+	}
+	return g, true
+}
+
+// thing is a card of the bundle, as it is drawn.
+func (f *Facts) thing(name string) Thing {
+	t := Thing{Name: name, Kind: KindCard, Role: RoleDay}
+	if k, ok := f.Book.card(f.Cards[name].Serial); ok {
+		t.Colour, t.Role = k.Colour, k.Role
+	}
+	return t
+}
+
+// holds says what a known card holds, and whether it is finished.
+func holds(bundles []*Facts, k KnownCard) (lines List[string], state string, good bool) {
+	state = "It holds no key yet."
+	for _, f := range bundles {
+		name := f.nameOf(k.Serial)
+		if name == "" {
+			continue
+		}
+		switch c := f.Cards[name]; {
+		case name == f.Published:
+			lines, state, good = append(lines, "Your published main key"), upToDate, true
+		case name == f.Standby:
+			lines, state, good = append(lines, "Your standby main key"), upToDate, true
+		case c.Loaded:
+			lines, state, good = append(lines, "Your keys to sign, to log in and to open mail"), upToDate, true
+		case c.Keys:
+			lines, state = append(lines, "Your keys to sign and to log in"), "The key for your mail is not on it yet."
+		}
+	}
+	return lines, state, good
+}
+
+const upToDate = "Up to date."

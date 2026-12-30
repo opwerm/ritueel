@@ -1,0 +1,387 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"sync"
+	"time"
+
+	"ritueel.id/ritueel/internal/ceremony"
+	"ritueel.id/ritueel/internal/window"
+)
+
+// Places are the folders and files that a person can choose, by the names that the page shows. No error of it is shown.
+type Places interface {
+	// Folders are the places where files can be saved: sticks first.
+	Folders() ([]Spot, error)
+	// OldKeys are the files that can be an exported GPG key.
+	OldKeys() ([]Spot, error)
+}
+
+// Spot is a folder or a file.
+type Spot struct{ Name, Path string }
+
+// Config is what a [Sitting] works with. Every member is required unless it says otherwise.
+type Config struct {
+	Window  window.Asker
+	Keeper  Keeper
+	Places  Places
+	Readers Readers
+	// Change judges the keys that day-to-day cards make: see [ceremony.ChangeInputs].
+	Change ceremony.ChangeInputs
+	Now    func() time.Time
+	// Env is the program for the records of the ceremonies. Its Now, In and Out are not read.
+	Env ceremony.Env
+	// RealRootCards lets the app use root cards that are no test cards. Until it is true, the app makes test keys only.
+	RealRootCards bool
+	// Fault hears a fault of the program, which has no place in the state for the page. It may hold a path, and holds no secret. nil
+	// is nobody.
+	Fault func(error)
+}
+
+// errStopped is the end of a goal because the person stopped it.
+var errStopped = errors.New("app: the person stopped")
+
+// Sitting is one run of the app: a window.Program. The program that calls it protects its memory first (record 0017), because
+// the Sitting holds a passphrase.
+type Sitting struct {
+	cfg   Config
+	cards *table
+
+	mu      sync.Mutex
+	number  int64
+	changed chan struct{} // closed and replaced at each change of the state
+	facts   *Facts        // the bundle of the goal
+	bundles []*Facts      // that one and every other
+	owners  List[Owner]
+	goal    *GoalView
+	left    List[Left]
+	just    *Just
+	// job is the goal that is started, and lead ends it while it is led.
+	kind   Goal
+	job    Job
+	dir    string
+	lead   context.CancelCauseFunc
+	wait   *waiter
+	moved  chan struct{} // closed and replaced when a card came or left
+	awaits bool          // a step waits for a new card
+	life   context.Context
+	// seen hears each state, for a test: a page can miss one that is short. The lock is held.
+	seen func(View)
+}
+
+var _ window.Program = (*Sitting)(nil)
+
+// waiter is a leader that waits for an act.
+type waiter struct {
+	takes []string
+	got   chan act
+}
+
+// New makes a Sitting from what is kept. It asks nobody and opens no card.
+func New(ctx context.Context, cfg Config) (*Sitting, error) {
+	if cfg.Readers.RootPIN == nil {
+		cfg.Readers.RootPIN = openRootPIN
+	}
+	if cfg.Fault == nil {
+		cfg.Fault = func(error) {}
+	}
+	s := &Sitting{cfg: cfg, number: 1, changed: make(chan struct{}), moved: make(chan struct{}), life: ctx}
+	s.cards = newTable(cfg.Readers.Identify, s.cardMoved)
+	book, err := cfg.Keeper.Read()
+	if err != nil {
+		return nil, err
+	}
+	if book.Plan != nil {
+		if s.kind, s.job, err = resume(*book.Plan); err != nil {
+			return nil, err
+		}
+		s.dir = book.Plan.Dir
+	}
+	if err := s.look(ctx); err != nil {
+		return nil, err
+	}
+	if s.job != nil {
+		s.rest(Now{})
+	}
+	return s, nil
+}
+
+// setDir says which bundle the goal works in.
+func (s *Sitting) setDir(dir string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.dir = dir
+}
+
+// Watch follows the cards until ctx ends. The program runs it beside the window.
+func (s *Sitting) Watch(ctx context.Context) error {
+	ctx, cancel := context.WithCancel(ctx)
+	var read sync.WaitGroup
+	read.Go(func() { s.cards.read(ctx) })
+	err := s.cfg.Readers.Watch(ctx, s.cards.told)
+	cancel()
+	read.Wait()
+	return err
+}
+
+// look reads what stands on the disk.
+func (s *Sitting) look(ctx context.Context) error {
+	book, err := s.cfg.Keeper.Read()
+	if err != nil {
+		return err
+	}
+	f, err := readFacts(ctx, book, s.dir)
+	if err != nil {
+		return err
+	}
+	owners := List[Owner]{}
+	bundles := []*Facts{f}
+	for _, o := range book.Owners {
+		groups := List[KeyGroup]{}
+		for _, dir := range o.Bundles {
+			of := f
+			if dir != s.dir {
+				if of, err = readFacts(ctx, book, dir); err != nil {
+					s.cfg.Fault(err) // one bundle that cannot be read does not hide the others
+					continue
+				}
+				bundles = append(bundles, of)
+			}
+			if g, ok := groupOf(of); ok {
+				groups = append(groups, g)
+			}
+		}
+		owners = append(owners, Owner{ID: o.ID, Name: o.Name, Groups: groups})
+	}
+	s.update(func() { s.facts, s.owners, s.bundles = f, owners, bundles })
+	return nil
+}
+
+// update changes the state for the page and wakes who waits for it.
+func (s *Sitting) update(edit func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	edit()
+	s.told()
+}
+
+// told makes the state of now a new one. The caller holds the lock.
+func (s *Sitting) told() {
+	s.number++
+	close(s.changed)
+	s.changed = make(chan struct{})
+	if s.seen != nil {
+		s.seen(s.view())
+	}
+}
+
+func (s *Sitting) cardMoved() {
+	s.update(func() {
+		close(s.moved)
+		s.moved = make(chan struct{})
+	})
+}
+
+// View implements [window.Program].
+func (s *Sitting) View(ctx context.Context, after int64) (int64, any, error) {
+	for {
+		s.mu.Lock()
+		number, changed := s.number, s.changed
+		if number > after {
+			v := s.view()
+			s.mu.Unlock()
+			return number, v, nil
+		}
+		s.mu.Unlock()
+		select {
+		case <-ctx.Done():
+			return 0, nil, ctx.Err()
+		case <-changed:
+		}
+	}
+}
+
+// view is the state of now. The caller holds the lock.
+func (s *Sitting) view() View {
+	v := View{Owners: s.owners, Cards: s.cardList(), Left: slices.Clone(s.left), Just: s.just}
+	if s.goal != nil {
+		g := *s.goal
+		v.Goal = &g
+	}
+	return v
+}
+
+// Preview implements [window.Program].
+func (s *Sitting) Preview(_ context.Context, want window.Message) (any, error) {
+	_, job, err := readWish(want)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	f := s.facts
+	s.mu.Unlock()
+	p, err := job.Preview(f)
+	if err != nil {
+		return nil, err
+	}
+	if first, ok := p.(Preview); ok && !s.cfg.RealRootCards {
+		first.NotBuilt = append(first.NotBuilt, testOnly)
+		return first, nil
+	}
+	return p, nil
+}
+
+// testOnly says what this version takes.
+const testOnly = "This version makes test keys on test cards only. The name of your old key must end with (TEST ONLY)."
+
+// Act implements [window.Program].
+func (s *Sitting) Act(_ context.Context, m window.Message) error {
+	a, err := readAct(m)
+	if err != nil {
+		return err
+	}
+	if a.word == actLink {
+		return s.link(a.to)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if w := s.wait; w != nil && slices.Contains(w.takes, a.word) {
+		s.wait = nil
+		w.got <- a
+		return nil
+	}
+	switch {
+	case a.word == actStop && s.lead != nil:
+		s.lead(errStopped)
+		return nil
+	case a.word == actStart && s.job == nil:
+		kind, job, err := readWish(a.want)
+		if err != nil {
+			return err
+		}
+		if p, err := job.Preview(s.facts); err != nil {
+			return err
+		} else if first, ok := p.(Preview); ok && !first.Plan.CanStart {
+			return window.ErrNotNow
+		}
+		s.kind, s.job, s.just = kind, job, nil
+		s.begin()
+		return nil
+	case a.word == actContinue && s.job != nil && s.lead == nil:
+		s.begin()
+		return nil
+	case a.word == actCardPlaced:
+		n := len(s.left)
+		s.left = slices.DeleteFunc(slices.Clone(s.left), func(l Left) bool { return l.Kind == leftCardPlace && l.Card == a.card })
+		if len(s.left) != n {
+			s.told()
+			return nil
+		}
+	}
+	return window.ErrNotNow
+}
+
+// link opens a page outside the app in the normal browser. It opens none yet: the addresses come from a package of their own, and this package makes
+// no address itself.
+func (s *Sitting) link(Link) error { return window.ErrNotNow }
+
+const leftCardPlace = "card-place"
+
+// begin leads the goal on a goroutine of its own. The caller holds the lock.
+func (s *Sitting) begin() {
+	ctx, cancel := context.WithCancelCause(s.life)
+	s.lead = cancel
+	l := &Leader{s: s}
+	go func() {
+		err := l.lead(ctx)
+		if err != nil && ctx.Err() == nil && !errors.Is(err, errHalt) {
+			_ = l.Say(ctx, haltTitle, sentence(err)) // the goal ends at the next line, also when the window does
+		}
+		why := context.Cause(ctx)
+		l.wipe()
+		cancel(nil)
+		s.end(l, err, why)
+	}()
+}
+
+// end takes the state after a goal was led: it is finished, or it can be continued.
+func (s *Sitting) end(l *Leader, err, why error) {
+	if err == nil {
+		if err = s.cfg.Keeper.DropPlan(); err == nil {
+			s.update(func() {
+				s.just, s.left = &Just{Made: s.goal.Way}, append(slices.Clone(s.left), l.left...)
+				s.goal, s.job, s.kind, s.lead, s.wait, s.dir = nil, nil, nil, nil, nil, ""
+			})
+			if err := s.look(context.WithoutCancel(s.life)); err != nil {
+				s.cfg.Fault(err)
+			}
+			return
+		}
+	}
+	if !errors.Is(why, errStopped) {
+		s.cfg.Fault(err)
+	}
+	// what the bundle holds is read again, also when the sitting itself was ended
+	if err := s.look(context.WithoutCancel(s.life)); err != nil {
+		s.cfg.Fault(err)
+	}
+	s.rest(Now{Touched: l.rest.Touched, Stop: l.rest.Stop})
+}
+
+// rest shows a goal that is not led now, at the step that is next. now says how far that step was when it stopped. A goal of which nothing
+// was kept is forgotten.
+func (s *Sitting) rest(now Now) {
+	s.update(func() {
+		s.lead, s.wait, s.awaits = nil, nil, false
+		if s.facts.Book.Plan == nil {
+			s.goal, s.job, s.kind, s.dir = nil, nil, nil, ""
+			return
+		}
+		out := s.job.Outline(s.facts)
+		s.goal = out.view(s.kind.ID(), min(out.first(s.facts), len(out.Steps)-1))
+		s.goal.Open, s.goal.Stopped = false, dayText(s.cfg.Now())
+		now.Phase = PhaseForm
+		if s.facts.Open != "" && now.Stop == nil { // the program ended in the middle of a ceremony
+			now.Stop = &StopView{Why: StopStopped}
+		}
+		if _, plain := s.goal.Steps[s.goal.At].(*PlainStep); plain { // something is asked again first, and that did not stop
+			now = Now{Phase: PhaseForm}
+		}
+		s.goal.Now = now
+		if len(s.facts.Sealed) > 0 {
+			s.goal.Now.Ask = &Ask{Kind: AskOpen, Then: actContinue}
+		}
+	})
+}
+
+// dayText is a day as the page shows it.
+func dayText(t time.Time) string { return t.Format("2 Jan 2006") }
+
+// cardList are the cards for the page: the known ones, those that nobody knows yet, and one that a step waits for. The caller holds
+// the lock.
+func (s *Sitting) cardList() List[Card] {
+	out := List[Card]{}
+	seats := s.cards.plugged()
+	for _, k := range s.facts.Book.Cards {
+		c := Card{Thing: Thing{Name: k.Name, Kind: KindCard, Role: k.Role, Colour: k.Colour}, ID: s.cards.idOf(k.Serial)}
+		c.Plugged = slices.ContainsFunc(seats, func(p seat) bool { return p.serial == k.Serial })
+		c.Holds, c.State, c.Good = holds(s.bundles, k)
+		out = append(out, c)
+	}
+	strange := 0
+	for _, p := range seats {
+		if _, known := s.facts.Book.card(p.serial); known {
+			continue
+		}
+		strange++
+		out = append(out, Card{Thing: Thing{Kind: KindCard, Role: RoleNew}, ID: p.id, Plugged: true, Holds: List[string]{}, State: "ritueel does not know this card."})
+	}
+	if s.awaits && strange == 0 {
+		out = append(out, Card{Thing: Thing{Kind: KindCard, Role: RoleNew}, ID: "card-new", Holds: List[string]{}, State: "Not plugged in."})
+	}
+	order := []string{RoleRoot, RoleDay, RoleNew}
+	slices.SortStableFunc(out, func(a, b Card) int { return slices.Index(order, a.Role) - slices.Index(order, b.Role) })
+	return out
+}
