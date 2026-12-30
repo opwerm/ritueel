@@ -39,19 +39,16 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-func TestTheAppPageCanOnlyAskForAStep(t *testing.T) {
+func TestTheAppPageCanOnlySendItsMessages(t *testing.T) {
 	t.Parallel()
 	k := newKit(t)
 	k.onApp()
 
-	if got := k.eval(`fetch('/step', {method: 'POST', body: JSON.stringify({step: 'make-root'})}).then(r => r.status)`); got != "202" {
-		t.Errorf("the step was answered with %s", got)
+	if got := k.eval(sends("/act", `{"do":"start"}`)); got != "202 taken" {
+		t.Errorf("the act was answered with %s", got)
 	}
-	if got := k.eval(`fetch('/step', {method: 'POST', body: JSON.stringify({step: 'make-root'})}).then(r => r.status)`); got != "409" {
-		t.Errorf("a second step beside the first was answered with %s", got)
-	}
-	if got := <-k.Steps(); got != "make-root" {
-		t.Errorf("the step is %q", got)
+	if got := k.board.taken(); got != "start" {
+		t.Errorf("the program took %q", got)
 	}
 
 	for what, script := range map[string]string{
@@ -446,9 +443,9 @@ func TestAHeldWindowShowsNoAppPage(t *testing.T) {
 	take(t, pin)
 	k.quiet()
 
-	// A step is not taken now, and the way back in the history does not lead to the app page.
-	if a, _ := k.server.serve(request{address: AppOrigin + "/step", method: "POST", body: `{"step":"make-root"}`}); a.code != 409 {
-		t.Errorf("a step in a held window was answered with %d", a.code)
+	// An act is not taken now, and the way back in the history does not lead to the app page.
+	if a, _ := k.server.serve(message("/act", `{"do":"start"}`)); a.code != 409 || k.board.taken() != "" {
+		t.Errorf("an act in a held window was answered with %d", a.code)
 	}
 	k.eval(`history.go(1 - history.length); 1`)
 	k.until("the quiet page again", func() bool {
@@ -648,7 +645,7 @@ func TestTheWindowEndsWithItsContext(t *testing.T) {
 func TestOpenGivesAWindowOrSaysWhyNot(t *testing.T) {
 	t.Parallel()
 	installed(t)
-	w, err := Open(t.Context(), Options{App: testApp, Getenv: os.Getenv, Headless: true})
+	w, err := Open(t.Context(), Options{App: testApp, Program: newBoard("home"), Getenv: os.Getenv, Headless: true})
 	defer func() {
 		if err := w.Close(); err != nil { // Also for the nil window of a refusal.
 			t.Error(err)
