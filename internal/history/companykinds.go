@@ -1,0 +1,116 @@
+package history
+
+import (
+	"slices"
+
+	"ritueel.id/ritueel/internal/ceremony/files"
+)
+
+// companyCeremony is one kind of ceremony of a company's root, as this check judges it. A member that may be nil says so.
+type companyCeremony struct {
+	// name is the ceremony with its article, for the text of a finding: "a company's birth".
+	name string
+	// record reports whether the record is that of a completed apply of this kind. At most one kind says yes.
+	record func(rec *files.Record) bool
+	// makesKeys is true when its record lists the root.json of a company's key on a card. In every other record such a
+	// file is a finding.
+	makesKeys bool
+	// judge holds the completed record to its plan, its journals and its files. What the chain of records decides waits
+	// for held.
+	judge func(ck *checker, folder string, rec *files.Record) error
+	// held judges the completed ceremonies that judge kept, once the chain of records and every trust set are known. It is
+	// nil for a kind that needs no such look.
+	held func(ck *checker) error
+	// plan reports whether the plan is that of this kind. At most one kind says yes.
+	plan func(p *files.Plan) bool
+	// attempt says what is wrong between an attempt and its plan, or "". It is nil only for a plan with the member
+	// renewal: the attempt of every renewal is held to the root of its plan already.
+	attempt func(a *files.Attempt, p *files.Plan) string
+	// newKeys are the keys that the plan makes on cards, whose sealed files the record lists. It is nil for a kind that
+	// makes no key on a card and writes no sealed file.
+	newKeys func(p *files.Plan) []files.CompanyKeyPlan
+}
+
+// companyCeremonies is the table of the ceremonies of a company's root. The package comment of internal/ceremony says
+// how a new kind is added. It is a function, because what judges a kind reads the table too.
+func companyCeremonies() []companyCeremony {
+	return []companyCeremony{
+		{
+			name:      "a company's birth",
+			record:    companyBirthRecord,
+			makesKeys: true,
+			judge:     (*checker).judgeCompanyBirth,
+			plan:      func(p *files.Plan) bool { return p.CompanyBirth != nil },
+			attempt: func(a *files.Attempt, p *files.Plan) string {
+				if files.CheckBirthAttempt(a, p) != nil {
+					return "its attempt names a root, and a birth of a company's root uses none"
+				}
+				return ""
+			},
+			newKeys: func(p *files.Plan) []files.CompanyKeyPlan { return p.CompanyBirth.Keys },
+		},
+		{
+			name:   "a renewal of a company's root",
+			record: renewsRootList,
+			judge:  (*checker).noteCompanyRenewal,
+			held:   (*checker).companyRenewalsHeld,
+			plan: func(p *files.Plan) bool {
+				return p.Renewal != nil && slices.ContainsFunc(p.Renewal.Items, func(i files.RenewalItem) bool { return i.Object == files.RenewRootList })
+			},
+		},
+	}
+}
+
+// companyCeremonyOfRecord is the kind of the completed record, or nil when it is of no ceremony of a company's root.
+func companyCeremonyOfRecord(rec *files.Record) *companyCeremony {
+	kinds := companyCeremonies()
+	if i := slices.IndexFunc(kinds, func(k companyCeremony) bool { return k.record(rec) }); i >= 0 {
+		return &kinds[i]
+	}
+	return nil
+}
+
+// companyCeremonyOfPlan is the kind of the plan, or nil when it is of no ceremony of a company's root.
+func companyCeremonyOfPlan(p *files.Plan) *companyCeremony {
+	kinds := companyCeremonies()
+	if i := slices.IndexFunc(kinds, func(k companyCeremony) bool { return k.plan(p) }); i >= 0 {
+		return &kinds[i]
+	}
+	return nil
+}
+
+// attemptDiffers says what is wrong between an attempt and a plan of this kind, or "".
+func (k *companyCeremony) attemptDiffers(a *files.Attempt, p *files.Plan) string {
+	if k.attempt == nil {
+		return ""
+	}
+	return k.attempt(a, p)
+}
+
+// companyKeysOf are the keys that the plan makes on cards, or nil.
+func (k *companyCeremony) companyKeysOf(p *files.Plan) []files.CompanyKeyPlan {
+	if k.newKeys == nil {
+		return nil
+	}
+	return k.newKeys(p)
+}
+
+// renewsRootList reports whether rec is the record of a renewal of a company's root: it renews the root list.
+func renewsRootList(rec *files.Record) bool {
+	changes, err := rec.Changes()
+	return err == nil && slices.ContainsFunc(changes, func(c files.AppliedChange) bool { return c.Change == files.ChangeRenew }) &&
+		slices.ContainsFunc(changes, func(c files.AppliedChange) bool { return c.Object == files.RenewRootList })
+}
+
+// companyCeremoniesHeld judges, for each kind that needs it, the completed ceremonies against the chain of records.
+func (ck *checker) companyCeremoniesHeld() error {
+	for _, k := range companyCeremonies() {
+		if k.held == nil {
+			continue
+		}
+		if err := k.held(ck); err != nil {
+			return err
+		}
+	}
+	return nil
+}

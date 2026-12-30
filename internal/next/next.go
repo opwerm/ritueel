@@ -117,13 +117,13 @@ func (b *Bundle) Next(ctx context.Context, now func() time.Time, o Options) (*Ce
 
 // kindOfFound is the kind of what Find found.
 func kindOfFound(f *ceremony.Found) Kind {
-	switch {
-	case len(f.CardSecretsAsks()) > 0:
+	if len(f.CardSecretsAsks()) > 0 {
 		return CardRequests
-	case f.RenewsCompany():
-		return CompanyRenewal
-	case f.BearsCompanyBirth():
-		return CompanyBirth
+	}
+	if k := companyCeremonyOf(func(k companyCeremony) bool { return k.found(f) }); k != nil {
+		return k.kind
+	}
+	switch {
 	case f.BearsMainKeys():
 		return MainKeys
 	case f.AnswersCardSecrets():
@@ -150,11 +150,10 @@ func kindOfFound(f *ceremony.Found) Kind {
 
 // kindOfPlan is the kind of a saved plan.
 func kindOfPlan(p *ceremony.PlanOut) Kind {
+	if k := companyCeremonyOf(func(k companyCeremony) bool { return k.planned(p) }); k != nil {
+		return k.kind
+	}
 	switch {
-	case p.RenewsCompany():
-		return CompanyRenewal
-	case p.BearsCompanyBirth():
-		return CompanyBirth
 	case p.BearsMainKeys():
 		return MainKeys
 	case p.AnswersCardSecrets():

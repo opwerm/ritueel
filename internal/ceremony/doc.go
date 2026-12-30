@@ -71,4 +71,41 @@
 // ceremony record makes a ceremony "recorded" (docs/reference/ceremony-record.md, "The states of
 // a ceremony folder"). A zero or a nil [Folder], [Console] or [Trace] writes nothing and returns
 // an error.
+//
+// # A new ceremony of a company's root
+//
+// Each kind of ceremony of a company's root is one entry in the table of each package that has to
+// know it, and files of its own. The birth and the yearly renewal are the two examples. A new kind,
+// such as an intermediate that the root signs, is added in this order:
+//
+//  1. Its formats, in internal/ceremony/files: the member of the plan and its shape ([files.ReadPlan]),
+//     the change that applied names, and the shape of the record ([files.ReadRecord]). The page
+//     docs/reference/ceremony-record.md says the same.
+//  2. Its history, in internal/history/companykinds.go: one entry in companyCeremonies, and a file
+//     with judge and, when the chain of records decides something, held. An attempt that does not fit
+//     its plan is refused by the member attempt: only a plan with the member renewal has that check
+//     already.
+//  3. Its place here, in company_kinds.go: a planKind in run.go, and one entry in companyCeremonies.
+//     The member due finds what the wanted files or the time ask for, and returns nil when that is
+//     nothing. Put the entry before that of the renewal, which answers last. What was found goes into
+//     a member of dueCompany of its own, with made set to true, and a method of [Found] tells it.
+//  4. Its plan, in a file of its own: the function that makes it, a method of [PlanOut] that tells it,
+//     one line in the switch of [ReadPlanOut] and one in [PlanOut.Words]. When the window confirms
+//     it: its cards in windowCards and its question beside them (window_yes.go).
+//  5. Its run, in a file of its own: the input is a member of [RunIn], and the run starts with
+//     beginKind.
+//  6. Its stop: close.go and close_change.go know what a stopped run may leave, and list it or refuse
+//     it. A kind that writes a trust set and nothing else does as the renewal does
+//     (standingCompanySet).
+//  7. The choice, in internal/next: a [Kind] in next.go and one entry in company.go. A question or a
+//     way to a card that no other kind has is a member of Asker or of Cards.
+//  8. The goal, in internal/guide/built.go: one row with the places where it works and its list of
+//     steps. Without a row the goal says that it is not built.
+//  9. The command line, in internal/cli/applyrun.go: one line in prepare, with the function that
+//     judges its flags.
+//
+// The tables have a test that each entry is whole and that a plan is of one kind: add the new kind to
+// its cases. Beside it a kind has the tests of its own files, a history that is spoiled in each way
+// that judge refuses, a run that stops at each step and is closed, and a recorded bundle that ritueel
+// check history finds clean.
 package ceremony

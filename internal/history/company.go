@@ -58,20 +58,22 @@ func companyBirthRecord(rec *files.Record) bool {
 	return ok
 }
 
-// judgeCompany judges what the record that was read last says of a company's keys on cards.
+// judgeCompany judges what the record that was read last says of a company's root: it hands a completed ceremony to its
+// kind in [companyCeremonies].
 func (ck *checker) judgeCompany(folder string, rec *files.Record) error {
-	record := "history/" + folder + "/" + files.RecordFile
-	bad := func(format string, args ...any) { ck.col.add(RecordInvalid, record, fmt.Sprintf(format, args...)) }
+	bad := ck.badRecord(folder)
 	switch {
 	case rec.Command == files.CommandClose:
 		cp, err := ck.planOfClosed(rec.Closes.Ceremony, rec.Closes.AttemptSHA256)
 		if err == nil && cp.company != nil && cp.why != "" {
-			bad("it closes a company's birth, and %s", cp.why)
+			bad("it closes %s, and %s", cp.company.name, cp.why)
 		}
 		return err
 	case rec.Command != files.CommandApply || rec.Outcome != files.OutcomeCompleted:
 		return nil
-	case !companyBirthRecord(rec):
+	}
+	kind := companyCeremonyOfRecord(rec)
+	if kind == nil || !kind.makesKeys {
 		for _, a := range rec.Artifacts {
 			if _, ok := rootJSONLabel(a.Path); !ok {
 				continue
@@ -84,9 +86,23 @@ func (ck *checker) judgeCompany(folder string, rec *files.Record) error {
 				bad("it lists the root.json of a company's key on a card, and applied does not say %s", files.ChangeMakeCompanyKey)
 			}
 		}
+	}
+	if kind == nil {
 		return nil
 	}
+	return kind.judge(ck, folder, rec)
+}
 
+// badRecord adds findings about the record of the ceremony.
+func (ck *checker) badRecord(folder string) func(format string, args ...any) {
+	return func(format string, args ...any) {
+		ck.col.add(RecordInvalid, "history/"+folder+"/"+files.RecordFile, fmt.Sprintf(format, args...))
+	}
+}
+
+// judgeCompanyBirth judges the record of a completed birth of a company's root.
+func (ck *checker) judgeCompanyBirth(folder string, rec *files.Record) error {
+	bad := ck.badRecord(folder)
 	labels, _ := files.CompanyKeyLabels(rec.Applied)
 	p, why, err := ck.planOfRecord(folder, rec)
 	switch {
@@ -534,10 +550,10 @@ func (ck *checker) companyOutside() error {
 		if err != nil {
 			return err
 		}
-		if cp.why != "" || cp.company == nil {
+		if cp.why != "" {
 			continue
 		}
-		for _, k := range cp.company.Keys {
+		for _, k := range cp.companyKeys {
 			labels = append(labels, k.Label)
 			data, st, err := ck.rd.read("roots/" + k.Label + "/" + files.RootJSONFile)
 			if err != nil {
@@ -573,7 +589,7 @@ func (ck *checker) companyOutside() error {
 	return nil
 }
 
-// closedCompanySets judges each listed set of a closed company's birth or renewal. The set is not trust: it is held to
+// closedCompanySets judges each listed set of a closed ceremony of a company's root. The set is not trust: it is held to
 // the number that the plan names and to the names of the files of a set, and no more. Its root list has no place
 // among the lists ([checker.placeLists]), and its number stays taken ([checker.trustSequence]).
 func (ck *checker) closedCompanySets() error {
@@ -606,12 +622,12 @@ func (ck *checker) closedCompanySets() error {
 	return nil
 }
 
-// closedCompanySet reports whether the one closing record that lists the set closed a company's birth or renewal.
+// closedCompanySet reports whether the one closing record that lists the set closed a ceremony of a company's root.
 func (ck *checker) closedCompanySet(name string) (closedPlan, bool, error) {
 	l := ck.listed[name]
 	if l == nil || l.closes == "" || l.conflict {
 		return closedPlan{}, false, nil
 	}
 	cp, err := ck.planOfClosed(l.closes, l.attempt)
-	return cp, err == nil && cp.why == "" && (cp.company != nil || cp.companyRenewal), err
+	return cp, err == nil && cp.why == "" && cp.company != nil, err
 }

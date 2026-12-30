@@ -341,7 +341,7 @@ func (ck *checker) deadNumbers(lists []RootList) ([]int64, error) {
 		if err != nil {
 			return nil, err
 		}
-		if cp.why == "" && (cp.company != nil || cp.companyRenewal) && cp.sequence >= 1 && cp.sequence < newest {
+		if cp.why == "" && cp.company != nil && cp.sequence >= 1 && cp.sequence < newest {
 			out = append(out, cp.sequence)
 		}
 	}
