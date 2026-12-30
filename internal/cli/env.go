@@ -89,9 +89,9 @@ type Env struct {
 	// own list of key servers. Empty means the list of owners in ~/.config/ritueel below Home, and no list of key servers:
 	// publish then stops, because it does not guess which one applies.
 	ConfigDir string
-	// Goals is what the goal commands need of the computer: its card readers and the folders of the person's keys. Nil means
-	// that this program cannot lead a goal, and `keys make gpg` then says that it is not built. The program itself sets none
-	// yet; a test sets a made-up computer.
+	// Goals is what the goal commands need of the computer: its card readers, its places and the list of the person's keys.
+	// Only the program itself sets the real one, and a test sets a made-up computer. Nil means that this program cannot
+	// lead a goal: `keys make gpg` then fails before anything is asked.
 	Goals *goalterm.Computer
 }
 

@@ -676,8 +676,8 @@ func TestStrangeNamesOfOwnersAndFolders(t *testing.T) {
 func TestAGoalThatIsNotBuiltSaysSo(t *testing.T) {
 	r := ovNew(t)
 	for typed, want := range map[string]string{
-		"keys make gpg":             "ritueel keys make gpg is not built; what works today, with limits, is ",
-		"keys make":                 "keys make is not built",
+		"keys make root":            "ritueel keys make root is not built; what works today, with limits, is ",
+		"keys make":                 "keys make needs a second word",
 		"keys sign":                 "keys sign is not built",
 		"keys renew":                "ritueel keys renew is not built",
 		"cards lost":                "ritueel cards lost is not built",
@@ -692,8 +692,8 @@ func TestAGoalThatIsNotBuiltSaysSo(t *testing.T) {
 		"practised":                 `unknown command "practised"`,
 		"--dir /nowhere keys renew": "ritueel keys renew is not built",
 		// with the flags of the goal, which no word declares
-		"keys make gpg --place cards":   "ritueel keys make gpg is not built",
-		"keys make --place=cards":       "keys make is not built",
+		"keys make root --place cards":  "ritueel keys make root is not built",
+		"keys make --place=cards":       "-place",
 		"keys --dir /nowhere renew --x": "ritueel keys renew is not built",
 		"cards lost --reason x":         "ritueel cards lost is not built",
 		"practise --cards 2":            "ritueel practise is not built",

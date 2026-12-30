@@ -108,7 +108,7 @@ func Goals() []Goal {
 	cards := func() []Place { return []Place{PlaceCards} }
 	return withMarks([]Goal{
 		{
-			ID: GoalMakeGPG, Title: "Make my GPG key", Command: "ritueel keys make gpg", Guide: guideMakeGPG,
+			ID: GoalMakeGPG, Title: "Make my GPG key", Command: "ritueel keys make gpg", CommandBuilt: true, Guide: guideMakeGPG,
 			Summary: "Set up your own GPG key with day-to-day cards, for signing, logging in and mail.",
 			Keys:    []Way{keyWay(KeyGPG, all(), cards())},
 			Asks:    []Question{askPlace(KeyGPG), askOldKey(), askCardsFirst(), askTest(), askNames()},

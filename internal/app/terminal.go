@@ -11,11 +11,11 @@ import (
 // which ceremonies ran. Package goalterm is that front.
 
 // Ran is one ceremony that a goal ran and that is recorded: what the command line needs to run it again. KeyDir and
-// EndNotices are the folders of the run, "" for none, and Export is true when the run read the exported key.
+// EndNotices are the folders of the run, "" for none, and ExportFile is the exported key that the run read, "" when it
+// read none.
 type Ran struct {
-	Kind                        next.Kind
-	Bundle, KeyDir, EndNotices string
-	Export                      bool
+	Kind                                   next.Kind
+	Bundle, KeyDir, EndNotices, ExportFile string
 }
 
 // confirm says how a run is confirmed, and gives its environment. In the window the person types a name. At a terminal the

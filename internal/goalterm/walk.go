@@ -3,8 +3,8 @@ package goalterm
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 
 	"ritueel.id/ritueel/internal/app"
@@ -13,17 +13,17 @@ import (
 // walk does what each state asks for, until the goal is reached or the person stops.
 func (w *walker) walk(ctx context.Context) (Done, error) {
 	var n int64
-	var answered string
 	seen := false
 	w.step = -1
 	for {
-		next, state, err := w.s.View(ctx, n)
+		// a state that was there before the last act says nothing any more
+		next, state, err := w.s.View(ctx, max(n, w.acted))
 		if err != nil {
 			return Done{}, err
 		}
 		n = next
 		v := state.(app.View)
-		open, asked, halted := w.c.state()
+		open, _, halted := w.c.state()
 		if v.Goal == nil {
 			switch {
 			case v.Just != nil:
@@ -37,23 +37,13 @@ func (w *walker) walk(ctx context.Context) (Done, error) {
 		if open {
 			continue
 		}
-		now := v.Goal.Now
-		now.Lines, now.Touched, now.Waits = nil, 0, nil
-		text, err := json.Marshal(now)
+		if v.Choose != nil {
+			err = w.choose(ctx, v.Choose)
+		} else {
+			err = w.react(ctx, v.Goal)
+		}
 		if err != nil {
 			return Done{}, err
-		}
-		key := fmt.Sprintf("%d %d %t %s", asked, v.Goal.At, v.Goal.Open, text)
-		if key == answered {
-			continue
-		}
-		acted, err := w.react(ctx, v.Goal)
-		if err != nil {
-			return Done{}, err
-		}
-		answered = ""
-		if acted {
-			answered = key
 		}
 	}
 }
@@ -73,13 +63,8 @@ func (w *walker) enter(ctx context.Context, ask string, words ...string) (string
 		if err != nil || line == "stop" {
 			return "", w.stop(ctx)
 		}
-		if line == "" {
-			return "", nil
-		}
-		for _, word := range words {
-			if line == word {
-				return line, nil
-			}
+		if line == "" || slices.Contains(words, line) {
+			return line, nil
 		}
 	}
 }
@@ -103,11 +88,11 @@ func (w *walker) stop(ctx context.Context) error {
 }
 
 // ask presses the button of a question after the person pressed Enter.
-func (w *walker) ask(ctx context.Context, words, kind string) (bool, error) {
+func (w *walker) ask(ctx context.Context, words, kind string) error {
 	if _, err := w.enter(ctx, words+" Press Enter, or type stop."); err != nil {
-		return false, err
+		return err
 	}
-	return true, w.act(ctx, `{"do":"ask","kind":"`+kind+`"}`)
+	return w.act(ctx, `{"do":"ask","kind":"`+kind+`"}`)
 }
 
 // about names the step once.
@@ -133,15 +118,14 @@ func (w *walker) once(line string) {
 	w.shown = line
 }
 
-// react does the one thing that a state asks for. It reports whether the person did something, so that the same state is
-// not asked for twice.
-func (w *walker) react(ctx context.Context, g *app.GoalView) (acted bool, err error) {
+// react does the one thing that a state asks for.
+func (w *walker) react(ctx context.Context, g *app.GoalView) error {
 	if !g.Open {
 		if _, err := w.enter(ctx, "Press Enter to go on, or type stop."); err != nil {
-			return false, err
+			return err
 		}
 		w.step = -1
-		return true, w.act(ctx, `{"do":"continue"}`)
+		return w.act(ctx, `{"do":"continue"}`)
 	}
 	step, now := g.Steps[g.At], g.Now
 	w.about(g)
@@ -154,9 +138,9 @@ func (w *walker) react(ctx context.Context, g *app.GoalView) (acted bool, err er
 			why = "The card " + s.Card + " was taken out."
 		}
 		if _, err := w.enter(ctx, why+" Press Enter to try the step again, or type stop."); err != nil {
-			return false, err
+			return err
 		}
-		return true, w.act(ctx, `{"do":"again"}`)
+		return w.act(ctx, `{"do":"again"}`)
 	case now.Ask != nil && now.Ask.Kind == app.AskOldKey:
 		return w.openKey(ctx, now)
 	case now.Ask != nil && now.Ask.Kind == app.AskNewPassphrase:
@@ -181,7 +165,7 @@ func (w *walker) react(ctx context.Context, g *app.GoalView) (acted bool, err er
 	case now.Phase == app.PhaseForm:
 		return w.form(ctx, step, now)
 	}
-	return false, nil
+	return nil
 }
 
 // plug says which card to put in.
@@ -202,109 +186,83 @@ func plug(step app.Step, now app.Now) string {
 }
 
 // form is a step that no card changes.
-func (w *walker) form(ctx context.Context, step app.Step, now app.Now) (bool, error) {
+func (w *walker) form(ctx context.Context, step app.Step, now app.Now) error {
 	switch base(step).Kind {
 	case app.StepOldKey:
 		return w.openKey(ctx, now)
 	case app.StepEndPlaces:
-		return w.twoPlaces(ctx, now, `{"do":"places-chosen"}`)
+		return w.twoPlaces(ctx, now, `{"do":"places-chosen"}`, 0)
 	case "files":
-		return w.twoPlaces(ctx, now, `{"do":"save-files"}`)
+		// the first copy is written by now, so only the second place can be changed
+		return w.twoPlaces(ctx, now, `{"do":"save-files"}`, 1)
 	case "root-away":
 		roots := step.(*app.AwayStep).Cards
 		w.c.say("Put the root cards %s in two different places.", strings.Join(roots, " and "))
 		w.c.say("Type the names of those that are in their places now, with a space between them, and press Enter.")
 		line, err := w.c.line()
 		if err != nil || line == "stop" {
-			return false, w.stop(ctx)
+			return w.stop(ctx)
 		}
 		there, err := json.Marshal(append([]string{}, strings.Fields(line)...))
 		if err != nil {
-			return false, err
+			return err
 		}
-		return true, w.act(ctx, `{"do":"root-away","there":`+string(there)+`}`)
+		return w.act(ctx, `{"do":"root-away","there":`+string(there)+`}`)
 	}
-	return false, nil
+	return nil
 }
 
-// openKey is the step "open your old key".
-func (w *walker) openKey(ctx context.Context, now app.Now) (bool, error) {
+// openKey is the step "open your old key". The computer names the file that it found, and "other" opens the choice of
+// another one.
+func (w *walker) openKey(ctx context.Context, now app.Now) error {
 	old := now.OldKey
 	switch {
 	case old == nil:
-		return false, nil
+		return nil
 	case old.Opened != nil:
 		k := old.Opened
 		w.c.say("This is the key:\n  %s <%s>\n  fingerprint %s\n  made %s", k.Name, k.Address, k.Fingerprint, k.Made)
 		line, err := w.enter(ctx, "Press Enter when it is your key, or type other, or stop.", "other")
 		if err != nil {
-			return false, err
+			return err
 		}
 		if line == "other" {
-			w.places.setKey("")
-			return true, w.act(ctx, `{"do":"old-key-other"}`)
+			return w.act(ctx, `{"do":"old-key-other"}`)
 		}
-		return true, w.act(ctx, `{"do":"next"}`)
+		return w.act(ctx, `{"do":"next"}`)
 	case old.NoFile:
-		if err := w.nameKey(ctx); err != nil {
-			return false, err
-		}
-		return true, w.act(ctx, `{"do":"old-key-from","from":"file"}`)
+		return w.act(ctx, `{"do":"old-key-file"}`)
 	}
-	line, err := w.enter(ctx, "Press Enter to open "+old.File+", or type other to name another file, or stop.", "other")
+	line, err := w.enter(ctx, "Press Enter to open "+old.File+", or type other to choose another file, or stop.", "other")
 	if err != nil {
-		return false, err
+		return err
 	}
 	if line == "other" {
-		w.places.setKey("")
-		return true, w.act(ctx, `{"do":"old-key-from","from":"file"}`)
+		return w.act(ctx, `{"do":"old-key-file"}`)
 	}
-	return true, w.act(ctx, `{"do":"ask","kind":"`+app.AskOldKey+`"}`)
+	return w.act(ctx, `{"do":"ask","kind":"`+app.AskOldKey+`"}`)
 }
 
-// nameKey asks for the file of the exported old key.
-func (w *walker) nameKey(ctx context.Context) error {
-	for {
-		w.c.say("Export your old GPG key to a file: gpg --export-secret-keys --armor YOUR-ADDRESS > old-key.asc")
-		w.c.say("Type the path of that file and press Enter, or type stop.")
-		line, err := w.c.line()
-		if err != nil || line == "stop" {
-			return w.stop(ctx)
-		}
-		if w.places.setKey(line) {
-			return nil
-		}
-		w.c.say("There is no file with this name.")
+// twoPlaces shows the two places for files and presses the button. The person can change those after the first fixed
+// ones.
+func (w *walker) twoPlaces(ctx context.Context, now app.Now, press string, fixed int) error {
+	if len(now.Places) < 2 {
+		w.once("ritueel needs two places for files and finds fewer. Put in a USB stick.")
+		return nil
 	}
-}
-
-// twoPlaces shows the two folders for files, or asks for them, and presses the button.
-func (w *walker) twoPlaces(ctx context.Context, now app.Now, act string) (bool, error) {
-	if len(now.Places) == 2 {
-		line, err := w.enter(ctx, "The two places are "+now.Places[0]+" and "+now.Places[1]+
-			". Press Enter to use them, or type other, or stop.", "other")
-		if err != nil {
-			return false, err
-		}
-		if line == "" {
-			return true, w.act(ctx, act)
-		}
+	words := []string{"1", "2"}[fixed:]
+	w.c.say("The places for files:\n  1. %s\n  2. %s", now.Places[0], now.Places[1])
+	line, err := w.enter(ctx, "Press Enter to use them, or type "+strings.Join(words, " or ")+" to change that one, or stop.", words...)
+	if err != nil {
+		return err
 	}
-	for {
-		var folders []string
-		for _, which := range []string{"first", "second"} {
-			w.c.say("Type the path of the %s folder for files, for example on a USB stick, and press Enter, or type stop.", which)
-			line, err := w.c.line()
-			if err != nil || line == "stop" {
-				return false, w.stop(ctx)
-			}
-			folders = append(folders, line)
-		}
-		if w.places.setFolders(folders[0], folders[1]) {
-			return false, nil // the goal looks at the folders again, and shows them
-		}
-		w.c.say("These are not two folders that are there. Each must exist, and they must differ.")
+	switch line {
+	case "1":
+		return w.act(ctx, `{"do":"change-place","at":0}`)
+	case "2":
+		return w.act(ctx, `{"do":"change-place","at":1}`)
 	}
+	return w.act(ctx, press)
 }
 
 // end is what is left and what does the same.
