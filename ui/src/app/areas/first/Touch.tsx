@@ -7,6 +7,7 @@ import { list } from '../../lib/words';
 import { Kept } from '../../lines/Kept';
 import { Lines } from '../../lines/Lines';
 import { placeOf } from '../../lines/words';
+import { LockedCard } from '../../screens/LockedCard';
 import { Actions, Button, Dashed, DoneLine, H1, HelpLine, Lead, Note } from '../../ui/bits';
 import type { StepProps, TouchStep } from '../area';
 
@@ -74,6 +75,15 @@ export function Touch({ step, goal, now, words, doneOf }: StepProps<'touch'>) {
           Touch {(now.touched ?? 0) + 1} of {step.touches}
         </p>
         <Lines step={step} now={now} />
+      </>
+    );
+  } else if (now.phase === 'missed' && now.stop?.why === 'locked') {
+    return (
+      <>
+        <div>
+          <LockedCard name={now.stop.card} />
+        </div>
+        <Kept goal={goal} doneOf={doneOf} />
       </>
     );
   } else if (now.phase === 'missed') {

@@ -67,6 +67,7 @@ export function CardSheet({ card, facts, waiting }: { card: Card; facts: CardFac
     });
   }
   if (facts?.lacks) doings.push({ to: link.card(id, 'up'), title: 'Bring it up to date', text: `The card gets ${facts.lacks}. Its other keys stay as they are.` });
+  if (role === 'root' && keys.length) doings.push({ to: to.area('wrong-card', name, 'locked'), title: 'It is locked', text: 'Give it a new PIN. Its keys stay.' });
 
   const holds: ReactNode = keys.length ? (
     <ul>

@@ -51,7 +51,7 @@ func TestAStoppedPlanCanBeEnded(t *testing.T) {
 	if v.Just == nil || v.Just.Ended == nil {
 		t.Fatalf("the first page does not say that the plan is ended: %s", asJSON(t, v))
 	}
-	if v.Just.Ended.Title == "" || len(v.Just.Ended.Kept) == 0 {
+	if v.Just.Ended.Title == "" || len(v.Just.Ended.Steps) == 0 {
 		t.Errorf("it says nothing of what stays: %+v", *v.Just.Ended)
 	}
 	book := r.kept()

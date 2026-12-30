@@ -92,7 +92,7 @@ func (l *Leader) Ceremony(ctx context.Context, c Ceremony) error {
 		case stop == nil:
 			l.rest = Now{Phase: PhaseMissed, Stop: &StopView{Why: StopStopped}}
 		}
-		if _, err := l.Form(ctx, l.rest, actAgain); err != nil {
+		if err := l.afterStop(ctx); err != nil {
 			return err
 		}
 		l.rest = Now{}
@@ -100,6 +100,26 @@ func (l *Leader) Ceremony(ctx context.Context, c Ceremony) error {
 			if err := l.back(ctx, c.Card); err != nil {
 				return err
 			}
+		}
+	}
+}
+
+// afterStop waits on the page of a stop until the step is tried again. A stop for a locked card offers its unlock, and the
+// step is tried again when the card has its new PIN.
+func (l *Leader) afterStop(ctx context.Context) error {
+	takes := []string{actAgain}
+	stop := l.rest.Stop
+	if stop != nil && stop.Why == StopLocked {
+		takes = append(takes, actUnlock)
+	}
+	for {
+		a, err := l.Form(ctx, l.rest, takes...)
+		if err != nil || a == nil || a.word != actUnlock {
+			return err
+		}
+		l.s.update(func() { l.s.just = nil })
+		if done, err := l.unlockCard(ctx, stop.Card); err != nil || done {
+			return err
 		}
 	}
 }
@@ -458,6 +478,19 @@ var sentences = map[string]string{
 	"card-held":                    "Another program uses the card. Close it, or take the card out and put it in again.",
 }
 
+// reasonsOf are the reason codes of a refusal of the engine.
+func reasonsOf(err error) []string {
+	var refused *ceremony.RefusedError
+	var backend *ceremony.BackendError
+	switch {
+	case errors.As(err, &refused):
+		return refused.Reasons
+	case errors.As(err, &backend):
+		return backend.Reasons
+	}
+	return nil
+}
+
 // sentence is what a person reads about an error.
 func sentence(err error) string {
 	if errors.Is(err, errRealCard) {
@@ -469,15 +502,7 @@ func sentence(err error) string {
 	if errors.Is(err, errTries) {
 		return "One of the cards has no try left for its PIN, so ritueel does not use it. Its keys are still on it. Do not reset the card: a reset erases its keys."
 	}
-	var reasons []string
-	var refused *ceremony.RefusedError
-	var backend *ceremony.BackendError
-	switch {
-	case errors.As(err, &refused):
-		reasons = refused.Reasons
-	case errors.As(err, &backend):
-		reasons = backend.Reasons
-	}
+	reasons := reasonsOf(err)
 	for _, r := range reasons {
 		if s := sentences[r]; s != "" {
 			return s

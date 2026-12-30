@@ -153,7 +153,8 @@ func said(ctx context.Context, err error) (yes bool, _ error) {
 	return err == nil, err
 }
 
-const passphraseSentence = "Write it on paper and keep it away from the cards. Without it nobody can open these files, and ritueel cannot help."
+const passphraseSentence = "Write it on paper. Without it nobody can open these files, and ritueel cannot help. " +
+	"Keep the passphrase and the root cards in different places: both together can set a new PIN."
 
 // ChoosePassphrase asks for the one passphrase of the owner. It is the step "passphrase".
 func (l *Leader) ChoosePassphrase(ctx context.Context) error {

@@ -8,6 +8,9 @@ export const list = (names: readonly string[]): string => (names.length < 2 ? (n
 /** "the PIN of root-a", "the GPG PIN of day-a". */
 export const pinName = (pin: PinWanted) => `the ${pin.which === 'gpg' ? 'GPG PIN' : 'PIN'} of ${pin.card}`;
 
+/** Said where the passphrase is chosen and where the root cards are put away. */
+export const PASSPHRASE_APART = 'Keep the passphrase and the root cards in different places: both together can set a new PIN.';
+
 /** For whom an intermediate makes certificates. */
 export const USE_WORDS: Record<Use, string> = { servers: 'servers', clients: 'clients', both: 'servers and clients' };
 

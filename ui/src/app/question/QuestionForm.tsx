@@ -148,6 +148,20 @@ export function QuestionForm({ ask, go, children, answer }: Props) {
         </>
       );
       break;
+    case 'unlock':
+      body = (
+        <>
+          {secret('passphrase', `Passphrase of the locked file of ${ask.card}`)}
+          {secret(pinField(ask.card), `New PIN of ${ask.card}`, { mono: true, hint: newPinHint(ask.pin) })}
+          {secret('pin-again', 'The same PIN again', { mono: true })}
+          {showBox}
+          <YesName id="yes-name" name={ask.card} error={errorOf('yes-name')}>
+            {button}
+            {children}
+          </YesName>
+        </>
+      );
+      break;
     case 'yes':
       body = (
         <YesName id="yes-name" name={ask.name} error={errorOf('yes-name')}>

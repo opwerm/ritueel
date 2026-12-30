@@ -19,7 +19,9 @@ export function newPinHint(pin: PinWanted): string {
   return `${pinSize(pin)} ${NOT_WEBSITES} Write it on paper, not on the card. After ${pin.triesLeft} wrong tries the card locks.`;
 }
 
-export const pinHint = (pin: PinWanted) => `${tries(pin.triesLeft)} left`;
+/** At the last try ritueel says to stop first. */
+export const LAST_TRY = 'One try left. Stop and look up the PIN.';
+export const pinHint = (pin: PinWanted) => (pin.triesLeft === 1 ? LAST_TRY : `${tries(pin.triesLeft)} left`);
 
 export function pinProblemText(pin: PinWanted, { why, left = 0 }: Problem, isNew: boolean): string {
   const spent = isNew ? '' : ' No try is spent.';
@@ -37,7 +39,7 @@ export function pinProblemText(pin: PinWanted, { why, left = 0 }: Problem, isNew
     case 'locked':
       return `Wrong PIN. ${pin.card} is locked now.`;
     default:
-      return left === 1 ? 'Wrong PIN. 1 try left. If the next try is wrong, the card locks. Find the paper with your PIN first.' : `Wrong PIN. ${tries(left)} left.`;
+      return left === 1 ? `Wrong PIN. ${LAST_TRY} If the next try is wrong, the card locks.` : `Wrong PIN. ${tries(left)} left.`;
   }
 }
 
@@ -52,6 +54,11 @@ export function problemText(ask: Ask, problem: Problem): string {
       return problem.why === 'empty' ? 'Type the passphrase.' : 'This passphrase does not open the old key. Try again.';
     case 'yes':
       return 'Type the name as it is written here.';
+    case 'unlock':
+      if (problem.field === 'yes-name') return 'Type the name as it is written here.';
+      if (problem.field === 'passphrase') return problem.why === 'empty' ? 'Type the passphrase.' : 'That passphrase did not open the file. No try of the card is used.';
+      if (problem.field === 'pin-again') return 'The two entries were not the same.';
+      return pinProblemText(ask.pin, problem, true);
     case 'new-pin':
       return pinProblemText(ask.pin, problem, true);
     case 'begin': {

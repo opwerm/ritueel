@@ -278,10 +278,15 @@ func (p CardPIN) field() field {
 		label: r.name + " of " + p.Card, hint: p.left() + " " + notWebsites, none: "Type the " + r.name + " of " + p.Card + ".",
 		short: r.short + p.spent(), long: r.long + p.spent(), least: r.least, most: r.most,
 	}
+	// At the last try ritueel says to stop first.
+	const stop = "One try left. Stop and look up the PIN."
+	if p.Tries == 1 {
+		f.hint = stop + " " + notWebsites
+	}
 	if p.Wrong {
 		f.hint, f.problem = notWebsites, "Wrong "+r.name+". "+p.left()
 		if p.Tries == 1 {
-			f.problem += " If the next try is wrong, the card locks. Find the paper with your PIN first."
+			f.problem = "Wrong " + r.name + ". " + stop + " If the next try is wrong, the card locks."
 		}
 	}
 	return f

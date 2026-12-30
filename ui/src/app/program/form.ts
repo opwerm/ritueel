@@ -170,7 +170,7 @@ export const act: Check<App.Act> = kinds<App.Act, 'do'>('do', {
   again: {},
   next: {},
   ask: {
-    kind: word<Exclude<App.Ask['kind'], 'open'>>({ 'new-passphrase': 1, 'old-key': 1, 'new-pin': 1, begin: 1, yes: 1, send: 1, end: 1 }),
+    kind: word<Exclude<App.Ask['kind'], 'open'>>({ 'new-passphrase': 1, 'old-key': 1, 'new-pin': 1, begin: 1, yes: 1, send: 1, end: 1, unlock: 1 }),
     id: maybe(text),
   },
   link: { to: linkName },
@@ -183,6 +183,7 @@ export const act: Check<App.Act> = kinds<App.Act, 'do'>('do', {
   'places-chosen': {},
   'save-files': {},
   'card-placed': { card: text },
+  unlock: { card: text },
   'save-calendar': {},
   'publish-open': { id: text },
   'publish-look': { id: text, at: maybe(text) },
@@ -242,6 +243,7 @@ const ask = kinds<App.Ask, 'kind'>('kind', {
   yes: { name: text },
   send,
   end: { pins: list(pin), name: text },
+  unlock: { card: text, pin },
 });
 
 /* ---- the plans ---- */
@@ -383,6 +385,29 @@ const line = members<TouchLine>({
   done: count,
   finished: flag,
   again: maybe(flag),
+});
+
+const unlock = members<App.Unlock>({
+  card: text,
+  end: word<App.UnlockEnd>({
+    asks: 1,
+    working: 1,
+    done: 1,
+    'one-try': 1,
+    'not-locked': 1,
+    'puk-low': 1,
+    'puk-locked': 1,
+    'other-keys': 1,
+    'keys-differ': 1,
+    passphrase: 1,
+    'wrong-puk': 1,
+    unknown: 1,
+    unchecked: 1,
+    failed: 1,
+  }),
+  why: maybe(text),
+  lines: list(line),
+  ask: maybe(ask),
 });
 
 const oldKey = members<App.OldKey>({ name: text, address: text, fingerprint: text, made: text });
@@ -577,7 +602,7 @@ export const view: Check<App.View> = members<App.View>({
   left: list(left),
   goal: maybe(goal),
   just: maybe(
-    members<NonNullable<App.View['just']>>({ made: maybe(way), calendar: maybe(flag), ended: maybe(members<{ title: string; kept: string[]; notes: string[] }>({ title: text, kept: texts, notes: texts })) }),
+    members<NonNullable<App.View['just']>>({ made: maybe(way), calendar: maybe(flag), ended: maybe(members<{ title: string; steps: App.Step[]; notes: string[] }>({ title: text, steps: list(step), notes: texts })), unlock: maybe(unlock) }),
   ),
   goals: maybe(list(menuGoal)),
   changes: maybe(changes),
