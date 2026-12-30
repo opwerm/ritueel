@@ -1,6 +1,6 @@
 # 0001 — ritueel keeps roots and teaches how; systems that issue every day keep intermediates
 
-**Status:** Accepted; amended by 0019
+**Status:** Accepted; amended by 0019, 0022, 0023
 **Date:** 2026-11-13
 
 ## Decision
