@@ -178,7 +178,7 @@ func (m *mainMaker) certify(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	gate := &gateSigner{Signer: s}
+	gate := &gateSigner{Signer: s, tell: m.in.tell}
 	issuer, err := openpgp.NewAdoptedIssuer(m.certifier, gate)
 	if err != nil {
 		return ownErr(err, "the issuer of the published key was not made")

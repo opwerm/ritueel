@@ -112,6 +112,10 @@ type RunIn struct {
 	// of the card, makes its plan and confirms it, and signs. Passphrases and KeyDir are for the adopted key, RootSign
 	// for the published one.
 	RevokeCard RevokeCardIn
+	// Events hears what the run does, line by line, beside the text for a person; nil is nobody. The first event comes
+	// right after the confirmation, so a run that is refused before it tells none. It is called in the work of the run,
+	// which waits for it, so it returns soon. What it does changes nothing in the run.
+	Events func(Event)
 }
 
 // RootInfo is one root key of the ceremony, as the result of a run lists it (docs/reference/cli.md,
@@ -234,6 +238,8 @@ type run struct {
 	// recordsBefore is the number of ceremony records that the last judgement of the state found: the history that the run ends is that many
 	// records and the new one.
 	recordsBefore int
+	// tell tells the events of the run, from the confirmation on; nil when nobody listens.
+	tell *lineTeller
 }
 
 // phase is what a stop leaves on disk, in the order of the writes.
@@ -284,8 +290,14 @@ const (
 // Every fault after the first write is a [*StoppedError] (exit code 1). A fault before it is the error
 // of the step: [*RefusedError], [*BackendError], [ErrNotConfirmed], [*UsageError], or an ordinary error.
 // Nothing is retried and ritueel deletes nothing. The key store is closed before Run returns.
-func Run(ctx context.Context, in RunIn) (*Done, error) {
+func Run(ctx context.Context, in RunIn) (done *Done, err error) {
 	r := &run{ctx: ctx, in: in}
+	defer func() {
+		// a panic leaves done nil, so it is told as a stop too
+		if done == nil || err != nil {
+			r.tell.stopped()
+		}
+	}()
 	defer func() {
 		if r.store != nil {
 			// The store is closed whatever happened; the keys it made were closed by the maker.

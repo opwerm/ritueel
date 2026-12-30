@@ -61,6 +61,8 @@ type RootSignerIn struct {
 	Open func(ctx context.Context, serial uint32, row int) (RootSignCard, error)
 	// Touched, when set, is called before each touch in the place of the line that Say would show.
 	Touched func()
+	// tell tells the events of a run that Say speaks for. nil tells none.
+	tell *lineTeller
 }
 
 // RootStopError is a stop of the work with the root card. The run ends: the signer refuses everything after it.
@@ -349,6 +351,7 @@ func (r *RootSigner) Next(what string) error {
 		return ownf("the plan has %s of the root card, and no more is made", plural(int64(r.in.Touches), "signature", "signatures"))
 	}
 	r.armed = what
+	r.in.tell.sign()
 	return nil
 }
 
@@ -362,6 +365,7 @@ func (r *RootSigner) touch() {
 	}
 	r.in.Say("touch %d of %d: touch the root card %s, serial %s, when it blinks, to sign %s", r.touches, r.in.Touches,
 		jsonset.EscapeExact(r.in.Card), jsonset.EscapeExact(r.in.Serial), jsonset.Escape(r.armed))
+	r.in.tell.waits()
 }
 
 // Close closes the card. The PIN stays for the next [RootSigner.Open]. A second Close does nothing.
@@ -431,6 +435,7 @@ func (s *rootSigner) Sign(random io.Reader, digest []byte, opts crypto.SignerOpt
 	r.armed = ""
 	if err == nil {
 		r.made++
+		r.in.tell.touched()
 		return sig, nil
 	}
 	at := RootStopUnknown

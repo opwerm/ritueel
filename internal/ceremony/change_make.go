@@ -81,6 +81,8 @@ type changeMaker struct {
 	set      *MainSet
 	// revoking says which subkey the revocation that comes next is of.
 	revoking func(sub personalstate.CardSubkey) error
+	// tell tells the events of the run.
+	tell *lineTeller
 }
 
 // next returns the entry of the plan for the signature that is made next, held to the kind and the subject that the operation is about to sign.
@@ -93,15 +95,21 @@ func (m *changeMaker) next(ctx context.Context, kind, subject string) (changeSig
 	if i >= len(planned) || planned[i].n != int64(i)+1 || planned[i].kind != kind || planned[i].subject != subject {
 		return changeSignature{}, ownf("the signature %d is not the one that the plan lists at that place", i+1)
 	}
+	m.tell.sign()
 	return planned[i], nil
 }
 
 // count writes the line of a signature that was made and checked, before anything else is signed: a stop after it leaves a journal that says so.
 func (m *changeMaker) count(s changeSignature, pkt []byte) error {
-	return m.countBy(s, m.plan.changeKey().fingerprint, pkt)
+	if err := m.countBy(s, m.plan.changeKey().fingerprint, pkt); err != nil {
+		return err
+	}
+	m.tell.full()
+	return nil
 }
 
-// countBy is count for a signature of another key than the adopted one: the back signature of a new key.
+// countBy is count for a signature of another key than the adopted one: the back signature of a new key. Its line in the events ends later, when the
+// request of the key stands.
 func (m *changeMaker) countBy(s changeSignature, key string, pkt []byte) error {
 	at, err := m.env.now()
 	if err != nil {
@@ -119,6 +127,7 @@ func (m *changeMaker) countBy(s changeSignature, key string, pkt []byte) error {
 	}
 	m.lines = append(m.lines, bytes.Clone(raw))
 	m.made = append(m.made, MadeAdoptSignature{N: s.n, Kind: s.kind, Subject: s.subject, Key: key, SignatureSHA256: sum})
+	m.tell.counted()
 	return nil
 }
 

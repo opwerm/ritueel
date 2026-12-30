@@ -63,7 +63,7 @@ func (r *run) confirm() error {
 		}
 		out.Err("confirmed with --confirm, the whole plan digest")
 		r.confirmedText = c.Digest
-		return r.stampConfirmed()
+		return r.accepted()
 	}
 	if !r.in.Env.InIsTerminal || r.in.Env.In == nil {
 		out.Err("not confirmed: standard input is not a terminal: a script passes --confirm DIGEST")
@@ -81,7 +81,7 @@ func (r *run) confirm() error {
 	}
 	out.Err("confirmed by typing the first %d characters of the plan digest", typedLength)
 	r.confirmedText = line
-	return r.stampConfirmed()
+	return r.accepted()
 }
 
 // readTypedLine reads one line of at most [maxTypedLine] bytes, not counting its line ending, from in and

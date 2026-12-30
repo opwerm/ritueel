@@ -62,7 +62,7 @@ func rvRun(w *cgW, card string, ride func(*ceremony.RunIn)) (*ceremony.Done, err
 	defer func() { _ = wr.Close() }()
 	env := w.env("")
 	env.In = &rvTyped{w: w}
-	in := ceremony.RunIn{Writer: wr, Env: env, RevokeCard: ceremony.RevokeCardIn{Card: card, Reason: openpgp.Compromised}}
+	in := ceremony.RunIn{Writer: wr, Env: env, RevokeCard: ceremony.RevokeCardIn{Card: card, Reason: openpgp.Compromised}, Events: w.events}
 	ride(&in)
 	return ceremony.Run(w.ctx, in)
 }
