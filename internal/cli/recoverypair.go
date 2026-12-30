@@ -57,8 +57,8 @@ func runNewRecoveryPair(ctx context.Context, c *Call) (*Result, error) {
 		return nil, UsageError{Msg: "--" + flagOut + " is given once"}
 	case len(c.Args) != 1 || c.Args[0] != recoveryPairWord:
 		return nil, UsageError{Msg: "--" + flagOut + " belongs to new " + recoveryPairWord + " --" + flagOut + " DIR, which takes no other argument"}
-	case c.FlagSet(flagTemplate) || c.FlagSet(flagTestRoot):
-		return nil, UsageError{Msg: "new " + recoveryPairWord + " makes no bundle: leave --" + flagTemplate + " and --" + flagTestRoot + " out"}
+	case c.FlagSet(flagTemplate) || c.FlagSet(flagTestRoot) || c.FlagSet(flagCertificateOnly):
+		return nil, UsageError{Msg: "new " + recoveryPairWord + " makes no bundle: leave --" + flagTemplate + ", --" + flagTestRoot + " and --" + flagCertificateOnly + " out"}
 	case c.FlagSet("dir"):
 		return nil, UsageError{Msg: "new " + recoveryPairWord + " uses no bundle: leave --dir out"}
 	case c.FlagString(flagOut) == "":

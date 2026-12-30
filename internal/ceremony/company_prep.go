@@ -42,7 +42,9 @@ func (e *CardUnreadPortsError) Unwrap() error { return e.Err }
 // CompanyPrepPrompts is what the start of a company's birth asks a person at a terminal. Each call asks once. The run wipes every secret that it
 // gets, and after an error a call returns none.
 type CompanyPrepPrompts interface {
-	// HandOverPassphrase asks for the passphrase of the answer at the path. again is true after one that did not open it.
+	// HandOverPassphrase asks for the passphrase of the file at the path that holds the secrets of a card: the answer to a
+	// request for them, or the sealed file of the adoption of the card by this bundle. again is true after one that did
+	// not open it.
 	HandOverPassphrase(ctx context.Context, path string, again bool) ([]byte, error)
 	// NewPassphrase asks for the passphrase of the new sealed file of the card, typed twice.
 	NewPassphrase(ctx context.Context, card string) ([]byte, error)
@@ -155,7 +157,7 @@ func newCompanyPrep(r *run, in CompanyPrepIn) (*companyPrep, error) {
 	}
 	s := &companyPrep{run: r, input: in, birth: r.plan.CompanyBirth, touchesInAll: r.plan.Touches}
 	for _, k := range s.birth.Keys {
-		if err := checkCompanyNeeds(k.Needs); err != nil {
+		if err := checkCompanyNeeds(k); err != nil {
 			return nil, err
 		}
 	}
@@ -165,8 +167,8 @@ func newCompanyPrep(r *run, in CompanyPrepIn) (*companyPrep, error) {
 var versionForm = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
 
 // checkCompanyNeeds refuses a need of a card that the run does not hold the card to.
-func checkCompanyNeeds(n files.CompanyKeyNeeds) error {
-	known := files.NeedsOfCompanyKey("")
+func checkCompanyNeeds(k files.CompanyKeyPlan) error {
+	n, known := k.Needs, k.WantedNeeds()
 	if n.PINTries < known.PINTries || n.PIN != known.PIN || !versionForm.MatchString(n.Firmware) || n.Row != known.Row ||
 		n.ManagementKey != known.ManagementKey || n.OTP != known.OTP || n.PUK != known.PUK {
 		return ownf("the plan asks something of a card that this program does not check; %s and nothing was written", companyPrepNothing)
@@ -247,10 +249,48 @@ func (s *companyPrep) readPlanned(ref files.FileRef, max int64) ([]byte, error) 
 	return data, nil
 }
 
-// openAnswer holds the request and the answer of one card to the plan, and opens the answer.
+// openSealed holds the sealed file of the adoption of one card by this bundle to the plan, and opens it: its secrets stand
+// in the place of those of an answer. The run seals them again as it does those of an answer. The passphrase of the file is
+// no hand-over passphrase, so the new one may be the same.
+func (s *companyPrep) openSealed(i int) error {
+	k := s.birth.Keys[i]
+	data, err := s.readPlanned(*k.Sealed, maxSealedAnswer)
+	if err != nil {
+		return err
+	}
+	name := jsonset.EscapeExact(k.Sealed.Path)
+	from := sealedPassphraseSource{ask: s.input.Prompts.HandOverPassphrase}
+	return s.askSealed(k.Sealed.Path, from, func(pass []byte) (bool, error) {
+		var generation int64
+		content, err := software.OpenPIVCardSecrets(pass, data, func(c *software.CardSecrets) error {
+			if c.Card != k.Card || c.Serial != k.Serial {
+				return errors.New("another card")
+			}
+			generation = int64(c.Generation)
+			return nil
+		})
+		switch {
+		case errors.Is(err, software.ErrWrongPassphrase), errors.Is(err, software.ErrPassphrase):
+			return true, nil
+		case err != nil:
+			return false, refused(ReasonSealedWrong, "the file %s does not open as the sealed file of the root card %s", name, jsonset.EscapeExact(k.Card))
+		}
+		s.answers[i], s.generations[i] = content, generation
+		return false, nil
+	})
+}
+
+// openAnswer holds the request and the answer of one card to the plan, and opens the answer. For a card that this bundle
+// adopted it opens the sealed file of that adoption.
 func (s *companyPrep) openAnswer(i int) error {
 	k := s.birth.Keys[i]
-	request, err := s.readPlanned(k.Request, files.MaxCardSecretsRequestSize)
+	if k.Sealed != nil {
+		return s.openSealed(i)
+	}
+	if k.Request == nil || k.Answer == nil {
+		return ownf("the plan names no secrets for the card %s; %s", jsonset.EscapeExact(k.Card), companyPrepNothing)
+	}
+	request, err := s.readPlanned(*k.Request, files.MaxCardSecretsRequestSize)
 	if err != nil {
 		return err
 	}
@@ -259,7 +299,7 @@ func (s *companyPrep) openAnswer(i int) error {
 		return refused(ReasonRequestRefused, "%s is not the request for the secrets of the card %s of the plan", jsonset.EscapeExact(k.Request.Path),
 			jsonset.EscapeExact(k.Card))
 	}
-	data, err := s.readPlanned(k.Answer, maxSealedAnswer)
+	data, err := s.readPlanned(*k.Answer, maxSealedAnswer)
 	if err != nil {
 		return err
 	}
@@ -345,7 +385,7 @@ func (s *companyPrep) prepareCard(i int) error {
 		return err
 	}
 	if s.answers[i] == nil {
-		return ownf("the answer of the card %s was not opened; %s", name, companyPrepNothing)
+		return ownf("the secrets of the card %s were not opened; %s", name, companyPrepNothing)
 	}
 	// a second proof would lose the secrets of the first one unwiped
 	if s.proofs[i] != nil {
@@ -404,7 +444,8 @@ func (s *companyPrep) proveSecrets(i int, k files.CompanyKeyPlan, serial uint32)
 	key, err := s.answers[i].ManagementKey()
 	if !ok || err != nil {
 		clear(key)
-		return nil, refused(ReasonSealedWrong, "the answer of the card %s holds no PUK and management key", name)
+		from, _ := companySecretsSource(k)
+		return nil, refused(ReasonSealedWrong, "%s of the card %s holds no PUK and management key", from, name)
 	}
 	proof := &companyProof{state: st, managementKey: key}
 	kept := false
@@ -429,7 +470,8 @@ func (s *companyPrep) proveSecrets(i int, k files.CompanyKeyPlan, serial uint32)
 		return nil, err
 	}
 	if err := guardCard(func() error { return card.ProveManagementKey(s.ctx, key) }); err != nil {
-		return nil, managementKeyRefusal(name, "the answer", "ask for a new answer from the bundle that adopted the card", companyPrepNothing, err)
+		from, way := companySecretsSource(k)
+		return nil, managementKeyRefusal(name, from, way, companyPrepNothing, err)
 	}
 	if err := s.ctx.Err(); err != nil {
 		return nil, err
@@ -437,10 +479,19 @@ func (s *companyPrep) proveSecrets(i int, k files.CompanyKeyPlan, serial uint32)
 	var state rootcard.PUKState
 	err = guardCard(func() (e error) { state, e = card.ProvePUK(s.ctx, puk); return e })
 	if err != nil || state != rootcard.PUKProven {
-		return nil, companyPUKRefusal(name, state, err)
+		from, way := companySecretsSource(k)
+		return nil, companyPUKRefusal(name, from, way, state, err)
 	}
 	kept = true
 	return proof, nil
+}
+
+// companySecretsSource names where the secrets of the card of a key came from, and what to do when the card does not have them.
+func companySecretsSource(k files.CompanyKeyPlan) (source, wayOut string) {
+	if k.Sealed != nil {
+		return "the sealed file of its adoption", "look for the right file in a copy of the bundle"
+	}
+	return "the answer", "ask for a new answer from the bundle that adopted the card"
 }
 
 // checkCompanyCard holds what the card says of itself to what the plan needs: firmware, the tries of PIN and PUK, that none of PIN, PUK and
@@ -507,7 +558,7 @@ func checkCompanySlots(k files.CompanyKeyPlan, st rootcard.State) error {
 }
 
 // companyPUKRefusal is the error of a PUK that the card did not take or was not given.
-func companyPUKRefusal(name string, state rootcard.PUKState, err error) error {
+func companyPUKRefusal(name, source, wayOut string, state rootcard.PUKState, err error) error {
 	var refusal *rootcard.Error
 	switch {
 	case errors.As(err, &refusal) && (refusal.TryMayBeSpent || errors.Is(err, rootcard.ErrTriesLow)):
@@ -521,14 +572,13 @@ func companyPUKRefusal(name string, state rootcard.PUKState, err error) error {
 		switch {
 		case state == rootcard.PUKRefused:
 			reasons = []string{ReasonWrongPIN}
-			said = "the root card " + name + " did not take the PUK of the answer, and one try of the PUK was used; " + left + "; " + back +
-				"; ask for a new answer from the bundle that adopted the card"
+			said = "the root card " + name + " did not take the PUK of " + source + ", and one try of the PUK was used; " + left + "; " + back + "; " + wayOut
 		case refusal.TryMayBeSpent:
 			said = "the PUK of the root card " + name + " was not proven: a try of the PUK may have been used, and it is not known whether the card " +
-				"has the PUK of the answer; " + left + "; " + back
+				"has the PUK of " + source + "; " + left + "; " + back
 		default:
 			reasons = []string{ReasonPINTriesLow}
-			said = "the PUK of the answer was not sent to the root card " + name + "; " + left + "; " + back
+			said = "the PUK of " + source + " was not sent to the root card " + name + "; " + left + "; " + back
 		}
 		return &BackendError{Reasons: reasons, Msg: said + "; " + companyPrepNothing}
 	case err == nil:

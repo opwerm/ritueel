@@ -31,6 +31,9 @@ type StarterOptions struct {
 	// NoEarlierKey is for [TemplatePersonal] and a person who has no OpenPGP key yet (record 0027): the root file asks for
 	// two new main keys on two root cards, and for no adopted key.
 	NoEarlierKey bool
+	// CertificateOnly is for a company whose root is a certificate root only (record 0019, rule 1): no release address and no
+	// OpenPGP root, and two root keys, each on a root card of its own.
+	CertificateOnly bool
 	// Now is the time that the personal starter takes the day its key expires from. It is required for
 	// [TemplatePersonal], and read from nothing else.
 	Now time.Time
@@ -48,6 +51,26 @@ const settingsText = `# The settings of this bundle. A person writes this file; 
 version: 1
 name: Example                    # in the names of the root keys; 1 to 45 characters
 release_address: release@example.org
+policy:
+  stores: [%s]
+  min_firmware: 5.7.4
+  pin_policy: [once, always]
+  require_name_constraints: true
+  validity_months: 13
+`
+
+// certificateSettingsText is the starter ritueel.yaml of a certificate root, with the stores line and the kind of the card
+// files left to fill. A card file is written by the person, who alone knows the serial numbers.
+const certificateSettingsText = `# The settings of this bundle. A person writes this file; ritueel never changes it.
+version: 1
+name: Example                    # in the names of the root keys; 1 to 45 characters
+certificate_only: true           # a certificate root: there is no GPG release key
+root_keys:
+  # Each card needs a file: want/cards/root-a.yaml and want/cards/root-b.yaml, with the lines version: 1,
+  # serial: "the serial number of the card", kind: %s and applications: [piv].
+  # Without other_rows this bundle prepares the card. Write other_rows when another bundle of yours keeps the card.
+  - {label: A, card: root-a}
+  - {label: B, card: root-b}
 policy:
   stores: [%s]
   min_firmware: 5.7.4
@@ -76,6 +99,9 @@ func Starter(opt StarterOptions) ([]wanted.File, error) {
 	if opt.NoEarlierKey && opt.Template != TemplatePersonal {
 		return nil, errors.New("bundle: only the bundle of a person starts with no earlier key")
 	}
+	if opt.CertificateOnly && opt.Template != "" {
+		return nil, errors.New("bundle: only the bundle of a company starts a certificate root")
+	}
 	switch opt.Template {
 	case "":
 	case TemplatePersonal:
@@ -97,6 +123,9 @@ func Starter(opt StarterOptions) ([]wanted.File, error) {
 		{starterX509Path, "X.509", wanted.RootX509},
 		{starterOpenPGPPath, "OpenPGP", wanted.RootOpenPGP},
 	} {
+		if opt.CertificateOnly && r.kind == wanted.RootOpenPGP {
+			continue
+		}
 		text := fmt.Sprintf(rootText, r.label, r.kind, test)
 		if opt.TestRoot {
 			text = replaceLast(text, "test: true\n", "test: true"+testMarkComment+"\n")
@@ -112,11 +141,19 @@ func Starter(opt StarterOptions) ([]wanted.File, error) {
 		files = append(files, got.File)
 	}
 	text := fmt.Sprintf(settingsText, stores)
+	address := "release@example.org"
+	if opt.CertificateOnly {
+		kind := "root"
+		if opt.TestRoot {
+			kind = "rehearsal"
+		}
+		text, address = fmt.Sprintf(certificateSettingsText, kind, stores), ""
+	}
 	got, err := wanted.ParseSettings(wanted.SettingsPath, []byte(text))
 	if err != nil {
 		return nil, fmt.Errorf("bundle: the starter file %s does not pass its own reader: %w", wanted.SettingsPath, err)
 	}
-	if got.Personal || got.Name != "Example" || got.ReleaseAddress != "release@example.org" ||
+	if got.Personal || got.Name != "Example" || got.ReleaseAddress != address || got.CertificateOnly() != opt.CertificateOnly ||
 		slices.Contains(got.Policy.Stores, "software") != opt.TestRoot || !bytes.Equal(got.File.Data, []byte(text)) {
 		return nil, fmt.Errorf("bundle: the starter file %s is not read back as it was made", wanted.SettingsPath)
 	}

@@ -230,7 +230,12 @@ func (s *rootCardRun) judgeRootCard() error {
 		return err
 	}
 	st := insp.State
-	if err := refuseWhileOpenPersonal(fsys, st); err != nil {
+	// a company's bundle adopts a card of its certificate root; a file that cannot be read is judged as before
+	refuseOpen := refuseWhileOpenPersonal
+	if settings, err := wanted.LoadSettings(fsys); err == nil && !settings.Personal {
+		refuseOpen = refuseWhileOpenBundle
+	}
+	if err := refuseOpen(fsys, st); err != nil {
 		return err
 	}
 	if err := checkRootCardStale(s.ctx, fsys, s.in.Env, s.plan); err != nil {
@@ -242,11 +247,11 @@ func (s *rootCardRun) judgeRootCard() error {
 		}
 	}
 	if f := s.a.Finishes; f != nil {
-		facts, err := personalstate.ReadFacts(fsys, st)
+		sealed, err := personalstate.ReadRootCards(fsys, st)
 		if err != nil {
 			return factsError(err)
 		}
-		stopped := facts.RootCards[s.a.Serial].Stopped
+		stopped := sealed[s.a.Serial].Stopped
 		i := slices.IndexFunc(stopped, func(x *personalstate.SealedRootCard) bool { return x.File == *f })
 		if i < 0 {
 			return refused(ReasonPlanStale, "no stopped adoption of this card left the file that the plan finishes")

@@ -8,6 +8,7 @@ import (
 
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/fsx"
+	"ritueel.id/ritueel/internal/history"
 )
 
 // The adoptions of root cards in the walk of [ReadFacts]. Their records change nothing of the key: they count in none of the members of the key,
@@ -182,4 +183,43 @@ func closedAdoption(fsys fsx.FS, rec *files.Record) *files.CardAdoptionPlan {
 		return nil
 	}
 	return plan.CardAdoption
+}
+
+// ReadRootCards reads the adoptions of root cards in the chain of a history that was judged clean, and nothing else of it:
+// the sealed files by the serial of the card, nil when there is none. It is for a bundle whose other records are not those
+// of a person's key: the bundle of a certificate root that adopted its own root cards (record 0019, rule 3).
+func ReadRootCards(fsys fsx.FS, hs *history.State) (map[string]RootCardSealed, error) {
+	if hs == nil {
+		return nil, errors.New("personalstate: there is no state of the history")
+	}
+	roots := newRootWalk()
+	for _, c := range hs.Chain {
+		if c.Command != files.CommandClose && (c.Command != files.CommandApply || c.Outcome != files.OutcomeCompleted) {
+			continue
+		}
+		rec, err := readChainRecord(fsys, c)
+		if err != nil {
+			return nil, err
+		}
+		switch p := closedRootCard(fsys, c, rec); {
+		case p != nil:
+			err = roots.closed(c.Folder, p, rec)
+		case rec.CardAdoption != nil:
+			err = roots.completed(fsys, c.Folder, rec)
+		default:
+			roots.note(rec.Artifacts)
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	return roots.cards, nil
+}
+
+// closedRootCard is [closedAdoption] for a closing record, and nil for any other.
+func closedRootCard(fsys fsx.FS, c history.CeremonyInfo, rec *files.Record) *files.CardAdoptionPlan {
+	if c.Command != files.CommandClose || rec.Closes == nil {
+		return nil
+	}
+	return closedAdoption(fsys, rec)
 }

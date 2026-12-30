@@ -1,0 +1,10 @@
+fetch-revocation-file (you)
+end-root-key:root-a (card, revoke-company-key)
+  after: fetch-revocation-file
+  in: root-b
+  run: ritueel revoke KEY --reason compromised --removal FILE
+check-result (you)
+  after: end-root-key:root-a
+  run: ritueel check history
+publish (you)
+  after: check-result

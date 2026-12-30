@@ -158,7 +158,7 @@ func findCompanyBirth(in FindInput, s *wanted.Settings, rf rootFiles, cardFiles 
 			return nil, fmt.Errorf("the card file of %s was not read, so the birth is not planned; nothing was written", jsonset.EscapeExact(k.Card))
 		}
 		cards[i], labels[i] = cardFiles[j], k.Label
-		if rows[i], err = companyRow(cards[i]); err != nil {
+		if rows[i], err = companyRow(cards[i], s.CertificateOnly()); err != nil {
 			return nil, companyFileRefused(err)
 		}
 	}
@@ -169,6 +169,25 @@ func findCompanyBirth(in FindInput, s *wanted.Settings, rf rootFiles, cardFiles 
 	}
 	if err := checkCompanyFolders(fsys, past, labels); err != nil {
 		return nil, err
+	}
+	// the cards that this bundle adopts itself: every one of a certificate root whose file declares no other bundle
+	var sealed map[string]personalstate.RootCardSealed
+	if s.CertificateOnly() {
+		if sealed, err = personalstate.ReadRootCards(fsys, st); err != nil {
+			return nil, factsError(err)
+		}
+		if err := checkKeptCards(cards, sealed); err != nil {
+			return nil, companyFileRefused(err)
+		}
+		if ownCards(cards) {
+			found := &Found{Settings: s, State: st, Root: rf.roots[0]}
+			if err := planOwnRootCard(found, cards, sealed); err != nil {
+				return nil, err
+			}
+			if found.rootCard != nil {
+				return found, nil
+			}
+		}
 	}
 	sequence, err := nextCompanySequence(fsys, past)
 	if err != nil {
@@ -189,21 +208,30 @@ func findCompanyBirth(in FindInput, s *wanted.Settings, rf rootFiles, cardFiles 
 	}
 	found := &Found{Settings: s, State: st, company: due}
 	for i, c := range cards {
-		ask, answer, err := askCardSecrets(fsys, c)
-		if err != nil {
-			return nil, err
-		}
-		if answer == nil || !ask.Stands {
-			due.asks = append(due.asks, ask)
-			continue
+		var request, answer, file *files.FileRef
+		if s.CertificateOnly() && len(c.OtherRows) == 0 {
+			file = &sealed[c.SerialKey()].Current.File
+		} else {
+			ask, data, err := askCardSecrets(fsys, c)
+			if err != nil {
+				return nil, err
+			}
+			if data == nil || !ask.Stands {
+				due.asks = append(due.asks, ask)
+				continue
+			}
+			request = &files.FileRef{Path: ask.Path, SHA256: files.Digest(ask.Data)}
+			answer = &files.FileRef{Path: ask.AnswerPath, SHA256: files.Digest(data)}
 		}
 		slots := files.SlotsOfCompanyKey(int64(rows[i]), due.plan.CertificateOnly, s.BackupRecovery())
 		k := files.CompanyKeyPlan{Label: labels[i], Card: c.Name, Serial: c.SerialKey(), Row: int64(rows[i]),
 			Slots: slots, Needs: files.NeedsOfCompanyKey(s.Policy.MinFirmware),
 			CertificateName: names[i][0], UserID: names[i][1], Rules: files.RulesOfCompanySlots(int64(rows[i]), slots),
 			CardSteps: files.StepsOfCompanySlots(0, slots),
-			Request:   files.FileRef{Path: ask.Path, SHA256: files.Digest(ask.Data)},
-			Answer:    files.FileRef{Path: ask.AnswerPath, SHA256: files.Digest(answer)}}
+			Request:   request, Answer: answer, Sealed: file}
+		if file != nil {
+			k.Needs = k.WantedNeeds()
+		}
 		due.plan.Keys = append(due.plan.Keys, k)
 	}
 	if len(due.asks) > 0 {
@@ -238,8 +266,9 @@ func companyFileRefused(err error) error {
 	return fmt.Errorf("a wanted file is refused, and nothing was written: %w", err)
 }
 
-// companyRow is the row of the company's keys on a shared card: the first one that other_rows does not declare.
-func companyRow(c *wanted.Card) (int, error) {
+// companyRow is the row of the company's keys on a card: the first one that other_rows does not declare. A card of a
+// certificate root may declare none: this bundle then adopts it itself and takes the row of an adoption.
+func companyRow(c *wanted.Card, certificateOnly bool) (int, error) {
 	bad := func(format string, args ...any) (int, error) {
 		return 0, &wanted.Error{Path: c.File.Path, Msg: fmt.Sprintf(format, args...)}
 	}
@@ -247,6 +276,9 @@ func companyRow(c *wanted.Card) (int, error) {
 		return bad("the name of a card of a company is at most %d characters, because it is part of the name of the request folder: give the file a shorter name", maxCompanyCardName)
 	}
 	if len(c.OtherRows) == 0 {
+		if certificateOnly {
+			return wanted.FirstBundleRow, nil
+		}
 		return bad("write other_rows: a company shares each root card with the bundle that adopted it, and other_rows names the rows of that bundle")
 	}
 	row, ok := c.FirstFreeRow()
@@ -257,6 +289,35 @@ func companyRow(c *wanted.Card) (int, error) {
 		return bad("other_rows leaves row %d free, and an adoption takes that row: write %d in other_rows", row, row)
 	}
 	return row, nil
+}
+
+// ownCards reports whether this bundle adopts a card of the birth itself: its file declares no row of another bundle.
+func ownCards(cards []*wanted.Card) bool {
+	return slices.ContainsFunc(cards, func(c *wanted.Card) bool { return len(c.OtherRows) == 0 })
+}
+
+// checkKeptCards refuses a card that this bundle adopted and whose file now says that another bundle keeps rows on it
+// before row 3: the secrets are here, and nobody is asked for them.
+func checkKeptCards(cards []*wanted.Card, sealed map[string]personalstate.RootCardSealed) error {
+	for _, c := range cards {
+		if sealed[c.SerialKey()].Current != nil && len(c.OtherRows) > 0 {
+			return &wanted.Error{Path: c.File.Path, Msg: "this bundle adopted this card and keeps its secrets, so its keys take row 2: take out other_rows"}
+		}
+	}
+	return nil
+}
+
+// planOwnRootCard turns found into the adoption of the first card by name, of those without other_rows, that this bundle has
+// not adopted or whose adoption stopped (record 0019, rule 3). It leaves found without one when each has its secrets here.
+func planOwnRootCard(found *Found, cards []*wanted.Card, sealed map[string]personalstate.RootCardSealed) error {
+	var own []*wanted.Card
+	var named []string
+	for _, c := range cards {
+		if len(c.OtherRows) == 0 {
+			own, named = append(own, c), append(named, c.Name)
+		}
+	}
+	return planRootCardOf(found, own, named, sealed)
 }
 
 // readCompanyPast holds the history to that of a company's root: each ceremony, completed or closed, is of a kind of [companyCeremonies] and fits in
@@ -282,6 +343,9 @@ func readCompanyPast(fsys fsx.FS, st *history.State) (companyPast, error) {
 	for i, c := range st.Chain {
 		if c.Command == files.CommandApply && c.Outcome == files.OutcomeCompleted {
 			rec, plan := completedCompanyApply(read, c)
+			if past.made == nil && plan != nil && plan.CardAdoption != nil {
+				continue // the adoption of a card of this certificate root, before its birth
+			}
 			if k := companyCeremonyOfPlan(plan); k != nil && k.completed(&past, companyCompleted{folder: c.Folder, at: i, rec: rec, plan: plan}) {
 				past.sets = append(past.sets, recordSets(rec)...)
 				continue
@@ -329,6 +393,9 @@ func readCompanyPast(fsys fsx.FS, st *history.State) (companyPast, error) {
 		plan, err := files.ReadPlan(b)
 		if err != nil {
 			return past, fmt.Errorf("a plan of the history cannot be read, and nothing was written: %w", err)
+		}
+		if past.made == nil && plan.CardAdoption != nil && attempt.Root == "" {
+			continue // a stopped adoption of a card: ReadRootCards knows its sealed file
 		}
 		k := companyCeremonyOfPlan(plan)
 		if k == nil || k.signs != (attempt.Root != "") {

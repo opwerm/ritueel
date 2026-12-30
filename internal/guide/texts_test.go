@@ -273,6 +273,9 @@ func TestTheCatalogueAndTheListsAgree(t *testing.T) {
 				if g.ID == guide.GoalLostCard {
 					lost = []string{"root-a", "day-a"}
 				}
+				if g.ID == guide.GoalLostCard && w.Key == guide.KeyRoot {
+					lost = []string{"root-a"} // a certificate root has no day-to-day card
+				}
 				request := guide.RequestID("")
 				if g.ID == guide.GoalSignIntermediate {
 					request = guide.RequestSluis
@@ -295,10 +298,9 @@ func TestTheCatalogueAndTheListsAgree(t *testing.T) {
 
 // The words of the engine are read from its source, so that a new one without a step fails here.
 func TestEveryChangeOfTheEngineHasAStep(t *testing.T) {
-	// no command of this version writes the change identity: a change of the names of a key is not built. The list for a lost card
-	// of a company's root is not written yet, so its goal has no mark, and revoke-company-key has no step. No command makes a
+	// no command of this version writes the change identity: a change of the names of a key is not built. No command makes a
 	// key in the cloud yet, so make-cloud-key has none
-	noStep := []string{"identity", "revoke-company-key", "make-cloud-key"}
+	noStep := []string{"identity", "make-cloud-key"}
 
 	changes := constants(t, filepath.Join("..", "ceremony", "files"), "Change")
 	for name, word := range constants(t, filepath.Join("..", "ceremony"), "change") {
