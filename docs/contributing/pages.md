@@ -201,6 +201,9 @@ What the new guides take over. The old files stay until the new ones are online.
 | `renew` | `re-sign-yearly` |
 | `prepare-your-cards` (shared) | `prepare-a-root-card` |
 | `a-lost-card` | `lost-root-card` |
+| `sign-an-intermediate` | `leaf-keys`, `root-adoption` |
+| `replace-a-key` | `rotate-a-key` |
+| `end-a-key` | `revoke-a-key` |
 
 ## Teaching pages
 
