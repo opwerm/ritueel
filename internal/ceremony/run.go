@@ -220,8 +220,10 @@ type run struct {
 	storeStarted bool // the key store was started, so the folder test-only-keys stands in the key directory
 	limitShown   bool
 	confirmed    string // the time of the confirmation
-	// confirmedText is what confirmed the plan: the whole digest (--confirm) or the characters that were typed.
+	// confirmedText is what confirmed the plan: the whole digest (--confirm, or the window) or the characters that were typed.
 	confirmedText string
+	// shownFrom is the first line of the console that belongs to the plan (see [run.show]).
+	shownFrom int
 	// adopt is what the run of an adoption holds before its attempt (see [run.prepareAdoption]).
 	adopt *adoptionPrep
 	// ad is what the run of an adoption knows it wrote after its attempt, for the words of a stop.
@@ -718,6 +720,7 @@ func (r *run) openStore() error {
 // show is the first half of the third step: the plan in words and its digest are printed, and the accepted limit with
 // them. The record says the limit was shown only when the lines were printed.
 func (r *run) show() error {
+	r.shownFrom = r.console.count()
 	for _, line := range r.plan.Words() {
 		r.console.Err("%s", line)
 	}

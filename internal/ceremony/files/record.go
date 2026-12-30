@@ -49,7 +49,7 @@ type PlanRoot struct {
 
 // Confirmation is "confirmation" of a record: how the plan was confirmed, and when.
 type Confirmation struct {
-	// By is "typed" or "flag".
+	// By is [ConfirmedTyped] or one of the four words after it. It decides the version of the record: [RecordVersion].
 	By string `json:"by"`
 	// At is when, a time; it is left out when not known.
 	At string `json:"at,omitempty"`
@@ -88,8 +88,9 @@ type Closes struct {
 // JournalAbsent is the value of a journal member of "closes" for a journal that was not there at the close.
 const JournalAbsent = "absent"
 
-// Record is record.json, version 1: the members of the table "The record" of
-// docs/reference/ceremony-record.md. A member whose shape the page leaves open or Proposed is
+// Record is record.json, version 1 or 2: the members of the table "The record" of
+// docs/reference/ceremony-record.md. The two versions differ only in the confirmation: version 2 must have one, and it is one
+// of the window. A member whose shape the page leaves open or Proposed is
 // kept as any, a list of any or strictjson.Raw, and is not looked into. The lists revocations and requests
 // are typed: [RevocationEntry] and [RecordRequest].
 //
@@ -208,12 +209,12 @@ var recordNoEmpty = []string{
 }
 
 // ReadRecord reads the bytes of one record.json. It reads the version first and alone: a version
-// other than 1 is a *[VersionError] and nothing else of the file is read. Any other fault
+// other than 1 and 2 is a *[VersionError] and nothing else of the file is read. Any other fault
 // wraps strictjson.ErrMalformed or is a *[FormatError]. It does not test the canonical form: the
 // caller does, on the same bytes, with canonjson.IsCanonical.
 func ReadRecord(data []byte) (*Record, error) {
 	var r Record
-	if err := readVersioned(data, "ceremony record", &r, recordNoEmpty...); err != nil {
+	if err := readUpTo(WindowRecordVersion, data, "ceremony record", &r, recordNoEmpty...); err != nil {
 		return nil, err
 	}
 	if err := r.validate(); err != nil {
@@ -309,13 +310,8 @@ func (r *Record) validate() error {
 	if err := c.refs("wanted", r.Wanted); err != nil {
 		return err
 	}
-	if cf := r.Confirmation; cf != nil {
-		if err := c.oneOf("confirmation.by", cf.By, "typed", "flag"); err != nil {
-			return err
-		}
-		if err := c.time("confirmation.at", cf.At, false); err != nil {
-			return err
-		}
+	if err := r.validateConfirmation(c); err != nil {
+		return err
 	}
 	if a := r.AdvisoryReview; a != nil {
 		if err := c.time("advisory_review.at", a.At, false); err != nil {
@@ -329,6 +325,28 @@ func (r *Record) validate() error {
 		return err
 	}
 	return r.validateKinds(c)
+}
+
+// validateConfirmation holds the confirmation to the version of the record, and refuses a button beside a signature: a click
+// alone is never the yes to a plan that signs (record 0018, rule 7).
+func (r *Record) validateConfirmation(c checker) error {
+	cf, words := r.Confirmation, []string{ConfirmedTyped, ConfirmedFlag}
+	if r.Version == WindowRecordVersion {
+		if cf == nil {
+			return c.missing("confirmation")
+		}
+		words = []string{ConfirmedName, ConfirmedEmail, ConfirmedButton}
+	}
+	if cf == nil {
+		return nil
+	}
+	if err := c.oneOf("confirmation.by", cf.By, words...); err != nil {
+		return err
+	}
+	if cf.By == ConfirmedButton && len(r.Signatures) > 0 {
+		return formatError(c.what, "confirmation.by", "is button in a record with signatures: a plan that signs is confirmed with a typed name")
+	}
+	return c.time("confirmation.at", cf.At, false)
 }
 
 // validateKinds checks what the table says of each kind of record: the closing record, the

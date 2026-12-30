@@ -802,7 +802,7 @@ func faultCases() []faultCase {
 		}, []string{"record-not-canonical"}},
 		{"a record of a version that is not known", "record-version-unknown", func(t *testing.T) *hbundle {
 			b := newHB(t, 3)
-			b.rewrite(t, b.recordPath(3), func(s string) string { return strings.Replace(s, `"version":1`, `"version":2`, 1) })
+			b.rewrite(t, b.recordPath(3), func(s string) string { return strings.Replace(s, `"version":1`, `"version":3`, 1) })
 			return b
 		}, []string{"record-off-chain", "record-version-unknown", "trust-set-unlisted"}},
 		{"a record that breaks a rule of the page", "record-invalid", func(t *testing.T) *hbundle {

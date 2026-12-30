@@ -1,6 +1,6 @@
 # 0018 — ritueel is used wholly in its app or wholly on the command line
 
-**Status:** Accepted
+**Status:** Accepted; amended by 0029
 **Date:** 2026-12-30
 
 ## Decision

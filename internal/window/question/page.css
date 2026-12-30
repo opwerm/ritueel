@@ -1,78 +1,142 @@
+/* The colours and the type of the app. look.json holds the same values under the names of the theme of the app, and
+   look_test.go compares them. The page loads no font: each list names faces that many systems have. */
 :root {
   color-scheme: light dark;
-  --paper: #ffffff;
-  --ink: #1c1b1a;
-  --soft: #55524e;
-  --line: #77736d;
-  --main: #1d4f91;
-  --on-main: #ffffff;
-  --note: #8a1c1c;
+  --ground: #f3eee2;
+  --paper: #faf7ef;
+  --sunk: #ebe4d3;
+  --ink: #1f1c17;
+  --dim: #5a523f;
+  --line: #cfc4a8;
+  --rule: #3a352b;
+  --pen: #23476a;
+  --on-pen: #fbf8ef;
+  --crit: #9a2b22;
+  --serif: 'IBM Plex Serif', 'Source Serif 4', Charter, 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+  --mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace;
+  --small: 0.9375rem;
+  --body: 1.0625rem;
+  --lead: 1.1875rem;
+  --heading: clamp(2rem, 1.3rem + 2.5vw, 3.2rem);
+  --ring: 3px;
+  --ring-offset: 3px;
+  --ring-radius: 4px;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --paper: #191817;
-    --ink: #f0eeea;
-    --soft: #bab5ad;
-    --line: #8f8a82;
-    --main: #a9c8f5;
-    --on-main: #10233d;
-    --note: #ffb4ab;
+    --ground: #151410;
+    --paper: #1d1b16;
+    --sunk: #0f0e0b;
+    --ink: #eae4d4;
+    --dim: #b0a78f;
+    --line: #4a4537;
+    --rule: #c9c0a8;
+    --pen: #8db3d8;
+    --on-pen: #10151a;
+    --crit: #ec8a7a;
   }
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 
 body {
   margin: 0;
-  background: var(--paper);
+  background: var(--ground);
   color: var(--ink);
-  font: 1.125rem/1.5 system-ui, sans-serif;
+  font: 1rem/1.55 var(--serif);
+  font-variant-numeric: lining-nums;
 }
 
-main {
-  max-width: 42rem;
-  margin: 0 auto;
-  padding: 3rem 1.5rem;
+header {
+  padding: 1rem;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--lead);
+  font-weight: 600;
+  line-height: 1.75rem;
 }
 
-h1 { font-size: 1.75rem; line-height: 1.25; margin: 0 0 1rem; }
-p { margin: 0 0 0.75rem; }
-ol { margin: 0 0 1rem; padding-left: 1.5rem; }
-dl { display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 1.5rem; margin: 0 0 1.5rem; }
-dt { color: var(--soft); grid-column: 1; }
+main { max-width: 1100px; margin: 0 auto; padding: 2rem 1rem; }
+
+h1 {
+  max-width: 21ch;
+  margin: 0 0 0.45em;
+  font-size: var(--heading);
+  font-weight: 500;
+  line-height: 1.08;
+  letter-spacing: -0.018em;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+}
+h1:focus { outline: none; }
+h2 { margin: 0 0 0.5em; font-size: var(--lead); font-weight: 600; line-height: 1.3; }
+p { max-width: 60ch; margin: 0 0 1em; overflow-wrap: anywhere; }
+strong { font-weight: 600; }
+
+/* What the yes covers. */
+section { max-width: 62ch; margin: 0 0 1.25rem; padding: 1rem 1.25rem; border: 2px solid var(--rule); background: var(--paper); }
+ol { margin: 0; padding-left: 1.5em; }
+li { margin: 0 0 0.35em; overflow-wrap: anywhere; }
+
+dl { display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 1.25rem; max-width: 62ch; margin: 0 0 1.25rem; }
+dt { color: var(--dim); grid-column: 1; }
 dd { margin: 0; grid-column: 2; overflow-wrap: anywhere; }
-.exact { font: 0.875rem/1.7 ui-monospace, monospace; }
-.note { color: var(--note); font-weight: 600; }
-.small { color: var(--soft); font-size: 1rem; min-height: 1.5rem; }
+.exact { font: 0.8125rem/1.9 var(--mono); }
 
-label { display: block; margin: 1.5rem 0 0.5rem; }
+.quiet { color: var(--dim); font-size: var(--small); }
+.quiet strong { color: var(--ink); }
+#said { min-height: 1.55em; margin: 0; }
+
+.fields { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; margin: 1.25rem 0 0.5rem; }
+.field { flex: 1 1 280px; max-width: 440px; margin: 0 0 0.75rem; }
+label { display: block; margin: 0 0 0.375rem; font-weight: 600; }
+label.light { font-weight: 400; }
+.field .quiet { margin: 0.375rem 0 0; }
+.field .quiet:empty { display: none; }
+
+.problem { display: flex; gap: 0.4375rem; align-items: baseline; margin: 0.375rem 0 0; color: var(--crit); font-size: var(--small); font-weight: 600; }
+.problem svg { flex: none; width: 1em; height: 1em; position: relative; top: 0.125em; fill: none; stroke: currentcolor; stroke-width: 1.6; }
 
 input {
   display: block;
   width: 100%;
-  margin: 0 0 0.75rem;
-  padding: 0.75rem;
-  border: 2px solid var(--line);
-  border-radius: 0.375rem;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 1.5px solid var(--rule);
+  border-radius: 4px;
   background: var(--paper);
   color: var(--ink);
   font: inherit;
   scroll-margin-bottom: 14rem; /* Who types in a small window sees the buttons too. */
 }
+input.secret { font-family: var(--mono); letter-spacing: 0.14em; }
+input[aria-invalid="true"] { border: 2.5px solid var(--crit); }
 
-.buttons { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 1.5rem; }
+.buttons { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 0.75rem; }
 
 button {
-  min-height: 2.75rem;
-  padding: 0.5rem 1.25rem;
-  border: 2px solid var(--line);
-  border-radius: 0.375rem;
-  background: var(--paper);
+  min-height: 48px;
+  padding: 0 22px;
+  border: 1.5px solid var(--rule);
+  border-radius: 4px;
+  background: transparent;
   color: var(--ink);
   font: inherit;
+  font-weight: 600;
 }
-
-button.main { background: var(--main); border-color: var(--main); color: var(--on-main); font-weight: 600; }
+button:hover { background: var(--sunk); }
+button.main { background: var(--ink); border-color: var(--ink); color: var(--ground); }
+button.main:hover { background: var(--pen); border-color: var(--pen); color: var(--on-pen); }
 button:disabled, button[aria-disabled="true"], input:disabled { opacity: 0.6; }
-input:focus-visible, button:focus-visible { outline: 3px solid var(--main); outline-offset: 3px; }
+input:focus-visible, button:focus-visible { outline: var(--ring) solid var(--pen); outline-offset: var(--ring-offset); border-radius: var(--ring-radius); }
+
+/* The steps of the width are those of the app. */
+@media (min-width: 641px) {
+  body { font-size: var(--body); }
+  header { padding: 1rem 2.5rem; }
+  main { padding: 2.75rem 2.5rem; }
+}
+@media (min-width: 1180px) {
+  main { padding: 2.75rem 0; }
+}

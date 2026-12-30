@@ -25,7 +25,7 @@ const (
 	RecordOffChain Code = "record-off-chain"
 	// RecordNotCanonical: a record is not in canonical form.
 	RecordNotCanonical Code = "record-not-canonical"
-	// RecordVersionUnknown: the version of a record is an integer other than 1.
+	// RecordVersionUnknown: the version of a record is an integer other than 1 and 2.
 	RecordVersionUnknown Code = "record-version-unknown"
 	// RecordInvalid: a record breaks the rules of the page, or is not a file that can be read.
 	RecordInvalid Code = "record-invalid"
