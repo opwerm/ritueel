@@ -4,7 +4,7 @@ import { useView } from '../../engine/context';
 import type { ChangesView, KeyFacts } from '../../engine/changes';
 import type { Place, View, Way } from '../../engine/types';
 import { to } from '../../lib/route';
-import { list, WAY_WORDS } from '../../lib/words';
+import { list, USE_WORDS, WAY_WORDS } from '../../lib/words';
 import { Actions, Dashed, GoTo, H1, Later, Quiet } from '../../ui/bits';
 import { H2 } from '../../ui/layout';
 import { Mono, T } from '../../ui/T';
@@ -310,15 +310,21 @@ function sign(key: KeyFacts): Said {
 
 function service(key: KeyFacts): Said {
   const [name = ''] = key.names;
+  const { program = '', plain, shared, soon } = key.service ?? {};
+  const lives = key.place === 'cards' ? 'on a card in the server' : SIGN_AT[key.place];
   return {
     title: `The intermediate of ${name}.`,
     facts: [
       ['What it is', 'The key of a service, with a certificate from your root. The service made it and keeps it. Your root signed for it'],
-      ['Lives', key.place === 'cards' ? 'on a card in the server' : SIGN_AT[key.place]],
+      ['Lives', plain ? `in ${program}. ritueel cannot check where this key lives: its request was a plain one, without a proof` : `${lives}${shared ? ', in the account of your root' : ''}. ${program} holds it`],
+      ...(plain ? [['May sign for', `${list(plain.names)}, for ${USE_WORDS[plain.which]}. You set these limits`] satisfies [string, string]] : []),
       ['Certificate valid until', key.until],
-      ['Next', 'Nothing. Its certificate is renewed every year, together with your root'],
+      ['Next', soon ? 'Renew its certificate now' : 'Nothing. Its certificate is renewed every year, together with your root'],
     ],
-    doings: [{ to: link.key(key.id, 'stolen'), title: 'It was stolen', text: 'Your root ends its certificate. Then the service makes a new key and sends a new request.' }],
+    doings: [
+      { to: link.sign(key.id, name), title: 'Renew its certificate', text: 'The service sends a new request, and your root signs a new certificate, valid for 13 months. You can do it before the old one ends.' },
+      { to: link.key(key.id, 'stolen'), title: 'It was stolen', text: 'Your root ends its certificate. Then the service makes a new key and sends a new request.' },
+    ],
     more: <Quiet>ritueel does not hold this key. To sign for it again, the service sends you a new request.</Quiet>,
   };
 }

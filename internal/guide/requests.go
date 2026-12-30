@@ -19,11 +19,15 @@ const Plain = "ritueel cannot check where this key lives."
 // Instruction is what a person does in the other program. ritueel copies only on the page of the public key, so the app never copies a command: it is
 // typed, saved as a file, or copied from the guide in the normal browser.
 type Instruction struct {
-	// Text says what to do, in plain sentences.
+	// Text says what to do, in plain sentences. The app shows each sentence as one step. A sentence with the words of ThisCommand takes the next line
+	// of Type.
 	Text string `json:"text"`
 	// Type are the commands to type, one in each line. Words in capitals are for the person to fill in. It is empty where ritueel knows no command.
 	Type []string `json:"type,omitempty"`
 }
+
+// ThisCommand marks the sentence of an Instruction that a command belongs to.
+const ThisCommand = "this command"
 
 // Request is how the request of one program comes to ritueel and how the answer goes back.
 type Request struct {
@@ -80,27 +84,57 @@ func Requests() []Request {
 		{
 			ID: RequestSluis, Title: "sluis", Summary: "Two files, the request and its proof.",
 			Files: []string{"request.csr.pem", "request.proof.json"}, Answer: []string{"answer.cert.pem", "answer.result.json"},
+			// The options are those of its command line, read on 2026-12-30. The files are named after the boundary.
 			Get: Instruction{
-				Text: "Ask sluis for a request, with the options that its guide names. It writes two files and shows a fingerprint.",
-				Type: []string{"sluis key request"},
+				Text: "On the machine of the service, type this command. " +
+					"sluis makes the key when there is none yet, and keeps it. It writes two files into the folder requests: the request, and the proof of where the key lives. " +
+					"It also shows the fingerprint of the key: write it down, because you compare it here before the root signs. " +
+					"Bring both files to this computer.",
+				Type: []string{"sluis key request --boundary BOUNDARY --dns-zone ZONE --out requests"},
 			},
 			Install: Instruction{
-				Text: "Give the answer files to sluis, with the options that its guide names.",
-				Type: []string{"sluis key install"},
+				Text: "Bring the two answer files to the machine of the service, into a folder with the name answers. " +
+					"Bring your root certificate too, as the file root-certificate.pem. " +
+					"On that machine, type this command. " +
+					"sluis checks the answer and installs the certificate. See it with this command.",
+				Type: []string{
+					"sluis key install --boundary BOUNDARY --requests requests --ca-bundle root-certificate.pem answers",
+					"sluis key status --boundary BOUNDARY",
+				},
 			},
-			Have: "I have the files", Mark: NotTried,
+			Have: "I have the two files", Mark: NotTried,
 		},
 		plain(RequestOpenBao, "OpenBao",
 			Instruction{
-				Text: "Have OpenBao make the key of its intermediate and save the request as a file. Choose the key type P-384.",
+				Text: "OpenBao makes the key and the request of the intermediate with this command. " +
+					"In it, pki is the place of the intermediate in OpenBao: yours may have another name. " +
+					"The two options at its end ask for a key of the type P-384, because ritueel refuses another type. " +
+					"The key stays in OpenBao, and the request is saved as the file request.csr.pem. " +
+					"Bring this file to this computer.",
 				Type: []string{`bao write -field=csr pki/intermediate/generate/internal common_name="NAME" key_type=ec key_bits=384 >request.csr.pem`},
 			},
 			Instruction{
-				Text: "Give the certificate back to the same OpenBao.",
+				Text: "Bring the answer file to the machine where you use OpenBao. " +
+					"Give it to the same OpenBao with this command. " +
+					"The answer holds the certificate alone. Whether OpenBao wants your root certificate in the same file is still to be checked.",
 				Type: []string{"bao write pki/intermediate/set-signed certificate=@answer.cert.pem"},
 			}),
+		// Its CA issuer reads a key and a certificate from a secret. Its documentation names no command that writes a request for a root outside the cluster.
 		plain(RequestCertManager, "cert-manager",
-			Instruction{Text: "Have cert-manager make a request for a certificate authority with a P-384 key, and save the request of its CertificateRequest as a file."},
-			Instruction{Text: "Give the certificate to the issuer of cert-manager that holds the key of this request."}),
+			Instruction{
+				Text: "cert-manager takes an intermediate as a Kubernetes secret, with a certificate and its key. " +
+					"Make a key of the type P-384 and a plain request for it, a file of the kind .csr.pem, with the tool that your team uses for keys. " +
+					"The documentation of cert-manager names no command for this: which one to use is still to be checked. " +
+					"Keep the key where it was made, and bring only the request file to this computer.",
+			},
+			Instruction{
+				Text: "Put the answer and the key of the intermediate into a Kubernetes secret, in the namespace of your Issuer: the certificate as tls.crt, the key as tls.key. " +
+					"In tls.crt the intermediate comes first, and your root certificate may follow it. " +
+					"Name that secret in your Issuer, under spec.ca.secretName. " +
+					"A ClusterIssuer reads the secret from the namespace cert-manager, unless yours is set up otherwise. " +
+					"See that the Issuer is ready with this command. " +
+					"cert-manager does not renew this certificate by itself: in about a year you bring a new request to ritueel.",
+				Type: []string{"kubectl get issuers NAME -n NAMESPACE -o wide"},
+			}),
 	}
 }

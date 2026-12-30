@@ -8,7 +8,20 @@ import { useEngine } from '../engine/context';
 import { T } from '../ui/T';
 
 /** The steps with the drawn computer beside the words. */
-const TWO_COLUMNS: ReadonlySet<StepKind> = new Set<StepKind>(['new-card', 'touch', 'make-key', 'root-make', 'root-certificate', 'by-itself']);
+const TWO_COLUMNS: ReadonlySet<StepKind> = new Set<StepKind>([
+  'new-card',
+  'touch',
+  'make-key',
+  'root-make',
+  'root-certificate',
+  'by-itself',
+  'sign-get',
+  'sign-open',
+  'sign-limits',
+  'sign-unlock',
+  'sign-answer',
+  'sign-install',
+]);
 
 /** The heading of a step is a little smaller than the one of a page. */
 const STEP = '[--h1:clamp(2rem,1.3rem+2.1vw,2.9rem)]';

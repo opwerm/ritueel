@@ -8,7 +8,6 @@ import { doRootStep, ROOT_WANT } from '../../try/parts/root.testkit';
 import { person } from '../../try/testkit';
 import { KeyPage } from '../changes/KeyPage';
 import { pairIn } from './Choices';
-import { root } from './index';
 
 // Every page of a certificate root, from the walks through all its places, with the mistakes that change a page.
 
@@ -107,11 +106,6 @@ describe('the words of a certificate root', () => {
 
   it('a sheet without a root says that the key is not there', () => {
     expect(wordsOf(drawn(homeAfter('made'), sheet))).toContain('This key is not here any more.');
-  });
-
-  it('signing an intermediate says that it is not part of the app yet', () => {
-    const { sign: Sign } = root.pages ?? {};
-    expect(Sign && wordsOf(drawn(homeAfter('root-cards'), <Sign rest={['me', 'root']} />))).toContain('This page is not part of the app yet.');
   });
 
   it('two cards that exist are offered only when there are two', async () => {

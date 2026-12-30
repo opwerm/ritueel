@@ -1,8 +1,12 @@
 // Words that several pages share.
+import type { Use } from '../engine/sign';
 import type { Way } from '../engine/types';
 
 /** "root-a", "root-a and root-b", "root-a, root-b and day-a". */
 export const list = (names: readonly string[]): string => (names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+
+/** For whom an intermediate makes certificates. */
+export const USE_WORDS: Record<Use, string> = { servers: 'servers', clients: 'clients', both: 'servers and clients' };
 
 /** The three things that ritueel makes, in the agreed order. */
 export const WAYS: readonly Way[] = ['gpg', 'root', 'software'];

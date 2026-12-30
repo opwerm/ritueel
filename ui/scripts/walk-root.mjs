@@ -193,8 +193,8 @@ try {
   await press('Back');
   await see('Your root is made.');
   await press('Sign an intermediate');
-  await see('Sign an intermediate.');
-  await has('This page is not part of the app yet.', 'signing an intermediate says that it is not there yet');
+  await see('This is what we will do.');
+  await has('Your root signs a request of the service.', 'the plan of an intermediate is there (walk-sign.mjs goes on from it)');
   await shot('18-sign');
   await press('Cards');
   await see('Your cards.');

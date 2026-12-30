@@ -232,7 +232,7 @@ ui-try: ui-install
     for _ in $(seq 1 50); do [ -s "$log" ] && break; sleep 0.1; done
     url=$(head -1 "$log")
     [ -n "$url" ] || { echo "ui-try: the server printed no address" >&2; exit 1; }
-    for walk in try-walk walk-root walk-places walk-changes; do
+    for walk in try-walk walk-root walk-sign walk-places walk-changes; do
         node "scripts/$walk.mjs" "$url" 1280 800 light
         node "scripts/$walk.mjs" "$url" 390 844 dark
     done

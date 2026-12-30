@@ -33,6 +33,7 @@ import {
   type MadeKey,
 } from './changesKeys';
 import { mainTouches } from './first';
+import * as sign from './sign';
 
 const NOT_PLAYED = 'This goal is described here, but it cannot be played yet.';
 
@@ -840,6 +841,7 @@ function stolen(key: MadeKey, name: string, service: boolean): Draft {
   const [a = ''] = key.main;
   const opens = at === 'cards' ? `${a} and its PIN` : at === 'cloud' ? 'the sign-in to the cloud account of your key' : 'your passphrase';
   if (service) {
+    const runsOut = key.services.find((s) => s.name === name)?.until;
     return toRead('stolen', way, at, {
       lead: `After this the certificate of ${name} is ended, and ${name} has a certificate for a new key. Your root stays as it is.`,
       parts: [
@@ -853,7 +855,7 @@ function stolen(key: MadeKey, name: string, service: boolean): Draft {
       ready: `${at === 'cards' ? `the root card that signed the certificate of ${name}, with its PIN` : opens}, and the new request file of ${name}.`,
       who: [
         {
-          text: `Every machine that talks to ${name} needs the new list of ended certificates. A machine that does not read it trusts the stolen key until its certificate runs out, on ${SHORT}. ${name} installs its new certificate.`,
+          text: `Every machine that talks to ${name} needs the new list of ended certificates. A machine that does not read it trusts the stolen key until its certificate runs out, on ${runsOut ? dayText(runsOut) : SHORT}. ${name} installs its new certificate.`,
         },
       ],
       notBuilt: 'This is not built yet.',
@@ -877,7 +879,8 @@ function stolen(key: MadeKey, name: string, service: boolean): Draft {
 
 /* ---- all of them ---- */
 
-function draftOf(world: World, want: ChangesWant): Draft | undefined {
+/** Signing an intermediate is written in sign.ts. */
+function draftOf(world: World, want: Exclude<ChangesWant, { goal: 'sign' }>): Draft | undefined {
   if (want.goal === 'practise') return practise(want.way);
   const keys = keysOf(world);
   if (want.goal === 'lost-card' || want.goal === 'card-up') {
@@ -914,6 +917,7 @@ function draftOf(world: World, want: ChangesWant): Draft | undefined {
 }
 
 export function preview(world: World, want: ChangesWant): ChangesPreview {
+  if (want.goal === 'sign') return sign.preview(world, want);
   const draft = draftOf(world, want);
   if (!draft) throw new Error(`there is no plan for ${want.goal}`);
   return previewOf(world, want, draft);
@@ -921,6 +925,7 @@ export function preview(world: World, want: ChangesWant): ChangesPreview {
 
 /** The goal itself, or nothing when it can only be read. */
 export function goal(world: World, want: ChangesWant): MadeGoal | undefined {
+  if (want.goal === 'sign') return sign.goal(world, want);
   const draft = draftOf(world, want);
   if (!draft || !canStart(draft)) return undefined;
   return {

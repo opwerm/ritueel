@@ -5,7 +5,9 @@
 // and the software key that were made here are with their areas, and the others are in world.areas.changes.more.
 import type { Account, CardFacts, ChangesLeft, ChangesView, Day, Gone, KeyFacts } from '../../engine/changes';
 import type { FirstLeft } from '../../engine/first';
+import type { ProgramId, Use } from '../../engine/sign';
 import type { KeyGroup, KeyTile, Owner, Place, Thing, View, Way } from '../../engine/types';
+import { catalogue } from '../../lists/catalogue';
 import { list, WAY_WORDS } from '../../lib/words';
 import { colourOf, freeNames, LONG, OLD_KEY, pinOf, RENEW_BY, SHORT, TODAY, type MadeCard, type SignKey, type World } from '../world';
 
@@ -16,6 +18,20 @@ export interface MadeOld {
   /** The day-to-day cards whose keys it signed. */
   days: string[];
   end?: Day;
+}
+
+/** An intermediate that a root signed. */
+export interface MadeService {
+  name: string;
+  /** Where the key lives, from the proof of its request. After a plain request nobody knows. */
+  place?: Place;
+  /** Without one it is sluis. */
+  program?: ProgramId;
+  /** The limits that the person set for a plain request. */
+  limits?: { names: string[]; which: Use };
+  /** The key is in the cloud account of the root. */
+  shared?: boolean;
+  until?: Day;
 }
 
 /** One main key or root of one owner. */
@@ -34,7 +50,7 @@ export interface MadeKey {
   /** Day-to-day cards whose keys ended. They stay in the list. */
   ended: string[];
   signs: SignKey[];
-  services: { name: string; place: Place }[];
+  services: MadeService[];
   /** Where the person saved the root certificate file, when that was here. */
   savedIn?: string;
   old?: MadeOld;
@@ -71,6 +87,11 @@ export const freshChanges = (): ChangesWorld => ({
   lacks: {},
   done: [],
 });
+/** The day some months and days later. */
+export function later({ year, month, day }: Day, months: number, days = 0): Day {
+  const at = new Date(Date.UTC(year, month - 1 + months, day + days));
+  return { year: at.getUTCFullYear(), month: at.getUTCMonth() + 1, day: at.getUTCDate() };
+}
 export const now = (world: World) => dayText(world.areas.changes.today);
 export const note = (world: World, text: string) => void world.areas.changes.done.unshift({ day: now(world), text });
 
@@ -83,12 +104,12 @@ const personOf = ({ person, gpg, areas: { root, places } }: World) =>
 export function keysOf(world: World): MadeKey[] {
   const { gpg, areas } = world;
   const { mine, more } = areas.changes;
-  const { made, name, savedIn } = areas.root;
+  const { made, name, savedIn, services } = areas.root;
   const { software } = areas.places;
   const me = { owner: 'me', who: personOf(world), days: [], ended: [], signs: [], services: [] };
   const own: MadeKey[] = [];
   if (gpg) own.push({ ...me, way: 'gpg', title: '', place: gpg.place ?? 'cards', main: gpg.main, days: gpg.days, signs: gpg.sign ?? [], ...mine });
-  if (made) own.push({ ...me, way: 'root', title: name, place: made.place, main: made.names, savedIn });
+  if (made) own.push({ ...me, way: 'root', title: name, place: made.place, main: made.names, savedIn, services });
   if (software) own.push({ ...me, way: 'software', title: software.name, address: software.address, place: software.place, main: software.main, signs: software.sign });
   return [...own, ...more];
 }
@@ -96,13 +117,13 @@ export function keysOf(world: World): MadeKey[] {
 export function setKey(world: World, key: MadeKey, change: Partial<MadeKey>): void {
   const { changes, root, places } = world.areas;
   const next = { ...key, ...change };
-  const { main, days, place, signs, ended, old, brought } = next;
+  const { main, days, place, signs, services, ended, old, brought } = next;
   const mine = key.owner === 'me' ? key.way : undefined;
   if (mine === 'gpg' && world.gpg) {
     world.gpg = { ...world.gpg, main, days, place, sign: signs };
     changes.mine = { ended, old, brought };
     // A new root or a new software key beside an old one is only a plan to read, so these two have no old key to keep.
-  } else if (mine === 'root' && root.made) root.made = { place, names: main };
+  } else if (mine === 'root' && root.made) Object.assign(root, { made: { place, names: main }, services });
   else if (mine === 'software' && places.software) places.software = { ...places.software, place, main, sign: signs };
   else changes.more = changes.more.map((k) => (sameKey(k, key) ? next : k));
 }
@@ -204,6 +225,10 @@ function placesOf(world: World, key: MadeKey): KeyFacts['places'] {
   return [...(key.place === 'cloud' ? [at('cloud', 'same'), at('cloud', 'other')] : [at(key.place)]), ...others];
 }
 
+export const programName = (id: ProgramId): string => catalogue().requests.find((r) => r.id === id)?.title ?? id;
+/** From how many days before its end a certificate "ends soon". */
+const SOON = 60;
+
 function factsOf(world: World, key: MadeKey): KeyFacts[] {
   const state = world.areas.changes;
   const many = several(world);
@@ -271,8 +296,17 @@ function factsOf(world: World, key: MadeKey): KeyFacts[] {
     });
   }
   for (const { name, place } of key.signs) facts.push({ ...base, id: idOf(key, name), kind: 'sign', place, names: [name], things: [thingOf(name, place, 'sign')], until: SHORT });
-  for (const { name, place } of key.services) {
-    facts.push({ ...base, id: idOf(key, `service-${name}`), kind: 'service', place, names: [name], things: [{ name, kind: 'certificate', role: 'sign', colour: colourOf(key.main[0] ?? '') }], until: SHORT });
+  for (const { name, place = 'file', program = 'sluis', limits, shared = false, until } of key.services) {
+    facts.push({
+      ...base,
+      id: idOf(key, `service-${name}`),
+      kind: 'service',
+      place,
+      names: [name],
+      things: [{ name, kind: 'certificate', role: 'sign', colour: colourOf(key.main[0] ?? '') }],
+      until: until ? dayText(until) : SHORT,
+      service: { program: programName(program), plain: limits, shared, soon: !!until && number(until) <= number(later(state.today, 0, SOON)) },
+    });
   }
   return facts;
 }
@@ -312,8 +346,11 @@ function tileText(world: World, key: MadeKey, facts: KeyFacts): string {
       return facts.under ? 'Old day-to-day card. Its keys belong to the old main key, and end with it.' : `Day-to-day card. It signs, logs in and opens mail. ${until}`;
     case 'sign':
       return `Signing key, ${IN[facts.place]}. ${key.way === 'gpg' ? 'It signs only.' : facts.place === 'cloud' ? 'It signs releases without a person.' : 'It signs releases.'} ${until}`;
-    case 'service':
-      return `Its key lives ${IN[facts.place]}. Its certificate is valid until ${facts.until}.`;
+    case 'service': {
+      const { program, plain, soon } = facts.service ?? {};
+      const lives = plain ? `Its key is in ${program}. ritueel cannot check where this key lives.` : `Its key lives ${IN[facts.place]}.`;
+      return `${lives} Its certificate ${soon ? 'ends soon, on' : 'is valid until'} ${facts.until}.`;
+    }
   }
 }
 

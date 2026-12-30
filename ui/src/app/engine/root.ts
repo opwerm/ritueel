@@ -1,10 +1,13 @@
 // Area "root": the certificate root on two cards, in the cloud and in a locked file, and its root certificate. Signing an
-// intermediate is not built yet (see areas/root).
+// intermediate has its own file (sign.ts).
+import type { SignAct, SignNow, SignRun, SignStep } from './sign';
 import type { Colour, StepBase, Thing } from './types';
 
-export type RootRun = 'root-keys';
+export type RootRun = 'root-keys' | SignRun;
 
-export type RootStep = StepBase &
+export type RootStep = SignStep | MakeStep;
+
+type MakeStep = StepBase &
   (
     | { kind: 'root-name' }
     /** The cloud service or ritueel makes the root key by itself. */
@@ -19,6 +22,7 @@ export type RootStep = StepBase &
   );
 
 export type RootAct =
+  | SignAct
   | { do: 'root-name'; name: string }
   | { do: 'root-certificate-place' }
   | { do: 'root-certificate-save' }
@@ -37,6 +41,7 @@ export interface RootNow {
     /** Where the file will be saved, or is saved. */
     savedIn: string;
   };
+  sign?: SignNow;
 }
 
 export const ROOT_NAME_LONGEST = 45;

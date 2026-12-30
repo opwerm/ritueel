@@ -32,7 +32,7 @@ function Label({ x, y, name, room = 98 }: { x: number; y: number; name: string; 
 }
 
 export interface ArtProps {
-  thing: Pick<Thing, 'name' | 'kind' | 'role' | 'colour' | 'lost'>;
+  thing: Pick<Thing, 'name' | 'kind' | 'role' | 'colour' | 'lost' | 'unsigned'>;
   /** Drawn at the side of the computer: plugged in, or a little away from it. */
   port?: { plugged: boolean };
   /** The card blinks and waits for a touch. */
@@ -48,7 +48,7 @@ export function Art({ thing, ...how }: ArtProps) {
   if (thing.kind === 'certificate') return <DocumentArt colour={thing.colour} done={how.done} />;
   if (thing.kind === 'old') return <OldArt thing={thing} done={how.done} />;
   if (thing.kind === 'cloud' || thing.kind === 'file') return <SoftArt thing={thing} done={how.done} works={how.works} />;
-  if (thing.kind === 'document') return <DocumentArt colour={thing.colour} done={how.done} />;
+  if (thing.kind === 'document') return <DocumentArt colour={thing.colour} sealed={!thing.unsigned} done={how.done} />;
   return <CardArt thing={thing} {...how} />;
 }
 

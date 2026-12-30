@@ -112,7 +112,7 @@ describe('every link leads to a page', () => {
 
   it('meets every kind of page, and says of those that come later that they come later', () => {
     expect([...met].sort()).toEqual(['add', 'card', 'cards', 'files', 'key', 'keys', 'make', 'open', 'practise', 'publish', 'sign', 'signing-key']);
-    expect([...later].sort()).toEqual(['add software', 'publish', 'sign', 'signing-key']);
+    expect([...later].sort()).toEqual(['add software', 'publish', 'signing-key']);
   });
 
   it('would find an address that no page answers', async () => {

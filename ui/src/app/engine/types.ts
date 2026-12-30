@@ -46,6 +46,8 @@ export interface Thing {
   colour?: Colour;
   /** A card that was lost or stolen. It is drawn as one. */
   lost?: boolean;
+  /** A document that nobody signed yet, such as a request. It is drawn without a seal. */
+  unsigned?: boolean;
 }
 
 /**

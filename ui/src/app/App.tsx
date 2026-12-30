@@ -23,7 +23,8 @@ const FIRST_WANT: Omit<Want, 'way'> = { place: 'cards', days: 1, old: true, clou
 const SAME_PAGE: ReadonlySet<Phase> = new Set<Phase>(['plug', 'pin', 'cards', 'ready']);
 
 function stepKey({ id, at, now }: Goal): string {
-  return ['step', id, at, SAME_PAGE.has(now.phase) ? 'desk' : now.phase, now.oldKey?.opened ? 'opened' : ''].join(' ');
+  const { opened, differs } = now.root?.sign ?? {};
+  return ['step', id, at, SAME_PAGE.has(now.phase) ? 'desk' : now.phase, now.oldKey?.opened ? 'opened' : '', opened ?? '', differs ? 'differs' : ''].join(' ');
 }
 
 export function App({ engine, outfit }: { engine: Engine; outfit: Outfit }) {

@@ -56,6 +56,8 @@ These goals can be clicked through. That says nothing about the program: each pl
   want, a signing key in the cloud.
 - A GPG key for software, in the same three places, with one signing key.
 - An own certificate root, in the same three places, on new cards or on the two root cards that you have.
+- An intermediate that the root signs, for sluis, OpenBao or cert-manager, and its new certificate before the old one ends. No
+  other program is called, and no file is opened. Nobody tried ritueel with OpenBao or cert-manager.
 - A card is lost or stolen: a day-to-day card, or a root card with every key on it.
 - One more day-to-day card.
 - A new main GPG key on two new cards or in a locked file, and the end of the old one.
@@ -63,7 +65,7 @@ These goals can be clicked through. That says nothing about the program: each pl
 A goal that publishes stops at the page before Publish. These are plans to read, and do not start: renewing, a new main GPG
 key in the cloud, a new root or a new software key in place of an old one, a stolen signing key or service key, bringing a
 card up to date, and practising with test cards.
-Signing an intermediate, Publish and adding a signing key have a page that says that it is not there yet.
+Publish and adding a signing key have a page that says that it is not there yet.
 
 - `src/app/engine/types.ts` is the border. The screens draw a View and send an Act, and know nothing behind it.
   `src/app/try/` is the engine with made-up cards, in memory. Only this folder knows that they are made up.
@@ -79,12 +81,12 @@ Signing an intermediate, Publish and adding a signing key have a page that says 
   reason that stands under "How the demo mode works".
 - It stores the choice of light or dark, and nothing else. A reload starts again.
 
-`just ui-try` builds it into `dist-try/`, checks the build, and runs the four walks through it in Chrome. By hand: `npm run build:try`,
+`just ui-try` builds it into `dist-try/`, checks the build, and runs the five walks through it in Chrome. By hand: `npm run build:try`,
 then `node scripts/serve.mjs 8765 --try` and open `http://127.0.0.1:8765/try/`. Its tests run with `npm test`:
 `src/app/rules.test.ts` (the borders between the folders, secrets, storage), `hostile.test.tsx` (every string of every
 View is data), `links.test.tsx` (every link of every page leads to a page), `try/engine.test.ts`, `lists/lists.test.ts`, and
-the tests of each area. `scripts/walk-root.mjs`, `walk-places.mjs` and `walk-changes.mjs` walk through the other goals in
-Chrome. They take the same words as `npm run walk:try`.
+the tests of each area. `scripts/walk-root.mjs`, `walk-sign.mjs`, `walk-places.mjs` and `walk-changes.mjs` walk through the
+other goals in Chrome. They take the same words as `npm run walk:try`.
 
 ## Screens
 

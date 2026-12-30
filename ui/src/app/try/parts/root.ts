@@ -5,12 +5,15 @@
 // program. The lists know a root only on two cards that exist already. That two new cards are made ready first, that the
 // person names the root, and what is put away at the end is added here. So are the touches and the minutes.
 import { rootNameProblem } from '../../engine/root';
-import type { Place, Preview, Thing, Want } from '../../engine/types';
+import type { ProgramId } from '../../engine/sign';
+import type { Place, Preview, StepKind, Thing, Want } from '../../engine/types';
 import { goalOf, planOf, type ListPlan, type ListStep, type Names } from '../../lists/catalogue';
 import { list } from '../../lib/words';
 import type { Machine, TryPart } from '../part';
 import { colourOf, freeNames, learn, LONG, OLD_KEY, type MadeGoal, type MadeStep, type World } from '../world';
-import { keysOf, pairOf } from './changesKeys';
+import { keysOf, pairOf, type MadeService } from './changesKeys';
+import * as sign from './sign';
+import { nextPlace, SAVE_IN, type SignWorld } from './sign';
 import { softMainSteps } from './soft';
 
 export interface RootWorld {
@@ -20,9 +23,14 @@ export interface RootWorld {
   savedIn: string;
   /** The root that is made, and the names of the cards, the cloud key or the file that hold its keys. */
   made?: { place: Place; names: string[] };
+  /** The intermediates that this root signed. */
+  services: MadeService[];
+  /** The owners whose root may sign for a key in a locked file. */
+  fileKeys: string[];
+  /** The request that is signed now. */
+  sign?: SignWorld;
 }
-const SAVE_IN = ['Folder Documents/keys', 'USB stick SAFE-1', 'USB stick SAFE-2', 'Network folder vault'];
-export const freshRoot = (): RootWorld => ({ name: '', savedIn: SAVE_IN[0] ?? '' });
+export const freshRoot = (): RootWorld => ({ name: '', savedIn: SAVE_IN[0] ?? '', services: [], fileKeys: [] });
 
 const TEST_NAME = 'Example Lab Root';
 
@@ -255,9 +263,17 @@ function upTo({ world }: Machine, kind: string, want: Want = ROOT_WANT): MadeGoa
   return made;
 }
 
+const signAt =
+  (kind: StepKind, program: ProgramId, place: Place = 'cards') =>
+  (m: Machine) => {
+    haveRoot(m.world, place);
+    sign.startAt(m, kind, program);
+  };
+
 export const root: TryPart = {
   makes: { root: { preview, goal } },
   enter: {
+    ...sign.enter,
     'root-make': (m) => {
       m.later(2000, () => m.finishStep(1900));
       return { phase: 'work' };
@@ -266,6 +282,7 @@ export const root: TryPart = {
     'root-away': ({ world }, { step }) => ({ phase: 'form', places: step.kind === 'root-away' && !step.cards.length ? [...world.places] : undefined }),
   },
   acts: {
+    ...sign.acts,
     'root-name': (m, { name }) => {
       if (!isStep(m, 'root-name') || rootNameProblem(name)) return;
       m.world.areas.root.name = name;
@@ -274,7 +291,7 @@ export const root: TryPart = {
     'root-certificate-place': (m) => {
       if (!isStep(m, 'root-certificate')) return;
       const { root } = m.world.areas;
-      root.savedIn = SAVE_IN[(SAVE_IN.indexOf(root.savedIn) + 1) % SAVE_IN.length] ?? root.savedIn;
+      root.savedIn = nextPlace(root.savedIn);
       m.show({ phase: 'form', root: certificateOf(m) });
     },
     'root-certificate-save': (m) => {
@@ -296,5 +313,23 @@ export const root: TryPart = {
     { id: 'root-both', title: 'Your keys: GPG key and root on the same cards', set: (m) => haveRoot(m.world, 'cards', { gpg: true }) },
     { id: 'root-cloud', title: 'Your keys: root in the cloud', set: (m) => haveRoot(m.world, 'cloud') },
     { id: 'root-file', title: 'Your keys: root in a locked file', set: (m) => haveRoot(m.world, 'file') },
+    {
+      id: 'sign-services',
+      title: 'Your keys: a root with two services, one ends soon',
+      set: (m) => {
+        haveRoot(m.world, 'cards');
+        sign.haveServices(m.world);
+      },
+    },
+    { id: 'sign-program', title: 'Sign an intermediate: which program', set: signAt('sign-program', 'sluis') },
+    { id: 'sign-get', title: 'Sign an intermediate, OpenBao: get the request', set: signAt('sign-get', 'openbao') },
+    { id: 'sign-open', title: 'Sign an intermediate, sluis: open the request', set: signAt('sign-open', 'sluis') },
+    { id: 'sign-limits', title: 'Sign an intermediate, cert-manager: set the limits', set: signAt('sign-limits', 'cert-manager') },
+    { id: 'sign-compare', title: 'Sign an intermediate, OpenBao: compare the fingerprint', set: signAt('sign-compare', 'openbao') },
+    { id: 'sign-touch', title: 'Sign an intermediate, root card: the touches', set: signAt('touch', 'sluis') },
+    { id: 'sign-cloud', title: 'Sign an intermediate, root in the cloud: its account', set: signAt('sign-cloud', 'sluis', 'cloud') },
+    { id: 'sign-unlock', title: 'Sign an intermediate, root in a locked file: open it', set: signAt('sign-unlock', 'openbao', 'file') },
+    { id: 'sign-answer', title: 'Sign an intermediate, sluis: save the answer', set: signAt('sign-answer', 'sluis') },
+    { id: 'sign-install', title: 'Sign an intermediate, cert-manager: install the answer', set: signAt('sign-install', 'cert-manager') },
   ],
 };

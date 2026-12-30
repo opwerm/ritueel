@@ -1,6 +1,7 @@
 // Area "changes": what can happen to keys and cards that exist. The sheet of a key and of a card, lost or stolen, one more
 // day-to-day card, renew, a new key in the same or in another place, the day and the end of an old key, keys that were made
 // before, practise, files and settings.
+import type { Use } from './sign';
 import type { Ask, LinkName, PinWanted, Place, StepBase, Thing, Way } from './types';
 
 /* ---- the goals ---- */
@@ -17,6 +18,8 @@ export type ChangesWant =
   | { goal: 'replace'; key: string; place: Place; account?: Account }
   | { goal: 'end'; key: string }
   | { goal: 'stolen'; key: string }
+  /** The root `key` signs an intermediate. `service`: one that has a certificate already, and gets a new one. */
+  | { goal: 'sign'; key: string; service?: string }
   | { goal: 'practise'; way: Way };
 
 /** The plan of a ChangesWant. The program writes these words, because they name keys, cards and owners. */
@@ -160,6 +163,20 @@ export interface KeyFacts {
   under?: boolean;
   /** A main key without an old one: where a new one can be made. The first ones are the same kind of place as today. */
   places: { place: Place; account?: Account; thing: Thing }[];
+  /** The intermediate of a service. */
+  service?: ServiceFacts;
+}
+
+/** What ritueel knows about an intermediate. */
+export interface ServiceFacts {
+  /** The program that holds it. */
+  program: string;
+  /** Set after a plain request: ritueel cannot check where the key lives, so `place` says nothing. The person set these limits. */
+  plain?: { names: string[]; which: Use };
+  /** The key is in the cloud account of the root. */
+  shared: boolean;
+  /** The certificate ends in the next weeks. */
+  soon: boolean;
 }
 
 /** The facts of one card. */
