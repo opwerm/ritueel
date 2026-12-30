@@ -21,6 +21,8 @@ func TestEveryFormFitsItsWindow(t *testing.T) {
 		"source": `window.broken = []; addEventListener('securitypolicyviolation', (e) => broken.push(e.violatedDirective), true);`,
 	}, nil)
 
+	size := `innerWidth + 'x' + innerHeight`
+	whole := k.eval(size)
 	looks := []struct {
 		name, scheme string
 		width        int
@@ -50,6 +52,9 @@ func TestEveryFormFitsItsWindow(t *testing.T) {
 			}
 		}
 		k.call(k.session, "Emulation.clearDeviceMetricsOverride", nil, nil)
+		// The window takes its own size back a moment later. A click before that would miss its button.
+		k.page("the size of the window", size+` === '`+whole+`'`)
+		k.eval(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(''))))`)
 	}
 	no := func(end <-chan secretEnd) {
 		t.Helper()
