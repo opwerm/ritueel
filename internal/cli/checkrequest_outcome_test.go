@@ -37,11 +37,11 @@ func passed(n int) []handoff.CheckStatus {
 	return out
 }
 
-func TestEvidenceVerifiersRegistersTheTwoCardStoresAndNoOther(t *testing.T) {
+func TestEvidenceVerifiersRegistersTheCardStoresAndTheCloudKey(t *testing.T) {
 	for _, call := range []*Call{nil, {}} {
 		got := evidenceVerifiers(call, nil)
-		if len(got) != 2 || got[handoff.StorePIV] == nil || got[handoff.StoreOpenPGPCard] == nil {
-			t.Errorf("evidenceVerifiers = %#v, want one verifier for piv and one for openpgp-card", got)
+		if len(got) != 3 || got[handoff.StorePIV] == nil || got[handoff.StoreOpenPGPCard] == nil || got[handoff.StoreKMS] == nil {
+			t.Errorf("evidenceVerifiers = %#v, want one verifier for piv, one for openpgp-card and one for aws-kms", got)
 		}
 	}
 }
@@ -281,7 +281,7 @@ func TestTheErrorOfACheckThatCouldNotDecideSaysWhichCheckDidNotRunFirst(t *testi
 		wantNot []string
 	}{
 		{"no verifier", fmt.Errorf("%w: store piv", handoff.ErrNoVerifier), v,
-			[]string{"request stem is not accepted and not refused", "no evidence verifier", "no request of the store aws-kms", "check 7"}, []string{"openpgp"}},
+			[]string{"request stem is not accepted and not refused", "no evidence verifier", "no verifier for the store", "check 7"}, []string{"openpgp"}},
 		{"a type that is not built", fmt.Errorf("%w", handoff.ErrTypeNotBuilt), v,
 			[]string{"cannot judge a request of this type yet", "check 7"}, []string{"openpgp", "primaries"}},
 		{"an openpgp request", fmt.Errorf("%w", handoff.ErrNoPrimaries), verdictOf(passed(2)...),

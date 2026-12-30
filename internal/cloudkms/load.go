@@ -8,6 +8,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/kms"
+	"github.com/aws/aws-sdk-go-v2/service/sts"
 )
 
 // This file is the one place that takes the caller's credentials and makes a client that can connect. The guard of
@@ -46,4 +47,21 @@ func ConnectSigning(ctx context.Context, region string) (SigningAPI, error) {
 		return nil, err
 	}
 	return kms.NewFromConfig(cfg), nil
+}
+
+// connectEvidence makes the client that reads a requester's key in the Region, as the caller or, when a role is
+// named, as that role. The only call it makes is the one that assumes the role.
+func connectEvidence(ctx context.Context, region, role string) (evidenceKMS, error) {
+	cfg, err := load(ctx, region)
+	if err != nil {
+		return nil, err
+	}
+	if role != "" {
+		creds, err := assumeReadRole(ctx, sts.NewFromConfig(cfg, func(o *sts.Options) { o.RetryMaxAttempts = evidenceAttempts }), role)
+		if err != nil {
+			return nil, err
+		}
+		cfg.Credentials = creds
+	}
+	return kms.NewFromConfig(cfg, func(o *kms.Options) { o.RetryMaxAttempts = evidenceAttempts }), nil
 }

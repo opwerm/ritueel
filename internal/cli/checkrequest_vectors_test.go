@@ -44,7 +44,7 @@ func TestEveryRequestCaseGivesThroughTheCommandWhatTheLibraryGives(t *testing.T)
 			before := crqSnapshot(t, dir)
 			v, libErr := crqLibrary(t, m, c)
 
-			r := crqRun(t, now, "check", "request", c.stem(t), "--delegation", crqDelegation, "--dir", dir, "--output", "json")
+			r := crqRunReading(t, now, crqKeyReader(t, c), "check", "request", c.stem(t), "--delegation", crqDelegation, "--dir", dir, "--output", "json")
 			crqSame(t, "check request", before, crqSnapshot(t, dir))
 			exits[r.code]++
 			if c.Type == "openpgp-subkey" && r.code != ExitFailure {
@@ -90,8 +90,8 @@ func TestEveryRequestCaseGivesThroughTheCommandWhatTheLibraryGives(t *testing.T)
 				}
 				if c.Type == "openpgp-subkey" {
 					pgpExits[ExitFailure]++
-					// An OpenPGP request that no check refused and that needs a card or a cloud key: the store has
-					// no verifier, and the sentence says so; it is not the sentence about the primaries.
+					// An OpenPGP request that needs a store with no verifier says so; it is not the sentence about the
+					// primaries.
 					if s, _ := obj["error"].(string); !errors.Is(libErr, handoff.ErrNoVerifier) || !strings.Contains(s, "no evidence verifier") || strings.Contains(s, "pins no OpenPGP primary") {
 						t.Errorf("error = %q (library: %v), want no evidence verifier", s, libErr)
 					}
@@ -168,10 +168,9 @@ func TestEveryRequestCaseGivesThroughTheCommandWhatTheLibraryGives(t *testing.T)
 			t.Errorf("no case ended with the exit code %d: the test would not see a fault of that kind", int(code))
 		}
 	}
-	// The OpenPGP cases, counted by what is true: 19 are decided (5 accepted, 14 refused) and 1 is not, because the
-	// command registers no verifier of a cloud key.
-	if pgpExits[ExitOK] != 5 || pgpExits[ExitRefused] != 14 || pgpExits[ExitFailure] != 1 {
-		t.Errorf("the OpenPGP cases ended as %v, want 5 accepted, 14 refused and 1 not judged", pgpExits)
+	// The OpenPGP cases, counted by what is true: all 20 are decided (6 accepted, 14 refused).
+	if pgpExits[ExitOK] != 6 || pgpExits[ExitRefused] != 14 || pgpExits[ExitFailure] != 0 {
+		t.Errorf("the OpenPGP cases ended as %v, want 6 accepted and 14 refused", pgpExits)
 	}
 	if cardWarnings == 0 {
 		t.Error("no accepted case had the warning about the card")
@@ -315,8 +314,8 @@ func TestWithNoDelegationAnAcceptedCaseIsNotJudgedAndARefusalOfAnEarlierRuleStay
 		}
 	})
 
-	t.Run("a request of a store with no verifier is exit 1 with or without a delegation", func(t *testing.T) {
-		// x509-kms-valid: the command registers no verifier of a cloud key, so it stops at check 7.
+	t.Run("a cloud key that cannot be read is exit 1 with or without a delegation", func(t *testing.T) {
+		// x509-kms-valid with no reader of the test: the loader refuses a test binary, so check 7 stays undecided.
 		c := m.byID(t, "x509-kms-valid")
 		dir := crqBundle(t, m, c)
 		for _, args := range [][]string{{"--delegation", crqDelegation}, {}} {
@@ -376,7 +375,7 @@ func TestEveryRequestCaseWithNoDelegationGivesThroughTheCommandWhatTheLibraryGiv
 			dir := crqBundle(t, m, c)
 			before := crqSnapshot(t, dir)
 			v, libErr := crqLibraryWith(t, m, c, false)
-			r := crqRun(t, now, "check", "request", c.stem(t), "--dir", dir, "--output", "json")
+			r := crqRunReading(t, now, crqKeyReader(t, c), "check", "request", c.stem(t), "--dir", dir, "--output", "json")
 			crqSame(t, "check request", before, crqSnapshot(t, dir))
 			obj := object(t, r.stdout)
 			if r.code == ExitOK {

@@ -10,8 +10,10 @@ import (
 	ucli "github.com/urfave/cli/v3"
 
 	"ritueel.id/ritueel/internal/bundle"
+	"ritueel.id/ritueel/internal/cloudkms"
 	"ritueel.id/ritueel/internal/handoff"
 	"ritueel.id/ritueel/internal/handoff/evidence/attest"
+	"ritueel.id/ritueel/internal/handoff/evidence/kms"
 	"ritueel.id/ritueel/internal/handoff/evidence/openpgpcard"
 	"ritueel.id/ritueel/internal/handoff/evidence/piv"
 	"ritueel.id/ritueel/internal/handoff/evidence/yubico"
@@ -51,11 +53,22 @@ var pinnedCertificates = yubico.Bundle
 // evidenceVerifiers returns the verifiers of check 7 that a command may use, one for each store. It is the one
 // place where a verifier is registered for a command, and apply takes its verifiers from it too. The stores piv
 // and openpgp-card are judged against the maker certificates that the program carries (package yubico); no
-// flag and no file of a bundle adds to them. No verifier of a cloud key is wired, so a request of the store
-// aws-kms stops at check 7 with handoff.ErrNoVerifier. If the carried certificates cannot be loaded, no
-// verifier of a card is registered either, and such a request is not accepted.
-func evidenceVerifiers(_ *Call, _ *bundle.Bundle) map[handoff.Store]handoff.EvidenceVerifier {
+// flag and no file of a bundle adds to them. If the carried certificates cannot be loaded, no verifier of a card
+// is registered, and such a request is not accepted. A key of the store aws-kms is read from the service (package
+// cloudkms), with the role that readRoles names for its account, else with the caller's own credentials. Nothing
+// is loaded and nothing connects until check 7 meets such a key.
+func evidenceVerifiers(c *Call, readRoles map[string]string) map[handoff.Store]handoff.EvidenceVerifier {
 	out := map[handoff.Store]handoff.EvidenceVerifier{}
+	var reader kms.Connector
+	if c != nil {
+		reader = c.Env.KeyReader
+	}
+	if reader == nil {
+		reader = cloudkms.NewEvidenceConnector()
+	}
+	if v, err := kms.New(kms.Config{Connector: reader, ReadRoles: readRoles}); err == nil {
+		out[handoff.StoreKMS] = v
+	}
 	pinned, err := pinnedCertificates()
 	if err != nil {
 		return out
@@ -111,7 +124,7 @@ func runCheckRequest(ctx context.Context, c *Call) (*Result, error) {
 		// The folder was opened to read it only; nothing was written, so a failed close loses nothing.
 		_ = b.Close()
 	}()
-	checker, d, err := b.Checker(name, c.Env.Now, evidenceVerifiers(c, b))
+	checker, d, err := b.Checker(name, c.Env.Now, evidenceVerifiers(c, b.KMSReadRoles(name)))
 	if err != nil {
 		switch {
 		case errors.Is(err, bundle.ErrPersonalSet):
@@ -277,7 +290,7 @@ func checkRequestError(stem string, v handoff.Verdict, err error) error {
 	case needsPrimaries(err):
 		return fmt.Errorf("request %s is not accepted and not refused: %w%s", stem, sentenceError{text: noPrimariesSentence, err: err}, where)
 	case errors.Is(err, handoff.ErrNoVerifier):
-		extra = "; this command registers no verifier of a cloud key, so it accepts no request of the store aws-kms"
+		extra = "; this command has no verifier for the store of this request"
 	case errors.Is(err, handoff.ErrTypeNotBuilt):
 		extra = "; this command cannot judge a request of this type yet"
 	}

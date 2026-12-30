@@ -177,7 +177,7 @@ func callError(call string, err error) error {
 	var ae *APIError
 	if errors.As(err, &ae) && ae != nil {
 		if d, ok := denied[ae.Code]; ok {
-			return &Refusal{Fault: d.fault, Detail: d.detail}
+			return &Refusal{Fault: d.fault, Detail: d.detail + advised(ae)}
 		}
 	}
 	return undecided(call, err)
@@ -191,11 +191,14 @@ func undecided(call string, err error) error {
 	case errors.Is(err, context.Canceled):
 		return fmt.Errorf("%w: %s: %w", ErrUndecided, call, context.Canceled)
 	case errors.Is(err, context.DeadlineExceeded):
-		return fmt.Errorf("%w: %s: %w", ErrUndecided, call, context.DeadlineExceeded)
+		return fmt.Errorf("%w: %s: %w (no answer in time: check the network, then run again)", ErrUndecided, call, context.DeadlineExceeded)
 	}
 	var ae *APIError
 	if errors.As(err, &ae) && ae != nil {
-		return fmt.Errorf("%w: %s: the service answered %s", ErrUndecided, call, shown(ae.Code))
+		if ae.Code == "" && ae.Advice != "" {
+			return fmt.Errorf("%w: %s%s", ErrUndecided, call, advised(ae))
+		}
+		return fmt.Errorf("%w: %s: the service answered %s%s", ErrUndecided, call, shown(ae.Code), advised(ae))
 	}
 	return fmt.Errorf("%w: %s failed", ErrUndecided, call)
 }

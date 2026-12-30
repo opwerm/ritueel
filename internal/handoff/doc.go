@@ -57,7 +57,7 @@
 // internal/handoff/evidence: attest (the pinned set of the maker's certificates and the chain rule),
 // piv, openpgpcard, yubico (the pinned maker certificates) and, for tests, attesttest. Each verifier is an
 // [EvidenceVerifier] that the caller puts in [Config.Evidence]; the commands register the two with the set
-// of yubico.
+// of yubico, and the one of the store aws-kms (evidence/kms) with the reader of package cloudkms.
 //
 // One part is the requester's side: [MakeSubkeyRequest] makes the two files of an openpgp-subkey request whose
 // key is on an OpenPGP card or in software, and [CardEvidence] writes the evidence of the card. They judge

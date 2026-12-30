@@ -145,10 +145,13 @@ type Connector interface {
 
 // APIError is the error of a call that KMS or STS answered with a refusal or a fault. Code is the service's
 // error code as text, "AccessDeniedException" for example. The AWS client maps every service error to one
-// of these.
+// of these. An error for which the service gave no answer has an empty Code and an Advice.
 type APIError struct {
 	// Code is the error code of the service.
 	Code string
+	// Advice says in plain words what the person can do. It holds fixed words of the client and nothing that the
+	// service or a configuration said. It may be empty. A refusal and an undecided error show it.
+	Advice string
 }
 
 // Error returns the code, escaped and cut.
@@ -174,6 +177,14 @@ var denied = map[string]struct {
 	"KMSInvalidStateException":      {FaultState, "the state of the key does not allow the call"},
 	"UnsupportedOperationException": {FaultSpec, "the key does not support the call"},
 	"InvalidKeyUsageException":      {FaultUsage, "the usage of the key does not allow the call"},
+}
+
+// advised is the advice of an error for the end of a message: empty, or "; " and the words, escaped.
+func advised(e *APIError) string {
+	if e.Advice == "" {
+		return ""
+	}
+	return "; " + jsonset.Escape(e.Advice)
 }
 
 // maxShown is the most characters of a value from outside that a refusal shows.

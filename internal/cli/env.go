@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"ritueel.id/ritueel/internal/buildinfo"
+	"ritueel.id/ritueel/internal/handoff/evidence/kms"
 	"ritueel.id/ritueel/internal/prompt"
 )
 
@@ -68,6 +69,9 @@ type Env struct {
 	// SigningService reaches the cloud key service for sign release. A test sets its own; nil is the service with the caller's own
 	// credentials, which refuses a test binary.
 	SigningService SigningService
+	// KeyReader reads a requester's key of the store aws-kms for check 7. A test sets its own; nil is the cloud key service with the
+	// caller's own credentials, which loads nothing until such a key is read and refuses a test binary.
+	KeyReader kms.Connector
 }
 
 // withDefaults returns the Env with every nil stream replaced, so that the command line

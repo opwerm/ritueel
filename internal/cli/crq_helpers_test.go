@@ -28,6 +28,8 @@ import (
 
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/handoff"
+	"ritueel.id/ritueel/internal/handoff/evidence/kms"
+	"ritueel.id/ritueel/internal/handoff/evidence/kms/kmsreplay"
 	"ritueel.id/ritueel/internal/testrepo"
 )
 
@@ -65,6 +67,7 @@ type crqCase struct {
 	Expect       string   `json:"expect"`
 	Reason       string   `json:"reason"`
 	Confirmation string   `json:"confirmation"`
+	KMSStub      string   `json:"kms_stub"`
 }
 
 type crqManifest struct {
@@ -393,6 +396,34 @@ func crqRun(t testing.TB, now time.Time, args ...string) result {
 	return result{code: code, stdout: stdout.String(), stderr: stderr.String()}
 }
 
+// crqKeyReader answers for the cloud key of a case from its recorded stub. A case with no stub gets no reader.
+func crqKeyReader(t testing.TB, c crqCase) kms.Connector {
+	t.Helper()
+	if c.KMSStub == "" {
+		return nil
+	}
+	replay, err := kmsreplay.Parse(testrepo.Read(t, crqVectorsDir, c.KMSStub))
+	if err != nil {
+		t.Fatalf("the stub of %s: %v", c.ID, err)
+	}
+	return replay
+}
+
+// crqRunReading is crqRun with a reader of cloud keys.
+func crqRunReading(t testing.TB, now time.Time, reader kms.Connector, args ...string) result {
+	t.Helper()
+	var stdout, stderr bytes.Buffer
+	code := Run(context.Background(), args, Env{
+		Stdin:     strings.NewReader(""),
+		Stdout:    &stdout,
+		Stderr:    &stderr,
+		Build:     testBuild,
+		Now:       func() time.Time { return now },
+		KeyReader: reader,
+	})
+	return result{code: code, stdout: stdout.String(), stderr: stderr.String()}
+}
+
 // crqClock is the clock of the vectors.
 func crqClock(t testing.TB) time.Time { return crqManifestOf(t).clock(t) }
 
@@ -480,7 +511,11 @@ func crqLibraryWith(t testing.TB, m crqManifest, c crqCase, withDelegation bool)
 		d = nil
 	}
 	clock := m.clock(t)
-	cfg2 := handoff.Config{Policy: p, Delegation: d, Roots: crqRoots(t, m), Evidence: evidenceVerifiers(nil, nil), Now: func() time.Time { return clock }}
+	var roles map[string]string
+	if d != nil {
+		roles = d.KMSReadRoles
+	}
+	cfg2 := handoff.Config{Policy: p, Delegation: d, Roots: crqRoots(t, m), Evidence: evidenceVerifiers(&Call{Env: Env{KeyReader: crqKeyReader(t, c)}}, roles), Now: func() time.Time { return clock }}
 	// The checker holds the primaries of the trust set with no delegation and with a delegation of the type
 	// openpgp-subkey, and none beside a delegation of another type (the library refuses them there).
 	if !withDelegation || c.Type == "openpgp-subkey" {

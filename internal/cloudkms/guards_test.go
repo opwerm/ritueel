@@ -27,7 +27,7 @@ const (
 // credential when it is imported.
 var libraryParts = []string{
 	"github.com/aws/aws-sdk-go-v2/aws", "github.com/aws/aws-sdk-go-v2/service/kms", "github.com/aws/aws-sdk-go-v2/service/kms/types",
-	"github.com/aws/aws-sdk-go-v2/service/sts", "github.com/aws/smithy-go",
+	"github.com/aws/aws-sdk-go-v2/service/sts", "github.com/aws/aws-sdk-go-v2/service/sts/types", "github.com/aws/smithy-go",
 }
 
 // Names that load a configuration, build a client that can connect, or read the environment. A caller gives this
@@ -90,6 +90,9 @@ func TestTheLoaderDoesNotConnectInATest(t *testing.T) {
 	}
 	if api, err := ConnectSigning(t.Context(), testRegion); api != nil || err != errTestService { //nolint:errorlint // this very error
 		t.Errorf("ConnectSigning gives %v, %v", api, err)
+	}
+	if api, err := connectEvidence(t.Context(), testRegion, ""); api != nil || err != errTestService { //nolint:errorlint // this very error
+		t.Errorf("connectEvidence gives %v, %v", api, err)
 	}
 }
 
