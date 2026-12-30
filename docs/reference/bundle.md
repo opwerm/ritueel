@@ -204,7 +204,7 @@ A name that the holder chooses, a label, can be refused by these rules. The labe
 
 ## What join does
 
-`ritueel join SOURCE` is the thirteenth command word ([Commands](/reference/cli/)). Coming back from the stick is a join ([record 0006](../decisions/0006-bundle-history-and-trust-files.md), rule 35).
+`ritueel join SOURCE` is one of the command words ([Commands](/reference/cli/)). Coming back from the stick is a join ([record 0006](../decisions/0006-bundle-history-and-trust-files.md), rule 35).
 
 - It adds the files that one copy of a bundle has and the other lacks. It never merges text.
 - It stops when one name has two contents, and when one request has two answers (record 0006, rule 35).

@@ -590,7 +590,7 @@ describe('every kind of card has a word', () => {
 
 describe('the commands follow docs/reference/cli.md', () => {
   const CLI = read('../../docs/reference/cli.md');
-  // The thirteen words of the reference: the first word after `ritueel` in the rows of its first table.
+  // The fourteen words of the reference: the first word after `ritueel` in the rows of its first table.
   const WORDS = [...new Set([...CLI.matchAll(/^\| `ritueel ([a-z]+)/gm)].map((m) => m[1]))];
   // What the page shows and the reference does not have yet, per command word. It is listed for the maintainer
   // (proto/ and ui/ comments say [proposed]); a flag that is not on a line of its own command, not in the table of
@@ -633,13 +633,13 @@ describe('the commands follow docs/reference/cli.md', () => {
   }
   const all = [...fromFixtures, ...fromScenes, ...commandsOfSource()];
 
-  it('has thirteen command words, and commands to check (an empty walk proves nothing)', () => {
-    expect(WORDS.sort()).toEqual(['apply', 'check', 'close', 'join', 'new', 'publish', 'revoke', 'status', 'stop', 'verify', 'version', 'want', 'wizard']);
+  it('has fourteen command words, and commands to check (an empty walk proves nothing)', () => {
+    expect(WORDS.sort()).toEqual(['apply', 'check', 'close', 'join', 'keys', 'new', 'revoke', 'sign', 'status', 'stop', 'verify', 'version', 'want', 'wizard']);
     expect(fromFixtures.length).toBeGreaterThan(30);
     expect(fromScenes.length).toBeGreaterThan(5);
     expect(commandsOfSource().length).toBeGreaterThan(3);
   });
-  it('every command begins with ritueel, an optional --dir and one of the thirteen words; no earlier name', () => {
+  it('every command begins with ritueel, an optional --dir and one of the fourteen words; no earlier name', () => {
     const bad: string[] = [];
     for (const { where, c } of all) {
       const m = /^ritueel (?:--dir \S+ )?([a-z][a-z-]*)(?: |$)/.exec(c);
