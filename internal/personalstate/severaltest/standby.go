@@ -40,7 +40,7 @@ func (b *Bundle) NewStandby(s Standby) {
 	} else {
 		b.publish()
 	}
-	if !s.NoAdopted && s.By != "A" && (s.RevokedAdopted || b.keys["A"].revocation == nil) {
+	if !s.NoAdopted && s.By != "A" && slices.Contains(before, "A") && (s.RevokedAdopted || b.keys["A"].revocation == nil) {
 		b.certifyAt("A", s.Label, Reborn)
 	}
 	extra := map[string][]byte{}

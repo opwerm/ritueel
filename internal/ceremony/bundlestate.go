@@ -10,6 +10,7 @@ import (
 	"ritueel.id/ritueel/internal/history"
 	"ritueel.id/ritueel/internal/jsonset"
 	"ritueel.id/ritueel/internal/personalstate"
+	"ritueel.id/ritueel/internal/wanted"
 )
 
 // The reason codes of a personal bundle that apply refuses by what its history and its files say (exit code 3), beside
@@ -28,7 +29,26 @@ const (
 const (
 	adoptedAlreadyWords = "the bundle holds a completed adoption already, so the adoption of a key is not run against it; nothing was written"
 	ceremonyKindWords   = "the bundle holds a ceremony record that is not the adoption of a key or a change of that key"
+	// a person who had no key before (record 0027): the files are read, and no ceremony is built
+	bornBundleWords  = "the bundle started with the birth of its main keys and no earlier key, and this version runs no ceremony of such a bundle but ritueel revoke with a key; nothing was written"
+	noEarlierWords   = "says replaces: " + wanted.ReplacesNone + " of its published key, for a person who had no OpenPGP key before, and this version does not make the keys of such a bundle; nothing was written"
+	replacesOneWords = "the published key says replaces: " + wanted.ReplacesNone + ", and this bundle holds an adopted key: list that key with role: adopted and its fingerprint, and write its label in replaces and the day of the overlap in overlap_until"
 )
+
+// refuseNoEarlierKey refuses a root file that says that the person had no key before: as not built, or, in a bundle that holds an adopted key, as
+// a root file that is wrong.
+func refuseNoEarlierKey(rf rootFiles, adopted bool) error {
+	for _, r := range rf.roots {
+		if !slices.ContainsFunc(r.Keys(), func(k wanted.Key) bool { return k.First }) {
+			continue
+		}
+		if adopted {
+			return fmt.Errorf("a wanted file is refused, and nothing was written: %w", &wanted.Error{Path: r.File.Path, Msg: replacesOneWords})
+		}
+		return fmt.Errorf("%w: the root file %s %s", ErrNotBuilt, jsonset.EscapeExact(r.File.Path), noEarlierWords)
+	}
+	return nil
+}
 
 // What stands in the way of a new apply in a bundle whose open attempt is closed, in fixed words.
 const (
@@ -92,7 +112,8 @@ const maxOpenLooked = 8
 //  4. to 6. adopted: the files of the key must agree with the record ([ReasonKeyState], and a fault of a read is a failure); then the
 //     adoption of a key is refused as not built (exit code 1, [ErrNotBuilt]): a bundle that holds its adoption is applied to by a change of that key,
 //     which [bundleState] judges and the run of a change takes.
-//  7. a ceremony record of another kind: [ReasonCeremonyKind].
+//  7. born: a bundle that started with no earlier key is refused as not built.
+//  8. a ceremony record of another kind: [ReasonCeremonyKind].
 //
 // It writes nothing, and it never walks the history again.
 func judgeBundle(fsys fsx.FS, insp *history.Inspection, facts *personalstate.Facts) (personalstate.Phase, error) {
@@ -120,6 +141,8 @@ func bundleState(fsys fsx.FS, insp *history.Inspection, facts *personalstate.Fac
 		return phase, nil, refuseWhileOpenPersonal(fsys, insp.State)
 	case personalstate.PhaseOtherKind:
 		return phase, nil, refused(ReasonCeremonyKind, "%s", ceremonyKindWords)
+	case personalstate.PhaseBorn:
+		return phase, nil, fmt.Errorf("%w: %s", ErrNotBuilt, bornBundleWords)
 	case personalstate.PhaseAdopted, personalstate.PhaseChanged, personalstate.PhaseAdoptedClosed:
 		// a bundle that holds changes of the key after its adoption is judged by its newest trust set
 		st, err := judgeKeyFiles(fsys, insp, facts)

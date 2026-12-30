@@ -74,9 +74,10 @@ func TestTheOutlineOfAMainKeyPlan(t *testing.T) {
 			`"made_at":"2026-11-27T15:00:00Z","trust_sequence":2,"version":1}`))
 		return err
 	}
-	const adopted, certifier = `"adopted":{"label":"A"},`, `"certifier":{"label":"B"},`
+	const adopted, certifier, first = `"adopted":{"label":"A"},`, `"certifier":{"label":"B"},`, `"no_earlier_key":true,`
 	one, two := []string{"D"}, []string{"B", "C"}
 	for name, err := range map[string]error{
+		"two keys with none before":   plan(two, first),
 		"two keys":                    plan(two, adopted),
 		"one key":                     plan(one, adopted+certifier),
 		"one key with no adopted key": plan(one, certifier),
@@ -88,6 +89,12 @@ func TestTheOutlineOfAMainKeyPlan(t *testing.T) {
 	for name, err := range map[string]error{
 		"two keys and a certifier":     plan(two, adopted+`"certifier":{"label":"D"},`),
 		"two keys and no adopted key":  plan(two, ""),
+		"none before, said false":      plan(two, `"no_earlier_key":false,`),
+		"none before and an adopted":   plan(two, first+adopted),
+		"none before and a certifier":  plan(two, first+`"certifier":{"label":"D"},`),
+		"none before and an overlap":   plan(two, first+`"overlap_until":"2027-05-26",`),
+		"one key with none before":     plan(one, first+certifier),
+		"one key and nothing else":     plan(one, first),
 		"one key and no certifier":     plan(one, adopted),
 		"the label of the certifier":   plan([]string{"B"}, certifier),
 		"the label of the adopted key": plan([]string{"A"}, adopted+certifier),
@@ -95,6 +102,48 @@ func TestTheOutlineOfAMainKeyPlan(t *testing.T) {
 	} {
 		if err == nil {
 			t.Errorf("%s: the plan was taken", name)
+		}
+	}
+}
+
+// The birth of the first two keys of a person who had none writes one vouch file, that of the standby by the published key.
+func TestTheVouchesOfABirthWithNoEarlierKey(t *testing.T) {
+	b := &files.MainKeyBirthPlan{Keys: []files.MainKeyPlan{{Label: "A"}, {Label: "B"}}}
+	if len(b.VouchPairs()) != 0 || b.SetFile("vouches/openpgp-B-by-A.pgp") {
+		t.Error("a birth of two keys that names no adopted key and does not say that there was none has a set")
+	}
+	b.NoEarlierKey = true
+	if got := b.VouchPairs(); len(got) != 1 || got[0] != [2]string{"B", "A"} {
+		t.Errorf("the vouches: %v", got)
+	}
+	if !b.SetFile("vouches/openpgp-B-by-A.pgp") || b.SetFile("vouches/openpgp-A-by-B.pgp") || !b.SetFile(strings.Repeat("ab", 20)+".pgp") {
+		t.Error("the files of the set")
+	}
+}
+
+func TestARecordThatSaysThatThereWasNoEarlierKey(t *testing.T) {
+	made := func(object string) any { return map[string]any{"change": "make-main-key", "object": object} }
+	birth := func(edit func(map[string]any)) []byte {
+		m := applyDoc()
+		m["applied"] = []any{made("openpgp/A"), made("openpgp/B")}
+		m["artifacts"] = []any{ref("roots/A/root.json", '5'), ref("roots/B/root.json", '6'), ref("trust/1-3fa9c1d2/vouches/openpgp-B-by-A.pgp", '7')}
+		m["trust_sequence"], m["no_earlier_key"] = 1, true
+		return encode(t, m, edit)
+	}
+	if r, err := files.ReadRecord(birth(nil)); err != nil || !r.NoEarlierKey {
+		t.Fatalf("the record of such a birth: %v", err)
+	}
+	for name, b := range map[string][]byte{
+		"it says false":  birth(set("no_earlier_key", false)),
+		"an overlap":     birth(set("overlap_until", "2027-05-26")),
+		"another record": encode(t, applyDoc(), set("no_earlier_key", true)),
+		"a birth of one key": birth(func(m map[string]any) {
+			m["applied"] = []any{made("openpgp/B")}
+			m["artifacts"] = []any{ref("roots/B/root.json", '6'), ref("trust/1-3fa9c1d2/vouches/openpgp-B-by-A.pgp", '7')}
+		}),
+	} {
+		if _, err := files.ReadRecord(b); err == nil {
+			t.Errorf("%s: the record was taken", name)
 		}
 	}
 }

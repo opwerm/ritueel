@@ -26,6 +26,10 @@ const (
 	keyUserIDs      = "user_ids"
 )
 
+// ReplacesNone is the word of replaces for a published key that replaces no key, because the person had none (record
+// 0027). It is not a label: a label is one capital letter.
+const ReplacesNone = "none"
+
 // bornKeyMembers is the table of the members of a key. Which of them a key holds
 // depends on its role, and is checked by the code.
 var bornKeyMembers = append(slices.Clone(keyMembers),
@@ -99,12 +103,17 @@ func (km *mapping) bornKey(k *Key, at string) error {
 		return err
 	}
 	need := []string{keyCard, keyUserIDs}
-	if k.Role == RolePublished {
+	k.First = k.Role == RolePublished && km.firstKey()
+	if k.First {
+		if err := km.refuseMembers(at, "is absent beside replaces: "+ReplacesNone+": with no earlier key there is no overlap", keyOverlapUntil); err != nil {
+			return err
+		}
+	} else if k.Role == RolePublished {
 		need = append(need, keyReplaces, keyOverlapUntil)
 	} else if err := km.refuseMembers(at, "is for the published key only", keyReplaces, keyOverlapUntil); err != nil {
 		return err
 	}
-	if k.Role == RolePublished && !km.has(keyOverlapUntil) {
+	if k.Role == RolePublished && !k.First && !km.has(keyOverlapUntil) {
 		return km.d.fail(km.node, "the member "+at+".overlap_until is required for the role published: write the day the overlap ends, as YYYY-MM-DD; ritueel does not fill it in")
 	}
 	if err := km.requireMembers(at, k.Role, need...); err != nil {
@@ -120,7 +129,7 @@ func (km *mapping) bornKey(k *Key, at string) error {
 	if err := km.keyUserIDs(k, at); err != nil {
 		return err
 	}
-	if k.Role != RolePublished {
+	if k.Role != RolePublished || k.First {
 		return nil
 	}
 	if k.Replaces, err = km.str(keyReplaces); err != nil {
@@ -135,6 +144,12 @@ func (km *mapping) bornKey(k *Key, at string) error {
 		return km.fail(keyOverlapUntil, at+".overlap_until "+why)
 	}
 	return nil
+}
+
+// firstKey reports whether replaces is the word [ReplacesNone]. A member that is not there, or is not a text, is not it.
+func (km *mapping) firstKey() bool {
+	v := km.val[keyReplaces]
+	return km.has(keyReplaces) && v.Kind == yaml.ScalarNode && v.Tag == "!!str" && v.Value == ReplacesNone
 }
 
 // keyUserIDs reads user_ids of a key: 1 to [MaxKeyUserIDs] bare addresses, none twice in any case of the letters.
@@ -179,7 +194,9 @@ func (m *mapping) checkKeys(keys []Key) error {
 	switch {
 	case standby != nil && published == nil:
 		return fail(standby, "a key of the role standby stands only beside a key of the role published; after a takeover, give this key the role published, with replaces and overlap_until")
-	case published != nil && (adopted == nil || published.Replaces != adopted.Label):
+	case published != nil && published.First && adopted != nil:
+		return fail(published, "replaces of the published key is none, and this file lists an adopted key: write the label of the adopted key, or take that key out if you never had it")
+	case published != nil && !published.First && (adopted == nil || published.Replaces != adopted.Label):
 		return fail(published, "replaces of the published key must be the label of the adopted key of this file")
 	case standby != nil && published.Card == standby.Card:
 		return fail(standby, "the published key and the standby are on one card: each needs a root card of its own")

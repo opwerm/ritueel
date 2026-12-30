@@ -155,6 +155,8 @@ type Record struct {
 	// OverlapUntil is only in the record of a birth of main keys: the day the overlap of the two keys ends, as the plan
 	// holds it.
 	OverlapUntil string `json:"overlap_until,omitempty"`
+	// NoEarlierKey is true only in the record of the birth of the first two main keys of a person who had no key before (record 0027).
+	NoEarlierKey bool `json:"no_earlier_key,omitempty"`
 	// Revokes is only in the record of the command revoke.
 	Revokes *RevokedKey `json:"revokes,omitempty"`
 	// CertificateOnly is only in the record of the birth of a certificate root, which has no GPG release key, and of a
@@ -252,6 +254,9 @@ func ReadRecord(data []byte) (*Record, error) {
 		}
 	}
 	if err := c.overlapRecord(&r); err != nil {
+		return nil, err
+	}
+	if err := c.firstKeyRecord(data, &r); err != nil {
 		return nil, err
 	}
 	if err := c.mainKeyRecord(data, &r); err != nil {

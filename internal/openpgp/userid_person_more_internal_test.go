@@ -5,9 +5,11 @@ import (
 	"testing"
 	"unicode"
 	"unicode/utf8"
+
+	"ritueel.id/ritueel/internal/personname"
 )
 
-// The rules for the text of a person's own user ID: a new one is printable ASCII (checkPersonUserID), one that the
+// The rules for the text of a person's own user ID: a new one is printable ASCII and the letters of a name (checkPersonUserID), one that the
 // key already has keeps its exact bytes and is held to checkExistingUserID. Each class that is refused, each
 // that passes, and the edges of the length.
 
@@ -24,13 +26,18 @@ func TestQACheckPersonUserIDIsPrintableASCII(t *testing.T) {
 			t.Errorf("byte %#x: %v is not an ErrParams", c, err)
 		}
 	}
-	// every code point beyond ASCII is refused, whatever its class
+	// a code point beyond ASCII is refused in a name of Latin letters, whatever its class, but a Latin letter of the
+	// tables of personname, and every one is refused in the address
 	for r := rune(0x80); r <= utf8.MaxRune; r++ {
 		if r >= 0xD800 && r <= 0xDFFF {
 			continue
 		}
-		if err := checkPersonUserID("Quokka" + string(r) + "Tester"); err == nil {
-			t.Fatalf("U+%04X is accepted", r)
+		want := personname.Allowed(r) && unicode.Is(unicode.Latin, r)
+		if err := checkPersonUserID("Quokka" + string(r) + "Tester"); (err == nil) != want {
+			t.Fatalf("U+%04X: error %v, want accepted=%v", r, err, want)
+		}
+		if checkPersonUserID("Quokka <qu"+string(r)+"kka@example.org>") == nil {
+			t.Fatalf("U+%04X is accepted in an address", r)
 		}
 	}
 	for _, c := range []struct {
@@ -82,8 +89,9 @@ func TestQACheckPersonUserIDIsPrintableASCII(t *testing.T) {
 		{"a private-use character", "Quokka\ue000Tester", false},
 		{"a private-use character of the last planes", "Quokka\U00100000Tester", false},
 		{"a combining accent", "Zoe\u0308 Tester", false},
-		{"a letter with an accent", "Zo\u00eb Tester", false},
+		{"a letter with an accent", "Zo\u00eb Tester", true},
 		{"a letter of another script", "\u03a9mega", false},
+		{"a name of another script", "\u03a9\u03bc\u03ad\u03b3\u03b1 <quokka@example.org>", true},
 		{"a language tag", "Quokka\U000e0001Tester", false},
 		{"as long as it may be", strings.Repeat("a", maxUserID), true},
 		{"as long as it may be, with a space inside", strings.Repeat("a", 500) + " " + strings.Repeat("a", maxUserID-501), true},

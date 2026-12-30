@@ -230,7 +230,7 @@ func TestTheRulesOfTheFurtherUserIDsEachBreakAlone(t *testing.T) {
 		{"name with a parenthesis", rep("Ada Example", `"Ada (B)"`), "", 3, []string{"user_ids[1].name has 1 to 64 characters"}},
 		{"name with a quote", rep("Ada Example", `"Ada \"B\""`), "", 3, []string{"user_ids[1].name has 1 to 64 characters"}},
 		{"name with an at sign", rep("Ada Example", `"a@b"`), "", 3, []string{"user_ids[1].name has 1 to 64 characters"}},
-		{"name with a non-ASCII letter", rep("Ada Example", `"Ad\U000000e1"`), "", 3, []string{"user_ids[1].name has 1 to 64 characters"}},
+		{"name with a letter of another script", rep("Ada Example", `"Ad\U00000430"`), rep("Ada Example", `"Ad\U000000e1"`), 3, []string{"user_ids[1].name mixes Latin and Cyrillic letters"}},
 		{"name that is a number", rep("Ada Example", "1234"), rep("Ada Example", `"1234"`), 3, []string{"user_ids[1].name must be a string"}},
 		{"name that is a boolean", rep("Ada Example", "true"), "", 3, []string{"user_ids[1].name must be a string"}},
 		{"name that is a list", rep("Ada Example", "[Ada]"), "", 3, []string{"user_ids[1].name must be a string"}},
@@ -374,6 +374,9 @@ func TestAHostileValueIsNeverEchoedRaw(t *testing.T) {
 	}
 	for _, c := range carriers {
 		for hname, v := range hostile {
+			if hname == "an accented letter" && (c.name == "person.name" || c.name == "a user ID name") {
+				continue // a name may hold it
+			}
 			t.Run(c.name+" with "+hname, func(t *testing.T) {
 				err := c.parse(c.build(v))
 				if err == nil {

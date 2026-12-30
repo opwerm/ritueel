@@ -66,6 +66,7 @@ func (ck *checker) noteMainKeys(folder string, rec *files.Record) error {
 			ck.col.add(RecordInvalid, record, "applied says "+files.ChangeMakeMainKey+" for a key whose root.json it does not list")
 		}
 	}
+	first := 0 // the root.json files that say that the person had no key before
 	for _, a := range rec.Artifacts {
 		label, ok := rootJSONLabel(a.Path)
 		if !ok {
@@ -91,12 +92,18 @@ func (ck *checker) noteMainKeys(folder string, rec *files.Record) error {
 		case r.Born() && !named[label]:
 			ck.col.add(RecordInvalid, record, unworded)
 			continue
+		case r.NoEarlierKey && !rec.NoEarlierKey:
+			ck.col.add(RecordInvalid, record, "it lists a root.json that says that the person had no key before, and the record does not say so")
+			continue
+		}
+		if r.NoEarlierKey {
+			first++
 		}
 		if err := files.CheckBornArtifacts(r, rec.Artifacts); err != nil {
 			ck.col.add(RecordInvalid, record, err.Error())
 			continue
 		}
-		k := personalset.MainKey{Label: r.Label, Fingerprint: r.OpenPGPFingerprint, Adopted: r.Adopted, VouchedBy: r.VouchedBy}
+		k := personalset.MainKey{Label: r.Label, Fingerprint: r.OpenPGPFingerprint, Adopted: r.Adopted, First: r.NoEarlierKey, VouchedBy: r.VouchedBy}
 		if r.Vouches != nil {
 			k.VouchSHA256 = r.Vouches.OpenPGPSHA256
 		}
@@ -119,8 +126,29 @@ func (ck *checker) noteMainKeys(folder string, rec *files.Record) error {
 		}
 		ck.madeAfter[k.Fingerprint][rec.PrevRecordSHA256] = true
 	}
+	if rec.NoEarlierKey {
+		ck.firstBirths = append(ck.firstBirths, folder)
+		if first != 1 {
+			ck.col.add(RecordInvalid, record, "it says that the person had no key before, and not exactly one root.json that it lists says so")
+		}
+	}
 	ck.noteStandbyBirth(folder, rec, named)
 	return nil
+}
+
+// firstKeys holds each record that says that the person had no key before (record 0027) to the whole history: no record
+// adopted a key, before it or after it, and no other record says the same.
+func (ck *checker) firstKeys() {
+	adopted := slices.ContainsFunc(ck.mainKeys, func(k personalset.MainKey) bool { return k.Adopted })
+	for i, folder := range ck.firstBirths {
+		record := "history/" + folder + "/" + files.RecordFile
+		if adopted {
+			ck.col.add(RecordInvalid, record, "it says that the person had no key before, and a record of this history adopted a key")
+		}
+		if i > 0 {
+			ck.col.add(RecordInvalid, record, "it says that the person had no key before, and another record of this history says so too")
+		}
+	}
 }
 
 // rootJSONLabel is the label of a path roots/<label>/root.json.

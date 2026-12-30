@@ -423,7 +423,7 @@ func presentSet(fsys fsx.FS, st *personalstate.State) (*MainSetIn, error) {
 		if err != nil {
 			return nil, fmt.Errorf("the root file of key %s cannot be read: %w", k.Label, err)
 		}
-		key := personalset.MainKey{Label: k.Label, Fingerprint: k.Fingerprint, Adopted: root.Adopted, VouchedBy: root.VouchedBy}
+		key := personalset.MainKey{Label: k.Label, Fingerprint: k.Fingerprint, Adopted: root.Adopted, First: root.NoEarlierKey, VouchedBy: root.VouchedBy}
 		if root.Vouches != nil {
 			key.VouchSHA256 = root.Vouches.OpenPGPSHA256
 		}
@@ -631,6 +631,8 @@ func nextSteps(out *Console, fsys fsx.FS, st *personalstate.State, k personalsta
 		out.Err("no new standby can be made: the published key would have to certify it")
 		a := st.Adopted()
 		switch {
+		case a == nil:
+			out.Err("there is no other main key: this bundle started with no earlier key")
 		case a.Revoked || (a.HasEnd && !a.End.After(now)):
 			out.Err("the adopted key %s is revoked or has ended too", a.Label)
 		default:
@@ -658,8 +660,12 @@ func nextSteps(out *Console, fsys fsx.FS, st *personalstate.State, k personalsta
 			if takenOver {
 				// once the entry is out of the root file, that edit was made
 				if entryStands(fsys, k.Label) {
-					out.Err("  in the root file: take the entry of key %s out of keys, give key %s role: published with replaces: %s and the same overlap_until, "+
-						"keep its card and user_ids; with encryption: true, raise encryption_generation in the same edit", k.Label, published.Label, st.Adopted().Label)
+					replaces := "replaces: " + wanted.ReplacesNone
+					if a := st.Adopted(); a != nil {
+						replaces = "replaces: " + a.Label + " and the same overlap_until"
+					}
+					out.Err("  in the root file: take the entry of key %s out of keys, give key %s role: published with %s, "+
+						"keep its card and user_ids; with encryption: true, raise encryption_generation in the same edit", k.Label, published.Label, replaces)
 				}
 				out.Err("  add a card file for a new day-to-day card and delegations with new names, then run ritueel apply until it says nothing to apply")
 			}

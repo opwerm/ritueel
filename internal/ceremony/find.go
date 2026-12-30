@@ -212,6 +212,9 @@ func Find(ctx context.Context, in FindInput) (*Found, error) {
 		if err != nil {
 			return nil, err
 		}
+		if err := refuseNoEarlierKey(rf, phase.Adopted()); err != nil {
+			return nil, err
+		}
 		if phase.Adopted() {
 			requests, err := requestNames(in.FS)
 			if err != nil {

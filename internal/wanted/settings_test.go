@@ -249,7 +249,7 @@ func TestThePersonOfAPersonalBundle(t *testing.T) {
 	}
 	for name, bad := range map[string]string{
 		"65 characters": strings.Repeat("a", 65), "empty": "", "a leading space": " Example", "a leading hyphen": "-Example", "a leading period": ".Example",
-		"a leading apostrophe": "'Example", "a Cyrillic letter": "\u0410xample", "an accent": "Ren\u00e9", "a comma": "Example, Person", "an underscore": "Example_Person",
+		"a leading apostrophe": "'Example", "a Cyrillic letter": "\u0410xample", "an accent of its own": "Rene\u0301", "a comma": "Example, Person", "an underscore": "Example_Person",
 		"a trailing space": "Example ", "two spaces in a row": "Example  Person",
 		"an at sign": "a@b", "a slash": "a/b", "a bracket": "a <b>",
 	} {

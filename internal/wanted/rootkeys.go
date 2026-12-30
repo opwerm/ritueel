@@ -92,7 +92,10 @@ type Key struct {
 	Card string
 	// Replaces is the label of the adopted key that the published key replaces. It is empty for any other key.
 	Replaces string
-	// OverlapUntil is the day the overlap ends, of the published key only.
+	// First is true for a published key that the file gives the word [ReplacesNone]: the person had no key before, and
+	// the file has no adopted key. It is never true because something is missing.
+	First bool
+	// OverlapUntil is the day the overlap ends, of a published key that replaces an adopted key only.
 	OverlapUntil Date
 	// RetireOn is the day the adopted key retires, or no date.
 	RetireOn Date

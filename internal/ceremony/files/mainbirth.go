@@ -45,8 +45,11 @@ const (
 // MainKeyBirthPlan is the member main_key_birth of a plan. It holds no secret.
 type MainKeyBirthPlan struct {
 	// Adopted is the adopted key, which certifies each new key. It is absent only in the birth of one standby, when the adopted key certifies
-	// nothing.
+	// nothing, and beside NoEarlierKey.
 	Adopted *MainKeyAdopted `json:"adopted,omitempty"`
+	// NoEarlierKey is true in a birth of two keys of a person who had no key before (record 0027): there is no adopted key and no overlap, and
+	// the published key certifies the standby. It is a statement: a plan that only lacks its adopted key is refused.
+	NoEarlierKey bool `json:"no_earlier_key,omitempty"`
 	// Certifier is the published key, which certifies the new standby in a birth of one key. A birth of two keys has none.
 	Certifier *MainKeyCertifier `json:"certifier,omitempty"`
 	// Keys are the published key and then the standby, or the standby alone.
@@ -170,8 +173,11 @@ func (b *MainKeyBirthPlan) VouchPairs() [][2]string {
 			out = append(out, [2]string{b.Keys[0].Label, issuer})
 		}
 	case 2:
-		if b.Adopted != nil {
+		switch {
+		case b.Adopted != nil:
 			out = [][2]string{{b.Keys[0].Label, b.Adopted.Label}, {b.Keys[1].Label, b.Adopted.Label}, {b.Keys[1].Label, b.Keys[0].Label}}
+		case b.NoEarlierKey:
+			out = [][2]string{{b.Keys[1].Label, b.Keys[0].Label}}
 		}
 	}
 	return out
@@ -253,6 +259,26 @@ func (c checker) overlapRecord(r *Record) error {
 	return nil
 }
 
+// noEarlierKeyMember is the member that says that a person had no key before the birth of the first two: of a record, of
+// main_key_birth in a plan and of the root.json of the key to publish.
+const noEarlierKeyMember = "no_earlier_key"
+
+// firstKeyRecord holds the member no_earlier_key of a record: it is true, and only in the record of a birth of two main keys that starts no
+// overlap.
+func (c checker) firstKeyRecord(data []byte, r *Record) error {
+	if !r.NoEarlierKey {
+		return c.refuseMembers(data, "is true or absent", noEarlierKeyMember)
+	}
+	labels, ok := MainKeyLabels(r.Applied)
+	switch {
+	case !ok || len(labels) != 2:
+		return formatError(c.what, noEarlierKeyMember, "is only in the record of a birth of two main keys")
+	case r.OverlapUntil != "":
+		return formatError(c.what, "overlap_until", "is absent beside no_earlier_key: with no earlier key there is no overlap")
+	}
+	return nil
+}
+
 // MainKeyLabels reads a list that is exactly the changes of a birth, of one key or of two keys of one root, and returns their labels in the order
 // of the list. A record does not say the role of a key: what reads the root.json of a single key holds it to be a standby.
 func MainKeyLabels(changes []any) (labels []string, ok bool) {
@@ -327,6 +353,11 @@ func (c checker) mainKeyPlan(data []byte, p *Plan) error {
 		return formatError(c.what, "applies", "a plan with main_key_birth applies the change %s of each of its keys, and no other", ChangeMakeMainKey)
 	}
 	switch {
+	case b.NoEarlierKey && len(labels) != 2:
+		return formatError(c.what, "main_key_birth", "a birth of one key does not say no_earlier_key: a published key stands before it")
+	case b.NoEarlierKey && (b.Adopted != nil || b.Certifier != nil || b.OverlapUntil != ""):
+		return formatError(c.what, "main_key_birth", "a birth that says no_earlier_key has no adopted key, no certifier and no overlap")
+	case b.NoEarlierKey:
 	case len(labels) == 2 && (b.Adopted == nil || b.Certifier != nil):
 		return formatError(c.what, "main_key_birth", "a birth of two keys has the adopted key and no certifier")
 	case len(labels) == 1 && b.Certifier == nil:

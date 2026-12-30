@@ -162,7 +162,7 @@ func (m *mapping) userID(e *yaml.Node, at string) (UserID, error) {
 }
 
 // sameUserID reports whether two entries are one user ID: the same name and the same address, each without
-// regard to the case of its letters (both are ASCII).
+// regard to the case of its letters.
 func sameUserID(a, b UserID) bool {
 	return strings.EqualFold(a.Name, b.Name) && strings.EqualFold(a.Address, b.Address)
 }

@@ -211,6 +211,11 @@ func TestAPersonsPrimaryIsRefused(t *testing.T) {
 	if _, err := openpgp.PlanPersonPrimary(key, ok); err != nil {
 		t.Fatalf("the control: 36 months: %v", err)
 	}
+	ok = personParams(ceremony)
+	ok.UserIDs[1].Name = "Zoë"
+	if _, err := openpgp.PlanPersonPrimary(key, ok); err != nil {
+		t.Fatalf("the control: a name with an accent: %v", err)
+	}
 	for name, change := range map[string]func(*openpgp.PersonPrimaryParams){
 		"no creation time":    func(p *openpgp.PersonPrimaryParams) { p.CreationTime = time.Time{} },
 		"a part of a second":  func(p *openpgp.PersonPrimaryParams) { p.CeremonyTime = p.CeremonyTime.Add(time.Millisecond) },
@@ -224,7 +229,7 @@ func TestAPersonsPrimaryIsRefused(t *testing.T) {
 			p.UserIDs[1].Name = strings.ToUpper(p.UserIDs[1].Name)
 		},
 		"no address":        func(p *openpgp.PersonPrimaryParams) { p.UserIDs[1].Address = "" },
-		"not ASCII":         func(p *openpgp.PersonPrimaryParams) { p.UserIDs[1].Name = "Zoë" },
+		"two scripts":       func(p *openpgp.PersonPrimaryParams) { p.UserIDs[1].Name = "Zo\u0435" },
 		"test without mark": func(p *openpgp.PersonPrimaryParams) { p.Test = true },
 		"test, one unmarked": func(p *openpgp.PersonPrimaryParams) {
 			p.Test, p.UserIDs = true, append(slices.Clone(test), p.UserIDs[1])

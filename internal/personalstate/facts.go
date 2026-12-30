@@ -223,6 +223,9 @@ type Facts struct {
 	// Adoptions, Changes, Others and Closes count the records of the chain by [Kind]: the completed adoptions, the completed changes of the
 	// adopted key (its user IDs or its subkeys), every other record that is not a closing record, and the closing records.
 	Adoptions, Changes, Others, Closes int
+	// FirstBirths counts the completed births that say that the person had no key before (record 0027). Each is in Changes too. Such a birth
+	// is what the key of a bundle starts with in place of an adoption, and a birth that does not say so never is.
+	FirstBirths int
 	// CompletedApplies counts the records of a completed apply of any kind but the set-up of a card and the load of one, which
 	// Setups and LoadCount count. Neither is a ceremony of the key: each is in none of the other members, and it never stands in
 	// the way of a later apply. A revoke is not counted here: it is in Changes.
@@ -275,7 +278,7 @@ type Facts struct {
 	// subkey, as delegations/<name>.
 	Bound []string
 
-	// orphan is true when a record of a change of the key stands in the chain before any record of an adoption.
+	// orphan is true when a record of a change of the key stands in the chain before any record that the key starts with: see [Facts.starts].
 	orphan bool
 	// severalKeys is true when a completed record lists a trust set with several keys.
 	severalKeys bool
@@ -322,7 +325,7 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 				return nil, err
 			}
 			if rec.Closes != nil {
-				closed := ClosedAttempt{Ceremony: rec.Closes.Ceremony, Reason: rec.Closes.Reason, BeforeAdoption: f.Adoptions == 0}
+				closed := ClosedAttempt{Ceremony: rec.Closes.Ceremony, Reason: rec.Closes.Reason, BeforeAdoption: f.starts() == 0}
 				closed.Set, closed.SetNumber = closedSetOf(rec)
 				f.ran = append(f.ran, ranCeremony{folder: rec.Closes.Ceremony, rec: rec})
 				for _, a := range rec.Artifacts {
@@ -451,7 +454,10 @@ func ReadFacts(fsys fsx.FS, hs *history.State) (*Facts, error) {
 				}
 			}
 			f.Changes++
-			if f.Adoptions == 0 {
+			if rec.NoEarlierKey { // the reader of a record takes it in a birth alone
+				f.FirstBirths++
+			}
+			if f.starts() == 0 {
 				f.orphan = true
 			}
 			if done.Kind == KindBinding {
@@ -533,6 +539,9 @@ const (
 	PhaseChanged
 	// PhaseAdoptedClosed: one completed adoption and closing records, and no change.
 	PhaseAdoptedClosed
+	// PhaseBorn: one completed birth that says that the person had no key before, and no adoption. Changes of the key and closing records may
+	// follow it.
+	PhaseBorn
 	// PhaseOtherKind: a completed ceremony that is not the adoption of a key or a change of that key, a change with no adoption before it, or two
 	// adoptions.
 	PhaseOtherKind
@@ -545,6 +554,8 @@ func (f *Facts) Phase() Phase {
 		return PhaseOpen
 	case f.NotJudged():
 		return PhaseOtherKind
+	case f.FirstBirths == 1:
+		return PhaseBorn
 	case f.Adoptions == 1 && f.Changes > 0:
 		return PhaseChanged
 	case f.Adoptions == 1 && f.Closes > 0:
@@ -559,10 +570,14 @@ func (f *Facts) Phase() Phase {
 
 // NotJudged reports whether the history holds a record that the state of the key does not judge: a completed ceremony of another kind, a second adoption,
 // or a change with no adoption before it. A bundle with one adoption and the changes of its key after it is judged: the newest of
-// its trust sets holds the key that the records leave.
+// its trust sets holds the key that the records leave. The birth of a person who had no key before stands in the place of the adoption, because its
+// record says so: a birth that does not say so is a change with no adoption before it.
 func (f *Facts) NotJudged() bool {
-	return f.Others > 0 || f.Adoptions > 1 || f.orphan || (f.Changes > 0 && f.Adoptions == 0)
+	return f.Others > 0 || f.starts() > 1 || f.orphan || (f.Changes > 0 && f.starts() == 0)
 }
+
+// starts counts the records that the key of a bundle can start with: the adoptions, and the births that say that there was no key before.
+func (f *Facts) starts() int { return f.Adoptions + f.FirstBirths }
 
 // Adopted reports whether the phase is one of a bundle that holds its one completed adoption.
 func (p Phase) Adopted() bool {
@@ -584,6 +599,8 @@ func (p Phase) String() string {
 		return "adopted-and-changed"
 	case PhaseAdoptedClosed:
 		return "adopted-and-closed"
+	case PhaseBorn:
+		return "born"
 	case PhaseOtherKind:
 		return "other-kind"
 	}

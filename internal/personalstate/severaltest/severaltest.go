@@ -211,8 +211,35 @@ func (b *Bundle) Birth() {
 	})
 }
 
+// FirstBirth writes the ceremony that births B and C of a person who had no key before (record 0027): B certifies C, no
+// key certifies B, and no key is adopted. The root file of B and the record say so; edit, when it is not nil, changes the
+// record before it is written.
+func (b *Bundle) FirstBirth(edit func(*files.Record)) {
+	b.t.Helper()
+	b.certify("B", "C")
+	b.born = true
+	b.labels = []string{"B", "C"}
+	b.vouchedBy["C"] = "B"
+	b.publish()
+	extra := map[string][]byte{}
+	var revocations []files.RevocationEntry
+	for _, label := range b.labels {
+		revocations = append(revocations, b.rootFile(label, Born, extra)...)
+	}
+	b.apply("", "", extra, func(r *files.Record) {
+		r.Revocations, r.NoEarlierKey = revocations, true
+		for _, label := range b.labels {
+			r.Applied = append(r.Applied, map[string]any{"change": files.ChangeMakeMainKey, "object": "openpgp/" + label})
+		}
+		if edit != nil {
+			edit(r)
+		}
+	})
+}
+
 // rootFile puts into extra the root file and the attestation files of the born key that was made at the time at, and
-// returns the entries of its revocations in the record.
+// returns the entries of its revocations in the record. A born key with no key that certified it is the first one of a
+// person who had none.
 func (b *Bundle) rootFile(label string, at time.Time, extra map[string][]byte) (revocations []files.RevocationEntry) {
 	b.t.Helper()
 	by := b.vouchedBy[label]
@@ -223,8 +250,10 @@ func (b *Bundle) rootFile(label string, at time.Time, extra map[string][]byte) (
 			files.ReasonCompromised: b.RevocationFile(label, openpgp.Compromised).SHA256(),
 			files.ReasonSuperseded:  b.RevocationFile(label, openpgp.Superseded).SHA256(),
 		},
-		StoreRef: &files.StoreRef{Serial: Serial, Row: 2}, VouchedBy: by,
-		Vouches: &files.Vouches{OpenPGPSHA256: files.Digest(b.vouches[personalset.VouchName(label, by)])},
+		StoreRef: &files.StoreRef{Serial: Serial, Row: 2}, VouchedBy: by, NoEarlierKey: by == "",
+	}
+	if by != "" {
+		root.Vouches = &files.Vouches{OpenPGPSHA256: files.Digest(b.vouches[personalset.VouchName(label, by)])}
 	}
 	for _, reason := range []string{files.ReasonCompromised, files.ReasonSuperseded} {
 		revocations = append(revocations, files.RevocationEntry{Label: label, Reason: reason, SHA256: root.Revocations[reason]})
