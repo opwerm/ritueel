@@ -201,14 +201,18 @@ func (j *renewJob) lead(e ends) string {
 }
 
 // rows are the parts of the plan.
-func (j *renewJob) rows() []ChangeRow {
+func (j *renewJob) rows(publishes bool) []ChangeRow {
 	back := ChangeRow{Title: "Put " + j.signer + " back", Does: "In its place."}
 	what := ChangeRow{Title: "New dates", Does: fmt.Sprintf("ritueel gives every key a new last day. You need %s and its PIN. %s.", j.signer, touchesText(j.touches))}
 	if j.root {
 		what.Does = fmt.Sprintf("ritueel gives your root a new last day. You need %s and its PIN. %s.", j.signer, touchesText(j.touches))
 		return []ChangeRow{what, {Title: "Root certificate", Does: "Take the new files from the folder of your keys: the same key, with a later last day."}, back}
 	}
-	return []ChangeRow{what, {Title: "Publish", Does: "Publish the new dates yourself. This cannot be taken back."}, back}
+	does := publishRow
+	if !publishes {
+		does = "Publish the new dates yourself. This cannot be taken back."
+	}
+	return []ChangeRow{what, {Title: "Publish", Does: does}, back}
 }
 
 // Preview implements [Job].
@@ -216,7 +220,7 @@ func (j *renewJob) Preview(f *Facts) (any, error) {
 	p := ChangesPreview{Who: List[Who]{{Text: "Others fetch your public key again."}}, Guide: &Link{Page: "guide", Slug: gpgGuide, Place: placeCards}}
 	if j.root {
 		p.Who, p.Guide = List[Who]{{Text: "Your machines need the new root certificate before the old one ends."}}, nil
-	} else {
+	} else if !f.Publishes {
 		p.NotBuilt = notPublished
 	}
 	p.Lead = "Renew for a year."
@@ -240,7 +244,7 @@ func (j *renewJob) Preview(f *Facts) (any, error) {
 	}
 	j.signer, j.touches = r.signer, int(r.plan.Plan.Touches)
 	p.Lead = j.lead(newEnds(r.plan))
-	p.Rows = j.rows()
+	p.Rows = j.rows(f.Publishes)
 	p.Ready, p.CanStart = r.signer+" and its PIN.", true
 	return p, nil
 }
@@ -284,7 +288,12 @@ func (j *renewJob) Outline(f *Facts) Outline {
 	if cards := j.rootCards(f); len(cards) == 2 {
 		apart = cards[1]
 	}
-	out.Steps = append(out.Steps, cardBack(j.signer, apart, 1))
+	back := 1
+	if f.Publishes && !j.root { // a certificate root is not published
+		out.Parts, back = []string{"Renew", "Publish", "Put away"}, 2
+		out.Steps = append(out.Steps, publishWork(PublishStep{Base: publishBase(1, "Publish what changed"), Which: "changed", Main: f.Published}))
+	}
+	out.Steps = append(out.Steps, cardBack(j.signer, apart, back))
 	return out
 }
 

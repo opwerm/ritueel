@@ -30,11 +30,10 @@
   ],
   "also": "Your old GPG key signs for the new keys, and stays valid until you end it. Every year you renew the new keys, in about 10 minutes.",
   "notBuilt": [
-    "ritueel does not publish your keys in this window yet. You do that yourself at the end.",
     "This version makes test keys on test cards only. The name of your old key must end with (TEST ONLY)."
   ],
   "plan": {
-    "minutes": 30,
+    "minutes": 35,
     "rows": [
       {
         "title": "Prepare",
@@ -50,6 +49,11 @@
         "title": "Day-to-day card",
         "does": "Make the card that you use every day.",
         "needs": "You need one new card, and root-a. About 5 touches, 5 minutes."
+      },
+      {
+        "title": "Publish",
+        "does": "Publish your keys: only this cannot be taken back. Then take your public key.",
+        "needs": "You need your yes. 5 minutes."
       },
       {
         "title": "Put away",

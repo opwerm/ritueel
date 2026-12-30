@@ -13,6 +13,7 @@ This file is written by hand, for the person who uses a release. It is not a lis
 
 ## Unreleased
 
+- `ritueel app` has the Publish page of a public GPG key, on its own and as a step of the goals that change the key (make, add a card, lost card, renew). It shows what each key server has, asks for your yes on its question page, sends, reads it back, and saves the public key file. A test key is never sent, so with today's test keys nothing leaves. It is tested against a local test server only.
 - The app and the terminal can do the yearly renewal (`ritueel keys renew`), for a GPG key and for a certificate root. It says the new last day before the yes. Test keys on test cards only, tested on simulated cards.
 - The app and the terminal can add one more day-to-day card (`ritueel keys add`), and can end the keys of a lost day-to-day card and make a new one (`ritueel cards lost`). The keys of a lost card are revoked as compromised, after a page that says it cannot be taken back. Test keys on test cards only, tested on simulated cards. A lost root card is not built yet.
 - A command that opens a key or asks for a PIN or a passphrase now starts on a usual Linux desktop with swap. You do not switch swap off. ritueel starts itself again, once, in a scope of your own systemd whose memory cannot swap, and checks its protection there as before. Where that is not possible, such as in a container, it refuses as before and names the command that switches swap off. Tried with commands that stop before a card, on one computer.

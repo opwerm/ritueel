@@ -23,8 +23,8 @@ const colour = word<App.Colour>({ blue: 1, gold: 1, rose: 1, teal: 1, slate: 1, 
 const role = word<App.Thing['role']>({ root: 1, day: 1, sign: 1, old: 1, new: 1 });
 const use = word<Sign.Use>({ servers: 1, clients: 1, both: 1 });
 const program = word<Sign.ProgramId>({ sluis: 1, openbao: 1, 'cert-manager': 1 });
-const published = word<Publish.Published>({ first: 1, 'new-main': 1, 'new-day': 1, 'lost-card': 1 });
-const has = word<Publish.Has>({ ok: 1, none: 1, old: 1, mail: 1, silent: 1, refused: 1, ask: 1 });
+const published = word<Publish.Published>({ first: 1, 'new-main': 1, 'new-day': 1, 'lost-card': 1, changed: 1 });
+const has = word<Publish.Has>({ ok: 1, none: 1, old: 1, mail: 1, silent: 1, refused: 1, ask: 1, looking: 1, unread: 1, more: 1 });
 const took = word<Publish.Took>({ file: 1, key: 1, fingerprint: 1, 'login-key': 1 });
 const whichPin = word<App.PinWanted['which']>({ 'root-card': 1, gpg: 1 });
 const run = word<App.Run>({
@@ -292,6 +292,7 @@ const sends = {
   main: text,
   names: texts,
   oldSigns: maybe(flag),
+  gone: maybe(text),
   adopted: maybe(flag),
   lost: maybe(members<NonNullable<Publish.Sends['lost']>>({ card: text, standby: text, took: flag, ended: texts, days: texts, owner: maybe(text) })),
 };
@@ -313,6 +314,7 @@ const firstSteps = {
     about: maybe(texts),
     sure: maybe(texts),
     local: maybe(flag),
+    publishNext: maybe(flag),
   },
   'end-places': { ...base, isNew: maybe(flag) },
   files: { ...base, isNew: maybe(flag), second: maybe(flag) },
@@ -616,7 +618,9 @@ const facts = members<Publish.PublishFacts>({
   backups: texts,
   notAdded: maybe(members<NonNullable<Publish.PublishFacts['notAdded']>>({ name: text, why: word<Publish.NotAdded>({ form: 1, there: 1, silent: 1, other: 1 }) })),
   took: maybe(members<{ kind: Publish.Took }>({ kind: took })),
-  sent: maybe(members<NonNullable<Publish.PublishFacts['sent']>>({ to: texts, refused: texts })),
+  sent: maybe(members<NonNullable<Publish.PublishFacts['sent']>>({ to: texts, refused: texts, notShown: maybe(texts), unsure: maybe(texts) })),
+  noYes: maybe(text),
+  noCopy: maybe(flag),
   ask: maybe(members<Publish.PublishAsk>({ kind: word<'send'>({ send: 1 }), ...send })),
 });
 

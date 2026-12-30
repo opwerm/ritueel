@@ -4,6 +4,7 @@ package app
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -47,6 +48,7 @@ func TestARenewal(t *testing.T) {
 	if n := r.doneRuns(from, RunRenew); n != 1 {
 		t.Errorf("the keys were renewed %d times", n)
 	}
+	r.publishesBeforeTheCardGoesBack(from)
 	r.holdViews(map[string]func(View) bool{"renew": at("touch", PhaseReady, func(n Now) bool { return n.Ask != nil && n.Ask.Kind == AskYes })})
 	// the new dates are far enough away that nothing is due any more
 	if again := r.preview(r.renew()); again.CanStart || !strings.Contains(again.Why, "Nothing is due yet") {
@@ -90,6 +92,9 @@ func TestARenewalOfACertificateRoot(t *testing.T) {
 	r.clean()
 	if root, keys := r.doneRuns(from, RunRenewRoot), r.doneRuns(from, RunRenew); root != 1 || keys != 0 {
 		t.Errorf("the root was renewed %d times, and keys %d times", root, keys)
+	}
+	if kinds := r.kindsSince(from); slices.Contains(kinds, "publish") {
+		t.Errorf("a certificate root is not published: %q", kinds)
 	}
 }
 

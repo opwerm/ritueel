@@ -27,6 +27,8 @@ import (
 	"ritueel.id/ritueel/internal/handoff/evidence/openpgpcard"
 	"ritueel.id/ritueel/internal/next"
 	"ritueel.id/ritueel/internal/openpgp/exporttest"
+	"ritueel.id/ritueel/internal/publish"
+	"ritueel.id/ritueel/internal/publish/servertest"
 	"ritueel.id/ritueel/internal/rootcard"
 	"ritueel.id/ritueel/internal/rootcard/rootcardtest"
 	"ritueel.id/ritueel/internal/smartcard/mgmtapp"
@@ -176,8 +178,15 @@ type rig struct {
 	sent, later bool
 	// born is set for a person who has no GPG key yet.
 	born bool
+	// the publish part: a world of made-up key servers, the folders of the list and of the public key file, and what a test puts
+	// in the place of the publish process
+	world            *servertest.World
+	lists, documents string
+	noNetwork        bool
+	process          func(ctx context.Context, task []byte) error
 
 	mu    sync.Mutex
+	tasks []string
 	now   time.Time
 	ports map[string]uint32
 	tell  func(usbreader.Change)
@@ -243,6 +252,8 @@ func newRig(t *testing.T) *rig {
 		r.dayCard(name, openpgpcardtest.Options{})
 	}
 	r.person = newPerson(r)
+	r.world = servertest.New(publish.OpenPGPOrg, publish.Ubuntu)
+	r.lists, r.documents = filepath.Join(t.TempDir(), "ritueel"), r.places.folders[2].Path
 	return r
 }
 
@@ -564,7 +575,12 @@ func (r *rig) start() *Sitting {
 		r.t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
+	var run publish.Run
+	if !r.noNetwork {
+		run = r.publishProcess
+	}
 	s, err := New(ctx, Config{
+		Publish: run, Lists: r.lists,
 		Window: r.person, Keeper: r.keeper, Places: r.places, Readers: r.readers(), Now: r.clock, RealRootCards: r.real,
 		Change: ceremony.ChangeInputs{Evidence: map[handoff.Store]handoff.EvidenceVerifier{handoff.StoreOpenPGPCard: verifier}},
 		Env: ceremony.Env{Self: func() (buildinfo.Program, error) {
@@ -611,6 +627,24 @@ func (r *rig) start() *Sitting {
 	return s
 }
 
+// publishProcess is the publish process in this process: the same code, with the made-up servers as its network.
+func (r *rig) publishProcess(ctx context.Context, task []byte) ([]byte, error) {
+	r.mu.Lock()
+	r.tasks = append(r.tasks, string(task))
+	hook := r.process
+	r.mu.Unlock()
+	if hook != nil {
+		if err := hook(ctx, task); err != nil {
+			return nil, err
+		}
+	}
+	var out bytes.Buffer
+	if err := publish.Serve(ctx, r.world, bytes.NewReader(task), &out); err != nil {
+		return nil, err
+	}
+	return out.Bytes(), nil
+}
+
 // stop ends the program and waits until it holds nothing any more.
 func (r *rig) stop() {
 	r.end()
@@ -620,6 +654,7 @@ func (r *rig) stop() {
 		led := r.s.lead != nil
 		r.s.mu.Unlock()
 		if !led {
+			r.s.work.Wait()
 			return
 		}
 		time.Sleep(time.Millisecond)
@@ -735,6 +770,11 @@ func (r *rig) react(v View) {
 			act(`{"do":"root-name","name":"` + testRoot + `"}`)
 		case "root-certificate":
 			act(`{"do":"root-certificate-save"}`)
+		case "publish":
+			// a person reads what the servers have, and goes on then
+			if answered(v) {
+				act(`{"do":"publish-next"}`)
+			}
 		case StepOldKey:
 			if now.OldKey != nil && now.OldKey.Opened != nil {
 				act(`{"do":"next"}`)
@@ -755,6 +795,11 @@ func (r *rig) react(v View) {
 	}
 }
 
+// answered is a state whose Publish page has heard every server.
+func answered(v View) bool {
+	return len(v.Publish) == 1 && !slices.ContainsFunc(v.Publish[0].Servers, func(s PublishServer) bool { return s.Which == hasLooking })
+}
+
 // finished is a state in which the goal was done.
 func finished(v View) bool { return v.Goal == nil && v.Just != nil }
 
@@ -770,7 +815,9 @@ type person0 struct {
 	instead func(title string) (secret string, err error, handled bool)
 	asked   []string
 	said    []string
-	held    int
+	// yes are the questions before a send.
+	yes  []question.Step
+	held int
 }
 
 type noWindow struct{}
@@ -865,6 +912,11 @@ func (p *person0) Confirm(ctx context.Context, q question.Plan) error {
 
 func (p *person0) Begin(ctx context.Context, s question.Step) error {
 	p.can(s.Title, func(ctx context.Context) error { return p.desk.Begin(ctx, s) })
+	if s.Title == publishTitle {
+		p.mu.Lock()
+		p.yes = append(p.yes, s)
+		p.mu.Unlock()
+	}
 	if s.Button == readButton {
 		p.mu.Lock()
 		p.said = append(p.said, s.Title+": "+strings.Join(s.Lines, " "))

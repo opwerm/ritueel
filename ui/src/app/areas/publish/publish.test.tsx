@@ -86,6 +86,28 @@ safePages('Publish', async (): Promise<Walked> => {
 describe('the page', () => {
   const words = (me: Person, page?: React.ReactElement) => wordsOf(drawn(me.engine.view(), page)).replace(/\s+/g, ' ');
 
+  // The program has states that "Try it" does not play: a window that cannot copy, a server that is still asked, one that
+  // has more than the own copy, and a key for which there is no yes.
+  it('says why there is no yes, offers no copy where nothing can be copied, and draws what only the program says', () => {
+    const me = at('made');
+    act(me, { do: 'publish-open', id: MAIN });
+    const view = structuredClone(me.engine.view());
+    const facts = view.publish!.find((f) => f.id === MAIN)!;
+    facts.noCopy = true;
+    facts.noYes = 'This is a test key (TEST ONLY).';
+    facts.ask = undefined;
+    facts.servers = [
+      { name: 'one.example.org', which: 'looking', lines: [] },
+      { name: 'two.example.org', which: 'more', lines: ['Only there: a line.'] },
+      { name: 'three.example.org', which: 'refused', lines: [], says: '' },
+    ];
+    facts.sent = { to: [], refused: [], unsure: ['two.example.org'] };
+    const text = wordsOf(drawn(view, Main)).replace(/\s+/g, ' ');
+    for (const want of ['This is a test key (TEST ONLY).', 'Copying does not work in this window yet.', 'ritueel is asking one.example.org.', 'Only there: a line.', 'It did not say why.', 'does not know whether two.example.org got your key']) expect(text).toContain(want);
+    expect(text).not.toContain('Copy the public key');
+    expect(text).not.toContain('Copy the fingerprint');
+  });
+
   it('says what is sent, that it cannot be taken back, and names every server in the yes', () => {
     const text = words(at('publish'));
     expect(text).toContain('Publish your new keys?');

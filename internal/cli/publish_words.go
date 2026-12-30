@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"ritueel.id/ritueel/internal/jsonset"
 	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/publish"
 )
@@ -68,13 +67,13 @@ func (w publishWords) seen(b *strings.Builder, s publish.Seen) {
 	case publish.StateNotThere:
 		line("It has no copy of %s.", name)
 	case publish.StateNoAnswer:
-		line("No answer: %s.", causeWords(s.Cause))
+		line("No answer: %s.", publish.CauseWords(s.Cause))
 		line("ritueel does not know whether your key is there, and sends nothing to it. Try again later.")
 	case publish.StateNotRead:
 		line("It gave an answer that ritueel cannot read as your key.")
 		line("ritueel does not know what is there, and sends nothing to it.")
 	case publish.StateWaitsForMail:
-		line("It has the newest copy of %s, and waits for your click in its mail for: %s.", name, w.userIDs(s.Hidden))
+		line("It has the newest copy of %s, and waits for your click in its mail for: %s.", name, publish.UserIDWords(s.Hidden))
 		line("Until then others find your key there by its fingerprint only. keys publish --new-mail asks for a new mail.")
 	case publish.StateOlder:
 		line("The copy of %s there is older:", name)
@@ -86,151 +85,36 @@ func (w publishWords) seen(b *strings.Builder, s publish.Seen) {
 
 // differences lists what each side has. What only the server has comes last, with what it can mean.
 func (w publishWords) differences(b *strings.Builder, s publish.Seen) {
-	for _, l := range w.lines(s.Here, hereWords) {
+	for _, l := range w.names().Here(s.Here) {
 		b.WriteString("    " + l + "\n")
 	}
 	if len(s.There) == 0 {
 		return
 	}
-	for _, l := range w.lines(s.There, thereWords) {
+	for _, l := range w.names().There(s.There) {
 		b.WriteString("    " + l + "\n")
 	}
-	switch {
-	case !slices.ContainsFunc(s.There, func(d publish.Difference) bool { return d.Change != publish.Unread }):
-		b.WriteString("    Anybody can add such a part to a copy, so this alone says nothing about your main key.\n")
-	case slices.ContainsFunc(s.There, func(d publish.Difference) bool { return d.Object == publish.Subkey && d.Change == publish.New }):
-		b.WriteString("    Did you make this key? If you did not, somebody else can use your main key.\n")
-	default:
-		b.WriteString("    Only your main key can do this. If you did not do it, somebody else can use your main key.\n")
-	}
+	b.WriteString("    " + publish.Meaning(s.There) + "\n")
 }
 
-var (
-	hereWords = map[publish.Change]string{
-		publish.New: "New here: %s", publish.Ended: "Ended: %s", publish.Longer: "Valid for longer here: %s", publish.Shorter: "Ends earlier here: %s",
-		publish.Newer: "Signed again here: %s", publish.Unread: "Ended here in a way that ritueel cannot read: a part of %s",
-	}
-	thereWords = map[publish.Change]string{
-		publish.New: "Only there: %s", publish.Ended: "Ended there only: %s", publish.Longer: "Valid for longer there: %s", publish.Shorter: "Ends earlier there: %s",
-		publish.Newer: "Signed again there only: %s", publish.Unread: "Ended there in a way that ritueel cannot read: a part of %s",
-	}
-)
-
-// lines writes one line for each difference, and one for all day-to-day keys of a card with the same one.
-func (w publishWords) lines(ds []publish.Difference, words map[publish.Change]string) []string {
-	var out []string
-	for _, d := range ds {
-		what := w.object(d)
-		if d.Change == publish.Longer || d.Change == publish.Shorter {
-			what += ", " + until(d.Until)
-		}
-		if l := fmt.Sprintf(words[d.Change], what); !slices.Contains(out, l) {
-			out = append(out, l)
-		}
-	}
-	return out
+func (w publishWords) names() publish.Names {
+	return publish.Names{Cards: w.cards, Encryption: w.encryption}
 }
 
-func until(end time.Time) string {
-	if end.IsZero() {
-		return "with no end"
-	}
-	return "until " + end.UTC().Format(time.DateOnly)
-}
-
-func (w publishWords) object(d publish.Difference) string {
-	switch d.Object {
-	case publish.MainKey:
-		return "the main key"
-	case publish.UserID:
-		return "the name or address " + jsonset.Escape(d.UserID)
-	}
-	return w.dayKey(d.Fingerprint, d.Can)
-}
-
-// dayKey names a day-to-day key by its card, and one with no known card by what it can do and its fingerprint.
+// dayKey is [publish.Names.DayKey].
 func (w publishWords) dayKey(fingerprint string, can uint8) string {
-	switch {
-	case w.cards[fingerprint] != "":
-		return "the keys of " + jsonset.Escape(w.cards[fingerprint])
-	case fingerprint == w.encryption && fingerprint != "":
-		return "the encryption key of your cards"
-	}
-	var does []string
-	for _, f := range []struct {
-		bits uint8
-		word string
-	}{{0x02, "sign"}, {0x04 | 0x08, "encrypt"}, {0x20, "sign in"}} {
-		if can&f.bits != 0 {
-			does = append(does, f.word)
-		}
-	}
-	if len(does) == 0 {
-		return "the key " + fingerprint
-	}
-	return "the key to " + strings.Join(does, " and ") + " " + fingerprint
-}
-
-// causeWords is why there is no answer. The causes are fixed words of this program, and are escaped all the same.
-func causeWords(err error) string {
-	if err == nil {
-		return "the reason is not known"
-	}
-	return jsonset.Escape(err.Error())
-}
-
-func (publishWords) userIDs(ids []string) string {
-	out := make([]string, 0, len(ids))
-	for _, u := range ids {
-		out = append(out, jsonset.Escape(u))
-	}
-	return strings.Join(out, ", ")
+	return w.names().DayKey(fingerprint, can)
 }
 
 // question is what the one yes is about: every server by name, what is sent with every name and address in it, and that it is
 // for ever (record 0021, rule 3).
 func (w publishWords) question(orders []publish.Order) string {
-	var b strings.Builder
-	b.WriteString("\nThis will be sent:\n")
-	var shown []*publish.Key
-	for _, o := range orders {
-		for _, k := range o.Keys {
-			if slices.Contains(shown, k) {
-				continue
-			}
-			shown = append(shown, k)
-			var ids []string
-			for _, u := range k.Own.UserIDs {
-				ids = append(ids, u.Text)
-			}
-			fmt.Fprintf(&b, "  the public part of %s, fingerprint %s\n", w.nameOf(k), k.Fingerprint)
-			fmt.Fprintf(&b, "    with these names and addresses, which everybody can then read: %s\n", w.userIDs(ids))
-			switch n := k.Own.Photos; {
-			case n == 1:
-				b.WriteString("    with 1 photograph\n")
-			case n > 1:
-				fmt.Fprintf(&b, "    with %d photographs\n", n)
-			}
-			if k.Vouched {
-				b.WriteString("    with the signatures of your other main keys on it\n")
-			}
-		}
-	}
 	var servers []string
 	for _, o := range orders {
-		var labels []string
-		for _, k := range o.Keys {
-			labels = append(labels, w.nameOf(k))
-		}
 		servers = append(servers, o.Server)
-		fmt.Fprintf(&b, "  to %s: %s\n", o.Server, strings.Join(labels, ", "))
-		if publish.MailsAddresses(o.Server) {
-			b.WriteString("    It mails each address in your key. Your address can be found there only after you click the link in that mail.\n")
-		}
 	}
-	fmt.Fprintf(&b, "What is sent can never be taken back. Later you can end a key, but what is sent stays on the servers.\n")
-	fmt.Fprintf(&b, "Send your public key to %s? Type yes, and press Enter:\n", strings.Join(servers, " and "))
-	return b.String()
+	return "\nThis will be sent:\n" + strings.Join(publish.Offer(orders, w.nameOf), "\n") +
+		fmt.Sprintf("\nSend your public key to %s? Type yes, and press Enter:\n", strings.Join(servers, " and "))
 }
 
 // sent says for each server what happened, from its answer and from what it showed afterwards.
@@ -265,7 +149,7 @@ func (w publishWords) outcome(b *strings.Builder, o publish.Outcome) {
 	case o.Refused:
 		fmt.Fprintf(b, "  It did not take %s, and did not say why.\n", name)
 	case !o.Taken:
-		fmt.Fprintf(b, "  It is not known whether it took %s: %s.\n", name, causeWords(o.Cause))
+		fmt.Fprintf(b, "  It is not known whether it took %s: %s.\n", name, publish.CauseWords(o.Cause))
 	default:
 		fmt.Fprintf(b, "  It took %s.\n", name)
 	}
@@ -273,7 +157,7 @@ func (w publishWords) outcome(b *strings.Builder, o publish.Outcome) {
 		b.WriteString("  It said that it mails each address in your key. Click the link in that mail: only then your address can be found there.\n")
 	}
 	if o.MailCause != nil {
-		fmt.Fprintf(b, "  It did not say that it mails your addresses: %s. keys publish --new-mail asks again.\n", causeWords(o.MailCause))
+		fmt.Fprintf(b, "  It did not say that it mails your addresses: %s. keys publish --new-mail asks again.\n", publish.CauseWords(o.MailCause))
 	}
 }
 
@@ -287,7 +171,7 @@ func (w publishWords) gitHub(g publish.GitHubSeen) string {
 		line("GitHub has no public list for this name.")
 		return b.String()
 	case publish.StateNoAnswer:
-		line("No answer: %s. ritueel does not know what is there.", causeWords(g.Cause))
+		line("No answer: %s. ritueel does not know what is there.", publish.CauseWords(g.Cause))
 		return b.String()
 	case publish.StateNotRead:
 		line("GitHub gave an answer that ritueel cannot read. It does not know what is there.")
@@ -376,7 +260,7 @@ func (w publishWords) found(all []publish.Found, silent []string) string {
 			what += ", " + f.Fingerprint
 		}
 		if !f.Ends.IsZero() {
-			what += ", " + until(f.Ends)
+			what += ", " + publish.Until(f.Ends)
 		}
 		fmt.Fprintf(&b, "  %s\n    found at %s\n", what, strings.Join(f.Places, ", "))
 		if !f.Own {

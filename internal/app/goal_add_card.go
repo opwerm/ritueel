@@ -74,17 +74,19 @@ func (j *addCardJob) newName(f *Facts) string {
 func (j *addCardJob) Preview(f *Facts) (any, error) {
 	name, signer := j.newName(f), f.Published
 	p := ChangesPreview{
-		Lead:     "After this you have one more day-to-day card. Your other cards stay as they are.",
-		NotBuilt: notPublished,
+		Lead: "After this you have one more day-to-day card. Your other cards stay as they are.",
 		Rows: List[ChangeRow]{
 			{Title: "New card", Does: fmt.Sprintf("Make %s ready and make its keys. You need a new card and %s. About %d touches.", name, signer, dayTouches)},
-			{Title: "Publish", Does: "You publish your public key again yourself."},
+			{Title: "Publish", Does: publishRow},
 			{Title: "Put " + signer + " back", Does: "In its place."},
 		},
 		Ready:    "a new card, " + signer + " and its PIN.",
 		Who:      List[Who]{{Text: "Others fetch your public key again. The new login key goes onto each server."}},
 		Guide:    &Link{Page: "guide", Slug: gpgGuide, Place: placeCards},
 		CanStart: true,
+	}
+	if !f.Publishes {
+		p.NotBuilt, p.Rows[1].Does = notPublished, "You publish your public key again yourself."
 	}
 	switch {
 	case name == "" || len(f.dayCards()) >= guide.MaxDailyCards:
@@ -116,7 +118,12 @@ func (j *addCardJob) Outline(f *Facts) Outline {
 		return l.s.cfg.Keeper.KeepPlan(Plan{Goal: addCardID, Owner: l.owner().Name, Dir: l.s.dir, AgreedAt: l.s.cfg.Now(),
 			Roots: l.Facts().mainCards(), Days: []string{name}})
 	})
-	out.Steps = append(out.Steps, cardBack(signer, f.Standby, 1))
+	back := 1
+	if f.Publishes {
+		out.Parts, back = []string{"New card", "Publish", "Put away"}, 2
+		out.Steps = append(out.Steps, publishWork(PublishStep{Base: publishBase(1, "Publish the keys of "+name), Which: "new-day", Main: signer, Names: []string{name}}))
+	}
+	out.Steps = append(out.Steps, cardBack(signer, f.Standby, back))
 	return out
 }
 

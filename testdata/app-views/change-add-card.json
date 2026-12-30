@@ -1,6 +1,5 @@
 {
   "lead": "After this you have one more day-to-day card. Your other cards stay as they are.",
-  "notBuilt": "ritueel does not publish your keys in this window yet. You do that yourself at the end.",
   "rows": [
     {
       "title": "New card",
@@ -8,7 +7,7 @@
     },
     {
       "title": "Publish",
-      "does": "You publish your public key again yourself."
+      "does": "Publish your public key again. This cannot be taken back."
     },
     {
       "title": "Put root-a back",

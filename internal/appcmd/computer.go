@@ -63,9 +63,10 @@ func ThisComputer(getenv func(string) string) *Computer {
 				},
 			},
 		},
-		Disks:  places.New(getenv),
-		Links:  weblink.NewOpener(getenv).Open,
-		Getenv: getenv,
+		Disks:   places.New(getenv),
+		Links:   weblink.NewOpener(getenv).Open,
+		Getenv:  getenv,
+		Publish: publishProcess(getenv),
 	}
 }
 

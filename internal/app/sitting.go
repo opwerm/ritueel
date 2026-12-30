@@ -5,10 +5,12 @@ import (
 	"errors"
 	"io"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
 	"ritueel.id/ritueel/internal/ceremony"
+	"ritueel.id/ritueel/internal/publish"
 	"ritueel.id/ritueel/internal/window"
 	"ritueel.id/ritueel/internal/window/question"
 )
@@ -47,6 +49,11 @@ type Config struct {
 	// Typed is set by a front at a terminal. It gives the input and a new console for one run, and the yes is then typed as
 	// on the command line. nil is the window.
 	Typed func() (io.Reader, *ceremony.Console)
+	// Publish runs the publish process, which asks the key servers and sends to them (record 0021, rule 1). nil is a program
+	// without the network: its goals have no step "Publish".
+	Publish publish.Run
+	// Lists is the folder of the person's own list of key servers. It is needed only with Publish.
+	Lists string
 	// Ran hears each ceremony that was recorded. nil is nobody.
 	Ran func(Ran)
 	// Fault hears a fault of the program, which has no place in the state for the page. It may hold a path, and holds no secret. nil
@@ -84,6 +91,12 @@ type Sitting struct {
 	life   context.Context
 	// seen hears each state, for a test: a page can miss one that is short. The lock is held.
 	seen func(View)
+	// pages are the Publish pages by their ids, order those of "Your keys", stepPage that of the step of now, and work what
+	// asks a server.
+	pages    map[string]*pubPage
+	order    []string
+	stepPage string
+	work     sync.WaitGroup
 }
 
 var _ window.Program = (*Sitting)(nil)
@@ -102,7 +115,7 @@ func New(ctx context.Context, cfg Config) (*Sitting, error) {
 	if cfg.Fault == nil {
 		cfg.Fault = func(error) {}
 	}
-	s := &Sitting{cfg: cfg, number: 1, changed: make(chan struct{}), moved: make(chan struct{}), life: ctx}
+	s := &Sitting{cfg: cfg, number: 1, changed: make(chan struct{}), moved: make(chan struct{}), life: ctx, pages: map[string]*pubPage{}}
 	s.cards = newTable(cfg.Readers.Identify, s.cardMoved)
 	book, err := cfg.Keeper.Read()
 	if err != nil {
@@ -151,8 +164,12 @@ func (s *Sitting) look(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	f.Publishes = s.cfg.Publish != nil && s.cfg.Typed == nil
 	owners := List[Owner]{}
 	bundles := []*Facts{f}
+	s.mu.Lock()
+	idle, dirs := s.job == nil, []string{s.dir}
+	s.mu.Unlock()
 	for _, o := range book.Owners {
 		groups := List[KeyGroup]{}
 		for _, dir := range o.Bundles {
@@ -162,7 +179,7 @@ func (s *Sitting) look(ctx context.Context) error {
 					s.cfg.Fault(err) // one bundle that cannot be read does not hide the others
 					continue
 				}
-				bundles = append(bundles, of)
+				bundles, dirs = append(bundles, of), append(dirs, dir)
 			}
 			if g, ok := groupOf(of); ok {
 				groups = append(groups, g)
@@ -170,7 +187,19 @@ func (s *Sitting) look(ctx context.Context) error {
 		}
 		owners = append(owners, Owner{ID: o.ID, Name: o.Name, Groups: groups})
 	}
-	s.update(func() { s.facts, s.owners, s.bundles = f, owners, bundles })
+	// the pages are read before the state is shown, so that a key and its page come together
+	var pages []string
+	if idle && f.Publishes {
+		if pages, err = s.lookPages(ctx, book, bundles, dirs); err != nil {
+			return err
+		}
+	}
+	s.update(func() {
+		s.facts, s.owners, s.bundles = f, owners, bundles
+		if idle {
+			s.order = pages
+		}
+	})
 	return nil
 }
 
@@ -237,9 +266,13 @@ func (s *Sitting) View(ctx context.Context, after int64) (int64, any, error) {
 
 // view is the state of now. The caller holds the lock.
 func (s *Sitting) view() View {
-	v := View{Owners: s.owners, Cards: s.cardList(), Left: slices.Clone(s.left), Just: s.just, Choose: s.choose, Changes: s.changesView()}
+	v := View{Owners: s.owners, Cards: s.cardList(), Left: append(slices.Clone(s.left), s.publishLeft()...), Just: s.just, Choose: s.choose, Changes: s.changesView(),
+		Publish: s.publishFacts()}
 	if s.goal != nil {
 		g := *s.goal
+		if p := s.pages[s.stepPage]; p != nil && p.published() {
+			g.Now.Phase = PhaseDone
+		}
 		v.Goal = &g
 	}
 	if s.job == nil { // another goal can be chosen only when none waits
@@ -303,12 +336,17 @@ func (s *Sitting) Act(ctx context.Context, m window.Message) error {
 		return s.saveCalendar(ctx)
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if w := s.wait; w != nil && slices.Contains(w.takes, a.word) {
 		s.wait = nil
 		w.got <- a
+		s.mu.Unlock()
 		return nil
 	}
+	if a.pub != nil || strings.HasPrefix(a.word, asks(askSend)+":") {
+		s.mu.Unlock()
+		return s.publishAct(a)
+	}
+	defer s.mu.Unlock()
 	switch {
 	case a.word == actStop && s.lead != nil:
 		s.lead(errStopped)
