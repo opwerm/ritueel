@@ -18,7 +18,6 @@
 // a page of the site.
 import { realpathSync, statSync } from 'node:fs';
 import { join, posix, relative, resolve, sep } from 'node:path';
-import { TRY_IT } from './menu.mjs';
 import { BRANCH, REPOSITORY, addressOf, fileOfPath, isPublished, repoRoot, unpublishedUrl } from './published.mjs';
 
 /** The context of the real repository: its root, its docs/ and the list of site/published.txt. */
@@ -60,9 +59,6 @@ export function resolveLink(href, sourceFile, ctx = defaults()) {
   const hash = href.indexOf('#');
   const path = hash === -1 ? href : href.slice(0, hash);
   const fragment = hash === -1 ? '' : href.slice(hash);
-
-  // "Try it" has one address, and it is TRY_IT of site/lib/menu.mjs.
-  if (path === '/demo/') return { href: TRY_IT + fragment };
 
   if (path.startsWith('/')) {
     const file = fileOfPath(path, ctx.docsRoot);

@@ -2,9 +2,9 @@
 // facts of the footer. Plain data, no dependency: astro.config.mjs, the route middleware, the
 // components and the link rule all read it.
 
-// Where "Try it" leads. This is the one place that names it: /try/ takes its place when the new
-// screens are accepted (then add the forward from /demo/).
-export const TRY_IT = '/demo/';
+// Where "Try it" leads: the app with made-up cards, built from ui/ by `just ui-try-site`. The address of
+// the old demo, /demo/, is forwarded to it (site/public/_redirects).
+export const TRY_IT = '/try/';
 
 /** The newest release, as the footer says it. */
 export const VERSION = '0.2.0';
@@ -34,7 +34,7 @@ export const SECTIONS = {
       ],
     },
     { label: 'Afterwards', items: [slug('guides/make-a-recovery-pair', 'A recovery pair for backups')] },
-    { label: 'Reference', items: [slug('reference/commands', 'Commands')] },
+    { label: 'Reference', items: [slug('help', 'Help codes'), slug('reference/commands', 'Commands')] },
   ],
   understand: [
     { label: 'Overview', items: [slug('learn', 'All questions'), slug('how-it-works', 'How it works'), slug('glossary', 'Glossary')] },
@@ -58,7 +58,7 @@ export const SECTIONS = {
 
 /** The section of a page address, or undefined (the start page, a case page, not found). */
 export function sectionOf(path) {
-  if (/^\/(guides|install)\//.test(path) || path.startsWith('/reference/commands/')) return 'guides';
+  if (/^\/(guides|install|help)\//.test(path) || path.startsWith('/reference/commands/')) return 'guides';
   if (/^\/(learn|how-it-works|glossary)\//.test(path)) return 'understand';
   if (/^\/(status|tested|roadmap)\//.test(path)) return 'status';
   if (/^\/(about|design)\//.test(path) || path.startsWith('/reference/hand-off-contract/')) return 'about';

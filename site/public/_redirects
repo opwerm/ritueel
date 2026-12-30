@@ -1,0 +1,13 @@
+# Forwards of ritueel.id, read by Cloudflare Workers static assets
+# (https://developers.cloudflare.com/workers/static-assets/redirects/). One forward per line: the old
+# address, the page that took its place, and 301.
+#
+# An address that was online and leaves gets a line here; one that was never online gets none
+# (docs/decisions/0023, rule 14). A forward wins over a page at the same address. The browser keeps the
+# part after a #. site/scripts/check-forwards.mjs, run by site/scripts/check-built.sh and so by CI, fails
+# when a target does not exist in the build, when a page still stands at the old address, and on a line
+# that Cloudflare would ignore.
+
+# The demo of the old local page. "Try it" took its place.
+/demo /try/ 301
+/demo/ /try/ 301

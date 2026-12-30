@@ -19,7 +19,7 @@ import Typography from '@mui/material/Typography';
 import { useOutfit } from '../engine/context';
 import type { LinkName } from '../engine/types';
 import { Mark, type MarkName } from '../draw/marks';
-import { addressOf } from '../lib/links';
+import { addressOf, isOnline, type HelpCode } from '../lib/links';
 import { BoxOff, BoxOn, RoundOff, RoundOn } from './choose';
 import { Mono, plainText, said, T } from './T';
 
@@ -353,13 +353,15 @@ const FootLine = ({ children }: { children: ReactNode }) => (
   </Typography>
 );
 
-export const GuideLine = ({ to }: { to: LinkName }) => (
-  <FootLine>
-    The guide for this: <OutLink to={to} />
-  </FootLine>
-);
+/** Nothing at all when the site has no page for this guide. */
+export const GuideLine = ({ to }: { to: LinkName }) =>
+  isOnline(to) && (
+    <FootLine>
+      The guide for this: <OutLink to={to} />
+    </FootLine>
+  );
 
-export const HelpLine = ({ code }: { code: string }) => (
+export const HelpLine = ({ code }: { code: HelpCode }) => (
   <FootLine>
     Help code{' '}
     <b>

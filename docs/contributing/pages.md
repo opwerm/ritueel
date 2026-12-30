@@ -9,7 +9,7 @@ The site is slim: it leads a reader from a goal or a case to a step, and gives t
 
 ## What is published
 
-What ritueel.id publishes is the list in `site/published.txt`, and nothing else ([record 0001](../decisions/0001-what-ritueel-is.md), rules 20 to 24). It is twenty-seven written pages and the hand-off contract:
+What ritueel.id publishes is the list in `site/published.txt`, and nothing else ([record 0001](../decisions/0001-what-ritueel-is.md), rules 20 to 24). It is twenty-eight written pages and the hand-off contract:
 
 | Pages | How many |
 |---|---|
@@ -22,9 +22,12 @@ What ritueel.id publishes is the list in `site/published.txt`, and nothing else 
 | Roadmap, glossary, the design in brief | 3 |
 | What was tested on real cards | 1 |
 | The short page of the commands | 1 |
+| Help: one entry for each short code of a stop | 1 |
 | About: what ritueel is and who maintains it | 1 |
 
-Two pages are not written by hand: the demo (`/demo/`, a build product of `ui/`) and the status page (`/status/`). The hand-off contract is published because another project reads it at its address.
+Two pages are not written by hand: "Try it" (`/try/`, a build product of `ui/`) and the status page (`/status/`). The hand-off contract is published because another project reads it at its address.
+
+`/help/` is `docs/help.md`. The app links it as `help#<code>`, so each heading there is a code. The app may link only a page and a place that exist; `ui/src/app/site.test.tsx` holds that. The guides that the app may link are the list `GUIDES_ONLINE` in `ui/src/app/lib/links.ts`. For a guide that is not on the site the app shows no link.
 
 `/reference/commands/` is a short page, `docs/reference/commands.md`: the commands that are built, one line each. The full reference, `docs/reference/cli.md`, is read on GitHub. A test holds that the short page has every command that the reference calls built, and no other.
 
@@ -34,7 +37,7 @@ Everything else is written under `docs/` at its usual path and read on GitHub: t
 
 The menu has five entries, the same on top of every page: Guides, Understand, Try it, Status and About. On a phone the menu button shows them first. Each section has its own side list. Both are written in `site/lib/menu.mjs`. A page is added to a side list there, and its slug must also be a line of `site/published.txt`. The foot of every page links About and The design. The start page, the case pages and the hand-off contract are in no side list; the design page links the contract.
 
-"Try it" leads to the demo. Its address is the constant `TRY_IT` in `site/lib/menu.mjs`.
+"Try it" leads to the app with made-up cards, at `/try/`. Its address is the constant `TRY_IT` in `site/lib/menu.mjs`. The old demo is not on the site any more: its address, `/demo/`, is a forward to `/try/`, and its code stays in `ui/` until a later change removes it.
 
 ## Where a page lives
 
@@ -108,7 +111,7 @@ A link to another page is a relative link to its Markdown file, anchor kept: `ke
 
 Write this form for every page, published or not. The build (`site/lib/links.mjs`) gives a published page its site address, and a page that is not published, any other file or a folder its address on GitHub. A link comes back to the site by itself when the page is published. `site/scripts/check-github-links.mjs` checks that the file and the heading of each GitHub link exist.
 
-Three addresses stay site paths, because no Markdown file is behind them: `/` (the start page), `/status/` and `/demo/`. The build stops, and names the file and the line, on a link to nothing, a reference-style definition (`[label]: target`), a target in angle brackets, a picture file next to the page and a relative address in raw HTML (`href="x.md"`).
+Three addresses stay site paths, because no Markdown file is behind them: `/` (the start page), `/status/` and `/try/`. The build stops, and names the file and the line, on a link to nothing, a reference-style definition (`[label]: target`), a target in angle brackets, a picture file next to the page and a relative address in raw HTML (`href="x.md"`).
 
 ## Start page and case pages
 
@@ -223,9 +226,9 @@ The `site-change` skill is the checklist for a change to `site/`, `site/public/`
 - **The Worker runs first for `/api/*` only.** Every other request is a static asset and never invokes the Worker, which keeps the site off the Free plan's daily Worker request limit. Never widen `assets.run_worker_first` in `site/wrangler.jsonc`, and never turn on Workers Cache. The page script of the live status stays a file of this site (`vite.build.assetsInlineLimit` is 0), so the Content-Security-Policy needs no new entry.
 - **No remote assets:** no font, script, image, style or embed from another host. Use inline SVG, or a CC0 icon (for example from simple-icons) inlined and used only to name the product it stands for, or an asset in the repository.
 - **Edit links point at the real file.** `site/scripts/sync-content.mjs` writes the "Edit page" URL of each page as `editUrl`, the file `docs/<id>.md` (or `.mdx`), and `site/scripts/check-edit-links.mjs` (run by `check-built.sh`) fails when a link in the built site is not a file in the checkout or not the source of its page. Do not point `editLink.baseUrl` back at `docs/`.
-- **A moved or renamed page:** every link to it is updated in the same pull request. An address that was online and leaves gets a forward to the page that took its place ([record 0023](../decisions/0023-the-site-has-one-menu-and-leads-to-the-goals.md), rule 14). Forwards are not built yet, so today the old address answers with the not-found page. A page that is not published has no page and no redirect; a link to it from a published page is a relative link to its file, and the build turns it into a link to the file on GitHub.
+- **A moved or renamed page:** every link to it is updated in the same pull request. An address that was online and leaves gets a forward to the page that took its place ([record 0023](../decisions/0023-the-site-has-one-menu-and-leads-to-the-goals.md), rule 14): one line in `site/public/_redirects`, such as `/demo/ /try/ 301`, and a second line for the old address without its last slash. `site/scripts/check-forwards.mjs` (run by `check-built.sh`) fails when a forward leads to a page that does not exist, or hides a page that does. A file that was never on the site has no page and no forward; a link to it from a published page is a relative link to its file, and the build turns it into a link to the file on GitHub.
 - **Link checking is bounded.** `lychee` runs with a timeout, bounded retries, a limit on redirects and a wall-clock `timeout` around the whole run, and with `-v` so a stall names its URL. A host that loops on redirects, such as `www.rfc-editor.org`, is excluded in `lychee.toml`. A job that runs past its usual time is a finding: cancel one run, read its log, fix the bound, then rerun.
 - **A strict build fails on one warning.** A slow external fetch is such a warning. Retry that one failure; keep strict mode for everything else.
 - **Rerunning an old run uses its old merge commit** and so its old configuration. After a fix lands on `main`, a stuck pull request needs a fresh push or a rebuilt branch ([Branches and pull requests](/contributing/workflow/#rebuild-instead-of-rewriting)).
 - **A change you can see is seen.** Build and serve the site, then take screenshots with headless Chrome at 1440 px and 390 px wide, in the light and the dark theme. Look at all four and fix what is off before the pull request. There is no horizontal scroll at 375 px.
-- **After every deploy,** check with `curl`: the page answers 200, the old address of a moved or unpublished page answers 404, and the `Strict-Transport-Security` and `Content-Security-Policy` headers are intact.
+- **After every deploy,** check with `curl`: the page answers 200, the old address of a page that left answers 301 and names the new address, and the `Strict-Transport-Security` and `Content-Security-Policy` headers are intact.

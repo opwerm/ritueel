@@ -114,7 +114,7 @@ test('the five case pages are splash pages with the landing flow, and no other p
 // Pages link a file by a path relative to it; only this page keeps site paths on purpose.
 const SITE_PATHS_KEPT = 'reference/hand-off-contract.md';
 
-test('no published page links a site path, except / and the status page and the demo, and the one page that keeps them', () => {
+test('no published page links a site path, except / and the status page and "Try it", and the one page that keeps them', () => {
   for (const file of list) {
     if (file === SITE_PATHS_KEPT) continue;
     let fence = null;
@@ -133,7 +133,7 @@ test('no published page links a site path, except / and the status page and the 
         for (const m of line.replace(/`+[^`]*`+/g, '').matchAll(/\]\(\s*<?([^)\s>]*)/g)) {
           const target = m[1];
           if (!target.startsWith('/')) continue;
-          const allowed = target === '/' || target.startsWith('/status/') || target.startsWith('/demo/');
+          const allowed = target === '/' || target.startsWith('/status/') || target.startsWith('/try/');
           assert.ok(allowed, `docs/${file}: line ${i + 1}: ${target} is a site path; link the file by its relative path`);
         }
       });

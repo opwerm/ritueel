@@ -2,7 +2,7 @@
 
 import Figure from '../../site/src/components/Figure.astro';
 
-A root key lives in one of three key stores: an encrypted file, two root cards, or a cloud key service. Two questions pick one. Choose with care, because a key never moves. A new home means a new key, which everyone who trusts the old one must learn.
+A root key lives in one of three key stores: two root cards, a cloud key service, or a locked file. Two questions pick one. Choose with care, because a key is never copied to another place. A new home means a new key, which everyone who trusts the old one must learn.
 
 Built today: a test root, and the adoption of a person's own OpenPGP key into an encrypted file. New keys on root cards are built too, for a person and for a company. The keys on root cards are proven with test keys only. The rest here is the design: see [Not built yet](#not-built-yet). The page assumes the [basics](what-is-a-root.mdx#keys-from-zero).
 
@@ -12,17 +12,21 @@ Built today: a test root, and the adoption of a person's own OpenPGP key into an
 
 **2. Can your organisation set up a separate cloud account used only for the root?** If yes, the usual choice is a cloud key. If no, use two root cards.
 
-A person's own OpenPGP primary key is a special case. An existing key may live in a file that is kept offline, and that way is built. ritueel can also make two new primary keys, one born on each of two root cards.
+A locked file is possible for a root that others rely on too, also for a company. It costs nothing and needs no card and no cloud account. The price is a risk that you accept: [a copy leaves no trace](#a-key-in-a-file). This is decided and not built yet.
+
+A person's own OpenPGP primary key can live in the same three stores. An existing key can be brought into a locked file, and that way is built. ritueel can also make two new primary keys, one born on each of two root cards.
 
 <Figure name="three-stores">
-  The first answer that fits is your key store. Each store is marked partly built, or planned with its milestone on the [roadmap](../roadmap.md).
+  The first answer that fits is the usual key store. A locked file stays possible for a root that others rely on, with its risk. Each store is marked partly built, or planned with its milestone on the [roadmap](../roadmap.md).
 </Figure>
 
 ## A key in a file
 
-The file is encrypted. Still, anyone who reaches it can copy it without a trace, and it cannot prove where it lives. A backup is one more copy, which is exactly the danger. So a real key is used only in the *offline system*, a computer started from a USB stick with no network. It is replaced after three years at the latest.
+The file is locked with a passphrase. Still, anyone who reaches it can copy it without a trace, and it cannot prove where it lives. A stolen copy cannot be seen, and everyone who trusts the root pays for it.
 
-Today a passphrase opens the file. Lose the passphrase, and you lose the key.
+So the design sets limits for a real root in a file. ritueel opens it in a ceremony only, and keeps it out of the *swap*, the part of the disk where a computer puts memory aside. It may do that on your normal computer. It says once that a bad program there could copy the file, and you accept that. The file has backups in two places, and the root is replaced within three years.
+
+Lose the passphrase, and you lose the key.
 
 For a holder with root cards, the design is a passkey on each card. A *passkey* is a credential of the card that needs its PIN and a touch. Any one of the cards opens the file, and a recovery key, kept apart, is the second way in. This is decided and not yet proven. More is in [a key in a file](a-key-in-a-file.md).
 
@@ -52,7 +56,7 @@ A company that does not want to depend on one provider gives its root keys on ca
 | **The yearly ceremony** | None for a practice root. | One. The cards take turns. | One. The same key signs every year. |
 | **Checks you repeat** | A restore drill each year, for a real key. | A card check every six months, and a restore drill each year. | A restore drill each year. |
 | **What you keep safe** | The file, and what opens it. | Two cards in two places, their PINs, and a recovery key. | The account, and the roles around the key. |
-| **If it is lost** | The key is gone, unless a copy exists. | The other key exists. You revoke the lost one. | If a Region is lost, an emergency role recovers the key. |
+| **If it is lost** | One of the backups opens. Without one, the key is gone. | The other key exists. You revoke the lost one. | If a Region is lost, an emergency role recovers the key. |
 
 A cloud root has up to three keys: one for certificates, one for OpenPGP and one for emergency SSH logins. With a replica for each, that is about USD 72 a year. Each signature costs a small fee on top. A *restore drill* is a test that your backup brings everything back.
 
@@ -70,6 +74,7 @@ The public rules for certificate authorities ask for more. They ask for two peop
 
 - The check of a root card (`check cards`).
 - The cloud key, created or adopted.
+- A root in a locked file that others rely on. Built are a test root in a file, and a person's own key that they bring along.
 - Opening a key file with a passkey.
 - Revoking a company's root key, and moving to a new one.
 - The restore drill for a company's roots.
@@ -77,8 +82,9 @@ The public rules for certificate authorities ask for more. They ask for two peop
 ## Sources
 
 - The key stores, how a file is opened and the limit: [record 0002](../decisions/0002-where-a-key-lives.md). Root cards: [record 0003](../decisions/0003-root-cards.md). The cloud root: [record 0004](../decisions/0004-the-cloud-root.md).
+- One place for a root, and a locked file with its risk: [record 0019](../decisions/0019-a-gpg-key-and-a-certificate-root-are-two-ways.md), rules 5 and 9.
 - Where a root is used, and the extra touch: [record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md). The yearly rhythm: [record 0007](../decisions/0007-changing-and-losing-a-root.md). A person's own key: [record 0008](../decisions/0008-a-persons-own-key.md).
 - [AWS KMS pricing](https://aws.amazon.com/kms/pricing/), read 2026-12-25: USD 1 a month for each key, primary or replica. Six keys for twelve months make USD 72.
 - The public rules: ETSI EN 319 411-1 (GEN-6.4.3-02), US Federal PKI Common Policy (6.2.2) and the CA/Browser Forum Baseline Requirements (5.2.2, 6.2.7).
 
-Checked against the repository: 2026-12-25.
+Checked against the repository: 2026-12-30.

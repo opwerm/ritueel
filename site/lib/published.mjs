@@ -3,7 +3,8 @@
 //
 // The list is site/published.txt. The decision records are working material like the reference
 // pages: they have no page, and nothing else stands in for one. An unpublished file of docs/ has
-// no page either; its old address answers with the not-found page.
+// no page either; its address answers with the not-found page, or with a forward of
+// site/public/_redirects when it was online before.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,8 +21,8 @@ export const GITHUB_DOCS = `${REPOSITORY}/blob/${BRANCH}/docs/`;
 export const EDIT_BASE = `${REPOSITORY}/edit/${BRANCH}/`;
 
 // Addresses of the site that are not a file of docs/ and are served as they are: the live status
-// page, the demo and the Worker's data.
-export const OTHER_ADDRESSES = ['/status/', '/demo/'];
+// page, "Try it" and the Worker's data.
+export const OTHER_ADDRESSES = ['/status/', '/try/'];
 
 /**
  * The repository root: the first directory above this file that has docs/decisions. A build may

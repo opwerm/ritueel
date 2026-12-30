@@ -9,12 +9,13 @@
 
 - Keep the root in a [cloud key](learn/choosing-where-a-root-lives.mdx) with a copy in a second region (not built yet).
 - Or keep it on two [root cards](how-it-works/index.mdx#root-card) (works today, in part).
+- Or in a locked file, with a risk: a copy leaves no trace (not built yet).
 
 ritueel can make a company's root on two root cards, proven with test keys only. It can also renew that root each year, proven the same way. It cannot yet certify anything under it.
 
 ## What not to do
 
-- A real root in a key file, Vault or OpenBao: it can be copied.
+- The root inside Vault or OpenBao: it can be copied, and it is in reach every day.
 - One card alone: no second key.
 
 ## What ritueel does for you

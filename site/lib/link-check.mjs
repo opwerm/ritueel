@@ -25,9 +25,11 @@ export const RECORDS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..'
  *      '/status/'   the status page, generated in src/pages (a custom page the validator cannot see);
  *      '/status/#…' a case page's link to its table on the status page: the validator matches the
  *                   raw link, so the form with an anchor needs its own rule;
- *      '/demo/'     the demo of the local page, built by `just ui-demo` into public/demo, so no
- *                   page of the site is its source;
- *      '/demo/…'    anything below it.
+ *      '/try/'      "Try it", the app with made-up cards, built by `just ui-try-site` into public/try,
+ *                   so no page of the site is its source;
+ *      '/try/…'     anything below it.
+ *    The address of the old demo, '/demo/', is not skipped: it is only a forward now, so a page that
+ *    links it fails the build.
  *
  * `recordsDir` is a parameter so that a test can use a made-up folder.
  */
@@ -38,5 +40,5 @@ export function excludeFromLinkCheck({ file, link } = {}, recordsDir = RECORDS_D
   if (typeof link !== 'string') return false;
   const query = link.indexOf('?');
   const path = query === -1 ? link : link.slice(0, query);
-  return path === '/' || path === '/status/' || path.startsWith('/status/#') || path === TRY_IT || path.startsWith('/demo/');
+  return path === '/' || path === '/status/' || path.startsWith('/status/#') || path.startsWith(TRY_IT);
 }

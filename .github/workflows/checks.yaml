@@ -1,5 +1,5 @@
-# Judges pull requests: the site (description lint, a strict build that includes the demo of the local
-# page, a link check, the Worker's tests and dry-run deploy, the status page in a browser), the local
+# Judges pull requests: the site (description lint, a strict build that includes "Try it", a link
+# check, the Worker's tests and dry-run deploy, the status page and "Try it" in a browser), the local
 # page and its API (the Protobuf lint and generated code, the page's lint and tests, both builds, the page
 # in a browser under the site's policy), the workflows themselves (actionlint), the repository rules
 # (`just check-rules`) and the Go code (formatting, vet, the linter, the module checks, the
@@ -37,16 +37,16 @@ jobs:
       # on the build. It uploads nothing and holds no Cloudflare credential.
       - run: devbox run -- just site-workers
       # The status page in headless Chrome (the runner's own): the live script against a stand-in
-      # for the Worker, in light and dark, at 1440, 390 and 375 px.
+      # for the Worker, in light and dark, at 1440, 390 and 375 px. "Try it" at the same sizes.
       - run: devbox run -- just site-render
       # One screen: the start page and the five case pages in headless Chrome, at 1440x900 and
       # 1920x970, in the light and the dark theme, with 5 percent of the height to spare.
       - run: devbox run -- just site-fit
 
   # The local page (ui/) and its API (proto/): the generated code is what buf makes, the page's
-  # TypeScript and its safety scan, its tests, both builds (the demo and the real one) and their
+  # TypeScript and its safety scan, its tests, both builds (the old demo and the real one) and their
   # checks, and the page in headless Chrome (the runner's own) under the site's own
-  # Content-Security-Policy. The demo as the site serves it is built by the `site` job.
+  # Content-Security-Policy. "Try it" as the site serves it is built by the `site` job.
   ui:
     name: ui (proto, lint, tests, builds, browser)
     runs-on: ubuntu-latest

@@ -1,5 +1,6 @@
 import { createElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
+import { deadEnd } from './lib/testkit';
 import { drawn, wordsOf } from './testkit';
 import { JUMPS } from './try/engine';
 import { person } from './try/testkit';
@@ -97,6 +98,7 @@ const STATES: [name: string, set: (me: Person) => void][] = [
 describe('every link leads to a page', () => {
   const met = new Set<string>();
   const later = new Set<string>();
+  const outside = new Set<string>();
 
   it.each(STATES)('%s', async (_, set) => {
     const me = person();
@@ -107,7 +109,15 @@ describe('every link leads to a page', () => {
       const [name = '', , way = ''] = address.slice(2).split('/');
       met.add(name);
       if (wordsOf(html).includes(LATER)) later.add(name === 'add' ? `add ${way}` : name);
+      for (const [, href = ''] of html.matchAll(/href="(?!#)([^"]*)"/g)) outside.add(href);
     }
+  });
+
+  it('a link out of the app leads to a page of the site that is there, or to GitHub', () => {
+    const site = 'https://ritueel.id/';
+    expect(outside).toContain(`${site}guides/openpgp-sign-releases/`);
+    expect([...outside].filter((href) => !href.startsWith(site) && !href.startsWith('https://github.com/'))).toEqual([]);
+    expect([...outside].flatMap((href) => (href.startsWith(site) ? (deadEnd(href.slice(site.length)) ?? []) : []))).toEqual([]);
   });
 
   it('meets every kind of page, and says of those that come later that they come later', () => {

@@ -24,8 +24,8 @@ go.work.sum
 /site/wrangler.deploy.json
 # The copies of the published pages: made by site/scripts/sync-content.mjs before each build, from docs/
 /site/src/content/docs/
-# The demo of the local page: a build product of `just ui-demo`, served at /demo/
-/site/public/demo/
+# "Try it", the app with made-up cards: a build product of `just ui-try-site`, served at /try/
+/site/public/try/
 .lycheecache
 .cache/
 

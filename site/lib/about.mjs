@@ -1,6 +1,6 @@
 // What each page of the built site must hold so that a visitor finds who maintains the project:
 // the link "About" in the header and the line with https://tsarev.id in the footer.
-// The demo is a page of its own (ui/) with its own check.
+// "Try it" (/try/) is an app of its own (ui/) with its own check.
 export function aboutProblems(html) {
   const problems = [];
   const header = /<header\b[^>]*>([\s\S]*?)<\/header>/.exec(html)?.[1] ?? '';

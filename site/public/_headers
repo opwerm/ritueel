@@ -13,7 +13,10 @@
 #   prints the tokens to paste. 'wasm-unsafe-eval' is for Pagefind's WebAssembly search.
 # - style-src keeps 'unsafe-inline' (an EXCEPTION). Starlight and Expressive Code set CSS custom
 #   properties in style="" attributes on many elements, and attributes cannot be listed by hash.
-#   Style injection cannot run script, and script-src above is strict.
+#   Style injection cannot run script, and script-src above is strict. "Try it" (/try/) needs it
+#   too: Material UI writes its styles into <style> elements at run time.
+# - "Try it" (/try/) needs nothing more than the site. Its page brings a stricter policy of its own in
+#   a <meta> (no connection at all), and a browser obeys both. check-csp.mjs compares the two.
 # - img-src data: is for inline SVG backgrounds.
 # - one external origin pair is allowed, and nothing else: Cloudflare Web Analytics. The CDN
 #   injects its beacon into each HTML page at the edge (a module script from
@@ -21,7 +24,7 @@
 #   crossorigin), and the beacon reports page views to https://cloudflareinsights.com. It is
 #   privacy-first and sets no cookies. So script-src and connect-src name those two origins
 #   exactly, with no wildcard; every other directive stays 'self'. The site's own pages load
-#   nothing else from outside. check-csp.mjs fails on any other external origin.
+#   nothing else from outside. On /try/ the policy of the page blocks the beacon too. check-csp.mjs fails on any other external origin.
 # - frame-ancestors 'none' is what stops framing; X-Frame-Options repeats it for old browsers.
 #
 # Strict-Transport-Security: the Cloudflare zone's HSTS setting is authoritative and replaces

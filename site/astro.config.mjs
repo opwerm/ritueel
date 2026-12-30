@@ -110,15 +110,15 @@ export default defineConfig({
         // on GitHub, never a relative path; a relative link that is left fails the build
         // (errorOnRelativeLinks). The decision records have no page, so a left-over link to one of
         // their addresses fails the build. The status page is generated in src/pages (a custom page
-        // the validator cannot see); the demo of the local page (/demo/) is built by `just ui-demo` into
-        // public/demo, so no page of the site is its source; site/scripts/check-built.sh checks that
-        // the status page is built.
+        // the validator cannot see); "Try it" (/try/) is built by `just ui-try-site` into public/try,
+        // so no page of the site is its source; site/scripts/check-built.sh checks that both are
+        // built.
         starlightLinksValidator({
           errorOnRelativeLinks: true,
           // The decision records are read as a collection for the status page and have no page, so
           // their own links are not links of the site and the validator skips them; a link from a
           // page TO a record's old address still fails the build. The skipped links of the site
-          // ('/', '/status/', '/status/#...', '/demo/...') are explained in site/lib/link-check.mjs.
+          // ('/', '/status/', '/status/#...', '/try/...') are explained in site/lib/link-check.mjs.
           exclude: excludeFromLinkCheck,
         }),
       ],

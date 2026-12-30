@@ -1,6 +1,6 @@
 ---
 // The start page's "What do you want to do?": three goals, each with its drawing and what is built of
-// it, and the two buttons under them. Each card leads to the same goal under "Make" on /guides/, and
+// it, and the two buttons under them, with one line that says what "Try it" is. Each card leads to the same goal under "Make" on /guides/, and
 // not straight to GitHub: the reader first sees what is built and what the link opens, and the goal
 // with no guide behaves alike. `figure` names a drawing of site/figures, drawn inline with no caption;
 // site/test/figures.test.mjs counts it as placed here.
@@ -33,5 +33,6 @@ const goals = [
   <p>
     <a class="want-try" href={TRY_IT}>Try it in your browser</a>
     <a href="/install/">Install ritueel</a>
+    <span>Try it has made-up cards, and nothing is sent. Type no real PIN there.</span>
   </p>
 </div>

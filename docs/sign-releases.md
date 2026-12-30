@@ -11,10 +11,11 @@
 - Sign with cosign together with OpenPGP, never instead: RPM and DEB need OpenPGP.
 - Keep the [OpenPGP root](learn/chain-openpgp.md) in a [cloud key](learn/choosing-where-a-root-lives.mdx) (not built yet).
 - Or keep it on two [root cards](how-it-works/index.mdx#root-card) (works today, in part).
+- Or in a locked file, with a risk: a copy leaves no trace (not built yet).
 
 ## What not to do
 
-- A root key in a file: a copy leaves no trace.
+- A root key in an unlocked file: whoever copies it can sign.
 - One card alone: no second key.
 
 ## What ritueel does for you

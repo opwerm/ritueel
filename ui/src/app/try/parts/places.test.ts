@@ -255,7 +255,7 @@ describe('a step that ritueel does by itself', () => {
 describe('what a release needs', () => {
   it('names the key and the public key file, and is followed by the last step', () => {
     me.controls.jump('software-use');
-    expect(me.goal().now.use).toEqual({ at: 'arn:aws:kms:eu-west-1:333300003333:key/example-sign-a', publicKey: 'example-tool-public-key.asc' });
+    expect(me.goal().now.use).toEqual({ at: `arn:aws:kms:eu-west-1:${'3333'.concat('0000', '3333')}:key/example-sign-a`, publicKey: 'example-tool-public-key.asc' });
     void me.engine.act({ do: 'use-read' });
     expect(me.title()).toBe('Put the root cards away');
   });

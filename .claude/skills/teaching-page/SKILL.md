@@ -18,7 +18,7 @@ Checklist:
 - [ ] A tool or a store that is not built is marked planned, in the first paragraph, and called "not built yet" where the page names it; a guide never describes a missing command as if it existed.
 - [ ] Hardware and price facts give the model, the revision, the price with its currency, the source and the day, in "Sources".
 - [ ] A drill says what the learner starts with, what they do and how they know it worked, on test keys.
-- [ ] If the page moved or was renamed, every link to it is updated; its old address answers with the not-found page, and there is no redirect line.
+- [ ] If the page moved or was renamed, every link to it is updated. When its old address was online, that address has a forward in `site/public/_redirects` to the page that took its place.
 - [ ] A page is `.md`; `.mdx` is only for a page that places components ("Page format" in `docs/contributing/pages.md`, checked by `just check-mdx-pages`).
 - [ ] A published page has no front matter and its first line is `# Title`; its entry in `site/pages.mjs` has a `description` of 40 to 160 characters. Links to pages are relative paths to the file, such as `../glossary.md#root`.
 - [ ] `devbox run -- just check-rules`, `site-lint` and `site-build` pass; then follow `docs/contributing/workflow.md`.

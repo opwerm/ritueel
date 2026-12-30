@@ -860,6 +860,10 @@
   background: var(--sl-color-accent);
   color: var(--sl-color-black);
 }
+.want p > span {
+  align-self: center;
+  font-size: var(--sl-text-sm);
+}
 /* THE DIGESTS of the Install page are 64 characters with no break: on a phone they wrap, so that the whole
    digest is seen and can be compared. */
 :root:has(.sidebar-content a[aria-current='page'][href='/install/']) .sl-markdown-content td code {

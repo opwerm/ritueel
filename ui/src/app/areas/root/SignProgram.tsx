@@ -4,6 +4,8 @@
 import { Fragment, type ReactNode } from 'react';
 import { useEngine } from '../../engine/context';
 import type { HowStep, Program as ProgramFacts, SignNow } from '../../engine/sign';
+import type { LinkName } from '../../engine/types';
+import { isOnline } from '../../lib/links';
 import { Actions, Button, DoneLine, GuideLine, H1, Hint, Lead, Quiet } from '../../ui/bits';
 import { LINES } from '../../ui/layout';
 import { T } from '../../ui/T';
@@ -83,6 +85,8 @@ const Commands = ({ steps }: { steps: HowStep[] }) => (
   </ol>
 );
 
+const GUIDE: LinkName = { page: 'guide', slug: 'sign-an-intermediate' };
+
 /** The steps for another machine at the left. At the right the button of the page, and how to take the steps along. */
 function HowTo({ sign, title, button, children }: { sign: SignNow; title: string; button: ReactNode; children?: ReactNode }) {
   const engine = useEngine();
@@ -106,9 +110,9 @@ function HowTo({ sign, title, button, children }: { sign: SignNow; title: string
           </Button>
         </div>
         {steps.saved && <DoneLine>{`Saved: ${steps.saved}, in your folder Documents.`}</DoneLine>}
-        <Quiet>{`Nothing is copied here. ${typed ? 'Type the command, save' : 'Save'} these steps as a text file, or read them in the guide in your normal browser.`}</Quiet>
+        <Quiet>{`Nothing is copied here. ${typed ? 'Type the command, save' : 'Save'} these steps as a text file${isOnline(GUIDE) ? ', or read them in the guide in your normal browser' : ''}.`}</Quiet>
         {children}
-        <GuideLine to={{ page: 'guide', slug: 'sign-an-intermediate' }} />
+        <GuideLine to={GUIDE} />
       </div>
     </>
   );

@@ -85,7 +85,7 @@ test('a fragment is kept as written', () => {
 // --- resolveLink: rule 3, a site path --------------------------------------------------------------
 
 test('a site path with no file of docs/ behind it is unchanged', () => {
-  for (const href of ['/nothing-here/', '/nothing-here/#a', '/status/', '/demo/', '/data/status.json']) {
+  for (const href of ['/nothing-here/', '/nothing-here/#a', '/status/', '/try/', '/data/status.json']) {
     assert.deepEqual(link(href), { href }, href);
   }
 });
@@ -218,7 +218,7 @@ test('a path that leaves the repository through a link is a problem', (t) => {
 // --- docsHref (the real repository) ----------------------------------------------------------------
 
 test('docsHref leaves an address that is not a path of the site, and a site path with no file, as written', () => {
-  for (const href of ['#top', 'https://example.org/', 'mailto:someone@example.org', '/status/', '/demo/']) {
+  for (const href of ['#top', 'https://example.org/', 'mailto:someone@example.org', '/status/', '/try/']) {
     assert.equal(docsHref(href), href, href);
   }
 });

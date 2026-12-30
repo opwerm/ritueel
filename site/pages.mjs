@@ -87,6 +87,10 @@ export const pages = {
     description: 'The commands that are built in ritueel 0.2.0, one line each, and the exit codes.',
     tableOfContents: false,
   },
+  'help.md': {
+    description: 'The short codes that the app of ritueel shows when a step cannot go on: what is unchanged, and what to do.',
+    tableOfContents: false,
+  },
   'guides/index.md': {
     description: "The guides of ritueel in the order of a key's life, with what is built today and what is not built yet.",
     tableOfContents: false,

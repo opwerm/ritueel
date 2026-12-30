@@ -1,17 +1,17 @@
 # The pages of docs/ that the site publishes: one path per line, relative to docs/, with its
 # extension. A file of docs/ that is not listed here stays in the repository, at its path, as the
 # design's working material; it gets no page, no search entry and no sitemap entry. An address
-# that was online and leaves gets a forward to the page that took its place (record 0023, rule 14);
-# forwards are not built yet, so today it answers with the not-found page. A link to such a file
-# from a published page is written as a link to that file on GitHub: the sync script resolves every
-# link, by the rule in site/lib/links.mjs.
+# that was online and leaves gets a forward to the page that took its place (record 0023, rule 14):
+# a line in site/public/_redirects. An address that was never online answers with the not-found page.
+# A link to a file that is not listed, from a published page, is written as a link to that file on
+# GitHub: the sync script resolves every link, by the rule in site/lib/links.mjs.
 #
 # The decision records (docs/decisions/NNNN-*.md, without the template) are working material like
 # the reference pages: they have no page, are not listed, and a link to one is a link to its file on
 # GitHub. The design page, design.md, says in brief what the records decide.
 #
 # To publish a page, follow the steps in docs/contributing/pages.md ("Page format"). The sidebar slugs in
-# astro.config.mjs, ui/src/links.test.ts and site/lib/published.mjs read this file too.
+# astro.config.mjs, site/lib/published.mjs, ui/src/links.test.ts and ui/src/app/site.test.tsx read this file too.
 # A line that names no file, a duplicate, a record or a file whose name starts with `_` fails.
 
 index.mdx
@@ -32,6 +32,9 @@ learn/index.md
 
 # The commands of the release, in short. The full reference, docs/reference/cli.md, stays in the repository.
 reference/commands.md
+
+# What each short code of a stop means. The app links it, one heading for each code.
+help.md
 
 # Do it today: the guides in which every step uses a tool that exists.
 guides/openpgp-sign-git.md

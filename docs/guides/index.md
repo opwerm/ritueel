@@ -13,7 +13,7 @@ What is built was tried with test keys. An old key is a GPG key that you already
 ## Start
 
 - [Install ritueel](../install.md): download it, check it and start it.
-- [Try it in your browser](/demo/): a read-only page with made-up data. Nothing is saved.
+- [Try it in your browser](/try/): the planned app, with made-up cards. Nothing is sent, saved or signed. Type no real PIN.
 
 ## Make
 

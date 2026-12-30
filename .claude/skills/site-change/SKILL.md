@@ -10,7 +10,7 @@ Checklist:
 - [ ] HSTS in `site/public/_headers` is not lowered (one year, `includeSubDomains`, `preload`), and no name is served over plain HTTP.
 - [ ] The Content-Security-Policy stays `'self'` plus Cloudflare Web Analytics only: `https://static.cloudflareinsights.com` in `script-src` and `https://cloudflareinsights.com` in `connect-src`. Inline scripts are listed by hash; `site/scripts/check-csp.mjs` passes.
 - [ ] No remote asset: no font, script, image, style or embed from another host. Inline SVG, or a CC0 icon (simple-icons) inlined and used nominatively, or a file in the repository.
-- [ ] A moved or renamed page gets no redirect line: every link to it is updated in the same pull request. An unpublished page has no page and no redirect.
+- [ ] Every link to a moved or renamed page is updated in the same pull request. An address that was online and leaves gets a forward in `site/public/_redirects` to the page that took its place, once with and once without the last slash. A file that was never on the site gets none. `site/scripts/check-forwards.mjs` passes.
 - [ ] The link check stays bounded: `lychee` with a timeout, bounded retries and redirects, a wall-clock `timeout` around the run, and `-v`. A host that loops on redirects is excluded in `lychee.toml`. A job that runs long is a finding, not a rerun.
 - [ ] A page is `.md`; `.mdx` is only for a page that places components ("Page format" in `docs/contributing/pages.md`, checked by `just check-mdx-pages`).
 - [ ] The start page and each case page follow "Start page and case pages" in `docs/contributing/pages.md`. Pain-first prose belongs in the Learn pages.
@@ -21,6 +21,7 @@ Checklist:
   ```sh
   curl -sI https://ritueel.id/learn/ | grep -iE '^(HTTP|strict-transport-security|content-security-policy)'
   curl -s -o /dev/null -w '%{http_code}\n' https://ritueel.id/<new-path>/
+  curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' https://ritueel.id/<old-path>/
   ```
 
-  The page answers 200, each moved page answers 200 at its new address, and both headers are intact.
+  The page answers 200, each moved page answers 200 at its new address, each old address answers 301 and names the new one, and both headers are intact.

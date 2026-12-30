@@ -10,17 +10,17 @@ default:
 site-install:
     cd site && yarn install --immutable
 
-# The site on http://localhost:4321 with live reload. The demo of the local page (/demo/) is the
-# build `just ui-demo` made, not a live one.
-site-dev: site-install ui-demo
+# The site on http://localhost:4321 with live reload. "Try it" (/try/) is the build that
+# `just ui-try-site` made, not a live one.
+site-dev: site-install ui-try-site
     cd site && yarn dev
 
 # A strict build into site/dist: no warnings, no broken internal link, and the built
-# output has what it must (search index, headers, the pages, the demo, no page for a decision record),
-# and the page that lets the Go tool find the module of go.mod (site/public/ritueel/index.html).
-# The demo of the local page is built first (`just ui-demo`) into site/public/demo, where Astro
-# copies it into site/dist/demo/.
-site-build: site-install ui-demo
+# output has what it must (search index, headers, forwards, the pages, "Try it", no page for a decision
+# record), and the page that lets the Go tool find the module of go.mod (site/public/ritueel/index.html).
+# "Try it", the app with made-up cards, is built first (`just ui-try-site`) into site/public/try, and
+# Astro copies it into site/dist/try/.
+site-build: site-install ui-try-site
     site/scripts/strict-build.sh
     site/scripts/check-built.sh site/dist
     site/scripts/check-go-import.mjs site/dist
@@ -70,14 +70,14 @@ site-test-worker: site-install
 
 # The status page in headless Chrome (site/scripts/check-render.mjs): the live script swaps the
 # Worker's parts in, keeps the snapshot when the Worker has nothing, and nothing scrolls sideways at
-# 375 px. A server in the script stands in for the Worker. Needs `just site-build` and Chrome or
+# 375 px. "Try it" (/try/) starts under the headers of the site. A server in the script stands in for the Worker. Needs `just site-build` and Chrome or
 # Chromium (CHROME, or on PATH). With a directory, it saves a screenshot of each render there.
 site-render dir='':
     site/scripts/check-render.mjs site/dist {{ dir }}
 
 # One screen (site/scripts/check-fit.mjs): the five case pages whole, and the first question of the start
 # page with the next heading, in headless Chrome at 1440x900 and 1920x970, in the light and the dark theme, with 5 percent of the window's height to spare,
-# and no sideways scroll at 400 px. The pages are the start page and the field `page` of each case in
+# and no sideways scroll at 400 px (also of "Try it", which has no one-screen rule here). The pages are the start page and the field `page` of each case in
 # docs/coverage.yaml. Prints the bottom of each page against its limit. Needs `just site-build` and
 # Chrome or Chromium (CHROME, or on PATH).
 site-fit:
@@ -187,19 +187,22 @@ ui-lint: ui-install
 ui-test: ui-install
     cd ui && npm test
 
-# Both builds of the page, and what each bundle must and must not hold: the demo (base /demo/, in
-# ui/dist) and the real one (relative base, in ui/dist-real). Neither is committed.
+# Both builds of the old page, and what each bundle must and must not hold: the demo (base /demo/, in
+# ui/dist) and the real one (relative base, in ui/dist-real). Neither is committed, and neither is part
+# of the site: "Try it" took the place of the demo there.
 ui-build: ui-install
     cd ui && npm run build && npm run build:real && npm run check:dist
 
-# The demo for the site: the page in demo mode, base path /demo/, built into site/public/demo.
-# That directory is a build product and is not committed: Astro copies site/public into
-# site/dist, so the demo is served at /demo/ by the same static assets as the pages, under the
-# same headers. `just site-build` runs this first.
-ui-demo: ui-install
-    cd ui && OUT_DIR=../site/public/demo npm run build
+# "Try it" for the site: the app with made-up cards, base path /try/, built into site/public/try, and the
+# check of that build. The directory is a build product and is not committed: Astro copies site/public into
+# site/dist, so the app is served at /try/ by the same static assets as the pages, under the same headers.
+# SITE_URL=/ makes its links to the guides and the help paths of the site that serves it.
+# `just site-build` runs this first.
+ui-try-site: ui-install
+    cd ui && OUT_DIR={{ quote(justfile_directory() / 'site/public/try') }} SITE_URL=/ npm run build:try
+    cd ui && npm run check:try -- {{ quote(justfile_directory() / 'site/public/try') }}
 
-# The page in headless Chrome (Chrome or Chromium on PATH, or CHROME): keyboard, focus, theme,
+# The old page in headless Chrome (Chrome or Chromium on PATH, or CHROME): keyboard, focus, theme,
 # the panel, the scenes, the four states, copy, the layout, the phone. The demo is served under the site's own
 # Content-Security-Policy (site/public/_headers), and the run fails on a console error or a policy
 # violation. Needs no other server.
@@ -216,7 +219,7 @@ ui-e2e: ui-build
     [ -n "$url" ] || { echo "ui-e2e: the server printed no address" >&2; exit 1; }
     npm run e2e -- "$url"
 
-# "Try it", the app with made-up cards (ui/src/app, not on the site yet): its build into ui/dist-try, what the
+# "Try it", the app with made-up cards (ui/src/app; `ui-try-site` builds it for the site): its build into ui/dist-try, what the
 # build must and must not hold, and the four walks in headless Chrome, on a desktop and on a phone, under the site's own
 # Content-Security-Policy: the first own GPG key, a certificate root, a key for software, and changes of keys that exist.
 ui-try: ui-install

@@ -3,7 +3,8 @@
 Status: the page and its demo exist; the program that serves the page is not built
 (the command line is built in part and published as unsigned pre-releases; see
 `docs/reference/cli.md`, "Built so far"), the contract is `v1alpha1` and may change in any
-pre-release (no breaking-change check runs). See [the demo](https://ritueel.id/demo/) and
+pre-release (no breaking-change check runs). The demo is not on the site any more: its
+address forwards to ["Try it"](https://ritueel.id/try/), the app described below. See
 [the design of the process and the page](https://ritueel.id/design/#the-process-and-the-page)
 on the site, and `proto/README.md` for the API.
 
@@ -15,8 +16,8 @@ Before you change the interface, read the Material UI guidance for agents in
 The local page of [ritueel](https://ritueel.id): the screen a holder opens in
 their own browser to see what is not applied yet, what is wrong, where every key is
 and what it is for, what happened, and what outsiders install. It is a **view** and
-it writes nothing. Built in **demo mode** it is the demo that is served under `/demo/`
-on the site: the real interface, answering from made-up fixtures.
+it writes nothing. Built in **demo mode** it is a demo with the base path `/demo/`:
+the real interface, answering from made-up fixtures.
 
 The page shows **one bundle** at a time. A bundle is the directory with a fixed
 structure that holds everything ritueel knows about one organisation or one person (for example
@@ -47,7 +48,7 @@ Every screen shows the time of its read, and the state is as of that read, not l
 ## "Try it": the app with made-up cards
 
 `src/app/` is a second page in this directory: the app that leads a person through making keys, with made-up cards. It is
-not on the site and not in the program. Pages that are not built say so. The rest of this README is about the page and the
+on the site at `/try/`, and not in the program. Pages that are not built say so. The rest of this README is about the page and the
 demo, which do not change.
 
 These goals can be clicked through. That says nothing about the program: each plan says what is not built yet.
@@ -82,11 +83,16 @@ Adding a signing key has a page that says that it is not there yet.
 - Its policy allows no connection at all, and scripts from its own folder only. Styles need `'unsafe-inline'`, for the
   reason that stands under "How the demo mode works".
 - It stores the choice of light or dark, and nothing else. A reload starts again.
+- It links into the site: `help#<code>` for each help code, and the guides that the site has. `src/app/lib/links.ts` names
+  both, and `src/app/site.test.tsx` fails when a page or a place in it is missing. A guide without a page is not linked.
+
+`just ui-try-site` builds it for the site into `../site/public/try/`; `just site-build` runs that first. There its links are
+paths of the site that serves it (`SITE_URL=/`).
 
 `just ui-try` builds it into `dist-try/`, checks the build, and runs the five walks through it in Chrome. By hand: `npm run build:try`,
 then `node scripts/serve.mjs 8765 --try` and open `http://127.0.0.1:8765/try/`. Its tests run with `npm test`:
 `src/app/rules.test.ts` (the borders between the folders, secrets, storage), `hostile.test.tsx` (every string of every
-View is data), `links.test.tsx` (every link of every page leads to a page), `try/engine.test.ts`, `lists/lists.test.ts`, and
+View is data), `links.test.tsx` (every link of every page leads to a page), `site.test.tsx` (the links into the site), `try/engine.test.ts`, `lists/lists.test.ts`, and
 the tests of each area. `scripts/walk-root.mjs`, `walk-sign.mjs`, `walk-places.mjs`, `walk-changes.mjs` and
 `walk-publish.mjs` walk through the other goals in Chrome. They take the same words as `npm run walk:try`.
 
@@ -121,8 +127,7 @@ far".
 ## Install, test, build, serve
 
 From the repository, inside the devbox shell, the recipes are: `just ui-install`,
-`ui-lint`, `ui-test`, `ui-build`, `ui-demo` (builds the demo into
-`site/public/demo/`, where the site build picks it up), `ui-e2e` (the page in Chrome
+`ui-lint`, `ui-test`, `ui-build`, `ui-e2e` (the page in Chrome
 under the site's own policy), and `proto-gen` / `proto-check` for the generated code
 in `src/gen/`. CI runs them. The same steps by hand, from this directory (`cd` there first):
 
@@ -214,15 +219,14 @@ no library (they drive headless Chrome over the DevTools protocol).
   stay strict: `script-src 'self'`, no inline script. If a stricter policy is wanted
   later, give Emotion a cache with a fixed nonce and list that nonce in `style-src`
   (not tested).
-- **On the site, two policies stack and the stricter wins.** The site's header
-  allows Cloudflare Web Analytics; this page's `script-src 'self'` blocks that
+- **On the site, two policies stack and the stricter wins.** That holds for "Try it", as it did
+  for the demo. The site's header allows Cloudflare Web Analytics; this page's `script-src 'self'` blocks that
   beacon, on purpose (the page has no analytics), and the browser console shows
   one blocked script. The meta tag cannot set `frame-ancestors`, so the protection
   against framing comes from the site's header.
 - **The paths are relative to the base.** `index.html` names `scheme.js` and the
   icon through `%BASE_URL%`, so they follow the base path (`/demo/`, or `./` in the
-  real build). `/demo` without the slash is redirected to `/demo/` by the site's
-  static host.
+  real build).
 - **The icon is the site's icon.** `public/favicon.svg` is a copy of
   `site/public/favicon.svg`; `site/test/favicon.test.mjs` (run by `just site-lint`)
   fails when the two differ.

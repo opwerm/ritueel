@@ -74,7 +74,7 @@ The page has four entries: To do, Inventory, History and Trust set (rule 11). Th
 | **History** | The ceremonies, newest first, each in one of four states. For one ceremony: the plan and its digest in full, to compare; the changes in the plan, and the changes left out with the reason; the sentence "type the first eight characters in the terminal"; and, after the run, the keyserver step with its command. |
 | **Trust set** | The newest trust set: its number, its files, the check of each file and the command that verifies it. |
 
-Decided in rule 11: the four entries, the home with the findings as its second tab, the three views with one panel, and no wizard and no plan screen. The demo on the site has the same four entries (rule 19).
+Decided in rule 11: the four entries, the home with the findings as its second tab, the three views with one panel, and no wizard and no plan screen. The demo in `ui/` has the same four entries (rule 19). It is not on the site any more: [Try it](/try/), the app with made-up cards, took its place there.
 
 :::note[Proposed]
 What each entry holds, the four states of a ceremony, the rules for every entry and the aims for width and height, as written in this section ([#17](https://github.com/truvity/ritueel/issues/17)). The page step may change them.

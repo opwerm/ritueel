@@ -1,11 +1,12 @@
 // Checks the build of "Try it" (npm run build:try, in dist-try): it names no remote host but the ones listed, its page
 // allows no connection and no script of another place, it holds nothing of the old demo and no transport, and it stores one
 // key: light or dark.
+// usage: node scripts/check-try.mjs [folder]   (the build for the site stands in site/public/try)
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const dir = fileURLToPath(new URL('../dist-try', import.meta.url));
+const dir = process.argv[2] ? resolve(process.argv[2]) : fileURLToPath(new URL('../dist-try', import.meta.url));
 // The namespace of SVG, the pages that React and MUI name in their messages, and the two sites that a person can go to: the
 // one of ritueel, and GitHub, to add a key by hand.
 const ALLOWED = new Set(['www.w3.org', 'react.dev', 'mui.com', 'ritueel.id', 'github.com']);
@@ -17,7 +18,7 @@ const expect = (good, what) => {
 };
 
 if (!existsSync(dir)) {
-  console.error('FAIL dist-try is missing, build it first (npm run build:try)');
+  console.error(`FAIL ${dir} is missing, build it first (npm run build:try)`);
   process.exit(1);
 }
 const files = readdirSync(dir, { recursive: true, withFileTypes: true })

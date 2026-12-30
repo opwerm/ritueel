@@ -18,7 +18,8 @@
 //
 // The pages are "/" and the page of each case of docs/coverage.yaml (its field `page`, a short address
 // such as /pki/). The check fails when the file names no page, and when a page is not in the build (an
-// empty sweep proves nothing).
+// empty sweep proves nothing). "Try it" (/try/) is an app that may be taller than the window: it must be
+// in the build, start with one h1, and not scroll sideways, also at 400 px.
 //
 // Needs Chrome or Chromium (CHROME, or google-chrome / chromium on PATH) and Node 22+. No npm dependency.
 //
@@ -145,7 +146,8 @@ async function measure(cdp, base, path, [width, height], mobile = false) {
 const cases = [...readFileSync(join(root, 'docs', 'coverage.yaml'), 'utf8').matchAll(/^ {2}page: (\/[a-z-]+\/)$/gm)].map((m) => m[1]);
 if (cases.length === 0) { console.error('check-fit: FAIL docs/coverage.yaml names no case page (an empty sweep proves nothing)'); process.exit(1); }
 const pages = ['/', ...cases];
-for (const path of pages) {
+const TRY_IT = '/try/';
+for (const path of [...pages, TRY_IT]) {
   if (!existsSync(join(dist, path, 'index.html'))) { console.error(`check-fit: FAIL ${path} is not in ${dist}; build the site first`); process.exit(1); }
 }
 
@@ -184,6 +186,16 @@ try {
       const m = await measure(cdp, base, path, PHONE, true);
       if (m.scrollW > m.clientW) { failed++; console.error(`check-fit: FAIL ${path} at ${PHONE.join('x')}, ${theme}: the page scrolls sideways (${m.scrollW} > ${m.clientW})`); }
     }
+    for (const size of [...SIZES, PHONE]) {
+      ran++;
+      let m = await measure(cdp, base, TRY_IT, size, size === PHONE);
+      // The app draws its page itself; on a busy computer that takes longer than a page of the site.
+      for (let i = 0; m.h1 === 0 && i < 10; i++) m = await measure(cdp, base, TRY_IT, size, size === PHONE);
+      const problems = [];
+      if (m.h1 !== 1) problems.push(`the page has ${m.h1} h1`);
+      if (m.scrollW > m.clientW) problems.push(`the page scrolls sideways (${m.scrollW} > ${m.clientW})`);
+      if (problems.length) { failed++; for (const p of problems) console.error(`check-fit: FAIL ${TRY_IT} at ${size.join('x')}, ${theme}: ${p}`); }
+    }
   }
   cdp.close();
 } finally {
@@ -196,4 +208,4 @@ console.log('check-fit: page              theme  size       window  bottom  limi
 for (const r of rows) console.log(`check-fit: ${r.path.padEnd(17)} ${r.theme.padEnd(5)}  ${r.size.padEnd(9)} ${String(r.window).padStart(6)} ${String(r.bottom).padStart(7)} ${String(r.limit).padStart(6)}  ${r.scrolls ? 'yes' : 'no'}${r.ok ? '' : '  FAIL'}`);
 if (ran === 0) { console.error('check-fit: no page was measured'); process.exit(1); }
 if (failed) { console.error(`check-fit: ${failed} of ${ran} measures failed`); process.exit(1); }
-console.log(`check-fit: ok (${pages.length} pages, ${ran} measures)`);
+console.log(`check-fit: ok (${pages.length} pages and ${TRY_IT},${ran} measures)`);
