@@ -94,7 +94,7 @@ func TestThePlanOfTheBirthOfACertificateRoot(t *testing.T) {
 		"a release address":      {inBirth("release_address", "release@example.org"), "company_birth.release_address"},
 		"an empty address":       {inBirth("release_address", ""), "canonical form"},
 		"reasons":                {inBirth("reasons", []any{"compromised", "superseded"}), "company_birth.reasons"},
-		"an empty list":          {inBirth("reasons", []any{}), "canonical form"},
+		"an empty list":          {inBirth("reasons", []any{}), "company_birth.reasons"},
 		"a user ID":              {inKey(1, func(k map[string]any) { k["user_id"] = "Example Release Root" }), "user_id"},
 		"an empty user ID":       {inKey(1, func(k map[string]any) { k["user_id"] = "" }), "canonical form"},
 		"a slot of a GPG key":    {inKey(1, func(k map[string]any) { k["slots"].(map[string]any)["openpgp_primary"] = "87" }), "slots"},
