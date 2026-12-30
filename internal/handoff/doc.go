@@ -62,4 +62,7 @@
 // One part is the requester's side: [MakeSubkeyRequest] makes the two files of an openpgp-subkey request whose
 // key is on an OpenPGP card or in software, and [CardEvidence] writes the evidence of the card. They judge
 // nothing: the files that they make are judged by a [Checker] like those of any requester.
+//
+// One more part is not of version 1: [LoadPlainRequest] hands over a certificate request that has no proof file, and
+// refuses one that has. No command calls it yet.
 package handoff

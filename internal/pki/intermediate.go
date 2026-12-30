@@ -134,6 +134,14 @@ func IntermediateTBS(p IntermediateParams) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	return buildIntermediate(p, ParseRequest)
+}
+
+// buildIntermediate builds the body of an intermediate from parameters that are copies, with the reading of the
+// request as a parameter: [IntermediateTBS] gives [ParseRequest], and [PlainTBS] gives a reading whose extensions are
+// the person's limits and not the request's. The rules for the root, the keys, the names, the time and the serial are
+// this one function for the two.
+func buildIntermediate(p IntermediateParams, read func(der []byte) (*Request, error)) ([]byte, error) {
 	if len(p.CSR) == 0 {
 		return nil, fail(ErrParams, "no certificate request")
 	}
@@ -170,7 +178,7 @@ func IntermediateTBS(p IntermediateParams) ([]byte, error) {
 		return nil, err
 	}
 
-	req, err := ParseRequest(p.CSR)
+	req, err := read(p.CSR)
 	if err != nil {
 		return nil, err
 	}

@@ -33,6 +33,13 @@
 // it. [IntermediateTBS] reads the same bytes by the same function and adds only what needs the
 // issuer. It does not decide what a policy allows; the policy refuses first.
 //
+// A plain request, one with no proof file beside it, is the one exception (record 0024): [PlainTBS], [SignPlain]
+// and [AssemblePlain] take the subject and the key from it, and write the limits that the person set ([PlainLimits])
+// and never what the request asks for. [CheckPlainCertificate] compares the finished certificate with the limits
+// member by member. Nothing calls these functions yet. The caller makes sure that there is no proof file
+// (handoff.LoadPlainRequest), shows [PlainRequest.Asks] beside the limits, says that nothing proved where the key
+// lives, and gives the time of the first certificate for the key from the history of the bundle.
+//
 // An error that this package makes wraps one of four kinds, and one only: [ErrParams] (a parameter of
 // the caller is wrong), [ErrRequest] (the request asks for something that is not issued), [ErrSignature]
 // (a signature does not verify or is not a DER ECDSA value) or [ErrPEM] (a PEM file is not in the form of

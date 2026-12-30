@@ -144,6 +144,22 @@ var refusalChecks = map[string]pki.Check{
 	"an IP range constraint has a mask that is not ones followed by zeros (RFC 5280, 4.2.1.10: CIDR)":                                                     pki.CheckPolicy,
 	"an IP range constraint has address bits set beyond its mask (hand-off contract, the request)":                                                        pki.CheckPolicy,
 	"an IP range constraint is an IPv4 address written as IPv6 (hand-off contract, the request)":                                                          pki.CheckPolicy,
+
+	// plain requests (record 0024 and the page's part "Plain requests"): the form, and what the person's limits do not allow.
+	"the request holds a challenge password: it is a secret, and a request is kept for ever":      pki.CheckMalformed,
+	"the request asks for more than %d extensions":                                                pki.CheckPolicy,
+	"the extensions of the request hold more than %d octets":                                      pki.CheckPolicy,
+	"the basic constraints of the request cannot be read (RFC 5280, 4.2.1.9)":                     pki.CheckPolicy,
+	"the request says that it is not for a CA: its basic constraints do not have cA TRUE":         pki.CheckPolicy,
+	"the key usage of the request cannot be read (RFC 5280, 4.2.1.3)":                             pki.CheckPolicy,
+	"the key usage of the request has a bit that RFC 5280, section 4.2.1.3 does not name":         pki.CheckPolicy,
+	"the request says that it is not for a CA: its key usage does not have keyCertSign":           pki.CheckPolicy,
+	"the extended key usage of the request cannot be read (RFC 5280, 4.2.1.12)":                   pki.CheckPolicy,
+	"the alternative names of the request cannot be read (RFC 5280, 4.2.1.6)":                     pki.CheckPolicy,
+	"the request has more than %d alternative names":                                              pki.CheckPolicy,
+	"the request asks for other key purposes than the limits of the person":                       pki.CheckPolicy,
+	"the request holds other name constraints than the limits of the person":                      pki.CheckPolicy,
+	"the first certificate for the key of the request is more than %d months old: make a new key": pki.CheckPolicy,
 }
 
 // faultTexts are the texts that failRequest and nameFail get through "%s" from a function: a refusal of a host name, and of the text of a

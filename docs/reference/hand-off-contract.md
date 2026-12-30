@@ -385,6 +385,74 @@ The answer does not say which part of a policy failed. The certifier's output an
 
 The ceremony record ([its format](/reference/ceremony-record/#the-record), [issue #9](https://github.com/truvity/ritueel/issues/9)) gets, for each request: the digests of the request and the proof; the store; the fingerprint of the key; for a YubiKey the serial, firmware, PIN and touch policy and form factor read from the attestation; for KMS the ARN, the key's description and the digest of its policy; for an SSH CA key its fingerprint and `use`; the policy that was applied; the result and the digests of the artifacts. It never holds a PIN, a passphrase or a key. The record does not decide anything on this page.
 
+## Plain requests
+
+*The reading of a plain request and the building of its certificate are a library with tests. No command signs a plain request yet.*
+
+A **plain request** is a PKCS#10 request for an X.509 intermediate with no proof file beside it. It is not a message of version 1. That version, its codes and its vectors stay as they are. This part has rules of its own ([record 0024](../decisions/0024-ritueel-also-signs-a-plain-request.md)). Two statements of this page do not hold here: that the certifier issues exactly what was asked, and that a request without a proof file is `malformed`.
+
+The program that wrote the request often cannot state the limits of its certificate. So the person with the root states them, and they alone decide what the certificate allows. For a plain request, ritueel cannot check where this key lives. It treats the key as one that can be copied.
+
+### When a request is plain
+
+- The certifier takes a plain request only when its own list of wanted keys allows one for that service. For every other service, a missing proof file is a refusal.
+- A proof file that is there is always judged. When it is broken, empty or cannot be read, the request is refused. It is never read as a plain one. ritueel also refuses when another name in the folder starts with `<stem>.proof`, or when the folder has another file of a version 1 request with that stem.
+- An OpenPGP subkey and an SSH CA key always need their proof.
+
+### The limits that the person sets
+
+| Limit | Form | Needed |
+|---|---|---|
+| DNS names | A host name in lower case, as in [the request](/reference/hand-off-contract/#the-request). It permits itself and every name below it. | At least one |
+| URI hosts | A host name, or a period and a host name. | No |
+| IP ranges | One range such as `192.0.2.0/24`, with no bit set beyond its length. | No |
+| Purposes | Servers, clients, or both. | At least one |
+
+A limit holds only for its own kind of name (RFC 5280, section 4.2.1.10). That is why ritueel asks for a DNS name: with URI hosts alone, the key could sign for every DNS name. With no URI host in the limits, the key can sign for URI names of any host. No limit here covers e-mail names, so the certificate does not stop a leaf with an e-mail name. The purposes limit what such a leaf can be used for, in a program that checks them.
+
+### What is read, shown and refused
+
+The file is one PEM block by the rules of [the request](/reference/hand-off-contract/#the-request), or the DER of the request. It is at most 256 KiB. The rules for the version, the key, the signature and the subject are the ones there: ECDSA on P-384, `ecdsa-with-SHA384`, printable ASCII. The request may have no attribute at all.
+
+The subject and the public key go into the certificate, unchanged. Everything else that the request asks for is shown beside what ritueel will write, and is not copied. Names of the service itself, a key usage, a longer path and an extension that ritueel does not know are shown and left out.
+
+ritueel refuses a plain request that:
+
+- has another key type than P-384, a wrong signature, or a signature that is not made with SHA-384;
+- has an empty subject, or one that breaks the rules for a subject;
+- holds a challenge password, or any other attribute than one extension request;
+- has the key or the name of a root of the bundle;
+- says that it is not for a CA: basic constraints without `cA` true, or a key usage without `keyCertSign`;
+- holds name constraints or an extended key usage other than the person set. The order and the critical flag do not count;
+- has an extension twice, or one of the five known extensions in a form that cannot be read;
+- asks for more than 32 extensions, 100 alternative names or 16 KiB of extension values, because nobody can read such a list.
+
+### What ritueel writes
+
+The profile and the order of the extensions are those of [What is issued](/reference/hand-off-contract/#what-is-issued). These rows differ:
+
+| Field | Value |
+|---|---|
+| Basic constraints | Critical. `cA` true, path length 0, whatever the request asks for. |
+| Key usage | Critical. `keyCertSign` and `cRLSign`. |
+| Name constraints | Critical. The names that the person set: DNS names, URI hosts, then IP ranges, each in the person's order. With no IP range, `0.0.0.0/0` and `::/0` are excluded. |
+| Extended key usage | Not critical. `serverAuth`, `clientAuth` or both, in this order. |
+
+The certificate is valid for 13 calendar months. ritueel signs for the same key until three years after the first certificate for it. After that the service makes a new key.
+
+Before the key is used, and again when the certificate is finished, ritueel reads it back and compares each member with the limits. A certificate that differs is not given out.
+
+The answer is the certificate alone, with no result file. So the service can check it only as [on the floor](/reference/hand-off-contract/#the-floor-pkcs10-in-x509-out).
+
+### Vectors for plain requests
+
+The vectors are in [`testdata/hand-off/plain/`](https://github.com/opwerm/ritueel/tree/main/testdata/hand-off/plain): requests, one broken proof file, and a `manifest.json` with the limits and the outcome of each case. Every key was made in software and thrown away. The clock is `2026-11-15T12:00:00Z`, and the root is `test-root-a.pem` of the version 1 set. Where a case has no `first_signed`, the certificate is the first one for its key. A `reason` is a name inside this set. It is not a code of version 1, and nothing sends it.
+
+| Outcome | Cases |
+|---|---|
+| Signed | No attributes, with and without IP ranges, and on the last day of the three years. The CA mark alone, with names of the service, and with a key usage. A path length of 3. An extension that ritueel does not know. The same limits as the person's, in another order. |
+| Refused | Other names or purposes than the person's. Any purpose. A key whose first certificate is older than three years. Not for a CA, in two ways. An extension twice. A challenge password. A P-256 key, a SHA-256 signature, a wrong signature. An empty subject. The name of a root. A broken proof beside the request. |
+
 ## Test vectors
 
 The vectors are in [`testdata/hand-off/v1/`](https://github.com/opwerm/ritueel/tree/main/testdata/hand-off/v1). They are public material only: CSRs, certificates, public subkeys, signatures and JSON files. Every key was made in software by [`generate.py`](https://github.com/opwerm/ritueel/blob/main/testdata/hand-off/generate.py), and its private half was never written down. The attestation hierarchy is a made-up "Example Test" hierarchy, not the maker's, and the certifier's roots are test roots.

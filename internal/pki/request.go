@@ -173,6 +173,13 @@ type signedRequest struct {
 // readSigned makes the contract's checks 2, 4 and 5 on a request, in that order, and is the one
 // function that does: [ParseRequest] and [RequestKey] call it.
 func readSigned(der []byte) (*signedRequest, error) {
+	return readSignedWith(der, readAttributes)
+}
+
+// readSignedWith is readSigned with the reading of the attributes as a parameter: a request with a proof has the
+// contract's one attribute (readAttributes), and a plain request may have none (readPlainAttributes). Everything
+// else that is asked of a request is one and the same code for the two.
+func readSignedWith(der []byte, attributesOf func(asn1.RawValue) ([]pkix.Extension, error)) (*signedRequest, error) {
 	if len(der) > MaxRequestSize {
 		return nil, failRequest(CheckMalformed, "the request is longer than %d octets", MaxRequestSize)
 	}
@@ -226,7 +233,7 @@ func readSigned(der []byte) (*signedRequest, error) {
 	if sig.Class != asn1.ClassUniversal || sig.Tag != asn1.TagBitString || sig.IsCompound || len(sig.Bytes) < 1 || sig.Bytes[0] != 0 {
 		return nil, failRequest(CheckMalformed, "the signature of the request is not a bit string of whole octets (RFC 2986, section 4.2)")
 	}
-	exts, err := readAttributes(attributes)
+	exts, err := attributesOf(attributes)
 	if err != nil {
 		return nil, err
 	}
