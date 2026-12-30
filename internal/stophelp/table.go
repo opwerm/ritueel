@@ -302,6 +302,14 @@ var table = []Entry{
 		Reasons: []string{"clock-behind", "time-before-key"},
 	},
 	{
+		Code: "bundle-busy",
+		What: "Another ritueel works in this bundle at this moment.",
+		Kept: "Nothing is changed. The other one goes on.",
+		Do: "Wait until the other ritueel has ended, or end it, and start the step again. If you have two " +
+			"windows open, close one of them.",
+		Reasons: []string{"bundle-in-use"},
+	},
+	{
 		Code: "plan-open",
 		What: "An earlier plan stopped and is still open.",
 		Kept: "The plans that are done stay done. What the open plan made may still be in the bundle and " +

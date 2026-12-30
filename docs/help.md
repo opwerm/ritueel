@@ -232,6 +232,14 @@ The app is not built yet, and the commands of ritueel 0.2.0 show no help code. S
 - **What to do:** Set the date and time right. Then make the plan again.
 - **Reason names:** `clock-behind`, `time-before-key`
 
+## bundle-busy
+
+**Another ritueel works in this bundle at this moment.**
+
+- **What is unchanged:** Nothing is changed. The other one goes on.
+- **What to do:** Wait until the other ritueel has ended, or end it, and start the step again. If you have two windows open, close one of them.
+- **Reason names:** `bundle-in-use`
+
 ## plan-open
 
 **An earlier plan stopped and is still open.**
