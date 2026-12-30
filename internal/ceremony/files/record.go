@@ -156,6 +156,7 @@ type Record struct {
 	// holds it.
 	OverlapUntil string `json:"overlap_until,omitempty"`
 	// NoEarlierKey is true only in the record of the birth of the first two main keys of a person who had no key before (record 0027).
+	// It is a member of version 2.
 	NoEarlierKey bool `json:"no_earlier_key,omitempty"`
 	// Revokes is only in the record of the command revoke.
 	Revokes *RevokedKey `json:"revokes,omitempty"`

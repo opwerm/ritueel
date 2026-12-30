@@ -60,7 +60,7 @@ func (l *leRig) root(e *Env) {
 
 // The words of a plan that say which step is next, and the tags of the lines of status that say what is missing.
 var (
-	leSteps = regexp.MustCompile(`nothing to apply|makes two new main keys|makes one new standby main key, [A-Z]|adopts the root card [a-z-]+|` +
+	leSteps = regexp.MustCompile(`nothing to apply|makes two new main keys|makes your first two main keys|makes one new standby main key, [A-Z]|adopts the root card [a-z-]+|` +
 		`sets up the card [a-z]+|adds 2 subkeys to the published key [A-Z]|makes the encryption key of generation \d+|loads the encryption key on the card [a-z]+|` +
 		`key [A-Z, ]+ is revoked|encryption_generation is \d+, and the published key has no live encryption key`)
 	leDue = []struct {
@@ -69,7 +69,7 @@ var (
 	}{
 		{"sign", regexp.MustCompile(`(?m)^due under key [A-Z]: a subkey to sign;`)},
 		{"auth", regexp.MustCompile(`(?m)^due under key [A-Z]: a subkey to authenticate;`)},
-		{"enc", regexp.MustCompile(`(?m)^due under key [A-Z]: a new encryption key;`)},
+		{"enc", regexp.MustCompile(`(?m)^due under key [A-Z]: (?:a new encryption key;|an encryption key$)`)},
 		{"standby", regexp.MustCompile(`(?m)^due under key [A-Z]: a new standby key$`)},
 		{"former", regexp.MustCompile(`(?m)^critical: root former-key-revoked:`)},
 		{"standby-due", regexp.MustCompile(`(?m)^alert: root standby-due:`)},
@@ -97,8 +97,10 @@ func (l *leRig) after(step, due, plan string) {
 	if got := strings.Join(tags, " "); got != due {
 		t.Errorf("%s: status says %q, want %q:\n%s", step, got, due, s.stdout)
 	}
-	if p := toState(t, l.c.bundle).Published(); p != nil {
-		for _, m := range regexp.MustCompile(`due under key ([A-Z])`).FindAllStringSubmatch(s.stdout, -1) {
+	// before the birth, a person who had no key before has no state to read
+	if under := regexp.MustCompile(`due under key ([A-Z])`).FindAllStringSubmatch(s.stdout, -1); len(under) > 0 {
+		p := toState(t, l.c.bundle).Published()
+		for _, m := range under {
 			if m[1] != p.Label {
 				t.Errorf("%s: status says that something is due under key %s, and %s is published", step, m[1], p.Label)
 			}
@@ -107,6 +109,10 @@ func (l *leRig) after(step, due, plan string) {
 	r := l.m.k.do(nil, nil, "apply", "--plan-only")
 	if got := strings.Join(leSteps.FindAllString(r.stdout+r.stderr, -1), ", "); got != plan {
 		t.Errorf("%s: the next plan is %q, want %q:\n%s%s", step, got, plan, r.stdout, r.stderr)
+	}
+	if l.c.keys == "" {
+		neWords(t, step+": status", s.stdout+s.stderr)
+		neWords(t, step+": the plan", r.stdout+r.stderr)
 	}
 }
 
@@ -120,7 +126,11 @@ func (l *leRig) run(port bool, lines ...string) {
 func (l *leRig) born() {
 	l.c.t.Helper()
 	// status reads the history, so it does not know yet that the root file asks for two new keys
-	l.after("the adoption of the two root cards", "nothing", "makes two new main keys")
+	plan := "makes two new main keys"
+	if l.c.keys == "" {
+		plan = "makes your first two main keys"
+	}
+	l.after("the adoption of the two root cards", "nothing", plan)
 	l.c.now = l.c.now.Add(time.Second)
 	l.m.path, l.m.digest = l.m.k.plan()
 	if r := l.m.run(l.m.straight(), nil, l.m.flags()...); r.code != ExitOK {
@@ -227,6 +237,9 @@ func (l *leRig) standby(pin, due, after string) {
 	c.now = c.now.Add(time.Second)
 	m.path, m.digest = m.k.plan()
 	term := crTerm(rcaPass, pin, mkbPINNew, adNewPass, "yes")
+	if c.keys == "" {
+		term = crTerm(rcaPass, pin, mkbPINNew, "yes")
+	}
 	if r := m.run(term, nil, m.flags()...); r.code != ExitOK {
 		c.t.Fatalf("the birth of D: (%d, %q) %q", int(r.code), r.stderr, term.written)
 	}

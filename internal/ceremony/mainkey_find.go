@@ -1,6 +1,7 @@
 package ceremony
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -14,7 +15,8 @@ import (
 )
 
 // This file is the part of Find that asks whether main keys of a person are to be born: the published key and the standby, each on its own root card, in
-// one ceremony that the adopted key certifies (record 0008, rule 19), or one new standby (rule 34).
+// one ceremony that the adopted key certifies (record 0008, rule 19), or one new standby (rule 34). For a person who had no key before, no adopted key
+// certifies anything (record 0027).
 
 // ReasonBirthStopped is a closed birth that stands in the way of a new one: its files hold the labels of the root
 // file, or it may have left a key on a card that the new birth does not use.
@@ -37,9 +39,10 @@ func (f *Found) BearsMainKeys() bool { return f != nil && f.mainKeys != nil }
 // planMainKeys turns found into the birth of the two main keys of the root file, when it is due: the root file lists a published key and a standby,
 // the adopted key can certify them, both of their root cards are adopted and nothing else is to be applied. A birth that the root file asks for and
 // that is not due gets a note that says why. It comes after [planRootCard]: a card is adopted before a key is born on it.
+// found.Key is nil only for a root file that says that there was no key before ([findFirstBirth]).
 func planMainKeys(found *Found, fsys fsx.FS, cardFiles []*wanted.Card, userIDs *wanted.UserIDs, sealed map[string]personalstate.RootCardSealed) error {
 	root, key := found.Root, found.Key
-	if key.Published() != nil {
+	if publishedOf(key) != nil {
 		// the keys are born, and [checkPublishedRoot] held the root file to them; a standby may be due
 		return planStandby(found, fsys, cardFiles, userIDs, sealed)
 	}
@@ -56,6 +59,9 @@ func planMainKeys(found *Found, fsys fsx.FS, cardFiles []*wanted.Card, userIDs *
 	if published == nil {
 		return nil // the reader of the root file refuses a standby with no published key
 	}
+	if published.First != (key == nil) {
+		return errors.New("the root file and the history do not agree on the adopted key, so the birth is not planned; nothing was written")
+	}
 	note := func(format string, args ...any) {
 		found.Notes = append(found.Notes, mainKeyNote+fmt.Sprintf(format, args...))
 	}
@@ -63,7 +69,7 @@ func planMainKeys(found *Found, fsys fsx.FS, cardFiles []*wanted.Card, userIDs *
 		note("is not due: the root file lists no key of the role standby, and one ceremony makes it with the key %s; add the standby and its root card", published.Label)
 		return nil
 	}
-	if key.Revoked {
+	if key != nil && key.Revoked {
 		note("is not due: the adopted key is revoked, so it cannot certify new keys")
 		return nil
 	}
@@ -94,15 +100,18 @@ func planMainKeys(found *Found, fsys fsx.FS, cardFiles []*wanted.Card, userIDs *
 	case cards[0].SerialKey() == cards[1].SerialKey():
 		return fmt.Errorf("a wanted file is refused, and nothing was written: %w", &wanted.Error{Path: cards[1].File.Path, Msg: "the published key and the standby are on one card: each needs a root card of its own"})
 	}
-	ends := ""
-	if key.HasEnd {
-		ends = timeText(key.End)
+	due := &dueMainKeys{root: root.Name, plan: files.MainKeyBirthPlan{Reasons: reasonWords(root.RevocationReasons())}}
+	if published.First {
+		due.plan.NoEarlierKey = true
+	} else {
+		ends := ""
+		if key.HasEnd {
+			ends = timeText(key.End)
+		}
+		due.overlap = published.OverlapUntil
+		due.plan.Adopted = &files.MainKeyAdopted{Label: key.Label, Fingerprint: key.Fingerprint, Ends: ends}
+		due.plan.OverlapUntil = published.OverlapUntil.String()
 	}
-	due := &dueMainKeys{root: root.Name, overlap: published.OverlapUntil, plan: files.MainKeyBirthPlan{
-		Adopted:      &files.MainKeyAdopted{Label: key.Label, Fingerprint: key.Fingerprint, Ends: ends},
-		OverlapUntil: published.OverlapUntil.String(),
-		Reasons:      reasonWords(root.RevocationReasons()),
-	}}
 	for i, k := range born {
 		if err := addBornKey(found, due, userIDs, k, cards[i], adopted[i]); err != nil {
 			return err
@@ -153,6 +162,12 @@ func finishBirth(found *Found, fsys fsx.FS, due *dueMainKeys) error {
 	return nil
 }
 
+// adoptedCertifies reports whether the adopted key certifies a new key: the bundle has one, and it is not revoked. Every bundle has one but that of a
+// person who had no key before, which says so ([personalstate.State.NoEarlierKey]).
+func adoptedCertifies(key *personalstate.State) bool {
+	return !key.NoEarlierKey && !key.Adopted().Revoked
+}
+
 // standbyNote starts every note about a new standby that is not planned.
 const standbyNote = "the birth of a new standby main key "
 
@@ -174,7 +189,7 @@ func planStandby(found *Found, fsys fsx.FS, cardFiles []*wanted.Card, userIDs *w
 		if err != nil {
 			return err
 		}
-		why, err := standbyEndsWhy(key, !key.Adopted().Revoked, t)
+		why, err := standbyEndsWhy(key, adoptedCertifies(key), t)
 		if err != nil {
 			return err
 		}
@@ -230,8 +245,9 @@ func planStandby(found *Found, fsys fsx.FS, cardFiles []*wanted.Card, userIDs *w
 	if err != nil {
 		return err
 	}
-	due := &dueMainKeys{root: root.Name, plan: files.MainKeyBirthPlan{Certifier: certifier, Reasons: reasonWords(root.RevocationReasons())}}
-	if a := key.Adopted(); !a.Revoked {
+	due := &dueMainKeys{root: root.Name, plan: files.MainKeyBirthPlan{Certifier: certifier, NoEarlierKey: key.NoEarlierKey,
+		Reasons: reasonWords(root.RevocationReasons())}}
+	if a := key.Adopted(); adoptedCertifies(key) {
 		ends := ""
 		if a.HasEnd {
 			ends = timeText(a.End)

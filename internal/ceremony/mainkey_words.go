@@ -18,24 +18,40 @@ func (p *PlanOut) mainKeyWords() []string {
 		return p.standbyWords()
 	}
 	published, standby := b.Keys[0], b.Keys[1]
-	adopted := esc(b.Adopted.Label)
+	// a person who had no key before has no adopted one (record 0027)
+	adopted := ""
+	if b.Adopted != nil {
+		adopted = esc(b.Adopted.Label)
+	}
 	lines := []string{
 		fmt.Sprintf("ceremony %s, made at %s, by ritueel %s (%s)", esc(p.Name), timeText(p.Time), esc(p.Program.Version), esc(p.Program.OSArch)),
-		fmt.Sprintf("makes two new main keys on two root cards: %s to publish and %s as its standby", esc(published.Label), esc(standby.Label)),
-		fmt.Sprintf("your main key of today, %s (%s), certifies both, and %s certifies %s", adopted, esc(b.Adopted.Fingerprint), esc(published.Label), esc(standby.Label)),
-		"apply runs it at a terminal, with --key-dir and --revocation-dir",
-		"have ready:",
 	}
+	if adopted != "" {
+		lines = append(lines,
+			fmt.Sprintf("makes two new main keys on two root cards: %s to publish and %s as its standby", esc(published.Label), esc(standby.Label)),
+			fmt.Sprintf("your main key of today, %s (%s), certifies both, and %s certifies %s", adopted, esc(b.Adopted.Fingerprint), esc(published.Label), esc(standby.Label)),
+			"apply runs it at a terminal, with --key-dir and --revocation-dir")
+	} else {
+		lines = append(lines,
+			fmt.Sprintf("makes your first two main keys on two root cards: %s to publish and %s as its standby", esc(published.Label), esc(standby.Label)),
+			fmt.Sprintf("your root file says that you had no key before: no other key certifies %s, and %s certifies %s", esc(published.Label), esc(published.Label), esc(standby.Label)),
+			"apply runs it at a terminal, with --revocation-dir")
+	}
+	lines = append(lines, "have ready:")
 	for _, k := range b.Keys {
 		lines = append(lines, fmt.Sprintf("  the root card %s, serial %s, and its sealed file %s", esc(k.Card), esc(k.Serial), esc(k.SealedFile.Path)))
 	}
-	lines = append(lines, fmt.Sprintf("  the key file of %s and its passphrase", adopted))
+	if adopted != "" {
+		lines = append(lines, fmt.Sprintf("  the key file of %s and its passphrase", adopted))
+	}
 	for _, k := range b.Keys {
 		lines = append(lines, newKeyWords(k)...)
 	}
+	lines = append(lines, "you are asked for:")
+	if adopted != "" {
+		lines = append(lines, fmt.Sprintf("  the passphrase of the key file of %s", adopted))
+	}
 	lines = append(lines,
-		"you are asked for:",
-		fmt.Sprintf("  the passphrase of the key file of %s", adopted),
 		"  the passphrase of the sealed file of each root card",
 		"  the PIN of each root card, once; the factory PIN is never sent",
 		fmt.Sprintf("signatures: %d; none can be fixed before the keys are born, so each is derived from a key made in this ceremony", len(p.MainKeySignatures)))
@@ -47,17 +63,22 @@ func (p *PlanOut) mainKeyWords() []string {
 		lines = append(lines, fmt.Sprintf("  card %s: %d, of them %d to set up the key (%s) and %d for signatures",
 			esc(k.Card), steps+signatures, steps, jsonset.Escape(strings.Join(k.CardSteps, ", ")), signatures))
 	}
+	if adopted != "" {
+		lines = append(lines, fmt.Sprintf("  the key %s is in a key file and needs no touch", adopted))
+	}
 	lines = append(lines,
-		fmt.Sprintf("  the key %s is in a key file and needs no touch", adopted),
 		"  touches 1 and 2 prove the management keys of the two cards before an attempt is opened: one that is missed ends the run, changes no card and leaves nothing to close",
 		"  a touch that is missed after them stops the birth",
 		"a birth that stopped is never resumed: close it, and the next plan of a birth deletes its keys first")
 	lines = append(lines, halfBornWords(b)...)
 	lines = append(lines, leftBehindWords(b)...)
-	lines = append(lines, p.overlapWords()...)
-	lines = append(lines,
-		"a new encryption key and new daily keys under the new published key come later, each in a ceremony of its own",
-		"writes into the bundle:")
+	if adopted != "" {
+		lines = append(lines, p.overlapWords()...)
+		lines = append(lines, "a new encryption key and new daily keys under the new published key come later, each in a ceremony of its own")
+	} else {
+		lines = append(lines, "your daily keys and your encryption key come later, each in a ceremony of its own")
+	}
+	lines = append(lines, "writes into the bundle:")
 	for _, w := range b.Writes {
 		lines = append(lines, "  "+jsonset.Escape(w))
 	}
@@ -83,6 +104,8 @@ func (p *PlanOut) standbyWords() []string {
 		if a.Ends != "" {
 			lines = append(lines, fmt.Sprintf("the key %s itself ends at %s", esc(a.Label), esc(a.Ends)))
 		}
+	} else if b.NoEarlierKey {
+		lines = append(lines, "no other key certifies it: you had no key before your first two main keys")
 	} else {
 		lines = append(lines, "your adopted key does not certify it, because it is revoked")
 	}

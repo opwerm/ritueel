@@ -14,7 +14,7 @@ import (
 // LowestVersion is the lowest version that can hold the plan, and the only one that it is written in.
 func (p *Plan) LowestVersion() int64 {
 	if p.CloudBirth != nil || p.CompanyBirth != nil && p.CompanyBirth.CertificateOnly || p.Renewal != nil && p.Renewal.CertificateOnly ||
-		p.Intermediate != nil || holdsChange(p.Applies, ChangeSignIntermediate) {
+		p.Intermediate != nil || holdsChange(p.Applies, ChangeSignIntermediate) || p.MainKeyBirth != nil && p.MainKeyBirth.NoEarlierKey {
 		return ExtendedVersion
 	}
 	return FormatVersion
@@ -22,7 +22,7 @@ func (p *Plan) LowestVersion() int64 {
 
 // holdsExtended reports whether the record holds a member, or a change, that version 1 does not know.
 func (r *Record) holdsExtended() bool {
-	return r.CertificateOnly || r.RevokesCompanyKey() || holdsChange(r.Applied, ChangeSignIntermediate)
+	return r.CertificateOnly || r.NoEarlierKey || r.RevokesCompanyKey() || holdsChange(r.Applied, ChangeSignIntermediate)
 }
 
 // LowestVersion is the lowest version that can hold the record, and the only one that it is written in.
@@ -38,7 +38,7 @@ func (r *Record) LowestVersion() int64 {
 
 // LowestVersion is the lowest version that can hold the root.json, and the only one that it is written in.
 func (r *RootJSON) LowestVersion() int64 {
-	if r.CertificateOnly {
+	if r.CertificateOnly || r.NoEarlierKey {
 		return ExtendedVersion
 	}
 	return FormatVersion
@@ -46,9 +46,14 @@ func (r *RootJSON) LowestVersion() int64 {
 
 // planVersion holds a plan to the version that it is written in.
 func (c checker) planVersion(data []byte, p *Plan) error {
-	for _, at := range []string{"company_birth", "renewal"} {
-		if p.LowestVersion() == FormatVersion && holdsMember(data, at, certificateOnlyMember) {
-			return formatError(c.what, at+"."+certificateOnlyMember, whyCertificateOnly)
+	if p.LowestVersion() == FormatVersion {
+		for _, at := range []string{"company_birth", "renewal"} {
+			if holdsMember(data, at, certificateOnlyMember) {
+				return formatError(c.what, at+"."+certificateOnlyMember, whyCertificateOnly)
+			}
+		}
+		if holdsMember(data, "main_key_birth", noEarlierKeyMember) {
+			return formatError(c.what, "main_key_birth."+noEarlierKeyMember, "is true or absent")
 		}
 	}
 	return c.version(p.Version, p.LowestVersion())

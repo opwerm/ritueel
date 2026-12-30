@@ -130,8 +130,8 @@ func judge(goal Goal, a Answers) (Answers, error) {
 		return not("This is not built yet with the key in a locked file. It works with the keys on two cards.")
 	case a.Request != "" && a.Request != RequestSluis:
 		return not("Signing a request that has no proof is not built yet. It works with the request of sluis.")
-	case goal.asks(AskOldKey, a.Key) && !a.OldKey:
-		return not("Making a first GPG key is not built yet. It works with a GPG key that you already have.")
+	case goal.asks(AskOldKey, a.Key) && !a.OldKey && !a.cards():
+		return not("Making a first GPG key in a locked file is not built yet. It works on two cards, or with a GPG key that you already have.")
 	}
 	if err := a.name(); err != nil {
 		return a, err
@@ -425,6 +425,9 @@ func (l *list) newCommand() string {
 	c := "ritueel new"
 	if l.a.Key == KeyGPG {
 		c += " --template personal"
+		if !l.a.OldKey {
+			c += " --no-earlier-key"
+		}
 	}
 	if l.a.Test {
 		c += " --test-root"
@@ -432,25 +435,22 @@ func (l *list) newCommand() string {
 	return c + " DIR"
 }
 
-// firstKeys is the list of a person's own GPG key, from the key that exists. The adopted key comes first and alone, then the root cards, the main keys,
-// and only after them the day-to-day keys (record 0008, rule 19).
+// firstKeys is the list of a person's own GPG key. The adopted key, if there is one, comes first and alone, then the root cards, the main keys, and
+// only after them the day-to-day keys (record 0008, rule 19). With no key before it starts at the root cards (record 0027).
 func (l *list) firstKeys() {
 	a := l.a
 	var rehearsed string
 	if a.cards() && !a.Test {
 		rehearsed = l.you(KindRehearse, "")
 	}
-	kind := KindExportOldKey
-	if a.Test {
-		kind = KindMakeTestKey
+	var ready string
+	mainKeys := "ritueel apply --revocation-dir REV"
+	if a.OldKey {
+		ready = l.adoptOldKey(rehearsed)
+		mainKeys = "ritueel apply --key-dir KEYS --revocation-dir REV"
+	} else {
+		ready = l.you(KindStartBundle, l.newCommand(), rehearsed)
 	}
-	old := l.you(kind, "", rehearsed)
-	ready := l.you(KindStartBundle, l.newCommand(), rehearsed)
-	adopted := l.add(Step{
-		Kind: KindAdoptOldKey, At: AtFile, Change: files.ChangeAdopt, After: []string{old, ready},
-		Command: "ritueel apply --import FILE --key-dir KEYS",
-	})
-	ready = l.you(KindKeepKeyFolder, "ritueel check restore --key-dir COPY --expect-last DIGEST --accept-not-run 3", adopted)
 	if a.cards() || a.DailyCards > 0 {
 		ready = l.you(KindWriteWanted, "", l.you(KindPrepareCards, "", ready))
 	}
@@ -464,11 +464,26 @@ func (l *list) firstKeys() {
 		}
 		made := l.add(Step{
 			Kind: KindMakeMainKeys, At: AtCard, Change: files.ChangeMakeMainKey, After: cards,
-			Cards: l.only(a.Names.Root...), NoOthers: true, Command: "ritueel apply --key-dir KEYS --revocation-dir REV",
+			Cards: l.only(a.Names.Root...), NoOthers: true, Command: mainKeys,
 		})
 		last = []string{l.you(KindKeepRevocationFiles, "", made)}
 	}
 	l.finish(a.cards(), l.allDaily(a.Names.Daily, s, last...)...)
+}
+
+// adoptOldKey adds the steps that bring the key that exists into a new folder, and returns the ID of the last one.
+func (l *list) adoptOldKey(rehearsed string) string {
+	kind := KindExportOldKey
+	if l.a.Test {
+		kind = KindMakeTestKey
+	}
+	old := l.you(kind, "", rehearsed)
+	ready := l.you(KindStartBundle, l.newCommand(), rehearsed)
+	adopted := l.add(Step{
+		Kind: KindAdoptOldKey, At: AtFile, Change: files.ChangeAdopt, After: []string{old, ready},
+		Command: "ritueel apply --import FILE --key-dir KEYS",
+	})
+	return l.you(KindKeepKeyFolder, "ritueel check restore --key-dir COPY --expect-last DIGEST --accept-not-run 3", adopted)
 }
 
 // adoptRootCard adds the adoption of one root card into the folder of a GPG key.

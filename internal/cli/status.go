@@ -136,8 +136,12 @@ func closedSetWords(set string) string {
 }
 
 // closedBirthSetWords are the words of closedSetWords for the set of a stopped birth of main keys, which is a part of a set of several keys.
-func closedBirthSetWords(set string) string {
-	return "files of a trust set that the closing record lists stand in trust/" + jsonset.EscapeExact(set) + " and are not in use: a birth of new main keys that stopped left them, ritueel does not use them, and none is to be imported into an OpenPGP program or published, also not a certificate of the adopted key"
+func closedBirthSetWords(set string, noEarlierKey bool) string {
+	words := "files of a trust set that the closing record lists stand in trust/" + jsonset.EscapeExact(set) + " and are not in use: a birth of new main keys that stopped left them, ritueel does not use them, and none is to be imported into an OpenPGP program or published"
+	if noEarlierKey {
+		return words
+	}
+	return words + ", also not a certificate of the adopted key"
 }
 
 // closedBirthDue is the line of what a closed birth of main keys leaves to be done.
@@ -252,7 +256,7 @@ func statusText(r *status.Result) string {
 			// the fixed words come before the reason, so that a reason cannot pose as them; the closed set is not trust, and its certificate holds real signatures
 			words := closedSetWords(c.Set)
 			if c.Birth {
-				words = closedBirthSetWords(c.Set)
+				words = closedBirthSetWords(c.Set, r.NoEarlierKey)
 			}
 			if r.Company != nil {
 				words = closedCompanySetWords(c.Set)
@@ -302,6 +306,9 @@ func statusText(r *status.Result) string {
 		if r.Company != nil {
 			words = companyFindingWords(f, r.Company)
 		}
+		if words == "" && r.NoEarlierKey {
+			words = noEarlierKeyWords(f.Name)
+		}
 		if words == "" {
 			words = findingWords(f)
 		}
@@ -310,10 +317,31 @@ func statusText(r *status.Result) string {
 	if len(r.Info) > 0 {
 		b.WriteString("information:\n")
 		for _, i := range r.Info {
-			fmt.Fprintf(&b, "  %s\n", infoWords(i))
+			words := ""
+			if r.NoEarlierKey {
+				words = noEarlierKeyWords(i.Code)
+			}
+			if words == "" {
+				words = infoWords(i)
+			}
+			fmt.Fprintf(&b, "  %s\n", words)
 		}
 	}
 	return b.String()
+}
+
+// noEarlierKeyWords are the words of a finding or of an information line for a person who had no key before (record 0027), and "" for one whose words
+// are those of every bundle. Nothing of such a bundle was adopted, so its words speak of the main keys.
+func noEarlierKeyWords(name string) string {
+	switch name {
+	case status.InfoNoAdoption:
+		return "this personal bundle holds no main key yet: its first two are made on the two root cards"
+	case status.NameKeyUnverified:
+		return "the files of the main keys could not be read, or do not agree with the record that lists them, so nothing of the keys is shown"
+	case status.NameClockBefore:
+		return "the clock of this machine is before the birth of the main keys, so no date can be judged; set the clock"
+	}
+	return ""
 }
 
 // daysWords says the days of a finding with a date.

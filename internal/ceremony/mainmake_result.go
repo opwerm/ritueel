@@ -147,9 +147,12 @@ func (m *mainMaker) result() error {
 		if label == standby {
 			inside = append(inside, vouched[[2]string{label, published}]...)
 		}
-		merged, err := openpgp.MergeCertifications(k.cert, inside...)
-		if err != nil {
-			return ownErr(err, "the certificate of the key %s was not made", label)
+		merged := bytes.Clone(k.cert)
+		if len(inside) != 0 { // no key certifies the first published key of a person who had none before
+			var err error
+			if merged, err = openpgp.MergeCertifications(k.cert, inside...); err != nil {
+				return ownErr(err, "the certificate of the key %s was not made", label)
+			}
 		}
 		made[label].merged, certificates[label] = merged, merged
 	}
@@ -165,7 +168,10 @@ func (m *mainMaker) result() error {
 	inSet := map[string][]byte{}
 	labels := []string{standby}
 	if b.Certifier == nil {
-		labels = []string{b.Adopted.Label, published, standby}
+		labels = []string{published, standby}
+		if b.Adopted != nil {
+			labels = append(labels, b.Adopted.Label)
+		}
 	}
 	for _, label := range labels {
 		armoured, err := openpgp.ArmourPublicKey(certificates[label])
@@ -186,7 +192,7 @@ func (m *mainMaker) result() error {
 
 	m.made.Evidence = map[string]map[string]any{}
 	var mainKeys []personalset.MainKey
-	if b.Certifier == nil {
+	if b.Certifier == nil && b.Adopted != nil {
 		mainKeys = append(mainKeys, personalset.MainKey{Label: b.Adopted.Label, Fingerprint: b.Adopted.Fingerprint, Adopted: true})
 	}
 	for _, k := range m.keys {
@@ -194,8 +200,11 @@ func (m *mainMaker) result() error {
 		if err != nil {
 			return err
 		}
-		mainKeys = append(mainKeys, personalset.MainKey{Label: root.Label, Fingerprint: root.OpenPGPFingerprint,
-			VouchedBy: root.VouchedBy, VouchSHA256: root.Vouches.OpenPGPSHA256})
+		main := personalset.MainKey{Label: root.Label, Fingerprint: root.OpenPGPFingerprint, First: root.NoEarlierKey, VouchedBy: root.VouchedBy}
+		if root.Vouches != nil {
+			main.VouchSHA256 = root.Vouches.OpenPGPSHA256
+		}
+		mainKeys = append(mainKeys, main)
 		for _, s := range revocations[k.plan.Label] {
 			if err := revokes(k, s.pkt, t); err != nil {
 				return err
@@ -275,13 +284,14 @@ func (m *mainMaker) userID(label, subject string) string {
 // bornFiles makes the root.json, the attestation files and the revocation files of one key.
 func (m *mainMaker) bornFiles(k *mainKey, revs []signedPacket, vouchFiles map[string][]byte) (*files.RootJSON, error) {
 	p, e := k.plan, k.born.Evidence
-	// the published key vouched for a standby, and the adopted key for the published one
+	// the published key vouched for a standby, and the adopted key for the published one; with no earlier key, nothing vouched for the published one
 	var by string
 	switch {
 	case m.birth.Certifier != nil:
 		by = m.birth.Certifier.Label
 	case p.Label != m.keys[0].plan.Label:
 		by = m.keys[0].plan.Label
+	case m.birth.NoEarlierKey:
 	default:
 		by = m.birth.Adopted.Label
 	}
@@ -316,11 +326,14 @@ func (m *mainMaker) bornFiles(k *mainKey, revs []signedPacket, vouchFiles map[st
 		m.made.RevocationFiles = append(m.made.RevocationFiles, MainKeyFile{Path: k.fingerprint + "." + s.at.Reason + ".asc", Data: buf.Bytes()})
 	}
 	root := &files.RootJSON{
-		Version: files.FormatVersion, Label: p.Label, Store: files.StorePIV, Test: m.test, CreatedAt: timeText(m.in.Plan.Time),
+		Label: p.Label, Store: files.StorePIV, Test: m.test, CreatedAt: timeText(m.in.Plan.Time),
 		OpenPGPFingerprint: k.fingerprint, OpenPGPCreated: p.Created, Revocations: digests,
-		StoreRef: &files.StoreRef{Serial: p.Serial, Row: p.Row}, VouchedBy: by,
-		Vouches: &files.Vouches{OpenPGPSHA256: digestHex(vouchFiles[personalset.VouchName(p.Label, by)])},
+		StoreRef: &files.StoreRef{Serial: p.Serial, Row: p.Row}, VouchedBy: by, NoEarlierKey: by == "",
 	}
+	if by != "" {
+		root.Vouches = &files.Vouches{OpenPGPSHA256: digestHex(vouchFiles[personalset.VouchName(p.Label, by)])}
+	}
+	root.Version = root.LowestVersion()
 	raw, err := root.Canonical()
 	if err == nil {
 		_, err = files.ReadRootJSON(raw)

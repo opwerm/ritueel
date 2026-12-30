@@ -547,8 +547,10 @@ func (r *run) judgeChangeState(st *personalstate.State, phase personalstate.Phas
 	}
 	visit := r.plan.renewsStandby()
 	switch {
-	case !phase.Adopted() || st == nil:
+	case !phase.HoldsKey() || st == nil:
 		return refused(ReasonPlanStale, "the plan changes an adopted key, and the bundle holds none")
+	case st.NoEarlierKey && !r.plan.SignsOnRootCard():
+		return refused(ReasonPlanStale, "the plan changes a key with its key file, and the bundle holds only keys that were born on root cards")
 	case visit && standbyKey(st, k.label, k.fingerprint) == nil:
 		return refused(ReasonPlanStale, "the plan extends a standby key that the bundle does not hold as its standby")
 	case !visit && (st.Label != k.label || st.Fingerprint != k.fingerprint || !r.plan.Renews() && st.CertificateSHA256 != k.certSHA256):

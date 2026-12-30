@@ -179,7 +179,8 @@ func newStandby(root *wanted.Root, cards []*wanted.Card, key *personalstate.Stat
 }
 
 // checkPublishedRoot holds the root file to the main keys of the newest trust set: the adopted key with its fingerprint, each born key with its label, its
-// role and its root card, the day of the overlap, and no other key. A key that a standby took over is not listed, and a revoked standby may be left
+// role and its root card, the day of the overlap, and no other key. In the bundle of a person who had no key before there is no adopted key and no
+// overlap, and the reader of the root file takes a published key with neither only when it says so. A key that a standby took over is not listed, and a revoked standby may be left
 // out. The one other key is a new standby while one is due ([newStandby]). The name of the card file of the published key is returned.
 func checkPublishedRoot(root *wanted.Root, cards []*wanted.Card, key *personalstate.State) (string, error) {
 	added := newStandby(root, cards, key)
@@ -205,6 +206,10 @@ func checkPublishedRoot(root *wanted.Root, cards []*wanted.Card, key *personalst
 		}
 		if len(former) > 0 {
 			return "", takeoverRootError(root, cards, key, former)
+		}
+		if key.NoEarlierKey {
+			return "", fmt.Errorf("%w: the root file %s must list the main keys as the newest trust set holds them: each key with its label, its role and its root card, the published key with replaces: %s, since you had no key before it, and no other key; nothing was written",
+				ErrNotBuilt, jsonset.EscapeExact(root.File.Path), wanted.ReplacesNone)
 		}
 		return "", fmt.Errorf("%w: the root file %s must list the main keys as the newest trust set holds them: the adopted key with its fingerprint, each born key with its label, its role and its root card, the published key with its overlap_until, and no other key; nothing was written", ErrNotBuilt, jsonset.EscapeExact(root.File.Path))
 	}
@@ -276,6 +281,11 @@ func takeoverRootError(root *wanted.Root, cards []*wanted.Card, key *personalsta
 			standby = jsonset.EscapeExact(cards[i].Name)
 		}
 		rest = fmt.Sprintf("keep key %s with role: standby and card: %s, and list no other key", s.Label, standby)
+	}
+	if key.NoEarlierKey {
+		return fmt.Errorf("a wanted file is refused, and nothing was written: %w", &wanted.Error{Path: root.File.Path, Msg: fmt.Sprintf(
+			"key %s is revoked, and key %s is the published key now. Take every revoked key that was published (%s) out of keys. Give key %s role: published, card: %s and replaces: %s, and keep its user_ids; %s",
+			strings.Join(former, ", "), p.Label, strings.Join(former, ", "), p.Label, card, wanted.ReplacesNone, rest)})
 	}
 	return fmt.Errorf("a wanted file is refused, and nothing was written: %w", &wanted.Error{Path: root.File.Path, Msg: fmt.Sprintf(
 		"key %s is revoked, and key %s is the published key now. Take every revoked key that was published (%s) out of keys. Give key %s role: published, card: %s, replaces: %s and overlap_until: %s, and keep its user_ids. Keep key %s with role: adopted and fingerprint: %s, %s",

@@ -228,12 +228,14 @@ func (b *Bundle) FirstBirth(edit func(*files.Record)) {
 	}
 	b.apply("", "", extra, func(r *files.Record) {
 		r.Revocations, r.NoEarlierKey = revocations, true
+		r.Confirmation = &files.Confirmation{By: files.ConfirmedTyped, At: Born.Format(time.RFC3339)}
 		for _, label := range b.labels {
 			r.Applied = append(r.Applied, map[string]any{"change": files.ChangeMakeMainKey, "object": "openpgp/" + label})
 		}
 		if edit != nil {
 			edit(r)
 		}
+		r.Version = r.LowestVersion()
 	})
 }
 
@@ -244,7 +246,7 @@ func (b *Bundle) rootFile(label string, at time.Time, extra map[string][]byte) (
 	b.t.Helper()
 	by := b.vouchedBy[label]
 	root := &files.RootJSON{
-		Version: 1, Label: label, Store: files.StorePIV, CreatedAt: at.Format(time.RFC3339),
+		Label: label, Store: files.StorePIV, CreatedAt: at.Format(time.RFC3339),
 		OpenPGPFingerprint: b.Fingerprint(label), OpenPGPCreated: Adopted.Add(-time.Hour).Format(time.RFC3339),
 		Revocations: map[string]string{
 			files.ReasonCompromised: b.RevocationFile(label, openpgp.Compromised).SHA256(),
@@ -261,6 +263,7 @@ func (b *Bundle) rootFile(label string, at time.Time, extra map[string][]byte) (
 	if b.EditRoot != nil {
 		b.EditRoot(root)
 	}
+	root.Version = root.LowestVersion()
 	data, err := root.Canonical()
 	extra["roots/"+label+"/root.json"] = must(b, data, err)
 	for _, p := range files.BornAttestationPaths(root) {

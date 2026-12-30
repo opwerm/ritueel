@@ -44,6 +44,12 @@ func (c *Ceremony) HoldsKey() bool {
 	return c.changesKey() || c.found.Adopted()
 }
 
+// NoEarlierKey reports whether the bundle is known to be of a person who had no key before (record 0027), so that no word
+// about an adopted key fits. A saved plan says it only when it is of a birth of main keys.
+func (c *Ceremony) NoEarlierKey() bool {
+	return c.found.NoEarlierKey() || c.plan.BearsMainKeys() && c.plan.MainKeyBirth.NoEarlierKey
+}
+
 // changesKey reports whether the kind is a change of the main key of a person's bundle.
 func (c *Ceremony) changesKey() bool {
 	switch c.kind {
@@ -55,7 +61,7 @@ func (c *Ceremony) changesKey() bool {
 
 // NeedsKeyDir reports, before there is a plan, whether the ceremony needs a key directory. The birth of main keys is
 // the one that only its plan tells it for: this says no, and [Ceremony.Needs] says it. A bundle with nothing to do needs
-// the folder when its ceremonies do.
+// the folder when its ceremonies do. A person who had no key before has no key file, so no ceremony of theirs needs one.
 func (c *Ceremony) NeedsKeyDir() bool {
 	switch c.kind {
 	case TestRoot, KeyAdoption:
@@ -63,7 +69,7 @@ func (c *Ceremony) NeedsKeyDir() bool {
 	case Subkeys, EncryptionKey, Renewal, CardRevocation:
 		return !c.onRootCard
 	case Nothing:
-		return !c.onRootCard && !c.found.CompanyRootMade()
+		return !c.onRootCard && !c.found.CompanyRootMade() && !c.found.NoEarlierKey()
 	}
 	return false
 }

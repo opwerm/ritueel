@@ -52,6 +52,7 @@ type MainKeySignature struct {
 }
 
 // mainKeyPlanDoc is the plan as a typed value: exactly the members that [MakeMainKeyPlan] writes and [ReadPlanOut] accepts, no others.
+// It leaves base_sequence out when there is no trust set yet, as [files.Plan] does: a plan of version 2 has that one form.
 type mainKeyPlanDoc struct {
 	Version          int64                   `json:"version"`
 	Ceremony         string                  `json:"ceremony"`
@@ -63,7 +64,7 @@ type mainKeyPlanDoc struct {
 	Applies          []Change                `json:"applies"`
 	LeavesOut        []LeftOut               `json:"leaves_out,omitempty"`
 	LastRecordSHA256 string                  `json:"last_record_sha256"`
-	BaseSequence     int64                   `json:"base_sequence"`
+	BaseSequence     int64                   `json:"base_sequence,omitempty"`
 	TrustSequence    int64                   `json:"trust_sequence"`
 	MainKeyBirth     *files.MainKeyBirthPlan `json:"main_key_birth"`
 	Signatures       []MainKeySignature      `json:"signatures"`
@@ -153,7 +154,10 @@ func mainKeyWrites(b *files.MainKeyBirthPlan, sequence int64) (writes, revocatio
 	// a birth of one key writes the certificate of the new key only; the others stay as they are
 	certificates := []string{b.Keys[0].Label}
 	if len(b.Keys) == 2 {
-		certificates = []string{b.Adopted.Label, b.Keys[0].Label, b.Keys[1].Label}
+		certificates = []string{b.Keys[0].Label, b.Keys[1].Label}
+		if b.Adopted != nil {
+			certificates = append([]string{b.Adopted.Label}, certificates...)
+		}
 	}
 	for _, label := range certificates {
 		writes = append(writes, set+"<fingerprint of "+label+">.pgp", set+"<fingerprint of "+label+">.asc")
@@ -167,7 +171,8 @@ func mainKeyWrites(b *files.MainKeyBirthPlan, sequence int64) (writes, revocatio
 // MakeMainKeyPlan builds the plan of the birth of the new main keys from a Found that [Find] made with that change. It reads the clock once, needs no
 // key, opens no card and writes nothing.
 func MakeMainKeyPlan(f *Found, env Env) (*PlanOut, error) {
-	if !f.BearsMainKeys() || f.State == nil || f.Facts == nil || f.Key == nil {
+	// only the first birth of a person who had no key before has no key that stands before it
+	if !f.BearsMainKeys() || f.State == nil || f.Facts == nil || f.Key == nil && !f.mainKeys.plan.NoEarlierKey {
 		return nil, errors.New("there is no main key to make, so there is no plan")
 	}
 	t, err := env.now()
@@ -192,11 +197,13 @@ func MakeMainKeyPlan(f *Found, env Env) (*PlanOut, error) {
 // mainKeyDoc is the plan of the birth that f asks for, at the ceremony time t.
 func mainKeyDoc(f *Found, t time.Time, program buildinfo.Program) (*mainKeyPlanDoc, error) {
 	due := f.mainKeys
-	if due.plan.Certifier != nil {
+	switch {
+	case due.plan.Certifier != nil:
 		if err := checkStandbyEnds(f, due.plan.Keys[0].Label, due.plan.Adopted != nil, t); err != nil {
 			return nil, err
 		}
-	} else {
+	case due.plan.NoEarlierKey: // no key certifies the published one, and there is no overlap
+	default:
 		if f.Key.HasEnd && !f.Key.End.After(t) {
 			return nil, refused(ReasonBirthNotDue, "the adopted key has ended, so it cannot certify new keys: extend it first")
 		}
@@ -219,7 +226,7 @@ func mainKeyDoc(f *Found, t time.Time, program buildinfo.Program) (*mainKeyPlanD
 	}
 	birth.Writes, birth.RevocationFiles = mainKeyWrites(&birth, f.Facts.NextSequence())
 	return &mainKeyPlanDoc{
-		Version:          files.FormatVersion,
+		Version:          (&files.Plan{MainKeyBirth: &birth}).LowestVersion(),
 		Ceremony:         ceremonyName(t),
 		Command:          files.CommandApply,
 		MadeAt:           timeText(t),
@@ -288,7 +295,7 @@ func readMainKeyDoc(own []byte) (*PlanOut, []byte, error) {
 func (d *mainKeyPlanDoc) check() (*PlanOut, error) {
 	b := d.MainKeyBirth
 	switch {
-	case d.Version != files.FormatVersion || d.Command != files.CommandApply:
+	case d.Version != (&files.Plan{MainKeyBirth: b}).LowestVersion() || d.Command != files.CommandApply:
 		return nil, errors.New("version or command")
 	case d.Ritueel == nil || b == nil || len(b.Keys) < 1 || len(b.Keys) > 2:
 		return nil, errors.New("a member is missing")
@@ -296,7 +303,8 @@ func (d *mainKeyPlanDoc) check() (*PlanOut, error) {
 		return nil, errors.New("made_at and ceremony_time are not one instant")
 	case !files.IsDigest(d.LastRecordSHA256):
 		return nil, errors.New("last_record_sha256 is not a SHA-256 digest, and a birth follows a record")
-	case d.BaseSequence < 1 || d.TrustSequence <= d.BaseSequence:
+	// the first two keys of a person who had none before are born in a bundle with no trust set, and every other birth follows one
+	case (d.BaseSequence == 0) != (b.NoEarlierKey && len(b.Keys) == 2) || d.BaseSequence < 0 || d.TrustSequence <= d.BaseSequence:
 		return nil, errors.New("base_sequence or trust_sequence")
 	}
 	t, err := planTime(d.CeremonyTime)
@@ -363,7 +371,9 @@ func checkMainKeyBirth(b *files.MainKeyBirthPlan, t time.Time) error {
 		return errors.New("certifier is missing: a birth of one key is certified by the published key")
 	case !one && b.Certifier != nil:
 		return errors.New("certifier is only in a birth of one key")
-	case !one && b.Adopted == nil:
+	case b.NoEarlierKey && b.Adopted != nil:
+		return errors.New("adopted is absent beside no_earlier_key")
+	case !one && b.Adopted == nil && !b.NoEarlierKey:
 		return errors.New("adopted is missing")
 	}
 	adopted, certifier := files.MainKeyAdopted{}, files.MainKeyCertifier{}
@@ -391,6 +401,10 @@ func checkMainKeyBirth(b *files.MainKeyBirthPlan, t time.Time) error {
 		}
 		if b.OverlapUntil != "" {
 			return errors.New("overlap_until is only in a birth of two keys")
+		}
+	} else if b.NoEarlierKey {
+		if b.OverlapUntil != "" {
+			return errors.New("overlap_until is absent beside no_earlier_key")
 		}
 	} else if day, err := time.Parse(time.DateOnly, b.OverlapUntil); err != nil || !day.After(t) {
 		return errors.New("overlap_until is not a day after the ceremony")

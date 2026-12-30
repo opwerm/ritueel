@@ -181,13 +181,17 @@ The trust set then holds the certificate of each primary and the vouch files. Th
 
 ### With no earlier key
 
-[Record 0027](../decisions/0027-a-first-gpg-key-starts-on-cards.md) decides the birth for a person who has no OpenPGP key: two new primaries on two root cards, one published and one standby, with no adopted key and no overlap. The published key certifies the standby. This ceremony is not built.
+[Record 0027](../decisions/0027-a-first-gpg-key-starts-on-cards.md) decides the birth for a person who has no OpenPGP key: two new primaries on two root cards, one published and one standby, with no adopted key and no overlap. The published key certifies the standby. Built, and tested on simulated cards only: no run on a real card has been made.
 
-The files for it are read already. The published key says `replaces: none` in the root file, and the plan, the record and the `root.json` of that key say `no_earlier_key`. ritueel never takes a missing adopted key for this statement: a bundle that does not say it is refused, as before.
+`ritueel new --template personal --no-earlier-key DIR` makes the starter files. The order is: the adoption of each root card, the birth of both keys, then the daily keys and the encryption key. [The guide](/guides/main-keys-on-cards/#with-no-key-before) walks through it.
 
-- `apply` refuses a root file with `replaces: none` as not built, and writes nothing.
-- `check history` and `status` read a bundle that started this way. `check history` refuses the statement when any record of the history adopted a key.
-- `revoke` with a key works in such a bundle. No other ceremony does.
+The published key says `replaces: none` in the root file, and the plan, the record and the `root.json` of that key say `no_earlier_key`. ritueel never takes a missing adopted key for this statement: a bundle that does not say it is refused, as before.
+
+- No run opens a key file, so none needs `--key-dir`. `--import` is a usage error.
+- These three files have [version 2](/reference/ceremony-record/#versions-and-compatibility). The plan of a later standby has it too, because it also says `no_earlier_key`. Version 0.2.0 refuses the history of such a bundle and changes nothing.
+- `check history` refuses the statement when any record of the history adopted a key.
+- After the birth, the daily keys, the renewals, `revoke`, the takeover and a new standby are as below, without what is said about the adopted primary. After a takeover, the new published key says `replaces: none` too.
+- An OpenPGP key that you find later cannot be adopted into such a bundle.
 
 ### What waits for the birth
 
@@ -232,7 +236,7 @@ The revocation file of the birth carries the birth date, so `superseded` does no
 2. If a ceremony attempt is open, [close](/reference/cli/#commands) it.
 3. Run [`ritueel revoke`](/reference/cli/#revoke-for-a-persons-key) with that file. It needs no card. The standby is now the published primary.
 4. Publish by hand the revoked certificate and the new published certificate.
-5. In the root file, remove the revoked key. Give the standby the role `published`, with `replaces` and the same `overlap_until`. With `encryption: true`, raise `encryption_generation` in the same edit.
+5. In the root file, remove the revoked key. Give the standby the role `published`, with `replaces` and the same `overlap_until`, or with `replaces: none` alone for a person who had no key before. With `encryption: true`, raise `encryption_generation` in the same edit.
 6. Add a card file for a new day-to-day card, and delegations with new names. Then run `ritueel apply` until the keys are made and loaded.
 
 The revoked certificate and every vouch file stay in every later trust set. A revoked primary ends every subkey under it, for programs that read the revocation. So nothing is bound under the new published primary until step 6. During the overlap, the old cards of the adopted primary still work.

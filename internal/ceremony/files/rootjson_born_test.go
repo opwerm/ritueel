@@ -88,6 +88,7 @@ func TestTheRootFileOfAFirstKey(t *testing.T) {
 	first := func(change func(r *files.RootJSON)) *files.RootJSON {
 		r := bornValue()
 		r.VouchedBy, r.Vouches, r.NoEarlierKey = "", nil, true
+		r.Version = r.LowestVersion()
 		if change != nil {
 			change(r)
 		}
@@ -101,7 +102,7 @@ func TestTheRootFileOfAFirstKey(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(back, first(nil)) || !back.Born() || back.CompanyOnCard() || len(files.BornAttestationPaths(back)) != 3 {
 		t.Errorf("read back %+v, %v", back, err)
 	}
-	if !strings.Contains(string(b), `"no_earlier_key":true`) {
+	if !strings.Contains(string(b), `"no_earlier_key":true`) || !strings.Contains(string(b), `"version":2`) {
 		t.Errorf("the file does not say it: %s", b)
 	}
 	for name, c := range map[string]struct {
@@ -114,18 +115,28 @@ func TestTheRootFileOfAFirstKey(t *testing.T) {
 		"a key in a file":         {func(r *files.RootJSON) { r.Store, r.StoreRef = files.StoreSoftware, nil }, "store"},
 		"no card":                 {func(r *files.RootJSON) { r.StoreRef = nil }, "store_ref"},
 		"an X.509 key":            {func(r *files.RootJSON) { r.X509SPKISHA256 = dg('d') }, "x509_spki_sha256"},
+		"version 1":               {func(r *files.RootJSON) { r.Version = 1 }, "holds a member of version 2"},
+		"version 3":               {func(r *files.RootJSON) { r.Version = 3 }, "version 3 is not known"},
 	} {
 		if b, err := first(c.change).Canonical(); err == nil || b != nil || !strings.Contains(err.Error(), c.member) {
 			t.Errorf("%s: err = %v, want a fault of %s", name, err, c.member)
 		}
 	}
 	// A file that only lost the key that certified it, and one that says false, are not such a file.
-	silent := strings.Replace(string(b), `"no_earlier_key":true,`, "", 1)
+	old := strings.Replace(string(b), `"version":2`, `"version":1`, 1)
+	silent := strings.Replace(old, `"no_earlier_key":true,`, "", 1)
 	if r, err := files.ReadRootJSON([]byte(silent)); err == nil && r.Born() {
 		t.Error("a file that does not say it was read as a born key")
 	}
-	if _, err := files.ReadRootJSON([]byte(strings.Replace(string(b), `"no_earlier_key":true`, `"no_earlier_key":false`, 1))); err == nil {
-		t.Error("a file that says false was read")
+	for name, text := range map[string]string{
+		"false in version 1":       strings.Replace(old, `"no_earlier_key":true`, `"no_earlier_key":false`, 1),
+		"false in version 2":       strings.Replace(string(b), `"no_earlier_key":true`, `"no_earlier_key":false`, 1),
+		"true in version 1":        old,
+		"another key in version 2": strings.Replace(bornText, `"version":1`, `"version":2`, 1),
+	} {
+		if _, err := files.ReadRootJSON([]byte(text)); err == nil {
+			t.Errorf("%s: the file was read", name)
+		}
 	}
 }
 

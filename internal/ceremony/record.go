@@ -388,7 +388,6 @@ func (r *recordReader) build(in RecordIn) (*files.Record, error) {
 	rec.Root = in.Root
 	rec.Confirmation = in.Confirmation
 	rec.CertificateOnly = p.CompanyBirth != nil && p.CompanyBirth.CertificateOnly
-	rec.Version = rec.LowestVersion()
 	if p.TrustSequence != nil {
 		rec.TrustSequence = *p.TrustSequence
 	}
@@ -396,8 +395,10 @@ func (r *recordReader) build(in RecordIn) (*files.Record, error) {
 		rec.CardAdoption = &files.CardAdoption{Card: a.Card, Serial: a.Serial, Firmware: in.CardFirmware, Generation: a.Generation, Row: a.Row}
 	}
 	if b := p.MainKeyBirth; b != nil {
-		rec.OverlapUntil = b.OverlapUntil
+		// a later birth, of one standby, is not what the key of the bundle starts with, so its record does not say it
+		rec.OverlapUntil, rec.NoEarlierKey = b.OverlapUntil, b.NoEarlierKey && b.Certifier == nil
 	}
+	rec.Version = rec.LowestVersion()
 	if a := p.CardSecretsAnswer; a != nil {
 		if err := r.cardAnswer(a, rec); err != nil {
 			return nil, err

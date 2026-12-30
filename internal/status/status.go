@@ -31,6 +31,7 @@ import (
 	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/personalstate"
 	"ritueel.id/ritueel/internal/pki"
+	"ritueel.id/ritueel/internal/wanted"
 )
 
 // Level is the level of a finding, in the words of the page.
@@ -213,6 +214,8 @@ type Restore struct {
 
 // Result is what a bundle says is due.
 type Result struct {
+	// NoEarlierKey is true for the bundle of a person who had no key before (record 0027). It changes words only.
+	NoEarlierKey bool
 	// Company is what the bundle says of a company's root, and nil for every other bundle. Key and what is of a
 	// personal key are then empty.
 	Company *Company
@@ -266,6 +269,17 @@ type Input struct {
 	Setups map[string]string
 	// Loads names the card of each open attempt that is of a load of an encryption key, by the folder of the ceremony.
 	Loads map[string]string
+	// NoEarlierKey is true when the root file says that the person had no key before. It is read when State is nil: the state knows it.
+	NoEarlierKey bool
+}
+
+// rootSaysNoEarlierKey reports whether the root file of a bundle whose state could not be read says that the person had no key before (record 0027).
+// A file that cannot be read says nothing, and the words are then those of every bundle.
+func rootSaysNoEarlierKey(fsys fsx.FS) bool {
+	roots, err := wanted.ListRoots(fsys)
+	return err == nil && slices.ContainsFunc(roots, func(r *wanted.Root) bool {
+		return r.Valid() && slices.ContainsFunc(r.Keys(), func(k wanted.Key) bool { return k.First })
+	})
 }
 
 // Run reads the bundle that fsys reads and judges it at the time now. It writes nothing. A fault of the run (a read that failed, a
@@ -292,6 +306,7 @@ func Run(ctx context.Context, fsys fsx.FS, now time.Time) (*Result, error) {
 		in.Setups, in.Loads = openCards(fsys, in.State.Unfinished)
 	case in.Err != nil:
 		in.Setups, in.Loads = openCards(fsys, in.Err.Unverified.Unfinished)
+		in.NoEarlierKey = rootSaysNoEarlierKey(fsys)
 	}
 	res, err := Judge(in, now)
 	if err != nil {
@@ -363,7 +378,10 @@ func waitingSetups(f *personalstate.Facts) []Waiting {
 // Judge judges the input at the time now, which the caller reads once from its clock.
 func Judge(in Input, now time.Time) (*Result, error) {
 	now = now.UTC()
-	res := &Result{}
+	res := &Result{NoEarlierKey: in.NoEarlierKey}
+	if in.State != nil {
+		res.NoEarlierKey = in.State.NoEarlierKey
+	}
 	var unfinished []string
 	switch {
 	case in.State != nil:

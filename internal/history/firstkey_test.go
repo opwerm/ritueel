@@ -25,8 +25,13 @@ func firstBirth(t testing.TB) (w *severalWorld, bn *birth, says func(*rec)) {
 	bn.certs["C"] = must(openpgp.MergeCertifications(w.c.own, w.bc...))
 	b := bornRoot("B", w.b.fp, "", 2, nil)
 	b.Vouches, b.NoEarlierKey = nil, true
+	b.Version = b.LowestVersion()
 	bn.roots["B"] = b
-	return w, bn, func(r *rec) { r.record.NoEarlierKey = true }
+	return w, bn, func(r *rec) {
+		r.record.NoEarlierKey = true
+		r.record.Confirmation = &files.Confirmation{By: files.ConfirmedTyped}
+		r.record.Version = r.record.LowestVersion()
+	}
 }
 
 func TestABirthWithNoEarlierKeyIsClean(t *testing.T) {
@@ -95,6 +100,9 @@ func TestABundleIsWithoutAnEarlierKeyOnlyBecauseItSaysSo(t *testing.T) {
 			w, bn, says := firstBirth(t)
 			if c.change != nil {
 				c.change(w, bn)
+			}
+			for _, root := range bn.roots {
+				root.Version = root.LowestVersion()
 			}
 			if c.silent {
 				says = func(*rec) {}

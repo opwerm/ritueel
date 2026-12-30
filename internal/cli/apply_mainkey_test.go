@@ -154,11 +154,17 @@ func (m *mkbRig) run(term *rcTerm, edit func(e *Env), args ...string) result {
 }
 
 func (m *mkbRig) flags(extra ...string) []string {
+	if m.k.c.keys == "" { // a person who had no key before has no key directory
+		return append([]string{"apply", m.path, "--confirm", m.digest, "--revocation-dir", m.revDir}, extra...)
+	}
 	return append([]string{"apply", m.path, "--confirm", m.digest, "--key-dir", m.k.c.keys, "--revocation-dir", m.revDir}, extra...)
 }
 
 // straight is what a person types in a straight run.
 func (m *mkbRig) straight() *rcTerm {
+	if m.k.c.keys == "" {
+		return crTerm(rcaPass, rcaPass, rcaPIN, mkbPIN, "yes")
+	}
 	return crTerm(adNewPass, rcaPass, rcaPass, rcaPIN, mkbPIN, "yes")
 }
 

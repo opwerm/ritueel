@@ -140,7 +140,7 @@ func judgeRunFlags(c *Call, k *next.Ceremony) error {
 func nothingResult(c *Call, k *next.Ceremony) (*Result, error) {
 	switch {
 	case k.HoldsKey() && c.FlagSet(flagImport):
-		return nil, UsageError{Msg: importAlreadyAdopted}
+		return nil, importNotHere(k)
 	case k.HoldsKey():
 		return &Result{ExitCode: ExitOK, Text: nothingText(k.Found())}, nil
 	case c.FlagSet(flagImport):
@@ -237,9 +237,9 @@ func (r *applyRun) prepare(ctx context.Context) error {
 		}
 		return r.makePlan(ctx)
 	}
-	// every other ceremony is one of a bundle that holds its adopted key
+	// every other ceremony is one of a bundle that holds its adopted key, or of a person who had no key before
 	if imports {
-		return UsageError{Msg: importAlreadyAdopted}
+		return importNotHere(r.k)
 	}
 	switch r.k.Kind() {
 	case next.CardAnswer:
@@ -423,8 +423,8 @@ func judgePlanFlags(c *Call, k *next.Ceremony) error {
 		return UsageError{Msg: companyImport}
 	case kind == next.KeyAdoption && !imports:
 		return UsageError{Msg: "this bundle adopts a key: apply --plan-only needs --import FILE, the secret key that your own OpenPGP program exported (the plan reads its public facts only and asks for no passphrase)"}
-	case k.HoldsKey() && imports:
-		return UsageError{Msg: importAlreadyAdopted}
+	case (k.HoldsKey() || k.NoEarlierKey()) && imports:
+		return importNotHere(k)
 	case kind != next.KeyAdoption && imports:
 		return UsageError{Msg: importNotPersonal}
 	case kind == next.CompanyBirth && keyDir:

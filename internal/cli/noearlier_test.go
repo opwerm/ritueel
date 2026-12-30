@@ -8,6 +8,7 @@ import (
 
 	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/personalstate/severaltest"
+	"ritueel.id/ritueel/internal/status"
 )
 
 // The commands that read the bundle of a person who had no key before (record 0027).
@@ -20,6 +21,38 @@ func neRun(t *testing.T, b *severaltest.Bundle, args ...string) result {
 		Now: func() time.Time { return severaltest.Born.AddDate(0, 1, 0) }, Terminal: noTerminal{t},
 	})
 	return result{code: code, stdout: stdout.String(), stderr: stderr.String()}
+}
+
+// neWords fails the test when a text speaks to a person who had no key before of an adopted or an old key, or of a key file.
+func neWords(t testing.TB, what, text string) {
+	t.Helper()
+	for _, s := range []string{"adopted key", "adoption of a key", "adoption of the key", "adopts a key", "old key", "key directory", "key file", "--key-dir"} {
+		if strings.Contains(text, s) {
+			t.Errorf("%s: the words say %q:\n%s", what, s, text)
+		}
+	}
+}
+
+// The words of status that no simulated card brings about.
+func TestTheWordsOfStatusForAPersonWithNoKeyBefore(t *testing.T) {
+	r := &status.Result{NoEarlierKey: true, Closed: []status.Closed{{Ceremony: "x", Reason: "y", Set: "1-abc", Birth: true}},
+		Findings: []status.Finding{{Level: status.Critical, Kind: status.KindRoot, Name: status.NameKeyUnverified}, {Level: status.Critical, Kind: status.KindRoot, Name: status.NameClockBefore}},
+		Info:     []status.Info{{Code: status.InfoNoAdoption}}}
+	text := statusText(r)
+	neWords(t, "status", text)
+	for _, want := range []string{"the files of the main keys could not be read", "before the birth of the main keys", "holds no main key yet"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("no %q in:\n%s", want, text)
+		}
+	}
+	// every other person reads what they read before
+	r.NoEarlierKey = false
+	text = statusText(r)
+	for _, want := range []string{"also not a certificate of the adopted key", "the files of the adopted key could not be read", "before the adoption of the key", "no completed adoption of a key yet"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("no %q in:\n%s", want, text)
+		}
+	}
 }
 
 func TestABundleWithNoEarlierKeyIsReadAndItsKeysAreRevoked(t *testing.T) {

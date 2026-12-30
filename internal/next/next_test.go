@@ -245,6 +245,51 @@ func TestAFolderThatIsNoBundleHasNoNextCeremony(t *testing.T) {
 	}
 }
 
+// newPerson is a new bundle of a person, with their name, their address and, for one with no key before, two root cards.
+func newPerson(t *testing.T, noEarlierKey bool) string {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "person")
+	if _, err := bundle.Create(dir, bundle.StarterOptions{Template: bundle.TemplatePersonal, NoEarlierKey: noEarlierKey, Now: clock}); err != nil {
+		t.Fatal(err)
+	}
+	words := strings.NewReplacer("Ada Example", "Eve Example", "ada@example.com", "eve@example.org",
+		strings.Repeat("0", 40), "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678")
+	for _, path := range []string{"ritueel.yaml", "want/roots/openpgp.yaml"} {
+		text, err := os.ReadFile(filepath.Join(dir, path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, path), []byte(words.Replace(string(text))), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !noEarlierKey {
+		return dir
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "want", "cards"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, serial := range map[string]string{"root-a": "101", "root-b": "202"} {
+		text := "version: 1\nserial: \"" + serial + "\"\nkind: root\napplications: [piv]\n"
+		if err := os.WriteFile(filepath.Join(dir, "want", "cards", name+".yaml"), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+// A person who had no key before starts with a root card and is never asked for a key folder. A person with a key starts with that key.
+func TestAPersonWithNoKeyBeforeStartsWithARootCard(t *testing.T) {
+	k := nextOf(t, open(t, newPerson(t, true)), next.Options{})
+	if k.Kind() != next.RootCardAdoption || k.NeedsKeyDir() || !k.NoEarlierKey() || k.HoldsKey() {
+		t.Errorf("with no key before: %v, a key folder %v, no key before %v", k.Kind(), k.NeedsKeyDir(), k.NoEarlierKey())
+	}
+	k = nextOf(t, open(t, newPerson(t, false)), next.Options{})
+	if k.Kind() != next.KeyAdoption || !k.NeedsKeyDir() || k.NoEarlierKey() {
+		t.Errorf("with a key: %v, a key folder %v, no key before %v", k.Kind(), k.NeedsKeyDir(), k.NoEarlierKey())
+	}
+}
+
 // The package is for every front of the program, so it knows neither the terminal nor the command line.
 func TestThePackageKnowsNoTerminalAndNoCommandLine(t *testing.T) {
 	p, err := build.ImportDir(".", 0)

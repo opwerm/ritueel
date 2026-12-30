@@ -11,6 +11,7 @@ import (
 	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/jsonset"
+	"ritueel.id/ritueel/internal/next"
 	"ritueel.id/ritueel/internal/passfd"
 	"ritueel.id/ritueel/internal/prompt"
 )
@@ -159,6 +160,17 @@ const passphraseNotPersonal = "--passphrase-fd is for an adoption, which asks fo
 
 // importAlreadyAdopted is the usage error of --import with a personal bundle that holds its adoption: a change signs with the key file that the adoption made.
 const importAlreadyAdopted = "--import is for the adoption of a key, and this bundle holds its adopted key already: a later apply opens the key file in --key-dir and takes no exported file"
+
+// importNoEarlierKey is the usage error of --import with the bundle of a person who had no key before (record 0027).
+const importNoEarlierKey = "--import is for the adoption of a key, and this bundle adopts none: its main keys are made on the root cards, so leave the flag out"
+
+// importNotHere is the usage error of --import with a personal bundle that adopts no key now.
+func importNotHere(k *next.Ceremony) error {
+	if k.NoEarlierKey() {
+		return UsageError{Msg: importNoEarlierKey}
+	}
+	return UsageError{Msg: importAlreadyAdopted}
+}
 
 // importNotPersonal is the usage error of --import with a bundle that is not personal.
 const importNotPersonal = "--import is for a personal bundle, whose key is adopted: this bundle adopts no key"

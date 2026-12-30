@@ -170,7 +170,8 @@ func (s *mainRun) prepare() error {
 		return err
 	}
 	s.birth = s.plan.MainKeyBirth
-	if isNilValue(s.in.Passphrases) || s.in.MainKeys.Management == nil {
+	// the source of passphrases is for the key file of an adopted key; a person who had none before has no such file (record 0027)
+	if isNilValue(s.in.Passphrases) && !s.birth.NoEarlierKey || s.in.MainKeys.Management == nil {
 		return ownf("there is no source of passphrases or no way to read a card; nothing was written")
 	}
 	if err := s.judge(); err != nil {
@@ -267,8 +268,8 @@ func (s *mainRun) judge() error {
 	if err != nil {
 		return err
 	}
-	if a := s.birth.Adopted; !phase.Adopted() || st == nil || a != nil && (st.AdoptedState().Fingerprint != a.Fingerprint || st.AdoptedState().Label != a.Label) {
-		return refused(ReasonPlanStale, "the plan was made for another adopted key than the one that the bundle holds")
+	if err := s.judgeKey(phase, st); err != nil {
+		return err
 	}
 	if s.standby() {
 		if err := s.judgePresent(fsys, st); err != nil {
@@ -280,8 +281,30 @@ func (s *mainRun) judge() error {
 			return err
 		}
 	}
-	s.state, s.facts, s.recordsBefore = st.AdoptedState(), facts, insp.State.Records
+	s.facts, s.recordsBefore = facts, insp.State.Records
+	if st != nil { // before the first birth of a person who had no key there is none
+		s.state = st.AdoptedState()
+	}
 	return s.judgeHalfBorn(fsys, insp.State, facts)
+}
+
+// judgeKey holds the keys of the bundle to those that the plan names: the adopted key; or none at all for the first birth of a person who had no key
+// before, and the keys that such a birth made for the birth of a new standby (record 0027).
+func (s *mainRun) judgeKey(phase personalstate.Phase, st *personalstate.State) error {
+	b := s.birth
+	if b.NoEarlierKey && !s.standby() {
+		if phase.HoldsKey() || st != nil {
+			return refused(ReasonPlanStale, "the plan makes the first two main keys of this bundle, and the bundle holds a key")
+		}
+		return nil
+	}
+	switch {
+	case !phase.HoldsKey() || st == nil || st.NoEarlierKey != b.NoEarlierKey:
+	case b.Adopted != nil && (st.AdoptedState().Fingerprint != b.Adopted.Fingerprint || st.AdoptedState().Label != b.Adopted.Label):
+	default:
+		return nil
+	}
+	return refused(ReasonPlanStale, "the plan was made for another adopted key than the one that the bundle holds")
 }
 
 // serialOf is the serial number of the card of a key as the driver takes it.
@@ -442,7 +465,7 @@ func (s *mainRun) checkRootCard(i int) error {
 	return s.lookAtHalfBorn(card, i, st.Slots[at])
 }
 
-// ask is the questions and the first touches, in order: the passphrase of the key file of the adopted key, the
+// ask is the questions and the first touches, in order: the passphrase of the key file of the adopted key, when there is one, the
 // passphrase of the sealed file of each card, and for each card the touch that proves its management key and then its
 // PIN. Each answer is proven before the next question; no key is made.
 // A birth of one standby asks in another order: see [mainRun.askStandby].
@@ -450,8 +473,10 @@ func (s *mainRun) ask() error {
 	if s.standby() {
 		return s.askStandby()
 	}
-	if err := s.openAdopted(); err != nil {
-		return err
+	if s.birth.Adopted != nil {
+		if err := s.openAdopted(); err != nil {
+			return err
+		}
 	}
 	for i := range s.birth.Keys {
 		if err := s.openSealedKey(i); err != nil {

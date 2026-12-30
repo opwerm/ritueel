@@ -1,0 +1,55 @@
+rehearse (you)
+start-bundle (you)
+  after: rehearse
+  run: ritueel new --template personal --no-earlier-key DIR
+prepare-cards (you)
+  after: start-bundle
+write-wanted (you)
+  after: prepare-cards
+adopt-root-card:root-a (card, adopt-card)
+  after: write-wanted
+  in: root-a
+  out: root-b, day-a
+  no other card
+  run: ritueel apply
+adopt-root-card:root-b (card, adopt-card)
+  after: write-wanted
+  in: root-b
+  out: root-a, day-a
+  no other card
+  run: ritueel apply
+make-main-keys (card, make-main-key)
+  after: adopt-root-card:root-a, adopt-root-card:root-b
+  in: root-a, root-b
+  out: day-a
+  no other card
+  run: ritueel apply --revocation-dir REV
+keep-revocation-files (you)
+  after: make-main-keys
+set-up-daily-card:day-a (card, set-card-secret)
+  after: keep-revocation-files
+  in: day-a
+  out: root-a, root-b
+  no other card
+  run: ritueel apply
+make-daily-keys:day-a (card, bind-subkey)
+  after: set-up-daily-card:day-a
+  in: day-a, root-a
+  run: ritueel apply --card-port PORT
+make-encryption-key (card, make-encryption-key)
+  after: make-daily-keys:day-a
+  in: root-a
+  run: ritueel apply
+load-encryption-key:day-a (card, load-encryption-key)
+  after: make-encryption-key
+  in: day-a
+  out: root-a, root-b
+  no other card
+  run: ritueel apply
+check-result (you)
+  after: load-encryption-key:day-a
+  run: ritueel check history
+publish (you)
+  after: check-result
+store-cards (you)
+  after: publish
