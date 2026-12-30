@@ -5,7 +5,7 @@ sidebar:
   order: 11
 ---
 
-*Not built yet. This is the page that [record 0007](../decisions/0007-changing-and-losing-a-root.md) leaves for the rules and profiles; the code is [issue #13](https://github.com/truvity/ritueel/issues/13), in M4. The ideas are taught in [Moving from one root to another](/learn/transitions/).*
+*Not built yet, except that the program can build and read the X.509 cross-certificate; no command or ceremony makes one. This is the page that [record 0007](../decisions/0007-changing-and-losing-a-root.md) leaves for the rules and profiles; the code is [issue #13](https://github.com/truvity/ritueel/issues/13), in M4. The ideas are taught in [Moving from one root to another](/learn/transitions/).*
 
 A transition moves trust from one root key to another without breaking a client that has not learned of the change. It never moves a key: the new root key is born in its key store, and an active root key vouches for it ([principle 1](/principles/)).
 
@@ -106,6 +106,8 @@ Both vouches are signed by the vouching root key, at the ceremony that adds the 
 | Name constraints | Absent: constraints belong to the intermediates. |
 | Anything else | Absent: no CRL distribution point, no authority information access. |
 
+The extensions stand in this order: basic constraints, key usage, subject key identifier, authority key identifier. It is not built between a test root and a root that is none ([record 0005](../decisions/0005-a-ceremony-and-where-it-runs.md), rule 26), nor between two roots with one name or one key.
+
 A client that trusts only the old root key can build a path from an intermediate that the new root key issued: intermediate, then this certificate, then the old root key. A client that has the new CA bundle needs it not at all.
 
 ### The OpenPGP certification
@@ -152,7 +154,7 @@ Software to a PIV card, software to AWS KMS, a PIV card to AWS KMS, AWS KMS to a
 
 ## Test vectors
 
-The cross-certificate and the certification come with vectors under `testdata/transitions/v1/` when the builder does: a valid pair; a cross-certificate that an old-root-only client accepts a chain through; one with a wrong issuer, a wrong subject, a missing authority key identifier and an expired validity; and a certification by a key that is not an active primary ([issue #13](https://github.com/truvity/ritueel/issues/13)).
+Not made yet; the tests of the cross-certificate's builder compare it with OpenSSL instead. The cross-certificate and the certification are to have vectors under `testdata/transitions/v1/`: a valid pair; a cross-certificate that an old-root-only client accepts a chain through; one with a wrong issuer, a wrong subject, a missing authority key identifier and an expired validity; and a certification by a key that is not an active primary ([issue #13](https://github.com/truvity/ritueel/issues/13)).
 
 ## Follow-ups
 
