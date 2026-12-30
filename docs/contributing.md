@@ -15,6 +15,7 @@ Read the page for what you are about to do, then do it.
 |---|---|
 | create a branch, commit, push, open a pull request or answer a review | [Branches and pull requests](/contributing/workflow/) |
 | run a build, a test or a check, or add a tool | [Tools, checks and verification](/contributing/tools/) |
+| run ritueel with test keys on the real AWS KMS | [The run on the real AWS KMS](contributing/kms-run.md) |
 | answer a design question, or judge a new page or feature against the mission | [How we design](/contributing/design/) |
 | propose, write or rewrite a decision record | [Decision records](/contributing/decisions/) |
 | run a spike or write up research | [Spikes and research](/contributing/research/) |

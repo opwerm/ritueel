@@ -185,6 +185,16 @@ func ConnectAdmin(ctx context.Context, s Settings, profile string) (Admin, error
 	return Admin{Settings: s, Key: c.key, Replica: c.replica, Identity: c.identity}, nil
 }
 
+// ConnectRealRun makes the clients of one role of a run with test keys ([RealRun]). [RealRun.Sessions] says whose session
+// it is.
+func ConnectRealRun(ctx context.Context, s Settings, profile string) (RealRunRole, error) {
+	c, err := connect(ctx, s, profile)
+	if err != nil {
+		return RealRunRole{}, err
+	}
+	return RealRunRole{Key: c.key, Replica: c.replica, Identity: c.identity}, nil
+}
+
 // ConnectCeremony is [ConnectAdmin] for the ceremony role. Check 9 says whose session it is.
 func ConnectCeremony(ctx context.Context, s Settings, profile string) (*Ceremony, error) {
 	c, err := connect(ctx, s, profile)

@@ -166,7 +166,7 @@ A later ceremony does not change these files. What it read is in its ceremony re
 
 ## Follow-ups
 
-- A run of the birth, the renewal, an intermediate and the checks against a test account of the real service ([issue #12](https://github.com/truvity/ritueel/issues/12)).
+- A run of the birth, the renewal, an intermediate and the checks against a test account of the real service ([issue #12](https://github.com/truvity/ritueel/issues/12)). The script for it is `tools/kmsrun` ([its page](../contributing/kms-run.md)). It was not run yet.
 
 ## Standards
 
