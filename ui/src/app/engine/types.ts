@@ -12,7 +12,7 @@ import type { ChangesAct, ChangesAsk, ChangesLeft, ChangesRun, ChangesStep } fro
 import type { FirstAct, FirstLeft, FirstRun, FirstStep } from './first';
 import type { PlacesAct, PlacesAsk, PlacesLeft, PlacesRun, PlacesStep } from './places';
 import type { PublishAct, PublishAsk, PublishLeft, PublishRun, PublishStep } from './publish';
-import type { RootAct, RootAsk, RootLeft, RootRun, RootStep } from './root';
+import type { RootAct, RootAsk, RootFacts, RootLeft, RootNow, RootRun, RootStep } from './root';
 
 /** What a key is for: a person's own GPG key, a certificate root, a GPG key for software. */
 export type Way = 'gpg' | 'root' | 'software';
@@ -34,10 +34,13 @@ export interface PinWanted {
   triesLeft: number;
 }
 
-/** Something that holds a key and can be drawn: a card, a key in the cloud, a locked file, an old key that was brought along. */
+/**
+ * Something that holds a key and can be drawn: a card, a key in the cloud, a locked file, an old key that was brought along.
+ * A "document" holds no key: it is a file that the person gives out, such as a root certificate.
+ */
 export interface Thing {
   name: string;
-  kind: 'card' | 'cloud' | 'file' | 'old';
+  kind: 'card' | 'cloud' | 'file' | 'old' | 'document';
   role: 'root' | 'day' | 'sign' | 'old' | 'new';
   colour?: Colour;
 }
@@ -77,6 +80,8 @@ export interface KeyGroup {
   /** Until when the keys are valid, and what the person does with them every year. */
   about: string;
   tiles: KeyTile[];
+  /** For a certificate root: what its page says beside this. */
+  root?: RootFacts;
 }
 
 /** A person or an organisation. */
@@ -96,6 +101,8 @@ export interface Want {
   old: boolean;
   /** Whether a person also wants a signing key in the cloud. */
   cloudSign: boolean;
+  /** Use two new root cards, although there are two that could take the new key too. */
+  newCards?: boolean;
 }
 
 /** What comes out of a Want: the result and the plan, in the words of the lists of the program. */
@@ -177,6 +184,8 @@ export interface Now {
   oldKey?: { from: 'gpg' | 'file'; inGpg: OldKey; file?: string; noFile?: boolean; opened?: OldKey };
   /** The two places where ritueel saves files. */
   places?: string[];
+  /** What the pages of a certificate root show. */
+  root?: RootNow;
 }
 
 export interface OldKey {

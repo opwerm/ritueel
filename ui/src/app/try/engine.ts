@@ -79,7 +79,7 @@ export function createTryEngine(): TryEngine {
         role,
         colour: name ? colourOf(name) : undefined,
         plugged,
-        holds: holds(name, role),
+        holds: [...holds(name, role), ...parts.flatMap((p) => p.holds?.(world, name) ?? [])],
         state: role === 'root' && !placed && !plugged ? 'Not in its place yet.' : 'Up to date.',
         good: !(role === 'root' && !placed && !plugged),
       })),

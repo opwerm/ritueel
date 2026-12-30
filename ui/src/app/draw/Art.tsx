@@ -23,7 +23,7 @@ function Svg({ look, wide, children }: { look: string; wide?: boolean; children:
 function Label({ x, y, name, room = 98 }: { x: number; y: number; name: string; room?: number }) {
   const text = plainText(name, 60).slice(0, 20);
   const long = text.length > 6;
-  const size = long ? Math.max(8, Math.floor(room / (text.length * 0.6))) : 24;
+  const size = long ? Math.min(24, Math.max(8, Math.floor(room / (text.length * 0.6)))) : 24;
   return (
     <text className="sticker-t" x={x} y={long ? y - 8 + Math.round(size * 0.34) : y} textAnchor="middle" fontSize={size}>
       {text}
@@ -48,6 +48,7 @@ const cx = (...parts: (string | false | undefined)[]) => parts.filter(Boolean).j
 export function Art({ thing, ...how }: ArtProps) {
   if (thing.kind === 'old') return <OldArt thing={thing} done={how.done} />;
   if (thing.kind === 'cloud' || thing.kind === 'file') return <SoftArt thing={thing} done={how.done} works={how.works} />;
+  if (thing.kind === 'document') return <DocumentArt colour={thing.colour} done={how.done} />;
   return <CardArt thing={thing} {...how} />;
 }
 

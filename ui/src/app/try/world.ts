@@ -62,6 +62,8 @@ export interface MadeGoal {
   open: boolean;
   stopped?: string;
   now: Now;
+  /** The name that the yes to this plan asks for. Without it, the name of the person. */
+  yesName?: (world: World) => string;
   /** What the world is like after the last step. */
   finish: (world: World) => void;
 }

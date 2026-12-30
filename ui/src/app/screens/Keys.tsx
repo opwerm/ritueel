@@ -121,10 +121,10 @@ function LeftLines({ left }: { left: Left[] }) {
   });
 }
 
-function Tile({ owner, tile }: { owner: Owner; tile: KeyTile }) {
+function Tile({ owner, group, tile }: { owner: Owner; group: KeyGroup; tile: KeyTile }) {
   return (
     <li className={tile.things.length > 1 ? 'two' : undefined}>
-      <a className="tile" href={to.area('key', owner.id, tile.id)}>
+      <a className="tile" href={to.area(group.way === 'root' ? 'root' : 'key', owner.id, tile.id)}>
         <span className="arts">
           {tile.things.map((thing, i) => (
             <Art key={i} thing={thing} />
@@ -142,7 +142,7 @@ function Tile({ owner, tile }: { owner: Owner; tile: KeyTile }) {
 const Tiles = ({ owner, group }: { owner: Owner; group: KeyGroup }) => (
   <ul className="shelf">
     {group.tiles.map((tile) => (
-      <Tile key={tile.id} owner={owner} tile={tile} />
+      <Tile key={tile.id} owner={owner} group={group} tile={tile} />
     ))}
   </ul>
 );
@@ -176,9 +176,10 @@ function Made({ view }: { view: View }) {
   const groups = owners.flatMap((owner) => owner.groups.map((group) => ({ owner, group })));
   const one = groups.length === 1 ? groups[0] : undefined;
   const missing = WAYS.filter((way) => !groups.some(({ group }) => group.way === way));
+  const onlyRoot = one?.group.way === 'root';
   return (
     <section>
-      <H1>{left.length ? `${LEFT[left.length] ?? `${left.length} things are`} left.` : 'Your keys are in order.'}</H1>
+      <H1>{left.length ? `${LEFT[left.length] ?? `${left.length} things are`} left.` : `Your ${onlyRoot ? 'root is' : 'keys are'} in order.`}</H1>
       {!left.length && <Lead>{one ? one.group.about : CHOOSE}</Lead>}
       <LeftLines left={left} />
       {one ? (
@@ -196,7 +197,7 @@ function Made({ view }: { view: View }) {
       )}
       <ul className="doings">
         {owners.length === 1 && missing.map((way) => <Row key={way} href={to.result(way)} title={WAY_WORDS[way].make} text={WAY_WORDS[way].what} />)}
-        <Row href={to.area('practise')} title="Practise with test cards" text="Spare cards and test keys. Nothing is published." />
+        <Row href={to.area('practise')} title="Practise with test cards" text={onlyRoot ? 'Spare cards and a test root. Nothing that others rely on is made.' : 'Spare cards and test keys. Nothing is published.'} />
       </ul>
       <Foot />
     </section>

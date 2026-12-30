@@ -249,7 +249,7 @@ export const first: TryPart = {
   enter: {
     'old-key': () => oldKeyForm('gpg'),
     passphrase: () => ({ phase: 'form', ask: { kind: 'new-passphrase', shortest: PASSPHRASE_SHORTEST } }),
-    yes: ({ world }) => ({ phase: 'form', ask: { kind: 'yes', name: world.person?.name ?? OLD_KEY.name } }),
+    yes: ({ world }) => ({ phase: 'form', ask: { kind: 'yes', name: world.goal?.yesName?.(world) ?? world.person?.name ?? OLD_KEY.name } }),
     files: ({ world }) => ({ phase: 'form', places: [...world.places] }),
   },
   acts: {
@@ -289,9 +289,10 @@ export const first: TryPart = {
       m.changed();
     },
   },
-  groups: ({ gpg, cards }) => {
+  groups: ({ gpg, cards, areas }) => {
     if (!gpg) return [];
     const [published = '', standby = ''] = gpg.main;
+    const shared = areas.root.made?.names.includes(published) ? ' The same cards as for your certificate root.' : '';
     const out = cards.filter((c) => gpg.main.includes(c.name) && !c.placed).map((c) => c.name);
     const card = (name: string, role: Thing['role']): Thing => ({ name, kind: 'card', role, colour: colourOf(name) });
     return [
@@ -305,7 +306,7 @@ export const first: TryPart = {
             id: 'main',
             title: 'Main key',
             named: false,
-            text: `On two root cards: ${published} is published, ${standby} is the standby. Valid until ${gpg.until.main}.${out.length ? ` ${list(out)} ${out.length > 1 ? 'are not yet in their places.' : 'is not yet in its place.'}` : ''}`,
+            text: `On two root cards: ${published} is published, ${standby} is the standby. Valid until ${gpg.until.main}.${shared}${out.length ? ` ${list(out)} ${out.length > 1 ? 'are not yet in their places.' : 'is not yet in its place.'}` : ''}`,
             things: gpg.main.map((name) => card(name, 'root')),
           },
           ...gpg.days.map((name) => ({
