@@ -128,6 +128,19 @@ type Result struct {
 	// Text is what the command prints on standard output with --output text. It is not
 	// part of the JSON object.
 	Text string `json:"-"`
+	// The members of publish (docs/reference/cli.md, "publish"); each is absent for every other command. None holds a user
+	// ID, a mail address, a user name or the words of a server.
+	//
+	// Servers are the key servers that were asked, and what each has of each key.
+	Servers []ServerRef `json:"servers,omitempty"`
+	// GitHub is what the public list of the user name that was given has.
+	GitHub *GitHubRef `json:"github,omitempty"`
+	// FoundKeys are the day-to-day keys in the copies that publish --older found.
+	FoundKeys []FoundKeyRef `json:"found_keys,omitempty"`
+	// Keyservers is the list of key servers of this computer.
+	Keyservers *KeyserversRef `json:"keyservers,omitempty"`
+	// Saved is the file that publish --save wrote.
+	Saved *CheckedFile `json:"saved,omitempty"`
 	// Message is the line for a person of a refused Result (the exit code 3 or 4): Run writes it on
 	// standard error as "ritueel: MESSAGE", after the warning lines, in both output modes. It is not
 	// part of the JSON object. With an empty Message Run writes "refused: " and the reason codes, as it

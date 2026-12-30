@@ -160,7 +160,7 @@ func Goals() []Goal {
 			Asks:    []Question{askKey(KeyGPG, KeyRoot, KeySoftware), askPlace(KeyGPG), askPlace(KeyRoot), askPlace(KeySoftware), askTest()},
 		},
 		{
-			ID: GoalPublish, Title: "Publish my public key", Command: "ritueel keys publish", Guide: guidePublish,
+			ID: GoalPublish, Title: "Publish my public key", Command: "ritueel keys publish", CommandBuilt: true, Guide: guidePublish,
 			Summary: "Put your public key where others look for it.",
 			Keys:    []Way{keyWay(KeyGPG, all(), nil), keyWay(KeySoftware, all(), nil)},
 			Asks:    []Question{askKey(KeyGPG, KeySoftware)},

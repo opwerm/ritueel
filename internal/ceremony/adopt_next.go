@@ -47,7 +47,7 @@ func standbyNextSteps(done *Done) []NextStep {
 		{NextKeepDigest, fmt.Sprintf("Write down the digest of the newest record apart from the bundle, in place of the one before it: %s.", done.RecordSHA256)},
 		{NextCommitBundle, commitBundleStep},
 		{NextRunStatus, "ritueel status shows the keys and when they end."},
-		{NextPublishOptional, fmt.Sprintf("Publish the certificate of the standby key, where you published it before: %s in the bundle. Until then nobody sees its later end. Publishing is not built into the tool: you upload the file by hand.", armoured)},
+		{NextPublishOptional, fmt.Sprintf("Publish the certificate of the standby key, where you published it before: %s in the bundle. Until then nobody sees its later end. ritueel keys publish does it, or you upload the file by hand.", armoured)},
 		{NextReturnCard, "Take the card of the standby key back to its place."},
 	}
 	if testKeyDone(done) {
@@ -64,7 +64,7 @@ func changeNextSteps(done *Done) []NextStep {
 		{NextKeepDigest, fmt.Sprintf("Write down the digest of the newest record apart from the bundle, in place of the one before it: %s. The key directory did not change, and its copies need no new check.", done.RecordSHA256)},
 		{NextCommitBundle, commitBundleStep},
 		{NextRunStatus, "ritueel status shows the key, its subkeys and when they end."},
-		{NextPublishOptional, "Publishing is optional and not built into the tool yet: a program that verifies what the new subkey signs needs this certificate, and you can upload the file by hand."},
+		{NextPublishOptional, "Publishing is optional, and ritueel keys publish does it: a program that verifies what the new subkey signs needs this certificate, and you can also upload the file by hand."},
 	}
 	if testKeyDone(done) {
 		return testSteps(steps)
@@ -98,7 +98,7 @@ func adoptionNextSteps(done *Done) []NextStep {
 		{NextKeepOriginal, KeepOriginalAdvice},
 		{NextCommitBundle, commitBundleStep},
 		{NextRunStatus, "ritueel status shows when the key ends and when a copy was last checked."},
-		{NextPublishOptional, "Publishing is optional and not built into the tool yet: you can upload the certificate file by hand."},
+		{NextPublishOptional, "Publishing is optional, and ritueel keys publish does it: you can also upload the certificate file by hand."},
 	}
 	if testKeyDone(done) {
 		return testSteps(steps)

@@ -135,7 +135,7 @@ func qtVerifyDone(t *testing.T, rig *qtRig, res result, asJSON bool, by string, 
 		"4. Keep the original key in your own OpenPGP program until a copy has passed the restore check.",
 		"5. Copy the bundle to another disk or stick now; commit it when you are at a computer with git, in your own repository.",
 		"6. ritueel status shows when the key ends and when a copy was last checked.",
-		"7. Publishing is optional and not built into the tool yet: you can upload the certificate file by hand.",
+		"7. Publishing is optional, and ritueel keys publish does it: you can also upload the certificate file by hand.",
 	}
 	if !slices.Equal(last, exp) {
 		t.Errorf("the lines for a person are\n%s\nwant\n%s", strings.Join(last, "\n"), strings.Join(exp, "\n"))

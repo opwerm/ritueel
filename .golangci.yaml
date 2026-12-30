@@ -49,10 +49,13 @@ linters:
         # link) import net/http themselves and are not checked by it; ritueel's code that links them names no type
         # of that package (internal/keystore/atoomsoftware), so it needs no exception. A package that must
         # name one adds a path-scoped exception here, in the same pull request.
+        # internal/publish/web is the one client of ritueel, for the word publish (record 0011). The build with the
+        # tag offline leaves it out.
         offline:
           files:
             - $all
             - "!$test"
+            - "!**/internal/publish/web/*.go"
           deny:
             - pkg: net/http
               desc: "most commands run offline; discuss before the first import"

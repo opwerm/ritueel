@@ -33,7 +33,7 @@ func qvBlock(digest, armoured string) string {
 		"4. Keep the original key in your own OpenPGP program until a copy has passed the restore check.\n" +
 		"5. Copy the bundle to another disk or stick now; commit it when you are at a computer with git, in your own repository.\n" +
 		"6. ritueel status shows when the key ends and when a copy was last checked.\n" +
-		"7. Publishing is optional and not built into the tool yet: you can upload the certificate file by hand.\n"
+		"7. Publishing is optional, and ritueel keys publish does it: you can also upload the certificate file by hand.\n"
 }
 
 const qvSummaryEnd = "nothing was published, and the exported file and your own OpenPGP program were not touched\n"
@@ -235,6 +235,8 @@ func artifactDigest(t *testing.T, obj map[string]any, path string) string {
 // passphrases, and any path of the machine.
 func qvScanBlock(t *testing.T, rig *qtRig, block string) {
 	t.Helper()
+	// the name of the command holds the word that the key folder has as its name
+	block = strings.ReplaceAll(block, "ritueel keys publish", "")
 	for _, bad := range []string{rig.keys, rig.file, rig.folder, rig.bundle, filepath.Dir(rig.bundle), filepath.Base(rig.keys), qtExportName, "qt-private-export", qtExportPass, qtNewPass, os.TempDir(), "/tmp", "/home", "A.openpgp.key", "revocation"} {
 		if bad != "" && strings.Contains(block, bad) {
 			t.Errorf("the block holds %q", bad)

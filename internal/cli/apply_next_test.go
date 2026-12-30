@@ -57,7 +57,7 @@ func TestTheNextStepsAfterAnAdoptionAreFixedWordsWithTheRealDigestOfTheEndOfTheH
 		"4. " + rcKeep + "\n" +
 		"5. Copy the bundle to another disk or stick now; commit it when you are at a computer with git, in your own repository.\n" +
 		"6. ritueel status shows when the key ends and when a copy was last checked.\n" +
-		"7. Publishing is optional and not built into the tool yet: you can upload the certificate file by hand.\n"
+		"7. Publishing is optional, and ritueel keys publish does it: you can also upload the certificate file by hand.\n"
 	if !strings.HasPrefix(block, wantBlock) {
 		t.Errorf("the block is\n%s\nwant\n%s", block, wantBlock)
 	}

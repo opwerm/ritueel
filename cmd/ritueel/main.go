@@ -13,6 +13,7 @@ import (
 
 	"ritueel.id/ritueel/internal/buildinfo"
 	"ritueel.id/ritueel/internal/cli"
+	"ritueel.id/ritueel/internal/owners"
 	"ritueel.id/ritueel/internal/smartcard/usbreader"
 )
 
@@ -41,7 +42,8 @@ func main() {
 	if home, err := os.UserHomeDir(); err == nil {
 		env.Home = home
 	}
-	os.Exit(int(cli.Run(context.Background(), os.Args[1:], env)))
+	env.ConfigDir = owners.SettingsDir(env.Home, os.Getenv("XDG_CONFIG_HOME"))
+	os.Exit(int(cli.Run(context.Background(), os.Args[1:], withNetwork(env))))
 }
 
 // The two calls of the protection. A test replaces them; the program never does.

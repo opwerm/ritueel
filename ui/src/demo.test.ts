@@ -687,7 +687,7 @@ describe('the commands follow docs/reference/cli.md', () => {
   it('the shown commands are the ones the records and the reference give for these jobs', () => {
     const cmds = new Set(all.map((x) => x.c));
     expect(cmds.has('ritueel apply --allow-missing acme-release')).toBe(true);
-    expect(cmds.has('ritueel publish')).toBe(true);
+    expect(cmds.has('ritueel keys publish')).toBe(true);
     expect(cmds.has('ritueel close 20261124T100400Z-apply-7d41e9b3 --reason TEXT')).toBe(true);
     expect(cmds.has('ritueel revoke --card root-a --reason REASON')).toBe(true);
     expect(cmds.has('ritueel revoke acme/A --reason REASON')).toBe(true);

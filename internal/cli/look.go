@@ -141,7 +141,7 @@ func lookAround(ctx context.Context, c *Call) (*looked, error) {
 	if c.Env.Home == "" {
 		return nil, UsageError{Msg: noHomeMessage}
 	}
-	return l, l.lookAtList(ctx, c.Env.Home)
+	return l, l.lookAtList(ctx, c.Env.Home, c.Env.ConfigDir)
 }
 
 // folderName is the name of a folder that may be given as ".".
@@ -154,11 +154,12 @@ func folderName(dir string) string {
 
 // lookAtList reads the list and each folder in it. When there is no list that can be used, it looks at the folders in the
 // default place, and says so. It writes no new list: these words change nothing.
-func (l *looked) lookAtList(ctx context.Context, home string) error {
+func (l *looked) lookAtList(ctx context.Context, home, settings string) error {
 	store, err := owners.New(home)
 	if err != nil {
 		return err
 	}
+	store.In(settings)
 	at := &listLook{path: store.ListPath(), place: store.DataPath(), state: listRead}
 	l.list = at
 	at.list, err = store.Read()

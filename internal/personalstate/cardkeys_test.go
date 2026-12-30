@@ -77,7 +77,19 @@ func TestTheSubkeysThatARevocationOfACardNames(t *testing.T) {
 		none(serial, mkNow, personalstate.ErrNoSuchCard)
 	}
 
+	// the names stay when a key ends, and a run that stopped bound nothing
+	names := st.SubkeyCards()
+	if names[old] != "day-old" || names[sign] != "day-new" || names[auth] != "day-new" || len(names) != 4 {
+		t.Errorf("the cards of the subkeys: %v", names)
+	}
+	if got := (&personalstate.State{}).SubkeyCards(); len(got) != 0 {
+		t.Errorf("a state with no facts: %v", got)
+	}
+
 	b.Revoke("B", mkNow, sign)
+	if got := mkState(t, b).SubkeyCards()[sign]; got != "day-new" {
+		t.Errorf("after a revocation: %q", got)
+	}
 	if got := list(dayNew.Serial); !slices.Equal(got, want[1:]) {
 		t.Errorf("after one revocation: %+v", got)
 	}
