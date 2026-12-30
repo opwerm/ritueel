@@ -42,6 +42,9 @@ type CompanyIntermediateIn struct {
 	Request []byte
 	// Serial is the serial of the certificate, from the plan.
 	Serial *big.Int
+	// Plain is nil for a request with a proof, whose limits stand in it. For a plain request it holds what the person set
+	// (intermediate_plain.go), and the answer is the certificate alone.
+	Plain *PlainIntermediateIn
 }
 
 // companyRenewalSignatures are the signatures of a renewal by the card of the label, in the order that they are made: with
@@ -142,7 +145,7 @@ func companyRootRefs(old *companyOld) ([]pki.RootRef, error) {
 // of a root, so the certificate before gives both.
 func (in CompanyRenewIn) intermediateParams(old *companyOld) (pki.IntermediateParams, error) {
 	var none pki.IntermediateParams
-	csr, err := pki.ParseRequestFile(in.Intermediate.Request)
+	csr, err := in.Intermediate.requestDER()
 	if err != nil {
 		return none, ownErr(err, "the request of the intermediate cannot be read")
 	}
@@ -151,7 +154,7 @@ func (in CompanyRenewIn) intermediateParams(old *companyOld) (pki.IntermediatePa
 		return none, err
 	}
 	issuer := refs[old.at]
-	return pki.IntermediateParams{CSR: csr.DER(), IssuerSubject: issuer.Subject, IssuerKey: issuer.Key, Roots: refs, CeremonyTime: in.Time, Serial: in.Intermediate.Serial}, nil
+	return pki.IntermediateParams{CSR: csr, IssuerSubject: issuer.Subject, IssuerKey: issuer.Key, Roots: refs, CeremonyTime: in.Time, Serial: in.Intermediate.Serial}, nil
 }
 
 // checkExtras refuses, before a key is asked, a CRL or an intermediate that cannot be made.
@@ -175,14 +178,14 @@ func (m *companyRenewer) checkExtras() error {
 	if !handoff.ValidStem(in.Intermediate.Stem) {
 		return ownf("the name of the request of the intermediate is not one")
 	}
-	p, err := in.intermediateParams(m.old)
+	making, err := in.issuing(m.old)
 	if err != nil {
 		return err
 	}
-	if _, err := pki.IntermediateTBS(p); err != nil {
+	if _, err := making.tbs(); err != nil {
 		return ownErr(err, "the certificate of the intermediate cannot be made")
 	}
-	if in.Serial.Cmp(p.Serial) == 0 {
+	if in.Serial.Cmp(in.Intermediate.Serial) == 0 {
 		return ownf("the two certificates of the ceremony have one serial")
 	}
 	return nil
@@ -196,19 +199,19 @@ func (m *companyRenewer) signExtras(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		p, err := in.intermediateParams(m.old)
+		making, err := in.issuing(m.old)
 		if err != nil {
 			return err
 		}
-		tbs, err := pki.IntermediateTBS(p)
+		tbs, err := making.tbs()
 		if err != nil {
 			return ownErr(err, "the certificate of the intermediate was not planned")
 		}
-		sig, err := pki.SignIntermediate(nil, g, p, tbs)
+		sig, err := making.sign(g, tbs)
 		if err != nil {
 			return ownErr(err, "the certificate of the intermediate was not signed")
 		}
-		if m.intermediate, err = pki.Assemble(tbs, sig, p.IssuerKey); err != nil {
+		if m.intermediate, err = making.assemble(tbs, sig); err != nil {
 			return ownErr(err, "the certificate of the intermediate was not made")
 		}
 		if err := m.count(s, digestHex(sig)); err != nil {
@@ -265,10 +268,16 @@ type intermediateArtifact struct {
 	SHA256 string `json:"sha256"`
 }
 
-// answerFiles are the two files of the answer of an intermediate: the certificate, then the result.
+// answerFiles are the files of the answer of an intermediate: the certificate, then the result. A plain request gets no result
+// (record 0024, rule 12).
 func (m *companyRenewer) answerFiles() ([]CompanyFile, error) {
 	in := m.renew.Intermediate
-	csr, err := pki.ParseRequestFile(in.Request)
+	paths := in.answerPaths()
+	file := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: m.intermediate})
+	if in.Plain != nil {
+		return []CompanyFile{{Path: paths[0], Data: file}}, nil
+	}
+	csr, err := in.requestDER()
 	if err != nil {
 		return nil, ownErr(err, "the request of the intermediate cannot be read")
 	}
@@ -276,9 +285,8 @@ func (m *companyRenewer) answerFiles() ([]CompanyFile, error) {
 	if err != nil {
 		return nil, ownErr(err, "the certificate of the intermediate does not parse")
 	}
-	file := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: m.intermediate})
 	result, err := canonjson.Marshal(&intermediateResult{
-		Handoff: handoff.Version, Type: string(handoff.TypeX509), RequestSHA256: digestHex(csr.DER()), Outcome: files.RequestIssued,
+		Handoff: handoff.Version, Type: string(handoff.TypeX509), RequestSHA256: digestHex(csr), Outcome: files.RequestIssued,
 		Artifacts: []intermediateArtifact{{Name: in.Stem + "." + answer.FileCert, SHA256: digestHex(file)}},
 		ValidFrom: timeText(cert.NotBefore), ValidUntil: timeText(cert.NotAfter),
 		Issuer: m.old.list.Roots[m.old.at].X509SPKISHA256, TrustSequence: m.renew.Sequence,
@@ -286,7 +294,6 @@ func (m *companyRenewer) answerFiles() ([]CompanyFile, error) {
 	if err != nil {
 		return nil, ownErr(err, "the result of the answer cannot be written")
 	}
-	paths := files.AnswerPaths(in.Stem)
 	return []CompanyFile{{Path: paths[0], Data: file}, {Path: paths[1], Data: result}}, nil
 }
 
@@ -337,9 +344,11 @@ func judgeIntermediate(in CompanyRenewIn, made *CompanyMade, listJSON, caBundle,
 		}
 		return nil
 	}
-	paths := files.AnswerPaths(ask.Stem)
-	if !slices.EqualFunc(made.Answer, paths, func(f CompanyFile, path string) bool { return f.Path == path }) {
-		return bad("is not the two files of the request")
+	if !slices.EqualFunc(made.Answer, ask.answerPaths(), func(f CompanyFile, path string) bool { return f.Path == path }) {
+		return bad("is not the files that answer the request")
+	}
+	if ask.Plain != nil {
+		return judgePlainIntermediate(in, made, root)
 	}
 	held, err := rootlist.ParseHeld(listJSON)
 	if err != nil {

@@ -130,7 +130,7 @@ func TestTheExampleFilesOfACompanyDelegationOnTheBundlePagePassTheReaders(t *tes
 			t.Errorf("%s:%d: %v", b.page, b.line, err)
 		}
 	}
-	if n != 3 {
-		t.Errorf("the page shows %d delegation files, want 3", n)
+	if n != 4 {
+		t.Errorf("the page shows %d delegation files, want 4", n)
 	}
 }

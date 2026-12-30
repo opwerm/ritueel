@@ -110,7 +110,7 @@ Reload sshd (send it `SIGHUP`, or use the service manager's reload). Undo: remov
 
 cert-manager in the company's clusters gets its certificates from the system that issues every day (sluis). It holds no intermediate of its own, so there is nothing to build ([record 0011](../decisions/0011-publishing-and-what-to-do-after-a-ceremony.md)). What a team may choose for those certificates: [Leaf keys under your intermediate](/guides/leaf-keys/) and, for a database, [PostgreSQL with CloudNativePG](/guides/postgresql-with-cloudnativepg/).
 
-Some other consumers send bare requests, without the limits the hand-off contract demands, or keep the intermediate key in software. Under the contract as it stands, ritueel refuses their requests ([record 0011](../decisions/0011-publishing-and-what-to-do-after-a-ceremony.md), rule 10). A change of the contract is on the roadmap, after the first version.
+Some other programs send bare requests, without a proof and without the limits that the hand-off contract demands. ritueel refuses such a request, unless you allow it for that one service and set its limits yourself ([a plain request](/reference/hand-off-contract/#plain-requests), [record 0024](../decisions/0024-ritueel-also-signs-a-plain-request.md)). This is proven with test keys only.
 
 ## The trust store of one machine
 

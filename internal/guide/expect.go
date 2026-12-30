@@ -128,8 +128,6 @@ func judge(goal Goal, a Answers) (Answers, error) {
 		return not("A certificate root in a locked file is not built yet. Only test keys can be made in files.")
 	case !slices.Contains(way.Built, a.Place) && !testFiles:
 		return not("This is not built yet with the key in a locked file. It works with the keys on two cards.")
-	case a.Request != "" && a.Request != RequestSluis:
-		return not("Signing a request that has no proof is not built yet. It works with the request of sluis.")
 	case goal.asks(AskOldKey, a.Key) && !a.OldKey && !a.cards():
 		return not("Making a first GPG key in a locked file is not built yet. It works on two cards, or with a GPG key that you already have.")
 	}
@@ -545,7 +543,12 @@ func (l *list) renewal() {
 
 // intermediate is the signature of an intermediate from the request of a service. The key that signs renews itself in the same ceremony.
 func (l *list) intermediate() {
-	ready := l.you(KindWriteWanted, "", l.you(KindGetRequest, ""))
+	// a plain request carries no limits, so what the person writes for it is its limits
+	want := KindWriteWanted
+	if l.a.Request != RequestSluis {
+		want = KindSetLimits
+	}
+	ready := l.you(want, "", l.you(KindGetRequest, ""))
 	signed := l.add(Step{Kind: KindSignIntermediate, At: AtCard, Change: files.ChangeSignIntermediate, Command: "ritueel apply",
 		After: []string{l.you(KindCompareRequest, "", ready)}, Cards: with(PresenceOneOf, l.a.Names.Root...)})
 	l.finish(false, signed)

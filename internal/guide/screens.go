@@ -151,14 +151,14 @@ func screenTexts() []StepText {
 		},
 		{
 			Kind: KindCompareRequest, Title: "Compare the fingerprint",
-			Does:    "You compare the fingerprint of the request with the one that the service shows, before the root signs.",
+			Does:    "You compare the fingerprint of the request with the one that the service shows, before the root signs. For a plain request the plan also has the key identifier that some services show instead.",
 			After:   "You know that the request is the one of your service.",
 			Stopped: "Do not sign. Get a new request from the service and compare again.",
 			Learn:   "reference/hand-off-contract",
 		},
 		{
 			Kind: KindSetLimits, Title: "Set its limits",
-			Does:    "You set which names the intermediate may sign for, and servers, clients or both. ritueel writes them into the certificate, and refuses a request that holds other limits. ritueel cannot check where this key lives.",
+			Does:    "You set which names the intermediate may sign for, and servers, clients or both. ritueel writes them into the certificate, and refuses a request that holds other limits. On the command line you write them in the wanted file of the service, which also allows a request without a proof. ritueel cannot check where this key lives.",
 			After:   "The certificate to be signed has your limits.",
 			Stopped: "Set the limits again. Nothing is signed yet.",
 			Learn:   "reference/hand-off-contract",

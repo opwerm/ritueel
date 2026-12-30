@@ -59,14 +59,18 @@ type RecordRequest struct {
 	// Type is the type of the request.
 	Type string `json:"type"`
 	// RequestSHA256 is the digest of the file of the request, <stem>.subkey.pgp or <stem>.csr.pem, and ProofSHA256
-	// that of <stem>.proof.json.
+	// that of <stem>.proof.json. A plain request has no proof, so ProofSHA256, Store and Evidence are empty, and only there.
 	RequestSHA256 string `json:"request_sha256"`
-	ProofSHA256   string `json:"proof_sha256"`
+	ProofSHA256   string `json:"proof_sha256,omitempty"`
 	// Store is the key store, and Key the fingerprint of the requester's key: of an intermediate, the SHA-256 of its public key.
-	Store string `json:"store"`
+	Store string `json:"store,omitempty"`
 	Key   string `json:"key"`
+	// Plain is true for a request with no proof (record 0024): nothing proved where its key lives. NotRun are then the checks
+	// of the contract that had no proof to read, always [PlainChecksNotRun].
+	Plain  bool    `json:"plain,omitempty"`
+	NotRun []int64 `json:"not_run,omitempty"`
 	// Evidence is what was read from the proof and checked.
-	Evidence map[string]any `json:"evidence"`
+	Evidence map[string]any `json:"evidence,omitempty"`
 	// Policy is the copy of the policy that was applied.
 	Policy *RequestPolicy `json:"policy"`
 	// Outcome is issued.
@@ -104,6 +108,9 @@ type DelegationCopy struct {
 	PermittedURIHosts []string `json:"permitted_uri_hosts,omitempty"`
 	PermittedDNSNames []string `json:"permitted_dns_names,omitempty"`
 	PermittedIPRanges []string `json:"permitted_ip_ranges,omitempty"`
+	// The two members for a plain request, each when the wanted file has it.
+	PlainRequest    bool   `json:"plain_request,omitempty"`
+	CertificatesFor string `json:"certificates_for,omitempty"`
 }
 
 // The suffixes of the two files of a request of an OpenPGP subkey.
@@ -112,8 +119,18 @@ const (
 	requestProofSuffix  = ".proof.json"
 )
 
+// Inputs are the files of the request that stand in the bundle, with their digests: the request and its proof, and the
+// request alone when it is a plain one.
+func (r RecordRequest) Inputs() []FileRef {
+	request, proof := r.Files()
+	if r.Plain {
+		return []FileRef{request}
+	}
+	return []FileRef{request, proof}
+}
+
 // Files are the two files of the request with their digests, with their paths in the bundle: the
-// request itself and its proof.
+// request itself and its proof. A plain request has no proof: see [RecordRequest.Inputs].
 func (r RecordRequest) Files() (request, proof FileRef) {
 	base, suffix := "requests/"+r.Stem+"/"+r.Stem, requestSubkeySuffix
 	if r.Type == RequestTypeX509Intermediate {
@@ -233,11 +250,19 @@ func (c checker) requests(list []RecordRequest) error {
 }
 
 func (c checker) request(at string, r RecordRequest) error {
+	proved := func() error {
+		if r.Plain {
+			return c.plainRequest(at, r)
+		}
+		if err := c.digest(at+".proof_sha256", r.ProofSHA256, true); err != nil {
+			return err
+		}
+		return c.oneOf(at+".store", r.Store, StorePIV, storeOpenPGPCard, StoreAWSKMS, StoreSoftware)
+	}
 	for _, err := range []error{
 		c.oneOf(at+".type", r.Type, RequestTypeOpenPGPSubkey, RequestTypeX509Intermediate),
 		c.digest(at+".request_sha256", r.RequestSHA256, true),
-		c.digest(at+".proof_sha256", r.ProofSHA256, true),
-		c.oneOf(at+".store", r.Store, StorePIV, storeOpenPGPCard, StoreAWSKMS, StoreSoftware),
+		proved(),
 		c.oneOf(at+".outcome", r.Outcome, RequestIssued),
 	} {
 		if err != nil {
@@ -251,8 +276,10 @@ func (c checker) request(at string, r RecordRequest) error {
 	if !isHex(r.Key, digits) {
 		return formatError(c.what, at+".key", "is not %d lower-case hexadecimal digits", digits)
 	}
-	if err := c.evidence(at+".evidence", r); err != nil {
-		return err
+	if !r.Plain {
+		if err := c.evidence(at+".evidence", r); err != nil {
+			return err
+		}
 	}
 	if err := c.requestPolicy(at+".policy", r.Policy); err != nil {
 		return err

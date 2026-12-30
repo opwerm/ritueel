@@ -31,8 +31,16 @@ const (
 	TouchCached = "cached"
 )
 
+// What the certificates below an intermediate may be used for, when its request has no proof and the person says it.
+const (
+	// ForServers is for servers alone, ForClients for clients alone and ForBoth for the two.
+	ForServers = "servers"
+	ForClients = "clients"
+	ForBoth    = "both"
+)
+
 // delegationMembers is the table of the members of a delegation file, in the order of docs/reference/bundle.md.
-// Which of capability, use, card, touch and the lists (permitted_uri_hosts, permitted_dns_names,
+// Which of capability, use, card, touch, plain_request, certificates_for and the lists (permitted_uri_hosts, permitted_dns_names,
 // permitted_ip_ranges and kms_read_roles) is allowed depends on the type and on the bundle, and is checked by the code.
 var delegationMembers = []member{
 	{name: "version", required: true},
@@ -43,6 +51,8 @@ var delegationMembers = []member{
 	{name: "permitted_uri_hosts"},
 	{name: "permitted_dns_names"},
 	{name: "permitted_ip_ranges"},
+	{name: "plain_request"},
+	{name: "certificates_for", enum: purposesEnum},
 	{name: "kms_read_roles"},
 	{name: "card"},
 	{name: "touch", enum: touchEnum},
@@ -68,6 +78,11 @@ type Delegation struct {
 	// PermittedIPRanges are the IP ranges a request may hold (x509-intermediate), in the form of the
 	// hand-off contract. None twice.
 	PermittedIPRanges []netip.Prefix
+	// PlainRequest says that a request without a proof file is taken (x509-intermediate; record 0024, rule 2). The
+	// limits of its certificate are then the three lists above, with at least one DNS name, and CertificatesFor.
+	PlainRequest bool
+	// CertificatesFor is [ForServers], [ForClients] or [ForBoth] when PlainRequest is true, and empty otherwise.
+	CertificatesFor string
 	// Capability is sign or authenticate (openpgp-subkey), and empty for the other types.
 	Capability string
 	// Use is user or host (ssh-ca-key), and empty for the other types.
@@ -221,8 +236,9 @@ func (out *Delegation) takeByType(top *mapping, s *Settings) error {
 		if s.Policy.RequireNameConstraints && len(out.PermittedURIHosts)+len(out.PermittedDNSNames) == 0 {
 			return top.d.fail(top.node, "an x509-intermediate delegation has an entry in permitted_uri_hosts or in permitted_dns_names, because the policy requires name constraints")
 		}
+		return out.takePlain(top)
 	case TypeOpenPGPSubkey:
-		if err = forbid("permitted_uri_hosts", "permitted_dns_names", "permitted_ip_ranges", "use"); err != nil {
+		if err = forbid("permitted_uri_hosts", "permitted_dns_names", "permitted_ip_ranges", "plain_request", "certificates_for", "use"); err != nil {
 			return err
 		}
 		if !top.has("capability") {
@@ -236,7 +252,7 @@ func (out *Delegation) takeByType(top *mapping, s *Settings) error {
 		}
 		return out.takeTouch(top, s)
 	default:
-		if err = forbid("permitted_uri_hosts", "permitted_dns_names", "permitted_ip_ranges", "capability", "card", "touch"); err != nil {
+		if err = forbid("permitted_uri_hosts", "permitted_dns_names", "permitted_ip_ranges", "plain_request", "certificates_for", "capability", "card", "touch"); err != nil {
 			return err
 		}
 		if !top.has("use") {
@@ -244,6 +260,34 @@ func (out *Delegation) takeByType(top *mapping, s *Settings) error {
 		}
 		out.Use, err = top.enumStr("use", useEnum)
 		return err
+	}
+}
+
+// takePlain reads the two members for a request without a proof. Nobody but the person states the limits of its
+// certificate, so all of them have to stand here: a DNS name, because a certificate without one could sign for every DNS
+// name, and the purposes. For a request with a proof the purposes stand in the request, so certificates_for is refused
+// when no plain request is taken.
+func (out *Delegation) takePlain(top *mapping) error {
+	var err error
+	if top.has("plain_request") {
+		if out.PlainRequest, err = top.boolean("plain_request"); err != nil {
+			return err
+		}
+	}
+	if !out.PlainRequest {
+		if top.has("certificates_for") {
+			return top.fail("certificates_for", "certificates_for is only for a delegation with plain_request: true: a request with a proof says it itself")
+		}
+		return nil
+	}
+	if !top.has("certificates_for") {
+		return top.fail("plain_request", "a delegation with plain_request: true needs the member certificates_for: servers, clients or both")
+	}
+	if out.CertificatesFor, err = top.enumStr("certificates_for", purposesEnum); err != nil {
+		return err
+	}
+	if len(out.PermittedDNSNames) == 0 {
+		return top.fail("plain_request", "a delegation with plain_request: true needs an entry in permitted_dns_names: without one the certificate could sign for every DNS name")
 	}
 	return nil
 }

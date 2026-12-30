@@ -467,7 +467,9 @@ func (p *PlanOut) companyRenewalWords() []string {
 	lines = append(lines, p.crlWords()...)
 	also := ""
 	if in := p.Plan.Intermediate; in != nil {
-		also = ", " + esc(in.Writes[0]) + ", " + esc(in.Writes[1])
+		for _, path := range in.Writes {
+			also += ", " + esc(path)
+		}
 	}
 	lines = append(lines, fmt.Sprintf("writes the trust set %s/%d-*/%s and no other file beside the ceremony folder; no key is made and nothing on a card changes", trustDir, *p.Plan.TrustSequence, also),
 		"the other root is copied byte for byte from "+esc(r.PreviousSet),

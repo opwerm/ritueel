@@ -13,7 +13,7 @@ Read the whole page before you start. A run that stops is not resumed.
 
 **Know this too.**
 
-- After its birth the root has certified nothing. `ritueel apply` signs [an intermediate](../reference/ceremony-record.md#an-intermediate) from a request with a proof. That is proven with simulated cards and test keys only, and no release has it yet.
+- After its birth the root has certified nothing. `ritueel apply` signs [an intermediate](../reference/ceremony-record.md#an-intermediate) from a request with a proof, or from [a plain request](../reference/hand-off-contract.md#plain-requests) when you allow one and set its limits. That is proven with simulated cards and test keys only, and no release has it yet.
 - The root list expires after 13 months, and a host that checks it then refuses it. [Renew it each year](#renew-each-year), from 4 months before it ends. There is no command that adds a root key later. `ritueel status` warns before the list ends, but only when you run it: write the date down too.
 - If a write is cut, for example when a USB stick is pulled or the power fails, the bundle can be left broken. This is not yet proven on a real stick ([the bundle](../reference/bundle.md)). Keep a copy of the bundle.
 

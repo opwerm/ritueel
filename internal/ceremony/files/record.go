@@ -224,10 +224,13 @@ func ReadRecord(data []byte) (*Record, error) {
 	if err := readUpTo(WindowRecordVersion, data, "ceremony record", &r, recordNoEmpty...); err != nil {
 		return nil, err
 	}
+	c := checker{what: "ceremony record"}
+	if err := c.requestForms(data); err != nil {
+		return nil, err
+	}
 	if err := r.validate(); err != nil {
 		return nil, err
 	}
-	c := checker{what: "ceremony record"}
 	signs := holdsChange(r.Applied, ChangeSignIntermediate)
 	if !signs && slices.ContainsFunc(r.Requests, func(q RecordRequest) bool { return q.Type == RequestTypeX509Intermediate }) {
 		return nil, formatError(c.what, "requests", "holds the request of an intermediate, and the record signed none")

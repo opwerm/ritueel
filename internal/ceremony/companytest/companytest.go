@@ -36,6 +36,7 @@ import (
 	"ritueel.id/ritueel/internal/recoverypair"
 	"ritueel.id/ritueel/internal/rootlist"
 	"ritueel.id/ritueel/internal/trustset"
+	"ritueel.id/ritueel/internal/wanted"
 )
 
 func init() {
@@ -665,6 +666,9 @@ func (b *Bundle) Renew(label string, how Renewal) *Ceremony {
 	in.PreviousCRLs = b.crls(set, list)
 	if how.Request != nil {
 		in.Intermediate = &ceremony.CompanyIntermediateIn{Stem: how.Request.Stem, Request: how.Request.CSR, Serial: new(big.Int).Add(in.Serial, big.NewInt(1))}
+		if how.Request.Plain() {
+			in.Intermediate.Plain = &ceremony.PlainIntermediateIn{Limits: pki.PlainLimits{DNS: how.Names, Servers: true, Clients: true}, FirstSigned: at}
+		}
 	}
 	out, err := ceremony.RenewCompany(context.Background(), in)
 	b.check(err)
@@ -749,6 +753,7 @@ func (b *Bundle) signed(how Renewal, out *ceremony.CompanyMade, rec *files.Recor
 	b.check(err)
 	key, err := pki.SPKISHA256(&q.Key.PublicKey)
 	b.check(err)
+	const purposes = wanted.ForBoth // what the certificates of the package requesttest are for
 	rec.Confirmation = &files.Confirmation{By: files.ConfirmedTyped, At: plan.MadeAt}
 	rec.Applied = append([]any{map[string]any{"change": files.ChangeSignIntermediate, "object": "delegations/" + q.Stem}}, rec.Applied...)
 	plan.Applies = rec.Applied
@@ -760,7 +765,17 @@ func (b *Bundle) signed(how Renewal, out *ceremony.CompanyMade, rec *files.Recor
 			Delegation: files.DelegationCopy{Type: files.RequestTypeX509Intermediate, Root: "x509", PermittedDNSNames: how.Names}}}}
 	plan.Inputs = []files.FileRef{{Path: paths[0], SHA256: files.Digest(q.CSR)}, {Path: paths[1], SHA256: files.Digest(q.Proof)}}
 	plan.Intermediate = &files.IntermediatePlan{Stem: q.Stem, Store: files.StoreSoftware, Key: key, Subject: cert.Subject.ToRDNSequence().String(),
-		PermittedDNSNames: how.Names, CertificateSerial: serial.Text(16), ValidUntil: cert.NotAfter.UTC().Format(time.RFC3339), Writes: files.AnswerPaths(q.Stem)}
+		PermittedDNSNames: how.Names, ExcludesEveryIP: true, CertificateSerial: serial.Text(16), ValidUntil: cert.NotAfter.UTC().Format(time.RFC3339), Writes: files.AnswerPaths(q.Stem)}
+	if !q.Plain() {
+		return
+	}
+	entry, in := &rec.Requests[0], plan.Intermediate
+	entry.ProofSHA256, entry.Store, entry.Evidence, entry.Plain, entry.NotRun = "", "", nil, true, files.PlainChecksNotRun()
+	entry.Policy.Delegation.PlainRequest, entry.Policy.Delegation.CertificatesFor = true, purposes
+	plan.Inputs = entry.Inputs()
+	in.Store, in.Plain, in.CertificatesFor, in.Writes = "", true, purposes, files.PlainAnswerPaths(q.Stem)
+	in.SubjectKeyID, err = pki.ShownKeyIdentifier(&q.Key.PublicKey)
+	b.check(err)
 }
 
 // Close turns the birth into one that stopped: it has no record, the files that keep does not take are not there, and

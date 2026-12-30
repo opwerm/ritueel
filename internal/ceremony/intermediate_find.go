@@ -25,8 +25,8 @@ import (
 // This file finds the intermediate that a company's root signs next, and holds its request to the hand-off contract.
 //
 // [askedIntermediate] is where a request comes from, and [signableIntermediate] is what the plan, the run and the record take
-// of it. A request of another kind (record 0024) is one more way to make the second: nothing after it reads the proof or the
-// limits of the delegation again.
+// of it. A plain request (record 0024, intermediate_plain.go) is one more way to make the second: nothing after it reads the
+// proof or the limits of the delegation again.
 
 // ReasonAnswerStands is a request beside which a ceremony that stopped left a file of an answer.
 const ReasonAnswerStands = "answer-stands"
@@ -46,7 +46,11 @@ var intermediateReasons = []string{intermediateLeftNoRequest, intermediateLeftSi
 // askedIntermediate is the delegation that the next ceremony signs an intermediate for, with its request as it was read.
 type askedIntermediate struct {
 	delegation *wanted.Delegation
-	request    *handoff.Request
+	// request is a request with its proof, and nil when plain is true: then plainFile is the file of a request that has none
+	// (intermediate_plain.go).
+	request   *handoff.Request
+	plain     bool
+	plainFile []byte
 	// signed are the requests that earlier ceremonies signed: a key is signed once.
 	signed []files.RecordRequest
 }
@@ -54,14 +58,17 @@ type askedIntermediate struct {
 // signableIntermediate is a request that passed every check, at one ceremony time.
 type signableIntermediate struct {
 	stem string
-	// request is the file <stem>.csr.pem as it was checked, and inputs both files of the request.
+	// request is the file <stem>.csr.pem as it was checked, and inputs all files of the request.
 	request []byte
 	inputs  []files.FileRef
+	// store is the store that the proof says. plain is nil for a request with a proof, and a plain one has no store.
 	store   string
+	plain   *plainIntermediate
 	key     string
 	subject string
 	// the limits that the certificate gets
 	uriHosts, dnsNames, ipRanges []string
+	excludesEveryIP              bool
 	recorded                     files.RecordRequest
 }
 
@@ -141,11 +148,11 @@ func findCompanyIntermediate(w companyWanted) (*Found, error) {
 	if err := noAnswerStands(fsys, next.Name); err != nil {
 		return nil, r.renewalWaits(next.Name, err)
 	}
-	request, err := loadBindRequest(fsys, next.Name)
-	if err != nil {
+	asked := &askedIntermediate{delegation: next, signed: w.past.signed}
+	if err := asked.load(fsys); err != nil {
 		return nil, r.renewalWaits(next.Name, err)
 	}
-	r.asked = &askedIntermediate{delegation: next, request: request, signed: w.past.signed}
+	r.asked = asked
 	found.Wanted = append(found.Wanted, next.File)
 	slices.SortFunc(found.Wanted, func(a, b wanted.File) int { return strings.Compare(a.Path, b.Path) })
 	found.Applies = append([]Change{{Change: files.ChangeSignIntermediate, Object: leftOutDelegationPrefix + next.Name}}, found.Applies...)
@@ -189,8 +196,11 @@ func noAnswerStands(fsys fsx.FS, stem string) error {
 }
 
 // judge holds the request to the nine checks of the hand-off contract at the time t, for the roots of the company, and to what
-// the history says of its key.
+// the history says of its key. A plain request is held to the rules of record 0024.
 func (a *askedIntermediate) judge(ctx context.Context, s *wanted.Settings, roots []pki.RootRef, in ChangeInputs, t time.Time) (*signableIntermediate, error) {
+	if a.plain {
+		return a.judgePlain(s, t)
+	}
 	d, stem := a.delegation, a.request.Stem
 	name := jsonset.EscapeExact("requests/" + stem)
 	policy := handoff.Policy{MinFirmware: s.Policy.MinFirmware, ValidityMonths: s.Policy.ValidityMonths}
@@ -236,33 +246,49 @@ func (a *askedIntermediate) judge(ctx context.Context, s *wanted.Settings, roots
 	if err != nil {
 		return nil, ownErr(err, "the key of a request that was accepted cannot be read; nothing was written")
 	}
-	if i := slices.IndexFunc(a.signed, func(q files.RecordRequest) bool { return q.Key == key }); i >= 0 {
-		return nil, refused(ReasonRequestRefused, "the request %s is for a key that this root signed already, for %s: a key is signed once under one name; make the request with a new key",
-			name, jsonset.EscapeExact("requests/"+a.signed[i].Stem))
+	if err := a.signedBefore(key); err != nil {
+		return nil, err
 	}
-	var subject pkix.RDNSequence
-	if rest, err := asn1.Unmarshal(csr.Subject(), &subject); err != nil || len(rest) != 0 {
-		return nil, ownErr(err, "the subject of a request that was accepted cannot be read again; nothing was written")
+	if err := purposesFit(d, csr.Extensions()); err != nil {
+		return nil, refused(ReasonRequestRefused, "the request %s is refused: %s", name, errText(err))
+	}
+	subject, err := subjectText(csr.Subject())
+	if err != nil {
+		return nil, err
 	}
 	limits := csr.NameConstraints()
-	out := &signableIntermediate{stem: stem, request: csrFile, store: string(proof.Store), key: key, subject: subject.String(),
-		uriHosts: slices.Clone(limits.PermittedURI), dnsNames: slices.Clone(limits.PermittedDNS), ipRanges: prefixTexts(limits.PermittedIP)}
+	out := &signableIntermediate{stem: stem, request: csrFile, store: string(proof.Store), key: key, subject: subject,
+		uriHosts: slices.Clone(limits.PermittedURI), dnsNames: slices.Clone(limits.PermittedDNS), ipRanges: prefixTexts(limits.PermittedIP),
+		excludesEveryIP: limits.ExcludesAllIP}
 	for _, suffix := range []string{handoff.FileCSR, handoff.FileProof} {
 		out.inputs = append(out.inputs, files.FileRef{Path: requestPath(stem, suffix), SHA256: files.Digest(a.request.Files[suffix])})
 	}
-	p := s.Policy
 	out.recorded = files.RecordRequest{
 		Stem: stem, Type: files.RequestTypeX509Intermediate, RequestSHA256: out.inputs[0].SHA256, ProofSHA256: out.inputs[1].SHA256,
-		Store: out.store, Key: key, Evidence: recordedEvidence(verdict.Evidence),
-		Policy: &files.RequestPolicy{
-			Policy: files.PolicyCopy{Stores: slices.Clone(p.Stores), MinFirmware: p.MinFirmware, PINPolicy: slices.Clone(p.PINPolicy),
-				RequireNameConstraints: p.RequireNameConstraints, ValidityMonths: int64(p.ValidityMonths)},
-			Delegation: files.DelegationCopy{Type: d.Type, Root: d.Root, KMSReadRoles: maps.Clone(d.KMSReadRoles),
-				PermittedURIHosts: slices.Clone(d.PermittedURIHosts), PermittedDNSNames: slices.Clone(d.PermittedDNSNames), PermittedIPRanges: prefixTexts(d.PermittedIPRanges)},
-		},
-		Outcome: files.RequestIssued,
+		Store: out.store, Key: key, Evidence: recordedEvidence(verdict.Evidence), Policy: appliedPolicy(s, d), Outcome: files.RequestIssued,
 	}
 	return out, nil
+}
+
+// appliedPolicy is the copy of the policy and of the delegation that a record keeps with a request.
+func appliedPolicy(s *wanted.Settings, d *wanted.Delegation) *files.RequestPolicy {
+	p := s.Policy
+	return &files.RequestPolicy{
+		Policy: files.PolicyCopy{Stores: slices.Clone(p.Stores), MinFirmware: p.MinFirmware, PINPolicy: slices.Clone(p.PINPolicy),
+			RequireNameConstraints: p.RequireNameConstraints, ValidityMonths: int64(p.ValidityMonths)},
+		Delegation: files.DelegationCopy{Type: d.Type, Root: d.Root, KMSReadRoles: maps.Clone(d.KMSReadRoles),
+			PermittedURIHosts: slices.Clone(d.PermittedURIHosts), PermittedDNSNames: slices.Clone(d.PermittedDNSNames), PermittedIPRanges: prefixTexts(d.PermittedIPRanges),
+			PlainRequest: d.PlainRequest, CertificatesFor: d.CertificatesFor},
+	}
+}
+
+// subjectText is the subject of a request as the plan shows it.
+func subjectText(der []byte) (string, error) {
+	var subject pkix.RDNSequence
+	if rest, err := asn1.Unmarshal(der, &subject); err != nil || len(rest) != 0 {
+		return "", ownErr(err, "the subject of a request that was accepted cannot be read again; nothing was written")
+	}
+	return subject.String(), nil
 }
 
 func prefixTexts(list []netip.Prefix) []string {

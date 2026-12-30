@@ -27,13 +27,39 @@ import (
 	"ritueel.id/ritueel/internal/verifier"
 )
 
-// Request is a request with a proof of the store software.
+// Request is a request with a proof of the store software, or a plain one.
 type Request struct {
 	// Stem is the name of the request, and Key the key of the service.
 	Stem string
 	Key  *ecdsa.PrivateKey
-	// CSR and Proof are the two files.
+	// CSR and Proof are the two files. Proof is nil for a plain request.
 	CSR, Proof []byte
+}
+
+// Plain reports whether the request has no proof.
+func (r *Request) Plain() bool { return r.Proof == nil }
+
+// NewPlain makes a plain request of a new key, as a service makes it that states no limits: a subject, the key, and a key usage.
+func NewPlain(t testing.TB, stem string) *Request {
+	t.Helper()
+	return PlainOf(t, stem, NewKey(t))
+}
+
+// PlainOf is [NewPlain] with a key that the caller has.
+func PlainOf(t testing.TB, stem string, key *ecdsa.PrivateKey) *Request {
+	t.Helper()
+	usage, err := asn1.Marshal(asn1.BitString{Bytes: []byte{0x04}, BitLength: 6}) // keyCertSign
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{
+		Subject: pkix.Name{CommonName: "Example " + stem + " CA"}, SignatureAlgorithm: x509.ECDSAWithSHA384,
+		ExtraExtensions: []pkix.Extension{{Id: asn1.ObjectIdentifier{2, 5, 29, 15}, Critical: true, Value: usage}},
+	}, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &Request{Stem: stem, Key: key, CSR: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: der})}
 }
 
 // NewKey makes a key of the kind that an intermediate has.
@@ -99,14 +125,21 @@ func certificate(t testing.TB, tmpl, parent *x509.Certificate, key, signer *ecds
 // Files are the files of the request by their paths in a bundle.
 func (r *Request) Files() map[string][]byte {
 	base := "requests/" + r.Stem + "/" + r.Stem
+	if r.Plain() {
+		return map[string][]byte{base + ".csr.pem": r.CSR}
+	}
 	return map[string][]byte{base + ".csr.pem": r.CSR, base + ".proof.json": r.Proof}
 }
 
-// Delegation is the wanted file of the delegation of the request, for these DNS names under the root.
+// Delegation is the wanted file of the delegation of the request, for these DNS names under the root. That of a plain request
+// allows one, for servers and clients.
 func (r *Request) Delegation(root string, dns ...string) (path string, data []byte) {
 	text := "version: 1\ntype: x509-intermediate\nroot: " + root + "\npermitted_dns_names:\n"
 	for _, n := range dns {
 		text += "  - " + n + "\n"
+	}
+	if r.Plain() {
+		text += "plain_request: true\ncertificates_for: both\n"
 	}
 	return "want/delegations/" + r.Stem + ".yaml", []byte(text)
 }

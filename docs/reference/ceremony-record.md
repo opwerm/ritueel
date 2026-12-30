@@ -426,34 +426,47 @@ The other key counts as the one that signed last. From then on only its card can
 
 ### An intermediate
 
-*Built for a company's root on two root cards, for a request with a proof, and proven with test keys only. No real ceremony has signed one. The stores are `piv` and `software`. A request without a proof, a renewal of an intermediate and its revocation are not built.*
+*Built for a company's root on two root cards, and proven with test keys only. No real ceremony has signed one. A request with a proof is of the store `piv` or `software`. [A plain request](/reference/hand-off-contract/#plain-requests) has no proof. A renewal of an intermediate and its revocation are not built.*
 
-**What is signed.** `apply` signs for a delegation of the type `x509-intermediate` whose request stands in `requests/<name>/`, with the name of the delegation. One ceremony signs one intermediate, the first by name. The request passes the nine checks of the [hand-off contract](/reference/hand-off-contract/#what-the-certifier-checks), and its key was signed by no earlier ceremony. A root whose certificate, OpenPGP primary or root list has ended signs nothing: its renewal comes first, and `apply` says that the request waits. A renewal that is only due is done by this ceremony, and `apply` says so. When the request is refused then, nothing is renewed: the refusal gives the date by which the renewal is due, and says to take the folder of the request out of the bundle and to run `apply` again.
+**What is signed.** `apply` signs for a delegation of the type `x509-intermediate` whose request stands in `requests/<name>/`, with the name of the delegation. One ceremony signs one intermediate, the first by name. A request with a proof passes the nine checks of the [hand-off contract](/reference/hand-off-contract/#what-the-certifier-checks). A plain request is taken only when the delegation says `plain_request: true`, and passes the rules of its own part of the contract. A key that an earlier ceremony signed is refused, whichever kind of request brought it. A root whose certificate, OpenPGP primary or root list has ended signs nothing: its renewal comes first, and `apply` says that the request waits. A renewal that is only due is done by this ceremony, and `apply` says so. When the request is refused then, nothing is renewed: the refusal gives the date by which the renewal is due, and says to take the folder of the request out of the bundle and to run `apply` again.
 
 **The plan** is `version` `2`. It is the plan of the renewal of the key that signs, because that key extends itself in every ceremony ([record 0007](../decisions/0007-changing-and-losing-a-root.md), rule 15), with these differences:
 
 - `applies` begins with the change `sign-intermediate`, whose object is `delegations/<name>`. The two changes `renew` follow.
 - `signatures` are five, each with one touch: `primary-self-signature`, `root-certificate`, `intermediate-certificate`, `crl` and `root-list`. The `subject` of `intermediate-certificate` is the name of the request. A [certificate root](#a-certificate-root) has four: it has no primary, so the first is absent.
-- `inputs` are the two files of the request. `leaves_out` names each other delegation and each request without a delegation, with the reason. It is absent when nothing is left out.
+- `inputs` are the two files of the request, or the one file of a plain request. `leaves_out` names each other delegation and each request without a delegation, with the reason. It is absent when nothing is left out.
 - `renewal.writes` names `crl-<label>.pem` of the key that signs, and of each other key that has one.
 - `intermediate` has the members below.
 
 | Member of `intermediate` | Meaning |
 |---|---|
 | `stem` | The name of the request, which is the name of the delegation. |
-| `store`, `key` | The key store that the proof says, and the SHA-256 of the public key. |
+| `plain` | `true` for a plain request, else absent. |
+| `store` | The key store that the proof says. Absent for a plain request. |
+| `key` | The SHA-256 of the public key. |
+| `subject_key_id` | Only for a plain request: the same key as other programs show it, below. |
 | `subject` | The subject that the request asks for, as text. |
 | `permitted_uri_hosts`, `permitted_dns_names`, `permitted_ip_ranges` | The limits of the certificate, each when it has some. |
+| `excludes_every_ip` | `true` when the certificate excludes every IP address, else absent. |
+| `certificates_for` | Only for a plain request: `servers`, `clients` or `both`, from the wanted file. |
+| `asked` | Only for a plain request: the extensions that it asks for, below. Absent when there are none. |
 | `certificate_serial`, `valid_until` | The serial of the new certificate, and its end, 13 months after the ceremony time. |
-| `writes` | The two files of the answer: `<name>.cert.pem` and `<name>.result.json`, in `requests/<name>/`. |
+| `writes` | The files of the answer in `requests/<name>/`: `<name>.cert.pem`, and `<name>.result.json` when the request has a proof. |
 
-**The run** judges the request again. A request, a wanted file, a trust set or a history that changed since the plan starts nothing. It writes the trust set first, then the certificate, the result, the transcript and the record.
+**What a plain request adds to the plan.** Its limits are those of the wanted file. The plan in words says "ritueel cannot check where this key lives." It shows the key in two forms, for the person to compare one of them with what the service shows, before the yes:
+
+- `key` is the SHA-256 of the public key as DER `SubjectPublicKeyInfo`. The words give an `openssl` command that prints it from the copy of the request that the service has.
+- `subject_key_id` is the SHA-1 of the point of the key, as 20 pairs of lower-case hexadecimal digits with colons between them. It is what OpenBao 2.7.3 shows under this name, read from two of its answers on 2026-12-30. It is only a name to compare. The key identifier in the certificate is another one, because ritueel makes that from SHA-256.
+
+Each entry of `asked` has the object identifier of an extension in `id`, `critical` when the request marks it so, and in `says` its content in words. `says` is absent for an extension that ritueel does not know. All of it is shown and none of it is copied into the certificate.
+
+**The run** judges the request again. A request, a wanted file, a trust set or a history that changed since the plan starts nothing, and so does a proof that came beside a plain request. It writes the trust set first, then the certificate, the result when there is one, the transcript and the record.
 
 **A stop.** `ritueel close` closes the attempt and lists a trust set that stands, as for a renewal. It names each file of the answer that stands, with its digest. Such a file is no answer, although the root signed it. A person takes it out of the bundle: no ceremony replaces a file, and the next `apply` refuses with `answer-stands` until it is gone.
 
-**The record** is `version` `2`, also when the yes was typed or came from `--confirm`. It is the record of the renewal, and its `applied` is that of the plan. Its `artifacts` also list the CRLs and the two files of the answer, and its [`requests`](#the-requests) have one entry of the type `x509-intermediate`.
+**The record** is `version` `2`, also when the yes was typed or came from `--confirm`. It is the record of the renewal, and its `applied` is that of the plan. Its `artifacts` also list the CRLs and the files of the answer, and its [`requests`](#the-requests) have one entry of the type `x509-intermediate`.
 
-**What `check history` holds** beside the rules of the renewal: the certificate is signed by the new root certificate, for the key, subject, serial, dates and limits that the plan names; the result file says the same; the request is the two files of the plan; the CRL is signed by the root and revokes nothing new; and no key was signed twice.
+**What `check history` holds** beside the rules of the renewal: the certificate is signed by the new root certificate, for the key, subject, serial, dates and limits that the plan names; the result file says the same; the request is the files of the plan; the CRL is signed by the root and revokes nothing new; and no key was signed twice. For a plain request there is no result file. The certificate is then held to the plan in full: its purposes, its key usage, `subject_key_id`, and no extension beside the six that ritueel writes. The limits in the record are those of the plan.
 
 ## The attempt
 
@@ -555,7 +568,9 @@ The record of a later ceremony that adds subkeys is the same with these differen
 
 ### The requests
 
-Each member of `requests` holds what the [hand-off contract records](/reference/hand-off-contract/#what-the-certifier-records): `stem`, `type`, `request_sha256`, `proof_sha256`, `store`, `key`, `evidence`, `policy`, `outcome` and `artifacts`. All of these are required. It is written for a subkey made elsewhere, for one that a card makes, and for an intermediate.
+Each member of `requests` holds what the [hand-off contract records](/reference/hand-off-contract/#what-the-certifier-records): `stem`, `type`, `request_sha256`, `proof_sha256`, `store`, `key`, `evidence`, `policy`, `outcome` and `artifacts`. All of these are required, but for a plain request. It is written for a subkey made elsewhere, for one that a card makes, and for an intermediate.
+
+The entry of a plain request has `plain`: `true`, and no `proof_sha256`, `store` or `evidence`, because nothing says where the key lives. Its member `not_run` is `[1, 3, 6, 7, 8]`: the [checks of the contract](/reference/hand-off-contract/#what-the-certifier-checks) that read a proof, and so did not run. Every other entry has neither member.
 
 - `stem` is the name of the request, which is the name of the delegation. No two entries have one stem.
 - `delegation` is the one optional member: the name of the delegation when it is not the stem. Without it the delegation is the stem, and a member that repeats the stem is `record-invalid`. Only the record of [a renewal](/reference/ceremony-record/#a-renewal) has it.
@@ -563,9 +578,9 @@ Each member of `requests` holds what the [hand-off contract records](/reference/
 - `request_sha256` is the digest of `requests/<stem>/<stem>.subkey.pgp`, or of `<stem>.csr.pem` for an intermediate, and `proof_sha256` that of `<stem>.proof.json`. They are of the bytes that were checked and bound. Before the record is written, the files are read again, and a file with another digest stops the run.
 - `store` is the key store that the proof says, and `key` the OpenPGP fingerprint of the subkey, or the SHA-256 of the public key of the intermediate.
 - `evidence` holds what was read from the proof and checked, in the table below. For a key file it is `{ "unprotected": true }`: the key proves nothing about where it lives.
-- `policy` is a copy of the policy applied to the request: `{ "policy", "delegation" }`. `policy` is the `policy` block of `ritueel.yaml` ([the bundle](/reference/bundle/#ritueelyaml)). `delegation` holds `type`, `root`, `capability`, `card`, `touch` and `kms_read_roles` of the wanted file of the delegation, each when the file has it. For an intermediate, and only there, it also holds `permitted_uri_hosts`, `permitted_dns_names` and `permitted_ip_ranges`.
+- `policy` is a copy of the policy applied to the request: `{ "policy", "delegation" }`. `policy` is the `policy` block of `ritueel.yaml` ([the bundle](/reference/bundle/#ritueelyaml)). `delegation` holds `type`, `root`, `capability`, `card`, `touch` and `kms_read_roles` of the wanted file of the delegation, each when the file has it. For an intermediate, and only there, it also holds `permitted_uri_hosts`, `permitted_dns_names`, `permitted_ip_ranges`, `plain_request` and `certificates_for`. A `plain_request` that is `false` is left out.
 - `outcome` is `issued`.
-- `artifacts` are the files of the answer with their digests, as in `result.json`. For an intermediate they are the certificate and the result file, which are also in the `artifacts` of the record. For a subkey no answer file is written today, so the list is empty.
+- `artifacts` are the files of the answer with their digests, as in `result.json`. For an intermediate they are the certificate and the result file, or the certificate alone for a plain request. They are also in the `artifacts` of the record. For a subkey no answer file is written today, so the list is empty.
 
 The entries fit `applied`: one for each change `bind-subkey`, in the same order, each with the name of its delegation, or the one entry of the change `sign-intermediate`. [A renewal](/reference/ceremony-record/#a-renewal) has a rule of its own. Another list is `record-invalid`.
 
