@@ -120,7 +120,7 @@ try {
   await see('Get the request file.');
   await has('OpenBaoNot tried yet', 'OpenBao says that it is not tried');
   await has('cert-managerNot tried yet', 'cert-manager says that it is not tried');
-  await hasNot('sluisNot tried yet', 'sluis has no such mark');
+  await has('sluisNot tried yet', 'sluis says that it is not tried too');
   await shot('02-program');
   await press('sluis', true);
   await see('Get the request files from sluis.');
@@ -170,7 +170,7 @@ try {
   await shot('13-touch');
   await press('Let the touch time run out');
   await see('The touch came too late.');
-  await press('Start this step again');
+  await press('Continue with root-a');
   await see('Touch root-a.');
   await press('Do the touches of this step');
   await see('Save the answer.');
@@ -307,8 +307,9 @@ try {
 
   // 5. A certificate that ends soon is renewed.
   await jump('sign-services');
-  await see('Your root is in order.');
+  await see('One thing is left.');
   await has('Its certificate ends soon, on 23 Jan 2027.', 'Home says that a certificate ends soon');
+  await has('The certificate of example-mail ends soon, on 23 Jan 2027.', 'a certificate that ends soon is left to do');
   await shot('60-home-soon');
   await sheet('example-mail');
   await shot('61-sheet-soon');
@@ -345,7 +346,7 @@ try {
   await go();
   await see('Put root-a back in its place.');
   await go();
-  await sleep(300);
+  await see('Your root is in order.');
   await has('Its certificate is valid until 29 Jan 2028.', 'the service has its new end');
   await hasNot('ends soon', 'nothing ends soon any more');
   await shot('66-home-renewed');

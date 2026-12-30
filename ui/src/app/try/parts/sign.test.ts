@@ -153,10 +153,10 @@ describe('the steps in the other program', () => {
     expect(signOf(me).steps?.saved).toBe('install-an-intermediate-openbao.txt');
   });
 
-  it('marks the two programs of a plain request as not tried, and another program can be chosen', async () => {
+  it('marks all three programs as not tried, as the lists do, and another program can be chosen', async () => {
     await startSign(me, 'root-cards');
     expect(signOf(me).programs?.map((p) => [p.title, p.plain, p.notTried])).toEqual([
-      ['sluis', false, false],
+      ['sluis', false, true],
       ['OpenBao', true, true],
       ['cert-manager', true, true],
     ]);
@@ -327,6 +327,9 @@ describe('renewing an intermediate before its end', () => {
     expect(service('example-mail')).toMatchObject({ until: '23 Jan 2027', service: { soon: true } });
     expect(tile('example-mail')?.text).toBe('Its key lives in a cloud key service. Its certificate ends soon, on 23 Jan 2027.');
     expect(service('example-secrets')?.service?.soon).toBe(false);
+    // It is also left to do, on the first page.
+    const soon = () => me.engine.view().left.filter((l) => l.kind === 'service-soon');
+    expect(soon()).toEqual([{ kind: 'service-soon', key: 'me/service-example-mail', name: 'example-mail', until: '23 Jan 2027' }]);
     await startSign(me, 'sign-services', { service: 'example-mail' });
     expect(me.goal().title).toBe('Renew the certificate of example-mail');
     expect(kindOf(me)).toBe('sign-get');
@@ -336,6 +339,7 @@ describe('renewing an intermediate before its end', () => {
     goSign(me, 'sluis', wait);
     expect(services().map((k) => k.names[0])).toEqual(['example-mail', 'example-secrets']);
     expect(service('example-mail')).toMatchObject({ until: '29 Jan 2028', service: { soon: false } });
+    expect(soon()).toEqual([]);
   });
   it('refuses the request of another service', async () => {
     await startSign(me, 'sign-services', { service: 'example-mail' });

@@ -228,6 +228,7 @@ function placesOf(world: World, key: MadeKey): KeyFacts['places'] {
 export const programName = (id: ProgramId): string => catalogue().requests.find((r) => r.id === id)?.title ?? id;
 /** From how many days before its end a certificate "ends soon". */
 const SOON = 60;
+const endsSoon = (today: Day, until?: Day) => !!until && number(until) <= number(later(today, 0, SOON));
 
 function factsOf(world: World, key: MadeKey): KeyFacts[] {
   const state = world.areas.changes;
@@ -305,7 +306,7 @@ function factsOf(world: World, key: MadeKey): KeyFacts[] {
       names: [name],
       things: [{ name, kind: 'certificate', role: 'sign', colour: colourOf(key.main[0] ?? '') }],
       until: until ? dayText(until) : SHORT,
-      service: { program: programName(program), plain: limits, shared, soon: !!until && number(until) <= number(later(state.today, 0, SOON)) },
+      service: { program: programName(program), plain: limits, shared, soon: endsSoon(state.today, until) },
     });
   }
   return facts;
@@ -495,6 +496,7 @@ export function left(world: World): (ChangesLeft | FirstLeft)[] {
       const lacks = state.lacks[name];
       if (lacks) lines.push({ kind: 'card-behind', card: cardOf(world, name)?.id ?? '', name, lacks: lacks.replace(/^the /, ''), owner });
     }
+    for (const { name, until } of key.services) if (until && endsSoon(state.today, until)) lines.push({ kind: 'service-soon', key: idOf(key, `service-${name}`), name, until: dayText(until), owner });
   }
   // The root cards of the person's own GPG key have their line in the area "first".
   for (const { name, role, placed } of world.cards) {

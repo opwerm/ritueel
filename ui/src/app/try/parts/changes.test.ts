@@ -81,6 +81,7 @@ describe('a lost root card', () => {
       'Make day-b ready',
       'Make the keys of day-b',
       'Make root-c ready',
+      'Choose two places for files',
       'Make the keys of root-c',
       'Save the new files that can end a key',
       'Publish what changed',
@@ -136,7 +137,7 @@ describe('one more day-to-day card', () => {
 
 describe('a new main key', () => {
   const FIRST: Record<'cards' | 'file', string[]> = {
-    cards: ['Make root-c ready', 'Make root-d ready', 'Say yes to this plan', 'Make the two new main keys', 'Save the new files that can end a key'],
+    cards: ['Make root-c ready', 'Make root-d ready', 'Choose two places for files', 'Say yes to this plan', 'Make the two new main keys', 'Save the new files that can end a key'],
     file: ['Say yes to this plan', 'Make the new main key', 'Save your new main key in two places'],
   };
   it.each(['cards', 'file'] as const)('from cards to %s goes up to the page before Publish', async (place) => {

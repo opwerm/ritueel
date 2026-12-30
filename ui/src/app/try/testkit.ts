@@ -91,6 +91,9 @@ export function doStep(me: Person, wait: (milliseconds: number) => void): boolea
       controls.allTouches();
       wait(1800);
       return true;
+    case 'end-places':
+      void engine.act({ do: 'places-chosen' });
+      return true;
     case 'files':
       void engine.act({ do: 'save-files' });
       wait(1700);

@@ -72,6 +72,14 @@ export const NoDayCardLine = ({ left }: LeftOf<'no-day-card'>) => (
   </Line>
 );
 
+export const SoonLine = ({ left }: LeftOf<'service-soon'>) => (
+  <Line owner={left.owner} to={link.sign(left.key, left.name)} button="Renew its certificate">
+    {'The certificate of '}
+    <Name>{left.name}</Name>
+    {` ends soon, on ${left.until}.`}
+  </Line>
+);
+
 export const BehindLine = ({ left }: LeftOf<'card-behind'>) => (
   <Line owner={left.owner} to={link.card(left.card, 'up')} button="Bring it up to date">
     <Name>{left.name}</Name>

@@ -5,7 +5,7 @@
 import { area } from '../area';
 import { CardPage } from './CardPage';
 import { KeyPage } from './KeyPage';
-import { BehindLine, DayLine, DueLine, NoDayCardLine } from './left';
+import { BehindLine, DayLine, DueLine, NoDayCardLine, SoonLine } from './left';
 import { AddPage, FilesPage, OpenPage, PractisePage } from './pages';
 import { RUNS } from './runs';
 import { SignPage } from './Sign';
@@ -15,5 +15,5 @@ export const changes = area({
   steps: { 'new-card-now': NewCardNow, 'card-back': CardBack, 'old-cards': OldCards, 'by-itself': ByItself },
   runs: RUNS,
   pages: { key: KeyPage, card: CardPage, add: AddPage, practise: PractisePage, files: FilesPage, open: OpenPage, sign: SignPage },
-  left: { 'old-key-day': DayLine, 'old-key-due': DueLine, 'no-day-card': NoDayCardLine, 'card-behind': BehindLine },
+  left: { 'old-key-day': DayLine, 'old-key-due': DueLine, 'no-day-card': NoDayCardLine, 'card-behind': BehindLine, 'service-soon': SoonLine },
 });

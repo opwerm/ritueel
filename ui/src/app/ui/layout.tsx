@@ -66,31 +66,27 @@ export const Doing = ({ href, title, text }: { href: string; title: string; text
 );
 
 interface NumberRowProps {
-  num: ReactNode;
-  numClass?: string;
+  num: number;
   /** Less space, for a long list. */
   tight?: boolean;
   className?: string;
   children: ReactNode;
 }
-/** A row of a plan or of the parts of a goal: a large number or mark, and two lines beside it. */
-export const NumberRow = ({ num, numClass = 'text-dim', tight, className = '', children }: NumberRowProps) => (
+/** A row of a plan: a large number, and two lines beside it. */
+export const NumberRow = ({ num, tight, className = '', children }: NumberRowProps) => (
   <li className={`${LINES} grid grid-cols-[42px_minmax(0,1fr)] gap-x-5.5 ${tight ? 'py-2' : 'py-[11px]'} ${className}`}>
-    <span className={`col-start-1 row-span-2 row-start-1 text-[1.75rem] leading-[1.15] font-medium ${numClass}`} aria-hidden="true">
+    <span className="col-start-1 row-span-2 row-start-1 text-[1.75rem] leading-[1.15] font-medium text-dim" aria-hidden="true">
       {num}
     </span>
     {children}
   </li>
 );
 
-/** How far the person is: one small box for each step, or a round one for each touch. Text beside it says the same. */
-export const Pips = ({ count, at, round }: { count: number; at: number; round?: boolean }) => (
-  <span className={`inline-flex gap-[3px] ${round ? 'flex-wrap' : 'ml-1'}`} aria-hidden="true">
+/** How far the person is in a part: one small box for each step. Text beside it says the same. */
+export const Pips = ({ count, at }: { count: number; at: number }) => (
+  <span className="ml-1 inline-flex gap-[3px]" aria-hidden="true">
     {Array.from({ length: count }, (_, i) => (
-      <i
-        key={i}
-        className={`${round ? 'size-[11px] rounded-full' : 'size-2'} ${i < at ? 'border-[1.5px] border-ink bg-ink' : i > at ? 'border-[1.5px] border-dim' : round ? 'border-3 border-ink' : 'border-[2.5px] border-ink'}`}
-      />
+      <i key={i} className={`size-2 ${i < at ? 'border-[1.5px] border-ink bg-ink' : i > at ? 'border-[1.5px] border-dim' : 'border-[2.5px] border-ink'}`} />
     ))}
   </span>
 );

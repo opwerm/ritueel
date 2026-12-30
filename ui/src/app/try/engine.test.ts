@@ -25,6 +25,7 @@ describe('the first own GPG key on two root cards and one day-to-day card', () =
       'Choose one passphrase',
       'Make root-a ready',
       'Make root-b ready',
+      'Choose two places for files',
       'Say yes to this plan',
       'Make the two main keys',
       'Save the files that can end a key',
@@ -203,11 +204,83 @@ describe('a step with touches', () => {
     expect(me.goal().now).toMatchObject({ phase: 'run', touched: 0 });
   });
 
-  it('says so when the other card is touched, and does not count it', () => {
+  it('does not notice a touch of the other card, because ritueel cannot see it', () => {
     me.answer(me.asks('begin'), {});
-    const other = me.engine.view().cards.find((c) => c.name === 'root-b')?.id ?? '';
-    me.controls.touch(other);
-    expect(me.goal().now).toMatchObject({ phase: 'run', touched: 0, touchedOther: 'root-b' });
+    const before = me.engine.view();
+    me.controls.touch(before.cards.find((c) => c.name === 'root-b')?.id ?? '');
+    expect(me.engine.view()).toBe(before);
+  });
+
+  const linesNow = () => (me.goal().now.lines ?? []).map((l) => `${l.code} ${l.card} ${l.done}/${l.touches}${l.finished ? ' finished' : ''}${l.again ? ' again' : ''}`).slice(0, 5);
+  const touches = (n: number) => {
+    for (let i = 0; i < n; i++) me.controls.touch(me.goal().now.waits?.id ?? '');
+  };
+
+  it('says for each line how far it is, before, during and after the touches', () => {
+    expect(linesNow()).toEqual(['check-management-key root-a 0/1', 'write-placeholder root-a 0/1', 'make-key root-a 0/1', 'sign-own-names root-a 0/1', 'check-management-key root-b 0/1']);
+    me.answer(me.asks('begin'), {});
+    touches(2);
+    expect(linesNow().slice(0, 3)).toEqual(['check-management-key root-a 1/1 finished', 'write-placeholder root-a 1/1 finished', 'make-key root-a 0/1']);
+    touches(7);
+    const vouches = me.goal().now.lines?.find((l) => l.code === 'certify-key');
+    expect(vouches).toMatchObject({ card: 'root-a', subject: 'root-b', done: 1, touches: 3, finished: false });
+    touches(11);
+    expect(me.goal().now.phase).toBe('done');
+    expect(me.goal().now.lines?.every((l) => l.finished && l.done === l.touches)).toBe(true);
+  });
+
+  it('counts nothing as done after a stop, and says which lines were finished', () => {
+    me.answer(me.asks('begin'), {});
+    touches(4);
+    wait(WAIT);
+    expect(linesNow()).toEqual(['check-management-key root-a 0/1 again', 'write-placeholder root-a 0/1 again', 'make-key root-a 0/1 again', 'sign-own-names root-a 0/1 again', 'check-management-key root-b 0/1']);
+    // The same on the first page of the app, after "Stop for now" and after the passphrase.
+    void me.engine.act({ do: 'stop' });
+    expect(me.goal()).toMatchObject({ open: false, now: { stop: { why: 'late' }, touched: 4 } });
+    expect(linesNow()[3]).toBe('sign-own-names root-a 0/1 again');
+    me.answer(me.asks('open'), { passphrase: TYPED.passphrase });
+    expect(me.goal().now.stop).toBeUndefined();
+    expect(linesNow()[3]).toBe('sign-own-names root-a 0/1');
+  });
+
+  it('can be stopped in the middle of the touches', () => {
+    me.answer(me.asks('begin'), {});
+    touches(5);
+    void me.engine.act({ do: 'stop' });
+    expect(me.goal().now).toMatchObject({ stop: { why: 'stopped' }, touched: 5 });
+    wait(WAIT * 2);
+    expect(me.goal()).toMatchObject({ open: false, now: { touched: 5 } });
+  });
+});
+
+describe('the two places for the files that can end a key', () => {
+  beforeEach(() => {
+    start();
+    goTo(me, 'Choose two places for files', wait);
+  });
+  const change = (at: number) => void me.engine.act({ do: 'change-place', at });
+
+  it('are asked before the yes and the main keys, and are never the same', () => {
+    const [first, second] = me.goal().now.places ?? [];
+    change(0);
+    expect(me.goal().now.places?.[0]).not.toBe(first);
+    expect(me.goal().now.places?.[1]).toBe(second);
+    for (let i = 0; i < 8; i++) {
+      change(i % 2);
+      expect(new Set(me.goal().now.places).size).toBe(2);
+    }
+    void me.engine.act({ do: 'places-chosen' });
+    expect(me.title()).toBe('Say yes to this plan');
+  });
+
+  it('keep the first one when the first copy is there', () => {
+    goTo(me, 'Save the files that can end a key', wait);
+    const [first, second] = me.goal().now.places ?? [];
+    change(0);
+    expect(me.goal().now.places).toEqual([first, second]);
+    change(1);
+    expect(me.goal().now.places?.[0]).toBe(first);
+    expect(me.goal().now.places?.[1]).not.toBe(second);
   });
 });
 
@@ -255,7 +328,7 @@ describe('the answers', () => {
     expect(me.answer(me.asks('old-key'), {}).map((p) => p.field)).toEqual(['file', 'old-passphrase']);
     void me.engine.act({ do: 'old-key-from', from: 'gpg' });
     goTo(me, 'Choose one passphrase', wait);
-    expect(me.answer(me.asks('new-passphrase'), { passphrase: 'short' })).toEqual([{ field: 'passphrase', why: 'short' }]);
+    expect(me.answer(me.asks('new-passphrase'), { passphrase: 'fourteen signs' })).toEqual([{ field: 'passphrase', why: 'short' }]);
     expect(me.answer(me.asks('new-passphrase'), { passphrase: TYPED.passphrase, 'passphrase-again': 'x' })).toEqual([{ field: 'passphrase-again', why: 'not-same' }]);
     goTo(me, 'Say yes to this plan', wait);
     expect(me.answer(me.asks('yes'), { 'yes-name': 'yes' })).toEqual([{ field: 'yes-name', why: 'other-name' }]);

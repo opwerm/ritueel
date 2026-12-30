@@ -4,8 +4,10 @@ import type { ReactNode } from 'react';
 import { KeyLane, TouchDesk } from '../../draw/Desk';
 import { useEngine, useOutfit } from '../../engine/context';
 import { list } from '../../lib/words';
+import { Kept } from '../../lines/Kept';
+import { Lines } from '../../lines/Lines';
+import { placeOf } from '../../lines/words';
 import { Actions, Button, Dashed, DoneLine, H1, HelpLine, Lead, Note } from '../../ui/bits';
-import { Pips } from '../../ui/layout';
 import type { StepProps, TouchStep } from '../area';
 
 /** A key that lives in no card: it signs in this step, or it is the one that the main key signs for. */
@@ -16,7 +18,7 @@ function besideSays({ thing, signs }: NonNullable<TouchStep['beside']>, done: bo
   return cloud ? 'made in the cloud, waits for your main key' : 'made, waits for your main key';
 }
 
-export function Touch({ step, now, words }: StepProps<'touch'>) {
+export function Touch({ step, goal, now, words, doneOf }: StepProps<'touch'>) {
   const engine = useEngine();
   const { Question } = useOutfit();
   if (!words) {
@@ -59,34 +61,37 @@ export function Touch({ step, now, words }: StepProps<'touch'>) {
         <H1>{words.title(step)}</H1>
         {words.lead && <Lead>{words.lead(step)}</Lead>}
         {now.ask && <Question ask={now.ask} go={words.go(step)} />}
+        <div className="mt-6.5">
+          <Lines step={step} now={now} />
+        </div>
       </>
     );
   } else if (now.phase === 'run') {
-    const at = now.touched ?? 0;
     top = (
       <>
         <H1>{`Touch ${now.waits?.name ?? ''}.`}</H1>
-        <p className="mb-[.4em] flex flex-wrap items-center gap-3 text-lead" data-say="">
-          <span>
-            Touch {at + 1} of {step.touches}
-          </span>
-          <Pips round count={step.touches} at={at} />
+        <p className="-mt-2 mb-2 text-small text-dim" data-say="">
+          Touch {(now.touched ?? 0) + 1} of {step.touches}
         </p>
-        {now.touchedOther !== undefined && <Note>{`That was ${now.touchedOther || 'a new card'}. ${now.waits?.name} is the card that blinks.`}</Note>}
+        <Lines step={step} now={now} />
       </>
     );
   } else if (now.phase === 'missed') {
+    // At the left what happened and where the goal goes on, at the right what is kept and what is still to do.
     const gone = now.stop?.why === 'unplugged' ? now.stop.card : '';
-    top = (
+    return (
       <>
-        <H1>{gone ? `${gone} was unplugged.` : 'The touch came too late.'}</H1>
-        <Lead>Nothing is lost, and nothing that is published has changed. This step starts again from its first touch.</Lead>
-        <Actions close>
-          <Button tone="main" onClick={() => void engine.act({ do: 'again' })}>
-            Start this step again
-          </Button>
-        </Actions>
-        <HelpLine code={gone ? 'card-unplugged' : 'touch-late'} />
+        <div>
+          <H1>{gone ? `${gone} was unplugged.` : 'The touch came too late.'}</H1>
+          <Lead>Nothing is lost, and nothing that is published has changed.</Lead>
+          <Actions close>
+            <Button tone="main" onClick={() => void engine.act({ do: 'again' })}>
+              {`Continue with ${placeOf(step)}`}
+            </Button>
+          </Actions>
+          <HelpLine code={gone ? 'card-unplugged' : 'touch-late'} />
+        </div>
+        <Kept goal={goal} doneOf={doneOf} />
       </>
     );
   } else {
@@ -94,6 +99,7 @@ export function Touch({ step, now, words }: StepProps<'touch'>) {
       <>
         <H1>{words.done(step)}</H1>
         {after && <DoneLine>{after}</DoneLine>}
+        <Lines step={step} now={now} />
       </>
     );
   }

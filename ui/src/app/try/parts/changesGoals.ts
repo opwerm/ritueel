@@ -7,6 +7,7 @@ import type { ChangesPreview, ChangesRun, ChangesWant } from '../../engine/chang
 import type { Ask, Place, Step, Thing, Way } from '../../engine/types';
 import { goalOf, planOf, type Answers, type Names } from '../../lists/catalogue';
 import { list, WAY_WORDS } from '../../lib/words';
+import { bindLines, dayLines, endDayLines, endLine, oldSignsLines, pairLines, rootCardLines, touchesOf, type MadeLine } from '../lines';
 import { colourOf, freeNames, SHORT, type MadeGoal, type MadeStep, type World } from '../world';
 import {
   capital,
@@ -32,7 +33,7 @@ import {
   type Held,
   type MadeKey,
 } from './changesKeys';
-import { mainTouches } from './first';
+import { askPlaces } from './first';
 import * as sign from './sign';
 
 const NOT_PLAYED = 'This goal is described here, but it cannot be played yet.';
@@ -68,10 +69,10 @@ function stepsOf(draft: Draft): MadeStep[] {
     .map((made) => (made.step.kind === 'new-card' ? { ...made, step: { ...made.step, nth: (nth += 1) } } : made));
   const at = steps.findIndex(({ step }) => step.kind === 'touch' || step.kind === 'by-itself');
   const first = steps[at];
-  if (draft.yes === undefined || !first) return steps;
+  if (draft.yes === undefined || !first) return askPlaces(steps);
   const covers = steps.slice(at).filter(({ step }) => step.kind === 'touch' || step.kind === 'by-itself' || step.kind === 'publish');
   steps.splice(at, 0, { step: { kind: 'yes', part: first.step.part, title: 'Say yes to this plan', needs: 'the name, typed', covers: covers.map((s) => s.step.title) } });
-  return steps;
+  return askPlaces(steps);
 }
 
 const canStart = (draft: Draft) => draft.parts.some((p) => p.steps?.length);
@@ -119,9 +120,7 @@ interface Touch {
   run: ChangesRun;
   title: string;
   needs: string;
-  touches: string[];
-  /** The cards of the step, when they are not the ones that are touched. */
-  cards?: string[];
+  lines: MadeLine[];
   card?: string;
   only?: boolean;
   /** The key that signs, when it lives in no card. */
@@ -131,15 +130,21 @@ interface Touch {
   ends?: { sure: string[]; name: string };
   done?: (world: World) => void;
 }
-const touch = ({ run, title, needs, touches, cards, card, only, key, about, ends, done }: Touch): MadeStep => ({
-  step: { kind: 'touch', part: 0, title, needs, run, card, cards: cards ?? [...new Set(touches)], only: only ?? false, touches: touches.length, beside: key && { thing: key, signs: true }, about, sure: ends?.sure },
-  touches,
-  asks: ends && ((pins): Ask => ({ kind: 'end', pins, name: ends.name })),
-  done,
-});
+const touch = ({ run, title, needs, lines, card, only, key, about, ends, done }: Touch): MadeStep => {
+  const touches = touchesOf(lines);
+  return {
+    step: { kind: 'touch', part: 0, title, needs, run, card, cards: [...new Set(touches)], only: only ?? false, touches: touches.length, beside: key && { thing: key, signs: true }, about, sure: ends?.sure },
+    lines,
+    asks: ends && ((pins): Ask => ({ kind: 'end', pins, name: ends.name })),
+    done,
+  };
+};
 
 const publish = (title = 'Publish what changed'): MadeStep => ({ step: { kind: 'publish', part: 0, title, needs: 'your yes. This cannot be taken back' } });
-const newFiles = (title = 'Save the new files that can end a key'): MadeStep => ({ step: { kind: 'files', part: 0, title, needs: 'your two places for files', isNew: true } });
+/** The first copy was written while the keys were made. */
+const newFiles: MadeStep = { step: { kind: 'files', part: 0, title: 'Save the new files that can end a key', needs: 'the second of your two places', isNew: true, second: true } };
+/** A new key in a file: the key and the file that can end it go to both places at once. */
+const newKeyFile = (title: string): MadeStep => ({ step: { kind: 'files', part: 0, title, needs: 'your two places for files', isNew: true } });
 const putAway: MadeStep = { step: { kind: 'put-away', part: 0, title: 'Put the root cards away', needs: 'two different places' } };
 /** The page of the area "root" for a root that exists: `signer` is the root key that stays, and gives the drawing its colour. */
 const certificate = (name: string, signer: string): MadeStep => ({
@@ -156,20 +161,21 @@ const back = (world: World, card: string, lost?: string): Part => {
 };
 
 /** Makes a day-to-day card and its keys. `by` is the main key that signs: a card, or a key that signs by itself. */
-function dayCard(name: string, by: { name: string; place: Place }, about?: string, short = false): MadeStep[] {
+function dayCard(name: string, by: { name: string; place: Place }, about?: string[], short = false): MadeStep[] {
   const soft = by.place !== 'cards';
   const r = by.name;
-  const touches = soft ? [name, name, name, name] : short ? [name, r, name, r] : [name, name, name, r, r, name, r, r];
+  const lines = dayLines(name, by, short);
+  const { length } = touchesOf(lines);
   return [
     newCard(name, 'day'),
     touch({
       run: 'day-keys-below',
       title: `Make the keys of ${name}`,
-      needs: `${soft ? name : `${name} and ${r}`}, about ${touches.length} touches, ${touches.length > 4 ? 3 : 2} minutes`,
-      touches,
+      needs: `${soft ? name : `${name} and ${r}`}, about ${length} touches, ${length > 4 ? 3 : 2} minutes`,
+      lines,
       card: name,
       key: soft ? thingOf(r, by.place, 'root') : undefined,
-      about: about ? [about] : undefined,
+      about,
     }),
   ];
 }
@@ -203,7 +209,7 @@ function lostDayCard(world: World, key: MadeKey, name: string): Draft {
             run: 'end-day-keys',
             title: `End the keys of ${name}`,
             needs: soft ? 'your yes' : `${signer} and its PIN, 3 touches`,
-            touches: soft ? [] : [signer, signer, signer],
+            lines: soft ? [] : endDayLines(signer),
             card: name,
             key: soft ? thingOf(signer, key.place, 'root') : undefined,
             ends: {
@@ -296,7 +302,7 @@ function lostRootCard(world: World, name: string): Draft | undefined {
       run: 'end-card-key',
       title: `End ${what(h)} on ${name}`,
       needs: `${mate} and its PIN, one USB stick with the saved files, 1 touch`,
-      touches: [mate],
+      lines: endLine(mate, 1),
       card: name,
       about: [what(h)],
       ends: { name: nameOf(h.key), sure: sure(h) },
@@ -305,19 +311,19 @@ function lostRootCard(world: World, name: string): Draft | undefined {
     }),
   );
   const takeover = (h: Held): MadeStep[] => {
-    if (h.key.way === 'gpg') return daysOf(h).flatMap((d) => dayCard(d.fresh, { name: mate, place: 'cards' }, `${mate} holds your published main key now, and signs them.`, true));
+    if (h.key.way === 'gpg') return daysOf(h).flatMap((d) => dayCard(d.fresh, { name: mate, place: 'cards' }, [`${mate} holds your published main key now, and signs them.`], true));
     if (!h.first || h.key.way !== 'software' || !h.key.signs.length) return [];
     const keys = h.key.signs.map((s) => s.name);
-    return [touch({ run: 'sign-below', title: `${mate} signs for your signing keys`, needs: `${mate}, 2 touches`, touches: [mate, mate], about: keys })];
+    const lines = keys.length === 2 ? bindLines(mate, keys, 1) : bindLines(mate, [list(keys)], 2);
+    return [touch({ run: 'sign-below', title: `${mate} signs for your signing keys`, needs: `${mate}, 2 touches`, lines, about: keys })];
   };
-  const rootTouches = [fresh, fresh, mate, fresh, fresh, mate];
   const makeRoot = [
     newCard(fresh, 'root'),
     touch({
       run: 'root-card-keys',
       title: `Make the keys of ${fresh}`,
       needs: `${fresh} and ${mate}, about ${stays.length > 1 ? 12 : 6} touches`,
-      touches: stays.length > 1 ? [...rootTouches, ...rootTouches] : rootTouches,
+      lines: rootCardLines(fresh, mate, stays.slice(0, 2).map((h) => h.key.way)),
       card: fresh,
       about: gets,
     }),
@@ -345,16 +351,16 @@ function lostRootCard(world: World, name: string): Draft | undefined {
     if (first && key.way !== 'root') parts.push({ title: `${mate} takes over`, does: `${mate} holds the published main key${of(key)} now.${daysOf(only).length ? ` ${dayLine(only)}` : ''}`, steps: takeover(only) });
     parts.push({ title: 'New root card', does: newRoot, steps: makeRoot });
     if (key.way === 'root') {
-      parts.push({ title: 'Save', does: 'ritueel saves the new files that can end a key.', steps: [newFiles()] });
+      parts.push({ title: 'Save', does: 'ritueel saves the new files that can end a key.', steps: [newFiles] });
       parts.push({ title: 'Root certificate', does: `Take the new file. It holds ${mate} and ${fresh}, and no longer ${name}. Every machine needs it.`, steps: [certificate(key.title, mate)] });
-    } else parts.push({ title: 'Save and publish', does: `ritueel saves the new files that can end a key. It publishes what changed${of(key)}.`, steps: [newFiles(), publish()] });
+    } else parts.push({ title: 'Save and publish', does: `ritueel saves the new files that can end a key. It publishes what changed${of(key)}.`, steps: [newFiles, publish()] });
     // After a root nothing is published, so the goal ends with the page of the area "root".
     const { part, title, needs } = putAway.step;
     parts.push({ title: 'Put away', does: 'Both root cards, in two different places.', steps: [key.way === 'root' ? { step: { kind: 'root-away', part, title, needs, cards: [mate, fresh] } } : putAway] });
   } else {
     // More than one valid key: after the new card, one part for each key says what happens and who must act.
     parts.push({ title: 'New root card', does: newRoot, steps: makeRoot });
-    parts.push({ title: 'Save', does: 'ritueel saves the new files that can end a key, on your two USB sticks.', steps: [newFiles()] });
+    parts.push({ title: 'Save', does: 'ritueel saves the new files that can end a key, on your two USB sticks.', steps: [newFiles] });
     for (const h of stays) {
       const { key, first } = h;
       const does =
@@ -525,7 +531,7 @@ function replace(world: World, facts: MadeKey, want: Extract<ChangesWant, { goal
           : [
               newCard(a, 'root'),
               newCard(b, 'root'),
-              touch({ run: 'new-main-keys', title: `Make the two new ${words}`, needs: `${a} and ${b}, about 20 touches, 5 minutes`, touches: mainTouches(a, b), only: true }),
+              touch({ run: 'new-main-keys', title: `Make the two new ${words}`, needs: `${a} and ${b}, about 20 touches, 5 minutes`, lines: pairLines([a, b], way), only: true }),
             ],
       ),
     },
@@ -533,7 +539,7 @@ function replace(world: World, facts: MadeKey, want: Extract<ChangesWant, { goal
     {
       title: 'Save',
       does: to === 'file' ? `ritueel saves the new ${word} in your two places, with the file that can end it.` : 'ritueel saves the new files that can end a key, in your two places.',
-      steps: steps(() => [newFiles(to === 'file' ? `Save your new ${word} in two places` : undefined)]),
+      steps: steps(() => [to === 'file' ? newKeyFile(`Save your new ${word} in two places`) : newFiles]),
     },
     {
       title: 'The old key signs',
@@ -554,7 +560,7 @@ function replace(world: World, facts: MadeKey, want: Extract<ChangesWant, { goal
                 ready: 'has signed',
               },
             }
-          : touch({ run: 'old-key-signs', title: `The old ${word} signs for ${one}`, needs: `${old} and its PIN, 2 touches`, touches: [old, old], about: [word, one] }),
+          : touch({ run: 'old-key-signs', title: `The old ${word} signs for ${one}`, needs: `${old} and its PIN, 2 touches`, lines: oldSignsLines(old, names), about: [word, one] }),
       ]),
     },
   ];
@@ -562,7 +568,7 @@ function replace(world: World, facts: MadeKey, want: Extract<ChangesWant, { goal
     parts.push({
       title: days.length > 1 ? 'New day-to-day cards' : 'New day-to-day card',
       does: `Make ${list(days)} on ${days.length > 1 ? `${count(days.length)} new cards` : 'a new card'}, with keys signed by the new main key. A card has one place for each kind of key: ${list(facts.days)} ${facts.days.length > 1 ? 'keep their old keys' : 'keeps its old keys'}, until the old main key ends. About ${(soft ? 5 : 9) * days.length} touches.`,
-      steps: steps(() => days.flatMap((d) => dayCard(d, { name: a, place: to }, 'Your new main key signs them.'))),
+      steps: steps(() => days.flatMap((d) => dayCard(d, { name: a, place: to }, ['Your new main key signs them.', 'your new main key']))),
     });
   }
   if (signs.length) {
@@ -570,7 +576,7 @@ function replace(world: World, facts: MadeKey, want: Extract<ChangesWant, { goal
     parts.push({
       title: signs.length > 1 ? 'Signing keys' : 'Signing key',
       does: `Your new main key signs for ${list(keys)}. ${signs.length > 1 ? 'Each signing key' : 'The signing key'} stays where it is. ${soft ? 'No touches.' : `${signs.length} ${signs.length > 1 ? 'touches' : 'touch'}.`}`,
-      steps: steps(() => (soft ? [] : [touch({ run: 'sign-below', title: 'The new main key signs for your signing keys', needs: `${a}, ${signs.length} touches`, touches: keys.map(() => a), about: keys })])),
+      steps: steps(() => (soft ? [] : [touch({ run: 'sign-below', title: 'The new main key signs for your signing keys', needs: `${a}, ${signs.length} touches`, lines: bindLines(a, keys, 1), about: keys })])),
     });
   }
   if (services.length) {
@@ -733,7 +739,7 @@ function endOld(world: World, key: MadeKey, brought: boolean): Draft | undefined
             run: 'end-old-key',
             title: `End the old ${word}`,
             needs: soft ? 'your yes' : `${o} and its PIN, 3 touches`,
-            touches: soft ? [] : [o, o, o],
+            lines: soft ? [] : endLine(o, 3),
             key: brought ? { name: 'old key', kind: 'old', role: 'old', colour: 'slate' } : soft ? thingOf(o, old?.place ?? 'file', 'root') : undefined,
             about: [word],
             ends: { name: nameOf(key), sure },

@@ -30,10 +30,10 @@ const SHAPES: Record<MarkName, ReactNode> = {
   open: <path d="M5 3l5 5-5 5" {...line} strokeWidth="2" />,
 };
 
-/** As high as the text beside it. `big`: 22 px, for a list whose marks tell how far the person is. */
-export function Mark({ name, big }: { name: MarkName; big?: boolean }) {
+/** As high as the text beside it. */
+export function Mark({ name }: { name: MarkName }) {
   return (
-    <svg className={`inline flex-none align-[-.12em] ${big ? 'size-5.5' : 'size-[1em]'}`} viewBox="0 0 16 16" aria-hidden="true">
+    <svg className="inline size-[1em] flex-none align-[-.12em]" viewBox="0 0 16 16" aria-hidden="true">
       {SHAPES[name]}
     </svg>
   );

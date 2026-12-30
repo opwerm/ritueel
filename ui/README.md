@@ -81,12 +81,12 @@ Publish and adding a signing key have a page that says that it is not there yet.
   reason that stands under "How the demo mode works".
 - It stores the choice of light or dark, and nothing else. A reload starts again.
 
-`just ui-try` builds it into `dist-try/`, checks the build, and runs the five walks through it in Chrome. By hand: `npm run build:try`,
+`just ui-try` builds it into `dist-try/`, checks the build, and runs the six walks through it in Chrome. By hand: `npm run build:try`,
 then `node scripts/serve.mjs 8765 --try` and open `http://127.0.0.1:8765/try/`. Its tests run with `npm test`:
 `src/app/rules.test.ts` (the borders between the folders, secrets, storage), `hostile.test.tsx` (every string of every
 View is data), `links.test.tsx` (every link of every page leads to a page), `try/engine.test.ts`, `lists/lists.test.ts`, and
 the tests of each area. `scripts/walk-root.mjs`, `walk-sign.mjs`, `walk-places.mjs` and `walk-changes.mjs` walk through the
-other goals in Chrome. They take the same words as `npm run walk:try`.
+other goals in Chrome, and `walk-stop.mjs` stops in the middle of the touches and goes on. They take the same words as `npm run walk:try`.
 
 ## Screens
 

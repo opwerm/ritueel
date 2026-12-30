@@ -12,6 +12,10 @@
   @media (max-width: 640px) {
     .desk { padding-right: 12px; }
     .lane.small { --lane: 150px; gap: 10px; }
+    /* While a card is touched: smaller drawings, and only the cards that the step needs. */
+    .desk.close { margin-top: 14px; padding-top: 8px; padding-bottom: 6px; }
+    .desk.close .lane.big { --lane: min(230px, 100%); margin: 2px 0 6px; }
+    .desk.close .where, .desk.close .idle { display: none; }
   }
 
   /* ---- the parts of a drawing ---- */

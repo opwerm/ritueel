@@ -9,6 +9,8 @@ export interface StepProps<K extends StepKind = StepKind> {
   now: Now;
   /** For a step with touches: its words, from the area that brings the run. */
   words?: RunWords;
+  /** What a step with touches says when it is done, also for a step of another area. */
+  doneOf: (step: TouchStep) => string;
 }
 
 export type TouchStep = Extract<Step, { kind: 'touch' }>;

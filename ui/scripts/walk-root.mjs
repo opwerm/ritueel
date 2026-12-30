@@ -88,6 +88,11 @@ const nameAndPassphrase = async () => {
   await type('#passphrase-again', PHRASE);
   await press('Continue');
 };
+const chooseTwoPlaces = async (name) => {
+  await see('Choose two places for files.');
+  if (name) await shot(name);
+  await press('Use these two places');
+};
 const yes = async (name) => {
   await see('Say yes to this plan.');
   await type('#yes-name', name);
@@ -133,6 +138,7 @@ try {
   await newCard('root-a', '123456');
   await see('Plug in a second new card.');
   await newCard('root-b', '654321');
+  await chooseTwoPlaces('05b-places');
   await see('Say yes to this plan.');
   await shot('06-yes');
   await type('#yes-name', 'Person Example');
@@ -147,19 +153,22 @@ try {
   await shot('08-keys-touch');
   await press('Let the touch time run out');
   await see('The touch came too late.');
-  await press('Start this step again');
+  await press('Continue with root-a and root-b');
   await see('Touch root-a.');
   await plug('root-b', 'plugged in');
   await see('root-b was unplugged.');
+  await press('Continue with root-a and root-b');
+  await see('Plug in root-b.');
   await plug('root-b', 'not plugged in');
-  await press('Start this step again');
+  await see('Make the two root keys.');
+  await press('Begin');
   await see('Touch root-a.');
   for (let i = 0; i < 20; i++) await touch();
   await see('The two root keys are made.');
   await shot('09-keys-done');
   await see('Save the files that can end a key.');
   await shot('10-files');
-  await press('Save in both places');
+  await press('Save the second copy');
   await see('Take your root certificate.');
   await shot('11-certificate');
   await press('Change');
@@ -230,6 +239,7 @@ try {
   await see('Name your root.');
   await type('#root-name', NAME);
   await press('Continue');
+  await chooseTwoPlaces();
   await yes(NAME);
   await see('Plug in root-a and root-b.');
   await shot('23-pair-plug');
@@ -240,13 +250,14 @@ try {
   await type('#pin-root-a', '1234');
   await type('#pin-root-b', '654321');
   await press('Begin');
-  await has('the PIN of root-a has 6 to 8 characters', 'a short PIN says which PIN of which card');
+  await has('The PIN of root-a', 'the question says which PIN of which card');
+  await has('Too short. 6 to 8 characters: the card accepts no other length. No try is spent.', 'a short PIN says who wants another one');
   await type('#pin-root-a', '123456');
   await press('Begin');
   await see('Touch root-a.');
   await press('Do the touches of this step');
   await see('Save the files that can end a key.');
-  await press('Save in both places');
+  await press('Save the second copy');
   await see('Take your root certificate.');
   await press('Save the file');
   await see('Put the root cards away.');
@@ -275,6 +286,7 @@ try {
   await shot('33-account-other');
   await press('Show another account');
   await press('Yes, go on');
+  await chooseTwoPlaces('33b-places-cloud');
   await yes(NAME);
   await see('The cloud service makes your root key.');
   await shot('34-make-cloud');
@@ -282,7 +294,7 @@ try {
   await shot('35-made-cloud');
   await see('Save the files that can end a key.');
   await shot('36-files-cloud');
-  await press('Save in both places');
+  await press('Save the second copy');
   await see('Take your root certificate.');
   await shot('37-certificate-cloud');
   await press('Save the file');
@@ -347,13 +359,14 @@ try {
   await press('Do the touches of this step');
   await see('Plug in a new card.');
   await newCard('root-c', '123456');
+  await chooseTwoPlaces('61b-lost-places');
   await see('Make the keys of root-c.');
   await shot('62-lost-new-key');
   await press('Begin');
   await sleep(80);
   await press('Do the touches of this step');
   await see('Save the new files that can end a key.');
-  await press('Save in both places');
+  await press('Save the second copy');
   await see('Take your new root certificate.');
   await shot('63-lost-certificate');
   await press('Save the file');

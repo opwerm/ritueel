@@ -1,5 +1,5 @@
 // A step of a goal: the line that says where the person is, and the page of the step.
-import { runWords, stepPage } from '../areas';
+import { doneOf, runWords, stepPage } from '../areas';
 import type { Goal, StepKind } from '../engine/types';
 import { Mark } from '../draw/marks';
 import { Actions, Button, Dashed, H1 } from '../ui/bits';
@@ -92,7 +92,7 @@ export function StepFrame({ goal }: { goal: Goal }) {
     <>
       <Path goal={goal} />
       <section data-step="" className={`${STEP} ${TWO_COLUMNS.has(step.kind) ? COLUMNS : ''}`}>
-        {Page ? <Page key={goal.at} step={step} goal={goal} now={goal.now} words={step.kind === 'touch' ? runWords(step.run) : undefined} /> : <NotBuilt title={step.title} />}
+        {Page ? <Page key={goal.at} step={step} goal={goal} now={goal.now} words={step.kind === 'touch' ? runWords(step.run) : undefined} doneOf={doneOf} /> : <NotBuilt title={step.title} />}
       </section>
     </>
   );

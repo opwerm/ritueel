@@ -53,7 +53,7 @@ export function Lane({ card, size, as, waitsUntil, done, must, extra }: LaneProp
   const name = shown.name || 'new card';
   const art = <Art thing={shown} port={{ plugged: card.plugged }} waits={waitsUntil !== undefined} done={done} />;
   return (
-    <div className={`lane ${size}`}>
+    <div className={`lane ${size} ${size === 'small' && !must ? 'idle' : ''}`}>
       <div className="lane-art">{Grip ? <Grip card={card} name={name}>{art}</Grip> : art}</div>
       {waitsUntil !== undefined ? (
         <Cap size={size} name={name} tone="go" mark="aim">
@@ -88,11 +88,14 @@ export function KeyLane({ thing, size, say, done, works }: { thing: Thing; size:
   );
 }
 
-/** The desk itself. `where` is "Your computer", or "Your cloud account". */
-export function Desk({ where = 'Your computer', children }: { where?: string; children: ReactNode }) {
+/**
+ * The desk itself. `where` is "Your computer", or "Your cloud account". `close`: a card is touched now, so in a small window the
+ * drawings are smaller and only the needed cards are drawn: the list and the card that blinks are seen together.
+ */
+export function Desk({ where = 'Your computer', close, children }: { where?: string; close?: boolean; children: ReactNode }) {
   return (
-    <div className="desk">
-      <p className="mb-1 ml-3.5 text-label text-dim">{where}</p>
+    <div className={`desk ${close ? 'close' : ''}`}>
+      <p className="where mb-1 ml-3.5 text-label text-dim">{where}</p>
       {children}
     </div>
   );
@@ -108,7 +111,7 @@ export function NewCardDesk({ step, now }: { step: Extract<Step, { kind: 'new-ca
   const lead = fresh ?? (plugged.length ? undefined : blank[0]);
   const becomes: Thing = { name: step.card, kind: 'card', role: step.role, colour: step.colour };
   return (
-    <Desk>
+    <Desk close={now.phase === 'touch'}>
       {known.map((c) =>
         c.id === now.fresh ? (
           <Lane key={c.id} card={c} size="big" done />
@@ -138,7 +141,7 @@ export function NewCardDesk({ step, now }: { step: Extract<Step, { kind: 'new-ca
 export function TouchDesk({ needs, only, now, children }: { needs: string[]; only: boolean; now: Now; children?: ReactNode }) {
   const { cards } = useView();
   return (
-    <Desk>
+    <Desk close={now.phase === 'run'}>
       {children}
       {cards.map((c) => {
         if (c.name && needs.includes(c.name)) {
