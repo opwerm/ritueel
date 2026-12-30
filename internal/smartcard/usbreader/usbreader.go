@@ -95,21 +95,34 @@ const vendorYubico = 0x1050
 func List() ([]string, error) { return system{discover: usbccid.DiscoverHost}.list() }
 
 func (s system) list() ([]string, error) {
-	found, err := s.discover(usbccid.Filter{VendorID: vendorYubico})
+	found, err := s.cards()
 	if err != nil {
-		return nil, fmt.Errorf("usbreader: the USB ports were not read: %w", err)
+		return nil, err
 	}
 	var ports []string
 	for _, c := range found {
-		// A port that Open would refuse is no choice.
-		if c.VendorID == vendorYubico && portName.MatchString(c.PortPath) {
-			ports = append(ports, c.PortPath)
-		}
+		ports = append(ports, c.PortPath)
 	}
 	return ports, nil
 }
 
-// system is the machine that the devices are on: the real one in [Open] and [List], a made-up one in the tests.
+// cards returns the devices of the maker with a smart-card interface, from the USB tree alone.
+func (s system) cards() ([]usbccid.Candidate, error) {
+	found, err := s.discover(usbccid.Filter{VendorID: vendorYubico})
+	if err != nil {
+		return nil, fmt.Errorf("usbreader: the USB ports were not read: %w", err)
+	}
+	var cards []usbccid.Candidate
+	for _, c := range found {
+		// A port that Open would refuse is no choice.
+		if c.VendorID == vendorYubico && portName.MatchString(c.PortPath) {
+			cards = append(cards, c)
+		}
+	}
+	return cards, nil
+}
+
+// system is the machine that the devices are on: the real one in the exported functions, a made-up one in the tests.
 type system struct {
 	discover func(usbccid.Filter) ([]usbccid.Candidate, error)
 	open     func(usbccid.Candidate) (usbccid.Port, error)
@@ -145,16 +158,25 @@ func (s system) claim(c Choice) (openpgpapp.Serial, *reader, error) {
 	if len(found) != 1 || found[0].PortPath != c.Port {
 		return 0, nil, fmt.Errorf("%w: %s", ErrNoSuchPort, c.Port)
 	}
-	port, err := s.open(found[0])
+	r, err := s.openReader(found[0])
 	if err != nil {
-		return 0, nil, translate(err)
+		return 0, nil, err
+	}
+	return serial, r, nil
+}
+
+// openReader opens one device and claims its smart-card interface. The card gets nothing yet.
+func (s system) openReader(c usbccid.Candidate) (*reader, error) {
+	port, err := s.open(c)
+	if err != nil {
+		return nil, translate(err)
 	}
 	// From here the reader owns the port and closes it on every error.
-	r, err := ccid.Open(port, ccid.Options{Candidate: &found[0], Clock: s.clock})
+	r, err := ccid.Open(port, ccid.Options{Candidate: &c, Clock: s.clock})
 	if err != nil {
-		return 0, nil, translate(err)
+		return nil, translate(err)
 	}
-	return serial, &reader{r: r}, nil
+	return &reader{r: r}, nil
 }
 
 // reader is the CCID reader as a [openpgpapp.Transport]. It is not exported, so that no caller holds a card
