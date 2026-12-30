@@ -1,11 +1,14 @@
 #!/usr/bin/env node
-// One screen: the start page (/) and the five case pages must fit the window with no scroll at 1440x900
-// and at 1920x970, in the light and in the dark theme, with 5 percent of the window's height to spare.
-// A real render in headless Chrome, the same launch and the same small CDP client as check-render.mjs.
+// One screen, at 1440x900 and at 1920x970, in the light and in the dark theme, with 5 percent of the
+// window's height to spare. A real render in headless Chrome, the same launch and the same small CDP
+// client as check-render.mjs.
 //
-// What is measured: the bottom of the page's footer, the last element of the page, in pixels from
-// the top of the document (its box plus the scroll position). The page fits when that bottom is at
-// most 95 percent of the window's height. scrollHeight is not used: Chrome never reports it below
+// What is measured: on a case page, the bottom of the page's footer, the last element of the page, so
+// the whole page fits with no scroll. On the start page (/), which may be taller than the window: the
+// whole block "What do you want to do?" with its two buttons, and the heading "Which case is yours?"
+// below it, are seen with no scroll. A start page without the block, without both buttons or without
+// that heading fails. Each bottom is in pixels from the top of the document (its box plus the scroll
+// position) and must be at most 95 percent of the window's height. scrollHeight is not used: Chrome never reports it below
 // the window's height, so it cannot say how much room is left. The headroom is for another font on
 // a CI runner, where a line may wrap one more time. A phone is not measured: its cards stack and
 // the page scrolls; only "no sideways scroll" is checked there (check-render.mjs does it for the
@@ -107,9 +110,18 @@ const MEASURE = `(async () => {
   await document.fonts.ready;
   const footer = [...document.querySelectorAll('footer')].pop();
   const last = footer ?? document.querySelector('main');
+  const end = (el) => Math.round(el.getBoundingClientRect().bottom + window.scrollY);
+  // the start page: what must be seen at once
+  const first = [
+    document.querySelector('.want-frame'),
+    ...document.querySelectorAll('.want-frame .want > p a'),
+    document.getElementById('which-case-is-yours'),
+  ];
+  const firstSeen = first.length === 4 && first.every((el) => el && el.getBoundingClientRect().height > 0);
   return {
     innerHeight: window.innerHeight,
-    bottom: Math.round(last.getBoundingClientRect().bottom + window.scrollY),
+    bottom: end(last),
+    first: firstSeen ? Math.max(...first.map(end)) : null,
     scrollHeight: document.documentElement.scrollHeight,
     scrollW: document.documentElement.scrollWidth,
     clientW: document.documentElement.clientWidth,
@@ -157,11 +169,15 @@ try {
         const m = await measure(cdp, base, path, size);
         const limit = Math.floor(m.innerHeight * HEADROOM);
         const problems = [];
-        if (m.bottom > limit) problems.push(`the page ends at ${m.bottom} px; the limit is ${limit} px (95 percent of ${m.innerHeight}); ${m.bottom - limit} px over`);
+        const start = path === '/';
+        const bottom = start ? m.first : m.bottom;
+        const what = start ? 'the block "What do you want to do?" and the heading "Which case is yours?" end' : 'the page ends';
+        if (bottom === null) problems.push('the block "What do you want to do?", one of its two buttons or the heading "Which case is yours?" is missing');
+        else if (bottom > limit) problems.push(`${what} at ${bottom} px; the limit is ${limit} px (95 percent of ${m.innerHeight}); ${bottom - limit} px over`);
         if (m.scrollW > m.clientW) problems.push(`the page scrolls sideways (${m.scrollW} > ${m.clientW})`);
         if (m.h1 !== 1) problems.push(`the page has ${m.h1} h1`);
         if (m.sidebar) problems.push('the page has the side menu; a case page and the start page stand alone');
-        rows.push({ path, theme, size: size.join('x'), window: m.innerHeight, bottom: m.bottom, limit, scrolls: m.scrollHeight > m.innerHeight, ok: problems.length === 0 });
+        rows.push({ path, theme, size: size.join('x'), window: m.innerHeight, bottom: bottom ?? '-', limit, scrolls: m.scrollHeight > m.innerHeight, ok: problems.length === 0 });
         if (problems.length) { failed++; for (const p of problems) console.error(`check-fit: FAIL ${path} at ${size.join('x')}, ${theme}: ${p}`); }
       }
       ran++;

@@ -21,7 +21,7 @@ Why a passkey: it is a key pair made for one site. The site keeps only the publi
 
 ## What ritueel does for you
 
-No ritueel tool is needed for your own logins. This page gives you advice instead.
+No ritueel tool is needed for your own logins: ritueel does not make passkeys. This page gives you advice instead.
 
 ---
 

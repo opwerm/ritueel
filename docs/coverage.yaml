@@ -56,8 +56,10 @@
       why: The choice when no root-only account exists. The two root keys can be made today, with test keys only; nothing is certified under them yet.
       milestone: M6
     - way: Root key in a file
-      state: rejected
-      why: Unsafe for a real root. Allowed for test roots and drills.
+      advice: possible
+      state: tool-planned
+      why: A copy leaves no trace. Replaced within three years (record 0019, rule 9). Only a test root in a file is built.
+      milestone: after the first version (proposed)
     - way: One card, no second
       state: rejected
       why: No second independent key.
@@ -93,8 +95,10 @@
       state: no-tool
       why: OpenPGP stays for RPM, DEB and old systems.
     - way: Root key in a file, anywhere
-      state: rejected
-      why: A software root never anchors a release.
+      advice: possible
+      state: tool-planned
+      why: A copy leaves no trace. Replaced within three years (record 0019, rule 9). No release root in a file is built.
+      milestone: after the first version (proposed)
     - way: One key, no second
       state: rejected
       why: On cards, no second independent key.

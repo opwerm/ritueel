@@ -3,6 +3,7 @@ import starlight from '@astrojs/starlight';
 import starlightLinksValidator from 'starlight-links-validator';
 import { partsMdastPlugin } from './lib/parts.mjs';
 import { excludeFromLinkCheck } from './lib/link-check.mjs';
+import { SECTIONS } from './lib/menu.mjs';
 import { EDIT_BASE } from './lib/published.mjs';
 
 // The links between pages are not resolved here. A page of docs/ links a file by a path relative to
@@ -89,63 +90,20 @@ export default defineConfig({
       ],
       // The look is Starlight's own: its parts and templates, with the colours and the fonts set through
       // its variables (theme.css, fonts.css). site.css holds the few rules a page is broken without,
-      // each with its reason. Two parts of Starlight are ours: the name in the header has the link "About" beside
-      // it, and the footer says who maintains the project where a date of the last update would stand.
-      components: { SiteTitle: './src/components/SiteTitle.astro', LastUpdated: './src/components/LastUpdated.astro' },
+      // each with its reason. Three parts of Starlight are ours: the name in the header has the five entries
+      // of the site beside it, the menu of a phone shows them first, and the footer says which release it is
+      // and who maintains the project where a date of the last update would stand.
+      components: { SiteTitle: './src/components/SiteTitle.astro', Sidebar: './src/components/Sidebar.astro', LastUpdated: './src/components/LastUpdated.astro' },
       expressiveCode: { customizeTheme: codeSyntaxColours },
       customCss: ['./src/styles/theme.css', './src/styles/fonts.css', './src/styles/site.css'],
       routeMiddleware: './src/route-middleware.ts',
-      // The menu is eight entries, Cases first (docs/contributing/pages.md, "What is published"). The
-      // pages are those of site/published.txt; a slug that is not on the list fails the build. The
-      // start page and the hand-off contract are not in the menu; the design page links the contract.
-      sidebar: [
-        {
-          label: 'Cases',
-          collapsed: false,
-          items: [
-            { slug: 'pki', label: 'Private CA' },
-            { slug: 'sign-releases', label: 'Project releases' },
-            { slug: 'commits', label: 'Commits and releases' },
-            { slug: 'ssh', label: 'SSH logins' },
-            { slug: 'logins', label: 'Own logins' },
-          ],
-        },
-        {
-          // The guides in which every step uses a tool that exists today.
-          label: 'Do it today',
-          collapsed: false,
-          items: [
-            { slug: 'guides/openpgp-sign-git', label: 'Sign git commits' },
-            { slug: 'guides/openpgp-sign-releases', label: 'Sign releases' },
-            { slug: 'guides/openpgp-ssh-authentication', label: 'SSH with a key on a card' },
-            { slug: 'guides/make-a-recovery-pair', label: 'A recovery pair for backups' },
-          ],
-        },
-        {
-          label: 'Understand',
-          collapsed: false,
-          items: [
-            { slug: 'learn/what-is-a-root', label: 'What is a root?' },
-            { slug: 'learn/life-of-a-root', label: 'The life of a root' },
-            { slug: 'learn/choosing-where-a-root-lives', label: 'Where a root key lives' },
-            { slug: 'learn/chain-private-pki', label: 'Private PKI' },
-            { slug: 'learn/chain-openpgp', label: 'OpenPGP' },
-            { slug: 'learn/chain-ssh', label: 'SSH' },
-            { slug: 'learn/revoke', label: 'Revoke' },
-          ],
-        },
-        { label: 'How it works', slug: 'how-it-works' },
-        // The demo of the local page is a build product (public/demo), not a page of the docs.
-        { label: 'Demo', link: '/demo/' },
-        {
-          label: 'Status and roadmap',
-          collapsed: false,
-          // The status page is built from the repository and the issues (src/pages/status.astro).
-          items: [{ label: 'Status', link: '/status/' }, { slug: 'tested', label: 'Tested on real cards' }, { slug: 'roadmap', label: 'Roadmap' }],
-        },
-        { label: 'Glossary', slug: 'glossary' },
-        { label: 'The design', slug: 'design' },
-      ],
+      // The groups of the side lists of every section (site/lib/menu.mjs); the route middleware shows on
+      // each page only those of its section. The pages are those of site/published.txt and the aliases of
+      // site/lib/published.mjs; a slug that is not built fails the build. The start page and the hand-off
+      // contract are in no list; the design page links the contract.
+      sidebar: Object.values(SECTIONS)
+        .flat()
+        .map((group) => ({ ...group, collapsed: false })),
       plugins: [
         // Fails the build on a broken internal link or anchor of a published page. The sync
         // resolves every link when it copies a page, so a copy holds site addresses and addresses

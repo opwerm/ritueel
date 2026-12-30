@@ -11,9 +11,7 @@
 - Today: [log in with a key on your card](guides/openpgp-ssh-authentication.md). Or use 1Password with its SSH agent.
 - Use an [SSH CA](learn/chain-ssh.md): a person joins or leaves without a change on every host.
 - Keep the daily SSH CA key in the system that issues certificates.
-- Keep the break-glass (emergency) SSH CA key in a [cloud key](learn/choosing-where-a-root-lives.mdx) (ritueel support planned, [M4](roadmap.md)). Or keep it on two [root cards](how-it-works/index.mdx#root-card) (ritueel support planned, [M6](roadmap.md)).
-
-M4 and M6 are milestones on the [roadmap](roadmap.md).
+- Keep the break-glass (emergency) SSH CA key in a [cloud key](learn/choosing-where-a-root-lives.mdx) (not built yet). Or keep it on two [root cards](how-it-works/index.mdx#root-card) (not built yet).
 
 ## What not to do
 
@@ -23,15 +21,15 @@ M4 and M6 are milestones on the [roadmap](roadmap.md).
 
 ## What ritueel does for you
 
-ritueel will keep a signed list of the CA keys your hosts trust. It will also plan each use of the break-glass key. It does not issue SSH certificates.
+ritueel will keep a signed list of the CA keys your hosts trust. It will also plan each use of the break-glass key. It does not issue SSH certificates. ritueel's part here is the key; the rest is SSH's own.
 
 ---
 
 **ritueel: a command-line program for root keys. In test; version 0.2.0 is an unsigned pre-release.**
 
-Built today: [the list of commands](reference/cli.md#built-so-far).
+Built today: [the list of commands](reference/commands.md).
 
-**[Use a key on your card today](guides/openpgp-ssh-authentication.md)**
+**[Log in with SSH and a key on a card](guides/openpgp-ssh-authentication.md)**
 
 ## Read next
 

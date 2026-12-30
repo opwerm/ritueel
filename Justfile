@@ -75,8 +75,8 @@ site-test-worker: site-install
 site-render dir='':
     site/scripts/check-render.mjs site/dist {{ dir }}
 
-# One screen (site/scripts/check-fit.mjs): the start page and the five case pages in headless Chrome at
-# 1440x900 and 1920x970, in the light and the dark theme, with 5 percent of the window's height to spare,
+# One screen (site/scripts/check-fit.mjs): the five case pages whole, and the first question of the start
+# page with the next heading, in headless Chrome at 1440x900 and 1920x970, in the light and the dark theme, with 5 percent of the window's height to spare,
 # and no sideways scroll at 400 px. The pages are the start page and the field `page` of each case in
 # docs/coverage.yaml. Prints the bottom of each page against its limit. Needs `just site-build` and
 # Chrome or Chromium (CHROME, or on PATH).

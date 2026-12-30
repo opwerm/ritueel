@@ -10,11 +10,9 @@
 
 - Today: [sign git commits with a key on your card](guides/openpgp-sign-git.md).
 - Keep your [OpenPGP primary key](learn/chain-openpgp.md), the main key, offline in an encrypted file. Keep two copies in different places.
-- Better: two main keys, one born on each of two [root cards](how-it-works/index.mdx#root-card) (built, proven with test keys only, [M3](roadmap.md)). Never a file.
-- Put a signing subkey and an authentication subkey on a [day-to-day card](how-it-works/index.mdx#day-to-day-card) (ritueel makes them on the card, [M3](roadmap.md)).
+- Better: two main keys, one born on each of two [root cards](how-it-works/index.mdx#root-card) (works today, proven with test keys only). Never a file.
+- Put a signing subkey and an authentication subkey on a [day-to-day card](how-it-works/index.mdx#day-to-day-card) (ritueel makes them on the card: works today).
 - Sign your own releases with cosign, and add OpenPGP where users need it.
-
-M3 is a milestone on the [roadmap](roadmap.md).
 
 ## What not to do
 
@@ -29,9 +27,9 @@ ritueel adopts your primary key, or makes two new ones on root cards, and binds 
 
 **ritueel: a command-line program for root keys. In test; version 0.2.0 is an unsigned pre-release.**
 
-Built today: [the list of commands](reference/cli.md#built-so-far).
+Built today: [the list of commands](reference/commands.md).
 
-**[Sign your commits today](guides/openpgp-sign-git.md)**
+**[Make your GPG key](guides/main-keys-on-cards.md)** on GitHub · [Install ritueel](install.md) · [Sign git commits and tags](guides/openpgp-sign-git.md)
 
 ## Read next
 

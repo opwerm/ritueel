@@ -79,6 +79,23 @@ export const pages = {
       'Make the recovery pair that your backups are closed to, on your own computer: the passphrase on paper, the closed file and its check.',
   },
 
+  'install.md': {
+    description:
+      'Install ritueel on Linux: download the unsigned pre-release 0.2.0, check it, start it, and see which computer and which cards you need.',
+  },
+  'reference/commands.md': {
+    description: 'The commands that are built in ritueel 0.2.0, one line each, and the exit codes.',
+    tableOfContents: false,
+  },
+  'guides/index.md': {
+    description: "The guides of ritueel in the order of a key's life, with what is built today and what is not built yet.",
+    tableOfContents: false,
+  },
+  'learn/index.md': {
+    description: 'Three questions about a root key: what it is, where it lives and what happens to it over its life.',
+    tableOfContents: false,
+  },
+
   'learn/what-is-a-root.mdx': {
     description:
       'A root is what outsiders trust without further proof. What it is in X.509 and in OpenPGP, and what is at stake if it is lost or stolen.',

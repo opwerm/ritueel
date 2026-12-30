@@ -57,6 +57,24 @@ export function isRecord(file) {
   return /^decisions\/\d{4}-.+\.md$/.test(file) && !file.startsWith('decisions/0000-');
 }
 
+// The guides that a page names and that the site does not publish yet. A link to one of them leads to
+// its file at the tag of the newest release, so that the guide fits the program that the reader has.
+// The words "on GitHub" stand beside such a link (site/test/menu.test.mjs). When a guide is published,
+// take it off this list: the link then leads to its page. Change TAG with each release.
+export const TAG = 'v0.2.0';
+export const GUIDES_AT_TAG = [
+  'guides/main-keys-on-cards.md',
+  'guides/company-root-on-two-cards.md',
+  'guides/re-sign-yearly.md',
+  'guides/lost-root-card.md',
+  'guides/prepare-a-root-card.md',
+];
+
+/** The address on GitHub of a docs file that the site does not publish. */
+export function unpublishedUrl(file) {
+  return GUIDES_AT_TAG.includes(file) ? `${REPOSITORY}/blob/${TAG}/docs/${file}` : githubUrl(file);
+}
+
 /** The address a docs file has on the site (with the trailing slash the site uses). */
 export function addressOf(file) {
   if (file === 'index.mdx' || file === 'index.md') return '/';

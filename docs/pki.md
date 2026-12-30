@@ -7,10 +7,10 @@
 
 ## What to do
 
-- Keep the root in a [cloud key](learn/choosing-where-a-root-lives.mdx) with a copy in a second region (ritueel support planned, [M4](roadmap.md)).
-- Or keep it on two [root cards](how-it-works/index.mdx#root-card) (ritueel support partly built, [M6](roadmap.md)).
+- Keep the root in a [cloud key](learn/choosing-where-a-root-lives.mdx) with a copy in a second region (not built yet).
+- Or keep it on two [root cards](how-it-works/index.mdx#root-card) (works today, in part).
 
-M4 and M6 are milestones on the [roadmap](roadmap.md). ritueel can make a company's root on two root cards, proven with test keys only. It can also renew that root each year, proven the same way. It cannot yet certify anything under it.
+ritueel can make a company's root on two root cards, proven with test keys only. It can also renew that root each year, proven the same way. It cannot yet certify anything under it.
 
 ## What not to do
 
@@ -38,9 +38,9 @@ Aim: in three years, another person repeats the ceremony, and the history will s
 
 **ritueel: a command-line program for root keys. In test; version 0.2.0 is an unsigned pre-release.**
 
-Built today: [the list of commands](reference/cli.md#built-so-far).
+Built today: [the list of commands](reference/commands.md).
 
-**[See a ceremony in pictures](how-it-works/index.mdx#sign-an-intermediate)**
+**[Make a certificate root](guides/company-root-on-two-cards.md)** on GitHub · [Install ritueel](install.md) · [See a ceremony in pictures](how-it-works/index.mdx#sign-an-intermediate)
 
 ## Read next
 

@@ -25,6 +25,14 @@ commits.md
 ssh.md
 logins.md
 
+# How to get the program, and the two overviews of the menu (Guides and Understand).
+install.md
+guides/index.md
+learn/index.md
+
+# The commands of the release, in short. The full reference, docs/reference/cli.md, stays in the repository.
+reference/commands.md
+
 # Do it today: the guides in which every step uses a tool that exists.
 guides/openpgp-sign-git.md
 guides/openpgp-sign-releases.md
