@@ -50,26 +50,49 @@ func (l *Leader) person() person {
 const fromFile = "file"
 
 // OpenOldKey is the step "open your old key": the person types the passphrase of the exported file, and sees whose key it is. ritueel
-// cannot take a key out of GPG itself yet. It takes the first file that the computer names: choosing another one is not built yet.
+// cannot take a key out of GPG itself yet. It takes the first file that the computer names, or the one that the person chose.
 func (l *Leader) OpenOldKey(ctx context.Context) error {
 	defer l.follow(ctx, l.s.cfg.Places.OldKeys)()
+	var chosen *choice
 	for {
 		var file Spot
+		var shows Now
 		a, err := l.Until(ctx, func() (Now, []string, bool) {
+			if chosen != nil && !l.still(chosen, false) {
+				chosen = nil
+			}
 			files, err := l.s.cfg.Places.OldKeys()
 			if err != nil {
 				l.s.cfg.Fault(err)
 			}
+			if chosen != nil {
+				files = []Spot{chosen.spot}
+			}
+			takes := []string{actOldKeyFrom, actOldKeyFile}
 			if len(files) == 0 {
-				return Now{Phase: PhaseForm, OldKey: &OldKeyView{From: fromFile, NoFile: true}}, []string{actOldKeyFrom}, false
+				file, shows = Spot{}, Now{Phase: PhaseForm, OldKey: &OldKeyView{From: fromFile, NoFile: true}}
+				return shows, takes, false
 			}
 			file = files[0]
-			return Now{Phase: PhaseForm, OldKey: &OldKeyView{From: fromFile, File: file.Name}, Ask: &Ask{Kind: AskOldKey}}, []string{actOldKeyFrom, asks(AskOldKey)}, false
+			shows = Now{Phase: PhaseForm, OldKey: &OldKeyView{From: fromFile, File: file.Name}, Ask: &Ask{Kind: AskOldKey}}
+			return shows, append(takes, asks(AskOldKey)), false
 		})
 		if err != nil {
 			return err
 		}
-		if a.word == actOldKeyFrom { // only a file can be used, so the state stays
+		switch {
+		case a.word == actOldKeyFrom: // only a file can be used, so the state stays
+			continue
+		case a.word == actOldKeyFile:
+			c, err := l.choose(ctx, chooseOldKey, 0, shows, "")
+			if err != nil {
+				return err
+			}
+			if c != nil {
+				chosen = c
+			}
+			continue
+		case chosen != nil && !l.still(chosen, false): // it was changed after it was shown: it is not read
 			continue
 		}
 		if l.old, err = l.unlock(ctx, file.Path); err != nil {
@@ -185,8 +208,8 @@ func (l *Leader) follow(ctx context.Context, look func() ([]Spot, error)) (end f
 	return cancel
 }
 
-// twoPlaces are the two places for files, or fewer when the computer has fewer. The first is the one that holds the locked old key already, and
-// else the first that the computer names. Choosing others is not built yet.
+// twoPlaces are the two places for files, or fewer when the computer has fewer. A place that the person chose stands where they
+// put it, as long as it is there. The others are those that the computer names, with the one first that holds the locked old key already.
 func (l *Leader) twoPlaces() []Spot {
 	all, err := l.s.cfg.Places.Folders()
 	if err != nil {
@@ -195,20 +218,86 @@ func (l *Leader) twoPlaces() []Spot {
 	if i := slices.IndexFunc(all, func(p Spot) bool { return l.lockedKeyIn(p) != "" }); i > 0 {
 		all = slices.Concat(all[i:i+1], all[:i], all[i+1:])
 	}
-	return all[:min(2, len(all))]
+	var taken []Spot
+	for i, c := range l.chosen {
+		if c == nil {
+			continue
+		}
+		if !l.still(c, true) {
+			l.chosen[i] = nil
+			continue
+		}
+		taken = append(taken, c.spot)
+	}
+	free := func(p Spot) bool {
+		return !slices.ContainsFunc(taken, func(t Spot) bool { return sameFolder(t.Path, p.Path) })
+	}
+	var out []Spot
+	for n, c := range l.chosen {
+		if c != nil {
+			out = append(out, c.spot)
+			continue
+		}
+		// a change of the one place leaves the other as it was shown, when it can
+		i := n
+		if i >= len(all) || !free(all[i]) {
+			i = slices.IndexFunc(all, free)
+		}
+		if i >= 0 {
+			out, taken = append(out, all[i]), append(taken, all[i])
+		}
+	}
+	// the locked key can lie in a place that was chosen as the second one
+	if len(out) == 2 && l.lockedKeyIn(out[1]) != "" && l.lockedKeyIn(out[0]) == "" {
+		out[0], out[1] = out[1], out[0]
+		l.chosen[0], l.chosen[1] = l.chosen[1], l.chosen[0]
+	}
+	return out
 }
 
-// askPlaces shows the two places until the person presses the button.
-func (l *Leader) askPlaces(ctx context.Context, press string) error {
+// askPlaces shows the two places until the person presses the button. The first fixed places cannot be changed any more.
+func (l *Leader) askPlaces(ctx context.Context, press string, fixed int) error {
 	defer l.follow(ctx, l.s.cfg.Places.Folders)()
-	_, err := l.Until(ctx, func() (Now, []string, bool) {
-		l.places = l.twoPlaces()
-		now := Now{Phase: PhaseForm, Places: namesOf(l.places)}
-		if len(l.places) < 2 {
-			return now, nil, false
+	for {
+		var shows Now
+		a, err := l.Until(ctx, func() (Now, []string, bool) {
+			l.places = l.twoPlaces()
+			shows = Now{Phase: PhaseForm, Places: namesOf(l.places)}
+			var takes []string
+			for at := fixed; at < len(l.places); at++ {
+				takes = append(takes, changeOf(at))
+			}
+			if len(l.places) == 2 {
+				takes = append(takes, press)
+			}
+			return shows, takes, false
+		})
+		if err != nil {
+			return err
 		}
-		return now, []string{press}, false
-	})
+		if a.word == press {
+			// what was shown is what is used: a place that is gone since then is not replaced without a word
+			if slices.Equal(l.places, l.twoPlaces()) {
+				return nil
+			}
+			continue
+		}
+		if err := l.changePlace(ctx, a.at, shows); err != nil {
+			return err
+		}
+	}
+}
+
+// changePlace lets the person choose the place with the number at, from 0.
+func (l *Leader) changePlace(ctx context.Context, at int, back Now) error {
+	other := ""
+	if i := 1 - at; i < len(l.places) {
+		other = l.places[i].Path
+	}
+	c, err := l.choose(ctx, chooseBackupPlace, at+1, back, other)
+	if c != nil {
+		l.chosen[at] = c
+	}
 	return err
 }
 
@@ -222,7 +311,7 @@ func namesOf(places []Spot) (out []string) {
 // ChoosePlaces is the step "choose two places". After the old key was adopted, one of them must have its locked file.
 func (l *Leader) ChoosePlaces(ctx context.Context) error {
 	for {
-		if err := l.askPlaces(ctx, actPlacesChosen); err != nil {
+		if err := l.askPlaces(ctx, actPlacesChosen, 0); err != nil {
 			return err
 		}
 		if !l.Facts().Adopted || l.lockedKeyIn(l.places[0]) != "" {
@@ -314,8 +403,20 @@ func (l *Leader) noticeFolder() (string, error) {
 // SaveNotices is the step that writes the second copy of the files that can end a key.
 func (l *Leader) SaveNotices(ctx context.Context) error {
 	for {
-		if err := l.askPlaces(ctx, actSaveFiles); err != nil {
+		// the first copy is written, so the first place cannot be changed
+		if err := l.askPlaces(ctx, actSaveFiles, 1); err != nil {
 			return err
+		}
+		if !exists(l.in(l.places[0], noticeFolderName)) {
+			// the person chose it, and after a restart no place is known any more
+			if err := l.Say(ctx, "Where is the first copy?", "ritueel does not keep the places that you chose. Choose the folder where it saved the first copy."); err != nil {
+				return err
+			}
+			back := Now{Phase: PhaseForm, Places: namesOf(l.places)}
+			if err := l.changePlace(ctx, 0, back); err != nil {
+				return err
+			}
+			continue
 		}
 		l.Show(Now{Phase: PhaseWork, Places: namesOf(l.places)})
 		if err := copyFiles(l.in(l.places[0], noticeFolderName), l.in(l.places[1], noticeFolderName)); err == nil {

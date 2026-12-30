@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 
 	"ritueel.id/ritueel/internal/smartcard/openpgpcardtest"
@@ -33,7 +34,14 @@ func TestMain(m *testing.M) {
 // run, get a value that stays.
 func holdView(t *testing.T, name string, v any) {
 	t.Helper()
-	text := regexp.MustCompile(`"until": \d+`).ReplaceAllString(asJSON(t, v), `"until": 1798621215000`)
+	holdViewAs(t, name, v)
+}
+
+// holdViewAs is holdView for a state that names a folder of the test: swap has pairs of what stands there and what stays in the file.
+func holdViewAs(t *testing.T, name string, v any, swap ...string) {
+	t.Helper()
+	text := strings.NewReplacer(swap...).Replace(asJSON(t, v))
+	text = regexp.MustCompile(`"until": \d+`).ReplaceAllString(text, `"until": 1798621215000`)
 	text = regexp.MustCompile(`"fingerprint": "[0-9A-F]{4}( [0-9A-F]{4}){9}"`).ReplaceAllString(text,
 		`"fingerprint": "28E1 BF74 F9C9 C480 E8BB 4D06 94C6 D305 52E0 A390"`)
 	path := filepath.Join(views, name+".json")

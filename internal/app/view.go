@@ -27,6 +27,7 @@ type View struct {
 	Left   List[Left]  `json:"left"`
 	Goal   *GoalView   `json:"goal,omitempty"`
 	Just   *Just       `json:"just,omitempty"`
+	Choose *ChooseView `json:"choose,omitempty"`
 }
 
 // Owner is a person or an organisation with its keys.
