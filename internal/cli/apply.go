@@ -316,6 +316,10 @@ func applyError(err error) error {
 		return UsageError{Msg: usage.Msg}
 	case errors.As(err, &refused):
 		return Refusal{Reasons: refused.Reasons, Msg: refused.Msg}
+	case errors.As(err, &backend) && len(backend.Reasons) == 0:
+		// A touch that nobody gave and a card with OTP on have no code. As a refusal without one they would end in the
+		// words of an internal error, so the person reads the message, and the exit code is that of a failure.
+		return err
 	case errors.As(err, &backend):
 		return BackendRefusal{Reasons: backend.Reasons, Msg: backend.Msg}
 	case errors.Is(err, ceremony.ErrNotConfirmed):
