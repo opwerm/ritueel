@@ -27,6 +27,7 @@ import (
 	"ritueel.id/ritueel/internal/handoff/evidence/openpgpcard"
 	"ritueel.id/ritueel/internal/next"
 	"ritueel.id/ritueel/internal/openpgp/exporttest"
+	"ritueel.id/ritueel/internal/owners"
 	"ritueel.id/ritueel/internal/publish"
 	"ritueel.id/ritueel/internal/publish/servertest"
 	"ritueel.id/ritueel/internal/rootcard"
@@ -123,6 +124,27 @@ func (m *memory) DropPlan() error {
 	return nil
 }
 
+// ForgetCards drops the cards that the list knows, as a practice list does before a new practice.
+func (m *memory) ForgetCards() error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.book.Cards = nil
+	return nil
+}
+
+// AddBundle adds a folder that lies elsewhere.
+func (m *memory) AddBundle(owner, dir string, cards []owners.Card) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	i := slices.IndexFunc(m.book.Owners, func(o BookOwner) bool { return o.Name == owner })
+	if i < 0 {
+		m.book.Owners = append(m.book.Owners, BookOwner{ID: fmt.Sprintf("owner-%d", len(m.book.Owners)+1), Name: owner})
+		i = len(m.book.Owners) - 1
+	}
+	m.book.Owners[i].Bundles = append(m.book.Owners[i].Bundles, dir)
+	return nil
+}
+
 // spots are the places of the computer.
 type spots struct {
 	*computer
@@ -162,6 +184,7 @@ func (s *spots) set(key Spot) {
 type rig struct {
 	t        *testing.T
 	keeper   *memory
+	practice *memory // the list of practising, when the program has one
 	places   *spots
 	computer *computer
 	maker    *attesttest.Maker
@@ -579,9 +602,13 @@ func (r *rig) start() *Sitting {
 	if !r.noNetwork {
 		run = r.publishProcess
 	}
+	var practice Keeper
+	if r.practice != nil {
+		practice = r.practice
+	}
 	s, err := New(ctx, Config{
 		Publish: run, Lists: r.lists,
-		Window: r.person, Keeper: r.keeper, Places: r.places, Readers: r.readers(), Now: r.clock, RealRootCards: r.real,
+		Window: r.person, Keeper: r.keeper, Practice: practice, Places: r.places, Readers: r.readers(), Now: r.clock, RealRootCards: r.real,
 		Change: ceremony.ChangeInputs{Evidence: map[handoff.Store]handoff.EvidenceVerifier{handoff.StoreOpenPGPCard: verifier}},
 		Env: ceremony.Env{Self: func() (buildinfo.Program, error) {
 			return buildinfo.Program{Version: "v0.0.0-test", OSArch: "linux/amd64", SHA256: strings.Repeat("ab", 32)}, nil

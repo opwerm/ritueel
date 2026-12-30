@@ -16,6 +16,7 @@ import (
 	"io"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -36,6 +37,9 @@ type Computer struct {
 	// Keeper gives the list of owners, the names of the cards and the unfinished plan of the home folder, and holds them
 	// for this run until release is called. fault hears what could not be read and does not stop the goal.
 	Keeper func(home, settings string, now func() time.Time, fault func(error)) (keeper app.Keeper, release func(), err error)
+	// Practice gives the list of practising, which is kept apart from that of Keeper and is used while that one is held.
+	// nil cannot practise.
+	Practice func(home, settings string, now func() time.Time, fault func(error)) (app.Keeper, error)
 	// Fault says in one line that something went wrong, without a path or a serial number. nil says nothing.
 	Fault func(error) string
 }
@@ -85,12 +89,15 @@ const (
 	wayRoot   = "root"
 	waySign   = "sign"
 	wayChange = "change"
+	// wayPractise is the way of the command "ritueel practise", until it is known which goal is practised.
+	wayPractise = "practise"
 )
 
 const (
 	testOnlyKeys = "This version makes test keys on test cards only."
 	testOnlyGPG  = testOnlyKeys + " The name on your key must end with (TEST ONLY)."
 	freshPIN     = "Each new card must still have the PIN it came with. You choose your own during the goal."
+	practiceOnly = "This is practice, with test keys on spare cards only. The name on your key must end with (TEST ONLY)."
 )
 
 // MakeGPG leads a person to their own GPG key.
@@ -101,6 +108,21 @@ func MakeGPG(ctx context.Context, s Setup) (Done, error) {
 // MakeRoot leads a person to their own certificate root.
 func MakeRoot(ctx context.Context, s Setup) (Done, error) {
 	return lead(ctx, s, wayRoot, func(ctx context.Context, w *walker, _ app.View) error { return w.start(ctx, s.Place) })
+}
+
+const practiceTitle = "Practice: "
+
+// Practise leads a person through a whole goal with test keys on spare cards. Where they are kept is apart from the real keys.
+func Practise(ctx context.Context, s Setup) (Done, error) {
+	return lead(ctx, s, wayPractise, func(ctx context.Context, w *walker, _ app.View) error {
+		ways := []string{wayGPG, wayRoot}
+		i, err := w.pick("What do you want to practise?", []string{"making your own GPG key", "making your own certificate root"})
+		if err != nil {
+			return err
+		}
+		w.way = ways[i]
+		return w.change(ctx, app.ChangesWant{Goal: wayPractise, Way: w.way})
+	})
 }
 
 // lead opens what a goal needs, starts one of the way with start, and walks it to its end. A goal that was stopped before is
@@ -122,8 +144,18 @@ func lead(ctx context.Context, s Setup, way string, start func(context.Context, 
 		return Done{}, err
 	}
 	defer release()
+	// only the command that practises is given the list of practising: an unfinished practice then stops no other command
+	var practice app.Keeper
+	if way == wayPractise {
+		if s.Computer.Practice == nil {
+			return Done{}, &NotBuilt{Msg: "this program cannot practise"}
+		}
+		if practice, err = s.Computer.Practice(s.Home, s.Settings, s.Now, fault); err != nil {
+			return Done{}, err
+		}
+	}
 	sitting, err := app.New(ctx, app.Config{
-		Window: c, Keeper: keeper, Places: s.Computer.Places, Readers: s.Computer.Readers, Change: s.Change, Now: s.Now, Env: s.Env,
+		Window: c, Keeper: keeper, Practice: practice, Places: s.Computer.Places, Readers: s.Computer.Readers, Change: s.Change, Now: s.Now, Env: s.Env,
 		Typed: func() (io.Reader, *ceremony.Console) { return typed{c}, ceremony.NewConsole(s.Person, s.Out) },
 		Ran:   w.ran, Fault: fault,
 	})
@@ -152,10 +184,19 @@ func lead(ctx context.Context, s Setup, way string, start func(context.Context, 
 		return Done{}, err
 	}
 	v := state.(app.View)
+	if way == wayPractise {
+		if v.Goal != nil && !strings.HasPrefix(v.Goal.Title, practiceTitle) {
+			return Done{}, &NotBuilt{Msg: "You have a goal that is not finished: " + v.Goal.Title + ". Finish it first, then practise."}
+		}
+		w.practising = true
+	}
 	if v.Goal != nil {
 		w.way = wayOf(v.Goal)
 	}
 	switch w.way {
+	case wayPractise:
+		c.say("%s", practiceOnly)
+		c.say("%s", freshPIN)
 	case waySign:
 		c.say("%s", testOnlySign)
 	case wayChange:
@@ -179,6 +220,9 @@ func lead(ctx context.Context, s Setup, way string, start func(context.Context, 
 		again := w.way
 		if again == wayChange {
 			again = way
+		}
+		if w.practising {
+			again = wayPractise
 		}
 		err = fmt.Errorf("%w, and %s goes on from there", ErrStopped, command(again))
 	}
@@ -379,6 +423,8 @@ type walker struct {
 	// way is that of the goal: wayGPG, wayRoot, waySign or wayChange.
 	way     string
 	resumed bool
+	// practising is true for "ritueel practise".
+	practising bool
 	// service is the name of the service whose request is signed.
 	service string
 	// root is true while the goal is about a certificate root, which is published in another way than a GPG key. goal is its ID.

@@ -80,8 +80,7 @@ func changeOf(at int) string { return actChangePlace + ":" + strconv.Itoa(at) }
 // notHere are the acts of the page that no goal of this package waits for. A goal that comes to wait for one that chooses a
 // folder or a file uses [Leader.choose].
 var notHere = []string{
-	"open-folder",
-	"cards-marked", "end-day", "card-told", "open-keys",
+	"cards-marked", "end-day", "card-told",
 	"sign-cloud-yes", "sign-unlocked",
 	"project", "account-yes", "account-other", "use-read",
 }
@@ -120,7 +119,8 @@ func readAct(m window.Message) (act, error) {
 	a := act{word: word}
 	switch word {
 	case actSaveCalendar, actStop, actContinue, actEndPlan, actAgain, actNext, actOldKeyOther, actOldKeyNone, actPlacesChosen, actSaveFiles, actOldKeyFile, actChoosePlaces, actChooseBack, actCertPlace, actCertSave,
-		actSignOtherProgram, actSignSaveSteps, actSignHaveFiles, actSignChoose, actSignRequestYes, actSignEnd, actSignAnswerPlace, actSignAnswerSave, actSignInstalled:
+		actSignOtherProgram, actSignSaveSteps, actSignHaveFiles, actSignChoose, actSignRequestYes, actSignEnd, actSignAnswerPlace, actSignAnswerSave, actSignInstalled,
+		actOpenFolder, actOpenKeys:
 		return a, m.Read(&struct {
 			Do string `json:"do"`
 		}{})

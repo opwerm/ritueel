@@ -27,6 +27,8 @@ export function deadEnd(path: string): string | undefined {
   const [address = '', place] = path.split('#');
   if (/[?]/.test(address)) return `${path}: a query, and no page reads one`;
   const name = address.replace(/\/$/, '');
+  // "Try it" is no page of the docs: it is a build of its own, which the site serves at /try/.
+  if (name === 'try' && place === undefined) return existsSync(top('ui/try/index.html')) ? undefined : `${path}: no page`;
   const file = [`${name}.md`, `${name}.mdx`, `${name}/index.md`, `${name}/index.mdx`].find((f) => PUBLISHED.has(f));
   if (!file || !existsSync(top(`docs/${file}`))) return `${path}: no page`;
   return place === undefined || placesOf(file).includes(place) ? undefined : `${path}: no such place in the page`;

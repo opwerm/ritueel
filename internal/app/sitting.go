@@ -59,6 +59,8 @@ type Config struct {
 	// Fault hears a fault of the program, which has no place in the state for the page. It may hold a path, and holds no secret. nil
 	// is nobody.
 	Fault func(error)
+	// Practice keeps the keys of "Practise with test cards", apart from those of Keeper. nil is a front that does not offer it.
+	Practice Keeper
 }
 
 // errStopped is the end of a goal because the person stopped it.
@@ -80,6 +82,17 @@ type Sitting struct {
 	left    List[Left]
 	just    *Just
 	choose  *ChooseView
+	// While practising, cfg.Keeper is the practice keeper and cfg.RealRootCards is false; own, realCards, kept and real are what
+	// stood there before. practice is what practising left, for the page at all other times. See practise.go.
+	practising bool
+	own        Keeper
+	realCards  bool
+	kept       List[Left]
+	real       realKeys
+	practice   *PracticeView
+	// opened is the folder with keys that lies elsewhere and was chosen, and refusedFolder why one was not taken. See openkeys.go.
+	opened        *openedFolder
+	refusedFolder string
 	// job is the goal that is started, and lead ends it while it is led.
 	kind   Goal
 	job    Job
@@ -121,6 +134,16 @@ func New(ctx context.Context, cfg Config) (*Sitting, error) {
 	book, err := cfg.Keeper.Read()
 	if err != nil {
 		return nil, err
+	}
+	if book.Plan == nil && cfg.Practice != nil {
+		// a practice that was stopped is gone on with, like every goal
+		switch practice, err := cfg.Practice.Read(); {
+		case err != nil:
+			s.cfg.Fault(err)
+		case practice.Plan != nil:
+			s.enterPractice()
+			book = practice
+		}
 	}
 	if book.Plan != nil {
 		if s.kind, s.job, err = resume(*book.Plan); err != nil {
@@ -194,9 +217,13 @@ func (s *Sitting) look(ctx context.Context) error {
 			return err
 		}
 	}
+	var practice *PracticeView
+	if !s.practising {
+		practice = s.practiceSummary(ctx)
+	}
 	nameOwners(owners)
 	s.update(func() {
-		s.facts, s.owners, s.bundles = f, owners, bundles
+		s.facts, s.owners, s.bundles, s.practice = f, owners, bundles, practice
 		if idle {
 			s.order = pages
 		}
@@ -287,11 +314,14 @@ func (s *Sitting) View(ctx context.Context, after int64) (int64, any, error) {
 // view is the state of now. The caller holds the lock.
 func (s *Sitting) view() View {
 	v := View{Owners: s.owners, Cards: s.cardList(), Left: append(slices.Clone(s.left), s.publishLeft()...), Just: s.just, Choose: s.choose, Changes: s.changesView(),
-		Publish: s.publishFacts()}
+		Publish: s.publishFacts(), Practice: s.practice}
 	if s.goal != nil {
 		g := *s.goal
 		if p := s.pages[s.stepPage]; p != nil && p.published() {
 			g.Now.Phase = PhaseDone
+		}
+		if s.practising {
+			g.Title = "Practice: " + g.Title
 		}
 		v.Goal = &g
 	}
@@ -312,8 +342,13 @@ func (s *Sitting) Preview(_ context.Context, want window.Message) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if _, practise := job.(*practiseJob); practise && s.cfg.Practice == nil {
+		p, _ := unbuilt(want)
+		return p, nil
+	}
 	s.mu.Lock()
 	f, err := s.factsOf(job)
+	real := s.cfg.RealRootCards
 	s.mu.Unlock()
 	if err != nil {
 		return nil, err
@@ -322,11 +357,11 @@ func (s *Sitting) Preview(_ context.Context, want window.Message) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if plan, ok := p.(SignPlan); ok && !s.cfg.RealRootCards {
+	if plan, ok := p.(SignPlan); ok && !real {
 		plan.NotBuilt = signTestOnly
 		return plan, nil
 	}
-	if first, ok := p.(Preview); ok && !s.cfg.RealRootCards {
+	if first, ok := p.(Preview); ok && !real {
 		words := testOnly
 		if own, ok := job.(interface{ testWords() string }); ok {
 			words = own.testWords()
@@ -354,6 +389,9 @@ func (s *Sitting) Act(ctx context.Context, m window.Message) error {
 		return s.link(a.to)
 	case actSaveCalendar:
 		return s.saveCalendar(ctx)
+	}
+	if handled, err := s.openAct(ctx, a); handled {
+		return err
 	}
 	s.mu.Lock()
 	if w := s.wait; w != nil && slices.Contains(w.takes, a.word) {
@@ -389,6 +427,20 @@ func (s *Sitting) Act(ctx context.Context, m window.Message) error {
 		}
 		if _, there := job.(keyJob); there {
 			s.dir, s.facts = f.Dir, f
+		}
+		if practise, ok := job.(*practiseJob); ok {
+			if s.cfg.Practice == nil {
+				return window.ErrNotNow
+			}
+			// the cards of an earlier practice were emptied since, so their names are free again
+			if forget, ok := s.cfg.Practice.(interface{ ForgetCards() error }); ok {
+				if err := forget.ForgetCards(); err != nil {
+					s.cfg.Fault(err)
+					return window.ErrNotNow
+				}
+			}
+			s.enterPractice()
+			kind, job, s.facts, s.owners, s.bundles, s.dir = practise.kind, practise.job, f, nil, []*Facts{f}, ""
 		}
 		s.kind, s.job, s.just = kind, job, nil
 		// a goal of a bundle that is there works in it from the start
@@ -439,6 +491,10 @@ func (s *Sitting) Act(ctx context.Context, m window.Message) error {
 func (s *Sitting) factsOf(job Job) (*Facts, error) {
 	if k, there := job.(keyJob); there {
 		return k.find(s.sight())
+	}
+	if _, practise := job.(*practiseJob); practise {
+		// a practice begins with nothing, and the switch for real root cards is off for it
+		return &Facts{Cards: map[string]CardFacts{}, Labels: map[string]string{}, Prints: map[string]string{}, now: s.cfg.Now, env: s.env()}, nil
 	}
 	return s.facts, nil
 }
@@ -553,13 +609,18 @@ func (s *Sitting) end(l *Leader, err, why error) {
 	if err == nil || ended {
 		if err = s.cfg.Keeper.DropPlan(); err == nil {
 			s.mu.Lock()
+			practised := s.practising
 			left := append(slices.DeleteFunc(slices.Clone(s.left), func(old Left) bool {
 				return old.Kind == leftInstallRoot && slices.ContainsFunc(l.left, func(now Left) bool { return now.Kind == old.Kind && now.Root == old.Root })
 			}), l.left...)
-			dated := !ended && s.goal.ID != signID // a signature of an intermediate makes and renews no key of the person
+			dated := !ended && s.goal.ID != signID && !practised // a signature of an intermediate makes and renews no key of the person
 			s.mu.Unlock()
 			if dated {
 				left = s.withCalendar(context.WithoutCancel(s.life), left) // new and renewed keys have new dates
+			}
+			var practice *PracticeView // said in the same state in which the goal is gone
+			if practised {
+				practice = s.practiceSummary(context.WithoutCancel(s.life))
 			}
 			s.update(func() {
 				s.just, s.left = &Just{Made: s.goal.Way}, left
@@ -568,6 +629,11 @@ func (s *Sitting) end(l *Leader, err, why error) {
 				}
 				if ended {
 					s.just = nil
+				}
+				if practised {
+					s.just = nil // what practising left has a box of its own, and leaves no line to do
+					s.leavePractice()
+					s.practice = practice
 				}
 				s.goal, s.job, s.kind, s.lead, s.wait, s.dir = nil, nil, nil, nil, nil, ""
 			})
@@ -585,6 +651,17 @@ func (s *Sitting) end(l *Leader, err, why error) {
 		s.cfg.Fault(err)
 	}
 	s.rest(Now{Touched: l.rest.Touched, Stop: l.rest.Stop})
+	s.mu.Lock()
+	forgotten := s.practising && s.job == nil // a practice of which nothing was kept is over
+	if forgotten {
+		s.leavePractice()
+	}
+	s.mu.Unlock()
+	if forgotten {
+		if err := s.look(context.WithoutCancel(s.life)); err != nil {
+			s.cfg.Fault(err)
+		}
+	}
 }
 
 // rest shows a goal that is not led now, at the step that is next. now says how far that step was when it stopped. A goal of which nothing

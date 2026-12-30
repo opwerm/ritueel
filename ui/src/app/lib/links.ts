@@ -83,6 +83,7 @@ export const isOnline = (to: LinkName): boolean => to.page !== 'guide' || GUIDES
 export function pathOf(to: LinkName): string {
   if (to.page === 'github') return GITHUB[to.kind];
   if (to.page === 'help') return `help#${encodeURIComponent(to.code)}`;
+  if (to.page === 'try') return 'try/';
   return `${to.page === 'learn' ? 'learn' : 'guides'}/${encodeURIComponent(to.slug)}/`;
 }
 

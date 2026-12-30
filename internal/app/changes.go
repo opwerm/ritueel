@@ -149,6 +149,9 @@ type ChangesView struct {
 	Settings  string          `json:"settings"`
 	Backups   List[string]    `json:"backups"`
 	Done      List[Who]       `json:"done"`
+	// Found is the folder that "Use my keys on another computer" looks at, and Refused why one was not taken.
+	Found   *FoundKeys `json:"found,omitempty"`
+	Refused string     `json:"refused,omitempty"`
 }
 
 // CalendarDay is a day in the calendar. The month counts from 1.
@@ -263,7 +266,7 @@ func (s *Sitting) changesView() *ChangesView {
 			sheets[name] = &CardSheet{ID: at.cardID(f.Cards[name]), Keys: List[KeyLink]{{ID: id, Text: "Your keys on " + name}}, Lost: &WouldEnd{Keys: 1}}
 		}
 	}
-	if len(v.Keys) == 0 {
+	if len(v.Keys) == 0 && s.opened == nil && s.refusedFolder == "" {
 		return nil
 	}
 	// in the order of the list of cards, so that the state is the same each time
@@ -276,6 +279,11 @@ func (s *Sitting) changesView() *ChangesView {
 	if len(name) == 1 {
 		v.NextDay = Thing{Name: name[0], Kind: KindCard, Role: RoleDay, Colour: colourOf(RoleDay, s.facts.Book.days())}
 	}
+	if s.opened != nil {
+		found := s.opened.FoundKeys
+		v.Found = &found
+	}
+	v.Refused = s.refusedFolder
 	return v
 }
 
