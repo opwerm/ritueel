@@ -99,8 +99,8 @@ func toReplace(c *acCase, rel, old, new string) {
 }
 
 // The two lines that revoke prints after a takeover. The labels of the edit below are read from the first.
-var toRootStep = regexp.MustCompile(`(?m)^  in the root file: take the entry of key ([A-Z]) out of keys, give key ([A-Z]) role: published with replaces: ([A-Z]) ` +
-	`and the same overlap_until, keep its card and user_ids; with encryption: true, raise encryption_generation in the same edit$`)
+var toRootStep = regexp.MustCompile(`(?m)^  in the root file: take the entry of key ([A-Z]) out of keys, give key ([A-Z]) role: published with replaces: ` +
+	`(?:([A-Z]) and the same overlap_until|(none)), keep its card and user_ids; with encryption: true, raise encryption_generation in the same edit$`)
 
 const toCardStep = "  add a card file for a new day-to-day card and delegations with new names, then run ritueel apply until it says nothing to apply\n"
 
@@ -123,9 +123,12 @@ func toEditRoot(c *acCase, rel, printed string) {
 		return line
 	}
 	gone, next := entry(m[1]), entry(m[2])
-	overlap := regexp.MustCompile(`overlap_until: "[^"]*"`).FindString(gone)
+	replaces := "replaces: " + m[3] + ", " + regexp.MustCompile(`overlap_until: "[^"]*"`).FindString(gone)
+	if m[4] != "" { // a person who had no key before has no overlap
+		replaces = "replaces: " + m[4]
+	}
 	toReplace(c, rel, gone, "")
-	toReplace(c, rel, next, strings.Replace(next, "role: standby,", "role: published, replaces: "+m[3]+", "+overlap+",", 1))
+	toReplace(c, rel, next, strings.Replace(next, "role: standby,", "role: published, "+replaces+",", 1))
 }
 
 func toDelegation(c *acCase, name, capability, card string) {

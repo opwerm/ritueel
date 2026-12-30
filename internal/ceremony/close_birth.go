@@ -178,13 +178,17 @@ func (f *closeFacts) signerNames() map[string]string {
 func (f *closeFacts) birthLines() []string {
 	b, esc := f.plan.MainKeyBirth, jsonset.EscapeExact
 	var lines []string
-	if c := b.Certifier; c != nil {
+	switch c := b.Certifier; {
+	case c == nil && b.Adopted == nil: // the reader of the plan takes it only with no_earlier_key
+		lines = append(lines, fmt.Sprintf("the attempt is of the birth of your first main keys, %s to publish and %s as its standby",
+			esc(b.Keys[0].Label), esc(b.Keys[1].Label)))
+	case c != nil:
 		by := "the published key " + esc(c.Label)
 		if a := b.Adopted; a != nil {
 			by += " and the key " + esc(a.Label)
 		}
 		lines = append(lines, fmt.Sprintf("the attempt is of the birth of a new standby main key %s, which %s were to certify", esc(b.Keys[0].Label), by))
-	} else {
+	default:
 		lines = append(lines, fmt.Sprintf("the attempt is of the birth of the new main keys %s and %s, which the key %s was to certify",
 			esc(b.Keys[0].Label), esc(b.Keys[1].Label), esc(b.Adopted.Label)))
 	}

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/fsx"
 	"ritueel.id/ritueel/internal/history"
 	"ritueel.id/ritueel/internal/jsonset"
@@ -29,23 +30,23 @@ const (
 const (
 	adoptedAlreadyWords = "the bundle holds a completed adoption already, so the adoption of a key is not run against it; nothing was written"
 	ceremonyKindWords   = "the bundle holds a ceremony record that is not the adoption of a key or a change of that key"
-	// a person who had no key before (record 0027): the files are read, and no ceremony is built
-	bornBundleWords  = "the bundle started with the birth of its main keys and no earlier key, and this version runs no ceremony of such a bundle but ritueel revoke with a key; nothing was written"
-	noEarlierWords   = "says replaces: " + wanted.ReplacesNone + " of its published key, for a person who had no OpenPGP key before, and this version does not make the keys of such a bundle; nothing was written"
-	replacesOneWords = "the published key says replaces: " + wanted.ReplacesNone + ", and this bundle holds an adopted key: list that key with role: adopted and its fingerprint, and write its label in replaces and the day of the overlap in overlap_until"
+	// a person who had no key before (record 0027)
+	bornBundleWords   = "the bundle started with the birth of its main keys and no earlier key, so no key is adopted into it; nothing was written"
+	stoppedBirthWords = "a stopped birth of main keys left files in this bundle, and the trust set of an adoption has the first number: adopt your key in a new bundle"
+	replacesOneWords  = "the published key says replaces: " + wanted.ReplacesNone + ", and this bundle holds an adopted key: list that key with role: adopted and its fingerprint, and write its label in replaces and the day of the overlap in overlap_until"
 )
 
-// refuseNoEarlierKey refuses a root file that says that the person had no key before: as not built, or, in a bundle that holds an adopted key, as
-// a root file that is wrong.
-func refuseNoEarlierKey(rf rootFiles, adopted bool) error {
+// noEarlierKey reports whether the root file says that the person had no key before.
+func noEarlierKey(r *wanted.Root) bool {
+	return slices.ContainsFunc(r.Keys(), func(k wanted.Key) bool { return k.First })
+}
+
+// refuseNoEarlierKey refuses, in a bundle that holds an adopted key, a root file that says that the person had no key before.
+func refuseNoEarlierKey(rf rootFiles) error {
 	for _, r := range rf.roots {
-		if !slices.ContainsFunc(r.Keys(), func(k wanted.Key) bool { return k.First }) {
-			continue
-		}
-		if adopted {
+		if noEarlierKey(r) {
 			return fmt.Errorf("a wanted file is refused, and nothing was written: %w", &wanted.Error{Path: r.File.Path, Msg: replacesOneWords})
 		}
-		return fmt.Errorf("%w: the root file %s %s", ErrNotBuilt, jsonset.EscapeExact(r.File.Path), noEarlierWords)
 	}
 	return nil
 }
@@ -89,7 +90,7 @@ func inTheWay(fsys fsx.FS, st *history.State, closing string) (words []string, k
 	if facts.CompletedApplies > 0 {
 		return words, true
 	}
-	path, err := personalstate.FilesStand(fsys)
+	path, err := facts.UnlistedFile(fsys, birthLeftBy(fsys, st, closing)...)
 	if err != nil {
 		return nil, false
 	}
@@ -97,6 +98,20 @@ func inTheWay(fsys fsx.FS, st *history.State, closing string) (words []string, k
 		words = append(words, wayFiles)
 	}
 	return words, true
+}
+
+// birthLeftBy are the files that the closing record of the open attempt will list, when it is a birth of main keys, and nil for every other one or
+// when that cannot be told.
+func birthLeftBy(fsys fsx.FS, st *history.State, name string) []files.FileRef {
+	f, err := readCloseFacts(fsys, name)
+	if err != nil || f.plan.MainKeyBirth == nil {
+		return nil
+	}
+	left, err := standingBirth(fsys, st, f.plan)
+	if err != nil {
+		return nil
+	}
+	return left.files
 }
 
 // maxOpenLooked is the most open attempts whose files [openRefusal] looks at, to say whether a root file or a trust set stands from the
@@ -112,25 +127,43 @@ const maxOpenLooked = 8
 //  4. to 6. adopted: the files of the key must agree with the record ([ReasonKeyState], and a fault of a read is a failure); then the
 //     adoption of a key is refused as not built (exit code 1, [ErrNotBuilt]): a bundle that holds its adoption is applied to by a change of that key,
 //     which [bundleState] judges and the run of a change takes.
-//  7. born: a bundle that started with no earlier key is refused as not built.
+//  7. born: a bundle that started with no earlier key adopts none.
 //  8. a ceremony record of another kind: [ReasonCeremonyKind].
 //
 // It writes nothing, and it never walks the history again.
 func judgeBundle(fsys fsx.FS, insp *history.Inspection, facts *personalstate.Facts) (personalstate.Phase, error) {
 	phase, _, err := bundleState(fsys, insp, facts)
-	if err != nil {
+	switch {
+	case err != nil:
 		return phase, err
-	}
-	if phase.Adopted() {
+	case phase.Adopted():
 		return phase, fmt.Errorf("%w: %s", ErrNotBuilt, adoptedAlreadyWords)
+	case phase.HoldsKey():
+		return phase, fmt.Errorf("%w: %s", ErrNotBuilt, bornBundleWords)
 	}
-	return phase, nil
+	return phase, refuseStoppedBirth(fsys, facts)
+}
+
+// refuseStoppedBirth refuses the adoption of a key in a bundle in which a stopped birth of main keys left files, closed or not. Only a person who
+// first said that there was no key before can come to it (record 0027).
+func refuseStoppedBirth(fsys fsx.FS, facts *personalstate.Facts) error {
+	if len(facts.ClosedBirths) == 0 {
+		return nil
+	}
+	path, err := personalstate.FilesStand(fsys)
+	if err != nil {
+		return fmt.Errorf("%w, and nothing was written", err)
+	}
+	if path == "" {
+		return nil
+	}
+	return refused(ReasonFilesStand, "%s stands: %s", jsonset.EscapeExact(path), stoppedBirthWords)
 }
 
 // bundleState is the judgement of [judgeBundle] up to the point where the phases that hold an adoption part ways: for a bundle that holds one completed
 // adoption, with or without later closed attempts, whose files of the key agree with its record, it returns the verified state of the key and no error,
-// and the caller says what is built for it: a run refuses it as not built, and the plan of a change of the key is made from it. Every other phase is
-// refused as [judgeBundle] says.
+// and the caller says what is built for it: a run refuses it as not built, and the plan of a change of the key is made from it. A bundle that started
+// with the birth of its main keys and no earlier key is read in the same way. Every other phase is refused as [judgeBundle] says.
 func bundleState(fsys fsx.FS, insp *history.Inspection, facts *personalstate.Facts) (personalstate.Phase, *personalstate.State, error) {
 	if insp == nil || insp.State == nil || facts == nil {
 		return 0, nil, errors.New("the history gave no state, and nothing was written")
@@ -141,40 +174,42 @@ func bundleState(fsys fsx.FS, insp *history.Inspection, facts *personalstate.Fac
 		return phase, nil, refuseWhileOpenPersonal(fsys, insp.State)
 	case personalstate.PhaseOtherKind:
 		return phase, nil, refused(ReasonCeremonyKind, "%s", ceremonyKindWords)
-	case personalstate.PhaseBorn:
-		return phase, nil, fmt.Errorf("%w: %s", ErrNotBuilt, bornBundleWords)
-	case personalstate.PhaseAdopted, personalstate.PhaseChanged, personalstate.PhaseAdoptedClosed:
+	case personalstate.PhaseAdopted, personalstate.PhaseChanged, personalstate.PhaseAdoptedClosed, personalstate.PhaseBorn:
 		// a bundle that holds changes of the key after its adoption is judged by its newest trust set
 		st, err := judgeKeyFiles(fsys, insp, facts)
 		return phase, st, err
 	}
-	if err := refuseFilesStand(fsys); err != nil {
+	if err := refuseFilesStand(fsys, facts); err != nil {
 		return phase, nil, err
 	}
 	return phase, nil, nil
 }
 
-// judgeKeyFiles holds the files of an adopted key to the record: the root file and the personal trust set. A bundle whose files do not
-// agree is refused ([ReasonKeyState]); a read that failed is a failure of the run.
+// judgeKeyFiles holds the files of an adopted key, or of the main keys of a person who had none before, to the record: the root files and the
+// personal trust set. A bundle whose files do not agree is refused ([ReasonKeyState]); a read that failed is a failure of the run.
 func judgeKeyFiles(fsys fsx.FS, insp *history.Inspection, facts *personalstate.Facts) (*personalstate.State, error) {
 	st, err := personalstate.ReadFromFacts(fsys, insp, facts)
 	if err == nil {
 		return st, nil
 	}
+	whose, holds := "the adopted key", "a completed adoption, and the files of its key"
+	if facts.FirstBirths > 0 {
+		whose, holds = "the main keys", "the birth of its main keys, and their files"
+	}
 	var pe *personalstate.Error
 	if !errors.As(err, &pe) {
-		return nil, fmt.Errorf("the files of the adopted key could not be read, and nothing was written: %w", err)
+		return nil, fmt.Errorf("the files of %s could not be read, and nothing was written: %w", whose, err)
 	}
 	if pe.ReadFault {
-		return nil, fmt.Errorf("the files of the adopted key could not be read, and nothing was written: %w", errors.Unwrap(pe))
+		return nil, fmt.Errorf("the files of %s could not be read, and nothing was written: %w", whose, errors.Unwrap(pe))
 	}
-	return nil, refused(ReasonKeyState, "the bundle holds a completed adoption, and the files of its key are not what the record says: %s", jsonset.Escape(pe.Reason))
+	return nil, refused(ReasonKeyState, "the bundle holds %s are not what the record says: %s", holds, jsonset.Escape(pe.Reason))
 }
 
-// refuseFilesStand refuses a bundle in which a file stands under roots/ or trust/ that no record lists: see [personalstate.FilesStand]. It is
+// refuseFilesStand refuses a bundle in which a file stands under roots/ or trust/ that no record lists: see [personalstate.Facts.UnlistedFile]. It is
 // asked of a bundle with no completed apply.
-func refuseFilesStand(fsys fsx.FS) error {
-	path, err := personalstate.FilesStand(fsys)
+func refuseFilesStand(fsys fsx.FS, facts *personalstate.Facts) error {
+	path, err := facts.UnlistedFile(fsys)
 	if err != nil {
 		return fmt.Errorf("%w, and nothing was written", err)
 	}

@@ -54,6 +54,8 @@ func TestLists(t *testing.T) {
 	for name, a := range map[string]guide.Answers{
 		// docs/guides/main-keys-on-cards.md
 		"person-old-key-two-root-cards-three-daily": {Goal: guide.GoalMakeGPG, Place: cards, OldKey: true, DailyCards: 3},
+		// the same page, "With no key before"
+		"person-no-old-key-two-root-cards-one-daily": {Goal: guide.GoalMakeGPG, Place: cards, DailyCards: 1},
 		// docs/guides/personal-openpgp.md
 		"person-key-in-a-file": {Goal: guide.GoalMakeGPG, Place: guide.PlaceFile, OldKey: true, DailyCards: 1},
 		// docs/guides/company-root-on-two-cards.md
@@ -156,9 +158,8 @@ func TestNotBuilt(t *testing.T) {
 	const gpg, root, soft = guide.KeyGPG, guide.KeyRoot, guide.KeySoftware
 	const cards, cloud, file = guide.PlaceCards, guide.PlaceCloud, guide.PlaceFile
 	for name, a := range map[string]guide.Answers{
-		"a first key, with no old one":         {Goal: guide.GoalMakeGPG, Place: cards},
 		"a first key in a file, no old one":    {Goal: guide.GoalMakeGPG, Place: file},
-		"a practice with no old key":           {Goal: guide.GoalPractise, Key: gpg, Place: cards},
+		"a practice in a file, no old key":     {Goal: guide.GoalPractise, Key: gpg, Place: file},
 		"a GPG key in the cloud":               {Goal: guide.GoalMakeGPG, Place: cloud, OldKey: true},
 		"a root in the cloud":                  {Goal: guide.GoalMakeRoot, Place: cloud},
 		"a real root in a locked file":         {Goal: guide.GoalMakeRoot, Place: file},
@@ -392,6 +393,32 @@ func TestAnswersThatAreNotAsked(t *testing.T) {
 			t.Errorf("%+v: an answer that the goal does not ask for changes the list", a)
 		}
 	})
+}
+
+// A person with no old key gets no step and no word of a command about one (record 0027), for real and as practice.
+func TestAFirstKeyNamesNoOldKey(t *testing.T) {
+	old := []guide.Kind{guide.KindExportOldKey, guide.KindMakeTestKey, guide.KindAdoptOldKey, guide.KindKeepKeyFolder}
+	want := []string{"adopt-card", "adopt-card", "make-main-key", "set-card-secret", "bind-subkey", "make-encryption-key", "load-encryption-key"}
+	for goal, start := range map[guide.GoalID]string{
+		guide.GoalMakeGPG:  "ritueel new --template personal --no-earlier-key DIR",
+		guide.GoalPractise: "ritueel new --template personal --no-earlier-key --test-root DIR",
+	} {
+		steps, err := guide.Expect(guide.Answers{Goal: goal, Key: guide.KeyGPG, Place: guide.PlaceCards, DailyCards: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := changes(steps); !slices.Equal(got, want) {
+			t.Errorf("%s: the changes are %q, want %q", goal, got, want)
+		}
+		for _, s := range steps {
+			if slices.Contains(old, s.Kind) || strings.Contains(s.Command, "--key-dir") || strings.Contains(s.Command, "--import") {
+				t.Errorf("%s has the step %s with the command %q", goal, s.ID, s.Command)
+			}
+			if s.Kind == guide.KindStartBundle && s.Command != start {
+				t.Errorf("%s starts with %q, want %q", goal, s.Command, start)
+			}
+		}
+	}
 }
 
 // Practice does the same ceremonies as the real thing, and publishes nothing.

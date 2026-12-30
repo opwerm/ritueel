@@ -506,8 +506,12 @@ func (r *run) changeSummary(done *Done, births []MadeBirth) {
 			r.console.Err("%s", line)
 		}
 	}
-	if a := r.state.Adopted(); r.underRoot() && a != nil {
-		r.console.Err("nothing was published and your own OpenPGP program was not touched; the certificate of the old key %s did not change", a.Label)
+	if a := r.state.Adopted(); r.underRoot() && (a != nil || r.state.NoEarlierKey) {
+		if a != nil {
+			r.console.Err("nothing was published and your own OpenPGP program was not touched; the certificate of the old key %s did not change", a.Label)
+		} else {
+			r.console.Err("nothing was published and your own OpenPGP program was not touched")
+		}
 		r.console.Err("compare the result with the plan on a second device before the certificate is published or handed over")
 		done.NextSteps = rootNextSteps(done)
 		if r.plan.renewsStandby() {

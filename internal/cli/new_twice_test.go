@@ -15,6 +15,7 @@ func TestNewRefusesAFlagGivenTwice(t *testing.T) {
 	for name, args := range map[string][]string{
 		"--template twice, the last is personal": {"new", "--template", "cloud", "--template", "personal", dir},
 		"--template twice, the same":             {"new", "--template", "personal", "--template", "personal", dir},
+		"--no-earlier-key twice":                 {"new", "--template", "personal", "--no-earlier-key", "--no-earlier-key", dir},
 		"--test-root twice":                      {"new", "--test-root", "--test-root", dir},
 	} {
 		t.Run(name, func(t *testing.T) {

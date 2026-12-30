@@ -120,12 +120,12 @@ func (s *mainRun) attemptAndBear() (*Done, error) {
 func (s *mainRun) makeIn(trace Trace) MainKeyMakeIn {
 	var cards []MainKeyCard
 	var certifier *MainKeyCertifierIn
-	adopted := s.state.Certificate
+	var adopted []byte
+	if s.birth.Adopted != nil {
+		adopted = s.state.Certificate
+	}
 	if s.standby() {
 		cards, certifier = s.standbyIn()
-		if s.birth.Adopted == nil {
-			adopted = nil
-		}
 	} else {
 		cards = make([]MainKeyCard, len(s.cards))
 		for i := range s.cards {
@@ -372,13 +372,18 @@ func (s *mainRun) summary(done *Done, rep *history.Report) {
 		next = "next: " + keepBundleWords + "; then run ritueel status for what is due next"
 	} else {
 		published, standby := s.made.Keys[0], s.made.Keys[1]
-		adopted := esc(s.birth.Adopted.Label)
 		s.console.Err("new main key %s, to publish, on the card %s: %s", esc(published.Label), esc(published.Card), published.Fingerprint)
 		s.console.Err("new main key %s, its standby, on the card %s: %s", esc(standby.Label), esc(standby.Card), standby.Fingerprint)
-		s.console.Err("your key %s certifies both, and %s certifies %s; the trust set is %s", adopted, esc(published.Label), esc(standby.Label), done.TrustSet)
-		s.console.Err("the key %s is retired only after %s, and only when signing, sign-in and encryption work under %s; nothing was published",
-			adopted, esc(s.birth.OverlapUntil), esc(published.Label))
-		next = "next: " + keepBundleWords + "; new daily keys and a new encryption key under " + esc(published.Label) + " come in ceremonies of their own"
+		if a := s.birth.Adopted; a != nil {
+			adopted := esc(a.Label)
+			s.console.Err("your key %s certifies both, and %s certifies %s; the trust set is %s", adopted, esc(published.Label), esc(standby.Label), done.TrustSet)
+			s.console.Err("the key %s is retired only after %s, and only when signing, sign-in and encryption work under %s; nothing was published",
+				adopted, esc(s.birth.OverlapUntil), esc(published.Label))
+			next = "next: " + keepBundleWords + "; new daily keys and a new encryption key under " + esc(published.Label) + " come in ceremonies of their own"
+		} else {
+			s.console.Err("%s certifies %s; the trust set is %s; nothing was published", esc(published.Label), esc(standby.Label), done.TrustSet)
+			next = "next: " + keepBundleWords + "; your daily keys and your encryption key under " + esc(published.Label) + " come in ceremonies of their own"
+		}
 	}
 	s.printDigests()
 	s.deletedSummary()

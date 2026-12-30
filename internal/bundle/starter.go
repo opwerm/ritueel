@@ -28,6 +28,9 @@ type StarterOptions struct {
 	// [TemplatePersonal] is the bundle of a person. Any other name is an error. With TestRoot, the key of the
 	// personal bundle is a test key.
 	Template string
+	// NoEarlierKey is for [TemplatePersonal] and a person who has no OpenPGP key yet (record 0027): the root file asks for
+	// two new main keys on two root cards, and for no adopted key.
+	NoEarlierKey bool
 	// Now is the time that the personal starter takes the day its key expires from. It is required for
 	// [TemplatePersonal], and read from nothing else.
 	Now time.Time
@@ -70,6 +73,9 @@ const testMarkComment = "  # set at birth; a real root never becomes a test root
 // the reader reads as something other than was meant, is an error: a fault of this program, found before a
 // byte is written. The text is plain ASCII with LF line ends and a final LF.
 func Starter(opt StarterOptions) ([]wanted.File, error) {
+	if opt.NoEarlierKey && opt.Template != TemplatePersonal {
+		return nil, errors.New("bundle: only the bundle of a person starts with no earlier key")
+	}
 	switch opt.Template {
 	case "":
 	case TemplatePersonal:
@@ -167,6 +173,22 @@ keys:
 	// personalTestLine stands in the root file of a test key, in the place of nothing.
 	personalTestLine = "test: true                       # a TEST key: rehearsal cards only; set at birth, never changed\n" +
 		"# Every user ID of a test key has a name that ends \" (TEST ONLY)\", here and in ritueel.yaml.\n"
+	// firstKeyRootText is the root file of a person who had no key before. The address is that of the example person of
+	// ritueel.yaml, and the check across the files refuses it once the person has written their own there.
+	firstKeyRootText = `# Your first two OpenPGP keys. ritueel makes each on a root card of its own.
+version: 1
+kind: openpgp
+%sencryption: true                 # an encryption subkey on each day-to-day card
+# revocation_reasons: [retired]  # more reasons to keep ready; compromised and superseded are always made
+keys:
+  # B is the key that you publish, and C is its standby, kept in another place.
+  # "replaces: none" says that you have no OpenPGP key today. If you have one, make the bundle without --no-earlier-key.
+  # Write your address of ritueel.yaml in user_ids of both keys.
+  # Each card needs a file: want/cards/root-a.yaml and want/cards/root-b.yaml, with the lines version: 1,
+  # serial: "the serial number of the card", kind: %s and applications: [piv].
+  - {label: B, role: published, card: root-a, replaces: none, user_ids: [ada@example.com]}
+  - {label: C, role: standby, card: root-b, user_ids: [ada@example.com]}
+`
 	personalUserIDsText = `# The further user IDs of your key. The name and address of ritueel.yaml are always the first one.
 # An entry adds a user ID. Write "retire: true" to retire one; a line that you delete retires nothing.
 version: 1
@@ -182,6 +204,13 @@ user_ids: []
 	standInAddress     = "eve@example.com"
 )
 
+// firstKeySettings makes the settings of a person who had no key before out of personalSettingsText: the main keys are born
+// on root cards, so the store piv stands in the place of the key file.
+var firstKeySettings = strings.NewReplacer(
+	"# your name, as in your key; 1 to 64 characters", "# your name; 1 to 64 characters",
+	"it is the first user ID of your key", "it is the first user ID of your keys",
+	"[openpgp-card, software]", "[openpgp-card, piv]")
+
 // personalStarter returns the starter files of a person: want/roots/openpgp.yaml, want/openpgp.yaml and
 // ritueel.yaml last. The root file holds the placeholder fingerprint and the settings hold the example person,
 // which their readers refuse by name until the person writes their own. Each file is read back, the root with a
@@ -195,27 +224,22 @@ func personalStarter(opt StarterOptions) ([]wanted.File, error) {
 	if err != nil {
 		return nil, fmt.Errorf("bundle: the day of the expiry of the starter key: %w", err)
 	}
-	day := end.Format(time.DateOnly)
-	testLine := ""
-	if opt.TestRoot {
-		testLine = personalTestLine
+	settingsText := personalSettingsText
+	var rootText string
+	var root *wanted.Root
+	var cards []*wanted.Card
+	standInOwner := standInName
+	if opt.NoEarlierKey {
+		settingsText = firstKeySettings.Replace(personalSettingsText)
+		if opt.TestRoot {
+			standInOwner += " (TEST ONLY)"
+		}
+		rootText, root, cards, err = firstKeyRoot(opt.TestRoot)
+	} else {
+		rootText, root, err = adoptedKeyRoot(opt.TestRoot, end.Format(time.DateOnly))
 	}
-	rootText := fmt.Sprintf(personalRootText, testLine, wanted.PlaceholderFingerprint, day)
-	_, err = wanted.ParseRoot(nameOf(starterOpenPGPPath), []byte(rootText))
-	if err == nil {
-		return nil, fmt.Errorf("bundle: the starter file %s is accepted with the placeholder", starterOpenPGPPath)
-	}
-	if !strings.Contains(err.Error(), "placeholder") {
-		return nil, fmt.Errorf("bundle: the starter file %s is not refused for its placeholder: %w", starterOpenPGPPath, err)
-	}
-	standIn := fmt.Sprintf(personalRootText, testLine, standInFingerprint, day)
-	root, err := wanted.ParseRoot(nameOf(starterOpenPGPPath), []byte(standIn))
 	if err != nil {
-		return nil, fmt.Errorf("bundle: the starter file %s does not pass its own reader: %w", starterOpenPGPPath, err)
-	}
-	keys := root.Keys()
-	if enc, set := root.Encryption(); root.Test != opt.TestRoot || !enc || !set || len(keys) != 1 || keys[0].Fingerprint != standInFingerprint || keys[0].ValidUntil.String() != day {
-		return nil, fmt.Errorf("bundle: the starter file %s is not read back as it was made", starterOpenPGPPath)
+		return nil, err
 	}
 	ids, err := wanted.ParseUserIDs([]byte(personalUserIDsText))
 	if err != nil {
@@ -224,27 +248,83 @@ func personalStarter(opt StarterOptions) ([]wanted.File, error) {
 	if len(ids.Entries()) != 0 || ids.File.Path != wanted.UserIDsPath {
 		return nil, fmt.Errorf("bundle: the starter file %s is not read back as it was made", wanted.UserIDsPath)
 	}
-	_, err = wanted.ParseSettings(wanted.SettingsPath, []byte(personalSettingsText))
+	_, err = wanted.ParseSettings(wanted.SettingsPath, []byte(settingsText))
 	if err == nil {
 		return nil, fmt.Errorf("bundle: the starter file %s is accepted with the example person", wanted.SettingsPath)
 	}
 	if !strings.Contains(err.Error(), "example person") {
 		return nil, fmt.Errorf("bundle: the starter file %s is not refused for its example person: %w", wanted.SettingsPath, err)
 	}
-	person := strings.Replace(strings.Replace(personalSettingsText, wanted.ExamplePersonName, standInName, 1), wanted.ExamplePersonAddress, standInAddress, 1)
+	person := strings.Replace(strings.Replace(settingsText, wanted.ExamplePersonName, standInOwner, 1), wanted.ExamplePersonAddress, standInAddress, 1)
 	settings, err := wanted.ParseSettings(wanted.SettingsPath, []byte(person))
 	if err != nil {
 		return nil, fmt.Errorf("bundle: the starter file %s does not pass its own reader: %w", wanted.SettingsPath, err)
 	}
-	if !settings.Personal || settings.Person == nil || settings.Person.Name != standInName || settings.Person.Address != standInAddress {
+	if !settings.Personal || settings.Person == nil || settings.Person.Name != standInOwner || settings.Person.Address != standInAddress ||
+		opt.NoEarlierKey && !slices.Contains(settings.Policy.Stores, "piv") {
 		return nil, fmt.Errorf("bundle: the starter file %s is not read back as it was made", wanted.SettingsPath)
 	}
-	if err := wanted.CheckPersonal(settings, []*wanted.Root{root}, nil, nil, ids, opt.Now); err != nil {
+	if err := wanted.CheckPersonal(settings, []*wanted.Root{root}, nil, cards, ids, opt.Now); err != nil {
 		return nil, fmt.Errorf("bundle: the starter files do not pass the check across them: %w", err)
 	}
 	file := func(path, text string) wanted.File {
 		sum := sha256.Sum256([]byte(text))
 		return wanted.File{Path: path, Data: []byte(text), SHA256: hex.EncodeToString(sum[:])}
 	}
-	return []wanted.File{file(starterOpenPGPPath, rootText), file(wanted.UserIDsPath, personalUserIDsText), file(wanted.SettingsPath, personalSettingsText)}, nil
+	return []wanted.File{file(starterOpenPGPPath, rootText), file(wanted.UserIDsPath, personalUserIDsText), file(wanted.SettingsPath, settingsText)}, nil
+}
+
+// adoptedKeyRoot is the starter root file of a person who adopts a key, and what its reader says of it with a stand-in
+// fingerprint in the place of the placeholder. day is the day the key expires.
+func adoptedKeyRoot(test bool, day string) (string, *wanted.Root, error) {
+	testLine := ""
+	if test {
+		testLine = personalTestLine
+	}
+	text := fmt.Sprintf(personalRootText, testLine, wanted.PlaceholderFingerprint, day)
+	_, err := wanted.ParseRoot(nameOf(starterOpenPGPPath), []byte(text))
+	if err == nil {
+		return "", nil, fmt.Errorf("bundle: the starter file %s is accepted with the placeholder", starterOpenPGPPath)
+	}
+	if !strings.Contains(err.Error(), "placeholder") {
+		return "", nil, fmt.Errorf("bundle: the starter file %s is not refused for its placeholder: %w", starterOpenPGPPath, err)
+	}
+	standIn := fmt.Sprintf(personalRootText, testLine, standInFingerprint, day)
+	root, err := wanted.ParseRoot(nameOf(starterOpenPGPPath), []byte(standIn))
+	if err != nil {
+		return "", nil, fmt.Errorf("bundle: the starter file %s does not pass its own reader: %w", starterOpenPGPPath, err)
+	}
+	keys := root.Keys()
+	if enc, set := root.Encryption(); root.Test != test || !enc || !set || len(keys) != 1 || keys[0].Fingerprint != standInFingerprint || keys[0].ValidUntil.String() != day {
+		return "", nil, fmt.Errorf("bundle: the starter file %s is not read back as it was made", starterOpenPGPPath)
+	}
+	return text, root, nil
+}
+
+// firstKeyRoot is the starter root file of a person who had no key before (record 0027), what its reader says of it with a
+// stand-in address, and stand-ins of the two card files, which the person writes: only they know the serials.
+func firstKeyRoot(test bool) (string, *wanted.Root, []*wanted.Card, error) {
+	testLine, cardKind := "", "root"
+	if test {
+		testLine, cardKind = personalTestLine, "rehearsal"
+	}
+	text := fmt.Sprintf(firstKeyRootText, testLine, cardKind)
+	standIn := strings.ReplaceAll(text, wanted.ExamplePersonAddress, standInAddress)
+	root, err := wanted.ParseRoot(nameOf(starterOpenPGPPath), []byte(standIn))
+	if err != nil {
+		return "", nil, nil, fmt.Errorf("bundle: the starter file %s does not pass its own reader: %w", starterOpenPGPPath, err)
+	}
+	keys := root.Keys()
+	if enc, set := root.Encryption(); root.Test != test || !enc || !set || len(keys) != 2 || !keys[0].First || keys[0].Role != wanted.RolePublished || keys[1].Role != wanted.RoleStandby {
+		return "", nil, nil, fmt.Errorf("bundle: the starter file %s is not read back as it was made", starterOpenPGPPath)
+	}
+	var cards []*wanted.Card
+	for i, k := range keys {
+		card, err := wanted.ParseCard(k.Card, fmt.Appendf(nil, "version: 1\nserial: \"%d\"\nkind: %s\napplications: [piv]\n", 1000001+i, cardKind))
+		if err != nil {
+			return "", nil, nil, fmt.Errorf("bundle: a card file as the starter asks for it does not pass its reader: %w", err)
+		}
+		cards = append(cards, card)
+	}
+	return text, root, cards, nil
 }

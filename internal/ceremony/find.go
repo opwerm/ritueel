@@ -115,7 +115,7 @@ type Found struct {
 	// State is the state of the bundle that Find judged: no ceremony record and no trust set, or for a personal bundle its history as it is.
 	State *history.State
 	// Key and Facts are the verified state of the adopted key and what the history says of the ceremonies, for a personal bundle that holds its
-	// adoption; nil for any other.
+	// adoption, or the birth of its first two main keys; nil for any other. Before that birth Facts stands alone.
 	Key   *personalstate.State
 	Facts *personalstate.Facts
 	// binds are the subkeys to bind, one for each entry of Applies, in the same order.
@@ -212,10 +212,12 @@ func Find(ctx context.Context, in FindInput) (*Found, error) {
 		if err != nil {
 			return nil, err
 		}
-		if err := refuseNoEarlierKey(rf, phase.Adopted()); err != nil {
-			return nil, err
-		}
 		if phase.Adopted() {
+			if err := refuseNoEarlierKey(rf); err != nil {
+				return nil, err
+			}
+		}
+		if phase.HoldsKey() {
 			requests, err := requestNames(in.FS)
 			if err != nil {
 				return nil, err
@@ -252,6 +254,12 @@ func Find(ctx context.Context, in FindInput) (*Found, error) {
 		}
 		if pf.dayErr != nil {
 			return nil, pf.dayErr
+		}
+		if slices.ContainsFunc(rf.roots, noEarlierKey) {
+			return findFirstBirth(in, settings, rf, pf, st, facts)
+		}
+		if err := refuseStoppedBirth(in.FS, facts); err != nil {
+			return nil, err
 		}
 	} else {
 		if len(settings.RootKeys()) > 0 {

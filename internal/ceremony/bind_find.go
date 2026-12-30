@@ -92,7 +92,11 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 		return nil, fmt.Errorf("%w: the root file %s must list the key that the bundle adopted, with its label and its fingerprint, and no other key; nothing was written", ErrNotBuilt, jsonset.EscapeExact(root.File.Path))
 	}
 	if root.Test != key.Test {
-		return nil, refused(ReasonTestMarkChanged, "the root file %s %s, and the adopted key %s: the test mark is set when a key is made and never changes; write the root file as it was", jsonset.EscapeExact(root.File.Path), testMarkPhrase(root.Test), testMarkPhrase(key.Test))
+		whose := "adopted"
+		if key.NoEarlierKey {
+			whose = "published"
+		}
+		return nil, refused(ReasonTestMarkChanged, "the root file %s %s, and the %s key %s: the test mark is set when a key is made and never changes; write the root file as it was", jsonset.EscapeExact(root.File.Path), testMarkPhrase(root.Test), whose, testMarkPhrase(key.Test))
 	}
 	// The user IDs that the wanted files give the key carry the same mark as the key.
 	userIDs := []string{personText(*settings.Person)}
@@ -268,8 +272,9 @@ func findChange(fsys fsx.FS, settings *wanted.Settings, rf rootFiles, pf persona
 		keyLeft = keyLeftReason(found.keyDiffers, found.wantedEnd, key.End)
 	} else {
 		// the adopted key is compared with its own certificate, and the published key with its entry of the root file
-		a := key.AdoptedState()
-		keyLeft = keyLeftReason(wantedKeyDiffers(settings, root, pf.userIDs, a), keys[0].ValidUntil.Time(), a.End)
+		if a := key.AdoptedState(); !key.NoEarlierKey {
+			keyLeft = keyLeftReason(wantedKeyDiffers(settings, root, pf.userIDs, a), keys[0].ValidUntil.Time(), a.End)
+		}
 		differs, err := bornKeysDiffer(settings, root, pf.userIDs, key.MainKeys)
 		if err != nil {
 			return nil, err
@@ -387,8 +392,21 @@ func cardOf(cards []*wanted.Card, d *wanted.Delegation) (*wanted.Card, error) {
 	return nil, fmt.Errorf("the card of the delegation %s was not read, so its subkey is not bound; nothing was written", jsonset.EscapeExact(d.Name))
 }
 
-// Adopted reports whether the bundle is a personal one that holds its completed adoption: what Find found is then a change of that key, or nothing.
+// Adopted reports whether the bundle is a personal one that holds its key: its completed adoption, or the birth of the first main keys of a person
+// who had none before. What Find found is then a change of that key, or nothing.
 func (f *Found) Adopted() bool { return f != nil && f.Key != nil }
+
+// NoEarlierKey reports whether the bundle is of a person who had no key before (record 0027). The history says it once the bundle holds a key, and
+// until then the root file does.
+func (f *Found) NoEarlierKey() bool {
+	switch {
+	case f == nil:
+		return false
+	case f.Key != nil:
+		return f.Key.NoEarlierKey
+	}
+	return f.Root != nil && noEarlierKey(f.Root)
+}
 
 // Binds reports whether the plan that this Found makes binds subkeys under the adopted key.
 func (f *Found) Binds() bool {

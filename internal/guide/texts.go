@@ -146,7 +146,7 @@ func engineTexts() []StepText {
 		},
 		{
 			Kind: KindMakeStandby, Title: "Make a new standby key",
-			Does:    "The new root card makes a main key of its own, and the published key signs for it.",
+			Does:    "The new root card makes a main key of its own, and the published key signs for it. If you had no GPG key before, leave --key-dir out of the command.",
 			After:   "A second main key stands ready again, for the day when a root card is lost.",
 			Stopped: "Publish nothing from the stopped run. Unplug the cards, run ritueel status and then ritueel close. Then run the step again with an empty folder. It names the key that was left on the new card, and deletes it when you confirm.",
 			Learn:   "guides/main-keys-on-cards",

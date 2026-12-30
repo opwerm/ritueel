@@ -43,7 +43,7 @@ func birthRunIn(r *applyRun) error {
 	case c.FlagSet(flagPassphraseFD):
 		return UsageError{Msg: birthNoDescriptor}
 	case c.FlagSet(flagImport):
-		return UsageError{Msg: importAlreadyAdopted}
+		return importNotHere(r.k)
 	case c.FlagString(flagRevocationDir) == "":
 		return UsageError{Msg: birthRevocationDir}
 	case c.Env.CardPorts == nil || c.Env.ManagementOpener == nil:
@@ -53,7 +53,7 @@ func birthRunIn(r *applyRun) error {
 	if !terminal.IsTerminal() {
 		return UsageError{Msg: birthNoTerminal}
 	}
-	// the birth of a standby after the adopted key is revoked reads no key file
+	// the birth of a standby after the adopted key is revoked reads no key file, and no birth of a person who had no key before does
 	if r.k.Plan().MainKeyBirth.Adopted != nil {
 		if r.in.KeyDir == "" {
 			return UsageError{Msg: needsKeyDir}
@@ -126,6 +126,9 @@ type mainKeyPrompts struct {
 }
 
 func (p mainKeyPrompts) Passphrase(ctx context.Context, purpose software.Purpose) ([]byte, error) {
+	if p.plan.Adopted == nil {
+		return nil, errors.New("the plan opens no key file, so no passphrase of one is asked for")
+	}
 	if p.plan.Certifier != nil {
 		return p.src.BirthStandbyKeyPassphrase(ctx, purpose, jsonset.EscapeExact(p.plan.Adopted.Label))
 	}

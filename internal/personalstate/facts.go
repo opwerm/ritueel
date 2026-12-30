@@ -584,6 +584,10 @@ func (p Phase) Adopted() bool {
 	return p == PhaseAdopted || p == PhaseChanged || p == PhaseAdoptedClosed
 }
 
+// HoldsKey reports whether the phase is one of a bundle that holds a main key of the person: the adopted one, or the born ones of a person who had
+// no key before (record 0027).
+func (p Phase) HoldsKey() bool { return p.Adopted() || p == PhaseBorn }
+
 // String is the name of the phase, in fixed words.
 func (p Phase) String() string {
 	switch p {
@@ -635,6 +639,49 @@ func FilesStand(fsys fsx.FS) (string, error) {
 	}
 	if len(sets) > 0 {
 		return "trust/" + sets[0].Name(), nil
+	}
+	return "", nil
+}
+
+// UnlistedFile is [FilesStand] that passes over the files of stopped births of main keys: those that the closing records list, and left, which a
+// closing record is about to list. Only a person who had no key before has such a birth in a bundle with no completed apply (record 0027), so for
+// every other bundle it says what FilesStand says. A stopped birth can leave an empty folder of a trust set, and that is no file.
+func (f *Facts) UnlistedFile(fsys fsx.FS, left ...files.FileRef) (string, error) {
+	listed := f.listedWithClosed(map[string]bool{})
+	for _, c := range f.Closed {
+		if c.Birth {
+			left = append(left, c.files...)
+		}
+	}
+	for _, a := range left {
+		listed[a.Path] = true
+	}
+	if len(listed) == 0 {
+		return FilesStand(fsys)
+	}
+	var walk func(dir string, depth int) (string, error)
+	walk = func(dir string, depth int) (string, error) {
+		ents, err := listPlain(fsys, dir)
+		if err != nil {
+			return "", err
+		}
+		for _, e := range ents {
+			p := dir + "/" + e.Name()
+			switch {
+			case e.IsDir() && depth < 2:
+				if found, err := walk(p, depth+1); err != nil || found != "" {
+					return found, err
+				}
+			case !e.Type().IsRegular() || !listed[p]:
+				return p, nil
+			}
+		}
+		return "", nil
+	}
+	for _, dir := range []string{"roots", "trust"} {
+		if found, err := walk(dir, 0); err != nil || found != "" {
+			return found, err
+		}
 	}
 	return "", nil
 }

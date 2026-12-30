@@ -354,7 +354,14 @@ func TestRootCardPlanIsReadStrictly(t *testing.T) {
 		t.Fatalf("read again: %v", err)
 	}
 	for name, edit := range map[string]func(m map[string]any){
-		"no last record":    func(m map[string]any) { delete(m, "last_record_sha256") },
+		"an empty last record": func(m map[string]any) { m["last_record_sha256"] = "" },
+		// the first ceremony of a person who had no key before has none, and it finishes nothing
+		"no last record, and a stopped adoption": func(m map[string]any) {
+			delete(m, "last_record_sha256")
+			a := m["card_adoption"].(map[string]any)
+			a["finishes"] = map[string]any{"path": "sealed/cards/root-a-" + strings.Repeat("ab", 4) + ".age", "sha256": strings.Repeat("ab", 32)}
+			delete(a, "writes")
+		},
 		"another time":      func(m map[string]any) { m["made_at"] = "2030-01-01T00:00:00Z" },
 		"another name":      func(m map[string]any) { m["ceremony"] = "20300101T000000Z-apply" },
 		"two wanted files":  func(m map[string]any) { m["wanted"] = m["wanted"].([]any)[:2] },

@@ -36,7 +36,7 @@ const (
 // software key with an OpenPGP fingerprint, its creation time and its revocations, and has no X.509 pin
 // and no removal authorisation. It has the test member when it is a test key.
 type RootJSON struct {
-	// Version is 1, and 2 for a file with certificate_only: [RootJSON.LowestVersion].
+	// Version is 1, and 2 for a file with certificate_only or no_earlier_key: [RootJSON.LowestVersion].
 	Version int64 `json:"version"`
 	// Label is the label of the root key: one upper-case letter.
 	Label string `json:"label"`
@@ -77,7 +77,7 @@ type RootJSON struct {
 	// root. It is a member of version 2.
 	CertificateOnly bool `json:"certificate_only,omitempty"`
 	// NoEarlierKey is true for the published key of a person who had no key before: no key certified it, and it stands
-	// in place of VouchedBy and Vouches.
+	// in place of VouchedBy and Vouches. It is a member of version 2.
 	NoEarlierKey bool `json:"no_earlier_key,omitempty"`
 }
 

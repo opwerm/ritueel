@@ -21,16 +21,17 @@ import (
 
 // rootCardPlanDoc is the plan as a typed value: exactly the members that [MakeRootCardPlan] writes and [ReadPlanOut] accepts, no others.
 type rootCardPlanDoc struct {
-	Version          int64                   `json:"version"`
-	Ceremony         string                  `json:"ceremony"`
-	Command          string                  `json:"command"`
-	MadeAt           string                  `json:"made_at"`
-	Ritueel          *buildinfo.Program      `json:"ritueel"`
-	CeremonyTime     string                  `json:"ceremony_time"`
-	Wanted           []files.FileRef         `json:"wanted"`
-	Applies          []Change                `json:"applies"`
-	LeavesOut        []LeftOut               `json:"leaves_out,omitempty"`
-	LastRecordSHA256 string                  `json:"last_record_sha256"`
+	Version      int64              `json:"version"`
+	Ceremony     string             `json:"ceremony"`
+	Command      string             `json:"command"`
+	MadeAt       string             `json:"made_at"`
+	Ritueel      *buildinfo.Program `json:"ritueel"`
+	CeremonyTime string             `json:"ceremony_time"`
+	Wanted       []files.FileRef    `json:"wanted"`
+	Applies      []Change           `json:"applies"`
+	LeavesOut    []LeftOut          `json:"leaves_out,omitempty"`
+	// LastRecordSHA256 is absent in one case: the bundle of a person who had no key before starts with this ceremony (record 0027).
+	LastRecordSHA256 string                  `json:"last_record_sha256,omitempty"`
 	CardAdoption     *files.CardAdoptionPlan `json:"card_adoption"`
 }
 
@@ -98,8 +99,10 @@ func (d *rootCardPlanDoc) check() (*PlanOut, error) {
 		return nil, errors.New("a member is missing")
 	case d.MadeAt != d.CeremonyTime:
 		return nil, errors.New("made_at and ceremony_time are not one instant")
-	case !files.IsDigest(d.LastRecordSHA256):
-		return nil, errors.New("last_record_sha256 is not a SHA-256 digest, and the adoption of a root card follows a record")
+	case d.LastRecordSHA256 != "" && !files.IsDigest(d.LastRecordSHA256):
+		return nil, errors.New("last_record_sha256 is not a SHA-256 digest")
+	case d.LastRecordSHA256 == "" && (a.Finishes != nil || len(a.GivesUp) > 0):
+		return nil, errors.New("last_record_sha256 is missing, and the adoption names the file of a stopped one, whose closing record it follows")
 	}
 	t, err := planTime(d.CeremonyTime)
 	if err != nil {

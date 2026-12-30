@@ -47,8 +47,10 @@ type MainKeyBirthPlan struct {
 	// Adopted is the adopted key, which certifies each new key. It is absent only in the birth of one standby, when the adopted key certifies
 	// nothing, and beside NoEarlierKey.
 	Adopted *MainKeyAdopted `json:"adopted,omitempty"`
-	// NoEarlierKey is true in a birth of two keys of a person who had no key before (record 0027): there is no adopted key and no overlap, and
-	// the published key certifies the standby. It is a statement: a plan that only lacks its adopted key is refused.
+	// NoEarlierKey is true in a birth of a person who had no key before the first two (record 0027): there is no adopted key and no overlap,
+	// and the published key certifies the standby. It is a statement: a plan of two keys that only lacks its adopted key is refused. In the
+	// birth of one standby it says why no adopted key certifies; only the record of the first two keys says it too.
+	// It is a member of version 2.
 	NoEarlierKey bool `json:"no_earlier_key,omitempty"`
 	// Certifier is the published key, which certifies the new standby in a birth of one key. A birth of two keys has none.
 	Certifier *MainKeyCertifier `json:"certifier,omitempty"`
@@ -353,11 +355,11 @@ func (c checker) mainKeyPlan(data []byte, p *Plan) error {
 		return formatError(c.what, "applies", "a plan with main_key_birth applies the change %s of each of its keys, and no other", ChangeMakeMainKey)
 	}
 	switch {
-	case b.NoEarlierKey && len(labels) != 2:
-		return formatError(c.what, "main_key_birth", "a birth of one key does not say no_earlier_key: a published key stands before it")
-	case b.NoEarlierKey && (b.Adopted != nil || b.Certifier != nil || b.OverlapUntil != ""):
-		return formatError(c.what, "main_key_birth", "a birth that says no_earlier_key has no adopted key, no certifier and no overlap")
-	case b.NoEarlierKey:
+	case b.NoEarlierKey && (b.Adopted != nil || b.OverlapUntil != ""):
+		return formatError(c.what, "main_key_birth", "a birth that says no_earlier_key has no adopted key and no overlap")
+	case b.NoEarlierKey && len(labels) == 2 && b.Certifier != nil:
+		return formatError(c.what, "main_key_birth", "a birth of two keys that says no_earlier_key has no certifier")
+	case b.NoEarlierKey && len(labels) == 2:
 	case len(labels) == 2 && (b.Adopted == nil || b.Certifier != nil):
 		return formatError(c.what, "main_key_birth", "a birth of two keys has the adopted key and no certifier")
 	case len(labels) == 1 && b.Certifier == nil:

@@ -7,7 +7,7 @@ sidebar:
 
 *Built. It passed a [rehearsal on real cards](../research/rehearsals-on-real-cards-2026-12-27.md) with test keys, on one card model and firmware. No real ceremony has been held, and there is no signed release: this is an early program. Before a real root card is used, [record 0008](../decisions/0008-a-persons-own-key.md) asks for a rehearsal with two spare cards: do yours with your own cards.*
 
-At the end you have two new main keys on two root cards: one to publish and its standby. You also have new daily keys under the published one. This guide is for a person who has already [brought their own key under ritueel](personal-openpgp.md#if-you-already-have-a-primary). That key is `A` here. The new keys are `B` (published) and `C` (standby). The formats are in [Personal OpenPGP](../reference/personal-openpgp.md#stage-two-primaries-born-on-root-cards).
+At the end you have two new main keys on two root cards: one to publish and its standby. You also have new daily keys under the published one. This guide is for a person who has already [brought their own key under ritueel](personal-openpgp.md#if-you-already-have-a-primary). That key is `A` here. The new keys are `B` (published) and `C` (standby). If you have no OpenPGP key yet, read [With no key before](#with-no-key-before) first: it says what is different for you. The formats are in [Personal OpenPGP](../reference/personal-openpgp.md#stage-two-primaries-born-on-root-cards).
 
 **Know this before you start.**
 
@@ -57,6 +57,23 @@ You need:
 11. **Make it and load it.** Run `ritueel --dir DIR apply`: type the PIN of the root card, then a new passphrase for the backup, twice. Write that passphrase down apart from the bundle. Touch the root card. Commit. Compare the result with the plan on a second device, before you go on. Then unplug the root card. Plug in the day card and run `apply` again. Type the passphrase of the backup, and that of the card's sealed file when asked. Result: `apply --plan-only` says `nothing to apply`.
 12. **Move to the new key.** Publish the certificate files of the newest folder of `trust/` by hand. Import them where you use the old key. Result: others can check what `B` signs, through the certification of `A`.
 
+## With no key before
+
+*Built, and tested on simulated cards only. No run on a real card has been made.*
+
+You have no OpenPGP key yet. Then `B` and `C` are your first keys, and there is no `A`, no `KEYS` and no overlap ([record 0027](../decisions/0027-a-first-gpg-key-starts-on-cards.md)). If you have a key that others know, do not start this way: such a bundle cannot take that key in later.
+
+1. Run `ritueel new --template personal --no-earlier-key DIR`. In `ritueel.yaml`, write your name and address. In `want/roots/openpgp.yaml`, write the same address in `user_ids` of both keys. The two entries stand there already, and `B` says `replaces: none`.
+2. Write the two card files, as in step 1 above. `policy.stores` holds `piv` already. Put the bundle under version control.
+3. Do steps 2 to 11 above, with these differences:
+   - No command takes `--key-dir`. Step 4 is `ritueel --dir DIR apply --revocation-dir REV`, and it asks for no passphrase of `A`. `B` certifies `C`, and nothing certifies `B`.
+   - Leave `encryption_generation` out until a takeover asks for it.
+4. Publish the certificate files of the newest folder of `trust/` by hand.
+
+The later sections hold for you too. Leave out `--key-dir KEYS` and what is said about `A`. After a lost published card, the entry of `C` says `role: published` and `replaces: none`, with no `overlap_until`.
+
+Version 0.2.0 cannot read such a bundle: it refuses the history and changes nothing.
+
 ## Several day cards
 
 One `apply` works with one card. Give each card its own card file and delegations, with names that no other delegation has.
@@ -77,7 +94,7 @@ One `apply` works with one card. Give each card its own card file and delegation
 
 | Thing | Where | Why |
 |---|---|---|
-| The key directory of `A` | two places, apart from the cards | A new standby is certified by `A` while `A` is not revoked. |
+| The key directory of `A`, if you have an `A` | two places, apart from the cards | A new standby is certified by `A` while `A` is not revoked. |
 | Revocation files of `B`, `C` and any later key | two places, apart from the bundle and the cards | They end a key. Whoever has one can end the key, but cannot sign with it. |
 | The standby card | apart from the published card | One loss must not take both. |
 | Passphrases of the sealed files and of the encryption backup | written down, apart from the bundle | Without them a card's secrets or a key cannot be opened. |
@@ -102,7 +119,7 @@ Lost, broken or stolen: the reason is always `compromised`. The full steps are i
 
 1. Fetch the `compromised` revocation file of `B`. Run `ritueel --dir DIR revoke B --reason compromised --material FILE`. Type the first eight characters of the fingerprint of `B`. It needs no card. `C` is the published key now.
 2. Publish the two `.asc` files that `revoke` names.
-3. Do the edit of the root file that `revoke` prints: take the entry of `B` out, give `C` `role: published` with `replaces` and the same `overlap_until`. With `encryption: true`, raise `encryption_generation` in the same edit. Take out each delegation that the steps name as never bound.
+3. Do the edit of the root file that `revoke` prints: take the entry of `B` out, give `C` `role: published` with `replaces` and the same `overlap_until`, or `replaces: none` alone if you had no key before. With `encryption: true`, raise `encryption_generation` in the same edit. Take out each delegation that the steps name as never bound.
 4. Add a new day-to-day card and delegations with new names, as in step 7. Then run `ritueel --dir DIR apply` until it says `nothing to apply`. When two cards are plugged in, add `--card-port PORT` with the port of the day card. After a new encryption key is made, compare it as in step 11. The old cards are never written again, and they still read old mail.
 
 ## The standby card is lost

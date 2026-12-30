@@ -401,7 +401,7 @@ func (st *State) read(fsys fsx.FS, in *history.Inspection, facts *Facts) error {
 	}
 	if rec == nil {
 		if ph := facts.Phase(); ph == PhaseFirst || ph == PhaseClosedOnly {
-			path, err := FilesStand(fsys)
+			path, err := facts.UnlistedFile(fsys)
 			if err != nil {
 				return err
 			}

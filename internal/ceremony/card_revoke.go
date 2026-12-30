@@ -80,8 +80,6 @@ func JudgeCardRevocation(ctx context.Context, fsys fsx.FS, card string, reason o
 		return nil, refused(ReasonKeyState, "the keys of the bundle cannot be judged: %s; ritueel status says more", jsonset.Escape(se.Reason))
 	case err != nil:
 		return nil, err
-	case st.NoEarlierKey:
-		return nil, fmt.Errorf("%w: %s", ErrNotBuilt, bornBundleWords)
 	case !st.SeveralKeys():
 		return nil, refused(ReasonNoBornKey, "the bundle holds no key that was born on a card, and the revocation of a card is built only for a bundle that does")
 	}

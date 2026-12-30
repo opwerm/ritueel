@@ -1,6 +1,8 @@
 package files_test
 
 import (
+	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -63,24 +65,49 @@ func TestARecordOfAOneKeyBirth(t *testing.T) {
 
 // The outline of a plan holds the number of keys to the adopted key and the certifier.
 func TestTheOutlineOfAMainKeyPlan(t *testing.T) {
-	plan := func(labels []string, members string) error {
+	const adopted, certifier, first = `"adopted":{"label":"A"},`, `"certifier":{"label":"B"},`, `"no_earlier_key":true,`
+	text := func(version int, labels []string, members string) []byte {
 		applies, keys := []string{}, []string{}
 		for _, l := range labels {
 			applies = append(applies, `{"change":"make-main-key","object":"openpgp/`+l+`"}`)
 			keys = append(keys, `{"label":"`+l+`"}`)
 		}
-		_, err := files.ReadPlan([]byte(`{"applies":[` + strings.Join(applies, ",") + `],"ceremony":"20261127T150000Z-apply",` +
+		return []byte(`{"applies":[` + strings.Join(applies, ",") + `],"ceremony":"20261127T150000Z-apply",` +
 			`"ceremony_time":"2026-11-27T15:00:00Z","command":"apply","main_key_birth":{` + members + `"keys":[` + strings.Join(keys, ",") + `]},` +
-			`"made_at":"2026-11-27T15:00:00Z","trust_sequence":2,"version":1}`))
+			`"made_at":"2026-11-27T15:00:00Z","trust_sequence":2,"version":` + strconv.Itoa(version) + `}`)
+	}
+	// written is the text with every member that ritueel writes: the one form of version 2
+	written := func(b []byte) []byte {
+		var p files.Plan
+		if err := json.Unmarshal(b, &p); err != nil {
+			t.Fatal(err)
+		}
+		m := p.MainKeyBirth
+		m.Reasons, m.Writes, m.RevocationFiles = []string{}, []string{}, []string{}
+		for i := range m.Keys {
+			m.Keys[i].UserIDs, m.Keys[i].CardSteps = []string{}, []string{}
+		}
+		out, err := p.Canonical()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	plan := func(labels []string, members string) error {
+		b := text(1, labels, members)
+		if strings.Contains(members, first) {
+			b = written(text(2, labels, members))
+		}
+		_, err := files.ReadPlan(b)
 		return err
 	}
-	const adopted, certifier, first = `"adopted":{"label":"A"},`, `"certifier":{"label":"B"},`, `"no_earlier_key":true,`
 	one, two := []string{"D"}, []string{"B", "C"}
 	for name, err := range map[string]error{
 		"two keys with none before":   plan(two, first),
 		"two keys":                    plan(two, adopted),
 		"one key":                     plan(one, adopted+certifier),
 		"one key with no adopted key": plan(one, certifier),
+		"one key with none before":    plan(one, first+certifier),
 	} {
 		if err != nil {
 			t.Errorf("%s: %v", name, err)
@@ -93,15 +120,33 @@ func TestTheOutlineOfAMainKeyPlan(t *testing.T) {
 		"none before and an adopted":   plan(two, first+adopted),
 		"none before and a certifier":  plan(two, first+`"certifier":{"label":"D"},`),
 		"none before and an overlap":   plan(two, first+`"overlap_until":"2027-05-26",`),
-		"one key with none before":     plan(one, first+certifier),
+		"one key, none before, one":    plan(one, first+adopted+certifier),
 		"one key and nothing else":     plan(one, first),
 		"one key and no certifier":     plan(one, adopted),
 		"the label of the certifier":   plan([]string{"B"}, certifier),
 		"the label of the adopted key": plan([]string{"A"}, adopted+certifier),
 		"three keys":                   plan([]string{"B", "C", "D"}, adopted),
 	} {
-		if err == nil {
-			t.Errorf("%s: the plan was taken", name)
+		if err == nil || strings.Contains(err.Error(), "version") || strings.Contains(err.Error(), "canonical") {
+			t.Errorf("%s: err = %v, want a fault of the outline", name, err)
+		}
+	}
+	// A plan has one version, the lowest that can hold it, and version 2 has one form (record 0033).
+	for name, c := range map[string]struct {
+		b     []byte
+		words string
+	}{
+		"no_earlier_key in version 1":          {written(text(1, two, first)), "holds a member of version 2"},
+		"one key, no_earlier_key in version 1": {written(text(1, one, first+certifier)), "holds a member of version 2"},
+		"version 2 and no such member":         {written(text(2, two, adopted)), "version 1 can hold this file"},
+		"no_earlier_key false in version 1":    {text(1, two, `"no_earlier_key":false,`+adopted), "no_earlier_key"},
+		"no_earlier_key false in version 2":    {text(2, two, `"no_earlier_key":false,`+adopted), "no_earlier_key"},
+		"version 2 with a member left out":     {[]byte(strings.Replace(string(written(text(2, two, first))), `"card":"",`, "", 1)), "canonical form"},
+		"version 2 with a list left out":       {text(2, two, first), "$.main_key_birth"},
+		"version 3":                            {written(text(3, two, first)), "version 3 is not known"},
+	} {
+		if _, err := files.ReadPlan(c.b); err == nil || !strings.Contains(err.Error(), c.words) {
+			t.Errorf("%s: err = %v, want %q", name, err, c.words)
 		}
 	}
 }
@@ -128,12 +173,26 @@ func TestARecordThatSaysThatThereWasNoEarlierKey(t *testing.T) {
 		m["applied"] = []any{made("openpgp/A"), made("openpgp/B")}
 		m["artifacts"] = []any{ref("roots/A/root.json", '5'), ref("roots/B/root.json", '6'), ref("trust/1-3fa9c1d2/vouches/openpgp-B-by-A.pgp", '7')}
 		m["trust_sequence"], m["no_earlier_key"] = 1, true
+		m["version"], m["confirmation"] = 2, map[string]any{"by": "typed", "at": "2026-11-14T10:00:00Z"}
 		return encode(t, m, edit)
 	}
-	if r, err := files.ReadRecord(birth(nil)); err != nil || !r.NoEarlierKey {
-		t.Fatalf("the record of such a birth: %v", err)
+	// version 0.2.0 does not know the member, so the version says so, however the yes was given
+	for _, by := range []string{"typed", "flag", "name", "email"} {
+		r, err := files.ReadRecord(birth(set("confirmation", map[string]any{"by": by})))
+		if err != nil || !r.NoEarlierKey || r.LowestVersion() != 2 {
+			t.Fatalf("the record of such a birth, confirmed with %s: %v", by, err)
+		}
 	}
 	for name, b := range map[string][]byte{
+		"version 1":       birth(set("version", 1)),
+		"no confirmation": birth(without("confirmation")),
+		"another word":    birth(set("confirmation", map[string]any{"by": "click"})),
+		"a button with a key that signs for nobody": birth(func(m map[string]any) {
+			m["confirmation"] = map[string]any{"by": "button"}
+			m["root"] = map[string]any{"label": "ca", "store": "software"}
+			m["signatures"] = []any{map[string]any{"kind": "x"}}
+		}),
+		"version 2 with a word of the command line and no such member": birth(without("no_earlier_key")),
 		"it says false":  birth(set("no_earlier_key", false)),
 		"an overlap":     birth(set("overlap_until", "2027-05-26")),
 		"another record": encode(t, applyDoc(), set("no_earlier_key", true)),

@@ -87,7 +87,7 @@ The plan fixes every byte to be signed in advance: the root keys, each key's fin
 
 | Member | Meaning |
 |---|---|
-| `version` | The lowest version that can hold the plan: `2` for a [certificate root](#a-certificate-root), for a ceremony that signs [an intermediate](#an-intermediate) and for [the birth of a cloud root](#the-plan-of-the-birth-of-a-cloud-root), and `1` otherwise. |
+| `version` | The lowest version that can hold the plan: `2` for a [certificate root](#a-certificate-root), for a ceremony that signs [an intermediate](#an-intermediate), for a birth of main keys [with no earlier key](/reference/personal-openpgp/#with-no-earlier-key) and for [the birth of a cloud root](#the-plan-of-the-birth-of-a-cloud-root), and `1` otherwise. |
 | `ceremony` | The ceremony's name. |
 | `command` | `apply`. |
 | `arguments` | An object with every argument that changes what is signed: the cards named with `--with` and, when a person names a card other than the card of the year, the reason given (0007 rule 16), and the names allowed by `--allow-missing` (0007 rule 19). What is wanted is in the wanted files, not in the arguments. Flags that change only how ritueel runs (`--plan-only`, `--confirm`, `--output`, `--passphrase-fd`) are not in it. The flag names are on [the commands page](/reference/cli/#commands). |
@@ -98,14 +98,14 @@ The plan fixes every byte to be signed in advance: the root keys, each key's fin
 | `inputs` | A list of `{ "path", "sha256" }`: every other file the plan was made from, the request files among them, in path order. |
 | `applies` | The changes the plan applies, each with its object. |
 | `leaves_out` | The changes the plan leaves out, each with its object and the reason (0005 rule 7; 0007 rules 8 and 9). |
-| `last_record_sha256` | The SHA-256 of the end of the history when the plan was made: the ceremony record that no other ceremony record names. Absent when there is none (0006 rule 8). A plan with no `last_record_sha256` belongs only to the first ceremony of a history that has no ceremony record. |
+| `last_record_sha256` | The SHA-256 of the end of the history when the plan was made: the ceremony record that no other ceremony record names. Absent when there is none (0006 rule 8). A plan with no `last_record_sha256` belongs only to the first ceremony of a history that has no ceremony record. For a person who had no key before, that is the adoption of the first root card. |
 | `root` | The root key that signs: `{ "label", "store", "x509", "openpgp", "test", "copyable" }`, with the two key fingerprints, `test` true for a test root or a test key of a person (0005 rule 26) and `copyable` true for a key file (0005 rule 27). It is the key chosen to sign: the card of the year, or the card a person named. A signature by another key has its own `key`. |
 | `root_reason` | Present only when a person named a card other than the card of the year: the reason given (0007 rule 16). |
 | `requests` | A list, one for each request the ceremony answers: `{ "stem", "type", "request_sha256", "proof_sha256", "store", "key" }`, where `key` is the fingerprint of the requester's key. |
 | `signatures` | The ordered list of every signature the ceremony makes, below. |
 | `births` | Only in a ceremony that makes keys: the keys to be born, below. |
 | `touches` | The number of touches the holder will give: one for each signature by a card, 0 for a key file or a cloud key (0005 rules 23 and 24). |
-| `base_sequence` | The trust sequence of the newest trust set when the plan was made, the state it was made against. |
+| `base_sequence` | The trust sequence of the newest trust set when the plan was made, the state it was made against. Absent in the birth of the first two main keys of a person who had no key before: there is no trust set yet. |
 | `trust_sequence` | The trust sequence of the trust set the ceremony writes: `base_sequence` plus one (0006 rule 14). When a closing record lists the trust set of a stopped ceremony, the number of that set is used, and the next ceremony takes the number after it; `base_sequence` stays the set it was made against. |
 
 `check history` reads the plan to check its digest and to link an unfinished ceremony. Today it requires only `version`, `ceremony`, `command` (`apply`) and `trust_sequence`. The list grows when the writer of the plan is built, as for [the ceremony record](/reference/ceremony-record/#the-record).
@@ -512,7 +512,7 @@ The ceremony record is the file `record.json`, written last in its ceremony fold
 | `started_at`, `finished_at` | When the attempt was written, and when the ceremony record was. | No |
 | `root`, `root_reason` | As in the plan. Absent in a closing record. | No |
 | `overlap_until` | Only for a birth of main keys: the day the overlap of the two keys ends, as in the plan. | No |
-| `no_earlier_key` | Only for a birth of two main keys of a person who had no key before: `true`, as in the plan, and then no `overlap_until`. Absent otherwise. No command writes it yet ([with no earlier key](/reference/personal-openpgp/#with-no-earlier-key)). | The history check: no record of the bundle adopted a key, and no other record says the same. |
+| `no_earlier_key` | Only for a birth of two main keys of a person who had no key before: `true`, as in the plan, and then no `overlap_until`. Such a record has version `2`. Absent otherwise ([with no earlier key](/reference/personal-openpgp/#with-no-earlier-key)). | The history check: no record of the bundle adopted a key, and no other record says the same. |
 | `slot_map_version` | For a root key on a card: the version of the slot map ([record 0003](../decisions/0003-root-cards.md), rule 4). Absent for a key file or a cloud key. | No |
 | `confirmation` | `{ "by", "at" }`: how the yes was given, and when (0005 rule 9, 0018 rule 8). In version 1 `by` is `typed` or `flag`. In version 2 it is `name` (the name was typed), `email` (the e-mail address was typed) or `button`. A record with `button` lists no signature. A record that is version 2 for what it says, and not for its yes, may also have `typed` or `flag`. In any other record a word of the other version is `record-invalid`. In every record a word of neither version is. | In version 2: yes. In version 1: no. `at` is not required; when it is there it is checked. |
 | `ran_on` | Where the ceremony ran. Every ceremony record says it (0005 rule 3). `apply` writes `workstation`. The value `offline-system` is not built, nothing writes it, and it is not fixed. Whether a second-device check was declared, and what was compared, is open ([#30](https://github.com/truvity/ritueel/issues/30)). | No |
@@ -685,11 +685,13 @@ A record that decides a field of the ceremony record is named here. A list of fi
   - a yes in the window (0018 rule 8);
   - the revocation of [a company's root key](#the-revocation-of-a-companys-root-key);
   - the birth of a [certificate root](#a-certificate-root);
-  - a ceremony that signs [an intermediate](#an-intermediate).
+  - a ceremony that signs [an intermediate](#an-intermediate);
+  - the birth of the first two main keys of a person [with no earlier key](/reference/personal-openpgp/#with-no-earlier-key).
 - **Version 2 of the plan** is for:
   - the birth and the renewal of a [certificate root](#a-certificate-root);
   - a ceremony that signs [an intermediate](#an-intermediate);
-  - a plan that holds `cloud_birth`.
+  - a plan that holds `cloud_birth`;
+  - a birth of main keys [with no earlier key](/reference/personal-openpgp/#with-no-earlier-key): the first two, and each later standby of that person.
 - Any other ceremony that is confirmed on the command line still writes version `1`, so its files stay readable for 0.1.0 and 0.2.0. One history can hold both. Versions 0.1.0 and 0.2.0 refuse a plan of version 2, and a history that holds a version 2 record with `record-version-unknown`, and change nothing. No release writes version 2 yet.
 - From the first version, 0.1.0, on, these formats are [fixed](https://github.com/opwerm/ritueel/blob/main/GOVERNANCE.md#formats-fixed-by-the-first-version): what a released version wrote stays readable.
 - A change to a member or a rule of any of the three is a new version of that file. Adding a member is a change too, because a reader refuses an unknown member.

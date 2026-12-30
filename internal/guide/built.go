@@ -25,7 +25,7 @@ func builtToday() []working {
 	return []working{
 		{
 			goal: GoalMakeGPG, key: KeyGPG, built: cardsAndFile(), today: []string{"ritueel new --template personal", "ritueel apply"},
-			limit: "Only with a GPG key that you already have, and not in a cloud key service.",
+			limit: "Not in a cloud key service. In a locked file, only with a GPG key that you already have.",
 			steps: (*list).firstKeys,
 		},
 		{
@@ -60,7 +60,7 @@ func builtToday() []working {
 		},
 		{
 			goal: GoalPractise, key: KeyGPG, built: cardsAndFile(), today: []string{"ritueel new --template personal --test-root", "ritueel apply"},
-			limit: "With a test key in place of your old key, and not in a cloud key service.",
+			limit: "With test keys only, and not in a cloud key service. In a file, only with a test key in place of an old key.",
 			steps: (*list).firstKeys,
 		},
 		{
