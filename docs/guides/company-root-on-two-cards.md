@@ -14,7 +14,7 @@ Read the whole page before you start. A run that stops is not resumed.
 **Know this too.**
 
 - The root certifies nothing yet: issuing intermediates is not built.
-- The root list expires after 13 months, and a host that checks it then refuses it. [Renew it each year](#renew-each-year), from 4 months before it ends. There is no command that revokes a company's root key. `ritueel status` warns before the list ends, but only when you run it: write the date down too.
+- The root list expires after 13 months, and a host that checks it then refuses it. [Renew it each year](#renew-each-year), from 4 months before it ends. There is no command that adds a root key later. `ritueel status` warns before the list ends, but only when you run it: write the date down too.
 - If a write is cut, for example when a USB stick is pulled or the power fails, the bundle can be left broken. This is not yet proven on a real stick ([the bundle](../reference/bundle.md)). Keep a copy of the bundle.
 
 ## What to have ready
@@ -150,7 +150,8 @@ A wrong PIN, a wrong PUK or a wrong management key spends a try of the card. Che
 
 - **Its recovery key is gone with it.** The other key's recovery key stays.
 - **Its key is ended with its files.** Fetch the revocation file and the removal authorisation of that label from one of your two copies. If the files and the card or its PIN are both lost, that key cannot be revoked. Nor can it leave the root list without its own signature.
-- `ritueel` has **no command** for a company's revocation or replacement yet. The [yearly renewal](#renew-each-year) goes on with the card that is left, with `--with` when the lost card is the card of the year. Read [A lost root card](lost-root-card.md) before you act.
+- **Revoke the key at once.** Follow [the steps for a company's root](lost-root-card.md#steps-for-a-companys-root). They need those two files, the other root card and its PIN.
+- **One root key is left then.** The [yearly renewal](#renew-each-year) goes on with its card. `ritueel` has **no command** that adds a second root key yet, so keep that card safe: losing it too ends this root.
 
 ## Sources
 

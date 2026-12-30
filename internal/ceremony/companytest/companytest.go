@@ -1,6 +1,6 @@
 // Package companytest writes company bundles for tests: the birth of a company's root on two root cards, completed or
-// stopped and closed, and its renewals. The artifacts are those of [ceremony.MakeCompany] and
-// [ceremony.RenewCompany] from software keys; the plan, the journals
+// stopped and closed, its renewals, and the revocation of a key. The artifacts are those of [ceremony.MakeCompany],
+// [ceremony.RenewCompany] and [ceremony.DraftCompanyRevocation] from software keys; the plan, the journals
 // and the record are made by hand, and the attestation and sealed files hold no real content. It is for tests only.
 package companytest
 
@@ -11,6 +11,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/pem"
 	"fmt"
 	"maps"
@@ -27,11 +28,13 @@ import (
 	"ritueel.id/ritueel/internal/ceremony"
 	"ritueel.id/ritueel/internal/ceremony/files"
 	"ritueel.id/ritueel/internal/history"
+	"ritueel.id/ritueel/internal/jws"
 	"ritueel.id/ritueel/internal/keystore/port"
 	"ritueel.id/ritueel/internal/openpgp"
 	"ritueel.id/ritueel/internal/pki"
 	"ritueel.id/ritueel/internal/recoverypair"
 	"ritueel.id/ritueel/internal/rootlist"
+	"ritueel.id/ritueel/internal/trustset"
 )
 
 func init() {
@@ -125,12 +128,14 @@ func (b *Bundle) Write() (last string) {
 			r.Wanted[i].SHA256 = of(c.Path("wanted/"+w.Path), w.SHA256)
 		}
 		r.TranscriptSHA256 = of(c.Path(files.TranscriptFile), r.TranscriptSHA256)
-		if r.Command == files.CommandApply {
+		switch r.Command {
+		case files.CommandRevoke: // it has no plan, no attempt and no journal
+		case files.CommandApply:
 			r.PlanSHA256 = of(c.Path(files.PlanFile), r.PlanSHA256)
 			r.AttemptSHA256 = of(c.Path(files.AttemptFile), r.AttemptSHA256)
 			r.BirthsSHA256 = of(c.Path(files.BirthsFile), r.BirthsSHA256)
 			r.SignaturesSHA256 = of(c.Path(files.SignaturesFile), r.SignaturesSHA256)
-		} else {
+		default:
 			closed := "history/" + r.Closes.Ceremony + "/"
 			r.Closes.AttemptSHA256 = of(closed+files.AttemptFile, r.Closes.AttemptSHA256)
 			r.Closes.BirthsSHA256 = of(closed+files.BirthsFile, r.Closes.BirthsSHA256)
@@ -438,27 +443,23 @@ type Renewal struct {
 	After time.Duration
 }
 
-// Renew adds the completed renewal of the company's root by the key of the label: the artifacts are those of
-// [ceremony.RenewCompany] on the newest trust set of a completed ceremony.
-func (b *Bundle) Renew(label string, how Renewal) *Ceremony {
+// newest is the folder of the newest trust set of a completed ceremony, and the history of the root lists. The numbers of
+// the sets that no completed ceremony lists are those of stopped ones, dead.
+func (b *Bundle) newest() (set string, earlier []history.RootList, dead []int64) {
 	b.t.Helper()
-	last := b.Write()
-	var previous *Ceremony
-	var earlier []history.RootList
 	for _, c := range b.Ceremonies {
-		if c.Record == nil || c.Record.Command != files.CommandApply {
+		if c.Record == nil || c.Record.Command == files.CommandClose {
 			continue
 		}
-		set := b.SetDir(c)
+		set = b.SetDir(c)
 		list, err := rootlist.ParseList(b.Files[set+"/root-list.json"])
 		b.check(err)
 		named := history.RootList{Name: strings.TrimPrefix(set, "trust/")}
 		for _, r := range list.Roots {
 			named.Keys = append(named.Keys, history.RootKey{Label: r.Label, Pin: r.X509SPKISHA256, Fingerprint: r.OpenPGPFingerprint})
 		}
-		previous, earlier = c, append(earlier, named)
+		earlier = append(earlier, named)
 	}
-	// The numbers of the sets that no completed ceremony lists are those of stopped ones.
 	listed := map[int64]bool{}
 	for _, l := range earlier {
 		number, _, _ := strings.Cut(l.Name, "-")
@@ -466,13 +467,117 @@ func (b *Bundle) Renew(label string, how Renewal) *Ceremony {
 		b.check(err)
 		listed[n] = true
 	}
-	var dead []int64
 	for n := int64(1); n < b.next(); n++ {
 		if !listed[n] {
 			dead = append(dead, n)
 		}
 	}
-	set := b.SetDir(previous)
+	return set, earlier, dead
+}
+
+// revokeAfter is the time from the newest root list to the revocation that [Bundle.Revoke] makes.
+const revokeAfter = 30 * 24 * time.Hour
+
+// Revoke adds the completed revoke of the root key of the label, for the reason, 30 days after the newest root list. The
+// other key signs. The artifacts are those of [ceremony.DraftCompanyRevocation]; the revocation file and the removal
+// authorisation are those that the birth left outside.
+func (b *Bundle) Revoke(label, reason string) *Ceremony {
+	b.t.Helper()
+	last := b.Write()
+	set, earlier, dead := b.newest()
+	list, err := rootlist.ParseList(b.Files[set+"/root-list.json"])
+	b.check(err)
+	signer := ""
+	for _, r := range list.Roots {
+		if r.Label != label {
+			signer = r.Label
+		}
+	}
+	gone, stays := b.Root(label), b.Root(signer)
+	at := list.SignedAt.Add(revokeAfter)
+	stamp := at.Format(time.RFC3339)
+	c := &Ceremony{Folder: at.Format("20060102T150405Z") + "-revoke", Sequence: b.next()}
+	removal := b.Outside(gone.X509SPKISHA256 + ".removal.jws")
+	draft, err := ceremony.DraftCompanyRevocation(ceremony.CompanyRevocationIn{
+		Name: "Example Co", Address: "release@example.com", Test: true, Time: at, Sequence: c.Sequence, LastRecordSHA256: last,
+		PreviousList: b.Files[set+"/root-list.json"], PreviousCABundle: b.Files[set+"/ca-bundle.pem"], PreviousKeyring: b.Files[set+"/keyring.gpg"],
+		Earlier: earlier, DeadNumbers: dead, Label: label, Signer: signer, Removal: removal})
+	b.check(err)
+	made, signature, err := draft.Sign(context.Background(), b.Signer(signer, port.PurposeX509Root))
+	b.check(err)
+	c.Record = &files.Record{Version: files.WindowRecordVersion, Ceremony: c.Folder, Command: files.CommandRevoke, Outcome: files.OutcomeCompleted,
+		StartedAt: stamp, FinishedAt: stamp, Confirmation: &files.Confirmation{By: ceremony.ConfirmedTyped, At: stamp}, TrustSequence: c.Sequence,
+		Applied:    []any{map[string]any{"change": files.ChangeRevokeCompanyKey, "object": "roots/" + label}},
+		Signatures: []any{files.CompanyRevokeSignature(signature)},
+		Root:       &files.PlanRoot{Label: signer, Store: files.StorePIV, X509: stays.X509SPKISHA256, OpenPGP: stays.OpenPGPFingerprint, Test: true},
+		Revokes: &files.RevokedKey{Label: label, Fingerprint: gone.OpenPGPFingerprint, X509SPKISHA256: gone.X509SPKISHA256, Reason: reason,
+			RevocationSHA256: gone.Revocations[reason], RemovalSHA256: files.Digest(removal), BaseSet: set, TrustSet: draft.SetDir()}}
+	for _, f := range made {
+		b.Files[f.Path] = f.Data
+		c.Record.Artifacts = append(c.Record.Artifacts, files.FileRef{Path: f.Path})
+	}
+	b.Files[c.Path(files.TranscriptFile)] = []byte("transcript " + c.Folder)
+	b.Ceremonies = append(b.Ceremonies, c)
+	b.Write()
+	return c
+}
+
+// Outside is a file that a birth of the bundle left outside it, by name.
+func (b *Bundle) Outside(name string) []byte {
+	b.t.Helper()
+	for _, c := range b.Ceremonies {
+		if data, ok := c.Outside[name]; ok {
+			return data
+		}
+	}
+	b.t.Fatalf("no birth left the file %s", name)
+	return nil
+}
+
+// ThiefList is a root list as a thief with the card of the label makes it: the roots of the newest list under the number
+// sequence, signed with the key of that label and the certificate that it has. Its place in the history is invented when
+// other is set, so that it is another list of the same number.
+func (b *Bundle) ThiefList(label string, sequence int64, other bool) rootlist.Signed {
+	b.t.Helper()
+	set, _, _ := b.newest()
+	list, err := rootlist.ParseList(b.Files[set+"/root-list.json"])
+	b.check(err)
+	spec := trustset.ListSpec{Sequence: sequence, SignedAt: list.SignedAt, LastRecordSHA256: list.LastRecordSHA256}
+	if other || spec.LastRecordSHA256 == "" {
+		spec.LastRecordSHA256 = strings.Repeat("7", 64)
+	}
+	at := 0
+	for i, r := range list.Roots {
+		spec.Roots = append(spec.Roots, trustset.Root{Label: r.Label, X509SPKISHA256: r.X509SPKISHA256, OpenPGPFingerprint: r.OpenPGPFingerprint})
+		if r.Label == label {
+			at = i
+		}
+	}
+	data, err := trustset.MarshalList(spec)
+	b.check(err)
+	rest := b.Files[set+"/ca-bundle.pem"]
+	var block *pem.Block
+	for range at + 1 {
+		block, rest = pem.Decode(rest)
+	}
+	cert, err := x509.ParseCertificate(block.Bytes)
+	b.check(err)
+	signer, err := trustset.NewKeySigner(label, cert, b.Signer(label, port.PurposeX509Root))
+	b.check(err)
+	protected := base64.RawURLEncoding.EncodeToString(b.canonical(map[string]any{"alg": jws.AlgES384, "kid": jws.Pin(cert), "typ": rootlist.ListTyp,
+		"x5c": []any{base64.StdEncoding.EncodeToString(cert.Raw)}}))
+	sig, err := signer.SignES384(jws.SigningInput(protected, data))
+	b.check(err)
+	return rootlist.Signed{JSON: data, JWS: b.canonical(map[string]any{"signatures": []any{
+		map[string]any{"protected": protected, "signature": base64.RawURLEncoding.EncodeToString(sig)}}})}
+}
+
+// Renew adds the completed renewal of the company's root by the key of the label: the artifacts are those of
+// [ceremony.RenewCompany] on the newest trust set of a completed ceremony.
+func (b *Bundle) Renew(label string, how Renewal) *Ceremony {
+	b.t.Helper()
+	last := b.Write()
+	set, earlier, dead := b.newest()
 	list, err := rootlist.ParseList(b.Files[set+"/root-list.json"])
 	b.check(err)
 	after := how.After

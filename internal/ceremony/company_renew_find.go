@@ -186,12 +186,17 @@ func findCompanyRenewal(in FindInput, s *wanted.Settings, rf rootFiles, cardFile
 
 	signer := year
 	if in.With != "" {
-		i := slices.IndexFunc(made.Keys, func(k files.CompanyKeyPlan) bool { return k.Card == in.With })
-		if i < 0 {
+		active := past.active()
+		i := slices.IndexFunc(active, func(k files.CompanyKeyPlan) bool { return k.Card == in.With })
+		switch {
+		case i < 0 && len(past.revoked) > 0:
+			return nil, &UsageError{Msg: fmt.Sprintf("--with names the card file of a root card whose key still signs for this company, and one is left: %s",
+				jsonset.EscapeExact(year.Card))}
+		case i < 0:
 			return nil, &UsageError{Msg: fmt.Sprintf("--with names the card file of one of the two root cards of this company: %s or %s",
 				jsonset.EscapeExact(made.Keys[0].Card), jsonset.EscapeExact(made.Keys[1].Card))}
 		}
-		signer = made.Keys[i]
+		signer = active[i]
 	}
 	switch other := signer.Label != r.year; {
 	case other && strings.TrimSpace(in.Reason) == "":

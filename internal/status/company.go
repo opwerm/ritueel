@@ -19,8 +19,12 @@ import (
 // trust set holds, the card of the year and the day from which apply renews are what [ceremony.ReadCompanyState] says,
 // which reads them as apply does: status has no second rule.
 
-// KindRootList is the kind of a finding of the root list of a company.
-const KindRootList = "root-list"
+// KindRootList is the kind of a finding of the root list of a company, and KindRootSet that of a finding of the number
+// of its active root keys.
+const (
+	KindRootList = "root-list"
+	KindRootSet  = "root-set"
+)
 
 // The names of the findings of a company's root. Those of a certificate and of a primary have the kind root, the label
 // of their key in [Finding.Key] and "roots/<label>" in [Finding.Object].
@@ -31,6 +35,9 @@ const (
 	NameRootCertificateEnded = "root-certificate-ended"
 	NameRootPrimaryEnds      = "root-primary-ends"
 	NameRootPrimaryEnded     = "root-primary-ended"
+	// NameRootSet is a set of root keys with fewer active keys than the birth made: a key was revoked, and none is in its
+	// place. Its key is the label of the revoked key.
+	NameRootSet = "root-set"
 	// NameClockBeforeCeremony is a clock that stands before the root list of the bundle was signed.
 	NameClockBeforeCeremony = "clock-before-ceremony"
 )
@@ -94,6 +101,7 @@ func judgeCompany(ctx context.Context, fsys fsx.FS, now time.Time) (*Result, err
 		res.add(Critical, KindAttempt, jsonset.Escape(n), nil, time.Time{})
 	}
 	if made {
+		res.judgeCompanySet(state)
 		err = res.judgeCompanyEnds(state, now)
 	} else {
 		err = res.judgeUnborn(ctx, fsys, state, now)
@@ -106,6 +114,17 @@ func judgeCompany(ctx context.Context, fsys fsx.FS, now time.Time) (*Result, err
 	}
 	slices.SortStableFunc(res.Findings, func(a, b Finding) int { return cmp.Compare(b.Level.rank(), a.Level.rank()) })
 	return res, nil
+}
+
+// judgeCompanySet adds the finding of a set of root keys that is short after a revocation (record 0007, rule 6). What only
+// the revoked key had certified is critical by the same rule; no ceremony certifies an intermediate with a root on cards
+// yet, so there is nothing to find. The finding of those belongs here, once one does.
+func (r *Result) judgeCompanySet(c *ceremony.CompanyState) {
+	for _, k := range c.Revoked {
+		r.add(Alert, KindRootSet, NameRootSet, nil, time.Time{})
+		f := &r.Findings[len(r.Findings)-1]
+		f.Key, f.Object = jsonset.EscapeExact(k.Label), "roots/"+jsonset.EscapeExact(k.Label)
+	}
 }
 
 // judgeCompanyEnds adds the findings of the ends of a root that is made, and the information of a renewal that is due.

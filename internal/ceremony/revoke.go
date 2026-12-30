@@ -75,6 +75,8 @@ type RevokeDone struct {
 	RecordSHA256 string
 	// Artifacts are the files of the new trust set.
 	Artifacts []files.FileRef
+	// TrustSequence is the number of the new root list of a company, and 0 for a person's key.
+	TrustSequence int64
 }
 
 // revocation is what the look at the bundle and the file came to.
@@ -156,7 +158,7 @@ func Revoke(ctx context.Context, in RevokeIn) (*RevokeDone, error) {
 		}
 	}
 	// The last look, right before the record: the set is written by now, so this is no refusal that says nothing was written.
-	if err := lookBeforeRevokeRecord(ctx, in, p); err != nil {
+	if err := lookBeforeRevokeRecord(ctx, in.Writer.FS, p.set.Dir, p.st.Last); err != nil {
 		return nil, fmt.Errorf("revoke stopped and wrote no record: %s stands, and no record lists it; %w; run ritueel status and read what it says, then run the same command again", p.set.Dir, err)
 	}
 	done := &RevokeDone{Ceremony: name, RecordPath: historyDir + "/" + name + "/" + files.RecordFile, RecordSHA256: digestHex(data), Artifacts: rec.Artifacts}
@@ -174,16 +176,16 @@ func Revoke(ctx context.Context, in RevokeIn) (*RevokeDone, error) {
 	return done, p.finish(context.WithoutCancel(ctx), in, done)
 }
 
-// lookBeforeRevokeRecord judges the history once more, without the set of this run: no attempt is open, and the history still ends at the record
-// that was judged.
-func lookBeforeRevokeRecord(ctx context.Context, in RevokeIn, p *revocation) error {
-	insp, err := history.Inspect(ctx, hiddenSet{FS: in.Writer.FS, name: strings.TrimPrefix(p.set.Dir, trustDir+"/")})
+// lookBeforeRevokeRecord judges the history once more, without the set of this run, setDir: no attempt is open, and the history still ends at last,
+// the record that was judged.
+func lookBeforeRevokeRecord(ctx context.Context, fsys fsx.FS, setDir, last string) error {
+	insp, err := history.Inspect(ctx, hiddenSet{FS: fsys, name: strings.TrimPrefix(setDir, trustDir+"/")})
 	switch {
 	case err != nil:
 		return fmt.Errorf("the bundle could not be looked at again: %w", err)
 	case len(insp.Unfinished) > 0:
 		return fmt.Errorf("an attempt was opened in history/%s while revoke ran", jsonset.EscapeExact(insp.Unfinished[0]))
-	case insp.Report == nil || !insp.Report.Clean() || insp.State == nil || insp.State.End != p.st.Last:
+	case insp.Report == nil || !insp.Report.Clean() || insp.State == nil || insp.State.End != last:
 		return errors.New("the history moved while revoke ran, or it does not hold now")
 	}
 	return nil

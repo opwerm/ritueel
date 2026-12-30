@@ -21,6 +21,11 @@ type RevokedKey struct {
 	// Label and Fingerprint are of the key that is revoked.
 	Label       string `json:"label"`
 	Fingerprint string `json:"fingerprint"`
+	// X509SPKISHA256 is the pin of the key's X.509 half, and RemovalSHA256 the digest of the removal authorisation that
+	// the new root list carries, as removal_sha256 of its root.json holds it. Both are only in the record of a key of a
+	// company's root.
+	X509SPKISHA256 string `json:"x509_spki_sha256,omitempty"`
+	RemovalSHA256  string `json:"removal_sha256,omitempty"`
 	// Reason is compromised or superseded.
 	Reason string `json:"reason"`
 	// RevocationSHA256 is the digest of the revocation packet that was used, as revocations of the key's root.json
@@ -36,13 +41,14 @@ func commands() []string { return []string{CommandApply, CommandClose, CommandRe
 
 // revokeRecord holds a record of the command revoke to what such a record says, and to nothing else.
 func (c checker) revokeRecord(r *Record) error {
+	company := r.RevokesCompanyKey()
 	for _, m := range []struct {
 		name    string
 		present bool
 	}{
 		{"arguments", r.Arguments != nil}, {"plan_sha256", r.PlanSHA256 != ""}, {"root_reason", r.RootReason != ""},
 		{"slot_map_version", r.SlotMapVersion != 0}, {"wanted", r.Wanted != nil}, {"left_out", r.LeftOut != nil},
-		{"signatures", r.Signatures != nil}, {"advisory_review", r.AdvisoryReview != nil}, {"declined", r.Declined != nil},
+		{"signatures", r.Signatures != nil && !company}, {"advisory_review", r.AdvisoryReview != nil}, {"declined", r.Declined != nil},
 		{"closes", r.Closes != nil}, {"card_adoption", r.CardAdoption != nil}, {"overlap_until", r.OverlapUntil != ""},
 	} {
 		if m.present {
@@ -59,6 +65,11 @@ func (c checker) revokeRecord(r *Record) error {
 		return c.missing("prev_record_sha256")
 	case r.TrustSequence < 2:
 		return formatError(c.what, "trust_sequence", "is the number of the new trust set, which follows another one")
+	case company: // companyRevokeRecord holds the root and the two members of the X.509 half
+	case k.X509SPKISHA256 != "":
+		return formatError(c.what, "revokes.x509_spki_sha256", "is only in a record that revokes a key of a company's root")
+	case k.RemovalSHA256 != "":
+		return formatError(c.what, "revokes.removal_sha256", "is only in a record that revokes a key of a company's root")
 	case r.Root == nil || r.Root.Label == "" || r.Root.OpenPGP == "":
 		return c.missing("root")
 	case r.Root.Store != StorePIV || r.Root.X509 != "" || r.Root.Copyable:
@@ -80,6 +91,9 @@ func (c checker) revokeRecord(r *Record) error {
 	next, ok2 := setNumber(k.TrustSet)
 	if !ok1 || !ok2 || next != r.TrustSequence || base >= next {
 		return formatError(c.what, "revokes", "base_set and trust_set are not trust/<n>-<8> with the number of the new set after that of the set before")
+	}
+	if company {
+		return c.companyRevokeRecord(r)
 	}
 	changes, err := r.Changes()
 	if err != nil {

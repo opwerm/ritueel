@@ -158,7 +158,15 @@ The app is not built yet, and the commands of ritueel 0.2.0 show no help code. S
 
 - **What is unchanged:** This stop revoked no key.
 - **What to do:** Take the file that was made at the birth of this key, for the reason that you chose. If you were checking a copy, keep the original and make the copy again.
-- **Reason names:** `revocation-file`, `revocation-other-key`, `revocation-reason`, `revocation-not-of-birth`
+- **Reason names:** `revocation-file`, `revocation-other-key`, `revocation-reason`, `revocation-not-of-birth`, `revocation-mismatch`, `revocation-invalid`
+
+## other-root-card
+
+**The other root card of the company must sign, and ritueel cannot use it.**
+
+- **What is unchanged:** This stop revoked no key.
+- **What to do:** If you have the other root card, plug it in and run `ritueel revoke` again. If you have no root card left, no command can take the root away from its users. The message says what you do by hand.
+- **Reason names:** `last-root`, `root-absent`
 
 ## revoke-finds-nothing
 

@@ -246,9 +246,10 @@ type checker struct {
 	boundKeys map[string][]boundNote
 	madeKeys  map[string]string
 
-	// companyRenewals are the completed renewals of a company's root, and companyUses the completed ceremonies that
-	// signed with keys of a company.
+	// companyRenewals are the completed renewals of a company's root, companyRevokes the records of a revoked key of one,
+	// and companyUses the completed ceremonies that signed with keys of a company.
 	companyRenewals []*companyRenewal
+	companyRevokes  []*companyRevoke
 	companyUses     []companyUse
 
 	// signerRecords are the completed applies whose keys are judged after the walk of the chain, and makers the digests
@@ -407,6 +408,9 @@ func (ck *checker) run() error {
 	}
 	ck.trustSequence()
 	if err := ck.companyCeremoniesHeld(); err != nil {
+		return err
+	}
+	if err := ck.companyRevokesHeld(); err != nil {
 		return err
 	}
 	if err := ck.companyOutside(); err != nil {
@@ -741,7 +745,12 @@ func (ck *checker) listedFiles(info *recInfo, rec *files.Record) error {
 		return expect(rolePlan, "history/"+folder+"/"+files.PlanFile, rec.PlanSHA256)
 	}
 	if rec.Command == files.CommandRevoke {
-		ck.noteRevoke(folder, rec) // it has no plan and closes nothing
+		// it has no plan and closes nothing
+		if rec.RevokesCompanyKey() {
+			ck.noteCompanyRevoke(folder, rec)
+		} else {
+			ck.noteRevoke(folder, rec)
+		}
 		return nil
 	}
 	// The journals of the closed attempt stay as they were at the close. A record that names none holds none.
