@@ -110,13 +110,16 @@ type Just struct {
 	// Calendar is true when the calendar file was saved.
 	Calendar bool   `json:"calendar,omitempty"`
 	Ended    *Ended `json:"ended,omitempty"`
+	// Unlock is the unlock of a locked root card: at work, or how it ended.
+	Unlock *Unlock `json:"unlock,omitempty"`
 }
 
-// Ended is a plan that the person ended: its title, and the steps whose work stays.
+// Ended is a plan that the person ended: its title, and the steps that were finished. The page says from them what stays, in
+// the words of the page before it.
 type Ended struct {
-	Title string       `json:"title"`
-	Kept  List[string] `json:"kept"`
-	// Notes are sentences about what is there now, which the titles of the steps cannot say.
+	Title string     `json:"title"`
+	Steps List[Step] `json:"steps"`
+	// Notes are sentences about what is there now, which the steps cannot say.
 	Notes List[string] `json:"notes"`
 }
 

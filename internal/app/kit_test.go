@@ -411,6 +411,7 @@ func (r *rig) readers() Readers {
 			}
 			return c, nil
 		},
+		RootUnlock: opens(r, rootcard.JobUnblockPIN, func(c *rootcard.Card) ceremony.PINUnlockCard { return c }),
 		RootCheck: func(ctx context.Context, serial uint32, row int) (ceremony.PINCheckCard, error) {
 			c, err := r.root(ctx, serial, row, rootcard.JobCheckPIN)
 			if err != nil {

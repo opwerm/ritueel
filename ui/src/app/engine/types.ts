@@ -263,6 +263,33 @@ export interface MenuGoal {
 export type Left = FirstLeft | PublishLeft | ChangesLeft | RootLeft | PlacesLeft;
 export type LeftKind = Left['kind'];
 
+/** How an unlock of a root card stands: it asks, it is at work, or it ended. Each end has its page. */
+export type UnlockEnd =
+  | 'asks'
+  | 'working'
+  | 'done'
+  | 'one-try'
+  | 'not-locked'
+  | 'puk-low'
+  | 'puk-locked'
+  | 'other-keys'
+  | 'keys-differ'
+  | 'passphrase'
+  | 'wrong-puk'
+  | 'unknown'
+  | 'unchecked'
+  | 'failed';
+
+export interface Unlock {
+  card: string;
+  end: UnlockEnd;
+  /** The sentence of an end that has no page of its own. */
+  why?: string;
+  lines: TouchLine[];
+  /** The questions, where the app asks them itself: "Try it". The program asks on a page of its own. */
+  ask?: Ask;
+}
+
 /** Everything that the screens draw. */
 export interface View {
   owners: Owner[];
@@ -270,7 +297,7 @@ export interface View {
   left: Left[];
   goal?: Goal;
   /** What was done last, until the next goal starts: a first key of this kind was made, the calendar file was saved. */
-  just?: { made?: Way; calendar?: boolean; ended?: { title: string; kept: string[]; notes: string[] } };
+  just?: { made?: Way; calendar?: boolean; ended?: { title: string; steps: Step[]; notes: string[] }; unlock?: Unlock };
   /** The list of goals, while no goal is open. */
   goals?: MenuGoal[];
   /** The facts for the sheets of keys and cards, and for "Files and settings". */
@@ -293,6 +320,8 @@ export type Ask =
   | { kind: 'begin'; pins: PinWanted[]; oldKey: boolean }
   /** The yes to a plan that signs: the person types `name`. */
   | { kind: 'yes'; name: string }
+  /** The unlock of a locked root card: the passphrase of its locked file, the new PIN twice and the name of the card. */
+  | { kind: 'unlock'; card: string; pin: PinWanted }
   | PublishAsk
   | ChangesAsk
   | RootAsk
@@ -313,6 +342,8 @@ export type Act =
   | { do: 'continue' }
   /** End the stopped goal: ritueel closes what it had open and forgets the plan. What was made stays. */
   | { do: 'end-plan' }
+  /** Give the locked root card with this name a new PIN. Its keys stay, and the plan that stopped goes on. */
+  | { do: 'unlock'; card: string }
   /** Start the step of now again, after it stopped. */
   | { do: 'again' }
   /** Go on from a step that only shows something. */

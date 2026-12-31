@@ -7,7 +7,7 @@ import { catalogue } from '../lists/catalogue';
 import { linesOf, touchesOf } from './lines';
 import type { Machine } from './part';
 import { freshAreas, PARTS } from './parts';
-import { colourOf, mayStart, newCard, park, pinOf, TODAY, type MadeCard, type MadeGoal, type MadeStep, type World } from './world';
+import { colourOf, mayStart, newCard, park, pinOf, TODAY, type MadeCard, type MadeStep, type World } from './world';
 
 /** How long a card waits for a touch. */
 export const WAIT = 15_000;
@@ -41,11 +41,6 @@ function stoppedOwners({ goal, waiting }: World): string[] | undefined {
   const all = [...waiting, ...(goal ? [goal] : [])].map((g) => g.owners);
   return all.some((owners) => !owners) ? undefined : [...new Set(all.flatMap((owners) => owners ?? []))];
 }
-
-/** Steps that leave nothing behind when the plan is ended: they only ask or look. */
-const LEAVES_NOTHING = new Set<string>(['passphrase', 'end-places', 'who', 'old-key', 'yes']);
-/** What the plan has done already, as the titles of its steps. */
-const keptOf = (goal: MadeGoal) => goal.steps.slice(0, goal.at).flatMap(({ step }) => (LEAVES_NOTHING.has(step.kind) ? [] : [step.title]));
 
 /** The root cards first, then the others by name, and a card without a name last. */
 const ROLES: MadeCard['role'][] = ['root', 'day', 'sign', 'old', 'new'];
@@ -209,6 +204,9 @@ export function createTryEngine(): TryEngine {
     const others = world.cards.filter((c) => c.plugged && !needed.includes(c.name)).map((c) => c.name);
     const extra = only ? others : [];
     if (missing.length || extra.length) return show({ phase: 'cards', missing, extra, wrong: others.filter(Boolean) });
+    // A locked root card takes no PIN: the step stops, and the page offers its unlock.
+    const locked = needed.find((name) => byName(name)?.role === 'root' && (byName(name)?.tries ?? 1) < 1);
+    if (locked) return show({ phase: 'missed', stop: { why: 'locked', card: locked } });
     const wanted = needed.filter((name) => !open.pins.has(name)).flatMap(machine.pinOf);
     show({ phase: 'ready', ask: made.asks?.(wanted) ?? { kind: 'begin', pins: wanted, oldKey: !!made.oldKey && !open.oldKey } });
   }
@@ -329,7 +327,7 @@ export function createTryEngine(): TryEngine {
   function endPlan(): void {
     const { goal } = world;
     if (!goal || goal.open) return;
-    world.just = { ended: { title: goal.title, kept: keptOf(goal), notes: [] } };
+    world.just = { ended: { title: goal.title, steps: goal.steps.slice(0, goal.at).map((made) => made.step), notes: [] } };
     world.goal = world.waiting.pop();
     closeAll();
     changed();
@@ -353,6 +351,8 @@ export function createTryEngine(): TryEngine {
         return stop();
       case 'end-plan':
         return endPlan();
+      case 'unlock':
+        return askUnlock(what.card);
       case 'continue':
         if (goal && !goal.open && machine.isOpen()) machine.start(goal);
         return;
@@ -382,6 +382,47 @@ export function createTryEngine(): TryEngine {
     }
   }
 
+  /* ---- a locked root card ---- */
+
+  function sayUnlock(unlock: NonNullable<NonNullable<View['just']>['unlock']>): void {
+    world.just = { ...world.just, unlock };
+    changed();
+  }
+
+  /** "Unlock" on the page of a locked root card: the questions, or why there is nothing to unlock. */
+  function askUnlock(name: string): void {
+    const card = byName(name);
+    if (card?.role !== 'root' || !card.plugged || (world.goal?.open && world.goal.now.phase !== 'missed')) return;
+    const about = { card: name, lines: [] };
+    if (card.tries > 0) return sayUnlock({ ...about, end: card.tries === 1 ? 'one-try' : 'not-locked' });
+    sayUnlock({ ...about, end: 'asks', ask: { kind: 'unlock', card: name, pin: pinOf(name, 'root', 3) } });
+  }
+
+  function answerUnlock(ask: Extract<Ask, { kind: 'unlock' }>, fields: Record<string, string>): Problem[] {
+    const card = byName(ask.card);
+    // A question that is not on the screen any more is not answered.
+    if (!card || world.just?.unlock?.ask !== ask) return [];
+    const typed = fields.passphrase ?? '';
+    const pin = fields[pinField(ask.card)] ?? '';
+    const wrong: Problem[] = [];
+    if (!typed) wrong.push({ field: 'passphrase', why: 'empty' });
+    const why = pinProblem(ask.pin, pin);
+    if (why) wrong.push({ field: pinField(ask.card), why });
+    else if (fields['pin-again'] !== pin) wrong.push({ field: 'pin-again', why: 'not-same' });
+    if ((fields['yes-name'] ?? '').trim() !== ask.card) wrong.push({ field: 'yes-name', why: 'other-name' });
+    // The form of everything first, and only then the locked file.
+    if (!wrong.length && passphrase !== undefined && passphrase !== typed) wrong.push({ field: 'passphrase', why: 'wrong' });
+    if (wrong.length) return wrong;
+    card.tries = 3;
+    pins.set(ask.card, pin);
+    open.ritueel = true;
+    const line = (code: 'unlock-pin' | 'read-keys') => ({ code, card: ask.card, key: '', touches: 0, done: 0, finished: true });
+    // The plan that stopped goes on, and the page of the unlock still says how it ended.
+    if (world.goal) act({ do: world.goal.open ? 'again' : 'continue' });
+    sayUnlock({ card: ask.card, end: 'done', lines: [line('unlock-pin'), line('read-keys')] });
+    return [];
+  }
+
   /* ---- answers ---- */
 
   function answer(ask: Ask, fields: Record<string, string>): Problem[] {
@@ -389,6 +430,7 @@ export function createTryEngine(): TryEngine {
     // An area takes the answers to its own questions. They can stand outside a goal, for example on the page of a key.
     const takes = parts.map((p) => p.answers?.[ask.kind]).find(Boolean) as ((m: Machine, a: Ask, f: Record<string, string>) => Problem[]) | undefined;
     if (takes) return takes(machine, ask, fields);
+    if (ask.kind === 'unlock') return answerUnlock(ask, fields);
     // A question that is not on the screen any more is not answered.
     if (ask.kind !== 'open' && goal?.now.ask !== ask) return [];
     switch (ask.kind) {
@@ -482,6 +524,8 @@ export function createTryEngine(): TryEngine {
     if (ask.oldKey && !fields['old-passphrase']) forms.push({ field: 'old-passphrase', why: 'empty' });
     if (forms.length) return forms;
     const wrong = tryPins(ask.pins, fields);
+    // The last try is used: the step shows the page of the locked card.
+    if (wrong.some((w) => w.why === 'locked') && ask.pins.some((p) => byName(p.card)?.role === 'root' && byName(p.card)?.tries === 0)) seeCards();
     if (wrong.length) return wrong;
     if (ask.oldKey) open.oldKey = true;
     // A step without touches begins its work: what it asked for is open now.

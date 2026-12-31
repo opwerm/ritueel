@@ -18,6 +18,7 @@ const (
 	actAgain    = "again"
 	actNext     = "next"
 	actEndPlan  = "end-plan"
+	actUnlock   = "unlock"
 
 	actOldKeyFrom   = "old-key-from"
 	actOldKeyOther  = "old-key-other"
@@ -247,7 +248,7 @@ func readAct(m window.Message) (act, error) {
 		err := m.Read(&in)
 		a.to = in.To
 		return a, err
-	case actCardPlaced:
+	case actCardPlaced, actUnlock:
 		var in struct {
 			Do   string `json:"do"`
 			Card string `json:"card"`

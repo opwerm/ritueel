@@ -37,6 +37,8 @@ export function saysOf(ask: Ask): string | undefined {
       return yesTo(ask.name);
     case 'end':
       return yesTo(ask.name, ask.pins);
+    case 'unlock':
+      return `You type the passphrase, the new PIN twice and the name of the card ${NEXT}.`;
     case 'send':
       return `You say yes ${NEXT}. Nothing is sent before that.`;
   }

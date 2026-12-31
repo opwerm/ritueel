@@ -181,8 +181,8 @@ describe('a step with touches', () => {
     comeBack();
     expect(triesOf()).toEqual({ 'root-a': 3, 'root-b': 1 });
     expect(me.answer(me.asks('begin'), wrong)).toEqual([{ field: 'pin-root-b', why: 'locked' }]);
-    // A locked card stays locked, also for the right PIN.
-    expect(me.answer(me.asks('begin'), beginFields(ask))).toEqual([{ field: 'pin-root-b', why: 'locked' }]);
+    // A locked card takes no PIN, also not the right one: the plan stops, and the page of the card says what to do.
+    expect(me.goal().now).toMatchObject({ phase: 'missed', stop: { why: 'locked', card: 'root-b' } });
   });
 
   it('begins only when no other card is plugged in', () => {

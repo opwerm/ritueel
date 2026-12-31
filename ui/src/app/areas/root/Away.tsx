@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { Art } from '../../draw/Art';
 import { useEngine, useView } from '../../engine/context';
+import { PASSPHRASE_APART } from '../../lib/words';
 import { Actions, Button, Check, H1, Lead, Quiet } from '../../ui/bits';
 import { LINES } from '../../ui/layout';
 import { Mono } from '../../ui/T';
@@ -59,6 +60,7 @@ export function Away({ step, now }: StepProps<'root-away'>) {
           ? 'Keep the paper with the PINs and the two USB sticks away from the cards. What you could not put away today, ritueel asks about next time.'
           : 'Keep the paper with your passphrase away from the USB sticks.'}
       </Quiet>
+      {onCards && <Quiet>{PASSPHRASE_APART}</Quiet>}
       <Actions>
         <Button tone="main" onClick={() => void engine.act({ do: 'root-away', there: step.cards.filter((_, i) => ticked.has(i)) })}>
           Finish
