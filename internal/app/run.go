@@ -184,7 +184,7 @@ func (l *Leader) settle(ctx context.Context, dir string) error {
 			continue
 		}
 		if !errors.Is(err, ceremony.ErrNotConfirmed) && !errors.Is(err, question.ErrNo) {
-			if err := l.Say(ctx, haltTitle, sentence(err)); err != nil {
+			if err := l.halt(ctx, err); err != nil {
 				return err
 			}
 		}
@@ -451,7 +451,7 @@ func (l *Leader) missed(ctx context.Context, p *planned, err error) (bool, *Stop
 		stop = &StopView{Why: StopUnplugged, Card: name}
 	} else if p.track.broken {
 		stop = &StopView{Why: StopLate}
-	} else if err := l.Say(ctx, haltTitle, sentence(err)); err != nil {
+	} else if err := l.halt(ctx, err); err != nil {
 		return false, nil, err
 	}
 	l.rest = Now{Phase: PhaseMissed, Stop: stop, Touched: p.track.touched, Lines: p.track.again()}
@@ -483,7 +483,7 @@ func (l *Leader) refused(ctx context.Context, err error) (*StopView, error) {
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
-	if err := l.Say(ctx, haltTitle, sentence(err)); err != nil {
+	if err := l.halt(ctx, err); err != nil {
 		return nil, err
 	}
 	if errors.Is(err, errRealCard) || errors.Is(err, errOtherCeremony) {
@@ -563,5 +563,26 @@ func sentence(err error) string {
 	if errors.Is(err, errOtherCeremony) {
 		return "The files of your keys ask for something else than this step. Somebody changed them outside this window."
 	}
-	return "Something went wrong, and ritueel did not finish this step."
+	return noWords
+}
+
+// noWords is what a person reads about an error for which ritueel has no words of its own.
+const noWords = "Something went wrong, and ritueel did not finish this step."
+
+// Unworded is an error for which the page has no words of its own, as [Config.Fault] hears it: its text is the only thing that
+// says the cause. It may hold a path or a serial number, and holds no PIN, passphrase or other secret.
+type Unworded struct{ Err error }
+
+func (u *Unworded) Error() string { return u.Err.Error() }
+
+func (u *Unworded) Unwrap() error { return u.Err }
+
+// halt says why a step did not happen. The cause of an error with no words of its own goes to [Config.Fault], or nobody would
+// know it.
+func (l *Leader) halt(ctx context.Context, err error) error {
+	words := sentence(err)
+	if words == noWords {
+		l.s.cfg.Fault(&Unworded{err})
+	}
+	return l.Say(ctx, haltTitle, words)
 }

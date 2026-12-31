@@ -74,7 +74,7 @@ func (s *Sitting) beginUnlock(name string) {
 		// The passphrase that opened the file of the card is held for the plan that goes on (record 0026).
 		err = l.lead(ctx)
 		if err != nil && ctx.Err() == nil && !errors.Is(err, errHalt) && !errors.Is(err, errEnded) {
-			_ = l.Say(ctx, haltTitle, sentence(err))
+			_ = l.halt(ctx, err)
 		}
 		why := context.Cause(ctx)
 		l.wipe()

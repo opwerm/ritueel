@@ -279,7 +279,7 @@ func (l *Leader) newPIN(ctx context.Context, c NewCard, serial openpgpapp.Serial
 	defer clear(pin)
 	if !assigned {
 		if err := c.Want(serial); err != nil {
-			return nil, false, l.Say(ctx, haltTitle, sentence(err))
+			return nil, false, l.halt(ctx, err)
 		}
 		if err := l.s.look(ctx); err != nil {
 			return nil, false, err
